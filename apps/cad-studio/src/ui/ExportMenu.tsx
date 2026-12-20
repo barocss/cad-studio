@@ -21,6 +21,18 @@ const EXPORT_ITEM_LABEL_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.f
   iges: 'export.item.iges',
 });
 
+const EXPORT_ITEM_DESC_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  stl: 'export.desc.stl',
+  glb: 'export.desc.glb',
+  '3mf': 'export.desc.3mf',
+  'send-to-slicer': 'export.desc.slicer',
+  step: 'export.desc.step',
+  'pack-and-go': 'export.desc.packAndGo',
+  'release-evidence-bundle': 'export.desc.releasePack',
+  'editable-copy': 'export.desc.editableCopy',
+  iges: 'export.desc.iges',
+});
+
 const CACHE_MODES: ReadonlyArray<readonly [CacheSaveMode, StudioI18nKey, StudioI18nKey]> = Object.freeze([
   ['embedded', 'v0524.cache.embedded', 'v0524.cache.hint.embedded'],
   ['store', 'v0524.cache.store', 'v0524.cache.hint.store'],
@@ -297,7 +309,9 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
 
   const renderItem = (item: ExportMenuItemDef) => {
     const labelKey = EXPORT_ITEM_LABEL_KEYS[item.id];
+    const descKey = EXPORT_ITEM_DESC_KEYS[item.id];
     const displayLabel = labelKey ? t(labelKey) : item.label;
+    const displayDesc = descKey ? t(descKey) : item.description;
     return (
       <button
         key={item.id}
@@ -312,7 +326,7 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
         <Icon name={item.icon} small />
         <span className="export-item-copy">
           <span className="export-item-title">{displayLabel}</span>
-          <span className="export-item-desc">{item.description}</span>
+          <span className="export-item-desc">{displayDesc}</span>
         </span>
       </button>
     );
@@ -331,14 +345,14 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
           aria-label="Export"
           onKeyDown={handleMenuKeyDown}
         >
-          <div className="card-title">EXPORT</div>
+          <div className="card-title">{t('export.heading.cad')}</div>
           <div className="export-group" role="group" aria-label="CAD and mesh formats">
             {cadItems.map(renderItem)}
           </div>
           {robotItems.length > 0 && (
             <>
               <div className="export-sep" role="separator" />
-              <div className="card-title">ROBOTICS</div>
+              <div className="card-title">{t('export.heading.robotics')}</div>
               <div className="export-group" role="group" aria-label="Robot formats">
                 {robotItems.map(renderItem)}
               </div>

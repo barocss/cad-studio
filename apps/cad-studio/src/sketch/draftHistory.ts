@@ -99,11 +99,18 @@ function completedSingleArc(shape: SketchShape): boolean {
   return a.length === 2 && b.length === 2 && [...a, ...b].every(Number.isFinite)
     && (a[0] !== b[0] || a[1] !== b[1]);
 }
+function completedOpenPolyline(shape: SketchShape): boolean {
+  return shape.kind === 'polygon' && shape.closed === false && !shape.pending && shape.points.length >= 2;
+}
+function isPlacementTool(tool: SketchState['tool']): boolean {
+  return tool === 'ellipse' || tool === 'rectangle' || tool === 'circle' || tool === 'slot'
+    || tool === 'carc' || tool === 'arc' || tool === 'spline' || tool === 'polygon';
+}
 function placementPartition(step: DraftStep): boolean {
   // Undo/Redo retains the current tool, so an earlier placement's shape can be active
   // under another placement tool. Identity comes from the ordered owners, not the tool label.
-  return (step.tool === 'ellipse' || step.tool === 'rectangle' || step.tool === 'circle' || step.tool === 'slot' || step.tool === 'carc' || step.tool === 'polygon')
-    && (!step.shape || completedEllipse(step.shape) || completedSingleArc(step.shape) || step.shape.kind === 'rectangle' || step.shape.kind === 'circle' || step.shape.kind === 'slot' || isSettled(step.shape));
+  return isPlacementTool(step.tool)
+    && (!step.shape || completedEllipse(step.shape) || completedSingleArc(step.shape) || completedOpenPolyline(step.shape) || step.shape.kind === 'rectangle' || step.shape.kind === 'circle' || step.shape.kind === 'slot' || isSettled(step.shape));
 }
 function samePlacementOwner(a: SketchShape, b: SketchShape): boolean {
   if (a === b) return true;
@@ -148,10 +155,10 @@ function sameAuthoredShapeInSelect(expectedShape: SketchShape, currentShape: Ske
 function sameSelectionPartition(expected: DraftStep, current: DraftStep): boolean {
   if (!sameSelectedRegionIds(expected.selectedRegionIds, current.selectedRegionIds)) return false;
   // Placement selection parks the same authored owners before the next placement.
-  if (current.tool !== 'select' && current.tool !== 'dimension' && current.tool !== 'rectangle' && current.tool !== 'circle' && current.tool !== 'slot' && current.tool !== 'ellipse' && current.tool !== 'carc' && current.tool !== 'polygon') return false;
+  if (current.tool !== 'select' && current.tool !== 'dimension' && !isPlacementTool(current.tool)) return false;
   const a = sketchCutInputs(expected).shapes, b = sketchCutInputs(current).shapes;
   if (a.length !== b.length) return false;
-  if (current.tool === 'rectangle' || current.tool === 'circle' || current.tool === 'slot' || current.tool === 'ellipse' || current.tool === 'carc' || current.tool === 'polygon') {
+  if (isPlacementTool(current.tool)) {
     if (expected.shape === current.shape && expected.activeOutlineIndex === current.activeOutlineIndex
       && sameDoneList(expected.done, current.done)) return false;
     return placementPartition(expected) && placementPartition(current)
@@ -159,6 +166,7 @@ function sameSelectionPartition(expected: DraftStep, current: DraftStep): boolea
   }
   // Fast path: identical index order (e.g. activateSelectedShapeInSketch)
   if (a.every((shape, index) => sameAuthoredShapeInSelect(shape, b[index]))) return true;
+  if (current.activeOutlineIndex !== undefined) return false;
   // Exact 1-to-1 authored-instance bijection when startPicking rotated shape <-> done on tool switch to Select (#127)
   const used = new Set<number>();
   for (const shape of a) {

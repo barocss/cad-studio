@@ -180,17 +180,18 @@ export function classifyFocusedWidget(target: EventTarget | null | undefined): F
   return 'none';
 }
 
-/** True when `target` is a standard Studio `<input type="number">` (excluding inline `.dim-edit`). */
+/** True when `target` is a standard Studio numeric `<input>` (`type="number"` or `inputMode="decimal"`/`"numeric"`, excluding inline `.dim-edit`). */
 export function isSketchNumberBoxTarget(target: EventTarget | null | undefined): boolean {
   if (!target || typeof target !== 'object') return false;
   const isInput = (typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement)
     || (isElementLike(target) && getTagName(target) === 'INPUT');
   if (!isInput) return false;
   const el = target as HTMLInputElement;
-  const inputType = (el.type || el.getAttribute?.('type') || '').toLowerCase();
-  if (inputType !== 'number') return false;
   if (el.classList?.contains?.('dim-edit')) return false;
-  return true;
+  const inputType = (el.type || el.getAttribute?.('type') || '').toLowerCase();
+  if (inputType === 'number') return true;
+  const inputMode = (el.inputMode || el.getAttribute?.('inputmode') || '').toLowerCase();
+  return inputType === 'text' && (inputMode === 'decimal' || inputMode === 'numeric');
 }
 
 /** True when `target` lives inside an inline viewport dimension editor (which owns its own Escape). */
@@ -237,9 +238,9 @@ export function matchGlobalWhitelistCommand(
   prefs: KeymapPreferences = DEFAULT_KEYMAP_PREFERENCES,
 ): StudioCommandId | null {
   if (!(event.metaKey || event.ctrlKey)) return null;
-  // Also allow plain Cmd/Ctrl+K (without Shift) as explicit global palette/inline-AI shortcut.
+  // Also allow plain Cmd/Ctrl+K (and Korean IME KeyK) as explicit global Command Palette shortcut.
   const lower = event.key.toLowerCase();
-  if (!event.altKey && lower === 'k') {
+  if (!event.altKey && (lower === 'k' || event.code === 'KeyK')) {
     return 'general.openPalette';
   }
   for (const id of GLOBAL_WHITELIST_COMMANDS) {

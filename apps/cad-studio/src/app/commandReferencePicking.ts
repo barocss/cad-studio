@@ -118,7 +118,12 @@ export function createCommandReferencePicking({ model, command, selection, onNot
     }
     setToast(notice => notice?.inputPick === current.cmd ? null : notice);
     retire();
-    setActive({ ...current, values: picked, preview: 'busy', error: undefined });
+    setActive({
+      ...current,
+      values: current.cmd.id === 'revolve' ? { ...picked, pickAxis: '' } : picked,
+      preview: 'busy',
+      error: undefined,
+    });
     return true;
   };
   const retargetActiveSweep = (input: { profile: number } | { path: string }): boolean => {

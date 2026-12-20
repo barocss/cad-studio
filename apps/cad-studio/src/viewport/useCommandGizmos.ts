@@ -1,3 +1,4 @@
+import { avoidHoleTangentWallOnDrag, avoidPlanarCutCylinderTangencyOnDrag } from './holeDragTangentGuard';
 import { ownedHistoryFilletHandle, historyFilletCanPatch, type HistoryFilletReceipt } from '../state/historyFilletRadiusReceipt';
 import { commandFieldLabel } from '../app/commandFieldLabel';
 import { computeScaleGizmoDrag } from './scaleGizmoTransform';
@@ -201,7 +202,16 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     if (!field || isHandleValueSuppressed(rawValue, Boolean(active?.exprDrafts?.[h.key]))) return EMPTY_HANDLES;
     const value = Number(rawValue);
     // (Lengths follow the grid step: half of it for half-step arrows; angles and counts keep their own.)
-    const step = h.arc || h.unit !== undefined ? h.step ?? 1 : Math.max(0.001, (h.step ?? 1) * (snapStep || 0.01));
+    const isFineHandle =
+      h.step === undefined &&
+      (['fillet', 'face-fillet', 'chamfer', 'shell', 'rib', 'web', 'thicken', 'draft', 'offset-surface'].includes(handleCmd.id) ||
+        ['r', 'radius', 'endRadius', 't', 'thickness', 'wallThickness', 'inset', 'clearance'].includes(h.key));
+    const defaultHandleStep = isFineHandle
+      ? (h.arc || h.unit === '°' ? 0.5 : Number.isFinite(value) && Math.abs(value) < 3 ? 0.1 : 0.25)
+      : 1;
+    const step = h.arc || h.unit !== undefined
+      ? h.step ?? defaultHandleStep
+      : Math.max(0.001, (h.step ?? defaultHandleStep) * (isFineHandle ? Math.min(1, snapStep || 0.01) : snapStep || 0.01));
     const snap = (start: number, mm: number) => snapHandleValue(start, mm, step, h.scale ?? 1, h.min ?? -Infinity, h.max ?? Infinity);
     const pair = h.pair, rawValue2 = pair ? handleValues[pair.key] : undefined;
     if (pair && isHandleValueSuppressed(rawValue2, Boolean(active?.exprDrafts?.[pair.key]))) return EMPTY_HANDLES;
@@ -270,9 +280,28 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
           return;
         }
         if (pair) {
-          // (Both coordinates at once; a refused spot shows as the preview's error, no wall.)
+          // (Both coordinates at once; guard Hole 2D centre puck drags against exact zero-thickness wall tangency.)
           handleDrag.current = null;
-          const patch = { [h.key]: v, [pair.key]: v2 ?? value2 };
+          const rawV2 = v2 ?? value2;
+          const curValues = active ? active.values : handleValues;
+          const curCtx = active ? active.ctx : handleCtx;
+          const curCmd = active ? active.cmd : handleCmd;
+          const prevU = Number(curValues[h.key]);
+          const prevV = Number(curValues[pair.key]);
+          const safe = avoidHoleTangentWallOnDrag({
+            cmd: curCmd,
+            ctx: curCtx,
+            values: curValues,
+            key1: h.key,
+            key2: pair.key,
+            dir1: frame.dir,
+            dir2: pair.dir,
+            prevU: Number.isFinite(prevU) ? prevU : value,
+            prevV: Number.isFinite(prevV) ? prevV : value2,
+            nextU: v,
+            nextV: rawV2,
+          });
+          const patch = { [h.key]: safe.u, [pair.key]: safe.v };
           setActive(a => a ? (a.values[h.key] === patch[h.key] && a.values[pair.key] === patch[pair.key] ? a : { ...a, values: patchValues(a.cmd, a.ctx, a.values, patch), preview: 'busy' }) : { cmd: handleCmd, values: patchValues(handleCmd, handleCtx, handleValues, patch), preview: 'busy', ctx: { ...handleCtx }, ...(evidence ? { ownsSource: evidence.isCurrent } : {}) });
           return;
         }
@@ -282,7 +311,18 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
             : (flipStart.current = { key: h.key, flip: h.flipOnZero! }).flip;
           const minAbs = flip.minAbs ?? 0.1;
           const nextOp = v < 0 ? flip.flipped : flip.normal;
-          const mag = Math.max(minAbs, Math.abs(v));
+          let mag = Math.max(minAbs, Math.abs(v));
+          const curValues = active ? active.values : handleValues;
+          const curCtx = active ? active.ctx : handleCtx;
+          if (handleCmd.id === 'extrude' && nextOp === 'cut' && h.key === 'h') {
+            const prevDepth = curValues[flip.key] === 'cut' ? Number(curValues[h.key]) : 0;
+            mag = avoidPlanarCutCylinderTangencyOnDrag({
+              cmd: handleCmd,
+              ctx: curCtx,
+              prevDepth,
+              nextDepth: mag,
+            }).depth;
+          }
           handleDrag.current = null;
           if (done) flipStart.current = null;
           const patch = { [h.key]: mag, [flip.key]: nextOp };
@@ -293,6 +333,18 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
             return { ...a, values: patchValues(a.cmd, a.ctx, a.values, patch), preview: 'busy' };
           });
           return;
+        }
+        if (handleCmd.id === 'extrude' && h.key === 'h') {
+          const curValues = active ? active.values : handleValues;
+          const curCtx = active ? active.ctx : handleCtx;
+          if (curValues.op === 'cut') {
+            v = avoidPlanarCutCylinderTangencyOnDrag({
+              cmd: handleCmd,
+              ctx: curCtx,
+              prevDepth: Number(curValues.h),
+              nextDepth: v,
+            }).depth;
+          }
         }
         let hd = handleDrag.current;
         if (!hd || hd.key !== h.key || !hd.dragging) {

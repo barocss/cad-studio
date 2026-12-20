@@ -3,14 +3,15 @@ import {
   Profiler,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type Ref,
 } from 'react';
 import { ToolIconButton } from '@/components/ui/tool-button';
-import { LEFT_PANEL_TABS, type LeftPanelTab } from '../app/workspaceIa';
+import { LEFT_PANEL_TABS, type LeftPanelTab, type LegacyWorkspaceMode, type StudioWorkspace } from '../app/workspaceIa';
 import { onBlockRender } from '../devRenders';
-import { LEFT_PANEL_MAX, LEFT_PANEL_MIN, LEFT_PANEL_WIDTH, LEFT_STRIP } from '../layout/useLayout';
+import { LEFT_PANEL_MAX, LEFT_PANEL_MIN, LEFT_PANEL_WIDTH, LEFT_RAIL_WIDTH, LEFT_STRIP } from '../layout/useLayout';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { Icon } from './atoms';
@@ -20,6 +21,33 @@ const LEFT_TAB_I18N_KEY: Readonly<Record<LeftPanelTab, StudioI18nKey>> = Object.
   specs: 'nav.specs',
   versions: 'nav.versions',
 });
+
+export type WorkbenchRailModeId =
+  | 'Select'
+  | 'Design'
+  | 'Sketch'
+  | 'Assemble'
+  | 'Inspect'
+  | 'Draw'
+  | 'Manufacture'
+  | 'Simulate'
+  | 'Render';
+
+export interface WorkbenchRailProps {
+  readonly activeWorkspace: StudioWorkspace;
+  readonly sketching: boolean;
+  readonly hasActiveCommand: boolean;
+  readonly pointerSelectMode?: boolean;
+  readonly inspecting: boolean;
+  readonly rememberFocus?: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  readonly onSelectPointerMode: () => void;
+  readonly onRequestWorkspace: (mode: LegacyWorkspaceMode, event: ReactMouseEvent<HTMLButtonElement>) => void;
+  readonly onRequestSketch: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  readonly onFinishSketch: () => void;
+  readonly onRequestInspect: () => void;
+  readonly onOpenPreferences: () => void;
+  readonly onOpenHelp: () => void;
+}
 
 export interface LeftNavigationPanelProps {
   ref?: Ref<HTMLElement>;
@@ -31,6 +59,7 @@ export interface LeftNavigationPanelProps {
   onWidth?(width: number): void;
   onResetWidth?(): void;
   badges?: Partial<Record<LeftPanelTab, number | string | null>>;
+  workbenchRail?: WorkbenchRailProps;
   onToggle(): void;
   onSelectTab(tab: LeftPanelTab): void;
   onCollapse?(): void;
@@ -39,10 +68,37 @@ export interface LeftNavigationPanelProps {
   versionsContent: ReactNode;
 }
 
+interface RailItemDef {
+  readonly id: WorkbenchRailModeId;
+  readonly icon: string;
+  readonly labelKey: StudioI18nKey;
+  readonly tipKey: StudioI18nKey;
+}
+
+const RAIL_ITEMS: readonly RailItemDef[] = Object.freeze([
+  { id: 'Select', icon: 'arrow_selector_tool', labelKey: 'rail.select', tipKey: 'rail.selectTip' },
+  { id: 'Design', icon: 'cad-body-cube', labelKey: 'workspace.design', tipKey: 'workspace.design' },
+  { id: 'Sketch', icon: 'cad-sketch', labelKey: 'rail.sketch', tipKey: 'rail.sketchTip' },
+  { id: 'Assemble', icon: 'widgets', labelKey: 'rail.assemble', tipKey: 'workspace.assemble' },
+  { id: 'Inspect', icon: 'cad-measure', labelKey: 'rail.inspect', tipKey: 'rail.inspectTip' },
+  { id: 'Render', icon: 'photo_camera', labelKey: 'workspace.render', tipKey: 'workspace.render' },
+]);
+
+function isRailItemActive(id: WorkbenchRailModeId, rail: WorkbenchRailProps): boolean {
+  if (rail.sketching) return id === 'Sketch';
+  if (rail.inspecting) return id === 'Inspect';
+  if (rail.activeWorkspace === 'Design') {
+    if (rail.pointerSelectMode && !rail.hasActiveCommand) return id === 'Select';
+    return id === 'Design';
+  }
+  return rail.activeWorkspace === id;
+}
+
 /**
- * Collapsible & drag-resizable Left Navigation Panel (default 260px, range 200-440px):
- * Replaces the single scrolling right dock's stacked Browser/Specs/Versions pile
- * with 3 clean tabs: Tree, Specs, and Versions.
+ * Hybrid 2+3 Phase 3 Left Sidebar:
+ * - 52px Slim Vertical Workbench Icon Rail (real wired workbench modes + Preferences & Help)
+ * - 240px Floating/Collapsible Browser Tree Card (Tree / Specs / Versions)
+ * - 32px Responsive Mini-Pill when collapsed or <1280px
  */
 export const LeftNavigationPanel = memo(function LeftNavigationPanel({
   ref,
@@ -54,6 +110,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
   onWidth,
   onResetWidth,
   badges,
+  workbenchRail,
   onToggle,
   onSelectTab,
   onCollapse,
@@ -64,32 +121,127 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
   const t = useStudioT();
   const [resizing, setResizing] = useState(false);
 
-  if (hidden) return null;
+  const railNode = workbenchRail ? (
+    <nav
+      className="workbench-icon-rail"
+      style={{ width: LEFT_RAIL_WIDTH }}
+      aria-label="Workbench modes"
+      data-workbench-rail="true"
+    >
+      <div className="workbench-rail-modes">
+        {RAIL_ITEMS.map(item => {
+          const active = isRailItemActive(item.id, workbenchRail);
+          const label = t(item.labelKey);
+          const tip = t(item.tipKey);
+          return (
+            <ToolIconButton
+              key={item.id}
+              className={'workbench-rail-btn' + (active ? ' on' : '')}
+              state={active ? 'on' : 'idle'}
+              aria-label={item.id === 'Assemble' ? tip : label}
+              aria-pressed={active}
+              data-rail-mode={item.id}
+              data-rail-active={active ? 'true' : undefined}
+              data-tip={label}
+              data-tip-desc={tip !== label ? tip : undefined}
+              onPointerDown={workbenchRail.rememberFocus}
+              onClick={event => {
+                if (item.id === 'Select') {
+                  workbenchRail.onSelectPointerMode();
+                } else if (item.id === 'Sketch') {
+                  if (workbenchRail.sketching) workbenchRail.onFinishSketch();
+                  else workbenchRail.onRequestSketch(event);
+                } else if (item.id === 'Inspect') {
+                  workbenchRail.onRequestInspect();
+                } else {
+                  workbenchRail.onRequestWorkspace(item.id, event);
+                }
+              }}
+            >
+              <Icon name={item.icon} />
+              <span className="workbench-rail-label">{label}</span>
+            </ToolIconButton>
+          );
+        })}
+      </div>
+      <div className="workbench-rail-footer">
+        <ToolIconButton
+          size="tiny"
+          className="workbench-rail-util"
+          aria-label={t('rail.settings')}
+          data-tip={t('rail.settings')}
+          onClick={workbenchRail.onOpenPreferences}
+        >
+          <Icon name="settings" small />
+        </ToolIconButton>
+        <ToolIconButton
+          size="tiny"
+          className="workbench-rail-util"
+          aria-label={t('rail.help')}
+          data-tip={t('rail.help')}
+          onClick={workbenchRail.onOpenHelp}
+        >
+          <Icon name="help" small />
+        </ToolIconButton>
+      </div>
+    </nav>
+  ) : null;
+
+  if (hidden) {
+    return railNode;
+  }
+
+  const treeCount = badges?.tree;
+  const miniPillTitle =
+    treeCount !== null && treeCount !== undefined && treeCount !== ''
+      ? `${t('leftNav.browserMiniPill')} (${treeCount})`
+      : t('leftNav.browserMiniPill');
 
   if (!open) {
     return (
-      <aside
-        ref={ref}
-        className="left-nav-strip"
-        style={{ width: LEFT_STRIP }}
-        aria-label="Left panel"
-        data-left-panel="collapsed"
-      >
-        {LEFT_PANEL_TABS.map(item => (
+      <>
+        {railNode}
+        <aside
+          ref={ref}
+          className="left-nav-strip"
+          style={{ width: LEFT_STRIP }}
+          aria-label="Left panel"
+          data-left-panel="collapsed"
+          data-browser-mini-pill="true"
+        >
           <ToolIconButton
-            key={item.id}
-            state={tab === item.id ? 'on' : 'idle'}
-            aria-label={`Open ${t(LEFT_TAB_I18N_KEY[item.id])}`}
-            data-tip={t(LEFT_TAB_I18N_KEY[item.id])}
+            size="tiny"
+            className="browser-mini-pill-trigger"
+            aria-label={t('leftNav.expandBrowserAria')}
+            data-browser-mini-expand="true"
+            data-tip={miniPillTitle}
             onClick={() => {
-              onSelectTab(item.id);
+              onSelectTab('tree');
               onToggle();
             }}
           >
-            <Icon name={item.icon} small />
+            <Icon name="chevron_right" small />
+            <span className="browser-mini-pill-label">{miniPillTitle}</span>
           </ToolIconButton>
-        ))}
-      </aside>
+          <div className="browser-mini-pill-tabs">
+            {LEFT_PANEL_TABS.map(item => (
+              <ToolIconButton
+                key={item.id}
+                size="tiny"
+                state={tab === item.id ? 'on' : 'idle'}
+                aria-label={`Open ${t(LEFT_TAB_I18N_KEY[item.id])}`}
+                data-tip={t(LEFT_TAB_I18N_KEY[item.id])}
+                onClick={() => {
+                  onSelectTab(item.id);
+                  onToggle();
+                }}
+              >
+                <Icon name={item.icon} small />
+              </ToolIconButton>
+            ))}
+          </div>
+        </aside>
+      </>
     );
   }
 
@@ -134,8 +286,14 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
     }
   };
 
+  const browserHeaderTitle =
+    treeCount !== null && treeCount !== undefined && treeCount !== ''
+      ? `${t('leftNav.browserTitle')} (${treeCount})`
+      : t('leftNav.browserTitle');
+
   return (
     <Profiler id="left-nav" onRender={onBlockRender}>
+      {railNode}
       <aside
         ref={ref}
         className="left-nav overflow-x-hidden min-w-0"
@@ -146,21 +304,23 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
         data-focus-scope={tab === 'tree' ? 'model-tree' : tab === 'versions' ? 'versions' : 'inspector'}
       >
         <div className="left-nav-head">
+          <span className="left-nav-card-title" title={browserHeaderTitle}>{browserHeaderTitle}</span>
           <div className="left-nav-tabs" role="tablist" aria-label="Navigator tabs">
             {LEFT_PANEL_TABS.map(item => {
               const active = tab === item.id;
-              const badge = badges?.[item.id];
+              const badge = item.id === 'specs' ? badges?.[item.id] : null;
               return (
                 <button
                   key={item.id}
                   type="button"
                   role="tab"
                   aria-selected={active}
+                  title={t(LEFT_TAB_I18N_KEY[item.id])}
                   className={'left-nav-tab' + (active ? ' on' : '')}
                   onClick={() => onSelectTab(item.id)}
                 >
                   <Icon name={item.icon} small />
-                  <span>{t(LEFT_TAB_I18N_KEY[item.id])}</span>
+                  <span className="left-nav-tab-text sr-only">{t(LEFT_TAB_I18N_KEY[item.id])}</span>
                   {badge !== null && badge !== undefined && badge !== 0 && badge !== '' && (
                     <span className="left-nav-badge">{badge}</span>
                   )}
@@ -178,7 +338,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
               onToggle();
             }}
           >
-            <Icon name="left_panel_close" small />
+            <Icon name="chevron_left" small />
           </ToolIconButton>
         </div>
 

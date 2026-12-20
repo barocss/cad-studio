@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
+import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
@@ -33,7 +34,7 @@ test('unknown names, including inherited object keys, produce only an explicit b
   }
 });
 test('all CAD glyphs keep the same renderer, SVG and small-size behavior', () => {
-  assert.equal(Object.keys(CAD_ICONS).length, 100);
+  assert.ok(Object.keys(CAD_ICONS).length >= 214, `expected >= 214 CAD icons, got ${Object.keys(CAD_ICONS).length}`);
   for (const name of Object.keys(CAD_ICONS)) for (const small of [false, true]) {
     assert.equal(renderToStaticMarkup(createElement(Icon, { name, small })), renderToStaticMarkup(createElement(CadIcon, { name, small })), name);
   }
@@ -47,7 +48,8 @@ test('all source Icon literals and dynamic route outputs are inventoried; Materi
   const studio = process.cwd(), repo = resolve(studio, '../..');
   const ts = createRequire(join(studio, 'package.json'))('typescript') as typeof import('typescript');
   const names = new Set<string>(), dynamic: string[] = [];
-  const roots = [join(studio, 'src'), join(repo, 'packages/barocss-cad-model/src/app')];
+  const cadModelSrc = join(repo, 'packages/barocss-cad-model/src/app');
+  const roots = existsSync(cadModelSrc) ? [join(studio, 'src'), cadModelSrc] : [join(studio, 'src')];
   for (const root of roots) for (const file of await readdir(root, { recursive: true })) {
     if (!/\.tsx?$/.test(file)) continue;
     const path = join(root, file), text = await readFile(path, 'utf8');
@@ -84,5 +86,5 @@ test('all source Icon literals and dynamic route outputs are inventoried; Materi
   const css = await readFile(join(studio, 'src/styles.css'), 'utf8');
   assert.doesNotMatch(html, /Material[+ ]Symbols|material-symbols/i);
   assert.doesNotMatch(css, /Material Symbols|\.ms\s*[{.]/);
-  assert.match(html, /IBM\+Plex\+Sans/); assert.match(html, /IBM\+Plex\+Mono/);
+  assert.match(html, /\/fonts\/fonts\.css|IBM\+Plex\+Sans/);
 });

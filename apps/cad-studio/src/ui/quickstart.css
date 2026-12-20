@@ -148,7 +148,7 @@
   border: 1px solid transparent; border-radius: 4px; background: transparent;
   color: var(--accent); padding: 0 4px; cursor: text; font-size: 11px; line-height: 1.4;
 }
-.quick-param-val-btn:hover { border-color: var(--line); background: rgba(255, 255, 255, 0.05); }
+.quick-param-val-btn:hover { border-color: var(--line); background: var(--studio-surface-hover); }
 .quick-param-inline-wrap { display: inline-flex; align-items: center; gap: 3px; }
 .quick-param-inline-input {
   width: 58px; height: 20px; padding: 0 4px; border-radius: 4px;
@@ -161,7 +161,7 @@
   width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px;
   background: transparent; color: var(--muted); cursor: pointer;
 }
-.quick-param-reset-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+.quick-param-reset-btn:hover { color: var(--text); background: var(--studio-surface-active); }
 .quick-param-row input[type='range'] { width: 100%; accent-color: var(--accent); margin: 0; cursor: pointer; }
 
 .ai-preview-pill {

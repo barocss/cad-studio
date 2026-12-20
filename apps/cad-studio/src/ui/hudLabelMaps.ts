@@ -102,6 +102,12 @@ export const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obj
   'Cut depth (0: through)': 'hud.field.cutDepthThrough',
   'Radial spars': 'hud.field.radialSpars',
   'Pattern angle': 'hud.field.patternAngle',
+  'Cap grid (n × n)': 'hud.field.capGrid',
+  'Quads along height': 'hud.field.quadsAlongHeight',
+  'Sharp ends': 'hud.field.sharpEnds',
+  'Centre X': 'hud.field.centreX',
+  'Centre Y': 'hud.field.centreY',
+  'Centre Z': 'hud.field.centreZ',
 });
 
 export const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -154,6 +160,8 @@ export const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Ob
   'Partial overlap': 'hud.choice.partialOverlap',
   'Full overlap': 'hud.choice.fullOverlap',
   'Per face': 'hud.choice.perFace',
+  Smooth: 'hud.choice.smooth',
+  Creased: 'hud.choice.creased',
 });
 
 export const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({

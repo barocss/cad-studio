@@ -172,7 +172,7 @@
   "ctxMenu.cmd.thin-extrude": "얇은 돌출",
   "ctxMenu.cmd.revolve": "회전",
   "ctxMenu.cmd.hole": "구멍",
-  "ctxMenu.cmd.shell": "셸",
+  "ctxMenu.cmd.shell": "쉘",
   "ctxMenu.cmd.offset-face": "면 오프셋",
   "ctxMenu.cmd.delete-face": "면 삭제",
   "ctxMenu.cmd.split": "분할",
@@ -705,5 +705,11 @@
   "cmd.bellcrank": "벨크랭크",
   "cmd.turnbuckle": "턴버클",
   "cmd.jawCoupling": "조 커플링",
-  "cmd.rodEnd": "로드 엔드"
+  "cmd.rodEnd": "로드 엔드",
+  "ribbon.domains.moreSection": "워크벤치 및 도메인",
+  "ribbon.returnSolid": "← 솔리드",
+  "ribbon.splitSection.sweepPipe": "스윕 및 파이프",
+  "ribbon.cutPatternsSection": "잘라내기 패턴",
+  "sketch.flyout.vectorRegion": "벡터 및 영역",
+  "sketch.flyout.sketchOptions": "스케치 옵션"
 }

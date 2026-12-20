@@ -45,6 +45,26 @@ export function paletteList(
       if (tipLabel && tipLabel !== c.label) extraLabels.push(tipLabel);
       if (shortLabel && shortLabel !== c.label && shortLabel !== tipLabel) extraLabels.push(shortLabel);
       if (koTipLabel && koTipLabel !== c.label && !extraLabels.includes(koTipLabel)) extraLabels.push(koTipLabel);
+      if (c.id === 'union' || c.id === 'difference' || c.id === 'intersect') {
+        for (const kw of [tr('ribbon.combine'), trKo ? trKo('ribbon.combine') : '', 'boolean', 'combine']) {
+          if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id.startsWith('subd-') || c.id === 'edit-cage' || c.id === 'brep-to-subd') {
+        for (const kw of [tr('ribbon.subd'), trKo ? trKo('ribbon.subd') : '', 'subd', 'subdivision', '서브디비전', '섭디']) {
+          if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id.startsWith('surface-') || c.id === 'thicken' || c.id === 'sew' || c.id === 'patch') {
+        for (const kw of [tr('ribbon.surface'), trKo ? trKo('ribbon.surface') : '', 'surface', '곡면']) {
+          if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id.startsWith('sheet-') || c.id === 'flange' || c.id === 'flat-pattern') {
+        for (const kw of [tr('ribbon.sheet'), trKo ? trKo('ribbon.sheet') : '', 'sheet metal', '판금']) {
+          if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       if (c.id === ELLIPSE_TOOL_ENTRY.id || c.id === 'sketch-ellipse') {
         for (const kw of ELLIPSE_TOOL_ENTRY.searchKeywords) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);

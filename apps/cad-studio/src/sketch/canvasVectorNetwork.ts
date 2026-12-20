@@ -178,6 +178,29 @@ function round2(v: number): number {
   return Object.is(r, -0) ? 0 : r;
 }
 
+/** True when a polygon carries an exact analytic `EllipseDef` (`shape.ellipse` / `shape.fromEllipse`). */
+export function isAnalyticEllipsePolygon(shape: SketchShape | null | undefined): boolean {
+  return Boolean(shape && shape.kind === 'polygon' && (shape.ellipse || shape.fromEllipse));
+}
+
+/** True when a polygon carries an exact analytic Fit-Point `SplineDef` (`shape.spline` / `shape.fromSpline`). */
+export function isAnalyticSplinePolygon(shape: SketchShape | null | undefined): boolean {
+  return Boolean(shape && shape.kind === 'polygon' && (shape.spline || shape.fromSpline));
+}
+
+/** True for non-network parametric sketch shapes preserved verbatim on VectorNetwork import/export round-trip. */
+export function isNativeParametricSketchShape(shape: SketchShape | null | undefined): boolean {
+  if (!shape) return false;
+  return (
+    shape.kind === 'circle' ||
+    shape.kind === 'slot' ||
+    shape.kind === 'text' ||
+    shape.kind === 'equation-curve' ||
+    isAnalyticEllipsePolygon(shape) ||
+    isAnalyticSplinePolygon(shape)
+  );
+}
+
 /** Snap a 2D vector's angle to 15-degree increments while preserving its length. */
 export function snapVectorAngle15Deg(dx: number, dy: number): P2 {
   const len = Math.hypot(dx, dy);
@@ -946,7 +969,7 @@ export function collectActiveCanvasCornerHandles(
     }
   }
   if (!poly) return null;
-  if (poly.fromSpline) return null;
+  if (poly.fromSpline || poly.spline || poly.fromEllipse || poly.ellipse) return null;
   const n = poly.points.length;
   // Exclude interior biarc join vertices belonging to exported Cubic Bézier spans so smooth curves
   // never spawn stray cyan corner-radius dots on curve shoulders (#111).
@@ -1185,7 +1208,10 @@ export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasV
           });
         }
       }
-    } else if (shape.kind === 'polygon' || shape.kind === 'rectangle') {
+    } else if (
+      (shape.kind === 'polygon' && !isAnalyticEllipsePolygon(shape) && !isAnalyticSplinePolygon(shape)) ||
+      shape.kind === 'rectangle'
+    ) {
       const poly = shape.kind === 'rectangle' ? rectangleToPolygon(shape) : shape;
       if (poly.points.length < 2) continue;
       // Honor both WeakMap spans AND persisted `shape.beziers` on BOTH open AND closed polygons (#151)

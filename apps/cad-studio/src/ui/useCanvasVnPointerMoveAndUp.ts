@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { P2, SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import { ELLIPSE_MIN_RATIO, ellipseError, normalAngle, reellipse } from '@barocss/cad-model/sketch/ellipse';
+import { respline, splineEditError } from '@barocss/cad-model/sketch/spline';
 import { applyCanvasDirectBend, applyInlineSegmentDimension, commitCornerRadiusDrag, computeDeadzonedVertexDragTarget, computePenSmartGuides, dragBezierTangentHandle, moveVectorNetworkVertex, parseInlineDimensionFormula, penDragHandleOnPlacedVertex, resolveCmdSegmentGesture, translateVectorNetworkSegments, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool, type PenSmartGuide, type SymmetryAxis } from '../sketch/canvasVectorNetwork';
 import { findExactClosestPointOnSegment, findMidPathInsertTarget, findOpenEndpointWeldTarget, insertMidPathVertexOnSegment, weldOpenEndpoints, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { applyUniformSmartGap, detectSmartGapHandles, fitFreehandStrokeToVectorNetwork, scaleShapesProportionally } from '../sketch/sketchVectorWaveB';
@@ -15,6 +17,7 @@ import { collectFilletableSketchCorners, evaluateInteractiveCornerFillet, findFi
 import { beautifyFreehandStroke } from '../sketch/inkBeautifier';
 import { applyCircularSketchPattern2D, applyLinearSketchPattern2D } from '../sketch/sketchPattern2d';
 import { intersectBodiesWithSketchPlane, pick3DEntityOnSketchPlane, type Project3DMode } from '../sketch/project3dToSketch';
+import { evaluateSketch2DBlendPair, resolveSketch2DBlendTargetIndices, type Sketch2DBlendConfig } from '../sketch/sketch2dBlend';
 import type { Pattern2DPillConfig } from './SketchToolDock';
 import { ORIGIN_BOX, type DragState, type InlineDimEditorState } from './CanvasVectorNetworkOverlay';
 
@@ -52,6 +55,7 @@ export interface UseCanvasVnPointerMoveAndUpContext {
   inkBeautifyEnabled?: boolean;
   onDeclareParameter?: (name: string, value: number, rawExpr: string | null) => void;
   patternDraft?: Pattern2DPillConfig;
+  blendDraft?: Sketch2DBlendConfig;
   project3DMode?: Project3DMode;
   project3DConstruction?: boolean;
   bodies?: readonly BodyResult[];
@@ -104,7 +108,7 @@ export interface UseCanvasVnPointerMoveAndUpContext {
   smartGuidesResult: { snappedPoint: P2 | null; guides: readonly PenSmartGuide[]; modelGuides: readonly SmartAlignmentGuide[]; lockedPoints: readonly ModelSnapTarget2D[]; };
 }
 export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpContext) {
-  const { sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, inkBeautifyEnabled = true, onDeclareParameter, patternDraft, project3DMode = 'edges', project3DConstruction = false, bodies = [], hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult } = ctx;
+  const { sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, inkBeautifyEnabled = true, onDeclareParameter, patternDraft, blendDraft, project3DMode = 'edges', project3DConstruction = false, bodies = [], hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult } = ctx;
   const handleSvgPointerMove = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
       if (middlePanActiveRef.current && onPointerPassthrough) {
@@ -340,6 +344,120 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
           latestSketchRef.current = res.next;
           return res.next;
         }, { transient: true });
+        return;
+      }
+
+      if (drag.kind === 'ellipse-center') {
+        if (!drag.moved && Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]) < 3.5) return;
+        drag.moved = true;
+        const deltaX = pt[0] - drag.startWorld[0];
+        const deltaY = pt[1] - drag.startWorld[1];
+        const rawCenter: P2 = [drag.startPos[0] + deltaX, drag.startPos[1] + deltaY];
+        const modelSnap = snapPointToModelTargets(rawCenter, modelSnapTargets, snapTolMm * 0.55, snapTolMm * 0.45, event.metaKey);
+        setDragSnapGuides(modelSnap.guides);
+        setLockedModelSnaps(modelSnap.lockedPoints);
+        const dx = modelSnap.point[0] - drag.startPos[0];
+        const dy = modelSnap.point[1] - drag.startPos[1];
+        const translated = translateSelectedShapes(drag.baseShapes, [drag.shapeIndex], dx, dy);
+        applyShapesUpdate(translated, { transient: true, activeIndex: drag.shapeIndex });
+        return;
+      }
+
+      if (drag.kind === 'ellipse-rx') {
+        if (!drag.moved && Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]) < 3.5) return;
+        drag.moved = true;
+        const basePoly = drag.baseShapes[drag.shapeIndex];
+        if (basePoly?.kind === 'polygon' && basePoly.ellipse) {
+          const targetPt: P2 = [
+            drag.startPos[0] + (pt[0] - drag.startWorld[0]),
+            drag.startPos[1] + (pt[1] - drag.startWorld[1]),
+          ];
+          const [cx, cy] = basePoly.ellipse.center;
+          const vx = (targetPt[0] - cx) * drag.sign;
+          const vy = (targetPt[1] - cy) * drag.sign;
+          const rawRx = Math.hypot(vx, vy);
+          const minRx = Math.max(0.25, basePoly.ellipse.ry * (ELLIPSE_MIN_RATIO + 0.005));
+          const maxRx = basePoly.ellipse.ry / (ELLIPSE_MIN_RATIO + 0.005);
+          const nextRx = Math.round(Math.max(minRx, Math.min(maxRx, rawRx)) * 100) / 100;
+          const nextAngle = event.shiftKey
+            ? basePoly.ellipse.angle
+            : normalAngle((Math.atan2(vy, vx) * 180) / Math.PI);
+          const nextDef = { ...basePoly.ellipse, rx: nextRx, angle: nextAngle };
+          if (ellipseError(nextDef) === null) {
+            const rebuilt = reellipse(basePoly, nextDef);
+            const updated: SketchShape = {
+              ...rebuilt,
+              ...(basePoly.fromEllipse ? { fromEllipse: true as const } : {}),
+              ...(basePoly.construction ? { construction: true as const } : {}),
+            };
+            const nextShapes = drag.baseShapes.map((sh, i) => (i === drag.shapeIndex ? updated : sh));
+            applyShapesUpdate(nextShapes, { transient: true, activeIndex: drag.shapeIndex });
+          }
+        }
+        return;
+      }
+
+      if (drag.kind === 'ellipse-ry') {
+        if (!drag.moved && Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]) < 3.5) return;
+        drag.moved = true;
+        const basePoly = drag.baseShapes[drag.shapeIndex];
+        if (basePoly?.kind === 'polygon' && basePoly.ellipse) {
+          const targetPt: P2 = [
+            drag.startPos[0] + (pt[0] - drag.startWorld[0]),
+            drag.startPos[1] + (pt[1] - drag.startWorld[1]),
+          ];
+          const [cx, cy] = basePoly.ellipse.center;
+          const rad = (basePoly.ellipse.angle * Math.PI) / 180;
+          const nx = -Math.sin(rad) * drag.sign;
+          const ny = Math.cos(rad) * drag.sign;
+          const rawRy = Math.abs((targetPt[0] - cx) * nx + (targetPt[1] - cy) * ny);
+          const minRy = Math.max(0.25, basePoly.ellipse.rx * (ELLIPSE_MIN_RATIO + 0.005));
+          const maxRy = basePoly.ellipse.rx / (ELLIPSE_MIN_RATIO + 0.005);
+          const nextRy = Math.round(Math.max(minRy, Math.min(maxRy, rawRy)) * 100) / 100;
+          const nextDef = { ...basePoly.ellipse, ry: nextRy };
+          if (ellipseError(nextDef) === null) {
+            const rebuilt = reellipse(basePoly, nextDef);
+            const updated: SketchShape = {
+              ...rebuilt,
+              ...(basePoly.fromEllipse ? { fromEllipse: true as const } : {}),
+              ...(basePoly.construction ? { construction: true as const } : {}),
+            };
+            const nextShapes = drag.baseShapes.map((sh, i) => (i === drag.shapeIndex ? updated : sh));
+            applyShapesUpdate(nextShapes, { transient: true, activeIndex: drag.shapeIndex });
+          }
+        }
+        return;
+      }
+
+      if (drag.kind === 'spline-fit') {
+        if (!drag.moved && Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]) < 3.5) return;
+        drag.moved = true;
+        const basePoly = drag.baseShapes[drag.shapeIndex];
+        if (basePoly?.kind === 'polygon' && basePoly.spline) {
+          const rawPt: P2 = [
+            drag.startPos[0] + (pt[0] - drag.startWorld[0]),
+            drag.startPos[1] + (pt[1] - drag.startWorld[1]),
+          ];
+          const modelSnap = snapPointToModelTargets(rawPt, modelSnapTargets, snapTolMm * 0.55, snapTolMm * 0.45, event.metaKey);
+          setDragSnapGuides(modelSnap.guides);
+          setLockedModelSnaps(modelSnap.lockedPoints);
+          const nextPt: [number, number] = [
+            Math.round(modelSnap.point[0] * 100) / 100,
+            Math.round(modelSnap.point[1] * 100) / 100,
+          ];
+          const nextFit = basePoly.spline.fit.map((fp, k) => (k === drag.fitIndex ? nextPt : fp));
+          const nextDef = { ...basePoly.spline, fit: nextFit };
+          if (splineEditError(nextDef) === null) {
+            const rebuilt = respline(basePoly, nextDef);
+            const updated: SketchShape = {
+              ...rebuilt,
+              ...(basePoly.fromSpline ? { fromSpline: true as const } : {}),
+              ...(basePoly.construction ? { construction: true as const } : {}),
+            };
+            const nextShapes = drag.baseShapes.map((sh, i) => (i === drag.shapeIndex ? updated : sh));
+            applyShapesUpdate(nextShapes, { transient: true, activeIndex: drag.shapeIndex });
+          }
+        }
         return;
       }
 
@@ -610,7 +728,12 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
           drag.kind === 'slot-end' ||
           drag.kind === 'slot-radius' ||
           drag.kind === 'corner' ||
-          drag.kind === 'rect-corner'
+          drag.kind === 'rect-corner' ||
+          ((drag.kind === 'ellipse-center' ||
+            drag.kind === 'ellipse-rx' ||
+            drag.kind === 'ellipse-ry' ||
+            drag.kind === 'spline-fit') &&
+            drag.moved)
         ) {
           if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
         } else if (drag.kind === 'cmd-segment') {
@@ -657,6 +780,11 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
           }
         } else if (drag.kind === 'marquee') {
           setMarqueeRect(null);
+        } else if (drag.kind === 'pen-drag') {
+          if (drag.dragged) {
+            commitNetworkToSketch(networkRef.current, true);
+          }
+          if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
         } else if (drag.kind !== 'shape-move') {
           commitNetworkToSketch(networkRef.current, true);
           if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
@@ -804,6 +932,9 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
     if (activeModifyPill === 'project-3d') {
       return 'sketch.project3d.hint';
     }
+    if (activeModifyPill === 'blend') {
+      return 'sketch.blend.hint';
+    }
     return null;
   }, [activeModifyPill, modifyTargetIndices, shapes.length]);
 
@@ -854,6 +985,24 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         axisLine: null,
       };
     }
+    if (activeModifyPill === 'blend' && blendDraft) {
+      const baseSel = (modifyTargetIndices ?? validSelectedIndices).filter(i => i >= 0 && i < shapes.length);
+      let pair = resolveSketch2DBlendTargetIndices(shapes, baseSel);
+      if (!pair && baseSel.length === 1 && hoverWorld) {
+        const hoverHit = hitTestSketchShape(shapes, hoverWorld, Math.max(snapTolMm * 2.0, 4));
+        if (hoverHit !== null && hoverHit !== baseSel[0]) {
+          pair = resolveSketch2DBlendTargetIndices(shapes, [baseSel[0]!, hoverHit]);
+        }
+      }
+      if (!pair) return null;
+      const evaluated = evaluateSketch2DBlendPair(shapes[pair[0]]!, shapes[pair[1]]!, blendDraft);
+      if (!evaluated.ok) return null;
+      return {
+        kind: 'blend' as const,
+        shapes: [evaluated.resultShape],
+        axisLine: null,
+      };
+    }
     if (!hoverWorld) return null;
     const activeTargets = (modifyTargetIndices ?? []).filter(i => i >= 0 && i < shapes.length);
     if (activeTargets.length === 0) return null;
@@ -881,7 +1030,7 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
       };
     }
     return null;
-  }, [activeModifyPill, bodies, hiddenBodies, hoverWorld, modifyTargetIndices, offsetDistInput, patternDraft, project3DConstruction, project3DMode, shapes, sketch.plane, snapTolMm, validSelectedIndices]);
+  }, [activeModifyPill, blendDraft, bodies, hiddenBodies, hoverWorld, modifyTargetIndices, offsetDistInput, patternDraft, project3DConstruction, project3DMode, shapes, sketch.plane, snapTolMm, validSelectedIndices]);
 
   const filletCorners = useMemo(
     () => (activeMode === 'fillet' ? collectFilletableSketchCorners(sketch) : []),

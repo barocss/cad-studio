@@ -108,10 +108,16 @@ export function CollabRoomBar({
       <div className="flex items-center gap-1 rounded-full border border-border/70 bg-background/80 px-1.5 py-0.5">
         {roomId ? (
           <>
-            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-            <span className="text-[10.5px] font-medium text-foreground">
-              {accessMode === 'view' ? 'Review' : 'Live'}
-            </span>
+            <button
+              type="button"
+              aria-expanded={drawerOpen}
+              aria-label={t('topbar.liveRoom')}
+              onClick={() => setDrawerOpen((v) => !v)}
+              className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent px-1 py-0 text-[11px] font-medium text-foreground hover:text-primary"
+            >
+              <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span>{accessMode === 'view' ? 'Review' : t('topbar.liveRoom')}</span>
+            </button>
             <div className="flex items-center -space-x-1 pl-0.5">
               {collaborators.slice(0, 3).map((collab) => {
                 const isFollowing = followingActorId === collab.actorId;
@@ -121,14 +127,17 @@ export function CollabRoomBar({
                     type="button"
                     variant={isFollowing ? 'default' : 'secondary'}
                     size="xs"
-                    className="h-4 w-4 rounded-full p-0 text-[8.5px] font-bold"
+                    className="h-4 min-h-4 w-4 rounded-full p-0 text-[8.5px] font-bold"
                     title={
                       isFollowing
                         ? `Following ${collab.displayName} (click to stop)`
                         : `Follow ${collab.displayName}'s 3D camera`
                     }
                     aria-pressed={isFollowing}
-                    onClick={() => onToggleFollowUser(collab.actorId)}
+                    onClick={() => {
+                      onToggleFollowUser(collab.actorId);
+                      setDrawerOpen((v) => !v);
+                    }}
                   >
                     {getCollaboratorInitials(collab.displayName)}
                   </Button>

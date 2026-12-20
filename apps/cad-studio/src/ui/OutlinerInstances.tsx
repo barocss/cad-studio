@@ -56,7 +56,7 @@ export const InstanceHostRow = memo(function InstanceHostRow({ inst, selected, i
     {expandable && <button className="ol-caret" aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} the parts of ${inst.name}`} onClick={() => onToggle(inst.id)}><Icon name={isOpen ? 'expand_more' : 'chevron_right'} small /></button>}
     {onToggleHidden && !inst.pattern && <button className="ol-eye" aria-label={inst.hidden ? `Show ${inst.name}` : `Hide ${inst.name}`} data-tip={inst.hidden ? 'Show' : 'Hide'} onClick={() => onToggleHidden(inst)}><Icon name={inst.hidden ? 'visibility_off' : 'visibility'} small /></button>}
     {onToggleGhost && !inst.pattern && <button className={'ol-eye' + (inst.ghost ? ' on' : '')} aria-label={inst.ghost ? `Disable ghost on ${inst.name}` : `Ghost pass-through ${inst.name}`} aria-pressed={!!inst.ghost} data-tip={inst.ghost ? 'Disable ghost' : 'Ghost pass-through'} onClick={() => onToggleGhost(inst)}><Icon name="ghost" small /></button>}
-    {button}{dofBadge && <span data-instance-dof={dofBadge.code} data-instance-dof-kind={dofBadge.kind} title={dofTitle} className={`mr-1 shrink-0 rounded border px-1 py-px font-mono text-[10px] leading-tight ${DOF_BADGE_TONE[dofBadge.kind]}`}>{dofBadge.code}</span>}{flexBadge && <span className="ol-opacity" title="Flexible subassembly occurrence">Flex</span>}{opacityPct !== null && <span className="ol-opacity" title="Instance opacity">{opacityPct}%</span>}{isolationAction?.(inst)}</div> : button;
+    {button}{dofBadge && <span data-instance-dof={dofBadge.code} data-instance-dof-kind={dofBadge.kind} data-tree-status={dofBadge.kind === 'conflict' ? 'failed' : dofBadge.kind === 'under' ? 'warning' : 'ok'} title={dofTitle} className={`mr-1 shrink-0 rounded border px-1 py-px font-mono text-[10px] leading-tight ${DOF_BADGE_TONE[dofBadge.kind]}`}>{dofBadge.code}</span>}{flexBadge && <span className="ol-opacity" title="Flexible subassembly occurrence">Flex</span>}{opacityPct !== null && <span className="ol-opacity" title="Instance opacity">{opacityPct}%</span>}{isolationAction?.(inst)}</div> : button;
 });
 
 /** An open sub-assembly's nested occurrence row. */
@@ -64,7 +64,7 @@ export const InstanceNestedRow = memo(function InstanceNestedRow({ host, row, se
   host: string; row: NestedRow; selected: boolean; onToggle(path: string): void; onPick(id: string, additive?: boolean): void; onEditInPlace?(id: string): void;
   registerRow?(path: string, row: HTMLButtonElement | null): void | (() => void);
 }) {
-  return <div className={'ol-row nested' + (selected ? ' sel' : '')} data-path={row.path} style={{ marginLeft: 12 * row.depth }}>
+  return <div className={'ol-row nested' + (selected ? ' sel' : '')} data-path={row.path} style={{ marginLeft: 8 * row.depth }}>
     <button className="ol-caret" disabled={!row.expandable} aria-expanded={row.expandable ? row.open : undefined} aria-label={`${row.open ? 'Hide' : 'Show'} the parts of ${row.name}`} onClick={() => onToggle(row.path)}>
       <Icon name={row.open ? 'expand_more' : 'chevron_right'} small /></button>
     <button data-browser-instance-path={row.path} ref={element => registerRow?.(row.path, element)} className={'ol instance nested' + (selected ? ' sel' : '')} aria-label={row.label} data-path={row.path} title={row.path} onClick={() => onPick(row.path)} onDoubleClick={e => { if (!onEditInPlace) return; e.stopPropagation(); onEditInPlace(host); }}>

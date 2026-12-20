@@ -11,12 +11,14 @@ export function rankOf(
   extraLabels?: readonly string[],
 ): number | null {
   if (!s) return 0;
+  const canonical = c.label.toLowerCase();
+  if (canonical === s) return 0;
   const labels = extraLabels?.length ? [c.label, ...extraLabels] : [c.label];
   let best: number | null = null;
-  for (const raw of labels) {
-    const label = raw.toLowerCase();
+  for (let i = 0; i < labels.length; i++) {
+    const label = labels[i]!.toLowerCase();
     let rank: number | null = null;
-    if (label === s) rank = 0;
+    if (label === s) rank = i === 0 ? 0 : 0.5;
     else if (label.startsWith(s)) rank = 1;
     else if (label.split(/[\s\-–—/(),·]+/).some(w => w.startsWith(s))) rank = 2;
     else if (label.includes(s)) rank = 3;

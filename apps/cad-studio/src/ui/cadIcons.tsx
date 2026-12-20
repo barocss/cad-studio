@@ -89,7 +89,7 @@ const block = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: n
   prism([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], y0, y1, opts);
 
 /** Points one clicks, as small accent dots. */
-const dots = (pts: XY[]) => <g>{pts.map(([x, y], k) => <circle key={k} cx={x} cy={y} r={1.7} className="acf" stroke="none" />)}</g>;
+const dots = (pts: XY[]) => <g>{pts.map(([x, y], k) => <circle key={k} cx={x} cy={y} r={1.45} fill="var(--studio-elevated, #ffffff)" stroke="currentColor" strokeWidth={1.15} />)}</g>;
 // Flat (2D) parts share these: a 1.5 stroke, round ends, filled heads.
 const arrow = (from: XY, to: XY, accent = true): ReactNode[] => [accent ? ac(d([from, to], false), 's') : line(d([from, to], false), 's'), <g key="h">{head(from, to, 3.6, accent)}</g>];
 
@@ -104,10 +104,12 @@ const SPRING = (() => {
 const circles = [<circle key="a" cx="9" cy="12" r="6.5" />, <circle key="b" cx="15" cy="12" r="6.5" />];
 
 export const CAD_ICONS: Record<string, ReactNode> = {
-  // A pencil drawing a profile on a plane.
-  'cad-sketch': <>{face(isoPath([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]), 0.12)}{ghost(isoPath([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]))}
-    {ac(isoPath([[0.2, 0.25, 0], [0.75, 0.25, 0], [0.75, 0.75, 0], [0.2, 0.75, 0]]))}
-    <path d="M13.2 13.8l6.6-6.6 2.2 2.2-6.6 6.6-3 .8z" style={tone(0.34)} /><path d="M18.4 8.6l2.2 2.2" /></>,
+  // Slender architectural pen over a clean 2D sketch profile (Mockups #02, #12, #14).
+  'cad-sketch': <>
+    <path d="M4 9.5h10.5v10.5H4z" strokeOpacity={0.85} />
+    <path d="M13.2 13.6L19.4 7.4a1.5 1.5 0 0 0-2.1-2.1l-6.2 6.2-.8 2.9 2.9-.8Z" />
+    <path d="M16.2 6.4l2.1 2.1" />
+  </>,
   // A spatial polyline above a quiet three-axis corner: no sketch plane.
   'cad-sketch3d': <>{ghost('M4 18.5v-7M4 18.5l7 3M4 18.5l-2.5 2')}{ac('M4 12.5l6-6 5 4 5-6')}{dots([[4, 12.5], [10, 6.5], [15, 10.5], [20, 4.5]])}</>,
   // The highlighted curve follows the front of a cylinder rather than wrapping lines of text.
@@ -124,17 +126,23 @@ export const CAD_ICONS: Record<string, ReactNode> = {
   'cad-text-relief': <>{face('M7 17L12.4 3.5h3.2L21 17h-3.5l-1.1-3.5h-4.8L10.5 17z', TONE.top)}{line('M7 17L12.4 3.5h3.2L21 17h-3.5')}{face('M11.6 6.5l4-3L21 17l-4 3z', TONE.right)}{line('M11.6 6.5l4-3L21 17l-4 3z')}<path d="M3 20L8.4 6.5h3.2L17 20h-3.5l-1.1-3.5H7.6L6.5 20zM8.5 13.8h3L10 9.4z" fillRule="evenodd" style={acTone} className="ac" /></>,
   // Profile relief: a closed sketch profile raised or recessed on a flat +Z slab cap.
   'cad-profile-relief': <>{block(0, 0, 0, 1, 1, 0.45)}{prism([[0.22, 0.22], [0.78, 0.22], [0.78, 0.78], [0.22, 0.78]], 0.45, 0.9, { accent: () => true, capAccent: true })}{arrow([12, 4], [12, 1.4])}</>,
-  // A profile pulled up into a block: the new block in the accent colour, the pull arrow.
-  'cad-extrude': <>{face(isoPath([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]), 0.1)}{ghost(isoPath([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]))}
-    {prism([[0.15, 0], [0.85, 0], [0.85, 0.55], [0.15, 0.55]], 0.15, 0.85, { accent: () => true, capAccent: true })}
-    {arrow(iso([0.5, 0.5, 0.55]), [12, 1.6])}</>,
+  // Clean isometric prism with upward extrusion normal arrow (Mockups #02, #12).
+  'cad-extrude': <>
+    <path d="M12 7.2L19 11v6.6L12 21.4 5 17.6V11L12 7.2Z" />
+    <path d="M5 11l7 3.8 7-3.8M12 14.8v6.6" />
+    <path d="M12 9.4V2.8M9.5 5.2L12 2.7l2.5 2.5" />
+  </>,
   // Open or closed thin wall pulled along normal: constant-thickness channel wall in accent colour.
   'cad-thin-extrude': <>{ghost(isoPath([[0.15, 0.15, 0], [0.85, 0.15, 0], [0.85, 0.85, 0]], false))}
     {prism([[0.12, 0.1], [0.88, 0.1], [0.88, 0.88], [0.7, 0.88], [0.7, 0.28], [0.12, 0.28]], 0.12, 0.82, { accent: () => true, capAccent: true })}
     {arrow(iso([0.5, 0.5, 0.6]), [12, 1.6])}</>,
-  // A profile beside an axis, and the turn round the axis it is swept through.
-  'cad-revolve': <>{ghost('M8 2.5V21.5')}{face('M10.5 5.5h4l2.5 3v7l-2.5 3h-4z', TONE.right)}{line('M10.5 5.5h4l2.5 3v7l-2.5 3h-4z')}
-    {ac('M8 9.2c-3.6 0-5.4 1-5.4 2.8s1.8 2.8 5.4 2.8c1.2 0 2.2-.1 3-.3')}<g>{head([9.6, 14.6], [13.2, 14.1])}</g></>,
+  // Slender revolution axis, profile contour, and orbital arc arrow (Mockups #02, #12).
+  'cad-revolve': <>
+    <path d="M12 3v18" strokeOpacity={0.75} />
+    <path d="M14.2 6.8h3.4l1.9 2.2v6l-1.9 2.2h-3.4z" />
+    <path d="M9.6 9.6C6.1 9.9 4 11 4 12.4c0 1.6 3.1 2.8 7.5 2.8 1.2 0 2.3-.1 3.3-.3" />
+    <path d="M13.2 13.3l2 1.5-2.1 1.4" />
+  </>,
   // A round section carried along a bent path.
   'cad-sweep': <>{ac('M4.5 19.5V13a7 7 0 0 1 7-7h8')}{line('M2.5 19.5V13a9 9 0 0 1 9-9h8M6.5 19.5V13a5 5 0 0 1 5-5h8')}
     <ellipse cx="4.5" cy="19.5" rx="2" ry="0.9" style={tone(0.34)} /><ellipse cx="19.5" cy="6" rx="0.9" ry="2" /></>,
@@ -149,8 +157,11 @@ export const CAD_ICONS: Record<string, ReactNode> = {
   })(),
   // A plate with a round hole in its top.
   'cad-hole': <>{block(0, 0, 0, 1, 1, 0.6)}<g transform="translate(0 3.4)">{ellipse([0.5, 0.5, 0.6], 0.24, { style: dark })}{ellipse([0.5, 0.5, 0.6], 0.24, { className: 'ac' })}</g></>,
-  // A block with its front top edge rounded.
-  'cad-fillet': <>{face('M3 21V8h5a8 8 0 0 1 8 8v5z', TONE.left)}{face('M3 8l4-2.3h5L8 8z', TONE.top)}{face('M16 16l4-2.3v5l-4 2.3z', TONE.right)}{face('M8 8l4-2.3a8 8 0 0 1 8 8L16 16a8 8 0 0 0-8-8z', 0, true)}{line('M3 21V8l4-2.3h5a8 8 0 0 1 8 8v5L16 21zM3 8h5a8 8 0 0 1 8 8v5')}{ac('M8 8a8 8 0 0 1 8 8')}</>,
+  // Clean rounded-edge profile block with tangent radius arc (Mockups #02, #12).
+  'cad-fillet': <>
+    <path d="M4.5 19.5V6.5h5.2a9.8 9.8 0 0 1 9.8 9.8v3.2H4.5Z" />
+    <path d="M4.5 9.8h3.4a6.3 6.3 0 0 1 6.3 6.3v3.4" strokeOpacity={0.62} />
+  </>,
   // An L whose inside corner is one round, tangent to its floor and its wall.
   'cad-face-fillet': <>{prism([[0, 0], [1, 0], [1, 0.3], ...arc([0.7, 0.7], 0.4, 270, 180).slice(1), [0.3, 1], [0, 1]], 0, 1, { accent: i => i >= 2 && i < 10 })}{ac(isoPath(arc([0.7, 0.7], 0.4, 270, 180).map(p => [p[0], 1, p[1]] as V3), false))}</>,
   // A rod with a helix wound round it.
@@ -161,10 +172,17 @@ export const CAD_ICONS: Record<string, ReactNode> = {
   'cad-knurl': <>{face('M6.5 6.5C6.5 5 9 4 12 4S17.5 5 17.5 6.5V17.5C17.5 19 15 20 12 20S6.5 19 6.5 17.5Z', TONE.left)}{line('M6.5 6.5C6.5 5 9 4 12 4S17.5 5 17.5 6.5C17.5 8 15 9 12 9S6.5 8 6.5 6.5ZM6.5 6.5V17.5C6.5 19 9 20 12 20S17.5 19 17.5 17.5V6.5')}{ac('M7.5 9.5L16.5 16.5M7.5 13.5L13 18M11 8.5L16.5 13M16.5 9.5L7.5 16.5M16.5 13.5L11 18M13 8.5L7.5 13')}</>,
   // A wall whose top is one half cylinder, side to side.
   'cad-full-round': <>{prism([[0.2, 0], [0.8, 0], ...arc([0.5, 0.7], 0.3, 0, 180), [0.2, 0.7]], 0, 1, { accent: i => i >= 2 && i < 10 })}{ac(isoPath(arc([0.5, 0.7], 0.3, 0, 180).map(p => [p[0], 1, p[1]] as V3), false))}</>,
-  // A block with its front top edge cut at 45°.
-  'cad-chamfer': <>{face('M3 21V8h5l8 8v5z', TONE.left)}{face('M3 8l4-2.3h5L8 8z', TONE.top)}{face('M16 16l4-2.3v5L16 21z', TONE.right)}{face('M8 8l4-2.3 8 8-4 2.3z', 0, true)}{line('M3 21V8l4-2.3h5l8 8v5L16 21zM3 8h5l8 8v5')}{ac('M8 8l8 8')}</>,
-  // A block hollowed to thin walls, open at the top.
-  'cad-shell': <>{face('M3 8l9 5 9-5v7l-9 5-9-5z', TONE.right)}{face('M3 8l9 5v7l-9-5z', TONE.left)}<path d="M3 8l9-5 9 5-9 5zM5.5 8l6.5-3.5L18.5 8 12 11.5z" fillRule="evenodd" style={acTone} className="ac" />{face('M5.5 8L12 11.5 18.5 8 12 9.5z', TONE.left)}{line('M3 8v7l9 5 9-5V8M12 13v7')}{ghost('M12 4.5v5')}</>,
+  // Clean 45-degree beveled-edge profile block matching Fillet proportion (Mockups #02, #12).
+  'cad-chamfer': <>
+    <path d="M4.5 19.5V6.5h6.5l8.5 8.5v4.5H4.5Z" />
+    <path d="M4.5 10h4.5l5 5v4.5" strokeOpacity={0.62} />
+  </>,
+  // Clean open-top hollow shell block with thin inner wall offset (Mockups #02, #12).
+  'cad-shell': <>
+    <path d="M12 3.6L20 8v8l-8 4.4L4 16V8l8-4.4Z" />
+    <path d="M4 8l8 4.4L20 8M12 12.4v8" />
+    <path d="M12 6.1L16.6 8.6 12 11.1 7.4 8.6 12 6.1Z" strokeOpacity={0.72} />
+  </>,
   'cad-draft': <>{face('M3 21L7 6h9l5 15z', 0, true)}{face('M7 6l4-3h7l-2 3z', TONE.top)}{face('M16 6l2-3 5 15-2 3z', TONE.right)}{line('M3 21L7 6h9l5 15zM16 6l2-3 5 15-2 3')}{ghost('M3 6v15')}{ac('M11.5 17V8')}{head([11.5, 12], [11.5, 8], 2.5)}</>,
   // Four arrows from a centre.
   'cad-move': <>{line('M12 3.5v17M3.5 12h17')}<g>{head([12, 8], [12, 2.5], 3.6, false)}{head([12, 16], [12, 21.5], 3.6, false)}{head([8, 12], [2.5, 12], 3.6, false)}{head([16, 12], [21.5, 12], 3.6, false)}</g><circle cx="12" cy="12" r="2.2" className="acf ac" /></>,
@@ -184,9 +202,13 @@ export const CAD_ICONS: Record<string, ReactNode> = {
   'cad-duplicate': <><g transform="translate(-2.5 -2) scale(.72)">{block(0, 0, 0, 1, 1, 1)}</g><g transform="translate(6 5) scale(.78)">{block(0, 0, 0, 1, 1, 1, { accent: () => true })}</g>{ghost('M11 8l3 3')}{head([11, 8], [14, 11], 2.2)}</>,
   // A shape and its mirror image across a plane.
   'cad-mirror': <>{ac('M12 2.5v19')}{face('M9.5 6.5v11h-6z', TONE.right)}{line('M9.5 6.5v11h-6z')}{ghost('M14.5 6.5v11h6z')}</>,
-  // Copies in a row along an arrow.
-  'cad-pattern-linear': <>{[3, 9.5, 16].map((x, k) => <rect key={x} x={x} y="5.5" width="5" height="5" rx="1" className={k === 0 ? 'ac' : undefined} style={k ? tone(0.2) : acTone} strokeOpacity={k ? 0.6 : 1} />)}
-    {arrow([3, 16.5], [21.5, 16.5], false)}</>,
+  // 2x2 clean geometric circle array matching Pattern in Mockups #02, #04, #06, #08, #12, #16.
+  'cad-pattern-linear': <>
+    <circle cx="8" cy="8" r="2.7" />
+    <circle cx="16" cy="8" r="2.7" />
+    <circle cx="8" cy="16" r="2.7" />
+    <circle cx="16" cy="16" r="2.7" />
+  </>,
   // Copies round an axis.
   'cad-pattern-circular': <>{ghost('M12 4.5a7.5 7.5 0 1 1-.01 0')}<circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
     {[0, 90, 180, 270].map((a, k) => { const r = a * Math.PI / 180, x = 12 + 7.5 * Math.sin(r), y = 12 - 7.5 * Math.cos(r); return <rect key={a} x={f1(x - 2.3)} y={f1(y - 2.3)} width="4.6" height="4.6" rx="1" className={k === 0 ? 'ac' : undefined} style={k ? tone(0.2) : acTone} strokeOpacity={k ? 0.6 : 1} />; })}</>,
@@ -196,8 +218,11 @@ export const CAD_ICONS: Record<string, ReactNode> = {
   'cad-split': <>{face('M2 7l5-3 5 3-5 3z', TONE.top)}{face('M2 7l5 3v11l-5-3z', TONE.left)}{face('M7 10l5-3v11l-5 3z', 0, true)}{line('M2 7l5-3 5 3v11l-5 3-5-3zM7 10v11')}{face('M14 5l5-2 4 3-5 2z', TONE.top)}{face('M14 5l4 3v10l-4-3z', 0, true)}{face('M18 8l5-2v10l-5 2z', TONE.right)}{line('M14 5l5-2 4 3v10l-5 2-4-3zM18 8v10')}</>,
   // Two blocks overlapping, the overlap lit.
   'cad-interference': <><g transform="translate(-3.4 -1.6)">{block(0.05, 0.05, 0.1, 0.62, 0.62, 0.7)}</g><g transform="translate(3.4 1.6)">{block(0.05, 0.05, 0.1, 0.62, 0.62, 0.7)}</g>{face('M10.2 8.6l3.6 1.8v3.8l-3.6-1.8z', 0, true)}{ac('M10.2 8.6l3.6 1.8v3.8l-3.6-1.8z')}</>,
-  // A rule with ticks.
-  'cad-measure': <>{face('M2.8 15.6L15.6 2.8l5.6 5.6L8.4 21.2z', TONE.right)}{line('M2.8 15.6L15.6 2.8l5.6 5.6L8.4 21.2z')}{ac('M6.2 12.2l2.2 2.2M9 9.4l1.5 1.5M11.8 6.6l2.2 2.2M14.6 3.8l1.5 1.5')}</>,
+  // Slender 45-degree precision ruler with fine calibration ticks (Mockups #02, #04, #09, #12).
+  'cad-measure': <>
+    <path d="M3.6 16.2L16.2 3.6l4.2 4.2L7.8 20.4 3.6 16.2Z" />
+    <path d="M6.8 13l1.9 1.9M9.5 10.3l1.4 1.4M12.2 7.6l1.9 1.9M14.9 4.9l1.4 1.4" />
+  </>,
   // A parts list: a sheet with its lines, their item marks in the accent (O147's BOM).
   'cad-bom': <>{face('M5 2.8h10.4l3.6 3.6v14.8H5z', TONE.right)}{line('M5 2.8h10.4l3.6 3.6v14.8H5z')}{line('M10.4 9.2h5.6M10.4 13h5.6M10.4 16.8h4')}{ac('M7.4 9.2h1.2M7.4 13h1.2M7.4 16.8h1.2')}</>,
   // A rebuild (O10): a block in a turning arrow, the arrow in the accent.
@@ -359,38 +384,133 @@ export const CAD_ICONS: Record<string, ReactNode> = {
   'cad-subd-edit': <>{ghost('M5 7l9-4 6 5v9l-9 4-6-5zM5 7l6 5 9-4M11 12v9M14 3v9l6 5M5 16l9-4')}{ac('M5 7l6 5 9-4M11 12v9')}{dots([[5, 7], [11, 12], [20, 8], [11, 21]])}</>,
   // A mounting plate: a pilot bore surrounded by a four-bolt pattern.
   'cad-mount': <><rect x="3" y="3" width="18" height="18" rx="2" style={tone(TONE.right)} /><circle cx="12" cy="12" r="4" style={dark} />{[[6.5, 6.5], [17.5, 6.5], [6.5, 17.5], [17.5, 17.5]].map(([x, y]) => <circle key={`${x},${y}`} cx={x} cy={y} r="1.3" className="ac" />)}</>,
-  // Sketch tools: flat drawings with their defining points (the points you click) in the accent colour.
-  'cad-sk-rect': <>{face('M4.5 7h15v10h-15z', 0.12)}{line('M4.5 7h15v10h-15z')}{dots([[4.5, 7], [19.5, 17]])}</>,
-  'cad-sk-circle': <><circle cx="12" cy="12" r="7.5" style={tone(0.12)} /><circle cx="12" cy="12" r="7.5" />{ghost('M12 12l5.3-5.3')}{dots([[12, 12], [17.3, 6.7]])}</>,
-  // A belt band: two circles wrapped by one outline.
-  'cad-sk-band': <><path d="M7 6.5h9a5.5 5.5 0 0 1 0 11H7a5.5 5.5 0 0 1 0-11z" style={tone(0.12)} />{line('M7 6.5h9a5.5 5.5 0 0 1 0 11H7a5.5 5.5 0 0 1 0-11z')}{ghost('M7 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M16 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0')}{dots([[7, 12], [16, 12]])}</>,
-  'cad-sk-ellipse': <><ellipse cx="12" cy="12" rx="9" ry="5.5" style={tone(0.12)} /><ellipse cx="12" cy="12" rx="9" ry="5.5" />{ghost('M12 12h9M12 12v-5.5')}{dots([[12, 12], [21, 12], [12, 6.5]])}</>,
-  'cad-sk-line': <>{line('M4 18L9 7l6 8 5-9')}{dots([[4, 18], [9, 7], [15, 15], [20, 6]])}</>,
-  'cad-sk-arc': <>{ghost('M5 18L19 18')}{line('M5 18A8 8 0 0 1 19 18')}{dots([[5, 18], [19, 18], [12, 10.2]])}</>,
-  // Centre arc: the centre and the two ends lit, the radii to them ghosted.
-  'cad-sk-carc': <>{ghost('M7 17l10-0.01M7 17l8.5-8.5')}{line('M17 17A10 10 0 0 0 14.07 9.93')}{dots([[7, 17], [17, 17], [14.07, 9.93]])}</>,
-  // Spline: a smooth curve through its lit points.
-  'cad-sk-spline': <>{line('M4 17C7 5 11 5 12 12S17 19 20 7')}{dots([[4, 17], [12, 12], [20, 7]])}</>,
-  // Bézier: a curve with tangent control polygon arms and off-curve control handles.
-  'cad-sk-bezier': <>{ghost('M4 18L7.5 6M20 16L16.5 5')}{line('M4 18C7.5 6 16.5 5 20 16')}{dots([[4, 18], [20, 16]])}<rect x="5.9" y="4.4" width="3.2" height="3.2" rx="0.6" className="ac" style={{ fill: BG }} /><rect x="14.9" y="3.4" width="3.2" height="3.2" rx="0.6" className="ac" style={{ fill: BG }} /></>,
-  // Equation curve: coordinate axes with a parametric trigonometric wave between accent endpoints.
-  'cad-sk-equation': <>{ghost('M3.5 12h17M12 4.5v15')}{line('M4 15.5C6.5 6.5 9.5 6.5 12 12s5.5 5.5 8-3.5')}{dots([[4, 15.5], [20, 8.5]])}</>,
-  // Sketch text: an outlined glyph on its baseline anchored at a sketch point.
-  'cad-sk-text': <>{ghost('M3.5 18.5h17')}{line('M5.5 18L10.8 5.5h2.4L18.5 18M8.7 13.4h6.6')}{dots([[5.5, 18]])}</>,
-  // Explode text: a text glyph broken into independent editable sketch curve segments with vertices.
-  'cad-explode-text': <>{ghost('M3.5 19h17')}{line('M5 17.5L9.8 6M14.2 6L19 17.5')}{ac('M8 12.8c2.2-1.8 5.8-1.8 8 0M10.5 5.2c1-.4 2-.4 3 0')}{dots([[5, 17.5], [9.8, 6], [14.2, 6], [19, 17.5]])}</>,
-  'cad-sk-slot': <><path d="M8 8h8a4 4 0 0 1 0 8H8a4 4 0 0 1 0-8z" style={tone(0.12)} />{line('M8 8h8a4 4 0 0 1 0 8H8a4 4 0 0 1 0-8z')}{ghost('M8 12h8')}{dots([[8, 12], [16, 12]])}</>,
-  // Trim: a line across two others, the piece between them cut away (dashed), its new ends lit.
-  'cad-sk-trim': <>{line('M7.5 4.5v15M16.5 4.5v15')}{line('M3 12h4.5M16.5 12h4.5')}<path d="M9.6 12h4.8" className="ac" strokeDasharray="1.4 1.7" />{dots([[7.5, 12], [16.5, 12]])}</>,
-  // Extend: a line run on (dashed) to a boundary it meets, the new end lit.
-  'cad-sk-extend': <>{line('M19 4.5v15')}{line('M4 12h7')}<path d="M11 12h8" className="ac" strokeDasharray="1.6 1.7" />{dots([[19, 12]])}</>,
-  // Split: one line broken at a lit point, its two halves apart.
-  'cad-sk-split': <>{line('M4 16.5l6.6-4.2M13.4 10.5L20 6.5')}<circle cx="12" cy="11.4" r="2.2" className="ac" />{dots([[4, 16.5], [20, 6.5]])}</>,
-  'cad-sk-select': <>{ghost('M4 15l7-9 9 7')}<path d="M10 9.5l9 3.6-3.9 1.3 2.6 3.7-1.7 1.2-2.6-3.7-2.6 3z" style={acTone} className="ac" strokeWidth={1.2} />{dots([[4, 15]])}</>,
-  'cad-sk-construction': <>{ghost('M3 18L21 6M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14')}{ac('M4 17.3L20 6.7')}{dots([[4,17.3],[20,6.7]])}</>,
-  'cad-sk-dim': <>{line('M5 17V9M19 17V9')}{ac('M5 12h14')}<g>{head([9, 12], [5, 12], 3.2)}{head([15, 12], [19, 12], 3.2)}</g>{ghost('M5 19h14')}</>,
+  // Sketch tools: crisp 1.1px architectural geometric line-art with hollow vertex rings (Mockups #05, #11, #12).
+  'cad-sk-rect': <>
+    <rect x="5" y="7" width="14" height="10" rx="0.5" />
+    {dots([[5, 7], [19, 7], [19, 17], [5, 17]])}
+  </>,
+  'cad-sk-circle': <>
+    <circle cx="12" cy="12" r="7.2" />
+    <circle cx="12" cy="12" r="1.05" fill="currentColor" stroke="none" />
+  </>,
+  'cad-sk-band': <>
+    <path d="M7.5 7h9a5 5 0 0 1 0 10h-9a5 5 0 0 1 0-10z" />
+    <circle cx="7.5" cy="12" r="2" strokeOpacity={0.5} />
+    <circle cx="16.5" cy="12" r="2" strokeOpacity={0.5} />
+  </>,
+  'cad-sk-ellipse': <>
+    <ellipse cx="12" cy="12" rx="8.2" ry="5" />
+    <path d="M3.8 12h16.4M12 7v10" strokeOpacity={0.38} />
+    {dots([[12, 7], [20.2, 12]])}
+  </>,
+  'cad-sk-line': <>
+    <path d="M5.5 18.5L18.5 5.5" />
+    {dots([[5.5, 18.5], [18.5, 5.5]])}
+  </>,
+  'cad-sk-arc': <>
+    <path d="M5.5 17.5A11 11 0 0 1 18.5 6.5" />
+    {dots([[5.5, 17.5], [18.5, 6.5]])}
+  </>,
+  'cad-sk-carc': <>
+    <path d="M7 17h10.5M7 17l7.4-7.4" strokeOpacity={0.4} />
+    <path d="M17.5 17A10.5 10.5 0 0 0 14.4 9.6" />
+    {dots([[7, 17], [17.5, 17], [14.4, 9.6]])}
+  </>,
+  'cad-sk-spline': <>
+    <path d="M4.5 17.5C7.5 5.5 11 5.5 12 12S16.5 18.5 19.5 6.5" />
+    {dots([[4.5, 17.5], [12, 12], [19.5, 6.5]])}
+  </>,
+  'cad-sk-bezier': <>
+    <path d="M4.5 18L8 6.5M19.5 16.5L16 5.5" strokeOpacity={0.45} />
+    <path d="M4.5 18C8 6.5 16 5.5 19.5 16.5" />
+    {dots([[4.5, 18], [19.5, 16.5]])}
+    <rect x="6.6" y="5.1" width="2.6" height="2.6" rx="0.4" fill="var(--studio-elevated, #ffffff)" />
+    <rect x="14.7" y="4.1" width="2.6" height="2.6" rx="0.4" fill="var(--studio-elevated, #ffffff)" />
+  </>,
+  'cad-sk-equation': <>
+    <path d="M3.5 12h17M12 4.5v15" strokeOpacity={0.38} />
+    <path d="M4.2 15.2C6.8 6.8 9.6 6.8 12 12s5.2 5.2 7.8-3.2" />
+  </>,
+  'cad-sk-text': <>
+    <path d="M4 19h16" strokeOpacity={0.4} />
+    <path d="M6.5 17.5L11.2 5.5h1.6l4.7 12M8.6 13.2h6.8" />
+  </>,
+  'cad-explode-text': <>
+    <path d="M4 19h16" strokeOpacity={0.38} />
+    <path d="M6 17.5L10.2 6.2M13.8 6.2L18 17.5M8.4 13h7.2" />
+    {dots([[6, 17.5], [10.2, 6.2], [13.8, 6.2], [18, 17.5]])}
+  </>,
+  'cad-sk-slot': <>
+    <path d="M8.2 8.2h7.6a3.8 3.8 0 0 1 0 7.6H8.2a3.8 3.8 0 0 1 0-7.6z" />
+    <path d="M8.2 10.6v2.8M15.8 10.6v2.8" strokeOpacity={0.6} />
+  </>,
+  // Precision architectural scissors matching Trim in Mockups #05 & #12.
+  'cad-sk-trim': <>
+    <circle cx="7" cy="7.5" r="2.3" />
+    <circle cx="7" cy="16.5" r="2.3" />
+    <path d="M8.9 8.9L19 17.2M8.9 15.1L19 6.8" />
+  </>,
+  'cad-sk-extend': <>
+    <path d="M18.5 5v14" />
+    <path d="M4.5 12h7.5" />
+    <path d="M12 12h6.5" strokeDasharray="1.8 1.8" />
+    {dots([[18.5, 12]])}
+  </>,
+  'cad-sk-split': <>
+    <path d="M4.5 16.5l6.2-3.9M13.3 10.6L19.5 6.7" />
+    <circle cx="12" cy="11.6" r="1.8" fill="var(--studio-elevated, #ffffff)" />
+    <path d="M10.4 8.2l3.2 6.8" strokeOpacity={0.55} />
+  </>,
+  'cad-sk-select': <>
+    <path d="M6.8 4.6l10.6 8.8-4.7.8 2.3 4.6-1.9.9-2.3-4.6-4 3.1V4.6Z" />
+  </>,
+  'cad-sk-construction': <>
+    <path d="M4.8 18.2L19.2 5.8" strokeDasharray="2.2 2" />
+    {dots([[4.8, 18.2], [19.2, 5.8]])}
+  </>,
+  // Precision witness lines + double-headed dimension arrow matching Dimension in Mockups #05 & #12.
+  'cad-sk-dim': <>
+    <path d="M4.8 6.5v11M19.2 6.5v11" />
+    <path d="M6.2 12h11.6" />
+    <path d="M8.6 9.8L6 12l2.6 2.2M15.4 9.8L18 12l-2.6 2.2" />
+  </>,
+  // Geometric Constraint perpendicular + node glyph matching Constraint in Mockups #05 & #12.
+  'cad-sk-constraint': <>
+    <path d="M5 17.5h11.5M10.8 17.5V8.5" />
+    {dots([[5, 17.5]])}
+    <path d="M16.8 5.2v4.2M14.7 7.3h4.2" />
+  </>,
+  'cad-sk-pen': <>
+    <path d="M12 19l7-7-3-3-7 7-1.5 4.5L12 19Z" />
+    <path d="M14.5 7.5l2 2M5 6.5c2.5-2 6-2 8.5 0" strokeOpacity={0.6} />
+  </>,
+  'cad-sk-polygon': <>
+    <path d="M12 4.4l6.8 3.9v7.4L12 19.6l-6.8-3.9V8.3L12 4.4Z" />
+  </>,
+  'cad-sk-offset': <>
+    <path d="M5 17V9a3 3 0 0 1 3-3h8" strokeOpacity={0.55} />
+    <path d="M9 19v-6.5A2.5 2.5 0 0 1 11.5 10H19" />
+  </>,
+  'cad-sk-fillet': <>
+    <path d="M5.5 18.5V12A6.5 6.5 0 0 1 12 5.5h6.5" />
+    <path d="M5.5 9.5V5.5h4" strokeDasharray="1.6 1.6" strokeOpacity={0.5} />
+    {dots([[5.5, 12], [12, 5.5]])}
+  </>,
+  'cad-sk-mirror': <>
+    <path d="M12 4v16" strokeDasharray="2 1.8" />
+    <path d="M9.2 7.5L4.5 16h4.7V7.5Z" />
+    <path d="M14.8 7.5L19.5 16h-4.7V7.5Z" strokeOpacity={0.6} />
+  </>,
+  'cad-sk-project': <>
+    <path d="M6 6.5h12l-2.5 4H3.5L6 6.5Z" strokeOpacity={0.55} />
+    <path d="M6 15.5h12l-2.5 4H3.5L6 15.5Z" />
+    <path d="M12 10.8v4.2M10.4 13.4L12 15l1.6-1.6" />
+  </>,
   // Booleans: the result shaded in the accent colour.
-  'cad-union': <><path d={BA + 'A6.5 6.5 0 1 0 12 6.23Z'} style={acTone} stroke="none" /><path d={BA + 'A6.5 6.5 0 1 0 12 6.23'} /></>,
+  'cad-union': <>
+    <circle cx="9.3" cy="12" r="5.6" />
+    <circle cx="14.7" cy="12" r="5.6" />
+  </>,
   'cad-subtract': <><path d={BA + 'A6.5 6.5 0 0 1 12 6.23Z'} style={acTone} stroke="none" /><path d={BA + 'A6.5 6.5 0 0 1 12 6.23'} />{ghost('M12 6.23A6.5 6.5 0 1 1 12 17.77')}</>,
   'cad-intersect': <><path d="M12 6.23A6.5 6.5 0 0 0 12 17.77A6.5 6.5 0 0 0 12 6.23Z" style={acTone} stroke="none" />{circles.map(c => <g key={c.key} strokeOpacity={0.5}>{c}</g>)}<path d="M12 6.23A6.5 6.5 0 0 0 12 17.77A6.5 6.5 0 0 0 12 6.23Z" /></>,
   // Distinct command icons (#1073) replacing shared fallbacks.
@@ -513,9 +633,35 @@ export const CAD_ICONS: Record<string, ReactNode> = {
   'cad-wing-nut': <><path d="M8.6 15.8 L4.4 12.2 A2.7 2.7 0 1 1 8.8 8.4 L10 11.4 H14 L15.2 8.4 A2.7 2.7 0 1 1 19.6 12.2 L15.4 15.8 Z" fill="currentColor" fillOpacity={TONE.top} stroke="var(--accent)" strokeWidth={1.35} strokeLinejoin="round" /><rect x="8.8" y="11" width="6.4" height="7" rx="1.1" fill="currentColor" fillOpacity={TONE.left} stroke="currentColor" strokeWidth={1.3} /><path d="M7.2 18 H16.8" stroke="currentColor" strokeWidth={1.45} strokeLinecap="round" /><path d="M12 11.4 V17.6" stroke="var(--accent)" strokeWidth={1.1} strokeDasharray="1.5 1.3" /></>,
   // Rod end (Heim joint): forged circular eye with amber spherical ball race bore, hex wrench collar, and threaded shank.
   'cad-rod-end': <><path d="M12.8 9.2 H15.4 V14.8 H12.8 Z" fill="currentColor" fillOpacity={TONE.top} stroke="currentColor" strokeWidth={1.3} strokeLinejoin="round" /><path d="M15.4 10.4 H21.6 V13.6 H15.4" fill="currentColor" fillOpacity={TONE.top} stroke="currentColor" strokeWidth={1.3} strokeLinejoin="round" /><circle cx="8" cy="12" r="5.2" fill="currentColor" fillOpacity={TONE.top} stroke="currentColor" strokeWidth={1.4} /><circle cx="8" cy="12" r="2.6" fill="var(--bg)" stroke="var(--accent)" strokeWidth={1.5} /><line x1="17.5" y1="10.4" x2="17.5" y2="13.6" stroke="var(--accent)" strokeWidth={1.1} /><line x1="19.6" y1="10.4" x2="19.6" y2="13.6" stroke="var(--accent)" strokeWidth={1.1} /></>,
+  // Construction / Origin plane square with corner orientation tick (Mockup #14).
+  'cad-plane': <>
+    <rect x="4.5" y="4.5" width="15" height="15" rx="2" />
+    <path d="M4.5 14.5l5 5M14.5 4.5l5 5" strokeOpacity={0.55} />
+  </>,
+  // Clean 1.25px isometric solid body cube for Browser Tree (Mockups #02, #14).
+  'cad-body-cube': <>
+    <path d="M12 3.5L20 8v8l-8 4.5L4 16V8l8-4.5Z" />
+    <path d="M4 8l8 4.5L20 8M12 12.5V20.5" />
+  </>,
 };
 
-export function CadIcon({ name, small }: { name: string; small?: boolean }) {
-  const s = small ? 16 : 20;
-  return <svg className="cad-icon" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{CAD_ICONS[name]}</svg>;
+export function CadIcon({ name, small, className }: { name: string; small?: boolean; className?: string }) {
+  const s = small ? 15 : 20;
+  const cls = 'cad-icon' + (small ? ' sm' : '') + (className ? ' ' + className : '');
+  return (
+    <svg
+      className={cls}
+      width={s}
+      height={s}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={small ? 1.2 : 1.1}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {CAD_ICONS[name]}
+    </svg>
+  );
 }

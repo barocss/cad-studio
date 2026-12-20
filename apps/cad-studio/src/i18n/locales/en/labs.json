@@ -327,7 +327,7 @@
   "v0524.cache.hint.store": "Stores exact bodies in local content-addressed cache for Git-friendly diffs",
   "v0524.cache.hint.none": "Saves clean parametric .bcad without cached B-Rep bodies",
   "v0524.displayStates.title": "Document Display States",
-  "v0524.displayStates.saveCurrent": "Save state",
+  "v0524.displayStates.saveCurrent": "Save",
   "v0524.displayStates.namePlaceholder": "Display state name",
   "v0524.displayStates.active": "Active",
   "v0524.displayStates.empty": "No saved display states on this document",

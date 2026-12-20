@@ -3,8 +3,20 @@ import type { SketchState, SketchTool } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShortcutKeys } from '@/components/ui/kbd';
+import {
+  FloatingPillToolbar,
+  PillToolButton,
+  PillDivider,
+  PillPrimaryCta,
+  ToolbarPopoverMenu,
+  ToolbarPopoverSection,
+  ToolbarPopoverDivider,
+  ToolbarPopoverItem,
+} from '@/components/ui/toolbar-pill';
+import { Icon } from './atoms';
 import type { CanvasVectorTool, SymmetryAxis } from '../sketch/canvasVectorNetwork';
 import type { Project3DMode } from '../sketch/project3dToSketch';
+import type { Sketch2DBlendConfig } from '../sketch/sketch2dBlend';
 import {
   MODIFY_FLYOUT_SECTIONS,
   MODIFY_FLYOUT_TOOLS,
@@ -20,7 +32,11 @@ import {
   type AdaptiveConstraintId,
   type ConstraintConflictAlternative,
 } from '../sketch/constraintContextBar';
-import { resolveSketchContextHintKey } from '../sketch/sketchUxV2';
+import {
+  canCloseActiveOpenSketchChain,
+  hasActiveOpenSketchChain,
+  resolveSketchContextHintKey,
+} from '../sketch/sketchUxV2';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatConstraintFailedHint } from '../i18n/sketchFeatureUxI18n';
 import type { StudioMessageKey } from '../i18n/studioI18n';
@@ -55,6 +71,8 @@ export interface SketchToolDockProps {
   readonly pathEditSegmentCount?: number;
   readonly toolLocked?: boolean;
   readonly onToggleToolLocked?: () => void;
+  readonly centerRectangleMode?: boolean;
+  readonly onChangeCenterRectangleMode?: (next: boolean) => void;
   readonly regionShadeEnabled?: boolean;
   readonly onToggleRegionShade?: () => void;
   readonly onSelectSketchTool: (tool: SketchTool) => void;
@@ -95,6 +113,13 @@ export interface SketchToolDockProps {
   readonly project3DConstruction?: boolean;
   readonly onToggleProject3DConstruction?: () => void;
   readonly onApplyProject3D?: () => void;
+  readonly blendDraft?: Sketch2DBlendConfig;
+  readonly onChangeBlendDraft?: (next: Sketch2DBlendConfig) => void;
+  readonly onApplyBlend2D?: (config: Sketch2DBlendConfig) => void;
+  readonly onFinishOpenChain?: () => void;
+  readonly onCloseOpenChain?: () => void;
+  readonly readyToExtrude?: boolean;
+  readonly onFinishAndExtrude?: () => void;
   readonly onApplyFloatingConstraint?: (action: FloatingConstraintAction) => void;
   readonly onApplyAdaptiveConstraint?: (constraintId: AdaptiveConstraintId) => void;
   readonly pendingConstraintId?: AdaptiveConstraintId | null;
@@ -108,6 +133,7 @@ export interface SketchToolDockProps {
   } | null;
   readonly onApplyConstraintAlternative?: (alternative: ConstraintConflictAlternative) => void;
   readonly onDismissConstraintConflict?: () => void;
+  readonly onFinishSketch?: () => void;
 }
 
 const SHAPE_SHORT_KEYS: Partial<Record<SketchTool, StudioMessageKey>> = Object.freeze({
@@ -147,6 +173,7 @@ const MODIFY_MENU_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.free
   mirror: 'sketch.modify.mirror',
   pattern: 'sketch.modify.pattern',
   'project-3d': 'sketch.modify.project3d',
+  blend: 'sketch.modify.blend',
   join: 'sketch.modify.join',
   'outline-stroke': 'sketch.modify.outlineStroke',
   slice: 'sketch.modify.slice',
@@ -317,6 +344,12 @@ const DEFAULT_PATTERN_DRAFT: Pattern2DPillConfig = Object.freeze({
   totalAngleDeg: 360,
 });
 
+const DEFAULT_BLEND_DRAFT: Sketch2DBlendConfig = Object.freeze({
+  mode: 'closed-loft',
+  capStyle: 'tangent',
+  tension: 0.4,
+});
+
 export function SketchToolDock({
   sketch,
   activeCanvasMode,
@@ -331,6 +364,8 @@ export function SketchToolDock({
   pathEditSegmentCount = 0,
   toolLocked = false,
   onToggleToolLocked,
+  centerRectangleMode = false,
+  onChangeCenterRectangleMode,
   regionShadeEnabled = true,
   onToggleRegionShade,
   onSelectSketchTool,
@@ -371,6 +406,13 @@ export function SketchToolDock({
   project3DConstruction = false,
   onToggleProject3DConstruction,
   onApplyProject3D,
+  blendDraft: controlledBlendDraft,
+  onChangeBlendDraft,
+  onApplyBlend2D,
+  onFinishOpenChain,
+  onCloseOpenChain,
+  readyToExtrude = false,
+  onFinishAndExtrude,
   onApplyFloatingConstraint,
   onApplyAdaptiveConstraint,
   pendingConstraintId = null,
@@ -379,10 +421,11 @@ export function SketchToolDock({
   constraintConflict = null,
   onApplyConstraintAlternative,
   onDismissConstraintConflict,
+  onFinishSketch,
 }: SketchToolDockProps) {
   const t = useStudioT();
   const locale = useStudioLocale();
-  const [openFlyout, setOpenFlyout] = useState<'shapes' | 'modify' | 'constraints' | null>(null);
+  const [openFlyout, setOpenFlyout] = useState<'select' | 'rect' | 'arc' | 'shapes' | 'modify' | 'constraints' | null>(null);
   const [constraintHintText, setConstraintHintText] = useState<string | null>(null);
   const [internalModifyPill, setInternalModifyPill] = useState<ModifyInlinePillKind>(null);
   const activeModifyPill = controlledModifyPill !== undefined ? controlledModifyPill : internalModifyPill;
@@ -413,6 +456,14 @@ export function SketchToolDock({
     const next: Pattern2DPillConfig = { ...patternDraft, ...patch };
     if (onChangePatternDraft) onChangePatternDraft(next);
     else setInternalPatternDraft(next);
+  };
+
+  const [internalBlendDraft, setInternalBlendDraft] = useState<Sketch2DBlendConfig>(DEFAULT_BLEND_DRAFT);
+  const blendDraft = controlledBlendDraft ?? internalBlendDraft;
+  const updateBlendDraft = (patch: Partial<Sketch2DBlendConfig>) => {
+    const next: Sketch2DBlendConfig = { ...blendDraft, ...patch };
+    if (onChangeBlendDraft) onChangeBlendDraft(next);
+    else setInternalBlendDraft(next);
   };
 
   const [filletRadiusInput, setFilletRadiusInput] = useState(String(filletRadiusMm));
@@ -545,6 +596,844 @@ export function SketchToolDock({
       className="sketch-tool-dock-wrap pointer-events-none absolute inset-x-3 bottom-3 z-[8] flex flex-col items-center gap-1"
       data-sketch-tool-dock-wrap="true"
     >
+      {/* Mockups #05 & #12 Top-Center 2D Sketch Floating Pill Toolbar + 240px Category Popovers (Zero Hidden Tools) */}
+      <FloatingPillToolbar
+        className="sketch-tool-dock pointer-events-auto relative z-30 flex-nowrap"
+        role="toolbar"
+        aria-label="2D Sketch Tools"
+        data-sketch-tool-dock="true"
+        data-active-slot={activeSlot}
+      >
+        {/* 1. Select / Transform / Scale Split Tool (V / K / B) — Default main click enters clean CAD Entity & Constraint Select */}
+        <div className="relative">
+          <PillToolButton
+            icon={<Icon name="cad-sk-select" />}
+            label={
+              activeCanvasMode === 'scale'
+                ? t('sketch.dock.scale')
+                : activeCanvasMode === 'select'
+                  ? t('sketch.dock.transformBoxShort')
+                  : t('sketch.dock.select')
+            }
+            active={activeSlot === 'select'}
+            hasMenu
+            menuOpen={openFlyout === 'select'}
+            menuAriaLabel={t('sketch.dock.select')}
+            onMenuToggle={() => setOpenFlyout(cur => (cur === 'select' ? null : 'select'))}
+            data-sketch-dock-tool="select"
+            data-canvas-vn-tool={
+              activeCanvasMode === 'scale'
+                ? 'scale'
+                : activeCanvasMode === 'select'
+                  ? 'transform'
+                  : 'select'
+            }
+            title={t('sketch.dock.selectTip')}
+            onClick={() => {
+              setOpenFlyout(null);
+              setActiveModifyPill(null);
+              setConstraintHintText(null);
+              onCancelPendingConstraint?.();
+              onSelectSketchTool('select');
+              onChangeCanvasMode(null);
+            }}
+          />
+          {openFlyout === 'select' && (
+            <ToolbarPopoverMenu
+              className="absolute top-[calc(100%+8px)] left-0 z-50 w-[312px]"
+              aria-label={t('sketch.dock.select')}
+              data-sketch-dock-flyout="select"
+            >
+              <ToolbarPopoverSection>{t('sketch.dock.select')}</ToolbarPopoverSection>
+              <ToolbarPopoverItem
+                icon={<Icon name="cad-sk-select" small />}
+                shortcut="V"
+                description={t('sketch.dock.selectEntitiesDesc')}
+                active={activeCanvasMode === null && activeModifyPill === null && sketch.tool === 'select'}
+                checked={activeCanvasMode === null && activeModifyPill === null && sketch.tool === 'select'}
+                data-sketch-select-mode="entities"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  setConstraintHintText(null);
+                  onCancelPendingConstraint?.();
+                  onSelectSketchTool('select');
+                  onChangeCanvasMode(null);
+                }}
+              >
+                {t('sketch.dock.selectEntities')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="scale" />}
+                description={t('sketch.dock.transformBoxDesc')}
+                active={activeCanvasMode === 'select' && activeModifyPill === null}
+                checked={activeCanvasMode === 'select' && activeModifyPill === null}
+                data-sketch-select-mode="transform"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onSelectSketchTool('select');
+                  onChangeCanvasMode('select');
+                }}
+              >
+                {t('sketch.dock.transformBox')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="scale" />}
+                shortcut="K"
+                description={t('sketch.dock.scaleDesc')}
+                active={activeCanvasMode === 'scale'}
+                checked={activeCanvasMode === 'scale'}
+                data-sketch-select-mode="scale"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onSelectSketchTool('select');
+                  onChangeCanvasMode('scale');
+                }}
+              >
+                {t('sketch.modify.scale')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverDivider />
+              <ToolbarPopoverItem
+                icon={<Icon name="cad-sk-band" small />}
+                shortcut="B"
+                description={t('sketch.dock.bucketDesc')}
+                active={activeCanvasMode === 'paint-bucket'}
+                checked={activeCanvasMode === 'paint-bucket'}
+                data-sketch-select-mode="paint-bucket"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCanvasMode(activeCanvasMode === 'paint-bucket' ? null : 'paint-bucket');
+                }}
+              >
+                {t('sketch.dock.bucket')}
+              </ToolbarPopoverItem>
+            </ToolbarPopoverMenu>
+          )}
+        </div>
+
+        {/* 2. Line (L) — Mockup #05 primary tool */}
+        <PillToolButton
+          icon={<Icon name="cad-sk-line" />}
+          label={t('sketch.tool.line')}
+          active={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'polygon'}
+          data-sketch-quick-tool="polygon"
+          title={`${t('sketch.tool.line')} (L)`}
+          onClick={() => {
+            setOpenFlyout(null);
+            setActiveModifyPill(null);
+            onChangeCanvasMode(null);
+            onSelectSketchTool('polygon');
+          }}
+        />
+
+        {/* 3. Rectangle Split Tool (R) — Corner Rectangle / Center Rectangle / Slot */}
+        <div className="relative">
+          <PillToolButton
+            icon={<Icon name="cad-sk-rect" />}
+            label={
+              !activeCanvasMode && activeModifyPill === null && sketch.tool === 'slot'
+                ? t('sketch.shape.slot')
+                : centerRectangleMode
+                  ? t('sketch.tool.rectCenterShort')
+                  : t('sketch.tool.rectShort')
+            }
+            active={!activeCanvasMode && activeModifyPill === null && (sketch.tool === 'rectangle' || sketch.tool === 'slot')}
+            hasMenu
+            menuOpen={openFlyout === 'rect'}
+            menuAriaLabel={t('sketch.shape.rectangle')}
+            onMenuToggle={() => setOpenFlyout(cur => (cur === 'rect' ? null : 'rect'))}
+            data-sketch-quick-tool="rectangle"
+            data-sketch-rect-center={centerRectangleMode ? 'true' : 'false'}
+            title={`${centerRectangleMode ? t('sketch.tool.rectCenter') : t('sketch.tool.rectCorner')} (R)`}
+            onClick={() => {
+              setOpenFlyout(null);
+              setActiveModifyPill(null);
+              onChangeCanvasMode(null);
+              onSelectSketchTool('rectangle');
+            }}
+          />
+          {openFlyout === 'rect' && (
+            <ToolbarPopoverMenu
+              className="absolute top-[calc(100%+8px)] left-0 z-50 w-[248px]"
+              aria-label={t('sketch.shape.rectangle')}
+              data-sketch-dock-flyout="rect"
+            >
+              <ToolbarPopoverSection>{t('sketch.shape.rectangle')}</ToolbarPopoverSection>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="rectangle" />}
+                shortcut="R"
+                active={!activeCanvasMode && sketch.tool === 'rectangle' && !centerRectangleMode}
+                checked={!activeCanvasMode && sketch.tool === 'rectangle' && !centerRectangleMode}
+                data-sketch-rect-mode="corner"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCenterRectangleMode?.(false);
+                  onChangeCanvasMode(null);
+                  onSelectSketchTool('rectangle');
+                }}
+              >
+                {t('sketch.tool.rectCorner')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="rectangle" />}
+                active={!activeCanvasMode && sketch.tool === 'rectangle' && centerRectangleMode}
+                checked={!activeCanvasMode && sketch.tool === 'rectangle' && centerRectangleMode}
+                data-sketch-rect-mode="center"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCenterRectangleMode?.(true);
+                  onChangeCanvasMode(null);
+                  onSelectSketchTool('rectangle');
+                }}
+              >
+                {t('sketch.tool.rectCenter')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverDivider />
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="slot" />}
+                shortcut="⇧O"
+                active={!activeCanvasMode && sketch.tool === 'slot'}
+                checked={!activeCanvasMode && sketch.tool === 'slot'}
+                data-sketch-rect-mode="slot"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCanvasMode(null);
+                  onSelectSketchTool('slot');
+                }}
+              >
+                {t('sketch.shape.slot')}
+              </ToolbarPopoverItem>
+            </ToolbarPopoverMenu>
+          )}
+        </div>
+
+        {/* 4. Circle (C) — Mockup #05 primary tool */}
+        <PillToolButton
+          icon={<Icon name="cad-sk-circle" />}
+          label={t('sketch.tool.circle')}
+          active={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'circle'}
+          data-sketch-quick-tool="circle"
+          title={`${t('sketch.tool.circle')} (C)`}
+          onClick={() => {
+            setOpenFlyout(null);
+            setActiveModifyPill(null);
+            onChangeCanvasMode(null);
+            onSelectSketchTool('circle');
+          }}
+        />
+
+        {/* 5. Arc Split Tool (A / Q / ⇧B) — 3-Point Arc, Center Arc & 2D Loft / Blend */}
+        <div className="relative">
+          <PillToolButton
+            icon={<Icon name="cad-sk-arc" />}
+            label={!activeCanvasMode && sketch.tool === 'carc' ? t('sketch.shape.carcShort') : t('sketch.tool.arc')}
+            active={!activeCanvasMode && activeModifyPill === null && (sketch.tool === 'arc' || sketch.tool === 'carc')}
+            hasMenu
+            menuOpen={openFlyout === 'arc'}
+            menuAriaLabel={t('sketch.tool.arc')}
+            onMenuToggle={() => setOpenFlyout(cur => (cur === 'arc' ? null : 'arc'))}
+            data-sketch-quick-tool="arc"
+            title={`${t('sketch.tool.arc')} (A)`}
+            onClick={() => {
+              setOpenFlyout(null);
+              setActiveModifyPill(null);
+              onChangeCanvasMode(null);
+              onSelectSketchTool(sketch.tool === 'carc' ? 'carc' : 'arc');
+            }}
+          />
+          {openFlyout === 'arc' && (
+            <ToolbarPopoverMenu
+              className="absolute top-[calc(100%+8px)] left-0 z-50 w-[252px]"
+              aria-label={t('sketch.tool.arc')}
+              data-sketch-dock-flyout="arc"
+            >
+              <ToolbarPopoverSection>{t('sketch.tool.arc')}</ToolbarPopoverSection>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="arc" />}
+                shortcut="A"
+                active={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'arc'}
+                checked={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'arc'}
+                data-sketch-arc-mode="arc"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCanvasMode(null);
+                  onSelectSketchTool('arc');
+                }}
+              >
+                {t('sketch.shape.arc')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="carc" />}
+                shortcut="Q"
+                active={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'carc'}
+                checked={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'carc'}
+                data-sketch-arc-mode="carc"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCanvasMode(null);
+                  onSelectSketchTool('carc');
+                }}
+              >
+                {t('sketch.shape.carc')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverDivider />
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="blend" />}
+                shortcut="⇧B"
+                active={activeModifyPill === 'blend'}
+                checked={activeModifyPill === 'blend'}
+                data-sketch-arc-mode="blend"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  onSelectSketchTool('select');
+                  onChangeCanvasMode('select');
+                  setActiveModifyPill(cur => (cur === 'blend' ? null : 'blend'));
+                }}
+              >
+                {t('sketch.modify.blend')}
+              </ToolbarPopoverItem>
+            </ToolbarPopoverMenu>
+          )}
+        </div>
+
+        {/* 6. More Shapes & Curves Flyout (Spline, Slot, Ellipse, Center Arc, Bezier/Pen, Equation, Text, Band, Region Fill, Trace Image) */}
+        <div className="relative">
+          <PillToolButton
+            icon={<Icon name="cad-sk-spline" />}
+            label={['polygon', 'rectangle', 'slot', 'circle', 'arc', 'carc'].includes(sketch.tool) && !activeCanvasMode ? t('sketch.dock.shapes') : activeShapeLabel}
+            active={
+              activeSlot === 'pen'
+              || activeSlot === 'bend'
+              || activeSlot === 'paint-bucket'
+              || (activeSlot === 'shapes' && !['polygon', 'rectangle', 'slot', 'circle', 'arc', 'carc'].includes(sketch.tool))
+            }
+            hasMenu
+            menuOnly
+            menuOpen={openFlyout === 'shapes'}
+            onMenuToggle={() => setOpenFlyout(cur => (cur === 'shapes' ? null : 'shapes'))}
+            data-sketch-dock-tool="shapes"
+            title={t('sketch.dock.shapesTip')}
+          />
+          {openFlyout === 'shapes' && (
+            <ToolbarPopoverMenu
+              className="absolute top-[calc(100%+8px)] left-0 z-50 max-h-[min(74vh,520px)] w-[264px] overflow-y-auto"
+              aria-label="Sketch shapes"
+              data-sketch-dock-flyout="shapes"
+            >
+              <ToolbarPopoverSection>{t('sketch.dock.shapes')}</ToolbarPopoverSection>
+              {SHAPE_FLYOUT_TOOLS.map(item => (
+                <ToolbarPopoverItem
+                  key={item.tool}
+                  icon={<SketchFlyoutIcon id={item.tool as SketchShapeFlyoutIconId} />}
+                  shortcut={item.shortcut}
+                  active={activeSlot === 'shapes' && sketch.tool === item.tool}
+                  checked={activeSlot === 'shapes' && sketch.tool === item.tool}
+                  data-sketch-shape-item={item.tool}
+                  onClick={() => {
+                    setOpenFlyout(null);
+                    setActiveModifyPill(null);
+                    onChangeCanvasMode(null);
+                    onSelectSketchTool(item.tool);
+                  }}
+                >
+                  {SHAPE_MENU_KEYS[item.tool] ? t(SHAPE_MENU_KEYS[item.tool]!) : item.label}
+                </ToolbarPopoverItem>
+              ))}
+              <ToolbarPopoverDivider />
+              <ToolbarPopoverSection>{t('sketch.flyout.vectorRegion')}</ToolbarPopoverSection>
+              <ToolbarPopoverItem
+                icon={<Icon name="cad-sk-pen" small />}
+                shortcut="P"
+                active={activeCanvasMode === 'pen'}
+                checked={activeCanvasMode === 'pen'}
+                data-sketch-dock-tool="pen"
+                data-canvas-vn-tool="pen"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  onChangeCanvasMode(activeCanvasMode === 'pen' ? null : 'pen');
+                }}
+              >
+                {t('sketch.dock.pen')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="pencil" />}
+                shortcut="⇧P"
+                active={activeCanvasMode === 'pencil'}
+                checked={activeCanvasMode === 'pencil'}
+                data-sketch-shape-item="pencil"
+                data-canvas-vn-tool="pencil"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  onChangeCanvasMode(activeCanvasMode === 'pencil' ? null : 'pencil');
+                }}
+              >
+                {t('sketch.dock.pencil')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<Icon name="cad-sk-bezier" small />}
+                shortcut="⌘"
+                active={activeCanvasMode === 'bend'}
+                checked={activeCanvasMode === 'bend'}
+                data-sketch-dock-tool="bend"
+                data-canvas-vn-tool="bend"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  onChangeCanvasMode(activeCanvasMode === 'bend' ? null : 'bend');
+                }}
+              >
+                {t('sketch.dock.bend')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<Icon name="cad-sk-band" small />}
+                shortcut="B"
+                active={activeCanvasMode === 'paint-bucket'}
+                checked={activeCanvasMode === 'paint-bucket'}
+                data-sketch-dock-tool="paint-bucket"
+                data-canvas-vn-tool="paint-bucket"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  onChangeCanvasMode(activeCanvasMode === 'paint-bucket' ? null : 'paint-bucket');
+                }}
+              >
+                {t('sketch.dock.bucket')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="blend" />}
+                shortcut="⇧B"
+                active={activeModifyPill === 'blend'}
+                checked={activeModifyPill === 'blend'}
+                data-sketch-shape-item="blend"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  onSelectSketchTool('select');
+                  onChangeCanvasMode('select');
+                  setActiveModifyPill(cur => (cur === 'blend' ? null : 'blend'));
+                }}
+              >
+                {t('sketch.modify.blend')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="trace-image" />}
+                shortcut="⌘V"
+                data-sketch-trace-image-menu="true"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  onTriggerTraceImage();
+                }}
+              >
+                {t('sketch.shape.traceImage')}
+              </ToolbarPopoverItem>
+            </ToolbarPopoverMenu>
+          )}
+        </div>
+
+        <PillDivider />
+
+        {/* 7. Trim + Modify Flyout (Trim, Extend, Split, 2D Fillet, Offset, Mirror, 2D Pattern, Project 3D, Outline, Snap, Lock) */}
+        <div className="relative">
+          <PillToolButton
+            icon={<Icon name="cad-sk-trim" />}
+            label={activeSlot === 'modify' ? modifyDockLabel : t('sketch.tool.trim')}
+            active={activeSlot === 'modify'}
+            hasMenu
+            menuOpen={openFlyout === 'modify'}
+            menuAriaLabel="Sketch modify tools"
+            onMenuToggle={() => setOpenFlyout(cur => (cur === 'modify' ? null : 'modify'))}
+            data-sketch-dock-tool="modify"
+            title={t('sketch.dock.modifyTip')}
+            onClick={() => {
+              setOpenFlyout(null);
+              setActiveModifyPill(null);
+              onChangeCanvasMode(null);
+              onSelectSketchTool('trim');
+            }}
+          />
+          {openFlyout === 'modify' && (
+            <ToolbarPopoverMenu
+              className="absolute top-[calc(100%+8px)] right-0 z-50 max-h-[min(76vh,560px)] w-[300px] overflow-y-auto"
+              aria-label="Sketch modify tools"
+              data-sketch-dock-flyout="modify"
+            >
+              <div data-sketch-modify-section="constraints">
+                <ToolbarPopoverItem
+                  icon={<Icon name="cad-sk-constraint" small />}
+                  shortcut="▸"
+                  description={t('sketch.modify.constraintsDesc')}
+                  data-sketch-modify-item="constraints"
+                  onClick={() => setOpenFlyout('constraints')}
+                >
+                  {t('sketch.constraints.menuTitle')}
+                </ToolbarPopoverItem>
+                <ToolbarPopoverDivider />
+              </div>
+              {MODIFY_FLYOUT_SECTIONS.map((section, sectionIdx) => {
+                const sectionItems = MODIFY_FLYOUT_TOOLS.filter(it => it.section === section.id);
+                return (
+                  <div key={section.id} data-sketch-modify-section={section.id}>
+                    {sectionIdx > 0 && <ToolbarPopoverDivider />}
+                    <ToolbarPopoverSection>{t(section.titleKey as StudioMessageKey)}</ToolbarPopoverSection>
+                    {sectionItems.map(item => {
+                      const isActiveItem =
+                        (item.id === 'construction' && Boolean(sketch.construct))
+                        || (item.id === 'fillet' && activeCanvasMode === 'fillet')
+                        || (item.id === 'scale' && activeCanvasMode === 'scale')
+                        || (item.id === 'offset' && activeModifyPill === 'offset')
+                        || (item.id === 'mirror' && activeModifyPill === 'mirror')
+                        || (item.id === 'pattern' && activeModifyPill === 'pattern')
+                        || (item.id === 'project-3d' && activeModifyPill === 'project-3d')
+                        || (item.id === 'blend' && activeModifyPill === 'blend')
+                        || (item.id === 'outline-stroke' && activeModifyPill === 'outline-stroke')
+                        || ((item.id === 'trim' || item.id === 'extend' || item.id === 'split') && sketch.tool === item.id);
+                      return (
+                        <div key={item.id}>
+                          {item.destructive && <ToolbarPopoverDivider />}
+                          <ToolbarPopoverItem
+                            icon={
+                              <SketchFlyoutIcon
+                                id={item.id}
+                                className={item.destructive ? 'text-destructive' : ''}
+                              />
+                            }
+                            shortcut={item.shortcut}
+                            active={isActiveItem}
+                            checked={isActiveItem}
+                            className={item.destructive ? 'text-destructive hover:bg-destructive/10' : ''}
+                            data-sketch-modify-item={item.id}
+                            onClick={() => {
+                              setOpenFlyout(null);
+                              if (item.id === 'construction') {
+                                setActiveModifyPill(null);
+                                onToggleConstruction();
+                                return;
+                              }
+                              if (item.id === 'export-clean-dxf') {
+                                setActiveModifyPill(null);
+                                onExportCleanDxf?.();
+                                return;
+                              }
+                              if (item.id === 'join') {
+                                setActiveModifyPill(null);
+                                onJoinSelection?.(false);
+                                return;
+                              }
+                              if (item.id === 'outline-stroke') {
+                                onSelectSketchTool('select');
+                                onChangeCanvasMode('select');
+                                setActiveModifyPill(cur => (cur === 'outline-stroke' ? null : 'outline-stroke'));
+                                return;
+                              }
+                              if (item.id === 'pattern') {
+                                onSelectSketchTool('select');
+                                onChangeCanvasMode('select');
+                                setActiveModifyPill(cur => (cur === 'pattern' ? null : 'pattern'));
+                                return;
+                              }
+                              if (item.id === 'project-3d') {
+                                onSelectSketchTool('select');
+                                onChangeCanvasMode('select');
+                                setActiveModifyPill(cur => (cur === 'project-3d' ? null : 'project-3d'));
+                                return;
+                              }
+                              if (item.id === 'blend') {
+                                onSelectSketchTool('select');
+                                onChangeCanvasMode('select');
+                                setActiveModifyPill(cur => (cur === 'blend' ? null : 'blend'));
+                                return;
+                              }
+                              if (item.id === 'slice') {
+                                setActiveModifyPill(null);
+                                onSliceSelection?.();
+                                return;
+                              }
+                              if (item.id === 'scale') {
+                                setActiveModifyPill(null);
+                                onSelectSketchTool('select');
+                                onChangeCanvasMode(activeCanvasMode === 'scale' ? 'select' : 'scale');
+                                return;
+                              }
+                              if (item.id === 'clear') {
+                                setActiveModifyPill(null);
+                                onChangeCanvasMode(null);
+                                onClearProfile();
+                                return;
+                              }
+                              if (item.id === 'fillet') {
+                                setActiveModifyPill(null);
+                                if (onRequestFilletPathEdit) {
+                                  onRequestFilletPathEdit();
+                                } else {
+                                  onSelectSketchTool('select');
+                                  onChangeCanvasMode('select');
+                                }
+                                return;
+                              }
+                              if (item.id === 'offset') {
+                                onSelectSketchTool('select');
+                                onChangeCanvasMode('select');
+                                setActiveModifyPill(cur => (cur === 'offset' ? null : 'offset'));
+                                return;
+                              }
+                              if (item.id === 'mirror') {
+                                onSelectSketchTool('select');
+                                onChangeCanvasMode('select');
+                                setActiveModifyPill(cur => (cur === 'mirror' ? null : 'mirror'));
+                                return;
+                              }
+                              setActiveModifyPill(null);
+                              onChangeCanvasMode(null);
+                              onSelectSketchTool(item.id);
+                            }}
+                          >
+                            {MODIFY_MENU_KEYS[item.id] ? t(MODIFY_MENU_KEYS[item.id]!) : item.label}
+                          </ToolbarPopoverItem>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+              <ToolbarPopoverDivider />
+              <ToolbarPopoverSection>{t('sketch.flyout.sketchOptions')}</ToolbarPopoverSection>
+              <ToolbarPopoverItem
+                shortcut={snapStep > 0 ? `${snapStep} mm` : t('sketch.dock.off')}
+                active={snapStep > 0}
+                data-sketch-dock-snap="true"
+                onClick={() => onCycleSnapStep()}
+              >
+                {t('sketch.dock.snap')}
+              </ToolbarPopoverItem>
+              {onToggleRegionShade && (
+                <ToolbarPopoverItem
+                  active={Boolean(regionShadeEnabled)}
+                  checked={Boolean(regionShadeEnabled)}
+                  data-sketch-region-shade-toggle="true"
+                  data-region-shade-enabled={regionShadeEnabled ? 'true' : 'false'}
+                  onClick={() => onToggleRegionShade()}
+                >
+                  {t('sketch.regionShade.toggleLabel')}
+                </ToolbarPopoverItem>
+              )}
+              {onToggleToolLocked && (
+                <ToolbarPopoverItem
+                  active={Boolean(toolLocked)}
+                  checked={Boolean(toolLocked)}
+                  data-sketch-tool-lock="true"
+                  onClick={() => onToggleToolLocked()}
+                >
+                  {t('sketch.dock.lockTool')}
+                </ToolbarPopoverItem>
+              )}
+              {canFlatten && (
+                <ToolbarPopoverItem
+                  data-canvas-vn-flatten="true"
+                  onClick={() => {
+                    setOpenFlyout(null);
+                    onFlatten();
+                  }}
+                >
+                  {t('sketch.dock.flatten')}
+                </ToolbarPopoverItem>
+              )}
+            </ToolbarPopoverMenu>
+          )}
+        </div>
+
+        {/* 8. Geometric Constraints Flyout (All 11 constraints — Mockups #05 & #12) */}
+        <div className="relative">
+          <PillToolButton
+            icon={<Icon name="cad-sk-constraint" />}
+            label={t('sketch.dock.constShort')}
+            active={openFlyout === 'constraints' || pendingConstraintId !== null}
+            hasMenu
+            menuOnly
+            menuOpen={openFlyout === 'constraints'}
+            onMenuToggle={() => setOpenFlyout(cur => (cur === 'constraints' ? null : 'constraints'))}
+            data-sketch-dock-tool="constraints"
+            title={t('sketch.dock.constraintsTip')}
+          />
+          {openFlyout === 'constraints' && (
+            <ToolbarPopoverMenu
+              className="absolute top-[calc(100%+8px)] right-0 z-50 max-h-[min(74vh,520px)] w-[296px] overflow-y-auto"
+              aria-label={t('sketch.constraints.menuTitle')}
+              data-sketch-dock-flyout="constraints"
+            >
+              <ToolbarPopoverSection>{t('sketch.constraints.menuTitle')}</ToolbarPopoverSection>
+              {GEOMETRIC_CONSTRAINT_SPECS.map(spec => {
+                const evaluatedItem = adaptiveById.get(spec.id);
+                const canApply = Boolean(evaluatedItem?.enabled);
+                const reasonKey = evaluatedItem?.disabledReasonKey ?? DEFAULT_CONSTRAINT_REASON_KEYS[spec.id];
+                const reasonText = t(reasonKey);
+                return (
+                  <ToolbarPopoverItem
+                    key={spec.id}
+                    icon={
+                      <span className="inline-flex w-4 justify-center font-mono text-[12.5px] text-[var(--studio-accent-text,#2563EB)]" aria-hidden="true">
+                        {spec.glyph}
+                      </span>
+                    }
+                    description={!canApply ? reasonText : undefined}
+                    active={Boolean(evaluatedItem?.alreadyApplied) || pendingConstraintId === spec.id}
+                    checked={Boolean(evaluatedItem?.alreadyApplied)}
+                    data-sketch-constraint-menu-item={spec.id}
+                    data-constraint-ready={canApply ? 'true' : 'false'}
+                    onClick={() => {
+                      setOpenFlyout(null);
+                      const clickAction = resolveConstraintItemClickAction(spec.id, pendingConstraintId, canApply);
+                      if (clickAction === 'apply') {
+                        setConstraintHintText(null);
+                        if (onApplyAdaptiveConstraint) {
+                          onApplyAdaptiveConstraint(spec.id);
+                        } else {
+                          onApplyFloatingConstraint?.({
+                            id: spec.id as FloatingConstraintAction['id'],
+                            label: t(spec.labelKey),
+                            shortLabel: t(spec.shortLabelKey),
+                            glyph: spec.glyph,
+                            hint: t(spec.labelKey),
+                          });
+                        }
+                        return;
+                      }
+                      if (clickAction === 'cancel') {
+                        setConstraintHintText(null);
+                        onCancelPendingConstraint?.();
+                        return;
+                      }
+                      if (onArmConstraintTool) {
+                        setConstraintHintText(null);
+                        onArmConstraintTool(spec.id);
+                        return;
+                      }
+                      onCancelPendingConstraint?.();
+                      onChangeCanvasMode(null);
+                      onSelectSketchTool('select');
+                      setConstraintHintText(
+                        t('sketch.constraints.selectPrompt', {
+                          label: `${spec.glyph} ${t(spec.labelKey)}`,
+                          reason: reasonText,
+                        }),
+                      );
+                    }}
+                  >
+                    {t(spec.labelKey)}
+                  </ToolbarPopoverItem>
+                );
+              })}
+            </ToolbarPopoverMenu>
+          )}
+        </div>
+
+        {/* 9. Dimension (D) — Mockup #05 primary tool */}
+        <PillToolButton
+          icon={<Icon name="cad-sk-dim" />}
+          label={t('sketch.dock.dim')}
+          active={activeSlot === 'dimension'}
+          data-sketch-dock-tool="dimension"
+          title={t('sketch.dock.dimTip')}
+          onClick={() => {
+            setOpenFlyout(null);
+            onChangeCanvasMode(null);
+            onSelectSketchTool('dimension');
+          }}
+        />
+
+        {/* 10. Construction Toggle (X) */}
+        <PillToolButton
+          icon={<Icon name="cad-sk-construction" />}
+          label={t('sketch.dock.guideShort')}
+          active={Boolean(sketch.construct)}
+          data-sketch-construction-pill="true"
+          title={t('ribbon.constructionTip')}
+          onClick={() => {
+            setOpenFlyout(null);
+            onToggleConstruction();
+          }}
+        />
+
+        {/* 11. 1-Click Extrude + Finish Sketch Primary CTAs (Mockups #05 & #12) */}
+        {(onFinishSketch || (onFinishAndExtrude && readyToExtrude)) && (
+          <>
+            <PillDivider />
+            {onFinishAndExtrude && readyToExtrude && (
+              <PillToolButton
+                icon={<Icon name="extrude" />}
+                label={t('sketch.dock.extrudeNow')}
+                data-sketch-pill-extrude="true"
+                title={t('sketch.dock.extrudeNowTip')}
+                onClick={() => {
+                  setOpenFlyout(null);
+                  onFinishAndExtrude();
+                }}
+              />
+            )}
+            {onFinishSketch && (
+              <PillPrimaryCta
+                data-sketch-pill-finish="true"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  onFinishSketch();
+                }}
+              >
+                {t('topbar.finish')}
+              </PillPrimaryCta>
+            )}
+          </>
+        )}
+      </FloatingPillToolbar>
+
+      {/* Active Open-Chain Helper Pill (Line / Arc mid-draw: 1-click End Line / Close Loop + precision Tab hint) */}
+      {!activeCanvasMode && activeModifyPill === null && openFlyout === null && hasActiveOpenSketchChain(sketch) && sketch.shape?.kind === 'polygon' && (
+        <div
+          className="pointer-events-auto mt-1 flex flex-wrap items-center gap-1.5 rounded-full border border-primary/50 bg-popover/96 px-3 py-1 text-[12px] shadow-lg backdrop-blur-md"
+          role="toolbar"
+          aria-label={t('sketch.openPolyline')}
+          data-sketch-open-chain-pill="true"
+          onPointerDown={e => e.stopPropagation()}
+        >
+          <span className="font-mono text-[11.5px] font-medium text-[var(--studio-accent-text)]">
+            {t('sketch.openChain.pointsBadge', { count: sketch.shape.points.length })}
+          </span>
+          <span className="hidden text-[11.5px] text-muted-foreground sm:inline">
+            · {t('sketch.openChain.precisionHint')}
+          </span>
+          {onFinishOpenChain && sketch.shape.points.length >= 2 && (
+            <>
+              <span className="mx-0.5 h-3.5 w-px bg-border/80" aria-hidden="true" />
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                className="h-[26px] gap-1 rounded-full border border-primary/55 px-2.5 text-[12px] font-medium text-foreground"
+                data-sketch-end-chain="true"
+                onClick={() => onFinishOpenChain()}
+              >
+                <span>✓ {t('sketch.openChain.endBtn')}</span>
+                <ShortcutKeys keys="Enter" />
+              </Button>
+            </>
+          )}
+          {onCloseOpenChain && canCloseActiveOpenSketchChain(sketch) && (
+            <Button
+              type="button"
+              size="xs"
+              variant="default"
+              className="h-[26px] rounded-full px-2.5 text-[12px] font-medium"
+              data-sketch-close-chain="true"
+              onClick={() => onCloseOpenChain()}
+            >
+              ◎ {t('sketch.openChain.closeBtn')}
+            </Button>
+          )}
+        </div>
+      )}
       {/* Stacked Adaptive Constraint Context Bar + Conflict Refusal Banner (#202, #534, #538) */}
       {(constraintConflict || (adaptiveConstraints.hasSelection && activeModifyPill === null && activeCanvasMode !== 'fillet' && openFlyout === null)) && (
         <div className="sketch-floating-constraint-pill pointer-events-none flex flex-col items-center gap-1.5">
@@ -672,7 +1561,7 @@ export function SketchToolDock({
       {/* Stage 3.2: Freehand Pencil Ink Beautifier Pill (`⇧P` — auto-recognizes Line, Circle, Arc, Rectangle) */}
       {activeCanvasMode === 'pencil' && (
         <div
-          className="pointer-events-auto mb-12 flex items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
+          className="pointer-events-auto mt-1 flex items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
           role="toolbar"
           aria-label={t('sketch.inkBeautify.label')}
           data-sketch-ink-beautify-pill="true"
@@ -699,7 +1588,7 @@ export function SketchToolDock({
       {/* Interactive 2D Corner Fillet Radius Pill (`F` shortcut — UX Overhaul #3) */}
       {activeCanvasMode === 'fillet' && (
         <div
-          className="pointer-events-auto mb-12 flex items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
+          className="pointer-events-auto mt-1 flex items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
           role="toolbar"
           aria-label={t('sketch.modify.fillet')}
           data-sketch-fillet-pill="true"
@@ -787,7 +1676,7 @@ export function SketchToolDock({
       {/* Inline Modify Action Pill: Offset */}
       {activeModifyPill === 'offset' && (
         <div
-          className="pointer-events-auto mb-12 flex items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
+          className="pointer-events-auto mt-1 flex items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
           role="toolbar"
           aria-label={t('sketch.modify.offset')}
           data-sketch-modify-pill="offset"
@@ -861,7 +1750,7 @@ export function SketchToolDock({
       {/* Inline Modify Action Pill: Mirror + Associative Link Toggle (Stage 2.1) */}
       {activeModifyPill === 'mirror' && (
         <div
-          className="pointer-events-auto mb-12 flex flex-wrap items-center gap-1 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
+          className="pointer-events-auto mt-1 flex flex-wrap items-center gap-1 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
           role="toolbar"
           aria-label={t('sketch.modify.mirror')}
           data-sketch-modify-pill="mirror"
@@ -936,7 +1825,7 @@ export function SketchToolDock({
       {/* Stage 1.5: Outline Stroke Inline Pill (Thickness mm + Round/Flat Cap + Round/Miter Join) */}
       {activeModifyPill === 'outline-stroke' && (
         <div
-          className="pointer-events-auto mb-12 flex flex-wrap items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
+          className="pointer-events-auto mt-1 flex flex-wrap items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
           role="toolbar"
           aria-label={t('sketch.modify.outlineStroke')}
           data-sketch-modify-pill="outline-stroke"
@@ -1018,7 +1907,7 @@ export function SketchToolDock({
       {/* Stage 2.1: Interactive 2D Linear & Circular Sketch Pattern Pill (`⇧G`) */}
       {activeModifyPill === 'pattern' && (
         <div
-          className="pointer-events-auto mb-12 flex flex-wrap items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
+          className="pointer-events-auto mt-1 flex flex-wrap items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
           role="toolbar"
           aria-label={t('sketch.modify.pattern')}
           data-sketch-modify-pill="pattern"
@@ -1146,7 +2035,7 @@ export function SketchToolDock({
       {/* Stage 2.5: Selective 3D Project / Intersect Pill (`⇧U`) */}
       {activeModifyPill === 'project-3d' && (
         <div
-          className="pointer-events-auto mb-12 flex flex-wrap items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
+          className="pointer-events-auto mt-1 flex flex-wrap items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
           role="toolbar"
           aria-label={t('sketch.modify.project3d')}
           data-sketch-modify-pill="project-3d"
@@ -1208,14 +2097,97 @@ export function SketchToolDock({
         </div>
       )}
 
-      {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip (#117, #375, #419, #537) */}
+
+      {/* Analytic 2D Loft / Blend Inline Pill (`⇧B`) */}
+      {activeModifyPill === 'blend' && (
+        <div
+          className="pointer-events-auto mt-1 flex flex-wrap items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
+          role="toolbar"
+          aria-label={t('sketch.modify.blend')}
+          data-sketch-modify-pill="blend"
+          onPointerDown={e => e.stopPropagation()}
+        >
+          {(['closed-loft', 'bridge'] as const).map(mode => (
+            <Button
+              key={mode}
+              type="button"
+              size="xs"
+              variant="ghost"
+              aria-pressed={blendDraft.mode === mode}
+              data-sketch-blend-mode={mode}
+              className={`h-[27px] rounded-full px-2.5 text-[12px] ${blendDraft.mode === mode ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
+              onClick={() => updateBlendDraft({ mode })}
+            >
+              {t(mode === 'closed-loft' ? 'sketch.blend.modeLoft' : 'sketch.blend.modeBridge')}
+            </Button>
+          ))}
+          {blendDraft.mode === 'closed-loft' && (
+            <>
+              <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+              {(['tangent', 'ruled'] as const).map(cap => {
+                const activeCap = (blendDraft.capStyle ?? 'tangent') === cap;
+                return (
+                  <Button
+                    key={cap}
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    aria-pressed={activeCap}
+                    data-sketch-blend-cap={cap}
+                    className={`h-[27px] rounded-full px-2.5 text-[12px] ${activeCap ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
+                    onClick={() => updateBlendDraft({ capStyle: cap })}
+                  >
+                    {t(cap === 'tangent' ? 'sketch.blend.capTangent' : 'sketch.blend.capRuled')}
+                  </Button>
+                );
+              })}
+            </>
+          )}
+          <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-pressed={Boolean(blendDraft.keepSourcesAsConstruction)}
+            data-sketch-blend-keep-guides="true"
+            className={`h-[27px] rounded-full px-2.5 text-[12px] ${blendDraft.keepSourcesAsConstruction ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
+            onClick={() => updateBlendDraft({ keepSourcesAsConstruction: !blendDraft.keepSourcesAsConstruction })}
+          >
+            {t('sketch.blend.keepGuides')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="default"
+            className="h-[28px] rounded-full px-3 text-[12.5px] font-medium"
+            data-sketch-blend-apply="true"
+            onClick={() => onApplyBlend2D?.(blendDraft)}
+          >
+            {t('sketch.modify.pill.apply')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="h-[28px] w-[28px] rounded-full px-0 text-[13px] text-muted-foreground"
+            aria-label={t('sketch.modify.pill.close')}
+            data-sketch-modify-pill-close="true"
+            onClick={() => setActiveModifyPill(null)}
+          >
+            ×
+          </Button>
+        </div>
+      )}
+
+
+      {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip anchored cleanly at bottom above timeline */}
       <div
-        className={`pointer-events-none max-w-full truncate rounded-full border px-3.5 py-1 text-[12px] tracking-tight shadow-sm backdrop-blur-md ${
+        className={`sketch-bottom-hint-pill pointer-events-none fixed bottom-[76px] left-1/2 z-15 max-w-[min(88vw,560px)] -translate-x-1/2 truncate rounded-full border px-3.5 py-1 text-[11.5px] tracking-tight shadow-sm backdrop-blur-md ${
           constraintConflict !== null
             ? 'border-red-500/60 bg-red-500/12 font-medium text-red-700 dark:text-red-300'
             : activeModifyPill !== null || constraintHintText !== null || pendingConstraintId !== null
               ? 'border-primary/65 bg-primary/15 font-medium text-[var(--studio-accent-text)]'
-              : 'border-border/55 bg-popover/82 font-normal text-muted-foreground'
+              : 'border-border/65 bg-[var(--studio-elevated)]/90 font-normal text-muted-foreground'
         }`}
         role="status"
         aria-live="polite"
@@ -1225,598 +2197,6 @@ export function SketchToolDock({
         data-sketch-active-modify-tool={activeModifyPill ?? undefined}
       >
         {contextHint}
-      </div>
-
-      {/* 7-Slot 2D Sketch Tool Dock */}
-      <div
-        className="sketch-tool-dock pointer-events-auto relative flex flex-nowrap items-center gap-0.5 rounded-2xl border border-border/90 bg-popover/95 px-1.5 py-1 shadow-2xl backdrop-blur-md"
-        role="toolbar"
-        aria-label="2D Sketch Tools"
-        data-sketch-tool-dock="true"
-        data-active-slot={activeSlot}
-      >
-        {/* Slot 1: Select / Scale (V / K) */}
-        <Button
-          type="button"
-          size="xs"
-          variant={activeSlot === 'select' ? 'default' : 'ghost'}
-          className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
-          data-sketch-dock-tool="select"
-          data-canvas-vn-tool={activeCanvasMode === 'scale' ? 'scale' : 'select'}
-          aria-pressed={activeSlot === 'select'}
-          title={t('sketch.dock.selectTip')}
-          onClick={() => {
-            setOpenFlyout(null);
-            setConstraintHintText(null);
-            onCancelPendingConstraint?.();
-            onSelectSketchTool('select');
-            onChangeCanvasMode(activeCanvasMode === 'select' ? null : 'select');
-          }}
-        >
-          {activeCanvasMode === 'scale' ? (
-            <>
-              {t('sketch.dock.scale')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">K</span>
-            </>
-          ) : (
-            <>
-              {t('sketch.dock.select')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">V</span>
-            </>
-          )}
-        </Button>
-
-        {/* Slot 2: Pen (P) / Freehand Pencil (⇧P) */}
-        <Button
-          type="button"
-          size="xs"
-          variant={activeSlot === 'pen' ? 'default' : 'ghost'}
-          className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
-          data-sketch-dock-tool="pen"
-          data-canvas-vn-tool={activeCanvasMode === 'pencil' ? 'pencil' : 'pen'}
-          aria-pressed={activeSlot === 'pen'}
-          title={t('sketch.dock.penTip')}
-          onClick={() => {
-            setOpenFlyout(null);
-            onChangeCanvasMode(activeCanvasMode === 'pen' ? null : 'pen');
-          }}
-        >
-          {activeCanvasMode === 'pencil' ? (
-            <>
-              {t('sketch.dock.pencil')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">⇧P</span>
-            </>
-          ) : (
-            <>
-              {t('sketch.dock.pen')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">P</span>
-            </>
-          )}
-        </Button>
-
-        {/* Slot 3: Shapes Flyout */}
-        <div className="relative">
-          <Button
-            type="button"
-            size="xs"
-            variant={activeSlot === 'shapes' ? 'default' : 'ghost'}
-            className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
-            data-sketch-dock-tool="shapes"
-            aria-pressed={activeSlot === 'shapes'}
-            aria-expanded={openFlyout === 'shapes'}
-            title={t('sketch.dock.shapesTip')}
-            onClick={() => setOpenFlyout(cur => (cur === 'shapes' ? null : 'shapes'))}
-          >
-            {activeShapeLabel} <span className="ml-0.5 text-[10px] opacity-75">▾</span>
-          </Button>
-          {openFlyout === 'shapes' && (
-            <div
-              className="absolute bottom-11 left-0 z-50 max-h-[min(74vh,520px)] w-60 overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-2xl space-y-0.5"
-              role="menu"
-              aria-label="Sketch shapes"
-              data-sketch-dock-flyout="shapes"
-            >
-              {SHAPE_FLYOUT_TOOLS.map(item => (
-                <Button
-                  key={item.tool}
-                  type="button"
-                  size="xs"
-                  variant={activeSlot === 'shapes' && sketch.tool === item.tool ? 'secondary' : 'ghost'}
-                  className="h-[32px] w-full justify-between gap-2 px-2.5 py-1.5 text-[13px]"
-                  data-sketch-shape-item={item.tool}
-                  onClick={() => {
-                    setOpenFlyout(null);
-                    onChangeCanvasMode(null);
-                    onSelectSketchTool(item.tool);
-                  }}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <SketchFlyoutIcon id={item.tool as SketchShapeFlyoutIconId} />
-                    <span className="truncate">{SHAPE_MENU_KEYS[item.tool] ? t(SHAPE_MENU_KEYS[item.tool]!) : item.label}</span>
-                  </span>
-                  {item.shortcut && <ShortcutKeys keys={item.shortcut} />}
-                </Button>
-              ))}
-              <div className="my-1 border-t border-border/60" />
-              <Button
-                type="button"
-                size="xs"
-                variant={activeCanvasMode === 'pencil' ? 'secondary' : 'ghost'}
-                className="h-[32px] w-full justify-between gap-2 px-2.5 py-1.5 text-[13px]"
-                data-sketch-shape-item="pencil"
-                data-canvas-vn-tool="pencil"
-                onClick={() => {
-                  setOpenFlyout(null);
-                  onChangeCanvasMode(activeCanvasMode === 'pencil' ? null : 'pencil');
-                }}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <SketchFlyoutIcon id="pencil" />
-                  <span className="truncate">{t('sketch.dock.pencil')}</span>
-                </span>
-                <ShortcutKeys keys="⇧P" />
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                className="h-[32px] w-full justify-between gap-2 px-2.5 py-1.5 text-[13px] text-[var(--studio-accent-text)]"
-                data-sketch-trace-image-menu="true"
-                onClick={() => {
-                  setOpenFlyout(null);
-                  onTriggerTraceImage();
-                }}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <SketchFlyoutIcon id="trace-image" />
-                  <span className="truncate">{t('sketch.shape.traceImage')}</span>
-                </span>
-                <ShortcutKeys keys="⌘V" />
-              </Button>
-            </div>
-          )}
-        </div>
-
-        {/* Slot 4: Bend (⌘+Drag) */}
-        <Button
-          type="button"
-          size="xs"
-          variant={activeSlot === 'bend' ? 'default' : 'ghost'}
-          className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
-          data-sketch-dock-tool="bend"
-          data-canvas-vn-tool="bend"
-          aria-pressed={activeSlot === 'bend'}
-          title={t('sketch.dock.bendTip')}
-          onClick={() => {
-            setOpenFlyout(null);
-            onChangeCanvasMode(activeCanvasMode === 'bend' ? null : 'bend');
-          }}
-        >
-          {t('sketch.dock.bend')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">⌘</span>
-        </Button>
-
-        {/* Slot 5: Paint Bucket (B) */}
-        <Button
-          type="button"
-          size="xs"
-          variant={activeSlot === 'paint-bucket' ? 'default' : 'ghost'}
-          className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
-          data-sketch-dock-tool="paint-bucket"
-          data-canvas-vn-tool="paint-bucket"
-          aria-pressed={activeSlot === 'paint-bucket'}
-          title={t('sketch.dock.bucketTip')}
-          onClick={() => {
-            setOpenFlyout(null);
-            onChangeCanvasMode(activeCanvasMode === 'paint-bucket' ? null : 'paint-bucket');
-          }}
-        >
-          {t('sketch.dock.bucket')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">B</span>
-        </Button>
-
-        {/* Slot 6: Dimension (D) */}
-        <Button
-          type="button"
-          size="xs"
-          variant={activeSlot === 'dimension' ? 'default' : 'ghost'}
-          className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
-          data-sketch-dock-tool="dimension"
-          aria-pressed={activeSlot === 'dimension'}
-          title={t('sketch.dock.dimTip')}
-          onClick={() => {
-            setOpenFlyout(null);
-            onChangeCanvasMode(null);
-            onSelectSketchTool('dimension');
-          }}
-        >
-          {t('sketch.dock.dim')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">D</span>
-        </Button>
-
-        {/* Geometric Constraints Flyout */}
-        <div className="relative">
-          <Button
-            type="button"
-            size="xs"
-            variant={openFlyout === 'constraints' || pendingConstraintId !== null ? 'secondary' : 'ghost'}
-            className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
-            data-sketch-dock-tool="constraints"
-            aria-expanded={openFlyout === 'constraints'}
-            title={t('sketch.dock.constraintsTip')}
-            onClick={() => setOpenFlyout(cur => (cur === 'constraints' ? null : 'constraints'))}
-          >
-            {t('sketch.dock.constraints')} <span className="ml-0.5 text-[10px] opacity-75">▾</span>
-          </Button>
-          {openFlyout === 'constraints' && (
-            <div
-              className="absolute bottom-11 right-0 z-50 w-[308px] rounded-xl border border-border bg-popover p-1.5 shadow-2xl"
-              role="menu"
-              aria-label={t('sketch.constraints.menuTitle')}
-              data-sketch-dock-flyout="constraints"
-            >
-              <div className="px-2.5 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/85">
-                {t('sketch.constraints.menuTitle')}
-              </div>
-              <div className="space-y-0.5">
-                {GEOMETRIC_CONSTRAINT_SPECS.map(spec => {
-                  const evaluatedItem = adaptiveById.get(spec.id);
-                  const canApply = Boolean(evaluatedItem?.enabled);
-                  const reasonKey = evaluatedItem?.disabledReasonKey ?? DEFAULT_CONSTRAINT_REASON_KEYS[spec.id];
-                  const reasonText = t(reasonKey);
-                  return (
-                    <Button
-                      key={spec.id}
-                      type="button"
-                      size="xs"
-                      variant={evaluatedItem?.alreadyApplied ? 'secondary' : 'ghost'}
-                      className={`h-auto w-full justify-between gap-2 whitespace-normal rounded-lg px-2.5 py-1.5 text-left ${
-                        canApply ? 'text-foreground hover:bg-primary/10' : 'text-muted-foreground'
-                      }`}
-                      data-sketch-constraint-menu-item={spec.id}
-                      data-constraint-ready={canApply ? 'true' : 'false'}
-                      onClick={() => {
-                        setOpenFlyout(null);
-                        const clickAction = resolveConstraintItemClickAction(spec.id, pendingConstraintId, canApply);
-                        if (clickAction === 'apply') {
-                          setConstraintHintText(null);
-                          if (onApplyAdaptiveConstraint) {
-                            onApplyAdaptiveConstraint(spec.id);
-                          } else {
-                            onApplyFloatingConstraint?.({
-                              id: spec.id as FloatingConstraintAction['id'],
-                              label: t(spec.labelKey),
-                              shortLabel: t(spec.shortLabelKey),
-                              glyph: spec.glyph,
-                              hint: t(spec.labelKey),
-                            });
-                          }
-                          return;
-                        }
-                        if (clickAction === 'cancel') {
-                          setConstraintHintText(null);
-                          onCancelPendingConstraint?.();
-                          return;
-                        }
-                        if (onArmConstraintTool) {
-                          setConstraintHintText(null);
-                          onArmConstraintTool(spec.id);
-                          return;
-                        }
-                        onCancelPendingConstraint?.();
-                        onChangeCanvasMode(null);
-                        onSelectSketchTool('select');
-                        setConstraintHintText(
-                          t('sketch.constraints.selectPrompt', {
-                            label: `${spec.glyph} ${t(spec.labelKey)}`,
-                            reason: reasonText,
-                          }),
-                        );
-                      }}
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="inline-flex w-4 justify-center font-mono text-[13px] text-[var(--studio-accent-text)]" aria-hidden="true">
-                          {spec.glyph}
-                        </span>
-                        <span className="flex min-w-0 flex-col">
-                          <span className="text-[13px] font-medium leading-tight">{t(spec.labelKey)}</span>
-                          {!canApply && (
-                            <span className="text-[11.5px] font-normal leading-snug text-muted-foreground">
-                              {reasonText}
-                            </span>
-                          )}
-                        </span>
-                      </span>
-                      {evaluatedItem?.alreadyApplied && (
-                        <span className="font-sans text-[12px] font-semibold text-[var(--studio-accent-text)]" aria-hidden="true">✓</span>
-                      )}
-                    </Button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Slot 7: Modify Flyout */}
-        <div className="relative">
-          <Button
-            type="button"
-            size="xs"
-            variant={activeSlot === 'modify' ? 'default' : 'ghost'}
-            className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
-            data-sketch-dock-tool="modify"
-            aria-pressed={activeSlot === 'modify'}
-            aria-expanded={openFlyout === 'modify'}
-            title={t('sketch.dock.modifyTip')}
-            onClick={() => setOpenFlyout(cur => (cur === 'modify' ? null : 'modify'))}
-          >
-            {modifyDockLabel} <span className="ml-0.5 text-[10px] opacity-75">▾</span>
-          </Button>
-          {openFlyout === 'modify' && (
-            <div
-              className="absolute bottom-11 right-0 z-50 max-h-[min(76vh,580px)] w-[340px] overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-2xl"
-              role="menu"
-              aria-label="Sketch modify tools"
-              data-sketch-dock-flyout="modify"
-            >
-              <div data-sketch-modify-section="constraints">
-                <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/85">
-                  {t('sketch.constraints.menuTitle')}
-                </div>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  className="h-auto w-full flex-col items-stretch gap-0.5 whitespace-normal rounded-lg px-2.5 py-1.5 text-left"
-                  data-sketch-modify-item="constraints"
-                  onClick={() => setOpenFlyout('constraints')}
-                >
-                  <div className="flex w-full items-start gap-2.5">
-                    <span className="mt-0.5 inline-flex w-4 justify-center font-mono text-[13px] text-[var(--studio-accent-text)]" aria-hidden="true">∥</span>
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <div className="flex w-full items-center justify-between gap-2">
-                        <span className="text-[13px] font-medium leading-tight">{t('sketch.constraints.menuTitle')}</span>
-                        <span className="text-[11px] text-muted-foreground" aria-hidden="true">▸</span>
-                      </div>
-                      <span className="text-[12px] font-normal leading-snug text-muted-foreground">
-                        {t('sketch.modify.constraintsDesc')}
-                      </span>
-                    </div>
-                  </div>
-                </Button>
-                <div className="my-1 border-t border-border/60" />
-              </div>
-              {MODIFY_FLYOUT_SECTIONS.map((section, sectionIdx) => {
-                const sectionItems = MODIFY_FLYOUT_TOOLS.filter(it => it.section === section.id);
-                return (
-                  <div key={section.id} data-sketch-modify-section={section.id}>
-                    {sectionIdx > 0 && <div className="my-1 border-t border-border/60" />}
-                    <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/85">
-                      {t(section.titleKey as StudioMessageKey)}
-                    </div>
-                    <div className="space-y-0.5">
-                      {sectionItems.map(item => {
-                        const isActiveItem =
-                          (item.id === 'construction' && Boolean(sketch.construct))
-                          || (item.id === 'fillet' && activeCanvasMode === 'fillet')
-                          || (item.id === 'scale' && activeCanvasMode === 'scale')
-                          || (item.id === 'offset' && activeModifyPill === 'offset')
-                          || (item.id === 'mirror' && activeModifyPill === 'mirror')
-                          || (item.id === 'pattern' && activeModifyPill === 'pattern')
-                          || (item.id === 'project-3d' && activeModifyPill === 'project-3d')
-                          || (item.id === 'outline-stroke' && activeModifyPill === 'outline-stroke')
-                          || ((item.id === 'trim' || item.id === 'extend' || item.id === 'split') && sketch.tool === item.id);
-                        return (
-                          <div key={item.id}>
-                            {item.destructive && <div className="my-1 border-t border-border/60" />}
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant={isActiveItem ? 'secondary' : 'ghost'}
-                              className={`h-auto w-full flex-col items-stretch gap-0.5 whitespace-normal rounded-lg px-2.5 py-1.5 text-left ${
-                                item.destructive ? 'text-destructive hover:bg-destructive/10 hover:text-destructive' : ''
-                              }`}
-                              data-sketch-modify-item={item.id}
-                              onClick={() => {
-                                setOpenFlyout(null);
-                                if (item.id === 'construction') {
-                                  setActiveModifyPill(null);
-                                  onToggleConstruction();
-                                  return;
-                                }
-                                if (item.id === 'export-clean-dxf') {
-                                  setActiveModifyPill(null);
-                                  onExportCleanDxf?.();
-                                  return;
-                                }
-                                if (item.id === 'join') {
-                                  setActiveModifyPill(null);
-                                  onJoinSelection?.(false);
-                                  return;
-                                }
-                                if (item.id === 'outline-stroke') {
-                                  onSelectSketchTool('select');
-                                  onChangeCanvasMode('select');
-                                  setActiveModifyPill(cur => (cur === 'outline-stroke' ? null : 'outline-stroke'));
-                                  return;
-                                }
-                                if (item.id === 'pattern') {
-                                  onSelectSketchTool('select');
-                                  onChangeCanvasMode('select');
-                                  setActiveModifyPill(cur => (cur === 'pattern' ? null : 'pattern'));
-                                  return;
-                                }
-                                if (item.id === 'project-3d') {
-                                  onSelectSketchTool('select');
-                                  onChangeCanvasMode('select');
-                                  setActiveModifyPill(cur => (cur === 'project-3d' ? null : 'project-3d'));
-                                  return;
-                                }
-                                if (item.id === 'slice') {
-                                  setActiveModifyPill(null);
-                                  onSliceSelection?.();
-                                  return;
-                                }
-                                if (item.id === 'scale') {
-                                  setActiveModifyPill(null);
-                                  onSelectSketchTool('select');
-                                  onChangeCanvasMode(activeCanvasMode === 'scale' ? 'select' : 'scale');
-                                  return;
-                                }
-                                if (item.id === 'clear') {
-                                  setActiveModifyPill(null);
-                                  onChangeCanvasMode(null);
-                                  onClearProfile();
-                                  return;
-                                }
-                                if (item.id === 'fillet') {
-                                  setActiveModifyPill(null);
-                                  if (onRequestFilletPathEdit) {
-                                    onRequestFilletPathEdit();
-                                  } else {
-                                    onSelectSketchTool('select');
-                                    onChangeCanvasMode('select');
-                                  }
-                                  return;
-                                }
-                                if (item.id === 'offset') {
-                                  onSelectSketchTool('select');
-                                  onChangeCanvasMode('select');
-                                  setActiveModifyPill(cur => (cur === 'offset' ? null : 'offset'));
-                                  return;
-                                }
-                                if (item.id === 'mirror') {
-                                  onSelectSketchTool('select');
-                                  onChangeCanvasMode('select');
-                                  setActiveModifyPill(cur => (cur === 'mirror' ? null : 'mirror'));
-                                  return;
-                                }
-                                setActiveModifyPill(null);
-                                onChangeCanvasMode(null);
-                                onSelectSketchTool(item.id);
-                              }}
-                            >
-                              <div className="flex w-full items-start gap-2.5">
-                                <SketchFlyoutIcon
-                                  id={item.id}
-                                  className={`mt-0.5 ${item.destructive ? 'text-destructive' : 'text-foreground/85'}`}
-                                />
-                                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                  <div className="flex w-full items-center justify-between gap-2">
-                                    <span className="text-[13px] font-medium leading-tight">
-                                      {MODIFY_MENU_KEYS[item.id] ? t(MODIFY_MENU_KEYS[item.id]) : item.label}
-                                    </span>
-                                    <span className="flex shrink-0 items-center gap-1.5">
-                                      {isActiveItem && <span className="font-sans font-semibold text-[var(--studio-accent-text)]" aria-hidden="true">✓</span>}
-                                      {item.shortcut && <ShortcutKeys keys={item.shortcut} />}
-                                    </span>
-                                  </div>
-                                  <span className={`text-[12px] font-normal leading-snug ${item.destructive ? 'text-destructive/80' : 'text-muted-foreground'}`}>
-                                    {t(item.descKey as StudioMessageKey)}
-                                  </span>
-                                </div>
-                              </div>
-                            </Button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <span className="mx-0.5 h-5 w-px bg-border/80" aria-hidden="true" />
-
-        {/* 1-Click Trace Image Underlay (#101) */}
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          className="h-[32px] rounded-lg px-1.5 text-[12.5px] font-medium"
-          data-sketch-trace-image-btn="true"
-          title={t('sketch.dock.traceTip')}
-          onClick={onTriggerTraceImage}
-        >
-          {t('sketch.dock.trace')}
-        </Button>
-
-        {/* Live Symmetry Mirror Axis Toggle (Off | Y | X — #101) */}
-        <Button
-          type="button"
-          size="xs"
-          variant={symmetryAxis !== 'off' ? 'secondary' : 'ghost'}
-          className="h-[32px] rounded-lg px-1.5 font-mono text-[12.5px]"
-          data-sketch-symmetry-toggle="true"
-          data-symmetry-axis={symmetryAxis}
-          aria-pressed={symmetryAxis !== 'off'}
-          title={t('sketch.dock.symTip')}
-          onClick={() => onChangeSymmetryAxis(nextSymmetryAxis(symmetryAxis))}
-        >
-          {t('sketch.dock.sym')} {symmetryAxis === 'off' ? t('sketch.dock.off') : symmetryAxis.toUpperCase()}
-        </Button>
-
-        {/* Compact Always-On Region Shade Toggle (#98) */}
-        {onToggleRegionShade && (
-          <Button
-            type="button"
-            size="xs"
-            variant={regionShadeEnabled ? 'secondary' : 'ghost'}
-            className={
-              'h-[32px] rounded-lg px-2 text-[12.5px] font-medium ' +
-              (regionShadeEnabled
-                ? 'border border-primary/60 bg-primary/15 text-[var(--studio-accent-text)]'
-                : 'text-muted-foreground')
-            }
-            data-sketch-region-shade-toggle="true"
-            data-region-shade-enabled={regionShadeEnabled ? 'true' : 'false'}
-            aria-pressed={regionShadeEnabled}
-            title={t('sketch.regionShade.toggleTip')}
-            onClick={onToggleRegionShade}
-          >
-            <span aria-hidden="true">◩</span> {t('sketch.regionShade.toggleLabel')}
-          </Button>
-        )}
-
-        {/* Compact Lock-Tool Toggle for Continuous Primitive Drawing (#117) */}
-        {onToggleToolLocked && (
-          <Button
-            type="button"
-            size="xs"
-            variant={toolLocked ? 'secondary' : 'ghost'}
-            className="h-[32px] rounded-lg px-1.5 text-[12.5px] font-medium"
-            data-sketch-tool-lock="true"
-            aria-pressed={toolLocked}
-            title={t('sketch.dock.lockToolTip')}
-            onClick={onToggleToolLocked}
-          >
-            {toolLocked ? '🔒' : '🔓'} {t('sketch.dock.lockTool')}
-          </Button>
-        )}
-
-        {/* Compact Snap Step Toggle */}
-        <Button
-          type="button"
-          size="xs"
-          variant={snapStep > 0 ? 'secondary' : 'ghost'}
-          className="h-[32px] rounded-lg px-1.5 font-mono text-[12.5px]"
-          data-sketch-dock-snap="true"
-          title={t('sketch.dock.snapTip')}
-          onClick={onCycleSnapStep}
-        >
-          {t('sketch.dock.snap')} {snapStep > 0 ? `${snapStep}mm` : t('sketch.dock.off')}
-        </Button>
-
-        {/* Conditional 1-click Flatten when 2+ closed regions exist */}
-        {canFlatten && (
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            className="h-[32px] rounded-lg px-1.5 text-[12.5px] font-medium"
-            data-canvas-vn-flatten="true"
-            title={t('sketch.dock.flattenTip')}
-            onClick={onFlatten}
-          >
-            {t('sketch.dock.flatten')}
-          </Button>
-        )}
       </div>
     </div>
   );

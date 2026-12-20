@@ -7,7 +7,7 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 import { STUDIO_WORKSPACES, type LegacyWorkspaceMode, type StudioWorkspace } from '../app/workspaceIa';
 import { getShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useSetStudioLocale, useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { shouldConfirmSketchExit } from '../sketch/sketchInputGuards';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { Icon, ShortcutKeys } from './atoms';
@@ -108,6 +108,8 @@ const WORKSPACE_I18N_KEY: Readonly<Record<StudioWorkspace, StudioI18nKey>> = Obj
 
 export function StudioTopBar({ file, workspace, history, panels, template, exchange, health, mcpLive }: StudioTopBarProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
+  const setLocale = useSetStudioLocale();
   const partInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const fileOpenFocus = useRef<HTMLElement | null>(null);
@@ -147,6 +149,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
 
   return <header className={sketching ? 'topbar is-sketching' : 'topbar'}>
     <span className="brand"><Icon name="deployed_code" className="accent" />barocss</span>
+    <span className="topbar-crumb-prefix" aria-hidden="true"><span className="topbar-brand-sep" /><span>{t('topbar.projectsCrumb')}</span><span className="topbar-crumb-arrow">›</span></span>
     <div className="doc-tab" data-dirty={file.dirty ? 'true' : 'false'}>
       <label className="doc-tab-label"><span className="sr">{t('topbar.fileNameSr')}</span>
         <input value={file.name} onChange={event => file.rename(event.target.value)} size={Math.max(8, file.name.length)} />
@@ -161,6 +164,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         />
       )}
     </div>
+    <div id="studio-topbar-doctabs-slot" className="topbar-doctabs-slot" />
     {!sketching && health && <DesignHealthPill {...health} />}
     {!sketching && mcpLive?.active && <McpLiveBadge {...mcpLive} />}
     <div className="grow" />
@@ -278,7 +282,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             </Button>
             {dofPopoverOpen && typeof document !== 'undefined' && createPortal(
               <div
-                className="sketch-dof-popover fixed top-12 left-1/2 z-[90] w-[390px] max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-lg border border-primary/50 bg-[var(--studio-surface)]/98 p-3 text-xs shadow-2xl backdrop-blur-md"
+                className="sketch-dof-popover fixed top-[116px] left-1/2 z-[90] w-[390px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-140px)] -translate-x-1/2 overflow-y-auto rounded-lg border border-primary/50 bg-[var(--studio-surface)]/98 p-3 text-xs shadow-2xl backdrop-blur-md"
                 role="dialog"
                 aria-label={t('sketch.dof.solverTitle')}
                 data-sketch-dof-popover="true"
@@ -588,7 +592,26 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
     )}
     {focus.dialog}
     <div className="grow" />
-    <ToolsTray items={[
+    <ToolIconButton
+      className="tool-labeled topbar-search-pill"
+      state="idle"
+      aria-label={t('palette.title')}
+      data-topbar-palette-btn="true"
+      data-tip={t('palette.title')}
+      data-tip-key="⌘K"
+      onClick={() => {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, shiftKey: true, bubbles: true }));
+        }
+      }}
+    >
+      <Icon name="search" small />
+      <span className="topbar-search-label">{t('topbar.quickSearch')}</span>
+      <ShortcutKeys keys="⌘K" />
+    </ToolIconButton>
+    <div id="studio-topbar-collab-slot" className="topbar-collab-slot" />
+    <ExportMenu key="topbar-export" exchange={exchange} state={{ open: exportOpen, setOpen: setExportOpen }} />
+    <ToolsTray maxInline={2} items={[
       <ToolIconButton key="tool1" aria-label="Undo" data-tip={history.undo.text} data-tip-key="⌘Z" disabled={history.undo.disabled}
         onPointerDown={focus.remember} onClick={event => history.replay(false, event)}><Icon name="undo" /></ToolIconButton>,
       <ToolIconButton key="tool2" aria-label="Redo" data-tip={history.redo.text} data-tip-key="⇧⌘Z" disabled={history.redo.disabled}
@@ -617,7 +640,6 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       <ToolIconButton key="tool8b" state={versions.open ? 'on' : 'idle'} aria-label="Project and versions" data-tip={t('topbar.versions')}
         data-tip-desc={t('topbar.versionsDesc')}
         onClick={versions.toggle} hidden={hideModelTools}><Icon name="history" /></ToolIconButton>,
-      <ExportMenu key="tool9" exchange={exchange} state={{ open: exportOpen, setOpen: setExportOpen }} />,
       route && <ToolIconButton key="route-bundle" state={route.open ? 'on' : 'idle'} aria-label="Route bundle" data-tip={t('topbar.routeBundle')}
         data-tip-desc={t('topbar.routeBundleDesc')} disabled={route.disabled} onClick={route.show}>
         <Icon name="conversion_path" />
@@ -625,7 +647,6 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       <ToolIconButton key="tool13" aria-label="Insert part" data-tip={t('topbar.insertPart')} data-tip-desc={t('topbar.insertPartDesc')}
         onClick={() => partInput.current?.click()}><Icon name="add_to_photos" /></ToolIconButton>,
     ]} />
-    <div id="studio-topbar-collab-slot" className="topbar-collab-slot" />
     {inspector && (
       <ToolIconButton
         className="inspector-nav-btn"
@@ -639,24 +660,17 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         <Icon name={inspector.open ? 'right_panel_close' : 'right_panel_open'} small />
       </ToolIconButton>
     )}
-    {hideModelTools && (
-      <ToolIconButton
-        className="tool-labeled"
-        state="idle"
-        aria-label={t('palette.title')}
-        data-topbar-palette-btn="true"
-        data-tip={t('palette.title')}
-        data-tip-key="⌘K"
-        onClick={() => {
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, shiftKey: true, bubbles: true }));
-          }
-        }}
-      >
-        <Icon name="search" small />
-        <ShortcutKeys keys="⌘K" />
-      </ToolIconButton>
-    )}
+
+    <ToolIconButton
+      className="tool-labeled topbar-locale-btn"
+      state="idle"
+      aria-label={t('common.language')}
+      data-locale-toggle="true"
+      data-tip={t('common.language')}
+      onClick={() => setLocale(locale === 'en' ? 'ko' : 'en')}
+    >
+      <span>{t('common.localeShort')}</span>
+    </ToolIconButton>
     <ToolIconButton
       className="tool-labeled ai-nav-btn"
       state={chat.open ? 'on' : 'idle'}

@@ -25,6 +25,10 @@ export function awaitingMirrorPlane(command: string, values: Values): boolean {
   return command === 'mirror' && values.pickPlane === 'yes';
 }
 
+export function awaitingStudioRevolveAxis(command: string, values: Values): boolean {
+  return command === 'revolve' && values.pickAxis === 'yes';
+}
+
 type EdgeScope = { picked: readonly string[]; added: readonly string[] };
 type ChamferScope = { picked: readonly string[]; added?: readonly string[] };
 type FilletScope = EdgeScope & (

@@ -171,7 +171,10 @@ export function drawSketchOverlay({
     const exprKey = key === 'slot-length' ? 'length' : key === 'slot-width' ? 'width' : key;
     const boundExpr = exprMap?.expressions?.[exprKey] ?? exprMap?.dimHints?.[exprKey];
     const displayText = boundExpr ? `${boundExpr} = ${text}` : text;
-    const width = (key === 'diameter' || boundExpr) ? Math.max(52, displayText.length * 8 + 8) : 52;
+    const width =
+      key === 'diameter' || boundExpr || key.startsWith('live') || displayText.length > 5
+        ? Math.max(52, Math.ceil(displayText.length * 7.4 + 14))
+        : 52;
     const box = { ...labelBox(x, y), x: x - width / 2, width };
     if (!key.startsWith('live')) {
       outlineLabels.push(box);

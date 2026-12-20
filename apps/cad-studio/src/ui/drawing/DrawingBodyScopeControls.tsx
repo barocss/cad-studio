@@ -8,6 +8,7 @@ import { InfoTip } from '../InfoTip';
 import { cadContractAttrs } from '../cadContract';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 
 export function DrawingBodyScopeControls({ state, sourceDoc, settings, onChange, onRefused, onChanged }: {
   state: DrawingBodyChoices; sourceDoc: StudioDoc; settings: DrawingSettings;
@@ -16,9 +17,10 @@ export function DrawingBodyScopeControls({ state, sourceDoc, settings, onChange,
   const [choice, setChoice] = useState<{ owner: object; doc: StudioDoc; settings: DrawingSettings; key: string } | null>(null);
   const live = useRef({ state, sourceDoc, settings }); live.current = { state, sourceDoc, settings };
   const current = choice?.owner === state.owner && choice.doc === sourceDoc && choice.settings === settings ? choice : null;
+  const t = useStudioT();
   const selected = settings.scope?.kind === 'part' ? settings.scope.body : undefined;
   const ready = state.ready && state.doc === sourceDoc;
-  return <AuditDisclosure auditId="drawing-body-scope" kind="scope" ariaLabel="Drawing body scope" summary="Drawing body scope">
+  return <AuditDisclosure auditId="drawing-body-scope" kind="scope" ariaLabel="Drawing body scope" summary={t('drawing.scope.bodyScopeSummary')}>
     <div className="cad-scope-row" role="status" {...cadContractAttrs({ scope: selected ? `body:${selected.key}` : 'whole-part', status: ready ? 'ready' : 'busy' })}>
       <span>{selected ? `Body: ${selected.key} (${selected.feature}, ${selected.kind})` : 'Scope: Whole base part'}{!ready && ' · Updating…'}</span>
       <InfoTip

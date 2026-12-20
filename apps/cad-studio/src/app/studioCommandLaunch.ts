@@ -1,8 +1,8 @@
-import { applySelectCommand, lookOf } from '@barocss/cad-model/app';
+import { applySelectCommand, edgeLoop, lookOf } from '@barocss/cad-model/app';
 import { subdNodeOf, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app';
 import type { MeasurePick } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import type { BodyResult } from '@barocss/cad-model/engine';
+import type { BodyResult, DisplayMesh } from '@barocss/cad-model/engine';
 import { prepareSketchLaunch, resolveSketchLaunchVertices, shouldOfferSketchPlanePicker } from '../sketch/sketchLaunch';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
 import { STEPS_COMMAND } from './assemblySteps';
@@ -146,6 +146,148 @@ export function shouldHideActiveHudForNotice(
   inputPickCmdId: string | null | undefined,
 ): boolean {
   return Boolean(activeCmdId && inputPickCmdId && activeCmdId !== inputPickCmdId);
+}
+
+let lastEdgeLoopCycle: {
+  readonly body: number;
+  readonly seedEdge: number;
+} | null = null;
+
+export function resetEdgeLoopCycleState(): void {
+  lastEdgeLoopCycle = null;
+}
+
+function edgesShareEndpoint(
+  a: DisplayMesh['edges'][number],
+  b: DisplayMesh['edges'][number],
+): boolean {
+  const tol = 1e-4;
+  const near = (p: readonly [number, number, number], q: readonly [number, number, number]) =>
+    Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= tol;
+  return near(a.a, b.a) || near(a.a, b.b) || near(a.b, b.a) || near(a.b, b.b);
+}
+
+function connectedFaceLoopContainingEdge(mesh: DisplayMesh, seedEdge: number, faceIdx: number): number[] {
+  const faceEdges = mesh.edges
+    .map((e, idx) => (e && e.faces.includes(faceIdx) ? idx : -1))
+    .filter(idx => idx >= 0);
+  if (!faceEdges.includes(seedEdge)) return [];
+  const visited = new Set<number>([seedEdge]);
+  const queue: number[] = [seedEdge];
+  while (queue.length > 0) {
+    const curIdx = queue.shift()!;
+    const curEdge = mesh.edges[curIdx];
+    if (!curEdge) continue;
+    for (const candIdx of faceEdges) {
+      if (visited.has(candIdx)) continue;
+      const candEdge = mesh.edges[candIdx];
+      if (candEdge && edgesShareEndpoint(curEdge, candEdge)) {
+        visited.add(candIdx);
+        queue.push(candIdx);
+      }
+    }
+  }
+  return [...visited].sort((a, b) => a - b);
+}
+
+function distinctCandidateLoopsForSeed(mesh: DisplayMesh, seedEdge: number): number[][] {
+  const seed = mesh.edges[seedEdge];
+  if (!seed) return [];
+  const seen = new Set<string>();
+  const out: number[][] = [];
+  const pushUnique = (edges: readonly number[]) => {
+    const sorted = [...new Set(edges)].sort((a, b) => a - b);
+    if (sorted.length === 0) return;
+    const key = sorted.join(',');
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(sorted);
+  };
+  const primary = edgeLoop(mesh, seedEdge);
+  if (primary.length > 1) pushUnique(primary);
+  for (const faceIdx of seed.faces) {
+    if (faceIdx < 0) continue;
+    const faceLoop = connectedFaceLoopContainingEdge(mesh, seedEdge, faceIdx);
+    if (faceLoop.length > 1) pushUnique(faceLoop);
+  }
+  if (out.length === 0) pushUnique([seedEdge]);
+  return out;
+}
+
+/**
+ * Multi-directional `select-edge-loop` resolver:
+ * - Click 1 on a single edge selects the primary loop (`edgeLoop`, preserving 100% baseline parity).
+ * - Clicking `Select Loop` (`L`) again cycles through the alternate adjacent face perimeter loop
+ *   (e.g. switching between the vertical side-wall loop and the horizontal top-face perimeter loop).
+ * - Selecting 2+ edges that share a unique face selects that shared face's perimeter loop on the 1st click.
+ */
+export function resolveCycledEdgeLoopSelection(ctx: Ctx): Selection | null {
+  const picked = ctx.selection.edges;
+  if (!picked.length) return null;
+  const bodyIdx = picked[0].body;
+  const sameBody = picked.every(e => e.body === bodyIdx);
+  const mesh = sameBody ? ctx.bodies[bodyIdx]?.mesh : undefined;
+  if (sameBody && mesh) {
+    if (picked.length === 1) {
+      const seedEdge = picked[0].edge;
+      if (!mesh.edges[seedEdge]) return null;
+      const candidates = distinctCandidateLoopsForSeed(mesh, seedEdge);
+      lastEdgeLoopCycle = { body: bodyIdx, seedEdge };
+      return {
+        faces: [],
+        edges: candidates[0].map(edge => ({ body: bodyIdx, edge })),
+        bodies: [],
+      };
+    }
+
+    const curSorted = [...new Set(picked.map(e => e.edge))].sort((a, b) => a - b);
+    const curKey = curSorted.join(',');
+
+    // 1. Continue cycling from the remembered seed edge when current selection matches one of its candidate loops.
+    if (lastEdgeLoopCycle && lastEdgeLoopCycle.body === bodyIdx && mesh.edges[lastEdgeLoopCycle.seedEdge]) {
+      const candidates = distinctCandidateLoopsForSeed(mesh, lastEdgeLoopCycle.seedEdge);
+      const matchIdx = candidates.findIndex(c => c.join(',') === curKey);
+      if (matchIdx >= 0 && candidates.length > 1) {
+        const nextEdges = candidates[(matchIdx + 1) % candidates.length];
+        return {
+          faces: [],
+          edges: nextEdges.map(edge => ({ body: bodyIdx, edge })),
+          bodies: [],
+        };
+      }
+    }
+
+    // 2. Stateless cycle detection if current selection already matches a candidate loop of one of its edges.
+    for (const edgeIdx of curSorted) {
+      const candidates = distinctCandidateLoopsForSeed(mesh, edgeIdx);
+      const matchIdx = candidates.findIndex(c => c.join(',') === curKey);
+      if (matchIdx >= 0 && candidates.length > 1) {
+        lastEdgeLoopCycle = { body: bodyIdx, seedEdge: edgeIdx };
+        const nextEdges = candidates[(matchIdx + 1) % candidates.length];
+        return {
+          faces: [],
+          edges: nextEdges.map(edge => ({ body: bodyIdx, edge })),
+          bodies: [],
+        };
+      }
+    }
+
+    // 3. Disambiguate direction when 2+ picked edges uniquely determine one shared face.
+    const firstFaces = mesh.edges[curSorted[0]]?.faces.filter(fi => fi >= 0) ?? [];
+    const sharedFaces = firstFaces.filter(fi => curSorted.every(ei => mesh.edges[ei]?.faces.includes(fi)));
+    if (sharedFaces.length === 1) {
+      const loop = connectedFaceLoopContainingEdge(mesh, curSorted[0], sharedFaces[0]);
+      if (loop.length > 1) {
+        lastEdgeLoopCycle = { body: bodyIdx, seedEdge: curSorted[0] };
+        return {
+          faces: [],
+          edges: loop.map(edge => ({ body: bodyIdx, edge })),
+          bodies: [],
+        };
+      }
+    }
+  }
+  return applySelectCommand('select-edge-loop', ctx)?.selection ?? null;
 }
 
 /** Admit and route a command while App retains the current document and editor ownership. Returns true if launched cleanly. */
@@ -297,7 +439,12 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
         edges: (ctx.selection.edges ?? []).filter(e => !isHiddenBodyIdx(e.body)),
       },
     };
-    const next = applySelectCommand(cmd.id, visibleSelectCtx, { sharpEdgeAngleDeg });
+    const next: ReturnType<typeof applySelectCommand> = cmd.id === 'select-edge-loop'
+      ? (() => {
+          const cycled = resolveCycledEdgeLoopSelection(visibleSelectCtx);
+          return cycled ? { selection: cycled } : null;
+        })()
+      : applySelectCommand(cmd.id, visibleSelectCtx, { sharpEdgeAngleDeg });
     if (next) {
       const filteredSelection: Selection = {
         ...next.selection,

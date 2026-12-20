@@ -160,7 +160,7 @@ export function StudioStageOverlays({
   onChangeReviewPins,
   onJumpToPinCamera,
 }: {
-  c: StudioSessionController;
+  c: StudioSessionController & { hudInInspector?: boolean };
   variantExplorerOpen?: boolean;
   onOpenAgentMcpSetup?: () => void;
   onOpenVerificationLabs?: () => void;
@@ -555,7 +555,11 @@ export function StudioStageOverlays({
     });
   }, [docTabKey]);
 
+  const bomOpenedSpecsRef = useRef(false);
   const openBomTabSurface = useCallback(() => {
+    if (c.leftPanelTab !== 'specs') {
+      bomOpenedSpecsRef.current = true;
+    }
     c.showLeftTab('specs');
     c.interference.close();
     c.setLibraryOpen(false);
@@ -575,6 +579,7 @@ export function StudioStageOverlays({
   }, [c, workspace]);
 
   const handleSelectDocumentTab = useCallback((tab: DocumentTab) => {
+    const prevActiveTab = documentTabs.tabs.find((t) => t.id === documentTabs.activeTabId);
     if (isDocOwningTabKind(tab.kind) && tabDocsRef.current) {
       applyTabDocTransition(tabDocsRef.current.switchToTab(tab, c.docNow.current));
     }
@@ -583,10 +588,17 @@ export function StudioStageOverlays({
       openBomTabSurface();
       return;
     }
+    if (prevActiveTab?.kind === 'bom' || bomOpenedSpecsRef.current || c.bomOpen) {
+      bomOpenedSpecsRef.current = false;
+      c.setBomOpen(false);
+      if (c.leftPanelTab === 'specs') {
+        c.setLeftPanelTab('tree');
+      }
+    }
     if (tab.workspaceTarget !== workspace) {
       c.requestWorkspace(tab.workspaceTarget);
     }
-  }, [applyTabDocTransition, c, openBomTabSurface, updateDocumentTabs, workspace]);
+  }, [applyTabDocTransition, c, documentTabs.activeTabId, documentTabs.tabs, openBomTabSurface, updateDocumentTabs, workspace]);
 
   const handleAddDocumentTab = useCallback((kind: DocumentTabKind) => {
     const next = addDocumentTab(documentTabs, kind);
@@ -789,7 +801,7 @@ export function StudioStageOverlays({
         </Suspense>
       )}
 
-      {hud}
+      {!c.hudInInspector && hud}
 
       {rendering && !sketch && (
         <Suspense fallback={null}>
@@ -1729,11 +1741,14 @@ export function SmartDirectBanner({
   if (!primary) return null;
   const hasEdgeBisector = specs.some(s => s.kind === 'edge-fillet' || s.kind === 'edge-chamfer');
   const hasEdgeSlide = specs.some(s => s.kind === 'edge-slide-face');
+  const hasFaceModeToggle = Boolean((primary.kind === 'face-extrude' || primary.kind === 'face-push-pull') && primary.shiftCommandId);
+  const hasModeToggle = hasEdgeBisector || hasFaceModeToggle;
   return (
     <div
-      className={'smart-direct-pill z-20 flex items-center gap-1.5 rounded-full border border-[var(--line-soft)] bg-[var(--studio-surface)]/92 px-2.5 py-1 text-[11px] shadow-md backdrop-blur-md ' + (inactive ? 'pointer-events-none' : 'pointer-events-auto')}
+      className={'smart-direct-pill z-20 flex items-center gap-1.5 rounded-full border border-[var(--line-soft)] bg-[var(--studio-surface)]/92 px-2.5 py-1 text-[12px] shadow-md backdrop-blur-md ' + (inactive ? 'pointer-events-none' : 'pointer-events-auto')}
       data-smart-direct-pill
       data-smart-direct-kind={primary.kind}
+      data-has-mode-toggle={hasModeToggle ? 'true' : 'false'}
       data-inactive={inactive ? 'true' : 'false'}
       aria-hidden={inactive ? true : undefined}
       role="toolbar"
@@ -1747,7 +1762,7 @@ export function SmartDirectBanner({
               type="button"
               size="xs"
               variant={smartEdgeMode === 'fillet' ? 'secondary' : 'ghost'}
-              className="h-5 rounded-full px-2 text-[10px]"
+              className={'h-6 rounded-full px-2.5 text-[12px] ' + (smartEdgeMode === 'fillet' ? 'border border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]' : '')}
               data-smart-edge-mode="fillet"
               aria-pressed={smartEdgeMode === 'fillet'}
               onClick={() => setSmartEdgeMode('fillet')}
@@ -1758,7 +1773,7 @@ export function SmartDirectBanner({
               type="button"
               size="xs"
               variant={smartEdgeMode === 'chamfer' ? 'secondary' : 'ghost'}
-              className="h-5 rounded-full px-2 text-[10px]"
+              className={'h-6 rounded-full px-2.5 text-[12px] ' + (smartEdgeMode === 'chamfer' ? 'border border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]' : '')}
               data-smart-edge-mode="chamfer"
               aria-pressed={smartEdgeMode === 'chamfer'}
               onClick={() => setSmartEdgeMode('chamfer')}
@@ -1788,7 +1803,7 @@ export function SmartDirectBanner({
               type="button"
               size="xs"
               variant={smartFaceMode === 'extrude' ? 'secondary' : 'ghost'}
-              className="h-5 rounded-full px-2 text-[10px]"
+              className={'h-6 rounded-full px-2.5 text-[12px] ' + (smartFaceMode === 'extrude' ? 'border border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]' : '')}
               data-smart-face-mode="extrude"
               aria-pressed={smartFaceMode === 'extrude'}
               onClick={() => setSmartFaceMode('extrude')}
@@ -1799,7 +1814,7 @@ export function SmartDirectBanner({
               type="button"
               size="xs"
               variant={smartFaceMode === 'offset' ? 'secondary' : 'ghost'}
-              className="h-5 rounded-full px-2 text-[10px]"
+              className={'h-6 rounded-full px-2.5 text-[12px] ' + (smartFaceMode === 'offset' ? 'border border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]' : '')}
               data-smart-face-mode="offset"
               aria-pressed={smartFaceMode === 'offset'}
               onClick={() => setSmartFaceMode('offset')}

@@ -13,6 +13,8 @@ import {
   type SketchMirrorRelation,
   type SketchShape,
 } from '@barocss/cad-model/sketch';
+import { ellipseError, reellipse } from '@barocss/cad-model/sketch/ellipse';
+import { respline, splineEditError } from '@barocss/cad-model/sketch/spline';
 
 export type SketchPatternMode2D = 'linear' | 'circular';
 
@@ -112,25 +114,41 @@ export function translateShapeExact(shape: SketchShape, dx: number, dy: number):
       ...c,
       c: [round3(c.c[0] + dx), round3(c.c[1] + dy)] as [number, number],
     }));
-    const nextEllipse = stripped.ellipse
-      ? {
-          ...stripped.ellipse,
-          center: [round3(stripped.ellipse.center[0] + dx), round3(stripped.ellipse.center[1] + dy)] as [number, number],
-        }
-      : undefined;
-    const nextSpline = stripped.spline
-      ? {
-          ...stripped.spline,
-          fit: stripped.spline.fit.map((p: [number, number]) => [round3(p[0] + dx), round3(p[1] + dy)] as [number, number]),
-        }
-      : undefined;
+    if (stripped.ellipse) {
+      const nextEllipse = {
+        ...stripped.ellipse,
+        center: [round3(stripped.ellipse.center[0] + dx), round3(stripped.ellipse.center[1] + dy)] as [number, number],
+      };
+      if (ellipseError(nextEllipse) === null) {
+        const rebuilt = reellipse(stripped, nextEllipse);
+        return {
+          ...rebuilt,
+          ...(stripped.fromEllipse ? { fromEllipse: true } : {}),
+          ...(stripped.construction ? { construction: true } : {}),
+          ...(nextCircles ? { circles: nextCircles } : {}),
+        };
+      }
+    }
+    if (stripped.spline) {
+      const nextSpline = {
+        ...stripped.spline,
+        fit: stripped.spline.fit.map((p: [number, number]) => [round3(p[0] + dx), round3(p[1] + dy)] as [number, number]),
+      };
+      if (splineEditError(nextSpline) === null) {
+        const rebuilt = respline(stripped, nextSpline);
+        return {
+          ...rebuilt,
+          ...(stripped.fromSpline ? { fromSpline: true } : {}),
+          ...(stripped.construction ? { construction: true } : {}),
+          ...(nextCircles ? { circles: nextCircles } : {}),
+        };
+      }
+    }
     const poly: Polygon = {
       ...stripped,
       points: stripped.points.map(p => [round3(p[0] + dx), round3(p[1] + dy)]),
       ...(nextBeziers ? { beziers: nextBeziers } : {}),
       ...(nextCircles ? { circles: nextCircles } : {}),
-      ...(nextEllipse ? { ellipse: nextEllipse } : {}),
-      ...(nextSpline ? { spline: nextSpline } : {}),
     };
     return poly;
   }

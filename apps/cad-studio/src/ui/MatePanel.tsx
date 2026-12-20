@@ -281,7 +281,17 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
           <Checkbox className={TICK} aria-label="Mate flip" checked={draft.flip} onChange={e => assembly.setDraft({ flip: e.target.checked })} /></label>}
         <div className="kv">{t('mate.slot.stays')} <b>{draft.picks[0] ? refText(draft.picks[0].ref) : t('mate.slot.clickFace')}</b></div>
         <div className="kv">{t('mate.slot.moves')} <b>{draft.picks[1] ? refText(draft.picks[1].ref) : draft.picks[0] ? t('mate.slot.clickOtherFace') : '—'}</b></div>
-        {draft.error && <div className="hud-error" role="status" aria-label="Mate refused"><div className="hud-error-title">{t('mate.refusedTitle')}</div>{draft.error}</div>}
+        {draft.error && (
+          <div className="hud-error" data-severity="danger" role="status" aria-label="Mate refused">
+            <div className="hud-error-head">
+              <div className="hud-error-title">
+                <Icon name="warning" small />
+                <span>{t('mate.refusedTitle')}</span>
+              </div>
+            </div>
+            <div className="hud-error-hint">{draft.error}</div>
+          </div>
+        )}
         {draft.kind === 'universal' && <div className="empty" aria-label="Universal axes">{t('mate.draftHelp.universal')}</div>}
         {draft.kind === 'cylindrical' && <div className="empty" aria-label="Cylindrical axes">{t('mate.draftHelp.cylindrical')}</div>}
         {draft.kind === 'path' && <div className="empty" aria-label="Path mate help">{t('mate.draftHelp.path')}</div>}
@@ -318,7 +328,11 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
         <details>
           <summary>{t('mate.help.summary')}</summary>
           <div className="empty">{t('mate.help.body')}</div>
-          {(draft.kind === 'universal' || draft.kind === 'cylindrical') && <div className="empty">Mate connector limits are unavailable. Robot motion uses {draft.kind === 'universal' ? 'two rotation axes' : 'one axial slide and one rotation'} and a logical intermediate link. Coupled mates and closed loops are unsupported.</div>}
+          {(draft.kind === 'universal' || draft.kind === 'cylindrical') && (
+            <div className="empty">
+              {draft.kind === 'universal' ? t('mate.help.robotUniversal') : t('mate.help.robotCylindrical')}
+            </div>
+          )}
         </details>
         <div className="flex flex-wrap gap-1">
           {draft.picks.length === 2 && !draft.error && (
@@ -331,23 +345,45 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
       </div>;
       })()}
       {!draft && problems.length > 0 && (
-        <div className="hud-error" role="status" aria-label="Mate conflicts" data-mate-conflict-actions style={{ marginBottom: 8 }}>
-          <div className="hud-error-title">{t('mate.conflictsTitle', { count: problems.length })}</div>
+        <div
+          className="hud-error mate-conflict-card"
+          data-severity="danger"
+          role="status"
+          aria-label="Mate conflicts"
+          data-mate-conflict-actions
+          style={{ marginBottom: 8 }}
+        >
+          <div className="hud-error-head">
+            <div className="hud-error-title">
+              <Icon name="warning" small />
+              <span>{t('mate.conflictsTitle', { count: problems.length })}</span>
+            </div>
+            <span className="mate-conflict-badge mono">{t('mate.conflict.badge')}</span>
+          </div>
           {problems.map(p => {
             const idx = mates.findIndex(m => m.id === p.mate);
             const mate = idx >= 0 ? mates[idx] : undefined;
             const label = mate ? mateLabel(mate, idx) : p.mate;
             const groundedPart = mate ? groundedInMate(mate) : undefined;
             return (
-              <div key={p.mate} className="mt-1.5 border-t border-destructive/20 pt-1.5 first:mt-1 first:border-t-0 first:pt-0">
-                <div><b>{label}</b>: {p.reason}</div>
+              <div key={p.mate} className="mate-conflict-item">
+                <div className="text-[12px] leading-snug">
+                  <b className="font-semibold text-foreground">{label}</b>: {p.reason}
+                </div>
                 {mate && (
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    <Button type="button" size="xs" variant="outline" data-conflict-action="inspect" className="h-5 px-1.5 text-[10px]" onClick={() => assembly.select(mate.id)}>
+                  <div className="mate-conflict-refs mono">
+                    <span>{refText(mate.a)}</span>
+                    <span aria-hidden="true">↔</span>
+                    <span>{refText(mate.b)}</span>
+                  </div>
+                )}
+                {mate && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    <Button type="button" size="xs" variant="secondary" data-conflict-action="inspect" className="h-6 px-2 text-[11px]" onClick={() => assembly.select(mate.id)}>
                       {t('mate.conflict.inspect')}
                     </Button>
                     {canFlipMateForRecovery(mate.kind) && (
-                      <Button type="button" size="xs" variant="outline" data-conflict-action="flip" className="h-5 px-1.5 text-[10px]" onClick={() => {
+                      <Button type="button" size="xs" variant="secondary" data-conflict-action="flip" className="h-6 px-2 text-[11px]" onClick={() => {
                         const why = assembly.edit(mate.id, { flip: !mate.flip });
                         if (why) onRefused(why);
                       }}>
@@ -355,14 +391,14 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
                       </Button>
                     )}
                     {groundedPart && (
-                      <Button type="button" size="xs" variant="outline" data-conflict-action="unfix" className="h-5 px-1.5 text-[10px]" onClick={() => {
+                      <Button type="button" size="xs" variant="secondary" data-conflict-action="unfix" className="h-6 px-2 text-[11px]" onClick={() => {
                         const why = assembly.ground(groundedPart.id, false);
                         if (why) onRefused(why);
                       }}>
                         {t('mate.conflict.unfix', { part: groundedPart.name })}
                       </Button>
                     )}
-                    <Button type="button" size="xs" variant="destructive" data-conflict-action="delete" className="h-5 px-1.5 text-[10px]" onClick={() => assembly.remove(mate.id)}>
+                    <Button type="button" size="xs" variant="destructive" data-conflict-action="delete" className="h-6 px-2 text-[11px]" onClick={() => assembly.remove(mate.id)}>
                       {t('mate.conflict.delete')}
                     </Button>
                   </div>

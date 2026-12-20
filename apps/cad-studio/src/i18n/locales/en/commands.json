@@ -325,7 +325,7 @@
   "ribbon.advancedCurvesSection": "Advanced Curves",
   "ribbon.constructionTip": "Construction",
   "ribbon.constructionDesc": "Draw references: dashed shapes to snap to, not part of the profile",
-  "ribbon.showConstruction": "Show construction",
+  "ribbon.showConstruction": "Show Guides",
   "ribbon.hideConstruction": "Hide construction",
   "ribbon.hideConstructionDesc": "Hidden reference shapes stay with the sketch. They are excluded from snapping and Trim.",
   "ribbon.clearProfileTip": "Clear profile",
@@ -705,5 +705,11 @@
   "cmd.bellcrank": "Bellcrank",
   "cmd.turnbuckle": "Turnbuckle",
   "cmd.jawCoupling": "Jaw Coupling",
-  "cmd.rodEnd": "Rod End"
+  "cmd.rodEnd": "Rod End",
+  "ribbon.domains.moreSection": "Workbenches & Domains",
+  "ribbon.returnSolid": "← Solid",
+  "ribbon.splitSection.sweepPipe": "Sweep & Pipe",
+  "ribbon.cutPatternsSection": "Cut Patterns",
+  "sketch.flyout.vectorRegion": "Vector & Region",
+  "sketch.flyout.sketchOptions": "Sketch Options"
 }

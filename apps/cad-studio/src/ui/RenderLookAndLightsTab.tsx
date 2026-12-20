@@ -45,7 +45,7 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
     <>
       {tab === 'look' && <>
         <fieldset disabled={lookDisabled} className="render-section m-0 min-w-0 border-0 p-0 [&>[data-slot=button]]:self-start">
-          <div className="muted small">{selectedKeys.length ? `${selectedKeys.length} selected bod${selectedKeys.length > 1 ? 'ies' : 'y'}` : 'Every body without its own appearance'}</div>
+          <div className="muted small">{selectedKeys.length ? (selectedKeys.length > 1 ? t('render.look.selectedMany', { count: selectedKeys.length }) : t('render.look.selectedOne')) : t('render.look.defaultTarget')}</div>
           {note && <div className="muted small" role="status">{note}</div>}
           <div className="flex flex-col gap-1" data-render-material-swatches>
             <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{t('render.quickMaterials')}</div>

@@ -4,6 +4,7 @@ import { parseDrawingScale } from '@barocss/cad-projection/pdf';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 import { CONTROL, FIELD } from './sheetShared';
 
 /** Paper : model ratio. Bound the result to the existing continuation-sheet file contract. */
@@ -40,7 +41,10 @@ export function applySheetScaleChange<T extends { scale?: number; room?: unknown
 }
 
 /** A draft is owned by the actual document/sheet settings, never its displayed numeric value. */
-export function SheetScaleControl({ owner, value, automatic, onChange, label = 'Scale', target = 'sheet', automaticValue = 'auto', automaticLabel = 'Auto' }: { automaticValue?: string; automaticLabel?: string; label?: string; target?: string; owner: object; value?: number; automatic?: number; onChange(scale: number | undefined): boolean }) {
+export function SheetScaleControl({ owner, value, automatic, onChange, label = 'Scale', displayLabel, target = 'sheet', automaticValue = 'auto', automaticLabel }: { automaticValue?: string; automaticLabel?: string; label?: string; displayLabel?: string; target?: string; owner: object; value?: number; automatic?: number; onChange(scale: number | undefined): boolean }) {
+  const t = useStudioT();
+  const shownLabel = displayLabel ?? (label === 'Scale' ? t('drawing.scale.label') : label);
+  const shownAuto = automaticLabel ?? t('drawing.scale.auto');
   const [draft, setDraft] = useState<{ owner: object; expr: string; paper: string; model: string; mode: 'expr' | 'ratio'; error: boolean } | null>(null);
   const current = draft?.owner === owner ? draft : null;
   const apply = () => {
@@ -52,12 +56,12 @@ export function SheetScaleControl({ owner, value, automatic, onChange, label = '
     if (scale === value || onChange(scale)) setDraft(null);
   };
   return <>
-    <label className={FIELD}><span>{label}</span><NativeSelect className={CONTROL} aria-label={label} value={value ?? automaticValue} onChange={e => { if (onChange(e.target.value === automaticValue ? undefined : Number(e.target.value))) setDraft(null); }}>
-      <option value={automaticValue}>{automaticLabel}{automatic !== undefined && value === undefined ? ` (${scaleLabel(automatic)})` : ''}</option>
+    <label className={FIELD}><span>{shownLabel}</span><NativeSelect className={CONTROL} aria-label={label} value={value ?? automaticValue} onChange={e => { if (onChange(e.target.value === automaticValue ? undefined : Number(e.target.value))) setDraft(null); }}>
+      <option value={automaticValue}>{shownAuto}{automatic !== undefined && value === undefined ? ` (${scaleLabel(automatic)})` : ''}</option>
       {value !== undefined && !SCALES.includes(value) && <option value={value}>{scaleLabel(value)} (custom)</option>}
       {SCALES.map(s => <option key={s} value={s}>{scaleLabel(s)}</option>)}
     </NativeSelect></label>
-    {!current ? <Button size="xs" variant="outline" className="self-start" aria-label={`Set custom ${target} scale`} onClick={() => { const s = value ?? automatic ?? 1; setDraft({ owner, expr: scaleLabel(s), paper: String(s), model: '1', mode: 'ratio', error: false }); }}>Custom scale…</Button>
+    {!current ? <Button size="xs" variant="outline" className="self-start" aria-label={`Set custom ${target} scale`} onClick={() => { const s = value ?? automatic ?? 1; setDraft({ owner, expr: scaleLabel(s), paper: String(s), model: '1', mode: 'ratio', error: false }); }}>{t('drawing.scale.customBtn')}</Button>
       : <div aria-label={`Custom ${target} scale`} className="flex flex-col gap-1" onKeyDown={e => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(null); }
         if (e.key === 'Enter') { e.preventDefault(); apply(); }

@@ -1,3 +1,4 @@
+import { Icon } from './atoms';
 import { useMemo, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
@@ -200,7 +201,7 @@ export function CarveViewsPanel({
           aria-label={t('carve.closeAria')}
           onClick={onClose}
         >
-          ×
+          <Icon name="close" small />
         </Button>
       </div>
 

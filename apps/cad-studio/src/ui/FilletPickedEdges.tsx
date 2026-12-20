@@ -1,8 +1,10 @@
 import { Button } from '@/components/ui/button';
+import { ToolIconButton } from '@/components/ui/tool-button';
 import { useEffect, useRef } from 'react';
 import type { Active } from '../app/commandState';
 import { CLEAR_ALL_FILLET_EDGES } from '../app/studioFilletPicking';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { Icon } from './atoms';
 
 type Edge = Active['ctx']['selection']['edges'][number];
 
@@ -18,13 +20,13 @@ export function FilletPickedEdges({ active, onRemove, onLocate }: {
   const rejected = active.preview === 'error';
   useEffect(() => { hovered.current = null; focused.current = null; }, [active.cmd, active.ctx]);
   return (
-    <div className="grid gap-1.5">
+    <div className="grid gap-1.5" data-fillet-picked-edges="true">
       {rejected && (
         <div
           data-fillet-rejected-edges="true"
-          className="flex flex-wrap items-center justify-between gap-2 rounded border border-destructive/30 bg-destructive/10 px-2 py-1 text-[12px]"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--studio-danger)]/40 bg-[var(--studio-danger-soft)] px-2.5 py-1.5 text-[12px]"
         >
-          <span className="text-muted-foreground">{t('fillet.rejectedEdgesHint')}</span>
+          <span className="text-foreground">{t('fillet.rejectedEdgesHint')}</span>
           <Button
             type="button"
             variant="secondary"
@@ -37,26 +39,46 @@ export function FilletPickedEdges({ active, onRemove, onLocate }: {
           </Button>
         </div>
       )}
-      <details onToggle={event => { if (!event.currentTarget.open) clear(); }}
+      <details
+        open={edgeCount <= 6}
+        onToggle={event => { if (!event.currentTarget.open) clear(); }}
         onPointerLeave={() => { hovered.current = null; publish(); }}
-        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { focused.current = null; publish(); } }}>
-        <summary className="cursor-pointer" onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>{t('hud.fillet.editPickedEdges')}</summary>
-        <ul className="m-0 mt-1 grid list-none gap-1 p-0">
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { focused.current = null; publish(); } }}
+      >
+        <summary
+          className="cursor-pointer text-[11.5px] font-medium text-muted-foreground hover:text-foreground"
+          onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
+        >
+          {t('hud.fillet.editPickedEdges')}
+        </summary>
+        <ul className="m-0 mt-1.5 flex list-none flex-wrap gap-1.5 p-0">
           {active.ctx.selection.edges.map(edge => {
             const names = active.ctx.bodies[edge.body]?.mesh.edges[edge.edge]?.names.join(', ');
             if (!names) return null;
-            return <li key={`${edge.body}:${edge.edge}`} className="flex items-center justify-between gap-1 rounded-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary"
-              tabIndex={0} aria-label={t('hud.fillet.locateEdge', { names })}
-              onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
-              onPointerEnter={() => { hovered.current = edge; publish(); }}
-              onPointerLeave={() => { hovered.current = null; publish(); }}
-              onFocus={() => { focused.current = edge; onLocate?.(active, edge); }}
-              onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { focused.current = null; publish(); } }}>
-              <span className="min-w-0 truncate" title={names}>{names}</span>
-              <Button type="button" variant="ghost" size="xs" aria-label={t('hud.fillet.removeEdge', { names })}
+            return (
+              <li
+                key={`${edge.body}:${edge.edge}`}
+                className="pick-target-chip focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary"
+                tabIndex={0}
+                aria-label={t('hud.fillet.locateEdge', { names })}
                 onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
-                onClick={() => onRemove(active, edge)}>{t('hud.fillet.remove')}</Button>
-            </li>;
+                onPointerEnter={() => { hovered.current = edge; publish(); }}
+                onPointerLeave={() => { hovered.current = null; publish(); }}
+                onFocus={() => { focused.current = edge; onLocate?.(active, edge); }}
+                onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { focused.current = null; publish(); } }}
+              >
+                <span className="min-w-0 max-w-[196px] truncate" title={names}>{names}</span>
+                <ToolIconButton
+                  size="tiny"
+                  aria-label={t('hud.fillet.removeEdge', { names })}
+                  title={t('hud.fillet.remove')}
+                  onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
+                  onClick={() => onRemove(active, edge)}
+                >
+                  <Icon name="close" small />
+                </ToolIconButton>
+              </li>
+            );
           })}
         </ul>
         {!rejected && edgeCount > 1 && (

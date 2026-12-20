@@ -4,7 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from './utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent font-medium leading-none transition-[background-color,border-color,color,box-shadow] duration-120 cursor-pointer disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg:not([class*=\'size-\'])]:size-3.5 [&_svg]:shrink-0',
+  'inline-flex min-w-0 max-w-full overflow-hidden text-ellipsis items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent font-medium leading-none transition-[background-color,border-color,color,box-shadow] duration-120 cursor-pointer disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg:not([class*=\'size-\'])]:size-3.5 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -20,9 +20,9 @@ const buttonVariants = cva(
           'bg-destructive text-white hover:bg-destructive/90',
       },
       size: {
-        default: 'h-8 px-3 text-[12.5px]',
-        sm: 'h-7 px-2.5 text-[12px]',
-        xs: 'h-6 px-2 text-[11px]',
+        default: 'h-8 min-h-8 px-3 text-[12.5px]',
+        sm: 'h-7 min-h-7 px-2.5 text-[12px]',
+        xs: 'h-6 min-h-6 px-2 text-[11px]',
       },
       disabledEvents: {
         none: 'disabled:pointer-events-none',

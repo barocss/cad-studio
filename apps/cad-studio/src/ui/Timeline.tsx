@@ -5,6 +5,7 @@ import { FloatingBar } from '@/components/ui/floating-bar';
 import { Input } from '@/components/ui/input';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Vec3Input } from '@/components/ui/vec3-input';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 
 /**
@@ -32,6 +33,7 @@ export function Timeline({ animation, time, playing, bodyKey, bodyLabel, onTime,
     onChange({ ...animation, tracks });
   };
   const [collapsed, setCollapsed] = useState(false);
+  const t = useStudioT();
   const animated = Object.keys(animation.tracks).length;
   const handlePlayToggle = () => {
     const nextPlaying = !playing;
@@ -62,8 +64,8 @@ export function Timeline({ animation, time, playing, bodyKey, bodyLabel, onTime,
       <span className="mono">{time.toFixed(2)} / </span>
       <Input className={'dur ' + NUM} type="number" aria-label="Duration" min={0.1} step={0.5} value={animation.duration}
         onChange={e => { const v = Number(e.target.value); if (v >= 0.1) onChange({ ...animation, duration: v }); }} /><span className="mono">s</span>
-      <label className="check-inline"><input type="checkbox" aria-label="Turntable" checked={animation.turntable} onChange={e => onChange({ ...animation, turntable: e.target.checked })} />Turntable</label>
-      {onExportVideo && <Button variant="outline" size="xs" aria-label="Export animation video" disabled={exporting} title="A WebM video of the animation over its duration (30 frames a second)" onClick={onExportVideo}>{exporting ? 'Recording…' : 'Export video'}</Button>}
+      <label className="check-inline"><input type="checkbox" aria-label="Turntable" checked={animation.turntable} onChange={e => onChange({ ...animation, turntable: e.target.checked })} />{t('render.timeline.turntable')}</label>
+      {onExportVideo && <Button variant="outline" size="xs" aria-label="Export animation video" disabled={exporting} title="A WebM video of the animation over its duration (30 frames a second)" onClick={onExportVideo}>{exporting ? t('render.timeline.recording') : t('render.timeline.exportVideo')}</Button>}
       {(bodyKey || animated > 0) && <div className="sep" />}
       {bodyKey ? <>
         <span className="muted small">{bodyLabel}</span>

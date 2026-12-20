@@ -1,6 +1,9 @@
+import { Button } from '@/components/ui/button';
+import { Icon } from './ui/atoms';
+import { ToolIconButton } from '@/components/ui/tool-button';
 import { Profiler, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { commands } from '@barocss/cad-model/app';
-import { setBlobStore } from '@barocss/cad-model/doc';
+import { featureLabel, setBlobStore } from '@barocss/cad-model/doc';
 import { boundsOf } from '@barocss/cad-model/engine';
 import { fmt, prefixDoc } from '@barocss/cad-model/doc';
 import { isPersonRowFiles, revokePersonRowFiles } from '@barocss/cad-model/doc';
@@ -32,7 +35,7 @@ import { ChatColumn } from './layout/ChatColumn';
 import { Dock } from './layout/Dock';
 import { computeEffectiveDockWidth, computeMaxDockWidth } from './layout/useLayout';
 import { PreviewSection } from './layout/PreviewSection';
-import { DockTab, DockTabs } from '@/components/ui/inspector';
+import { DockTab, DockTabs, InspectorDrawerHeader, InspectorStickyFooter } from '@/components/ui/inspector';
 import { createStudioStore, StudioStoreProvider } from './state/store';
 import { useVariantExplorer } from './state/useVariantExplorer';
 import { indexedDbBlobStore } from './ui/blobStore';
@@ -261,6 +264,7 @@ function StudioShell() {
   const [canvasVectorMode, setCanvasVectorMode] = useState<CanvasVectorTool | null>(null);
   const [sketchSymmetryAxis, setSketchSymmetryAxis] = useState<SymmetryAxis>('off');
   const [sketchToolLocked, setSketchToolLocked] = useState(DEFAULT_SKETCH_TOOL_LOCKED);
+  const [sketchCenterRectangleMode, setSketchCenterRectangleMode] = useState(false);
   const [requireFullyDefinedForExtrude, setRequireFullyDefinedForExtrude] = useState<boolean>(() =>
     loadRequireFullyDefinedSetting(),
   );
@@ -356,6 +360,7 @@ function StudioShell() {
     if (!sketch) {
       setCanvasVectorMode(null);
       setSketchSymmetryAxis('off');
+      setSketchCenterRectangleMode(false);
       setSelectedSketchShapeIndices([]);
       setHoveredSketchShapeIndex(null);
       c.consumeAutoPathEditTarget();
@@ -437,6 +442,10 @@ function StudioShell() {
     sketchSession.sketchActions.clearSketchProfile();
   }, [clearCanvasVnToast, sketchSession.sketchActions]);
 
+  const [inspectRailMode, setInspectRailMode] = useState(false);
+  const [pointerSelectMode, setPointerSelectMode] = useState(false);
+  useEffect(() => { if (sketch || workspace !== 'Design') setInspectRailMode(false); }, [sketch, workspace]);
+  useEffect(() => { if (active || sketch || workspace !== 'Design') setPointerSelectMode(false); }, [active, sketch, workspace]);
   const wasSketchingRef = useRef(Boolean(sketch));
   const savedBrowserOpenBeforeSketchRef = useRef<boolean | null>(null);
   useEffect(() => {
@@ -449,7 +458,8 @@ function StudioShell() {
     });
     wasSketchingRef.current = isSketching;
     savedBrowserOpenBeforeSketchRef.current = transition.nextSavedBrowserOpen;
-    if (transition.nextBrowserOpen !== null && transition.nextBrowserOpen !== browserOpen) {
+    const isWideDesktop = typeof window === 'undefined' || window.innerWidth >= 1280;
+    if (!isWideDesktop && transition.nextBrowserOpen !== null && transition.nextBrowserOpen !== browserOpen) {
       setBrowserOpen(transition.nextBrowserOpen);
     }
   }, [sketch, browserOpen, setBrowserOpen]);
@@ -912,6 +922,8 @@ function StudioShell() {
     onNotify: notifyCanvasVectorNetwork,
     toolLocked: sketchToolLocked,
     onToggleToolLocked: handleToggleSketchToolLocked,
+    centerRectangleMode: sketchCenterRectangleMode,
+    onChangeCenterRectangleMode: setSketchCenterRectangleMode,
     instantSizingIndex: instantSizingShapeIndex,
     onClearInstantSizing: handleClearInstantSizing,
     autoPathEditTarget: c.pendingAutoPathEditTarget,
@@ -931,7 +943,7 @@ function StudioShell() {
     onCloseExtrudePreview: handleCloseExtrudePreview,
     onDeclareParameter: handleDeclareInlineParameter,
     fileName,
-  }), [c.consumeAutoPathEditTarget, c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, extrudePreview, fileName, focusedSketchDiagnosticId, handleApplyExtrudePreview, handleApplySketchDiagnosticRepair, handleChangeExtrudePreview, handleCloseExtrudePreview, handleDeclareInlineParameter, handleFinishAndExtrude, handleToggleExtrudePreview, handleToggleRegionShade, hoveredSketchShapeIndex, regionShadeEnabled, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchDiagnostics, sketchSession.finishSketch, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
+  }), [c.consumeAutoPathEditTarget, c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, extrudePreview, fileName, focusedSketchDiagnosticId, handleApplyExtrudePreview, handleApplySketchDiagnosticRepair, handleChangeExtrudePreview, handleCloseExtrudePreview, handleDeclareInlineParameter, handleFinishAndExtrude, handleToggleExtrudePreview, handleToggleRegionShade, hoveredSketchShapeIndex, regionShadeEnabled, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchCenterRectangleMode, sketchDiagnostics, sketchSession.finishSketch, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
 
   const docStorageKey = fileName || 'untitled';
   const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>
@@ -1214,8 +1226,11 @@ function StudioShell() {
     try { window.parent.postMessage(payload, '*'); } catch { /* detached */ }
   }, [bodies, doc.parameters, embedConfig.embed, fresh, modelUnavailable]);
 
+  const proposalsForceChatSlot = openProposals > 0 || (decidedProposals > 0 && decidedShown);
+  const hudInInspector = Boolean(active) && !dockHidden && !stepAsk && !routePanelOpen && !proposalsForceChatSlot;
+
   const showCompactPreview = shouldShowCompactPreview(workspace, {
-    hasActiveCommand: false,
+    hasActiveCommand: hudInInspector,
     stepAsk: !!stepAsk,
     routePanelOpen,
     sketching: !!sketch,
@@ -1295,6 +1310,7 @@ function StudioShell() {
 
   const dismissExclusiveInspectors = useCallback((opts?: { keepSelection?: boolean }) => {
     c.interference.close();
+    setCarvePanelOpen(false);
     setLibraryOpen(false);
     setBomOpen(false);
     setRebuildOpen(false);
@@ -1350,6 +1366,7 @@ function StudioShell() {
   });
 
   const hasDedicatedInspectorSurface =
+    hudInInspector ||
     !!stepAsk ||
     routePanelOpen ||
     !!sketch ||
@@ -1376,6 +1393,48 @@ function StudioShell() {
     }
     prevDedicatedSurfaceRef.current = hasDedicatedInspectorSurface;
   }, [dockTab, hasDedicatedInspectorSurface]);
+
+  const developerMode = c.showDeveloperLabs || c.activeDomainPacks.has('developer');
+  const hasInspectorSelection =
+    c.selection.faces.length > 0
+    || c.selection.edges.length > 0
+    || c.selection.bodies.length > 0
+    || (c.selection.sketches?.length ?? 0) > 0
+    || (c.selection.vertices?.length ?? 0) > 0
+    || instanceSel.length > 0
+    || directSel.length > 0;
+  const hasBlockingInspectorTask =
+    Boolean(active) || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || hasDedicatedInspectorSurface;
+  const activeCommandOrCut = hudInInspector || Boolean(c.cutDraft);
+  const activeInspectorTask = activeCommandOrCut || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen;
+  const prevActiveCommandOrCutRef = useRef(false);
+  useEffect(() => {
+    const wasActive = prevActiveCommandOrCutRef.current;
+    prevActiveCommandOrCutRef.current = activeInspectorTask;
+    if (!activeInspectorTask || wasActive) return;
+    if (chat && !proposalsForceChatSlot) {
+      setChat(false);
+    }
+    setDockTab('inspect');
+    layout.setDockCollapsed(false);
+    if (!dockDocked) layout.setDockSheet(true);
+  }, [activeInspectorTask, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
+
+  const prevSelectionActiveRef = useRef<boolean | null>(null);
+  const prevBlockingTaskRef = useRef<boolean>(hasBlockingInspectorTask);
+  useEffect(() => {
+    const prev = prevSelectionActiveRef.current;
+    const wasBlocking = prevBlockingTaskRef.current;
+    prevSelectionActiveRef.current = hasInspectorSelection;
+    prevBlockingTaskRef.current = hasBlockingInspectorTask;
+    if (workspace !== 'Design' || hasBlockingInspectorTask || dockTab !== 'inspect') return;
+    if (!hasInspectorSelection && (prev === null || prev === true || wasBlocking)) {
+      layout.setDockCollapsed(true);
+      if (!dockDocked) layout.setDockSheet(false);
+    } else if (hasInspectorSelection && prev === false) {
+      layout.setDockCollapsed(false);
+    }
+  }, [hasInspectorSelection, hasBlockingInspectorTask, workspace, dockTab, dockDocked, layout]);
 
   if (quickFitMode) {
     return (
@@ -1426,6 +1485,8 @@ function StudioShell() {
         extraParameters={drivenState.values}
         store={activeStore}
         onChange={changeHudValue}
+        onPatchValues={c.patchHudValues}
+        onSliderDrag={c.dragHudSlider}
         onExpressionDraft={setHudExpressionDraft}
         onFilletType={changeFillet}
         onRemoveFilletEdge={removeFilletEdge}
@@ -1440,38 +1501,21 @@ function StudioShell() {
         onCancel={cancel}
         errorDiagnostic={featureDiagnostic.inlineDiagnostic}
         onApplySafeRepair={featureDiagnostic.applySafeRepair}
+        onApplyOverflowRepair={featureDiagnostic.applyOverflowRepair}
         onAskAiRepair={featureDiagnostic.askAi}
         onFocusDiagnosticEntity={featureDiagnostic.focusEntity}
         onSwapCombineBodies={c.swapCombineBodies}
+        onSwitchTransformMode={mode => {
+          const nextCmd = commands.find(item => item.id === mode);
+          if (nextCmd) startTool(nextCmd);
+        }}
         contactStop={contactStop}
+        onHelp={() => c.setHelp(true)}
       />
     </Suspense>
   );
 
-  const stageController = { ...c, hud };
-
-  const developerMode = c.showDeveloperLabs || c.activeDomainPacks.has('developer');
-  const hasInspectorSelection =
-    c.selection.faces.length > 0
-    || c.selection.edges.length > 0
-    || c.selection.bodies.length > 0
-    || (c.selection.sketches?.length ?? 0) > 0
-    || (c.selection.vertices?.length ?? 0) > 0
-    || instanceSel.length > 0
-    || directSel.length > 0;
-  const hasBlockingInspectorTask =
-    Boolean(active) || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || hasDedicatedInspectorSurface;
-  const prevSelectionActiveRef = useRef<boolean | null>(null);
-  useEffect(() => {
-    const prev = prevSelectionActiveRef.current;
-    prevSelectionActiveRef.current = hasInspectorSelection;
-    if (workspace !== 'Design' || hasBlockingInspectorTask || dockTab !== 'inspect') return;
-    if (!hasInspectorSelection && (prev === null || prev === true)) {
-      layout.setDockCollapsed(true);
-    } else if (hasInspectorSelection && prev === false) {
-      layout.setDockCollapsed(false);
-    }
-  }, [hasInspectorSelection, hasBlockingInspectorTask, workspace, dockTab, layout]);
+  const stageController = { ...c, hud, hudInInspector };
 
   const showDockTabs = showCompactPreview && !hasDedicatedInspectorSurface;
   const activeDockTab = !showDockTabs
@@ -1512,9 +1556,15 @@ function StudioShell() {
         '--strip-w': '0px',
         '--dock-strip-w': effectiveDockEdge + 'px',
         '--chat-col-w': '0px',
-        '--topbar-h': sketch ? '40px' : '38px',
-        '--ribbon-h': rendering || drawing || sketch ? '0px' : workspace === 'Design' ? '128px' : '48px',
-        '--chrome-top': rendering || drawing ? '38px' : sketch ? '40px' : workspace === 'Design' ? '166px' : '86px',
+        '--topbar-h': '38px',
+        '--ribbon-h': '0px',
+        '--chrome-top': '38px',
+        '--left-floating-end': (c.leftPanelHidden ? 68 : (browserOpen ? 84 + c.leftPanelEffectiveWidth : 114)) + 'px',
+        '--inspector-open-w': (!effectiveDockHidden && (dockDocked ? !layout.dockCollapsed || activeCommandOrCut : layout.dockSheet || activeCommandOrCut))
+          ? (effectiveDockWidth + 24) + 'px'
+          : chatColumnShown
+            ? (layout.chatShown + 24) + 'px'
+            : '16px',
         '--rail-w': '0px',
       } as CSSProperties}
     >
@@ -1646,15 +1696,23 @@ function StudioShell() {
         />
       </Profiler>
 
-      <StudioLeftPanel c={c} sketchLayers={sketchLayersProps} />
+      <StudioLeftPanel
+        c={c}
+        inspectRailMode={inspectRailMode}
+        onChangeInspectRailMode={setInspectRailMode}
+        pointerSelectMode={pointerSelectMode}
+        onChangePointerSelectMode={setPointerSelectMode}
+        sketchLayers={sketchLayersProps}
+      />
 
       <div className="stage">
         {viewportElement}
         <TooltipLayer />
         <Profiler id="toolbar" onRender={onBlockRender}>
-          <nav className={'card toolbar command-ribbon' + (sketch ? ' sketch-toolbar' : ' model-toolbar')} aria-label="Tools" hidden={rendering || drawing || !!sketch}>
+          <nav className={'card toolbar command-ribbon floating-pill-toolbar' + (sketch ? ' sketch-toolbar' : ' model-toolbar')} data-floating-pill-toolbar="true" aria-label="Tools" hidden={rendering || drawing || !!sketch}>
             <ModelTools
               workspace={workspace}
+          inspectMode={inspectRailMode}
               sketch={sketch}
               setSketch={setSketch}
               canvasVectorMode={canvasVectorMode}
@@ -1662,6 +1720,8 @@ function StudioShell() {
               onSelectSketchTool={selectSketchTool}
               onToggleConstruction={toggleSketchConstruction}
               clearSketchProfile={handleClearSketchProfile}
+              onFinishSketch={sketchSession.finishSketch}
+              finishSketchDisabled={!!sketchSession.circleChord.visible}
               sketchWorkspace={{ request: requestSketchWorkspace, rememberFocus: workspaceModeExit.rememberFocus }}
               command={{
                 ctx,
@@ -1809,13 +1869,56 @@ function StudioShell() {
         onWidth={activeDockTab === 'labs' ? layout.setLabsDockWidth : layout.setDockWidth}
         onResetWidth={activeDockTab === 'labs' ? layout.resetLabsDockWidth : layout.resetDockWidth}
         docked={dockDocked}
-        collapsed={layout.dockCollapsed}
-        sheet={layout.dockSheet}
-        sheetRightOffset={chatColumnShown ? layout.chatShown : 0}
+        collapsed={layout.dockCollapsed && !activeCommandOrCut}
+        sheet={layout.dockSheet || (!dockDocked && activeCommandOrCut)}
+        sheetRightOffset={chatColumnShown && !hudInInspector ? layout.chatShown : 0}
         hideStrip
+        surface={hudInInspector ? 'command-hud' : c.cutDraft ? 'assembly-cut' : sketch ? 'sketch' : activeDockTab}
         onSheet={isOpen => { if (!isOpen) { cancelLocalCandidateReview(); cancelNativeReview(); } layout.setDockSheet(isOpen); }}
-        header={showDockTabs ? (
-          <div className="dock-head">
+        footer={sketch ? (
+          <InspectorStickyFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 px-3 text-[12px]"
+              data-sketch-inspector-cancel="true"
+              onClick={cancel}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              className="h-8 bg-[#2563EB] px-3.5 text-[12px] font-semibold text-white hover:opacity-92 dark:bg-[#2DD4BF] dark:text-[#0F172A]"
+              data-sketch-inspector-finish="true"
+              disabled={!!sketchSession.circleChord.visible}
+              onClick={() => sketchSession.finishSketch()}
+            >
+              {t('topbar.finish')}
+            </Button>
+          </InspectorStickyFooter>
+        ) : undefined}
+        header={sketch ? (
+          <InspectorDrawerHeader
+            data-inspector-drawer-header="true"
+            title={t('hud.activeEditPrefix', {
+              title: sketch.editNode !== undefined && doc.nodes[sketch.editNode]
+                ? featureLabel(doc.nodes[sketch.editNode], sketch.editNode, doc.nodes)
+                : `Sketch ${doc.nodes.filter(n => n.kind === 'sketch').length + 1}`,
+            })}
+            subtitle={planeLabel(sketch.plane)}
+            helpLabel={t('inspector.helpAria')}
+            closeLabel={t('inspector.closeAria')}
+            onHelp={() => c.setHelp(true)}
+            onClose={() => {
+              if (dockDocked) layout.setDockCollapsed(true);
+              else layout.setDockSheet(false);
+            }}
+          />
+        ) : showDockTabs ? (
+          <div className="dock-head" data-inspector-drawer-header="true">
             <DockTabs aria-label="Inspector sections">
               <DockTab active={activeDockTab === 'inspect'} cadTabId="inspect" onClick={() => setDockTab('inspect')}>
                 {t('inspector.properties')}
@@ -1834,6 +1937,29 @@ function StudioShell() {
                 </DockTab>
               )}
             </DockTabs>
+            <div className="dock-head-actions">
+              <ToolIconButton
+                size="tiny"
+                aria-label={t('inspector.helpAria')}
+                title={t('inspector.helpAria')}
+                onClick={() => c.setHelp(true)}
+              >
+                <Icon name="help" small />
+              </ToolIconButton>
+              <ToolIconButton
+                size="tiny"
+                aria-label={t('inspector.closeAria')}
+                title={t('inspector.closeAria')}
+                onClick={() => {
+                  cancelLocalCandidateReview();
+                  cancelNativeReview();
+                  if (dockDocked) layout.setDockCollapsed(true);
+                  else layout.setDockSheet(false);
+                }}
+              >
+                <Icon name="close" small />
+              </ToolIconButton>
+            </div>
           </div>
         ) : undefined}
       >
@@ -1861,7 +1987,7 @@ function StudioShell() {
               onClose={() => { discardRouteRef.current(); setRoutePanelOpen(false); }}
             />
           </Suspense>
-        ) : carvePanelOpen && !sketch && !active ? (
+        ) : carvePanelOpen && workspace === 'Design' && !sketch && !active && !hasDedicatedInspectorSurface ? (
           <Suspense fallback={null}>
             <CarveViewsPanel
               doc={doc}
@@ -1936,7 +2062,7 @@ function StudioShell() {
       <ChatColumn
         side="right"
         hideCollapsedStrip
-        open={chat}
+        open={chat && !hudInInspector}
         width={layout.chatShown}
         onOpen={setChat}
         onWidth={layout.setChatWidth}

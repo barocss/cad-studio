@@ -147,6 +147,122 @@ export function finishActiveOpenSketchChain(draft: SketchState | null | undefine
   };
 }
 
+/**
+ * Returns true when an active open `Line` / `Arc` chain can be closed into a valid loop
+ * (`>= 3` distinct vertices, OR `2` distinct vertices with at least one non-zero arc bulge per AGENTS.md Rule #2).
+ */
+export function canCloseActiveOpenSketchChain(draft: SketchState | null | undefined): boolean {
+  if (!hasActiveOpenSketchChain(draft) || !draft || draft.shape?.kind !== 'polygon') return false;
+  const pts = [...draft.shape.points];
+  const bulges = draft.shape.bulges ? [...draft.shape.bulges] : pts.map(() => 0);
+  while (pts.length >= 2) {
+    const a = pts[pts.length - 2]!;
+    const b = pts[pts.length - 1]!;
+    const segBulge = bulges[pts.length - 2] ?? 0;
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-4 && Math.abs(segBulge) < 1e-6) {
+      pts.pop();
+      bulges.pop();
+    } else {
+      break;
+    }
+  }
+  if (
+    pts.length >= 3
+    && Math.hypot(pts[pts.length - 1]![0] - pts[0]![0], pts[pts.length - 1]![1] - pts[0]![1]) < 1e-4
+  ) {
+    pts.pop();
+    bulges.pop();
+  }
+  const hasBulge = bulges.some(b => Math.abs(b) > 1e-6);
+  return pts.length >= 3 || (pts.length === 2 && hasBulge);
+}
+
+/**
+ * Closes an active open `Line` / `Arc` chain back to its first vertex (`closed: true`),
+ * settling it into `draft.done` while keeping the active draw tool armed.
+ */
+export function closeActiveOpenSketchChain(draft: SketchState | null | undefined): SketchState | null {
+  if (!canCloseActiveOpenSketchChain(draft) || !draft || draft.shape?.kind !== 'polygon') return null;
+  const poly = draft.shape;
+  const pts = [...poly.points];
+  const bulges = poly.bulges ? [...poly.bulges] : pts.map(() => 0);
+  while (pts.length >= 2) {
+    const a = pts[pts.length - 2]!;
+    const b = pts[pts.length - 1]!;
+    const segBulge = bulges[pts.length - 2] ?? 0;
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-4 && Math.abs(segBulge) < 1e-6) {
+      pts.pop();
+      bulges.pop();
+    } else {
+      break;
+    }
+  }
+  if (
+    pts.length >= 3
+    && Math.hypot(pts[pts.length - 1]![0] - pts[0]![0], pts[pts.length - 1]![1] - pts[0]![1]) < 1e-4
+  ) {
+    const closingBulge = bulges[pts.length - 2] ?? 0;
+    pts.pop();
+    bulges.pop();
+    if (bulges.length > 0) bulges[bulges.length - 1] = closingBulge;
+  } else if (bulges.length >= pts.length) {
+    bulges[pts.length - 1] = 0;
+  }
+  const hasBulge = bulges.some(b => Math.abs(b) > 1e-6);
+  const closedPoly: Polygon = {
+    ...poly,
+    points: pts,
+    ...(hasBulge ? { bulges } : { bulges: undefined }),
+    closed: true,
+    pending: false,
+  };
+  return {
+    ...draft,
+    shape: null,
+    done: [...(draft.done ?? []), closedPoly],
+    activeOutlineIndex: undefined,
+    picked: [],
+    editDim: null,
+  };
+}
+
+/**
+ * Pure analytic Center-to-Corner Rectangle builder:
+ * - Without locked width/height: `cursor` defines a corner around `center`, producing a symmetric
+ *   rectangle `[centerX - |dx|, centerY - |dy|]` to `[centerX + |dx|, centerY + |dy|]`.
+ * - With locked full `width` and/or `height` (precision numeric input): centers the exact
+ *   `width × height` dimensions on `center`.
+ */
+export function computeCenterRectangleFromAnchor(
+  center: P2,
+  cursor: P2,
+  lockedSize?: {
+    readonly width?: number;
+    readonly height?: number;
+    readonly expressions?: Readonly<Record<string, string>>;
+  },
+): Extract<SketchShape, { kind: 'rectangle' }> {
+  const r6 = (v: number) => {
+    const val = Math.round(v * 1e6) / 1e6;
+    return Object.is(val, -0) ? 0 : val;
+  };
+  const halfW = lockedSize?.width !== undefined && lockedSize.width > 0
+    ? lockedSize.width * 0.5
+    : Math.abs(cursor[0] - center[0]);
+  const halfH = lockedSize?.height !== undefined && lockedSize.height > 0
+    ? lockedSize.height * 0.5
+    : Math.abs(cursor[1] - center[1]);
+  const exprs = lockedSize?.expressions && Object.keys(lockedSize.expressions).length > 0
+    ? { ...lockedSize.expressions }
+    : undefined;
+  return {
+    kind: 'rectangle',
+    a: [r6(center[0] - halfW), r6(center[1] - halfH)],
+    b: [r6(center[0] + halfW), r6(center[1] + halfH)],
+    ...(exprs ? { expressions: exprs } : {}),
+  };
+}
+
 export interface SketchContextHintState {
   readonly tool: SketchTool;
   readonly canvasVectorMode: CanvasVectorTool | null;

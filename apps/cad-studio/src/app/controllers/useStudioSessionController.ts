@@ -80,6 +80,7 @@ import { useAssembly } from '../../assembly/useAssembly';
 import { useInstanceGizmo } from '../../assembly/useInstanceGizmo';
 import { buildDistanceMateHandle, distanceMatePreviewTransforms } from '../../assembly/distanceMateHandle';
 import { useContactStopController } from '../../viewport/useContactStopController';
+import { avoidPlanarCutCylinderTangencyOnDrag } from '../../viewport/holeDragTangentGuard';
 import { patternAutoFrameBounds } from '../../viewport/patternAutoFrame';
 import { isLocalTaskRunHost, retiresTaskRunReview } from '../../chat/taskRunOffer';
 import { useAiRuntime } from '../../chat/useAiRuntime';
@@ -977,7 +978,13 @@ export function useStudioSessionController() {
   const [smartEdgeMode, setSmartEdgeMode] = useState<SmartEdgePrimaryMode>('fillet');
   const [smartFaceMode, setSmartFaceMode] = useState<SmartFacePrimaryMode>('extrude');
   const [pendingSketchPlanePick, setPendingSketchPlanePick] = useState(false);
-  const smartAutoCommitRef = useRef<{ cmdId: string; valueKey: string; value: number } | null>(null);
+  const smartAutoCommitRef = useRef<{
+    cmdId: string;
+    valueKey: string;
+    value: number;
+    initialValue: number;
+    allowWallClamp?: boolean;
+  } | null>(null);
 
   const clearSweepDraftRef = useRef<() => void>(() => {});
   const cancel = useCallback(() => {
@@ -3324,13 +3331,70 @@ export function useStudioSessionController() {
           if (!cmd.available(targetCtx).ok && !canRunInverse) return;
 
           if (resolved.isNoOp) {
+            handleDrag.current = null;
             smartAutoCommitRef.current = null;
             setActive(null);
             return;
           }
 
           const defaults = cmd.defaults?.(targetCtx) ?? {};
-          const patch: Values = { ...resolved.valuesPatch };
+          const patch: Values = Object.fromEntries(
+            Object.entries(resolved.valuesPatch).map(([k, val]) => [
+              k,
+              typeof val === 'boolean' ? (val ? 'yes' : 'no') : val,
+            ]),
+          );
+          let committedVal = resolved.value;
+          const curActive = activeStore.get();
+
+          if (cmd.id === 'extrude' && patch.op === 'cut' && Number.isFinite(Number(patch.h))) {
+            const prevDepth =
+              curActive && curActive.cmd.id === 'extrude' && curActive.values.op === 'cut'
+                ? Number(curActive.values.h)
+                : 0;
+            const safe = avoidPlanarCutCylinderTangencyOnDrag({
+              cmd,
+              ctx: targetCtx,
+              prevDepth,
+              nextDepth: Number(patch.h),
+            });
+            patch.h = safe.depth;
+            if (resolved.valueKey === 'h') {
+              committedVal = safe.depth;
+            }
+          }
+
+          // Engage the same geometric wall-bisect clamp (`handleDrag`) used by active command gizmos so dragging
+          // Smart Direct Fillet/Chamfer/Shell/Extrude past a face limit holds the last valid value & 3D preview
+          // instead of snapping back to the unedited 0 mm solid.
+          if (typeof patch[resolved.valueKey] === 'number' && Number.isFinite(committedVal)) {
+            let hd = handleDrag.current;
+            const sameRunningCmd = Boolean(curActive && curActive.cmd.id === cmd.id);
+            if (!hd || hd.key !== resolved.valueKey || !hd.dragging || !sameRunningCmd) {
+              const startOk = Boolean(sameRunningCmd && curActive?.preview === 'ok');
+              const startVal = startOk ? Number(curActive?.values[resolved.valueKey]) : spec.initialValue;
+              hd = handleDrag.current = {
+                key: resolved.valueKey,
+                lastOk: Number.isFinite(startVal) ? startVal : spec.initialValue,
+                hasOk: startOk,
+                wall: 0,
+                bad: null,
+                want: committedVal,
+                step: handleStep,
+                dragging: true,
+              };
+            }
+            hd.want = committedVal;
+            if (hd.hasOk !== false && hd.bad !== null && (committedVal - hd.bad) * hd.wall >= 0) {
+              const cur = Number(curActive?.values[resolved.valueKey]);
+              committedVal =
+                Number.isFinite(cur) && (cur - hd.lastOk) * hd.wall > 0 && (hd.bad - cur) * hd.wall > 0
+                  ? cur
+                  : hd.lastOk;
+              patch[resolved.valueKey] = committedVal;
+            }
+            if (done) hd.dragging = false;
+          }
 
           setActive(prev => {
             if (prev && prev.cmd.id === cmd.id) {
@@ -3347,7 +3411,13 @@ export function useStudioSessionController() {
           });
 
           if (done && Math.abs(resolved.value - spec.initialValue) >= 1e-4) {
-            smartAutoCommitRef.current = { cmdId: cmd.id, valueKey: resolved.valueKey, value: resolved.value };
+            smartAutoCommitRef.current = {
+              cmdId: cmd.id,
+              valueKey: resolved.valueKey,
+              value: committedVal,
+              initialValue: spec.initialValue,
+              allowWallClamp: true,
+            };
           }
         },
       }];
@@ -4778,30 +4848,99 @@ export function useStudioSessionController() {
     restore: { replace: replaceDoc, clearComparison: () => setCompareBase(null), setDirty, fit: () => viewport.current?.fit() },
     commit,
   });
-  const { applyHoleOptions, applyBoxPreset, changeHudValue: rawChangeHudValue, setHudExpressionDraft, applyHud } = createCommandHudActions({
+  const {
+    applyHoleOptions,
+    applyBoxPreset,
+    changeHudValue: rawChangeHudValue,
+    patchHudValues: rawPatchHudValues,
+    dragHudSlider: rawDragHudSlider,
+    setHudExpressionDraft,
+    applyHud,
+  } = createCommandHudActions({
     commandDoc, activeStore, canChangeDocument, apply,
-    preview: { retire: commandPreview.retire, typed: () => { lastTyped.current = Date.now(); handleDrag.current = null; }, publishValues: values => { hudValues.current = values; } },
+    preview: {
+      retire: commandPreview.retire,
+      typed: () => { lastTyped.current = Date.now(); handleDrag.current = null; },
+      sliderDrag: (key, nextValue, step, done) => {
+        lastTyped.current = 0;
+        const cur = activeStore.get();
+        const curVal = Number(cur?.values[key]);
+        let hd = handleDrag.current;
+        if (!hd || hd.key !== key || !hd.dragging) {
+          const startOk = Boolean(cur && cur.preview === 'ok' && Number.isFinite(curVal));
+          hd = handleDrag.current = {
+            key,
+            lastOk: startOk ? curVal : nextValue,
+            hasOk: startOk,
+            wall: 0,
+            bad: null,
+            want: nextValue,
+            step: Math.max(0.01, step),
+            dragging: true,
+          };
+        }
+        hd.want = nextValue;
+        let clamped = nextValue;
+        if (hd.hasOk !== false && hd.bad !== null && (nextValue - hd.bad) * hd.wall >= 0) {
+          clamped =
+            Number.isFinite(curVal) && (curVal - hd.lastOk) * hd.wall > 0 && (hd.bad - curVal) * hd.wall > 0
+              ? curVal
+              : hd.lastOk;
+        }
+        if (done) hd.dragging = false;
+        return clamped;
+      },
+      publishValues: values => { hudValues.current = values; },
+    },
     pending: commandApply, onNotice: setToast,
   });
   const changeHudValue: typeof rawChangeHudValue = (...args) => {
     smartAutoCommitRef.current = null;
     rawChangeHudValue(...args);
   };
+  const patchHudValues: typeof rawPatchHudValues = (...args) => {
+    smartAutoCommitRef.current = null;
+    rawPatchHudValues(...args);
+  };
+  const dragHudSlider: typeof rawDragHudSlider = (...args) => {
+    smartAutoCommitRef.current = null;
+    rawDragHudSlider(...args);
+  };
 
   useEffect(() => {
-    const pending = smartAutoCommitRef.current;
-    if (!pending || !active) return;
-    if (active.cmd.id !== pending.cmdId) {
-      smartAutoCommitRef.current = null;
-      return;
-    }
-    if (active.preview === 'ok' && Number(active.values[pending.valueKey]) === pending.value) {
-      smartAutoCommitRef.current = null;
-      applyHud(active);
-    } else if (active.preview !== 'busy' && active.preview !== 'ok') {
-      smartAutoCommitRef.current = null;
-    }
-  }, [active, applyHud]);
+    const checkAutoCommit = () => {
+      const pending = smartAutoCommitRef.current;
+      const cur = activeStore.get();
+      if (!pending || !cur) return;
+      if (cur.cmd.id !== pending.cmdId) {
+        smartAutoCommitRef.current = null;
+        return;
+      }
+      const hd = handleDrag.current;
+      const bisectSettled =
+        !hd ||
+        hd.key !== pending.valueKey ||
+        (!hd.dragging && (hd.bad === null || Math.abs(hd.bad - hd.lastOk) <= hd.step * (1 + 1e-6)));
+      const curVal = Number(cur.values[pending.valueKey]);
+      const matchesTarget =
+        curVal === pending.value ||
+        Boolean(
+          pending.allowWallClamp &&
+            hd?.key === pending.valueKey &&
+            hd.hasOk === true &&
+            curVal === hd.lastOk &&
+            Math.abs(curVal - pending.initialValue) >= 1e-4,
+        );
+      if (cur.preview === 'ok' && bisectSettled && matchesTarget) {
+        smartAutoCommitRef.current = null;
+        applyHud(cur);
+      } else if (cur.preview !== 'busy' && cur.preview !== 'ok') {
+        smartAutoCommitRef.current = null;
+      }
+    };
+    checkAutoCommit();
+    return activeStore.subscribe(checkAutoCommit);
+  }, [activeStore, applyHud]);
 
   const loadHoleFastenerSizes = (owner: Active) => {
     const current = activeStore.get();
@@ -5225,7 +5364,7 @@ export function useStudioSessionController() {
     canChangeDocument, pushUndo, setDoc, replaceDoc, commit, commitRender, commitPrintPreview, commitPrintDirection,
     commitDrawing, commitDirect, commitFitTables, commitInstances, commitParts, commitAssembly,
     stageFeatureCandidate, applyRoundedInsetEdit,
-    start, startTool, cancel, apply, uploadFont, applyHoleOptions, loadHoleFastenerSizes, applyBoxPreset, changeHudValue, setHudExpressionDraft, applyHud,
+    start, startTool, cancel, apply, uploadFont, applyHoleOptions, loadHoleFastenerSizes, applyBoxPreset, changeHudValue, patchHudValues, dragHudSlider, setHudExpressionDraft, applyHud,
     smartEdgeMode, setSmartEdgeMode, smartFaceMode, setSmartFaceMode, smartDirectSpecs,
     selectedSketchEdgeCount, extrudePickedSketchEdges,
     changeFillet, removeFilletEdge, selectAllBodyEdges, locateFilletEdge, filletEndpointLocations, displayedFilletEndpoints,

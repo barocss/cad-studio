@@ -18,6 +18,7 @@ import { formatSafeRepairLabel } from '../modeling/draftRefusalAndI18n';
 import { isImeSafeShortcutEvent } from './floatingOverlaySafety';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { t as studioT, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
+import { Button } from '@/components/ui/button';
 import { Icon } from './atoms';
 
 const VALIDATION_FIELD_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -103,6 +104,9 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   if (/^(?:Pick|Select)\s+a\s+face\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.pickFace');
   }
+  if (/zero-thickness tangent wall/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.zeroThicknessTangent.title');
+  }
   return null;
 }
 
@@ -129,6 +133,9 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   if (/^(?:Enter a finite number|Value must be finite)\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.enterFiniteNumber');
   }
+  if (/grazes a face of the other at a zero-thickness contact/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.zeroThicknessTangent.hint');
+  }
   return null;
 }
 
@@ -141,6 +148,8 @@ export interface FeatureFailureNoticeProps {
   doc?: StudioDoc;
   /** 1-click deterministic safe-limit repair handler (zero LLM tokens). */
   onApplySafeRepair?(repair: SafeLimitRepair, resolved: ResolvedFeatureDiagnostic): void;
+  /** 1-click Face Overflow (`Strict -> Auto consume`) switch when Fillet/Chamfer exceeds an adjacent wall. */
+  onApplyOverflowRepair?(repair: { readonly fieldKey: string; readonly value: string }, resolved: ResolvedFeatureDiagnostic): void;
   /** 1-click AI Chat repair handoff with structured `KernelDiagnostic` context (#908). */
   onAskAi?(resolved: ResolvedFeatureDiagnostic): void;
   /** Focus/select an offending entity chip in the 3D viewport. */
@@ -153,20 +162,21 @@ export function FeatureFailureNotice({
   diagnostic,
   doc,
   onApplySafeRepair,
+  onApplyOverflowRepair,
   onAskAi,
   onFocusEntity,
 }: FeatureFailureNoticeProps) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const resolved = diagnostic ?? resolveFeatureDiagnostic({ error, bodies: [] });
-  const { diagnostic: kd, safeRepair, entities } = resolved;
+  const { diagnostic: kd, safeRepair, overflowRepair, entities } = resolved;
   const unit = kd.unit ?? (resolved.family === 'draft' ? 'deg' : 'mm');
   const rawMetricLabels = diagnosticMetricLabels(kd, 'Measured');
   const metricLabels = {
     measured: rawMetricLabels.measured === 'Measured' ? t('diagnostic.metric.measured') : rawMetricLabels.measured,
     limit: rawMetricLabels.limit === 'Safe max' ? t('diagnostic.metric.safeMax') : rawMetricLabels.limit,
   };
-  const hasActions = Boolean((safeRepair && onApplySafeRepair) || onAskAi);
+  const hasActions = Boolean((safeRepair && onApplySafeRepair) || (overflowRepair && onApplyOverflowRepair) || onAskAi);
 
   const codeUpper = (kd.diagnosticCode ?? '').toUpperCase();
   const localizedCodeMap: Record<string, { titleKey?: StudioI18nKey; hintKey?: StudioI18nKey; badgeKey: StudioI18nKey }> = {
@@ -281,14 +291,17 @@ export function FeatureFailureNotice({
   const showKernelDetails = Boolean(error.detail && (!textReliefRefusal || textReliefRefusal.requiresKernelDetails));
 
   return (
-    <div id={id} className="hud-error" role="status" data-diagnostic-code={kd.diagnosticCode}>
+    <div id={id} className="hud-error" data-severity="danger" role="status" data-diagnostic-code={kd.diagnosticCode}>
       <div className="hud-error-head">
-        <div className="hud-error-title">{displayTitle}</div>
+        <div className="hud-error-title">
+          <Icon name="warning" small />
+          <span>{displayTitle}</span>
+        </div>
         {displayBadge && (
           <span className="hud-error-code mono">{displayBadge}</span>
         )}
       </div>
-      <div>{displayHint}</div>
+      <div className="hud-error-hint">{displayHint}</div>
       {displayFailedFeature && <div className="hud-error-feature">{t('hud.failedFeature', { name: displayFailedFeature })}</div>}
 
       {(kd.measured !== undefined || kd.limit !== undefined || entities.length > 0) && (
@@ -317,9 +330,11 @@ export function FeatureFailureNotice({
       {hasActions && (
         <div className="hud-error-actions">
           {safeRepair && onApplySafeRepair && (
-            <button
+            <Button
               type="button"
-              className="primary small error-diag-apply"
+              variant="default"
+              size="xs"
+              className="error-diag-apply"
               data-action="apply-safe-limit"
               onKeyDown={event => {
                 if (isImeSafeShortcutEvent(event, ['Enter', 'Space'])) event.stopPropagation();
@@ -327,12 +342,29 @@ export function FeatureFailureNotice({
               onClick={() => onApplySafeRepair(safeRepair, resolved)}
             >
               {formatSafeRepairLabel(safeRepair.label, locale)}
-            </button>
+            </Button>
+          )}
+          {overflowRepair && onApplyOverflowRepair && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="error-diag-overflow"
+              data-action="apply-auto-consume"
+              onKeyDown={event => {
+                if (isImeSafeShortcutEvent(event, ['Enter', 'Space'])) event.stopPropagation();
+              }}
+              onClick={() => onApplyOverflowRepair(overflowRepair, resolved)}
+            >
+              {t('hud.diagnostic.autoConsumeBtn')}
+            </Button>
           )}
           {onAskAi && (
-            <button
+            <Button
               type="button"
-              className="ghost small error-diag-ai"
+              variant="secondary"
+              size="xs"
+              className="error-diag-ai"
               data-action="ask-ai-fix"
               onKeyDown={event => {
                 if (isImeSafeShortcutEvent(event, ['Enter', 'Space'])) event.stopPropagation();
@@ -341,7 +373,7 @@ export function FeatureFailureNotice({
             >
               <Icon name="chat" small />
               {t('hud.askAiToFix')}
-            </button>
+            </Button>
           )}
         </div>
       )}

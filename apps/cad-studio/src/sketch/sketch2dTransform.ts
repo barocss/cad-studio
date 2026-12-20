@@ -1,4 +1,6 @@
-import { arcOf, evaluateEquationCurveShape, textShapePreviewOutlines, type P2, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { arcOf, bulgeThrough, evaluateEquationCurveShape, textShapePreviewOutlines, type P2, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { ELLIPSE_MIN_RATIO, ellipseError, ellipseShape, normalAngle, reellipse, type EllipseDef } from '@barocss/cad-model/sketch/ellipse';
+import { respline, splineEditError, type SplineDef } from '@barocss/cad-model/sketch/spline';
 
 /**
  * Pure 2D Sketch Direct-Manipulation Engine for Sketch Mode (Issue #103).
@@ -586,9 +588,9 @@ function testSingleShapeHit(sh: SketchShape, point: P2, tolMm: number): boolean 
           if (sampledRing) sampledRing.push(a);
         }
       }
-      if (sh.closed && n >= 3) {
+      if (sh.closed) {
         if (sampledRing && sampledRing.length >= 3 && pointInPolygon(point, sampledRing)) return true;
-        if (pointInPolygon(point, sh.points)) return true;
+        if (!sampledRing && n >= 3 && pointInPolygon(point, sh.points)) return true;
       }
       return false;
     }
@@ -666,6 +668,126 @@ export function selectShapesInMarquee(
   return out;
 }
 
+function rebuildAnalyticEllipse(shape: Polygon, nextDef: EllipseDef): Polygon {
+  const maxR = Math.max(0.25, nextDef.rx, nextDef.ry);
+  const minAllowed = Math.max(0.25, maxR * (ELLIPSE_MIN_RATIO + 0.005));
+  const clampedDef: EllipseDef = {
+    center: [round2(nextDef.center[0]), round2(nextDef.center[1])],
+    rx: round2(Math.max(minAllowed, nextDef.rx)),
+    ry: round2(Math.max(minAllowed, nextDef.ry)),
+    angle: normalAngle(nextDef.angle),
+  };
+  if (ellipseError(clampedDef) === null) {
+    const rebuilt = reellipse(shape, clampedDef);
+    return {
+      ...rebuilt,
+      ...(shape.fromEllipse ? { fromEllipse: true } : {}),
+      ...(shape.construction ? { construction: true } : {}),
+    };
+  }
+  return { ...shape, ellipse: clampedDef };
+}
+
+function scaleAnalyticEllipse(shape: Polygon, def: EllipseDef, sx: number, sy: number, nextCenter: [number, number]): Polygon {
+  const theta = (def.angle * Math.PI) / 180;
+  const cosT = Math.cos(theta);
+  const sinT = Math.sin(theta);
+  // Conjugate semi-diameter vectors under diag(sx, sy) * R(theta) * diag(rx, ry)
+  const ux = sx * def.rx * cosT;
+  const uy = sy * def.rx * sinT;
+  const vx = -sx * def.ry * sinT;
+  const vy = sy * def.ry * cosT;
+  if (Math.abs(sinT) < 1e-7 || Math.abs(cosT) < 1e-7) {
+    // Axis-aligned fast path preserving current major/minor orientation angle
+    const rxAlongX = Math.abs(cosT) >= Math.abs(sinT);
+    const rawRx = rxAlongX ? def.rx * sx : def.rx * sy;
+    const rawRy = rxAlongX ? def.ry * sy : def.ry * sx;
+    return rebuildAnalyticEllipse(shape, {
+      center: nextCenter,
+      rx: rawRx,
+      ry: rawRy,
+      angle: def.angle,
+    });
+  }
+  // Exact 2x2 SVD of J * J^T = [[A, B], [B, D]] for rotated non-uniformly scaled ellipses
+  const A = ux * ux + vx * vx;
+  const D = uy * uy + vy * vy;
+  const B = ux * uy + vx * vy;
+  const halfTr = 0.5 * (A + D);
+  const halfDiff = 0.5 * (A - D);
+  const disc = Math.hypot(halfDiff, B);
+  const lambda1 = Math.max(0.0625, halfTr + disc);
+  const lambda2 = Math.max(0.0625, halfTr - disc);
+  const thetaMaxDeg = ((0.5 * Math.atan2(2 * B, A - D)) * 180) / Math.PI;
+  return rebuildAnalyticEllipse(shape, {
+    center: nextCenter,
+    rx: Math.sqrt(lambda1),
+    ry: Math.sqrt(lambda2),
+    angle: thetaMaxDeg,
+  });
+}
+
+function rebuildAnalyticSpline(
+  shape: Polygon,
+  nextFit: [number, number][],
+  mapHandleDeg?: (deg: number) => number,
+): Polygon {
+  if (!shape.spline || nextFit.length < 2) return shape;
+  const nextHandles = shape.spline.handles
+    ? shape.spline.handles.map(h => (h === null ? null : normalAngle(mapHandleDeg ? mapHandleDeg(h) : h)))
+    : undefined;
+  const nextDef: SplineDef = {
+    fit: nextFit,
+    closed: shape.spline.closed,
+    ...(nextHandles ? { handles: nextHandles } : {}),
+  };
+  if (splineEditError(nextDef) === null) {
+    const rebuilt = respline(shape, nextDef);
+    return {
+      ...rebuilt,
+      ...(shape.fromSpline ? { fromSpline: true } : {}),
+      ...(shape.construction ? { construction: true } : {}),
+    };
+  }
+  return { ...shape, points: nextFit, spline: nextDef };
+}
+
+function scalePolygonBulgesAffinely(
+  shape: Polygon,
+  mappedPoints: readonly [number, number][],
+  sx: number,
+  sy: number,
+  mapPtExact: (p: readonly [number, number]) => [number, number],
+): number[] | undefined {
+  if (!shape.bulges) return undefined;
+  if (Math.abs(sx - sy) <= 1e-4) return [...shape.bulges];
+  const n = shape.points.length;
+  const edgeCount = shape.closed ? n : Math.max(0, n - 1);
+  return shape.bulges.map((b, i) => {
+    if (i >= edgeCount || Math.abs(b) <= 1e-5) return 0;
+    const a = shape.points[i];
+    const q = shape.points[(i + 1) % n];
+    const aNext = mappedPoints[i];
+    const qNext = mappedPoints[(i + 1) % n];
+    if (!a || !q || !aNext || !qNext || Math.hypot(qNext[0] - aNext[0], qNext[1] - aNext[1]) < 1e-4) {
+      return b;
+    }
+    try {
+      const arc = arcOf(a, q, b);
+      const midAng = arc.start + arc.sweep * 0.5;
+      const midOrig: [number, number] = [
+        arc.center[0] + arc.radius * Math.cos(midAng),
+        arc.center[1] + arc.radius * Math.sin(midAng),
+      ];
+      const midNext = mapPtExact(midOrig);
+      const fitted = bulgeThrough(aNext, qNext, midNext);
+      return Number.isFinite(fitted) ? fitted : b;
+    } catch {
+      return b;
+    }
+  });
+}
+
 /** Translate any `SketchShape` cleanly by `(dx, dy)` in mm. */
 export function translateShape(shape: SketchShape, dx: number, dy: number): SketchShape {
   if (Math.abs(dx) < EPS && Math.abs(dy) < EPS) return shape;
@@ -677,14 +799,35 @@ export function translateShape(shape: SketchShape, dx: number, dy: number): Sket
       return { ...shape, a: move(shape.a), b: move(shape.b) };
     case 'slot':
       return { ...shape, a: move(shape.a), b: move(shape.b) };
-    case 'polygon':
+    case 'polygon': {
+      if (shape.ellipse) {
+        const rebuilt = rebuildAnalyticEllipse(shape, {
+          ...shape.ellipse,
+          center: move(shape.ellipse.center),
+        });
+        return shape.circles
+          ? { ...rebuilt, circles: shape.circles.map(c => ({ ...c, c: move(c.c) })) }
+          : rebuilt;
+      }
+      if (shape.spline) {
+        const rebuilt = rebuildAnalyticSpline(shape, shape.spline.fit.map(move));
+        return shape.circles
+          ? { ...rebuilt, circles: shape.circles.map(c => ({ ...c, c: move(c.c) })) }
+          : rebuilt;
+      }
       return {
         ...shape,
         points: shape.points.map(move),
+        ...(shape.beziers
+          ? {
+              beziers: shape.beziers.map(seg =>
+                seg ? { cp1: move(seg.cp1), cp2: move(seg.cp2) } : null,
+              ),
+            }
+          : {}),
         ...(shape.circles ? { circles: shape.circles.map(c => ({ ...c, c: move(c.c) })) } : {}),
-        ...(shape.spline ? { spline: { ...shape.spline, fit: shape.spline.fit.map(move) } } : {}),
-        ...(shape.ellipse ? { ellipse: { ...shape.ellipse, center: move(shape.ellipse.center) } } : {}),
       };
+    }
     case 'bezier':
       return { ...shape, poles: shape.poles.map(move) };
     case 'text':
@@ -817,26 +960,45 @@ export function scaleShapeFromBox(
     }
     case 'polygon': {
       const sAvg = (sx + sy) * 0.5;
+      const mapCircles = shape.circles
+        ? shape.circles.map(c => ({ ...c, c: mapPt(c.c), r: Math.max(0.25, round2(c.r * sAvg)) }))
+        : undefined;
+      if (shape.ellipse) {
+        const rebuilt = scaleAnalyticEllipse(shape, shape.ellipse, sx, sy, mapPt(shape.ellipse.center));
+        return mapCircles ? { ...rebuilt, circles: mapCircles } : rebuilt;
+      }
+      if (shape.spline) {
+        const rebuilt = rebuildAnalyticSpline(
+          shape,
+          shape.spline.fit.map(mapPt),
+          deg => {
+            const rad = (deg * Math.PI) / 180;
+            return (Math.atan2(sy * Math.sin(rad), sx * Math.cos(rad)) * 180) / Math.PI;
+          },
+        );
+        return mapCircles ? { ...rebuilt, circles: mapCircles } : rebuilt;
+      }
+      const mapPtExact = (p: readonly [number, number]): [number, number] => [
+        nextBox.minX + (baseBox.width > EPS ? ((p[0] - baseBox.minX) / baseBox.width) * nextBox.width : 0),
+        nextBox.minY + (baseBox.height > EPS ? ((p[1] - baseBox.minY) / baseBox.height) * nextBox.height : 0),
+      ];
+      const mappedPoints = shape.points.map(mapPt);
+      const nextBulges = scalePolygonBulgesAffinely(shape, mappedPoints, sx, sy, mapPtExact);
       return {
         ...shape,
-        points: shape.points.map(mapPt),
+        points: mappedPoints,
+        ...(nextBulges ? { bulges: nextBulges } : {}),
+        ...(shape.beziers
+          ? {
+              beziers: shape.beziers.map(seg =>
+                seg ? { cp1: mapPt(seg.cp1), cp2: mapPt(seg.cp2) } : null,
+              ),
+            }
+          : {}),
         lengths: undefined,
         radii: undefined,
         expressions: undefined,
-        ...(shape.circles
-          ? { circles: shape.circles.map(c => ({ ...c, c: mapPt(c.c), r: Math.max(0.25, round2(c.r * sAvg)) })) }
-          : {}),
-        ...(shape.spline ? { spline: { ...shape.spline, fit: shape.spline.fit.map(mapPt) } } : {}),
-        ...(shape.ellipse
-          ? {
-              ellipse: {
-                ...shape.ellipse,
-                center: mapPt(shape.ellipse.center),
-                rx: Math.max(0.25, round2(shape.ellipse.rx * sx)),
-                ry: Math.max(0.25, round2(shape.ellipse.ry * sy)),
-              },
-            }
-          : {}),
+        ...(mapCircles ? { circles: mapCircles } : {}),
       };
     }
     case 'bezier':
@@ -926,23 +1088,34 @@ export function rotateShapeAround(shape: SketchShape, center: P2, angleDeg: numb
     }
     case 'slot':
       return { ...shape, a: rot(shape.a), b: rot(shape.b) };
-    case 'polygon':
+    case 'polygon': {
+      const rotCircles = shape.circles ? shape.circles.map(c => ({ ...c, c: rot(c.c) })) : undefined;
+      if (shape.ellipse) {
+        const rebuilt = rebuildAnalyticEllipse(shape, {
+          ...shape.ellipse,
+          center: rot(shape.ellipse.center),
+          angle: normalAngle(shape.ellipse.angle + angleDeg),
+        });
+        return rotCircles ? { ...rebuilt, circles: rotCircles } : rebuilt;
+      }
+      if (shape.spline) {
+        const rebuilt = rebuildAnalyticSpline(shape, shape.spline.fit.map(rot), deg => deg + angleDeg);
+        return rotCircles ? { ...rebuilt, circles: rotCircles } : rebuilt;
+      }
       return {
         ...shape,
         points: shape.points.map(rot),
-        ...(isRightAngle ? {} : { hv: undefined }),
-        ...(shape.circles ? { circles: shape.circles.map(c => ({ ...c, c: rot(c.c) })) } : {}),
-        ...(shape.spline ? { spline: { ...shape.spline, fit: shape.spline.fit.map(rot) } } : {}),
-        ...(shape.ellipse
+        ...(shape.beziers
           ? {
-              ellipse: {
-                ...shape.ellipse,
-                center: rot(shape.ellipse.center),
-                angle: round2(shape.ellipse.angle + angleDeg),
-              },
+              beziers: shape.beziers.map(seg =>
+                seg ? { cp1: rot(seg.cp1), cp2: rot(seg.cp2) } : null,
+              ),
             }
           : {}),
+        ...(isRightAngle ? {} : { hv: undefined }),
+        ...(rotCircles ? { circles: rotCircles } : {}),
       };
+    }
     case 'bezier':
       return { ...shape, poles: shape.poles.map(rot) };
     case 'text':
@@ -992,15 +1165,35 @@ export function flipSelectedShapes(
       }
       case 'slot':
         return { ...sh, a: flipPt(sh.a), b: flipPt(sh.b) };
-      case 'polygon':
+      case 'polygon': {
+        const reflectDeg = (deg: number) => (axis === 'horizontal' ? 180 - deg : -deg);
+        const flippedCircles = sh.circles ? sh.circles.map(c => ({ ...c, c: flipPt(c.c) })) : undefined;
+        if (sh.ellipse) {
+          const rebuilt = rebuildAnalyticEllipse(sh, {
+            ...sh.ellipse,
+            center: flipPt(sh.ellipse.center),
+            angle: reflectDeg(sh.ellipse.angle),
+          });
+          return flippedCircles ? { ...rebuilt, circles: flippedCircles } : rebuilt;
+        }
+        if (sh.spline) {
+          const rebuilt = rebuildAnalyticSpline(sh, sh.spline.fit.map(flipPt), reflectDeg);
+          return flippedCircles ? { ...rebuilt, circles: flippedCircles } : rebuilt;
+        }
         return {
           ...sh,
           points: sh.points.map(flipPt),
           ...(sh.bulges ? { bulges: sh.bulges.map(b => -b) } : {}),
-          ...(sh.circles ? { circles: sh.circles.map(c => ({ ...c, c: flipPt(c.c) })) } : {}),
-          ...(sh.spline ? { spline: { ...sh.spline, fit: sh.spline.fit.map(flipPt) } } : {}),
-          ...(sh.ellipse ? { ellipse: { ...sh.ellipse, center: flipPt(sh.ellipse.center), angle: round2(-sh.ellipse.angle) } } : {}),
+          ...(sh.beziers
+            ? {
+                beziers: sh.beziers.map(seg =>
+                  seg ? { cp1: flipPt(seg.cp1), cp2: flipPt(seg.cp2) } : null,
+                ),
+              }
+            : {}),
+          ...(flippedCircles ? { circles: flippedCircles } : {}),
         };
+      }
       case 'bezier':
         return { ...sh, poles: sh.poles.map(flipPt) };
       case 'text':
@@ -1152,6 +1345,20 @@ function offsetSingleShape(shape: SketchShape, signedDistance: number): SketchSh
     };
   }
   if (shape.kind === 'polygon') {
+    if (shape.ellipse) {
+      const nextRx = round2(shape.ellipse.rx + signedDistance);
+      const nextRy = round2(shape.ellipse.ry + signedDistance);
+      if (nextRx < 0.25 || nextRy < 0.25) return null;
+      const cand: EllipseDef = {
+        ...shape.ellipse,
+        rx: nextRx,
+        ry: nextRy,
+      };
+      if (ellipseError(cand) === null) {
+        const created = ellipseShape(cand);
+        return shape.construction ? { ...created, construction: true } : created;
+      }
+    }
     const hasBulges = Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-4));
     if (shape.closed) {
       const sourcePts: P2[] = hasBulges
@@ -1252,16 +1459,36 @@ export function mirrorCopySelectedShapes(
       case 'slot':
         mirrored = { ...sh, a: mirrorPt(sh.a), b: mirrorPt(sh.b) };
         break;
-      case 'polygon':
-        mirrored = {
-          ...sh,
-          points: sh.points.map(mirrorPt),
-          ...(sh.bulges ? { bulges: sh.bulges.map(b => -b) } : {}),
-          ...(sh.circles ? { circles: sh.circles.map(c => ({ ...c, c: mirrorPt(c.c) })) } : {}),
-          ...(sh.spline ? { spline: { ...sh.spline, fit: sh.spline.fit.map(mirrorPt) } } : {}),
-          ...(sh.ellipse ? { ellipse: { ...sh.ellipse, center: mirrorPt(sh.ellipse.center), angle: round2(-sh.ellipse.angle) } } : {}),
-        };
+      case 'polygon': {
+        const reflectDeg = (deg: number) => (axis === 'horizontal' ? 180 - deg : -deg);
+        const mirCircles = sh.circles ? sh.circles.map(c => ({ ...c, c: mirrorPt(c.c) })) : undefined;
+        if (sh.ellipse) {
+          const rebuilt = rebuildAnalyticEllipse(sh, {
+            ...sh.ellipse,
+            center: mirrorPt(sh.ellipse.center),
+            angle: reflectDeg(sh.ellipse.angle),
+          });
+          mirrored = mirCircles ? { ...rebuilt, circles: mirCircles } : rebuilt;
+        } else if (sh.spline) {
+          const rebuilt = rebuildAnalyticSpline(sh, sh.spline.fit.map(mirrorPt), reflectDeg);
+          mirrored = mirCircles ? { ...rebuilt, circles: mirCircles } : rebuilt;
+        } else {
+          mirrored = {
+            ...sh,
+            points: sh.points.map(mirrorPt),
+            ...(sh.bulges ? { bulges: sh.bulges.map(b => -b) } : {}),
+            ...(sh.beziers
+              ? {
+                  beziers: sh.beziers.map(seg =>
+                    seg ? { cp1: mirrorPt(seg.cp1), cp2: mirrorPt(seg.cp2) } : null,
+                  ),
+                }
+              : {}),
+            ...(mirCircles ? { circles: mirCircles } : {}),
+          };
+        }
         break;
+      }
       case 'bezier':
         mirrored = { ...sh, poles: sh.poles.map(mirrorPt) };
         break;
@@ -1325,6 +1552,15 @@ function shapeBoundarySegments(sh: SketchShape): [P2, P2][] {
       const segs: [P2, P2][] = [];
       const n = sh.points.length;
       if (n < 2) return segs;
+      const hasBulges = Boolean(sh.bulges?.some(b => Math.abs(b) > 1e-4));
+      if (hasBulges) {
+        const pts = samplePolygonPoints(sh);
+        const limit = sh.closed ? pts.length : pts.length - 1;
+        for (let i = 0; i < limit; i++) {
+          segs.push([pts[i], pts[(i + 1) % pts.length]]);
+        }
+        return segs;
+      }
       const count = sh.closed ? n : n - 1;
       for (let i = 0; i < count; i++) {
         segs.push([sh.points[i], sh.points[(i + 1) % n]]);
@@ -1404,8 +1640,10 @@ export function pickSketchShapeOrSegmentAtPoint(
       } else if (dist <= r && !bestInterior) {
         bestInterior = { shapeIndex: i, distanceMm: dist };
       }
-    } else if (sh.kind === 'polygon' && sh.closed && sh.points.length >= 3) {
-      if (pointInPolygon2D(px, py, sh.points) && !bestInterior) {
+    } else if (sh.kind === 'polygon' && sh.closed && sh.points.length >= 2) {
+      const hasBulges = Boolean(sh.bulges?.some(b => Math.abs(b) > 1e-4));
+      const ring = hasBulges ? samplePolygonPoints(sh) : sh.points;
+      if (ring.length >= 3 && pointInPolygon2D(px, py, ring) && !bestInterior) {
         bestInterior = { shapeIndex: i, distanceMm: 0 };
       }
     }
@@ -1438,8 +1676,10 @@ export function classifyOffsetDirectionForPoint(
     } else if (sh.kind === 'slot') {
       const r = typeof sh.r === 'number' ? sh.r : 0;
       if (Math.sqrt(pointToSegmentDistSq(px, py, sh.a[0], sh.a[1], sh.b[0], sh.b[1])) < r) return 'inward';
-    } else if (sh.kind === 'polygon' && sh.closed && sh.points.length >= 3) {
-      if (pointInPolygon2D(px, py, sh.points)) return 'inward';
+    } else if (sh.kind === 'polygon' && sh.closed && sh.points.length >= 2) {
+      const hasBulges = Boolean(sh.bulges?.some(b => Math.abs(b) > 1e-4));
+      const ring = hasBulges ? samplePolygonPoints(sh) : sh.points;
+      if (ring.length >= 3 && pointInPolygon2D(px, py, ring)) return 'inward';
     }
   }
   return 'outward';
@@ -1519,24 +1759,37 @@ export function mirrorCopyShapesAcrossLine(
       case 'slot':
         mirrored = { ...sh, a: mirrorPt(sh.a), b: mirrorPt(sh.b) };
         break;
-      case 'polygon':
-        mirrored = {
-          ...sh,
-          points: sh.points.map(mirrorPt),
-          ...(sh.bulges ? { bulges: sh.bulges.map(b => -b) } : {}),
-          ...(sh.circles ? { circles: sh.circles.map(c => ({ ...c, c: mirrorPt(c.c) })) } : {}),
-          ...(sh.spline ? { spline: { ...sh.spline, fit: sh.spline.fit.map(mirrorPt) } } : {}),
-          ...(sh.ellipse
-            ? {
-                ellipse: {
-                  ...sh.ellipse,
-                  center: mirrorPt(sh.ellipse.center),
-                  angle: round2(2 * axisAngleRad - sh.ellipse.angle),
-                },
-              }
-            : {}),
-        };
+      case 'polygon': {
+        const axisAngleDeg = (axisAngleRad * 180) / Math.PI;
+        const reflectDeg = (deg: number) => 2 * axisAngleDeg - deg;
+        const mirCircles = sh.circles ? sh.circles.map(c => ({ ...c, c: mirrorPt(c.c) })) : undefined;
+        if (sh.ellipse) {
+          const rebuilt = rebuildAnalyticEllipse(sh, {
+            ...sh.ellipse,
+            center: mirrorPt(sh.ellipse.center),
+            angle: reflectDeg(sh.ellipse.angle),
+          });
+          mirrored = mirCircles ? { ...rebuilt, circles: mirCircles } : rebuilt;
+        } else if (sh.spline) {
+          const rebuilt = rebuildAnalyticSpline(sh, sh.spline.fit.map(mirrorPt), reflectDeg);
+          mirrored = mirCircles ? { ...rebuilt, circles: mirCircles } : rebuilt;
+        } else {
+          mirrored = {
+            ...sh,
+            points: sh.points.map(mirrorPt),
+            ...(sh.bulges ? { bulges: sh.bulges.map(b => -b) } : {}),
+            ...(sh.beziers
+              ? {
+                  beziers: sh.beziers.map(seg =>
+                    seg ? { cp1: mirrorPt(seg.cp1), cp2: mirrorPt(seg.cp2) } : null,
+                  ),
+                }
+              : {}),
+            ...(mirCircles ? { circles: mirCircles } : {}),
+          };
+        }
         break;
+      }
       case 'bezier':
         mirrored = { ...sh, poles: sh.poles.map(mirrorPt) };
         break;

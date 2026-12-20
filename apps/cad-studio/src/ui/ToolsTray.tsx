@@ -54,7 +54,8 @@ function fitting(
 
 type ToolProps = { hidden?: boolean; disabled?: boolean; 'aria-label'?: string; inOverflow?: boolean; onCloseOverflow?: () => void };
 
-export function ToolsTray({ items }: { items: readonly ReactNode[] }) {
+export function ToolsTray({ items, maxInline }: { items: readonly ReactNode[]; maxInline?: number }) {
+  const cap = (n: number) => (maxInline !== undefined ? Math.min(maxInline, n) : n);
   const tools = items.filter((item): item is ReactElement<ToolProps> => isValidElement<ToolProps>(item) && !item.props.hidden);
   const toolKeys = tools.map((item, idx) => String(item.key ?? idx));
   const ref = useRef<HTMLDivElement>(null);
@@ -62,11 +63,11 @@ export function ToolsTray({ items }: { items: readonly ReactNode[] }) {
   const measuredFit = useRef(tools.length);
   const cachedWidthsRef = useRef<Map<string, number>>(new Map());
   const focusAfterResize = useRef<{ element: HTMLElement; label: string | null } | null>(null);
-  const [fit, setFit] = useState(tools.length), [open, setOpen] = useState(false);
+  const [fit, setFit] = useState(() => cap(tools.length)), [open, setOpen] = useState(false);
   useLayoutEffect(() => {
     const tray = ref.current, bar = tray?.parentElement; if (!tray || !bar) return;
     const measure = () => {
-      const next = fitting(tray, toolKeys, cachedWidthsRef.current);
+      const next = cap(fitting(tray, toolKeys, cachedWidthsRef.current));
       if (next === measuredFit.current) return;
       measuredFit.current = next;
       const active = document.activeElement;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { P2, SketchShape, SketchState, SketchTool } from '@barocss/cad-model/sketch';
-import { collectActiveCanvasCornerHandles, computePenSmartGuides, getPenRubberBandPreview, getVisibleTangentHandles, unifySketchVectorNetwork, type CanvasVectorNetwork, type CanvasVectorTool, type PenSmartGuide } from '../sketch/canvasVectorNetwork';
+import { collectActiveCanvasCornerHandles, computePenSmartGuides, getPenRubberBandPreview, getVisibleTangentHandles, isNativeParametricSketchShape, unifySketchVectorNetwork, type CanvasVectorNetwork, type CanvasVectorTool, type PenSmartGuide } from '../sketch/canvasVectorNetwork';
 import { flattenSketchBooleanGroup } from '../sketch/vectorNetworkSketch';
 import { activateSelectedShapeInSketch, getSketchShapes, hitTestSketchShape, snapPointToModelTargets, type ModelSnapTarget2D, type SmartAlignmentGuide } from '../sketch/sketch2dTransform';
 import type { FloatingConstraintAction, ModifyInlinePillKind } from '../sketch/sketchToolDockModel';
@@ -50,28 +50,33 @@ export interface UseCanvasVnGuidesAndConstraintsContext {
 }
 export function useCanvasVnGuidesAndConstraints(ctx: UseCanvasVnGuidesAndConstraintsContext) {
   const { sketch, activeMode, spacePanActive, modelSnapTargets, onChangeSelectedShapes, onChangeMode, onSelectSketchTool, onUpdateSketch, onNotify, width, height, unproject, t, network, setNetwork, hoverWorld, suppressGuides, setFilletFirstSegment, setPendingConstraintId, handleChangeActiveModifyPill, isDragging, setIsDragging, altHeld, pathEditTarget, setPathEditTarget, setContextMenu, svgRef, networkRef, latestSketchRef, dragStartSketchRef, lastShapeDblAtRef, shapes, validSelectedIndices, isSelectDirect, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, enterPathEditMode, exitPathEditMode } = ctx;
+  const isPathEditNative =
+    isPathEditing &&
+    pathEditTarget !== null &&
+    Boolean(pathEditCircle || pathEditSlot || isNativeParametricSketchShape(shapes[pathEditTarget]));
+
   // Compute cyan corner-radius dots ONLY for the exact live pathEditTarget shape (NEVER orphan/stale dots — #340)
   const cornerData = useMemo(
     () =>
-      isPathEditing && pathEditTarget !== null && !pathEditCircle && !pathEditSlot
+      isPathEditing && pathEditTarget !== null && !isPathEditNative
         ? collectActiveCanvasCornerHandles(sketch, undefined, pathEditTarget)
         : null,
-    [isPathEditing, pathEditCircle, pathEditSlot, pathEditTarget, sketch],
+    [isPathEditNative, isPathEditing, pathEditTarget, sketch],
   );
 
   // Strictly scope Path Edit Mode's rendered segments, vertices & tangent handles to pathEditTarget (#111 / #346 P1-REMNANT-1)
   const pathEditVisibleSegments = useMemo(() => {
     if (!isPathEditing || pathEditTarget === null) return network.segments;
-    if (pathEditCircle || pathEditSlot) return [];
+    if (isPathEditNative) return [];
     const scoped = network.segments.filter(
       seg => seg.sourceShapeIndex === undefined || seg.sourceShapeIndex === pathEditTarget,
     );
     return scoped;
-  }, [isPathEditing, network.segments, pathEditCircle, pathEditSlot, pathEditTarget]);
+  }, [isPathEditNative, isPathEditing, network.segments, pathEditTarget]);
 
   const pathEditVisibleVertices = useMemo(() => {
     if (!isPathEditing || pathEditTarget === null) return network.vertices;
-    if (pathEditCircle || pathEditSlot) return [];
+    if (isPathEditNative) return [];
     const segVertIds = new Set<string>();
     for (const seg of pathEditVisibleSegments) {
       segVertIds.add(seg.startVertexId);
@@ -80,15 +85,15 @@ export function useCanvasVnGuidesAndConstraints(ctx: UseCanvasVnGuidesAndConstra
     return network.vertices.filter(
       v => segVertIds.has(v.id) || v.sourceShapeIndex === pathEditTarget,
     );
-  }, [isPathEditing, network.vertices, pathEditCircle, pathEditSlot, pathEditTarget, pathEditVisibleSegments]);
+  }, [isPathEditNative, isPathEditing, network.vertices, pathEditTarget, pathEditVisibleSegments]);
 
   const tangentHandles = useMemo(() => {
     const all = getVisibleTangentHandles(network);
     if (!isPathEditing || pathEditTarget === null) return all;
-    if (pathEditCircle || pathEditSlot) return [];
+    if (isPathEditNative) return [];
     const segIds = new Set(pathEditVisibleSegments.map(s => s.id));
     return all.filter(h => segIds.has(h.segmentId));
-  }, [isPathEditing, network, pathEditCircle, pathEditSlot, pathEditTarget, pathEditVisibleSegments]);
+  }, [isPathEditNative, isPathEditing, network, pathEditTarget, pathEditVisibleSegments]);
 
   const effectiveSuppressSnap = suppressGuides || altHeld;
 
@@ -134,7 +139,12 @@ export function useCanvasVnGuidesAndConstraints(ctx: UseCanvasVnGuidesAndConstra
         sh.kind === 'rectangle' ||
         sh.kind === 'circle' ||
         sh.kind === 'slot' ||
-        (sh.kind === 'polygon' && sh.closed && sh.points.length >= 3)
+        (sh.kind === 'polygon' &&
+          sh.closed &&
+          (sh.points.length >= 3 ||
+            (sh.points.length === 2 &&
+              (Boolean(sh.bulges?.some(b => Math.abs(b) > 1e-6)) ||
+                Boolean(sh.beziers?.some(Boolean))))))
       ) {
         indices.push(idx);
       }

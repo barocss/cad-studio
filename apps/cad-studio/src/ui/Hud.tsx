@@ -1,4 +1,5 @@
 import type { ContactStopController } from '../viewport/useContactStopController';
+import { avoidPlanarCutCylinderTangencyOnDrag } from '../viewport/holeDragTangentGuard';
 import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
 import { isCombineCommandId, resolveCombineOperationTitleKey } from '../app/combineCommand';
 import { DirectInverseHudChip } from './DirectInverseHudChip';
@@ -30,7 +31,7 @@ import { isExtrudeToFace } from '@barocss/cad-model/app';
 import { REVOLVE_AXIS_EDIT } from '@barocss/cad-model/app';
 import { PLACE_ON_FACE } from '@barocss/cad-model/app';
 import type { PlaceOnFaceHudActions } from '../app/usePlaceOnFaceController';
-import { memo, useEffect, useRef, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { DimensionUnitKind } from '@barocss/cad-model/engine';
 import {
@@ -49,11 +50,15 @@ import { isExpressionText, isFeatureExpressionTriggerKey } from '../app/mathExpr
 import { useStoreValue, type ValueStore } from '../state/valueStore';
 import { heldAnswer, heldPreviewOf, pointerHeldOutsideHud, presentedActive } from '../state/heldPreview';
 import type { Field, Values } from '@barocss/cad-model/app';
-import { activeKey, awaitingMirrorPlane, currentIndependentExtrudePreview, extrudeJoinContext, selectedExtrudeJoin, type Active, type HudExpressionDraft } from '../app/commandState';
+import { activeKey, awaitingMirrorPlane, awaitingStudioRevolveAxis, currentIndependentExtrudePreview, extrudeJoinContext, selectedExtrudeJoin, type Active, type HudExpressionDraft } from '../app/commandState';
 import { commandNumberRule, featureNumberBounds, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
 import { Button } from '@/components/ui/button';
+import { ToolIconButton } from '@/components/ui/tool-button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Slider } from '@/components/ui/slider';
+import { InspectorCallout, SliderWithReadout } from '@/components/ui/inspector';
+import { Switch } from '@/components/ui/switch';
 import { Icon } from './atoms';
 import { AuditDisclosure } from './AuditDisclosure';
 import { cadContractAttrs } from './cadContract';
@@ -101,7 +106,10 @@ interface Props {
       assignment?: { name: string; value: number; expr: string | null };
       usedPromotions?: readonly StagedDimensionPromotion[];
     } | null,
-  ): void; onApply(owner: Active): void; onCancel(): void;
+  ): void;
+  onPatchValues?(patch: Values, owner?: Active): void;
+  onSliderDrag?(key: string, value: number, step: number, done: boolean, owner?: Active): void;
+  onApply(owner: Active): void; onCancel(): void;
   onExpressionDraft?(key: string, draft: HudExpressionDraft | null, owner: Active): void;
   onFilletType?(type: FilletType): void; onRadiusMode?(mode: RadiusMode): void;
   onRemoveFilletEdge?(owner: Active, edge: Active['ctx']['selection']['edges'][number]): void;
@@ -115,21 +123,103 @@ interface Props {
   placeOnFaceActions?: PlaceOnFaceHudActions;
   errorDiagnostic?: ResolvedFeatureDiagnostic | null;
   onApplySafeRepair?(repair: SafeLimitRepair, resolved: ResolvedFeatureDiagnostic): void;
+  onApplyOverflowRepair?(repair: { readonly fieldKey: string; readonly value: string }, resolved: ResolvedFeatureDiagnostic): void;
   onAskAiRepair?(resolved: ResolvedFeatureDiagnostic): void;
   onFocusDiagnosticEntity?(entity: ResolvedDiagnosticEntity, resolved: ResolvedFeatureDiagnostic): void;
   onSwapCombineBodies?(owner: Active): void;
+  onSwitchTransformMode?(mode: 'move' | 'rotate' | 'scale'): void;
   contactStop?: ContactStopController;
+  onHelp?(): void;
+}
+
+const TRANSFORM_HUD_MODES: readonly {
+  readonly id: 'move' | 'rotate' | 'scale';
+  readonly icon: string;
+  readonly labelKey: 'cmd.move' | 'cmd.rotate' | 'cmd.scale';
+}[] = [
+  { id: 'move', icon: 'cad-move', labelKey: 'cmd.move' },
+  { id: 'rotate', icon: 'cad-rotate', labelKey: 'cmd.rotate' },
+  { id: 'scale', icon: 'cad-scale', labelKey: 'cmd.scale' },
+];
+
+const FINE_WALL_OR_EDGE_KEYS = new Set([
+  'r',
+  'radius',
+  'endRadius',
+  'r1',
+  'r2',
+  't',
+  'thickness',
+  'wallThickness',
+  'ribThickness',
+  'clearance',
+  'inset',
+  'wallInset',
+  'tol',
+  'tolerance',
+]);
+
+const FINE_WALL_OR_EDGE_COMMANDS = new Set([
+  'fillet',
+  'face-fillet',
+  'chamfer',
+  'shell',
+  'rib',
+  'web',
+  'thicken',
+  'offset-surface',
+]);
+
+export function resolveHudNumericStep(opts: {
+  readonly cmdId: string;
+  readonly field: Field;
+  readonly cur: number;
+  readonly numberRule: ReturnType<typeof commandNumberRule>;
+  readonly shiftKey?: boolean;
+}): number {
+  const { cmdId, field, cur, numberRule, shiftKey = false } = opts;
+  if (field.kind === 'count') return 1;
+  const micro = shiftKey ? 0.2 : 1;
+  if (field.kind === 'ratio') {
+    return Math.max(0.01, Math.round(0.05 * micro * 1000) / 1000);
+  }
+  const absCur = Number.isFinite(cur) ? Math.abs(cur) : 0;
+  if (field.kind === 'deg') {
+    const isDraftField =
+      numberRule === 'draft-angle' ||
+      cmdId === 'draft' ||
+      field.key === 'draft' ||
+      field.key === 'draftAngle' ||
+      field.key === 'taper';
+    if (isDraftField) {
+      return shiftKey ? 0.1 : absCur < 10 ? 0.5 : 1;
+    }
+    if (numberRule === 'chamfer-angle') {
+      return shiftKey ? 0.5 : 1;
+    }
+    return shiftKey ? 0.5 : absCur < 30 ? 1 : 2;
+  }
+  const isFineWallOrEdge =
+    FINE_WALL_OR_EDGE_KEYS.has(field.key) ||
+    (FINE_WALL_OR_EDGE_COMMANDS.has(cmdId) && field.key !== 'h' && field.key !== 'height');
+  if (isFineWallOrEdge) {
+    const base = absCur < 3 ? 0.1 : absCur < 12 ? 0.25 : 0.5;
+    return shiftKey ? Math.max(0.05, Math.round(base * 0.5 * 1000) / 1000) : base;
+  }
+  const base = absCur < 2 ? 0.1 : absCur < 10 ? 0.25 : 0.5;
+  return shiftKey ? 0.1 : base;
 }
 
 /** The floating command HUD: few fields, keyboard-first, with the kernel’s answer inline. (G12f: its fields, choices and
  * actions studio-ui's Input, Select and Button, at the HUD's 26 px in the studio's mono type.) */
-export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, contactStop }: Props) {
+export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onPatchValues, onSliderDrag, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onApplyOverflowRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, onSwitchTransformMode, contactStop, onHelp }: Props) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const active = useStoreValue(store);
   // (Steady through a viewport handle drag: each move's brief 'busy' keeps showing the last answer, see holdHudPreview.)
   const hold = useStoreValue(heldPreviewOf(store));
   const first = useRef<HTMLInputElement | HTMLSelectElement | HTMLButtonElement | null>(null);
+  const [numDraft, setNumDraft] = useState<{ readonly cmd: Active['cmd']; readonly key: string; readonly raw: string; readonly num: number } | null>(null);
   // (A HUD opened by a viewport pointer drag — an idle handle — leaves focus where it is: the drag keeps the keyboard.)
   useEffect(() => { if (pointerHeldOutsideHud()) return; first.current?.focus(); if (first.current instanceof HTMLInputElement && first.current.type !== 'file') first.current.select(); }, [active?.cmd.id]);
   // (Ended before the App unmounts it.)
@@ -173,6 +263,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const shapedSourceScope = active.cmd.id === 'fillet' && active.fillet?.type === 'edge'
     && preview === 'ok' && !edgeScope && (active.values.shape === 'conic' || active.values.shape === 'g2');
   const replacingAxis = active.cmd.id === REVOLVE_AXIS_EDIT;
+  const pickingRevolveAxis = awaitingStudioRevolveAxis(active.cmd.id, active.values);
   const pickingMirrorPlane = awaitingMirrorPlane(active.cmd.id, active.values);
   const alignTargetBody = active.cmd.id === 'align' ? active.ctx.bodies[Number(active.values.targetBody)] : undefined;
   const alignTargetFace = active.cmd.id === 'align' ? active.values.tname : undefined;
@@ -201,7 +292,23 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const changeValue = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const input = event.currentTarget, key = input.dataset.key;
     if (!key) return;
-    onChange(key, input.dataset.kind === 'text' || input.dataset.kind === 'choice' ? input.value : input.value === '' ? '' : Number(input.value), active);
+    if (input.dataset.kind === 'text' || input.dataset.kind === 'choice') {
+      onChange(key, input.value, active);
+      return;
+    }
+    const raw = input.value;
+    if (raw === '') {
+      // Preserve in-flight sign/decimal browser buffer (`"-"` / `"."` reports `badInput: true` with `value === ""`)
+      if (input instanceof HTMLInputElement && input.validity?.badInput) return;
+      setNumDraft(null);
+      onChange(key, '', active);
+      return;
+    }
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) {
+      setNumDraft({ cmd: active.cmd, key, raw, num: parsed });
+      onChange(key, parsed, active);
+    }
   };
   const chooseFile = (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget, key = input.dataset.key, file = input.files?.[0];
@@ -260,7 +367,30 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       ? t(HUD_FIELD_LABEL_I18N[field.label])
       : translateHudFieldLabel(locale, field.label);
     let control: ReactNode;
-    if (field.kind === 'choice') {
+    const isBinarySwitchChoice =
+      field.kind === 'choice'
+      && !loftGuide
+      && field.options.length === 2
+      && (
+        (field.options[0]?.value === 'no' && field.options[1]?.value === 'yes')
+        || (field.options[0]?.value === 'false' && field.options[1]?.value === 'true')
+      );
+    if (isBinarySwitchChoice && field.kind === 'choice') {
+      const onVal = field.options[1]!.value;
+      const offVal = field.options[0]!.value;
+      const checked = String(value) === onVal;
+      control = (
+        <span className="inline-flex w-full items-center justify-end gap-2">
+          <Switch
+            aria-label={localizedFieldLabel}
+            data-key={field.key}
+            data-kind="choice"
+            checked={checked}
+            onCheckedChange={next => onChange(field.key, next ? onVal : offVal, active)}
+          />
+        </span>
+      );
+    } else if (field.kind === 'choice') {
       const encodedValue = String(value) === '' ? EMPTY_SELECT_VALUE : String(value);
       control = (
         <Select
@@ -335,7 +465,47 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         );
         if (store.get()?.exprDrafts?.[field.key]) updateExprDraft(field.key, null);
       };
+      const resolvedMinB =
+        numberRule === 'open-unit'
+          ? 0.05
+          : numberRule === 'nonzero'
+            ? -Infinity
+            : Number(domainFieldMeta.minOverride ?? bounds.min ?? field.min ?? -Infinity);
+      const resolvedMaxB =
+        numberRule === 'open-unit'
+          ? 0.95
+          : Number(domainFieldMeta.maxOverride ?? bounds.max ?? field.max ?? Infinity);
+      const applySteppedDelta = (dir: 1 | -1, shiftKey = false) => {
+        const cur = Number(value);
+        if (!Number.isFinite(cur)) return;
+        const st = resolveHudNumericStep({
+          cmdId: active.cmd.id,
+          field,
+          cur: dir < 0 && cur > 0 ? Math.max(0, cur - 1e-6) : cur,
+          numberRule,
+          shiftKey,
+        });
+        const rawNext =
+          field.kind === 'count'
+            ? Math.round(cur + dir * st)
+            : Math.round((cur + dir * st) * 1000) / 1000;
+        let clamped = Number.isFinite(resolvedMinB) ? Math.max(resolvedMinB, rawNext) : rawNext;
+        if (Number.isFinite(resolvedMaxB)) clamped = Math.min(resolvedMaxB, clamped);
+        const next =
+          active.cmd.id === 'extrude' && active.values.op === 'cut' && field.key === 'h'
+            ? avoidPlanarCutCylinderTangencyOnDrag({ cmd: active.cmd, ctx: active.ctx, prevDepth: cur, nextDepth: clamped }).depth
+            : clamped;
+        setNumDraft(null);
+        onChange(field.key, next, active);
+      };
       const onNumberKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          if (!event.metaKey && !event.ctrlKey && !event.altKey && Number.isFinite(Number(value))) {
+            event.preventDefault();
+            applySteppedDelta(event.key === 'ArrowUp' ? 1 : -1, event.shiftKey);
+            return;
+          }
+        }
         if (event.metaKey || event.ctrlKey || event.altKey) return;
         const rawCur = formatHudNumberValue(value);
         if (isFeatureExpressionTriggerKey(event.key, rawCur, event.currentTarget.selectionStart, event.currentTarget.selectionEnd)) {
@@ -344,6 +514,23 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           updateExprDraft(field.key, { text: base + event.key });
         }
       };
+      const displayNumValue =
+        numDraft &&
+        numDraft.cmd === active.cmd &&
+        numDraft.key === field.key &&
+        typeof value === 'number' &&
+        Object.is(numDraft.num, value)
+          ? numDraft.raw
+          : formatHudNumberValue(value);
+      const nativeInputStep =
+        field.kind === 'count'
+          ? 1
+          : resolveHudNumericStep({
+              cmdId: active.cmd.id,
+              field,
+              cur: Number.isFinite(Number(value)) ? Number(value) : 1,
+              numberRule,
+            });
       control = <span className="num"><span className="num-box">{editingExpr
         ? <HudExprInput
             inputRef={ref}
@@ -357,14 +544,30 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             onUpdateDraft={next => updateExprDraft(field.key, next)}
             onCommit={(raw, promos) => commitExpression(raw, promos)}
           />
-        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={field.kind === 'count' ? 1 : 'any'} min={numberRule === 'nonzero' ? undefined : domainFieldMeta.minOverride ?? bounds.min ?? field.min} max={domainFieldMeta.maxOverride ?? bounds.max ?? field.max} value={formatHudNumberValue(value)} onChange={changeValue} onKeyDown={onNumberKeyDown}
+        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={nativeInputStep} min={numberRule === 'nonzero' ? undefined : domainFieldMeta.minOverride ?? bounds.min ?? field.min} max={domainFieldMeta.maxOverride ?? bounds.max ?? field.max} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
             onPaste={e => {
               const pasted = e.clipboardData.getData('text');
               if (!isExpressionText(pasted)) return;
               e.preventDefault();
               commitExpression(pasted);
             }} />}
-        {field.kind === 'mm' && <em>mm</em>}{field.kind === 'deg' && <em>°</em>}{field.kind === 'ratio' && numberRule !== 'open-unit' && <em>×</em>}</span>
+        {field.kind === 'mm' && <em>mm</em>}{field.kind === 'deg' && <em>°</em>}{field.kind === 'ratio' && numberRule !== 'open-unit' && <em>×</em>}
+        {!editingExpr && Number.isFinite(Number(value)) && (
+          <span className="hud-num-steppers" aria-hidden="true">
+            <button
+              type="button"
+              tabIndex={-1}
+              className="hud-num-step-btn"
+              onClick={e => applySteppedDelta(1, e.shiftKey)}
+            >▲</button>
+            <button
+              type="button"
+              tabIndex={-1}
+              className="hud-num-step-btn"
+              onClick={e => applySteppedDelta(-1, e.shiftKey)}
+            >▼</button>
+          </span>
+        )}</span>
         {!editingExpr && committedBinding && (
           <Button
             type="button"
@@ -404,6 +607,64 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             </SelectContent>
           </Select>
         )}</span>;
+      const showQuickSlider =
+        !editingExpr
+        && (field.kind === 'mm' || field.kind === 'deg')
+        && ['radius', 'r', 'distance', 't', 'wallThickness', 'spacing', 'angle', 'deg', 'offset', 'h'].includes(field.key)
+        && Number.isFinite(Number(value));
+      if (showQuickSlider) {
+        const curNum = Number(value);
+        const sMin = Number.isFinite(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
+          ? Number(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
+          : field.kind === 'deg' ? -45 : 0.1;
+        const rawMax = domainFieldMeta.maxOverride ?? bounds.max ?? field.max;
+        const sMax = Number.isFinite(rawMax) && Number(rawMax) <= 360
+          ? Number(rawMax)
+          : field.kind === 'deg'
+            ? 90
+            : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
+        const sStep = resolveHudNumericStep({
+          cmdId: active.cmd.id,
+          field,
+          cur: curNum,
+          numberRule,
+        });
+        if (sMax > sMin) {
+          control = (
+            <span className="flex w-full flex-col gap-1.5">
+              {control}
+              <span className="hud-slider-row" data-hud-slider={field.key}>
+                <SliderWithReadout
+                  ariaLabel={t('hud.sliderQuickAdjust', { label: localizedFieldLabel })}
+                  min={sMin}
+                  max={sMax}
+                  step={sStep}
+                  value={Math.min(sMax, Math.max(sMin, curNum))}
+                  unit={field.kind === 'deg' ? 'deg' : 'mm'}
+                  onValueChange={next => {
+                    const rounded = Math.round(next * 100) / 100;
+                    const sanitized =
+                      active.cmd.id === 'extrude' && active.values.op === 'cut' && field.key === 'h'
+                        ? avoidPlanarCutCylinderTangencyOnDrag({ cmd: active.cmd, ctx: active.ctx, prevDepth: curNum, nextDepth: rounded }).depth
+                        : rounded;
+                    if (onSliderDrag) {
+                      onSliderDrag(field.key, sanitized, sStep, false, active);
+                    } else {
+                      onChange(field.key, sanitized, active);
+                    }
+                  }}
+                  onDragEnd={() => {
+                    if (onSliderDrag) {
+                      const latest = Number(store.get()?.values[field.key]);
+                      onSliderDrag(field.key, Number.isFinite(latest) ? latest : curNum, sStep, true, active);
+                    }
+                  }}
+                />
+              </span>
+            </span>
+          );
+        }
+      }
     }
     return <label key={field.key} className="field" title={domainFieldMeta.floatingHint}><span>{localizedFieldLabel}</span>
       <span className="min-w-0">{control}{range && <span id={rangeId} role={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'status' : undefined} className={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'hud-error small block' : 'muted small block'}>{range}</span>}</span>
@@ -421,13 +682,74 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     : selectionGuidance ? 'empty' : preview === 'ok' ? 'ready' : preview === 'error' ? 'invalid' : preview === 'busy' ? 'busy' : 'empty';
   const statusLabel = hasVisibleExprError ? t('hud.status.invalid') : hasExprDraft ? t('hud.status.formula')
     : selectionGuidance ? (HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge] ? t(HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge]) : selectionGuidance.badge)
-    : preview === 'busy' ? t('hud.status.evaluating') : preview === 'ok' ? t('hud.status.preview') : preview === 'input' ? (replacingAxis ? t('hud.status.pickEdge') : active.cmd.id === 'snap-move' ? t('hud.status.pickPointEdge') : t('hud.status.pickFace')) : t('hud.status.refused');
+    : preview === 'busy' ? t('hud.status.evaluating') : preview === 'ok' ? t('hud.status.preview') : preview === 'input' ? (replacingAxis || pickingRevolveAxis ? t('hud.status.pickEdge') : active.cmd.id === 'snap-move' ? t('hud.status.pickPointEdge') : t('hud.status.pickFace')) : t('hud.status.refused');
   const combineTitleKey = resolveCombineOperationTitleKey(active.cmd.id, active.values.op);
   const hudTitle = active.fillet ? t('cmd.fillet') : combineTitleKey ? t(combineTitleKey) : localizedCommandTooltipLabel(active.cmd, t);
   return (
     <div className="card hud" role="dialog" aria-label={hudTitle} data-undo-toast={domainGuards.plasticUndoToast ?? undefined}>
-      <div className="hud-title"><Icon name={commandIconName(active.cmd.id, active.cmd.icon)} small className="accent" />{hudTitle}
-        <span className="grow" /><span className={'status ' + statusClass} {...cadContractAttrs({ status: statusContract })}>{statusLabel}</span></div>
+      <div className="hud-title" data-inspector-drawer-header="true">
+        <Icon name={commandIconName(active.cmd.id, active.cmd.icon)} small className="accent shrink-0" />
+        <span className="inspector-drawer-title-stack">
+          <span className="inspector-drawer-title">{t('hud.activeEditPrefix', { title: hudTitle })}</span>
+          <span className="inspector-drawer-subtitle">{t('hud.categoryGeometry')}</span>
+        </span>
+        <span className="grow" />
+        <span className={'status ' + statusClass} {...cadContractAttrs({ status: statusContract })}>{statusLabel}</span>
+        {onHelp && (
+          <ToolIconButton
+            size="tiny"
+            aria-label={t('hud.helpAria')}
+            title={t('hud.helpAria')}
+            onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
+            onClick={onHelp}
+          >
+            <Icon name="help" small />
+          </ToolIconButton>
+        )}
+        <ToolIconButton
+          size="tiny"
+          aria-label={t('hud.closeAria')}
+          title={t('hud.closeAria')}
+          onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
+          onClick={onCancel}
+        >
+          <Icon name="close" small />
+        </ToolIconButton>
+      </div>
+      <div className="hud-body" data-inspector-drawer-body="true">
+      {onSwitchTransformMode && (active.cmd.id === 'move' || active.cmd.id === 'rotate' || active.cmd.id === 'scale') && (
+        <div
+          role="tablist"
+          aria-label={t('ribbon.splitSection.moveAlign')}
+          data-hud-transform-switcher="true"
+          className="mb-2 grid grid-cols-3 gap-1 rounded-lg border border-border/80 bg-[var(--studio-field)] p-1"
+        >
+          {TRANSFORM_HUD_MODES.map(mode => {
+            const isModeActive = active.cmd.id === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                role="tab"
+                aria-selected={isModeActive}
+                data-transform-mode={mode.id}
+                className={
+                  'inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-[12px] transition-colors '
+                  + (isModeActive
+                    ? 'border border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)] shadow-xs'
+                    : 'border border-transparent bg-transparent font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground')
+                }
+                onClick={() => {
+                  if (!isModeActive) onSwitchTransformMode(mode.id);
+                }}
+              >
+                <Icon name={mode.icon} small />
+                <span className="truncate">{t(mode.labelKey)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {active.cmd.place && <div className="hud-steps"><div className={'hud-step' + (active.placing ? '' : ' done')}>
         <Icon name={active.placing ? 'radio_button_unchecked' : 'check_circle'} small /><b>{t('hud.placeStep')}</b><span>{active.placing ? t('hud.placeClickHint') : t('hud.placeDragHint')}</span></div></div>}
       {active.cmd.steps && <div className="hud-steps">
@@ -450,7 +772,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             ? t(HUD_STEP_TEXT_I18N[humanizedStepText])
             : translateHudStepText(locale, humanizedStepText);
           const stepHeading = shapedSourceScope && step.label === 'Edges'
-            ? 'Selected source edges'
+            ? t('hud.selectedSourceEdges')
             : HUD_STEP_LABEL_I18N[step.label]
               ? t(HUD_STEP_LABEL_I18N[step.label])
               : translateNodeFieldLabel(locale, step.label);
@@ -480,11 +802,19 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         && <FilletPickedEdges active={active} onRemove={onRemoveFilletEdge} onLocate={onLocateFilletEdge} />}
       {preview === 'ok' && view.extrudeResult && <div className="hud-steps" aria-label="Extrude result">
         <div className="field"><span>{t('hud.extrudeTarget')}</span><span>{view.extrudeResult.target}</span></div>
-        <div className="field"><span>{t('hud.extrudeResult')}</span><span>{view.extrudeResult.pieces}{view.extrudeResult.solid ? ' solid' : ''} piece{view.extrudeResult.pieces === 1 ? '' : 's'}</span></div>
+        <div className="field"><span>{t('hud.extrudeResult')}</span><span>{t(view.extrudeResult.solid ? 'hud.extrudePiecesSolid' : 'hud.extrudePiecesSurface', { count: view.extrudeResult.pieces })}</span></div>
       </div>}
       <div className="hud-fields">
         {cutSource && <div className="field"><span>{t('hud.cutSource')}</span><span>{cutSource}</span></div>}
         {active.fillet && <FilletTypeFields type={active.fillet.type} mode={active.fillet.radiusMode} onType={onFilletType} onMode={onRadiusMode} />}
+        {active.cmd.id === 'revolve' && (
+          <HudRevolveAxisEdgeControls
+            active={active}
+            pickingRevolveAxis={pickingRevolveAxis}
+            onChange={onChange}
+            onPatchValues={onPatchValues}
+          />
+        )}
         {fields.map(renderField)}
         {((active.cmd.id === 'linear-pattern' && active.values.result !== 'separate' && active.values.distanceMode === 'span')
           || (active.cmd.id === 'edit' && fields.some(field => field.key === 'span')))
@@ -524,13 +854,14 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {domainGuards.bossAutoStart && <div className="small muted" data-hud-boss-guidance={domainGuards.bossAutoStart.phase} data-bore-clear-x={domainGuards.boreOverlayClearRect?.x}>{domainGuards.bossAutoStart.guidance}</div>}
       {domainGuards.domainErrorSummary && <div className="hud-error" role="status" data-hud-domain-guard-error="true">{domainGuards.domainErrorSummary}</div>}
       {selectionGuidance ? (
-        <div className="small muted" role="status" data-selection-guidance="true" data-selection-badge={selectionGuidance.badge} style={{ padding: '6px 8px', borderRadius: 6, background: 'var(--studio-surface-muted)', border: '1px solid var(--line-soft)' }}>
+        <InspectorCallout tone="info" data-selection-guidance="true" data-selection-badge={selectionGuidance.badge}>
           {HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint] ? t(HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint]) : (translateHudExtraGuidanceHint(locale, selectionGuidance.hint) ?? selectionGuidance.hint)}
-        </div>
+        </InspectorCallout>
       ) : (
-        preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) && <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />
+        preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) && <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onApplyOverflowRepair={onApplyOverflowRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />
       )}
-      <div className="hud-actions">
+      </div>
+      <div className="hud-actions" data-inspector-drawer-footer="true">
         {active.cmd.id === 'align' && active.values.target === 'face' && <HudAlignSpinControls active={active} onChange={onChange} />}
         {active.cmd.id === 'mirror' && <Button variant="ghost" aria-pressed={pickingMirrorPlane}
           onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
@@ -662,5 +993,138 @@ function HudExprInput({
         }
       }}
     />
+  );
+}
+
+function HudRevolveAxisEdgeControls({
+  active,
+  pickingRevolveAxis,
+  onChange,
+  onPatchValues,
+}: {
+  readonly active: Active;
+  readonly pickingRevolveAxis: boolean;
+  readonly onChange: Props['onChange'];
+  readonly onPatchValues?: Props['onPatchValues'];
+}) {
+  const t = useStudioT();
+  const locale = useStudioLocale();
+  const faceSel = active.ctx.selection.faces.length === 1 ? active.ctx.selection.faces[0] : null;
+  const targetBody = faceSel ? active.ctx.bodies[faceSel.body] : active.ctx.bodies.length === 1 ? active.ctx.bodies[0] : null;
+  const targetBodyIdx = faceSel ? faceSel.body : active.ctx.bodies.length === 1 ? 0 : -1;
+
+  const quickEdges: {
+    readonly edgeIndex: number;
+    readonly edgeName: string;
+    readonly label: string;
+    readonly patch: Values;
+  }[] = [];
+
+  if (targetBody && targetBodyIdx >= 0 && active.cmd.onPick) {
+    const mesh = targetBody.mesh;
+    const candidateIndices: number[] = [];
+    if (faceSel) {
+      mesh.edges.forEach((e, ei) => {
+        if (e.straight && e.faces.includes(faceSel.face)) candidateIndices.push(ei);
+      });
+    }
+    mesh.edges.forEach((e, ei) => {
+      if (e.straight && !candidateIndices.includes(ei)) candidateIndices.push(ei);
+    });
+    const probeBase: Values = { ...active.values, pickAxis: '' };
+    for (const ei of candidateIndices) {
+      if (quickEdges.length >= 6) break;
+      const picked = active.cmd.onPick(active.ctx, probeBase, {
+        face: null,
+        edge: { body: targetBodyIdx, edge: ei },
+      });
+      if (!picked || ('error' in picked && typeof picked.error === 'string')) continue;
+      const pickedValues = picked as Values;
+      if (pickedValues.axis !== 'edge') continue;
+      const edge = mesh.edges[ei];
+      const otherFaceIdx = faceSel ? edge.faces.find(fi => fi !== faceSel.face) : edge.faces[0];
+      const otherFaceName = otherFaceIdx !== undefined ? mesh.faces[otherFaceIdx]?.name : undefined;
+      const rawFriendly = otherFaceName
+        ? humanizeFaceName(otherFaceName, active.ctx.doc)
+        : humanizeFaceName(edge.names[0] ?? `Edge ${ei + 1}`, active.ctx.doc);
+      const bodyPrefix = `${bodyName(active.ctx.doc, targetBody)} · `;
+      const stripped = rawFriendly.startsWith(bodyPrefix) ? rawFriendly.slice(bodyPrefix.length) : rawFriendly;
+      const label = translateHudStepText(locale, stripped);
+      quickEdges.push({
+        edgeIndex: ei,
+        edgeName: String(pickedValues.edgeName ?? edge.names[0] ?? `edge-${ei}`),
+        label,
+        patch: { ...pickedValues, pickAxis: '' },
+      });
+    }
+  }
+
+  const isCandidateSelected = (cand: (typeof quickEdges)[number]): boolean => {
+    if (active.values.axis !== 'edge') return false;
+    if (cand.edgeName && active.values.edgeName === cand.edgeName) return true;
+    const ox = Number(active.values.ox), oy = Number(active.values.oy);
+    const dx = Number(active.values.dx), dy = Number(active.values.dy);
+    const cox = Number(cand.patch.ox), coy = Number(cand.patch.oy);
+    const cdx = Number(cand.patch.dx), cdy = Number(cand.patch.dy);
+    if (![ox, oy, dx, dy, cox, coy, cdx, cdy].every(Number.isFinite)) return false;
+    const sameForward = Math.hypot(ox - cox, oy - coy) < 1e-3 && Math.hypot(dx - cdx, dy - cdy) < 1e-3;
+    const sameReverse = Math.hypot(ox - (cox + cdx), oy - (coy + cdy)) < 1e-3 && Math.hypot(dx + cdx, dy + cdy) < 1e-3;
+    return sameForward || sameReverse;
+  };
+
+  return (
+    <div className="col-span-2 flex flex-col gap-1.5 rounded-lg border border-border/70 bg-[var(--studio-field)]/60 p-2" data-revolve-axis-controls="true">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[12px] font-medium text-foreground">{t('hud.revolve.axisEdgeLabel')}</span>
+        <Button
+          type="button"
+          size="xs"
+          variant={pickingRevolveAxis ? 'default' : 'outline'}
+          aria-pressed={pickingRevolveAxis}
+          data-revolve-pick-axis="true"
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+          onClick={() => onChange('pickAxis', pickingRevolveAxis ? '' : 'yes', active)}
+        >
+          {pickingRevolveAxis ? t('hud.revolve.cancelPickBtn') : t('hud.revolve.pickEdgeBtn')}
+        </Button>
+      </div>
+      {pickingRevolveAxis && (
+        <span className="text-[11.5px] font-medium text-[var(--studio-accent-text)]" role="status">
+          {t('hud.revolve.pickingHint')}
+        </span>
+      )}
+      {quickEdges.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 pt-0.5" role="group" aria-label={t('hud.revolve.quickEdgesLabel')}>
+          {quickEdges.map(cand => {
+            const activeChip = isCandidateSelected(cand);
+            return (
+              <button
+                key={`${cand.edgeIndex}:${cand.edgeName}`}
+                type="button"
+                data-revolve-edge-chip={cand.edgeIndex}
+                aria-pressed={activeChip}
+                onClick={() => {
+                  if (onPatchValues) {
+                    onPatchValues(cand.patch, active);
+                  } else {
+                    for (const [k, v] of Object.entries(cand.patch)) {
+                      if (typeof v === 'string' || typeof v === 'number') onChange(k, v, active);
+                    }
+                  }
+                }}
+                className={
+                  'inline-flex h-6 cursor-pointer items-center rounded-md border px-2 text-[11.5px] transition-colors ' +
+                  (activeChip
+                    ? 'border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]'
+                    : 'border-border/80 bg-background/60 font-medium text-muted-foreground hover:border-[var(--studio-border-strong)] hover:text-foreground')
+                }
+              >
+                {cand.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

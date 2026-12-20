@@ -1,4 +1,5 @@
 import { commandIconName } from './commandIcons';
+import { localizedCommandTooltipLabel } from './commandI18n';
 // The keyboard and mouse at a glance (? opens it): every command's key by group, the general keys, and
 // how the mouse moves the view and picks.
 import { useEffect } from 'react';
@@ -36,15 +37,15 @@ const WORKSPACE_SHORTCUT_DEFS: readonly [string, StudioMessageKey][] = Object.fr
   ['Manufacture · Simulate · Render', 'help.workspaces.manufactureSimulateRender'],
   ['⌥V', 'help.workspaces.variants'],
   ['⌘L', 'help.workspaces.copilot'],
-  ['⇧⌘K / Space', 'help.workspaces.palette'],
-  ['⌘K', 'help.workspaces.inlineAi'],
+  ['⌘K / ⇧⌘K / Space', 'help.workspaces.palette'],
+  ['⌥⌘K', 'help.workspaces.inlineAi'],
   ['Quick-Fit', 'help.workspaces.quickFit'],
 ]);
 
 const GENERAL_SHORTCUT_DEFS: readonly [string, StudioMessageKey][] = Object.freeze([
-  ['Space / ⇧⌘K', 'help.general.findCommand'],
+  ['Space / ⌘K', 'help.general.findCommand'],
   ['⌥V', 'help.general.openVariants'],
-  ['⌘K', 'help.general.askAiInline'],
+  ['⌥⌘K', 'help.general.askAiInline'],
   ['⌘L', 'help.general.toggleCopilot'],
   ['Space / ⌘↵', 'help.general.acceptProposal'],
   ['Alt+M', 'help.general.focusMeasure'],
@@ -233,7 +234,7 @@ export function ShortcutHelp({
             const list = commands
               .map(c => ({ cmd: c, label: getModelCommandShortcutLabel(c.id, c.shortcut, keymap) }))
               .filter(item => item.cmd.group === g && Boolean(item.label));
-            return list.length ? <div key={g}><h4>{t(labelKey)}</h4>{list.map(({ cmd: c, label }) => <div key={c.id} className="help-row"><Icon name={commandIconName(c.id, c.icon)} small /><span>{c.label}</span><Kbd>{label}</Kbd></div>)}</div> : null;
+            return list.length ? <div key={g}><h4>{t(labelKey)}</h4>{list.map(({ cmd: c, label }) => <div key={c.id} className="help-row"><Icon name={commandIconName(c.id, c.icon)} small /><span>{localizedCommandTooltipLabel(c, t)}</span><Kbd>{label}</Kbd></div>)}</div> : null;
           })}</section>
           <section>
             <div data-sketch-shortcut-table="true">

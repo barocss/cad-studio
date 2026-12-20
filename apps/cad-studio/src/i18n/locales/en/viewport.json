@@ -165,7 +165,7 @@
   "viewport.display.matcap.anodized": "Anodized",
   "viewport.inspection.title": "Inspection Views",
   "viewport.inspection.placeholder": "Snapshot name…",
-  "viewport.inspection.captureAll": "Capture all",
+  "viewport.inspection.captureAll": "Capture",
   "viewport.inspection.selected": "Selected",
   "viewport.inspection.restore": "Restore",
   "viewport.inspection.save": "Save",
@@ -320,5 +320,7 @@
   "dim3d.kind.circle-diameter": "Circle Diameter",
   "dim3d.kind.edge-length": "Edge Length",
   "dim3d.valueLabel": "Target Value (mm)",
-  "dim3d.statusReady": "Ready ({targets} target) · {value} mm"
+  "dim3d.statusReady": "Ready ({targets} target) · {value} mm",
+  "viewport.display.isolateShort": "Isolate",
+  "viewport.display.peekShort": "Peek"
 }

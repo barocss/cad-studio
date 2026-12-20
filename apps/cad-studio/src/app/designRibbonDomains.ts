@@ -3,6 +3,7 @@ import { resolveStudioCommand } from './directFaceRevolve';
 import { PROJECT_TO_SKETCH } from './materialFootprint';
 import { SKETCH_AT_MIDPOINT } from './midpointSketch';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
+import { MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND } from './studioConstants';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { detectDocumentDomainPacks, type DomainPackId } from './workspaceIa';
 
@@ -51,6 +52,14 @@ export const SOLID_SKETCH_SPLIT: RibbonSplitSpec = {
 };
 
 export const SOLID_CREATE_DIRECT_IDS = ['revolve', 'sweep-curve', 'hole', 'pipe'] as const;
+
+export const SOLID_SWEEP_SPLIT: RibbonSplitSpec = {
+  id: 'sweep',
+  primaryId: 'sweep-curve',
+  label: 'Sweep',
+  sectionTitle: 'Sweep & Pipe',
+  menuIds: ['sweep-curve', 'pipe'],
+};
 
 export const SOLID_RIB_SPLIT: RibbonSplitSpec = {
   id: 'solid-rib',
@@ -107,7 +116,7 @@ export const SOLID_FACE_SPLIT: RibbonSplitSpec = {
   primaryId: 'offset-face',
   label: 'Face tools',
   sectionTitle: 'Direct Face Edit',
-  menuIds: ['offset-face', 'replace-face', 'transform-face', 'delete-face', 'pivot-face', 'split-face', 'defeature', 'split-line', 'remove-history'],
+  menuIds: ['offset-face', 'replace-face', 'transform-face', 'direct-move-edge', 'delete-face', 'pivot-face', 'split-face', 'defeature', 'split-line', 'remove-history'],
 };
 
 export const SOLID_THREAD_ID = 'face-thread';
@@ -157,7 +166,7 @@ const SURFACE_CREATE_ITEMS: readonly DomainRibbonItem[] = [
     primaryId: 'surface-extrude',
     label: 'Extrude Surface',
     sectionTitle: 'Sweep & Loft Surfaces',
-    menuIds: ['surface-extrude', 'surface-revolve', 'surface-sweep', 'surface-loft'],
+    menuIds: ['surface-extrude', 'surface-revolve', 'rail-revolve', 'surface-sweep', 'surface-loft'],
   },
   {
     id: 'surface-patch-split',
@@ -357,7 +366,7 @@ export const PARTS_SPLITS: readonly RibbonSplitSpec[] = [
     primaryId: 'gear',
     label: 'Gears',
     sectionTitle: 'Gears',
-    menuIds: ['gear', 'gear-mesh', 'gear-rack', 'internal-gear', 'bevel-gear', 'worm-pair'],
+    menuIds: ['gear', 'gear-mesh', 'gear-rack', 'internal-gear', 'bevel-gear', 'worm-pair', 'worm-wheel'],
   },
   {
     id: 'parts-drive',
@@ -564,6 +573,9 @@ const STUDIO_EXTRA_COMMANDS: readonly Command[] = [
   SKETCH3D_COMMAND,
   PROJECT_TO_SKETCH,
   SKETCH_AT_MIDPOINT,
+  SHEET_FLAT_PATTERN_COMMAND,
+  SOLID_TO_MESH_COMMAND,
+  MESH_REPAIR_COMMAND,
 ];
 
 const COMMAND_BY_ID = new Map<string, Command>([

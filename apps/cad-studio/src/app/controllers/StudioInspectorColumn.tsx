@@ -1,4 +1,4 @@
-import { Profiler, Suspense, useEffect } from 'react';
+import { Profiler, Suspense, useEffect, type ReactNode } from 'react';
 import { featureLabel, fmt } from '@barocss/cad-model/doc';
 import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
@@ -88,7 +88,7 @@ export function StudioInspectorColumn({
   canvasVectorMode,
   onChangeCanvasVectorMode,
 }: {
-  c: StudioSessionController;
+  c: StudioSessionController & { hud?: ReactNode; hudInInspector?: boolean };
   showSecondaryTools?: boolean;
   selectedSketchShapeIndices?: readonly number[];
   onChangeSelectedSketchShapes?: (indices: readonly number[]) => void;
@@ -148,9 +148,10 @@ export function StudioInspectorColumn({
     rerunPcbFitInspection,
   } = c;
 
+  const hasAbsorbedHud = Boolean(c.hudInInspector && active && c.hud);
   const surface = resolveInspectorSurface({
     workspace,
-    hasActiveCommand: false,
+    hasActiveCommand: hasAbsorbedHud,
     stepAsk: !!stepAsk,
     routePanelOpen,
     hasInsetReview: !!insetReview,
@@ -205,7 +206,9 @@ export function StudioInspectorColumn({
     <Profiler id="right-col" onRender={onBlockRender}>
       <div className="right-col" data-inspector-surface={surface}>
         <SilentLazyBoundary key={surface}>
-        <Suspense fallback={surface === 'sketch' ? null : <div className="muted small" style={{ padding: 12 }}>Loading workspace…</div>}>
+        <Suspense fallback={surface === 'sketch' || surface === 'command-hud' ? null : <div className="muted small" style={{ padding: 12 }}>{t('inspector.loadingWorkspace')}</div>}>
+        {surface === 'command-hud' && c.hud}
+
         {surface === 'inset-review' && insetReview && (
           <InsetSourceReview review={insetReview} cancel={() => insetRelink.cancel(true)} apply={insetRelink.apply} />
         )}
@@ -698,6 +701,7 @@ export function StudioInspectorColumn({
             onAddSelected={cutEditor.addSelected}
             onApply={cutEditor.apply}
             onCancel={cutEditor.cancel}
+            onHelp={() => c.setHelp(true)}
           />
         )}
 
@@ -1110,6 +1114,14 @@ export function StudioInspectorColumn({
               edgesToCurves: sketchSession.sketchActions.edgesToCurves,
               edgePipe: () => { c.createSweepFromSelectedEdges({ profileKind: 'circle', diameterMm: 8, wallMm: 0 }); },
               edgeSweep: () => { c.createSweepFromSelectedEdges({ profileKind: 'rectangle', widthMm: 8, heightMm: 6 }); },
+              edgeMove: () => {
+                const moveEdgeCmd = commands.find(item => item.id === 'direct-move-edge');
+                if (moveEdgeCmd) start(moveEdgeCmd);
+              },
+              edgeRuledSurface: () => {
+                const ruledCmd = commands.find(item => item.id === 'ruled-surface');
+                if (ruledCmd) start(ruledCmd);
+              },
               editEdgeSourceSketch: c.edgeSourceSketch ? () => { c.editSelectedEdgeSourceSketch(); } : undefined,
               vertexStart3DSketch: () => { c.start3DSketchAtSelectedVertex(); },
               vertexHole: c.vertexPlanarFace ? () => { c.startHoleAtSelectedVertex(); } : undefined,

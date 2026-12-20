@@ -74,7 +74,7 @@ export interface KeyboardEventLike {
 
 export type SketchPhysicalKeyAction =
   | { readonly kind: 'mode'; readonly mode: 'select' | 'pen' | 'pencil' | 'paint-bucket' | 'scale' | 'fillet' }
-  | { readonly kind: 'modify'; readonly action: 'offset' | 'mirror' | 'pattern' | 'project-3d' | 'outline-stroke' }
+  | { readonly kind: 'modify'; readonly action: 'offset' | 'mirror' | 'pattern' | 'project-3d' | 'blend' | 'outline-stroke' }
   | { readonly kind: 'tool'; readonly tool: 'polygon' | 'arc' | 'carc' | 'circle' | 'ellipse' | 'rectangle' | 'spline' | 'equation-curve' | 'text' | 'dimension' | 'trim' | 'extend' | 'band' }
   | { readonly kind: 'construction' }
   | { readonly kind: 'join'; readonly smooth: boolean }
@@ -210,6 +210,7 @@ export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): Sketch
     if (letter === 'm') return { kind: 'tool', tool: 'band' };
     if (letter === 'g') return { kind: 'modify', action: 'pattern' };
     if (letter === 'u') return { kind: 'modify', action: 'project-3d' };
+    if (letter === 'b') return { kind: 'modify', action: 'blend' };
     if (letter === 'h') return { kind: 'flip', axis: 'horizontal' };
     if (letter === 'v') return { kind: 'flip', axis: 'vertical' };
     return null;

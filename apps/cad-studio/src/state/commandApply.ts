@@ -20,7 +20,7 @@ import {
   type Values,
 } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { awaitingMirrorPlane, currentIndependentExtrudePreview, selectedExtrudeJoin, type Active } from '../app/commandState';
+import { awaitingMirrorPlane, awaitingStudioRevolveAxis, currentIndependentExtrudePreview, selectedExtrudeJoin, type Active } from '../app/commandState';
 import { filletSectionNumberProblem } from '../app/featureNumberInput';
 import { hasFilletInteriorProblem } from '../app/filletInteriorInput';
 import { hasActiveHudExpressionDraft } from '../app/hudExpressionDraft';
@@ -87,7 +87,7 @@ export function commandApplyReadiness(active: Active, scope: ModelScope): ApplyR
     return { kind: 'source-changed', hint: id === 'offset-face' ? 'Start Offset face again on the current body and face.' : `Start ${cmd.label} again to copy the current surfaces.` };
   }
   if (active.upload || !scope.bearingRootCurrent) return BLOCKED_KEEP_READINESS;
-  if (awaitingExtrudeEndFace(id, values) || awaitingOffsetPlane(id, values) || awaitingRevolveAxis(id, values) || awaitingMirrorPlane(id, values)
+  if (awaitingExtrudeEndFace(id, values) || awaitingOffsetPlane(id, values) || awaitingRevolveAxis(id, values) || awaitingStudioRevolveAxis(id, values) || awaitingMirrorPlane(id, values)
     || (id === PLACE_ON_FACE && awaitingPlaceOnFaceTarget(values))
     || (id === 'align' && awaitingAlignTarget(values))
     || (id === 'center-between-faces' && awaitingCenterTarget(values))

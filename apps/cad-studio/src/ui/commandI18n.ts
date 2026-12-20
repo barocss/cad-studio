@@ -7,6 +7,7 @@ import type { StudioI18nKey } from '../i18n/studioI18n';
 /** Single source of truth for localized command labels (used by both Ribbon tiles and ToolButton data-tips). */
 export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
   sketch: 'cmd.sketch',
+  text: 'cmd.text',
   box: 'cmd.box',
   cylinder: 'cmd.cylinder',
   sphere: 'cmd.sphere',

@@ -56,6 +56,8 @@ import { CONTROL, FIELD, NUM } from './panelStyles';
 import { InfoTip } from './InfoTip';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
+import { InspectorSection, InspectorToggleRow, InspectorCallout } from '@/components/ui/inspector';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { VectorNetworkSketchBar } from './VectorNetworkSketchBar';
 import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
@@ -548,8 +550,76 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
   );
   const isDuplicateDofStatus = /^(?:Under-defined|Fully (?:defined|constrained)|Over-constrained)/i.test(status.text);
 
+  const dofCount = dofReport?.dof ?? 0;
+  const hasSketchEntities = Boolean(sketch.shape || (sketch.done?.length ?? 0) > 0);
+  const dofToneColor = dofReport?.status === 'over-constrained'
+    ? '#EF4444'
+    : dofCount === 0 && hasSketchEntities
+      ? '#10B981'
+      : '#3B82F6';
+  const dofHeadline = dofReport?.status === 'over-constrained'
+    ? t('sketch.dof.overConstrained')
+    : dofCount === 0 && hasSketchEntities
+      ? t('sketch.dof.fullyDefined')
+      : !hasSketchEntities
+        ? t('sketch.profile.drawPrompt')
+        : t('sketch.dof.underDefined', { count: dofCount });
+
   return (
     <aside className="card props sk-panel" aria-label="Sketch" data-sketch-inspector-context={inspectorContext.kind}>
+      {/* Mockup #05 Top Solver Status + Quick Sketch Toggles (@barocss/studio-ui) */}
+      <InspectorSection className="mb-2.5 pb-2.5 border-b border-border/70">
+        <div className="flex items-center justify-between gap-2" data-sketch-inspector-dof-summary="true">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="inline-block size-2 shrink-0 rounded-full"
+              style={{ backgroundColor: dofToneColor }}
+            />
+            <span className="truncate text-[12.5px] font-semibold text-foreground">{dofHeadline}</span>
+          </div>
+          <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+            {dofCount} DOF
+          </span>
+        </div>
+        <div className="mt-1.5 flex flex-col gap-1.5 border-t border-border/60 pt-2">
+          <InspectorToggleRow
+            label={t('ribbon.sketchTool.const')}
+            control={
+              <Switch
+                aria-label="Construction geometry"
+                data-sketch-inspector-construction="true"
+                checked={Boolean(sketch.construct)}
+                onCheckedChange={next => onReplaceSketch?.({ ...sketch, construct: Boolean(next) })}
+              />
+            }
+          />
+          {autoLookAt && (
+            <InspectorToggleRow
+              label={t('sketch.panel.autoLookAt')}
+              control={
+                <Switch
+                  aria-label={t('sketch.panel.autoLookAt')}
+                  data-sketch-inspector-lookat="true"
+                  data-sketch-auto-look-at="true"
+                  checked={autoLookAt.enabled}
+                  onCheckedChange={next => autoLookAt.onChange(Boolean(next))}
+                />
+              }
+            />
+          )}
+          <InspectorToggleRow
+            label={t('ribbon.showConstruction')}
+            control={
+              <Checkbox
+                aria-label={t('ribbon.showConstruction')}
+                checked={!sketch.hideConstruction}
+                onCheckedChange={checked => onReplaceSketch?.({ ...sketch, hideConstruction: checked !== true })}
+              />
+            }
+          />
+        </div>
+      </InspectorSection>
       <div className="card-title">
         {t('sketch.panel.title')} · {inspectorContext.kind === 'vertex' ? `${t('sketch.panel.vertex')} P${(inspectorContext.vertexIndex ?? 0) + 1}` : inspectorContext.kind === 'edge' ? `${t('sketch.panel.edge')} ${(inspectorContext.edgeIndex ?? 0) + 1}` : inspectorContext.kind === 'multi' ? t('sketch.dock.selectedCount', { count: inspectorContext.picked.length }) : localizedToolLabel}
         {sketch.base ? ` · ${t('sketch.panel.onFace')}` : ''}
@@ -577,11 +647,11 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
             data-sketch-edge-extrude-bar
             data-selected-edge-count={String(edgeCount)}
           >
-            <div className="flex items-center justify-between gap-2 text-[11px]">
+            <div className="flex items-center justify-between gap-2 text-[12px]">
               <span className="font-semibold text-foreground">
-                Extrude Edge{edgeCount > 1 ? 's' : ''} ({edgeCount})
+                {t('sketch.panel.extrudeEdgesCount', { count: edgeCount })}
               </span>
-              <span className="text-[10px] text-muted-foreground">Open path</span>
+              <span className="text-[11px] text-muted-foreground">{t('sketch.panel.openPathBadge')}</span>
             </div>
             <div className="flex items-center gap-1.5">
               <Button
@@ -593,7 +663,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
                 onClick={() => onExtrudeEdges('surface-extrude')}
               >
                 <Icon name="cad-surface-extrude" small />
-                Surface
+                {t('sketch.panel.extrudeSurfaceBtn')}
               </Button>
               <Button
                 type="button"
@@ -604,14 +674,14 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
                 onClick={() => onExtrudeEdges('thin-extrude')}
               >
                 <Icon name="cad-thin-extrude" small />
-                Thin Wall
+                {t('sketch.panel.extrudeThinBtn')}
               </Button>
             </div>
           </div>
         );
       })()}
       {/* DOF is displayed ONLY ONCE in the top Focus Bar clickable pill (#117 — zero duplicate DOF banners here) */}
-      {sketch.associationDetached && <p role="status">Link detached by a geometry or plane edit. This profile is now a snapshot.</p>}
+      {sketch.associationDetached && <p role="status">{t('sketch.panel.linkDetachedNotice')}</p>}
 
       {/* Progressive Disclosure Context 1: Single Vertex Selected (#94) */}
       {inspectorContext.kind === 'vertex' && s?.kind === 'polygon' && inspectorContext.vertexIndex !== null && s.points[inspectorContext.vertexIndex] && (() => {
@@ -619,7 +689,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
         const pt = s.points[vi];
         return (
           <div className="mb-2 space-y-2 rounded-md border border-border/70 bg-muted/20 p-2" data-sketch-vertex-inspector="true">
-            <div className="text-[11px] font-semibold text-foreground">Vertex P{vi + 1}</div>
+            <div className="text-[12px] font-semibold text-foreground">{t('sketch.panel.vertexIndexed', { index: vi + 1 })}</div>
             <div className="grid grid-cols-2 gap-1.5">
               <label className={FIELD}><span>X</span><span className={NUM}>
                 <Input
@@ -660,7 +730,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
                   if (res.ok) onShape(res.shape);
                 }}
               >
-                Round
+                {t('sketch.panel.roundBtn')}
               </Button>
             </div>
             <div className="flex flex-col gap-1" data-vertex-tangent-controls="true">
@@ -703,9 +773,11 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
         const metric = isArc ? arcOf(a as P2, b as P2, bulge).radius : Math.hypot(b[0] - a[0], b[1] - a[1]);
         return (
           <div className="mb-2 space-y-2 rounded-md border border-border/70 bg-muted/20 p-2" data-sketch-edge-inspector="true">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="font-semibold text-foreground">Edge {ei + 1}</span>
-              <span className="font-mono text-[10.5px] text-muted-foreground">{isArc ? `Arc · R ${round(metric)} mm` : `Line · ${round(metric)} mm`}</span>
+            <div className="flex items-center justify-between text-[12px]">
+              <span className="font-semibold text-foreground">{t('sketch.panel.edgeIndexed', { index: ei + 1 })}</span>
+              <span className="font-mono text-[11px] text-muted-foreground">
+                {isArc ? t('sketch.panel.arcMetric', { value: round(metric) }) : t('sketch.panel.lineMetric', { value: round(metric) })}
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-1">
               {validEdgeConstraints.map(c => (
@@ -756,13 +828,13 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
       />
 
       {Boolean(sketch.base || sketch.anchor?.kind === 'face' || sketch.anchor?.face) && outlineTools && (
-        <div className="mb-2 rounded-md border border-border/60 bg-muted/15 px-2.5 py-2" data-face-sketch-outline-tools="true">
+        <div className="mb-2 border-t border-border/70 pt-2.5" data-face-sketch-outline-tools="true">
           {outlineTools}
         </div>
       )}
 
       {/* Collapsed Sketch Settings Drawer (Plane, Offset, Angle, Auto 2D Look-At, Snaps, Alignment, Open Ends, Curves — #94, #117) */}
-      <Collapsible open={settingsOpen} onOpenChange={setSettingsOpen} className="mb-2 rounded-md border border-border/60 bg-muted/15 px-2 py-1" data-sketch-settings-drawer="true">
+      <Collapsible open={settingsOpen} onOpenChange={setSettingsOpen} className="mb-2 border-t border-border/70 pt-1.5" data-sketch-settings-drawer="true">
         <CollapsibleTrigger asChild>
           <Button
             type="button"
@@ -777,16 +849,6 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
           </Button>
         </CollapsibleTrigger>
         <CollapsibleContent className="pt-2 space-y-2">
-          {autoLookAt && (
-            <label className="flex cursor-pointer items-center gap-2 rounded border border-border/50 bg-background/40 px-2 py-1.5 text-[11px] text-foreground">
-              <Checkbox
-                checked={autoLookAt.enabled}
-                data-sketch-auto-look-at="true"
-                onCheckedChange={checked => autoLookAt.onChange(checked === true)}
-              />
-              <span>{t('sketch.panel.autoLookAt')}</span>
-            </label>
-          )}
           {onPlace && (() => {
             const anchor = sketch.anchor ?? { kind: 'xy' as const, offset: 0 };
             const planes = constructionPlaneIndices(constraintDocument.nodes);
@@ -801,15 +863,15 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
             return <div className="sk-plane">
               <label className={FIELD}><span>{t('sketch.panel.plane')}</span>
                 <NativeSelect className={CONTROL} aria-label="Sketch plane" value={selectValue} onChange={e => handleSelect(e.target.value)}>
-                  {anchor.face && <option value="face">Selected face</option>}
-                  {anchor.vertexPlane && <option value="vertices">Selected vertices</option>}
-                  {anchor.midpointPlane && <option value="midpoint">Face midpoint</option>}
+                  {anchor.face && <option value="face">{t('sketch.panel.planeFace')}</option>}
+                  {anchor.vertexPlane && <option value="vertices">{t('sketch.panel.planeVertices')}</option>}
+                  {anchor.midpointPlane && <option value="midpoint">{t('sketch.panel.planeMidpoint')}</option>}
                   {planes.map(idx => (
                     <option key={`plane:${idx}`} value={`plane:${idx}`}>
                       {featureLabel(constraintDocument.nodes[idx], idx, constraintDocument.nodes)}
                     </option>
                   ))}
-                  <option value="xy">XY (top)</option><option value="xz">XZ (front)</option><option value="yz">YZ (right)</option>
+                  <option value="xy">{t('sketch.panel.planeXy')}</option><option value="xz">{t('sketch.panel.planeXz')}</option><option value="yz">{t('sketch.panel.planeYz')}</option>
                 </NativeSelect></label>
               <label className={FIELD}><span>{t('sketch.panel.offset')}</span>
                 <span className={NUM}><Input aria-label="Plane offset" type="number" step="any"
@@ -859,7 +921,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
               <details className="sk-solver-diagnostics" style={{ marginTop: 4 }} onKeyDown={event => {
                 if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
               }}>
-                <summary>Technical detail</summary>
+                <summary>{t('sketch.panel.technicalDetail')}</summary>
                 <div className="mono">{formatted.detail}</div>
               </details>
             )}
@@ -869,7 +931,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
                 if (!onEditEllipseAxes()) return;
                 const input = event.currentTarget.closest('aside')?.querySelector<HTMLInputElement>('[aria-label="Ellipse"] input[aria-label="Rx"]');
                 input?.focus(); input?.select();
-              }}>Edit ellipse axes</Button>}
+              }}>{t('sketch.panel.editEllipseAxes')}</Button>}
           </div>
         );
       })()}
@@ -1099,7 +1161,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
               )}
               {hasTangency && (
                 <>
-                  <div className="card-title mt-2.5">TANGENCY</div>
+                  <div className="card-title mt-2.5">{t('sketch.panel.tangencyTitle')}</div>
                   <div className="tangents" role="group" aria-label="Tangent joints">
                     {s.points.map((_, j) => canBeTangent(s.points as P2[], s.bulges, j) && (
                       <button key={j} type="button" className={'chip' + (s.tangents?.includes(j) ? ' on' : '')} aria-pressed={!!s.tangents?.includes(j)}
@@ -1109,16 +1171,16 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
               )}
               {pairs.length > 0 && (
                 <>
-                  <div className="card-title mt-2.5">ARC PAIRS</div>
+                  <div className="card-title mt-2.5">{t('sketch.panel.arcPairsTitle')}</div>
                   <div className="arc-pairs" role="group" aria-label="Arc pairs">
                     {pairs.map(pair => {
                       const on = (key: 'equalRadii' | 'concentric') => !!s[key]?.some(p => samePair(p, pair));
                       const name = `arcs ${pair[0] + 1} and ${pair[1] + 1}`;
-                      return <div className="arc-pair" key={pair.join('_')}><span>Arc {pair[0] + 1} · Arc {pair[1] + 1}</span>
+                      return <div className="arc-pair" key={pair.join('_')}><span>{t('sketch.panel.arcPairItem', { a: pair[0] + 1, b: pair[1] + 1 })}</span>
                         <button type="button" className={'chip' + (on('equalRadii') ? ' on' : '')} aria-pressed={on('equalRadii')} aria-label={`Equal radius for ${name}`}
-                          title="Same radius" onClick={() => togglePair(s, 'equalRadii', pair)}>= R</button>
+                          title={t('sketch.panel.sameRadiusTip')} onClick={() => togglePair(s, 'equalRadii', pair)}>= R</button>
                         <button type="button" className={'chip' + (on('concentric') ? ' on' : '')} aria-pressed={on('concentric')} aria-label={`Concentric ${name}`}
-                          title="Same centre" onClick={() => togglePair(s, 'concentric', pair)}>◎</button></div>;
+                          title={t('sketch.panel.sameCentreTip')} onClick={() => togglePair(s, 'concentric', pair)}>◎</button></div>;
                     })}
                   </div>
                 </>
@@ -1136,6 +1198,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
           );
         };
         return <>
+      {!ell && !(s.spline && splineMatches(s)) && (
           <Collapsible
             open={pointsOpen}
             onOpenChange={nextOpen => {
@@ -1163,6 +1226,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
               {pointsOpen && renderPointsBody()}
             </CollapsibleContent>
           </Collapsible>
+      )}
       {exprField && exprField.owner === s && (exprField.id.startsWith('len') || exprField.id.startsWith('rad')) && (() => {
         const liveEval = evalExprText(exprField.text, exprField.boundParam);
         const msg = exprField.error ?? liveEval.previewText;

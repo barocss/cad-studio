@@ -26,8 +26,8 @@ export function ConstructionPlaneRow({ doc, index, editNode, locked, onEdit }: O
   const label = formatTreeFeatureLabel(featureLabel(doc.nodes[index], index, doc.nodes), locale);
   const active = editNode === index ? ' sel' : '';
   return <div className={'ol-row' + active}>
-    <span className="ol-eye"><Icon name="cad-sketch" small /></span>
-    <button className={'ol' + active} disabled={locked} title={label} onClick={event => onEdit(index, event)}>{label}</button>
+    <span className="tree-leaf-dot" aria-hidden="true" />
+    <button className={'ol' + active} disabled={locked} title={label} onClick={event => onEdit(index, event)}><Icon name="cad-plane" small /><span className="ol-label">{label}</span></button>
   </div>;
 }
 
@@ -136,7 +136,7 @@ export function SketchRow({ index, selected, readers, onPick, onEdit, onContextM
   const isReader = readers.has(index);
   const cls = active + (isReader ? ' param-reader-highlight' : '');
   return <div className={'ol-row' + cls}>
-    <span className="ol-eye"><Icon name="cad-sketch" small /></span>
+    <span className="tree-leaf-dot" aria-hidden="true" />
     <button
       type="button"
       data-node-index={index}
@@ -146,6 +146,7 @@ export function SketchRow({ index, selected, readers, onPick, onEdit, onContextM
       onDoubleClick={onEdit ? () => onEdit(index) : undefined}
       onContextMenu={onContextMenu ? event => { event.preventDefault(); onContextMenu(event, index); } : undefined}
     >
+      <Icon name="cad-sketch" small />
       <span className="ol-label">Sketch {index + 1}</span>
     </button>
     {onDelete && (

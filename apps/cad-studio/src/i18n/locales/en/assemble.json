@@ -454,5 +454,18 @@
   "bom.docKind.assembly": "Assembly",
   "bom.docKind.part": "Part",
   "bom.untitledDoc": "Untitled",
-  "assemble.panel.docContext": "Active document: {name}"
+  "assemble.panel.docContext": "Active document: {name}",
+  "assemblyCut.addSelectedTip": "Add the parts selected in the Browser or the view",
+  "assemblyCut.removeTargetAria": "Do not cut {name}",
+  "assemblyCut.centreAxisAria": "Centre {axis}",
+  "assemblyCut.cutDepthAria": "Cut depth",
+  "assemblyCut.cutNameAria": "Cut name",
+  "assemblyCut.partsGroupAria": "Parts to cut",
+  "assemblyCut.helpThrough": "Through cuts the whole part along the direction, both ways from the plane (a part longer than 10,000 mm cannot be cut through).",
+  "assemblyCut.helpDepth": "A depth cuts one way from the profile plane, along the direction.",
+  "assemblyCut.helpRectangle": "The rectangle's width runs along X (along Y for a cut along X).",
+  "assemblyCut.helpMatesKeep": "Each part's definition stays whole; mates still read its uncut faces.",
+  "mate.conflict.badge": "Over-constrained",
+  "mate.help.robotUniversal": "Mate connector limits are unavailable. Robot motion uses two rotation axes and a logical intermediate link. Coupled mates and closed loops are unsupported.",
+  "mate.help.robotCylindrical": "Mate connector limits are unavailable. Robot motion uses one axial slide and one rotation and a logical intermediate link. Coupled mates and closed loops are unsupported."
 }

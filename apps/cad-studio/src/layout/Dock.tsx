@@ -4,9 +4,9 @@ import { Icon } from '../ui/atoms';
 import { CHAT_STRIP, DOCK_MAX, DOCK_MIN } from './useLayout';
 
 /**
- * The right dock (G12b): contextual inspector and tabbed inspection tools (`Properties`, `Display`, `Labs`).
- * Supports left-edge drag-to-resize (plus double-click reset & keyboard Left/Right arrows) in both
- * docked and sheet modes.
+ * The 300px Right Fixed Inspector Drawer (Hybrid 2+3 Phase 2):
+ * Houses contextual selection inspectors, tabbed display/labs tools, and absorbed active command HUDs
+ * in a single right-side slot with 48px sticky header, scrollable body, and optional 52px sticky footer.
  */
 export function Dock({
   width,
@@ -21,6 +21,8 @@ export function Dock({
   hideStrip = false,
   onSheet,
   header,
+  footer,
+  surface,
   children,
 }: {
   width: number;
@@ -35,6 +37,8 @@ export function Dock({
   hideStrip?: boolean;
   onSheet(open: boolean): void;
   header?: ReactNode;
+  footer?: ReactNode;
+  surface?: string;
   children: ReactNode;
 }) {
   const t = useStudioT();
@@ -100,26 +104,67 @@ export function Dock({
     />
   ) : null;
 
-  // (A plain scroll column: Radix's ScrollArea lets wide content grow past it, and the panels are as wide as they are.)
   const body = (
     <>
       {resizeHandle}
       {header}
       <div className="dock-scroll"><div className="dock-body">{children}</div></div>
+      {footer ? <div className="dock-footer" data-inspector-drawer-footer="true">{footer}</div> : null}
     </>
   );
   if (docked) {
     if (collapsed) return null;
-    return <aside className="dock" data-focus-scope="inspector" style={{ width }} aria-label="Dock">{body}</aside>;
+    return (
+      <aside
+        className="dock"
+        data-focus-scope="inspector"
+        data-inspector-drawer="true"
+        data-inspector-drawer-surface={surface}
+        style={{ width }}
+        aria-label="Dock"
+      >
+        {body}
+      </aside>
+    );
   }
   if (hideStrip) {
-    return sheet ? <aside className="dock sheet" data-focus-scope="inspector" style={{ width, right: sheetRightOffset }} aria-label="Dock">{body}</aside> : null;
+    return sheet ? (
+      <aside
+        className="dock sheet"
+        data-focus-scope="inspector"
+        data-inspector-drawer="true"
+        data-inspector-drawer-surface={surface}
+        style={{ width, right: sheetRightOffset }}
+        aria-label="Dock"
+      >
+        {body}
+      </aside>
+    ) : null;
   }
-  return <>
-    <div className="dock-strip" style={{ width: CHAT_STRIP }}>
-      <button className={'tool' + (sheet ? ' on' : '')} aria-label={sheet ? t('dock.closeAria') : t('dock.openAria')} title={sheet ? t('dock.closeAria') : t('dock.openAria')} onClick={() => onSheet(!sheet)}>
-        <Icon name={sheet ? 'right_panel_close' : 'right_panel_open'} /></button>
-    </div>
-    {sheet && <aside className="dock sheet" data-focus-scope="inspector" style={{ width, right: CHAT_STRIP + sheetRightOffset }} aria-label="Dock">{body}</aside>}
-  </>;
+  return (
+    <>
+      <div className="dock-strip" style={{ width: CHAT_STRIP }}>
+        <button
+          className={'tool' + (sheet ? ' on' : '')}
+          aria-label={sheet ? t('dock.closeAria') : t('dock.openAria')}
+          title={sheet ? t('dock.closeAria') : t('dock.openAria')}
+          onClick={() => onSheet(!sheet)}
+        >
+          <Icon name={sheet ? 'right_panel_close' : 'right_panel_open'} />
+        </button>
+      </div>
+      {sheet && (
+        <aside
+          className="dock sheet"
+          data-focus-scope="inspector"
+          data-inspector-drawer="true"
+          data-inspector-drawer-surface={surface}
+          style={{ width, right: CHAT_STRIP + sheetRightOffset }}
+          aria-label="Dock"
+        >
+          {body}
+        </aside>
+      )}
+    </>
+  );
 }

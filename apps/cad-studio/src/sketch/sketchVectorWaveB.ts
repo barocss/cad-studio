@@ -27,6 +27,8 @@ import {
   translateShape,
   type Bounds2D,
 } from './sketch2dTransform';
+import { ellipseError, reellipse } from '@barocss/cad-model/sketch/ellipse';
+import { respline, splineEditError } from '@barocss/cad-model/sketch/spline';
 
 /**
  * Pure 2D Vector Core Wave B Engine (Issue #119, deduplicated against @barocss/cad-model/sketch v0.5.1 #3565):
@@ -583,29 +585,59 @@ export function scaleShapeProportionally(
         r: Math.max(0.25, round2(shape.r * f)),
         expressions: undefined,
       };
-    case 'polygon':
+    case 'polygon': {
+      const nextCircles = shape.circles
+        ? shape.circles.map(c => ({ ...c, c: mapPt(c.c), r: Math.max(0.25, round2(c.r * f)) }))
+        : undefined;
+      if (shape.ellipse) {
+        const cand = {
+          ...shape.ellipse,
+          center: mapPt(shape.ellipse.center),
+          rx: Math.max(0.25, round2(shape.ellipse.rx * f)),
+          ry: Math.max(0.25, round2(shape.ellipse.ry * f)),
+        };
+        if (ellipseError(cand) === null) {
+          const rebuilt = reellipse(shape, cand);
+          return {
+            ...rebuilt,
+            ...(shape.fromEllipse ? { fromEllipse: true } : {}),
+            ...(shape.construction ? { construction: true } : {}),
+            ...(nextCircles ? { circles: nextCircles } : {}),
+          };
+        }
+      }
+      if (shape.spline) {
+        const cand = {
+          ...shape.spline,
+          fit: shape.spline.fit.map(mapPt),
+        };
+        if (splineEditError(cand) === null) {
+          const rebuilt = respline(shape, cand);
+          return {
+            ...rebuilt,
+            ...(shape.fromSpline ? { fromSpline: true } : {}),
+            ...(shape.construction ? { construction: true } : {}),
+            ...(nextCircles ? { circles: nextCircles } : {}),
+          };
+        }
+      }
       return {
         ...shape,
         points: shape.points.map(mapPt),
         // Uniform scaling preserves circular arc sweep angles exactly -> bulges stay identical & Corner R scales by f!
+        ...(shape.beziers
+          ? {
+              beziers: shape.beziers.map(seg =>
+                seg ? { cp1: mapPt(seg.cp1), cp2: mapPt(seg.cp2) } : null,
+              ),
+            }
+          : {}),
         lengths: undefined,
         radii: undefined,
         expressions: undefined,
-        ...(shape.circles
-          ? { circles: shape.circles.map(c => ({ ...c, c: mapPt(c.c), r: Math.max(0.25, round2(c.r * f)) })) }
-          : {}),
-        ...(shape.spline ? { spline: { ...shape.spline, fit: shape.spline.fit.map(mapPt) } } : {}),
-        ...(shape.ellipse
-          ? {
-              ellipse: {
-                ...shape.ellipse,
-                center: mapPt(shape.ellipse.center),
-                rx: Math.max(0.25, round2(shape.ellipse.rx * f)),
-                ry: Math.max(0.25, round2(shape.ellipse.ry * f)),
-              },
-            }
-          : {}),
+        ...(nextCircles ? { circles: nextCircles } : {}),
       };
+    }
     case 'bezier':
       return {
         ...shape,
