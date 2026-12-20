@@ -643,11 +643,12 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   };
   const fitted = useRef(false);
   const fitBounds = (bounds: { min: Vec3; max: Vec3 }) => {
-    propsRef.current.onHoverScalar?.(null);
+    const p = propsRef.current;
+    p.onHoverScalar?.(null);
     const view = canvas.current, c = camera.current;
     if (!view) return;
     c.aspect = view.clientWidth / Math.max(1, view.clientHeight);
-    const area = props.sketch || props.render || sourceProps.printActive || sourceProps.camActive ? undefined : modelFitArea(view);
+    const area = p.sketch || p.render || sourceProps.printActive || sourceProps.camActive ? undefined : modelFitArea(view);
     c.fit(bounds.min, bounds.max, area);
   };
 
@@ -1546,9 +1547,9 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     if (sourceProps.printActive) {
       return sourceProps.printDisplay && printSceneBounds(sourceProps.bodies, sourceProps.printDisplay.summary.modelToBed, sourceProps.hiddenBodies);
     }
-    const bodyBounds = renderer.current?.bounds(!props.sketch && !props.render && !sourceProps.camActive) ?? null;
-    const skelBounds = !props.sketch ? (p.skeletonBounds ?? null) : null;
-    const sketchPlaneBounds = !props.sketch
+    const bodyBounds = renderer.current?.bounds(!p.sketch && !p.render && !sourceProps.camActive) ?? null;
+    const skelBounds = !p.sketch ? (p.skeletonBounds ?? null) : null;
+    const sketchPlaneBounds = !p.sketch
       ? boundsOfProfilesAndPlanes(p.profiles, bodyBounds ? undefined : p.constructionPlanes)
       : null;
     return mergeBounds(mergeBounds(bodyBounds, skelBounds), sketchPlaneBounds);

@@ -33,6 +33,7 @@ type Launch = {
   engine: Pick<EngineClient, 'midpointPlane' | 'projectFootprint'>;
   canChangeDocument(): boolean;
   notice(error: FriendlyError): void;
+  clearNotice?(): void;
   editor: {
     setSketch(sketch: SketchState): void;
     discardFeatureDraft(): void;
@@ -170,9 +171,9 @@ export function localizeProjectionError(raw: string, locale: StudioLocale): stri
   return cleaned || studioT(locale, 'derivedSketch.err.needsPlanarFootprint');
 }
 
-export function launchDerivedSketch(kind: 'midpoint' | 'projection', model: Model, launch: Launch): void {
+export function launchDerivedSketch(kind: 'midpoint' | 'projection', model: Model, launch: Launch): boolean {
   const { doc, evaluated, ctx } = model;
-  const { engine, editor, midpoint, projection, canChangeDocument, readOwner, notice } = launch;
+  const { engine, editor, midpoint, projection, canChangeDocument, readOwner, notice, clearNotice } = launch;
   const frame = (plane: SketchPlane) => {
     const [min, max] = sketchRegion(ctx.bodies, plane);
     editor.frame(min, max, plane);
@@ -181,9 +182,10 @@ export function launchDerivedSketch(kind: 'midpoint' | 'projection', model: Mode
   if (kind === 'midpoint') {
     const refuse = (hint: string) => notice({ title: studioT(locale, 'derivedSketch.midpointNotStarted'), hint, detail: '' });
     const target = midpointFaces(ctx, doc);
-    if (!target) { refuse(midpointSelectionHint); return; }
-    if (!midpoint.ready()) { refuse(studioT(locale, 'derivedSketch.closeOtherTools')); return; }
-    if (!canChangeDocument()) return;
+    if (!target) { refuse(midpointSelectionHint); return false; }
+    if (!midpoint.ready()) { refuse(studioT(locale, 'derivedSketch.closeOtherTools')); return false; }
+    if (!canChangeDocument()) return false;
+    clearNotice?.();
     const current = captureSourceCheck(model, readOwner);
     midpoint.review({
       faces: target.faces,
@@ -192,21 +194,27 @@ export function launchDerivedSketch(kind: 'midpoint' | 'projection', model: Mode
       refuse,
       adopt: plane => {
         if (!canChangeDocument()) return;
+        clearNotice?.();
         editor.discardFeatureDraft();
         editor.setSketch({ plane, anchor: { kind: 'midpoint', offset: 0, midpointPlane: plane }, tool: 'rectangle', shape: null, base: null });
         editor.clearPreview();
         frame(plane);
       },
     });
-    return;
+    return true;
   }
 
   const refuse = (hint: string) => notice({ title: studioT(locale, 'derivedSketch.projectionNotStarted'), hint, detail: '' });
-  const key = footprintBody(ctx);
-  if (!key || !projection.ready() || !canChangeDocument()) {
-    refuse(studioT(locale, 'derivedSketch.selectOneSolid'));
-    return;
+  if (!projection.ready()) {
+    refuse(studioT(locale, 'derivedSketch.closeOtherTools'));
+    return false;
   }
+  const key = footprintBody(ctx);
+  if (!key || !canChangeDocument()) {
+    refuse(studioT(locale, 'derivedSketch.selectOneSolid'));
+    return false;
+  }
+  clearNotice?.();
   const current = captureSourceCheck(model, readOwner);
   void engine.projectFootprint(evaluated, key).then(result => {
     if (projection.request !== projection.currentRequest() || !current() || !projection.ready()) return;
@@ -215,6 +223,7 @@ export function launchDerivedSketch(kind: 'midpoint' | 'projection', model: Mode
       const targetBody = ctx.bodies.find(b => b.key === key);
       const fallback = projectBodyFaceFootprintToXy(targetBody);
       if (fallback) {
+        clearNotice?.();
         editor.clearHistoryEditor();
         editor.setSketch({ plane, anchor: { kind: 'xy', offset: 0 }, tool: 'rectangle', shape: fallback.shape, done: fallback.done, base: null });
         frame(plane);
@@ -224,8 +233,10 @@ export function launchDerivedSketch(kind: 'midpoint' | 'projection', model: Mode
       return;
     }
     const { shape, done } = sketchShapes(result.sketch);
+    clearNotice?.();
     editor.clearHistoryEditor();
     editor.setSketch({ plane, anchor: { kind: 'xy', offset: 0 }, tool: 'rectangle', shape, done, base: null });
     frame(plane);
   });
+  return true;
 }

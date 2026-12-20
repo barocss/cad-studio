@@ -40,6 +40,8 @@ import { type DrawingFrame } from '@barocss/cad-model/drawing';
 import { endpointSnap, pointIn } from './workspaceSnap';
 import { detailFor, showDetailHidden, viewLabel, type DiameterReattachment, type DimensionGroupDrag, type EdgeConditionDraft, type Hover, type Pending, type Tool } from './workspaceTypes';
 import { dimensionPairLabelsMoved, drawingDimensionPair, moveDrawingDimensionPair, type DrawingDimensionPair } from '../../app/drawingDimensionGroup';
+import { loadStudioLocale, t as studioT, type StudioMessageKey } from '../../i18n/studioI18n';
+const msg = (key: StudioMessageKey) => studioT(loadStudioLocale(), key);
 export interface CreateDrawingAnnotationActionsContext {
   sourceDoc: StudioDoc;
   wholeSettings: DrawingSettings;
@@ -447,18 +449,18 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
         commitDims([...settings.dimensions, { id: newDimensionId(wholeSettings.dimensions, wholeSettings.frames), view: pending.view, kind: 'linear', a: pending.a, b: pending.b, orient: orientFor(a, b, place), place }]);
         setPending(null); return;
       }
-      if (pending?.kind === 'linear' && pending.view !== h.view) { setMessage('Pick the second point in the same view.'); return; }
+      if (pending?.kind === 'linear' && pending.view !== h.view) { setMessage(msg('drawing.msg.pickSecondSameView')); return; }
       if (h.snap) {
         if (!pending || pending.kind !== 'linear') { setPending({ kind: 'linear', view: h.view, a: h.snap.ref }); return; }
         const a = pointIn(pr, pending.a, bodyMassSources);
-        if (Math.hypot(a[0] - h.snap.at[0], a[1] - h.snap.at[1]) < 1e-9) { setMessage('Pick a different point.'); return; }
+        if (Math.hypot(a[0] - h.snap.at[0], a[1] - h.snap.at[1]) < 1e-9) { setMessage(msg('drawing.msg.pickDifferentPoint')); return; }
         setPending({ ...pending, b: h.snap.ref }); return;
       }
       if (h.edge && !pending && h.edge.ends && h.edge.kind !== 'circle' && h.edge.kind !== 'curve') {
         const [p, q] = h.edge.ends;
         setPending({ kind: 'linear', view: h.view, a: { edge: h.edge.name, at: 'end', near: [...p] as Vec3 }, b: { edge: h.edge.name, at: 'end', near: [...q] as Vec3 } }); return;
       }
-      setMessage(pending ? 'Click an edge end or a circle centre.' : 'Click an edge end, a circle centre or a straight edge.'); return;
+      setMessage(pending ? msg('drawing.msg.clickEndOrCenter') : msg('drawing.msg.clickEndCenterOrEdge')); return;
     }
     if (tool === 'angle' || tool === 'reflex-angle') {
       const reflex = tool === 'reflex-angle';
@@ -1055,7 +1057,7 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
       }
       if (pending?.kind === 'ordinate-members') {
         if (pending.view !== h.view) { setMessage(`Pick ordinate members in the ${viewLabel(pending.view)}.`); return; }
-        if (!h.snap) { setMessage('Click an edge end, circle centre, or reference point to add an ordinate member.'); return; }
+        if (!h.snap) { setMessage(msg('drawing.msg.clickOrdinateMember')); return; }
         const currentGroup = settings.ordinateGroups?.find(g => g.id === pending.groupId);
         if (!currentGroup) { cancel(); setMessage('The ordinate group is no longer on this sheet.'); return; }
         const member = { id: newOrdinateMemberId(currentGroup.members), point: h.snap.ref };
@@ -1066,7 +1068,7 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
         setMessage(null);
         return;
       }
-      if (!h.snap) { setMessage('Click an edge end or circle centre to set the ordinate origin.'); return; }
+      if (!h.snap) { setMessage(msg('drawing.msg.clickOrdinateOrigin')); return; }
       setPending({ kind: 'ordinate-origin', view: h.view as SectionViewId, origin: h.snap.ref, source: { projection: views, settings } });
       setMessage(null);
       return;
@@ -1104,7 +1106,7 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
       }
       if (pending?.kind === 'baseline-members') {
         if (pending.view !== h.view) { setMessage(`Pick baseline members in the ${viewLabel(pending.view)}.`); return; }
-        if (!h.snap) { setMessage('Click an edge end, circle centre, or reference point to add a baseline member.'); return; }
+        if (!h.snap) { setMessage(msg('drawing.msg.clickBaselineMember')); return; }
         const currentGroup = settings.baselineGroups?.find(g => g.id === pending.groupId);
         if (!currentGroup) { cancel(); setMessage('The baseline group is no longer on this sheet.'); return; }
         const member = { id: newBaselineMemberId(currentGroup.members), point: h.snap.ref };
@@ -1115,7 +1117,7 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
         setMessage(null);
         return;
       }
-      if (!h.snap) { setMessage('Click an edge end or circle centre to set the baseline datum origin.'); return; }
+      if (!h.snap) { setMessage(msg('drawing.msg.clickBaselineOrigin')); return; }
       setPending({ kind: 'baseline-origin', view: h.view as SectionViewId, origin: h.snap.ref, source: { projection: views, settings } });
       setMessage(null);
       return;
@@ -1153,7 +1155,7 @@ export function createDrawingAnnotationActions(ctx: CreateDrawingAnnotationActio
         setMessage(null);
         return;
       }
-      if (!h.snap) { setMessage('Click an edge end or circle centre to set the hole table origin.'); return; }
+      if (!h.snap) { setMessage(msg('drawing.msg.clickHoleTableOrigin')); return; }
       setPending({ kind: 'hole-table', view: h.view as SectionViewId, origin: h.snap.ref, members: [], source: { projection: views, settings } });
       setMessage(null);
       return;

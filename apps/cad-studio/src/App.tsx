@@ -1426,19 +1426,22 @@ function StudioShell() {
 
   const prevSelectionActiveRef = useRef<boolean | null>(null);
   const prevBlockingTaskRef = useRef<boolean>(hasBlockingInspectorTask);
+  const hasDocumentContent = bodies.length > 0 || (doc.instances?.length ?? 0) > 0;
   useEffect(() => {
     const prev = prevSelectionActiveRef.current;
     const wasBlocking = prevBlockingTaskRef.current;
     prevSelectionActiveRef.current = hasInspectorSelection;
     prevBlockingTaskRef.current = hasBlockingInspectorTask;
     if (workspace !== 'Design' || hasBlockingInspectorTask || dockTab !== 'inspect') return;
-    if (!hasInspectorSelection && (prev === null || prev === true || wasBlocking)) {
+    if (!hasInspectorSelection && !hasDocumentContent && (prev === null || prev === true || wasBlocking)) {
       layout.setDockCollapsed(true);
       if (!dockDocked) layout.setDockSheet(false);
+    } else if ((hasInspectorSelection || hasDocumentContent) && prev === null) {
+      layout.setDockCollapsed(false);
     } else if (hasInspectorSelection && prev === false) {
       layout.setDockCollapsed(false);
     }
-  }, [hasInspectorSelection, hasBlockingInspectorTask, workspace, dockTab, dockDocked, layout]);
+  }, [hasInspectorSelection, hasBlockingInspectorTask, hasDocumentContent, workspace, dockTab, dockDocked, layout]);
 
   if (quickFitMode) {
     return (

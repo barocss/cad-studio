@@ -429,6 +429,8 @@ export function useStudioSessionController() {
     sketchIndex?: number;
   } | null>(null);
   const [pendingBlankSketchDoc, setPendingBlankSketchDoc] = useState<StudioDoc | null>(null);
+  const pendingAfterSketchCommandRef = useRef<Command | null>(null);
+  const autoBodyPickFilterRef = useRef(false);
   const workerFailureHandler = useRef<((error: FriendlyError) => void) | null>(null);
   useEffect(() => {
     const unsubscribe = engine.onFailure(error => workerFailureHandler.current?.(error));
@@ -1096,6 +1098,7 @@ export function useStudioSessionController() {
   const clearSweepDraftRef = useRef<() => void>(() => {});
   const cancel = useCallback(() => {
     smartAutoCommitRef.current = null;
+    pendingAfterSketchCommandRef.current = null;
     setPendingSketchPlanePick(false);
     clearSweepDraftRef.current();
     const running = activeStore.get();
@@ -1468,7 +1471,8 @@ export function useStudioSessionController() {
           setPalette(false); setRendering(false); setPlaying(false); setDrawing(false);
         },
         clearInputNotice: () => setToast(current => (current?.inputPick ? null : current)),
-        onStartSketch: () => {
+        onStartSketch: resumeCommand => {
+          pendingAfterSketchCommandRef.current = resumeCommand ?? null;
           setToast(null);
           setEditNode(null);
           setWorkspace('Design');
@@ -1503,7 +1507,10 @@ export function useStudioSessionController() {
           const nextCmd = commands.find(command => command.id === commandId);
           if (nextCmd) startRef.current(nextCmd);
         },
-        onSelectPickFilter: filter => setPickFilter(filter),
+        onSelectPickFilter: filter => {
+          autoBodyPickFilterRef.current = filter === 'body';
+          setPickFilter(filter);
+        },
       },
       entry: {
         derived: request => ({
@@ -1514,7 +1521,7 @@ export function useStudioSessionController() {
           }),
           projection: { request, currentRequest: () => projectionRequest.current, ready: () => footprintState.current.ready },
           midpoint: { ready: () => footprintState.current.midpointReady, review: midpointSketch.start },
-          engine, canChangeDocument, notice: setToast,
+          engine, canChangeDocument, notice: setToast, clearNotice: () => setToast(null),
           editor: {
             discardFeatureDraft, setSketch, clearPreview: () => setPreviewBodies(null),
             clearHistoryEditor: () => setEditNode(null),
@@ -1794,6 +1801,29 @@ export function useStudioSessionController() {
     canChangeDocument, commit, commitDirect, setSelection, setEditNode, setActive, setPreviewBodies, setToast,
     onAutoEnterPathEdit: setPendingAutoPathEditTarget,
     onFinishEmbeddedSweep: activeSketch => finishEmbeddedSweepRef.current?.(activeSketch) ?? false,
+    transformFinishOptions: options => {
+      if (options?.onFinished) {
+        pendingAfterSketchCommandRef.current = null;
+        return options;
+      }
+      const resumeCmd = pendingAfterSketchCommandRef.current;
+      if (!resumeCmd) return options;
+      return {
+        ...options,
+        ...(options?.allowOpen === undefined && shouldAllowOpenSketchForCommand(resumeCmd.id) ? { allowOpen: true } : {}),
+        onFinished: outcome => {
+          pendingAfterSketchCommandRef.current = null;
+          if (!outcome.empty) {
+            setPendingSketchLaunch({
+              cmd: resumeCmd,
+              empty: false,
+              expectedDoc: outcome.nextDoc,
+              sketchIndex: outcome.sketchIndex,
+            });
+          }
+        },
+      };
+    },
   });
   const lookAtSketchPlane = useCallback(() => {
     if (!sketchNowRef.current) return;
@@ -1960,6 +1990,7 @@ export function useStudioSessionController() {
   }, [clearPreviewBodies, lookAtSketchPlane, setSketch, setToast]);
 
   const cancelQuickDraw = useCallback(() => {
+    pendingAfterSketchCommandRef.current = null;
     setSketch(null);
     setQuickDrawSession(null);
     quickDrawPreviewActiveRef.current = false;
@@ -2005,31 +2036,35 @@ export function useStudioSessionController() {
   }, [repeatShortcutPref.shortcut]);
 
   const repeatLastCommand = useCallback((): boolean => {
+    const locale = loadStudioLocale();
+    const tr = (k: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT(locale, k, vars);
     if (sketch) {
       if (!lastSketchAction) {
-        showRepeatFeedback('No previous sketch command', true);
+        showRepeatFeedback(tr('statusBar.repeatNoSketchCmd'), true);
         return false;
       }
       if (lastSketchAction.kind === 'sketch-tool') {
         selectSketchTool(lastSketchAction.tool);
-        showRepeatFeedback(lastSketchAction.label);
+        const toolKey = `ribbon.sketchTool.${lastSketchAction.tool === 'equation-curve' ? 'equationCurve' : lastSketchAction.tool}` as Parameters<typeof studioT>[1];
+        const localizedTool = studioT(locale, toolKey);
+        showRepeatFeedback(localizedTool && localizedTool !== toolKey ? localizedTool : lastSketchAction.label);
         return true;
       }
       toggleSketchConstruction();
-      showRepeatFeedback(lastSketchAction.label);
+      showRepeatFeedback(tr('ribbon.sketchTool.const'));
       return true;
     }
     if (!lastModelCommand) {
-      showRepeatFeedback('No previous command', true);
+      showRepeatFeedback(tr('statusBar.repeatNoCmd'), true);
       return false;
     }
     const cmd = findStudioCommandById(lastModelCommand.commandId);
     if (!cmd) {
-      showRepeatFeedback('Command unavailable', true);
+      showRepeatFeedback(tr('statusBar.repeatUnavailable'), true);
       return false;
     }
     const launched = start(cmd);
-    if (launched) showRepeatFeedback(cmd.label);
+    if (launched) showRepeatFeedback(localizedCommandTooltipLabel(cmd, tr));
     return launched;
   }, [sketch, lastSketchAction, lastModelCommand, selectSketchTool, toggleSketchConstruction, findStudioCommandById, start, showRepeatFeedback]);
   repeatLastCommandRef.current = repeatLastCommand;
@@ -2216,7 +2251,7 @@ export function useStudioSessionController() {
   const startInPlace = useCallback((owner: string) => startInPlaceRef.current(owner), []);
   const dockDockedRef = useRef(true);
   const doubleClickFaceEdit = (face: { body: number; face: number }) => {
-    if (variants.showing || inPlace) return;
+    if (variants.showing || inPlace || notice?.inputPick) return;
     const resolved = resolveFaceSourceFeature(face, bodies, doc, marker ?? undefined);
     if (!resolved) return;
     openHistoryFeatureAt(resolved.nodeIndex);
@@ -2258,7 +2293,10 @@ export function useStudioSessionController() {
     setPreviewBodies(null);
     if (autoLookAtSketchRef.current) viewport.current?.frameSketch(...launch.bounds, launch.sketch.plane);
   }, [discardFeatureDraft, setSketch, setPreviewBodies, setToast]);
-  const cancelSketchPlanePick = useCallback(() => setPendingSketchPlanePick(false), []);
+  const cancelSketchPlanePick = useCallback(() => {
+    pendingAfterSketchCommandRef.current = null;
+    setPendingSketchPlanePick(false);
+  }, []);
   const pickSketchPlaneFace = useCallback((face: { body: number; face: number }) => {
     if (!pendingSketchPlanePick) return false;
     const launch = prepareSketchLaunch({
@@ -2575,6 +2613,10 @@ export function useStudioSessionController() {
     const pending = notice?.inputPick;
     if (!pending) {
       armedPickNoticeRef.current = null;
+      if (autoBodyPickFilterRef.current) {
+        autoBodyPickFilterRef.current = false;
+        setPickFilter('all');
+      }
       return;
     }
     if (armedPickNoticeRef.current?.notice !== notice) {
@@ -2599,6 +2641,10 @@ export function useStudioSessionController() {
       return;
     }
     armedPickNoticeRef.current = null;
+    if (autoBodyPickFilterRef.current) {
+      autoBodyPickFilterRef.current = false;
+      setPickFilter('all');
+    }
     startRef.current(pending);
   }, [notice, selection, ctx, active, sketch, busy, fresh, modelUnavailable, variants.showing, setToast]);
   const selectManufactureTab = useCallback((nextTab: ManufactureTab) => {
@@ -5091,25 +5137,25 @@ export function useStudioSessionController() {
       return;
     }
     const launched = startRef.current(pending.cmd, pending.initial);
+    const locale = loadStudioLocale();
+    const pendingCmdLabel = localizedCommandTooltipLabel(pending.cmd, (k, vars) => studioT(locale, k, vars));
     if (pending.empty) {
-      const locale = loadStudioLocale();
       setToast({
         title: studioT(locale, 'sessionToast.emptySketchDiscardedTitle'),
-        hint: studioT(locale, launched ? 'sessionToast.cmdStartedHint' : 'sessionToast.cmdNotStartedNoProfileHint', { label: pending.cmd.label }),
+        hint: studioT(locale, launched ? 'sessionToast.cmdStartedHint' : 'sessionToast.cmdNotStartedNoProfileHint', { label: pendingCmdLabel }),
         detail: '',
       });
       return;
     }
     if (pending.sketchIndex !== undefined) {
       const idx = pending.sketchIndex;
-      const locale = loadStudioLocale();
       setToast({
         title: launched
-          ? studioT(locale, 'sessionToast.sketchAutoFinishedWithCmd', { index: idx + 1, label: pending.cmd.label })
+          ? studioT(locale, 'sessionToast.sketchAutoFinishedWithCmd', { index: idx + 1, label: pendingCmdLabel })
           : studioT(locale, 'sessionToast.sketchAutoFinished', { index: idx + 1 }),
         hint: launched
           ? studioT(locale, 'sessionToast.sketchAutoFinishedHint')
-          : studioT(locale, 'sessionToast.sketchNeedsMoreHint', { label: pending.cmd.label }),
+          : studioT(locale, 'sessionToast.sketchNeedsMoreHint', { label: pendingCmdLabel }),
         detail: '',
         action: {
           label: studioT(locale, 'sessionToast.editSketchAction'),

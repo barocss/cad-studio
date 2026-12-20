@@ -779,8 +779,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         }).map(step => {
           const endFace = step.label === 'End face' && isExtrudeToFace(active.cmd.id, active.values);
           const guideStep = active.cmd.id === 'loft' && step.label === 'Guides';
+          const isAxisStep = step.label === 'Axis' || step.label === t('revolve.step.axis');
           const requiresPreview = guideStep || endFace || (step.label === 'Move' && (active.cmd.id === 'offset-face' || active.cmd.id === 'offset-face-edit')) || (step.label === 'Reference plane' && isReferencePlaneEdit(active.cmd.id, active.values))
-            || (step.label === 'Axis' && replacingAxis);
+            || (isAxisStep && (replacingAxis || pickingRevolveAxis));
           const pathError = step.label === 'Faces' ? faceSelectionFeedback?.text : step.label === 'Path' ? pathFeedback : step.label === 'Reference plane' ? planePickFeedback : undefined;
           const done = step.done && !(pathError && step.label !== 'Faces') && (!requiresPreview || preview === 'ok');
           const rawStepText = pathError ?? (guideStep && step.done && preview !== 'ok' ? preview === 'error' ? 'Guide geometry was not accepted. Review the error below.' : 'Validating guide geometry…' : step.text);
@@ -881,7 +882,42 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           {HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint] ? t(HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint]) : (translateHudExtraGuidanceHint(locale, selectionGuidance.hint) ?? selectionGuidance.hint)}
         </InspectorCallout>
       ) : (
-        preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) && <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onApplyOverflowRepair={onApplyOverflowRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />
+        preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) ? (
+          <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onApplyOverflowRepair={onApplyOverflowRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />
+        ) : applyShownBlocked && !clampedPreview && !domainGuards.domainErrorSummary ? (
+          <InspectorCallout
+            tone={preview === 'error' ? 'warning' : 'info'}
+            data-hud-apply-blocked-reason={
+              pickingRevolveAxis || replacingAxis
+                ? 'pick-axis'
+                : pickingMirrorPlane
+                  ? 'pick-plane'
+                  : zeroNeutral
+                    ? 'zero-delta'
+                    : hasVisibleExprError || hasExprDraft
+                      ? 'expr-draft'
+                      : preview === 'busy'
+                        ? 'evaluating'
+                        : preview === 'input'
+                          ? 'awaiting-input'
+                          : 'blocked'
+            }
+          >
+            {pickingRevolveAxis || replacingAxis
+              ? t('hud.revolve.pickingHint')
+              : pickingMirrorPlane
+                ? t('hud.mirror.pickPlane')
+                : zeroNeutral
+                  ? t('hud.applyBlockedZeroDelta')
+                  : hasVisibleExprError || hasExprDraft
+                    ? t('hud.applyBlockedExprDraft')
+                    : preview === 'busy'
+                      ? t('hud.applyBlockedEvaluating')
+                      : preview === 'input'
+                        ? t('hud.applyBlockedAwaitingInput')
+                        : (view.error?.hint || t('hud.applyBlockedCheckInputs'))}
+          </InspectorCallout>
+        ) : null
       )}
       </div>
       <div className="hud-actions" data-inspector-drawer-footer="true">

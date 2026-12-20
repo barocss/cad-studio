@@ -1,6 +1,9 @@
 // Inline floating AI Drawing Copilot bar at the top of .dw-canvas: Auto-Dim, Fix Issues, AI GD&T & Review.
 import { Icon } from '../atoms';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
+import { loadStudioLocale, t as studioT, type StudioMessageKey } from '../../i18n/studioI18n';
+
+type TranslateFn = (key: StudioMessageKey, params?: Record<string, string | number>) => string;
 
 export interface DrawingAiContext {
   sheetName: string;
@@ -51,9 +54,10 @@ export interface DrawingAiCopilotBarProps {
   onAutoDimension(): void;
   onFixIssues(): void;
   onAskDrawingAi?(prompt: string): void;
+  t?: TranslateFn;
 }
 
-export function DrawingAiCopilotBar({
+export function DrawingAiCopilotBarView({
   context,
   canAutoDimension,
   canFixIssues,
@@ -62,10 +66,12 @@ export function DrawingAiCopilotBar({
   onAutoDimension,
   onFixIssues,
   onAskDrawingAi,
+  t: tProp,
 }: DrawingAiCopilotBarProps) {
-  const t = useStudioT();
+  const fallbackLocale = loadStudioLocale();
+  const t: TranslateFn = tProp ?? ((key, params) => studioT(fallbackLocale, key, params));
   const clean = issueCount === 0;
-  const issueWord = issueCount === 1 ? 'Issue' : 'Issues';
+  const issueWord = issueCount === 1 ? t('drawing.aiBar.issueSingular') : t('drawing.aiBar.issuePlural');
 
   return (
     <div className="card dw-ai-bar" role="toolbar" aria-label="AI Drawing actions">
@@ -77,11 +83,11 @@ export function DrawingAiCopilotBar({
           data-ai-tier="primary"
           disabled={busy || !canAutoDimension}
           aria-label="Auto-Dim"
-          data-tip="Auto-Dim"
+          data-tip={t('drawing.aiBar.autoDim')}
           data-tip-desc={
             canAutoDimension
-              ? 'Automatically lay out views and place key dimensions while keeping your authored controls'
-              : 'Auto-Dim requires a current part-scope drawing with projected views'
+              ? t('drawing.aiBar.autoDimDesc')
+              : t('drawing.aiBar.autoDimDisabledDesc')
           }
           onClick={() => {
             if (canAutoDimension) onAutoDimension();
@@ -98,8 +104,8 @@ export function DrawingAiCopilotBar({
             data-ai-tier="secondary"
             disabled={busy}
             aria-label="Ask AI for layout & dimensioning"
-            data-tip="Ask AI to lay out & dimension"
-            data-tip-desc="Open Drawing AI Copilot to review layout and suggest dimensions"
+            data-tip={t('drawing.aiBar.askAiLayoutTip')}
+            data-tip-desc={t('drawing.aiBar.askAiLayoutDesc')}
             onClick={() => onAskDrawingAi(buildDrawingAutoDimPrompt(context))}
           >
             <Icon name="lightbulb" small />
@@ -118,10 +124,10 @@ export function DrawingAiCopilotBar({
             data-ai-action="fix-issues"
             disabled
             aria-label="0 drawing issues"
-            data-tip="No drawing issues"
+            data-tip={t('drawing.aiBar.noIssuesTip')}
           >
             <Icon name="check_circle" small />
-            <span>✓ 0 Issues</span>
+            <span>{t('drawing.aiBar.zeroIssues')}</span>
           </button>
         ) : canFixIssues ? (
           <>
@@ -132,12 +138,12 @@ export function DrawingAiCopilotBar({
               data-ai-tier="primary"
               disabled={busy}
               aria-label={`Fix ${issueCount} ${issueWord}`}
-              data-tip={`Fix ${issueCount} ${issueWord}`}
-              data-tip-desc="Apply available automated fixes to the drawing"
+              data-tip={`${t('drawing.aiBar.fixVerb')} ${issueCount} ${issueWord}`}
+              data-tip-desc={t('drawing.aiBar.fixIssuesDesc')}
               onClick={onFixIssues}
             >
               <Icon name="healing" small />
-              <span>Fix</span>
+              <span>{t('drawing.aiBar.fixVerb')}</span>
               <span className="dw-ai-badge">{issueCount}</span>
               <span>{issueWord}</span>
             </button>
@@ -149,12 +155,12 @@ export function DrawingAiCopilotBar({
                 data-ai-tier="secondary"
                 disabled={busy}
                 aria-label="Ask AI to fix issues"
-                data-tip="Ask AI to fix"
-                data-tip-desc="Send open drawing issues to AI Copilot for guided repair"
+                data-tip={t('drawing.aiBar.askAiToFix')}
+                data-tip-desc={t('drawing.aiBar.askAiFixDesc')}
                 onClick={() => onAskDrawingAi(buildDrawingFixIssuesPrompt(context))}
               >
                 <Icon name="chat" small />
-                <span>Ask AI</span>
+                <span>{t('drawing.aiBar.askAiShort')}</span>
               </button>
             )}
           </>
@@ -165,12 +171,12 @@ export function DrawingAiCopilotBar({
             data-ai-action="ask-ai-fix"
             disabled={busy || !onAskDrawingAi}
             aria-label={`Ask AI to fix ${issueCount} ${issueWord}`}
-            data-tip="Ask AI to fix"
-            data-tip-desc="Remaining issues need manual or AI-assisted fixes"
+            data-tip={t('drawing.aiBar.askAiToFix')}
+            data-tip-desc={t('drawing.aiBar.manualFixDesc')}
             onClick={() => onAskDrawingAi?.(buildDrawingFixIssuesPrompt(context))}
           >
             <Icon name="warning" small />
-            <span>Ask AI to fix</span>
+            <span>{t('drawing.aiBar.askAiToFix')}</span>
             <span className="dw-ai-badge">{issueCount}</span>
           </button>
         )}
@@ -185,13 +191,18 @@ export function DrawingAiCopilotBar({
         data-ai-tier="secondary"
         disabled={busy || !onAskDrawingAi}
         aria-label="AI GD&T & Review"
-        data-tip="AI GD&T & Review"
-        data-tip-desc="Open Drawing AI Copilot to review datums, GD&T callouts, and tolerances"
+        data-tip={t('drawing.aiBar.gdtReview')}
+        data-tip-desc={t('drawing.aiBar.gdtReviewDesc')}
         onClick={() => onAskDrawingAi?.(buildDrawingGdtReviewPrompt(context))}
       >
         <Icon name="chat" small />
-        <span>AI GD&amp;T &amp; Review</span>
+        <span>{t('drawing.aiBar.gdtReview')}</span>
       </button>
     </div>
   );
+}
+
+export function DrawingAiCopilotBar(props: DrawingAiCopilotBarProps) {
+  const t = useStudioT();
+  return <DrawingAiCopilotBarView {...props} t={t} />;
 }

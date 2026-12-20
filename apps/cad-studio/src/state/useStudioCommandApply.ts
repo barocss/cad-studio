@@ -284,11 +284,11 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
       setBodies(seededPreview); claimBodies.current = true;
       if ((wasEmpty || addedBodyCreated || addedOutputBody) && onFirstBodyCreated) {
         fittedNewBody = true;
-        requestAnimationFrame(() => onFirstBodyCreated());
+        requestAnimationFrame(() => requestAnimationFrame(() => onFirstBodyCreated()));
       }
     }
     if (!fittedNewBody && addedOutputBody && onFirstBodyCreated) {
-      requestAnimationFrame(() => onFirstBodyCreated());
+      requestAnimationFrame(() => requestAnimationFrame(() => onFirstBodyCreated()));
     }
     holeCloseFocus(active);
     setActive(null); setPreviewBodies(null); setPreviewInstances?.(null); setSketch(null);

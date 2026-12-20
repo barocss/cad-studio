@@ -67,7 +67,7 @@ interface StudioCommandLaunch {
     notice(message: StudioNotice): void;
     clearInputNotice(cmd: Command): void;
     clearActiveCommand?(): void;
-    onStartSketch?(): void;
+    onStartSketch?(resumeCommand?: Command): void;
     onOpenLibrary?(): void;
     onLoadStarterCatalog?(kind: StarterCatalogKind, retryCommand: Command): void;
     onStartCommandId?(commandId: string): void;
@@ -107,7 +107,7 @@ interface StudioCommandLaunch {
 export function preferredPickFilterForPrereq(
   prereq: Pick<CommandPrereq, 'kind' | 'action' | 'pill'>,
   rawReason: string,
-): 'all' | 'face' | 'edge' | null {
+): 'all' | 'face' | 'edge' | 'body' | null {
   const needsSketchProfile = prereq.kind === 'sketch'
     || prereq.kind === 'sketch-or-face'
     || /\bsketch(?:es)?\b|\bprofile(?:s)?\b|스케치|프로파일/i.test(rawReason);
@@ -131,11 +131,16 @@ export function preferredPickFilterForPrereq(
   }
   if (
     prereq.kind === 'surface'
-    || prereq.kind === 'body'
-    || prereq.kind === 'bodies'
-    || /\bsurfaces?\b|\bsheets?\b|\bbod(?:y|ies)\b|곡면|시트|바디/i.test(rawReason)
+    || /\bsurfaces?\b|\bsheets?\b|곡면|시트/i.test(rawReason)
   ) {
     return 'all';
+  }
+  if (
+    prereq.kind === 'body'
+    || prereq.kind === 'bodies'
+    || /\bbod(?:y|ies)\b|바디/i.test(rawReason)
+  ) {
+    return 'body';
   }
   return null;
 }
@@ -302,8 +307,7 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
   }
   if (cmd.id === SKETCH_AT_MIDPOINT.id || cmd.id === PROJECT_TO_SKETCH.id) {
     view.closePalette();
-    launchDerivedSketch(cmd.id === SKETCH_AT_MIDPOINT.id ? 'midpoint' : 'projection', { ctx, doc, evaluated }, entry.derived(request));
-    return true;
+    return launchDerivedSketch(cmd.id === SKETCH_AT_MIDPOINT.id ? 'midpoint' : 'projection', { ctx, doc, evaluated }, entry.derived(request));
   }
   if ((cmd.build || cmd.action === 'sketch' || cmd.action === 'cage' || cmd.action === 'assembly-cut' || cmd.id === SKETCH3D_COMMAND.id)
     && !owner.canChangeDocument()) return false;
@@ -339,7 +343,7 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
         : starter && view.onStartCommandId
           ? { label: starter.label, run: () => view.onStartCommandId!(starter.commandId) }
           : prereq.action === 'sketch' && view.onStartSketch
-            ? { label: studioT(locale, 'prereq.action.startSketch'), run: view.onStartSketch }
+            ? { label: studioT(locale, 'prereq.action.startSketch'), run: () => view.onStartSketch!(cmd) }
             : undefined;
     const hint = prereq.action === 'library' && catalogKind && view.onLoadStarterCatalog
       ? `${prereq.reason} ${studioT(locale, 'prereq.hint.library')}`

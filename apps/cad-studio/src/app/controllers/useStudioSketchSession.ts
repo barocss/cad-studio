@@ -56,6 +56,9 @@ export interface UseStudioSketchSessionParams {
   setToast: Dispatch<SetStateAction<StudioNotice | null>>;
   onAutoEnterPathEdit?: (shapeIndex: number) => void;
   onFinishEmbeddedSweep?: (sketch: SketchState) => boolean;
+  transformFinishOptions?: (
+    options: Parameters<ReturnType<typeof useSketchActions>['finishSketch']>[0],
+  ) => Parameters<ReturnType<typeof useSketchActions>['finishSketch']>[0];
 }
 
 /**
@@ -68,6 +71,7 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
     sketch, setSketch, sketchGeneration, acceptanceScope, constraintInspection, referenceProblems,
     engine, nextRevision, viewport, autoLookAtSketch = true, canChangeDocument, commit, commitDirect,
     setSelection, setEditNode, setActive, setPreviewBodies, setToast, onAutoEnterPathEdit, onFinishEmbeddedSweep,
+    transformFinishOptions,
   } = params;
 
   const autoScaleSketchOnFirstDimension = useSketchFirstDimAutoScale();
@@ -129,7 +133,7 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
   const finishSketch = (options?: Parameters<typeof sketchActions.finishSketch>[0]) => {
     if (circleChord.input.read(sketch)) return;
     clearConstraintInspection(constraintInspection, sketch);
-    sketchActions.finishSketch(options);
+    sketchActions.finishSketch(transformFinishOptions ? transformFinishOptions(options) : options);
   };
 
   const activeInspectedConstraintId = (): string | null => {
