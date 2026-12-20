@@ -5,6 +5,7 @@ const OK = { ok: true } as const;
 
 export type WorkspacePaletteSubAction =
   | 'open-workspace'
+  | 'open-parameters'
   | 'drawing-dimension'
   | 'drawing-bom'
   | 'manufacture-toolpath'
@@ -139,6 +140,15 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     hint: 'Open the Assembly Bill of Materials (BOM) tab to inspect part quantities and properties',
     available: () => OK,
   },
+  {
+    id: 'open-parameters',
+    label: 'Parameters & Equations',
+    icon: 'tune',
+    group: 'inspect',
+    keywords: 'parameters equations variables formulas sliders expressions driven dimensions 파라미터 변수 수식 슬라이더 치수 매개변수',
+    hint: 'Open the Parameters & Equations panel to edit named variables, formulas, and sliders',
+    available: () => OK,
+  },
 ]);
 
 const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.freeze({
@@ -155,6 +165,7 @@ const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.fr
   'render-material-lighting': { workspace: 'Render', subAction: 'render-lighting' },
   'workspace-open-assemble': { workspace: 'Assemble', subAction: 'open-workspace' },
   'assembly-bom': { workspace: 'Assemble', subAction: 'assembly-bom' },
+  'open-parameters': { workspace: 'Design', subAction: 'open-parameters' },
 });
 
 export function resolveWorkspacePaletteTarget(commandId: string): WorkspacePaletteTarget | null {

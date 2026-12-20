@@ -195,7 +195,7 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
       // Resolve the picks against the accepted topology before installing the preview's new indices.
       const acceptedBodies = bodies;
       if (!clearSelection) {
-        if ((active.cmd.id === 'align' || active.cmd.id === 'distribute' || active.cmd.id === 'center-between-faces' || active.cmd.id === 'snap-move') && next.nodes.length > active.ctx.doc.nodes.length) {
+        if ((active.cmd.id === 'move' || active.cmd.id === 'rotate' || active.cmd.id === 'align' || active.cmd.id === 'distribute' || active.cmd.id === 'center-between-faces' || active.cmd.id === 'snap-move') && next.nodes.length > active.ctx.doc.nodes.length) {
           const translatedKeys = new Map<string, string>();
           const resolveOrigin = (key: string) => {
             for (const [origin, current] of translatedKeys) {
@@ -234,7 +234,53 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
       const existingBodyKeys = new Set(acceptedBodies.map(b => b.key));
       const addedBodyCreated = acceptedPreview.some(b => !existingBodyKeys.has(b.key));
       const wasEmpty = acceptedBodies.length === 0 && acceptedPreview.length > 0;
-      const seededPreview = acceptedPreview.map(b => (b.volume === null && b.massRef === undefined ? { ...b, massRef: -1 } : b));
+      const rigidOriginByNewKey = new Map<string, { readonly origin: BodyResult; readonly translateOffset?: readonly [number, number, number] }>();
+      if (next.nodes.length > active.ctx.doc.nodes.length) {
+        const oldByKey = new Map(acceptedBodies.map(b => [b.key, b]));
+        for (let index = active.ctx.doc.nodes.length; index < next.nodes.length; index++) {
+          const node = next.nodes[index];
+          if (node?.kind === 'translate' || node?.kind === 'rotate' || node?.kind === 'align') {
+            const parentKey = bodyKey(node.parent, next.nodes);
+            const prior = rigidOriginByNewKey.get(parentKey)?.origin ?? oldByKey.get(parentKey);
+            if (prior && prior.volume !== null && prior.mass !== null) {
+              const nextKey = bodyKey({ node: index, side: 'solid' }, next.nodes);
+              const rawOffset = node.kind === 'translate' ? node.offset : undefined;
+              const numericOffset: readonly [number, number, number] | undefined =
+                rawOffset && typeof rawOffset[0] === 'number' && typeof rawOffset[1] === 'number' && typeof rawOffset[2] === 'number'
+                  ? [rawOffset[0], rawOffset[1], rawOffset[2]]
+                  : undefined;
+              rigidOriginByNewKey.set(nextKey, {
+                origin: prior,
+                translateOffset: numericOffset,
+              });
+            }
+          }
+        }
+      }
+      const seededPreview = acceptedPreview.map(b => {
+        if (b.volume !== null || b.massRef !== undefined) return b;
+        const rigid = rigidOriginByNewKey.get(b.key);
+        if (rigid) {
+          const nextCentroid =
+            rigid.origin.centroid && rigid.translateOffset
+              ? ([
+                  rigid.origin.centroid[0] + rigid.translateOffset[0],
+                  rigid.origin.centroid[1] + rigid.translateOffset[1],
+                  rigid.origin.centroid[2] + rigid.translateOffset[2],
+                ] as [number, number, number])
+              : undefined;
+          return {
+            ...b,
+            volume: rigid.origin.volume,
+            mass: rigid.origin.mass,
+            ...(rigid.origin.area !== undefined ? { area: rigid.origin.area, areaBasis: rigid.origin.areaBasis } : {}),
+            ...(rigid.origin.massMethod !== undefined ? { massMethod: rigid.origin.massMethod } : {}),
+            ...(rigid.origin.volumeBasis !== undefined ? { volumeBasis: rigid.origin.volumeBasis } : {}),
+            ...(nextCentroid ? { centroid: nextCentroid } : {}),
+          };
+        }
+        return { ...b, massRef: -1 };
+      });
       setBodies(seededPreview); claimBodies.current = true;
       if ((wasEmpty || addedBodyCreated || addedOutputBody) && onFirstBodyCreated) {
         fittedNewBody = true;

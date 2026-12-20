@@ -52,17 +52,20 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   return false;
 }
 
-function defaultProjectName(doc: StudioDoc, suggestedName?: string): string {
+import { useStudioT } from '../i18n/StudioLocaleContext';
+
+function defaultProjectName(doc: StudioDoc, suggestedName?: string, fallbackLabel = 'Bracket-01'): string {
   const fromProp = suggestedName?.replace(/\.bcad$/i, '').trim();
   if (fromProp) return fromProp;
   const firstBodyName = doc.bodies
     ? Object.values(doc.bodies).find(entry => typeof entry?.name === 'string' && entry.name.trim())?.name?.trim()
     : undefined;
   if (firstBodyName) return firstBodyName;
-  return 'Untitled CAD Part';
+  return fallbackLabel;
 }
 
 export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorkspaceSectionProps) {
+  const t = useStudioT();
   const [settings, setSettings] = useState<CloudWorkspaceSettings>(() =>
     loadCloudWorkspaceSettings(ENV_CLOUD_BASE_URL),
   );
@@ -75,7 +78,8 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
   const [activeProject, setActiveProject] = useState<CloudProject | null>(null);
   const [revisions, setRevisions] = useState<readonly CloudRevisionSummary[]>([]);
 
-  const [projectName, setProjectName] = useState(() => defaultProjectName(doc, suggestedName));
+  const [projectName, setProjectName] = useState(() => defaultProjectName(doc, suggestedName, t('bom.untitledDoc')));
+  const [projectNameEdited, setProjectNameEdited] = useState(false);
   const [revisionMessage, setRevisionMessage] = useState('');
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
@@ -85,10 +89,10 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!activeProject && !projectName.trim()) {
-      setProjectName(defaultProjectName(doc, suggestedName));
+    if (!activeProject && (!projectNameEdited || !projectName.trim())) {
+      setProjectName(defaultProjectName(doc, suggestedName, t('bom.untitledDoc')));
     }
-  }, [activeProject, doc, projectName, suggestedName]);
+  }, [activeProject, doc, projectName, projectNameEdited, suggestedName, t]);
 
   const client = useMemo(() => {
     try {
@@ -257,7 +261,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
 
   const isBusy = busyAction !== null;
   const endpointLabel = settings.baseUrl === DEFAULT_CLOUD_API_BASE_URL
-    ? 'api.barocss.com'
+    ? t('versions.cloud.officialEndpoint')
     : settings.baseUrl.replace(/^https?:\/\//i, '');
 
   return (
@@ -274,7 +278,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
             BaroCSS Cloud
           </div>
           <div className="truncate font-mono text-[9px] text-muted-foreground" title={settings.baseUrl}>
-            {endpointLabel}{settings.apiKey ? ' · key set' : ''}
+            {endpointLabel}{settings.apiKey ? ` · ${t('versions.cloud.keySet')}` : ''}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
@@ -286,7 +290,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
             aria-expanded={settingsOpen}
             onClick={() => setSettingsOpen(open => !open)}
           >
-            Settings
+            {t('versions.cloud.settingsBtn')}
           </Button>
           <Button
             type="button"
@@ -296,7 +300,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
             disabled={isBusy}
             onClick={() => void refreshProjects()}
           >
-            {busyAction === 'list' ? '…' : 'Sync'}
+            {busyAction === 'list' ? '…' : t('versions.cloud.syncBtn')}
           </Button>
         </div>
       </div>
@@ -356,14 +360,17 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
         >
           <TextInput
             aria-label="Cloud project name"
-            placeholder="Project name"
+            placeholder={t('versions.cloud.projectNamePlaceholder')}
             value={projectName}
-            onChange={event => setProjectName(event.target.value)}
+            onChange={event => {
+              setProjectNameEdited(true);
+              setProjectName(event.target.value);
+            }}
             onKeyDown={stop}
           />
           <TextInput
             aria-label="Cloud revision message"
-            placeholder="Revision message (optional)"
+            placeholder={t('versions.cloud.revisionMsgPlaceholder')}
             value={revisionMessage}
             onChange={event => setRevisionMessage(event.target.value)}
             onKeyDown={stop}
@@ -376,7 +383,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
             disabled={isBusy}
             aria-label="Save to Cloud"
           >
-            {busyAction === 'create' ? 'Saving…' : 'Save to Cloud'}
+            {busyAction === 'create' ? t('versions.cloud.savingBtn') : t('versions.cloud.saveBtn')}
           </Button>
         </form>
       ) : (

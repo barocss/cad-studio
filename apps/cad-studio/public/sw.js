@@ -6,8 +6,8 @@
 const LEGACY_CACHE_PREFIX = 'barocss-cad-studio-offline-';
 const CACHE_PREFIX = 'barocss-cad-studio-offline-v4-';
 const FALLBACK_CACHE_NAME = `${CACHE_PREFIX}shell-v4`;
-/** Keep active + up to 2 prior deploy caches so open tabs never hit 503 on hashed chunks mid-session (#478, #482). */
-const MAX_RETAINED_DEPLOY_CACHES = 3;
+/** Keep active + up to 7 prior deploy caches so open tabs never hit 503 on hashed chunks mid-session (#478, #482, #985). */
+const MAX_RETAINED_DEPLOY_CACHES = 8;
 const CORE_SHELL_URLS = [
   './',
   './index.html',

@@ -15,7 +15,7 @@ const INITIAL_STATE: StudioErrorBoundaryState = { error: null };
 const STALE_CHUNK_RELOAD_KEY = 'barocss:vite-preload-reload-ts';
 const STALE_CHUNK_COOLDOWN_MS = 30_000;
 const OFFLINE_CACHE_PREFIX = 'barocss-cad-studio-offline-';
-const STALE_CHUNK_ERROR_RE = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk .* failed|ChunkLoadError|Unable to preload CSS|Cannot read properties of undefined \(reading '(?:default|[A-Z][A-Za-z0-9_$]*)'\)/;
+const STALE_CHUNK_ERROR_RE = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk .* failed|ChunkLoadError|Unable to preload CSS|Cannot read properties of undefined \(reading 'default'\)/;
 
 /**
  * Persisted transient panel keys cleared on ErrorBoundary recovery so a crashing

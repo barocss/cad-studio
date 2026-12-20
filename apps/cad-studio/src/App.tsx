@@ -1751,6 +1751,8 @@ function StudioShell() {
                 setRebuildOpen,
                 variantsOpen,
                 setVariantsOpen,
+                parametersOpen: browserOpen && leftPanelTab === 'specs',
+                onToggleParameters: () => openLeftTab('specs'),
               }}
               domainPacks={{
                 active: activeDomainPacks,

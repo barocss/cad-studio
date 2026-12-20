@@ -320,6 +320,8 @@
   "ribbon.surfaceDraft": "Draft Angle",
   "ribbon.surfaceDraftDesc": "Mold pull-direction draft angle check",
   "ribbon.partPanelsSection": "Part Panels",
+  "ribbon.parametersTip": "Parameters",
+  "ribbon.parametersDesc": "Edit named variables, formulas, expressions, and live parameter sliders",
   "ribbon.moreCurvesTip": "More curves",
   "ribbon.moreCurvesDesc": "Ellipse, Spline, Bézier, Equation curve, Text & Band",
   "ribbon.advancedCurvesSection": "Advanced Curves",
@@ -730,5 +732,6 @@
   "tooltip.openRender": "Switch to the studio lighting, PBR material, and path-traced rendering workspace.",
   "tooltip.renderMaterialLighting": "Configure PBR materials, HDRI studio lighting, and camera framing.",
   "tooltip.openAssemble": "Switch to the multi-part assembly, mate solver, interference, and BOM workspace.",
-  "tooltip.assemblyBom": "Inspect indented or flat assembly Bill of Materials quantities and mass rollup."
+  "tooltip.assemblyBom": "Inspect indented or flat assembly Bill of Materials quantities and mass rollup.",
+  "tooltip.openParameters": "Open the Parameters & Equations panel to edit named variables, formulas, and live sliders."
 }

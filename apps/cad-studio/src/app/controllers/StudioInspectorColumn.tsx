@@ -649,11 +649,16 @@ export function StudioInspectorColumn({
             doc={doc}
             documentSession={docGeneration}
             customPrinters={customPrinters}
+            workspace={c.workspace}
             onCommit={next => commit(next)}
             onFitTableCommit={next => { void commitFitTables(next); }}
             onClose={() => setLibraryOpen(false)}
             onError={(title, hint) => setToast({ title, hint, detail: '' })}
             onQuote={() => { void modelExports.exportQuote(); }}
+            onOpenMate={() => {
+              setLibraryOpen(false);
+              c.assembly.start();
+            }}
           />
         )}
 

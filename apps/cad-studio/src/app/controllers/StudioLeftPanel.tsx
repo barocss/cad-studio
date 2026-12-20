@@ -389,6 +389,7 @@ export function StudioLeftPanel({
             onToggleEditDiff={editChangeDiff.setEnabled}
             drivenValues={drivenState.values}
             drivenStale={busy}
+            promotedVariables={c.promotedVariables}
             highlightedUsage={highlightedUsage}
             highlightedReaders={highlightedReaders}
             onSelectUsage={selectParameterUsage}
@@ -421,6 +422,7 @@ export function StudioLeftPanel({
               project={project}
               projectOpenFocus={{ remember: workspaceModeExit.rememberFocus, take: workspaceModeExit.takeFocus }}
               doc={doc}
+              fileName={c.fileName}
               onMakeVersion={makeVersion}
               comparing={compareBase}
               onCompare={setCompareBase}

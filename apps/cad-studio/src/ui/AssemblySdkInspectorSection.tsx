@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
+  buildAndSolveStudioSdkAssembly,
   buildStudioInstanceWorldMatrices,
   classifyAssemblyPairUi,
   EMPTY_SDK_CLEARANCE,
@@ -87,10 +88,8 @@ export function AssemblySdkInspectorSection({
     [doc, bodies, name, baseInstanceWorldMatrices],
   );
 
-  const workerWorldMatrices = useMemo(
-    () => buildStudioInstanceWorldMatrices(doc, jointFk, baseFastReport?.solved.transforms),
-    [doc, jointFk, baseFastReport],
-  );
+  // Always evaluate pairwise clash/clearance at Studio's authoritative viewport world matrices (placementOf(inst) + jointFk, #882).
+  const workerWorldMatrices = baseInstanceWorldMatrices;
 
   // Fast main-thread solver + BOM + exploded transforms (<15 ms, 0 blocking clash work on mount or slider drag, #1088).
   const fastReport = useMemo(
@@ -110,11 +109,15 @@ export function AssemblySdkInspectorSection({
     if (typeof Worker !== 'undefined' || !baseFastReport || baseFastReport.bom.totalPartCount > 12) {
       return null;
     }
-    return evaluateStudioSdkAssemblyClash(baseFastReport.solved, {
+    const locked = buildAndSolveStudioSdkAssembly(doc, bodies, name || 'Studio Assembly', {
+      instanceWorldMatrices: baseInstanceWorldMatrices,
+      lockToWorldMatrices: true,
+    });
+    return evaluateStudioSdkAssemblyClash(locked?.solved ?? baseFastReport.solved, {
       computeExactVolume: true,
       ...(inferPressFit ? { inferPressFitMaxDepthMm: 0.05 } : {}),
     });
-  }, [baseFastReport, inferPressFit]);
+  }, [baseFastReport, doc, bodies, name, baseInstanceWorldMatrices, inferPressFit]);
 
   const [asyncClash, setAsyncClash] = useState<{
     readonly docRef: StudioDoc | null;
@@ -237,6 +240,10 @@ export function AssemblySdkInspectorSection({
   if (!report) return null;
 
   const { interference, clearance, bom, exploded } = report;
+  const partDisplayName = (partId: string): string => {
+    const body = report.solved.resolvedBodies.find(b => b.id === partId);
+    return body?.name?.trim() || partId;
+  };
   const activePairs = filterDistinctActiveInterferencePairs(interference.pairs);
   const pairSummary = summarizeDistinctInterferencePairs(activePairs);
   const selectedClashPair = selectedClashKey
@@ -396,7 +403,7 @@ export function AssemblySdkInspectorSection({
                 className="flex h-auto w-full flex-col items-stretch gap-0.5 px-2 py-1 text-left font-mono text-[10px]"
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="truncate font-semibold text-foreground">{pair.idA} ∩ {pair.idB}</span>
+                  <span className="truncate font-semibold text-foreground">{partDisplayName(pair.idA)} ∩ {partDisplayName(pair.idB)}</span>
                   <Badge
                     variant={cls.tone === 'danger' ? 'destructive' : cls.tone === 'ok' ? 'secondary' : 'outline'}
                     className="font-mono text-[9px]"
@@ -420,7 +427,7 @@ export function AssemblySdkInspectorSection({
             >
               <div className="flex items-center justify-between gap-1">
                 <span className="font-semibold text-foreground">
-                  {t('assemble.interference.selectedTitle', { a: selectedClashPair.idA, b: selectedClashPair.idB })}
+                  {t('assemble.interference.selectedTitle', { a: partDisplayName(selectedClashPair.idA), b: partDisplayName(selectedClashPair.idB) })}
                 </span>
                 <Button
                   type="button"

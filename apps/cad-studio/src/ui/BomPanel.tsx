@@ -89,7 +89,15 @@ export function resolveBomDisplayItemName(
           }
         }
       }
-      const viewPart = ctx.viewParts?.find(vp => vp.id === partRef || vp.id === instId);
+      const rawBodyKey = partRef.includes(':') ? (partRef.split(':').pop() ?? partRef) : partRef;
+      const bodyLookName = ctx.doc.bodies?.[rawBodyKey]?.name;
+      if (typeof bodyLookName === 'string') {
+        const cleanedLook = unwrapBaseFeatureLabel(bodyLookName);
+        if (cleanedLook && !GENERIC_BOM_ITEM_RE.test(cleanedLook)) {
+          return { label: cleanedLook, isUnnamedFallback: false };
+        }
+      }
+      const viewPart = ctx.viewParts?.find(vp => vp.id === partRef || vp.id === instId || vp.id === rawBodyKey);
       if (viewPart?.name) {
         const cleaned = unwrapBaseFeatureLabel(viewPart.name);
         if (cleaned && !GENERIC_BOM_ITEM_RE.test(cleaned)) {
@@ -97,7 +105,11 @@ export function resolveBomDisplayItemName(
         }
       }
       const nodeMatch = (ctx.doc.nodes ?? []).find(
-        (n, idx) => (n as { id?: string }).id === partRef || `n${idx}` === partRef || `b${idx + 1}` === partRef,
+        (n, idx) =>
+          (n as { id?: string }).id === partRef ||
+          (n as { id?: string }).id === rawBodyKey ||
+          `n${idx}` === rawBodyKey ||
+          `b${idx}` === rawBodyKey,
       ) as { name?: string } | undefined;
       if (nodeMatch?.name) {
         const cleaned = unwrapBaseFeatureLabel(nodeMatch.name);
@@ -193,11 +205,16 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
   const itemCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const line of data?.bom.lines ?? []) {
-      const k = unwrapBaseFeatureLabel(line.item || '');
-      counts.set(k, (counts.get(k) ?? 0) + 1);
+      const baseResolved = resolveBomDisplayItemName(line, {
+        doc,
+        viewParts: data?.view.parts,
+        docName: name,
+        basePartLabel: t('bom.basePart'),
+      });
+      counts.set(baseResolved.label, (counts.get(baseResolved.label) ?? 0) + 1);
     }
     return counts;
-  }, [data]);
+  }, [data, doc, name, t]);
   const why = (parts: readonly string[]) => (data?.view.elements ?? []).filter(e => parts.includes(`${e.part}:${e.item}`)).flatMap(e => e.why).filter((w, i, a) => a.indexOf(w) === i).join('; ');
   const parentName = (path: string) => data?.view.parts.find(p => p.id === path)?.name ?? path;
   const choose = (parts: readonly string[], c: Choice) => {
@@ -237,16 +254,21 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
           const fastener = l.kind === 'fastener', element = (l.kind !== undefined && !fastener) || !!l.plate;
           const w = fastener ? (data.view.parts.find(p => p.id === l.parts[0])?.fastener?.why ?? []).join('; ') : l.kind !== undefined ? why(l.parts) : '';
           const row = [l.row, l.catalogue].filter(Boolean).join(' · ') || '—';
-          const rawKey = unwrapBaseFeatureLabel(l.item || '');
-          const dupIndex = seenPerKey.get(rawKey) ?? 0;
-          seenPerKey.set(rawKey, dupIndex + 1);
+          const baseResolved = resolveBomDisplayItemName(l, {
+            doc,
+            viewParts: data.view.parts,
+            docName: name,
+            basePartLabel: t('bom.basePart'),
+          });
+          const dupIndex = seenPerKey.get(baseResolved.label) ?? 0;
+          seenPerKey.set(baseResolved.label, dupIndex + 1);
           const resolvedItem = resolveBomDisplayItemName(l, {
             doc,
             viewParts: data.view.parts,
             docName: name,
             basePartLabel: t('bom.basePart'),
             duplicateIndex: dupIndex,
-            duplicateTotal: itemCounts.get(rawKey) ?? 1,
+            duplicateTotal: itemCounts.get(baseResolved.label) ?? 1,
           });
           const displayItem = resolvedItem.label;
           const cellTitle = [

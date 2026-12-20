@@ -67,6 +67,7 @@ interface ModelToolsProps {
     bomOpen: boolean; setBomOpen: Dispatch<SetStateAction<boolean>>;
     rebuildOpen: boolean; setRebuildOpen: Dispatch<SetStateAction<boolean>>;
     variantsOpen: boolean; setVariantsOpen: Dispatch<SetStateAction<boolean>>;
+    parametersOpen?: boolean; onToggleParameters?(): void;
   };
   domainPacks?: {
     active: ReadonlySet<DomainPackId>;
@@ -240,9 +241,11 @@ function SplitToolButton({
   );
 }
 
-function InspectButtons({ bomOpen, setBomOpen, rebuildOpen, setRebuildOpen, variantsOpen, setVariantsOpen, showDev }: ModelToolsProps['panels'] & { showDev: boolean }) {
+function InspectButtons({ bomOpen, setBomOpen, rebuildOpen, setRebuildOpen, variantsOpen, setVariantsOpen, parametersOpen, onToggleParameters, showDev }: ModelToolsProps['panels'] & { showDev: boolean }) {
   const t = useStudioT();
   return <>
+    {onToggleParameters && <ToolIconButton state={parametersOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label="Parameters" data-inspect-parameters="true" data-tip={t('ribbon.parametersTip')} data-tip-desc={t('ribbon.parametersDesc')}
+      onClick={onToggleParameters}><Icon name="tune" small /><span>{t('ribbon.parametersTip')}</span></ToolIconButton>}
     <ToolIconButton state={bomOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label="BOM" data-tip={t('ribbon.bomTip')} data-tip-desc={t('ribbon.bomDesc')}
       onClick={() => setBomOpen(v => !v)}><Icon name="cad-bom" small /><span>BOM</span></ToolIconButton>
     {showDev && <ToolIconButton state={rebuildOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label="Rebuild" data-tip={t('ribbon.rebuildTip')} data-tip-desc={t('ribbon.rebuildDesc')}
@@ -1710,6 +1713,8 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
                 setRebuildOpen={v => { setOpenMenu(null); panels.setRebuildOpen(v); }}
                 variantsOpen={panels.variantsOpen}
                 setVariantsOpen={v => { setOpenMenu(null); panels.setVariantsOpen(v); }}
+                parametersOpen={panels.parametersOpen}
+                onToggleParameters={panels.onToggleParameters ? () => { setOpenMenu(null); panels.onToggleParameters?.(); } : undefined}
                 showDev
               />
             </RibbonFlyoutPortal>

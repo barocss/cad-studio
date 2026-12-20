@@ -986,7 +986,7 @@
   max-width: min(296px, max(160px, calc(100% - 604px)));
 }
 
-@media (max-width: 1260px) {
+@media (max-width: 1360px) {
   .studio.ia-3panel:not(.sketching-ui3) .corner-left {
     bottom: calc(92px + var(--history-height, 0px));
     max-width: calc(100% - var(--strip-w, 0px) - var(--dock-strip-w, 0px) - 28px);

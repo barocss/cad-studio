@@ -244,6 +244,7 @@ export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Objec
   'render-material-lighting': 'cmd.renderMaterialLighting',
   'workspace-open-assemble': 'cmd.openAssemble',
   'assembly-bom': 'cmd.assemblyBom',
+  'open-parameters': 'cmd.openParameters',
 });
 
 /** Tooltip-specific label override where the tile shows a shorter label than the full command name. */
@@ -488,6 +489,7 @@ export const CMD_HINT_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   'render-material-lighting': 'tooltip.renderMaterialLighting',
   'workspace-open-assemble': 'tooltip.openAssemble',
   'assembly-bom': 'tooltip.assemblyBom',
+  'open-parameters': 'tooltip.openParameters',
 });
 
 export function localizedRibbonLabel(c: Command, t: StudioTranslateFn): string {

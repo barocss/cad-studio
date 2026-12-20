@@ -125,11 +125,15 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
     const onWorkspaceCmd = (event: Event) => {
       const detail = (event as CustomEvent<WorkspacePaletteTarget>).detail;
       if (!detail) return;
+      if (detail.subAction === 'open-parameters') {
+        if (!panels.parameters.open) panels.parameters.toggle();
+        return;
+      }
       document.querySelector<HTMLButtonElement>(`[data-workspace-btn="${detail.workspace}"]`)?.click();
     };
     window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
     return () => window.removeEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
-  }, [workspace]);
+  }, [workspace, panels.parameters]);
   // The template picker and export menu can remount when ToolsTray moves them into or out of the overflow menu.
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [templateName, setTemplateName] = useState('');
