@@ -44,8 +44,14 @@ function readStudioLocaleContext(): StudioLocaleContextValue {
   }
 }
 
-export function StudioLocaleProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = React.useState<StudioLocale>(() => loadStudioLocale());
+export function StudioLocaleProvider({
+  children,
+  initialLocale,
+}: {
+  children: ReactNode;
+  initialLocale?: StudioLocale;
+}) {
+  const [locale, setLocaleState] = React.useState<StudioLocale>(() => initialLocale ?? loadStudioLocale());
 
   React.useEffect(() => subscribeStudioLocale(setLocaleState), []);
 

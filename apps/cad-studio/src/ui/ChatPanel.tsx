@@ -483,7 +483,7 @@ export function ChatPanel(props: ChatPanelProps) {
             className="ml-auto"
             data-open-agent-mcp-setup="chat-header"
             aria-label="Connect External AI Agent (MCP)"
-            title="Connect Claude Code, OpenAI Codex, Cursor, or any stdio MCP agent"
+            title="Connect Claude Code, Codex, Cursor, or stdio MCP agent"
             onClick={props.onOpenAgentMcpSetup}
           >
             <Terminal className="size-3" aria-hidden="true" />

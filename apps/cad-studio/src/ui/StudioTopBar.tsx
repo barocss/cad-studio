@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { STUDIO_WORKSPACES, type LegacyWorkspaceMode, type StudioWorkspace } from '../app/workspaceIa';
+import { useExclusivePopover } from '../app/popoverBus';
 import { getShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { useSetStudioLocale, useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
@@ -106,6 +107,15 @@ const WORKSPACE_I18N_KEY: Readonly<Record<StudioWorkspace, StudioI18nKey>> = Obj
   Render: 'workspace.render',
 });
 
+const WORKSPACE_TIP_I18N_KEY: Readonly<Record<StudioWorkspace, StudioI18nKey>> = Object.freeze({
+  Design: 'workspace.tip.design',
+  Assemble: 'workspace.tip.assemble',
+  Draw: 'workspace.tip.draw',
+  Manufacture: 'workspace.tip.manufacture',
+  Simulate: 'workspace.tip.simulate',
+  Render: 'workspace.tip.render',
+});
+
 export function StudioTopBar({ file, workspace, history, panels, template, exchange, health, mcpLive }: StudioTopBarProps) {
   const t = useStudioT();
   const locale = useStudioLocale();
@@ -139,6 +149,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
   const [templateName, setTemplateName] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
   const [dofPopoverOpen, setDofPopoverOpen] = useState(false);
+  useExclusivePopover('sketch-dof', dofPopoverOpen, () => setDofPopoverOpen(false));
   const { sketchPlane, rendering, drawing, focus } = workspace;
   const activeKeymap = useActiveKeymap();
   const lookAtKeyLabel = getShortcutLabel('sketch.lookAt', activeKeymap) || 'N';
@@ -186,7 +197,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
               aria-pressed={isCurrent}
               data-workspace-btn={ws.id}
               data-workspace-tier={isLabsWorkspace ? 'labs' : 'core'}
-              title={ws.tip}
+              title={t(WORKSPACE_TIP_I18N_KEY[ws.id])}
               onPointerDown={focus.remember}
               onClick={event => workspace.requestMode(ws.id, event)}
             >

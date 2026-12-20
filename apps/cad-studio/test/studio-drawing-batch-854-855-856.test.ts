@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server.browser';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
 import {
   buildProjectionTitleBlock,
   DEFAULT_PROJECTION_EXPORT_CONFIG,

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DxfVersion, DxfWriteResult } from '@barocss/cad';
 import { currentSheetDimensionsCsv } from '@barocss/cad-model/drawing/currentSheetDimensionsCsv';
 import { MIN_HOLE_ON_PAPER_MM, autoLayout, frontByInformation } from '@barocss/cad-model/drawing';
@@ -157,7 +157,18 @@ export function useDrawingExports({
 
   const [dxfVersion, setDxfVersion] = useState<DxfVersion>('AC1015');
   const [pdfTextMode, setPdfTextMode] = useState<PdfTextMode>('text');
-  const [projectionConfig, setProjectionConfig] = useState<ProjectionSheetExportConfig>(DEFAULT_PROJECTION_EXPORT_CONFIG);
+  const [projectionConfig, setProjectionConfig] = useState<ProjectionSheetExportConfig>(() => ({
+    ...DEFAULT_PROJECTION_EXPORT_CONFIG,
+    sheetSize: settings.sheet === 'A3' ? 'A3' : 'A4',
+  }));
+  useEffect(() => {
+    const targetSize = settings.sheet === 'A3' ? 'A3' : 'A4';
+    setProjectionConfig(prev =>
+      (prev.sheetSize === 'A4' || prev.sheetSize === 'A3') && prev.sheetSize !== targetSize
+        ? { ...prev, sheetSize: targetSize }
+        : prev,
+    );
+  }, [settings.sheet]);
   const [projectionExportStats, setProjectionExportStats] = useState<string | null>(null);
   const [exportLoss, setExportLoss] = useState<{ format: ExportFormat; sheet: NonNullable<typeof sheet>; name: string; settings: DrawingSettings; version?: DxfVersion; messages: string[]; write: () => void } | null>(null);
   const exportConfirmation = sheet && exportLoss?.sheet === sheet && exportLoss.name === fileName && exportLoss.settings === wholeSettings && (exportLoss.version === undefined || exportLoss.version === dxfVersion) && !busy ? exportLoss : null;
@@ -182,7 +193,7 @@ export function useDrawingExports({
 
   const exportPdf = () => {
     if (!sheet || !canExportPdf) return;
-    const all = sheetTotal > 1 && views ? buildSheets(views, wholeSettings, { title, date: today(), source, callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, ...(bom ? { bom } : {}) }, cuts).map(x => x.sheet) : [sheet];
+    const all = sheetTotal > 1 && views ? buildSheets(views, wholeSettings, { title, date: today(), callout, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, bodyMassSources, ...(bom ? { bom } : {}) }, cuts).map(x => x.sheet) : [sheet];
     const missingFits = all.flatMap((page, index) => page.dimensions.flatMap(dimension => {
       if (!dimension.ok || dimension.kind !== 'diameter') return [];
       const reason = fitMissOf(dimension.dim.edge, 2 * dimension.radius);
@@ -220,7 +231,7 @@ export function useDrawingExports({
     }
     let result: ReturnType<typeof autoLayout>;
     try {
-      result = autoLayout({ views: base.views, settings: base.settings, elements, ...calloutsFor(base.views), fitMiss: fitMissOf, meta: { title, date: today(), source, threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, ...(bom ? { bom } : {}) }, ...(base.sections.length ? { sections: base.sections } : {}) });
+      result = autoLayout({ views: base.views, settings: base.settings, elements, ...calloutsFor(base.views), fitMiss: fitMissOf, meta: { title, date: today(), threads, tableContent: tableContentOf, welds: weldJoints, bodyFaces, ...(bom ? { bom } : {}) }, ...(base.sections.length ? { sections: base.sections } : {}) });
     } catch (error) {
       if (!isRefusal(error, 'VIEWS_DONT_FIT')) throw error;
       onToast({ title: 'Could not lay out the drawing', hint: error.message.replace(/^\[VIEWS_DONT_FIT\] /, ''), detail: '' });

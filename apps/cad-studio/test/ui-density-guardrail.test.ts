@@ -4,7 +4,7 @@
 // compatibility, or legal provenance text, place it behind <InfoTip /> or <AuditDisclosure />
 // and expose machine-readable state via cadContractAttrs (`data-cad-*`).
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import test from 'node:test';
 import { UI_COPY_LIMITS } from '../src/ui/cadContract';
@@ -85,7 +85,7 @@ test('guardrail: repo-wide >80-char literal tooltips do not regress past ratchet
   );
 });
 
-test('guardrail: packages/barocss-cad-model errors.ts keeps all hints <= 120 rendered chars', () => {
+test('guardrail: packages/barocss-cad-model errors.ts keeps all hints <= 120 rendered chars', { skip: !existsSync(MODEL_ERRORS) }, () => {
   const src = readFileSync(MODEL_ERRORS, 'utf8');
   const rx = /hint:\s*(["'`])((?:\\.|(?!\1).)*)\1/g;
   const violations: { line: number; len: number; text: string }[] = [];

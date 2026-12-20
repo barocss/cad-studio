@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useExclusivePopover } from '../app/popoverBus';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -48,6 +49,7 @@ export function CollabRoomBar({
   onJumpToPinCamera,
 }: CollabRoomBarProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  useExclusivePopover('pins', drawerOpen, () => setDrawerOpen(false));
   const [joinInput, setJoinInput] = useState('');
   const [pinFilter, setPinFilter] = useState<SpatialPinFilter>('open');
   const [pinQuery, setPinQuery] = useState('');

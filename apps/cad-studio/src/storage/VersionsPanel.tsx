@@ -50,7 +50,12 @@ import { CloudWorkspaceSection } from './CloudWorkspaceSection';
 const isCloudStore = (store: ProjectActions['view']['store']): store is CloudProjectStore =>
   Boolean(store && store.kind === 'cloud' && 'createShareUrl' in store && 'teamLibraries' in store);
 
-const KIND = { folder: 'folder', browser: 'in this browser', memory: 'in memory', cloud: 'cloud' } as const;
+const KIND_I18N = {
+  folder: 'versions.kind.folder',
+  browser: 'versions.kind.browser',
+  memory: 'versions.kind.memory',
+  cloud: 'versions.kind.cloud',
+} as const;
 const when = (at: string) => new Date(at).toLocaleString();
 const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
 /** One line per change, as a person reads it. */
@@ -369,7 +374,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
     {canKeepInBrowser() && (project.browserProjects?.length ?? 0) > 0 && (
       <div className="mt-1 space-y-1 rounded-md border border-[var(--line)] bg-[var(--panel-2)]/40 p-2" aria-label="Saved browser projects">
         <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-          <span>Saved in this browser</span>
+          <span>{t('versions.savedInBrowser')}</span>
           <span>{project.browserProjects.length}</span>
         </div>
         <ul className="m-0 list-none space-y-1.5 pl-0">
@@ -395,7 +400,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
                   }}
                 >
                   <span className="truncate">{name}</span>
-                  {isRecent && <span className="ml-auto shrink-0 text-[9px] font-semibold uppercase text-[var(--accent-text,var(--accent))]">Recent</span>}
+                  {isRecent && <span className="ml-auto shrink-0 text-[9px] font-semibold uppercase text-[var(--accent-text,var(--accent))]">{t('versions.recentBadge')}</span>}
                 </Button>
                 <div className="flex items-center justify-between gap-1">
                   {!confirming && (
@@ -411,7 +416,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
                           data-project-copy={name}
                           onClick={() => startBrowserLifecycle('copy', name)}
                         >
-                          Make a Copy
+                          {t('versions.makeCopyBtn')}
                         </Button>
                       )}
                       {typeof project.renameBrowserProject === 'function' && (
@@ -421,11 +426,11 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
                           size="xs"
                           className="h-5 px-1.5 text-[10px] text-muted-foreground"
                           aria-label={`Rename browser project ${name}`}
-                          title="Rename project"
+                          title={t('versions.renameBtn')}
                           data-project-rename={name}
                           onClick={() => startBrowserLifecycle('rename', name)}
                         >
-                          Rename
+                          {t('versions.renameBtn')}
                         </Button>
                       )}
                     </div>
@@ -493,11 +498,11 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
 
   const activeVersionMeta = head ? list.find(v => v.id === head) : undefined;
 
-  return <aside className="card props" aria-label="Versions panel"><DockSection id="versions" title="Project & versions" summary={log ? log.current : view.store.name} onCollapse={onCollapse} expandOn={candidate?.review.localRun ?? checkpointReview?.localRun}>
+  return <aside className="card props" aria-label="Versions panel"><DockSection id="versions" title={t('versions.panelTitle')} summary={log ? log.current : view.store.name} onCollapse={onCollapse} expandOn={candidate?.review.localRun ?? checkpointReview?.localRun}>
     {candidateSection}
     {checkpoint}
     <div className={ROW} aria-label="Project">
-      <span title={view.store.name}><b>{view.store.name}</b> <span className="text-muted-foreground">· {KIND[view.store.kind]}</span></span>
+      <span title={view.store.name}><b>{view.store.name}</b> <span className="text-muted-foreground">· {t(KIND_I18N[view.store.kind])}</span></span>
       <div className="flex items-center gap-1">
         {view.store.kind === 'browser' && typeof project.duplicateBrowserProject === 'function' && (
           <Button
@@ -507,7 +512,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
             data-open-project-copy
             onClick={() => startBrowserLifecycle('copy', view.store!.name)}
           >
-            Make a Copy
+            {t('versions.makeCopyBtn')}
           </Button>
         )}
         {view.store.kind === 'browser' && typeof project.renameBrowserProject === 'function' && (
@@ -518,10 +523,10 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
             data-open-project-rename
             onClick={() => startBrowserLifecycle('rename', view.store!.name)}
           >
-            Rename
+            {t('versions.renameBtn')}
           </Button>
         )}
-        <Button variant="ghost" size="xs" aria-label="Close project" onClick={() => { onCompare(null); setCloudShare(null); setCloudSyncStatus(null); setTeamLibs(null); setBrowserLifecycleAction(null); setBrowserLifecycleNotice(null); project.close(); }}>Close</Button>
+        <Button variant="ghost" size="xs" aria-label="Close project" onClick={() => { onCompare(null); setCloudShare(null); setCloudSyncStatus(null); setTeamLibs(null); setBrowserLifecycleAction(null); setBrowserLifecycleNotice(null); project.close(); }}>{t('versions.closeBtn')}</Button>
       </div>
     </div>
     {view.store.kind === 'browser' && renderBrowserLifecycleForm(view.store.name)}
@@ -596,12 +601,12 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
         </>
       )}
     </div>}
-    <div className="card-title" style={{ marginTop: 6 }}>DOCUMENTS · {view.parts.length}</div>
+    <div className="card-title" style={{ marginTop: 6 }}>{t('versions.documentsHeading')} · {view.parts.length}</div>
     <ul className="m-0 list-none p-0" aria-label="Project documents">{view.parts.map(p => <li key={p.path} className={ROW} data-active={p.path === view.part || undefined}>
       <span className={p.path === view.part ? 'font-semibold' : ''}>{p.path}</span>
-      {p.path !== view.part && <Button variant="ghost" size="xs" aria-label={`Insert ${p.path}`} title="Place it in this document, linked to its file" onClick={() => onInsert(p.path)}>Insert</Button>}
+      {p.path !== view.part && <Button variant="ghost" size="xs" aria-label={`Insert ${p.path}`} title={t('versions.insertPartTip')} onClick={() => onInsert(p.path)}>{t('versions.insertBtn')}</Button>}
       {p.path !== view.part && <Button variant="ghost" size="xs" aria-label={`Open ${p.path}`} onPointerDown={projectOpenFocus?.remember}
-        onClick={event => void project.openPart(p.path, projectOpenFocus?.take(event))}>Open</Button>}
+        onClick={event => void project.openPart(p.path, projectOpenFocus?.take(event))}>{t('versions.openBtn')}</Button>}
     </li>)}</ul>
     {linkedCount > 0 && <div className={ROW}><span className="text-muted-foreground">{linkedCount} placed part{linkedCount === 1 ? '' : 's'} linked to project files</span>
       <Button variant="ghost" size="xs" aria-label="Check placed parts" onClick={() => void project.checkLinked(doc)}>Check</Button></div>}
@@ -611,10 +616,10 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
       <Button variant="ghost" size="xs" aria-label="Discard autosaved work" onClick={() => void project.settleOffered(false)}>Discard</Button>
     </div>}
 
-    <div className="card-title" style={{ marginTop: 8 }}>VERSIONS{log ? ` · ${log.current}` : ''}</div>
+    <div className="card-title" style={{ marginTop: 8 }}>{t('versions.versionsHeading')}{log ? ` · ${log.current}` : ''}</div>
     <form className={ROW} onSubmit={async e => { e.preventDefault(); if (await onMakeVersion(versionName.trim() || undefined)) setVersionName(''); }}>
-      <TextInput aria-label="Version name" placeholder="Name (optional)" value={versionName} onChange={e => setVersionName(e.target.value)} onKeyDown={stop} />
-      <Button type="submit" variant="default" aria-label="Make version">Make version</Button>
+      <TextInput aria-label="Version name" placeholder={t('versions.versionNamePlaceholder')} value={versionName} onChange={e => setVersionName(e.target.value)} onKeyDown={stop} />
+      <Button type="submit" variant="default" aria-label="Make version">{t('versions.makeVersionBtn')}</Button>
     </form>
     {list.length > 0 && (
       <div
@@ -648,7 +653,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
         </div>
       </div>
     )}
-    {!log && <div className="cad-scope-row py-0.5 text-[11px] text-muted-foreground" role="status" {...cadContractAttrs({ status: 'empty' })}><span>No versions yet.</span><InfoTip title="Make version" desc="Saves the current document as a version snapshot." auditId="versions-empty-help" /></div>}
+    {!log && <div className="cad-scope-row py-0.5 text-[11px] text-muted-foreground" role="status" {...cadContractAttrs({ status: 'empty' })}><span>{t('versions.noVersionsYet')}</span><InfoTip title={t('versions.makeVersionBtn')} desc={t('versions.makeVersionDesc')} auditId="versions-empty-help" /></div>}
     <ul className="m-0 list-none p-0" aria-label="Versions">{list.map(v => {
       const chatStatus = resolveVersionChatStatus(v.id, view.chatContexts);
       const chatEntry = view.chatContexts?.[v.id];
@@ -675,7 +680,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
           >
             {chatStatusText}
           </span>
-          {v.id === head && <span className="shrink-0 rounded-full border border-[var(--accent)] px-1.5 text-[10px] leading-4 text-[var(--accent)]">latest</span>}
+          {v.id === head && <span className="shrink-0 rounded-full border border-[var(--accent)] px-1.5 text-[10px] leading-4 text-[var(--accent)]">{t('versions.latestBadge')}</span>}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-1">
@@ -684,8 +689,8 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
           if (!log || !view.store || !view.part) return;
           try { onCompare({ id: v.id, doc: readVersion(log, v.id), store: view.store, path: view.part, snapshot: v.snapshot }); }
           catch { onCompare(null); }
-        }}>{selected?.id === v.id ? 'Hide' : 'Compare'}</Button>
-        <Button variant="ghost" size="xs" aria-label={`Restore ${v.name ?? v.id}`} onClick={async () => { const d = await project.restore(v.id); if (d) onOpen(d); }}>Restore</Button>
+        }}>{selected?.id === v.id ? t('versions.hideBtn') : t('versions.compareBtn')}</Button>
+        <Button variant="ghost" size="xs" aria-label={`Restore ${v.name ?? v.id}`} onClick={async () => { const d = await project.restore(v.id); if (d) onOpen(d); }}>{t('versions.restoreBtn')}</Button>
         <Button variant="ghost" size="xs" aria-label={`Branch chat from ${v.name ?? v.id}`} data-version-restore-branch={v.id} onClick={async () => { const d = await project.restore(v.id, 'branch'); if (d) onOpen(d); }}>{t('versionChat.branchRestoreBtn')}</Button>
       </div>
     </li>;
@@ -715,18 +720,18 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
       faceRepair={onPrepareFaceRepair ? { doc, prepare: onPrepareFaceRepair } : undefined} />}
 
     {log && <>
-      <div className="card-title" style={{ marginTop: 8 }}>BRANCHES · {log.branches.length}</div>
-      <label className={ROW}><span>Working on</span>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('versions.branchesHeading')} · {log.branches.length}</div>
+      <label className={ROW}><span>{t('versions.workingOnLabel')}</span>
         <NativeSelect aria-label="Branch" value={log.current} onChange={async e => { const d = await project.switchBranch(e.target.value, doc); if (d) onOpen(d); }}>
           {log.branches.map(b => <option key={b.name} value={b.name}>{b.name}</option>)}</NativeSelect></label>
       <form className={ROW} onSubmit={async e => { e.preventDefault(); if (branchName.trim() && await project.makeBranch(branchName.trim())) setBranchName(''); }}>
-        <TextInput aria-label="Branch name" placeholder="New branch from the latest" value={branchName} onChange={e => setBranchName(e.target.value)} onKeyDown={stop} />
-        <Button type="submit" variant="ghost" aria-label="Make branch" disabled={!branchName.trim()}>Branch</Button>
+        <TextInput aria-label="Branch name" placeholder={t('versions.branchNamePlaceholder')} value={branchName} onChange={e => setBranchName(e.target.value)} onKeyDown={stop} />
+        <Button type="submit" variant="ghost" aria-label="Make branch" disabled={!branchName.trim()}>{t('versions.branchBtn')}</Button>
       </form>
       {!!others.length && <div className={ROW}>
         <NativeSelect aria-label="Merge from" value={mergeSource} onChange={e => setMergeFrom(e.target.value)}>
           {others.map(b => <option key={b.name} value={b.name}>{b.name}</option>)}</NativeSelect>
-        <Button variant="ghost" aria-label="Merge" onClick={() => void merge()}>Merge into {log.current}</Button>
+        <Button variant="ghost" aria-label="Merge" onClick={() => void merge()}>{t('versions.mergeIntoBtn', { target: log.current })}</Button>
       </div>}
       {conflicts && <div className="mt-1 space-y-1.5 rounded-md border border-amber-500/40 bg-amber-500/5 p-2 text-[11px]" role="alert" aria-label="Merge conflicts">
         <div className="flex items-center justify-between gap-1">
@@ -787,7 +792,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
     </>}
     <CloudWorkspaceSection doc={doc} onOpen={onOpen} suggestedName={view.part ?? fileName} />
     {onExportReleaseBundle && <div className="mt-2 border-t border-[var(--line)] pt-2" aria-label="Release Evidence Bundle">
-      <div className="card-title cad-scope-row"><span>RELEASE HANDOFF</span><InfoTip title="Release bundle" desc="Packages .bcad, STEP, SVG/PDF, BOM CSV, and SHA-256 certificate." auditId="release-bundle-help" /></div>
+      <div className="card-title cad-scope-row"><span>{t('versions.releaseHeading')}</span><InfoTip title={t('versions.releaseTipTitle')} desc={t('versions.releaseTipDesc')} auditId="release-bundle-help" /></div>
       <Button
         type="button"
         variant="default"
@@ -800,7 +805,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
           versionName: activeVersionMeta?.name,
           baselineDoc: comparedFrom,
         })}
-      >Export Release Evidence Pack (.zip)</Button>
+      >{t('versions.exportReleaseBtn')}</Button>
     </div>}
   </DockSection></aside>;
 }

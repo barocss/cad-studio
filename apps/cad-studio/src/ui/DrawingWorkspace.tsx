@@ -65,6 +65,8 @@ import '../drawing/drawing.css';
 import { DrawingInspectorTabsBody } from './drawing/DrawingInspectorTabsBody';
 import { createDrawingPointerAndTableActions } from './drawing/drawingPointerAndTableActions';
 import { createDrawingAnnotationActions } from './drawing/drawingAnnotationActions';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
+import { translateDrawing } from '../i18n/drawingPanelsI18n';
 
 export type { DrawingReferenceLabel, DrawingReferencePreview };
 
@@ -80,6 +82,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   referencePreview?: DrawingReferencePreview | null; onClearReferencePreview(): void; onReferenceLabels?(labels: readonly DrawingReferenceLabel[]): void;
   onAskDrawingAi?(prompt: string): void;
 }) {
+  const locale = useStudioLocale();
   const wholeSettings = useMemo(() => rawWholeSettings ?? defaultDrawing(), [rawWholeSettings]);
   // 11 ④: a drawing of several sheets shows one at a time, as a drawing of its own (its views and what belongs to them); what is
   // edited on it is merged back into the whole drawing's settings. With one sheet `settings` is `wholeSettings`, untouched.
@@ -742,8 +745,11 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     [views, settings, projectionConfig],
   );
 
+  const hasProductionExtras = hasActiveProductionSheetFeatures(projectionConfig);
+  const showProductionPreview = hasProductionExtras && (projectionConfig.previewTab ?? 'production') === 'production';
+
   const productionSheetSvgPreview = useMemo(() => {
-    if (!views || projectionConfig.breakView.enabled || !hasActiveProductionSheetFeatures(projectionConfig)) {
+    if (!views || projectionConfig.breakView.enabled || !showProductionPreview) {
       return null;
     }
     try {
@@ -752,7 +758,8 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
         settings,
         config: projectionConfig,
         title: sheetPipeline.title,
-        date: new Date().toISOString().slice(0, 10),
+        date: today(),
+        resolvedScale: layout?.scale,
         scaleLabel: layout ? (layout.scale >= 1 ? `${Math.round(layout.scale * 10) / 10}:1` : `1:${Math.round((1 / layout.scale) * 10) / 10}`) : undefined,
         massGrams: totalDrawingMassGrams(sheetPipeline.bodies),
         sheetLabel: `${current + 1} of ${sheetTotal}`,
@@ -762,7 +769,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     } catch {
       return null;
     }
-  }, [views, settings, projectionConfig, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model]);
+  }, [views, settings, projectionConfig, showProductionPreview, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model]);
 
   return (
     <div className="dw" aria-label="Drawing">
@@ -786,6 +793,57 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
           onFixIssues={handleFixIssues}
           onAskDrawingAi={onAskDrawingAi}
         />
+        {hasProductionExtras && !projectionConfig.breakView.enabled && (
+          <div
+            className="mx-3 mt-1.5 flex items-center justify-between gap-2 rounded-md border border-border/70 bg-background/90 px-2.5 py-1 text-[11px]"
+            role="tablist"
+            aria-label="Drawing sheet preview mode"
+            data-drawing-sheet-mode-tabs="true"
+          >
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                role="tab"
+                size="xs"
+                variant={!showProductionPreview ? 'secondary' : 'ghost'}
+                className={!showProductionPreview ? 'border border-primary/60 text-[var(--studio-accent-text)]' : ''}
+                aria-selected={!showProductionPreview}
+                data-sheet-mode-tab="standard"
+                onClick={() => setProjectionConfig({ ...projectionConfig, previewTab: 'standard' })}
+              >
+                {translateDrawing(locale, 'prod.standardSheet')}
+              </Button>
+              <Button
+                type="button"
+                role="tab"
+                size="xs"
+                variant={showProductionPreview ? 'secondary' : 'ghost'}
+                className={showProductionPreview ? 'border border-primary/60 text-[var(--studio-accent-text)]' : ''}
+                aria-selected={showProductionPreview}
+                data-sheet-mode-tab="production"
+                onClick={() => setProjectionConfig({ ...projectionConfig, previewTab: 'production' })}
+              >
+                {translateDrawing(locale, 'prod.iso128Sheet')} ({projectionConfig.sheetSize})
+              </Button>
+            </div>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              data-sheet-mode-reset="true"
+              onClick={() => setProjectionConfig({
+                ...projectionConfig,
+                previewTab: 'production',
+                detailView: DEFAULT_PROJECTION_DETAIL_VIEW,
+                sectionHatchMaterial: 'none',
+                bom: DEFAULT_PROJECTION_BOM_CONFIG,
+                includeSemanticPmi: false,
+              })}
+            >
+              {translateDrawing(locale, 'prod.resetIso128')}
+            </Button>
+          </div>
+        )}
         <div className="dw-paper">
           {projectionConfig.breakView.enabled && breakViewSvgPreview?.svg ? (
             <div
@@ -836,12 +894,10 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
                   variant="outline"
                   onClick={() => setProjectionConfig({
                     ...projectionConfig,
-                    detailView: DEFAULT_PROJECTION_DETAIL_VIEW,
-                    sectionHatchMaterial: 'none',
-                    bom: DEFAULT_PROJECTION_BOM_CONFIG,
+                    previewTab: 'standard',
                   })}
                 >
-                  Standard Sheet
+                  {translateDrawing(locale, 'prod.standardSheet')}
                 </Button>
               </div>
               <div

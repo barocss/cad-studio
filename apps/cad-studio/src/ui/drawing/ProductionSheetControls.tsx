@@ -11,6 +11,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { SDK_ASSEMBLY_BOM_MODES } from '../../assembly/sdkAssemblyBridge';
+import { useStudioLocale } from '../../i18n/StudioLocaleContext';
+import { translateDrawing } from '../../i18n/drawingPanelsI18n';
 import {
   buildSemanticPmiAnnotations,
   DEFAULT_PROJECTION_BOM_CONFIG,
@@ -39,8 +41,10 @@ export function ProductionSheetControls({
   onExportPdf,
   onExportDxf,
 }: ProductionSheetControlsProps) {
+  const locale = useStudioLocale();
   const active = hasActiveProductionSheetFeatures(config);
   const { detailView, sectionHatchMaterial, bom } = config;
+  const previewTab = config.previewTab ?? 'production';
 
   const toggleDetail = () => {
     if (detailView.enabled) {
@@ -50,6 +54,7 @@ export function ProductionSheetControls({
     const suggested = suggestDetailViewRegion(views, detailView.parentId);
     onChange({
       ...config,
+      previewTab: 'production',
       detailView: {
         ...detailView,
         enabled: true,
@@ -66,18 +71,18 @@ export function ProductionSheetControls({
     >
       <div className="flex items-center justify-between gap-1">
         <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-          Production Sheet (ISO 128)
+          {translateDrawing(locale, 'prod.heading')}
         </span>
         {active && (
           <Badge variant="secondary" className="font-mono text-[9.5px]">
-            Live SVG · PDF · DXF
+            SVG · PDF · DXF
           </Badge>
         )}
       </div>
 
       {/* 1. Detail View (DETAIL A · 2:1 circular crop) */}
       <div className="flex items-center justify-between gap-1.5">
-        <span className="text-[11px] text-foreground">Detail View (DETAIL {detailView.id})</span>
+        <span className="text-[11px] text-foreground">{translateDrawing(locale, 'prod.detailView', { id: detailView.id })}</span>
         <div className="flex items-center gap-1">
           {detailView.enabled && (
             <NativeSelect
@@ -87,6 +92,7 @@ export function ProductionSheetControls({
               value={String(detailView.scale)}
               onChange={e => onChange({
                 ...config,
+                previewTab: 'production',
                 detailView: { ...detailView, scale: Number(e.target.value) || 2 },
               })}
             >
@@ -105,14 +111,16 @@ export function ProductionSheetControls({
             disabled={!views}
             onClick={toggleDetail}
           >
-            {detailView.enabled ? `DETAIL ${detailView.id} · ${detailView.scale}:1` : 'Detail A'}
+            {detailView.enabled
+              ? `DETAIL ${detailView.id} · ${detailView.scale}:1`
+              : translateDrawing(locale, 'prod.detailAction', { id: detailView.id })}
           </Button>
         </div>
       </div>
 
       {/* 2. ISO 128 Material Section Hatching */}
       <label className={FIELD}>
-        <span>ISO 128 Hatch</span>
+        <span>{translateDrawing(locale, 'prod.hatch')}</span>
         <NativeSelect
           className={CONTROL}
           aria-label="ISO 128 material section hatching"
@@ -120,6 +128,7 @@ export function ProductionSheetControls({
           value={sectionHatchMaterial}
           onChange={e => onChange({
             ...config,
+            previewTab: e.target.value !== 'none' ? 'production' : config.previewTab,
             sectionHatchMaterial: e.target.value as ProjectionHatchMaterialChoice,
           })}
         >
@@ -131,7 +140,7 @@ export function ProductionSheetControls({
 
       {/* 3. Assembly BOM Table + Automatic Balloon Callouts */}
       <div className="flex items-center justify-between gap-1.5">
-        <span className="text-[11px] text-foreground">BOM Table &amp; Balloons</span>
+        <span className="text-[11px] text-foreground">{translateDrawing(locale, 'prod.bomAndBalloons')}</span>
         <div className="flex items-center gap-1">
           {bom.enabled && (
             <Button
@@ -141,9 +150,9 @@ export function ProductionSheetControls({
               aria-pressed={bom.showBalloons}
               aria-label="Toggle automatic balloon callouts"
               data-prod-balloons-toggle
-              onClick={() => onChange({ ...config, bom: { ...bom, showBalloons: !bom.showBalloons } })}
+              onClick={() => onChange({ ...config, previewTab: 'production', bom: { ...bom, showBalloons: !bom.showBalloons } })}
             >
-              Balloons
+              {translateDrawing(locale, 'prod.balloons')}
             </Button>
           )}
           <Button
@@ -154,16 +163,20 @@ export function ProductionSheetControls({
             aria-label="Toggle sheet BOM table"
             data-prod-bom-toggle
             disabled={!views}
-            onClick={() => onChange({ ...config, bom: { ...bom, enabled: !bom.enabled } })}
+            onClick={() => onChange({
+              ...config,
+              previewTab: !bom.enabled ? 'production' : config.previewTab,
+              bom: { ...bom, enabled: !bom.enabled },
+            })}
           >
-            {bom.enabled ? 'BOM On' : 'Add BOM'}
+            {bom.enabled ? translateDrawing(locale, 'prod.bomOn') : translateDrawing(locale, 'prod.addBom')}
           </Button>
         </div>
       </div>
 
       {bom.enabled && (
         <label className={FIELD}>
-          <span>BOM Rollup</span>
+          <span>{translateDrawing(locale, 'prod.bomRollup')}</span>
           <NativeSelect
             className={CONTROL}
             aria-label="Sheet BOM rollup mode"
@@ -171,6 +184,7 @@ export function ProductionSheetControls({
             value={bom.mode}
             onChange={e => onChange({
               ...config,
+              previewTab: 'production',
               bom: { ...bom, mode: e.target.value as AssemblyBomMode },
             })}
           >
@@ -183,7 +197,7 @@ export function ProductionSheetControls({
 
       {/* 4. ISO 10303-242 Semantic PMI / GD&T Feature Control Frames */}
       <div className="flex items-center justify-between gap-1.5">
-        <span className="text-[11px] text-foreground">Semantic PMI (AP242)</span>
+        <span className="text-[11px] text-foreground">{translateDrawing(locale, 'prod.semanticPmi')}</span>
         <Button
           type="button"
           size="xs"
@@ -192,9 +206,13 @@ export function ProductionSheetControls({
           aria-label="Include Semantic PMI in PDF and SVG drawing export"
           data-prod-pmi-toggle="true"
           disabled={!views}
-          onClick={() => onChange({ ...config, includeSemanticPmi: !config.includeSemanticPmi })}
+          onClick={() => onChange({
+            ...config,
+            previewTab: !config.includeSemanticPmi ? 'production' : config.previewTab,
+            includeSemanticPmi: !config.includeSemanticPmi,
+          })}
         >
-          {config.includeSemanticPmi ? 'Include Semantic PMI' : 'Include PMI'}
+          {config.includeSemanticPmi ? translateDrawing(locale, 'prod.includeSemanticPmi') : translateDrawing(locale, 'prod.includePmi')}
         </Button>
       </div>
 
@@ -218,28 +236,58 @@ export function ProductionSheetControls({
 
       {active && (
         <div
-          className="flex flex-col gap-1 rounded border border-border/70 bg-muted/30 px-2 py-1.5 text-[10.5px] leading-snug text-muted-foreground"
+          className="flex flex-col gap-1.5 rounded border border-border/70 bg-muted/30 px-2 py-1.5 text-[10.5px] leading-snug text-muted-foreground"
           data-prod-mode-notice="true"
         >
           <span>
-            ISO 128 preview active. Canvas dimensions, sections, details, notes, and datums are kept on Standard Sheet.
+            {translateDrawing(locale, 'prod.modeNotice')}
           </span>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            className="self-start"
-            data-prod-return-standard="true"
-            onClick={() => onChange({
-              ...config,
-              detailView: DEFAULT_PROJECTION_DETAIL_VIEW,
-              sectionHatchMaterial: 'none',
-              bom: DEFAULT_PROJECTION_BOM_CONFIG,
-              includeSemanticPmi: false,
-            })}
-          >
-            Standard Sheet
-          </Button>
+          <div className="flex flex-wrap items-center gap-1">
+            <Button
+              type="button"
+              size="xs"
+              variant={previewTab === 'standard' ? 'secondary' : 'outline'}
+              className={previewTab === 'standard' ? 'border border-primary/60 text-[var(--studio-accent-text)]' : ''}
+              aria-pressed={previewTab === 'standard'}
+              data-prod-return-standard="true"
+              onClick={() => onChange({
+                ...config,
+                previewTab: 'standard',
+              })}
+            >
+              {translateDrawing(locale, 'prod.standardSheet')}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant={previewTab === 'production' ? 'secondary' : 'outline'}
+              className={previewTab === 'production' ? 'border border-primary/60 text-[var(--studio-accent-text)]' : ''}
+              aria-pressed={previewTab === 'production'}
+              data-prod-show-iso128="true"
+              onClick={() => onChange({
+                ...config,
+                previewTab: 'production',
+              })}
+            >
+              {translateDrawing(locale, 'prod.iso128Sheet')}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              data-prod-reset-iso128="true"
+              onClick={() => onChange({
+                ...config,
+                previewTab: 'production',
+                detailView: DEFAULT_PROJECTION_DETAIL_VIEW,
+                sectionHatchMaterial: 'none',
+                bom: DEFAULT_PROJECTION_BOM_CONFIG,
+                includeSemanticPmi: false,
+              })}
+            >
+              {translateDrawing(locale, 'prod.resetIso128')}
+            </Button>
+          </div>
         </div>
       )}
 
