@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { listThreadCatalog, lookupThreadCatalog } from '@barocss/cad-model/app';
 import { dimNumber, type ModelNode } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { formatNumericDraft, NumericDraftInput, stepNumericDraft, validateNumericDraft, type NumericDraftInputProps, type NumericDraftRule } from './NumericDraftInput';
 import { CellGridControls } from './cellGridControls';
@@ -114,32 +114,40 @@ export const TierAKernelControls = memo(function TierAKernelControls({
     return (
       <div className="flex flex-col gap-2">
         <div className="flex flex-col gap-1.5 rounded-lg border border-border/70 bg-background/40 p-2" data-tier-a-control="hole-thread-preset">
-          <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
+          <div className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
             <span>{t('v0523.thread.preset')}</span>
-            <NativeSelect
-              aria-label={t('v0523.thread.preset')}
-              data-thread-preset="hole"
+            <Select
               disabled={disabled}
-              value={matchedThread?.designation ?? ''}
-              className="h-7 w-36 font-mono text-[12px]"
-              onChange={e => onPatch(applyHoleThreadPreset(node, e.target.value || null))}
+              value={matchedThread?.designation || '__none__'}
+              onValueChange={v => onPatch(applyHoleThreadPreset(node, v === '__none__' ? null : v))}
             >
-              <option value="">{t('v0523.thread.none')}</option>
-              {THREAD_SERIES_GROUPS.filter(([series]) => HOLE_THREAD_SERIES.has(series)).map(([series, labelKey]) => {
-                const items = holeCatalog.filter(entry => entry.series === series);
-                if (!items.length) return null;
-                return (
-                  <optgroup key={series} label={t(labelKey)}>
-                    {items.map(entry => (
-                      <option key={entry.designation} value={entry.designation}>
-                        {entry.designation}
-                      </option>
-                    ))}
-                  </optgroup>
-                );
-              })}
-            </NativeSelect>
-          </label>
+              <SelectTrigger
+                size="sm"
+                aria-label={t('v0523.thread.preset')}
+                data-thread-preset="hole"
+                className="h-7 w-36 font-mono text-[12px]"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">{t('v0523.thread.none')}</SelectItem>
+                {THREAD_SERIES_GROUPS.filter(([series]) => HOLE_THREAD_SERIES.has(series)).map(([series, labelKey]) => {
+                  const items = holeCatalog.filter(entry => entry.series === series);
+                  if (!items.length) return null;
+                  return (
+                    <SelectGroup key={series}>
+                      <SelectLabel>{t(labelKey)}</SelectLabel>
+                      {items.map(entry => (
+                        <SelectItem key={entry.designation} value={entry.designation}>
+                          {entry.designation}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  );
+                })}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         {isThrough && (

@@ -117,7 +117,6 @@ test('isZeroDeltaCommandNeutral covers full command matrix at 0 / identity witho
     { id: PIVOT_FACE, values: { deg: 0 } },
     { id: 'shell', values: { t: 0, wallMode: 'uniform' } },
     { id: 'thicken', values: { t: 0 } },
-    { id: 'offset-surface', values: { distance: 0 } },
     { id: 'extend-surface', values: { distance: 0 } },
     { id: 'ruled-surface', values: { length: 0 } },
     { id: 'sheet-flange', values: { length: 0, angle: 90 } },
@@ -141,7 +140,8 @@ test('isZeroDeltaCommandNeutral covers full command matrix at 0 / identity witho
     );
   }
 
-  // Non-zero, empty, negative-unsigned, or out-of-range inputs must NOT be classified as neutral
+  // Non-zero, empty, negative-unsigned, or out-of-range inputs (plus 0 mm Copy Surface) must NOT be classified as neutral
+  assert.equal(isZeroDeltaNeutralField('offset-surface', 'distance', { distance: 0 }), false);
   assert.equal(isZeroDeltaNeutralField('offset-face', 'd', { d: 2, offsetMode: 'distance' }), false);
   assert.equal(isZeroDeltaNeutralField('offset-face', 'd', { d: 0, offsetMode: 'to-plane' }), false);
   assert.equal(isZeroDeltaNeutralField('offset-face', 'd', { d: '' }), false);

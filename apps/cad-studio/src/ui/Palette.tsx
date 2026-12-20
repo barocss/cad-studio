@@ -50,6 +50,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
   const t = useStudioT();
   const locale = useStudioLocale();
   const [q, setQ] = useState('');
+  const [selectedId, setSelectedId] = useState('');
   const input = useRef<HTMLInputElement>(null), reasonId = useId();
   const reason = paletteExecutionReason(execution);
   const all = useMemo(() => {
@@ -57,14 +58,55 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
     return extra?.length ? [...base, ...extra] : base;
   }, [extra]);
   const list = useMemo(() => filletPaletteRows(paletteList(q, ctx, all, autoFinishSketch, locale), q, ctx), [q, ctx, all, autoFinishSketch, locale]);
+  const activeValue = useMemo(() => {
+    if (selectedId && list.some(row => row.c.id === selectedId)) return selectedId;
+    const firstReady = list.find(row => {
+      const blocked = paletteCommandBlocked(row.c, execution);
+      const executable = paletteCommandAvailable(row.a.ok, Boolean(autoFinishSketch));
+      return !blocked && executable;
+    });
+    return firstReady?.c.id ?? list[0]?.c.id ?? '';
+  }, [autoFinishSketch, execution, list, selectedId]);
+  const triggerPaletteRow = (c: StudioCommand) => {
+    const blocked = paletteCommandBlocked(c, execution);
+    const packId = domainPackForCommand(c.id);
+    runPaletteSelection(blocked, true, () => {
+      const wsTarget = resolveWorkspacePaletteTarget(c.id);
+      if (wsTarget) {
+        onClose();
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent(WORKSPACE_PALETTE_COMMAND_EVENT, { detail: wsTarget }));
+        }
+        return;
+      }
+      if (packId) onActivateDomainPack?.(packId);
+      onRun(c);
+    }, () => input.current?.focus());
+  };
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="card palette top-[16vh] w-[min(560px,calc(100vw-24px))] max-w-[560px] translate-y-0" overlayClassName="palette-backdrop bg-black/25"
       aria-label={t('palette.title')} aria-describedby={undefined} onEscapeKeyDown={event => event.stopPropagation()}>
       <DialogTitle className="sr">{t('palette.title')}</DialogTitle>
       {/* (Enter is the palette's here: the window's — finish a sketch, apply — must not see it once the command starts.) */}
-      <Command shouldFilter={false} loop onKeyDown={e => { if (e.key === 'Enter') e.stopPropagation(); }}>
+      <Command
+        shouldFilter={false}
+        loop
+        value={activeValue}
+        onValueChange={setSelectedId}
+        onKeyDown={e => {
+          if (e.key === 'Enter') {
+            e.stopPropagation();
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            const targetRow = list.find(row => row.c.id === activeValue) ?? list[0];
+            if (targetRow) {
+              e.preventDefault();
+              triggerPaletteRow(targetRow.c);
+            }
+          }
+        }}
+      >
         <label className="palette-input"><Icon name="search" small /><span className="sr">{t('palette.searchLabel')}</span>
-          <CommandInput ref={input} aria-describedby={reason ? reasonId : undefined} autoFocus value={q} onValueChange={setQ} placeholder={t('palette.placeholder')} /><ShortcutKeys keys="Esc" /></label>
+          <CommandInput ref={input} aria-describedby={reason ? reasonId : undefined} autoFocus value={q} onValueChange={nextQ => { setQ(nextQ); setSelectedId(''); }} placeholder={t('palette.placeholder')} /><ShortcutKeys keys="Esc" /></label>
         <CommandList className="palette-list">
           {workspace && (
             <div className="px-2 pt-1.5 pb-0.5 text-[10.5px] text-muted-foreground" data-palette-workspace-context={workspace}>
@@ -87,18 +129,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
               aria-disabled={availability !== 'ready' || undefined}
               aria-describedby={blocked ? reasonId : undefined}
               onMouseDown={event => { if (blocked || !executable) event.preventDefault(); }}
-              onSelect={() => runPaletteSelection(blocked, executable, () => {
-                const wsTarget = resolveWorkspacePaletteTarget(c.id);
-                if (wsTarget) {
-                  onClose();
-                  if (typeof window !== 'undefined') {
-                    window.dispatchEvent(new CustomEvent(WORKSPACE_PALETTE_COMMAND_EVENT, { detail: wsTarget }));
-                  }
-                  return;
-                }
-                if (packId) onActivateDomainPack?.(packId);
-                onRun(c);
-              }, () => input.current?.focus())}>
+              onSelect={() => triggerPaletteRow(c)}>
               <span className="palette-cat-tag">{c.id.includes('sketch') ? t('palette.cat.sketch') : c.id.includes('assembly') || c.id.includes('mate') || c.id === 'bom' ? t('palette.cat.assembly') : c.group === 'inspect' || c.id === 'measure' || c.id === 'interference' ? t('palette.cat.inspect') : t('palette.cat.design')}</span><Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label">{displayLabel}</span>{filletType(c.id) && <span className="muted">{t(FILLET_TYPE_LABEL_KEYS[filletType(c.id)!])}</span>}
               {packMeta && (!activeDomainPacks || !activeDomainPacks.has(packMeta.id)) && (
                 <span className="pack-pill">{t(`pack.short.${packMeta.id}` as Parameters<typeof t>[0])}</span>

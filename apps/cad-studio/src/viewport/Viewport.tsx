@@ -1563,6 +1563,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           r.setInstances?.(insts, propsRef.current.instanceSelection ?? []);
           rendererInstances.current = { renderer: r, instances: insts };
         }
+        r.setInstanceTransforms?.(propsRef.current.instanceTransforms ?? null);
       }
       const b = sourceProps.printActive ? boundsForFit() : box ?? boundsForFit();
       if (b) fitBounds(b);

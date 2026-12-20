@@ -64,13 +64,24 @@ export function HudAllEdgesScopeBar({
   const pickedSet = new Set(
     active.ctx.selection.edges.filter(e => e.body === targetBodyIdx).map(e => e.edge),
   );
-  const pickedSharpCount = pickedSet.size > 0
-    ? sharpEdges.filter(e => pickedSet.has(e.edge)).length
-    : Math.min(pickedEdgeNames?.length ?? 0, sharpEdges.length);
+  const totalNativeNames = new Set(
+    sharpEdges.flatMap(e => body.mesh.edges[e.edge]?.names ?? []),
+  );
+  const totalSharpCount = totalNativeNames.size > 0 ? totalNativeNames.size : sharpEdges.length;
+  const pickedNativeNamesFromSet = new Set(
+    sharpEdges
+      .filter(e => pickedSet.has(e.edge))
+      .flatMap(e => body.mesh.edges[e.edge]?.names ?? []),
+  );
+  const pickedSharpCount = pickedEdgeNames && pickedEdgeNames.length > 0
+    ? Math.min(pickedEdgeNames.length, totalSharpCount)
+    : pickedSet.size > 0
+      ? (pickedNativeNamesFromSet.size > 0 ? pickedNativeNamesFromSet.size : sharpEdges.filter(e => pickedSet.has(e.edge)).length)
+      : 0;
   const allSelected = pickedSet.size > 0
     ? sharpEdges.every(e => pickedSet.has(e.edge))
-    : (pickedEdgeNames?.length ?? 0) >= sharpEdges.length;
-  const countLabel = t('hud.allEdgesCount').replace('{count}', String(sharpEdges.length));
+    : (pickedEdgeNames?.length ?? 0) >= totalSharpCount;
+  const countLabel = t('hud.allEdgesCount').replace('{count}', String(totalSharpCount));
 
   return (
     <div className="hud-steps" role="group" aria-label={t('hud.allEdgesAction')}>
@@ -86,7 +97,7 @@ export function HudAllEdgesScopeBar({
           <span className="text-[12px] text-muted-foreground">
             {t('hud.pickedEdgesHint')
               .replace('{picked}', String(pickedSharpCount))
-              .replace('{total}', String(sharpEdges.length))}
+              .replace('{total}', String(totalSharpCount))}
           </span>
         )}
         {!allSelected && onSelectAllBodyEdges && (

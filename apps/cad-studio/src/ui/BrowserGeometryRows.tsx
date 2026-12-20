@@ -147,7 +147,7 @@ export function SketchRow({ index, selected, readers, onPick, onEdit, onContextM
       onContextMenu={onContextMenu ? event => { event.preventDefault(); onContextMenu(event, index); } : undefined}
     >
       <Icon name="cad-sketch" small />
-      <span className="ol-label">Sketch {index + 1}</span>
+      <span className="ol-label">{t('cmd.sketch')} {index + 1}</span>
     </button>
     {onDelete && (
       <ToolIconButton

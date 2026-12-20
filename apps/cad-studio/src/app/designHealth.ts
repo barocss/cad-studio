@@ -362,43 +362,54 @@ export function computeDesignHealth(input: DesignHealthInput): DesignHealthRepor
     req => req.check && 'kind' in req.check && req.check.kind === 'stability' && activeSpec.outcomes[req.id] !== undefined,
   );
   if (stability && !hasActiveStabilitySpec && (stability.status === 'tipping' || stability.status === 'marginal')) {
-    stabilityIssues = 1;
-    const entities = stability.bodyIds?.length ? [...stability.bodyIds] : undefined;
-    const bodyIndices = entities
-      ? entities.map(key => bodies.findIndex(body => body.key === key)).filter(idx => idx >= 0)
-      : [];
-    const isBoundaryContact = Number.isFinite(stability.marginMm) && Math.abs(stability.marginMm) === 0;
-    const marginText = formatMarginMm(stability.marginMm);
-    const massSuffix = stability.totalMassKg !== undefined ? ` (total mass ${formatMassKg(stability.totalMassKg)})` : '';
-    if (stability.status === 'tipping') {
-      const targetList = stability.advisory ? warnItems : failItems;
-      targetList.push({
-        id: 'stability:tipping',
-        category: 'stability',
-        severity: stability.advisory ? 'warn' : 'fail',
-        label: isBoundaryContact
-          ? 'Tipping risk: CoM on support edge'
-          : `Tipping risk: CoM outside support by ${marginText} mm`,
-        detail: isBoundaryContact
-          ? `Center of mass projects right onto the support footprint boundary${massSuffix}. Widen the base or shift mass over the support.`
-          : `Center of mass projects ${marginText} mm outside the support footprint${massSuffix}. Widen the base or shift mass over the support.`,
-        entities,
-        bodyIndices: bodyIndices.length ? bodyIndices : undefined,
-      });
-    } else {
-      warnItems.push({
-        id: 'stability:marginal',
-        category: 'stability',
-        severity: 'warn',
-        label: isBoundaryContact
-          ? 'Low tipping margin: CoM on support edge'
-          : `Low tipping margin: ${marginText} mm`,
-        detail: isBoundaryContact
-          ? `Center of mass lies on the support polygon edge${massSuffix}. Consider widening the base or centering mass.`
-          : `Center of mass is within ${marginText} mm of the support polygon edge${massSuffix}. Consider widening the base or centering mass.`,
-        entities,
-        bodyIndices: bodyIndices.length ? bodyIndices : undefined,
-      });
+    // Sub-50µm negative margins on axisymmetric assemblies (e.g. Coaxial Shaft–Bearing Stack) come from
+    // discrete polygonized circular footprint chords and would otherwise display "outside support by 0 mm" (#1086).
+    const subTolNoise =
+      stability.advisory === true
+      && stability.status === 'tipping'
+      && Number.isFinite(stability.marginMm)
+      && Math.abs(stability.marginMm) < 0.05
+      && Math.abs(stability.marginMm) > 0;
+    if (!subTolNoise) {
+      stabilityIssues = 1;
+      const entities = stability.bodyIds?.length ? [...stability.bodyIds] : undefined;
+      const bodyIndices = entities
+        ? entities.map(key => bodies.findIndex(body => body.key === key)).filter(idx => idx >= 0)
+        : [];
+      const marginText = formatMarginMm(stability.marginMm);
+      const isBoundaryContact =
+        (Number.isFinite(stability.marginMm) && Math.abs(stability.marginMm) < 0.05) || marginText === '0';
+      const massSuffix = stability.totalMassKg !== undefined ? ` (total mass ${formatMassKg(stability.totalMassKg)})` : '';
+      if (stability.status === 'tipping') {
+        const targetList = stability.advisory ? warnItems : failItems;
+        targetList.push({
+          id: 'stability:tipping',
+          category: 'stability',
+          severity: stability.advisory ? 'warn' : 'fail',
+          label: isBoundaryContact
+            ? 'Tipping risk: CoM on support edge'
+            : `Tipping risk: CoM outside support by ${marginText} mm`,
+          detail: isBoundaryContact
+            ? `Center of mass projects right onto the support footprint boundary${massSuffix}. Widen the base or shift mass over the support.`
+            : `Center of mass projects ${marginText} mm outside the support footprint${massSuffix}. Widen the base or shift mass over the support.`,
+          entities,
+          bodyIndices: bodyIndices.length ? bodyIndices : undefined,
+        });
+      } else {
+        warnItems.push({
+          id: 'stability:marginal',
+          category: 'stability',
+          severity: 'warn',
+          label: isBoundaryContact
+            ? 'Low tipping margin: CoM on support edge'
+            : `Low tipping margin: ${marginText} mm`,
+          detail: isBoundaryContact
+            ? `Center of mass lies on the support polygon edge${massSuffix}. Consider widening the base or centering mass.`
+            : `Center of mass is within ${marginText} mm of the support polygon edge${massSuffix}. Consider widening the base or centering mass.`,
+          entities,
+          bodyIndices: bodyIndices.length ? bodyIndices : undefined,
+        });
+      }
     }
   }
 

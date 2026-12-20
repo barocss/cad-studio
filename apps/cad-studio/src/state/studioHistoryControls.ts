@@ -169,6 +169,29 @@ function classifyNodeBatch(
   return null;
 }
 
+const MADE_COMMAND_FEATURE_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  box: 'history.feature.box',
+  cylinder: 'history.feature.cylinder',
+  sphere: 'history.feature.sphere',
+  cone: 'history.feature.cone',
+  torus: 'history.feature.torus',
+  tube: 'cmd.tube',
+  wedge: 'cmd.wedge',
+  prism: 'cmd.prism',
+  coil: 'cmd.coil',
+  capsule: 'cmd.capsule',
+  ellipsoid: 'cmd.ellipsoid',
+  text: 'cmd.text',
+  hole: 'history.feature.hole',
+  pipe: 'history.feature.pipe',
+  'offset-face': 'history.feature.offsetFace',
+  extrude: 'history.feature.extrude',
+  revolve: 'history.feature.revolve',
+  sweep: 'history.feature.sweep',
+  'sweep-curve': 'history.feature.sweep',
+  loft: 'history.feature.loft',
+});
+
 function classifyEditedOwningFeature(
   beforeNodes: readonly StudioDoc['nodes'][number][],
   afterNodes: readonly StudioDoc['nodes'][number][],
@@ -185,22 +208,22 @@ function classifyEditedOwningFeature(
   for (let j = maxChangedIdx; j < afterNodes.length; j++) {
     const owner = afterNodes[j];
     const made = owner && 'made' in owner ? owner.made : undefined;
-    if (made?.command === 'pipe') {
+    if (made?.command) {
       const span = typeof made.nodes === 'number' && made.nodes > 0 ? made.nodes : 1;
       const spanStart = j - span + 1;
-      const allOwnedByPipe = changedIndices.every(idx => {
+      const allOwned = changedIndices.every(idx => {
         const changed = afterNodes[idx];
         const inSpan = idx >= spanStart && idx <= j;
-        const isPipeSketch = owner.kind === 'sweep' && changed?.kind === 'sketch' && owner.sketch === idx;
-        return inSpan || isPipeSketch;
+        const isOwnedSketch =
+          changed?.kind === 'sketch' &&
+          'sketch' in owner &&
+          owner.sketch === idx &&
+          (made.command === 'pipe' || made.command === 'box' || made.command === 'cylinder' || made.command === 'tube' || made.command === 'cone' || made.command === 'prism' || made.command === 'wedge' || made.command === 'capsule');
+        return inSpan || isOwnedSketch;
       });
-      if (allOwnedByPipe) return studioT(locale, 'history.feature.pipe');
-    }
-    if (made?.command === 'offset-face') {
-      const span = typeof made.nodes === 'number' && made.nodes > 0 ? made.nodes : 1;
-      const spanStart = j - span + 1;
-      if (changedIndices.every(idx => idx >= spanStart && idx <= j)) {
-        return studioT(locale, 'history.feature.offsetFace');
+      if (allOwned) {
+        const key = MADE_COMMAND_FEATURE_KEY[made.command];
+        if (key) return studioT(locale, key);
       }
     }
     if (owner?.kind === 'offset-face' && changedIndices.length === 1 && j === changedIndices[0]) {

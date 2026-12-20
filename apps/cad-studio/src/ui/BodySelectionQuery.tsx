@@ -4,7 +4,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import { materialIdOf } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { BODY_SELECTION_QUERY_MAX, bodySelectionQuery, type BodySelectionMaterial } from '../app/bodySelectionQuery';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
@@ -47,23 +47,28 @@ export function BodySelectionQuery({ doc, bodies, owner, blocked, onSelect }: {
             onChange={event => { setName(event.target.value); changed(); }}
           />
         </label>
-        <label className="field">
+        <div className="field">
           <span>{t('tree.bodyMaterial')}</span>
-          <NativeSelect
+          <Select
             disabled={!!blocked}
-            aria-label="Body material"
             value={value}
-            onChange={event => {
-              const v = event.target.value;
+            onValueChange={v => {
               setMaterial(v === 'any' ? { kind: 'any' } : v === 'unspecified' ? { kind: 'unspecified' } : { kind: 'id', id: v.slice(3) });
               changed();
             }}
           >
-            <option value="any">{t('tree.any')}</option>
-            <option value="unspecified">{t('tree.unspecified')}</option>
-            {ids.map(id => <option key={id} value={`id:${id}`}>{id}</option>)}
-          </NativeSelect>
-        </label>
+            <SelectTrigger size="sm" aria-label="Body material" className="h-7 text-[12px]">
+              <SelectValue>
+                {value === 'any' ? t('tree.any') : value === 'unspecified' ? t('tree.unspecified') : value.slice(3)}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">{t('tree.any')}</SelectItem>
+              <SelectItem value="unspecified">{t('tree.unspecified')}</SelectItem>
+              {ids.map(id => <SelectItem key={id} value={`id:${id}`}>{id}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
         <p className="muted m-0 text-[11px] leading-snug">{t('tree.query.hint')}</p>
         <div role="status" aria-label="Body query results" className="text-[11.5px] text-foreground/90">
           {blocked ? t('tree.query.unavailable', { reason: blocked }) : stale ? t('tree.query.stale') : resultReasonText ?? t('tree.query.matchCount', { count: result.matches.length })}

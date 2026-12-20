@@ -70,6 +70,7 @@ export function awaitingSelectionGuidance(
   commandId: string,
   selection: Selection,
   directCount?: number,
+  commandAvailable = false,
 ): AwaitingSelectionGuidance | null {
   const edgeCount = selection.edges.length;
   const faceCount = selection.faces.length;
@@ -98,18 +99,19 @@ export function awaitingSelectionGuidance(
     return faceCount === 0 ? GUIDE_HOLE : null;
   }
   if (commandId === 'loft') {
-    return sketchCount + faceCount < 2 ? GUIDE_LOFT : null;
+    return sketchCount + faceCount < 2 && !commandAvailable ? GUIDE_LOFT : null;
   }
   if (commandId === 'sweep-curve' || commandId === 'sweep') {
+    if (commandAvailable) return null;
     if (sketchCount === 0) return GUIDE_SWEEP_PROFILE;
     if (directCount === 0) return GUIDE_SWEEP_PATH;
     return null;
   }
   if (commandId === 'pipe') {
-    return sketchCount === 0 ? GUIDE_PIPE : null;
+    return sketchCount === 0 && !commandAvailable ? GUIDE_PIPE : null;
   }
   if (commandId === 'revolve') {
-    return sketchCount === 0 ? GUIDE_REVOLVE : null;
+    return sketchCount === 0 && faceCount === 0 && !commandAvailable ? GUIDE_REVOLVE : null;
   }
   if (commandId === 'subtract') {
     return bodyCount < 2 ? GUIDE_SUBTRACT : null;
@@ -118,7 +120,7 @@ export function awaitingSelectionGuidance(
     return bodyCount < 2 ? GUIDE_COMBINE : null;
   }
   if (commandId === 'mirror') {
-    return bodyCount === 0 && faceCount === 0 ? GUIDE_MIRROR : null;
+    return bodyCount === 0 && faceCount === 0 && !commandAvailable ? GUIDE_MIRROR : null;
   }
   return null;
 }
@@ -127,8 +129,9 @@ export function awaitingSelectionHint(
   commandId: string,
   selection: Selection,
   directCount?: number,
+  commandAvailable = false,
 ): string | null {
-  return awaitingSelectionGuidance(commandId, selection, directCount)?.hint ?? null;
+  return awaitingSelectionGuidance(commandId, selection, directCount, commandAvailable)?.hint ?? null;
 }
 
 export function useFeatureDiagnostic({

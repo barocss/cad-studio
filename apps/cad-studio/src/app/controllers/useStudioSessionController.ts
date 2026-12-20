@@ -2283,6 +2283,9 @@ export function useStudioSessionController() {
     clearAcceptedDrafts: () => { cageEdRef.current?.cancel(); cancelStlExportRef.current(); resetDocumentSection(); clearBodyClipboard(); clearDocumentOpenNotice(); resetDocumentDraft(); },
     clearCheckpointReview: () => setCheckpointReview(null), clearCompareBase: () => setCompareBase(null), setFileName,
     resetAcceptedView: () => {
+      setBodies([]);
+      setProjectedCurves([]);
+      setBodiesFor(null);
       setInstanceBodies(new Map());
       cancel(); setCutDraft(null); setToast(null); setDocGeneration(g => g + 1); setSelection(emptySel); setPick(null); setInstanceSel([]);
       setIsolatedInstances(undefined); setIsolatedBodyKeys(undefined); setHiddenSkeletonKeys([]); setPeekHiddenActive(false); setDirectSel([]); setSkeletonSel([]); setMeasure(null); clearPinnedFaces(); setEditNode(null);
@@ -5273,20 +5276,27 @@ export function useStudioSessionController() {
     outgoingMetaSaver: (dirty: boolean, binding: ReturnType<typeof project.documentBinding>) => void,
     incomingMetaReader: () => { readonly dirty: boolean; readonly projectBinding: ReturnType<typeof project.documentBinding> },
   ) => {
-    if (!transition.changed || !transition.nextDoc) return;
-    outgoingMetaSaver(dirtyNow.current, project.documentBinding());
+    if (!transition.changed || !transition.nextDoc) return true;
+    const prevBinding = project.documentBinding();
+    const prevDirty = dirtyNow.current;
     const incoming = incomingMetaReader();
     project.restoreDocument(incoming.projectBinding);
-    replaceDoc(transition.nextDoc, 'in-place');
+    if (!replaceDoc(transition.nextDoc, 'in-place')) {
+      project.restoreDocument(prevBinding);
+      return false;
+    }
+    outgoingMetaSaver(prevDirty, prevBinding);
     setDirty(incoming.dirty);
     setUndo([]);
     setRedo([]);
+    return true;
   }, [dirtyNow, project, replaceDoc]);
 
   const recoveryActions = createStudioRecoveryActions({
     offer: recovery, pending: recoveryRequest, owner: { onOpenIntent: beginOpenIntent, currentOpenScope, isOpenCurrent },
     blocked: sessionBlocked, replace: (next, restoredOffer) => {
       if (!(replaceDoc(next, 'project') && docNow.current === next)) return false;
+      setFileName(restoredOffer.fileName);
       tabSessionBridgeRef.current?.restoreFromRecovery(restoredOffer);
       // #658: Crash-recovery restore must never leave the boot starter doc (Bracket-01) on the Undo stack.
       setUndo([]);

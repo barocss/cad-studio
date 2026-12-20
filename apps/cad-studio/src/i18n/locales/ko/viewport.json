@@ -295,7 +295,7 @@
   "viewport.tools.unitToggleAria": "문서 단위 전환 (mm / in)",
   "viewport.tools.unitToggleTip": "문서 단위 전환 (mm ↔ in)",
   "viewport.tools.unitToggleDesc": "문서 측정 및 표시 단위를 밀리미터(mm)와 인치(in) 사이에서 전환합니다",
-  "viewport.tools.zebra": "지브라",
+  "viewport.tools.zebra": "제브라 줄무늬",
   "viewport.tools.curv": "곡률",
   "viewport.tools.draft": "구배",
   "viewport.tools.overhang": "오버행",

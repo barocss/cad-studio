@@ -32,10 +32,10 @@
     }
   },
   "dependencies": {
-    "@barocss/cad": "https://github.com/barocss/cad/releases/download/v0.5.53/barocss-cad-0.5.53.tgz",
-    "@barocss/cad-cae": "https://github.com/barocss/cad/releases/download/v0.5.53/barocss-cad-cae-0.5.53.tgz",
-    "@barocss/cad-interop": "https://github.com/barocss/cad/releases/download/v0.5.53/barocss-cad-interop-0.5.53.tgz",
-    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.5.53/barocss-cad-model-0.5.53.tgz",
+    "@barocss/cad": "https://github.com/barocss/cad/releases/download/v0.5.54/barocss-cad-0.5.54.tgz",
+    "@barocss/cad-cae": "https://github.com/barocss/cad/releases/download/v0.5.54/barocss-cad-cae-0.5.54.tgz",
+    "@barocss/cad-interop": "https://github.com/barocss/cad/releases/download/v0.5.54/barocss-cad-interop-0.5.54.tgz",
+    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.5.54/barocss-cad-model-0.5.54.tgz",
     "@barocss/studio-ui": "workspace:*"
   },
   "peerDependencies": {

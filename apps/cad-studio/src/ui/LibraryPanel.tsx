@@ -37,7 +37,7 @@ import { loadAllStarterCatalogs, missingStarterCatalogKinds } from '../app/start
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD, ROW } from './panelStyles';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   advanceInsertFlow,
   nextRepeatInsertPosition,
@@ -246,18 +246,82 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
       </div>
     )}
     {/* The process the part is made by: its rules' thresholds for the parts' checks (R6b.7). */}
-    <label className={FIELD}><span>{t('library.process')}</span><NativeSelect className={CONTROL} aria-label="Process" value={doc.process ?? ''} onChange={ev => { const next = { ...doc }; if (ev.target.value) next.process = ev.target.value; else delete next.process; if (next.printer && printerProfile(next.printer, customPrinters)?.process !== next.process) delete next.printer; onCommit(next); }}>
-      <option value="">{t('library.processUnset')}</option>{MATERIALS_DATA.profiles.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</NativeSelect></label>
+    <div className={FIELD}><span>{t('library.process')}</span>
+      <Select
+        value={doc.process || '__unset__'}
+        onValueChange={raw => {
+          const val = raw === '__unset__' ? '' : raw;
+          const next = { ...doc };
+          if (val) next.process = val;
+          else delete next.process;
+          if (next.printer && printerProfile(next.printer, customPrinters)?.process !== next.process) delete next.printer;
+          onCommit(next);
+        }}
+      >
+        <SelectTrigger size="sm" className={CONTROL} aria-label={t('library.process')}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__unset__">{t('library.processUnset')}</SelectItem>
+          {MATERIALS_DATA.profiles.map(p => <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>
     {/* The printer (AM1): its build volume; choosing one sets its process. */}
-    {processProfile(doc.process)?.additive && <label className={FIELD}><span>{t('library.printer')}</span><NativeSelect className={CONTROL} aria-label="Printer" value={doc.printer ?? ''} onChange={ev => { const next = { ...doc }; if (ev.target.value) next.printer = ev.target.value; else delete next.printer; onCommit(next); }}>
-      <option value="">{t('library.printerUnset')}</option>{allPrinterProfiles(customPrinters, doc.process).map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</NativeSelect></label>}
+    {processProfile(doc.process)?.additive && <div className={FIELD}><span>{t('library.printer')}</span>
+      <Select
+        value={doc.printer || '__unset__'}
+        onValueChange={raw => {
+          const val = raw === '__unset__' ? '' : raw;
+          const next = { ...doc };
+          if (val) next.printer = val;
+          else delete next.printer;
+          onCommit(next);
+        }}
+      >
+        <SelectTrigger size="sm" className={CONTROL} aria-label={t('library.printer')}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__unset__">{t('library.printerUnset')}</SelectItem>
+          {allPrinterProfiles(customPrinters, doc.process).map(p => <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>}
     {/* (IM1, O77: moulding — the pull, along which the mould opens, and the finish, which sets the least draft.) */}
     {/* (IM8a, O106: casting's mould opens along a pull too; it has no finishes.) */}
-    {(processProfile(doc.process)?.finishes || CASTING_PROCESSES.includes(doc.process as CastingProcess)) && <label className={FIELD}><span>{t('library.pull')}</span><NativeSelect className={CONTROL} aria-label="Pull direction" value={doc.mould?.pull ? PULLS.find(p => p.v.every((x, k) => x === doc.mould!.pull![k]))?.id ?? '' : ''} onChange={ev => onCommit(withMould(doc, { pull: PULLS.find(p => p.id === ev.target.value)?.v }))}>
-        <option value="">{t('library.pullUnset')}</option>{PULLS.map(p => <option key={p.id} value={p.id}>{p.id}</option>)}</NativeSelect></label>}
+    {(processProfile(doc.process)?.finishes || CASTING_PROCESSES.includes(doc.process as CastingProcess)) && <div className={FIELD}><span>{t('library.pull')}</span>
+      <Select
+        value={(doc.mould?.pull ? PULLS.find(p => p.v.every((x, k) => x === doc.mould!.pull![k]))?.id : '') || '__unset__'}
+        onValueChange={raw => {
+          const val = raw === '__unset__' ? '' : raw;
+          onCommit(withMould(doc, { pull: PULLS.find(p => p.id === val)?.v }));
+        }}
+      >
+        <SelectTrigger size="sm" className={CONTROL} aria-label={t('library.pull')}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__unset__">{t('library.pullUnset')}</SelectItem>
+          {PULLS.map(p => <SelectItem key={p.id} value={p.id}>{p.id}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>}
     {processProfile(doc.process)?.finishes && <>
-      <label className={FIELD}><span>{t('library.finish')}</span><NativeSelect className={CONTROL} aria-label="Mould finish" value={doc.mould?.finish ?? ''} onChange={ev => onCommit(withMould(doc, { finish: ev.target.value || undefined }))}>
-        <option value="">{t('library.pullUnset')}</option>{processProfile(doc.process)!.finishes!.map(f => <option key={f.id} value={f.id}>{f.label} · ≥ {f.draftMin}°</option>)}</NativeSelect></label>
+      <div className={FIELD}><span>{t('library.finish')}</span>
+        <Select
+          value={doc.mould?.finish || '__unset__'}
+          onValueChange={raw => onCommit(withMould(doc, { finish: raw === '__unset__' ? undefined : raw }))}
+        >
+          <SelectTrigger size="sm" className={CONTROL} aria-label={t('library.finish')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__unset__">{t('library.pullUnset')}</SelectItem>
+            {processProfile(doc.process)!.finishes!.map(f => <SelectItem key={f.id} value={f.id}>{f.label} · ≥ {f.draftMin}°</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
       {onQuote && <div className="flex flex-wrap gap-1"><Button variant="ghost" aria-label="Quote package" title={t('library.quotePackageTip')} onClick={onQuote}>{t('library.quotePackage')}</Button></div>}
     </>}
     {/* (O7e: the person's fastener sizes — their file or the shipped sample; fasteners and tapped holes need them.) */}
@@ -292,8 +356,19 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
               const selectedVariant = p.variants?.find(v => v.id === variant[variantKey])?.id ?? p.variants?.[0]?.id;
               return <div key={p.id} className={ROW} aria-label={`Part ${p.id}`}>
                 <span title={p.description ?? ''}>{p.name}</span>
-                {!!p.variants?.length && <NativeSelect className={CONTROL} aria-label={`Variant of ${p.id}`} value={selectedVariant} onChange={ev => setVariant(v => ({ ...v, [variantKey]: ev.target.value }))}>
-                  {p.variants.map(v => <option key={v.id} value={v.id}>{v.name ?? v.id}</option>)}</NativeSelect>}
+                {!!p.variants?.length && (
+                  <Select
+                    value={selectedVariant ?? p.variants[0].id}
+                    onValueChange={val => setVariant(v => ({ ...v, [variantKey]: val }))}
+                  >
+                    <SelectTrigger size="sm" className={CONTROL} aria-label={`Variant of ${p.id}`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {p.variants.map(v => <SelectItem key={v.id} value={v.id}>{v.name ?? v.id}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
                 <Button variant="ghost" aria-label={`Insert ${p.id}`} data-tip={t('library.insert')} data-tip-desc={t('library.insertDesc')} onClick={() => insert(e, p.id, selectedVariant, false)}>{t('library.insert')}</Button>
                 <Button variant="ghost" aria-label={`Place ${p.id}`} data-tip={t('library.place')} data-tip-desc={t('library.placeDesc')} onClick={() => insert(e, p.id, selectedVariant, true)}>{t('library.place')}</Button>
               </div>;

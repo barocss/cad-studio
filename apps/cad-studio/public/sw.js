@@ -4,13 +4,14 @@
  * `./precache-manifest.json` so CAD Studio launches and models 100% offline.
  */
 const LEGACY_CACHE_PREFIX = 'barocss-cad-studio-offline-';
-const CACHE_PREFIX = 'barocss-cad-studio-offline-v3-';
-const FALLBACK_CACHE_NAME = `${CACHE_PREFIX}shell-v3`;
+const CACHE_PREFIX = 'barocss-cad-studio-offline-v4-';
+const FALLBACK_CACHE_NAME = `${CACHE_PREFIX}shell-v4`;
 /** Keep active + up to 2 prior deploy caches so open tabs never hit 503 on hashed chunks mid-session (#478, #482). */
 const MAX_RETAINED_DEPLOY_CACHES = 3;
 const CORE_SHELL_URLS = [
   './',
   './index.html',
+  './boot-guard.js',
   './manifest.webmanifest',
   './fonts/fonts.css',
   './icons/icon-512.svg',

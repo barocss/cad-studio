@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CONTROL, FIELD } from './panelStyles';
 import { orderedInterference, type InterferenceOrder } from './interferenceOrder';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
@@ -249,12 +249,23 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
           <div className="measure-details-body">
             <div className="muted small">{t('measure.focusHint')}</div>
             {onMeshCircle && <Button onClick={onMeshCircle}>{t('measure.referenceCircleMesh')}</Button>}
-            <label className={FIELD}><span>{t('measure.secondaryUnits')}</span><NativeSelect className={CONTROL} aria-label={t('measure.secondaryUnitsAria')} value={secondary.unit}
-              onChange={event => secondary.set(event.target.value === 'inch' ? 'inch' : 'none')}
-              onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); onClose(); } }}
-              onKeyUp={event => event.stopPropagation()}>
-              <option value="none">{t('measure.secondaryUnitNone')}</option><option value="inch">{t('measure.secondaryUnitInch')}</option>
-            </NativeSelect></label>
+            <div className={FIELD}><span>{t('measure.secondaryUnits')}</span>
+              <Select value={secondary.unit} onValueChange={v => secondary.set(v === 'inch' ? 'inch' : 'none')}>
+                <SelectTrigger
+                  size="sm"
+                  aria-label={t('measure.secondaryUnitsAria')}
+                  className={CONTROL}
+                  onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); onClose(); } }}
+                  onKeyUp={event => event.stopPropagation()}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">{t('measure.secondaryUnitNone')}</SelectItem>
+                  <SelectItem value="inch">{t('measure.secondaryUnitInch')}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             {!secondary.persistent && <div className="empty" role="status" aria-label="Measure unit preference">{t('measure.storageUnavailable')}</div>}
             {measuredItems.map(({ target, item, info: it }, k) => {
               const slot = k ? t('measure.to') : t('measure.from');
@@ -314,19 +325,19 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
         <div className="mt-2 flex flex-col gap-1.5 rounded-md border border-border/60 bg-background/40 p-2" data-dim3d-draft-card="true">
           <div className="text-[10.5px] font-semibold uppercase tracking-[0.04em]">{t('dim3d.title')}</div>
           <div className="text-[10px] text-muted-foreground">{t('dim3d.roleHint')}</div>
-          <label className={FIELD}>
+          <div className={FIELD}>
             <span>{t('dim3d.kindLabel')}</span>
-            <NativeSelect
-              className={CONTROL}
-              aria-label={t('dim3d.kindLabel')}
-              value={dim3dKind}
-              onChange={(e) => setDim3dKind(e.target.value as DrivingDimension3dKind)}
-            >
-              <option value="parallel-face-distance">{t('dim3d.kind.parallel-face-distance')}</option>
-              <option value="circle-diameter">{t('dim3d.kind.circle-diameter')}</option>
-              <option value="edge-length">{t('dim3d.kind.edge-length')}</option>
-            </NativeSelect>
-          </label>
+            <Select value={dim3dKind} onValueChange={v => setDim3dKind(v as DrivingDimension3dKind)}>
+              <SelectTrigger size="sm" className={CONTROL} aria-label={t('dim3d.kindLabel')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="parallel-face-distance">{t('dim3d.kind.parallel-face-distance')}</SelectItem>
+                <SelectItem value="circle-diameter">{t('dim3d.kind.circle-diameter')}</SelectItem>
+                <SelectItem value="edge-length">{t('dim3d.kind.edge-length')}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <label className={FIELD}>
             <span>{t('dim3d.valueLabel')}</span>
             <Input
@@ -425,10 +436,18 @@ function InterferenceResults({ doc, bodies, clashes, setSelection }: Omit<Interf
     </button>;
   };
   return <>
-    <label className={FIELD}><span>{ti('interference.order')}</span><NativeSelect className={CONTROL} aria-label={ti('interference.orderAria')} value={order}
-      onChange={event => setState({ report: clashes, order: event.target.value as InterferenceOrder })}>
-      <option value="original">{ti('interference.orderOriginal')}</option><option value="largest">{ti('interference.orderLargest')}</option><option value="smallest">{ti('interference.orderSmallest')}</option>
-    </NativeSelect></label>
+    <div className={FIELD}><span>{ti('interference.order')}</span>
+      <Select value={order} onValueChange={val => setState({ report: clashes, order: val as InterferenceOrder })}>
+        <SelectTrigger size="sm" className={CONTROL} aria-label={ti('interference.orderAria')}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="original">{ti('interference.orderOriginal')}</SelectItem>
+          <SelectItem value="largest">{ti('interference.orderLargest')}</SelectItem>
+          <SelectItem value="smallest">{ti('interference.orderSmallest')}</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
           <div aria-label={ti('interference.scopeAria')} className="empty">
             <div>{ti(clashes.scope === 'all' ? 'interference.scopeAll' : 'interference.scopeSelected', { bodies: clashes.checked.length, pairs: clashes.pairs })}</div>
             <ul>{clashes.checked.map(key => {

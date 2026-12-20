@@ -145,7 +145,7 @@ export function StudioLeftPanel({
       if (sketch) {
         sketchSession.finishSketch();
       }
-      if (c.workspace !== 'Design') {
+      if (c.workspace !== 'Design' && c.workspace !== 'Assemble') {
         c.requestWorkspace('Design');
         onChangeInspectRailMode?.(true);
         return;
