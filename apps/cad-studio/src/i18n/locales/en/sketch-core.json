@@ -431,5 +431,10 @@
   "sketch.panel.arcPairsTitle": "Arc Pairs",
   "sketch.panel.arcPairItem": "Arc {a} · Arc {b}",
   "sketch.panel.sameRadiusTip": "Equal radius",
-  "sketch.panel.sameCentreTip": "Concentric (same center)"
+  "sketch.panel.sameCentreTip": "Concentric (same center)",
+  "sketch.flyout.linesCurves": "Lines & Curves",
+  "sketch.flyout.rectSlots": "Rectangles & Slots",
+  "sketch.flyout.circlesEllipses": "Circles & Ellipses",
+  "sketch.flyout.arcs": "Circular Arcs",
+  "sketch.tool.splineShort": "Spline"
 }

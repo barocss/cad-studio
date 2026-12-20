@@ -968,19 +968,19 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
         const x0 = Math.min(s.a[0], s.b[0]), y0 = Math.min(s.a[1], s.b[1]), w = Math.abs(s.b[0] - s.a[0]), h = Math.abs(s.b[1] - s.a[1]);
         const put = (nx: number, ny: number, nw: number, nh: number) => onShape({ ...s, a: [nx, ny], b: [nx + nw, ny + nh] });
         return <>{num('x', t('sketch.field.cornerX'), x0, v => put(v, y0, w, h))}{num('y', t('sketch.field.cornerY'), y0, v => put(x0, v, w, h))}
-          {num('width', t('sketch.field.width'), w, v => put(x0, y0, Math.max(0.5, v), h), 0.5, {
+          {num('width', t('sketch.field.width'), w, v => put(x0, y0, Math.max(0.01, v), h), 0.01, {
             exprKey: 'width',
             commit: (v, expr, assign, promos) => {
-              if (!(v >= 0.5)) return 'Width must be at least 0.5 mm.';
+              if (!(v >= 0.01)) return 'Width must be at least 0.5 mm.';
               const next = applyPanelExprMeta({ ...s, a: [x0, y0], b: [x0 + v, y0 + h] }, 'width', expr, assign, promos);
               onShape(next);
               return null;
             },
           })}
-          {num('height', t('sketch.field.height'), h, v => put(x0, y0, w, Math.max(0.5, v)), 0.5, {
+          {num('height', t('sketch.field.height'), h, v => put(x0, y0, w, Math.max(0.01, v)), 0.01, {
             exprKey: 'height',
             commit: (v, expr, assign, promos) => {
-              if (!(v >= 0.5)) return 'Height must be at least 0.5 mm.';
+              if (!(v >= 0.01)) return 'Height must be at least 0.5 mm.';
               const next = applyPanelExprMeta({ ...s, a: [x0, y0], b: [x0 + w, y0 + v] }, 'height', expr, assign, promos);
               onShape(next);
               return null;
@@ -989,23 +989,23 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
       })()}
       {!hasTransformPanel && s?.kind === 'circle' && <>
         {num('cx', t('sketch.field.centreX'), s.c[0], v => onShape({ ...s, c: [v, s.c[1]] }))}{num('cy', t('sketch.field.centreY'), s.c[1], v => onShape({ ...s, c: [s.c[0], v] }))}
-        {num('diameter', t('sketch.field.diameter'), s.r * 2, v => onShape({ ...s, r: Math.max(0.25, v / 2) }), 0.5, {
+        {num('diameter', t('sketch.field.diameter'), s.r * 2, v => onShape({ ...s, r: Math.max(0.01, v / 2) }), 0.02, {
           exprKey: 'diameter',
           commit: (v, expr, assign, promos) => {
-            if (!(v >= 0.5)) return 'Diameter must be at least 0.5 mm.';
+            if (!(v >= 0.02)) return 'Diameter must be at least 0.5 mm.';
             const next = applyPanelExprMeta({ ...s, r: v / 2 }, 'diameter', expr, assign, promos);
             onShape(next);
             return null;
           },
         })}</>}
-      {!hasTransformPanel && s?.kind === 'slot' && (() => {
+      {s?.kind === 'slot' && (() => {
         const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), angle = Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]) * 180 / Math.PI;
         const put = (len: number, deg: number) => onShape(slotEndpoint(s, len, deg));
         return <>{num('slot-x', t('sketch.field.centreX'), s.a[0], v => onShape(slotCentre(s, 0, v)))}{num('slot-y', t('sketch.field.centreY'), s.a[1], v => onShape(slotCentre(s, 1, v)))}
-          {num('slot-length', t('sketch.field.length'), l, v => put(Math.max(0.5, v), angle), 0.5, {
+          {num('slot-length', t('sketch.field.length'), l, v => put(Math.max(0.01, v), angle), 0.01, {
             exprKey: 'length',
             commit: (v, expr, assign, promos) => {
-              if (!(v >= 0.5)) return 'Slot length must be at least 0.5 mm.';
+              if (!(v >= 0.01)) return 'Slot length must be at least 0.5 mm.';
               const next = applyPanelExprMeta(slotEndpoint(s, v, angle), 'length', expr, assign, promos);
               onShape(next);
               return null;
@@ -1013,10 +1013,10 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
           })}
           <label className={FIELD}><span>{t('sketch.field.angle')}</span><span className={NUM}><Input id="sk-slot-angle" type="number" step="any"
             {...liveNumber('slot-angle', angle, deg => put(l, deg))} /><em>°</em></span></label>
-          {num('slot-width', t('sketch.field.width'), s.r * 2, v => onShape(slotWidth(s, v)), 0.5, {
+          {num('slot-width', t('sketch.field.width'), s.r * 2, v => onShape(slotWidth(s, v)), 0.02, {
             exprKey: 'width',
             commit: (v, expr, assign, promos) => {
-              if (!(v >= 0.5)) return 'Slot width must be at least 0.5 mm.';
+              if (!(v >= 0.02)) return 'Slot width must be at least 0.5 mm.';
               const next = applyPanelExprMeta(slotWidth(s, v), 'width', expr, assign, promos);
               onShape(next);
               return null;

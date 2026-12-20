@@ -172,6 +172,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       <div className="mode" role="group" aria-label="Workspace" data-workspace-mode={activeWorkspace}>
         {STUDIO_WORKSPACES.map(ws => {
           const isCurrent = activeWorkspace === ws.id;
+          const isLabsWorkspace = ws.id === 'Manufacture' || ws.id === 'Simulate';
           return (
             <Button
               key={ws.id}
@@ -180,11 +181,20 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
               className={isCurrent ? 'on' : ''}
               aria-pressed={isCurrent}
               data-workspace-btn={ws.id}
+              data-workspace-tier={isLabsWorkspace ? 'labs' : 'core'}
               title={ws.tip}
               onPointerDown={focus.remember}
               onClick={event => workspace.requestMode(ws.id, event)}
             >
-              {t(WORKSPACE_I18N_KEY[ws.id])}
+              <span>{t(WORKSPACE_I18N_KEY[ws.id])}</span>
+              {isLabsWorkspace && (
+                <span
+                  className="ml-1 rounded border border-current/25 px-1 py-0 text-[9.5px] font-semibold tracking-wide opacity-75"
+                  data-workspace-labs-badge="true"
+                >
+                  {t('ribbon.domains.labsBadge')}
+                </span>
+              )}
             </Button>
           );
         })}

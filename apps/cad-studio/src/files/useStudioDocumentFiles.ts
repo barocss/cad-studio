@@ -20,6 +20,7 @@ import { revisionOf } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
 import { readRender } from '@barocss/cad-model/doc';
 import { clearRecovery, hasRecoverableContent, writeLastSavedSnapshot } from '../app/recovery';
+import type { TabSlotSaveIdentity } from '../app/documentTabDocs';
 import { retireDocumentOpenNotice, type StudioNotice } from '../app/studioNotice';
 import type { EngineClient } from '../engine/client';
 import type { OpenScope } from '../state/openOwnership';
@@ -93,6 +94,8 @@ interface StudioDocumentFileOptions {
   getInstanceBodies?(): ReadonlyMap<string, { readonly bodies: readonly BodyResult[] }> | undefined;
   getUnappliedSaveHint?(): string | null;
   onUnconfirmedSave?(): void;
+  resolveSaveIdentity?(rootName: string): TabSlotSaveIdentity;
+  onSlotSaveCompleted?(identity: TabSlotSaveIdentity, savedDoc: StudioDoc): boolean;
   beginPlacedOpen?(doc: StudioDoc, fit: () => void): boolean;
   fit(): void;
   onNotice: Dispatch<SetStateAction<StudioNotice | null>>;
@@ -104,7 +107,7 @@ const CANDIDATE_REVIEW_REFUSED = 'Could not review the worker candidate';
 const CANDIDATE_DECISION_REFUSED = 'Candidate decision refused';
 
 /** File actions use the App's current document, dispatch and Worker ownership. */
-export function useStudioDocumentFiles({ document, ownership, worker, changes, validateSave, getCachedBodies, getInstanceBodies, getUnappliedSaveHint, onUnconfirmedSave, beginPlacedOpen, fit, onNotice: setToast }: StudioDocumentFileOptions) {
+export function useStudioDocumentFiles({ document, ownership, worker, changes, validateSave, getCachedBodies, getInstanceBodies, getUnappliedSaveHint, onUnconfirmedSave, resolveSaveIdentity, onSlotSaveCompleted, beginPlacedOpen, fit, onNotice: setToast }: StudioDocumentFileOptions) {
   const { doc, docNow, fileNameNow, recoveryDoc, project } = document;
   const { saveAcceptanceScope, saveDocumentToken, beginOpenIntent, currentOpenScope, isOpenCurrent, sessionBlocked, canOpenImport } = ownership;
   const { engine, workerSessionNow, nextRevision, stopImport } = worker;
@@ -148,13 +151,29 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
       return 'failed';
     }
   };
-  const projectSaveReceipt = (name: string, savedNotice: () => boolean) => {
-    const owner = { token: saveAcceptanceScope, doc, name };
+  const resolveSlotIdentity = (rootName: string): TabSlotSaveIdentity =>
+    resolveSaveIdentity?.(rootName) ?? {
+      slotId: 'root',
+      isRootSlot: true,
+      effectiveSaveName: rootName,
+      displayLabel: rootName,
+    };
+
+  const finalizeSlotRecoveryAfterSave = (identity: TabSlotSaveIdentity, savedDoc: StudioDoc) => {
+    const preservedOtherDirty = onSlotSaveCompleted?.(identity, savedDoc) ?? false;
+    if (!preservedOtherDirty) {
+      void collectRecoveryBlobs(recoveryDoc);
+    }
+  };
+
+  const projectSaveReceipt = (rootName: string, identity: TabSlotSaveIdentity, savedNotice: () => boolean) => {
+    const owner = { token: saveAcceptanceScope, doc, name: rootName };
     return () => {
       if (!currentDocumentSave(owner, saveDocumentToken.current, docNow.current, fileNameNow.current)) return;
       setDirty(false); clearRecovery();
+      finalizeSlotRecoveryAfterSave(identity, doc);
       if (!savedNotice()) {
-        setToast(formatProjectSaveToast({ fileName: name }));
+        setToast(formatProjectSaveToast({ fileName: identity.effectiveSaveName }));
       }
     };
   };
@@ -181,10 +200,14 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
     if (sessionBlocked('saving')) return false;
     const savedNotice = captureSaveNotice('Applied part saved');
     return checkedSave('Could not save the model', name => {
+      const identity = resolveSlotIdentity(name);
+      const saveTargetName = identity.effectiveSaveName;
       const cached = getCachedBodies?.();
-      if (project.view.store) return project.save(doc, name, projectSaveReceipt(name, savedNotice), undefined, cached);
+      if (project.view.store) {
+        return project.save(doc, saveTargetName, projectSaveReceipt(name, identity, savedNotice), undefined, cached);
+      }
       const owner = { token: saveAcceptanceScope, doc, name };
-      return saveLocalFile(doc, `${name}.bcad`, owner, cached).then(result => {
+      return saveLocalFile(doc, `${saveTargetName}.bcad`, owner, cached).then(result => {
         const isCurrent = currentDocumentSave(owner, saveDocumentToken.current, docNow.current, fileNameNow.current);
         if (result === 'failed') return false;
         const { outcome, bytes } = result;
@@ -194,20 +217,36 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
         }
         if (outcome === 'unconfirmed') {
           if (isCurrent) {
-            // Browser download fallback completed (#415, #425, #754): clear unsaved indicator, keep a last-saved return snapshot & show accurate solid count.
-            setDirty(false); clearRecovery(); void collectRecoveryBlobs(recoveryDoc);
-            if (hasRecoverableContent(doc)) writeLastSavedSnapshot(name, doc);
+            // Browser download fallback completed (#415, #425, #754, #1117): clear unsaved indicator on active slot, preserve other dirty slots, keep last-saved snapshot & show accurate solid count.
+            setDirty(false); clearRecovery();
+            finalizeSlotRecoveryAfterSave(identity, doc);
+            if (hasRecoverableContent(doc)) {
+              writeLastSavedSnapshot(name, doc, {
+                slotId: identity.slotId,
+                tabId: identity.tabId,
+                tabTitle: identity.tabTitle,
+                displayLabel: identity.displayLabel,
+              });
+            }
             if (!savedNotice()) {
-              setToast(formatBcadSaveToast({ fileName: `${name}.bcad`, bytes, solidCount: countDocumentSolids(doc, cached, getInstanceBodies?.()) }));
+              setToast(formatBcadSaveToast({ fileName: `${saveTargetName}.bcad`, bytes, solidCount: countDocumentSolids(doc, cached, getInstanceBodies?.()) }));
             }
           }
           return true;
         }
         if (!isCurrent) return false;
-        setDirty(false); clearRecovery(); void collectRecoveryBlobs(recoveryDoc);
-        if (hasRecoverableContent(doc)) writeLastSavedSnapshot(name, doc);
+        setDirty(false); clearRecovery();
+        finalizeSlotRecoveryAfterSave(identity, doc);
+        if (hasRecoverableContent(doc)) {
+          writeLastSavedSnapshot(name, doc, {
+            slotId: identity.slotId,
+            tabId: identity.tabId,
+            tabTitle: identity.tabTitle,
+            displayLabel: identity.displayLabel,
+          });
+        }
         if (!savedNotice()) {
-          setToast(formatBcadSaveToast({ fileName: `${name}.bcad`, bytes, solidCount: countDocumentSolids(doc, cached, getInstanceBodies?.()) }));
+          setToast(formatBcadSaveToast({ fileName: `${saveTargetName}.bcad`, bytes, solidCount: countDocumentSolids(doc, cached, getInstanceBodies?.()) }));
         }
         return true;
       });
@@ -216,14 +255,21 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
   const makeVersion = async (versionName?: string) => {
     if (sessionBlocked('saving a version')) return false;
     const savedNotice = captureSaveNotice('Applied part version saved');
-    return checkedSave('No version made', name => project.makeVersion(doc, name, { versionName, onSaved: projectSaveReceipt(name, savedNotice) }));
+    return checkedSave('No version made', name => {
+      const identity = resolveSlotIdentity(name);
+      return project.makeVersion(doc, identity.effectiveSaveName, {
+        versionName,
+        onSaved: projectSaveReceipt(name, identity, savedNotice),
+      });
+    });
   };
   /** A copy to share: without the design history, nor the proposals' prompts and plans (chat/proposals.ts). */
   const saveShared = () => {
     if (sessionBlocked('saving')) return;
     const savedNotice = captureSaveNotice('Applied part shared copy downloaded');
     void checkedSave('Could not save the model', name => {
-      if (!writeFile(stripHistory(doc), `${name}-shared.bcad`)) return false;
+      const identity = resolveSlotIdentity(name);
+      if (!writeFile(stripHistory(doc), `${identity.effectiveSaveName}-shared.bcad`)) return false;
       savedNotice(); return true;
     });
   };

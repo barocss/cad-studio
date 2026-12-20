@@ -474,10 +474,10 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
       const hasMetaChange = !!(meta?.assignment || meta?.expr !== undefined || meta?.usedPromotions?.length);
       if (source.kind === 'slot') {
         if ((key !== 'slot-length' && key !== 'slot-width') || sketch?.shape !== source || sketch.editDim !== key) return;
-        const valid = Number.isFinite(value) && value >= 0.5;
+        const isLen = key === 'slot-length';
+        const valid = Number.isFinite(value) && value >= (isLen ? 0.01 : 0.02);
         const curLen = Math.hypot(source.b[0] - source.a[0], source.b[1] - source.a[1]);
         const curWidth = source.r * 2;
-        const isLen = key === 'slot-length';
         const curVal = isLen ? curLen : curWidth;
         setSketch(current => current && current.editDim === key ? { ...current, editDim: null } : current);
         if (valid && (value !== curVal || hasMetaChange)) {
@@ -501,7 +501,7 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
       }
       if (source.kind === 'rectangle') {
         if ((key !== 'width' && key !== 'height') || sketch?.shape !== source || sketch.editDim !== key) return;
-        const valid = Number.isFinite(value) && value >= 0.5;
+        const valid = Number.isFinite(value) && value >= 0.01;
         const x0 = Math.min(source.a[0], source.b[0]), y0 = Math.min(source.a[1], source.b[1]);
         const curW = Math.abs(source.b[0] - source.a[0]), curH = Math.abs(source.b[1] - source.a[1]);
         const curVal = key === 'width' ? curW : curH;
@@ -521,7 +521,7 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
       }
       if (source.kind === 'circle') {
         if (key !== 'diameter' || sketch?.shape !== source || sketch.editDim !== key) return;
-        const valid = Number.isFinite(value) && value >= 0.5;
+        const valid = Number.isFinite(value) && value >= 0.02;
         if (valid && (value !== 2 * source.r || hasMetaChange)) {
           const pendingAdditions: Record<string, SketchPendingParam> = {};
           if (meta?.assignment) pendingAdditions[meta.assignment.name] = { value: meta.assignment.value, expr: meta.assignment.expr };

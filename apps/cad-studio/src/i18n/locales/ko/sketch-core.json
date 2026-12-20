@@ -431,5 +431,10 @@
   "sketch.panel.arcPairsTitle": "호 쌍 구속",
   "sketch.panel.arcPairItem": "호 {a} · 호 {b}",
   "sketch.panel.sameRadiusTip": "같은 반지름",
-  "sketch.panel.sameCentreTip": "동심 (같은 중심)"
+  "sketch.panel.sameCentreTip": "동심 (같은 중심)",
+  "sketch.flyout.linesCurves": "선 및 곡선",
+  "sketch.flyout.rectSlots": "사각형 및 슬롯",
+  "sketch.flyout.circlesEllipses": "원 및 타원",
+  "sketch.flyout.arcs": "원호",
+  "sketch.tool.splineShort": "스플라인"
 }

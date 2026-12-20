@@ -64,7 +64,7 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
   }, [playing, rendering, duration, hasTracks, setTime, syncTurntable, viewport]);
   useEffect(() => {
     // External time changes (scrubbing, keyframe jump, reset) update the live clock immediately.
-    if (!playing || Math.abs(time - lastUiSyncTimeRef.current) > 1e-9) {
+    if (Math.abs(time - lastUiSyncTimeRef.current) > 1e-9) {
       timeRef.current = time;
       lastUiSyncTimeRef.current = time;
       syncTurntable(time);
@@ -75,8 +75,16 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
     lastApplied.current = null;
   }, [turnFrom]);
   const play = (on: boolean) => {
-    if (on) syncTurntable(timeRef.current);
-    setPlaying(on);
+    if (on) {
+      syncTurntable(timeRef.current);
+      setPlaying(true);
+    } else {
+      const pausedTime = timeRef.current;
+      lastUiSyncTimeRef.current = pausedTime;
+      viewport.current?.setAnimating?.(false);
+      setTime(pausedTime);
+      setPlaying(false);
+    }
   };
   // (By body key; put on the bodies shown — in a section the kept ones and the exact section's pieces, each moved as
   // its body is: G19.5 — further down.)

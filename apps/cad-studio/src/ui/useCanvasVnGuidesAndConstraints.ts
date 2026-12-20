@@ -310,5 +310,26 @@ export function useCanvasVnGuidesAndConstraints(ctx: UseCanvasVnGuidesAndConstra
     [enterPathEditMode, exitPathEditMode, isPathEditing, isSelectDirect, shapes, snapTolMm, spacePanActive, unproject, validSelectedIndices],
   );
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onCanvasDblClick = (ev: Event) => {
+      if (spacePanActive || sketch.tool !== 'select') return;
+      if (performance.now() - lastShapeDblAtRef.current < 400) return;
+      const detail = (ev as CustomEvent<{ clientX?: number; clientY?: number }>).detail;
+      if (!detail || typeof detail.clientX !== 'number' || typeof detail.clientY !== 'number') return;
+      const pt = unproject(detail.clientX, detail.clientY);
+      if (!pt) return;
+      const hitIdx = hitTestSketchShape(shapes, pt, snapTolMm * 0.75, validSelectedIndices);
+      if (hitIdx !== null) {
+        lastShapeDblAtRef.current = performance.now();
+        enterPathEditMode(hitIdx);
+      } else if (isPathEditing) {
+        exitPathEditMode();
+      }
+    };
+    window.addEventListener('barocss:sketch-canvas-dblclick', onCanvasDblClick);
+    return () => window.removeEventListener('barocss:sketch-canvas-dblclick', onCanvasDblClick);
+  }, [enterPathEditMode, exitPathEditMode, isPathEditing, lastShapeDblAtRef, shapes, sketch.tool, snapTolMm, spacePanActive, unproject, validSelectedIndices]);
+
   return { cornerData, pathEditVisibleSegments, pathEditVisibleVertices, tangentHandles, effectiveSuppressSnap, smartGuidesResult, penPreview, closedShapeIndices, handleFlatten, constraintConflict, setConstraintConflict, handleApplyAdaptiveConstraint, handleArmConstraintTool, handleApplyConstraintAlternative, handleApplyFloatingConstraint, beginCapture, openSketchContextMenu, handleSvgDoubleClick };
 }

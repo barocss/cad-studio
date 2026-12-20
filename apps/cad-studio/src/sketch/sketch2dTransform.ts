@@ -46,11 +46,11 @@ export interface StepRepeatDelta {
 }
 
 const EPS = 1e-6;
-const MIN_DIM_MM = 0.5;
+const MIN_DIM_MM = 0.01;
 const ROTATION_SNAP_DEG = 15;
 
 function round2(v: number): number {
-  const r = Math.round(v * 100) / 100;
+  const r = Math.round(v * 10000) / 10000;
   return Object.is(r, -0) ? 0 : r;
 }
 
@@ -933,7 +933,7 @@ export function scaleShapeFromBox(
       const hChanged = Math.abs(nextBox.height - baseBox.height) > 1e-4;
       const scaleFactor =
         wChanged && !hChanged ? sx : hChanged && !wChanged ? sy : (sx + sy) * 0.5;
-      const nextR = Math.max(0.25, round2(shape.r * scaleFactor));
+      const nextR = Math.max(0.01, round2(shape.r * scaleFactor));
       return {
         ...shape,
         c: mapPt(shape.c),
@@ -949,12 +949,61 @@ export function scaleShapeFromBox(
         expressions: undefined,
       };
     case 'slot': {
-      const sAvg = (sx + sy) * 0.5;
+      const xChanged =
+        Math.abs(nextBox.minX - baseBox.minX) > 1e-5 || Math.abs(nextBox.maxX - baseBox.maxX) > 1e-5;
+      const yChanged =
+        Math.abs(nextBox.minY - baseBox.minY) > 1e-5 || Math.abs(nextBox.maxY - baseBox.maxY) > 1e-5;
+      if (!xChanged && !yChanged) return shape;
+
+      const dx = shape.b[0] - shape.a[0];
+      const dy = shape.b[1] - shape.a[1];
+      const len = Math.hypot(dx, dy);
+      const ux = len > EPS ? dx / len : 1;
+      const uy = len > EPS ? dy / len : 0;
+      const nx = -uy;
+      const ny = ux;
+      const sPerp = Math.hypot(sx * nx, sy * ny);
+      const maxAllowedR =
+        xChanged && !yChanged
+          ? nextBox.width * 0.5
+          : yChanged && !xChanged
+            ? nextBox.height * 0.5
+            : Math.min(nextBox.width, nextBox.height) * 0.5;
+      const nextR = Math.max(0.005, Math.min(maxAllowedR, round2(shape.r * sPerp)));
+
+      const baseInnerMinX = baseBox.minX + shape.r;
+      const baseInnerMaxX = baseBox.maxX - shape.r;
+      const baseInnerSpanX = baseInnerMaxX - baseInnerMinX;
+      const nextInnerMinX = nextBox.minX + nextR;
+      const nextInnerMaxX = nextBox.maxX - nextR;
+      const nextInnerSpanX = Math.max(0, nextInnerMaxX - nextInnerMinX);
+
+      const baseInnerMinY = baseBox.minY + shape.r;
+      const baseInnerMaxY = baseBox.maxY - shape.r;
+      const baseInnerSpanY = baseInnerMaxY - baseInnerMinY;
+      const nextInnerMinY = nextBox.minY + nextR;
+      const nextInnerMaxY = nextBox.maxY - nextR;
+      const nextInnerSpanY = Math.max(0, nextInnerMaxY - nextInnerMinY);
+
+      const mapSlotCenter = (p: readonly [number, number]): [number, number] => {
+        const outX = !xChanged
+          ? p[0]
+          : baseInnerSpanX > EPS
+            ? round2(nextInnerMinX + ((p[0] - baseInnerMinX) / baseInnerSpanX) * nextInnerSpanX)
+            : round2(nextBox.cx);
+        const outY = !yChanged
+          ? p[1]
+          : baseInnerSpanY > EPS
+            ? round2(nextInnerMinY + ((p[1] - baseInnerMinY) / baseInnerSpanY) * nextInnerSpanY)
+            : round2(nextBox.cy);
+        return [outX, outY];
+      };
+
       return {
         ...shape,
-        a: mapPt(shape.a),
-        b: mapPt(shape.b),
-        r: Math.max(0.25, round2(shape.r * sAvg)),
+        a: mapSlotCenter(shape.a),
+        b: mapSlotCenter(shape.b),
+        r: nextR,
         expressions: undefined,
       };
     }
@@ -2571,6 +2620,15 @@ export function snapPointToModelTargets(
   return { point: [outX, outY], snapped: true, guides, lockedPoints };
 }
 
+function formatBadgeDimMm(v: number): string {
+  const abs = Math.abs(v);
+  if (abs < 1) return String(Math.round(v * 1000) / 1000);
+  if (abs < 10 && Math.abs(v * 10 - Math.round(v * 10)) > 1e-4) {
+    return String(Math.round(v * 100) / 100);
+  }
+  return v.toFixed(1);
+}
+
 /** Crisp cobalt dimension badge label (`Ø 32.0 mm`, `W × H mm`, or `∠ 45.0°`). */
 export function formatSelectionDimensionLabel(
   shapes: readonly SketchShape[],
@@ -2584,8 +2642,8 @@ export function formatSelectionDimensionLabel(
   if (selectedIndices.length === 1) {
     const single = shapes[selectedIndices[0]];
     if (single?.kind === 'circle') {
-      return `Ø ${(single.r * 2).toFixed(1)} mm`;
+      return `Ø ${formatBadgeDimMm(single.r * 2)} mm`;
     }
   }
-  return `${box.width.toFixed(1)} × ${box.height.toFixed(1)} mm`;
+  return `${formatBadgeDimMm(box.width)} × ${formatBadgeDimMm(box.height)} mm`;
 }

@@ -258,7 +258,8 @@ import { filletLaunchAvailability, filletType } from '../filletFamily';
 import { readFilletPickedEdgeHighlight } from '../filletPickedEdgeHighlight';
 import type { PlacedMeasureSource } from '../measureTargets';
 import { moveRenderAppearance } from '../moveRenderAppearance';
-import { hasRecoverableContent, keepRecovery, writeRecovery } from '../recovery';
+import { hasRecoverableContent, keepRecovery, writeRecovery, type Recovery, type RecoveryMeta } from '../recovery';
+import type { DocumentTabDocTransition, TabSlotSaveIdentity } from '../documentTabDocs';
 import {
   REPEAT_LAST_COMMAND_ID,
   isTrackableModelCommandId,
@@ -563,8 +564,21 @@ export function useStudioSessionController() {
     () => (project.opening() ? undefined : project.taskSourceKey()));
   const embedConfig = useMemo(() => parseEmbedUrl(typeof window !== 'undefined' ? window.location.search : ''), []);
   useEffect(() => { if (!embedConfig.embed) void project.loadRecent(); }, [embedConfig.embed]);
-  const persistLocalRecovery = useCallback((targetFileName: string, targetDoc: StudioDoc, wanted: () => boolean) => {
-    void keepRecovery(targetFileName, targetDoc, saveRecoveryBlobs, wanted).then(kept => {
+  const tabSessionBridgeRef = useRef<{
+    getActiveIdentity(rootFileName: string): TabSlotSaveIdentity;
+    buildRecoveryMeta(rootFileName: string, currentDoc: StudioDoc): RecoveryMeta | undefined;
+    onActiveSlotSaved(
+      identity: TabSlotSaveIdentity,
+      rootFileName: string,
+      savedDoc: StudioDoc,
+      projectBinding: ReturnType<typeof project.documentBinding>,
+    ): { readonly fileName: string; readonly doc: StudioDoc; readonly meta?: RecoveryMeta } | null;
+    restoreFromRecovery(offer: Recovery): void;
+  } | null>(null);
+
+  const persistLocalRecovery = useCallback((targetFileName: string, targetDoc: StudioDoc, wanted: () => boolean, explicitMeta?: RecoveryMeta) => {
+    const meta = explicitMeta ?? tabSessionBridgeRef.current?.buildRecoveryMeta(targetFileName, targetDoc);
+    void keepRecovery(targetFileName, targetDoc, saveRecoveryBlobs, wanted, meta).then(kept => {
       if (kept === 'overtaken') return;
       if (kept === 'ok') { recoveryOff.current = null; return; }
       if (recoveryOff.current === targetFileName) return;
@@ -576,16 +590,20 @@ export function useStudioSessionController() {
     });
   }, [recoveryOff, setToast]);
   useEffect(() => {
-    const onBeforeChunkReload = () => {
+    const flushSyncRecovery = () => {
       if (!dirtyNow.current || inPlaceNow.current || embedConfig.embed) return;
       if (hasRecoverableContent(docNow.current)) {
-        // Flush synchronously before window.location.reload() so unsaved work is never lost (#717, #729).
-        writeRecovery(fileNameNow.current, docNow.current);
+        const meta = tabSessionBridgeRef.current?.buildRecoveryMeta(fileNameNow.current, docNow.current);
+        writeRecovery(fileNameNow.current, docNow.current, meta);
       }
       persistLocalRecovery(fileNameNow.current, docNow.current, () => true);
     };
-    window.addEventListener('barocss:before-chunk-reload', onBeforeChunkReload);
-    return () => window.removeEventListener('barocss:before-chunk-reload', onBeforeChunkReload);
+    window.addEventListener('barocss:before-chunk-reload', flushSyncRecovery);
+    window.addEventListener('pagehide', flushSyncRecovery);
+    return () => {
+      window.removeEventListener('barocss:before-chunk-reload', flushSyncRecovery);
+      window.removeEventListener('pagehide', flushSyncRecovery);
+    };
   }, [docNow, dirtyNow, fileNameNow, inPlaceNow, embedConfig.embed, persistLocalRecovery]);
   useEffect(() => {
     if (!dirty || inPlace || embedConfig.embed) return;
@@ -819,8 +837,15 @@ export function useStudioSessionController() {
   const commitRender = useCallback((next: RenderSettings) => {
     if (!canChangeDocument()) return;
     pushUndo();
-    if (!setDoc({ ...doc, render: next })) return; setDirty(true);
-  }, [doc, marker, acceptanceScope]);
+    const updatedDoc: StudioDoc = { ...doc, render: next };
+    if (!setDoc(updatedDoc)) return;
+    setDirty(true);
+    // Immediately flush synchronous localStorage recovery on Render edits so crashes/reloads within < 800ms never lose materials/lighting/animation (#1118).
+    if (!project.view.part && !inPlaceNow.current && !embedConfig.embed && hasRecoverableContent(updatedDoc)) {
+      const meta = tabSessionBridgeRef.current?.buildRecoveryMeta(fileNameNow.current, updatedDoc);
+      writeRecovery(fileNameNow.current, updatedDoc, meta);
+    }
+  }, [doc, marker, acceptanceScope, project.view.part, embedConfig.embed]);
   const commitPrintPreview = useCallback((patch: PrintPreviewPatch) => {
     if (!canChangeDocument()) return;
     try { const next = withPrintPreviewSettings(doc, patch); pushUndo(); if (!setDoc(next)) return; setDirty(true); }
@@ -2340,6 +2365,25 @@ export function useStudioSessionController() {
     beginPlacedOpen,
     fit: () => { if (inspectionCameraClaimedGen.current !== docGenerationNow.current) viewport.current?.fit(); },
     getUnappliedSaveHint: () => (cageEdRef.current?.session ? 'The cage draft is not included. Use Done, then save to include it.' : null),
+    resolveSaveIdentity: rootName =>
+      tabSessionBridgeRef.current?.getActiveIdentity(rootName) ?? {
+        slotId: 'root',
+        isRootSlot: true,
+        effectiveSaveName: rootName,
+        displayLabel: rootName,
+      },
+    onSlotSaveCompleted: (identity, savedDoc) => {
+      const otherDirty = tabSessionBridgeRef.current?.onActiveSlotSaved(
+        identity,
+        fileNameNow.current,
+        savedDoc,
+        project.documentBinding(),
+      ) ?? null;
+      if (!otherDirty || !hasRecoverableContent(otherDirty.doc)) return false;
+      writeRecovery(otherDirty.fileName, otherDirty.doc, otherDirty.meta);
+      persistLocalRecovery(otherDirty.fileName, otherDirty.doc, () => true, otherDirty.meta);
+      return true;
+    },
     onUnconfirmedSave: () => {
       if (!dirtyNow.current || inPlaceNow.current || embedConfig.embed || project.view.part) return;
       const targetDoc = docNow.current;
@@ -3331,9 +3375,22 @@ export function useStudioSessionController() {
           if (!cmd.available(targetCtx).ok && !canRunInverse) return;
 
           if (resolved.isNoOp) {
-            handleDrag.current = null;
+            commandPreview.retire();
             smartAutoCommitRef.current = null;
-            setActive(null);
+            if (done) {
+              setActive(null);
+            } else {
+              setActive(a =>
+                a && a.cmd.id === cmd.id
+                  ? {
+                      ...a,
+                      values: patchValues(a.cmd, a.ctx, a.values, { [resolved.valueKey]: resolved.value }),
+                      preview: 'input',
+                      error: undefined,
+                    }
+                  : null,
+              );
+            }
             return;
           }
 
@@ -5167,10 +5224,26 @@ export function useStudioSessionController() {
       configurations: doc.configurations,
     });
   };
+  const switchDocumentTabSlot = useCallback((
+    transition: DocumentTabDocTransition,
+    outgoingMetaSaver: (dirty: boolean, binding: ReturnType<typeof project.documentBinding>) => void,
+    incomingMetaReader: () => { readonly dirty: boolean; readonly projectBinding: ReturnType<typeof project.documentBinding> },
+  ) => {
+    if (!transition.changed || !transition.nextDoc) return;
+    outgoingMetaSaver(dirtyNow.current, project.documentBinding());
+    const incoming = incomingMetaReader();
+    project.restoreDocument(incoming.projectBinding);
+    replaceDoc(transition.nextDoc, 'in-place');
+    setDirty(incoming.dirty);
+    setUndo([]);
+    setRedo([]);
+  }, [dirtyNow, project, replaceDoc]);
+
   const recoveryActions = createStudioRecoveryActions({
     offer: recovery, pending: recoveryRequest, owner: { onOpenIntent: beginOpenIntent, currentOpenScope, isOpenCurrent },
-    blocked: sessionBlocked, replace: next => {
+    blocked: sessionBlocked, replace: (next, restoredOffer) => {
       if (!(replaceDoc(next, 'project') && docNow.current === next)) return false;
+      tabSessionBridgeRef.current?.restoreFromRecovery(restoredOffer);
       // #658: Crash-recovery restore must never leave the boot starter doc (Bracket-01) on the Undo stack.
       setUndo([]);
       setRedo([]);
@@ -5384,7 +5457,7 @@ export function useStudioSessionController() {
     meshImport, editRepair, meshAsk, repairAsk, dxfAsk, setDxfAsk, confirmDxfImport, stage, stageProgress, evalProgress, stopStage, cancelWork,
     modelExports, stepAsk, stlAsk, askStlExport, exportStepFile, exportQuote, exportThreeMf,
     canExportIges, exportIges, exportSketchDxf, explodeTextNode,
-    documentEntry, recovery, recoveryActions,
+    documentEntry, recovery, recoveryActions, tabSessionBridgeRef, switchDocumentTabSlot,
     startInPlace, finishInPlaceSession, cancelInPlaceSession,
     flatPattern, loadBendTable, setFlatView,
     variants, rebuildStore, parameterActions, drivenState, effectiveParameters, highlightedUsage, highlightedReaders, selectParameterUsage, selectAllParameterUsages, submitDriven,

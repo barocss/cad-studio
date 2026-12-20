@@ -23,7 +23,12 @@ import { PrintOverlayGeometry } from './printOverlayGeometry';
 import type { CamDisplay } from './camDisplay';
 import { CamOverlayGeometry } from './camOverlayGeometry';
 import type { OverlayDrawing } from './overlayDrawing';
-import { clipHiddenEdgeSegment, computeHiddenEdgeDepthTolerance } from './cpuHiddenEdgeSubdivision';
+import {
+  clipHiddenEdgeSegment,
+  clipSegmentToNearPlane3D,
+  computeHiddenEdgeDepthTolerance,
+  type ScreenClipBounds,
+} from './cpuHiddenEdgeSubdivision';
 import {
   displayModeStatus, isBodyIsolatedOut, isCpuDisplayModeSupported, lineDisplayMode, viewportPixelRatio,
   type DisplayMode, type DisplayModeStatus, type EdgeRef, type FaceRef, type InstanceItem,
@@ -501,18 +506,39 @@ export class CpuRenderer implements ViewRenderer {
     ctx.drawImage(this.offscreen, 0, 0, backW, backH);
     // Vector passes in CSS pixels.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const nearZ = Math.max(0.05, camera.near());
+    const clipBounds: ScreenClipBounds = {
+      minX: -16,
+      minY: -16,
+      maxX: cssW + 16,
+      maxY: cssH + 16,
+    };
     const toCss = (p: Vec3): [number, number, number] => {
+      const z = dot(sub(p, eye), forward);
+      if (z < nearZ) return [NaN, NaN, z];
       const [sx, sy] = camera.project(p, cssW, cssH);
-      return [sx, sy, dot(sub(p, eye), forward)];
+      return [sx, sy, z];
+    };
+    const projectSegmentCss = (p0: Vec3, p1: Vec3): [[number, number, number], [number, number, number]] | null => {
+      const z0 = dot(sub(p0, eye), forward);
+      const z1 = dot(sub(p1, eye), forward);
+      const clipped = clipSegmentToNearPlane3D(p0, p1, z0, z1, nearZ);
+      if (!clipped) return null;
+      const [ax, ay] = camera.project(clipped.a, cssW, cssH);
+      const [bx, by] = camera.project(clipped.b, cssW, cssH);
+      if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(bx) || !Number.isFinite(by)) {
+        return null;
+      }
+      return [[ax, ay, clipped.za], [bx, by, clipped.zb]];
     };
     const depthAt = (sx: number, sy: number): number => {
       const rx = Math.round(sx / cssW * w), ry = Math.round(sy / cssH * h);
       if (rx < 0 || ry < 0 || rx >= w || ry >= h) return Infinity;
       return depth[ry * w + rx];
     };
-    this.drawGrid(ctx, camera, toCss, depthAt);
-    this.drawEdges(ctx, view, toCss, depthAt, lineOnly);
-    this.drawOverlays(ctx, toCss);
+    this.drawGrid(ctx, camera, projectSegmentCss, depthAt, clipBounds);
+    this.drawEdges(ctx, view, projectSegmentCss, depthAt, lineOnly, clipBounds);
+    this.drawOverlays(ctx, toCss, projectSegmentCss);
   }
 
   private rasterTriangle(
@@ -655,33 +681,42 @@ export class CpuRenderer implements ViewRenderer {
 
   private drawGrid(
     ctx: CanvasRenderingContext2D, camera: OrbitCamera,
-    toCss: (p: Vec3) => [number, number, number], depthAt: (x: number, y: number) => number,
+    projectSegmentCss: (p0: Vec3, p1: Vec3) => [[number, number, number], [number, number, number]] | null,
+    depthAt: (x: number, y: number) => number,
+    clipBounds: ScreenClipBounds,
   ): void {
     const extent = Math.max(100, camera.distance * 1.2);
     const step = extent > 600 ? 100 : extent > 250 ? 50 : 10;
     const cx = Math.round(camera.target[0] / step) * step, cy = Math.round(camera.target[1] / step) * step;
     ctx.lineWidth = 1;
     for (let gx = cx - extent; gx <= cx + extent; gx += step) {
-      this.strokeSegment(ctx, toCss([gx, cy - extent, 0]), toCss([gx, cy + extent, 0]), this.theme.grid, gx % (step * 5) === 0 ? 0.28 : 0.13, depthAt);
+      const seg = projectSegmentCss([gx, cy - extent, 0], [gx, cy + extent, 0]);
+      if (seg) this.strokeSegment(ctx, seg[0], seg[1], this.theme.grid, gx % (step * 5) === 0 ? 0.28 : 0.13, depthAt, 1, false, clipBounds);
     }
     for (let gy = cy - extent; gy <= cy + extent; gy += step) {
-      this.strokeSegment(ctx, toCss([cx - extent, gy, 0]), toCss([cx + extent, gy, 0]), this.theme.grid, gy % (step * 5) === 0 ? 0.28 : 0.13, depthAt);
+      const seg = projectSegmentCss([cx - extent, gy, 0], [cx + extent, gy, 0]);
+      if (seg) this.strokeSegment(ctx, seg[0], seg[1], this.theme.grid, gy % (step * 5) === 0 ? 0.28 : 0.13, depthAt, 1, false, clipBounds);
     }
     // Axes through the origin.
-    this.strokeSegment(ctx, toCss([-extent, 0, 0]), toCss([extent, 0, 0]), [0.85, 0.3, 0.3], 0.55, depthAt);
-    this.strokeSegment(ctx, toCss([0, -extent, 0]), toCss([0, extent, 0]), [0.3, 0.75, 0.35], 0.55, depthAt);
+    const xAxis = projectSegmentCss([-extent, 0, 0], [extent, 0, 0]);
+    if (xAxis) this.strokeSegment(ctx, xAxis[0], xAxis[1], [0.85, 0.3, 0.3], 0.55, depthAt, 1, false, clipBounds);
+    const yAxis = projectSegmentCss([0, -extent, 0], [0, extent, 0]);
+    if (yAxis) this.strokeSegment(ctx, yAxis[0], yAxis[1], [0.3, 0.75, 0.35], 0.55, depthAt, 1, false, clipBounds);
   }
 
   private strokeSegment(
     ctx: CanvasRenderingContext2D, a: [number, number, number], b: [number, number, number],
     color: RGB, alpha: number, depthAt?: (x: number, y: number) => number, width = 1, dashedRear = false,
+    clipBounds?: ScreenClipBounds,
   ): void {
-    if (a[2] <= 0 || b[2] <= 0) return;
+    if (a[2] <= 0 || b[2] <= 0 || !Number.isFinite(a[0]) || !Number.isFinite(b[0])) return;
     if (depthAt && !dashedRear) {
       const visible = clipHiddenEdgeSegment(
         { x: a[0], y: a[1], z: a[2] },
         { x: b[0], y: b[1], z: b[2] },
         depthAt,
+        undefined,
+        clipBounds,
       );
       if (visible.length === 0) return;
       ctx.strokeStyle = `rgba(${Math.round(color[0] * 255)},${Math.round(color[1] * 255)},${Math.round(color[2] * 255)},${alpha})`;
@@ -710,8 +745,10 @@ export class CpuRenderer implements ViewRenderer {
 
   private drawEdges(
     ctx: CanvasRenderingContext2D, view: ViewState,
-    toCss: (p: Vec3) => [number, number, number], depthAt: (x: number, y: number) => number,
+    projectSegmentCss: (p0: Vec3, p1: Vec3) => [[number, number, number], [number, number, number]] | null,
+    depthAt: (x: number, y: number) => number,
     lineOnly: boolean,
+    clipBounds: ScreenClipBounds,
   ): void {
     const selected = new Set(view.selectedEdges.map(e => `${e.body}:${e.edge}`));
     const hover = view.hoverEdge ? `${view.hoverEdge.body}:${view.hoverEdge.edge}` : null;
@@ -732,11 +769,14 @@ export class CpuRenderer implements ViewRenderer {
         const isSelected = selected.has(key);
         const isHover = hover === key;
         if (hideUnselectedEdges && !isSelected && !isHover) continue;
-        const a = toCss(this.place([lines[s], lines[s + 1], lines[s + 2]], d, view));
-        const b = toCss(this.place([lines[s + 3], lines[s + 4], lines[s + 5]], d, view));
-        if (isSelected) this.strokeSegment(ctx, a, b, this.theme.selection, 1, undefined, 2.5);
-        else if (isHover) this.strokeSegment(ctx, a, b, this.theme.selectionHover, 1, undefined, 2);
-        else this.strokeSegment(ctx, a, b, lineOnly ? this.theme.lineModeEdge : this.theme.edge, lineOnly ? 0.95 : isXRay ? 0.65 : 0.75, edgeDepthTest, 1, isHiddenDashed);
+        const p0 = this.place([lines[s], lines[s + 1], lines[s + 2]], d, view);
+        const p1 = this.place([lines[s + 3], lines[s + 4], lines[s + 5]], d, view);
+        const seg = projectSegmentCss(p0, p1);
+        if (!seg) continue;
+        const [a, b] = seg;
+        if (isSelected) this.strokeSegment(ctx, a, b, this.theme.selection, 1, undefined, 2.5, false, clipBounds);
+        else if (isHover) this.strokeSegment(ctx, a, b, this.theme.selectionHover, 1, undefined, 2, false, clipBounds);
+        else this.strokeSegment(ctx, a, b, lineOnly ? this.theme.lineModeEdge : this.theme.edge, lineOnly ? 0.95 : isXRay ? 0.65 : 0.75, edgeDepthTest, 1, isHiddenDashed, clipBounds);
       }
     }
   }
@@ -745,6 +785,7 @@ export class CpuRenderer implements ViewRenderer {
   private drawOverlayDrawings(
     ctx: CanvasRenderingContext2D,
     toCss: (p: Vec3) => [number, number, number],
+    projectSegmentCss: (p0: Vec3, p1: Vec3) => [[number, number, number], [number, number, number]] | null,
     drawings: readonly OverlayDrawing[],
   ): void {
     for (const d of drawings) {
@@ -769,7 +810,7 @@ export class CpuRenderer implements ViewRenderer {
           const a = toCss([pos[i0], pos[i0 + 1], pos[i0 + 2]]);
           const bPt = toCss([pos[i1], pos[i1 + 1], pos[i1 + 2]]);
           const c = toCss([pos[i2], pos[i2 + 1], pos[i2 + 2]]);
-          if (a[2] <= 0 || bPt[2] <= 0 || c[2] <= 0) continue;
+          if (!Number.isFinite(a[0]) || !Number.isFinite(bPt[0]) || !Number.isFinite(c[0])) continue;
           ctx.moveTo(a[0], a[1]);
           ctx.lineTo(bPt[0], bPt[1]);
           ctx.lineTo(c[0], c[1]);
@@ -785,11 +826,10 @@ export class CpuRenderer implements ViewRenderer {
       ctx.setLineDash([]);
       ctx.beginPath();
       for (let s = 0; s + 5 < pos.length; s += 6) {
-        const a = toCss([pos[s], pos[s + 1], pos[s + 2]]);
-        const bPt = toCss([pos[s + 3], pos[s + 4], pos[s + 5]]);
-        if (a[2] <= 0 || bPt[2] <= 0) continue;
-        ctx.moveTo(a[0], a[1]);
-        ctx.lineTo(bPt[0], bPt[1]);
+        const seg = projectSegmentCss([pos[s], pos[s + 1], pos[s + 2]], [pos[s + 3], pos[s + 4], pos[s + 5]]);
+        if (!seg) continue;
+        ctx.moveTo(seg[0][0], seg[0][1]);
+        ctx.lineTo(seg[1][0], seg[1][1]);
       }
       ctx.stroke();
     }
@@ -797,7 +837,11 @@ export class CpuRenderer implements ViewRenderer {
     ctx.globalAlpha = 1;
   }
 
-  private drawOverlays(ctx: CanvasRenderingContext2D, toCss: (p: Vec3) => [number, number, number]): void {
+  private drawOverlays(
+    ctx: CanvasRenderingContext2D,
+    toCss: (p: Vec3) => [number, number, number],
+    projectSegmentCss: (p0: Vec3, p1: Vec3) => [[number, number, number], [number, number, number]] | null,
+  ): void {
     if (this.sectionHatchLines && this.sectionHatchLines.length > 0) {
       ctx.strokeStyle = this.theme === PALETTE.light ? 'rgba(37, 99, 235, 0.72)' : 'rgba(125, 180, 255, 0.78)';
       ctx.lineWidth = 1.15;
@@ -807,16 +851,15 @@ export class CpuRenderer implements ViewRenderer {
       for (const entry of this.sectionHatchLines) {
         const seg = entry.segments;
         for (let s = 0; s + 5 < seg.length; s += 6) {
-          const a = toCss([seg[s], seg[s + 1], seg[s + 2]]);
-          const b = toCss([seg[s + 3], seg[s + 4], seg[s + 5]]);
-          if (a[2] <= 0 || b[2] <= 0) continue;
-          ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+          const clipped = projectSegmentCss([seg[s], seg[s + 1], seg[s + 2]], [seg[s + 3], seg[s + 4], seg[s + 5]]);
+          if (!clipped) continue;
+          ctx.moveTo(clipped[0][0], clipped[0][1]); ctx.lineTo(clipped[1][0], clipped[1][1]);
         }
       }
       ctx.stroke();
     }
-    if (this.printDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, this.printDrawings);
-    if (this.camDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, this.camDrawings);
+    if (this.printDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, projectSegmentCss, this.printDrawings);
+    if (this.camDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, projectSegmentCss, this.camDrawings);
     for (const lines of this.overlayLineMap.values()) {
       ctx.strokeStyle = lines.color; ctx.lineWidth = lines.width;
       ctx.globalAlpha = lines.opacity ?? 1;
@@ -824,10 +867,9 @@ export class CpuRenderer implements ViewRenderer {
       ctx.beginPath();
       const seg = lines.segments;
       for (let s = 0; s + 5 < seg.length; s += 6) {
-        const a = toCss([seg[s], seg[s + 1], seg[s + 2]]);
-        const b = toCss([seg[s + 3], seg[s + 4], seg[s + 5]]);
-        if (a[2] <= 0 || b[2] <= 0) continue;
-        ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+        const clipped = projectSegmentCss([seg[s], seg[s + 1], seg[s + 2]], [seg[s + 3], seg[s + 4], seg[s + 5]]);
+        if (!clipped) continue;
+        ctx.moveTo(clipped[0][0], clipped[0][1]); ctx.lineTo(clipped[1][0], clipped[1][1]);
       }
       ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
@@ -837,7 +879,7 @@ export class CpuRenderer implements ViewRenderer {
       const pos = points.positions;
       for (let i = 0; i + 2 < pos.length; i += 3) {
         const [x, y, z] = toCss([pos[i], pos[i + 1], pos[i + 2]]);
-        if (z <= 0) continue;
+        if (!Number.isFinite(x) || z <= 0) continue;
         ctx.beginPath(); ctx.arc(x, y, points.size / 2, 0, Math.PI * 2); ctx.fill();
       }
       ctx.globalAlpha = 1;
@@ -847,7 +889,7 @@ export class CpuRenderer implements ViewRenderer {
       ctx.globalAlpha = labels.opacity ?? 1;
       for (const label of labels.labels) {
         const [x, y, z] = toCss([label.at[0], label.at[1], label.at[2]]);
-        if (z <= 0) continue;
+        if (!Number.isFinite(x) || z <= 0) continue;
         ctx.fillText(label.text, x + (label.offset?.[0] ?? 0), y + (label.offset?.[1] ?? 0));
       }
       ctx.globalAlpha = 1;

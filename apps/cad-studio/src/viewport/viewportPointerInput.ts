@@ -2,7 +2,7 @@ import { captureScalarHandleDrag, historyFilletPendingPress, scalarHandleDragVal
 import { beginWorldAngleDrag, ownsWorldAngleDrag, turnPlaneRadial, turnPlaneStep, worldAngleDragValue, type WorldAngleDrag } from './localTurnDrag';
 import { wheelZoomFactor } from './wheelZoomPreference';
 import { DEFAULT_NAVIGATION_PREFERENCES, resolvePointerNavigationAction, type NavigationPreferences } from './navigationPreferences';
-import { computeCenterRectangleFromAnchor } from '../sketch/sketchUxV2';
+import { computeCenterRectangleFromAnchor, resolveZoomAdaptiveSnapStep } from '../sketch/sketchUxV2';
 
 /**
  * Clamp an interactive zoom-in factor (`factor < 1`) so the camera eye stops cleanly
@@ -48,7 +48,7 @@ import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch';
 import { ellipseShape } from '@barocss/cad-model/sketch/ellipse';
 import { nearestSnap, shapeSnaps, type SnapPoint } from '@barocss/cad-model/sketch';
 import { currentModelSketchSnaps, modelSketchSnaps, type ModelSketchSnaps } from './modelSketchSnaps';
-import { rayOnPlane, toWorld, type SketchPlane } from '@barocss/cad-model/sketch';
+import { rayOnPlane, toLocal, toWorld, type SketchPlane } from '@barocss/cad-model/sketch';
 import { bulgeThrough, slotSegments } from '@barocss/cad-model/sketch';
 import { pickShapeAt } from '@barocss/cad-model/sketch';
 import { respline, splineEditError, splineOutline, type SplineDef } from '@barocss/cad-model/sketch/spline';
@@ -363,19 +363,25 @@ export const cutting = (sk: SketchState | null) => sk?.tool === 'trim' || sk?.to
 /** Band tool: a click picks a whole closed shape (no snapping). */
 export const banding = (sk: SketchState | null) => sk?.tool === 'band';
 
-function circleRadiusAt(centre: readonly number[], point: readonly number[], snapped: boolean): number {
+function circleRadiusAt(centre: readonly number[], point: readonly number[], snapped: boolean, step = 1): number {
   const radius = Math.hypot(point[0] - centre[0], point[1] - centre[1]);
-  return snapped ? radius : Math.max(1, Math.round(radius));
+  if (snapped) return radius;
+  const grid = step > 0 ? step : 0.001;
+  const minR = Math.max(0.01, Math.min(1, grid));
+  return Math.max(minR, Math.round(Math.round(radius / grid) * grid * 10000) / 10000);
 }
 
 const authoredSnapPoint = ([x, y]: [number, number]): [number, number] =>
   [Math.round(x * 1e4) / 1e4, Math.round(y * 1e4) / 1e4];
 
-function slotRadiusAt(a: readonly number[], b: readonly number[], point: readonly number[], snapped: boolean): number {
+function slotRadiusAt(a: readonly number[], b: readonly number[], point: readonly number[], snapped: boolean, step = 1): number {
   const x = b[0] - a[0], y = b[1] - a[1];
   const length = Math.hypot(x, y) || 1;
   const offset = Math.abs((point[0] - a[0]) * y - (point[1] - a[1]) * x) / length;
-  return snapped ? offset : Math.max(0.5, Math.round(offset * 2) / 2);
+  if (snapped) return offset;
+  const halfStep = step > 0 ? Math.min(0.5, step * 0.5) : 0.001;
+  const minR = Math.max(0.01, halfStep);
+  return Math.max(minR, Math.round(Math.round(offset / halfStep) * halfStep * 10000) / 10000);
 }
 
 export function useViewportPointerInput({ canvas, camera, propsRef, rendering, focus }: PointerInput) {
@@ -523,8 +529,24 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (!sketch?.shape) { drafting.current = false; slotStage.current = 0; rectCenterAnchor.current = null; }
   }
   const emit = (shape: SketchShape | null, fresh = false, origin?: 'line-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish') => { liveShape.current = shape; propsRef.current.onSketchShape(shape, fresh, origin); };
-  /** The grid step (mm) points snap to: the studio's setting (0: off, to a micrometre). */
-  const snap = (v: number) => { const st = propsRef.current.snapStep ?? 1; return st > 0 ? Math.round(Math.round(v / st) * st * 1000) / 1000 : Math.round(v * 1000) / 1000; };
+  const sketchPxPerMm = (plane?: SketchPlane): number => {
+    const view = canvas.current;
+    const pl = plane ?? propsRef.current.sketch?.plane;
+    if (!view || !pl || view.clientWidth <= 0 || view.clientHeight <= 0) return 0;
+    const w = view.clientWidth, h = view.clientHeight;
+    const c = toLocal(pl, camera.current.target);
+    const p0 = camera.current.project(toWorld(pl, c), w, h);
+    const p1 = camera.current.project(toWorld(pl, [c[0] + 1, c[1]]), w, h);
+    const p2 = camera.current.project(toWorld(pl, [c[0], c[1] + 1]), w, h);
+    return Math.max(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), Math.hypot(p2[0] - p0[0], p2[1] - p0[1]));
+  };
+  const effectiveSnapStep = (plane?: SketchPlane): number =>
+    resolveZoomAdaptiveSnapStep(propsRef.current.snapStep ?? 1, sketchPxPerMm(plane));
+  /** The zoom-adaptive grid step (mm) points snap to (subdividing down to 0.001 mm when zoomed in; 0: off). */
+  const snap = (v: number, plane?: SketchPlane) => {
+    const st = effectiveSnapStep(plane);
+    return st > 0 ? Math.round(Math.round(v / st) * st * 10000) / 10000 : Math.round(v * 10000) / 10000;
+  };
   const sketchDraft = useRef<SketchOverlayDraft>({ cursor: null });
   const crossDimFirstAnchor = useRef<CrossShapeAnchor | null>(null);
   const clearCrossDim = useCallback(() => {
@@ -868,7 +890,8 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     drafting.current = true;
     if (tool === 'circle') {
       clearSketchSnap();
-      emit({ kind: 'circle', c: at, r: 1 }, true, 'circle-start');
+      const initR = Math.max(0.01, Math.min(1, effectiveSnapStep(owner.plane) || 0.01));
+      emit({ kind: 'circle', c: at, r: initR }, true, 'circle-start');
     } else if (tool === 'slot') {
       slotStage.current = 1;
       emit({ kind: 'slot', a: at, b: at, r: 0 }, true, 'slot-start');
@@ -1030,7 +1053,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       const shape = liveShape.current;
       if (shape && target.at) {
         if (shape.kind === 'rectangle' && drafting.current) emit({ ...shape, b: target.at }, false, 'rectangle-preview');
-        else if (shape.kind === 'circle' && drafting.current) emit({ ...shape, r: circleRadiusAt(shape.c, target.at, !!(target.snap || target.alignment)) }, false, 'circle-preview');
+        else if (shape.kind === 'circle' && drafting.current) emit({ ...shape, r: circleRadiusAt(shape.c, target.at, !!(target.snap || target.alignment), effectiveSnapStep(sk.plane)) }, false, 'circle-preview');
       }
       requestRef.current();
     };
@@ -1565,7 +1588,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   const splineDragTo = (d: PointerDrag, x: number, y: number, w: number, h: number, fine: boolean) => {
     const sk = propsRef.current.sketch, start = d.splineStart; if (!sk || !start || start.kind !== 'polygon' || !d.splineHit) return;
     const p = sketchPoint(x, y, w, h, sk.plane); if (!p) return;
-    const def = draggedSpline(start.spline!, d.splineHit, p, { fine, step: propsRef.current.snapStep });
+    const def = draggedSpline(start.spline!, d.splineHit, p, { fine, step: effectiveSnapStep(sk.plane) });
     if (splineEditError(def)) return;
     d.splineLast = respline(start, def); d.splineLastDef = def; liveShape.current = d.splineLast; request();
   };
@@ -1641,7 +1664,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         viewportBounds: { width: w, height: h },
       });
     }
-    advanceSketchPointPress(press, [x, y], at, p.snapStep ?? 1, fine, alignment);
+    advanceSketchPointPress(press, [x, y], at, effectiveSnapStep(press.owner.plane), fine, alignment);
     if (!press.active) return;
     if (alignment) {
       const resolved = outlineCornerPoint(press.last ?? press.outline, press.point);
@@ -2256,10 +2279,10 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
             emit({ ...s, b: c }, false, 'rectangle-preview');
           }
         }
-        if (s.kind === 'circle' && drafting.current && !hasActivePrecisionInput(precisionDraft.current)) emit({ ...s, r: circleRadiusAt(s.c, c, !!(at?.snap || at?.alignment)) }, false, 'circle-preview');
+        if (s.kind === 'circle' && drafting.current && !hasActivePrecisionInput(precisionDraft.current)) emit({ ...s, r: circleRadiusAt(s.c, c, !!(at?.snap || at?.alignment), effectiveSnapStep(sk.plane)) }, false, 'circle-preview');
         if (s.kind === 'slot' && drafting.current) {
           if (slotStage.current === 1) emit({ ...s, b: c }, false, 'slot-preview');
-          else emit({ ...s, r: slotRadiusAt(s.a, s.b, c, !!(at?.snap || at?.alignment)) }, false, 'slot-preview');
+          else emit({ ...s, r: slotRadiusAt(s.a, s.b, c, !!(at?.snap || at?.alignment), effectiveSnapStep(sk.plane)) }, false, 'slot-preview');
         }
         if (s.kind === 'polygon' && s.pending && p) {
           const n = s.points.length, i = s.closed ? n - 1 : n - 2;
@@ -2526,7 +2549,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           const prec = precisionLocked
             ? resolvePrecisionClickCommit({ mode: 'circle', state: precisionState, rawCursor: c, shape: s, parameters: params })
             : null;
-          emit(prec?.kind === 'circle' ? prec.shape : { ...s, r: circleRadiusAt(s.c, c, !!(target?.snap || target?.alignment)) }, false, 'circle-finish');
+          emit(prec?.kind === 'circle' ? prec.shape : { ...s, r: circleRadiusAt(s.c, c, !!(target?.snap || target?.alignment), effectiveSnapStep(sk.plane)) }, false, 'circle-finish');
           propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('circle-finish', e.shiftKey);
         } else if (sk.tool === 'slot' && s?.kind === 'slot') {
           slotStage.current = 0;
@@ -2794,7 +2817,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           if (s?.kind === 'circle') {
             const nextCircle = prec?.kind === 'circle'
               ? prec.shape
-              : { ...s, r: circleRadiusAt(s.c, c, !!(target?.snap || target?.alignment)) };
+              : { ...s, r: circleRadiusAt(s.c, c, !!(target?.snap || target?.alignment), effectiveSnapStep(sk.plane)) };
             emit(nextCircle, false, 'circle-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('circle-finish', e.shiftKey);
           }
@@ -2813,7 +2836,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           sketchDraft.current.alignment = null;
           clearPrecisionDraft();
           if (s?.kind === 'slot') {
-            const r = slotRadiusAt(s.a, s.b, c, !!(target?.snap || target?.alignment));
+            const r = slotRadiusAt(s.a, s.b, c, !!(target?.snap || target?.alignment), effectiveSnapStep(sk.plane));
             emit({ ...s, r }, false, 'slot-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('slot-finish', e.shiftKey);
           }
@@ -3064,6 +3087,14 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         request();
         return;
       }
+    }
+    if (p.sketch && p.sketch.tool === 'select' && typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('barocss:sketch-canvas-dblclick', {
+          detail: { clientX: e.clientX, clientY: e.clientY },
+        }),
+      );
+      return;
     }
     if (!r || p.sketch || p.placing) return;
     if (p.cage) {

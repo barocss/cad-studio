@@ -1,11 +1,25 @@
 // A recovery copy of unsaved work in this browser: written a moment after each change while the
 // document is unsaved, cleared when it is saved or replaced, offered back when the studio opens.
 import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import type { DocumentTabWorkspaceState } from './documentTabs';
 
 const KEY = 'studio.recovery';
 const LAST_SAVED_KEY = 'studio.lastSaved';
 export type RecoveryKind = 'unsaved' | 'saved';
-export interface Recovery { fileName: string; savedAt: number; doc: StudioDoc; kind?: RecoveryKind }
+export interface RecoveryMeta {
+  readonly slotId?: string;
+  readonly tabId?: string;
+  readonly tabTitle?: string;
+  readonly displayLabel?: string;
+  readonly tabState?: DocumentTabWorkspaceState;
+  readonly tabSlots?: Readonly<Record<string, StudioDoc>>;
+}
+export interface Recovery extends RecoveryMeta {
+  fileName: string;
+  savedAt: number;
+  doc: StudioDoc;
+  kind?: RecoveryKind;
+}
 
 /** Whether a document has any user-authored content worth offering for crash recovery. */
 export function hasRecoverableContent(doc: StudioDoc): boolean {
@@ -15,7 +29,8 @@ export function hasRecoverableContent(doc: StudioDoc): boolean {
   if ((doc.canvases?.length ?? 0) > 0) return true;
   if ((doc.underlays?.length ?? 0) > 0) return true;
   if ((doc.requirements?.length ?? 0) > 0) return true;
-  if (doc.references || doc.drafts || doc.pcb) return true;
+  if (doc.references || doc.drafts || doc.pcb || doc.render || doc.drawing || doc.print) return true;
+  if ((doc.inspectionViews?.length ?? 0) > 0 || (doc.sectionViews?.length ?? 0) > 0) return true;
   return false;
 }
 
@@ -39,8 +54,14 @@ export const RECOVERY_LIMIT = 5 * 2 ** 20;
  */
 const nodeJson = new WeakMap<ModelNode, string | number>();
 const NODES = '\u0000nodes\u0000', NODES_JSON = JSON.stringify(NODES);
-/** The recovery copy as text — the same text as JSON.stringify({ fileName, savedAt, doc }) — or null when longer than `limit`. */
-export function recoveryText(fileName: string, savedAt: number, doc: StudioDoc, limit = RECOVERY_LIMIT): string | null {
+/** The recovery copy as text — the same text as JSON.stringify({ fileName, savedAt, doc, ...meta }) — or null when longer than `limit`. */
+export function recoveryText(
+  fileName: string,
+  savedAt: number,
+  doc: StudioDoc,
+  limit = RECOVERY_LIMIT,
+  meta?: RecoveryMeta,
+): string | null {
   const parts: string[] = [];
   let length = 0;
   for (const n of doc.nodes) {
@@ -50,17 +71,24 @@ export function recoveryText(fileName: string, savedAt: number, doc: StudioDoc, 
     length += j.length + 1; if (length > limit) return null;
     parts.push(j);
   }
-  const shell = JSON.stringify({ fileName, savedAt, doc: { ...doc, nodes: NODES } }), at = shell.indexOf(NODES_JSON);
-  if (at < 0 || length + shell.length > limit) return null;
-  return `${shell.slice(0, at)}[${parts.join(',')}]${shell.slice(at + NODES_JSON.length)}`;
+  const buildWithMeta = (m?: RecoveryMeta): string | null => {
+    const shell = JSON.stringify({ ...(m ?? {}), fileName, savedAt, doc: { ...doc, nodes: NODES } });
+    const at = shell.indexOf(NODES_JSON);
+    if (at < 0 || length + shell.length > limit) return null;
+    return `${shell.slice(0, at)}[${parts.join(',')}]${shell.slice(at + NODES_JSON.length)}`;
+  };
+  const full = buildWithMeta(meta);
+  if (full !== null || !meta?.tabSlots) return full;
+  const { tabSlots: _dropped, ...lightMeta } = meta;
+  return buildWithMeta(lightMeta);
 }
 /**
  * Writes the recovery copy: 'ok'; 'too-large' when the document is past the limit (not even tried); 'refused' when the
  * browser keeps nothing (private mode, storage full). When it is not written, the copy there before is removed: an older
  * version of the work must not be offered back after a reload as if it were the latest.
  */
-export function writeRecovery(fileName: string, doc: StudioDoc): 'ok' | 'too-large' | 'refused' {
-  const text = recoveryText(fileName, Date.now(), doc);
+export function writeRecovery(fileName: string, doc: StudioDoc, meta?: RecoveryMeta): 'ok' | 'too-large' | 'refused' {
+  const text = recoveryText(fileName, Date.now(), doc, RECOVERY_LIMIT, meta);
   if (text === null) { clearRecovery(); return 'too-large'; }
   try { localStorage.setItem(KEY, text); return 'ok'; } catch { clearRecovery(); return 'refused'; }
 }
@@ -72,8 +100,14 @@ export function writeRecovery(fileName: string, doc: StudioDoc): 'ok' | 'too-lar
  * meanwhile). `saveBlobs`: engine/blobs' saveRecoveryBlobs (true when kept).
  */
 let keeping = 0;
-export async function keepRecovery(fileName: string, doc: StudioDoc, saveBlobs: (doc: StudioDoc) => Promise<boolean>, wanted: () => boolean = () => true): Promise<'ok' | 'too-large' | 'refused' | 'overtaken'> {
-  const call = ++keeping, text = recoveryText(fileName, Date.now(), doc);
+export async function keepRecovery(
+  fileName: string,
+  doc: StudioDoc,
+  saveBlobs: (doc: StudioDoc) => Promise<boolean>,
+  wanted: () => boolean = () => true,
+  meta?: RecoveryMeta,
+): Promise<'ok' | 'too-large' | 'refused' | 'overtaken'> {
+  const call = ++keeping, text = recoveryText(fileName, Date.now(), doc, RECOVERY_LIMIT, meta);
   if (text === null) { clearRecovery(); return 'too-large'; }
   const kept = await saveBlobs(doc).catch(() => false);
   if (call !== keeping || !wanted()) return 'overtaken';
@@ -97,9 +131,9 @@ const parse = (raw: string | null): Recovery | null => {
  * so refreshing the browser after Save offers an explicit one-click return path instead of stranding
  * the user on the starter document.
  */
-export function writeLastSavedSnapshot(fileName: string, doc: StudioDoc): 'ok' | 'too-large' | 'refused' {
+export function writeLastSavedSnapshot(fileName: string, doc: StudioDoc, meta?: RecoveryMeta): 'ok' | 'too-large' | 'refused' {
   if (!hasRecoverableContent(doc)) return 'refused';
-  const text = recoveryText(fileName, Date.now(), doc);
+  const text = recoveryText(fileName, Date.now(), doc, RECOVERY_LIMIT, meta);
   if (text === null) { clearLastSavedSnapshot(); return 'too-large'; }
   try {
     const parsed = JSON.parse(text) as Recovery;

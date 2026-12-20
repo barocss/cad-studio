@@ -15,7 +15,7 @@ import { translateStudioCompanion } from '../i18n/interferenceI18n';
 
 interface StudioNoticeStackProps {
   doc?: StudioDoc;
-  recovery: Pick<Recovery, 'savedAt' | 'fileName' | 'kind'> | null;
+  recovery: Pick<Recovery, 'savedAt' | 'fileName' | 'kind' | 'displayLabel'> | null;
   notice: StudioNotice | null;
   restoreRecovery(): void;
   discardRecovery(): void;
@@ -61,7 +61,8 @@ export function StudioNoticeStack({
   const locale = useStudioLocale();
   const t = useStudioT();
   const stackRef = useRef<HTMLDivElement | null>(null);
-  const recoveryKey = recovery ? `${recovery.savedAt}:${recovery.fileName}:${recovery.kind ?? 'unsaved'}` : null;
+  const recoveryDisplayName = recovery?.displayLabel || recovery?.fileName || '';
+  const recoveryKey = recovery ? `${recovery.savedAt}:${recoveryDisplayName}:${recovery.kind ?? 'unsaved'}` : null;
   const [deferredKey, setDeferredKey] = useState<string | null>(() =>
     initialRecoveryDeferred && recoveryKey ? recoveryKey : null,
   );
@@ -100,7 +101,7 @@ export function StudioNoticeStack({
             {t(recovery.kind === 'saved' ? 'recovery.savedTitle' : 'recovery.title', { time: new Date(recovery.savedAt).toLocaleString() })}
           </div>
           <div className="toast-hint">
-            {t(recovery.kind === 'saved' ? 'recovery.savedHint' : 'recovery.hint', { fileName: recovery.fileName })}
+            {t(recovery.kind === 'saved' ? 'recovery.savedHint' : 'recovery.hint', { fileName: recoveryDisplayName })}
           </div>
           <div className="row-actions">
             <Button variant="default" size="sm" className="primary" onClick={restoreRecovery}>
@@ -186,11 +187,11 @@ export function StudioNoticeStack({
         size="xs"
         className="pointer-events-auto gap-1.5 border-[#6e4220] bg-[var(--panel-solid)]"
         data-recovery-reopen="true"
-        aria-label={translateStudioCompanion(locale, 'recovery.reopenBannerAria', { fileName: recovery.fileName })}
+        aria-label={translateStudioCompanion(locale, 'recovery.reopenBannerAria', { fileName: recoveryDisplayName })}
         onClick={() => setDeferredKey(null)}
       >
         <Icon name="history" small />
-        <span>{translateStudioCompanion(locale, 'recovery.reopenBanner', { fileName: recovery.fileName })}</span>
+        <span>{translateStudioCompanion(locale, 'recovery.reopenBanner', { fileName: recoveryDisplayName })}</span>
       </Button>
     )}
   </>;

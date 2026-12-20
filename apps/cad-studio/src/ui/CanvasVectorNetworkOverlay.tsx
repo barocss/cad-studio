@@ -1691,7 +1691,9 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           data-path-edit-banner="true"
         >
           <span className="inline-block h-2.5 w-2.5 rounded-full bg-sky-400" />
-          <span className="font-semibold text-foreground">{t('sketch.panel.editingPath')}</span>
+          <span className="font-semibold text-foreground">
+            {pathEditSlot ? t('sketch.shape.slot') : pathEditCircle ? t('sketch.shape.circle') : t('sketch.panel.editingPath')}
+          </span>
           {activePathVertex ? (
             <div className="flex items-center gap-1" data-path-edit-tangent-modes="true">
               {(['independent', 'angle', 'mirror'] as const).map(mode => (

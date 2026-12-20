@@ -17,22 +17,25 @@ export type DesignRibbonDomainId =
   | 'frames'
   | 'subd';
 
+export type DesignRibbonDomainTier = 'core' | 'labs';
+
 export interface DesignRibbonDomainMeta {
   readonly id: DesignRibbonDomainId;
   readonly label: string;
   readonly hint: string;
+  readonly tier: DesignRibbonDomainTier;
   readonly pack?: DomainPackId;
 }
 
 export const DESIGN_RIBBON_DOMAINS: readonly DesignRibbonDomainMeta[] = [
-  { id: 'solid', label: 'Solid', hint: 'Core solid creation, modification, transform, pattern, and boolean tools' },
-  { id: 'surface', label: 'Surface', hint: 'Surface patch, ruled, trim, extend, sew, thicken, and emboss tools', pack: 'surface' },
-  { id: 'mesh', label: 'Mesh', hint: 'Mesh-to-B-Rep conversion, simplification, hollowing, and lattice infill', pack: 'mesh' },
-  { id: 'subd', label: 'SubD', hint: 'Subdivision primitives and cage editing', pack: 'subd' },
-  { id: 'sheet', label: 'Sheet', hint: 'Sheet metal plates, flanges, reliefs, beads, perforations, and joinery', pack: 'sheet' },
-  { id: 'plastic', label: 'Plastic', hint: 'Enclosure ribs, lip & groove, snap-fit, bosses, vents, and connectors', pack: 'plastic' },
-  { id: 'frames', label: 'Frames', hint: 'Structural frames, members, gussets, end caps, and weld beads', pack: 'frames' },
-  { id: 'parts', label: 'Parts', hint: 'Gears, belt drives, shafts, bearings, fasteners, and mounts', pack: 'parts' },
+  { id: 'solid', label: 'Solid', hint: 'Core solid creation, modification, transform, pattern, and boolean tools', tier: 'core' },
+  { id: 'surface', label: 'Surface', hint: 'Surface patch, ruled, trim, extend, sew, thicken, and emboss tools', tier: 'core', pack: 'surface' },
+  { id: 'mesh', label: 'Mesh', hint: 'Mesh-to-B-Rep conversion, simplification, hollowing, and lattice infill', tier: 'labs', pack: 'mesh' },
+  { id: 'subd', label: 'SubD', hint: 'Subdivision primitives and cage editing', tier: 'labs', pack: 'subd' },
+  { id: 'sheet', label: 'Sheet', hint: 'Sheet metal plates, flanges, reliefs, beads, perforations, and joinery', tier: 'labs', pack: 'sheet' },
+  { id: 'plastic', label: 'Plastic', hint: 'Enclosure ribs, lip & groove, snap-fit, bosses, vents, and connectors', tier: 'labs', pack: 'plastic' },
+  { id: 'frames', label: 'Frames', hint: 'Structural frames, members, gussets, end caps, and weld beads', tier: 'labs', pack: 'frames' },
+  { id: 'parts', label: 'Parts', hint: 'Gears, belt drives, shafts, bearings, fasteners, and mounts', tier: 'labs', pack: 'parts' },
 ];
 
 export interface RibbonSplitSpec {

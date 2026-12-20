@@ -116,7 +116,7 @@ export function dragCircleHandle(circle: SketchCircle, index: number, target: P2
     return { ...circle, c: [target[0], target[1]] };
   }
   const r = Math.hypot(target[0] - circle.c[0], target[1] - circle.c[1]);
-  if (!Number.isFinite(r) || r < 0.5) return null;
+  if (!Number.isFinite(r) || r < 0.01) return null;
   if (Math.abs(r - circle.r) < 1e-9) return circle;
   return { ...circle, r };
 }
@@ -128,7 +128,7 @@ export function dragRectangleCorner(rect: SketchRectangle, index: number, target
   else if (index === 1) { x1 = target[0]; y0 = target[1]; }
   else if (index === 2) { x1 = target[0]; y1 = target[1]; }
   else { x0 = target[0]; y1 = target[1]; }
-  if (Math.abs(x1 - x0) < 0.1 || Math.abs(y1 - y0) < 0.1) return null;
+  if (Math.abs(x1 - x0) < 0.005 || Math.abs(y1 - y0) < 0.005) return null;
   if (x0 === rect.a[0] && y0 === rect.a[1] && x1 === rect.b[0] && y1 === rect.b[1]) return rect;
   return { ...rect, a: [x0, y0], b: [x1, y1] };
 }
@@ -221,15 +221,17 @@ export function advanceSketchPointPress(
   if (press.outline.kind === 'circle' && press.point === 1) {
     const [cx, cy] = press.outline.c;
     const rawR = Math.hypot(at[0] - cx, at[1] - cy);
-    const snappedR = Math.max(0.5, snapTo(rawR, grid));
+    const minCircleR = Math.max(0.01, Math.min(0.5, grid));
+    const snappedR = Math.max(minCircleR, snapTo(rawR, grid));
     const target: P2 = [cx + snappedR, cy];
     if (press.target?.[0] === target[0] && press.target[1] === target[1]) return;
     press.target = target;
     const next = dragCircleHandle(press.outline, 1, target);
     if (next) {
       press.last = next === press.outline ? undefined : next;
-      const rRound = Math.round(snappedR * 100) / 100;
-      const dRound = Math.round(snappedR * 200) / 100;
+      const prec = snappedR < 1 ? 1000 : 100;
+      const rRound = Math.round(snappedR * prec) / prec;
+      const dRound = Math.round(snappedR * 2 * prec) / prec;
       press.readout = `R ${rRound} mm (Ø ${dRound})`;
       press.blockedReason = undefined;
     }

@@ -5,6 +5,9 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { ShortcutKeys } from '@/components/ui/kbd';
 import { Slider } from '@/components/ui/slider';
+import { slotCentre } from '../sketch/slotCentre';
+import { slotEndpoint } from '../sketch/slotEndpoint';
+import { slotWidth } from '../sketch/slotWidth';
 import {
   alignSelectedShapes,
   applyNumericBoxTransform,
@@ -282,6 +285,20 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
 
   const singleShape = validIndices.length === 1 ? shapes[validIndices[0]] : undefined;
   const isSingleCircle = singleShape?.kind === 'circle';
+  const singleSlot = singleShape?.kind === 'slot' ? singleShape : null;
+  const updateSingleSlot = (updater: (slot: NonNullable<typeof singleSlot>) => NonNullable<typeof singleSlot>) => {
+    if (!singleSlot || validIndices.length !== 1) return;
+    const idx = validIndices[0];
+    onUpdateSketch(prev => {
+      if (!prev) return prev;
+      const cur = getSketchShapes(prev);
+      const target = cur[idx];
+      if (!target || target.kind !== 'slot') return prev;
+      const nextSlot = updater(target);
+      const nextShapes = cur.map((sh, i) => (i === idx ? nextSlot : sh));
+      return applyShapesToSketch(prev, nextShapes, idx);
+    });
+  };
   const isSingleOpenPath = Boolean(
     singleShape &&
       ((singleShape.kind === 'polygon' && !singleShape.closed && singleShape.points.length >= 2) ||
@@ -623,32 +640,76 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-1.5">
-        <NumCell
-          label="X"
-          ariaLabel="Selection center X mm"
-          value={box.cx}
-          onCommit={cx => applyTransform({ cx })}
-        />
-        <NumCell
-          label="Y"
-          ariaLabel="Selection center Y mm"
-          value={box.cy}
-          onCommit={cy => applyTransform({ cy })}
-        />
-        <NumCell
-          label={isSingleCircle ? 'Ø' : 'W'}
-          ariaLabel={isSingleCircle ? 'Circle diameter mm' : 'Selection width mm'}
-          value={box.width}
-          onCommit={width => applyTransform(isSingleCircle ? { width, height: width } : { width })}
-        />
-        <NumCell
-          label="H"
-          ariaLabel="Selection height mm"
-          value={box.height}
-          onCommit={height => applyTransform(isSingleCircle ? { width: height, height } : { height })}
-        />
-      </div>
+      {singleSlot ? (
+        (() => {
+          const slotLen = Math.round(Math.hypot(singleSlot.b[0] - singleSlot.a[0], singleSlot.b[1] - singleSlot.a[1]) * 1000) / 1000;
+          const slotAng = Math.round(((Math.atan2(singleSlot.b[1] - singleSlot.a[1], singleSlot.b[0] - singleSlot.a[0]) * 180) / Math.PI) * 100) / 100;
+          const slotWid = Math.round(singleSlot.r * 2 * 1000) / 1000;
+          return (
+            <div className="flex flex-col gap-1.5" data-sketch-slot-params="true">
+              <div className="grid grid-cols-2 gap-1.5">
+                <NumCell
+                  label="X₁"
+                  ariaLabel={t('sketch.field.centreX')}
+                  value={Math.round(singleSlot.a[0] * 1000) / 1000}
+                  onCommit={x => updateSingleSlot(s => slotCentre(s, 0, x))}
+                />
+                <NumCell
+                  label="Y₁"
+                  ariaLabel={t('sketch.field.centreY')}
+                  value={Math.round(singleSlot.a[1] * 1000) / 1000}
+                  onCommit={y => updateSingleSlot(s => slotCentre(s, 1, y))}
+                />
+                <NumCell
+                  label="L"
+                  ariaLabel={t('sketch.field.length')}
+                  value={slotLen}
+                  onCommit={len => updateSingleSlot(s => slotEndpoint(s, Math.max(0.01, len), slotAng))}
+                />
+                <NumCell
+                  label="W"
+                  ariaLabel={t('sketch.field.width')}
+                  value={slotWid}
+                  onCommit={w => updateSingleSlot(s => slotWidth(s, Math.max(0.02, w)))}
+                />
+              </div>
+              <NumCell
+                label="∠°"
+                ariaLabel={t('sketch.field.angle')}
+                value={slotAng}
+                onCommit={deg => updateSingleSlot(s => slotEndpoint(s, slotLen, deg))}
+              />
+            </div>
+          );
+        })()
+      ) : (
+        <div className="grid grid-cols-2 gap-1.5">
+          <NumCell
+            label="X"
+            ariaLabel="Selection center X mm"
+            value={box.cx}
+            onCommit={cx => applyTransform({ cx })}
+          />
+          <NumCell
+            label="Y"
+            ariaLabel="Selection center Y mm"
+            value={box.cy}
+            onCommit={cy => applyTransform({ cy })}
+          />
+          <NumCell
+            label={isSingleCircle ? 'Ø' : 'W'}
+            ariaLabel={isSingleCircle ? 'Circle diameter mm' : 'Selection width mm'}
+            value={box.width}
+            onCommit={width => applyTransform(isSingleCircle ? { width, height: width } : { width })}
+          />
+          <NumCell
+            label="H"
+            ariaLabel="Selection height mm"
+            value={box.height}
+            onCommit={height => applyTransform(isSingleCircle ? { width: height, height } : { height })}
+          />
+        </div>
+      )}
 
       <div className="flex flex-col gap-1">
         <div className={cornerRadiusValue !== null ? 'grid grid-cols-2 gap-1.5' : 'flex flex-col'}>
