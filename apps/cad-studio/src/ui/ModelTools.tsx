@@ -16,6 +16,7 @@ import { SKETCH_TOOL_GROUPS, switchTool, TOOLS } from '../app/sketchControls';
 import { getShortcutLabel, getSketchToolShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { GROUP_COMMANDS, TOOL_GROUPS } from '../app/studioConstants';
+import { useExclusivePopover } from '../app/popoverBus';
 import { PillDivider } from '@/components/ui/toolbar-pill';
 import type { DomainPackId, ManufactureTab, StudioWorkspace } from '../app/workspaceIa';
 import { useSimulatePanelSession } from '../app/workspacePanelSession';
@@ -797,6 +798,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
     onDomainChange?.(next);
   };
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  useExclusivePopover('ribbon-menu', openMenu !== null, () => setOpenMenu(null));
   const [scrollState, setScrollState] = useState<{ readonly canLeft: boolean; readonly canRight: boolean }>(INITIAL_RIBBON_SCROLL_STATE);
   const railRef = useRef<HTMLDivElement>(null);
   const commandRowRef = useRef<HTMLDivElement>(null);

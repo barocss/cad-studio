@@ -2,7 +2,8 @@
 import { cloneElement, isValidElement, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ToolIconButton } from '@/components/ui/tool-button';
-import { Icon } from './atoms';
+import { useExclusivePopover } from '../app/popoverBus';
+import { Icon, ShortcutKeys } from './atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { ExportMenu } from './ExportMenu';
 import { TemplatePicker } from './TemplatePicker';
@@ -52,7 +53,17 @@ function fitting(
   return computeVariableWidthFit(itemWidths, room, gap, fallbackSlot);
 }
 
-type ToolProps = { hidden?: boolean; disabled?: boolean; 'aria-label'?: string; inOverflow?: boolean; onCloseOverflow?: () => void };
+type ToolProps = {
+  hidden?: boolean;
+  disabled?: boolean;
+  className?: string;
+  children?: ReactNode;
+  'aria-label'?: string;
+  'data-tip'?: string;
+  'data-tip-key'?: string;
+  inOverflow?: boolean;
+  onCloseOverflow?: () => void;
+};
 
 export function ToolsTray({ items, maxInline }: { items: readonly ReactNode[]; maxInline?: number }) {
   const cap = (n: number) => (maxInline !== undefined ? Math.min(maxInline, n) : n);
@@ -64,6 +75,7 @@ export function ToolsTray({ items, maxInline }: { items: readonly ReactNode[]; m
   const cachedWidthsRef = useRef<Map<string, number>>(new Map());
   const focusAfterResize = useRef<{ element: HTMLElement; label: string | null } | null>(null);
   const [fit, setFit] = useState(() => cap(tools.length)), [open, setOpen] = useState(false);
+  useExclusivePopover('more-tools', open, () => setOpen(false));
   useLayoutEffect(() => {
     const tray = ref.current, bar = tray?.parentElement; if (!tray || !bar) return;
     const measure = () => {
@@ -107,7 +119,7 @@ export function ToolsTray({ items, maxInline }: { items: readonly ReactNode[]; m
             <Icon name="more_vert" />
           </ToolIconButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent portal={false} className="card tools-more min-w-0 p-2 has-[.templates]:overflow-visible has-[.export-menu]:overflow-visible"
+        <DropdownMenuContent portal={false} className="card tools-more min-w-[248px] p-1.5 has-[.templates]:overflow-visible has-[.export-menu]:overflow-visible"
           aria-label="More tools" align="end" loop onKeyDown={event => event.stopPropagation()}
           onEscapeKeyDown={event => event.stopPropagation()}
           onCloseAutoFocus={event => {
@@ -115,11 +127,33 @@ export function ToolsTray({ items, maxInline }: { items: readonly ReactNode[]; m
             const active = document.activeElement;
             if (active !== trigger.current && ref.current?.contains(active) && !active?.closest('.tools-more')) event.preventDefault();
           }}>
-          {rest.map(item => item.type === TemplatePicker ? cloneElement(item, { inOverflow: true })
-            : item.type === ExportMenu ? cloneElement(item, { inOverflow: true, onCloseOverflow: () => setOpen(false) })
-            : <DropdownMenuItem key={item.key} asChild className="p-0" disabled={item.props.disabled} textValue={item.props['aria-label']}>
-              {item}
-            </DropdownMenuItem>)}
+          {rest.map(item => {
+            if (item.type === TemplatePicker) {
+              return cloneElement(item, { inOverflow: true, onCloseOverflow: () => setOpen(false) });
+            }
+            if (item.type === ExportMenu) {
+              return cloneElement(item, { inOverflow: true, onCloseOverflow: () => setOpen(false) });
+            }
+            const label = item.props['data-tip'] || item.props['aria-label'];
+            const tipKey = item.props['data-tip-key'];
+            const labeledOverflowItem = label
+              ? cloneElement(item, {
+                  className: `${item.props.className ?? ''} tool-labeled w-full justify-start gap-2 px-2.5 py-1.5`.trim(),
+                  children: (
+                    <>
+                      {item.props.children}
+                      <span className="truncate text-[12px] font-medium">{label}</span>
+                      {tipKey && <ShortcutKeys keys={tipKey} className="ml-auto" />}
+                    </>
+                  ),
+                })
+              : item;
+            return (
+              <DropdownMenuItem key={item.key} asChild className="p-0" disabled={item.props.disabled} textValue={label ?? item.props['aria-label']}>
+                {labeledOverflowItem}
+              </DropdownMenuItem>
+            );
+          })}
         </DropdownMenuContent>
       </DropdownMenu>
     </span>}

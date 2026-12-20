@@ -4,7 +4,7 @@ import type { DxfUnits, DxfVersion } from '@barocss/cad';
 import type { DxfDrawingMode } from '@barocss/cad-projection/dxf';
 import type { SheetSizeName } from '@barocss/cad-projection/pdf';
 import { allViewsFor, scaleLabel } from '@barocss/cad-model/drawing';
-import { ALL_VIEW_IDS, type DrawingSettings } from '@barocss/cad-model/drawing';
+import { ALL_VIEW_IDS, VIEW_IDS, type DrawingSettings } from '@barocss/cad-model/drawing';
 import type { PdfTextMode } from '@barocss/cad-model/drawing';
 import type { useDrawingSheet } from '../useDrawingSheet';
 import { Icon } from '../atoms';
@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioLocale } from '../../i18n/StudioLocaleContext';
-import { translateDrawing } from '../../i18n/drawingPanelsI18n';
+import { translateDrawing, translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
 export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canExportInspectionCsv, exportInspectionCsv, sheets = 1, sheet, canExportPdf, layout, views, cuts, settings, dxfVersion, setDxfVersion, pdfTextMode = 'text', setPdfTextMode, dxfCut, setDxfSection, exportSvg, exportPdf, exportDxf, exportSectionDxf, projectionExport, confirmation }: {
@@ -44,7 +44,12 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
   };
 }) {
   const locale = useStudioLocale();
-  const allViewDefs = allViewsFor();
+  void allViewsFor;
+  const shownViewIds = ALL_VIEW_IDS.filter(id => {
+    if (!views?.[id]) return false;
+    if (id === 'front' || id === 'top') return true;
+    return settings.views ? settings.views.includes(id) : (VIEW_IDS as readonly string[]).includes(id);
+  });
   const { compatNotes, allNotes, compatIds } = collectDrawingExportNotes(sheet);
   const confirmPanel = useRef<HTMLDivElement>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
@@ -93,7 +98,6 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
           >
             <div className="flex items-center justify-between gap-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
               <span>{translateDrawing(locale, 'export.vectorSheet')}</span>
-              <span className="mono shrink-0 font-normal normal-case text-[10px]">SDK</span>
             </div>
             <label className={FIELD}>
               <span>{translateDrawing(locale, 'export.sheet')}</span>
@@ -147,7 +151,7 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
               </NativeSelect>
             </label>
             <label className={FIELD}>
-              <span>Dim text</span>
+              <span>{translateDrawing(locale, 'export.dimText')}</span>
               <span className="num flex items-center gap-1">
                 <Input
                   type="number"
@@ -182,7 +186,9 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
                   autoCenterlines: !projectionExport.config.autoCenterlines,
                 })}
               >
-                Auto-centerlines: {projectionExport.config.autoCenterlines ? 'On' : 'Off'}
+                {projectionExport.config.autoCenterlines
+                  ? translateDrawing(locale, 'export.autoCenterlinesOn')
+                  : translateDrawing(locale, 'export.autoCenterlinesOff')}
               </Button>
             </div>
             <div className="dw-actions pt-0.5">
@@ -193,13 +199,13 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
                 disabled={!views}
                 data-export-projection-pdf
                 aria-label="Export ISO ANSI Vector PDF"
-                title="Pure-TS vector PDF 1.4 with ISO/ANSI border, title block & centerlines"
+                title="Vector PDF 1.4 with ISO/ANSI border & title block"
                 onClick={() => {
                   projectionExport.exportPdf();
                   notifyExport(`Vector PDF · ${projectionExport.config.sheetSize}`);
                 }}
               >
-                <Icon name="download" small /> Vector PDF
+                <Icon name="download" small /> {translateDrawing(locale, 'export.vectorPdf')}
               </Button>
               <Button
                 type="button"
@@ -208,13 +214,13 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
                 disabled={!views}
                 data-export-projection-dxf
                 aria-label="Export Layered 2D DXF"
-                title="Layered DXF (VISIBLE, HIDDEN, CENTER, DIM, SECTION_HATCH, BORDER)"
+                title="Layered DXF (VISIBLE, HIDDEN, CENTER, DIM, BORDER)"
                 onClick={() => {
                   projectionExport.exportDxf();
                   notifyExport(`Layered DXF (${projectionExport.config.dxfMode})`);
                 }}
               >
-                <Icon name="download" small /> Layered DXF
+                <Icon name="download" small /> {translateDrawing(locale, 'export.layeredDxf')}
               </Button>
             </div>
             {projectionExport.stats && (
@@ -237,7 +243,7 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
         </div>}
         {sheet && (
           <div className="empty" {...cadContractAttrs({ status: 'ready' })}>
-            {scaleLabel(layout!.scale)} · {settings.sheet} · {ALL_VIEW_IDS.filter(id => !!views?.[id]).map(id => `${allViewDefs[id].label.toLowerCase()} ${views![id]!.edges.length}`).join(', ')} edges
+            {scaleLabel(layout!.scale)} · {settings.sheet} · {shownViewIds.map(id => translateDrawingViewLabel(locale, id)).join(', ')}
           </div>
         )}
         <AuditDisclosure

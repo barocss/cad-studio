@@ -105,7 +105,7 @@ export function DirectPanel({ direct, selected, onChange, onSelect, onError, onH
           <option value="u0">u start (u0)</option><option value="u1">u end (u1)</option><option value="v0">v start (v0)</option><option value="v1">v end (v1)</option></NativeSelect></label>
         <label className={FIELD}><span>Continuity</span><NativeSelect className={CONTROL} aria-label="Surface match continuity" value={matchContinuity} onChange={e => setMatchContinuity(e.target.value as typeof matchContinuity)}>
           <option value="G0">G0 (Position)</option><option value="G1">G1 (Tangent)</option><option value="G2">G2 (Curvature)</option><option value="G3">G3 (Torsion)</option></NativeSelect></label>
-        <Button variant="ghost" aria-label="Match surface continuity" title="Match second surface edge to first surface edge with Class-A continuity" onClick={() => run(() => directOps.matchSurface(direct, selected[0], selected[1], { refEdge: matchRefEdge, targetEdge: matchTargetEdge, continuity: matchContinuity }), added)}>Match surface</Button>
+        <Button variant="ghost" aria-label="Match surface continuity" title="Match target surface edge to reference edge (G0–G3)" onClick={() => run(() => directOps.matchSurface(direct, selected[0], selected[1], { refEdge: matchRefEdge, targetEdge: matchTargetEdge, continuity: matchContinuity }), added)}>Match surface</Button>
       </div>}
       {objs.length === 2 && curves && <div className="render-section [&>[data-slot=button]]:self-start">
         <div className="card-title" style={{ marginTop: 8 }}>TWO CURVES</div>
@@ -314,7 +314,7 @@ function SurfaceTools({ id, direct, run, added, onThicken }: { id: string; direc
     <label className={FIELD}><span>Passes</span><Input type="number" step="1" min={1} max={20} className="w-24" aria-label="Fairing passes" value={fairIterText}
       aria-invalid={fairIter === null || undefined} aria-describedby={fairIter === null ? fairErrorId : undefined} onChange={event => setFairIterText(event.target.value)} /></label>
     {(fairStrength === null || fairIter === null) && <span id={fairErrorId} role="status" className="warn small">Enter strength in (0, 1] and passes ≥ 1.</span>}
-    <Button variant="ghost" aria-label="Fair the surface" title="Smooth interior poles to reduce curvature energy while pinning boundaries" disabled={fairStrength === null || fairIter === null} aria-describedby={(fairStrength === null || fairIter === null) ? fairErrorId : undefined}
+    <Button variant="ghost" aria-label="Fair the surface" title="Smooth interior poles while pinning outer boundaries" disabled={fairStrength === null || fairIter === null} aria-describedby={(fairStrength === null || fairIter === null) ? fairErrorId : undefined}
       onClick={() => { if (fairStrength !== null && fairIter !== null) run(() => directOps.fairSurface(direct, id, fairStrength, fairIter), added); }}>Fair surface</Button>
     {onThicken && <>
       <div className="card-title" style={{ marginTop: 8 }}>THICKEN</div>

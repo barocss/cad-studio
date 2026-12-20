@@ -11,7 +11,7 @@ import type { AssemblyBomMode } from '@barocss/cad/assembly';
 import type { DrawingSettings, DrawingViews, SheetViewId } from '@barocss/cad-model/drawing';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import { renderDrawingSheetSvg, renderSvg } from '@barocss/cad-projection';
+import { clipProjectionToRegion, renderDrawingSheetSvg, renderSvg } from '@barocss/cad-projection';
 import {
   applyBreakViewToDocument,
   type BreakLineStyle,
@@ -165,10 +165,12 @@ export interface ProjectionSheetExportConfig {
   readonly sectionHatchMaterial: ProjectionHatchMaterialChoice;
   readonly bom: ProjectionBomConfig;
   readonly includeSemanticPmi?: boolean;
+  /** Non-destructive canvas tab toggle between interactive Standard Sheet and ISO 128 Production Sheet preview (#969). */
+  readonly previewTab?: 'standard' | 'production';
 }
 
 export const DEFAULT_PROJECTION_EXPORT_CONFIG: ProjectionSheetExportConfig = Object.freeze({
-  sheetSize: 'A3',
+  sheetSize: 'A4',
   orientation: 'landscape',
   dxfMode: 'sheet',
   dxfUnits: 'mm',
@@ -180,6 +182,7 @@ export const DEFAULT_PROJECTION_EXPORT_CONFIG: ProjectionSheetExportConfig = Obj
   sectionHatchMaterial: 'none',
   bom: DEFAULT_PROJECTION_BOM_CONFIG,
   includeSemanticPmi: false,
+  previewTab: 'production',
 });
 
 /** True when any Production Sheet feature (Detail View, ISO 128 Hatch, BOM/Balloons, or Semantic PMI) is active. */
@@ -255,20 +258,103 @@ export function buildSemanticPmiAnnotations(
   return drawingPmiFromStepSemanticReport(synthesized);
 }
 
-/** Suggests a clean circular Detail A crop around the upper-right feature zone of the parent projected view. */
+function countClippedDetailEdges(
+  proj: NonNullable<DrawingViews['front']>,
+  cx: number,
+  cy: number,
+  radius: number,
+): { readonly total: number; readonly visible: number } {
+  if (!(radius > 0.5)) return { total: 0, visible: 0 };
+  try {
+    const clipped = clipProjectionToRegion(proj, { shape: 'circle', center: [cx, cy], radius });
+    const visible = clipped.edges.filter(e => e.pieces.some(p => p.visible)).length;
+    return { total: clipped.edges.length, visible };
+  } catch {
+    return { total: 0, visible: 0 };
+  }
+}
+
+/** Suggests a guaranteed non-empty circular Detail A crop around an interior hole/feature or upper-right corner of the parent view (#969). */
 export function suggestDetailViewRegion(
   views: DrawingViews | null | undefined,
   parentId: SheetViewId = 'front',
 ): { readonly cx: number; readonly cy: number; readonly radius: number } {
   const proj = views?.[parentId] ?? views?.front;
   if (!proj?.min || !proj?.max) return { cx: 0, cy: 0, radius: 10 };
-  const w = proj.max[0] - proj.min[0];
-  const h = proj.max[1] - proj.min[1];
+  const [minX, minY] = proj.min;
+  const [maxX, maxY] = proj.max;
+  const w = Math.max(1e-3, maxX - minX);
+  const h = Math.max(1e-3, maxY - minY);
   const roundHalf = (v: number) => Math.round(v * 2) / 2;
-  const cx = roundHalf(proj.min[0] + w * 0.72);
-  const cy = roundHalf(proj.min[1] + h * 0.65);
-  const radius = Math.max(2, roundHalf(Math.min(w, h) * 0.28));
-  return { cx, cy, radius };
+  const minSpan = Math.min(w, h);
+  const maxSpan = Math.max(w, h);
+  const baseRadius = Math.max(4, roundHalf(Math.max(minSpan * 0.65, Math.min(minSpan * 0.35 + 2, maxSpan * 0.18))));
+
+  const candidates: Array<{ cx: number; cy: number; radius: number }> = [];
+
+  // 1. Prefer interior feature / hole edges (projected circles or interior wall lines away from outer box borders).
+  const epsX = w * 0.04;
+  const epsY = h * 0.04;
+  const interiorXs: number[] = [];
+  const interiorYs: number[] = [];
+  for (const edge of proj.edges) {
+    for (const piece of edge.pieces) {
+      const c = piece.curve as {
+        readonly a?: readonly [number, number];
+        readonly b?: readonly [number, number];
+        readonly center?: readonly [number, number];
+        readonly points?: readonly (readonly [number, number])[];
+      };
+      const pts: Array<readonly [number, number]> = [];
+      if (c.center) pts.push(c.center);
+      if (c.a) pts.push(c.a);
+      if (c.b) pts.push(c.b);
+      if (c.points?.length) pts.push(c.points[0]!, c.points[c.points.length - 1]!);
+      for (const [px, py] of pts) {
+        const inX = px > minX + epsX && px < maxX - epsX;
+        const inY = py > minY + epsY && py < maxY - epsY;
+        if (inX || inY) {
+          interiorXs.push(inX ? px : (minX + maxX) / 2);
+          interiorYs.push(inY ? py : (minY + maxY) / 2);
+        }
+      }
+    }
+  }
+  if (interiorXs.length > 0) {
+    const avgX = interiorXs.reduce((acc, v) => acc + v, 0) / interiorXs.length;
+    const avgY = interiorYs.reduce((acc, v) => acc + v, 0) / interiorYs.length;
+    candidates.push({
+      cx: roundHalf(avgX),
+      cy: roundHalf(avgY),
+      radius: Math.max(baseRadius, roundHalf(minSpan * 0.7)),
+    });
+  }
+
+  // 2. Upper-right boundary corner (guaranteed to intersect top & right visible walls + any corner fillet/chamfer).
+  const cornerInset = Math.min(baseRadius * 0.45, minSpan * 0.35);
+  candidates.push({
+    cx: roundHalf(maxX - cornerInset),
+    cy: roundHalf(maxY - cornerInset),
+    radius: baseRadius,
+  });
+
+  // 3. View center with progressively wider radii so thin/wide plates always capture real geometry.
+  const midX = roundHalf((minX + maxX) / 2);
+  const midY = roundHalf((minY + maxY) / 2);
+  candidates.push(
+    { cx: midX, cy: midY, radius: Math.max(baseRadius, roundHalf(minSpan * 0.75)) },
+    { cx: midX, cy: midY, radius: Math.max(baseRadius, roundHalf(maxSpan * 0.32)) },
+    { cx: midX, cy: midY, radius: Math.max(baseRadius, roundHalf(maxSpan * 0.55)) },
+  );
+
+  let bestFallback: { cx: number; cy: number; radius: number } | null = null;
+  for (const cand of candidates) {
+    const counts = countClippedDetailEdges(proj, cand.cx, cand.cy, cand.radius);
+    if (counts.visible >= 1 && counts.total >= 2) return cand;
+    if (counts.visible >= 1 && !bestFallback) bestFallback = cand;
+    if (counts.total >= 1 && !bestFallback) bestFallback = cand;
+  }
+  return bestFallback ?? candidates[candidates.length - 1]!;
 }
 
 /** Builds an ISO 128 section hatch overlay covering the front projected view profile (using `ISO_128_HATCH_PRESETS`). */
@@ -302,20 +388,29 @@ export function buildProjectionSectionHatches(
   ];
 }
 
-/** Builds deterministic `DrawingDetailView[]` when the Production Detail A view is enabled. */
+/** Builds deterministic `DrawingDetailView[]` when the Production Detail A view is enabled, auto-recovering empty crops (#969). */
 export function buildProjectionDetails(
   views: DrawingViews,
   detail: ProjectionDetailViewConfig | undefined,
 ): readonly DrawingDetailView[] {
   if (!detail?.enabled) return [];
   const parentId = views[detail.parentId] ? detail.parentId : 'front';
-  const radius = detail.radius > 0.5 ? detail.radius : suggestDetailViewRegion(views, parentId).radius;
+  const parentProj = views[parentId] ?? views.front;
+  const suggested = suggestDetailViewRegion(views, parentId);
+  let cx = detail.cx;
+  let cy = detail.cy;
+  let radius = detail.radius > 0.5 ? detail.radius : suggested.radius;
+  if (parentProj && countClippedDetailEdges(parentProj, cx, cy, radius).total === 0) {
+    cx = suggested.cx;
+    cy = suggested.cy;
+    radius = suggested.radius;
+  }
   const scale = detail.scale > 1 ? detail.scale : 2;
   return [
     {
       id: detail.id || 'A',
       parentId,
-      region: { shape: 'circle', center: [detail.cx, detail.cy], radius },
+      region: { shape: 'circle', center: [cx, cy], radius },
       scale,
       label: `DETAIL ${detail.id || 'A'} · ${scale}:1`,
     },

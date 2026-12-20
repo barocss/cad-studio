@@ -58,7 +58,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
   const [srValue, setSrValue] = useState<string>('1.6');
   const [srProcess, setSrProcess] = useState<SurfaceRoughnessProcess>('machined');
   const [srTarget, setSrTarget] = useState<string>('');
-  const [srSetup, setSrSetup] = useState<string>('setup-op1');
+  const [srSetup, setSrSetup] = useState<string>('');
   const [srError, setSrError] = useState<string | null>(null);
   const [srCallouts, setSrCallouts] = useState<readonly SurfaceRoughnessCallout[]>([]);
   const handleAddRoughnessCallout = () => {

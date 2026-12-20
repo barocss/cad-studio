@@ -72,12 +72,12 @@
     "lint": "eslint src"
   },
   "dependencies": {
-    "@barocss/cad": "https://github.com/barocss/cad/releases/download/v0.5.56/barocss-cad-0.5.56.tgz",
-    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.5.56/barocss-cad-model-0.5.56.tgz",
-    "@barocss/plugin-ai-diff": "https://github.com/barocss/cad/releases/download/v0.5.56/barocss-plugin-ai-diff-0.5.56.tgz",
-    "@barocss/plugin-convergent-mesh": "https://github.com/barocss/cad/releases/download/v0.5.56/barocss-plugin-convergent-mesh-0.5.56.tgz",
-    "@barocss/plugin-lattice-3mf": "https://github.com/barocss/cad/releases/download/v0.5.56/barocss-plugin-lattice-3mf-0.5.56.tgz",
-    "@barocss/plugin-vcarve-text": "https://github.com/barocss/cad/releases/download/v0.5.56/barocss-plugin-vcarve-text-0.5.56.tgz"
+    "@barocss/cad": "https://github.com/barocss/cad/releases/download/v0.5.57/barocss-cad-0.5.57.tgz",
+    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.5.57/barocss-cad-model-0.5.57.tgz",
+    "@barocss/plugin-ai-diff": "https://github.com/barocss/cad/releases/download/v0.5.57/barocss-plugin-ai-diff-0.5.57.tgz",
+    "@barocss/plugin-convergent-mesh": "https://github.com/barocss/cad/releases/download/v0.5.57/barocss-plugin-convergent-mesh-0.5.57.tgz",
+    "@barocss/plugin-lattice-3mf": "https://github.com/barocss/cad/releases/download/v0.5.57/barocss-plugin-lattice-3mf-0.5.57.tgz",
+    "@barocss/plugin-vcarve-text": "https://github.com/barocss/cad/releases/download/v0.5.57/barocss-plugin-vcarve-text-0.5.57.tgz"
   },
   "devDependencies": {
     "@types/node": "26.6.4",

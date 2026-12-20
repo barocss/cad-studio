@@ -42,6 +42,8 @@ const EN_DRAWING = Object.freeze({
   'sheet.sectionAA': 'Section A–A',
   'sheet.cutAtY': 'Cut at Y',
   'sheet.addSection': 'Add section',
+  'sheet.view.front': 'Front view',
+  'sheet.view.top': 'Top view',
   'sheet.view.right': 'Right view',
   'sheet.view.iso': 'Isometric view',
   'sheet.view.dimetric': 'Dimetric view',
@@ -93,6 +95,27 @@ const EN_DRAWING = Object.freeze({
   'export.sheet': 'Sheet',
   'export.dxfMode': 'DXF mode',
   'export.dxfUnits': 'DXF units',
+  'export.dimText': 'Dim text',
+  'export.autoCenterlinesOn': 'Auto-centerlines: On',
+  'export.autoCenterlinesOff': 'Auto-centerlines: Off',
+  'export.vectorPdf': 'Vector PDF',
+  'export.layeredDxf': 'Layered DXF',
+  'prod.heading': 'Production Sheet (ISO 128)',
+  'prod.detailView': 'Detail View (DETAIL {id})',
+  'prod.detailAction': 'Detail {id}',
+  'prod.hatch': 'ISO 128 Hatch',
+  'prod.bomAndBalloons': 'BOM Table & Balloons',
+  'prod.balloons': 'Balloons',
+  'prod.bomOn': 'BOM On',
+  'prod.addBom': 'Add BOM',
+  'prod.bomRollup': 'BOM Rollup',
+  'prod.semanticPmi': 'Semantic PMI (AP242)',
+  'prod.includeSemanticPmi': 'Include Semantic PMI',
+  'prod.includePmi': 'Include PMI',
+  'prod.modeNotice': 'ISO 128 preview active. Switch tabs above the sheet to inspect Standard Sheet dimensions & sections without losing ISO 128 options.',
+  'prod.standardSheet': 'Standard Sheet',
+  'prod.iso128Sheet': 'ISO 128 Sheet',
+  'prod.resetIso128': 'Reset ISO 128',
 });
 
 export type DrawingI18nKey = keyof typeof EN_DRAWING;
@@ -131,6 +154,8 @@ const KO_DRAWING: Readonly<Record<DrawingI18nKey, string>> = Object.freeze({
   'sheet.sectionAA': '단면 A–A',
   'sheet.cutAtY': 'Y 절단 위치',
   'sheet.addSection': '단면 추가',
+  'sheet.view.front': '정면도',
+  'sheet.view.top': '평면도',
   'sheet.view.right': '우측면도',
   'sheet.view.iso': '등각 투영도',
   'sheet.view.dimetric': '이등각 투영도',
@@ -182,6 +207,27 @@ const KO_DRAWING: Readonly<Record<DrawingI18nKey, string>> = Object.freeze({
   'export.sheet': '시트',
   'export.dxfMode': 'DXF 모드',
   'export.dxfUnits': 'DXF 단위',
+  'export.dimText': '치수 문자',
+  'export.autoCenterlinesOn': '자동 중심선: 켜짐',
+  'export.autoCenterlinesOff': '자동 중심선: 꺼짐',
+  'export.vectorPdf': '벡터 PDF',
+  'export.layeredDxf': '레이어 DXF',
+  'prod.heading': '제작 시트 (ISO 128)',
+  'prod.detailView': '상세 뷰 (DETAIL {id})',
+  'prod.detailAction': '상세 {id}',
+  'prod.hatch': 'ISO 128 해칭',
+  'prod.bomAndBalloons': 'BOM 표 및 풍선 번호',
+  'prod.balloons': '풍선 번호',
+  'prod.bomOn': 'BOM 켜짐',
+  'prod.addBom': 'BOM 추가',
+  'prod.bomRollup': 'BOM 집계 방식',
+  'prod.semanticPmi': '시맨틱 PMI (AP242)',
+  'prod.includeSemanticPmi': '시맨틱 PMI 포함',
+  'prod.includePmi': 'PMI 포함',
+  'prod.modeNotice': 'ISO 128 미리보기가 활성화되었습니다. 도면 상단 시트 탭에서 ISO 128 옵션을 유지한 채 표준 시트(치수·단면)와 자유롭게 전환할 수 있습니다.',
+  'prod.standardSheet': '표준 시트',
+  'prod.iso128Sheet': 'ISO 128 제작 시트',
+  'prod.resetIso128': 'ISO 128 초기화',
 });
 
 export const DRAWING_I18N_DICTIONARY = Object.freeze({
@@ -196,7 +242,9 @@ const TAB_KEY_BY_ID: Readonly<Record<'sheet' | 'inspect' | 'checks' | 'export', 
   export: 'tab.export',
 });
 
-const VIEW_KEY_BY_ID: Readonly<Record<'right' | 'iso' | 'dimetric' | 'trimetric', DrawingI18nKey>> = Object.freeze({
+const VIEW_KEY_BY_ID: Readonly<Record<'front' | 'top' | 'right' | 'iso' | 'dimetric' | 'trimetric', DrawingI18nKey>> = Object.freeze({
+  front: 'sheet.view.front',
+  top: 'sheet.view.top',
   right: 'sheet.view.right',
   iso: 'sheet.view.iso',
   dimetric: 'sheet.view.dimetric',
@@ -226,7 +274,7 @@ export function translateDrawingTabLabel(
 
 export function translateDrawingViewLabel(
   locale: StudioLocale,
-  viewId: 'right' | 'iso' | 'dimetric' | 'trimetric',
+  viewId: 'front' | 'top' | 'right' | 'iso' | 'dimetric' | 'trimetric',
 ): string {
   return translateDrawing(locale, VIEW_KEY_BY_ID[viewId]);
 }

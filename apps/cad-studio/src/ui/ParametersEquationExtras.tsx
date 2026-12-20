@@ -12,6 +12,7 @@ import {
   type PhysicalDimension,
 } from '../app/unitDimensionalEquations';
 import { sharedOpfsGeometryCache } from '../files/opfsBinaryGeometryCache';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface ParametersEquationExtrasProps {
   params: Readonly<Record<string, number>>;
@@ -28,6 +29,7 @@ export const ParametersEquationExtras = memo(function ParametersEquationExtras({
   onSelectParameter,
   onApplyCsvPatch,
 }: ParametersEquationExtrasProps) {
+  const t = useStudioT();
   const [expanded, setExpanded] = useState(false);
   const [csvText, setCsvText] = useState<string>(SAMPLE_CSV_LOOKUP);
   const [cacheTick, setCacheTick] = useState(0);
@@ -70,17 +72,19 @@ export const ParametersEquationExtras = memo(function ParametersEquationExtras({
   return (
     <section
       className="mt-2 flex flex-col gap-2 rounded-lg border border-[var(--line-soft)] bg-[var(--bg-soft)]/70 p-2 text-xs"
-      aria-label="Unit equations, dependency DAG, CSV table, and OPFS cache"
+      aria-label={t('params.extras.title')}
     >
       <div className="flex items-center justify-between gap-1">
         <div className="flex items-center gap-1.5">
-          <span className="font-semibold text-[var(--fg)]">Equations · DAG · OPFS</span>
+          <span className="font-semibold text-[var(--fg)]">{t('params.extras.title')}</span>
           <Badge variant={dimErrors.length > 0 ? 'destructive' : 'secondary'} className="text-[10px]">
-            {dimErrors.length > 0 ? `${dimErrors.length} unit err` : 'Units OK'}
+            {dimErrors.length > 0
+              ? t('params.extras.unitErrors', { count: dimErrors.length })
+              : t('params.extras.unitsOk')}
           </Badge>
         </div>
         <Button size="xs" variant="ghost" className="h-5 px-1.5 text-[10px]" onClick={() => setExpanded((v) => !v)}>
-          {expanded ? 'Hide' : 'Expand'}
+          {expanded ? t('params.extras.hide') : t('params.extras.expand')}
         </Button>
       </div>
 
@@ -116,7 +120,7 @@ export const ParametersEquationExtras = memo(function ParametersEquationExtras({
       {expanded && (
         <div className="flex flex-col gap-2 border-t border-[var(--line-soft)] pt-2">
           <div className="flex flex-col gap-1">
-            <span className="text-[10px] font-medium text-[var(--muted)]">CSV Lookup Table Binding</span>
+            <span className="text-[10px] font-medium text-[var(--muted)]">{t('params.extras.csvHeading')}</span>
             <Textarea
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
@@ -155,12 +159,12 @@ export const ParametersEquationExtras = memo(function ParametersEquationExtras({
 
           <div className="flex items-center justify-between gap-2 border-t border-[var(--line-soft)] pt-1.5 text-[10px] text-[var(--muted)]">
             <span className="font-mono" data-opfs-cache-stats="true">
-              Cache ({cacheStats.backend.toUpperCase()}): {cacheStats.entryCount} entries ·{' '}
-              {(cacheStats.totalBytes / (1024 * 1024)).toFixed(2)} MB · {cacheStats.hits}H/{cacheStats.misses}M
+              {t('params.extras.cacheLabel')}: {cacheStats.entryCount} ·{' '}
+              {(cacheStats.totalBytes / (1024 * 1024)).toFixed(2)} MB
               {cacheStats.lastReadMs !== null ? ` · ${cacheStats.lastReadMs}ms` : ''}
             </span>
             <Button size="xs" variant="ghost" className="h-5 px-1.5 text-[10px]" onClick={() => { void handleClearCache(); }}>
-              Clear
+              {t('params.extras.clearCache')}
             </Button>
           </div>
         </div>

@@ -67,7 +67,7 @@ export function TemplatePicker({
   const button = (
     <ToolIconButton
       state={templatesOpen ? 'on' : 'idle'}
-      className={inOverflow ? undefined : 'tool-labeled'}
+      className={inOverflow ? 'tool-labeled w-full justify-start gap-2 px-2.5 py-1.5' : 'tool-labeled'}
       aria-label="New from a template"
       aria-haspopup="menu"
       aria-expanded={templatesOpen}
@@ -81,7 +81,9 @@ export function TemplatePicker({
       }}
     >
       <Icon name="library_add" />
-      {!inOverflow && <span className="tool-label">{t('topbar.templates')}</span>}
+      <span className={inOverflow ? 'truncate text-[12px] font-medium' : 'tool-label'}>
+        {t(inOverflow ? 'topbar.templatesTip' : 'topbar.templates')}
+      </span>
     </ToolIconButton>
   );
 
