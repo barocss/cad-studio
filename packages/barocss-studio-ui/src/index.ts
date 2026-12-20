@@ -79,17 +79,55 @@ export {
   DockTabs,
   DockTab,
   InspectorSection,
+  InspectorFieldRow,
+  PickTargetChip,
   MetricGrid,
   MetricCard,
   TogglePillBar,
   TogglePill,
+  InspectorDisclosure,
   InspectorAccordion,
+  InspectorDrawerHeader,
+  InspectorStickyFooter,
+  CadPrefixUnitInput,
+  PickTargetSelector,
+  SliderWithReadout,
+  InspectorCallout,
+  InspectorToggleRow,
+  ContextActionGrid,
+  ContextActionTile,
   type DockTabProps,
   type InspectorSectionProps,
+  type InspectorFieldRowProps,
+  type PickTargetChipProps,
   type MetricCardProps,
   type TogglePillProps,
+  type InspectorDisclosureProps,
   type InspectorAccordionProps,
+  type InspectorDrawerHeaderProps,
+  type InspectorStickyFooterProps,
+  type CadPrefixUnitInputProps,
+  type PickTargetSelectorProps,
+  type SliderWithReadoutProps,
+  type InspectorCalloutProps,
+  type InspectorToggleRowProps,
+  type ContextActionTileProps,
 } from './inspector';
+export {
+  FloatingPillToolbar,
+  PillToolButton,
+  PillDivider,
+  PillPrimaryCta,
+  ToolbarPopoverMenu,
+  ToolbarPopoverSection,
+  ToolbarPopoverDivider,
+  ToolbarPopoverItem,
+  ToolbarShortcutChip,
+  type FloatingPillToolbarProps,
+  type PillToolButtonProps,
+  type PillPrimaryCtaProps,
+  type ToolbarPopoverItemProps,
+} from './toolbar-pill';
 export { Kbd, ShortcutKeys, parseShortcutTokens, type ShortcutKeysProps, type ParseShortcutOptions } from './kbd';
 export {
   KpiGrid,
@@ -134,6 +172,6 @@ export { Textarea, type TextareaProps } from './textarea';
 export { ToggleGroup, ToggleGroupItem, toggleVariants } from './toggle-group';
 export { ToolIconButton, toolButtonVariants } from './tool-button';
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from './tooltip';
-export { TreeRow, type TreeRowProps } from './tree-row';
+export { TreeRow, TreeFolderHeader, type TreeRowProps, type TreeFolderHeaderProps } from './tree-row';
 export { UnitInput, type UnitInputProps } from './unit-input';
 export { Vec3Input, type Vec3InputProps, type Vec3Tuple } from './vec3-input';

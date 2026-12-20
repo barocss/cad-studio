@@ -18,7 +18,7 @@ import { awaitingAlignTarget, awaitingSnapTarget } from '@barocss/cad-model/app'
 import { awaitingPlaceOnFaceTarget, PLACE_ON_FACE } from '@barocss/cad-model/app';
 import { flattenAssembly } from '@barocss/cad-model/engine';
 import { currentExtrudeJoin, prepareExtrudeJoin, resolveExtrudeJoin } from '@barocss/cad-model/app';
-import { awaitingBandSurfaceSides, awaitingMirrorPlane, extrudeJoinContext, historyHandleIsCurrent, historyPreviewNeedsOwner, missingCommandField, selectedExtrudeJoin, type Active, type ExtrudeJoinReceipt } from '../app/commandState';
+import { awaitingBandSurfaceSides, awaitingMirrorPlane, awaitingStudioRevolveAxis, extrudeJoinContext, historyHandleIsCurrent, historyPreviewNeedsOwner, missingCommandField, selectedExtrudeJoin, type Active, type ExtrudeJoinReceipt } from '../app/commandState';
 import { commandNumberRule, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
 import type { EngineClient } from '../engine/client';
@@ -83,7 +83,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         return;
       }
       const joining = selectedExtrudeJoin(active);
-      if ((awaitingExtrudeEndFace(active.cmd.id, active.values) && !joining) || awaitingOffsetPlane(active.cmd.id, active.values) || awaitingRevolveAxis(active.cmd.id, active.values)
+      if ((awaitingExtrudeEndFace(active.cmd.id, active.values) && !joining) || awaitingOffsetPlane(active.cmd.id, active.values) || awaitingRevolveAxis(active.cmd.id, active.values) || awaitingStudioRevolveAxis(active.cmd.id, active.values)
         || awaitingMirrorPlane(active.cmd.id, active.values) || (active.cmd.id === 'align' && awaitingAlignTarget(active.values))
         || (active.cmd.id === 'center-between-faces' && awaitingCenterTarget(active.values))
         || (active.cmd.id === 'snap-move' && awaitingSnapTarget(active.values))

@@ -54,6 +54,10 @@ export type ContextPrimaryActionId =
   | 'chamfer'
   | 'edge-pipe'
   | 'select-edge-loop'
+  | 'move'
+  | 'rotate'
+  | 'scale'
+  | 'mirror'
   | 'union'
   | 'subtract'
   | 'intersect'
@@ -88,6 +92,13 @@ const EDGE_ACTIONS: readonly ContextPrimaryAction[] = Object.freeze([
   Object.freeze({ id: 'chamfer', labelKey: 'inspector.action.chamfer' }),
   Object.freeze({ id: 'edge-pipe', labelKey: 'inspector.action.pipe' }),
   Object.freeze({ id: 'select-edge-loop', labelKey: 'inspector.action.selectLoop' }),
+]);
+
+const SINGLE_BODY_ACTIONS: readonly ContextPrimaryAction[] = Object.freeze([
+  Object.freeze({ id: 'move', labelKey: 'inspector.action.move', primary: true }),
+  Object.freeze({ id: 'rotate', labelKey: 'inspector.action.rotate' }),
+  Object.freeze({ id: 'scale', labelKey: 'inspector.action.scale' }),
+  Object.freeze({ id: 'mirror', labelKey: 'inspector.action.mirror' }),
 ]);
 
 const MULTI_BODY_ACTIONS: readonly ContextPrimaryAction[] = Object.freeze([
@@ -162,7 +173,7 @@ export function resolveSelectedFeatureHero({
           value: round3(h.value),
           unit: 'mm',
           min: 0.1,
-          step: 1,
+          step: 0.5,
           editable: h.editable,
         });
       }
@@ -210,7 +221,7 @@ export function resolveSelectedFeatureHero({
           value: round3(t.value),
           unit: 'mm',
           min: 0.05,
-          step: 0.5,
+          step: 0.1,
           editable: t.editable,
         });
       }
@@ -242,7 +253,7 @@ export function resolveSelectedFeatureHero({
             value: round3(r.value),
             unit: 'mm',
             min: 0.05,
-            step: 0.5,
+            step: 0.1,
             editable: r.editable,
           });
         }
@@ -258,7 +269,7 @@ export function resolveSelectedFeatureHero({
           value: round3(d.value),
           unit: 'mm',
           min: 0.05,
-          step: 0.5,
+          step: 0.1,
           editable: d.editable,
         });
       }
@@ -273,7 +284,7 @@ export function resolveSelectedFeatureHero({
           value: round3(t.value),
           unit: 'mm',
           min: 0.05,
-          step: 0.5,
+          step: 0.1,
           editable: t.editable,
         });
       }
@@ -552,6 +563,9 @@ export function resolveContextPrimaryActions(
   }
   if (selection.edges.length >= 1 && !selection.faces.length && !selection.bodies.length && !selection.vertices?.length) {
     return EDGE_ACTIONS;
+  }
+  if (bodyIndices.length === 1 && !selection.faces.length && !selection.edges.length && !selection.vertices?.length) {
+    return SINGLE_BODY_ACTIONS;
   }
   return EMPTY_ACTIONS;
 }

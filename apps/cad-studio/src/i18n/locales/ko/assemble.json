@@ -454,5 +454,18 @@
   "bom.docKind.assembly": "어셈블리",
   "bom.docKind.part": "파트",
   "bom.untitledDoc": "제목 없음",
-  "assemble.panel.docContext": "활성 문서: {name}"
+  "assemble.panel.docContext": "활성 문서: {name}",
+  "assemblyCut.addSelectedTip": "브라우저 또는 뷰포트에서 선택한 부품을 추가합니다",
+  "assemblyCut.removeTargetAria": "{name} 절단 제외",
+  "assemblyCut.centreAxisAria": "중심 {axis}",
+  "assemblyCut.cutDepthAria": "절단 깊이",
+  "assemblyCut.cutNameAria": "절단 이름",
+  "assemblyCut.partsGroupAria": "절단 대상 부품",
+  "assemblyCut.helpThrough": "관통은 기준면에서 양방향으로 부품 전체를 자릅니다(10,000 mm를 초과하는 부품은 관통 절단 불가).",
+  "assemblyCut.helpDepth": "깊이 지정은 프로파일 평면에서 선택한 방향으로 한쪽만 절단합니다.",
+  "assemblyCut.helpRectangle": "직사각형의 폭은 X축을 따릅니다(X축 방향 절단 시 Y축).",
+  "assemblyCut.helpMatesKeep": "각 부품 원본 정의는 유지되며 메이트도 절단 전 면을 그대로 참조합니다.",
+  "mate.conflict.badge": "과다 구속",
+  "mate.help.robotUniversal": "메이트 커넥터 제한은 지원되지 않습니다. 로봇 모션은 2개의 회전축과 논리적 중간 링크를 사용하며 결합 메이트 및 닫힌 루프는 지원되지 않습니다.",
+  "mate.help.robotCylindrical": "메이트 커넥터 제한은 지원되지 않습니다. 로봇 모션은 1개의 축 슬라이드와 1개의 회전 및 논리적 중간 링크를 사용하며 결합 메이트 및 닫힌 루프는 지원되지 않습니다."
 }

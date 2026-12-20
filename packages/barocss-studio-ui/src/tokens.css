@@ -12,6 +12,7 @@
   --studio-surface-secondary: #232833;
   --studio-surface-muted: #1e222b;
   --studio-surface-hover: #2a303d;
+  --studio-hover: var(--studio-surface-hover);
   --studio-surface-active: #323a4a;
 
   /* Crisp Borders */
@@ -26,8 +27,8 @@
   --studio-ink-disabled: #828ea3;
 
   /* Unified Brand Accent — Precision Cobalt */
-  --studio-accent: #3b82f6;
-  --studio-accent-hover: #5596ff;
+  --studio-accent: #2563eb;
+  --studio-accent-hover: #3b82f6;
   --studio-accent-ink: #ffffff;
   --studio-accent-soft: rgba(59, 130, 246, 0.16);
   --studio-accent-border: rgba(59, 130, 246, 0.48);
@@ -69,6 +70,7 @@
   --line: var(--studio-border);
   --line-soft: var(--studio-border-subtle);
   --text: var(--studio-ink);
+  --ink: var(--studio-ink);
   --text-2: var(--studio-ink-secondary);
   --muted: var(--studio-ink-muted);
   --accent: var(--studio-accent);
@@ -103,6 +105,7 @@
   --studio-surface-secondary: #edf1f7;
   --studio-surface-muted: #eef2f6;
   --studio-surface-hover: #e4eaf3;
+  --studio-hover: var(--studio-surface-hover);
   --studio-surface-active: #d9e2ef;
 
   --studio-border-subtle: #dfe5ee;
@@ -143,6 +146,7 @@
   --line: var(--studio-border);
   --line-soft: var(--studio-border-subtle);
   --text: var(--studio-ink);
+  --ink: var(--studio-ink);
   --text-2: var(--studio-ink-secondary);
   --muted: var(--studio-ink-muted);
   --accent: var(--studio-accent);

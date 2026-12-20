@@ -9,7 +9,7 @@ import {
   type SketchState,
   type SketchTool,
 } from '@barocss/cad-model/sketch';
-import { exportVectorNetworkToSketchShapes, penEndChain, unifySketchVectorNetwork, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool } from '../sketch/canvasVectorNetwork';
+import { exportVectorNetworkToSketchShapes, isNativeParametricSketchShape, penEndChain, unifySketchVectorNetwork, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool } from '../sketch/canvasVectorNetwork';
 import { activateSelectedShapeInSketch, applyShapesToSketch, duplicateStepRepeatShapes, flipSelectedShapes, getSketchShapes, slotToEditablePolygon, toggleConstructionOnShapes, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
 import { syncAssociativeMirrorsOnShapes } from '../sketch/sketchPattern2d';
 import { type DragState, type InlineDimEditorState } from './CanvasVectorNetworkOverlay';
@@ -117,10 +117,31 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
       selfCommitRef.current = false;
       return;
     }
-    if (!dragStateRef.current && !(activeMode === 'pen' && networkRef.current.activeVertexId !== null)) {
+    const curDrag = dragStateRef.current;
+    const isNetworkDirectDrag =
+      curDrag !== null &&
+      (curDrag.kind === 'pen-drag' ||
+        curDrag.kind === 'tangent' ||
+        curDrag.kind === 'vertex' ||
+        curDrag.kind === 'segment-move' ||
+        curDrag.kind === 'bend' ||
+        curDrag.kind === 'cmd-segment' ||
+        curDrag.kind === 'pencil-draw');
+    if (!isNetworkDirectDrag) {
       const prevNet = networkRef.current;
       const unified = unifySketchVectorNetwork(sketch);
       let nextNet = unified.network;
+      // Preserve active Pen chain endpoint if it still exists in the reconciled sketch;
+      // if an external Undo removed the last vertex, clear activeVertexId so the canvas updates immediately.
+      if (activeMode === 'pen' && prevNet.activeVertexId !== null) {
+        const prevActive = prevNet.vertices.find(v => v.id === prevNet.activeVertexId);
+        const matchedActive = prevActive
+          ? nextNet.vertices.find(v => v.id === prevActive.id || Math.hypot(v.x - prevActive.x, v.y - prevActive.y) <= 0.05)
+          : undefined;
+        if (matchedActive) {
+          nextNet = { ...nextNet, activeVertexId: matchedActive.id };
+        }
+      }
       // Preserve selected vertices & segments across React/sketch re-sync while in Path Edit Mode (#373)
       if (isPathEditing && (prevNet.selectedVertexIds.length > 0 || prevNet.selectedSegmentIds.length > 0)) {
         const mappedVertIds: string[] = [];
@@ -203,14 +224,13 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
         const prevShapes = getSketchShapes(prev);
         const constructionShapes = prevShapes.filter(s => s.construction);
 
-        // Preserve any non-construction native sibling shape (e.g. analytic Circle/Slot/Text)
+        // Preserve any non-construction native sibling shape (e.g. analytic Circle/Slot/Ellipse/Spline/Text/Equation)
         // from `prev` if not already carried in `exported`, and keep polygon/bezier ordering
-        // stable so Path Edit Mode never drops or swaps onto a sibling Circle (#370).
-        const nativeKinds = new Set(['circle', 'slot', 'text', 'equation-curve', 'band', 'ellipse', 'spline']);
-        const exportedNative = exported.filter(s => nativeKinds.has(s.kind));
-        const exportedNetwork = exported.filter(s => !nativeKinds.has(s.kind));
+        // stable so Path Edit Mode never drops or swaps onto a sibling native shape (#370).
+        const exportedNative = exported.filter(s => isNativeParametricSketchShape(s));
+        const exportedNetwork = exported.filter(s => !isNativeParametricSketchShape(s));
         const missingNative = prevShapes.filter(
-          s => !s.construction && nativeKinds.has(s.kind) && !exportedNative.includes(s),
+          s => !s.construction && isNativeParametricSketchShape(s) && !exportedNative.includes(s),
         );
         const allNative = [...exportedNative, ...missingNative];
         const rawOrdered: SketchShape[] = [...constructionShapes, ...exportedNetwork, ...allNative];
@@ -224,7 +244,7 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
         const ordered = synced ? synced.shapes : rawOrdered;
 
         const targetIdx =
-          pathEditTarget !== null && pathEditTarget < ordered.length && !nativeKinds.has(ordered[pathEditTarget].kind)
+          pathEditTarget !== null && pathEditTarget < ordered.length && !isNativeParametricSketchShape(ordered[pathEditTarget])
             ? pathEditTarget
             : ordered.length - 1;
         const next = applyShapesToSketch(prev, ordered, targetIdx, { preserveRegions: true });

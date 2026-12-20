@@ -15,6 +15,8 @@ import { withNode } from '@barocss/cad-model/doc';
 import { refusal } from '@barocss/cad-model/engine';
 import { isCombineCommandId, wrapCombineCommand } from './combineCommand';
 import type { SketchNode } from '@barocss/cad-model/doc';
+import { toLocal, xyPlane } from '@barocss/cad-model/sketch';
+import { humanizeFaceName } from './humanizeEntityIds';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 const EPS = 1e-4;
@@ -329,6 +331,7 @@ const COMBINE_WRAPPED = new WeakMap<Command, Command>();
 const SOLID_FACE_WRAPPED = new WeakMap<Command, Command>();
 const SUBD_CONVERT_WRAPPED = new WeakMap<Command, Command>();
 const PLANAR_RIB_WRAPPED = new WeakMap<Command, Command>();
+const THIN_EXTRUDE_WRAPPED = new WeakMap<Command, Command>();
 
 function isSelectedBodyAlreadySubd(ctx: Ctx): boolean {
   const picked = selectedBodies(ctx.selection);
@@ -408,6 +411,14 @@ function wrapSolidFaceOnlyCommand(base: Command): Command {
 /** Resolve Studio command wrappers (`revolve` direct face, `union`/`difference`/`intersect` Combine HUD, and solid-face open-sheet guards). */
 export function resolveStudioCommand(cmd: Command): Command {
   if (cmd.id === 'revolve') return STUDIO_REVOLVE_COMMAND;
+  if (cmd.id === 'thin-extrude') {
+    let wrapped = THIN_EXTRUDE_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioThinExtrudeCommand(cmd);
+      THIN_EXTRUDE_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
   if (isCombineCommandId(cmd.id)) {
     let wrapped = COMBINE_WRAPPED.get(cmd);
     if (!wrapped) {
@@ -548,6 +559,205 @@ function wrapPlanarRibCommand(base: Command): Command {
         throw refusal('VALUE', 'The rib must fit within the model coordinate range.');
       }
       return withNode(ctx.doc, { kind: 'rib', parent: target.parent, min, max });
+    },
+  };
+}
+
+interface DerivedThinExtrudeTarget {
+  readonly ctx: Ctx;
+  readonly defaultWallSide: 'other-side' | 'symmetric';
+  readonly profileLabel: string;
+}
+
+function stripSketchHoles(node: SketchNode): SketchNode {
+  if (!('holes' in node) || !node.holes?.length) return node;
+  const clone = { ...node } as Record<string, unknown>;
+  delete clone.holes;
+  return clone as unknown as SketchNode;
+}
+
+function chainCoplanarStraightEdges2D(
+  segments: readonly (readonly [readonly [number, number], readonly [number, number]])[],
+): { readonly points: [number, number][]; readonly closed: boolean } | null {
+  if (segments.length === 0) return null;
+  const tol = 1e-3;
+  const near = (a: readonly [number, number], b: readonly [number, number]) =>
+    Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol;
+  const used = new Array<boolean>(segments.length).fill(false);
+  used[0] = true;
+  const chain: [number, number][] = [
+    [round6(segments[0][0][0]), round6(segments[0][0][1])],
+    [round6(segments[0][1][0]), round6(segments[0][1][1])],
+  ];
+  let progress = true;
+  while (progress) {
+    progress = false;
+    for (let i = 0; i < segments.length; i++) {
+      if (used[i]) continue;
+      const [p0, p1] = segments[i];
+      const head = chain[0];
+      const tail = chain[chain.length - 1];
+      if (near(tail, p0)) {
+        chain.push([round6(p1[0]), round6(p1[1])]);
+        used[i] = true;
+        progress = true;
+      } else if (near(tail, p1)) {
+        chain.push([round6(p0[0]), round6(p0[1])]);
+        used[i] = true;
+        progress = true;
+      } else if (near(head, p1)) {
+        chain.unshift([round6(p0[0]), round6(p0[1])]);
+        used[i] = true;
+        progress = true;
+      } else if (near(head, p0)) {
+        chain.unshift([round6(p1[0]), round6(p1[1])]);
+        used[i] = true;
+        progress = true;
+      }
+    }
+  }
+  if (used.some(u => !u)) return null;
+  const closed = chain.length >= 4 && near(chain[0], chain[chain.length - 1]);
+  if (closed) chain.pop();
+  return chain.length >= 2 ? { points: chain, closed } : null;
+}
+
+function resolveThinExtrudeDerivedTarget(ctx: Ctx): DerivedThinExtrudeTarget | null {
+  const { faces, edges, bodies, sketches } = ctx.selection;
+  if (bodies.length > 0 || (sketches?.length ?? 0) > 0 || (ctx.direct?.length ?? 0) > 0 || (ctx.selection.sketchEdges?.indices.length ?? 0) > 0) {
+    return null;
+  }
+  // 1. Direct planar face selection (with or without interior holes): extrude outer boundary inward flush onto the face.
+  if (faces.length === 1 && edges.length === 0) {
+    const faceSel = faces[0];
+    const mf = ctx.bodies[faceSel.body]?.mesh.faces[faceSel.face];
+    if (!mf || mf.kind !== 'plane') return null;
+    const p = extrudeProfile(ctx);
+    if (!p || !p.fresh) return null;
+    const outerNode = stripSketchHoles(p.node);
+    return {
+      ctx: syntheticFaceCtx(ctx, { index: p.index, node: outerNode }),
+      defaultWallSide: 'other-side',
+      profileLabel: humanizeFaceName(mf.name, ctx.doc),
+    };
+  }
+  // 2. Selected 3D edge(s) or 3D edge loop sharing a planar face on a single body.
+  if (edges.length >= 1 && faces.length === 0) {
+    const bodyIdx = edges[0].body;
+    if (!edges.every(e => e.body === bodyIdx)) return null;
+    const body = ctx.bodies[bodyIdx];
+    if (!body) return null;
+    const pickedEdges = edges.map(e => body.mesh.edges[e.edge]).filter(Boolean);
+    if (pickedEdges.length !== edges.length) return null;
+    const candidateFaces = pickedEdges[0].faces.filter(
+      fi => fi >= 0 && body.mesh.faces[fi]?.kind === 'plane' && pickedEdges.every(pe => pe.faces.includes(fi)),
+    );
+    const sharedFaceIdx = candidateFaces[0];
+    if (sharedFaceIdx === undefined) return null;
+    const faceOnlyCtx: Ctx = {
+      ...ctx,
+      selection: { faces: [{ body: bodyIdx, face: sharedFaceIdx }], edges: [], bodies: [] },
+    };
+    const p = extrudeProfile(faceOnlyCtx);
+    if (!p || !p.fresh) return null;
+    const outerNode = stripSketchHoles(p.node);
+    const outerSegCount = outerNode.profile === 'loop' ? outerNode.segments.length : -1;
+    const plane = outerNode.plane ?? xyPlane();
+    if (pickedEdges.every(pe => pe.straight)) {
+      const segs2D = pickedEdges.map(pe => [toLocal(plane, [...pe.a]), toLocal(plane, [...pe.b])] as const);
+      const chained = chainCoplanarStraightEdges2D(segs2D);
+      if (chained && !chained.closed) {
+        const openNode: SketchNode = {
+          kind: 'sketch',
+          profile: 'polygon',
+          points: chained.points,
+          closed: false,
+          plane,
+          ...(outerNode.on ? { on: outerNode.on } : {}),
+        };
+        return {
+          ctx: syntheticFaceCtx(ctx, { index: ctx.doc.nodes.length, node: openNode }),
+          defaultWallSide: 'symmetric',
+          profileLabel: `${edges.length} edge(s)`,
+        };
+      }
+      if (chained && chained.closed && edges.length === outerSegCount) {
+        return {
+          ctx: syntheticFaceCtx(ctx, { index: p.index, node: outerNode }),
+          defaultWallSide: 'other-side',
+          profileLabel: humanizeFaceName(body.mesh.faces[sharedFaceIdx].name, ctx.doc),
+        };
+      }
+      if (chained && chained.closed) {
+        const closedPolyNode: SketchNode = {
+          kind: 'sketch',
+          profile: 'polygon',
+          points: chained.points,
+          plane,
+          ...(outerNode.on ? { on: outerNode.on } : {}),
+        };
+        return {
+          ctx: syntheticFaceCtx(ctx, { index: ctx.doc.nodes.length, node: closedPolyNode }),
+          defaultWallSide: 'symmetric',
+          profileLabel: `${edges.length} edge loop`,
+        };
+      }
+    }
+    // Curved closed face perimeter loop (e.g. cylinder end cap edge)
+    if (edges.length >= 1 && outerSegCount > 0 && edges.length === outerSegCount) {
+      return {
+        ctx: syntheticFaceCtx(ctx, { index: p.index, node: outerNode }),
+        defaultWallSide: 'other-side',
+        profileLabel: humanizeFaceName(body.mesh.faces[sharedFaceIdx].name, ctx.doc),
+      };
+    }
+  }
+  return null;
+}
+
+function wrapStudioThinExtrudeCommand(base: Command): Command {
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      if (resolveThinExtrudeDerivedTarget(ctx)) return { ok: true };
+      return base.available(ctx);
+    },
+    defaults(ctx: Ctx) {
+      const derived = resolveThinExtrudeDerivedTarget(ctx);
+      if (derived) {
+        const defs = base.defaults?.(derived.ctx) ?? {};
+        return { ...defs, wallSide: derived.defaultWallSide };
+      }
+      return base.defaults?.(ctx) ?? {};
+    },
+    fields(ctx: Ctx, values: Values) {
+      const derived = resolveThinExtrudeDerivedTarget(ctx);
+      return base.fields?.(derived ? derived.ctx : ctx, values) ?? [];
+    },
+    derive(ctx: Ctx, values: Values, changed, previous) {
+      if (!base.derive) return values;
+      const derived = resolveThinExtrudeDerivedTarget(ctx);
+      return base.derive(derived ? derived.ctx : ctx, values, changed, previous);
+    },
+    steps(ctx: Ctx, values: Values) {
+      const derived = resolveThinExtrudeDerivedTarget(ctx);
+      if (derived) {
+        return [{ label: 'Profile', text: derived.profileLabel, done: true }];
+      }
+      return base.steps?.(ctx, values) ?? [];
+    },
+    handles(ctx: Ctx, values: Values) {
+      const derived = resolveThinExtrudeDerivedTarget(ctx);
+      return base.handles?.(derived ? derived.ctx : ctx, values) ?? [];
+    },
+    onPick(ctx: Ctx, values: Values, hit) {
+      if (!base.onPick) return null;
+      const derived = resolveThinExtrudeDerivedTarget(ctx);
+      return base.onPick(derived ? derived.ctx : ctx, values, hit);
+    },
+    build(ctx: Ctx, values: Values) {
+      const derived = resolveThinExtrudeDerivedTarget(ctx);
+      return base.build!(derived ? derived.ctx : ctx, values);
     },
   };
 }

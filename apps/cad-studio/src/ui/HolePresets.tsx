@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Values } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { canUseHolePresets, HOLE_PRESET_NAME_LIMIT, holePresetName, holePresetOptions,
@@ -73,34 +74,35 @@ export function HolePresets({ values, onUse, onReset }: Props) {
     setName(value);
     setMessage('');
   };
+  const t = useStudioT();
 
   return <details className="m-0! text-xs text-[var(--text-2)]"
       onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
-    <summary className="cursor-pointer">Hole presets</summary>
+    <summary className="cursor-pointer">{t('hud.holePresets.title')}</summary>
     <fieldset className="m-0 mt-2 grid min-w-0 gap-1.5 border-0 p-0" aria-label="Manage hole presets" disabled={!allowed || !stored.ok}>
       <div className="flex items-center gap-1.5">
         <NativeSelect aria-label="Hole preset" className={FIELD} value={selected?.name ?? ''}
           onChange={event => selectPreset(event.currentTarget.value)}
           onKeyDown={event => stepNativeSelect(event, selectPreset)}>
-          <option value="">Choose a preset</option>
+          <option value="">{t('hud.holePresets.choose')}</option>
           {presets.map(preset => <option key={preset.name} value={preset.name}>{preset.name}</option>)}
         </NativeSelect>
-        <Button type="button" variant="outline" size="sm" disabled={!selected} onClick={useSelected}>Use preset</Button>
+        <Button type="button" variant="outline" size="sm" disabled={!selected} onClick={useSelected}>{t('hud.holePresets.use')}</Button>
       </div>
       <div className="flex items-center gap-1.5">
-        <Input aria-label="Preset name" placeholder="Preset name" className={FIELD} maxLength={HOLE_PRESET_NAME_LIMIT}
+        <Input aria-label="Preset name" placeholder={t('hud.holePresets.namePlaceholder')} className={FIELD} maxLength={HOLE_PRESET_NAME_LIMIT}
           value={name} onChange={event => { setName(event.currentTarget.value); setMessage(''); }} />
-        <Button type="button" variant="outline" size="sm" disabled={!name.trim()} onClick={() => changeName(false)}>Save preset</Button>
+        <Button type="button" variant="outline" size="sm" disabled={!name.trim()} onClick={() => changeName(false)}>{t('hud.holePresets.save')}</Button>
       </div>
       {selected ? <div className="flex flex-wrap gap-1.5">
         <Button type="button" variant="ghost" size="sm" disabled={!name.trim() || name.trim() === selected.name}
-          onClick={() => changeName(true)}>Rename preset</Button>
+          onClick={() => changeName(true)}>{t('hud.holePresets.rename')}</Button>
         <Button type="button" variant="ghost" size="sm" onClick={() => {
           const options = currentOptions();
           if (options) save(presets.map(preset => preset === selected ? { ...preset, options } : preset), selected.name);
-        }}>Update preset</Button>
+        }}>{t('hud.holePresets.update')}</Button>
         <Button type="button" variant="ghost" size="sm"
-          onClick={() => save(presets.filter(preset => preset !== selected), '')}>Delete preset</Button>
+          onClick={() => save(presets.filter(preset => preset !== selected), '')}>{t('hud.holePresets.delete')}</Button>
       </div> : null}
     </fieldset>
     <Button type="button" variant="ghost" size="sm" disabled={!allowed}

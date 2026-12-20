@@ -36,6 +36,7 @@ import {
   isInlineDimensionEditorTarget,
   isSketchFinishKeyEvent,
   isSketchNumberBoxTarget,
+  isUndoRedoKeyEvent,
 } from './commands/inputArbitrator';
 import type { StudioNotice } from './studioNotice';
 import type { ViewportHandle } from '../viewport/Viewport';
@@ -244,15 +245,8 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     }
     if (arbitration.commandId === 'general.openPalette') {
       event.preventDefault();
-      if (drawing || event.shiftKey) {
-        bindings.spatialPin?.closePrompt();
-        dialog.openPalette();
-      } else if (bindings.spatialPin) {
-        if (dialog.paletteOpen) dialog.closePalette();
-        bindings.spatialPin.openPrompt();
-      } else {
-        dialog.openPalette();
-      }
+      bindings.spatialPin?.closePrompt();
+      dialog.openPalette();
       return;
     }
     return;
@@ -286,6 +280,12 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     return;
   }
 
+  if (modifier && event.altKey && !event.shiftKey && (lower === 'k' || event.code === 'KeyK') && !drawing && bindings.spatialPin) {
+    event.preventDefault();
+    if (dialog.paletteOpen) dialog.closePalette();
+    bindings.spatialPin.openPrompt();
+    return;
+  }
   const undoKey = modifier && !event.altKey && (lower === 'z' || event.code === 'KeyZ');
   const redoYKey = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && (lower === 'y' || event.code === 'KeyY');
   const sketchNumberBoxUndo = Boolean(draft && (numberBox || isInlineDimensionEditorTarget(target)) && (undoKey || redoYKey));
@@ -376,6 +376,10 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       if (!sketch.finishOpenChain?.()) {
         sketch.update(s => finishActiveOpenSketchChain(s) ?? s);
       }
+    }
+    else if (draft && !active && draft.tool !== 'select' && (draft.shape || draft.done?.length)) {
+      if (sketch.switchTool) sketch.switchTool('select');
+      else sketch.update(s => s && { ...s, tool: 'select', picked: [], editDim: null });
     }
     else if (draft && !active && draft.tool !== 'select') {
       if (sketch.switchTool) sketch.switchTool('select');
@@ -629,6 +633,32 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
           event.preventDefault();
           event.stopImmediatePropagation();
         }
+        return;
+      }
+      if (
+        current.current.sketch.current
+        && !current.current.dialog.blocked
+        && !current.current.dialog.paletteOpen
+        && isUndoRedoKeyEvent(event)
+        && (
+          classifyFocusedWidget(event.target) !== 'text-input'
+          || isSketchNumberBoxTarget(event.target)
+          || isInlineDimensionEditorTarget(event.target)
+        )
+        && !(typeof document !== 'undefined' && [...document.querySelectorAll('[role="dialog"]:not(.hud)')].some(el => el.getClientRects().length > 0))
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (
+          (isSketchNumberBoxTarget(event.target) || isInlineDimensionEditorTarget(event.target))
+          && typeof HTMLElement !== 'undefined'
+          && event.target instanceof HTMLElement
+        ) {
+          event.target.blur();
+        }
+        const redoY = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+          && (event.key.toLowerCase() === 'y' || event.code === 'KeyY');
+        current.current.replayHistory(redoY ? true : event.shiftKey);
         return;
       }
       if (!event.isComposing && (event.code === 'Escape' || event.key === 'Escape')) {

@@ -2,6 +2,7 @@ import type { useStudioInspectionViews } from '../app/useStudioInspectionViews';
 import { Profiler, Suspense, lazy, useEffect, useState, type ComponentProps, type Dispatch, type KeyboardEvent, type RefObject, type SetStateAction } from 'react';
 const NamedInspectionViews = lazy(() => import('./NamedInspectionViews').then(m => ({ default: m.NamedInspectionViews })));
 import { Button } from '@/components/ui/button';
+import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { Input } from '@/components/ui/input';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import {
@@ -382,16 +383,16 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
         {displayOpen && <div className="previews" role="group" aria-label={t('viewport.previewsGroup')}>
         {/* (G21's display mode and isolate, in the column too: the Views row stays as narrow as the history bar assumes.) */}
         <div className="card views display display-popover flex flex-col flex-nowrap items-stretch gap-2.5 p-2.5" role="group" aria-label={t('viewport.display')}>
-          <div className="display-popover-tabs shrink-0 grid grid-cols-2 gap-1 p-1 rounded-lg border border-border bg-background/80" role="tablist" aria-label={t('viewport.displaySections')}>
+          <div className="display-popover-tabs shrink-0 grid grid-cols-2 gap-0.5 rounded-[8px] border border-border/70 bg-[var(--studio-field)] p-0.5" role="tablist" aria-label={t('viewport.displaySections')}>
             <Button
               type="button"
-              variant={displayTab === 'viewport' ? 'default' : 'ghost'}
+              variant="ghost"
               size="sm"
               role="tab"
               aria-selected={displayTab === 'viewport'}
-              className={`display-popover-tab h-7 w-full rounded-md border-0 text-xs shadow-none ${
+              className={`display-popover-tab h-[26px] w-full rounded-[6px] border-0 text-[12px] shadow-none ${
                 displayTab === 'viewport'
-                  ? 'active bg-primary text-primary-foreground hover:bg-primary/90 font-semibold shadow-xs'
+                  ? 'active bg-[var(--studio-surface-active)] text-foreground hover:bg-[var(--studio-surface-active)] font-semibold shadow-2xs'
                   : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground font-medium'
               }`}
               onClick={() => setDisplayTab('viewport')}
@@ -400,13 +401,13 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
             </Button>
             <Button
               type="button"
-              variant={displayTab === 'preferences' ? 'default' : 'ghost'}
+              variant="ghost"
               size="sm"
               role="tab"
               aria-selected={displayTab === 'preferences'}
-              className={`display-popover-tab h-7 w-full rounded-md border-0 text-xs shadow-none ${
+              className={`display-popover-tab h-[26px] w-full rounded-[6px] border-0 text-[12px] shadow-none ${
                 displayTab === 'preferences'
-                  ? 'active bg-primary text-primary-foreground hover:bg-primary/90 font-semibold shadow-xs'
+                  ? 'active bg-[var(--studio-surface-active)] text-foreground hover:bg-[var(--studio-surface-active)] font-semibold shadow-2xs'
                   : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground font-medium'
               }`}
               onClick={() => setDisplayTab('preferences')}
@@ -538,7 +539,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                   <div className="display-action-row">
                     <Button size="sm" variant={isIsolated ? 'default' : 'outline'} aria-label={isIsolated ? t('viewport.display.restoreView') : t('viewport.display.isolateSelection')} aria-pressed={isIsolated} className={`display-action-btn${isIsolated ? ' on' : ''}`}
                       disabled={!isIsolated && !!isolationReason} title={isIsolated ? t('viewport.display.restoreView') : isolationReason ?? t('viewport.display.isolateSelection')}
-                      onClick={toggleIsolation}>{isIsolated ? t('viewport.display.restoreView') : t('viewport.display.isolateSelection')}</Button>
+                      onClick={toggleIsolation}>{isIsolated ? t('viewport.display.restoreView') : t('viewport.display.isolateShort')}</Button>
                     {onTogglePeekHidden && (
                       <Button size="sm" variant={peekHiddenActive ? 'default' : 'outline'} aria-label={t('viewport.display.peekHiddenAria')} aria-pressed={!!peekHiddenActive}
                         className={`display-action-btn${peekHiddenActive ? ' on' : ''}`} title="Preview hidden/ghost parts under cursor (Shift+H)"

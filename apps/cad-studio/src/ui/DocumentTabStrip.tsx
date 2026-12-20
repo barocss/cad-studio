@@ -48,7 +48,7 @@ export function DocumentTabStrip({
   onChangeLocale,
 }: DocumentTabStripProps) {
   const [addMenuOpen, setAddMenuOpen] = useState(false);
-  const [addMenuPos, setAddMenuPos] = useState<{ left: number; bottom: number; maxHeight: number } | null>(null);
+  const [addMenuPos, setAddMenuPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
   const addButtonRef = useRef<HTMLButtonElement | null>(null);
   const addMenuRef = useRef<HTMLDivElement | null>(null);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
@@ -61,10 +61,17 @@ export function DocumentTabStrip({
     const margin = 8;
     const menuWidth = 176;
     const left = Math.max(margin, Math.min(rect.left, window.innerWidth - menuWidth - margin));
-    const spaceAbove = Math.max(0, rect.top - margin);
-    const bottom = Math.max(margin, window.innerHeight - rect.top + 4);
-    const maxHeight = Math.max(120, Math.min(280, spaceAbove - 4));
-    setAddMenuPos({ left, bottom, maxHeight });
+    const openDownward = rect.top < 140;
+    if (openDownward) {
+      const top = Math.round(rect.bottom + 4);
+      const maxHeight = Math.max(120, Math.min(280, window.innerHeight - top - margin));
+      setAddMenuPos({ left, top, maxHeight });
+    } else {
+      const spaceAbove = Math.max(0, rect.top - margin);
+      const bottom = Math.max(margin, window.innerHeight - rect.top + 4);
+      const maxHeight = Math.max(120, Math.min(280, spaceAbove - 4));
+      setAddMenuPos({ left, bottom, maxHeight });
+    }
   }, []);
 
   useLayoutEffect(() => {
@@ -118,7 +125,8 @@ export function DocumentTabStrip({
     setEditingTitle('');
   };
 
-  return (
+  const topbarSlot = typeof document !== 'undefined' ? document.getElementById('studio-topbar-doctabs-slot') : null;
+  const stripNode = (
     <nav
       aria-label={t(locale, 'tabs.ariaLabel')}
       data-testid="document-tab-strip"
@@ -146,7 +154,7 @@ export function DocumentTabStrip({
             className="fixed z-50 w-44 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-xl space-y-0.5"
             style={{
               left: `${addMenuPos.left}px`,
-              bottom: `${addMenuPos.bottom}px`,
+              ...(addMenuPos.top !== undefined ? { top: `${addMenuPos.top}px` } : { bottom: `${addMenuPos.bottom ?? 8}px` }),
               maxHeight: `${addMenuPos.maxHeight}px`,
             }}
           >
@@ -224,7 +232,7 @@ export function DocumentTabStrip({
               onClick={() => onSelectTab(tab)}
               onDoubleClick={() => beginRename(tab)}
             >
-              <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-primary/15 text-[9px] font-bold text-[var(--studio-accent-text)]">
+              <span className="doc-tab-kind-badge inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-primary/15 text-[9px] font-bold text-[var(--studio-accent-text)]">
                 {TAB_KIND_BADGE[tab.kind]}
               </span>
               <span>{displayTitle}</span>
@@ -281,19 +289,22 @@ export function DocumentTabStrip({
         </div>
       )}
 
-      <div className="flex shrink-0 items-center border-l border-border/70 pl-1">
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          className="h-6 px-2 text-[11px] font-medium"
-          aria-label={t(locale, 'common.language')}
-          data-locale-toggle="true"
-          onClick={() => onChangeLocale(locale === 'en' ? 'ko' : 'en')}
-        >
-          {locale === 'en' ? 'EN' : '한국어'}
-        </Button>
-      </div>
+      {!topbarSlot && (
+        <div className="flex shrink-0 items-center border-l border-border/70 pl-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="h-6 px-2 text-[11px] font-medium"
+            aria-label={t(locale, 'common.language')}
+            data-locale-toggle="true"
+            onClick={() => onChangeLocale(locale === 'en' ? 'ko' : 'en')}
+          >
+            {t(locale, 'common.localeShort')}
+          </Button>
+        </div>
+      )}
     </nav>
   );
+  return topbarSlot ? createPortal(stripNode, topbarSlot) : stripNode;
 }

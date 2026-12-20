@@ -394,7 +394,7 @@ export function ChatPanel(props: ChatPanelProps) {
       onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
       onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); if (enabled) void attach(e.dataTransfer.files); }}>
       <div className="card-title">
-        <span>{t('chat.panelTitle')}</span>
+        <span className="shrink-0 whitespace-nowrap">{t('chat.panelTitle')}</span>
         <span className="grow" />
         {developerMode && (
           <ChatIntegrationsPopover
@@ -404,7 +404,7 @@ export function ChatPanel(props: ChatPanelProps) {
           />
         )}
         {developerMode && (
-          <NativeSelect className="chat-autonomy" aria-label="Autonomy" title={autonomyModeOf(autonomy).tooltip} value={autonomy} disabled={running}
+          <NativeSelect className="chat-autonomy w-auto min-w-[136px] max-w-[168px]" aria-label="Autonomy" title={autonomyModeOf(autonomy).tooltip} value={autonomy} disabled={running}
             onChange={e => {
               browserProposal?.revoke();
               chat.setAutonomy(Number(e.currentTarget.value));

@@ -11,7 +11,7 @@ import { extrudeRailHelp } from '../app/extrudeRailHelp';
 import { FILLET_LAUNCHER } from '../app/filletFamily';
 import { resolveStudioCommand } from '../app/directFaceRevolve';
 import { BOOLEAN_COMMANDS, CONSTRUCTION_PLANE_COMMANDS } from '../app/modelRail';
-import { DOMAIN_RIBBON_GROUPS, PARTS_HARDWARE_SPLITS, PARTS_MECHANISM_SPLITS, PARTS_SPLITS, SOLID_CREATE_DIRECT_IDS, SOLID_RIB_SPLIT, SOLID_EXTRUDE_SPLIT, SOLID_FACE_SPLIT, SOLID_FILLET_SPLIT, SOLID_LOFT_SPLIT, SOLID_MODIFY_DIRECT_IDS, SOLID_PRIMITIVE_IDS, SOLID_SKETCH_SPLIT, SOLID_THREAD_ID, SOLID_DOME_ID, SOLID_KNURL_ID, SOLID_TRANSFORM_SPLIT, resolveCommandsById, partitionDesignDomains, type DesignRibbonDomainId, type DomainRibbonItem, type RibbonSplitSpec } from '../app/designRibbonDomains';
+import { DOMAIN_RIBBON_GROUPS, PARTS_HARDWARE_SPLITS, PARTS_MECHANISM_SPLITS, PARTS_SPLITS, SOLID_CREATE_DIRECT_IDS, SOLID_RIB_SPLIT, SOLID_EXTRUDE_SPLIT, SOLID_FACE_SPLIT, SOLID_FILLET_SPLIT, SOLID_LOFT_SPLIT, SOLID_SWEEP_SPLIT, SOLID_MODIFY_DIRECT_IDS, SOLID_PRIMITIVE_IDS, SOLID_SKETCH_SPLIT, SOLID_THREAD_ID, SOLID_DOME_ID, SOLID_KNURL_ID, SOLID_TRANSFORM_SPLIT, resolveCommandsById, partitionDesignDomains, type DesignRibbonDomainId, type DomainRibbonItem, type RibbonSplitSpec } from '../app/designRibbonDomains';
 import { SKETCH_TOOL_GROUPS, switchTool, TOOLS } from '../app/sketchControls';
 import { getShortcutLabel, getSketchToolShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
@@ -41,6 +41,7 @@ import {
 
 interface ModelToolsProps {
   workspace?: StudioWorkspace;
+  inspectMode?: boolean;
   initialDomain?: DesignRibbonDomainId;
   sketch: SketchState | null;
   setSketch: Dispatch<SetStateAction<SketchState | null>>;
@@ -49,6 +50,8 @@ interface ModelToolsProps {
   onSelectSketchTool?(tool: SketchTool): void;
   onToggleConstruction?(): void;
   clearSketchProfile(): void;
+  onFinishSketch?(): void;
+  finishSketchDisabled?: boolean;
   sketchWorkspace: {
     request(event: MouseEvent<HTMLButtonElement>): void;
     rememberFocus(event: PointerEvent<HTMLButtonElement>): void;
@@ -199,7 +202,7 @@ function SplitToolButton({
           aria-expanded={isOpen}
           aria-label={`${spec.label} options`}
           data-tip={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(primary, t) })}
-          data-tip-desc={items.map(i => localizedCommandTooltipLabel(i, t)).join(' · ')}
+          data-tip-no-diagram="true"
           onClick={() => onToggleMenu(spec.id)}
         >
           <Icon name="expand_more" small />
@@ -338,6 +341,61 @@ function WorkspaceCommandScrollStrip({
           <Icon name="chevron_right" small />
         </Button>
       )}
+    </div>
+  );
+}
+
+const PRIMARY_SKETCH_PILL_TOOLS = new Set<SketchTool>(['polygon', 'rectangle', 'circle', 'arc', 'slot', 'trim', 'dimension']);
+const PRIMARY_PATTERN_ORDER = ['linear-pattern', 'circular-pattern', 'curve-body-pattern', 'mirror', 'duplicate'] as const;
+const CUT_PATTERN_ID_SET = new Set<string>([
+  'linear-feature-pattern',
+  'rectangular-feature-pattern',
+  'curve-feature-pattern',
+  'fill-feature-pattern',
+]);
+const CUT_PATTERN_ORDER = [
+  'linear-feature-pattern',
+  'rectangular-feature-pattern',
+  'curve-feature-pattern',
+  'fill-feature-pattern',
+] as const;
+
+function InspectCommandRail({ command, surfaceAnalysis }: Pick<ModelToolsProps, 'command' | 'surfaceAnalysis'>) {
+  const t = useStudioT();
+  const { ctx, activeId, startTool, toolDragStart, toolDragEnd } = command;
+  const handlers = { onStart: startTool, onDragStart: toolDragStart, onDragEnd: toolDragEnd };
+  const inspectCmds = (['measure', 'section', 'interference'] as const).map(findCmd).filter((c): c is Command => !!c);
+  const analysisModes: readonly { id: SurfaceAnalysis; icon: string; key: 'inspect.draftAnalysis' | 'inspect.curvature' | 'inspect.zebra' }[] = [
+    { id: 'draft', icon: 'architecture', key: 'inspect.draftAnalysis' },
+    { id: 'curvature', icon: 'timeline', key: 'inspect.curvature' },
+    { id: 'zebra', icon: 'texture', key: 'inspect.zebra' },
+  ];
+  return (
+    <div className="model-command-rail" data-rail-workspace="Inspect">
+      <WorkspaceCommandScrollStrip label="Inspect commands">
+        {inspectCmds.map(c => {
+          const available = c.available(ctx);
+          return <ToolButton key={c.id} c={c} ok={available.ok} reason={available.ok ? '' : available.reason}
+            on={activeId === c.id} showLabel {...handlers} />;
+        })}
+        {surfaceAnalysis && analysisModes.map(m => {
+          const on = surfaceAnalysis.active === m.id;
+          return (
+            <ToolIconButton
+              key={m.id}
+              state={on ? 'on' : 'idle'}
+              className="model-command justify-start"
+              aria-label={t(m.key)}
+              aria-pressed={on}
+              data-tip={t(m.key)}
+              onClick={() => surfaceAnalysis.onSelect(on ? null : m.id)}
+            >
+              <Icon name={m.icon} small />
+              <span>{t(m.key)}</span>
+            </ToolIconButton>
+          );
+        })}
+      </WorkspaceCommandScrollStrip>
     </div>
   );
 }
@@ -549,6 +607,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
   const constructAnchorRef = useRef<HTMLDivElement>(null);
   const inspectAnchorRef = useRef<HTMLDivElement>(null);
   const canvasInputRef = useRef<HTMLInputElement>(null);
+  const domainMoreAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const [invokedDomains, setInvokedDomains] = useState<ReadonlySet<DesignRibbonDomainId>>(() => new Set());
   const { primary: domains, overflow: overflowDomains } = partitionDesignDomains({
@@ -733,17 +792,18 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
   const renderStackedTile = (c: Command) => {
     const available = studioCommandAvailability(c, ctx);
     return (
-      <ToolButton
-        key={c.id}
-        c={c}
-        ok={available.ok}
-        reason={available.ok ? '' : available.reason}
-        on={activeId === c.id}
-        stacked
-        unlocked={unlockedIds.has(c.id)}
-        displayLabel={localizedRibbonLabel(c, t)}
-        {...handlers}
-      />
+      <span key={c.id} className="pill-primary-slot">
+        <ToolButton
+          c={c}
+          ok={available.ok}
+          reason={available.ok ? '' : available.reason}
+          on={activeId === c.id}
+          stacked
+          unlocked={unlockedIds.has(c.id)}
+          displayLabel={localizedRibbonLabel(c, t)}
+          {...handlers}
+        />
+      </span>
     );
   };
 
@@ -815,8 +875,8 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
             </button>
           );
         })}
-        {overflowDomains.length > 0 && (
-          <div className="relative inline-flex items-center">
+        {(domains.length + overflowDomains.length) > 0 && (
+          <div ref={domainMoreAnchorRef} className="relative inline-flex items-center">
             <button
               type="button"
               data-domain-more-trigger="true"
@@ -827,43 +887,61 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
               data-tip-desc={t('ribbon.domains.moreTitle')}
               onClick={() => toggleMenu('design-domains-more')}
             >
-              {t('ribbon.domains.more')} ▾
+              <span className="more-domain-label">{t('ribbon.domains.more')}</span><Icon name="expand_more" small />
             </button>
-            {openMenu === 'design-domains-more' && (
+            <RibbonFlyoutPortal
+              open={openMenu === 'design-domains-more'}
+              anchorRef={domainMoreAnchorRef}
+              align="right"
+              className="rail-sublist ribbon-dropdown"
+              ariaLabel={t('ribbon.domains.moreTitle')}
+              onClose={() => setOpenMenu(null)}
+            >
               <div
                 role="menu"
                 data-domain-more-menu="true"
                 aria-label={t('ribbon.domains.moreTitle')}
-                className="absolute left-0 top-full z-50 mt-1 flex min-w-[160px] flex-col rounded-md border border-border bg-popover p-1 shadow-md"
+                className="flex min-w-[236px] flex-col"
               >
-                {overflowDomains.map(tab => {
+                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {t('ribbon.domains.moreSection')}
+                </div>
+                {[...domains, ...overflowDomains.filter(o => !domains.some(d => d.id === o.id))].map(tab => {
                   const domainKey = DOMAIN_I18N_KEY[tab.id];
                   const domainLabel = domainKey ? t(domainKey) : tab.label;
+                  const isDomainActive = tab.id === effectiveDomain;
                   return (
                     <button
                       key={tab.id}
                       type="button"
                       role="menuitem"
                       data-domain-overflow-item={tab.id}
-                      className="flex items-center justify-between rounded px-2.5 py-1.5 text-left text-xs text-popover-foreground hover:bg-muted"
+                      data-active={isDomainActive ? 'true' : undefined}
+                      className={
+                        'domain-more-menuitem flex h-8 w-full cursor-pointer items-center justify-between rounded-[7px] border-0 px-2.5 text-left text-[12.5px] transition-colors '
+                        + (isDomainActive
+                          ? 'bg-[var(--studio-accent-soft)] font-semibold text-[var(--studio-accent-text)]'
+                          : 'bg-transparent font-medium text-popover-foreground hover:bg-muted')
+                      }
                       onClick={() => {
                         setInvokedDomains(prev => {
                           const next = new Set(prev);
                           next.add(tab.id);
                           return next;
                         });
-                        if (tab.pack) domainPacks?.toggle(tab.pack);
+                        if (tab.pack && !domainPacks?.active.has(tab.pack)) domainPacks?.toggle(tab.pack);
                         setActiveDomain(tab.id);
                         setOpenMenu(null);
                         command.onClearPickNotice?.();
                       }}
                     >
                       <span>{domainLabel}</span>
+                      {isDomainActive && <Icon name="check" small />}
                     </button>
                   );
                 })}
               </div>
-            )}
+            </RibbonFlyoutPortal>
           </div>
         )}
       </div>
@@ -910,291 +988,376 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
         onScroll={handleRibbonScroll}
         onWheel={handleRibbonWheel}
       >
-      {effectiveDomain === 'solid' && (
-        <>
-          <div className="ribbon-group" role="group" aria-label="Create commands">
+      {(() => {
+        const renderTransformPatternBooleanGroup = () => (
+          <div className="ribbon-group" role="group" aria-label="Transform, Pattern, and Boolean" data-ribbon-shared="true">
             <div className="ribbon-group-items">
               <SplitToolButton
-                spec={SOLID_SKETCH_SPLIT}
+                spec={SOLID_TRANSFORM_SPLIT}
                 ctx={ctx}
                 current={current}
                 activeId={activeId}
                 openMenu={openMenu}
                 stacked
-                unlocked={unlockedIds.has(SOLID_SKETCH_SPLIT.primaryId)}
-                onToggleMenu={toggleMenu}
-                onStartPrimary={(_, event) => sketchWorkspace.request(event)}
-                onPrimaryPointerDown={sketchWorkspace.rememberFocus}
-                onStartFromMenu={(cmd, event) => {
-                  setOpenMenu(null);
-                  if (cmd.id === 'sketch') {
-                    sketchWorkspace.request(event);
-                    return;
-                  }
-                  startTool(cmd);
-                }}
-                toolDragStart={toolDragStart}
-                toolDragEnd={toolDragEnd}
-              />
-              <SplitToolButton
-                spec={SOLID_EXTRUDE_SPLIT}
-                ctx={ctx}
-                current={current}
-                activeId={activeId}
-                openMenu={openMenu}
-                stacked
-                unlocked={unlockedIds.has(SOLID_EXTRUDE_SPLIT.primaryId)}
+                unlocked={unlockedIds.has(SOLID_TRANSFORM_SPLIT.primaryId)}
                 onToggleMenu={toggleMenu}
                 onStartPrimary={startTool}
                 onStartFromMenu={startFromMenu}
                 toolDragStart={toolDragStart}
                 toolDragEnd={toolDragEnd}
               />
-              <SplitToolButton
-                spec={SOLID_LOFT_SPLIT}
-                ctx={ctx}
-                current={current}
-                activeId={activeId}
-                openMenu={openMenu}
-                stacked
-                unlocked={unlockedIds.has(SOLID_LOFT_SPLIT.primaryId)}
-                onToggleMenu={toggleMenu}
-                onStartPrimary={startTool}
-                onStartFromMenu={startFromMenu}
-                toolDragStart={toolDragStart}
-                toolDragEnd={toolDragEnd}
-              />
-              {SOLID_CREATE_DIRECT_CMDS.map(renderStackedTile)}
-              <SplitToolButton
-                spec={SOLID_RIB_SPLIT}
-                ctx={ctx}
-                current={current}
-                activeId={activeId}
-                openMenu={openMenu}
-                stacked
-                unlocked={unlockedIds.has(SOLID_RIB_SPLIT.primaryId)}
-                onToggleMenu={toggleMenu}
-                onStartPrimary={startTool}
-                onStartFromMenu={startFromMenu}
-                toolDragStart={toolDragStart}
-                toolDragEnd={toolDragEnd}
-              />
-              {carveAction && (
+              {patternCmds.length > 0 && (() => {
+                const byId = new Map(patternCmds.map(c => [c.id, c] as const));
+                const primaryPatterns = [
+                  ...PRIMARY_PATTERN_ORDER.map(id => byId.get(id)).filter((c): c is Command => Boolean(c)),
+                  ...patternCmds.filter(c => !PRIMARY_PATTERN_ORDER.includes(c.id as (typeof PRIMARY_PATTERN_ORDER)[number]) && !CUT_PATTERN_ID_SET.has(c.id)),
+                ];
+                const cutPatterns = CUT_PATTERN_ORDER.map(id => byId.get(id)).filter((c): c is Command => Boolean(c));
+                return (
+                <div ref={patternAnchorRef} className="rail-flyout-anchor">
+                  <ToolIconButton
+                    state={isPatternActive || openMenu === 'pattern' ? 'on' : 'idle'}
+                    className="model-group-trigger ribbon-tile ribbon-menu-tile"
+                    aria-expanded={openMenu === 'pattern'}
+                    aria-label="Pattern tools"
+                    data-tip={t('ribbon.patternTip')}
+                    data-tip-desc={t('ribbon.patternDesc')}
+                    onClick={() => toggleMenu('pattern')}
+                  >
+                    <Icon name="cad-pattern-linear" />
+                    <span className="tool-btn-label">{t('cmd.pattern')} <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
+                  </ToolIconButton>
+                  <RibbonFlyoutPortal
+                    open={openMenu === 'pattern'}
+                    anchorRef={patternAnchorRef}
+                    className="rail-sublist ribbon-dropdown"
+                    ariaLabel="Pattern tools menu"
+                  >
+                    <div className="ribbon-menu-section">{t('ribbon.patternTip')}</div>
+                    <CommandButtons list={primaryPatterns} {...commandStates(primaryPatterns, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
+                    {cutPatterns.length > 0 && (
+                      <>
+                        <div className="my-1 border-t border-border/60" />
+                        <div className="ribbon-menu-section">{t('ribbon.cutPatternsSection')}</div>
+                        <CommandButtons list={cutPatterns} {...commandStates(cutPatterns, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
+                      </>
+                    )}
+                  </RibbonFlyoutPortal>
+                </div>
+                );
+              })()}
+              <div ref={booleanAnchorRef} className="rail-flyout-anchor">
                 <ToolIconButton
-                  state={carveAction.active ? 'on' : 'idle'}
-                  className="ribbon-tile"
-                  data-ribbon-carve="true"
-                  aria-label={t('cmd.carve')}
-                  aria-pressed={carveAction.active}
-                  data-tip={t('cmd.carve')}
-                  data-tip-desc={t('tooltip.carve')}
-                  onClick={carveAction.onOpen}
+                  state={isBoolActive || booleanOpen ? 'on' : booleanAvail.ok ? 'idle' : 'off'}
+                  className={'model-group-trigger ribbon-tile ribbon-menu-tile' + (unlockedIds.has(BOOLEAN_COMMANDS[0].id) ? ' ribbon-tile-unlocked' : '')}
+                  aria-expanded={booleanOpen}
+                  aria-label="Boolean"
+                  data-tip={t('ribbon.booleanTip')}
+                  data-tip-desc={t('ribbon.booleanDesc')}
+                  data-tip-off={booleanPrereq ? booleanPrereq.reason : ''}
+                  data-tip-prereq={booleanPrereq ? booleanPrereq.pill : undefined}
+                  data-tip-ready={booleanAvail.ok ? '1' : undefined}
+                  data-tip-cta={booleanPrereq ? t('ribbon.booleanCta') : undefined}
+                  onClick={() => toggleMenu('boolean')}
                 >
-                  <Icon name="cad-intersect" />
-                  <span className="tool-btn-label">{t('cmd.carve')}</span>
-                </ToolIconButton>
-              )}
-              <div ref={primitivesAnchorRef} className="rail-flyout-anchor">
-                <ToolIconButton
-                  state={isPrimitiveActive || openMenu === 'primitives' ? 'on' : 'idle'}
-                  className="model-group-trigger ribbon-tile ribbon-menu-tile"
-                  aria-expanded={openMenu === 'primitives'}
-                  aria-label="Primitives"
-                  data-tip={t('ribbon.primitivesTip')}
-                  data-tip-desc={t('ribbon.primitivesDesc')}
-                  onClick={() => toggleMenu('primitives')}
-                >
-                  <Icon name="cad-box" />
-                  <span className="tool-btn-label">{t('ribbon.shapes')} <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
+                  <Icon name="cad-union" />
+                  <span className="tool-btn-label">{t('ribbon.combine')} <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
+                  {booleanPrereq && <span className="ribbon-prereq-badge" aria-hidden="true">{booleanPrereq.badge}</span>}
                 </ToolIconButton>
                 <RibbonFlyoutPortal
-                  open={openMenu === 'primitives'}
-                  anchorRef={primitivesAnchorRef}
-                  className="rail-sublist ribbon-dropdown ribbon-dropdown-grid"
-                  ariaLabel="Primitives menu"
+                  open={booleanOpen}
+                  anchorRef={booleanAnchorRef}
+                  className="rail-sublist ribbon-dropdown"
+                  ariaLabel="Boolean operations"
                 >
-                  <div className="ribbon-menu-section">{t('ribbon.primitivesSection')}</div>
-                  <div className="ribbon-menu-grid">
-                    <CommandButtons list={SOLID_PRIMITIVE_CMDS} {...commandStates(SOLID_PRIMITIVE_CMDS, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
-                  </div>
+                  <div className="ribbon-menu-section">{t('ribbon.combineSection')}</div>
+                  <CommandButtons list={booleanAllCmds} {...commandStates(booleanAllCmds, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
+                  {carveAction && (
+                    <>
+                      <div className="my-1 border-t border-border/60" />
+                      <ToolIconButton
+                        state={carveAction.active ? 'on' : 'idle'}
+                        className="model-command justify-start px-2"
+                        aria-label={t('cmd.carve')}
+                        onClick={() => {
+                          setOpenMenu(null);
+                          carveAction.onOpen();
+                        }}
+                      >
+                        <Icon name="cad-intersect" small />
+                        <span className="tool-btn-label">{t('cmd.carve')}</span>
+                      </ToolIconButton>
+                    </>
+                  )}
                 </RibbonFlyoutPortal>
               </div>
             </div>
-            <div className="ribbon-group-footer">{t('ribbon.group.create')}</div>
+            <div className="ribbon-group-footer">{t('ribbon.group.transformBool')}</div>
           </div>
+        );
 
-          <div className="ribbon-group" role="group" aria-label="Modify commands">
-            <div className="ribbon-group-items">
-              <SplitToolButton
-                spec={SOLID_FILLET_SPLIT}
-                ctx={ctx}
-                current={current}
-                activeId={activeId}
-                openMenu={openMenu}
-                stacked
-                unlocked={unlockedIds.has(SOLID_FILLET_SPLIT.primaryId)}
-                onToggleMenu={toggleMenu}
-                onStartPrimary={startTool}
-                onStartFromMenu={startFromMenu}
-                toolDragStart={toolDragStart}
-                toolDragEnd={toolDragEnd}
-              />
-              {SOLID_MODIFY_DIRECT_CMDS.map(renderStackedTile)}
-              <SplitToolButton
-                spec={SOLID_FACE_SPLIT}
-                ctx={ctx}
-                current={current}
-                activeId={activeId}
-                openMenu={openMenu}
-                stacked
-                unlocked={unlockedIds.has(SOLID_FACE_SPLIT.primaryId)}
-                onToggleMenu={toggleMenu}
-                onStartPrimary={startTool}
-                onStartFromMenu={startFromMenu}
-                toolDragStart={toolDragStart}
-                toolDragEnd={toolDragEnd}
-              />
-              {SOLID_THREAD_CMD && renderStackedTile(SOLID_THREAD_CMD)}
-              {SOLID_DOME_CMD && renderStackedTile(SOLID_DOME_CMD)}
-              {SOLID_KNURL_CMD && renderStackedTile(SOLID_KNURL_CMD)}
-            </div>
-            <div className="ribbon-group-footer">{t('ribbon.group.modify')}</div>
-          </div>
-        </>
-      )}
-
-      {effectiveDomain === 'parts' && (
-        <>
-          <div className="ribbon-group" role="group" aria-label="Transmission commands">
-            <div className="ribbon-group-items">
-              {PARTS_SPLITS.map(spec => (
-                <SplitToolButton
-                  key={spec.id}
-                  spec={spec}
-                  ctx={ctx}
-                  current={current}
-                  activeId={activeId}
-                  openMenu={openMenu}
-                  stacked
-                  unlocked={unlockedIds.has(spec.primaryId)}
-                  onToggleMenu={toggleMenu}
-                  onStartPrimary={startTool}
-                  onStartFromMenu={startFromMenu}
-                  toolDragStart={toolDragStart}
-                  toolDragEnd={toolDragEnd}
-                />
-              ))}
-            </div>
-            <div className="ribbon-group-footer">{t('ribbon.group.transmission')}</div>
-          </div>
-
-          <div className="ribbon-group" role="group" aria-label={t('ribbon.group.hardware')}>
-            <div className="ribbon-group-items">
-              {PARTS_HARDWARE_SPLITS.map(renderDomainItem)}
-            </div>
-            <div className="ribbon-group-footer">{t('ribbon.group.hardware')}</div>
-          </div>
-
-          <div className="ribbon-group" role="group" aria-label={t('ribbon.group.mechanisms')}>
-            <div className="ribbon-group-items">
-              {PARTS_MECHANISM_SPLITS.map(renderDomainItem)}
-            </div>
-            <div className="ribbon-group-footer">{t('ribbon.group.mechanisms')}</div>
-          </div>
-        </>
-      )}
-
-      {effectiveDomain !== 'solid' && effectiveDomain !== 'parts' && (
-        <>
-          {DOMAIN_RIBBON_GROUPS[effectiveDomain].map(group => {
-            const groupKey = RIBBON_GROUP_I18N_KEY[group.label];
-            const groupLabel = groupKey ? t(groupKey) : group.label;
-            return (
-              <div key={group.label} className="ribbon-group" role="group" aria-label={`${effectiveDomain} ${groupLabel} commands`}>
-                <div className="ribbon-group-items">
-                  {group.items
-                    ? group.items.map(renderDomainItem)
-                    : resolveCommandsById(group.ids, RIBBON_EXTRA_COMMANDS).map(renderStackedTile)}
+        return (
+          <>
+            {effectiveDomain === 'solid' && (
+              <>
+                <div className="ribbon-group" role="group" aria-label="Create commands">
+                  <div className="ribbon-group-items">
+                    <SplitToolButton
+                      spec={SOLID_SKETCH_SPLIT}
+                      ctx={ctx}
+                      current={current}
+                      activeId={activeId}
+                      openMenu={openMenu}
+                      stacked
+                      unlocked={unlockedIds.has(SOLID_SKETCH_SPLIT.primaryId)}
+                      onToggleMenu={toggleMenu}
+                      onStartPrimary={(_, event) => sketchWorkspace.request(event)}
+                      onPrimaryPointerDown={sketchWorkspace.rememberFocus}
+                      onStartFromMenu={(cmd, event) => {
+                        setOpenMenu(null);
+                        if (cmd.id === 'sketch') {
+                          sketchWorkspace.request(event);
+                          return;
+                        }
+                        startTool(cmd);
+                      }}
+                      toolDragStart={toolDragStart}
+                      toolDragEnd={toolDragEnd}
+                    />
+                    <SplitToolButton
+                      spec={SOLID_EXTRUDE_SPLIT}
+                      ctx={ctx}
+                      current={current}
+                      activeId={activeId}
+                      openMenu={openMenu}
+                      stacked
+                      unlocked={unlockedIds.has(SOLID_EXTRUDE_SPLIT.primaryId)}
+                      onToggleMenu={toggleMenu}
+                      onStartPrimary={startTool}
+                      onStartFromMenu={startFromMenu}
+                      toolDragStart={toolDragStart}
+                      toolDragEnd={toolDragEnd}
+                    />
+                    {SOLID_CREATE_DIRECT_CMDS.filter(c => c.id === 'revolve').map(renderStackedTile)}
+                    {SOLID_CREATE_DIRECT_CMDS.filter(c => c.id === 'hole').map(renderStackedTile)}
+                    <div ref={primitivesAnchorRef} className="rail-flyout-anchor">
+                      <ToolIconButton
+                        state={isPrimitiveActive || openMenu === 'primitives' ? 'on' : 'idle'}
+                        className="model-group-trigger ribbon-tile ribbon-menu-tile"
+                        aria-expanded={openMenu === 'primitives'}
+                        aria-label="Primitives"
+                        data-tip={t('ribbon.primitivesTip')}
+                        data-tip-desc={t('ribbon.primitivesDesc')}
+                        onClick={() => toggleMenu('primitives')}
+                      >
+                        <Icon name="cad-box" />
+                        <span className="tool-btn-label">{t('ribbon.shapes')} <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
+                      </ToolIconButton>
+                      <RibbonFlyoutPortal
+                        open={openMenu === 'primitives'}
+                        anchorRef={primitivesAnchorRef}
+                        className="rail-sublist ribbon-dropdown ribbon-dropdown-grid"
+                        ariaLabel="Primitives menu"
+                      >
+                        <div className="ribbon-menu-section">{t('ribbon.primitivesSection')}</div>
+                        <div className="ribbon-menu-grid">
+                          <CommandButtons list={SOLID_PRIMITIVE_CMDS} {...commandStates(SOLID_PRIMITIVE_CMDS, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
+                        </div>
+                      </RibbonFlyoutPortal>
+                    </div>
+                  </div>
+                  <div className="ribbon-group-footer">{t('ribbon.group.create')}</div>
                 </div>
-                <div className="ribbon-group-footer">{groupLabel}</div>
-              </div>
-            );
-          })}
-        </>
-      )}
 
-      <div className="ribbon-group" role="group" aria-label="Transform, Pattern, and Boolean" data-ribbon-shared="true">
-        <div className="ribbon-group-items">
-          <SplitToolButton
-            spec={SOLID_TRANSFORM_SPLIT}
-            ctx={ctx}
-            current={current}
-            activeId={activeId}
-            openMenu={openMenu}
-            stacked
-            unlocked={unlockedIds.has(SOLID_TRANSFORM_SPLIT.primaryId)}
-            onToggleMenu={toggleMenu}
-            onStartPrimary={startTool}
-            onStartFromMenu={startFromMenu}
-            toolDragStart={toolDragStart}
-            toolDragEnd={toolDragEnd}
-          />
-          {patternCmds.length > 0 && (
-            <div ref={patternAnchorRef} className="rail-flyout-anchor">
-              <ToolIconButton
-                state={isPatternActive || openMenu === 'pattern' ? 'on' : 'idle'}
-                className="model-group-trigger ribbon-tile ribbon-menu-tile"
-                aria-expanded={openMenu === 'pattern'}
-                aria-label="Pattern tools"
-                data-tip={t('ribbon.patternTip')}
-                data-tip-desc={t('ribbon.patternDesc')}
-                onClick={() => toggleMenu('pattern')}
-              >
-                <Icon name="cad-pattern-linear" />
-                <span className="tool-btn-label">{t('cmd.pattern')} <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
-              </ToolIconButton>
-              <RibbonFlyoutPortal
-                open={openMenu === 'pattern'}
-                anchorRef={patternAnchorRef}
-                className="rail-sublist ribbon-dropdown"
-                ariaLabel="Pattern tools menu"
-              >
-                <div className="ribbon-menu-section">{t('ribbon.patternTip')}</div>
-                <CommandButtons list={patternCmds} {...commandStates(patternCmds, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
-              </RibbonFlyoutPortal>
-            </div>
-          )}
-          <div ref={booleanAnchorRef} className="rail-flyout-anchor">
-            <ToolIconButton
-              state={isBoolActive || booleanOpen ? 'on' : booleanAvail.ok ? 'idle' : 'off'}
-              className={'model-group-trigger ribbon-tile ribbon-menu-tile' + (unlockedIds.has(BOOLEAN_COMMANDS[0].id) ? ' ribbon-tile-unlocked' : '')}
-              aria-expanded={booleanOpen}
-              aria-label="Boolean"
-              data-tip={t('ribbon.booleanTip')}
-              data-tip-desc={t('ribbon.booleanDesc')}
-              data-tip-off={booleanPrereq ? booleanPrereq.reason : ''}
-              data-tip-prereq={booleanPrereq ? booleanPrereq.pill : undefined}
-              data-tip-ready={booleanAvail.ok ? '1' : undefined}
-              data-tip-cta={booleanPrereq ? t('ribbon.booleanCta') : undefined}
-              onClick={() => toggleMenu('boolean')}
-            >
-              <Icon name="cad-union" />
-              <span className="tool-btn-label">{t('ribbon.combine')} <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
-              {booleanPrereq && <span className="ribbon-prereq-badge" aria-hidden="true">{booleanPrereq.badge}</span>}
-            </ToolIconButton>
-            <RibbonFlyoutPortal
-              open={booleanOpen}
-              anchorRef={booleanAnchorRef}
-              className="rail-sublist ribbon-dropdown"
-              ariaLabel="Boolean operations"
-            >
-              <div className="ribbon-menu-section">{t('ribbon.combineSection')}</div>
-              <CommandButtons list={booleanAllCmds} {...commandStates(booleanAllCmds, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
-            </RibbonFlyoutPortal>
-          </div>
-        </div>
-        <div className="ribbon-group-footer">{t('ribbon.group.transformBool')}</div>
-      </div>
+                <div className="ribbon-group" role="group" aria-label="Modify commands">
+                  <div className="ribbon-group-items">
+                    <SplitToolButton
+                      spec={SOLID_FILLET_SPLIT}
+                      ctx={ctx}
+                      current={current}
+                      activeId={activeId}
+                      openMenu={openMenu}
+                      stacked
+                      unlocked={unlockedIds.has(SOLID_FILLET_SPLIT.primaryId)}
+                      onToggleMenu={toggleMenu}
+                      onStartPrimary={startTool}
+                      onStartFromMenu={startFromMenu}
+                      toolDragStart={toolDragStart}
+                      toolDragEnd={toolDragEnd}
+                    />
+                    {SOLID_MODIFY_DIRECT_CMDS.filter(c => c.id === 'chamfer' || c.id === 'shell').map(renderStackedTile)}
+                  </div>
+                  <div className="ribbon-group-footer">{t('ribbon.group.modify')}</div>
+                </div>
+
+                {renderTransformPatternBooleanGroup()}
+
+                <div className="ribbon-group" role="group" aria-label="Advanced solid commands">
+                  <div className="ribbon-group-items">
+                    <SplitToolButton
+                      spec={SOLID_LOFT_SPLIT}
+                      ctx={ctx}
+                      current={current}
+                      activeId={activeId}
+                      openMenu={openMenu}
+                      stacked
+                      unlocked={unlockedIds.has(SOLID_LOFT_SPLIT.primaryId)}
+                      onToggleMenu={toggleMenu}
+                      onStartPrimary={startTool}
+                      onStartFromMenu={startFromMenu}
+                      toolDragStart={toolDragStart}
+                      toolDragEnd={toolDragEnd}
+                    />
+                    <SplitToolButton
+                      spec={SOLID_SWEEP_SPLIT}
+                      ctx={ctx}
+                      current={current}
+                      activeId={activeId}
+                      openMenu={openMenu}
+                      stacked
+                      unlocked={unlockedIds.has(SOLID_SWEEP_SPLIT.primaryId)}
+                      onToggleMenu={toggleMenu}
+                      onStartPrimary={startTool}
+                      onStartFromMenu={startFromMenu}
+                      toolDragStart={toolDragStart}
+                      toolDragEnd={toolDragEnd}
+                    />
+                    <SplitToolButton
+                      spec={SOLID_RIB_SPLIT}
+                      ctx={ctx}
+                      current={current}
+                      activeId={activeId}
+                      openMenu={openMenu}
+                      stacked
+                      unlocked={unlockedIds.has(SOLID_RIB_SPLIT.primaryId)}
+                      onToggleMenu={toggleMenu}
+                      onStartPrimary={startTool}
+                      onStartFromMenu={startFromMenu}
+                      toolDragStart={toolDragStart}
+                      toolDragEnd={toolDragEnd}
+                    />
+                    <SplitToolButton
+                      spec={SOLID_FACE_SPLIT}
+                      ctx={ctx}
+                      current={current}
+                      activeId={activeId}
+                      openMenu={openMenu}
+                      stacked
+                      unlocked={unlockedIds.has(SOLID_FACE_SPLIT.primaryId)}
+                      onToggleMenu={toggleMenu}
+                      onStartPrimary={startTool}
+                      onStartFromMenu={startFromMenu}
+                      toolDragStart={toolDragStart}
+                      toolDragEnd={toolDragEnd}
+                    />
+                    {SOLID_MODIFY_DIRECT_CMDS.filter(c => c.id === 'draft' || c.id === 'split').map(renderStackedTile)}
+                    {SOLID_THREAD_CMD && renderStackedTile(SOLID_THREAD_CMD)}
+                    {SOLID_DOME_CMD && renderStackedTile(SOLID_DOME_CMD)}
+                    {SOLID_KNURL_CMD && renderStackedTile(SOLID_KNURL_CMD)}
+                    {carveAction && (
+                      <ToolIconButton
+                        state={carveAction.active ? 'on' : 'idle'}
+                        className="ribbon-tile"
+                        data-ribbon-carve="true"
+                        aria-label={t('cmd.carve')}
+                        aria-pressed={carveAction.active}
+                        data-tip={t('cmd.carve')}
+                        data-tip-desc={t('tooltip.carve')}
+                        onClick={carveAction.onOpen}
+                      >
+                        <Icon name="cad-intersect" />
+                        <span className="tool-btn-label">{t('cmd.carve')}</span>
+                      </ToolIconButton>
+                    )}
+                  </div>
+                  <div className="ribbon-group-footer">{t('ribbon.group.detail')}</div>
+                </div>
+              </>
+            )}
+
+            {effectiveDomain !== 'solid' && (
+              <div className="ribbon-group" role="group" aria-label="Return to Solid">
+                <div className="ribbon-group-items">
+                  <ToolIconButton
+                    state="on"
+                    className="ribbon-tile"
+                    data-return-solid-domain="true"
+                    aria-label="Back to Solid"
+                    onClick={() => {
+                      setActiveDomain('solid');
+                      setOpenMenu(null);
+                    }}
+                  >
+                    <Icon name="cad-box" />
+                    <span className="tool-btn-label">{t('ribbon.returnSolid')}</span>
+                  </ToolIconButton>
+                </div>
+              </div>
+            )}
+            {effectiveDomain === 'parts' && (
+              <>
+                <div className="ribbon-group" role="group" aria-label="Transmission commands">
+                  <div className="ribbon-group-items">
+                    {PARTS_SPLITS.map(spec => (
+                      <SplitToolButton
+                        key={spec.id}
+                        spec={spec}
+                        ctx={ctx}
+                        current={current}
+                        activeId={activeId}
+                        openMenu={openMenu}
+                        stacked
+                        unlocked={unlockedIds.has(spec.primaryId)}
+                        onToggleMenu={toggleMenu}
+                        onStartPrimary={startTool}
+                        onStartFromMenu={startFromMenu}
+                        toolDragStart={toolDragStart}
+                        toolDragEnd={toolDragEnd}
+                      />
+                    ))}
+                  </div>
+                  <div className="ribbon-group-footer">{t('ribbon.group.transmission')}</div>
+                </div>
+
+                <div className="ribbon-group" role="group" aria-label={t('ribbon.group.hardware')}>
+                  <div className="ribbon-group-items">
+                    {PARTS_HARDWARE_SPLITS.map(renderDomainItem)}
+                  </div>
+                  <div className="ribbon-group-footer">{t('ribbon.group.hardware')}</div>
+                </div>
+
+                <div className="ribbon-group" role="group" aria-label={t('ribbon.group.mechanisms')}>
+                  <div className="ribbon-group-items">
+                    {PARTS_MECHANISM_SPLITS.map(renderDomainItem)}
+                  </div>
+                  <div className="ribbon-group-footer">{t('ribbon.group.mechanisms')}</div>
+                </div>
+              </>
+            )}
+
+            {effectiveDomain !== 'solid' && effectiveDomain !== 'parts' && (
+              <>
+                {DOMAIN_RIBBON_GROUPS[effectiveDomain].map(group => {
+                  const groupKey = RIBBON_GROUP_I18N_KEY[group.label];
+                  const groupLabel = groupKey ? t(groupKey) : group.label;
+                  return (
+                    <div key={group.label} className="ribbon-group" role="group" aria-label={`${effectiveDomain} ${groupLabel} commands`}>
+                      <div className="ribbon-group-items">
+                        {group.items
+                          ? group.items.map(renderDomainItem)
+                          : resolveCommandsById(group.ids, RIBBON_EXTRA_COMMANDS).map(renderStackedTile)}
+                      </div>
+                      <div className="ribbon-group-footer">{groupLabel}</div>
+                    </div>
+                  );
+                })}
+              </>
+            )}
+
+            {effectiveDomain !== 'solid' && renderTransformPatternBooleanGroup()}
+          </>
+        );
+      })()}
 
       <div className="ribbon-group" role="group" aria-label="Construct and Inspect" data-ribbon-shared="true">
         <div className="ribbon-group-items">
@@ -1222,7 +1385,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
               data-tip-desc={t('ribbon.constructDesc')}
               onClick={() => toggleMenu('construct')}
             >
-              <Icon name="cad-sketch" />
+              <Icon name="cad-plane" />
               <span className="tool-btn-label">{t('ribbon.planes')} <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
             </ToolIconButton>
             <RibbonFlyoutPortal
@@ -1266,7 +1429,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
               data-tip-desc={t('ribbon.inspectDesc')}
               onClick={() => toggleMenu('inspect')}
             >
-              <Icon name="straighten" />
+              <Icon name="cad-measure" />
               <span className="tool-btn-label">{t('ribbon.inspect')} <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
             </ToolIconButton>
             <RibbonFlyoutPortal
@@ -1349,7 +1512,7 @@ const SKETCH_CURVE_FLYOUT_TOOLS: readonly SketchTool[] = Object.freeze([
   'band',
 ]);
 
-export const ModelTools = memo(function ModelTools({ workspace = 'Design', initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: ModelToolsProps) {
+export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspectMode = false, initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, onFinishSketch, finishSketchDisabled, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: ModelToolsProps) {
   const activeKeymap = useActiveKeymap();
   const [designDomain, setDesignDomain] = useState<DesignRibbonDomainId>(initialDomain ?? 'solid');
   const [activeConstraint, setActiveConstraint] = useState<SketchConstraintPreset['id'] | null>(null);
@@ -1388,6 +1551,9 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
     if (workspace === 'Manufacture') {
       return <ManufactureCommandRail command={command} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
     }
+    if (inspectMode && workspace === 'Design') {
+      return <InspectCommandRail command={command} surfaceAnalysis={surfaceAnalysis} />;
+    }
     if (workspace === 'Simulate') {
       return <SimulateCommandRail command={command} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
     }
@@ -1401,7 +1567,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
     return (
       <ToolIconButton
         key={t.tool}
-        className="sketch-ribbon-tile"
+        className={"sketch-ribbon-tile" + (!PRIMARY_SKETCH_PILL_TOOLS.has(t.tool) && !isPressed ? " pill-secondary-slot" : "")}
         state={isPressed ? 'on' : 'idle'}
         data-tip={t.label}
         data-tip-key={getSketchToolShortcutLabel(t.tool, t.key, activeKeymap)}
@@ -1417,14 +1583,16 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
         }}
       >
         <Icon name={t.icon} />
-        <span className="tool-btn-label">{SKETCH_TOOL_SHORT_LABEL[t.tool] ?? t.label}</span>
+        <span className="tool-btn-label">{translate((t.tool === 'equation-curve' ? 'ribbon.sketchTool.equationCurve' : `ribbon.sketchTool.${t.tool}`) as Parameters<typeof translate>[0])}</span>
       </ToolIconButton>
     );
   };
   const activeCurveTool = !canvasVectorMode && !activeConstraint
     ? SKETCH_CURVE_FLYOUT_TOOLS.find(id => id === sketch.tool)
     : undefined;
+  const activeCurveSpec = toolById.get(activeCurveTool ?? 'spline');
   return (
+    <div className="sketch-pill-shell">
     <SketchScrollablePalette>
       {SKETCH_TOOL_GROUPS.map(group => {
         const isCurvesGroup = group.id === 'curves';
@@ -1450,9 +1618,9 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
                   data-tip-desc={translate('ribbon.moreCurvesDesc')}
                   onClick={() => setCurvesMenuOpen(o => !o)}
                 >
-                  <Icon name={toolById.get(activeCurveTool ?? 'spline')?.icon ?? 'gesture'} />
+                  <Icon name={activeCurveSpec ? activeCurveSpec.icon : 'gesture'} />
                   <span className="tool-btn-label">
-                    {activeCurveTool ? (SKETCH_TOOL_SHORT_LABEL[activeCurveTool] ?? 'Curves') : 'Curves'}{' '}
+                    {activeCurveTool ? translate((activeCurveTool === 'equation-curve' ? 'ribbon.sketchTool.equationCurve' : `ribbon.sketchTool.${activeCurveTool}`) as Parameters<typeof translate>[0]) : translate('ribbon.sketchTool.curves')}{' '}
                     <Icon name="expand_more" small className="ribbon-tile-caret" />
                   </span>
                 </ToolIconButton>
@@ -1505,7 +1673,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
                   onClick={() => (onToggleConstruction ? onToggleConstruction() : setSketch(s => s && { ...s, construct: !s.construct }))}
                 >
                   <Icon name="cad-sk-construction" />
-                  <span className="tool-btn-label">Const</span>
+                  <span className="tool-btn-label">{translate('ribbon.sketchTool.const')}</span>
                 </ToolIconButton>
                 {(sketch.done ?? []).some(d => d.construction) && (
                   <ToolIconButton
@@ -1530,7 +1698,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
                   onClick={clearSketchProfile}
                 >
                   <Icon name="ink_eraser" />
-                  <span className="tool-btn-label">Clear</span>
+                  <span className="tool-btn-label">{translate('ribbon.sketchTool.clear')}</span>
                 </ToolIconButton>
               </>
             )}
@@ -1539,7 +1707,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
         </div>
         );
       })}
-      <div className="sketch-tool-group" role="group" aria-label="Constraints" data-sketch-constraints-group="true">
+      <div className="sketch-tool-group pill-secondary-slot" role="group" aria-label="Constraints" data-sketch-constraints-group="true">
         <div className="sketch-tool-grid sketch-constraints-grid">
           {SKETCH_CONSTRAINT_PRESETS.map(preset => (
             <ToolIconButton
@@ -1561,13 +1729,13 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
               }}
             >
               <span className="sketch-constraint-glyph" aria-hidden="true">{preset.glyph}</span>
-              <span className="tool-btn-label">{preset.shortLabel}</span>
+              <span className="tool-btn-label">{translate(`ribbon.constraint.${preset.id}` as Parameters<typeof translate>[0])}</span>
             </ToolIconButton>
           ))}
         </div>
         <div className="sketch-tool-group-label">Constraints</div>
       </div>
-      <div className="sketch-tool-group" role="group" aria-label="Create 3D">
+      <div className="sketch-tool-group pill-secondary-slot" role="group" aria-label="Create 3D">
         <div className="sketch-tool-grid">
           {SKETCH_LAUNCH_FEATURES.map(cmd => (
             <ToolIconButton
@@ -1579,13 +1747,30 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
               onClick={() => command.startTool(cmd)}
             >
               <Icon name={commandIconName(cmd.id, cmd.icon)} />
-              <span className="tool-btn-label">{SKETCH_CREATE_SHORT_LABEL[cmd.id as (typeof SKETCH_LAUNCH_FEATURE_IDS)[number]] ?? cmd.label}</span>
+              <span className="tool-btn-label">{localizedRibbonLabel(cmd, translate)}</span>
             </ToolIconButton>
           ))}
         </div>
         <div className="sketch-tool-group-label">Create</div>
       </div>
     </SketchScrollablePalette>
+      {onFinishSketch && (
+        <div className="sketch-finish-pill-slot">
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            className="floating-finish-sketch-btn"
+            data-floating-finish-sketch="true"
+            disabled={finishSketchDisabled}
+            onClick={onFinishSketch}
+          >
+            <Icon name="check" small />
+            <span>{translate('topbar.finish')}</span>
+          </Button>
+        </div>
+      )}
+    </div>
   );
 });
 

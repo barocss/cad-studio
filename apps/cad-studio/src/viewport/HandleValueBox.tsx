@@ -220,7 +220,8 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
         marginPx: EDGE_PAD,
       })
     : null;
-  const left = toolbarClamped ? toolbarClamped.x : placement.left;
+  const railMinLeft = typeof document !== 'undefined' && document.querySelector('[data-workbench-rail="true"]') ? 70 : EDGE_PAD;
+  const left = Math.max(railMinLeft, toolbarClamped ? toolbarClamped.x : placement.left);
   const top = toolbarClamped ? toolbarClamped.y : placement.top;
   lastQuadrantRef.current = { sideX: placement.sideX, sideY: placement.sideY };
   if (dragging && lockedQuadrantRef.current === null) {

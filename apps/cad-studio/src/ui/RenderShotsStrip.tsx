@@ -4,6 +4,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import type { RenderShotsController } from '../state/useRenderShots';
 import { exportShotFilename, formatShotMetaSummary, formatShotTimestamp } from '../state/renderShots';
 import { Icon } from './atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import './renderCompare.css';
 
 export interface RenderShotsStripProps {
@@ -51,6 +52,7 @@ export function RenderShotsStrip({
   onBottomChange,
 }: RenderShotsStripProps) {
   const stripRef = useRef<HTMLElement | null>(null);
+  const t = useStudioT();
   const [uncontrolledCollapsed, setUncontrolledCollapsed] = useState(false);
   const [shotFeedback, setShotFeedback] = useState<string | null>(null);
   const feedbackTimer = useRef<number | null>(null);
@@ -139,7 +141,7 @@ export function RenderShotsStrip({
           onClick={() => { void captureLiveShot(); }}
         >
           <Icon name="photo_camera" small />
-          <span>{capturing ? 'Capturing…' : 'Capture shot'}</span>
+          <span>{capturing ? t('render.shots.capturing') : t('render.shots.capture')}</span>
         </Button>
 
         <Button
@@ -152,7 +154,7 @@ export function RenderShotsStrip({
           onClick={() => toggleCompare()}
         >
           <Icon name="compare" small />
-          <span>Compare</span>
+          <span>{t('render.shots.compare')}</span>
         </Button>
 
         <span className="render-shots-count" aria-label="Session shot count">
@@ -307,7 +309,7 @@ export function RenderShotsStrip({
             </div>
           </>
         ) : (
-          <span className="render-shots-meta">Capture shots to compare side by side</span>
+          <span className="render-shots-meta">{t('render.shots.compareHint')}</span>
         )}
 
         {shots.length > 0 && (

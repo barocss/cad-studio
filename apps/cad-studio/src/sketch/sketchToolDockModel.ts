@@ -61,6 +61,7 @@ export type ModifyFlyoutItemId =
   | 'mirror'
   | 'pattern'
   | 'project-3d'
+  | 'blend'
   | 'join'
   | 'outline-stroke'
   | 'slice'
@@ -76,6 +77,7 @@ export type ModifyInlinePillKind =
   | 'mirror'
   | 'pattern'
   | 'project-3d'
+  | 'blend'
   | 'outline-stroke'
   | null;
 
@@ -97,6 +99,7 @@ export const MODIFY_FLYOUT_TOOLS: readonly ModifyFlyoutToolItem[] = Object.freez
   Object.freeze({ id: 'mirror', section: 'transform', label: 'Mirror', descKey: 'sketch.modify.desc.mirror', shortcut: 'M' }),
   Object.freeze({ id: 'pattern', section: 'transform', label: '2D Pattern', descKey: 'sketch.modify.desc.pattern', shortcut: '⇧G' }),
   Object.freeze({ id: 'project-3d', section: 'transform', label: 'Project / Intersect 3D', descKey: 'sketch.modify.desc.project3d', shortcut: '⇧U' }),
+  Object.freeze({ id: 'blend', section: 'transform', label: '2D Loft / Blend', descKey: 'sketch.modify.desc.blend', shortcut: '⇧B' }),
   Object.freeze({ id: 'join', section: 'transform', label: 'Join', descKey: 'sketch.modify.desc.join', shortcut: '⌘J' }),
   Object.freeze({ id: 'outline-stroke', section: 'transform', label: 'Outline Stroke', descKey: 'sketch.modify.desc.outlineStroke', shortcut: '⇧⌘O' }),
   Object.freeze({ id: 'slice', section: 'transform', label: 'Slice', descKey: 'sketch.modify.desc.slice', shortcut: '⇧⌘X' }),
@@ -160,6 +163,7 @@ export function resolveModifyDockLabelKey(
   if (activeModifyPill === 'mirror') return 'sketch.modify.mirror';
   if (activeModifyPill === 'pattern') return 'sketch.modify.pattern';
   if (activeModifyPill === 'project-3d') return 'sketch.modify.project3dShort';
+  if (activeModifyPill === 'blend') return 'sketch.modify.blendShort';
   if (activeModifyPill === 'outline-stroke') return 'sketch.modify.outlineStroke';
   if (canvasVectorMode === 'fillet') return 'sketch.modify.fillet';
   if (canvasVectorMode === 'scale') return 'sketch.dock.scale';

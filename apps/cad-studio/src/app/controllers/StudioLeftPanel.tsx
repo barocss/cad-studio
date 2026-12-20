@@ -1,11 +1,14 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { DockTab, DockTabs } from '@/components/ui/inspector';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { commands } from '@barocss/cad-model/app';
 import type { PartInstance } from '@barocss/cad-model/doc';
 import type { SketchState } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { linkSource } from '../../storage/linked';
 import { getSketchShapes } from '../../sketch/sketch2dTransform';
 import { resolveLeftPanelTreeModel } from '../studioLiveTreeModel';
-import { LeftNavigationPanel } from '../../ui/LeftNavigationPanel';
+import { NARROW_VIEWPORT_BREAKPOINT } from '../../layout/useLayout';
+import { LeftNavigationPanel, type WorkbenchRailProps } from '../../ui/LeftNavigationPanel';
 import { findDependentOpenPathSweepsBySkeleton } from '../../sketch/openPathSweepBridge';
 import { ModelBrowser } from '../../ui/ModelBrowser';
 const SketchLayersPanel = lazy(() => import('../../ui/SketchLayersPanel').then(m => ({ default: m.SketchLayersPanel })));
@@ -37,9 +40,17 @@ export interface StudioLeftPanelSketchLayersProps {
  */
 export function StudioLeftPanel({
   c,
+  inspectRailMode = false,
+  onChangeInspectRailMode,
+  pointerSelectMode = false,
+  onChangePointerSelectMode,
   sketchLayers,
 }: {
   c: StudioSessionController;
+  inspectRailMode?: boolean;
+  onChangeInspectRailMode?: (active: boolean) => void;
+  pointerSelectMode?: boolean;
+  onChangePointerSelectMode?: (active: boolean) => void;
   sketchLayers?: StudioLeftPanelSketchLayersProps;
 }) {
   const t = useStudioT();
@@ -66,10 +77,102 @@ export function StudioLeftPanel({
     candidateReview, candidateAvailable, toggleCandidatePreview, decideTaskRunCandidate, insertPart, modelExports, deleteNode, deleteBodies, deleteSelection, toggleSuppress, setHistoryMenu,
   } = c;
 
+  const autoExpandedInitialBodyRef = useRef(false);
+  useEffect(() => {
+    if (autoExpandedInitialBodyRef.current || bodies.length !== 1) return;
+    const key = bodies[0]?.key;
+    if (key) {
+      autoExpandedInitialBodyRef.current = true;
+      setExpanded(prev => (prev.includes(key) ? prev : [...prev, key]));
+    }
+  }, [bodies, setExpanded]);
+
   useEffect(() => {
     syncActiveFeatureStepNode(editNode);
     return () => syncActiveFeatureStepNode(null);
   }, [editNode]);
+
+  // Hybrid 2+3 Phase 3 (<1280px responsive mini-pill): auto-collapse when viewport enters <1280px
+  // and auto-expand when returning >=1280px, while respecting manual user expand/collapse within each band.
+  const prevNarrowRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    const isNarrow = layout.windowWidth > 0 && layout.windowWidth < NARROW_VIEWPORT_BREAKPOINT;
+    if (prevNarrowRef.current === isNarrow) return;
+    const wasInitial = prevNarrowRef.current === null;
+    prevNarrowRef.current = isNarrow;
+    if (isNarrow && c.browserOpen) {
+      c.setBrowserOpen(false);
+    } else if (!isNarrow && !wasInitial && !c.browserOpen) {
+      c.setBrowserOpen(true);
+    }
+  }, [layout.windowWidth, c.browserOpen, c.setBrowserOpen]);
+
+  const workbenchRail = useMemo<WorkbenchRailProps>(() => ({
+    activeWorkspace: c.workspace,
+    sketching: Boolean(sketch),
+    hasActiveCommand: Boolean(active),
+    pointerSelectMode,
+    inspecting: Boolean(inspectRailMode || c.measurementReadouts?.hasActiveMeasurement || c.section),
+    rememberFocus: workspaceModeExit.rememberFocus,
+    onSelectPointerMode: () => {
+      onChangeInspectRailMode?.(false);
+      onChangePointerSelectMode?.(true);
+      if (sketch) {
+        sketchSession.finishSketch();
+      } else if (active || c.measurementReadouts?.hasActiveMeasurement) {
+        c.cancel();
+      } else if (c.workspace !== 'Design') {
+        c.requestWorkspace('Design');
+      }
+    },
+    onRequestWorkspace: (mode, event) => {
+      onChangeInspectRailMode?.(false);
+      onChangePointerSelectMode?.(false);
+      if (sketch && mode === 'Design') {
+        sketchSession.finishSketch();
+        return;
+      }
+      c.requestWorkspace(mode, event);
+    },
+    onRequestSketch: event => {
+      onChangeInspectRailMode?.(false);
+      onChangePointerSelectMode?.(false);
+      c.requestSketchWorkspace(event);
+    },
+    onFinishSketch: sketchSession.finishSketch,
+    onRequestInspect: () => {
+      onChangePointerSelectMode?.(false);
+      if (sketch) {
+        sketchSession.finishSketch();
+      }
+      if (c.workspace !== 'Design') {
+        c.requestWorkspace('Design');
+        onChangeInspectRailMode?.(true);
+        return;
+      }
+      onChangeInspectRailMode?.(!inspectRailMode);
+    },
+    onOpenPreferences: () => c.openPreferencesDialog('navigation'),
+    onOpenHelp: () => c.setHelp(true),
+  }), [
+    c.workspace,
+    sketch,
+    active,
+    pointerSelectMode,
+    c.measurementReadouts?.hasActiveMeasurement,
+    c.section,
+    inspectRailMode,
+    onChangeInspectRailMode,
+    onChangePointerSelectMode,
+    workspaceModeExit.rememberFocus,
+    c.cancel,
+    c.requestWorkspace,
+    c.requestSketchWorkspace,
+    sketchSession.finishSketch,
+    c.start,
+    c.openPreferencesDialog,
+    c.setHelp,
+  ]);
 
   const instances = doc.instances;
   const toggleHidden = useCallback((inst: PartInstance) => {
@@ -152,35 +255,31 @@ export function StudioLeftPanel({
       onWidth={layout.setLeftPanelWidth}
       onResetWidth={layout.resetLeftPanelWidth}
       badges={badges}
+      workbenchRail={workbenchRail}
       onToggle={toggleBrowser}
       onSelectTab={setLeftPanelTab}
       onCollapse={clearReferencePreview}
       treeContent={panelVisible && leftPanelTab === 'tree' ? (
         <div className="flex h-full min-h-0 flex-col">
           {sketch && sketchLayers && (
-            <div className="grid grid-cols-2 gap-1 border-b border-border/60 p-1.5" role="tablist" aria-label="Sketch navigator view" data-sketch-left-switcher="true">
-              <Button
-                type="button"
-                size="xs"
-                variant={sketchLeftMode === 'elements' ? 'secondary' : 'ghost'}
-                className="h-[30px] rounded-md text-[12px] font-medium"
-                aria-selected={sketchLeftMode === 'elements'}
-                data-sketch-left-tab="elements"
-                onClick={() => setSketchLeftMode('elements')}
-              >
-                {t('sketch.layers.title')} ({sketchElementCount})
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant={sketchLeftMode === 'model' ? 'secondary' : 'ghost'}
-                className="h-[30px] rounded-md text-[12px] font-medium"
-                aria-selected={sketchLeftMode === 'model'}
-                data-sketch-left-tab="model"
-                onClick={() => setSketchLeftMode('model')}
-              >
-                {t('sketch.layers.modelTree')}
-              </Button>
+            <div className="border-b border-border/60 px-2 py-1.5" data-sketch-left-switcher="true">
+              <DockTabs aria-label="Sketch navigator view">
+                <DockTab
+                  active={sketchLeftMode === 'elements'}
+                  badge={sketchElementCount}
+                  data-sketch-left-tab="elements"
+                  onClick={() => setSketchLeftMode('elements')}
+                >
+                  {t('sketch.layers.tabElements')}
+                </DockTab>
+                <DockTab
+                  active={sketchLeftMode === 'model'}
+                  data-sketch-left-tab="model"
+                  onClick={() => setSketchLeftMode('model')}
+                >
+                  {t('sketch.layers.tabTree')}
+                </DockTab>
+              </DockTabs>
             </div>
           )}
           <div className="min-h-0 flex-1 overflow-hidden">

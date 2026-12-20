@@ -1,3 +1,4 @@
+import { classifyCommandPrereq } from '../app/commandPrereq';
 import { resolveWorkspacePaletteTarget, WORKSPACE_PALETTE_COMMAND_EVENT } from '../app/workspacePaletteCommands';
 import { filletPaletteRows, filletType, type FilletType } from '../app/filletFamily';
 import { withStudioCommands } from '../app/directFaceRevolve';
@@ -57,7 +58,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
   }, [extra]);
   const list = useMemo(() => filletPaletteRows(paletteList(q, ctx, all, autoFinishSketch, locale), q, ctx), [q, ctx, all, autoFinishSketch, locale]);
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="card palette top-[18vh] translate-y-0" overlayClassName="palette-backdrop bg-black/25"
+    <DialogContent className="card palette top-[16vh] w-[min(560px,calc(100vw-24px))] max-w-[560px] translate-y-0" overlayClassName="palette-backdrop bg-black/25"
       aria-label={t('palette.title')} aria-describedby={undefined} onEscapeKeyDown={event => event.stopPropagation()}>
       <DialogTitle className="sr">{t('palette.title')}</DialogTitle>
       {/* (Enter is the palette's here: the window's — finish a sketch, apply — must not see it once the command starts.) */}
@@ -98,19 +99,20 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
                 if (packId) onActivateDomainPack?.(packId);
                 onRun(c);
               }, () => input.current?.focus())}>
-              <Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label">{displayLabel}</span>{filletType(c.id) && <span className="muted">{t(FILLET_TYPE_LABEL_KEYS[filletType(c.id)!])}</span>}
+              <span className="palette-cat-tag">{c.id.includes('sketch') ? t('palette.cat.sketch') : c.id.includes('assembly') || c.id.includes('mate') || c.id === 'bom' ? t('palette.cat.assembly') : c.group === 'inspect' || c.id === 'measure' || c.id === 'interference' ? t('palette.cat.inspect') : t('palette.cat.design')}</span><Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label">{displayLabel}</span>{filletType(c.id) && <span className="muted">{t(FILLET_TYPE_LABEL_KEYS[filletType(c.id)!])}</span>}
               {packMeta && (!activeDomainPacks || !activeDomainPacks.has(packMeta.id)) && (
-                <span className="pack-pill">{packMeta.shortLabel}</span>
+                <span className="pack-pill">{t(`pack.short.${packMeta.id}` as Parameters<typeof t>[0])}</span>
               )}
               {availability !== 'ready' && (
                 <span className="rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground" data-palette-unavailable-badge="true">
                   {translateUxPolish(locale, availability === 'blocked' ? 'palette.blocked' : 'palette.unavailable')}
                 </span>
               )}
-              {!blocked && !a.ok && <span className="pl-reason">{a.reason}</span>}
+              {!blocked && !a.ok && <span className="pl-reason">{classifyCommandPrereq(a.reason, locale)?.pill ?? a.reason}</span>}
               <span className="grow" />{shortcut ? <ShortcutKeys keys={shortcut} /> : null}
             </CommandItem>); })}
         </CommandList>
+        <div className="palette-footer-hint" data-palette-footer="true">{t('palette.navHint')}</div>
       </Command>
     </DialogContent>
   </Dialog>;

@@ -1,81 +1,1205 @@
-/* Focused HUD overlap and responsive layout safeguards for narrow viewports and open AI side panel. */
+/* Hybrid 2+3 UI/IA Redesign (Phase 2 ~ Phase 4):
+   - Top 38px Slim Header & Inline Document Tab Strip (28px tabs)
+   - Top-Center 40px Floating Pill Toolbar (R: 20px) & Expanded Popovers (min-width: 240px)
+   - Left 52px Slim Workbench Icon Rail + 240px Collapsible Browser Tree Card + <1280px 32px Mini-Pill
+   - Right 300px Elevated Inspector Drawer (48px sticky header, scrollable body, 52px sticky footer, single-slot Command HUD)
+   - Bottom-Center 44px Floating Parametric History Timeline Pill (R: 22px, playback controls, #2563eb rollback bar)
+   - Non-overlapping Toast / Recovery / Empty-Selection slots & 560px Ctrl+K Command Palette
+*/
 
-/* 1. Stack bottom-left status readout cleanly above bottom-right view bar before horizontal collision. */
-@media (max-width: 1480px) {
-  .studio.ia-3panel:not(.sketching-ui3) .corner-left {
-    bottom: calc(var(--corner-h, 36px) + var(--history-height, 0px) + 18px);
-    max-width: calc(100% - var(--strip-w, 0px) - var(--dock-strip-w, 0px) - 28px);
-  }
-
-  /* Lift dismissed recovery reopen pill above .corner-left so it never overlaps status readouts during active commands (e.g. Linear Pattern). */
-  .studio.ia-3panel:not(.sketching-ui3) .toast-stack:has([data-recovery-reopen='true']):not(:has(.toast)) {
-    bottom: calc(var(--corner-h, 36px) + var(--history-height, 0px) + 54px);
-  }
+/* ==========================================================================
+   1. Full-Bleed Canvas Shell & 38px Top Header + Document Tab Strip
+   ========================================================================== */
+.studio.ia-3panel {
+  background: var(--studio-canvas);
+  color: var(--studio-ink);
 }
 
-/* 2. Lift the bottom-left XYZ axis triad above the stacked cursor coordinate readout, status bar, and history bar. */
-.studio.ia-3panel:not(.sketching-ui3) .viewport svg g:has(> line[stroke='#e5534b'][stroke-width='2.5']),
-.studio.ia-3panel:not(.sketching-ui3) .viewport svg g:has(> line[stroke='#57b26b'][stroke-width='2.5']),
-.studio.ia-3panel:not(.sketching-ui3) .viewport svg g:has(> line[stroke='#4f8ff7'][stroke-width='2.5']) {
-  transform: translateY(calc(-68px - var(--history-height, 0px)));
+.studio.ia-3panel .topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  padding: 0 10px;
+  gap: 6px;
+  background: var(--studio-panel);
+  border-bottom: 1px solid var(--studio-border-subtle);
+  color: var(--studio-ink);
+  z-index: 22;
 }
 
-.studio.ia-3panel.sketching-ui3 .viewport svg g:has(> line[stroke='#e5534b'][stroke-width='2.5']),
-.studio.ia-3panel.sketching-ui3 .viewport svg g:has(> line[stroke='#57b26b'][stroke-width='2.5']),
-.studio.ia-3panel.sketching-ui3 .viewport svg g:has(> line[stroke='#4f8ff7'][stroke-width='2.5']) {
-  transform: translateY(-62px);
+/* Keep topbar workspace buttons in DOM for keyboard/palette dispatch while visual mode switching lives on the 52px Left Rail */
+.studio.ia-3panel:has([data-workbench-rail='true']) .topbar > .mode {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
-/* 3. Size standalone topbar palette button (Ctrl+K) to fit its shortcut chip without overlapping AI (Ctrl+L). */
+.topbar-doctabs-slot {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: min(520px, 42vw);
+  height: 38px;
+}
+
+.topbar-doctabs-slot:empty {
+  display: none;
+}
+
+.studio.ia-3panel .document-tab-strip {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  top: auto;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 4px;
+  gap: 4px;
+  display: inline-flex;
+  align-items: center;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.studio.ia-3panel .document-tab-strip button {
+  height: 28px;
+  border-radius: 6px;
+}
+
+.studio.ia-3panel .document-tab-strip [data-slot='button'][class*='bg-secondary'] {
+  background: var(--studio-elevated);
+  border: 1px solid var(--studio-border);
+  color: var(--studio-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+:root[data-theme='light'] .studio.ia-3panel .document-tab-strip [data-slot='button']:not([class*='bg-secondary']) {
+  background: var(--studio-surface-secondary);
+  border: 1px solid transparent;
+  color: var(--studio-ink-secondary);
+}
+
+/* Topbar Ctrl+K Quick Search Pill */
 .studio.ia-3panel .topbar [data-topbar-palette-btn='true'],
 .studio.ia-3panel .topbar .tool.tool-labeled:not(.ai-nav-btn) {
   width: auto;
   min-width: 0;
-  height: 26px;
-  padding: 0 7px;
-  gap: 4px;
-  font-size: 11px;
+  height: 28px;
+  padding: 0 8px;
+  gap: 6px;
+  border-radius: 7px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-field);
+  color: var(--studio-ink-muted);
+  font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
   flex: none;
 }
 
+.studio.ia-3panel .topbar [data-topbar-palette-btn='true']:hover {
+  border-color: var(--studio-border-strong);
+  color: var(--studio-ink);
+}
+
 @media (max-width: 1180px) {
+  .studio.ia-3panel .topbar .topbar-search-label,
   .studio.ia-3panel .topbar [data-topbar-palette-btn='true'] [data-slot='shortcut-keys'],
   .studio.ia-3panel .topbar [data-topbar-palette-btn='true'] .kbd {
     display: none;
   }
 }
 
-/* 4. Layer top recovery prompt banner and reopen pill above canvas HUD (z-2..z-15) while staying
-      below open ribbon dropdown menus (z-30/z-40), dock sheets (z-35), status popovers (z-55),
-      history edit overlays (z-60), and modals (z-70). */
-.studio.ia-3panel .toast-stack:has(.toast.recovery),
-.studio.ia-3panel .toast-stack:has([data-recovery-reopen='true']) {
-  z-index: 20;
+/* Full-bleed 3D stage below the 38px top header */
+.studio.ia-3panel > .stage {
+  position: fixed;
+  top: 38px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  height: calc(100vh - 38px);
+  z-index: 1;
 }
 
-/* Tuck dismissed recovery reopen pill to bottom-right above the status/view bar so it never covers top inline input bars. */
-.studio.ia-3panel .toast-stack:has([data-recovery-reopen='true']):not(:has(.toast)) {
-  top: auto;
-  left: auto;
-  right: calc(14px + var(--dock-strip-w, 0px));
-  bottom: calc(var(--corner-h, 36px) + var(--history-height, 0px) + 18px);
-  width: auto;
-  max-width: min(320px, calc(100% - var(--strip-w, 0px) - var(--dock-strip-w, 0px) - 28px));
-  align-items: flex-end;
+/* Keep top-right ViewCube cleanly positioned in the top-right canvas corner */
+.studio.ia-3panel .view-cube {
+  top: 10px;
+  right: 14px;
 }
 
-.studio.ia-3panel.sketching-ui3 .toast-stack:has([data-recovery-reopen='true']):not(:has(.toast)) {
-  bottom: calc(122px + var(--history-height, 0px));
+/* ==========================================================================
+   2. Phase 3: 52px Slim Workbench Icon Rail + 240px Browser Tree + 32px Mini-Pill
+   ========================================================================== */
+.workbench-icon-rail {
+  position: fixed;
+  top: 48px;
+  left: 10px;
+  bottom: 48px;
+  width: 52px;
+  min-width: 52px;
+  max-width: 52px;
+  padding: 6px 4px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel);
+  box-shadow: var(--studio-shadow-md);
+  z-index: 17;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
-/* Hide the dismissed recovery reopen pill while a floating command HUD dialog is open so it never overlaps Apply/Cancel borders. */
-.studio.ia-3panel:has(.hud[role='dialog']) .toast-stack:has([data-recovery-reopen='true']):not(:has(.toast)) {
+.workbench-icon-rail::-webkit-scrollbar {
   display: none;
 }
 
-/* 5. Allow inline extrude preview bar and narrow-desktop sketch bottom dock to wrap compactly instead of scrolling horizontally. */
+.workbench-rail-modes {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+}
+
+.workbench-rail-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--studio-border-subtle);
+}
+
+.workbench-icon-rail .workbench-rail-btn {
+  position: relative;
+  width: 42px !important;
+  min-width: 42px;
+  height: 42px !important;
+  margin: 0 auto;
+  padding: 3px 2px !important;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--studio-ink-secondary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.workbench-icon-rail .workbench-rail-btn:hover {
+  background: var(--studio-surface-hover);
+  color: var(--studio-ink);
+}
+
+.workbench-icon-rail .workbench-rail-btn.on,
+.workbench-icon-rail .workbench-rail-btn[data-rail-active='true'] {
+  background: var(--studio-accent-soft);
+  border-color: var(--studio-accent-border);
+  color: var(--studio-accent-text);
+}
+
+:root[data-theme='light'] .workbench-icon-rail .workbench-rail-btn.on,
+:root[data-theme='light'] .workbench-icon-rail .workbench-rail-btn[data-rail-active='true'] {
+  background: var(--studio-accent);
+  border-color: var(--studio-accent);
+  color: var(--studio-accent-ink);
+}
+
+:root[data-theme='dark'] .workbench-icon-rail .workbench-rail-btn.on,
+:root[data-theme='dark'] .workbench-icon-rail .workbench-rail-btn[data-rail-active='true'] {
+  background: var(--studio-selection-soft);
+  border-color: color-mix(in srgb, var(--studio-selection) 45%, transparent);
+  color: var(--studio-selection);
+}
+
+.workbench-icon-rail .workbench-rail-btn.on::before,
+.workbench-icon-rail .workbench-rail-btn[data-rail-active='true']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.workbench-rail-label {
+  max-width: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9.5px;
+  line-height: 1.1;
+  font-weight: 600;
+}
+
+/* 240px Floating/Collapsible Browser Tree Card */
+.studio.ia-3panel .left-nav {
+  position: fixed;
+  top: 48px;
+  left: 70px;
+  margin-top: 0;
+  height: auto;
+  max-height: calc(100vh - 188px);
+  min-height: 220px;
+  border-radius: 12px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel);
+  box-shadow: var(--studio-shadow-md);
+  color: var(--studio-ink);
+  z-index: 16;
+  overflow: hidden;
+}
+
+.studio.ia-3panel .left-nav-head {
+  min-height: 40px;
+  padding: 4px 8px 4px 10px;
+  gap: 6px;
+  background: var(--studio-panel);
+  border-bottom: 1px solid var(--studio-border-subtle);
+}
+
+.left-nav-card-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--studio-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: auto;
+}
+
+.studio.ia-3panel .left-nav-tabs {
+  flex: 0 0 auto;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 7px;
+}
+
+.studio.ia-3panel .left-nav-tab {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 24px;
+  padding: 0 5px;
+  justify-content: center;
+  font-size: 11px;
+}
+
+.studio.ia-3panel .left-nav-tab .left-nav-tab-text {
+  display: none;
+}
+
+/* 36px Browser Feature Search Bar */
+.browser-search-wrap {
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel);
+}
+
+.browser-search-input {
+  height: 36px !important;
+  min-height: 36px !important;
+  border-radius: 8px !important;
+  background: var(--studio-field) !important;
+  border-color: var(--studio-border-subtle) !important;
+}
+
+/* 8px per-level indent & active row highlight + OK/Warning/Failed status badges */
+.studio.ia-3panel .model-tree-item[aria-level='2'] {
+  padding-left: 8px;
+}
+.studio.ia-3panel .model-tree-item[aria-level='3'] {
+  padding-left: 16px;
+}
+.studio.ia-3panel .model-tree-item[aria-level='4'] {
+  padding-left: 24px;
+}
+
+.studio.ia-3panel .ol-row.sel,
+.studio.ia-3panel button.ol.sel {
+  background: var(--studio-accent-soft);
+  box-shadow: inset 2px 0 0 var(--studio-accent);
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .ol-row.sel,
+:root[data-theme='dark'] .studio.ia-3panel button.ol.sel {
+  background: var(--studio-selection-soft);
+  box-shadow: inset 2px 0 0 var(--studio-selection);
+}
+
+.tree-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.tree-status-dot.tree-status-ok {
+  background: var(--studio-ok);
+}
+
+.tree-status-dot.tree-status-warning {
+  background: var(--studio-warn);
+}
+
+.tree-status-dot.tree-status-failed {
+  background: var(--studio-danger);
+}
+
+.tree-status-pill {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+  flex-shrink: 0;
+}
+
+.tree-status-pill.tree-status-ok {
+  background: var(--studio-ok-soft);
+  color: var(--studio-ok);
+}
+
+.tree-status-pill.tree-status-warning {
+  background: var(--studio-warn-soft);
+  color: var(--studio-warn);
+}
+
+.tree-status-pill.tree-status-failed {
+  background: var(--studio-danger-soft);
+  color: var(--studio-danger);
+}
+
+/* <1280px Collapsed 32px Mini-Pill State */
+.studio.ia-3panel .left-nav-strip[data-browser-mini-pill='true'] {
+  position: fixed;
+  top: 48px;
+  left: 70px;
+  margin-top: 0;
+  width: 32px !important;
+  min-width: 32px;
+  max-width: 32px;
+  height: auto;
+  padding: 8px 2px;
+  gap: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel);
+  box-shadow: var(--studio-shadow-md);
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.browser-mini-pill-trigger {
+  width: 26px !important;
+  height: auto !important;
+  min-height: 88px;
+  padding: 6px 2px !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+}
+
+.browser-mini-pill-label {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--studio-ink-secondary);
+  white-space: nowrap;
+}
+
+.browser-mini-pill-tabs {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding-top: 6px;
+  border-top: 1px solid var(--studio-border-subtle);
+}
+
+/* ==========================================================================
+   3. Phase 4: Top-Center 40px Floating Pill Toolbar & 240px Dropdown Popovers
+   ========================================================================== */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
+  position: fixed;
+  top: 48px;
+  left: calc((var(--left-floating-end, 320px) + (100vw - 138px)) / 2);
+  right: auto;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: max(260px, calc(100vw - var(--left-floating-end, 320px) - 148px));
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  padding: 4px 10px;
+  box-sizing: border-box;
+  border-radius: 20px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel-translucent);
+  box-shadow: var(--studio-shadow-md);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 4px;
+  overflow: visible;
+  z-index: 18;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar[hidden] {
+  display: none !important;
+}
+
+/* Flatten legacy 2-tier ribbon inside the 40px floating pill */
+.studio.ia-3panel .floating-pill-toolbar .model-command-rail,
+.studio.ia-3panel .floating-pill-toolbar .model-command-rail.ribbon-2tier,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-command-viewport,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-command-row,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-group,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-group-items,
+.studio.ia-3panel .floating-pill-toolbar .sketch-tool-palette,
+.studio.ia-3panel .floating-pill-toolbar .sketch-tool-group,
+.studio.ia-3panel .floating-pill-toolbar .sketch-tool-grid {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  height: 32px !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  gap: 3px !important;
+  background: transparent !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .model-command-rail {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-command-viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-command-row,
+.studio.ia-3panel .floating-pill-toolbar .sketch-tool-palette {
+  min-width: 0;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-command-row::-webkit-scrollbar,
+.studio.ia-3panel .floating-pill-toolbar .sketch-tool-palette::-webkit-scrollbar {
+  display: none;
+}
+
+/* Hide legacy 2-tier group footers, stacked prereq badges (Sk/F, 2+), & duplicate Search/Variants cluster */
+.studio.ia-3panel .floating-pill-toolbar .ribbon-group-footer,
+.studio.ia-3panel .floating-pill-toolbar .sketch-tool-group-label,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-prereq-badge,
+.studio.ia-3panel .floating-pill-toolbar .model-command-groups,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-spacer {
+  display: none !important;
+}
+
+/* Compact trailing domain switcher (More ▾) at the right edge of the 40px pill */
+.studio.ia-3panel .floating-pill-toolbar .ribbon-tab-row {
+  order: 2;
+  display: inline-flex !important;
+  align-items: center !important;
+  height: 30px !important;
+  padding: 0 0 0 4px !important;
+  margin: 0 0 0 2px !important;
+  border: 0 !important;
+  border-left: 1px solid var(--studio-border-subtle) !important;
+  background: transparent !important;
+  flex-shrink: 0;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tabs {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar [data-design-domain='solid'] [data-domain-tab='solid'] {
+  display: none !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tab {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 8px !important;
+  border-radius: 14px !important;
+  border: 0 !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  color: var(--studio-ink-secondary) !important;
+  white-space: nowrap !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tab::after {
+  display: none !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tab:hover,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tab.active {
+  background: var(--studio-surface-hover) !important;
+  color: var(--studio-ink) !important;
+}
+
+/* Crisp 32px pill buttons inside the 40px toolbar */
+.studio.ia-3panel .floating-pill-toolbar .ribbon-tile,
+.studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile,
+.studio.ia-3panel .floating-pill-toolbar .tool.model-command,
+.studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger {
+  width: auto !important;
+  min-width: 0 !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  max-height: 30px !important;
+  padding: 0 8px !important;
+  border-radius: 15px !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  white-space: nowrap !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-tile {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  height: 30px !important;
+  gap: 0 !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret {
+  width: 18px !important;
+  min-width: 18px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border-radius: 0 14px 14px 0 !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar [data-state='on'] {
+  background: var(--studio-accent-soft) !important;
+  color: var(--studio-accent-text) !important;
+  border-color: var(--studio-accent-border) !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar [data-state='on'] {
+  background: var(--studio-selection-soft) !important;
+  color: var(--studio-selection) !important;
+  border-color: color-mix(in srgb, var(--studio-selection) 45%, transparent) !important;
+}
+
+/* Primary Finish Sketch button pinned at the right edge of the 40px Sketch Floating Pill */
+.sketch-pill-shell {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  gap: 4px;
+}
+
+.sketch-finish-pill-slot {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding-left: 4px;
+  margin-left: 2px;
+  border-left: 1px solid var(--studio-border-subtle);
+}
+
+.floating-finish-sketch-btn {
+  height: 30px !important;
+  padding: 0 12px !important;
+  border-radius: 15px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  background: var(--studio-accent) !important;
+  color: var(--studio-accent-ink) !important;
+}
+
+/* Expanded Dropdown Popover (Mockup #12 Section 02: min-width: 240px, item h: 32px, R: 8px, gap: 4px) */
+.ribbon-portal-menu.ribbon-dropdown {
+  min-width: 240px !important;
+  padding: 6px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--studio-border-subtle) !important;
+  background: var(--studio-elevated) !important;
+  box-shadow: var(--studio-shadow-lg) !important;
+  display: flex;
+  flex-direction: column;
+  gap: 4px !important;
+  z-index: 45;
+}
+
+.ribbon-portal-menu.ribbon-dropdown .tool.model-command {
+  width: 100% !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 10px !important;
+  border-radius: 6px !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: var(--studio-ink) !important;
+}
+
+.ribbon-portal-menu.ribbon-dropdown .tool.model-command:hover {
+  background: var(--studio-surface-hover) !important;
+}
+
+.ribbon-portal-menu.ribbon-dropdown [data-slot='shortcut-keys'],
+.ribbon-portal-menu.ribbon-dropdown .kbd {
+  margin-left: auto;
+  font-size: 10px !important;
+}
+
+/* ==========================================================================
+   4. Phase 2: 300px Right Elevated Inspector Drawer (Single-Slot Command HUD)
+   ========================================================================== */
+.studio.ia-3panel .dock,
+.studio.ia-3panel .dock.sheet {
+  position: fixed;
+  top: 162px;
+  right: 12px !important;
+  bottom: 54px;
+  height: auto;
+  margin-top: 0;
+  border-radius: 12px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel);
+  box-shadow: var(--studio-shadow-md);
+  color: var(--studio-ink);
+  z-index: 16;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.studio.ia-3panel[data-cad-workspace='Draw'] .dock {
+  top: 48px;
+}
+
+.studio.ia-3panel .dock > .dock-head,
+.inspector-drawer-header,
+.studio.ia-3panel .dock .hud > .hud-title {
+  min-height: 48px;
+  height: 48px;
+  box-sizing: border-box;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--studio-panel);
+  border-bottom: 1px solid var(--studio-border-subtle);
+  color: var(--studio-ink);
+  flex-shrink: 0;
+}
+
+.inspector-drawer-title-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.inspector-drawer-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--studio-ink);
+}
+
+.inspector-drawer-subtitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  line-height: 1.15;
+  color: var(--studio-ink-muted);
+}
+
+.studio.ia-3panel .dock > .dock-head .dock-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.studio.ia-3panel .dock > .dock-head .dock-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.studio.ia-3panel .dock > .dock-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.studio.ia-3panel .dock > .dock-scroll > .dock-body {
+  flex: 1 1 auto;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.studio.ia-3panel .dock .right-col {
+  flex: 1 1 auto;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+}
+
+.studio.ia-3panel .dock .right-col:not([data-inspector-surface='command-hud']):not([data-inspector-surface='assembly-cut']) {
+  padding: 12px;
+}
+
+.studio.ia-3panel .dock .right-col:not([data-inspector-surface='command-hud']):not([data-inspector-surface='assembly-cut']) > .card.props {
+  border-radius: 8px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel);
+  box-shadow: none;
+}
+
+.studio.ia-3panel .dock .hud,
+.studio.ia-3panel .dock .inspector-command-drawer {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  width: 100%;
+  max-width: 100%;
+  max-height: none;
+  min-height: 100%;
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  background: var(--studio-panel);
+  color: var(--studio-ink);
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.hud-body,
+.inspector-drawer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+}
+
+/* Spacious 32px studio-ui form fields & Slider quick-adjust row inside 300px Inspector */
+.studio.ia-3panel .dock .hud-field-ctrl {
+  height: 32px !important;
+  min-height: 32px !important;
+  border-radius: 7px !important;
+  background: var(--studio-field) !important;
+  border-color: var(--studio-border) !important;
+}
+
+.hud-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 1px 0;
+}
+
+.hud-slider-bounds {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-family: var(--studio-font-mono);
+  color: var(--studio-ink-muted);
+}
+
+.studio.ia-3panel .dock .hud > .hud-actions,
+.inspector-drawer-footer,
+.studio.ia-3panel .dock > .dock-footer {
+  min-height: 52px;
+  height: 52px;
+  box-sizing: border-box;
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  margin: 0;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  background: var(--studio-panel);
+  border-top: 1px solid var(--studio-border-subtle);
+  flex-shrink: 0;
+}
+
+/* Dark-theme Cyan-Teal (#2dd4bf) Apply highlight & Light-theme Cobalt (#2563eb) Apply CTA (Mockups #4, #15) */
+:root[data-theme='dark'] .studio.ia-3panel .dock .hud-actions .primary,
+:root[data-theme='dark'] .studio.ia-3panel .dock .inspector-drawer-footer .primary {
+  background: var(--studio-selection);
+  border-color: var(--studio-selection);
+  color: var(--studio-selection-ring);
+  font-weight: 600;
+}
+
+/* Pick-Target Chips (Mockup #15) */
+.pick-target-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 6px;
+  background: var(--studio-selection-soft);
+  border: 1px solid color-mix(in srgb, var(--studio-selection) 48%, transparent);
+  color: var(--studio-ink);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+/* Inline Rebuild / Fillet Failure & Assembly Mate Conflict Warning Cards (Mockups #15 & #17) */
+.hud-error[data-severity='danger'],
+.mate-conflict-card {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--studio-danger-soft);
+  border: 1px solid color-mix(in srgb, var(--studio-danger) 42%, transparent);
+  color: var(--studio-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hud-error-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.hud-error[data-severity='danger'] .hud-error-title,
+.mate-conflict-card .hud-error-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--studio-danger);
+}
+
+.hud-error[data-severity='danger'] .hud-error-title .ui-icon,
+.mate-conflict-card .hud-error-title .ui-icon {
+  color: var(--studio-danger);
+  flex-shrink: 0;
+}
+
+.hud-error-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--studio-ink);
+}
+
+.hud-error-code,
+.mate-conflict-badge {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--studio-danger) 20%, transparent);
+  color: var(--studio-danger);
+}
+
+/* ==========================================================================
+   5. Phase 4: 44px Bottom Floating Parametric History Timeline Pill
+   ========================================================================== */
+.studio.ia-3panel .history {
+  position: fixed;
+  bottom: 54px;
+  left: calc((288px + (100vw - var(--inspector-open-w, 16px))) / 2);
+  right: auto;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: max(210px, min(720px, calc(100vw - var(--inspector-open-w, 16px) - 304px)));
+  min-height: 44px;
+  height: 44px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border-radius: 22px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel);
+  box-shadow: var(--studio-shadow-md);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  z-index: 15;
+}
+
+.studio.ia-3panel .history::-webkit-scrollbar {
+  display: none;
+}
+
+.studio.ia-3panel .history.expanded {
+  height: auto;
+  max-height: 132px;
+  padding: 8px 14px;
+  border-radius: 16px;
+  flex-wrap: wrap;
+}
+
+.history-playback-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+  margin-right: 2px;
+  border-right: 1px solid var(--studio-border-subtle);
+  flex-shrink: 0;
+}
+
+/* Draggable / Clickable Blue (#2563eb) Rollback Bar */
+.studio.ia-3panel .history .marker {
+  width: 5px;
+  min-width: 5px;
+  height: 26px;
+  padding: 0;
+  border-radius: 999px;
+  border: 0;
+  background: var(--studio-accent);
+  box-shadow: 0 0 0 2px var(--studio-accent-soft);
+  cursor: ew-resize;
+  flex-shrink: 0;
+}
+
+.studio.ia-3panel .history .hs {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   6. Non-Overlapping Bottom Status Bar, RGB Triad, Toast/Recovery Slots & 560px Palette
+   ========================================================================== */
+.studio.ia-3panel .corner-left {
+  left: 72px !important;
+  bottom: 10px !important;
+  max-width: 240px;
+  z-index: 14;
+}
+
+.studio.ia-3panel .corner-right {
+  right: 14px !important;
+  bottom: 10px !important;
+  z-index: 14;
+}
+
+/* Offset Quad-Viewport pill & Smart Direct pill cleanly clear of 52px Rail, 240px Browser / 32px Mini-Pill, and 40px Floating Pill */
+.studio.ia-3panel .viewport .quad-viewport-toolbar {
+  top: 56px !important;
+  left: calc(var(--left-floating-end, 110px) + 4px) !important;
+}
+
+.studio.ia-3panel .viewport .smart-direct-pill {
+  top: 56px !important;
+  left: calc(var(--left-floating-end, 110px) + 116px) !important;
+  max-width: calc(100vw - var(--left-floating-end, 110px) - var(--inspector-open-w, 16px) - 140px) !important;
+}
+
+/* Lift bottom-left thin RGB 3-axis triad cleanly between Browser Card and bottom-left status readout */
+.studio.ia-3panel .viewport svg g:has(> line[stroke='#e5534b'][stroke-width='2.5']),
+.studio.ia-3panel .viewport svg g:has(> line[stroke='#57b26b'][stroke-width='2.5']),
+.studio.ia-3panel .viewport svg g:has(> line[stroke='#4f8ff7'][stroke-width='2.5']),
+.studio.ia-3panel .viewport svg g.vp-axis-triad {
+  transform: translate(60px, -68px);
+}
+
+.vp-overlay .gizmo-arrow,
+.vp-overlay .gizmo-handle,
+.vp-overlay .gizmo-arc,
+.vp-overlay .gizmo-scale {
+  transform: none !important;
+}
+
+/* Non-overlapping Toast & Recovery Stack (Mockup #16 Section 02: top-center below 40px pill, or bottom-right clear of 300px inspector) */
+.studio.ia-3panel .toast-stack {
+  position: fixed;
+  top: 96px;
+  left: clamp(226px, calc((var(--left-floating-end, 320px) + (100vw - var(--inspector-open-w, 324px))) / 2), calc(100vw - 226px));
+  right: auto;
+  bottom: auto;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: max(260px, min(420px, calc(100vw - 32px)));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 24;
+}
+
+.studio.ia-3panel .toast-stack > .toast.card {
+  border-radius: 10px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel);
+  box-shadow: var(--studio-shadow-lg);
+  color: var(--studio-ink);
+}
+
+.studio.ia-3panel .toast-stack > .toast.recovery {
+  border-left: 3px solid var(--studio-warn);
+}
+
+/* Minimized Recovery Pill anchored bottom-right, strictly clear of the 300px Inspector Drawer */
+.studio.ia-3panel .toast-stack:has([data-recovery-reopen='true']):not(:has(.toast)) {
+  top: auto;
+  left: auto;
+  transform: none;
+  right: var(--inspector-open-w, 324px);
+  bottom: 62px;
+  max-width: 340px;
+  align-items: flex-end;
+}
+
+/* 560px Ctrl+K Command Palette Modal (Mockup #16 Section 03) */
+.card.palette {
+  width: min(560px, calc(100vw - 24px)) !important;
+  max-width: 560px !important;
+  padding: 8px !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--studio-border-subtle) !important;
+  background: var(--studio-panel) !important;
+  box-shadow: var(--studio-shadow-lg) !important;
+  color: var(--studio-ink) !important;
+}
+
+.palette-backdrop {
+  backdrop-filter: blur(4px);
+}
+
+.card.palette .palette-input {
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-field);
+}
+
+.card.palette .palette-list .pl-item {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  gap: 8px;
+  color: var(--studio-ink-secondary);
+}
+
+.card.palette .palette-list .pl-item[data-selected='true'] {
+  background: var(--studio-accent-soft);
+  color: var(--studio-ink);
+}
+
+:root[data-theme='dark'] .card.palette .palette-list .pl-item[data-selected='true'] {
+  background: var(--studio-selection-soft);
+  color: var(--studio-ink);
+}
+
+.palette-cat-tag {
+  min-width: 62px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--studio-ink-muted);
+  flex-shrink: 0;
+}
+
+.palette-footer-hint {
+  margin-top: 6px;
+  padding: 6px 10px 2px;
+  border-top: 1px solid var(--studio-border-subtle);
+  font-size: 11px;
+  color: var(--studio-ink-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Allow inline extrude preview bar and narrow-desktop sketch bottom dock to wrap compactly */
 .studio.ia-3panel .viewport [data-sketch-extrude-preview-bar='true'] {
   flex-wrap: wrap;
   justify-content: center;
@@ -83,36 +1207,8 @@
   overflow-x: hidden;
 }
 
-@media (min-width: 769px) and (max-width: 1440px) {
-  .studio.ia-3panel .viewport [data-sketch-tool-dock='true'] {
-    max-width: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
-    padding-inline: 4px;
-    gap: 2px;
-  }
-
-  .studio.ia-3panel .viewport [data-sketch-tool-dock='true'] > button,
-  .studio.ia-3panel .viewport [data-sketch-tool-dock='true'] > div > button {
-    padding-inline: 5px;
-    font-size: 12px;
-  }
-}
-
-/* 6. Enforce defined theme surface/ink tokens on command HUD modals, Labs headers, and history controls
-      so they stay legible in both light and dark themes. */
-.studio.ia-3panel .stage > .hud {
-  background: color-mix(in srgb, var(--studio-elevated, var(--panel-solid)) 96%, transparent);
-  color: var(--studio-ink, var(--text));
-  box-shadow: var(--studio-shadow-md);
-}
-
-.studio.ia-3panel .stage > .hud .hud-actions {
-  background: var(--studio-elevated, var(--panel-solid));
-}
-
 .labs-workbench-header {
-  background: var(--studio-panel, var(--panel-solid));
+  background: var(--studio-panel);
 }
 
 .history-groups-btn,
@@ -121,5 +1217,3173 @@
 }
 
 .hs-group-rename-input {
-  background: var(--studio-field, var(--bg));
+  background: var(--studio-field);
+}
+
+/* Lift 2D Sketch bottom vector dock cleanly above .corner-right / .corner-left (0px overlap) */
+.studio.ia-3panel .viewport > div:has([data-sketch-tool-dock='true']) {
+  bottom: 54px !important;
+}
+
+/* ==========================================================================
+   7. Hybrid 2+3 Mockup Visual Fidelity Overhaul (Mockups #2, #4, #5~#17)
+   ========================================================================== */
+
+/* 7.1 Minimal 38px Top Header: Spacious Search Input Pill, Clean Export/Share, & 2D Sketch Single-Toolbar */
+.studio.ia-3panel .topbar [data-topbar-palette-btn='true'] {
+  min-width: 210px !important;
+  height: 28px !important;
+  padding: 0 10px !important;
+  justify-content: flex-start !important;
+  border-radius: 8px !important;
+  background: var(--studio-field) !important;
+  border: 1px solid var(--studio-border-subtle) !important;
+}
+
+.studio.ia-3panel .topbar [data-topbar-palette-btn='true'] .topbar-search-label {
+  margin-right: auto;
+}
+
+.studio.ia-3panel .topbar .inspector-nav-btn {
+  display: none !important;
+}
+
+/* Hide doc-tab left/right scroll arrows when tabs fit cleanly without overflow */
+.studio.ia-3panel .document-tab-strip [data-doc-tabs-scroll]:disabled {
+  display: none !important;
+}
+
+/* In 2D Sketch mode, keep the 38px header minimal — all Sketch tools + Finish Sketch live in the single 40px Floating Pill */
+.studio.ia-3panel .topbar.is-sketching .sketch-look-at-btn,
+.studio.ia-3panel .topbar.is-sketching .sketch-extrude-preview-btn,
+.studio.ia-3panel .topbar.is-sketching .sketch-quick-extrude,
+.studio.ia-3panel .topbar.is-sketching .sketch-focus-pill > .finish,
+.studio.ia-3panel .topbar.is-sketching .sketch-exit-btn,
+.studio.ia-3panel .topbar.is-sketching .sketch-tree-peek-btn {
+  display: none !important;
+}
+
+/* 7.2 Curated 40px Top-Center Floating Pill Toolbar (core tools fit cleanly at 1280px with zero scroll clipping) */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
+  left: calc((var(--left-floating-end, 324px) + (100vw - 118px)) / 2) !important;
+  max-width: max(260px, calc(100vw - var(--left-floating-end, 324px) - 124px)) !important;
+  transform: translateX(-50%) !important;
+  padding: 4px 7px !important;
+  border-radius: 20px !important;
+  background: var(--studio-panel) !important;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
+  background: var(--studio-panel) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36) !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .pill-primary-slot {
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .pill-secondary-slot:not(:has([data-state='on'])),
+.studio.ia-3panel .floating-pill-toolbar [data-pill-secondary='true']:not([data-state='on']),
+.studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile.pill-secondary-slot:not([data-state='on']) {
+  display: none !important;
+}
+
+/* Hide 1-Up Quad-Viewport pill & duplicate bottom 2D Sketch vector dock so canvas stays clean like Mockups #2~#11 */
+.studio.ia-3panel .viewport [data-quad-viewport-toolbar][data-quad-mode='1-up'] {
+  display: none !important;
+}
+
+/* 2D Sketch Tool Dock is now the unified Top-Center Floating Sketch Pill (Mockup #05) */
+
+/* 7.3 Left 52px Slim Floating Workbench Rail + Clean 240px Collapsible Browser Tree (Mockup #14) */
+.workbench-icon-rail {
+  top: 50px !important;
+  left: 12px !important;
+  bottom: auto !important;
+  height: fit-content !important;
+  max-height: calc(100vh - 84px) !important;
+  padding: 6px 4px !important;
+  border-radius: 14px !important;
+}
+
+:root[data-theme='light'] .workbench-icon-rail .workbench-rail-btn.on,
+:root[data-theme='light'] .workbench-icon-rail .workbench-rail-btn[data-rail-active='true'] {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #2563eb !important;
+}
+
+.studio.ia-3panel .left-nav {
+  top: 50px !important;
+  left: 72px !important;
+  height: fit-content !important;
+  min-height: 0 !important;
+  max-height: calc(100vh - 124px) !important;
+  border-radius: 14px !important;
+}
+
+.studio.ia-3panel .left-tree-panel > .card-title,
+.studio.ia-3panel .ol-tools-footer {
+  display: none !important;
+}
+
+.browser-origin-group {
+  padding: 4px 8px 2px;
+  border-bottom: 1px solid var(--studio-border-subtle);
+}
+
+.browser-section-toggle {
+  width: 100%;
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--studio-ink);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.browser-section-toggle:hover {
+  background: var(--studio-surface-hover);
+}
+
+.browser-origin-items {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 1px 0 4px 14px;
+}
+
+.browser-origin-row {
+  height: 25px;
+  padding: 0 6px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--studio-ink-secondary);
+}
+
+.browser-origin-row:hover {
+  background: var(--studio-surface-hover);
+  color: var(--studio-ink);
+}
+
+.tree-indent-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--studio-border-strong);
+  flex-shrink: 0;
+}
+
+.browser-origin-eye {
+  margin-left: auto;
+  opacity: 0.55;
+}
+
+.studio.ia-3panel .ol-head {
+  padding: 6px 12px 3px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em !important;
+  color: var(--studio-ink-secondary) !important;
+}
+
+/* Clean Body Row: [▾] [🧊 Full Readable Name] ... [👁] on right; secondary actions on hover only */
+.studio.ia-3panel .ol-row {
+  padding: 0 6px !important;
+  min-height: 28px !important;
+  gap: 3px !important;
+}
+
+.studio.ia-3panel .ol-row .ol {
+  order: 2;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 12px !important;
+}
+
+.ol-body-cube {
+  color: var(--studio-ink-muted);
+  flex-shrink: 0;
+}
+
+.studio.ia-3panel .ol-row .ol-eye-vis {
+  order: 5;
+  margin-left: auto;
+  opacity: 0.72;
+}
+
+.studio.ia-3panel .ol-row .ol-eye-ghost,
+.studio.ia-3panel .ol-row .ol-eye-lock,
+.studio.ia-3panel .ol-row .ol-del {
+  order: 4;
+}
+
+.studio.ia-3panel .ol-row .ol-swatch,
+.studio.ia-3panel .ol-row:not(:hover):not(:focus-within) .ol-eye-ghost:not(.on),
+.studio.ia-3panel .ol-row:not(:hover):not(:focus-within) .ol-eye-lock:not(.on),
+.studio.ia-3panel .ol-row:not(:hover):not(:focus-within) .ol-del {
+  display: none !important;
+}
+
+/* 7.4 Content-Hugging 300px Right Elevated Inspector Drawer & Dark #2DD4BF Cyan Apply (Mockups #2, #4, #15) */
+.studio.ia-3panel .dock,
+.studio.ia-3panel .dock.sheet {
+  top: 164px !important;
+  right: 16px !important;
+  bottom: auto !important;
+  height: fit-content !important;
+  max-height: calc(100vh - 204px) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.05) !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .dock,
+:root[data-theme='dark'] .studio.ia-3panel .dock.sheet {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42) !important;
+}
+
+.studio.ia-3panel .dock > .dock-scroll {
+  flex: 0 1 auto !important;
+  max-height: calc(100vh - 254px) !important;
+}
+
+.studio.ia-3panel .dock > .dock-scroll > .dock-body,
+.studio.ia-3panel .dock .right-col,
+.studio.ia-3panel .dock .hud,
+.studio.ia-3panel .dock .inspector-command-drawer,
+.studio.ia-3panel .dock .hud-body,
+.studio.ia-3panel .dock .inspector-drawer-body {
+  min-height: 0 !important;
+  flex: 0 1 auto !important;
+}
+
+.studio.ia-3panel .dock .hud-preview[data-state='ok'] {
+  display: none !important;
+}
+
+/* Dark mode primary Apply button inside Inspector Drawer: #2DD4BF cyan fill + dark ink (Mockups #4 & #15) */
+:root[data-theme='dark'] .studio.ia-3panel .dock .hud-actions button:last-child:not(:disabled),
+:root[data-theme='dark'] .studio.ia-3panel .dock .inspector-drawer-footer button:last-child:not(:disabled) {
+  background: #2dd4bf !important;
+  border-color: #2dd4bf !important;
+  color: #0f172a !important;
+  font-weight: 600 !important;
+}
+
+/* 7.5 Named-Node 44px Floating Parametric History Timeline Pill & Whisper-Quiet Bottom Status Strip (Mockup #16) */
+.studio.ia-3panel .history {
+  bottom: 34px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  max-width: min(760px, calc(100vw - 160px)) !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 0 14px !important;
+  border-radius: 22px !important;
+  gap: 8px !important;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+}
+
+.studio.ia-3panel .history .history-labels,
+.studio.ia-3panel .history .history-groups-btn {
+  display: none !important;
+}
+
+.studio.ia-3panel .history .hs {
+  position: relative;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 32px !important;
+  padding: 0 10px !important;
+  border-radius: 9px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: var(--studio-ink) !important;
+  background: transparent;
+}
+
+.studio.ia-3panel .history .hs:hover {
+  background: var(--studio-surface-hover) !important;
+}
+
+.studio.ia-3panel .history .hs.edit,
+.studio.ia-3panel .history .hs.picked {
+  background: var(--studio-accent-soft) !important;
+  color: var(--studio-accent-text) !important;
+  border: 1px solid var(--studio-accent-border) !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .history .hs.edit,
+:root[data-theme='dark'] .studio.ia-3panel .history .hs.picked {
+  background: var(--studio-selection-soft) !important;
+  color: var(--studio-selection) !important;
+  border: 1px solid color-mix(in srgb, var(--studio-selection) 45%, transparent) !important;
+}
+
+.hs-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.hs-status-dot.is-ok {
+  background: #10b981;
+}
+
+.hs-status-dot.is-warn {
+  background: #f59e0b;
+}
+
+.hs-status-dot.is-failed {
+  background: #ef4444;
+}
+
+/* Whisper-quiet 24px bottom status strip along bottom edge (eliminating the 14-button bottom-right floating cards!) */
+.studio.ia-3panel .corner-left {
+  left: 16px !important;
+  bottom: 3px !important;
+  max-width: 340px !important;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.studio.ia-3panel .corner-left .status-repeat-pill {
+  display: none !important;
+}
+
+.studio.ia-3panel .corner-right {
+  right: 14px !important;
+  bottom: 3px !important;
+}
+
+.studio.ia-3panel .corner-right-strip {
+  gap: 4px !important;
+}
+
+.studio.ia-3panel .corner-right-strip > .card {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  padding: 0 !important;
+  min-height: 24px !important;
+  height: 24px !important;
+}
+
+/* Hide duplicate Iso / Top / Front / Right / Fit / Split / Ortho / AO buttons in bottom strip (ViewCube + Display popover own them!) */
+.studio.ia-3panel .corner-right-strip .card.views > button:not(:first-child):not(:last-child) {
+  display: none !important;
+}
+
+.studio.ia-3panel .corner-right-strip button {
+  height: 22px !important;
+  min-height: 22px !important;
+  padding: 0 7px !important;
+  border-radius: 5px !important;
+  font-size: 11px !important;
+  color: var(--studio-ink-muted) !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.studio.ia-3panel .corner-right-strip button:hover {
+  background: var(--studio-surface-hover) !important;
+  color: var(--studio-ink) !important;
+}
+
+/* Position bottom-left thin RGB 3-axis triad cleanly in the open lower-left canvas corner (just like Mockups #4, #8, #9, #10, #11, #17) */
+.studio.ia-3panel .viewport svg g.vp-axis-triad,
+.studio.ia-3panel .viewport svg g:has(> line[stroke='#e5534b'][stroke-width='2.5']),
+.studio.ia-3panel .viewport svg g:has(> line[stroke='#57b26b'][stroke-width='2.5']),
+.studio.ia-3panel .viewport svg g:has(> line[stroke='#4f8ff7'][stroke-width='2.5']) {
+  transform: translate(16px, -34px) !important;
+}
+
+/* Higher-specificity guard so 3D Move/Rotate/Scale & Command gizmo groups NEVER inherit the triad translate */
+.studio.ia-3panel .viewport svg.vp-overlay g.gizmo-arrow,
+.studio.ia-3panel .viewport svg.vp-overlay g.gizmo-handle,
+.studio.ia-3panel .viewport svg.vp-overlay g.gizmo-arc,
+.studio.ia-3panel .viewport svg.vp-overlay g.gizmo-scale {
+  transform: none !important;
+}
+
+.studio.ia-3panel .topbar [data-design-health-pill]:not([data-design-health-tone='warn']):not([data-design-health-tone='danger']) {
+  display: none !important;
+}
+
+/* Clean Topbar Document Tab Strip: no duplicate .doc-tab, no ugly scrollbar thumb, no reorder clutter */
+.studio.ia-3panel .topbar:has(#studio-topbar-doctabs-slot:not(:empty)) > .doc-tab {
+  display: none !important;
+}
+
+.studio.ia-3panel .topbar-doctabs-slot {
+  max-width: min(440px, 38vw) !important;
+}
+
+.studio.ia-3panel .document-tab-strip,
+.studio.ia-3panel .document-tab-strip > div {
+  scrollbar-width: none !important;
+}
+
+.studio.ia-3panel .document-tab-strip::-webkit-scrollbar,
+.studio.ia-3panel .document-tab-strip > div::-webkit-scrollbar {
+  display: none !important;
+}
+
+/* Move '+' button AFTER tabs and hide 4-button reorder/duplicate/delete bar inside topbar tab strip */
+.studio.ia-3panel .topbar .document-tab-strip > div:first-child {
+  order: 2;
+}
+
+.studio.ia-3panel .topbar .document-tab-strip > div:nth-child(2) {
+  order: 1;
+}
+
+.studio.ia-3panel .topbar .document-tab-strip > div:nth-child(3),
+.studio.ia-3panel .topbar .document-tab-strip > div:nth-child(4) {
+  display: none !important;
+}
+
+/* Hide zero-issue Checks pill in topbar */
+.studio.ia-3panel .topbar .health-anchor:has(.health-pill:not(.has-issues)):not(:has([data-health-open='true'])),
+.studio.ia-3panel .topbar .health-pill.healthy {
+  display: none !important;
+}
+
+/* Push step suppress eye icon to the right edge of step rows in Browser Tree */
+.studio.ia-3panel .ol-step-row .ol-eye {
+  order: 5;
+  margin-left: auto;
+  opacity: 0.45;
+}
+
+.studio.ia-3panel .ol-step-row:hover .ol-eye,
+.studio.ia-3panel .ol-step-row .ol-eye.on {
+  opacity: 0.9;
+}
+
+/* Hide noisy green 'preview' (.status.ok) badge in 48px Inspector Header */
+.studio.ia-3panel .dock .hud-title > .status.ok {
+  display: none !important;
+}
+
+/* Keep bottom-left status strip crisp single-line without vertical text squeezing */
+.studio.ia-3panel .corner-left {
+  max-width: none !important;
+  white-space: nowrap !important;
+}
+
+.studio.ia-3panel .corner-left > [role='status']:first-child:not(:only-child) {
+  display: none !important;
+}
+
+/* Compact horizontal rhythm inside 40px Floating Pill so all 9 core tools fit cleanly at 1280px without '>' scroll overlay */
+.studio.ia-3panel .floating-pill-toolbar .ribbon-tile,
+.studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile,
+.studio.ia-3panel .floating-pill-toolbar .tool.model-command,
+.studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger {
+  padding: 0 6px !important;
+  gap: 4px !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret {
+  width: 15px !important;
+  min-width: 15px !important;
+}
+
+/* Reveal ViewCube auxiliary menu trigger smoothly on hover so the 3D canvas stays spotless at rest */
+.studio.ia-3panel .view-cube:not(:hover):not(:focus-within) > :not(svg) {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+
+/* ==========================================================================
+   8. Hybrid 2+3 Authentic Sculptural Visual Design (Mockups #02 ~ #17)
+   ========================================================================== */
+
+/* 8.1 Monochrome 1.5px Architectural Line-Art CAD Icon System (eliminate muddy #242529 dark fills!) */
+:root,
+:root[data-theme='light'],
+:root[data-theme='dark'] {
+  --icon-bg: transparent !important;
+  --icon-ac: currentColor !important;
+}
+
+.studio.ia-3panel .cad-icon {
+  stroke-width: 1.55 !important;
+}
+
+.studio.ia-3panel .cad-icon path[style*='fill'] {
+  fill: color-mix(in srgb, currentColor 7%, transparent) !important;
+}
+
+.studio.ia-3panel .cad-icon ellipse[style*='fill'] {
+  fill: color-mix(in srgb, currentColor 8%, transparent) !important;
+}
+
+.studio.ia-3panel .cad-icon .ac {
+  stroke: currentColor !important;
+}
+
+.studio.ia-3panel .cad-icon .acf {
+  fill: currentColor !important;
+  stroke: currentColor !important;
+}
+
+/* 8.2 Clean Architectural 40px Top Header Bar (Mockups #02, #05~#11, #17) */
+.studio.ia-3panel .topbar {
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
+  padding: 0 14px !important;
+  gap: 8px !important;
+  background: var(--studio-panel) !important;
+  border-bottom: 1px solid var(--studio-border-subtle) !important;
+}
+
+.studio.ia-3panel > .stage {
+  top: 40px !important;
+  height: calc(100vh - 40px) !important;
+}
+
+.studio.ia-3panel .topbar .brand {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.015em !important;
+  color: var(--studio-ink) !important;
+  gap: 6px !important;
+}
+
+.studio.ia-3panel .topbar .brand .ui-icon.accent {
+  color: var(--studio-ink) !important;
+}
+
+.topbar-crumb-prefix {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--studio-ink-muted);
+  white-space: nowrap;
+}
+
+.topbar-brand-sep {
+  width: 1px;
+  height: 15px;
+  background: var(--studio-border-subtle);
+  display: inline-block;
+}
+
+.topbar-crumb-arrow {
+  color: var(--studio-ink-disabled);
+  font-size: 13px;
+}
+
+@media (max-width: 1180px) {
+  .topbar-crumb-prefix {
+    display: none;
+  }
+}
+
+/* Clean badge-free Document Tabs in Top Header (no blue P / A / D / B toy squares!) */
+.studio.ia-3panel .topbar .doc-tab-kind-badge {
+  display: none !important;
+}
+
+.studio.ia-3panel .topbar .document-tab-strip [data-slot='button'] {
+  height: 26px !important;
+  padding: 0 9px !important;
+  border-radius: 6px !important;
+  font-size: 12px !important;
+}
+
+:root[data-theme='light'] .studio.ia-3panel .topbar .document-tab-strip [data-slot='button']:not([class*='bg-secondary']) {
+  background: transparent !important;
+  color: #64748b !important;
+}
+
+:root[data-theme='light'] .studio.ia-3panel .topbar .document-tab-strip [data-slot='button']:not([class*='bg-secondary']):hover {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+:root[data-theme='light'] .studio.ia-3panel .topbar .document-tab-strip [data-slot='button'][class*='bg-secondary'] {
+  background: #f3f6fb !important;
+  border: 1px solid #dbe3ef !important;
+  color: #0f172a !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+/* Sleek Search Input & Outlined Share / Export Buttons (no clunky 3D keycap blocks in topbar!) */
+.studio.ia-3panel .topbar [data-topbar-palette-btn='true'] {
+  min-width: 204px !important;
+  height: 29px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  background: #f3f5f8 !important;
+  border: 1px solid #e2e8f0 !important;
+  color: #64748b !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .topbar [data-topbar-palette-btn='true'] {
+  background: #171a20 !important;
+  border-color: #2e3440 !important;
+  color: #94a3b8 !important;
+}
+
+.studio.ia-3panel .topbar [data-topbar-palette-btn='true'] .kbd {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  min-width: 0 !important;
+  height: auto !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  color: var(--studio-ink-disabled) !important;
+}
+
+/* Hide noisy '핀 (0)' button when zero & giant AI keycaps in topbar */
+.studio.ia-3panel .topbar .topbar-collab-slot button:nth-child(n+2),
+.studio.ia-3panel .topbar .ai-nav-btn [data-slot='shortcut-keys'],
+.studio.ia-3panel .topbar .ai-nav-btn .kbd,
+.studio.ia-3panel .topbar .export-caret {
+  display: none !important;
+}
+
+.studio.ia-3panel .topbar .topbar-collab-slot button,
+.studio.ia-3panel .topbar .export-trigger,
+.studio.ia-3panel .topbar .ai-nav-btn {
+  height: 29px !important;
+  padding: 0 10px !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--studio-border-subtle) !important;
+  background: var(--studio-panel) !important;
+  color: var(--studio-ink-secondary) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+}
+
+/* 8.3 Sculptural 58px Top-Center Floating CAD Dock — Vertical Icon-Over-Label Tiles (Mockups #02~#11, #17) */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
+  top: 52px !important;
+  height: 58px !important;
+  min-height: 58px !important;
+  max-height: 58px !important;
+  padding: 5px 10px !important;
+  border-radius: 14px !important;
+  border: 1px solid #e2e8f0 !important;
+  background: rgba(255, 255, 255, 0.97) !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.04) !important;
+  gap: 3px !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
+  border-color: #313742 !important;
+  background: rgba(34, 38, 44, 0.96) !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.25) !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .model-command-rail,
+.studio.ia-3panel .floating-pill-toolbar .model-command-rail.ribbon-2tier,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-command-viewport,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-command-row,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-group,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-group-items,
+.studio.ia-3panel .floating-pill-toolbar .sketch-tool-palette,
+.studio.ia-3panel .floating-pill-toolbar .sketch-tool-group,
+.studio.ia-3panel .floating-pill-toolbar .sketch-tool-grid,
+.studio.ia-3panel .floating-pill-toolbar .sketch-pill-shell {
+  height: 48px !important;
+  gap: 4px !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-tile,
+.studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile,
+.studio.ia-3panel .floating-pill-toolbar .tool.model-command,
+.studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger {
+  position: relative;
+  min-width: 50px !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  max-height: 46px !important;
+  padding: 4px 7px !important;
+  border-radius: 10px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  line-height: 1.1 !important;
+  color: #334155 !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .ribbon-tile,
+:root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile,
+:root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .tool.model-command,
+:root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger {
+  color: #cbd5e1 !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-tile:hover,
+.studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile:hover,
+.studio.ia-3panel .floating-pill-toolbar .tool.model-command:hover,
+.studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger:hover {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .ribbon-tile:hover,
+:root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile:hover,
+:root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .tool.model-command:hover,
+:root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger:hover {
+  background: #2c323d !important;
+  color: #f8fafc !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-tile svg,
+.studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile svg,
+.studio.ia-3panel .floating-pill-toolbar .tool.model-command svg,
+.studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger > svg {
+  width: 20px !important;
+  height: 20px !important;
+  flex-shrink: 0;
+}
+
+/* Hide inline caret inside label & tuck split-caret cleanly into top-right corner on hover so tiles look pure like Mockups #02~#11 */
+.studio.ia-3panel .floating-pill-toolbar .ribbon-tile-caret {
+  display: none !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-tile {
+  position: relative !important;
+  height: 46px !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret {
+  position: absolute !important;
+  top: 2px !important;
+  right: 1px !important;
+  width: 14px !important;
+  min-width: 14px !important;
+  height: 14px !important;
+  min-height: 14px !important;
+  border-radius: 4px !important;
+  padding: 0 !important;
+  opacity: 0.35;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-tile:hover .ribbon-split-caret,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret[aria-expanded='true'] {
+  opacity: 0.95;
+  background: var(--studio-surface-hover) !important;
+}
+
+/* Soft Rounded-Square Active Tile State (Mockups #02 Fillet, #07 Mate, #08 Pattern, #09 Section) */
+.studio.ia-3panel .floating-pill-toolbar [data-state='on'] {
+  background: #eef4ff !important;
+  border-color: #c7d9fe !important;
+  color: #1d4ed8 !important;
+  font-weight: 600 !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar [data-state='on'] {
+  background: rgba(45, 212, 191, 0.14) !important;
+  border-color: rgba(45, 212, 191, 0.38) !important;
+  color: #2dd4bf !important;
+  font-weight: 600 !important;
+}
+
+/* Minimal Chevron Overflow Trigger '⌄' at Right Edge of Floating Dock (Mockup #04) */
+.studio.ia-3panel .floating-pill-toolbar .ribbon-tab-row {
+  height: 36px !important;
+  padding-left: 5px !important;
+  margin-left: 2px !important;
+  border-left: 1px solid var(--studio-border-subtle) !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tab[data-domain-tab='solid'] {
+  display: none !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar [data-domain-more-trigger='true'] {
+  width: 28px !important;
+  min-width: 28px !important;
+  height: 38px !important;
+  padding: 0 !important;
+  border-radius: 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar [data-domain-more-trigger='true'] .more-domain-label {
+  display: none !important;
+}
+
+/* Prominent Blue '✓ Finish Sketch' Button in Sketch Mode Dock (Mockups #05 & #11) */
+.studio.ia-3panel .floating-finish-sketch-btn {
+  height: 38px !important;
+  padding: 0 14px !important;
+  border-radius: 10px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  gap: 5px !important;
+  background: #2563eb !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25) !important;
+}
+
+/* 8.4 Airy 52px Left Vertical Floating Icon Rail (6 Core Modes, 20px Crisp Icons — Mockups #02~#11, #14) */
+.workbench-icon-rail {
+  top: 52px !important;
+  left: 12px !important;
+  padding: 8px 5px !important;
+  border-radius: 14px !important;
+  border: 1px solid #e2e8f0 !important;
+  background: #ffffff !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06), 0 2px 6px rgba(15, 23, 42, 0.03) !important;
+  gap: 8px !important;
+}
+
+:root[data-theme='dark'] .workbench-icon-rail {
+  border-color: #313742 !important;
+  background: #22262c !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.40) !important;
+}
+
+.workbench-rail-modes {
+  gap: 5px !important;
+}
+
+.workbench-icon-rail .workbench-rail-btn {
+  width: 42px !important;
+  height: 48px !important;
+  padding: 4px 2px !important;
+  border-radius: 10px !important;
+  gap: 4px !important;
+  color: #475569 !important;
+}
+
+:root[data-theme='dark'] .workbench-icon-rail .workbench-rail-btn {
+  color: #cbd5e1 !important;
+}
+
+.workbench-icon-rail .workbench-rail-btn svg {
+  width: 19px !important;
+  height: 19px !important;
+}
+
+.workbench-rail-label {
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.01em !important;
+}
+
+:root[data-theme='light'] .workbench-icon-rail .workbench-rail-btn.on,
+:root[data-theme='light'] .workbench-icon-rail .workbench-rail-btn[data-rail-active='true'] {
+  background: #eef4ff !important;
+  border-color: #c7d9fe !important;
+  color: #1d4ed8 !important;
+}
+
+:root[data-theme='dark'] .workbench-icon-rail .workbench-rail-btn.on,
+:root[data-theme='dark'] .workbench-icon-rail .workbench-rail-btn[data-rail-active='true'] {
+  background: rgba(45, 212, 191, 0.14) !important;
+  border-color: rgba(45, 212, 191, 0.36) !important;
+  color: #2dd4bf !important;
+}
+
+/* 8.5 240px Collapsible Browser Tree Card with Delicate Tree Guide Lines & Single-Bar Active Row (Mockups #02, #14) */
+.studio.ia-3panel .left-nav {
+  top: 52px !important;
+  left: 72px !important;
+  border-radius: 14px !important;
+  border: 1px solid #e2e8f0 !important;
+  background: #ffffff !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06), 0 2px 6px rgba(15, 23, 42, 0.03) !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .left-nav {
+  border-color: #313742 !important;
+  background: #22262c !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.40) !important;
+}
+
+.studio.ia-3panel .left-nav-head {
+  min-height: 42px !important;
+  padding: 0 10px 0 14px !important;
+}
+
+.left-nav-card-title {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+}
+
+/* Keep secondary Specs/Versions tab switcher ultra-quiet until header hover so Browser header looks pure like Mockups #02 & #14 */
+.studio.ia-3panel .left-nav-tabs {
+  background: transparent !important;
+  border: 0 !important;
+  opacity: 0.42;
+  transition: opacity 0.15s ease;
+}
+
+.studio.ia-3panel .left-nav-head:hover .left-nav-tabs,
+.studio.ia-3panel .left-nav[data-left-tab='specs'] .left-nav-tabs,
+.studio.ia-3panel .left-nav[data-left-tab='versions'] .left-nav-tabs {
+  opacity: 1;
+}
+
+.browser-search-wrap {
+  padding: 8px 12px !important;
+}
+
+:root[data-theme='light'] .browser-search-input {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+}
+
+:root[data-theme='dark'] .browser-search-input {
+  background: #181b20 !important;
+  border-color: #2f3642 !important;
+}
+
+/* Delicate vertical tree hierarchy connector lines (Mockup #14) */
+.browser-origin-items {
+  position: relative;
+  margin-left: 13px !important;
+  padding: 2px 0 6px 10px !important;
+  border-left: 1px solid var(--studio-border-subtle);
+}
+
+.studio.ia-3panel .model-tree-item[aria-level='2'],
+.studio.ia-3panel .model-tree-item[aria-level='3'] {
+  position: relative;
+}
+
+.studio.ia-3panel .ol-step-row {
+  margin-left: 18px !important;
+  padding-left: 8px !important;
+  border-left: 1px solid var(--studio-border-subtle) !important;
+  border-radius: 0 6px 6px 0 !important;
+}
+
+/* Fix double-border bug on selected Browser Tree row: ONLY outer .ol-row.sel draws the 2.5px left bar & soft tint! */
+.studio.ia-3panel .ol-row.sel {
+  background: #eef4ff !important;
+  box-shadow: inset 2.5px 0 0 #2563eb !important;
+  border-radius: 6px !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .ol-row.sel {
+  background: rgba(45, 212, 191, 0.13) !important;
+  box-shadow: inset 2.5px 0 0 #2dd4bf !important;
+}
+
+.studio.ia-3panel .ol-row.sel button.ol.sel,
+.studio.ia-3panel .ol-row button.ol.sel {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Subtle refined status dots in Browser Tree instead of loud oversized green circles */
+.studio.ia-3panel .tree-status-dot,
+.studio.ia-3panel .ol-step-row .status-dot {
+  width: 5px !important;
+  height: 5px !important;
+  opacity: 0.75;
+}
+
+/* 8.6 Refined 300px Right Elevated Inspector Drawer, Custom Range Slider & Switches (Mockups #02, #04, #06, #08, #15) */
+.studio.ia-3panel .dock,
+.studio.ia-3panel .dock.sheet {
+  top: 156px !important;
+  right: 16px !important;
+  max-height: calc(100vh - 200px) !important;
+  border-radius: 14px !important;
+  border: 1px solid #e2e8f0 !important;
+  background: #ffffff !important;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04) !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .dock,
+:root[data-theme='dark'] .studio.ia-3panel .dock.sheet {
+  border-color: #313742 !important;
+  background: #22262c !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.44) !important;
+}
+
+.studio.ia-3panel .dock .hud > .hud-title,
+.inspector-drawer-header {
+  padding: 0 14px !important;
+}
+
+/* Hide redundant small left icon in Active Edit header so title aligns cleanly with form left edge like Mockups #02, #06, #08, #15 */
+.studio.ia-3panel .dock .hud > .hud-title > .ui-icon:first-child,
+.studio.ia-3panel .dock .hud > .hud-title > .cad-icon:first-child {
+  display: none !important;
+}
+
+.inspector-drawer-title {
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+}
+
+.hud-body,
+.inspector-drawer-body {
+  padding: 14px !important;
+  gap: 10px !important;
+}
+
+/* Crisp 2-Column Horizontal Label + Control Grid with word-break: keep-all (zero awkward Korean mid-word wrapping!) */
+.studio.ia-3panel .dock .field {
+  display: grid !important;
+  grid-template-columns: 92px minmax(0, 1fr) !important;
+  align-items: center !important;
+  column-gap: 10px !important;
+  row-gap: 4px !important;
+}
+
+.studio.ia-3panel .dock .field > span:first-child {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 1.3 !important;
+  color: #475569 !important;
+  word-break: keep-all !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .dock .field > span:first-child {
+  color: #cbd5e1 !important;
+}
+
+:root[data-theme='light'] .studio.ia-3panel .dock .hud-field-ctrl,
+:root[data-theme='light'] .studio.ia-3panel .dock [data-slot='select-trigger'],
+:root[data-theme='light'] .studio.ia-3panel .dock input:not([type='range']):not([type='checkbox']):not([type='file']) {
+  height: 33px !important;
+  min-height: 33px !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  border: 1px solid #dce3ed !important;
+  color: #0f172a !important;
+  font-size: 12.5px !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02) !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .dock .hud-field-ctrl,
+:root[data-theme='dark'] .studio.ia-3panel .dock [data-slot='select-trigger'],
+:root[data-theme='dark'] .studio.ia-3panel .dock input:not([type='range']):not([type='checkbox']):not([type='file']) {
+  height: 33px !important;
+  min-height: 33px !important;
+  border-radius: 8px !important;
+  background: #181b20 !important;
+  border: 1px solid #323844 !important;
+  color: #f8fafc !important;
+  font-size: 12.5px !important;
+}
+
+/* Custom Range Slider Track & Ringed White Circular Thumb (Mockup #15) */
+.studio-range-slider {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  height: 5px !important;
+  border-radius: 999px !important;
+  background: #e2e8f0 !important;
+}
+
+:root[data-theme='dark'] .studio-range-slider {
+  background: #343b47 !important;
+}
+
+.studio-range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  width: 15px !important;
+  height: 15px !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  border: 2.5px solid #2563eb !important;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22) !important;
+  cursor: pointer;
+}
+
+:root[data-theme='dark'] .studio-range-slider::-webkit-slider-thumb {
+  border-color: #2dd4bf !important;
+}
+
+/* Dark-mode Toggle Switch Checked State in #2DD4BF Cyan-Teal (Mockup #15 Section 03) */
+:root[data-theme='dark'] .studio-switch.is-checked {
+  background: #2dd4bf !important;
+}
+
+:root[data-theme='dark'] .studio-switch.is-checked .studio-switch-thumb {
+  background: #0f172a !important;
+}
+
+/* Inspector Footer Buttons (Cancel + Apply — Mockups #02, #04, #06, #08, #15) */
+.studio.ia-3panel .dock .hud > .hud-actions,
+.inspector-drawer-footer {
+  padding: 0 14px !important;
+  gap: 8px !important;
+}
+
+.studio.ia-3panel .dock .hud-actions button,
+.inspector-drawer-footer button {
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 16px !important;
+  border-radius: 8px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+}
+
+/* 8.7 Connected Horizontal Node-Stepper Bottom Parametric History Timeline Pill (Mockups #02, #05~#11, #16, #17) */
+.studio.ia-3panel .history {
+  bottom: 28px !important;
+  height: 54px !important;
+  min-height: 54px !important;
+  padding: 4px 14px !important;
+  border-radius: 16px !important;
+  border: 1px solid #e2e8f0 !important;
+  background: rgba(255, 255, 255, 0.97) !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.04) !important;
+  gap: 0 !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .history {
+  border-color: #313742 !important;
+  background: rgba(34, 38, 44, 0.96) !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42) !important;
+}
+
+.history-playback-controls {
+  padding-right: 10px !important;
+  margin-right: 8px !important;
+  height: 30px;
+}
+
+.studio.ia-3panel .history .hs {
+  position: relative !important;
+  min-width: 72px !important;
+  height: 44px !important;
+  padding: 2px 10px !important;
+  border-radius: 10px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  display: inline-flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+}
+
+/* Continuous 2px horizontal connecting line across adjacent timeline nodes! */
+.studio.ia-3panel .history .hs::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #cbd5e1;
+  z-index: 0;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .history .hs::before {
+  background: #3a4250;
+}
+
+.studio.ia-3panel .history .hs:first-of-type::before {
+  left: 50%;
+}
+
+.studio.ia-3panel .history .hs:last-of-type::before {
+  right: 50%;
+}
+
+.studio.ia-3panel .history .hs:only-of-type::before {
+  display: none;
+}
+
+/* Active blue/cyan progress tint along timeline up to current feature */
+.studio.ia-3panel .history .hs:not(.rolled)::before {
+  background: #93c5fd;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .history .hs:not(.rolled)::before {
+  background: rgba(45, 212, 191, 0.45);
+}
+
+.hs-node-badge {
+  position: relative;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--studio-panel);
+  border: 1.5px solid #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--studio-ink-secondary);
+}
+
+:root[data-theme='dark'] .hs-node-badge {
+  border-color: #475163;
+}
+
+.hs-node-badge svg {
+  width: 13px !important;
+  height: 13px !important;
+}
+
+/* Highlight latest active step or editing step with signature bullseye ring (Mockups #02, #06, #16) */
+.studio.ia-3panel .history .hs:last-of-type:not(.rolled) .hs-node-badge,
+.studio.ia-3panel .history .hs.edit .hs-node-badge,
+.studio.ia-3panel .history .hs.picked .hs-node-badge {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .history .hs:last-of-type:not(.rolled) .hs-node-badge,
+:root[data-theme='dark'] .studio.ia-3panel .history .hs.edit .hs-node-badge,
+:root[data-theme='dark'] .studio.ia-3panel .history .hs.picked .hs-node-badge {
+  border-color: #2dd4bf;
+  background: #173332;
+  color: #2dd4bf;
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.16);
+}
+
+.hs-node-badge.is-warn {
+  border-color: #f59e0b !important;
+}
+
+.hs-node-badge.is-failed {
+  border-color: #ef4444 !important;
+}
+
+.studio.ia-3panel .history .hs .hs-label {
+  position: relative;
+  z-index: 1;
+  font-size: 10.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.1 !important;
+  color: var(--studio-ink-secondary) !important;
+  white-space: nowrap;
+}
+
+.studio.ia-3panel .history .hs:last-of-type:not(.rolled) .hs-label,
+.studio.ia-3panel .history .hs.edit .hs-label {
+  color: var(--studio-ink) !important;
+  font-weight: 600 !important;
+}
+
+.studio.ia-3panel .history .marker {
+  margin-left: 4px;
+  height: 30px !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .history .marker {
+  background: #2dd4bf !important;
+  box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.2) !important;
+}
+
+/* 8.8 Architectural Silver-White / Anodized Slate ViewCube, Compact Canvas Value Pill & Clean Status Line (Mockups #02, #04, #06) */
+:root[data-theme='light'] .studio.ia-3panel .view-cube .vc-part {
+  fill: color-mix(in srgb, #ffffff calc(var(--shade) * 100%), #cfd8e4) !important;
+  stroke: #64748b !important;
+  stroke-width: 0.75 !important;
+  opacity: 0.97 !important;
+}
+
+:root[data-theme='light'] .studio.ia-3panel .view-cube .vc-part:not(.face) {
+  fill: color-mix(in srgb, #eef2f7 calc(var(--shade) * 100%), #cbd5e1) !important;
+}
+
+:root[data-theme='light'] .studio.ia-3panel .view-cube .vc-part.hot {
+  fill: #dbeafe !important;
+  stroke: #2563eb !important;
+}
+
+:root[data-theme='light'] .studio.ia-3panel .view-cube .vc-label {
+  fill: #334155 !important;
+  font-weight: 700 !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .view-cube .vc-part {
+  fill: color-mix(in srgb, #3b4250 calc(var(--shade) * 100%), #1a1d22) !important;
+  stroke: #64748b !important;
+  stroke-width: 0.75 !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .view-cube .vc-part.hot {
+  fill: rgba(45, 212, 191, 0.35) !important;
+  stroke: #2dd4bf !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .view-cube .vc-label {
+  fill: #e2e8f0 !important;
+  font-weight: 700 !important;
+}
+
+/* Compact Single-Line Floating Value Pill on 3D Canvas (Mockup #06 'R 4.50 mm') */
+.studio.ia-3panel .handle-value[data-gizmo-inline-input='true'] {
+  width: auto !important;
+  min-width: 136px !important;
+  padding: 5px 10px !important;
+  border-radius: 9px !important;
+  border: 1px solid var(--studio-border-subtle) !important;
+  background: var(--studio-panel) !important;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.10) !important;
+}
+
+.studio.ia-3panel .handle-value[data-gizmo-inline-input='true']:not(:focus-within) > span:last-child {
+  display: none !important;
+}
+
+/* Borderless Whisper-Clean Bottom Metadata Strip (Mockups #04 & #06) */
+.studio.ia-3panel .corner-left button {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  height: 20px !important;
+  padding: 0 4px !important;
+  font-size: 11px !important;
+  color: var(--studio-ink-muted) !important;
+}
+
+
+/* 8.9 High-Specificity Floating Dock Labels, Active .on Tile, Single-Line Value Pill & Sketch Cleanliness */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
+  height: 60px !important;
+  min-height: 60px !important;
+  max-height: 60px !important;
+  padding: 5px 10px !important;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .model-command-rail,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .model-command-rail.ribbon-2tier,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-row,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-group,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-group-items,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-palette,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-group,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-grid,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-pill-shell {
+  height: 50px !important;
+  overflow-y: visible !important;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-command,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger {
+  min-width: 52px !important;
+  height: 50px !important;
+  min-height: 50px !important;
+  max-height: 50px !important;
+  padding: 4px 7px !important;
+  gap: 3px !important;
+  overflow: visible !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile .cad-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile .ui-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile .cad-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile .ui-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-command .cad-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-command .ui-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger > .cad-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger > .ui-icon {
+  width: 19px !important;
+  height: 19px !important;
+  min-width: 19px !important;
+  min-height: 19px !important;
+  flex: none !important;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool .tool-btn-label,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-command > span:not(.ribbon-prereq-badge) {
+  display: block !important;
+  font-size: 10.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.2 !important;
+  letter-spacing: -0.01em !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+  max-width: none !important;
+}
+
+/* Soft Rounded-Square Active Tile State (.tool.on & [aria-pressed='true']) matching Mockups #02, #04, #06, #08, #09 */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.on,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool[aria-pressed='true'] {
+  background: #eef4ff !important;
+  border: 1px solid #c7d9fe !important;
+  color: #1d4ed8 !important;
+  box-shadow: none !important;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.on .tool-btn-label,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool[aria-pressed='true'] .tool-btn-label {
+  font-weight: 600 !important;
+  color: #1d4ed8 !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.on,
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool[aria-pressed='true'] {
+  background: rgba(45, 212, 191, 0.15) !important;
+  border: 1px solid rgba(45, 212, 191, 0.40) !important;
+  color: #2dd4bf !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.on .tool-btn-label,
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool[aria-pressed='true'] .tool-btn-label {
+  font-weight: 600 !important;
+  color: #2dd4bf !important;
+}
+
+/* Quiet borderless shortcut hint inside Topbar Search Input (targets [data-slot='kbd']) & keep brand visible during Sketch */
+.studio.ia-3panel .topbar [data-topbar-palette-btn='true'] [data-slot='kbd'] {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  min-width: 0 !important;
+  height: auto !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  color: var(--studio-ink-disabled) !important;
+}
+
+.studio.ia-3panel .topbar.is-sketching .brand {
+  display: inline-flex !important;
+}
+
+/* Keep 2D Sketch floating guidance pill cleanly above the 54px History Timeline */
+.studio.ia-3panel.sketching-ui3 .viewport [role='status'],
+.studio.ia-3panel.sketching-ui3 .sk-hint {
+  bottom: 92px !important;
+}
+
+/* Always keep on-canvas gizmo value box a sleek single-line pill ('반지름 [ 2 ] mm' like Mockup #06 'R 4.50 mm') */
+.studio.ia-3panel .handle-value[data-gizmo-inline-input='true'] > span:last-child {
+  display: none !important;
+}
+
+/* Keep read-only metric rows in Inspector (e.g. '선택한 네이티브 모서리 16') crisp single-line flex rows */
+.studio.ia-3panel .dock .field[role='group'] {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+
+.studio.ia-3panel .dock .field[role='group'] > span:first-child {
+  white-space: nowrap !important;
+}
+
+/* Lift 2D Sketch contextual hint bar cleanly above 54px History Timeline */
+.studio.ia-3panel.sketching-ui3 [data-sketch-context-hint],
+.studio.ia-3panel.sketching-ui3 .viewport div[class*='bottom-'][class*='-translate-x-1/2'] {
+  bottom: 90px !important;
+}
+
+/* ==========================================================================
+   9. Hybrid 2+3 Precision Component & Iconography Overhaul (Mockups #02~#17)
+   ========================================================================== */
+
+/* 9.1 1.1px Fine Architectural Geometric Line-Art Icons & Uniform Dock Slate Ink */
+.studio.ia-3panel .cad-icon {
+  stroke-width: 1.1 !important;
+}
+
+.studio.ia-3panel .cad-icon.sm {
+  stroke-width: 1.2 !important;
+}
+
+.studio.ia-3panel .ui-icon {
+  stroke-width: 1.1 !important;
+}
+
+.studio.ia-3panel .ui-icon.sm {
+  stroke-width: 1.2 !important;
+}
+
+/* Pure line-art CAD glyphs without muddy semi-transparent polygon fills */
+.studio.ia-3panel .cad-icon path[style*='fill'],
+.studio.ia-3panel .cad-icon ellipse[style*='fill'],
+.studio.ia-3panel .cad-icon rect[style*='fill'] {
+  fill: none !important;
+}
+
+/* Uniform crisp ink across ALL Floating Dock tools (.tool.off uses class 'off', and Extrude sets aria-disabled via focusHelp) */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.off:not(:disabled),
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile.off:not(:disabled),
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger.off:not(:disabled) {
+  opacity: 1 !important;
+  color: #334155 !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.off:not(:disabled),
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile.off:not(:disabled),
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger.off:not(:disabled) {
+  opacity: 1 !important;
+  color: #cbd5e1 !important;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.off:not(:disabled) .cad-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.off:not(:disabled) .ui-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.off:not(:disabled) .tool-btn-label,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile.off:not(:disabled) .cad-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile.off:not(:disabled) .ui-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile.off:not(:disabled) .tool-btn-label {
+  opacity: 1 !important;
+  color: inherit !important;
+}
+
+/* Eliminate stray floating 'v' split-carets hovering beside icons at rest (reveal only on tile hover/open) */
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  top: 2px !important;
+  right: 1px !important;
+  width: 13px !important;
+  min-width: 13px !important;
+  height: 13px !important;
+  min-height: 13px !important;
+  transition: opacity 120ms ease !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-tile:hover .ribbon-split-caret,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-tile:focus-within .ribbon-split-caret,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret[aria-expanded='true'] {
+  opacity: 0.82 !important;
+  pointer-events: auto !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-prereq-badge {
+  display: none !important;
+}
+
+/* 9.2 Stage Stacking Context Release & Non-Overlapping Display Popover Beside Right Drawer */
+.studio.ia-3panel > .stage {
+  z-index: auto !important;
+}
+
+.studio.ia-3panel .stage > .viewport {
+  z-index: 0 !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar {
+  z-index: 18 !important;
+}
+
+.studio.ia-3panel .history {
+  z-index: 15 !important;
+}
+
+.studio.ia-3panel .view-cube,
+.studio.ia-3panel .corner-left,
+.studio.ia-3panel .corner-right {
+  z-index: 14 !important;
+}
+
+.studio.ia-3panel .corner-right:has(.previews),
+.studio.ia-3panel .corner-right:has(.select-menu) {
+  z-index: 54 !important;
+}
+
+.studio.ia-3panel .corner-right .previews,
+.studio.ia-3panel .corner-right .select-menu {
+  position: fixed !important;
+  bottom: 88px !important;
+  right: max(16px, min(calc(var(--inspector-open-w, 16px) + 10px), calc(100vw - 344px))) !important;
+  z-index: 54 !important;
+  max-height: calc(100vh - 148px) !important;
+}
+
+.studio.ia-3panel .views.display.display-popover {
+  width: 316px !important;
+  max-width: calc(100vw - 32px) !important;
+  max-height: calc(100vh - 152px) !important;
+  border-radius: 14px !important;
+  border: 1px solid #e2e8f0 !important;
+  background: #ffffff !important;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.13), 0 3px 10px rgba(15, 23, 42, 0.06) !important;
+  padding: 10px 12px !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .views.display.display-popover {
+  border-color: #313742 !important;
+  background: #22262c !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.50), 0 4px 12px rgba(0, 0, 0, 0.30) !important;
+}
+
+.studio.ia-3panel .views .display-popover-tab.active,
+.studio.ia-3panel .views .display-popover-tab.active:hover {
+  background: var(--studio-surface-active) !important;
+  color: var(--studio-ink) !important;
+  border-color: transparent !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+}
+
+/* 9.3 Flat Cohesive Right Properties Inspector (Mockup #15 — Zero Nested Card-in-Card Borders!) */
+.studio.ia-3panel .dock .right-col:not([data-inspector-surface='command-hud']):not([data-inspector-surface='assembly-cut']) {
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+.studio.ia-3panel .dock .right-col > .card.props,
+.studio.ia-3panel .dock .card.props {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  padding: 12px 14px !important;
+  margin: 0 !important;
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+}
+
+/* Pick-Target Chip Selector (Mockup #15 Section 02) */
+.pick-target-chip {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+  color: #0284c7;
+}
+
+:root[data-theme='dark'] .pick-target-chip {
+  background: rgba(45, 212, 191, 0.11);
+  border-color: rgba(45, 212, 191, 0.30);
+  color: #2dd4bf;
+}
+
+/* Context Quick-Action Tiles (Sketch / Extrude / Hole / Shell) */
+.insp-context-action-btn {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #334155;
+}
+
+.insp-context-action-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.insp-context-action-btn.is-primary {
+  background: #eef4ff;
+  border-color: #c7d9fe;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.insp-context-action-btn.is-primary:hover:not(:disabled) {
+  background: #e0ebff;
+  border-color: #93c5fd;
+}
+
+:root[data-theme='dark'] .insp-context-action-btn {
+  background: #1a1e25;
+  border-color: #2f3642;
+  color: #cbd5e1;
+}
+
+:root[data-theme='dark'] .insp-context-action-btn:hover:not(:disabled) {
+  background: #262b35;
+  border-color: #3e4756;
+  color: #f8fafc;
+}
+
+:root[data-theme='dark'] .insp-context-action-btn.is-primary {
+  background: rgba(45, 212, 191, 0.13);
+  border-color: rgba(45, 212, 191, 0.36);
+  color: #2dd4bf;
+}
+
+/* Clean Proportional Tabular Key-Value Rows inside Properties (eliminate giant Courier monospace!) */
+.studio.ia-3panel .dock .card.props .kv {
+  min-height: 24px !important;
+  padding: 2px 0 !important;
+  font-size: 12px !important;
+  color: var(--studio-ink-muted) !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.studio.ia-3panel .dock .card.props .kv > b {
+  font-family: var(--sans) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--studio-ink) !important;
+  letter-spacing: -0.005em !important;
+}
+
+/* Compact Refined Colour Swatches */
+.studio.ia-3panel .dock .card.props .kv-swatch-row {
+  align-items: flex-start !important;
+  padding-top: 4px !important;
+}
+
+.studio.ia-3panel .dock .card.props .swatches {
+  gap: 4px !important;
+  max-width: 172px !important;
+}
+
+.studio.ia-3panel .dock .card.props .swatch {
+  width: 14px !important;
+  height: 14px !important;
+  border-radius: 4px !important;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.14) !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .dock .card.props .swatch {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18) !important;
+}
+
+.studio.ia-3panel .dock .card.props .swatch.on {
+  outline: 1.75px solid var(--studio-accent) !important;
+  outline-offset: 1.5px !important;
+}
+
+/* 9.4 Tight ("쫀쫀한") 240px Left Browser Tree & Mockup #14 Single-Pill Active Row Highlight */
+.studio.ia-3panel .left-nav-head {
+  height: 36px !important;
+  min-height: 36px !important;
+  max-height: 36px !important;
+  padding: 0 8px 0 12px !important;
+  border-bottom: 1px solid var(--studio-border-subtle) !important;
+  gap: 4px !important;
+}
+
+.studio.ia-3panel .left-nav-card-title {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.01em !important;
+  color: var(--studio-ink) !important;
+  margin-right: auto !important;
+}
+
+.studio.ia-3panel .left-nav-tabs {
+  padding: 0 !important;
+  gap: 1px !important;
+}
+
+.studio.ia-3panel .left-nav-tabs .left-nav-tab {
+  width: 22px !important;
+  min-width: 22px !important;
+  height: 22px !important;
+  padding: 0 !important;
+  border-radius: 5px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.studio.ia-3panel .left-nav[data-left-tab='tree'] .left-nav-tabs .left-nav-tab:first-child {
+  display: none !important;
+}
+
+.workbench-icon-rail {
+  padding: 8px 3px !important;
+}
+
+.workbench-icon-rail .workbench-rail-btn {
+  width: 46px !important;
+  padding: 4px 1px !important;
+}
+
+.workbench-rail-label {
+  font-size: 9.5px !important;
+  letter-spacing: -0.02em !important;
+  max-width: 45px !important;
+}
+
+.studio.ia-3panel .browser-search-wrap {
+  padding: 6px 8px 3px !important;
+  border-bottom: 0 !important;
+}
+
+.studio.ia-3panel .browser-search-input {
+  height: 28px !important;
+  min-height: 28px !important;
+  border-radius: 6px !important;
+  font-size: 12px !important;
+}
+
+.studio.ia-3panel .browser-search-input input {
+  height: 26px !important;
+  font-size: 12px !important;
+}
+
+/* Remove horizontal divider chopping Origin from Bodies; keep tight 4px folder rhythm (Mockup #14) */
+.studio.ia-3panel .browser-origin-group {
+  padding: 2px 6px 2px !important;
+  border-bottom: 0 !important;
+}
+
+.studio.ia-3panel .browser-folder-header,
+.studio.ia-3panel .browser-section-toggle {
+  height: 25px !important;
+  min-height: 25px !important;
+  padding: 0 6px !important;
+  border-radius: 5px !important;
+  gap: 5px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--studio-ink) !important;
+}
+
+/* Reset .ol-head inside TreeFolderHeader so it flows inline without uppercase/margins */
+.studio.ia-3panel .browser-folder-header .ol-head,
+.studio.ia-3panel .model-tree-item .browser-folder-header .ol-head {
+  margin: 0 !important;
+  padding: 0 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.005em !important;
+  text-transform: none !important;
+  color: inherit !important;
+  display: inline !important;
+}
+
+.studio.ia-3panel .model-tree-item[data-tree-kind='head'] {
+  padding: 3px 6px 1px !important;
+}
+
+/* Delicate 1px vertical hierarchy connector lines & tight 25px rows (Mockup #14) */
+.studio.ia-3panel .browser-origin-items {
+  margin-left: 11px !important;
+  padding: 1px 0 2px 8px !important;
+  border-left: 1px solid var(--studio-border-subtle) !important;
+  gap: 1px !important;
+}
+
+.studio.ia-3panel .browser-origin-row {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 6px !important;
+  border-radius: 5px !important;
+  gap: 6px !important;
+  font-size: 12px !important;
+  cursor: pointer;
+}
+
+.studio.ia-3panel .browser-origin-row.is-hidden {
+  opacity: 0.56;
+}
+
+.studio.ia-3panel .browser-origin-plane-icon {
+  width: 13.5px !important;
+  height: 13.5px !important;
+  color: var(--studio-ink-muted);
+}
+
+.studio.ia-3panel .browser-origin-eye {
+  width: 13.5px !important;
+  height: 13.5px !important;
+  opacity: 0.48;
+}
+
+.studio.ia-3panel .browser-origin-row:hover .browser-origin-eye {
+  opacity: 0.85;
+}
+
+/* ModelTree rows: tight 1px vertical spacing, indented cleanly under folder guide line */
+.studio.ia-3panel [role='tree'] {
+  padding-bottom: 6px !important;
+}
+
+.studio.ia-3panel .model-tree-item:not([data-tree-kind='head']) {
+  padding: 0.5px 6px !important;
+}
+
+/* Unified Single-Pill Tree Row (.ol-row) — NO separate inner button.ol border/hover/selection box! */
+.studio.ia-3panel .ol-row {
+  position: relative !important;
+  margin-left: 11px !important;
+  padding: 0 5px 0 7px !important;
+  height: 25px !important;
+  min-height: 25px !important;
+  max-height: 25px !important;
+  border-radius: 5px !important;
+  border-left: 1px solid var(--studio-border-subtle) !important;
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+  gap: 4px !important;
+  transition: background-color 100ms ease, color 100ms ease !important;
+}
+
+.studio.ia-3panel .ol-row.ol-step-row {
+  margin-left: 23px !important;
+  padding-left: 7px !important;
+}
+
+/* Neutralize inner button.ol completely so the entire .ol-row acts as one cohesive TreeRow */
+.studio.ia-3panel .ol-row button.ol,
+.studio.ia-3panel .ol-row button.ol:hover,
+.studio.ia-3panel .ol-row button.ol.sel,
+.studio.ia-3panel .ol-row.sel button.ol,
+.studio.ia-3panel .ol-row.sel button.ol.sel {
+  height: 25px !important;
+  min-height: 25px !important;
+  padding: 0 2px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit !important;
+  font-weight: inherit !important;
+  font-size: 12px !important;
+  gap: 5px !important;
+}
+
+/* Caret slot: thin 13px chevron when expandable, or 4px subtle leaf node dot when disabled (Mockup #14) */
+.studio.ia-3panel .ol-row .ol-caret {
+  width: 14px !important;
+  height: 25px !important;
+  visibility: visible !important;
+  color: var(--studio-ink-muted) !important;
+  position: relative;
+}
+
+.studio.ia-3panel .ol-row .ol-caret svg {
+  width: 12.5px !important;
+  height: 12.5px !important;
+}
+
+.studio.ia-3panel .ol-row .ol-caret:disabled {
+  cursor: default !important;
+  pointer-events: none !important;
+}
+
+.studio.ia-3panel .ol-row .ol-caret:disabled svg {
+  display: none !important;
+}
+
+.studio.ia-3panel .ol-row .ol-caret:disabled::after,
+.studio.ia-3panel .ol-row .tree-leaf-dot {
+  content: '';
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--studio-border-strong);
+  flex-shrink: 0;
+}
+
+.studio.ia-3panel .ol-row .tree-leaf-dot {
+  margin: 0 4px;
+}
+
+/* Compact 14px icons & right-side eye toggle inside Tree Row */
+.studio.ia-3panel .ol-row button.ol svg,
+.studio.ia-3panel .ol-row .ol-body-cube {
+  width: 14px !important;
+  height: 14px !important;
+  flex-shrink: 0;
+  color: var(--studio-ink-muted);
+}
+
+.studio.ia-3panel .ol-row .ol-eye,
+.studio.ia-3panel .ol-row .ol-del {
+  width: 20px !important;
+  min-width: 20px !important;
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 0 !important;
+  border-radius: 4px !important;
+}
+
+.studio.ia-3panel .ol-row .ol-eye svg,
+.studio.ia-3panel .ol-row .ol-del svg {
+  width: 13.5px !important;
+  height: 13.5px !important;
+}
+
+.studio.ia-3panel .ol-row .ol-eye-vis {
+  opacity: 0.48;
+}
+
+.studio.ia-3panel .ol-row:hover .ol-eye-vis,
+.studio.ia-3panel .ol-row.sel .ol-eye-vis {
+  opacity: 0.86;
+}
+
+/* Seamless Full-Row Hover State */
+.studio.ia-3panel .ol-row:hover:not(.sel) {
+  background: #f1f5f9 !important;
+  border-radius: 5px !important;
+  color: #0f172a !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .ol-row:hover:not(.sel) {
+  background: #2a2f38 !important;
+  color: #f8fafc !important;
+}
+
+/* Mockup #14 Signature Active Row Highlight:
+   Full-row rounded fill (#EFF6FF light / teal-tint dark) + crisp 2px vertical left accent bar */
+.studio.ia-3panel .ol-row.sel {
+  background: #eff6ff !important;
+  border-left-color: transparent !important;
+  border-radius: 5px !important;
+  box-shadow: none !important;
+  color: #1e3a8a !important;
+  font-weight: 600 !important;
+}
+
+.studio.ia-3panel .ol-row.sel::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  border-radius: 999px;
+  background: #2563eb;
+}
+
+.studio.ia-3panel .ol-row.sel button.ol svg,
+.studio.ia-3panel .ol-row.sel .ol-body-cube {
+  color: #2563eb !important;
+}
+
+.studio.ia-3panel .ol-row.sel .ol-caret:disabled::after,
+.studio.ia-3panel .ol-row.sel .tree-leaf-dot {
+  background: #2563eb !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .ol-row.sel {
+  background: rgba(45, 212, 191, 0.13) !important;
+  border-left-color: transparent !important;
+  box-shadow: none !important;
+  color: #f8fafc !important;
+  font-weight: 600 !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .ol-row.sel::before {
+  background: #2dd4bf;
+  box-shadow: 0 0 6px rgba(45, 212, 191, 0.45);
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .ol-row.sel button.ol svg,
+:root[data-theme='dark'] .studio.ia-3panel .ol-row.sel .ol-body-cube {
+  color: #2dd4bf !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .ol-row.sel .ol-caret:disabled::after,
+:root[data-theme='dark'] .studio.ia-3panel .ol-row.sel .tree-leaf-dot {
+  background: #2dd4bf !important;
+}
+
+/* Remove any stray horizontal border between search bar and Origin folder, and neutralize loud green dot on healthy step rows */
+.studio.ia-3panel .browser-origin-group {
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+}
+
+.studio.ia-3panel .left-tree-panel > .browser-search-wrap {
+  border: 0 !important;
+}
+
+.studio.ia-3panel .ol-step-row .tree-status-dot.tree-status-ok {
+  width: 4px !important;
+  height: 4px !important;
+  background: var(--studio-border-strong) !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+}
+
+/* Position Smart Direct Manipulation pill centered cleanly below Top Floating CAD Dock (zero clipping behind Browser Tree!) */
+.studio.ia-3panel .smart-direct-pill[data-smart-direct-pill] {
+  position: fixed !important;
+  top: 118px !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  z-index: 17 !important;
+}
+
+
+/* ==========================================================================
+   9. @barocss/studio-ui Spec-Sheet Alignment (Mockups #05, #12, #15)
+   ========================================================================== */
+
+/* 9.1 Center Top 3D & 2D Sketch Floating Pills cleanly in the open canvas corridor between Left Chrome & ViewCube */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
+  left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2) !important;
+  transform: translateX(-50%) !important;
+  max-width: max(260px, calc(100vw - var(--left-floating-end, 324px) - 128px)) !important;
+}
+
+.studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true'] {
+  position: fixed !important;
+  top: 48px !important;
+  bottom: auto !important;
+  left: var(--left-floating-end, 324px) !important;
+  right: 124px !important;
+  margin-inline: auto !important;
+  transform: none !important;
+  width: max-content !important;
+  max-width: max(260px, calc(100vw - var(--left-floating-end, 324px) - 128px)) !important;
+  z-index: 28 !important;
+  overflow: visible !important;
+}
+
+.studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true'] > .sketch-tool-dock {
+  max-width: 100% !important;
+}
+
+@media (max-width: 1220px) {
+  .studio.ia-3panel .viewport .sketch-tool-dock .studio-pill-tool,
+  .studio.ia-3panel .viewport .sketch-tool-dock .studio-pill-tool-split > button:first-child {
+    min-width: 44px !important;
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+  }
+}
+
+/* Keep domain tabs in DOM for keyboard/SSR tests while the floating pill uses `← Solid` + `⌄` domain switcher */
+.studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tab:not([data-domain-more-trigger='true']) {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* 9.2 Retire redundant passive floating `[ Face  icon icon ... ]` strip while keeping compact
+   Smart Edge `[ Fillet | Chamfer ]` & Smart Face `[ Extrude | Offset ]` mode-switcher pills visible */
+.studio.ia-3panel .ctx-chips-fade {
+  display: none !important;
+}
+
+.studio.ia-3panel .smart-direct-pill[data-smart-direct-pill] {
+  display: none !important;
+}
+
+.studio.ia-3panel .smart-direct-pill[data-smart-direct-pill][data-has-mode-toggle='true']:not([data-inactive='true']) {
+  display: inline-flex !important;
+  position: fixed !important;
+  top: 96px !important;
+  left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2) !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  z-index: 18 !important;
+  padding: 3px 8px !important;
+}
+
+.studio.ia-3panel .smart-direct-pill[data-smart-direct-pill][data-has-mode-toggle='true'] .smart-direct-pill-hint {
+  display: none !important;
+}
+
+.studio.ia-3panel:has(.smart-direct-pill[data-has-mode-toggle='true']:not([data-inactive='true'])) .toast-stack {
+  top: 134px !important;
+}
+
+/* 9.3 Clean Integrated Split Dropdown Chevrons on 3D Floating Pill (Zero floating mid-air `v` over icons!) */
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-group.ribbon-split-tile {
+  position: relative !important;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: stretch !important;
+  border-radius: 10px !important;
+  gap: 0 !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:hover {
+  background: #f1f5f9 !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:hover {
+  background: rgba(148, 163, 184, 0.12) !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool {
+  border-top-right-radius: 4px !important;
+  border-bottom-right-radius: 4px !important;
+  padding-right: 4px !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret {
+  position: static !important;
+  display: inline-flex !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+  width: 14px !important;
+  min-width: 14px !important;
+  height: auto !important;
+  min-height: 44px !important;
+  padding: 0 2px 7px 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 10px 10px 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit !important;
+  opacity: 0.62 !important;
+  cursor: pointer !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret:hover,
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret[aria-expanded='true'] {
+  opacity: 1 !important;
+  background: rgba(15, 23, 42, 0.05) !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret:hover,
+:root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.07) !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret svg {
+  width: 10px !important;
+  height: 10px !important;
+}
+
+.studio.ia-3panel .floating-pill-toolbar .ribbon-tile-caret {
+  display: inline-flex !important;
+  width: 10px !important;
+  height: 10px !important;
+  margin-left: 1px !important;
+  opacity: 0.62 !important;
+  vertical-align: middle !important;
+}
+
+/* 9.4 Mockup #12 Section 02 Standardized `248px` Dropdown Popovers (`32px` row height + right shortcut chip) */
+[data-ribbon-portal='true'].ribbon-dropdown {
+  min-width: 248px !important;
+  max-width: 320px !important;
+  padding: 6px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--line-soft, #e2e8f0) !important;
+  background: var(--studio-elevated, #ffffff) !important;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.15) !important;
+  z-index: 65 !important;
+}
+
+:root[data-theme='dark'] [data-ribbon-portal='true'].ribbon-dropdown {
+  border-color: rgba(148, 163, 184, 0.22) !important;
+  background: #22262c !important;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.5) !important;
+}
+
+[data-ribbon-portal='true'].ribbon-dropdown .ribbon-menu-section {
+  padding: 6px 10px 4px !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+  color: var(--muted, #64748b) !important;
+}
+
+[data-ribbon-portal='true'].ribbon-dropdown .tool,
+[data-ribbon-portal='true'].ribbon-dropdown .model-command {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  width: 100% !important;
+  min-height: 32px !important;
+  height: 32px !important;
+  padding: 0 10px !important;
+  border-radius: 7px !important;
+  border: 0 !important;
+  background: transparent !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: var(--ink, #1e293b) !important;
+  opacity: 1 !important;
+}
+
+[data-ribbon-portal='true'].ribbon-dropdown .tool.off,
+[data-ribbon-portal='true'].ribbon-dropdown .tool:disabled {
+  opacity: 0.46 !important;
+}
+
+[data-ribbon-portal='true'].ribbon-dropdown .tool:hover:not(:disabled),
+[data-ribbon-portal='true'].ribbon-dropdown .model-command:hover:not(:disabled) {
+  background: var(--studio-hover, #f1f5f9) !important;
+}
+
+:root[data-theme='dark'] [data-ribbon-portal='true'].ribbon-dropdown .tool:hover:not(:disabled),
+:root[data-theme='dark'] [data-ribbon-portal='true'].ribbon-dropdown .model-command:hover:not(:disabled) {
+  background: rgba(148, 163, 184, 0.12) !important;
+}
+
+[data-ribbon-portal='true'].ribbon-dropdown .tool .cad-icon,
+[data-ribbon-portal='true'].ribbon-dropdown .tool .ui-icon {
+  width: 16px !important;
+  height: 16px !important;
+  stroke-width: 1.15px !important;
+  flex-shrink: 0 !important;
+}
+
+[data-ribbon-portal='true'].ribbon-dropdown .tool [data-slot='shortcut-keys'],
+[data-ribbon-portal='true'].ribbon-dropdown .tool .kbd {
+  margin-left: auto !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  color: #64748b !important;
+}
+
+/* 9.5 Mockup #15 Right Inspector HUD Integrated Numeric Steppers & Sketch Panel Flat Styling */
+.studio.ia-3panel .dock .hud .num-box {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  width: 100% !important;
+  height: 32px !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--line-soft, #cbd5e1) !important;
+  background: var(--studio-field, #ffffff) !important;
+  overflow: hidden !important;
+}
+
+.studio.ia-3panel .dock .hud .num-box:focus-within {
+  border-color: var(--studio-accent, #2563eb) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--studio-accent, #2563eb) 22%, transparent) !important;
+}
+
+.studio.ia-3panel .dock .hud .num-box > input {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  height: 100% !important;
+  padding-right: 42px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+
+.studio.ia-3panel .dock .hud .num-box > em {
+  right: 24px !important;
+  font-style: normal !important;
+  font-size: 11px !important;
+  color: var(--muted, #64748b) !important;
+}
+
+.studio.ia-3panel .dock .hud .hud-num-steppers {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 18px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line-soft, #e2e8f0);
+  background: color-mix(in srgb, var(--muted, #64748b) 8%, transparent);
+}
+
+.studio.ia-3panel .dock .hud .hud-num-step-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--muted, #64748b);
+  font-size: 7px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.studio.ia-3panel .dock .hud .hud-num-step-btn + .hud-num-step-btn {
+  border-top: 1px solid var(--line-soft, #e2e8f0);
+}
+
+.studio.ia-3panel .dock .hud .hud-num-step-btn:hover {
+  background: var(--studio-hover, #f1f5f9);
+  color: var(--ink, #0f172a);
+}
+
+/* Clean flat Sketch Inspector inside 300px Right Drawer (Mockup #05 — remove nested card border) */
+.studio.ia-3panel .dock .sk-panel.card {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 2px 0 !important;
+}
+
+.studio.ia-3panel .dock[data-inspector-drawer-surface='sketch'] .sk-panel > .card-title:first-of-type {
+  display: none !important;
+}
+
+
+/* 9.6 Dropdown Crisp Ink & Thin Scrollbar + Dark Mode CTA Cyan Parity */
+[data-ribbon-portal='true'].ribbon-dropdown,
+.studio-toolbar-popover {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+[data-ribbon-portal='true'].ribbon-dropdown .tool.off:not(:disabled) {
+  opacity: 0.86 !important;
+  color: var(--ink, #334155) !important;
+}
+
+:root[data-theme='dark'] [data-ribbon-portal='true'].ribbon-dropdown .tool,
+:root[data-theme='dark'] [data-ribbon-portal='true'].ribbon-dropdown .tool.off:not(:disabled),
+:root[data-theme='dark'] [data-ribbon-portal='true'].ribbon-dropdown .model-command {
+  color: #e2e8f0 !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .dock .hud-actions button[data-variant='default'],
+:root[data-theme='dark'] .studio.ia-3panel .dock .insp-sticky-footer button[data-sketch-inspector-finish='true'] {
+  background: #2dd4bf !important;
+  color: #0f172a !important;
+  border-color: #2dd4bf !important;
+}
+
+
+/* 9.7 [data-theme='dark'] Token Parity for @barocss/studio-ui Sketch Floating Pill */
+:root[data-theme='dark'] .studio-floating-pill {
+  background: #22262c !important;
+  border-color: rgba(148, 163, 184, 0.22) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42) !important;
+}
+
+:root[data-theme='dark'] .studio-pill-tool[data-state='idle'],
+:root[data-theme='dark'] .studio-pill-tool-split[data-state='idle'] {
+  color: #cbd5e1 !important;
+}
+
+:root[data-theme='dark'] .studio-pill-tool[data-state='idle']:hover,
+:root[data-theme='dark'] .studio-pill-tool-split[data-state='idle']:hover {
+  background: rgba(148, 163, 184, 0.12) !important;
+  color: #f8fafc !important;
+}
+
+:root[data-theme='dark'] .studio-pill-tool[data-state='on'],
+:root[data-theme='dark'] .studio-pill-tool-split[data-state='on'] {
+  background: rgba(45, 212, 191, 0.14) !important;
+  color: #2dd4bf !important;
+}
+
+:root[data-theme='dark'] .studio-pill-primary-cta {
+  background: #2dd4bf !important;
+  color: #0f172a !important;
+}
+
+
+/* 9.8 Full-App Button & Rail Label Breathing Room + Strict Overflow Prevention */
+.workbench-icon-rail .workbench-rail-btn {
+  width: 46px !important;
+  min-width: 46px !important;
+  padding: 3px 2px !important;
+  overflow: hidden !important;
+}
+
+.workbench-icon-rail .workbench-rail-label {
+  display: block !important;
+  max-width: 44px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  text-align: center !important;
+  font-size: 9.5px !important;
+  letter-spacing: -0.01em !important;
+}
+
+.studio.ia-3panel [data-slot='button'],
+.studio.ia-3panel [data-slot='dock-tab'],
+.studio.ia-3panel [data-slot='context-action-tile'] {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   9.9 Live QA Overlap & Chrome Polish Guarantees (1280×800 & 1180×900, EN & KO)
+   ========================================================================== */
+
+/* Topbar Locale Switcher & Export / Menu Z-Index Layering */
+.studio.ia-3panel .topbar .topbar-locale-btn {
+  height: 29px !important;
+  padding: 0 9px !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--studio-border-subtle) !important;
+  background: var(--studio-panel) !important;
+  color: var(--studio-ink-secondary) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+  flex-shrink: 0 !important;
+}
+
+.studio.ia-3panel .topbar .topbar-locale-btn:hover {
+  background: var(--studio-surface-hover) !important;
+  color: var(--studio-ink) !important;
+}
+
+.studio.ia-3panel .topbar:has(.export-menu),
+.studio.ia-3panel .topbar:has(.tools-more),
+.studio.ia-3panel .topbar:has(.templates) {
+  z-index: 68 !important;
+}
+
+.studio.ia-3panel .topbar .export-menu {
+  z-index: 68 !important;
+  max-height: calc(100vh - 54px) !important;
+  overflow-y: auto !important;
+}
+
+/* Full-width flush Sketch Inspector Sticky Footer (zero half-width mismatched dark box) */
+.studio.ia-3panel .dock > .dock-footer:has(> .insp-sticky-footer) {
+  padding: 0 !important;
+}
+
+.studio.ia-3panel .dock > .dock-footer > .insp-sticky-footer {
+  width: 100% !important;
+  border-top: 0 !important;
+  background: transparent !important;
+}
+
+/* Active Edit Header: keep status badge single-line & suppress subtitle when status pill is shown */
+.studio.ia-3panel .dock .hud > .hud-title .status {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+.studio.ia-3panel .dock .hud > .hud-title:has(> .status:not(.ok)) .inspector-drawer-subtitle {
+  display: none !important;
+}
+
+/* Display Popover: stay strictly below Top Floating Pill (y >= 124px), above History Pill (y <= 712px), and left of Right Inspector */
+.studio.ia-3panel .corner-right .previews,
+.studio.ia-3panel .corner-right .select-menu {
+  bottom: 88px !important;
+  max-height: calc(100vh - 212px) !important;
+  overflow-y: auto !important;
+}
+
+.studio.ia-3panel .views.display.display-popover {
+  max-height: calc(100vh - 212px) !important;
+  overflow-y: auto !important;
+}
+
+/* Right Inspector Drawer & Left Browser Tree vertical bounds: strictly clear of ViewCube (top) & History Pill (bottom) */
+.studio.ia-3panel .left-nav {
+  max-height: calc(100vh - 144px) !important;
+}
+
+.studio.ia-3panel .dock,
+.studio.ia-3panel .dock.sheet {
+  top: 152px !important;
+  max-height: calc(100vh - 242px) !important;
+}
+
+.studio.ia-3panel .dock > .dock-scroll {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+.studio.ia-3panel .dock .card.props,
+.studio.ia-3panel .dock .right-col > * {
+  overflow: visible !important;
+  flex-shrink: 0 !important;
+  max-height: none !important;
+}
+
+/* AI Copilot Right Drawer: fixed in the Right Drawer slot below ViewCube (0 px² overlap with Top Pill, ViewCube, or Left Tree!) */
+.studio.ia-3panel .chat-col.chat-col-right.open {
+  position: fixed !important;
+  top: 152px !important;
+  right: 16px !important;
+  bottom: 36px !important;
+  left: auto !important;
+  height: auto !important;
+  max-height: calc(100vh - 188px) !important;
+  margin-top: 0 !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--studio-border-subtle) !important;
+  background: var(--studio-panel) !important;
+  box-shadow: var(--studio-shadow-lg) !important;
+  overflow: hidden !important;
+  z-index: 19 !important;
+}
+
+/* Toast Stack, Sketch Plane Picker, & TopoKey Reopen Pill: strictly below 50..108px Top Floating Pill */
+.studio.ia-3panel .toast-stack {
+  top: 120px !important;
+  z-index: 24;
+}
+
+.studio.ia-3panel .toast-stack:has(.toast.recovery) {
+  z-index: 24;
+}
+
+.studio.ia-3panel [data-recovery-reopen='true'] {
+  position: fixed !important;
+  top: auto !important;
+  left: auto !important;
+  transform: none !important;
+  right: 16px !important;
+  bottom: 58px !important;
+  z-index: 42 !important;
+}
+
+.studio.ia-3panel:has(.hud[role='dialog']) [data-recovery-reopen='true'] {
+  display: none !important;
+}
+
+.studio.ia-3panel:has(.chat-col.chat-col-right.open) [data-recovery-reopen='true'] {
+  right: 348px !important;
+}
+
+.studio.ia-3panel[data-cad-workspace='Draw'] [data-recovery-reopen='true'],
+.studio.ia-3panel:has(.dw-panel) [data-recovery-reopen='true'] {
+  right: 332px !important;
+  bottom: 40px !important;
+}
+
+.studio.ia-3panel [data-sketch-plane-picker='true'] {
+  position: fixed !important;
+  top: 120px !important;
+  left: calc((var(--left-floating-end, 324px) + (100vw - var(--inspector-open-w, 16px))) / 2) !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  width: max-content !important;
+  max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 16px) - 20px) !important;
+  z-index: 30 !important;
+}
+
+.studio.ia-3panel [data-tnp-reopen-pill='true'] {
+  top: 120px !important;
+}
+
+/* Render Workbench: offset top-left RenderShotsStrip clear of Left Rail + Browser Tree & ensure dark-canvas legibility */
+.studio.ia-3panel .render-shots-strip {
+  top: 12px !important;
+  left: var(--left-floating-end, 324px) !important;
+  max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 324px) - 20px) !important;
+  z-index: 15 !important;
+}
+
+.studio.ia-3panel .render-compare-labels {
+  left: var(--left-floating-end, 324px) !important;
+  right: var(--inspector-open-w, 324px) !important;
+}
+
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-right > .views,
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-right > button {
+  padding: 2px 8px !important;
+  border-radius: 8px !important;
+  background: rgba(15, 23, 42, 0.72) !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  backdrop-filter: blur(8px) !important;
+  color: #e2e8f0 !important;
+}
+
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-left *,
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-right > .views,
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-right > .views *,
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-right > button,
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-right > button * {
+  color: #e2e8f0 !important;
+}
+
+/* ==========================================================================
+   9.10 Unified Selection, Hover & Split-Button Geometry Polish
+   (Eliminates bottom label overflow on Sketch/Extrude/Revolve split buttons,
+    unifies split-button active/hover/open-menu highlight into a single 46px box,
+    removes double left-rail active bar, and aligns Properties toggle pills)
+   ========================================================================== */
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
+  height: 58px !important;
+  min-height: 58px !important;
+  max-height: 58px !important;
+  padding: 5px 8px !important;
+  align-items: center !important;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .model-command-rail,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .model-command-rail.ribbon-2tier,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-row,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-group,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-group-items,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-palette,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-group,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-grid,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-pill-shell,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .pill-primary-slot,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .rail-flyout-anchor {
+  height: 46px !important;
+  min-height: 46px !important;
+  max-height: 46px !important;
+  align-items: center !important;
+}
+
+/* Standalone 46px command tiles */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-command,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger {
+  box-sizing: border-box !important;
+  min-width: 52px !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  max-height: 46px !important;
+  padding: 4px 8px !important;
+  gap: 2.5px !important;
+  border-radius: 10px !important;
+  border: 1px solid transparent !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* Cohesive 46px Split Tool Button (Sketch ▾, Extrude ▾, Revolve ▾, Fillet ▾, Shell ▾) */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile {
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: stretch !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  max-height: 46px !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  border-radius: 10px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  overflow: hidden !important;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease !important;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:hover,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.on,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool[aria-pressed='true'] {
+  min-width: 48px !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding: 3px 4px 3px 8px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit !important;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret.on,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret[data-state='on'] {
+  pointer-events: auto !important;
+  position: static !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 16px !important;
+  min-width: 16px !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding: 0 3px 0 1px !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-left: 1px solid transparent !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit !important;
+  opacity: 0.62 !important;
+  cursor: pointer !important;
+}
+
+/* Unified Split-Button Hover (when idle) */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:hover {
+  background: #f1f5f9 !important;
+  border-color: transparent !important;
+  color: #0f172a !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:hover {
+  background: #2c323d !important;
+  border-color: transparent !important;
+  color: #f8fafc !important;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:hover > .ribbon-split-caret {
+  opacity: 0.88 !important;
+  border-left-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:hover > .ribbon-split-caret {
+  border-left-color: rgba(255, 255, 255, 0.10) !important;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret:hover {
+  opacity: 1 !important;
+  background: rgba(15, 23, 42, 0.05) !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Unified Split-Button Active / Menu-Open Highlight (entire split tile highlights as ONE cohesive unit!) */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool.on),
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool[aria-pressed='true']),
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']),
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret.on) {
+  background: #eef4ff !important;
+  border-color: #c7d9fe !important;
+  color: #1d4ed8 !important;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool.on) .tool-btn-label,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool[aria-pressed='true']) .tool-btn-label,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']) .tool-btn-label,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret.on) .tool-btn-label {
+  color: #1d4ed8 !important;
+  font-weight: 600 !important;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']) > .ribbon-split-caret,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool.on) > .ribbon-split-caret {
+  opacity: 0.95 !important;
+  border-left-color: rgba(37, 99, 235, 0.18) !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool.on),
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool[aria-pressed='true']),
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']),
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret.on) {
+  background: rgba(45, 212, 191, 0.15) !important;
+  border-color: rgba(45, 212, 191, 0.40) !important;
+  color: #2dd4bf !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool.on) .tool-btn-label,
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool[aria-pressed='true']) .tool-btn-label,
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']) .tool-btn-label,
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret.on) .tool-btn-label {
+  color: #2dd4bf !important;
+  font-weight: 600 !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']) > .ribbon-split-caret,
+:root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool.on) > .ribbon-split-caret {
+  border-left-color: rgba(45, 212, 191, 0.25) !important;
+}
+
+/* Rotate split caret smoothly when menu is expanded */
+.studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+/* Clean Left Rail Active Tile (remove overlapping ::before bar over 10px rounded border) */
+.workbench-icon-rail .workbench-rail-btn.on::before,
+.workbench-icon-rail .workbench-rail-btn[data-rail-active='true']::before {
+  display: none !important;
+}
+
+/* Clean 2×2 Properties Visibility/Lock Toggle Grid with crisp Light/Dark Active States */
+.studio.ia-3panel .dock .insp-toggle-bar {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+
+.studio.ia-3panel .dock .insp-toggle-pill,
+.studio.ia-3panel .dock .insp-toggle-bar > button[data-body-lock-toggle] {
+  height: 30px !important;
+  min-height: 30px !important;
+  border-radius: 7px !important;
+  font-size: 11.5px !important;
+  justify-content: center !important;
+}
+
+:root[data-theme='light'] .studio.ia-3panel .dock .insp-toggle-pill.on,
+:root[data-theme='light'] .studio.ia-3panel .dock .insp-toggle-bar > button[data-body-lock-toggle][aria-pressed='true'] {
+  background: #eef4ff !important;
+  border-color: #c7d9fe !important;
+  color: #1d4ed8 !important;
+  font-weight: 600 !important;
+}
+
+:root[data-theme='dark'] .studio.ia-3panel .dock .insp-toggle-pill.on,
+:root[data-theme='dark'] .studio.ia-3panel .dock .insp-toggle-bar > button[data-body-lock-toggle][aria-pressed='true'] {
+  background: rgba(45, 212, 191, 0.14) !important;
+  border-color: rgba(45, 212, 191, 0.38) !important;
+  color: #2dd4bf !important;
+  font-weight: 600 !important;
+}
+
+/* [data-theme='dark'] Parity for @barocss/studio-ui InspectorCallout & 2D Sketch Pill Active Border */
+:root[data-theme='dark'] .insp-callout[data-tone='info'] {
+  background: rgba(45, 212, 191, 0.10) !important;
+  border-color: rgba(45, 212, 191, 0.32) !important;
+  color: #cbd5e1 !important;
+}
+
+:root[data-theme='dark'] .insp-callout[data-tone='warning'] {
+  background: rgba(245, 158, 11, 0.13) !important;
+  border-color: rgba(245, 158, 11, 0.36) !important;
+  color: #fde68a !important;
+}
+
+:root[data-theme='dark'] .insp-callout[data-tone='error'] {
+  background: rgba(239, 68, 68, 0.14) !important;
+  border-color: rgba(239, 68, 68, 0.40) !important;
+  color: #fecaca !important;
+}
+
+:root[data-theme='dark'] .studio-pill-tool[data-state='on'],
+:root[data-theme='dark'] .studio-pill-tool-split[data-state='on'] {
+  background: rgba(45, 212, 191, 0.15) !important;
+  border-color: rgba(45, 212, 191, 0.40) !important;
+  color: #2dd4bf !important;
+}
+
+:root[data-theme='dark'] .studio-pill-tool-split[data-state='on'] > button:last-of-type {
+  border-left-color: rgba(45, 212, 191, 0.24) !important;
+}
+
+/* Prevent <1280px 32px Mini-Pill vertical label ("Browser (1)") from clipping under global button overflow rule */
+.studio.ia-3panel .left-nav-strip[data-browser-mini-pill='true'] .browser-mini-pill-trigger {
+  min-height: 118px !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.studio.ia-3panel .left-nav-strip[data-browser-mini-pill='true'] .browser-mini-pill-label {
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+/* Override @layer legacy !important declarations from workspace-ia.css (in CSS Cascade L5,
+   first-layer !important beats unlayered !important unless overridden inside @layer legacy!) */
+@layer legacy {
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile,
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-grid .tool.sketch-ribbon-tile,
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile {
+    height: 46px !important;
+    min-height: 46px !important;
+    max-height: 46px !important;
+    padding: 4px 8px !important;
+    justify-content: center !important;
+  }
+
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile .cad-icon,
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile .ui-icon,
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-grid .tool.sketch-ribbon-tile .cad-icon,
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-grid .tool.sketch-ribbon-tile .ui-icon,
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile .cad-icon,
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile .ui-icon {
+    width: 19px !important;
+    height: 19px !important;
+    font-size: 19px !important;
+  }
+
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile .ribbon-tile-caret {
+    width: 10px !important;
+    height: 10px !important;
+  }
+
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.ribbon-tile,
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.ribbon-tile[data-state='on'] {
+    height: 44px !important;
+    min-height: 44px !important;
+    max-height: 44px !important;
+    padding: 3px 4px 3px 8px !important;
+    background: transparent !important;
+    border-color: transparent !important;
+    color: inherit !important;
+  }
+
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret {
+    width: 16px !important;
+    min-width: 16px !important;
+    height: 44px !important;
+    padding: 0 3px 0 1px !important;
+    gap: 0 !important;
+  }
+
+  /* Elevate Floating Pill & Topbar above Right Dock (.dock z-index ~35-38) whenever any menu/popover is open */
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar:has([aria-expanded='true']),
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar:has([data-domain-more-menu='true']) {
+    z-index: 66 !important;
+  }
+
+  [data-ribbon-portal='true'] {
+    z-index: 90 !important;
+  }
+
+  .studio.ia-3panel .topbar:has([aria-expanded='true']),
+  .studio.ia-3panel .topbar:has([role='menu']),
+  .studio.ia-3panel .topbar:has([role='dialog']) {
+    z-index: 72 !important;
+  }
+
+  /* Domain Switcher Menu Items: clean flat borderless rows (defeat legacy button border) */
+  [data-domain-more-menu='true'] button[role='menuitem'],
+  [data-domain-more-menu='true'] .domain-more-menuitem {
+    border: 0 !important;
+    box-shadow: none !important;
+    appearance: none !important;
+    min-height: 32px !important;
+  }
+
+  /* Non-Solid & Solid Floating Pill Horizontal Scroll Arrow Clearance & Clean Group Dividers */
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-group + .ribbon-group {
+    border-left: 1px solid var(--studio-border-subtle) !important;
+    padding-left: 5px !important;
+    margin-left: 2px !important;
+  }
+
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport[data-overflow-right='1'],
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-right),
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-arrow.right) {
+    padding-right: 32px !important;
+  }
+
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport[data-overflow-left='1'],
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-left),
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-arrow.left) {
+    padding-left: 32px !important;
+  }
+
+  /* Render Workbench bottom-left & bottom-right controls: frosted dark pill + crisp light labels in both Light & Dark themes */
+  .studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
+  .studio.ia-3panel:has(.render-shots-strip) .corner-left,
+  .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip,
+  .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip {
+    padding: 3px 8px !important;
+    border-radius: 10px !important;
+    background: rgba(15, 23, 42, 0.78) !important;
+    border: 1px solid rgba(148, 163, 184, 0.26) !important;
+    backdrop-filter: blur(8px) !important;
+    color: #e2e8f0 !important;
+  }
+
+  .studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
+  .studio.ia-3panel[data-cad-workspace='Render'] .corner-left *,
+  .studio.ia-3panel:has(.render-shots-strip) .corner-left,
+  .studio.ia-3panel:has(.render-shots-strip) .corner-left *,
+  .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button,
+  .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button *,
+  .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button,
+  .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button * {
+    color: #e2e8f0 !important;
+  }
+
+  .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button:hover,
+  .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button:hover {
+    background: rgba(148, 163, 184, 0.2) !important;
+    color: #ffffff !important;
+  }
+
+  /* Quick-Fit Configure Topbar: respect Light/Dark theme tokens instead of hardcoded dark background */
+  .quickfit-topbar {
+    background: var(--panel-solid) !important;
+    color: var(--text) !important;
+  }
+
+  .quickfit-current-badge {
+    background: var(--studio-surface-hover, rgba(148, 163, 184, 0.14)) !important;
+    color: var(--text) !important;
+  }
+
+  /* 2D Sketch Solver DOF Popover & Path Edit Banner: cleanly below 2D Sketch Top Pill (0.00 px² overlap!) */
+  .studio.ia-3panel [data-sketch-dof-popover='true'] {
+    position: fixed !important;
+    top: 116px !important;
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    z-index: 74 !important;
+  }
+
+  .studio.ia-3panel .canvas-vn-top-hud {
+    position: fixed !important;
+    top: 116px !important;
+    left: calc((var(--left-floating-end, 324px) + (100vw - var(--inspector-open-w, 324px))) / 2) !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 324px) - 24px) !important;
+    z-index: 32 !important;
+  }
+
+  /* Drawing Workspace: hide 3D ViewCube & ensure Right Drawing Inspector scrolls cleanly without crushing buttons */
+  .studio.ia-3panel[data-cad-workspace='Draw'] .view-cube,
+  .studio.ia-3panel:has(.dw-panel) .view-cube {
+    display: none !important;
+  }
+
+  .studio.ia-3panel .dw-panel {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  /* AI Copilot Header & Integrations Popover: prevent clipping inside .chat-col */
+  .studio.ia-3panel .chat-col .card.chat,
+  .studio.ia-3panel .chat-col .card.chat > .card-title {
+    overflow: visible !important;
+  }
+
+  .studio.ia-3panel .chat-integrations-popover {
+    left: 0 !important;
+    right: auto !important;
+    max-width: min(316px, calc(100vw - 36px)) !important;
+    z-index: 76 !important;
+  }
 }

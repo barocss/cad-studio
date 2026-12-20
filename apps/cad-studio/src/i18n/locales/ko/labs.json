@@ -327,7 +327,7 @@
   "v0524.cache.hint.store": "Git 친화적 diff를 위해 로컬 콘텐츠 해시 저장소에 바디를 보관합니다",
   "v0524.cache.hint.none": "캐시 바디 없이 순수 파라메트릭 .bcad만 저장합니다",
   "v0524.displayStates.title": "문서 표시 상태",
-  "v0524.displayStates.saveCurrent": "상태 저장",
+  "v0524.displayStates.saveCurrent": "저장",
   "v0524.displayStates.namePlaceholder": "표시 상태 이름",
   "v0524.displayStates.active": "활성",
   "v0524.displayStates.empty": "이 문서에 저장된 표시 상태가 없습니다",

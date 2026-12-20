@@ -1,1 +1,6 @@
-export { TreeRow, type TreeRowProps } from '@barocss/studio-ui/tree-row';
+export {
+  TreeRow,
+  TreeFolderHeader,
+  type TreeRowProps,
+  type TreeFolderHeaderProps,
+} from '@barocss/studio-ui/tree-row';

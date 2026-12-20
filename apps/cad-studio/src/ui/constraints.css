@@ -1,10 +1,12 @@
 /* (In the studio's legacy layer, below Tailwind's: styles.css orders the layers.) */
 @layer legacy {
 /* Sketch constraints and dimensions: viewport marks and the sketch panel's constraint section. */
-.vp-overlay .sk-pick-edge { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
-.vp-overlay .sk-pick-edge.hover { opacity: 0.4; }
-.vp-overlay .sk-pick-point { fill: none; stroke: var(--accent); stroke-width: 2.5; }
-.vp-overlay .sk-pick-point.hover { opacity: 0.5; }
+.vp-overlay .sk-pick-edge { fill: none; stroke: #60a5fa; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.92; }
+.vp-overlay .sk-pick-edge.hover { opacity: 0.55; }
+.vp-overlay .sk-pick-point { fill: none; stroke: #60a5fa; stroke-width: 2.5; }
+.vp-overlay .sk-pick-point.hover { opacity: 0.6; }
+:root[data-theme='light'] .vp-overlay .sk-pick-edge,
+:root[data-theme='light'] .vp-overlay .sk-pick-point { stroke: #2563eb; }
 .vp-overlay .sk-pick-edge.inspected, .vp-overlay .sk-pick-point.inspected {
   stroke: #8fb8ff; stroke-dasharray: 7 5; stroke-linecap: butt; opacity: 1; pointer-events: none;
 }

@@ -948,7 +948,7 @@
   width: min(296px, calc(100% - 28px));
   max-height: calc(100% - var(--chrome-top, 166px) - var(--history-height, 0px) - 182px);
   z-index: 16;
-  background: color-mix(in srgb, var(--studio-surface, #1d2129) 92%, transparent);
+  background: color-mix(in srgb, var(--studio-elevated) 94%, transparent);
   backdrop-filter: blur(12px);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.44);
 }
@@ -958,7 +958,7 @@
   bottom: -12px;
   margin-inline: -12px;
   padding: 8px 12px;
-  background: var(--studio-surface, #1d2129);
+  background: var(--studio-elevated);
   border-top: 1px solid var(--line-soft);
 }
 
@@ -2540,7 +2540,7 @@
   gap: 12px;
   padding: 13px 18px;
   border-bottom: 1px solid var(--line-soft);
-  background: var(--studio-surface, var(--panel-solid));
+  background: var(--studio-panel);
   flex-shrink: 0;
 }
 
@@ -2561,7 +2561,7 @@
   flex-direction: column;
   min-height: 0;
   border-right: 1px solid var(--line-soft);
-  background: var(--studio-field, rgba(255, 255, 255, 0.02));
+  background: var(--studio-field);
 }
 
 .labs-workbench-sidebar-controls {

@@ -1,8 +1,16 @@
 import { useRef, useState } from 'react';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import {
+  CadPrefixUnitInput,
+  ContextActionGrid,
+  ContextActionTile,
+  InspectorFieldRow,
+  InspectorSection,
+} from '@/components/ui/inspector';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { Icon } from './atoms';
+import { commandIconName } from './commandIcons';
 import {
   applyFeatureHeroParamEdit,
   type ContextPrimaryAction,
@@ -10,6 +18,12 @@ import {
   type FeatureHeroParam,
   type FeatureHeroSummary,
 } from './featureHeroModel';
+
+function resolveContextActionCommandId(id: ContextPrimaryActionId): string {
+  if (id === 'edge-pipe') return 'sweep';
+  if (id === 'select-edge-loop') return 'edit';
+  return id;
+}
 
 export interface HeroParamKeyEventLike {
   readonly key: string;
@@ -22,10 +36,6 @@ export interface HeroParamBlurEventLike {
   readonly currentTarget: { readonly value: string };
 }
 
-/**
- * Coordinates keyboard commit/cancel (`Enter` / `Escape`) with synchronous `blur()`
- * so `onBlur` never fires a duplicate commit on `Enter` or an accidental commit on `Escape` (#321).
- */
 export function createHeroParamBlurHandlers({
   skipNextBlurRef,
   commitDraft,
@@ -141,41 +151,48 @@ function HeroParamInput({
     },
   });
 
+  const inputId = `hero-param-${hero.nodeIndex}-${param.key}`;
+
   if (!param.editable) {
     return (
-      <div className="insp-metric" data-hero-param={param.key}>
-        <span className="insp-metric-label">{label}</span>
+      <InspectorFieldRow label={label} data-hero-param={param.key}>
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           size="xs"
-          className="h-6 justify-start px-0 font-mono text-xs font-semibold text-foreground hover:text-primary"
+          className="h-8 w-full justify-between px-2.5 text-[12px] font-medium tabular-nums text-foreground hover:text-primary"
           disabled={disabled || !onOpenFeature}
           onClick={() => onOpenFeature?.(hero.nodeIndex)}
         >
-          {formatted} {param.unit}
+          <span>{formatted}</span>
+          <span className="text-[11px] font-normal text-muted-foreground">{param.unit}</span>
         </Button>
-      </div>
+      </InspectorFieldRow>
     );
   }
 
   return (
-    <div className="insp-metric" data-hero-param={param.key}>
-      <label className="insp-metric-label" htmlFor={`hero-param-${hero.nodeIndex}-${param.key}`}>
-        {label} ({param.unit})
-      </label>
-      <Input
-        id={`hero-param-${hero.nodeIndex}-${param.key}`}
+    <InspectorFieldRow label={label} htmlFor={inputId} error={error} data-hero-param={param.key}>
+      <CadPrefixUnitInput
+        id={inputId}
         type="number"
         step={param.step}
         min={param.min}
         max={param.max}
+        unit={param.unit}
+        invalid={Boolean(error)}
         disabled={disabled}
         aria-label={`${label} (${param.unit})`}
-        aria-invalid={error ? true : undefined}
         data-hero-param-input={param.key}
-        className="h-7 px-2 font-mono text-xs"
         value={draft ?? formatted}
+        onStep={delta => {
+          const stepAmt = Number(param.step) || 1;
+          const baseVal = draft !== null && Number.isFinite(Number(draft)) ? Number(draft) : param.value;
+          const next = Math.round((baseVal + delta * stepAmt) * 1000) / 1000;
+          if (param.min !== undefined && next < param.min) return;
+          if (param.max !== undefined && next > param.max) return;
+          commitDraft(String(next));
+        }}
         onFocus={() => handlers.resetSkip()}
         onChange={e => {
           handlers.resetSkip();
@@ -185,17 +202,12 @@ function HeroParamInput({
         onKeyDown={e => handlers.onKeyDown(e)}
         onBlur={e => handlers.onBlur(e)}
       />
-      {error && (
-        <span className="text-[11px] text-destructive" role="alert">
-          {error}
-        </span>
-      )}
-    </div>
+    </InspectorFieldRow>
   );
 }
 
 /**
- * Direct ↔ Parametric 1-Click Feature Hero Card + Context-Exact Primary Action Strip (UX Overhaul #4).
+ * Direct ↔ Parametric 1-Click Feature Hero Section + Unified Topology Context Action Grid (Mockup #15).
  */
 export function FeatureHeroCard({
   doc,
@@ -212,18 +224,19 @@ export function FeatureHeroCard({
   if (!hero && actions.length === 0) return null;
 
   return (
-    <div className="insp-body mb-2.5" data-feature-hero-card="true">
+    <div className="insp-hero-stack flex flex-col gap-2.5 pb-2.5 border-b border-border/70 mb-2.5" data-feature-hero-card="true">
       {hero && (
-        <div className="insp-group" data-feature-hero-node={hero.nodeIndex}>
-          <div className="insp-row-head gap-1.5">
-            <span className="insp-group-title min-w-0 truncate">{hero.label}</span>
-            <div className="flex shrink-0 items-center gap-1">
+        <InspectorSection
+          data-feature-hero-node={hero.nodeIndex}
+          title={hero.label}
+          meta={
+            <>
               {hero.sketchIndex !== undefined && onEditSketch && (
                 <Button
                   type="button"
                   variant="outline"
                   size="xs"
-                  className="shrink-0 whitespace-nowrap"
+                  className="insp-chip-btn h-6 rounded-md px-2 text-[11px] font-medium"
                   disabled={disabled}
                   data-feature-hero-edit-sketch="true"
                   onClick={() => onEditSketch(hero.sketchIndex!)}
@@ -234,9 +247,9 @@ export function FeatureHeroCard({
               {onOpenFeature && (
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="outline"
                   size="xs"
-                  className="shrink-0 whitespace-nowrap"
+                  className="insp-chip-btn h-6 rounded-md px-2 text-[11px] font-medium"
                   disabled={disabled}
                   data-feature-hero-edit="true"
                   onClick={() => onOpenFeature(hero.nodeIndex)}
@@ -244,10 +257,11 @@ export function FeatureHeroCard({
                   {t('inspector.hero.editFeature')}
                 </Button>
               )}
-            </div>
-          </div>
+            </>
+          }
+        >
           {hero.params.length > 0 && (
-            <div className={hero.params.length === 1 ? 'grid grid-cols-1 gap-1.5' : 'insp-metrics'}>
+            <div className="flex flex-col gap-1.5">
               {hero.params.map(param => (
                 <HeroParamInput
                   key={`${hero.nodeIndex}:${param.key}:${param.value}`}
@@ -262,26 +276,26 @@ export function FeatureHeroCard({
               ))}
             </div>
           )}
-        </div>
+        </InspectorSection>
       )}
 
       {actions.length > 0 && onTriggerAction && (
-        <div className="insp-group" data-context-primary-actions="true">
-          <div className="grid grid-cols-2 gap-1.5">
-            {actions.slice(0, 4).map(action => (
-              <Button
+        <div data-context-primary-actions="true">
+          <ContextActionGrid>
+            {actions.slice(0, 6).map(action => (
+              <ContextActionTile
                 key={action.id}
-                type="button"
-                variant={action.primary ? 'default' : 'outline'}
-                size="xs"
+                primary={Boolean(action.primary)}
                 disabled={disabled}
                 data-context-action={action.id}
+                data-primary-action={action.primary ? 'true' : undefined}
+                icon={<Icon name={commandIconName(resolveContextActionCommandId(action.id), 'cad-' + resolveContextActionCommandId(action.id))} small />}
                 onClick={() => onTriggerAction(action.id)}
               >
                 {t(action.labelKey)}
-              </Button>
+              </ContextActionTile>
             ))}
-          </div>
+          </ContextActionGrid>
         </div>
       )}
     </div>

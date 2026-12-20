@@ -14,24 +14,27 @@ test('viewport-hud-layout.css is imported after styles.css and tailwind.css', ()
   assert.ok(stylesIdx >= 0 && twIdx > stylesIdx && hudIdx > twIdx);
 });
 
-test('bottom status bar stacks cleanly above view bar on narrow / AI-panel viewports', () => {
+test('bottom status strip and Display popover clear the floating history pill and right inspector drawer', () => {
   const css = read('src/ui/viewport-hud-layout.css');
   assert.match(
     css,
-    /@media\s*\(max-width:\s*1480px\)\s*\{[\s\S]*?\.studio\.ia-3panel:not\(\.sketching-ui3\)\s+\.corner-left\s*\{[\s\S]*?bottom:\s*calc\(var\(--corner-h,\s*36px\)\s*\+\s*var\(--history-height,\s*0px\)\s*\+\s*18px\);/,
+    /\.studio\.ia-3panel\s+\.corner-left\s*\{[\s\S]*?left:\s*16px\s*!important;[\s\S]*?bottom:\s*3px\s*!important;/,
+  );
+  assert.match(
+    css,
+    /\.studio\.ia-3panel\s+\.corner-right\s+\.previews,\s*\.studio\.ia-3panel\s+\.corner-right\s+\.select-menu\s*\{[\s\S]*?right:\s*max\(16px,\s*min\(calc\(var\(--inspector-open-w,\s*16px\)\s*\+\s*10px\),\s*calc\(100vw\s*-\s*344px\)\)\)\s*!important;/,
   );
 });
 
-test('XYZ axis triad lifts above stacked cursor coordinate readout, status bar, and history bar', () => {
+test('XYZ axis triad sits cleanly in the lower-left canvas corner above the bottom metadata strip', () => {
   const css = read('src/ui/viewport-hud-layout.css');
   for (const stroke of ['#e5534b', '#57b26b', '#4f8ff7']) {
     assert.ok(css.includes(`line[stroke='${stroke}'][stroke-width='2.5']`), `missing triad selector for ${stroke}`);
   }
   assert.match(
     css,
-    /\.studio\.ia-3panel:not\(\.sketching-ui3\)[\s\S]*?transform:\s*translateY\(calc\(-68px\s*-\s*var\(--history-height,\s*0px\)\)\);/,
+    /\.studio\.ia-3panel\s+\.viewport\s+svg\s+g:has\(>\s*line\[stroke='#4f8ff7'\]\[stroke-width='2\.5'\]\)\s*\{[\s\S]*?transform:\s*translate\(16px,\s*-34px\)\s*!important;/,
   );
-  assert.match(css, /\.studio\.ia-3panel\.sketching-ui3[\s\S]*?transform:\s*translateY\(-62px\);/);
 });
 
 test('standalone topbar palette button sizes to fit its shortcut chip without overlapping AI', () => {
@@ -59,23 +62,15 @@ test('recovery prompt banner and reopen pill layer below open ribbon dropdowns',
   );
 });
 
-test('dismissed recovery reopen pill tucks to bottom-right clear of top inline input bars', () => {
+test('dismissed recovery reopen pill tucks to bottom-right clear of the 300px right inspector drawer', () => {
   const css = read('src/ui/viewport-hud-layout.css');
   assert.match(
     css,
-    /\.studio\.ia-3panel\s+\.toast-stack:has\(\[data-recovery-reopen='true'\]\):not\(:has\(\.toast\)\)\s*\{[\s\S]*?top:\s*auto;[\s\S]*?left:\s*auto;[\s\S]*?right:\s*calc\(14px\s*\+\s*var\(--dock-strip-w,\s*0px\)\);[\s\S]*?bottom:\s*calc\(var\(--corner-h,\s*36px\)\s*\+\s*var\(--history-height,\s*0px\)\s*\+\s*18px\);/,
-  );
-  assert.match(
-    css,
-    /@media\s*\(max-width:\s*1480px\)\s*\{[\s\S]*?\.studio\.ia-3panel:not\(\.sketching-ui3\)\s+\.toast-stack:has\(\[data-recovery-reopen='true'\]\):not\(:has\(\.toast\)\)\s*\{[\s\S]*?bottom:\s*calc\(var\(--corner-h,\s*36px\)\s*\+\s*var\(--history-height,\s*0px\)\s*\+\s*54px\);/,
-  );
-  assert.match(
-    css,
-    /\.studio\.ia-3panel\.sketching-ui3\s+\.toast-stack:has\(\[data-recovery-reopen='true'\]\):not\(:has\(\.toast\)\)\s*\{[\s\S]*?bottom:\s*calc\(122px\s*\+\s*var\(--history-height,\s*0px\)\);/,
+    /\.studio\.ia-3panel\s+\.toast-stack:has\(\[data-recovery-reopen='true'\]\):not\(:has\(\.toast\)\)\s*\{[\s\S]*?top:\s*auto;[\s\S]*?left:\s*auto;[\s\S]*?transform:\s*none;[\s\S]*?right:\s*var\(--inspector-open-w,\s*324px\);[\s\S]*?bottom:\s*62px;/,
   );
 });
 
-test('inline extrude preview bar and narrow-desktop sketch tool dock wrap without horizontal scrolling', () => {
+test('inline extrude preview bar wraps cleanly and 2D sketch floating pill stays bounded inside the safe top corridor', () => {
   const css = read('src/ui/viewport-hud-layout.css');
   assert.match(
     css,
@@ -83,6 +78,6 @@ test('inline extrude preview bar and narrow-desktop sketch tool dock wrap withou
   );
   assert.match(
     css,
-    /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1440px\)\s*\{[\s\S]*?\[data-sketch-tool-dock='true'\]\s*\{[\s\S]*?flex-wrap:\s*wrap;[\s\S]*?justify-content:\s*center;/,
+    /\.sketch-tool-dock-wrap\[data-sketch-tool-dock-wrap='true'\]\s*\{[\s\S]*?left:\s*calc\(\(var\(--left-floating-end,\s*324px\)\s*\+\s*\(100vw\s*-\s*124px\)\)\s*\/\s*2\)\s*!important;[\s\S]*?max-width:\s*max\(260px,\s*calc\(100vw\s*-\s*var\(--left-floating-end,\s*324px\)\s*-\s*128px\)\)\s*!important;/,
   );
 });

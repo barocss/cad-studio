@@ -277,6 +277,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
     readonly onNotify?: (title: string, hint?: string) => void;
     readonly toolLocked?: boolean;
     readonly onToggleToolLocked?: () => void;
+    readonly centerRectangleMode?: boolean;
+    readonly onChangeCenterRectangleMode?: (next: boolean) => void;
     readonly instantSizingIndex?: number | null;
     readonly onClearInstantSizing?: () => void;
     readonly autoPathEditTarget?: number | null;
@@ -2513,7 +2515,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       ['#e5534b', '#57b26b', '#4f8ff7'].forEach((color, k) => {
         const a: Vec3 = [0, 0, 0]; a[k] = 1;
         const x = a[0] * right[0] + a[1] * right[1] + a[2] * right[2], y = -(a[0] * up[0] + a[1] * up[1] + a[2] * up[2]);
-        items.push(<g key={'t' + k}><line x1={tx} y1={ty} x2={tx + x * 20} y2={ty + y * 20} stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+        items.push(<g key={'t' + k} className="vp-axis-triad" data-axis-triad={'XYZ'[k]}><line x1={tx} y1={ty} x2={tx + x * 20} y2={ty + y * 20} stroke={color} strokeWidth={2.5} strokeLinecap="round" />
           <text x={tx + x * 27} y={ty + y * 27 + 3} fontSize={9} textAnchor="middle" fill={color} fontFamily="IBM Plex Mono">{'XYZ'[k]}</text></g>);
       });
     }
@@ -2576,6 +2578,8 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           onChangeSelectedShapes={props.canvasVectorNetwork.onChangeSelectedShapes}
           toolLocked={props.canvasVectorNetwork.toolLocked}
           onToggleToolLocked={props.canvasVectorNetwork.onToggleToolLocked}
+          centerRectangleMode={props.canvasVectorNetwork.centerRectangleMode}
+          onChangeCenterRectangleMode={props.canvasVectorNetwork.onChangeCenterRectangleMode}
           instantSizingIndex={props.canvasVectorNetwork.instantSizingIndex}
           onClearInstantSizing={props.canvasVectorNetwork.onClearInstantSizing}
           autoPathEditTarget={props.canvasVectorNetwork.autoPathEditTarget}

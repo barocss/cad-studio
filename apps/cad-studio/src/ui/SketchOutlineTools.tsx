@@ -276,12 +276,18 @@ export function SketchOutlineTools({
   };
 
   const t = useStudioT();
+  const localizeLinkHint = (hint: string) => {
+    if (hint === 'Linked inset needs a face without holes.') return t('sketch.outline.insetNoHoles');
+    if (hint === 'Linked inset needs a straight outer boundary.') return t('sketch.outline.insetStraightOuter');
+    if (hint === 'Linked inset needs one native straight outline without holes.') return t('sketch.outline.insetSingleStraight');
+    return hint;
+  };
   const activeOffsets = sketch.offsets ?? [];
 
   return <>
       {onUseOutline && <>
-        <div className="card-title" style={{ marginTop: 10 }}>FACE</div>
-        {sketch.anchor?.face?.linkSourceHint && <p>{sketch.anchor.face.linkSourceHint}</p>}
+        <div className="card-title" style={{ marginTop: 10 }}>{t('sketch.outline.faceSection')}</div>
+        {sketch.anchor?.face?.linkSourceHint && <p>{localizeLinkHint(sketch.anchor.face.linkSourceHint)}</p>}
         <div className="sk-offset">
           <Button variant="ghost" aria-label="Use the face outline" data-tip={t('sketch.outline.useTip')} data-tip-desc={t('sketch.outline.useDesc')} onClick={() => onUseOutline(false)}>{t('sketch.outline.useTip')}</Button>
           <Button variant="ghost" aria-label="Face outline as references" data-tip={t('sketch.outline.refTip')} data-tip-desc={t('sketch.outline.refDesc')} onClick={() => onUseOutline(true)}>{t('sketch.outline.refTip')}</Button>
@@ -289,7 +295,7 @@ export function SketchOutlineTools({
       </>}
       {canLinkInset && <><Button type="button" variant="ghost" data-sketch-action onClick={linkInset}>Link face outline + inset</Button><p>Uses Offset distance below as the inward inset (mm).</p></>}
       {onOffset && (showOffsetFields || sketch.association || activeOffsets.length > 0) && <>
-        <div className="card-title" style={{ marginTop: 10 }}>OFFSET</div>
+        <div className="card-title" style={{ marginTop: 10 }}>{t('sketch.outline.offsetSection')}</div>
         {sketch.association && <>
           <p role="status">Linked face outline and inset · {sketch.association.insetMM} mm</p>
           <p>{sketch.editNode === undefined
@@ -366,12 +372,12 @@ export function SketchOutlineTools({
         )}
       </>}
       {hasSketchText && onExplodeText && <>
-        <div className="card-title" style={{ marginTop: 10 }}>TEXT</div>
-        <Button variant="secondary" size="sm" className="w-full" aria-label="Explode text to curves" data-tip={t('sketch.outline.explodeTextTip')} data-tip-focus data-tip-desc={t('sketch.outline.explodeTextDesc')} onClick={onExplodeText}>Explode text to curves</Button>
+        <div className="card-title" style={{ marginTop: 10 }}>{t('sketch.outline.textSection')}</div>
+        <Button variant="secondary" size="sm" className="w-full" aria-label="Explode text to curves" data-tip={t('sketch.outline.explodeTextTip')} data-tip-focus data-tip-desc={t('sketch.outline.explodeTextDesc')} onClick={onExplodeText}>{t('sketch.outline.explodeTextBtn')}</Button>
       </>}
       {onToCurves && <>
-        <div className="card-title" style={{ marginTop: 12 }}>CURVES</div>
-        <Button variant="secondary" size="sm" className="w-full" aria-label="Make curves" data-tip={t('sketch.outline.makeCurvesTip')} data-tip-focus data-tip-desc={MAKE_CURVES_HELP} onClick={onToCurves}>Make curves of the sketch</Button>
+        <div className="card-title" style={{ marginTop: 12 }}>{t('sketch.outline.curvesSection')}</div>
+        <Button variant="secondary" size="sm" className="w-full" aria-label="Make curves" data-tip={t('sketch.outline.makeCurvesTip')} data-tip-focus data-tip-desc={MAKE_CURVES_HELP} onClick={onToCurves}>{t('sketch.outline.makeCurvesBtn')}</Button>
       </>}
     </>;
 }

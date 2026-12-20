@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 /** The chat column's width range and default (CSS px), and its collapsed strip's. */
 export const CHAT_MIN = 320, CHAT_MAX = 520, CHAT_DEFAULT = 360, CHAT_STRIP = 44;
 /** The left navigation panel's resizable width range, default, and collapsed strip width (CSS px). */
-export const LEFT_PANEL_MIN = 200, LEFT_PANEL_MAX = 440, LEFT_PANEL_WIDTH = 260, LEFT_STRIP = 38;
+export const LEFT_RAIL_WIDTH = 52, NARROW_VIEWPORT_BREAKPOINT = 1280;
+export const LEFT_PANEL_MIN = 200, LEFT_PANEL_MAX = 440, LEFT_PANEL_WIDTH = 240, LEFT_STRIP = 32;
 /** The right dock's resizable width range and defaults (CSS px), and the centre's least width. */
 export const DOCK_MIN = 260, DOCK_MAX = 760, DOCK_DEFAULT = 300, DOCK_LABS_DEFAULT = 460;
 export const DOCK_WIDTH = DOCK_DEFAULT, DOCK_NARROW = 280, CENTRE_MIN = 520, DOCK_STAGE_MIN = 320;
@@ -122,7 +123,7 @@ export function useLayout() {
   const [chatOpen, setChatOpenState] = useState(() => read(OPEN_KEY) === '1');
   const [chatWidth, setChatWidthState] = useState(() => loadPersistedWidth(WIDTH_KEY, CHAT_DEFAULT, clampChatWidth));
   const [dockWidth, setDockWidthState] = useState(() =>
-    loadPersistedWidth(DOCK_WIDTH_STORAGE_KEY, window.innerWidth >= 1280 ? DOCK_DEFAULT : DOCK_NARROW, clampDockWidth),
+    loadPersistedWidth(DOCK_WIDTH_STORAGE_KEY, DOCK_DEFAULT, clampDockWidth),
   );
   const [labsDockWidth, setLabsDockWidthState] = useState(() =>
     loadPersistedWidth(LABS_DOCK_WIDTH_STORAGE_KEY, DOCK_LABS_DEFAULT, clampDockWidth),

@@ -490,12 +490,7 @@ export const SketchLayersPanel = memo(function SketchLayersPanel({
       aria-label={t('sketch.layers.title')}
       data-sketch-layers-panel="true"
     >
-      <div className="flex items-center justify-between border-b border-border/60 pb-1.5">
-        <span className="text-[13px] font-semibold text-foreground">{t('sketch.layers.title')}</span>
-        <Badge variant="secondary" className="font-mono text-[12px]">
-          {entries.length + referenceImages.length}
-        </Badge>
-      </div>
+
 
       {entries.length === 0 && referenceImages.length === 0 ? (
         <p className="rounded-md border border-dashed border-border/70 px-2.5 py-4 text-center text-[12px] leading-relaxed text-muted-foreground">

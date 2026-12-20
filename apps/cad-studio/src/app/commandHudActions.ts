@@ -24,7 +24,12 @@ import { DIRECT_INVERSE_MODE_KEY } from './directEditInverseBridge';
 interface Options {
   commandDoc: StudioDoc;
   activeStore: ValueStore<Active | null>;
-  preview: { retire(): void; typed(): void; publishValues(values: Values): void };
+  preview: {
+    retire(): void;
+    typed(): void;
+    sliderDrag?(key: string, nextValue: number, step: number, done: boolean): number;
+    publishValues(values: Values): void;
+  };
   pending: { clearApply(): void; clearRepeat(): void };
   canChangeDocument(): boolean;
   apply(): void;
@@ -96,8 +101,8 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
       clearApply();
       clearRepeat();
     }
-    if ((current.cmd.id === 'mirror' && key === 'pickPlane') || (current.cmd.id === 'split' && ['axis', 'nx', 'ny', 'nz', 'at'].includes(key))) setToast(notice => notice?.inputPick === current.cmd ? null : notice);
-    if (key === 'offsetMode' || key === DIRECT_INVERSE_MODE_KEY || current.cmd.id === 'split' || current.cmd.id === 'distribute' || (current.cmd.id === 'mirror' && key === 'pickPlane')
+    if ((current.cmd.id === 'mirror' && key === 'pickPlane') || (current.cmd.id === 'revolve' && key === 'pickAxis') || (current.cmd.id === 'split' && ['axis', 'nx', 'ny', 'nz', 'at'].includes(key))) setToast(notice => notice?.inputPick === current.cmd ? null : notice);
+    if (key === 'offsetMode' || key === DIRECT_INVERSE_MODE_KEY || current.cmd.id === 'split' || current.cmd.id === 'distribute' || (current.cmd.id === 'mirror' && key === 'pickPlane') || (current.cmd.id === 'revolve' && key === 'pickAxis')
       || (current.cmd.id === 'place-on-face' && (key === 'clampToFace' || key === 'flip'))
       || (current.cmd.id === 'extrude' && (key === 'region'
       || (key === 'depth' && (isExtrudeToFace(current.cmd.id, current.values) || value === 'to-face'))))) {
@@ -150,6 +155,38 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
     }
     setActive({ ...cleared, values, preview: current.upload === 'error' ? 'error' : 'busy', ...(current.upload === 'error' ? {} : { error: undefined }) });
   };
+  const patchHudValues = (patch: Values, owner?: Active) => {
+    const current = activeStore.get();
+    if (!current) return;
+    if (owner && (current.cmd !== owner.cmd || current.ctx !== owner.ctx)) return;
+    if (current.cmd.id === 'revolve' && 'pickAxis' in patch) {
+      setToast(notice => notice?.inputPick === current.cmd ? null : notice);
+      clearApply();
+      clearRepeat();
+      retire();
+    }
+    typed();
+    const values = patchValues(current.cmd, current.ctx, current.values, patch);
+    publishValues(values);
+    setActive({ ...current, values, preview: current.upload === 'error' ? 'error' : 'busy', ...(current.upload === 'error' ? {} : { error: undefined }) });
+  };
+  const dragHudSlider = (key: string, nextValue: number, step: number, done: boolean, owner?: Active) => {
+    const current = activeStore.get();
+    if (!current) return;
+    if (owner && (current.cmd !== owner.cmd || current.ctx !== owner.ctx)) return;
+    const clampedValue = preview.sliderDrag ? preview.sliderDrag(key, nextValue, step, done) : nextValue;
+    if (done && clampedValue === Number(current.values[key])) return;
+    let cleared = withHudExpressionDraft(current, key, null);
+    if (cleared.fieldExprBindings && key in cleared.fieldExprBindings) {
+      const nextExprs = { ...cleared.fieldExprBindings };
+      delete nextExprs[key];
+      cleared = { ...cleared, fieldExprBindings: Object.keys(nextExprs).length ? nextExprs : undefined };
+    }
+    const values = patchValues(current.cmd, current.ctx, current.values, { [key]: clampedValue });
+    if (values[key] === current.values[key]) return;
+    publishValues(values);
+    setActive({ ...cleared, values, preview: current.upload === 'error' ? 'error' : 'busy', ...(current.upload === 'error' ? {} : { error: undefined }) });
+  };
   const applyHud = (owner: Active) => {
     const current = activeStore.get();
     if (!current || !filletApplyCurrent(owner, current)) return;
@@ -166,5 +203,5 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
       || (current.cmd.id === 'extrude' && owner.values.region !== current.values.region))) return;
     apply();
   };
-  return { applyHoleOptions, applyBoxPreset, changeHudValue, setHudExpressionDraft, applyHud };
+  return { applyHoleOptions, applyBoxPreset, changeHudValue, patchHudValues, dragHudSlider, setHudExpressionDraft, applyHud };
 }

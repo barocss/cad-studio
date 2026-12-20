@@ -33,7 +33,8 @@ import { buildHistoryChipSummary } from './historyChipSummary';
 import { rollbackMarkerFromPointerX, type HistoryChipSpan } from './historyRollbackDrag';
 import { HISTORY_CHIP_STRIDE_PX, useHorizontalVirtualWindow, VIRTUALIZATION_THRESHOLD } from './useVirtualWindow';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ToolIconButton } from '@/components/ui/tool-button';
 
 import { Button } from '@/components/ui/button';
 export type HistoryMenuTarget = { at: { x: number; y: number }; index: number; focus?: HTMLElement | null; opener: HTMLButtonElement };
@@ -185,7 +186,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
       return (
         <button key={i} data-node-index={i} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} type="button" aria-label={summary.label} className={'hs sketch' + (i >= markerAt ? ' rolled' : '') + (isReader ? ' param-reader-highlight' : '')}
           title={summary.tooltip} data-tip={summary.label} data-tip-desc={summary.desc} {...hoverProps} onDoubleClick={() => setMarker(i + 1 >= totalNodes ? null : i + 1)}>
-          <Icon name="cad-sketch" small />{historyLabels && <span className="hs-label">{summary.label}</span>}
+          <span className="hs-node-badge"><Icon name="cad-sketch" small /></span>{historyLabels && <span className="hs-label">{summary.label}</span>}
         </button>
       );
     }
@@ -195,14 +196,14 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
         <button key={i} data-node-index={i} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} aria-label={summary.label} className={'hs sketch' + (i >= markerAt ? ' rolled' : '') + (selectedSketchSet.has(i) ? ' picked' : '') + (editNode === i ? ' edit' : '') + (isReader ? ' param-reader-highlight' : '')} title={summary.tooltip} data-tip={summary.label} data-tip-desc={summary.desc} {...hoverProps}
           onPointerDown={rememberFocus} onClick={e => { pickProfile(i, e.shiftKey); openHistorySketch(i, e.currentTarget); }} onDoubleClick={() => setMarker(i + 1 >= totalNodes ? null : i + 1)}
           onContextMenu={e => { e.preventDefault(); setHistoryMenu({ at: { x: e.clientX, y: e.clientY }, index: i, focus: takeFocus(e), opener: e.currentTarget }); }}>
-          <Icon name="cad-sketch" small />{historyLabels && <span className="hs-label">{summary.label}</span>}</button>
+          <span className="hs-node-badge"><Icon name="cad-sketch" small /></span>{historyLabels && <span className="hs-label">{summary.label}</span>}</button>
       );
     }
     return (
       <button key={i} data-node-index={i} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} aria-label={summary.label} className={'hs' + (i >= markerAt ? ' rolled' : '') + (editNode === i ? ' edit' : '') + (isReader ? ' param-reader-highlight' : '') + (n.suppressed ? ' suppressed' : '') + (n.rematched || n.held ? ' rematched' : '')} title={summary.tooltip} data-tip={summary.label} data-tip-desc={summary.desc} {...hoverProps}
         onPointerDown={rememberFocus} onClick={openHistoryFeature} onDoubleClick={() => setMarker(i + 1 >= totalNodes ? null : i + 1)}
         onContextMenu={e => { e.preventDefault(); setHistoryMenu({ at: { x: e.clientX, y: e.clientY }, index: i, focus: takeFocus(e), opener: e.currentTarget }); }}>
-        <Icon name={iconFor(n)} small />{n.suppressed && <span className="hs-suppressed-mark" aria-hidden="true">⊘</span>}{historyLabels && <span className="hs-label">{summary.label}</span>}</button>
+        <span className={"hs-node-badge " + (n.held ? "is-failed" : n.suppressed || n.rematched ? "is-warn" : "is-ok")}><Icon name={iconFor(n)} small />{n.suppressed && <span className="hs-suppressed-mark" aria-hidden="true">⊘</span>}</span>{historyLabels && <span className="hs-label">{summary.label}</span>}</button>
     );
   };
 
@@ -389,27 +390,31 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
                 onChange={e => setGroupNameInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleCreateGroup(); } }}
               />
-              <NativeSelect
-                aria-label="Group start step"
-                className="history-group-select"
-                value={rangeStart}
-                onChange={e => setRangeStart(Number(e.target.value))}
-              >
-                {visibleNodeIndices.map((idx, pos) => (
-                  <option key={idx} value={idx}>{`${pos + 1}. ${formatTreeFeatureLabel(featureLabel(doc.nodes[idx], idx, doc.nodes), locale)}`}</option>
-                ))}
-              </NativeSelect>
+              <Select value={String(rangeStart)} onValueChange={val => setRangeStart(Number(val))}>
+                <SelectTrigger aria-label="Group start step" className="history-group-select h-7 w-auto min-w-[116px] text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {visibleNodeIndices.map((idx, pos) => (
+                    <SelectItem key={idx} value={String(idx)}>
+                      {`${pos + 1}. ${formatTreeFeatureLabel(featureLabel(doc.nodes[idx], idx, doc.nodes), locale)}`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <span className="muted">→</span>
-              <NativeSelect
-                aria-label="Group end step"
-                className="history-group-select"
-                value={rangeEnd}
-                onChange={e => setRangeEnd(Number(e.target.value))}
-              >
-                {visibleNodeIndices.map((idx, pos) => (
-                  <option key={idx} value={idx}>{`${pos + 1}. ${formatTreeFeatureLabel(featureLabel(doc.nodes[idx], idx, doc.nodes), locale)}`}</option>
-                ))}
-              </NativeSelect>
+              <Select value={String(rangeEnd)} onValueChange={val => setRangeEnd(Number(val))}>
+                <SelectTrigger aria-label="Group end step" className="history-group-select h-7 w-auto min-w-[116px] text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {visibleNodeIndices.map((idx, pos) => (
+                    <SelectItem key={idx} value={String(idx)}>
+                      {`${pos + 1}. ${formatTreeFeatureLabel(featureLabel(doc.nodes[idx], idx, doc.nodes), locale)}`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Button type="button" variant="outline" size="xs" onClick={handleCreateGroup}>Add Group</Button>
             </div>
           )}
@@ -481,6 +486,55 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
         onDoubleClickCapture={busy ? swallow : undefined}
         onContextMenuCapture={busy ? swallow : undefined}
       >
+        <div className="history-playback-controls" role="group" aria-label="Timeline rollback controls" data-history-playback="true">
+          <ToolIconButton
+            size="tiny"
+            aria-label={t('historyBar.rollToStart')}
+            title={t('historyBar.rollToStart')}
+            disabled={busy || visibleNodeIndices.length <= 1 || markerAt <= (visibleNodeIndices[0] ?? 0) + 1}
+            onClick={() => {
+              const first = visibleNodeIndices[0];
+              if (first !== undefined) setMarker(first + 1);
+            }}
+          >
+            <Icon name="first_page" small />
+          </ToolIconButton>
+          <ToolIconButton
+            size="tiny"
+            aria-label={t('historyBar.stepBack')}
+            title={t('historyBar.stepBack')}
+            disabled={busy || visibleNodeIndices.length <= 1 || markerAt <= (visibleNodeIndices[0] ?? 0) + 1}
+            onClick={() => {
+              const prevCandidates = visibleNodeIndices.filter(idx => idx + 1 < markerAt);
+              const prev = prevCandidates.at(-1);
+              if (prev !== undefined) setMarker(prev + 1);
+            }}
+          >
+            <Icon name="chevron_left" small />
+          </ToolIconButton>
+          <ToolIconButton
+            size="tiny"
+            aria-label={t('historyBar.stepForward')}
+            title={t('historyBar.stepForward')}
+            disabled={busy || marker === null}
+            onClick={() => {
+              const next = visibleNodeIndices.find(idx => idx >= markerAt);
+              if (next === undefined || next === visibleNodeIndices.at(-1)) setMarker(null);
+              else setMarker(next + 1);
+            }}
+          >
+            <Icon name="chevron_right" small />
+          </ToolIconButton>
+          <ToolIconButton
+            size="tiny"
+            aria-label={t('historyBar.rollToEnd')}
+            title={t('historyBar.rollToEnd')}
+            disabled={busy || marker === null}
+            onClick={() => setMarker(null)}
+          >
+            <Icon name="last_page" small />
+          </ToolIconButton>
+        </div>
         <button className="history-labels" aria-label="Show history step names" aria-pressed={historyLabels} title={historyLabels ? 'Hide step names' : 'Show step names'} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); }} onClick={() => setHistoryLabels(shown => !shown)}><Icon name="short_text" small /></button>
         <button
           type="button"

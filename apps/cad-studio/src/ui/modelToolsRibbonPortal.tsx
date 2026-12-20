@@ -67,6 +67,7 @@ export const SPLIT_SECTION_TITLE_I18N_KEY: Readonly<Record<string, StudioI18nKey
   sketch: 'ribbon.splitSection.sketchCurves',
   extrude: 'cmd.extrude',
   loft: 'ribbon.splitSection.loftTurn',
+  sweep: 'ribbon.splitSection.sweepPipe',
   fillet: 'ribbon.splitSection.filletRound',
   'face-edit': 'ribbon.splitSection.directFaceEdit',
   transform: 'ribbon.splitSection.moveAlign',
@@ -148,7 +149,7 @@ export const SKETCH_CREATE_SHORT_LABEL: Record<(typeof SKETCH_LAUNCH_FEATURE_IDS
 
 export const PORTAL_VIEWPORT_MARGIN_PX = 8;
 export const PORTAL_ANCHOR_GAP_PX = 5;
-export const PORTAL_DEFAULT_WIDTH_PX = 224;
+export const PORTAL_DEFAULT_WIDTH_PX = 240;
 export const RIBBON_SCROLL_STEP_PX = 260;
 export const RIBBON_OVERFLOW_TOLERANCE_PX = 2;
 export const INITIAL_RIBBON_SCROLL_STATE = { canLeft: false, canRight: false } as const;

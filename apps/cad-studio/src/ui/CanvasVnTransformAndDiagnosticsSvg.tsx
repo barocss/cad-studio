@@ -370,7 +370,7 @@ export function CanvasVnTransformAndDiagnosticsSvg(props: CanvasVnTransformAndDi
           {/* Always-Visible Node Topology Markers (#97):
               - Branch / T-Junction (degree >= 3): crisp diamond ◆ using dark-mode-safe blue (#7db4ff / #2563eb)
               - Closed shared vertices (degree 2): subtle crisp filled circle on hover/active sketch */}
-          {!isPathEditing && topologySummary.nodes.length > 0 && (
+          {!isPathEditing && !isDragging && topologySummary.nodes.length > 0 && (
             <g className="pointer-events-none" data-sketch-topology-markers="true">
               {topologySummary.nodes.map(node => {
                 const [nx, ny] = project([node.x, node.y]);

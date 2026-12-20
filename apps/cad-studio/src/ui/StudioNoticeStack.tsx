@@ -81,6 +81,7 @@ export function StudioNoticeStack({
     const onOutsidePointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
       if (target && stackRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-recovery-reopen="true"]')) return;
       dismissNotice();
     };
     window.addEventListener('pointerdown', onOutsidePointerDown, true);
@@ -90,56 +91,43 @@ export function StudioNoticeStack({
     };
   }, [transientInfo, notice, dismissNotice]);
 
-  return <div ref={stackRef} className="toast-stack">
-    {recovery && !isRecoveryDeferred && <div className="toast card recovery" role="dialog" aria-label={t('recovery.ariaLabel')} data-recovery-kind={recovery.kind ?? 'unsaved'}>
-      <Icon name="history" className="accent" />
-      <div>
-        <div className="toast-title">
-          {t(recovery.kind === 'saved' ? 'recovery.savedTitle' : 'recovery.title', { time: new Date(recovery.savedAt).toLocaleString() })}
+  return <>
+    <div ref={stackRef} className="toast-stack">
+      {recovery && !isRecoveryDeferred && <div className="toast card recovery" role="dialog" aria-label={t('recovery.ariaLabel')} data-recovery-kind={recovery.kind ?? 'unsaved'}>
+        <Icon name="history" className="accent" />
+        <div>
+          <div className="toast-title">
+            {t(recovery.kind === 'saved' ? 'recovery.savedTitle' : 'recovery.title', { time: new Date(recovery.savedAt).toLocaleString() })}
+          </div>
+          <div className="toast-hint">
+            {t(recovery.kind === 'saved' ? 'recovery.savedHint' : 'recovery.hint', { fileName: recovery.fileName })}
+          </div>
+          <div className="row-actions">
+            <Button variant="default" size="sm" className="primary" onClick={restoreRecovery}>
+              {t(recovery.kind === 'saved' ? 'recovery.reopen' : 'recovery.restore')}
+            </Button>
+            <Button variant="outline" size="sm" onClick={discardRecovery}>{t('recovery.discard')}</Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-recovery-later="true"
+              onClick={() => setDeferredKey(recoveryKey)}
+            >
+              {translateStudioCompanion(locale, 'recovery.later')}
+            </Button>
+          </div>
         </div>
-        <div className="toast-hint">
-          {t(recovery.kind === 'saved' ? 'recovery.savedHint' : 'recovery.hint', { fileName: recovery.fileName })}
-        </div>
-        <div className="row-actions">
-          <Button variant="default" size="sm" className="primary" onClick={restoreRecovery}>
-            {t(recovery.kind === 'saved' ? 'recovery.reopen' : 'recovery.restore')}
-          </Button>
-          <Button variant="outline" size="sm" onClick={discardRecovery}>{t('recovery.discard')}</Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-recovery-later="true"
-            onClick={() => setDeferredKey(recoveryKey)}
-          >
-            {translateStudioCompanion(locale, 'recovery.later')}
-          </Button>
-        </div>
-      </div>
-      <ToolIconButton
-        aria-label={translateStudioCompanion(locale, 'recovery.later')}
-        data-recovery-close="true"
-        onClick={() => setDeferredKey(recoveryKey)}
-      >
-        <Icon name="close" small />
-      </ToolIconButton>
-    </div>}
-    {recovery && isRecoveryDeferred && (
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        className="pointer-events-auto gap-1.5 border-[#6e4220] bg-[var(--panel-solid)]"
-        data-recovery-reopen="true"
-        aria-label={translateStudioCompanion(locale, 'recovery.reopenBannerAria', { fileName: recovery.fileName })}
-        onClick={() => setDeferredKey(null)}
-      >
-        <Icon name="history" small />
-        <span>{translateStudioCompanion(locale, 'recovery.reopenBanner', { fileName: recovery.fileName })}</span>
-      </Button>
-    )}
-    {children}
-    {notice && <div className="toast card" role="alert" data-transient-notice={transientInfo ? 'true' : 'false'}>
+        <ToolIconButton
+          aria-label={translateStudioCompanion(locale, 'recovery.later')}
+          data-recovery-close="true"
+          onClick={() => setDeferredKey(recoveryKey)}
+        >
+          <Icon name="close" small />
+        </ToolIconButton>
+      </div>}
+      {children}
+      {notice && <div className="toast card" role="alert" data-transient-notice={transientInfo ? 'true' : 'false'}>
       <Icon name="info" className="accent" />
       <div
         className={notice.action ? 'cursor-pointer' : undefined}
@@ -190,5 +178,20 @@ export function StudioNoticeStack({
       </div>
       {dismissNotice && <ToolIconButton aria-label="Dismiss" onClick={dismissNotice}><Icon name="close" small /></ToolIconButton>}
     </div>}
-  </div>;
+    </div>
+    {recovery && isRecoveryDeferred && (
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        className="pointer-events-auto gap-1.5 border-[#6e4220] bg-[var(--panel-solid)]"
+        data-recovery-reopen="true"
+        aria-label={translateStudioCompanion(locale, 'recovery.reopenBannerAria', { fileName: recovery.fileName })}
+        onClick={() => setDeferredKey(null)}
+      >
+        <Icon name="history" small />
+        <span>{translateStudioCompanion(locale, 'recovery.reopenBanner', { fileName: recovery.fileName })}</span>
+      </Button>
+    )}
+  </>;
 }

@@ -6,23 +6,33 @@ import type React from 'react';
 import { AXIS_COLORS, handleLayout, layout, type FeatureHandle, type GizmoHit, type Projector, type TransformGizmo } from './gizmo';
 
 type XY = [number, number];
-const HOT = '#f5c542';
+const HOT = 'var(--gizmo-hot, #f59e0b)';
 const DRAG_EDGE = '#ffffff';
 // Plane color identifies its normal axis, using the same XYZ palette as the handles.
 const mix = [AXIS_COLORS[2], AXIS_COLORS[0], AXIS_COLORS[1]];
-const EDGE = '#202833';
+const HALO = 'var(--gizmo-halo, rgba(8, 12, 20, 0.66))';
 const pts = (p: XY[]) => p.map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ');
-/** A cone head at `to`, pointing from `from`: a solid triangle; the midpoint keeps the shaft exactly behind its base. */
-function cone(from: XY, to: XY, len: number, half: number): XY[] {
+/** Sleek machined 3D cone head at `to`, pointing from `from`, with a subtle recessed tail collar (`notch`) so the shaft seats seamlessly inside the base. */
+function cone(from: XY, to: XY, len: number, half: number, notch = 1.8): XY[] {
   const dx = to[0] - from[0], dy = to[1] - from[1], l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
-  const b: XY = [to[0] - ux * len, to[1] - uy * len], m: XY = [to[0] - ux * len, to[1] - uy * len];
+  const b: XY = [to[0] - ux * len, to[1] - uy * len], m: XY = [to[0] - ux * (len - notch), to[1] - uy * (len - notch)];
   return [to, [b[0] - uy * half, b[1] + ux * half], m, [b[0] + uy * half, b[1] - ux * half]];
+}
+/** Two-tone 3D specular highlight facet along one side of a cone head (`<path>` so `<polygon points>` contracts stay untouched). */
+function coneSpecularPath(head: XY[]): string {
+  const [tip, wing, collar] = head;
+  return `M${tip[0].toFixed(1)},${tip[1].toFixed(1)} L${wing[0].toFixed(1)},${wing[1].toFixed(1)} L${collar[0].toFixed(1)},${collar[1].toFixed(1)} Z`;
+}
+function trimShaftStart(from: XY, end: XY, trimPx: number): XY {
+  const dx = end[0] - from[0], dy = end[1] - from[1], len = Math.hypot(dx, dy);
+  if (len <= trimPx * 2.5) return from;
+  return [from[0] + (dx / len) * trimPx, from[1] + (dy / len) * trimPx];
 }
 const same = (a: GizmoHit | null, b: GizmoHit) => !!a && JSON.stringify(a) === JSON.stringify(b);
 
 /** Canvas-pixel box the viewport actually shows (not under the docked panel). */
 export interface VisibleBox { left: number; top: number; right: number; bottom: number }
-export const READOUT_H = 20;
+export const READOUT_H = 22;
 /** Where the readout chip goes: 16 px right of and 32 px above `at`, moved back inside `bounds` when it would run past an edge. */
 export function placeReadout(at: XY, width: number, bounds?: VisibleBox | null): XY {
   let x = at[0] + 16, y = at[1] - 32;
@@ -47,10 +57,10 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
       || !!L.localArc && drag.hit.kind === 'turn-along'
       || L.cubes.some(q => same(drag.hit, { kind: "scale", axis: q.axis }))
     );
-    const emphasis = (active: boolean) => dragging && !active ? 0.65 : 1;
+    const emphasis = (active: boolean) => dragging && !active ? 0.45 : 1;
     for (const q of L.planes) {
       const active = same(drag?.hit ?? null, { kind: 'plane', axes: q.axes }), on = active || same(hot, { kind: 'plane', axes: q.axes }), color = on ? HOT : mix[q.axes[0] === 0 && q.axes[1] === 1 ? 0 : q.axes[0] === 1 ? 1 : 2];
-      items.push(<polygon key={'gp' + q.axes.join('')} points={pts(q.points)} fill={color} fillOpacity={active ? 0.6 : on ? 0.48 : 0.18} stroke={active ? DRAG_EDGE : color} strokeWidth={active ? 4 : on ? 2.5 : 1.8} strokeLinejoin="round" className="gizmo-plane" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo={'plane' + q.axes.map(a => 'XYZ'[a]).join('')} />);
+      items.push(<polygon key={'gp' + q.axes.join('')} points={pts(q.points)} fill={color} fillOpacity={active ? 0.44 : on ? 0.32 : 0.14} stroke={active ? DRAG_EDGE : color} strokeOpacity={active ? 0.95 : on ? 0.9 : 0.72} strokeWidth={active ? 2.2 : on ? 1.8 : 1.3} strokeLinejoin="round" className="gizmo-plane" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo={'plane' + q.axes.map(a => 'XYZ'[a]).join('')} />);
     }
     for (const r of L.arcs) {
       const active = same(drag?.hit ?? null, { kind: 'turn', axis: r.axis }), on = active || same(hot, { kind: 'turn', axis: r.axis }), color = on ? HOT : AXIS_COLORS[r.axis];
@@ -64,41 +74,46 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
       const showTurn = active && Number.isFinite(drag?.degrees) && drag?.degrees !== 0
         && P.forward.every(Number.isFinite) && r.points.every(p => p.every(Number.isFinite))
         && Number.isFinite(area) && Math.abs(area) > 1e-6 && Math.hypot(end[0] - prev[0], end[1] - prev[1]) > 1e-6;
+      const turnCone = showTurn ? cone(prev, end, 11, 4.2, 1.6) : null;
       items.push(<g key={'gr' + r.axis} className="gizmo-arc" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo={'turn' + 'XYZ'[r.axis]}>
-        <polyline points={pts(r.points)} fill="none" stroke={active ? DRAG_EDGE : EDGE} strokeOpacity={active ? 1 : 0.85} strokeWidth={active ? 9 : on ? 7 : 5.5} strokeLinecap="round" />
-        <polyline points={pts(r.points)} fill="none" stroke={color} strokeWidth={active ? 5.5 : on ? 4.5 : 3} strokeLinecap="round" />
-        {showTurn && <polygon points={pts(cone(prev, end, 9, 5))} fill={color} stroke={DRAG_EDGE} strokeWidth={2} strokeLinejoin="round" />}</g>);
+        <polyline points={pts(r.points)} fill="none" stroke={active ? DRAG_EDGE : HALO} strokeOpacity={active ? 0.55 : 1} strokeWidth={active ? 6.2 : on ? 5.2 : 4.2} strokeLinecap="round" />
+        <polyline points={pts(r.points)} fill="none" stroke={color} strokeWidth={active ? 3.8 : on ? 3.2 : 2.4} strokeLinecap="round" />
+        {turnCone && <polygon points={pts(turnCone)} fill={color} stroke={DRAG_EDGE} strokeWidth={1.2} strokeLinejoin="round" />}
+        {turnCone && <path d={coneSpecularPath(turnCone)} fill="#ffffff" fillOpacity={0.28} pointerEvents="none" />}</g>);
     }
     if (L.localArc) {
       const { points, label } = L.localArc;
       const active = drag?.hit.kind === 'turn-along', on = active || hot?.kind === 'turn-along';
       const color = on ? HOT : 'var(--gizmo-neutral, #e8e9eb)', forward = (drag?.degrees ?? 0) > 0;
       const end = points[forward ? points.length - 1 : 0], prev = points[forward ? points.length - 3 : 2];
+      const localTurnCone = active && drag.degrees !== undefined && drag.degrees !== 0 ? cone(prev, end, 11, 4.2, 1.6) : null;
       items.push(<g key="turnAlong" className="gizmo-arc" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo="turnAlong" aria-label={`Rotate about ${label}`}>
-        <polyline points={pts(points)} fill="none" stroke={active ? DRAG_EDGE : EDGE} strokeWidth={active ? 9 : 5.5} strokeLinecap="round" />
-        <polyline points={pts(points)} fill="none" stroke={color} strokeWidth={active ? 5.5 : on ? 4.5 : 3} strokeLinecap="round" />
-        {active && drag.degrees !== undefined && drag.degrees !== 0 && <polygon points={pts(cone(prev, end, 9, 5))} fill={color} stroke={DRAG_EDGE} strokeWidth={2} strokeLinejoin="round" />}
+        <polyline points={pts(points)} fill="none" stroke={active ? DRAG_EDGE : HALO} strokeOpacity={active ? 0.55 : 1} strokeWidth={active ? 6.2 : 4.2} strokeLinecap="round" />
+        <polyline points={pts(points)} fill="none" stroke={color} strokeWidth={active ? 3.8 : on ? 3.2 : 2.4} strokeLinecap="round" />
+        {localTurnCone && <polygon points={pts(localTurnCone)} fill={color} stroke={DRAG_EDGE} strokeWidth={1.2} strokeLinejoin="round" />}
+        {localTurnCone && <path d={coneSpecularPath(localTurnCone)} fill="#ffffff" fillOpacity={0.28} pointerEvents="none" />}
       </g>);
     }
     const moveArrow = ({ from, to }: { from: XY; to: XY }, hit: GizmoHit, id: string, axisLabel: string, idleColor: string) => {
       const active = same(drag?.hit ?? null, hit), on = active || same(hot, hit);
-      const color = on ? HOT : idleColor, head = cone(from, to, 13, 5.5);
-      const base = head[2], length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-      const label: XY = [to[0] + (to[0] - from[0]) / length * 11, to[1] + (to[1] - from[1]) / length * 11];
+      const color = on ? HOT : idleColor, head = cone(from, to, 14.5, 4.4, 2.0);
+      const base = head[2], length = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+      const label: XY = [to[0] + (to[0] - from[0]) / length * 12, to[1] + (to[1] - from[1]) / length * 12];
       items.push(<g key={id} className="gizmo-arrow" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo={id}>
-        <line x1={from[0]} y1={from[1]} x2={base[0]} y2={base[1]} stroke={active ? DRAG_EDGE : EDGE} strokeOpacity={active ? 1 : 0.85} strokeWidth={active ? 9 : on ? 6.5 : 5.5} strokeLinecap="round" />
-        <line x1={from[0]} y1={from[1]} x2={base[0]} y2={base[1]} stroke={color} strokeWidth={active ? 5 : on ? 3.5 : 2.8} strokeLinecap="round" />
-        <polygon points={pts(head)} fill={color} stroke={active ? DRAG_EDGE : EDGE} strokeWidth={active ? 2.5 : 1} strokeLinejoin="round" />
+        <line x1={from[0]} y1={from[1]} x2={base[0]} y2={base[1]} stroke={active ? DRAG_EDGE : HALO} strokeOpacity={active ? 0.75 : 1} strokeWidth={active ? 6.2 : on ? 5.4 : 4.6} strokeLinecap="round" />
+        <line x1={from[0]} y1={from[1]} x2={base[0]} y2={base[1]} stroke={color} strokeWidth={active ? 3.6 : on ? 3.1 : 2.5} strokeLinecap="round" />
+        <polygon points={pts(head)} fill={color} stroke={active ? DRAG_EDGE : HALO} strokeWidth={active ? 2.2 : 2.0} strokeLinejoin="round" className="gizmo-cone-head" />
+        <path d={coneSpecularPath(head)} fill="#ffffff" fillOpacity={0.28} pointerEvents="none" />
         <text x={label[0]} y={label[1]} className="gizmo-axis-label" fill={color} textAnchor="middle" dominantBaseline="central">{axisLabel}</text></g>);
     };
     for (const a of L.arrows) moveArrow(a, { kind: 'move', axis: a.axis }, 'move' + 'XYZ'[a.axis], 'XYZ'[a.axis], AXIS_COLORS[a.axis]);
     if (L.along) moveArrow(L.along, { kind: 'move-along' }, 'moveAlong', L.along.label, 'var(--gizmo-neutral, #e8e9eb)');
     for (const c of L.cubes) {
-      const active = same(drag?.hit ?? null, { kind: 'scale', axis: c.axis }), on = active || same(hot, { kind: 'scale', axis: c.axis }), half = c.axis === null ? 7 : 5, color = on ? HOT : c.axis === null ? 'var(--gizmo-neutral, #e8e9eb)' : AXIS_COLORS[c.axis];
+      const active = same(drag?.hit ?? null, { kind: 'scale', axis: c.axis }), on = active || same(hot, { kind: 'scale', axis: c.axis }), half = c.axis === null ? 6.5 : 4.8, color = on ? HOT : c.axis === null ? 'var(--gizmo-neutral, #e8e9eb)' : AXIS_COLORS[c.axis];
       if (c.axis !== null) {
-        items.push(<line key={'gsl' + c.axis} opacity={emphasis(active)} x1={L.origin[0]} y1={L.origin[1]} x2={c.at[0]} y2={c.at[1]} stroke={color} strokeOpacity={active ? 1 : 0.6} strokeWidth={active ? 3 : 1.5} strokeDasharray="3 3" />);
+        items.push(<line key={'gsl' + c.axis} opacity={emphasis(active)} x1={L.origin[0]} y1={L.origin[1]} x2={c.at[0]} y2={c.at[1]} stroke={color} strokeOpacity={active ? 0.95 : 0.65} strokeWidth={active ? 2.4 : 1.5} strokeDasharray="3 2.5" />);
       }
-      items.push(<rect key={'gs' + c.axis} x={c.at[0] - half} y={c.at[1] - half} width={half * 2} height={half * 2} rx={1.5} fill={color} stroke={active ? DRAG_EDGE : "#000"} strokeOpacity={active ? 1 : 0.4} strokeWidth={active ? 3 : 1}
+      items.push(<rect key={'gs' + c.axis} x={c.at[0] - half} y={c.at[1] - half} width={half * 2} height={half * 2} rx={2.5} fill={color} stroke={active ? DRAG_EDGE : 'rgba(255, 255, 255, 0.72)'} strokeWidth={active ? 2 : 1.1}
         className="gizmo-scale" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo={'scale' + (c.axis === null ? '' : 'XYZ'[c.axis])} />);
       if (c.axis !== null) {
         const dx = c.at[0] - L.origin[0], dy = c.at[1] - L.origin[1], len = Math.hypot(dx, dy);
@@ -109,31 +124,75 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
       }
     }
     if (!L.cubes.length) items.push(<g key="go" aria-hidden="true">
-      <circle cx={L.origin[0]} cy={L.origin[1]} r={5} className="gizmo-origin" />
-      <circle cx={L.origin[0]} cy={L.origin[1]} r={1.5} fill={EDGE} /></g>);
+      <circle cx={L.origin[0]} cy={L.origin[1]} r={4.4} className="gizmo-origin" />
+      <circle cx={L.origin[0]} cy={L.origin[1]} r={1.5} className="gizmo-origin-core" /></g>);
   }
   handles.forEach((h, index) => {
     const { from, to, points } = handleLayout(h, P), on = same(hot, { kind: 'handle', index });
     if (h.plane) {
-      // A puck with four arrow heads along its two directions on screen.
+      // Precision 2D planar target ring with four sleek directional chevrons.
       const tips = [h.dir, h.plane.dir2].flatMap(d => { const e = P.project([h.at[0] + d[0] * P.size, h.at[1] + d[1] * P.size, h.at[2] + d[2] * P.size]), l = Math.hypot(e[0] - to[0], e[1] - to[1]) || 1, u: XY = [(e[0] - to[0]) / l, (e[1] - to[1]) / l]; return [u, [-u[0], -u[1]] as XY]; });
-      const r = on ? 8 : 7;
+      const r = on ? 7.2 : 6.4;
       items.push(<g key={'gh' + h.id} className={'gizmo-handle puck' + (on ? ' hot' : '')} data-handle={h.id}>
-        <circle cx={to[0]} cy={to[1]} r={r + 1.5} fill="#000" fillOpacity={0.35} stroke="none" /><circle cx={to[0]} cy={to[1]} r={r} />
-        {tips.map((u, k) => <polygon key={k} points={pts(cone([to[0] + u[0] * r, to[1] + u[1] * r], [to[0] + u[0] * (r + 9), to[1] + u[1] * (r + 9)], 8, 3.5))} />)}</g>);
+        <circle cx={to[0]} cy={to[1]} r={r + 1.2} fill="rgba(15, 23, 42, 0.16)" stroke="none" />
+        <circle cx={to[0]} cy={to[1]} r={r} className="gizmo-anchor-ring gizmo-puck-ring" />
+        {tips.map((u, k) => <polygon key={k} points={pts(cone([to[0] + u[0] * (r + 1.2), to[1] + u[1] * (r + 1.2)], [to[0] + u[0] * (r + 8.5), to[1] + u[1] * (r + 8.5)], 7, 2.9, 1.4))} />)}</g>);
       return;
     }
     if (points) {
-      const prev = points[Math.max(0, points.length - 3)], tip = cone(prev, to, on ? 13 : 11, on ? 5 : 4);
+      const prev = points[Math.max(0, points.length - 3)], tip = cone(prev, to, on ? 14.5 : 13, on ? 4.6 : 4.1, 1.8);
+      const ownerId = (h.owner as { id?: string } | undefined)?.id;
+      const revAxisLine = h.arc && !h.arc.worldPlane && (ownerId === 'revolve' || h.id === 'deg')
+        ? (() => {
+            const [cx, cy, cz] = h.arc.centre;
+            const [ax, ay, az] = h.arc.axis;
+            const len = Math.hypot(ax, ay, az);
+            if (len < 1e-6) return null;
+            const span = Math.max(P.size * 1.8, 28) / len;
+            const p0 = P.project([cx - ax * span, cy - ay * span, cz - az * span]);
+            const p1 = P.project([cx + ax * span, cy + ay * span, cz + az * span]);
+            const pc = P.project([cx, cy, cz]);
+            return { p0, p1, pc };
+          })()
+        : null;
       items.push(<g key={'gh' + h.id} className={'gizmo-handle' + (on ? ' hot' : '')} data-handle={h.id}>
-        <polyline points={pts(points)} fill="none" stroke={EDGE} strokeOpacity={0.85} strokeWidth={on ? 6 : 5} strokeLinecap="round" />
-        <polyline points={pts(points)} fill="none" strokeWidth={on ? 3.5 : 2.5} strokeLinecap="round" className="arc" />
-        <polygon points={pts(tip)} /><circle cx={from[0]} cy={from[1]} r={3.5} /></g>);
+        {revAxisLine && (
+          <g className="gizmo-revolve-axis-guide" data-revolve-axis-guide="true" pointerEvents="none">
+            <line
+              x1={revAxisLine.p0[0]}
+              y1={revAxisLine.p0[1]}
+              x2={revAxisLine.p1[0]}
+              y2={revAxisLine.p1[1]}
+              stroke={HALO}
+              strokeWidth={3.4}
+              strokeDasharray="10 4 2 4"
+              strokeLinecap="round"
+            />
+            <line
+              x1={revAxisLine.p0[0]}
+              y1={revAxisLine.p0[1]}
+              x2={revAxisLine.p1[0]}
+              y2={revAxisLine.p1[1]}
+              stroke="#38bdf8"
+              strokeWidth={1.8}
+              strokeDasharray="10 4 2 4"
+              strokeLinecap="round"
+            />
+            <circle cx={revAxisLine.pc[0]} cy={revAxisLine.pc[1]} r={3.2} fill="#0f172a" stroke="#38bdf8" strokeWidth={1.6} />
+          </g>
+        )}
+        <polyline points={pts(points)} fill="none" stroke={HALO} strokeWidth={on ? 5.4 : 4.6} strokeLinecap="round" />
+        <polyline points={pts(points)} fill="none" strokeWidth={on ? 3.2 : 2.5} strokeLinecap="round" className="arc" />
+        <polygon points={pts(tip)} className="gizmo-cone-head" />
+        <path d={coneSpecularPath(tip)} fill="#ffffff" fillOpacity={0.28} pointerEvents="none" />
+        <circle cx={from[0]} cy={from[1]} r={on ? 3.2 : 2.9} className="gizmo-anchor-ring" /></g>);
       return;
     }
-    const head = cone(from, to, on ? 13 : 11, on ? 5 : 4);
+    const head = cone(from, to, on ? 15.5 : 14, on ? 4.8 : 4.3, 2.0);
     const waiting = historyFilletEndOnBlocked(h,P);
     const smartClass = h.smartDirect ? ` smart-direct smart-direct-${h.accent ?? 'direct'}` : '';
+    const anchorR = h.smartDirect ? 3.1 : 2.9;
+    const shaftStart = trimShaftStart(from, head[2], anchorR + 0.35);
     items.push(<g key={'gh' + h.id} className={'gizmo-handle' + (on && !waiting ? ' hot' : '') + smartClass} data-handle={h.id} data-smart-handle={h.smartDirect ? 'true' : undefined} aria-disabled={waiting||undefined}>
       {waiting ? <title>{h.label}: {h.historyFilletProofPending === 'circular'
         ? 'Drag needs a verified original circular edge. You can type Radius in History.'
@@ -142,10 +201,11 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
           : 'End-on drag needs a verified original edge. Turn the view to drag, or type Radius in History.'}</title>
         : h.hint ? <title>{h.label}: {h.hint}</title>
         : h.scalarDragSession && <title>{h.label}: when viewed end-on, drag up to increase or down to decrease. Sensitivity is fixed when the drag starts.</title>}
-      <line x1={from[0]} y1={from[1]} x2={head[2][0]} y2={head[2][1]} stroke={EDGE} strokeOpacity={0.85} strokeWidth={on ? 6.5 : 5.5} strokeLinecap="round" />
-      <line x1={from[0]} y1={from[1]} x2={head[2][0]} y2={head[2][1]} strokeWidth={on ? 3.5 : 2.8} strokeLinecap="round" />
-      <polygon points={pts(head)} />
-      <circle cx={from[0]} cy={from[1]} r={h.smartDirect ? 4 : 3.5} /></g>);
+      <line x1={shaftStart[0]} y1={shaftStart[1]} x2={head[2][0]} y2={head[2][1]} stroke={HALO} strokeWidth={on ? 5.6 : 4.8} strokeLinecap="round" />
+      <line x1={shaftStart[0]} y1={shaftStart[1]} x2={head[2][0]} y2={head[2][1]} strokeWidth={on ? 3.2 : 2.6} strokeLinecap="round" />
+      <polygon points={pts(head)} className="gizmo-cone-head" />
+      <path d={coneSpecularPath(head)} fill="#ffffff" fillOpacity={0.28} pointerEvents="none" />
+      <circle cx={from[0]} cy={from[1]} r={anchorR} className="gizmo-anchor-ring" /></g>);
   });
   let effectiveReadout = readout;
   if (!effectiveReadout && hot) {
@@ -183,9 +243,9 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
     }
   }
   if (effectiveReadout) {
-    const w = Math.max(48, effectiveReadout.text.length * 7 + 16), [x, y] = placeReadout(effectiveReadout.at, w, bounds);
-    items.push(<g key="gread" className="gizmo-readout"><rect x={x} y={y} width={w} height={READOUT_H} rx={4} className="dim-chip" />
-      <text x={x + w / 2} y={y + 14} textAnchor="middle" className="dim-text">{effectiveReadout.text}</text></g>);
+    const w = Math.max(52, effectiveReadout.text.length * 7 + 18), [x, y] = placeReadout(effectiveReadout.at, w, bounds);
+    items.push(<g key="gread" className="gizmo-readout"><rect x={x} y={y} width={w} height={READOUT_H} rx={6} className="dim-chip" />
+      <text x={x + w / 2} y={y + 15} textAnchor="middle" className="dim-text">{effectiveReadout.text}</text></g>);
   }
   return items;
 }

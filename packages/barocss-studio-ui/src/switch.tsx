@@ -23,10 +23,8 @@ function Switch({ checked, onCheckedChange, className, disabled, onClick, ...pro
         if (!disabled) onCheckedChange(!checked);
       }}
       className={cn(
-        'inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50',
-        checked
-          ? 'border-[var(--accent)] bg-[var(--accent)]'
-          : 'border-input bg-[var(--studio-field)]',
+        'studio-switch inline-flex h-[18px] w-8 shrink-0 cursor-pointer items-center rounded-full border border-transparent p-0.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50',
+        checked ? 'is-checked bg-[var(--accent)]' : 'is-unchecked bg-slate-300 dark:bg-slate-600',
         className,
       )}
       {...props}
@@ -34,8 +32,8 @@ function Switch({ checked, onCheckedChange, className, disabled, onClick, ...pro
       <span
         data-slot="switch-thumb"
         className={cn(
-          'pointer-events-none block size-2.5 rounded-full bg-white shadow-xs transition-transform duration-150',
-          checked ? 'translate-x-3' : 'translate-x-0',
+          'studio-switch-thumb pointer-events-none block size-3.5 rounded-full bg-white shadow-sm transition-transform duration-150',
+          checked ? 'translate-x-3.5' : 'translate-x-0',
         )}
       />
     </button>

@@ -208,6 +208,7 @@ export const QuadViewportOverlay = memo(function QuadViewportOverlay({
       <div
         className="quad-viewport-toolbar pointer-events-auto flex items-center gap-1 rounded-full border border-[var(--line-soft)] bg-[var(--studio-surface)]/92 px-2 py-1 text-[11px] shadow-md backdrop-blur-md"
         data-quad-viewport-toolbar
+        data-quad-mode={state.mode}
         role="toolbar"
         aria-label="Synchronized viewport split layout"
       >

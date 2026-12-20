@@ -170,13 +170,13 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
     };
     return <div className={'ol-row' + (sel ? ' sel' : '') + (hasHighlightedStep ? ' has-param-reader' : '') + (look.hidden ? ' hidden-obj' : '') + (look.ghost ? ' ghost-obj' : '') + (locked ? ' locked-obj' : '')} data-body-locked={locked ? 'true' : undefined} onMouseEnter={() => setRowHover(i)} onMouseLeave={() => setRowHover(h => h === i ? null : h)}>
       <button className="ol-caret" aria-label={open ? 'Hide its features' : 'Show its features'} disabled={steps.length < 2} onClick={() => setOpen(b.key, !open)}><Icon name={open ? 'expand_more' : 'chevron_right'} small /></button>
-      <button className="ol-eye" aria-label={look.hidden ? 'Show body' : 'Hide body'} data-tip={look.hidden ? t('tree.show') : t('tree.hide')}
+      <button className="ol-eye ol-eye-vis" aria-label={look.hidden ? 'Show body' : 'Hide body'} data-tip={look.hidden ? t('tree.show') : t('tree.hide')}
         onClick={toggleVisibility}><Icon name={look.hidden ? 'visibility_off' : 'visibility'} small /></button>
-      <button className={'ol-eye' + (look.ghost ? ' on' : '')} aria-label={look.ghost ? `Disable ghost on ${name}` : `Ghost pass-through ${name}`} aria-pressed={!!look.ghost} data-tip={look.ghost ? t('tree.disableGhost') : t('tree.ghostPassThrough')}
+      <button className={'ol-eye ol-eye-ghost' + (look.ghost ? ' on' : '')} aria-label={look.ghost ? `Disable ghost on ${name}` : `Ghost pass-through ${name}`} aria-pressed={!!look.ghost} data-tip={look.ghost ? t('tree.disableGhost') : t('tree.ghostPassThrough')}
         onClick={() => commitVisibility(withLook(doc, b, { ghost: !look.ghost }))}><Icon name="ghost" small /></button>
       <ToolIconButton
         size="tiny"
-        className={'ol-eye' + (locked ? ' on' : '')}
+        className={'ol-eye ol-eye-lock' + (locked ? ' on' : '')}
         aria-label={locked ? `Unlock ${name}` : `Lock ${name}`}
         aria-pressed={locked}
         data-tip={locked ? t('tree.unlockBody') : t('tree.lockBody')}
@@ -199,7 +199,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
             const menuTitle = targetBodies.length > 1 ? t('tree.bodiesMenuTitle', { count: targetBodies.length }) : name.toUpperCase();
             openBodyMenu(e, targetBodies, menuTitle);
           } : undefined} title={t('tree.bodyRowTip', { label: fullLabel, locked: locked ? t('tree.bodyRowLocked') : '' })}>
-          {renderPreservedBodyLabel(displayName, last, showLast)}</button>}
+          <Icon name="cad-body-cube" small className="ol-body-cube" />{renderPreservedBodyLabel(displayName, last, showLast)}</button>}
       {opacityPct !== null && <span className="ol-opacity" title={t('tree.bodyOpacity')}>{opacityPct}%</span>}
       {meshBadges(i, b, steps)}
       {deleteBody && renaming !== b.key && (
@@ -251,7 +251,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
         } : undefined}
         title={stepLabel}
       >
-        <Icon name={iconFor(stepNode)} small />{renderPreservedStepLabel(stepLabel)}
+        <span className={'tree-status-dot ' + (isSuppressed ? 'tree-status-warning' : 'tree-status-ok')} data-tree-status={isSuppressed ? 'warning' : 'ok'} aria-hidden="true" /><Icon name={iconFor(stepNode)} small />{renderPreservedStepLabel(stepLabel)}{isSuppressed && <span className="tree-status-pill tree-status-warning">{t('tree.status.warning')}</span>}
       </button>
       {canSuppressStep && (
         <ToolIconButton
@@ -266,7 +266,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
             toggleSuppress?.(k);
           }}
         >
-          <Icon name={isSuppressed ? 'visibility' : 'visibility_off'} small />
+          <Icon name={isSuppressed ? 'visibility_off' : 'visibility'} small />
         </ToolIconButton>
       )}
     </div>;

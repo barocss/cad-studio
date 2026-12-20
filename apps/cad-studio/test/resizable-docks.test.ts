@@ -34,7 +34,7 @@ describe('Resizable Right Inspector Dock & Left Navigation Panel', () => {
     assert.equal(DOCK_LABS_DEFAULT, 460);
     assert.equal(LEFT_PANEL_MIN, 200);
     assert.equal(LEFT_PANEL_MAX, 440);
-    assert.equal(LEFT_PANEL_WIDTH, 260);
+    assert.equal(LEFT_PANEL_WIDTH, 240);
 
     assert.equal(clampDockWidth(120), 260);
     assert.equal(clampDockWidth(460.4), 460);
@@ -54,7 +54,7 @@ describe('Resizable Right Inspector Dock & Left Navigation Panel', () => {
 
     assert.equal(loadPersistedWidth(DOCK_WIDTH_STORAGE_KEY, DOCK_DEFAULT, clampDockWidth, storage), 300);
     assert.equal(loadPersistedWidth(LABS_DOCK_WIDTH_STORAGE_KEY, DOCK_LABS_DEFAULT, clampDockWidth, storage), 460);
-    assert.equal(loadPersistedWidth(LEFT_PANEL_WIDTH_STORAGE_KEY, LEFT_PANEL_WIDTH, clampLeftPanelWidth, storage), 260);
+    assert.equal(loadPersistedWidth(LEFT_PANEL_WIDTH_STORAGE_KEY, LEFT_PANEL_WIDTH, clampLeftPanelWidth, storage), 240);
 
     assert.equal(savePersistedWidth(DOCK_WIDTH_STORAGE_KEY, 410, clampDockWidth, storage), 410);
     assert.equal(savePersistedWidth(LABS_DOCK_WIDTH_STORAGE_KEY, 540, clampDockWidth, storage), 540);
@@ -77,7 +77,7 @@ describe('Resizable Right Inspector Dock & Left Navigation Panel', () => {
 
   it('guarantees zero right-edge clipping across 1024px, 1280px, and 1440px with Left Panel and AI Copilot', () => {
     const viewports = [1024, 1280, 1440, 1920];
-    const leftWidths = [38, 260, 340, 440];
+    const leftWidths = [32, 240, 340, 440];
     const chatWidths = [0, 360, 480];
     const desiredDockWidths = [260, 300, 460, 620, 760];
 

@@ -1,20 +1,29 @@
 import type { PartInstance } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { CUT_DIRS, CUT_TARGETS_REQUIRED, type CutAxis, type CutDraft } from '../app/assemblyCutDraft';
-import { Icon } from './atoms';
-import { FIELD } from './panelStyles';
-
+import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ToolIconButton } from '@/components/ui/tool-button';
+import { CUT_DIRS, CUT_TARGETS_REQUIRED, type CutAxis, type CutDraft } from '../app/assemblyCutDraft';
 import { useStudioT } from '../i18n/StudioLocaleContext';
-// Roadmap 10 ⑤ (#2180): the Assembly cut's HUD — a hole or pocket across placed parts, in the assembly's frame. The primary fields are
-// the profile and its size, the centre, the direction, the depth and the parts; the name is under Details, closed. The viewport shows
-// the cut parts as the draft would leave them; Apply is one undo step.
+import { Icon } from './atoms';
+import { FIELD, TICK } from './panelStyles';
 
-const NUMBER = 'w-16 min-w-0 text-right';
+const NUMBER_FIELD = 'h-7! w-20 min-w-0 px-2! text-right font-mono text-[12px]! bg-[var(--studio-field)] border-[var(--studio-border)]';
+const AXIS_FIELD = 'h-7! w-14 min-w-0 px-1.5! text-right font-mono text-[12px]! bg-[var(--studio-field)] border-[var(--studio-border)]';
+const SELECT_FIELD = 'h-7! w-full px-2! text-[12px]! font-medium bg-[var(--studio-field)] border-[var(--studio-border)]';
 
-export function AssemblyCutHud({ draft, instances, problem, onChange, onAddSelected, onApply, onCancel }: {
+export function AssemblyCutHud({
+  draft,
+  instances,
+  problem,
+  onChange,
+  onAddSelected,
+  onApply,
+  onCancel,
+  onHelp,
+}: {
   draft: CutDraft;
   instances: readonly PartInstance[];
   /** Why the draft is not a cut yet (plain words), or undefined. */
@@ -22,48 +31,211 @@ export function AssemblyCutHud({ draft, instances, problem, onChange, onAddSelec
   onChange(patch: Partial<CutDraft>): void;
   /** Add the parts selected in the Browser or the view to the parts to cut (the ones already there stay). */
   onAddSelected(): void;
-  onApply(): void; onCancel(): void;
+  onApply(): void;
+  onCancel(): void;
+  onHelp?(): void;
 }) {
   const t = useStudioT();
   const nameOf = (id: string) => instances.find(i => i.id === id)?.name ?? id;
   const set = <K extends keyof CutDraft>(k: K, v: CutDraft[K]) => onChange({ [k]: v } as Partial<CutDraft>);
-  const num = (label: string, ariaLabel: string, k: 'radius' | 'w' | 'd' | 'depth') => <label className={FIELD}><span>{label}</span><input aria-label={ariaLabel} className={NUMBER} type="number" step="any" value={draft[k]} onChange={e => set(k, e.target.value)} /></label>;
+  const title = draft.editing ? t('assemblyCut.editTitle', { id: draft.editing }) : t('assemblyCut.title');
+  const num = (label: string, ariaLabel: string, k: 'radius' | 'w' | 'd' | 'depth') => (
+    <label className={FIELD}>
+      <span>{label}</span>
+      <Input
+        aria-label={ariaLabel}
+        className={NUMBER_FIELD}
+        type="number"
+        step="any"
+        value={draft[k]}
+        onChange={e => set(k, e.target.value)}
+      />
+    </label>
+  );
+
   return (
-    <aside className="card props" aria-label="Assembly cut">
-      <div className="card-title">{draft.editing ? t('assemblyCut.editTitle', { id: draft.editing }) : t('assemblyCut.title')}</div>
-      <div className="flex flex-col gap-1 p-2">
-        <label className={FIELD}><span>{t('assemblyCut.profile')}</span>
-          <Select value={draft.profile} onValueChange={next => set('profile', next as CutDraft['profile'])}><SelectTrigger aria-label={t('assemblyCut.profile')} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="circle">{t('assemblyCut.circle')}</SelectItem><SelectItem value="rectangle">{t('assemblyCut.rectangle')}</SelectItem></SelectContent></Select></label>
-        {draft.profile === 'circle' ? num(t('assemblyCut.radius'), 'Radius mm', 'radius') : <>{num(t('assemblyCut.width'), 'Width mm', 'w')}{num(t('assemblyCut.depth'), 'Depth mm', 'd')}</>}
-        <div className={FIELD}><span>{t('assemblyCut.centre')}</span>
-          <span className="flex gap-1">{(['X', 'Y', 'Z'] as const).map((axis, k) => <input key={axis} aria-label={`Centre ${axis}`} className="w-14 min-w-0 text-right" type="number" step="any" value={draft.at[k]}
-            onChange={e => set('at', draft.at.map((v, j) => j === k ? e.target.value : v) as CutDraft['at'])} />)}</span></div>
-        <label className={FIELD}><span>{t('assemblyCut.direction')}</span>
-          <Select value={draft.dir} onValueChange={next => set('dir', next as CutAxis)}><SelectTrigger aria-label={t('assemblyCut.direction')} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}><SelectValue /></SelectTrigger><SelectContent>{draft.dir === 'Custom' && <SelectItem value="Custom">{t('assemblyCut.customDir')}</SelectItem>}{(Object.keys(CUT_DIRS) as CutAxis[]).map(a => <SelectItem key={a} value={a}>{a.replace('-', '−')}</SelectItem>)}</SelectContent></Select></label>
-        <div className={FIELD}><span>{draft.through ? t('assemblyCut.extent') : t('assemblyCut.depth')}</span>
-          <span className="flex items-center gap-1.5">{!draft.through && <input aria-label="Cut depth" className={NUMBER} type="number" step="any" value={draft.depth} onChange={e => set('depth', e.target.value)} />}
-            <label className="flex items-center gap-0.5"><input type="checkbox" className="size-3.5" aria-label="Through" checked={draft.through} onChange={e => set('through', e.target.checked)} />{t('assemblyCut.through')}</label></span></div>
-        <div className="flex flex-col gap-0.5" role="group" aria-label="Parts to cut">
-          <div className="flex items-center justify-between text-[11px]"><span className="text-muted-foreground">{t('assemblyCut.parts')}</span>
-            <Button variant="ghost" title="Add the parts selected in the Browser or the view" onClick={onAddSelected}>{t('assemblyCut.addSelected')}</Button></div>
+    <aside className="card props inspector-command-drawer" aria-label={title} data-inspector-command-card="assembly-cut">
+      <div className="inspector-drawer-header" data-inspector-drawer-header="true">
+        <Icon name="cad-subtract" small className="accent" />
+        <span className="inspector-drawer-title">{title}</span>
+        <span className="grow" />
+        {onHelp && (
+          <ToolIconButton
+            size="tiny"
+            aria-label={t('hud.helpAria')}
+            title={t('hud.helpAria')}
+            onClick={onHelp}
+          >
+            <Icon name="help" small />
+          </ToolIconButton>
+        )}
+        <ToolIconButton
+          size="tiny"
+          aria-label={t('hud.closeAria')}
+          title={t('hud.closeAria')}
+          onClick={onCancel}
+        >
+          <Icon name="close" small />
+        </ToolIconButton>
+      </div>
+
+      <div className="inspector-drawer-body" data-inspector-drawer-body="true">
+        <label className={FIELD}>
+          <span>{t('assemblyCut.profile')}</span>
+          <Select value={draft.profile} onValueChange={next => set('profile', next as CutDraft['profile'])}>
+            <SelectTrigger
+              className={SELECT_FIELD}
+              aria-label={t('assemblyCut.profile')}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="circle">{t('assemblyCut.circle')}</SelectItem>
+              <SelectItem value="rectangle">{t('assemblyCut.rectangle')}</SelectItem>
+            </SelectContent>
+          </Select>
+        </label>
+
+        {draft.profile === 'circle'
+          ? num(t('assemblyCut.radius'), t('assemblyCut.radius'), 'radius')
+          : (
+            <>
+              {num(t('assemblyCut.width'), t('assemblyCut.width'), 'w')}
+              {num(t('assemblyCut.depth'), t('assemblyCut.depth'), 'd')}
+            </>
+          )}
+
+        <div className={FIELD}>
+          <span>{t('assemblyCut.centre')}</span>
+          <span className="flex gap-1">
+            {(['X', 'Y', 'Z'] as const).map((axis, k) => (
+              <Input
+                key={axis}
+                aria-label={t('assemblyCut.centreAxisAria', { axis })}
+                className={AXIS_FIELD}
+                type="number"
+                step="any"
+                value={draft.at[k]}
+                onChange={e => set('at', draft.at.map((v, j) => (j === k ? e.target.value : v)) as CutDraft['at'])}
+              />
+            ))}
+          </span>
+        </div>
+
+        <label className={FIELD}>
+          <span>{t('assemblyCut.direction')}</span>
+          <Select value={draft.dir} onValueChange={next => set('dir', next as CutAxis)}>
+            <SelectTrigger
+              className={SELECT_FIELD}
+              aria-label={t('assemblyCut.direction')}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {draft.dir === 'Custom' && <SelectItem value="Custom">{t('assemblyCut.customDir')}</SelectItem>}
+              {(Object.keys(CUT_DIRS) as CutAxis[]).map(a => (
+                <SelectItem key={a} value={a}>{a.replace('-', '−')}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </label>
+
+        <div className={FIELD}>
+          <span>{draft.through ? t('assemblyCut.extent') : t('assemblyCut.depth')}</span>
+          <span className="flex items-center gap-1.5">
+            {!draft.through && (
+              <Input
+                aria-label={t('assemblyCut.cutDepthAria')}
+                className={NUMBER_FIELD}
+                type="number"
+                step="any"
+                value={draft.depth}
+                onChange={e => set('depth', e.target.value)}
+              />
+            )}
+            <label className="flex items-center gap-1 text-[12px] text-foreground">
+              <Checkbox
+                className={TICK}
+                aria-label={t('assemblyCut.through')}
+                checked={draft.through}
+                onChange={e => set('through', e.target.checked)}
+              />
+              {t('assemblyCut.through')}
+            </label>
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-1" role="group" aria-label={t('assemblyCut.partsGroupAria')}>
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-semibold uppercase tracking-[0.04em] text-muted-foreground">{t('assemblyCut.parts')}</span>
+            <Button variant="ghost" size="xs" title={t('assemblyCut.addSelectedTip')} onClick={onAddSelected}>
+              {t('assemblyCut.addSelected')}
+            </Button>
+          </div>
           <div className="flex flex-wrap gap-1">
-            {draft.targets.length ? draft.targets.map(id => <span key={id} className="inline-flex items-center gap-0.5 rounded-full border border-border px-1.5 py-px text-[11px]" data-target={id}>
-              {nameOf(id)}<ToolIconButton size="tiny" aria-label={`Do not cut ${nameOf(id)}`} onClick={() => set('targets', draft.targets.filter(t => t !== id))}><Icon name="close" small /></ToolIconButton></span>)
+            {draft.targets.length
+              ? draft.targets.map(id => (
+                <span key={id} className="pick-target-chip" data-target={id}>
+                  <span className="truncate">{nameOf(id)}</span>
+                  <ToolIconButton
+                    size="tiny"
+                    aria-label={t('assemblyCut.removeTargetAria', { name: nameOf(id) })}
+                    onClick={() => set('targets', draft.targets.filter(item => item !== id))}
+                  >
+                    <Icon name="close" small />
+                  </ToolIconButton>
+                </span>
+              ))
               : <span className="text-[11px] text-muted-foreground">{t('assemblyCut.partsEmpty')}</span>}
           </div>
         </div>
+
         <Collapsible>
-          <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-1 bg-transparent p-0 text-left text-[11px] text-foreground hover:text-[var(--accent)] [&[data-state=open]_.ui-icon]:rotate-90"><Icon name="chevron_right" small />{t('assemblyCut.details')}</CollapsibleTrigger>
-          <CollapsibleContent className="flex flex-col gap-0.5 pt-1">
-            <label className={FIELD}><span>{t('assemblyCut.name')}</span><input aria-label="Cut name" className="w-32 min-w-0" type="text" maxLength={60} value={draft.name} onChange={e => set('name', e.target.value)} /></label>
-            <div className="text-[10px] text-muted-foreground">{draft.through ? 'Through cuts the whole part along the direction, both ways from the plane (a part longer than 10,000 mm cannot be cut through).' : 'A depth cuts one way from the profile plane, along the direction.'}{draft.profile === 'rectangle' && " The rectangle's width runs along X (along Y for a cut along X)."} Each part's definition stays whole; mates still read its uncut faces.</div>
+          <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-1 bg-transparent p-0 text-left text-[11px] text-foreground hover:text-[var(--accent)] [&[data-state=open]_.ui-icon]:rotate-90">
+            <Icon name="chevron_right" small />
+            {t('assemblyCut.details')}
+          </CollapsibleTrigger>
+          <CollapsibleContent className="flex flex-col gap-1.5 pt-1.5">
+            <label className={FIELD}>
+              <span>{t('assemblyCut.name')}</span>
+              <Input
+                aria-label={t('assemblyCut.cutNameAria')}
+                className="h-7! w-full min-w-0 px-2! text-[12px]! bg-[var(--studio-field)] border-[var(--studio-border)]"
+                type="text"
+                maxLength={60}
+                value={draft.name}
+                onChange={e => set('name', e.target.value)}
+              />
+            </label>
+            <div className="text-[11px] leading-relaxed text-muted-foreground">
+              {draft.through ? t('assemblyCut.helpThrough') : t('assemblyCut.helpDepth')}{' '}
+              {draft.profile === 'rectangle' ? `${t('assemblyCut.helpRectangle')} ` : ''}
+              {t('assemblyCut.helpMatesKeep')}
+            </div>
           </CollapsibleContent>
         </Collapsible>
-        {problem && !(draft.targets.length === 0 && problem === CUT_TARGETS_REQUIRED) && <div className="empty warn" role="alert">{problem}</div>}
-        <div className="flex gap-1.5">
-          <Button variant="default" disabled={!!problem} onClick={onApply}>{draft.editing ? t('assemblyCut.apply') : t('assemblyCut.cut')}</Button>
-          <Button variant="ghost" onClick={onCancel}>{t('assemblyCut.cancel')}</Button>
-        </div>
+
+        {problem && !(draft.targets.length === 0 && problem === CUT_TARGETS_REQUIRED) && (
+          <div className="hud-error" data-severity="danger" role="alert">
+            <div className="hud-error-head">
+              <div className="hud-error-title">
+                <Icon name="warning" small />
+                <span>{problem}</span>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
-    </aside>);
+
+      <div className="inspector-drawer-footer" data-inspector-drawer-footer="true">
+        <span className="grow" />
+        <Button variant="secondary" onClick={onCancel}>{t('assemblyCut.cancel')}</Button>
+        <Button variant="default" disabled={!!problem} onClick={onApply}>
+          {draft.editing ? t('assemblyCut.apply') : t('assemblyCut.cut')}
+        </Button>
+      </div>
+    </aside>
+  );
 }

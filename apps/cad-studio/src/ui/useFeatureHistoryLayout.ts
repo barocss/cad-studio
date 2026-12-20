@@ -18,7 +18,7 @@ export function useFeatureHistoryLayout({ nodes, marker, sketching, commandActiv
   const cornerRight = useRef<HTMLDivElement>(null);
   const historyBar = useRef<HTMLDivElement>(null);
   const [historyRows, setHistoryRows] = useState(false);
-  const [historyLabels, setHistoryLabels] = useState(false);
+  const [historyLabels, setHistoryLabels] = useState(true);
   const [historyNatural, setHistoryNatural] = useState(0);
   const row = useBottomRow(cornerRight, strip, left, historyNatural);
   const markerAt = marker ?? nodes.length;
@@ -35,7 +35,7 @@ export function useFeatureHistoryLayout({ nodes, marker, sketching, commandActiv
 
   return {
     row, cornerRight, focusStep,
-    visible: !rendering && !sketching,
+    visible: !rendering,
     busy: sketching || commandActive,
     bar: { historyBar, historyRows, setHistoryRows, historyLabels, setHistoryLabels, historyHidden },
   };

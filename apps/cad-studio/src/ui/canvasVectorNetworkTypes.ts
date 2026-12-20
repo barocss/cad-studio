@@ -135,6 +135,45 @@ export type DragState =
       readonly orderedShapeIndices: readonly number[];
       readonly baseShapes: readonly SketchShape[];
       readonly currentGapMm: number;
+    }
+  | {
+      readonly kind: 'ellipse-center';
+      readonly shapeIndex: number;
+      readonly startClient: readonly [number, number];
+      readonly startWorld: P2;
+      readonly startPos: P2;
+      readonly baseShapes: readonly SketchShape[];
+      moved: boolean;
+    }
+  | {
+      readonly kind: 'ellipse-rx';
+      readonly shapeIndex: number;
+      readonly sign: 1 | -1;
+      readonly startClient: readonly [number, number];
+      readonly startWorld: P2;
+      readonly startPos: P2;
+      readonly baseShapes: readonly SketchShape[];
+      moved: boolean;
+    }
+  | {
+      readonly kind: 'ellipse-ry';
+      readonly shapeIndex: number;
+      readonly sign: 1 | -1;
+      readonly startClient: readonly [number, number];
+      readonly startWorld: P2;
+      readonly startPos: P2;
+      readonly baseShapes: readonly SketchShape[];
+      moved: boolean;
+    }
+  | {
+      readonly kind: 'spline-fit';
+      readonly shapeIndex: number;
+      readonly fitIndex: number;
+      readonly startClient: readonly [number, number];
+      readonly startWorld: P2;
+      readonly startPos: P2;
+      readonly baseShapes: readonly SketchShape[];
+      moved: boolean;
     };
 
 export const TRANSFORM_HANDLE_CURSOR: Readonly<Record<TransformHandleId, string>> = Object.freeze({

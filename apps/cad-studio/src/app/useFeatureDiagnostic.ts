@@ -1,5 +1,7 @@
 // React state bridge for 3D error entity highlight, anchored diagnostic callout,
 // 1-click zero-token safe-limit repair, and 1-click AI Chat repair handoff (#930).
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { localizedCommandTooltipLabel } from '../ui/commandI18n';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Selection, Values } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
@@ -11,12 +13,17 @@ import { heldAnswer, heldPreviewOf, presentedPreview } from '../state/heldPrevie
 import type { ChatOutboxMessage } from '../ui/ChatPanel';
 import {
   buildDiagnosticAiHandoff,
+  formatDiagnosticValue,
   resolveFeatureDiagnostic,
   selectionFromDiagnostic,
   type ResolvedDiagnosticEntity,
   type ResolvedFeatureDiagnostic,
   type SafeLimitRepair,
 } from './featureDiagnostic';
+import {
+  resolveNearestSafeHoleDiameter,
+  resolveNearestSafePlanarCutDepth,
+} from '../viewport/holeDragTangentGuard';
 
 export interface UseFeatureDiagnosticOptions {
   activeStore: ValueStore<Active | null>;
@@ -172,7 +179,7 @@ export function useFeatureDiagnostic({
   const inlineDiagnostic = useMemo<ResolvedFeatureDiagnostic | null>(() => {
     if (!hudError) return null;
     if (awaitingSelectionHint(hudError.commandId, hudError.selection, hudError.owner.ctx.direct?.length)) return null;
-    return resolveFeatureDiagnostic({
+    const resolved = resolveFeatureDiagnostic({
       error: hudError.error,
       bodies,
       doc,
@@ -181,6 +188,64 @@ export function useFeatureDiagnostic({
       values: hudError.values,
       origin: 'hud',
     });
+    const msg = `${hudError.error.title} ${hudError.error.detail}`;
+    const canOfferAutoConsume =
+      (hudError.commandId === 'fillet' || hudError.commandId === 'chamfer') &&
+      (hudError.values.overflow === 'none' || hudError.values.overflow === undefined) &&
+      /RADIUS_EXCEEDS_FACE|exceeds the safe face limit|too large for walls/i.test(msg);
+    const withOverflow: ResolvedFeatureDiagnostic = canOfferAutoConsume
+      ? { ...resolved, overflowRepair: { fieldKey: 'overflow', value: 'auto' } }
+      : resolved;
+    if (!withOverflow.safeRepair) {
+      if (
+        hudError.commandId === 'extrude' &&
+        hudError.values.op === 'cut' &&
+        /zero-thickness tangent wall|touches itself/i.test(msg)
+      ) {
+        const curH = Number(hudError.values.h);
+        const safeDepth = resolveNearestSafePlanarCutDepth(hudError.owner.ctx, curH);
+        if (safeDepth !== null && Math.abs(safeDepth - curH) > 1e-4) {
+          return {
+            ...withOverflow,
+            safeRepair: {
+              fieldKey: 'h',
+              label: studioT(loadStudioLocale(), 'diagnostic.applySafeValueUnit', {
+                value: formatDiagnosticValue(safeDepth, 'mm'),
+              }),
+              value: safeDepth,
+              unit: 'mm',
+              measured: curH,
+              limit: safeDepth,
+              source: 'geometry-bound',
+            },
+          };
+        }
+      }
+      if (
+        (hudError.commandId === 'hole' || hudError.commandId.startsWith('edit')) &&
+        /HOLE_SIZE|splits the solid into|zero-thickness tangent wall|touches itself/i.test(msg)
+      ) {
+        const safeHole = resolveNearestSafeHoleDiameter(hudError.owner.cmd, hudError.owner.ctx, hudError.values);
+        if (safeHole) {
+          const curD = Number(hudError.values[safeHole.fieldKey]);
+          return {
+            ...withOverflow,
+            safeRepair: {
+              fieldKey: safeHole.fieldKey,
+              label: studioT(loadStudioLocale(), 'diagnostic.applySafeValueUnit', {
+                value: formatDiagnosticValue(safeHole.value, 'mm'),
+              }),
+              value: safeHole.value,
+              unit: 'mm',
+              ...(Number.isFinite(curD) ? { measured: curD } : {}),
+              limit: safeHole.value,
+              source: 'geometry-bound',
+            },
+          };
+        }
+      }
+    }
+    return withOverflow;
   }, [hudError, bodies, doc]);
 
   const viewportDiagnostic = useMemo<ResolvedFeatureDiagnostic | null>(() => {
@@ -199,7 +264,21 @@ export function useFeatureDiagnostic({
     if (!owner || !answered || owner.preview !== 'error' || owner.error !== answered.error
       || owner.cmd !== answered.cmd || owner.ctx !== answered.ctx || owner.values !== answered.values) return;
     onChangeHudValue(repair.fieldKey, repair.value, owner);
-    onNotice(`Applied safe value (${repair.value}${repair.unit === 'deg' ? '°' : ` ${repair.unit}`}) to ${owner.cmd.label}.`);
+    const locale = loadStudioLocale();
+    const tr = ((k: Parameters<typeof studioT>[1], v?: Record<string, string | number>) => studioT(locale, k, v)) as Parameters<typeof localizedCommandTooltipLabel>[1];
+    const valueStr = `${repair.value}${repair.unit === 'deg' ? '°' : ` ${repair.unit}`}`;
+    onNotice(studioT(locale, 'hud.safeValueApplied', { value: valueStr, cmd: localizedCommandTooltipLabel(owner.cmd, tr) }));
+  }, [activeStore, hudError, onChangeHudValue, onNotice]);
+
+  const applyOverflowRepair = useCallback((repair: { readonly fieldKey: string; readonly value: string }) => {
+    const owner = activeStore.get();
+    const answered = hudError?.owner;
+    if (!owner || !answered || owner.preview !== 'error' || owner.error !== answered.error
+      || owner.cmd !== answered.cmd || owner.ctx !== answered.ctx || owner.values !== answered.values) return;
+    onChangeHudValue(repair.fieldKey, repair.value, owner);
+    const locale = loadStudioLocale();
+    const tr = ((k: Parameters<typeof studioT>[1], v?: Record<string, string | number>) => studioT(locale, k, v)) as Parameters<typeof localizedCommandTooltipLabel>[1];
+    onNotice(studioT(locale, 'hud.diagnostic.autoConsumeApplied', { cmd: localizedCommandTooltipLabel(owner.cmd, tr) }));
   }, [activeStore, hudError, onChangeHudValue, onNotice]);
 
   const focusEntity = useCallback((entity: ResolvedDiagnosticEntity) => {
@@ -231,6 +310,7 @@ export function useFeatureDiagnostic({
     viewportDiagnostic,
     viewportActions,
     applySafeRepair,
+    applyOverflowRepair,
     askAi,
     focusEntity,
     dismiss,

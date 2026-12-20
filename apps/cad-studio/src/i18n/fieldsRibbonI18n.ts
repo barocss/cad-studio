@@ -1,3 +1,4 @@
+import { t as studioT } from './studioI18n';
 import type { StudioLocale } from './studioI18n';
 
 /**
@@ -110,6 +111,23 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   Thickness: '두께',
   'Corner X': '모서리 X',
   'Corner Y': '모서리 Y',
+  'Centre X': '중심 X',
+  'Centre Y': '중심 Y',
+  'Centre Z': '중심 Z',
+  'Center X': '중심 X',
+  'Center Y': '중심 Y',
+  'Center Z': '중심 Z',
+  'Entry face': '진입 면',
+  Copies: '배열 방식',
+  Type: '유형',
+  Ends: '깊이 조건',
+  Axis: '회전축',
+  'Axis offset': '축 오프셋',
+  'Ring radius': '링 반지름',
+  'Tube radius': '튜브 반지름',
+  'Major radius': '장반경',
+  'Minor radius': '단반경',
+  'Drill direction': '가공 방향',
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -164,6 +182,16 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   Standard: '표준',
   Fine: '가는 나사',
   Coarse: '굵은 나사',
+  Through: '관통',
+  'To a depth': '지정 깊이',
+  'One hole': '단일 구멍',
+  'Bolt circle': '원형 볼트 배열',
+  Grid: '격자 배열',
+  Counterbore: '카운터보어',
+  Countersink: '카운터싱크',
+  Tapped: '탭 나사',
+  Simple: '일반 구멍',
+  Clearance: '클리어런스 홀',
 });
 
 export const NODE_FIELD_HINT_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -397,6 +425,17 @@ export function translateHudFieldLabel(locale: StudioLocale, rawLabel: string): 
 }
 
 export function translateHudStepText(locale: StudioLocale, text: string): string {
+  const trimmedText = text.trim();
+  const bareEdges = /^(\d+)\s+edges?\.?$/i.exec(trimmedText);
+  if (bareEdges) return Number(bareEdges[1]) === 1 ? studioT(locale, 'selCtx.edgeOne') : studioT(locale, 'selCtx.edgeMany', { count: bareEdges[1] });
+  const bareFaces = /^(\d+)\s+faces?\.?$/i.exec(trimmedText);
+  if (bareFaces) return Number(bareFaces[1]) === 1 ? studioT(locale, 'selCtx.faceOne') : studioT(locale, 'selCtx.faceMany', { count: bareFaces[1] });
+  const bareBodies = /^(\d+)\s+bod(?:y|ies)\.?$/i.exec(trimmedText);
+  if (bareBodies) return Number(bareBodies[1]) === 1 ? studioT(locale, 'selCtx.bodyOne') : studioT(locale, 'selCtx.bodyMany', { count: bareBodies[1] });
+  const roundFace = /^(\d+)\s+edges?\s+round\s+the\s+picked\s+face\.?$/i.exec(trimmedText);
+  if (roundFace) return studioT(locale, 'hud.stepText.edgesRoundPickedFace', { count: roundFace[1] });
+  const roundBody = /^(\d+)\s+edges?\s+(?:round|on)\s+the\s+picked\s+body\.?$/i.exec(trimmedText);
+  if (roundBody) return studioT(locale, 'hud.stepText.edgesOnPickedBody', { count: roundBody[1] });
   const faceTable = HUD_FACE_TABLES[locale];
   if (!faceTable || !text) return text;
   if (faceTable[text]) return faceTable[text];

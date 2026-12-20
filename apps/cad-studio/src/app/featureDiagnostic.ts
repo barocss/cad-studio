@@ -68,6 +68,8 @@ export interface ResolvedFeatureDiagnostic {
   readonly anchorPoint: readonly [number, number, number] | null;
   /** Optional zero-token deterministic numeric repair when a safe bound is available. */
   readonly safeRepair: SafeLimitRepair | null;
+  /** Optional 1-click Face Overflow (`Strict -> Auto consume`) toggle when a Fillet/Chamfer exceeds an adjacent wall. */
+  readonly overflowRepair?: { readonly fieldKey: string; readonly value: string } | null;
   /** Pre-built context chips for offending entities when handing off to AI Chat. */
   readonly aiChips: readonly { readonly kind: 'face' | 'edge' | 'body'; readonly name: string }[];
   /** Origin of the failure (live command HUD vs committed history editor). */

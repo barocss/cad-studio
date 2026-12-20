@@ -31,6 +31,7 @@ interface Tip {
   prereq?: string;
   ready?: boolean;
   cta?: string;
+  noDiagram?: boolean;
   box: DOMRect;
   side: 'left' | 'right' | 'bottom';
 }
@@ -131,6 +132,7 @@ export function TooltipLayer() {
         prereq: el.dataset.tipPrereq || undefined,
         ready: el.dataset.tipReady === '1',
         cta: el.dataset.tipCta || undefined,
+        noDiagram: el.dataset.tipNoDiagram === 'true',
         box: new DOMRect(placement.box.left, placement.box.top, placement.box.width, placement.box.height),
         side: placement.side,
       });
@@ -149,7 +151,15 @@ export function TooltipLayer() {
     const over = (e: MouseEvent) => {
       if (described) return;
       const raw = (e.target as HTMLElement | null)?.closest?.('[data-tip]') as HTMLElement | null;
-      const el = raw && raw.getAttribute('aria-expanded') === 'true' ? null : raw;
+      const openPortal = document.querySelector('[data-ribbon-portal="true"]');
+      const blockedByOpenMenu =
+        Boolean(raw)
+        && (
+          raw!.getAttribute('aria-expanded') === 'true'
+          || Boolean(raw!.closest('.ribbon-split-group')?.querySelector('[aria-expanded="true"]'))
+          || (Boolean(openPortal) && Boolean(raw!.closest('.command-ribbon')) && !raw!.closest('[data-ribbon-portal="true"]'))
+        );
+      const el = blockedByOpenMenu ? null : raw;
       if (el === current) return;
       current = el; window.clearTimeout(timer); setTip(null);
       if (el) timer = window.setTimeout(() => {
@@ -191,7 +201,7 @@ export function TooltipLayer() {
   }, [tip, diagramMod]);
   if (!tip) return null;
   const { box } = tip;
-  const diagramCard = diagramMod ? diagramMod.findToolDiagramCard(tip.title) : null;
+  const diagramCard = !tip.noDiagram && diagramMod ? diagramMod.findToolDiagramCard(tip.title) : null;
   const ToolDiagramBlock = diagramMod?.ToolDiagramHoverBlock;
   const shortcutKey = tip.key || diagramCard?.shortcut;
   return <TooltipProvider>

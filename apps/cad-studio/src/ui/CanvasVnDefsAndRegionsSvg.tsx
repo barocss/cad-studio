@@ -1,4 +1,4 @@
-import type { P2, SketchShape } from '@barocss/cad-model/sketch';
+import { sampleOutline, type P2, type SketchShape } from '@barocss/cad-model/sketch';
 import type { CanvasVectorTool, PenSmartGuide, SymmetryAxis } from '../sketch/canvasVectorNetwork';
 import type { ModelSnapTarget2D, SmartAlignmentGuide } from '../sketch/sketch2dTransform';
 import { ringToProjectedPoints } from './CanvasVectorNetworkOverlay';
@@ -10,7 +10,7 @@ export interface CanvasVnDefsAndRegionsSvgProps {
   project: (pt: P2) => readonly [number, number];
   regionShadeEval: import("../sketch/sketchRegionShade").SketchRegionShadeEvaluation;
   smartGuidesResult: { snappedPoint: P2 | null; guides: readonly PenSmartGuide[]; modelGuides: readonly SmartAlignmentGuide[]; lockedPoints: readonly ModelSnapTarget2D[]; };
-  modifyHoverPreview: { kind: "offset" | "mirror" | "pattern" | "project-3d"; shapes: readonly SketchShape[]; axisLine: readonly [P2, P2] | null; } | null;
+  modifyHoverPreview: { kind: "offset" | "mirror" | "pattern" | "project-3d" | "blend"; shapes: readonly SketchShape[]; axisLine: readonly [P2, P2] | null; } | null;
   filletCorners: readonly import("../sketch/sketchCornerFillet").FilletCornerTarget[];
   filletHoverPreview: import("../sketch/sketchCornerFillet").InteractiveCornerFilletResult | null;
 }
@@ -171,7 +171,15 @@ export function CanvasVnDefsAndRegionsSvg(props: CanvasVnDefsAndRegionsSvgProps)
                   );
                 }
                 if (sh.kind === 'polygon' && sh.points.length >= 2) {
-                  const pts = sh.points.map(p => {
+                  const hasCurved = Boolean(
+                    sh.bulges?.some(b => Math.abs(b) > 1e-6) || sh.beziers?.some(Boolean),
+                  );
+                  const worldPts: readonly P2[] = hasCurved
+                    ? sampleOutline(sh.points, sh.bulges, Boolean(sh.closed), sh.beziers).map(
+                        p => [p[0], p[1]] as P2,
+                      )
+                    : sh.points;
+                  const pts = worldPts.map(p => {
                     const sp = project(p);
                     return `${sp[0].toFixed(1)},${sp[1].toFixed(1)}`;
                   }).join(' ');

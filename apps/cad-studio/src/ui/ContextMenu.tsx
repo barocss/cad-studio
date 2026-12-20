@@ -67,7 +67,7 @@ const CURVED_FACE_EXCLUDED_IDS = new Set<string>([
 const CORE_COMMAND_IDS: Readonly<Record<ContextMenuEntity, readonly string[]>> = Object.freeze({
   'planar-face': ['sketch', 'extrude', 'hole', 'offset-face', 'shell', 'offset-plane'],
   'curved-face': ['offset-face', 'tangent-plane', 'shell', 'draft', 'delete-face', 'split'],
-  edge: ['fillet', 'chamfer', 'ruled-surface', 'plane-along-path', 'sweep-curve'],
+  edge: ['fillet', 'chamfer', 'direct-move-edge', 'select-edge-loop', 'thin-extrude', 'ruled-surface', 'plane-along-path', 'sweep-curve'],
   vertex: ['construct-point', 'three-point-plane', 'plane-along-path'],
   'one-body': ['move', 'rotate', 'mirror', 'shell', 'linear-pattern'],
   'multi-body': ['union', 'difference', 'intersect', 'align', 'interference'],

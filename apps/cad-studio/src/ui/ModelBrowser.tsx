@@ -1,7 +1,10 @@
-import { Profiler, useCallback, useMemo, type ComponentProps, type ReactNode, type Ref } from 'react';
+import { Profiler, useCallback, useMemo, useState, type ComponentProps, type ReactNode, type Ref } from 'react';
+import { featureLabel } from '@barocss/cad-model/doc';
+import { bodyName, selectedBodies } from '@barocss/cad-model/app';
 import { constructionPlaneIndices } from '@barocss/cad-model/engine';
-import { selectedBodies } from '@barocss/cad-model/app';
+import { SearchInput } from '@/components/ui/search-input';
 import { ToolIconButton } from '@/components/ui/tool-button';
+import { TreeFolderHeader } from '@/components/ui/tree-row';
 import { BODY_REVEAL_SCOPE } from '../app/bodyBrowserReveal';
 import {
   applyBulkBodyLock,
@@ -53,8 +56,16 @@ interface ModelBrowserProps {
   children?: ReactNode;
 }
 
+const ORIGIN_PLANES = ['tree.originPlaneXY', 'tree.originPlaneXZ', 'tree.originPlaneYZ'] as const;
+
 export function ModelBrowser({ ref, embedded = false, model, state, actions, geometry, sectionViews, referenceCanvases, children }: ModelBrowserProps) {
   const t = useStudioT();
+  const [featureQuery, setFeatureQuery] = useState('');
+  const [originOpen, setOriginOpen] = useState(true);
+  const [hiddenOriginPlanes, setHiddenOriginPlanes] = useState<Readonly<Record<string, boolean>>>({
+    'tree.originPlaneXZ': true,
+    'tree.originPlaneYZ': true,
+  });
   const { doc, bodies, generation, fresh, busy, renderedInstanceBodyCount, instancesBusy } = model;
   const { open, toggle, blocked, onCollapse } = state;
   const { reveal, queryOwner, selectQueryMatches, isolationAction } = actions;
@@ -71,11 +82,57 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
   const multiBodySummary = fresh && selectedBodyIndices.length > 1
     ? summarizeMultiBodySelection(doc, bodies, selectedBodyIndices, 'al6061')
     : null;
+
+  const originTree = !featureQuery.trim() ? (
+    <div className="browser-origin-group" data-browser-origin="true">
+      <TreeFolderHeader
+        className="browser-section-toggle"
+        expanded={originOpen}
+        onToggle={() => setOriginOpen(v => !v)}
+        title={<span>{t('tree.origin')}</span>}
+      />
+      {originOpen && (
+        <div className="browser-origin-items">
+          {ORIGIN_PLANES.map(key => {
+            const isHidden = !!hiddenOriginPlanes[key];
+            return (
+              <div
+                key={key}
+                className={'browser-origin-row' + (isHidden ? ' is-hidden' : '')}
+                onClick={() => setHiddenOriginPlanes(prev => ({ ...prev, [key]: !prev[key] }))}
+              >
+                <span className="tree-indent-dot" aria-hidden="true" />
+                <Icon name="cad-plane" small className="browser-origin-plane-icon" />
+                <span className="browser-origin-label">{t(key)}</span>
+                <Icon name={isHidden ? 'visibility_off' : 'visibility'} small className="browser-origin-eye" />
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  ) : null;
+
+  const searchBar = (
+    <div className="browser-search-wrap" data-browser-search="true">
+      <SearchInput
+        value={featureQuery}
+        onChange={e => setFeatureQuery(e.target.value)}
+        onClear={() => setFeatureQuery('')}
+        placeholder={t('leftNav.searchFeaturesPlaceholder')}
+        aria-label={t('leftNav.searchFeaturesPlaceholder')}
+        wrapperClassName="browser-search-input h-7 rounded-[6px]"
+      />
+    </div>
+  );
+
   const bodyRows = (
     <>
+      {searchBar}
+      {originTree}
       {multiBodySummary && multiBodySummary.count > 1 && (
         <div
-          className="flex items-center justify-between gap-1.5 border-b border-[var(--line-soft)] bg-[var(--bg-soft)]/70 px-2 py-1 text-[11px]"
+          className="mx-1.5 mb-1 flex items-center justify-between gap-1.5 rounded-[5px] border border-[var(--line-soft)] bg-[var(--bg-soft)]/70 px-2 py-0.5 text-[11px]"
           data-tree-multiselect-bar
           role="toolbar"
           aria-label="Multi-selected body bulk actions"
@@ -123,8 +180,18 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
           </span>
         </div>
       )}
-      <ModelTreeRows key={`model-tree:${generation}`} model={model} reveal={reveal} isolationAction={isolationAction} geometry={geometry} sectionViews={sectionViews} referenceCanvases={referenceCanvases}
-        label={embedded ? 'Model tree' : 'Browser'} hideBodiesHead={embedded} />
+      <ModelTreeRows
+        key={`model-tree:${generation}`}
+        model={model}
+        reveal={reveal}
+        isolationAction={isolationAction}
+        geometry={geometry}
+        sectionViews={sectionViews}
+        referenceCanvases={referenceCanvases}
+        label={embedded ? 'Model tree' : 'Browser'}
+        hideBodiesHead={false}
+        filterQuery={featureQuery}
+      />
       <div className="ol-tools-footer">
         <BodySelectionQuery key={generation} doc={doc} bodies={bodies} owner={queryOwner} blocked={blocked} onSelect={selectQueryMatches} />
         <SavedBodySelections
@@ -140,6 +207,7 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
       {children}
     </>
   );
+
   if (embedded) {
     return (
       <Profiler id="outliner" onRender={onBlockRender}>
@@ -174,7 +242,6 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
   </Profiler>;
 }
 
-
 const NO_SKELETONS: readonly never[] = [];
 const NO_DIRECT: readonly never[] = [];
 const HEAD_LABEL_KEYS: Record<Exclude<ModelTreeSection, 'sections' | 'canvases' | 'instances' | 'cuts'>, StudioMessageKey> = {
@@ -185,19 +252,45 @@ const HEAD_LABEL_KEYS: Record<Exclude<ModelTreeSection, 'sections' | 'canvases' 
   direct: 'tree.direct',
 };
 
-/**
- * Every Model tree section as ONE flattened, virtualized tree (modelTree/modelTreeModel.ts + ModelTree.tsx). Each row
- * is drawn by the section's own row component, so looks, labels, data attributes and behaviors are those of the
- * per-section lists this replaces.
- */
-function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews, referenceCanvases, label, hideBodiesHead = false }: Pick<ModelBrowserProps, 'model' | 'geometry' | 'sectionViews' | 'referenceCanvases'> & {
+function sectionOfTreeRow(row: ModelTreeRow): ModelTreeSection | null {
+  switch (row.data.kind) {
+    case 'head': return null;
+    case 'body-group':
+    case 'body':
+    case 'body-step': return 'bodies';
+    case 'plane': return 'planes';
+    case 'sketch': return 'sketches';
+    case 'skeleton': return 'skeletons';
+    case 'instance':
+    case 'instance-nested':
+    case 'instance-bearing': return 'instances';
+    case 'cut': return 'cuts';
+    case 'direct': return 'direct';
+    case 'section-add':
+    case 'section-view': return 'sections';
+    case 'canvas': return 'canvases';
+  }
+}
+
+function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews, referenceCanvases, label, hideBodiesHead = false, filterQuery = '' }: Pick<ModelBrowserProps, 'model' | 'geometry' | 'sectionViews' | 'referenceCanvases'> & {
   reveal: ModelBrowserProps['actions']['reveal'];
   isolationAction: ModelBrowserProps['actions']['isolationAction'];
   label: string;
   hideBodiesHead?: boolean;
+  filterQuery?: string;
 }) {
   const t = useStudioT();
   const { doc, bodies, fresh } = model;
+  const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<ModelTreeSection>>(() => new Set());
+  const toggleSection = useCallback((sec: ModelTreeSection) => {
+    setCollapsedSections(prev => {
+      const next = new Set(prev);
+      if (next.has(sec)) next.delete(sec);
+      else next.add(sec);
+      return next;
+    });
+  }, []);
+
   const body = useBodyRowRenderers({ model, registerBodyRow: reveal.register, ...geometry.bodies });
   const instances = doc.instances ?? NO_INSTANCES, cuts = doc.assemblyCuts ?? NO_CUTS;
   const instanceSelection = geometry.instances.selection;
@@ -217,20 +310,71 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
   }), [bodies, fresh, body.expandedSet, body.stepsOf, body.groupOf, body.collapsedGroups, planes, geometry.sketches.indices, skeletons, instances, reveal.openPaths,
     instanceState.singleSelectedId, cuts, direct, views, sectionUi.adding, referenceCanvases?.canvases]);
 
+  const sectionCountOf = (sec: ModelTreeSection): number | undefined => {
+    switch (sec) {
+      case 'bodies': return bodies.length;
+      case 'planes': return planes.length;
+      case 'sketches': return geometry.sketches.indices.length;
+      case 'skeletons': return skeletons.length;
+      case 'direct': return direct.length;
+      case 'instances': return instances.length;
+      case 'cuts': return cuts.length;
+      default: return undefined;
+    }
+  };
+
   const instanceProps = { instances, locked: geometry.locked, iconFor, open: reveal.openPaths, onToggle: reveal.togglePath, registerRow: reveal.registerInstance,
     isolationAction, ...geometry.instances };
   const renderRow = (row: ModelTreeRow): ReactNode => {
     const { data } = row;
     switch (data.kind) {
-      case 'head':
+      case 'head': {
+        const isExpanded = !collapsedSections.has(data.section);
         switch (data.section) {
-          case 'bodies': return hideBodiesHead ? null : <div className="ol-head">{t(HEAD_LABEL_KEYS.bodies)}</div>;
-          case 'instances': return <div className="ol-head">{t('tree.instances')} <span className="muted">{data.count}</span></div>;
-          case 'cuts': return <div className="ol-head">{t('tree.cuts')} <span className="muted">{data.count}</span></div>;
-          case 'sections': return sectionViews ? <SectionViewsHead sectionViews={sectionViews} locked={geometry.locked} ui={sectionUi} /> : null;
-          case 'canvases': return referenceCanvases ? <CanvasesHead controller={referenceCanvases} locked={geometry.locked} /> : null;
-          default: return <div className="ol-head">{t(HEAD_LABEL_KEYS[data.section])}</div>;
+          case 'bodies':
+            return hideBodiesHead ? null : (
+              <TreeFolderHeader
+                className="browser-section-toggle"
+                expanded={isExpanded}
+                onToggle={() => toggleSection('bodies')}
+                title={<div className="ol-head">{t(HEAD_LABEL_KEYS.bodies)}</div>}
+                count={sectionCountOf('bodies')}
+              />
+            );
+          case 'instances':
+            return (
+              <TreeFolderHeader
+                className="browser-section-toggle"
+                expanded={isExpanded}
+                onToggle={() => toggleSection('instances')}
+                title={<div className="ol-head">{t('tree.instances')} <span className="muted sr-only">{data.count}</span></div>}
+                count={data.count}
+              />
+            );
+          case 'cuts':
+            return (
+              <TreeFolderHeader
+                className="browser-section-toggle"
+                expanded={isExpanded}
+                onToggle={() => toggleSection('cuts')}
+                title={<div className="ol-head">{t('tree.cuts')} <span className="muted sr-only">{data.count}</span></div>}
+                count={data.count}
+              />
+            );
+          case 'sections': return sectionViews && (sectionViews.views.length > 0 || sectionUi.adding) ? <SectionViewsHead sectionViews={sectionViews} locked={geometry.locked} ui={sectionUi} /> : null;
+          case 'canvases': return referenceCanvases && referenceCanvases.canvases.length > 0 ? <CanvasesHead controller={referenceCanvases} locked={geometry.locked} /> : null;
+          default:
+            return (
+              <TreeFolderHeader
+                className="browser-section-toggle"
+                expanded={isExpanded}
+                onToggle={() => toggleSection(data.section)}
+                title={<div className="ol-head">{t(HEAD_LABEL_KEYS[data.section])}</div>}
+                count={sectionCountOf(data.section)}
+              />
+            );
         }
+      }
       case 'body-group': case 'body': case 'body-step': return renderBodyTreeRow(body, row);
       case 'plane': return <ConstructionPlaneRow doc={doc} index={data.node} editNode={geometry.bodies.rows.editNode} locked={geometry.locked}
         onEdit={(index, event) => geometry.bodies.changes.editFeature(index, -1, event)} />;
@@ -246,7 +390,6 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
     }
   };
 
-  // Inline editors stay mounted while scrolled away (their input owns focus and pending text).
   const pinned = useMemo(() => [
     ...(body.renaming ? [`body:${body.renaming}`] : []),
     ...(sectionUi.adding ? ['section-add'] : []),
@@ -275,5 +418,69 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
     }
     return false;
   }, [expandable, setGroupOpen, setOpen, togglePath]);
-  return <ModelTree label={label} rows={rows} renderRow={renderRow} pinnedKeys={pinned} expandableOf={expandableOf} onExpand={onExpand} handleRef={reveal.registerTree} />;
+
+  const trimmedQuery = filterQuery.trim().toLowerCase();
+  const visibleRows = useMemo(() => {
+    if (!trimmedQuery) {
+      if (collapsedSections.size === 0) return rows;
+      return rows.filter(r => {
+        const sec = sectionOfTreeRow(r);
+        return !sec || !collapsedSections.has(sec);
+      });
+    }
+    const matchesRow = (row: ModelTreeRow): boolean => {
+      const { data } = row;
+      switch (data.kind) {
+        case 'head': return false;
+        case 'body-group': return data.group.toLowerCase().includes(trimmedQuery);
+        case 'body': {
+          const b = bodies[data.bodyIndex];
+          const bName = b ? bodyName(model.namesDoc, b) : '';
+          return bName.toLowerCase().includes(trimmedQuery) || data.bodyKey.toLowerCase().includes(trimmedQuery);
+        }
+        case 'body-step': {
+          const node = doc.nodes[data.node];
+          const lbl = node ? featureLabel(node, data.node, doc.nodes) : '';
+          return lbl.toLowerCase().includes(trimmedQuery);
+        }
+        case 'plane':
+        case 'sketch': {
+          const node = doc.nodes[data.node];
+          const lbl = node ? featureLabel(node, data.node, doc.nodes) : '';
+          return lbl.toLowerCase().includes(trimmedQuery);
+        }
+        case 'skeleton': return (skeletons[data.itemIndex]?.name ?? '').toLowerCase().includes(trimmedQuery);
+        case 'instance': return (instances[data.instIndex]?.name ?? '').toLowerCase().includes(trimmedQuery);
+        case 'instance-nested': return data.nested.name.toLowerCase().includes(trimmedQuery);
+        case 'instance-bearing': {
+          const inst = instances[data.instIndex];
+          const node = inst?.doc.nodes[data.node];
+          return Boolean(node && featureLabel(node, data.node, inst.doc.nodes).toLowerCase().includes(trimmedQuery));
+        }
+        case 'cut': return (cuts[data.cutIndex]?.name ?? 'cut').toLowerCase().includes(trimmedQuery);
+        case 'direct': return (direct[data.objectIndex]?.id ?? '').toLowerCase().includes(trimmedQuery);
+        case 'section-view': return (sectionViews?.views[data.viewIndex]?.name ?? '').toLowerCase().includes(trimmedQuery);
+        case 'canvas': return (referenceCanvases?.canvases[data.canvasIndex]?.name ?? '').toLowerCase().includes(trimmedQuery);
+        default: return true;
+      }
+    };
+    const matchedIndices = new Set<number>();
+    let pendingHeadIndex = -1;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i]!.data.kind === 'head') {
+        pendingHeadIndex = i;
+        continue;
+      }
+      if (matchesRow(rows[i]!)) {
+        if (pendingHeadIndex >= 0) matchedIndices.add(pendingHeadIndex);
+        matchedIndices.add(i);
+      }
+    }
+    return rows.filter((_, idx) => matchedIndices.has(idx));
+  }, [trimmedQuery, collapsedSections, rows, bodies, model.namesDoc, doc.nodes, skeletons, instances, cuts, direct, sectionViews?.views, referenceCanvases?.canvases]);
+
+  if (trimmedQuery && visibleRows.length === 0) {
+    return <div className="px-3 py-4 text-center text-xs text-muted-foreground" role="status">{t('leftNav.searchEmpty')}</div>;
+  }
+  return <ModelTree label={label} rows={visibleRows} renderRow={renderRow} pinnedKeys={pinned} expandableOf={expandableOf} onExpand={onExpand} handleRef={reveal.registerTree} />;
 }

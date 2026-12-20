@@ -2,6 +2,7 @@ import { captureScalarHandleDrag, historyFilletPendingPress, scalarHandleDragVal
 import { beginWorldAngleDrag, ownsWorldAngleDrag, turnPlaneRadial, turnPlaneStep, worldAngleDragValue, type WorldAngleDrag } from './localTurnDrag';
 import { wheelZoomFactor } from './wheelZoomPreference';
 import { DEFAULT_NAVIGATION_PREFERENCES, resolvePointerNavigationAction, type NavigationPreferences } from './navigationPreferences';
+import { computeCenterRectangleFromAnchor } from '../sketch/sketchUxV2';
 
 /**
  * Clamp an interactive zoom-in factor (`factor < 1`) so the camera eye stops cleanly
@@ -159,7 +160,7 @@ export interface ViewportPointerProps {
   /** Grid step in mm for sketch points, placing and gizmo moves (0: off). */
   snapStep?: number;
   sketch: SketchState | null;
-  canvasVectorNetwork?: { readonly onPrimitiveFinished?: (origin: string, shiftKey: boolean) => void };
+  canvasVectorNetwork?: { readonly onPrimitiveFinished?: (origin: string, shiftKey: boolean) => void; readonly centerRectangleMode?: boolean };
   sketchParameters?: Readonly<Record<string, number>>;
   sketchAlignmentGuides?: boolean;
   sketchSnaps?: { twoPoint: TwoPointSnapInput; extension: ArcExtensionInput; crossingBodies?: readonly (BodyResult | undefined)[]; placed?: PlacedSketchSnapInput; objectKinds?: ObjectSnapKinds };
@@ -501,6 +502,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   const valueBox = useRef<{ id: string; owner: unknown; focus?: boolean } | null>(null);
   const drafting = useRef(false);
   const slotStage = useRef(0);
+  const rectCenterAnchor = useRef<[number, number] | null>(null);
   /** The Spline tool's points so far (the curve through them is drawn as tangent arcs). */
   const splineFit = useRef<[number, number][] | null>(null);
   /** The Bézier tool's control points before they make a shape (fewer than three); `open`: the current shape is a quadratic a fourth click makes cubic (D354). */
@@ -518,7 +520,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   if (sketch?.shape !== seenShape.current) {
     seenShape.current = sketch?.shape;
     liveShape.current = sketch?.shape ?? null;
-    if (!sketch?.shape) { drafting.current = false; slotStage.current = 0; }
+    if (!sketch?.shape) { drafting.current = false; slotStage.current = 0; rectCenterAnchor.current = null; }
   }
   const emit = (shape: SketchShape | null, fresh = false, origin?: 'line-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish') => { liveShape.current = shape; propsRef.current.onSketchShape(shape, fresh, origin); };
   /** The grid step (mm) points snap to: the studio's setting (0: off, to a micrometre). */
@@ -569,6 +571,21 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       return constrained.point;
     }
     if (mode === 'rectangle' && s?.kind === 'rectangle' && drafting.current) {
+      if (rectCenterAnchor.current) {
+        const center = rectCenterAnchor.current;
+        const constrained = constrainRectByPrecision(center, rawCursor, state);
+        const centered = computeCenterRectangleFromAnchor(center, rawCursor, {
+          width: constrained.width,
+          height: constrained.height,
+        });
+        sketchDraft.current.cursor = centered.b;
+        sketchDraft.current.precision = buildPrecisionOverlayState(state, {
+          width: constrained.width,
+          height: constrained.height,
+        });
+        emit({ ...s, a: centered.a, b: centered.b }, false, 'rectangle-preview');
+        return centered.b;
+      }
       const constrained = constrainRectByPrecision(s.a, rawCursor, state);
       sketchDraft.current.cursor = constrained.b;
       sketchDraft.current.precision = buildPrecisionOverlayState(state, {
@@ -855,7 +872,10 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     } else if (tool === 'slot') {
       slotStage.current = 1;
       emit({ kind: 'slot', a: at, b: at, r: 0 }, true, 'slot-start');
-    } else emit({ kind: 'rectangle', a: at, b: at }, true, 'rectangle-start');
+    } else {
+      rectCenterAnchor.current = propsRef.current.canvasVectorNetwork?.centerRectangleMode ? [at[0], at[1]] : null;
+      emit({ kind: 'rectangle', a: at, b: at }, true, 'rectangle-start');
+    }
     request();
     return true;
   };
@@ -1656,6 +1676,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     pointCancelRef.current();
     drafting.current = false;
     slotStage.current = 0;
+    rectCenterAnchor.current = null;
     splineCancelRef.current();
     if (canvas.current) canvas.current.style.cursor = '';
     bezierDraft.current = { poles: [], open: false };
@@ -2227,7 +2248,14 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         sketchDraft.current.trim = points ? { kind, points, owner: sk } : null;
       }
       else if (s && c) {
-        if (s.kind === 'rectangle' && drafting.current && !hasActivePrecisionInput(precisionDraft.current)) emit({ ...s, b: c }, false, 'rectangle-preview');
+        if (s.kind === 'rectangle' && drafting.current && !hasActivePrecisionInput(precisionDraft.current)) {
+          if (rectCenterAnchor.current) {
+            const centered = computeCenterRectangleFromAnchor(rectCenterAnchor.current, c);
+            emit({ ...s, a: centered.a, b: centered.b }, false, 'rectangle-preview');
+          } else {
+            emit({ ...s, b: c }, false, 'rectangle-preview');
+          }
+        }
         if (s.kind === 'circle' && drafting.current && !hasActivePrecisionInput(precisionDraft.current)) emit({ ...s, r: circleRadiusAt(s.c, c, !!(at?.snap || at?.alignment)) }, false, 'circle-preview');
         if (s.kind === 'slot' && drafting.current) {
           if (slotStage.current === 1) emit({ ...s, b: c }, false, 'slot-preview');
@@ -2469,10 +2497,30 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           alignmentRegistry.current.register({ at: c, kind: sk.tool === 'circle' ? 'centre' : 'end' });
         }
         if (sk.tool === 'rectangle' && s?.kind === 'rectangle') {
+          const centerAnchor = rectCenterAnchor.current;
+          rectCenterAnchor.current = null;
           const prec = precisionLocked
-            ? resolvePrecisionClickCommit({ mode: 'rectangle', state: precisionState, rawCursor: c, shape: s, parameters: params })
+            ? resolvePrecisionClickCommit({ mode: 'rectangle', state: precisionState, rawCursor: c, shape: centerAnchor ? { ...s, a: centerAnchor } : s, parameters: params })
             : null;
-          emit(prec?.kind === 'rectangle' ? prec.shape : { ...s, b: c }, false, 'rectangle-finish');
+          const committedRect = centerAnchor
+            ? (() => {
+                const centered = computeCenterRectangleFromAnchor(
+                  centerAnchor,
+                  c,
+                  prec?.kind === 'rectangle'
+                    ? {
+                        width: Math.abs(prec.shape.b[0] - centerAnchor[0]),
+                        height: Math.abs(prec.shape.b[1] - centerAnchor[1]),
+                        expressions: prec.shape.expressions,
+                      }
+                    : undefined,
+                );
+                return { ...s, a: centered.a, b: centered.b, ...(centered.expressions ? { expressions: centered.expressions } : {}) };
+              })()
+            : prec?.kind === 'rectangle'
+              ? prec.shape
+              : { ...s, b: c };
+          emit(committedRect, false, 'rectangle-finish');
           propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('rectangle-finish', e.shiftKey);
         } else if (sk.tool === 'circle' && s?.kind === 'circle') {
           const prec = precisionLocked
@@ -2696,20 +2744,37 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       if (sk.tool === 'rectangle') {
         if (!drafting.current) { clearPrecisionDraft(); startSketchPrimitiveAt(sk, c); }
         else {
+          const centerAnchor = rectCenterAnchor.current;
           const prec = precisionLocked && s?.kind === 'rectangle'
-            ? resolvePrecisionClickCommit({ mode: 'rectangle', state: precisionState, rawCursor: c, shape: s, parameters: params })
+            ? resolvePrecisionClickCommit({ mode: 'rectangle', state: precisionState, rawCursor: c, shape: centerAnchor ? { ...s, a: centerAnchor } : s, parameters: params })
             : null;
-          const nextRect = prec?.kind === 'rectangle'
-            ? prec.shape
-            : s && s.kind === 'rectangle'
-              ? { ...s, b: c }
-              : null;
+          const nextRect = s && s.kind === 'rectangle'
+            ? (centerAnchor
+                ? (() => {
+                    const centered = computeCenterRectangleFromAnchor(
+                      centerAnchor,
+                      c,
+                      prec?.kind === 'rectangle'
+                        ? {
+                            width: Math.abs(prec.shape.b[0] - centerAnchor[0]),
+                            height: Math.abs(prec.shape.b[1] - centerAnchor[1]),
+                            expressions: prec.shape.expressions,
+                          }
+                        : undefined,
+                    );
+                    return { ...s, a: centered.a, b: centered.b, ...(centered.expressions ? { expressions: centered.expressions } : {}) };
+                  })()
+                : prec?.kind === 'rectangle'
+                  ? prec.shape
+                  : { ...s, b: c })
+            : null;
           // Never commit a degenerate 0x0 rectangle on a duplicate same-point click (#468).
           if (nextRect && (Math.abs(nextRect.b[0] - nextRect.a[0]) < 1e-4 || Math.abs(nextRect.b[1] - nextRect.a[1]) < 1e-4)) {
             request();
             return;
           }
           drafting.current = false;
+          rectCenterAnchor.current = null;
           sketchDraft.current.alignment = null;
           clearPrecisionDraft();
           if (nextRect) {
