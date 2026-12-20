@@ -362,6 +362,28 @@ export function revertAutoHealedItem(
   return { ...doc, nodes: nextNodes };
 }
 
+/**
+ * Batch-rebinds every `needs-review` / `unrecoverable` item that has at least one candidate
+ * onto its top-ranked nearest candidate (`candidates[0]`) in a single immutable document pass (#1122).
+ */
+export function rebindAllNeedsReviewItems(
+  doc: StudioDoc,
+  items: readonly TnpReviewQueueItem[],
+): { readonly doc: StudioDoc; readonly reboundIds: readonly string[] } {
+  let nextDoc = doc;
+  const reboundIds: string[] = [];
+  for (const item of items) {
+    if (item.status === 'auto-healed' || item.candidates.length === 0) continue;
+    const topCandidate = item.candidates[0]!;
+    const updated = applyTnpCandidateRebind(nextDoc, item, topCandidate);
+    if (updated !== nextDoc) {
+      nextDoc = updated;
+      reboundIds.push(item.id);
+    }
+  }
+  return { doc: nextDoc, reboundIds };
+}
+
 /** Resolves a candidate face/edge ref name against evaluated `bodies` so hover highlights on the 3D viewport. */
 export function resolveTnpCandidateViewportHit(
   bodies: readonly BodyResult[],

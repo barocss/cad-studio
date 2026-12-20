@@ -67,6 +67,7 @@ export interface UseStudioChatAndHealthParams {
   fileName?: string;
   setFileName?: (name: string) => void;
   onParametersSurfaced?: (added: string[], nextParameters: StudioDoc['parameters']) => void;
+  versionRestore?: StudioTurnContextInput['versionRestore'];
 }
 
 /**
@@ -80,7 +81,7 @@ export function useStudioChatAndHealth(params: UseStudioChatAndHealthParams) {
     viewport, viewBackend, effectiveDisplayMode, section, sectionLive, sectionExactShown, excludedSectionInstances,
     selection, instanceSel, directSel, workerFailure, rebuildStore, assemblyProblems, refProblems,
     spec, specRunning, specStale, interferenceResult, printWarnings,
-    chatSelectionRef, undoNowRef, commit, setSelection, setInstanceSel, setDirectSel, setChat, setChatOutbox, setToast, fileName, setFileName, onParametersSurfaced,
+    chatSelectionRef, undoNowRef, commit, setSelection, setInstanceSel, setDirectSel, setChat, setChatOutbox, setToast, fileName, setFileName, onParametersSurfaced, versionRestore,
   } = params;
 
   const chatContext = useMemo(() => [
@@ -146,6 +147,7 @@ export function useStudioChatAndHealth(params: UseStudioChatAndHealthParams) {
       sketchIssue,
       inPlace,
       marker,
+      versionRestore,
     });
   };
 

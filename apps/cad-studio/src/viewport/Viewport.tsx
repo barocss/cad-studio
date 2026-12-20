@@ -10,6 +10,7 @@ import { hasActiveExpressionEditor, tryInsertDimensionReference, type StagedDime
 import type { SketchShape } from '@barocss/cad-model/sketch';
 import type { FilletEndpoints } from '../app/filletEndpoints';
 import type { FilletPickedEdgeHighlight } from '../app/filletPickedEdgeHighlight';
+import type { TnpGhostReattachAction, TnpGhostViewportTarget } from '../app/tnpGhostOverlay';
 import { useViewportSketchFraming } from './useViewportSketchFraming';
 import { ContinuityLocation } from './ContinuityLocation';
 import {
@@ -375,6 +376,9 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   /** 3D spatial review pins projected onto the live viewport canvas (#87). */
   reviewPins?: readonly SpatialReviewPin[];
   onSelectReviewPin?(pin: SpatialReviewPin): void;
+  /** 3D TNP broken/candidate topological reference dashed ghost highlights + 1-click Re-Attach anchor pills (#1122). */
+  tnpGhostTargets?: readonly TnpGhostViewportTarget[];
+  onRebindTnpGhost?(action: TnpGhostReattachAction): void;
 }
 export type ViewportProps = Props;
 
@@ -2479,6 +2483,136 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       // (The readout chip stays inside the part of the canvas not under the docked panel.)
       const shows = !!readout || !!hotForMarks;
       items.push(...gizmoMarks(props.gizmo, props.handles ?? [], projector(), hotForMarks, readout, g?.hit ? { hit: g.hit, degrees: g.degrees } : null, shows ? stageVisibleBox(c) : null));
+    }
+    // 3D TNP broken/candidate topological reference ghost highlight & 1-click Re-Attach overlay (#1122)
+    if (!sk && props.tnpGhostTargets?.length && !(props.quadViewport && props.quadViewport.state.mode !== '1-up')) {
+      for (const ghostTarget of props.tnpGhostTargets) {
+        const strokeColor =
+          ghostTarget.tone === 'candidate-active'
+            ? '#38bdf8'
+            : ghostTarget.tone === 'auto-healed'
+              ? '#2dd4bf'
+              : '#f59e0b';
+        const haloColor =
+          ghostTarget.tone === 'candidate-active'
+            ? 'rgba(56, 189, 248, 0.32)'
+            : ghostTarget.tone === 'auto-healed'
+              ? 'rgba(45, 212, 191, 0.28)'
+              : 'rgba(245, 158, 11, 0.34)';
+        const projectedLines: React.ReactNode[] = [];
+        for (let sIdx = 0; sIdx < ghostTarget.segments.length; sIdx++) {
+          const [p0, p1] = ghostTarget.segments[sIdx]!;
+          const c0 = cam.project([p0[0], p0[1], p0[2]], w, h);
+          const c1 = cam.project([p1[0], p1[1], p1[2]], w, h);
+          if (!Number.isFinite(c0[0]) || !Number.isFinite(c0[1]) || !Number.isFinite(c1[0]) || !Number.isFinite(c1[1])) {
+            continue;
+          }
+          projectedLines.push(
+            <line
+              key={`halo-${sIdx}`}
+              x1={c0[0]}
+              y1={c0[1]}
+              x2={c1[0]}
+              y2={c1[1]}
+              stroke={haloColor}
+              strokeWidth={ghostTarget.isPrimary ? 7 : 5}
+              strokeLinecap="round"
+            />,
+            <line
+              key={`dash-${sIdx}`}
+              x1={c0[0]}
+              y1={c0[1]}
+              x2={c1[0]}
+              y2={c1[1]}
+              stroke={strokeColor}
+              strokeWidth={ghostTarget.isPrimary ? 2.6 : 1.9}
+              strokeDasharray="6 4"
+              strokeLinecap="round"
+            />,
+          );
+        }
+        const anchorProj = cam.project(
+          [ghostTarget.anchor[0], ghostTarget.anchor[1], ghostTarget.anchor[2]],
+          w,
+          h,
+        );
+        const anchorOnScreen =
+          Number.isFinite(anchorProj[0]) &&
+          Number.isFinite(anchorProj[1]) &&
+          anchorProj[0] >= -32 &&
+          anchorProj[0] <= w + 32 &&
+          anchorProj[1] >= -32 &&
+          anchorProj[1] <= h + 32;
+        const badgeText = `${ghostTarget.featureLabel} → ${ghostTarget.candidateLabel}`;
+        const badgeWidth = Math.min(260, Math.max(108, badgeText.length * 6.8 + 24));
+        const bx = anchorOnScreen ? Math.max(12, Math.min(w - badgeWidth - 12, anchorProj[0] + 12)) : 0;
+        const by = anchorOnScreen ? Math.max(12, Math.min(h - 36, anchorProj[1] - 26)) : 0;
+        items.push(
+          <g
+            key={`tnp-ghost-${ghostTarget.id}`}
+            className="vp-tnp-ghost"
+            data-tnp-ghost-highlight={ghostTarget.id}
+            data-tnp-ghost-tone={ghostTarget.tone}
+          >
+            <g style={{ pointerEvents: 'none' }}>{projectedLines}</g>
+            {anchorOnScreen && (
+              <>
+                <circle
+                  cx={anchorProj[0]}
+                  cy={anchorProj[1]}
+                  r={ghostTarget.isPrimary ? 8 : 6}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeWidth={1.8}
+                  strokeDasharray="3 2"
+                  style={{ pointerEvents: 'none' }}
+                />
+                <circle
+                  cx={anchorProj[0]}
+                  cy={anchorProj[1]}
+                  r={3.2}
+                  fill={strokeColor}
+                  style={{ pointerEvents: 'none' }}
+                />
+                {ghostTarget.isPrimary && ghostTarget.reattachAction && props.onRebindTnpGhost && (
+                  <g
+                    data-tnp-ghost-reattach={ghostTarget.candidateRef}
+                    style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                    onPointerDown={e => e.stopPropagation()}
+                    onClick={e => {
+                      e.stopPropagation();
+                      props.onRebindTnpGhost?.(ghostTarget.reattachAction!);
+                    }}
+                  >
+                    <title>{badgeText}</title>
+                    <rect
+                      x={bx}
+                      y={by}
+                      width={badgeWidth}
+                      height={22}
+                      rx={6}
+                      fill="#181b22"
+                      fillOpacity={0.94}
+                      stroke={strokeColor}
+                      strokeWidth={1.3}
+                    />
+                    <text
+                      x={bx + 9}
+                      y={by + 14.5}
+                      fill="#f1f5f9"
+                      fontSize={11}
+                      fontWeight={600}
+                      fontFamily="system-ui, -apple-system, sans-serif"
+                    >
+                      {badgeText.length > 34 ? `${badgeText.slice(0, 33)}…` : badgeText}
+                    </text>
+                  </g>
+                )}
+              </>
+            )}
+          </g>,
+        );
+      }
     }
     // 3D Spatial Review Pin markers projected onto the live viewport canvas (#87)
     if (!sk && props.reviewPins?.length && !(props.quadViewport && props.quadViewport.state.mode !== '1-up')) {

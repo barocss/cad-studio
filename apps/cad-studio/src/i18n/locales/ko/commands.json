@@ -714,5 +714,21 @@
   "sketch.flyout.sketchOptions": "스케치 옵션",
   "ribbon.domains.coreSection": "핵심 모델링",
   "ribbon.domains.labsSection": "Labs 확장 도메인",
-  "ribbon.domains.labsBadge": "Labs"
+  "ribbon.domains.labsBadge": "Labs",
+  "tooltip.text": "평면 또는 원점 기준면 위에 3D 벡터 텍스트를 양각 돌출하거나 음각 각인합니다.",
+  "tooltip.addAssemblyMate": "동심·일치·평면·거리 메이트로 어셈블리 부품 간 구속조건을 추가합니다.",
+  "tooltip.openVerificationLabs": "엔지니어링 검증 및 물리 해석 Labs 패널을 엽니다.",
+  "tooltip.openDrawing": "연관 2D 정투상·단면 도면 작업공간으로 전환합니다.",
+  "tooltip.drawingDimension": "2D 도면 뷰에 길이·반지름·지름·각도 치수 및 기하공차를 기입합니다.",
+  "tooltip.drawingBom": "활성 2D 도면 시트에 연관 부품표(BOM) 테이블을 삽입합니다.",
+  "tooltip.openManufacture": "3D 프린팅 출력 준비, CNC CAM 툴패스 및 금형 분석 작업공간으로 전환합니다.",
+  "tooltip.manufactureToolpath": "CNC 밀링 및 드릴링 가공 경로를 생성하고 시뮬레이션합니다.",
+  "tooltip.openSimulate": "구조 유한요소(FEA) 응력·모달·좌굴 해석 작업공간으로 전환합니다.",
+  "tooltip.simulateStaticStress": "솔리드 바디의 선형 정적 구조 응력 및 변위 분포를 해석합니다.",
+  "tooltip.simulateModal": "부품의 고유 진동수와 모드 형상을 계산합니다.",
+  "tooltip.simulateBuckling": "압축 하중 하의 임계 선형 좌굴 안전 계수를 평가합니다.",
+  "tooltip.openRender": "스튜디오 조명, PBR 재질 및 패스트레이싱 렌더링 작업공간으로 전환합니다.",
+  "tooltip.renderMaterialLighting": "PBR 재질, 스튜디오 조명 환경 및 카메라 구도를 설정합니다.",
+  "tooltip.openAssemble": "다중 부품 조립, 메이트 솔버, 간섭 검사 및 BOM 작업공간으로 전환합니다.",
+  "tooltip.assemblyBom": "계층형 또는 단일 부품표(BOM) 수량과 질량 집계를 확인합니다."
 }

@@ -220,6 +220,7 @@ function SplitToolButton({
           aria-expanded={isOpen}
           aria-label={`${spec.label} options`}
           data-tip={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(primary, t) })}
+          data-tip-desc={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(primary, t) })}
           data-tip-no-diagram="true"
           onClick={() => onToggleMenu(spec.id)}
         >
@@ -810,7 +811,10 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
     doc: command.ctx.doc,
     invokedDomains,
   });
-  const effectiveDomain: DesignRibbonDomainId = domains.some(d => d.id === activeDomain) ? activeDomain : 'solid';
+  const effectiveDomain: DesignRibbonDomainId =
+    domains.some(d => d.id === activeDomain) || overflowDomains.some(d => d.id === activeDomain)
+      ? activeDomain
+      : 'solid';
 
   const toggleMenu = (id: string) => setOpenMenu(prev => (prev === id ? null : id));
 

@@ -51,6 +51,7 @@ interface Turn {
   attachmentIsCurrent?: () => boolean;
   taskSourceKey?: string;
   versions?: ReturnType<NonNullable<ChatPanelProps['versions']>['turn']>;
+  hadPendingRestoreProvenance?: boolean;
 }
 
 export function useStudioChat(props: ChatPanelProps) {
@@ -157,6 +158,9 @@ export function useStudioChat(props: ChatPanelProps) {
       latest.current.onCommit(doc, done.selection, merged);
     }
     else if (done.selection && !moved) latest.current.onSelect(done.selection);
+    if (t.hadPendingRestoreProvenance && !moved) {
+      latest.current.versionChatSync?.onConsumeFirstTurnProvenance();
+    }
     // (Stopped: useChat reads the stream no further, so the notices are added to the turn's message once it has settled.)
     t.end(done.end === 'aborted' ? notices : []);
     return done.end === 'aborted' ? [] : notices;
@@ -215,7 +219,37 @@ export function useStudioChat(props: ChatPanelProps) {
     },
   });
   const running = chat.status === 'submitted' || chat.status === 'streaming';
-  // A newly mounted panel starts a new conversation and refreshes local MCP status. Closing it keeps pending UI approval usable.
+  const appliedSyncRevision = useRef<number>(-1);
+  // Hydrate or rewind chat state whenever a version restore/branch (or session re-mount with saved messages) publishes a revision (#1128).
+  useEffect(() => {
+    const sync = props.versionChatSync;
+    if (!sync) return;
+    if (appliedSyncRevision.current === sync.revision) return;
+    const isInitialMount = appliedSyncRevision.current === -1;
+    appliedSyncRevision.current = sync.revision;
+    if (isInitialMount && sync.revision === 0 && sync.messages.length === 0 && sync.turns.length === 0) {
+      return;
+    }
+    session.current = undefined;
+    attachmentSessionContext.current = undefined;
+    said.current = [...sync.turns];
+    suppliedRows.current = [];
+    replaceRowFiles();
+    traces.current = [];
+    chatBlobs.current = newChatBlobs();
+    chat.setMessages([...sync.messages]);
+  }, [props.versionChatSync?.revision]);
+  // Mirror active conversation state back to the session-level version bridge so Make Version captures it even if ChatPanel closes (#1128).
+  useEffect(() => {
+    const sync = latest.current.versionChatSync;
+    if (!sync) return;
+    sync.onSync({
+      messages: chat.messages,
+      turns: [...said.current],
+      sessionId: session.current,
+    });
+  }, [chat.messages]);
+  // A newly mounted panel refreshes local MCP status. Closing it keeps pending UI approval usable.
   useEffect(() => {
     latest.current.onRowFiles?.(undefined);
     if (latest.current.runtime) void latest.current.runtime.refreshLocalStatus();
@@ -313,8 +347,9 @@ export function useStudioChat(props: ChatPanelProps) {
     setLastDirectApply(null);
     let end!: (stopped: string[]) => void;
     const ended = new Promise<string[]>(resolve => { end = resolve; });
+    const hadPendingRestoreProvenance = Boolean(latest.current.versionChatSync?.provenance?.firstTurnPending);
     turn.current = { message, base, shared: base, built: null, ops: [], previews, ended, end, scope: latest.current.scope ?? null,
-      attachmentIsCurrent, taskSourceKey: latest.current.taskRun?.sourceKey(), versions,
+      attachmentIsCurrent, taskSourceKey: latest.current.taskRun?.sourceKey(), versions, hadPendingRestoreProvenance,
       inputs: { text: message, turns: said.current, rowFiles: allRows, rowConversation: chatBlobs.current.session, images: attached, traces: traces.current, ...(studioContext ? { studioContext } : {}), ...(viewportSnapshot ? { viewportSnapshot } : {}), doc: base, autonomy, blobs: chatBlobs.current, session: session.current, ...(versionLog ? { versions: versionLog } : {}), ...(taskFinding ? { taskFinding } : {}), ...(approval ? { selectedApproval: approval.payload } : {}), selectedFaceDiagnosis: faceDiagnosis?.selection } };
     // (The message as shown: what was typed — or the row files' names — its images as file parts, its row files named.)
     const shown = said0.trim() || (incoming.length ? incoming.map(f => f.name).join(', ') : viewportSnapshot && !attached.length ? 'Inspect current viewport' : contextAttachments.length ? 'Inspect attached viewport context' : '');
@@ -338,7 +373,17 @@ export function useStudioChat(props: ChatPanelProps) {
   };
 
   /** A new conversation: a new CLI session, its quotes, rows, traces and blobs forgotten. */
-  const reset = () => { session.current = undefined; attachmentSessionContext.current = undefined; said.current = []; suppliedRows.current = []; replaceRowFiles(); traces.current = []; chatBlobs.current = newChatBlobs(); chat.setMessages([]); };
+  const reset = () => {
+    session.current = undefined;
+    attachmentSessionContext.current = undefined;
+    said.current = [];
+    suppliedRows.current = [];
+    replaceRowFiles();
+    traces.current = [];
+    chatBlobs.current = newChatBlobs();
+    chat.setMessages([]);
+    latest.current.versionChatSync?.onReset();
+  };
   const markDirectApplyUndone = () => setLastDirectApply(prev => (prev ? { ...prev, undone: true } : null));
   return { status, runtime, autonomy, setAutonomy, messages: chat.messages, running, livePreviewBodies, lastDirectApply, markDirectApplyUndone, send, stop: () => void chat.stop(), reset, notice, imageLimitNotice };
 }

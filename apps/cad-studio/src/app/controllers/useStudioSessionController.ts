@@ -232,10 +232,16 @@ import {
   acceptAutoHealedItem,
   applyTnpCandidateRebind,
   extractPendingAutoHealedItemsFromDoc,
+  rebindAllNeedsReviewItems,
   resolveTnpCandidateViewportHit,
   revertAutoHealedItem,
   type TnpReviewQueueItem,
 } from '../tnpReviewQueue';
+import {
+  buildTnpGhostTargets,
+  resolveActiveTnpViewportSelection,
+  type TnpGhostReattachAction,
+} from '../tnpGhostOverlay';
 import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 import { localizedCommandTooltipLabel } from '../../ui/commandI18n';
 import { featureLabel } from '@barocss/cad-model/doc';
@@ -287,6 +293,13 @@ import { retireDocumentOpenNotice, retireStudioNotice, type StudioNotice } from 
 import { createStudioParameterActions } from '../studioParameterActions';
 import { useStudioPartInsertion } from '../studioPartInsertion';
 import { createStudioProjectCallbacks } from '../studioProjectCallbacks';
+import {
+  computeVersionRestoreProvenance,
+  type VersionChatRestoreMode,
+  type VersionChatRestoreProvenance,
+  type VersionChatRestoreReceipt,
+} from '../../storage/versionChatContext';
+import type { StudioMessage } from '../../chat/transport';
 import { createStudioRecoveryActions, useStudioRecoveryOffer } from '../studioRecoveryActions';
 import { createStudioVersionActions } from '../studioVersionActions';
 import { useAssemblyCutEditor } from '../useAssemblyCutEditor';
@@ -548,6 +561,37 @@ export function useStudioSessionController() {
   const currentDocumentIdentity = useCallback(() => ({ fileName: fileNameNow.current, dirty: dirtyNow.current }), [fileNameNow, dirtyNow]);
   const { offer: recovery, pending: recoveryRequest, dismiss: dismissRecovery } = useStudioRecoveryOffer();
 
+  const liveChatMirrorRef = useRef<{
+    messages: readonly StudioMessage[];
+    turns: readonly string[];
+    sessionId?: string;
+  }>({ messages: [], turns: [] });
+  const chatAttachmentsRef = useRef<readonly ChatContextAttachment[]>([]);
+  const pendingRestoredAttachmentsRef = useRef<readonly ChatContextAttachment[] | null>(null);
+  const stagedVersionRestoreMapRef = useRef<WeakMap<StudioDoc, VersionChatRestoreReceipt>>(new WeakMap());
+  const [versionChatSyncState, setVersionChatSyncState] = useState<{
+    readonly revision: number;
+    readonly messages: readonly StudioMessage[];
+    readonly turns: readonly string[];
+    readonly provenance: VersionChatRestoreProvenance | null;
+  }>({
+    revision: 0,
+    messages: [],
+    turns: [],
+    provenance: null,
+  });
+
+  const resetVersionChatSession = useCallback(() => {
+    liveChatMirrorRef.current = { messages: [], turns: [] };
+    pendingRestoredAttachmentsRef.current = null;
+    setVersionChatSyncState(prev => ({
+      revision: prev.revision + 1,
+      messages: [],
+      turns: [],
+      provenance: null,
+    }));
+  }, []);
+
   const project = useProject(createStudioProjectCallbacks({
     owner: { onOpenIntent: beginOpenIntent, currentOpenScope, isOpenCurrent },
     evaluation: { part: (next, mode) => engine.part(next, revision.current++, mode), insets: next => engine.verifyStoredInsets(next) },
@@ -558,6 +602,25 @@ export function useStudioSessionController() {
       setFileName, setDirty, commitLinkedParts: next => commitParts(next),
     },
     switchWhenReady: workspaceModeExit.switchWhenReady, fit: () => viewport.current?.fit(), notice: setToast,
+    versionChat: {
+      captureChatContext: () => ({
+        messages: liveChatMirrorRef.current.messages,
+        turns: liveChatMirrorRef.current.turns,
+        attachments: chatAttachmentsRef.current,
+        sessionId: liveChatMirrorRef.current.sessionId,
+      }),
+      onChatContextSaveFailed: (_versionLabel, reason) => {
+        const locale = loadStudioLocale();
+        setToast({
+          title: studioT(locale, 'versionChat.saveFailedTitle'),
+          hint: studioT(locale, 'versionChat.saveFailedHint', { reason }),
+          detail: '',
+        });
+      },
+      onStageVersionChatRestore: (restoredDoc, receipt) => {
+        stagedVersionRestoreMapRef.current.set(restoredDoc, receipt);
+      },
+    },
   }));
   const approvalAttachmentsEnabled = !inPlace && isLocalTaskRunHost(window.location.hostname);
   const approvalAttachments = useApprovalEvidenceAttachment(approvalAttachmentsEnabled,
@@ -1058,6 +1121,10 @@ export function useStudioSessionController() {
     readonly open: boolean;
   }>({ items: [], baseDoc: null, open: false });
   const [tnpHoverSelection, setTnpHoverSelection] = useState<Selection | null>(null);
+  const [tnpHoveredCandidate, setTnpHoveredCandidate] = useState<{
+    readonly itemId: string;
+    readonly candidateRef: string;
+  } | null>(null);
   // Reconcile pending unaccepted `node.rematched` receipts in `doc` so auto-healed items remain
   // inspectable/revertible across re-evaluations, Undo/Redo, and saved `.bcad` reopen (#199).
   useEffect(() => {
@@ -1095,6 +1162,7 @@ export function useStudioSessionController() {
     opts?: { readonly openPopover?: boolean },
   ) => {
     setTnpHoverSelection(null);
+    setTnpHoveredCandidate(null);
     setTnpReviewState({
       items,
       baseDoc: candidateDoc,
@@ -1103,6 +1171,7 @@ export function useStudioSessionController() {
   }, []);
   const reopenTnpReview = useCallback(() => {
     setTnpHoverSelection(null);
+    setTnpHoveredCandidate(null);
     setTnpReviewState(prev => {
       if (prev.items.length > 0) {
         return { ...prev, open: true };
@@ -1116,18 +1185,21 @@ export function useStudioSessionController() {
   }, []);
   const dismissTnpReview = useCallback(() => {
     setTnpHoverSelection(null);
+    setTnpHoveredCandidate(null);
     setTnpReviewState(prev => ({
-      // Keep unaccepted auto-healed items in memory so clicking the toast can reopen the popover (#199).
-      items: prev.items.filter(item => item.status === 'auto-healed'),
-      baseDoc: prev.items.some(item => item.status === 'auto-healed') ? prev.baseDoc : null,
+      // Keep unaccepted auto-healed and needs-review items in memory so the top pill & 3D ghost highlight remain accessible (#199, #1122).
+      items: prev.items,
+      baseDoc: prev.items.length > 0 ? prev.baseDoc : null,
       open: false,
     }));
   }, []);
   const hoverTnpCandidate = useCallback((item: TnpReviewQueueItem, candidateRef: string | null) => {
     if (!candidateRef) {
       setTnpHoverSelection(null);
+      setTnpHoveredCandidate(null);
       return;
     }
+    setTnpHoveredCandidate({ itemId: item.id, candidateRef });
     const hit = resolveTnpCandidateViewportHit(bodiesRef.current, item.kind, candidateRef);
     if (!hit) {
       setTnpHoverSelection(null);
@@ -1145,6 +1217,7 @@ export function useStudioSessionController() {
       : (tnpReviewState.baseDoc ?? docNow.current);
     const rebound = applyTnpCandidateRebind(sourceDoc, item, candidateRef);
     setTnpHoverSelection(null);
+    setTnpHoveredCandidate(null);
     if (rebound === sourceDoc) return;
     if (!commit(rebound)) return;
     const remaining = tnpReviewState.items.filter(entry => entry.id !== item.id);
@@ -1158,6 +1231,27 @@ export function useStudioSessionController() {
     const featName = node ? featureLabel(node, item.node, rebound.nodes) : `Feature #${item.node + 1}`;
     setToast({
       title: studioT(locale, 'tnpReview.reboundToast', { feature: featName, ref: candidateRef }),
+      hint: studioT(locale, 'tnpReview.reboundHint'),
+      detail: '',
+    });
+  }, [commit, setToast, tnpReviewState]);
+  const autoReattachAllTnpNeedsReview = useCallback(() => {
+    const sourceDoc = tnpReviewState.baseDoc ?? docNow.current;
+    const { doc: reboundDoc, reboundIds } = rebindAllNeedsReviewItems(sourceDoc, tnpReviewState.items);
+    setTnpHoverSelection(null);
+    setTnpHoveredCandidate(null);
+    if (!reboundIds.length || reboundDoc === sourceDoc) return;
+    if (!commit(reboundDoc)) return;
+    const reboundSet = new Set(reboundIds);
+    const remaining = tnpReviewState.items.filter(entry => !reboundSet.has(entry.id));
+    setTnpReviewState({
+      items: remaining,
+      baseDoc: remaining.length ? reboundDoc : null,
+      open: remaining.length > 0,
+    });
+    const locale = loadStudioLocale();
+    setToast({
+      title: studioT(locale, 'tnpReview.autoReattachedAllToast', { count: reboundIds.length }),
       hint: studioT(locale, 'tnpReview.reboundHint'),
       detail: '',
     });
@@ -2290,6 +2384,7 @@ export function useStudioSessionController() {
       cancel(); setCutDraft(null); setToast(null); setDocGeneration(g => g + 1); setSelection(emptySel); setPick(null); setInstanceSel([]);
       setIsolatedInstances(undefined); setIsolatedBodyKeys(undefined); setHiddenSkeletonKeys([]); setPeekHiddenActive(false); setDirectSel([]); setSkeletonSel([]); setMeasure(null); clearPinnedFaces(); setEditNode(null);
     },
+    resetChatOnFileBoundary: resetVersionChatSession,
     onNotice: setToast,
   });
   const inPlacePrevWorkspaceRef = useRef<typeof workspace | null>(null);
@@ -2681,9 +2776,12 @@ export function useStudioSessionController() {
   });
 
   const [chatAttachments, setChatAttachments] = useState<readonly ChatContextAttachment[]>(() => clearChatAttachments());
+  chatAttachmentsRef.current = chatAttachments;
   const [chatComposerFocusToken, setChatComposerFocusToken] = useState(0);
   useEffect(() => {
-    setChatAttachments(clearChatAttachments());
+    const restored = pendingRestoredAttachmentsRef.current;
+    pendingRestoredAttachmentsRef.current = null;
+    setChatAttachments(restored ? [...restored] : clearChatAttachments());
   }, [docGeneration]);
 
   const attachChatAttachments = useCallback((incoming: readonly ChatContextAttachment[]) => {
@@ -3167,6 +3265,39 @@ export function useStudioSessionController() {
       evaluated: instanceBodies, sources: instanceSources, looks: instanceLooks,
     },
   });
+  const activeTnpViewportSelection = useMemo(
+    () =>
+      resolveActiveTnpViewportSelection({
+        bodies,
+        tnpItems: tnpReviewState.items,
+        tnpOpen: tnpReviewState.open,
+        hoveredSelection: tnpHoverSelection,
+      }),
+    [bodies, tnpReviewState.items, tnpReviewState.open, tnpHoverSelection],
+  );
+  const tnpGhostTargets = useMemo(
+    () =>
+      buildTnpGhostTargets({
+        doc: tnpReviewState.baseDoc ?? doc,
+        bodies,
+        tnpItems: tnpReviewState.items,
+        tnpOpen: tnpReviewState.open,
+        hoveredCandidate: tnpHoveredCandidate,
+        refProblems,
+      }),
+    [tnpReviewState.baseDoc, doc, bodies, tnpReviewState.items, tnpReviewState.open, tnpHoveredCandidate, refProblems],
+  );
+  const rebindTnpGhost = useCallback(
+    (action: TnpGhostReattachAction) => {
+      if (action.kind === 'tnp-item') {
+        rebindTnpCandidate(action.item, action.candidateRef);
+      } else {
+        void settleRef(action.problemIndex, action.candidateRef);
+      }
+    },
+    [rebindTnpCandidate, settleRef],
+  );
+
   measureInstances.current = liveMeasurement.placedSources;
   const viewportSelection = useViewportSelectionPresentation({
     scene: { current: fresh && !busy, unavailable: modelUnavailable, shown: shownBodies, drawn: drawnBodies, preview: previewBodies, hidden: hiddenBodies },
@@ -3176,7 +3307,7 @@ export function useStudioSessionController() {
       replacement: finishEdgeEditor.previewEdges,
       hideSource: !!(routePreviewBodies || routePanelOpen || shownPreviewBodies || sketch),
       mateFaces: mateFaces ? assembly.highlight.faces : !active && !measure && !sketch && !section && stepConnVisuals?.baseFaces.length ? stepConnVisuals.baseFaces : null,
-      source: tnpHoverSelection ?? shellFaceEditor.previewSelection ?? liveMeasurement.selection ?? selection,
+      source: activeTnpViewportSelection ?? shellFaceEditor.previewSelection ?? liveMeasurement.selection ?? selection,
     },
   });
   commandPickScope.current = viewportSelection.commandScope;
@@ -4944,10 +5075,98 @@ export function useStudioSessionController() {
     const sketchCmd = commands.find(command => command.id === 'sketch');
     if (sketchCmd) startRef.current(sketchCmd);
   }, [pendingBlankSketchDoc, sketch, doc, fresh, busy, acceptanceScope, docState.workCompletionVersion, workOwnership, workCompletion, docNow]);
+  const applyAcceptedVersionChatRestore = useCallback((beforeDoc: StudioDoc, restoredDoc: StudioDoc) => {
+    const receipt = stagedVersionRestoreMapRef.current.get(restoredDoc);
+    if (!receipt) return;
+    stagedVersionRestoreMapRef.current.delete(restoredDoc);
+    const resolved = computeVersionRestoreProvenance({
+      receipt,
+      beforeDoc,
+      restoredDoc,
+      beforeTurnsCount: liveChatMirrorRef.current.turns.length,
+    });
+    liveChatMirrorRef.current = {
+      messages: resolved.nextMessages,
+      turns: resolved.nextTurns,
+      sessionId: undefined,
+    };
+    pendingRestoredAttachmentsRef.current = resolved.nextAttachments;
+    setChatAttachments([...resolved.nextAttachments]);
+    setVersionChatSyncState(prev => ({
+      revision: prev.revision + 1,
+      messages: resolved.nextMessages,
+      turns: resolved.nextTurns,
+      provenance: resolved.provenance,
+    }));
+  }, []);
+
+  const switchRestoredChatMode = useCallback((nextMode: VersionChatRestoreMode) => {
+    setVersionChatSyncState(prev => {
+      const prov = prev.provenance;
+      if (!prov) return prev;
+      if (nextMode === 'branch') {
+        liveChatMirrorRef.current = { messages: [], turns: [], sessionId: undefined };
+        setChatAttachments(clearChatAttachments());
+        return {
+          revision: prev.revision + 1,
+          messages: [],
+          turns: [],
+          provenance: {
+            ...prov,
+            chatMode: 'branched-fresh',
+            firstTurnPending: true,
+          },
+        };
+      }
+      if (!prov.savedSnapshot) return prev;
+      liveChatMirrorRef.current = {
+        messages: prov.savedSnapshot.messages,
+        turns: prov.savedSnapshot.turns,
+        sessionId: undefined,
+      };
+      setChatAttachments([...prov.savedSnapshot.attachments]);
+      return {
+        revision: prev.revision + 1,
+        messages: prov.savedSnapshot.messages,
+        turns: prov.savedSnapshot.turns,
+        provenance: {
+          ...prov,
+          chatMode: 'restored-context',
+          firstTurnPending: true,
+        },
+      };
+    });
+  }, []);
+
+  const versionChatSync = useMemo(() => ({
+    revision: versionChatSyncState.revision,
+    messages: versionChatSyncState.messages,
+    turns: versionChatSyncState.turns,
+    provenance: versionChatSyncState.provenance,
+    onSync: (state: { readonly messages: readonly StudioMessage[]; readonly turns: readonly string[]; readonly sessionId?: string }) => {
+      liveChatMirrorRef.current = state;
+    },
+    onReset: () => {
+      liveChatMirrorRef.current = { messages: [], turns: [], sessionId: undefined };
+      setVersionChatSyncState(prev => (prev.provenance ? { ...prev, provenance: null } : prev));
+    },
+    onSwitchRestoreChatMode: switchRestoredChatMode,
+    onDismissProvenance: () => {
+      setVersionChatSyncState(prev => (prev.provenance ? { ...prev, provenance: null } : prev));
+    },
+    onConsumeFirstTurnProvenance: () => {
+      setVersionChatSyncState(prev =>
+        prev.provenance?.firstTurnPending
+          ? { ...prev, provenance: { ...prev.provenance, firstTurnPending: false } }
+          : prev,
+      );
+    },
+  }), [versionChatSyncState, switchRestoredChatMode]);
+
   const versionActions = createStudioVersionActions({
     bodies, owner: { doc: docNow, open: openIntent, projectOpening: project.opening },
     review: { canPrepareFace: marker === null && shownDoc === doc && !cutDraft, attach: approvalAttachmentsEnabled ? approvalAttachments.attach : undefined, openChat: () => setChat(true), evaluate: evaluateVersion },
-    restore: { replace: replaceDoc, clearComparison: () => setCompareBase(null), setDirty, fit: () => viewport.current?.fit() },
+    restore: { replace: replaceDoc, clearComparison: () => setCompareBase(null), setDirty, fit: () => viewport.current?.fit(), onVersionAccepted: applyAcceptedVersionChatRestore },
     commit,
   });
   const {
@@ -5091,6 +5310,15 @@ export function useStudioSessionController() {
     chatSelectionRef: chatSelection, undoNowRef: undoNow,
     commit, setSelection, setInstanceSel, setDirectSel, setChat, setChatOutbox, setToast,
     fileName, setFileName,
+    versionRestore: versionChatSyncState.provenance?.firstTurnPending
+      ? {
+          versionId: versionChatSyncState.provenance.versionId,
+          versionLabel: versionChatSyncState.provenance.versionLabel,
+          chatMode: versionChatSyncState.provenance.chatMode,
+          discardedTurns: versionChatSyncState.provenance.discardedTurns,
+          discardedSummary: versionChatSyncState.provenance.discardedSummary,
+        }
+      : null,
     onParametersSurfaced: (added, nextParameters) => {
       setSurfacedParams(prev => [...new Set([...added, ...prev])].filter(name => name in nextParameters));
     },
@@ -5539,10 +5767,13 @@ export function useStudioSessionController() {
       reopen: reopenTnpReview,
       hoverCandidate: hoverTnpCandidate,
       rebindCandidate: rebindTnpCandidate,
+      autoReattachAllNeedsReview: autoReattachAllTnpNeedsReview,
       acceptAutoHealed: acceptTnpAutoHealed,
       acceptAllAutoHealed: acceptAllTnpAutoHealed,
       revertAutoHealed: revertTnpAutoHealed,
       dismiss: dismissTnpReview,
+      ghostTargets: tnpGhostTargets,
+      rebindGhost: rebindTnpGhost,
     },
     quickDraw: {
       session: quickDrawSession,
@@ -5598,6 +5829,7 @@ export function useStudioSessionController() {
     browserSummaryOpen, browserSummaryReady, browserProposalIdle,
     chatAndHealth,
     chatAttachments,
+    versionChatSync,
     chatComposerFocusToken,
     attachChatAttachments,
     attachSelectionToAi,

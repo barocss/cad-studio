@@ -877,7 +877,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 data-tip="Parameter"
                 data-tip-desc="Bind this value to a named parameter (Parameters panel)"
               >
-                <SelectValue />
+                <SelectValue>{boundParamName || 'ƒ'}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="__unbound__">ƒ</SelectItem>

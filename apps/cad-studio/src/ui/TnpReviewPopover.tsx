@@ -16,6 +16,7 @@ interface TnpReviewPopoverProps {
   readonly onAcceptAutoHealed?: (item: TnpReviewQueueItem) => void;
   readonly onRevertAutoHealed?: (item: TnpReviewQueueItem) => void;
   readonly onAcceptAllAutoHealed?: () => void;
+  readonly onAutoReattachAllNeedsReview?: () => void;
   readonly onOpenFeatureForRepick?: (nodeIndex: number) => void;
   readonly onDismiss: () => void;
 }
@@ -34,6 +35,7 @@ export const TnpReviewPopover = memo(function TnpReviewPopover({
   onAcceptAutoHealed,
   onRevertAutoHealed,
   onAcceptAllAutoHealed,
+  onAutoReattachAllNeedsReview,
   onOpenFeatureForRepick,
   onDismiss,
 }: TnpReviewPopoverProps) {
@@ -45,6 +47,9 @@ export const TnpReviewPopover = memo(function TnpReviewPopover({
 
   const autoHealedCount = items.filter(item => item.status === 'auto-healed').length;
   const needsReviewCount = items.length - autoHealedCount;
+  const reattachableNeedsCount = items.filter(
+    item => item.status !== 'auto-healed' && item.candidates.length > 0,
+  ).length;
 
   const toggleRepick = (item: TnpReviewQueueItem, altCandidates: readonly string[]) => {
     if (altCandidates.length === 0) {
@@ -82,6 +87,18 @@ export const TnpReviewPopover = memo(function TnpReviewPopover({
           </span>
         </div>
         <div className="flex items-center gap-1">
+          {reattachableNeedsCount > 1 && onAutoReattachAllNeedsReview && (
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              data-tnp-reattach-all="true"
+              className="h-6 border border-primary/60 bg-primary/15 px-2 text-[11.5px] font-medium text-[var(--studio-accent-text)] hover:bg-primary/25"
+              onClick={onAutoReattachAllNeedsReview}
+            >
+              {t('tnpReview.autoReattachAll')}
+            </Button>
+          )}
           {autoHealedCount > 1 && onAcceptAllAutoHealed && (
             <Button
               type="button"
@@ -265,10 +282,11 @@ export const TnpReviewPopover = memo(function TnpReviewPopover({
                           className={
                             'h-7 gap-1 px-2 text-[12px] font-medium ' +
                             (idx === 0
-                              ? 'border border-primary/60 text-foreground'
+                              ? 'border border-primary/60 bg-primary/15 text-[var(--studio-accent-text)] hover:bg-primary/25'
                               : 'text-foreground')
                           }
                           data-tnp-candidate={cand}
+                          data-tnp-auto-reattach={idx === 0 ? cand : undefined}
                           onMouseEnter={() => onHoverCandidate(item, cand)}
                           onMouseLeave={() => onHoverCandidate(item, null)}
                           onFocus={() => onHoverCandidate(item, cand)}
@@ -276,9 +294,25 @@ export const TnpReviewPopover = memo(function TnpReviewPopover({
                           onClick={() => onRebindCandidate(item, cand)}
                         >
                           <Check className="size-3.5 shrink-0 text-[var(--studio-accent-text)]" aria-hidden="true" />
-                          <span>{humanizeFaceName(cand)}</span>
+                          <span>
+                            {idx === 0
+                              ? t('tnpReview.autoReattachBtn', { ref: humanizeFaceName(cand) })
+                              : humanizeFaceName(cand)}
+                          </span>
                         </Button>
                       ))}
+                      {onOpenFeatureForRepick && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          data-tnp-open-feature="true"
+                          className="h-7 px-2 text-[12px] text-[var(--studio-accent-text)]"
+                          onClick={() => onOpenFeatureForRepick(item.node)}
+                        >
+                          {t('tnpReview.editFeatureBtn')}
+                        </Button>
+                      )}
                     </div>
                   ) : (
                     <div className="flex items-center justify-between gap-2">

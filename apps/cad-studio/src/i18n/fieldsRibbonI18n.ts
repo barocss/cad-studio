@@ -185,6 +185,8 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   Cut: '절단',
   Join: '결합',
   'New body': '새 바디',
+  'One body': '단일 바디',
+  'Separate bodies': '개별 바디',
   Normal: '정방향',
   Reverse: '역방향',
   Single: '단일',

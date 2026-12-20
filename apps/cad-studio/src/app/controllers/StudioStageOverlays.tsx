@@ -1783,6 +1783,7 @@ export function StudioStageOverlays({
             onAcceptAutoHealed={c.tnpReview.acceptAutoHealed}
             onRevertAutoHealed={c.tnpReview.revertAutoHealed}
             onAcceptAllAutoHealed={c.tnpReview.acceptAllAutoHealed}
+            onAutoReattachAllNeedsReview={c.tnpReview.autoReattachAllNeedsReview}
             onOpenFeatureForRepick={nodeIndex => {
               c.tnpReview.dismiss();
               setEditNode(nodeIndex);

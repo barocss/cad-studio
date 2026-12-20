@@ -28,7 +28,7 @@ export function FilletTypeFields({ type, mode, section, continuity, fixed = fals
     <label className="field"><span>{t('tierA.fillet.type')}</span>
       <Select value={type} disabled={fixed} onValueChange={next => onType?.(next as FilletType)}>
         <SelectTrigger aria-label={t('tierA.fillet.ariaType')} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}>
-          <SelectValue />
+          <SelectValue>{typeLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {FILLET_TYPES.map(item => <SelectItem key={item.value} value={item.value}>{t(FILLET_TYPE_KEYS[item.value])}</SelectItem>)}
@@ -38,7 +38,7 @@ export function FilletTypeFields({ type, mode, section, continuity, fixed = fals
     {type === 'edge' && mode && <label className="field"><span>{t('tierA.fillet.radiusMode')}</span>
       <Select value={mode} disabled={fixed} onValueChange={next => onMode?.(next as RadiusMode)}>
         <SelectTrigger aria-label={t('tierA.fillet.ariaRadiusMode')} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}>
-          <SelectValue />
+          <SelectValue>{modeLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="constant">{t('tierA.fillet.constant')}</SelectItem>

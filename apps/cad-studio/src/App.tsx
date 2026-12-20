@@ -1079,6 +1079,8 @@ function StudioShell() {
       quadViewport={quadViewportProp}
       reviewPins={reviewPins}
       onSelectReviewPin={handleSelectViewportReviewPin}
+      tnpGhostTargets={c.tnpReview.ghostTargets}
+      onRebindTnpGhost={c.tnpReview.rebindGhost}
       curvatureComb={directCurvature.overlay ?? edgeInspection.comb}
       constructionPlanes={constructionPlanes}
       continuityLocation={edgeInspection.location}
@@ -2149,6 +2151,7 @@ function StudioShell() {
               canUndo={!historyControls.undo.disabled}
               onUndo={() => historyControls.replay(false)}
               onExploreVariants={prompt => variantExplorer.openExplorer(prompt)}
+              versionChatSync={c.versionChatSync}
               onOpenAgentMcpSetup={openAgentMcpSetup}
               developerMode={developerMode}
               onSwitchToInspector={() => {

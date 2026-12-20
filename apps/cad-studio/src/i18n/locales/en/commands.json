@@ -714,5 +714,21 @@
   "sketch.flyout.sketchOptions": "Sketch Options",
   "ribbon.domains.coreSection": "Core Modeling",
   "ribbon.domains.labsSection": "Labs Extensions",
-  "ribbon.domains.labsBadge": "Labs"
+  "ribbon.domains.labsBadge": "Labs",
+  "tooltip.text": "Extrude or engrave 3D vector lettering onto a planar face or origin plane.",
+  "tooltip.addAssemblyMate": "Constrain two assembly occurrences with Concentric, Coincident, Planar, or Distance mates.",
+  "tooltip.openVerificationLabs": "Open engineering verification and physics simulation Labs.",
+  "tooltip.openDrawing": "Switch to the associative 2D orthographic & section drawing workspace.",
+  "tooltip.drawingDimension": "Place linear, radial, diameter, angular, or GD&T dimensions on 2D drawing views.",
+  "tooltip.drawingBom": "Insert an associative Bill of Materials table onto the active 2D drawing sheet.",
+  "tooltip.openManufacture": "Switch to the 3D print preparation, CNC CAM toolpath, and mold analysis workspace.",
+  "tooltip.manufactureToolpath": "Generate and preview CNC milling or drilling toolpaths.",
+  "tooltip.openSimulate": "Switch to the structural FEA stress, modal, and buckling simulation workspace.",
+  "tooltip.simulateStaticStress": "Run linear static structural stress and displacement FEA on the active solid.",
+  "tooltip.simulateModal": "Compute natural vibration frequencies and mode shapes.",
+  "tooltip.simulateBuckling": "Evaluate critical linear buckling load factors under compressive loads.",
+  "tooltip.openRender": "Switch to the studio lighting, PBR material, and path-traced rendering workspace.",
+  "tooltip.renderMaterialLighting": "Configure PBR materials, HDRI studio lighting, and camera framing.",
+  "tooltip.openAssemble": "Switch to the multi-part assembly, mate solver, interference, and BOM workspace.",
+  "tooltip.assemblyBom": "Inspect indented or flat assembly Bill of Materials quantities and mass rollup."
 }
