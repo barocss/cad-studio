@@ -3,6 +3,7 @@ import { filletInteriorProblems } from '../app/filletInteriorInput';
 import { offsetCollapseFailure } from '../app/offsetCollapseFeedback';
 import { closedPerimeterFilletFailure } from './closedPerimeterFilletFailure';
 import { commandBuildFailure } from './commandBuildFailure';
+import { resolveFeatureDiagnostic } from '../app/featureDiagnostic';
 import { createPreviewLifetime, ownedPreview } from './previewLifetime';
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 import { prefixDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
@@ -69,7 +70,20 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
    * measures it again. (Keyed by the document, not the command: an idle handle's edit is a new command each time.)
    */
   const fullTimer = useRef(0), lifetime = useRef(createPreviewLifetime()), stopCurrent = useRef<(() => void) | undefined>(undefined);
-  const retire = useCallback(() => { lifetime.current.retire(); stopCurrent.current?.(); previewRun.current.next = null; window.clearTimeout(fullTimer.current); handleDrag.current = null; lastTyped.current = 0; previewFor.current = null; setPreviewBodies(null); setPreviewInstances?.(null); setPreviewProjectedCurves?.(null); }, [setPreviewBodies, setPreviewInstances, setPreviewProjectedCurves, previewFor]);
+  const lastGoodPreviewRef = useRef<{
+    cmd: Active['cmd'];
+    ctx: Active['ctx'];
+    values: Values;
+    bodies: BodyResult[];
+    projectedCurves: ProjectedCurveResult[] | null;
+  } | null>(null);
+  const lastGoodValue = useCallback((cmd: Active['cmd'], ctx: Active['ctx'], key: string): number | null => {
+    const good = lastGoodPreviewRef.current;
+    if (!good || good.cmd !== cmd || good.ctx !== ctx) return null;
+    const num = Number(good.values[key]);
+    return Number.isFinite(num) ? num : null;
+  }, []);
+  const retire = useCallback(() => { lifetime.current.retire(); stopCurrent.current?.(); previewRun.current.next = null; window.clearTimeout(fullTimer.current); handleDrag.current = null; lastGoodPreviewRef.current = null; lastTyped.current = 0; previewFor.current = null; setPreviewBodies(null); setPreviewInstances?.(null); setPreviewProjectedCurves?.(null); }, [setPreviewBodies, setPreviewInstances, setPreviewProjectedCurves, previewFor]);
   const wholeCost = useRef<{ doc: StudioDoc; ms: number } | null>(null);
   const watch = () => {
     // (R1d: run on each change of the command's values, followed in the store — the App does not render for a value typed
@@ -326,13 +340,22 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           const flangeFlat = flangeBodies.length === 1 && flangeBodies[0].ref?.side === 'solid'
             ? flangeBodies[0].flangePreviewFlat : undefined;
           previewFor.current = rolled ? '' : JSON.stringify(values);
+          if (!rolled) {
+            lastGoodPreviewRef.current = {
+              cmd,
+              ctx,
+              values,
+              bodies: result.bodies,
+              projectedCurves: result.projectedCurves ?? null,
+            };
+          }
           setPreviewBodies(result.bodies);
           setPreviewProjectedCurves?.(result.projectedCurves ?? null);
           setActive(a => {
             if (!a || a.cmd !== cmd || a.ctx !== ctx) return a;
             const ready = !rolled && JSON.stringify(a.values) === JSON.stringify(values);
             const draggingNow = !ready && Boolean(handleDrag.current?.dragging || pointerHeldOutsideHud());
-            return { ...a, preview: ready ? 'ok' : 'busy', error: undefined,
+            return { ...a, preview: ready ? 'ok' : 'busy', error: undefined, clampedPreview: undefined,
               extrudeResult: ready && a.values === values ? extrudeResult : draggingNow ? (extrudeResult ?? a.extrudeResult) : undefined,
               ...(joining && ready ? { extrudeJoinReceipt: joinReceipt } : {}),
               ...(independent && ready && a.values === values
@@ -352,15 +375,91 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           const error = ownedFinish && cmd.id === 'fillet'
             ? closedPerimeterFilletFailure(finishError, ctx, candidate) ?? finishError
             : ownedFinish && cmd.id === 'shell' ? openingShellFailure(finishError, ctx, candidate) ?? finishError : finishError;
-          if (!previewRun.current.next) {
-            setPreviewBodies(null);
-            setPreviewProjectedCurves?.(null);
-          }
           const recovery = shown === candidate && result.revision === revision
             ? offsetCollapseFailure(cmd.id, ctx.doc, candidate, { ...error, failedFeature }) : undefined;
           const finalError = recovery ?? { ...error, failedFeature };
-          setActive(a => a && a.cmd === cmd && a.ctx === ctx && a.values === values ? { ...a, preview: 'error', error: finalError,
-            offsetCollapse: recovery ? { cmd, ctx, values, error: finalError } : undefined } : a);
+
+          let fallback =
+            lastGoodPreviewRef.current &&
+            lastGoodPreviewRef.current.cmd === cmd &&
+            lastGoodPreviewRef.current.ctx === ctx
+              ? lastGoodPreviewRef.current
+              : null;
+
+          const resolvedDiag = resolveFeatureDiagnostic({
+            error: finalError,
+            bodies: ctx.bodies,
+            doc: ctx.doc,
+            selection: ctx.selection,
+            commandId: cmd.id,
+            values,
+            origin: 'hud',
+          });
+          const safeRepair = resolvedDiag?.safeRepair ?? null;
+          if (
+            safeRepair &&
+            safeRepair.fieldKey in values &&
+            Number.isFinite(safeRepair.value) &&
+            Number(values[safeRepair.fieldKey]) !== safeRepair.value
+          ) {
+            const wantNum = Number(values[safeRepair.fieldKey]);
+            const fallbackNum = fallback ? Number(fallback.values[safeRepair.fieldKey]) : NaN;
+            const repairIsCloser =
+              !fallback ||
+              !Number.isFinite(fallbackNum) ||
+              (Number.isFinite(wantNum) && Math.abs(safeRepair.value - wantNum) < Math.abs(fallbackNum - wantNum) - 1e-6);
+            if (repairIsCloser) {
+              const safeValues = patchValues(cmd, ctx, values, { [safeRepair.fieldKey]: safeRepair.value });
+              try {
+                const safeCandidate = buildStudioCommandDoc(active, buildContext, safeValues).doc;
+                const safeReply = await ownedPreview(lifetime.current, ticket, () =>
+                  engine.preview(safeCandidate, nextRevision(), cutFeature, flangeFeature),
+                );
+                if (!safeReply.stale && safeReply.result.ok) {
+                  fallback = lastGoodPreviewRef.current = {
+                    cmd,
+                    ctx,
+                    values: safeValues,
+                    bodies: safeReply.result.bodies,
+                    projectedCurves: safeReply.result.projectedCurves ?? null,
+                  };
+                }
+              } catch {
+                // Keep prior lastGoodPreview fallback if safeValues build throws synchronously.
+              }
+            }
+          }
+
+          const latest = activeStore.get();
+          if (!live || latest?.cmd !== cmd || latest.ctx !== ctx || latest.values !== values) return;
+
+          if (fallback) {
+            const changedKey = Object.keys(values).find(k => fallback!.values[k] !== values[k]);
+            setPreviewBodies(fallback.bodies);
+            setPreviewProjectedCurves?.(fallback.projectedCurves);
+            setActive(a => a && a.cmd === cmd && a.ctx === ctx && a.values === values ? {
+              ...a,
+              preview: 'error',
+              error: finalError,
+              clampedPreview: {
+                values: fallback.values,
+                ...(changedKey ? { key: changedKey, value: fallback.values[changedKey] } : {}),
+              },
+              offsetCollapse: recovery ? { cmd, ctx, values, error: finalError } : undefined,
+            } : a);
+          } else {
+            if (!previewRun.current.next) {
+              setPreviewBodies(null);
+              setPreviewProjectedCurves?.(null);
+            }
+            setActive(a => a && a.cmd === cmd && a.ctx === ctx && a.values === values ? {
+              ...a,
+              preview: 'error',
+              error: finalError,
+              clampedPreview: undefined,
+              offsetCollapse: recovery ? { cmd, ctx, values, error: finalError } : undefined,
+            } : a);
+          }
         }
         // Still a gap between the last good value and the bound: try the step-snapped middle of it next.
         // (Release does not stop this: it goes on from the value the pointer left, and Enter waits for the preview to settle on the converged value.)
@@ -398,5 +497,5 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
     return () => { unsubscribe(); stop?.(); };
   };
 
-  return { handleDrag, lastTyped, watch, retire };
+  return { handleDrag, lastTyped, lastGoodValue, watch, retire };
 }

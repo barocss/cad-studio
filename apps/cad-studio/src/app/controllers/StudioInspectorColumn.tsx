@@ -205,7 +205,28 @@ export function StudioInspectorColumn({
   return (
     <Profiler id="right-col" onRender={onBlockRender}>
       <div className="right-col" data-inspector-surface={surface}>
-        <SilentLazyBoundary key={surface}>
+        <SilentLazyBoundary
+          key={surface}
+          fallback={
+            <div className="insp-body part-summary" data-inspector-recovery-card="true">
+              <div className="insp-row-head">
+                <span className="insp-group-title">{t('inspector.panelErrorTitle')}</span>
+              </div>
+              <p className="text-[12px] leading-snug text-muted-foreground">{t('inspector.panelErrorDesc')}</p>
+              <div className="pt-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="default"
+                  className="w-full"
+                  onClick={() => c.requestWorkspace('Design')}
+                >
+                  {t('inspector.returnToDesignCta')}
+                </Button>
+              </div>
+            </div>
+          }
+        >
         <Suspense fallback={surface === 'sketch' || surface === 'command-hud' ? null : <div className="muted small" style={{ padding: 12 }}>{t('inspector.loadingWorkspace')}</div>}>
         {surface === 'command-hud' && c.hud}
 
@@ -488,6 +509,8 @@ export function StudioInspectorColumn({
             bodies={bodies}
             ctx={ctx}
             onStartCommand={start}
+            onOpenDesign={() => c.requestWorkspace('Design')}
+            onOpenAssemble={() => c.requestWorkspace('Assemble')}
             print={{
               resetKey: doc,
               options: printOptions,
@@ -1097,6 +1120,19 @@ export function StudioInspectorColumn({
                   materialSettings={{ material, setMaterial }}
                   display={{ showBox, setShowBox, inertiaAt, setInertiaAt }}
                   printObjectsMode={modelExports.threeMfObjectsMode}
+                  workspace={workspace}
+                  assemblyActions={{
+                    onInsertPart: () => {
+                      c.layout.setDockCollapsed(false);
+                      setLibraryOpen(true);
+                    },
+                    onAddMate: () => {
+                      assembly.start();
+                    },
+                    onOpenDesign: () => {
+                      c.requestWorkspace('Design');
+                    },
+                  }}
                   heroProps={{
                     editNode,
                     hasOpenPathSweepCard: Boolean(openPathSweepTarget),

@@ -393,5 +393,14 @@
   "drawing.scope.bodyScopeSummary": "Drawing body scope",
   "drawing.scale.label": "Scale",
   "drawing.scale.auto": "Auto",
-  "drawing.scale.customBtn": "Custom scale…"
+  "drawing.scale.customBtn": "Custom scale…",
+  "mfg.assemblyContextTitle": "Assembly Document ({count} placed parts)",
+  "mfg.assemblyContextDesc": "Export a multi-component 3MF/STL package below, or open Part Studio to configure part-level print layers and CNC operations.",
+  "mfg.openPartStudioCta": "Open Part Studio",
+  "mfg.returnAssembleCta": "Back to Assemble",
+  "simulate.rail.static": "Static",
+  "simulate.rail.modal": "Modal",
+  "simulate.rail.buckling": "Buckling",
+  "simulate.rail.twin": "Digital Twin",
+  "simulate.rail.runStudy": "Run Study"
 }

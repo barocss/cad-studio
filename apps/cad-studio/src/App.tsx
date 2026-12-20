@@ -1832,6 +1832,17 @@ function StudioShell() {
                   choosePreview(nextClearance ? 'clearance' : 'none');
                 },
               }}
+              manufactureControls={{
+                tab: c.manufactureTab,
+                onTab: c.selectManufactureTab,
+                onExport3mf: () => { void c.exportThreeMf(); },
+                onExportStl: c.askStlExport,
+              }}
+              simulateControls={{
+                mode: c.simulationMode,
+                onMode: c.setSimulationMode,
+                onSolve: () => { c.runSimulationSolve(); },
+              }}
               variantsLauncher={{
                 open: variantExplorer.open,
                 visible: !sketch && !drawing && !rendering && !c.showQuickstart && !ghost && doc.nodes.length > 0,

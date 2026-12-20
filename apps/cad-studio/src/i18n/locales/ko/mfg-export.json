@@ -393,5 +393,14 @@
   "drawing.scope.bodyScopeSummary": "도면 바디 범위",
   "drawing.scale.label": "축척",
   "drawing.scale.auto": "자동",
-  "drawing.scale.customBtn": "사용자 지정 축척…"
+  "drawing.scale.customBtn": "사용자 지정 축척…",
+  "mfg.assemblyContextTitle": "어셈블리 문서 (배치 부품 {count}개)",
+  "mfg.assemblyContextDesc": "아래에서 멀티 컴포넌트 3MF/STL 패키지를 내보내거나, 부품 단위 적층·가공 설정을 위해 파트 스튜디오로 이동하세요.",
+  "mfg.openPartStudioCta": "파트 스튜디오 열기",
+  "mfg.returnAssembleCta": "어셈블리로 복귀",
+  "simulate.rail.static": "정적 구조",
+  "simulate.rail.modal": "모달 진동",
+  "simulate.rail.buckling": "좌굴",
+  "simulate.rail.twin": "디지털 트윈",
+  "simulate.rail.runStudy": "해석 실행"
 }

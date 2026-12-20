@@ -42,6 +42,8 @@ export interface ManufactureWorkspacePanelProps {
   bodies: readonly BodyResult[];
   ctx: Ctx;
   onStartCommand(command: Command): void;
+  onOpenDesign?(): void;
+  onOpenAssemble?(): void;
   print: ComponentProps<typeof PrintPanel>;
   cam: ComponentProps<typeof CamPanel>;
   exports: {
@@ -286,6 +288,8 @@ export function ManufactureWorkspacePanel({
   bodies,
   ctx,
   onStartCommand,
+  onOpenDesign,
+  onOpenAssemble,
   print,
   cam,
   exports,
@@ -356,6 +360,30 @@ export function ManufactureWorkspacePanel({
           </span>
           <span>{showAllDomains ? t('mfg.sheet.hide') : t('mfg.sheet.show')}</span>
         </Button>
+      )}
+      {Boolean(doc.instances?.some(i => !i.hidden)) && (
+        <PanelCard className="mt-1.5 flex flex-col gap-1.5" data-mfg-assembly-context="true">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[11.5px] font-semibold text-foreground">
+              {t('mfg.assemblyContextTitle', { count: doc.instances?.filter(i => !i.hidden).length ?? 0 })}
+            </span>
+          </div>
+          <p className="text-[11.5px] leading-snug text-muted-foreground">
+            {t('mfg.assemblyContextDesc')}
+          </p>
+          <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+            {onOpenDesign && (
+              <Button type="button" size="xs" variant="default" data-mfg-open-design="true" onClick={onOpenDesign}>
+                {t('mfg.openPartStudioCta')}
+              </Button>
+            )}
+            {onOpenAssemble && (
+              <Button type="button" size="xs" variant="outline" data-mfg-open-assemble="true" onClick={onOpenAssemble}>
+                {t('mfg.returnAssembleCta')}
+              </Button>
+            )}
+          </div>
+        </PanelCard>
       )}
 
       {tab === 'print' && (

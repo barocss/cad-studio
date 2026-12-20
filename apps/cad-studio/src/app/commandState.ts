@@ -41,7 +41,12 @@ export interface HudExpressionDraft {
   attempted?: boolean;
   promotions?: readonly import('./expressionReferenceBridge').StagedDimensionPromotion[];
 }
-export interface Active { ownsSource?(): boolean; historyFilletRadius?: true; offsetCollapse?: { cmd: Command; ctx: Ctx; values: Values; error: FeatureFailure }; offsetPlanePickIssue?: { cmd: Command; ctx: Ctx; values: Values; hint: string }; joinedRevolvePick?: JoinedRevolvePick; cmd: Command; values: Values; preview: 'busy' | 'ok' | 'error' | 'input'; error?: FeatureFailure; ctx: Ctx; placing?: boolean; upload?: 'busy' | 'error'; fillet?: { type: import('./filletFamily').FilletType; radiusMode: import('./filletFamily').RadiusMode; varyingDraft?: Values }; extrudeResult?: { target: string; pieces: number; solid: boolean }; filletScope?: FilletScope; chamferScope?: ChamferScope; flangeFlatWarning?: { ctx: Ctx; values: Values; reason: string };
+export interface ClampedPreviewFallback {
+  readonly values: Values;
+  readonly key?: string;
+  readonly value?: number | string;
+}
+export interface Active { ownsSource?(): boolean; historyFilletRadius?: true; offsetCollapse?: { cmd: Command; ctx: Ctx; values: Values; error: FeatureFailure }; offsetPlanePickIssue?: { cmd: Command; ctx: Ctx; values: Values; hint: string }; joinedRevolvePick?: JoinedRevolvePick; cmd: Command; values: Values; preview: 'busy' | 'ok' | 'error' | 'input'; error?: FeatureFailure; clampedPreview?: ClampedPreviewFallback; ctx: Ctx; placing?: boolean; upload?: 'busy' | 'error'; fillet?: { type: import('./filletFamily').FilletType; radiusMode: import('./filletFamily').RadiusMode; varyingDraft?: Values }; extrudeResult?: { target: string; pieces: number; solid: boolean }; filletScope?: FilletScope; chamferScope?: ChamferScope; flangeFlatWarning?: { ctx: Ctx; values: Values; reason: string };
   independentExtrude?: { ownsModel(): boolean; joinScope(): object | null };
   historyOffsetDistance?: true;
   extrudeJoinReceipt?: ExtrudeJoinReceipt;

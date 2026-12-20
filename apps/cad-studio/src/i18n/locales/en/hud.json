@@ -278,5 +278,9 @@
   "hud.diagnostic.autoConsumeBtn": "Auto consume face",
   "hud.diagnostic.autoConsumeApplied": "Switched Face overflow to Auto consume on {cmd}.",
   "inspector.edge.moveEdge": "Move edge",
-  "inspector.edge.extrudeSurface": "Extrude surface"
+  "inspector.edge.extrudeSurface": "Extrude surface",
+  "hud.clampedPreviewHolding": "Boundary limit exceeded — holding 3D preview at last valid geometry.",
+  "hud.clampedPreviewHoldingValue": "Boundary limit exceeded — holding 3D preview at {value}.",
+  "hud.applyClamped": "Apply Valid Value",
+  "hud.applyClampedValue": "Apply ({value})"
 }

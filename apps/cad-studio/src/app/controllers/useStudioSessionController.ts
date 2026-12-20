@@ -2500,17 +2500,42 @@ export function useStudioSessionController() {
     }
   }, [docNow, setManufactureTab, setMapKind, setPreviewMode]);
 
+  const stashedDesignSelectionRef = useRef<{ doc: StudioDoc; selection: Selection } | null>(null);
   const handleWorkspaceChanged = useCallback((nextWorkspace: StudioWorkspace) => {
     setToast(null);
     setPreviewMode(current => resolvePreviewModeForWorkspace(current, nextWorkspace, manufactureTab));
     if (nextWorkspace !== 'Assemble') setBomOpen(false);
+    // #1022: Prevent Design planar-face/edge/vertex inspector from leaking into Assemble, and restore on Design return.
+    if (nextWorkspace === 'Assemble') {
+      setSelection(prev => {
+        const hasSubEntity =
+          prev.faces.length > 0 || prev.edges.length > 0 || (prev.vertices?.length ?? 0) > 0;
+        if (!hasSubEntity) return prev;
+        stashedDesignSelectionRef.current = { doc: docNow.current, selection: prev };
+        return { ...emptySel, bodies: prev.bodies };
+      });
+    } else if (nextWorkspace === 'Design') {
+      const stashed = stashedDesignSelectionRef.current;
+      if (stashed && stashed.doc === docNow.current) {
+        stashedDesignSelectionRef.current = null;
+        setSelection(prev => {
+          const isEmpty =
+            prev.faces.length === 0 &&
+            prev.edges.length === 0 &&
+            prev.bodies.length === 0 &&
+            (prev.vertices?.length ?? 0) === 0 &&
+            (prev.sketches?.length ?? 0) === 0;
+          return isEmpty ? stashed.selection : prev;
+        });
+      }
+    }
     // #672: Returning to Design clears Assemble's exploded preview so bodies stay assembled for modeling.
     if (nextWorkspace === 'Design' && explodeStore.get() !== 0) explodeStore.set(0);
     if (nextWorkspace === 'Simulate') setPickFilter('face');
     if (drawing && nextWorkspace !== 'Draw') {
       requestAnimationFrame(() => viewport.current?.fit());
     }
-  }, [drawing, explodeStore, manufactureTab, setBomOpen, setPickFilter, setPreviewMode, setToast]);
+  }, [docNow, drawing, explodeStore, manufactureTab, setBomOpen, setPickFilter, setPreviewMode, setSelection, setToast]);
 
   const { showWorkspace, requestWorkspace, requestSketchWorkspace } = createWorkspaceNavigation({
     switchWhenReady: workspaceModeExit.switchWhenReady, readCommandDraft: commandDraft,
@@ -4924,10 +4949,12 @@ export function useStudioSessionController() {
         const curVal = Number(cur?.values[key]);
         let hd = handleDrag.current;
         if (!hd || hd.key !== key || !hd.dragging) {
-          const startOk = Boolean(cur && cur.preview === 'ok' && Number.isFinite(curVal));
+          const knownLastOk = cur ? commandPreview.lastGoodValue(cur.cmd, cur.ctx, key) : null;
+          const curIsOk = Boolean(cur && cur.preview === 'ok' && Number.isFinite(curVal));
+          const startOk = curIsOk || knownLastOk !== null;
           hd = handleDrag.current = {
             key,
-            lastOk: startOk ? curVal : nextValue,
+            lastOk: curIsOk ? curVal : (knownLastOk ?? nextValue),
             hasOk: startOk,
             wall: 0,
             bad: null,

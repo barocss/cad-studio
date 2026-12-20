@@ -288,6 +288,15 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   // (What the button shows; its click still checks applyBlocked. While a busy is held, the independent Extrude preview is
   // the held answer's: it matches that answer's values, not the ones the drag just published.)
   const applyShownBlocked = preview !== 'ok' || applyFieldsBlocked || (independent && !currentIndependentExtrudePreview(shownAnswer));
+  const clampedPreview = preview === 'error' && !applyFieldsBlocked && !independent ? view.clampedPreview : undefined;
+  const clampedDisplayValue = (() => {
+    if (!clampedPreview || clampedPreview.value === undefined || clampedPreview.value === '') return null;
+    const matchedField = clampedPreview.key ? fields.find(f => f.key === clampedPreview.key) : undefined;
+    const unitSuffix = matchedField?.kind === 'mm' ? ' mm' : matchedField?.kind === 'deg' ? '°' : '';
+    const rawNum = Number(clampedPreview.value);
+    const formatted = Number.isFinite(rawNum) ? String(Math.round(rawNum * 1000) / 1000) : String(clampedPreview.value);
+    return `${formatted}${unitSuffix}`;
+  })();
   const captureFirst = (element: HTMLInputElement | HTMLSelectElement | HTMLButtonElement | null) => { first.current = element; };
   const changeValue = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const input = event.currentTarget, key = input.dataset.key;
@@ -853,6 +862,13 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {active.cmd.id === PLACE_ON_FACE && placeOnFaceActions && <HudPlaceOnFaceControls active={active} actions={placeOnFaceActions} />}
       {domainGuards.bossAutoStart && <div className="small muted" data-hud-boss-guidance={domainGuards.bossAutoStart.phase} data-bore-clear-x={domainGuards.boreOverlayClearRect?.x}>{domainGuards.bossAutoStart.guidance}</div>}
       {domainGuards.domainErrorSummary && <div className="hud-error" role="status" data-hud-domain-guard-error="true">{domainGuards.domainErrorSummary}</div>}
+      {!selectionGuidance && clampedPreview && (
+        <InspectorCallout tone="warning" data-hud-clamped-preview="true">
+          {clampedDisplayValue
+            ? t('hud.clampedPreviewHoldingValue', { value: clampedDisplayValue })
+            : t('hud.clampedPreviewHolding')}
+        </InspectorCallout>
+      )}
       {selectionGuidance ? (
         <InspectorCallout tone="info" data-selection-guidance="true" data-selection-badge={selectionGuidance.badge}>
           {HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint] ? t(HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint]) : (translateHudExtraGuidanceHint(locale, selectionGuidance.hint) ?? selectionGuidance.hint)}
@@ -882,7 +898,32 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         {/* Keep native button activation from also reaching the window's Apply shortcut. */}
         {active.cmd.id === 'retaining-ring' && onFramePreview && <Button variant="ghost" disabled={preview !== 'ok'} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }} onClick={() => onFramePreview(active)}>{t('hud.retainingRing.viewPreview')}</Button>}
         <Button variant="secondary" onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }} onClick={onCancel}>{t('common.cancel')}</Button>
-        <Button variant="default" disabled={applyShownBlocked} onClick={() => { if (!applyBlocked) onApply(active); }}>{t('common.apply')}</Button>
+        <Button
+          variant="default"
+          disabled={applyShownBlocked && !clampedPreview}
+          data-hud-clamped-apply={clampedPreview ? 'true' : undefined}
+          onClick={() => {
+            if (!applyBlocked) {
+              onApply(active);
+              return;
+            }
+            if (clampedPreview) {
+              if (onPatchValues) {
+                onPatchValues(clampedPreview.values, active);
+              } else {
+                for (const [k, v] of Object.entries(clampedPreview.values)) {
+                  if (typeof v === 'string' || typeof v === 'number') onChange(k, v, active);
+                }
+              }
+              const patched = store.get();
+              if (patched) onApply(patched);
+            }
+          }}
+        >
+          {clampedPreview
+            ? (clampedDisplayValue ? t('hud.applyClampedValue', { value: clampedDisplayValue }) : t('hud.applyClamped'))
+            : t('common.apply')}
+        </Button>
       </div>
     </div>
   );
