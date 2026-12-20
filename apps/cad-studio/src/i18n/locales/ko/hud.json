@@ -278,5 +278,9 @@
   "hud.diagnostic.autoConsumeBtn": "인접 면 자동 흡수",
   "hud.diagnostic.autoConsumeApplied": "{cmd}의 면 넘침을 인접 면 자동 흡수로 전환했습니다.",
   "inspector.edge.moveEdge": "모서리 이동",
-  "inspector.edge.extrudeSurface": "곡면 돌출"
+  "inspector.edge.extrudeSurface": "곡면 돌출",
+  "hud.clampedPreviewHolding": "경계 한계 초과 — 3D 미리보기를 마지막 유효 형상으로 유지 중입니다.",
+  "hud.clampedPreviewHoldingValue": "경계 한계 초과 — 3D 미리보기를 최대 유효값({value})으로 유지 중입니다.",
+  "hud.applyClamped": "유효값 적용",
+  "hud.applyClampedValue": "유효값 적용 ({value})"
 }

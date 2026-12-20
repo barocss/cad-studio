@@ -595,6 +595,16 @@ export function StudioStageOverlays({
     );
     viewport.current?.fit();
   }, [c, viewport]);
+  const applyTabDocTransitionRef = useRef(applyTabDocTransition);
+  applyTabDocTransitionRef.current = applyTabDocTransition;
+
+  const lastTabIdByKindRef = useRef<Partial<Record<DocumentTabKind, string>>>({});
+  useEffect(() => {
+    const activeTab = documentTabs.tabs.find((t) => t.id === documentTabs.activeTabId);
+    if (activeTab) {
+      lastTabIdByKindRef.current[activeTab.kind] = activeTab.id;
+    }
+  }, [documentTabs.activeTabId, documentTabs.tabs]);
 
   useEffect(() => {
     if (restoringTabStateRef.current) {
@@ -602,15 +612,26 @@ export function StudioStageOverlays({
       return;
     }
     const loaded = loadDocumentTabs(docTabKey);
+    lastTabIdByKindRef.current = {};
+    const initialActive = loaded.tabs.find((t) => t.id === loaded.activeTabId);
+    if (initialActive) lastTabIdByKindRef.current[initialActive.kind] = initialActive.id;
     setDocumentTabs(loaded);
     tabDocsRef.current?.reset(loaded);
   }, [docTabKey]);
 
-  // Keep bottom DocumentTabStrip active tab synchronized when top workspace mode changes (#452, #747).
+  // Keep bottom DocumentTabStrip active tab synchronized when top workspace mode changes (#452, #747, #996, #1022).
   useEffect(() => {
     const prev = documentTabsRef.current;
     const current = prev.tabs.find((tab) => tab.id === prev.activeTabId);
     if (current?.kind === 'bom' && (workspace === 'Assemble' || workspace === 'Design')) return;
+    // #996: Downstream workspaces (Render, Manufacture, Simulate) operate directly on an active Assembly tab
+    // without ejecting the user back to an empty Part Studio or wiping the Undo stack.
+    if (
+      current?.kind === 'assembly' &&
+      (workspace === 'Render' || workspace === 'Manufacture' || workspace === 'Simulate')
+    ) {
+      return;
+    }
     if (current?.workspaceTarget === workspace) return;
     const targetKind: DocumentTabKind | null =
       workspace === 'Draw'
@@ -621,17 +642,23 @@ export function StudioStageOverlays({
             ? 'part'
             : null;
     if (!targetKind) return;
+    const rememberedId = lastTabIdByKindRef.current[targetKind];
+    const rememberedMatch = rememberedId
+      ? prev.tabs.find((tab) => tab.id === rememberedId && tab.kind === targetKind)
+      : undefined;
     const match =
-      prev.tabs.find((tab) => tab.kind === targetKind)
+      rememberedMatch
+      ?? prev.tabs.find((tab) => tab.kind === targetKind)
       ?? prev.tabs.find((tab) => tab.workspaceTarget === workspace);
     if (!match || match.id === prev.activeTabId) return;
     if (isDocOwningTabKind(match.kind) && tabDocsRef.current) {
-      applyTabDocTransition(tabDocsRef.current.switchToTab(match, c.docNow.current));
+      applyTabDocTransitionRef.current(tabDocsRef.current.switchToTab(match, c.docNow.current));
     }
+    lastTabIdByKindRef.current[match.kind] = match.id;
     const next = selectDocumentTab(prev, match.id);
     saveDocumentTabs(docTabKey, next);
     setDocumentTabs(next);
-  }, [applyTabDocTransition, c.docNow, docTabKey, workspace]);
+  }, [c.docNow, docTabKey, workspace]);
 
   useEffect(() => subscribeStudioLocale(setStudioLocale), []);
 
@@ -1788,6 +1815,57 @@ export function StudioStageOverlays({
             onCancel={c.quickDraw.cancel}
           />
         </Suspense>
+      )}
+      {workspace === 'Assemble'
+        && c.fresh
+        && !c.busy
+        && c.bodies.length === 0
+        && (doc.instances?.length ?? 0) === 0
+        && !active
+        && !sketch
+        && !c.assembly.draft
+        && !c.libraryOpen && (
+        <div
+          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-4"
+          data-empty-assembly-stage-wrap="true"
+        >
+          <div
+            className="pointer-events-auto flex max-w-[340px] flex-col items-center gap-2.5 rounded-xl border border-border/80 bg-[var(--studio-surface)]/95 px-4 py-3.5 text-center shadow-lg backdrop-blur-md"
+            data-empty-assembly-stage-card="true"
+          >
+            <span className="text-[13.5px] font-semibold text-foreground">
+              {studioT(studioLocale, 'inspector.emptyAssemblyTitle')}
+            </span>
+            <p className="text-[12px] leading-snug text-muted-foreground">
+              {studioT(studioLocale, 'inspector.emptyAssemblyDesc')}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="default"
+                data-empty-assembly-stage-insert="true"
+                onClick={() => {
+                  c.layout.setDockCollapsed(false);
+                  c.setLibraryOpen(true);
+                }}
+              >
+                {studioT(studioLocale, 'inspector.emptyAssemblyInsertCta')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                data-empty-assembly-stage-design="true"
+                onClick={() => {
+                  c.requestWorkspace('Design');
+                }}
+              >
+                {studioT(studioLocale, 'inspector.emptyAssemblyDesignCta')}
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
       <StudioNoticeStack
         doc={doc}

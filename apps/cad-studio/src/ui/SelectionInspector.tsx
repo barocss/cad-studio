@@ -42,6 +42,13 @@ interface SelectionInspectorProps {
   changes: { commit(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; edgesToCurves(): void; edgePipe?(): void; edgeSweep?(): void; edgeMove?(): void; edgeRuledSurface?(): void; editEdgeSourceSketch?(): void; vertexStart3DSketch?(): void; vertexHole?(): void; vertex3DLine?(): void; vertex3DPipe?(): void; vertexThreePointPlaneSketch?(): void; onStartSketch?(): void; loadBendTable(body: BodyResult, file?: File): Promise<void>; setFlatView(key: string): void; setCutListView(open: boolean): void; separate(body: BodyResult): void; printFace?: { apply(body: BodyResult, faceIndex: number): void; reset(body: BodyResult): void }; fitBounds?(bounds?: BodyResult['mesh']['bounds']): void; vertexExtrude?: { disabled: boolean; open: MouseEventHandler<HTMLButtonElement> }; matchBoxDimensions?: { width?: () => void; depth?: () => void; height?: () => void }; deleteSelection?(): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void };
   /** 3MF / print placement grouping mode; defaults to component group when omitted. */
   printObjectsMode?: 'body' | 'component';
+  /** Active Studio workspace so Assemble empty/overview states show assembly actions instead of Empty Part Studio (#1021, #1022). */
+  workspace?: import('../app/workspaceIa').StudioWorkspace;
+  assemblyActions?: {
+    readonly onInsertPart?: () => void;
+    readonly onAddMate?: () => void;
+    readonly onOpenDesign?: () => void;
+  };
   /** Direct <-> Parametric 1-Click Feature Hero Card & Context-Exact Primary Actions (UX Overhaul #4). */
   heroProps?: {
     readonly editNode: number | null;
@@ -58,7 +65,7 @@ import { SelectionSingleBodyCard } from './SelectionSingleBodyCard';
 import { SelectionTopologySection } from './SelectionTopologySection';
 export { describePrintFaceStatus };
 
-export const SelectionInspector = memo(function SelectionInspector({ model, selection, materialSettings, display, changes, printObjectsMode, heroProps, children }: SelectionInspectorProps) {
+export const SelectionInspector = memo(function SelectionInspector({ model, selection, materialSettings, display, changes, printObjectsMode, workspace = 'Design', assemblyActions, heroProps, children }: SelectionInspectorProps) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const faceScopeId = useId();
@@ -278,29 +285,110 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           <PointCloudInspector doc={doc} body={singlePointCloud} commit={commit} onFit={fitBounds} />
         )}
         {!sel1 && !selBodies.length && !selection.vertices?.length && bodies.length === 0 && !hasActiveChild && (
-          <div className="insp-body part-summary" data-empty-doc-inspector="true">
-            <div className="insp-row-head">
-              <span className="insp-group-title">{t('inspector.emptyDocTitle')}</span>
-            </div>
-            <EmptyState
-              compact
-              description={t('inspector.emptyDocDesc')}
-            />
-            {changes.onStartSketch && (
-              <div className="pt-1">
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  className="w-full"
-                  data-empty-doc-start-sketch="true"
-                  onClick={() => changes.onStartSketch!()}
-                >
-                  {t('inspector.startSketchCta')}
-                </Button>
+          workspace === 'Assemble' && (doc.instances?.length ?? 0) > 0 ? (
+            <div className="insp-body part-summary" data-assembly-overview="true">
+              <div className="insp-row-head">
+                <span className="insp-group-title">{t('inspector.assemblyOverviewTitle')}</span>
+                <span className="insp-pill">
+                  {t('inspector.instanceCountMany', { count: doc.instances?.length ?? 0 })}
+                </span>
               </div>
-            )}
-          </div>
+              <div className="insp-metrics">
+                <div className="insp-metric">
+                  <span className="insp-metric-label">{t('inspector.assemblyPartsLabel')}</span>
+                  <b className="insp-metric-val">{doc.instances?.length ?? 0}</b>
+                </div>
+                <div className="insp-metric">
+                  <span className="insp-metric-label">{t('inspector.assemblyMatesLabel')}</span>
+                  <b className="insp-metric-val">{doc.mates?.length ?? 0}</b>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 pt-1">
+                {assemblyActions?.onInsertPart && (
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    data-assembly-overview-insert="true"
+                    onClick={assemblyActions.onInsertPart}
+                  >
+                    {t('inspector.emptyAssemblyInsertCta')}
+                  </Button>
+                )}
+                {assemblyActions?.onAddMate && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    data-assembly-overview-mate="true"
+                    onClick={assemblyActions.onAddMate}
+                  >
+                    {t('assemble.toolbar.mate')}
+                  </Button>
+                )}
+              </div>
+            </div>
+          ) : workspace === 'Assemble' ? (
+            <div className="insp-body part-summary" data-empty-assembly-inspector="true">
+              <div className="insp-row-head">
+                <span className="insp-group-title">{t('inspector.emptyAssemblyTitle')}</span>
+              </div>
+              <EmptyState
+                compact
+                description={t('inspector.emptyAssemblyDesc')}
+              />
+              <div className="flex flex-col gap-1.5 pt-1">
+                {assemblyActions?.onInsertPart && (
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    className="w-full"
+                    data-empty-assembly-insert-part="true"
+                    onClick={assemblyActions.onInsertPart}
+                  >
+                    {t('inspector.emptyAssemblyInsertCta')}
+                  </Button>
+                )}
+                {assemblyActions?.onOpenDesign && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    data-empty-assembly-create-part="true"
+                    onClick={assemblyActions.onOpenDesign}
+                  >
+                    {t('inspector.emptyAssemblyDesignCta')}
+                  </Button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="insp-body part-summary" data-empty-doc-inspector="true">
+              <div className="insp-row-head">
+                <span className="insp-group-title">{t('inspector.emptyDocTitle')}</span>
+              </div>
+              <EmptyState
+                compact
+                description={t('inspector.emptyDocDesc')}
+              />
+              {changes.onStartSketch && (
+                <div className="pt-1">
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    className="w-full"
+                    data-empty-doc-start-sketch="true"
+                    onClick={() => changes.onStartSketch!()}
+                  >
+                    {t('inspector.startSketchCta')}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )
         )}
         {!sel1 && !selBodies.length && bodies.length > 0 && fresh && partMass && !singlePointCloud && (() => {
           const box = nativeBoundsOf(bodies);

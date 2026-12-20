@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSimulatePanelSession } from '../app/workspacePanelSession';
 import {
   pressureToTotalForceN,
   resolveConstraintAxisLocks,
@@ -239,13 +240,19 @@ export function SimulateWorkspacePanel({
   const t = useStudioT();
   const study: SimulationStudyDoc = doc.simulation ?? defaultSimulationStudy();
   const [twinOptIn, setTwinOptIn] = useState(false);
-  const [advancedStudy, setAdvancedStudy] = useState<AdvancedStudyKind>('static');
-  const [draftForceText, setDraftForceText] = useState('250');
+  const [simulateSession, patchSimulateSession] = useSimulatePanelSession();
+  const advancedStudy = simulateSession.advancedStudy;
+  const setAdvancedStudy = (next: AdvancedStudyKind) => patchSimulateSession({ advancedStudy: next });
+  const draftForceText = simulateSession.draftForceText;
+  const setDraftForceText = (next: string) => patchSimulateSession({ draftForceText: next });
   const draftForceN = Number(draftForceText);
   const validDraftForce = draftForceText.trim() !== '' && Number.isFinite(draftForceN) && draftForceN > 0;
-  const [draftDirection, setDraftDirection] = useState<SimulationLoadDirection>('-z');
-  const [constraintKind, setConstraintKind] = useState<ExtendedConstraintKind>('fixed');
-  const [draftPressureText, setDraftPressureText] = useState('1.0');
+  const draftDirection = simulateSession.draftDirection;
+  const setDraftDirection = (next: SimulationLoadDirection) => patchSimulateSession({ draftDirection: next });
+  const constraintKind = simulateSession.constraintKind;
+  const setConstraintKind = (next: ExtendedConstraintKind) => patchSimulateSession({ constraintKind: next });
+  const draftPressureText = simulateSession.draftPressureText;
+  const setDraftPressureText = (next: string) => patchSimulateSession({ draftPressureText: next });
   const [bcValidationError, setBcValidationError] = useState<'simulate.error.invalidPressure' | 'simulate.error.invalidArea' | null>(null);
   const [deformScaleText, setDeformScaleText] = useState('10');
   const [legendMinText, setLegendMinText] = useState('0');

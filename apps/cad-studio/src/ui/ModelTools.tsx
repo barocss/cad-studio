@@ -16,7 +16,9 @@ import { SKETCH_TOOL_GROUPS, switchTool, TOOLS } from '../app/sketchControls';
 import { getShortcutLabel, getSketchToolShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { GROUP_COMMANDS, TOOL_GROUPS } from '../app/studioConstants';
-import type { DomainPackId, StudioWorkspace } from '../app/workspaceIa';
+import { PillDivider } from '@/components/ui/toolbar-pill';
+import type { DomainPackId, ManufactureTab, StudioWorkspace } from '../app/workspaceIa';
+import { useSimulatePanelSession } from '../app/workspacePanelSession';
 import type { SketchState, SketchTool } from '../viewport/Viewport';
 import { Icon, ShortcutKeys } from './atoms';
 import { commandIconName } from './commandIcons';
@@ -99,6 +101,17 @@ interface ModelToolsProps {
   carveAction?: {
     active: boolean;
     onOpen(): void;
+  };
+  manufactureControls?: {
+    readonly tab: ManufactureTab;
+    readonly onTab?: (tab: ManufactureTab) => void;
+    readonly onExport3mf?: () => void;
+    readonly onExportStl?: () => void;
+  };
+  simulateControls?: {
+    readonly mode?: 'fea' | 'twin';
+    readonly onMode?: (mode: 'fea' | 'twin') => void;
+    readonly onSolve?: () => void;
   };
 }
 
@@ -259,8 +272,16 @@ function RibbonVariantsButton({ variantsLauncher }: Pick<ModelToolsProps, 'varia
 }
 
 const SIMULATE_RAIL_CMD_IDS = ['measure', 'interference'] as const;
-const ASSEMBLE_RAIL_CMD_IDS = ['assembly-cut', 'interference', 'measure', 'align', 'distribute', 'center-between-faces', 'snap-move', 'place-on-face'] as const;
-const MANUFACTURE_RAIL_CMD_IDS = ['hollow', 'lattice', 'split-bed', 'sheet-plate', 'draft', 'measure'] as const;
+const ASSEMBLE_CORE_CMD_IDS = ['place-on-face', 'align', 'snap-move'] as const;
+const ASSEMBLE_SECONDARY_CMD_IDS = ['center-between-faces', 'distribute', 'assembly-cut', 'interference', 'measure'] as const;
+const MANUFACTURE_RAIL_BY_TAB: Readonly<Record<ManufactureTab, readonly string[]>> = Object.freeze({
+  print: ['hollow', 'lattice', 'split-bed', 'measure'],
+  sheet: ['sheet-plate', 'sheet-profile', 'sheet-convert', 'sheet-flange', 'sheet-bend', 'measure'],
+  frame: ['frame', 'frame-member', 'gusset', 'end-cap', 'weld-bead', 'measure'],
+  mould: ['draft', 'split', 'measure'],
+  cam: ['hole', 'chamfer', 'fillet', 'measure'],
+  cost: ['measure', 'interference'],
+});
 
 function WorkspaceCommandScrollStrip({
   label,
@@ -400,14 +421,79 @@ function InspectCommandRail({ command, surfaceAnalysis }: Pick<ModelToolsProps, 
   );
 }
 
-function SimulateCommandRail({ command, openPalette, variantsLauncher }: Pick<ModelToolsProps, 'command' | 'openPalette' | 'variantsLauncher'>) {
+function SimulateCommandRail({ command, simulateControls, openPalette, variantsLauncher }: Pick<ModelToolsProps, 'command' | 'simulateControls' | 'openPalette' | 'variantsLauncher'>) {
   const t = useStudioT();
+  const [simulateSession, patchSimulateSession] = useSimulatePanelSession();
   const { ctx, activeId, startTool, toolDragStart, toolDragEnd } = command;
   const handlers = { onStart: startTool, onDragStart: toolDragStart, onDragEnd: toolDragEnd };
   const railCommands = SIMULATE_RAIL_CMD_IDS.map(findCmd).filter((c): c is Command => !!c);
+  const simMode = simulateControls?.mode ?? 'fea';
+  const selectStudy = (study: 'static' | 'modal' | 'buckling') => {
+    simulateControls?.onMode?.('fea');
+    patchSimulateSession({ advancedStudy: study });
+  };
   return (
     <div className="model-command-rail" data-rail-workspace="Simulate">
       <WorkspaceCommandScrollStrip label="Simulate commands">
+        <ToolIconButton
+          state={!activeId && simMode === 'fea' && simulateSession.advancedStudy === 'static' ? 'on' : 'idle'}
+          className="model-command justify-start"
+          data-simulate-study="static"
+          aria-pressed={!activeId && simMode === 'fea' && simulateSession.advancedStudy === 'static'}
+          aria-label={t('simulate.rail.static')}
+          data-tip={t('simulate.rail.static')}
+          onClick={() => selectStudy('static')}
+        >
+          <Icon name="analytics" small /><span>{t('simulate.rail.static')}</span>
+        </ToolIconButton>
+        <ToolIconButton
+          state={!activeId && simMode === 'fea' && simulateSession.advancedStudy === 'modal' ? 'on' : 'idle'}
+          className="model-command justify-start"
+          data-simulate-study="modal"
+          aria-pressed={!activeId && simMode === 'fea' && simulateSession.advancedStudy === 'modal'}
+          aria-label={t('simulate.rail.modal')}
+          data-tip={t('simulate.rail.modal')}
+          onClick={() => selectStudy('modal')}
+        >
+          <Icon name="graphic_eq" small /><span>{t('simulate.rail.modal')}</span>
+        </ToolIconButton>
+        <ToolIconButton
+          state={!activeId && simMode === 'fea' && simulateSession.advancedStudy === 'buckling' ? 'on' : 'idle'}
+          className="model-command justify-start"
+          data-simulate-study="buckling"
+          aria-pressed={!activeId && simMode === 'fea' && simulateSession.advancedStudy === 'buckling'}
+          aria-label={t('simulate.rail.buckling')}
+          data-tip={t('simulate.rail.buckling')}
+          onClick={() => selectStudy('buckling')}
+        >
+          <Icon name="compress" small /><span>{t('simulate.rail.buckling')}</span>
+        </ToolIconButton>
+        {simulateControls?.onMode && (
+          <ToolIconButton
+            state={!activeId && simMode === 'twin' ? 'on' : 'idle'}
+            className="model-command justify-start"
+            data-simulate-study="twin"
+            aria-pressed={!activeId && simMode === 'twin'}
+            aria-label={t('simulate.rail.twin')}
+            data-tip={t('simulate.rail.twin')}
+            onClick={() => simulateControls.onMode!('twin')}
+          >
+            <Icon name="sensors" small /><span>{t('simulate.rail.twin')}</span>
+          </ToolIconButton>
+        )}
+        {simulateControls?.onSolve && (
+          <ToolIconButton
+            state="idle"
+            className="model-command justify-start font-semibold text-[var(--studio-accent-text)]"
+            data-simulate-rail-solve="true"
+            aria-label={t('simulate.rail.runStudy')}
+            data-tip={t('simulate.rail.runStudy')}
+            onClick={simulateControls.onSolve}
+          >
+            <Icon name="play_arrow" small /><span>{t('simulate.rail.runStudy')}</span>
+          </ToolIconButton>
+        )}
+        <PillDivider />
         {railCommands.map(c => {
           const available = c.available(ctx);
           return <ToolButton key={c.id} c={c} ok={available.ok} reason={available.ok ? '' : available.reason}
@@ -439,16 +525,36 @@ function SimulateCommandRail({ command, openPalette, variantsLauncher }: Pick<Mo
 function AssembleCommandRail({ command, panels, assembleActions, domainPacks, openPalette, variantsLauncher }: Pick<ModelToolsProps, 'command' | 'panels' | 'assembleActions' | 'domainPacks' | 'openPalette' | 'variantsLauncher'>) {
   const t = useStudioT();
   const { ctx, activeId, startTool, toolDragStart, toolDragEnd } = command;
-  const handlers = { onStart: startTool, onDragStart: toolDragStart, onDragEnd: toolDragEnd };
-  const railCommands = ASSEMBLE_RAIL_CMD_IDS.map(findCmd).filter((c): c is Command => !!c);
+  const startAssembleCommand = useCallback((cmd: Command) => {
+    if (panels.bomOpen) panels.setBomOpen(false);
+    startTool(cmd);
+  }, [panels, startTool]);
+  const handlers = { onStart: startAssembleCommand, onDragStart: toolDragStart, onDragEnd: toolDragEnd };
+  const coreCommands = ASSEMBLE_CORE_CMD_IDS.map(findCmd).filter((c): c is Command => !!c);
+  const secondaryCommands = ASSEMBLE_SECONDARY_CMD_IDS.map(findCmd).filter((c): c is Command => !!c);
   const jointsActive = !!domainPacks?.active.has('robotics');
+  const hasForegroundTask = Boolean(
+    activeId ||
+    assembleActions?.mateActive ||
+    assembleActions?.insertPartActive ||
+    assembleActions?.stepsActive ||
+    assembleActions?.clearanceActive,
+  );
+  const bomHighlighted = Boolean(
+    panels.bomOpen &&
+    !activeId &&
+    !assembleActions?.mateActive &&
+    !assembleActions?.insertPartActive,
+  );
+  const jointsHighlighted = Boolean(jointsActive && !panels.bomOpen && !hasForegroundTask);
   return (
     <div className="model-command-rail" data-rail-workspace="Assemble">
       <WorkspaceCommandScrollStrip label="Assemble commands">
         {assembleActions?.openInsertPart && (
           <ToolIconButton
-            state={assembleActions.insertPartActive ? 'on' : 'idle'}
-            className="model-command justify-start"
+            state={assembleActions.insertPartActive && !activeId ? 'on' : 'idle'}
+            aria-pressed={Boolean(assembleActions.insertPartActive && !activeId)}
+            className="model-command justify-start font-semibold"
             data-assemble-cta="insert-part"
             aria-label={t('assemble.toolbar.insertPart')}
             data-tip={t('assemble.toolbar.insertPartTip')}
@@ -460,8 +566,9 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
         )}
         {assembleActions?.openMate && (
           <ToolIconButton
-            state={assembleActions.mateActive ? 'on' : 'idle'}
-            className="model-command justify-start"
+            state={assembleActions.mateActive && !activeId ? 'on' : 'idle'}
+            aria-pressed={Boolean(assembleActions.mateActive && !activeId)}
+            className="model-command justify-start font-semibold"
             data-assemble-cta="mate"
             aria-label={t('assemble.toolbar.mate')}
             data-tip={t('assemble.toolbar.mateTip')}
@@ -471,15 +578,24 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
             <Icon name="link" small /><span>{t('assemble.toolbar.mate')}</span>
           </ToolIconButton>
         )}
-        {railCommands.map(c => {
+        {(assembleActions?.openInsertPart || assembleActions?.openMate) && <PillDivider />}
+        {coreCommands.map(c => {
           const available = c.available(ctx);
           return <ToolButton key={c.id} c={c} ok={available.ok} reason={available.ok ? '' : available.reason}
             on={activeId === c.id} showLabel {...handlers} />;
         })}
+        <PillDivider />
+        {secondaryCommands.map(c => {
+          const available = c.available(ctx);
+          return <ToolButton key={c.id} c={c} ok={available.ok} reason={available.ok ? '' : available.reason}
+            on={activeId === c.id} showLabel {...handlers} />;
+        })}
+        <PillDivider />
         {assembleActions && (
           <>
             <ToolIconButton
-              state={assembleActions.stepsActive ? 'on' : 'idle'}
+              state={assembleActions.stepsActive && !activeId ? 'on' : 'idle'}
+              aria-pressed={Boolean(assembleActions.stepsActive && !activeId)}
               className="model-command justify-start"
               aria-label={t('assemble.toolbar.steps')}
               data-tip={t('ribbon.stepsTip')}
@@ -489,7 +605,8 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
               <Icon name="list" small /><span>{t('assemble.toolbar.steps')}</span>
             </ToolIconButton>
             <ToolIconButton
-              state={assembleActions.clearanceActive ? 'on' : 'idle'}
+              state={assembleActions.clearanceActive && !activeId ? 'on' : 'idle'}
+              aria-pressed={Boolean(assembleActions.clearanceActive && !activeId)}
               className="model-command justify-start"
               aria-label={t('assemble.toolbar.clearance')}
               data-tip={t('ribbon.clearanceTip')}
@@ -501,7 +618,8 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
           </>
         )}
         <ToolIconButton
-          state={panels.bomOpen ? 'on' : 'idle'}
+          state={bomHighlighted ? 'on' : 'idle'}
+          aria-pressed={bomHighlighted}
           className="model-command justify-start"
           aria-label={t('assemble.toolbar.bom')}
           data-tip={t('ribbon.bomTip')}
@@ -512,7 +630,8 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
         </ToolIconButton>
         {domainPacks && (
           <ToolIconButton
-            state={jointsActive && !panels.bomOpen ? 'on' : 'idle'}
+            state={jointsHighlighted ? 'on' : 'idle'}
+            aria-pressed={jointsHighlighted}
             className="model-command justify-start"
             aria-label={t('assemble.toolbar.joints')}
             data-tip={t('ribbon.jointsTip')}
@@ -552,19 +671,67 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
   );
 }
 
-function ManufactureCommandRail({ command, openPalette, variantsLauncher }: Pick<ModelToolsProps, 'command' | 'openPalette' | 'variantsLauncher'>) {
+const MFG_RAIL_TAB_I18N: Readonly<Record<ManufactureTab, Parameters<ReturnType<typeof useStudioT>>[0]>> = Object.freeze({
+  print: 'mfg.tab.print',
+  sheet: 'mfg.tab.sheet',
+  frame: 'mfg.tab.frame',
+  mould: 'mfg.tab.mould',
+  cam: 'mfg.tab.cam',
+  cost: 'mfg.tab.cost',
+});
+
+function ManufactureCommandRail({ command, manufactureControls, openPalette, variantsLauncher }: Pick<ModelToolsProps, 'command' | 'manufactureControls' | 'openPalette' | 'variantsLauncher'>) {
   const t = useStudioT();
   const { ctx, activeId, startTool, toolDragStart, toolDragEnd } = command;
   const handlers = { onStart: startTool, onDragStart: toolDragStart, onDragEnd: toolDragEnd };
-  const railCommands = MANUFACTURE_RAIL_CMD_IDS.map(findCmd).filter((c): c is Command => !!c);
+  const activeTab: ManufactureTab = manufactureControls?.tab ?? 'print';
+  const railCommands = (MANUFACTURE_RAIL_BY_TAB[activeTab] ?? MANUFACTURE_RAIL_BY_TAB.print)
+    .map(findCmd)
+    .filter((c): c is Command => !!c);
   return (
-    <div className="model-command-rail" data-rail-workspace="Manufacture">
+    <div className="model-command-rail" data-rail-workspace="Manufacture" data-mfg-rail-tab={activeTab}>
       <WorkspaceCommandScrollStrip label="Manufacture commands">
+        <span
+          className="inline-flex h-7 shrink-0 items-center rounded-md border border-primary/35 bg-primary/10 px-2 text-[11.5px] font-semibold text-[var(--studio-accent-text)]"
+          data-mfg-rail-active-discipline={activeTab}
+        >
+          {t(MFG_RAIL_TAB_I18N[activeTab])}
+        </span>
+        <PillDivider />
         {railCommands.map(c => {
           const available = c.available(ctx);
           return <ToolButton key={c.id} c={c} ok={available.ok} reason={available.ok ? '' : available.reason}
             on={activeId === c.id} showLabel {...handlers} />;
         })}
+        {activeTab === 'print' && (manufactureControls?.onExport3mf || manufactureControls?.onExportStl) && (
+          <>
+            <PillDivider />
+            {manufactureControls.onExport3mf && (
+              <ToolIconButton
+                state="idle"
+                className="model-command justify-start"
+                data-mfg-rail-export="3mf"
+                aria-label={t('mfg.print.export3mf')}
+                data-tip={t('mfg.print.export3mf')}
+                onClick={manufactureControls.onExport3mf}
+              >
+                <Icon name="download" small /><span>{t('mfg.print.export3mf')}</span>
+              </ToolIconButton>
+            )}
+            {manufactureControls.onExportStl && (
+              <ToolIconButton
+                state="idle"
+                className="model-command justify-start"
+                data-mfg-rail-export="stl"
+                aria-label="STL"
+                data-tip="STL"
+                onClick={manufactureControls.onExportStl}
+              >
+                <Icon name="download" small /><span>STL</span>
+              </ToolIconButton>
+            )}
+          </>
+        )}
       </WorkspaceCommandScrollStrip>
       <div className="ribbon-spacer" />
       <div className="model-command-groups">
@@ -1543,7 +1710,7 @@ const SKETCH_CURVE_FLYOUT_TOOLS: readonly SketchTool[] = Object.freeze([
   'band',
 ]);
 
-export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspectMode = false, initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, onFinishSketch, finishSketchDisabled, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: ModelToolsProps) {
+export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspectMode = false, initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, onFinishSketch, finishSketchDisabled, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction, manufactureControls, simulateControls }: ModelToolsProps) {
   const activeKeymap = useActiveKeymap();
   const [designDomain, setDesignDomain] = useState<DesignRibbonDomainId>(initialDomain ?? 'solid');
   const [activeConstraint, setActiveConstraint] = useState<SketchConstraintPreset['id'] | null>(null);
@@ -1580,13 +1747,13 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
       return <AssembleCommandRail command={command} panels={panels} assembleActions={assembleActions} domainPacks={domainPacks} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
     }
     if (workspace === 'Manufacture') {
-      return <ManufactureCommandRail command={command} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
+      return <ManufactureCommandRail command={command} manufactureControls={manufactureControls} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
     }
     if (inspectMode && workspace === 'Design') {
       return <InspectCommandRail command={command} surfaceAnalysis={surfaceAnalysis} />;
     }
     if (workspace === 'Simulate') {
-      return <SimulateCommandRail command={command} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
+      return <SimulateCommandRail command={command} simulateControls={simulateControls} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
     }
     return <DesignCommandRail initialDomain={initialDomain} activeDomain={designDomain} onDomainChange={setDesignDomain} command={command} panels={panels} sketchWorkspace={sketchWorkspace} domainPacks={domainPacks} openPalette={openPalette} referenceCanvases={referenceCanvases} variantsLauncher={variantsLauncher} surfaceAnalysis={surfaceAnalysis} carveAction={carveAction} />;
   }

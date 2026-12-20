@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, useId, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useId, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useRenderPanelSession } from '../app/workspacePanelSession';
 import { APPEARANCES, type Appearance, type Hex, type RenderLight, type RenderPost, type RenderSettings } from '@barocss/cad-model/doc';
 import { pointShadowConflict } from './renderShadowHint';
 import { Icon } from './atoms';
@@ -71,7 +72,9 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
   onError?(message: string): void;
   shots?: RenderPanelShotsActions;
 }) {
-  const [method, setMethod] = useState<'raster' | 'path-tracing'>('raster');
+  const [renderSession, patchRenderSession] = useRenderPanelSession();
+  const method = renderSession.method;
+  const setMethod = (next: 'raster' | 'path-tracing') => patchRenderSession({ method: next });
   const [traceSamples, setTraceSamples] = useState(0), [tracePreviewSamples, setTracePreviewSamples] = useState(0), [traceRunning, setTraceRunning] = useState(false), [traceBusy, setTraceBusy] = useState(false);
   const [traceError, setTraceError] = useState<string | null>(null), [denoise, setDenoise] = useState(true), [temporalReprojection, setTemporalReprojection] = useState(true);
   const trace = useRef<RenderPathTraceSession | null>(null), traceEpoch = useRef(0), tracePreview = useRef<HTMLCanvasElement | null>(null);
@@ -189,10 +192,15 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
   };
   const t = useStudioT();
   const unavailableId = useId();
-  const [tab, setTab] = useState<'look' | 'camera'>('look');
-  const [showLightControls, setShowLightControls] = useState(false);
+  const tab = renderSession.tab;
+  const setTab = (next: 'look' | 'camera') => patchRenderSession({ tab: next });
+  const showLightControls = renderSession.showLightControls;
+  const setShowLightControls: Dispatch<SetStateAction<boolean>> = next =>
+    patchRenderSession({ showLightControls: typeof next === 'function' ? next(renderSession.showLightControls) : next });
   const [showShadowLimits, setShowShadowLimits] = useState(false);
-  const [showPostControls, setShowPostControls] = useState(false);
+  const showPostControls = renderSession.showPostControls;
+  const setShowPostControls: Dispatch<SetStateAction<boolean>> = next =>
+    patchRenderSession({ showPostControls: typeof next === 'function' ? next(renderSession.showPostControls) : next });
   const [shadowErrors, setShadowErrors] = useState<Record<number, string>>({});
   const [lightError, setLightError] = useState<string | null>(null);
   const [radiusDrafts, setRadiusDrafts] = useState<Record<number, string>>({});
