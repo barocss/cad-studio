@@ -21,6 +21,7 @@ interface DocumentReplacementOptions {
   clearCompareBase(): void;
   setFileName(name: string): void;
   resetAcceptedView(): void;
+  resetChatOnFileBoundary?(): void;
   onNotice(notice: FriendlyError): void;
 }
 
@@ -57,6 +58,9 @@ export function createDocumentReplacement(options: DocumentReplacementOptions) {
       if (mode === 'detached' || mode === 'new-part') {
         options.project.detach();
         options.clearCompareBase();
+      }
+      if (fileBoundary || mode === 'new-part') {
+        options.resetChatOnFileBoundary?.();
       }
       if (mode === 'new-part') options.setFileName('Untitled');
       options.resetAcceptedView();

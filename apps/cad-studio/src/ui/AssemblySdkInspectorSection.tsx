@@ -12,7 +12,7 @@ import { createValueStore, useStoreValue, type ValueStore } from '../state/value
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
@@ -449,19 +449,35 @@ export function AssemblySdkInspectorSection({
         <div className="mt-2 flex flex-col gap-1">
           <label className={FIELD}>
             <span>{t('assemble.panel.bomMode')}</span>
-            <NativeSelect
-              className={CONTROL}
-              aria-label={t('assemble.panel.bomMode')}
-              data-sdk-bom-mode
+            <Select
               value={bomMode}
-              onChange={e => setBomMode(e.target.value as AssemblyBomMode)}
+              onValueChange={val => setBomMode(val as AssemblyBomMode)}
             >
-              {SDK_ASSEMBLY_BOM_MODES.map(opt => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.id === 'indented' ? t('assemble.bom.indented') : opt.id === 'flat' ? t('assemble.bom.flat') : t('assemble.bom.perParent')}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger
+                className={CONTROL}
+                aria-label={t('assemble.panel.bomMode')}
+                data-sdk-bom-mode
+              >
+                <SelectValue>
+                  {bomMode === 'indented'
+                    ? t('assemble.bom.indented')
+                    : bomMode === 'flat'
+                      ? t('assemble.bom.flat')
+                      : t('assemble.bom.perParent')}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {SDK_ASSEMBLY_BOM_MODES.map(opt => (
+                  <SelectItem key={opt.id} value={opt.id}>
+                    {opt.id === 'indented'
+                      ? t('assemble.bom.indented')
+                      : opt.id === 'flat'
+                        ? t('assemble.bom.flat')
+                        : t('assemble.bom.perParent')}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
           <Table className="bom-table mt-1" aria-label="Assembly SDK BOM table" data-sdk-bom-table="true">

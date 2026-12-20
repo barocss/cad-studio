@@ -99,6 +99,14 @@ export interface StudioEditorContext {
   marker?: number;
 }
 
+export interface StudioVersionRestoreContext {
+  versionId: string;
+  versionLabel: string;
+  chatMode: 'restored-context' | 'branched-fresh' | 'legacy-empty-context';
+  discardedTurns: number;
+  discardedSummary: string;
+}
+
 /** Compact, strictly bounded studio state envelope sent with every AI chat turn. */
 export interface StudioTurnContext {
   version: 1;
@@ -108,6 +116,7 @@ export interface StudioTurnContext {
   selection: StudioSelectionContext;
   diagnostics?: StudioDiagnosticsContext;
   editor?: StudioEditorContext;
+  versionRestore?: StudioVersionRestoreContext;
 }
 
 export interface StudioChatModeGuidance {
@@ -137,6 +146,7 @@ const VALID_AXES = new Set<string>(['x', 'y', 'z']);
 const VALID_SEVERITIES = new Set<string>(['error', 'warning']);
 const VALID_DIAG_SOURCES = new Set<string>(['worker', 'evaluation', 'body', 'assembly', 'reference', 'command', 'sketch']);
 const VALID_PREVIEWS = new Set<string>(['busy', 'ok', 'error', 'input']);
+const VALID_VERSION_CHAT_MODES = new Set<string>(['restored-context', 'branched-fresh', 'legacy-empty-context']);
 
 const r3 = (n: number): number => {
   const v = Math.round(n * 1000) / 1000;
@@ -271,6 +281,7 @@ export interface StudioTurnContextInput {
   sketchIssue?: { reason: string } | null;
   inPlace?: boolean;
   marker?: number | null;
+  versionRestore?: StudioVersionRestoreContext | null;
 }
 
 function capStrings(values: readonly string[], limit: number, maxLen: number): { items: string[]; truncated: boolean } {
@@ -615,6 +626,15 @@ export function buildStudioTurnContext(input: StudioTurnContextInput): StudioTur
   const selection = buildSelectionContext(input);
   const diagnostics = buildDiagnosticsContext(input);
   const editor = buildEditorContext(input);
+  const versionRestore: StudioVersionRestoreContext | undefined = input.versionRestore
+    ? {
+        versionId: clipText(input.versionRestore.versionId, STUDIO_CONTEXT_LIMITS.maxNameText),
+        versionLabel: clipText(input.versionRestore.versionLabel, STUDIO_CONTEXT_LIMITS.maxNameText),
+        chatMode: input.versionRestore.chatMode,
+        discardedTurns: Math.max(0, Math.floor(input.versionRestore.discardedTurns)),
+        discardedSummary: clipText(input.versionRestore.discardedSummary, STUDIO_CONTEXT_LIMITS.maxDiagnosticText),
+      }
+    : undefined;
 
   const ctx: StudioTurnContext = {
     version: 1,
@@ -624,6 +644,7 @@ export function buildStudioTurnContext(input: StudioTurnContextInput): StudioTur
     selection,
     ...(diagnostics ? { diagnostics } : {}),
     ...(editor ? { editor } : {}),
+    ...(versionRestore ? { versionRestore } : {}),
   };
 
   return enforceSerializedBudget(ctx);
@@ -776,6 +797,28 @@ export function checkStudioTurnContext(value: unknown): string | null {
     }
   }
 
+  if (value.versionRestore !== undefined) {
+    const vr = value.versionRestore;
+    if (
+      !isRecord(vr) ||
+      typeof vr.versionId !== 'string' ||
+      !vr.versionId ||
+      vr.versionId.length > STUDIO_CONTEXT_LIMITS.maxNameText ||
+      typeof vr.versionLabel !== 'string' ||
+      !vr.versionLabel ||
+      vr.versionLabel.length > STUDIO_CONTEXT_LIMITS.maxNameText ||
+      typeof vr.chatMode !== 'string' ||
+      !VALID_VERSION_CHAT_MODES.has(vr.chatMode) ||
+      typeof vr.discardedTurns !== 'number' ||
+      !Number.isInteger(vr.discardedTurns) ||
+      vr.discardedTurns < 0 ||
+      typeof vr.discardedSummary !== 'string' ||
+      vr.discardedSummary.length > STUDIO_CONTEXT_LIMITS.maxDiagnosticText
+    ) {
+      return '"studioContext.versionRestore" is invalid.';
+    }
+  }
+
   if (utf8ByteLength(JSON.stringify(value)) > STUDIO_CONTEXT_LIMITS.maxSerializedBytes) {
     return `"studioContext" exceeds the ${STUDIO_CONTEXT_LIMITS.maxSerializedBytes}-byte limit.`;
   }
@@ -858,6 +901,13 @@ export function formatStudioContextPrompt(ctx: StudioTurnContext): string {
     } else if (flags.length) {
       lines.push(`Diagnostics${head}.`);
     }
+  }
+
+  if (ctx.versionRestore) {
+    const vr = ctx.versionRestore;
+    lines.push(
+      `Version restore notice: Document restored to "${vr.versionLabel}" (${vr.versionId}; chat=${vr.chatMode}). Discarded since that version: ${vr.discardedSummary} (${vr.discardedTurns} turn(s) dropped). Base reasoning strictly on the current restored document; do NOT presuppose discarded post-version edits.`,
+    );
   }
 
   return `[Studio context]\n${lines.join('\n')}\n[/Studio context]`;

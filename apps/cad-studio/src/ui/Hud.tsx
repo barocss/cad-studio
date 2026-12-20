@@ -408,6 +408,13 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       );
     } else if (field.kind === 'choice') {
       const encodedValue = String(value) === '' ? EMPTY_SELECT_VALUE : String(value);
+      const formatOptionLabel = (option: (typeof field.options)[number]) =>
+        alignTargetName && field.key === 'target' && option.value === 'face'
+          ? alignTargetName
+          : HUD_CHOICE_LABEL_I18N[option.label]
+            ? t(HUD_CHOICE_LABEL_I18N[option.label])
+            : translateNodeChoiceLabel(locale, option.label);
+      const matchedChoice = field.options.find(o => o.value === String(value));
       control = (
         <Select
           value={encodedValue}
@@ -426,19 +433,14 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
             } : undefined}
           >
-            <SelectValue />
+            <SelectValue>{matchedChoice ? formatOptionLabel(matchedChoice) : String(value)}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             {field.options.map(option => {
               const optionValue = option.value === '' ? EMPTY_SELECT_VALUE : option.value;
-              const optionLabel = alignTargetName && field.key === 'target' && option.value === 'face'
-                ? alignTargetName
-                : HUD_CHOICE_LABEL_I18N[option.label]
-                  ? t(HUD_CHOICE_LABEL_I18N[option.label])
-                  : translateNodeChoiceLabel(locale, option.label);
               return (
                 <SelectItem key={optionValue} value={optionValue}>
-                  {optionLabel}
+                  {formatOptionLabel(option)}
                 </SelectItem>
               );
             })}

@@ -16,6 +16,7 @@ interface StudioVersionOptions {
     clearComparison(): void;
     setDirty(value: boolean): void;
     fit(): void;
+    onVersionAccepted?(beforeDoc: StudioDoc, restoredDoc: StudioDoc): void;
   };
   commit(next: StudioDoc): boolean;
 }
@@ -41,8 +42,10 @@ export function createStudioVersionActions({ bodies, owner, review, restore, com
     prepareFaceRepair: review.canPrepareFace ? prepareFaceRepair : undefined,
     attachApprovalEvidence,
     openVersion(next: StudioDoc) {
+      const beforeDoc = owner.doc.current;
       restore.replace(next, 'project');
       if (owner.doc.current !== next) return;
+      restore.onVersionAccepted?.(beforeDoc, next);
       restore.clearComparison();
       restore.setDirty(true);
       setTimeout(restore.fit, 300);

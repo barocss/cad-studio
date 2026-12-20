@@ -28,15 +28,17 @@ interface StudioProjectOptions {
   switchWhenReady: ReturnType<typeof useWorkspaceModeExit>['switchWhenReady'];
   fit(): void;
   notice(error: StudioNotice): void;
+  versionChat?: Pick<ProjectCallbacks, 'captureChatContext' | 'onChatContextSaveFailed' | 'onStageVersionChatRestore'>;
 }
 
 /** Apply project reads and named-version admission through the current Studio document owner. */
-export function createStudioProjectCallbacks({ owner, evaluation, document, switchWhenReady, fit, notice }: StudioProjectOptions): ProjectCallbacks {
+export function createStudioProjectCallbacks({ owner, evaluation, document, switchWhenReady, fit, notice, versionChat }: StudioProjectOptions): ProjectCallbacks {
   const validateRestore: NonNullable<ProjectCallbacks['validateRestore']> = (doc, current) =>
     verifyStoredNativeOpen(doc, next => evaluation.part(next, 'read'), evaluation.insets, current);
 
   return {
     ...owner,
+    ...versionChat,
     confirmOpen: focus => new Promise(resolve => switchWhenReady(() => resolve(true), {
       originFocus: focus, onKeep: () => resolve(false),
     })),

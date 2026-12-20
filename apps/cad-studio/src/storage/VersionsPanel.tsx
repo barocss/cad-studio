@@ -10,6 +10,8 @@ import { headOf, isLinearSavedSequence, readVersion, snapshotKeyOf, versionsOf }
 import type { Conflict, Resolutions, Side } from '@barocss/cad-model/versions';
 import { canKeepInBrowser, canPickFolder, suggestCopyProjectName, validateProjectName } from './access';
 import type { ProjectActions } from './useProject';
+import { resolveVersionChatStatus } from './versionChatContext';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { currentComparisonVersion, type VersionComparison } from './useWorkingVersionComparison';
 import { linkedPath } from './linked';
 import { DockSection } from '../layout/DockSection';
@@ -86,6 +88,7 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
   /** One-click Release Evidence Pack export (.zip with BCAD, STEP, 2D SVG/PDF, BOM CSV & SHA-256 certificate). */
   onExportReleaseBundle?: (context?: { branch?: string; versionId?: string; versionName?: string; baselineDoc?: StudioDoc }) => Promise<void> | void;
 }) {
+  const t = useStudioT();
   const { view } = project, log = view.log;
   const [browserName, setBrowserName] = useState('My project');
   const [confirmDeleteBrowser, setConfirmDeleteBrowser] = useState<string | null>(null);
@@ -614,11 +617,67 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
       <TextInput aria-label="Version name" placeholder="Name (optional)" value={versionName} onChange={e => setVersionName(e.target.value)} onKeyDown={stop} />
       <Button type="submit" variant="default" aria-label="Make version">Make version</Button>
     </form>
+    {list.length > 0 && (
+      <div
+        className="mt-1 flex items-center justify-between gap-1.5 rounded border border-border/60 bg-muted/20 px-2 py-1 text-[11px]"
+        data-version-chat-restore-mode={view.chatRestoreMode ?? 'restore'}
+      >
+        <span className="truncate text-muted-foreground">{t('versionChat.modeLabel')}</span>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            type="button"
+            size="xs"
+            variant={(view.chatRestoreMode ?? 'restore') === 'restore' ? 'secondary' : 'outline'}
+            className={(view.chatRestoreMode ?? 'restore') === 'restore' ? 'border border-primary/60 text-[var(--studio-accent-text)]' : ''}
+            data-version-chat-mode-btn="restore"
+            aria-pressed={(view.chatRestoreMode ?? 'restore') === 'restore'}
+            onClick={() => project.setChatRestoreMode('restore')}
+          >
+            {t('versionChat.modeRestore')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant={view.chatRestoreMode === 'branch' ? 'secondary' : 'outline'}
+            className={view.chatRestoreMode === 'branch' ? 'border border-primary/60 text-[var(--studio-accent-text)]' : ''}
+            data-version-chat-mode-btn="branch"
+            aria-pressed={view.chatRestoreMode === 'branch'}
+            onClick={() => project.setChatRestoreMode('branch')}
+          >
+            {t('versionChat.modeBranch')}
+          </Button>
+        </div>
+      </div>
+    )}
     {!log && <div className="cad-scope-row py-0.5 text-[11px] text-muted-foreground" role="status" {...cadContractAttrs({ status: 'empty' })}><span>No versions yet.</span><InfoTip title="Make version" desc="Saves the current document as a version snapshot." auditId="versions-empty-help" /></div>}
-    <ul className="m-0 list-none p-0" aria-label="Versions">{list.map(v => <li key={v.id} className="flex flex-col gap-1 border-b border-[var(--line)]/50 py-1.5 last:border-b-0" aria-label={`Version ${v.name ?? v.id}`}>
+    <ul className="m-0 list-none p-0" aria-label="Versions">{list.map(v => {
+      const chatStatus = resolveVersionChatStatus(v.id, view.chatContexts);
+      const chatEntry = view.chatContexts?.[v.id];
+      const chatStatusText =
+        chatStatus === 'saved'
+          ? t('versionChat.statusSaved', { count: Math.max(1, chatEntry?.turnCount ?? 1) })
+          : chatStatus === 'empty'
+            ? t('versionChat.statusEmpty')
+            : chatStatus === 'save-failed'
+              ? t('versionChat.statusFailed')
+              : t('versionChat.statusLegacy');
+      return <li key={v.id} className="flex flex-col gap-1 border-b border-[var(--line)]/50 py-1.5 last:border-b-0" aria-label={`Version ${v.name ?? v.id}`}>
       <div className="flex items-center justify-between gap-1.5 min-w-0">
         <span className="min-w-0 break-words font-medium" title={`${v.id} · ${when(v.at)}${v.note ? ` · ${v.note}` : ''}`}>{v.name ?? <span className="text-muted-foreground">{v.parents.length > 1 ? v.note ?? 'merge' : when(v.at)}</span>}{v.name && v.parents.length > 1 && <span className="text-muted-foreground"> · merge</span>}</span>
-        {v.id === head && <span className="shrink-0 rounded-full border border-[var(--accent)] px-1.5 text-[10px] leading-4 text-[var(--accent)]">latest</span>}
+        <div className="flex shrink-0 items-center gap-1">
+          <span
+            data-version-chat-status={chatStatus}
+            className={
+              'rounded border px-1.5 text-[10px] leading-4 ' +
+              (chatStatus === 'save-failed'
+                ? 'border-amber-600/50 dark:border-amber-400/60 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                : 'border-border/70 bg-muted/30 text-muted-foreground')
+            }
+          >
+            {chatStatusText}
+          </span>
+          {v.id === head && <span className="shrink-0 rounded-full border border-[var(--accent)] px-1.5 text-[10px] leading-4 text-[var(--accent)]">latest</span>}
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-1">
         <Button variant="ghost" size="xs" aria-label={`Compare ${v.name ?? v.id}`} onClick={() => {
@@ -628,8 +687,10 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
           catch { onCompare(null); }
         }}>{selected?.id === v.id ? 'Hide' : 'Compare'}</Button>
         <Button variant="ghost" size="xs" aria-label={`Restore ${v.name ?? v.id}`} onClick={async () => { const d = await project.restore(v.id); if (d) onOpen(d); }}>Restore</Button>
+        <Button variant="ghost" size="xs" aria-label={`Branch chat from ${v.name ?? v.id}`} data-version-restore-branch={v.id} onClick={async () => { const d = await project.restore(v.id, 'branch'); if (d) onOpen(d); }}>{t('versionChat.branchRestoreBtn')}</Button>
       </div>
-    </li>)}</ul>
+    </li>;
+    })}</ul>
     {selected && (list.length > 1 || target) && <label className={ROW}>Compare to
       <NativeSelect aria-label="Compare to" value={target?.id ?? ''} onChange={event => {
         const id = event.currentTarget.value;

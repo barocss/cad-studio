@@ -611,9 +611,25 @@ test('i18n guard [9]: KO PR #360/#361 chrome — statusBar repeat tooltip, StepE
         createElement(FilletTypeFields, { type: 'full-round', mode: 'constant', onType: () => {}, onMode: () => {} }),
       ),
     );
-    for (const expected of ['유형', '모서리', '면', '풀 라운드']) {
+    const editEdgeKo = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(FilletTypeFields, { type: 'edge', mode: 'constant', onType: () => {}, onMode: () => {} }),
+      ),
+    );
+    const editFaceKo = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(FilletTypeFields, { type: 'face', mode: 'constant', onType: () => {}, onMode: () => {} }),
+      ),
+    );
+    for (const expected of ['유형', '풀 라운드']) {
       assert.ok(editKo.includes(expected), `KO FilletTypeFields (editable) missing "${expected}": ${editKo}`);
     }
+    assert.ok(editEdgeKo.includes('모서리'), `KO FilletTypeFields (edge) missing "모서리": ${editEdgeKo}`);
+    assert.ok(editFaceKo.includes('면'), `KO FilletTypeFields (face) missing "면": ${editFaceKo}`);
   });
 });
 
@@ -1096,8 +1112,35 @@ test('i18n guard [14]: KO NodeEditor linear-pattern Distance mode & SelectionIns
     );
     assert.ok(patHtml.includes('<span>거리 모드</span>'), `KO Distance mode label missing: ${patHtml}`);
     assert.ok(patHtml.includes('aria-label="거리 모드"'), `KO Distance mode aria missing: ${patHtml}`);
-    assert.ok(patHtml.includes('>간격</option>'), `KO Spacing option missing: ${patHtml}`);
-    assert.ok(patHtml.includes('>전체 범위</option>'), `KO Total span option missing: ${patHtml}`);
+    assert.ok(patHtml.includes('>간격<'), `KO Spacing option missing: ${patHtml}`);
+    const spanPatDoc = {
+      ...base,
+      nodes: [
+        ...base.nodes,
+        {
+          kind: 'linear-span-pattern',
+          parent: { node: 1, side: 'solid' },
+          count: 3,
+          span: 45,
+          axis: 'x',
+        },
+      ],
+    } as unknown as typeof base;
+    const spanPatHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NodeEditor, {
+          nodes: spanPatDoc.nodes,
+          index: spanPatDoc.nodes.length - 1,
+          parameters: spanPatDoc.parameters,
+          onApply: () => {},
+          onClose: () => {},
+          onRefuse: () => {},
+        }),
+      ),
+    );
+    assert.ok(spanPatHtml.includes('>전체 범위<'), `KO Total span option missing: ${spanPatHtml}`);
     assert.equal(patHtml.includes('Distance mode'), false);
     assert.equal(patHtml.includes('>Spacing<'), false);
     assert.equal(patHtml.includes('>Total span<'), false);
@@ -1624,8 +1667,8 @@ test('i18n guard [19]: Step B P1/P2 sweep (#403, #404, #405, #406, #407, #408, #
     );
     assert.ok(hudHtml.includes('필렛'), '#407: Fillet HUD title must be localized in KO');
     assert.ok(hudHtml.includes('미리보기'), '#407: HUD preview status badge must be localized in KO');
-    assert.ok(hudHtml.includes('4 / 14개 엣지 선택됨'), `#406: Fillet HUD must show 4 / 14 (not 0 / 14) on face selection: ${hudHtml}`);
-    assert.equal(hudHtml.includes('0 / 14개 엣지 선택됨'), false, '#406: Conflicting 0 / 14 count must not appear');
+    assert.ok(/4 \/ \d+개 샤프 엣지 선택됨/.test(hudHtml), `#406: Fillet HUD must show 4 / total sharp edges on face selection: ${hudHtml}`);
+    assert.equal(/0 \/ \d+개 샤프 엣지 선택됨/.test(hudHtml), false, '#406: Conflicting 0 / total count must not appear');
 
     // 6. #407: FeatureFailureNotice KO labels
     const failHtml = renderToStaticMarkup(

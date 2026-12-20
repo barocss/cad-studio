@@ -32,6 +32,16 @@ import type { DirHandle } from './handleStore';
 import { linkedRevisions, type Linked } from './linked';
 import { acceptSaveReceipt } from '../state/saveOwnership';
 import type { OpenIntentBridge, OpenScope } from '../state/openOwnership';
+import {
+  readVersionChatIndex,
+  readVersionChatSnapshot,
+  resolveVersionChatStatus,
+  writeVersionChatSnapshot,
+  type VersionChatCaptureInput,
+  type VersionChatIndexEntry,
+  type VersionChatRestoreMode,
+  type VersionChatRestoreReceipt,
+} from './versionChatContext';
 
 export interface ProjectView {
   store: ProjectStore | null;
@@ -41,6 +51,10 @@ export interface ProjectView {
   log: VersionLog | null;
   /** Autosaved work found for the open document, offered back. */
   offered: StudioDoc | null;
+  /** Per-version chat context persistence status index (#1128). */
+  chatContexts?: Readonly<Record<string, VersionChatIndexEntry>>;
+  /** User-selected chat behavior when restoring a version (#1128). */
+  chatRestoreMode?: VersionChatRestoreMode;
 }
 export interface ProjectCallbacks extends OpenIntentBridge {
   /** A document of the project opened (as Open opens a file): the App replaces its document. */
@@ -58,6 +72,12 @@ export interface ProjectCallbacks extends OpenIntentBridge {
   onOpenReady?(scope: OpenScope): void;
   /** Whether an opened file may take the document now (not while a part is edited in place): asked before the project points at it. */
   canOpen?(): boolean;
+  /** Snapshot the active AI chat context when creating a version (#1128). */
+  captureChatContext?(): VersionChatCaptureInput | null;
+  /** Surface an explicit warning when a version's document saved but its chat context sidecar failed (#1128). */
+  onChatContextSaveFailed?(versionLabel: string, reason: string): void;
+  /** Stage the resolved chat context snapshot alongside a restored version document (#1128). */
+  onStageVersionChatRestore?(restoredDoc: StudioDoc, receipt: VersionChatRestoreReceipt): void;
 }
 interface ProjectTags { part: string | null; partSha256?: string | null; sourceSHA256: string | null; log: string | null; logSha256?: string | null }
 export interface ProjectDocumentBinding {
@@ -67,7 +87,7 @@ export interface ProjectDocumentBinding {
   log: VersionLog | null;
 }
 interface OpenOwner { request: object; scope?: OpenScope; session?: object; store?: ProjectStore; path?: string | null }
-const EMPTY: ProjectView = { store: null, part: null, parts: [], log: null, offered: null };
+const EMPTY: ProjectView = { store: null, part: null, parts: [], log: null, offered: null, chatContexts: {}, chatRestoreMode: 'restore' };
 /** A file name as a project path: `<name>.bcad`. */
 export const partPathOf = (name: string) => /\.bcad$/i.test(name) ? name : `${name}.bcad`;
 const now = () => new Date().toISOString();
@@ -111,10 +131,10 @@ export function useProject(cb: ProjectCallbacks) {
       if (current()) set({ parts });
     };
     const loadLog = async (store: ProjectStore, part: string, current?: () => boolean) => {
-      const r = await readVersions(store, part);
+      const [r, chatIndex] = await Promise.all([readVersions(store, part), readVersionChatIndex(store, part)]);
       if (current && !current()) return;
-      if (r && 'error' in r) { call.current.onError('The versions could not be read', `${r.error} The document itself is unchanged.`); tags.current.log = null; tags.current.logSha256 = null; set({ log: null }); return; }
-      tags.current.log = r?.tag ?? null; tags.current.logSha256 = r?.sha256 ?? null; set({ log: r?.log ?? null });
+      if (r && 'error' in r) { call.current.onError('The versions could not be read', `${r.error} The document itself is unchanged.`); tags.current.log = null; tags.current.logSha256 = null; set({ log: null, chatContexts: {} }); return; }
+      tags.current.log = r?.tag ?? null; tags.current.logSha256 = r?.sha256 ?? null; set({ log: r?.log ?? null, chatContexts: chatIndex });
     };
     const use = async (store: ProjectStore | null, owner: OpenOwner) => {
       if (!store || !currentOpen(owner)) return;
@@ -383,10 +403,10 @@ export function useProject(cb: ProjectCallbacks) {
           }
           set({ part: path, offered: null });
           if (!part) {
-            const r = await readVersions(store, path);
+            const [r, chatIndex] = await Promise.all([readVersions(store, path), readVersionChatIndex(store, path)]);
             if (!currentSuccess()) return false;
-            if (r && 'error' in r) { call.current.onError('The versions could not be read', `${r.error} The document itself is unchanged.`); tags.current.log = null; tags.current.logSha256 = null; set({ log: null }); }
-            else { tags.current.log = r?.tag ?? null; tags.current.logSha256 = r?.sha256 ?? null; set({ log: r?.log ?? null }); }
+            if (r && 'error' in r) { call.current.onError('The versions could not be read', `${r.error} The document itself is unchanged.`); tags.current.log = null; tags.current.logSha256 = null; set({ log: null, chatContexts: {} }); }
+            else { tags.current.log = r?.tag ?? null; tags.current.logSha256 = r?.sha256 ?? null; set({ log: r?.log ?? null, chatContexts: chatIndex }); }
           }
           const parts = await partsOf(store);
           if (!currentSuccess()) return false;
@@ -532,18 +552,67 @@ export function useProject(cb: ProjectCallbacks) {
             return true;
           } catch { return false; }
         } : undefined, expectSha256);
-        if (kept) o.onSaved?.();
+        if (kept) {
+          const created = next.versions[next.versions.length - 1];
+          const capturedChat = call.current.captureChatContext?.() ?? {
+            messages: [],
+            turns: [],
+            attachments: [],
+          };
+          if (created) {
+            const savedChat = await writeVersionChatSnapshot(
+              store,
+              path,
+              created.id,
+              created.name,
+              capturedChat,
+              created.at ?? now(),
+              live.current.chatContexts,
+            );
+            if (currentVersion(owner)) {
+              set({ chatContexts: savedChat.index });
+              if (!savedChat.ok) {
+                call.current.onChatContextSaveFailed?.(created.name ?? created.id, savedChat.error);
+              }
+            }
+          }
+          o.onSaved?.();
+        }
         return kept;
       },
+      setChatRestoreMode(mode: VersionChatRestoreMode) {
+        set({ chatRestoreMode: mode });
+      },
       /** A version's document, to work on (history is not rewound: saving it makes a new version). */
-      async restore(id: string): Promise<StudioDoc | null> {
-        const request = ++restoring.current, owner = versionOwner(), { log, part } = live.current;
+      async restore(id: string, requestedChatMode?: VersionChatRestoreMode): Promise<StudioDoc | null> {
+        const request = ++restoring.current, owner = versionOwner(), { store, log, part } = live.current;
         if (!log) return null;
         const current = () => restoring.current === request && currentOpen(owner) && live.current.log === log;
         try {
           const doc = readVersion(log, id);
           await call.current.validateRestore?.(doc, current);
-          return current() ? doc : null;
+          if (!current()) return null;
+          const versionMeta = log.versions.find(v => v.id === id);
+          const versionLabel = versionMeta?.name ?? id;
+          const mode = requestedChatMode ?? live.current.chatRestoreMode ?? 'restore';
+          const savedStatus = resolveVersionChatStatus(id, live.current.chatContexts);
+          const snapshot =
+            store && part && (savedStatus === 'saved' || savedStatus === 'empty')
+              ? await readVersionChatSnapshot(store, part, id)
+              : null;
+          if (!current()) return null;
+          const effectiveStatus =
+            (savedStatus === 'saved' || savedStatus === 'empty') && !snapshot
+              ? 'legacy-missing'
+              : savedStatus;
+          call.current.onStageVersionChatRestore?.(doc, {
+            versionId: id,
+            versionLabel,
+            requestedMode: mode,
+            savedStatus: effectiveStatus,
+            snapshot,
+          });
+          return doc;
         } catch (e) {
           if (current()) fail(`Could not restore version ${log.versions.find(v => v.id === id)?.name ?? id} of ${part ?? 'this document'}`, e);
           return null;

@@ -472,6 +472,22 @@ export const CMD_HINT_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   turnbuckle: 'tooltip.turnbuckle',
   'jaw-coupling': 'tooltip.jawCoupling',
   'rod-end': 'tooltip.rodEnd',
+  text: 'tooltip.text',
+  'add-assembly-mate': 'tooltip.addAssemblyMate',
+  'open-verification-labs': 'tooltip.openVerificationLabs',
+  'workspace-open-drawing': 'tooltip.openDrawing',
+  'drawing-add-dimension': 'tooltip.drawingDimension',
+  'drawing-bom-table': 'tooltip.drawingBom',
+  'workspace-open-manufacture': 'tooltip.openManufacture',
+  'manufacture-toolpath': 'tooltip.manufactureToolpath',
+  'workspace-open-simulate': 'tooltip.openSimulate',
+  'simulate-static-stress': 'tooltip.simulateStaticStress',
+  'simulate-modal-analysis': 'tooltip.simulateModal',
+  'simulate-buckling-analysis': 'tooltip.simulateBuckling',
+  'workspace-open-render': 'tooltip.openRender',
+  'render-material-lighting': 'tooltip.renderMaterialLighting',
+  'workspace-open-assemble': 'tooltip.openAssemble',
+  'assembly-bom': 'tooltip.assemblyBom',
 });
 
 export function localizedRibbonLabel(c: Command, t: StudioTranslateFn): string {

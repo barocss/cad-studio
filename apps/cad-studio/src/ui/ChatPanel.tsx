@@ -157,6 +157,22 @@ export interface ChatPanelProps {
   onUndo?(): void;
   /** Open the Generative Variant Explorer overlay when user asks for alternatives or clicks the trigger (#937). */
   onExploreVariants?(prompt?: string): void;
+  /** Session-level version ↔ chat context synchronization & post-restore provenance bridge (#1128). */
+  versionChatSync?: {
+    readonly revision: number;
+    readonly messages: readonly import('../chat/transport').StudioMessage[];
+    readonly turns: readonly string[];
+    readonly provenance: import('../storage/versionChatContext').VersionChatRestoreProvenance | null;
+    onSync(state: {
+      readonly messages: readonly import('../chat/transport').StudioMessage[];
+      readonly turns: readonly string[];
+      readonly sessionId?: string;
+    }): void;
+    onReset(): void;
+    onSwitchRestoreChatMode(mode: import('../storage/versionChatContext').VersionChatRestoreMode): void;
+    onDismissProvenance(): void;
+    onConsumeFirstTurnProvenance(): void;
+  };
 }
 
 const brief = (input: unknown) => {
@@ -475,6 +491,58 @@ export function ChatPanel(props: ChatPanelProps) {
           </Button>
         )}
       </div>
+      {props.versionChatSync?.provenance && (
+        <div
+          role="status"
+          data-chat-version-provenance={props.versionChatSync.provenance.chatMode}
+          className="flex flex-wrap items-center justify-between gap-1.5 border-b border-primary/40 bg-primary/10 px-2.5 py-1.5 text-[11.5px]"
+        >
+          <span className="min-w-0 flex-1 text-foreground">
+            {props.versionChatSync.provenance.chatMode === 'restored-context'
+              ? t('versionChat.bannerRestored', { version: props.versionChatSync.provenance.versionLabel })
+              : props.versionChatSync.provenance.chatMode === 'branched-fresh'
+                ? t('versionChat.bannerBranched', { version: props.versionChatSync.provenance.versionLabel })
+                : t('versionChat.bannerLegacyEmpty', { version: props.versionChatSync.provenance.versionLabel })}
+          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            {props.versionChatSync.provenance.chatMode === 'restored-context' && (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                data-chat-version-switch="branch"
+                disabled={running}
+                onClick={() => props.versionChatSync?.onSwitchRestoreChatMode('branch')}
+              >
+                {t('versionChat.bannerSwitchToBranch')}
+              </Button>
+            )}
+            {props.versionChatSync.provenance.chatMode === 'branched-fresh' &&
+              props.versionChatSync.provenance.savedSnapshot && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  data-chat-version-switch="restore"
+                  disabled={running}
+                  onClick={() => props.versionChatSync?.onSwitchRestoreChatMode('restore')}
+                >
+                  {t('versionChat.bannerSwitchToSaved')}
+                </Button>
+              )}
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              data-chat-version-dismiss="true"
+              aria-label={t('versionChat.bannerDismiss')}
+              onClick={() => props.versionChatSync?.onDismissProvenance()}
+            >
+              ×
+            </Button>
+          </div>
+        </div>
+      )}
       {activeMode === 'instant' ? (
         <LocalParametricCopilotPane
           docParameters={props.browserSummary?.doc.parameters}
