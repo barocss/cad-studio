@@ -16,7 +16,8 @@ import {
   wouldReferenceCreateCycle,
 } from '../app/inlineDimensionHelper';
 import type { ScreenBox } from './sketchConstraintMarkLayout';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 type ArcMode = 'radius' | 'diameter';
 export type DimensionAxis = 'a' | 'h' | 'v';
@@ -49,6 +50,36 @@ interface Props {
 
 const PURE_NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
+/** Format initial numeric value for inline 2D sketch dimension inputs to at most 2 decimals (#1177). */
+export function formatInlineSketchDimInitialValue(value: number, initialExpr?: string | null): string {
+  if (initialExpr && initialExpr.trim().length > 0) return initialExpr;
+  if (!Number.isFinite(value)) return String(value);
+  const rounded = Math.round(value * 100) / 100;
+  return String(Object.is(rounded, -0) ? 0 : rounded);
+}
+
+/** Localize standard kernel `dimensionLabel(...)` strings (`Distance point 1 to point 3`, `Distance point 1, point 4`, `Angle edge 3 – edge 4`, etc.) (#1177). */
+export function localizeSketchDimensionLabel(rawLabel: string, locale: StudioLocale): string {
+  const trimmed = rawLabel.trim();
+  const distPts = /^Distance point (\d+)(?:\s+to\s+|,\s*|\s*[–-]\s*)point (\d+)$/i.exec(trimmed);
+  if (distPts) return studioT(locale, 'sketch.dim.label.distancePoints', { a: distPts[1], b: distPts[2] });
+  const hPts = /^Horizontal distance point (\d+)(?:\s+to\s+|,\s*|\s*[–-]\s*)point (\d+)$/i.exec(trimmed);
+  if (hPts) return studioT(locale, 'sketch.dim.label.horizontalPoints', { a: hPts[1], b: hPts[2] });
+  const vPts = /^Vertical distance point (\d+)(?:\s+to\s+|,\s*|\s*[–-]\s*)point (\d+)$/i.exec(trimmed);
+  if (vPts) return studioT(locale, 'sketch.dim.label.verticalPoints', { a: vPts[1], b: vPts[2] });
+  const angEdges = /^Angle edge (\d+)(?:\s+to\s+|,\s*|\s*[–-]\s*)edge (\d+)$/i.exec(trimmed);
+  if (angEdges) return studioT(locale, 'sketch.dim.label.angleEdges', { a: angEdges[1], b: angEdges[2] });
+  const lenEdge = /^Length of edge (\d+)$/i.exec(trimmed);
+  if (lenEdge) return studioT(locale, 'sketch.dim.label.lengthEdge', { edge: lenEdge[1] });
+  const radArc = /^Radius of arc (\d+)$/i.exec(trimmed);
+  if (radArc) return studioT(locale, 'sketch.dim.label.radiusArc', { edge: radArc[1] });
+  const diaArc = /^Diameter of arc (\d+)$/i.exec(trimmed);
+  if (diaArc) return studioT(locale, 'sketch.dim.label.diameterArc', { edge: diaArc[1] });
+  const diaCircle = /^Diameter of circle (\d+)$/i.exec(trimmed);
+  if (diaCircle) return studioT(locale, 'sketch.dim.label.diameterCircle', { circle: diaCircle[1] });
+  return rawLabel;
+}
+
 export function InlineSketchDimension({
   at,
   area,
@@ -68,7 +99,8 @@ export function InlineSketchDimension({
   onTabNext,
 }: Props) {
   const t = useStudioT();
-  const initialText = initialExpr && initialExpr.trim().length > 0 ? initialExpr : String(value);
+  const locale = useStudioLocale();
+  const initialText = formatInlineSketchDimInitialValue(value, initialExpr);
   const initialTextRef = useRef(initialText);
   const tabbingRef = useRef(false);
   const [entry, setEntry] = useState<{ mode: ArcMode; text: string }>({ mode: 'radius', text: initialText });
@@ -79,7 +111,8 @@ export function InlineSketchDimension({
   const textRef = useRef(entry.text);
   textRef.current = entry.text;
 
-  const inputLabel = entry.mode === 'diameter' ? label.replace(/^Radius/, 'Diameter').replace(/^반지름/, '지름') : label;
+  const localizedLabel = localizeSketchDimensionLabel(label, locale);
+  const inputLabel = entry.mode === 'diameter' ? localizedLabel.replace(/^Radius/, 'Diameter').replace(/반지름/, '지름') : localizedLabel;
   const { inputWidth, width, height, left, top } = inlineDimensionLayout(entry.text, arc, at, area);
   const allowZero = /^(Distance|Horizontal|Vertical|Center distance|거리|ΔX 거리|ΔY 거리)/i.test(label);
   const effectiveDoc = doc ?? {

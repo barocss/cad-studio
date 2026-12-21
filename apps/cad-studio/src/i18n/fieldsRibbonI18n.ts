@@ -94,6 +94,12 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   Start: '시작',
   End: '끝',
   Profile: '프로파일',
+  Sections: '단면',
+  Ruled: '직선 보간',
+  Guide: '가이드 곡선',
+  'Second guide': '두 번째 가이드 곡선',
+  'Guide (copied)': '가이드 곡선',
+  'Second guide (copied)': '두 번째 가이드 곡선',
   Target: '대상',
   Tool: '도구',
   Direction: '방향',
@@ -230,6 +236,7 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   'To face': '면까지',
   'Equal (45°)': '동일 거리 (45°)',
   'Two distances': '두 거리',
+  Ruled: '직선 보간',
   'Distance and angle': '거리 및 각도',
   'Neutral plane': '중립 평면',
   'Body end': '바디 끝단',
@@ -453,7 +460,9 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
       break;
     }
   }
-  return out.replace(/\b(\d+)\s+sections\b/i, '$1단면');
+  return out
+    .replace(/\bRuled\b/g, '직선 보간')
+    .replace(/\b(\d+)\s+sections\b/i, '$1단면');
 }
 
 export const HUD_FACE_LABEL_KO: Readonly<Record<string, string>> = Object.freeze({

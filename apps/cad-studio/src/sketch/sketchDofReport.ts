@@ -13,6 +13,7 @@ import { ellipseMatches } from '@barocss/cad-model/sketch/ellipse';
 
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { computeLargePolygonDecomposedDof } from './flipSafeDimension';
+import { isShapeFixed } from './sketch2dTransform';
 
 export type SketchDofStatus = 'fully-constrained' | 'under-constrained' | 'over-constrained';
 
@@ -224,80 +225,100 @@ export function buildSketchDofReport({
   if (!solved) {
     // Non-settled primitive shapes (rectangle / circle / slot) still expose clickable geometry bounds for framing.
     if (shape.kind === 'rectangle') {
-      const items: SketchDofItem[] = [
-        Object.freeze({
+      const fixed = isShapeFixed(shape);
+      const hasW = Boolean(shape.expressions?.width);
+      const hasH = Boolean(shape.expressions?.height);
+      const rectDof = Math.max(0, 4 - (fixed ? 2 : 0) - (hasW ? 1 : 0) - (hasH ? 1 : 0));
+      const items: SketchDofItem[] = [];
+      if (!fixed) {
+        items.push(Object.freeze({
           id: 'point:0',
           kind: 'point',
           label: 'Corner 1',
           detail: 'free position (X/Y)',
           pick: { kind: 'point', i: 0 } as SketchPick,
           bounds: sketchEntityZoomBounds(shape, { kind: 'point', i: 0 }) ?? undefined,
-        }),
-        Object.freeze({
+        }));
+      }
+      if (!hasW) {
+        items.push(Object.freeze({
           id: 'edge:0',
           kind: 'edge',
           label: 'Width edge',
           detail: 'set Width dimension',
           pick: { kind: 'edge', i: 0 } as SketchPick,
           bounds: sketchEntityZoomBounds(shape, { kind: 'edge', i: 0 }) ?? undefined,
-        }),
-        Object.freeze({
+        }));
+      }
+      if (!hasH) {
+        items.push(Object.freeze({
           id: 'edge:1',
           kind: 'edge',
           label: 'Height edge',
           detail: 'set Height dimension',
           pick: { kind: 'edge', i: 1 } as SketchPick,
           bounds: sketchEntityZoomBounds(shape, { kind: 'edge', i: 1 }) ?? undefined,
-        }),
-      ];
+        }));
+      }
       return Object.freeze({
-        status: 'under-constrained',
-        dof: 4,
+        status: rectDof === 0 ? 'fully-constrained' : 'under-constrained',
+        dof: rectDof,
         redundantCount: 0,
-        summaryLabel: 'Under-constrained · 4 DOF',
+        summaryLabel: rectDof === 0 ? 'Fully constrained' : `Under-constrained · ${rectDof} DOF`,
         items: Object.freeze(items),
         conflictIds: EMPTY_STRINGS,
       });
     }
     if (shape.kind === 'circle') {
       const locale = loadStudioLocale();
+      const fixed = isShapeFixed(shape);
+      const hasDiam = Boolean(shape.expressions?.diameter);
+      const circleDof = Math.max(0, 3 - (fixed ? 2 : 0) - (hasDiam ? 1 : 0));
       const bounds = sketchEntityZoomBounds(shape, { kind: 'circle', i: 0 }) ?? undefined;
       return Object.freeze({
-        status: 'under-constrained',
-        dof: 3,
+        status: circleDof === 0 ? 'fully-constrained' : 'under-constrained',
+        dof: circleDof,
         redundantCount: 0,
-        summaryLabel: 'Under-constrained · 3 DOF',
-        items: Object.freeze([
-          Object.freeze({
-            id: 'circle:0',
-            kind: 'circle',
-            label: studioT(locale, 'sketch.dof.circleLabel', { index: 1 }),
-            detail: studioT(locale, 'sketch.dof.circleDetail'),
-            pick: { kind: 'circle', i: 0 } as SketchPick,
-            bounds,
-          }),
-        ]),
+        summaryLabel: circleDof === 0 ? 'Fully constrained' : `Under-constrained · ${circleDof} DOF`,
+        items: circleDof === 0
+          ? EMPTY_ITEMS
+          : Object.freeze([
+              Object.freeze({
+                id: 'circle:0',
+                kind: 'circle',
+                label: studioT(locale, 'sketch.dof.circleLabel', { index: 1 }),
+                detail: studioT(locale, 'sketch.dof.circleDetail'),
+                pick: { kind: 'circle', i: 0 } as SketchPick,
+                bounds,
+              }),
+            ]),
         conflictIds: EMPTY_STRINGS,
       });
     }
     if (shape.kind === 'slot') {
       const locale = loadStudioLocale();
+      const fixed = isShapeFixed(shape);
+      const hasLen = Boolean(shape.expressions?.length);
+      const hasWidth = Boolean(shape.expressions?.width);
+      const slotDof = Math.max(0, 4 - (fixed ? 2 : 0) - (hasLen ? 1 : 0) - (hasWidth ? 1 : 0));
       const bounds = sketchEntityZoomBounds(shape, { kind: 'edge', i: 0 }) ?? undefined;
       return Object.freeze({
-        status: 'under-constrained',
-        dof: 4,
+        status: slotDof === 0 ? 'fully-constrained' : 'under-constrained',
+        dof: slotDof,
         redundantCount: 0,
-        summaryLabel: 'Under-constrained · 4 DOF',
-        items: Object.freeze([
-          Object.freeze({
-            id: 'edge:0',
-            kind: 'edge',
-            label: studioT(locale, 'sketch.dof.slotLabel'),
-            detail: studioT(locale, 'sketch.dof.slotDetail'),
-            pick: { kind: 'edge', i: 0 } as SketchPick,
-            bounds,
-          }),
-        ]),
+        summaryLabel: slotDof === 0 ? 'Fully constrained' : `Under-constrained · ${slotDof} DOF`,
+        items: slotDof === 0
+          ? EMPTY_ITEMS
+          : Object.freeze([
+              Object.freeze({
+                id: 'edge:0',
+                kind: 'edge',
+                label: studioT(locale, 'sketch.dof.slotLabel'),
+                detail: studioT(locale, 'sketch.dof.slotDetail'),
+                pick: { kind: 'edge', i: 0 } as SketchPick,
+                bounds,
+              }),
+            ]),
         conflictIds: EMPTY_STRINGS,
       });
     }

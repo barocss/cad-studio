@@ -127,6 +127,32 @@ export function awaitingSelectionGuidance(
   return null;
 }
 
+/**
+ * Decide whether the command HUD should display the neutral selection guidance prompt
+ * instead of a red FeatureFailureNotice (e.g., opening Fillet/Chamfer with 0 selected edges
+ * must show a neutral "Select edges" hint rather than a red "Invalid input" error, unless
+ * the user has entered an invalid numeric value such as radius <= 0) (#1177).
+ */
+export function shouldShowSelectionGuidanceOverError(params: {
+  readonly selectionGuidance: AwaitingSelectionGuidance | null;
+  readonly commandId: string;
+  readonly values: Readonly<Record<string, unknown>>;
+  readonly hasInlineRadiusError?: boolean;
+  readonly hasVisibleExprError?: boolean;
+  readonly domainBlocked?: boolean;
+}): boolean {
+  const { selectionGuidance, commandId, values, hasInlineRadiusError, hasVisibleExprError, domainBlocked } = params;
+  if (!selectionGuidance) return false;
+  if (hasInlineRadiusError || hasVisibleExprError || domainBlocked) return false;
+  if (commandId === 'fillet' || commandId === 'chamfer') {
+    const rawR = values.radius;
+    if (rawR !== undefined && rawR !== '' && Number(rawR) <= 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function awaitingSelectionHint(
   commandId: string,
   selection: Selection,

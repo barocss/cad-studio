@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { SketchShape } from '@barocss/cad-model/sketch';
 import { applyInstantPostDrawSize } from '../sketch/sketchUxV2';
 import { Button } from '@/components/ui/button';
@@ -39,6 +40,26 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
   const { onClearInstantSizing, inlineDim, setInlineDim, instantSizeDraft, setInstantSizeDraft, instantPrimaryRef, instantSecondaryRef, shapes, applyShapesUpdate, handleCommitInlineDim, inlineDimScreen } = props;
   const t = useStudioT();
   const isDriven = inlineDim ? isWrappedDrivenDraft(inlineDim.value) : false;
+  const inlineDimInputRef = useRef<HTMLInputElement | null>(null);
+  const inlineDimTargetKey = inlineDim
+    ? `${inlineDim.kind}:${inlineDim.kind === 'segment' || inlineDim.kind === 'arc-radius' ? inlineDim.segmentId : inlineDim.shapeIndex}`
+    : null;
+  useEffect(() => {
+    if (!inlineDimTargetKey) return;
+    const focusAndSelect = () => {
+      const el = inlineDimInputRef.current;
+      if (!el) return;
+      el.focus();
+      el.select();
+    };
+    focusAndSelect();
+    const rafId = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(focusAndSelect) : null;
+    return () => {
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+    };
+  }, [inlineDimTargetKey]);
   return (
     <>
       {inlineDim && inlineDimScreen && inlineDimScreen.every(Number.isFinite) && (
@@ -57,6 +78,7 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
               </span>
             )}
             <Input
+              ref={inlineDimInputRef}
               autoFocus
               value={inlineDim.value}
               aria-label={t('sketch.dim.inlineAriaLabel')}

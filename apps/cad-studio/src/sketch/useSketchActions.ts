@@ -28,7 +28,8 @@ import {
 import { sketchOffsetTarget, sketchOpenChainOffsetTarget } from '../app/sketchOffsetTarget';
 import type { Dim, SketchOffsetCornerStyle, SketchOffsetSide } from '@barocss/cad-model/doc';
 import { emptyDirect } from '../app/directGeometry';
-import { draftShapeOrder, sketchRegion, detachSketchLink, sketchCutInputs, sketchFinishInputs } from '../app/sketchControls';
+import { draftShapeOrder, sketchRegion, detachSketchLink, sketchCutInputs, sketchFinishInputs, switchToPickingTool } from '../app/sketchControls';
+import { restoreNativeSlotShape, restoreNativeSlotsOnReopen } from './restoreNativeSlots';
 import { emptySel } from '../app/studioConstants';
 import { useCallback, useRef, useState } from 'react';
 import { currentPocketSketch, resolveAssociativeSketch } from '@barocss/cad-model/engine';
@@ -620,7 +621,9 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     let reopened: ReturnType<typeof sketchShapes>;
     try { reopened = sketchShapes(node, sourceDoc.parameters); }
     catch (error) { setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotOpen'), hint: error instanceof Error ? error.message.replace(/^\[[A-Z_]+\] /, '') : String(error), detail: '' }); return; }
-    const { shape, done, positional } = reopened;
+    const { shape: rawShape, done: rawDone, positional } = reopened;
+    const shape = restoreNativeSlotShape(rawShape);
+    const done = rawDone ? restoreNativeSlotsOnReopen(rawDone) : rawDone;
     let plane: SketchPlane = node.plane ? { origin: [...node.plane.origin], normal: [...node.plane.normal], xAxis: [...node.plane.xAxis] } : xyPlane();
     let constructionAnchor: SketchAnchor | undefined;
     if (node.planeRef !== undefined) {
@@ -663,7 +666,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       ? { kind: 'face' as const, offset: 0, face: { plane, base: node.on, outline: reopenedOutline } }
       : undefined);
     const anchor = constructionAnchor ?? faceAnchor;
-    const draft = startPicking({ plane, tool: 'select', shape, done, base: floor?.face.base ?? (node.association ? node.on ?? node.association.source : null), ...(anchor ? { anchor } : {}), editNode: index, ...(reopened.band ? { band: reopened.band } : {}), ...(reopened.offsets ? { offsets: reopened.offsets } : {}), ...(reopened.offsetSeq !== undefined ? { offsetSeq: reopened.offsetSeq } : {}), ...(shape?.ids?.length ? { mainIds: shape.ids } : {}), ...(node.association ? { association: node.association } : {}), ...(positional ? { positional } : {}) }, 'select');
+    const draft = switchToPickingTool({ plane, tool: 'select', shape, done, base: floor?.face.base ?? (node.association ? node.on ?? node.association.source : null), ...(anchor ? { anchor } : {}), editNode: index, ...(reopened.band ? { band: reopened.band } : {}), ...(reopened.offsets ? { offsets: reopened.offsets } : {}), ...(reopened.offsetSeq !== undefined ? { offsetSeq: reopened.offsetSeq } : {}), ...(shape?.ids?.length ? { mainIds: shape.ids } : {}), ...(node.association ? { association: node.association } : {}), ...(positional ? { positional } : {}) }, 'select');
     reopenedDraft.current = { doc: sourceDoc, source: stored, draft, recoveredLengths: new WeakSet() };
     setSketch(draft);
     const shouldEnterPathEdit = opts?.enterPathEdit ?? isSweepPathSketch(sourceDoc, index);

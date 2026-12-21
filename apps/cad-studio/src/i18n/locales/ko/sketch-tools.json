@@ -466,5 +466,16 @@
   "sketch.vn.healDelTip": "정점 삭제 후 인접 선분 자동 연결 (⇧⌫)",
   "sketch.vn.bendArcTip": "선분을 원호로 굽히기 (⌘+드래그)",
   "sketch.vn.bezierTip": "선분을 3차 베지어 곡선으로 굽히기 (⌥+⌘+드래그)",
-  "sketch.vn.splitEdgeTip": "선택한 선분 중앙에 정점 추가"
+  "sketch.vn.splitEdgeTip": "선택한 선분 중앙에 정점 추가",
+  "sketch.constraint.alignedSummary": "{name} 정렬됨 (지오메트리 맞춤)",
+  "sketch.constraint.fixedPosition": "위치 고정됨",
+  "sketch.constraint.removeFixed": "고정 구속 해제",
+  "sketch.dim.label.distancePoints": "점 {a}–점 {b} 거리",
+  "sketch.dim.label.horizontalPoints": "점 {a}–점 {b} 수평 거리",
+  "sketch.dim.label.verticalPoints": "점 {a}–점 {b} 수직 거리",
+  "sketch.dim.label.angleEdges": "모서리 {a}–모서리 {b} 각도",
+  "sketch.dim.label.lengthEdge": "모서리 {edge} 길이",
+  "sketch.dim.label.radiusArc": "원호 {edge} 반지름",
+  "sketch.dim.label.diameterArc": "원호 {edge} 지름",
+  "sketch.dim.label.diameterCircle": "원 {circle} 지름"
 }

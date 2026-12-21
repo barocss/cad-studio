@@ -4,7 +4,7 @@ import { slotEndpoint } from '../sketch/slotEndpoint';
 import { canEditOpenPolylineTerminalDraft, openPolylineTerminalLength } from '../sketch/openPolylineTerminalLength';
 import { canEditOpenLineLength, openLineLength } from '../sketch/openLineLength';
 import { slotWidth } from '../sketch/slotWidth';
-import { applyUnifiedConstructionToggle, isConstructionActiveForSelection } from '../sketch/sketch2dTransform';
+import { applyUnifiedConstructionToggle, isConstructionActiveForSelection, isShapeFixed, setShapeFixed } from '../sketch/sketch2dTransform';
 import { slotCentre } from '../sketch/slotCentre';
 import { countPickedSketchEdges, type SketchEdgeExtrudeKind } from '../sketch/sketchEdgeExtrude';
 import { VertexPlaneSummary } from './VertexPlaneSummary';
@@ -1271,8 +1271,28 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
       )}
       {s?.kind === 'polygon' && s.ellipse && ell && <EllipseSection s={s} def={s.ellipse} onShape={onShape} onError={setSplineError} />}
       {s?.kind === 'polygon' && s.spline && sketch.tool !== 'spline' && !s.pending && splineMatches(s) && <SplineSection s={s} def={s.spline} onShape={onShape} onFitShape={next => { if (canRecordOpenSplineFitPointDraft(sketch) && isOpenSplineFitPointChange(s, next)) onShape(next, undefined, { kind: 'open-spline-fit-point', source: s, doc: constraintDocument }); else onShape(next); }} onError={setSplineError} />}
-      {constraints.length > 0 && <>
-        <div className="card-title mt-2.5">{t('sketch.constraints.title')} · {constraints.length}</div>
+      {(constraints.length > 0 || (s && isShapeFixed(s))) && <>
+        <div className="card-title mt-2.5">{t('sketch.constraints.title')} · {constraints.length + (s && isShapeFixed(s) ? 1 : 0)}</div>
+        {s && isShapeFixed(s) && (
+          <div className="kv items-center" data-sketch-fixed-constraint-row="true">
+            <span>{t('sketch.constraint.fix')}</span>
+            <span className="inline-flex items-center gap-1.5">
+              <b>{t('sketch.constraint.fixedPosition')}</b>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="h-5 w-5 p-0 text-muted-foreground hover:text-destructive"
+                aria-label={t('sketch.constraint.removeFixed')}
+                title={t('sketch.constraint.removeFixed')}
+                data-sketch-remove-fixed="true"
+                onClick={() => onShape(setShapeFixed(s, false))}
+              >
+                ×
+              </Button>
+            </span>
+          </div>
+        )}
         {constraints.map((c, i) => {
           const key = SKETCH_CONSTRAINT_LABEL_KEYS[c.label];
           return <div className="kv" key={i}>{key ? t(key) : c.label}<b>{c.detail}</b></div>;
