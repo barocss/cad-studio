@@ -640,6 +640,7 @@
   "selectMenu.filter.all": "전체",
   "selectMenu.filter.faces": "면",
   "selectMenu.filter.edges": "모서리",
+  "selectMenu.filter.vertices": "꼭짓점",
   "selectMenu.filter.bodies": "바디",
   "selectMenu.sharpEdges": "날카로운 모서리",
   "selectMenu.angleGt": "각도 >",

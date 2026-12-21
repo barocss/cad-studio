@@ -36,7 +36,12 @@ import {
 } from '../assembly/useSolvedAssemblyState';
 import type { SdkClashWorkerReply, SdkClashWorkerRequest } from '../assembly/sdkClash.worker';
 import { downloadBytes } from './files';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import {
+  evaluateResultFreshnessUi,
+  stampStudioInterferenceResult,
+  type FreshnessStampedResult,
+} from '../app/resultFreshnessUi';
 import { filterDistinctActiveInterferencePairs, summarizeDistinctInterferencePairs } from '../assembly/interferencePairs';
 import { evaluateSampleHomePose } from '../assembly/interferenceTriage';
 import { resolveMechanismSolverDisplay } from '../robotics/solverStatusDisplay';
@@ -65,6 +70,7 @@ export function AssemblySdkInspectorSection({
   onSelectBodies,
   onSelectInstance,
 }: AssemblySdkInspectorSectionProps) {
+  const locale = useStudioLocale();
   const t = useStudioT();
   const [bomMode, setBomMode] = useState<AssemblyBomMode>('flat');
   const [localExplodePct, setLocalExplodePct] = useState<number>(0);
@@ -139,7 +145,8 @@ export function AssemblySdkInspectorSection({
     readonly matricesRef: Readonly<Record<string, Matrix4>> | null;
     readonly inferPressFit: boolean;
     readonly result: StudioSdkAssemblyClashEvaluation | null;
-  }>({ docRef: null, matricesRef: null, inferPressFit: true, result: null });
+    readonly stampedResult: FreshnessStampedResult | null;
+  }>({ docRef: null, matricesRef: null, inferPressFit: true, result: null, stampedResult: null });
 
   useEffect(() => {
     if (typeof Worker === 'undefined' || !baseFastReport) return;
@@ -149,14 +156,18 @@ export function AssemblySdkInspectorSection({
       { type: 'module', name: 'sdkClash' },
     );
     const reqId = 1;
+    const stampFor = (res: StudioSdkAssemblyClashEvaluation) =>
+      stampStudioInterferenceResult(doc, res.interference, workerWorldMatrices);
     const watchdog = globalThis.setTimeout(() => {
       if (cancelled) return;
       cancelled = true;
+      const fallback = { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE };
       setAsyncClash({
         docRef: doc,
         matricesRef: workerWorldMatrices,
         inferPressFit,
-        result: { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE },
+        result: fallback,
+        stampedResult: stampFor(fallback),
       });
       worker.terminate();
     }, 8000);
@@ -164,18 +175,22 @@ export function AssemblySdkInspectorSection({
       if (cancelled || event.data.id !== reqId) return;
       globalThis.clearTimeout(watchdog);
       if ('error' in event.data) {
+        const fallback = { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE };
         setAsyncClash({
           docRef: doc,
           matricesRef: workerWorldMatrices,
           inferPressFit,
-          result: { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE },
+          result: fallback,
+          stampedResult: stampFor(fallback),
         });
       } else {
+        const okRes = { interference: event.data.interference, clearance: event.data.clearance };
         setAsyncClash({
           docRef: doc,
           matricesRef: workerWorldMatrices,
           inferPressFit,
-          result: { interference: event.data.interference, clearance: event.data.clearance },
+          result: okRes,
+          stampedResult: stampFor(okRes),
         });
       }
       worker.terminate();
@@ -183,11 +198,13 @@ export function AssemblySdkInspectorSection({
     worker.onerror = () => {
       if (cancelled) return;
       globalThis.clearTimeout(watchdog);
+      const fallback = { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE };
       setAsyncClash({
         docRef: doc,
         matricesRef: workerWorldMatrices,
         inferPressFit,
-        result: { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE },
+        result: fallback,
+        stampedResult: stampFor(fallback),
       });
       worker.terminate();
     };
@@ -207,12 +224,19 @@ export function AssemblySdkInspectorSection({
     };
   }, [doc, workerWorldMatrices, inferPressFit, baseFastReport]);
 
+  const sdkClashFreshness = !ssrFallbackClash && asyncClash.stampedResult
+    ? evaluateResultFreshnessUi(
+        asyncClash.stampedResult,
+        doc,
+        'freshness.interferenceStaleBanner',
+        locale,
+        workerWorldMatrices,
+      )
+    : null;
+
   const activeClash: StudioSdkAssemblyClashEvaluation =
     ssrFallbackClash
-    ?? (asyncClash.docRef === doc
-      && asyncClash.matricesRef === workerWorldMatrices
-      && asyncClash.inferPressFit === inferPressFit
-      && asyncClash.result
+    ?? (asyncClash.result
       ? asyncClash.result
       : { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE });
 
@@ -393,7 +417,16 @@ export function AssemblySdkInspectorSection({
         />
       </label>
 
-      {/* Exact B-Rep Interference & Contact Pairs (#29179) */}
+      {/* Exact B-Rep Interference & Contact Pairs (#29179, barocss/cad#4970) */}
+      {sdkClashFreshness?.status === 'stale' && (
+        <div
+          role="status"
+          data-sdk-clash-freshness="stale"
+          className="mt-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10.5px] text-amber-300"
+        >
+          <span className="font-mono font-semibold">{sdkClashFreshness.badgeText}</span> — {sdkClashFreshness.bannerText}
+        </div>
+      )}
       {activePairs.length > 0 && (
         <div className="mt-1.5 flex flex-col gap-1" data-sdk-clash-list="true">
           <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">

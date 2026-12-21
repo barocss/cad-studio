@@ -1478,6 +1478,9 @@
 .studio.ia-3panel .dock > .dock-scroll {
   flex: 0 1 auto !important;
   max-height: calc(100vh - 254px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain;
 }
 
 .studio.ia-3panel .dock > .dock-scroll > .dock-body,

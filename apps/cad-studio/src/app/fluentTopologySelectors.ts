@@ -13,6 +13,8 @@ import { selectEdges, selectFaces } from '@barocss/cad/api';
 import type { Command, Ctx, Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { snapshotOf, type BodyResult } from '@barocss/cad-model/engine';
+import type { PickFilter } from './useStudioPreferences';
+import { t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
 
 export type FluentSelectorKind =
   | 'select-convex-edges'
@@ -246,4 +248,89 @@ export function createFluentSelectorPaletteCommands(): readonly Command[] {
     handles: () => [],
     build: (ctx: Ctx) => ctx.doc,
   }));
+}
+
+export type SelectionFilterCommandId =
+  | 'select-filter-all'
+  | 'select-filter-faces'
+  | 'select-filter-edges'
+  | 'select-filter-vertices'
+  | 'select-filter-bodies';
+
+const SELECTION_FILTER_PALETTE_SPECS: readonly {
+  readonly id: SelectionFilterCommandId;
+  readonly filter: PickFilter;
+  readonly labelKey: StudioMessageKey;
+  readonly filterNameKey: StudioMessageKey;
+  readonly icon: string;
+  readonly keywords: string;
+}[] = Object.freeze([
+  {
+    id: 'select-filter-all',
+    filter: 'all',
+    labelKey: 'selectFilter.palette.all',
+    filterNameKey: 'selectMenu.filter.all',
+    icon: 'ads_click',
+    keywords: 'selection filter pick all 전체 선택 필터 모두',
+  },
+  {
+    id: 'select-filter-faces',
+    filter: 'face',
+    labelKey: 'selectFilter.palette.faces',
+    filterNameKey: 'selectMenu.filter.faces',
+    icon: 'ads_click',
+    keywords: 'selection filter pick faces only 면 선택 필터 서피스',
+  },
+  {
+    id: 'select-filter-edges',
+    filter: 'edge',
+    labelKey: 'selectFilter.palette.edges',
+    filterNameKey: 'selectMenu.filter.edges',
+    icon: 'cad-edge',
+    keywords: 'selection filter pick edges only 모서리 선택 필터 엣지 선',
+  },
+  {
+    id: 'select-filter-vertices',
+    filter: 'vertex',
+    labelKey: 'selectFilter.palette.vertices',
+    filterNameKey: 'selectMenu.filter.vertices',
+    icon: 'ads_click',
+    keywords: 'selection filter pick vertices vertex corners points 꼭짓점 정점 코너 점 선택 필터',
+  },
+  {
+    id: 'select-filter-bodies',
+    filter: 'body',
+    labelKey: 'selectFilter.palette.bodies',
+    filterNameKey: 'selectMenu.filter.bodies',
+    icon: 'ads_click',
+    keywords: 'selection filter pick bodies only 바디 솔리드 선택 필터',
+  },
+]);
+
+export function selectionFilterForCommandId(id: string): PickFilter | null {
+  const found = SELECTION_FILTER_PALETTE_SPECS.find(s => s.id === id);
+  return found ? found.filter : null;
+}
+
+export function createSelectionFilterPaletteCommands(locale: StudioLocale = 'en'): readonly Command[] {
+  return SELECTION_FILTER_PALETTE_SPECS.map(spec => {
+    const label = studioT(locale, spec.labelKey);
+    const filterName = studioT(locale, spec.filterNameKey);
+    const hint = spec.filter === 'vertex'
+      ? studioT(locale, 'selectFilter.switchedVerticesHint')
+      : studioT(locale, 'selectFilter.switchedGenericHint', { filter: filterName });
+    return {
+      id: spec.id,
+      label,
+      icon: spec.icon,
+      hint,
+      group: 'modify' as const,
+      keywords: `${spec.keywords} ${studioT('en', spec.labelKey)} ${studioT('ko', spec.labelKey)}`,
+      available: () => ({ ok: true as const }),
+      fields: () => [],
+      defaults: () => ({}),
+      handles: () => [],
+      build: (ctx: Ctx) => ctx.doc,
+    };
+  });
 }

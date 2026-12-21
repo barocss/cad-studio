@@ -177,6 +177,8 @@ import { withPrintPreviewSettings, type PrintPreviewPatch } from '../../viewport
 import { sceneSelection } from '../../viewport/sceneSelection';
 import { sewPreviewDirect } from '../../viewport/sewPreviewDirect';
 import { useAnalysisMaps } from '../../viewport/useAnalysisMaps';
+import { inputFreshnessOf } from '@barocss/cad-model/app';
+import { stampStudioFeaResult } from '../resultFreshnessUi';
 import type { StudioSimulationOutcome } from '../../viewport/simulationFea';
 import type { buildDigitalTwinReplaySession } from '../../viewport/simulationDigitalTwin';
 import type { ScalarMap } from '../../viewport/scalarMaps';
@@ -3287,21 +3289,32 @@ export function useStudioSessionController() {
   const [twinReplayIndex, setTwinReplayIndex] = useState(12);
   useEffect(() => {
     setSimulationOutcome(null);
-  }, [docGeneration, evaluated]);
+  }, [docGeneration]);
   const commitSimulationStudy = useCallback((nextStudy: SimulationStudyDoc) => {
     const current = docNow.current;
     commit({ ...current, simulation: nextStudy });
   }, [commit, docNow]);
   const runSimulationSolve = useCallback((studyOverride?: SimulationStudyDoc) => {
-    const study = studyOverride ?? docNow.current.simulation;
+    const currentDoc = docNow.current;
+    const study = studyOverride ?? currentDoc.simulation;
     if (!study) {
       setSimulationOutcome({ ok: false, message: 'Configure at least one Fixed Support and Force Load first.' });
       return;
     }
+    const solvedDoc = studyOverride ? { ...currentDoc, simulation: studyOverride } : currentDoc;
     void import('../../viewport/simulationFea').then(({ solveStudioSimulation }) => {
       const result = solveStudioSimulation(shownBodies, study);
-      setSimulationOutcome(result);
-      if (result.ok) setSimulationOverlayEnabled(true);
+      if (result.ok) {
+        const stampedResult = stampStudioFeaResult(solvedDoc, {
+          passesTargetSf: result.passesTargetSf,
+          maxVonMisesMPa: result.fea.maxVonMisesMPa,
+          minSafetyFactor: result.fea.minSafetyFactor,
+        });
+        setSimulationOutcome({ ...result, stampedResult });
+        setSimulationOverlayEnabled(true);
+      } else {
+        setSimulationOutcome(result);
+      }
     });
   }, [docNow, shownBodies]);
   const clearSimulationResults = useCallback(() => {
@@ -3334,7 +3347,10 @@ export function useStudioSessionController() {
     };
   }, [workspace, simulationMode, shownBodies, doc.simulation?.telemetryBindings, simulationOverlayEnabled, twinReplayIndex]);
 
-  const feaMapActive = workspace === 'Simulate' && simulationMode === 'fea' && simulationOverlayEnabled && !!simulationOutcome?.ok && !rendering && !drawing && !sketch;
+  const feaOutcomeFresh = simulationOutcome?.ok && simulationOutcome.stampedResult
+    ? inputFreshnessOf(simulationOutcome.stampedResult, doc).state === 'current'
+    : true;
+  const feaMapActive = workspace === 'Simulate' && simulationMode === 'fea' && simulationOverlayEnabled && !!simulationOutcome?.ok && feaOutcomeFresh && !rendering && !drawing && !sketch;
   const twinMapActive = workspace === 'Simulate' && simulationMode === 'twin' && simulationOverlayEnabled && !!digitalTwinScalarMaps?.length && !rendering && !drawing && !sketch;
   const simulationMapActive = feaMapActive || twinMapActive;
   const scalarMaps = twinMapActive && digitalTwinScalarMaps
@@ -4044,7 +4060,7 @@ export function useStudioSessionController() {
     viewportDirect.some(item => item.id === directCurveId && item.kind === 'curve');
   const directCurvature = useDirectCurveCurvature(docGeneration, directCurveId, directCurveVisible, doc.direct, D?.measureDirectCurveCurvature);
 
-  const { clearanceReason, clearanceDisplay, clearanceLabels } = useClearancePreview({
+  const { clearanceReason, clearanceDisplay, clearanceLabels, clearanceDoc, clearanceMotions, clearanceStampedResult } = useClearancePreview({
     model: { doc, bodies, marker, fresh, instanceBodies, instanceSources }, editing: { rendering, drawing, sketch, active, previewBodies, ghost, assembly, cageEd, skel },
     display: { viewAnalysis, scalarMaps, mouldShown, directShown, section, instancePreview },
     pose: { instancePoseMap, instDrag, dragTransforms, animatedOffsets, shownBodies, instancesPlaced }, settings: { clearanceEnabled, clearanceNear, isolatedInstances },
@@ -6100,7 +6116,7 @@ export function useStudioSessionController() {
     modelDims, editingModelDim, openModelDim, commitModelDim, cancelModelDim,
     gizmo, handles, dragTransforms,
     meshAssembly, viewportInstances, viewportPlacements, distanceMatePreview, placedPreviewEnabled,
-    clearanceReason, clearanceDisplay, clearanceLabels,
+    clearanceReason, clearanceDisplay, clearanceLabels, clearanceDoc, clearanceMotions, clearanceStampedResult,
     printEnabled, printing, printOptions, printReason, printWarnings, printScopeHint, printState, printDisplay,
     applyPrintFace, applyPrintFaceSelection, resetBodyPrintFace, printFaceControls, printPlacement, printPrinterControls, customPrinters,
     camEnabled, camReason, camState, camDisplay, patchCam,

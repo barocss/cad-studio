@@ -26,10 +26,12 @@ import { resolveConstraintAxisLocks } from '../fea/boundaryConditionSpecs';
 import type { MeshRefinementTier } from '../fea/meshConvergenceHint';
 import type { FeaNodeSample } from '../fea/resultProbe';
 import type { AnalysisTriangleMesh } from './thicknessAnalysis';
+import type { FreshnessStampedResult } from '../app/resultFreshnessUi';
 
 export interface StudioSimulationResult {
   readonly ok: true;
   readonly bodyKey: string;
+  readonly stampedResult?: FreshnessStampedResult;
   readonly material: FeaMaterialSpec;
   readonly elementCount: number;
   readonly nodeCount: number;

@@ -1,5 +1,4 @@
 import {
-  emitGCode,
   generateSurfaceLaceToolpath3D,
   simulateCutZMap,
   validateCamToolpathClearance,
@@ -8,6 +7,8 @@ import {
   type CamToolKind,
   type CamToolpath,
 } from '@barocss/cad-cae/cam';
+import type { CamGCodeReleaseArtifact } from '@barocss/cad-cae';
+import { emitStudioGatedGCode } from '../cam/studioGcodeReleaseGate';
 
 export type SurfaceLacePresetId =
   | 'mold-dome-cavity'
@@ -83,6 +84,9 @@ export interface SurfaceLaceEvalResult {
   readonly gcodeLines: number;
   readonly gcodePreview: string;
   readonly gcodeFull: string;
+  readonly previewArtifact: CamGCodeReleaseArtifact | null;
+  readonly buildReleaseArtifact: () => CamGCodeReleaseArtifact;
+  readonly buildBypassArtifact: (bypass: { reason: string; actor?: string }) => CamGCodeReleaseArtifact;
 }
 
 function surfaceHeight(presetId: SurfaceLacePresetId, x: number, y: number): number {
@@ -207,11 +211,35 @@ export function evaluateSurfaceLaceZMap(
       flagDiagonalRapidDescent: true,
     });
 
-    const gcodeFull = emitGCode([toolpath], {
+    const previewArtifact = emitStudioGatedGCode({
+      toolpaths: [toolpath],
       dialect: 'fanuc',
       programName: 'O3209',
+      mode: 'preview',
     });
+    const gcodeFull = previewArtifact.gcode;
     const lines = gcodeFull.split('\n');
+    const buildReleaseArtifact = () =>
+      emitStudioGatedGCode({
+        toolpaths: [toolpath],
+        dialect: 'fanuc',
+        programName: 'O3209',
+        mode: 'release',
+        verification: {
+          simulationResults: [sim],
+          clearanceResults: [clearance],
+          replay: { clearanceMarginMM: 0.25 },
+          autoReplay: true,
+        },
+      });
+    const buildBypassArtifact = (bypass: { reason: string; actor?: string }) =>
+      emitStudioGatedGCode({
+        toolpaths: [toolpath],
+        dialect: 'fanuc',
+        programName: 'O3209',
+        mode: 'release',
+        bypass,
+      });
     const zMapSvg = renderZMapSvg(
       sim,
       preset.stockTopZMM,
@@ -229,6 +257,9 @@ export function evaluateSurfaceLaceZMap(
       gcodeLines: lines.length,
       gcodePreview: lines.slice(0, 12).join('\n'),
       gcodeFull,
+      previewArtifact,
+      buildReleaseArtifact,
+      buildBypassArtifact,
     };
   } catch (err) {
     return {
@@ -241,6 +272,9 @@ export function evaluateSurfaceLaceZMap(
       gcodeLines: 0,
       gcodePreview: '',
       gcodeFull: '',
+      previewArtifact: null,
+      buildReleaseArtifact: () => emitStudioGatedGCode({ toolpaths: [], dialect: 'fanuc', programName: 'O3209', mode: 'release' }),
+      buildBypassArtifact: bypass => emitStudioGatedGCode({ toolpaths: [], dialect: 'fanuc', programName: 'O3209', mode: 'release', bypass }),
     };
   }
 }

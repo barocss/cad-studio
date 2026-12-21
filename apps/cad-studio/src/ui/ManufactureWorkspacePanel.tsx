@@ -32,6 +32,7 @@ import {
   type ManufactureCostQuoteState,
 } from './ManufactureCostDfmPanel';
 import { ManufactureCamAdvancedPanel } from './ManufactureCamAdvancedPanel';
+import { CamToolpath25dSection } from './CamToolpath25dSection';
 import { FrameStandardCatalogSection } from './FrameStandardCatalogSection';
 import { VCarvePlannerCard } from './VCarvePlannerCard';
 
@@ -499,6 +500,9 @@ export function ManufactureWorkspacePanel({
             <span className="muted">Display simulation only</span>
           </div>
           <CamPanel {...cam} />
+          <div className="mt-2">
+            <CamToolpath25dSection doc={doc} />
+          </div>
           <VCarvePlannerCard doc={doc} />
           <div className="mt-2.5 flex flex-col gap-2">
             <Button

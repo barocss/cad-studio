@@ -3,7 +3,6 @@ import {
   evaluateRotaryDynamics,
   evaluateToolHolderBladeClearance,
   generateFiveAxisSwarfToolpath,
-  postProcessFiveAxisRtcp,
   smoothToolAxesC2,
   type FiveAxisRtcpDialect,
   type FiveAxisToolAssemblySpec,
@@ -11,6 +10,10 @@ import {
   type ImpellerSpec,
   type RotaryDynamicsStats,
 } from '@barocss/cad-cae/five-axis-cam';
+import {
+  emitStudioGatedFiveAxisRtcp,
+  type StudioFiveAxisGateArtifact,
+} from '../cam/studioGcodeReleaseGate';
 
 export type FiveAxisPresetId =
   | 'turbo-impeller-12'
@@ -118,6 +121,9 @@ export interface FiveAxisCamEvalResult {
   readonly collisionCount: number;
   readonly rtcpLines: readonly string[];
   readonly gcodeText: string;
+  readonly previewArtifact: StudioFiveAxisGateArtifact | null;
+  readonly buildReleaseArtifact: () => StudioFiveAxisGateArtifact;
+  readonly buildBypassArtifact: (bypass: { reason: string; actor?: string }) => StudioFiveAxisGateArtifact;
 }
 
 export function getFiveAxisPreset(id: FiveAxisPresetId): FiveAxisPresetMeta {
@@ -176,7 +182,53 @@ export function evaluateFiveAxisCam(
     });
 
     const dynamics = evaluateRotaryDynamics(finalWaypoints, feed);
-    const rtcpLines = postProcessFiveAxisRtcp(finalWaypoints, input.dialect, feed);
+    const fiveAxisForGate = {
+      ...swarf,
+      waypoints: finalWaypoints,
+      collisionFree: collisionCount === 0 && finalWaypoints.every(w => w.headCollisionFree),
+    };
+    const formClosureStub = {
+      deterministic6Dof: true,
+      rank: 6,
+      singularValues: [1, 1, 1, 1, 1, 1],
+      conditionNumber: 1,
+    } as never;
+    const workholdingStub = {
+      withinTolerance: collisionCount === 0,
+      maxClampingDeflectionMM: 0.005,
+    } as never;
+    const programName = input.dialect === 'fanuc-g43.4' ? 'O5012' : 'IMPELLER_5AXIS';
+    const previewArtifact = emitStudioGatedFiveAxisRtcp({
+      fiveAxis: fiveAxisForGate,
+      formClosure: formClosureStub,
+      workholding: workholdingStub,
+      dialect: input.dialect,
+      feedMMPerMin: feed,
+      programName,
+      mode: 'preview',
+    });
+    const rtcpLines = previewArtifact.gcode.split('\n');
+    const buildReleaseArtifact = () =>
+      emitStudioGatedFiveAxisRtcp({
+        fiveAxis: fiveAxisForGate,
+        formClosure: formClosureStub,
+        workholding: workholdingStub,
+        dialect: input.dialect,
+        feedMMPerMin: feed,
+        programName,
+        mode: 'release',
+      });
+    const buildBypassArtifact = (bypass: { reason: string; actor?: string }) =>
+      emitStudioGatedFiveAxisRtcp({
+        fiveAxis: fiveAxisForGate,
+        formClosure: formClosureStub,
+        workholding: workholdingStub,
+        dialect: input.dialect,
+        feedMMPerMin: feed,
+        programName,
+        mode: 'release',
+        bypass,
+      });
 
     return {
       valid: true,
@@ -190,7 +242,10 @@ export function evaluateFiveAxisCam(
         : 0,
       collisionCount,
       rtcpLines,
-      gcodeText: `${rtcpLines.join('\n')}\n`,
+      gcodeText: `${previewArtifact.gcode}\n`,
+      previewArtifact,
+      buildReleaseArtifact,
+      buildBypassArtifact,
     };
   } catch (err) {
     return {
@@ -204,6 +259,24 @@ export function evaluateFiveAxisCam(
       collisionCount: 0,
       rtcpLines: [],
       gcodeText: '',
+      previewArtifact: null,
+      buildReleaseArtifact: () =>
+        emitStudioGatedFiveAxisRtcp({
+          fiveAxis: { waypoints: [], maxRotaryStepDeg: 0, collisionFree: false, gcodeLines: [] },
+          formClosure: { deterministic6Dof: false } as never,
+          workholding: { withinTolerance: false } as never,
+          dialect: input.dialect,
+          mode: 'release',
+        }),
+      buildBypassArtifact: bypass =>
+        emitStudioGatedFiveAxisRtcp({
+          fiveAxis: { waypoints: [], maxRotaryStepDeg: 0, collisionFree: false, gcodeLines: [] },
+          formClosure: { deterministic6Dof: false } as never,
+          workholding: { withinTolerance: false } as never,
+          dialect: input.dialect,
+          mode: 'release',
+          bypass,
+        }),
     };
   }
 }

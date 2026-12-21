@@ -32,6 +32,7 @@ const PICK_FILTER_CHOICES: readonly { value: PickFilter; labelKey: StudioI18nKey
   { value: 'all', labelKey: 'selectMenu.filter.all' },
   { value: 'face', labelKey: 'selectMenu.filter.faces' },
   { value: 'edge', labelKey: 'selectMenu.filter.edges' },
+  { value: 'vertex', labelKey: 'selectMenu.filter.vertices' },
   { value: 'body', labelKey: 'selectMenu.filter.bodies' },
 ];
 

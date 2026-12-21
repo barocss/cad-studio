@@ -29,6 +29,7 @@ import {
 import { measureAxesBasis } from '../app/measureProvenance';
 import type { MeasureTarget } from '../app/measureTargets';
 import type { InterferenceReport } from '../app/checkInterference';
+import { evaluateResultFreshnessUi } from '../app/resultFreshnessUi';
 import {
   createDrivingDimension3dDraft,
   type DrivingDimension3dKind,
@@ -110,6 +111,8 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
       ? t('measure.pickHintFaceEdgeVertex')
       : pickFilter === 'edge'
       ? t('measure.pickHintEdge')
+      : pickFilter === 'vertex'
+      ? t('measure.pickHintVertex')
       : t('measure.pickHintFace');
     const slotText = slot === 'from' ? t('measure.from') : t('measure.to');
     const base = t('measure.pickHintPrompt', { target, slot: slotText });
@@ -419,14 +422,31 @@ export function PinnedMeasurement({ distance, onClear, onSendToAi }: { distance:
 }
 
 export type InterferenceResult = InterferenceReport | 'busy';
-interface InterferenceInspectorProps { doc: StudioDoc; bodies: BodyResult[]; clashes: InterferenceResult; setClashes(value: null): void; setSelection: Dispatch<SetStateAction<Selection>> }
-export function InterferenceInspector({ doc, bodies, clashes, setClashes, setSelection }: InterferenceInspectorProps) {
+interface InterferenceInspectorProps { doc: StudioDoc; bodies: BodyResult[]; clashes: InterferenceResult; setClashes(value: null): void; setSelection: Dispatch<SetStateAction<Selection>>; poseOverride?: unknown }
+export function InterferenceInspector({ doc, bodies, clashes, setClashes, setSelection, poseOverride }: InterferenceInspectorProps) {
   const locale = useStudioLocale();
   const solvedAssemblyState = useSolvedAssemblyStateForDoc(doc);
   const ti = (key: Parameters<typeof translateStudioCompanion>[1], vars?: Record<string, string | number>) =>
     translateStudioCompanion(locale, key, vars);
-  return <aside className="card props" aria-label={ti('interference.ariaLabel')} data-interference-solved-status={solvedAssemblyState?.status} data-interference-solved-dof={solvedAssemblyState?.dof}>
-    <div className="card-title">{ti('interference.title')} <ToolIconButton size="tiny" aria-label={ti('interference.close')} onClick={() => setClashes(null)}><Icon name="close" small /></ToolIconButton></div>
+  const freshness = clashes !== 'busy'
+    ? evaluateResultFreshnessUi(clashes.stampedResult, doc, 'freshness.interferenceStaleBanner', locale, poseOverride)
+    : null;
+  const isStale = freshness?.status === 'stale';
+  return <aside className="card props" aria-label={ti('interference.ariaLabel')} data-interference-solved-status={solvedAssemblyState?.status} data-interference-solved-dof={solvedAssemblyState?.dof} data-interference-freshness={freshness?.status ?? 'current'}>
+    <div className="card-title">
+      <span>{ti('interference.title')}</span>
+      {isStale && (
+        <span className="warn small font-mono font-semibold" data-interference-freshness-badge="stale">
+          {freshness.badgeText}
+        </span>
+      )}
+      <ToolIconButton size="tiny" aria-label={ti('interference.close')} onClick={() => setClashes(null)}><Icon name="close" small /></ToolIconButton>
+    </div>
+    {isStale && (
+      <div role="status" className="warn small mb-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1" data-interference-stale-banner="true">
+        {freshness.bannerText}
+      </div>
+    )}
     {clashes === 'busy' ? <div className="empty">{ti('interference.checking')}</div>
       : <InterferenceResults doc={doc} bodies={bodies} clashes={clashes} setSelection={setSelection} />}
   </aside>;

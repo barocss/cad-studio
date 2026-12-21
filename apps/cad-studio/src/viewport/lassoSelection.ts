@@ -1,4 +1,4 @@
-import type { Selection } from '@barocss/cad-model/app';
+import type { Selection, VertexSel } from '@barocss/cad-model/app';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import type { EdgeRef, FaceRef } from './renderer';
@@ -12,6 +12,7 @@ export interface LassoEnclosedResult {
   bodies: number[];
   faces: FaceRef[];
   edges: EdgeRef[];
+  vertices?: VertexSel[];
   instances: string[];
 }
 
@@ -63,7 +64,7 @@ function polygonBounds(polygon: readonly (readonly [number, number])[]): { minX:
 export function findLassoEnclosedEntities(input: {
   polygon: readonly (readonly [number, number])[];
   bodies: readonly BodyResult[];
-  pickFilter?: 'all' | 'face' | 'edge' | 'body';
+  pickFilter?: 'all' | 'face' | 'edge' | 'vertex' | 'body';
   hiddenBodies?: ReadonlySet<number>;
   skipBodies?: ReadonlySet<number>;
   bodyOffsets?: ReadonlyMap<number, Vec3>;
@@ -75,7 +76,7 @@ export function findLassoEnclosedEntities(input: {
   instanceTransforms?: ReadonlyMap<string, Float64Array> | null;
 }): LassoEnclosedResult {
   const bounds = polygonBounds(input.polygon);
-  if (!bounds) return { bodies: [], faces: [], edges: [], instances: [] };
+  if (!bounds) return { bodies: [], faces: [], edges: [], vertices: [], instances: [] };
 
   const filter = input.pickFilter ?? 'all';
   const eye = input.eye;
@@ -95,6 +96,7 @@ export function findLassoEnclosedEntities(input: {
   const bodies: number[] = [];
   const faces: FaceRef[] = [];
   const edges: EdgeRef[] = [];
+  const vertices: VertexSel[] = [];
   const instances: string[] = [];
 
   input.bodies.forEach((b, bi) => {
@@ -165,6 +167,32 @@ export function findLassoEnclosedEntities(input: {
       return;
     }
 
+    if (filter === 'vertex') {
+      const seenVerts = new Set<string>();
+      for (const edge of mesh.edges) {
+        for (const pt of [edge.a, edge.b]) {
+          const key = `${Math.round(pt[0] * 1000)}:${Math.round(pt[1] * 1000)}:${Math.round(pt[2] * 1000)}`;
+          if (seenVerts.has(key)) continue;
+          seenVerts.add(key);
+          const wp = toWorldPoint(pt, tr, off);
+          if (isWorldPointInside(wp)) {
+            vertices.push({ body: bi, at: [pt[0], pt[1], pt[2]] });
+          }
+        }
+      }
+      if (b.pointCloud && mesh.edges.length === 0) {
+        const P = b.pointCloud.positions;
+        for (let k = 0; k + 2 < P.length; k += 3) {
+          const pt: Vec3 = [P[k], P[k + 1], P[k + 2]];
+          const wp = toWorldPoint(pt, tr, off);
+          if (isWorldPointInside(wp)) {
+            vertices.push({ body: bi, at: pt });
+          }
+        }
+      }
+      return;
+    }
+
     const P = b.pointCloud?.positions ?? mesh.positions;
     if (!tr && !off && eye && forward && bodyEntirelyBehindEye({ bounds: mesh.bounds, positions: P }, eye, forward)) return;
     const totalFloats = P.length;
@@ -206,10 +234,10 @@ export function findLassoEnclosedEntities(input: {
     }
   }
 
-  return { bodies, faces, edges, instances };
+  return { bodies, faces, edges, vertices, instances };
 }
 
-/** Check which selected faces/edges in `prev` are enclosed by `polygon` (for Alt-remove sub-entity parity in `'all'` mode). */
+/** Check which selected faces/edges/vertices in `prev` are enclosed by `polygon` (for Alt-remove sub-entity parity in `'all'` mode). */
 export function enclosedSelectedSubEntities(input: {
   polygon: readonly (readonly [number, number])[];
   selection: Selection;
@@ -219,14 +247,17 @@ export function enclosedSelectedSubEntities(input: {
   eye?: Vec3;
   forward?: Vec3;
   project: (p: Vec3) => readonly [number, number, number];
-}): { faces: FaceRef[]; edges: EdgeRef[] } {
+}): { faces: FaceRef[]; edges: EdgeRef[]; vertices: VertexSel[] } {
   const faces = input.selection.faces.length
     ? findLassoEnclosedEntities({ ...input, pickFilter: 'face' }).faces
     : [];
   const edges = input.selection.edges.length
     ? findLassoEnclosedEntities({ ...input, pickFilter: 'edge' }).edges
     : [];
-  return { faces, edges };
+  const vertices = input.selection.vertices?.length
+    ? (findLassoEnclosedEntities({ ...input, pickFilter: 'vertex' }).vertices ?? [])
+    : [];
+  return { faces, edges, vertices };
 }
 
 function dedupeFaces(list: readonly FaceRef[]): FaceRef[] {
@@ -255,15 +286,55 @@ function dedupeEdges(list: readonly EdgeRef[]): EdgeRef[] {
   return out;
 }
 
+function vertexKey(item: VertexSel): string {
+  return `${item.body}:${Math.round(item.at[0] * 1000)}:${Math.round(item.at[1] * 1000)}:${Math.round(item.at[2] * 1000)}`;
+}
+
+function dedupeVertices(list: readonly VertexSel[]): VertexSel[] {
+  const seen = new Set<string>();
+  const out: VertexSel[] = [];
+  for (const item of list) {
+    const key = vertexKey(item);
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
 /** Merge/subtract lasso hits with existing selection honoring replace, Shift-add, and Alt-remove parity. */
 export function applyLassoSelectionUpdate(
   prevSelection: Selection,
   prevInstances: readonly string[],
   hit: LassoEnclosedResult,
-  pickFilter: 'all' | 'face' | 'edge' | 'body',
+  pickFilter: 'all' | 'face' | 'edge' | 'vertex' | 'body',
   mode: LassoSelectionMode,
-  subHits?: { faces: FaceRef[]; edges: EdgeRef[] },
+  subHits?: { faces: FaceRef[]; edges: EdgeRef[]; vertices?: VertexSel[] },
 ): { selection: Selection; instanceSelection?: string[] } {
+  if (pickFilter === 'vertex') {
+    const hitVertices = hit.vertices ?? [];
+    if (mode === 'replace') {
+      return {
+        selection: { faces: [], edges: [], bodies: [], ...(hitVertices.length ? { vertices: dedupeVertices(hitVertices) } : {}) },
+        instanceSelection: [],
+      };
+    }
+    if (mode === 'add') {
+      const merged = dedupeVertices([...(prevSelection.vertices ?? []), ...hitVertices]);
+      return {
+        selection: { faces: [], edges: [], bodies: [], ...(merged.length ? { vertices: merged } : {}) },
+      };
+    }
+    const drop = new Set(hitVertices.map(vertexKey));
+    const kept = (prevSelection.vertices ?? []).filter(v => !drop.has(vertexKey(v)));
+    return {
+      selection: {
+        ...prevSelection,
+        vertices: kept.length ? kept : undefined,
+      },
+    };
+  }
   if (pickFilter === 'face') {
     if (mode === 'replace') return { selection: { faces: hit.faces, edges: [], bodies: [] }, instanceSelection: [] };
     if (mode === 'add') return { selection: { faces: dedupeFaces([...prevSelection.faces, ...hit.faces]), edges: [], bodies: [] } };
@@ -316,7 +387,11 @@ export function applyLassoSelectionUpdate(
   const dropBodies = new Set(hit.bodies);
   const dropFaces = new Set((subHits?.faces ?? []).map(f => `${f.body}:${f.face}`));
   const dropEdges = new Set((subHits?.edges ?? []).map(e => `${e.body}:${e.edge}`));
+  const dropVertices = new Set((subHits?.vertices ?? []).map(vertexKey));
   const dropInstances = new Set(hit.instances);
+  const nextVertices = prevSelection.vertices
+    ? prevSelection.vertices.filter(v => !dropBodies.has(v.body) && !dropVertices.has(vertexKey(v)))
+    : undefined;
 
   return {
     selection: {
@@ -324,6 +399,7 @@ export function applyLassoSelectionUpdate(
       bodies: prevSelection.bodies.filter(b => !dropBodies.has(b)),
       faces: prevSelection.faces.filter(f => !dropBodies.has(f.body) && !dropFaces.has(`${f.body}:${f.face}`)),
       edges: prevSelection.edges.filter(e => !dropBodies.has(e.body) && !dropEdges.has(`${e.body}:${e.edge}`)),
+      ...(prevSelection.vertices ? { vertices: nextVertices?.length ? nextVertices : undefined } : {}),
     },
     ...(prevInstances.length ? { instanceSelection: prevInstances.filter(id => !dropInstances.has(id)) } : {}),
   };

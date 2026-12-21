@@ -17,19 +17,7 @@ import {
   getFiveAxisPreset,
   type FiveAxisPresetId,
 } from './fiveAxisCamPanelModel';
-
-function downloadRtcpGCode(filename: string, text: string): void {
-  if (typeof document === 'undefined' || typeof URL === 'undefined') return;
-  const blob = new Blob([text], { type: 'text/plain;charset=ascii' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
+import { StudioGcodeGateBar } from './StudioGcodeGateBar';
 
 export function FiveAxisCamSection() {
   const [presetId, setPresetId] = useState<FiveAxisPresetId>(
@@ -184,7 +172,7 @@ export function FiveAxisCamSection() {
               <polyline
                 points={aPoints}
                 fill="none"
-                stroke="var(--accent)"
+                stroke="#60a5fa"
                 strokeWidth={1.6}
               />
               <polyline
@@ -229,22 +217,14 @@ export function FiveAxisCamSection() {
             />
           </MetricGrid>
 
-          <Button
-            type="button"
-            size="xs"
-            variant="default"
-            disabled={!res.valid}
-            onClick={() =>
-              downloadRtcpGCode(
-                `impeller-5axis-${dialect}.nc`,
-                res.gcodeText,
-              )
-            }
-            className="w-full"
-            data-cad-action="download-five-axis-rtcp"
-          >
-            Export 5-Axis RTCP G-Code (.nc)
-          </Button>
+          <StudioGcodeGateBar
+            inputSignature={`impeller5:${presetId}:${dialect}:${feedMMPerMin}:${c2Smoothing}:${res.waypoints.length}`}
+            filename={`impeller-5axis-${dialect}.nc`}
+            previewArtifact={res.previewArtifact}
+            buildReleaseArtifact={res.buildReleaseArtifact}
+            buildBypassArtifact={res.buildBypassArtifact}
+            downloadActionAttr="download-five-axis-rtcp"
+          />
 
           {res.error && (
             <div

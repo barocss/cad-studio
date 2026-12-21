@@ -19,22 +19,10 @@ import {
 } from './camToolpath25dPanelModel';
 import { SurfaceLaceZMapSection } from './SurfaceLaceZMapSection';
 import { CamDrillCycleSection } from './CamDrillCycleSection';
+import { StudioGcodeGateBar } from './StudioGcodeGateBar';
 
 export interface CamToolpath25dSectionProps {
   readonly doc: StudioDoc;
-}
-
-function downloadGCode(filename: string, gcode: string): void {
-  if (typeof document === 'undefined' || typeof URL === 'undefined') return;
-  const blob = new Blob([gcode], { type: 'text/plain;charset=ascii' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }
 
 export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
@@ -284,7 +272,7 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
                   y1={mapY(seg.y1)}
                   x2={mapX(seg.x2)}
                   y2={mapY(seg.y2)}
-                  stroke={seg.kind === 'rapid' ? '#f59e0b' : 'var(--accent)'}
+                  stroke={seg.kind === 'rapid' ? '#f59e0b' : '#38bdf8'}
                   strokeWidth={seg.kind === 'rapid' ? 0.7 : 1.1}
                   strokeDasharray={seg.kind === 'rapid' ? '2 2' : undefined}
                 />
@@ -315,19 +303,14 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
             />
           </MetricGrid>
 
-          <Button
-            type="button"
-            size="xs"
-            variant="default"
-            disabled={!res.valid || !res.gcode}
-            onClick={() =>
-              downloadGCode(`${res.programName.toLowerCase()}.nc`, res.gcode)
-            }
-            className="w-full"
-            data-cad-action="download-cam-gcode"
-          >
-            Export ISO G-Code (.nc)
-          </Button>
+          <StudioGcodeGateBar
+            inputSignature={`25d:${presetId}:${toolDiaMM}:${spindleRpm}:${feedMMPerMin}:${stepdownMM}:${stepoverPct}:${dialect}:${res.gcodeLines}`}
+            filename={`${res.programName.toLowerCase()}.nc`}
+            previewArtifact={res.previewArtifact}
+            buildReleaseArtifact={res.buildReleaseArtifact}
+            buildBypassArtifact={res.buildBypassArtifact}
+            downloadActionAttr="download-cam-gcode"
+          />
 
           {res.error && (
             <div

@@ -5,7 +5,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import type { SectionVertexIds } from './sectionEdgePick';
 import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 
-type PickFilter = 'all' | 'face' | 'edge' | 'body';
+type PickFilter = 'all' | 'face' | 'edge' | 'vertex' | 'body';
 type EdgeEnds = { a: readonly number[]; b: readonly number[]; index?: number; faces?: readonly number[]; nativeVertices?: readonly [string, string]; meshVertices?: readonly [string, string] };
 type NativePickSource = { mesh: DisplayMesh; sectionVertices?: SectionVertexIds } & ({ face: number } | { edge: number });
 type VertexPick = VertexSel;
@@ -78,11 +78,11 @@ export function currentNativeVertexPoints(doc: StudioDoc, bodies: readonly BodyR
   }
   return [picks[0].at, picks[1].at, picks[2].at];
 }
-/** The actual 7 px corner search used by hover and click. Explicit filters keep their own pick. */
+/** The actual 7 px (14 px in explicit `'vertex'` mode) corner search used by hover and click. Explicit filters keep their own pick. */
 export function pickVertex(filter: PickFilter, body: number | undefined, edges: readonly EdgeEnds[], x: number, y: number,
   project: (point: readonly number[]) => readonly number[], printedTop?: number, source?: NativePickSource, orthographic = false): VertexPick | null {
-  if (body === undefined || filter !== 'all') return null;
-  const radius = 7;
+  if (body === undefined || (filter !== 'all' && filter !== 'vertex')) return null;
+  const radius = filter === 'vertex' ? 14 : 7;
   let best: Vec3 | null = null, distance = radius, ambiguous = false;
   let meshPoints: Map<string, Vec3> | undefined, meshAmbiguous = false;
   let native: Map<string, { at: Vec3; pixel: readonly number[] }> | undefined;

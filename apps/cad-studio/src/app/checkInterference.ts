@@ -6,6 +6,7 @@ import { type FriendlyError } from '@barocss/cad-model/engine';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { bodyKeyFor } from '@barocss/cad-model/doc';
 import type { VolumeReply } from '../engine/client';
+import type { FreshnessStampedResult } from './resultFreshnessUi';
 
 interface Pair { a: string; b: string }
 export interface InterferenceReport {
@@ -14,6 +15,7 @@ export interface InterferenceReport {
   pairs: number;
   clashes: (Pair & { volume: number })[];
   failures: (Pair & { error: FriendlyError })[];
+  stampedResult?: FreshnessStampedResult;
 }
 
 const minimumVolume = 1e-6;

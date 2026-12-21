@@ -3,13 +3,14 @@ import { tessellateBrep } from '@barocss/cad';
 import {
   computeChipLoadMM,
   computeSurfaceSpeedMPerMin,
-  emitGCode,
   generatePocketToolpath2D,
   generateProfileToolpath2D,
   type CamToolpath,
   type CamXY2D,
 } from '@barocss/cad-cae/cam';
+import type { CamGCodeReleaseArtifact } from '@barocss/cad-cae';
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import { emitStudioGatedGCode } from '../cam/studioGcodeReleaseGate';
 
 export type CamOpPresetId = 'pocket-mold-cavity' | 'profile-outer-plate' | 'active-doc-contour';
 
@@ -98,6 +99,9 @@ export interface CamToolpathEvalResult {
   readonly toolpath: CamToolpath | null;
   readonly gcode: string;
   readonly gcodeLines: number;
+  readonly previewArtifact: CamGCodeReleaseArtifact | null;
+  readonly buildReleaseArtifact: () => CamGCodeReleaseArtifact;
+  readonly buildBypassArtifact: (bypass: { reason: string; actor?: string }) => CamGCodeReleaseArtifact;
   readonly chipLoadMM: number;
   readonly surfaceSpeedMPerMin: number;
   readonly contourXY: readonly CamXY2D[];
@@ -209,11 +213,44 @@ export function evaluateCamToolpathPanel(
 
     const programName =
       preset.opKind === 'pocket' ? 'MOLD_CAVITY_25D' : 'PART_CONTOUR_25D';
-    const gcode = emitGCode([toolpath], {
+    const stock = {
+      minX: -dia,
+      minY: -dia,
+      maxX: w + dia,
+      maxY: h + dia,
+      stockTopZMM: 0,
+      stockBottomZMM: -depth - 2,
+      nx: 32,
+      ny: 24,
+    };
+    const clearance = { clearanceMarginMM: 0.25, flagDiagonalRapidDescent: false };
+    const previewArtifact = emitStudioGatedGCode({
+      toolpaths: [toolpath],
       dialect: input.dialect,
       programName,
       includeComments: true,
+      mode: 'preview',
     });
+    const gcode = previewArtifact.gcode;
+    const buildReleaseArtifact = () =>
+      emitStudioGatedGCode({
+        toolpaths: [toolpath],
+        dialect: input.dialect,
+        programName,
+        includeComments: true,
+        mode: 'release',
+        stock,
+        clearance,
+      });
+    const buildBypassArtifact = (bypass: { reason: string; actor?: string }) =>
+      emitStudioGatedGCode({
+        toolpaths: [toolpath],
+        dialect: input.dialect,
+        programName,
+        includeComments: true,
+        mode: 'release',
+        bypass,
+      });
 
     // Extract top-layer XY segments for clean, fast SVG rendering
     const segments: CamSvgSegment[] = [];
@@ -245,6 +282,9 @@ export function evaluateCamToolpathPanel(
       toolpath,
       gcode,
       gcodeLines: gcode.split('\n').length,
+      previewArtifact,
+      buildReleaseArtifact,
+      buildBypassArtifact,
       chipLoadMM: computeChipLoadMM(feed, rpm, flutes),
       surfaceSpeedMPerMin: computeSurfaceSpeedMPerMin(dia, rpm),
       contourXY: contour,
@@ -259,6 +299,9 @@ export function evaluateCamToolpathPanel(
       toolpath: null,
       gcode: '',
       gcodeLines: 0,
+      previewArtifact: null,
+      buildReleaseArtifact: () => emitStudioGatedGCode({ toolpaths: [], dialect: input.dialect, programName: 'CAM_ERR', mode: 'release' }),
+      buildBypassArtifact: bypass => emitStudioGatedGCode({ toolpaths: [], dialect: input.dialect, programName: 'CAM_ERR', mode: 'release', bypass }),
       chipLoadMM: computeChipLoadMM(feed, rpm, flutes),
       surfaceSpeedMPerMin: computeSurfaceSpeedMPerMin(dia, rpm),
       contourXY: contour,

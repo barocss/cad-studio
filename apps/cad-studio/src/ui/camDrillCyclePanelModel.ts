@@ -1,9 +1,10 @@
 import {
-  emitGCode,
   generateDrillToolpath,
   type CamToolpath,
   type CamXY2D,
 } from '@barocss/cad-cae/cam';
+import type { CamGCodeReleaseArtifact } from '@barocss/cad-cae';
+import { emitStudioGatedGCode } from '../cam/studioGcodeReleaseGate';
 
 export type DrillPatternPresetId =
   | 'flange-bcd-6'
@@ -95,6 +96,9 @@ export interface CamDrillEvalResult {
   readonly gcodeLines: number;
   readonly gcodePreview: string;
   readonly gcodeFull: string;
+  readonly previewArtifact: CamGCodeReleaseArtifact | null;
+  readonly buildReleaseArtifact: () => CamGCodeReleaseArtifact;
+  readonly buildBypassArtifact: (bypass: { reason: string; actor?: string }) => CamGCodeReleaseArtifact;
 }
 
 export function evaluateCamDrillCycle(input: CamDrillInput): CamDrillEvalResult {
@@ -206,11 +210,41 @@ export function evaluateCamDrillCycle(input: CamDrillInput): CamDrillEvalResult 
       `</svg>`,
     ].join('');
 
-    const gcodeFull = emitGCode([activePath], {
+    const previewArtifact = emitStudioGatedGCode({
+      toolpaths: [activePath],
       dialect: 'fanuc',
       programName: 'O3218',
+      mode: 'preview',
     });
+    const gcodeFull = previewArtifact.gcode;
     const lines = gcodeFull.split('\n');
+    const stock = {
+      minX: minX - 4,
+      minY: minY - 4,
+      maxX: maxX + 4,
+      maxY: maxY + 4,
+      stockTopZMM: 0,
+      stockBottomZMM: -depth - 4,
+      nx: 28,
+      ny: 28,
+    };
+    const buildReleaseArtifact = () =>
+      emitStudioGatedGCode({
+        toolpaths: [activePath],
+        dialect: 'fanuc',
+        programName: 'O3218',
+        mode: 'release',
+        stock,
+        clearance: { clearanceMarginMM: 0.25, flagDiagonalRapidDescent: false },
+      });
+    const buildBypassArtifact = (bypass: { reason: string; actor?: string }) =>
+      emitStudioGatedGCode({
+        toolpaths: [activePath],
+        dialect: 'fanuc',
+        programName: 'O3218',
+        mode: 'release',
+        bypass,
+      });
 
     return {
       valid: true,
@@ -224,6 +258,9 @@ export function evaluateCamDrillCycle(input: CamDrillInput): CamDrillEvalResult 
       gcodeLines: lines.length,
       gcodePreview: lines.slice(0, 12).join('\n'),
       gcodeFull,
+      previewArtifact,
+      buildReleaseArtifact,
+      buildBypassArtifact,
     };
   } catch (err) {
     return {
@@ -238,6 +275,9 @@ export function evaluateCamDrillCycle(input: CamDrillInput): CamDrillEvalResult 
       gcodeLines: 0,
       gcodePreview: '',
       gcodeFull: '',
+      previewArtifact: null,
+      buildReleaseArtifact: () => emitStudioGatedGCode({ toolpaths: [], dialect: 'fanuc', programName: 'O3218', mode: 'release' }),
+      buildBypassArtifact: bypass => emitStudioGatedGCode({ toolpaths: [], dialect: 'fanuc', programName: 'O3218', mode: 'release', bypass }),
     };
   }
 }

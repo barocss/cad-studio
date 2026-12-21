@@ -200,7 +200,7 @@ export interface ViewportPointerProps {
   /** Use projected triangle overlap for crossing boxes in the idle native Model view. */
   meshBoxCrossing?: boolean;
   onBoxSelect(bodies: number[], additive: boolean, sketches?: number[]): void;
-  onLassoSelect?(result: LassoEnclosedResult, mode: LassoSelectionMode, subHits: { faces: FaceRef[]; edges: EdgeRef[] }): void;
+  onLassoSelect?(result: LassoEnclosedResult, mode: LassoSelectionMode, subHits: { faces: FaceRef[]; edges: EdgeRef[]; vertices?: { body: number; at: Vec3 }[] }): void;
   onSelectOther?(at: { x: number; y: number }, candidates: SelectOtherCandidate[], additive: boolean): void;
   onContextMenu(at: { x: number; y: number }, hit: { face: FaceRef | null; edge: EdgeRef | null; point: Vec3 | null; instance?: string; instanceFace?: FaceRef; instanceMesh?: BodyResult['mesh']; instanceCap?: { body: number }; selectOtherCandidates?: SelectOtherCandidate[] }): void;
   /** Right-click in sketch mode: opens the sketch context menu with anchor coordinates on the sketch plane. */
@@ -220,7 +220,7 @@ export interface ViewportPointerProps {
   pathGap?: PathGapInput;
   circleChord?: CircleChordInput;
   /** What clicks pick: whatever is under the pointer, or only faces, edges or whole bodies. */
-  pickFilter?: 'all' | 'face' | 'edge' | 'body';
+  pickFilter?: 'all' | 'face' | 'edge' | 'vertex' | 'body';
   /** Prioritize 3D edges with a wider hit radius during edge-finishing commands (Fillet/Chamfer). */
   edgePickPriority?: boolean;
   /** Render settings (the Render workspace), or null for the modelling look. */
@@ -440,10 +440,10 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     return best;
   };
 
-  /** A corner of the body under the pointer within 7 px (or a scan point on an imported point cloud), when the filter takes corners. */
+  /** A corner of the body under the pointer within 7 px (14 px in `'vertex'` filter; or a scan point on an imported point cloud), when the filter takes corners. */
   const vertexAt = (x: number, y: number, w: number, h: number, hit: { face: FaceRef | null; edge: EdgeRef | null }): { body: number; at: Vec3 } | null => {
     const f = propsRef.current.sectionVertexPicking ? 'all' : propsRef.current.pickFilter ?? 'all';
-    if (f !== 'all') return null;
+    if (f !== 'all' && f !== 'vertex') return null;
     let brepHit: { body: number; at: Vec3 } | null = null;
     const bi = hit.edge?.body ?? hit.face?.body;
     if (bi !== undefined) {
@@ -463,8 +463,23 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           brepHit = pickVertex(f, bi, mesh.edges, x, y, p => camera.current.project(p as Vec3, w, h), print?.printed ? print.top : undefined, source, camera.current.ortho);
         }
       }
+    } else if (f === 'vertex') {
+      const skipBodies = excludedBodies();
+      const print = propsRef.current.printDisplay;
+      let bestGap = 14;
+      propsRef.current.bodies.forEach((b, candidateBi) => {
+        if (propsRef.current.hiddenBodies?.has(candidateBi) || skipBodies?.has(candidateBi)) return;
+        const candidate = pickVertex('vertex', candidateBi, b.mesh.edges, x, y, p => camera.current.project(p as Vec3, w, h), print?.printed ? print.top : undefined, undefined, camera.current.ortho);
+        if (!candidate) return;
+        const proj = camera.current.project(candidate.at, w, h);
+        const gap = Math.hypot(proj[0] - x, proj[1] - y);
+        if (gap < bestGap) {
+          bestGap = gap;
+          brepHit = candidate;
+        }
+      });
     }
-    const scanHit = findScanPoint(x, y, w, h, 9);
+    const scanHit = findScanPoint(x, y, w, h, f === 'vertex' ? 14 : 9);
     if (!scanHit) return brepHit;
     if (!brepHit) return { body: scanHit.body, at: scanHit.at };
     const bProj = camera.current.project(brepHit.at, w, h);
@@ -3005,7 +3020,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       propsRef.current.onPick({ face: null, edge: null, point: null, direct, endpointHint }, additivePick);
       return;
     }
-    const instance = filter === 'edge' ? null : (r.pickInstanceFace?.(x, y, camera.current) ?? null);
+    const instance = (filter === 'edge' || filter === 'vertex') ? null : (r.pickInstanceFace?.(x, y, camera.current) ?? null);
     if (instance) { propsRef.current.onPick({ face: null, edge: null, point: null, ...instancePickFields(instance) }, additivePick); return; }
     const frontFace = prof ? r.pickFace(x, y, camera.current, viewState()) : undefined;
     if (prof && !frontFace) { propsRef.current.onPickProfile?.(prof.id, profileAdditivePick, prof.region); return; }
@@ -3030,6 +3045,11 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const p = propsRef.current, cam = camera.current;
     cam.aspect = w / Math.max(1, h);
     const ordinaryModel = !p.printActive && !p.camActive && !p.clip && !p.render;
+    const activeFilter = p.sectionVertexPicking ? 'all' : (p.pickFilter ?? 'all');
+    if (ordinaryModel && p.onLassoSelect && (activeFilter === 'face' || activeFilter === 'edge' || activeFilter === 'vertex')) {
+      lassoSelect([[lx, ly], [hx, ly], [hx, hy], [lx, hy]], additive ? 'add' : 'replace');
+      return;
+    }
     const basis = ordinaryModel && !cam.ortho ? cam.basis() : null;
     const useMeshCrossing = crossing && mouse && ordinaryModel && !!p.meshBoxCrossing;
     const box = { left: lx, right: hx, top: ly, bottom: hy };
@@ -3189,7 +3209,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           forward: basis?.forward,
           project,
         })
-      : { faces: [], edges: [] };
+      : { faces: [], edges: [], vertices: [] };
     p.onLassoSelect?.(hit, mode, subHits);
   };
 

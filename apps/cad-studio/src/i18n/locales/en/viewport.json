@@ -78,6 +78,7 @@
   "viewport.pickAll": "Pick all",
   "viewport.pickFaces": "Faces",
   "viewport.pickEdges": "Edges",
+  "viewport.pickVertices": "Vertices",
   "viewport.pickBodies": "Bodies",
   "viewport.select": "Select",
   "viewport.lasso": "Lasso",

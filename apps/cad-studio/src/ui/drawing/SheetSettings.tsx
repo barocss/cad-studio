@@ -5,7 +5,7 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine';
 import { changeDrawingScope } from '@barocss/cad-model/drawing';
 import { defaultSectionCutAt } from './sectionDefaults';
-import { ORIENTATIONS, VIEWS, scaleLabel, type Orientation } from '@barocss/cad-model/drawing';
+import { ORIENTATIONS, VIEWS, layoutSheet, relayoutAutoDimensionsForScale, scaleLabel, sectionExtents, sheetSections, type Orientation } from '@barocss/cad-model/drawing';
 import { ALL_VIEW_IDS, SECTION_VIEWS, VIEW_IDS, nextRevision, nextSectionId, reservedSectionLetters, sameSection, withSections, type DrawingSettings, type SectionViewId, type SheetViewId } from '@barocss/cad-model/drawing';
 import { INCH_FRACTION_DENOMINATORS, type InchFractionDenominator } from '@barocss/cad-model/drawing';
 import type { useDrawingSheet } from '../useDrawingSheet';
@@ -118,7 +118,15 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           owner={settings}
           value={settings.scale}
           automatic={layout?.scale}
-          onChange={scale => onChange(applySheetScaleChange(settings, scale))}
+          onChange={scale => {
+            const nextBase = applySheetScaleChange(settings, scale);
+            if (views && layout) {
+              const sections = sheetSections(cutsMade ?? []);
+              const nextScale = scale ?? layoutSheet(views, nextBase, sectionExtents(nextBase, sections)).scale;
+              return onChange(relayoutAutoDimensionsForScale(nextBase, views, layout.scale, nextScale, sections));
+            }
+            return onChange(nextBase);
+          }}
         />
         {onDimensionTextHeightChange && (
           <label className={FIELD}>

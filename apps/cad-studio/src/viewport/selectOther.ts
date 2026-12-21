@@ -38,7 +38,7 @@ export interface SelectOtherInput {
   height: number;
   project: (p: Vec3) => readonly [number, number, number] | null;
   bodies: readonly BodyResult[];
-  pickFilter?: 'all' | 'face' | 'edge' | 'body';
+  pickFilter?: 'all' | 'face' | 'edge' | 'vertex' | 'body';
   hiddenBodies?: ReadonlySet<number>;
   docGhostBodies?: ReadonlySet<number>;
   bodyOffsets?: ReadonlyMap<number, Vec3>;
@@ -168,7 +168,7 @@ export function collectSelectOtherCandidates(input: SelectOtherInput): SelectOth
   const dir: Vec3 = [input.rayDir[0] / dLen, input.rayDir[1] / dLen, input.rayDir[2] / dLen];
   const filter = input.pickFilter ?? 'all';
   const edgeRadiusPx = input.edgeRadiusPx ?? 7;
-  const vertexRadiusPx = input.vertexRadiusPx ?? 7;
+  const vertexRadiusPx = input.vertexRadiusPx ?? (filter === 'vertex' ? 14 : 7);
   const edgeRadSq = edgeRadiusPx * edgeRadiusPx;
 
   const inView = (q: readonly [number, number, number] | null): q is readonly [number, number, number] =>
@@ -284,7 +284,7 @@ export function collectSelectOtherCandidates(input: SelectOtherInput): SelectOth
       }
     }
 
-    if (filter === 'all') {
+    if (filter === 'all' || filter === 'vertex') {
       const seenVerts = new Set<string>();
       for (const edge of mesh.edges) {
         for (const pt of [edge.a, edge.b]) {

@@ -1,8 +1,10 @@
 import { useId, useState } from 'react';
 import type { ClearancePair } from '@barocss/cad-model/team/clearanceMap';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { clearancePairState } from './clearanceAnalysis';
 import type { ClearanceDisplay } from './clearanceDisplay';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { evaluateResultFreshnessUi, type FreshnessStampedResult } from '../app/resultFreshnessUi';
 
 const numeric = (value: number) => Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: 6 }) : '—';
 const pairName = (key: string, labels: ReadonlyMap<string, string>) => {
@@ -16,12 +18,17 @@ export function clearancePairLabel(pair: ClearancePair): string {
   if (state === 'refused') return 'Refused · overlap unclassified';
   return state[0].toUpperCase() + state.slice(1);
 }
-export function ClearancePanel({ near, onNear, display, reason, labels, resetKey, onPromoteClearance }: {
+export function ClearancePanel({ near, onNear, display, reason, labels, resetKey, onPromoteClearance, doc, stampedResult, poseOverride }: {
   near: number; onNear(value: number): void;
   display: ClearanceDisplay | null; reason?: string; labels: ReadonlyMap<string, string>; resetKey?: unknown;
   onPromoteClearance?(pair: ClearancePair, name: string): { ok: true } | { error: string };
+  doc?: StudioDoc;
+  stampedResult?: FreshnessStampedResult | null;
+  poseOverride?: unknown;
 }) {
+  const locale = useStudioLocale();
   const t = useStudioT();
+  const freshness = evaluateResultFreshnessUi(stampedResult, doc, 'freshness.clearanceStaleBanner', locale, poseOverride);
   const [promoteDraft, setPromoteDraft] = useState<Record<string, string>>({});
   const [promoteError, setPromoteError] = useState<Record<string, string>>({});
   // This analysis-only draft never enters the model or history. A new document
@@ -48,6 +55,11 @@ export function ClearancePanel({ near, onNear, display, reason, labels, resetKey
         else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(); }
       }} /> mm</label>
     {message && <div id={statusId} role="status" className={invalid ? 'warn small' : 'muted small'}>{message}</div>}
+    {freshness?.status === 'stale' && (
+      <div role="status" className="warn small" data-clearance-freshness="stale" data-clearance-stale-inputs={freshness.staleInputs.join(',')}>
+        <strong>{freshness.badgeText}</strong> — {freshness.bannerText}
+      </div>
+    )}
     <div role="status" aria-live="polite">{reason ?? display?.error ?? (!display || display.stage === 'evaluating' ? 'Pending · current pose not classified' : display.stage !== 'ready' ? 'Updating current pose…' : display.pairs.length ? `${display.pairs.length} candidate pair${display.pairs.length === 1 ? '' : 's'}` : 'No candidate pairs within the current Near band')}</div>
     {!!display?.pairs.length && <ul style={{ maxHeight: 190, overflowY: 'auto', paddingLeft: 16, margin: '4px 0' }}>{display.pairs.map(pair => <li key={pair.a + '|' + pair.b} data-clearance-state={clearancePairState(pair)} style={{ padding: '3px 0' }}>
       <span>{pairName(pair.a, labels)} / {pairName(pair.b, labels)}</span><br />
