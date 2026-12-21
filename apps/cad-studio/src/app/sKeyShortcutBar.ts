@@ -1,3 +1,7 @@
+import type { SketchTool } from '@barocss/cad-model/sketch';
+import type { StudioCommandId } from './commands/commandRegistry';
+import { getShortcutLabel, type KeymapPreferences } from './commands/keymap';
+
 export type SKeyContextMode =
   | 'sketch'
   | 'face'
@@ -6,11 +10,25 @@ export type SKeyContextMode =
   | 'assembly'
   | 'empty';
 
+export const SKEY_STUDIO_SPECIAL_COMMAND_IDS = Object.freeze([
+  'finish-sketch',
+  'sketch-offset',
+  'sketch-mirror',
+  'isolate',
+  'section',
+  'mate',
+  'explode',
+  'interference',
+] as const);
+
+export type SKeySpecialCommandId = (typeof SKEY_STUDIO_SPECIAL_COMMAND_IDS)[number];
+
 export interface SKeyActionItem {
   id: string;
   label: string;
   commandId?: string;
-  sketchTool?: string;
+  sketchTool?: SketchTool;
+  studioCommandId?: StudioCommandId;
   shortcut?: string;
   group: 'create' | 'modify' | 'sketch' | 'assembly' | 'inspect';
   keywords: readonly string[];
@@ -35,63 +53,114 @@ export const SKEY_CONTEXT_LABELS: Record<SKeyContextMode, string> = {
 
 export const SKEY_CONTEXT_PALETTES: Record<SKeyContextMode, readonly SKeyActionItem[]> = {
   sketch: [
-    { id: 'sk-line', label: 'Line', sketchTool: 'line', shortcut: 'L', group: 'sketch', keywords: ['segment', 'polyline', 'draw'] },
-    { id: 'sk-rect', label: 'Rectangle', sketchTool: 'rect', shortcut: 'R', group: 'sketch', keywords: ['box', 'square', 'profile'] },
-    { id: 'sk-circle', label: 'Circle', sketchTool: 'circle', shortcut: 'C', group: 'sketch', keywords: ['round', 'diameter', 'arc'] },
-    { id: 'sk-arc', label: 'Arc', sketchTool: 'arc', shortcut: 'A', group: 'sketch', keywords: ['curve', 'radius', 'tangent'] },
-    { id: 'sk-dim', label: 'Smart Dimension', sketchTool: 'dimension', shortcut: 'D', group: 'sketch', keywords: ['constrain', 'length', 'distance', 'size'] },
-    { id: 'sk-offset', label: 'Offset Entities', sketchTool: 'offset', shortcut: 'O', group: 'sketch', keywords: ['wall', 'parallel', 'shell'] },
-    { id: 'sk-trim', label: 'Trim', sketchTool: 'trim', shortcut: 'T', group: 'sketch', keywords: ['cut', 'split', 'remove'] },
-    { id: 'sk-mirror', label: 'Mirror Entities', sketchTool: 'mirror', shortcut: 'M', group: 'sketch', keywords: ['symmetry', 'flip'] },
-    { id: 'sk-finish', label: 'Finish Sketch', commandId: 'finish-sketch', shortcut: 'Enter', group: 'sketch', keywords: ['done', 'exit', 'complete'] },
+    { id: 'sk-line', label: 'Line', sketchTool: 'polygon', studioCommandId: 'sketch.tool.line', shortcut: 'L', group: 'sketch', keywords: ['segment', 'polyline', 'draw'] },
+    { id: 'sk-rect', label: 'Rectangle', sketchTool: 'rectangle', studioCommandId: 'sketch.tool.rectangle', shortcut: 'R', group: 'sketch', keywords: ['box', 'square', 'profile'] },
+    { id: 'sk-circle', label: 'Circle', sketchTool: 'circle', studioCommandId: 'sketch.tool.circle', shortcut: 'C', group: 'sketch', keywords: ['round', 'diameter', 'arc'] },
+    { id: 'sk-arc', label: 'Arc', sketchTool: 'arc', studioCommandId: 'sketch.tool.arc', shortcut: 'A', group: 'sketch', keywords: ['curve', 'radius', 'tangent'] },
+    { id: 'sk-dim', label: 'Smart Dimension', sketchTool: 'dimension', studioCommandId: 'sketch.tool.dimension', shortcut: 'D', group: 'sketch', keywords: ['constrain', 'length', 'distance', 'size'] },
+    { id: 'sk-offset', label: 'Offset Entities', commandId: 'sketch-offset', shortcut: 'O', group: 'sketch', keywords: ['wall', 'parallel', 'shell'] },
+    { id: 'sk-trim', label: 'Trim', sketchTool: 'trim', studioCommandId: 'sketch.tool.trim', shortcut: 'T', group: 'sketch', keywords: ['cut', 'split', 'remove'] },
+    { id: 'sk-mirror', label: 'Mirror Entities', commandId: 'sketch-mirror', shortcut: 'M', group: 'sketch', keywords: ['symmetry', 'flip'] },
+    { id: 'sk-finish', label: 'Finish Sketch', commandId: 'finish-sketch', studioCommandId: 'sketch.finish', shortcut: 'Mod+Enter', group: 'sketch', keywords: ['done', 'exit', 'complete'] },
   ],
   face: [
-    { id: 'face-sketch', label: 'Sketch on Face', commandId: 'sketch', shortcut: 'S', group: 'create', keywords: ['2d', 'draw', 'plane'] },
-    { id: 'face-extrude', label: 'Extrude', commandId: 'extrude', shortcut: 'E', group: 'create', keywords: ['boss', 'cut', 'push', 'pull'] },
-    { id: 'face-shell', label: 'Shell', commandId: 'shell', group: 'modify', keywords: ['hollow', 'thin', 'wall'] },
-    { id: 'face-hole', label: 'Hole', commandId: 'hole', shortcut: 'H', group: 'create', keywords: ['drill', 'counterbore', 'tap'] },
-    { id: 'face-offset', label: 'Offset Face', commandId: 'offset-face', group: 'modify', keywords: ['push', 'pull', 'move'] },
-    { id: 'face-draft', label: 'Draft', commandId: 'draft', group: 'modify', keywords: ['taper', 'mold', 'angle'] },
-    { id: 'face-mirror', label: 'Mirror', commandId: 'mirror', group: 'modify', keywords: ['symmetry', 'reflect'] },
-    { id: 'face-measure', label: 'Measure', commandId: 'measure', shortcut: 'Alt+M', group: 'inspect', keywords: ['area', 'distance', 'inspect'] },
+    { id: 'face-sketch', label: 'Sketch on Face', commandId: 'sketch', studioCommandId: 'feature.sketch', shortcut: 'S', group: 'create', keywords: ['2d', 'draw', 'plane'] },
+    { id: 'face-extrude', label: 'Extrude', commandId: 'extrude', studioCommandId: 'feature.extrude', shortcut: 'E', group: 'create', keywords: ['boss', 'cut', 'push', 'pull'] },
+    { id: 'face-shell', label: 'Shell', commandId: 'shell', studioCommandId: 'feature.shell', group: 'modify', keywords: ['hollow', 'thin', 'wall'] },
+    { id: 'face-hole', label: 'Hole', commandId: 'hole', studioCommandId: 'feature.hole', shortcut: 'H', group: 'create', keywords: ['drill', 'counterbore', 'tap'] },
+    { id: 'face-offset', label: 'Offset Face', commandId: 'offset-face', studioCommandId: 'feature.offset', group: 'modify', keywords: ['push', 'pull', 'move'] },
+    { id: 'face-draft', label: 'Draft', commandId: 'draft', studioCommandId: 'feature.draft', group: 'modify', keywords: ['taper', 'mold', 'angle'] },
+    { id: 'face-mirror', label: 'Mirror', commandId: 'mirror', studioCommandId: 'feature.mirror', shortcut: 'M', group: 'modify', keywords: ['symmetry', 'reflect'] },
+    { id: 'face-measure', label: 'Measure', commandId: 'measure', studioCommandId: 'inspect.measure', shortcut: 'Shift+M', group: 'inspect', keywords: ['area', 'distance', 'inspect'] },
   ],
   edge: [
-    { id: 'edge-fillet', label: 'Fillet', commandId: 'fillet', shortcut: 'Alt+F', group: 'modify', keywords: ['round', 'radius', 'blend'] },
-    { id: 'edge-chamfer', label: 'Chamfer', commandId: 'chamfer', group: 'modify', keywords: ['bevel', 'angle', 'deburr'] },
-    { id: 'edge-measure', label: 'Measure Edge', commandId: 'measure', shortcut: 'Alt+M', group: 'inspect', keywords: ['length', 'radius', 'diameter'] },
-    { id: 'edge-split', label: 'Split', commandId: 'split', group: 'modify', keywords: ['slice', 'divide', 'cut'] },
-    { id: 'edge-sweep', label: 'Sweep', commandId: 'sweep', group: 'create', keywords: ['path', 'pipe', 'tube'] },
-    { id: 'edge-sketch', label: 'New Sketch', commandId: 'sketch', group: 'create', keywords: ['2d', 'plane'] },
+    { id: 'edge-fillet', label: 'Fillet', commandId: 'fillet', studioCommandId: 'feature.fillet', shortcut: 'Shift+F', group: 'modify', keywords: ['round', 'radius', 'blend'] },
+    { id: 'edge-chamfer', label: 'Chamfer', commandId: 'chamfer', studioCommandId: 'feature.chamfer', shortcut: 'C', group: 'modify', keywords: ['bevel', 'angle', 'deburr'] },
+    { id: 'edge-measure', label: 'Measure Edge', commandId: 'measure', studioCommandId: 'inspect.measure', shortcut: 'Shift+M', group: 'inspect', keywords: ['length', 'radius', 'diameter'] },
+    { id: 'edge-split', label: 'Split', commandId: 'split', studioCommandId: 'feature.split', group: 'modify', keywords: ['slice', 'divide', 'cut'] },
+    { id: 'edge-sweep', label: 'Sweep', commandId: 'sweep-curve', studioCommandId: 'feature.sweep', group: 'create', keywords: ['path', 'pipe', 'tube'] },
+    { id: 'edge-sketch', label: 'New Sketch', commandId: 'sketch', studioCommandId: 'feature.sketch', shortcut: 'S', group: 'create', keywords: ['2d', 'plane'] },
   ],
   body: [
-    { id: 'body-move', label: 'Move / Copy', commandId: 'move', group: 'modify', keywords: ['transform', 'translate', 'rotate'] },
-    { id: 'body-pattern', label: 'Pattern', commandId: 'pattern', group: 'modify', keywords: ['linear', 'circular', 'array'] },
-    { id: 'body-mirror', label: 'Mirror Body', commandId: 'mirror', group: 'modify', keywords: ['symmetry', 'flip'] },
-    { id: 'body-boolean', label: 'Combine / Boolean', commandId: 'boolean', group: 'modify', keywords: ['union', 'subtract', 'intersect'] },
-    { id: 'body-shell', label: 'Shell', commandId: 'shell', group: 'modify', keywords: ['hollow', 'wall'] },
-    { id: 'body-split', label: 'Split Body', commandId: 'split', group: 'modify', keywords: ['section', 'slice'] },
+    { id: 'body-move', label: 'Move / Copy', commandId: 'move', studioCommandId: 'feature.move', shortcut: 'G', group: 'modify', keywords: ['transform', 'translate', 'rotate'] },
+    { id: 'body-pattern', label: 'Pattern', commandId: 'linear-pattern', studioCommandId: 'feature.linearPattern', shortcut: 'P', group: 'modify', keywords: ['linear', 'circular', 'array'] },
+    { id: 'body-mirror', label: 'Mirror Body', commandId: 'mirror', studioCommandId: 'feature.mirror', shortcut: 'M', group: 'modify', keywords: ['symmetry', 'flip'] },
+    { id: 'body-boolean', label: 'Combine / Boolean', commandId: 'union', studioCommandId: 'feature.union', shortcut: 'U', group: 'modify', keywords: ['union', 'subtract', 'intersect'] },
+    { id: 'body-shell', label: 'Shell', commandId: 'shell', studioCommandId: 'feature.shell', group: 'modify', keywords: ['hollow', 'wall'] },
+    { id: 'body-split', label: 'Split Body', commandId: 'split', studioCommandId: 'feature.split', group: 'modify', keywords: ['section', 'slice'] },
     { id: 'body-section', label: 'Section View', commandId: 'section', group: 'inspect', keywords: ['cutaway', 'interior'] },
-    { id: 'body-measure', label: 'Mass & Measure', commandId: 'measure', shortcut: 'Alt+M', group: 'inspect', keywords: ['volume', 'weight', 'bbox'] },
+    { id: 'body-measure', label: 'Mass & Measure', commandId: 'measure', studioCommandId: 'inspect.measure', shortcut: 'Shift+M', group: 'inspect', keywords: ['volume', 'weight', 'bbox'] },
   ],
   assembly: [
     { id: 'asm-mate', label: 'Add Mate', commandId: 'mate', group: 'assembly', keywords: ['constrain', 'joint', 'fasten', 'revolute'] },
     { id: 'asm-isolate', label: 'Isolate Selection', commandId: 'isolate', group: 'assembly', keywords: ['focus', 'hide others'] },
     { id: 'asm-explode', label: 'Exploded View', commandId: 'explode', group: 'assembly', keywords: ['disassemble', 'spread'] },
-    { id: 'asm-pattern', label: 'Component Pattern', commandId: 'pattern', group: 'assembly', keywords: ['array', 'repeat'] },
+    { id: 'asm-pattern', label: 'Component Pattern', commandId: 'linear-pattern', studioCommandId: 'feature.linearPattern', shortcut: 'P', group: 'assembly', keywords: ['array', 'repeat'] },
     { id: 'asm-interference', label: 'Interference Check', commandId: 'interference', group: 'inspect', keywords: ['collision', 'clash', 'clearance'] },
-    { id: 'asm-measure', label: 'Measure Clearance', commandId: 'measure', shortcut: 'Alt+M', group: 'inspect', keywords: ['gap', 'distance'] },
+    { id: 'asm-measure', label: 'Measure Clearance', commandId: 'measure', studioCommandId: 'inspect.measure', shortcut: 'Shift+M', group: 'inspect', keywords: ['gap', 'distance'] },
   ],
   empty: [
-    { id: 'empty-sketch', label: 'New Sketch', commandId: 'sketch', shortcut: 'S', group: 'create', keywords: ['2d', 'draw', 'profile'] },
-    { id: 'empty-extrude', label: 'Extrude', commandId: 'extrude', shortcut: 'E', group: 'create', keywords: ['boss', 'pad', 'solid'] },
-    { id: 'empty-revolve', label: 'Revolve', commandId: 'revolve', shortcut: 'R', group: 'create', keywords: ['lathe', 'axis'] },
-    { id: 'empty-box', label: 'Box Primitive', commandId: 'box', group: 'create', keywords: ['cube', 'block', 'solid'] },
-    { id: 'empty-cylinder', label: 'Cylinder Primitive', commandId: 'cylinder', group: 'create', keywords: ['shaft', 'rod', 'tube'] },
-    { id: 'empty-fillet', label: 'Fillet', commandId: 'fillet', shortcut: 'Alt+F', group: 'modify', keywords: ['round', 'edge'] },
-    { id: 'empty-shell', label: 'Shell', commandId: 'shell', group: 'modify', keywords: ['hollow', 'thin'] },
-    { id: 'empty-measure', label: 'Measure', commandId: 'measure', shortcut: 'Alt+M', group: 'inspect', keywords: ['distance', 'angle'] },
+    { id: 'empty-sketch', label: 'New Sketch', commandId: 'sketch', studioCommandId: 'feature.sketch', shortcut: 'S', group: 'create', keywords: ['2d', 'draw', 'profile'] },
+    { id: 'empty-extrude', label: 'Extrude', commandId: 'extrude', studioCommandId: 'feature.extrude', shortcut: 'E', group: 'create', keywords: ['boss', 'pad', 'solid'] },
+    { id: 'empty-revolve', label: 'Revolve', commandId: 'revolve', studioCommandId: 'feature.revolve', group: 'create', keywords: ['lathe', 'axis'] },
+    { id: 'empty-box', label: 'Box Primitive', commandId: 'box', studioCommandId: 'feature.box', shortcut: 'B', group: 'create', keywords: ['cube', 'block', 'solid'] },
+    { id: 'empty-cylinder', label: 'Cylinder Primitive', commandId: 'cylinder', studioCommandId: 'feature.cylinder', shortcut: 'Y', group: 'create', keywords: ['shaft', 'rod', 'tube'] },
+    { id: 'empty-fillet', label: 'Fillet', commandId: 'fillet', studioCommandId: 'feature.fillet', shortcut: 'Shift+F', group: 'modify', keywords: ['round', 'edge'] },
+    { id: 'empty-shell', label: 'Shell', commandId: 'shell', studioCommandId: 'feature.shell', group: 'modify', keywords: ['hollow', 'thin'] },
+    { id: 'empty-measure', label: 'Measure', commandId: 'measure', studioCommandId: 'inspect.measure', shortcut: 'Shift+M', group: 'inspect', keywords: ['distance', 'angle'] },
   ],
 };
+
+export interface SKeyTriggerEventLike {
+  readonly key: string;
+  readonly code?: string;
+  readonly ctrlKey?: boolean;
+  readonly metaKey?: boolean;
+  readonly altKey?: boolean;
+  readonly shiftKey?: boolean;
+  readonly isComposing?: boolean;
+  readonly keyCode?: number;
+  readonly target?: EventTarget | null;
+}
+
+export interface SKeyTriggerGuardState {
+  readonly help: boolean;
+  readonly palette: boolean;
+  readonly drawing: boolean;
+  readonly rendering: boolean;
+}
+
+/**
+ * Pure, IME-safe predicate deciding whether pressing `S` (`KeyS`) should toggle `SKeyShortcutBar`
+ * in capture phase without being preempted by bubble-phase `useStudioKeyboard` listeners (#1166).
+ */
+export function shouldToggleSKeyShortcutBar(
+  event: SKeyTriggerEventLike,
+  state: SKeyTriggerGuardState,
+): boolean {
+  if (event.isComposing || event.keyCode === 229) return false;
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+  if (event.code !== 'KeyS' && event.key.toLowerCase() !== 's') return false;
+  const target = event.target as { tagName?: string; isContentEditable?: boolean } | null | undefined;
+  const tag = typeof target?.tagName === 'string' ? target.tagName.toUpperCase() : '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target?.isContentEditable)) {
+    return false;
+  }
+  if (state.help || state.palette || state.drawing || state.rendering) return false;
+  return true;
+}
+
+/** Resolve the live shortcut badge for an SKeyShortcutBar action from the active keymap (#1166). */
+export function resolveSKeyActionShortcut(
+  action: SKeyActionItem,
+  keymap?: KeymapPreferences,
+): string | undefined {
+  if (action.studioCommandId && keymap) {
+    const live = getShortcutLabel(action.studioCommandId, keymap);
+    if (live) return live;
+  }
+  return action.shortcut;
+}
 
 export function resolveSKeyContextMode(summary: SKeySelectionSummary): SKeyContextMode {
   if (summary.sketching) return 'sketch';

@@ -100,6 +100,7 @@ export interface KeyboardBindings {
     hasInspectedConstraint?: () => boolean;
     lookAtPlane?: () => void;
     finish: () => void;
+    finishAndExtrude?: () => void;
     finishOpenChain?: () => boolean;
     cancelAction: (repeat: boolean) => boolean;
     applyAction: () => boolean;
@@ -542,6 +543,13 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       'sketch.lookAt': () => {
         if (typing && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.blur();
         sketch.lookAtPlane?.();
+        return true;
+      },
+    } : {}),
+    ...(sketch.finishAndExtrude ? {
+      'sketch.finishAndExtrude': () => {
+        if (typing && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.blur();
+        sketch.finishAndExtrude?.();
         return true;
       },
     } : {}),

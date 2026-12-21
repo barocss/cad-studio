@@ -28,11 +28,13 @@ export function filletLaunchAvailability(ctx: Ctx, type: FilletType): ReturnType
   return { ok: true };
 }
 
-export const FILLET_LAUNCHER: Command = { ...original('edge'), shortcut: 'Alt+F', available: ctx => filletLaunchAvailability(ctx, 'edge') };
-export function filletSelection(type: FilletType, ctx: Ctx): Selection {
+export const FILLET_LAUNCHER: Command = { ...original('edge'), shortcut: 'Shift+F', available: ctx => filletLaunchAvailability(ctx, 'edge') };
+export const FILLET_ALL_LAUNCHER: Command = { ...FILLET_LAUNCHER };
+export const CHAMFER_ALL_LAUNCHER: Command = { ...commands.find(c => c.id === 'chamfer')! };
+export function filletSelection(type: FilletType, ctx: Ctx, options?: { readonly expandBodyWide?: boolean }): Selection {
   const faces = ctx.selection.faces.filter(f => !!ctx.bodies[f.body]?.mesh.faces[f.face]);
   const edges = type === 'edge' ? ctx.selection.edges.filter(e => !!ctx.bodies[e.body]?.mesh.edges[e.edge]) : [];
-  if (type === 'edge' && edges.length === 0 && faces.length === 0) {
+  if (options?.expandBodyWide && type === 'edge' && edges.length === 0 && faces.length === 0) {
     const bodyWide = resolveBodyWideEdgeSelection(ctx);
     if (bodyWide) {
       return { faces: [], edges: [...bodyWide.edges], bodies: [] };
@@ -41,14 +43,22 @@ export function filletSelection(type: FilletType, ctx: Ctx): Selection {
   const body = edges[0]?.body ?? faces[0]?.body;
   return { faces: edges.length ? [] : faces.filter(f => f.body === body && (type !== 'full-round' || ctx.bodies[f.body].mesh.faces[f.face].kind === 'plane')), edges: edges.filter(e => e.body === body), bodies: [] };
 }
-export function newFilletActive(type: FilletType, context: Ctx, initial?: Values): Active {
-  const bodyWide = type === 'edge' ? resolveBodyWideEdgeSelection(context) : null;
-  const ctx = { ...context, selection: filletSelection(type, context) }, cmd = MEMBERS[type], values = { ...cmd.defaults?.(ctx), ...initial };
+export function newFilletActive(type: FilletType, context: Ctx, initial?: Values, options?: { readonly expandBodyWide?: boolean }): Active {
+  const expandBodyWide = Boolean(options?.expandBodyWide);
+  const bodyWide = expandBodyWide && type === 'edge' ? resolveBodyWideEdgeSelection(context) : null;
+  const ctx = { ...context, selection: filletSelection(type, context, { expandBodyWide }) }, cmd = MEMBERS[type], values = { ...cmd.defaults?.(ctx), ...initial };
   if (bodyWide && initial?.radius === undefined && typeof values.radius === 'number' && Number.isFinite(values.radius)) {
     values.radius = computeSafeBodyEdgeRadius(bodyWide.body, bodyWide.edges, values.radius);
   }
   const hasInterior = values.stationMode === 'interior' || values.stationMode === 'two-interior';
-  return { cmd, ctx, values, preview: 'busy', fillet: { type, radiusMode: type === 'edge' && (Number(values.endRadius) > 0 || hasInterior) ? 'varying' : 'constant' } };
+  return {
+    cmd,
+    ctx,
+    values,
+    preview: 'busy',
+    ...(bodyWide ? { seededFromBodyWide: true } : {}),
+    fillet: { type, radiusMode: type === 'edge' && (Number(values.endRadius) > 0 || hasInterior) ? 'varying' : 'constant' },
+  };
 }
 export function nodeFilletType(node?: ModelNode): FilletType | null { return node ? filletType(node.kind) : null; }
 /** Keep only one presentation row; the original best-ranked member remains the action for a nonempty query. */
@@ -62,8 +72,13 @@ export function pickedFilletSelection(active: Active, hit: { face: { body: numbe
   if (!type) return null;
   const selected = active.ctx.selection;
   if (type === 'edge' && hit.edge) {
-    // Clicking edges while Fillet (edge) or Chamfer is open accumulates/toggles edges on the same body without Shift.
     const item = hit.edge, same = (e: typeof item) => e.body === item.body && e.edge === item.edge;
+    // Issue #1163: If edges were seeded from an explicit body-wide expansion ("Fillet All" / "Chamfer All"),
+    // a first non-Shift click on an individual edge replaces with ONLY that edge instead of unselecting 1 of 12.
+    if (active.seededFromBodyWide && !additive) {
+      return filletSelection(type, { ...active.ctx, selection: { faces: [], edges: [item], bodies: [] } });
+    }
+    // Clicking edges while Fillet (edge) or Chamfer is open accumulates/toggles edges on the same body without Shift.
     const list = selected.edges.filter(e => e.body === item.body);
     return filletSelection(type, { ...active.ctx, selection: { faces: [], edges: list.some(same) ? list.filter(e => !same(e)) : [...list, item], bodies: [] } });
   }
@@ -141,6 +156,6 @@ export function prepareFilletPick(active: Active, shown: readonly BodyResult[], 
 }
 export function replaceFilletSelection(options: Transition, selection: Selection): void {
   const active = options.current(); if (!active || (!active.fillet && active.cmd.id !== 'chamfer')) return;
-  const next: Active = { ...active, ctx: { ...options.context(), selection }, values: { ...active.values }, preview: 'busy', error: undefined };
+  const next: Active = { ...active, seededFromBodyWide: false, ctx: { ...options.context(), selection }, values: { ...active.values }, preview: 'busy', error: undefined };
   options.retire(); options.clearApply(); options.select(selection); options.set(next);
 }

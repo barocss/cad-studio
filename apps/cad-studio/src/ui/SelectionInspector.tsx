@@ -17,7 +17,6 @@ import { isBodyLocked } from '../app/multiBodyActions';
 import { MultiBodyInspector } from './MultiBodyInspector';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
 import { PointCloudInspector } from './PointCloudInspector';
@@ -351,10 +350,6 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
               <div className="insp-row-head">
                 <span className="insp-group-title">{t('inspector.emptyAssemblyTitle')}</span>
               </div>
-              <EmptyState
-                compact
-                description={t('inspector.emptyAssemblyDesc')}
-              />
               <div className="flex flex-col gap-1.5 pt-1">
                 {assemblyActions?.onInsertPart && (
                   <Button
@@ -387,10 +382,6 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
               <div className="insp-row-head">
                 <span className="insp-group-title">{t('inspector.emptyDocTitle')}</span>
               </div>
-              <EmptyState
-                compact
-                description={t('inspector.emptyDocDesc')}
-              />
               {changes.onStartSketch && (
                 <div className="pt-1">
                   <Button
@@ -523,12 +514,6 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     </div>
                   )}
                 </>
-              )}
-              {!hasActiveChild && (
-                <EmptyState
-                  compact
-                  description={t('inspector.emptySelectionDesc')}
-                />
               )}
             </div>
           );

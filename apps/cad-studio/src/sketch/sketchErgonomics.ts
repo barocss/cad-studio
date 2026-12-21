@@ -31,7 +31,7 @@ export const CANONICAL_SKETCH_SHORTCUTS: readonly CanonicalSketchShortcutEntry[]
   Object.freeze({ id: 'fillet', keys: 'F', labelKey: 'sketch.modify.fillet', category: 'modify' }),
   Object.freeze({ id: 'offset', keys: 'O', labelKey: 'sketch.modify.offset', category: 'modify' }),
   Object.freeze({ id: 'trim', keys: 'T', labelKey: 'help.sketch.trim', category: 'modify' }),
-  Object.freeze({ id: 'extend', keys: 'E', labelKey: 'help.sketch.extend', category: 'modify' }),
+  Object.freeze({ id: 'extend', keys: 'Shift+E', labelKey: 'help.sketch.extend', category: 'modify' }),
   Object.freeze({ id: 'mirror', keys: 'M', labelKey: 'help.sketch.mirror', category: 'modify' }),
   Object.freeze({ id: 'construction', keys: 'X', labelKey: 'help.sketch.construction', category: 'modify' }),
   Object.freeze({ id: 'nudge', keys: '↑ ↓ ← →', labelKey: 'help.sketch.nudge', category: 'edit' }),
@@ -39,7 +39,7 @@ export const CANONICAL_SKETCH_SHORTCUTS: readonly CanonicalSketchShortcutEntry[]
   Object.freeze({ id: 'nudgeFine', keys: 'Alt+↑', labelKey: 'help.sketch.nudgeFine', category: 'edit' }),
   Object.freeze({ id: 'join', keys: 'Mod+J', labelKey: 'help.sketch.join', category: 'edit' }),
   Object.freeze({ id: 'finishSketch', keys: 'Mod+Enter', labelKey: 'topbar.finish', category: 'edit' }),
-  Object.freeze({ id: 'finishAndExtrude', keys: 'Shift+E', labelKey: 'help.sketch.finishAndExtrude', category: 'edit' }),
+  Object.freeze({ id: 'finishAndExtrude', keys: 'E', labelKey: 'help.sketch.finishAndExtrude', category: 'edit' }),
   Object.freeze({ id: 'extrudePreview', keys: 'Shift+Mod+E', labelKey: 'help.sketch.extrudePreview', category: 'edit' }),
   Object.freeze({ id: 'undo', keys: 'Mod+Z', labelKey: 'help.sketch.undo', category: 'edit' }),
   Object.freeze({ id: 'redo', keys: 'Shift+Mod+Z', labelKey: 'help.sketch.redo', category: 'edit' }),
@@ -204,7 +204,7 @@ export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): Sketch
 
   // Shift + letter
   if (shift) {
-    if (letter === 'e') return { kind: 'finish-and-extrude' };
+    if (letter === 'e') return { kind: 'tool', tool: 'extend' };
     if (letter === 'p') return { kind: 'mode', mode: 'pencil' };
     if (letter === 's') return { kind: 'tool', tool: 'spline' };
     if (letter === 'm') return { kind: 'tool', tool: 'band' };
@@ -235,7 +235,7 @@ export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): Sketch
     case 'g': return { kind: 'tool', tool: 'text' };
     case 'd': return { kind: 'tool', tool: 'dimension' };
     case 't': return { kind: 'tool', tool: 'trim' };
-    case 'e': return { kind: 'tool', tool: 'extend' };
+    case 'e': return { kind: 'finish-and-extrude' };
     case 'x': return { kind: 'construction' };
     default: return null;
   }

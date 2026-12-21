@@ -1,12 +1,14 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Kbd } from './atoms';
+import { Kbd, ShortcutKeys } from './atoms';
+import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import {
   clampCursorBarPosition,
   filterSKeyActions,
+  resolveSKeyActionShortcut,
   type SKeyActionItem,
   type SKeyContextMode,
 } from '../app/sKeyShortcutBar';
@@ -126,6 +128,7 @@ export function SKeyShortcutBar({
   onClose,
 }: SKeyShortcutBarProps) {
   const t = useStudioT();
+  const activeKeymap = useActiveKeymap();
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState<SKeyBarTab>('commands');
@@ -322,23 +325,26 @@ export function SKeyShortcutBar({
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-1">
-              {actions.map((action, idx) => (
-                <Button
-                  key={action.id}
-                  type="button"
-                  variant={idx === highlightIdx ? 'secondary' : 'ghost'}
-                  size="xs"
-                  className="justify-between px-2 py-1 h-7 text-left font-normal"
-                  onMouseEnter={() => setHighlightIdx(idx)}
-                  onClick={() => {
-                    onRunAction(action);
-                    onClose();
-                  }}
-                >
-                  <span className="truncate text-xs">{actionLabel(action)}</span>
-                  {action.shortcut && <Kbd>{action.shortcut}</Kbd>}
-                </Button>
-              ))}
+              {actions.map((action, idx) => {
+                const shortcutLabel = resolveSKeyActionShortcut(action, activeKeymap);
+                return (
+                  <Button
+                    key={action.id}
+                    type="button"
+                    variant={idx === highlightIdx ? 'secondary' : 'ghost'}
+                    size="xs"
+                    className="justify-between px-2 py-1 h-7 text-left font-normal"
+                    onMouseEnter={() => setHighlightIdx(idx)}
+                    onClick={() => {
+                      onRunAction(action);
+                      onClose();
+                    }}
+                  >
+                    <span className="truncate text-xs">{actionLabel(action)}</span>
+                    {shortcutLabel && <ShortcutKeys keys={shortcutLabel} />}
+                  </Button>
+                );
+              })}
             </div>
           )}
         </div>

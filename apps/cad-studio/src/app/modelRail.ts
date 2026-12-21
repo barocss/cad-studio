@@ -1,5 +1,5 @@
 import { commands, selectedBodies, type Command, type Ctx } from '@barocss/cad-model/app';
-import { FILLET_LAUNCHER, filletLaunchAvailability } from './filletFamily';
+import { CHAMFER_ALL_LAUNCHER, FILLET_ALL_LAUNCHER, FILLET_LAUNCHER, filletLaunchAvailability } from './filletFamily';
 import { resolveStudioCommand } from './directFaceRevolve';
 import { studioCommandAvailability } from './starterCatalogs';
 import { isStudioCommandQualified } from './studioCapabilityGate';
@@ -237,8 +237,8 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
       pushIfAvailable(fitMeshSection, 'Fit Section');
     }
     pushIfAvailable(move, 'Move');
-    if (filletLaunchAvailability(ctx, 'edge').ok) chips.push({ command: FILLET_LAUNCHER, label: 'Fillet All' });
-    if (studioCommandAvailability(chamfer, ctx).ok) chips.push({ command: chamfer, label: 'Chamfer All' });
+    if (filletLaunchAvailability(ctx, 'edge').ok) chips.push({ command: FILLET_ALL_LAUNCHER, label: 'Fillet All' });
+    if (studioCommandAvailability(chamfer, ctx).ok) chips.push({ command: CHAMFER_ALL_LAUNCHER, label: 'Chamfer All' });
     pushIfAvailable(mirror, 'Mirror');
     pushIfAvailable(linearPattern, 'Pattern');
     pushIfAvailable(duplicate, 'Duplicate');
