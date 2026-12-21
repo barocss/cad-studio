@@ -13,7 +13,8 @@ export type StudioPopoverId =
   | 'pins'
   | 'more-tools'
   | 'sketch-dof'
-  | 'ribbon-menu';
+  | 'ribbon-menu'
+  | 'assemble-placement';
 
 export const STUDIO_CLOSE_POPOVERS_EVENT = 'studio:close-popovers';
 

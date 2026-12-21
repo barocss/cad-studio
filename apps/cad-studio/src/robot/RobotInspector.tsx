@@ -12,6 +12,7 @@ import { draftPath, pathLimits, refuseMotionSweep, timedMotion, type LoopMotionC
 import { poseKinematics, type useJoints } from '../state/useJoints';
 import type { RobotExportController } from './useRobotExports';
 import { applyJointLimitToDoc, clampJointPoseToSettings } from '../assembly/jointLimitEditor';
+import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
 
 export interface RobotInspectorChanges {
   canChangeDocument(): boolean;
@@ -41,8 +42,10 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
     setMotionChoice, freezeMotion, showMotionAt, motionContact, contactShown } = joints;
   const { busy: videoBusy, record: recordVideo } = video;
   const { canChangeDocument, pushUndo, setDoc, setDirty } = changes;
+  const solvedAssemblyState = useSolvedAssemblyStateForDoc(doc);
   if (!jointTree) return null;
   return <JointsPanelLive poseStore={poseStore} tree={jointTree} masses={jointMasses} instances={doc.instances ?? []}
+        solverDof={solvedAssemblyState?.dof}
         onValue={(k, v) => { stopMotion(); setJointPlaying(null); setJointValues(x => ({ ...x, [k]: v })); }} onHome={() => { stopMotion(); setJointPlaying(null); setJointValues({}); }} playing={jointPlaying} onPlay={k => { stopMotion(); setJointPlaying(k); }} links={linkInertias}
         motionState={{ time: motionTime, inputs: jointInputStore, context: loopMotionContext, motion, waypoints: jointWaypoints, playing: motionPlaying, loop: motionLoop, speed: motionSpeed,
           contact: contactShown && motionContact ? `Contact ${jointTree.links.find(x => x.id === motionContact.links[0])?.name ?? motionContact.links[0]} – ${jointTree.links.find(x => x.id === motionContact.links[1])?.name ?? motionContact.links[1]} at t ${motionContact.toi.toFixed(2)} s` : null,

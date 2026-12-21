@@ -9,6 +9,7 @@ import { sketchShapes, type SketchState } from '@barocss/cad-model/sketch';
 import type { CanvasVectorTool } from '../../sketch/canvasVectorNetwork';
 import { commands, selectedBodies } from '@barocss/cad-model/app';
 import { convertBodiesToInstances } from '../../assembly/convertBodiesToInstances';
+import { useSyncSolvedAssemblyStore } from '../../assembly/useSolvedAssemblyState';
 import { renderKeysOf, singleTop } from '../../assembly/nestedSelection';
 import { selectedInstanceActions } from '../../assembly/selectedInstanceActions';
 import { onBlockRender } from '../../devRenders';
@@ -178,6 +179,19 @@ export function StudioInspectorColumn({
     roboticsPackActive: activeDomainPacks.has('robotics'),
     hasJointTree: !!robotMotion.jointTree,
     clearanceActive: previewMode === 'clearance',
+  });
+
+  useSyncSolvedAssemblyStore({
+    doc,
+    bodies,
+    name: fileName,
+    jointFk: robotMotion.jointFk,
+    enabled:
+      workspace === 'Assemble'
+      || surface === 'bom'
+      || surface === 'robot'
+      || surface === 'interference'
+      || (doc.instances?.length ?? 0) > 0,
   });
 
   const selectedFlatBody = surface === 'manufacture'

@@ -1,9 +1,10 @@
 import type { DisplayEdge, Vec3 } from '@barocss/cad-model/engine';
 import type { ModelNode } from '@barocss/cad-model/doc';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { Active } from './commandState';
 export type FilletStationDraft = {nodes: ModelNode[]; index: number; original: ModelNode; fractions: number[]};
 export type FilletEndpoints = { start: Vec3; end: Vec3; curved?: true; stationProblem?: string; stations?: {label: string; at: Vec3; fraction: number}[] } | { reason: string };
-const unsupported = (): FilletEndpoints => ({reason:'Endpoint locations require one original straight or open circular edge; merged edges, closed curves, chains and ambiguous references are not supported.'});
+const unsupported = (): FilletEndpoints => ({reason: studioT(loadStudioLocale(), 'solid.filletEndpoints.unsupported')});
 const distance = (a: Vec3,b: Vec3) => Math.hypot(...a.map((v,i)=>v-b[i]));
 /** Unmerged native samples retain exact topology vertices (brep-tessellate sampled; mesh bodyMesh). */
 export function filletEdgeEndpoints(edge?: DisplayEdge, node?: Extract<ModelNode,{kind:'fillet'}>): FilletEndpoints {
@@ -24,7 +25,7 @@ export function filletEdgeEndpoints(edge?: DisplayEdge, node?: Extract<ModelNode
    if(dot<0)[start,end]=[end,start];
   }else{
    const keep=distance(a.at,start)+distance(b.at,end),swap=distance(a.at,end)+distance(b.at,start);
-   if(Math.abs(keep-swap)<=1e-9*Math.max(1,keep,swap))return {reason:'The original Start/End assignment is ambiguous; endpoint locations are not shown.'};
+   if(Math.abs(keep-swap)<=1e-9*Math.max(1,keep,swap))return {reason: studioT(loadStudioLocale(), 'solid.filletEndpoints.ambiguous')};
    if(swap<keep)[start,end]=[end,start];
   }
  }
@@ -43,9 +44,9 @@ export function activeFilletEndpoints(active: Active | null): FilletEndpoints | 
 export function withFilletStations(ends: FilletEndpoints, fractions: readonly number[]): FilletEndpoints {
  if('reason' in ends)return ends;
  const {start,end,curved}=ends, base={start,end,...(curved?{curved}:{})};
- if(curved && fractions.length)return {...base,stationProblem:'Interior locations require an original straight edge; circular-edge interior positions are not supported.'};
+ if(curved && fractions.length)return {...base,stationProblem: studioT(loadStudioLocale(), 'solid.filletEndpoints.stationStraightOnly')};
  if(fractions.length>2 || fractions.some((f,i)=>!Number.isFinite(f)||f<=1e-9||f>=1-1e-9||(i>0&&f-fractions[i-1]<=1e-9)))
-  return {...base,stationProblem:'Interior locations require one or two increasing positions strictly between 0% and 100%.'};
+  return {...base,stationProblem: studioT(loadStudioLocale(), 'solid.filletEndpoints.stationBounds')};
  return {...base,...(fractions.length ? {stations:fractions.map((fraction,i)=>({label:fractions.length===1?'Interior':`Interior ${i+1}`,fraction,at:start.map((v,k)=>v+(end[k]-v)*fraction) as Vec3}))} : {})};
 }
 

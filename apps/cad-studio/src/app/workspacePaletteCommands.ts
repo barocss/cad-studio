@@ -13,7 +13,8 @@ export type WorkspacePaletteSubAction =
   | 'simulate-modal'
   | 'simulate-buckling'
   | 'render-lighting'
-  | 'assembly-bom';
+  | 'assembly-bom'
+  | 'assembly-motion';
 
 export interface WorkspacePaletteTarget {
   readonly workspace: StudioWorkspace;
@@ -141,6 +142,15 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     available: () => OK,
   },
   {
+    id: 'assembly-joints-motion',
+    label: 'Joints & Motion',
+    icon: 'settings',
+    group: 'inspect',
+    keywords: 'motion joints kinematics robot mechanism animation play pose dof 어셈블리 조인트 모션 기구학 로봇 관절 구동 애니메이션 자유도',
+    hint: 'Open Assemble workspace and activate the Joints & Motion simulation panel',
+    available: () => OK,
+  },
+  {
     id: 'open-parameters',
     label: 'Parameters & Equations',
     icon: 'tune',
@@ -165,6 +175,7 @@ const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.fr
   'render-material-lighting': { workspace: 'Render', subAction: 'render-lighting' },
   'workspace-open-assemble': { workspace: 'Assemble', subAction: 'open-workspace' },
   'assembly-bom': { workspace: 'Assemble', subAction: 'assembly-bom' },
+  'assembly-joints-motion': { workspace: 'Assemble', subAction: 'assembly-motion' },
   'open-parameters': { workspace: 'Design', subAction: 'open-parameters' },
 });
 

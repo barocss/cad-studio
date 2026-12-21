@@ -10,8 +10,11 @@ import {
   computeExplodedTransforms,
   createAssembly,
   exportSolvedAssemblyStep,
+  fromUnifiedMateKind,
   generateAssemblyBom,
-  solveAssembly,
+  solveUnifiedAssembly,
+  toUnifiedMateKind,
+  UNIFIED_MATE_KINDS,
   type Assembly,
   type AssemblyBomMode,
   type AssemblyBomReport,
@@ -19,20 +22,25 @@ import {
   type AssemblyIntentionalInterference,
   type AssemblyInterferencePairDetail,
   type AssemblyInterferenceSummary,
+  type AssemblyMate,
   type AssemblyMateTarget,
   type AssemblySolveResult,
   type ExplodedAssemblyResult,
   type Matrix4,
+  type SolvedAssemblyState,
+  type UnifiedMateKind,
 } from '@barocss/cad/assembly';
 import { bodyMaterialOf, bodyName, lookOf } from '@barocss/cad-model/app';
 import { isBodyLocked, type ExtendedBodyLook } from '../app/multiBodyActions';
-import { BASE, looksDocOf, pathLengthOf, type FaceTable } from '@barocss/cad-model/assembly';
+import { BASE, looksDocOf, pathLengthOf, solveAssembly as solveModelAssembly, type FaceTable, type MateKind } from '@barocss/cad-model/assembly';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { placementOf, type BodyResult } from '@barocss/cad-model/engine';
 import { MATERIALS } from '@barocss/cad-model/library/materials';
-import { instanceMotions, type FkResult } from '@barocss/cad-model/robot';
-import { cachedFaceTableOf, cachedSnapshotOf } from '../ui/cachedDocSnapshot';
+import { instanceMotions, jointTreeOf, type FkResult, type JointTree } from '@barocss/cad-model/robot';
+import { cachedEvaluateDoc, cachedFaceTableOf, cachedSnapshotOf } from '../ui/cachedDocSnapshot';
 import type { DrawingBomRow } from '@barocss/cad-projection/pdf';
+
+export { UNIFIED_MATE_KINDS, toUnifiedMateKind, fromUnifiedMateKind, type SolvedAssemblyState, type UnifiedMateKind };
 
 type StudioInstance = NonNullable<StudioDoc['instances']>[number];
 
@@ -51,10 +59,13 @@ export interface SdkAssemblyPartMapping {
 export interface StudioSdkAssemblyBuildOptions {
   readonly instanceWorldMatrices?: Readonly<Record<string, Matrix4>>;
   readonly lockToWorldMatrices?: boolean;
+  /** When true, skips coaxial `concentric + coincident -> revolute` pairing so every authored mate edge stays 1:1. */
+  readonly preserveRawMateKinds?: boolean;
 }
 
 export interface StudioSdkAssemblyFastEvaluation {
   readonly solved: AssemblySolveResult;
+  readonly solvedState: SolvedAssemblyState;
   readonly bom: AssemblyBomReport;
   readonly exploded: ExplodedAssemblyResult;
   readonly partMappings: ReadonlyMap<string, SdkAssemblyPartMapping>;
@@ -471,15 +482,62 @@ function resolveRootBodyMeta(
 }
 
 /**
+ * Estimates the kinematic degrees of freedom of a `JointTree`, accounting for mimic/gear couplings
+ * and planar vs spatial closed kinematic loops (`tree.loops`, e.g. 1-DOF planar four-bar linkage).
+ */
+export function estimateJointTreeDof(tree: JointTree): number {
+  const movableJoints = tree.joints.filter(j => j.type !== 'fixed' && !j.mimic);
+  if (tree.loops.length === 0) return movableJoints.length;
+  const allRevolute = movableJoints.length > 0 && movableJoints.every(j => j.type !== 'prismatic');
+  let planarParallel = allRevolute;
+  if (planarParallel && movableJoints.length > 1) {
+    const a0 = movableJoints[0]!.axis;
+    const len0 = Math.hypot(a0[0] ?? 0, a0[1] ?? 0, a0[2] ?? 0) || 1;
+    for (let i = 1; i < movableJoints.length; i++) {
+      const ai = movableJoints[i]!.axis;
+      const leni = Math.hypot(ai[0] ?? 0, ai[1] ?? 0, ai[2] ?? 0) || 1;
+      const dot = ((a0[0] ?? 0) * (ai[0] ?? 0) + (a0[1] ?? 0) * (ai[1] ?? 0) + (a0[2] ?? 0) * (ai[2] ?? 0)) / (len0 * leni);
+      if (Math.abs(dot) < 0.999) {
+        planarParallel = false;
+        break;
+      }
+    }
+  }
+  const constraintsPerLoop = planarParallel ? 2 : 3;
+  return Math.max(0, movableJoints.length - constraintsPerLoop * tree.loops.length);
+}
+
+function countIndependentCoupledDrivenJoints(mates: readonly AssemblyMate[]): number {
+  const drivenIds = new Set<string>();
+  for (const mate of mates) {
+    if (mate.kind === 'belt-pulley' && mate.driverMateId && mate.drivenMateId) {
+      drivenIds.add(mate.drivenMateId);
+    } else if ((mate.kind === 'gear' || mate.kind === 'screw') && mate.driverMateId && mate.drivenMateId) {
+      drivenIds.add(mate.drivenMateId);
+    } else if (mate.kind === 'rack-pinion' && mate.pinionMateId && mate.rackMateId) {
+      drivenIds.add(mate.rackMateId);
+    } else if ((mate.kind === 'cam' || mate.kind === 'cam-follower') && mate.camMateId && mate.followerMateId) {
+      drivenIds.add(mate.followerMateId);
+    }
+  }
+  return drivenIds.size;
+}
+
+/**
  * Builds and solves a `@barocss/cad/assembly` `Assembly` from Studio's active document
- * (supporting both multi-body solid parts and hierarchical placed `doc.instances`).
+ * (supporting multi-body solid parts, hierarchical placed `doc.instances`, lossless 16-kind
+ * `UnifiedMateKind` translation, and meshing-gear coupler inference).
  */
 export function buildAndSolveStudioSdkAssembly(
   doc: StudioDoc,
   bodies: readonly BodyResult[],
   assemblyName = 'Studio Assembly',
   options: StudioSdkAssemblyBuildOptions = {},
-): { readonly solved: AssemblySolveResult; readonly partMappings: ReadonlyMap<string, SdkAssemblyPartMapping> } | null {
+): {
+  readonly solved: AssemblySolveResult;
+  readonly solvedState: SolvedAssemblyState;
+  readonly partMappings: ReadonlyMap<string, SdkAssemblyPartMapping>;
+} | null {
   const asm = createAssembly(assemblyName);
   const mappings = new Map<string, SdkAssemblyPartMapping>();
   const faceTables = new Map<string, FaceTable>();
@@ -514,12 +572,15 @@ export function buildAndSolveStudioSdkAssembly(
     totalAdded++;
   }
   const translateMates = !options.lockToWorldMatrices && (doc.mates?.length ?? 0) > 0;
-  if (rootBreps.length > 0 && translateMates) {
-    const rootTable = safeFaceTableOf(doc);
-    if (rootTable) faceTables.set('body_1', rootTable);
+  const rootTable = rootBreps.length > 0 && translateMates ? safeFaceTableOf(doc) : undefined;
+  if (rootTable) {
+    for (let i = 0; i < rootBreps.length; i++) {
+      faceTables.set(`body_${i + 1}`, rootTable);
+    }
   }
 
   const instancePartId = new Map<string, string>();
+  const instanceDocById = new Map<string, StudioDoc>();
   for (const inst of doc.instances ?? []) {
     const safeId = inst.id.replace(/[^A-Za-z0-9_-]/g, '_');
     const added = addInstanceToAssembly(
@@ -535,6 +596,7 @@ export function buildAndSolveStudioSdkAssembly(
     );
     if (added > 0) {
       instancePartId.set(inst.id, safeId);
+      instanceDocById.set(inst.id, inst.doc);
       if (translateMates) {
         const instTable = safeFaceTableOf(inst.doc);
         if (instTable) faceTables.set(safeId, instTable);
@@ -546,18 +608,42 @@ export function buildAndSolveStudioSdkAssembly(
   if (totalAdded === 0) return null;
 
   if (translateMates) {
-    // Translate Studio document mates into `@barocss/cad/assembly` mates so the SDK solver
-    // computes accurate reduced degrees of freedom (e.g. coincident 6 -> 3 DOF, rigid -> 0 DOF, #579)
-    // while preserving Studio `lock` `mate.rel` relative world transforms (#1107).
+    // Losslessly translate all 16 Studio `MateKind`s into `@barocss/cad/assembly` `UnifiedMateKind` specs (#741).
     const resolveMatePartId = (partRef: string): string | null => {
-      if (!partRef || partRef === 'root' || partRef === BASE) {
+      if (!partRef || partRef === 'root' || partRef === BASE || partRef === 'base') {
         return rootBreps.length > 0 ? 'body_1' : null;
       }
-      return instancePartId.get(partRef) ?? null;
+      const bodyMatch = /^body_(\d+)$/.exec(partRef);
+      if (bodyMatch) {
+        const idx = Number(bodyMatch[1]);
+        return idx >= 1 && idx <= rootBreps.length ? partRef : null;
+      }
+      const bKeyMatch = /^b(\d+)$/.exec(partRef);
+      if (bKeyMatch && rootBreps.length > 0) {
+        const foundIdx = rootBreps.findIndex((rb, k) => rb.id === partRef || bodies[k]?.key === partRef);
+        if (foundIdx >= 0) return `body_${foundIdx + 1}`;
+      }
+      return instancePartId.get(partRef) ?? instancePartId.get(partRef.replace(/[^A-Za-z0-9_-]/g, '_')) ?? null;
     };
     const hasExplicitFaceOrSig = (
       ref: { readonly face: string; readonly sig?: { readonly p: readonly [number, number, number]; readonly d?: readonly [number, number, number] } },
-    ): boolean => Boolean(ref.face || (ref.sig?.p && ref.sig?.d));
+    ): boolean => Boolean(ref.face || ref.sig?.p);
+
+    const readFaceRadiusMm = (partId: string, faceName: string): number | undefined => {
+      if (!faceName) return undefined;
+      const face = faceTables.get(partId)?.[faceName] as unknown as Record<string, unknown> | undefined;
+      const r = face?.radius;
+      return typeof r === 'number' && Number.isFinite(r) && r > 0 ? r : undefined;
+    };
+
+    const resolvePathOrSlotLengthMm = (partId: string, faceName: string, explicitDistance?: number): number => {
+      if (typeof explicitDistance === 'number' && Number.isFinite(explicitDistance) && explicitDistance > 0) {
+        return explicitDistance;
+      }
+      const face = faceName ? faceTables.get(partId)?.[faceName] : undefined;
+      const inferredLen = pathLengthOf(face);
+      return typeof inferredLen === 'number' && Number.isFinite(inferredLen) && inferredLen > 0 ? inferredLen : 20;
+    };
 
     const buildMateTarget = (
       partId: string,
@@ -573,6 +659,13 @@ export function buildAndSolveStudioSdkAssembly(
             axis: [sig.d[0] / len, sig.d[1] / len, sig.d[2] / len],
           };
         }
+      }
+      if (sig?.p) {
+        return {
+          part: partId,
+          origin: [sig.p[0], sig.p[1], sig.p[2]],
+          axis: [0, 0, 1],
+        };
       }
       const face = ref.face ? faceTables.get(partId)?.[ref.face] : undefined;
       if (face) {
@@ -655,24 +748,54 @@ export function buildAndSolveStudioSdkAssembly(
       ];
     };
 
+    const computeRelativeTargets = (
+      partA: string,
+      partB: string,
+      rel?: { readonly position: readonly [number, number, number]; readonly rotation: readonly [number, number, number] },
+    ): { readonly targetA: AssemblyMateTarget; readonly targetB: AssemblyMateTarget } => {
+      let relMat: Matrix4;
+      if (options.instanceWorldMatrices && partWorldMatrices.has(partA) && partWorldMatrices.has(partB)) {
+        relMat = multiplyMatrix4(invertRigidMatrix4(partWorldMatrices.get(partA)!), partWorldMatrices.get(partB)!);
+      } else if (rel) {
+        relMat = placementMatrix4Of({
+          position: [rel.position[0], rel.position[1], rel.position[2]],
+          rotation: [rel.rotation[0], rel.rotation[1], rel.rotation[2]],
+        });
+      } else {
+        const wA = partWorldMatrices.get(partA) ?? IDENTITY_MATRIX4;
+        const wB = partWorldMatrices.get(partB) ?? IDENTITY_MATRIX4;
+        relMat = multiplyMatrix4(invertRigidMatrix4(wA), wB);
+      }
+      return {
+        targetA: {
+          part: partA,
+          origin: [relMat[3], relMat[7], relMat[11]],
+          axis: [relMat[2], relMat[6], relMat[10]],
+          xAxis: [relMat[0], relMat[4], relMat[8]],
+        },
+        targetB: {
+          part: partB,
+          origin: [0, 0, 0],
+          axis: [0, 0, 1],
+          xAxis: [1, 0, 0],
+        },
+      };
+    };
+
     const consumed = new Set<number>();
     const revoluteByPart = new Map<string, string>();
+    const rotaryByPart = new Map<string, string>();
     const sliderByPart = new Map<string, string>();
-    const rackPinionParts = new Set<string>();
-    for (const rm of resolvedMates) {
-      if (rm.mate.kind === 'rack-pinion') {
-        rackPinionParts.add(rm.partA);
-        rackPinionParts.add(rm.partB);
-      }
-    }
+    const explicitGearPairs = new Set<string>();
+
     for (let idx = 0; idx < resolvedMates.length; idx++) {
       if (consumed.has(idx)) continue;
       const item = resolvedMates[idx];
       const { mate, partA, partB, targetA, targetB } = item;
 
       // Pair coaxial concentric + coincident mates between the same part pair into a single revolute
-      // joint so the SDK solver does not flag redundant tilt equations as over-constrained.
-      if (mate.kind === 'concentric' || mate.kind === 'cylindrical') {
+      // joint so the SDK solver does not flag redundant tilt equations as over-constrained on robot chains.
+      if (!options.preserveRawMateKinds && mate.kind === 'concentric') {
         const pairIdx = resolvedMates.findIndex((other, j) =>
           j > idx
           && !consumed.has(j)
@@ -701,7 +824,9 @@ export function buildAndSolveStudioSdkAssembly(
                   orientation: wantAligned ? 'aligned' : 'opposed',
                 });
                 revoluteByPart.set(partB, jointId);
+                rotaryByPart.set(partB, jointId);
                 if (!revoluteByPart.has(partA)) revoluteByPart.set(partA, jointId);
+                if (!rotaryByPart.has(partA)) rotaryByPart.set(partA, jointId);
                 consumed.add(idx);
                 consumed.add(pairIdx);
                 continue;
@@ -717,40 +842,35 @@ export function buildAndSolveStudioSdkAssembly(
       const planarOrientation = isPlanarMateAligned(mate) ? 'aligned' : 'opposed';
       const axialOrientation = mate.flip ? 'opposed' : 'aligned';
       try {
-        if (mate.kind === 'lock' || mate.kind === 'fastened') {
+        if (mate.kind === 'lock') {
           const useRelativePose = Boolean(mate.rel) || (!hasExplicitFaceOrSig(mate.a) && !hasExplicitFaceOrSig(mate.b));
           if (useRelativePose) {
-            let relMat: Matrix4;
-            if (options.instanceWorldMatrices && partWorldMatrices.has(partA) && partWorldMatrices.has(partB)) {
-              relMat = multiplyMatrix4(invertRigidMatrix4(partWorldMatrices.get(partA)!), partWorldMatrices.get(partB)!);
-            } else if (mate.rel) {
-              relMat = placementMatrix4Of({ position: mate.rel.position, rotation: mate.rel.rotation });
-            } else {
-              const wA = partWorldMatrices.get(partA) ?? IDENTITY_MATRIX4;
-              const wB = partWorldMatrices.get(partB) ?? IDENTITY_MATRIX4;
-              relMat = multiplyMatrix4(invertRigidMatrix4(wA), wB);
-            }
+            const relTargets = computeRelativeTargets(partA, partB, mate.rel);
             asm.addMate({
               id: mateId,
-              kind: 'rigid',
-              targetA: {
-                part: partA,
-                origin: [relMat[3], relMat[7], relMat[11]],
-                axis: [relMat[2], relMat[6], relMat[10]],
-                xAxis: [relMat[0], relMat[4], relMat[8]],
-              },
-              targetB: {
-                part: partB,
-                origin: [0, 0, 0],
-                axis: [0, 0, 1],
-                xAxis: [1, 0, 0],
-              },
+              kind: 'lock',
+              targetA: relTargets.targetA,
+              targetB: relTargets.targetB,
               orientation: 'aligned',
             });
           } else {
-            asm.addMate({ id: mateId, kind: 'rigid', targetA, targetB, orientation: planarOrientation });
+            asm.addMate({ id: mateId, kind: 'lock', targetA, targetB, orientation: planarOrientation });
           }
-        } else if (mate.kind === 'coincident' || mate.kind === 'tangent') {
+        } else if (mate.kind === 'fastened') {
+          const useRelativePose = Boolean(mate.rel) || (!hasExplicitFaceOrSig(mate.a) && !hasExplicitFaceOrSig(mate.b));
+          if (useRelativePose) {
+            const relTargets = computeRelativeTargets(partA, partB, mate.rel);
+            asm.addMate({
+              id: mateId,
+              kind: 'fastened',
+              targetA: relTargets.targetA,
+              targetB: relTargets.targetB,
+              orientation: 'aligned',
+            });
+          } else {
+            asm.addMate({ id: mateId, kind: 'fastened', targetA, targetB, orientation: planarOrientation });
+          }
+        } else if (mate.kind === 'coincident') {
           asm.addMate({
             id: mateId,
             kind: 'coincident',
@@ -759,26 +879,44 @@ export function buildAndSolveStudioSdkAssembly(
             orientation: planarOrientation,
             ...(typeof mate.distance === 'number' && Number.isFinite(mate.distance) ? { offsetMm: mate.distance } : {}),
           });
-        } else if (mate.kind === 'concentric' || mate.kind === 'cylindrical') {
-          if (mate.kind === 'cylindrical' && (rackPinionParts.has(partB) || rackPinionParts.has(partA))) {
-            asm.addMate({
-              id: mateId,
-              kind: 'slider',
-              targetA,
-              targetB,
-              orientation: axialOrientation,
-            });
-            sliderByPart.set(partB, mateId);
-            if (!sliderByPart.has(partA)) sliderByPart.set(partA, mateId);
-          } else {
-            asm.addMate({
-              id: mateId,
-              kind: 'concentric',
-              targetA,
-              targetB,
-              orientation: axialOrientation,
-            });
-          }
+        } else if (mate.kind === 'tangent') {
+          const radiusAMm = readFaceRadiusMm(partA, mate.a.face);
+          const radiusBMm = readFaceRadiusMm(partB, mate.b.face);
+          const inside = Boolean((mate as { readonly inside?: boolean }).inside);
+          asm.addMate({
+            id: mateId,
+            kind: 'tangent',
+            targetA,
+            targetB,
+            orientation: planarOrientation,
+            ...(typeof mate.distance === 'number' && Number.isFinite(mate.distance) ? { offsetMm: mate.distance } : {}),
+            ...(radiusAMm !== undefined ? { radiusAMm } : {}),
+            ...(radiusBMm !== undefined ? { radiusBMm } : {}),
+            ...(inside ? { inside: true } : {}),
+          });
+        } else if (mate.kind === 'concentric') {
+          asm.addMate({
+            id: mateId,
+            kind: 'concentric',
+            targetA,
+            targetB,
+            orientation: axialOrientation,
+          });
+          rotaryByPart.set(partB, mateId);
+          if (!rotaryByPart.has(partA)) rotaryByPart.set(partA, mateId);
+        } else if (mate.kind === 'cylindrical') {
+          asm.addMate({
+            id: mateId,
+            kind: 'cylindrical',
+            targetA,
+            targetB,
+            orientation: axialOrientation,
+            ...(typeof mate.driveDistance === 'number' && Number.isFinite(mate.driveDistance) ? { axialOffsetMm: mate.driveDistance } : {}),
+            ...(typeof mate.driveAngle === 'number' && Number.isFinite(mate.driveAngle) ? { angleDeg: mate.driveAngle } : {}),
+          });
+          sliderByPart.set(partB, mateId);
+          if (!sliderByPart.has(partA)) sliderByPart.set(partA, mateId);
+          if (!rotaryByPart.has(partB)) rotaryByPart.set(partB, mateId);
         } else if (mate.kind === 'distance') {
           asm.addMate({
             id: mateId,
@@ -788,15 +926,29 @@ export function buildAndSolveStudioSdkAssembly(
             distanceMm: typeof mate.distance === 'number' && Number.isFinite(mate.distance) ? mate.distance : 0,
             orientation: planarOrientation,
           });
-        } else if (mate.kind === 'ball' || mate.kind === 'universal') {
+        } else if (mate.kind === 'angle') {
           asm.addMate({
             id: mateId,
-            kind: 'revolute',
+            kind: 'angle',
             targetA,
             targetB,
-            orientation: 'aligned',
+            angleDeg: typeof mate.angle === 'number' && Number.isFinite(mate.angle) ? mate.angle : 0,
           });
-          revoluteByPart.set(partB, mateId);
+        } else if (mate.kind === 'ball') {
+          asm.addMate({
+            id: mateId,
+            kind: 'ball',
+            targetA,
+            targetB,
+          });
+        } else if (mate.kind === 'universal') {
+          asm.addMate({
+            id: mateId,
+            kind: 'universal',
+            targetA,
+            targetB,
+            ...(typeof mate.driveAngle === 'number' && Number.isFinite(mate.driveAngle) ? { angleDeg: mate.driveAngle } : {}),
+          });
         } else if (mate.kind === 'screw') {
           asm.addMate({
             id: mateId,
@@ -809,15 +961,8 @@ export function buildAndSolveStudioSdkAssembly(
             ...(typeof mate.driveAngle === 'number' && Number.isFinite(mate.driveAngle) ? { angleDeg: mate.driveAngle } : {}),
             ...(typeof mate.driveDistance === 'number' && Number.isFinite(mate.driveDistance) ? { travelMm: mate.driveDistance } : {}),
           });
-        } else if (mate.kind === 'slot' || mate.kind === 'path') {
-          const faceA = mate.a.face ? faceTables.get(partA)?.[mate.a.face] : undefined;
-          const inferredLen = pathLengthOf(faceA);
-          const slotLengthMm =
-            typeof mate.distance === 'number' && Number.isFinite(mate.distance) && mate.distance > 0
-              ? mate.distance
-              : typeof inferredLen === 'number' && Number.isFinite(inferredLen) && inferredLen > 0
-                ? inferredLen
-                : 20;
+        } else if (mate.kind === 'slot') {
+          const slotLengthMm = resolvePathOrSlotLengthMm(partA, mate.a.face, mate.distance);
           asm.addMate({
             id: mateId,
             kind: 'slot',
@@ -828,45 +973,171 @@ export function buildAndSolveStudioSdkAssembly(
             ...(typeof mate.pathDistance === 'number' && Number.isFinite(mate.pathDistance) ? { positionMm: mate.pathDistance } : {}),
             ...(typeof mate.pathRatio === 'number' && Number.isFinite(mate.pathRatio) ? { fraction: mate.pathRatio } : {}),
           });
+        } else if (mate.kind === 'path') {
+          const pathLengthMm = resolvePathOrSlotLengthMm(partA, mate.a.face, mate.distance);
+          asm.addMate({
+            id: mateId,
+            kind: 'path',
+            pathTarget: targetA,
+            followerTarget: targetB,
+            pathLengthMm,
+            orientation: axialOrientation,
+            followTangent: mate.orientation !== 'free',
+            ...(typeof mate.pathDistance === 'number' && Number.isFinite(mate.pathDistance) ? { positionMm: mate.pathDistance } : {}),
+            ...(typeof mate.pathRatio === 'number' && Number.isFinite(mate.pathRatio) ? { parametricT: mate.pathRatio } : {}),
+          });
         } else if (mate.kind === 'gear') {
-          const driverMateId = revoluteByPart.get(partA);
-          const drivenMateId = revoluteByPart.get(partB);
+          const driverMateId = revoluteByPart.get(partA) ?? rotaryByPart.get(partA);
+          const drivenMateId = revoluteByPart.get(partB) ?? rotaryByPart.get(partB);
           const gearPhase = (mate as { readonly phaseOffset?: number }).phaseOffset;
+          const ratioSpec = mate.teethA && mate.teethB
+            ? { driverTeeth: mate.teethA, drivenTeeth: mate.teethB }
+            : { ratio: typeof mate.ratio === 'number' && Number.isFinite(mate.ratio) && mate.ratio > 0 ? mate.ratio : 1 };
           if (driverMateId && drivenMateId && driverMateId !== drivenMateId) {
             asm.addMate({
               id: mateId,
               kind: 'gear',
               driverMateId,
               drivenMateId,
-              ...(mate.teethA && mate.teethB
-                ? { driverTeeth: mate.teethA, drivenTeeth: mate.teethB }
-                : { ratio: typeof mate.ratio === 'number' && Number.isFinite(mate.ratio) && mate.ratio > 0 ? mate.ratio : 1 }),
+              ...ratioSpec,
+              direction: mate.reverse ? 'same' : 'opposite',
+              ...(typeof gearPhase === 'number' && Number.isFinite(gearPhase) ? { phaseOffsetDeg: gearPhase } : {}),
+            });
+            explicitGearPairs.add(`${driverMateId}::${drivenMateId}`);
+            explicitGearPairs.add(`${drivenMateId}::${driverMateId}`);
+          } else {
+            asm.addMate({
+              id: mateId,
+              kind: 'gear',
+              targetA,
+              targetB,
+              orientation: axialOrientation,
+              ...ratioSpec,
               direction: mate.reverse ? 'same' : 'opposite',
               ...(typeof gearPhase === 'number' && Number.isFinite(gearPhase) ? { phaseOffsetDeg: gearPhase } : {}),
             });
           }
         } else if (mate.kind === 'rack-pinion') {
-          const pinionMateId = revoluteByPart.get(partA) ?? revoluteByPart.get(partB);
+          const pinionMateId = revoluteByPart.get(partA) ?? rotaryByPart.get(partA) ?? revoluteByPart.get(partB) ?? rotaryByPart.get(partB);
           const rackMateId = sliderByPart.get(partB) ?? sliderByPart.get(partA);
-          if (pinionMateId && rackMateId) {
+          const pitchRadiusMm = typeof mate.pitchRadius === 'number' && Number.isFinite(mate.pitchRadius) && mate.pitchRadius > 0 ? mate.pitchRadius : 20;
+          if (pinionMateId && rackMateId && pinionMateId !== rackMateId) {
             asm.addMate({
               id: mateId,
               kind: 'rack-pinion',
               pinionMateId,
               rackMateId,
-              pitchRadiusMm: typeof mate.pitchRadius === 'number' && Number.isFinite(mate.pitchRadius) && mate.pitchRadius > 0 ? mate.pitchRadius : 20,
+              pitchRadiusMm,
+              ...(mate.reverse ? { reverse: true } : {}),
+            });
+          } else {
+            asm.addMate({
+              id: mateId,
+              kind: 'rack-pinion',
+              targetA,
+              targetB,
+              orientation: axialOrientation,
+              pitchRadiusMm,
               ...(mate.reverse ? { reverse: true } : {}),
             });
           }
+        } else if (mate.kind === 'cam') {
+          const camMateId = revoluteByPart.get(partA) ?? rotaryByPart.get(partA);
+          const followerMateId = sliderByPart.get(partB) ?? revoluteByPart.get(partB) ?? rotaryByPart.get(partB);
+          const baseOffsetMm = typeof mate.distance === 'number' && Number.isFinite(mate.distance) ? mate.distance : 0;
+          if (camMateId && followerMateId && camMateId !== followerMateId) {
+            asm.addMate({
+              id: mateId,
+              kind: 'cam',
+              camMateId,
+              followerMateId,
+              profile: { kind: 'harmonic', liftMm: Math.max(0.1, Math.abs(baseOffsetMm) || 5), riseDeg: 180, returnDeg: 180 },
+              baseOffsetMm,
+            });
+          } else {
+            asm.addMate({
+              id: mateId,
+              kind: 'cam',
+              targetA,
+              targetB,
+              orientation: planarOrientation,
+              baseOffsetMm,
+              ...(typeof mate.driveAngle === 'number' && Number.isFinite(mate.driveAngle) ? { angleDeg: mate.driveAngle } : {}),
+            });
+          }
+        } else {
+          const exhaustiveCheck: never = mate.kind;
+          void exhaustiveCheck;
         }
       } catch {
-        // Skip unsupported or unresolvable mate references without breaking the rest of the assembly report.
+        // Skip unresolvable mate references without breaking the rest of the assembly report.
+      }
+    }
+
+    // Also translate implicit meshing gear-body couplings discovered by `jointTreeOf` (e.g. `gripper`, `gear-joint`)
+    // into native SDK `gear` coupler mates so `Solve` DOF matches `JOINTS` DOF 100% (#741).
+    if (!options.preserveRawMateKinds && (doc.instances?.length ?? 0) > 0) {
+      try {
+        const tableLookup = (part: string) => (
+          part === BASE || part === 'root' || part === 'base'
+            ? faceTables.get('body_1')
+            : faceTables.get(instancePartId.get(part) ?? part)
+        );
+        const modelSolved = solveModelAssembly(doc.instances!, doc.mates ?? [], tableLookup);
+        const tree = jointTreeOf(
+          doc,
+          modelSolved,
+          tableLookup,
+          part => {
+            if (part === BASE || part === 'root' || part === 'base') {
+              return bodies.flatMap(b => (b.gear ? [b.gear] : []));
+            }
+            const instDoc = instanceDocById.get(part);
+            if (!instDoc) return [];
+            const ev = cachedEvaluateDoc(instDoc);
+            return ev.ok ? ev.bodies.flatMap(b => (b.gear ? [b.gear] : [])) : [];
+          },
+        );
+        for (const joint of tree.joints) {
+          if (!joint.mimic || joint.cam) continue;
+          const leader = tree.joints.find(j => j.key === joint.mimic!.joint);
+          if (!leader) continue;
+          const leaderPart = instancePartId.get(leader.child) ?? leader.child;
+          const followerPart = instancePartId.get(joint.child) ?? joint.child;
+          const driverMateId = revoluteByPart.get(leaderPart) ?? rotaryByPart.get(leaderPart);
+          const drivenMateId = revoluteByPart.get(followerPart) ?? rotaryByPart.get(followerPart);
+          if (!driverMateId || !drivenMateId || driverMateId === drivenMateId) continue;
+          const pairKey = `${driverMateId}::${drivenMateId}`;
+          if (explicitGearPairs.has(pairKey)) continue;
+          const ratio = Math.abs(joint.mimic.multiplier);
+          if (!(Number.isFinite(ratio) && ratio > 0)) continue;
+          asm.addMate({
+            id: `gear_mesh_${joint.key}`,
+            kind: 'gear',
+            driverMateId,
+            drivenMateId,
+            ratio,
+            direction: joint.mimic.multiplier >= 0 ? 'same' : 'opposite',
+          });
+          explicitGearPairs.add(pairKey);
+          explicitGearPairs.add(`${drivenMateId}::${driverMateId}`);
+        }
+      } catch {
+        // Ignore implicit gear discovery failures on incomplete intermediate drafts.
       }
     }
   }
 
-  const solved = solveAssembly(asm);
-  return { solved, partMappings: mappings };
+  const rawSolvedState = solveUnifiedAssembly(asm);
+  const coupledReduction = countIndependentCoupledDrivenJoints(asm.mates);
+  const effectiveDof = Math.max(0, rawSolvedState.dof - coupledReduction);
+  const adjustedDetail: AssemblySolveResult = coupledReduction > 0 && rawSolvedState.detail.degreesOfFreedom !== effectiveDof
+    ? { ...rawSolvedState.detail, degreesOfFreedom: effectiveDof }
+    : rawSolvedState.detail;
+  const solvedState: SolvedAssemblyState = coupledReduction > 0 && rawSolvedState.dof !== effectiveDof
+    ? { ...rawSolvedState, dof: effectiveDof, detail: adjustedDetail }
+    : rawSolvedState;
+  return { solved: adjustedDetail, solvedState, partMappings: mappings };
 }
 
 export interface AssemblyPairClassificationUi {
@@ -953,6 +1224,51 @@ export function clearanceFromInterference(interference: AssemblyInterferenceSumm
 }
 
 /**
+ * Derives a BOM mode or explosion scale view from an already-solved `StudioSdkAssemblyFastEvaluation`
+ * without rebuilding B-Reps or re-running `solveUnifiedAssembly` (#741).
+ */
+export function deriveStudioSdkAssemblyFastView(
+  base: StudioSdkAssemblyFastEvaluation,
+  options: {
+    readonly bomMode?: AssemblyBomMode;
+    readonly explodeScale?: number;
+  } = {},
+): StudioSdkAssemblyFastEvaluation {
+  const targetBomMode = options.bomMode ?? base.bom.mode;
+  const targetExplodeScale = Math.max(0, Math.min(3, options.explodeScale ?? base.exploded.scale));
+  if (targetBomMode === base.bom.mode && Math.abs(targetExplodeScale - base.exploded.scale) < 1e-9) {
+    return base;
+  }
+  const bom = targetBomMode === base.bom.mode
+    ? base.bom
+    : generateAssemblyBom(base.solved, { mode: targetBomMode });
+  const exploded = Math.abs(targetExplodeScale - base.exploded.scale) < 1e-9
+    ? base.exploded
+    : computeExplodedTransforms(base.solved, { scale: targetExplodeScale, anchorFixed: true });
+  return {
+    solved: base.solved,
+    solvedState: base.solvedState,
+    bom,
+    exploded,
+    partMappings: base.partMappings,
+  };
+}
+
+/**
+ * Recover the Studio `MateKind` for a unified mate edge (`fromUnifiedMateKind` adapter for 16-kind round-trip verification, #741).
+ */
+export function studioMateKindFromUnifiedEdge(edge: {
+  readonly kind: UnifiedMateKind;
+  readonly sourceKind: string;
+}): MateKind {
+  const recovered = fromUnifiedMateKind(edge as Parameters<typeof fromUnifiedMateKind>[0]);
+  if ((UNIFIED_MATE_KINDS as readonly string[]).includes(recovered)) {
+    return recovered as MateKind;
+  }
+  return edge.kind as MateKind;
+}
+
+/**
  * Fast main-thread safe assembly solver, BOM rollup, and exploded transform evaluation (<15 ms on 100+ parts).
  * Decoupled from O(N^2) pairwise clash/clearance checks so `Assemble` mount, `Explode` slider ticks,
  * and 2D `Draw` BOM/Balloons never block the UI thread (#1088).
@@ -965,18 +1281,20 @@ export function evaluateStudioSdkAssemblyFast(
     readonly bomMode?: AssemblyBomMode;
     readonly explodeScale?: number;
     readonly instanceWorldMatrices?: Readonly<Record<string, Matrix4>>;
+    readonly preserveRawMateKinds?: boolean;
   } = {},
 ): StudioSdkAssemblyFastEvaluation | null {
   try {
     const built = buildAndSolveStudioSdkAssembly(doc, bodies, options.assemblyName, {
       ...(options.instanceWorldMatrices ? { instanceWorldMatrices: options.instanceWorldMatrices } : {}),
+      ...(options.preserveRawMateKinds ? { preserveRawMateKinds: true } : {}),
     });
     if (!built) return null;
-    const { solved, partMappings } = built;
+    const { solved, solvedState, partMappings } = built;
     const bom = generateAssemblyBom(solved, { mode: options.bomMode ?? 'per-parent' });
     const explodeScale = Math.max(0, Math.min(3, options.explodeScale ?? 0));
     const exploded = computeExplodedTransforms(solved, { scale: explodeScale, anchorFixed: true });
-    return { solved, bom, exploded, partMappings };
+    return { solved, solvedState, bom, exploded, partMappings };
   } catch {
     return null;
   }

@@ -341,5 +341,20 @@
   "ribbon.splitSection.plasticVents": "통풍구 · 리빙 힌지",
   "ribbon.splitSection.plasticCutouts": "컷아웃 · 키홀 · 너트 트랩",
   "ribbon.splitSection.plasticConnectors": "커넥터 · O-링 글랜드",
-  "ribbon.splitSection.plasticTextRelief": "텍스트 · 프로파일 양각/음각"
+  "ribbon.splitSection.plasticTextRelief": "텍스트 · 프로파일 양각/음각",
+  "solid.shellReplace.unavailable": "이 피처에서는 쉘 개구면 교체를 사용할 수 없습니다.",
+  "solid.shellReplace.wrongFace": "이 피처 바디에서 검증된 평면 개구면 후보를 선택하세요.",
+  "solid.filletEndpoints.unsupported": "끝점 위치 표시는 단일 직선 또는 열린 원호 원본 모서리에서만 지원되며, 병합된 모서리·닫힌 곡선·체인·모호한 참조는 지원되지 않습니다.",
+  "solid.filletEndpoints.ambiguous": "원본 시작/끝 지정이 모호하여 끝점 위치를 표시하지 않습니다.",
+  "solid.filletEndpoints.stationStraightOnly": "중간 지점 위치는 원본 직선 모서리에서만 지원되며, 원호 모서리의 중간 위치는 지원되지 않습니다.",
+  "solid.filletEndpoints.stationBounds": "중간 지점 위치는 0%와 100% 사이의 증가하는 위치 1~2개여야 합니다.",
+  "solid.filletEndpoints.readFailed": "원본 모서리를 읽을 수 없어 끝점 위치를 사용할 수 없습니다.",
+  "solid.filletEndpoints.reading": "원본 모서리 끝점 위치를 읽는 중…",
+  "solid.filletEndpoints.readOnlyTitle": "원본 모서리 끝점 좌표 (읽기 전용)",
+  "solid.filletEndpoints.startCoord": "시작: ({coords})",
+  "solid.filletEndpoints.endCoord": "끝: ({coords})",
+  "solid.filletLaunch.needSolidBody": "필렛 유형을 선택하려면 현재 솔리드 바디가 필요합니다.",
+  "solid.sharedHole.changedReason": "원본 피처가 변경되었습니다. 공유 홀 레이아웃을 다시 열어 주세요.",
+  "solid.sharedHole.finiteCoords": "유한한 공유 레이아웃 좌표를 입력하세요.",
+  "solid.sharedHole.copiesWhole": "복사 개수는 1에서 64 사이의 정수여야 합니다."
 }

@@ -244,6 +244,7 @@ export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Objec
   'render-material-lighting': 'cmd.renderMaterialLighting',
   'workspace-open-assemble': 'cmd.openAssemble',
   'assembly-bom': 'cmd.assemblyBom',
+  'assembly-joints-motion': 'assemble.palette.jointsMotion',
   'open-parameters': 'cmd.openParameters',
 });
 
@@ -489,6 +490,7 @@ export const CMD_HINT_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   'render-material-lighting': 'tooltip.renderMaterialLighting',
   'workspace-open-assemble': 'tooltip.openAssemble',
   'assembly-bom': 'tooltip.assemblyBom',
+  'assembly-joints-motion': 'assemble.palette.jointsMotionHint',
   'open-parameters': 'tooltip.openParameters',
 });
 

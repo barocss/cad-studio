@@ -20,6 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateStudioCompanion } from '../i18n/interferenceI18n';
+import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
 type Choice = 'bought' | 'made' | 'default';
 const valueOf = (c: Choice) => c === 'bought' ? true : c === 'made' ? false : null;
 const fmt = (x: number) => `${+x.toFixed(1)}`;
@@ -227,7 +228,8 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
   const csv = () => { if (data && current.current === key) downloadBytes(new TextEncoder().encode(purchaseCsv(data, withMade)), `${name} purchase list.csv`, 'text/csv'); };
   const docDisplayName = (name ?? '').trim() || t('bom.untitledDoc');
   const isAssemblyDoc = (doc.instances?.length ?? 0) > 0;
-  return <aside className="card props bom-panel min-w-0 max-w-full overflow-x-hidden" aria-label="BOM panel">
+  const solvedAssemblyState = useSolvedAssemblyStateForDoc(doc);
+  return <aside className="card props bom-panel min-w-0 max-w-full overflow-x-hidden" aria-label="BOM panel" data-bom-solved-status={solvedAssemblyState?.status} data-bom-solved-dof={solvedAssemblyState?.dof}>
     <div className="card-title">{t('bom.title')} <ToolIconButton size="tiny" aria-label={t('bom.close')} onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
     <div
       className="mb-1.5 flex items-center justify-between gap-1.5 rounded border border-border/50 bg-muted/20 px-2 py-1 text-[10px]"

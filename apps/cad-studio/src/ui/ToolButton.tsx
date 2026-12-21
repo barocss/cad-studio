@@ -57,7 +57,7 @@ export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabe
     data-tip-prereq={prereq ? prereq.pill : undefined} data-tip-ready={ok ? '1' : undefined} data-tip-cta={cta || undefined}
     data-tip-focus={focusHelp || undefined}
     disabled={(strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id))) ? !ok : undefined}
-    title={(strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id))) && !ok ? (prereq ? prereq.reason : reason) : undefined}
+    title={(strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id))) && !ok ? (prereq ? prereq.reason : reason) : (showLabel && !stacked ? tipLabel : undefined)}
     aria-disabled={focusHelp || strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id)) ? !ok : undefined}
     onClick={event => {
       const blocked = (focusHelp || strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id))) && !ok;

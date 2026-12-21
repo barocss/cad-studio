@@ -92,7 +92,26 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
   const [editingLimitKey, setEditingLimitKey] = useState<string | null>(null);
   const massLinks = links?.filter(l => l.part !== null) ?? [];
   const movableJoints = tree.joints.filter(j => j.type !== 'fixed' && !j.mimic);
-  const dofParity = checkDofParity(movableJoints.length, solverDof ?? movableJoints.length);
+  const estimatedTreeDof = (() => {
+    if (tree.loops.length === 0) return movableJoints.length;
+    const allRevolute = movableJoints.length > 0 && movableJoints.every(j => j.type !== 'prismatic');
+    let planarParallel = allRevolute;
+    if (planarParallel && movableJoints.length > 1) {
+      const a0 = movableJoints[0]!.axis;
+      const len0 = Math.hypot(a0[0] ?? 0, a0[1] ?? 0, a0[2] ?? 0) || 1;
+      for (let i = 1; i < movableJoints.length; i++) {
+        const ai = movableJoints[i]!.axis;
+        const leni = Math.hypot(ai[0] ?? 0, ai[1] ?? 0, ai[2] ?? 0) || 1;
+        const dot = ((a0[0] ?? 0) * (ai[0] ?? 0) + (a0[1] ?? 0) * (ai[1] ?? 0) + (a0[2] ?? 0) * (ai[2] ?? 0)) / (len0 * leni);
+        if (Math.abs(dot) < 0.999) {
+          planarParallel = false;
+          break;
+        }
+      }
+    }
+    return Math.max(0, movableJoints.length - (planarParallel ? 2 : 3) * tree.loops.length);
+  })();
+  const dofParity = checkDofParity(estimatedTreeDof, solverDof ?? estimatedTreeDof);
   const draftLimitPreflight = preflightDraftMotionLimits(
     movableJoints.map(j => ({ jointId: j.key, min: j.limit?.lower, max: j.limit?.upper })),
   );
@@ -229,8 +248,8 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
         {onExportSdf && <Button variant="secondary" size="sm" aria-label="Export SDF" disabled={!ready} title={ready ? 'SDFormat 1.11 (Gazebo): links, inertia, meshes, joints, a loop as a ball joint' : 'The parts are still being evaluated'} onClick={onExportSdf}>{t('jointsPanel.exportSdf')}</Button>}
         {onExportUsd && <Button variant="secondary" size="sm" aria-label="Export USD" disabled={!ready} title={ready ? 'A USD stage (.usda) with UsdPhysics rigid bodies and joints' : 'The parts are still being evaluated'} onClick={onExportUsd}>{t('jointsPanel.exportUsd')}</Button>}</div>
       {/* (O75: the links' masses as one line, the list on demand — a 6-link arm's ran past the viewport; a link's problem stays shown.) */}
-      {massLinks.length > 0 && <div className="kv" aria-label="Link masses">{t('jointsPanel.links')} <b>{massLinks.length} · {mm1(massLinks.reduce((s, l) => s + l.massKg, 0) * 1000)} g</b>
-        {massLinks.some(l => l.issues.some(i => i.code === 'MATERIAL_ASSUMED')) && <span className="muted">{t('jointsPanel.materialAssumed')}</span>}
+      {massLinks.length > 0 && <div className="kv flex-wrap gap-x-1.5 gap-y-0.5 break-keep" aria-label="Link masses"><span className="whitespace-nowrap">{t('jointsPanel.links')}</span> <b className="whitespace-nowrap">{massLinks.length} · {mm1(massLinks.reduce((s, l) => s + l.massKg, 0) * 1000)} g</b>
+        {massLinks.some(l => l.issues.some(i => i.code === 'MATERIAL_ASSUMED')) && <span className="muted whitespace-nowrap">{t('jointsPanel.materialAssumed')}</span>}
         <Button variant="ghost" aria-label={massesOpen ? 'Hide link masses' : 'Show link masses'} aria-expanded={massesOpen} onClick={() => setMassesOpen(!massesOpen)}>{massesOpen ? t('jointsPanel.hide') : t('jointsPanel.show')}</Button></div>}
       {massLinks.map(l => {
         const bad = l.issues.filter(i => i.code !== 'MATERIAL_ASSUMED'), assumed = l.issues.some(i => i.code === 'MATERIAL_ASSUMED');

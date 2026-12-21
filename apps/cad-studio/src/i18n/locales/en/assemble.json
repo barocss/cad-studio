@@ -529,5 +529,11 @@
   "fits.errRead": "Could not read the fit table",
   "steps.problem.unassignedOne": "{count} placed part is in no step ({parts}): the steps show it only at the last step.",
   "steps.problem.unassignedMany": "{count} placed parts are in no step ({parts}): the steps show them only at the last step.",
-  "steps.problem.missingPart": "Step {step} names {part}, which is not placed now: the step keeps it and shows nothing for it. Place the part again, or take it off the step."
+  "steps.problem.missingPart": "Step {step} names {part}, which is not placed now: the step keeps it and shows nothing for it. Place the part again, or take it off the step.",
+  "assemble.toolbar.placement": "Placement",
+  "assemble.toolbar.placementTip": "Placement & alignment tools",
+  "assemble.toolbar.placementDesc": "Place on face, align, snap-move, center between faces, distribute, and assembly cut.",
+  "assemble.toolbar.placementSection": "PLACEMENT & ALIGNMENT",
+  "assemble.palette.jointsMotion": "Joints & Motion",
+  "assemble.palette.jointsMotionHint": "Open Assemble workspace and activate the Joints & Motion simulation panel"
 }
