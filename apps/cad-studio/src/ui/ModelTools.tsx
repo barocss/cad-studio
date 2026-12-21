@@ -282,8 +282,8 @@ function RibbonVariantsButton({ variantsLauncher }: Pick<ModelToolsProps, 'varia
 }
 
 const SIMULATE_RAIL_CMD_IDS = ['measure', 'interference'] as const;
-const ASSEMBLE_CORE_CMD_IDS = ['place-on-face', 'align', 'snap-move'] as const;
-const ASSEMBLE_SECONDARY_CMD_IDS = ['center-between-faces', 'distribute', 'assembly-cut', 'interference', 'measure'] as const;
+const ASSEMBLE_PLACEMENT_CMD_IDS = ['place-on-face', 'align', 'snap-move', 'center-between-faces', 'distribute', 'assembly-cut'] as const;
+const ASSEMBLE_INSPECT_CMD_IDS = ['interference', 'measure'] as const;
 const MANUFACTURE_RAIL_BY_TAB: Readonly<Record<ManufactureTab, readonly string[]>> = Object.freeze({
   print: ['hollow', 'lattice', 'split-bed', 'measure'],
   sheet: ['sheet-plate', 'sheet-profile', 'sheet-convert', 'sheet-flange', 'sheet-bend', 'measure'],
@@ -558,13 +558,18 @@ function SimulateCommandRail({ command, simulateControls, openPalette, variantsL
 function AssembleCommandRail({ command, panels, assembleActions, domainPacks, openPalette, variantsLauncher }: Pick<ModelToolsProps, 'command' | 'panels' | 'assembleActions' | 'domainPacks' | 'openPalette' | 'variantsLauncher'>) {
   const t = useStudioT();
   const { ctx, activeId, startTool, toolDragStart, toolDragEnd } = command;
+  const [placementOpen, setPlacementOpen] = useState(false);
+  const placementAnchorRef = useRef<HTMLDivElement>(null);
+  useExclusivePopover('assemble-placement', placementOpen, () => setPlacementOpen(false));
   const startAssembleCommand = useCallback((cmd: Command) => {
+    setPlacementOpen(false);
     if (panels.bomOpen) panels.setBomOpen(false);
     startTool(cmd);
   }, [panels, startTool]);
   const handlers = { onStart: startAssembleCommand, onDragStart: toolDragStart, onDragEnd: toolDragEnd };
-  const coreCommands = ASSEMBLE_CORE_CMD_IDS.map(findCmd).filter((c): c is Command => !!c);
-  const secondaryCommands = ASSEMBLE_SECONDARY_CMD_IDS.map(findCmd).filter((c): c is Command => !!c);
+  const placementCommands = ASSEMBLE_PLACEMENT_CMD_IDS.map(findCmd).filter((c): c is Command => !!c);
+  const inspectCommands = ASSEMBLE_INSPECT_CMD_IDS.map(findCmd).filter((c): c is Command => !!c);
+  const activePlacementCmd = placementCommands.find(c => c.id === activeId);
   const jointsActive = !!domainPacks?.active.has('robotics');
   const hasForegroundTask = Boolean(
     activeId ||
@@ -590,6 +595,7 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
             className="model-command justify-start font-semibold"
             data-assemble-cta="insert-part"
             aria-label={t('assemble.toolbar.insertPart')}
+            title={t('assemble.toolbar.insertPartTip')}
             data-tip={t('assemble.toolbar.insertPartTip')}
             data-tip-desc={t('assemble.toolbar.insertPartDesc')}
             onClick={assembleActions.openInsertPart}
@@ -604,6 +610,7 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
             className="model-command justify-start font-semibold"
             data-assemble-cta="mate"
             aria-label={t('assemble.toolbar.mate')}
+            title={t('assemble.toolbar.mateTip')}
             data-tip={t('assemble.toolbar.mateTip')}
             data-tip-desc={t('assemble.toolbar.mateDesc')}
             onClick={assembleActions.openMate}
@@ -612,13 +619,35 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
           </ToolIconButton>
         )}
         {(assembleActions?.openInsertPart || assembleActions?.openMate) && <PillDivider />}
-        {coreCommands.map(c => {
-          const available = c.available(ctx);
-          return <ToolButton key={c.id} c={c} ok={available.ok} reason={available.ok ? '' : available.reason}
-            on={activeId === c.id} showLabel {...handlers} />;
-        })}
+        <div ref={placementAnchorRef} className="rail-flyout-anchor">
+          <ToolIconButton
+            state={placementOpen || Boolean(activePlacementCmd) ? 'on' : 'idle'}
+            aria-expanded={placementOpen}
+            aria-haspopup="menu"
+            className="model-command justify-start"
+            data-assemble-flyout="placement"
+            aria-label={t('assemble.toolbar.placement')}
+            title={t('assemble.toolbar.placementTip')}
+            data-tip={t('assemble.toolbar.placementTip')}
+            data-tip-desc={t('assemble.toolbar.placementDesc')}
+            onClick={() => setPlacementOpen(v => !v)}
+          >
+            <Icon name={activePlacementCmd ? commandIconName(activePlacementCmd.id, activePlacementCmd.icon) : 'open_with'} small />
+            <span>{activePlacementCmd ? localizedCommandTooltipLabel(activePlacementCmd, t) : t('assemble.toolbar.placement')}</span>
+            <Icon name="expand_more" small />
+          </ToolIconButton>
+          <RibbonFlyoutPortal
+            open={placementOpen && placementCommands.length > 0}
+            anchorRef={placementAnchorRef}
+            className="rail-sublist ribbon-dropdown"
+            ariaLabel={t('assemble.toolbar.placementTip')}
+          >
+            <div className="ribbon-menu-section">{t('assemble.toolbar.placementSection')}</div>
+            <CommandButtons list={placementCommands} {...commandStates(placementCommands, ctx)} activeId={activeId} showLabel showShortcut {...handlers} />
+          </RibbonFlyoutPortal>
+        </div>
         <PillDivider />
-        {secondaryCommands.map(c => {
+        {inspectCommands.map(c => {
           const available = c.available(ctx);
           return <ToolButton key={c.id} c={c} ok={available.ok} reason={available.ok ? '' : available.reason}
             on={activeId === c.id} showLabel {...handlers} />;
@@ -631,6 +660,7 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
               aria-pressed={Boolean(assembleActions.stepsActive && !activeId)}
               className="model-command justify-start"
               aria-label={t('assemble.toolbar.steps')}
+              title={t('ribbon.stepsTip')}
               data-tip={t('ribbon.stepsTip')}
               data-tip-desc={t('ribbon.stepsDesc')}
               onClick={assembleActions.openSteps}
@@ -642,6 +672,7 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
               aria-pressed={Boolean(assembleActions.clearanceActive && !activeId)}
               className="model-command justify-start"
               aria-label={t('assemble.toolbar.clearance')}
+              title={t('ribbon.clearanceTip')}
               data-tip={t('ribbon.clearanceTip')}
               data-tip-desc={t('ribbon.clearanceDesc')}
               onClick={assembleActions.toggleClearance}
@@ -655,6 +686,7 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
           aria-pressed={bomHighlighted}
           className="model-command justify-start"
           aria-label={t('assemble.toolbar.bom')}
+          title={t('ribbon.bomTip')}
           data-tip={t('ribbon.bomTip')}
           data-tip-desc={t('ribbon.bomFullDesc')}
           onClick={() => panels.setBomOpen(v => !v)}
@@ -667,6 +699,7 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
             aria-pressed={jointsHighlighted}
             className="model-command justify-start"
             aria-label={t('assemble.toolbar.joints')}
+            title={t('ribbon.jointsTip')}
             data-tip={t('ribbon.jointsTip')}
             data-tip-desc={t('ribbon.jointsDesc')}
             onClick={() => {
@@ -692,6 +725,7 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
             onFocus={preloadPaletteChunk}
             onClick={openPalette}
             aria-label="Command palette"
+            title={t('ribbon.paletteTip')}
             data-tip={t('ribbon.paletteTip')}
             data-tip-key="Shift+Mod+K"
             data-tip-desc={t('ribbon.paletteDesc')}

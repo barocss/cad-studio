@@ -19,6 +19,7 @@ import {
   buildAndSolveStudioSdkAssembly,
   buildStudioInstanceWorldMatrices,
   classifyAssemblyPairUi,
+  deriveStudioSdkAssemblyFastView,
   EMPTY_SDK_CLEARANCE,
   EMPTY_SDK_INTERFERENCE,
   evaluateStudioSdkAssemblyClash,
@@ -27,6 +28,12 @@ import {
   SDK_ASSEMBLY_BOM_MODES,
   type StudioSdkAssemblyClashEvaluation,
 } from '../assembly/sdkAssemblyBridge';
+import * as sdkAssemblyBridgeModule from '../assembly/sdkAssemblyBridge';
+import {
+  ensureSolvedAssemblySnapshot,
+  registerSolvedAssemblyBridgeModule,
+  useSolvedAssemblySnapshot,
+} from '../assembly/useSolvedAssemblyState';
 import type { SdkClashWorkerReply, SdkClashWorkerRequest } from '../assembly/sdkClash.worker';
 import { downloadBytes } from './files';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -71,37 +78,45 @@ export function AssemblySdkInspectorSection({
   const [inferPressFit, setInferPressFit] = useState<boolean>(true);
   const [selectedClashKey, setSelectedClashKey] = useState<string | null>(null);
 
-  // Authoritative Studio viewport instance world transforms (placementOf(inst) + active jointFk, excluding explode, #1107).
-  const baseInstanceWorldMatrices = useMemo(
-    () => buildStudioInstanceWorldMatrices(doc, jointFk),
-    [doc, jointFk],
-  );
+  registerSolvedAssemblyBridgeModule(sdkAssemblyBridgeModule);
+  const subscribedSnapshot = useSolvedAssemblySnapshot(true);
 
-  // Solve base assembly once per (doc, bodies, name, baseInstanceWorldMatrices) so Explode slider ticks never respawn sdkClash (#1088, #1107).
-  const baseFastReport = useMemo(
-    () => evaluateStudioSdkAssemblyFast(doc, bodies, {
-      assemblyName: name || 'Studio Assembly',
-      bomMode: 'flat',
-      explodeScale: 0,
-      instanceWorldMatrices: baseInstanceWorldMatrices,
-    }),
-    [doc, bodies, name, baseInstanceWorldMatrices],
-  );
+  // Share the single canonical `SolvedAssemblyState` snapshot across Viewport, JOINTS, BOM, and Interference (#741).
+  const sharedSnapshot = useMemo(() => {
+    const normalizedName = name || 'Studio Assembly';
+    if (
+      subscribedSnapshot
+      && subscribedSnapshot.doc === doc
+      && subscribedSnapshot.bodies === bodies
+      && subscribedSnapshot.assemblyName === normalizedName
+      && subscribedSnapshot.jointFk === jointFk
+    ) {
+      return subscribedSnapshot;
+    }
+    return ensureSolvedAssemblySnapshot(
+      { buildStudioInstanceWorldMatrices, evaluateStudioSdkAssemblyFast },
+      doc,
+      bodies,
+      normalizedName,
+      jointFk,
+    );
+  }, [subscribedSnapshot, doc, bodies, name, jointFk]);
+
+  const baseInstanceWorldMatrices = sharedSnapshot.instanceWorldMatrices;
+  const baseFastReport = sharedSnapshot.evaluation;
 
   // Always evaluate pairwise clash/clearance at Studio's authoritative viewport world matrices (placementOf(inst) + jointFk, #882).
   const workerWorldMatrices = baseInstanceWorldMatrices;
 
-  // Fast main-thread solver + BOM + exploded transforms (<15 ms, 0 blocking clash work on mount or slider drag, #1088).
+  // Derive non-flat BOM or exploded views directly from the already-solved `baseFastReport` without re-solving (#741, #1088).
   const fastReport = useMemo(
-    () => (bomMode === 'flat' && explodePct === 0
-      ? baseFastReport
-      : evaluateStudioSdkAssemblyFast(doc, bodies, {
-          assemblyName: name || 'Studio Assembly',
+    () => (baseFastReport
+      ? deriveStudioSdkAssemblyFastView(baseFastReport, {
           bomMode,
           explodeScale: explodePct / 100,
-          instanceWorldMatrices: baseInstanceWorldMatrices,
-        })),
-    [baseFastReport, doc, bodies, name, bomMode, explodePct, baseInstanceWorldMatrices],
+        })
+      : null),
+    [baseFastReport, bomMode, explodePct],
   );
 
   // Synchronous fallback only for headless Node SSR tests where Web Workers do not exist and parts <= 12.

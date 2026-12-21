@@ -4,6 +4,7 @@ import type { InPlaceSession } from '../app/editInPlace';
 import type { Active } from '../app/commandState';
 import { activeFilletEndpoints, filletEdgeEndpoints, withFilletStations, type FilletEndpoints, type FilletStationDraft } from '../app/filletEndpoints';
 import type { EngineClient } from '../engine/client';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 interface Options {
   model: { doc: StudioDoc; evaluated: StudioDoc; commandDoc: StudioDoc; editNode: number | null;
@@ -29,7 +30,7 @@ export function useFilletEndpointDisplay({ model, owner, worker }: Options) {
       const parents = result.ok ? result.bodies.filter(body => body.ref?.node === node.parent.node && body.ref.side === node.parent.side) : [];
       const edges = parents.length === 1 ? parents[0].mesh.edges.filter(edge => node.edges.length === 1 && edge.names.includes(node.edges[0])) : [];
       setHistoryFilletEnds({doc,index,worker:workerSession,locations:filletEdgeEndpoints(edges.length === 1 ? edges[0] : undefined,node)});
-    }).catch(() => { if(current())setHistoryFilletEnds({doc,index,worker:workerSession,locations:{reason:'The original edge could not be read; endpoint locations are unavailable.'}}); });
+    }).catch(() => { if(current())setHistoryFilletEnds({doc,index,worker:workerSession,locations:{reason: studioT(loadStudioLocale(), 'solid.filletEndpoints.readFailed')}}); });
     return () => {cancelled = true;};
   }, [doc, editNode, workerSession, engine, marker, variantShown, fresh, busy, instanceSel, inPlace]);
   const [filletStationDraft, setFilletStationDraft] = useState<FilletStationDraft | null>(null);
@@ -38,7 +39,7 @@ export function useFilletEndpointDisplay({ model, owner, worker }: Options) {
     return () => setFilletStationDraft(current => current === payload ? null : current);
   }, []);
   const savedHistoryEndpointLocations = editNode !== null && doc.nodes[editNode]?.kind === 'fillet' && doc.nodes[editNode].radii && !active && marker === null && !variantShown && fresh && !busy && !instanceSel.length && !inPlace
-    ? historyFilletEnds?.doc === doc && historyFilletEnds.index === editNode && historyFilletEnds.worker === workerSession ? historyFilletEnds.locations : {reason:'Reading original edge endpoint locations…'} : null;
+    ? historyFilletEnds?.doc === doc && historyFilletEnds.index === editNode && historyFilletEnds.worker === workerSession ? historyFilletEnds.locations : {reason: studioT(loadStudioLocale(), 'solid.filletEndpoints.reading')} : null;
   const historyEndpointLocations = savedHistoryEndpointLocations && filletStationDraft?.nodes === doc.nodes && filletStationDraft.index === editNode && filletStationDraft.original === doc.nodes[editNode]
     ? withFilletStations(savedHistoryEndpointLocations,filletStationDraft.fractions) : savedHistoryEndpointLocations;
   const endpointSource = useRef<{ctx: Active['ctx']; doc: StudioDoc; worker: number} | null>(null);

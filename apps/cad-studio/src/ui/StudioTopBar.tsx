@@ -139,6 +139,12 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         if (!panels.parameters.open) panels.parameters.toggle();
         return;
       }
+      if (detail.subAction === 'assembly-bom' || detail.subAction === 'assembly-motion') {
+        if ((workspace.active ?? 'Design') !== detail.workspace) {
+          document.querySelector<HTMLButtonElement>(`[data-workspace-btn="${detail.workspace}"]`)?.click();
+        }
+        return;
+      }
       document.querySelector<HTMLButtonElement>(`[data-workspace-btn="${detail.workspace}"]`)?.click();
     };
     window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);

@@ -144,12 +144,12 @@ test('#916 rail-revolve, direct-move-edge, worm-wheel, fit-class, and fit-pair a
   assert.equal(pairedDoc.fits?.pairs?.length, 1);
   assert.equal(committedDoc, null);
 
-  // SDK_ABSORPTION_SPEC.md synchronized to v0.5.61
+  // SDK_ABSORPTION_SPEC.md synchronized to current lockstep SDK (>= v0.5.61)
   const specCandidateA = resolve(process.cwd(), 'docs/SDK_ABSORPTION_SPEC.md');
   const specCandidateB = resolve(process.cwd(), '../../docs/SDK_ABSORPTION_SPEC.md');
   const specPath = existsSync(specCandidateA) ? specCandidateA : specCandidateB;
   const specMd = readFileSync(specPath, 'utf8');
-  assert.match(specMd, /v0\.5\.61/);
+  assert.match(specMd, /v0\.5\.(?:6[1-9]|[7-9]\d)/);
 });
 
 test('#745 Korean Assemble surfaces contain zero leaked English labels and valid command launch clears stale error toasts', () => {

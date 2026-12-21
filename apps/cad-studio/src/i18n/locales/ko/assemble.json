@@ -529,5 +529,11 @@
   "fits.errRead": "끼워맞춤 표를 읽을 수 없습니다",
   "steps.problem.unassignedOne": "배치된 부품 {count}개가 어떤 단계에도 속하지 않습니다({parts}): 마지막 단계에서만 표시됩니다.",
   "steps.problem.unassignedMany": "배치된 부품 {count}개가 어떤 단계에도 속하지 않습니다({parts}): 마지막 단계에서만 표시됩니다.",
-  "steps.problem.missingPart": "{step} 단계가 현재 배치되지 않은 {part}을(를) 참조합니다. 단계 기록은 유지되며 화면에는 표시되지 않습니다. 부품을 다시 배치하거나 단계에서 제외하세요."
+  "steps.problem.missingPart": "{step} 단계가 현재 배치되지 않은 {part}을(를) 참조합니다. 단계 기록은 유지되며 화면에는 표시되지 않습니다. 부품을 다시 배치하거나 단계에서 제외하세요.",
+  "assemble.toolbar.placement": "배치",
+  "assemble.toolbar.placementTip": "부품 배치 및 정렬 도구",
+  "assemble.toolbar.placementDesc": "면에 배치, 정렬, 스냅 이동, 두 면 사이 중앙, 균등 배분 및 어셈블리 컷 도구.",
+  "assemble.toolbar.placementSection": "배치 · 정렬 · 가공",
+  "assemble.palette.jointsMotion": "조인트 및 모션",
+  "assemble.palette.jointsMotionHint": "어셈블리 작업공간으로 전환해 조인트 및 모션 시뮬레이션 패널을 엽니다"
 }

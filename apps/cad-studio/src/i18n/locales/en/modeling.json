@@ -341,5 +341,20 @@
   "ribbon.splitSection.plasticVents": "VENTS & LIVING HINGES",
   "ribbon.splitSection.plasticCutouts": "CUTOUTS, KEYHOLES & NUT TRAPS",
   "ribbon.splitSection.plasticConnectors": "CONNECTORS & O-RING GLANDS",
-  "ribbon.splitSection.plasticTextRelief": "TEXT & PROFILE RELIEF"
+  "ribbon.splitSection.plasticTextRelief": "TEXT & PROFILE RELIEF",
+  "solid.shellReplace.unavailable": "Shell opening face replacement is unavailable for this feature.",
+  "solid.shellReplace.wrongFace": "Select a verified planar candidate opening face on this feature’s body.",
+  "solid.filletEndpoints.unsupported": "Endpoint locations require one original straight or open circular edge; merged edges, closed curves, chains and ambiguous references are not supported.",
+  "solid.filletEndpoints.ambiguous": "The original Start/End assignment is ambiguous; endpoint locations are not shown.",
+  "solid.filletEndpoints.stationStraightOnly": "Interior locations require an original straight edge; circular-edge interior positions are not supported.",
+  "solid.filletEndpoints.stationBounds": "Interior locations require one or two increasing positions strictly between 0% and 100%.",
+  "solid.filletEndpoints.readFailed": "The original edge could not be read; endpoint locations are unavailable.",
+  "solid.filletEndpoints.reading": "Reading original edge endpoint locations…",
+  "solid.filletEndpoints.readOnlyTitle": "Original edge locations (read-only)",
+  "solid.filletEndpoints.startCoord": "Start: ({coords})",
+  "solid.filletEndpoints.endCoord": "End: ({coords})",
+  "solid.filletLaunch.needSolidBody": "A current solid body is needed to choose a fillet type.",
+  "solid.sharedHole.changedReason": "The source features changed. Reopen their shared layout.",
+  "solid.sharedHole.finiteCoords": "Enter finite shared-layout coordinates.",
+  "solid.sharedHole.copiesWhole": "Copies must be a whole number from 1 to 64."
 }

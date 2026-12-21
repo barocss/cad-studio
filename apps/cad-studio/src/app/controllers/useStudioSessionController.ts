@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../documentDirtyGuard';
+import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../workspacePaletteCommands';
 import { classifyCommandPrereq } from '../commandPrereq';
 import { shouldAutoFitLoadedDocument } from '../projectOpenFit';
 import {
@@ -2738,6 +2739,24 @@ export function useStudioSessionController() {
     changes: { clearSketch: () => setSketch(null), discardFeatureDraft, clearMeasurement: () => setMeasure(null),
       closeFeatureEditor: () => setEditNode(null), stopPlayback: () => setPlaying(false), setWorkspace, setRendering, setDrawing, onWorkspaceChanged: handleWorkspaceChanged },
   });
+
+  useEffect(() => {
+    const onWorkspacePaletteCmd = (event: Event) => {
+      const detail = (event as CustomEvent<WorkspacePaletteTarget>).detail;
+      if (!detail) return;
+      if (detail.subAction === 'assembly-bom') {
+        showWorkspace('Assemble');
+        setBomOpen(true);
+      } else if (detail.subAction === 'assembly-motion') {
+        showWorkspace('Assemble');
+        setBomOpen(false);
+        activateDomainPack('robotics');
+        setDomainPackOverrides(prev => ({ ...prev, robotics: true }));
+      }
+    };
+    window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspacePaletteCmd);
+    return () => window.removeEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspacePaletteCmd);
+  }, [activateDomainPack, setBomOpen, setDomainPackOverrides, showWorkspace]);
 
   const historyPreviewEnabled = fresh && !busy && marker === null
     && !variants.showing && !active && !sketch && !section && !ghost && !compareOverlay && !rendering && !drawing

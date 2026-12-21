@@ -460,18 +460,24 @@ export function findMissingI18nKeys(
   };
 }
 
+let memoryStudioLocale: StudioLocale = 'en';
+
 export function loadStudioLocale(): StudioLocale {
-  if (typeof window === 'undefined' || !window.localStorage) return 'en';
+  if (typeof window === 'undefined' || !window.localStorage) return memoryStudioLocale;
   try {
     const saved = window.localStorage.getItem(STUDIO_LOCALE_STORAGE_KEY);
-    if (saved === 'ko' || saved === 'en') return saved;
+    if (saved === 'ko' || saved === 'en') {
+      memoryStudioLocale = saved;
+      return saved;
+    }
   } catch {
     // ignore storage errors
   }
-  return 'en';
+  return memoryStudioLocale;
 }
 
 export function saveStudioLocale(locale: StudioLocale): void {
+  memoryStudioLocale = locale;
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       window.localStorage.setItem(STUDIO_LOCALE_STORAGE_KEY, locale);

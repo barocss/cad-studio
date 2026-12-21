@@ -17,6 +17,7 @@ import { type MeasurePickFilter } from './measurePickHint';
 import { measureQuantityText, quantityText } from './quantityText';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateStudioCompanion } from '../i18n/interferenceI18n';
+import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
 import { measureSecondaryText, useMeasureSecondaryUnit } from './measureSecondaryUnits';
 import {
   computeBoreCenterInfo,
@@ -421,9 +422,10 @@ export type InterferenceResult = InterferenceReport | 'busy';
 interface InterferenceInspectorProps { doc: StudioDoc; bodies: BodyResult[]; clashes: InterferenceResult; setClashes(value: null): void; setSelection: Dispatch<SetStateAction<Selection>> }
 export function InterferenceInspector({ doc, bodies, clashes, setClashes, setSelection }: InterferenceInspectorProps) {
   const locale = useStudioLocale();
+  const solvedAssemblyState = useSolvedAssemblyStateForDoc(doc);
   const ti = (key: Parameters<typeof translateStudioCompanion>[1], vars?: Record<string, string | number>) =>
     translateStudioCompanion(locale, key, vars);
-  return <aside className="card props" aria-label={ti('interference.ariaLabel')}>
+  return <aside className="card props" aria-label={ti('interference.ariaLabel')} data-interference-solved-status={solvedAssemblyState?.status} data-interference-solved-dof={solvedAssemblyState?.dof}>
     <div className="card-title">{ti('interference.title')} <ToolIconButton size="tiny" aria-label={ti('interference.close')} onClick={() => setClashes(null)}><Icon name="close" small /></ToolIconButton></div>
     {clashes === 'busy' ? <div className="empty">{ti('interference.checking')}</div>
       : <InterferenceResults doc={doc} bodies={bodies} clashes={clashes} setSelection={setSelection} />}

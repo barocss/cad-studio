@@ -5,6 +5,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import type { ModelNode } from '@barocss/cad-model/doc';
 import { bodyKeyFor } from '@barocss/cad-model/doc';
 import { computeSafeBodyEdgeRadius, resolveBodyWideEdgeSelection } from './bodySharpEdges';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { Active } from './commandState';
 export type FilletType = 'edge' | 'face' | 'full-round';
 export type RadiusMode = 'constant' | 'varying';
@@ -17,7 +18,7 @@ const guardedBuild = (type: FilletType): NonNullable<Command['build']> => (ctx, 
 const MEMBERS = Object.fromEntries(FILLET_TYPES.map(t => [t.value, { ...original(t.value), build: guardedBuild(t.value) }])) as Record<FilletType, Command>;
 export function filletLaunchAvailability(ctx: Ctx, type: FilletType): ReturnType<Command['available']> {
   if (!ctx.bodies.some(b => b.family !== 'faceted' && !b.band && b.role !== 'infill')) {
-    return { ok: false, reason: 'A current solid body is needed to choose a fillet type.' };
+    return { ok: false, reason: studioT(loadStudioLocale(), 'solid.filletLaunch.needSolidBody') };
   }
   const picked = ctx.selection.edges;
   if (type === 'edge' && picked.length && picked.every(e => ctx.bodies[e.body]?.mesh.edges[e.edge])) {

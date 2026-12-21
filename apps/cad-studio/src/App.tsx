@@ -1383,6 +1383,7 @@ function StudioShell() {
     !!c.cutDraft ||
     !!c.assembly.draft ||
     (workspace === 'Assemble' && previewMode === 'clearance') ||
+    (workspace === 'Assemble' && c.activeDomainPacks.has('robotics')) ||
     !!c.nestedPartPanel ||
     !!c.insetReview ||
     !!c.midpointReview ||
