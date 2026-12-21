@@ -25,7 +25,7 @@ export function printViewportProps(source: Props, projection: ReturnType<typeof 
   const edge = (ref: EdgeRef | null): EdgeRef | null => { const index = ref && projection.edgeSources[ref.body]?.[ref.edge]; return ref && index !== undefined && index !== null && index >= 0 ? { body: ref.body, edge: index } : null; };
   const point = (p: Vec3 | null) => p ? printPointToModel(p, source.printDisplay!.summary.modelToBed) : null;
   return { ...source, bodies: projection.bodies, selection, faceColors,
-    gizmo: null, handles: NO_HANDLES, offsets: undefined, transforms: null, pickedVertices: undefined, measureLine: null, measureOverlay: null, onDriveMeasureDistance: undefined, boundsBox: null, profiles: NO_PROFILES,
+    gizmo: null, handles: NO_HANDLES, offsets: undefined, transforms: null, pickedVertices: undefined, measureLine: null, measureOverlay: null, onDriveMeasureDistance: undefined, pinnedMeasureDimensions: undefined, canPinActiveMeasure: false, onPinActiveMeasure: undefined, onRemovePinnedMeasure: undefined, onDrivePinnedMeasure: undefined, boundsBox: null, profiles: NO_PROFILES,
     clip: null, sectionHatch: null, clearance: null, threads: undefined, underlays: undefined, cloud: null, poles: undefined,
     onPick: (hit, additive) => {
       const nativeFace = face(hit.face), nativeEdge = edge(hit.edge);

@@ -538,11 +538,17 @@ select.param-bind { width: 44px; margin-left: 4px; font-size: 11px; padding: 2px
 :root[data-theme='light'] .measure-point { fill: #1d4ed8; stroke: #ffffff; }
 :root[data-theme='light'] .measure-pill-bg { fill: rgba(255, 255, 255, 0.96); stroke: #1d4ed8; }
 :root[data-theme='light'] .measure-pill-text { fill: #0f172a; }
-.measure-drive-pill {
+.measure-badge-group {
   position: absolute;
   transform: translate(-50%, -50%);
   z-index: 6;
   pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.measure-drive-pill,
+.measure-static-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -554,13 +560,57 @@ select.param-bind { width: 44px; margin-left: 4px; font-size: 11px; padding: 2px
   color: #f8fafc;
   font: 600 12px/1 var(--mono);
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
   transition: border-color 120ms ease, background-color 120ms ease, transform 120ms ease;
+}
+.measure-drive-pill {
+  cursor: pointer;
 }
 .measure-drive-pill:hover {
   background: rgba(30, 58, 138, 0.92);
   border-color: #bfdbfe;
+  color: #ffffff;
+}
+.measure-pin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(125, 180, 255, 0.55);
+  background: rgba(16, 20, 28, 0.92);
+  color: var(--studio-accent-text, #7db4ff);
+  font: 600 11px/1 var(--sans);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.measure-pin-btn:hover {
+  background: rgba(30, 58, 138, 0.9);
+  color: #ffffff;
+  border-color: #bfdbfe;
+}
+.measure-pinned-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(16, 20, 28, 0.92);
+  color: #cbd5e1;
+  opacity: 0;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+.measure-pinned-group:hover .measure-pinned-remove,
+.measure-pinned-group:focus-within .measure-pinned-remove {
+  opacity: 1;
+}
+.measure-pinned-remove:hover {
+  background: #991b1b;
+  border-color: #f87171;
+  color: #ffffff;
 }
 .measure-drive-pencil {
   font-size: 11px;
@@ -593,6 +643,7 @@ select.param-bind { width: 44px; margin-left: 4px; font-size: 11px; padding: 2px
   color: #f8fafc;
   font: 600 12px/1 var(--mono);
   font-variant-numeric: tabular-nums;
+  box-shadow: none;
 }
 .measure-drive-unit {
   font: 500 12px/1 var(--mono);
@@ -611,13 +662,29 @@ select.param-bind { width: 44px; margin-left: 4px; font-size: 11px; padding: 2px
   font: 500 11px/1.3 var(--sans);
   border: 1px solid #f87171;
 }
-:root[data-theme='light'] .measure-drive-pill {
+:root[data-theme='light'] .measure-drive-pill,
+:root[data-theme='light'] .measure-static-pill {
   background: rgba(255, 255, 255, 0.97);
   color: #0f172a;
   border-color: #1d4ed8;
 }
 :root[data-theme='light'] .measure-drive-pill:hover {
   background: #eff6ff;
+  color: #0f172a;
+}
+:root[data-theme='light'] .measure-pin-btn {
+  background: rgba(255, 255, 255, 0.96);
+  color: #1d4ed8;
+  border-color: rgba(29, 78, 216, 0.45);
+}
+:root[data-theme='light'] .measure-pin-btn:hover {
+  background: #eff6ff;
+  color: #1e40af;
+}
+:root[data-theme='light'] .measure-pinned-remove {
+  background: rgba(255, 255, 255, 0.96);
+  color: #334155;
+  border-color: rgba(100, 116, 139, 0.45);
 }
 :root[data-theme='light'] .measure-drive-pencil { color: #1d4ed8; }
 :root[data-theme='light'] .measure-drive-editor {
@@ -627,7 +694,7 @@ select.param-bind { width: 44px; margin-left: 4px; font-size: 11px; padding: 2px
 :root[data-theme='light'] .measure-drive-editor:focus-within {
   box-shadow: 0 0 0 2px var(--accent-soft, rgba(59, 130, 246, 0.45)), 0 6px 18px rgba(0, 0, 0, 0.5);
 }
-.measure-drive-input { color: #0f172a; }
+:root[data-theme='light'] .measure-drive-input { color: #0f172a; }
 .measure-hero {
   display: flex;
   flex-direction: column;

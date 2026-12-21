@@ -198,7 +198,8 @@ export function isSketchNumberBoxTarget(target: EventTarget | null | undefined):
 export function isInlineDimensionEditorTarget(target: EventTarget | null | undefined): boolean {
   if (!isElementLike(target)) return false;
   if (target.classList?.contains?.('dim-edit')) return true;
-  return Boolean(closestAttr(target, '.model-dim-editor, .dim-edit'));
+  if (target.getAttribute?.('data-measure-inline-input') === 'true') return true;
+  return Boolean(closestAttr(target, '.model-dim-editor, .dim-edit, .measure-drive-editor'));
 }
 
 /** Resolves the enclosing `data-focus-scope` region, defaulting to `'viewport'` for body/canvas. */
@@ -325,6 +326,23 @@ function isNonTypingPanelShortcutTarget(target: EventTarget | null | undefined):
     return true;
   }
   return Boolean(closestAttr(target, '[role="tab"], [role="tablist"], [role="treeitem"], [role="tree"]'));
+}
+
+/** True when `event` is a 3D Modeling body clipboard / duplicate shortcut (`Mod+D`, `Mod+C`, `Mod+V`), including Korean IME (`KeyD`/`KeyC`/`KeyV`, #638). */
+export function isModelingClipboardOrDuplicateKeyEvent(
+  event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'> & { readonly code?: string },
+): boolean {
+  const modifier = Boolean(event.metaKey || event.ctrlKey);
+  if (!modifier || event.altKey || event.shiftKey) return false;
+  const lower = event.key.toLowerCase();
+  return (
+    lower === 'd'
+    || lower === 'c'
+    || lower === 'v'
+    || event.code === 'KeyD'
+    || event.code === 'KeyC'
+    || event.code === 'KeyV'
+  );
 }
 
 /** True when `event` is a standard Undo/Redo shortcut (`Mod+Z`, `Shift+Mod+Z`, or `Ctrl+Y`), including Korean IME (`code: 'KeyZ'`/`'KeyY'`, #127). */
@@ -466,6 +484,17 @@ export function arbitrateStudioKeyEvent(
     if (ctx.mode === 'sketch' && isSketchFinishKeyEvent(event)) {
       return { action: 'dispatch-viewport', scope };
     }
+    // Issue #638: When focus sits on a non-typing body/feature row or button inside the Left Model Tree
+    // (`data-focus-scope="model-tree"` — rename <input> is isolated by Layer 0 above),
+    // allow Mod+D / Mod+C / Mod+V to dispatch Duplicate / Copy / Paste Body directly.
+    if (
+      scope === 'model-tree'
+      && ctx.mode === 'modeling'
+      && (widget === 'none' || isNonTypingPanelShortcutTarget(target))
+      && isModelingClipboardOrDuplicateKeyEvent(event)
+    ) {
+      return { action: 'dispatch-viewport', scope };
+    }
     // Issue #154: When focus sits on a non-text row/button inside the Left Model Tree
     // (`data-focus-scope="model-tree"` — rename <input> is already isolated by Layer 0 above!),
     // allow Delete / Backspace to dispatch `model.deleteSelection` cleanly with Cmd+Z Undo.
@@ -584,6 +613,14 @@ export function arbitrateStudioKeyEvent(
       return { action: 'dispatch-viewport', scope };
     }
     if (event.key === 'Escape') {
+      return { action: 'dispatch-viewport', scope };
+    }
+    // Issue #638: Allow Mod+D / Mod+C / Mod+V in Modeling mode when focus sits on a ribbon, topbar, or floating toolbar button.
+    if (
+      ctx.mode === 'modeling'
+      && isPlainToolbarButton(target)
+      && isModelingClipboardOrDuplicateKeyEvent(event)
+    ) {
       return { action: 'dispatch-viewport', scope };
     }
     if (isControlOwnedKey(event)) {

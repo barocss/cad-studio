@@ -247,7 +247,7 @@ export const STUDIO_COMMANDS: readonly StudioCommandDefinition[] = Object.freeze
 
   // Modeling
   Object.freeze({ id: 'model.deleteSelection', label: 'Delete Selected Feature / Body', category: 'modeling', when: WHEN_MODEL_IDLE, rebindable: true }),
-  Object.freeze({ id: 'model.duplicate', label: 'Duplicate Body', category: 'modeling', when: WHEN_MODEL_BODY, rebindable: true }),
+  Object.freeze({ id: 'model.duplicate', label: 'Duplicate Body', category: 'modeling', when: WHEN_MODEL_BODY, modelCommandId: 'duplicate', rebindable: true }),
   Object.freeze({ id: 'model.copy', label: 'Copy Body', category: 'modeling', when: WHEN_MODEL_BODY, rebindable: false }),
   Object.freeze({ id: 'model.paste', label: 'Paste Body', category: 'modeling', when: WHEN_MODEL_IDLE, rebindable: false }),
   Object.freeze({ id: 'model.printFace', label: 'Set Print Face', category: 'modeling', when: WHEN_MODEL_FACE, rebindable: true }),

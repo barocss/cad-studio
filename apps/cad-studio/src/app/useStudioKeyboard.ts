@@ -26,6 +26,8 @@ import {
 } from './commands/commandRegistry';
 import {
   DEFAULT_KEYMAP_PREFERENCES,
+  getEffectiveChordsForCommand,
+  matchesKeyChord,
   resolveKeyEventToCommand,
   type KeymapPreferences,
 } from './commands/keymap';
@@ -346,7 +348,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       return;
     }
   }
-  if (modifier && lower === 'c' && !active && !draft && !typing) {
+  if (modifier && !event.altKey && !event.shiftKey && (lower === 'c' || event.code === 'KeyC') && !active && !draft && !typing) {
     const picked = selectedBodies(selection);
     const body = picked.length === 1 ? bodies[picked[0]] : undefined;
     if (body) {
@@ -356,7 +358,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     }
     return;
   }
-  if (modifier && lower === 'v' && !active && !draft && !typing && clipboard.current) {
+  if (modifier && !event.altKey && !event.shiftKey && (lower === 'v' || event.code === 'KeyV') && !active && !draft && !typing && clipboard.current) {
     const copied = clipboard.current;
     const src = bodies.find(body => body.key === copied.key);
     if (!src) return;
@@ -610,6 +612,21 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       event.preventDefault();
     } else if (executed && matchedDef?.sketchTool && typing) {
       event.preventDefault();
+    }
+    return;
+  }
+
+  // Issue #638: In 3D Modeling mode, always suppress browser Bookmark dialog on Mod+D
+  // and allow Command-First Pick-to-Start for Duplicate when no body is pre-selected.
+  if (
+    currentMode === 'modeling'
+    && !typing
+    && getEffectiveChordsForCommand('model.duplicate', activeKeymap).some(chord => matchesKeyChord(event, chord))
+  ) {
+    event.preventDefault();
+    const dupCmd = commands.find(candidate => candidate.id === 'duplicate');
+    if (dupCmd && !active) {
+      command.start(dupCmd);
     }
     return;
   }

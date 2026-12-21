@@ -65,6 +65,9 @@ import { regionMesh, type ToolRegion } from '@barocss/cad-model/app/holeRegion';
 import { toWorld, type SketchPlane } from '@barocss/cad-model/sketch';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Pin, X } from 'lucide-react';
+import type { PinnedMeasureDimension } from '../app/pinnedMeasureDimensions';
 import {
   projectMeasureAngleGeometry,
   projectMeasureDistanceGeometry,
@@ -254,8 +257,18 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   measureLine?: { a: Vec3; b: Vec3; label: string } | null;
   /** Structured 3D viewport measurement overlay (distance, angle, diameter) rendered on both WebGPU & WebGL2 (#292). */
   measureOverlay?: MeasureOverlay | null;
-  /** Click-to-drive handler for parallel planar face distance pills (#292). */
+  /** Click-to-drive handler for active 3D distance pills (body-translate or parallel-face). */
   onDriveMeasureDistance?(targetMm: number): { ok: true } | { error: string };
+  /** Multi-pinned 3D canvas dimensions kept visible simultaneously across picks. */
+  pinnedMeasureDimensions?: readonly PinnedMeasureDimension[];
+  /** True when the active 3D measurement can be pinned onto the canvas. */
+  canPinActiveMeasure?: boolean;
+  /** Pin the active 3D measurement onto the canvas. */
+  onPinActiveMeasure?(): void;
+  /** Remove a single pinned 3D canvas dimension by id. */
+  onRemovePinnedMeasure?(id: string): void;
+  /** Inline-edit driving distance handler for a pinned 3D canvas dimension. */
+  onDrivePinnedMeasure?(id: string, targetMm: number): { ok: true } | { error: string };
   /** The robot's tool and sensor frames at the pose shown (G13): a triad each — X red, Y green, Z blue — and its name.
    *  `frameSize`: the axes' length (mm). */
   frames?: readonly FrameTriad[];
@@ -1443,7 +1456,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       : `${activeMeasureOverlay.kind}:${activeMeasureOverlay.a.join(',')}:${activeMeasureOverlay.b.join(',')}:${activeMeasureOverlay.label}`
     : '';
   useEffect(() => {
-    setMeasureDriveEdit(prev => (prev && prev.key !== measureOverlayKey ? null : prev));
+    setMeasureDriveEdit(prev => (prev && !prev.key.startsWith('pinned:') && prev.key !== measureOverlayKey ? null : prev));
   }, [measureOverlayKey]);
   useEffect(() => {
     const r = renderer.current; if (!r?.setOverlayLines) return;
@@ -2029,6 +2042,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       }
     }
     let measureDriveControl: React.ReactNode = null;
+    const pinnedMeasureControls: React.ReactNode[] = [];
     if (activeMeasureOverlay && !sk) {
       if (activeMeasureOverlay.kind === 'distance' || activeMeasureOverlay.kind === 'diameter') {
         const a2 = cam.project(activeMeasureOverlay.a, w, h);
@@ -2038,6 +2052,10 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           const isDrivable = activeMeasureOverlay.kind === 'distance'
             && Boolean(activeMeasureOverlay.drivable)
             && Boolean(props.onDriveMeasureDistance);
+          const canPinActive = activeMeasureOverlay.kind === 'distance'
+            && Boolean(props.canPinActiveMeasure)
+            && Boolean(props.onPinActiveMeasure);
+          const useHtmlPill = isDrivable || canPinActive;
           const pillW = Math.max(66, activeMeasureOverlay.label.length * 7.6 + 18);
           const center2 = activeMeasureOverlay.kind === 'diameter'
             ? cam.project(activeMeasureOverlay.center, w, h)
@@ -2062,7 +2080,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
                   <line x1={center2[0]} y1={center2[1] - 4} x2={center2[0]} y2={center2[1] + 4} className="measure-witness" />
                 </>
               )}
-              {!isDrivable && (
+              {!useHtmlPill && (
                 <g data-measure-pill="true">
                   <rect
                     x={geom.pillX - pillW / 2}
@@ -2079,14 +2097,20 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
               )}
             </g>,
           );
-          if (isDrivable && activeMeasureOverlay.kind === 'distance' && activeMeasureOverlay.drivable && props.onDriveMeasureDistance) {
-            const drivableMm = activeMeasureOverlay.drivable.currentMm;
+          if (useHtmlPill && activeMeasureOverlay.kind === 'distance') {
+            const drivableInfo = activeMeasureOverlay.drivable;
             const driveHandler = props.onDriveMeasureDistance;
-            const editing = measureDriveEdit && measureDriveEdit.key === measureOverlayKey ? measureDriveEdit : null;
+            const allowZero = drivableInfo?.mode === 'body-translate';
+            const editing = isDrivable && measureDriveEdit && measureDriveEdit.key === measureOverlayKey ? measureDriveEdit : null;
             const commitDrive = (rawDraft: string) => {
+              if (!driveHandler) return;
               const parsed = Number(rawDraft.trim());
-              if (!Number.isFinite(parsed) || parsed <= 1e-3) {
-                setMeasureDriveEdit({ key: measureOverlayKey, draft: rawDraft, error: studioT('measure.driveErrorPositive') });
+              if (!Number.isFinite(parsed) || (allowZero ? parsed < 0 : parsed <= 1e-3)) {
+                setMeasureDriveEdit({
+                  key: measureOverlayKey,
+                  draft: rawDraft,
+                  error: studioT(allowZero ? 'measure.driveErrorNonNegative' : 'measure.driveErrorPositive'),
+                });
                 return;
               }
               const res = driveHandler(parsed);
@@ -2106,12 +2130,13 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
                 onWheel={e => e.stopPropagation()}
                 onClick={e => e.stopPropagation()}
               >
-                <input
+                <Input
                   ref={measureDriveInputRef}
                   autoFocus
                   type="text"
                   inputMode="decimal"
                   className="measure-drive-input"
+                  data-measure-inline-input="true"
                   aria-label={studioT('measure.driveInputAria')}
                   value={editing.draft}
                   onFocus={e => e.currentTarget.select()}
@@ -2133,26 +2158,59 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
                 {editing.error && <div className="measure-drive-error" role="alert">{editing.error}</div>}
               </div>
             ) : (
-              <button
-                type="button"
-                className="measure-drive-pill"
-                data-measure-drive-pill="true"
-                data-measure-pill="true"
-                title={studioT('measure.drivePillHint')}
+              <div
+                className="measure-badge-group"
                 style={{ left: geom.pillX, top: geom.pillY }}
                 onPointerDown={e => e.stopPropagation()}
                 onMouseDown={e => e.stopPropagation()}
                 onWheel={e => e.stopPropagation()}
-                onClick={e => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  const initial = String(Math.round(drivableMm * 1000) / 1000);
-                  setMeasureDriveEdit({ key: measureOverlayKey, draft: initial, error: null });
-                }}
+                onClick={e => e.stopPropagation()}
               >
-                <span>{activeMeasureOverlay.label}</span>
-                <span className="measure-drive-pencil" aria-hidden="true">✎</span>
-              </button>
+                {isDrivable && drivableInfo ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="measure-drive-pill"
+                    data-measure-badge-edit="true"
+                    data-measure-drive-pill="true"
+                    data-measure-pill="true"
+                    title={studioT('measure.badgeEditHint')}
+                    onClick={e => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      const initial = String(Math.round(drivableInfo.currentMm * 1000) / 1000);
+                      setMeasureDriveEdit({ key: measureOverlayKey, draft: initial, error: null });
+                    }}
+                  >
+                    <span>{activeMeasureOverlay.label}</span>
+                    <span className="measure-drive-pencil" aria-hidden="true">✎</span>
+                  </Button>
+                ) : (
+                  <span className="measure-static-pill" data-measure-pill="true">
+                    {activeMeasureOverlay.label}
+                  </span>
+                )}
+                {canPinActive && props.onPinActiveMeasure && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="measure-pin-btn"
+                    data-measure-pin-btn="true"
+                    title={studioT('measure.pinCanvasDimAria')}
+                    aria-label={studioT('measure.pinCanvasDimAria')}
+                    onClick={e => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      props.onPinActiveMeasure?.();
+                    }}
+                  >
+                    <Pin className="size-3.5" aria-hidden="true" />
+                    <span>{studioT('measure.pinCanvasDim')}</span>
+                  </Button>
+                )}
+              </div>
             );
           }
         }
@@ -2204,6 +2262,142 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
             </g>,
           );
         }
+      }
+    }
+    if (!sk && props.pinnedMeasureDimensions?.length) {
+      for (const pinned of props.pinnedMeasureDimensions) {
+        const a2 = cam.project(pinned.points[0], w, h);
+        const b2 = cam.project(pinned.points[1], w, h);
+        const geom = projectMeasureDistanceGeometry([a2[0], a2[1]], [b2[0], b2[1]], w, h);
+        if (!geom) continue;
+        items.push(
+          <g
+            key={`pinned-measure-${pinned.id}`}
+            className="measure measure-pinned"
+            data-pinned-measure-id={pinned.id}
+            data-measure-label={pinned.label}
+          >
+            <line x1={geom.tickA[0]} y1={geom.tickA[1]} x2={geom.tickA[2]} y2={geom.tickA[3]} className="measure-witness" />
+            <line x1={geom.tickB[0]} y1={geom.tickB[1]} x2={geom.tickB[2]} y2={geom.tickB[3]} className="measure-witness" />
+            <line x1={geom.ax} y1={geom.ay} x2={geom.bx} y2={geom.by} className="measure-line" />
+            <polygon points={geom.arrowA} className="measure-arrow" />
+            <polygon points={geom.arrowB} className="measure-arrow" />
+            <circle cx={geom.ax} cy={geom.ay} r={3} className="measure-point" />
+            <circle cx={geom.bx} cy={geom.by} r={3} className="measure-point" />
+          </g>,
+        );
+        const editKey = `pinned:${pinned.id}`;
+        const editing = measureDriveEdit && measureDriveEdit.key === editKey ? measureDriveEdit : null;
+        const canDrivePinned = pinned.canDriveDistance && Boolean(props.onDrivePinnedMeasure);
+        const commitPinnedDrive = (rawDraft: string) => {
+          if (!props.onDrivePinnedMeasure) return;
+          const parsed = Number(rawDraft.trim());
+          if (!Number.isFinite(parsed) || parsed < 0) {
+            setMeasureDriveEdit({ key: editKey, draft: rawDraft, error: studioT('measure.driveErrorNonNegative') });
+            return;
+          }
+          const res = props.onDrivePinnedMeasure(pinned.id, parsed);
+          if ('ok' in res && res.ok) {
+            setMeasureDriveEdit(null);
+          } else {
+            setMeasureDriveEdit({ key: editKey, draft: rawDraft, error: 'error' in res ? res.error : studioT('measure.driveErrorFailed') });
+          }
+        };
+        pinnedMeasureControls.push(
+          editing ? (
+            <div
+              key={editKey}
+              className="measure-drive-editor"
+              data-measure-drive-editor="true"
+              data-pinned-measure-id={pinned.id}
+              style={{ left: geom.pillX, top: geom.pillY }}
+              onPointerDown={e => e.stopPropagation()}
+              onMouseDown={e => e.stopPropagation()}
+              onWheel={e => e.stopPropagation()}
+              onClick={e => e.stopPropagation()}
+            >
+              <Input
+                autoFocus
+                type="text"
+                inputMode="decimal"
+                className="measure-drive-input"
+                data-measure-inline-input="true"
+                aria-label={studioT('measure.driveInputAria')}
+                value={editing.draft}
+                onFocus={e => e.currentTarget.select()}
+                onChange={e => setMeasureDriveEdit({ key: editKey, draft: e.target.value, error: null })}
+                onKeyDown={e => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitPinnedDrive(editing.draft);
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setMeasureDriveEdit(null);
+                  }
+                }}
+                onKeyUp={e => e.stopPropagation()}
+                onBlur={() => setMeasureDriveEdit(null)}
+              />
+              <span className="measure-drive-unit">mm</span>
+              {editing.error && <div className="measure-drive-error" role="alert">{editing.error}</div>}
+            </div>
+          ) : (
+            <div
+              key={editKey}
+              className="measure-badge-group measure-pinned-group"
+              data-pinned-measure-id={pinned.id}
+              style={{ left: geom.pillX, top: geom.pillY }}
+              onPointerDown={e => e.stopPropagation()}
+              onMouseDown={e => e.stopPropagation()}
+              onWheel={e => e.stopPropagation()}
+              onClick={e => e.stopPropagation()}
+            >
+              {canDrivePinned ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="measure-drive-pill measure-pinned-pill"
+                  data-measure-badge-edit="true"
+                  data-measure-pill="true"
+                  title={studioT('measure.badgeEditHint')}
+                  onClick={e => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    const initial = String(Math.round(pinned.valueMm * 1000) / 1000);
+                    setMeasureDriveEdit({ key: editKey, draft: initial, error: null });
+                  }}
+                >
+                  <span>{pinned.label}</span>
+                  <span className="measure-drive-pencil" aria-hidden="true">✎</span>
+                </Button>
+              ) : (
+                <span className="measure-static-pill measure-pinned-pill" data-measure-pill="true">
+                  {pinned.label}
+                </span>
+              )}
+              {props.onRemovePinnedMeasure && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="measure-pinned-remove"
+                  data-pinned-measure-remove={pinned.id}
+                  aria-label={studioT('measure.removePinnedDimAria')}
+                  onClick={e => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    if (measureDriveEdit?.key === editKey) setMeasureDriveEdit(null);
+                    props.onRemovePinnedMeasure?.(pinned.id);
+                  }}
+                >
+                  <X className="size-3" aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+          ),
+        );
       }
     }
     // A proposal's volume chips (G12), where the renderer draws no labels (WebGL2, G16): at each material's box top, as the GPU's.
@@ -2842,7 +3036,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         </div>
       );
     })() : null;
-    return <><svg className="vp-overlay" width={w} height={h} aria-hidden="true">{items}</svg>{canvasVnOverlay}{editor}{valueEditor}{splitAxisBar}{modelDimEditor}{measureDriveControl}{cornerHandle}{errorCallout}
+    return <><svg className="vp-overlay" width={w} height={h} aria-hidden="true">{items}</svg>{canvasVnOverlay}{editor}{valueEditor}{splitAxisBar}{modelDimEditor}{measureDriveControl}{pinnedMeasureControls}{cornerHandle}{errorCallout}
       {!propsRef.current.sketch && !isQuadSplit && <ViewCube right={basis.right} up={basis.up} forward={basis.forward} onLook={lookFrom} onOrbit={(dx, dy) => { ++turning.current; camera.current.orbit(dx, dy); propsRef.current.onUserCameraInteract?.(); request(); }} />}</>;
   };
 

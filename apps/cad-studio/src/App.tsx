@@ -1199,7 +1199,12 @@ function StudioShell() {
       centreOfMass={measurementReadouts.centreOfMass}
       measureLine={measurementReadouts.measurementLine}
       measureOverlay={measurementReadouts.measureOverlay}
-      onDriveMeasureDistance={measurementReadouts.driveParallelFaceDistance}
+      onDriveMeasureDistance={measurementReadouts.driveMeasureDistance}
+      pinnedMeasureDimensions={measurementReadouts.pinnedMeasureDimensions}
+      canPinActiveMeasure={measurementReadouts.canPinActiveMeasure}
+      onPinActiveMeasure={measurementReadouts.pinActiveMeasureDimension}
+      onRemovePinnedMeasure={measurementReadouts.removePinnedMeasureById}
+      onDrivePinnedMeasure={measurementReadouts.drivePinnedMeasureDistance}
       />
     </ViewportErrorBoundary>
   );

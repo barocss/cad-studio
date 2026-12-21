@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { SilentLazyBoundary, lazyNamed } from './resilientLazy';
 import type { DrivenDimensionSpec, StudioDoc } from '@barocss/cad-model/doc';
 import { setDrivenDimension } from '@barocss/cad-model/engine';
@@ -28,16 +28,27 @@ import {
   computeMeasuredBodyTranslation,
   resolveMeasuredBodyDriveTarget,
 } from './applyMeasuredDrivingDistance';
+import {
+  addPinnedMeasureDimension,
+  clearPinnedMeasureDimensions,
+  refreshPinnedMeasureDimensions,
+  removePinnedMeasureDimension,
+  type PinnedMeasureDimension,
+} from './pinnedMeasureDimensions';
 
 export function useStudioMeasurementSession(generation: number, worker: number, project: ProjectStore | null) {
   // A null target list means the measurement tool is closed.
   const [measure, setMeasure] = useState<MeasureTarget[] | null>(null);
+  const [pinnedDims, setPinnedDims] = useState<readonly PinnedMeasureDimension[]>([]);
   const meshCirclePick = useRef<((hit: MeshCircleHit) => boolean) | null>(null);
   const [measurementFocus, setMeasurementFocus] = useState(false);
   const measureNativeReady = useRef(false);
   const pinnedFaces = usePinnedFaceSession(generation, worker, project);
+  useEffect(() => {
+    setPinnedDims([]);
+  }, [generation, worker, project]);
   return {
-    generation, worker, project, measure, setMeasure, meshCirclePick, measurementFocus, setMeasurementFocus,
+    generation, worker, project, measure, setMeasure, pinnedDims, setPinnedDims, meshCirclePick, measurementFocus, setMeasurementFocus,
     measureNativeReady, pinnedFaces, clearPinnedFaces: pinnedFaces.clear,
   };
 }
@@ -57,7 +68,7 @@ interface MeasurementReadouts {
 
 /** Keep session-owned measurement tools and overlays bound to the displayed model. */
 export function useStudioMeasurementReadouts({ session, model, live, view, mass, onSaveDrivenDimension, onPromoteMeasuredVariable, onSendMeasurementToAi, onDriveParallelFace, onApplyDrivingDistance }: MeasurementReadouts) {
-  const { generation, worker, project, measure, setMeasure, pinnedFaces, meshCirclePick, measureNativeReady } = session;
+  const { generation, worker, project, measure, setMeasure, pinnedDims, setPinnedDims, pinnedFaces, meshCirclePick, measureNativeReady } = session;
   const { doc, bodies, isCurrent } = model;
   const massSession = useMemo(() => ({}), [generation, worker, project]);
   const massPin = usePinnedMass({ session: massSession, doc, bodies, current: mass.current,
@@ -160,6 +171,58 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
         return committed ? { ok: true } : { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
       }
     : undefined;
+  const livePinnedDimensions = useMemo(
+    () => refreshPinnedMeasureDimensions(pinnedDims, bodies, doc, live.placedSources),
+    [pinnedDims, bodies, doc, live.placedSources],
+  );
+  const canPinActiveMeasure = Boolean(
+    hasActiveMeasurement
+      && measure
+      && measure.length === 2
+      && measure[0]
+      && measure[1]
+      && live.result
+      && live.result.distance > 1e-6,
+  );
+  const pinActiveMeasureDimension = canPinActiveMeasure && measure && live.result
+    ? () => {
+        setPinnedDims(prev =>
+          addPinnedMeasureDimension(prev, {
+            targets: [measure[0], measure[1]],
+            measured: live.result!,
+            approximate: live.approximateDistance,
+            driveTargetBodyRef: bodyDriveTarget.targetBodyRef,
+            driveTargetBodyLabel: bodyDriveTarget.targetBodyLabel,
+            canDriveDistance: Boolean(onApplyDrivingDistance && bodyDriveTarget.targetBodyRef && !bodyDriveTarget.sameBody),
+            fallbackNormal: bodyDriveTarget.fallbackNormal,
+          }),
+        );
+      }
+    : undefined;
+  const removePinnedMeasureById = (id: string) => {
+    setPinnedDims(prev => removePinnedMeasureDimension(prev, id));
+  };
+  const clearAllPinnedMeasures = () => {
+    setPinnedDims(clearPinnedMeasureDimensions());
+  };
+  const drivePinnedMeasureDistance = onApplyDrivingDistance
+    ? (id: string, targetMm: number): { ok: true } | { error: string } => {
+        const entry = livePinnedDimensions.find(item => item.id === id);
+        if (!entry || !entry.driveTargetBodyRef) {
+          return { error: studioT(loadStudioLocale(), 'measure.driveErrorFailed') };
+        }
+        const computed = computeMeasuredBodyTranslation(entry.measured, targetMm, {
+          bodyAKey: entry.targets[0].body,
+          bodyBKey: entry.targets[1].body,
+          fallbackNormal: entry.fallbackNormal,
+        });
+        if (!computed.ok) return { error: computed.error };
+        if (Math.abs(computed.delta) < 1e-6) return { ok: true };
+        const nextDoc = buildMeasuredDistanceTranslateDoc(doc, entry.driveTargetBodyRef, computed.offset);
+        const committed = onApplyDrivingDistance(nextDoc, targetMm, entry.driveTargetBodyLabel ?? entry.targets[1].label);
+        return committed ? { ok: true } : { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
+      }
+    : undefined;
   const panel = hasActiveMeasurement && measure ? (
     <SilentLazyBoundary>
       <Suspense fallback={null}>
@@ -170,6 +233,10 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
           : <MeasurementInspector onMeshCircle={() => changeCircle('evaluated', [])}
               pickFilter={view.pickFilter} targets={measure} items={live.items ?? []} measured={live.result}
               approximateDistance={live.approximateDistance} onClose={close} onPin={pinnedReadout.pin}
+              canPinCanvasDim={canPinActiveMeasure}
+              pinnedCanvasDimCount={livePinnedDimensions.length}
+              onPinCanvasDim={pinActiveMeasureDimension}
+              onClearPinnedCanvasDims={livePinnedDimensions.length > 0 ? clearAllPinnedMeasures : undefined}
               onSendToAi={onSendMeasurementToAi && activeMeasurementAttachment ? () => onSendMeasurementToAi(activeMeasurementAttachment) : undefined}
               canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven}
               onPromoteVariable={onPromoteMeasuredVariable}
@@ -204,6 +271,7 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
             measured: live.result,
             approximate: live.approximateDistance,
             canDriveParallel: Boolean(onDriveParallelFace),
+            canDriveDistance: Boolean(handleApplyDrivingDistance),
           })
         : null)
     : (showPinnedFace && pinnedReadout.result
@@ -213,8 +281,10 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
             measured: pinnedReadout.result,
             approximate: false,
             canDriveParallel: false,
+            canDriveDistance: false,
           })
         : null);
+  const driveMeasureDistance = handleApplyDrivingDistance ?? driveParallelFaceDistance;
   return {
     hasActiveMeasurement,
     activeMeasurementAttachment,
@@ -223,6 +293,13 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
     measurementLine: measurementLineFor(measure ? live.result : pinnedReadout.result, measure !== null && live.approximateDistance),
     measureOverlay,
     driveParallelFaceDistance,
+    driveMeasureDistance,
+    pinnedMeasureDimensions: livePinnedDimensions,
+    canPinActiveMeasure,
+    pinActiveMeasureDimension,
+    removePinnedMeasureById,
+    clearAllPinnedMeasures,
+    drivePinnedMeasureDistance,
     centreOfMass: mass.show && massPin.result?.ok ? massPin.result.centroid : null,
   };
 }
