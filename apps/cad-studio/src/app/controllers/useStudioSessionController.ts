@@ -1493,7 +1493,7 @@ export function useStudioSessionController() {
           if (c.action !== 'assembly-cut') setCutDraft(null);
           setPalette(false); setRendering(false); setPlaying(false); setDrawing(false);
         },
-        clearInputNotice: () => setToast(current => (current?.inputPick ? null : current)),
+        clearInputNotice: () => setToast(null),
         onStartSketch: resumeCommand => {
           pendingAfterSketchCommandRef.current = resumeCommand ?? null;
           setToast(null);

@@ -124,8 +124,9 @@ export function preferredPickFilterForPrereq(
   if (
     prereq.kind === 'face'
     || prereq.kind === 'flat-face'
+    || prereq.kind === 'shaft'
     || /\bfaces?\b/i.test(prereq.pill)
-    || /\bfaces?\b/i.test(rawReason)
+    || /\bfaces?\b|원통\s*면|구멍.*축/i.test(rawReason)
   ) {
     return 'face';
   }

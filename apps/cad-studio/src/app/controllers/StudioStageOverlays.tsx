@@ -713,6 +713,7 @@ export function StudioStageOverlays({
 
   const bomOpenedSpecsRef = useRef(false);
   const openBomTabSurface = useCallback(() => {
+    c.setToast(null);
     if (c.leftPanelTab !== 'specs') {
       bomOpenedSpecsRef.current = true;
     }
@@ -747,6 +748,7 @@ export function StudioStageOverlays({
     if (prevActiveTab?.kind === 'bom' || bomOpenedSpecsRef.current || c.bomOpen) {
       bomOpenedSpecsRef.current = false;
       c.setBomOpen(false);
+      c.setToast(null);
       if (c.leftPanelTab === 'specs') {
         c.setLeftPanelTab('tree');
       }

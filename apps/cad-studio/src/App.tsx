@@ -1752,6 +1752,8 @@ function StudioShell() {
                   const willOpen = typeof next === 'function' ? next(bomOpen) : next;
                   if (willOpen) {
                     dismissExclusiveInspectors({ keepSelection: true });
+                  } else {
+                    setToast(null);
                   }
                   setBomOpen(next);
                 },

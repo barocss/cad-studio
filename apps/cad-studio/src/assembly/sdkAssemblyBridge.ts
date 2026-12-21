@@ -4,7 +4,7 @@
  * `measureMinClearance`, `generateAssemblyBom` `indented | flat | per-parent`,
  * `computeExplodedTransforms`, and `exportSolvedAssemblyStep`).
  */
-import type { Brep } from '@barocss/cad';
+import { brepMassProperties, type Brep } from '@barocss/cad';
 import {
   checkAssemblyInterference,
   computeExplodedTransforms,
@@ -24,11 +24,12 @@ import {
   type ExplodedAssemblyResult,
   type Matrix4,
 } from '@barocss/cad/assembly';
-import { bodyName, lookOf } from '@barocss/cad-model/app';
+import { bodyMaterialOf, bodyName, lookOf } from '@barocss/cad-model/app';
 import { isBodyLocked, type ExtendedBodyLook } from '../app/multiBodyActions';
-import { BASE, pathLengthOf, type FaceTable } from '@barocss/cad-model/assembly';
+import { BASE, looksDocOf, pathLengthOf, type FaceTable } from '@barocss/cad-model/assembly';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { placementOf, type BodyResult } from '@barocss/cad-model/engine';
+import { MATERIALS } from '@barocss/cad-model/library/materials';
 import { instanceMotions, type FkResult } from '@barocss/cad-model/robot';
 import { cachedFaceTableOf, cachedSnapshotOf } from '../ui/cachedDocSnapshot';
 import type { DrawingBomRow } from '@barocss/cad-projection/pdf';
@@ -210,11 +211,105 @@ function safeFaceTableOf(doc: StudioDoc): FaceTable | undefined {
   return cachedFaceTableOf(doc);
 }
 
-function canonicalInstanceShapeKey(instDoc: StudioDoc): string {
+function canonicalInstanceShapeKey(
+  instDoc: StudioDoc,
+  effectiveMaterial?: string,
+  effectiveDensityKgM3?: number,
+): string {
   const params = Object.keys(instDoc.parameters ?? {})
     .sort()
     .map(k => [k, instDoc.parameters[k]]);
-  return JSON.stringify({ nodes: instDoc.nodes, parameters: params });
+  return JSON.stringify({
+    nodes: instDoc.nodes,
+    parameters: params,
+    ...(effectiveMaterial ? { material: effectiveMaterial } : {}),
+    ...(effectiveDensityKgM3 !== undefined ? { density: Math.round(effectiveDensityKgM3 * 1000) / 1000 } : {}),
+  });
+}
+
+function matchCatalogMaterialByLabelOrId(raw: string | undefined): { readonly label: string; readonly densityKgM3: number } | null {
+  const cleaned = raw?.trim();
+  if (!cleaned) return null;
+  const lower = cleaned.toLowerCase().replace(/aluminium/g, 'aluminum');
+  const exact = MATERIALS.find(
+    m =>
+      m.id.toLowerCase() === lower ||
+      m.label.toLowerCase().replace(/aluminium/g, 'aluminum') === lower,
+  );
+  if (exact) {
+    return { label: exact.label, densityKgM3: exact.density * 1000 };
+  }
+  const fuzzy = MATERIALS.find(m => lower.includes(m.id.toLowerCase()) || m.label.toLowerCase().replace(/aluminium/g, 'aluminum').includes(lower));
+  return fuzzy ? { label: fuzzy.label, densityKgM3: fuzzy.density * 1000 } : null;
+}
+
+/**
+ * Resolves the authoritative material label and SI density (`kg/m³`) for a root or instance body (#744):
+ * - Reads per-body / occurrence / brief material via `bodyMaterialOf(doc, body)` (`g/cm³` * 1000 -> `kg/m³`).
+ * - Falls back to `doc.drawing?.titleBlock?.material` catalog match when no explicit body/brief material is authored.
+ * - Honors body-level or instance-level `physicalOverride.massKg` COTS datasheet overrides so `generateAssemblyBom`
+ *   computes exact datasheet mass (`<= 0.1%` error).
+ */
+export function resolveSdkPartMaterialAndDensity(
+  doc: StudioDoc,
+  body: BodyResult | { readonly key: string },
+  brep?: Brep,
+  physicalOverrideMassKg?: number,
+  fallbackBodyIndex?: number,
+): { readonly material: string; readonly densityKgM3: number } {
+  const nodeIdx = doc.nodes.findIndex(n => (n as { readonly id?: string }).id === body.key);
+  const nodeKey = nodeIdx >= 0 ? `b${nodeIdx}` : undefined;
+  const altKey = fallbackBodyIndex !== undefined ? `b${fallbackBodyIndex}` : undefined;
+  const probeBody =
+    nodeKey && !doc.bodies?.[body.key]
+      ? { key: nodeKey }
+      : altKey && !doc.bodies?.[body.key] && doc.bodies?.[altKey]
+        ? { key: altKey }
+        : body;
+  const resolvedMat = bodyMaterialOf(doc, probeBody);
+  const titleBlockRaw = doc.drawing?.titleBlock?.material?.trim();
+  const titleBlockMatched = resolvedMat.assumed ? matchCatalogMaterialByLabelOrId(titleBlockRaw) : null;
+
+  const materialLabel = !resolvedMat.assumed
+    ? resolvedMat.material.label
+    : titleBlockMatched
+      ? titleBlockMatched.label
+      : titleBlockRaw || resolvedMat.material.label || 'Aluminum 6061';
+
+  let densityKgM3 = !resolvedMat.assumed
+    ? resolvedMat.material.density * 1000
+    : titleBlockMatched
+      ? titleBlockMatched.densityKgM3
+      : Number.isFinite(resolvedMat.material.density) && resolvedMat.material.density > 0
+        ? resolvedMat.material.density * 1000
+        : DEFAULT_DENSITY_KG_M3;
+
+  const bodyLookOverrideKg = (lookOf(doc, probeBody) as { readonly physicalOverride?: { readonly massKg?: number } }).physicalOverride?.massKg;
+  const overrideMassKg =
+    typeof physicalOverrideMassKg === 'number' && Number.isFinite(physicalOverrideMassKg) && physicalOverrideMassKg > 0
+      ? physicalOverrideMassKg
+      : typeof bodyLookOverrideKg === 'number' && Number.isFinite(bodyLookOverrideKg) && bodyLookOverrideKg > 0
+        ? bodyLookOverrideKg
+        : undefined;
+
+  if (overrideMassKg !== undefined) {
+    try {
+      const precomputedVol = 'volume' in body && typeof body.volume === 'number' ? body.volume : null;
+      const volMm3 =
+        precomputedVol !== null && Number.isFinite(precomputedVol) && precomputedVol > 1e-6
+          ? precomputedVol
+          : brep
+            ? brepMassProperties(brep, 1).volume
+            : null;
+      if (volMm3 !== null && Number.isFinite(volMm3) && volMm3 > 1e-6) {
+        densityKgM3 = overrideMassKg / (volMm3 * 1e-9);
+      }
+    } catch {
+      // Keep catalog material density when B-Rep volume cannot be evaluated.
+    }
+  }
+
+  return { material: materialLabel, densityKgM3 };
 }
 
 function addInstanceToAssembly(
@@ -227,6 +322,8 @@ function addInstanceToAssembly(
   canonicalByShape: Map<string, { readonly name: string; readonly partNumber: string }>,
   partWorldMatrices: Map<string, Matrix4>,
   options: StudioSdkAssemblyBuildOptions,
+  hostInstance: StudioInstance = inst,
+  nestedPath: readonly string[] = [],
 ): number {
   const rawPath = parentRawPrefix ? `${parentRawPrefix}/${inst.id}` : inst.id;
   const safeId = inst.id.replace(/[^A-Za-z0-9_-]/g, '_');
@@ -240,6 +337,7 @@ function addInstanceToAssembly(
   partWorldMatrices.set(scopedPath, effectiveWorld);
 
   const isFixed = Boolean(options.lockToWorldMatrices || inst.grounded);
+  const effectiveInstDoc = looksDocOf(hostInstance, nestedPath);
   const childInstances = inst.doc.instances ?? [];
   const childBreps = extractBrepsFromDoc(inst.doc);
 
@@ -248,11 +346,18 @@ function addInstanceToAssembly(
     let count = 0;
     for (let i = 0; i < childBreps.length; i++) {
       const partId = `${safeId}_b${i + 1}`;
+      const matInfo = resolveSdkPartMaterialAndDensity(
+        effectiveInstDoc,
+        { key: childBreps[i].id },
+        childBreps[i].brep,
+        undefined,
+        i,
+      );
       sub.addPart(partId, childBreps[i].brep, {
         name: childBreps.length > 1 ? `${inst.name || safeId} #${i + 1}` : (inst.name || safeId),
-        partNumber: inst.doc.drawing?.titleBlock?.number || partId.toUpperCase(),
-        material: inst.doc.drawing?.titleBlock?.material || 'Aluminum 6061',
-        density: DEFAULT_DENSITY_KG_M3,
+        partNumber: inst.partNumber || inst.doc.drawing?.titleBlock?.number || partId.toUpperCase(),
+        material: matInfo.material,
+        density: matInfo.densityKgM3,
         fixed: isFixed,
       });
       mappings.set(`${scopedPath}/${partId}`, { partId: `${scopedPath}/${partId}`, instanceId: inst.id });
@@ -270,6 +375,8 @@ function addInstanceToAssembly(
         canonicalByShape,
         partWorldMatrices,
         options,
+        hostInstance,
+        [...nestedPath, nested.id],
       );
     }
     if (count > 0) {
@@ -284,8 +391,15 @@ function addInstanceToAssembly(
   }
 
   if (childBreps.length === 1) {
-    const explicitNumber = inst.doc.drawing?.titleBlock?.number;
-    const shapeKey = canonicalInstanceShapeKey(inst.doc);
+    const matInfo = resolveSdkPartMaterialAndDensity(
+      effectiveInstDoc,
+      { key: childBreps[0].id },
+      childBreps[0].brep,
+      inst.physicalOverride?.massKg,
+      0,
+    );
+    const explicitNumber = inst.partNumber || inst.doc.drawing?.titleBlock?.number;
+    const shapeKey = canonicalInstanceShapeKey(inst.doc, matInfo.material, matInfo.densityKgM3);
     let canonical = explicitNumber ? undefined : canonicalByShape.get(shapeKey);
     const rawName = inst.name || safeId;
     const partNumber = explicitNumber
@@ -299,8 +413,8 @@ function addInstanceToAssembly(
     target.addPart(safeId, childBreps[0].brep, {
       name: displayName,
       partNumber,
-      material: inst.doc.drawing?.titleBlock?.material || 'Aluminum 6061',
-      density: DEFAULT_DENSITY_KG_M3,
+      material: matInfo.material,
+      density: matInfo.densityKgM3,
       transform: localTransform,
       fixed: isFixed,
     });
@@ -379,13 +493,20 @@ export function buildAndSolveStudioSdkAssembly(
     const body = bodies[i];
     const fallbackLabel = rootBreps.length === 1 ? assemblyName : `${assemblyName} #${i + 1}`;
     const rootMeta = resolveRootBodyMeta(doc, body, rootBreps[i].id, fallbackLabel);
+    const matInfo = resolveSdkPartMaterialAndDensity(
+      doc,
+      body ?? { key: rootBreps[i].id },
+      rootBreps[i].brep,
+      undefined,
+      i,
+    );
     asm.addPart(partId, rootBreps[i].brep, {
       name: rootMeta.name,
       partNumber: doc.drawing?.titleBlock?.number
         ? (rootBreps.length > 1 ? `${doc.drawing.titleBlock.number}-${i + 1}` : doc.drawing.titleBlock.number)
         : `PART-${String(i + 1).padStart(2, '0')}`,
-      material: doc.drawing?.titleBlock?.material || 'Aluminum 6061',
-      density: DEFAULT_DENSITY_KG_M3,
+      material: matInfo.material,
+      density: matInfo.densityKgM3,
       fixed: Boolean(options.lockToWorldMatrices || i === 0 || rootMeta.locked),
     });
     mappings.set(partId, { partId, bodyIndex: i });

@@ -34,11 +34,11 @@ export function ExplodeButton({ store }: { store: ValueStore<number> }) {
         onClick={() => store.set(e => [0, 0.5, 1, 2][([0, 0.5, 1, 2].indexOf(e) + 1) % 4])}
       >
         <Icon name="open_with" small />
-        {explode ? `Explode ×${explode}` : 'Explode'}
+        {explode ? t('explode.buttonFactor', { factor: explode }) : t('explode.tip')}
       </Button>
       <label
         className="inline-flex h-6 items-center gap-0.5 rounded-md border border-border/60 bg-secondary/70 px-1 text-[10px] text-muted-foreground"
-        title="Scrub exploded view smoothly from 0% to 100%"
+        title={t('explode.sliderTitle')}
       >
         <input
           type="range"

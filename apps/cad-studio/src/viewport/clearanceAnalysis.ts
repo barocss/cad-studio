@@ -65,6 +65,7 @@ export function clearanceOverlays(map: ClearanceMap, bodies: readonly PlacedBody
       model: poseMatrix({ R: Float64Array.from(body.pose.m), t: Float64Array.from(body.pose.t) }, undefined), state, hatched: state === 'refused', opacity: state === 'pending' ? 0.38 : 0.65 });
   };
   for (const pair of map.pairs) {
+    if (pair.a === pair.b) continue;
     const a = bodies.find(body => body.key === pair.a), b = bodies.find(body => body.key === pair.b);
     if (pair.band) { add(pair, 'band-a', a, pair.band.a.positions, pair.band.a.indices, pair.band.a.field); add(pair, 'band-b', b, pair.band.b.positions, pair.band.b.indices, pair.band.b.field); }
     if (pair.overlap && 'mesh' in pair.overlap && pair.overlap.volume > 0) add(pair, 'overlap-a', a, pair.overlap.mesh.positions, pair.overlap.mesh.indices);
@@ -72,5 +73,6 @@ export function clearanceOverlays(map: ClearanceMap, bodies: readonly PlacedBody
   return overlays;
 }
 export function clearanceDisplay(map: ClearanceMap, bodies: readonly PlacedBody[], request: number, stage: ClearanceDisplay['stage']): ClearanceDisplay {
-  return { version: map.version, request, revision: map.revision, near: map.near.value, stage, pairs: map.pairs, overlays: clearanceOverlays(map, bodies) };
+  const distinctPairs = map.pairs.some(pair => pair.a === pair.b) ? map.pairs.filter(pair => pair.a !== pair.b) : map.pairs;
+  return { version: map.version, request, revision: map.revision, near: map.near.value, stage, pairs: distinctPairs, overlays: clearanceOverlays(map, bodies) };
 }
