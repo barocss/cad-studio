@@ -1105,9 +1105,6 @@
 }
 
 /* Lift bottom-left thin RGB 3-axis triad cleanly between Browser Card and bottom-left status readout */
-.studio.ia-3panel .viewport svg g:has(> line[stroke='#e5534b'][stroke-width='2.5']),
-.studio.ia-3panel .viewport svg g:has(> line[stroke='#57b26b'][stroke-width='2.5']),
-.studio.ia-3panel .viewport svg g:has(> line[stroke='#4f8ff7'][stroke-width='2.5']),
 .studio.ia-3panel .viewport svg g.vp-axis-triad {
   transform: translate(60px, -68px);
 }
@@ -1635,10 +1632,7 @@
 }
 
 /* Position bottom-left thin RGB 3-axis triad cleanly in the open lower-left canvas corner (just like Mockups #4, #8, #9, #10, #11, #17) */
-.studio.ia-3panel .viewport svg g.vp-axis-triad,
-.studio.ia-3panel .viewport svg g:has(> line[stroke='#e5534b'][stroke-width='2.5']),
-.studio.ia-3panel .viewport svg g:has(> line[stroke='#57b26b'][stroke-width='2.5']),
-.studio.ia-3panel .viewport svg g:has(> line[stroke='#4f8ff7'][stroke-width='2.5']) {
+.studio.ia-3panel .viewport svg g.vp-axis-triad {
   transform: translate(16px, -34px) !important;
 }
 
