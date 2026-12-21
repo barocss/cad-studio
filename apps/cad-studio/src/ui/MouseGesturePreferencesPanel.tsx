@@ -151,6 +151,7 @@ export function MouseGesturePreferencesPanel({
                   key={count}
                   type="button"
                   role="radio"
+                  aria-label={t('gestures.sectorCount', { count })}
                   aria-checked={preferences.sectorCount === count}
                   className={preferences.sectorCount === count ? 'chip on' : 'chip'}
                   onClick={() => mouseGestures.setSectorCount(count)}
@@ -249,6 +250,7 @@ export function MouseGesturePreferencesPanel({
             <button
               type="button"
               role="tab"
+              aria-label={t('gestures.modelRing')}
               aria-selected={contextTab === 'model'}
               className={contextTab === 'model' ? 'chip on' : 'chip'}
               onClick={() => setContextTab('model')}
@@ -258,6 +260,7 @@ export function MouseGesturePreferencesPanel({
             <button
               type="button"
               role="tab"
+              aria-label={t('gestures.sketchRing')}
               aria-selected={contextTab === 'sketch'}
               className={contextTab === 'sketch' ? 'chip on' : 'chip'}
               onClick={() => setContextTab('sketch')}

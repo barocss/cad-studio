@@ -143,6 +143,7 @@ export function SelectOtherMenu({
               key={candidate.id}
               type="button"
               role="menuitem"
+              aria-label={candidate.detail ? `${candidate.label} (${candidate.detail})` : candidate.label}
               className={`select-other-item${active ? ' hot' : ''}`}
               data-entity-kind={candidate.kind}
               data-occluded={candidate.occluded ? 'true' : 'false'}

@@ -141,6 +141,7 @@ export function SketchRow({ index, selected, readers, onPick, onEdit, onContextM
       type="button"
       data-node-index={index}
       data-param-reader={isReader ? 'true' : undefined}
+      aria-label={t('a11y.tree.selectSketch', { index: index + 1 })}
       className={'ol' + cls}
       onClick={event => onPick(index, event.shiftKey || event.metaKey || event.ctrlKey)}
       onDoubleClick={onEdit ? () => onEdit(index) : undefined}

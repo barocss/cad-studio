@@ -130,6 +130,7 @@ function VariantCard({
     <button
       type="button"
       className="variant-card"
+      aria-label={`Select design variant ${candidate.label}`}
       data-variant-id={candidate.id}
       data-active={active ? 'true' : undefined}
       data-failed={!candidate.ok ? 'true' : undefined}
@@ -303,6 +304,7 @@ export function VariantExplorerOverlay({ controller, showLauncher = true }: Vari
               <button
                 type="button"
                 className={`variant-btn-ghost${scrubberOpen ? ' on' : ''}`}
+                aria-label="Customize active variant parameters"
                 aria-pressed={scrubberOpen}
                 onClick={() => openCustomize()}
               >
@@ -312,6 +314,7 @@ export function VariantExplorerOverlay({ controller, showLauncher = true }: Vari
               <button
                 type="button"
                 className={`variant-btn-ghost${compareMode === 'before' ? ' on' : ''}`}
+                aria-label={compareMode === 'before' ? 'Show live variant' : 'Compare variant with baseline'}
                 aria-pressed={compareMode === 'before'}
                 onClick={toggleCompare}
               >

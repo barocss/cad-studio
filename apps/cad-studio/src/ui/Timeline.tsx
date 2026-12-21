@@ -48,7 +48,7 @@ export function Timeline({ animation, time, playing, bodyKey, bodyLabel, onTime,
         <ToolIconButton aria-label="Expand timeline" title="Show animation & turntable timeline" onClick={() => setCollapsed(false)}>
           <Icon name="expand_less" />
         </ToolIconButton>
-        <button type="button" className="link" onClick={() => setCollapsed(false)}>
+        <button type="button" className="link" aria-label={t('a11y.timeline.expand')} onClick={() => setCollapsed(false)}>
           {animation.turntable ? 'Turntable' : 'Animate'}{animated ? ` · ${animated}` : ''}
         </button>
         <ToolIconButton aria-label={playing ? 'Pause' : 'Play'} onClick={handlePlayToggle}>

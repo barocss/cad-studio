@@ -593,6 +593,8 @@ export function ChatPanel(props: ChatPanelProps) {
                   key={sample}
                   type="button"
                   className="chat-starter-pill"
+                  aria-label={t('a11y.chat.starterPrompt', { prompt: sample })}
+                  title={sample}
                   onClick={() => setText(sample)}
                 >
                   {sample}
@@ -663,6 +665,8 @@ export function ChatPanel(props: ChatPanelProps) {
                 type="button"
                 className="chat-undo-turn-btn"
                 data-chat-undo-turn="true"
+                aria-label={t('a11y.chat.undoTurn')}
+                title={t('a11y.chat.undoTurn')}
                 disabled={props.canUndo === false}
                 onClick={() => {
                   props.onUndo?.();
@@ -786,11 +790,11 @@ export function ChatPanel(props: ChatPanelProps) {
             </span>
             <div className="chat-queue-head-actions">
               {queuePaused && !running && (
-                <button type="button" className="chat-queue-action" onClick={() => setQueuePaused(false)}>
+                <button type="button" className="chat-queue-action" aria-label={t('a11y.chat.resumeQueue')} onClick={() => setQueuePaused(false)}>
                   Resume
                 </button>
               )}
-              <button type="button" className="chat-queue-action" onClick={() => { setQueue([]); setQueuePaused(false); }}>
+              <button type="button" className="chat-queue-action" aria-label={t('a11y.chat.clearQueue')} onClick={() => { setQueue([]); setQueuePaused(false); }}>
                 Clear
               </button>
             </div>
@@ -858,15 +862,15 @@ export function ChatPanel(props: ChatPanelProps) {
                     <button type="button" className="chat-steer-btn" data-chat-steer-btn="true" title="Stop current turn (keep progress) and run this immediately" disabled={!!props.blocked} onClick={() => steer()}>
                       Steer
                     </button>
-                    <button type="submit" className="primary chat-send-btn" data-chat-queue-btn="true" disabled={!!props.blocked}>
+                    <button type="submit" className="primary chat-send-btn" data-chat-queue-btn="true" aria-label={t('a11y.chat.queueMessage')} disabled={!!props.blocked}>
                       Queue
                     </button>
                   </>
                 )}
-                <button type="button" className="chat-stop-btn" onClick={stopActiveTurn}>Stop</button>
+                <button type="button" className="chat-stop-btn" aria-label={t('a11y.chat.stopTurn')} onClick={stopActiveTurn}>Stop</button>
               </>
             ) : (
-              <button type="submit" className="primary chat-send-btn" disabled={!enabled || !hasDraft || !!props.blocked}>Send</button>
+              <button type="submit" className="primary chat-send-btn" aria-label={t('a11y.chat.sendMessage')} disabled={!enabled || !hasDraft || !!props.blocked}>Send</button>
             )}
           </div>
         </div>
@@ -881,6 +885,7 @@ const STEP_CAP_NOTICE_RE = /^Stopped after \d+ steps\./;
 
 /** One part of an assistant message: a run of text, a tool call (a proposal's linked card under its `propose`), a notice, the thinking. */
 function ChatPart({ part: p, taskRunBlocked, runStatuses, onContinue, ...props }: { part: StudioMessage['parts'][number]; taskRunBlocked: boolean; runStatuses: RunStatuses; onContinue?: () => void } & ChatPanelProps) {
+  const t = useStudioT();
   if (p.type === 'text') return <Message from="assistant">{compactLocalPaths(p.text)}</Message>;
   if (p.type === 'data-notice') {
     const text = compactLocalPaths(p.data.text);
@@ -894,6 +899,7 @@ function ChatPart({ part: p, taskRunBlocked, runStatuses, onContinue, ...props }
               type="button"
               className="chat-continue-btn"
               data-chat-continue="true"
+              aria-label={t('a11y.chat.continueTurn')}
               onClick={onContinue}
             >
               Continue

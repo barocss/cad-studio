@@ -46,11 +46,11 @@ export function SketchOutlineRotation({ sketch, doc, onApply }: {
       <Input type="number" step="any" aria-label={`Outline rotation pivot ${axis.toUpperCase()}`} value={draft[axis]}
         onChange={event => update({ [axis]: event.target.value })} /> mm</label>)}</>}
     {'error' in result && <p role="alert">{result.error}</p>}
-    <button type="button" data-sketch-action disabled={'error' in result} onClick={() => {
+    <button type="button" data-sketch-action aria-label="Apply rotation" disabled={'error' in result} onClick={() => {
       if ('error' in result) return;
       setStored(null);
       onApply(sketch, doc, result.shape);
     }}>Apply rotation</button>
-    <button type="button" data-sketch-action onClick={() => setStored(null)}>Cancel rotation</button>
+    <button type="button" data-sketch-action aria-label="Cancel rotation" onClick={() => setStored(null)}>Cancel rotation</button>
   </fieldset>;
 }

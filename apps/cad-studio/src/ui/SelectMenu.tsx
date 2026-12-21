@@ -209,6 +209,7 @@ export function SelectMenu({
           <button
             type="button"
             className="ctx-item select-menu-cmd"
+            aria-label={t('selectMenu.clearSelection')}
             disabled={!hasSelection}
             onClick={() => onClearSelection(emptySel)}
           >

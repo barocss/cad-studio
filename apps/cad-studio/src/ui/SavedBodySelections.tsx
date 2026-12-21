@@ -101,7 +101,7 @@ export function SavedBodySelections({
           onChange={event => { setName(event.target.value); setFeedback(''); }}
         />
       </label>
-      <button type="button" disabled={!canSave} onClick={handleSave}>
+      <button type="button" aria-label={t('tree.saveCurrent', { count: uniqueSelectedKeys.length })} disabled={!canSave} onClick={handleSave}>
         {t('tree.saveCurrent', { count: uniqueSelectedKeys.length })}
       </button>
       {saved.length === 0 ? (
@@ -117,10 +117,10 @@ export function SavedBodySelections({
                   {res.hiddenKeys.length ? t('tree.saved.hiddenSuffix', { count: res.hiddenKeys.length }) : ''}
                   {res.missingKeys.length ? t('tree.saved.missingSuffix', { count: res.missingKeys.length }) : ''})
                 </span>{' '}
-                <button type="button" disabled={!!blocked} onClick={() => handleRecall(entry)}>
+                <button type="button" aria-label={`${t('tree.select')} ${entry.name}`} disabled={!!blocked} onClick={() => handleRecall(entry)}>
                   {t('tree.select')}
                 </button>{' '}
-                <button type="button" disabled={!!blocked} onClick={() => handleDelete(entry.id, entry.name)}>
+                <button type="button" aria-label={`${t('tree.delete')} ${entry.name}`} disabled={!!blocked} onClick={() => handleDelete(entry.id, entry.name)}>
                   {t('tree.delete')}
                 </button>
               </li>

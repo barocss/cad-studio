@@ -366,6 +366,7 @@ export function StepAssemblyCheckPanel({
               key={occ.path}
               type="button"
               className="ol"
+              aria-label={`Select occurrence ${occ.name}`}
               style={{ textAlign: 'left', display: 'grid', gap: 2, height: 'auto', minHeight: 26, padding: '4px 6px' }}
               onClick={() => onSelectInstance?.(occ.path)}
             >
@@ -447,6 +448,7 @@ export function StepAssemblyCheckPanel({
                       <button
                         type="button"
                         className="ol"
+                        aria-label={`Select component ${c.refdes}`}
                         style={{ padding: 0, width: 'auto', height: 'auto', textAlign: 'left', flex: '1 1 auto', minWidth: 0 }}
                         onClick={() => onSelectInstance(c.occurrencePath!)}
                       >

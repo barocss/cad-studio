@@ -1098,6 +1098,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
               key={tab.id}
               type="button"
               role="tab"
+              aria-label={domainLabel}
               aria-selected={selected}
               data-domain-tab={tab.id}
               className={'ribbon-domain-tab' + (selected ? ' active' : '')}
@@ -1118,6 +1119,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
             <button
               type="button"
               data-domain-more-trigger="true"
+              aria-label={t('ribbon.domains.moreTitle')}
               aria-haspopup="menu"
               aria-expanded={openMenu === 'design-domains-more'}
               className={'ribbon-domain-tab' + (openMenu === 'design-domains-more' ? ' active' : '')}
@@ -1155,6 +1157,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
                         key={tab.id}
                         type="button"
                         role="menuitem"
+                        aria-label={domainLabel}
                         data-domain-overflow-item={tab.id}
                         data-domain-tier={tab.tier}
                         data-active={isDomainActive ? 'true' : undefined}

@@ -41,11 +41,11 @@ export function SketchOutlineMirror({ sketch, doc, onApply }: {
     <label>{draft.axis.toUpperCase()} = <Input type="number" step="any" aria-label="Outline mirror coordinate" value={draft.offset}
       onChange={event => update({ offset: event.target.value })} /> mm</label>
     {'error' in result && <p role="alert">{result.error}</p>}
-    <button type="button" data-sketch-action disabled={'error' in result} onClick={() => {
+    <button type="button" data-sketch-action aria-label="Apply mirror" disabled={'error' in result} onClick={() => {
       if ('error' in result) return;
       setStored(null);
       onApply(sketch, doc, result.shape);
     }}>Apply mirror</button>
-    <button type="button" data-sketch-action onClick={() => setStored(null)}>Cancel mirror</button>
+    <button type="button" data-sketch-action aria-label="Cancel mirror" onClick={() => setStored(null)}>Cancel mirror</button>
   </fieldset>;
 }

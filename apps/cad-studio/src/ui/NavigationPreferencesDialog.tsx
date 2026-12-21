@@ -167,6 +167,7 @@ export function NavigationPreferencesPanel({
                 key={p.id}
                 type="button"
                 role="radio"
+                aria-label={t(`navPrefs.preset.${p.id}.label` as StudioI18nKey)}
                 aria-checked={active}
                 className={active ? 'nav-preset-card on' : 'nav-preset-card'}
                 onClick={() => navigation.setPreset(p.id)}

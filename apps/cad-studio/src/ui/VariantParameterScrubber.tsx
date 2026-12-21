@@ -151,6 +151,7 @@ export function VariantParameterScrubber({ controller }: VariantParameterScrubbe
         <button
           type="button"
           className="variant-btn-ghost"
+          aria-label="Reset scrubbed parameters"
           disabled={!scrubDirty || committing}
           onClick={resetScrub}
         >
@@ -159,6 +160,7 @@ export function VariantParameterScrubber({ controller }: VariantParameterScrubbe
         <button
           type="button"
           className="variant-btn-primary"
+          aria-label={committing ? 'Applying active variant' : 'Apply active variant'}
           disabled={committing || scrubbing}
           onClick={() => void acceptActive()}
         >

@@ -69,13 +69,13 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
     <div className="card-title">{t('cage.header', { name: liveName })}</div>
     <fieldset disabled={previewActive} className="contents">
     <div className="seg" role="group" aria-label="Pick">{(['vertex', 'edge', 'face'] as CageMode[]).map((m, i) =>
-      <button key={m} className={focusClass} style={s.mode === m ? activeStyle : undefined} aria-pressed={s.mode === m} data-tip={`${m[0].toUpperCase()}${m.slice(1)}s`} data-tip-desc={`Key ${i + 1}`} onClick={() => editor.setMode(m)}>{t(`cage.mode.${m}`)}</button>)}</div>
+      <button key={m} className={focusClass} style={s.mode === m ? activeStyle : undefined} aria-label={t(`cage.mode.${m}`)} aria-pressed={s.mode === m} data-tip={`${m[0].toUpperCase()}${m.slice(1)}s`} data-tip-desc={`Key ${i + 1}`} onClick={() => editor.setMode(m)}>{t(`cage.mode.${m}`)}</button>)}</div>
     <div className="seg" role="group" aria-label="Next overlapping pick">{(['front', 'back'] as const).map(depth =>
-      <button key={depth} className={focusClass} aria-pressed={editor.pickDepth === depth} style={editor.pickDepth === depth ? activeStyle : undefined} onClick={() => editor.setPickDepth(depth)}>{depth === 'front' ? t('cage.pick.front') : t('cage.pick.back')}</button>)}</div>
+      <button key={depth} className={focusClass} aria-label={depth === 'front' ? t('cage.pick.front') : t('cage.pick.back')} aria-pressed={editor.pickDepth === depth} style={editor.pickDepth === depth ? activeStyle : undefined} onClick={() => editor.setPickDepth(depth)}>{depth === 'front' ? t('cage.pick.front') : t('cage.pick.back')}</button>)}</div>
     <div className="muted small">{t('cage.pick.hint')}</div>
     <div className="seg" role="group" aria-label="Show">
-      <button className={focusClass} style={!s.smooth ? activeStyle : undefined} aria-pressed={!s.smooth} data-tip="Box" data-tip-desc="The cage as it is (Tab)" onClick={() => s.smooth && editor.toggleSmooth()}>{t('cage.show.box')}</button>
-      <button className={focusClass} style={s.smooth ? activeStyle : undefined} aria-pressed={s.smooth} data-tip="Smooth" data-tip-desc="The limit surface (Tab)" onClick={() => !s.smooth && editor.toggleSmooth()}>{t('cage.show.smooth')}</button></div>
+      <button className={focusClass} style={!s.smooth ? activeStyle : undefined} aria-label={t('cage.show.box')} aria-pressed={!s.smooth} data-tip="Box" data-tip-desc="The cage as it is (Tab)" onClick={() => s.smooth && editor.toggleSmooth()}>{t('cage.show.box')}</button>
+      <button className={focusClass} style={s.smooth ? activeStyle : undefined} aria-label={t('cage.show.smooth')} aria-pressed={s.smooth} data-tip="Smooth" data-tip-desc="The limit surface (Tab)" onClick={() => !s.smooth && editor.toggleSmooth()}>{t('cage.show.smooth')}</button></div>
     {!!n && <label className={FIELD}><span>{t('cage.dragTool')}</span><NativeSelect className={CONTROL} aria-label="Cage drag tool" value={dragSettings.tool} disabled={dragging}
       onChange={event => dragSettings.setTool(event.target.value === 'scale' ? 'scale' : event.target.value === 'rotate' ? 'rotate' : 'move')}>
       <option value="move">{t('cage.drag.move')}</option><option value="rotate">{t('cage.drag.rotate')}</option><option value="scale">{t('cage.drag.scale')}</option>

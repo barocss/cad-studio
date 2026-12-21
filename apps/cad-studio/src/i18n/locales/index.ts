@@ -32,6 +32,8 @@ import koPlastic from './ko/plastic.json';
 import koSheet from './ko/sheet.json';
 import enSketchCore from './en/sketch-core.json';
 import koSketchCore from './ko/sketch-core.json';
+import enSketchReasons from './en/sketch-reasons.json';
+import koSketchReasons from './ko/sketch-reasons.json';
 import enSketchTools from './en/sketch-tools.json';
 import koSketchTools from './ko/sketch-tools.json';
 import enStudioQa from './en/studio-qa.json';
@@ -57,6 +59,7 @@ export const enMessages = {
   ...enPlastic,
   ...enSheet,
   ...enSketchCore,
+  ...enSketchReasons,
   ...enSketchTools,
   ...enStudioQa,
   ...enViewport,
@@ -80,6 +83,7 @@ export const koMessages = {
   ...koPlastic,
   ...koSheet,
   ...koSketchCore,
+  ...koSketchReasons,
   ...koSketchTools,
   ...koStudioQa,
   ...koViewport,

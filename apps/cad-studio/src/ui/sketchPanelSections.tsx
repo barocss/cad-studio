@@ -311,14 +311,14 @@ export function EquationCurveSection({
       {t('sketch.equation.title')} <InfoTip title={t('sketch.equation.infoTitle')} desc={t('sketch.equation.infoDesc')} auditId="sketch-equation-help" />
     </div>
     <div className="flex flex-wrap gap-1" role="group" aria-label="Equation curve mode" style={{ marginBottom: 6 }}>
-      <button type="button" className={'chip' + (mode === 'parametric' ? ' on' : '')} aria-pressed={mode === 'parametric'}
+      <button type="button" className={'chip' + (mode === 'parametric' ? ' on' : '')} aria-label={t('sketch.equation.parametric')} aria-pressed={mode === 'parametric'}
         onClick={() => {
           const nextUnit = rangeUnit === 'mm' || rangeUnit === 'cm' || rangeUnit === 'm' || rangeUnit === 'in' || rangeUnit === 'ft' ? rangeUnit : 'rad';
           setMode('parametric');
           setRangeUnit(nextUnit);
           if (s) applyCandidate({ mode: 'parametric', rangeUnit: nextUnit });
         }}>{t('sketch.equation.parametric')}</button>
-      <button type="button" className={'chip' + (mode === 'explicit' ? ' on' : '')} aria-pressed={mode === 'explicit'}
+      <button type="button" className={'chip' + (mode === 'explicit' ? ' on' : '')} aria-label={t('sketch.equation.explicit')} aria-pressed={mode === 'explicit'}
         onClick={() => {
           const nextUnit = rangeUnit === 'deg' || rangeUnit === 'rad' ? 'mm' : rangeUnit;
           const nextY = yExpr === EQUATION_PRESETS[0].shape.yExpr ? EQUATION_PRESETS[1].shape.yExpr : yExpr;
@@ -334,7 +334,7 @@ export function EquationCurveSection({
     </div>
     <div className="flex flex-wrap gap-1" role="group" aria-label="Equation curve presets" style={{ marginBottom: 6 }}>
       {EQUATION_PRESETS.map(p => (
-        <button key={p.id} type="button" className="chip" onClick={() => applyPreset(p)}>{p.label}</button>
+        <button key={p.id} type="button" className="chip" aria-label={p.label} title={p.label} onClick={() => applyPreset(p)}>{p.label}</button>
       ))}
     </div>
     {mode === 'parametric' ? <>

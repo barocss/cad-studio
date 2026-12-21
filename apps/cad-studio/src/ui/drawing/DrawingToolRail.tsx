@@ -194,6 +194,8 @@ export function DrawingToolRailView({
                       key={member.tool}
                       type="button"
                       role="menuitemradio"
+                      aria-label={memberLabel}
+                      title={memberHint ? `${memberLabel} — ${memberHint}` : memberLabel}
                       aria-checked={memberActive}
                       className={'dw-flyout-item' + (memberActive ? ' on' : '')}
                       data-tool={member.tool}

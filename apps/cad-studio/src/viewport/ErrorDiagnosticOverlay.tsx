@@ -267,6 +267,8 @@ export function ErrorDiagnosticCallout({
             type="button"
             className="primary small error-diag-apply"
             data-action="apply-safe-limit"
+            aria-label={safeRepair.label}
+            title={safeRepair.label}
             onClick={() => onApplySafeRepair(safeRepair, resolved)}
           >
             {safeRepair.label}
@@ -277,6 +279,8 @@ export function ErrorDiagnosticCallout({
             type="button"
             className={(safeRepair && onApplySafeRepair ? 'ghost' : 'primary') + ' small error-diag-ai'}
             data-action="ask-ai-fix"
+            aria-label={t('hud.askAiToFix')}
+            title={t('hud.askAiToFix')}
             onClick={() => onAskAi(resolved)}
           >
             <Icon name="chat" small />

@@ -64,7 +64,7 @@ export function DimensionsList({
         <div className="dw-dims">
           {sheet?.dimensions.map(r => <div key={r.dim.id} className={'dw-dim' + (selected === r.dim.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : occurrenceReasons.get(r.dim.id) ?? r.reason} style={{ flexWrap: 'wrap' }}
             >
-            <button type="button" className="dw-annotation-select" aria-pressed={selected === r.dim.id}
+            <button type="button" className="dw-annotation-select" aria-label={`Select dimension ${r.dim.id}`} aria-pressed={selected === r.dim.id}
               onPointerDown={event => {
                 // Defer focus/blur until click: tolerance blur can reflow this list
                 // between pointerdown and pointerup and otherwise lose the target.

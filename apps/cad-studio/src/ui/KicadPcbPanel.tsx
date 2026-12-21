@@ -141,6 +141,8 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
           type="button"
           className={pcb.xRaySubstrate ? 'primary small' : 'ghost small'}
           data-testid="pcb-xray-toggle"
+          aria-label="Toggle inner copper X-ray substrate"
+          aria-pressed={!!pcb.xRaySubstrate}
           onClick={handleToggleXRay}
         >
           {pcb.xRaySubstrate ? 'X-Ray Inner Cu: On' : 'X-Ray Inner Cu'}

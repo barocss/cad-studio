@@ -24,6 +24,7 @@ import {
   type SketchState,
 } from '@barocss/cad-model/sketch';
 import { getSketchShapes } from './sketch2dTransform';
+import { srT } from './sketchReasonI18n';
 
 /**
  * Direct Open 2D Sketch Path -> 3D Sweep / Pipe / Loft Guide Bridge (#143).
@@ -670,7 +671,7 @@ export function sketchNodeToSweepPath3D(
   | { readonly ok: false; readonly reason: string } {
   const node = doc.nodes[sketchIndex];
   if (!isSweepPathSketchNode(node)) {
-    return { ok: false, reason: 'Select a valid 2D sketch path (Line, Arc, Bézier, Rectangle, Circle, Slot, or Polygon).' };
+    return { ok: false, reason: srT('sketch.reason.sweepInvalidPath') };
   }
 
   const plane = resolveSketchPlaneForNode(doc, node);
@@ -680,7 +681,7 @@ export function sketchNodeToSweepPath3D(
   if (node.profile === 'curve') {
     const first = node.curves[0];
     if (!first || first.controlPoints.length < 2) {
-      return { ok: false, reason: 'Curve sketch has no valid curve geometry.' };
+      return { ok: false, reason: srT('sketch.reason.sweepCurveEmpty') };
     }
     const controlPoints: V3[] = first.controlPoints.map(p => [
       dimNumber(p[0], params),
@@ -721,7 +722,7 @@ export function sketchNodeToSweepPath3D(
       cornerBlendRadiusMm,
     );
     if (!converted) {
-      return { ok: false, reason: 'Rectangle sketch has zero area and cannot be used as a sweep path.' };
+      return { ok: false, reason: srT('sketch.reason.sweepRectZeroArea') };
     }
     return {
       ok: true,
@@ -739,7 +740,7 @@ export function sketchNodeToSweepPath3D(
     const r = dimNumber(node.radius, params);
     const converted = circleToNurbs3D(plane, [cx, cy], r);
     if (!converted) {
-      return { ok: false, reason: 'Circle sketch has an invalid radius for a sweep path.' };
+      return { ok: false, reason: srT('sketch.reason.sweepCircleInvalidRadius') };
     }
     return {
       ok: true,
@@ -767,7 +768,7 @@ export function sketchNodeToSweepPath3D(
       converted = assembleQuadNurbs(spans, firstTan);
     }
     if (!converted) {
-      return { ok: false, reason: 'Polygon sketch could not be converted to a 3D sweep path.' };
+      return { ok: false, reason: srT('sketch.reason.sweepPolygonConvertFailed') };
     }
     return {
       ok: true,
@@ -786,7 +787,7 @@ export function sketchNodeToSweepPath3D(
     const isClosed = loopNode.closed !== false;
     const converted = loopToNurbs3D(plane, loopNode.segments, isClosed, loopNode.end, params, cornerBlendRadiusMm);
     if (!converted) {
-      return { ok: false, reason: 'Sketch loop could not be converted to a 3D sweep curve.' };
+      return { ok: false, reason: srT('sketch.reason.sweepLoopConvertFailed') };
     }
     return {
       ok: true,
@@ -836,12 +837,12 @@ export function sketchNodeToSweepPath3D(
         startTangent,
         lengthApproxMm: estimateControlPolylineLength(controlPoints),
       };
-    } catch (error) {
-      return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+    } catch {
+      return { ok: false, reason: srT('sketch.reason.sweepEquationCurveFailed') };
     }
   }
 
-  return { ok: false, reason: 'Unsupported sketch path type.' };
+  return { ok: false, reason: srT('sketch.reason.sweepUnsupportedPathType') };
 }
 
 function clonePlane(plane: SketchPlane): SketchPlane {
@@ -881,7 +882,7 @@ function sketchShapesToVirtualNode(
 ): { readonly ok: true; readonly node: SketchNode } | { readonly ok: false; readonly reason: string } {
   const usable = shapes.filter(sh => !sh.construction);
   if (usable.length === 0) {
-    return { ok: false, reason: 'Draw a path (Line, Arc, Bézier, Rectangle, Circle, or Slot) first.' };
+    return { ok: false, reason: srT('sketch.reason.sweepDrawPathFirst') };
   }
   const hasOpen = usable.some(
     sh =>
@@ -1110,7 +1111,7 @@ export function assessSweepLawCompatibility(input: {
       ok: false,
       usesExactCubic: true,
       code: 'twist-range',
-      reason: 'Twist must be between -180° and +180°.',
+      reason: srT('sketch.reason.sweepTwistRange'),
     };
   }
   if (!Number.isFinite(scale) || scale < 0.1 || scale > 5) {
@@ -1118,7 +1119,7 @@ export function assessSweepLawCompatibility(input: {
       ok: false,
       usesExactCubic: true,
       code: 'scale-range',
-      reason: 'End scale / taper must be between 0.1× and 5.0×.',
+      reason: srT('sketch.reason.sweepScaleRange'),
     };
   }
   if (hasFrame && !input.isClosedPath) {
@@ -1126,7 +1127,7 @@ export function assessSweepLawCompatibility(input: {
       ok: false,
       usesExactCubic: true,
       code: 'frame-needs-closed',
-      reason: 'Frenet / Binormal / Fixed Z frame law requires a closed path (Circle or Rectangle).',
+      reason: srT('sketch.reason.sweepFrameNeedsClosed'),
     };
   }
   const isSquare =
@@ -1138,7 +1139,7 @@ export function assessSweepLawCompatibility(input: {
       ok: false,
       usesExactCubic: true,
       code: 'law-needs-square',
-      reason: 'Twist, Taper Scale, and Frame Law use exact cubic sweep with a Square (W = H) section.',
+      reason: srT('sketch.reason.sweepLawNeedsSquare'),
     };
   }
   return { ok: true, usesExactCubic: true };
@@ -1322,7 +1323,7 @@ function extractSweepPathForMeta(
       options,
     );
   }
-  return { ok: false, reason: 'Sweep path geometry is unavailable.' };
+  return { ok: false, reason: srT('sketch.reason.sweepPathUnavailable') };
 }
 
 export function buildAutoSectionSketchNode(
@@ -1334,13 +1335,13 @@ export function buildAutoSectionSketchNode(
     const diameter = Number(dims.diameterMm);
     const wall = Number(dims.wallMm);
     if (!Number.isFinite(diameter) || diameter < 0.4) {
-      return { ok: false, reason: 'Pipe diameter must be at least 0.4 mm.' };
+      return { ok: false, reason: srT('sketch.reason.sweepPipeMinDiameter') };
     }
     const rOut = Math.round((diameter * 0.5) * 1e6) / 1e6;
     if (Number.isFinite(wall) && wall > 0) {
       const rIn = Math.round((rOut - wall) * 1e6) / 1e6;
       if (!(rIn >= 0.2)) {
-        return { ok: false, reason: `Wall thickness (${wall} mm) must be smaller than radius (${rOut} mm).` };
+        return { ok: false, reason: srT('sketch.reason.sweepWallExceedsRadius', { wall, radius: rOut }) };
       }
       const hollowNode: SketchNode = {
         kind: 'sketch',
@@ -1370,7 +1371,7 @@ export function buildAutoSectionSketchNode(
   const width = Number(dims.widthMm);
   const height = Number(dims.heightMm);
   if (!Number.isFinite(width) || width < 0.4 || !Number.isFinite(height) || height < 0.4) {
-    return { ok: false, reason: 'Rectangle width and height must be at least 0.4 mm.' };
+    return { ok: false, reason: srT('sketch.reason.sweepRectMinSize') };
   }
   const hw = Math.round((width * 0.5) * 1e6) / 1e6;
   const hh = Math.round((height * 0.5) * 1e6) / 1e6;
@@ -1449,7 +1450,7 @@ export function buildStandaloneSweepDocument(
     scaleFactor,
     frameLawMode,
   });
-  if (!compat.ok) return { ok: false, reason: compat.reason ?? 'Unsupported sweep law configuration.' };
+  if (!compat.ok) return { ok: false, reason: compat.reason ?? srT('sketch.reason.sweepUnsupportedLaw') };
 
   const extracted = compat.usesExactCubic
     ? sketchShapesToSweepPath3D(plane, shapes, doc.parameters ?? {}, { exactCubic: true })
@@ -1462,7 +1463,7 @@ export function buildStandaloneSweepDocument(
   if (opts.profileKind === 'existing-sketch') {
     const picked = opts.existingProfileSketchIndex;
     if (picked === undefined || !isClosedProfileSketchNode(doc.nodes[picked])) {
-      return { ok: false, reason: 'Choose an existing closed sketch as the sweep profile.' };
+      return { ok: false, reason: srT('sketch.reason.sweepChooseClosedProfile') };
     }
     sectionSketchIndex = picked;
   } else {
@@ -1608,7 +1609,7 @@ export function buildOpenPathSweepDocument(
 
   const pathNode = doc.nodes[pathSketchIndex];
   if (!pathNode || pathNode.kind !== 'sketch') {
-    return { ok: false, reason: 'Select a valid 2D sketch path first.' };
+    return { ok: false, reason: srT('sketch.reason.sweepSelectValidPathFirst') };
   }
   const isClosed = isClosedSweepSketchNode(pathNode);
 
@@ -1622,7 +1623,7 @@ export function buildOpenPathSweepDocument(
     scaleFactor,
     frameLawMode,
   });
-  if (!compat.ok) return { ok: false, reason: compat.reason ?? 'Unsupported sweep law configuration.' };
+  if (!compat.ok) return { ok: false, reason: compat.reason ?? srT('sketch.reason.sweepUnsupportedLaw') };
 
   const extracted = extractSweepPathForMeta(
     doc,
@@ -1637,7 +1638,7 @@ export function buildOpenPathSweepDocument(
   if (opts.profileKind === 'existing-sketch') {
     const picked = opts.existingProfileSketchIndex;
     if (picked === undefined || !isClosedProfileSketchNode(doc.nodes[picked])) {
-      return { ok: false, reason: 'Choose an existing closed sketch as the sweep profile.' };
+      return { ok: false, reason: srT('sketch.reason.sweepChooseClosedProfile') };
     }
     sectionSketchIndex = picked;
   } else {
@@ -1830,7 +1831,7 @@ export function updateEmbeddedPathSweep(
   const sweepNode = doc.nodes[sweepIndex];
   const meta = readOpenPathSweepMeta(sweepNode);
   if (!sweepNode || sweepNode.kind !== 'sweep-curve' || !meta) {
-    return { ok: false, reason: 'Selected feature is not an editable path sweep.' };
+    return { ok: false, reason: srT('sketch.reason.sweepNotEditable') };
   }
 
   const cornerBlendRadiusMm = cornerBlendForSweepSection(meta.profileKind, meta.diameterMm, meta.wallMm);
@@ -1911,7 +1912,7 @@ export function detachSweepToEmbeddedPath(
   const sweepNode = doc.nodes[sweepIndex];
   const meta = readOpenPathSweepMeta(sweepNode);
   if (!sweepNode || sweepNode.kind !== 'sweep-curve' || !meta) {
-    return { ok: false, reason: 'Selected feature is not a path sweep.' };
+    return { ok: false, reason: srT('sketch.reason.sweepNotPathSweep') };
   }
   if (meta.pathSketch === null) {
     return { ok: true, nextDoc: prefixDoc(doc, doc.nodes.length) };
@@ -1922,7 +1923,7 @@ export function detachSweepToEmbeddedPath(
     meta.embeddedPath ??
     null;
   if (!snapshot) {
-    return { ok: false, reason: 'Could not snapshot the linked path sketch.' };
+    return { ok: false, reason: srT('sketch.reason.sweepSnapshotFailed') };
   }
   const nextMeta: OpenPathSweepMeta = {
     ...meta,
@@ -2087,7 +2088,7 @@ export function updateOpenPathSweepSection(
   const sweepNode = doc.nodes[sweepIndex];
   const meta = readOpenPathSweepMeta(sweepNode);
   if (!sweepNode || sweepNode.kind !== 'sweep-curve' || !meta) {
-    return { ok: false, reason: 'Selected feature is not an editable path sweep.' };
+    return { ok: false, reason: srT('sketch.reason.sweepNotEditable') };
   }
 
   const nextKind: OpenPathProfileKind = patch.profileKind ?? meta.profileKind;
@@ -2116,7 +2117,7 @@ export function updateOpenPathSweepSection(
     frameLawMode: nextFrameLawMode,
   });
   if (!compat.ok) {
-    return { ok: false, reason: compat.reason ?? 'Unsupported sweep law configuration.' };
+    return { ok: false, reason: compat.reason ?? srT('sketch.reason.sweepUnsupportedLaw') };
   }
 
   const extracted = compat.usesExactCubic
@@ -2130,7 +2131,7 @@ export function updateOpenPathSweepSection(
   if (nextKind === 'existing-sketch') {
     const picked = patch.existingProfileSketchIndex ?? meta.sectionSketch;
     if (picked === undefined || !isClosedProfileSketchNode(doc.nodes[picked])) {
-      return { ok: false, reason: 'Choose an existing closed sketch as the sweep profile.' };
+      return { ok: false, reason: srT('sketch.reason.sweepChooseClosedProfile') };
     }
     nextSectionSketch = picked;
   } else {
@@ -2157,7 +2158,7 @@ export function updateOpenPathSweepSection(
         nextSectionSketch = meta.sectionSketch;
       } else {
         void insertedSec;
-        return { ok: false, reason: 'Edit the linked profile sketch or create a new sweep to switch section type.' };
+        return { ok: false, reason: srT('sketch.reason.sweepSwitchSectionType') };
       }
     }
   }

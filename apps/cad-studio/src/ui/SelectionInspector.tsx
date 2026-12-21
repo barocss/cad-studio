@@ -473,6 +473,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                             <button
                               key={b.key}
                               type="button"
+                              aria-label={t('a11y.selection.selectBody', { name: bodyName(doc, b) })}
                               data-part-breakdown-body={b.key}
                               onClick={() => selectBodyIndex(bIdx)}
                               className="flex items-center justify-between gap-2 rounded px-1.5 py-0.5 text-left text-[11.5px] text-foreground/90 transition-colors hover:bg-muted/70"

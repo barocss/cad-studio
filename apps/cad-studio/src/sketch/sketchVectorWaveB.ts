@@ -29,6 +29,7 @@ import {
 } from './sketch2dTransform';
 import { ellipseError, reellipse } from '@barocss/cad-model/sketch/ellipse';
 import { respline, splineEditError } from '@barocss/cad-model/sketch/spline';
+import { srT } from './sketchReasonI18n';
 
 /**
  * Pure 2D Vector Core Wave B Engine (Issue #119, deduplicated against @barocss/cad-model/sketch v0.5.1 #3565):
@@ -106,7 +107,7 @@ export function fitFreehandStrokeToVectorNetwork(
   } = {},
 ): FreehandPencilResult | { readonly ok: false; readonly reason: string } {
   if (rawPoints.length < 2) {
-    return { ok: false, reason: 'Pencil stroke needs at least 2 points.' };
+    return { ok: false, reason: srT('sketch.reason.pencilMinPoints') };
   }
   // Measure bounding diagonal for adaptive tolerance & auto-close threshold
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -118,7 +119,7 @@ export function fitFreehandStrokeToVectorNetwork(
   }
   const diag = Math.hypot(maxX - minX, maxY - minY);
   if (diag < 1.0) {
-    return { ok: false, reason: 'Pencil stroke is too short.' };
+    return { ok: false, reason: srT('sketch.reason.pencilTooShort') };
   }
 
   const closeThreshold = opts.closeThresholdMm ?? Math.max(3.5, Math.min(12, diag * 0.1));
@@ -130,7 +131,7 @@ export function fitFreehandStrokeToVectorNetwork(
   const errorTol = opts.errorTolMm ?? Math.max(1.2, Math.min(4.0, diag * 0.03));
   const fitted = fitCubicBezierSegments(workingPoints, errorTol);
   if (fitted.length === 0) {
-    return { ok: false, reason: 'Could not fit smooth Bézier segments.' };
+    return { ok: false, reason: srT('sketch.reason.pencilFitFailed') };
   }
 
 function appendVertex(
@@ -262,7 +263,7 @@ export function tidyUpShapes(
     if (box) items.push({ idx, box });
   }
   if (items.length < 2) {
-    return { ok: false, reason: 'Select at least 2 shapes to Tidy Up.' };
+    return { ok: false, reason: srT('sketch.reason.tidyUpMinShapes') };
   }
 
   const defaultGap = opts.defaultGapMm ?? 6;

@@ -15,6 +15,7 @@ import {
 } from './canvasVectorNetwork';
 import { getSketchShapes, sampleBulgeArcPoints } from './sketch2dTransform';
 import { collectSketchRegions, hitTestSketchRegion } from './vectorNetworkSketch';
+import { srT } from './sketchReasonI18n';
 
 /**
  * Pure Vector Network Core Wave A Operations (#118):
@@ -215,12 +216,12 @@ export function weldOpenEndpoints(
   targetVertexId: string,
 ): { readonly ok: true; readonly next: CanvasVectorNetwork; readonly weldedVertexId: string } | { readonly ok: false; readonly reason: string } {
   if (movingVertexId === targetVertexId) {
-    return { ok: false, reason: 'Cannot weld a vertex to itself.' };
+    return { ok: false, reason: srT('sketch.reason.weldSameVertex') };
   }
   const moving = findVertex(net, movingVertexId);
   const target = findVertex(net, targetVertexId);
   if (!moving || !target) {
-    return { ok: false, reason: 'Weld endpoint vertex not found.' };
+    return { ok: false, reason: srT('sketch.reason.weldVertexNotFound') };
   }
 
   const rewiredSegments = net.segments
@@ -295,7 +296,7 @@ export function joinVectorNetworkSelection(
   } else {
     const allOpen = net.vertices.filter(v => vertexDegree(net, v.id) === 1);
     if (allOpen.length < 2) {
-      return { ok: false, reason: 'Select 2 open endpoints or have at least 2 open ends to Join.' };
+      return { ok: false, reason: srT('sketch.reason.joinNeedTwoOpenEnds') };
     }
     let bestDist = Infinity;
     for (let i = 0; i < allOpen.length; i++) {
@@ -318,12 +319,12 @@ export function joinVectorNetworkSelection(
   }
 
   if (!pair) {
-    return { ok: false, reason: 'Need at least 2 distinct open endpoints to Join.' };
+    return { ok: false, reason: srT('sketch.reason.joinNeedDistinctOpenEnds') };
   }
 
   const va = findVertex(net, pair[0]);
   const vb = findVertex(net, pair[1]);
-  if (!va || !vb) return { ok: false, reason: 'Open endpoint vertices missing.' };
+  if (!va || !vb) return { ok: false, reason: srT('sketch.reason.joinEndpointsMissing') };
 
   const dist = Math.hypot(vb.x - va.x, vb.y - va.y);
   if (dist <= weldTolMm) {
@@ -389,7 +390,7 @@ export function deleteAndHealNetworkVertices(
   vertexIds: readonly string[],
 ): { readonly ok: true; readonly next: CanvasVectorNetwork; readonly healedCount: number } | { readonly ok: false; readonly reason: string } {
   if (vertexIds.length === 0) {
-    return { ok: false, reason: 'Select at least one vertex to Delete & Heal.' };
+    return { ok: false, reason: srT('sketch.reason.healDeleteNeedVertex') };
   }
 
   let vertices = [...net.vertices];
@@ -469,7 +470,7 @@ export function deleteAndHealNetworkVertices(
   }
 
   if (healedCount === 0) {
-    return { ok: false, reason: 'Selected vertex cannot be heal-deleted (needs degree 1 or 2).' };
+    return { ok: false, reason: srT('sketch.reason.healDeleteInvalidDegree') };
   }
 
   return {
@@ -502,7 +503,7 @@ export function deleteNetworkVerticesRaw(
 } | { readonly ok: false; readonly reason: string } {
   const targetSet = new Set(vertexIds.filter(id => net.vertices.some(v => v.id === id)));
   if (targetSet.size === 0) {
-    return { ok: false, reason: 'Select at least one vertex to delete.' };
+    return { ok: false, reason: srT('sketch.reason.deleteNeedVertex') };
   }
   const remainingSegments = net.segments.filter(
     s => !targetSet.has(s.startVertexId) && !targetSet.has(s.endVertexId),
@@ -565,7 +566,7 @@ export function scissorSwipeTrimVectorNetwork(
   readonly trimmedSegmentIds: readonly string[];
 } | { readonly ok: false; readonly reason: string } {
   if (swipeTrail.length < 2) {
-    return { ok: false, reason: 'Swipe across at least one segment to trim.' };
+    return { ok: false, reason: srT('sketch.reason.scissorSwipeNeedSegment') };
   }
   const hitIds: string[] = [];
   for (const seg of net.segments) {
@@ -575,7 +576,7 @@ export function scissorSwipeTrimVectorNetwork(
     }
   }
   if (hitIds.length === 0) {
-    return { ok: false, reason: 'No segments crossed by scissor swipe.' };
+    return { ok: false, reason: srT('sketch.reason.scissorNoSegmentsCrossed') };
   }
 
   let cur = net;
@@ -589,7 +590,7 @@ export function scissorSwipeTrimVectorNetwork(
     }
   }
   if (trimmed.length === 0) {
-    return { ok: false, reason: 'Crossed segments could not be trimmed.' };
+    return { ok: false, reason: srT('sketch.reason.scissorTrimFailed') };
   }
   return { ok: true, next: cur, trimmedSegmentIds: trimmed };
 }
@@ -659,7 +660,7 @@ export function scissorSwipeTrimSketchShapes(
   readonly trimmedCount: number;
 } | { readonly ok: false; readonly reason: string } {
   if (swipeTrail.length < 2) {
-    return { ok: false, reason: 'Swipe across at least one segment to trim.' };
+    return { ok: false, reason: srT('sketch.reason.scissorSwipeNeedSegment') };
   }
 
   // Collect ordered crossing points along swipeTrail
@@ -691,7 +692,7 @@ export function scissorSwipeTrimSketchShapes(
   }
 
   if (crossings.length === 0) {
-    return { ok: false, reason: 'No sketch segments crossed by swipe.' };
+    return { ok: false, reason: srT('sketch.reason.scissorNoSketchSegmentsCrossed') };
   }
 
   let draft: SketchShape[] = shapes.map(x =>
@@ -714,7 +715,7 @@ export function scissorSwipeTrimSketchShapes(
   }
 
   if (trimmedCount === 0) {
-    return { ok: false, reason: 'Crossed segments have no cutting boundary to trim against.' };
+    return { ok: false, reason: srT('sketch.reason.scissorNoCuttingBoundary') };
   }
   return { ok: true, shapes: draft, intervals, trimmedCount };
 }
@@ -812,7 +813,7 @@ export function altClickBucketDissolveWall(
     }
   }
   if (!bestSeg) {
-    return { ok: false, reason: 'Alt+Click directly on a dividing wall to dissolve it.' };
+    return { ok: false, reason: srT('sketch.reason.dissolveWallAltClick') };
   }
   return healDeleteSegmentWithRegionRetention(sketch, net, bestSeg.id, false);
 }

@@ -186,6 +186,7 @@ export function AiModelRouterSection({
             <button
               type="button"
               role="tab"
+              aria-label="Claude MCP configuration"
               aria-selected={mcpFormat === 'claude'}
               className={'ai-mcp-tab' + (mcpFormat === 'claude' ? ' active' : '')}
               onClick={() => setMcpFormat('claude')}
@@ -195,6 +196,7 @@ export function AiModelRouterSection({
             <button
               type="button"
               role="tab"
+              aria-label="Codex MCP configuration"
               aria-selected={mcpFormat === 'codex'}
               className={'ai-mcp-tab' + (mcpFormat === 'codex' ? ' active' : '')}
               onClick={() => setMcpFormat('codex')}

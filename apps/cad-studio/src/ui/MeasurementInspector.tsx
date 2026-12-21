@@ -475,6 +475,7 @@ function InterferenceResults({ doc, bodies, clashes, setSelection }: Omit<Interf
     const isActive = activePairKey === pairKey;
     const volumeText = volume === undefined ? undefined : fmt(Math.round(volume * 10) / 10);
     return <button type="button" key={pairKey} className={'ol clash' + (isActive ? ' sel' : '')} disabled={ia < 0 || ib < 0}
+      aria-label={`${label(ia, a)} ${volume === undefined ? 'and' : '∩'} ${label(ib, b)}`}
       aria-pressed={isActive}
       data-clash-active={isActive ? 'true' : undefined}
       onClick={() => {
