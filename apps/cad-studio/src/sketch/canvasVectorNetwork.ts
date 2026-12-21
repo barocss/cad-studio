@@ -1626,7 +1626,12 @@ export function healDeleteVectorNetworkSegment(
  * cleanly to `SketchState` with ZERO open ends on closed loops (straight, arc, or cubic-bezier!)
  * and extrude directly in 3D (#83, #90, #93).
  */
-export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): SketchShape[] {
+export interface OrderedExportedShape {
+  readonly shape: SketchShape;
+  readonly sourceIndex: number | null;
+}
+
+export function exportVectorNetworkToSketchShapesWithOrder(net: CanvasVectorNetwork): readonly OrderedExportedShape[] {
   const orderedExport: { readonly shape: SketchShape; readonly order: number; readonly seq: number }[] = [];
   let seq = 0;
   const pushExport = (shape: SketchShape, order: number) => {
@@ -1903,7 +1908,97 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
     pushExport(exportedPoly, chainOrder);
   }
   orderedExport.sort((a, b) => (a.order !== b.order ? a.order - b.order : a.seq - b.seq));
-  return orderedExport.map(item => item.shape);
+  return orderedExport.map(item => ({
+    shape: item.shape,
+    sourceIndex: Number.isFinite(item.order) ? item.order : null,
+  }));
+}
+
+export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): SketchShape[] {
+  return exportVectorNetworkToSketchShapesWithOrder(net).map(item => item.shape);
+}
+
+/**
+ * Reconstruct canonical `SketchShape[]` order when committing a `CanvasVectorNetwork` back to `SketchState`
+ * (Wave 24 P0.1):
+ * - Construction shapes stay at their exact original indices.
+ * - Native parametric shapes (`circle`, `slot`, `ellipse`, `spline`, `text`, `equation-curve`) stay at their
+ *   original indices (updated if carried in `exported`, preserved if absent).
+ * - Network-exported shapes return to their original `sourceShapeIndex` slot (with fallback to in-order slot
+ *   placement when `sourceShapeIndex` is unset), and newly created network shapes append at the end.
+ */
+export function mergeExportedNetworkIntoCanonicalOrder(
+  prevShapes: readonly SketchShape[],
+  nextNet: CanvasVectorNetwork,
+): SketchShape[] {
+  const exportedEntries = exportVectorNetworkToSketchShapesWithOrder(nextNet);
+  if (exportedEntries.length === 0) return [];
+
+  const nativeBySlot = new Map<number, SketchShape>();
+  const unindexedNative: SketchShape[] = [];
+  const networkBySlot = new Map<number, SketchShape[]>();
+  const unindexedNetwork: SketchShape[] = [];
+
+  for (const entry of exportedEntries) {
+    const isNative = isNativeParametricSketchShape(entry.shape);
+    const hasValidSlot = entry.sourceIndex !== null && entry.sourceIndex >= 0 && entry.sourceIndex < prevShapes.length;
+    if (isNative) {
+      if (hasValidSlot && !nativeBySlot.has(entry.sourceIndex!)) {
+        nativeBySlot.set(entry.sourceIndex!, entry.shape);
+      } else {
+        unindexedNative.push(entry.shape);
+      }
+    } else if (hasValidSlot) {
+      const bucket = networkBySlot.get(entry.sourceIndex!) ?? [];
+      bucket.push(entry.shape);
+      networkBySlot.set(entry.sourceIndex!, bucket);
+    } else {
+      unindexedNetwork.push(entry.shape);
+    }
+  }
+
+  const placed: SketchShape[] = [];
+  let unindexedNativeCursor = 0;
+  let unindexedNetworkCursor = 0;
+
+  for (let i = 0; i < prevShapes.length; i++) {
+    const prevShape = prevShapes[i];
+    if (prevShape.construction) {
+      placed.push(prevShape);
+      continue;
+    }
+    if (isNativeParametricSketchShape(prevShape)) {
+      const updatedNative = nativeBySlot.get(i);
+      if (updatedNative) {
+        placed.push(updatedNative);
+        nativeBySlot.delete(i);
+      } else if (unindexedNativeCursor < unindexedNative.length && unindexedNative[unindexedNativeCursor] === prevShape) {
+        placed.push(unindexedNative[unindexedNativeCursor++]);
+      } else {
+        placed.push(prevShape);
+      }
+      continue;
+    }
+    const slotNetworkShapes = networkBySlot.get(i);
+    if (slotNetworkShapes && slotNetworkShapes.length > 0) {
+      placed.push(...slotNetworkShapes);
+      networkBySlot.delete(i);
+    } else if (unindexedNetworkCursor < unindexedNetwork.length && networkBySlot.size === 0) {
+      placed.push(unindexedNetwork[unindexedNetworkCursor++]);
+    }
+  }
+
+  for (const leftover of nativeBySlot.values()) placed.push(leftover);
+  while (unindexedNativeCursor < unindexedNative.length) {
+    const candidate = unindexedNative[unindexedNativeCursor++];
+    if (!placed.includes(candidate)) placed.push(candidate);
+  }
+  for (const bucket of networkBySlot.values()) placed.push(...bucket);
+  while (unindexedNetworkCursor < unindexedNetwork.length) {
+    placed.push(unindexedNetwork[unindexedNetworkCursor++]);
+  }
+
+  return placed;
 }
 
 // ---------------------------------------------------------------------------
@@ -2731,6 +2826,63 @@ export function applyInlineSegmentDimension(
   return {
     ok: true,
     next: nextNet,
+  };
+}
+
+/**
+ * Compute exact analytic bulge `tan(sweep / 4)` for an arc between endpoints `a` and `b`
+ * at `targetRadiusMm`, preserving arc winding sign and minor/major arc classification (Wave 24 P0.4).
+ */
+export function computeAnalyticBulgeForRadius(
+  a: P2,
+  b: P2,
+  currentBulge: number,
+  targetRadiusMm: number,
+): { readonly ok: true; readonly bulge: number } | { readonly ok: false; readonly reason: string } {
+  if (!Number.isFinite(targetRadiusMm) || targetRadiusMm <= 0) {
+    return { ok: false, reason: 'Target radius must be positive.' };
+  }
+  const chord = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (chord < EPS) {
+    return { ok: false, reason: 'Cannot dimension a zero-length arc.' };
+  }
+  const minR = chord * 0.5;
+  if (targetRadiusMm < minR - 1e-4) {
+    return {
+      ok: false,
+      reason: `Radius must be at least ${Math.ceil(minR * 100) / 100} mm (half the chord length).`,
+    };
+  }
+  const halfSin = Math.min(1, minR / targetRadiusMm);
+  const halfAngle = Math.asin(halfSin);
+  const isMajor = Math.abs(currentBulge) > 1;
+  const sweep = isMajor ? 2 * Math.PI - 2 * halfAngle : 2 * halfAngle;
+  const sign = currentBulge < 0 ? -1 : 1;
+  return { ok: true, bulge: sign * Math.tan(sweep / 4) };
+}
+
+/**
+ * Apply an exact analytic radius `R` to a circular arc segment in `CanvasVectorNetwork`
+ * by updating its bulge (`tan(sweep / 4)`) while keeping endpoints exact (Wave 24 P0.4).
+ */
+export function applyInlineArcRadiusDimension(
+  net: CanvasVectorNetwork,
+  segmentId: string,
+  targetRadiusMm: number,
+): { readonly ok: true; readonly next: CanvasVectorNetwork } | { readonly ok: false; readonly reason: string } {
+  const seg = net.segments.find(s => s.id === segmentId);
+  if (!seg || seg.kind !== 'arc') return { ok: false, reason: 'Arc segment not found.' };
+  const va = findVertex(net, seg.startVertexId);
+  const vb = findVertex(net, seg.endVertexId);
+  if (!va || !vb) return { ok: false, reason: 'Arc endpoints missing.' };
+  const computed = computeAnalyticBulgeForRadius([va.x, va.y], [vb.x, vb.y], seg.bulge ?? 0.25, targetRadiusMm);
+  if (!computed.ok) return computed;
+  return {
+    ok: true,
+    next: {
+      ...net,
+      segments: net.segments.map(s => (s.id === segmentId ? { ...s, bulge: computed.bulge } : s)),
+    },
   };
 }
 

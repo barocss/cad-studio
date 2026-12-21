@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { P2, SketchShape, SketchState, SketchTool } from '@barocss/cad-model/sketch';
+import type { P2, SketchPick, SketchShape, SketchState, SketchTool } from '@barocss/cad-model/sketch';
 import { collectActiveCanvasCornerHandles, computePenSmartGuides, getPenRubberBandPreview, getVisibleTangentHandles, isNativeParametricSketchShape, unifySketchVectorNetwork, type CanvasVectorNetwork, type CanvasVectorTool, type PenSmartGuide } from '../sketch/canvasVectorNetwork';
 import { flattenSketchBooleanGroup } from '../sketch/vectorNetworkSketch';
 import { activateSelectedShapeInSketch, getSketchShapes, hitTestSketchShape, snapPointToModelTargets, type ModelSnapTarget2D, type SmartAlignmentGuide } from '../sketch/sketch2dTransform';
@@ -194,11 +194,16 @@ export function useCanvasVnGuidesAndConstraints(ctx: UseCanvasVnGuidesAndConstra
   }), [isPathEditing, network.selectedSegmentIds.length, network.selectedVertexIds.length, pathEditTarget, validSelectedIndices]);
 
   const handleApplyAdaptiveConstraint = useCallback(
-    (constraintId: AdaptiveConstraintId, overrideSelectedIndices?: readonly number[]) => {
+    (
+      constraintId: AdaptiveConstraintId,
+      overrideSelectedIndices?: readonly number[],
+      overridePicked?: readonly SketchPick[],
+    ) => {
       const ctx = overrideSelectedIndices
         ? { ...adaptiveSelectionContext, selectedShapeIndices: overrideSelectedIndices }
         : adaptiveSelectionContext;
-      const res = applyAdaptiveConstraintWithConflictCheck(sketch, constraintId, ctx);
+      const targetSketch = overridePicked ? { ...sketch, picked: [...overridePicked] } : sketch;
+      const res = applyAdaptiveConstraintWithConflictCheck(targetSketch, constraintId, ctx);
       if (!res.ok) {
         setConstraintConflict({
           reason: res.reason,
@@ -211,7 +216,7 @@ export function useCanvasVnGuidesAndConstraints(ctx: UseCanvasVnGuidesAndConstra
       }
       setConstraintConflict(null);
       setPendingConstraintId(null);
-      onUpdateSketch(() => res.next);
+      onUpdateSketch(() => ({ ...res.next, picked: [] }));
       const constraintName = t(`sketch.constraint.${constraintId}` as Parameters<typeof t>[0]);
       onNotify?.(t('sketch.constraint.appliedTitle', { name: constraintName }), res.summary);
     },

@@ -31,6 +31,7 @@ import {
   type AdaptiveConstraintId,
   type ConstraintConflictAlternative,
 } from '../sketch/constraintContextBar';
+import { isConstructionActiveForSelection } from '../sketch/sketch2dTransform';
 import {
   canCloseActiveOpenSketchChain,
   hasActiveOpenSketchChain,
@@ -1413,7 +1414,7 @@ export function SketchToolDock({
         <PillToolButton
           icon={<Icon name="cad-sk-construction" />}
           label={t('sketch.dock.guideShort')}
-          active={Boolean(sketch.construct)}
+          active={isConstructionActiveForSelection(sketch, selectedShapeIndices ?? [])}
           data-sketch-construction-pill="true"
           title={t('ribbon.constructionTip')}
           onClick={() => {

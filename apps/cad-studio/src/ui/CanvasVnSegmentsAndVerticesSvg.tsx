@@ -1,13 +1,16 @@
-import type { P2, SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import { arcOf, type P2, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { isVertexDoubleTap, toggleSelectionId, toggleVertexSmoothSharp, type CanvasVectorNetwork, type CanvasVectorTool, type VertexTapSample } from '../sketch/canvasVectorNetwork';
 import { findExactClosestPointOnSegment, insertMidPathVertexOnSegment, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { computeShapeBounds } from '../sketch/sketch2dTransform';
 import { segmentToProjectedPath, type DragState, type InlineDimEditorState } from './CanvasVectorNetworkOverlay';
 export interface CanvasVnSegmentsAndVerticesSvgProps {
+  sketch: SketchState;
   activeMode: CanvasVectorTool | null;
   spacePanActive: boolean;
   hoveredShapeIndex: number | null;
   onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean; }) => void;
+  onPointerPassthrough?: { readonly onPointerDown: (event: React.PointerEvent<SVGSVGElement>) => void; readonly onPointerMove: (event: React.PointerEvent<SVGSVGElement>) => void; readonly onPointerUp: (event: React.PointerEvent<SVGSVGElement>) => void; };
+  dimFirstPickArmedRef?: import("react").RefObject<boolean>;
   onNotify: ((title: string, hint?: string) => void) | undefined;
   project: (pt: P2) => readonly [number, number];
   unproject: (clientX: number, clientY: number) => P2 | null;
@@ -37,7 +40,16 @@ export interface CanvasVnSegmentsAndVerticesSvgProps {
   midPathInsertPreview: import("../sketch/sketchVectorWaveA").MidPathInsertTarget | null;
 }
 export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVerticesSvgProps) {
-  const { activeMode, spacePanActive, hoveredShapeIndex, onUpdateSketch, onNotify, project, unproject, t, network, setNetwork, setInlineDim, weldPreview, pencilPreviewPoints, networkRef, dragStateRef, lastVertexTapRef, lastVertexToggleAtRef, selfCommitRef, shapes, isPathEditing, pathEditCircle, pathEditSlot, commitNetworkToSketch, paintHover, pathEditVisibleSegments, pathEditVisibleVertices, tangentHandles, penPreview, beginCapture, isDimensionMode, midPathInsertPreview } = props;
+  const { sketch, activeMode, spacePanActive, hoveredShapeIndex, onUpdateSketch, onPointerPassthrough, dimFirstPickArmedRef, onNotify, project, unproject, t, network, setNetwork, setInlineDim, weldPreview, pencilPreviewPoints, networkRef, dragStateRef, lastVertexTapRef, lastVertexToggleAtRef, selfCommitRef, shapes, isPathEditing, pathEditCircle, pathEditSlot, commitNetworkToSketch, paintHover, pathEditVisibleSegments, pathEditVisibleVertices, tangentHandles, penPreview, beginCapture, isDimensionMode, midPathInsertPreview } = props;
+  const forwardDimTwoEntityClick = (e: React.PointerEvent<Element>, isFirstPickFallback: boolean) => {
+    setInlineDim(null);
+    const wasArmed = Boolean(dimFirstPickArmedRef?.current) || (sketch.picked?.length ?? 0) > 0;
+    if (dimFirstPickArmedRef) {
+      dimFirstPickArmedRef.current = wasArmed ? false : isFirstPickFallback;
+    }
+    e.stopPropagation();
+    onPointerPassthrough?.onPointerDown(e as unknown as React.PointerEvent<SVGSVGElement>);
+  };
   return (
     <>
           {activeMode === 'paint-bucket' && paintHover.dissolvedWalls.map(([a, b], idx) => {
@@ -104,7 +116,28 @@ export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVertice
                   onPointerDown={e => {
                     if (spacePanActive || e.button !== 0 || activeMode === 'pen') return;
                     if (isDimensionMode && va && vb) {
+                      const hasActiveFirstPick = Boolean(dimFirstPickArmedRef?.current) || (sketch.picked?.length ?? 0) > 0;
+                      if (e.shiftKey || hasActiveFirstPick) {
+                        forwardDimTwoEntityClick(e, true);
+                        return;
+                      }
                       e.stopPropagation();
+                      if (seg.kind === 'arc' && Math.abs(seg.bulge ?? 0) > 1e-5) {
+                        const arc = arcOf([va.x, va.y], [vb.x, vb.y], seg.bulge ?? 0);
+                        const midAng = arc.start + arc.sweep * 0.5;
+                        const arcMid: P2 = [
+                          arc.center[0] + Math.cos(midAng) * arc.radius,
+                          arc.center[1] + Math.sin(midAng) * arc.radius,
+                        ];
+                        setInlineDim({
+                          kind: 'arc-radius',
+                          segmentId: seg.id,
+                          worldAnchor: arcMid,
+                          value: String(Math.round(arc.radius * 100) / 100),
+                          error: null,
+                        });
+                        return;
+                      }
                       const len = Math.hypot(vb.x - va.x, vb.y - va.y);
                       setInlineDim({
                         kind: 'segment',
@@ -225,6 +258,10 @@ export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVertice
               const arcAPath = sampleEndArc(sh.a, baseAngle + Math.PI * 0.5);
               const openLenDim = (e: React.PointerEvent, midWorld: P2) => {
                 if (e.button !== 0) return;
+                if (e.shiftKey || dimFirstPickArmedRef?.current || (sketch.picked?.length ?? 0) > 0) {
+                  forwardDimTwoEntityClick(e, true);
+                  return;
+                }
                 e.stopPropagation();
                 setInlineDim({
                   kind: 'slot-length',
@@ -236,6 +273,10 @@ export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVertice
               };
               const openRadDim = (e: React.PointerEvent, anchorWorld: P2) => {
                 if (e.button !== 0) return;
+                if (e.shiftKey || dimFirstPickArmedRef?.current || (sketch.picked?.length ?? 0) > 0) {
+                  forwardDimTwoEntityClick(e, true);
+                  return;
+                }
                 e.stopPropagation();
                 setInlineDim({
                   kind: 'slot-radius',
@@ -294,6 +335,10 @@ export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVertice
                   data-dim-circle-diameter={String(shapeIdx)}
                   onPointerDown={e => {
                     if (e.button !== 0) return;
+                    if (e.shiftKey || dimFirstPickArmedRef?.current || (sketch.picked?.length ?? 0) > 0) {
+                      forwardDimTwoEntityClick(e, true);
+                      return;
+                    }
                     e.stopPropagation();
                     setInlineDim({
                       kind: 'circle-diameter',
@@ -539,6 +584,26 @@ export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVertice
                     beginCapture(e);
                   }}
                 />
+              </g>
+            );
+          })}
+
+          {/* Dimension (D) Vertex Hit Targets for 2-Entity Point↔Point and Point↔Edge Dimensions (Wave 24 P0.4) */}
+          {isDimensionMode && !spacePanActive && pathEditVisibleVertices.map(v => {
+            const [vx, vy] = project([v.x, v.y]);
+            if (!Number.isFinite(vx) || !Number.isFinite(vy)) return null;
+            return (
+              <g
+                key={`dim-v-${v.id}`}
+                className="pointer-events-auto cursor-crosshair text-sky-300"
+                data-vn-dim-vertex={v.id}
+                onPointerDown={e => {
+                  if (spacePanActive || e.button !== 0) return;
+                  forwardDimTwoEntityClick(e, true);
+                }}
+              >
+                <circle cx={vx} cy={vy} r={9} fill="transparent" />
+                <circle cx={vx} cy={vy} r={3.5} fill="white" stroke="currentColor" strokeWidth={1.5} />
               </g>
             );
           })}

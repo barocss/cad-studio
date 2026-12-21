@@ -48,6 +48,14 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
           data-inline-canvas-dim-popover="true"
         >
           <div className="flex items-center gap-1">
+            {(inlineDim.kind === 'arc-radius' || inlineDim.kind === 'slot-radius' || inlineDim.kind === 'circle-diameter') && (
+              <span
+                className="font-mono text-[11px] font-semibold text-[var(--studio-accent-text)]"
+                data-inline-canvas-dim-prefix={inlineDim.kind === 'circle-diameter' ? 'Ø' : 'R'}
+              >
+                {inlineDim.kind === 'circle-diameter' ? 'Ø' : 'R'}
+              </span>
+            )}
             <Input
               autoFocus
               value={inlineDim.value}

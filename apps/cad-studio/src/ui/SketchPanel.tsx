@@ -4,6 +4,7 @@ import { slotEndpoint } from '../sketch/slotEndpoint';
 import { canEditOpenPolylineTerminalDraft, openPolylineTerminalLength } from '../sketch/openPolylineTerminalLength';
 import { canEditOpenLineLength, openLineLength } from '../sketch/openLineLength';
 import { slotWidth } from '../sketch/slotWidth';
+import { applyUnifiedConstructionToggle, isConstructionActiveForSelection } from '../sketch/sketch2dTransform';
 import { slotCentre } from '../sketch/slotCentre';
 import { countPickedSketchEdges, type SketchEdgeExtrudeKind } from '../sketch/sketchEdgeExtrude';
 import { VertexPlaneSummary } from './VertexPlaneSummary';
@@ -104,7 +105,7 @@ type Polygon = Extract<SketchShape, { kind: 'polygon' }>;
  * tangent joints stay tangent. The app settles every edit (see sketch/settle.ts) and reports `error`. O16: the contents
  * on shadcn (Input, NativeSelect, Button, FIELD); the shell (its title) and the chip toggles are the studio's.
  */
-export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode, hasTransformPanel = false, autoLookAt, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, onExtrudeEdges, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onReplaceSketch, onDirectRegionExtrude, onDrivingDimension, onPlace, onUi, onFocusEntity, outlineTools, onBand, onTransformOutline, textTools }: { sketch: SketchState; canvasVectorMode?: CanvasVectorTool | null; onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void; hasTransformPanel?: boolean; autoLookAt?: { readonly enabled: boolean; readonly onChange: (next: boolean) => void }; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onReplaceSketch?(next: SketchState): void; onDirectRegionExtrude?(regionIds: readonly string[]): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
+export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode, hasTransformPanel = false, selectedShapeIndices = [], autoLookAt, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, onExtrudeEdges, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onReplaceSketch, onDirectRegionExtrude, onDrivingDimension, onPlace, onUi, onFocusEntity, outlineTools, onBand, onTransformOutline, textTools }: { sketch: SketchState; canvasVectorMode?: CanvasVectorTool | null; onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void; hasTransformPanel?: boolean; selectedShapeIndices?: readonly number[]; autoLookAt?: { readonly enabled: boolean; readonly onChange: (next: boolean) => void }; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onReplaceSketch?(next: SketchState): void; onDirectRegionExtrude?(regionIds: readonly string[]): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
   onTransformOutline?(owner: SketchState, doc: StudioDoc, candidate: SketchShape): boolean;
   onEditEllipseAxes?(): boolean;
   onFinishOpenPath?(): void;
@@ -589,8 +590,11 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
               <Switch
                 aria-label="Construction geometry"
                 data-sketch-inspector-construction="true"
-                checked={Boolean(sketch.construct)}
-                onCheckedChange={next => onReplaceSketch?.({ ...sketch, construct: Boolean(next) })}
+                checked={isConstructionActiveForSelection(sketch, selectedShapeIndices)}
+                onCheckedChange={() => {
+                  const res = applyUnifiedConstructionToggle(sketch, selectedShapeIndices);
+                  onReplaceSketch?.(res.next);
+                }}
               />
             }
           />
@@ -998,7 +1002,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
             return null;
           },
         })}</>}
-      {s?.kind === 'slot' && (() => {
+      {!hasTransformPanel && s?.kind === 'slot' && (() => {
         const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), angle = Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]) * 180 / Math.PI;
         const put = (len: number, deg: number) => onShape(slotEndpoint(s, len, deg));
         return <>{num('slot-x', t('sketch.field.centreX'), s.a[0], v => onShape(slotCentre(s, 0, v)))}{num('slot-y', t('sketch.field.centreY'), s.a[1], v => onShape(slotCentre(s, 1, v)))}
@@ -1023,7 +1027,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
             },
           })}</>;
       })()}
-      {s?.kind === 'polygon' && !ell && (() => {
+      {selectedShapeIndices.length <= 1 && s?.kind === 'polygon' && !ell && (() => {
         const POINT_PAGE_LIMIT = 24;
         const renderPointsBody = () => {
           const total = s.points.length;

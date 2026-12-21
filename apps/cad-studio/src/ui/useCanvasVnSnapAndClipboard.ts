@@ -9,7 +9,7 @@ import {
   type SketchState,
   type SketchTool,
 } from '@barocss/cad-model/sketch';
-import { exportVectorNetworkToSketchShapes, isNativeParametricSketchShape, penEndChain, unifySketchVectorNetwork, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool } from '../sketch/canvasVectorNetwork';
+import { isNativeParametricSketchShape, mergeExportedNetworkIntoCanonicalOrder, penEndChain, unifySketchVectorNetwork, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool } from '../sketch/canvasVectorNetwork';
 import { activateSelectedShapeInSketch, applyShapesToSketch, duplicateStepRepeatShapes, flipSelectedShapes, getSketchShapes, toggleConstructionOnShapes, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
 import { syncAssociativeMirrorsOnShapes } from '../sketch/sketchPattern2d';
 import { type DragState, type InlineDimEditorState } from './CanvasVectorNetworkOverlay';
@@ -216,24 +216,12 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
 
   const commitNetworkToSketch = useCallback(
     (nextNet: CanvasVectorNetwork, transient = false) => {
-      const exported = exportVectorNetworkToSketchShapes(nextNet);
-      if (exported.length === 0) return;
       selfCommitRef.current = true;
       onUpdateSketch(prev => {
         if (!prev) return prev;
         const prevShapes = getSketchShapes(prev);
-        const constructionShapes = prevShapes.filter(s => s.construction);
-
-        // Preserve any non-construction native sibling shape (e.g. analytic Circle/Slot/Ellipse/Spline/Text/Equation)
-        // from `prev` if not already carried in `exported`, and keep polygon/bezier ordering
-        // stable so Path Edit Mode never drops or swaps onto a sibling native shape (#370).
-        const exportedNative = exported.filter(s => isNativeParametricSketchShape(s));
-        const exportedNetwork = exported.filter(s => !isNativeParametricSketchShape(s));
-        const missingNative = prevShapes.filter(
-          s => !s.construction && isNativeParametricSketchShape(s) && !exportedNative.includes(s),
-        );
-        const allNative = [...exportedNative, ...missingNative];
-        const rawOrdered: SketchShape[] = [...constructionShapes, ...exportedNetwork, ...allNative];
+        // Preserve canonical shape index order across construction, native parametric, and network shapes (Wave 24 P0.1).
+        const rawOrdered = mergeExportedNetworkIntoCanonicalOrder(prevShapes, nextNet);
         if (rawOrdered.length === 0) return prev;
 
         const rels = mirrorRelationsRef?.current ?? [];
@@ -243,10 +231,21 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
         }
         const ordered = synced ? synced.shapes : rawOrdered;
 
+        const prevActiveIdx =
+          typeof prev.activeOutlineIndex === 'number' &&
+          prev.activeOutlineIndex >= 0 &&
+          prev.activeOutlineIndex < ordered.length
+            ? prev.activeOutlineIndex
+            : null;
         const targetIdx =
-          pathEditTarget !== null && pathEditTarget < ordered.length && !isNativeParametricSketchShape(ordered[pathEditTarget])
+          pathEditTarget !== null &&
+          pathEditTarget >= 0 &&
+          pathEditTarget < ordered.length &&
+          !isNativeParametricSketchShape(ordered[pathEditTarget])
             ? pathEditTarget
-            : ordered.length - 1;
+            : prevActiveIdx !== null
+              ? prevActiveIdx
+              : ordered.length - 1;
         const next = applyShapesToSketch(prev, ordered, targetIdx, { preserveRegions: true });
         latestSketchRef.current = next;
         return next;
@@ -408,7 +407,7 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
       return;
     }
     const { shapes: toggled, markedConstruction } = toggleConstructionOnShapes(shapes, validSelectedIndices);
-    applyShapesUpdate(toggled);
+    applyShapesUpdate(toggled, { activeIndex: validSelectedIndices[validSelectedIndices.length - 1] });
     onNotify?.(
       markedConstruction
         ? t('sketch.modify.toast.constructionOn')

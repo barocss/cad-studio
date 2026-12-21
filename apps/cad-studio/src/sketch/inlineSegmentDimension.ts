@@ -1,5 +1,5 @@
 import { isSettled, type Polygon, type SketchShape } from '@barocss/cad-model/sketch';
-import type { CanvasVectorNetwork } from './canvasVectorNetwork';
+import { computeAnalyticBulgeForRadius, type CanvasVectorNetwork } from './canvasVectorNetwork';
 import { commitDimensionFlipSafe } from './flipSafeDimension';
 
 const ENDPOINT_MATCH_TOL_MM = 0.05;
@@ -52,16 +52,43 @@ export function applyInlineSegmentDimensionToShapes(
   }
   const shapeIndex = seg.sourceShapeIndex;
   const target = shapes[shapeIndex];
-  if (!target || !isSettled(target)) {
+  const va = net.vertices.find(v => v.id === seg.startVertexId);
+  const vb = net.vertices.find(v => v.id === seg.endVertexId);
+  if (!target || !va || !vb) {
+    return { handled: false };
+  }
+  // Native rectangle width/height dimension: preserve `kind: 'rectangle'` directly without converting to polygon (Wave 24 P0.4).
+  if (target.kind === 'rectangle') {
+    const x0 = Math.min(target.a[0], target.b[0]);
+    const x1 = Math.max(target.a[0], target.b[0]);
+    const y0 = Math.min(target.a[1], target.b[1]);
+    const y1 = Math.max(target.a[1], target.b[1]);
+    const isHorizontal = Math.abs(vb.y - va.y) <= Math.abs(vb.x - va.x);
+    const updated: Extract<SketchShape, { kind: 'rectangle' }> = isHorizontal
+      ? {
+          ...target,
+          a: [x0, y0],
+          b: [x0 + targetLengthMm, y1],
+          ...(options?.expression
+            ? { expressions: { ...(target.expressions ?? {}), width: options.expression } }
+            : {}),
+        }
+      : {
+          ...target,
+          a: [x0, y0],
+          b: [x1, y0 + targetLengthMm],
+          ...(options?.expression
+            ? { expressions: { ...(target.expressions ?? {}), height: options.expression } }
+            : {}),
+        };
+    const nextShapes = shapes.map((sh, i) => (i === shapeIndex ? updated : sh));
+    return { handled: true, ok: true, nextShapes, shapeIndex };
+  }
+  if (!isSettled(target)) {
     return { handled: false };
   }
   const maybeBeziers = (target as Polygon & { readonly beziers?: readonly unknown[] }).beziers;
   if (Array.isArray(maybeBeziers) && maybeBeziers.length > 0) {
-    return { handled: false };
-  }
-  const va = net.vertices.find(v => v.id === seg.startVertexId);
-  const vb = net.vertices.find(v => v.id === seg.endVertexId);
-  if (!va || !vb) {
     return { handled: false };
   }
   const edgeIndex = matchPolygonEdgeIndex(target, va.x, va.y, vb.x, vb.y);
@@ -80,6 +107,61 @@ export function applyInlineSegmentDimensionToShapes(
   const updated: Polygon = options?.expression
     ? { ...solved.shape, expressions: { ...(solved.shape.expressions ?? {}), [dimKey]: options.expression } }
     : solved.shape;
+  const nextShapes = shapes.map((sh, i) => (i === shapeIndex ? updated : sh));
+  return { handled: true, ok: true, nextShapes, shapeIndex };
+}
+
+/**
+ * Commit an exact analytic arc radius `R` dimension onto a polygon arc edge in `shapes`,
+ * updating its bulge via `tan(sweep / 4)` while preserving sibling shapes and constraints (Wave 24 P0.4).
+ */
+export function applyInlineArcRadiusDimensionToShapes(
+  shapes: readonly SketchShape[],
+  net: CanvasVectorNetwork,
+  segmentId: string,
+  targetRadiusMm: number,
+  options?: { readonly expression?: string },
+): ConstrainedInlineSegmentResult {
+  if (!Number.isFinite(targetRadiusMm) || targetRadiusMm <= 0) {
+    return { handled: true, ok: false, reason: 'Target radius must be positive.' };
+  }
+  const seg = net.segments.find(s => s.id === segmentId);
+  if (!seg || seg.kind !== 'arc' || seg.sourceShapeIndex === undefined) {
+    return { handled: false };
+  }
+  const shapeIndex = seg.sourceShapeIndex;
+  const target = shapes[shapeIndex];
+  if (!target || target.kind !== 'polygon' || target.points.length < 2) {
+    return { handled: false };
+  }
+  const va = net.vertices.find(v => v.id === seg.startVertexId);
+  const vb = net.vertices.find(v => v.id === seg.endVertexId);
+  if (!va || !vb) {
+    return { handled: false };
+  }
+  const edgeIndex = matchPolygonEdgeIndex(target, va.x, va.y, vb.x, vb.y);
+  if (edgeIndex < 0) {
+    return { handled: false };
+  }
+  const p0 = target.points[edgeIndex]!;
+  const p1 = target.points[(edgeIndex + 1) % target.points.length]!;
+  const curBulge = target.bulges?.[edgeIndex] ?? seg.bulge ?? 0.25;
+  const computed = computeAnalyticBulgeForRadius(p0, p1, curBulge, targetRadiusMm);
+  if (!computed.ok) {
+    return { handled: true, ok: false, reason: computed.reason };
+  }
+  const nextBulges = Array.from({ length: target.points.length }, (_, idx) =>
+    idx === edgeIndex ? computed.bulge : (target.bulges?.[idx] ?? 0),
+  );
+  const nextRadii = { ...(target.radii ?? {}), [edgeIndex]: targetRadiusMm };
+  const updated: Polygon = {
+    ...target,
+    bulges: nextBulges,
+    radii: nextRadii,
+    ...(options?.expression
+      ? { expressions: { ...(target.expressions ?? {}), [`rad${edgeIndex}`]: options.expression } }
+      : {}),
+  };
   const nextShapes = shapes.map((sh, i) => (i === shapeIndex ? updated : sh));
   return { handled: true, ok: true, nextShapes, shapeIndex };
 }

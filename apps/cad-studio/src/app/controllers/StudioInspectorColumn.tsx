@@ -88,6 +88,7 @@ export function StudioInspectorColumn({
   onChangeSelectedSketchShapes,
   onUpdateSketchTransform,
   onSketchTransformNotify,
+  onRequestSketchPathEdit,
   canvasVectorMode,
   onChangeCanvasVectorMode,
 }: {
@@ -97,6 +98,7 @@ export function StudioInspectorColumn({
   onChangeSelectedSketchShapes?: (indices: readonly number[]) => void;
   onUpdateSketchTransform?: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => void;
   onSketchTransformNotify?: (title: string, hint?: string) => void;
+  onRequestSketchPathEdit?: (index: number) => void;
   canvasVectorMode?: CanvasVectorTool | null;
   onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void;
 }) {
@@ -266,6 +268,7 @@ export function StudioInspectorColumn({
               selectedShapeIndices={selectedSketchShapeIndices}
               onUpdateSketch={onUpdateSketchTransform ?? setSketch}
               onChangeSelection={onChangeSelectedSketchShapes}
+              onRequestPathEdit={onRequestSketchPathEdit}
               onNotify={onSketchTransformNotify}
             />
           )}
@@ -331,6 +334,7 @@ export function StudioInspectorColumn({
             canvasVectorMode={canvasVectorMode}
             onChangeCanvasVectorMode={onChangeCanvasVectorMode}
             hasTransformPanel={selectedSketchShapeIndices.length > 0}
+            selectedShapeIndices={selectedSketchShapeIndices}
             autoLookAt={{
               enabled: c.navigationPreferences.preferences.autoLookAtSketch,
               onChange: c.navigationPreferences.setAutoLookAtSketch,

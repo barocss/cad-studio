@@ -207,6 +207,13 @@ export type InlineDimEditorState =
       readonly error: string | null;
     }
   | {
+      readonly kind: 'arc-radius';
+      readonly segmentId: string;
+      readonly worldAnchor: P2;
+      readonly value: string;
+      readonly error: string | null;
+    }
+  | {
       readonly kind: 'slot-length';
       readonly shapeIndex: number;
       readonly worldAnchor: P2;

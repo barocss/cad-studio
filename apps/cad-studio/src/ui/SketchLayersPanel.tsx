@@ -380,15 +380,18 @@ export const SketchLayersPanel = memo(function SketchLayersPanel({
   };
 
   const handleDeleteRow = (index: number) => {
+    const nextSel = selectedShapeIndices
+      .filter(i => i !== index)
+      .map(i => (i > index ? i - 1 : i));
     onUpdateSketch(prev => {
       if (!prev) return prev;
       const cur = getSketchShapes(prev);
       const next = deleteSelectedShapes(cur, [index]);
+      if (nextSel.length === 1 && nextSel[0] >= 0 && nextSel[0] < next.length) {
+        return applyShapesToSketch(prev, next, nextSel[0]);
+      }
       return applyShapesToSketch(prev, next, undefined, { keepAllInDone: true });
     });
-    const nextSel = selectedShapeIndices
-      .filter(i => i !== index)
-      .map(i => (i > index ? i - 1 : i));
     onChangeSelectedShapes(nextSel);
     onHoverShape(null);
     onNotify?.(t('sketch.layers.deleteItem'));
