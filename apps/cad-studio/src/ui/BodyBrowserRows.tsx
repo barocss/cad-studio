@@ -91,6 +91,21 @@ export function resolveBodyTreeSteps(nodes: readonly ModelNode[], top: number): 
   return out;
 }
 
+/**
+ * Decide whether a feature step row under `bodyIndex` should show the active `.sel` highlight.
+ * Split/separate sibling bodies share the same feature node index `stepIndex`; scoping by
+ * `selectedBodies` prevents both split halves from highlighting simultaneously in the tree.
+ */
+export function isBodyStepRowSelected(
+  editNode: number | null,
+  stepIndex: number,
+  bodyIndex: number,
+  selectedBodies: readonly number[],
+): boolean {
+  if (editNode !== stepIndex) return false;
+  return selectedBodies.length === 0 || selectedBodies.includes(bodyIndex);
+}
+
 export function useBodyRowRenderers({ model, selection, rows, changes, registerBodyRow }: BodyBrowserRowsProps) {
   const locale = useStudioLocale();
   const t = useStudioT();
@@ -265,11 +280,12 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
       && stepNode.kind !== 'separate',
     );
     const isSuppressed = Boolean(stepNode?.suppressed);
-    return <div className={'ol-row ol-step-row' + (editNode === k ? ' sel' : '') + (isSuppressed ? ' hidden-obj' : '')}>
+    const isStepSelected = isBodyStepRowSelected(editNode, k, i, selection.bodies);
+    return <div className={'ol-row ol-step-row' + (isStepSelected ? ' sel' : '') + (isSuppressed ? ' hidden-obj' : '')}>
       <button
         data-node-index={k}
         data-param-reader={isReader ? 'true' : undefined}
-        className={'ol ol-step' + (editNode === k ? ' sel' : '') + (isReader ? ' param-reader-highlight' : '')}
+        className={'ol ol-step' + (isStepSelected ? ' sel' : '') + (isReader ? ' param-reader-highlight' : '')}
         onPointerDown={rememberFocus}
         onClick={event => { event.stopPropagation(); editFeature(k, i, event); }}
         onContextMenu={openStepMenu ? event => {

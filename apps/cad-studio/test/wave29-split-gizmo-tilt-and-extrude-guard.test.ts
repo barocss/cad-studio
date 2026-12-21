@@ -223,3 +223,11 @@ test('Wave 29 #5: Split gizmo axis switcher pill, tilt rings wiring, and EN/KO i
   assert.ok(enDiag['prereq.extrudePickFaceOrSketch'], 'missing EN diagnostics key');
   assert.ok(koDiag['prereq.extrudePickFaceOrSketch'], 'missing KO diagnostics key');
 });
+
+test('Wave 29 #6: Split sibling body step rows only highlight the selected body in Browser tree', async () => {
+  const { isBodyStepRowSelected } = await import('../src/ui/BodyBrowserRows.tsx');
+  assert.equal(isBodyStepRowSelected(2, 2, 0, [1]), false, 'unselected split sibling body 0 must not highlight');
+  assert.equal(isBodyStepRowSelected(2, 2, 1, [1]), true, 'selected split body 1 highlights cleanly');
+  assert.equal(isBodyStepRowSelected(2, 2, 0, []), true, 'empty body selection allows node highlight');
+  assert.equal(isBodyStepRowSelected(3, 2, 1, [1]), false, 'different step index must not highlight');
+});
