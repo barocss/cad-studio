@@ -888,15 +888,39 @@ export class CpuRenderer implements ViewRenderer {
       const [r, g, b] = d.color;
       const rgba = `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${d.opacity ?? 1})`;
       if (d.topology === 'triangles' || d.indices) {
-        // Render translucent triangle overlays (tool flute/shank, overcut, remaining stock wireframe) cleanly on CPU.
-        const isSolidHighlight = d.name.startsWith('tool:') || d.name === 'overcut';
+        // Render translucent triangle overlays (tool flute/shank, machined cut floor/walls, overcut, remaining stock) cleanly on CPU (#1072).
+        const isSolidHighlight = d.name.startsWith('tool:') || d.name === 'overcut' || d.name === 'machined';
+        const isRemainingStock = d.name === 'remaining';
         const step = isSolidHighlight ? 1 : 4;
-        ctx.fillStyle = `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${(d.opacity ?? 0.5) * (isSolidHighlight ? 0.55 : 0.18)})`;
-        ctx.strokeStyle = `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${(d.opacity ?? 0.5) * (isSolidHighlight ? 0.85 : 0.25)})`;
-        ctx.lineWidth = isSolidHighlight ? 1 : 0.75;
-        ctx.beginPath();
+        const fillAlpha = (d.opacity ?? 0.5) * (d.name === 'machined' ? 0.72 : isSolidHighlight ? 0.55 : 0.22);
+        const strokeAlpha = (d.opacity ?? 0.5) * (d.name === 'machined' ? 0.35 : isSolidHighlight ? 0.85 : 0.18);
+        ctx.fillStyle = `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${fillAlpha})`;
+        ctx.strokeStyle = `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${strokeAlpha})`;
+        ctx.lineWidth = isSolidHighlight ? 0.85 : 0.6;
         const idx = d.indices;
+        const norms = d.normals;
         const triCount = idx ? Math.floor(idx.length / 3) : Math.floor(pos.length / 9);
+        if (isRemainingStock) {
+          // Fill uncut top triangles individually without bottom-cap / cross-cell winding overlap so cut regions visibly open up.
+          for (let t = 0; t < triCount; t += 2) {
+            const i0 = (idx ? idx[t * 3] : t * 3) * 3;
+            if (norms && norms[i0 + 2] < 0.2) continue;
+            const i1 = (idx ? idx[t * 3 + 1] : t * 3 + 1) * 3;
+            const i2 = (idx ? idx[t * 3 + 2] : t * 3 + 2) * 3;
+            const a = toCss([pos[i0], pos[i0 + 1], pos[i0 + 2]]);
+            const bPt = toCss([pos[i1], pos[i1 + 1], pos[i1 + 2]]);
+            const c = toCss([pos[i2], pos[i2 + 1], pos[i2 + 2]]);
+            if (!Number.isFinite(a[0]) || !Number.isFinite(bPt[0]) || !Number.isFinite(c[0])) continue;
+            ctx.beginPath();
+            ctx.moveTo(a[0], a[1]);
+            ctx.lineTo(bPt[0], bPt[1]);
+            ctx.lineTo(c[0], c[1]);
+            ctx.closePath();
+            ctx.fill();
+          }
+          continue;
+        }
+        ctx.beginPath();
         for (let t = 0; t < triCount; t += step) {
           const i0 = (idx ? idx[t * 3] : t * 3) * 3;
           const i1 = (idx ? idx[t * 3 + 1] : t * 3 + 1) * 3;

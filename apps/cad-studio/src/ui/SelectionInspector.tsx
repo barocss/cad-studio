@@ -61,6 +61,8 @@ interface SelectionInspectorProps {
   children: ReactNode;
 }
 import { describePrintFaceStatus, formatMassBadgeLabel } from './selectionInspectorHelpers';
+import { MeshToBrepConversionCard } from './MeshToBrepConversionCard';
+import { isMeshFacetedBody } from './meshToBrepFlowModel';
 import { SelectionSingleBodyCard } from './SelectionSingleBodyCard';
 import { SelectionTopologySection } from './SelectionTopologySection';
 export { describePrintFaceStatus };
@@ -409,8 +411,19 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           const partVolumeStr = totalVolumeMm3 > 0
             ? `${quantityText(totalVolumeMm3, fmt(Math.round(totalVolumeMm3)))} mm³`
             : '—';
+          const firstMeshBody = bodies.find(b => isMeshFacetedBody(doc, b));
           return (
             <div className="insp-body part-summary" data-part-overview="true">
+              {firstMeshBody && (
+                <MeshToBrepConversionCard
+                  doc={doc}
+                  body={firstMeshBody}
+                  disabled={!fresh || busy}
+                  commit={commit}
+                  setSelection={setSelection}
+                  onNotify={heroProps?.onNotify}
+                />
+              )}
               <div className="insp-row-head">
                 <span className="insp-group-title">{t('inspector.partOverview')}</span>
                 <span className="insp-pill">

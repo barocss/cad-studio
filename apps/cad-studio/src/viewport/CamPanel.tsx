@@ -46,11 +46,24 @@ export function humanizeCamStatusMessage(raw: string | undefined, t: StudioTrans
   return raw;
 }
 
+/** Returns true when CNC material-removal playback must be blocked (e.g. missing stock or worker refusal, #1072). */
+export function isCamPlaybackBlocked(state: CamState, reason?: string): boolean {
+  const count = state.count ?? 0;
+  const pkg = reason ? undefined : state.package;
+  const hasValidStock = Boolean(pkg && !('refused' in pkg.stock));
+  return count <= 0 || Boolean(reason) || Boolean(state.error) || !hasValidStock;
+}
+
 export function CamPanel({ options, onOptions, state, reason, stock }: {
   options: CamOptions; onOptions(patch: Partial<CamOptions>): void; state: CamState; reason?: string; stock?: CamStockControls;
 }) {
   const t = useStudioT();
   const pkg = reason ? undefined : state.package, d = reason ? null : state.display, count = state.count ?? 0, setups = pkg?.setups ?? [];
+  const hasValidStock = Boolean(pkg && !('refused' in pkg.stock));
+  const stockRefusalRaw = !reason && pkg && 'refused' in pkg.stock
+    ? `${pkg.stock.refused.code}: ${pkg.stock.refused.message}`
+    : undefined;
+  const playbackBlocked = isCamPlaybackBlocked(state, reason);
   const activeSetup = d?.setup ?? (setups.length > 0 ? setups[Math.min(options.setup, setups.length - 1)] : undefined);
   const omissions = camOmissionsOf(pkg, activeSetup);
   const statusSuffix = camStatusOmissionSuffix(omissions, activeSetup?.setup);
@@ -59,7 +72,7 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
   const setTool = (patch: Partial<NonNullable<CamOptions['tool']>> | null) => {
     onOptions({ tool: patch ? { ...(tool ?? {}), ...patch } : undefined });
   };
-  const statusMessage = humanizeCamStatusMessage(reason ?? state.error, t);
+  const statusMessage = humanizeCamStatusMessage(reason ?? state.error ?? stockRefusalRaw, t);
   const firstBlock = stock?.rows.find((row): row is Extract<StockRow, { kind: 'block' }> => row.kind === 'block');
   const defaultBlock: [number, number, number] = firstBlock
     ? [...firstBlock.size]
@@ -72,36 +85,70 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
   const [loop, setLoop] = useState(false);
   const progressRef = useRef(options.progress);
   progressRef.current = options.progress;
+  const onOptionsRef = useRef(onOptions);
+  onOptionsRef.current = onOptions;
+  const playingRef = useRef(false);
+  const rafIdRef = useRef(0);
 
-  useEffect(() => {
+  const stopPlayback = () => {
+    playingRef.current = false;
+    if (rafIdRef.current) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = 0;
+    }
     setPlaying(false);
-  }, [options.setup, count, reason]);
+  };
 
   useEffect(() => {
-    if (!playing || count <= 0 || reason) return;
-    let rafId = 0;
+    stopPlayback();
+  }, [options.setup, count, reason, playbackBlocked]);
+
+  useEffect(() => {
+    if (!playing || playbackBlocked) {
+      playingRef.current = false;
+      if (rafIdRef.current) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = 0;
+      }
+      return;
+    }
+    playingRef.current = true;
     let lastTs = 0;
     const frame = (ts: number) => {
+      if (!playingRef.current) return;
       const dtMs = lastTs === 0 ? 16.67 : Math.min(100, Math.max(0, ts - lastTs));
       lastTs = ts;
       const next = tickCamPlayback(
         { totalMoves: count, currentIndex: progressRef.current, playing: true, speed, loop },
         dtMs,
       );
+      if (!playingRef.current) return;
       progressRef.current = next.currentIndex;
-      onOptions({ progress: next.currentIndex });
+      onOptionsRef.current({ progress: next.currentIndex });
       if (!next.playing) {
+        playingRef.current = false;
+        rafIdRef.current = 0;
         setPlaying(false);
         return;
       }
-      rafId = requestAnimationFrame(frame);
+      rafIdRef.current = requestAnimationFrame(frame);
     };
-    rafId = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(rafId);
-  }, [playing, count, reason, speed, loop, onOptions]);
+    rafIdRef.current = requestAnimationFrame(frame);
+    return () => {
+      if (rafIdRef.current) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = 0;
+      }
+    };
+  }, [playing, count, playbackBlocked, speed, loop]);
 
-  const playbackState = { totalMoves: count, currentIndex: options.progress, playing, speed, loop };
+  const playbackState = { totalMoves: count, currentIndex: options.progress, playing: playing && !playbackBlocked, speed, loop };
   const playbackSnapshot = createCamPlaybackSnapshot(playbackState);
+  const totalStockVolume = d?.removal.totalStockVolume ?? 0;
+  const removedVolume = d?.removal.removedVolume ?? 0;
+  const cutPct = totalStockVolume > 0 ? Math.min(100, Math.max(0, (removedVolume / totalStockVolume) * 100)) : 0;
+  const remainingPct = Math.max(0, 100 - cutPct);
+
   useEffect(() => {
     if (firstBlock) setBlockDims([...firstBlock.size]);
     else if (stock?.partSize) {
@@ -112,7 +159,7 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
   return <div className="card flex flex-col gap-2" aria-label="CNC preview" style={{ padding: '8px 10px', maxWidth: 420 }}>
     {/* (G12d / #63: state the production limit and material legend once; keep metrics, path colors, omissions, and additional limits in Details.) */}
     <div role="note"><span className="nfp-chip">{t('cam.notForProduction')}</span> {t('cam.displayEstimate')}</div>
-    <div role="status" className="text-[12px] leading-snug">{statusMessage ?? (state.stage !== 'ready' ? t('cam.pending') : `Move ${Math.min(count, Math.floor(d!.progress) + 1)} of ${count} · ${move?.kind ?? ''}${statusSuffix}`)}</div>
+    <div role="status" className="text-[12px] leading-snug" data-cam-status-stage={statusMessage ? 'blocked' : state.stage}>{statusMessage ?? (state.stage !== 'ready' || !d ? t('cam.pending') : t('cam.status.moveProgress', { current: Math.min(count, Math.floor(d.progress) + 1), total: count, kind: move?.kind ?? '', suffix: statusSuffix }))}</div>
     {stock && (
       <div className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2" data-cam-stock-card="true">
         <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold">
@@ -213,38 +260,73 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
     {setups.length > 0 && <label>{t('cam.setup')} <NativeSelect aria-label="CNC setup" value={Math.min(options.setup, setups.length - 1)} onChange={e => onOptions({ setup: Number(e.target.value), progress: 0 })}>
       {setups.map((s, i) => <option key={s.setup} value={i}>{s.setup} · {s.moves.length} moves</option>)}</NativeSelect></label>}
     <div className="flex flex-col gap-1.5" data-cam-playback-controls="true">
-      <div className="flex items-center gap-1.5"><label className="flex flex-1 items-center gap-1.5 text-[12px]">{t('cam.progress')} <input className="flex-1 min-w-0" aria-label="CNC progress" type="range" min={0} max={count} step={0.05} value={Math.min(options.progress, count)} disabled={!count || !!reason}
-        onChange={e => { setPlaying(false); onOptions({ progress: e.target.valueAsNumber }); }} /></label>
-        <Button variant="outline" size="xs" aria-label="CNC progress to the end" disabled={!count || !!reason} onClick={() => { const next = jumpCamPlayback(playbackState, 'end'); setPlaying(next.playing); onOptions({ progress: next.currentIndex }); }}>{t('cam.end')}</Button></div>
+      <div className="flex items-center gap-1.5"><label className="flex flex-1 items-center gap-1.5 text-[12px]">{t('cam.progress')} <input className="flex-1 min-w-0" aria-label="CNC progress" type="range" min={0} max={count} step={0.05} value={Math.min(options.progress, count)} disabled={playbackBlocked}
+        onChange={e => { stopPlayback(); progressRef.current = e.target.valueAsNumber; onOptions({ progress: e.target.valueAsNumber }); }} /></label>
+        <Button variant="outline" size="xs" aria-label="CNC progress to the end" disabled={playbackBlocked} onClick={() => { stopPlayback(); const next = jumpCamPlayback(playbackState, 'end'); progressRef.current = next.currentIndex; onOptions({ progress: next.currentIndex }); }}>{t('cam.end')}</Button></div>
       <div className="flex flex-wrap items-center gap-1 text-[11px]">
-        <Button type="button" variant="outline" size="xs" data-cam-jump-start="true" aria-label={t('cam.playback.start')} disabled={!count || !!reason || playbackSnapshot.atStart}
-          onClick={() => { const next = jumpCamPlayback(playbackState, 'start'); setPlaying(next.playing); onOptions({ progress: next.currentIndex }); }}>|&lt;</Button>
-        <Button type="button" variant="outline" size="xs" data-cam-step-prev="true" aria-label={t('cam.playback.prevStep')} disabled={!count || !!reason || playbackSnapshot.atStart}
-          onClick={() => { const next = stepCamPlayback(playbackState, -1); setPlaying(next.playing); onOptions({ progress: next.currentIndex }); }}>-1</Button>
-        <Button type="button" variant={playbackSnapshot.playing ? 'default' : 'outline'} size="xs" data-cam-play-toggle="true" aria-pressed={playbackSnapshot.playing} disabled={!count || !!reason}
+        <Button type="button" variant="outline" size="xs" data-cam-jump-start="true" aria-label={t('cam.playback.start')} disabled={playbackBlocked || playbackSnapshot.atStart}
+          onClick={() => { stopPlayback(); const next = jumpCamPlayback(playbackState, 'start'); progressRef.current = next.currentIndex; onOptions({ progress: next.currentIndex }); }}>|&lt;</Button>
+        <Button type="button" variant="outline" size="xs" data-cam-step-prev="true" aria-label={t('cam.playback.prevStep')} disabled={playbackBlocked || playbackSnapshot.atStart}
+          onClick={() => { stopPlayback(); const next = stepCamPlayback(playbackState, -1); progressRef.current = next.currentIndex; onOptions({ progress: next.currentIndex }); }}>-1</Button>
+        <Button type="button" variant={playbackSnapshot.playing ? 'default' : 'outline'} size="xs" data-cam-play-toggle="true" aria-pressed={playbackSnapshot.playing} disabled={playbackBlocked}
           onClick={() => {
-            if (!playbackSnapshot.playing && playbackSnapshot.atEnd) {
+            if (playbackSnapshot.playing) {
+              stopPlayback();
+              return;
+            }
+            if (playbackSnapshot.atEnd) {
               const reset = jumpCamPlayback(playbackState, 'start');
               progressRef.current = reset.currentIndex;
               onOptions({ progress: reset.currentIndex });
             }
-            setPlaying(p => !p);
+            playingRef.current = true;
+            setPlaying(true);
           }}>{playbackSnapshot.playing ? t('cam.playback.pause') : t('cam.playback.play')}</Button>
-        <Button type="button" variant="outline" size="xs" data-cam-step-next="true" aria-label={t('cam.playback.nextStep')} disabled={!count || !!reason || playbackSnapshot.atEnd}
-          onClick={() => { const next = stepCamPlayback(playbackState, 1); setPlaying(next.playing); onOptions({ progress: next.currentIndex }); }}>+1</Button>
+        <Button type="button" variant="outline" size="xs" data-cam-step-next="true" aria-label={t('cam.playback.nextStep')} disabled={playbackBlocked || playbackSnapshot.atEnd}
+          onClick={() => { stopPlayback(); const next = stepCamPlayback(playbackState, 1); progressRef.current = next.currentIndex; onOptions({ progress: next.currentIndex }); }}>+1</Button>
         <label className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground ml-1">
           <span className="shrink-0 whitespace-nowrap">{t('cam.playback.speed')}</span>
-          <NativeSelect aria-label={t('cam.playback.speed')} value={speed} disabled={!count || !!reason}
+          <NativeSelect aria-label={t('cam.playback.speed')} value={speed} disabled={playbackBlocked}
             onChange={e => setSpeed(Number(e.target.value) as CamPlaybackSpeed)}>
             {CAM_PLAYBACK_SPEEDS.map(s => <option key={s} value={s}>{s}×</option>)}
           </NativeSelect>
         </label>
         <label className="flex items-center gap-1 text-[11px] text-muted-foreground ml-1 cursor-pointer select-none">
-          <input type="checkbox" className="size-3 cursor-pointer" checked={loop} disabled={!count || !!reason}
+          <input type="checkbox" className="size-3 cursor-pointer" checked={loop} disabled={playbackBlocked}
             onChange={e => setLoop(e.target.checked)} />
           <span>{t('cam.playback.loop')}</span>
         </label>
       </div>
+      {!reason && pkg && !hasValidStock && (
+        <div
+          className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11.5px] leading-snug text-foreground"
+          data-cam-playback-blocked="no-stock"
+        >
+          {t('cam.playback.blockedNoStock')}
+        </div>
+      )}
+      {d && hasValidStock && (
+        <div
+          className="flex flex-col gap-1 rounded border border-border/70 bg-background/50 px-2 py-1.5 text-[11.5px]"
+          data-cam-removal-metrics="true"
+          data-cam-removed-mm3={removedVolume.toFixed(1)}
+          data-cam-remaining-pct={remainingPct.toFixed(1)}
+        >
+          <span className="font-mono text-[11px] text-foreground">
+            {t('cam.removal.liveMetrics', {
+              vol: removedVolume.toFixed(1),
+              cutPct: cutPct.toFixed(1),
+              remPct: remainingPct.toFixed(1),
+            })}
+          </span>
+          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-amber-500/35" aria-hidden="true">
+            <div
+              className="h-full bg-cyan-400 transition-[width] duration-75"
+              style={{ width: `${cutPct.toFixed(2)}%` }}
+            />
+          </div>
+        </div>
+      )}
     </div>
     <label className="flex items-center gap-1.5 text-[12px]">{t('cam.grid')} <input aria-label="CNC grid pitch (mm)" type="number" min="0.05" step="0.1" value={options.cellPitch} style={{ width: 64 }}
       onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n) && n > 0) onOptions({ cellPitch: n }); }} /> mm</label>
@@ -284,7 +366,7 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
       </div>
     )}
     {/* (G12c: compact — the colours as chips; the tool, the removal's terms and the limits behind Details.) */}
-    <div className="legend-chips"><span className="legend-chip"><i style={{ background: '#e0a030' }} />{t('cam.legend.stockLeft')}</span><span className="legend-chip"><i style={{ background: '#f02120' }} />{t('cam.legend.overcut')}</span><span className="legend-chip"><i style={{ background: '#9aa0a8' }} />{t('cam.legend.part')}</span></div>
+    <div className="legend-chips"><span className="legend-chip"><i style={{ background: '#e0a030' }} />{t('cam.legend.stockLeft')}</span><span className="legend-chip"><i style={{ background: '#22c7e0' }} />{t('cam.legend.machined')}</span><span className="legend-chip"><i style={{ background: '#f02120' }} />{t('cam.legend.overcut')}</span><span className="legend-chip"><i style={{ background: '#9aa0a8' }} />{t('cam.legend.part')}</span></div>
     <details className="panel-details"><summary>{t('cam.details')}</summary>
     {pkg && <div>Tool {pkg.tool.kind} Ø{+pkg.tool.diameter.toFixed(3)} · corner {+pkg.tool.cornerRadius.toFixed(3)} · flute {+pkg.tool.fluteLength.toFixed(3)} · shank Ø{+pkg.tool.shankDiameter.toFixed(3)} ({pkg.tool.basis.shape === 'given' ? 'given' : 'estimated'}; shank shown as one diameter, estimated; no holder)</div>}
     {d && <div>Removed {d.removal.removedVolume.toFixed(1)} mm³ (grid estimate) · grid {d.removal.nx} × {d.removal.ny} at {mm(d.removal.cellPitch)} · samples every {mm(d.removal.sampleSpacing)} · ±{mm(d.removal.lateralUncertainty)} across

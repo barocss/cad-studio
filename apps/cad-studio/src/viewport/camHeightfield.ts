@@ -250,18 +250,37 @@ export class CamHeightfield {
     return this.inside[at] ? Math.max(this.z0, heights[at]) : this.z0;
   }
 
+  private isInsideCell(x: number, y: number): boolean {
+    if (x < 0 || y < 0 || x >= this.nx || y >= this.ny) return false;
+    return this.inside[y * this.nx + x] === 1;
+  }
+
   /** Tops and bottoms per cell; walls only where a cell stands above its neighbour (or the footprint's edge). */
   private mesh(heights: Float64Array, buriedCells = 0): CamRemoval {
-    const out = new MeshOut(), over = new MeshOut(), z0 = this.z0;
-    let removedMM3 = 0, overcutMM3 = 0, overcutCells = 0;
+    const out = new MeshOut(), mach = new MeshOut(), over = new MeshOut(), rim: number[] = [], z0 = this.z0, z1 = this.z1;
+    const CUT_EPS = 1e-4;
+    let removedMM3 = 0, totalStockMM3 = 0, overcutMM3 = 0, overcutCells = 0;
+    const emitWall = (ax: number, ay: number, bx: number, by: number, base: number, top: number, neighbourInside: boolean) => {
+      out.quadWall(ax, ay, bx, by, base, top);
+      if (neighbourInside && z1 - base > CUT_EPS) {
+        mach.quadWall(ax, ay, bx, by, base, top);
+        if (top - base > CUT_EPS) {
+          rim.push(ax, ay, top, bx, by, top);
+          if (base > z0 + CUT_EPS) rim.push(ax, ay, base, bx, by, base);
+        }
+      }
+    };
     for (let y = 0; y < this.ny; y++) for (let x = 0; x < this.nx; x++) {
       const at = y * this.nx + x;
       if (!this.inside[at]) continue;
       const top = Math.max(z0, heights[at]), part = this.partTop[at];
-      removedMM3 += this.area[at] * (this.z1 - top);
+      const cellDepth = z1 - z0;
+      if (cellDepth > 0) totalStockMM3 += this.area[at] * cellDepth;
+      removedMM3 += this.area[at] * (z1 - top);
+      const isCut = z1 - top > CUT_EPS;
       // (Cut below the part's surface: the tool entered the part. Its top is drawn red, not with the stock left.)
       const gouged = part - top > CAM_OVERCUT_TOLERANCE_MM;
-      if (gouged) { overcutMM3 += this.area[at] * (Math.min(part, this.z1) - top); overcutCells++; }
+      if (gouged) { overcutMM3 += this.area[at] * (Math.min(part, z1) - top); overcutCells++; }
       const a = this.x0 + x * this.dx, b = this.y0 + y * this.dy, c = a + this.dx, d = b + this.dy, polygon = this.clipped.get(at);
       const topOut = gouged ? over : out;
       if (top <= z0) {
@@ -271,27 +290,37 @@ export class CamHeightfield {
       }
       if (!polygon) {
         topOut.tri(a, b, top, c, b, top, c, d, top, 0, 0, 1); topOut.tri(a, b, top, c, d, top, a, d, top, 0, 0, 1);
+        if (isCut && !gouged) { mach.tri(a, b, top, c, b, top, c, d, top, 0, 0, 1); mach.tri(a, b, top, c, d, top, a, d, top, 0, 0, 1); }
         out.tri(a, b, z0, c, d, z0, c, b, z0, 0, 0, -1); out.tri(a, b, z0, a, d, z0, c, d, z0, 0, 0, -1);
         const south = this.topOf(heights, x, y - 1), east = this.topOf(heights, x + 1, y), north = this.topOf(heights, x, y + 1), west = this.topOf(heights, x - 1, y);
-        if (top > south) out.quadWall(a, b, c, b, south, top);
-        if (top > east) out.quadWall(c, b, c, d, east, top);
-        if (top > north) out.quadWall(c, d, a, d, north, top);
-        if (top > west) out.quadWall(a, d, a, b, west, top);
+        if (top > south) emitWall(a, b, c, b, south, top, this.isInsideCell(x, y - 1));
+        if (top > east) emitWall(c, b, c, d, east, top, this.isInsideCell(x + 1, y));
+        if (top > north) emitWall(c, d, a, d, north, top, this.isInsideCell(x, y + 1));
+        if (top > west) emitWall(a, d, a, b, west, top, this.isInsideCell(x - 1, y));
         continue;
       }
       for (let k = 1; k + 1 < polygon.length; k++) {
         const p = polygon[0], q = polygon[k], r = polygon[k + 1];
         topOut.tri(p[0], p[1], top, q[0], q[1], top, r[0], r[1], top, 0, 0, 1);
+        if (isCut && !gouged) mach.tri(p[0], p[1], top, q[0], q[1], top, r[0], r[1], top, 0, 0, 1);
         out.tri(p[0], p[1], z0, r[0], r[1], z0, q[0], q[1], z0, 0, 0, -1);
       }
       for (let k = 0; k < polygon.length; k++) {
         const p = polygon[k], q = polygon[(k + 1) % polygon.length];
         // (An edge on the cell's own side meets that neighbour; a chord of the footprint meets nothing.)
-        const base = Math.abs(p[1] - b) <= EPS && Math.abs(q[1] - b) <= EPS ? this.topOf(heights, x, y - 1)
-          : Math.abs(p[0] - c) <= EPS && Math.abs(q[0] - c) <= EPS ? this.topOf(heights, x + 1, y)
-          : Math.abs(p[1] - d) <= EPS && Math.abs(q[1] - d) <= EPS ? this.topOf(heights, x, y + 1)
-          : Math.abs(p[0] - a) <= EPS && Math.abs(q[0] - a) <= EPS ? this.topOf(heights, x - 1, y) : z0;
-        if (top > base) out.quadWall(p[0], p[1], q[0], q[1], base, top);
+        const onSouth = Math.abs(p[1] - b) <= EPS && Math.abs(q[1] - b) <= EPS;
+        const onEast = !onSouth && Math.abs(p[0] - c) <= EPS && Math.abs(q[0] - c) <= EPS;
+        const onNorth = !onSouth && !onEast && Math.abs(p[1] - d) <= EPS && Math.abs(q[1] - d) <= EPS;
+        const onWest = !onSouth && !onEast && !onNorth && Math.abs(p[0] - a) <= EPS && Math.abs(q[0] - a) <= EPS;
+        const base = onSouth ? this.topOf(heights, x, y - 1)
+          : onEast ? this.topOf(heights, x + 1, y)
+          : onNorth ? this.topOf(heights, x, y + 1)
+          : onWest ? this.topOf(heights, x - 1, y) : z0;
+        const neighbourIn = onSouth ? this.isInsideCell(x, y - 1)
+          : onEast ? this.isInsideCell(x + 1, y)
+          : onNorth ? this.isInsideCell(x, y + 1)
+          : onWest ? this.isInsideCell(x - 1, y) : false;
+        if (top > base) emitWall(p[0], p[1], q[0], q[1], base, top, neighbourIn);
       }
     }
     // (How far inside the exact swept edge material may be left: a cell stays when its centre is more than r − h from
@@ -299,6 +328,9 @@ export class CamHeightfield {
     // half their spacing of the path. Hence 2h + s/2 — the full diagonal, not half of it.)
     return {
       geometry: { positions: Float32Array.from(out.positions), normals: Float32Array.from(out.normals) },
+      machined: { positions: Float32Array.from(mach.positions), normals: Float32Array.from(mach.normals) },
+      cutRim: Float32Array.from(rim),
+      totalStockVolume: totalStockMM3,
       overcut: { positions: Float32Array.from(over.positions), normals: Float32Array.from(over.normals) }, overcutVolume: overcutMM3, overcutCells,
       cellPitch: this.pitch, sampleSpacing: this.spacing, nx: this.nx, ny: this.ny, removedVolume: removedMM3, lateralUncertainty: 2 * this.halfDiagonal + this.spacing / 2,
       ...(buriedCells > 0

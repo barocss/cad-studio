@@ -4,6 +4,12 @@ export interface CamGeometry { positions: Float32Array; normals?: Float32Array; 
 export interface CamRemoval {
   /** Setup-frame display mesh; never native Model geometry. */
   geometry: CamGeometry;
+  /** Lowered cut floors and machined step walls highlighted distinctly from uncut stock (#1072). */
+  machined?: CamGeometry;
+  /** Setup-frame line segments tracing active cut boundary rims between cut and uncut stock (#1072). */
+  cutRim?: Float32Array;
+  /** Pristine stock volume (mm³) in the heightfield footprint for live removal ratio readouts (#1072). */
+  totalStockVolume?: number;
   /** Cells cut below the part's surface (the tool entered the part): their tops, and the volume taken from the part. */
   overcut: CamGeometry; overcutVolume: number; overcutCells: number;
   cellPitch: number; sampleSpacing: number; nx: number; ny: number;

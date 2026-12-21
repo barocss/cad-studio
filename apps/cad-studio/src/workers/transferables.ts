@@ -88,6 +88,10 @@ export function collectCamRemovalTransferables(removal: CamRemoval): Transferabl
   addTransferable(removal.geometry.positions, out);
   addTransferable(removal.geometry.normals, out);
   addTransferable(removal.geometry.indices, out);
+  addTransferable(removal.machined?.positions, out);
+  addTransferable(removal.machined?.normals, out);
+  addTransferable(removal.machined?.indices, out);
+  addTransferable(removal.cutRim, out);
   addTransferable(removal.overcut.positions, out);
   addTransferable(removal.overcut.normals, out);
   addTransferable(removal.overcut.indices, out);

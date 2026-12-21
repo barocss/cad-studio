@@ -29,6 +29,7 @@ import {
   selectionFilterForCommandId,
 } from '../fluentTopologySelectors';
 import { StudioNoticeStack } from '../../ui/StudioNoticeStack';
+import { convertMeshBodyToEditableBrepDoc, isMeshFacetedBody } from '../../ui/meshToBrepFlowModel';
 import { PluginReadOnlyBanner } from '../../ui/PluginReadOnlyBanner';
 const Timeline = lazy(() => import('../../ui/Timeline').then(m => ({ default: m.Timeline })));
 import { ViewDisplayControls } from '../../ui/ViewDisplayControls';
@@ -1658,6 +1659,8 @@ export function StudioStageOverlays({
               setMarker,
               deleteNode,
               removeHistory,
+              commit,
+              onNotify: notice => setToast({ title: notice.title, hint: notice.hint ?? '', detail: '' }),
               inspectDependencies: index => setDependencyNode(index),
             }}
           />
@@ -2030,6 +2033,30 @@ export function StudioStageOverlays({
         discardRecovery={recoveryActions.discard}
         dismissNotice={workerFailure ? undefined : () => setToast(null)}
         onConvertMeshToCad={() => {
+          const meshBodies = c.bodies.filter(b => isMeshFacetedBody(doc, b));
+          if (meshBodies.length === 1) {
+            const outcome = convertMeshBodyToEditableBrepDoc(doc, meshBodies[0]);
+            if (!outcome.ok) {
+              setToast({
+                title: studioT(studioLocale, 'meshFlow.sectionTitle'),
+                hint: studioT(studioLocale, outcome.failureReasonKey, outcome.failureVars),
+                detail: outcome.detail ?? '',
+              });
+              return;
+            }
+            if (commit(outcome.doc)) {
+              setSelection({ faces: [], edges: [], bodies: [outcome.convertedBodyIndex] });
+              setToast({
+                title: studioT(studioLocale, 'meshFlow.convertedTitle'),
+                hint: studioT(studioLocale, 'meshFlow.convertedHint', {
+                  analytic: outcome.assessment.analyticFaces,
+                  error: String(Math.round(outcome.assessment.maxFittingErrorMm * 1000) / 1000),
+                }),
+                detail: '',
+              });
+            }
+            return;
+          }
           const convertCmd = commands.find(cmd => cmd.id === 'convert-mesh-to-cad');
           if (convertCmd) start(convertCmd);
         }}
