@@ -1973,9 +1973,9 @@ export function StudioStageOverlays({
           <ModelessQuickDrawBar
             faceLabel={c.quickDraw.session.faceLabel}
             activeTool={
-              sketch.tool === 'circle' || sketch.tool === 'polygon' || sketch.tool === 'arc' || sketch.tool === 'carc'
+              sketch.tool === 'rectangle' || sketch.tool === 'circle' || sketch.tool === 'polygon' || sketch.tool === 'arc' || sketch.tool === 'carc'
                 ? sketch.tool
-                : 'rectangle'
+                : null
             }
             hasClosedProfile={c.quickDraw.hasClosedProfile}
             regionCount={c.quickDraw.regionCount}

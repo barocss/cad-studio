@@ -3,6 +3,7 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { EngineClient } from '../engine/client';
 import { useAlignHistoryPreview } from './useAlignHistoryPreview';
+import { useNodeEditorHistoryPreview } from './useNodeEditorHistoryPreview';
 import { useOppositeFlangeRadiusPreview } from './useOppositeFlangeRadiusPreview';
 
 type HistoryPreviewOwner = { doc: StudioDoc; evaluated: StudioDoc; workerSession: number; open: object };
@@ -31,11 +32,13 @@ export function useStudioHistoryPreviews({ model, worker: { engine, revision }, 
   [currentDoc, currentEvaluated, currentWorker, open, marker, variant]);
 
   const historyAlign = useAlignHistoryPreview({ doc, index, workerSession, enabled }, evaluateAlign);
+  const nodeEditorPreview = useNodeEditorHistoryPreview({ doc, index, workerSession, enabled }, evaluateAlign);
   const oppositeRadiusPreview = useOppositeFlangeRadiusPreview({ doc, evaluated, index, workerSession, open: open.current, enabled },
     nextRevision, readFlangeRefs, checkFlange, ownsFlangePreview);
   const alignPreviewBodies = historyAlign.result?.kind === 'ready' ? historyAlign.result.bodies : null;
   const flangeBodies = oppositeRadiusPreview.result?.result.kind === 'ready' ? oppositeRadiusPreview.result.result.bodies : null;
+  const nodeEditorPreviewBodies = nodeEditorPreview.result?.kind === 'ready' ? nodeEditorPreview.result.bodies : null;
 
-  return { historyAlign, oppositeRadiusPreview, alignPreviewBodies,
-    historyPreviewBodies: heldBodies ?? alignPreviewBodies ?? flangeBodies };
+  return { historyAlign, nodeEditorPreview, oppositeRadiusPreview, alignPreviewBodies,
+    historyPreviewBodies: heldBodies ?? alignPreviewBodies ?? flangeBodies ?? nodeEditorPreviewBodies };
 }

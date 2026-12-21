@@ -17,6 +17,7 @@ import {
   type OpenPathSweepSectionPatch,
 } from '../../sketch/openPathSweepBridge';
 import { getSketchShapes } from '../../sketch/sketch2dTransform';
+import { patchCommandFromConstructionPlane, type ConstructionPlaneVisual } from '../../viewport/constructionPlanes';
 import { prepareSketchLaunch } from '../../sketch/sketchLaunch';
 import type { CadOperationProgress } from '@barocss/cad';
 import { resolveOccurrence } from '@barocss/cad-model/assembly';
@@ -2334,6 +2335,33 @@ export function useStudioSessionController() {
     setPreviewBodies(null);
     if (autoLookAtSketchRef.current) viewport.current?.frameSketch(...launch.bounds, launch.sketch.plane);
   }, [discardFeatureDraft, setSketch, setPreviewBodies, setToast]);
+  const pickConstructionPlane = useCallback((plane: ConstructionPlaneVisual): boolean => {
+    if (pendingSketchPlanePick) {
+      confirmSketchConstructionPlanePick(plane.index);
+      return true;
+    }
+    const current = activeStore.get();
+    if (current && (current.cmd.id === 'split' || current.cmd.id === 'mirror')) {
+      const patched = patchCommandFromConstructionPlane(current.cmd.id, current.values, plane);
+      if (patched) {
+        setToast(notice => notice?.inputPick === current.cmd ? null : notice);
+        setActive({ ...current, values: patched, preview: 'busy', error: undefined });
+        return true;
+      }
+      return false;
+    }
+    if (current || sketch || drawing || rendering) return false;
+    setSelection(emptySel);
+    setEditNode(plane.index);
+    return true;
+  }, [activeStore, confirmSketchConstructionPlanePick, drawing, pendingSketchPlanePick, rendering, setActive, setEditNode, setSelection, setToast, sketch]);
+
+  const doubleClickConstructionPlane = useCallback((plane: ConstructionPlaneVisual) => {
+    if (sketch || drawing || rendering) return;
+    setSelection(emptySel);
+    setEditNode(plane.index);
+  }, [drawing, rendering, setEditNode, setSelection, sketch]);
+
   const cancelSketchPlanePick = useCallback(() => {
     pendingAfterSketchCommandRef.current = null;
     setPendingSketchPlanePick(false);
@@ -2781,7 +2809,7 @@ export function useStudioSessionController() {
     && !variants.showing && !active && !sketch && !section && !ghost && !compareOverlay && !rendering && !drawing
     && !measure && !routePanelOpen && !inPlace && !cageEd.session && !skel.session && !assembly.draft && !exploded && !bodyDrag
     && previewMode === 'none';
-  const { historyAlign, oppositeRadiusPreview, historyPreviewBodies, alignPreviewBodies } = useStudioHistoryPreviews({
+  const { historyAlign, nodeEditorPreview, oppositeRadiusPreview, historyPreviewBodies, alignPreviewBodies } = useStudioHistoryPreviews({
     model: { doc, evaluated, index: editNode, workerSession }, worker: { engine, revision },
     live: { doc: docNow, evaluated: evaluatedRef, workerSession: workerSessionNow, open: openIntent, marker: markerNow, variant: shownVariant },
     enabled: historyPreviewEnabled, heldBodies: heldDraftFace.view?.kind === 'ready' ? heldDraftFace.view.bodies : null,
@@ -3213,6 +3241,16 @@ export function useStudioSessionController() {
       if (!tool) return false;
       event.preventDefault();
       return startQuickDrawOnFace(tool);
+    } : undefined,
+    quickDraw: quickDrawSession ? {
+      active: true,
+      hasClosedProfile: quickDrawHasClosedProfile,
+      cancel: cancelQuickDraw,
+      commitDefaultSolid: () => commitQuickDrawSolid({
+        kind: 'extrude',
+        op: sketchNowRef.current?.base ? 'join' : 'new',
+        height: quickDrawSession.heightMm,
+      }),
     } : undefined,
     placeOnFaceKey: event => placeOnFaceKeyRef.current?.(event) ?? false,
     hiddenUnderCursor: {
@@ -6072,7 +6110,7 @@ export function useStudioSessionController() {
     edgeInspection, vertexExtrude, matchBoxDimensions,
     commandDoc, ctx, discardFeatureDraft, retargetActiveSweep, replaceRevolveAxis, startRevolveAxisReplacement, editPivotFace,
     insetSource, insetRelink, insetReview, midpointSketch, midpointReview, cancelNativeReview,
-    historyAlign, oppositeRadiusPreview, readAlignHistoryTargets,
+    historyAlign, nodeEditorPreview, oppositeRadiusPreview, readAlignHistoryTargets,
     heldDraftFace, shellFaceEditor, shellFaceReplacement, finishEdgeEditor, edgeReplacement,
     tnpReview: {
       items: tnpReviewState.items,
@@ -6116,6 +6154,7 @@ export function useStudioSessionController() {
     sectionExclusionControls, sectionVertex,
     viewportSelection, modelSelection, regions, threads, profiles,
     pendingSketchPlanePick, confirmSketchPlanePick, confirmSketchConstructionPlanePick, cancelSketchPlanePick, swapCombineBodies,
+    pickConstructionPlane, doubleClickConstructionPlane,
     modelDims, editingModelDim, openModelDim, commitModelDim, cancelModelDim,
     gizmo, handles, dragTransforms,
     meshAssembly, viewportInstances, viewportPlacements, distanceMatePreview, placedPreviewEnabled,

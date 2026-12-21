@@ -1,4 +1,5 @@
 import { captureScalarHandleDrag, historyFilletPendingPress, scalarHandleDragValue, type ScalarHandleDrag } from './scalarHandleDrag';
+import { hitTestConstructionPlanes, type ConstructionPlaneVisual } from './constructionPlanes';
 import { beginWorldAngleDrag, ownsWorldAngleDrag, turnPlaneRadial, turnPlaneStep, worldAngleDragValue, type WorldAngleDrag } from './localTurnDrag';
 import { wheelZoomFactor } from './wheelZoomPreference';
 import { DEFAULT_NAVIGATION_PREFERENCES, resolvePointerNavigationAction, type NavigationPreferences } from './navigationPreferences';
@@ -182,6 +183,9 @@ export interface ViewportPointerProps {
   onDoubleClickInstance?(id: string, bodyIndex?: number): void;
   onPickBody?(body: number): void;
   onDoubleClickFace?(face: FaceRef): void;
+  constructionPlanes?: readonly ConstructionPlaneVisual[];
+  onPickConstructionPlane?(plane: ConstructionPlaneVisual, additive: boolean): boolean;
+  onDoubleClickConstructionPlane?(plane: ConstructionPlaneVisual): void;
   onPickChain?(body: number, edge: number): void;
   onPick(hit: { face: FaceRef | null; edge: EdgeRef | null; edgeMesh?: BodyResult['mesh']; faceMesh?: BodyResult['mesh']; point: Vec3 | null; endpointHint?: Vec3; direct?: string; instance?: string; instanceFace?: FaceRef; instanceCap?: { body: number }; vertex?: { body: number; at: Vec3 } }, additive: boolean): void;
   /** `fresh`: a new shape starts (the current one, if closed, is kept beside it). */
@@ -3011,6 +3015,14 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       return d(a) <= d(b) ? a : b;
     };
     const additivePick = e.shiftKey || !!shiftPick || !!d.shiftDown;
+    // #1172: Construction planes take hit priority over behind solids so clicking a visible
+    // construction plane selects/targets it directly instead of punching through to a solid face.
+    if (!propsRef.current.sketch && propsRef.current.constructionPlanes?.length && propsRef.current.onPickConstructionPlane) {
+      const hitPlane = hitTestConstructionPlanes(propsRef.current.constructionPlanes, camera.current, w, h, x, y);
+      if (hitPlane && propsRef.current.onPickConstructionPlane(hitPlane, additivePick)) {
+        return;
+      }
+    }
     syncDirect(r);
     const direct = r.pickDirect?.(x, y, camera.current) ?? null;
     if (direct) {
@@ -3276,7 +3288,14 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       if (hit) p.onPickCage?.(hit, e.shiftKey, e.altKey ? 'ring' : 'loop');
       return;
     }
-    const { x, y } = local(e);
+    const { x, y, w, h } = local(e);
+    if (p.constructionPlanes?.length && p.onDoubleClickConstructionPlane) {
+      const hitPlane = hitTestConstructionPlanes(p.constructionPlanes, camera.current, w, h, x, y);
+      if (hitPlane) {
+        p.onDoubleClickConstructionPlane(hitPlane);
+        return;
+      }
+    }
     const instance = r.pickInstanceFace?.(x, y, camera.current) ?? null;
     if (instance && p.onDoubleClickInstance) {
       p.onDoubleClickInstance(instance.id, instance.body);

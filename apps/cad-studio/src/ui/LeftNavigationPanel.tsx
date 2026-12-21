@@ -128,6 +128,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
       style={{ width: LEFT_RAIL_WIDTH }}
       aria-label="Workbench modes"
       data-workbench-rail="true"
+      data-workspace-mode={workbenchRail.activeWorkspace}
     >
       <div className="workbench-rail-modes">
         {RAIL_ITEMS.map(item => {
@@ -143,6 +144,11 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
               aria-pressed={active}
               data-rail-mode={item.id}
               data-rail-active={active ? 'true' : undefined}
+              data-workspace-btn={
+                item.id === 'Design' || item.id === 'Assemble' || item.id === 'Draw' || item.id === 'Render'
+                  ? item.id
+                  : undefined
+              }
               data-tip={label}
               data-tip-desc={tip !== label ? tip : undefined}
               onPointerDown={workbenchRail.rememberFocus}

@@ -7,6 +7,8 @@ import {
   type EvaluatedConstructionPlane,
   type Vec3,
 } from '@barocss/cad-model/engine';
+import { insideRing } from '@barocss/cad-model/engine/geom2';
+import type { Values } from '@barocss/cad-model/app';
 import type { Active } from '../app/commandState';
 import type { OrbitCamera } from './camera';
 import { projectOverlaySegment } from './curvatureCombSegments';
@@ -149,17 +151,130 @@ const addScaled = (o: Vec3, u: Vec3, a: number, v?: Vec3, b = 0): Vec3 => [
   o[2] + u[2] * a + (v ? v[2] * b : 0),
 ];
 
+/**
+ * Hit-tests visible (non-preview) construction planes in screen space (#1172).
+ * Checks both the projected 3D plane quad and its label box, returning the plane closest
+ * to the camera so clicking a construction plane never punches through to a solid behind it.
+ */
+export function hitTestConstructionPlanes(
+  planes: readonly ConstructionPlaneVisual[],
+  cam: OrbitCamera,
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+): ConstructionPlaneVisual | null {
+  if (!planes.length || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const proj = (p: Vec3): [number, number] | null =>
+    projectOverlaySegment(cam, p, p, w, h)?.[0] ?? null;
+  const eye = cam.eye();
+  let best: { plane: ConstructionPlaneVisual; distSq: number } | null = null;
+
+  for (const plane of planes) {
+    if (plane.preview) continue;
+    const s = plane.halfSize;
+    const c0 = addScaled(plane.origin, plane.xAxis, -s, plane.yAxis, -s);
+    const c1 = addScaled(plane.origin, plane.xAxis, s, plane.yAxis, -s);
+    const c2 = addScaled(plane.origin, plane.xAxis, s, plane.yAxis, s);
+    const c3 = addScaled(plane.origin, plane.xAxis, -s, plane.yAxis, s);
+    const quad = [c0, c1, c2, c3].map(proj);
+    const validCorners = quad.filter((pt): pt is [number, number] => pt !== null);
+
+    let hit = false;
+    if (quad.every((pt): pt is [number, number] => pt !== null)) {
+      hit = insideRing([x, y], quad);
+    }
+    if (!hit) {
+      const o2 = proj(plane.origin);
+      const labelAnchor = validCorners.length
+        ? validCorners.reduce((top, pt) => (pt[1] < top[1] ? pt : top))
+        : o2;
+      if (labelAnchor) {
+        const alignRight = labelAnchor[0] > w - 180;
+        const labelW = Math.max(44, plane.label.length * 6.8 + 10);
+        const lx = alignRight ? labelAnchor[0] - 6 - labelW : labelAnchor[0] + 6;
+        const ly = Math.max(16, labelAnchor[1] - 4);
+        if (x >= lx - 4 && x <= lx + labelW + 4 && y >= ly - 14 && y <= ly + 5) {
+          hit = true;
+        }
+      }
+    }
+    if (!hit) continue;
+
+    const dx = plane.origin[0] - eye[0];
+    const dy = plane.origin[1] - eye[1];
+    const dz = plane.origin[2] - eye[2];
+    const distSq = dx * dx + dy * dy + dz * dz;
+    if (!best || distSq < best.distSq) {
+      best = { plane, distSq };
+    }
+  }
+  return best?.plane ?? null;
+}
+
+/**
+ * Converts a clicked Construction Plane into command reference values for `split` or `mirror` (#1172).
+ * Returns `null` when the command does not accept a construction plane or (for `mirror`) when oblique.
+ */
+export function patchCommandFromConstructionPlane(
+  cmdId: string,
+  values: Values,
+  plane: Pick<ConstructionPlaneVisual, 'origin' | 'normal' | 'label'>,
+): Values | null {
+  const [nx, ny, nz] = plane.normal;
+  const len = Math.hypot(nx, ny, nz);
+  if (!Number.isFinite(len) || len <= 1e-6) return null;
+  const ux = nx / len;
+  const uy = ny / len;
+  const uz = nz / len;
+  const round3 = (v: number) => Math.round(v * 1000) / 1000 || 0;
+  const axisMatch: 'x' | 'y' | 'z' | null =
+    Math.abs(ux) > 0.999 ? 'x' : Math.abs(uy) > 0.999 ? 'y' : Math.abs(uz) > 0.999 ? 'z' : null;
+
+  if (cmdId === 'split') {
+    if (axisMatch) {
+      const k = axisMatch === 'x' ? 0 : axisMatch === 'y' ? 1 : 2;
+      return { ...values, axis: axisMatch, at: round3(plane.origin[k]), planeFace: plane.label };
+    }
+    const at = round3(ux * plane.origin[0] + uy * plane.origin[1] + uz * plane.origin[2]);
+    return {
+      ...values,
+      axis: 'n',
+      nx: Math.round(ux * 1e6) / 1e6 || 0,
+      ny: Math.round(uy * 1e6) / 1e6 || 0,
+      nz: Math.round(uz * 1e6) / 1e6 || 0,
+      at,
+      planeFace: plane.label,
+    };
+  }
+  if (cmdId === 'mirror') {
+    if (!axisMatch) return null;
+    const k = axisMatch === 'x' ? 0 : axisMatch === 'y' ? 1 : 2;
+    const mirrorPlane = axisMatch === 'x' ? 'yz' : axisMatch === 'y' ? 'xz' : 'xy';
+    return {
+      ...values,
+      plane: mirrorPlane,
+      at: round3(plane.origin[k]),
+      planeFace: plane.label,
+      pickPlane: '',
+    };
+  }
+  return null;
+}
+
 /** Render construction planes, RMF triads, and inline path curves in the SVG viewport overlay. */
 export function ConstructionPlanesOverlay({
   planes,
   cam,
   w,
   h,
+  hoveredId,
 }: {
   planes: readonly ConstructionPlaneVisual[];
   cam: OrbitCamera;
   w: number;
   h: number;
+  hoveredId?: string | null;
 }) {
   if (!planes.length) return null;
   const proj = (p: Vec3): [number, number] | null =>
@@ -186,8 +301,9 @@ export function ConstructionPlanesOverlay({
         const yPos = proj(addScaled(plane.origin, plane.yAxis, s));
 
         const baseColor = KIND_COLORS[plane.kind] ?? '#38bdf8';
-        const stroke = plane.preview ? '#f59e0b' : plane.selected ? '#fbbf24' : baseColor;
-        const fillOpacity = plane.preview ? 0.24 : plane.selected ? 0.22 : 0.14;
+        const isHovered = !plane.preview && hoveredId === plane.id;
+        const stroke = plane.preview ? '#f59e0b' : plane.selected ? '#fbbf24' : isHovered ? '#fde68a' : baseColor;
+        const fillOpacity = plane.preview ? 0.24 : plane.selected ? 0.22 : isHovered ? 0.24 : 0.14;
         const axisNeg = plane.axisLine ? proj(addScaled(plane.axisLine.origin, plane.axisLine.direction, -Math.max(30, s * 1.6))) : null;
         const axisPos = plane.axisLine ? proj(addScaled(plane.axisLine.origin, plane.axisLine.direction, Math.max(30, s * 1.6))) : null;
         const contact2 = plane.contactPoint ? proj(plane.contactPoint) : null;
@@ -218,6 +334,8 @@ export function ConstructionPlanesOverlay({
             data-construction-plane={plane.id}
             data-construction-kind={plane.kind}
             data-preview={plane.preview ? 'true' : undefined}
+            data-interactive={!plane.preview ? 'true' : undefined}
+            data-hovered={isHovered ? 'true' : undefined}
           >
             {axisNeg && axisPos && (
               <line

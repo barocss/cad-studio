@@ -147,9 +147,9 @@ test('StudioTopBar renders 5 workspaces and contextual Sketch focus banner insid
     },
   });
 
-  for (const ws of ['Design', 'Assemble', 'Draw', 'Manufacture', 'Simulate', 'Render']) {
-    assert.match(designHtml, new RegExp(`data-workspace-btn="${ws}"`));
-  }
+  // Wave 27: Workspace switching lives in a single place (the left 52px Workbench Rail), not duplicated in TopBar.
+  assert.doesNotMatch(designHtml, /data-workspace-mode=/);
+  assert.doesNotMatch(designHtml, /data-workspace-btn=/);
   assert.doesNotMatch(designHtml, /data-sketch-focus/);
   assert.match(designHtml, /aria-label="Quick-Fit Configure"/);
 
