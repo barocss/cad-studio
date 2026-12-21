@@ -166,13 +166,13 @@ describe('5-Layer StudioInputArbitrator & data-focus-scope isolation', () => {
       assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('d', target, { metaKey: true }), ctx).action, 'block-native');
     }
 
-    // Issue #154: Non-text model-tree row items/buttons allow Delete & Backspace for `model.deleteSelection`,
-    // while Arrow navigation and Cmd+D stay isolated inside the tree.
+    // Issue #154 & #638: Non-text model-tree row items/buttons allow Delete/Backspace (`model.deleteSelection`)
+    // and Mod+D / Mod+C / Mod+V (`model.duplicate` / clipboard), while Arrow navigation stays isolated inside the tree.
     for (const target of [treeRow, treeRowButton]) {
       assert.deepEqual(arbitrateStudioKeyEvent(makeKeyEvent('Delete', target), ctx), { action: 'dispatch-viewport', scope: 'model-tree' });
       assert.deepEqual(arbitrateStudioKeyEvent(makeKeyEvent('Backspace', target), ctx), { action: 'dispatch-viewport', scope: 'model-tree' });
       assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('ArrowDown', target), ctx).action, 'block-native');
-      assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('d', target, { metaKey: true }), ctx).action, 'block-native');
+      assert.deepEqual(arbitrateStudioKeyEvent(makeKeyEvent('d', target, { metaKey: true }), ctx), { action: 'dispatch-viewport', scope: 'model-tree' });
     }
 
     // Native text undo (Cmd+Z) stays blocked in text inputs, while non-text tree/inspector controls allow document Cmd+Z

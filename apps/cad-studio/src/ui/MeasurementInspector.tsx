@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, Pin, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CONTROL, FIELD } from './panelStyles';
@@ -86,8 +86,8 @@ function CopyMeasureButton({
   );
 }
 
-interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onPin?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string }; onApplyDrivingDistance?(targetMm: number): { ok: true } | { error: string }; drivingDistanceSameBody?: boolean }
-export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable, onApplyDrivingDistance, drivingDistanceSameBody }: MeasurementInspectorProps) {
+interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onPin?(): void; canPinCanvasDim?: boolean; pinnedCanvasDimCount?: number; onPinCanvasDim?(): void; onClearPinnedCanvasDims?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string }; onApplyDrivingDistance?(targetMm: number): { ok: true } | { error: string }; drivingDistanceSameBody?: boolean }
+export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, canPinCanvasDim, pinnedCanvasDimCount = 0, onPinCanvasDim, onClearPinnedCanvasDims, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable, onApplyDrivingDistance, drivingDistanceSameBody }: MeasurementInspectorProps) {
   const [drivenName, setDrivenName] = useState('');
   const [drivenError, setDrivenError] = useState<string | null>(null);
   const [promoteName, setPromoteName] = useState('');
@@ -259,7 +259,41 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
     setDrivenName('');
   };
   return <aside className="card props" aria-label={t('measure.aria')} tabIndex={-1} aria-keyshortcuts="Alt+M">
-        <div className="card-title">{t('inspector.measure')} <ToolIconButton size="tiny" aria-label={t('measure.doneAria')} data-tip={t('measure.doneAria')} data-tip-key="Esc" data-tip-focus="" onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
+        <div className="card-title">
+          <span>{t('inspector.measure')}</span>
+          <div className="flex items-center gap-1">
+            {canPinCanvasDim && onPinCanvasDim && (
+              <Button
+                size="sm"
+                variant="secondary"
+                type="button"
+                data-measure-pin-btn="true"
+                aria-label={t('measure.pinCanvasDimAria')}
+                className="h-6 gap-1 px-2 text-xs"
+                onClick={onPinCanvasDim}
+              >
+                <Pin className="size-3.5" aria-hidden="true" />
+                <span>{t('measure.pinCanvasDim')}</span>
+              </Button>
+            )}
+            <ToolIconButton size="tiny" aria-label={t('measure.doneAria')} data-tip={t('measure.doneAria')} data-tip-key="Esc" data-tip-focus="" onClick={onClose}><Icon name="close" small /></ToolIconButton>
+          </div>
+        </div>
+        {pinnedCanvasDimCount > 0 && onClearPinnedCanvasDims && (
+          <div className="flex items-center justify-end pb-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              type="button"
+              data-measure-clear-pins-btn="true"
+              className="h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+              onClick={onClearPinnedCanvasDims}
+            >
+              <X className="size-3.5" aria-hidden="true" />
+              <span>{t('measure.clearAllPinnedDims', { count: pinnedCanvasDimCount })}</span>
+            </Button>
+          </div>
+        )}
         {hero && (
           <div className="measure-hero" data-measure-hero="true" data-measure-hero-kind={hero.kind}>
             <div className="measure-hero-head">

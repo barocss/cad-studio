@@ -58,6 +58,7 @@ export interface MeasureDistanceOverlay {
   readonly label: string;
   readonly drivable?: {
     readonly currentMm: number;
+    readonly mode: 'body-translate' | 'parallel-face';
   };
 }
 
@@ -109,6 +110,7 @@ export interface BuildMeasureOverlayInput {
   readonly measured: MeasureResult | null;
   readonly approximate: boolean;
   readonly canDriveParallel?: boolean;
+  readonly canDriveDistance?: boolean;
 }
 
 function addVec(a: Vec3, b: Vec3): Vec3 {
@@ -356,6 +358,7 @@ export function buildMeasureOverlay({
   measured,
   approximate,
   canDriveParallel = false,
+  canDriveDistance = false,
 }: BuildMeasureOverlayInput): MeasureOverlay | null {
   // Single-pick cylindrical/arc measurement -> diameter arrow (`Ø X mm`).
   if (items && items.length === 1 && items[0]) {
@@ -370,17 +373,22 @@ export function buildMeasureOverlay({
     if (angleOverlay) return angleOverlay;
   }
 
-  // Distance arrow (`◀── X mm ──▶`) with optional click-to-drive parallel-face affordance.
+  // Distance arrow (`◀── X mm ──▶`) with direct click-to-edit affordance for body-translate or parallel-face driving.
   if (measured.distance > 1e-6) {
     const valueMm = resolvePrimaryMeasuredDistance(measured).value;
     const drivePlan = canDriveParallel ? resolveParallelFaceDrivePlan(targets, items, measured) : null;
+    const drivable = canDriveDistance
+      ? Object.freeze({ currentMm: valueMm, mode: 'body-translate' as const })
+      : drivePlan
+        ? Object.freeze({ currentMm: drivePlan.currentMm, mode: 'parallel-face' as const })
+        : undefined;
     return Object.freeze({
       kind: 'distance' as const,
       a: measured.a,
       b: measured.b,
       valueMm,
       label: `${approximate ? '≈' : ''}${measureQuantityText(valueMm, 2)} mm`,
-      drivable: drivePlan ? Object.freeze({ currentMm: drivePlan.currentMm }) : undefined,
+      drivable,
     });
   }
 
