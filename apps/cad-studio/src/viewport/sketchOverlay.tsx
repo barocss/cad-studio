@@ -1076,7 +1076,7 @@ export function drawSketchOverlay({
     const p = P(cur[0], cur[1]);
     items.push(<g key="cur"><line x1={p[0] - 8} y1={p[1]} x2={p[0] + 8} y2={p[1]} className="sk-cursor" /><line x1={p[0]} y1={p[1] - 8} x2={p[0]} y2={p[1] + 8} className="sk-cursor" /></g>);
     // Live cursor size pill while dragging Rectangle / Circle / Slot (#117)
-    const liveSizeLabel = !directSelectMode && (sk.tool === 'rectangle' || sk.tool === 'circle' || sk.tool === 'slot')
+    const liveSizeLabel = !directSelectMode && !draft.precision && (sk.tool === 'rectangle' || sk.tool === 'circle' || sk.tool === 'slot')
       ? formatLiveDrawSizeLabel(s)
       : null;
     if (liveSizeLabel && Number.isFinite(p[0]) && Number.isFinite(p[1])) {
@@ -1108,7 +1108,7 @@ export function drawSketchOverlay({
     const occurrence = 'occurrenceId' in sn && typeof sn.occurrenceId === 'string' ? sn.occurrenceId : undefined;
     items.push(<g key="osnap" className="sk-osnap" data-snap-occurrence={occurrence}>{mark}<text x={p[0] + 11} y={p[1] - 9}>{draft.extension ? 'Extension' : ({ end: 'End', mid: 'Middle', centre: 'Centre', quadrant: 'Quadrant', origin: 'Origin', calculated: 'Calculated', crossing: 'Crossing' } as const)[sn.kind]}</text></g>);
   }
-  if (draft.precision && draft.precision.hasTypingOrLock && draft.cursor) {
+  if (draft.precision && draft.cursor) {
     const locale = loadStudioLocale();
     const anchor = P(draft.cursor[0], draft.cursor[1]);
     const fieldLabel = (key: string): string => {
@@ -1134,7 +1134,8 @@ export function drawSketchOverlay({
         ? `${f.buffer}${/[a-zA-Z°]$/.test(f.buffer.trim()) ? '' : unitSuffix}`
         : `${Math.round(f.value * 100) / 100}${unitSuffix}`;
       const prefix = f.locked ? '🔒 ' : '';
-      return `${prefix}${fieldLabel(f.key)}: ${displayVal}`;
+      const raw = `${prefix}${fieldLabel(f.key)}: ${displayVal}`;
+      return f.active ? `[${raw}]` : raw;
     });
     const summaryText = parts.join('   ·   ');
     const hintText = draft.precision.error ?? studioT(locale, 'sketchPrecision.hintTabEnterEsc');
