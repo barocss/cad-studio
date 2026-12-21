@@ -169,6 +169,21 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^hollow a solid body first\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.hollowFirst');
   }
+  if (/^load a fit table first\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.fitTableFirst');
+  }
+  if (/^pick one cylindrical face \(a bore or a shaft\)/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.fitClassFace');
+  }
+  if (/^pick two cylindrical faces with fit classes/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.fitPairTwoFaces');
+  }
+  if (/^give both faces a fit class first/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.fitPairNeedClasses');
+  }
+  if (/^one face must carry a hole's class/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.fitPairOpposite');
+  }
   return cleaned;
 }
 

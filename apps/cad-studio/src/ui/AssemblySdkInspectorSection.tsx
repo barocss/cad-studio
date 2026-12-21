@@ -134,8 +134,20 @@ export function AssemblySdkInspectorSection({
       { type: 'module', name: 'sdkClash' },
     );
     const reqId = 1;
+    const watchdog = globalThis.setTimeout(() => {
+      if (cancelled) return;
+      cancelled = true;
+      setAsyncClash({
+        docRef: doc,
+        matricesRef: workerWorldMatrices,
+        inferPressFit,
+        result: { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE },
+      });
+      worker.terminate();
+    }, 8000);
     worker.onmessage = (event: MessageEvent<SdkClashWorkerReply>) => {
       if (cancelled || event.data.id !== reqId) return;
+      globalThis.clearTimeout(watchdog);
       if ('error' in event.data) {
         setAsyncClash({
           docRef: doc,
@@ -155,6 +167,7 @@ export function AssemblySdkInspectorSection({
     };
     worker.onerror = () => {
       if (cancelled) return;
+      globalThis.clearTimeout(watchdog);
       setAsyncClash({
         docRef: doc,
         matricesRef: workerWorldMatrices,
@@ -174,6 +187,7 @@ export function AssemblySdkInspectorSection({
     worker.postMessage(payload);
     return () => {
       cancelled = true;
+      globalThis.clearTimeout(watchdog);
       worker.terminate();
     };
   }, [doc, workerWorldMatrices, inferPressFit, baseFastReport]);

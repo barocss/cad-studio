@@ -383,7 +383,7 @@ export const PARTS_SPLITS: readonly RibbonSplitSpec[] = [
     primaryId: 'shaft',
     label: 'Shafts & Keys',
     sectionTitle: 'Shaft & Hub',
-    menuIds: ['shaft', 'key', 'keyway', 'coupling', 'retaining-ring'],
+    menuIds: ['shaft', 'key', 'keyway', 'coupling', 'retaining-ring', 'fit-class', 'fit-pair'],
   },
 ];
 

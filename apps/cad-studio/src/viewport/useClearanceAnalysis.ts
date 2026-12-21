@@ -14,6 +14,8 @@ function logStage(value: ClearanceDisplay) {
   if (log.length > 200) log.splice(0, log.length - 200);
 }
 
+export const CLEARANCE_WORKER_TIMEOUT_MS = 8000;
+
 /** A single worker per active analysis; current document/pose identity is checked before anything reaches the Canvas. */
 export function useClearanceAnalysis(active: boolean, doc: StudioDoc, near: number, motions: [string, Float64Array][], visibleKeys: string[], visibleInstances: string[]): ClearanceDisplay | null {
   const worker = useRef<Worker | null>(null), request = useRef(0), document = useRef({ doc, key: 1 }), sentDocument = useRef(-1);
@@ -29,11 +31,47 @@ export function useClearanceAnalysis(active: boolean, doc: StudioDoc, near: numb
     const next = worker.current; if (!active || !next) return;
     const id = ++request.current;
     setState({ key, value: { version: CLEARANCE_MAP_VERSION, request: id, revision: '', near, stage: 'evaluating', pairs: [], overlays: [] } });
+    let settled = false;
+    const watchdog = globalThis.setTimeout(() => {
+      if (settled || request.current !== id) return;
+      settled = true;
+      setState(prev => {
+        if (prev?.key === key && prev.value.pairs.length > 0) {
+          return { key, value: { ...prev.value, stage: 'ready' } };
+        }
+        return {
+          key,
+          value: {
+            version: CLEARANCE_MAP_VERSION,
+            request: id,
+            revision: '',
+            near,
+            stage: 'error',
+            pairs: [],
+            overlays: [],
+            error: 'Clearance evaluation timed out. Adjust Near clearance or re-toggle Clearance to retry.',
+          },
+        };
+      });
+    }, CLEARANCE_WORKER_TIMEOUT_MS);
     next.onmessage = (event: MessageEvent<ClearanceDisplay>) => {
       const value = event.data;
-      if (request.current === id && value.request === id && value.version === CLEARANCE_MAP_VERSION) { if (import.meta.env.DEV) logStage(value); setState({ key, value }); }
+      if (request.current === id && value.request === id && value.version === CLEARANCE_MAP_VERSION) {
+        if (value.stage === 'ready' || value.stage === 'error') {
+          settled = true;
+          globalThis.clearTimeout(watchdog);
+        }
+        if (import.meta.env.DEV) logStage(value);
+        setState({ key, value });
+      }
     };
-    next.onerror = event => { if (request.current === id) setState({ key, value: { version: CLEARANCE_MAP_VERSION, request: id, revision: '', near, stage: 'error', pairs: [], overlays: [], error: event.message || 'Clearance worker failed.' } }); };
+    next.onerror = event => {
+      if (request.current === id) {
+        settled = true;
+        globalThis.clearTimeout(watchdog);
+        setState({ key, value: { version: CLEARANCE_MAP_VERSION, request: id, revision: '', near, stage: 'error', pairs: [], overlays: [], error: event.message || 'Clearance worker failed.' } });
+      }
+    };
     try {
       let blobs: [string, BlobArray][] | undefined;
       if (sentDocument.current !== document.current.key) blobs = [...clearanceBlobRefs(doc)].map(hash => { const data = getBlob(hash); if (!data) throw new Error('Clearance mesh data is not loaded: ' + hash); return [hash, data]; });
@@ -41,9 +79,15 @@ export function useClearanceAnalysis(active: boolean, doc: StudioDoc, near: numb
       // Copy, do not transfer: the document's arrays remain available to the editor and Save.
       next.postMessage(job); sentDocument.current = document.current.key;
     } catch (error) {
+      settled = true;
+      globalThis.clearTimeout(watchdog);
       setState({ key, value: { version: CLEARANCE_MAP_VERSION, request: id, revision: '', near, stage: 'error', pairs: [], overlays: [], error: error instanceof Error ? error.message : String(error) } });
     }
-    return () => { if (request.current === id) request.current++; };
+    return () => {
+      settled = true;
+      globalThis.clearTimeout(watchdog);
+      if (request.current === id) request.current++;
+    };
   }, [active, key, doc, near, motions, visibleKeys, visibleInstances]);
   return active && state?.key === key ? state.value : null;
 }

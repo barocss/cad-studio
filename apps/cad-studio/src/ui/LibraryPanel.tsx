@@ -48,10 +48,11 @@ import {
 import type { StudioWorkspace } from '../app/workspaceIa';
 
 /** Strips internal developer/legal review memos (e.g. `(written for BaroCSS; legal review before release)`) from public library licence labels (#966). */
-export function formatPublicLibraryLicense(raw: string | null | undefined): string {
-  if (!raw) return UNLICENSED;
+export function formatPublicLibraryLicense(raw: string | null | undefined, unlicensedLabel: string = UNLICENSED): string {
+  if (!raw) return unlicensedLabel;
   const cleaned = raw.replace(/\s*\([^)]*(?:legal review|written for BaroCSS)[^)]*\)/gi, '').trim();
-  return cleaned || UNLICENSED;
+  if (!cleaned || cleaned === UNLICENSED) return unlicensedLabel;
+  return cleaned;
 }
 
 const SOURCES: { source: LibrarySource; title: string }[] = [{ source: 'built-in', title: 'BUILT-IN' }, { source: 'team', title: 'TEAM' }, { source: 'user', title: 'YOURS' }];
@@ -414,7 +415,7 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
           if (normalizedQuery && visibleParts.length === 0) return null;
           return <div key={m.id} className="library" aria-label={`Library ${m.id}`}>
             <div className={ROW}><b>{m.name}</b><span className="muted small">{m.libraryVersion}</span></div>
-            <div className="muted small" aria-label={`Licence of ${m.id}`}>{formatPublicLibraryLicense(e.license)} · {t('library.estimates', { count: e.estimates })}</div>
+            <div className="muted small" aria-label={`Licence of ${m.id}`}>{formatPublicLibraryLicense(e.license, t('library.unlicensed'))} · {t('library.estimates', { count: e.estimates })}</div>
             {agent && <div className={ROW + ' small'}><span className={e.confirmed ? 'muted' : 'warn'}>{e.confirmed ? t('library.agentConfirmed') : t('library.agentUnconfirmed')}</span>
               {!e.confirmed && <Button variant="ghost" aria-label={`Confirm ${m.id}`} onClick={() => { onCommit(confirmDocLibrary(doc, m.id)); refresh(); }}>{t('library.confirm')}</Button>}</div>}
             {visibleParts.map(p => {
