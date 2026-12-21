@@ -20,8 +20,14 @@ import {
   applyParallelFaceDriveOffset,
   buildMeasureOverlay,
   resolveParallelFaceDrivePlan,
+  resolvePrimaryMeasuredDistance,
   type MeasureOverlay,
 } from '../viewport/measureOverlayModel';
+import {
+  buildMeasuredDistanceTranslateDoc,
+  computeMeasuredBodyTranslation,
+  resolveMeasuredBodyDriveTarget,
+} from './applyMeasuredDrivingDistance';
 
 export function useStudioMeasurementSession(generation: number, worker: number, project: ProjectStore | null) {
   // A null target list means the measurement tool is closed.
@@ -46,10 +52,11 @@ interface MeasurementReadouts {
   onPromoteMeasuredVariable?(name: string, value: number, label: string): { ok: true } | { error: string };
   onSendMeasurementToAi?(attachment: MeasurementChatAttachment): void;
   onDriveParallelFace?(nextDoc: StudioDoc, targetMm: number): boolean;
+  onApplyDrivingDistance?(nextDoc: StudioDoc, targetMm: number, bodyLabel: string): boolean;
 }
 
 /** Keep session-owned measurement tools and overlays bound to the displayed model. */
-export function useStudioMeasurementReadouts({ session, model, live, view, mass, onSaveDrivenDimension, onPromoteMeasuredVariable, onSendMeasurementToAi, onDriveParallelFace }: MeasurementReadouts) {
+export function useStudioMeasurementReadouts({ session, model, live, view, mass, onSaveDrivenDimension, onPromoteMeasuredVariable, onSendMeasurementToAi, onDriveParallelFace, onApplyDrivingDistance }: MeasurementReadouts) {
   const { generation, worker, project, measure, setMeasure, pinnedFaces, meshCirclePick, measureNativeReady } = session;
   const { doc, bodies, isCurrent } = model;
   const massSession = useMemo(() => ({}), [generation, worker, project]);
@@ -85,7 +92,7 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
         kind: 'face-distance',
         a: { body: ba.ref, face: faceA },
         b: { body: bb.ref, face: faceB },
-        mode: live.result?.normalDistance !== undefined ? 'normal' : 'min',
+        mode: live.result && resolvePrimaryMeasuredDistance(live.result).kind === 'normal' ? 'normal' : 'min',
       };
     }
     if (picks.length === 1 && picks[0].edge !== undefined) {
@@ -136,6 +143,23 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
         }));
       }
     : undefined;
+  const bodyDriveTarget = hasActiveMeasurement
+    ? resolveMeasuredBodyDriveTarget(measure, live.items, bodies)
+    : { sameBody: false, targetBodyRef: null, targetBodyLabel: '' };
+  const handleApplyDrivingDistance = onApplyDrivingDistance && live.result && bodyDriveTarget.targetBodyRef
+    ? (targetMm: number): { ok: true } | { error: string } => {
+        const computed = computeMeasuredBodyTranslation(live.result!, targetMm, {
+          bodyAKey: bodyDriveTarget.bodyAKey,
+          bodyBKey: bodyDriveTarget.bodyBKey,
+          fallbackNormal: bodyDriveTarget.fallbackNormal,
+        });
+        if (!computed.ok) return { error: computed.error };
+        if (Math.abs(computed.delta) < 1e-6) return { ok: true };
+        const nextDoc = buildMeasuredDistanceTranslateDoc(doc, bodyDriveTarget.targetBodyRef!, computed.offset);
+        const committed = onApplyDrivingDistance(nextDoc, targetMm, bodyDriveTarget.targetBodyLabel);
+        return committed ? { ok: true } : { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
+      }
+    : undefined;
   const panel = hasActiveMeasurement && measure ? (
     <SilentLazyBoundary>
       <Suspense fallback={null}>
@@ -148,7 +172,9 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
               approximateDistance={live.approximateDistance} onClose={close} onPin={pinnedReadout.pin}
               onSendToAi={onSendMeasurementToAi && activeMeasurementAttachment ? () => onSendMeasurementToAi(activeMeasurementAttachment) : undefined}
               canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven}
-              onPromoteVariable={onPromoteMeasuredVariable} />}
+              onPromoteVariable={onPromoteMeasuredVariable}
+              onApplyDrivingDistance={handleApplyDrivingDistance}
+              drivingDistanceSameBody={bodyDriveTarget.sameBody} />}
       </Suspense>
     </SilentLazyBoundary>
   ) : null;

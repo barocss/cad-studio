@@ -3614,6 +3614,20 @@ export function useStudioSessionController() {
       }
       return ok;
     },
+    onApplyDrivingDistance: (nextDoc, targetMm, bodyLabel) => {
+      if (!canChangeDocument()) return false;
+      const ok = commit(nextDoc, false);
+      if (ok) {
+        const rounded = Math.round(targetMm * 1000) / 1000;
+        const locale = loadStudioLocale();
+        setToast({
+          title: studioT(locale, 'dim3d.appliedToastTitle', { body: bodyLabel || 'Body', value: String(rounded) }),
+          hint: studioT(locale, 'dim3d.appliedToastHint'),
+          detail: '',
+        });
+      }
+      return ok;
+    },
   });
   activeMeasurementAttachmentRef.current = measurementReadouts.activeMeasurementAttachment;
   const sketchTool = sketch?.tool;

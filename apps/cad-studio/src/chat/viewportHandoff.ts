@@ -9,6 +9,7 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult, DisplayEdge, DisplayFace, DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 import type { MeasureTarget } from '../app/measureTargets';
 import type { SpatialPin } from '../app/spatialPins';
+import { resolvePrimaryMeasuredDistance } from '../viewport/measureOverlayModel';
 
 export const MAX_CHAT_ATTACHMENTS = 12;
 
@@ -318,7 +319,7 @@ export function buildMeasurementAttachment(
       roundNum(measured.b[1] - measured.a[1]),
       roundNum(measured.b[2] - measured.a[2]),
     ];
-    const primaryValue = roundNum(measured.normalDistance ?? measured.distance, 3);
+    const primaryValue = roundNum(resolvePrimaryMeasuredDistance(measured).value, 3);
     const pairLabel = entityNames.length >= 2 ? `${entityNames[0]} ↔ ${entityNames[1]}` : entityNames[0] ?? '2 targets';
     const label = `Measure: ${fmtNum(primaryValue, 2)} mm (${pairLabel})`;
     const detailParts = [

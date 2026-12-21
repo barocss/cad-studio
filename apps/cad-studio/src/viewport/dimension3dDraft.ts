@@ -33,10 +33,15 @@ export function createDrivingDimension3dDraft(input: DrivingDimension3dDraft): D
       error: `${input.kind} requires exactly ${required} target(s)`,
     };
   }
-  if (!Number.isFinite(input.valueMm) || input.valueMm <= 0) {
+  const invalidValue = input.kind === 'parallel-face-distance'
+    ? !Number.isFinite(input.valueMm) || input.valueMm < 0
+    : !Number.isFinite(input.valueMm) || input.valueMm <= 0;
+  if (invalidValue) {
     return {
       ok: false,
-      error: 'Dimension value must be a positive finite number',
+      error: input.kind === 'parallel-face-distance'
+        ? 'Dimension value must be a non-negative finite number'
+        : 'Dimension value must be a positive finite number',
     };
   }
   return {
