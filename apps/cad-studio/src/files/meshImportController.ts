@@ -7,6 +7,7 @@ import { getBlob, meshNodeBlobs, positionsArray, putBlob } from '@barocss/cad-mo
 import { FACET_EXPLODE_TRIANGLES, FACET_PREVIEW_TRIANGLES, MESH_UNITS, meshInMM, type readMeshFile, type MeshUnit } from '@barocss/cad-model/engine/meshImport';
 import type { EngineClient } from '../engine/client';
 import { rememberStlCornerSource } from './stlCornerProvenance';
+import type { MeshDefectCategory } from '../ui/meshRepairDefectModel';
 
 export interface MeshQuestion {
   owner?: ImportOwner;
@@ -59,6 +60,8 @@ export function createMeshImportController(options: () => MeshImportOptions, onC
   let snapshot = {};
   const changed = () => { snapshot = {}; onChange(); for (const listener of listeners) listener(); };
   let meshQuestion: MeshQuestion | null = null, repairQuestion: RepairQuestion | null = null;
+  let highlightedDefectCategoryValue: MeshDefectCategory | null = null;
+  let highlightedHoleIndexValue: number | null = null;
   let stageValue: string | null = null, stageProgressValue: CadOperationProgress | null = null, stageOwner: ImportOwner | null = null;
   let stageAbort: AbortController | null = null;
   let task = 0;
@@ -74,7 +77,11 @@ export function createMeshImportController(options: () => MeshImportOptions, onC
   const setMeshAsk: Dispatch<SetStateAction<MeshQuestion | null>> = update => {
     task++;
     const next = typeof update === 'function' ? update(question()) : update;
-    if (next) repairQuestion = null;
+    if (next) {
+      repairQuestion = null;
+      highlightedDefectCategoryValue = null;
+      highlightedHoleIndexValue = null;
+    }
     meshQuestion = next ? { ...next, owner: next.owner ?? options().captureOwner() } : null;
     stageValue = null; changed();
   };
@@ -82,8 +89,22 @@ export function createMeshImportController(options: () => MeshImportOptions, onC
     task++;
     const next = typeof update === 'function' ? update(repairQuestionNow()) : update;
     if (next) meshQuestion = null;
+    if (!next) {
+      highlightedDefectCategoryValue = null;
+      highlightedHoleIndexValue = null;
+    }
     repairQuestion = next ? { ...next, owner: next.owner ?? options().captureOwner() } : null;
     stageValue = null; changed();
+  };
+  const toggleDefectCategory = (category: MeshDefectCategory | null) => {
+    highlightedDefectCategoryValue = category;
+    highlightedHoleIndexValue = null;
+    changed();
+  };
+  const toggleHoleHighlight = (holeIndex: number | null) => {
+    highlightedHoleIndexValue = holeIndex;
+    highlightedDefectCategoryValue = holeIndex !== null ? 'holes' : null;
+    changed();
   };
   const setStage = (value: string | null, progress?: CadOperationProgress | null) => {
     stageValue = value;
@@ -222,12 +243,19 @@ export function createMeshImportController(options: () => MeshImportOptions, onC
   };
   return { subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     getSnapshot: () => snapshot,
-    invalidate() { task++; stageValue = null; stageProgressValue = null; stageAbort?.abort(); stageAbort = null; },
+    invalidate() {
+      task++; stageValue = null; stageProgressValue = null; stageAbort?.abort(); stageAbort = null;
+      highlightedDefectCategoryValue = null; highlightedHoleIndexValue = null;
+    },
     get meshAsk() { return question(); }, setMeshAsk, get meshInUnit() { return converted(); },
     get stage() { return current(stageOwner ?? undefined) ? stageValue : null; }, setStage,
     get stageProgress() { return current(stageOwner ?? undefined) ? stageProgressValue : null; },
     beginStageAbort,
     get repairAsk() { return repairQuestionNow(); }, setRepairAsk,
+    get highlightedDefectCategory() { return repairQuestionNow() ? highlightedDefectCategoryValue : null; },
+    get highlightedHoleIndex() { return repairQuestionNow() ? highlightedHoleIndexValue : null; },
+    toggleDefectCategory,
+    toggleHoleHighlight,
     stopStage, openMesh, openMeshNode: (input: MeshOpenInput) => openMeshNode(input), checkRepair, applyRepair, editRepair, removeRepair };
 }
 

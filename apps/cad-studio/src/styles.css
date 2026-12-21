@@ -2093,6 +2093,7 @@ button.chip.snap:hover { background: #3a3c41; }
 .vp-overlay .error-diag-entity-dot { fill: #ff9f43; stroke: #191919; stroke-width: 1.8; }
 .vp-overlay .error-diag-leader { stroke: #ff9f43; stroke-width: 1.5; stroke-dasharray: 4 3; opacity: 0.9; }
 .vp-overlay .error-diag-beacon-pulse { fill: rgba(255, 107, 53, 0.24); stroke: #ff6b35; stroke-width: 1.6; transform-box: fill-box; transform-origin: center; animation: error-diag-pulse 1.6s ease-in-out infinite; }
+.vp-overlay .mesh-defect-pulse { transform-box: fill-box; transform-origin: center; animation: error-diag-pulse 1.6s ease-in-out infinite; }
 .vp-overlay .error-diag-beacon-ring { fill: rgba(255, 159, 67, 0.25); stroke: #ff9f43; stroke-width: 2; }
 .vp-overlay .error-diag-beacon-core { fill: #ff4d4f; stroke: #191919; stroke-width: 1.2; }
 

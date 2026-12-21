@@ -46,6 +46,7 @@ const Hud = lazy(() => import('./ui/Hud').then(m => ({ default: m.Hud })));
 import { ModelTools } from './ui/ModelTools';
 const NamedSectionViews = lazy(() => import('./ui/NamedSectionViews').then(m => ({ default: m.NamedSectionViews })));
 import { StudioNoticeStack } from './ui/StudioNoticeStack';
+import { extractMeshDefectMarkers } from './ui/meshRepairDefectModel';
 import { StudioTopBar } from './ui/StudioTopBar';
 import { sketchProfileSummary } from './ui/sketchSettledStatus';
 import { computeRibbonSketchDofSummary } from './sketch/sketchRibbonDof';
@@ -255,6 +256,20 @@ function StudioShell() {
   const stepConnectionOverlay = useMemo(
     () => (stepConnVisuals && !displayScopeReason ? { segments: stepConnVisuals.segments, points: stepConnVisuals.points } : null),
     [stepConnVisuals, displayScopeReason],
+  );
+  const meshDefectMarkers = useMemo(
+    () => (
+      c.repairAsk
+        ? extractMeshDefectMarkers(
+            c.repairAsk.diagnosis,
+            c.meshImport.highlightedDefectCategory,
+            c.repairAsk.steps,
+            c.repairAsk.result?.report ?? null,
+            { holeIndex: c.meshImport.highlightedHoleIndex },
+          )
+        : []
+    ),
+    [c.repairAsk, c.meshImport.highlightedDefectCategory, c.meshImport.highlightedHoleIndex],
   );
   const sketchSnaps = useMemo(() => ({
     twoPoint: sketchSession.twoPointSnap.input,
@@ -1086,6 +1101,7 @@ function StudioShell() {
       continuityLocation={edgeInspection.location}
       errorDiagnostic={featureDiagnostic.viewportDiagnostic}
       errorDiagnosticActions={featureDiagnostic.viewportActions}
+      meshDefectMarkers={meshDefectMarkers}
       filletEndpoints={displayedFilletEndpoints}
       filletPickedEdgeHighlight={filletPickedEdgeHighlight}
       constraintInspection={constraintInspection}

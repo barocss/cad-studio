@@ -19,6 +19,8 @@ import {
   ErrorDiagnosticSvgOverlay,
   type ErrorDiagnosticActions,
 } from './ErrorDiagnosticOverlay';
+import { MeshDefectOverlay } from './MeshDefectOverlay';
+import type { MeshDefectMarker } from '../ui/meshRepairDefectModel';
 import type { ResolvedFeatureDiagnostic } from '../app/featureDiagnostic';
 import type { EdgeCurvatureMeasurement } from '@barocss/cad-model/engine/edgeCurvature';
 import { CurvatureComb } from './CurvatureComb';
@@ -194,6 +196,7 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   continuityLocation?: EdgeCurvatureMeasurement | null;
   errorDiagnostic?: ResolvedFeatureDiagnostic | null;
   errorDiagnosticActions?: ErrorDiagnosticActions;
+  meshDefectMarkers?: readonly MeshDefectMarker[];
   constraintInspection?: ConstraintInspectionStore;
   overlaidLine?: OverlaidLine;
   openEnds?: readonly SketchOpenEnd[];
@@ -1851,6 +1854,15 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           />
         );
       }
+    }
+    if (props.meshDefectMarkers && props.meshDefectMarkers.length > 0) {
+      items.push(
+        <MeshDefectOverlay
+          key="mesh-defect-overlay"
+          markers={props.meshDefectMarkers}
+          projectPoint={point => projectOverlaySegment(cam, point, point, w, h)?.[0] ?? null}
+        />,
+      );
     }
     const sk = props.sketch;
     const workArea = sk?.editDim ? modelFitArea(c) : undefined;
