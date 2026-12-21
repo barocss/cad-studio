@@ -71,9 +71,9 @@ test('#163: real kernel evaluates Box Body -> 1-Click Fillet (all 12 edges) & Ch
   assert.equal(studioCommandAvailability(filletCmd, ctx).ok, true, 'Fillet must be enabled for single body selection');
   assert.equal(studioCommandAvailability(chamferCmd, ctx).ok, true, 'Chamfer must be enabled for single body selection');
 
-  // 1. Fillet all 12 edges via newFilletActive
-  const activeFillet = newFilletActive('edge', ctx);
-  assert.equal(activeFillet.ctx.selection.edges.length, 12, 'Fillet launch from Box body must select all 12 sharp edges');
+  // 1. Fillet all 12 edges via explicit expandBodyWide ("Fillet All" chip)
+  const activeFillet = newFilletActive('edge', ctx, undefined, { expandBodyWide: true });
+  assert.equal(activeFillet.ctx.selection.edges.length, 12, 'Explicit Fillet All from Box body must select all 12 sharp edges');
   const filletedDoc = activeFillet.cmd.build!(activeFillet.ctx, { ...activeFillet.values, radius: 2 });
   const filletedEval = evaluateDoc(filletedDoc);
   assert.equal(filletedEval.ok, true, 'Real kernel Box 12-edge Fillet R2 must succeed with 0 errors');

@@ -115,7 +115,7 @@ export const TOOLS: { tool: SketchTool; key: string; label: string; icon: string
   { tool: 'text', key: 'G', label: 'Text', icon: 'cad-sk-text', hint: 'Click an anchor point, configure text & font in the panel, then Explode text into editable curves' },
   { tool: 'band', key: 'Shift+M', label: 'Band', icon: 'cad-sk-band', hint: 'Click closed shapes (construction circles, slots, polygons) to pick them, then Make band · one outline wraps them all; it follows when they move' },
   { tool: 'trim', key: 'T', label: 'Trim', icon: 'cad-sk-trim', hint: 'Click to trim one piece, or drag across up to three straight lines' },
-  { tool: 'extend', key: 'E', label: 'Extend', icon: 'cad-sk-extend', hint: 'Click near the open end of a line or arc to run it on to the next piece it meets' },
+  { tool: 'extend', key: 'Shift+E', label: 'Extend', icon: 'cad-sk-extend', hint: 'Click near the open end of a line or arc to run it on to the next piece it meets' },
   { tool: 'split', key: 'Shift+K', label: 'Split', icon: 'cad-sk-split', hint: 'Click a line, arc or circle to split it in two there (a new point to constrain or trim to)' },
   { tool: 'select', key: 'V', label: 'Select', icon: 'cad-sk-select', hint: 'Click points and edges (Shift adds), then constrain them in the panel' },
   { tool: 'dimension', key: 'D', label: 'Dimension', icon: 'cad-sk-dim', hint: 'Click an edge, an arc or two points, type the value, Enter · double-click to edit' },

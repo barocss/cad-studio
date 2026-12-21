@@ -231,7 +231,7 @@
   "sketch.extrudePreview.close": "Close Extrude Preview",
   "sketch.extrudePreview.appliedToast": "3D Extrude created ({depth} mm)",
   "sketch.extrudePreview.appliedHint": "Selected regions preserved · ⌘Z undoes",
-  "sketch.extrudePreview.finishAndExtrudeTip": "Finish sketch and immediately extrude the closed profile (⇧E)",
+  "sketch.extrudePreview.finishAndExtrudeTip": "Finish sketch and immediately extrude the closed profile (E)",
   "sketch.extrudePreview.errorInvalidDepth": "Enter a positive depth (>= 0.1 mm).",
   "sketch.extrudePreview.errorNoClosedRegion": "Close at least one sketch profile region first.",
   "sketch.extrudePreview.errorResolveProfile": "Could not resolve closed profile from sketch.",

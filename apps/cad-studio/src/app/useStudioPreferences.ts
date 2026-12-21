@@ -34,6 +34,14 @@ function readUrlFlag(name: string): boolean {
   }
 }
 
+export function resolveInitialQuickstartHiddenPreference(stored: string | null, search: string): boolean {
+  const params = new URLSearchParams(search);
+  const urlFlag = params.get('quickstart');
+  if (urlFlag === '1' || urlFlag === 'true') return false;
+  if (stored === 'false') return false;
+  return true;
+}
+
 export function resolveInitialDeveloperLabsPreference(stored: string | null, search: string): boolean {
   try {
     const val = new URLSearchParams(search).get('labs');
@@ -69,7 +77,7 @@ export function useStudioPreferences(viewport: RefObject<ViewportHandle | null>)
     resolveInitialDeveloperLabsPreference(read('studio.developerLabs'), globalThis.location?.search ?? '')
   ));
   const [quickstartHiddenOnStartup, setQuickstartHiddenOnStartupState] = useState<boolean>(() => (
-    !readUrlFlag('quickstart') && read('studio.quickstartHidden') === 'true'
+    resolveInitialQuickstartHiddenPreference(read('studio.quickstartHidden'), globalThis.location?.search ?? '')
   ));
   const [material, setMaterial] = useState(() => read('studio.material') ?? 'al6061');
   const [customPrinters, setCustomPrinters] = useState<PrinterProfile[]>(() => {

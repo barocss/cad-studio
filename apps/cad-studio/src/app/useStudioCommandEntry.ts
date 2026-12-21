@@ -13,7 +13,7 @@ import type { ViewportHandle } from '../viewport/Viewport';
 import { commandLaunchContext } from './commandLaunchContext';
 import type { Active } from './commandState';
 import { DEFAULT_HUD_TEXT } from './defaultSketchFont';
-import { newFilletActive, type FilletType } from './filletFamily';
+import { CHAMFER_ALL_LAUNCHER, FILLET_ALL_LAUNCHER, newFilletActive, type FilletType } from './filletFamily';
 import { computeSafeBodyEdgeRadius, resolveBodyWideEdgeSelection } from './bodySharpEdges';
 import { LINKED_INSET_EXTRUDE } from './roundedInsetCommand';
 
@@ -96,15 +96,17 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
   rememberOpener(cmd.id);
   if (family) {
     prepareFillet();
-    return newFilletActive(family, rawStartCtx, initial);
+    return newFilletActive(family, rawStartCtx, initial, { expandBodyWide: cmd === FILLET_ALL_LAUNCHER });
   }
 
-  // Issue #163: 1-click Body-Wide Chamfer expands single selected solid body to all sharp edges
-  // with safe initial distance clamp so preview succeeds cleanly and #161 highlights all edges.
-  const chamferBodyWide = cmd.id === 'chamfer' ? resolveBodyWideEdgeSelection(rawStartCtx) : null;
+  // Issue #1163: Only explicit "Chamfer All" expands a selected body to all sharp edges;
+  // default Chamfer launch starts with empty edge selection when no edges are picked yet.
+  const chamferBodyWide = cmd === CHAMFER_ALL_LAUNCHER ? resolveBodyWideEdgeSelection(rawStartCtx) : null;
   const startCtx = chamferBodyWide
     ? { ...rawStartCtx, selection: { faces: [], edges: [...chamferBodyWide.edges], bodies: [] } }
-    : rawStartCtx;
+    : (cmd.id === 'chamfer' && rawStartCtx.selection.edges.length === 0 && rawStartCtx.selection.faces.length === 0
+        ? { ...rawStartCtx, selection: { faces: [], edges: [], bodies: [] } }
+        : rawStartCtx);
 
   const ownsModel = cmd.id === 'extrude' && join.available && isIndependentExtrudeJoinProfile(startCtx)
     ? join.captureOwner() : undefined;
@@ -124,6 +126,7 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
   }
   return {
     cmd, values, preview: 'busy',
+    ...(chamferBodyWide ? { seededFromBodyWide: true } : {}),
     ctx: ownsModel ? { ...startCtx, extrudeJoinLooks: { bodies: doc.bodies, nameOf: body => bodyName(doc, body) } } : { ...startCtx },
     ...(ownsModel ? { independentExtrude: { ownsModel, joinScope: () => ownsModel() ? join.readScope() : null } } : {}),
     ...(cmd.place || cmd.id === PLACE_ON_FACE ? { placing: true } : {}),

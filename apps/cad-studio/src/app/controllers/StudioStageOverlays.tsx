@@ -37,7 +37,7 @@ import { readDrawing } from '@barocss/cad-model/drawing';
 import { ADD_ASSEMBLY_MATE_COMMAND, emptySel, OPEN_VERIFICATION_LABS_COMMAND, PALETTE_EXTRA, TOGGLE_DOC_UNITS_COMMAND, TOGGLE_SECTION_VIEW_COMMAND } from '../studioConstants';
 import { middlePlane } from '../../viewport/sectionView';
 import { shouldShow3dStageChrome, shouldShowContextualActionChips } from '../workspaceIa';
-import { resolveSKeyContextMode, type SKeyActionItem } from '../sKeyShortcutBar';
+import { resolveSKeyContextMode, shouldToggleSKeyShortcutBar, type SKeyActionItem } from '../sKeyShortcutBar';
 import {
   createDisplayState,
   createNamedSelectionSet,
@@ -255,25 +255,19 @@ export function StudioStageOverlays({
       pointerPosRef.current = { x: event.clientX, y: event.clientY };
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.keyCode === 229) return;
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key.toLowerCase() !== 's') return;
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
-        return;
-      }
-      if (sketch || help || palette || drawing || rendering || event.defaultPrevented) return;
+      if (!shouldToggleSKeyShortcutBar(event, { help, palette, drawing, rendering })) return;
       event.preventDefault();
+      event.stopImmediatePropagation();
       setSKeyCursor({ ...pointerPosRef.current });
       setSKeyBarOpen((open) => !open);
     };
     window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [drawing, help, palette, rendering, sketch]);
+  }, [drawing, help, palette, rendering]);
 
   const sKeyContextMode = useMemo(
     () => resolveSKeyContextMode({
@@ -290,22 +284,65 @@ export function StudioStageOverlays({
 
   const handleRunSKeyAction = useCallback((action: SKeyActionItem) => {
     if (action.sketchTool && sketch) {
-      setSketch((current) => (current ? switchTool(current, action.sketchTool as Parameters<typeof switchTool>[1]) : current));
+      setSketch((current) => (current ? switchTool(current, action.sketchTool!) : current));
       return;
     }
     if (action.commandId === 'finish-sketch' && sketch) {
       sketchSession.finishSketch();
       return;
     }
+    if ((action.commandId === 'sketch-offset' || action.commandId === 'sketch-mirror') && sketch && typeof window !== 'undefined') {
+      const key = action.commandId === 'sketch-offset' ? 'o' : 'm';
+      const code = action.commandId === 'sketch-offset' ? 'KeyO' : 'KeyM';
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true }));
+      return;
+    }
     if (action.commandId === 'isolate') {
       toggleIsolateSelection();
+      return;
+    }
+    if (action.commandId === 'section') {
+      if (section) {
+        setSectionFacePick(null);
+        setSection(null);
+      } else {
+        const plane = middlePlane('y', sectionBox);
+        if (plane) {
+          setSelection(emptySel);
+          setSectionFacePick(null);
+          setSection({ mode: 'plane', planes: [plane] });
+        }
+      }
+      return;
+    }
+    if (action.commandId === 'mate') {
+      c.setWorkspace('Assemble');
+      if ((doc.instances?.length ?? 0) > 0) {
+        c.assembly.start();
+      } else {
+        c.activateDomainPack('robotics');
+      }
+      return;
+    }
+    if (action.commandId === 'explode') {
+      const currentFactor = robotMotion.explodeStore.get();
+      robotMotion.explodeStore.set(currentFactor > 0.01 ? 0 : 0.45);
+      return;
+    }
+    if (action.commandId === 'interference') {
+      const cmd = commands.find((item) => item.id === 'interference');
+      if (cmd) {
+        start(cmd);
+      } else {
+        c.interference.checkSelection();
+      }
       return;
     }
     if (action.commandId) {
       const cmd = commands.find((item) => item.id === action.commandId);
       if (cmd) start(cmd);
     }
-  }, [setSketch, sketch, sketchSession, start, toggleIsolateSelection]);
+  }, [c, doc.instances?.length, robotMotion.explodeStore, section, sectionBox, setSection, setSectionFacePick, setSelection, setSketch, sketch, sketchSession, start, toggleIsolateSelection]);
 
   const handleSaveSelectionSet = useCallback((name: string) => {
     const nextSet = createNamedSelectionSet(name, {
@@ -1973,57 +2010,6 @@ export function StudioStageOverlays({
             onCancel={c.quickDraw.cancel}
           />
         </Suspense>
-      )}
-      {workspace === 'Assemble'
-        && c.fresh
-        && !c.busy
-        && c.bodies.length === 0
-        && (doc.instances?.length ?? 0) === 0
-        && !active
-        && !sketch
-        && !c.assembly.draft
-        && !c.libraryOpen && (
-        <div
-          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-4"
-          data-empty-assembly-stage-wrap="true"
-        >
-          <div
-            className="pointer-events-auto flex max-w-[340px] flex-col items-center gap-2.5 rounded-xl border border-border/80 bg-[var(--studio-surface)]/95 px-4 py-3.5 text-center shadow-lg backdrop-blur-md"
-            data-empty-assembly-stage-card="true"
-          >
-            <span className="text-[13.5px] font-semibold text-foreground">
-              {studioT(studioLocale, 'inspector.emptyAssemblyTitle')}
-            </span>
-            <p className="text-[12px] leading-snug text-muted-foreground">
-              {studioT(studioLocale, 'inspector.emptyAssemblyDesc')}
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
-              <Button
-                type="button"
-                size="sm"
-                variant="default"
-                data-empty-assembly-stage-insert="true"
-                onClick={() => {
-                  c.layout.setDockCollapsed(false);
-                  c.setLibraryOpen(true);
-                }}
-              >
-                {studioT(studioLocale, 'inspector.emptyAssemblyInsertCta')}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                data-empty-assembly-stage-design="true"
-                onClick={() => {
-                  c.requestWorkspace('Design');
-                }}
-              >
-                {studioT(studioLocale, 'inspector.emptyAssemblyDesignCta')}
-              </Button>
-            </div>
-          </div>
-        </div>
       )}
       <StudioNoticeStack
         doc={doc}

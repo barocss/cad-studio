@@ -3155,6 +3155,8 @@ export function useStudioSessionController() {
     };
   }, [applyPrintFaceSelection, bodies, busy, doc, fresh, printPlacement, resetBodyPrintFace, selection.faces]);
 
+  const finishAndExtrudeRef = useRef<(() => void) | null>(null);
+
   useStudioKeyboard({
     dialog: {
       blocked: help || navPrefsOpen || workspaceModeExit.pending || !!cascade, paletteOpen: palette,
@@ -3191,6 +3193,7 @@ export function useStudioSessionController() {
     repeatCommand: { shortcut: repeatShortcutPref.shortcut, run: repeatLastCommand },
     sketch: {
       current: sketch, update: setSketch, switchTool: selectSketchTool, toggleConstruct: toggleSketchConstruction, lookAtPlane: lookAtSketchPlane, deleteSelection: sketchSession.deleteSketchSelection, hasInspectedConstraint: sketchSession.hasInspectedConstraint, finish: sketchSession.finishSketch,
+      finishAndExtrude: () => finishAndExtrudeRef.current?.(),
       finishOpenChain: () => {
         const current = sketch;
         const next = finishActiveOpenSketchChain(current);
@@ -6205,6 +6208,7 @@ export function useStudioSessionController() {
     embeddedSweepSession,
     pendingAutoPathEditTarget,
     consumeAutoPathEditTarget,
+    finishAndExtrudeRef,
   };
 }
 

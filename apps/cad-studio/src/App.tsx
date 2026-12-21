@@ -756,6 +756,7 @@ function StudioShell() {
     const extrude = commands.find(item => item.id === 'extrude');
     if (extrude) startTool(extrude);
   }, [doc.parameters, requireFullyDefinedForExtrude, setToast, sketchHealth, sketchSession.circleChord.visible, startTool, t]);
+  c.finishAndExtrudeRef.current = handleFinishAndExtrude;
 
   const handleChangeExtrudePreview = useCallback((patch: Partial<InSketchExtrudePreviewState>) => {
     setExtrudePreview(prev => ({ ...prev, ...patch }));

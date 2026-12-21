@@ -520,7 +520,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             }
             onClick={workspace.finishAndExtrude}
           >
-            <Icon name="cad-extrude" small />{t('cmd.extrude')} <ShortcutKeys keys="⇧E" className="sketch-aux-shortcut" />
+            <Icon name="cad-extrude" small />{t('cmd.extrude')} <ShortcutKeys keys="E" className="sketch-aux-shortcut" />
           </Button>
         )}
         <Button
