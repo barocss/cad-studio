@@ -2,6 +2,7 @@ import type { Ctx } from '@barocss/cad-model/app';
 import { extrudeCommand, extrudeProfile } from '@barocss/cad-model/app';
 import { featureId } from '@barocss/cad-model/doc';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
+import { isBodySelectedExtrudeGuard } from './starterCatalogs';
 
 /** Describe the same profile resolver used by Extrude, without selecting or building anything. */
 export function extrudeRailHelp(
@@ -14,6 +15,13 @@ export function extrudeRailHelp(
     return {
       ok: false,
       reason: studioT(locale, 'extrudeHelp.notCurrent'),
+      description: guidance,
+    };
+  }
+  if (isBodySelectedExtrudeGuard('extrude', ctx.selection)) {
+    return {
+      ok: false,
+      reason: studioT(locale, 'prereq.extrudePickFaceOrSketch'),
       description: guidance,
     };
   }

@@ -6,14 +6,15 @@ import { captureScalarDraft as captureCommandScalarDraft } from './filletScalarD
 import { useMemo, useRef, type Dispatch, type SetStateAction, type RefObject } from 'react';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type { Vec3 } from '@barocss/cad-model/engine';
+import { cross, type Vec3 } from '@barocss/cad-model/engine';
 import { patchValues, refOf, selectedBodies, type Ctx, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
 import { editCommand, featureOfPick } from '@barocss/cad-model/app';
 import { OFFSET_FACE_EDIT } from '@barocss/cad-model/app';
 import { moveBodyIndex, moveVertexPair } from '@barocss/cad-model/app/moveCommand';
 import { rotateBodyIndex } from '@barocss/cad-model/app/rotateCommand';
 import type { Active } from '../app/commandState';
-import type { FeatureHandle, ScalarHandleDraft, TransformGizmo } from './gizmo';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import type { FeatureHandle, ScalarHandleDraft, SplitGizmoAxis, TransformGizmo } from './gizmo';
 import type { ContactStopController } from './useContactStopController';
 import { alignMove, previewMatrix } from '@barocss/cad-model/assembly';
 type BodyDrag = { matrix: Float64Array; settling: boolean } | null;
@@ -191,6 +192,153 @@ export function resolveSplitPlaneGizmoSpec(
   return { origin, normal, axisIndex, minProj, maxProj, at };
 }
 
+/**
+ * Computes two orthonormal tangent axes `(u, v)` perpendicular to `normal` (`u × v = normal`).
+ */
+export function splitPlaneTangentAxes(normal: Vec3): readonly [Vec3, Vec3] {
+  const len = Math.hypot(normal[0], normal[1], normal[2]);
+  const n: Vec3 = Number.isFinite(len) && len > 1e-9 ? [normal[0] / len, normal[1] / len, normal[2] / len] : [1, 0, 0];
+  const ref: Vec3 = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const rawU = cross(ref, n);
+  const uLen = Math.hypot(rawU[0], rawU[1], rawU[2]) || 1;
+  const u: Vec3 = [rawU[0] / uLen, rawU[1] / uLen, rawU[2] / uLen];
+  const rawV = cross(n, u);
+  const vLen = Math.hypot(rawV[0], rawV[1], rawV[2]) || 1;
+  const v: Vec3 = [rawV[0] / vLen, rawV[1] / vLen, rawV[2] / vLen];
+  return [u, v] as const;
+}
+
+export interface RotatedSplitPlane {
+  readonly normal: Vec3;
+  readonly nx: number;
+  readonly ny: number;
+  readonly nz: number;
+  readonly at: number;
+  readonly minProj: number;
+  readonly maxProj: number;
+}
+
+/**
+ * Rotates a Split plane normal by `angleDeg` around `axis` (exact Rodrigues formula),
+ * normalizes to unit length, preserves the plane through `pivot` (`dot(pivot, nextNormal)`),
+ * and soft-clamps `at` inside `bodyBounds` when provided.
+ */
+export function rotateSplitPlaneNormal(
+  normal: Vec3,
+  axis: Vec3,
+  angleDeg: number,
+  pivot: Vec3,
+  bodyBounds?: { readonly min: readonly number[]; readonly max: readonly number[] } | null,
+): RotatedSplitPlane {
+  const nLen = Math.hypot(normal[0], normal[1], normal[2]);
+  const kLen = Math.hypot(axis[0], axis[1], axis[2]);
+  const n0: Vec3 = Number.isFinite(nLen) && nLen > 1e-9 ? [normal[0] / nLen, normal[1] / nLen, normal[2] / nLen] : [1, 0, 0];
+  const k: Vec3 = Number.isFinite(kLen) && kLen > 1e-9 ? [axis[0] / kLen, axis[1] / kLen, axis[2] / kLen] : [0, 0, 1];
+  const rad = (Number.isFinite(angleDeg) ? angleDeg : 0) * Math.PI / 180;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  const d = n0[0] * k[0] + n0[1] * k[1] + n0[2] * k[2];
+  const rx = n0[0] * c + (k[1] * n0[2] - k[2] * n0[1]) * s + k[0] * d * (1 - c);
+  const ry = n0[1] * c + (k[2] * n0[0] - k[0] * n0[2]) * s + k[1] * d * (1 - c);
+  const rz = n0[2] * c + (k[0] * n0[1] - k[1] * n0[0]) * s + k[2] * d * (1 - c);
+  const rLen = Math.hypot(rx, ry, rz) || 1;
+  const unitNormal: Vec3 = [rx / rLen, ry / rLen, rz / rLen];
+  const round4 = (v: number) => Math.round(v * 1e4) / 1e4 || 0;
+
+  let minProj = -Infinity;
+  let maxProj = Infinity;
+  if (bodyBounds && isFiniteVec3(bodyBounds.min) && isFiniteVec3(bodyBounds.max)) {
+    const { min, max } = bodyBounds;
+    minProj = Infinity;
+    maxProj = -Infinity;
+    for (const x of [min[0], max[0]]) {
+      for (const y of [min[1], max[1]]) {
+        for (const z of [min[2], max[2]]) {
+          const p = x * unitNormal[0] + y * unitNormal[1] + z * unitNormal[2];
+          if (p < minProj) minProj = p;
+          if (p > maxProj) maxProj = p;
+        }
+      }
+    }
+  }
+  const rawAt = pivot[0] * unitNormal[0] + pivot[1] * unitNormal[1] + pivot[2] * unitNormal[2];
+  const at = Number.isFinite(minProj) && Number.isFinite(maxProj)
+    ? clampSplitPlaneOffset(rawAt, minProj, maxProj)
+    : Math.round(rawAt * 100) / 100 || 0;
+
+  return {
+    normal: unitNormal,
+    nx: round4(unitNormal[0]),
+    ny: round4(unitNormal[1]),
+    nz: round4(unitNormal[2]),
+    at,
+    minProj,
+    maxProj,
+  };
+}
+
+/**
+ * Computes a clean Split command values patch when switching between `X`, `Y`, `Z`, and `Any` (`n`).
+ * Initializes `(nx, ny, nz)` from the previous normal when switching to `'n'`, and centers `at`
+ * cleanly inside the target body bounds so the split plane immediately lands inside the solid.
+ */
+export function switchSplitPlaneAxis(
+  bounds: { readonly min: readonly number[]; readonly max: readonly number[] } | null | undefined,
+  prevValues: Values,
+  nextAxis: SplitGizmoAxis,
+): Values {
+  const prevNormal: Vec3 = (() => {
+    if (prevValues.axis === 'n') {
+      const nx = Number(prevValues.nx);
+      const ny = Number(prevValues.ny);
+      const nz = Number(prevValues.nz);
+      const len = Math.hypot(nx, ny, nz);
+      if (Number.isFinite(len) && len > 1e-6) {
+        return [nx / len, ny / len, nz / len];
+      }
+      return [1, 0, 0];
+    }
+    if (prevValues.axis === 'y') return [0, 1, 0];
+    if (prevValues.axis === 'z') return [0, 0, 1];
+    return [1, 0, 0];
+  })();
+
+  const round4 = (v: number) => Math.round(v * 1e4) / 1e4 || 0;
+  let normal: Vec3;
+  const patch: Values = { axis: nextAxis };
+  if (nextAxis === 'n') {
+    normal = prevNormal;
+    patch.nx = round4(normal[0]);
+    patch.ny = round4(normal[1]);
+    patch.nz = round4(normal[2]);
+  } else {
+    const k = nextAxis === 'y' ? 1 : nextAxis === 'z' ? 2 : 0;
+    normal = [0, 0, 0];
+    normal[k] = 1;
+  }
+
+  if (bounds && isFiniteVec3(bounds.min) && isFiniteVec3(bounds.max)) {
+    const { min, max } = bounds;
+    const cx = (min[0] + max[0]) / 2;
+    const cy = (min[1] + max[1]) / 2;
+    const cz = (min[2] + max[2]) / 2;
+    let minProj = Infinity;
+    let maxProj = -Infinity;
+    for (const x of [min[0], max[0]]) {
+      for (const y of [min[1], max[1]]) {
+        for (const z of [min[2], max[2]]) {
+          const p = x * normal[0] + y * normal[1] + z * normal[2];
+          if (p < minProj) minProj = p;
+          if (p > maxProj) maxProj = p;
+        }
+      }
+    }
+    const centerProj = cx * normal[0] + cy * normal[1] + cz * normal[2];
+    patch.at = clampSplitPlaneOffset(centerProj, minProj, maxProj);
+  }
+  return patch;
+}
+
 export function useCommandGizmos({ model, command, context, drag, splitSource, historyFillet, contactStop, retireScalarDraft }: CommandGizmoOptions) {
   const { doc, evaluated, bodies, selection, marker, editNode } = model;
   const { active, readActive, ctx, setActive, handleDrag, previewFor } = command;
@@ -199,6 +347,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   // Move and Rotate gizmos on the selected body: while dragged it follows at once (a renderer transform
   // of the evaluated body); let go, the kernel preview of the values runs.
   const dragFrom = useRef<Values | null>(null);
+  const splitTiltStart = useRef<{ normal: Vec3; axes: readonly [Vec3, Vec3]; pivot: Vec3 } | null>(null);
   const flipStart = useRef<{ key: string; flip: NonNullable<HandleSpec['flipOnZero']> } | null>(null);
   const scaleBodies = active?.cmd.id === 'scale' ? selectedBodies(active.ctx.selection) : [];
   const splitBodies = active?.cmd.id === 'split' ? selectedBodies(active.ctx.selection) : [];
@@ -206,19 +355,69 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   const cmdBody = active?.cmd.id === 'move' ? moveBodyIndex(active.ctx) : active?.cmd.id === 'rotate' ? rotateBodyIndex(active.ctx)
     : scaleBodies.length === 1 ? scaleBodies[0] : undefined;
   const splitGizmo: TransformGizmo | null = active?.cmd.id === 'split' && splitBody !== undefined && bodies[splitBody] ? (() => {
-    const spec = resolveSplitPlaneGizmoSpec(bodies[splitBody].mesh.bounds, active.values);
+    const bodyBounds = bodies[splitBody].mesh.bounds;
+    const spec = resolveSplitPlaneGizmoSpec(bodyBounds, active.values);
     if (!spec) return null;
     const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
     const cancelSplitDrag = () => {
       const from = dragFrom.current;
       dragFrom.current = null;
+      splitTiltStart.current = null;
       if (from) {
         setActive(a => a && { ...a, values: from, preview: 'busy' });
       }
     };
+    const activeAxis: SplitGizmoAxis =
+      active.values.axis === 'y' || active.values.axis === 'z' || active.values.axis === 'n'
+        ? active.values.axis
+        : 'x';
+    const tangentAxes = spec.axisIndex === null ? splitPlaneTangentAxes(spec.normal) : null;
+    const locale = loadStudioLocale();
     return {
       origin: spec.origin,
-      ...(spec.axisIndex !== null ? { move: [spec.axisIndex] as const } : { moveAlong: { direction: spec.normal, label: 'N' } }),
+      ...(spec.axisIndex !== null
+        ? { move: [spec.axisIndex] as const }
+        : {
+            moveAlong: { direction: spec.normal, label: 'N' },
+            turnRings: [
+              { id: 'u', axis: tangentAxes![0], radial: spec.normal, label: studioT(locale, 'viewport.splitGizmo.tiltU'), color: '#38bdf8', snapDeg: 5 },
+              { id: 'v', axis: tangentAxes![1], radial: spec.normal, label: studioT(locale, 'viewport.splitGizmo.tiltV'), color: '#a78bfa', snapDeg: 5 },
+            ],
+            onTurnRing: (ringIndex, degrees, done) => {
+              begin();
+              const start = splitTiltStart.current ?? (splitTiltStart.current = {
+                normal: spec.normal,
+                axes: tangentAxes!,
+                pivot: spec.origin,
+              });
+              const rotAxis = start.axes[ringIndex] ?? start.axes[0];
+              const rotated = rotateSplitPlaneNormal(start.normal, rotAxis, degrees, start.pivot, bodyBounds);
+              setActive(a => a && {
+                ...a,
+                values: patchValues(a.cmd, a.ctx, a.values, {
+                  axis: 'n',
+                  nx: rotated.nx,
+                  ny: rotated.ny,
+                  nz: rotated.nz,
+                  at: rotated.at,
+                }),
+                preview: 'busy',
+              });
+              if (done) {
+                dragFrom.current = null;
+                splitTiltStart.current = null;
+              }
+            },
+          }),
+      axisBar: {
+        activeAxis,
+        onSelectAxis: (nextAxis: SplitGizmoAxis) => {
+          dragFrom.current = null;
+          splitTiltStart.current = null;
+          const patch = switchSplitPlaneAxis(bodyBounds, active.values, nextAxis);
+          setActive(a => a && { ...a, values: patchValues(a.cmd, a.ctx, a.values, patch), preview: 'busy' });
+        },
+      },
       cancelOnEscape: true,
       onCancel: cancelSplitDrag,
       onMove: (delta, done) => {
@@ -500,6 +699,6 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       } }];
   }) : [];
   const settleDrag = () => { if (bodyDrag?.settling && active && previewFor.current === JSON.stringify(active.values)) setBodyDrag(null); };
-  const resetDrag = () => { setBodyDrag(null); dragFrom.current = null; handleDrag.current = null; flipStart.current = null; contactStop?.clearFeedback(); };
+  const resetDrag = () => { setBodyDrag(null); dragFrom.current = null; splitTiltStart.current = null; handleDrag.current = null; flipStart.current = null; contactStop?.clearFeedback(); };
   return { gizmo, handles, cmdBody, settleDrag, resetDrag };
 }

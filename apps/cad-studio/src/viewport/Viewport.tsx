@@ -64,6 +64,7 @@ import { directBezierDisplay } from './directBezierDisplay';
 import { regionMesh, type ToolRegion } from '@barocss/cad-model/app/holeRegion';
 import { toWorld, type SketchPlane } from '@barocss/cad-model/sketch';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { Button } from '@/components/ui/button';
 import {
   projectMeasureAngleGeometry,
   projectMeasureDistanceGeometry,
@@ -2490,6 +2491,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         : hit.kind === 'move' ? `Δ${'XYZ'[hit.axis]} ${fmtLen(g.delta?.[hit.axis] ?? 0)} mm`
         : hit.kind === 'move-along' ? `Δ${g.gizmo?.moveAlong?.label ?? ''} ${fmtLen(g.value ?? 0)} mm`
         : hit.kind === 'turn-along' ? `${g.gizmo?.turnAlong?.label ?? ''} ${fmtLen(g.degrees ?? 0)}°`
+        : hit.kind === 'turn-ring' ? `${g.gizmo?.turnRings?.[hit.index]?.label ?? ''} ${fmtLen(g.degrees ?? 0)}°`
         : hit.kind === 'plane' ? hit.axes.map(a => `Δ${'XYZ'[a]} ${fmtLen(g.delta?.[a] ?? 0)}`).join('  ') + ' mm'
         : hit.kind === 'scale'
           ? (props.gizmo?.scaleMode === 'non-uniform' && hit.axis !== null
@@ -2786,7 +2788,61 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         />
       </Suspense>
     ) : null;
-    return <><svg className="vp-overlay" width={w} height={h} aria-hidden="true">{items}</svg>{canvasVnOverlay}{editor}{valueEditor}{modelDimEditor}{measureDriveControl}{cornerHandle}{errorCallout}
+    const splitAxisBar = !sk && props.gizmo?.axisBar ? (() => {
+      const axisBar = props.gizmo!.axisBar!;
+      const [ox, oy] = cam.project(props.gizmo!.origin, w, h);
+      if (!Number.isFinite(ox) || !Number.isFinite(oy)) return null;
+      const box = stageVisibleBox(c);
+      const pillW = 164;
+      const pillH = 30;
+      const visLeft = Math.max(0, box?.left ?? 0) + 12;
+      const visRight = Math.min(w, box?.right ?? w) - 12;
+      const visTop = Math.max(0, box?.top ?? 0) + 12;
+      const visBottom = Math.min(h, box?.bottom ?? h) - 12;
+      const left = Math.min(Math.max(visLeft, ox - pillW / 2), Math.max(visLeft, visRight - pillW));
+      const top = Math.min(Math.max(visTop, oy + 32), Math.max(visTop, visBottom - pillH));
+      const options = [
+        { axis: 'x' as const, label: 'X' },
+        { axis: 'y' as const, label: 'Y' },
+        { axis: 'z' as const, label: 'Z' },
+        { axis: 'n' as const, label: studioT('viewport.splitGizmo.any') },
+      ];
+      return (
+        <div
+          key="split-gizmo-axis-bar"
+          data-split-gizmo-axis-bar="true"
+          role="group"
+          aria-label={studioT('viewport.splitGizmo.axisGroup')}
+          onPointerDown={e => e.stopPropagation()}
+          onClick={e => e.stopPropagation()}
+          style={{ left: `${left}px`, top: `${top}px` }}
+          className="pointer-events-auto absolute z-20 flex items-center gap-0.5 rounded-full border border-border/80 bg-popover/95 p-0.5 shadow-md backdrop-blur-sm"
+        >
+          {options.map(opt => {
+            const isActive = axisBar.activeAxis === opt.axis;
+            return (
+              <Button
+                key={opt.axis}
+                type="button"
+                variant="ghost"
+                size="xs"
+                data-split-gizmo-axis={opt.axis}
+                aria-pressed={isActive}
+                onClick={() => axisBar.onSelectAxis(opt.axis)}
+                className={
+                  isActive
+                    ? 'h-6 min-w-[30px] rounded-full border border-primary bg-primary/15 px-2 text-xs font-semibold text-foreground hover:bg-primary/20'
+                    : 'h-6 min-w-[30px] rounded-full border border-transparent px-2 text-xs font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+                }
+              >
+                {opt.label}
+              </Button>
+            );
+          })}
+        </div>
+      );
+    })() : null;
+    return <><svg className="vp-overlay" width={w} height={h} aria-hidden="true">{items}</svg>{canvasVnOverlay}{editor}{valueEditor}{splitAxisBar}{modelDimEditor}{measureDriveControl}{cornerHandle}{errorCallout}
       {!propsRef.current.sketch && !isQuadSplit && <ViewCube right={basis.right} up={basis.up} forward={basis.forward} onLook={lookFrom} onOrbit={(dx, dy) => { ++turning.current; camera.current.orbit(dx, dy); propsRef.current.onUserCameraInteract?.(); request(); }} />}</>;
   };
 

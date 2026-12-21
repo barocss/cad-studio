@@ -5,7 +5,7 @@
  * so documents stay honest and never claim vendor-certified dimensions without user review.
  * Loading happens only on an explicit user click (in the Library panel or a prerequisite notice).
  */
-import type { Command, Ctx } from '@barocss/cad-model/app';
+import type { Command, Ctx, Selection } from '@barocss/cad-model/app';
 import { usesOf, type StudioDoc } from '@barocss/cad-model/doc';
 import { resolveBodyWideEdgeSelection } from './bodySharpEdges';
 import { probeClass1ParametricInverse } from './directEditInverseBridge';
@@ -205,8 +205,28 @@ function targetSketchForSheetPlate(ctx: Ctx) {
   return null;
 }
 
-/** Studio-level command availability, adding library gating for Mount, open-path guard for Sheet plate (#473), and direct standalone entry for Sweep/Pipe (#153). */
+/**
+ * Guards `extrude` against silently falling back to an unrelated earlier sketch when the user
+ * explicitly has solid body selection (`bodies.length > 0`, `faces.length === 0`, `sketches.length === 0`).
+ * Instead triggers Command-First pick mode so the user can pick the exact planar face or sketch.
+ */
+export function isBodySelectedExtrudeGuard(cmdId: string, selection: Selection): boolean {
+  return (
+    cmdId === 'extrude'
+    && selection.bodies.length > 0
+    && selection.faces.length === 0
+    && (selection.sketches?.length ?? 0) === 0
+  );
+}
+
+/** Studio-level command availability, adding library gating for Mount, open-path guard for Sheet plate (#473), body-selected Extrude stale-sketch guard, and direct standalone entry for Sweep/Pipe (#153). */
 export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } | { ok: false; reason: string } {
+  if (isBodySelectedExtrudeGuard(cmd.id, ctx.selection)) {
+    return {
+      ok: false,
+      reason: studioT(loadStudioLocale(), 'prereq.extrudePickFaceOrSketch'),
+    };
+  }
   if (cmd.id === 'mount' && !(ctx.doc.mounts?.rows?.length)) {
     return MOUNT_ROWS_REQUIRED;
   }

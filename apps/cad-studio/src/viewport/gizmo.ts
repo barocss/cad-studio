@@ -11,6 +11,24 @@ export type { Axis3 } from '@barocss/cad-model/engine';
 import type { Axis3 } from '@barocss/cad-model/engine';
 type XY = [number, number];
 export type GizmoCancelReason = 'pointercancel' | 'lostpointercapture' | 'session-change' | 'unmount' | 'escape' | 'invalid-projection';
+export type SplitGizmoAxis = 'x' | 'y' | 'z' | 'n';
+export interface TurnRingSpec {
+  readonly id: string;
+  /** Unit axis of rotation in world coordinates. */
+  readonly axis: Vec3;
+  /** Unit in-plane radial direction (perpendicular to axis) used as 0° reference for the arc. */
+  readonly radial: Vec3;
+  /** Short display label (e.g. 'Tilt U', 'Tilt V'). */
+  readonly label: string;
+  /** Optional idle stroke color. */
+  readonly color?: string;
+  /** Optional snap increment in degrees (default 5; Shift: 1). */
+  readonly snapDeg?: number;
+}
+export interface SplitGizmoAxisBar {
+  readonly activeAxis: SplitGizmoAxis;
+  onSelectAxis(axis: SplitGizmoAxis): void;
+}
 export interface TransformGizmo {
   /** Where the handles sit (world, mm). */
   origin: Vec3;
@@ -23,6 +41,10 @@ export interface TransformGizmo {
   turn?: readonly Axis3[];
   /** One rotation about a unit world direction, with an in-plane unit radial to draw its arc. */
   turnAlong?: { direction: Vec3; radial: Vec3; label: string };
+  /** Custom world-space rotation rings (e.g. 2 orthogonal tilt arcs for Split Any Direction). */
+  turnRings?: readonly TurnRingSpec[];
+  /** Optional on-gizmo floating axis switcher pill (used by Split). */
+  axisBar?: SplitGizmoAxisBar;
   /** Degrees a turn snaps to (default 15; Shift: 1), per axis when one axis is held to steps (90). */
   turnSnap?: (axis: Axis3) => number;
   /** The pointer and modifier state at the start of this drag. */
@@ -36,6 +58,7 @@ export interface TransformGizmo {
   /** The whole turn from the drag's start (degrees, right-handed about the axis). */
   onTurn?(axis: Axis3, degrees: number, done: boolean, pointerId?: number): void;
   onTurnAlong?(degrees: number, done: boolean, pointerId?: number): void;
+  onTurnRing?(index: number, degrees: number, done: boolean, pointerId?: number): void;
   /** Scale cubes: a cube at the centre and one along each axis; `onScale` gets the factor from the drag's start (×, 0.05 steps; Shift: 0.01) and the dragged axis (`null` for centre). */
   scale?: boolean;
   scaleMode?: 'uniform' | 'non-uniform';
@@ -86,7 +109,7 @@ export interface FeatureHandle {
   shiftPick?: true;
   onType?(value: number): void;
 }
-export type GizmoHit = { kind: 'move' | 'turn'; axis: Axis3 } | { kind: 'move-along' } | { kind: 'turn-along' } | { kind: 'plane'; axes: [Axis3, Axis3] } | { kind: 'handle'; index: number } | { kind: 'scale'; axis: Axis3 | null };
+export type GizmoHit = { kind: 'move' | 'turn'; axis: Axis3 } | { kind: 'move-along' } | { kind: 'turn-along' } | { kind: 'turn-ring'; index: number } | { kind: 'plane'; axes: [Axis3, Axis3] } | { kind: 'handle'; index: number } | { kind: 'scale'; axis: Axis3 | null };
 /** Screen projection, the camera's forward direction, and `size`: world mm that make the gizmo's full size on screen there. */
 export interface Projector { project(p: Vec3): XY; forward: Vec3; size: number }
 
@@ -131,9 +154,31 @@ export function layout(g: TransformGizmo, P: Projector) {
     const points = Array.from({ length: 19 }, (_, i) => { const a = (0.06 + 0.88 * i / 18) * Math.PI / 2; return P.project(at(g.origin, [[unitAxis(u), su * r * Math.cos(a)], [unitAxis(v), sv * r * Math.sin(a)]])); });
     return { axis, points };
   });
+  const customArcs = (g.turnRings ?? []).flatMap((ring, index) => {
+    const kLen = Math.hypot(ring.axis[0], ring.axis[1], ring.axis[2]);
+    const uLen = Math.hypot(ring.radial[0], ring.radial[1], ring.radial[2]);
+    if (!Number.isFinite(kLen) || kLen < 1e-6 || !Number.isFinite(uLen) || uLen < 1e-6) return [];
+    const k: Vec3 = [ring.axis[0] / kLen, ring.axis[1] / kLen, ring.axis[2] / kLen];
+    const u: Vec3 = [ring.radial[0] / uLen, ring.radial[1] / uLen, ring.radial[2] / uLen];
+    const v: Vec3 = cross(k, u);
+    const vLen = Math.hypot(v[0], v[1], v[2]);
+    if (!Number.isFinite(vLen) || vLen < 1e-6) return [];
+    const ev: Vec3 = [v[0] / vLen, v[1] / vLen, v[2] / vLen];
+    const dotFU = P.forward[0] * u[0] + P.forward[1] * u[1] + P.forward[2] * u[2];
+    const dotFV = P.forward[0] * ev[0] + P.forward[1] * ev[1] + P.forward[2] * ev[2];
+    const su = dotFU > 0 ? -1 : 1;
+    const sv = dotFV > 0 ? -1 : 1;
+    const r = 0.82 * s;
+    const points = Array.from({ length: 19 }, (_, i) => {
+      const a = (0.06 + 0.88 * i / 18) * Math.PI / 2;
+      return P.project(at(g.origin, [[u, su * r * Math.cos(a)], [ev, sv * r * Math.sin(a)]]));
+    });
+    if (!points.every(pt => pt.every(Number.isFinite))) return [];
+    return [{ index, id: ring.id, label: ring.label, color: ring.color, points, windingSign: su * sv }];
+  });
   // Scale cubes: one at the centre, one along each axis (all uniform).
   const cubes = g.scale ? [{ axis: null as Axis3 | null, at: o }, ...([0, 1, 2] as Axis3[]).map(axis => ({ axis: axis as Axis3 | null, at: P.project(at(g.origin, [[unitAxis(axis), 0.8 * s]])) }))] : [];
-  return { origin: o, arrows, along, planes, arcs, localArc: localTurnArc(g, P, o), cubes };
+  return { origin: o, arrows, along, planes, arcs, customArcs, localArc: localTurnArc(g, P, o), cubes };
 }
 /** Rodrigues: v turned by `a` radians about the unit axis k. */
 function turn(v: Vec3, k: Vec3, a: number): Vec3 {
@@ -181,6 +226,7 @@ export function hitTest(p: XY, g: TransformGizmo | null, handles: readonly Featu
     for (const a of L.arrows) consider({ kind: 'move', axis: a.axis }, arrowDistance(a), 11);
     if (L.along) consider({ kind: 'move-along' }, arrowDistance(L.along), 11);
     for (const r of L.arcs) consider({ kind: 'turn', axis: r.axis }, polyDist(p, r.points) + 0.5, 11);
+    for (const r of L.customArcs) consider({ kind: 'turn-ring', index: r.index }, polyDist(p, r.points) + 0.5, 11);
     if (L.localArc) consider({ kind: 'turn-along' }, polyDist(p, L.localArc.points) + 0.5, 11);
     for (const c of L.cubes) consider({ kind: 'scale', axis: c.axis }, Math.max(Math.abs(p[0] - c.at[0]), Math.abs(p[1] - c.at[1])) - (c.axis === null ? 2 : 0), 12);
   }

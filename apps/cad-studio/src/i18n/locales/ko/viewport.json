@@ -323,5 +323,9 @@
   "dim3d.valueLabel": "목표 값 (mm)",
   "dim3d.statusReady": "준비됨 (대상 {targets}개) · {value} mm",
   "viewport.display.isolateShort": "격리",
-  "viewport.display.peekShort": "숨김 미리보기"
+  "viewport.display.peekShort": "숨김 미리보기",
+  "viewport.splitGizmo.axisGroup": "분할 평면 축",
+  "viewport.splitGizmo.any": "임의",
+  "viewport.splitGizmo.tiltU": "기울기 U",
+  "viewport.splitGizmo.tiltV": "기울기 V"
 }
