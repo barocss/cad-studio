@@ -34,6 +34,7 @@ import {
   createDrivingDimension3dDraft,
   type DrivingDimension3dKind,
 } from '../viewport/dimension3dDraft';
+import { resolvePrimaryMeasuredDistance } from '../viewport/measureOverlayModel';
 
 function useCopyFeedback() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -85,20 +86,60 @@ function CopyMeasureButton({
   );
 }
 
-interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onPin?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string } }
-export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable }: MeasurementInspectorProps) {
+interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onPin?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string }; onApplyDrivingDistance?(targetMm: number): { ok: true } | { error: string }; drivingDistanceSameBody?: boolean }
+export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable, onApplyDrivingDistance, drivingDistanceSameBody }: MeasurementInspectorProps) {
   const [drivenName, setDrivenName] = useState('');
   const [drivenError, setDrivenError] = useState<string | null>(null);
   const [promoteName, setPromoteName] = useState('');
   const [promoteError, setPromoteError] = useState<string | null>(null);
   const [dim3dKind, setDim3dKind] = useState<DrivingDimension3dKind>('parallel-face-distance');
   const [dim3dValueText, setDim3dValueText] = useState('25');
+  const [dim3dApplyError, setDim3dApplyError] = useState<string | null>(null);
+  const lastMeasuredDistRef = useRef<number | null>(null);
+  const primaryMeasured = measured ? resolvePrimaryMeasuredDistance(measured) : null;
+  useEffect(() => {
+    if (!primaryMeasured) {
+      lastMeasuredDistRef.current = null;
+      return;
+    }
+    if (lastMeasuredDistRef.current === null || Math.abs(lastMeasuredDistRef.current - primaryMeasured.value) > 1e-6) {
+      lastMeasuredDistRef.current = primaryMeasured.value;
+      setDim3dValueText(formatCopyableScalar(primaryMeasured.value, 3));
+      setDim3dApplyError(null);
+    }
+  }, [primaryMeasured?.value]);
+  const parsedDim3dValue = dim3dValueText.trim() === '' ? NaN : Number(dim3dValueText);
   const dim3dValidation = createDrivingDimension3dDraft({
     id: 'dim3d_draft',
     kind: dim3dKind,
     targetIds: targets.map((_, idx) => `target_${idx + 1}`),
-    valueMm: Number(dim3dValueText),
+    valueMm: parsedDim3dValue,
   });
+  const isSameBodyTargets = Boolean(
+    drivingDistanceSameBody ||
+      (targets.length === 2 &&
+        targets[0] &&
+        targets[1] &&
+        targets[0].body === targets[1].body &&
+        (targets[0].occurrence?.id ?? '') === (targets[1].occurrence?.id ?? '')),
+  );
+  const canApplyDrivingDistance = Boolean(
+    onApplyDrivingDistance &&
+      dim3dKind === 'parallel-face-distance' &&
+      dim3dValidation.ok &&
+      !isSameBodyTargets &&
+      measured &&
+      targets.length === 2,
+  );
+  const submitDrivingDistance = () => {
+    if (!canApplyDrivingDistance || !onApplyDrivingDistance) return;
+    const res = onApplyDrivingDistance(parsedDim3dValue);
+    if (!('ok' in res) || !res.ok) {
+      setDim3dApplyError('error' in res ? res.error : '');
+      return;
+    }
+    setDim3dApplyError(null);
+  };
   const t = useStudioT();
   const secondary = useMeasureSecondaryUnit();
   const { copiedKey, copy } = useCopyFeedback();
@@ -143,15 +184,18 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
             : undefined,
         };
       }
-      const primaryDist = measured.normalDistance ?? measured.distance;
+      const primary = resolvePrimaryMeasuredDistance(measured);
+      const primaryDist = primary.value;
       return {
         kind: 'distance' as const,
-        label: measured.normalDistance !== undefined ? t('measure.normalDistance') : t('measure.distance'),
+        label: primary.kind === 'normal' ? t('measure.normalDistance') : t('measure.distance'),
         valueText: `${approximateDistance ? '≈' : ''}${measureQuantityText(primaryDist, 3)} mm${extra(primaryDist)}`,
         copyId: 'hero-distance',
         copyValue: formatCopyableScalar(primaryDist, 3),
-        subtitle: measured.angle !== undefined && measured.angle <= 0.25 && measured.normalDistance !== undefined
+        subtitle: measured.angle !== undefined && measured.angle <= 0.25 && primary.kind === 'normal'
           ? t('measure.parallelZero')
+          : measured.angle !== undefined && measured.angle <= 0.25 && measured.normalDistance !== undefined
+          ? `${t('measure.normalDistance')} ${measureQuantityText(measured.normalDistance, 3)} mm · ${t('measure.parallelZero')}`
           : measured.angle !== undefined && measured.angle > 0.25
           ? `${t('measure.angle')} ${measureQuantityText(measured.angle, 2)}°`
           : undefined,
@@ -377,21 +421,46 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
           </div>
           <label className={FIELD}>
             <span>{t('dim3d.valueLabel')}</span>
-            <Input
-              type="number"
-              step="any"
-              aria-label={t('dim3d.valueLabel')}
-              value={dim3dValueText}
-              onChange={(e) => setDim3dValueText(e.target.value)}
-              className="h-6 w-24 text-right font-mono text-[11px]"
-            />
+            <div className="flex items-center gap-1">
+              <Input
+                type="number"
+                step="any"
+                min="0"
+                aria-label={t('dim3d.valueLabel')}
+                data-dim3d-value-input="true"
+                value={dim3dValueText}
+                onChange={(e) => { setDim3dApplyError(null); setDim3dValueText(e.target.value); }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    submitDrivingDistance();
+                  }
+                  e.stopPropagation();
+                }}
+                className="h-6 w-24 text-right font-mono text-[11px]"
+              />
+              <Button
+                size="sm"
+                variant="default"
+                type="button"
+                data-dim3d-apply="true"
+                disabled={!canApplyDrivingDistance}
+                onClick={submitDrivingDistance}
+              >
+                {t('dim3d.apply')}
+              </Button>
+            </div>
           </label>
           <div
             role="status"
-            data-dim3d-validation={dim3dValidation.ok ? 'ok' : 'invalid'}
-            className={dim3dValidation.ok ? 'text-[10.5px] text-emerald-600 dark:text-emerald-400' : 'text-[10.5px] text-muted-foreground'}
+            data-dim3d-validation={dim3dValidation.ok && !isSameBodyTargets ? 'ok' : 'invalid'}
+            className={dim3dApplyError ? 'text-[10.5px] text-destructive' : dim3dValidation.ok && !isSameBodyTargets ? 'text-[10.5px] text-emerald-600 dark:text-emerald-400' : 'text-[10.5px] text-muted-foreground'}
           >
-            {dim3dValidation.ok && dim3dValidation.draft
+            {dim3dApplyError
+              ? dim3dApplyError
+              : isSameBodyTargets && dim3dKind === 'parallel-face-distance'
+              ? t('dim3d.sameBodyDisabled')
+              : dim3dValidation.ok && dim3dValidation.draft
               ? t('dim3d.statusReady', {
                   targets: dim3dValidation.draft.targetIds.length,
                   value: dim3dValidation.draft.valueMm,

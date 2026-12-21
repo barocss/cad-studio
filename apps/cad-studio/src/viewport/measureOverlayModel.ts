@@ -23,6 +23,33 @@ import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
 import type { MeasureTarget } from '../app/measureTargets';
 import { measureQuantityText } from '../ui/quantityText';
 
+export interface PrimaryMeasuredDistance {
+  readonly value: number;
+  readonly kind: 'normal' | 'distance';
+}
+
+/**
+ * Resolve the primary displayed distance for a two-target measurement.
+ * - Parallel separated faces (`normalDistance > 1e-4`): use `normalDistance` (`kind: 'normal'`).
+ * - Coplanar separated faces (`normalDistance <= 1e-4` while `distance > 1e-3`): use `distance`
+ *   (`kind: 'distance'`) so hero readouts and 3D canvas pills match the drawn arrow instead of
+ *   displaying `0 mm`.
+ */
+export function resolvePrimaryMeasuredDistance(
+  measured: Pick<MeasureResult, 'distance' | 'normalDistance'>,
+): PrimaryMeasuredDistance {
+  if (measured.normalDistance !== undefined && measured.normalDistance > 1e-4) {
+    return { value: measured.normalDistance, kind: 'normal' };
+  }
+  if (measured.normalDistance !== undefined && measured.normalDistance <= 1e-4 && measured.distance > 1e-3) {
+    return { value: measured.distance, kind: 'distance' };
+  }
+  return {
+    value: measured.normalDistance !== undefined ? measured.normalDistance : measured.distance,
+    kind: measured.normalDistance !== undefined ? 'normal' : 'distance',
+  };
+}
+
 export interface MeasureDistanceOverlay {
   readonly kind: 'distance';
   readonly a: Vec3;
@@ -345,7 +372,7 @@ export function buildMeasureOverlay({
 
   // Distance arrow (`◀── X mm ──▶`) with optional click-to-drive parallel-face affordance.
   if (measured.distance > 1e-6) {
-    const valueMm = measured.normalDistance ?? measured.distance;
+    const valueMm = resolvePrimaryMeasuredDistance(measured).value;
     const drivePlan = canDriveParallel ? resolveParallelFaceDrivePlan(targets, items, measured) : null;
     return Object.freeze({
       kind: 'distance' as const,
