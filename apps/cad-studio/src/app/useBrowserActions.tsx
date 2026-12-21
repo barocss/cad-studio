@@ -1,6 +1,6 @@
 import { useMemo, useRef, type Dispatch, type MouseEvent, type RefObject, type SetStateAction } from 'react';
 import type { Selection } from '@barocss/cad-model/app';
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
+import { isFeaturePatternTargetKind, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { useWorkspaceModeExit } from '../ui/useWorkspaceModeExit';
 import type { InstanceEvaluationSource } from '../viewport/instanceEvaluation';
@@ -81,7 +81,8 @@ export function useBrowserActions({ model, instances, selection, browser, histor
     editFeature(index: number, body: number, event: MouseEvent<HTMLButtonElement>) {
       history.switchWhenReady(() => {
         const selected: Selection = { faces: [], edges: [], bodies: body >= 0 ? [body] : [] };
-        history.cutIntent.current = doc.nodes[index]?.kind === 'difference' ? { doc, selection: selected, index } : null;
+        const targetKind = doc.nodes[index]?.kind;
+        history.cutIntent.current = targetKind && isFeaturePatternTargetKind(targetKind) ? { doc, selection: selected, index } : null;
         history.openEditor(index);
         history.select(selected);
       }, { event, readFeature: history.readFeatureDraft });

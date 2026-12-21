@@ -8,7 +8,8 @@ import { InfoTip } from '../InfoTip';
 import { cadContractAttrs } from '../cadContract';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
-import { useStudioT } from '../../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../../i18n/StudioLocaleContext';
+import { translateDrawing } from '../../i18n/drawingPanelsI18n';
 
 export function DrawingBodyScopeControls({ state, sourceDoc, settings, onChange, onRefused, onChanged }: {
   state: DrawingBodyChoices; sourceDoc: StudioDoc; settings: DrawingSettings;
@@ -17,15 +18,16 @@ export function DrawingBodyScopeControls({ state, sourceDoc, settings, onChange,
   const [choice, setChoice] = useState<{ owner: object; doc: StudioDoc; settings: DrawingSettings; key: string } | null>(null);
   const live = useRef({ state, sourceDoc, settings }); live.current = { state, sourceDoc, settings };
   const current = choice?.owner === state.owner && choice.doc === sourceDoc && choice.settings === settings ? choice : null;
+  const locale = useStudioLocale();
   const t = useStudioT();
   const selected = settings.scope?.kind === 'part' ? settings.scope.body : undefined;
   const ready = state.ready && state.doc === sourceDoc;
   return <AuditDisclosure auditId="drawing-body-scope" kind="scope" ariaLabel="Drawing body scope" summary={t('drawing.scope.bodyScopeSummary')}>
     <div className="cad-scope-row" role="status" {...cadContractAttrs({ scope: selected ? `body:${selected.key}` : 'whole-part', status: ready ? 'ready' : 'busy' })}>
-      <span>{selected ? `Body: ${selected.key} (${selected.feature}, ${selected.kind})` : 'Scope: Whole base part'}{!ready && ' · Updating…'}</span>
+      <span>{selected ? translateDrawing(locale, 'bodyScope.selected', { key: selected.key, feature: selected.feature, kind: selected.kind }) : translateDrawing(locale, 'bodyScope.whole')}{!ready && translateDrawing(locale, 'bodyScope.updating')}</span>
       <InfoTip
-        title="Single-body scope"
-        desc="Single-sheet Extrude/Revolve solid only; other bodies and viewport hide are excluded."
+        title={translateDrawing(locale, 'bodyScope.helpTitle')}
+        desc={translateDrawing(locale, 'bodyScope.helpDesc')}
         auditId="drawing-body-scope-help"
       />
     </div>
@@ -34,9 +36,9 @@ export function DrawingBodyScopeControls({ state, sourceDoc, settings, onChange,
       if (now.sourceDoc !== sourceDoc || now.settings !== settings) { onRefused('The drawing source changed. Try again.'); return; }
       try { if (onChange(changeDrawingScope(now.settings, { kind: 'part' }))) { setChoice(null); onChanged(); } }
       catch (cause) { onRefused(cause instanceof Error ? cause.message : String(cause)); }
-    }}>Use whole base part</Button>}
-    <label>Native body<NativeSelect aria-label="Drawing native body" disabled={!ready} value={current?.key ?? ''} onChange={e => setChoice({ owner: state.owner, doc: sourceDoc, settings, key: e.target.value })}>
-      <option value="">Choose a current output…</option>
+    }}>{translateDrawing(locale, 'bodyScope.useWhole')}</Button>}
+    <label>{translateDrawing(locale, 'bodyScope.nativeBody')}<NativeSelect aria-label="Drawing native body" disabled={!ready} value={current?.key ?? ''} onChange={e => setChoice({ owner: state.owner, doc: sourceDoc, settings, key: e.target.value })}>
+      <option value="">{translateDrawing(locale, 'bodyScope.chooseOutput')}</option>
       {state.choices.map(body => <option key={body.key} value={body.key}>{body.key} — {body.feature} ({body.kind})</option>)}
     </NativeSelect></label>
     <Button variant="ghost" disabled={!ready || !current?.key} onClick={() => {
@@ -50,6 +52,6 @@ export function DrawingBodyScopeControls({ state, sourceDoc, settings, onChange,
         const next = changeDrawingScope(now.settings, { kind: 'part', body });
         if (onChange(next)) { setChoice(null); onChanged(); }
       } catch (cause) { onRefused(cause instanceof Error ? cause.message : String(cause)); }
-    }}>Use body for drawing</Button>
+    }}>{translateDrawing(locale, 'bodyScope.useBody')}</Button>
   </AuditDisclosure>;
 }

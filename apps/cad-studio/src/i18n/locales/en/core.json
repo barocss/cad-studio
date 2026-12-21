@@ -295,5 +295,8 @@
   "statusBar.repeatedCommand": "Repeated: {label}",
   "statusBar.repeatNoSketchCmd": "No previous sketch command",
   "statusBar.repeatNoCmd": "No previous command",
-  "statusBar.repeatUnavailable": "Command unavailable"
+  "statusBar.repeatUnavailable": "Command unavailable",
+  "doc.newPartRecovery.title": "Started a new part",
+  "doc.newPartRecovery.hint": "Switched from \"{name}\" to a blank part. Press Undo or click below to restore your previous work.",
+  "doc.newPartRecovery.restore": "Restore previous part"
 }

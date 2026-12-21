@@ -218,7 +218,7 @@ export function useDrawingExports({
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
   const autoDimension = async () => {
-    if (!views || !sourceCurrent || scope.kind === 'assembly') return;
+    if (!views || !sourceCurrent) return;
     const owner = projectionActionOwner;
     let base = { views, settings, sections: cuts };
     const pick = frontByInformation(views, settings);

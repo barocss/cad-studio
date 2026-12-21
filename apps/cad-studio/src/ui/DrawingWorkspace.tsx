@@ -41,7 +41,8 @@ import { drawingOccurrencePath } from '@barocss/cad-model/drawing/dimensionRefer
 import { diameterRims } from './drawing/diameterRims';
 import { Button } from '@/components/ui/button';
 import { applyDimensionTextHeightToSheetMarkup, DEFAULT_PROJECTION_BOM_CONFIG, DEFAULT_PROJECTION_DETAIL_VIEW, exportProjectionSheetSvg, hasActiveProductionSheetFeatures, renderProjectionBreakViewSvg, shouldShowStaticDrawingPreview, totalDrawingMassGrams } from './drawing/projectionSheetBridge';
-import { ALL_VIEW_IDS, VIEW_IDS, annotatedDetailLetters, defaultDrawing, isDetailRef, isPictorialView, isViewId, sectionsOf, withSections, type CircleSeparationMode, type DetailShape, type DimView, type DrawingNote, type DrawingDimension, type DrawingSettings, type DrawingViews, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing';
+import { ALL_VIEW_IDS, VIEW_IDS, annotatedDetailLetters, isDetailRef, isPictorialView, isViewId, sectionsOf, withSections, type CircleSeparationMode, type DetailShape, type DimView, type DrawingNote, type DrawingDimension, type DrawingSettings, type DrawingViews, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing';
+import { resolveInitialDrawingSettings, translateDrawingCanvasMessage } from './drawing/initialDrawingScope';
 import { ShortcutHelp } from './ShortcutHelp';
 import { today, useDrawingSheet } from './useDrawingSheet';
 import { Kbd } from './atoms';
@@ -84,7 +85,10 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
 }) {
   const locale = useStudioLocale();
   const t = useStudioT();
-  const wholeSettings = useMemo(() => rawWholeSettings ?? defaultDrawing(), [rawWholeSettings]);
+  const wholeSettings = useMemo(
+    () => resolveInitialDrawingSettings(rawWholeSettings, sourceDoc, sourceBodies),
+    [rawWholeSettings, sourceDoc, sourceBodies],
+  );
   // 11 ④: a drawing of several sheets shows one at a time, as a drawing of its own (its views and what belongs to them); what is
   // edited on it is merged back into the whole drawing's settings. With one sheet `settings` is `wholeSettings`, untouched.
   const [sheetNo, setSheetNo] = useState(0);
@@ -651,7 +655,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     }),
     [wholeSettings, current, settings.dimensions.length, issues, scope.kind],
   );
-  const canAutoDimension = !!views && !!layout && sourceCurrent && !busy && scope.kind !== 'assembly';
+  const canAutoDimension = !!views && !!layout && sourceCurrent && !busy;
   const canFixIssues = !!views && !!layout && sourceCurrent && !busy && issues.some(x => x.fix && (scope.kind !== 'assembly' || x.fix.kind !== 'auto-dimension'));
   const currentRadiusMoveDimId = currentRadiusMove?.dim.id;
   const breakReady = sourceCurrent && projectionCurrent && !busy && currentModel.current === model;
@@ -969,8 +973,8 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
               </g>)}
             </g>}
           </svg>}
-          {busy && !views && <div className="dw-busy">Projecting views…</div>}
-          {!busy && !views && <div className="dw-busy">{error ?? 'Nothing to draw.'}</div>}
+          {busy && !views && <div className="dw-busy">{translateDrawingCanvasMessage(locale, 'Projecting views…')}</div>}
+          {!busy && !views && <div className="dw-busy">{translateDrawingCanvasMessage(locale, error ?? 'Nothing to draw.')}</div>}
         </div>
         {!!lostOccurrences.length && <div className="card dw-hint warn" role="status" aria-label="Drawing occurrence references">
           {lostOccurrences.map(loss => <span key={loss.id}>{occurrenceLossText(loss)}</span>)}
