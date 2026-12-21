@@ -102,6 +102,9 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   if (/^The hole misses the body\.?$/i.test(trimmed) || /^Hole\b.*\bmisses the body\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.holeMissesBody');
   }
+  if (/^Invalid input\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.invalidInput');
+  }
   if (/^(?:Pick|Select)\s+a\s+face\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.pickFace');
   }
@@ -178,6 +181,15 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   }
   if (/^(?:Move|Place)\s+the\s+hole\b.*\b(?:face|body)\.?$/i.test(trimmed) || /^The hole misses the body\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.holeMoveOntoFace');
+  }
+  if (/^Select edges, a face, or a single solid body to round\b/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.selectFilletTargets');
+  }
+  if (/^Select edges, a face, or a single solid body to chamfer\b/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.selectChamferTargets');
+  }
+  if (/^Could not build this feature with the current parameters\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.couldNotBuild');
   }
   if (/^(?:Enter a finite number|Value must be finite)\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.enterFiniteNumber');

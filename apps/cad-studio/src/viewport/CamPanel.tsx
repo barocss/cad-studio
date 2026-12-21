@@ -12,6 +12,12 @@ import {
 import type { CamOptions } from './camDisplay';
 import { camOmissionsOf, camStatusOmissionSuffix, formatCamRefusal } from './camOmissions';
 import type { CamState } from './camPreview';
+import {
+  computeCamPlaybackReadout,
+  formatCamCode,
+  formatCamCoord,
+  formatCamSignedDelta,
+} from './camReadout';
 import { CAM_TOOL_NOSE_RINGS, CAM_TOOL_SECTORS } from './camToolGeometry';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 
@@ -148,6 +154,14 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
   const removedVolume = d?.removal.removedVolume ?? 0;
   const cutPct = totalStockVolume > 0 ? Math.min(100, Math.max(0, (removedVolume / totalStockVolume) * 100)) : 0;
   const remainingPct = Math.max(0, 100 - cutPct);
+  const pkgForReadout = !d && pkg && activeSetup && pkg.setups[0] !== activeSetup
+    ? { ...pkg, setups: [activeSetup] }
+    : pkg;
+  const readout = computeCamPlaybackReadout(pkgForReadout, d, d ? undefined : options.progress);
+  const hCode = readout ? formatCamCode('H', readout.machine.lengthOffsetNumber) : null;
+  const dCode = readout ? formatCamCode('D', readout.machine.diameterOffsetNumber) : null;
+  const offsetLabel = hCode && dCode ? `${hCode} / ${dCode}` : (hCode ?? dCode);
+  const toolCode = readout ? formatCamCode('T', readout.machine.toolNumber) : null;
 
   useEffect(() => {
     if (firstBlock) setBlockDims([...firstBlock.size]);
@@ -324,6 +338,111 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
               className="h-full bg-cyan-400 transition-[width] duration-75"
               style={{ width: `${cutPct.toFixed(2)}%` }}
             />
+          </div>
+        </div>
+      )}
+      {readout && (
+        <div
+          className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2 text-[11px]"
+          data-cam-readout="true"
+          data-cam-readout-block={`${readout.moveNumber}/${readout.totalMoves}`}
+          data-cam-readout-kind={readout.moveKind}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-foreground">{t('cam.readout.title')}</span>
+            <span className="font-mono text-[11px] text-primary" data-cam-readout-block-label="true">
+              {t('cam.readout.blockValue', { current: readout.moveNumber, total: readout.totalMoves })} · {t(`cam.readout.kind.${readout.moveKind}`)}
+            </span>
+          </div>
+          {readout.blockLabel && (
+            <div
+              className="truncate rounded border border-border/50 bg-background/80 px-1.5 py-0.5 font-mono text-[10.5px] text-foreground"
+              data-cam-readout-gcode="true"
+            >
+              {readout.blockLabel}
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-1.5">
+            <div className="flex flex-col gap-0.5 rounded border border-border/50 bg-background/50 px-1.5 py-1" data-cam-readout-position="true">
+              <span className="text-[10px] text-muted-foreground">{t('cam.readout.position')}</span>
+              <span className="font-mono text-[11px] text-foreground">X {formatCamCoord(readout.position.x)}</span>
+              <span className="font-mono text-[11px] text-foreground">Y {formatCamCoord(readout.position.y)}</span>
+              <span className="font-mono text-[11px] text-foreground">Z {formatCamCoord(readout.position.z)}</span>
+            </div>
+            <div className="flex flex-col gap-0.5 rounded border border-border/50 bg-background/50 px-1.5 py-1" data-cam-readout-dtg="true">
+              <span className="text-[10px] text-muted-foreground">{t('cam.readout.dtg')}</span>
+              <span className="font-mono text-[11px] text-foreground">ΔX {formatCamSignedDelta(readout.dtg.dx)}</span>
+              <span className="font-mono text-[11px] text-foreground">ΔY {formatCamSignedDelta(readout.dtg.dy)}</span>
+              <span className="font-mono text-[11px] text-foreground">ΔZ {formatCamSignedDelta(readout.dtg.dz)}</span>
+              <span className="font-mono text-[10.5px] text-muted-foreground">DTG {formatCamCoord(readout.dtg.total)} mm</span>
+            </div>
+          </div>
+          {readout.rotaryPose && (
+            <div
+              className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded border border-border/50 bg-background/50 px-1.5 py-1 font-mono text-[10.5px] text-foreground"
+              data-cam-readout-rotary="true"
+            >
+              <span className="font-sans text-[10px] text-muted-foreground">{t('cam.readout.rotary')}</span>
+              {readout.rotaryPose.a !== null && <span>A {formatCamCoord(readout.rotaryPose.a, 2)}°</span>}
+              {readout.rotaryPose.b !== null && <span>B {formatCamCoord(readout.rotaryPose.b, 2)}°</span>}
+              {readout.rotaryPose.c !== null && <span>C {formatCamCoord(readout.rotaryPose.c, 2)}°</span>}
+              {readout.rotaryPose.i !== null && <span>I {formatCamCoord(readout.rotaryPose.i, 4)}</span>}
+              {readout.rotaryPose.j !== null && <span>J {formatCamCoord(readout.rotaryPose.j, 4)}</span>}
+              {readout.rotaryPose.k !== null && <span>K {formatCamCoord(readout.rotaryPose.k, 4)}</span>}
+            </div>
+          )}
+          <div className="flex flex-col gap-1" data-cam-readout-modal="true">
+            <span className="text-[10px] font-medium text-muted-foreground">{t('cam.readout.modal')}</span>
+            <div className="grid grid-cols-3 gap-1">
+              {([
+                ['motion', t('cam.readout.motion'), readout.modal.motionMode],
+                ['plane', t('cam.readout.plane'), readout.modal.plane],
+                ['distance', t('cam.readout.distance'), readout.modal.distanceMode],
+                ['wcs', t('cam.readout.wcs'), readout.modal.wcs],
+                ['lengthComp', t('cam.readout.lengthComp'), readout.modal.lengthComp],
+                ['diameterComp', t('cam.readout.diameterComp'), readout.modal.diameterComp],
+              ] as const).map(([key, label, val]) => (
+                <div
+                  key={key}
+                  className="flex flex-col rounded border border-border/40 bg-background/40 px-1.5 py-0.5"
+                  data-cam-readout-modal-field={key}
+                >
+                  <span className="text-[9.5px] text-muted-foreground">{label}</span>
+                  <span className={val ? 'font-mono text-[11px] font-medium text-foreground' : 'text-[10.5px] text-muted-foreground'}>
+                    {val ?? t('cam.readout.undeclared')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-1" data-cam-readout-machine="true">
+            <span className="text-[10px] font-medium text-muted-foreground">{t('cam.readout.machine')}</span>
+            <div className="grid grid-cols-2 gap-1">
+              <div className="flex items-center justify-between gap-1 rounded border border-border/40 bg-background/40 px-1.5 py-0.5" data-cam-readout-machine-field="feed">
+                <span className="text-[10px] text-muted-foreground">{t('cam.readout.feed')}</span>
+                <span className={readout.machine.feedRate !== null ? 'font-mono text-[11px] text-foreground' : 'text-[10.5px] text-muted-foreground'}>
+                  {readout.machine.feedRate !== null ? `${+readout.machine.feedRate.toFixed(1)} mm/min` : t('cam.readout.none')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-1 rounded border border-border/40 bg-background/40 px-1.5 py-0.5" data-cam-readout-machine-field="spindle">
+                <span className="text-[10px] text-muted-foreground">{t('cam.readout.spindle')}</span>
+                <span className={readout.machine.spindleRpm !== null ? 'font-mono text-[11px] text-foreground' : 'text-[10.5px] text-muted-foreground'}>
+                  {readout.machine.spindleRpm !== null ? `${Math.round(readout.machine.spindleRpm)} RPM` : t('cam.readout.none')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-1 rounded border border-border/40 bg-background/40 px-1.5 py-0.5" data-cam-readout-machine-field="tool">
+                <span className="text-[10px] text-muted-foreground">{t('cam.readout.tool')}</span>
+                <span className={toolCode ? 'font-mono text-[11px] text-foreground' : 'text-[10.5px] text-muted-foreground'}>
+                  {toolCode ?? t('cam.readout.none')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-1 rounded border border-border/40 bg-background/40 px-1.5 py-0.5" data-cam-readout-machine-field="offsets">
+                <span className="text-[10px] text-muted-foreground">{t('cam.readout.offsets')}</span>
+                <span className={offsetLabel ? 'font-mono text-[11px] text-foreground' : 'text-[10.5px] text-muted-foreground'}>
+                  {offsetLabel ?? t('cam.readout.none')}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       )}
