@@ -908,7 +908,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
         {!sketching && (
           <Button size="sm" variant="secondary" className="chip snap" aria-label={t('viewport.selectionFilter')} data-tip={t('viewport.selectionFilter')} data-tip-desc={t('viewport.selectionFilterDesc')}
             onClick={cyclePickFilter}>
-            <Icon name="ads_click" small />{t(({ all: 'viewport.pickAll', face: 'viewport.pickFaces', edge: 'viewport.pickEdges', body: 'viewport.pickBodies' } as const)[pickFilter])}</Button>
+            <Icon name="ads_click" small />{t(({ all: 'viewport.pickAll', face: 'viewport.pickFaces', edge: 'viewport.pickEdges', vertex: 'viewport.pickVertices', body: 'viewport.pickBodies' } as const)[pickFilter])}</Button>
         )}
         {!sketching && setDragSelectMode && selectionCtx && (
           <Button

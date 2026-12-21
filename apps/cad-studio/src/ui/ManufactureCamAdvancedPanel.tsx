@@ -47,6 +47,7 @@ import {
   runUltrasonicNdtCalc,
   runWireEdmCalc,
 } from './manufactureEdmNdtModel';
+import { StudioGcodeGateBar } from './StudioGcodeGateBar';
 
 export interface ManufactureCamAdvancedPanelProps {
   bodies: readonly BodyResult[];
@@ -782,21 +783,16 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
             </NativeSelect>
           </label>
 
+          <StudioGcodeGateBar
+            inputSignature={`5axis:${report.bodyKey}:${dialect}:${report.fiveAxis.waypoints.length}`}
+            filename={dialect === 'fanuc-g43.4' ? 'part-5axis-fanuc.nc' : 'part-5axis-siemens.mpf'}
+            previewArtifact={report.rtcpPreviewArtifact}
+            buildReleaseArtifact={report.buildRtcpReleaseArtifact}
+            buildBypassArtifact={report.buildRtcpBypassArtifact}
+            downloadActionAttr="download-5axis-gcode"
+          />
+
           <div className="flex flex-wrap gap-1.5">
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              data-mfg-download-5axis="true"
-              onClick={() =>
-                downloadText(
-                  dialect === 'fanuc-g43.4' ? 'part-5axis-fanuc.nc' : 'part-5axis-siemens.mpf',
-                  report.rtcpProgram,
-                )
-              }
-            >
-              {t('cam.adv.export5Axis')}
-            </Button>
             <Button
               type="button"
               size="xs"

@@ -115,12 +115,17 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
               : t('inspector.vertex.points', { count: selection.vertices.length }),
         })}
       >
-        {selection.vertices.map((v, k) => (
+        {selection.vertices.slice(0, 12).map((v, k) => (
           <div key={k} className="kv">
             {selection.vertices!.length > 1 ? t('inspector.vertex.pointIndex', { index: k + 1 }) : 'X Y Z'}{' '}
             <b>{v.at.map(x => fmt(Math.round(x * 1000) / 1000)).join(', ')}</b>
           </div>
         ))}
+        {selection.vertices.length > 12 && (
+          <div className="muted small" data-vertex-overflow-summary="true">
+            {t('inspector.vertex.moreHiddenIncluded', { count: selection.vertices.length - 12 })}
+          </div>
+        )}
         {vertexExtrude && (
           <Button variant="outline" size="xs" disabled={vertexExtrude.disabled} onClick={vertexExtrude.open}>
             {t('inspector.vertex.editExtrude')}

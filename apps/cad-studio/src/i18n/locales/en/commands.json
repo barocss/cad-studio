@@ -640,6 +640,7 @@
   "selectMenu.filter.all": "All",
   "selectMenu.filter.faces": "Faces",
   "selectMenu.filter.edges": "Edges",
+  "selectMenu.filter.vertices": "Vertices",
   "selectMenu.filter.bodies": "Bodies",
   "selectMenu.sharpEdges": "Sharp edges",
   "selectMenu.angleGt": "Angle >",

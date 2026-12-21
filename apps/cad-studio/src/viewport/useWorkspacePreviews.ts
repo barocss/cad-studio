@@ -21,6 +21,7 @@ import type { SketchState } from './Viewport';
 import { instanceEvaluationCurrent, type instanceEvaluationSources } from './instanceEvaluation';
 import { poseMatrix } from './instancePose';
 import { useClearanceAnalysis } from './useClearanceAnalysis';
+import { stampStudioClearanceResult, type FreshnessStampedResult } from '../app/resultFreshnessUi';
 import { usePrintLayers, type PrintOptions } from './usePrintLayers';
 import { printOptionsOf, printOpenSurfaceWarnings, printSourceMeshes, printSourceScopeHint, printEmptySourceReason } from './printSettings';
 import { useCamPreview } from './camPreview';
@@ -76,6 +77,22 @@ export function useClearancePreview({ model, editing, display, pose, settings }:
     : viewAnalysis || scalarMaps?.length || mouldShown || directShown.length ? 'Assembly clearance requires the ordinary solid view.'
     : !fresh || !clearanceReady ? 'Pending · waiting for the current source geometry.' : undefined;
   const clearanceResult = useClearanceAnalysis(clearanceEnabled && !clearanceReason, clearanceDoc, clearanceNear, clearanceMotions, clearanceVisibleKeys, clearanceVisibleInstances);
+  const [clearanceStampedResult, setClearanceStampedResult] = useState<FreshnessStampedResult | null>(null);
+  useEffect(() => {
+    if (!clearanceEnabled) {
+      setClearanceStampedResult(null);
+      return;
+    }
+    if (clearanceResult && clearanceResult.stage === 'ready') {
+      setClearanceStampedResult(
+        stampStudioClearanceResult(
+          clearanceDoc,
+          { near: clearanceResult.near, pairCount: clearanceResult.pairs.length },
+          clearanceMotions,
+        ),
+      );
+    }
+  }, [clearanceEnabled, clearanceResult, clearanceDoc, clearanceMotions]);
   const clearanceClip = useMemo(() => section && !sketch ? { planes: sectionPlanes(section), cutout: section.mode === 'cutout' } : undefined, [section, sketch]);
   const clearanceDisplay = useMemo(() => {
     if (!clearanceResult) return null;
@@ -85,7 +102,7 @@ export function useClearancePreview({ model, editing, display, pose, settings }:
   }, [clearanceResult, clearanceClip, isolatedInstances, instancePreview]);
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __studioClearance: () => unknown }).__studioClearance = () => clearanceDisplay; }, [clearanceDisplay]);
 
-  return { clearanceReason, clearanceResult, clearanceDisplay, clearanceLabels };
+  return { clearanceReason, clearanceResult, clearanceDisplay, clearanceLabels, clearanceDoc, clearanceMotions, clearanceStampedResult };
 }
 
 /** Root-part print layers and CNC removal share the same solid-view admission boundary. */

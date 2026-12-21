@@ -133,10 +133,27 @@ export function formatDiagnosticValue(value: number, unit: KernelDiagnosticUnit 
 const isSewUnmatchedCount = (diagnostic: KernelDiagnostic): boolean =>
   diagnostic.diagnosticCode === 'SEW_UNMATCHED_EDGES' && diagnostic.unit === 'count';
 
-export function diagnosticMetricLabels(diagnostic: KernelDiagnostic, measurementDefault: 'Requested' | 'Measured') {
-  if (isSewUnmatchedCount(diagnostic)) return { measured: 'Unmatched edges', limit: 'Required unmatched edges' };
-  if (isIndeterminateSewCorner(diagnostic)) return { measured: 'Estimated gap', limit: 'Weld tolerance' };
-  return { measured: measurementDefault, limit: 'Safe max' };
+export function diagnosticMetricLabels(
+  diagnostic: KernelDiagnostic,
+  measurementDefault: 'Requested' | 'Measured',
+  locale = loadStudioLocale(),
+) {
+  if (isSewUnmatchedCount(diagnostic)) {
+    return {
+      measured: studioT(locale, 'diagnostic.metric.unmatchedEdges'),
+      limit: studioT(locale, 'diagnostic.metric.requiredUnmatchedEdges'),
+    };
+  }
+  if (isIndeterminateSewCorner(diagnostic)) {
+    return {
+      measured: studioT(locale, 'diagnostic.metric.estimatedGap'),
+      limit: studioT(locale, 'diagnostic.metric.weldTolerance'),
+    };
+  }
+  return {
+    measured: studioT(locale, measurementDefault === 'Requested' ? 'diagnostic.metric.requested' : 'diagnostic.metric.measured'),
+    limit: studioT(locale, 'diagnostic.metric.safeMax'),
+  };
 }
 
 export const isIndeterminateSewCorner = (diagnostic: KernelDiagnostic): boolean => diagnostic.diagnosticCode === 'SEW_INDETERMINATE_CORNER';
@@ -398,22 +415,80 @@ function estimateGeometrySafeLimit(
   }
 
   if (family === 'fillet' || family === 'chamfer') {
-    const edgeEntity = entities.find(e => e.kind === 'edge' && e.segments?.length);
-    if (edgeEntity?.segments?.length) {
-      let edgeLen = 0;
-      for (const [a, b] of edgeEntity.segments) {
-        edgeLen += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const body = targetBody;
+    if (!body) return null;
+    const mesh = body.mesh;
+    const { min, max } = mesh.bounds;
+    const bodySpans = [max[0] - min[0], max[1] - min[1], max[2] - min[2]].filter(d => Number.isFinite(d) && d > 1e-6);
+    const minBodySpan = bodySpans.length > 0 ? Math.min(...bodySpans) : Infinity;
+
+    // Collect adjacent face indices from resolved edge/face entities so closed circular edges (where a === b)
+    // and face-scoped kernel refusals still derive an accurate geometric safe radius (#1152).
+    const adjFaceIndices = new Set<number>();
+    let minPositiveEdgeLen = Infinity;
+    for (const ent of entities) {
+      if (ent.edgeRef && ent.edgeRef.body === (ent.bodyIndex ?? 0)) {
+        const edge = mesh.edges[ent.edgeRef.edge];
+        if (edge) {
+          for (const fi of edge.faces) {
+            if (fi >= 0 && fi < mesh.faces.length) adjFaceIndices.add(fi);
+          }
+          const chord = Math.hypot(edge.b[0] - edge.a[0], edge.b[1] - edge.a[1], edge.b[2] - edge.a[2]);
+          if (chord > 1e-4 && chord < minPositiveEdgeLen) minPositiveEdgeLen = chord;
+        }
+      } else if (ent.faceRef && ent.faceRef.body === (ent.bodyIndex ?? 0)) {
+        if (ent.faceRef.face >= 0 && ent.faceRef.face < mesh.faces.length) {
+          adjFaceIndices.add(ent.faceRef.face);
+        }
       }
-      // Also check body minimum dimension so the radius fits adjacent faces.
-      const body = bodies[edgeEntity.bodyIndex ?? 0];
-      const minDim = body
-        ? Math.min(
-            body.mesh.bounds.max[0] - body.mesh.bounds.min[0],
-            body.mesh.bounds.max[1] - body.mesh.bounds.min[1],
-            body.mesh.bounds.max[2] - body.mesh.bounds.min[2],
-          )
-        : edgeLen;
-      const bound = Math.min(edgeLen * 0.4, minDim * 0.35);
+    }
+
+    let minFaceLimit = Infinity;
+    const P = mesh.positions;
+    const vertCount = Math.floor(P.length / 3);
+    const facesToInspect = adjFaceIndices.size > 0
+      ? [...adjFaceIndices]
+      : mesh.faces.map((_, idx) => idx);
+    for (const fi of facesToInspect) {
+      const f = mesh.faces[fi];
+      if (!f) continue;
+      if (f.kind === 'curved' && typeof f.radius === 'number' && Number.isFinite(f.radius) && f.radius > 0.05) {
+        const curvedSafe = f.radius >= 1 ? f.radius - 0.1 : f.radius * 0.9;
+        if (curvedSafe > 0 && curvedSafe < minFaceLimit) minFaceLimit = curvedSafe;
+      }
+      if (adjFaceIndices.has(fi) && mesh.faceOfVertex.length > 0) {
+        let fx0 = Infinity, fy0 = Infinity, fz0 = Infinity;
+        let fx1 = -Infinity, fy1 = -Infinity, fz1 = -Infinity;
+        let count = 0;
+        for (let v = 0; v < Math.min(vertCount, mesh.faceOfVertex.length); v++) {
+          if (mesh.faceOfVertex[v] !== fi) continue;
+          const k = v * 3;
+          const x = P[k], y = P[k + 1], z = P[k + 2];
+          if (x < fx0) fx0 = x; if (x > fx1) fx1 = x;
+          if (y < fy0) fy0 = y; if (y > fy1) fy1 = y;
+          if (z < fz0) fz0 = z; if (z > fz1) fz1 = z;
+          count++;
+        }
+        if (count >= 3) {
+          const nonZeroSpans = [fx1 - fx0, fy1 - fy0, fz1 - fz0].filter(s => s > 1e-3);
+          if (nonZeroSpans.length > 0) {
+            const faceWidth = Math.min(...nonZeroSpans);
+            if (faceWidth < minFaceLimit) minFaceLimit = faceWidth;
+          }
+        }
+      }
+    }
+
+    const candidates = [
+      Number.isFinite(minFaceLimit) ? minFaceLimit : Infinity,
+      Number.isFinite(minBodySpan) ? minBodySpan : Infinity,
+      Number.isFinite(minPositiveEdgeLen) ? minPositiveEdgeLen * 0.45 : Infinity,
+    ].filter(c => Number.isFinite(c) && c > 0);
+    if (candidates.length > 0) {
+      let bound = Math.min(...candidates);
+      if (measured !== undefined && bound >= measured) {
+        bound = Math.max(0.05, measured * 0.5);
+      }
       const safe = roundSafe(bound, 'mm');
       if (safe > 0 && (measured === undefined || safe < measured)) {
         return { limit: safe, unit: 'mm' };
@@ -482,17 +557,44 @@ function buildDiagnosticSummary(
   const entityLabel = firstEntity?.label ?? diagnostic.entityIds?.[0];
   const unit = diagnostic.unit ?? (family === 'draft' ? 'deg' : 'mm');
 
+  const entitySuffix = entityLabel ? ` (${entityLabel})` : '';
+
   if (family === 'shell' && diagnostic.measured !== undefined && safeRepair) {
-    return `Shell ${formatDiagnosticValue(diagnostic.measured, unit)} collapses wall${entityLabel ? ` at ${entityLabel}` : ''} — safe max: ${formatDiagnosticValue(safeRepair.value, safeRepair.unit)}`;
+    return studioT(locale, 'diagnostic.summary.shell', {
+      measured: formatDiagnosticValue(diagnostic.measured, unit),
+      entity: entitySuffix,
+      safe: formatDiagnosticValue(safeRepair.value, safeRepair.unit),
+    });
   }
   if ((family === 'fillet' || family === 'chamfer') && diagnostic.measured !== undefined && safeRepair) {
-    return `${familyLabel} ${formatDiagnosticValue(diagnostic.measured, unit)} exceeds geometry${entityLabel ? ` at ${entityLabel}` : ''} — safe max: ${formatDiagnosticValue(safeRepair.value, safeRepair.unit)}`;
+    return studioT(
+      locale,
+      family === 'fillet' ? 'diagnostic.summary.fillet' : 'diagnostic.summary.chamfer',
+      {
+        measured: formatDiagnosticValue(diagnostic.measured, unit),
+        entity: entitySuffix,
+        safe: formatDiagnosticValue(safeRepair.value, safeRepair.unit),
+      },
+    );
   }
   if (family === 'fillet' && diagnostic.diagnosticCode === 'RADIUS_EXCEEDS_FACE') {
     return formatFilletErrorMessage(diagnostic.diagnosticCode, locale);
   }
+  if (family === 'fillet' && diagnostic.diagnosticCode === 'RADIUS_EXCEEDS_CIRCLE') {
+    return studioT(locale, 'diagnostic.radiusExceedsCircle.title');
+  }
+  if (family === 'fillet' && diagnostic.diagnosticCode === 'RADIUS_EXCEEDS_CURVATURE') {
+    return studioT(locale, 'diagnostic.radiusExceedsCurvature.title');
+  }
+  if (family === 'fillet' && diagnostic.diagnosticCode === 'CONTACT_LEAVES_FACE') {
+    return studioT(locale, 'diagnostic.contactLeavesFace.title');
+  }
   if (family === 'draft' && diagnostic.measured !== undefined && safeRepair) {
-    return `Draft ${formatDiagnosticValue(diagnostic.measured, unit)} fails${entityLabel ? ` at ${entityLabel}` : ''} — safe angle: ${formatDiagnosticValue(safeRepair.value, safeRepair.unit)}`;
+    return studioT(locale, 'diagnostic.summary.draft', {
+      measured: formatDiagnosticValue(diagnostic.measured, unit),
+      entity: entitySuffix,
+      safe: formatDiagnosticValue(safeRepair.value, safeRepair.unit),
+    });
   }
   if (family === 'sew') {
     if (isIndeterminateSewCorner(diagnostic)) return failure.title;
@@ -504,14 +606,19 @@ function buildDiagnosticSummary(
     const locText = diagnostic.location
       ? ` at (${diagnostic.location.map(n => Number(n.toFixed(2))).join(', ')}) mm`
       : entityLabel ? ` at ${entityLabel}` : '';
-    return `Sew${gapText}${locText}${safeRepair ? ` — safe limit: ${formatDiagnosticValue(safeRepair.value, safeRepair.unit)}` : ''}`;
+    return `Sew${gapText}${locText}${safeRepair ? ` — ${studioT(locale, 'diagnostic.metric.safeMax')}: ${formatDiagnosticValue(safeRepair.value, safeRepair.unit)}` : ''}`;
   }
   if (family === 'frame') {
-    const limitText = safeRepair ? ` — safe max: ${formatDiagnosticValue(safeRepair.value, safeRepair.unit)}` : '';
-    return `${failure.title}${entityLabel ? ` (${entityLabel})` : ''}${limitText}`;
+    const limitText = safeRepair ? ` — ${studioT(locale, 'diagnostic.metric.safeMax')}: ${formatDiagnosticValue(safeRepair.value, safeRepair.unit)}` : '';
+    return `${failure.title}${entitySuffix}${limitText}`;
   }
   if (diagnostic.measured !== undefined && diagnostic.limit !== undefined) {
-    return `${failure.title}: ${formatDiagnosticValue(diagnostic.measured, unit)} vs limit ${formatDiagnosticValue(diagnostic.limit, unit)}${entityLabel ? ` at ${entityLabel}` : ''}`;
+    return studioT(locale, 'diagnostic.summary.vsLimit', {
+      title: family === 'fillet' ? studioT(locale, 'diagnostic.radiusExceedsFace.title') : failure.title,
+      measured: formatDiagnosticValue(diagnostic.measured, unit),
+      limit: formatDiagnosticValue(diagnostic.limit, unit),
+      entity: entitySuffix,
+    });
   }
   return entityLabel ? `${failure.title} · ${entityLabel}` : failure.title;
 }
@@ -587,6 +694,19 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
       const sign = measured !== undefined && measured < 0 && candidate > 0 ? -1 : 1;
       const mag = Math.abs(candidate) >= 45 ? 44 : Math.abs(candidate);
       candidate = (candidate < 0 ? -1 : sign) * mag;
+    } else if (
+      unit === 'mm'
+      && (family === 'fillet' || family === 'chamfer')
+      && (
+        diagnostic.diagnosticCode === 'RADIUS_EXCEEDS_CIRCLE'
+        || diagnostic.diagnosticCode === 'RADIUS_EXCEEDS_CURVATURE'
+        || /strictly smaller|smaller than (?:the circle|that face)/i.test(
+          `${diagnostic.recoveryHint ?? ''} ${error.hint ?? ''}`,
+        )
+      )
+    ) {
+      const step = candidate >= 10 ? 0.1 : candidate >= 1 ? 0.05 : 0.005;
+      candidate = Math.max(0.005, candidate - step);
     }
     const safeVal = roundSafe(candidate, unit);
     const valid = unit === 'deg' ? safeVal !== 0 && Math.abs(safeVal) < 45 : safeVal > 0;

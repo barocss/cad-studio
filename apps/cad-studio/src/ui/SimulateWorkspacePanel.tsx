@@ -17,8 +17,9 @@ import {
   probeNearestNode,
   scaleDeformedPosition,
 } from '../fea/resultProbe';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { STATIC_FEA_MATERIALS } from '../fea/feaMaterialsStatic';
+import { evaluateResultFreshnessUi } from '../app/resultFreshnessUi';
 import type {
   SimulationDisplayField,
   SimulationFaceTarget,
@@ -130,16 +131,25 @@ export function isSimulationPatchSolverAffecting(patch: Partial<SimulationStudyD
   );
 }
 
-/** Computes FEA status badge and validity so an unsolvable study never displays a stale PASS result (#821). */
+/** Computes FEA status badge and validity so an unsolvable or stale study never displays a stale PASS result (#821, barocss/cad#4970). */
 export function resolveSimulationFeaStatus(
   canSolve: boolean,
   outcome: StudioSimulationOutcome | null,
+  freshness: 'current' | 'stale' = 'current',
 ): {
   validResult: boolean;
-  badge: 'SETUP' | 'READY' | 'UNCONVERGED' | 'PASS' | 'BELOW TARGET';
+  badge: 'SETUP' | 'READY' | 'STALE' | 'UNCONVERGED' | 'PASS' | 'BELOW TARGET';
   good: boolean;
   warn: boolean;
 } {
+  if (outcome?.ok && freshness === 'stale') {
+    return {
+      validResult: false,
+      badge: 'STALE',
+      good: false,
+      warn: true,
+    };
+  }
   const validResult = canSolve && !!outcome?.ok;
   const feaConverged = validResult && outcome.fea.converged;
   const badge = validResult
@@ -237,6 +247,7 @@ export function SimulateWorkspacePanel({
   onSolve,
   onClearResults,
 }: SimulateWorkspacePanelProps) {
+  const locale = useStudioLocale();
   const t = useStudioT();
   const study: SimulationStudyDoc = doc.simulation ?? defaultSimulationStudy();
   const [twinOptIn, setTwinOptIn] = useState(false);
@@ -488,14 +499,19 @@ export function SimulateWorkspacePanel({
     onSolve(next);
   };
 
-  const feaStatus = resolveSimulationFeaStatus(canSolve, outcome);
+  const feaFreshness = outcome?.ok
+    ? evaluateResultFreshnessUi(outcome.stampedResult, doc, 'freshness.feaStaleBanner', locale)
+    : null;
+  const feaStatus = resolveSimulationFeaStatus(canSolve, outcome, feaFreshness?.status ?? 'current');
   const statusBadge = mode === 'twin'
     ? telemetryState.mode === 'demo'
       ? t(telemetryState.badgeKey)
       : activeTwinFrame
         ? activeTwinFrame.hasAnomaly ? 'ALERT' : t(telemetryState.badgeKey)
         : 'SETUP'
-    : feaStatus.badge;
+    : feaStatus.badge === 'STALE' && feaFreshness?.badgeText
+      ? feaFreshness.badgeText
+      : feaStatus.badge;
 
   const badgeGood = mode === 'twin'
     ? telemetryState.showLiveHealthVerdict && !!activeTwinFrame && !activeTwinFrame.hasAnomaly
@@ -517,7 +533,7 @@ export function SimulateWorkspacePanel({
         <StatusPill
           tone={badgeGood ? 'ok' : badgeWarn ? 'danger' : 'neutral'}
           dot={badgeGood || badgeWarn}
-          data-simulate-status={statusBadge}
+          data-simulate-status={mode === 'fea' ? feaStatus.badge : statusBadge}
         >
           {statusBadge}
         </StatusPill>
@@ -1058,6 +1074,27 @@ export function SimulateWorkspacePanel({
                         : 'simulate.freshness.materialInvalidated',
                 )}
               </span>
+              {canSolve && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    setInvalidatedReason(null);
+                    onSolve(study);
+                  }}
+                >
+                  {t('simulate.freshness.rerunFeaBtn')}
+                </Button>
+              )}
+            </div>
+          </StatusBanner>
+        )}
+
+        {outcome?.ok && feaFreshness?.status === 'stale' && (
+          <StatusBanner tone="warn" className="mt-2" data-simulate-freshness-stale="true" data-simulate-stale-inputs={feaFreshness.staleInputs.join(',')}>
+            <div className="flex flex-col items-start gap-1.5">
+              <span>{feaFreshness.bannerText}</span>
               {canSolve && (
                 <Button
                   type="button"

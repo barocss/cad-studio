@@ -6,7 +6,6 @@ import {
   generateCmmDmisAndFai,
   generateDfmWhatIfSavings,
   generateFiveAxisSwarfToolpath,
-  postProcessFiveAxisRtcp,
   synthesize321FixturePlan,
   tagFeatureCostDrivers,
   type CmmDmisFaiResult,
@@ -24,6 +23,10 @@ import {
   type WorkholdingPlanResult,
 } from '@barocss/cad-cae';
 import type { BodyResult } from '@barocss/cad-model/engine';
+import {
+  emitStudioGatedFiveAxisRtcp,
+  type StudioFiveAxisGateArtifact,
+} from '../cam/studioGcodeReleaseGate';
 
 export type StudioToleranceTier = 'standard' | 'precision' | 'tight';
 
@@ -55,6 +58,9 @@ export interface StudioWorkholdingCamReport {
   readonly fiveAxis: FiveAxisSwarfResult;
   readonly rtcpDialect: FiveAxisRtcpDialect;
   readonly rtcpProgram: string;
+  readonly rtcpPreviewArtifact: StudioFiveAxisGateArtifact;
+  readonly buildRtcpReleaseArtifact: () => StudioFiveAxisGateArtifact;
+  readonly buildRtcpBypassArtifact: (bypass: { reason: string; actor?: string }) => StudioFiveAxisGateArtifact;
   readonly cmm: CmmDmisFaiResult;
   readonly cmmFeatureCount: number;
 }
@@ -252,7 +258,33 @@ export function evaluateStudioWorkholdingAndCam(
     minHeadClearanceZMM: minMM[2] - 5,
     feedMMPerMin: 1100,
   });
-  const rtcpLines = postProcessFiveAxisRtcp(fiveAxis.waypoints, rtcpDialect, 1100);
+  const rtcpPreviewArtifact = emitStudioGatedFiveAxisRtcp({
+    fiveAxis,
+    formClosure,
+    workholding,
+    dialect: rtcpDialect,
+    feedMMPerMin: 1100,
+    mode: 'preview',
+  });
+  const buildRtcpReleaseArtifact = () =>
+    emitStudioGatedFiveAxisRtcp({
+      fiveAxis,
+      formClosure,
+      workholding,
+      dialect: rtcpDialect,
+      feedMMPerMin: 1100,
+      mode: 'release',
+    });
+  const buildRtcpBypassArtifact = (bypass: { reason: string; actor?: string }) =>
+    emitStudioGatedFiveAxisRtcp({
+      fiveAxis,
+      formClosure,
+      workholding,
+      dialect: rtcpDialect,
+      feedMMPerMin: 1100,
+      mode: 'release',
+      bypass,
+    });
 
   // Extract real CMM inspection features from the body's live B-Rep faces
   const cmmFeatures: CmmInspectionFeature[] = [];
@@ -285,7 +317,10 @@ export function evaluateStudioWorkholdingAndCam(
     formClosure,
     fiveAxis,
     rtcpDialect,
-    rtcpProgram: rtcpLines.join('\n'),
+    rtcpProgram: rtcpPreviewArtifact.gcode,
+    rtcpPreviewArtifact,
+    buildRtcpReleaseArtifact,
+    buildRtcpBypassArtifact,
     cmm,
     cmmFeatureCount: cmmFeatures.length,
   };

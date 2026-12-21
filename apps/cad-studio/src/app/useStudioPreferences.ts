@@ -10,7 +10,7 @@ import type { DragSelectMode } from '../viewport/lassoSelection';
 import type { ViewportHandle } from '../viewport/Viewport';
 import type { ThemeName } from '../viewport/renderer';
 
-const pickFilters = ['all', 'face', 'edge', 'body'] as const;
+const pickFilters = ['all', 'face', 'edge', 'vertex', 'body'] as const;
 const snapSteps = [1, 0.5, 0.1, 5, 10, 0];
 export type PickFilter = typeof pickFilters[number];
 export type { DragSelectMode };
@@ -48,7 +48,7 @@ export function useStudioPreferences(viewport: RefObject<ViewportHandle | null>)
   const [theme, setTheme] = useState<ThemeName>(() => (read('cad-studio-theme') as ThemeName) || 'dark');
   const [pickFilter, setPickFilterState] = useState<PickFilter>(() => {
     const stored = read('studio.pick');
-    return stored === 'face' || stored === 'edge' || stored === 'body' ? stored : 'all';
+    return stored === 'face' || stored === 'edge' || stored === 'vertex' || stored === 'body' ? stored : 'all';
   });
   const [dragSelectMode, setDragSelectModeState] = useState<DragSelectMode>(() => {
     const stored = read('studio.dragSelectMode');

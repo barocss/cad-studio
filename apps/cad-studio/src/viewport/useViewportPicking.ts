@@ -27,11 +27,12 @@ import { applyLassoSelectionUpdate, type LassoEnclosedResult, type LassoSelectio
 import type { SelectOtherCandidate } from './selectOther';
 import { resolveEdgeRepeatedClick } from './edgeRapidClickGuard';
 
-export type ModelPickFilter = 'all' | 'face' | 'edge' | 'body';
+export type ModelPickFilter = 'all' | 'face' | 'edge' | 'vertex' | 'body';
 
 /**
- * Pure selection transition for a viewport face/edge pick (#398).
+ * Pure selection transition for a viewport face/edge pick (#398, #1151).
  * - Additive (`Shift+click`) on empty background keeps the existing selection instead of resetting.
+ * - Explicit `vertex` filter rejects face/edge clicks (vertex hits are handled prior to face/edge fallback).
  * - Explicit `face` filter always toggles/accumulates faces cleanly.
  * - When already building a multi-face selection (e.g. Loft / Blend), prefers `hit.face` over a nearby rim `hit.edge`.
  */
@@ -41,6 +42,7 @@ export function applyModelPickSelection(
   additive: boolean,
   pickFilter: ModelPickFilter,
 ): Selection {
+  if (pickFilter === 'vertex') return additive ? prev : emptySel;
   if (!hit.face && !hit.edge) return additive ? prev : emptySel;
   if (pickFilter === 'body') {
     const b = hit.face?.body ?? hit.edge!.body;
@@ -116,7 +118,7 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
   measureNativeReady: RefObject<boolean>;
   measureInstances: RefObject<ReadonlyMap<string, PlacedMeasureSource>>;
   placedMeasureContextReady(): boolean;
-  pickFilterRef: RefObject<'all' | 'face' | 'edge' | 'body'>;
+  pickFilterRef: RefObject<ModelPickFilter>;
   scene: {
     active: Active | null;
     section: Section | null;
@@ -419,7 +421,7 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
         };
       });
     },
-    onLassoSelect(hit: LassoEnclosedResult, mode: LassoSelectionMode, subHits: { faces: { body: number; face: number }[]; edges: { body: number; edge: number }[] }) {
+    onLassoSelect(hit: LassoEnclosedResult, mode: LassoSelectionMode, subHits: { faces: { body: number; face: number }[]; edges: { body: number; edge: number }[]; vertices?: { body: number; at: Vec3 }[] }) {
       if (meshCirclePick?.current?.({})) return;
       if (modelUnavailable || scene.active) return;
       if (mode === 'replace') setDirectSel([]);

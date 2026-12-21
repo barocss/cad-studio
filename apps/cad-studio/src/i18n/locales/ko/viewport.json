@@ -78,6 +78,7 @@
   "viewport.pickAll": "전체 선택",
   "viewport.pickFaces": "면",
   "viewport.pickEdges": "모서리",
+  "viewport.pickVertices": "꼭짓점",
   "viewport.pickBodies": "바디",
   "viewport.select": "선택",
   "viewport.lasso": "올가미",

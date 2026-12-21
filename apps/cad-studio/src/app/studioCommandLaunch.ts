@@ -71,7 +71,7 @@ interface StudioCommandLaunch {
     onOpenLibrary?(): void;
     onLoadStarterCatalog?(kind: StarterCatalogKind, retryCommand: Command): void;
     onStartCommandId?(commandId: string): void;
-    onSelectPickFilter?(filter: 'all' | 'face' | 'edge' | 'body'): void;
+    onSelectPickFilter?(filter: 'all' | 'face' | 'edge' | 'vertex' | 'body'): void;
     sharpEdgeAngle?: number;
   };
   entry: {

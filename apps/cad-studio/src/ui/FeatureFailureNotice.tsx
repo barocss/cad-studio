@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { resolvePartsErrorCardLayout } from '../features/parts/partsOverlayAndDropdownGuards';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { humanizeFaceName, humanizeHudStepText } from '../app/humanizeEntityIds';
@@ -110,6 +111,51 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   if (/^Louver footprint exceeds sheet face\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.louverExceedsFace.title');
   }
+  if (/^The chamfer or fillet is too large\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.radiusExceedsFace.title');
+  }
+  if (/^The (?:fillet|chamfer) is as large as the circle\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.radiusExceedsCircle.title');
+  }
+  if (/^The fillet is larger than the curve it sits in\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.radiusExceedsCurvature.title');
+  }
+  if (/^The fillet runs off its faces\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.contactLeavesFace.title');
+  }
+  if (/^These fillets meet at a corner\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.vertexBlendUnsupported.title');
+  }
+  if (/^There is no corner here\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.tangentFaces.title');
+  }
+  if (/^These edges meet at an inside corner\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.filletInsideCorner.title');
+  }
+  if (/^The fillet can[’']t end here yet\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.filletCannotEnd.title');
+  }
+  if (/^The edge branches\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.filletEdgeBranches.title');
+  }
+  if (/^This edge can[’']t be finished yet\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.filletUnsupportedEdge.title');
+  }
+  if (/^This needs an upright body\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.filletNeedsUpright.title');
+  }
+  if (/^This fillet can[’']t be made accurately enough\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.filletApproxTolerance.title');
+  }
+  if (/^The chamfer angle cannot meet the adjacent face\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.chamferAngleCorner.title');
+  }
+  if (/^The Chamfer distance could not finish these edges\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.chamferIntermediate.title');
+  }
+  if (/^Too many edges in one finish\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.finishEdgesLimit.title');
+  }
   return null;
 }
 
@@ -141,6 +187,52 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   }
   if (/grazes a face of the other at a zero-thickness contact/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.zeroThicknessTangent.hint');
+  }
+  if (/^It must fit on both faces meeting at the edge/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.radiusExceedsFace.hint');
+  }
+  if (/^Use a (?:radius|Distance|fillet size|chamfer size) (?:a little |strictly )?smaller than the circle/i.test(trimmed)
+    || /^Use a (?:fillet|chamfer) size strictly smaller than/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.radiusExceedsCircle.hint');
+  }
+  if (/^A fillet inside a curved face must be smaller than that face/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.radiusExceedsCurvature.hint');
+  }
+  if (/^At this radius the round would roll onto the next face/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.contactLeavesFace.hint');
+  }
+  if (/^At most 3 filleted edges can meet at a corner/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.vertexBlendUnsupported.hint');
+  }
+  if (/^The two faces at this edge already meet smoothly/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.tangentFaces.hint');
+  }
+  if (/^Chamfer inside-corner edges separately/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.filletInsideCorner.hint');
+  }
+  if (/^Extend the body past the edge end/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.filletCannotEnd.hint');
+  }
+  if (/^The edges joined to this one split into more than one path/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.filletEdgeBranches.hint');
+  }
+  if (/^Fillet straight, circular, or 2-face edges/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.filletUnsupportedEdge.hint');
+  }
+  if (/^Fillets work on bodies built along Z/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.filletNeedsUpright.hint');
+  }
+  if (/^Its surface could not be fitted to the faces within tolerance/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.filletApproxTolerance.hint');
+  }
+  if (/^Choose a smaller bevel angle so the chamfer intersects both faces/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.chamferAngleCorner.hint');
+  }
+  if (/^Reduce Distance or return to the last distance that gave a preview/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.chamferIntermediate.hint');
+  }
+  if (/^A fillet or chamfer takes up to 64 edges at once/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.finishEdgesLimit.hint');
   }
   return null;
 }
@@ -174,14 +266,19 @@ export function FeatureFailureNotice({
 }: FeatureFailureNoticeProps) {
   const t = useStudioT();
   const locale = useStudioLocale();
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const resolved = diagnostic ?? resolveFeatureDiagnostic({ error, bodies: [] });
   const { diagnostic: kd, safeRepair, overflowRepair, entities } = resolved;
   const unit = kd.unit ?? (resolved.family === 'draft' ? 'deg' : 'mm');
-  const rawMetricLabels = diagnosticMetricLabels(kd, 'Measured');
-  const metricLabels = {
-    measured: rawMetricLabels.measured === 'Measured' ? t('diagnostic.metric.measured') : rawMetricLabels.measured,
-    limit: rawMetricLabels.limit === 'Safe max' ? t('diagnostic.metric.safeMax') : rawMetricLabels.limit,
-  };
+  const metricLabels = diagnosticMetricLabels(kd, 'Measured', locale);
+
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || typeof el.scrollIntoView !== 'function') return;
+    if (el.closest?.('[data-inspector-drawer="true"]')) {
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  }, [kd.diagnosticCode, kd.measured, kd.limit, error.title, error.detail]);
   const hasActions = Boolean((safeRepair && onApplySafeRepair) || (overflowRepair && onApplyOverflowRepair) || onAskAi);
 
   const codeUpper = (kd.diagnosticCode ?? '').toUpperCase();
@@ -205,6 +302,47 @@ export function FeatureFailureNotice({
       titleKey: 'diagnostic.radiusExceedsFace.title',
       hintKey: 'diagnostic.radiusExceedsFace.hint',
       badgeKey: 'diagnostic.radiusExceedsFace.badge',
+    },
+    RADIUS_EXCEEDS_CIRCLE: {
+      titleKey: 'diagnostic.radiusExceedsCircle.title',
+      hintKey: 'diagnostic.radiusExceedsCircle.hint',
+      badgeKey: 'diagnostic.radiusExceedsCircle.badge',
+    },
+    RADIUS_EXCEEDS_CURVATURE: {
+      titleKey: 'diagnostic.radiusExceedsCurvature.title',
+      hintKey: 'diagnostic.radiusExceedsCurvature.hint',
+      badgeKey: 'diagnostic.radiusExceedsCurvature.badge',
+    },
+    CONTACT_LEAVES_FACE: {
+      titleKey: 'diagnostic.contactLeavesFace.title',
+      hintKey: 'diagnostic.contactLeavesFace.hint',
+      badgeKey: 'diagnostic.contactLeavesFace.badge',
+    },
+    VERTEX_BLEND_UNSUPPORTED: {
+      titleKey: 'diagnostic.vertexBlendUnsupported.title',
+      hintKey: 'diagnostic.vertexBlendUnsupported.hint',
+      badgeKey: 'diagnostic.vertexBlendUnsupported.badge',
+    },
+    TANGENT_FACES: {
+      titleKey: 'diagnostic.tangentFaces.title',
+      hintKey: 'diagnostic.tangentFaces.hint',
+      badgeKey: 'diagnostic.tangentFaces.badge',
+    },
+    FILLET_REFUSAL: {
+      badgeKey: 'diagnostic.radiusExceedsFace.badge',
+    },
+    CHAMFER_REFUSAL: {
+      badgeKey: 'diagnostic.radiusExceedsFace.badge',
+    },
+    CHAMFER_ANGLE_EXCEEDS_CORNER: {
+      titleKey: 'diagnostic.chamferAngleCorner.title',
+      hintKey: 'diagnostic.chamferAngleCorner.hint',
+      badgeKey: 'diagnostic.radiusExceedsFace.badge',
+    },
+    FINISH_EDGES_LIMIT: {
+      titleKey: 'diagnostic.finishEdgesLimit.title',
+      hintKey: 'diagnostic.finishEdgesLimit.hint',
+      badgeKey: 'diagnostic.parameter.badge',
     },
   };
   const mappedCode = localizedCodeMap[codeUpper];
@@ -297,7 +435,7 @@ export function FeatureFailureNotice({
   const showKernelDetails = Boolean(error.detail && (!textReliefRefusal || textReliefRefusal.requiresKernelDetails));
 
   return (
-    <div id={id} className="hud-error" data-severity="danger" role="status" data-diagnostic-code={kd.diagnosticCode}>
+    <div ref={rootRef} id={id} className="hud-error" data-severity="danger" role="status" data-diagnostic-code={kd.diagnosticCode}>
       <div className="hud-error-head">
         <div className="hud-error-title">
           <Icon name="warning" small />

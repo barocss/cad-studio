@@ -141,6 +141,7 @@ export function StudioInspectorColumn({
     digitalTwinSession, twinReplayIndex, setTwinReplayIndex,
     commitSimulationStudy, runSimulationSolve, clearSimulationResults,
     previewMode, clearanceNear, setClearanceNear, clearanceDisplay, clearanceReason, clearanceLabels,
+    clearanceDoc, clearanceMotions, clearanceStampedResult,
     stepAsk, routePanelOpen, sectionViews, referenceCanvases,
     pcbStepManifest, setPcbStepManifest, pcbFitSpec, setPcbFitSpec,
     pcbFitOverlayEnabled, setPcbFitOverlayEnabled, pcbEnclosureFitReport,
@@ -869,6 +870,9 @@ export function StudioInspectorColumn({
               display={clearanceDisplay}
               reason={clearanceReason}
               labels={clearanceLabels}
+              doc={clearanceDoc}
+              stampedResult={clearanceStampedResult}
+              poseOverride={clearanceMotions}
             />
           </aside>
         )}

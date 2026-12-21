@@ -14,19 +14,7 @@ import {
   evaluateCamDrillCycle,
   type DrillPatternPresetId,
 } from './camDrillCyclePanelModel';
-
-function downloadText(filename: string, content: string): void {
-  if (typeof document === 'undefined' || typeof URL === 'undefined') return;
-  const blob = new Blob([content], { type: 'text/plain;charset=ascii' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
+import { StudioGcodeGateBar } from './StudioGcodeGateBar';
 
 export function CamDrillCycleSection() {
   const [presetId, setPresetId] = useState<DrillPatternPresetId>(
@@ -198,26 +186,24 @@ export function CamDrillCycleSection() {
                 />
               )}
 
-              <div className="grid grid-cols-2 gap-1">
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  onClick={() => setShowGCode((v) => !v)}
-                >
-                  {showGCode ? 'Hide G-Code' : `G-Code (${res.gcodeLines} L)`}
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="default"
-                  onClick={() =>
-                    downloadText(`drill-${presetId}.nc`, res.gcodeFull)
-                  }
-                >
-                  Export .nc
-                </Button>
-              </div>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => setShowGCode((v) => !v)}
+                className="w-full"
+              >
+                {showGCode ? 'Hide G-Code' : `G-Code (${res.gcodeLines} L)`}
+              </Button>
+
+              <StudioGcodeGateBar
+                inputSignature={`drill:${presetId}:${drillDiaMM}:${holeDepthMM}:${peckDepthMM}:${optimizeOrder}`}
+                filename={`drill-${presetId}.nc`}
+                previewArtifact={res.previewArtifact}
+                buildReleaseArtifact={res.buildReleaseArtifact}
+                buildBypassArtifact={res.buildBypassArtifact}
+                downloadActionAttr="download-drill-gcode"
+              />
 
               {showGCode && (
                 <pre className="m-0 max-h-28 overflow-auto rounded border border-border/60 bg-[#0f172a] p-1.5 font-mono text-[9.5px] leading-snug text-[#cbd5e1]">

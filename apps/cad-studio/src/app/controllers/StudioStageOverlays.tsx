@@ -23,8 +23,10 @@ import { presetDefinitionOf } from '../../viewport/navigationPreferences';
 import { createRepeatLastCommandEntry, formatShortcutKbd } from '../repeatCommand';
 import {
   createFluentSelectorPaletteCommands,
+  createSelectionFilterPaletteCommands,
   isFluentSelectorCommandId,
   resolveFluentTopologySelection,
+  selectionFilterForCommandId,
 } from '../fluentTopologySelectors';
 import { StudioNoticeStack } from '../../ui/StudioNoticeStack';
 import { PluginReadOnlyBanner } from '../../ui/PluginReadOnlyBanner';
@@ -965,9 +967,10 @@ export function StudioStageOverlays({
     () => [
       ...PALETTE_EXTRA,
       ...createFluentSelectorPaletteCommands(),
+      ...createSelectionFilterPaletteCommands(studioLocale),
       createRepeatLastCommandEntry(lastRepeatableTarget, repeatShortcutPref.shortcut),
     ],
-    [lastRepeatableTarget, repeatShortcutPref.shortcut],
+    [lastRepeatableTarget, repeatShortcutPref.shortcut, studioLocale],
   );
   const gestureTriggerSummary = useMemo(
     () => describeActiveGestureTrigger(mouseGesturePreferences.preferences, navigationPreferences.preferences),
@@ -1539,6 +1542,27 @@ export function StudioStageOverlays({
                 } else {
                   c.activateDomainPack('robotics');
                 }
+                return;
+              }
+              const targetFilter = selectionFilterForCommandId(cmd.id);
+              if (targetFilter) {
+                setPalette(false);
+                setPickFilter(targetFilter);
+                const filterLabelKey = ({
+                  all: 'selectMenu.filter.all',
+                  face: 'selectMenu.filter.faces',
+                  edge: 'selectMenu.filter.edges',
+                  vertex: 'selectMenu.filter.vertices',
+                  body: 'selectMenu.filter.bodies',
+                } as const)[targetFilter];
+                const filterLabel = studioT(studioLocale, filterLabelKey);
+                setToast({
+                  title: studioT(studioLocale, 'selectFilter.switchedTitle', { filter: filterLabel }),
+                  hint: targetFilter === 'vertex'
+                    ? studioT(studioLocale, 'selectFilter.switchedVerticesHint')
+                    : studioT(studioLocale, 'selectFilter.switchedGenericHint', { filter: filterLabel }),
+                  detail: '',
+                });
                 return;
               }
               if (isFluentSelectorCommandId(cmd.id)) {

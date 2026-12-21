@@ -11,7 +11,7 @@ import {
   type SafeLimitRepair,
 } from '../app/featureDiagnostic';
 import { Icon } from '../ui/atoms';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
 export interface ErrorDiagnosticActions {
@@ -174,8 +174,9 @@ export function ErrorDiagnosticCallout({
   onDismiss,
 }: ErrorDiagnosticCalloutProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const { diagnostic, failure, safeRepair, entities, summary } = resolved;
-  const metricLabels = diagnosticMetricLabels(diagnostic, 'Requested');
+  const metricLabels = diagnosticMetricLabels(diagnostic, 'Requested', locale);
   const unit = diagnostic.unit ?? (resolved.family === 'draft' ? 'deg' : 'mm');
 
   const style: CSSProperties | undefined = position
@@ -213,8 +214,8 @@ export function ErrorDiagnosticCallout({
           <ToolIconButton
             type="button"
             size="tiny"
-            aria-label="Dismiss 3D diagnostic callout"
-            title="Dismiss (Esc)"
+            aria-label={t('diagnostic.callout.dismissAria')}
+            title={t('diagnostic.callout.dismissAria')}
             onClick={onDismiss}
           >
             <Icon name="close" small />
@@ -245,7 +246,7 @@ export function ErrorDiagnosticCallout({
       )}
 
       {entities.length > 0 && (
-        <div className="error-diag-entities" role="group" aria-label="Offending entities">
+        <div className="error-diag-entities" role="group" aria-label={t('diagnostic.callout.offendingEntitiesAria')}>
           {entities.slice(0, 4).map(entity => (
             <button
               key={entity.id}
