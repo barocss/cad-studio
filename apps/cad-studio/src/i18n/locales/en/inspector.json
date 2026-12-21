@@ -72,6 +72,8 @@
   "measure.pinCanvasDimAria": "Pin 3D dimension on canvas",
   "measure.clearAllPinnedDims": "Clear all pins ({count})",
   "measure.removePinnedDimAria": "Remove pinned 3D dimension",
+  "measure.inspectPinnedDimAria": "Inspect measurement details",
+  "measure.expressionPlaceholder": "e.g. 20 or =gap * 2",
   "measure.meshSuffix": "(mesh)",
   "measure.meshApproxSuffix": "(mesh approximation)",
   "measure.valueUnavailable": "unavailable",

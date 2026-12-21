@@ -1,6 +1,6 @@
 import { measureBetween, type MeasurePick, type MeasureResult } from '@barocss/cad-model/app';
 import { bodyKeyFor, type BodyRef, type StudioDoc } from '@barocss/cad-model/doc';
-import type { BodyResult, DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
+import { dot, len, sub, type BodyResult, type DisplayMesh, type Vec3 } from '@barocss/cad-model/engine';
 import { resolveMeasuredBodyDriveTarget } from './applyMeasuredDrivingDistance';
 import {
   readMeasureTarget,
@@ -23,6 +23,8 @@ export interface PinnedMeasureDimension {
   readonly driveTargetBodyLabel?: string;
   readonly canDriveDistance: boolean;
   readonly fallbackNormal?: Vec3;
+  readonly hidden?: boolean;
+  readonly expression?: string;
 }
 
 export interface AddPinnedMeasureDimensionInput {
@@ -34,6 +36,8 @@ export interface AddPinnedMeasureDimensionInput {
   readonly driveTargetBodyLabel?: string;
   readonly canDriveDistance?: boolean;
   readonly fallbackNormal?: Vec3;
+  readonly hidden?: boolean;
+  readonly expression?: string;
 }
 
 function targetSignature(target: MeasureTarget): string {
@@ -63,8 +67,9 @@ export function pinnedMeasurePairKey(targets: readonly [MeasureTarget, MeasureTa
   return a <= b ? `${a}::${b}` : `${b}::${a}`;
 }
 
-function formatPinnedLabel(valueMm: number, approximate?: boolean): string {
-  return `${approximate ? '≈' : ''}${measureQuantityText(valueMm, 2)} mm`;
+function formatPinnedLabel(valueMm: number, approximate?: boolean, expression?: string): string {
+  const numPart = `${approximate ? '≈' : ''}${measureQuantityText(valueMm, 2)} mm`;
+  return expression ? `=${expression} (${numPart})` : numPart;
 }
 
 /** Add (or update in-place if the same target pair is already pinned) a 3D canvas dimension. */
@@ -74,14 +79,17 @@ export function addPinnedMeasureDimension(
 ): readonly PinnedMeasureDimension[] {
   const pairKey = pinnedMeasurePairKey(input.targets);
   const valueMm = resolvePrimaryMeasuredDistance(input.measured).value;
-  const label = formatPinnedLabel(valueMm, input.approximate);
+  const existingIndex = pinned.findIndex(item => pinnedMeasurePairKey(item.targets) === pairKey);
+  const existing = existingIndex >= 0 ? pinned[existingIndex] : undefined;
+  const expression = input.expression !== undefined ? (input.expression || undefined) : existing?.expression;
+  const hidden = input.hidden !== undefined ? input.hidden : existing?.hidden;
+  const label = formatPinnedLabel(valueMm, input.approximate, expression);
   const sameBody = input.targets[0].body === input.targets[1].body
     && (input.targets[0].occurrence?.id ?? '') === (input.targets[1].occurrence?.id ?? '');
   const canDriveDistance = input.canDriveDistance ?? Boolean(input.driveTargetBodyRef && !sameBody);
 
-  const existingIndex = pinned.findIndex(item => pinnedMeasurePairKey(item.targets) === pairKey);
-  const id = existingIndex >= 0
-    ? pinned[existingIndex].id
+  const id = existing
+    ? existing.id
     : (input.id ?? `pin-dim:${pairKey}`);
 
   const nextItem: PinnedMeasureDimension = Object.freeze({
@@ -96,6 +104,8 @@ export function addPinnedMeasureDimension(
     driveTargetBodyLabel: input.driveTargetBodyLabel ?? input.targets[1].label,
     canDriveDistance,
     fallbackNormal: input.fallbackNormal,
+    ...(hidden ? { hidden: true } : {}),
+    ...(expression ? { expression } : {}),
   });
 
   if (existingIndex >= 0) {
@@ -104,6 +114,42 @@ export function addPinnedMeasureDimension(
     return copy;
   }
   return [...pinned, nextItem];
+}
+
+/** Toggle visibility (`hidden`) of a single pinned 3D dimension by `id`. */
+export function togglePinnedMeasureVisibility(
+  pinned: readonly PinnedMeasureDimension[],
+  id: string,
+): readonly PinnedMeasureDimension[] {
+  let changed = false;
+  const next = pinned.map(item => {
+    if (item.id !== id) return item;
+    changed = true;
+    const hidden = !item.hidden;
+    return Object.freeze({ ...item, hidden });
+  });
+  return changed ? next : pinned;
+}
+
+/** Bind or clear a parameter expression label on a pinned 3D dimension by `id`. */
+export function setPinnedMeasureExpression(
+  pinned: readonly PinnedMeasureDimension[],
+  id: string,
+  expression: string | null | undefined,
+): readonly PinnedMeasureDimension[] {
+  const normalized = expression?.trim() || undefined;
+  let changed = false;
+  const next = pinned.map(item => {
+    if (item.id !== id) return item;
+    if (item.expression === normalized) return item;
+    changed = true;
+    return Object.freeze({
+      ...item,
+      expression: normalized,
+      label: formatPinnedLabel(item.valueMm, item.approximate, normalized),
+    });
+  });
+  return changed ? next : pinned;
 }
 
 /** Remove a single pinned 3D dimension by `id`. */
@@ -120,6 +166,12 @@ export function clearPinnedMeasureDimensions(): readonly PinnedMeasureDimension[
   return [];
 }
 
+function parentRefOfNode(node: unknown): BodyRef | undefined {
+  if (!node || typeof node !== 'object') return undefined;
+  const rec = node as { parent?: BodyRef; base?: BodyRef; target?: BodyRef; body?: BodyRef };
+  return rec.parent ?? rec.base ?? rec.target ?? rec.body;
+}
+
 function bodyHasAncestorKey(doc: StudioDoc, body: BodyResult, targetKey: string): boolean {
   if (body.key === targetKey) return true;
   if (!body.ref) return false;
@@ -129,8 +181,7 @@ function bodyHasAncestorKey(doc: StudioDoc, body: BodyResult, targetKey: string)
     visited.add(current.node);
     const key = bodyKeyFor(doc.nodes, current.node, current.side);
     if (key === targetKey) return true;
-    const node = doc.nodes[current.node] as { parent?: BodyRef } | undefined;
-    current = node?.parent;
+    current = parentRefOfNode(doc.nodes[current.node]);
   }
   return false;
 }
@@ -150,12 +201,81 @@ function findResolvedBodyIndex(
       return acc;
     }, []);
     if (lineageMatches.length === 1) return lineageMatches[0];
+    // During transient command previews (`previewBodies`), a preview node may not exist in `doc.nodes` yet.
+    if (target.pick.body >= 0 && target.pick.body < bodies.length) {
+      const candidate = bodies[target.pick.body];
+      if (candidate && (!candidate.ref || !doc.nodes[candidate.ref.node])) {
+        return target.pick.body;
+      }
+    }
     return -1;
   }
   if (target.pick.body >= 0 && target.pick.body < bodies.length) {
     return target.pick.body;
   }
   return -1;
+}
+
+function applyColumnMajorMatrixPoint(m: Float64Array, p: Vec3): Vec3 {
+  return [
+    m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
+    m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+    m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14],
+  ];
+}
+
+function applyColumnMajorMatrixDir(m: Float64Array, v: Vec3): Vec3 {
+  const rx = m[0] * v[0] + m[4] * v[1] + m[8] * v[2];
+  const ry = m[1] * v[0] + m[5] * v[1] + m[9] * v[2];
+  const rz = m[2] * v[0] + m[6] * v[1] + m[10] * v[2];
+  const mag = Math.hypot(rx, ry, rz);
+  return mag > 1e-9 ? [rx / mag, ry / mag, rz / mag] : v;
+}
+
+function applyDragTransformsToMeasured(
+  measured: MeasureResult,
+  itemA: { pick: MeasurePick; mesh: DisplayMesh; instance?: string },
+  itemB: { pick: MeasurePick; mesh: DisplayMesh; instance?: string },
+  dragTransforms?: ReadonlyMap<number, Float64Array> | null,
+): MeasureResult {
+  if (!dragTransforms || dragTransforms.size === 0) return measured;
+  const mA = !itemA.instance ? dragTransforms.get(itemA.pick.body) : undefined;
+  const mB = !itemB.instance ? dragTransforms.get(itemB.pick.body) : undefined;
+  if (!mA && !mB) return measured;
+
+  const nextA: Vec3 = mA ? applyColumnMajorMatrixPoint(mA, measured.a) : measured.a;
+  const nextB: Vec3 = mB ? applyColumnMajorMatrixPoint(mB, measured.b) : measured.b;
+  const delta = sub(nextB, nextA);
+  const nextDistance = len(delta);
+
+  let nextNormalDistance = measured.normalDistance;
+  if (measured.normalDistance !== undefined) {
+    const faceA = itemA.pick.face !== undefined ? itemA.mesh.faces[itemA.pick.face] : undefined;
+    const faceB = itemB.pick.face !== undefined ? itemB.mesh.faces[itemB.pick.face] : undefined;
+    const rawN = faceA
+      ? (faceA.exact?.kind === 'plane' ? faceA.exact.n : faceA.normal)
+      : faceB
+      ? (faceB.exact?.kind === 'plane' ? faceB.exact.n : faceB.normal)
+      : undefined;
+    if (rawN) {
+      const mN = faceA ? mA : mB;
+      const unitN = mN ? applyColumnMajorMatrixDir(mN, rawN) : rawN;
+      const nLen = len(unitN);
+      if (nLen > 1e-9) {
+        nextNormalDistance = Math.abs(dot(delta, [unitN[0] / nLen, unitN[1] / nLen, unitN[2] / nLen]));
+      }
+    } else {
+      nextNormalDistance = nextDistance;
+    }
+  }
+
+  return {
+    ...measured,
+    a: nextA,
+    b: nextB,
+    distance: nextDistance,
+    ...(nextNormalDistance !== undefined ? { normalDistance: nextNormalDistance } : {}),
+  };
 }
 
 function resolveTargetPickFallback(
@@ -193,7 +313,7 @@ function resolvePinnedTargetItem(
   bodies: readonly BodyResult[],
   doc?: StudioDoc,
   placedSources?: ReadonlyMap<string, PlacedMeasureSource>,
-): { pick: MeasurePick; mesh: DisplayMesh; instance?: string } | null {
+): { pick: MeasurePick; mesh: DisplayMesh; instance?: string; resolvedTarget: MeasureTarget } | null {
   const occurrence = target.occurrence ? placedSources?.get(target.occurrence.id) : undefined;
   if (target.occurrence) {
     if (!occurrence || !sameMeasureOccurrence(target.occurrence, occurrence.inst) || occurrence.hidden.has(target.body)) {
@@ -207,12 +327,26 @@ function resolvePinnedTargetItem(
   if (!pick) return null;
   const resolvedBody = sourceBodies[pick.body];
   if (!resolvedBody) return null;
-  return { pick, mesh: resolvedBody.mesh, instance: target.occurrence?.id };
+  const isCommittedNode =
+    !target.occurrence &&
+    Boolean(resolvedBody.key) &&
+    (!doc || (resolvedBody.ref !== undefined && Boolean(doc.nodes[resolvedBody.ref.node])));
+  const needsTargetUpdate =
+    isCommittedNode &&
+    (resolvedBody.key !== target.body ||
+      pick.body !== target.pick.body ||
+      pick.face !== target.pick.face ||
+      pick.edge !== target.pick.edge);
+  const resolvedTarget: MeasureTarget = needsTargetUpdate
+    ? { ...target, body: resolvedBody.key, pick }
+    : target;
+  return { pick, mesh: resolvedBody.mesh, instance: target.occurrence?.id, resolvedTarget };
 }
 
 /**
- * Dynamically re-evaluate all pinned 3D dimensions against the latest evaluated `bodies`
- * (e.g. after moving a body, editing a feature, or pressing ⌘Z Undo / ⌘⇧Z Redo).
+ * Dynamically re-evaluate all pinned 3D dimensions against the latest displayed `bodies`
+ * (including live `previewBodies` and transient `dragTransforms` during Move/Rotate/Scale
+ * gizmo drags, feature edits, parameter slider drags, or ⌘Z Undo / ⌘⇧Z Redo).
  * Stale entries whose bodies/targets no longer exist are filtered out automatically.
  */
 export function refreshPinnedMeasureDimensions(
@@ -220,6 +354,7 @@ export function refreshPinnedMeasureDimensions(
   bodies: readonly BodyResult[],
   doc?: StudioDoc,
   placedSources?: ReadonlyMap<string, PlacedMeasureSource>,
+  dragTransforms?: ReadonlyMap<number, Float64Array> | null,
 ): readonly PinnedMeasureDimension[] {
   if (pinned.length === 0) return pinned;
   const next: PinnedMeasureDimension[] = [];
@@ -227,19 +362,26 @@ export function refreshPinnedMeasureDimensions(
     const itemA = resolvePinnedTargetItem(entry.targets[0], bodies, doc, placedSources);
     const itemB = resolvePinnedTargetItem(entry.targets[1], bodies, doc, placedSources);
     if (!itemA || !itemB) continue;
-    const measured = measureBetween(itemA.mesh, itemA.pick, itemB.mesh, itemB.pick);
+    const baseMeasured = measureBetween(itemA.mesh, itemA.pick, itemB.mesh, itemB.pick);
+    const measured = applyDragTransformsToMeasured(baseMeasured, itemA, itemB, dragTransforms);
     const valueMm = resolvePrimaryMeasuredDistance(measured).value;
-    const label = formatPinnedLabel(valueMm, entry.approximate);
-    const driveInfo = resolveMeasuredBodyDriveTarget(entry.targets, [itemA, itemB], bodies);
+    const label = formatPinnedLabel(valueMm, entry.approximate, entry.expression);
+    const targetsChanged =
+      itemA.resolvedTarget !== entry.targets[0] || itemB.resolvedTarget !== entry.targets[1];
+    const resolvedTargets = targetsChanged
+      ? (Object.freeze([itemA.resolvedTarget, itemB.resolvedTarget] as const) as readonly [MeasureTarget, MeasureTarget])
+      : entry.targets;
+    const driveInfo = resolveMeasuredBodyDriveTarget(resolvedTargets, [itemA, itemB], bodies);
     next.push(
       Object.freeze({
         ...entry,
+        targets: resolvedTargets,
         measured,
         valueMm,
         label,
         points: Object.freeze([measured.a, measured.b] as const),
         driveTargetBodyRef: driveInfo.targetBodyRef,
-        driveTargetBodyLabel: driveInfo.targetBodyLabel || entry.targets[1].label,
+        driveTargetBodyLabel: driveInfo.targetBodyLabel || resolvedTargets[1].label,
         canDriveDistance: Boolean(driveInfo.targetBodyRef && !driveInfo.sameBody),
         fallbackNormal: driveInfo.fallbackNormal,
       }),

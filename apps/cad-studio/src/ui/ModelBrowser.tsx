@@ -26,11 +26,20 @@ import { ModelTree } from './modelTree/ModelTree';
 import { flattenModelTree, type ModelTreeRow, type ModelTreeSection } from './modelTree/modelTreeModel';
 import type { NamedSectionViewsController } from '../state/useNamedSectionViews';
 import type { ReferenceCanvasesController } from '../state/useReferenceCanvases';
+import type { PinnedMeasureDimension } from '../app/pinnedMeasureDimensions';
 import { iconFor } from './featureIcon';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { Icon } from './atoms';
 import { resolveBrowserBodyReadout } from './studioBodyReadout';
+import { measureQuantityText } from './quantityText';
+
+export interface BrowserPinnedMeasuresProps {
+  readonly items: readonly PinnedMeasureDimension[];
+  readonly onInspect: (id: string) => void;
+  readonly onToggleHidden: (id: string) => void;
+  readonly onDelete: (id: string) => void;
+}
 
 interface ModelBrowserProps {
   ref: Ref<HTMLElement>;
@@ -53,15 +62,17 @@ interface ModelBrowserProps {
   };
   sectionViews?: NamedSectionViewsController;
   referenceCanvases?: ReferenceCanvasesController;
+  pinnedMeasures?: BrowserPinnedMeasuresProps;
   children?: ReactNode;
 }
 
 const ORIGIN_PLANES = ['tree.originPlaneXY', 'tree.originPlaneXZ', 'tree.originPlaneYZ'] as const;
 
-export function ModelBrowser({ ref, embedded = false, model, state, actions, geometry, sectionViews, referenceCanvases, children }: ModelBrowserProps) {
+export function ModelBrowser({ ref, embedded = false, model, state, actions, geometry, sectionViews, referenceCanvases, pinnedMeasures, children }: ModelBrowserProps) {
   const t = useStudioT();
   const [featureQuery, setFeatureQuery] = useState('');
   const [originOpen, setOriginOpen] = useState(true);
+  const [measurementsOpen, setMeasurementsOpen] = useState(true);
   const [hiddenOriginPlanes, setHiddenOriginPlanes] = useState<Readonly<Record<string, boolean>>>({
     'tree.originPlaneXZ': true,
     'tree.originPlaneYZ': true,
@@ -126,10 +137,81 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
     </div>
   );
 
+  const measurementsTree = !featureQuery.trim() && pinnedMeasures && pinnedMeasures.items.length > 0 ? (
+    <div className="browser-origin-group" data-browser-measurements-section="true">
+      <TreeFolderHeader
+        className="browser-section-toggle"
+        expanded={measurementsOpen}
+        onToggle={() => setMeasurementsOpen(v => !v)}
+        title={<span>{t('tree.measurements')}</span>}
+        count={pinnedMeasures.items.length}
+      />
+      {measurementsOpen && (
+        <div className="browser-origin-items">
+          {pinnedMeasures.items.map(item => {
+            const isHidden = Boolean(item.hidden);
+            const valueText = `${item.approximate ? '≈' : ''}${measureQuantityText(item.valueMm, 2)} mm`;
+            const rowLabel = item.expression
+              ? `=${item.expression} · ${valueText}`
+              : `${t('measure.distance')} · ${valueText}`;
+            return (
+              <div
+                key={item.id}
+                className={'browser-origin-row' + (isHidden ? ' is-hidden' : '')}
+                data-browser-measure-row={item.id}
+                role="button"
+                tabIndex={0}
+                title={t('tree.measurementOpenAria')}
+                onClick={() => pinnedMeasures.onInspect(item.id)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    pinnedMeasures.onInspect(item.id);
+                  }
+                }}
+              >
+                <span className="tree-indent-dot" aria-hidden="true" />
+                <Icon name="straighten" small className="browser-origin-plane-icon" />
+                <span className="browser-origin-label truncate">{rowLabel}</span>
+                <span className="ml-auto inline-flex items-center gap-0.5 shrink-0">
+                  <ToolIconButton
+                    size="tiny"
+                    data-browser-measure-eye={item.id}
+                    aria-label={isHidden ? t('tree.measurementShowAria') : t('tree.measurementHideAria')}
+                    title={isHidden ? t('tree.measurementShowAria') : t('tree.measurementHideAria')}
+                    onClick={e => {
+                      e.stopPropagation();
+                      pinnedMeasures.onToggleHidden(item.id);
+                    }}
+                  >
+                    <Icon name={isHidden ? 'visibility_off' : 'visibility'} small />
+                  </ToolIconButton>
+                  <ToolIconButton
+                    size="tiny"
+                    data-browser-measure-delete={item.id}
+                    aria-label={t('tree.measurementDeleteAria')}
+                    title={t('tree.measurementDeleteAria')}
+                    onClick={e => {
+                      e.stopPropagation();
+                      pinnedMeasures.onDelete(item.id);
+                    }}
+                  >
+                    <Icon name="close" small />
+                  </ToolIconButton>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  ) : null;
+
   const bodyRows = (
     <>
       {searchBar}
       {originTree}
+      {measurementsTree}
       {multiBodySummary && multiBodySummary.count > 1 && (
         <div
           className="mx-1.5 mb-1 flex items-center justify-between gap-1.5 rounded-[5px] border border-[var(--line-soft)] bg-[var(--bg-soft)]/70 px-2 py-0.5 text-[11px]"

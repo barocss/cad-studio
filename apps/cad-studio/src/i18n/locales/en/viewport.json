@@ -331,5 +331,9 @@
   "viewport.splitGizmo.axisGroup": "Split plane axis",
   "viewport.splitGizmo.any": "Any",
   "viewport.splitGizmo.tiltU": "Tilt U",
-  "viewport.splitGizmo.tiltV": "Tilt V"
+  "viewport.splitGizmo.tiltV": "Tilt V",
+  "viewport.gizmo.extrudeDraft": "Draft",
+  "viewport.gizmo.chamferDistance2": "Distance 2",
+  "viewport.gizmo.chamferAngle": "Angle",
+  "viewport.gizmo.draftTilt": "Draft"
 }

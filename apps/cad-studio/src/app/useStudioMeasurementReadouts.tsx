@@ -26,6 +26,7 @@ import {
 import {
   buildMeasuredDistanceTranslateDoc,
   computeMeasuredBodyTranslation,
+  parseMeasureDistanceExpression,
   resolveMeasuredBodyDriveTarget,
 } from './applyMeasuredDrivingDistance';
 import {
@@ -33,6 +34,8 @@ import {
   clearPinnedMeasureDimensions,
   refreshPinnedMeasureDimensions,
   removePinnedMeasureDimension,
+  setPinnedMeasureExpression,
+  togglePinnedMeasureVisibility,
   type PinnedMeasureDimension,
 } from './pinnedMeasureDimensions';
 
@@ -55,7 +58,13 @@ export function useStudioMeasurementSession(generation: number, worker: number, 
 
 interface MeasurementReadouts {
   session: ReturnType<typeof useStudioMeasurementSession>;
-  model: { doc: StudioDoc; bodies: readonly BodyResult[]; isCurrent(): boolean };
+  model: {
+    doc: StudioDoc;
+    bodies: readonly BodyResult[];
+    liveBodies?: readonly BodyResult[];
+    dragTransforms?: ReadonlyMap<number, Float64Array> | null;
+    isCurrent(): boolean;
+  };
   live: ReturnType<typeof useLiveMeasurement>;
   view: { showActive: boolean; showPin: boolean; nativeReady: boolean; meshCircleReady: boolean; pickFilter: MeasurePickFilter };
   mass: { show: boolean; idle: boolean; current: boolean; canPin: boolean; selected: readonly number[]; material: string };
@@ -69,7 +78,7 @@ interface MeasurementReadouts {
 /** Keep session-owned measurement tools and overlays bound to the displayed model. */
 export function useStudioMeasurementReadouts({ session, model, live, view, mass, onSaveDrivenDimension, onPromoteMeasuredVariable, onSendMeasurementToAi, onDriveParallelFace, onApplyDrivingDistance }: MeasurementReadouts) {
   const { generation, worker, project, measure, setMeasure, pinnedDims, setPinnedDims, pinnedFaces, meshCirclePick, measureNativeReady } = session;
-  const { doc, bodies, isCurrent } = model;
+  const { doc, bodies, liveBodies, dragTransforms, isCurrent } = model;
   const massSession = useMemo(() => ({}), [generation, worker, project]);
   const massPin = usePinnedMass({ session: massSession, doc, bodies, current: mass.current,
     canPin: mass.canPin, selected: mass.selected, material: mass.material });
@@ -158,22 +167,35 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
     ? resolveMeasuredBodyDriveTarget(measure, live.items, bodies)
     : { sameBody: false, targetBodyRef: null, targetBodyLabel: '' };
   const handleApplyDrivingDistance = onApplyDrivingDistance && live.result && bodyDriveTarget.targetBodyRef
-    ? (targetMm: number): { ok: true } | { error: string } => {
+    ? (targetInput: number | string): { ok: true } | { error: string } => {
+        const parsed = typeof targetInput === 'number'
+          ? { ok: true as const, valueMm: targetInput, expression: null, references: [] as readonly string[] }
+          : parseMeasureDistanceExpression(targetInput, doc, { allowZero: true });
+        if (!parsed.ok) return { error: parsed.error };
+        const targetMm = parsed.valueMm;
         const computed = computeMeasuredBodyTranslation(live.result!, targetMm, {
           bodyAKey: bodyDriveTarget.bodyAKey,
           bodyBKey: bodyDriveTarget.bodyBKey,
           fallbackNormal: bodyDriveTarget.fallbackNormal,
         });
         if (!computed.ok) return { error: computed.error };
-        if (Math.abs(computed.delta) < 1e-6) return { ok: true };
-        const nextDoc = buildMeasuredDistanceTranslateDoc(doc, bodyDriveTarget.targetBodyRef!, computed.offset);
+        if (Math.abs(computed.delta) < 1e-6 && !parsed.expression) return { ok: true };
+        const nextDoc = buildMeasuredDistanceTranslateDoc(
+          doc,
+          bodyDriveTarget.targetBodyRef!,
+          computed.offset,
+          parsed.expression
+            ? { expression: parsed.expression, currentDistance: computed.currentDistance, dir: computed.dir }
+            : undefined,
+        );
         const committed = onApplyDrivingDistance(nextDoc, targetMm, bodyDriveTarget.targetBodyLabel);
         return committed ? { ok: true } : { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
       }
     : undefined;
+  const displayedBodies = liveBodies ?? bodies;
   const livePinnedDimensions = useMemo(
-    () => refreshPinnedMeasureDimensions(pinnedDims, bodies, doc, live.placedSources),
-    [pinnedDims, bodies, doc, live.placedSources],
+    () => refreshPinnedMeasureDimensions(pinnedDims, displayedBodies, doc, live.placedSources, dragTransforms),
+    [pinnedDims, displayedBodies, doc, live.placedSources, dragTransforms],
   );
   const canPinActiveMeasure = Boolean(
     hasActiveMeasurement
@@ -202,24 +224,47 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
   const removePinnedMeasureById = (id: string) => {
     setPinnedDims(prev => removePinnedMeasureDimension(prev, id));
   };
+  const togglePinnedMeasureVisibilityById = (id: string) => {
+    setPinnedDims(prev => togglePinnedMeasureVisibility(prev, id));
+  };
+  const inspectPinnedMeasureById = (id: string) => {
+    const entry = livePinnedDimensions.find(item => item.id === id) ?? pinnedDims.find(item => item.id === id);
+    if (!entry) return;
+    setMeasure([entry.targets[0], entry.targets[1]]);
+  };
   const clearAllPinnedMeasures = () => {
     setPinnedDims(clearPinnedMeasureDimensions());
   };
   const drivePinnedMeasureDistance = onApplyDrivingDistance
-    ? (id: string, targetMm: number): { ok: true } | { error: string } => {
+    ? (id: string, targetInput: number | string): { ok: true } | { error: string } => {
         const entry = livePinnedDimensions.find(item => item.id === id);
         if (!entry || !entry.driveTargetBodyRef) {
           return { error: studioT(loadStudioLocale(), 'measure.driveErrorFailed') };
         }
+        const parsed = typeof targetInput === 'number'
+          ? { ok: true as const, valueMm: targetInput, expression: null, references: [] as readonly string[] }
+          : parseMeasureDistanceExpression(targetInput, doc, { allowZero: true });
+        if (!parsed.ok) return { error: parsed.error };
+        const targetMm = parsed.valueMm;
         const computed = computeMeasuredBodyTranslation(entry.measured, targetMm, {
           bodyAKey: entry.targets[0].body,
           bodyBKey: entry.targets[1].body,
           fallbackNormal: entry.fallbackNormal,
         });
         if (!computed.ok) return { error: computed.error };
-        if (Math.abs(computed.delta) < 1e-6) return { ok: true };
-        const nextDoc = buildMeasuredDistanceTranslateDoc(doc, entry.driveTargetBodyRef, computed.offset);
+        if (Math.abs(computed.delta) < 1e-6 && !parsed.expression) return { ok: true };
+        const nextDoc = buildMeasuredDistanceTranslateDoc(
+          doc,
+          entry.driveTargetBodyRef,
+          computed.offset,
+          parsed.expression
+            ? { expression: parsed.expression, currentDistance: computed.currentDistance, dir: computed.dir }
+            : undefined,
+        );
         const committed = onApplyDrivingDistance(nextDoc, targetMm, entry.driveTargetBodyLabel ?? entry.targets[1].label);
+        if (committed) {
+          setPinnedDims(prev => setPinnedMeasureExpression(prev, id, parsed.expression));
+        }
         return committed ? { ok: true } : { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
       }
     : undefined;
@@ -241,7 +286,8 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
               canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven}
               onPromoteVariable={onPromoteMeasuredVariable}
               onApplyDrivingDistance={handleApplyDrivingDistance}
-              drivingDistanceSameBody={bodyDriveTarget.sameBody} />}
+              drivingDistanceSameBody={bodyDriveTarget.sameBody}
+              parameters={doc.parameters} />}
       </Suspense>
     </SilentLazyBoundary>
   ) : null;
@@ -255,11 +301,15 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
     ? resolveParallelFaceDrivePlan(measure, live.items, live.result)
     : null;
   const driveParallelFaceDistance = parallelDrivePlan && onDriveParallelFace
-    ? (targetMm: number): { ok: true } | { error: string } => {
-        const applied = applyParallelFaceDriveOffset(doc, bodies, parallelDrivePlan, targetMm);
+    ? (targetInput: number | string): { ok: true } | { error: string } => {
+        const parsed = typeof targetInput === 'number'
+          ? { ok: true as const, valueMm: targetInput, expression: null, references: [] as readonly string[] }
+          : parseMeasureDistanceExpression(targetInput, doc, { allowZero: false });
+        if (!parsed.ok) return { error: parsed.error };
+        const applied = applyParallelFaceDriveOffset(doc, bodies, parallelDrivePlan, parsed.valueMm);
         if (!applied.ok) return { error: applied.error };
         if (applied.unchanged) return { ok: true };
-        const committed = onDriveParallelFace(applied.doc, targetMm);
+        const committed = onDriveParallelFace(applied.doc, parsed.valueMm);
         return committed ? { ok: true } : { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
       }
     : undefined;
@@ -298,6 +348,8 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
     canPinActiveMeasure,
     pinActiveMeasureDimension,
     removePinnedMeasureById,
+    togglePinnedMeasureVisibilityById,
+    inspectPinnedMeasureById,
     clearAllPinnedMeasures,
     drivePinnedMeasureDistance,
     centreOfMass: mass.show && massPin.result?.ok ? massPin.result.centroid : null,

@@ -331,5 +331,9 @@
   "viewport.splitGizmo.axisGroup": "분할 평면 축",
   "viewport.splitGizmo.any": "임의",
   "viewport.splitGizmo.tiltU": "기울기 U",
-  "viewport.splitGizmo.tiltV": "기울기 V"
+  "viewport.splitGizmo.tiltV": "기울기 V",
+  "viewport.gizmo.extrudeDraft": "구배",
+  "viewport.gizmo.chamferDistance2": "거리 2",
+  "viewport.gizmo.chamferAngle": "각도",
+  "viewport.gizmo.draftTilt": "구배 각도"
 }

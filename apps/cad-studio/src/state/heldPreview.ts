@@ -1,15 +1,51 @@
-import { HUD_BUSY_HOLD_MS, HUD_DRAG_BUSY_HOLD_MS, holdHudPreview, type HudPreview, type HudPreviewHold } from '../app/hudPreviewHold';
+import { HUD_BUSY_HOLD_MS, HUD_DRAG_BUSY_HOLD_MS, HUD_IN_HUD_BUSY_HOLD_MS, holdHudPreview, type HudPreview, type HudPreviewHold } from '../app/hudPreviewHold';
 import type { Active } from '../app/commandState';
 import { createValueStore, type ValueStore } from './valueStore';
 
 // A viewport drag can open the HUD after pointerdown.
 let heldOutsideHud = false;
+let heldInsideHud = false;
+let hudInteractionHoldUntil = 0;
 const pointerListeners = new Set<() => void>();
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-const setHeld = (next: boolean) => { if (next === heldOutsideHud) return; heldOutsideHud = next; for (const l of pointerListeners) l(); };
+const notifyListeners = () => { for (const l of pointerListeners) l(); };
+const setHeld = (nextOutside: boolean, nextInside = false) => {
+  if (nextOutside === heldOutsideHud && nextInside === heldInsideHud) return;
+  heldOutsideHud = nextOutside;
+  heldInsideHud = nextInside;
+  notifyListeners();
+};
+
+/** Mark a recent in-HUD edit (stepper click, slider drag, typing) so brief `< 250ms` previews never flash `'busy'`. */
+export function markHudInteraction(at = now()): void {
+  hudInteractionHoldUntil = Math.max(hudInteractionHoldUntil, at + HUD_IN_HUD_BUSY_HOLD_MS);
+}
+
+/** Reset the in-HUD interaction hold window (primarily for deterministic unit tests). */
+export function clearHudInteraction(): void {
+  heldInsideHud = false;
+  hudInteractionHoldUntil = 0;
+}
+
+/** True when an in-HUD interaction is within its `250 ms` zero-flicker hold window. */
+export function isHudInteractionHolding(at = now()): boolean {
+  return heldInsideHud || at < hudInteractionHoldUntil;
+}
+
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-  const up = () => setHeld(false);
-  window.addEventListener('pointerdown', event => setHeld(!(event.target instanceof Element && event.target.closest('.hud'))), true);
+  const up = () => setHeld(false, false);
+  const isInsideHud = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('.hud'));
+  window.addEventListener('pointerdown', event => {
+    const inside = isInsideHud(event.target);
+    if (inside) markHudInteraction();
+    setHeld(!inside, inside);
+  }, true);
+  window.addEventListener('input', event => {
+    if (isInsideHud(event.target)) markHudInteraction();
+  }, true);
+  window.addEventListener('keydown', event => {
+    if (isInsideHud(event.target)) markHudInteraction();
+  }, true);
   window.addEventListener('pointerup', up, true);
   window.addEventListener('pointercancel', up, true);
   window.addEventListener('blur', up);
@@ -30,8 +66,8 @@ const stores = new WeakMap<ValueStore<Active | null>, ValueStore<HudPreviewHold 
 /**
  * The one presented preview state of the running command (see holdHudPreview), shared by everything that shows it —
  * the HUD's badge, notice and Apply look, the viewport's refusal callout and the Place on face indicator — so they agree
- * and none of them flips on a pointer-driven per-move busy. One store per command store; it re-reads on each command
- * change, pointer press / release and when a held busy runs out. Display only: guards keep reading `active.preview`.
+ * and none of them flips on a pointer-driven or in-HUD per-edit busy. One store per command store; it re-reads on each
+ * command change, pointer press / release and when a held busy runs out. Display only: guards keep reading `active.preview`.
  */
 export function heldPreviewOf(activeStore: ValueStore<Active | null>): ValueStore<HudPreviewHold | null> {
   const known = stores.get(activeStore);
@@ -40,8 +76,10 @@ export function heldPreviewOf(activeStore: ValueStore<Active | null>): ValueStor
   let timer: ReturnType<typeof setTimeout> | undefined;
   const sync = () => {
     const a = activeStore.get(), at = now();
-    const delay = heldOutsideHud ? HUD_DRAG_BUSY_HOLD_MS : HUD_BUSY_HOLD_MS;
-    const next = a ? holdHudPreview(held.get(), a.cmd, a.ctx, a.preview, heldOutsideHud || hoverUpdates.has(a), at, delay, a.preview === 'busy' ? undefined : a) : null;
+    const inHudHolding = Boolean(a && !a.placing && isHudInteractionHolding(at));
+    const holding = Boolean(a && (heldOutsideHud || hoverUpdates.has(a) || inHudHolding));
+    const delay = heldOutsideHud ? HUD_DRAG_BUSY_HOLD_MS : inHudHolding ? HUD_IN_HUD_BUSY_HOLD_MS : HUD_BUSY_HOLD_MS;
+    const next = a ? holdHudPreview(held.get(), a.cmd, a.ctx, a.preview, holding, at, delay, a.preview === 'busy' ? undefined : a) : null;
     held.set(next);
     if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
     // (Still unanswered after the hold: show "evaluating…".)

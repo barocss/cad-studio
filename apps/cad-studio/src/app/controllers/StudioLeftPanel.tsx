@@ -350,6 +350,12 @@ export function StudioLeftPanel({
           actions={browserActions}
           sectionViews={sectionViews}
           referenceCanvases={referenceCanvases}
+          pinnedMeasures={c.measurementReadouts ? {
+            items: c.measurementReadouts.pinnedMeasureDimensions,
+            onInspect: c.measurementReadouts.inspectPinnedMeasureById,
+            onToggleHidden: c.measurementReadouts.togglePinnedMeasureVisibilityById,
+            onDelete: c.measurementReadouts.removePinnedMeasureById,
+          } : undefined}
           state={{ open: browserOpen, toggle: toggleBrowser, blocked: browserActions.revealBlocked, onCollapse: clearReferencePreview }}
           geometry={{
             bodies: {

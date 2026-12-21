@@ -339,6 +339,152 @@ export function switchSplitPlaneAxis(
   return patch;
 }
 
+export function clampGizmoAngle(raw: number, min: number, max: number, step = 1): number {
+  const safe = Number.isFinite(raw) ? raw : 0;
+  const snapped = Math.round(safe / step) * step;
+  const clamped = Math.min(max, Math.max(min, snapped));
+  return Math.round(clamped * 1e4) / 1e4 || 0;
+}
+
+function normalizeVec3(v: Vec3 | null | undefined): Vec3 | null {
+  if (!v || !isFiniteVec3(v)) return null;
+  const m = Math.hypot(v[0], v[1], v[2]);
+  if (!Number.isFinite(m) || m <= 1e-9) return null;
+  return [v[0] / m, v[1] / m, v[2] / m];
+}
+
+export interface RotationalArcGizmoSpec {
+  readonly origin: Vec3;
+  readonly axis: Vec3;
+  readonly radial: Vec3;
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+}
+
+/**
+ * Computes the 3D rotational draft/taper arc gizmo for `extrude` near the extruded top face edge.
+ * Dragging adjusts `draft` in `[-45°, +45°]`.
+ */
+export function resolveExtrudeDraftGizmoSpec(
+  primaryHandle: { readonly at: Vec3; readonly dir: Vec3 } | null | undefined,
+  values: Values,
+): RotationalArcGizmoSpec | null {
+  if (!primaryHandle || !isFiniteVec3(primaryHandle.at)) return null;
+  if (values.depth === 'to-face') return null;
+  if (values.region !== undefined && values.region !== '' && values.region !== 'all') return null;
+  if (values.draft === undefined || values.draft === '') return null;
+  const draft = Number(values.draft);
+  if (!Number.isFinite(draft)) return null;
+  const dir = normalizeVec3(primaryHandle.dir);
+  if (!dir) return null;
+  const [u] = splitPlaneTangentAxes(dir);
+  return {
+    origin: primaryHandle.at,
+    axis: u,
+    radial: dir,
+    value: draft,
+    min: -45,
+    max: 45,
+  };
+}
+
+/**
+ * Computes the 2nd 3D linear drag handle (`distance2`) for `chamfer` in `two-distance` mode,
+ * oriented along the adjacent face direction perpendicular to both the primary handle and edge tangent.
+ */
+export function resolveChamferSecondaryHandleSpec(
+  primaryHandle: { readonly at: Vec3; readonly dir: Vec3 } | null | undefined,
+  edgeDir: Vec3 | null | undefined,
+  values: Values,
+): HandleSpec | null {
+  if (values.profile !== 'two-distance' || !primaryHandle || !isFiniteVec3(primaryHandle.at)) return null;
+  const dir = normalizeVec3(primaryHandle.dir);
+  if (!dir) return null;
+  const eDir = normalizeVec3(edgeDir);
+  const adjDir = (eDir ? normalizeVec3(cross(dir, eDir)) : null) ?? splitPlaneTangentAxes(dir)[0];
+  return {
+    key: 'distance2',
+    at: primaryHandle.at,
+    dir: adjDir,
+    min: 0.1,
+    step: 0.25,
+  };
+}
+
+/**
+ * Computes the 3D rotational angle arc gizmo (`angle` in `[5°, 85°]`) for `chamfer` in `distance-angle` mode.
+ */
+export function resolveChamferAngleGizmoSpec(
+  primaryHandle: { readonly at: Vec3; readonly dir: Vec3 } | null | undefined,
+  edgeDir: Vec3 | null | undefined,
+  values: Values,
+): RotationalArcGizmoSpec | null {
+  if (values.profile !== 'distance-angle' || !primaryHandle || !isFiniteVec3(primaryHandle.at)) return null;
+  const angle = Number(values.angle);
+  if (!Number.isFinite(angle)) return null;
+  const dir = normalizeVec3(primaryHandle.dir);
+  if (!dir) return null;
+  const axis = normalizeVec3(edgeDir) ?? splitPlaneTangentAxes(dir)[0];
+  return {
+    origin: primaryHandle.at,
+    axis,
+    radial: dir,
+    value: angle,
+    min: 5,
+    max: 85,
+  };
+}
+
+function parseDraftPullDirection(rawPull: unknown): Vec3 {
+  if (rawPull === 'x') return [1, 0, 0];
+  if (rawPull === '-x') return [-1, 0, 0];
+  if (rawPull === 'y') return [0, 1, 0];
+  if (rawPull === '-y') return [0, -1, 0];
+  if (rawPull === '-z') return [0, 0, -1];
+  if (typeof rawPull === 'string' && rawPull.includes(',')) {
+    const parts = rawPull.split(',').map(Number);
+    if (parts.length >= 3) {
+      const n = normalizeVec3([parts[0], parts[1], parts[2]]);
+      if (n) return n;
+    }
+  }
+  return [0, 0, 1];
+}
+
+/**
+ * Computes the true 3D rotational tilt arc gizmo for `draft` about the face hinge axis
+ * (`normalize(cross(pullDir, faceNormal))`), adjusting `deg` in `[-45°, +45°]`.
+ */
+export function resolveDraftTiltGizmoSpec(
+  faceHandle: { readonly at: Vec3; readonly dir: Vec3 } | null | undefined,
+  values: Values,
+): RotationalArcGizmoSpec | null {
+  if (!faceHandle || !isFiniteVec3(faceHandle.at)) return null;
+  const deg = Number(values.deg);
+  if (!Number.isFinite(deg)) return null;
+  const faceNormal = normalizeVec3(faceHandle.dir);
+  if (!faceNormal) return null;
+  const pullDir = parseDraftPullDirection(values.pull);
+  const hingeAxis = normalizeVec3(cross(pullDir, faceNormal)) ?? splitPlaneTangentAxes(faceNormal)[0];
+  return {
+    origin: faceHandle.at,
+    axis: hingeAxis,
+    radial: faceNormal,
+    value: deg,
+    min: -45,
+    max: 45,
+  };
+}
+
+function firstSelectedEdgeDirection(selection: Selection, bodies: readonly BodyResult[]): Vec3 | null {
+  const pick = selection.edges[0];
+  if (!pick) return null;
+  const edge = bodies[pick.body]?.mesh.edges[pick.edge];
+  if (!edge?.a || !edge?.b) return null;
+  return normalizeVec3([edge.b[0] - edge.a[0], edge.b[1] - edge.a[1], edge.b[2] - edge.a[2]]);
+}
+
 export function useCommandGizmos({ model, command, context, drag, splitSource, historyFillet, contactStop, retireScalarDraft }: CommandGizmoOptions) {
   const { doc, evaluated, bodies, selection, marker, editNode } = model;
   const { active, readActive, ctx, setActive, handleDrag, previewFor } = command;
@@ -514,8 +660,118 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   const evidence = handleCtx.splitSourceBounds;
   const canUseHandle = () => evidence ? evidence.isCurrent() && !!splitSource?.canStart(evidence)
     : active ? active.ownsSource?.() !== false : true;
+  const rawCommandHandles: HandleSpec[] = handleCmd?.handles && canUseHandle() && !sketch && !active?.placing
+    ? handleCmd.handles(handleCtx, handleValues)
+    : [];
+  const primaryCmdHandle = rawCommandHandles[0];
+  const chamferEdgeDir = active?.cmd.id === 'chamfer' ? firstSelectedEdgeDirection(active.ctx.selection, bodies) : null;
+  const activeLocale = loadStudioLocale();
+
+  const extrudeDraftGizmo: TransformGizmo | null = active?.cmd.id === 'extrude' && !active.placing && !sketch ? (() => {
+    const spec = resolveExtrudeDraftGizmoSpec(primaryCmdHandle, active.values);
+    if (!spec) return null;
+    const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
+    return {
+      origin: spec.origin,
+      turnRings: [{
+        id: 'extrude-draft',
+        axis: spec.axis,
+        radial: spec.radial,
+        label: studioT(activeLocale, 'viewport.gizmo.extrudeDraft'),
+        color: '#f59e0b',
+        snapDeg: 1,
+      }],
+      cancelOnEscape: true,
+      onCancel: () => {
+        const from = dragFrom.current;
+        dragFrom.current = null;
+        if (from) setActive(a => a && { ...a, values: from, preview: 'busy' });
+      },
+      onTurnRing: (_ringIndex, degrees, done) => {
+        const from = begin();
+        const startDraft = Number.isFinite(Number(from.draft)) ? Number(from.draft) : spec.value;
+        const nextDraft = clampGizmoAngle(startDraft + degrees, spec.min, spec.max, 1);
+        setActive(a => a && { ...a, values: patchValues(a.cmd, a.ctx, a.values, { draft: nextDraft }), preview: 'busy' });
+        if (done) dragFrom.current = null;
+      },
+    };
+  })() : null;
+
+  const chamferAngleGizmo: TransformGizmo | null = active?.cmd.id === 'chamfer' && !active.placing && !sketch ? (() => {
+    const spec = resolveChamferAngleGizmoSpec(primaryCmdHandle, chamferEdgeDir, active.values);
+    if (!spec) return null;
+    const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
+    return {
+      origin: spec.origin,
+      turnRings: [{
+        id: 'chamfer-angle',
+        axis: spec.axis,
+        radial: spec.radial,
+        label: studioT(activeLocale, 'viewport.gizmo.chamferAngle'),
+        color: '#38bdf8',
+        snapDeg: 1,
+      }],
+      cancelOnEscape: true,
+      onCancel: () => {
+        const from = dragFrom.current;
+        dragFrom.current = null;
+        if (from) setActive(a => a && { ...a, values: from, preview: 'busy' });
+      },
+      onTurnRing: (_ringIndex, degrees, done) => {
+        const from = begin();
+        const startAngle = Number.isFinite(Number(from.angle)) ? Number(from.angle) : spec.value;
+        const nextAngle = clampGizmoAngle(startAngle + degrees, spec.min, spec.max, 1);
+        setActive(a => a && { ...a, values: patchValues(a.cmd, a.ctx, a.values, { angle: nextAngle }), preview: 'busy' });
+        if (done) dragFrom.current = null;
+      },
+    };
+  })() : null;
+
+  const draftTiltGizmo: TransformGizmo | null = active?.cmd.id === 'draft' && !active.placing && !sketch ? (() => {
+    const spec = resolveDraftTiltGizmoSpec(primaryCmdHandle, active.values);
+    if (!spec) return null;
+    const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
+    return {
+      origin: spec.origin,
+      turnRings: [{
+        id: 'draft-tilt',
+        axis: spec.axis,
+        radial: spec.radial,
+        label: studioT(activeLocale, 'viewport.gizmo.draftTilt'),
+        color: '#f59e0b',
+        snapDeg: 1,
+      }],
+      cancelOnEscape: true,
+      onCancel: () => {
+        const from = dragFrom.current;
+        dragFrom.current = null;
+        if (from) setActive(a => a && { ...a, values: from, preview: 'busy' });
+      },
+      onTurnRing: (_ringIndex, degrees, done) => {
+        const from = begin();
+        const startDeg = Number.isFinite(Number(from.deg)) ? Number(from.deg) : spec.value;
+        const nextDeg = clampGizmoAngle(startDeg + degrees, spec.min, spec.max, 1);
+        setActive(a => a && { ...a, values: patchValues(a.cmd, a.ctx, a.values, { deg: nextDeg }), preview: 'busy' });
+        if (done) dragFrom.current = null;
+      },
+    };
+  })() : null;
+
+  const effectiveGizmo: TransformGizmo | null = gizmo ?? extrudeDraftGizmo ?? chamferAngleGizmo ?? draftTiltGizmo;
+
+  const augmentedHandles: HandleSpec[] = (() => {
+    if (draftTiltGizmo) return [];
+    if (active?.cmd.id === 'chamfer' && rawCommandHandles.length > 0) {
+      const secondary = resolveChamferSecondaryHandleSpec(primaryCmdHandle, chamferEdgeDir, active.values);
+      if (secondary && !rawCommandHandles.some(h => h.key === 'distance2')) {
+        return [...rawCommandHandles, secondary];
+      }
+    }
+    return rawCommandHandles;
+  })();
+
   // (None while a new shape is still being placed, or when the 3D Scale cube gizmo already owns X/Y/Z axis scaling.)
-  const handles: FeatureHandle[] = handleCmd?.handles && canUseHandle() && !sketch && !active?.placing && !(active?.cmd.id === 'scale' && gizmo?.scale) && !(active?.cmd.id === 'split' && gizmo) ? handleCmd.handles(handleCtx, handleValues).flatMap(h => {
+  const handles: FeatureHandle[] = augmentedHandles.length > 0 && handleCmd && !(active?.cmd.id === 'scale' && effectiveGizmo?.scale) && !(active?.cmd.id === 'split' && effectiveGizmo) ? augmentedHandles.flatMap(h => {
     const fields = handleCmd.fields?.(handleCtx, handleValues) ?? EMPTY_FIELDS, field = fields.find(f => f.key === h.key);
     const rawValue = handleValues[h.key];
     if (!field || isHandleValueSuppressed(rawValue, Boolean(active?.exprDrafts?.[h.key]))) return EMPTY_HANDLES;
@@ -700,5 +956,5 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   }) : [];
   const settleDrag = () => { if (bodyDrag?.settling && active && previewFor.current === JSON.stringify(active.values)) setBodyDrag(null); };
   const resetDrag = () => { setBodyDrag(null); dragFrom.current = null; splitTiltStart.current = null; handleDrag.current = null; flipStart.current = null; contactStop?.clearFeedback(); };
-  return { gizmo, handles, cmdBody, settleDrag, resetDrag };
+  return { gizmo: effectiveGizmo, handles, cmdBody, settleDrag, resetDrag };
 }

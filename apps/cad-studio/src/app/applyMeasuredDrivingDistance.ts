@@ -1,7 +1,7 @@
 import type { MeasurePick, MeasureResult } from '@barocss/cad-model/app';
 import { refOf } from '@barocss/cad-model/app';
-import { withNode, type BodyRef, type StudioDoc } from '@barocss/cad-model/doc';
-import { len, sub, type BodyResult, type DisplayMesh, type Vec3 } from '@barocss/cad-model/engine';
+import { withNode, type BodyRef, type Dim, type StudioDoc } from '@barocss/cad-model/doc';
+import { dimFromExpression, len, parseInlineParameterInput, sub, type BodyResult, type DisplayMesh, type Vec3 } from '@barocss/cad-model/engine';
 import type { MeasureTarget } from './measureTargets';
 
 export interface MeasuredBodyTranslationOptions {
@@ -14,6 +14,7 @@ export type MeasuredBodyTranslationResult =
   | {
       readonly ok: true;
       readonly offset: Vec3;
+      readonly dir: Vec3;
       readonly currentDistance: number;
       readonly targetDistance: number;
       readonly delta: number;
@@ -24,9 +25,107 @@ export type MeasuredBodyTranslationResult =
       readonly error: string;
     };
 
+export type ParsedMeasureDistanceInput =
+  | {
+      readonly ok: true;
+      readonly valueMm: number;
+      readonly expression: string | null;
+      readonly references: readonly string[];
+    }
+  | {
+      readonly ok: false;
+      readonly error: string;
+    };
+
+export interface MeasuredDistanceExpressionBinding {
+  readonly expression: string;
+  readonly currentDistance: number;
+  readonly dir: Vec3;
+}
+
 function cleanScalar(value: number): number {
   const rounded = Math.round(value * 1e6) / 1e6;
   return Math.abs(rounded) < 1e-9 ? 0 : rounded;
+}
+
+/**
+ * Parse a driving 3D dimension input which may be a plain number (`20`, `0`)
+ * or a parameter expression (`=gap`, `gap`, `gap * 2`, `=gap + 5`) evaluated against `doc.parameters`.
+ */
+export function parseMeasureDistanceExpression(
+  raw: string,
+  parametersOrDoc: Readonly<Record<string, number>> | Pick<StudioDoc, 'parameters' | 'parameterExpressions' | 'drivenDimensions' | 'nodes'> = {},
+  options?: { readonly allowZero?: boolean },
+): ParsedMeasureDistanceInput {
+  const trimmed = raw.trim();
+  const allowZero = options?.allowZero ?? true;
+  if (!trimmed) {
+    return {
+      ok: false,
+      error: allowZero ? 'Enter a distance of 0 mm or greater.' : 'Enter a positive distance greater than 0 mm.',
+    };
+  }
+  const plainNumber = Number(trimmed);
+  if (Number.isFinite(plainNumber) && !trimmed.startsWith('=')) {
+    if (allowZero ? plainNumber < 0 : plainNumber <= 1e-3) {
+      return {
+        ok: false,
+        error: allowZero ? 'Enter a distance of 0 mm or greater.' : 'Enter a positive distance greater than 0 mm.',
+      };
+    }
+    return {
+      ok: true,
+      valueMm: cleanScalar(plainNumber),
+      expression: null,
+      references: [],
+    };
+  }
+  const isDocLike = typeof parametersOrDoc === 'object'
+    && parametersOrDoc !== null
+    && 'nodes' in parametersOrDoc
+    && 'parameters' in parametersOrDoc;
+  const doc: Pick<StudioDoc, 'parameters' | 'parameterExpressions' | 'drivenDimensions' | 'nodes'> = isDocLike
+    ? (parametersOrDoc as Pick<StudioDoc, 'parameters' | 'parameterExpressions' | 'drivenDimensions' | 'nodes'>)
+    : { parameters: parametersOrDoc as Readonly<Record<string, number>>, parameterExpressions: undefined, drivenDimensions: undefined, nodes: [] };
+
+  const parsed = parseInlineParameterInput(trimmed, {
+    doc,
+    unitKind: 'linear',
+    allowZero,
+    allowNegative: false,
+  });
+  if (parsed.kind === 'empty' || parsed.kind === 'error') {
+    return { ok: false, error: parsed.error };
+  }
+  const valueMm = cleanScalar(parsed.value);
+  if (!Number.isFinite(valueMm) || (allowZero ? valueMm < 0 : valueMm <= 1e-3)) {
+    return {
+      ok: false,
+      error: allowZero ? 'Enter a distance of 0 mm or greater.' : 'Enter a positive distance greater than 0 mm.',
+    };
+  }
+  if (parsed.kind === 'expr') {
+    return {
+      ok: true,
+      valueMm,
+      expression: parsed.expr.trim(),
+      references: parsed.references,
+    };
+  }
+  if (parsed.kind === 'assign') {
+    return {
+      ok: true,
+      valueMm,
+      expression: parsed.name,
+      references: [parsed.name, ...parsed.references],
+    };
+  }
+  return {
+    ok: true,
+    valueMm,
+    expression: null,
+    references: [],
+  };
 }
 
 function unitVec3(v: Vec3): Vec3 | null {
@@ -99,14 +198,44 @@ export function computeMeasuredBodyTranslation(
   return {
     ok: true,
     offset,
+    dir,
     currentDistance,
     targetDistance: targetDistanceMm,
     delta,
   };
 }
 
+function formatExprNumber(value: number): string {
+  const clean = cleanScalar(value);
+  return String(clean);
+}
+
+function buildOffsetDimForAxis(
+  axisDir: number,
+  numericOffset: number,
+  binding?: MeasuredDistanceExpressionBinding,
+): Dim {
+  if (!binding || Math.abs(axisDir) < 1e-9) {
+    return numericOffset;
+  }
+  const expr = binding.expression.trim();
+  const base = cleanScalar(binding.currentDistance);
+  if (Math.abs(axisDir - 1) < 1e-6) {
+    const raw = base === 0 ? expr : `(${expr}) - ${formatExprNumber(base)}`;
+    return dimFromExpression(raw);
+  }
+  if (Math.abs(axisDir + 1) < 1e-6) {
+    const raw = base === 0 ? `-(${expr})` : `${formatExprNumber(base)} - (${expr})`;
+    return dimFromExpression(raw);
+  }
+  const deltaExpr = base === 0 ? `(${expr})` : `((${expr}) - ${formatExprNumber(base)})`;
+  return dimFromExpression(`${deltaExpr} * ${formatExprNumber(axisDir)}`);
+}
+
 /**
  * Append a parametric `translate` feature node to `doc` targeting `targetBodyRef`.
+ * When `expressionBinding` is provided, binds the `offset` components as parametric `Dim`
+ * expressions so scrubbing the referenced parameter slider live-moves the body.
  * Because this produces a new immutable `StudioDoc`, committing it integrates
  * cleanly with full `⌘Z` / `⌘⇧Z` undo/redo history.
  */
@@ -114,11 +243,19 @@ export function buildMeasuredDistanceTranslateDoc(
   doc: StudioDoc,
   targetBodyRef: BodyRef,
   offset: Vec3,
+  expressionBinding?: MeasuredDistanceExpressionBinding,
 ): StudioDoc {
+  const dimOffset: [Dim, Dim, Dim] = expressionBinding
+    ? [
+        buildOffsetDimForAxis(expressionBinding.dir[0], offset[0], expressionBinding),
+        buildOffsetDimForAxis(expressionBinding.dir[1], offset[1], expressionBinding),
+        buildOffsetDimForAxis(expressionBinding.dir[2], offset[2], expressionBinding),
+      ]
+    : offset;
   return withNode(doc, {
     kind: 'translate',
     parent: targetBodyRef,
-    offset,
+    offset: dimOffset,
   });
 }
 

@@ -3563,8 +3563,52 @@ export function useStudioSessionController() {
     });
   }, [doc]);
 
+  const historyHandleOpen = openIntent.current, historyScope = workOwnership.current.scope;
+  const currentHistorySource = () => docNow.current === doc && evaluatedRef.current === evaluated && ownsEvaluatedSource()
+    && workerSessionNow.current === workerSession && openIntent.current === historyHandleOpen
+    && markerNow.current === null && !shownVariant.current && !inPlaceNow.current;
+  const { gizmo, handles: baseHandles, dragTransforms } = useStudioHistoryHandles({
+    model: { doc, evaluated, bodies, selection, marker, editNode },
+    source: { commandDoc, engine, worker: workerSession, open: historyHandleOpen, scope: historyScope, variant: variants.showing, fresh, busy, instances: !!doc.instances?.length || !!instanceSel.length, inPlace: !!inPlace, nextRevision: () => revision.current++ },
+    context: {
+      sketch,
+      rendering,
+      drawing,
+      measure,
+      assemblyDraft: assembly.draft,
+      instanceCount: instanceSel.length,
+      snapStep,
+      idleEditDisabled: workspace === 'Simulate' || workspace === 'Manufacture',
+    },
+    enabled: {
+      viewport: !cageEd.session && !skel.session && !section && previewMode === 'none',
+      fillet: fresh && !busy && !workerFailure && marker === null && !variants.showing && !inPlace && !doc.instances?.length
+        && !instanceSel.length && !directSel.length && !bodyDrag && !exploded && !ghost && !workingComparison
+        && !candidateReview?.shown && !parameterEdit && !routePanelOpen && !routePreviewBodies,
+    },
+    ownership: {
+      split: currentHistorySource, editor: () => editNodeNow.current === editNode && !nodeEditorDraft.current,
+      idle: () => !activeStore.get() && !nodeEditorDraft.current, canChangeDocument,
+      fillet: () => currentHistorySource() && shownDocNow.current === doc && bodiesRef.current === bodies
+        && workOwnership.current.scope === historyScope && !workEditRefusal(workOwnership.current, historyScope)
+        && editNodeNow.current === editNode && !sectionRef.current && !nodeEditorDraft.current
+        && !parameterEditNow.current && !project.opening() && !referenceProblems.current.get(doc)?.length,
+    },
+    command: { active, ctx, setActive, handleDrag, previewFor, readActive: activeStore.get },
+    drag: { bodyDrag, setBodyDrag },
+    contactStop,
+    lifecycle: { previewBodies, retirePreview: commandPreview.retire, clearApply: commandApply.clearApply },
+  });
+
   const measurementReadouts = useStudioMeasurementReadouts({
-    session: measurementSession, model: { doc, bodies, isCurrent: () => docNow.current === doc && workerSessionNow.current === workerSession },
+    session: measurementSession,
+    model: {
+      doc,
+      bodies,
+      liveBodies: shownBodies,
+      dragTransforms,
+      isCurrent: () => docNow.current === doc && workerSessionNow.current === workerSession,
+    },
     live: liveMeasurement,
     view: { showActive: fresh && !rendering && !sketch, showPin: pinView, nativeReady: pinReady, meshCircleReady: pinReady && !exploded && !assembly.draft && !stepsDisp && !isolatedInstances, pickFilter },
     mass: { show: massPinView, idle: massPinIdle, material, selected: selection.bodies, current: fresh && shownDoc === doc && marker === null && !inPlace && !doc.instances?.length && !workerFailure, canPin: massPinView && massPinIdle && !busy && !selection.faces.length && !selection.edges.length && !selection.vertices?.length },
@@ -3649,42 +3693,6 @@ export function useStudioSessionController() {
     return next;
   }, [sketchGhost, docGhostBodies]);
 
-  const historyHandleOpen = openIntent.current, historyScope = workOwnership.current.scope;
-  const currentHistorySource = () => docNow.current === doc && evaluatedRef.current === evaluated && ownsEvaluatedSource()
-    && workerSessionNow.current === workerSession && openIntent.current === historyHandleOpen
-    && markerNow.current === null && !shownVariant.current && !inPlaceNow.current;
-  const { gizmo, handles: baseHandles, dragTransforms } = useStudioHistoryHandles({
-    model: { doc, evaluated, bodies, selection, marker, editNode },
-    source: { commandDoc, engine, worker: workerSession, open: historyHandleOpen, scope: historyScope, variant: variants.showing, fresh, busy, instances: !!doc.instances?.length || !!instanceSel.length, inPlace: !!inPlace, nextRevision: () => revision.current++ },
-    context: {
-      sketch,
-      rendering,
-      drawing,
-      measure,
-      assemblyDraft: assembly.draft,
-      instanceCount: instanceSel.length,
-      snapStep,
-      idleEditDisabled: workspace === 'Simulate' || workspace === 'Manufacture',
-    },
-    enabled: {
-      viewport: !cageEd.session && !skel.session && !section && previewMode === 'none',
-      fillet: fresh && !busy && !workerFailure && marker === null && !variants.showing && !inPlace && !doc.instances?.length
-        && !instanceSel.length && !directSel.length && !bodyDrag && !exploded && !ghost && !workingComparison
-        && !candidateReview?.shown && !parameterEdit && !routePanelOpen && !routePreviewBodies,
-    },
-    ownership: {
-      split: currentHistorySource, editor: () => editNodeNow.current === editNode && !nodeEditorDraft.current,
-      idle: () => !activeStore.get() && !nodeEditorDraft.current, canChangeDocument,
-      fillet: () => currentHistorySource() && shownDocNow.current === doc && bodiesRef.current === bodies
-        && workOwnership.current.scope === historyScope && !workEditRefusal(workOwnership.current, historyScope)
-        && editNodeNow.current === editNode && !sectionRef.current && !nodeEditorDraft.current
-        && !parameterEditNow.current && !project.opening() && !referenceProblems.current.get(doc)?.length,
-    },
-    command: { active, ctx, setActive, handleDrag, previewFor, readActive: activeStore.get },
-    drag: { bodyDrag, setBodyDrag },
-    contactStop,
-    lifecycle: { previewBodies, retirePreview: commandPreview.retire, clearApply: commandApply.clearApply },
-  });
   const [mateDistancePreview, setMateDistancePreview] = useState<{ id: string; distance: number; transforms: ReadonlyMap<string, Float64Array> | null } | null>(null);
   useEffect(() => { setMateDistancePreview(null); }, [doc, assembly.selected]);
   const distanceMateHandle = useMemo(() => {
