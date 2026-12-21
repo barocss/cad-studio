@@ -76,12 +76,15 @@ import {
   applyPrecisionCommitToCircle,
   applyPrecisionCommitToLinePolygon,
   applyPrecisionCommitToRectangle,
+  applyPrecisionCommitToSlot,
   applyPrecisionKey,
   buildPrecisionOverlayState,
   constrainCentreArcByPrecision,
   constrainCircleByPrecision,
   constrainPointByPrecisionLine,
   constrainRectByPrecision,
+  constrainSlotLengthByPrecision,
+  constrainSlotWidthByPrecision,
   createPrecisionDrawState,
   hasActivePrecisionInput,
   resolvePrecisionClickCommit,
@@ -610,6 +613,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const s = liveShape.current;
     if (sk.tool === 'rectangle' && drafting.current && (rectPendingAnchor.current || s?.kind === 'rectangle')) return 'rectangle';
     if (sk.tool === 'circle' && drafting.current && s?.kind === 'circle') return 'circle';
+    if (sk.tool === 'slot' && drafting.current && s?.kind === 'slot') return slotStage.current === 2 ? 'slot-width' : 'slot-length';
     if (sk.tool === 'carc' && carc.current) return carc.current.a ? 'arc-sweep' : 'arc-radius';
     if ((sk.tool === 'polygon' || sk.tool === 'arc') && s?.kind === 'polygon' && !s.closed && !s.pending && s.points.length >= 1) {
       return 'line';
@@ -618,21 +622,23 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   };
   const applyPrecisionLivePreview = (sk: SketchState, rawCursor: [number, number]): [number, number] => {
     const mode = activePrecisionMode(sk);
-    const state = precisionDraft.current;
-    if (!mode || !state || state.mode !== mode || !hasActivePrecisionInput(state)) {
+    if (!mode) {
       sketchDraft.current.precision = null;
       return rawCursor;
     }
+    const existing = precisionDraft.current;
+    const activeState = existing && existing.mode === mode ? existing : createPrecisionDrawState(mode);
+    const hasInput = hasActivePrecisionInput(activeState);
     const s = liveShape.current;
     if (mode === 'line' && s?.kind === 'polygon' && !s.closed && s.points.length >= 1) {
       const origin = s.points[s.points.length - 1];
-      const constrained = constrainPointByPrecisionLine(origin, rawCursor, state);
+      const constrained = constrainPointByPrecisionLine(origin, rawCursor, hasInput ? activeState : null);
       sketchDraft.current.cursor = constrained.point;
-      sketchDraft.current.precision = buildPrecisionOverlayState(state, {
+      sketchDraft.current.precision = buildPrecisionOverlayState(activeState, {
         length: constrained.length,
         angle: constrained.angleDeg,
       });
-      return constrained.point;
+      return hasInput ? constrained.point : rawCursor;
     }
     if (mode === 'rectangle' && drafting.current && (rectPendingAnchor.current || s?.kind === 'rectangle')) {
       const pending = rectPendingAnchor.current;
@@ -641,60 +647,82 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         : { kind: 'rectangle', a: pending!.at, b: pending!.at };
       if (rectCenterAnchor.current) {
         const center = rectCenterAnchor.current;
-        const constrained = constrainRectByPrecision(center, rawCursor, state);
+        const constrained = constrainRectByPrecision(center, rawCursor, hasInput ? activeState : null);
         const centered = computeCenterRectangleFromAnchor(center, rawCursor, {
           width: constrained.width,
           height: constrained.height,
         });
         sketchDraft.current.cursor = centered.b;
-        sketchDraft.current.precision = buildPrecisionOverlayState(state, {
+        sketchDraft.current.precision = buildPrecisionOverlayState(activeState, {
           width: constrained.width,
           height: constrained.height,
         });
-        if (Math.abs(centered.b[0] - centered.a[0]) >= 1e-4 && Math.abs(centered.b[1] - centered.a[1]) >= 1e-4) {
+        if (hasInput && Math.abs(centered.b[0] - centered.a[0]) >= 1e-4 && Math.abs(centered.b[1] - centered.a[1]) >= 1e-4) {
           const wasPending = Boolean(rectPendingAnchor.current);
           rectPendingAnchor.current = null;
           emit({ ...baseShape, a: centered.a, b: centered.b }, wasPending, wasPending ? 'rectangle-start' : 'rectangle-preview');
         }
-        return centered.b;
+        return hasInput ? centered.b : rawCursor;
       }
-      const constrained = constrainRectByPrecision(baseShape.a, rawCursor, state);
+      const constrained = constrainRectByPrecision(baseShape.a, rawCursor, hasInput ? activeState : null);
       sketchDraft.current.cursor = constrained.b;
-      sketchDraft.current.precision = buildPrecisionOverlayState(state, {
+      sketchDraft.current.precision = buildPrecisionOverlayState(activeState, {
         width: constrained.width,
         height: constrained.height,
       });
-      if (Math.abs(constrained.b[0] - baseShape.a[0]) >= 1e-4 && Math.abs(constrained.b[1] - baseShape.a[1]) >= 1e-4) {
+      if (hasInput && Math.abs(constrained.b[0] - baseShape.a[0]) >= 1e-4 && Math.abs(constrained.b[1] - baseShape.a[1]) >= 1e-4) {
         const wasPending = Boolean(rectPendingAnchor.current);
         rectPendingAnchor.current = null;
         emit({ ...baseShape, b: constrained.b }, wasPending, wasPending ? 'rectangle-start' : 'rectangle-preview');
       }
-      return constrained.b;
+      return hasInput ? constrained.b : rawCursor;
     }
     if (mode === 'circle' && s?.kind === 'circle' && drafting.current) {
-      const constrained = constrainCircleByPrecision(s.c, rawCursor, state);
-      sketchDraft.current.precision = buildPrecisionOverlayState(state, {
+      const constrained = constrainCircleByPrecision(s.c, rawCursor, hasInput ? activeState : null);
+      sketchDraft.current.cursor = sketchDraft.current.cursor ?? rawCursor;
+      sketchDraft.current.precision = buildPrecisionOverlayState(activeState, {
         diameter: constrained.diameter,
       });
-      emit({ ...s, r: constrained.r }, false, 'circle-preview');
+      if (hasInput) emit({ ...s, r: constrained.r }, false, 'circle-preview');
+      return rawCursor;
+    }
+    if (mode === 'slot-length' && s?.kind === 'slot' && drafting.current) {
+      const constrained = constrainSlotLengthByPrecision(s.a, rawCursor, hasInput ? activeState : null);
+      sketchDraft.current.cursor = constrained.b;
+      sketchDraft.current.precision = buildPrecisionOverlayState(activeState, {
+        length: constrained.length,
+        angle: constrained.angleDeg,
+      });
+      if (hasInput) emit({ ...s, b: constrained.b }, false, 'slot-preview');
+      return hasInput ? constrained.b : rawCursor;
+    }
+    if (mode === 'slot-width' && s?.kind === 'slot' && drafting.current) {
+      const constrained = constrainSlotWidthByPrecision(s.a, s.b, rawCursor, hasInput ? activeState : null);
+      sketchDraft.current.cursor = sketchDraft.current.cursor ?? rawCursor;
+      sketchDraft.current.precision = buildPrecisionOverlayState(activeState, {
+        width: constrained.width,
+      });
+      if (hasInput) emit({ ...s, r: constrained.r }, false, 'slot-preview');
       return rawCursor;
     }
     if ((mode === 'arc-radius' || mode === 'arc-sweep') && carc.current) {
       const d = carc.current;
-      const constrained = constrainCentreArcByPrecision(d.c, d.a, d.sweep, rawCursor, state);
+      const constrained = constrainCentreArcByPrecision(d.c, d.a, d.sweep, rawCursor, hasInput ? activeState : null);
       if (mode === 'arc-radius') {
-        d.cursor = constrained.startPoint;
+        if (hasInput) d.cursor = constrained.startPoint;
         sketchDraft.current.cursor = constrained.startPoint;
-        sketchDraft.current.precision = buildPrecisionOverlayState(state, { radius: constrained.radius });
-        return constrained.startPoint;
+        sketchDraft.current.precision = buildPrecisionOverlayState(activeState, { radius: constrained.radius });
+        return hasInput ? constrained.startPoint : rawCursor;
       }
-      d.sweep = constrained.sweepRad;
-      d.cursor = constrained.endPoint;
+      if (hasInput) {
+        d.sweep = constrained.sweepRad;
+        d.cursor = constrained.endPoint;
+      }
       sketchDraft.current.cursor = constrained.endPoint;
-      sketchDraft.current.precision = buildPrecisionOverlayState(state, {
+      sketchDraft.current.precision = buildPrecisionOverlayState(activeState, {
         sweep: Math.abs((constrained.sweepRad * 180) / Math.PI),
       });
-      return constrained.endPoint;
+      return hasInput ? constrained.endPoint : rawCursor;
     }
     return rawCursor;
   };
@@ -1034,6 +1062,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         e.stopImmediatePropagation(); e.preventDefault(); ellipseDraft.current = null; requestRef.current(); return;
       }
       if (rectPendingAnchor.current) {
+        if (hasActivePrecisionInput(precisionDraft.current)) return;
         e.stopImmediatePropagation(); e.preventDefault();
         rectPendingAnchor.current = null; rectCenterAnchor.current = null; drafting.current = false;
         clearPrecisionDraft(); requestRef.current();
@@ -1180,7 +1209,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       const step = applyPrecisionKey(current, event.key, event.code, params, event.shiftKey);
       if (!step.handled) return;
       event.preventDefault();
-      event.stopPropagation();
+      event.stopImmediatePropagation();
 
       const fallbackCursor: [number, number] = rawSketchCursor.current ?? sketchDraft.current.cursor ?? [0, 0];
       if (step.action === 'cancel') {
@@ -1213,10 +1242,24 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         }
         if (mode === 'rectangle' && drafting.current && (rectPendingAnchor.current || s?.kind === 'rectangle')) {
           const wasPending = Boolean(rectPendingAnchor.current);
+          const centerAnchor = rectCenterAnchor.current;
           const baseRect: Extract<SketchShape, { kind: 'rectangle' }> = s?.kind === 'rectangle' && !wasPending
             ? s
             : { kind: 'rectangle', a: rectPendingAnchor.current!.at, b: rectPendingAnchor.current!.at };
-          const nextRect = applyPrecisionCommitToRectangle(baseRect, fallbackCursor, committedState);
+          const rawNextRect = applyPrecisionCommitToRectangle(
+            centerAnchor ? { ...baseRect, a: centerAnchor } : baseRect,
+            fallbackCursor,
+            committedState,
+          );
+          const nextRect = centerAnchor
+            ? (() => {
+                const centered = computeCenterRectangleFromAnchor(centerAnchor, fallbackCursor, {
+                  width: Math.abs(rawNextRect.b[0] - centerAnchor[0]),
+                  height: Math.abs(rawNextRect.b[1] - centerAnchor[1]),
+                });
+                return { ...rawNextRect, a: centered.a, b: centered.b };
+              })()
+            : rawNextRect;
           drafting.current = false;
           rectPendingAnchor.current = null;
           rectCenterAnchor.current = null;
@@ -1240,6 +1283,27 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           clearPrecisionDraft();
           emit(nextCircle, false, 'circle-finish');
           propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('circle-finish', event.shiftKey);
+          requestRef.current();
+          return;
+        }
+        if (mode === 'slot-length' && s?.kind === 'slot' && drafting.current) {
+          const nextSlot = applyPrecisionCommitToSlot(s, 1, fallbackCursor, committedState);
+          slotStage.current = 2;
+          clearPrecisionDraft();
+          clearSketchSnap();
+          sketchDraft.current.cursor = nextSlot.b;
+          emit(nextSlot, false, 'slot-preview');
+          requestRef.current();
+          return;
+        }
+        if (mode === 'slot-width' && s?.kind === 'slot' && drafting.current) {
+          const nextSlot = applyPrecisionCommitToSlot(s, 2, fallbackCursor, committedState);
+          drafting.current = false;
+          slotStage.current = 0;
+          sketchDraft.current.alignment = null;
+          clearPrecisionDraft();
+          emit(nextSlot, false, 'slot-finish');
+          propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('slot-finish', event.shiftKey);
           requestRef.current();
           return;
         }
@@ -2657,8 +2721,14 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           emit(prec?.kind === 'circle' ? prec.shape : { ...s, r: circleRadiusAt(s.c, c, !!(target?.snap || target?.alignment), effectiveSnapStep(sk.plane)) }, false, 'circle-finish');
           propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('circle-finish', e.shiftKey);
         } else if (sk.tool === 'slot' && s?.kind === 'slot') {
+          const prec = precisionLocked
+            ? resolvePrecisionClickCommit({ mode: 'slot-length', state: precisionState, rawCursor: c, shape: s, parameters: params })
+            : null;
           slotStage.current = 0;
-          if (c[0] !== s.a[0] || c[1] !== s.a[1]) {
+          if (prec?.kind === 'slot-length') {
+            emit(prec.shape, false, 'slot-finish');
+            propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('slot-finish', e.shiftKey);
+          } else if (c[0] !== s.a[0] || c[1] !== s.a[1]) {
             emit({ ...s, b: c, r: defaultSlotRadius(s.a, c) }, false, 'slot-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('slot-finish', e.shiftKey);
           }
@@ -2946,19 +3016,32 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       } else if (sk.tool === 'slot') {
         if (!drafting.current) { clearPrecisionDraft(); startSketchPrimitiveAt(sk, c); }
         else if (slotStage.current === 1) {
-          if (s?.kind === 'slot' && (c[0] !== s.a[0] || c[1] !== s.a[1])) {
+          const prec = precisionLocked
+            ? resolvePrecisionClickCommit({ mode: 'slot-length', state: precisionState, rawCursor: c, shape: s, parameters: params })
+            : null;
+          clearPrecisionDraft();
+          if (prec?.kind === 'slot-length') {
+            slotStage.current = 2;
+            clearSketchSnap();
+            emit(prec.shape, false, 'slot-preview');
+          } else if (s?.kind === 'slot' && (c[0] !== s.a[0] || c[1] !== s.a[1])) {
             slotStage.current = 2;
             clearSketchSnap();
             emit({ ...s, b: c, r: defaultSlotRadius(s.a, c) }, false, 'slot-preview');
           }
         } else {
+          const prec = precisionLocked
+            ? resolvePrecisionClickCommit({ mode: 'slot-width', state: precisionState, rawCursor: c, shape: s, parameters: params })
+            : null;
           drafting.current = false;
           slotStage.current = 0;
           sketchDraft.current.alignment = null;
           clearPrecisionDraft();
           if (s?.kind === 'slot') {
-            const r = slotRadiusAt(s.a, s.b, c, !!(target?.snap || target?.alignment), effectiveSnapStep(sk.plane));
-            emit({ ...s, r }, false, 'slot-finish');
+            const nextSlot = prec?.kind === 'slot-width'
+              ? prec.shape
+              : { ...s, r: slotRadiusAt(s.a, s.b, c, !!(target?.snap || target?.alignment), effectiveSnapStep(sk.plane)) };
+            emit(nextSlot, false, 'slot-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('slot-finish', e.shiftKey);
           }
         }

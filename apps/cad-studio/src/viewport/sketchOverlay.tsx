@@ -1108,8 +1108,9 @@ export function drawSketchOverlay({
     const occurrence = 'occurrenceId' in sn && typeof sn.occurrenceId === 'string' ? sn.occurrenceId : undefined;
     items.push(<g key="osnap" className="sk-osnap" data-snap-occurrence={occurrence}>{mark}<text x={p[0] + 11} y={p[1] - 9}>{draft.extension ? 'Extension' : ({ end: 'End', mid: 'Middle', centre: 'Centre', quadrant: 'Quadrant', origin: 'Origin', calculated: 'Calculated', crossing: 'Crossing' } as const)[sn.kind]}</text></g>);
   }
-  if (draft.precision && draft.precision.hasTypingOrLock && draft.cursor) {
+  if (draft.precision && draft.cursor) {
     const locale = loadStudioLocale();
+    const activeInput = draft.precision.hasTypingOrLock;
     const anchor = P(draft.cursor[0], draft.cursor[1]);
     const fieldLabel = (key: string): string => {
       switch (key) {
@@ -1137,9 +1138,9 @@ export function drawSketchOverlay({
       return `${prefix}${fieldLabel(f.key)}: ${displayVal}`;
     });
     const summaryText = parts.join('   ·   ');
-    const hintText = draft.precision.error ?? studioT(locale, 'sketchPrecision.hintTabEnterEsc');
+    const hintText = draft.precision.error ?? studioT(locale, activeInput ? 'sketchPrecision.hintTabEnterEsc' : 'sketchPrecision.hintTypeValue');
     const boxW = Math.max(
-      248,
+      activeInput ? 248 : 210,
       Math.min(
         Math.max(248, w - 32),
         Math.ceil(Math.max(estimateWidth(summaryText, 12.5), estimateWidth(hintText, 12)) + 28),
@@ -1152,6 +1153,7 @@ export function drawSketchOverlay({
       <g
         key="sketch-precision-hud"
         data-sketch-precision-hud="true"
+        data-sketch-precision-active={activeInput ? 'true' : 'false'}
         data-sketch-precision-mode={draft.precision.mode}
         pointerEvents="none"
       >
@@ -1161,9 +1163,9 @@ export function drawSketchOverlay({
           width={boxW}
           height={boxH}
           rx={7}
-          fill="rgba(18, 22, 31, 0.96)"
-          stroke={draft.precision.error ? '#f87171' : '#7db4ff'}
-          strokeWidth={1.5}
+          fill={activeInput ? 'rgba(18, 22, 31, 0.96)' : 'rgba(18, 22, 31, 0.86)'}
+          stroke={draft.precision.error ? '#f87171' : activeInput ? '#7db4ff' : 'rgba(125, 180, 255, 0.45)'}
+          strokeWidth={activeInput ? 1.5 : 1}
         />
         <text x={px + 12} y={py + 21} fill="#e6edf7" fontSize={12.5} fontWeight={600} fontFamily="var(--mono, monospace)">
           {summaryText}

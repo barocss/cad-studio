@@ -1,5 +1,6 @@
 import type { Selection, Values } from '@barocss/cad-model/app';
 import type { Active } from './commandState';
+import type { PrereqKind } from './commandPrereq';
 
 /**
  * Commands whose 3D HUD operates on 2D sketch profiles/regions and therefore must keep
@@ -24,9 +25,85 @@ export const MULTI_PROFILE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
   'surface-loft',
 ]);
 
+/**
+ * Commands that require picking 2+ 3D targets (bodies, faces, edges, vertices, or open surfaces)
+ * before launching (#1169). Plain viewport clicks accumulate/toggle targets without requiring Shift.
+ */
+export const MULTI_TARGET_PICK_COMMANDS: ReadonlySet<string> = new Set([
+  'union',
+  'difference',
+  'subtract',
+  'intersect',
+  'combine',
+  'boolean-union',
+  'boolean-subtract',
+  'boolean-intersect',
+  'sew',
+  'surface-patch',
+  'patch',
+  'align',
+  'midplane',
+  'plane-midplane',
+  'three-point-plane',
+  'plane-3-point',
+  'plane-3point',
+  '3-point-plane',
+  'loft',
+  'surface-loft',
+  'blend',
+  'boundary-surface',
+  'face-fillet',
+  'full-round',
+  'fit-pair',
+  'frame-miter',
+  'frame-cope',
+  'gusset',
+  'replace-face',
+  'center-between-faces',
+  'place-on-face',
+  'snap-move',
+]);
+
 /** Returns true when a command requires accumulating 2+ sketch profiles (so plain clicks toggle/add profiles, #1144). */
 export function isMultiProfileCommand(commandId: string | null | undefined): boolean {
   return typeof commandId === 'string' && MULTI_PROFILE_ACTIVE_COMMANDS.has(commandId);
+}
+
+/**
+ * Returns true when an armed Command-First input-pick command requires multiple 3D targets
+ * (`bodies`, `multi`, `loop`, or known multi-target command IDs) so plain clicks toggle/accumulate
+ * without requiring Shift (#1169).
+ */
+export function isMultiTargetPickCommand(
+  commandId: string | null | undefined,
+  prereqKind?: PrereqKind | null,
+): boolean {
+  if (prereqKind === 'bodies' || prereqKind === 'multi' || prereqKind === 'loop') return true;
+  if (isMultiProfileCommand(commandId)) return true;
+  return typeof commandId === 'string' && MULTI_TARGET_PICK_COMMANDS.has(commandId);
+}
+
+/**
+ * Toggles an open face on `targetBody` for an active `shell` HUD without requiring Shift (#1169),
+ * matching Fillet / Chamfer / Loft toggle-accumulation ergonomics.
+ * Returns `null` when the clicked face belongs to a different body.
+ */
+export function toggleShellOpenFaceSelection(
+  prevSelection: Selection,
+  targetBody: number,
+  face: { readonly body: number; readonly face: number },
+): Selection | null {
+  if (face.body !== targetBody) return null;
+  const prevFaces = prevSelection.faces;
+  const exists = prevFaces.some(f => f.body === face.body && f.face === face.face);
+  const nextFaces = exists
+    ? prevFaces.filter(f => !(f.body === face.body && f.face === face.face))
+    : [...prevFaces, { body: face.body, face: face.face }];
+  return {
+    faces: nextFaces,
+    edges: [],
+    bodies: nextFaces.length > 0 ? [] : [targetBody],
+  };
 }
 
 /** Returns true when finished 2D sketch profiles should remain visible and pickable in the 3D viewport. */

@@ -7,6 +7,8 @@ export type StudioNotice = FriendlyError & {
   action?: { label: string; run(): void };
   bodyCopy?: true;
   inputPick?: Command;
+  /** True when the armed `inputPick` command requires multiple targets (plain click toggles/accumulates without Shift, #1169). */
+  inputPickMulti?: boolean;
   /** A refusal about the exact draft that attempted Finish. */
   sketchGeneration?: number;
   /** A document-scoped open/import notice cleared when another document replaces it. */

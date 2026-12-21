@@ -2389,9 +2389,11 @@ export function useStudioSessionController() {
     setActive(cur => (cur === owner ? { ...cur, values: swapCombineTargetAndTool(cur.values), preview: 'busy', error: undefined } : cur));
   }, [setActive]);
   const pendingInputPickIdRef = useRef<string | null>(null);
+  const pendingInputPickMultiRef = useRef<boolean>(false);
   pendingInputPickIdRef.current = notice?.inputPick?.id ?? null;
+  pendingInputPickMultiRef.current = Boolean(notice?.inputPickMulti);
   const { onPick, picking } = useViewportPicking({
-    meshCirclePick, doc, modelUnavailable, nativeVertexReady, nativePlanePickState: footprintState, sectionPickRef, sectionVertexPick: sectionVertexActions, activeStore, pendingInputPickIdRef, setActive, onFilletPick: pickFillet, onReferenceFacePick: pickCommandReferenceFace, onRevolveAxisPick: pickRevolveAxis, onTransformFacePick: pickTransformFace, onPickSketchPlaneFace: pickSketchPlaneFace,
+    meshCirclePick, doc, modelUnavailable, nativeVertexReady, nativePlanePickState: footprintState, sectionPickRef, sectionVertexPick: sectionVertexActions, activeStore, pendingInputPickIdRef, pendingInputPickMultiRef, setActive, onFilletPick: pickFillet, onReferenceFacePick: pickCommandReferenceFace, onRevolveAxisPick: pickRevolveAxis, onTransformFacePick: pickTransformFace, onPickSketchPlaneFace: pickSketchPlaneFace,
     onDoubleClickInstance: (id, bodyIndex) => {
       if (rendering && bodyIndex !== undefined) {
         setInstanceSel([`${id}#${bodyIndex}`]);
@@ -2707,7 +2709,7 @@ export function useStudioSessionController() {
     const family = filletType(pending.id);
     const avail = family ? filletLaunchAvailability(ctx, family) : studioCommandAvailability(pending, ctx);
     if (!avail.ok) {
-      const hasPick = selection.faces.length > 0 || selection.edges.length > 0 || selection.bodies.length > 0 || (selection.sketches?.length ?? 0) > 0;
+      const hasPick = selection.faces.length > 0 || selection.edges.length > 0 || selection.bodies.length > 0 || (selection.sketches?.length ?? 0) > 0 || (selection.vertices?.length ?? 0) > 0;
       if (hasPick) {
         const locale = loadStudioLocale();
         const prereq = classifyCommandPrereq(avail.reason, locale);

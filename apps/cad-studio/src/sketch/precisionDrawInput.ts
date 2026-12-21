@@ -16,7 +16,14 @@ import { evaluateNumericExpressionDetailed } from '../app/mathExpression';
 
 type SketchRule = NonNullable<Extract<SketchShape, { kind: 'polygon' }>['rules']>[number];
 
-export type PrecisionDrawMode = 'line' | 'rectangle' | 'circle' | 'arc-radius' | 'arc-sweep';
+export type PrecisionDrawMode =
+  | 'line'
+  | 'rectangle'
+  | 'circle'
+  | 'arc-radius'
+  | 'arc-sweep'
+  | 'slot-length'
+  | 'slot-width';
 export type PrecisionFieldKey = 'length' | 'angle' | 'width' | 'height' | 'diameter' | 'radius' | 'sweep';
 
 export interface PrecisionFieldSpec {
@@ -73,6 +80,13 @@ const MODE_FIELDS: Readonly<Record<PrecisionDrawMode, readonly PrecisionFieldSpe
   ]),
   'arc-sweep': Object.freeze([
     Object.freeze({ key: 'sweep', unit: 'deg', positiveOnly: true }),
+  ]),
+  'slot-length': Object.freeze([
+    Object.freeze({ key: 'length', unit: 'mm', positiveOnly: true }),
+    Object.freeze({ key: 'angle', unit: 'deg', positiveOnly: false }),
+  ]),
+  'slot-width': Object.freeze([
+    Object.freeze({ key: 'width', unit: 'mm', positiveOnly: true }),
   ]),
 });
 
@@ -563,6 +577,82 @@ export function applyPrecisionCommitToCircle(
   };
 }
 
+/** Computes constrained slot centerline endpoint `b`, length (mm), and angle (deg) from anchor + cursor + locks (#1170). */
+export function constrainSlotLengthByPrecision(
+  a: P2,
+  rawCursor: P2,
+  state: PrecisionDrawState | null | undefined,
+): { readonly b: P2; readonly length: number; readonly angleDeg: number } {
+  const dx = rawCursor[0] - a[0];
+  const dy = rawCursor[1] - a[1];
+  const rawLen = Math.hypot(dx, dy);
+  const rawAngleDeg = rawLen > 1e-9 ? (Math.atan2(dy, dx) * 180) / Math.PI : 0;
+
+  const lengthLock = state?.mode === 'slot-length' ? state.locks.length : undefined;
+  const angleLock = state?.mode === 'slot-length' ? state.locks.angle : undefined;
+
+  const length = lengthLock ? lengthLock.value : rawLen;
+  const angleDeg = angleLock ? angleLock.value : rawAngleDeg;
+  const rad = (angleDeg * Math.PI) / 180;
+
+  const b: P2 = lengthLock || angleLock
+    ? [round6(a[0] + length * Math.cos(rad)), round6(a[1] + length * Math.sin(rad))]
+    : rawCursor;
+
+  return { b, length: round6(length), angleDeg: round6(angleDeg) };
+}
+
+/** Computes constrained slot radius (`width / 2`) and full width (mm) from centerline + cursor + width lock (#1170). */
+export function constrainSlotWidthByPrecision(
+  a: P2,
+  b: P2,
+  rawCursor: P2,
+  state: PrecisionDrawState | null | undefined,
+): { readonly r: number; readonly width: number } {
+  const wLock = state?.mode === 'slot-width' ? state.locks.width : undefined;
+  if (wLock) {
+    return { r: round6(wLock.value / 2), width: round6(wLock.value) };
+  }
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy);
+  const perp = len > 1e-9
+    ? Math.abs((rawCursor[0] - a[0]) * dy - (rawCursor[1] - a[1]) * dx) / len
+    : Math.hypot(rawCursor[0] - a[0], rawCursor[1] - a[1]);
+  const r = Math.max(0.5, perp);
+  return { r: round6(r), width: round6(r * 2) };
+}
+
+/** Commits a slot stage (`1` = centerline length/angle, `2` = full width) with optional expressions (#1170). */
+export function applyPrecisionCommitToSlot(
+  slot: Extract<SketchShape, { kind: 'slot' }>,
+  stage: 1 | 2,
+  rawCursor: P2,
+  state: PrecisionDrawState | null | undefined,
+): Extract<SketchShape, { kind: 'slot' }> {
+  const nextExprs: { length?: string; width?: string } = { ...(slot.expressions ?? {}) };
+  if (stage === 1) {
+    const constrained = constrainSlotLengthByPrecision(slot.a, rawCursor, state);
+    const lLock = state?.mode === 'slot-length' ? state.locks.length : undefined;
+    if (lLock?.expression) nextExprs.length = lLock.expression;
+    const defaultR = Math.max(1, Math.min(20, round6(constrained.length * 0.25)));
+    return {
+      ...slot,
+      b: constrained.b,
+      r: slot.r > 1e-6 ? slot.r : defaultR,
+      ...(Object.keys(nextExprs).length > 0 ? { expressions: nextExprs } : {}),
+    };
+  }
+  const constrained = constrainSlotWidthByPrecision(slot.a, slot.b, rawCursor, state);
+  const wLock = state?.mode === 'slot-width' ? state.locks.width : undefined;
+  if (wLock?.expression) nextExprs.width = wLock.expression;
+  return {
+    ...slot,
+    r: constrained.r,
+    ...(Object.keys(nextExprs).length > 0 ? { expressions: nextExprs } : {}),
+  };
+}
+
 /** Builds a serializable overlay snapshot for `sketchOverlay.tsx` live labels and active/locked pills. */
 export function buildPrecisionOverlayState(
   state: PrecisionDrawState | null | undefined,
@@ -608,7 +698,9 @@ export type PrecisionClickCommitResult =
   | { readonly kind: 'rectangle'; readonly shape: Extract<SketchShape, { kind: 'rectangle' }>; readonly cursor: P2 }
   | { readonly kind: 'circle'; readonly shape: Extract<SketchShape, { kind: 'circle' }> }
   | { readonly kind: 'arc-radius'; readonly startPoint: P2; readonly radius: number }
-  | { readonly kind: 'arc-sweep'; readonly endPoint: P2; readonly sweepRad: number; readonly radius: number; readonly bulge: number };
+  | { readonly kind: 'arc-sweep'; readonly endPoint: P2; readonly sweepRad: number; readonly radius: number; readonly bulge: number }
+  | { readonly kind: 'slot-length'; readonly shape: Extract<SketchShape, { kind: 'slot' }>; readonly cursor: P2 }
+  | { readonly kind: 'slot-width'; readonly shape: Extract<SketchShape, { kind: 'slot' }> };
 
 export interface PrecisionClickCommitInput {
   readonly mode: PrecisionDrawMode;
@@ -664,6 +756,16 @@ export function resolvePrecisionClickCommit(input: PrecisionClickCommitInput): P
       radius: constrained.radius,
       bulge,
     };
+  }
+
+  if (mode === 'slot-length' && shape?.kind === 'slot') {
+    const nextSlot = applyPrecisionCommitToSlot(shape, 1, rawCursor, committed);
+    return { kind: 'slot-length', shape: nextSlot, cursor: nextSlot.b };
+  }
+
+  if (mode === 'slot-width' && shape?.kind === 'slot') {
+    const nextSlot = applyPrecisionCommitToSlot(shape, 2, rawCursor, committed);
+    return { kind: 'slot-width', shape: nextSlot };
   }
 
   return null;

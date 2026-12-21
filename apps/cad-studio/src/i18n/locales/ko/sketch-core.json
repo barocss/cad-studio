@@ -212,6 +212,7 @@
   "sketchPrecision.radius": "반경",
   "sketchPrecision.sweep": "호 각도",
   "sketchPrecision.hintTabEnterEsc": "Tab 항목 전환 · Enter 치수 확정 · Esc 잠금 해제 · Alt 스냅 해제",
+  "sketchPrecision.hintTypeValue": "숫자 입력 · Tab 전환 · Enter 확정",
   "sketch.ergo.nudgedTitle": "미세 이동 {delta}",
   "sketch.ergo.nudgedShapeDesc": "도형 {count}개 · Shift: 10 mm · Alt: 0.1 mm · ⌘Z 취소",
   "sketch.ergo.nudgedVertexDesc": "정점 {count}개 · Shift: 10 mm · Alt: 0.1 mm · ⌘Z 취소",
