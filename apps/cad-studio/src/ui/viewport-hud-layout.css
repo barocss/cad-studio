@@ -1429,9 +1429,10 @@
 }
 
 .studio.ia-3panel .ol-row .ol-swatch,
-.studio.ia-3panel .ol-row:not(:hover):not(:focus-within) .ol-eye-ghost:not(.on),
-.studio.ia-3panel .ol-row:not(:hover):not(:focus-within) .ol-eye-lock:not(.on),
-.studio.ia-3panel .ol-row:not(:hover):not(:focus-within) .ol-del {
+.studio.ia-3panel .ol-row:not(.sel):not(:focus-within) .ol-eye-ghost:not(.on),
+.studio.ia-3panel .ol-row:not(.sel):not(:focus-within) .ol-eye-lock:not(.on),
+.studio.ia-3panel .ol-row:has(.ol-eye-lock):not(.sel):not(:focus-within) .ol-del,
+.studio.ia-3panel .ol-row:not(:has(.ol-eye-lock)):not(:hover):not(.sel):not(:focus-within) .ol-del {
   display: none !important;
 }
 

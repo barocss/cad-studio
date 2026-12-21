@@ -632,16 +632,23 @@ export function useStudioSessionController() {
     () => (project.opening() ? undefined : project.taskSourceKey()));
   const embedConfig = useMemo(() => parseEmbedUrl(typeof window !== 'undefined' ? window.location.search : ''), []);
   useEffect(() => { if (!embedConfig.embed) void project.loadRecent(); }, [embedConfig.embed]);
+  const [activeSlotTitleOverride, setActiveSlotTitleOverride] = useState<{
+    readonly slotId: string;
+    readonly title: string;
+  } | null>(null);
+  const effectiveTopBarFileName = activeSlotTitleOverride ? activeSlotTitleOverride.title : fileName;
+
   const tabSessionBridgeRef = useRef<{
     getActiveIdentity(rootFileName: string): TabSlotSaveIdentity;
     buildRecoveryMeta(rootFileName: string, currentDoc: StudioDoc): RecoveryMeta | undefined;
+    renameActiveTab?(nextTitle: string): boolean;
     onActiveSlotSaved(
       identity: TabSlotSaveIdentity,
       rootFileName: string,
       savedDoc: StudioDoc,
       projectBinding: ReturnType<typeof project.documentBinding>,
     ): { readonly fileName: string; readonly doc: StudioDoc; readonly meta?: RecoveryMeta } | null;
-    restoreFromRecovery(offer: Recovery): void;
+    restoreFromRecovery(offer: Recovery, options?: { readonly preserveWorkspace?: boolean }): void;
   } | null>(null);
 
   const persistLocalRecovery = useCallback((targetFileName: string, targetDoc: StudioDoc, wanted: () => boolean, explicitMeta?: RecoveryMeta) => {
@@ -703,8 +710,8 @@ export function useStudioSessionController() {
   }, [doc, fileName, dirty, project.view.part, inPlace, embedConfig.embed, persistLocalRecovery]);
   useEffect(() => {
     if (embedConfig.embed || typeof document === 'undefined') return;
-    document.title = formatDocumentWindowTitle(fileName, dirty || Boolean(inPlace));
-  }, [dirty, embedConfig.embed, fileName, inPlace]);
+    document.title = formatDocumentWindowTitle(effectiveTopBarFileName, dirty || Boolean(inPlace));
+  }, [dirty, effectiveTopBarFileName, embedConfig.embed, inPlace]);
   useEffect(() => {
     if (embedConfig.embed) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -972,10 +979,16 @@ export function useStudioSessionController() {
   const commitDrawing = useCallback((next: DrawingSettings): boolean => {
     if (!canChangeDocument()) return false;
     pushUndo();
-    if (!setDoc({ ...doc, drawing: next })) return false;
+    const updatedDoc: StudioDoc = { ...doc, drawing: next };
+    if (!setDoc(updatedDoc)) return false;
     setDirty(true);
+    // Flush synchronous recovery on Drawing edits so workspace switches or reloads within < 800ms keep drawing dimensions (#621).
+    if (!project.view.part && !inPlaceNow.current && !embedConfig.embed && hasRecoverableContent(updatedDoc)) {
+      const meta = tabSessionBridgeRef.current?.buildRecoveryMeta(fileNameNow.current, updatedDoc);
+      writeRecovery(fileNameNow.current, updatedDoc, meta);
+    }
     return true;
-  }, [doc, marker, acceptanceScope]);
+  }, [doc, marker, acceptanceScope, project.view.part, embedConfig.embed]);
 
   const { stageFeatureCandidate, commitDirect: commitDirectRaw } = useStudioDirectCommit({
     model: { doc, marker, acceptanceScope, bodiesFor, fresh, busy, massReady, workerFailure },
@@ -1048,8 +1061,18 @@ export function useStudioSessionController() {
     doc, docGeneration, viewport, explodeStore, commit, onNotice: setToast,
     assembly: { problems: assembly.problems, tables: assembly.tables, tableFor: assembly.tableFor },
     selection: {
-      selectedParts: instanceSel, editor: instanceEdit, editorPending: bearingEditor.pending,
-      pickPart: pickInstanceRow, revealPart: path => expandBrowserAncestorsRef.current(path),
+      selectedParts: instanceSel,
+      bodies,
+      selectedBodyIndices: selectedBodies(selection),
+      editor: instanceEdit,
+      editorPending: bearingEditor.pending,
+      pickPart: pickInstanceRow,
+      onConvertedInstancesSelected: ids => {
+        setSelection(emptySel);
+        setDirectSel([]);
+        setInstanceSel([...ids]);
+      },
+      revealPart: path => expandBrowserAncestorsRef.current(path),
     },
     source: { docNow, openIntent, workerSessionNow, workerSession, opening: () => project.opening() },
     available: !bomOpen && !libraryOpen && !paramsOpen && !variantsOpen && !rebuildOpen && !rendering && !drawing && !sketch && !active,
@@ -2516,7 +2539,13 @@ export function useStudioSessionController() {
       if (fresh && !busy && markerNow.current === null && shownDocNow.current === doc) return;
       return engine.part(prefixDoc(doc, doc.nodes.length), revision.current++, 'read');
     },
-    getCachedBodies: () => (fresh && !busy && markerNow.current === null && shownDocNow.current === doc ? bodiesRef.current : undefined),
+    getCachedBodies: () => (
+      (fresh && !busy && markerNow.current === null && shownDocNow.current === doc)
+      || (bodiesRef.current.length > 0 && shownDocNow.current === doc)
+        ? bodiesRef.current
+        : undefined
+    ),
+    getInstanceBodies: () => instanceBodies,
     beginPlacedOpen,
     fit: () => { if (inspectionCameraClaimedGen.current !== docGenerationNow.current) viewport.current?.fit(); },
     getUnappliedSaveHint: () => (cageEdRef.current?.session ? 'The cage draft is not included. Use Done, then save to include it.' : null),
@@ -2527,6 +2556,8 @@ export function useStudioSessionController() {
         effectiveSaveName: rootName,
         displayLabel: rootName,
       },
+    buildSaveRecoveryMeta: (rootName, savedDoc) =>
+      tabSessionBridgeRef.current?.buildRecoveryMeta(rootName, savedDoc),
     onSlotSaveCompleted: (identity, savedDoc) => {
       const otherDirty = tabSessionBridgeRef.current?.onActiveSlotSaved(
         identity,
@@ -5683,7 +5714,7 @@ export function useStudioSessionController() {
       setFileName(handoff.fileName);
       setDirty(handoff.dirty);
       setWorkspace(handoff.workspace);
-      tabSessionBridgeRef.current?.restoreFromRecovery(handoff);
+      tabSessionBridgeRef.current?.restoreFromRecovery(handoff, { preserveWorkspace: true });
       setUndo([]);
       setRedo([]);
       settleRecovery();
@@ -5903,6 +5934,7 @@ export function useStudioSessionController() {
     modelExports, stepAsk, stlAsk, askStlExport, exportStepFile, exportQuote, exportThreeMf,
     canExportIges, exportIges, exportSketchDxf, explodeTextNode,
     documentEntry, recovery, recoveryActions, tabSessionBridgeRef, switchDocumentTabSlot,
+    activeSlotTitleOverride, setActiveSlotTitleOverride, effectiveTopBarFileName,
     startInPlace, finishInPlaceSession, cancelInPlaceSession,
     flatPattern, loadBendTable, setFlatView,
     variants, rebuildStore, parameterActions, drivenState, promotedVariables, effectiveParameters, highlightedUsage, highlightedReaders, selectParameterUsage, selectAllParameterUsages, submitDriven,

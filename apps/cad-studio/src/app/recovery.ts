@@ -139,6 +139,8 @@ export function writeLastSavedSnapshot(fileName: string, doc: StudioDoc, meta?: 
     const parsed = JSON.parse(text) as Recovery;
     parsed.kind = 'saved';
     localStorage.setItem(LAST_SAVED_KEY, JSON.stringify(parsed));
+    // Saving a newer document supersedes any unanswered older session recovery offer (#661).
+    localStorage.removeItem(OFFERED);
     return 'ok';
   } catch {
     clearLastSavedSnapshot();
@@ -160,14 +162,22 @@ export function clearLastSavedSnapshot(): void {
 export function offerRecovery(): Recovery | null {
   try {
     const now = localStorage.getItem(KEY), before = localStorage.getItem(OFFERED), a = parse(now), b = parse(before);
+    const saved = readLastSavedSnapshot();
     const take = a && (!b || a.savedAt >= b.savedAt) ? now : b ? before : null;
+    const takeParsed = parse(take);
     localStorage.removeItem(KEY);
-    if (take) {
+    if (take && takeParsed) {
+      // If no fresh unsaved recovery (`a`) exists and `saved` is strictly newer than a stale unanswered `OFFERED` (`b`),
+      // offer the newer saved document and retire the older stale `OFFERED` copy (#661).
+      if (!a && saved && saved.savedAt > takeParsed.savedAt) {
+        localStorage.removeItem(OFFERED);
+        return saved;
+      }
       localStorage.setItem(OFFERED, take);
-      return parse(take);
+      return takeParsed;
     }
     localStorage.removeItem(OFFERED);
-    return readLastSavedSnapshot();
+    return saved;
   } catch { return readRecovery() ?? readLastSavedSnapshot(); }
 }
 /** The offered copy answered (restored or discarded): no longer set aside. */

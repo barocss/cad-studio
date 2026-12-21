@@ -289,7 +289,42 @@ function isPlainToolbarButton(target: EventTarget | null | undefined): boolean {
   if (!isElementLike(target)) return false;
   const tag = getTagName(target);
   const role = getRole(target);
-  return tag === 'BUTTON' || tag === 'SUMMARY' || role === 'button';
+  if (tag === 'BUTTON' || tag === 'SUMMARY' || role === 'button') return true;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || isContentEditableElement(target)) return false;
+  return Boolean(closestAttr(target, 'button, summary, [role="button"]'));
+}
+
+function isNonTypingPanelShortcutTarget(target: EventTarget | null | undefined): boolean {
+  if (!isElementLike(target)) return false;
+  const tag = getTagName(target);
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || isContentEditableElement(target)) return false;
+  const role = getRole(target);
+  if (
+    TEXT_ARIA_ROLES.has(role)
+    || role === 'slider'
+    || role === 'listbox'
+    || role === 'option'
+  ) {
+    return false;
+  }
+  if (
+    closestAttr(
+      target,
+      'input, textarea, select, [contenteditable="true"], [contenteditable=""], [role="textbox"], [role="searchbox"], [role="spinbutton"], [role="combobox"], [role="slider"], [role="listbox"], [role="option"]',
+    )
+  ) {
+    return false;
+  }
+  if (
+    isPlainToolbarButton(target)
+    || role === 'tab'
+    || role === 'tablist'
+    || role === 'treeitem'
+    || role === 'tree'
+  ) {
+    return true;
+  }
+  return Boolean(closestAttr(target, '[role="tab"], [role="tablist"], [role="treeitem"], [role="tree"]'));
 }
 
 /** True when `event` is a standard Undo/Redo shortcut (`Mod+Z`, `Shift+Mod+Z`, or `Ctrl+Y`), including Korean IME (`code: 'KeyZ'`/`'KeyY'`, #127). */
@@ -486,20 +521,20 @@ export function arbitrateStudioKeyEvent(
     ) {
       return { action: 'dispatch-viewport', scope };
     }
-    // Issue #72 Bug #5 & #533: In Sketch mode, clicking a Dock chip/button or reopening a Sketch
-    // from the Left Model Tree must not swallow unmodified single-letter 2D Sketch shortcuts
-    // (`L` Line, `R` Rect, `C` Circle, `A` Arc, `D` Dim, `F` Fillet, `V` Select, `P` Pen, `E`, `B`, `X`, etc.).
-    // Text inputs, sliders, selects, and IME composition remain strictly isolated.
+    // Issue #72 Bug #5, #533 & #678: In Sketch mode, clicking a Dock chip/button, the Left Model Tree
+    // tab (`role="tab"`), or a Model Tree row (`role="treeitem"`) must not swallow single-letter or
+    // Shift+letter 2D Sketch tool shortcuts (`L` Line, `R` Rect, `C` Circle, `I` Ellipse, `A` Arc,
+    // `Shift+O` Slot, `Shift+S` Spline, `D` Dim, `V` Select, `P` Pen, `E`, `B`, `X`, etc.).
+    // Text inputs, sliders, selects, listboxes, and IME composition remain strictly isolated.
     const maybeIme = event as Partial<KeyboardEvent>;
     if (
       ctx.mode === 'sketch'
       && !modifier
       && !event.altKey
-      && !event.shiftKey
       && !maybeIme.isComposing
       && maybeIme.keyCode !== 229
       && (/^[a-z]$/i.test(event.key) || /^Key[A-Z]$/.test(event.code ?? ''))
-      && (widget === 'none' || isPlainToolbarButton(target))
+      && (widget === 'none' || isNonTypingPanelShortcutTarget(target))
     ) {
       return { action: 'dispatch-viewport', scope };
     }
@@ -554,9 +589,9 @@ export function arbitrateStudioKeyEvent(
     if (isControlOwnedKey(event)) {
       return { action: 'block-native', reason: 'control', scope };
     }
-    // Non-button ARIA/form controls (select, slider, listbox, switch, checkbox, radio, tab, treeitem)
-    // own printable characters too (type-ahead, toggle, value step).
-    if (!isPlainToolbarButton(target)) {
+    // Non-button ARIA/form controls (select, slider, listbox, switch, checkbox, radio)
+    // own printable characters too (type-ahead, toggle, value step); in Sketch mode, tabs/treeitems pass through (#678).
+    if (!isPlainToolbarButton(target) && !(ctx.mode === 'sketch' && isNonTypingPanelShortcutTarget(target))) {
       return { action: 'block-native', reason: 'control', scope };
     }
   }

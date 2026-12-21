@@ -72,7 +72,7 @@ function withMould(doc: StudioDoc, patch: { pull?: [number, number, number]; fin
   if (m.pull || m.finish) next.mould = m; else delete next.mould;
   return next;
 }
-export function LibraryPanel({ doc, documentSession, customPrinters = [], workspace, onCommit, onFitTableCommit, onError, onClose, onQuote, onOpenMate }: { doc: StudioDoc; /** Accepted whole-document boundary; ordinary edits keep the session. */ documentSession: number; customPrinters?: readonly PrinterProfile[]; workspace?: StudioWorkspace; onCommit(next: StudioDoc): void; onFitTableCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void; /** Writes the injection-moulding quote package (IM6). */ onQuote?(): void; /** Optional callback to jump straight into mate creation after placement. */ onOpenMate?(): void }) {
+export function LibraryPanel({ doc, documentSession, customPrinters = [], workspace, onCommit, onFitTableCommit, onError, onClose, onQuote, onOpenMate, onInsertPartFile }: { doc: StudioDoc; /** Accepted whole-document boundary; ordinary edits keep the session. */ documentSession: number; customPrinters?: readonly PrinterProfile[]; workspace?: StudioWorkspace; onCommit(next: StudioDoc): void; onFitTableCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void; /** Writes the injection-moulding quote package (IM6). */ onQuote?(): void; /** Optional callback to jump straight into mate creation after placement. */ onOpenMate?(): void; /** Optional callback to place a local `.bcad` / `.json` part file into the assembly (#620). */ onInsertPartFile?(file: File): void }) {
   const [, setTick] = useState(0), refresh = () => setTick(t => t + 1);
   const t = useStudioT();
   const [variant, setVariant] = useState<Record<string, string>>({});
@@ -173,8 +173,31 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
       onError(t('library.errSupplierTitle'), cause instanceof Error ? cause.message : String(cause));
     }
   };
-  return <aside className="card props library-panel" aria-label="Library panel">
+  return <aside className="card props library-panel" aria-label="Library panel" data-library-panel="true">
     <div className="card-title">{t('inspector.library')} <Button variant="ghost" size="xs" aria-label={t('library.closeAria')} onClick={onClose}><Icon name="close" small /></Button></div>
+    {onInsertPartFile && (
+      <div className="mb-2 flex flex-col gap-1 rounded border border-border/70 bg-muted/25 p-2" data-library-insert-file-box="true">
+        <Button variant="default" size="sm" className="w-full" asChild>
+          <label className="file-button cursor-pointer justify-center">
+            <Icon name="add_box" small />
+            <span>{t('library.insertPartFileCta')}</span>
+            <input
+              type="file"
+              accept=".bcad,.json"
+              aria-label={t('library.insertPartFileCta')}
+              data-library-insert-part-input="true"
+              hidden
+              onChange={ev => {
+                const f = ev.currentTarget.files?.[0];
+                if (f) onInsertPartFile(f);
+                ev.currentTarget.value = '';
+              }}
+            />
+          </label>
+        </Button>
+        <span className="text-[11px] leading-snug text-muted-foreground">{t('library.insertPartFileHint')}</span>
+      </div>
+    )}
     <div className="mb-1.5 flex items-center gap-1">
       <Input
         type="search"

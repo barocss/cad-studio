@@ -471,5 +471,11 @@
   "assemblyCut.helpMatesKeep": "Each part's definition stays whole; mates still read its uncut faces.",
   "mate.conflict.badge": "Over-constrained",
   "mate.help.robotUniversal": "Mate connector limits are unavailable. Robot motion uses two rotation axes and a logical intermediate link. Coupled mates and closed loops are unsupported.",
-  "mate.help.robotCylindrical": "Mate connector limits are unavailable. Robot motion uses one axial slide and one rotation and a logical intermediate link. Coupled mates and closed loops are unsupported."
+  "mate.help.robotCylindrical": "Mate connector limits are unavailable. Robot motion uses one axial slide and one rotation and a logical intermediate link. Coupled mates and closed loops are unsupported.",
+  "library.insertPartFileCta": "Insert Part File (.bcad / .json)",
+  "library.insertPartFileHint": "Place an existing part document into this assembly, or pick from the catalog below.",
+  "steps.notAddedTitle": "Step not added",
+  "steps.notAddedHint": "Select the parts the step adds first, in the Browser or the view.",
+  "steps.notChangedTitle": "Step not changed",
+  "steps.notChangedHint": "Select the parts to add first, in the Browser or the view."
 }

@@ -537,6 +537,22 @@ export function StudioStageOverlays({
         tabSlots: store?.snapshotAllDocs(currentDoc),
       };
     },
+    renameActiveTab(nextTitle: string) {
+      const trimmed = nextTitle.trim();
+      if (!trimmed) return false;
+      const tabsState = documentTabsRef.current;
+      const activeTab = tabsState.tabs.find(t => t.id === tabsState.activeTabId);
+      const slotId = documentSlotForTab(activeTab) ?? ROOT_DOC_SLOT_ID;
+      if (!activeTab || slotId === ROOT_DOC_SLOT_ID) return false;
+      tabDocsRef.current?.setSlotMeta(slotId, { savedFileName: trimmed });
+      setDocumentTabs(prev => {
+        const next = renameDocumentTab(prev, activeTab.id, trimmed);
+        saveDocumentTabs(docTabKey, next);
+        return next;
+      });
+      c.setActiveSlotTitleOverride({ slotId, title: trimmed });
+      return true;
+    },
     onActiveSlotSaved(identity, rootName, savedDoc, projectBinding) {
       const store = tabDocsRef.current;
       if (!store) return null;
@@ -545,6 +561,9 @@ export function StudioStageOverlays({
         projectBinding,
         savedFileName: identity.effectiveSaveName,
       });
+      if (!identity.isRootSlot) {
+        c.setActiveSlotTitleOverride({ slotId: identity.slotId, title: identity.effectiveSaveName });
+      }
       const otherDirty = store.findOtherDirtySlot(identity.slotId, savedDoc);
       if (!otherDirty) return null;
       const tabsState = documentTabsRef.current;
@@ -563,7 +582,7 @@ export function StudioStageOverlays({
         },
       };
     },
-    restoreFromRecovery(offer) {
+    restoreFromRecovery(offer, options) {
       const store = tabDocsRef.current;
       if (!store) return;
       restoringTabStateRef.current = true;
@@ -584,7 +603,7 @@ export function StudioStageOverlays({
         store.hydrateAllDocs({ [activeSlot]: offer.doc }, activeSlot);
       }
       store.setSlotMeta(activeSlot, { dirty: offer.kind !== 'saved', projectBinding: null });
-      if (activeTab && activeTab.workspaceTarget !== workspace) {
+      if (!options?.preserveWorkspace && activeTab && activeTab.workspaceTarget !== workspace) {
         c.requestWorkspace(activeTab.workspaceTarget);
       }
       queueMicrotask(() => {
@@ -614,7 +633,17 @@ export function StudioStageOverlays({
     if (activeTab) {
       lastTabIdByKindRef.current[activeTab.kind] = activeTab.id;
     }
-  }, [documentTabs.activeTabId, documentTabs.tabs]);
+    const slotId = documentSlotForTab(activeTab) ?? ROOT_DOC_SLOT_ID;
+    if (!activeTab || slotId === ROOT_DOC_SLOT_ID) {
+      c.setActiveSlotTitleOverride(null);
+    } else {
+      const savedName = tabDocsRef.current?.getSlotMeta(slotId).savedFileName ?? null;
+      c.setActiveSlotTitleOverride({
+        slotId,
+        title: savedName || activeTab.title || slotId,
+      });
+    }
+  }, [c.setActiveSlotTitleOverride, documentTabs.activeTabId, documentTabs.tabs]);
 
   useEffect(() => {
     if (restoringTabStateRef.current) {

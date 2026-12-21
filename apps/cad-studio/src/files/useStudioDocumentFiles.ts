@@ -19,7 +19,7 @@ import { digestOf, sha256Hex } from '@barocss/cad-model/doc';
 import { revisionOf } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
 import { readRender } from '@barocss/cad-model/doc';
-import { clearRecovery, hasRecoverableContent, writeLastSavedSnapshot } from '../app/recovery';
+import { clearRecovery, hasRecoverableContent, writeLastSavedSnapshot, type RecoveryMeta } from '../app/recovery';
 import type { TabSlotSaveIdentity } from '../app/documentTabDocs';
 import { retireDocumentOpenNotice, type StudioNotice } from '../app/studioNotice';
 import type { EngineClient } from '../engine/client';
@@ -95,6 +95,7 @@ interface StudioDocumentFileOptions {
   getUnappliedSaveHint?(): string | null;
   onUnconfirmedSave?(): void;
   resolveSaveIdentity?(rootName: string): TabSlotSaveIdentity;
+  buildSaveRecoveryMeta?(rootName: string, savedDoc: StudioDoc): RecoveryMeta | undefined;
   onSlotSaveCompleted?(identity: TabSlotSaveIdentity, savedDoc: StudioDoc): boolean;
   beginPlacedOpen?(doc: StudioDoc, fit: () => void): boolean;
   fit(): void;
@@ -107,7 +108,7 @@ const CANDIDATE_REVIEW_REFUSED = 'Could not review the worker candidate';
 const CANDIDATE_DECISION_REFUSED = 'Candidate decision refused';
 
 /** File actions use the App's current document, dispatch and Worker ownership. */
-export function useStudioDocumentFiles({ document, ownership, worker, changes, validateSave, getCachedBodies, getInstanceBodies, getUnappliedSaveHint, onUnconfirmedSave, resolveSaveIdentity, onSlotSaveCompleted, beginPlacedOpen, fit, onNotice: setToast }: StudioDocumentFileOptions) {
+export function useStudioDocumentFiles({ document, ownership, worker, changes, validateSave, getCachedBodies, getInstanceBodies, getUnappliedSaveHint, onUnconfirmedSave, resolveSaveIdentity, buildSaveRecoveryMeta, onSlotSaveCompleted, beginPlacedOpen, fit, onNotice: setToast }: StudioDocumentFileOptions) {
   const { doc, docNow, fileNameNow, recoveryDoc, project } = document;
   const { saveAcceptanceScope, saveDocumentToken, beginOpenIntent, currentOpenScope, isOpenCurrent, sessionBlocked, canOpenImport } = ownership;
   const { engine, workerSessionNow, nextRevision, stopImport } = worker;
@@ -166,18 +167,30 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
     }
   };
 
-  const projectSaveReceipt = (rootName: string, identity: TabSlotSaveIdentity, savedNotice: () => boolean) => {
+  const projectSaveReceipt = (
+    rootName: string,
+    identity: TabSlotSaveIdentity,
+    savedNotice: () => boolean,
+    cached?: readonly BodyResult[],
+  ) => {
     const owner = { token: saveAcceptanceScope, doc, name: rootName };
     return () => {
       if (!currentDocumentSave(owner, saveDocumentToken.current, docNow.current, fileNameNow.current)) return;
       setDirty(false); clearRecovery();
       finalizeSlotRecoveryAfterSave(identity, doc);
       if (!savedNotice()) {
-        setToast(formatProjectSaveToast({ fileName: identity.effectiveSaveName }));
+        const latestBodies = cached ?? getCachedBodies?.();
+        setToast(formatProjectSaveToast({
+          fileName: identity.effectiveSaveName,
+          solidCount: countDocumentSolids(doc, latestBodies, getInstanceBodies?.()),
+        }));
       }
     };
   };
-  const checkedSave = (title: string, write: (name: string) => boolean | Promise<boolean>): boolean | Promise<boolean> => {
+  const checkedSave = (
+    title: string,
+    write: (name: string, validatedBodies?: readonly BodyResult[]) => boolean | Promise<boolean>,
+  ): boolean | Promise<boolean> => {
     const owner = captureImportOwner(), name = fileNameNow.current;
     const current = () => owner.isCurrent() && docNow.current === doc && fileNameNow.current === name;
     if (!current()) return false;
@@ -190,7 +203,7 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
       if (!check) return write(name);
       return check.then(result => {
         if (!current()) return false;
-        if (result.ok) return write(name);
+        if (result.ok) return write(name, result.bodies);
         return refuse(result.error.detail, `${result.error.title}. ${result.error.hint} Fix the model and try again.`);
       }, error => refuse(String(error)));
     } catch (error) { return refuse(String(error)); }
@@ -199,12 +212,19 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
   const save = () => {
     if (sessionBlocked('saving')) return false;
     const savedNotice = captureSaveNotice('Applied part saved');
-    return checkedSave('Could not save the model', name => {
+    return checkedSave('Could not save the model', (name, validatedBodies) => {
       const identity = resolveSlotIdentity(name);
       const saveTargetName = identity.effectiveSaveName;
-      const cached = getCachedBodies?.();
+      const cached = validatedBodies ?? getCachedBodies?.();
+      const buildSnapshotMeta = (): RecoveryMeta =>
+        buildSaveRecoveryMeta?.(name, doc) ?? {
+          slotId: identity.slotId,
+          tabId: identity.tabId,
+          tabTitle: identity.tabTitle,
+          displayLabel: identity.displayLabel,
+        };
       if (project.view.store) {
-        return project.save(doc, saveTargetName, projectSaveReceipt(name, identity, savedNotice), undefined, cached);
+        return project.save(doc, saveTargetName, projectSaveReceipt(name, identity, savedNotice, cached), undefined, cached);
       }
       const owner = { token: saveAcceptanceScope, doc, name };
       return saveLocalFile(doc, `${saveTargetName}.bcad`, owner, cached).then(result => {
@@ -217,19 +237,15 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
         }
         if (outcome === 'unconfirmed') {
           if (isCurrent) {
-            // Browser download fallback completed (#415, #425, #754, #1117): clear unsaved indicator on active slot, preserve other dirty slots, keep last-saved snapshot & show accurate solid count.
+            // Browser download fallback completed (#415, #425, #754, #1117, #661): clear unsaved indicator on active slot, preserve other dirty slots, keep last-saved snapshot & show accurate solid count.
             setDirty(false); clearRecovery();
             finalizeSlotRecoveryAfterSave(identity, doc);
             if (hasRecoverableContent(doc)) {
-              writeLastSavedSnapshot(name, doc, {
-                slotId: identity.slotId,
-                tabId: identity.tabId,
-                tabTitle: identity.tabTitle,
-                displayLabel: identity.displayLabel,
-              });
+              writeLastSavedSnapshot(name, doc, buildSnapshotMeta());
             }
             if (!savedNotice()) {
-              setToast(formatBcadSaveToast({ fileName: `${saveTargetName}.bcad`, bytes, solidCount: countDocumentSolids(doc, cached, getInstanceBodies?.()) }));
+              const latestBodies = cached ?? getCachedBodies?.();
+              setToast(formatBcadSaveToast({ fileName: `${saveTargetName}.bcad`, bytes, solidCount: countDocumentSolids(doc, latestBodies, getInstanceBodies?.()) }));
             }
           }
           return true;
@@ -238,15 +254,11 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
         setDirty(false); clearRecovery();
         finalizeSlotRecoveryAfterSave(identity, doc);
         if (hasRecoverableContent(doc)) {
-          writeLastSavedSnapshot(name, doc, {
-            slotId: identity.slotId,
-            tabId: identity.tabId,
-            tabTitle: identity.tabTitle,
-            displayLabel: identity.displayLabel,
-          });
+          writeLastSavedSnapshot(name, doc, buildSnapshotMeta());
         }
         if (!savedNotice()) {
-          setToast(formatBcadSaveToast({ fileName: `${saveTargetName}.bcad`, bytes, solidCount: countDocumentSolids(doc, cached, getInstanceBodies?.()) }));
+          const latestBodies = cached ?? getCachedBodies?.();
+          setToast(formatBcadSaveToast({ fileName: `${saveTargetName}.bcad`, bytes, solidCount: countDocumentSolids(doc, latestBodies, getInstanceBodies?.()) }));
         }
         return true;
       });

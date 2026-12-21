@@ -157,7 +157,9 @@ export const switchTool = (s: SketchState, tool: SketchTool): SketchState => {
   if (chain && s.shape?.kind === 'polygon') return { ...s, tool, shape: s.shape.pending ? { ...s.shape, pending: false } : s.shape };
   // A closed shape stays in the sketch beside the next one; so does a construction line (open or not).
   // (So do open lines and arcs: pieces meeting end to end join into an outline, and Trim works on them.)
-  const keep = s.shape && (shapeNode(s.shape) || ((s.shape.construction || s.shape.kind === 'bezier' || s.shape.kind === 'equation-curve' || s.shape.kind === 'text' || s.shape.kind === 'polygon') && (s.shape.kind !== 'polygon' || s.shape.points.length > 1)));
+  const nonDegenerateRect = s.shape?.kind !== 'rectangle'
+    || (Math.abs(s.shape.b[0] - s.shape.a[0]) >= 1e-4 && Math.abs(s.shape.b[1] - s.shape.a[1]) >= 1e-4);
+  const keep = s.shape && nonDegenerateRect && (shapeNode(s.shape) || ((s.shape.construction || s.shape.kind === 'bezier' || s.shape.kind === 'equation-curve' || s.shape.kind === 'text' || s.shape.kind === 'polygon') && (s.shape.kind !== 'polygon' || s.shape.points.length > 1)));
   if (!keep) return { ...s, tool, shape: null, activeOutlineIndex: undefined };
   const protectedShapes = s.hideConstruction && (tool === 'trim' || tool === 'extend' || tool === 'split')
     ? new Set((s.done ?? []).filter(shape => shape.construction)) : undefined;

@@ -59,8 +59,10 @@ const DirectInspector = lazyNamed(() => import('../../ui/DirectInspector'), 'Dir
 const GravityExperimentPanel = lazyNamed(() => import('../../ui/GravityExperimentPanel'), 'GravityExperimentPanel');
 const InsetSourceReview = lazyNamed(() => import('../../ui/InsetSourceReview'), 'InsetSourceReview');
 const KicadPcbPanel = lazyNamed(() => import('../../ui/KicadPcbPanel'), 'KicadPcbPanel');
-const LibraryPanel = lazyNamed(() => import('../../ui/LibraryPanel'), 'LibraryPanel');
-const ManufactureWorkspacePanel = lazyNamed(() => import('../../ui/ManufactureWorkspacePanel'), 'ManufactureWorkspacePanel');
+const loadLibraryPanel = () => import('../../ui/LibraryPanel');
+const loadManufactureWorkspacePanel = () => import('../../ui/ManufactureWorkspacePanel');
+const LibraryPanel = lazyNamed(loadLibraryPanel, 'LibraryPanel');
+const ManufactureWorkspacePanel = lazyNamed(loadManufactureWorkspacePanel, 'ManufactureWorkspacePanel');
 const SimulateWorkspacePanel = lazyNamed(() => import('../../ui/SimulateWorkspacePanel'), 'SimulateWorkspacePanel');
 const MatePanel = lazyNamed(() => import('../../ui/MatePanel'), 'MatePanel');
 const MidpointSketchReview = lazyNamed(() => import('../../ui/MidpointSketchReview'), 'MidpointSketchReview');
@@ -186,12 +188,15 @@ export function StudioInspectorColumn({
     : undefined;
   const hasFrameBody = surface === 'manufacture' && doc.nodes.some(n => n.kind === 'frame' || n.kind === 'frame-member');
 
-  // Preload frequently used lazy inspector panels on idle so entering Sketch or creating/editing Sweep/History never flashes "Loading workspace…" (#168, #474).
+  // Preload frequently used lazy inspector panels on idle so entering Sketch, Assemble Library,
+  // or switching from Drawing Undo into Manufacture never flashes "Loading workspace…" or hits stale chunks (#168, #474, #621).
   useEffect(() => {
     const preload = () => {
       void loadStudioSketchInspector().catch(() => {});
       void loadOpenPathSweepCard().catch(() => {});
       void loadHistoryFeatureEditor().catch(() => {});
+      void loadManufactureWorkspacePanel().catch(() => {});
+      void loadLibraryPanel().catch(() => {});
     };
     const win = window as unknown as { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void };
     if (typeof win.requestIdleCallback === 'function') {
@@ -655,6 +660,7 @@ export function StudioInspectorColumn({
             onClose={() => setLibraryOpen(false)}
             onError={(title, hint) => setToast({ title, hint, detail: '' })}
             onQuote={() => { void modelExports.exportQuote(); }}
+            onInsertPartFile={file => { void c.insertPart(file); }}
             onOpenMate={() => {
               setLibraryOpen(false);
               c.assembly.start();
@@ -1128,10 +1134,17 @@ export function StudioInspectorColumn({
                   workspace={workspace}
                   assemblyActions={{
                     onInsertPart: () => {
+                      interference.close();
+                      if (c.chat) c.setChat(false);
                       c.layout.setDockCollapsed(false);
+                      if (!c.dockDocked) c.layout.setDockSheet(true);
                       setLibraryOpen(true);
                     },
                     onAddMate: () => {
+                      interference.close();
+                      if (c.chat) c.setChat(false);
+                      c.layout.setDockCollapsed(false);
+                      if (!c.dockDocked) c.layout.setDockSheet(true);
                       assembly.start();
                     },
                     onOpenDesign: () => {
