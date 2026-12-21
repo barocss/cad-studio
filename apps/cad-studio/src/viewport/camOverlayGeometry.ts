@@ -93,6 +93,8 @@ export class CamOverlayGeometry {
   private world: Float64Array = new Float64Array(16);
   private removalSource?: object;
   private remaining?: CamDrawing;
+  private machined?: CamDrawing;
+  private cutRim?: CamDrawing;
   private overcut?: CamDrawing;
   private progress = NaN;
   private done: CamDrawing[] = [];
@@ -108,7 +110,7 @@ export class CamOverlayGeometry {
 
   update(display: CamDisplay | null): CamDrawing[] {
     if (!display) {
-      this.key = ''; this.fixed = []; this.removalSource = undefined; this.remaining = undefined; this.overcut = undefined; this.progress = NaN; this.done = [];
+      this.key = ''; this.fixed = []; this.removalSource = undefined; this.remaining = undefined; this.machined = undefined; this.cutRim = undefined; this.overcut = undefined; this.progress = NaN; this.done = [];
       this.activeIndex = -1; this.active = undefined; this.toolKey = ''; this.toolLocal = null; this.pose = ''; this.tool = [];
       this.previewState = null;
       return [];
@@ -132,7 +134,7 @@ export class CamOverlayGeometry {
     const key = display.packageKey + ':' + display.setupIndex;
     if (this.key !== key) {
       const world = camSetupToWorld(display.setup.frame);
-      this.fixed = [{ name: 'stock', positions: camStockWire(display.package.stock), topology: 'lines', color: [0.67, 0.76, 0.87], opacity: 0.8, width: 1.2 }, ...paths(display, world, Infinity)];
+      this.fixed = [{ name: 'stock', positions: camStockWire(display.package.stock), topology: 'lines', color: [0.67, 0.76, 0.87], opacity: 0.85, width: 1.3 }, ...paths(display, world, Infinity)];
       // (The machine axes at the setup's origin, x red, y green, z blue: the tool's axis.)
       const length = Math.max(5, display.package.tool.diameter * 2);
       for (let k = 0; k < 3; k++) {
@@ -143,7 +145,15 @@ export class CamOverlayGeometry {
     }
     if (this.removalSource !== display.removal.geometry) {
       const g = display.removal.geometry;
-      this.remaining = { name: 'remaining', positions: camToWorld(g.positions, this.world), normals: g.normals && directionsToWorld(g.normals, this.world), indices: g.indices, topology: 'triangles', color: [0.94, 0.57, 0.12], opacity: 0.58, lit: true, decal: true };
+      this.remaining = { name: 'remaining', positions: camToWorld(g.positions, this.world), normals: g.normals && directionsToWorld(g.normals, this.world), indices: g.indices, topology: 'triangles', color: [0.94, 0.57, 0.12], opacity: 0.26, lit: true, decal: true };
+      const m = display.removal.machined;
+      this.machined = m && m.positions.length > 0
+        ? { name: 'machined', positions: camToWorld(m.positions, this.world), normals: m.normals && directionsToWorld(m.normals, this.world), indices: m.indices, topology: 'triangles', color: [0.13, 0.78, 0.88], opacity: 0.82, lit: true, decal: true }
+        : undefined;
+      const rim = display.removal.cutRim;
+      this.cutRim = rim && rim.length > 0
+        ? { name: 'cut:rim', positions: camToWorld(rim, this.world), topology: 'lines', color: [0.22, 0.94, 1], opacity: 0.96, width: 2.2 }
+        : undefined;
       const o = display.removal.overcut;
       this.overcut = { name: 'overcut', positions: camToWorld(o.positions, this.world), normals: o.normals && directionsToWorld(o.normals, this.world), topology: 'triangles', color: [0.95, 0.12, 0.12], opacity: 0.9, lit: true, decal: true };
       this.removalSource = g;
@@ -167,7 +177,16 @@ export class CamOverlayGeometry {
       ];
       this.pose = pose;
     }
-    const all = [...this.fixed, ...(this.remaining ? [this.remaining] : []), ...(this.overcut ? [this.overcut] : []), ...this.done, ...(this.active ? [this.active] : []), ...this.tool];
+    const all = [
+      ...this.fixed,
+      ...(this.remaining ? [this.remaining] : []),
+      ...(this.machined ? [this.machined] : []),
+      ...(this.cutRim ? [this.cutRim] : []),
+      ...(this.overcut ? [this.overcut] : []),
+      ...this.done,
+      ...(this.active ? [this.active] : []),
+      ...this.tool,
+    ];
     return all.filter(d => overlayCount(d) > 0);
   }
 }

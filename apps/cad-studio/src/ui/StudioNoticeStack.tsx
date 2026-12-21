@@ -68,7 +68,14 @@ export function StudioNoticeStack({
     initialRecoveryDeferred && recoveryKey ? recoveryKey : null,
   );
   const isRecoveryDeferred = Boolean(recovery && recoveryKey && deferredKey === recoveryKey);
-  const showConvertMeshCta = Boolean(notice && !notice.action && onConvertMeshToCad && isFacetedMeshDiagnostic(notice));
+  const hasUnconvertedImportedMesh = Boolean(
+    notice?.documentOpen
+      && doc?.nodes.some(n => n.kind === 'mesh')
+      && !doc.nodes.some(n => n.kind === 'convert-mesh-to-cad'),
+  );
+  const showConvertMeshCta = Boolean(
+    notice && !notice.action && onConvertMeshToCad && (isFacetedMeshDiagnostic(notice) || hasUnconvertedImportedMesh),
+  );
   const waveADiag = parseWaveADiagnosticSummary(notice);
   const safeTitle = notice ? translateNoticeText(locale, humanizeHudStepText(coerceNoticeText(notice.title), doc)) : '';
   const safeHint = notice ? translateNoticeText(locale, humanizeHudStepText(coerceNoticeText(notice.hint), doc)) : '';
@@ -173,7 +180,7 @@ export function StudioNoticeStack({
                 onConvertMeshToCad?.();
               }}
             >
-              Convert Mesh to CAD
+              {t('meshFlow.noticeCta')}
             </Button>
           </div>
         )}

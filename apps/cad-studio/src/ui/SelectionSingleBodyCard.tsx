@@ -30,6 +30,14 @@ import { InfoTip } from './InfoTip';
 import { quantityText } from './quantityText';
 import { translateMassSew } from '../i18n/surfaceMassI18n';
 import { CotsPhysicalOverrideControls } from './SelectionInspector';
+import { MeshToBrepConversionCard } from './MeshToBrepConversionCard';
+import { isMeshFacetedBody } from './meshToBrepFlowModel';
+import {
+  findAllPromotableDirectNodes,
+  resolveOutputKeyForBody,
+  runFreezeHistory,
+  runPromoteDirectNode,
+} from './directHistoryBridgePanelModel';
 
 export interface SelectionSingleBodyCardProps {
   changes: {
@@ -502,8 +510,60 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
     </div>
   );
 
+  const promotableList = findAllPromotableDirectNodes(doc);
+  const latestPromotable = promotableList.length > 0 ? promotableList[promotableList.length - 1] : null;
+  const resolvedOutputKey = resolveOutputKeyForBody(doc, b);
+  const outRef = resolvedOutputKey ? doc.outputs[resolvedOutputKey] : undefined;
+  const canFreezeBodyHistory = Boolean(resolvedOutputKey && outRef && doc.nodes[outRef.node]?.kind !== 'base-feature' && !isMeshFacetedBody(doc, b));
+
   return (
     <div key={b.key} className="insp-single-body flex flex-col">
+      {/* 0. Imported Faceted Mesh -> Editable B-Rep Conversion Proposal (#1062) */}
+      {isMeshFacetedBody(doc, b) && (
+        <MeshToBrepConversionCard
+          doc={doc}
+          body={b}
+          commit={commit}
+          setSelection={setSelection}
+        />
+      )}
+
+      {/* 0b. Main-Workspace Direct History Actions: Promote & Freeze (#1061) */}
+      {!sel1 && (latestPromotable || canFreezeBodyHistory) && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5" data-body-direct-history-actions="true">
+          {latestPromotable && (
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              data-direct-promote-btn="true"
+              onClick={() => {
+                const next = runPromoteDirectNode(doc, latestPromotable.index, latestPromotable.defaultParamName);
+                commit(next);
+              }}
+            >
+              {t('directMain.promoteBtn', { param: latestPromotable.defaultParamName })}
+            </Button>
+          )}
+          {canFreezeBodyHistory && resolvedOutputKey && (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              data-direct-freeze-btn="true"
+              onClick={() => {
+                const frozen = runFreezeHistory(doc, resolvedOutputKey);
+                if (commit(frozen.doc)) {
+                  setSelection({ faces: [], edges: [], bodies: [0] });
+                }
+              }}
+            >
+              {t('directMain.freezeBtn')}
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* 1. Body Identity & Visibility */}
       {sel1 ? (
         <InspectorDisclosure

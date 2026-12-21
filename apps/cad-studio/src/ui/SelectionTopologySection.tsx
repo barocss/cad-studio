@@ -1,5 +1,5 @@
 import { humanizeFaceName } from '../app/humanizeEntityIds';
-import type { Dispatch, SetStateAction, MouseEventHandler } from 'react';
+import { useState, type Dispatch, type SetStateAction, type MouseEventHandler } from 'react';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import { bodyPrintFace, isPlanarPrintFaceCandidate, type PrintFaceGroupAssessment } from '@barocss/cad-model/mfg';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -8,13 +8,21 @@ import { BODY_COLOURS, bodyName, lookOf, withLook } from '@barocss/cad-model/app
 import { formatBodyTopologyName } from './BodyBrowserRows';
 import { measureItem } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
-import { InspectorDisclosure, InspectorSection, PickTargetChip } from '@/components/ui/inspector';
+import { CadPrefixUnitInput, InspectorDisclosure, InspectorFieldRow, InspectorSection, PickTargetChip } from '@/components/ui/inspector';
 import { PointCloudInspector } from './PointCloudInspector';
 import { InfoTip } from './InfoTip';
 import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import { translateHudStepText } from '../i18n/fieldsRibbonI18n';
 import { quantityText } from './quantityText';
 import { describePrintFaceStatus } from './selectionInspectorHelpers';
+import {
+  PUSH_PULL_STEP_PRESETS,
+  findAllPromotableDirectNodes,
+  resolveOutputKeyForBody,
+  runDirectPushPull,
+  runFreezeHistory,
+  runPromoteDirectNode,
+} from './directHistoryBridgePanelModel';
 
 export interface SelectionTopologySectionProps {
   selection: Selection;
@@ -77,6 +85,9 @@ export interface SelectionTopologySectionProps {
 
 export function SelectionTopologySection(props: SelectionTopologySectionProps) {
   const locale = useStudioLocale();
+  const [pushPullDist, setPushPullDist] = useState('2');
+  const [directStatus, setDirectStatus] = useState<string | null>(null);
+  const [directError, setDirectError] = useState<string | null>(null);
   const {
     selection,
     changes,
@@ -309,6 +320,163 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
             ) : null}
           </div>
         </InspectorSection>
+
+        {sel1.body && (isPlanarPrintFaceCandidate(sel1.face) || faceGeometry?.label === 'Planar') && (() => {
+          const outputKey = resolveOutputKeyForBody(doc, sel1.body);
+          if (!outputKey) return null;
+          const directFaceName = sel1.face.nativePlaneName ?? sel1.face.name.split('+')[0];
+          const promotableList = findAllPromotableDirectNodes(doc);
+          const latestPromotable = promotableList.length > 0 ? promotableList[promotableList.length - 1] : null;
+          const outRef = doc.outputs[outputKey];
+          const canFreeze = Boolean(outRef && doc.nodes[outRef.node]?.kind !== 'base-feature');
+
+          const applyPushPull = (overrideMm?: number) => {
+            setDirectError(null);
+            setDirectStatus(null);
+            const dist = overrideMm ?? Number(pushPullDist);
+            if (!Number.isFinite(dist) || Math.abs(dist) < 1e-6) {
+              setDirectError(t('directMain.errorNonzero'));
+              return;
+            }
+            try {
+              const res = runDirectPushPull(doc, {
+                outputKey,
+                faceName: directFaceName,
+                distance: dist,
+              });
+              if (commit(res.doc)) {
+                setDirectStatus(
+                  res.outcome === 'coalesced'
+                    ? t('directMain.statusCoalesced', { value: fmt(dist) })
+                    : res.outcome === 'cancelled-noop'
+                      ? t('directMain.statusCancelled')
+                      : t('directMain.statusAppended', { value: fmt(dist) }),
+                );
+              }
+            } catch {
+              setDirectError(t('directMain.errorFailed'));
+            }
+          };
+
+          return (
+            <InspectorSection
+              title={t('directMain.sectionTitle')}
+              data-direct-push-pull-card="true"
+            >
+              <InspectorFieldRow label={t('directMain.distanceLabel')} error={directError}>
+                <CadPrefixUnitInput
+                  type="number"
+                  step={0.5}
+                  unit="mm"
+                  disabled={!fresh || busy}
+                  invalid={Boolean(directError)}
+                  aria-label={`${t('directMain.distanceLabel')} (mm)`}
+                  data-direct-push-pull-input="true"
+                  value={pushPullDist}
+                  onStep={delta => {
+                    const base = Number.isFinite(Number(pushPullDist)) ? Number(pushPullDist) : 2;
+                    setPushPullDist(String(Math.round((base + delta * 0.5) * 1000) / 1000));
+                    if (directError) setDirectError(null);
+                  }}
+                  onChange={e => {
+                    setPushPullDist(e.target.value);
+                    if (directError) setDirectError(null);
+                  }}
+                  onKeyDown={e => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      applyPushPull();
+                    }
+                  }}
+                />
+              </InspectorFieldRow>
+              <div className="flex flex-wrap items-center gap-1 pt-1">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="default"
+                  disabled={!fresh || busy}
+                  data-direct-push-pull-apply="true"
+                  onClick={() => applyPushPull()}
+                >
+                  {t('directMain.applyBtn')}
+                </Button>
+                {PUSH_PULL_STEP_PRESETS.map(step => (
+                  <Button
+                    key={step}
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={!fresh || busy}
+                    data-direct-push-pull-preset={step}
+                    onClick={() => applyPushPull(step)}
+                  >
+                    {step > 0 ? `+${step}` : String(step)} mm
+                  </Button>
+                ))}
+              </div>
+              {(latestPromotable || canFreeze) && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
+                  {latestPromotable && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="secondary"
+                      disabled={!fresh || busy}
+                      data-direct-promote-btn="true"
+                      onClick={() => {
+                        setDirectError(null);
+                        try {
+                          const next = runPromoteDirectNode(doc, latestPromotable.index, latestPromotable.defaultParamName);
+                          if (commit(next)) {
+                            setDirectStatus(t('directMain.statusPromoted', { param: latestPromotable.defaultParamName }));
+                          }
+                        } catch {
+                          setDirectError(t('directMain.errorFailed'));
+                        }
+                      }}
+                    >
+                      {t('directMain.promoteBtn', { param: latestPromotable.defaultParamName })}
+                    </Button>
+                  )}
+                  {canFreeze && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={!fresh || busy}
+                      data-direct-freeze-btn="true"
+                      onClick={() => {
+                        setDirectError(null);
+                        try {
+                          const frozen = runFreezeHistory(doc, outputKey);
+                          if (commit(frozen.doc)) {
+                            changes.setSelection({ faces: [], edges: [], bodies: [0] });
+                            setDirectStatus(t('directMain.statusFrozen', { count: frozen.collapsedNodeCount }));
+                          }
+                        } catch {
+                          setDirectError(t('directMain.errorFailed'));
+                        }
+                      }}
+                    >
+                      {t('directMain.freezeBtn')}
+                    </Button>
+                  )}
+                </div>
+              )}
+              {directStatus && (
+                <div
+                  role="status"
+                  data-direct-push-pull-status="true"
+                  className="mt-1 text-[11.5px] text-[var(--studio-accent-text)]"
+                >
+                  {directStatus}
+                </div>
+              )}
+            </InspectorSection>
+          );
+        })()}
 
         {changes.printFace &&
           sel1.body &&

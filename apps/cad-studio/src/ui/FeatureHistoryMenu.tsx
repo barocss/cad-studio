@@ -9,6 +9,12 @@ import { exportCleanSketchNodeDxf } from '../sketch/cleanSketchDxf';
 import { ContextMenu } from './ContextMenu';
 import { downloadBytes } from './files';
 import type { HistoryMenuTarget } from './FeatureHistoryBar';
+import {
+  canPromoteDirectNode,
+  resolveOutputKeyForBody,
+  runFreezeHistory,
+  runPromoteDirectNode,
+} from './directHistoryBridgePanelModel';
 interface FeatureHistoryMenuProps {
   doc: StudioDoc;
   ctx: Ctx;
@@ -17,24 +23,51 @@ interface FeatureHistoryMenuProps {
   close(): void;
   beforeEdit(action: () => void): void;
   editors: { setEditNode(index: number | null): void; setInstanceSel(ids: string[]): void; setDirectSel(ids: string[]): void; editSketch(index: number): void; exportSketchDxf(index: number): void; explodeText?(index: number): void; cancel(): void; beginSkeleton(index: number): void; setSelection(selection: Selection): void };
-  history: { toggleSuppress(index: number): void; reorder(index: number, direction: -1 | 1): void; setMarker(marker: number | null): void; deleteNode(index: number, opener: HTMLElement | null): void; removeHistory?(index: number): void; inspectDependencies?(index: number): void };
+  history: { toggleSuppress(index: number): void; reorder(index: number, direction: -1 | 1): void; setMarker(marker: number | null): void; deleteNode(index: number, opener: HTMLElement | null): void; removeHistory?(index: number): void; commit?(next: StudioDoc): boolean; onNotify?(notice: { title: string; hint?: string }): void; inspectDependencies?(index: number): void };
 }
 export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, beforeEdit, editors, history }: FeatureHistoryMenuProps) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const { setEditNode, setInstanceSel, setDirectSel, editSketch, exportSketchDxf, explodeText, cancel, beginSkeleton, setSelection } = editors;
-  const { toggleSuppress, reorder, setMarker, deleteNode, removeHistory, inspectDependencies } = history;
+  const { toggleSuppress, reorder, setMarker, deleteNode, removeHistory, commit, onNotify, inspectDependencies } = history;
   const totalNodes = doc.nodes.length;
   return <>      {historyMenu && doc.nodes[historyMenu.index] && (() => {
         const i = historyMenu.index, n = doc.nodes[i], sk = n.kind === 'sketch' || n.kind === 'driven-sketch' ? i : 'sketch' in n && typeof n.sketch === 'number' && (doc.nodes[n.sketch]?.kind === 'sketch' || doc.nodes[n.sketch]?.kind === 'driven-sketch') ? n.sketch : null;
         const canExplodeText = n.kind === 'text' || (n.kind === 'sketch' && (n.profile === 'text' || (n.texts?.length ?? 0) > 0));
         const has3DBodies = ctx.bodies.length > 0 && n.kind !== 'sketch' && n.kind !== 'driven-sketch' && n.kind !== 'skeleton';
-        const bodyTarget = removeHistory && has3DBodies ? findBodyForFeatureNode(doc, ctx.bodies, i) : null;
-        const removeAnalysis = bodyTarget?.ok ? analyzeRemoveHistory(doc, refOf(bodyTarget.body), bodyTarget.body.family) : null;
-        const canOfferRemoveHistory = Boolean(bodyTarget?.ok && removeAnalysis && (removeAnalysis.ok || removeAnalysis.code !== 'REMOVE_HISTORY_ALREADY_BASE'));
+        const bodyTarget = (removeHistory || commit) && has3DBodies ? findBodyForFeatureNode(doc, ctx.bodies, i) : null;
+        const removeAnalysis = removeHistory && bodyTarget?.ok ? analyzeRemoveHistory(doc, refOf(bodyTarget.body), bodyTarget.body.family) : null;
+        const canOfferRemoveHistory = Boolean(removeHistory && bodyTarget?.ok && removeAnalysis && (removeAnalysis.ok || removeAnalysis.code !== 'REMOVE_HISTORY_ALREADY_BASE'));
+        const promotableDirect = commit && marker === null ? canPromoteDirectNode(doc, i) : null;
+        const resolvedBodyOutputKey = bodyTarget?.ok ? resolveOutputKeyForBody(doc, bodyTarget.body) : null;
+        const freezeOutputKey = commit && marker === null && resolvedBodyOutputKey && n.kind !== 'base-feature'
+          ? resolvedBodyOutputKey
+          : null;
         return <ContextMenu at={historyMenu.at} title={featureLabel(n, i, doc.nodes).toUpperCase()} ctx={ctx} commands={false} onClose={() => close()} onRun={() => {}}
           actions={[
             { label: t('history.menu.edit'), icon: 'cad-edit', run: () => beforeEdit(() => { setEditNode(i); setInstanceSel([]); setDirectSel([]); }) },
+            ...(promotableDirect ? [{
+              label: t('directMain.menuPromote', { param: promotableDirect.defaultParamName }),
+              icon: 'tune',
+              run: () => {
+                const next = runPromoteDirectNode(doc, i, promotableDirect.defaultParamName);
+                if (commit!(next)) {
+                  onNotify?.({ title: t('directMain.statusPromoted', { param: promotableDirect.defaultParamName }) });
+                }
+              },
+            }] : []),
+            ...(freezeOutputKey ? [{
+              label: t('directMain.menuFreeze'),
+              icon: 'cad-remove-history',
+              run: () => {
+                const frozen = runFreezeHistory(doc, freezeOutputKey);
+                if (commit!(frozen.doc)) {
+                  setEditNode(null);
+                  setSelection({ faces: [], edges: [], bodies: [0] });
+                  onNotify?.({ title: t('directMain.statusFrozen', { count: frozen.collapsedNodeCount }) });
+                }
+              },
+            }] : []),
             ...(inspectDependencies ? [{ label: overlayT(locale, 'history.menu.dependencies'), icon: 'account_tree', run: () => inspectDependencies(i) }] : []),
             ...(sk !== null ? [
               { label: t('history.menu.editSketch'), icon: 'cad-sketch', run: () => beforeEdit(() => editSketch(sk)) },
