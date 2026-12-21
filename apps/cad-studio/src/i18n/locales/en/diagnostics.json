@@ -296,5 +296,7 @@
   "prereq.starter.subdBox": "Create SubD box",
   "prereq.starter.hollow": "Hollow part first",
   "prereq.starter.frame": "Create Frame first",
-  "prereq.starter.shaft": "Create Shaft first"
+  "prereq.starter.shaft": "Create Shaft first",
+  "diagnostic.louverExceedsFace.title": "Louver footprint exceeds sheet face",
+  "diagnostic.louverExceedsFace.hint": "Reduce louver length/width/count, or offset center X/Y away from cutouts and edges."
 }

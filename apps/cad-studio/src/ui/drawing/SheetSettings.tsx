@@ -84,17 +84,31 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
   const heldA = !sectionA && reserved.has('A');
   return <>
         <div className="card-title">{translateDrawing(locale, 'sheet.heading')} {busy && views && <span className="muted">{translateDrawing(locale, 'sheet.updating')}</span>}</div>
-        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.scope')}</span><NativeSelect className={CONTROL} aria-label="Drawing scope" disabled={!!scopeRead.error} value={scopeRead.error ? 'invalid' : scope.kind === 'assembly' ? 'assembly' : scope.part ? `part:${scope.part}` : 'part'} onChange={e => {
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.scope')}</span><NativeSelect className={CONTROL} aria-label="Drawing scope" disabled={!!scopeRead.error} value={scopeRead.error ? 'invalid' : scope.kind === 'assembly' ? 'assembly' : scope.part ? `part:${scope.part}` : scope.body ? `body:${scope.body.key}` : 'part'} onChange={e => {
           const value = e.target.value;
           try {
+            if (value.startsWith('body:')) {
+              const key = value.slice(5);
+              const matched = bodyScope.choices.find(b => b.key === key) ?? (scope.kind === 'part' && scope.body?.key === key ? scope.body : undefined);
+              if (!matched) return;
+              const next = changeDrawingScope(settings, { kind: 'part', body: matched });
+              if (onChange(next)) onScopeChanged();
+              return;
+            }
             const next = changeDrawingScope(settings, value === 'assembly' ? { kind: 'assembly' } : value === 'part' ? { kind: 'part' } : { kind: 'part', part: value.slice(5) });
             if (onChange(next)) onScopeChanged();
           } catch (cause) { onToast({ title: 'Drawing scope unchanged', hint: cause instanceof Error ? cause.message : String(cause), detail: '' }); }
         }}>
           <option value="part">{translateDrawing(locale, 'sheet.scopeBase')}</option>
           {scopeRead.error && <option value="invalid">Invalid saved scope</option>}
+          {scope.kind === 'part' && scope.body && !bodyScope.choices.some(b => b.key === scope.body?.key) && (
+            <option value={`body:${scope.body.key}`}>{translateDrawing(locale, 'sheet.scopeBodyItem', { key: scope.body.key, feature: scope.body.feature })}</option>
+          )}
+          {bodyScope.ready && bodyScope.choices.map(b => (
+            <option key={`body:${b.key}`} value={`body:${b.key}`}>{translateDrawing(locale, 'sheet.scopeBodyItem', { key: b.key, feature: b.feature })}</option>
+          ))}
           {scope.kind === 'part' && scope.part && !sourceDoc.instances?.some(i => i.id === scope.part) && <option value={`part:${scope.part}`}>Missing part: {scope.part}</option>}
-          {(sourceDoc.instances ?? []).map(i => <option key={i.id} value={`part:${i.id}`}>Part: {i.id}</option>)}
+          {(sourceDoc.instances ?? []).map(i => <option key={i.id} value={`part:${i.id}`}>{translateDrawing(locale, 'sheet.scopePartItem', { id: i.id })}</option>)}
           <option value="assembly">{translateDrawing(locale, 'sheet.scopeAssembly')}</option>
         </NativeSelect></label>
         <DrawingBodyScopeControls state={bodyScope} sourceDoc={sourceDoc} settings={settings} onChange={onChange} onRefused={hint => onToast({ title: 'Drawing scope unchanged', hint, detail: '' })} onChanged={onScopeChanged} />

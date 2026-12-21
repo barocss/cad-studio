@@ -54,7 +54,7 @@ import { placeReference, readReferences } from '@barocss/cad-model/chat/referenc
 import type { DrawingSettings } from '@barocss/cad-model/drawing';
 import { blobStats, evictBlobs, saveRecoveryBlobs } from '@barocss/cad-model/doc';
 import { directNow, loadDirect } from '@barocss/cad-model/engine/directModule';
-import { emptyDoc, prefixDoc, withNode, type DrivenDimensionSpec, type InspectionView, type PartInstance, type RenderCamera, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, isFeaturePatternTargetKind, prefixDoc, withNode, type DrivenDimensionSpec, type InspectionView, type PartInstance, type RenderCamera, type StudioDoc } from '@barocss/cad-model/doc';
 import { withSectionViews, type SectionView } from '@barocss/cad-model/doc';
 import { withInspectionViews } from '@barocss/cad-model/engine';
 import { withParameters, type ParameterReader, type ParameterUsageReport } from '@barocss/cad-model/engine';
@@ -290,7 +290,7 @@ import { swapCombineTargetAndTool } from '../combineCommand';
 import type { PlaneKind } from '@barocss/cad-model/sketch';
 import { loadStarterCatalogKind, STARTER_CATALOG_LABELS, studioCommandAvailability } from '../starterCatalogs';
 import { BROWSER_PLACEMENT, PALETTE_EXTRA, emptySel } from '../studioConstants';
-import { createStudioDocumentEntryActions } from '../studioDocumentEntryActions';
+import { createStudioDocumentEntryActions, studioDocHasAuthoredContent } from '../studioDocumentEntryActions';
 import { createStudioFilletPicking } from '../studioFilletPicking';
 import { retireDocumentOpenNotice, retireStudioNotice, type StudioNotice } from '../studioNotice';
 import { createStudioParameterActions } from '../studioParameterActions';
@@ -1737,7 +1737,7 @@ export function useStudioSessionController() {
           setWorkspace('Design');
           setPreviewMode(current => resolvePreviewModeForWorkspace(current, 'Design', manufactureTab));
         }
-        cutSourceIntent.current = node.kind === 'difference' ? { doc, selection, index } : null;
+        cutSourceIntent.current = isFeaturePatternTargetKind(node.kind) ? { doc, selection, index } : null;
       },
       openCommand: command => { setMarker(null); setEditNode(null); setActive(null); setPreviewBodies(null); setRestart(command); },
       openFromHistory, setEditNode,
@@ -5434,6 +5434,36 @@ export function useStudioSessionController() {
     drafts: { cage: () => cageEdRef.current?.session ?? null, feature: () => commandDraft() ?? nodeEditorDraft.current },
     template: { setFileName, fit: () => viewport.current?.fit() },
     versions: { open: versionsOpen, toggle: () => setVersionsOpen(v => !v), cancelCandidateReview: cancelLocalCandidateReview },
+    beforeNewPart: () => {
+      const currentNotice = store.command.store.get().notice;
+      const preserveNotice = currentNotice && !currentNotice.bodyCopy && !currentNotice.documentOpen ? currentNotice : null;
+      return {
+        hadContent: studioDocHasAuthoredContent(docNow.current),
+        fileName: fileNameNow.current || 'Untitled',
+        preserveNotice,
+      };
+    },
+    onNewPartReplaced: prev => {
+      if (prev.preserveNotice) {
+        setToast(prev.preserveNotice);
+        return;
+      }
+      if (!prev.hadContent) return;
+      const locale = loadStudioLocale();
+      setToast({
+        title: studioT(locale, 'doc.newPartRecovery.title'),
+        hint: studioT(locale, 'doc.newPartRecovery.hint', { name: prev.fileName }),
+        detail: '',
+        documentOpen: true,
+        action: {
+          label: studioT(locale, 'doc.newPartRecovery.restore'),
+          run: () => {
+            setToast(retireDocumentOpenNotice);
+            undoNow.current();
+          },
+        },
+      });
+    },
   });
 
   const openLeftTab = useCallback((nextTab: LeftPanelTab) => {
