@@ -8,6 +8,7 @@ import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
 import { STEPS_COMMAND } from './assemblySteps';
 import { prepareCutPatternLaunch } from './commandLaunchContext';
 import { classifyCommandPrereq, type CommandPrereq } from './commandPrereq';
+import { isMultiTargetPickCommand } from './commandFirstProfile';
 import {
   catalogKindForCommand,
   localizedStarterCatalogLabel,
@@ -366,6 +367,7 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
       hint,
       detail: '',
       inputPick: cmd,
+      inputPickMulti: isMultiTargetPickCommand(cmd.id, prereq.kind),
       action,
     });
     return false;

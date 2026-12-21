@@ -14,7 +14,12 @@ import type { MeasurePick } from '@barocss/cad-model/app';
 import type { useAssembly } from '../assembly/useAssembly';
 import type { ExtrudeEndHit } from '../app/extrudeEndFace';
 import type { Active } from '../app/commandState';
-import { isMultiProfileCommand, resolveActiveProfilePick } from '../app/commandFirstProfile';
+import {
+  isMultiProfileCommand,
+  isMultiTargetPickCommand,
+  resolveActiveProfilePick,
+  toggleShellOpenFaceSelection,
+} from '../app/commandFirstProfile';
 import { emptySel } from '../app/studioConstants';
 import type { createValueStore } from '../state/valueStore';
 import { planeFromFace, type Section } from './sectionView';
@@ -90,11 +95,12 @@ export interface ViewportMenu {
   selectOtherCandidates?: SelectOtherCandidate[];
 }
 
-export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nativeVertexReady, nativePlanePickState, sectionPickRef, sectionVertexPick, activeStore, pendingInputPickIdRef, setActive, measure, assembly, sectionRef, sectionFacePickRef, viewBodiesRef,
+export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nativeVertexReady, nativePlanePickState, sectionPickRef, sectionVertexPick, activeStore, pendingInputPickIdRef, pendingInputPickMultiRef, setActive, measure, assembly, sectionRef, sectionFacePickRef, viewBodiesRef,
   sectionBoxRef, setSection, setSectionFacePick, setToast, activeRef, halvesShownRef, setPick, setInstanceSel, setSelection,
   directSel, setDirectSel, setMeasure, measureNativeReady, measureInstances, placedMeasureContextReady, pickFilterRef, onFilletPick, onReferenceFacePick, onRevolveAxisPick, onTransformFacePick, onPickSketchPlaneFace, onDoubleClickInstance, onDoubleClickFaceEdit, retargetSweep, scene }: {
   meshCirclePick?: RefObject<((hit: MeshCircleHit) => boolean) | null>;
   pendingInputPickIdRef?: RefObject<string | null>;
+  pendingInputPickMultiRef?: RefObject<boolean>;
   retargetSweep(input: { profile: number } | { path: string }): boolean;
   onReferenceFacePick(hit: ExtrudeEndHit, blocked: boolean): boolean;
   onRevolveAxisPick(hit: RevolveAxisHit, blocked: boolean): boolean;
@@ -206,17 +212,8 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
       if (cur.cmd.id === 'shell' && hit.face) {
         const pickedBodies = selectedBodies(cur.ctx.selection);
         const targetBody = pickedBodies[0] ?? hit.face.body;
-        if (hit.face.body === targetBody) {
-          const prevFaces = cur.ctx.selection.faces;
-          const exists = prevFaces.some(f => f.body === hit.face!.body && f.face === hit.face!.face);
-          const nextFaces = additive
-            ? (exists ? prevFaces.filter(f => !(f.body === hit.face!.body && f.face === hit.face!.face)) : [...prevFaces, hit.face])
-            : (exists && prevFaces.length === 1 ? [] : [hit.face]);
-          const nextSelection: Selection = {
-            faces: nextFaces,
-            edges: [],
-            bodies: nextFaces.length > 0 ? [] : [targetBody],
-          };
+        const nextSelection = toggleShellOpenFaceSelection(cur.ctx.selection, targetBody, hit.face);
+        if (nextSelection) {
           const nextCtx = { ...cur.ctx, selection: nextSelection };
           const avail = cur.cmd.available(nextCtx);
           if (!avail.ok) {
@@ -299,7 +296,8 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
       });
       setSelection(emptySel); setDirectSel([]); return;
     }
-    if (!additive) { setDirectSel([]); setInstanceSel([]); }
+    const effectiveAdditive = additive || Boolean(pendingInputPickMultiRef?.current || isMultiTargetPickCommand(pendingInputPickIdRef?.current));
+    if (!effectiveAdditive) { setDirectSel([]); setInstanceSel([]); }
     if (measure) {
       if (!hit.face && !hit.edge && !hit.vertex) return;
       const p: MeasurePick = hit.vertex ? { body: hit.vertex.body, vertex: hit.vertex.at } : hit.edge ? { body: hit.edge.body, edge: hit.edge.edge } : { body: hit.face!.body, face: hit.face!.face };
@@ -309,11 +307,11 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
       addMeasurement(target, source);
       return;
     }
-    // A corner: picked on its own (Shift adds or takes back another).
-    if (hit.vertex) { const v = hit.vertex; if (nativeVertexReady) bindNativeVertexPick(v, doc); setPick(null); setSelection(prev => { const list = prev.vertices ?? [], same = (a: typeof v) => a.body === v.body && a.at.every((x, k) => Math.abs(x - v.at[k]) < 1e-9); return { ...emptySel, vertices: additive ? (list.some(same) ? list.filter(a => !same(a)) : [...list, v]) : [v] }; }); return; }
+    // A corner: picked on its own (Shift or armed multi-target pick adds/toggles another, #1169).
+    if (hit.vertex) { const v = hit.vertex; if (nativeVertexReady) bindNativeVertexPick(v, doc); setPick(null); setSelection(prev => { const list = prev.vertices ?? [], same = (a: typeof v) => a.body === v.body && a.at.every((x, k) => Math.abs(x - v.at[k]) < 1e-9); return { ...emptySel, vertices: effectiveAdditive ? (list.some(same) ? list.filter(a => !same(a)) : [...list, v]) : [v] }; }); return; }
     if (!sectionRef.current && hit.face && (nativePlanePickState.current.midpointReady || nativePlanePickState.current.insetReady)) bindMidpointPick(hit.face, doc, viewBodiesRef.current[hit.face.body]);
-    setSelection(prev => applyModelPickSelection(prev, hit, additive, pickFilterRef.current));
-  }, [meshCirclePick, activeStore, measure, measureNativeReady, measureInstances, assembly, doc, modelUnavailable, nativeVertexReady, nativePlanePickState, viewBodiesRef, sectionPickRef, sectionVertexPick, scene.bodies, scene.rendering, onFilletPick, onReferenceFacePick, onRevolveAxisPick, onTransformFacePick, onPickSketchPlaneFace, retargetSweep]);
+    setSelection(prev => applyModelPickSelection(prev, hit, effectiveAdditive, pickFilterRef.current));
+  }, [meshCirclePick, activeStore, pendingInputPickIdRef, pendingInputPickMultiRef, measure, measureNativeReady, measureInstances, assembly, doc, modelUnavailable, nativeVertexReady, nativePlanePickState, viewBodiesRef, sectionPickRef, sectionVertexPick, scene.bodies, scene.rendering, onFilletPick, onReferenceFacePick, onRevolveAxisPick, onTransformFacePick, onPickSketchPlaneFace, retargetSweep]);
 
   // The viewport, Browser and History use the same action for a finished sketch.
   const onPickProfile = useCallback((id: number | null, additive: boolean, region?: number) => {
@@ -358,7 +356,12 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
       if (modelUnavailable || scene.active || scene.section) return;
       setDirectSel([]);
       setInstanceSel([]);
-      setSelection({ faces: [], edges: [], bodies: [body] });
+      const multiBodyPick = Boolean(pendingInputPickMultiRef?.current || isMultiTargetPickCommand(pendingInputPickIdRef?.current));
+      setSelection(prev => {
+        if (!multiBodyPick) return { faces: [], edges: [], bodies: [body] };
+        const list = selectedBodies(prev);
+        return { faces: [], edges: [], bodies: list.includes(body) ? list.filter(x => x !== body) : [...list, body] };
+      });
     },
     onDoubleClickFace(face) {
       if (meshCirclePick?.current?.({})) return;

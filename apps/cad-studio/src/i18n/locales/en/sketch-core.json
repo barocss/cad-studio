@@ -212,6 +212,7 @@
   "sketchPrecision.radius": "R",
   "sketchPrecision.sweep": "Arc",
   "sketchPrecision.hintTabEnterEsc": "Tab switch field · Enter lock & commit · Esc unlock · Alt free",
+  "sketchPrecision.hintTypeValue": "Type value · Tab switch · Enter commit",
   "sketch.ergo.nudgedTitle": "Nudged {delta}",
   "sketch.ergo.nudgedShapeDesc": "{count} shape(s) · Shift: 10 mm · Alt: 0.1 mm · ⌘Z undoes",
   "sketch.ergo.nudgedVertexDesc": "{count} vertex(es) · Shift: 10 mm · Alt: 0.1 mm · ⌘Z undoes",

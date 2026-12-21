@@ -696,9 +696,11 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
       }
       if (!event.isComposing && (event.code === 'Escape' || event.key === 'Escape')) {
         if (event.target instanceof Element && event.target.closest('.model-dim-editor')) return;
+        if (typeof document !== 'undefined' && document.querySelector('[data-sketch-precision-hud="true"][data-sketch-precision-active="true"]')) return;
         if (!event.repeat) dismissed = current.current.dialog.dismissInspection();
         if (!dismissed) return;
       } else if (event.key === 'Enter') {
+        if (typeof document !== 'undefined' && document.querySelector('[data-sketch-precision-hud="true"][data-sketch-precision-active="true"]')) return;
         if (!event.repeat) {
           sketchAction = event.target instanceof Element && event.target.hasAttribute('data-sketch-action');
           return;
