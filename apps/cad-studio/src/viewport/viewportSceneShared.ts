@@ -159,7 +159,7 @@ export const PROPOSAL_CHIP_STEP = 22;
  * `stack`: 0 the lower, 1 the one above it.
  */
 export function proposalChips(view: ProposalOverlay): { side: 'added' | 'removed'; at: Vec3; stack: number; text: string }[] {
-  const shown = (['added', 'removed'] as const).filter(side => !!view[side]?.mesh.indices.length);
+  const shown = (['added', 'removed'] as const).filter(side => !!view[side]?.mesh.indices.length && view[side]!.volume > 0);
   if (!shown.length) return [];
   const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (const side of shown) growBounds(lo, hi, view[side]!.mesh.bounds);

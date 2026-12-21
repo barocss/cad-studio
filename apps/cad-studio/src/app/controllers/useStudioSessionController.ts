@@ -56,7 +56,7 @@ import { placeReference, readReferences } from '@barocss/cad-model/chat/referenc
 import type { DrawingSettings } from '@barocss/cad-model/drawing';
 import { blobStats, evictBlobs, saveRecoveryBlobs } from '@barocss/cad-model/doc';
 import { directNow, loadDirect } from '@barocss/cad-model/engine/directModule';
-import { emptyDoc, isFeaturePatternTargetKind, prefixDoc, withNode, type DrivenDimensionSpec, type InspectionView, type PartInstance, type RenderCamera, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, isFeaturePatternTargetKind, prefixDoc, withNode, type DrivenDimensionSpec, type InspectionView, type ModelNode, type PartInstance, type RenderCamera, type StudioDoc } from '@barocss/cad-model/doc';
 import { withSectionViews, type SectionView } from '@barocss/cad-model/doc';
 import { withInspectionViews } from '@barocss/cad-model/engine';
 import { withParameters, type ParameterReader, type ParameterUsageReport } from '@barocss/cad-model/engine';
@@ -95,7 +95,7 @@ import {
   upsertChatAttachments,
   type ChatContextAttachment,
 } from '../../chat/viewportHandoff';
-import { EngineClient } from '../../engine/client';
+import { EngineClient, type ProposalOverlay } from '../../engine/client';
 import { Lanes } from '../../engine/lanes';
 import { useModelExports } from '../../files/useModelExports';
 import { useStudioDocumentFiles } from '../../files/useStudioDocumentFiles';
@@ -394,6 +394,8 @@ export function useStudioSessionController() {
   const { sketch, previewBodies, bodyDrag, cutDraft, restart, historyMenu, objectSnapKinds, notice } = cmdState;
   const [projectedCurves, setProjectedCurves] = useState<ProjectedCurveResult[]>([]);
   const [previewProjectedCurves, setPreviewProjectedCurves] = useState<ProjectedCurveResult[] | null>(null);
+  const [previewNodes, setPreviewNodes] = useState<readonly ModelNode[] | null>(null);
+  const [dragOverlay, setDragOverlay] = useState<ProposalOverlay | null>(null);
   const { chatRunning, chatOutbox, reopenedTaskRun, decidedTaskRun } = aiState;
 
   const {
@@ -1163,7 +1165,7 @@ export function useStudioSessionController() {
   const commandPreview = useCommandPreview({
     command: { activeStore, bearingRootCurrent },
     worker: { engine, nextRevision: () => revision.current++, currentBearingDoc: () => bearingEditScope.current.doc, wholeMs: () => lastEvalMs.current },
-    result: { setPreviewBodies, setPreviewInstances, setPreviewProjectedCurves, previewFor },
+    result: { setPreviewBodies, setPreviewNodes, setDragOverlay, setPreviewInstances, setPreviewProjectedCurves, previewFor },
   });
   const { handleDrag, lastTyped } = commandPreview;
   const activeJoinView = active?.independentExtrude ? joinView : undefined;
@@ -3303,7 +3305,7 @@ export function useStudioSessionController() {
 
   const effectiveCompareOverlay = compareOverlay ?? (ghost ? null : editChangeDiff.overlay);
   const appearance = useModelAppearance({
-    model: { doc, evaluated, bodies }, preview: { active, previewBodies: shownPreviewBodies, routePreviewBodies, ghost, proposalOverlay, compareOverlay: effectiveCompareOverlay },
+    model: { doc, evaluated, bodies }, preview: { active, previewBodies: shownPreviewBodies, previewNodes, routePreviewBodies, ghost, proposalOverlay, compareOverlay: effectiveCompareOverlay },
     display: { inspectionVisibleKeys: inspection.visibleKeys, bodyDrag: !!bodyDrag, section: !!section, sketch: !!sketch, sectionBodies, sectionExactShown, sectionExact, animatedAt },
   });
   const { drawnBodies, shownBodies, animatedOffsets, bodyColors, bodyMaterials, bodyLookKeys, hiddenBodies, docGhostBodies, bodyOpacities, faceColors, proposalTint, placeSkip } = appearance;
@@ -6176,7 +6178,7 @@ export function useStudioSessionController() {
     setRequirement, answerQuestions, acceptAll, refTool, addDrawingFile, addReferenceFile,
     placeRef, removeRef, confirmBrief, refMarks, refChoices, referenceLabels,
     previewReference, settleRef, showRefChoices, referencePreview, clearReferencePreview, receiveReferenceLabels,
-    proposals, ghost, proposalOverlay, proposalBusy, isStale, partEval, acceptIt, rejectIt,
+    proposals, ghost, proposalOverlay, dragOverlay, proposalBusy, isStale, partEval, acceptIt, rejectIt,
     openProposals, decidedProposals, proposalReviewRecovery,
     chatColumnShown, dockHidden, dockDocked, dockEdge, historyLeft,
     chatRunning, setChatRunning, chatOutbox, setChatOutbox, chatRowFiles,

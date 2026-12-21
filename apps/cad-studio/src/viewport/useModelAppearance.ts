@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { bodyNodeOf } from '@barocss/cad-model/doc';
@@ -19,6 +19,8 @@ export interface AppearanceModel {
 export interface AppearancePreview {
   active: Active | null;
   previewBodies: BodyResult[] | null;
+  /** Pre-built candidate nodes from `useCommandPreview` so render never re-builds commands synchronously. */
+  previewNodes?: readonly ModelNode[] | null;
   routePreviewBodies: BodyResult[] | null;
   /** Pass the original proposal object: the memo follows its identity, not just after. */
   ghost: { after: boolean } | null;
@@ -47,7 +49,7 @@ export interface ModelAppearanceOptions {
 /** Drawn-array identity, shown-body precedence and per-index viewport appearance. */
 export function useModelAppearance({ model, preview, display }: ModelAppearanceOptions) {
   const { doc, evaluated, bodies } = model;
-  const { active, previewBodies, routePreviewBodies, ghost, proposalOverlay, compareOverlay } = preview;
+  const { previewBodies, previewNodes: suppliedPreviewNodes, routePreviewBodies, ghost, proposalOverlay, compareOverlay } = preview;
   const { bodyDrag, section, sketch, sectionBodies, sectionExactShown, sectionExact, animatedAt } = display;
   // (O18: the viewport keeps the bodies it has while only their masses come — the same meshes, the same array — so a mass
   // patch is no change of what is drawn: WebGPU rebuilt the part on a new array and left the copies sharing its shapes out.)
@@ -65,13 +67,15 @@ export function useModelAppearance({ model, preview, display }: ModelAppearanceO
   }, [animatedAt, shownBodies, sectionBodies, sectionExactShown, sectionExact]);
   // Bodies' own colours and hidden ones (StudioDoc.bodies), by index of what is shown.
   // (A command's preview: the bodies it adds — first made by one of its new features, not built on a body
-  // the part has — tinted, so what is new reads at a glance.)
-  const previewNodes = useMemo(() => { if (!active?.cmd.build || !previewBodies) return null; try { return active.cmd.build(active.ctx, active.values).nodes; } catch { return null; } }, [active, previewBodies]);
+  // the part has — tinted, so what is new reads at a glance. Reuse the candidate nodes built by
+  // `useCommandPreview` instead of rebuilding the command synchronously during React render.)
+  const previewNodes = previewBodies ? (suppliedPreviewNodes ?? null) : null;
   const bodyColors = useMemo(() => {
     // (A proposal's ghost: the bodies it adds or changes — not tinted while the engine draws its two-colour overlay, G12.)
     const overlaid = !!ghost && proposalOverlay?.method === 'boolean';
     const had = ghost ? new Set(bodies.map(b => `${b.key}:${meshSig(b.mesh)}`)) : null;
-    const fresh = (b: BodyResult) => { if (had) return !had.has(`${b.key}:${meshSig(b.mesh)}`); const at = previewNodes && bodyNodeOf(previewNodes, b.key); return !!previewNodes && !!at && rootOf(previewNodes, at.node) >= evaluated.nodes.length; };
+    const previewNodeList = previewNodes as ModelNode[] | null;
+    const fresh = (b: BodyResult) => { if (had) return !had.has(`${b.key}:${meshSig(b.mesh)}`); const at = previewNodeList && bodyNodeOf(previewNodeList, b.key); return !!previewNodeList && !!at && rootOf(previewNodeList, at.node) >= evaluated.nodes.length; };
     return new Map(shownBodies.flatMap((b, i) => { const c = shownBodies === routePreviewBodies ? PREVIEW_TINT : lookOf(doc, b).color ?? (shownBodies === previewBodies && fresh(b) && !overlaid ? PREVIEW_TINT : undefined); return c ? [[i, rgbOf(c)] as [number, [number, number, number]]] : []; }));
   }, [shownBodies, doc, previewBodies, routePreviewBodies, previewNodes, evaluated.nodes.length, ghost, bodies, proposalOverlay]);
   const bodyMaterials = useMemo(() => new Map(

@@ -1,8 +1,13 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { dropStaleMade, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
+import type { WorkerOperationOptions } from '../engine/client';
 import { failedFeatureText, type FeatureFailure } from './failedFeature';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+
+function isPreviewAbortError(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'CadOperationAbortError' || error.name === 'AbortError');
+}
 
 export const NODE_EDITOR_PREVIEW_DEBOUNCE_MS = 80;
 
@@ -49,9 +54,10 @@ export function shouldEvaluateNodeEditorPreview(state: {
  */
 export function useNodeEditorHistoryPreview(
   { doc, index, enabled, workerSession }: Scope,
-  evaluate: (candidate: StudioDoc) => Promise<EvalResult>,
+  evaluate: (candidate: StudioDoc, options?: WorkerOperationOptions) => Promise<EvalResult>,
 ) {
   const scope = useRef({ doc, index, enabled, workerSession });
+  const abortRef = useRef<AbortController | null>(null);
   if (
     scope.current.doc !== doc ||
     scope.current.index !== index ||
@@ -61,6 +67,11 @@ export function useNodeEditorHistoryPreview(
     scope.current = { doc, index, enabled, workerSession };
   }
   const [state, setState] = useState<{ scope: Scope; result: NodeEditorHistoryPreviewResult } | null>(null);
+
+  useEffect(() => () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }, []);
 
   const read = useCallback(
     (nodes: ModelNode[]) => {
@@ -77,17 +88,25 @@ export function useNodeEditorHistoryPreview(
         return;
       }
       let current = true;
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
+      }
       setState({ scope: owner, result: { kind: 'pending' } });
       const timer = window.setTimeout(() => {
         const candidate = buildNodeEditorPreviewDoc(doc, nodes);
+        const controller = new AbortController();
+        abortRef.current?.abort();
+        abortRef.current = controller;
         const refuse = (error: FeatureFailure) => {
-          if (current && scope.current === owner) {
+          if (current && !controller.signal.aborted && scope.current === owner) {
             setState({ scope: owner, result: { kind: 'error', error } });
           }
         };
-        void evaluate(candidate).then(
+        void evaluate(candidate, { signal: controller.signal }).then(
           reply => {
-            if (!current || scope.current !== owner) return;
+            if (abortRef.current === controller) abortRef.current = null;
+            if (!current || controller.signal.aborted || scope.current !== owner) return;
             if (reply.ok) {
               setState({ scope: owner, result: { kind: 'ready', bodies: reply.bodies } });
             } else {
@@ -95,7 +114,9 @@ export function useNodeEditorHistoryPreview(
               refuse({ ...reply.error, failedFeature });
             }
           },
-          () => {
+          error => {
+            if (abortRef.current === controller) abortRef.current = null;
+            if (!current || controller.signal.aborted || isPreviewAbortError(error) || scope.current !== owner) return;
             const locale = loadStudioLocale();
             refuse({
               title: studioT(locale, 'alignPreview.failedTitle'),
@@ -109,6 +130,10 @@ export function useNodeEditorHistoryPreview(
       return () => {
         current = false;
         window.clearTimeout(timer);
+        if (abortRef.current) {
+          abortRef.current.abort();
+          abortRef.current = null;
+        }
         setState(previous => (previous?.scope === owner ? null : previous));
       };
     },

@@ -1,7 +1,7 @@
 import { useCallback, type RefObject } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type { EngineClient } from '../engine/client';
+import type { EngineClient, WorkerOperationOptions } from '../engine/client';
 import { useAlignHistoryPreview } from './useAlignHistoryPreview';
 import { useNodeEditorHistoryPreview } from './useNodeEditorHistoryPreview';
 import { useOppositeFlangeRadiusPreview } from './useOppositeFlangeRadiusPreview';
@@ -23,7 +23,10 @@ export function useStudioHistoryPreviews({ model, worker: { engine, revision }, 
   const { doc, evaluated, index, workerSession } = model;
   const { doc: currentDoc, evaluated: currentEvaluated, workerSession: currentWorker, open, marker, variant } = live;
   const nextRevision = useCallback(() => revision.current++, [revision]);
-  const evaluateAlign = useCallback((candidate: StudioDoc) => engine.preview(candidate, nextRevision()), [engine, nextRevision]);
+  const evaluateAlign = useCallback(
+    (candidate: StudioDoc, options?: WorkerOperationOptions) => engine.preview(candidate, nextRevision(), undefined, undefined, options),
+    [engine, nextRevision],
+  );
   const readFlangeRefs = useCallback((source: StudioDoc, rev: number) => engine.part(source, rev, 'refs'), [engine]);
   const checkFlange = useCallback((source: StudioDoc, rev: number) => engine.part(source, rev, 'check'), [engine]);
   const ownsFlangePreview = useCallback((owner: HistoryPreviewOwner) =>

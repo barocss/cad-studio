@@ -26,6 +26,7 @@ import { CamOverlayGeometry } from './camOverlayGeometry';
 import { OverlayGL } from './overlayGL';
 import type { OverlayDrawing } from './overlayDrawing';
 import type { DirectDisplay } from '@barocss/cad-model/engine';
+import { meshSignature, sameMesh, type MeshSignature } from './meshSignature';
 import type { ViewportRecoveryNotice } from './viewportRecovery';
 import {
   CONTACT_COLOR,
@@ -296,6 +297,7 @@ interface GpuBody {
   lineVao: WebGLVertexArrayObject; segments: number; lineState: WebGLBuffer; lineStateData: Float32Array;
   pointVao?: WebGLVertexArrayObject; pointCount?: number;
   buffers: WebGLBuffer[]; result: BodyResult; geometry: BodyGeometry;
+  sig: MeshSignature;
 }
 /** A mesh or a set of segments drawn in one colour (G16: direct curves and surfaces, a proposal's diff). */
 interface Plain { vao: WebGLVertexArrayObject; count: number; buffers: WebGLBuffer[] }
@@ -622,7 +624,7 @@ export class Renderer implements ViewRenderer {
     return { mesh: m, pos, nor, face, idx, segs, buffers: [pos, nor, face, idx, segs], vertices: m.positions.length / 3, count: m.indices.length, segments: m.edgeLines.length / 6, users: 0 };
   }
 
-  private uploadBody(result: BodyResult, geometry = this.bodyGeometry(result)): GpuBody {
+  private uploadBody(result: BodyResult, geometry = this.bodyGeometry(result), sig = meshSignature(result)): GpuBody {
     const gl = this.gl, g = geometry; g.users++;
     const vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
     const stateData = new Float32Array(g.vertices), state = this.buffer(stateData, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW);
@@ -650,7 +652,7 @@ export class Renderer implements ViewRenderer {
       vao, count: g.count, state, stateData,
       lineVao, segments: g.segments, lineState, lineStateData,
       ...(pointVao ? { pointVao, pointCount } : {}),
-      buffers, result, geometry: g,
+      buffers, result, geometry: g, sig,
     };
   }
 
@@ -689,10 +691,31 @@ export class Renderer implements ViewRenderer {
 
   setBodies(results: BodyResult[]) {
     this.retainedBodies = results;
+    if (this.isLost()) { this.serial++; return; }
+    // Keep existing GL buffers when the body meshes are unchanged so preview updates do not thrash VRAM.
+    if (results.length === this.bodies.length && results.every((r, i) => sameMesh(this.bodies[i].sig, r))) {
+      this.bodies.forEach((b, i) => { b.result = results[i]; });
+      return;
+    }
     this.serial++;
-    if (this.isLost()) return;
-    for (const b of this.bodies) this.freeBody(b);
-    this.bodies = results.map(result => this.uploadBody(result));
+    const pool = new Map<string, GpuBody[]>();
+    for (const b of this.bodies) {
+      const bucket = pool.get(b.sig.key);
+      if (bucket) bucket.push(b); else pool.set(b.sig.key, [b]);
+    }
+    this.bodies = results.map(result => {
+      const candidates = pool.get(result.key);
+      const at = candidates?.findIndex(b => sameMesh(b.sig, result)) ?? -1;
+      const old = at >= 0 ? candidates!.splice(at, 1)[0] : undefined;
+      if (old) {
+        old.result = result;
+        return old;
+      }
+      return this.uploadBody(result, undefined, meshSignature(result));
+    });
+    for (const list of pool.values()) {
+      for (const b of list) this.freeBody(b);
+    }
   }
 
   /** Original world-placed packets, with immutable geometry shared only after a full moved-copy check. */
