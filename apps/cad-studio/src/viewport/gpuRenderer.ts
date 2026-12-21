@@ -116,6 +116,7 @@ import {
   type ViewState,
 } from './viewportSceneShared';
 import { isValidSectionClip } from './sectionView';
+import { extractMeshWireframeLines, isFacetedDisplayBody } from './meshWireframeGeometry';
 import { bodyLooksOf, faceColorsOfMesh, type InstanceRenderLook } from './instanceLook';
 import type { ScalarMap } from './scalarMaps';
 import type { ProposalOverlay } from '../engine/client';
@@ -169,6 +170,7 @@ const EMPTY_NUMBER_SET: ReadonlySet<number> = new Set();
 interface Shape { key: string; ref: DisplayMesh; inverse: Float64Array; surface: Geometry; edges: Geometry | null; owners: number; colorKey: string | null }
 interface Body {
   result: BodyResult; surface: Mesh; edges: Mesh | null; points?: Mesh | null; highlights: Mesh[]; geometries: Geometry[];
+  meshWireLine?: Mesh | null; meshOpenBoundaryLine?: Mesh | null; meshWireBuilt?: boolean;
   sig: MeshSignature; state: BodyStateSnapshot | '' | null; tile?: number; runs: FaceRuns; painted: Painted | null;
   analysisSurface?: Mesh | null; surfaceVisible?: boolean; surfacePickable?: boolean;
   hoverHighlight?: Mesh | null; pickedHighlight?: Mesh | null;
@@ -356,6 +358,7 @@ export class GpuRenderer implements ViewRenderer {
   }
 
   setTheme(name: ThemeName): void {
+    this.themeName = name;
     this.theme = GPU_THEMES[name];
     this.applyLook();
     if (this.view) {
@@ -422,7 +425,7 @@ export class GpuRenderer implements ViewRenderer {
       b.surface.remove();
       b.points?.remove();
       if (b.analysisSurface) { this.mapShown.delete(b.analysisSurface); b.analysisSurface.remove(); b.analysisSurface.geometry.dispose(); b.analysisSurface = null; }
-      b.edges?.remove(); this.dropHighlights(b); b.geometries.forEach(g => g.dispose());
+      b.edges?.remove(); b.meshWireLine?.remove(); b.meshOpenBoundaryLine?.remove(); this.dropHighlights(b); b.geometries.forEach(g => g.dispose());
     }
     this.placeGround();
     this.applyClip();
@@ -771,6 +774,8 @@ export class GpuRenderer implements ViewRenderer {
       b.surface.clipped = bodies; cut.add(b.surface);
       if (b.analysisSurface) { b.analysisSurface.clipped = bodies; cut.add(b.analysisSurface); }
       if (b.edges) { b.edges.clipped = bodies; cut.add(b.edges); }
+      if (b.meshWireLine) { b.meshWireLine.clipped = bodies; cut.add(b.meshWireLine); }
+      if (b.meshOpenBoundaryLine) { b.meshOpenBoundaryLine.clipped = bodies; cut.add(b.meshOpenBoundaryLine); }
       if (b.points) { b.points.clipped = bodies; cut.add(b.points); }
       for (let i = 0; i < b.highlights.length; i++) { const h = b.highlights[i]; h.clipped = bodies; cut.add(h); }
     }
@@ -840,7 +845,50 @@ export class GpuRenderer implements ViewRenderer {
       geometries.push(g);
       edges = this.viewer.add(g, { material: { color: this.theme.edge, unlit: true, lineWidth: 1.2 }, castShadow: false, visible: this.settings ? this.settings.environment.edges : true });
     }
-    return { result, surface, edges, points, highlights: [], geometries, sig, state: '', runs: faceRuns(m.faceOfVertex), painted: null };
+    const body: Body = { result, surface, edges, points, highlights: [], geometries, sig, state: '', runs: faceRuns(m.faceOfVertex), painted: null };
+    if (isFacetedDisplayBody(result)) this.ensureMeshWireframeLines(body);
+    return body;
+  }
+
+  private themeName: ThemeName = 'dark';
+
+  private ensureMeshWireframeLines(b: Body): void {
+    if (b.meshWireBuilt) return;
+    b.meshWireBuilt = true;
+    const m = b.result.mesh;
+    if (!m.positions.length || !m.indices.length) return;
+    const wire = extractMeshWireframeLines(m.positions, m.indices);
+    const wireColor: Vec3 = this.themeName === 'dark' ? [0.37, 0.92, 0.83] : [0.22, 0.45, 0.78];
+    if (wire.triangleEdges.length >= 6) {
+      const g = this.viewer.createGeometry({ positions: wire.triangleEdges, topology: 'lines' });
+      b.geometries.push(g);
+      const line = this.viewer.add(g, {
+        name: `mesh-wire:${b.result.key}`,
+        pickable: false,
+        castShadow: false,
+        receiveShadow: false,
+        bounded: false,
+        clipped: !!this.clip?.bodies,
+        material: { color: wireColor, unlit: true, lineWidth: 1.0, opacity: 0.58, lineOver: false },
+      });
+      line.pickTransparent = true;
+      b.meshWireLine = line;
+    }
+    if (wire.openBoundaryEdges.length >= 6) {
+      const g = this.viewer.createGeometry({ positions: wire.openBoundaryEdges, topology: 'lines' });
+      b.geometries.push(g);
+      const rim = this.viewer.add(g, {
+        name: `mesh-open-rim:${b.result.key}`,
+        pickable: false,
+        castShadow: false,
+        receiveShadow: false,
+        bounded: false,
+        clipped: !!this.clip?.bodies,
+        material: { color: [0.96, 0.62, 0.04], unlit: true, lineWidth: 2.2, opacity: 0.95, lineOver: false },
+      });
+      rim.pickTransparent = true;
+      b.meshOpenBoundaryLine = rim;
+    }
   }
 
   private gpuExtrasScheduled = false;
@@ -909,8 +957,10 @@ export class GpuRenderer implements ViewRenderer {
       const peeking = peek?.kind === 'body' && peek.bodyIndex === bi;
       const bodyPick: 0 | 1 | 2 = view.selectedBodies.includes(bi) ? 2 : view.hoverBody === bi ? 1 : 0;
       const offset = t ? undefined : view.offsets.get(bi);
-      if (typeof b.state === 'object' && b.state !== null && sameBodyState(b.state, mode, faceState, edgeState, bodyColor, faces, ghost, isolated, hidden, bodyPick, contactBase, t, offset, customOpacity ?? 1, isolationMode, peeking)) return;
-      b.state = captureBodyState(mode, faceState, edgeState, bodyColor, faces, ghost, isolated, hidden, bodyPick, contactBase, t, offset, customOpacity ?? 1, isolationMode, peeking);
+      const isMeshBody = isFacetedDisplayBody(b.result, view.meshBodyKeys);
+      const showMeshWire = view.showMeshWireframe !== false;
+      if (typeof b.state === 'object' && b.state !== null && sameBodyState(b.state, mode, faceState, edgeState, bodyColor, faces, ghost, isolated, hidden, bodyPick, contactBase, t, offset, customOpacity ?? 1, isolationMode, peeking, showMeshWire, isMeshBody)) return;
+      b.state = captureBodyState(mode, faceState, edgeState, bodyColor, faces, ghost, isolated, hidden, bodyPick, contactBase, t, offset, customOpacity ?? 1, isolationMode, peeking, showMeshWire, isMeshBody);
       anyBodyChanged = true;
       this.paint(b, faceState, hlrFill ? this.theme.lineModeFill : bodyColor, hlrFill ? undefined : faces, hlrFill ? 0 : (b.edges ? bodyState : 0));
       // (Its cap as the CPU's section painted its cut face: selected, the body's own colour or the base mixed with the accent; G2b.)
@@ -993,6 +1043,34 @@ export class GpuRenderer implements ViewRenderer {
       const edgeStyle = { lineOver: mode === 'wireframe' || peeking || wireContext, lineDash: null, lineHidden: mode === 'hidden-lines-dashed' ? HIDDEN_LINE_SHARE : 0, lineHiddenDash: mode === 'hidden-lines-dashed' ? HIDDEN_DASH : null };
       const baseEdgeColor = edgeColorForDisplayMode(this.theme, mode, wireContext);
       if (b.edges) { b.edges.material = { color: peeking || connBase ? ACCENT : bodyState === 2 ? this.theme.selection : bodyState === 1 ? this.theme.selectionHover : baseEdgeColor, lineWidth: peeking ? SELECTION_EDGE_WIDTH : bodyState === 2 ? SELECTION_EDGE_WIDTH : connBase ? 2.6 : bodyState === 1 ? 2.2 : lineOnly ? 1.45 : 1.2, opacity: peeking ? EDGE_OPACITY : bodyEdgeOpacity(ghost, isolated, isolationMode), ...edgeStyle }; b.edges.pickable = pickable; b.edges.visible = peeking || (!hidden && !hideContext && (wireContext || bodyState > 0 || connBase || (this.settings ? this.settings.environment.edges : true))); }
+      if (isMeshBody) {
+        this.ensureMeshWireframeLines(b);
+        const meshWireVisible = (showMeshWire || mode === 'wireframe') && !hidden && !hideContext && !this.settings;
+        const wireColor: Vec3 = this.themeName === 'dark' ? [0.37, 0.92, 0.83] : [0.22, 0.45, 0.78];
+        if (b.meshWireLine) {
+          b.meshWireLine.transform = moved;
+          b.meshWireLine.visible = meshWireVisible;
+          b.meshWireLine.material = {
+            color: wireColor,
+            opacity: mode === 'wireframe' ? 0.85 : (ghost || fadeContext ? 0.28 : 0.58),
+            lineWidth: 1.0,
+            lineOver: mode === 'wireframe' || peeking || wireContext,
+          };
+        }
+        if (b.meshOpenBoundaryLine) {
+          b.meshOpenBoundaryLine.transform = moved;
+          b.meshOpenBoundaryLine.visible = meshWireVisible;
+          b.meshOpenBoundaryLine.material = {
+            color: [0.96, 0.62, 0.04],
+            opacity: ghost || fadeContext ? 0.5 : 0.95,
+            lineWidth: 2.2,
+            lineOver: false,
+          };
+        }
+      } else {
+        if (b.meshWireLine) b.meshWireLine.visible = false;
+        if (b.meshOpenBoundaryLine) b.meshOpenBoundaryLine.visible = false;
+      }
       for (let i = 0; i < b.highlights.length; i++) { const highlight = b.highlights[i]; highlight.material = edgeStyle; highlight.visible = !hidden && !isolated; }
     });
     const nextIsolation = view.isolatedInstances?.length ? view.isolatedInstances : null;

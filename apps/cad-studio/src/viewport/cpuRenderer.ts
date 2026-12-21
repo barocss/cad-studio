@@ -29,6 +29,7 @@ import {
   computeHiddenEdgeDepthTolerance,
   type ScreenClipBounds,
 } from './cpuHiddenEdgeSubdivision';
+import { extractMeshWireframeLines, isFacetedDisplayBody, type MeshWireframeData } from './meshWireframeGeometry';
 import {
   displayModeStatus, isBodyIsolatedOut, isCpuDisplayModeSupported, lineDisplayMode, viewportPixelRatio,
   type DisplayMode, type DisplayModeStatus, type EdgeRef, type FaceRef, type InstanceItem,
@@ -180,7 +181,9 @@ export class CpuRenderer implements ViewRenderer {
     this.ctx = ctx;
   }
 
-  setTheme(name: ThemeName): void { this.theme = PALETTE[name]; }
+  private themeName: ThemeName = 'dark';
+  private meshWireCache = new WeakMap<Float32Array | Float64Array, MeshWireframeData>();
+  setTheme(name: ThemeName): void { this.themeName = name; this.theme = PALETTE[name]; }
   setBodies(results: BodyResult[]): void { this.bodies = results; }
   setState(view: ViewState): void { this.view = view; }
   trackFrameCost(_on: boolean): void { /* CPU backend does not count GPU frame cost. */ }
@@ -871,6 +874,31 @@ export class CpuRenderer implements ViewRenderer {
         if (isSelected) this.strokeSegment(ctx, a, b, this.theme.selection, 1, undefined, 2.5, false, clipBounds);
         else if (isHover) this.strokeSegment(ctx, a, b, this.theme.selectionHover, 1, undefined, 2, false, clipBounds);
         else this.strokeSegment(ctx, a, b, lineOnly ? this.theme.lineModeEdge : this.theme.edge, lineOnly ? 0.95 : isXRay ? 0.65 : 0.75, edgeDepthTest, 1, isHiddenDashed, clipBounds);
+      }
+      if (isFacetedDisplayBody(d.body, view.meshBodyKeys) && (view.showMeshWireframe !== false || isWireframe)) {
+        let wire = this.meshWireCache.get(mesh.positions);
+        if (!wire) {
+          wire = extractMeshWireframeLines(mesh.positions, mesh.indices);
+          this.meshWireCache.set(mesh.positions, wire);
+        }
+        const wireColor: RGB = this.themeName === 'dark' ? [0.37, 0.92, 0.83] : [0.22, 0.45, 0.78];
+        const wireAlpha = isWireframe ? 0.85 : 0.55;
+        const triEdges = wire.triangleEdges;
+        for (let s = 0; s + 5 < triEdges.length; s += 6) {
+          const p0 = this.place([triEdges[s], triEdges[s + 1], triEdges[s + 2]], d, view);
+          const p1 = this.place([triEdges[s + 3], triEdges[s + 4], triEdges[s + 5]], d, view);
+          const seg = projectSegmentCss(p0, p1);
+          if (!seg) continue;
+          this.strokeSegment(ctx, seg[0], seg[1], wireColor, wireAlpha, edgeDepthTest, 0.85, false, clipBounds);
+        }
+        const openEdges = wire.openBoundaryEdges;
+        for (let s = 0; s + 5 < openEdges.length; s += 6) {
+          const p0 = this.place([openEdges[s], openEdges[s + 1], openEdges[s + 2]], d, view);
+          const p1 = this.place([openEdges[s + 3], openEdges[s + 4], openEdges[s + 5]], d, view);
+          const seg = projectSegmentCss(p0, p1);
+          if (!seg) continue;
+          this.strokeSegment(ctx, seg[0], seg[1], [0.96, 0.62, 0.04], 0.95, edgeDepthTest, 2.0, false, clipBounds);
+        }
       }
     }
   }

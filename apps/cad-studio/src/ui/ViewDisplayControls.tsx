@@ -164,6 +164,8 @@ export interface ViewDisplayState {
   setIsolationContextMode?: StateSetter<'hide' | 'ghost' | 'wireframe'>;
   peekHiddenActive?: boolean;
   onTogglePeekHidden?(): void;
+  showMeshWireframe?: boolean;
+  setShowMeshWireframe?: StateSetter<boolean>;
 }
 
 export interface ViewCameraControls {
@@ -259,7 +261,8 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
   const frameAllTitle = t('viewport.frameAllTip').replace(/\([^)]+\)\s*$/, `(${fitShortcutLabel})`);
   const { displayOpen, setDisplayOpen, displayMode, setDisplayMode, effectiveDisplayMode, displayScopeReason,
     displayModeReason, onlyAnalysisOverlayBlocked, onClearAnalysisOverlay, displayModeNotice, clearDisplayModeFailure, isolatedInstances, setIsolatedInstances, isolationReason, isolationSelection,
-    isolatedBodyKeys, setIsolatedBodyKeys, isolationBodySelection, isolationContextMode = 'ghost', setIsolationContextMode, peekHiddenActive, onTogglePeekHidden } = display;
+    isolatedBodyKeys, setIsolatedBodyKeys, isolationBodySelection, isolationContextMode = 'ghost', setIsolationContextMode, peekHiddenActive, onTogglePeekHidden,
+    showMeshWireframe = true, setShowMeshWireframe } = display;
   const canAutoClearOverlay = Boolean(onlyAnalysisOverlayBlocked && onClearAnalysisOverlay);
   const shadingControlsDisabled = Boolean(displayScopeReason) && !canAutoClearOverlay;
   const selectDisplayMode = (
@@ -585,6 +588,21 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                       <Button size="sm" variant={peekHiddenActive ? 'default' : 'outline'} aria-label={t('viewport.display.peekHiddenAria')} aria-pressed={!!peekHiddenActive}
                         className={`display-action-btn${peekHiddenActive ? ' on' : ''}`} title={t('viewport.display.peekHiddenAria')}
                         onClick={onTogglePeekHidden}>{t('viewport.display.peekHidden')}</Button>
+                    )}
+                    {setShowMeshWireframe && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={showMeshWireframe ? 'default' : 'outline'}
+                        aria-label={t('mesh.overlay.displayToggle')}
+                        aria-pressed={showMeshWireframe}
+                        data-display-mesh-wireframe="true"
+                        className={`display-action-btn${showMeshWireframe ? ' on' : ''}`}
+                        title={t('mesh.overlay.displayToggleTip')}
+                        onClick={() => setShowMeshWireframe(prev => !prev)}
+                      >
+                        {t('mesh.overlay.displayToggle')}
+                      </Button>
                     )}
                   </div>
                 </div>

@@ -95,6 +95,10 @@ export interface ViewState {
   displayMode?: DisplayMode;
   /** Scope guard from the viewport for combinations an adapter cannot observe. */
   displayModeUnsupported?: string;
+  /** Overlay triangle wireframe + open boundary rims on faceted mesh bodies (default true). */
+  showMeshWireframe?: boolean;
+  /** Deterministic set of body keys known to be faceted/imported mesh bodies. */
+  meshBodyKeys?: ReadonlySet<string>;
   hoverFace: FaceRef | null; hoverEdge: EdgeRef | null;
   selectedFaces: FaceRef[]; selectedEdges: EdgeRef[]; selectedBodies: number[];
   offsets: Map<number, Vec3>;
@@ -543,6 +547,8 @@ export interface BodyStateSnapshot {
   opacity: number;
   isolationMode: IsolationContextMode;
   peeking: boolean;
+  showMeshWireframe: boolean;
+  isMeshBody: boolean;
 }
 
 export function sameBodyState(
@@ -562,6 +568,8 @@ export function sameBodyState(
   opacity = 1,
   isolationMode: IsolationContextMode = 'ghost',
   peeking = false,
+  showMeshWireframe = true,
+  isMeshBody = false,
 ): boolean {
   if (
     prev.mode !== mode
@@ -573,6 +581,8 @@ export function sameBodyState(
     || prev.opacity !== opacity
     || prev.isolationMode !== isolationMode
     || prev.peeking !== peeking
+    || prev.showMeshWireframe !== showMeshWireframe
+    || prev.isMeshBody !== isMeshBody
   ) return false;
   if (!sameVec3OrNull(prev.bodyColor, bodyColor)) return false;
   if (!sameNumberMap(prev.faceState, faceState)) return false;
@@ -598,6 +608,8 @@ export function captureBodyState(
   opacity = 1,
   isolationMode: IsolationContextMode = 'ghost',
   peeking = false,
+  showMeshWireframe = true,
+  isMeshBody = false,
 ): BodyStateSnapshot {
   let clonedFaces: Map<number, Vec3> | null = null;
   if (faceColors && faceColors.size > 0) {
@@ -620,6 +632,8 @@ export function captureBodyState(
     opacity,
     isolationMode,
     peeking,
+    showMeshWireframe,
+    isMeshBody,
   };
 }
 

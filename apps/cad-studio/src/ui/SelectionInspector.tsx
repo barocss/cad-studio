@@ -38,8 +38,15 @@ interface SelectionInspectorProps {
   model: { doc: StudioDoc; evaluated: StudioDoc; bodies: BodyResult[]; fresh: boolean; busy: boolean; massReady: boolean };
   selection: Selection;
   materialSettings: { material: string; setMaterial: Dispatch<SetStateAction<string>> };
-  display: { showBox: boolean; setShowBox: Dispatch<SetStateAction<boolean>>; inertiaAt: 'centre' | 'origin'; setInertiaAt: Dispatch<SetStateAction<'centre' | 'origin'>> };
-  changes: { commit(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; edgesToCurves(): void; edgePipe?(): void; edgeSweep?(): void; edgeMove?(): void; edgeRuledSurface?(): void; editEdgeSourceSketch?(): void; vertexStart3DSketch?(): void; vertexHole?(): void; vertex3DLine?(): void; vertex3DPipe?(): void; vertexThreePointPlaneSketch?(): void; onStartSketch?(): void; loadBendTable(body: BodyResult, file?: File): Promise<void>; setFlatView(key: string): void; setCutListView(open: boolean): void; separate(body: BodyResult): void; printFace?: { apply(body: BodyResult, faceIndex: number): void; reset(body: BodyResult): void }; fitBounds?(bounds?: BodyResult['mesh']['bounds']): void; vertexExtrude?: { disabled: boolean; open: MouseEventHandler<HTMLButtonElement> }; matchBoxDimensions?: { width?: () => void; depth?: () => void; height?: () => void }; deleteSelection?(): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void };
+  display: {
+    showBox: boolean;
+    setShowBox: Dispatch<SetStateAction<boolean>>;
+    inertiaAt: 'centre' | 'origin';
+    setInertiaAt: Dispatch<SetStateAction<'centre' | 'origin'>>;
+    showMeshWireframe?: boolean;
+    onToggleMeshWireframe?: () => void;
+  };
+  changes: { commit(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; edgesToCurves(): void; edgePipe?(): void; edgeSweep?(): void; edgeMove?(): void; edgeRuledSurface?(): void; editEdgeSourceSketch?(): void; vertexStart3DSketch?(): void; vertexHole?(): void; vertex3DLine?(): void; vertex3DPipe?(): void; vertexThreePointPlaneSketch?(): void; onStartSketch?(): void; loadBendTable(body: BodyResult, file?: File): Promise<void>; setFlatView(key: string): void; setCutListView(open: boolean): void; separate(body: BodyResult): void; printFace?: { apply(body: BodyResult, faceIndex: number): void; reset(body: BodyResult): void }; fitBounds?(bounds?: BodyResult['mesh']['bounds']): void; vertexExtrude?: { disabled: boolean; open: MouseEventHandler<HTMLButtonElement> }; matchBoxDimensions?: { width?: () => void; depth?: () => void; height?: () => void }; deleteSelection?(): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void; onRunMeshCommand?(commandId: MeshQuickActionId): void };
   /** 3MF / print placement grouping mode; defaults to component group when omitted. */
   printObjectsMode?: 'body' | 'component';
   /** Active Studio workspace so Assemble empty/overview states show assembly actions instead of Empty Part Studio (#1021, #1022). */
@@ -61,7 +68,7 @@ interface SelectionInspectorProps {
   children: ReactNode;
 }
 import { describePrintFaceStatus, formatMassBadgeLabel } from './selectionInspectorHelpers';
-import { MeshToBrepConversionCard } from './MeshToBrepConversionCard';
+import { MeshToBrepConversionCard, type MeshQuickActionId } from './MeshToBrepConversionCard';
 import { isMeshFacetedBody } from './meshToBrepFlowModel';
 import { SelectionSingleBodyCard } from './SelectionSingleBodyCard';
 import { SelectionTopologySection } from './SelectionTopologySection';
@@ -82,7 +89,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
     ? assessDocumentPrintFacePlacement(doc, bodies, printObjectsMode ? { objects: printObjectsMode } : undefined)
     : null;
   const { material, setMaterial } = materialSettings;
-  const { showBox, setShowBox, inertiaAt, setInertiaAt } = display;
+  const { showBox, setShowBox, inertiaAt, setInertiaAt, showMeshWireframe, onToggleMeshWireframe } = display;
   const { commit, setSelection, edgesToCurves, loadBendTable, setFlatView, setCutListView, separate, fitBounds, vertexExtrude, matchBoxDimensions } = changes;
   const density = MATERIALS.find(m => m.id === material) ?? MATERIALS[0];
   const selectBodyIndex = (bodyIndex: number) => {
@@ -280,7 +287,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
               : massVal;
 
             return (
-      <SelectionSingleBodyCard key={b.key} changes={changes} t={t} locale={locale} setBodyDetailsOpen={setBodyDetailsOpen} bodyAppearanceOpen={bodyAppearanceOpen} setBodyAppearanceOpen={setBodyAppearanceOpen} setMaterialMassOpen={setMaterialMassOpen} doc={doc} material={material} setMaterial={setMaterial} showBox={showBox} setShowBox={setShowBox} inertiaAt={inertiaAt} setInertiaAt={setInertiaAt} commit={commit} setSelection={setSelection} loadBendTable={loadBendTable} setFlatView={setFlatView} setCutListView={setCutListView} separate={separate} sel1={sel1} localizeBodyNoteText={localizeBodyNoteText} b={b} bb={bb} look={look} locked={locked} area={area} mat={mat} own={own} unresolved={unresolved} massState={massState} idProv={idProv} opacityPct={opacityPct} boundsStr={boundsStr} massVal={massVal} volVal={volVal} comVal={comVal} made={made} fastenerSizes={fastenerSizes} threadInfo={threadInfo} bodyPf={bodyPf} pfStatus={pfStatus} showBodyDetails={showBodyDetails} showMaterialMass={showMaterialMass} massSummaryText={massSummaryText} />
+      <SelectionSingleBodyCard key={b.key} changes={changes} t={t} locale={locale} setBodyDetailsOpen={setBodyDetailsOpen} bodyAppearanceOpen={bodyAppearanceOpen} setBodyAppearanceOpen={setBodyAppearanceOpen} setMaterialMassOpen={setMaterialMassOpen} doc={doc} material={material} setMaterial={setMaterial} showBox={showBox} setShowBox={setShowBox} inertiaAt={inertiaAt} setInertiaAt={setInertiaAt} commit={commit} setSelection={setSelection} loadBendTable={loadBendTable} setFlatView={setFlatView} setCutListView={setCutListView} separate={separate} sel1={sel1} localizeBodyNoteText={localizeBodyNoteText} b={b} bb={bb} look={look} locked={locked} area={area} mat={mat} own={own} unresolved={unresolved} massState={massState} idProv={idProv} opacityPct={opacityPct} boundsStr={boundsStr} massVal={massVal} volVal={volVal} comVal={comVal} made={made} fastenerSizes={fastenerSizes} threadInfo={threadInfo} bodyPf={bodyPf} pfStatus={pfStatus} showBodyDetails={showBodyDetails} showMaterialMass={showMaterialMass} massSummaryText={massSummaryText} showMeshWireframe={showMeshWireframe} onToggleMeshWireframe={onToggleMeshWireframe} />
             ); })}
         </>}
         {!sel1 && !selBodies.length && bodies.length > 0 && !fresh && (
@@ -422,6 +429,9 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   commit={commit}
                   setSelection={setSelection}
                   onNotify={heroProps?.onNotify}
+                  showMeshWireframe={showMeshWireframe}
+                  onToggleMeshWireframe={onToggleMeshWireframe}
+                  onRunMeshCommand={changes.onRunMeshCommand}
                 />
               )}
               <div className="insp-row-head">
@@ -470,19 +480,21 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                             ? `${quantityText(bClassified.properties.mass, fmt(Math.round(bClassified.properties.mass * 10) / 10))} g`
                             : null;
                           return (
-                            <button
+                            <Button
                               key={b.key}
                               type="button"
+                              variant="ghost"
+                              size="sm"
                               aria-label={t('a11y.selection.selectBody', { name: bodyName(doc, b) })}
                               data-part-breakdown-body={b.key}
                               onClick={() => selectBodyIndex(bIdx)}
-                              className="flex items-center justify-between gap-2 rounded px-1.5 py-0.5 text-left text-[11.5px] text-foreground/90 transition-colors hover:bg-muted/70"
+                              className="h-auto w-full justify-between gap-2 rounded px-2 py-1 text-left text-[11.5px] font-normal text-foreground/90 hover:bg-muted/70 border-0 bg-transparent"
                             >
                               <span className="truncate font-medium">{bodyName(doc, b)}</span>
                               <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                                 {bVol}{bMass ? ` · ${bMass}` : ''}
                               </span>
-                            </button>
+                            </Button>
                           );
                         })}
                       </div>
