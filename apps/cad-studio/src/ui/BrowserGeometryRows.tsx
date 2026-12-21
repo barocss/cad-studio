@@ -77,7 +77,7 @@ export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, on
       type="button"
       className={'ol' + active + hiddenClass}
       title={item.title ?? item.name}
-      onClick={event => onPick(item.index, event.shiftKey)}
+      onClick={event => onPick(item.index, event.shiftKey || event.metaKey || event.ctrlKey)}
       onDoubleClick={onEdit ? () => onEdit(item.index) : undefined}
     >
       <Icon name="cad-sketch3d" small />
@@ -142,7 +142,7 @@ export function SketchRow({ index, selected, readers, onPick, onEdit, onContextM
       data-node-index={index}
       data-param-reader={isReader ? 'true' : undefined}
       className={'ol' + cls}
-      onClick={event => onPick(index, event.shiftKey)}
+      onClick={event => onPick(index, event.shiftKey || event.metaKey || event.ctrlKey)}
       onDoubleClick={onEdit ? () => onEdit(index) : undefined}
       onContextMenu={onContextMenu ? event => { event.preventDefault(); onContextMenu(event, index); } : undefined}
     >
@@ -205,7 +205,7 @@ export function DirectRow({ doc, object, selected, actions }: DirectBrowserRowsP
           actions.commit({ ...direct, objects: direct.objects.map(item => item.id === id ? { ...item, hidden: false } : item) }, [id]);
           return;
         }
-        const additive = event.shiftKey;
+        const additive = event.shiftKey || event.metaKey || event.ctrlKey;
         const keepProfile = !additive && typeof sweepPath(doc, [id]) !== 'string';
         actions.selectModel(previous => keepProfile && previous.sketches?.length === 1 && !previous.profileRegions?.indices.length
           ? { ...emptySel, sketches: previous.sketches } : emptySel);

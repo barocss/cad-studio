@@ -122,7 +122,7 @@ const SkeletonFloatingDock = lazy(() => import('../../ui/SkeletonFloatingDock').
 const TnpReviewPopover = lazy(() => import('../../ui/TnpReviewPopover').then(m => ({ default: m.TnpReviewPopover })));
 const ModelessQuickDrawBar = lazy(() => import('../../ui/ModelessQuickDrawBar').then(m => ({ default: m.ModelessQuickDrawBar })));
 import { SketchPlanePickerOverlay } from '../../ui/SketchPlanePickerOverlay';
-const ShortcutHelp = lazy(() => import('../../ui/ShortcutHelp').then(m => ({ default: m.ShortcutHelp })));
+import { ShortcutHelp } from '../../ui/ShortcutHelp';
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -512,6 +512,8 @@ export function StudioStageOverlays({
     tabDocsRef.current = createDocumentTabDocStore<ProjectBinding>(documentTabs);
   }
   const restoringTabStateRef = useRef(false);
+  const restoredDocTabKeyRef = useRef<string | null>(null);
+  const lastDrawableSlotIdRef = useRef<string | null>(null);
 
   c.tabSessionBridgeRef.current = {
     getActiveIdentity(rootName: string) {
@@ -585,8 +587,9 @@ export function StudioStageOverlays({
     restoreFromRecovery(offer, options) {
       const store = tabDocsRef.current;
       if (!store) return;
-      restoringTabStateRef.current = true;
       const restoredKey = offer.fileName || 'untitled';
+      restoringTabStateRef.current = true;
+      restoredDocTabKeyRef.current = restoredKey;
       const nextTabs = offer.tabState ?? loadDocumentTabs(restoredKey);
       documentTabsRef.current = nextTabs;
       const activeTab = nextTabs.tabs.find(t => t.id === nextTabs.activeTabId);
@@ -602,13 +605,10 @@ export function StudioStageOverlays({
         store.reset(nextTabs);
         store.hydrateAllDocs({ [activeSlot]: offer.doc }, activeSlot);
       }
-      store.setSlotMeta(activeSlot, { dirty: offer.kind !== 'saved', projectBinding: null });
+      store.setSlotMeta(activeSlot, { dirty: offer.kind !== 'saved', projectBinding: null, undoStack: [], redoStack: [] });
       if (!options?.preserveWorkspace && activeTab && activeTab.workspaceTarget !== workspace) {
         c.requestWorkspace(activeTab.workspaceTarget);
       }
-      queueMicrotask(() => {
-        restoringTabStateRef.current = false;
-      });
     },
   };
 
@@ -617,7 +617,13 @@ export function StudioStageOverlays({
     if (!transition.changed || !transition.nextDoc || !store) return true;
     const accepted = c.switchDocumentTabSlot(
       transition,
-      (dirty, binding) => store.setSlotMeta(transition.previousSlotId, { dirty, projectBinding: binding }),
+      (dirty, binding, undoStack, redoStack) =>
+        store.setSlotMeta(transition.previousSlotId, {
+          dirty,
+          projectBinding: binding,
+          undoStack,
+          redoStack,
+        }),
       () => store.getSlotMeta(transition.activeSlotId),
     );
     if (!accepted) return false;
@@ -632,6 +638,13 @@ export function StudioStageOverlays({
     const activeTab = documentTabs.tabs.find((t) => t.id === documentTabs.activeTabId);
     if (activeTab) {
       lastTabIdByKindRef.current[activeTab.kind] = activeTab.id;
+      const ownedSlot = documentSlotForTab(activeTab);
+      if (
+        ownedSlot &&
+        (c.doc.nodes.length > 0 || (c.doc.instances?.length ?? 0) > 0 || c.bodies.length > 0 || Boolean(c.doc.drawing))
+      ) {
+        lastDrawableSlotIdRef.current = ownedSlot;
+      }
     }
     const slotId = documentSlotForTab(activeTab) ?? ROOT_DOC_SLOT_ID;
     if (!activeTab || slotId === ROOT_DOC_SLOT_ID) {
@@ -643,14 +656,18 @@ export function StudioStageOverlays({
         title: savedName || activeTab.title || slotId,
       });
     }
-  }, [c.setActiveSlotTitleOverride, documentTabs.activeTabId, documentTabs.tabs]);
+  }, [c.bodies.length, c.doc.drawing, c.doc.instances?.length, c.doc.nodes.length, c.setActiveSlotTitleOverride, documentTabs.activeTabId, documentTabs.tabs]);
 
   useEffect(() => {
-    if (restoringTabStateRef.current) {
+    if (restoringTabStateRef.current || restoredDocTabKeyRef.current === docTabKey) {
       restoringTabStateRef.current = false;
+      if (restoredDocTabKeyRef.current === docTabKey) {
+        restoredDocTabKeyRef.current = null;
+      }
       return;
     }
     const loaded = loadDocumentTabs(docTabKey);
+    documentTabsRef.current = loaded;
     lastTabIdByKindRef.current = {};
     const initialActive = loaded.tabs.find((t) => t.id === loaded.activeTabId);
     if (initialActive) lastTabIdByKindRef.current[initialActive.kind] = initialActive.id;
@@ -694,9 +711,19 @@ export function StudioStageOverlays({
       if (!applyTabDocTransitionRef.current(tabDocsRef.current.switchToTab(match, c.docNow.current))) {
         return;
       }
+    } else if (match.kind === 'drawing' && tabDocsRef.current) {
+      const curDoc = c.docNow.current;
+      const curIsEmpty = curDoc.nodes.length === 0 && !(curDoc.instances?.length) && !curDoc.drawing;
+      if (curIsEmpty) {
+        const candidates = tabDocsRef.current.findDrawingCapableSlots(prev.tabs, curDoc, lastDrawableSlotIdRef.current);
+        if (candidates.length > 0) {
+          applyTabDocTransitionRef.current(tabDocsRef.current.switchToTab(candidates[0].tab, curDoc));
+        }
+      }
     }
     lastTabIdByKindRef.current[match.kind] = match.id;
     const next = selectDocumentTab(prev, match.id);
+    documentTabsRef.current = next;
     saveDocumentTabs(docTabKey, next);
     setDocumentTabs(next);
   }, [c.docNow, docTabKey, workspace]);
@@ -706,6 +733,9 @@ export function StudioStageOverlays({
   const updateDocumentTabs = useCallback((updater: (prev: DocumentTabWorkspaceState) => DocumentTabWorkspaceState) => {
     setDocumentTabs((prev) => {
       const next = updater(prev);
+      documentTabsRef.current = next;
+      const activeTab = next.tabs.find((t) => t.id === next.activeTabId);
+      if (activeTab) lastTabIdByKindRef.current[activeTab.kind] = activeTab.id;
       saveDocumentTabs(docTabKey, next);
       return next;
     });
@@ -739,7 +769,21 @@ export function StudioStageOverlays({
     const prevActiveTab = documentTabs.tabs.find((t) => t.id === documentTabs.activeTabId);
     if (isDocOwningTabKind(tab.kind) && tabDocsRef.current) {
       if (!applyTabDocTransition(tabDocsRef.current.switchToTab(tab, c.docNow.current))) return;
+    } else if (tab.kind === 'drawing' && tabDocsRef.current) {
+      const curDoc = c.docNow.current;
+      const curIsEmpty = curDoc.nodes.length === 0 && !(curDoc.instances?.length) && !curDoc.drawing;
+      if (curIsEmpty) {
+        const candidates = tabDocsRef.current.findDrawingCapableSlots(
+          documentTabsRef.current.tabs,
+          curDoc,
+          lastDrawableSlotIdRef.current,
+        );
+        if (candidates.length > 0) {
+          if (!applyTabDocTransition(tabDocsRef.current.switchToTab(candidates[0].tab, curDoc))) return;
+        }
+      }
     }
+    lastTabIdByKindRef.current[tab.kind] = tab.id;
     updateDocumentTabs((prev) => selectDocumentTab(prev, tab.id));
     if (tab.kind === 'bom') {
       openBomTabSurface();
@@ -763,11 +807,15 @@ export function StudioStageOverlays({
     const added = next.tabs.find((t) => t.id === next.activeTabId);
     if (added && isDocOwningTabKind(kind) && tabDocsRef.current) {
       if (!applyTabDocTransition(tabDocsRef.current.addTab(added, c.docNow.current, emptyDoc()))) return;
+      documentTabsRef.current = next;
+      lastTabIdByKindRef.current[added.kind] = added.id;
       setDocumentTabs(next);
       saveDocumentTabs(docTabKey, next);
       if (added.workspaceTarget !== workspace) c.requestWorkspace(added.workspaceTarget);
       return;
     }
+    documentTabsRef.current = next;
+    if (added) lastTabIdByKindRef.current[added.kind] = added.id;
     setDocumentTabs(next);
     saveDocumentTabs(docTabKey, next);
     if (kind === 'bom') {
@@ -785,6 +833,8 @@ export function StudioStageOverlays({
     const sourceTab = documentTabs.tabs.find((t) => t.id === tabId);
     const next = duplicateDocumentTab(documentTabs, tabId);
     const copyTab = next.tabs.find((t) => t.id === next.activeTabId);
+    documentTabsRef.current = next;
+    if (copyTab) lastTabIdByKindRef.current[copyTab.kind] = copyTab.id;
     setDocumentTabs(next);
     saveDocumentTabs(docTabKey, next);
     if (sourceTab && copyTab && isDocOwningTabKind(sourceTab.kind) && tabDocsRef.current) {
@@ -959,6 +1009,24 @@ export function StudioStageOverlays({
             onClearReferencePreview={clearReferencePreview}
             onReferenceLabels={receiveReferenceLabels}
             onAskDrawingAi={chatAndHealth.askDrawingAi}
+            emptyRecoveryTargets={
+              (tabDocsRef.current?.findDrawingCapableSlots(
+                documentTabs.tabs,
+                c.docNow.current,
+                lastDrawableSlotIdRef.current,
+              ) ?? []).map(item => ({
+                tabId: item.tab.id,
+                slotId: item.slotId,
+                title: item.tab.title,
+              }))
+            }
+            onSelectRecoveryTarget={tabId => {
+              const targetTab = documentTabsRef.current.tabs.find(t => t.id === tabId);
+              if (targetTab && isDocOwningTabKind(targetTab.kind) && tabDocsRef.current) {
+                lastTabIdByKindRef.current[targetTab.kind] = targetTab.id;
+                applyTabDocTransition(tabDocsRef.current.switchToTab(targetTab, c.docNow.current));
+              }
+            }}
           />
         </Suspense>
       )}
@@ -1498,6 +1566,7 @@ export function StudioStageOverlays({
               hasGeometry: Boolean(sketch.shape || sketch.done?.length),
               hasText: sketch.shape?.kind === 'text' || Boolean(sketch.done?.some(item => item.kind === 'text')),
             } : undefined}
+            workspace={workspace}
             keymap={keymapPreferences.preferences}
           />
         </Suspense>

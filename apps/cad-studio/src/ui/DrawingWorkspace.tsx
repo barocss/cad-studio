@@ -77,11 +77,19 @@ const MemoDrawingToolRail = memo(DrawingToolRail);
 const MemoDrawingAiCopilotBar = memo(DrawingAiCopilotBar);
 const MemoSheetTabs = memo(SheetTabs);
 
-export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies, settings: rawWholeSettings, modelInput, workerSession, sourceCurrent, fileName, onChange: sourceOnChange, onToast, onClearToast, referencePreview, onClearReferencePreview, onReferenceLabels, onAskDrawingAi }: {
+export interface DrawingEmptyRecoveryTarget {
+  readonly tabId: string;
+  readonly slotId: string;
+  readonly title: string;
+}
+
+export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies, settings: rawWholeSettings, modelInput, workerSession, sourceCurrent, fileName, onChange: sourceOnChange, onToast, onClearToast, referencePreview, onClearReferencePreview, onReferenceLabels, onAskDrawingAi, emptyRecoveryTargets, onSelectRecoveryTarget }: {
   engine: EngineClient; doc: StudioDoc; bodies?: readonly BodyResult[]; settings?: DrawingSettings; modelInput: StudioDoc; workerSession: number; sourceCurrent: boolean; fileName: string;
   onChange(next: DrawingSettings): boolean; onToast(e: FriendlyError): void; onClearToast(e: FriendlyError): void;
   referencePreview?: DrawingReferencePreview | null; onClearReferencePreview(): void; onReferenceLabels?(labels: readonly DrawingReferenceLabel[]): void;
   onAskDrawingAi?(prompt: string): void;
+  emptyRecoveryTargets?: readonly DrawingEmptyRecoveryTarget[];
+  onSelectRecoveryTarget?(tabId: string): void;
 }) {
   const locale = useStudioLocale();
   const t = useStudioT();
@@ -974,7 +982,33 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
             </g>}
           </svg>}
           {busy && !views && <div className="dw-busy">{translateDrawingCanvasMessage(locale, 'Projecting views…')}</div>}
-          {!busy && !views && <div className="dw-busy">{translateDrawingCanvasMessage(locale, error ?? 'Nothing to draw.')}</div>}
+          {!busy && !views && (
+            <div className="dw-busy flex flex-col items-center gap-3 text-center" data-drawing-empty-state="true">
+              <div>{translateDrawingCanvasMessage(locale, error ?? 'Nothing to draw.')}</div>
+              {!!emptyRecoveryTargets?.length && onSelectRecoveryTarget && (
+                <div className="flex flex-col items-center gap-2" data-drawing-empty-recovery="true">
+                  <span className="max-w-md text-[12.5px] text-muted-foreground">
+                    {t('drawing.emptyRecoveryHint')}
+                  </span>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {emptyRecoveryTargets.map(target => (
+                      <Button
+                        key={target.tabId}
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        data-drawing-recovery-target={target.tabId}
+                        onClick={() => onSelectRecoveryTarget(target.tabId)}
+                        className="border border-primary/60 text-[13px] font-medium text-[var(--studio-accent-text)]"
+                      >
+                        {t('drawing.emptyRecoverySwitchBtn', { title: target.title })}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
         {!!lostOccurrences.length && <div className="card dw-hint warn" role="status" aria-label="Drawing occurrence references">
           {lostOccurrences.map(loss => <span key={loss.id}>{occurrenceLossText(loss)}</span>)}

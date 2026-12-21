@@ -197,5 +197,13 @@
   "versions.releaseHeading": "릴리즈 패키지",
   "versions.releaseTipTitle": "릴리즈 증적 번들",
   "versions.releaseTipDesc": ".bcad, STEP, SVG/PDF 도면, BOM CSV 및 SHA-256 인증서를 패키징합니다.",
-  "versions.exportReleaseBtn": "릴리즈 증적 패키지 내보내기 (.zip)"
+  "versions.exportReleaseBtn": "릴리즈 증적 패키지 내보내기 (.zip)",
+  "palette.jumpWorkspaceBadge": "→ {workspace} 이동",
+  "labs.demoSandboxBadge": "Labs 데모 샌드박스 (원본 파일 보호됨)",
+  "labs.demoRestoreUserDoc": "{name} 문서로 복귀",
+  "drawing.emptyRecoveryHint": "현재 탭에는 투영할 솔리드 바디가 없습니다.",
+  "drawing.emptyRecoverySwitchBtn": "{title} 도면 열기",
+  "sketch.degenerateRejectedTitle": "크기가 0인 요소는 생성되지 않습니다",
+  "sketch.degenerateRejectedHint": "서로 다른 두 점을 클릭하거나 드래그해 면적이 있는 도형을 그리세요.",
+  "loft.guidance.multiSelectHint": "캔버스 클릭, Shift/Ctrl-클릭, 트리 클릭 또는 박스 드래그로 프로파일·평면 2개 이상을 선택하세요."
 }

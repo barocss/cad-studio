@@ -98,8 +98,10 @@ export function awaitingSelectionGuidance(
   if (commandId === 'hole') {
     return faceCount === 0 ? GUIDE_HOLE : null;
   }
-  if (commandId === 'loft') {
-    return sketchCount + faceCount < 2 && !commandAvailable ? GUIDE_LOFT : null;
+  if (commandId === 'loft' || commandId === 'surface-loft') {
+    return sketchCount + faceCount < 2 && !commandAvailable
+      ? { badge: GUIDE_LOFT.badge, hint: studioT(loadStudioLocale(), 'loft.guidance.multiSelectHint') }
+      : null;
   }
   if (commandId === 'sweep-curve' || commandId === 'sweep') {
     if (commandAvailable) return null;

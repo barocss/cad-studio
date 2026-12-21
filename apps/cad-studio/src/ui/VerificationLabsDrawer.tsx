@@ -99,6 +99,8 @@ function getLazyLabComponent(
 export interface VerificationLabsDrawerProps {
   doc: StudioDoc;
   onCommit(next: StudioDoc, reset?: boolean): boolean;
+  sandboxOriginName?: string | null;
+  onRestoreFromSandbox?: () => void;
   defaultOpen?: boolean;
 }
 
@@ -109,7 +111,13 @@ export interface VerificationLabsDrawerProps {
  * - Toggles seamlessly between Side-by-Side 3D Drawer (~460px) and Wide 2-Column Workbench (~1120px)
  *   with persisted layout preference, Escape collapse, scope badges, and EN/KO 1-line summaries.
  */
-export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: VerificationLabsDrawerProps) {
+export function VerificationLabsDrawer({
+  doc,
+  onCommit,
+  sandboxOriginName = null,
+  onRestoreFromSandbox,
+  defaultOpen = false,
+}: VerificationLabsDrawerProps) {
   const t = useStudioT();
   const [open, setOpen] = useState(defaultOpen);
   const [mode, setMode] = useState<LabsWorkbenchMode>(() => loadLabsWorkbenchMode());
@@ -729,6 +737,29 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
 
               {/* Right Spacious Active Lab Inspector (~800px) */}
               <main className="labs-workbench-main" data-active-verification-lab={activeLab}>
+                {sandboxOriginName && (
+                  <div
+                    className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/50 bg-primary/10 px-3 py-2 text-[12.5px]"
+                    role="status"
+                    data-labs-demo-sandbox="true"
+                  >
+                    <span className="font-medium text-foreground">
+                      {t('labs.demoSandboxBadge', { name: sandboxOriginName })}
+                    </span>
+                    {onRestoreFromSandbox && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        data-labs-restore-user-doc="true"
+                        onClick={onRestoreFromSandbox}
+                        className="border-primary/60 text-[var(--studio-accent-text)]"
+                      >
+                        {t('labs.demoRestoreUserDoc', { name: sandboxOriginName })}
+                      </Button>
+                    )}
+                  </div>
+                )}
                 <div className="labs-active-hero">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -888,6 +919,30 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
               <ShortcutKeys keys="Esc" />
             </Button>
           </PanelCard>
+        )}
+
+        {open && sandboxOriginName && (
+          <div
+            className="mt-2.5 flex flex-col gap-1.5 rounded-lg border border-primary/50 bg-primary/10 px-2.5 py-2 text-[12px]"
+            role="status"
+            data-labs-demo-sandbox="true"
+          >
+            <span className="font-medium text-foreground">
+              {t('labs.demoSandboxBadge', { name: sandboxOriginName })}
+            </span>
+            {onRestoreFromSandbox && (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                data-labs-restore-user-doc="true"
+                onClick={onRestoreFromSandbox}
+                className="self-start border-primary/60 text-[var(--studio-accent-text)]"
+              >
+                {t('labs.demoRestoreUserDoc', { name: sandboxOriginName })}
+              </Button>
+            )}
+          </div>
         )}
 
         {open && labChannelEnabled && !isWorkbench && (

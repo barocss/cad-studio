@@ -6,6 +6,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Problem as RefProblem } from '@barocss/cad-model/engine/references';
 import type { SketchTextShape } from '@barocss/cad-model/sketch';
 import type { EngineClient } from '../../engine/client';
+import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 import { clearConstraintInspection, type ConstraintInspectionStore } from '../../sketch/constraintInspection';
 import { canDeleteSketchSelection } from '../../sketch/deleteSketchSelection';
 import { useArcExtensionSnap } from '../../sketch/useArcExtensionSnap';
@@ -216,6 +217,14 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
     }),
     onSketchContextMenu: (at: { x: number; y: number }, point: [number, number] | null) => {
       if (sketch) setSketchMenu({ at, point });
+    },
+    onDegenerateSketchAttempt: () => {
+      const locale = loadStudioLocale();
+      setToast({
+        title: studioT(locale, 'sketch.degenerateRejectedTitle'),
+        hint: studioT(locale, 'sketch.degenerateRejectedHint'),
+        detail: '',
+      });
     },
     onSketchTextPlace: (point: [number, number]) => placeTextAt(point),
     dragTrim: { doc, scope: acceptanceScope, apply: sketchActions.dragTrim },

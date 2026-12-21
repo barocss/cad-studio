@@ -57,7 +57,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
     const base = withStudioCommands(commands);
     return extra?.length ? [...base, ...extra] : base;
   }, [extra]);
-  const list = useMemo(() => filletPaletteRows(paletteList(q, ctx, all, autoFinishSketch, locale), q, ctx), [q, ctx, all, autoFinishSketch, locale]);
+  const list = useMemo(() => filletPaletteRows(paletteList(q, ctx, all, autoFinishSketch, locale, workspace), q, ctx), [q, ctx, all, autoFinishSketch, locale, workspace]);
   const activeValue = useMemo(() => {
     if (selectedId && list.some(row => row.c.id === selectedId)) return selectedId;
     const firstReady = list.find(row => {
@@ -123,14 +123,25 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
             const displayLabel = filletType(c.id) ? t('cmd.fillet') : localizedCommandTooltipLabel(c, t);
             const availability = resolvePaletteRowAvailability(executable, blocked);
             const shortcut = getModelCommandShortcutLabel(c.id, c.shortcut, keymap);
+            const wsJumpTarget = resolveWorkspacePaletteTarget(c.id);
+            const jumpWorkspaceLabel =
+              wsJumpTarget && workspace && wsJumpTarget.workspace !== workspace
+                ? t(('workspace.' + wsJumpTarget.workspace.toLowerCase()) as Parameters<typeof t>[0])
+                : null;
             return (
             <CommandItem key={c.id} value={c.id} className={'pl-item' + (a.ok && !blocked ? '' : ' off')}
               data-palette-availability={availability}
+              data-palette-jump-workspace={jumpWorkspaceLabel ? wsJumpTarget?.workspace : undefined}
               aria-disabled={availability !== 'ready' || undefined}
               aria-describedby={blocked ? reasonId : undefined}
               onMouseDown={event => { if (blocked || !executable) event.preventDefault(); }}
               onSelect={() => triggerPaletteRow(c)}>
-              <span className="palette-cat-tag">{c.id.includes('sketch') ? t('palette.cat.sketch') : c.id.includes('assembly') || c.id.includes('mate') || c.id === 'bom' ? t('palette.cat.assembly') : c.group === 'inspect' || c.id === 'measure' || c.id === 'interference' ? t('palette.cat.inspect') : t('palette.cat.design')}</span><Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label">{displayLabel}</span>{filletType(c.id) && <span className="muted">{t(FILLET_TYPE_LABEL_KEYS[filletType(c.id)!])}</span>}
+              <span className="palette-cat-tag">{c.id.includes('sketch') || c.id.startsWith('drawing-') ? (c.id.startsWith('drawing-') ? t('workspace.draw') : t('palette.cat.sketch')) : c.id.includes('assembly') || c.id.includes('mate') || c.id === 'bom' ? t('palette.cat.assembly') : c.group === 'inspect' || c.id === 'measure' || c.id === 'interference' ? t('palette.cat.inspect') : t('palette.cat.design')}</span><Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label">{displayLabel}</span>{filletType(c.id) && <span className="muted">{t(FILLET_TYPE_LABEL_KEYS[filletType(c.id)!])}</span>}
+              {jumpWorkspaceLabel && (
+                <span className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--studio-accent-text)]" data-palette-workspace-jump-badge="true">
+                  {t('palette.jumpWorkspaceBadge', { workspace: jumpWorkspaceLabel })}
+                </span>
+              )}
               {packMeta && (!activeDomainPacks || !activeDomainPacks.has(packMeta.id)) && (
                 <span className="pack-pill">{t(`pack.short.${packMeta.id}` as Parameters<typeof t>[0])}</span>
               )}

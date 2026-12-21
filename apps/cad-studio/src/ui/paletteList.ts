@@ -3,6 +3,7 @@
 // within a rank.
 import { commands as all, type Command, type Ctx } from '@barocss/cad-model/app';
 import { studioCommandAvailability } from '../app/starterCatalogs';
+import { resolveWorkspacePaletteTarget } from '../app/workspacePaletteCommands';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { localizedCommandTooltipLabel, localizedRibbonLabel } from './commandI18n';
 import { paletteOrder } from './paletteRank';
@@ -12,12 +13,29 @@ const AUTO_FINISH_SKETCH_LAUNCH = new Set(['extrude', 'thin-extrude', 'surface-e
 const PALETTE_OK = { ok: true as const };
 const PALETTE_NO_SKETCH_TEXT = { ok: false as const, reason: 'Add sketch text first.' };
 
+function commandWorkspaceAffinity(commandId: string, activeWorkspace?: string): number {
+  if (!activeWorkspace) return 1;
+  const target = resolveWorkspacePaletteTarget(commandId);
+  if (target) {
+    return target.workspace === activeWorkspace ? 0 : 2;
+  }
+  if (commandId.startsWith('drawing-') || commandId.includes('sheet')) {
+    if (activeWorkspace === 'Draw' && commandId.startsWith('drawing-')) return 0;
+    if (activeWorkspace !== 'Draw' && commandId.startsWith('drawing-')) return 2;
+  }
+  if (commandId === 'bom' || commandId.startsWith('assembly-') || commandId.startsWith('mate')) {
+    return activeWorkspace === 'Assemble' ? 0 : 1;
+  }
+  return activeWorkspace === 'Design' ? 0 : 1;
+}
+
 export function paletteList(
   q: string,
   ctx: Ctx,
   commands: readonly Command[] = all,
   autoFinishSketch?: { hasGeometry: boolean; hasText?: boolean },
   locale: StudioLocale = loadStudioLocale(),
+  activeWorkspace?: string,
 ): { c: Command; a: ReturnType<Command['available']> }[] {
   const tr = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT(locale, key, vars)) as Parameters<typeof localizedCommandTooltipLabel>[1];
   const trKo = locale === 'en'
@@ -36,7 +54,7 @@ export function paletteList(
     }
     return [c, base] as const;
   }));
-  return paletteOrder(
+  const ordered = paletteOrder(
     commands.map(c => {
       const tipLabel = localizedCommandTooltipLabel(c, tr);
       const shortLabel = localizedRibbonLabel(c, tr);
@@ -77,4 +95,17 @@ export function paletteList(
     }),
     q,
   ).map(({ c }) => ({ c, a: av.get(c)! }));
+  if (!activeWorkspace || !q.trim()) return ordered;
+  // Deterministic workspace-first ordering (#1143): prioritize commands belonging to `activeWorkspace`
+  // ahead of cross-workspace jump commands when both match the query, with stable command-ID tie-breaking.
+  return [...ordered].sort((x, y) => {
+    const ax = commandWorkspaceAffinity(x.c.id, activeWorkspace);
+    const ay = commandWorkspaceAffinity(y.c.id, activeWorkspace);
+    if (ax !== ay) return ax - ay;
+    const xOk = Number(x.a.ok);
+    const yOk = Number(y.a.ok);
+    if (xOk !== yOk) return yOk - xOk;
+    const idxDiff = ordered.indexOf(x) - ordered.indexOf(y);
+    return idxDiff !== 0 ? idxDiff : x.c.id.localeCompare(y.c.id);
+  });
 }

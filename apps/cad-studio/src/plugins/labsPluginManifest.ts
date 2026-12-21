@@ -30,6 +30,8 @@ import {
 } from '@barocss/studio-plugin-labs-kernel-qa';
 import type { VerificationLabId } from '../ui/verificationLabsSearchModel';
 
+export type LabCommitIntent = 'edit' | 'replace-demo';
+
 export interface StudioLabViewComponentProps {
   readonly doc: StudioDoc;
   readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean;

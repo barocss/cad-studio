@@ -2093,7 +2093,13 @@ function StudioShell() {
           </>
         ) : (
           <Suspense fallback={<div className="muted small" style={{ padding: 12 }}>{t('display.loadingLabs')}</div>}>
-            <VerificationLabsDrawer doc={doc} onCommit={commit} defaultOpen />
+            <VerificationLabsDrawer
+              doc={doc}
+              onCommit={c.commitFromLabs}
+              sandboxOriginName={c.labsDemoOrigin?.fileName ?? null}
+              onRestoreFromSandbox={c.restoreFromLabsDemo}
+              defaultOpen
+            />
           </Suspense>
         )}
       </Dock>

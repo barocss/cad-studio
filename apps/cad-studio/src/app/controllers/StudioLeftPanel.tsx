@@ -6,6 +6,7 @@ import type { SketchState } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { linkSource } from '../../storage/linked';
 import { getSketchShapes } from '../../sketch/sketch2dTransform';
+import { shouldKeepProfilesVisibleForActiveCommand } from '../commandFirstProfile';
 import { resolveLeftPanelTreeModel } from '../studioLiveTreeModel';
 import { NARROW_VIEWPORT_BREAKPOINT } from '../../layout/useLayout';
 import { LeftNavigationPanel, type WorkbenchRailProps } from '../../ui/LeftNavigationPanel';
@@ -404,7 +405,7 @@ export function StudioLeftPanel({
             },
             cuts: { editing: cutDraft?.editing ?? null, onEdit: cutEditor.open, onDelete: deleteCut },
             direct: { selected: directSel, actions: { retarget: retargetActiveSweep, commit: commitDirect, selectGeometry: setDirectSel, selectModel: setSelection } },
-            locked: !!active || !!sketch || rendering || drawing || treeModel.livePreviewActive,
+            locked: (!!active && !shouldKeepProfilesVisibleForActiveCommand(active.cmd.id)) || !!sketch || rendering || drawing || treeModel.livePreviewActive,
           }}
         />
             )}

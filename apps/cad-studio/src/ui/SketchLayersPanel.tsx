@@ -384,7 +384,7 @@ export const SketchLayersPanel = memo(function SketchLayersPanel({
       if (!prev) return prev;
       const cur = getSketchShapes(prev);
       const next = deleteSelectedShapes(cur, [index]);
-      return applyShapesToSketch(prev, next);
+      return applyShapesToSketch(prev, next, undefined, { keepAllInDone: true });
     });
     const nextSel = selectedShapeIndices
       .filter(i => i !== index)

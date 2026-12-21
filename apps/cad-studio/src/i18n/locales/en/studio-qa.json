@@ -197,5 +197,13 @@
   "versions.releaseHeading": "RELEASE HANDOFF",
   "versions.releaseTipTitle": "Release bundle",
   "versions.releaseTipDesc": "Packages .bcad, STEP, SVG/PDF, BOM CSV, and SHA-256 certificate.",
-  "versions.exportReleaseBtn": "Export Release Evidence Pack (.zip)"
+  "versions.exportReleaseBtn": "Export Release Evidence Pack (.zip)",
+  "palette.jumpWorkspaceBadge": "→ {workspace}",
+  "labs.demoSandboxBadge": "Labs Demo Sandbox (user file protected)",
+  "labs.demoRestoreUserDoc": "Return to {name}",
+  "drawing.emptyRecoveryHint": "Current tab has no solid bodies to project.",
+  "drawing.emptyRecoverySwitchBtn": "Open drawing of {title}",
+  "sketch.degenerateRejectedTitle": "Zero-size shape ignored",
+  "sketch.degenerateRejectedHint": "Drag or click two distinct points to create a non-zero shape.",
+  "loft.guidance.multiSelectHint": "Click, Shift/Ctrl-click, select in Tree, or box-drag two or more profiles or flat faces to loft."
 }

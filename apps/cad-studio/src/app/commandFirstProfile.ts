@@ -19,6 +19,16 @@ export const PROFILE_VISIBLE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
   'pipe',
 ]);
 
+export const MULTI_PROFILE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
+  'loft',
+  'surface-loft',
+]);
+
+/** Returns true when a command requires accumulating 2+ sketch profiles (so plain clicks toggle/add profiles, #1144). */
+export function isMultiProfileCommand(commandId: string | null | undefined): boolean {
+  return typeof commandId === 'string' && MULTI_PROFILE_ACTIVE_COMMANDS.has(commandId);
+}
+
 /** Returns true when finished 2D sketch profiles should remain visible and pickable in the 3D viewport. */
 export function shouldKeepProfilesVisibleForActiveCommand(commandId: string | null | undefined): boolean {
   return typeof commandId === 'string' && PROFILE_VISIBLE_ACTIVE_COMMANDS.has(commandId);
@@ -30,11 +40,11 @@ export type ActiveProfilePickResolution =
   | { readonly kind: 'reject' };
 
 /**
- * Resolves a finished 2D sketch profile click in the 3D viewport when a command may be active (#335):
+ * Resolves a finished 2D sketch profile click in the 3D viewport when a command may be active (#335, #1144):
  * - If no command is active, perform normal selection.
  * - If an active profile command accepts the new selection, retarget both selection & active HUD atomically.
- * - If a profile-visible command is active but rejects the new selection (e.g. Loft with 1 profile or open sketch),
- *   reject cleanly so viewport selection never diverges from `active.ctx.selection`.
+ * - For multi-profile commands (`loft`, `surface-loft`), allow staging 1 profile in `active.ctx.selection`
+ *   while awaiting the 2nd profile instead of rejecting the 1st click!
  */
 export function resolveActiveProfilePick(
   active: Active | null,
@@ -45,6 +55,16 @@ export function resolveActiveProfilePick(
   const retargeted = retargetActiveProfileSelection(active, nextSelection);
   if (retargeted) {
     return { kind: 'retarget', selection: nextSelection, active: retargeted };
+  }
+  if (isMultiProfileCommand(active.cmd.id) && ((nextSelection.sketches?.length ?? 0) > 0 || nextSelection.faces.length > 0)) {
+    return {
+      kind: 'retarget',
+      selection: nextSelection,
+      active: {
+        ...active,
+        ctx: { ...active.ctx, selection: nextSelection },
+      },
+    };
   }
   if (shouldKeepProfilesVisibleForActiveCommand(active.cmd.id)) {
     return { kind: 'reject' };

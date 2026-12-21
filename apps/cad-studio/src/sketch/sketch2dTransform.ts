@@ -301,29 +301,70 @@ export function getSketchShapes(sketch: SketchState): readonly SketchShape[] {
   return list;
 }
 
+/** Returns true when a 2D sketch shape has zero/degenerate extent and must not be committed as geometry (#1145). */
+export function isDegenerateSketchShape(shape: SketchShape | null | undefined): boolean {
+  if (!shape) return true;
+  if (shape.kind === 'rectangle') {
+    return Math.abs(shape.b[0] - shape.a[0]) < 1e-4 || Math.abs(shape.b[1] - shape.a[1]) < 1e-4;
+  }
+  if (shape.kind === 'circle') {
+    return !(shape.r >= 1e-4);
+  }
+  if (shape.kind === 'slot') {
+    return Math.hypot(shape.b[0] - shape.a[0], shape.b[1] - shape.a[1]) < 1e-4 && !(shape.r >= 1e-4);
+  }
+  if (shape.kind === 'polygon') {
+    if (shape.points.length < 2) return true;
+    let maxSpan = 0;
+    const p0 = shape.points[0]!;
+    for (let i = 1; i < shape.points.length; i++) {
+      const d = Math.hypot(shape.points[i]![0] - p0[0], shape.points[i]![1] - p0[1]);
+      if (d > maxSpan) maxSpan = d;
+    }
+    const hasBulge = Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-4));
+    return maxSpan < 1e-4 && !hasBulge;
+  }
+  return false;
+}
+
 /** Write an updated ordered shape array cleanly back onto `SketchState`. */
 export function applyShapesToSketch(
   sketch: SketchState,
   shapes: readonly SketchShape[],
   activeIndex?: number,
-  opts?: { readonly preserveRegions?: boolean },
+  opts?: { readonly preserveRegions?: boolean; readonly keepAllInDone?: boolean },
 ): SketchState {
   const regionPatch = opts?.preserveRegions ? {} : { selectedRegionIds: undefined };
-  if (shapes.length === 0) {
+  const validShapes = shapes.filter(s => !isDegenerateSketchShape(s));
+  if (validShapes.length === 0) {
     return { ...sketch, ...regionPatch, shape: null, done: [], activeOutlineIndex: undefined, picked: [], editDim: null };
   }
+  // #1145: When a creation tool (`rectangle`, `circle`, `polygon`, `arc`, `slot`, etc.) is active, or when
+  // explicitly deleting a row, NEVER promote an unrelated finished shape from `done` into `sketch.shape`,
+  // otherwise an active `drafting` pointer session can overwrite the existing shape's corner!
+  if (opts?.keepAllInDone || (activeIndex === undefined && sketch.tool !== 'select')) {
+    return {
+      ...sketch,
+      ...regionPatch,
+      done: [...validShapes],
+      shape: null,
+      activeOutlineIndex: undefined,
+      picked: [],
+      editDim: null,
+    };
+  }
   const idx = activeIndex !== undefined
-    ? Math.max(0, Math.min(shapes.length - 1, activeIndex))
+    ? Math.max(0, Math.min(validShapes.length - 1, activeIndex))
     : sketch.activeOutlineIndex !== undefined
-      ? Math.max(0, Math.min(shapes.length - 1, sketch.activeOutlineIndex))
-      : shapes.length - 1;
-  const done = shapes.filter((_, i) => i !== idx);
+      ? Math.max(0, Math.min(validShapes.length - 1, sketch.activeOutlineIndex))
+      : validShapes.length - 1;
+  const done = validShapes.filter((_, i) => i !== idx);
   return {
     ...sketch,
     ...regionPatch,
     done,
-    shape: shapes[idx],
-    activeOutlineIndex: idx === shapes.length - 1 ? undefined : idx,
+    shape: validShapes[idx],
+    activeOutlineIndex: idx === validShapes.length - 1 ? undefined : idx,
     picked: [],
     editDim: null,
   };
