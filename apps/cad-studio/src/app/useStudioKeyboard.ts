@@ -551,7 +551,12 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     if (def.sketchTool) {
       const tool = def.sketchTool;
       handlers[def.id] = () => {
-        if (typing && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.blur();
+        if (typing && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) {
+          target.blur();
+        } else if (arbitration.scope !== 'viewport' && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) {
+          target.blur();
+          focusViewportScope(target.ownerDocument);
+        }
         if (sketch.switchTool) sketch.switchTool(tool);
         else sketch.update(s => s && switchTool(s, tool));
         return true;

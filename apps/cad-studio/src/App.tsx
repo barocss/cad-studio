@@ -1325,11 +1325,12 @@ function StudioShell() {
     if (c.stepsShown) c.stepsPanel.onClose();
     if (previewMode === 'clearance') choosePreview('none');
     if (!opts?.keepSelection && instanceSel.length > 0) c.setInstanceSel([]);
+    if (chat && !proposalsForceChatSlot) setChat(false);
     setToast(null);
     setDockTab('inspect');
     layout.setDockCollapsed(false);
     if (!dockDocked) layout.setDockSheet(true);
-  }, [c, choosePreview, dockDocked, instanceSel.length, layout, previewMode, setBomOpen, setLibraryOpen, setRebuildOpen, setToast, setVariantsOpen]);
+  }, [c, chat, choosePreview, dockDocked, instanceSel.length, layout, previewMode, proposalsForceChatSlot, setBomOpen, setChat, setLibraryOpen, setRebuildOpen, setToast, setVariantsOpen]);
 
   useDesktopNativeIntegration({
     openFile: async file => { await open(file); },
@@ -1410,7 +1411,7 @@ function StudioShell() {
   const hasBlockingInspectorTask =
     Boolean(active) || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || hasDedicatedInspectorSurface;
   const activeCommandOrCut = hudInInspector || Boolean(c.cutDraft);
-  const activeInspectorTask = activeCommandOrCut || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen;
+  const activeInspectorTask = activeCommandOrCut || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || hasDedicatedInspectorSurface;
   const prevActiveCommandOrCutRef = useRef(false);
   useEffect(() => {
     const wasActive = prevActiveCommandOrCutRef.current;
@@ -1567,7 +1568,7 @@ function StudioShell() {
         '--ribbon-h': '0px',
         '--chrome-top': '38px',
         '--left-floating-end': (c.leftPanelHidden ? 68 : (browserOpen ? 84 + c.leftPanelEffectiveWidth : 114)) + 'px',
-        '--inspector-open-w': (!effectiveDockHidden && (dockDocked ? !layout.dockCollapsed || activeCommandOrCut : layout.dockSheet || activeCommandOrCut))
+        '--inspector-open-w': (!effectiveDockHidden && (dockDocked ? !layout.dockCollapsed || activeInspectorTask : layout.dockSheet || activeInspectorTask))
           ? (effectiveDockWidth + 24) + 'px'
           : chatColumnShown
             ? (layout.chatShown + 24) + 'px'
@@ -1579,9 +1580,13 @@ function StudioShell() {
       <Profiler id="topbar" onRender={onBlockRender}>
         <StudioTopBar
           file={{
-            name: fileName,
+            name: c.effectiveTopBarFileName,
             dirty,
-            rename: setFileName,
+            rename: nextName => {
+              if (!c.tabSessionBridgeRef.current?.renameActiveTab?.(nextName)) {
+                setFileName(nextName);
+              }
+            },
             open,
             save,
             insertPart,
@@ -1847,7 +1852,7 @@ function StudioShell() {
                     setDockTab('inspect');
                     return;
                   }
-                  dismissExclusiveInspectors();
+                  dismissExclusiveInspectors({ keepSelection: true });
                   openSteps();
                 },
                 clearanceActive: previewMode === 'clearance',

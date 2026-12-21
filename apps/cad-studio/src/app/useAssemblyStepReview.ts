@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { bodyName } from '@barocss/cad-model/app';
 import {
   addAssemblyStep, assemblyStepProblems, deleteAssemblyStep, editAssemblyStep,
   moveAssemblyStep, moveAssemblyStepParts, resolveOccurrence, stepsOf, type EditAssemblyStepOptions, type FaceTable, type Problem,
 } from '@barocss/cad-model/assembly';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine';
+import type { BodyResult, FriendlyError } from '@barocss/cad-model/engine';
+import { convertBodiesToInstances } from '../assembly/convertBodiesToInstances';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { formatTreeBodyDisplayName } from '../ui/BodyBrowserRows';
 import type { OpenScope } from '../state/openOwnership';
 import type { ValueStore } from '../state/valueStore';
 import type { ViewportHandle } from '../viewport/Viewport';
@@ -25,9 +29,12 @@ interface AssemblyStepReviewOptions {
   };
   selection: {
     selectedParts: readonly string[];
+    bodies?: readonly BodyResult[];
+    selectedBodyIndices?: readonly number[];
     editor: object | null;
     editorPending: boolean;
     pickPart(id: string): void;
+    onConvertedInstancesSelected?(ids: readonly string[]): void;
     revealPart?(id: string): void;
   };
   source: {
@@ -47,7 +54,7 @@ interface AssemblyStepReviewOptions {
 export function useAssemblyStepReview({
   doc, docGeneration, available, assembly, selection, source, viewport, explodeStore, commit, onNotice,
 }: AssemblyStepReviewOptions) {
-  const { selectedParts, editor, editorPending, pickPart, revealPart } = selection;
+  const { selectedParts, bodies = [], selectedBodyIndices = [], editor, editorPending, pickPart, onConvertedInstancesSelected, revealPart } = selection;
   const { docNow, openIntent, workerSessionNow, workerSession, opening } = source;
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState(0);
@@ -300,18 +307,62 @@ export function useAssemblyStepReview({
   });
   const createStep = () => {
     const add = selectedOccurrences();
-    if (!add.length) {
-      onNotice({ title: 'Step not added', hint: 'Select the parts the step adds first, in the Browser or the view.', detail: '' });
+    if (add.length > 0) {
+      applyEdit(current => addAssemblyStep(current, { add }), () => setPosition(steps.length));
       return;
     }
-    applyEdit(current => addAssemblyStep(current, { add }), () => setPosition(steps.length));
+    const validBodyIndices = selectedBodyIndices.filter(idx => idx >= 0 && idx < bodies.length);
+    if (validBodyIndices.length > 0 && bodies.length > 0) {
+      if ((doc.instances?.length ?? 0) === 0) {
+        // Multi-body root document (#562): convert bodies to placed occurrences and add selected parts to the new step in one undoable edit.
+        let pickedIds: string[] = [];
+        applyEdit(
+          current => {
+            const created = convertBodiesToInstances(current, bodies);
+            pickedIds = validBodyIndices.map(idx => created[idx]?.id).filter((v): v is string => Boolean(v));
+            const convertedDoc: StudioDoc = { ...current, nodes: [], instances: created };
+            return addAssemblyStep(convertedDoc, { add: pickedIds });
+          },
+          () => {
+            setPosition(steps.length);
+            if (pickedIds.length > 0) onConvertedInstancesSelected?.(pickedIds);
+          },
+        );
+        return;
+      }
+      // Hybrid assembly with a root BASE body (e.g. `base_link` in 6-DOF Robot Arm, #562):
+      // `base` is pre-installed while placed parts wait; create an explicit Base step named after the selected base body.
+      const baseLabel = validBodyIndices
+        .map(idx => {
+          const b = bodies[idx];
+          return b ? formatTreeBodyDisplayName(bodyName(doc, b)).trim() : '';
+        })
+        .filter(Boolean)
+        .join(', ');
+      applyEdit(
+        current => addAssemblyStep(current, { ...(baseLabel ? { name: baseLabel } : {}), add: [] }),
+        () => setPosition(steps.length),
+      );
+      return;
+    }
+    const locale = loadStudioLocale();
+    onNotice({
+      title: studioT(locale, 'steps.notAddedTitle'),
+      hint: studioT(locale, 'steps.notAddedHint'),
+      detail: '',
+    });
   };
   const addSelected = (id: string) => {
     const step = steps.find(item => item.id === id);
     if (!step) return;
     const add = selectedOccurrences();
     if (!add.length) {
-      onNotice({ title: 'Step not changed', hint: 'Select the parts to add first, in the Browser or the view.', detail: '' });
+      const locale = loadStudioLocale();
+      onNotice({
+        title: studioT(locale, 'steps.notChangedTitle'),
+        hint: studioT(locale, 'steps.notChangedHint'),
+        detail: '',
+      });
       return;
     }
     change({ id, add: [...step.add, ...add.filter(part => !step.add.includes(part))] });

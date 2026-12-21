@@ -1,6 +1,6 @@
 import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { commands } from '@barocss/cad-model/app';
+import { commands, lookKey } from '@barocss/cad-model/app';
 import type { PartInstance } from '@barocss/cad-model/doc';
 import type { SketchState } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
@@ -78,14 +78,48 @@ export function StudioLeftPanel({
   } = c;
 
   const autoExpandedInitialBodyRef = useRef(false);
+  const prevBodyLookToKeyRef = useRef<Map<string, string>>(new Map());
   useEffect(() => {
-    if (autoExpandedInitialBodyRef.current || bodies.length !== 1) return;
-    const key = bodies[0]?.key;
-    if (key) {
-      autoExpandedInitialBodyRef.current = true;
-      setExpanded(prev => (prev.includes(key) ? prev : [...prev, key]));
+    if (bodies.length === 0) {
+      prevBodyLookToKeyRef.current = new Map();
+      return;
     }
-  }, [bodies, setExpanded]);
+    const prevMap = prevBodyLookToKeyRef.current;
+    const nextMap = new Map<string, string>();
+    const migratedPairs: Array<[string, string]> = [];
+    for (const b of bodies) {
+      const root = lookKey(evaluated.nodes, b);
+      nextMap.set(root, b.key);
+      const prevKey = prevMap.get(root);
+      if (prevKey && prevKey !== b.key) {
+        migratedPairs.push([prevKey, b.key]);
+      }
+    }
+    prevBodyLookToKeyRef.current = nextMap;
+
+    if (!autoExpandedInitialBodyRef.current && bodies.length === 1) {
+      const key = bodies[0]?.key;
+      if (key) {
+        autoExpandedInitialBodyRef.current = true;
+        setExpanded(prev => (prev.includes(key) ? prev : [...prev, key]));
+        return;
+      }
+    }
+    if (migratedPairs.length > 0) {
+      setExpanded(prev => {
+        let changed = false;
+        const nextSet = new Set(prev);
+        for (const [oldKey, newKey] of migratedPairs) {
+          if (nextSet.has(oldKey)) {
+            nextSet.delete(oldKey);
+            nextSet.add(newKey);
+            changed = true;
+          }
+        }
+        return changed ? [...nextSet] : prev;
+      });
+    }
+  }, [bodies, evaluated.nodes, setExpanded]);
 
   useEffect(() => {
     syncActiveFeatureStepNode(editNode);

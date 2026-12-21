@@ -25,7 +25,7 @@ interface SketchDraftHistoryOptions {
 }
 
 type SketchEditOrigin = 'panel' | 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'
-  | 'line-point' | 'chord-circle' | 'ellipse-finish' | 'centre-arc-finish' | 'text-anchor'
+  | 'line-point' | 'chord-circle' | 'ellipse-finish' | 'centre-arc-finish' | 'text-anchor' | 'placement-cancel'
   | `${'rectangle' | 'circle' | 'slot' | 'arc'}-${'start' | 'preview' | 'finish'}`;
 
 function syncActiveDraftOffsets(
@@ -82,6 +82,35 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
   renderedSketch.current = { draft: sketch, generation: sketchGeneration.current };
   const constructRef = useRef(false); constructRef.current = !!sketch?.construct;
   const updateShape = useCallback((shape: SketchShape | null, fresh = false, origin?: SketchEditOrigin, coordinate?: CoordinateIntent) => {
+    if (origin === 'placement-cancel') {
+      const draftDoc = docNow.current;
+      const generation = sketchGeneration.current;
+      const queued = queuedSketchHistory.current;
+      const rendered = renderedSketch.current;
+      const draft = queued?.doc === draftDoc && queued.generation === generation
+        ? queued.draft
+        : rendered.generation === generation
+          ? rendered.draft
+          : null;
+      const placement = shapePlacement.current;
+      shapePlacement.current = null;
+      if (draft && placement && placement.doc === draftDoc) {
+        const restored = restoreDraftHistory(draft, placement.before);
+        liveShape.current = restored.shape;
+        setSketchError(null);
+        setSketch(restored);
+        queuedSketchHistory.current = { doc: draftDoc, generation: sketchGeneration.current, draft: restored };
+      } else if (draft) {
+        const cleared = { ...draft, shape: null, editDim: null };
+        liveShape.current = null;
+        setSketchError(null);
+        setSketch(cleared);
+        queuedSketchHistory.current = { doc: draftDoc, generation: sketchGeneration.current, draft: cleared };
+      } else {
+        liveShape.current = null;
+      }
+      return;
+    }
     const placementEvent = origin === 'rectangle-start' || origin === 'rectangle-preview' || origin === 'rectangle-finish'
       || origin === 'circle-start' || origin === 'circle-preview' || origin === 'circle-finish'
       || origin === 'slot-start' || origin === 'slot-preview' || origin === 'slot-finish'

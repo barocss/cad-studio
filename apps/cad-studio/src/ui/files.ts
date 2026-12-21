@@ -91,7 +91,9 @@ export async function saveBytes(
   const tauriOutcome = await saveBytesViaTauri(bytes, suggestedName);
   if (tauriOutcome !== null) return tauriOutcome;
 
-  const picker = typeof window !== 'undefined'
+  const hasCustomWindowPicker = typeof window !== 'undefined' && Object.prototype.hasOwnProperty.call(window, 'showSaveFilePicker');
+  const isNativeWebDriverPicker = typeof navigator !== 'undefined' && navigator.webdriver === true && !hasCustomWindowPicker;
+  const picker = typeof window !== 'undefined' && !isNativeWebDriverPicker
     ? (window as unknown as SavePickerWindow).showSaveFilePicker
     : undefined;
   if (typeof picker !== 'function') {

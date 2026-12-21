@@ -104,13 +104,22 @@ export function formatBcadSaveToast(params: {
 
 export function formatProjectSaveToast(params: {
   fileName: string;
+  solidCount?: number;
   locale?: StudioLocale;
 }): StudioNotice {
   const locale = params.locale ?? loadStudioLocale();
   const displayName = params.fileName.endsWith('.bcad') ? params.fileName : `${params.fileName}.bcad`;
+  const baseHint = studioT(locale, 'save.projectToastHint');
+  const solidsSuffix = typeof params.solidCount === 'number'
+    ? ` · ${
+        params.solidCount === 1
+          ? studioT(locale, 'statusBar.solidCount', { count: 1 })
+          : studioT(locale, 'statusBar.solidsCount', { count: Math.max(0, Math.round(params.solidCount)) })
+      }`
+    : '';
   return {
     title: studioT(locale, 'save.projectToastTitle', { fileName: displayName }),
-    hint: studioT(locale, 'save.projectToastHint'),
+    hint: `${baseHint}${solidsSuffix}`,
     detail: '',
     autoDismissMs: 4000,
   };

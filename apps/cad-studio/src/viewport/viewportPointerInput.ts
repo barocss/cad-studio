@@ -185,7 +185,7 @@ export interface ViewportPointerProps {
   onPickChain?(body: number, edge: number): void;
   onPick(hit: { face: FaceRef | null; edge: EdgeRef | null; edgeMesh?: BodyResult['mesh']; faceMesh?: BodyResult['mesh']; point: Vec3 | null; endpointHint?: Vec3; direct?: string; instance?: string; instanceFace?: FaceRef; instanceCap?: { body: number }; vertex?: { body: number; at: Vec3 } }, additive: boolean): void;
   /** `fresh`: a new shape starts (the current one, if closed, is kept beside it). */
-  onSketchShape(shape: SketchShape | null, fresh?: boolean, origin?: 'line-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish'): void;
+  onSketchShape(shape: SketchShape | null, fresh?: boolean, origin?: 'line-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish' | 'placement-cancel'): void;
   onSketchDragChange?(active: boolean): void;
   onCursor(p: Vec3 | null): void;
   /** Human-readable labels for base bodies (used in Select Other list). */
@@ -509,6 +509,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   const drafting = useRef(false);
   const slotStage = useRef(0);
   const rectCenterAnchor = useRef<[number, number] | null>(null);
+  const rectPendingAnchor = useRef<{ at: [number, number]; center: boolean } | null>(null);
   /** The Spline tool's points so far (the curve through them is drawn as tangent arcs). */
   const splineFit = useRef<[number, number][] | null>(null);
   /** The Bézier tool's control points before they make a shape (fewer than three); `open`: the current shape is a quadratic a fourth click makes cubic (D354). */
@@ -526,9 +527,9 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   if (sketch?.shape !== seenShape.current) {
     seenShape.current = sketch?.shape;
     liveShape.current = sketch?.shape ?? null;
-    if (!sketch?.shape) { drafting.current = false; slotStage.current = 0; rectCenterAnchor.current = null; }
+    if (!sketch?.shape && !rectPendingAnchor.current) { drafting.current = false; slotStage.current = 0; rectCenterAnchor.current = null; }
   }
-  const emit = (shape: SketchShape | null, fresh = false, origin?: 'line-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish') => { liveShape.current = shape; propsRef.current.onSketchShape(shape, fresh, origin); };
+  const emit = (shape: SketchShape | null, fresh = false, origin?: 'line-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish' | 'placement-cancel') => { liveShape.current = shape; propsRef.current.onSketchShape(shape, fresh, origin); };
   const sketchPxPerMm = (plane?: SketchPlane): number => {
     const view = canvas.current;
     const pl = plane ?? propsRef.current.sketch?.plane;
@@ -566,7 +567,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   const activePrecisionMode = (sk: SketchState | null | undefined): PrecisionDrawMode | null => {
     if (!sk || picking(sk) || cutting(sk) || banding(sk)) return null;
     const s = liveShape.current;
-    if (sk.tool === 'rectangle' && drafting.current && s?.kind === 'rectangle') return 'rectangle';
+    if (sk.tool === 'rectangle' && drafting.current && (rectPendingAnchor.current || s?.kind === 'rectangle')) return 'rectangle';
     if (sk.tool === 'circle' && drafting.current && s?.kind === 'circle') return 'circle';
     if (sk.tool === 'carc' && carc.current) return carc.current.a ? 'arc-sweep' : 'arc-radius';
     if ((sk.tool === 'polygon' || sk.tool === 'arc') && s?.kind === 'polygon' && !s.closed && !s.pending && s.points.length >= 1) {
@@ -592,7 +593,11 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       });
       return constrained.point;
     }
-    if (mode === 'rectangle' && s?.kind === 'rectangle' && drafting.current) {
+    if (mode === 'rectangle' && drafting.current && (rectPendingAnchor.current || s?.kind === 'rectangle')) {
+      const pending = rectPendingAnchor.current;
+      const baseShape: Extract<SketchShape, { kind: 'rectangle' }> = s?.kind === 'rectangle' && !pending
+        ? s
+        : { kind: 'rectangle', a: pending!.at, b: pending!.at };
       if (rectCenterAnchor.current) {
         const center = rectCenterAnchor.current;
         const constrained = constrainRectByPrecision(center, rawCursor, state);
@@ -605,16 +610,24 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           width: constrained.width,
           height: constrained.height,
         });
-        emit({ ...s, a: centered.a, b: centered.b }, false, 'rectangle-preview');
+        if (Math.abs(centered.b[0] - centered.a[0]) >= 1e-4 && Math.abs(centered.b[1] - centered.a[1]) >= 1e-4) {
+          const wasPending = Boolean(rectPendingAnchor.current);
+          rectPendingAnchor.current = null;
+          emit({ ...baseShape, a: centered.a, b: centered.b }, wasPending, wasPending ? 'rectangle-start' : 'rectangle-preview');
+        }
         return centered.b;
       }
-      const constrained = constrainRectByPrecision(s.a, rawCursor, state);
+      const constrained = constrainRectByPrecision(baseShape.a, rawCursor, state);
       sketchDraft.current.cursor = constrained.b;
       sketchDraft.current.precision = buildPrecisionOverlayState(state, {
         width: constrained.width,
         height: constrained.height,
       });
-      emit({ ...s, b: constrained.b }, false, 'rectangle-preview');
+      if (Math.abs(constrained.b[0] - baseShape.a[0]) >= 1e-4 && Math.abs(constrained.b[1] - baseShape.a[1]) >= 1e-4) {
+        const wasPending = Boolean(rectPendingAnchor.current);
+        rectPendingAnchor.current = null;
+        emit({ ...baseShape, b: constrained.b }, wasPending, wasPending ? 'rectangle-start' : 'rectangle-preview');
+      }
       return constrained.b;
     }
     if (mode === 'circle' && s?.kind === 'circle' && drafting.current) {
@@ -871,6 +884,28 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const project = sketchProject(plane);
     return nearestSnap(points, ([u, v]) => { const [sx, sy] = project(u, v); return [sx, sy]; }, [x, y]);
   };
+  const updateOrStartRectanglePreview = (targetPoint: [number, number]) => {
+    const pending = rectPendingAnchor.current;
+    if (pending) {
+      const next = pending.center
+        ? computeCenterRectangleFromAnchor(pending.at, targetPoint)
+        : { a: pending.at, b: targetPoint };
+      if (Math.abs(next.b[0] - next.a[0]) >= 1e-4 && Math.abs(next.b[1] - next.a[1]) >= 1e-4) {
+        rectPendingAnchor.current = null;
+        emit({ kind: 'rectangle', a: next.a, b: next.b }, true, 'rectangle-start');
+      }
+      return;
+    }
+    const cur = liveShape.current;
+    if (cur?.kind === 'rectangle') {
+      if (rectCenterAnchor.current) {
+        const centered = computeCenterRectangleFromAnchor(rectCenterAnchor.current, targetPoint);
+        emit({ ...cur, a: centered.a, b: centered.b }, false, 'rectangle-preview');
+      } else if (cur.b[0] !== targetPoint[0] || cur.b[1] !== targetPoint[1]) {
+        emit({ ...cur, b: targetPoint }, false, 'rectangle-preview');
+      }
+    }
+  };
   const startSketchPrimitiveAt = (owner: SketchState, at: [number, number]) => {
     if (propsRef.current.sketch !== owner || drafting.current) return false;
     const { tool } = owner;
@@ -896,8 +931,9 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       slotStage.current = 1;
       emit({ kind: 'slot', a: at, b: at, r: 0 }, true, 'slot-start');
     } else {
-      rectCenterAnchor.current = propsRef.current.canvasVectorNetwork?.centerRectangleMode ? [at[0], at[1]] : null;
-      emit({ kind: 'rectangle', a: at, b: at }, true, 'rectangle-start');
+      const isCenter = Boolean(propsRef.current.canvasVectorNetwork?.centerRectangleMode);
+      rectCenterAnchor.current = isCenter ? [at[0], at[1]] : null;
+      rectPendingAnchor.current = { at: [at[0], at[1]], center: isCenter };
     }
     request();
     return true;
@@ -950,8 +986,18 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       e.preventDefault();
       if (e.key === 'Escape') splineCancelRef.current();
     };
-    // An Ellipse draft's Escape drops the draft only (not the whole sketch, which is the app's Escape).
-    const esc = (e: KeyboardEvent) => { if (e.key !== 'Escape' || !ellipseDraft.current) return; e.stopImmediatePropagation(); e.preventDefault(); ellipseDraft.current = null; requestRef.current(); };
+    // An Ellipse draft's or pending 1st-click Rectangle anchor's Escape drops the draft only (not the whole sketch).
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (ellipseDraft.current) {
+        e.stopImmediatePropagation(); e.preventDefault(); ellipseDraft.current = null; requestRef.current(); return;
+      }
+      if (rectPendingAnchor.current) {
+        e.stopImmediatePropagation(); e.preventDefault();
+        rectPendingAnchor.current = null; rectCenterAnchor.current = null; drafting.current = false;
+        clearPrecisionDraft(); requestRef.current();
+      }
+    };
     const blur = () => {
       cancelDragTrim(); pointCancelRef.current();
       if (drag.current.worldAngleDrag) cancelGizmo('session-change');
@@ -1030,9 +1076,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (!point) { clearSketchSnap(); return; }
     const target = sketchSnap(x, y, w, h, sketch, point);
     showSketchSnap(sketch, target, point);
-    const shape = liveShape.current;
-    if (sketch.tool === 'rectangle' && drafting.current && shape?.kind === 'rectangle'
-      && (shape.b[0] !== target.at[0] || shape.b[1] !== target.at[1])) emit({ ...shape, b: target.at }, false, 'rectangle-preview');
+    if (sketch.tool === 'rectangle' && drafting.current) updateOrStartRectanglePreview(target.at);
     requestRef.current();
   }, [alignmentGuidesEnabled, sketch, extensionDraft, chordActive, canvas, clearSketchSnap, propsRef, requestRef]);
   useEffect(() => {
@@ -1051,9 +1095,9 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       const target = sketchSnap(x, y, w, h, sk, point, { bypassAlignment: event.type === 'keydown' });
       showSketchSnap(sk, target, point);
       const shape = liveShape.current;
-      if (shape && target.at) {
-        if (shape.kind === 'rectangle' && drafting.current) emit({ ...shape, b: target.at }, false, 'rectangle-preview');
-        else if (shape.kind === 'circle' && drafting.current) emit({ ...shape, r: circleRadiusAt(shape.c, target.at, !!(target.snap || target.alignment), effectiveSnapStep(sk.plane)) }, false, 'circle-preview');
+      if (target.at) {
+        if (sk.tool === 'rectangle' && drafting.current) updateOrStartRectanglePreview(target.at);
+        else if (shape?.kind === 'circle' && drafting.current) emit({ ...shape, r: circleRadiusAt(shape.c, target.at, !!(target.snap || target.alignment), effectiveSnapStep(sk.plane)) }, false, 'circle-preview');
       }
       requestRef.current();
     };
@@ -1126,13 +1170,24 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           requestRef.current();
           return;
         }
-        if (mode === 'rectangle' && s?.kind === 'rectangle' && drafting.current) {
-          const nextRect = applyPrecisionCommitToRectangle(s, fallbackCursor, committedState);
+        if (mode === 'rectangle' && drafting.current && (rectPendingAnchor.current || s?.kind === 'rectangle')) {
+          const wasPending = Boolean(rectPendingAnchor.current);
+          const baseRect: Extract<SketchShape, { kind: 'rectangle' }> = s?.kind === 'rectangle' && !wasPending
+            ? s
+            : { kind: 'rectangle', a: rectPendingAnchor.current!.at, b: rectPendingAnchor.current!.at };
+          const nextRect = applyPrecisionCommitToRectangle(baseRect, fallbackCursor, committedState);
           drafting.current = false;
+          rectPendingAnchor.current = null;
+          rectCenterAnchor.current = null;
           sketchDraft.current.alignment = null;
           clearPrecisionDraft();
-          emit(nextRect, false, 'rectangle-finish');
-          propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('rectangle-finish', event.shiftKey);
+          if (Math.abs(nextRect.b[0] - nextRect.a[0]) < 1e-4 || Math.abs(nextRect.b[1] - nextRect.a[1]) < 1e-4) {
+            if (!wasPending) emit(null, false, 'placement-cancel');
+          } else {
+            if (wasPending) emit(nextRect, true, 'rectangle-start');
+            emit(nextRect, false, 'rectangle-finish');
+            propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('rectangle-finish', event.shiftKey);
+          }
           requestRef.current();
           return;
         }
@@ -1208,9 +1263,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (!point) { clearSketchSnap(); return; }
     const target = sketchSnap(x, y, w, h, sketch, point);
     showSketchSnap(sketch, target, point);
-    const shape = liveShape.current;
-    if (sketch.tool === 'rectangle' && drafting.current && shape?.kind === 'rectangle'
-      && (shape.b[0] !== target.at[0] || shape.b[1] !== target.at[1])) emit({ ...shape, b: target.at }, false, 'rectangle-preview');
+    if (sketch.tool === 'rectangle' && drafting.current) updateOrStartRectanglePreview(target.at);
     requestRef.current();
   }, [objectKinds, sketch, extensionDraft, chordActive, crossingBodies, canvas, clearSketchSnap, propsRef, requestRef]);
   const surfacePoint = (x: number, y: number, w: number, h: number, face: FaceRef | null): Vec3 | null => {
@@ -1700,6 +1753,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     drafting.current = false;
     slotStage.current = 0;
     rectCenterAnchor.current = null;
+    rectPendingAnchor.current = null;
     splineCancelRef.current();
     if (canvas.current) canvas.current.style.cursor = '';
     bezierDraft.current = { poles: [], open: false };
@@ -2270,21 +2324,16 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           : kind === 'extend' ? extendPreview(shapes, q, tol, protectedShapes) : (pt => pt ? [pt] : null)(splitPreview(shapes, q, tol, protectedShapes));
         sketchDraft.current.trim = points ? { kind, points, owner: sk } : null;
       }
-      else if (s && c) {
-        if (s.kind === 'rectangle' && drafting.current && !hasActivePrecisionInput(precisionDraft.current)) {
-          if (rectCenterAnchor.current) {
-            const centered = computeCenterRectangleFromAnchor(rectCenterAnchor.current, c);
-            emit({ ...s, a: centered.a, b: centered.b }, false, 'rectangle-preview');
-          } else {
-            emit({ ...s, b: c }, false, 'rectangle-preview');
-          }
+      else if ((s || rectPendingAnchor.current) && c) {
+        if (sk.tool === 'rectangle' && drafting.current && !hasActivePrecisionInput(precisionDraft.current)) {
+          updateOrStartRectanglePreview(c);
         }
-        if (s.kind === 'circle' && drafting.current && !hasActivePrecisionInput(precisionDraft.current)) emit({ ...s, r: circleRadiusAt(s.c, c, !!(at?.snap || at?.alignment), effectiveSnapStep(sk.plane)) }, false, 'circle-preview');
-        if (s.kind === 'slot' && drafting.current) {
+        if (s?.kind === 'circle' && drafting.current && !hasActivePrecisionInput(precisionDraft.current)) emit({ ...s, r: circleRadiusAt(s.c, c, !!(at?.snap || at?.alignment), effectiveSnapStep(sk.plane)) }, false, 'circle-preview');
+        if (s?.kind === 'slot' && drafting.current) {
           if (slotStage.current === 1) emit({ ...s, b: c }, false, 'slot-preview');
           else emit({ ...s, r: slotRadiusAt(s.a, s.b, c, !!(at?.snap || at?.alignment), effectiveSnapStep(sk.plane)) }, false, 'slot-preview');
         }
-        if (s.kind === 'polygon' && s.pending && p) {
+        if (s?.kind === 'polygon' && s.pending && p) {
           const n = s.points.length, i = s.closed ? n - 1 : n - 2;
           if (i >= 0) { const bulges = [...(s.bulges ?? s.points.map(() => 0))]; bulges[i] = bulgeThrough(s.points[i], s.points[(i + 1) % n], [p[0], p[1]]); emit({ ...s, bulges }, false, 'arc-preview'); }
         }
@@ -2519,11 +2568,16 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         if (propsRef.current.sketchAlignmentGuides !== false) {
           alignmentRegistry.current.register({ at: c, kind: sk.tool === 'circle' ? 'centre' : 'end' });
         }
-        if (sk.tool === 'rectangle' && s?.kind === 'rectangle') {
+        if (sk.tool === 'rectangle' && (rectPendingAnchor.current || s?.kind === 'rectangle')) {
+          const wasPending = Boolean(rectPendingAnchor.current);
+          const baseRect: Extract<SketchShape, { kind: 'rectangle' }> = s?.kind === 'rectangle' && !wasPending
+            ? s
+            : { kind: 'rectangle', a: rectPendingAnchor.current!.at, b: rectPendingAnchor.current!.at };
           const centerAnchor = rectCenterAnchor.current;
+          rectPendingAnchor.current = null;
           rectCenterAnchor.current = null;
           const prec = precisionLocked
-            ? resolvePrecisionClickCommit({ mode: 'rectangle', state: precisionState, rawCursor: c, shape: centerAnchor ? { ...s, a: centerAnchor } : s, parameters: params })
+            ? resolvePrecisionClickCommit({ mode: 'rectangle', state: precisionState, rawCursor: c, shape: centerAnchor ? { ...baseRect, a: centerAnchor } : baseRect, parameters: params })
             : null;
           const committedRect = centerAnchor
             ? (() => {
@@ -2538,13 +2592,19 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
                       }
                     : undefined,
                 );
-                return { ...s, a: centered.a, b: centered.b, ...(centered.expressions ? { expressions: centered.expressions } : {}) };
+                return { ...baseRect, a: centered.a, b: centered.b, ...(centered.expressions ? { expressions: centered.expressions } : {}) };
               })()
             : prec?.kind === 'rectangle'
               ? prec.shape
-              : { ...s, b: c };
-          emit(committedRect, false, 'rectangle-finish');
-          propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('rectangle-finish', e.shiftKey);
+              : { ...baseRect, b: c };
+          if (Math.abs(committedRect.b[0] - committedRect.a[0]) < 1e-4 || Math.abs(committedRect.b[1] - committedRect.a[1]) < 1e-4) {
+            // Never commit a 0x0 or Wx0 / 0xH degenerate rectangle on drag release (#678): restore pre-drag draft cleanly.
+            if (!wasPending) emit(null, false, 'placement-cancel');
+          } else {
+            if (wasPending) emit(committedRect, true, 'rectangle-start');
+            emit(committedRect, false, 'rectangle-finish');
+            propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('rectangle-finish', e.shiftKey);
+          }
         } else if (sk.tool === 'circle' && s?.kind === 'circle') {
           const prec = precisionLocked
             ? resolvePrecisionClickCommit({ mode: 'circle', state: precisionState, rawCursor: c, shape: s, parameters: params })
@@ -2767,11 +2827,17 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       if (sk.tool === 'rectangle') {
         if (!drafting.current) { clearPrecisionDraft(); startSketchPrimitiveAt(sk, c); }
         else {
+          const wasPending = Boolean(rectPendingAnchor.current);
+          const baseRect: Extract<SketchShape, { kind: 'rectangle' }> | null = s?.kind === 'rectangle' && !wasPending
+            ? s
+            : rectPendingAnchor.current
+              ? { kind: 'rectangle', a: rectPendingAnchor.current.at, b: rectPendingAnchor.current.at }
+              : null;
           const centerAnchor = rectCenterAnchor.current;
-          const prec = precisionLocked && s?.kind === 'rectangle'
-            ? resolvePrecisionClickCommit({ mode: 'rectangle', state: precisionState, rawCursor: c, shape: centerAnchor ? { ...s, a: centerAnchor } : s, parameters: params })
+          const prec = precisionLocked && baseRect
+            ? resolvePrecisionClickCommit({ mode: 'rectangle', state: precisionState, rawCursor: c, shape: centerAnchor ? { ...baseRect, a: centerAnchor } : baseRect, parameters: params })
             : null;
-          const nextRect = s && s.kind === 'rectangle'
+          const nextRect = baseRect
             ? (centerAnchor
                 ? (() => {
                     const centered = computeCenterRectangleFromAnchor(
@@ -2785,22 +2851,24 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
                           }
                         : undefined,
                     );
-                    return { ...s, a: centered.a, b: centered.b, ...(centered.expressions ? { expressions: centered.expressions } : {}) };
+                    return { ...baseRect, a: centered.a, b: centered.b, ...(centered.expressions ? { expressions: centered.expressions } : {}) };
                   })()
                 : prec?.kind === 'rectangle'
                   ? prec.shape
-                  : { ...s, b: c })
+                  : { ...baseRect, b: c })
             : null;
-          // Never commit a degenerate 0x0 rectangle on a duplicate same-point click (#468).
+          // Never commit a degenerate 0x0 or Wx0/0xH rectangle on a duplicate/collinear second click (#468, #678).
           if (nextRect && (Math.abs(nextRect.b[0] - nextRect.a[0]) < 1e-4 || Math.abs(nextRect.b[1] - nextRect.a[1]) < 1e-4)) {
             request();
             return;
           }
           drafting.current = false;
+          rectPendingAnchor.current = null;
           rectCenterAnchor.current = null;
           sketchDraft.current.alignment = null;
           clearPrecisionDraft();
           if (nextRect) {
+            if (wasPending) emit(nextRect, true, 'rectangle-start');
             emit(nextRect, false, 'rectangle-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('rectangle-finish', e.shiftKey);
           }

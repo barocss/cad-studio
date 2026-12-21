@@ -168,7 +168,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
         : withBodyLocked(doc, b, nextLocked);
       commit(nextDoc);
     };
-    return <div className={'ol-row' + (sel ? ' sel' : '') + (hasHighlightedStep ? ' has-param-reader' : '') + (look.hidden ? ' hidden-obj' : '') + (look.ghost ? ' ghost-obj' : '') + (locked ? ' locked-obj' : '')} data-body-locked={locked ? 'true' : undefined} onMouseEnter={() => setRowHover(i)} onMouseLeave={() => setRowHover(h => h === i ? null : h)}>
+    return <div className={'ol-row' + (sel ? ' sel' : '') + (hasHighlightedStep ? ' has-param-reader' : '') + (look.hidden ? ' hidden-obj' : '') + (look.ghost ? ' ghost-obj' : '') + (locked ? ' locked-obj' : '')} data-body-locked={locked ? 'true' : undefined} data-body-selected={sel ? 'true' : undefined} onClick={e => { if (!(e.target as HTMLElement).closest('button, input, a')) pick(e); }} onMouseEnter={() => setRowHover(i)} onMouseLeave={() => setRowHover(h => h === i ? null : h)}>
       <button className="ol-caret" aria-label={open ? 'Hide its features' : 'Show its features'} disabled={steps.length < 2} onClick={() => setOpen(b.key, !open)}><Icon name={open ? 'expand_more' : 'chevron_right'} small /></button>
       <button className="ol-eye ol-eye-vis" aria-label={look.hidden ? 'Show body' : 'Hide body'} data-tip={look.hidden ? t('tree.show') : t('tree.hide')}
         onClick={toggleVisibility}><Icon name={look.hidden ? 'visibility_off' : 'visibility'} small /></button>
