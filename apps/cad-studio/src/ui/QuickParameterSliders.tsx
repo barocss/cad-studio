@@ -251,6 +251,7 @@ export function QuickParameterSliders({
         <button
           type="button"
           className="quick-params-toggle"
+          aria-label={`Toggle live parameters (${visible.length})`}
           aria-expanded={!collapsed}
           onClick={() => setCollapsed(v => !v)}
         >

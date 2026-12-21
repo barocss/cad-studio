@@ -155,6 +155,9 @@
   border: 1px solid var(--accent); background: var(--bg); color: var(--text);
   font-size: 11px; text-align: right; outline: none;
 }
+.quick-param-inline-input:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-soft, rgba(59, 130, 246, 0.45));
+}
 .quick-param-unit { font-size: 10px; color: var(--muted); }
 .quick-param-reset-btn {
   display: inline-flex; align-items: center; justify-content: center;

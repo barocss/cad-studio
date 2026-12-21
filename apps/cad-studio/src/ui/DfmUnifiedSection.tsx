@@ -178,6 +178,7 @@ export function DfmUnifiedSection({
                     key={finding.id}
                     type="button"
                     data-dfm-finding={finding.code}
+                    aria-label={finding.title}
                     aria-pressed={selected}
                     onClick={() => handleClickFinding(finding)}
                     className={`flex w-full flex-col gap-0.5 rounded border px-2 py-1.5 text-left transition-colors ${

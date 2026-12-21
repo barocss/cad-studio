@@ -11,6 +11,7 @@ import {
   type SketchShape,
   type SketchState,
 } from '@barocss/cad-model/sketch';
+import { srT } from './sketchReasonI18n';
 
 export type SketchEdgeExtrudeKind = 'surface-extrude' | 'thin-extrude';
 
@@ -102,13 +103,13 @@ export function extractSelectedSketchEdges(
 ): ExtractSketchEdgesResult {
   const outline = asOutline(shape);
   if (!outline) {
-    return { ok: false, reason: 'Select one or more edges on a rectangle, polygon, or polyline.' };
+    return { ok: false, reason: srT('sketch.reason.edgeExtrudeInvalidShape') };
   }
   const n = outline.points.length;
   const edgeCount = outline.closed ? n : n - 1;
   const edgeIndices = selectedSketchEdgeIndices(shape, picked);
   if (!edgeIndices.length) {
-    return { ok: false, reason: 'Pick at least one sketch edge first.' };
+    return { ok: false, reason: srT('sketch.reason.edgeExtrudeNeedEdge') };
   }
 
   // Selecting every edge of a closed polygon preserves the closed loop directly.

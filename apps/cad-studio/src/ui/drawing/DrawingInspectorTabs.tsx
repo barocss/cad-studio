@@ -72,6 +72,7 @@ export function DrawingInspectorTabsView({
               id={`dw-tab-${tab.id}`}
               type="button"
               role="tab"
+              aria-label={translateDrawingTabLabel(locale, tab.id)}
               aria-selected={selected}
               aria-controls={`dw-tabpanel-${tab.id}`}
               tabIndex={selected ? 0 : -1}

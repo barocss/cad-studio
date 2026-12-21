@@ -9,6 +9,7 @@
 import type { P2, SketchShape } from '@barocss/cad-model/sketch';
 import type { CanvasVectorNetwork, PenSmartGuide, VectorNetworkSegment } from './canvasVectorNetwork';
 import type { ModelSnapTarget2D } from './sketch2dTransform';
+import { srT } from './sketchReasonI18n';
 import {
   deleteAndHealNetworkVertices,
   deleteNetworkVerticesRaw,
@@ -103,7 +104,7 @@ export function penSplitAndConnectSegment(
   const prevActiveId = net.activeVertexId;
   const split = insertMidPathVertexOnSegment(net, segmentId, t);
   if (!split.ok) {
-    return { ok: false, reason: 'Could not analytically split target segment.' };
+    return { ok: false, reason: srT('sketch.reason.topologySplitFailed') };
   }
 
   const junctionId = split.insertedVertexId;
@@ -325,7 +326,7 @@ export function smartDeleteSelectedVertices(
   opts?: { readonly rawCut?: boolean },
 ): SmartVertexDeleteResult {
   if (vertexIds.length === 0) {
-    return { ok: false, reason: 'Select at least one vertex to delete.' };
+    return { ok: false, reason: srT('sketch.reason.deleteNeedVertex') };
   }
 
   if (opts?.rawCut) {

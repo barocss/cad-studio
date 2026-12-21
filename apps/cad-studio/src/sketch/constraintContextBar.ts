@@ -1324,12 +1324,12 @@ export function applyConstraintConflictAlternative(
   alternative: ConstraintConflictAlternative,
 ): { readonly ok: true; readonly next: SketchState; readonly summary: string } | { readonly ok: false; readonly reason: string } {
   const poly = toPolygonIfSupported(sketch.shape);
-  if (!poly) return { ok: false, reason: 'No active sketch outline.' };
+  if (!poly) return { ok: false, reason: cT('sketch.reason.constraintNoActiveOutline') };
 
   if (alternative.kind === 'remove-conflict' && alternative.targetConstraintId) {
     const removed = removeConstraint(poly, alternative.targetConstraintId);
     if (removed === poly) {
-      return { ok: false, reason: `Constraint ${alternative.targetConstraintId} could not be removed.` };
+      return { ok: false, reason: cT('sketch.reason.constraintRemoveFailed', { id: alternative.targetConstraintId }) };
     }
     return {
       ok: true,
@@ -1352,7 +1352,7 @@ export function applyConstraintConflictAlternative(
     bIdx = (edges[0]!.i + 1) % poly.points.length;
   }
   if (aIdx === null || bIdx === null) {
-    return { ok: false, reason: 'Select an edge or 2 points to add a driven reference dimension.' };
+    return { ok: false, reason: cT('sketch.reason.constraintDrivenNeedPick') };
   }
   const added = addReferenceDimension(poly, aIdx, bIdx, 'distance');
   if (!added.ok) {

@@ -441,6 +441,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
                         type="button"
                         data-mate-rematch-candidate={c.faceId}
                         data-mate-rematch-tier={c.tier}
+                        aria-label={`${c.label} · ${c.reason}`}
                         aria-pressed={chosenFaceId === c.faceId}
                         onClick={() => setRematchSelection(prev => ({ ...prev, [key]: c.faceId }))}
                         className={'flex items-center justify-between rounded border px-1.5 py-0.5 text-left text-[10px] ' + (chosenFaceId === c.faceId ? 'border-primary bg-background font-medium' : 'border-border/60 bg-background/50')}

@@ -222,6 +222,7 @@ export function StudioGcodeGateBar({
           <button
             type="button"
             className="self-start text-left text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            aria-label={t('cam.gate.overrideToggle')}
             data-gcode-override-toggle="true"
             aria-expanded={overrideOpen}
             onClick={() => setOverrideOpen(v => !v)}

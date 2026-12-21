@@ -6,6 +6,7 @@ import {
   type Polygon,
   type SketchShape,
 } from '@barocss/cad-model/sketch';
+import { srT } from './sketchReasonI18n';
 
 export type SketchRectangleShape = Extract<SketchShape, { kind: 'rectangle' }>;
 
@@ -97,7 +98,7 @@ export function dragRectangleEdge(
   target: P2,
 ): SketchEdgeDragResult<SketchRectangleShape> {
   if (!target.every(Number.isFinite)) {
-    return Object.freeze({ ok: false, reason: 'Invalid drag coordinate.' });
+    return Object.freeze({ ok: false, reason: srT('sketch.reason.edgeDragInvalidCoord') });
   }
   let [x0, y0] = rect.a;
   let [x1, y1] = rect.b;
@@ -109,7 +110,7 @@ export function dragRectangleEdge(
   const width = Math.abs(x1 - x0);
   const height = Math.abs(y1 - y0);
   if (width < MIN_RECT_SPAN_MM || height < MIN_RECT_SPAN_MM) {
-    return Object.freeze({ ok: false, reason: 'Rectangle side must stay at least 0.5 mm.' });
+    return Object.freeze({ ok: false, reason: srT('sketch.reason.edgeDragRectMinSide') });
   }
   const unchanged = x0 === rect.a[0] && y0 === rect.a[1] && x1 === rect.b[0] && y1 === rect.b[1];
   const shape: SketchRectangleShape = unchanged ? rect : { ...rect, a: [x0, y0], b: [x1, y1] };
@@ -161,10 +162,10 @@ export function dragPolygonEdge(
   const n = poly.points.length;
   const maxEdge = poly.closed ? n : n - 1;
   if (!Number.isInteger(edgeIndex) || edgeIndex < 0 || edgeIndex >= maxEdge) {
-    return Object.freeze({ ok: false, reason: 'Invalid sketch edge index.' });
+    return Object.freeze({ ok: false, reason: srT('sketch.reason.edgeDragInvalidIndex') });
   }
   if (!fromAt.every(Number.isFinite) || !targetAt.every(Number.isFinite)) {
-    return Object.freeze({ ok: false, reason: 'Invalid drag coordinate.' });
+    return Object.freeze({ ok: false, reason: srT('sketch.reason.edgeDragInvalidCoord') });
   }
 
   const nextIdx = (edgeIndex + 1) % n;
@@ -177,12 +178,12 @@ export function dragPolygonEdge(
     if (poly.radii?.[edgeIndex] !== undefined) {
       return Object.freeze({
         ok: false,
-        reason: 'Arc radius is locked — clear or unlock its radius dimension to drag.',
+        reason: srT('sketch.reason.edgeDragArcLocked'),
       });
     }
     const solvedArc = arcBulgeThroughPoint(a, b, targetAt, Math.sign(existingBulge));
     if (!solvedArc) {
-      return Object.freeze({ ok: false, reason: 'Drag further from the chord to resize arc radius.' });
+      return Object.freeze({ ok: false, reason: srT('sketch.reason.edgeDragArcTooClose') });
     }
     const nextBulges = [...(poly.bulges ?? poly.points.map(() => 0))];
     nextBulges[edgeIndex] = solvedArc.bulge;
@@ -192,7 +193,7 @@ export function dragPolygonEdge(
       if (!solved.ok) {
         return Object.freeze({
           ok: false,
-          reason: 'Arc is constrained by adjacent geometry — unlock constraints to drag.',
+          reason: srT('sketch.reason.edgeDragArcConstrained'),
         });
       }
       const resolved: Polygon = { ...candidate, points: solved.points, bulges: solved.bulges };
@@ -215,7 +216,7 @@ export function dragPolygonEdge(
   const ey = b[1] - a[1];
   const edgeLen = Math.hypot(ex, ey);
   if (edgeLen < 1e-6) {
-    return Object.freeze({ ok: false, reason: 'Degenerate sketch edge cannot be dragged.' });
+    return Object.freeze({ ok: false, reason: srT('sketch.reason.edgeDragDegenerate') });
   }
   // Outward normal for a CCW closed polygon is (ey, -ex)/len so dragging outward produces a positive +offset.
   const nx = ey / edgeLen;
@@ -251,7 +252,7 @@ export function dragPolygonEdge(
   if (!solved.ok) {
     return Object.freeze({
       ok: false,
-      reason: 'Edge is fully constrained — remove or unlock a dimension to drag it.',
+      reason: srT('sketch.reason.edgeDragFullyConstrained'),
     });
   }
 
@@ -260,7 +261,7 @@ export function dragPolygonEdge(
   if (Math.abs(offset) >= BLOCKED_MOVE_REQUEST_MM && movedA < MOVE_EPS_MM && movedB < MOVE_EPS_MM) {
     return Object.freeze({
       ok: false,
-      reason: 'Edge is fully constrained — remove or unlock a dimension to drag it.',
+      reason: srT('sketch.reason.edgeDragFullyConstrained'),
     });
   }
 

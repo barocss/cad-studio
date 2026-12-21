@@ -24,6 +24,7 @@ import {
   type VectorNetworkEdge as SdkVectorNetworkEdge,
 } from '@barocss/cad-model/sketch';
 import { fitCubicBezierToBiarcSegments } from './biarcFit';
+import { srT } from './sketchReasonI18n';
 
 type LoopSegmentLike =
   | { readonly kind: 'line'; readonly start: readonly [number, number] }
@@ -454,7 +455,7 @@ export function createDirectRegionShape(
 ): { ok: true; shape: Polygon } | VectorNetworkRefusal {
   if (action.kind === 'offset') {
     const ring = offsetPolygonRing(region.ring, action.distance);
-    if (!ring) return { ok: false, reason: 'Offset distance collapsed the region contour.' };
+    if (!ring) return { ok: false, reason: srT('sketch.reason.offsetCollapsedContour') };
     return {
       ok: true,
       shape: {
@@ -605,7 +606,7 @@ export function evaluateSketchBoolean2D(
 ): SketchBooleanResult | VectorNetworkRefusal {
   const operands = shapesToBooleanOperands(shapes);
   if (operands.length < 2) {
-    return { ok: false, reason: 'Select at least 2 closed sketch shapes for a 2D Boolean operation.' };
+    return { ok: false, reason: srT('sketch.reason.booleanNeedTwoShapes') };
   }
 
   const sdkRes = sdkEvaluateSketchBoolean2D(operands, op);
@@ -613,7 +614,7 @@ export function evaluateSketchBoolean2D(
   if (validRegions.length === 0) {
     return {
       ok: false,
-      reason: `2D ${op} produced an empty region — ensure the shapes overlap appropriately.`,
+      reason: srT('sketch.reason.booleanEmptyRegion', { op }),
     };
   }
 
@@ -633,7 +634,7 @@ export function evaluateSketchBoolean2D(
   if (loops.length === 0) {
     return {
       ok: false,
-      reason: `2D ${op} produced an empty region — ensure the shapes overlap appropriately.`,
+      reason: srT('sketch.reason.booleanEmptyRegion', { op }),
     };
   }
 
@@ -705,14 +706,14 @@ export function flattenSketchBooleanGroup(
     .map(idx => allShapes[idx]);
   const operands = shapesToBooleanOperands(sources);
   if (operands.length < 2) {
-    return { ok: false, reason: 'Select at least 2 closed sketch shapes for a 2D Boolean operation.' };
+    return { ok: false, reason: srT('sketch.reason.booleanNeedTwoShapes') };
   }
 
   const sdkGroup = createSketchBooleanGroup(group.id, group.op, operands);
   const { network, evaluated } = sdkFlattenSketchBooleanGroup(sdkGroup);
   const validRegions = evaluated.regions.filter(r => Math.abs(r.area) >= MIN_REGION_AREA_MM2);
   if (validRegions.length === 0) {
-    return { ok: false, reason: 'Flattened 2D Boolean produced no non-degenerate regions.' };
+    return { ok: false, reason: srT('sketch.reason.booleanFlattenNoRegions') };
   }
 
   const flattenedPolygons = sdkNetworkToPolygons(network).filter(poly => {
@@ -720,7 +721,7 @@ export function flattenSketchBooleanGroup(
     return ring !== null && Math.abs(signedArea(ring)) >= MIN_REGION_AREA_MM2;
   });
   if (flattenedPolygons.length === 0) {
-    return { ok: false, reason: 'Flattened 2D Boolean produced no non-degenerate regions.' };
+    return { ok: false, reason: srT('sketch.reason.booleanFlattenNoRegions') };
   }
 
   const sourceSet = new Set(group.sourceIndices);
@@ -758,10 +759,10 @@ export function bendSegmentToCircularArc(
   const n = poly.points.length;
   const maxEdge = poly.closed ? n : n - 1;
   if (!Number.isInteger(edgeIndex) || edgeIndex < 0 || edgeIndex >= maxEdge) {
-    return { ok: false, reason: 'Invalid segment index for Direct Bend.' };
+    return { ok: false, reason: srT('sketch.reason.bendInvalidSegment') };
   }
   if (!dragPoint.every(Number.isFinite)) {
-    return { ok: false, reason: 'Invalid bend drag point.' };
+    return { ok: false, reason: srT('sketch.reason.bendInvalidPoint') };
   }
   const a = poly.points[edgeIndex] as P2;
   const b = poly.points[(edgeIndex + 1) % n] as P2;
@@ -769,15 +770,15 @@ export function bendSegmentToCircularArc(
   const bent = bendNetworkEdge(network, edgeIds[edgeIndex], dragPoint, { mode: 'arc' });
   const bulge = bent.edge.kind === 'arc' ? (bent.edge.bulge ?? 0) : 0;
   if (!Number.isFinite(bulge) || Math.abs(bulge) < 1e-5) {
-    return { ok: false, reason: 'Drag away from the straight segment to bend into a circular arc.' };
+    return { ok: false, reason: srT('sketch.reason.bendDragAway') };
   }
   if (Math.abs(bulge) > 10) {
-    return { ok: false, reason: 'Drag closer to the segment for a stable circular arc.' };
+    return { ok: false, reason: srT('sketch.reason.bendDragCloser') };
   }
   const arc = arcOf(a, b, bulge);
   const radius = bent.radius ?? arc.radius;
   if (!Number.isFinite(radius) || radius < MIN_RADIUS_MM) {
-    return { ok: false, reason: 'Arc radius is too small (minimum 0.25 mm).' };
+    return { ok: false, reason: srT('sketch.reason.bendArcTooSmall') };
   }
 
   const bulges = [...(poly.bulges ?? poly.points.map(() => 0))];
@@ -809,11 +810,11 @@ export function bendSegmentToCubicBezier(
   symmetric = true,
 ): DirectBendBezierResult | VectorNetworkRefusal {
   if (!a.every(Number.isFinite) || !b.every(Number.isFinite) || !dragPoint.every(Number.isFinite)) {
-    return { ok: false, reason: 'Invalid coordinates for Bézier bend.' };
+    return { ok: false, reason: srT('sketch.reason.bezierBendInvalidCoords') };
   }
   const chord = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (chord < EPS) {
-    return { ok: false, reason: 'Cannot bend a zero-length segment.' };
+    return { ok: false, reason: srT('sketch.reason.bezierBendZeroLength') };
   }
   const mx = (a[0] + b[0]) * 0.5;
   const my = (a[1] + b[1]) * 0.5;
@@ -832,7 +833,7 @@ export function bendSegmentToCubicBezier(
     const cp1 = bent.edge.cp1;
     const cp2 = bent.edge.cp2;
     if (!cp1 || !cp2) {
-      return { ok: false, reason: 'Could not solve cubic Bézier control handles.' };
+      return { ok: false, reason: srT('sketch.reason.bezierBendSolveFailed') };
     }
     c1 = [round2(cp1[0]), round2(cp1[1])];
     c2 = [round2(cp2[0]), round2(cp2[1])];
@@ -1236,26 +1237,26 @@ export function applyVertexCornerRadius(
   options?: { readonly clampToMax?: boolean },
 ): { ok: true; shape: Polygon; readout: string } | VectorNetworkRefusal {
   if (!Number.isFinite(radius) || radius < MIN_RADIUS_MM) {
-    return { ok: false, reason: 'Corner radius must be at least 0.25 mm.' };
+    return { ok: false, reason: srT('sketch.reason.cornerMinRadius') };
   }
   if (!hasFinitePolygonGeometry(poly) || poly.points.length < 3) {
-    return { ok: false, reason: 'Corner rounding requires valid non-degenerate edges.' };
+    return { ok: false, reason: srT('sketch.reason.cornerValidEdges') };
   }
   const uniqueDesc = [...new Set(vertexIndices)].sort((a, b) => b - a);
   if (uniqueDesc.length === 0) {
-    return { ok: false, reason: 'Select at least one sketch vertex to round.' };
+    return { ok: false, reason: srT('sketch.reason.cornerNeedVertex') };
   }
   let current: Polygon = poly;
   let appliedRadius = radius;
   for (const idx of uniqueDesc) {
     const n = current.points.length;
     if (idx < 0 || idx >= n || (!current.closed && (idx <= 0 || idx >= n - 1))) {
-      return { ok: false, reason: 'Selected corner index is out of range.' };
+      return { ok: false, reason: srT('sketch.reason.cornerIndexOutOfRange') };
     }
     const prevIdx = current.closed ? (idx - 1 + n) % n : idx - 1;
     const nextIdx = current.closed ? (idx + 1) % n : idx + 1;
     if (current.beziers?.[prevIdx] || current.beziers?.[idx]) {
-      return { ok: false, reason: 'Convert adjacent Bézier segment before filleting this corner.' };
+      return { ok: false, reason: srT('sketch.reason.cornerAdjacentBezier') };
     }
     const prev = current.points[prevIdx] as P2;
     const curr = current.points[idx] as P2;
@@ -1263,7 +1264,7 @@ export function applyVertexCornerRadius(
     const la = Math.hypot(prev[0] - curr[0], prev[1] - curr[1]);
     const lb = Math.hypot(next[0] - curr[0], next[1] - curr[1]);
     if (!Number.isFinite(la) || !Number.isFinite(lb) || la < 1e-4 || lb < 1e-4) {
-      return { ok: false, reason: 'Adjacent edges are too short to round.' };
+      return { ok: false, reason: srT('sketch.reason.cornerEdgesTooShort') };
     }
     const prevBulge = current.bulges?.[prevIdx] ?? 0;
     const nextBulge = current.bulges?.[idx] ?? 0;
@@ -1289,10 +1290,13 @@ export function applyVertexCornerRadius(
       } else if (best) {
         return {
           ok: false,
-          reason: `R${round2(radius)} does not fit there: the edges are too short (at most R${Math.max(MIN_RADIUS_MM, Math.floor(best.radius * 10) / 10)}).`,
+          reason: srT('sketch.reason.cornerRadiusTooLarge', {
+            r: round2(radius),
+            max: Math.max(MIN_RADIUS_MM, Math.floor(best.radius * 10) / 10),
+          }),
         };
       } else {
-        return { ok: false, reason: 'Corner is already tangent-smooth or collinear.' };
+        return { ok: false, reason: srT('sketch.reason.cornerAlreadySmooth') };
       }
     }
     const origBulges = current.bulges ?? current.points.map(() => 0);
@@ -1331,7 +1335,7 @@ export function applyVertexCornerRadius(
       expressions: undefined,
     };
     if (!hasFinitePolygonGeometry(candidate)) {
-      return { ok: false, reason: 'Corner radius produced non-finite geometry.' };
+      return { ok: false, reason: srT('sketch.reason.cornerNonFinite') };
     }
     current = candidate;
   }
@@ -1358,17 +1362,17 @@ export function splitSegmentAtMidEdge(
   const n = poly.points.length;
   const maxEdge = poly.closed ? n : n - 1;
   if (!Number.isInteger(edgeIndex) || edgeIndex < 0 || edgeIndex >= maxEdge) {
-    return { ok: false, reason: 'Invalid segment index for mid-edge split.' };
+    return { ok: false, reason: srT('sketch.reason.splitInvalidSegment') };
   }
   if ((poly.bulges?.[edgeIndex] ?? 0) !== 0) {
-    return { ok: false, reason: 'Mid-edge split currently supports straight segments.' };
+    return { ok: false, reason: srT('sketch.reason.splitStraightOnly') };
   }
   const a = poly.points[edgeIndex] as P2;
   const b = poly.points[(edgeIndex + 1) % n] as P2;
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const len2 = dx * dx + dy * dy;
-  if (len2 < EPS) return { ok: false, reason: 'Cannot split a zero-length segment.' };
+  if (len2 < EPS) return { ok: false, reason: srT('sketch.reason.splitZeroLength') };
 
   let t = 0.5;
   if (point && point.every(Number.isFinite)) {
@@ -1415,15 +1419,15 @@ export function healDeleteVertex(
 ): { ok: true; shape: Polygon } | VectorNetworkRefusal {
   const n = poly.points.length;
   if (!Number.isInteger(vertexIndex) || vertexIndex < 0 || vertexIndex >= n) {
-    return { ok: false, reason: 'Invalid vertex index for Heal-Delete.' };
+    return { ok: false, reason: srT('sketch.reason.healDeleteInvalidVertex') };
   }
   const minVertices = poly.closed ? 4 : 3;
   if (n < minVertices) {
     return {
       ok: false,
       reason: poly.closed
-        ? 'Heal-Delete requires at least 4 vertices on a closed contour.'
-        : 'Heal-Delete requires at least 3 vertices on an open path.',
+        ? srT('sketch.reason.healDeleteClosedMin')
+        : srT('sketch.reason.healDeleteOpenMin'),
     };
   }
   const { network, vertexIds } = polygonToSdkNetwork(poly);
@@ -1474,7 +1478,7 @@ export function smartDeleteInternalWall(
   const rA = regions.find(r => r.id === regionAId);
   const rB = regions.find(r => r.id === regionBId);
   if (!rA || !rB) {
-    return { ok: false, reason: 'Select two adjacent regions to merge by deleting their internal wall.' };
+    return { ok: false, reason: srT('sketch.reason.mergeWallNeedAdjacent') };
   }
   const polyA: Polygon = {
     kind: 'polygon',
@@ -1495,7 +1499,7 @@ export function smartDeleteInternalWall(
   const { network, evaluated } = sdkFlattenSketchBooleanGroup(sdkGroup);
   const validRegions = evaluated.regions.filter(r => Math.abs(r.area) >= MIN_REGION_AREA_MM2);
   if (validRegions.length === 0) {
-    return { ok: false, reason: '2D union produced an empty region — ensure the shapes are adjacent.' };
+    return { ok: false, reason: srT('sketch.reason.mergeWallEmptyUnion') };
   }
   const polygons = sdkNetworkToPolygons(network).filter(poly => {
     const ring = closedShapeToRing(poly);
@@ -1729,7 +1733,7 @@ export function sliceSketchShapes(
     return {
       ok: false,
       reasonCode: 'need-shapes',
-      reason: 'Select a closed shape with a crossing open curve, or 2+ overlapping closed shapes.',
+      reason: srT('sketch.reason.sliceNeedShapes'),
     };
   }
 
@@ -1749,7 +1753,7 @@ export function sliceSketchShapes(
     return {
       ok: false,
       reasonCode: 'no-split',
-      reason: 'Selected shapes did not intersect to form 2 or more closed regions.',
+      reason: srT('sketch.reason.sliceNoSplit'),
     };
   }
 

@@ -276,6 +276,7 @@ export function LocalParametricCopilotPane({ docParameters, developerMode = fals
                               <button
                                 type="button"
                                 className="instant-restore-btn"
+                                aria-label={t('a11y.copilot.restoreTurn')}
                                 onClick={() => restoreTurn(turn)}
                               >
                                 Restore
@@ -353,6 +354,8 @@ export function LocalParametricCopilotPane({ docParameters, developerMode = fals
                                   key={s}
                                   type="button"
                                   className="instant-suggestion-chip"
+                                  aria-label={t('a11y.copilot.applySuggestion', { suggestion: s })}
+                                  title={s}
                                   onClick={() => submitPrompt(s)}
                                 >
                                   {s}
@@ -396,6 +399,8 @@ export function LocalParametricCopilotPane({ docParameters, developerMode = fals
             <button
               type="button"
               className={`instant-meta-btn${presetsOpen ? ' active' : ''}`}
+              aria-label={t('a11y.copilot.toggleNewPart')}
+              aria-expanded={presetsOpen}
               onClick={() => setPresetsOpen(o => !o)}
             >
               + New part

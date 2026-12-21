@@ -212,6 +212,7 @@ export function QuickstartOverlay({
               key={card.id}
               type="button"
               role="listitem"
+              aria-label={t(QUICKSTART_CARD_I18N[card.id].title)}
               className="quickstart-starter"
               data-quickstart-card={card.id}
               onClick={() => {

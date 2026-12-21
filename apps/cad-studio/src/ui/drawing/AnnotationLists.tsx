@@ -80,7 +80,7 @@ export function AnnotationLists({
       <div className="card-title" style={{ marginTop: 8 }}>CURVED CENTERLINES <span className="muted">{settings.arcCenterlines!.length}</span></div>
       <div className="dw-dims">
         {(sheet?.arcCenterlines ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'arc-centerline' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-pressed={selected?.kind === 'arc-centerline' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={`Select curved centerline ${r.item.id}`} aria-pressed={selected?.kind === 'arc-centerline' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'arc-centerline', id: r.item.id })}>
             <b>{r.ok ? `R${Math.round(r.geometry.midRadius * 100) / 100}` : 'lost'}</b><span>{r.item.id} · {r.item.view}</span>
           </button>
@@ -93,7 +93,7 @@ export function AnnotationLists({
       <div className="card-title" style={{ marginTop: 8 }}>HOLE ROWS <span className="muted">{settings.centerMarkGroups!.length}</span></div>
       <div className="dw-dims">
         {(sheet?.centerMarkGroups ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'center-mark-group' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-pressed={selected?.kind === 'center-mark-group' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={`Select hole row ${r.item.id}`} aria-pressed={selected?.kind === 'center-mark-group' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'center-mark-group', id: r.item.id })}>
             <b>{r.ok ? `${r.item.members.length} holes` : 'lost'}</b><span>{r.item.id} · {r.item.view}</span>
           </button>
@@ -108,7 +108,7 @@ export function AnnotationLists({
       <div className="card-title" style={{ marginTop: 8 }}>CENTERLINES <span className="muted">{settings.bisectorCenterlines!.length}</span></div>
       <div className="dw-dims">
         {(sheet?.bisectorCenterlines ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'bisector-centerline' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-pressed={selected?.kind === 'bisector-centerline' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={`Select centerline ${r.item.id}`} aria-pressed={selected?.kind === 'bisector-centerline' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'bisector-centerline', id: r.item.id })}>
             <b>{r.ok ? `L${Math.round(r.geometry.length * 100) / 100}` : 'lost'}</b><span>{r.item.id} · {r.item.view}</span>
           </button>
@@ -121,7 +121,7 @@ export function AnnotationLists({
       <div className="card-title" style={{ marginTop: 8 }}>VIRTUAL SHARPS <span className="muted">{settings.virtualSharps!.length}</span></div>
       <div className="dw-dims">
         {(sheet?.virtualSharps ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'virtual-sharp' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-pressed={selected?.kind === 'virtual-sharp' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={`Select virtual sharp ${r.item.id}`} aria-pressed={selected?.kind === 'virtual-sharp' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'virtual-sharp', id: r.item.id })}>
             <b>{r.ok ? `(${Math.round(r.geometry.point[0] * 100) / 100}, ${Math.round(r.geometry.point[1] * 100) / 100})` : 'lost'}</b><span>{r.item.id} · {r.item.view}</span>
           </button>
@@ -138,7 +138,7 @@ export function AnnotationLists({
       </NativeSelect></label>}
       <div className="dw-dims">
         {(sheet?.centerOfMass ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'center-of-mass' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.item.bodyKey} · ${r.geometry.massMethod}` : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-pressed={selected?.kind === 'center-of-mass' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={`Select center of mass ${r.item.id}`} aria-pressed={selected?.kind === 'center-of-mass' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'center-of-mass', id: r.item.id })}>
             <b>{r.ok ? `(${Math.round(r.geometry.point[0] * 100) / 100}, ${Math.round(r.geometry.point[1] * 100) / 100})` : 'lost'}</b><span>{r.item.id} · {r.item.view}{r.item.hidden ? ' · hidden' : ''}</span>
           </button>
@@ -153,7 +153,7 @@ export function AnnotationLists({
       <div className="dw-dims">
         {(sheet?.ordinateGroups ?? []).map(r => <div key={r.group.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <div className={'dw-dim' + (selected?.kind === 'ordinate-group' && selected.id === r.group.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.group.axis} · baseline ${r.group.lineCoord}` : r.reason}>
-            <button type="button" className="dw-annotation-select" aria-pressed={selected?.kind === 'ordinate-group' && selected.id === r.group.id}
+            <button type="button" className="dw-annotation-select" aria-label={`Select ordinate group ${r.group.id}`} aria-pressed={selected?.kind === 'ordinate-group' && selected.id === r.group.id}
               onClick={() => onSelectAnnotation({ kind: 'ordinate-group', id: r.group.id })}>
               <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : 'lost'}</b><span>{r.group.view} · {r.group.members.length}</span>
             </button>
@@ -177,7 +177,7 @@ export function AnnotationLists({
       <div className="dw-dims">
         {(sheet?.baselineGroups ?? []).map(r => <div key={r.group.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <div className={'dw-dim' + (selected?.kind === 'baseline-group' && selected.id === r.group.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.group.axis} · baseline ${r.group.lineCoord}` : r.reason}>
-            <button type="button" className="dw-annotation-select" aria-pressed={selected?.kind === 'baseline-group' && selected.id === r.group.id}
+            <button type="button" className="dw-annotation-select" aria-label={`Select baseline group ${r.group.id}`} aria-pressed={selected?.kind === 'baseline-group' && selected.id === r.group.id}
               onClick={() => onSelectAnnotation({ kind: 'baseline-group', id: r.group.id })}>
               <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : 'lost'}</b><span>{r.group.view} · {r.group.members.length}</span>
             </button>
@@ -205,7 +205,7 @@ export function AnnotationLists({
         })()}
         {(sheet?.holeTables ?? []).map(r => <div key={r.table.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <div className={'dw-dim' + (selected?.kind === 'hole-table' && selected.id === r.table.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.table.view} · ${r.table.members.length} selected holes` : r.reason}>
-            <button type="button" className="dw-annotation-select" aria-pressed={selected?.kind === 'hole-table' && selected.id === r.table.id}
+            <button type="button" className="dw-annotation-select" aria-label={`Select hole table ${r.table.id}`} aria-pressed={selected?.kind === 'hole-table' && selected.id === r.table.id}
               onClick={() => onSelectAnnotation({ kind: 'hole-table', id: r.table.id })}>
               <b>{r.ok ? `${r.table.id} (${r.table.members.length} holes)` : 'lost'}</b><span>{r.table.view}</span>
             </button>
@@ -238,7 +238,7 @@ export function AnnotationLists({
         : <div className="empty">Record a revision in Revision history before placing markers.</div>)}
       <div className="dw-dims">
         {(sheet?.revisionMarkers ?? []).map(r => <div key={r.marker.id} className={'dw-dim' + (selected?.kind === 'revision-marker' && selected.id === r.marker.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `Sheet ${r.sheetNumber} · Zone ${r.zone}` : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-pressed={selected?.kind === 'revision-marker' && selected.id === r.marker.id}
+          <button type="button" className="dw-annotation-select" aria-label={`Select revision marker ${r.marker.id}`} aria-pressed={selected?.kind === 'revision-marker' && selected.id === r.marker.id}
             onClick={() => onSelectAnnotation({ kind: 'revision-marker', id: r.marker.id })}>
             <b>{r.ok ? `${r.marker.revision} · ${r.zone}` : `${r.marker.revision} · lost`}</b><span>{r.marker.id}{r.marker.hidden ? ' · hidden' : ''}</span>
           </button>
@@ -274,7 +274,7 @@ export function AnnotationLists({
             onBlur={e => { if (Number(e.currentTarget.value.trim()) !== r.item.number) onRenumberInspectionItem(r.item.id, e.currentTarget.value); }}
             onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
           />
-          <button type="button" className="dw-annotation-select" aria-pressed={selected?.kind === 'inspection-item' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={`Select inspection item ${r.item.id}`} aria-pressed={selected?.kind === 'inspection-item' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'inspection-item', id: r.item.id }, r.sheetNumber && r.sheetNumber - 1 !== current ? r.sheetNumber - 1 : undefined)}>
             <b>{r.status === 'ok' ? (r.displayText ?? r.item.dim) : r.status.toUpperCase()}</b>
             <span>{r.item.id}{r.sheetNumber ? ` · S${r.sheetNumber}` : ''}{r.reusedFromRevision ? ` · reused(${r.reusedFromRevision})` : ''}</span>
@@ -309,7 +309,7 @@ export function AnnotationLists({
       </div>}
       <div className="dw-dims">
         {(sheet?.edgeConditions ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'edge-condition' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.item.view} · ${r.summaryText}` : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-pressed={selected?.kind === 'edge-condition' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={`Select edge condition ${r.item.id}`} aria-pressed={selected?.kind === 'edge-condition' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'edge-condition', id: r.item.id })}>
             <b>{r.ok ? r.summaryText : 'lost'}</b><span>{r.item.id} · {r.item.view}</span>
           </button>

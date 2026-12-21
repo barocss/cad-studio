@@ -57,6 +57,7 @@ export class ViewportErrorBoundary extends Component<ViewportErrorBoundaryProps,
           <button
             type="button"
             className="btn"
+            aria-label="Reload 3D viewport"
             onClick={this.handleReset}
           >
             Reload viewport

@@ -36,7 +36,7 @@ export function NotesList({ settings, selected, selNote, noteDraft, setNoteDraft
         <div className="card-title" style={{ marginTop: 8 }}>NOTES <span className="muted">{settings.notes?.length ?? 0}</span></div>
         <div className="dw-dims">
           {(settings.notes ?? []).map(n => <div key={n.id} className={'dw-dim' + (selected === n.id ? ' sel' : '')}>
-            <button type="button" className="dw-annotation-select" ref={selected === n.id ? selectedRow : undefined} aria-pressed={selected === n.id} onClick={() => onSelect(n)}>
+            <button type="button" className="dw-annotation-select" aria-label={`Select note ${n.id}`} ref={selected === n.id ? selectedRow : undefined} aria-pressed={selected === n.id} onClick={() => onSelect(n)}>
               <b className="dw-note-text">{n.text.split('\n')[0]}</b><span>{n.leader ? `→ ${n.leader.view} · ` : ''}{attachmentStatus(n)}</span>
             </button>
             <Button variant="ghost" size="xs" aria-label={`Remove note ${n.id}`} onClick={e => { e.stopPropagation(); remove(n.id); }}><Icon name="close" small /></Button>

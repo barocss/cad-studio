@@ -334,6 +334,7 @@ export function ManufactureWorkspacePanel({
               key={item.id}
               type="button"
               role="tab"
+              aria-label={t(MFG_TAB_I18N_KEY[item.id])}
               aria-selected={active}
               className={'mfg-tab' + (active ? ' on' : '')}
               onClick={() => onTab(item.id)}

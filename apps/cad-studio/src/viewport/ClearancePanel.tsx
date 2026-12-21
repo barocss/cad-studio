@@ -97,7 +97,7 @@ export function ClearancePanel({ near, onNear, display, reason, labels, resetKey
                 else ev.stopPropagation();
               }}
             />
-            <button type="button" className="ghost small" onClick={submitPromote}>{t('clearance.promoteVariable')}</button>
+            <button type="button" className="ghost small" aria-label={t('clearance.promoteVariable')} onClick={submitPromote}>{t('clearance.promoteVariable')}</button>
             {promoteError[pairKey] && <span className="warn small" role="alert">{promoteError[pairKey]}</span>}
           </div>
         );

@@ -576,12 +576,16 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               type="button"
               tabIndex={-1}
               className="hud-num-step-btn"
+              aria-label={t('a11y.hud.increment', { label: localizedFieldLabel })}
+              title={t('a11y.hud.increment', { label: localizedFieldLabel })}
               onClick={e => applySteppedDelta(1, e.shiftKey)}
             >▲</button>
             <button
               type="button"
               tabIndex={-1}
               className="hud-num-step-btn"
+              aria-label={t('a11y.hud.decrement', { label: localizedFieldLabel })}
+              title={t('a11y.hud.decrement', { label: localizedFieldLabel })}
               onClick={e => applySteppedDelta(-1, e.shiftKey)}
             >▼</button>
           </span>
@@ -749,6 +753,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                 key={mode.id}
                 type="button"
                 role="tab"
+                aria-label={t(mode.labelKey)}
                 aria-selected={isModeActive}
                 data-transform-mode={mode.id}
                 className={
@@ -1185,6 +1190,7 @@ function HudRevolveAxisEdgeControls({
               <button
                 key={`${cand.edgeIndex}:${cand.edgeName}`}
                 type="button"
+                aria-label={t('a11y.hud.revolveEdge', { label: cand.label })}
                 data-revolve-edge-chip={cand.edgeIndex}
                 aria-pressed={activeChip}
                 onClick={() => {

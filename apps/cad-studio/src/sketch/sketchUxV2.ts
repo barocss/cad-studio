@@ -3,6 +3,7 @@ import { arcOf, detectSketchRegions, profileOf, type P2, type Polygon, type Sket
 import type { CanvasVectorTool } from './canvasVectorNetwork';
 import { applyVertexCornerRadius, rectangleToPolygon } from './vectorNetworkSketch';
 import { t, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
+import { srT } from './sketchReasonI18n';
 
 /**
  * Pure UX logic for Effortless 2D Sketch Ergonomics (#117):
@@ -396,7 +397,7 @@ export function applyRectCornerRadius(
 ): { readonly ok: true; readonly shape: SketchShape; readonly appliedRadius: number; readonly cornerCount: number } | { readonly ok: false; readonly reason: string } {
   const poly = shape.kind === 'rectangle' ? rectangleToPolygon(shape) : shape;
   if (!poly.closed || poly.points.length !== 4) {
-    return { ok: false, reason: 'Corner rounding requires a closed 4-corner rectangle.' };
+    return { ok: false, reason: srT('sketch.reason.rectCornerNeedClosed') };
   }
   const edgeLens = [0, 1, 2, 3].map(i => {
     const a = poly.points[i];
@@ -405,17 +406,17 @@ export function applyRectCornerRadius(
   });
   const minSide = Math.min(...edgeLens);
   if (!Number.isFinite(radiusMm) || radiusMm < 0) {
-    return { ok: false, reason: 'Corner radius must be >= 0 mm.' };
+    return { ok: false, reason: srT('sketch.reason.cornerRadiusNonNegative') };
   }
   if (radiusMm < 0.05) {
     return { ok: true, shape, appliedRadius: 0, cornerCount: singleCornerIndex !== undefined ? 1 : 4 };
   }
   if (!Number.isFinite(minSide) || minSide < 0.52) {
-    return { ok: false, reason: 'Rectangle edges are too short for corner rounding.' };
+    return { ok: false, reason: srT('sketch.reason.rectCornerTooShort') };
   }
   const maxR = Math.round(minSide * 0.48 * 100) / 100;
   if (maxR < 0.25) {
-    return { ok: false, reason: 'Rectangle edges are too short for corner rounding.' };
+    return { ok: false, reason: srT('sketch.reason.rectCornerTooShort') };
   }
   const clampedR = Math.round(Math.min(radiusMm, maxR) * 100) / 100;
   const indices: readonly number[] = singleCornerIndex !== undefined ? [singleCornerIndex] : [0, 1, 2, 3];
@@ -528,10 +529,10 @@ export function applyPolygonAllCornerRadius(
   radiusMm: number,
 ): { readonly ok: true; readonly shape: Polygon; readonly appliedRadius: number } | { readonly ok: false; readonly reason: string } {
   if (!poly.closed || poly.points.length < 3) {
-    return { ok: false, reason: 'Only closed polygons support Corner R.' };
+    return { ok: false, reason: srT('sketch.reason.polyCornerClosedOnly') };
   }
   if (!Number.isFinite(radiusMm) || radiusMm < 0) {
-    return { ok: false, reason: 'Corner radius must be >= 0 mm.' };
+    return { ok: false, reason: srT('sketch.reason.cornerRadiusNonNegative') };
   }
   const { poly: basePoly, unroundedCount } = unroundStraightTangentCornerArcs(poly);
   if (radiusMm < 0.05) {
@@ -561,11 +562,11 @@ export function applyPolygonAllCornerRadius(
     }
   }
   if (sharpIndices.length === 0) {
-    return { ok: false, reason: 'No roundable corners available at this size.' };
+    return { ok: false, reason: srT('sketch.reason.polyCornerNoneAvailable') };
   }
   const maxR = Math.round(minSharpEdge * 0.48 * 100) / 100;
   if (!Number.isFinite(maxR) || maxR < 0.25) {
-    return { ok: false, reason: 'Edges are too short for corner rounding.' };
+    return { ok: false, reason: srT('sketch.reason.polyCornerTooShort') };
   }
   const clampedR = Math.round(Math.min(radiusMm, maxR) * 100) / 100;
   const res = applyVertexCornerRadius(basePoly, sharpIndices, clampedR);

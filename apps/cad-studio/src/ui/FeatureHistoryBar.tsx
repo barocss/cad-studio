@@ -577,6 +577,8 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
             <button
               type="button"
               className="history-restore-end-btn"
+              aria-label={t('a11y.history.restoreEnd')}
+              title={t('a11y.history.restoreEnd')}
               onClick={() => setMarker(null)}
             >
               Restore End

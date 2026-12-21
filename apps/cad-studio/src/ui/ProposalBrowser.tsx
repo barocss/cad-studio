@@ -55,7 +55,7 @@ export function ProposalBrowser({ controller, reviewRecovery = 'Finish or cancel
               <input type="checkbox" aria-label={`Keep ${q.id}`} disabled={q.kind === 'deleted' || proposalBusy} checked={!ghost.leaveOut.includes(q.id)} onChange={e => void tickPart(q.id, e.currentTarget.checked)} />
               <span className="mono">{q.id}</span> {q.kind === 'added' ? '+' : q.kind === 'changed' ? '~' : '−'} {q.label}</label>)}</div>}
             {p.status === 'open' ? <div className="proposal-actions">
-              <button className={'ghost small' + (shown ? ' on' : '')} disabled={proposalBusy || stale || (!shown && reviewBlocked)} aria-describedby={!shown ? blockedDescription : undefined} onClick={() => void showProposal(p)}>{shown ? 'Hide' : 'Preview'}</button>
+              <button type="button" className={'ghost small' + (shown ? ' on' : '')} aria-label={shown ? `Hide proposal ${p.id}` : `Preview proposal ${p.id}`} disabled={proposalBusy || stale || (!shown && reviewBlocked)} aria-describedby={!shown ? blockedDescription : undefined} onClick={() => void showProposal(p)}>{shown ? 'Hide' : 'Preview'}</button>
               {shown && <Button variant="outline" size="xs" aria-label={screwChangesAvailable ? (ghost.after ? 'Show before' : 'Show after') : undefined} onClick={flipGhost}>
                 {screwChangesAvailable ? (ghost.after ? 'Before' : 'After') : (ghost.after ? 'Show before' : 'Show after')}
               </Button>}
