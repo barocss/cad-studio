@@ -333,6 +333,7 @@ interface PointerDrag {
   scalarDraft?: ReturnType<NonNullable<FeatureHandle['captureScalarDraft']>>;
   worldAngleDrag?: WorldAngleDrag;
   turnPlane?: { frame: string; radial: Vec3 };
+  turnRingAxis?: Vec3;
   factor?: number;
   gizmo?: TransformGizmo;
   sessionKey?: TransformGizmo['sessionKey'];
@@ -352,7 +353,7 @@ function sameHover(a: ViewportHover, b: ViewportHover): boolean {
 function sameGizmoHit(a: GizmoHit | null, b: GizmoHit | null): boolean {
   if (a === b) return true;
   if (!a || !b || a.kind !== b.kind) return false;
-  if (a.kind === 'handle') return a.index === (b as typeof a).index;
+  if (a.kind === 'handle' || a.kind === 'turn-ring') return a.index === (b as typeof a).index;
   if (a.kind === 'plane') return a.axes[0] === (b as typeof a).axes[0] && a.axes[1] === (b as typeof a).axes[1];
   if (a.kind === 'move-along' || a.kind === 'turn-along') return true;
   return a.axis === (b as typeof a).axis;
@@ -1697,6 +1698,17 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       return;
     }
     if (!g) return;
+    if (hit.kind === 'turn-ring') {
+      const ring = g.turnRings?.[hit.index];
+      const axis = d.turnRingAxis ?? ring?.axis;
+      if (!axis) return;
+      d.turned = (d.turned ?? 0) + dragAbout(d.last!, [x, y], d.origin ?? g.origin, axis, P);
+      d.last = [x, y];
+      const step = shift ? 1 : ring?.snapDeg ?? 5;
+      d.degrees = snapTo(d.turned, step);
+      g.onTurnRing?.(hit.index, d.degrees, done, d.pointerId);
+      return;
+    }
     if (hit.kind === 'turn-along') {
       const plane = d.turnPlane, axis = g.turnAlong?.direction;
       const radial = plane && axis && plane.frame === pointerFrame()
@@ -2137,9 +2149,14 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           : { mode: null, x, y, moved: true };
         return;
       }
+      let turnRingAxis: Vec3 | undefined;
+      if (hit.kind === 'turn-ring') {
+        const ring = g?.turnRings?.[hit.index];
+        if (ring) turnRingAxis = [...ring.axis] as Vec3;
+      }
       // The existing Shift release remains a pick; movement past its threshold gets a canceled scalar frame.
       const scalarHandleDrag = historyPress === 'shift-pick-only' ? null : hd?.scalarDragSession ? captureScalarHandleDrag(hd, projector()) : undefined;
-      drag.current = { mode: 'gizmo', x, y, moved: false, hit, shiftPickHandle, from: [x, y], last: [x, y], turned: 0, turnPlane, start: hd?.value, start2: hd?.plane?.value2,
+      drag.current = { mode: 'gizmo', x, y, moved: false, hit, shiftPickHandle, from: [x, y], last: [x, y], turned: 0, turnPlane, turnRingAxis, start: hd?.value, start2: hd?.plane?.value2,
         handleAt: hd ? [...hd.at] as Vec3 : undefined, handleDir: hd ? [...hd.dir] as Vec3 : undefined, handleToValue: hd?.toValue,
         handleSmart: Boolean(hd?.smartDirect), handleFromFaceSurface: hitFromFaceSurface, handleDragFn: hd?.smartDirect ? hd.onDrag : undefined, handleCancelFn: hd?.onCancelDrag,
         handleId: hd?.id, handleOwner: hd?.owner, handleShiftStart: e.shiftKey,

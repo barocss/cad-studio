@@ -226,6 +226,7 @@
   "prereq.hint.sketch": "Pick an existing target or start a sketch below.",
   "prereq.sheetPlateClosedProfile": "Select a closed sketch profile — open paths cannot create a sheet plate.",
   "prereq.surfacePatchClosedLoop": "Select a closed loop of 2 or more boundary edges to patch.",
+  "prereq.extrudePickFaceOrSketch": "Pick a planar face or sketch to extrude.",
   "prereq.solidFaceRequired": "Select a planar face on a solid body — open surfaces must be stitched (Sew) or thickened (Thicken) first.",
   "diagnostic.domeHoledFace": "Cannot create a dome on a face with inner holes. Pick a planar face without inner cutouts.",
   "diagnostic.beadTooNarrow.title": "Bead width is too narrow for this sheet thickness",

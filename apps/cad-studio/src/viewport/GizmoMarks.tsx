@@ -52,6 +52,7 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
     const dragging = !!drag && (
       L.planes.some(q => same(drag.hit, { kind: "plane", axes: q.axes }))
       || L.arcs.some(q => same(drag.hit, { kind: "turn", axis: q.axis }))
+      || L.customArcs.some(q => same(drag.hit, { kind: "turn-ring", index: q.index }))
       || L.arrows.some(q => same(drag.hit, { kind: "move", axis: q.axis }))
       || !!L.along && drag.hit.kind === 'move-along'
       || !!L.localArc && drag.hit.kind === 'turn-along'
@@ -80,6 +81,22 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
         <polyline points={pts(r.points)} fill="none" stroke={color} strokeWidth={active ? 3.8 : on ? 3.2 : 2.4} strokeLinecap="round" />
         {turnCone && <polygon points={pts(turnCone)} fill={color} stroke={DRAG_EDGE} strokeWidth={1.2} strokeLinejoin="round" />}
         {turnCone && <path d={coneSpecularPath(turnCone)} fill="#ffffff" fillOpacity={0.28} pointerEvents="none" />}</g>);
+    }
+    for (const r of L.customArcs) {
+      const active = same(drag?.hit ?? null, { kind: 'turn-ring', index: r.index });
+      const on = active || same(hot, { kind: 'turn-ring', index: r.index });
+      const color = on ? HOT : (r.color ?? 'var(--gizmo-neutral, #e8e9eb)');
+      const forward = Math.sign(drag?.degrees ?? 0) === r.windingSign;
+      const end = r.points[forward ? r.points.length - 1 : 0], prev = r.points[forward ? r.points.length - 3 : 2];
+      const showTurn = active && Number.isFinite(drag?.degrees) && drag?.degrees !== 0
+        && Math.hypot(end[0] - prev[0], end[1] - prev[1]) > 1e-6;
+      const turnCone = showTurn ? cone(prev, end, 11, 4.2, 1.6) : null;
+      items.push(<g key={'gcr-' + r.id} className="gizmo-arc" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo={'turnRing-' + r.id} aria-label={`Rotate ${r.label}`}>
+        <polyline points={pts(r.points)} fill="none" stroke={active ? DRAG_EDGE : HALO} strokeOpacity={active ? 0.55 : 1} strokeWidth={active ? 6.2 : on ? 5.2 : 4.2} strokeLinecap="round" />
+        <polyline points={pts(r.points)} fill="none" stroke={color} strokeWidth={active ? 3.8 : on ? 3.2 : 2.4} strokeLinecap="round" />
+        {turnCone && <polygon points={pts(turnCone)} fill={color} stroke={DRAG_EDGE} strokeWidth={1.2} strokeLinejoin="round" />}
+        {turnCone && <path d={coneSpecularPath(turnCone)} fill="#ffffff" fillOpacity={0.28} pointerEvents="none" />}
+      </g>);
     }
     if (L.localArc) {
       const { points, label } = L.localArc;
@@ -229,6 +246,9 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
       } else if (hot.kind === 'turn') {
         const arc = L.arcs.find(r => r.axis === hot.axis);
         if (arc) effectiveReadout = { at: arc.points[Math.floor(arc.points.length / 2)], text: `Rotate ${'XYZ'[hot.axis]}` };
+      } else if (hot.kind === 'turn-ring') {
+        const arc = L.customArcs.find(r => r.index === hot.index);
+        if (arc) effectiveReadout = { at: arc.points[Math.floor(arc.points.length / 2)], text: `Rotate ${arc.label}` };
       } else if (hot.kind === 'turn-along' && L.localArc) {
         effectiveReadout = { at: L.localArc.points[Math.floor(L.localArc.points.length / 2)], text: `Rotate ${L.localArc.label}` };
       } else if (hot.kind === 'scale') {
