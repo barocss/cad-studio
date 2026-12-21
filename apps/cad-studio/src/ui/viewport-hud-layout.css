@@ -3910,7 +3910,12 @@
 /* Toast Stack, Sketch Plane Picker, & TopoKey Reopen Pill: strictly below 50..108px Top Floating Pill */
 .studio.ia-3panel .toast-stack {
   top: 120px !important;
-  z-index: 24;
+  z-index: 40;
+}
+
+/* When a 2D Sketch sub-toolbar pill (Offset, 2D Loft/Blend, Project 3D, etc.) is open, stack alert toasts cleanly below it */
+.studio.ia-3panel:has([data-sketch-modify-pill]) .toast-stack {
+  top: 174px !important;
 }
 
 .studio.ia-3panel .toast-stack:has(.toast.recovery) {
@@ -3932,7 +3937,8 @@
 }
 
 .studio.ia-3panel:has(.chat-col.chat-col-right.open) [data-recovery-reopen='true'] {
-  right: 348px !important;
+  right: 388px !important;
+  bottom: 92px !important;
 }
 
 .studio.ia-3panel[data-cad-workspace='Draw'] [data-recovery-reopen='true'],
