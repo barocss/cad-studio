@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ToolIconButton } from '@/components/ui/tool-button';
-import { STUDIO_WORKSPACES, type LegacyWorkspaceMode, type StudioWorkspace } from '../app/workspaceIa';
+import { type LegacyWorkspaceMode, type StudioWorkspace } from '../app/workspaceIa';
 import { useExclusivePopover } from '../app/popoverBus';
 import { getShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
@@ -98,24 +98,6 @@ export interface StudioTopBarProps {
   mcpLive?: McpLiveBadgeProps;
 }
 
-const WORKSPACE_I18N_KEY: Readonly<Record<StudioWorkspace, StudioI18nKey>> = Object.freeze({
-  Design: 'workspace.design',
-  Assemble: 'workspace.assemble',
-  Draw: 'workspace.draw',
-  Manufacture: 'workspace.manufacture',
-  Simulate: 'workspace.simulate',
-  Render: 'workspace.render',
-});
-
-const WORKSPACE_TIP_I18N_KEY: Readonly<Record<StudioWorkspace, StudioI18nKey>> = Object.freeze({
-  Design: 'workspace.tip.design',
-  Assemble: 'workspace.tip.assemble',
-  Draw: 'workspace.tip.draw',
-  Manufacture: 'workspace.tip.manufacture',
-  Simulate: 'workspace.tip.simulate',
-  Render: 'workspace.tip.render',
-});
-
 export function StudioTopBar({ file, workspace, history, panels, template, exchange, health, mcpLive }: StudioTopBarProps) {
   const t = useStudioT();
   const locale = useStudioLocale();
@@ -139,13 +121,21 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         if (!panels.parameters.open) panels.parameters.toggle();
         return;
       }
+      const activateWorkspace = (targetWs: StudioWorkspace) => {
+        const railBtn = document.querySelector<HTMLButtonElement>(`[data-rail-mode="${targetWs}"]`);
+        if (railBtn) {
+          railBtn.click();
+          return;
+        }
+        workspace.requestMode(targetWs, { currentTarget: null } as unknown as MouseEvent<HTMLButtonElement>);
+      };
       if (detail.subAction === 'assembly-bom' || detail.subAction === 'assembly-motion') {
         if ((workspace.active ?? 'Design') !== detail.workspace) {
-          document.querySelector<HTMLButtonElement>(`[data-workspace-btn="${detail.workspace}"]`)?.click();
+          activateWorkspace(detail.workspace);
         }
         return;
       }
-      document.querySelector<HTMLButtonElement>(`[data-workspace-btn="${detail.workspace}"]`)?.click();
+      activateWorkspace(detail.workspace);
     };
     window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
     return () => window.removeEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
@@ -189,38 +179,6 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
     {!sketching && health && <DesignHealthPill {...health} />}
     {!sketching && mcpLive?.active && <McpLiveBadge {...mcpLive} />}
     <div className="grow" />
-    {!sketching && (
-      <div className="mode" role="group" aria-label="Workspace" data-workspace-mode={activeWorkspace}>
-        {STUDIO_WORKSPACES.map(ws => {
-          const isCurrent = activeWorkspace === ws.id;
-          const isLabsWorkspace = ws.id === 'Manufacture' || ws.id === 'Simulate';
-          return (
-            <Button
-              key={ws.id}
-              size="sm"
-              variant={isCurrent ? 'default' : 'ghost'}
-              className={isCurrent ? 'on' : ''}
-              aria-pressed={isCurrent}
-              data-workspace-btn={ws.id}
-              data-workspace-tier={isLabsWorkspace ? 'labs' : 'core'}
-              title={t(WORKSPACE_TIP_I18N_KEY[ws.id])}
-              onPointerDown={focus.remember}
-              onClick={event => workspace.requestMode(ws.id, event)}
-            >
-              <span>{t(WORKSPACE_I18N_KEY[ws.id])}</span>
-              {isLabsWorkspace && (
-                <span
-                  className="ml-1 rounded border border-current/25 px-1 py-0 text-[9.5px] font-semibold tracking-wide opacity-75"
-                  data-workspace-labs-badge="true"
-                >
-                  {t('ribbon.domains.labsBadge')}
-                </span>
-              )}
-            </Button>
-          );
-        })}
-      </div>
-    )}
     {sketching && (
       <div className="sketch-focus-pill" role="status" aria-label={`Sketching on ${sketchPlane}`} data-sketch-focus data-sketch-focus-topbar="true">
         {workspace.onToggleTreePeek && (

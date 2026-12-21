@@ -27,7 +27,7 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 
 interface ModelessQuickDrawBarProps {
   readonly faceLabel: string;
-  readonly activeTool: QuickDrawTool;
+  readonly activeTool: QuickDrawTool | null;
   readonly hasClosedProfile: boolean;
   readonly regionCount?: number;
   readonly totalAreaMm2?: number;
@@ -251,6 +251,21 @@ export const ModelessQuickDrawBar = memo(function ModelessQuickDrawBar({
                 heightFocusedRef.current = true;
               }}
               onBlur={handleHeightBlur}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const parsed = parseQuickDrawHeightDraft(heightDraft);
+                  if (parsed !== null) {
+                    onChangeHeight(parsed);
+                    onExtrudeJoin();
+                  }
+                } else if (e.key === 'Escape' || e.code === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onCancel();
+                }
+              }}
               onChange={e => handleHeightChange(e.target.value)}
             />
             <span className="text-[11px] [font-family:var(--mono)]">mm</span>

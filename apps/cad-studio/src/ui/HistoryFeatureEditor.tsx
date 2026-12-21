@@ -39,7 +39,7 @@ interface Props {
     setActive: Dispatch<SetStateAction<Active | null>>; editSketch(index: number): void; replaceAxis?(): void; editPivotFace?(): void };
   inset: { roundedPending: boolean; detach: ApplyOptions['changes']['applyRoundedInsetEdit'];
     problem?: string; relink: Editor['onRelinkInset'] };
-  editor: Pick<Editor, 'onFilletStations' | 'filletEndpoints' | 'alignPreview' | 'oppositeRadiusPreview' | 'readAlignTargets' |
+  editor: Pick<Editor, 'onFilletStations' | 'filletEndpoints' | 'alignPreview' | 'nodeEditorPreview' | 'oppositeRadiusPreview' | 'readAlignTargets' |
     'edgeReplacement' | 'draftFaceReplacement' | 'shellFaceReplacement' | 'onDraft' | 'onAskAiRepair' | 'onDiagnosticError' | 'pending' | 'onDelete' | 'onToggleSuppress' | 'onClose'>;
   worker: { engine: Pick<EngineClient, 'faceEndDistance' | 'evaluate' | 'part'>; nextRevision(): number };
   changes: Omit<ApplyOptions['changes'], 'applyRoundedInsetEdit'>;

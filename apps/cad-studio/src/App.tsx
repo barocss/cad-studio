@@ -1108,6 +1108,8 @@ function StudioShell() {
       onRebindTnpGhost={c.tnpReview.rebindGhost}
       curvatureComb={directCurvature.overlay ?? edgeInspection.comb}
       constructionPlanes={constructionPlanes}
+      onPickConstructionPlane={c.pickConstructionPlane}
+      onDoubleClickConstructionPlane={c.doubleClickConstructionPlane}
       continuityLocation={edgeInspection.location}
       errorDiagnostic={featureDiagnostic.viewportDiagnostic}
       errorDiagnosticActions={featureDiagnostic.viewportActions}
@@ -1581,9 +1583,11 @@ function StudioShell() {
     (pmiEnabled ? 1 : 0) +
     c.sectionViews.activeIds.length;
 
+  const fullSketchChrome = Boolean(sketch && !c.quickDraw.session);
+
   return (
     <div
-      className={'studio ia-3panel has-command-ribbon' + (sketch ? ' sketching-ui3' : '') + (historyLayout.visible ? ' has-history' : '') + (!sketch ? ' has-doc-tabs' : '') + (historyLayout.row.stacked ? ' history-stacked' : '') + (historyLayout.row.cramped ? ' stage-cramped' : '')}
+      className={'studio ia-3panel has-command-ribbon' + (fullSketchChrome ? ' sketching-ui3' : '') + (historyLayout.visible ? ' has-history' : '') + (!fullSketchChrome ? ' has-doc-tabs' : '') + (historyLayout.row.stacked ? ' history-stacked' : '') + (historyLayout.row.cramped ? ' stage-cramped' : '')}
       data-cad-workspace={workspace}
       data-cad-dock-tab={activeDockTab}
       style={{
@@ -1622,7 +1626,7 @@ function StudioShell() {
           }}
           workspace={{
             active: workspace,
-            sketchPlane: sketch ? planeLabel(sketch.plane) : undefined,
+            sketchPlane: fullSketchChrome && sketch ? planeLabel(sketch.plane) : undefined,
             sketchDof: sketchRibbonDof,
             sketchHealth,
             sketchDiagnostics,
@@ -1750,11 +1754,11 @@ function StudioShell() {
         {viewportElement}
         <TooltipLayer />
         <Profiler id="toolbar" onRender={onBlockRender}>
-          <nav className={'card toolbar command-ribbon floating-pill-toolbar' + (sketch ? ' sketch-toolbar' : ' model-toolbar')} data-floating-pill-toolbar="true" aria-label="Tools" hidden={rendering || drawing || !!sketch}>
+          <nav className={'card toolbar command-ribbon floating-pill-toolbar' + (fullSketchChrome ? ' sketch-toolbar' : ' model-toolbar')} data-floating-pill-toolbar="true" aria-label="Tools" hidden={rendering || drawing || fullSketchChrome}>
             <ModelTools
               workspace={workspace}
           inspectMode={inspectRailMode}
-              sketch={sketch}
+              sketch={fullSketchChrome ? sketch : null}
               setSketch={setSketch}
               canvasVectorMode={canvasVectorMode}
               onClearCanvasVectorMode={() => setCanvasVectorMode(null)}

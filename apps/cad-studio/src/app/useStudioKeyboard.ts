@@ -109,6 +109,12 @@ export interface KeyboardBindings {
   skeletonKey?: (event: KeyboardEvent) => boolean;
   hasSkeletonTypedLength?: () => boolean;
   quickDrawKey?: (event: KeyboardEvent) => boolean;
+  quickDraw?: {
+    active: boolean;
+    hasClosedProfile: boolean;
+    cancel: () => void;
+    commitDefaultSolid: () => boolean;
+  };
   placeOnFaceKey?: (event: KeyboardEvent) => boolean;
   hiddenUnderCursor?: { peek(on: boolean): void; restore(): void };
   assemblySteps?: {
@@ -313,7 +319,9 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
   }
   if (bindings.cageKey?.(event)) return;
   if (bindings.skeletonKey?.(event)) return;
-  if (!typing && !modifier && !event.altKey && !event.shiftKey && !active && !draft && bindings.quickDrawKey?.(event)) return;
+  // #1164: Never hijack bare modeling shortcuts (R=Rotate, C=Chamfer, A=Align) when a 3D face is selected.
+  // Require Shift+R/C/L/A/Q (or the contextual action chip) to enter Modeless Quick Draw from 3D face selection.
+  if (!typing && !modifier && !event.altKey && event.shiftKey && !active && !draft && bindings.quickDrawKey?.(event)) return;
   if (undoKey) {
     event.preventDefault();
     if (sketchNumberBoxUndo && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) {
@@ -378,6 +386,12 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
         sketch.update(s => finishActiveOpenSketchChain(s) ?? s);
       }
     }
+    else if (draft && !active && bindings.quickDraw?.active) {
+      // #1164: In Modeless Quick Draw, once no open line chain is in progress, Esc immediately cancels Quick Draw.
+      event.preventDefault();
+      bindings.quickDraw.cancel();
+      return;
+    }
     else if (draft && !active && draft.tool !== 'select' && (draft.shape || draft.done?.length)) {
       if (sketch.switchTool) sketch.switchTool('select');
       else sketch.update(s => s && { ...s, tool: 'select', picked: [], editDim: null });
@@ -407,7 +421,13 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
   if (isEnterKey && !modifier && typeof HTMLButtonElement !== 'undefined' && target instanceof HTMLButtonElement && target.closest('[data-workspace-mode]')) return;
   if (isEnterKey && !dialog.paletteOpen && !(typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement && target.type === 'file')) {
     if (draft) {
-      if (modifier && !event.altKey) {
+      if (bindings.quickDraw?.active && bindings.quickDraw.hasClosedProfile && !event.altKey) {
+        // #1164: Enter or Mod+Enter with a closed Quick Draw profile commits the 3D solid immediately
+        // instead of blurring or discarding the 3D extrusion preview via sketch.finish().
+        event.preventDefault();
+        if (typing && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.blur();
+        bindings.quickDraw.commitDefaultSolid();
+      } else if (modifier && !event.altKey) {
         // Issue #93 & #491: ⌘+Enter / Ctrl+Enter always finishes 2D Sketch cleanly (even if focus sits on a control or number box).
         event.preventDefault();
         if (typing && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.blur();

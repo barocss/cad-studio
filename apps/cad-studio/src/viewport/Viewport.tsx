@@ -191,6 +191,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   onUserCameraInteract?(): void;
   curvatureComb?: CurvatureOverlay | null;
   constructionPlanes?: readonly ConstructionPlaneVisual[];
+  onPickConstructionPlane?(plane: ConstructionPlaneVisual, additive: boolean): boolean;
+  onDoubleClickConstructionPlane?(plane: ConstructionPlaneVisual): void;
   filletEndpoints?: FilletEndpoints | null;
   filletPickedEdgeHighlight?: FilletPickedEdgeHighlight | null;
   continuityLocation?: EdgeCurvatureMeasurement | null;

@@ -101,6 +101,96 @@ export function resolveBodyPivotOrigin(
   return resolveBodyGizmoOrigin(bounds, [0, 0, 0]);
 }
 
+export const SPLIT_GIZMO_SOFT_MARGIN_MM = 0.25;
+
+/**
+ * Soft-clamps a dragged Split plane offset inside `[minProj + margin, maxProj - margin]`
+ * so mouse-dragging never triggers empty-split boundary errors.
+ */
+export function clampSplitPlaneOffset(
+  rawAt: number,
+  minProj: number,
+  maxProj: number,
+  margin = SPLIT_GIZMO_SOFT_MARGIN_MM,
+): number {
+  const lo = minProj + margin;
+  const hi = maxProj - margin;
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
+    return Math.round((Number.isFinite(rawAt) ? rawAt : 0) * 100) / 100 || 0;
+  }
+  if (lo >= hi) {
+    return Math.round(((minProj + maxProj) / 2) * 100) / 100 || 0;
+  }
+  const safeRaw = Number.isFinite(rawAt) ? rawAt : (minProj + maxProj) / 2;
+  const clamped = Math.min(hi, Math.max(lo, safeRaw));
+  return Math.round(clamped * 100) / 100 || 0;
+}
+
+export interface SplitPlaneGizmoSpec {
+  readonly origin: Vec3;
+  readonly normal: Vec3;
+  readonly axisIndex: 0 | 1 | 2 | null;
+  readonly minProj: number;
+  readonly maxProj: number;
+  readonly at: number;
+}
+
+/**
+ * Computes the 3D normal-axis drag arrow gizmo geometry for the `split` command,
+ * positioned at the split plane center on the target body and oriented along `X`/`Y`/`Z` or custom normal.
+ */
+export function resolveSplitPlaneGizmoSpec(
+  bounds: { readonly min: readonly number[]; readonly max: readonly number[] } | null | undefined,
+  values: Values,
+): SplitPlaneGizmoSpec | null {
+  if (!bounds || !isFiniteVec3(bounds.min) || !isFiniteVec3(bounds.max)) return null;
+  const { min, max } = bounds;
+  const cx = (min[0] + max[0]) / 2;
+  const cy = (min[1] + max[1]) / 2;
+  const cz = (min[2] + max[2]) / 2;
+  if (values.axis === 'n') {
+    const nx = Number(values.nx);
+    const ny = Number(values.ny);
+    const nz = Number(values.nz);
+    const len = Math.hypot(nx, ny, nz);
+    if (!Number.isFinite(len) || len <= 1e-6) return null;
+    const normal: Vec3 = [nx / len, ny / len, nz / len];
+    let minProj = Infinity;
+    let maxProj = -Infinity;
+    for (const x of [min[0], max[0]]) {
+      for (const y of [min[1], max[1]]) {
+        for (const z of [min[2], max[2]]) {
+          const p = x * normal[0] + y * normal[1] + z * normal[2];
+          if (p < minProj) minProj = p;
+          if (p > maxProj) maxProj = p;
+        }
+      }
+    }
+    const centerProj = cx * normal[0] + cy * normal[1] + cz * normal[2];
+    const rawAt = Number(values.at);
+    const at = Number.isFinite(rawAt) ? rawAt : centerProj;
+    const shift = at - centerProj;
+    return {
+      origin: [cx + normal[0] * shift, cy + normal[1] * shift, cz + normal[2] * shift],
+      normal,
+      axisIndex: null,
+      minProj,
+      maxProj,
+      at,
+    };
+  }
+  const axisIndex: 0 | 1 | 2 = values.axis === 'y' ? 1 : values.axis === 'z' ? 2 : 0;
+  const normal: Vec3 = [0, 0, 0];
+  normal[axisIndex] = 1;
+  const minProj = min[axisIndex];
+  const maxProj = max[axisIndex];
+  const rawAt = Number(values.at);
+  const at = Number.isFinite(rawAt) ? rawAt : (minProj + maxProj) / 2;
+  const origin: Vec3 = [cx, cy, cz];
+  origin[axisIndex] = at;
+  return { origin, normal, axisIndex, minProj, maxProj, at };
+}
+
 export function useCommandGizmos({ model, command, context, drag, splitSource, historyFillet, contactStop, retireScalarDraft }: CommandGizmoOptions) {
   const { doc, evaluated, bodies, selection, marker, editNode } = model;
   const { active, readActive, ctx, setActive, handleDrag, previewFor } = command;
@@ -111,9 +201,39 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   const dragFrom = useRef<Values | null>(null);
   const flipStart = useRef<{ key: string; flip: NonNullable<HandleSpec['flipOnZero']> } | null>(null);
   const scaleBodies = active?.cmd.id === 'scale' ? selectedBodies(active.ctx.selection) : [];
+  const splitBodies = active?.cmd.id === 'split' ? selectedBodies(active.ctx.selection) : [];
+  const splitBody = splitBodies.length === 1 ? splitBodies[0] : undefined;
   const cmdBody = active?.cmd.id === 'move' ? moveBodyIndex(active.ctx) : active?.cmd.id === 'rotate' ? rotateBodyIndex(active.ctx)
     : scaleBodies.length === 1 ? scaleBodies[0] : undefined;
-  const gizmo: TransformGizmo | null = active && cmdBody !== undefined && bodies[cmdBody] ? (() => {
+  const splitGizmo: TransformGizmo | null = active?.cmd.id === 'split' && splitBody !== undefined && bodies[splitBody] ? (() => {
+    const spec = resolveSplitPlaneGizmoSpec(bodies[splitBody].mesh.bounds, active.values);
+    if (!spec) return null;
+    const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
+    const cancelSplitDrag = () => {
+      const from = dragFrom.current;
+      dragFrom.current = null;
+      if (from) {
+        setActive(a => a && { ...a, values: from, preview: 'busy' });
+      }
+    };
+    return {
+      origin: spec.origin,
+      ...(spec.axisIndex !== null ? { move: [spec.axisIndex] as const } : { moveAlong: { direction: spec.normal, label: 'N' } }),
+      cancelOnEscape: true,
+      onCancel: cancelSplitDrag,
+      onMove: (delta, done) => {
+        const from = begin();
+        const startAt = Number.isFinite(Number(from.at)) ? Number(from.at) : spec.at;
+        const deltaAlong = delta[0] * spec.normal[0] + delta[1] * spec.normal[1] + delta[2] * spec.normal[2];
+        const nextAt = clampSplitPlaneOffset(startAt + deltaAlong, spec.minProj, spec.maxProj);
+        setActive(a => a && { ...a, values: patchValues(a.cmd, a.ctx, a.values, { at: nextAt }), preview: 'busy' });
+        if (done) dragFrom.current = null;
+        const applied = nextAt - startAt;
+        return [spec.normal[0] * applied, spec.normal[1] * applied, spec.normal[2] * applied];
+      },
+    };
+  })() : null;
+  const gizmo: TransformGizmo | null = splitGizmo ?? (active && cmdBody !== undefined && bodies[cmdBody] ? (() => {
     const { min, max } = bodies[cmdBody].mesh.bounds, values = active.values;
     const begin = () => dragFrom.current ?? (dragFrom.current = values);
     const show = (next: Values, matrix: Float64Array, done: boolean) => {
@@ -180,7 +300,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         const from = begin(), name = 'xyz'[axis], angle = from.axis === name ? Number(from.angle) + degrees : degrees;
         show({ axis: name, angle }, previewMatrix({ kind: 'turn', axis, degrees: angle, centre: pivot }), done);
       } };
-  })() : null;
+  })() : null);
   // The active command's dimension handles: dragging one sets that value (the preview follows).
   // With nothing running, the selected body's feature (or the one open in the feature editor) offers its
   // dimensions as handles: dragging one starts editing that feature.
@@ -196,7 +316,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   const canUseHandle = () => evidence ? evidence.isCurrent() && !!splitSource?.canStart(evidence)
     : active ? active.ownsSource?.() !== false : true;
   // (None while a new shape is still being placed, or when the 3D Scale cube gizmo already owns X/Y/Z axis scaling.)
-  const handles: FeatureHandle[] = handleCmd?.handles && canUseHandle() && !sketch && !active?.placing && !(active?.cmd.id === 'scale' && gizmo?.scale) ? handleCmd.handles(handleCtx, handleValues).flatMap(h => {
+  const handles: FeatureHandle[] = handleCmd?.handles && canUseHandle() && !sketch && !active?.placing && !(active?.cmd.id === 'scale' && gizmo?.scale) && !(active?.cmd.id === 'split' && gizmo) ? handleCmd.handles(handleCtx, handleValues).flatMap(h => {
     const fields = handleCmd.fields?.(handleCtx, handleValues) ?? EMPTY_FIELDS, field = fields.find(f => f.key === h.key);
     const rawValue = handleValues[h.key];
     if (!field || isHandleValueSuppressed(rawValue, Boolean(active?.exprDrafts?.[h.key]))) return EMPTY_HANDLES;
