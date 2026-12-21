@@ -466,5 +466,16 @@
   "sketch.vn.healDelTip": "Heal-Delete vertex and bridge adjacent edges (⇧⌫)",
   "sketch.vn.bendArcTip": "Bend segment into circular arc (⌘+Drag)",
   "sketch.vn.bezierTip": "Bend segment into cubic Bézier curve (⌥+⌘+Drag)",
-  "sketch.vn.splitEdgeTip": "Insert midpoint vertex on selected segment"
+  "sketch.vn.splitEdgeTip": "Insert midpoint vertex on selected segment",
+  "sketch.constraint.alignedSummary": "{name} aligned (geometric snap)",
+  "sketch.constraint.fixedPosition": "Position locked",
+  "sketch.constraint.removeFixed": "Remove Fixed lock",
+  "sketch.dim.label.distancePoints": "Distance point {a} to point {b}",
+  "sketch.dim.label.horizontalPoints": "Horizontal distance point {a} to point {b}",
+  "sketch.dim.label.verticalPoints": "Vertical distance point {a} to point {b}",
+  "sketch.dim.label.angleEdges": "Angle edge {a} to edge {b}",
+  "sketch.dim.label.lengthEdge": "Length of edge {edge}",
+  "sketch.dim.label.radiusArc": "Radius of arc {edge}",
+  "sketch.dim.label.diameterArc": "Diameter of arc {edge}",
+  "sketch.dim.label.diameterCircle": "Diameter of circle {circle}"
 }

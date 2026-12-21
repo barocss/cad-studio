@@ -76,7 +76,7 @@ import { sweepPathFeedback } from '../app/sweepPathFeedback';
 import { loftTwoGuideFeedback } from '../app/loftTwoGuideFeedback';
 import { loftGuideFeedback } from '../app/loftGuideFeedback';
 import { ContactStopHudRow } from './ContactStopControl';
-import { awaitingSelectionGuidance } from '../app/useFeatureDiagnostic';
+import { awaitingSelectionGuidance, shouldShowSelectionGuidanceOverError } from '../app/useFeatureDiagnostic';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateHudExtraGuidanceHint } from '../i18n/surfaceMassI18n';
 import { translateHudFieldLabel, translateHudStepText, translateNodeChoiceLabel, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
@@ -883,9 +883,16 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             : t('hud.clampedPreviewHolding')}
         </InspectorCallout>
       )}
-      {selectionGuidance && !(preview === 'error' && view.error) ? (
-        <InspectorCallout tone="info" data-selection-guidance="true" data-selection-badge={selectionGuidance.badge}>
-          {HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint] ? t(HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint]) : (translateHudExtraGuidanceHint(locale, selectionGuidance.hint) ?? selectionGuidance.hint)}
+      {shouldShowSelectionGuidanceOverError({
+        selectionGuidance,
+        commandId: active.cmd.id,
+        values: active.values,
+        hasInlineRadiusError: hasInlineFilletRadiusError(view),
+        hasVisibleExprError,
+        domainBlocked: domainGuards.domainBlocked,
+      }) ? (
+        <InspectorCallout tone="info" data-selection-guidance="true" data-selection-badge={selectionGuidance!.badge}>
+          {HUD_GUIDANCE_HINT_I18N[selectionGuidance!.hint] ? t(HUD_GUIDANCE_HINT_I18N[selectionGuidance!.hint]) : (translateHudExtraGuidanceHint(locale, selectionGuidance!.hint) ?? selectionGuidance!.hint)}
         </InspectorCallout>
       ) : (
         preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) ? (

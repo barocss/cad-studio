@@ -1552,6 +1552,44 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             return;
           }
         }
+        // Wave 25 (#1176): When a constraint tool is armed, hit-test sub-entities (edges/vertices)
+        // FIRST across all shapes with generous tolerance so users can click any polygon/rectangle
+        // edge or vertex directly in default Select mode without switching to V / Path Edit Mode!
+        if (pendingConstraintId !== null) {
+          const needed = requiredEntityCountForConstraint(pendingConstraintId);
+          const subHit = pickSubEntityForArmedConstraint(shapes, pt, hitTolMm * 1.15, pendingConstraintId);
+          if (subHit) {
+            const prevPicked = sketch.picked ?? [];
+            const sameShapeAsPrev =
+              validSelectedIndices.length === 1 && validSelectedIndices[0] === subHit.shapeIndex;
+            const basePicks = sameShapeAsPrev ? prevPicked : [];
+            const alreadyPicked = basePicks.some(
+              p => p.kind === subHit.pick.kind && p.i === subHit.pick.i,
+            );
+            const nextPicks = alreadyPicked ? basePicks : [...basePicks, subHit.pick];
+            if (nextPicks.length >= needed) {
+              onChangeSelectedShapes([subHit.shapeIndex]);
+              handleApplyAdaptiveConstraint(pendingConstraintId, [subHit.shapeIndex], nextPicks);
+              return;
+            }
+            // If user already had a DIFFERENT shape selected as 1st pick for a 2-entity constraint,
+            // pair both shapes immediately; otherwise store 1st sub-entity pick and highlight it.
+            if (needed > 1 && validSelectedIndices.length === 1 && validSelectedIndices[0] !== subHit.shapeIndex) {
+              const pair = [validSelectedIndices[0]!, subHit.shapeIndex];
+              onChangeSelectedShapes(pair);
+              handleApplyAdaptiveConstraint(pendingConstraintId, pair);
+              return;
+            }
+            if (needed > 1 && nextPicks.length === 1) {
+              onChangeSelectedShapes([subHit.shapeIndex]);
+              onUpdateSketch(
+                prev => (prev ? { ...activateSelectedShapeInSketch(prev, subHit.shapeIndex), picked: nextPicks } : prev),
+                { transient: true },
+              );
+              return;
+            }
+          }
+        }
         const hitIdx = hitTestSketchShape(
           shapes,
           pt,
@@ -1577,28 +1615,6 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           if (instantSizingIndex !== null) onClearInstantSizing?.();
           if (pendingConstraintId !== null) {
             const needed = requiredEntityCountForConstraint(pendingConstraintId);
-            // Sub-entity picking (individual edges / vertices on polygons & rectangles) for armed constraint tools (Wave 24 P1.1)
-            const subHit = pickSubEntityForArmedConstraint(shapes, pt, hitTolMm * 0.85, pendingConstraintId);
-            if (subHit && subHit.shapeIndex === hitIdx) {
-              const prevPicked = sketch.picked ?? [];
-              const sameShapeAsPrev =
-                validSelectedIndices.length === 1 && validSelectedIndices[0] === subHit.shapeIndex;
-              const basePicks = sameShapeAsPrev ? prevPicked : [];
-              const alreadyPicked = basePicks.some(
-                p => p.kind === subHit.pick.kind && p.i === subHit.pick.i,
-              );
-              const nextPicks = alreadyPicked ? basePicks : [...basePicks, subHit.pick];
-              if (nextPicks.length >= needed) {
-                onChangeSelectedShapes([subHit.shapeIndex]);
-                handleApplyAdaptiveConstraint(pendingConstraintId, [subHit.shapeIndex], nextPicks);
-                return;
-              }
-              if (needed > 1 && nextPicks.length === 1 && validSelectedIndices.length === 0) {
-                onChangeSelectedShapes([subHit.shapeIndex]);
-                onUpdateSketch(prev => (prev ? { ...activateSelectedShapeInSketch(prev, subHit.shapeIndex), picked: nextPicks } : prev), { transient: true });
-                return;
-              }
-            }
             const accumulated = validSelectedIndices.includes(hitIdx)
               ? [...validSelectedIndices]
               : [...validSelectedIndices, hitIdx];
@@ -1621,11 +1637,19 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             onChangeSelectedShapes(nextSel);
           }
           if (nextSel.length === 1) {
+            const targetIdx = nextSel[0]!;
+            const targetShape = shapes[targetIdx];
+            // Wave 25 (#1176): Single-clicking a polygon edge in default Select mode immediately
+            // syncs `sketch.picked` with that edge so the context constraint bar offers H / V / Fix.
+            const directEdgeHit = !event.shiftKey && targetShape?.kind === 'polygon'
+              ? pickSubEntityForArmedConstraint([targetShape], pt, hitTolMm * 0.9, 'horizontal')
+              : null;
             onUpdateSketch(prev => {
               if (!prev) return prev;
-              const synced = activateSelectedShapeInSketch(prev, nextSel[0]);
-              latestSketchRef.current = synced;
-              return synced;
+              const synced = activateSelectedShapeInSketch(prev, targetIdx);
+              const withPick = directEdgeHit ? { ...synced, picked: [directEdgeHit.pick] } : synced;
+              latestSketchRef.current = withPick;
+              return withPick;
             }, { transient: true });
           }
           if (nextSel.length > 0) {
@@ -2267,6 +2291,44 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                   strokeWidth="1.5"
                 />
                 <circle cx={ptPx[0]} cy={ptPx[1]} r="2.5" fill="#22d3ee" />
+              </g>
+            );
+          })}
+
+          {/* Visual Lock Badges for Fixed Shapes (#1176) */}
+          {shapes.map((sh, shapeIdx) => {
+            if (!isShapeFixed(sh)) return null;
+            let anchorWorld: P2 | null = null;
+            if (sh.kind === 'circle') {
+              anchorWorld = [sh.c[0], sh.c[1]];
+            } else if (sh.kind === 'slot') {
+              anchorWorld = [(sh.a[0] + sh.b[0]) * 0.5, (sh.a[1] + sh.b[1]) * 0.5];
+            } else if (sh.kind === 'rectangle') {
+              anchorWorld = [Math.min(sh.a[0], sh.b[0]), Math.max(sh.a[1], sh.b[1])];
+            } else if (sh.kind === 'polygon' && sh.points.length > 0) {
+              anchorWorld = [sh.points[0]![0], sh.points[0]![1]];
+            }
+            if (!anchorWorld) return null;
+            const [bx, by] = project(anchorWorld);
+            if (!Number.isFinite(bx) || !Number.isFinite(by)) return null;
+            const cx = bx + 12;
+            const cy = by - 12;
+            return (
+              <g
+                key={`fixed-badge-${shapeIdx}`}
+                className="pointer-events-none"
+                data-vn-fixed-badge={shapeIdx}
+                transform={`translate(${cx.toFixed(1)}, ${cy.toFixed(1)})`}
+              >
+                <circle r="8.5" fill="rgba(15, 23, 42, 0.92)" stroke="#34d399" strokeWidth="1.25" />
+                <path
+                  d="M -2.5 -0.5 V -2.5 A 2.5 2.5 0 0 1 2.5 -2.5 V -0.5 M -3.5 -0.5 H 3.5 V 4 H -3.5 Z"
+                  fill="none"
+                  stroke="#34d399"
+                  strokeWidth="1.25"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </g>
             );
           })}

@@ -146,9 +146,73 @@ export function sketchRegion(bodies: BodyResult[], plane: SketchPlane): [[number
   for (const k of [0, 1]) { const c = (min[k] + max[k]) / 2, half = Math.max(30, (max[k] - min[k]) / 2); min[k] = c - half; max[k] = c + half; }
   return [min, max];
 }
+/**
+ * Switch to `'select'` or `'dimension'` WITHOUT destructively converting native `rectangle`
+ * primitives into `polygon`s and WITHOUT reordering `draftShapeOrder(s)` (`getSketchShapes(s)`) (#1175).
+ */
+export function switchToPickingTool(s: SketchState, tool: 'select' | 'dimension'): SketchState {
+  const rawOrdered = draftShapeOrder(s);
+  const activeIdx = s.shape
+    ? (s.activeOutlineIndex !== undefined
+        ? Math.max(0, Math.min(rawOrdered.length - 1, s.activeOutlineIndex))
+        : rawOrdered.length - 1)
+    : -1;
+  const ordered = rawOrdered.map((sh, idx) =>
+    idx === activeIdx && sh.kind === 'polygon' && sh.pending
+      ? { ...sh, pending: false }
+      : sh,
+  );
+  if (ordered.length === 0) {
+    return { ...s, tool, picked: [], editDim: null, shape: null, done: [], activeOutlineIndex: undefined };
+  }
+
+  const currentShape = activeIdx >= 0 ? ordered[activeIdx] : null;
+  const keepCurrent =
+    currentShape !== null &&
+    currentShape.kind !== 'bezier' &&
+    currentShape.kind !== 'equation-curve' &&
+    currentShape.kind !== 'text';
+
+  let nextActiveIdx = keepCurrent ? activeIdx : -1;
+  if (nextActiveIdx < 0) {
+    for (let i = ordered.length - 1; i >= 0; i--) {
+      const cand = ordered[i]!;
+      if (cand.construction) continue;
+      if (cand.kind === 'rectangle' || isSettled(cand) || cand.kind === 'circle' || cand.kind === 'slot') {
+        nextActiveIdx = i;
+        break;
+      }
+    }
+  }
+
+  if (nextActiveIdx < 0) {
+    return {
+      ...s,
+      tool,
+      picked: [],
+      editDim: null,
+      shape: null,
+      done: ordered,
+      activeOutlineIndex: undefined,
+    };
+  }
+
+  const nextShape = ordered[nextActiveIdx]!;
+  const nextDone = ordered.filter((_, i) => i !== nextActiveIdx);
+  return {
+    ...s,
+    tool,
+    picked: [],
+    editDim: null,
+    shape: nextShape,
+    done: nextDone,
+    activeOutlineIndex: nextActiveIdx === ordered.length - 1 ? undefined : nextActiveIdx,
+  };
+}
+
 /** Line and arc tools share one open chain; switching between them keeps it. */
 export const switchTool = (s: SketchState, tool: SketchTool): SketchState => {
-  if (tool === 'select' || tool === 'dimension') return startPicking(s, tool);
+  if (tool === 'select' || tool === 'dimension') return switchToPickingTool(s, tool);
   s = { ...s, picked: [], editDim: null };
   if (tool !== 'band' && s.bandPicks) { s = { ...s }; delete s.bandPicks; } // (Picks belong to the Band tool.)
   const chain = s.shape?.kind === 'polygon' && !s.shape.closed && (tool === 'polygon' || tool === 'arc') && (s.tool === 'polygon' || s.tool === 'arc');
