@@ -25,7 +25,8 @@ import type { FilletType, RadiusMode } from '../app/filletFamily';
 import { commandIconName } from './commandIcons';
 import { localizedCommandTooltipLabel } from './commandI18n';
 import { shownFields } from '@barocss/cad-model/app';
-import { bodyName } from '@barocss/cad-model/app';
+import { bodyName, extrudeProfile } from '@barocss/cad-model/app';
+import { toLocal, xyPlane } from '@barocss/cad-model/sketch';
 import { isReferencePlaneEdit } from '@barocss/cad-model/app';
 import { isExtrudeToFace } from '@barocss/cad-model/app';
 import { REVOLVE_AXIS_EDIT } from '@barocss/cad-model/app';
@@ -1161,6 +1162,78 @@ function HudRevolveAxisEdgeControls({
     return sameForward || sameReverse;
   };
 
+  const applyAxisPatch = (patch: Values) => {
+    if (onPatchValues) {
+      onPatchValues(patch, active);
+    } else {
+      for (const [k, v] of Object.entries(patch)) {
+        if (typeof v === 'string' || typeof v === 'number') onChange(k, v, active);
+      }
+    }
+  };
+
+  const profileInfo = extrudeProfile(active.ctx);
+  const rawPlane = profileInfo?.node.plane;
+  const profilePlane = rawPlane
+    ? {
+        origin: [rawPlane.origin[0], rawPlane.origin[1], rawPlane.origin[2]] as [number, number, number],
+        normal: [rawPlane.normal[0], rawPlane.normal[1], rawPlane.normal[2]] as [number, number, number],
+        xAxis: [rawPlane.xAxis[0], rawPlane.xAxis[1], rawPlane.xAxis[2]] as [number, number, number],
+      }
+    : xyPlane();
+
+  const currentAxisLine = (() => {
+    if (active.values.axis === 'edge') {
+      const dx = Number(active.values.dx), dy = Number(active.values.dy);
+      const len = Math.hypot(dx, dy);
+      if (len > 1e-6 && Number.isFinite(Number(active.values.ox)) && Number.isFinite(Number(active.values.oy))) {
+        return { ox: Number(active.values.ox), oy: Number(active.values.oy), dx: dx / len, dy: dy / len };
+      }
+      return null;
+    }
+    const off = Number(active.values.axisOffset) || 0;
+    return active.values.axis === 'x'
+      ? { ox: 0, oy: off, dx: 1, dy: 0 }
+      : { ox: off, oy: 0, dx: 0, dy: 1 };
+  })();
+
+  const worldAxes = (
+    [
+      { id: 'x', label: 'X', vec: [1, 0, 0] as [number, number, number], dotClass: 'bg-[#e5534b]' },
+      { id: 'y', label: 'Y', vec: [0, 1, 0] as [number, number, number], dotClass: 'bg-[#57b26b]' },
+      { id: 'z', label: 'Z', vec: [0, 0, 1] as [number, number, number], dotClass: 'bg-[#4f8ff7]' },
+    ] as const
+  ).map(item => {
+    const dotN =
+      item.vec[0] * profilePlane.normal[0] +
+      item.vec[1] * profilePlane.normal[1] +
+      item.vec[2] * profilePlane.normal[2];
+    const valid = Math.abs(dotN) < 1e-4;
+    if (!valid) {
+      return { ...item, valid: false, active: false, patch: null as Values | null };
+    }
+    const a = toLocal(profilePlane, [0, 0, 0]);
+    const b = toLocal(profilePlane, item.vec);
+    const rawDx = b[0] - a[0], rawDy = b[1] - a[1];
+    const len = Math.hypot(rawDx, rawDy) || 1;
+    const dx = Math.round((rawDx / len) * 1e6) / 1e6;
+    const dy = Math.round((rawDy / len) * 1e6) / 1e6;
+    const ox = Math.round(a[0] * 1e6) / 1e6;
+    const oy = Math.round(a[1] * 1e6) / 1e6;
+    const patch: Values =
+      Math.abs(dy) < 1e-4
+        ? { axis: 'x', axisOffset: oy, pickAxis: '' }
+        : Math.abs(dx) < 1e-4
+          ? { axis: 'y', axisOffset: ox, pickAxis: '' }
+          : { axis: 'edge', ox, oy, dx, dy, edgeName: item.label, pickAxis: '' };
+    const isSelected = Boolean(
+      currentAxisLine &&
+        Math.abs(currentAxisLine.dx * dy - currentAxisLine.dy * dx) < 1e-3 &&
+        Math.abs((currentAxisLine.ox - ox) * dy - (currentAxisLine.oy - oy) * dx) < 1e-3,
+    );
+    return { ...item, valid: true, active: isSelected, patch };
+  });
+
   return (
     <div className="col-span-2 flex flex-col gap-1.5 rounded-lg border border-border/70 bg-[var(--studio-field)]/60 p-2" data-revolve-axis-controls="true">
       <div className="flex items-center justify-between gap-2">
@@ -1177,6 +1250,34 @@ function HudRevolveAxisEdgeControls({
           {pickingRevolveAxis ? t('hud.revolve.cancelPickBtn') : t('hud.revolve.pickEdgeBtn')}
         </Button>
       </div>
+      <div className="flex items-center justify-between gap-2 pt-0.5">
+        <span className="text-[11.5px] font-medium text-muted-foreground">{t('hud.revolve.originAxesLabel')}</span>
+        <div className="flex items-center gap-1" role="group" aria-label={t('hud.revolve.originAxesLabel')}>
+          {worldAxes.map(item => (
+            <Button
+              key={item.id}
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={!item.valid}
+              aria-label={t('hud.revolve.worldAxisAria', { axis: item.label })}
+              aria-pressed={item.active}
+              data-revolve-world-axis={item.id}
+              title={item.valid ? t('hud.revolve.worldAxisAria', { axis: item.label }) : t('hud.revolve.worldAxisPerpendicular', { axis: item.label })}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+              onClick={() => { if (item.patch) applyAxisPatch(item.patch); }}
+              className={
+                item.active
+                  ? 'h-6 gap-1 border-primary bg-primary/15 px-2 text-[11.5px] font-semibold text-[var(--studio-accent-text)] hover:bg-primary/20'
+                  : 'h-6 gap-1 border-border/80 bg-background/60 px-2 text-[11.5px] font-medium text-muted-foreground hover:border-[var(--studio-border-strong)] hover:text-foreground'
+              }
+            >
+              <span className={`inline-block size-1.5 rounded-full ${item.dotClass}`} aria-hidden="true" />
+              {item.label}
+            </Button>
+          ))}
+        </div>
+      </div>
       {pickingRevolveAxis && (
         <span className="text-[11.5px] font-medium text-[var(--studio-accent-text)]" role="status">
           {t('hud.revolve.pickingHint')}
@@ -1187,30 +1288,23 @@ function HudRevolveAxisEdgeControls({
           {quickEdges.map(cand => {
             const activeChip = isCandidateSelected(cand);
             return (
-              <button
+              <Button
                 key={`${cand.edgeIndex}:${cand.edgeName}`}
                 type="button"
+                size="xs"
+                variant="outline"
                 aria-label={t('a11y.hud.revolveEdge', { label: cand.label })}
                 data-revolve-edge-chip={cand.edgeIndex}
                 aria-pressed={activeChip}
-                onClick={() => {
-                  if (onPatchValues) {
-                    onPatchValues(cand.patch, active);
-                  } else {
-                    for (const [k, v] of Object.entries(cand.patch)) {
-                      if (typeof v === 'string' || typeof v === 'number') onChange(k, v, active);
-                    }
-                  }
-                }}
+                onClick={() => applyAxisPatch(cand.patch)}
                 className={
-                  'inline-flex h-6 cursor-pointer items-center rounded-md border px-2 text-[11.5px] transition-colors ' +
-                  (activeChip
-                    ? 'border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]'
-                    : 'border-border/80 bg-background/60 font-medium text-muted-foreground hover:border-[var(--studio-border-strong)] hover:text-foreground')
+                  activeChip
+                    ? 'h-6 border-primary bg-primary/15 px-2 text-[11.5px] font-semibold text-[var(--studio-accent-text)] hover:bg-primary/20'
+                    : 'h-6 border-border/80 bg-background/60 px-2 text-[11.5px] font-medium text-muted-foreground hover:border-[var(--studio-border-strong)] hover:text-foreground'
                 }
               >
                 {cand.label}
-              </button>
+              </Button>
             );
           })}
         </div>
