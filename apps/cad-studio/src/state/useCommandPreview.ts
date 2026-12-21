@@ -6,9 +6,9 @@ import { commandBuildFailure } from './commandBuildFailure';
 import { resolveFeatureDiagnostic } from '../app/featureDiagnostic';
 import { createPreviewLifetime, ownedPreview } from './previewLifetime';
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
-import { prefixDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
-import type { BodyResult, ProjectedCurveResult } from '@barocss/cad-model/engine';
-import { patchValues, shownFields, type Values } from '@barocss/cad-model/app';
+import { prefixDoc, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult, ProjectedCurveResult } from '@barocss/cad-model/engine';
+import { patchValues, shownFields, type Ctx, type Values } from '@barocss/cad-model/app';
 import { bodyName } from '@barocss/cad-model/app';
 import { refOf } from '@barocss/cad-model/app';
 import { awaitingOffsetPlane } from '@barocss/cad-model/app';
@@ -23,16 +23,27 @@ import { awaitingBandSurfaceSides, awaitingMirrorPlane, awaitingStudioRevolveAxi
 import { commandNumberRule, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
 import { isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../app/commandZeroNeutral';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
-import type { EngineClient } from '../engine/client';
+import type { EngineClient, ProposalOverlay } from '../engine/client';
+import { buildDragToolProposalOverlay, DRAG_OVERLAY_SETTLE_MS, extractDragToolPreviewSpec } from '../app/dragToolPreview';
 import { pointerHeldOutsideHud } from './heldPreview';
 import type { ValueStore } from './valueStore';
 import { buildStudioCommandDoc } from '../app/directEditInverseBridge';
 import { activeHudExpressionDrafts } from '../app/hudExpressionDraft';
+function isPreviewAbortError(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'CadOperationAbortError' || error.name === 'AbortError');
+}
 interface CommandPreviewOptions {
   command: { activeStore: ValueStore<Active | null>; bearingRootCurrent: boolean };
   /** `wholeMs`: the last whole-document evaluation's time, the cost of a whole-part preview until one of this document is measured. */
   worker: { engine: EngineClient; nextRevision(): number; currentBearingDoc(): StudioDoc; wholeMs?(): number };
-  result: { setPreviewBodies: Dispatch<SetStateAction<BodyResult[] | null>>; setPreviewInstances?: Dispatch<SetStateAction<readonly PartInstance[] | null>>; setPreviewProjectedCurves?: Dispatch<SetStateAction<ProjectedCurveResult[] | null>>; previewFor: { current: string | null } };
+  result: {
+    setPreviewBodies: Dispatch<SetStateAction<BodyResult[] | null>>;
+    setPreviewNodes?: Dispatch<SetStateAction<readonly ModelNode[] | null>>;
+    setDragOverlay?: Dispatch<SetStateAction<ProposalOverlay | null>>;
+    setPreviewInstances?: Dispatch<SetStateAction<readonly PartInstance[] | null>>;
+    setPreviewProjectedCurves?: Dispatch<SetStateAction<ProjectedCurveResult[] | null>>;
+    previewFor: { current: string | null };
+  };
 }
 /** A whole-part preview slower than this (ms) makes a handle drag show only the part up to the dragged feature (roadmap 20 ①). */
 export const ROLL_AFTER_MS = 120;
@@ -50,7 +61,7 @@ function bisectValue(hd: { lastOk: number; bad: number | null; want: number; wal
 export function useCommandPreview({ command, worker, result }: CommandPreviewOptions) {
   const { activeStore, bearingRootCurrent } = command, setActive = activeStore.set;
   const { engine, nextRevision, currentBearingDoc, wholeMs } = worker;
-  const { setPreviewBodies, setPreviewInstances, setPreviewProjectedCurves, previewFor } = result;
+  const { setPreviewBodies, setPreviewNodes, setDragOverlay, setPreviewInstances, setPreviewProjectedCurves, previewFor } = result;
   // Live preview: re-evaluate the candidate whenever HUD values change. One evaluation at a time, the
   // newest values next (a drag sends many): the preview keeps up as fast as the kernel does, with no
   // wait before it starts; values typed into a box wait a moment so each keystroke is not evaluated.
@@ -71,11 +82,20 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
    * measures it again. (Keyed by the document, not the command: an idle handle's edit is a new command each time.)
    */
   const fullTimer = useRef(0), lifetime = useRef(createPreviewLifetime()), stopCurrent = useRef<(() => void) | undefined>(undefined);
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const abortInFlightPreview = useCallback(() => {
+    const controller = previewAbortRef.current;
+    if (controller) {
+      previewAbortRef.current = null;
+      controller.abort();
+    }
+  }, []);
   const lastGoodPreviewRef = useRef<{
     cmd: Active['cmd'];
     ctx: Active['ctx'];
     values: Values;
     bodies: BodyResult[];
+    nodes: readonly ModelNode[];
     projectedCurves: ProjectedCurveResult[] | null;
   } | null>(null);
   const lastGoodValue = useCallback((cmd: Active['cmd'], ctx: Active['ctx'], key: string): number | null => {
@@ -84,7 +104,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
     const num = Number(good.values[key]);
     return Number.isFinite(num) ? num : null;
   }, []);
-  const retire = useCallback(() => { lifetime.current.retire(); stopCurrent.current?.(); previewRun.current.next = null; window.clearTimeout(fullTimer.current); handleDrag.current = null; lastGoodPreviewRef.current = null; lastTyped.current = 0; previewFor.current = null; setPreviewBodies(null); setPreviewInstances?.(null); setPreviewProjectedCurves?.(null); }, [setPreviewBodies, setPreviewInstances, setPreviewProjectedCurves, previewFor]);
+  const retire = useCallback(() => { lifetime.current.retire(); abortInFlightPreview(); stopCurrent.current?.(); previewRun.current.next = null; window.clearTimeout(fullTimer.current); handleDrag.current = null; lastGoodPreviewRef.current = null; lastTyped.current = 0; previewFor.current = null; setPreviewBodies(null); setPreviewNodes?.(null); setDragOverlay?.(null); setPreviewInstances?.(null); setPreviewProjectedCurves?.(null); }, [abortInFlightPreview, setPreviewBodies, setPreviewNodes, setDragOverlay, setPreviewInstances, setPreviewProjectedCurves, previewFor]);
   const wholeCost = useRef<{ doc: StudioDoc; ms: number } | null>(null);
   const watch = () => {
     // (R1d: run on each change of the command's values, followed in the store — the App does not render for a value typed
@@ -94,6 +114,8 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
       if (!active?.cmd.build || active.upload || !historyHandleIsCurrent(active)) return;
       if (!bearingRootCurrent) {
         setPreviewBodies(null);
+        setPreviewNodes?.(null);
+        setDragOverlay?.(null);
         setActive(a => a && { ...a, preview: 'error', error: { title: 'Assembly changed', hint: 'Start Bearing again to use the current housing geometry.', detail: '' } });
         return;
       }
@@ -106,21 +128,27 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         || awaitingBandSurfaceSides(active.cmd.id, active.values)) {
         previewFor.current = null;
         setPreviewBodies(null);
+        setPreviewNodes?.(null);
+        setDragOverlay?.(null);
         setActive(a => a === active ? { ...a, preview: 'input', error: undefined } : a);
         return;
       }
       if (active.cmd.id === PLACE_ON_FACE && active.ctx.selectedInstance) {
         try {
-          active.cmd.build!(active.ctx, active.values);
+          active.cmd.build!({ ...active.ctx, preview: true } as Ctx, active.values);
         } catch (e) {
           previewFor.current = null;
           setPreviewBodies(null);
+          setPreviewNodes?.(null);
+          setDragOverlay?.(null);
           setPreviewInstances?.(null);
           setActive(a => a === active ? { ...a, preview: 'error', error: commandBuildFailure(active.cmd.id, e, active.ctx) } : a);
           return;
         }
         previewFor.current = JSON.stringify(active.values);
         setPreviewBodies(null);
+        setPreviewNodes?.(null);
+        setDragOverlay?.(null);
         setActive(a => a === active ? { ...a, preview: 'ok', error: undefined } : a);
         return;
       }
@@ -176,6 +204,8 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         previewRun.current.next = null;
         previewFor.current = null;
         setPreviewBodies(null);
+        setPreviewNodes?.(null);
+        setDragOverlay?.(null);
         setPreviewInstances?.(null);
         setPreviewProjectedCurves?.(null);
         setActive(a => a === active ? { ...a, preview: 'input', error: undefined, clampedPreview: undefined } : a);
@@ -213,13 +243,17 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
       };
       const job = async (full = false) => {
         if (!live || !historyHandleIsCurrent(active) || (independent && !ownsJoin())) return;
-        const buildContext = joinReceipt ? { ...ctx, extrudeJoin: joinReceipt.evidence } : ctx;
+        const buildContext = { ...(joinReceipt ? { ...ctx, extrudeJoin: joinReceipt.evidence } : ctx), preview: true } as Ctx;
         let candidate: StudioDoc;
         try { candidate = buildStudioCommandDoc(active, buildContext, values).doc; } catch (e) {
           const current = activeStore.get();
           if (live && current?.cmd === cmd && current.values === values) {
             previewFor.current = null;
-            if (!previewRun.current.next) setPreviewBodies(null);
+            if (!previewRun.current.next) {
+              setPreviewBodies(null);
+              setPreviewNodes?.(null);
+              setDragOverlay?.(null);
+            }
             setPreviewInstances?.(null);
             setPreviewProjectedCurves?.(null);
             setActive(a => a && a.cmd === cmd && a.values === values ? { ...a, preview: 'error', error: commandBuildFailure(cmd.id, e, ctx) } : a);
@@ -230,11 +264,56 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         if (candidate.nodes === ctx.doc.nodes && candidate.instances !== ctx.doc.instances && (candidate.instances?.length ?? 0) === (ctx.doc.instances?.length ?? 0)) {
           previewFor.current = JSON.stringify(values);
           setPreviewBodies(null);
+          setPreviewNodes?.(null);
+          setDragOverlay?.(null);
           setPreviewInstances?.(candidate.instances ?? null);
           setActive(a => a && a.cmd === cmd && a.ctx === ctx ? { ...a, preview: JSON.stringify(a.values) === JSON.stringify(values) ? 'ok' : 'busy', error: undefined } : a);
           return;
         }
         setPreviewInstances?.(null);
+        // 60 FPS drag-phase diff overlay: while dragging a boolean tool handle (`extrude`/`revolve`/`sweep`/`pipe`),
+        // evaluate only the standalone tool feature (prefix-cached, ~1-2 ms) and render it as a ProposalOverlay decal
+        // over the base solid, then run the exact B-Rep boolean settle pass after drag pauses or ends.
+        const dragSpec = !full && handleDrag.current?.dragging && !joining
+          ? extractDragToolPreviewSpec(cmd.id, values, ctx.doc, candidate)
+          : null;
+        if (dragSpec) {
+          window.clearTimeout(fullTimer.current);
+          abortInFlightPreview();
+          const dragController = new AbortController();
+          previewAbortRef.current = dragController;
+          const revision = nextRevision();
+          let dragReply: Awaited<ReturnType<typeof ownedPreview<EvalResult>>>;
+          try {
+            dragReply = await ownedPreview(lifetime.current, ticket, () =>
+              engine.preview(dragSpec.toolDoc, revision, undefined, undefined, { signal: dragController.signal }),
+            );
+          } catch (error) {
+            if (dragController.signal.aborted || isPreviewAbortError(error)) return;
+            throw error;
+          } finally {
+            if (previewAbortRef.current === dragController) previewAbortRef.current = null;
+          }
+          if (dragReply.stale || dragController.signal.aborted || !historyHandleIsCurrent(active) || (independent && !ownsJoin())) return;
+          if (dragReply.result.ok) {
+            const overlay = buildDragToolProposalOverlay(dragSpec, dragReply.result.bodies);
+            if (overlay) {
+              setDragOverlay?.(overlay);
+              setPreviewBodies(prev => (prev === null ? prev : null));
+              setPreviewNodes?.(null);
+              previewFor.current = '';
+              if (live) {
+                fullTimer.current = window.setTimeout(() => {
+                  if (!live) return;
+                  run.next = () => job(true);
+                  if (!run.busy) void pump();
+                }, DRAG_OVERLAY_SETTLE_MS);
+              }
+              setActive(a => (a && a.cmd === cmd && a.ctx === ctx ? { ...a, preview: 'busy', error: undefined } : a));
+              return;
+            }
+          }
+        }
         let shown = candidate, rolled = false;
         // A part it places as an instance (a fastener inserted as its own part) shows folded in as features.
         const placed = (candidate.instances ?? []).filter(i => !(ctx.doc.instances ?? []).some(j => j.id === i.id));
@@ -252,8 +331,21 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           && candidate.nodes.length > ctx.doc.nodes.length && terminal?.kind === 'difference' ? terminal.id : undefined;
         const flangeFeature = shown === candidate && !rolled && cmd.id === 'sheet-flange'
           && candidate.nodes.length === ctx.doc.nodes.length + 1 && terminal?.kind === 'sheet-flange' ? terminal.id : undefined;
-        const reply = await ownedPreview(lifetime.current, ticket, () => engine.preview(shown, revision, cutFeature, flangeFeature));
-        if (reply.stale || !historyHandleIsCurrent(active) || (independent && !ownsJoin())) return;
+        abortInFlightPreview();
+        const controller = new AbortController();
+        previewAbortRef.current = controller;
+        let reply: Awaited<ReturnType<typeof ownedPreview<EvalResult>>>;
+        try {
+          reply = await ownedPreview(lifetime.current, ticket, () =>
+            engine.preview(shown, revision, cutFeature, flangeFeature, { signal: controller.signal }),
+          );
+        } catch (error) {
+          if (controller.signal.aborted || isPreviewAbortError(error)) return;
+          throw error;
+        } finally {
+          if (previewAbortRef.current === controller) previewAbortRef.current = null;
+        }
+        if (reply.stale || controller.signal.aborted || !historyHandleIsCurrent(active) || (independent && !ownsJoin())) return;
         if (historyPreviewNeedsOwner(active)) {
           const now=activeStore.get();
           if (!now || now.cmd!==cmd || now.ctx!==ctx || now.ownsSource!==active.ownsSource || !historyHandleIsCurrent(now)) return;
@@ -341,10 +433,13 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               ctx,
               values,
               bodies: result.bodies,
+              nodes: shown.nodes,
               projectedCurves: result.projectedCurves ?? null,
             };
           }
+          setDragOverlay?.(null);
           setPreviewBodies(result.bodies);
+          setPreviewNodes?.(shown.nodes);
           setPreviewProjectedCurves?.(result.projectedCurves ?? null);
           setActive(a => {
             if (!a || a.cmd !== cmd || a.ctx !== ctx) return a;
@@ -407,20 +502,28 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               const safeValues = patchValues(cmd, ctx, values, { [safeRepair.fieldKey]: safeRepair.value });
               try {
                 const safeCandidate = buildStudioCommandDoc(active, buildContext, safeValues).doc;
-                const safeReply = await ownedPreview(lifetime.current, ticket, () =>
-                  engine.preview(safeCandidate, nextRevision(), cutFeature, flangeFeature),
-                );
-                if (!safeReply.stale && safeReply.result.ok) {
+                const safeController = new AbortController();
+                previewAbortRef.current = safeController;
+                let safeReply: Awaited<ReturnType<typeof ownedPreview<EvalResult>>>;
+                try {
+                  safeReply = await ownedPreview(lifetime.current, ticket, () =>
+                    engine.preview(safeCandidate, nextRevision(), cutFeature, flangeFeature, { signal: safeController.signal }),
+                  );
+                } finally {
+                  if (previewAbortRef.current === safeController) previewAbortRef.current = null;
+                }
+                if (!safeReply.stale && !safeController.signal.aborted && safeReply.result.ok) {
                   fallback = lastGoodPreviewRef.current = {
                     cmd,
                     ctx,
                     values: safeValues,
                     bodies: safeReply.result.bodies,
+                    nodes: safeCandidate.nodes,
                     projectedCurves: safeReply.result.projectedCurves ?? null,
                   };
                 }
               } catch {
-                // Keep prior lastGoodPreview fallback if safeValues build throws synchronously.
+                // Keep prior lastGoodPreview fallback if safeValues build throws or is aborted.
               }
             }
           }
@@ -430,7 +533,9 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
 
           if (fallback) {
             const changedKey = Object.keys(values).find(k => fallback!.values[k] !== values[k]);
+            setDragOverlay?.(null);
             setPreviewBodies(fallback.bodies);
+            setPreviewNodes?.(fallback.nodes);
             setPreviewProjectedCurves?.(fallback.projectedCurves);
             setActive(a => a && a.cmd === cmd && a.ctx === ctx && a.values === values ? {
               ...a,
@@ -444,7 +549,9 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
             } : a);
           } else {
             if (!previewRun.current.next) {
+              setDragOverlay?.(null);
               setPreviewBodies(null);
+              setPreviewNodes?.(null);
               setPreviewProjectedCurves?.(null);
             }
             setActive(a => a && a.cmd === cmd && a.ctx === ctx && a.values === values ? {
@@ -484,12 +591,12 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           });
         }
       }, typed ? 140 : 0);
-      return () => { live = false; clearTimeout(t); };
+      return () => { live = false; clearTimeout(t); abortInFlightPreview(); };
     };
     const follow = () => { const a = activeStore.get(); if (a?.values === seen && a?.exprDrafts === seenDrafts) return; seen = a?.values; seenDrafts = a?.exprDrafts; stop?.(); stop = evaluate(a); stopCurrent.current = stop; };
     follow();
     const unsubscribe = activeStore.subscribe(follow);
-    return () => { unsubscribe(); stop?.(); };
+    return () => { unsubscribe(); stop?.(); abortInFlightPreview(); };
   };
 
   return { handleDrag, lastTyped, lastGoodValue, watch, retire };

@@ -161,7 +161,7 @@ function StudioShell() {
     clearanceDisplay, displayScopeReason, stepsDisp, stepConnVisuals, onStepCameraInteract, openSteps, isolatedInstances, isolatedBodies, isolationContextMode,
     peekHiddenActive, peekHitStore, setPeekHit, hiddenCursorInstances, restoreHiddenTarget, docGhostBodies, bodyOpacities, viewportGhost,
     sectionClip, sectionVertex, viewportSelection, sectionHatchLines, scalarMaps, mapHoverOwner, setMapHover, hoverBodyStore,
-    mouldShown, isoclines, proposalOverlay, compareOverlay, editChangeDiff, placeSkip, onSpot, placeOnFace,
+    mouldShown, isoclines, proposalOverlay, dragOverlay, compareOverlay, editChangeDiff, placeSkip, onSpot, placeOnFace,
     bodyColors, bodyMaterials, bodyLookKeys, faceColors, hiddenBodies, snapStep, cycleSnapStep, contactStop, crossingBodies, placedSketchSnaps,
     objectSnapKinds, onCursor, showBox, measurementReadouts,
     ctx, variants, startTool, toolDragStart, toolDragEnd, browserOpen, setBrowserOpen, toggleBrowser, commit,
@@ -1179,7 +1179,7 @@ function StudioShell() {
       onHoverScalar={mapHoverOwner ? setMapHover : undefined}
       mould={mouldShown}
       isoclines={isoclines}
-      proposal={ghost ? proposalOverlay : (compareOverlay ?? editChangeDiff.overlay)}
+      proposal={ghost ? proposalOverlay : (compareOverlay ?? dragOverlay ?? editChangeDiff.overlay)}
       placing={!!active?.placing && active.cmd.id !== 'place-on-face'}
       placeSkip={placeSkip}
       onSpot={onSpot}
