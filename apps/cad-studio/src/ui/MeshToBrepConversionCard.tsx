@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from 'react';
+import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import type { Selection } from '@barocss/cad-model/app';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -6,10 +6,24 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InspectorSection } from '@/components/ui/inspector';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
+import { extractMeshWireframeLines } from '../viewport/meshWireframeGeometry';
 import {
   assessMeshBodyBrepConversion,
   convertMeshBodyToEditableBrepDoc,
 } from './meshToBrepFlowModel';
+
+export type MeshQuickActionId = 'mesh-repair' | 'decimate' | 'fit-mesh-section' | 'hollow';
+
+const MESH_QUICK_ACTIONS: readonly {
+  readonly id: MeshQuickActionId;
+  readonly labelKey: StudioMessageKey;
+}[] = [
+  { id: 'mesh-repair', labelKey: 'mesh.overlay.action.repair' },
+  { id: 'decimate', labelKey: 'mesh.overlay.action.decimate' },
+  { id: 'fit-mesh-section', labelKey: 'mesh.overlay.action.fitSection' },
+  { id: 'hollow', labelKey: 'mesh.overlay.action.hollow' },
+];
 
 export interface MeshToBrepConversionCardProps {
   readonly doc: StudioDoc;
@@ -18,6 +32,9 @@ export interface MeshToBrepConversionCardProps {
   readonly commit: (next: StudioDoc) => boolean;
   readonly setSelection: Dispatch<SetStateAction<Selection>>;
   readonly onNotify?: (notice: { title: string; hint?: string }) => void;
+  readonly showMeshWireframe?: boolean;
+  readonly onToggleMeshWireframe?: () => void;
+  readonly onRunMeshCommand?: (commandId: MeshQuickActionId) => void;
 }
 
 export function MeshToBrepConversionCard({
@@ -27,10 +44,20 @@ export function MeshToBrepConversionCard({
   commit,
   setSelection,
   onNotify,
+  showMeshWireframe = true,
+  onToggleMeshWireframe,
+  onRunMeshCommand,
 }: MeshToBrepConversionCardProps) {
   const t = useStudioT();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const assessment = assessMeshBodyBrepConversion(doc, body);
+  const wireStats = useMemo(
+    () => extractMeshWireframeLines(body.mesh.positions, body.mesh.indices),
+    [body.mesh.positions, body.mesh.indices],
+  );
+  const displayTriangles = wireStats.triangleCount || assessment.triangleCount;
+  const displayVertices = wireStats.uniqueVertexCount;
+  const openEdges = wireStats.openBoundaryEdgeCount;
 
   const handleConvert = () => {
     setErrorMsg(null);
@@ -71,6 +98,50 @@ export function MeshToBrepConversionCard({
         </Badge>
       }
     >
+      <div
+        className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-[11.5px] text-muted-foreground"
+        data-mesh-wireframe-stats="true"
+      >
+        <span className="font-mono">
+          {t('mesh.overlay.stats', {
+            triangles: displayTriangles.toLocaleString(),
+            vertices: displayVertices.toLocaleString(),
+          })}
+        </span>
+        {openEdges > 0 && (
+          <Badge
+            variant="outline"
+            className="border-amber-500/50 bg-amber-500/15 px-1.5 py-0 font-mono text-[10.5px] text-amber-500"
+            data-mesh-open-boundary-badge="true"
+          >
+            {t('mesh.overlay.openBoundaryBadge', { count: openEdges })}
+          </Badge>
+        )}
+      </div>
+
+      {onToggleMeshWireframe && (
+        <div className="mb-1.5">
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className={`h-7 w-full justify-between px-2 text-[11.5px] ${
+              showMeshWireframe
+                ? 'border-primary/60 bg-primary/15 text-foreground hover:bg-primary/20'
+                : 'border-border/70 bg-transparent text-muted-foreground hover:text-foreground'
+            }`}
+            aria-pressed={showMeshWireframe}
+            data-mesh-wireframe-toggle="true"
+            onClick={onToggleMeshWireframe}
+          >
+            <span>{t('mesh.overlay.wireframeToggle')}</span>
+            <span className="font-mono text-[10.5px]">
+              {t(showMeshWireframe ? 'mesh.overlay.wireframeToggleOn' : 'mesh.overlay.wireframeToggleOff')}
+            </span>
+          </Button>
+        </div>
+      )}
+
       <div className="insp-kv-list flex flex-col gap-0.5 text-[12px]">
         <div className="kv" data-mesh-watertight={assessment.watertight ? 'true' : 'false'}>
           <span>{t('meshFlow.watertightLabel')}</span>
@@ -105,6 +176,30 @@ export function MeshToBrepConversionCard({
           className="mt-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11.5px] leading-snug text-foreground"
         >
           {errorMsg ?? blockedMessage}
+        </div>
+      )}
+
+      {onRunMeshCommand && (
+        <div
+          className="grid grid-cols-2 gap-1 pt-1.5"
+          role="group"
+          aria-label={t('mesh.overlay.quickActionsAria')}
+          data-mesh-quick-actions="true"
+        >
+          {MESH_QUICK_ACTIONS.map(action => (
+            <Button
+              key={action.id}
+              type="button"
+              size="xs"
+              variant="outline"
+              className="h-7 justify-center px-1.5 text-[11.5px]"
+              disabled={disabled}
+              data-mesh-quick-action={action.id}
+              onClick={() => onRunMeshCommand(action.id)}
+            >
+              {t(action.labelKey)}
+            </Button>
+          ))}
         </div>
       )}
 

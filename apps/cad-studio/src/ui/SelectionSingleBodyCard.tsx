@@ -30,7 +30,7 @@ import { InfoTip } from './InfoTip';
 import { quantityText } from './quantityText';
 import { translateMassSew } from '../i18n/surfaceMassI18n';
 import { CotsPhysicalOverrideControls } from './SelectionInspector';
-import { MeshToBrepConversionCard } from './MeshToBrepConversionCard';
+import { MeshToBrepConversionCard, type MeshQuickActionId } from './MeshToBrepConversionCard';
 import { isMeshFacetedBody } from './meshToBrepFlowModel';
 import {
   findAllPromotableDirectNodes,
@@ -49,7 +49,10 @@ export interface SelectionSingleBodyCardProps {
     setCutListView(open: boolean): void;
     separate(body: BodyResult): void;
     printFace?: { apply(body: BodyResult, faceIndex: number): void; reset(body: BodyResult): void };
+    onRunMeshCommand?(commandId: MeshQuickActionId): void;
   };
+  showMeshWireframe?: boolean;
+  onToggleMeshWireframe?: () => void;
   t: import('../i18n/StudioLocaleContext').StudioTranslateFn;
   locale: import('../i18n/studioI18n').StudioLocale;
   setBodyDetailsOpen: Dispatch<SetStateAction<boolean>>;
@@ -155,6 +158,8 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
     showBodyDetails,
     showMaterialMass,
     massSummaryText,
+    showMeshWireframe,
+    onToggleMeshWireframe,
   } = props;
 
   const displayBodyName = formatBodyTopologyName(bodyName(doc, b), b, t('common.surface'));
@@ -525,6 +530,9 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
           body={b}
           commit={commit}
           setSelection={setSelection}
+          showMeshWireframe={showMeshWireframe}
+          onToggleMeshWireframe={onToggleMeshWireframe}
+          onRunMeshCommand={changes.onRunMeshCommand}
         />
       )}
 

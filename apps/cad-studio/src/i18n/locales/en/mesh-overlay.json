@@ -70,5 +70,17 @@
   "mesh.error.selectedBody": "selected body",
   "mesh.guard.planarAngleInvalid": "Enter a valid finite number for Planar angle (0.5° to 15°).",
   "mesh.guard.planarAngleOutOfRange": "Planar angle must be between 0.5° and 15°.",
-  "mesh.guard.hollowWallNonPositive": "Wall thickness must be greater than 0 mm."
+  "mesh.guard.hollowWallNonPositive": "Wall thickness must be greater than 0 mm.",
+  "mesh.overlay.stats": "{triangles} triangles · {vertices} vertices",
+  "mesh.overlay.openBoundaryBadge": "{count} open edges",
+  "mesh.overlay.wireframeToggle": "Triangle wireframe",
+  "mesh.overlay.wireframeToggleOn": "On",
+  "mesh.overlay.wireframeToggleOff": "Off",
+  "mesh.overlay.displayToggle": "Mesh triangle wireframe",
+  "mesh.overlay.displayToggleTip": "Overlay triangle edges and open boundary rims on faceted mesh bodies",
+  "mesh.overlay.quickActionsAria": "Quick mesh actions",
+  "mesh.overlay.action.repair": "Repair Mesh",
+  "mesh.overlay.action.decimate": "Simplify",
+  "mesh.overlay.action.fitSection": "Fit Section",
+  "mesh.overlay.action.hollow": "Hollow"
 }

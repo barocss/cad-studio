@@ -35,7 +35,7 @@ import {
   resolveSelectedOpenPathSweepTarget,
 } from '../../sketch/openPathSweepBridge';
 import { supportsPlacedBoxSnapRotation } from '../../viewport/placedBoxSnap';
-import { NO_INSTANCES } from '../studioConstants';
+import { NO_INSTANCES, PALETTE_EXTRA } from '../studioConstants';
 import { resolveInspectorSurface } from '../workspaceIa';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
 import type { StudioSessionController } from './useStudioSessionController';
@@ -113,7 +113,7 @@ export function StudioInspectorColumn({
     measurementReadouts, cutDraft, cutEditor, nestedPartPanel, groupMoveBlocked,
     canChangeDocument, commit, commitInstances, commitParts, commitAssembly, commitDirect,
     commitFitTables, pushUndo, setDoc, setDirty, setSelection, setInstanceSel, setDirectSel,
-    setEditNode, setActive, setToast, variants, rebuildStore, effectiveDisplayMode,
+    setEditNode, setActive, setToast, variants, rebuildStore, effectiveDisplayMode, viewDisplay,
     modelExports, assembly, bearingEditor, setInstanceEdit, instDrag,
     instanceBodies, placedBusy, pickInstanceRow, patternEdit, startInPlace, robotMotion, videoBusy, recordVideo,
     bridge, directFill, poleEditor, directCurveVisible, directCurvature, start,
@@ -1147,7 +1147,14 @@ export function StudioInspectorColumn({
                   model={{ doc, evaluated, bodies, fresh, busy, massReady }}
                   selection={selection}
                   materialSettings={{ material, setMaterial }}
-                  display={{ showBox, setShowBox, inertiaAt, setInertiaAt }}
+                  display={{
+                    showBox,
+                    setShowBox,
+                    inertiaAt,
+                    setInertiaAt,
+                    showMeshWireframe: viewDisplay.controls.showMeshWireframe,
+                    onToggleMeshWireframe: () => viewDisplay.controls.setShowMeshWireframe(prev => !prev),
+                  }}
                   printObjectsMode={modelExports.threeMfObjectsMode}
                   workspace={workspace}
                   assemblyActions={{
@@ -1218,6 +1225,10 @@ export function StudioInspectorColumn({
               deleteSelection,
               exportSelectedStep: indices => { void modelExports.exportSelectedBodiesStep(indices); },
               exportSelectedStl: () => modelExports.askSelectedStlExport(),
+              onRunMeshCommand: cmdId => {
+                const cmd = commands.find(item => item.id === cmdId) ?? PALETTE_EXTRA.find(item => item.id === cmdId);
+                if (cmd) start(cmd);
+              },
             }}
           >
             {selection.sketches?.length === 1 && !selection.faces.length && !selection.edges.length && !selection.bodies.length && !selection.vertices?.length && !skeletonSel.length && editNode === null && (() => {

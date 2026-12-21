@@ -210,6 +210,10 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   /** The application's session request, before an unsupported scope falls back to the default. */
   requestedDisplayMode?: DisplayMode;
   displayModeReason?: string;
+  /** Overlay triangle wireframe + open boundary rims on faceted mesh bodies (default true). */
+  showMeshWireframe?: boolean;
+  /** Deterministic set of body keys known to be faceted/imported mesh bodies. */
+  meshBodyKeys?: ReadonlySet<string>;
   /** Session snapshot of placed instance IDs to keep opaque; undefined restores the ordinary view. */
   isolatedInstances?: readonly string[];
   /** Base bodies kept opaque/pickable when isolating. */
@@ -700,6 +704,8 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     return {
       displayMode: p.displayMode,
       displayModeUnsupported: displayModeScope(p),
+      showMeshWireframe: p.showMeshWireframe ?? true,
+      meshBodyKeys: p.meshBodyKeys,
       isolatedInstances: displayModeScope(p) ? undefined : p.isolatedInstances,
       isolatedBodies: displayModeScope(p) ? undefined : p.isolatedBodies,
       isolationContextMode: p.isolationContextMode,
@@ -1257,7 +1263,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
 
   const displayScope = displayModeScope(props), hasInstances = !!props.instances?.length;
   useEffect(() => { if (backend) props.onBackend?.(backend); }, [backend, props.onBackend]);
-  useEffect(() => { renderer.current?.setState(viewState()); request(); }, [props.modelUnavailable, props.selection, props.ghost, props.bodyOpacities, props.offsets, props.transforms, props.bodyColors, props.bodyMaterials, props.bodyLookKeys, props.faceColors, props.hiddenBodies, props.hoverBody, props.displayMode, props.isolatedInstances, props.isolatedBodies, props.isolationContextMode, props.peekTarget, props.selectOtherPreview, displayScope, hasInstances, backend]);
+  useEffect(() => { renderer.current?.setState(viewState()); request(); }, [props.modelUnavailable, props.selection, props.ghost, props.bodyOpacities, props.offsets, props.transforms, props.bodyColors, props.bodyMaterials, props.bodyLookKeys, props.faceColors, props.hiddenBodies, props.hoverBody, props.displayMode, props.showMeshWireframe, props.meshBodyKeys, props.isolatedInstances, props.isolatedBodies, props.isolationContextMode, props.peekTarget, props.selectOtherPreview, displayScope, hasInstances, backend]);
   // (Handles and gizmos are new objects on every render of the app: drawn again only when they move.)
   const shapeOf = (v: unknown) => JSON.stringify(v, (_k, x) => typeof x === 'function' ? undefined : x);
   const overlayKey = shapeOf([props.gizmo, props.handles]);

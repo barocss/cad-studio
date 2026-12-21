@@ -47,6 +47,7 @@ import { ModelTools } from './ui/ModelTools';
 const NamedSectionViews = lazy(() => import('./ui/NamedSectionViews').then(m => ({ default: m.NamedSectionViews })));
 import { StudioNoticeStack } from './ui/StudioNoticeStack';
 import { extractMeshDefectMarkers } from './ui/meshRepairDefectModel';
+import { isMeshFacetedBody } from './ui/meshToBrepFlowModel';
 import { StudioTopBar } from './ui/StudioTopBar';
 import { sketchProfileSummary } from './ui/sketchSettledStatus';
 import { computeRibbonSketchDofSummary } from './sketch/sketchRibbonDof';
@@ -1054,6 +1055,13 @@ function StudioShell() {
     const box = shown.length ? boundsOf(shown) : null;
     return box ? { ...box, label: [0, 1, 2].map(k => fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100)).join(' × ') } : null;
   }, [fresh, showBox, selBodies, bodies]);
+  const meshBodyKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const b of viewportBodies) {
+      if (isMeshFacetedBody(doc, b)) keys.add(b.key);
+    }
+    return keys;
+  }, [doc, viewportBodies]);
   const viewportElement = (
     <ViewportErrorBoundary>
       <SceneViewport
@@ -1074,6 +1082,7 @@ function StudioShell() {
       poses={scenePoses}
       liveSection={sectionLiveView}
       display={viewDisplay.viewport}
+      meshBodyKeys={meshBodyKeys}
       onBackend={setViewBackend}
       modelUnavailable={modelUnavailable}
       bodies={viewportBodies}

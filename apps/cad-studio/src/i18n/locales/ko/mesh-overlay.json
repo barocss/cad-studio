@@ -70,5 +70,17 @@
   "mesh.error.selectedBody": "선택된 바디",
   "mesh.guard.planarAngleInvalid": "평면 각도에 유효한 숫자를 입력하세요 (0.5° ~ 15°).",
   "mesh.guard.planarAngleOutOfRange": "평면 각도는 0.5°에서 15° 사이여야 합니다.",
-  "mesh.guard.hollowWallNonPositive": "벽 두께는 0 mm보다 커야 합니다."
+  "mesh.guard.hollowWallNonPositive": "벽 두께는 0 mm보다 커야 합니다.",
+  "mesh.overlay.stats": "삼각형 {triangles}개 · 정점 {vertices}개",
+  "mesh.overlay.openBoundaryBadge": "열린 경계 {count}개",
+  "mesh.overlay.wireframeToggle": "삼각형 와이어프레임",
+  "mesh.overlay.wireframeToggleOn": "켜짐",
+  "mesh.overlay.wireframeToggleOff": "꺼짐",
+  "mesh.overlay.displayToggle": "메시 삼각형 와이어프레임",
+  "mesh.overlay.displayToggleTip": "가져온·패싯 메시 바디에 삼각형 엣지와 열린 경계 테두리를 표시합니다",
+  "mesh.overlay.quickActionsAria": "빠른 메시 작업",
+  "mesh.overlay.action.repair": "메시 복구",
+  "mesh.overlay.action.decimate": "단순화",
+  "mesh.overlay.action.fitSection": "단면 피팅",
+  "mesh.overlay.action.hollow": "속 비우기"
 }
