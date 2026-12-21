@@ -1,4 +1,5 @@
 import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import type { WorkHistory } from '../state/workOwnership';
 import type { DocumentTab, DocumentTabKind, DocumentTabWorkspaceState } from './documentTabs';
 
 /**
@@ -36,10 +37,14 @@ export interface DocumentTabDocTransition {
   readonly activeSlotId: string;
 }
 
+export type DocumentTabHistoryEntry = WorkHistory<StudioDoc>;
+
 export interface DocumentTabSlotMeta<TBinding = unknown> {
   readonly dirty: boolean;
   readonly projectBinding: TBinding | null;
   readonly savedFileName: string | null;
+  readonly undoStack?: readonly DocumentTabHistoryEntry[];
+  readonly redoStack?: readonly DocumentTabHistoryEntry[];
 }
 
 export interface TabSlotSaveIdentity {
@@ -113,6 +118,11 @@ export interface DocumentTabDocStore<TBinding = unknown> {
     excludeSlotId: string,
     currentDoc: StudioDoc,
   ): { readonly slotId: string; readonly doc: StudioDoc; readonly meta: DocumentTabSlotMeta<TBinding> } | null;
+  findDrawingCapableSlots(
+    tabs: readonly DocumentTab[],
+    currentDoc: StudioDoc,
+    preferredSlotId?: string | null,
+  ): readonly { readonly tab: DocumentTab; readonly slotId: string; readonly doc: StudioDoc; readonly hasAuthoredDrawing: boolean }[];
   switchToTab(tab: Pick<DocumentTab, 'id' | 'kind'>, currentDoc: StudioDoc, fallbackDoc?: StudioDoc): DocumentTabDocTransition;
   addTab(newTab: Pick<DocumentTab, 'id' | 'kind'>, currentDoc: StudioDoc, initialDoc?: StudioDoc): DocumentTabDocTransition;
   duplicateTab(
@@ -139,7 +149,31 @@ const DEFAULT_SLOT_META: DocumentTabSlotMeta<never> = Object.freeze({
   dirty: false,
   projectBinding: null,
   savedFileName: null,
+  undoStack: Object.freeze([]),
+  redoStack: Object.freeze([]),
 });
+
+function docHasDrawableGeometry(doc: StudioDoc | null | undefined): boolean {
+  if (!doc) return false;
+  if ((doc.instances?.length ?? 0) > 0) return true;
+  return doc.nodes.some(
+    node =>
+      node.kind !== 'sketch' &&
+      node.kind !== 'skeleton' &&
+      !(node as { suppressed?: boolean }).suppressed,
+  );
+}
+
+function docHasAuthoredDrawing(doc: StudioDoc | null | undefined): boolean {
+  if (!doc?.drawing) return false;
+  const d = doc.drawing as { dimensions?: unknown[]; notes?: unknown[]; sheets?: unknown[]; views?: unknown[] };
+  return Boolean(
+    (d.dimensions?.length ?? 0) > 0
+    || (d.notes?.length ?? 0) > 0
+    || (d.sheets?.length ?? 0) > 0
+    || (d.views?.length ?? 0) > 0,
+  );
+}
 
 /**
  * Isolated document store for multi-tab Part Studios and Assemblies (#747 / ASM-08 / #1117).
@@ -163,6 +197,8 @@ export function createDocumentTabDocStore<TBinding = unknown>(
       dirty: patch.dirty !== undefined ? patch.dirty : prev.dirty,
       projectBinding: patch.projectBinding !== undefined ? patch.projectBinding : prev.projectBinding,
       savedFileName: patch.savedFileName !== undefined ? patch.savedFileName : prev.savedFileName,
+      undoStack: patch.undoStack !== undefined ? patch.undoStack : prev.undoStack,
+      redoStack: patch.redoStack !== undefined ? patch.redoStack : prev.redoStack,
     });
   };
 
@@ -239,6 +275,34 @@ export function createDocumentTabDocStore<TBinding = unknown>(
         }
       }
       return null;
+    },
+
+    findDrawingCapableSlots(tabs, currentDoc, preferredSlotId) {
+      docs.set(activeSlotId, currentDoc);
+      const seenSlots = new Set<string>();
+      const candidates: { tab: DocumentTab; slotId: string; doc: StudioDoc; hasAuthoredDrawing: boolean }[] = [];
+      for (const tab of tabs) {
+        if (!isDocOwningTabKind(tab.kind)) continue;
+        const slotId = documentSlotForTab(tab);
+        if (!slotId || seenSlots.has(slotId)) continue;
+        seenSlots.add(slotId);
+        const slotDoc = slotId === activeSlotId ? currentDoc : (docs.get(slotId) ?? emptyDoc());
+        if (!docHasDrawableGeometry(slotDoc) && !docHasAuthoredDrawing(slotDoc)) continue;
+        candidates.push({
+          tab,
+          slotId,
+          doc: slotDoc,
+          hasAuthoredDrawing: docHasAuthoredDrawing(slotDoc),
+        });
+      }
+      candidates.sort((a, b) => {
+        const aPref = preferredSlotId && a.slotId === preferredSlotId ? 1 : 0;
+        const bPref = preferredSlotId && b.slotId === preferredSlotId ? 1 : 0;
+        if (aPref !== bPref) return bPref - aPref;
+        if (a.hasAuthoredDrawing !== b.hasAuthoredDrawing) return Number(b.hasAuthoredDrawing) - Number(a.hasAuthoredDrawing);
+        return 0;
+      });
+      return candidates;
     },
 
     switchToTab,

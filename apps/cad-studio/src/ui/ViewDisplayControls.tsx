@@ -42,7 +42,7 @@ import { SectionBar } from './SectionBar';
 const MapLegend = lazy(() => import('./MapLegend').then(m => ({ default: m.MapLegend })));
 const MouldLegend = lazy(() => import('./MapLegend').then(m => ({ default: m.MouldLegend })));
 const ThicknessUnavailableLegend = lazy(() => import('./MapLegend').then(m => ({ default: m.ThicknessUnavailableLegend })));
-const SelectMenu = lazy(() => import('./SelectMenu').then(m => ({ default: m.SelectMenu })));
+import { SelectMenu } from './SelectMenu';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 

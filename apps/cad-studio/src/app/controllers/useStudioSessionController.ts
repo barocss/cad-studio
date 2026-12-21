@@ -637,6 +637,21 @@ export function useStudioSessionController() {
     readonly slotId: string;
     readonly title: string;
   } | null>(null);
+  const [labsDemoOrigin, setLabsDemoOrigin] = useState<{
+    readonly fileName: string;
+    readonly doc: StudioDoc;
+    readonly dirty: boolean;
+    readonly projectBinding: ReturnType<typeof project.documentBinding>;
+    readonly undo: typeof undo;
+    readonly redo: typeof redo;
+    readonly activeSlotTitleOverride: { readonly slotId: string; readonly title: string } | null;
+  } | null>(null);
+  const labsDemoOriginNow = useRef(labsDemoOrigin);
+  labsDemoOriginNow.current = labsDemoOrigin;
+  const undoStackNowRef = useRef(undo);
+  undoStackNowRef.current = undo;
+  const redoStackNowRef = useRef(redo);
+  redoStackNowRef.current = redo;
   const effectiveTopBarFileName = activeSlotTitleOverride ? activeSlotTitleOverride.title : fileName;
 
   const tabSessionBridgeRef = useRef<{
@@ -667,7 +682,7 @@ export function useStudioSessionController() {
   }, [recoveryOff, setToast]);
   useEffect(() => {
     const flushSyncRecovery = () => {
-      if (!dirtyNow.current || inPlaceNow.current || embedConfig.embed) return;
+      if (!dirtyNow.current || inPlaceNow.current || embedConfig.embed || labsDemoOriginNow.current) return;
       if (hasRecoverableContent(docNow.current)) {
         const meta = tabSessionBridgeRef.current?.buildRecoveryMeta(fileNameNow.current, docNow.current);
         writeRecovery(fileNameNow.current, docNow.current, meta);
@@ -698,17 +713,17 @@ export function useStudioSessionController() {
   const workspaceNowRef = useRef(workspace);
   workspaceNowRef.current = workspace;
   useEffect(() => {
-    if (!dirty || inPlace || embedConfig.embed) return;
+    if (!dirty || inPlace || embedConfig.embed || labsDemoOrigin) return;
     if (project.view.part) {
-      const current = () => docNow.current === doc && dirtyNow.current && !inPlaceNow.current;
+      const current = () => docNow.current === doc && dirtyNow.current && !inPlaceNow.current && !labsDemoOriginNow.current;
       const t = setTimeout(() => { if (current()) void project.autosave(doc, current); }, 800);
       return () => clearTimeout(t);
     }
     if (!hasRecoverableContent(doc)) return;
     let live = true;
-    const t = setTimeout(() => persistLocalRecovery(fileName, doc, () => live), 800);
+    const t = setTimeout(() => persistLocalRecovery(fileName, doc, () => live && !labsDemoOriginNow.current), 800);
     return () => { live = false; clearTimeout(t); };
-  }, [doc, fileName, dirty, project.view.part, inPlace, embedConfig.embed, persistLocalRecovery]);
+  }, [doc, fileName, dirty, project.view.part, inPlace, embedConfig.embed, labsDemoOrigin, persistLocalRecovery]);
   useEffect(() => {
     if (embedConfig.embed || typeof document === 'undefined') return;
     document.title = formatDocumentWindowTitle(effectiveTopBarFileName, dirty || Boolean(inPlace));
@@ -2343,8 +2358,10 @@ export function useStudioSessionController() {
   const swapCombineBodies = useCallback((owner: Active) => {
     setActive(cur => (cur === owner ? { ...cur, values: swapCombineTargetAndTool(cur.values), preview: 'busy', error: undefined } : cur));
   }, [setActive]);
+  const pendingInputPickIdRef = useRef<string | null>(null);
+  pendingInputPickIdRef.current = notice?.inputPick?.id ?? null;
   const { onPick, picking } = useViewportPicking({
-    meshCirclePick, doc, modelUnavailable, nativeVertexReady, nativePlanePickState: footprintState, sectionPickRef, sectionVertexPick: sectionVertexActions, activeStore, setActive, onFilletPick: pickFillet, onReferenceFacePick: pickCommandReferenceFace, onRevolveAxisPick: pickRevolveAxis, onTransformFacePick: pickTransformFace, onPickSketchPlaneFace: pickSketchPlaneFace,
+    meshCirclePick, doc, modelUnavailable, nativeVertexReady, nativePlanePickState: footprintState, sectionPickRef, sectionVertexPick: sectionVertexActions, activeStore, pendingInputPickIdRef, setActive, onFilletPick: pickFillet, onReferenceFacePick: pickCommandReferenceFace, onRevolveAxisPick: pickRevolveAxis, onTransformFacePick: pickTransformFace, onPickSketchPlaneFace: pickSketchPlaneFace,
     onDoubleClickInstance: (id, bodyIndex) => {
       if (rendering && bodyIndex !== undefined) {
         setInstanceSel([`${id}#${bodyIndex}`]);
@@ -2465,7 +2482,7 @@ export function useStudioSessionController() {
       cancel(); setCutDraft(null); setToast(null); setDocGeneration(g => g + 1); setSelection(emptySel); setPick(null); setInstanceSel([]);
       setIsolatedInstances(undefined); setIsolatedBodyKeys(undefined); setHiddenSkeletonKeys([]); setPeekHiddenActive(false); setDirectSel([]); setSkeletonSel([]); setMeasure(null); clearPinnedFaces(); setEditNode(null);
     },
-    resetChatOnFileBoundary: resetVersionChatSession,
+    resetChatOnFileBoundary: () => { setLabsDemoOrigin(null); resetVersionChatSession(); },
     onNotice: setToast,
   });
   const inPlacePrevWorkspaceRef = useRef<typeof workspace | null>(null);
@@ -5686,24 +5703,85 @@ export function useStudioSessionController() {
   };
   const switchDocumentTabSlot = useCallback((
     transition: DocumentTabDocTransition,
-    outgoingMetaSaver: (dirty: boolean, binding: ReturnType<typeof project.documentBinding>) => void,
-    incomingMetaReader: () => { readonly dirty: boolean; readonly projectBinding: ReturnType<typeof project.documentBinding> },
+    outgoingMetaSaver: (
+      dirty: boolean,
+      binding: ReturnType<typeof project.documentBinding>,
+      undoStack: readonly (typeof undo)[number][],
+      redoStack: readonly (typeof redo)[number][],
+    ) => void,
+    incomingMetaReader: () => {
+      readonly dirty: boolean;
+      readonly projectBinding: ReturnType<typeof project.documentBinding>;
+      readonly undoStack?: readonly (typeof undo)[number][];
+      readonly redoStack?: readonly (typeof redo)[number][];
+    },
   ) => {
     if (!transition.changed || !transition.nextDoc) return true;
     const prevBinding = project.documentBinding();
     const prevDirty = dirtyNow.current;
+    const prevUndo = undoStackNowRef.current;
+    const prevRedo = redoStackNowRef.current;
     const incoming = incomingMetaReader();
+    undoFor.current = null;
     project.restoreDocument(incoming.projectBinding);
     if (!replaceDoc(transition.nextDoc, 'in-place')) {
       project.restoreDocument(prevBinding);
       return false;
     }
-    outgoingMetaSaver(prevDirty, prevBinding);
+    undoFor.current = null;
+    outgoingMetaSaver(prevDirty, prevBinding, prevUndo, prevRedo);
     setDirty(incoming.dirty);
+    setUndo([...(incoming.undoStack ?? [])]);
+    setRedo([...(incoming.redoStack ?? [])]);
+    return true;
+  }, [dirtyNow, project, replaceDoc]);
+
+  const commitFromLabs = useCallback((next: StudioDoc, reset = false): boolean => {
+    if (!reset) return commit(next);
+    const existingOrigin = labsDemoOriginNow.current;
+    const capturedOrigin = existingOrigin ?? {
+      fileName: fileNameNow.current,
+      doc: docNow.current,
+      dirty: dirtyNow.current,
+      projectBinding: project.documentBinding(),
+      undo: undoStackNowRef.current,
+      redo: redoStackNowRef.current,
+      activeSlotTitleOverride,
+    };
+    undoFor.current = null;
+    project.detach();
+    if (!replaceDoc(next, 'in-place')) {
+      if (!existingOrigin) {
+        project.restoreDocument(capturedOrigin.projectBinding);
+      }
+      return false;
+    }
+    undoFor.current = null;
+    setLabsDemoOrigin(capturedOrigin);
+    setActiveSlotTitleOverride(null);
+    setFileName('Labs Demo');
+    setDirty(false);
     setUndo([]);
     setRedo([]);
     return true;
-  }, [dirtyNow, project, replaceDoc]);
+  }, [activeSlotTitleOverride, commit, dirtyNow, docNow, fileNameNow, project, replaceDoc]);
+
+  const restoreFromLabsDemo = useCallback((): boolean => {
+    const origin = labsDemoOriginNow.current;
+    if (!origin) return false;
+    undoFor.current = null;
+    project.restoreDocument(origin.projectBinding);
+    if (!replaceDoc(origin.doc, 'in-place')) return false;
+    undoFor.current = null;
+    setLabsDemoOrigin(null);
+    setFileName(origin.fileName);
+    setActiveSlotTitleOverride(origin.activeSlotTitleOverride);
+    setDirty(origin.dirty);
+    setUndo([...origin.undo]);
+    setRedo([...origin.redo]);
+    viewport.current?.fit();
+    return true;
+  }, [project, replaceDoc]);
 
   const recoveryActions = createStudioRecoveryActions({
     offer: recovery, pending: recoveryRequest, owner: { onOpenIntent: beginOpenIntent, currentOpenScope, isOpenCurrent },
@@ -5726,6 +5804,8 @@ export function useStudioSessionController() {
     seamlessReloadHandledRef.current = true;
     const handoff = consumeSeamlessReloadHandoff();
     if (!handoff) return;
+    settleRecovery();
+    dismissRecovery();
     let alive = true;
     void loadRecoveryBlobs(handoff.doc).catch(() => []).then(() => {
       if (!alive) return;
@@ -5953,6 +6033,7 @@ export function useStudioSessionController() {
     modelExports, stepAsk, stlAsk, askStlExport, exportStepFile, exportQuote, exportThreeMf,
     canExportIges, exportIges, exportSketchDxf, explodeTextNode,
     documentEntry, recovery, recoveryActions, tabSessionBridgeRef, switchDocumentTabSlot,
+    labsDemoOrigin, commitFromLabs, restoreFromLabsDemo,
     activeSlotTitleOverride, setActiveSlotTitleOverride, effectiveTopBarFileName,
     startInPlace, finishInPlaceSession, cancelInPlaceSession,
     flatPattern, loadBendTable, setFlatView,

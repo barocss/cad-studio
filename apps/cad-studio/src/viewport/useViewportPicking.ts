@@ -14,7 +14,7 @@ import type { MeasurePick } from '@barocss/cad-model/app';
 import type { useAssembly } from '../assembly/useAssembly';
 import type { ExtrudeEndHit } from '../app/extrudeEndFace';
 import type { Active } from '../app/commandState';
-import { resolveActiveProfilePick } from '../app/commandFirstProfile';
+import { isMultiProfileCommand, resolveActiveProfilePick } from '../app/commandFirstProfile';
 import { emptySel } from '../app/studioConstants';
 import type { createValueStore } from '../state/valueStore';
 import { planeFromFace, type Section } from './sectionView';
@@ -88,10 +88,11 @@ export interface ViewportMenu {
   selectOtherCandidates?: SelectOtherCandidate[];
 }
 
-export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nativeVertexReady, nativePlanePickState, sectionPickRef, sectionVertexPick, activeStore, setActive, measure, assembly, sectionRef, sectionFacePickRef, viewBodiesRef,
+export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nativeVertexReady, nativePlanePickState, sectionPickRef, sectionVertexPick, activeStore, pendingInputPickIdRef, setActive, measure, assembly, sectionRef, sectionFacePickRef, viewBodiesRef,
   sectionBoxRef, setSection, setSectionFacePick, setToast, activeRef, halvesShownRef, setPick, setInstanceSel, setSelection,
   directSel, setDirectSel, setMeasure, measureNativeReady, measureInstances, placedMeasureContextReady, pickFilterRef, onFilletPick, onReferenceFacePick, onRevolveAxisPick, onTransformFacePick, onPickSketchPlaneFace, onDoubleClickInstance, onDoubleClickFaceEdit, retargetSweep, scene }: {
   meshCirclePick?: RefObject<((hit: MeshCircleHit) => boolean) | null>;
+  pendingInputPickIdRef?: RefObject<string | null>;
   retargetSweep(input: { profile: number } | { path: string }): boolean;
   onReferenceFacePick(hit: ExtrudeEndHit, blocked: boolean): boolean;
   onRevolveAxisPick(hit: RevolveAxisHit, blocked: boolean): boolean;
@@ -174,6 +175,32 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
     if (halvesShownRef.current && !activeRef.current) return;
     const cur = activeStore.get();
     if (cur) {
+      if (isMultiProfileCommand(cur.cmd.id) && hit.face) {
+        const prevFaces = cur.ctx.selection.faces;
+        const exists = prevFaces.some(f => f.body === hit.face!.body && f.face === hit.face!.face);
+        const nextFaces = exists
+          ? prevFaces.filter(f => !(f.body === hit.face!.body && f.face === hit.face!.face))
+          : [...prevFaces, hit.face];
+        const nextSelection: Selection = {
+          ...emptySel,
+          faces: nextFaces,
+          ...(cur.ctx.selection.sketches?.length ? { sketches: cur.ctx.selection.sketches } : {}),
+        };
+        const nextCtx = { ...cur.ctx, selection: nextSelection };
+        const avail = cur.cmd.available(nextCtx);
+        const nextDefaults = avail.ok && cur.cmd.defaults ? cur.cmd.defaults(nextCtx) : {};
+        setSelection(nextSelection);
+        setActive(a => (a === cur
+          ? {
+              ...a,
+              ctx: nextCtx,
+              values: avail.ok ? { ...nextDefaults, ...a.values } : a.values,
+              preview: avail.ok ? 'busy' : 'input',
+              error: undefined,
+            }
+          : a));
+        return;
+      }
       if (cur.cmd.id === 'shell' && hit.face) {
         const pickedBodies = selectedBodies(cur.ctx.selection);
         const targetBody = pickedBodies[0] ?? hit.face.body;
@@ -290,16 +317,21 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
   const onPickProfile = useCallback((id: number | null, additive: boolean, region?: number) => {
     if (meshCirclePick?.current?.({})) return;
     if (id === null || retargetSweep({ profile: id })) return;
+    const activeNow = activeStore.get();
+    const effectiveAdditive = additive || isMultiProfileCommand(activeNow?.cmd.id ?? pendingInputPickIdRef?.current);
     const computeNext = (prev: Selection): Selection => {
       const list = prev.sketches ?? [];
-      if (region !== undefined && (!additive || !list.length || (list.length === 1 && list[0] === id))) {
-        const picked = additive && prev.profileRegions?.sketch === id ? prev.profileRegions.indices : [];
+      if (region !== undefined && (!effectiveAdditive || !list.length || (list.length === 1 && list[0] === id))) {
+        const picked = effectiveAdditive && prev.profileRegions?.sketch === id ? prev.profileRegions.indices : [];
         const indices = picked.includes(region) ? picked.filter(i => i !== region) : [...picked, region];
         return indices.length ? { ...emptySel, sketches: [id], profileRegions: { sketch: id, indices } } : emptySel;
       }
-      return { ...emptySel, sketches: additive ? (list.includes(id) ? list.filter(x => x !== id) : [...list, id]) : [id] };
+      return {
+        ...emptySel,
+        ...(effectiveAdditive && prev.faces.length ? { faces: prev.faces } : {}),
+        sketches: effectiveAdditive ? (list.includes(id) ? list.filter(x => x !== id) : [...list, id]) : [id],
+      };
     };
-    const activeNow = activeStore.get();
     const resolution = resolveActiveProfilePick(activeNow, computeNext);
     if (resolution.kind === 'reject') return;
     if (region !== undefined || (typeof sweepPath(doc, directSel) === 'string' && !directSel.every(id => id.startsWith('proj:')))) setDirectSel([]);
@@ -310,7 +342,7 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
       return;
     }
     setSelection(computeNext);
-  }, [meshCirclePick, activeStore, setActive, doc, directSel, retargetSweep]);
+  }, [meshCirclePick, activeStore, pendingInputPickIdRef, setActive, doc, directSel, retargetSweep]);
 
   const picking = {
     onPick,
@@ -352,12 +384,39 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
         faces: [], edges: edgeChain(scene.bodies[body].mesh, edge).map(edge => ({ body, edge })), bodies: [],
       });
     },
-    onBoxSelect(picked, additive) {
+    onBoxSelect(picked, additive, pickedSketches = []) {
       if (meshCirclePick?.current?.({})) return;
-      if (modelUnavailable || scene.active) return;
+      if (modelUnavailable) return;
+      const activeNow = activeStore.get();
+      if (activeNow) {
+        if (pickedSketches.length > 0 && isMultiProfileCommand(activeNow.cmd.id)) {
+          const computeNext = (prev: Selection): Selection => {
+            const base = additive ? (prev.sketches ?? []) : [];
+            return {
+              ...emptySel,
+              ...(additive && prev.faces.length ? { faces: prev.faces } : {}),
+              sketches: [...new Set([...base, ...pickedSketches])],
+            };
+          };
+          const resolution = resolveActiveProfilePick(activeNow, computeNext);
+          if (resolution.kind === 'retarget') {
+            setSelection(resolution.selection);
+            setActive(cur => (cur === activeNow ? resolution.active : cur));
+          }
+        }
+        return;
+      }
       setSelection(prev => {
-        const base = additive ? selectedBodies(prev) : [];
-        return { faces: [], edges: [], bodies: [...new Set([...base, ...picked])] };
+        const baseBodies = additive ? selectedBodies(prev) : [];
+        const baseSketches = additive ? (prev.sketches ?? []) : [];
+        const nextBodies = [...new Set([...baseBodies, ...picked])];
+        const nextSketches = [...new Set([...baseSketches, ...pickedSketches])];
+        return {
+          faces: [],
+          edges: [],
+          bodies: nextBodies,
+          ...(nextSketches.length > 0 ? { sketches: nextSketches } : {}),
+        };
       });
     },
     onLassoSelect(hit: LassoEnclosedResult, mode: LassoSelectionMode, subHits: { faces: { body: number; face: number }[]; edges: { body: number; edge: number }[] }) {

@@ -186,6 +186,7 @@ export interface ViewportPointerProps {
   onPick(hit: { face: FaceRef | null; edge: EdgeRef | null; edgeMesh?: BodyResult['mesh']; faceMesh?: BodyResult['mesh']; point: Vec3 | null; endpointHint?: Vec3; direct?: string; instance?: string; instanceFace?: FaceRef; instanceCap?: { body: number }; vertex?: { body: number; at: Vec3 } }, additive: boolean): void;
   /** `fresh`: a new shape starts (the current one, if closed, is kept beside it). */
   onSketchShape(shape: SketchShape | null, fresh?: boolean, origin?: 'line-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish' | 'placement-cancel'): void;
+  onDegenerateSketchAttempt?(kind: 'rectangle'): void;
   onSketchDragChange?(active: boolean): void;
   onCursor(p: Vec3 | null): void;
   /** Human-readable labels for base bodies (used in Select Other list). */
@@ -198,7 +199,7 @@ export interface ViewportPointerProps {
   selectOtherPreview?: SelectOtherCandidate | null;
   /** Use projected triangle overlap for crossing boxes in the idle native Model view. */
   meshBoxCrossing?: boolean;
-  onBoxSelect(bodies: number[], additive: boolean): void;
+  onBoxSelect(bodies: number[], additive: boolean, sketches?: number[]): void;
   onLassoSelect?(result: LassoEnclosedResult, mode: LassoSelectionMode, subHits: { faces: FaceRef[]; edges: EdgeRef[] }): void;
   onSelectOther?(at: { x: number; y: number }, candidates: SelectOtherCandidate[], additive: boolean): void;
   onContextMenu(at: { x: number; y: number }, hit: { face: FaceRef | null; edge: EdgeRef | null; point: Vec3 | null; instance?: string; instanceFace?: FaceRef; instanceMesh?: BodyResult['mesh']; instanceCap?: { body: number }; selectOtherCandidates?: SelectOtherCandidate[] }): void;
@@ -523,11 +524,32 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     return [r6(d.c[0] + r * Math.cos(t)), r6(d.c[1] + r * Math.sin(t))];
   };
   // Keep the emitted shape current until the app sends a different shape.
-  const liveShape = useRef<SketchShape | null>(sketch?.shape ?? null), seenShape = useRef(sketch?.shape);
+  const liveShape = useRef<SketchShape | null>(sketch?.shape ?? null), seenShape = useRef(sketch?.shape), seenDone = useRef(sketch?.done);
+  if (sketch?.done !== seenDone.current) {
+    const prevDone = seenDone.current;
+    seenDone.current = sketch?.done;
+    const nextFirstId = sketch?.shape?.ids?.[0];
+    const promotedExisting = Boolean(
+      sketch?.shape &&
+      prevDone?.some(item => item === sketch.shape || (Boolean(nextFirstId) && item.ids?.[0] === nextFirstId)),
+    );
+    const deletedWhilePending = rectPendingAnchor.current !== null && (sketch?.done?.length ?? 0) < (prevDone?.length ?? 0);
+    if (promotedExisting || deletedWhilePending) {
+      drafting.current = false;
+      slotStage.current = 0;
+      rectCenterAnchor.current = null;
+      rectPendingAnchor.current = null;
+    }
+  }
   if (sketch?.shape !== seenShape.current) {
     seenShape.current = sketch?.shape;
     liveShape.current = sketch?.shape ?? null;
-    if (!sketch?.shape && !rectPendingAnchor.current) { drafting.current = false; slotStage.current = 0; rectCenterAnchor.current = null; }
+    if (!sketch?.shape) {
+      drafting.current = false;
+      slotStage.current = 0;
+      rectCenterAnchor.current = null;
+      rectPendingAnchor.current = null;
+    }
   }
   const emit = (shape: SketchShape | null, fresh = false, origin?: 'line-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish' | 'placement-cancel') => { liveShape.current = shape; propsRef.current.onSketchShape(shape, fresh, origin); };
   const sketchPxPerMm = (plane?: SketchPlane): number => {
@@ -1183,6 +1205,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           clearPrecisionDraft();
           if (Math.abs(nextRect.b[0] - nextRect.a[0]) < 1e-4 || Math.abs(nextRect.b[1] - nextRect.a[1]) < 1e-4) {
             if (!wasPending) emit(null, false, 'placement-cancel');
+            propsRef.current.onDegenerateSketchAttempt?.('rectangle');
           } else {
             if (wasPending) emit(nextRect, true, 'rectangle-start');
             emit(nextRect, false, 'rectangle-finish');
@@ -2598,8 +2621,11 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
               ? prec.shape
               : { ...baseRect, b: c };
           if (Math.abs(committedRect.b[0] - committedRect.a[0]) < 1e-4 || Math.abs(committedRect.b[1] - committedRect.a[1]) < 1e-4) {
-            // Never commit a 0x0 or Wx0 / 0xH degenerate rectangle on drag release (#678): restore pre-drag draft cleanly.
+            // Never commit a 0x0 or Wx0 / 0xH degenerate rectangle on drag release (#678, #1145): restore pre-drag draft cleanly.
+            rectPendingAnchor.current = null;
+            rectCenterAnchor.current = null;
             if (!wasPending) emit(null, false, 'placement-cancel');
+            propsRef.current.onDegenerateSketchAttempt?.('rectangle');
           } else {
             if (wasPending) emit(committedRect, true, 'rectangle-start');
             emit(committedRect, false, 'rectangle-finish');
@@ -2857,8 +2883,16 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
                   ? prec.shape
                   : { ...baseRect, b: c })
             : null;
-          // Never commit a degenerate 0x0 or Wx0/0xH rectangle on a duplicate/collinear second click (#468, #678).
+          // Never commit a degenerate 0x0 or Wx0/0xH rectangle on a duplicate/collinear second click (#468, #678, #1145),
+          // and reset drafting/pending anchors so moving the pointer afterward never stretches an existing shape.
           if (nextRect && (Math.abs(nextRect.b[0] - nextRect.a[0]) < 1e-4 || Math.abs(nextRect.b[1] - nextRect.a[1]) < 1e-4)) {
+            drafting.current = false;
+            rectPendingAnchor.current = null;
+            rectCenterAnchor.current = null;
+            sketchDraft.current.alignment = null;
+            clearPrecisionDraft();
+            if (!wasPending) emit(null, false, 'placement-cancel');
+            propsRef.current.onDegenerateSketchAttempt?.('rectangle');
             request();
             return;
           }
@@ -2947,7 +2981,8 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const filter = propsRef.current.sectionVertexPicking ? 'all' : propsRef.current.pickFilter ?? 'all';
     const allowSketchProfiles = filter === 'all' || (filter === 'face' && propsRef.current.bodies.length === 0);
     const prof = allowSketchProfiles && !propsRef.current.sectionVertexPicking ? profileAt(x, y, w, h) : null;
-    if (prof && !prof.retained) { propsRef.current.onPickProfile?.(prof.id, e.shiftKey, prof.region); return; }
+    const profileAdditivePick = e.shiftKey || e.metaKey || e.ctrlKey || !!shiftPick || !!d.shiftDown;
+    if (prof && !prof.retained) { propsRef.current.onPickProfile?.(prof.id, profileAdditivePick, prof.region); return; }
     const poles = propsRef.current.poles;
     if (poles?.length) {
       let best: string | null = null, d0 = 8;
@@ -2973,7 +3008,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const instance = filter === 'edge' ? null : (r.pickInstanceFace?.(x, y, camera.current) ?? null);
     if (instance) { propsRef.current.onPick({ face: null, edge: null, point: null, ...instancePickFields(instance) }, additivePick); return; }
     const frontFace = prof ? r.pickFace(x, y, camera.current, viewState()) : undefined;
-    if (prof && !frontFace) { propsRef.current.onPickProfile?.(prof.id, additivePick, prof.region); return; }
+    if (prof && !frontFace) { propsRef.current.onPickProfile?.(prof.id, profileAdditivePick, prof.region); return; }
     const hit = pickAt(r, x, y, frontFace), { face, edge } = hit, vertex = vertexAt(x, y, w, h, hit.front ?? hit);
     if (selectBandRail(edge)) return;
     if (vertex && !(propsRef.current.edgePickPriority && (edge || face))) {
@@ -3057,7 +3092,58 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       }
       if (crossing ? inside > 0 : inside === total && total > 0) picked.push(i);
     });
-    p.onBoxSelect(picked, additive);
+    const pickedSketches: number[] = [];
+    if (ordinaryModel && p.profiles?.length) {
+      const segTouchesBox = (ax: number, ay: number, bx: number, by: number): boolean => {
+        if ((ax < lx && bx < lx) || (ax > hx && bx > hx) || (ay < ly && by < ly) || (ay > hy && by > hy)) return false;
+        if ((ax >= lx && ax <= hx && ay >= ly && ay <= hy) || (bx >= lx && bx <= hx && by >= ly && by <= hy)) return true;
+        const dx = bx - ax, dy = by - ay;
+        let t0 = 0, t1 = 1;
+        for (const [pVal, qVal] of [[-dx, ax - lx], [dx, hx - ax], [-dy, ay - ly], [dy, hy - ay]] as const) {
+          if (Math.abs(pVal) < 1e-9) { if (qVal < 0) return false; }
+          else {
+            const r = qVal / pVal;
+            if (pVal < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
+          }
+        }
+        return t0 <= t1;
+      };
+      for (const prof of p.profiles) {
+        if (prof.retained) continue;
+        let totalPts = 0, insidePts = 0, touched = false;
+        for (let ri = 0; ri < prof.rings.length; ri++) {
+          const ring = prof.rings[ri];
+          const closed = prof.ringClosed?.[ri] ?? true;
+          let prevProj: Vec3 | null = null;
+          let firstProj: Vec3 | null = null;
+          for (const worldPt of ring) {
+            if (basis) {
+              const depth = (worldPt[0] - basis.eye[0]) * basis.forward[0]
+                + (worldPt[1] - basis.eye[1]) * basis.forward[1]
+                + (worldPt[2] - basis.eye[2]) * basis.forward[2];
+              if (depth <= 1e-4) continue;
+            }
+            const q = cam.project(worldPt, w, h);
+            totalPts++;
+            if (q[0] >= lx && q[0] <= hx && q[1] >= ly && q[1] <= hy) {
+              insidePts++;
+              touched = true;
+            }
+            if (crossing && prevProj && segTouchesBox(prevProj[0], prevProj[1], q[0], q[1])) touched = true;
+            if (!firstProj) firstProj = q;
+            prevProj = q;
+          }
+          if (crossing && closed && prevProj && firstProj && segTouchesBox(prevProj[0], prevProj[1], firstProj[0], firstProj[1])) {
+            touched = true;
+          }
+        }
+        if (crossing ? touched : insidePts === totalPts && totalPts > 0) {
+          if (!pickedSketches.includes(prof.id)) pickedSketches.push(prof.id);
+        }
+      }
+    }
+    p.onBoxSelect(picked, additive, pickedSketches);
   };
 
   /** Freehand polygon lasso selection (replace / Shift-add / Alt-remove). */
