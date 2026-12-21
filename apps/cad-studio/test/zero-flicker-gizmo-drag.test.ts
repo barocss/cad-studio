@@ -116,8 +116,8 @@ test('clampHandleValueBoxPosition prevents quadrant ping-pong via 32px hysteresi
 
 test('Hud.tsx reads presented view metadata and Viewport suppresses SSAO/hover during gizmo drag', () => {
   const hudSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/Hud.tsx'), 'utf8');
-  assert.match(hudSrc, /preview === 'ok' && view\.extrudeResult/, 'Hud renders view.extrudeResult so held drag keeps Target/Result steady');
-  assert.match(hudSrc, /preview === 'ok' \? view\.filletScope \?\? view\.chamferScope : undefined/, 'Hud renders view.filletScope / view.chamferScope');
+  assert.match(hudSrc, /shownExtrudeResult = \(preview === 'ok' \|\| preview === 'busy'\)/, 'Hud keeps extrudeResult mounted across ok/busy transitions');
+  assert.match(hudSrc, /edgeScope = \(preview === 'ok' \|\| preview === 'busy'\)/, 'Hud keeps filletScope / chamferScope mounted across ok/busy transitions');
 
   const vpSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
   assert.match(vpSrc, /setGizmoInteracting/, 'Viewport wires setGizmoInteracting for gizmo handle drags');

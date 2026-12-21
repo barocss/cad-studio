@@ -1204,6 +1204,7 @@ function StudioShell() {
       canPinActiveMeasure={measurementReadouts.canPinActiveMeasure}
       onPinActiveMeasure={measurementReadouts.pinActiveMeasureDimension}
       onRemovePinnedMeasure={measurementReadouts.removePinnedMeasureById}
+      onInspectPinnedMeasure={measurementReadouts.inspectPinnedMeasureById}
       onDrivePinnedMeasure={measurementReadouts.drivePinnedMeasureDistance}
       />
     </ViewportErrorBoundary>

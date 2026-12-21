@@ -66,7 +66,7 @@ import { toWorld, type SketchPlane } from '@barocss/cad-model/sketch';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Pin, X } from 'lucide-react';
+import { Info, Pin, X } from 'lucide-react';
 import type { PinnedMeasureDimension } from '../app/pinnedMeasureDimensions';
 import {
   projectMeasureAngleGeometry,
@@ -257,8 +257,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   measureLine?: { a: Vec3; b: Vec3; label: string } | null;
   /** Structured 3D viewport measurement overlay (distance, angle, diameter) rendered on both WebGPU & WebGL2 (#292). */
   measureOverlay?: MeasureOverlay | null;
-  /** Click-to-drive handler for active 3D distance pills (body-translate or parallel-face). */
-  onDriveMeasureDistance?(targetMm: number): { ok: true } | { error: string };
+  /** Click-to-drive handler for active 3D distance pills (body-translate or parallel-face, numeric or parameter expression). */
+  onDriveMeasureDistance?(targetInput: number | string): { ok: true } | { error: string };
   /** Multi-pinned 3D canvas dimensions kept visible simultaneously across picks. */
   pinnedMeasureDimensions?: readonly PinnedMeasureDimension[];
   /** True when the active 3D measurement can be pinned onto the canvas. */
@@ -267,8 +267,10 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   onPinActiveMeasure?(): void;
   /** Remove a single pinned 3D canvas dimension by id. */
   onRemovePinnedMeasure?(id: string): void;
-  /** Inline-edit driving distance handler for a pinned 3D canvas dimension. */
-  onDrivePinnedMeasure?(id: string, targetMm: number): { ok: true } | { error: string };
+  /** Re-open MeasurementInspector for a pinned 3D canvas dimension by id. */
+  onInspectPinnedMeasure?(id: string): void;
+  /** Inline-edit driving distance handler for a pinned 3D canvas dimension (numeric or parameter expression). */
+  onDrivePinnedMeasure?(id: string, targetInput: number | string): { ok: true } | { error: string };
   /** The robot's tool and sensor frames at the pose shown (G13): a triad each — X red, Y green, Z blue — and its name.
    *  `frameSize`: the axes' length (mm). */
   frames?: readonly FrameTriad[];
@@ -2104,8 +2106,8 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
             const editing = isDrivable && measureDriveEdit && measureDriveEdit.key === measureOverlayKey ? measureDriveEdit : null;
             const commitDrive = (rawDraft: string) => {
               if (!driveHandler) return;
-              const parsed = Number(rawDraft.trim());
-              if (!Number.isFinite(parsed) || (allowZero ? parsed < 0 : parsed <= 1e-3)) {
+              const trimmed = rawDraft.trim();
+              if (!trimmed) {
                 setMeasureDriveEdit({
                   key: measureOverlayKey,
                   draft: rawDraft,
@@ -2113,7 +2115,17 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
                 });
                 return;
               }
-              const res = driveHandler(parsed);
+              const parsedNum = Number(trimmed);
+              const isPlainNumber = Number.isFinite(parsedNum) && !trimmed.startsWith('=');
+              if (isPlainNumber && (allowZero ? parsedNum < 0 : parsedNum <= 1e-3)) {
+                setMeasureDriveEdit({
+                  key: measureOverlayKey,
+                  draft: rawDraft,
+                  error: studioT(allowZero ? 'measure.driveErrorNonNegative' : 'measure.driveErrorPositive'),
+                });
+                return;
+              }
+              const res = driveHandler(isPlainNumber ? parsedNum : trimmed);
               if ('ok' in res && res.ok) {
                 setMeasureDriveEdit(null);
               } else {
@@ -2134,10 +2146,11 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
                   ref={measureDriveInputRef}
                   autoFocus
                   type="text"
-                  inputMode="decimal"
+                  inputMode="text"
                   className="measure-drive-input"
                   data-measure-inline-input="true"
                   aria-label={studioT('measure.driveInputAria')}
+                  placeholder={studioT('measure.expressionPlaceholder')}
                   value={editing.draft}
                   onFocus={e => e.currentTarget.select()}
                   onChange={e => setMeasureDriveEdit({ key: measureOverlayKey, draft: e.target.value, error: null })}
@@ -2266,6 +2279,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     }
     if (!sk && props.pinnedMeasureDimensions?.length) {
       for (const pinned of props.pinnedMeasureDimensions) {
+        if (pinned.hidden) continue;
         const a2 = cam.project(pinned.points[0], w, h);
         const b2 = cam.project(pinned.points[1], w, h);
         const geom = projectMeasureDistanceGeometry([a2[0], a2[1]], [b2[0], b2[1]], w, h);
@@ -2291,12 +2305,18 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         const canDrivePinned = pinned.canDriveDistance && Boolean(props.onDrivePinnedMeasure);
         const commitPinnedDrive = (rawDraft: string) => {
           if (!props.onDrivePinnedMeasure) return;
-          const parsed = Number(rawDraft.trim());
-          if (!Number.isFinite(parsed) || parsed < 0) {
+          const trimmed = rawDraft.trim();
+          if (!trimmed) {
             setMeasureDriveEdit({ key: editKey, draft: rawDraft, error: studioT('measure.driveErrorNonNegative') });
             return;
           }
-          const res = props.onDrivePinnedMeasure(pinned.id, parsed);
+          const parsedNum = Number(trimmed);
+          const isPlainNumber = Number.isFinite(parsedNum) && !trimmed.startsWith('=');
+          if (isPlainNumber && parsedNum < 0) {
+            setMeasureDriveEdit({ key: editKey, draft: rawDraft, error: studioT('measure.driveErrorNonNegative') });
+            return;
+          }
+          const res = props.onDrivePinnedMeasure(pinned.id, isPlainNumber ? parsedNum : trimmed);
           if ('ok' in res && res.ok) {
             setMeasureDriveEdit(null);
           } else {
@@ -2319,10 +2339,11 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
               <Input
                 autoFocus
                 type="text"
-                inputMode="decimal"
+                inputMode="text"
                 className="measure-drive-input"
                 data-measure-inline-input="true"
                 aria-label={studioT('measure.driveInputAria')}
+                placeholder={studioT('measure.expressionPlaceholder')}
                 value={editing.draft}
                 onFocus={e => e.currentTarget.select()}
                 onChange={e => setMeasureDriveEdit({ key: editKey, draft: e.target.value, error: null })}
@@ -2365,7 +2386,9 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
                   onClick={e => {
                     e.stopPropagation();
                     e.preventDefault();
-                    const initial = String(Math.round(pinned.valueMm * 1000) / 1000);
+                    const initial = pinned.expression
+                      ? `=${pinned.expression}`
+                      : String(Math.round(pinned.valueMm * 1000) / 1000);
                     setMeasureDriveEdit({ key: editKey, draft: initial, error: null });
                   }}
                 >
@@ -2373,9 +2396,39 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
                   <span className="measure-drive-pencil" aria-hidden="true">✎</span>
                 </Button>
               ) : (
-                <span className="measure-static-pill measure-pinned-pill" data-measure-pill="true">
-                  {pinned.label}
-                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="measure-static-pill measure-pinned-pill"
+                  data-measure-pill="true"
+                  title={studioT('measure.inspectPinnedDimAria')}
+                  onClick={e => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    props.onInspectPinnedMeasure?.(pinned.id);
+                  }}
+                >
+                  <span>{pinned.label}</span>
+                </Button>
+              )}
+              {props.onInspectPinnedMeasure && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="measure-pinned-remove"
+                  data-pinned-measure-inspect={pinned.id}
+                  aria-label={studioT('measure.inspectPinnedDimAria')}
+                  title={studioT('measure.inspectPinnedDimAria')}
+                  onClick={e => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    props.onInspectPinnedMeasure?.(pinned.id);
+                  }}
+                >
+                  <Info className="size-3" aria-hidden="true" />
+                </Button>
               )}
               {props.onRemovePinnedMeasure && (
                 <Button

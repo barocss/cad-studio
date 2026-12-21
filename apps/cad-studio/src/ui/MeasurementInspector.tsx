@@ -35,6 +35,7 @@ import {
   type DrivingDimension3dKind,
 } from '../viewport/dimension3dDraft';
 import { resolvePrimaryMeasuredDistance } from '../viewport/measureOverlayModel';
+import { parseMeasureDistanceExpression } from '../app/applyMeasuredDrivingDistance';
 
 function useCopyFeedback() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -86,8 +87,8 @@ function CopyMeasureButton({
   );
 }
 
-interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onPin?(): void; canPinCanvasDim?: boolean; pinnedCanvasDimCount?: number; onPinCanvasDim?(): void; onClearPinnedCanvasDims?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string }; onApplyDrivingDistance?(targetMm: number): { ok: true } | { error: string }; drivingDistanceSameBody?: boolean }
-export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, canPinCanvasDim, pinnedCanvasDimCount = 0, onPinCanvasDim, onClearPinnedCanvasDims, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable, onApplyDrivingDistance, drivingDistanceSameBody }: MeasurementInspectorProps) {
+interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onPin?(): void; canPinCanvasDim?: boolean; pinnedCanvasDimCount?: number; onPinCanvasDim?(): void; onClearPinnedCanvasDims?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string }; onApplyDrivingDistance?(targetInput: number | string): { ok: true } | { error: string }; drivingDistanceSameBody?: boolean; parameters?: Readonly<Record<string, number>> }
+export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, canPinCanvasDim, pinnedCanvasDimCount = 0, onPinCanvasDim, onClearPinnedCanvasDims, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable, onApplyDrivingDistance, drivingDistanceSameBody, parameters }: MeasurementInspectorProps) {
   const [drivenName, setDrivenName] = useState('');
   const [drivenError, setDrivenError] = useState<string | null>(null);
   const [promoteName, setPromoteName] = useState('');
@@ -108,7 +109,8 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
       setDim3dApplyError(null);
     }
   }, [primaryMeasured?.value]);
-  const parsedDim3dValue = dim3dValueText.trim() === '' ? NaN : Number(dim3dValueText);
+  const parsedDim3dInput = parseMeasureDistanceExpression(dim3dValueText, parameters ?? {}, { allowZero: true });
+  const parsedDim3dValue = parsedDim3dInput.ok ? parsedDim3dInput.valueMm : NaN;
   const dim3dValidation = createDrivingDimension3dDraft({
     id: 'dim3d_draft',
     kind: dim3dKind,
@@ -126,6 +128,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
   const canApplyDrivingDistance = Boolean(
     onApplyDrivingDistance &&
       dim3dKind === 'parallel-face-distance' &&
+      parsedDim3dInput.ok &&
       dim3dValidation.ok &&
       !isSameBodyTargets &&
       measured &&
@@ -133,7 +136,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
   );
   const submitDrivingDistance = () => {
     if (!canApplyDrivingDistance || !onApplyDrivingDistance) return;
-    const res = onApplyDrivingDistance(parsedDim3dValue);
+    const res = onApplyDrivingDistance(parsedDim3dInput.ok && parsedDim3dInput.expression ? dim3dValueText.trim() : parsedDim3dValue);
     if (!('ok' in res) || !res.ok) {
       setDim3dApplyError('error' in res ? res.error : '');
       return;
@@ -457,10 +460,10 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
             <span>{t('dim3d.valueLabel')}</span>
             <div className="flex items-center gap-1">
               <Input
-                type="number"
-                step="any"
-                min="0"
+                type="text"
+                inputMode="text"
                 aria-label={t('dim3d.valueLabel')}
+                placeholder={t('measure.expressionPlaceholder')}
                 data-dim3d-value-input="true"
                 value={dim3dValueText}
                 onChange={(e) => { setDim3dApplyError(null); setDim3dValueText(e.target.value); }}
@@ -471,7 +474,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
                   }
                   e.stopPropagation();
                 }}
-                className="h-6 w-24 text-right font-mono text-[11px]"
+                className="h-6 w-28 text-right font-mono text-[11px]"
               />
               <Button
                 size="sm"

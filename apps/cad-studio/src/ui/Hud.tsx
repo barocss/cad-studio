@@ -49,7 +49,7 @@ import {
 import { evaluateExpressionDraft, activeHudExpressionDrafts, withHudExpressionDraft } from '../app/hudExpressionDraft';
 import { isExpressionText, isFeatureExpressionTriggerKey } from '../app/mathExpression';
 import { useStoreValue, type ValueStore } from '../state/valueStore';
-import { heldAnswer, heldPreviewOf, pointerHeldOutsideHud, presentedActive } from '../state/heldPreview';
+import { heldAnswer, heldPreviewOf, markHudInteraction, pointerHeldOutsideHud, presentedActive } from '../state/heldPreview';
 import type { Field, Values } from '@barocss/cad-model/app';
 import { activeKey, awaitingMirrorPlane, awaitingStudioRevolveAxis, currentIndependentExtrudePreview, extrudeJoinContext, selectedExtrudeJoin, type Active, type HudExpressionDraft } from '../app/commandState';
 import { commandNumberRule, featureNumberBounds, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
@@ -261,7 +261,12 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const extrudeFeedback = extrudeDraftFeedback(view);
   const dependentHoleFeedback = draftDependentHoleFeedback(view);
   const shownAnswer = heldAnswer(active, hold) ?? active;
-  const edgeScope = preview === 'ok' ? view.filletScope ?? view.chamferScope : undefined;
+  const edgeScope = (preview === 'ok' || preview === 'busy')
+    ? (view.filletScope ?? view.chamferScope ?? shownAnswer.filletScope ?? shownAnswer.chamferScope)
+    : undefined;
+  const shownExtrudeResult = (preview === 'ok' || preview === 'busy')
+    ? (view.extrudeResult ?? shownAnswer.extrudeResult)
+    : undefined;
   const flangeFlatWarning = active.cmd.id === 'sheet-flange' && preview === 'ok'
     && view.flangeFlatWarning?.ctx === active.ctx
     && (view.flangeFlatWarning.values === active.values || view.flangeFlatWarning.values === shownAnswer.values)
@@ -308,6 +313,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const changeValue = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const input = event.currentTarget, key = input.dataset.key;
     if (!key) return;
+    markHudInteraction();
     if (input.dataset.kind === 'text' || input.dataset.kind === 'choice') {
       onChange(key, input.value, active);
       return;
@@ -841,9 +847,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           ? <div className="field"><span>{t('hud.tangentEdgesAdded')}</span><span title={edgeScope.added.join('\n')}>{edgeScope.added.length}</span></div>
           : <p className="small muted">{t('hud.exactTangentUnavailable')}</p>}
       </div>}
-      {preview === 'ok' && view.extrudeResult && <div className="hud-steps" aria-label="Extrude result">
-        <div className="field"><span>{t('hud.extrudeTarget')}</span><span>{view.extrudeResult.target}</span></div>
-        <div className="field"><span>{t('hud.extrudeResult')}</span><span>{t(view.extrudeResult.solid ? 'hud.extrudePiecesSolid' : 'hud.extrudePiecesSurface', { count: view.extrudeResult.pieces })}</span></div>
+      {shownExtrudeResult && <div className="hud-steps" aria-label="Extrude result">
+        <div className="field"><span>{t('hud.extrudeTarget')}</span><span>{shownExtrudeResult.target}</span></div>
+        <div className="field"><span>{t('hud.extrudeResult')}</span><span>{t(shownExtrudeResult.solid ? 'hud.extrudePiecesSolid' : 'hud.extrudePiecesSurface', { count: shownExtrudeResult.pieces })}</span></div>
       </div>}
       {active.cmd.id === 'hole' && active.values.type === 'tapped' && onLoadFastenerSizes
         && fields.some(field => field.key === 'thread' && field.kind === 'choice' && field.options.length === 0) && (
@@ -897,7 +903,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       ) : (
         preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) ? (
           <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onApplyOverflowRepair={onApplyOverflowRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />
-        ) : applyShownBlocked && !clampedPreview && !domainGuards.domainErrorSummary ? (
+        ) : applyShownBlocked && !clampedPreview && !domainGuards.domainErrorSummary && !(preview === 'busy' && !pickingRevolveAxis && !replacingAxis && !pickingMirrorPlane && !zeroNeutral && !hasVisibleExprError && !hasExprDraft) ? (
           <InspectorCallout
             tone={preview === 'error' ? 'warning' : 'info'}
             data-hud-apply-blocked-reason={
@@ -909,11 +915,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                     ? 'zero-delta'
                     : hasVisibleExprError || hasExprDraft
                       ? 'expr-draft'
-                      : preview === 'busy'
-                        ? 'evaluating'
-                        : preview === 'input'
-                          ? 'awaiting-input'
-                          : 'blocked'
+                      : preview === 'input'
+                        ? 'awaiting-input'
+                        : 'blocked'
             }
           >
             {pickingRevolveAxis || replacingAxis
@@ -924,11 +928,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                   ? t('hud.applyBlockedZeroDelta')
                   : hasVisibleExprError || hasExprDraft
                     ? t('hud.applyBlockedExprDraft')
-                    : preview === 'busy'
-                      ? t('hud.applyBlockedEvaluating')
-                      : preview === 'input'
-                        ? t('hud.applyBlockedAwaitingInput')
-                        : (view.error?.hint || t('hud.applyBlockedCheckInputs'))}
+                    : preview === 'input'
+                      ? t('hud.applyBlockedAwaitingInput')
+                      : (view.error?.hint || t('hud.applyBlockedCheckInputs'))}
           </InspectorCallout>
         ) : null
       )}
