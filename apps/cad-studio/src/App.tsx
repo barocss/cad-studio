@@ -2079,6 +2079,7 @@ function StudioShell() {
             onChangeSelectedSketchShapes={setSelectedSketchShapeIndices}
             onUpdateSketchTransform={updateSketchWithHistory}
             onSketchTransformNotify={notifyCanvasVectorNetwork}
+            onRequestSketchPathEdit={handleRequestSketchPathEdit}
             canvasVectorMode={canvasVectorMode}
             onChangeCanvasVectorMode={setCanvasVectorMode}
           />

@@ -29,12 +29,13 @@ import {
   type SketchState,
 } from '@barocss/cad-model/sketch';
 import type { StudioMessageKey } from '../i18n/studioI18n';
-import { applyFloatingConstraintToSketch } from './canvasVectorNetwork';
+import { applyFloatingConstraintToSketch, computeAnalyticBulgeForRadius } from './canvasVectorNetwork';
 import { findSketchOpenEnds } from './openEnds';
-import { applyShapesToSketch, getSketchShapes } from './sketch2dTransform';
+import { applyShapesToSketch, getSketchShapes, isShapeFixed, setShapeFixed } from './sketch2dTransform';
 import { computeSketchDofReport, type SketchDofItem, type SketchDofReport, type SketchZoomBounds2D } from './sketchDofReport';
 import { hasAutoExtrudableRegion } from './sketchUxV2';
 import { rectangleToPolygon } from './vectorNetworkSketch';
+import { encodeCrossShapeDimKey, resolveCrossShapeAnchor, resolveCrossShapeMeasure } from '../viewport/crossShapeDimension';
 
 export type AdaptiveConstraintId =
   | 'horizontal'
@@ -234,6 +235,9 @@ export function evaluateAdaptiveConstraintsForSelection(
   let pairEdgeA: number | null = null;
   let pairEdgeB: number | null = null;
   let activePoly: Polygon | null = toPolygonIfSupported(sketch.shape);
+  let singleSelectedShape: SketchShape | null = null;
+  let multiAllRectangles = false;
+  let multiAllSlots = false;
 
   if (picked.length > 0) {
     const pts = picked.filter(p => p.kind === 'point');
@@ -278,6 +282,7 @@ export function evaluateAdaptiveConstraintsForSelection(
     const selectedShapes = validShapeIndices.map(i => allShapes[i]!);
     if (selectedShapes.length === 1) {
       const only = selectedShapes[0]!;
+      singleSelectedShape = only;
       activePoly = toPolygonIfSupported(only);
       if (isOpenStraightLine(only)) {
         straightEdgesCount = 1;
@@ -294,15 +299,13 @@ export function evaluateAdaptiveConstraintsForSelection(
         closedShapesCount = 1;
       }
     } else {
+      multiAllRectangles = selectedShapes.every(sh => sh.kind === 'rectangle');
+      multiAllSlots = selectedShapes.every(sh => sh.kind === 'slot');
       for (const sh of selectedShapes) {
         if (isOpenStraightLine(sh)) straightEdgesCount += 1;
         else if (isOpenArcSegment(sh)) arcEdgesCount += 1;
         else if (sh.kind === 'circle') circlesCount += 1;
         else closedShapesCount += 1;
-      }
-      // Two rectangles/polygons can also receive equal/distance/parallel/perpendicular
-      if (closedShapesCount >= 2 && straightEdgesCount === 0 && arcEdgesCount === 0 && circlesCount === 0) {
-        straightEdgesCount = closedShapesCount;
       }
     }
   } else {
@@ -352,8 +355,7 @@ export function evaluateAdaptiveConstraintsForSelection(
           arcEdgesCount === 1 ||
           circlesCount === 1 ||
           closedShapesCount === 1 ||
-          pointsCount === 2 ||
-          pickedCount === 2
+          pointsCount === 2
         ) {
           const already = singleEdgeIndex !== null && Boolean(activePoly?.lengths?.[singleEdgeIndex] !== undefined);
           return { ...spec, enabled: true, alreadyApplied: already };
@@ -366,12 +368,12 @@ export function evaluateAdaptiveConstraintsForSelection(
       }
       case 'coincident': {
         if (
-          (pointsCount === 2 && totalEdges === 0 && circlesCount === 0) ||
-          (pointsCount === 1 && (totalEdges === 1 || circlesCount === 1)) ||
-          (circlesCount === 2 && pointsCount === 0 && totalEdges === 0) ||
-          (circlesCount === 1 && (arcEdgesCount === 1 || straightEdgesCount === 1)) ||
-          (arcEdgesCount === 2 && pointsCount === 0 && circlesCount === 0) ||
-          (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0)
+          (pointsCount === 2 && totalEdges === 0 && circlesCount === 0 && closedShapesCount === 0) ||
+          (pointsCount === 1 && (totalEdges === 1 || circlesCount === 1) && closedShapesCount === 0) ||
+          (circlesCount >= 2 && pointsCount === 0 && totalEdges === 0 && closedShapesCount === 0) ||
+          (circlesCount === 1 && (arcEdgesCount === 1 || straightEdgesCount === 1) && closedShapesCount === 0) ||
+          (arcEdgesCount >= 2 && pointsCount === 0 && circlesCount === 0 && straightEdgesCount === 0 && closedShapesCount === 0) ||
+          (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0 && closedShapesCount === 0)
         ) {
           return { ...spec, enabled: true };
         }
@@ -382,7 +384,7 @@ export function evaluateAdaptiveConstraintsForSelection(
         };
       }
       case 'parallel': {
-        if (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0) {
+        if (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0 && closedShapesCount === 0) {
           const already = pairEdgeA !== null && pairEdgeB !== null && Boolean(
             activePoly?.rules?.some(r => r.kind === 'parallel' && ((r.a === pairEdgeA && r.b === pairEdgeB) || (r.a === pairEdgeB && r.b === pairEdgeA))),
           );
@@ -395,7 +397,7 @@ export function evaluateAdaptiveConstraintsForSelection(
         };
       }
       case 'perpendicular': {
-        if (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0) {
+        if (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0 && closedShapesCount === 0) {
           const already = pairEdgeA !== null && pairEdgeB !== null && Boolean(
             activePoly?.rules?.some(r => r.kind === 'perpendicular' && ((r.a === pairEdgeA && r.b === pairEdgeB) || (r.a === pairEdgeB && r.b === pairEdgeA))),
           );
@@ -425,8 +427,10 @@ export function evaluateAdaptiveConstraintsForSelection(
       }
       case 'equal': {
         if (
-          (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0) ||
-          (totalCurveEntities >= 2 && pointsCount === 0 && straightEdgesCount === 0)
+          (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0 && closedShapesCount === 0) ||
+          (totalCurveEntities >= 2 && pointsCount === 0 && straightEdgesCount === 0 && closedShapesCount === 0) ||
+          multiAllRectangles ||
+          multiAllSlots
         ) {
           return { ...spec, enabled: true };
         }
@@ -438,8 +442,8 @@ export function evaluateAdaptiveConstraintsForSelection(
       }
       case 'symmetric': {
         if (
-          ((pointsCount === 2 || circlesCount === 2) && straightEdgesCount === 1) ||
-          (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0)
+          ((pointsCount === 2 || circlesCount === 2) && straightEdgesCount === 1 && closedShapesCount === 0) ||
+          (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0 && closedShapesCount === 0)
         ) {
           return { ...spec, enabled: true };
         }
@@ -456,9 +460,11 @@ export function evaluateAdaptiveConstraintsForSelection(
           circlesCount === 1 ||
           closedShapesCount === 1
         ) {
-          const already = singlePointIndex !== null && Boolean(
-            activePoly?.rules?.some(r => r.kind === 'fix' && r.point === singlePointIndex),
-          );
+          const already =
+            isShapeFixed(singleSelectedShape) ||
+            (singlePointIndex !== null && Boolean(
+              activePoly?.rules?.some(r => r.kind === 'fix' && r.point === singlePointIndex),
+            ));
           return { ...spec, enabled: true, alreadyApplied: already };
         }
         return {
@@ -659,12 +665,12 @@ export function applyAdaptiveConstraintWithConflictCheck(
       ? selectionContext.pathEditShapeIndex
       : validShapeIndices[0];
 
-  // If applying to a shape selected in Object Mode (even if it sits in `sketch.done`), resolve it cleanly
+  // If applying to a shape selected in Object Mode or armed sub-entity pick (even if it sits in `sketch.done`),
+  // resolve `allShapes[targetShapeIndex]` first before falling back to `sketch.shape`.
   const targetShape =
-    (sketch.picked?.length ? sketch.shape : undefined) ??
     (targetShapeIndex !== undefined && targetShapeIndex >= 0 && targetShapeIndex < allShapes.length
       ? allShapes[targetShapeIndex]
-      : sketch.shape);
+      : undefined) ?? sketch.shape;
 
   const dofBefore = computeSketchDofReport(sketch)?.dof ?? 0;
 
@@ -801,6 +807,53 @@ export function applyAdaptiveConstraintWithConflictCheck(
         }
         if (updates.size > 0) return commitMultiShapes(updates);
       }
+      const openArcsEq = selectedEntries.filter(
+        (e): e is { idx: number; shape: Polygon } => e.shape.kind === 'polygon' && isOpenArcSegment(e.shape),
+      );
+      if (openArcsEq.length >= 2) {
+        const refArc = openArcsEq[0]!.shape;
+        const refInfo = arcOf(refArc.points[0]!, refArc.points[1]!, refArc.bulges![0]!);
+        if (Number.isFinite(refInfo.radius) && refInfo.radius > 1e-4) {
+          const updates = new Map<number, SketchShape>();
+          for (const item of openArcsEq.slice(1)) {
+            const res = computeAnalyticBulgeForRadius(
+              item.shape.points[0]!,
+              item.shape.points[1]!,
+              item.shape.bulges?.[0] ?? 0.25,
+              refInfo.radius,
+            );
+            if (res.ok) {
+              updates.set(item.idx, {
+                ...item.shape,
+                bulges: [res.bulge, 0],
+                radii: { ...(item.shape.radii ?? {}), 0: round2(refInfo.radius) },
+              });
+            }
+          }
+          if (updates.size > 0) return commitMultiShapes(updates);
+        }
+      }
+      const slotsEq = selectedEntries.filter(
+        (e): e is { idx: number; shape: Extract<SketchShape, { kind: 'slot' }> } => e.shape.kind === 'slot',
+      );
+      if (slotsEq.length >= 2) {
+        const refSlot = slotsEq[0]!.shape;
+        const refLen = Math.hypot(refSlot.b[0] - refSlot.a[0], refSlot.b[1] - refSlot.a[1]);
+        const updates = new Map<number, SketchShape>();
+        for (const item of slotsEq.slice(1)) {
+          const curDx = item.shape.b[0] - item.shape.a[0];
+          const curDy = item.shape.b[1] - item.shape.a[1];
+          const curLen = Math.hypot(curDx, curDy);
+          const ux = curLen > 1e-6 ? curDx / curLen : 1;
+          const uy = curLen > 1e-6 ? curDy / curLen : 0;
+          updates.set(item.idx, {
+            ...item.shape,
+            b: [round2(item.shape.a[0] + ux * refLen), round2(item.shape.a[1] + uy * refLen)],
+            r: refSlot.r,
+          });
+        }
+        if (updates.size > 0) return commitMultiShapes(updates);
+      }
     }
 
     if (constraintId === 'coincident' && openLines.length >= 2) {
@@ -883,6 +936,21 @@ export function applyAdaptiveConstraintWithConflictCheck(
         const arcInfo = arcOf(arcItem.shape.points[0]!, arcItem.shape.points[1]!, arcItem.shape.bulges![0]!);
         return commitMultiShapes(new Map([[circ.idx, { ...circ.shape, c: [round2(arcInfo.center[0]), round2(arcInfo.center[1])] }]]));
       }
+      if (openArcs.length >= 2) {
+        const refArc = openArcs[0]!.shape;
+        const refInfo = arcOf(refArc.points[0]!, refArc.points[1]!, refArc.bulges![0]!);
+        const updates = new Map<number, SketchShape>();
+        for (const item of openArcs.slice(1)) {
+          const curInfo = arcOf(item.shape.points[0]!, item.shape.points[1]!, item.shape.bulges![0]!);
+          const dx = refInfo.center[0] - curInfo.center[0];
+          const dy = refInfo.center[1] - curInfo.center[1];
+          updates.set(item.idx, {
+            ...item.shape,
+            points: item.shape.points.map(p => [round2(p[0] + dx), round2(p[1] + dy)] as [number, number]),
+          });
+        }
+        if (updates.size > 0) return commitMultiShapes(updates);
+      }
     }
 
     // Tangent on Circle+Circle, Circle+Line, Circle+Arc, Line+Arc, or Circle+Rectangle/Polygon
@@ -956,6 +1024,25 @@ export function applyAdaptiveConstraintWithConflictCheck(
           return commitMultiShapes(new Map([[circItem.idx, { ...circ, c: nextC }]]));
         }
       }
+      if (openArcs.length >= 2) {
+        const arc1Info = arcOf(openArcs[0]!.shape.points[0]!, openArcs[0]!.shape.points[1]!, openArcs[0]!.shape.bulges![0]!);
+        const arc2Item = openArcs[1]!;
+        const arc2Info = arcOf(arc2Item.shape.points[0]!, arc2Item.shape.points[1]!, arc2Item.shape.bulges![0]!);
+        if (Number.isFinite(arc1Info.radius) && Number.isFinite(arc2Info.radius) && arc1Info.radius > 1e-6 && arc2Info.radius > 1e-6) {
+          const dx = arc2Info.center[0] - arc1Info.center[0];
+          const dy = arc2Info.center[1] - arc1Info.center[1];
+          const d = Math.hypot(dx, dy);
+          const ux = d > 1e-6 ? dx / d : 1;
+          const uy = d > 1e-6 ? dy / d : 0;
+          const targetD = arc1Info.radius + arc2Info.radius;
+          const shiftX = arc1Info.center[0] + ux * targetD - arc2Info.center[0];
+          const shiftY = arc1Info.center[1] + uy * targetD - arc2Info.center[1];
+          const movedPts = arc2Item.shape.points.map(
+            p => [round2(p[0] + shiftX), round2(p[1] + shiftY)] as [number, number],
+          );
+          return commitMultiShapes(new Map([[arc2Item.idx, { ...arc2Item.shape, points: movedPts }]]));
+        }
+      }
       if (circles.length === 1 && selectedEntries.length >= 2) {
         const circItem = circles[0]!;
         const circ = circItem.shape;
@@ -1018,22 +1105,25 @@ export function applyAdaptiveConstraintWithConflictCheck(
     }
 
     if (constraintId === 'distance') {
-      const centerOf = (sh: SketchShape): [number, number] | null => {
-        if (sh.kind === 'circle') return [sh.c[0], sh.c[1]];
-        if (sh.kind === 'rectangle') return [(sh.a[0] + sh.b[0]) * 0.5, (sh.a[1] + sh.b[1]) * 0.5];
-        if (sh.kind === 'slot') return [(sh.a[0] + sh.b[0]) * 0.5, (sh.a[1] + sh.b[1]) * 0.5];
-        if (sh.kind === 'polygon' && sh.points.length > 0) {
-          const sx = sh.points.reduce((acc, p) => acc + p[0], 0) / sh.points.length;
-          const sy = sh.points.reduce((acc, p) => acc + p[1], 0) / sh.points.length;
-          return [sx, sy];
+      const anchorForEntry = (entry: { readonly idx: number; readonly shape: SketchShape }) => {
+        if (entry.shape.kind === 'circle' || entry.shape.kind === 'slot') {
+          return resolveCrossShapeAnchor(sketch, entry.idx, 'center', 0);
         }
-        return null;
+        return resolveCrossShapeAnchor(sketch, entry.idx, 'vertex', 0);
       };
-      const ca = centerOf(selectedEntries[0]!.shape);
-      const cb = centerOf(selectedEntries[1]!.shape);
-      if (ca && cb) {
-        const distMm = round2(Math.hypot(cb[0] - ca[0], cb[1] - ca[1]));
-        return commitMultiShapes(new Map(), `${localizedConstraintName('distance')}: ${distMm} mm`);
+      const anchorA = anchorForEntry(selectedEntries[0]!);
+      const anchorB = anchorForEntry(selectedEntries[1]!);
+      const measure = anchorA && anchorB ? resolveCrossShapeMeasure(anchorA, anchorB) : null;
+      if (measure) {
+        const xKey = encodeCrossShapeDimKey(measure);
+        const next: SketchState = { ...sketch, picked: [], editDim: xKey };
+        return {
+          ok: true,
+          next,
+          summary: `${localizedConstraintName('distance')}: ${round2(measure.value)} mm`,
+          dofBefore,
+          dofAfter: dofBefore,
+        };
       }
     }
   }
@@ -1072,7 +1162,69 @@ export function applyAdaptiveConstraintWithConflictCheck(
       return commitUpdatedShape(updated, `Driving dimensions ${w} × ${h} mm applied`);
     } else if (targetShape.kind === 'circle') {
       const diam = Math.round(targetShape.r * 2 * 100) / 100;
-      return commitUpdatedShape(targetShape, `Diameter Ø${diam} mm locked`);
+      const updatedCircle: Extract<SketchShape, { kind: 'circle' }> = {
+        ...targetShape,
+        expressions: { ...(targetShape.expressions ?? {}), diameter: String(diam) },
+      };
+      const committed = commitUpdatedShape(updatedCircle, `Diameter Ø${diam} mm`);
+      if (committed.ok) {
+        return {
+          ...committed,
+          next: { ...committed.next, editDim: 'diameter' },
+        };
+      }
+      return committed;
+    } else if (targetShape.kind === 'slot') {
+      const len = Math.round(Math.hypot(targetShape.b[0] - targetShape.a[0], targetShape.b[1] - targetShape.a[1]) * 100) / 100;
+      const updatedSlot: Extract<SketchShape, { kind: 'slot' }> = {
+        ...targetShape,
+        expressions: { ...(targetShape.expressions ?? {}), length: String(len) },
+      };
+      const committed = commitUpdatedShape(updatedSlot, `Slot length ${len} mm`);
+      if (committed.ok) {
+        return {
+          ...committed,
+          next: { ...committed.next, editDim: 'slot-length' },
+        };
+      }
+      return committed;
+    }
+  }
+
+  // Handle Horizontal / Vertical directly on a selected Slot (Wave 24 P1.1)
+  if (
+    (constraintId === 'horizontal' || constraintId === 'vertical') &&
+    targetShape &&
+    targetShape.kind === 'slot' &&
+    targetShapeIndex !== undefined
+  ) {
+    const dx = targetShape.b[0] - targetShape.a[0];
+    const dy = targetShape.b[1] - targetShape.a[1];
+    const len = Math.hypot(dx, dy);
+    if (len > 1e-4) {
+      const round2 = (n: number) => Math.round(n * 100) / 100;
+      const nextB: [number, number] =
+        constraintId === 'horizontal'
+          ? [round2(targetShape.a[0] + (dx >= 0 ? len : -len)), targetShape.a[1]]
+          : [targetShape.a[0], round2(targetShape.a[1] + (dy >= 0 ? len : -len))];
+      const updatedSlot: Extract<SketchShape, { kind: 'slot' }> = {
+        ...targetShape,
+        b: nextB,
+      };
+      const next = applyShapesToSketch(
+        sketch,
+        allShapes.map((sh, idx) => (idx === targetShapeIndex ? updatedSlot : sh)),
+        targetShapeIndex,
+        { preserveRegions: true },
+      );
+      const dofAfter = computeSketchDofReport(next)?.dof ?? dofBefore;
+      return {
+        ok: true,
+        next,
+        summary: cT('sketch.constraint.appliedSummary', { name: localizedConstraintName(constraintId), before: dofBefore, after: dofAfter }),
+        dofBefore,
+        dofAfter,
+      };
     }
   }
 
@@ -1131,12 +1283,19 @@ export function applyAdaptiveConstraintWithConflictCheck(
     };
   }
 
-  // Object-Mode `fix` on single Circle / Slot / Open Line / Open Arc (anchors geometry cleanly without solver rejection)
+  // Object-Mode `fix` on single Circle / Slot / Rectangle / Open Line / Open Arc — persists real `fixed: true` (Wave 24 P1.1)
   if (!sketch.picked?.length && constraintId === 'fix' && targetShape && targetShapeIndex !== undefined) {
-    if (targetShape.kind === 'circle' || targetShape.kind === 'slot') {
+    if (targetShape.kind === 'circle' || targetShape.kind === 'slot' || targetShape.kind === 'rectangle') {
+      const fixedShape = setShapeFixed(targetShape, true);
+      const next = applyShapesToSketch(
+        sketch,
+        allShapes.map((sh, idx) => (idx === targetShapeIndex ? fixedShape : sh)),
+        targetShapeIndex,
+        { preserveRegions: true },
+      );
       return {
         ok: true,
-        next: sketch,
+        next,
         summary: cT('sketch.constraint.appliedSummary', {
           name: localizedConstraintName('fix'),
           before: dofBefore,
@@ -1284,7 +1443,21 @@ export function applyAdaptiveConstraintWithConflictCheck(
       };
     }
 
-    const next: SketchState = { ...sketch, shape: applied.shape };
+    const resolvedIdx =
+      targetShapeIndex !== undefined && targetShapeIndex >= 0 && targetShapeIndex < allShapes.length
+        ? targetShapeIndex
+        : sketch.shape
+          ? allShapes.indexOf(sketch.shape)
+          : -1;
+    const next: SketchState =
+      resolvedIdx >= 0
+        ? applyShapesToSketch(
+            sketch,
+            allShapes.map((sh, idx) => (idx === resolvedIdx ? applied.shape : sh)),
+            resolvedIdx,
+            { preserveRegions: true },
+          )
+        : { ...sketch, shape: applied.shape };
     const dofAfter = computeSketchDofReport(next)?.dof ?? dofBefore;
     return {
       ok: true,
@@ -1579,4 +1752,65 @@ export function dofItemToJumpItem(item: SketchDofItem): SketchHealthJumpItem | n
     bounds: item.bounds,
     pick: item.pick,
   };
+}
+
+export interface ArmedConstraintSubEntityHit {
+  readonly shapeIndex: number;
+  readonly pick: SketchPick;
+}
+
+/**
+ * Hit-test individual polygon/rectangle vertices and edges when an adaptive constraint tool
+ * (`H`, `V`, `=`, `⊥`, `∥`, `Fix`, `Coincident`, `Tangent`) is armed from the toolbar (Wave 24 P1.1).
+ */
+export function pickSubEntityForArmedConstraint(
+  shapes: readonly SketchShape[],
+  pt: readonly [number, number],
+  tolMm: number,
+  constraintId: AdaptiveConstraintId,
+): ArmedConstraintSubEntityHit | null {
+  const preferVertex = constraintId === 'fix' || constraintId === 'coincident' || constraintId === 'symmetric';
+  let bestVertex: { readonly shapeIndex: number; readonly i: number; readonly dist: number } | null = null;
+  let bestEdge: { readonly shapeIndex: number; readonly i: number; readonly dist: number } | null = null;
+
+  for (let shapeIndex = 0; shapeIndex < shapes.length; shapeIndex++) {
+    const sh = shapes[shapeIndex];
+    if (!sh || sh.construction) continue;
+    const poly = toPolygonIfSupported(sh);
+    if (!poly || poly.points.length < 2) continue;
+
+    // 1. Vertex check
+    for (let i = 0; i < poly.points.length; i++) {
+      const p = poly.points[i]!;
+      const d = Math.hypot(pt[0] - p[0], pt[1] - p[1]);
+      if (d <= tolMm && (!bestVertex || d < bestVertex.dist)) {
+        bestVertex = { shapeIndex, i, dist: d };
+      }
+    }
+
+    // 2. Edge check (point-to-segment distance)
+    const edgeCount = poly.closed ? poly.points.length : poly.points.length - 1;
+    for (let i = 0; i < edgeCount; i++) {
+      const a = poly.points[i]!;
+      const b = poly.points[(i + 1) % poly.points.length]!;
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const l2 = dx * dx + dy * dy;
+      if (l2 <= 1e-8) continue;
+      const t = Math.max(0, Math.min(1, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / l2));
+      const d = Math.hypot(pt[0] - (a[0] + dx * t), pt[1] - (a[1] + dy * t));
+      if (d <= tolMm && (!bestEdge || d < bestEdge.dist)) {
+        bestEdge = { shapeIndex, i, dist: d };
+      }
+    }
+  }
+
+  if (preferVertex) {
+    if (bestVertex) return { shapeIndex: bestVertex.shapeIndex, pick: { kind: 'point', i: bestVertex.i } };
+    if (bestEdge) return { shapeIndex: bestEdge.shapeIndex, pick: { kind: 'edge', i: bestEdge.i } };
+    return null;
+  }
+  if (bestEdge) return { shapeIndex: bestEdge.shapeIndex, pick: { kind: 'edge', i: bestEdge.i } };
+  if (bestVertex) return { shapeIndex: bestVertex.shapeIndex, pick: { kind: 'point', i: bestVertex.i } };
+  return null;
 }

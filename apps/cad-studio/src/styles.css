@@ -1738,7 +1738,8 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 :root[data-theme='light'] .vp-overlay .sk-alignment-label { fill: #0284c7; stroke: rgba(255, 255, 255, 0.85); }
 .ol.clash { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; }
 .ol.clash .ui-icon { color: #f0ad4e; }
-.vp-overlay .sk-shape.construction { stroke-dasharray: 5 4; fill: none !important; opacity: 0.75; }
+.vp-overlay .sk-shape.construction { stroke: #f59e0b !important; stroke-dasharray: 6 4; fill: none !important; opacity: 0.92; }
+:root[data-theme='light'] .vp-overlay .sk-shape.construction { stroke: #d97706 !important; }
 button.chip.snap { border: 0; cursor: pointer; color: var(--text-2); font: inherit; font-size: 12px; }
 button.chip.snap:hover { background: #3a3c41; }
 .ol-caret { width: 16px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }

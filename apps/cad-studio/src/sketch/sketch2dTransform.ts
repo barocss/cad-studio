@@ -1984,6 +1984,66 @@ export function resolveMirrorLineForCanvasClick(
   return [[box.minX, axisY], [box.maxX, axisY]];
 }
 
+/** Whether a shape carries a persisted `fixed` anchor constraint (Wave 24 P1.1). */
+export function isShapeFixed(shape: SketchShape | null | undefined): boolean {
+  if (!shape) return false;
+  if ((shape as SketchShape & { readonly fixed?: boolean }).fixed === true) return true;
+  if (shape.kind === 'polygon' && shape.points.length > 0 && shape.rules?.length) {
+    const fixedPts = new Set(shape.rules.filter(r => r.kind === 'fix').map(r => r.point));
+    if (fixedPts.size >= shape.points.length) return true;
+  }
+  return false;
+}
+
+/** Persist or clear `fixed` on any SketchShape (Wave 24 P1.1). */
+export function setShapeFixed<T extends SketchShape>(shape: T, fixed: boolean): T {
+  const copy = { ...shape } as T & { fixed?: boolean };
+  if (fixed) {
+    copy.fixed = true;
+  } else {
+    delete copy.fixed;
+  }
+  return copy;
+}
+
+/**
+ * Unified Construction active/checked predicate across Toolbar `보조` pill,
+ * Right Inspector `보조 형상` switch, and Transform header toggle (Wave 24 P0.3).
+ */
+export function isConstructionActiveForSelection(
+  sketch: SketchState | null | undefined,
+  selectedIndices: readonly number[],
+): boolean {
+  if (!sketch) return false;
+  const shapes = getSketchShapes(sketch);
+  const valid = selectedIndices.filter(i => i >= 0 && i < shapes.length);
+  if (valid.length === 0) return Boolean(sketch.construct);
+  return valid.every(i => Boolean(shapes[i]?.construction));
+}
+
+/**
+ * Unified Construction toggle mutation across Toolbar `보조` pill, Right Inspector switch,
+ * Transform header toggle, and `X` shortcut (Wave 24 P0.3).
+ */
+export function applyUnifiedConstructionToggle(
+  sketch: SketchState,
+  selectedIndices: readonly number[],
+): { readonly next: SketchState; readonly markedConstruction: boolean; readonly scope: 'selection' | 'draw-mode' } {
+  const shapes = getSketchShapes(sketch);
+  const valid = selectedIndices.filter(i => i >= 0 && i < shapes.length);
+  if (valid.length === 0) {
+    const nextConstruct = !sketch.construct;
+    return {
+      next: { ...sketch, construct: nextConstruct },
+      markedConstruction: nextConstruct,
+      scope: 'draw-mode',
+    };
+  }
+  const { shapes: toggled, markedConstruction } = toggleConstructionOnShapes(shapes, valid);
+  const next = applyShapesToSketch(sketch, toggled, valid[valid.length - 1], { preserveRegions: true });
+  return { next, markedConstruction, scope: 'selection' };
+}
+
 /** Toggle `construction` guide state on selected shape indices (#128). */
 export function toggleConstructionOnShapes(
   shapes: readonly SketchShape[],
@@ -2166,18 +2226,20 @@ export function applyNumericBoxTransform(
     readonly rotationDeg?: number;
   },
 ): SketchShape[] {
-  const baseBox = computeSelectionBounds(shapes, selectedIndices);
+  const movableIndices = selectedIndices.filter(i => i >= 0 && i < shapes.length && !isShapeFixed(shapes[i]));
+  if (movableIndices.length === 0) return [...shapes];
+  const baseBox = computeSelectionBounds(shapes, movableIndices);
   if (!baseBox) return [...shapes];
   let next = [...shapes];
 
   if (patch.cx !== undefined || patch.cy !== undefined) {
     const dx = patch.cx !== undefined ? patch.cx - baseBox.cx : 0;
     const dy = patch.cy !== undefined ? patch.cy - baseBox.cy : 0;
-    next = translateSelectedShapes(next, selectedIndices, dx, dy);
+    next = translateSelectedShapes(next, movableIndices, dx, dy);
   }
 
   if (patch.width !== undefined || patch.height !== undefined) {
-    const curBox = computeSelectionBounds(next, selectedIndices) ?? baseBox;
+    const curBox = computeSelectionBounds(next, movableIndices) ?? baseBox;
     const w = patch.width !== undefined ? Math.max(MIN_DIM_MM, patch.width) : curBox.width;
     const h = patch.height !== undefined ? Math.max(MIN_DIM_MM, patch.height) : curBox.height;
     const nextBox = makeBounds(
@@ -2186,12 +2248,12 @@ export function applyNumericBoxTransform(
       curBox.cx + w * 0.5,
       curBox.cy + h * 0.5,
     );
-    next = scaleSelectedShapes(next, selectedIndices, curBox, nextBox);
+    next = scaleSelectedShapes(next, movableIndices, curBox, nextBox);
   }
 
   if (patch.rotationDeg !== undefined && Math.abs(patch.rotationDeg) > 1e-4) {
-    const curBox = computeSelectionBounds(next, selectedIndices) ?? baseBox;
-    next = rotateSelectedShapes(next, selectedIndices, [curBox.cx, curBox.cy], patch.rotationDeg);
+    const curBox = computeSelectionBounds(next, movableIndices) ?? baseBox;
+    next = rotateSelectedShapes(next, movableIndices, [curBox.cx, curBox.cy], patch.rotationDeg);
   }
 
   return next;

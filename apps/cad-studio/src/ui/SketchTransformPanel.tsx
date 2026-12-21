@@ -12,11 +12,14 @@ import {
   alignSelectedShapes,
   applyNumericBoxTransform,
   applyShapesToSketch,
+  applyUnifiedConstructionToggle,
   cloneSelectedShapes,
   computeSelectionBounds,
+  deleteSelectedShapes,
   distributeSelectedShapes,
   flipSelectedShapes,
   getSketchShapes,
+  isConstructionActiveForSelection,
   type AlignMode,
   type DistributeAxis,
 } from '../sketch/sketch2dTransform';
@@ -185,6 +188,7 @@ export interface SketchTransformPanelProps {
   readonly selectedShapeIndices: readonly number[];
   readonly onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null) => void;
   readonly onChangeSelection: (indices: readonly number[]) => void;
+  readonly onRequestPathEdit?: (index: number) => void;
   readonly onNotify?: (title: string, hint?: string) => void;
 }
 
@@ -266,6 +270,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
   selectedShapeIndices,
   onUpdateSketch,
   onChangeSelection,
+  onRequestPathEdit,
   onNotify,
 }: SketchTransformPanelProps) {
   const t = useStudioT();
@@ -371,13 +376,51 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     });
   };
 
+  const preferredActiveIdx = validIndices[validIndices.length - 1];
+  const isConstructionActive = isConstructionActiveForSelection(sketch, validIndices);
+  const canEditSinglePath = Boolean(
+    onRequestPathEdit &&
+      validIndices.length === 1 &&
+      singleShape &&
+      (singleShape.kind === 'polygon' || singleShape.kind === 'bezier' || singleShape.kind === 'rectangle'),
+  );
+
+  const handleToggleConstruction = () => {
+    let markedConstruction = false;
+    onUpdateSketch(prev => {
+      if (!prev) return prev;
+      const res = applyUnifiedConstructionToggle(prev, validIndices);
+      markedConstruction = res.markedConstruction;
+      return res.next;
+    });
+    onNotify?.(
+      markedConstruction ? t('sketch.modify.toast.constructionOn') : t('sketch.modify.toast.constructionOff'),
+    );
+  };
+
+  const handleDeleteSelected = () => {
+    const count = validIndices.length;
+    if (count === 0) return;
+    onUpdateSketch(prev => {
+      if (!prev) return prev;
+      const cur = getSketchShapes(prev);
+      const remaining = deleteSelectedShapes(cur, validIndices);
+      const nextActive = remaining.length > 0 ? Math.min(validIndices[0], remaining.length - 1) : undefined;
+      return applyShapesToSketch(prev, remaining, nextActive);
+    });
+    onChangeSelection([]);
+    onNotify?.(
+      count === 1 ? t('sketch.deleteShapes.doneOne') : t('sketch.deleteShapes.doneMany', { count }),
+    );
+  };
+
   const handleTidyUp = () => {
     const res = tidyUpShapes(shapes, validIndices);
     if (!res.ok) {
       onNotify?.(t('sketch.transform.tidyUp'), res.reason);
       return;
     }
-    onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, res.shapes) : prev));
+    onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, res.shapes, preferredActiveIdx) : prev));
     onNotify?.(t('sketch.transform.tidyUp'), `${res.layout} · ${Math.max(res.gapX, res.gapY)} mm`);
   };
 
@@ -405,7 +448,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     onUpdateSketch(prev => {
       if (!prev) return prev;
       const cur = getSketchShapes(prev);
-      return applyShapesToSketch(prev, scaleShapesProportionally(cur, validIndices, action.factor));
+      return applyShapesToSketch(prev, scaleShapesProportionally(cur, validIndices, action.factor), preferredActiveIdx);
     });
     onNotify?.(t('sketch.modify.scale'), `${action.factor}×`);
     setActiveApplyField('unknown');
@@ -438,7 +481,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
       if (!prev) return prev;
       const cur = getSketchShapes(prev);
       const next = applyNumericBoxTransform(cur, validIndices, patch);
-      return applyShapesToSketch(prev, next);
+      return applyShapesToSketch(prev, next, preferredActiveIdx);
     });
   };
 
@@ -446,7 +489,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     onUpdateSketch(prev => {
       if (!prev) return prev;
       const cur = getSketchShapes(prev);
-      return applyShapesToSketch(prev, alignSelectedShapes(cur, validIndices, mode));
+      return applyShapesToSketch(prev, alignSelectedShapes(cur, validIndices, mode), preferredActiveIdx);
     });
     onNotify?.(`Aligned ${validIndices.length} shapes`, mode);
   };
@@ -455,7 +498,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     onUpdateSketch(prev => {
       if (!prev) return prev;
       const cur = getSketchShapes(prev);
-      return applyShapesToSketch(prev, distributeSelectedShapes(cur, validIndices, axis));
+      return applyShapesToSketch(prev, distributeSelectedShapes(cur, validIndices, axis), preferredActiveIdx);
     });
     onNotify?.(`Distributed ${validIndices.length} shapes`, axis === 'horizontal' ? 'Equal horizontal gap' : 'Equal vertical gap');
   };
@@ -464,7 +507,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     onUpdateSketch(prev => {
       if (!prev) return prev;
       const cur = getSketchShapes(prev);
-      return applyShapesToSketch(prev, flipSelectedShapes(cur, validIndices, axis));
+      return applyShapesToSketch(prev, flipSelectedShapes(cur, validIndices, axis), preferredActiveIdx);
     });
   };
 
@@ -475,7 +518,8 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
       const cur = getSketchShapes(prev);
       const cloned = cloneSelectedShapes(cur, validIndices, 10, -10);
       appended = cloned.newIndices;
-      return applyShapesToSketch(prev, cloned.shapes);
+      const nextActive = cloned.newIndices[cloned.newIndices.length - 1] ?? preferredActiveIdx;
+      return applyShapesToSketch(prev, cloned.shapes, nextActive);
     });
     if (appended.length > 0) onChangeSelection(appended);
   };
@@ -540,10 +584,57 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
       data-sketch-transform-panel="true"
     >
       <div className="card-title flex items-center justify-between gap-2">
-        <span>{t('sketch.transform.title')}</span>
-        <Badge variant="secondary" className="text-[12px]">
-          {countLabel}
-        </Badge>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate">{t('sketch.transform.title')}</span>
+          <Badge variant="secondary" className="text-[12px]">
+            {countLabel}
+          </Badge>
+        </div>
+        <div className="flex shrink-0 items-center gap-1" data-sketch-transform-quick-actions="true">
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-pressed={isConstructionActive}
+            aria-label={t('sketch.dock.guideShort')}
+            title={`${t('sketch.dock.guideShort')} (X)`}
+            data-sketch-transform-construction="true"
+            className={`h-[26px] rounded px-1.5 text-[12px] ${
+              isConstructionActive
+                ? 'border border-amber-500/70 bg-amber-500/18 font-semibold text-amber-400 hover:bg-amber-500/25'
+                : 'border border-border/60 text-muted-foreground hover:text-foreground'
+            }`}
+            onClick={handleToggleConstruction}
+          >
+            {t('sketch.dock.guideShort')}
+          </Button>
+          {canEditSinglePath && (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              aria-label={t('sketch.ctx.editPath')}
+              title={t('sketch.ctx.editPath')}
+              data-sketch-transform-edit-path="true"
+              className="h-[26px] rounded px-1.5 text-[12px]"
+              onClick={() => onRequestPathEdit?.(validIndices[0])}
+            >
+              {t('sketch.ctx.editPath')}
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-label={t('sketch.ctx.delete')}
+            title={`${t('sketch.ctx.delete')} (⌫)`}
+            data-sketch-transform-delete="true"
+            className="h-[26px] rounded border border-border/60 px-1.5 text-[12px] text-muted-foreground hover:border-destructive/60 hover:text-destructive"
+            onClick={handleDeleteSelected}
+          >
+            {t('sketch.ctx.delete')}
+          </Button>
+        </div>
       </div>
 
       {validIndices.length >= 2 && (

@@ -3,8 +3,8 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import type { P2, SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { ELLIPSE_MIN_RATIO, ellipseError, normalAngle, reellipse } from '@barocss/cad-model/sketch/ellipse';
 import { respline, splineEditError } from '@barocss/cad-model/sketch/spline';
-import { applyCanvasDirectBend, applyInlineSegmentDimension, commitCornerRadiusDrag, computeDeadzonedVertexDragTarget, computePenSmartGuides, dragBezierTangentHandle, moveVectorNetworkVertex, parseInlineDimensionFormula, penDragHandleOnPlacedVertex, resolveCmdSegmentGesture, translateVectorNetworkSegments, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool, type PenSmartGuide, type SymmetryAxis } from '../sketch/canvasVectorNetwork';
-import { applyInlineSegmentDimensionToShapes } from '../sketch/inlineSegmentDimension';
+import { applyCanvasDirectBend, applyInlineArcRadiusDimension, applyInlineSegmentDimension, commitCornerRadiusDrag, computeDeadzonedVertexDragTarget, computePenSmartGuides, dragBezierTangentHandle, moveVectorNetworkVertex, parseInlineDimensionFormula, penDragHandleOnPlacedVertex, resolveCmdSegmentGesture, translateVectorNetworkSegments, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool, type PenSmartGuide, type SymmetryAxis } from '../sketch/canvasVectorNetwork';
+import { applyInlineArcRadiusDimensionToShapes, applyInlineSegmentDimensionToShapes } from '../sketch/inlineSegmentDimension';
 import { findExactClosestPointOnSegment, findMidPathInsertTarget, findOpenEndpointWeldTarget, insertMidPathVertexOnSegment, weldOpenEndpoints, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { applyUniformSmartGap, detectSmartGapHandles, fitFreehandStrokeToVectorNetwork, scaleShapesProportionally } from '../sketch/sketchVectorWaveB';
 import { applyCircleDiameterDimension, applySlotLengthDimension, applySlotRadiusDimension, classifyOffsetDirectionForPoint, cloneSelectedShapes, computeAltRedlineGuides, computeScaledBox, computeSelectionBounds, computeShapeBounds, computeSmartAlignmentSnap, hitTestSketchShape, mirrorCopyShapesAcrossLine, offsetSelectedShapes, promoteCircleToFourArcPolygon, resolveMirrorLineForCanvasClick, rotateSelectedShapes, scaleSelectedShapes, selectShapesInMarquee, snapPointToModelTargets, snapRotationAngleDeg, translateSelectedShapes, type Bounds2D, type ModelSnapTarget2D, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
@@ -889,6 +889,42 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
       onNotify?.(
         t('sketch.dim.setTitle', { value: parsed.value }),
         parsed.expression ? t('sketch.dim.setEvaluated', { expr: parsed.expression }) : undefined,
+      );
+      return;
+    }
+    if (inlineDim.kind === 'arc-radius') {
+      const constrainedArc = applyInlineArcRadiusDimensionToShapes(
+        shapes,
+        networkRef.current,
+        inlineDim.segmentId,
+        parsed.value,
+        { expression: parsed.expression ?? undefined },
+      );
+      if (constrainedArc.handled) {
+        if (!constrainedArc.ok) {
+          setInlineDim(prev => (prev ? { ...prev, error: constrainedArc.reason } : null));
+          return;
+        }
+        applyShapesUpdate(constrainedArc.nextShapes, { activeIndex: constrainedArc.shapeIndex });
+        setInlineDim(null);
+        onNotify?.(
+          t('sketch.dim.setTitle', { value: parsed.value }),
+          parsed.expression ? t('sketch.dim.setEvaluated', { expr: parsed.expression }) : t('sketch.dim.setUpdated'),
+        );
+        return;
+      }
+      const appliedArc = applyInlineArcRadiusDimension(networkRef.current, inlineDim.segmentId, parsed.value);
+      if (!appliedArc.ok) {
+        setInlineDim(prev => (prev ? { ...prev, error: appliedArc.reason } : null));
+        return;
+      }
+      networkRef.current = appliedArc.next;
+      setNetwork(appliedArc.next);
+      commitNetworkToSketch(appliedArc.next);
+      setInlineDim(null);
+      onNotify?.(
+        t('sketch.dim.setTitle', { value: parsed.value }),
+        parsed.expression ? t('sketch.dim.setEvaluated', { expr: parsed.expression }) : t('sketch.dim.setUpdated'),
       );
       return;
     }

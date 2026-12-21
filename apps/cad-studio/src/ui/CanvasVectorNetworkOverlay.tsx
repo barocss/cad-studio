@@ -5,7 +5,7 @@ import { clickCanvasPaintBucket, computePenSmartGuides, evaluateCanvasPaintBucke
 import { altClickBucketDissolveWall, deleteAndHealNetworkVertices, findMidPathInsertTarget, healDeleteSegmentWithRegionRetention, joinVectorNetworkSelection, setVertexTangentSymmetry, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { outlineStrokeToClosedProfile } from '../sketch/sketchVectorWaveB';
 import { applySliceToSketchState, canSliceSketchShapes } from '../sketch/vectorNetworkSketch';
-import { activateSelectedShapeInSketch, classifyOffsetDirectionForPoint, computeSelectionBounds, deleteSelectedShapes, flipSelectedShapes, getSketchShapes, hitTestSketchShape, mirrorCopySelectedShapes, mirrorCopyShapesAcrossLine, offsetSelectedShapes, pickSketchShapeOrSegmentAtPoint, resolveMirrorLineForCanvasClick, snapPointToModelTargets, translateSelectedShapes, type ModelSnapTarget2D, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
+import { activateSelectedShapeInSketch, classifyOffsetDirectionForPoint, computeSelectionBounds, deleteSelectedShapes, flipSelectedShapes, getSketchShapes, hitTestSketchShape, isShapeFixed, mirrorCopySelectedShapes, mirrorCopyShapesAcrossLine, offsetSelectedShapes, pickSketchShapeOrSegmentAtPoint, resolveMirrorLineForCanvasClick, snapPointToModelTargets, translateSelectedShapes, type ModelSnapTarget2D, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
 import { applyAssociativeMirror2D, applyCircularSketchPattern2D, applyLinearSketchPattern2D } from '../sketch/sketchPattern2d';
 import { executeProject3DToSketch, pick3DEntityOnSketchPlane, type Project3DMode, type Selected3DRefs } from '../sketch/project3dToSketch';
 import { applySketch2DBlendSelection, type Sketch2DBlendConfig } from '../sketch/sketch2dBlend';
@@ -15,7 +15,7 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { requiredEntityCountForConstraint, type AdaptiveConstraintId } from '../sketch/constraintContextBar';
+import { pickSubEntityForArmedConstraint, requiredEntityCountForConstraint, type AdaptiveConstraintId } from '../sketch/constraintContextBar';
 import { checkConstrainedNudgeLock, computeArrowNudgeDelta, computeArrowNudgeStep, computeTouchHitToleranceMm, formatNudgeReadout, nudgeVectorNetworkVertices, resolveSelectedPolygonPointIndices, resolveSketchPhysicalKeyAction, TOUCH_ERGONOMICS_CONSTANTS, type TouchLoupeState } from '../sketch/sketchErgonomics';
 import type { SketchDiagnosticRepairAction, SketchDiagnosticsReport } from '../sketch/sketchDiagnostics';
 import { classifySketchRegionsForShade, formatExtrudeDepthMm, formatRegionHoverLabel, normalizeExtrudeDepthDraft, parseLiveExtrudeDepthDraft, SKETCH_REGION_SHADE_DEFAULTS, toggleSketchRegionBossHole, type InSketchExtrudeOp, type InSketchExtrudePreviewState } from '../sketch/sketchRegionShade';
@@ -216,6 +216,12 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   const [bendFeedback, setBendFeedback] = useState<CanvasBendFeedback | null>(null);
   const [cornerReadout, setCornerReadout] = useState<string | null>(null);
   const [inlineDim, setInlineDim] = useState<InlineDimEditorState | null>(null);
+  const dimFirstPickArmedRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (sketch.tool !== 'dimension') {
+      dimFirstPickArmedRef.current = false;
+    }
+  }, [sketch.tool]);
   const [instantSizeDraft, setInstantSizeDraft] = useState<{
     readonly shapeIndex: number;
     readonly kind: 'rectangle' | 'circle';
@@ -1077,6 +1083,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         }
         if (inlineDim) {
           setInlineDim(null);
+          dimFirstPickArmedRef.current = false;
           return;
         }
         if (isPathEditing) {
@@ -1570,6 +1577,28 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           if (instantSizingIndex !== null) onClearInstantSizing?.();
           if (pendingConstraintId !== null) {
             const needed = requiredEntityCountForConstraint(pendingConstraintId);
+            // Sub-entity picking (individual edges / vertices on polygons & rectangles) for armed constraint tools (Wave 24 P1.1)
+            const subHit = pickSubEntityForArmedConstraint(shapes, pt, hitTolMm * 0.85, pendingConstraintId);
+            if (subHit && subHit.shapeIndex === hitIdx) {
+              const prevPicked = sketch.picked ?? [];
+              const sameShapeAsPrev =
+                validSelectedIndices.length === 1 && validSelectedIndices[0] === subHit.shapeIndex;
+              const basePicks = sameShapeAsPrev ? prevPicked : [];
+              const alreadyPicked = basePicks.some(
+                p => p.kind === subHit.pick.kind && p.i === subHit.pick.i,
+              );
+              const nextPicks = alreadyPicked ? basePicks : [...basePicks, subHit.pick];
+              if (nextPicks.length >= needed) {
+                onChangeSelectedShapes([subHit.shapeIndex]);
+                handleApplyAdaptiveConstraint(pendingConstraintId, [subHit.shapeIndex], nextPicks);
+                return;
+              }
+              if (needed > 1 && nextPicks.length === 1 && validSelectedIndices.length === 0) {
+                onChangeSelectedShapes([subHit.shapeIndex]);
+                onUpdateSketch(prev => (prev ? { ...activateSelectedShapeInSketch(prev, subHit.shapeIndex), picked: nextPicks } : prev), { transient: true });
+                return;
+              }
+            }
             const accumulated = validSelectedIndices.includes(hitIdx)
               ? [...validSelectedIndices]
               : [...validSelectedIndices, hitIdx];
@@ -1600,17 +1629,20 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             }, { transient: true });
           }
           if (nextSel.length > 0) {
-            dragStateRef.current = {
-              kind: 'shape-move',
-              startPt: pt,
-              baseShapes: shapes,
-              movingIndices: nextSel,
-              altDuplicated: false,
-              moved: false,
-              lastDx: 0,
-              lastDy: 0,
-            };
-            beginCapture(event);
+            const movableIndices = nextSel.filter(idx => !isShapeFixed(shapes[idx]));
+            if (movableIndices.length > 0) {
+              dragStateRef.current = {
+                kind: 'shape-move',
+                startPt: pt,
+                baseShapes: shapes,
+                movingIndices: movableIndices,
+                altDuplicated: false,
+                moved: false,
+                lastDx: 0,
+                lastDy: 0,
+              };
+              beginCapture(event);
+            }
           }
           return;
         }
@@ -1967,7 +1999,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             );
           })()}
 
-          <CanvasVnSegmentsAndVerticesSvg activeMode={activeMode} spacePanActive={spacePanActive} hoveredShapeIndex={hoveredShapeIndex} onUpdateSketch={onUpdateSketch} onNotify={onNotify} project={project} unproject={unproject} t={t} network={network} setNetwork={setNetwork} setInlineDim={setInlineDim} weldPreview={weldPreview} pencilPreviewPoints={pencilPreviewPoints} networkRef={networkRef} dragStateRef={dragStateRef} lastVertexTapRef={lastVertexTapRef} lastVertexToggleAtRef={lastVertexToggleAtRef} selfCommitRef={selfCommitRef} shapes={shapes} isPathEditing={isPathEditing} pathEditCircle={pathEditCircle} pathEditSlot={pathEditSlot} commitNetworkToSketch={commitNetworkToSketch} paintHover={paintHover} pathEditVisibleSegments={pathEditVisibleSegments} pathEditVisibleVertices={pathEditVisibleVertices} tangentHandles={tangentHandles} penPreview={penPreview} beginCapture={beginCapture} isDimensionMode={isDimensionMode} midPathInsertPreview={midPathInsertPreview} />
+          <CanvasVnSegmentsAndVerticesSvg sketch={sketch} activeMode={activeMode} spacePanActive={spacePanActive} hoveredShapeIndex={hoveredShapeIndex} onUpdateSketch={onUpdateSketch} onPointerPassthrough={onPointerPassthrough} dimFirstPickArmedRef={dimFirstPickArmedRef} onNotify={onNotify} project={project} unproject={unproject} t={t} network={network} setNetwork={setNetwork} setInlineDim={setInlineDim} weldPreview={weldPreview} pencilPreviewPoints={pencilPreviewPoints} networkRef={networkRef} dragStateRef={dragStateRef} lastVertexTapRef={lastVertexTapRef} lastVertexToggleAtRef={lastVertexToggleAtRef} selfCommitRef={selfCommitRef} shapes={shapes} isPathEditing={isPathEditing} pathEditCircle={pathEditCircle} pathEditSlot={pathEditSlot} commitNetworkToSketch={commitNetworkToSketch} paintHover={paintHover} pathEditVisibleSegments={pathEditVisibleSegments} pathEditVisibleVertices={pathEditVisibleVertices} tangentHandles={tangentHandles} penPreview={penPreview} beginCapture={beginCapture} isDimensionMode={isDimensionMode} midPathInsertPreview={midPathInsertPreview} />
           {isPathEditing && pathEditCircle && pathEditTarget !== null && (() => {
             const [cx, cy] = pathEditCircle.c;
             const r = pathEditCircle.r;
