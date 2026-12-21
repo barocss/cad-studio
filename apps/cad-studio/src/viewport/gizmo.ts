@@ -212,12 +212,38 @@ export function dragIn(from: XY, to: XY, origin: Vec3, u: Vec3, v: Vec3, P: Proj
   if (Math.abs(det) < 16) return [0, 0]; // the plane seen edge-on
   return [(dx * by - dy * bx) / det * P.size, (ax * dy - ay * dx) / det * P.size];
 }
-/** Degrees turned about a world axis through `centre` for a screen drag (the angle swept round the centre's image). */
+/**
+ * Degrees turned about a world axis through `centre` for a screen drag.
+ * Uses the exact projected screen winding of the right-handed `(u, v)` plane basis for face-on/oblique
+ * views, and seamlessly projects onto the visible quarter-arc's 3D tangent when viewing nearly edge-on
+ * (`|P.forward[axis]| < 0.25`) so dragging along the visible ring never flips direction across `forward[axis] = 0`.
+ */
 export function dragTurn(from: XY, to: XY, centre: Vec3, axis: Axis3, P: Projector): number {
-  const c = P.project(centre), a0 = Math.atan2(from[1] - c[1], from[0] - c[0]), a1 = Math.atan2(to[1] - c[1], to[0] - c[0]);
+  const c = P.project(centre);
+  const u = ((axis + 1) % 3) as Axis3, v = ((axis + 2) % 3) as Axis3;
+  const eu = unitAxis(u), ev = unitAxis(v);
+  const pu = P.project(at(centre, [[eu, P.size]])), pv = P.project(at(centre, [[ev, P.size]]));
+  const ux = pu[0] - c[0], uy = pu[1] - c[1], vx = pv[0] - c[0], vy = pv[1] - c[1];
+  const det = ux * vy - uy * vx;
+  const areaRef = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+
+  if (Math.abs(P.forward[axis]) < 0.25 || (areaRef > 1e-6 && Math.abs(det) < 0.15 * areaRef)) {
+    // Near edge-on: project the drag onto the screen tangent of the visible quarter-arc midpoint for a +θ right-handed turn.
+    const su = toward(P, u), sv = toward(P, v), r = 0.82 * P.size;
+    const mid3 = at(centre, [[eu, su * r * Math.SQRT1_2], [ev, sv * r * Math.SQRT1_2]]);
+    const t3 = at([0, 0, 0], [[eu, -sv * Math.SQRT1_2], [ev, su * Math.SQRT1_2]]);
+    const pMid = P.project(mid3), pTip = P.project(at(mid3, [[t3, r]]));
+    const tx = pTip[0] - pMid[0], ty = pTip[1] - pMid[1], tLen = Math.hypot(tx, ty);
+    if (tLen >= 1e-3) {
+      const proj = ((to[0] - from[0]) * tx + (to[1] - from[1]) * ty) / tLen;
+      return (proj / Math.max(tLen, 0.35 * GIZMO_PX)) * (180 / Math.PI);
+    }
+  }
+
+  const a0 = Math.atan2(from[1] - c[1], from[0] - c[0]), a1 = Math.atan2(to[1] - c[1], to[0] - c[0]);
   let d = (a1 - a0) * 180 / Math.PI; d = ((d + 540) % 360) - 180;
-  // Screen y runs down: a counter-clockwise sweep on screen is clockwise in math axes. Seen from the
-  // axis's tip (axis towards the camera) a right-handed turn sweeps counter-clockwise.
+  // `det = cross2D(P(u), P(v))` is the exact signed screen winding of a right-handed +θ sweep (eu → ev).
+  if (Math.abs(det) > 1e-6) return det >= 0 ? d : -d;
   return -P.forward[axis] >= 0 ? -d : d;
 }
 /**
@@ -233,8 +259,39 @@ export function dragScale(from: XY, to: XY, origin: Vec3, axis: Axis3 | null, P:
 }
 /** Degrees turned about any axis through `centre` for a screen drag (as dragTurn, for a direction not along X, Y or Z). */
 export function dragAbout(from: XY, to: XY, centre: Vec3, axis: Vec3, P: Projector): number {
-  const c = P.project(centre), a0 = Math.atan2(from[1] - c[1], from[0] - c[0]), a1 = Math.atan2(to[1] - c[1], to[0] - c[0]);
+  const len = Math.hypot(axis[0], axis[1], axis[2]) || 1;
+  const k: Vec3 = [axis[0] / len, axis[1] / len, axis[2] / len];
+  const ref: Vec3 = Math.abs(k[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const rawU = cross(ref, k);
+  const uLen = Math.hypot(rawU[0], rawU[1], rawU[2]) || 1;
+  const eu: Vec3 = [rawU[0] / uLen, rawU[1] / uLen, rawU[2] / uLen];
+  const ev: Vec3 = cross(k, eu); // eu × ev = k (right-handed)
+
+  const c = P.project(centre);
+  const pu = P.project(at(centre, [[eu, P.size]])), pv = P.project(at(centre, [[ev, P.size]]));
+  const ux = pu[0] - c[0], uy = pu[1] - c[1], vx = pv[0] - c[0], vy = pv[1] - c[1];
+  const det = ux * vy - uy * vx;
+  const areaRef = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+  const dotF = k[0] * P.forward[0] + k[1] * P.forward[1] + k[2] * P.forward[2];
+
+  if (Math.abs(dotF) < 0.25 || (areaRef > 1e-6 && Math.abs(det) < 0.15 * areaRef)) {
+    const fu = -(P.forward[0] * eu[0] + P.forward[1] * eu[1] + P.forward[2] * eu[2]);
+    const fv = -(P.forward[0] * ev[0] + P.forward[1] * ev[1] + P.forward[2] * ev[2]);
+    const fLen = Math.hypot(fu, fv) || 1;
+    const ru = fu / fLen, rv = fv / fLen, r = 0.82 * P.size;
+    const mid3 = at(centre, [[eu, ru * r], [ev, rv * r]]);
+    const t3 = at([0, 0, 0], [[eu, -rv], [ev, ru]]);
+    const pMid = P.project(mid3), pTip = P.project(at(mid3, [[t3, r]]));
+    const tx = pTip[0] - pMid[0], ty = pTip[1] - pMid[1], tLen = Math.hypot(tx, ty);
+    if (tLen >= 1e-3) {
+      const proj = ((to[0] - from[0]) * tx + (to[1] - from[1]) * ty) / tLen;
+      return (proj / Math.max(tLen, 0.35 * GIZMO_PX)) * (180 / Math.PI);
+    }
+  }
+
+  const a0 = Math.atan2(from[1] - c[1], from[0] - c[0]), a1 = Math.atan2(to[1] - c[1], to[0] - c[0]);
   let d = (a1 - a0) * 180 / Math.PI; d = ((d + 540) % 360) - 180;
-  return -(axis[0] * P.forward[0] + axis[1] * P.forward[1] + axis[2] * P.forward[2]) >= 0 ? -d : d;
+  if (Math.abs(det) > 1e-6) return det >= 0 ? d : -d;
+  return -dotF >= 0 ? -d : d;
 }
 export const snapTo = (v: number, step: number) => Math.round(v / step) * step || 0;
