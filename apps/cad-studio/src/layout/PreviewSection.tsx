@@ -90,7 +90,12 @@ export function PreviewSection({ mode, onMode, print, cam, clearance, analysis, 
           );
         })}
       </ToggleGroup>
-      <label className="insp-annotation-row text-[12.5px]" title={t('display.annotationsTip')}>
+      {mode !== 'none' && (
+        <div data-preview-active-panel={mode}>
+          <Suspense fallback={null}>{panel}</Suspense>
+        </div>
+      )}
+      <label className="insp-annotation-row text-[12.5px]" data-preview-pmi-row="true" title={t('display.annotationsTip')}>
         <span>{t('display.annotations3d')}</span>
         <input
           type="checkbox"
@@ -99,7 +104,6 @@ export function PreviewSection({ mode, onMode, print, cam, clearance, analysis, 
           onChange={event => annotations.onEnabledChange(event.target.checked)}
         />
       </label>
-      {mode !== 'none' && <Suspense fallback={null}>{panel}</Suspense>}
       {!annotations.reason && overlayStatus}
     </DockSection>
   );

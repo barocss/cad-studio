@@ -88,6 +88,75 @@ export function formatSectionViewSummary(
   return `${effective.mode === 'cutout' ? 'Cut-out' : 'Planes'} (${effective.planes.length})`;
 }
 
+/** Returns the active axis ('x' | 'y' | 'z') if the live section is a single axis-aligned plane, otherwise null. */
+export function getActiveLiveSectionAxis(section: Section | null | undefined): 'x' | 'y' | 'z' | null {
+  if (!section || section.mode !== 'plane' || section.planes.length !== 1) return null;
+  const pa = planeAxis(section.planes[0]);
+  return pa ? (['x', 'y', 'z'] as const)[pa.k] : null;
+}
+
+/**
+ * Resolves a 1-click Quick Cut (X / Y / Z) into a live viewport Section without mutating saved section views.
+ * Clicking the already-active axis flips its kept side; clicking another axis switches cleanly to that axis's mid-plane.
+ */
+export function resolveQuickCutSection(
+  current: Section | null | undefined,
+  axis: 'x' | 'y' | 'z',
+  box: SectionBox,
+): Section {
+  if (current && current.mode === 'plane' && current.planes.length === 1) {
+    const pa = planeAxis(current.planes[0]);
+    if (pa && 'xyz'[pa.k] === axis) {
+      return { mode: 'plane', planes: [flipPlane(current.planes[0])] };
+    }
+  }
+  const mid = middlePlane(axis, box) ?? axisPlane(axis, 0, 'positive');
+  return { mode: 'plane', planes: [mid] };
+}
+
+/**
+ * Save a Named Section View, deduplicating cleanly by trimmed name (case-insensitive):
+ * if a saved view with the exact same name already exists, update its plane/hatch/active state in place.
+ */
+export function upsertNamedSectionView(
+  existing: readonly SectionView[],
+  rawName: string,
+  options: { section?: Section | null; box: SectionBox; axis?: 'x' | 'y' | 'z'; showHatch?: boolean; activate?: boolean },
+): { views: SectionView[]; saved: SectionView } | null {
+  const name = rawName.trim();
+  if (!name || name.length > MAX_SECTION_NAME_LENGTH) return null;
+  const matchIdx = existing.findIndex(v => v.name.trim().toLowerCase() === name.toLowerCase());
+  if (matchIdx >= 0) {
+    const prev = existing[matchIdx];
+    let mode: SectionView['mode'] = 'plane';
+    let planes: SectionViewPlane[];
+    if (options.section && options.section.planes.length > 0) {
+      mode = options.section.mode;
+      planes = toSavedSectionPlanes(options.section);
+    } else {
+      const axis = options.axis ?? 'y';
+      const mid = middlePlane(axis, options.box) ?? axisPlane(axis, 0, 'positive');
+      planes = toSavedSectionPlanes({ mode: 'plane', planes: [mid] });
+    }
+    const updated: SectionView = {
+      ...prev,
+      name,
+      mode,
+      planes,
+      ...(options.activate ? { active: true } : {}),
+      ...(options.showHatch !== undefined ? { showHatch: options.showHatch } : {}),
+    };
+    if (!options.activate && prev.active) {
+      delete updated.active;
+    }
+    const nextViews = existing.map((v, idx) => (idx === matchIdx ? updated : v));
+    return { views: nextViews, saved: updated };
+  }
+  const created = createNamedSectionView(existing, name, options);
+  if (!created) return null;
+  return { views: [...existing, created], saved: created };
+}
+
 /** Create a new Named Section View from either a live section or a default axis plane through `box`. */
 export function createNamedSectionView(
   existing: readonly SectionView[],

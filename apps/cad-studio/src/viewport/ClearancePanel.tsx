@@ -1,23 +1,45 @@
 import { useId, useState } from 'react';
 import type { ClearancePair } from '@barocss/cad-model/team/clearanceMap';
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { clearancePairState } from './clearanceAnalysis';
 import type { ClearanceDisplay } from './clearanceDisplay';
-import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
+import { t as translateStudioKey } from '../i18n/studioI18n';
 import { evaluateResultFreshnessUi, type FreshnessStampedResult } from '../app/resultFreshnessUi';
 
-const numeric = (value: number) => Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: 6 }) : '—';
+export function formatClearanceGap(value: number): string {
+  if (!Number.isFinite(value)) return '—';
+  return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+export function formatClearanceVolume(value: number): string {
+  if (!Number.isFinite(value)) return '—';
+  const maxFractionDigits = Math.abs(value) >= 10 ? 1 : 2;
+  return value.toLocaleString(undefined, { maximumFractionDigits: maxFractionDigits });
+}
+
 const pairName = (key: string, labels: ReadonlyMap<string, string>) => {
   if (labels.has(key)) return labels.get(key);
   const owner = [...labels.keys()].filter(id => id.endsWith('/') && key.startsWith(id)).sort((a, b) => b.length - a.length)[0];
   return owner ? labels.get(owner) + ' · ' + key.slice(owner.length) : key;
 };
-export function clearancePairLabel(pair: ClearancePair): string {
+
+const defaultTranslate: StudioTranslateFn = (key, vars) => translateStudioKey('en', key, vars);
+
+export function clearancePairLabel(pair: ClearancePair, t: StudioTranslateFn = defaultTranslate): string {
   const state = clearancePairState(pair);
-  if (state === 'pending') return `${pair.state === 'designed' ? 'Designed contact' : 'Contact'} · overlap unclassified`;
-  if (state === 'refused') return 'Refused · overlap unclassified';
-  return state[0].toUpperCase() + state.slice(1);
+  if (state === 'pending') {
+    return pair.state === 'designed' ? t('clearance.state.pendingDesigned') : t('clearance.state.pendingContact');
+  }
+  if (state === 'refused') return t('clearance.state.refused');
+  if (state === 'overlap') return t('clearance.state.overlap');
+  if (state === 'touching') return t('clearance.state.touching');
+  if (state === 'designed') return t('clearance.state.designed');
+  return t('clearance.state.near');
 }
+
 export function ClearancePanel({ near, onNear, display, reason, labels, resetKey, onPromoteClearance, doc, stampedResult, poseOverride }: {
   near: number; onNear(value: number): void;
   display: ClearanceDisplay | null; reason?: string; labels: ReadonlyMap<string, string>; resetKey?: unknown;
@@ -39,33 +61,63 @@ export function ClearancePanel({ near, onNear, display, reason, labels, resetKey
   if (!owned) setDraft({ owner: resetKey, near, text: String(near) });
   const text = owned ? draft.text : String(near), number = Number(text);
   const invalid = !text.trim() || !Number.isFinite(number) || number <= 0;
-  const message = invalid || number !== near ? `${invalid ? 'Enter a finite positive clearance.' : 'Not applied.'} Analysis uses ${near} mm.` : undefined;
+  const message = invalid
+    ? t('clearance.invalidInput', { near })
+    : number !== near
+      ? t('clearance.notApplied', { near })
+      : undefined;
   const cancel = () => setDraft({ owner: resetKey, near, text: String(near) });
   const apply = () => {
     if (invalid) return;
     if (number !== near) onNear(number);
     else cancel();
   };
-  return <div className="card" style={{ padding: '6px 10px', maxWidth: 440 }} aria-label="Assembly clearance">
-    <label>Near <input aria-label="Near clearance (mm)" type="number" min={Number.MIN_VALUE} step="any" value={text} style={{ width: 64 }}
-      aria-invalid={invalid || undefined} aria-describedby={message ? statusId : undefined}
-      onChange={event => setDraft({ owner: resetKey, near, text: event.target.value })} onBlur={apply} onKeyDown={event => {
-        if (event.nativeEvent.isComposing) return;
-        if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); apply(); }
-        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(); }
-      }} /> mm</label>
+  const statusText = reason ?? display?.error ?? (
+    !display || display.stage === 'evaluating'
+      ? t('clearance.pendingPose')
+      : display.stage !== 'ready'
+        ? t('clearance.updatingPose')
+        : display.pairs.length === 1
+          ? t('clearance.pairCountOne')
+          : display.pairs.length > 1
+            ? t('clearance.pairCountMany', { count: display.pairs.length })
+            : t('clearance.noPairs')
+  );
+  return <div className="card flex flex-col gap-1.5 px-2.5 py-2 max-w-[440px]" aria-label={t('clearance.panelAria')} data-clearance-panel="true">
+    <p className="m-0 text-xs leading-snug text-muted-foreground" data-clearance-description="true">{t('clearance.description')}</p>
+    <label className="inline-flex items-center gap-1.5 text-xs text-foreground">
+      <span>{t('clearance.nearLabel')}</span>
+      <Input
+        aria-label={t('clearance.nearAria')}
+        type="number"
+        min={Number.MIN_VALUE}
+        step="any"
+        value={text}
+        className="h-6! w-16 px-1.5! font-mono text-xs!"
+        aria-invalid={invalid || undefined}
+        aria-describedby={message ? statusId : undefined}
+        onChange={event => setDraft({ owner: resetKey, near, text: event.target.value })}
+        onBlur={apply}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); apply(); }
+          else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(); }
+        }}
+      />
+      <span className="text-muted-foreground">mm</span>
+    </label>
     {message && <div id={statusId} role="status" className={invalid ? 'warn small' : 'muted small'}>{message}</div>}
     {freshness?.status === 'stale' && (
       <div role="status" className="warn small" data-clearance-freshness="stale" data-clearance-stale-inputs={freshness.staleInputs.join(',')}>
         <strong>{freshness.badgeText}</strong> — {freshness.bannerText}
       </div>
     )}
-    <div role="status" aria-live="polite">{reason ?? display?.error ?? (!display || display.stage === 'evaluating' ? 'Pending · current pose not classified' : display.stage !== 'ready' ? 'Updating current pose…' : display.pairs.length ? `${display.pairs.length} candidate pair${display.pairs.length === 1 ? '' : 's'}` : 'No candidate pairs within the current Near band')}</div>
-    {!!display?.pairs.length && <ul style={{ maxHeight: 190, overflowY: 'auto', paddingLeft: 16, margin: '4px 0' }}>{display.pairs.map(pair => <li key={pair.a + '|' + pair.b} data-clearance-state={clearancePairState(pair)} style={{ padding: '3px 0' }}>
+    <div role="status" aria-live="polite" className="text-xs font-medium">{statusText}</div>
+    {!!display?.pairs.length && <ul className="my-1 max-h-[190px] overflow-y-auto pl-4 text-xs">{display.pairs.map(pair => <li key={pair.a + '|' + pair.b} data-clearance-state={clearancePairState(pair)} className="py-0.5">
       <span>{pairName(pair.a, labels)} / {pairName(pair.b, labels)}</span><br />
-      <strong>{clearancePairLabel(pair)}</strong> · mesh gap {numeric(pair.minGap)} mm
-      {pair.overlap && 'volume' in pair.overlap && <> · overlap {numeric(pair.overlap.volume)} mm³</>}
-      {pair.designed && <div>Source: {pair.designed}</div>}
+      <strong>{clearancePairLabel(pair, t)}</strong> · {t('clearance.meshGap', { gap: formatClearanceGap(pair.minGap) })}
+      {pair.overlap && 'volume' in pair.overlap && <> · {t('clearance.overlapVolume', { volume: formatClearanceVolume(pair.overlap.volume) })}</>}
+      {pair.designed && <div>{t('clearance.source', { source: pair.designed })}</div>}
       {pair.overlap && 'refused' in pair.overlap && <div>{pair.overlap.refused}</div>}
       {onPromoteClearance && Number.isFinite(pair.minGap) && (() => {
         const pairKey = pair.a + '|' + pair.b;
@@ -76,15 +128,14 @@ export function ClearancePanel({ near, onNear, display, reason, labels, resetKey
             setPromoteDraft(d => ({ ...d, [pairKey]: '' }));
             setPromoteError(e => { const next = { ...e }; delete next[pairKey]; return next; });
           } else {
-            setPromoteError(e => ({ ...e, [pairKey]: 'error' in res ? res.error : 'Invalid name' }));
+            setPromoteError(e => ({ ...e, [pairKey]: 'error' in res ? res.error : t('clearance.invalidName') }));
           }
         };
         return (
-          <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 3 }} data-clearance-promote={pairKey}>
-            <input
+          <div className="mt-1 flex items-center gap-1" data-clearance-promote={pairKey}>
+            <Input
               type="text"
-              className="mono"
-              style={{ width: 96, fontSize: 11 }}
+              className="h-6! w-24 px-1.5! font-mono text-[11px]!"
               aria-label={t('clearance.promoteAria')}
               placeholder={t('clearance.promoteNamePlaceholder')}
               value={draftName}
@@ -97,14 +148,14 @@ export function ClearancePanel({ near, onNear, display, reason, labels, resetKey
                 else ev.stopPropagation();
               }}
             />
-            <button type="button" className="ghost small" aria-label={t('clearance.promoteVariable')} onClick={submitPromote}>{t('clearance.promoteVariable')}</button>
+            <Button type="button" size="xs" variant="ghost" aria-label={t('clearance.promoteVariable')} onClick={submitPromote}>{t('clearance.promoteVariable')}</Button>
             {promoteError[pairKey] && <span className="warn small" role="alert">{promoteError[pairKey]}</span>}
           </div>
         );
       })()}
     </li>)}</ul>}
     {/* (G12c: compact — the states' colours as chips; what the results are behind Details.) */}
-    {!!display?.pairs.length && <div className="legend-chips"><span className="legend-chip"><i style={{ background: '#fa8a1f' }} />near or pending</span><span className="legend-chip"><i style={{ background: '#f02120' }} />overlap</span><span className="legend-chip"><i style={{ background: '#42a8f0' }} />touching</span><span className="legend-chip"><i style={{ background: '#21b88a' }} />designed</span><span className="legend-chip"><i style={{ background: 'repeating-linear-gradient(45deg, #ff2020 0 2px, transparent 2px 4px)' }} />refused</span></div>}
-    <details className="panel-details"><summary>Details</summary>Model geometry results · display analysis. Gaps are measured from display meshes. Contact overlap is classified separately; pending or refused is not a confirmed clear result.</details>
+    {!!display?.pairs.length && <div className="legend-chips"><span className="legend-chip"><i style={{ background: '#fa8a1f' }} />{t('clearance.legend.nearPending')}</span><span className="legend-chip"><i style={{ background: '#f02120' }} />{t('clearance.legend.overlap')}</span><span className="legend-chip"><i style={{ background: '#42a8f0' }} />{t('clearance.legend.touching')}</span><span className="legend-chip"><i style={{ background: '#21b88a' }} />{t('clearance.legend.designed')}</span><span className="legend-chip"><i style={{ background: 'repeating-linear-gradient(45deg, #ff2020 0 2px, transparent 2px 4px)' }} />{t('clearance.legend.refused')}</span></div>}
+    <details className="panel-details"><summary>{t('clearance.detailsSummary')}</summary>{t('clearance.detailsBody')}</details>
   </div>;
 }

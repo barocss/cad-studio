@@ -12,6 +12,7 @@ import type { SectionExclusionControls } from '../viewport/useSectionExclusion';
 import { boxSection, cutoutCorner, flipPlane, middlePlane, planeAxis, type Section, type SectionPlane } from '../viewport/sectionView';
 import { SECTION_SPAN_UNAVAILABLE, projectedSectionSpan, sectionDragRange, sectionDragValue } from '../viewport/sectionSpan';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Icon } from './atoms';
 
@@ -84,7 +85,7 @@ function SectionSketchControls({ excluded, onSketch }: { excluded: boolean; onSk
     </NativeSelect>
     <Button size="sm" variant="ghost" aria-label="Sketch the section" data-sketch-action="" data-tip={t('section.sketchTip')}
       data-tip-desc={t('section.sketchDesc')} disabled={excluded}
-      onClick={() => onSketch(mode)}><Icon name="cad-sketch" small /></Button>
+      onClick={() => onSketch(mode)}><Icon name="cad-sketch" small /><span>{t('sectionBar.sketch')}</span></Button>
   </span>;
 }
 
@@ -148,13 +149,14 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
   const one = (i: number, q: SectionPlane | null) => set(section.planes.map((p, j) => j === i ? q : p));
   const axisButtons = (i: number) => AXES.map(a => { const pa = planeAxis(section.planes[i]), on = !!pa && 'xyz'[pa.k] === a;
     return <Button size="sm" variant={on ? 'default' : 'ghost'} key={a} className={on ? 'on' : ''} aria-label={section.mode === 'plane' ? `Section across ${a.toUpperCase()}` : `Section plane ${i + 1} across ${a.toUpperCase()}`} onClick={() => one(i, middlePlane(a, box))}>{a.toUpperCase()}</Button>; });
-  const faceButton = (i: number) => <Button size="sm" variant={facePick === i ? 'default' : 'ghost'} className={facePick === i ? 'on' : ''} aria-pressed={facePick === i} aria-label={section.mode === 'plane' ? 'Section from a face' : `Section plane ${i + 1} from a face`}
-    data-tip={t('section.fromFaceTip')} data-tip-desc={t('section.fromFaceDesc')} onClick={() => { onProblem(null); setFacePick(facePick === i ? null : i); }}><Icon name="ads_click" small /></Button>;
-  const flip = (i: number) => <Button size="sm" variant="ghost" aria-label={section.mode === 'plane' ? 'Flip the section' : `Flip section plane ${i + 1}`} data-tip={t('section.flipTip')} onClick={() => one(i, flipPlane(section.planes[i]))}><Icon name="swap_horiz" small /></Button>;
+  const faceButton = (i: number, withLabel = false) => <Button size="sm" variant={facePick === i ? 'default' : 'ghost'} className={facePick === i ? 'on' : ''} aria-pressed={facePick === i} aria-label={section.mode === 'plane' ? 'Section from a face' : `Section plane ${i + 1} from a face`}
+    data-section-pick-face={i === 0 ? 'true' : undefined}
+    data-tip={t('section.fromFaceTip')} data-tip-desc={t('section.fromFaceDesc')} onClick={() => { onProblem(null); setFacePick(facePick === i ? null : i); }}><Icon name="ads_click" small />{withLabel && <span>{t('sectionBar.pickFace')}</span>}</Button>;
+  const flip = (i: number, withLabel = false) => <Button size="sm" variant="ghost" aria-label={section.mode === 'plane' ? 'Flip the section' : `Flip section plane ${i + 1}`} data-section-flip={i === 0 ? 'true' : undefined} data-tip={t('section.flipTip')} onClick={() => one(i, flipPlane(section.planes[i]))}><Icon name="swap_horiz" small />{withLabel && <span>{t('sectionBar.flip')}</span>}</Button>;
   // (G12f: its buttons shadcn's — on, the primary fill; the mode a ToggleGroup, a click on the mode shown keeping it.)
   return <div className="card section-bar" role="group" aria-label="Section" data-section-simplified={showAdvanced ? 'false' : 'true'}>
     <span className="muted">{t('sectionBar.title')}</span>
-    {section.mode === 'plane' && <>{axisButtons(0)}{flip(0)}
+    {section.mode === 'plane' && <>{axisButtons(0)}{faceButton(0, true)}
       {(() => {
         const p = section.planes[0];
         const range = p ? handleRange(p, box) : null;
@@ -181,7 +183,7 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
               className="h-4 w-24 accent-[var(--studio-accent-text)]"
               onChange={event => applyVal(Number(event.currentTarget.value))}
             />
-            <input
+            <Input
               type="number"
               data-section-offset-input="true"
               aria-label={translateUxPolish(locale, 'sectionBar.positionInputAria')}
@@ -189,15 +191,16 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
               max={range.upper}
               step={0.5}
               value={roundedVal}
-              className="h-6 w-16 rounded border border-border bg-background px-1 font-mono text-[11px] text-foreground"
+              className="h-6! w-16 px-1.5! font-mono text-[11px]! text-foreground"
               onChange={event => applyVal(Number(event.currentTarget.value))}
             />
-            <span className="mono small text-[var(--text-2)]" data-section-offset-value="true">{fmt(roundedVal)} mm</span>
+            <span className="mono small text-muted-foreground" data-section-offset-value="true" data-value={fmt(roundedVal)}>mm</span>
           </label>
         );
       })()}
+      {flip(0, true)}
       {section.planes[0].face && <span className="mono muted" aria-label="Face-derived section position">{label(section.planes[0])}</span>}</>}
-    <Button size="sm" variant={hatch ? 'default' : 'ghost'} className={hatch ? 'on' : ''} aria-pressed={hatch} aria-label="Hatch the cut" data-tip={t('section.hatchTip')} data-tip-desc={t('section.hatchDesc')} onClick={() => setHatch(!hatch)}><Icon name="texture" small /></Button>
+    <Button size="sm" variant={hatch ? 'default' : 'ghost'} className={hatch ? 'on' : ''} aria-pressed={hatch} aria-label="Hatch the cut" data-section-hatch="true" data-tip={t('section.hatchTip')} data-tip-desc={t('section.hatchDesc')} onClick={() => setHatch(!hatch)}><Icon name="texture" small /><span>{t('sectionBar.hatch')}</span></Button>
     <Button
       type="button"
       size="sm"
@@ -209,11 +212,27 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
     >
       {translateUxPolish(locale, showAdvanced ? 'sectionBar.hideAdvanced' : 'sectionBar.advanced')}
     </Button>
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      aria-label={t('sectionBar.doneAria')}
+      title={t('sectionBar.doneAria')}
+      data-section-close="true"
+      onClick={() => {
+        onProblem(null);
+        setFacePick(null);
+        setSection(() => null);
+      }}
+    >
+      <Icon name="close" small />
+      <span>{t('sectionBar.done')}</span>
+    </Button>
     {showAdvanced && <div className="inline-flex flex-wrap items-center gap-1" data-section-advanced-panel="true">
       <ToggleGroup type="single" className="seg" aria-label="Section mode" value={section.mode} onValueChange={v => { if (v) mode(v as Section['mode']); }}>{(['plane', 'box', 'planes', 'cutout'] as const).map(m =>
         <ToggleGroupItem key={m} value={m} disabled={excluded && m !== section.mode} className={section.mode === m ? 'on' : ''}
           {...(m === 'box' ? { 'data-tip': t('section.boxTip'), 'data-tip-desc': t('section.boxDesc'), 'data-tip-focus': '' } : m === 'cutout' ? { 'data-tip': t('section.cutoutTip'), 'data-tip-desc': t('section.cutoutDesc') } : {})}>{m === 'plane' ? t('sectionBar.plane') : m === 'box' ? t('sectionBar.box') : m === 'planes' ? t('sectionBar.planes') : t('sectionBar.cutout')}</ToggleGroupItem>)}</ToggleGroup>
-      {section.mode === 'plane' && <>{faceButton(0)}<SectionSketchControls key={JSON.stringify([documentSession, section])} excluded={excluded} onSketch={onSketch} /></>}
+      {section.mode === 'plane' && <SectionSketchControls key={JSON.stringify([documentSession, section])} excluded={excluded} onSketch={onSketch} />}
       {section.mode === 'plane' && vertexMove && <>
         <Button size="sm" variant={vertexMove.active ? 'default' : 'ghost'} aria-pressed={vertexMove.active}
           aria-label="Section through a vertex" title="Section through a vertex" disabled={!vertexMove.available && !vertexMove.active}

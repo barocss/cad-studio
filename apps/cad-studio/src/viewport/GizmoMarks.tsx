@@ -44,6 +44,17 @@ export function placeReadout(at: XY, width: number, bounds?: VisibleBox | null):
   return [x, y];
 }
 
+/** Places a readout chip cleanly to the left/top-left of `at` (e.g. draft-knob opposite the right-anchored Distance box). */
+export function placeReadoutLeft(at: XY, width: number, bounds?: VisibleBox | null): XY {
+  let x = at[0] - width - 16, y = at[1] - 28;
+  if (bounds) {
+    if (x < bounds.left) x = Math.min(at[0] + 16, bounds.right - width);
+    x = Math.max(bounds.left, Math.min(x, bounds.right - width));
+    y = Math.min(Math.max(bounds.top, y), bounds.bottom - READOUT_H);
+  }
+  return [x, y];
+}
+
 export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHandle[], P: Projector, hot: GizmoHit | null, readout: { at: XY; text: string } | null, drag: { hit: GizmoHit; degrees?: number } | null = null, bounds: VisibleBox | null = null): React.ReactNode[] {
   const items: React.ReactNode[] = [];
   if (g) {
@@ -92,7 +103,7 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
         const showLabel = on || active || Math.abs(degVal) > 1e-4;
         const labelText = `${r.label} ${degVal}°`;
         const pillW = Math.max(58, labelText.length * 7 + 16);
-        const [lx, ly] = placeReadout(knob, pillW, bounds);
+        const [lx, ly] = placeReadoutLeft(knob, pillW, bounds);
         items.push(<g key={'gcr-' + r.id} className="gizmo-arc gizmo-draft-arc" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo={'turnRing-' + r.id} aria-label={r.label}>
           <polyline
             points={pts(r.points)}
