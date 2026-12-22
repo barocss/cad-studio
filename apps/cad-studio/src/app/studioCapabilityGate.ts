@@ -111,7 +111,7 @@ function passesFastGuard(cmdId: string, ctx: Ctx): boolean {
     const facePick = ctx.selection.faces[0];
     if (!facePick) return false;
     const face = ctx.bodies[facePick.body]?.mesh.faces[facePick.face];
-    if (!face || face.facet || face.kind !== 'plane' || face.name.includes('+')) return false;
+    if (!face || face.facet || (face.kind !== 'plane' && face.kind !== 'curved') || face.name.includes('+')) return false;
     return true;
   }
 

@@ -562,6 +562,7 @@
   "cmd.curvePattern": "Curve pattern",
   "cmd.linearCutPattern": "Linear cut pattern",
   "cmd.rectCutPattern": "Rectangular cut pattern",
+  "cmd.circularFeaturePattern": "Circular feature pattern",
   "cmd.pathCutPattern": "Path cut pattern",
   "cmd.fillCutPattern": "Fill cut pattern",
   "cmd.assemblyCut": "Assembly cut",

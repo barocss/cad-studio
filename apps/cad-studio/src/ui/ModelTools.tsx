@@ -381,12 +381,14 @@ const PRIMARY_PATTERN_ORDER = ['linear-pattern', 'circular-pattern', 'curve-body
 const CUT_PATTERN_ID_SET = new Set<string>([
   'linear-feature-pattern',
   'rectangular-feature-pattern',
+  'circular-feature-pattern',
   'curve-feature-pattern',
   'fill-feature-pattern',
 ]);
 const CUT_PATTERN_ORDER = [
   'linear-feature-pattern',
   'rectangular-feature-pattern',
+  'circular-feature-pattern',
   'curve-feature-pattern',
   'fill-feature-pattern',
 ] as const;

@@ -456,6 +456,7 @@
   "history.feature.curvePattern": "곡선 패턴",
   "history.feature.linearCutPattern": "선형 컷 패턴",
   "history.feature.rectCutPattern": "사각 컷 패턴",
+  "history.feature.circularFeaturePattern": "원형 피처 패턴",
   "history.feature.pathCutPattern": "경로 컷 패턴",
   "history.feature.fillCutPattern": "채우기 컷 패턴",
   "history.feature.pattern": "패턴",

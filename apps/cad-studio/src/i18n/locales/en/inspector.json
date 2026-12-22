@@ -456,6 +456,7 @@
   "history.feature.curvePattern": "Curve pattern",
   "history.feature.linearCutPattern": "Linear cut pattern",
   "history.feature.rectCutPattern": "Rectangular cut pattern",
+  "history.feature.circularFeaturePattern": "Circular feature pattern",
   "history.feature.pathCutPattern": "Path cut pattern",
   "history.feature.fillCutPattern": "Fill cut pattern",
   "history.feature.pattern": "Pattern",

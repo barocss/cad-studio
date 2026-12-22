@@ -364,7 +364,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       ? { ...fieldBase, max: 64 }
       : fieldBase;
     const value = active.values[field.key], ref = index === 0 ? captureFirst : undefined;
-    const showCountRange = field.kind === 'count' && ((active.cmd.id === 'circular-pattern' && field.key === 'count') || (active.cmd.id === 'hole' && field.key === 'pn'));
+    const showCountRange = field.kind === 'count' && (((active.cmd.id === 'circular-pattern' || active.cmd.id === 'circular-feature-pattern') && field.key === 'count') || (active.cmd.id === 'hole' && field.key === 'pn'));
     const invalidCount = showCountRange && (!Number.isInteger(Number(value)) || Number(value) < (field.min ?? -Infinity) || Number(value) > (field.max ?? Infinity));
     const numberRule = commandNumberRule(active.cmd.id, field.key, active.values.op);
     const fieldZeroNeutral = isZeroDeltaNeutralField(active.cmd.id, field.key, active.values, active.ctx, active.fillet);

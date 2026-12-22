@@ -562,6 +562,7 @@
   "cmd.curvePattern": "곡선 패턴",
   "cmd.linearCutPattern": "선형 컷 패턴",
   "cmd.rectCutPattern": "사각 컷 패턴",
+  "cmd.circularFeaturePattern": "원형 피처 패턴",
   "cmd.pathCutPattern": "경로 컷 패턴",
   "cmd.fillCutPattern": "채우기 컷 패턴",
   "cmd.assemblyCut": "어셈블리 컷",

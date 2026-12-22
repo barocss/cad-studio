@@ -10,7 +10,7 @@ import {
 } from '@barocss/cad-model/doc';
 
 export function isCutPattern(kind: string): boolean {
-  return kind === 'linear-feature-pattern' || kind === 'rectangular-feature-pattern' || kind === 'fill-feature-pattern' || kind === 'curve-feature-pattern';
+  return kind === 'linear-feature-pattern' || kind === 'rectangular-feature-pattern' || kind === 'circular-feature-pattern' || kind === 'fill-feature-pattern' || kind === 'curve-feature-pattern';
 }
 
 export function selectedCutPatternSource(ctx: Ctx): number | null {
@@ -42,7 +42,7 @@ export function earlierRectangularCutSource(ctx: Ctx, command: string, index: nu
   if (ctx.doc.nodes[parent.node]?.kind === 'difference' && !rectangularFeaturePatternSourceProblem(source, parent, ctx.doc.nodes)) {
     return source;
   }
-  if ((command === 'linear-feature-pattern' || command === 'rectangular-feature-pattern')
+  if ((command === 'linear-feature-pattern' || command === 'rectangular-feature-pattern' || command === 'circular-feature-pattern')
     && isEarlierHoleFeaturePatternSource(source, parent, ctx.doc.nodes)) {
     return source;
   }
@@ -52,6 +52,7 @@ export function savedCutPatternSource(node: ModelNode, nodes: readonly ModelNode
   switch (node.kind) {
     case 'linear-feature-pattern':
     case 'rectangular-feature-pattern':
+    case 'circular-feature-pattern':
     case 'fill-feature-pattern':
     case 'curve-feature-pattern':
       return cutPatternSourceLabel(nodes, (node.source ?? node.parent).node);
