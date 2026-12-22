@@ -3,7 +3,7 @@ import { Scissors } from 'lucide-react';
 import { MAX_SECTION_NAME_LENGTH, type SectionView } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { formatSectionViewSummary, savedPlaneToRuntime } from '../app/namedSectionViews';
+import { formatSectionViewSummary, getActiveLiveSectionAxis, savedPlaneToRuntime } from '../app/namedSectionViews';
 import type { NamedSectionViewsController } from '../state/useNamedSectionViews';
 import { planeAxis } from '../viewport/sectionView';
 import { DockSection } from '../layout/DockSection';
@@ -157,13 +157,15 @@ export function NamedSectionViews({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const handleSave = (axis?: 'x' | 'y' | 'z') => {
-    const label = name.trim() || (axis ? t('display.sectionDefaultName', { axis: axis.toUpperCase() }) : '');
+  const activeLiveAxis = sectionViews.activeLiveAxis ?? getActiveLiveSectionAxis(sectionViews.liveSection);
+
+  const handleSave = () => {
+    const label = name.trim();
     if (!label) {
       setProblem(t('display.sectionNeedName'));
       return;
     }
-    if (sectionViews.save(label, { axis, activate: true })) {
+    if (sectionViews.save(label, { activate: true })) {
       setName('');
       setProblem(null);
     } else {
@@ -171,7 +173,20 @@ export function NamedSectionViews({
     }
   };
 
-  const clearAction = sectionViews.activeIds.length > 0 ? (
+  const handleQuickCut = (axis: 'x' | 'y' | 'z') => {
+    if (sectionViews.quickCut) {
+      if (sectionViews.quickCut(axis)) {
+        setProblem(null);
+      } else {
+        setProblem(t('display.sectionSaveError'));
+      }
+      return;
+    }
+    // Fallback for lightweight mocks that omit quickCut
+    setProblem(null);
+  };
+
+  const clearAction = (sectionViews.activeIds.length > 0 || sectionViews.hasLiveSection) ? (
     <Button
       size="xs"
       variant="ghost"
@@ -194,28 +209,33 @@ export function NamedSectionViews({
       actions={clearAction}
     >
       <div className="flex flex-col gap-2" data-display-section-views="true">
-        {/* 1-Click Quick Axis Cuts (X / Y / Z) */}
+        {/* 1-Click Quick Axis Cuts (X / Y / Z) — activates live cut without duplicating saved entries */}
         <div className="flex items-center gap-1.5">
           <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground shrink-0">
             <Scissors className="size-3.5 shrink-0" aria-hidden="true" />
             <span>{t('display.sectionQuickCut')}</span>
           </span>
           <div className="grid flex-1 grid-cols-3 gap-1">
-            {AXES.map(axis => (
-              <Button
-                key={axis}
-                size="xs"
-                variant="outline"
-                type="button"
-                className="h-7 text-xs font-semibold"
-                disabled={!sectionViews.canCreate}
-                data-section-quick-axis={axis}
-                aria-label={t('display.sectionQuickCutAria', { axis: axis.toUpperCase() })}
-                onClick={() => handleSave(axis)}
-              >
-                {axis.toUpperCase()}
-              </Button>
-            ))}
+            {AXES.map(axis => {
+              const isActive = activeLiveAxis === axis;
+              return (
+                <Button
+                  key={axis}
+                  size="xs"
+                  variant={isActive ? 'default' : 'outline'}
+                  type="button"
+                  className="h-7 text-xs font-semibold"
+                  disabled={!!sectionViews.disabledReason}
+                  aria-pressed={isActive}
+                  data-section-quick-axis={axis}
+                  data-section-quick-active={isActive ? 'true' : 'false'}
+                  aria-label={t('display.sectionQuickCutAria', { axis: axis.toUpperCase() })}
+                  onClick={() => handleQuickCut(axis)}
+                >
+                  {axis.toUpperCase()}
+                </Button>
+              );
+            })}
           </div>
         </div>
 

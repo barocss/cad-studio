@@ -196,9 +196,12 @@ test('Named Section Views compose active cuts, edit planes/names, and render cle
   const controller: NamedSectionViewsController = {
     views: [edited, s2],
     activeIds: ['section-2'],
+    liveSection: null,
+    activeLiveAxis: null,
     hasLiveSection: true,
     canCreate: true,
     disabledReason: undefined,
+    quickCut: () => true,
     save: () => true,
     toggle: () => true,
     activate: () => true,

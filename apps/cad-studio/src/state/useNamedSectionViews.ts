@@ -7,9 +7,11 @@ import {
 } from '@barocss/cad-model/doc';
 import {
   composeActiveSectionViews,
-  createNamedSectionView,
   editSectionViewPlane,
+  getActiveLiveSectionAxis,
+  resolveQuickCutSection,
   toSavedSectionPlanes,
+  upsertNamedSectionView,
   type SectionBox,
 } from '../app/namedSectionViews';
 import type { Section } from '../viewport/sectionView';
@@ -62,19 +64,37 @@ export function useNamedSectionViews({
     }
   }, [applyComposedToViewport, doc.sectionViews, docGeneration]);
 
+  const activeLiveAxis = useMemo(() => getActiveLiveSectionAxis(section), [section]);
+
+  const quickCut = useCallback((axis: 'x' | 'y' | 'z'): boolean => {
+    if (disabledReason) return false;
+    if (views.some(v => v.active)) {
+      const cleared = views.map(v => {
+        if (!v.active) return v;
+        const copy = { ...v };
+        delete copy.active;
+        return copy;
+      });
+      if (!commitViews(cleared)) return false;
+    }
+    const nextSection = resolveQuickCutSection(section, axis, sectionBox);
+    setSectionFacePick(null);
+    setSection(nextSection);
+    return true;
+  }, [commitViews, disabledReason, section, sectionBox, setSection, setSectionFacePick, views]);
+
   const save = useCallback((name: string, opts?: { axis?: 'x' | 'y' | 'z'; activate?: boolean }): boolean => {
     if (disabledReason) return false;
-    const nextView = createNamedSectionView(views, name, {
+    const result = upsertNamedSectionView(views, name, {
       section: opts?.axis ? null : section,
       box: sectionBox,
       axis: opts?.axis,
       showHatch: sectionHatchOn,
       activate: opts?.activate ?? true,
     });
-    if (!nextView) return false;
-    const nextList = [...views, nextView];
-    if (!commitViews(nextList)) return false;
-    if (nextView.active) applyComposedToViewport(nextList);
+    if (!result) return false;
+    if (!commitViews(result.views)) return false;
+    if (result.saved.active) applyComposedToViewport(result.views);
     return true;
   }, [applyComposedToViewport, commitViews, disabledReason, section, sectionBox, sectionHatchOn, views]);
 
@@ -171,9 +191,11 @@ export function useNamedSectionViews({
     views,
     activeIds,
     liveSection: section,
+    activeLiveAxis,
     hasLiveSection: !!section && section.planes.length > 0,
     canCreate: !disabledReason && views.length < MAX_SECTION_VIEWS,
     disabledReason,
+    quickCut,
     save,
     toggle,
     activate,

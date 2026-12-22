@@ -174,9 +174,29 @@ export function layout(g: TransformGizmo, P: Projector) {
     const ev: Vec3 = [v[0] / vLen, v[1] / vLen, v[2] / vLen];
     const dotFU = P.forward[0] * u[0] + P.forward[1] * u[1] + P.forward[2] * u[2];
     const dotFV = P.forward[0] * ev[0] + P.forward[1] * ev[1] + P.forward[2] * ev[2];
-    const su = dotFU > 0 ? -1 : 1;
-    const sv = dotFV > 0 ? -1 : 1;
+    let su = dotFU > 0 ? -1 : 1;
+    let sv = dotFV > 0 ? -1 : 1;
     const r = (ring.radiusScale ?? 0.82) * s;
+    if (ring.style === 'draft-knob') {
+      // Open the draft-knob radial arc toward the left side in screen space so it stays
+      // opposite the right-anchored inline Distance input box (`거리 [ 8 ] mm`).
+      const candidates: ReadonlyArray<readonly [number, number]> = [
+        [su, sv],
+        [-su, sv],
+        [su, -sv],
+        [-su, -sv],
+      ];
+      let best: readonly [number, number] = [su, sv];
+      let bestX = Infinity;
+      for (const [cu, cv] of candidates) {
+        const midPt = P.project(at(g.origin, [[u, cu * r * Math.SQRT1_2], [ev, cv * r * Math.SQRT1_2]]));
+        if (midPt.every(Number.isFinite) && midPt[0] < bestX) {
+          bestX = midPt[0];
+          best = [cu, cv];
+        }
+      }
+      [su, sv] = best;
+    }
     const points = Array.from({ length: 19 }, (_, i) => {
       const a = (0.06 + 0.88 * i / 18) * Math.PI / 2;
       return P.project(at(g.origin, [[u, su * r * Math.cos(a)], [ev, sv * r * Math.sin(a)]]));
