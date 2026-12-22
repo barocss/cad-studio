@@ -17,5 +17,5 @@ export function filletFaceSelectionFeedback(active: Active): { text: string; hid
     return { text, hideError };
   }
   if (!available.ok) return;
-  return { text: picks.map(p => active.ctx.bodies[p.body].mesh.faces[p.face].name).join(' · '), hideError: false };
+  return { text: picks.map(p => active.ctx.bodies[p.body]?.mesh?.faces[p.face]?.name).filter(Boolean).join(' · '), hideError: false };
 }

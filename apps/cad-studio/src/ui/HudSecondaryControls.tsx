@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { collectSharpBodyEdges, resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
 import type { Active } from '../app/commandState';
 import type { PlaceOnFaceHudActions } from '../app/usePlaceOnFaceController';
@@ -50,70 +51,93 @@ export function HudAllEdgesScopeBar({
   active,
   pickedEdgeNames,
   onSelectAllBodyEdges,
+  onToggleTangentPropagation,
 }: {
   active: Active;
   pickedEdgeNames?: readonly string[];
   onSelectAllBodyEdges?: (owner: Active) => void;
+  onToggleTangentPropagation?: (owner: Active, enabled: boolean) => void;
 }) {
   const t = useStudioT();
+  const tangentEnabled = active.tangentPropagation !== false;
   const targetBodyIdx = resolveActiveTargetBodyIndex(active.ctx.bodies, active.ctx.selection);
-  if (targetBodyIdx === null) return null;
-  const body = active.ctx.bodies[targetBodyIdx];
-  const sharpEdges = collectSharpBodyEdges(body, targetBodyIdx);
-  if (sharpEdges.length === 0) return null;
+  const body = targetBodyIdx !== null ? active.ctx.bodies[targetBodyIdx] : undefined;
+  const sharpEdges = targetBodyIdx !== null && body ? collectSharpBodyEdges(body, targetBodyIdx) : [];
+  if (sharpEdges.length === 0 && !onToggleTangentPropagation) return null;
   const pickedSet = new Set(
-    active.ctx.selection.edges.filter(e => e.body === targetBodyIdx).map(e => e.edge),
+    targetBodyIdx !== null
+      ? active.ctx.selection.edges.filter(e => e.body === targetBodyIdx).map(e => e.edge)
+      : [],
   );
   const totalNativeNames = new Set(
-    sharpEdges.flatMap(e => body.mesh.edges[e.edge]?.names ?? []),
+    body ? sharpEdges.flatMap(e => body.mesh?.edges[e.edge]?.names ?? []) : [],
   );
   const totalSharpCount = totalNativeNames.size > 0 ? totalNativeNames.size : sharpEdges.length;
   const pickedNativeNamesFromSet = new Set(
-    sharpEdges
-      .filter(e => pickedSet.has(e.edge))
-      .flatMap(e => body.mesh.edges[e.edge]?.names ?? []),
+    body
+      ? sharpEdges
+          .filter(e => pickedSet.has(e.edge))
+          .flatMap(e => body.mesh?.edges[e.edge]?.names ?? [])
+      : [],
   );
   const pickedSharpCount = pickedEdgeNames && pickedEdgeNames.length > 0
     ? Math.min(pickedEdgeNames.length, totalSharpCount)
     : pickedSet.size > 0
       ? (pickedNativeNamesFromSet.size > 0 ? pickedNativeNamesFromSet.size : sharpEdges.filter(e => pickedSet.has(e.edge)).length)
       : 0;
-  const allSelected = pickedSet.size > 0
+  const allSelected = sharpEdges.length > 0 && (pickedSet.size > 0
     ? sharpEdges.every(e => pickedSet.has(e.edge))
-    : (pickedEdgeNames?.length ?? 0) >= totalSharpCount;
+    : (pickedEdgeNames?.length ?? 0) >= totalSharpCount);
   const countLabel = t('hud.allEdgesCount').replace('{count}', String(totalSharpCount));
 
   return (
-    <div className="hud-steps" role="group" aria-label={t('hud.allEdgesAction')}>
-      <div className="flex items-center justify-between gap-2">
-        {allSelected ? (
-          <span
-            data-hud-all-edges-badge="true"
-            className="inline-flex items-center rounded border border-primary/50 bg-primary/15 px-2 py-0.5 text-[12px] font-medium text-[var(--studio-accent-text)]"
-          >
-            {countLabel}
-          </span>
-        ) : (
-          <span className="text-[12px] text-muted-foreground">
-            {t('hud.pickedEdgesHint')
-              .replace('{picked}', String(pickedSharpCount))
-              .replace('{total}', String(totalSharpCount))}
-          </span>
-        )}
-        {!allSelected && onSelectAllBodyEdges && (
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            className="h-7 px-2 text-[12px]"
-            data-hud-select-all-edges="true"
-            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-            onClick={() => onSelectAllBodyEdges(active)}
-          >
-            {countLabel}
-          </Button>
-        )}
-      </div>
+    <div className="hud-steps flex flex-col gap-1.5" role="group" aria-label={t('hud.allEdgesAction')}>
+      {sharpEdges.length > 0 && (
+        <div className="flex items-center justify-between gap-2">
+          {allSelected ? (
+            <span
+              data-hud-all-edges-badge="true"
+              className="inline-flex items-center rounded border border-primary/50 bg-primary/15 px-2 py-0.5 text-[12px] font-medium text-[var(--studio-accent-text)]"
+            >
+              {countLabel}
+            </span>
+          ) : (
+            <span className="text-[12px] text-muted-foreground">
+              {t('hud.pickedEdgesHint')
+                .replace('{picked}', String(pickedSharpCount))
+                .replace('{total}', String(totalSharpCount))}
+            </span>
+          )}
+          {!allSelected && onSelectAllBodyEdges && (
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              className="h-7 px-2 text-[12px]"
+              data-hud-select-all-edges="true"
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+              onClick={() => onSelectAllBodyEdges(active)}
+            >
+              {countLabel}
+            </Button>
+          )}
+        </div>
+      )}
+      {onToggleTangentPropagation && (
+        <div
+          className="flex items-center justify-between gap-2"
+          title={t('hud.fillet.tangentPropagationHint')}
+          data-hud-tangent-propagation="true"
+          data-tangent-propagation-enabled={tangentEnabled ? 'true' : 'false'}
+        >
+          <span className="text-[12px] text-foreground">{t('hud.field.tangentPropagation')}</span>
+          <Switch
+            aria-label={t('hud.field.tangentPropagation')}
+            checked={tangentEnabled}
+            onCheckedChange={checked => onToggleTangentPropagation(active, checked)}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -218,7 +218,7 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
     );
   }
 
-  if (sel1?.kind === 'face' && sel1.face) {
+  if (sel1?.kind === 'face' && sel1.face && sel1.body?.mesh) {
     const headerTitle = edges
       ? t('inspector.selection.mixedHeader', {
           faces: faces === 1 ? t('inspector.selection.faceCountOne') : t('inspector.selection.faceCountMany', { count: faces }),
@@ -542,7 +542,7 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
     );
   }
 
-  if (sel1?.kind === 'edge' && sel1.edge) {
+  if (sel1?.kind === 'edge' && sel1.edge && sel1.body?.mesh) {
     const it = measureItem(sel1.body.mesh, { body: selection.edges[0].body, edge: selection.edges[0].edge });
     return (
       <InspectorSection className="mb-2" title={t('inspector.edge.title')}>

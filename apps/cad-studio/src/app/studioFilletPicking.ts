@@ -102,6 +102,11 @@ export function createStudioFilletPicking(options: StudioFilletPicking) {
       options.select(nextSelection);
       options.set(nextActive);
     },
+    toggleTangentPropagation(owner: Active, enabled: boolean) {
+      if (owner !== options.current() || !commandIsCurrent(owner)) return;
+      if (owner.fillet?.type !== 'edge' && owner.cmd.id !== 'chamfer') return;
+      options.set({ ...owner, tangentPropagation: enabled });
+    },
     locateFilletEdge(owner: Active, edge: Edge | null) {
       if (!edge) {
         options.setRequest(request => request?.owner.cmd === owner.cmd && request.owner.ctx === owner.ctx ? null : request);

@@ -3,7 +3,7 @@
 // explode changes; the meshes stay as placed and are made once per geometry change.
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Vec3 } from '@barocss/cad-model/engine';
-import { explodeOffsets } from '@barocss/cad-model/assembly';
+import { computeSafeExplodeOffsets } from './assemblyExplode';
 import type { FkResult } from '@barocss/cad-model/robot';
 import type { Motion } from '@barocss/cad-model/robot/fk';
 import { instanceMotions } from '@barocss/cad-model/robot';
@@ -54,7 +54,8 @@ const posedBoxes = (i: Placed, m: Motion): Placed => {
  */
 export function instancePoses(part: readonly BodyResult[], instances: readonly Placed[], fk: FkResult | null, explode: number): Map<string, Float64Array> {
   const motions = fk ? instanceMotions(instances.map(i => i.id), fk) : new Map<string, Motion>(), out = new Map<string, Float64Array>();
-  const offsets = explode ? explodeOffsets(part, motions.size ? instances.map(i => { const m = motions.get(i.id); return m ? posedBoxes(i, m) : i; }) : instances, explode) : null;
+  const posedInstances = motions.size ? instances.map(i => { const m = motions.get(i.id); return m ? posedBoxes(i, m) : i; }) : instances;
+  const offsets = explode ? computeSafeExplodeOffsets(part, posedInstances, explode) : null;
   for (const i of instances) {
     const m = motions.get(i.id), d = offsets?.get(i.id);
     if (m || d) out.set(i.id, poseMatrix(m, d));

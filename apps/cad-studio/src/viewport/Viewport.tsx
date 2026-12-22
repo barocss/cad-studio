@@ -10,6 +10,7 @@ import { hasActiveExpressionEditor, tryInsertDimensionReference, type StagedDime
 import type { SketchShape } from '@barocss/cad-model/sketch';
 import type { FilletEndpoints } from '../app/filletEndpoints';
 import type { FilletPickedEdgeHighlight } from '../app/filletPickedEdgeHighlight';
+import type { ExplodeTrailSegment } from './assemblyExplode';
 import type { TnpGhostReattachAction, TnpGhostViewportTarget } from '../app/tnpGhostOverlay';
 import { useViewportSketchFraming } from './useViewportSketchFraming';
 import { ContinuityLocation } from './ContinuityLocation';
@@ -200,6 +201,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   onDoubleClickConstructionPlane?(plane: ConstructionPlaneVisual): void;
   filletEndpoints?: FilletEndpoints | null;
   filletPickedEdgeHighlight?: FilletPickedEdgeHighlight | null;
+  filletBottleneckHighlight?: readonly [Vec3, Vec3][] | null;
+  explodeTrails?: readonly ExplodeTrailSegment[] | null;
   continuityLocation?: EdgeCurvatureMeasurement | null;
   errorDiagnostic?: ResolvedFeatureDiagnostic | null;
   errorDiagnosticActions?: ErrorDiagnosticActions;
@@ -710,7 +713,12 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       if (selectedBandRail.current) { selectedBandRail.current = null; requestRef.current(); }
       return false;
     }
-    selectedBandRail.current = { hit, mesh: p.bodies[hit.body].mesh, selection: p.selection };
+    const mesh = p.bodies[hit.body]?.mesh;
+    if (!mesh) {
+      if (selectedBandRail.current) { selectedBandRail.current = null; requestRef.current(); }
+      return false;
+    }
+    selectedBandRail.current = { hit, mesh, selection: p.selection };
     requestRef.current();
     return true;
   };
@@ -743,10 +751,10 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   const syncDisplayedBodies = (r: ViewRenderer, p = propsRef.current) => {
     const source = p.bodies, view = canvas.current, cam = camera.current;
     let tier = -1, index = -1, packet: CylinderDisplayTier | BoundedDisplayMesh | undefined;
-    const loft = source.length === 1 ? source[0].mesh.loftDetail : undefined;
-    const refined = source.length === 1 ? (loft && 'error' in loft ? loft : source[0].mesh.arcSweepDetail) : undefined;
-    const exterior = source.length === 1 && !refined && !!source[0].mesh.arcSweepExteriorDetail;
-    const cylinder = source.length === 1 ? source[0].mesh.cylinderDetail : undefined;
+    const loft = source.length === 1 ? source[0]?.mesh?.loftDetail : undefined;
+    const refined = source.length === 1 ? (loft && 'error' in loft ? loft : source[0]?.mesh?.arcSweepDetail) : undefined;
+    const exterior = source.length === 1 && !refined && !!source[0]?.mesh?.arcSweepExteriorDetail;
+    const cylinder = source.length === 1 ? source[0]?.mesh?.cylinderDetail : undefined;
     const ordinarySurfaceView = !p.render && !p.analysis && !p.scalarMaps?.length && !p.mould && !p.proposal && !p.sketch && !p.cage && !p.tool
       && !p.clip && !p.ghost.size && !p.instances?.length && !p.offsets?.size && !p.transforms?.size && !p.printActive && !p.camActive;
     const showSmoothTurns = ordinarySurfaceView && source.some(({ mesh }) => mesh.loftDetail && 'kind' in mesh.loftDetail);
@@ -1818,6 +1826,40 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           </g> : null;
         })}
       </g>);
+    }
+    if (props.filletBottleneckHighlight && props.filletBottleneckHighlight.length > 0 && !props.modelUnavailable) {
+      const segments = props.filletBottleneckHighlight;
+      items.push(
+        <g key="fillet-bottleneck-edges" data-fillet-bottleneck-edge="true" aria-label="Bottleneck fillet edge" pointerEvents="none">
+          {segments.map(([a, b], index) => {
+            const segment = projectOverlaySegment(cam, a, b, w, h);
+            return segment ? (
+              <g key={index}>
+                <line x1={segment[0][0]} y1={segment[0][1]} x2={segment[1][0]} y2={segment[1][1]} stroke="#191919" strokeWidth={7} strokeLinecap="round" />
+                <line x1={segment[0][0]} y1={segment[0][1]} x2={segment[1][0]} y2={segment[1][1]} stroke="#ef4444" strokeWidth={4} strokeLinecap="round" />
+                <line x1={segment[0][0]} y1={segment[0][1]} x2={segment[1][0]} y2={segment[1][1]} stroke="#f59e0b" strokeWidth={1.75} strokeDasharray="5 4" strokeLinecap="round" />
+              </g>
+            ) : null;
+          })}
+        </g>,
+      );
+    }
+    if (props.explodeTrails && props.explodeTrails.length > 0 && !props.modelUnavailable) {
+      items.push(
+        <g key="assembly-explode-trails" data-explode-trail="true" aria-label="Assembly explode guide lines" pointerEvents="none">
+          {props.explodeTrails.map((trail, index) => {
+            const segment = projectOverlaySegment(cam, trail.from, trail.to, w, h);
+            return segment ? (
+              <g key={`${trail.instanceId}-${index}`} data-explode-trail-id={trail.instanceId}>
+                <line x1={segment[0][0]} y1={segment[0][1]} x2={segment[1][0]} y2={segment[1][1]} stroke="#0f172a" strokeOpacity={0.45} strokeWidth={2.75} strokeDasharray="6 4" strokeLinecap="round" />
+                <line x1={segment[0][0]} y1={segment[0][1]} x2={segment[1][0]} y2={segment[1][1]} stroke="#38bdf8" strokeOpacity={0.92} strokeWidth={1.6} strokeDasharray="6 4" strokeLinecap="round" />
+                <circle cx={segment[0][0]} cy={segment[0][1]} r={2.5} fill="#94a3b8" stroke="#0f172a" strokeWidth={0.8} />
+                <circle cx={segment[1][0]} cy={segment[1][1]} r={3} fill="#38bdf8" stroke="#0f172a" strokeWidth={0.8} />
+              </g>
+            ) : null;
+          })}
+        </g>,
+      );
     }
     if (props.continuityLocation && !props.modelUnavailable)
       items.push(<ContinuityLocation key="continuity-location" curve={props.continuityLocation} project={point => projectOverlaySegment(cam, point, point, w, h)?.[0] ?? null} />);

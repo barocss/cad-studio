@@ -266,6 +266,7 @@ import { editInPlaceActions } from '../editInPlaceActions';
 import { parseEmbedUrl } from '../embedMode';
 import { filletLaunchAvailability, filletType } from '../filletFamily';
 import { readFilletPickedEdgeHighlight } from '../filletPickedEdgeHighlight';
+import { diagnoseFilletBottleneck } from '../filletTangentAndBottleneck';
 import type { PlacedMeasureSource } from '../measureTargets';
 import { moveRenderAppearance } from '../moveRenderAppearance';
 import { loadRecoveryBlobs } from '@barocss/cad-model/doc';
@@ -2252,7 +2253,7 @@ export function useStudioSessionController() {
     worker: { engine, nextRevision: () => revision.current++ },
   });
   const sectionBoxRef = useRef<{ min: Vec3; max: Vec3 }>(null!);
-  const { changeFillet, pickFillet, removeFilletEdge, selectAllBodyEdges, locateFilletEdge } = createStudioFilletPicking({
+  const { changeFillet, pickFillet, removeFilletEdge, selectAllBodyEdges, toggleTangentPropagation, locateFilletEdge } = createStudioFilletPicking({
     doc, evaluated, context: ctx, sourceIsCurrent: () => docNow.current === doc && evaluatedRef.current === evaluated,
     ownsEvaluatedSource, shownBodies: () => viewBodiesRef.current, current: activeStore.get,
     retire: commandPreview.retire, clearApply: commandApply.clearApply, set: setActive,
@@ -3449,6 +3450,15 @@ export function useStudioSessionController() {
       && (shownBodies === drawnBodies || shownBodies === previewBodies)
       && !!filletPickedEdgeRequest && !!bodies[filletPickedEdgeRequest.edge.body] && !lookOf(doc, bodies[filletPickedEdgeRequest.edge.body]).hidden,
   });
+  const filletBottleneckHighlight = useMemo(() => {
+    if (!active || active.preview !== 'error' || !active.ctx.selection.edges.length) return null;
+    if (active.fillet?.type !== 'edge' && active.cmd.id !== 'chamfer') return null;
+    const fieldKey = active.cmd.id === 'chamfer' ? 'distance' : 'radius';
+    const requested = Number(active.values[fieldKey]);
+    if (!Number.isFinite(requested) || requested <= 0) return null;
+    const diag = diagnoseFilletBottleneck(active.ctx.bodies, active.ctx.selection.edges, requested);
+    return diag && diag.segments.length > 0 ? diag.segments : null;
+  }, [active]);
   const liveMeasurement = useLiveMeasurement({
     doc, bodies, targets: measure, current: fresh && !busy,
     placed: {
@@ -5806,6 +5816,16 @@ export function useStudioSessionController() {
     const prevRedo = redoStackNowRef.current;
     const incoming = incomingMetaReader();
     undoFor.current = null;
+    // Issue #1187: Atomically clear stale tab-scoped selection, active command, measure, and BOM state
+    // before replacing the document so no component indexes stale body ordinals into the incoming tab's bodies.
+    setSelection(emptySel);
+    setDirectSel([]);
+    setInstanceSel([]);
+    setPick(null);
+    setMeasure(null);
+    setActive(null);
+    setBomOpen(false);
+    hoverBodyStore?.set(null);
     project.restoreDocument(incoming.projectBinding);
     if (!replaceDoc(transition.nextDoc, 'in-place')) {
       project.restoreDocument(prevBinding);
@@ -6098,8 +6118,8 @@ export function useStudioSessionController() {
     start, startTool, cancel, apply, uploadFont, applyHoleOptions, loadHoleFastenerSizes, applyBoxPreset, changeHudValue, patchHudValues, dragHudSlider, setHudExpressionDraft, applyHud,
     smartEdgeMode, setSmartEdgeMode, smartFaceMode, setSmartFaceMode, smartDirectSpecs,
     selectedSketchEdgeCount, extrudePickedSketchEdges,
-    changeFillet, removeFilletEdge, selectAllBodyEdges, locateFilletEdge, filletEndpointLocations, displayedFilletEndpoints,
-    filletPickedEdgeHighlight, replacementEndpointLocations, historyEndpointLocations, publishFilletStations,
+    changeFillet, removeFilletEdge, selectAllBodyEdges, toggleTangentPropagation, locateFilletEdge, filletEndpointLocations, displayedFilletEndpoints,
+    filletPickedEdgeHighlight, filletBottleneckHighlight, replacementEndpointLocations, historyEndpointLocations, publishFilletStations,
     toolDragStart, toolDragEnd, onSpot, placeOnFace,
     sketchSession, referenceCanvases, constraintInspection, usesNativeCrossings, crossingBodies, placedSketchSnaps, sketchGhost,
     editNode, setEditNode, openFeatureEditor, nodeEditorDraft, reportNodeEditorDraft, openFromHistory, closeHistoryEditor,

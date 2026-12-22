@@ -43,7 +43,8 @@ export function useLiveMeasurement({ doc, bodies, targets, current, placed }: Li
     if (target.occurrence && (!occurrence || !sameMeasureOccurrence(target.occurrence, occurrence.inst) || occurrence.hidden.has(target.body))) return null;
     const source = occurrence ? occurrence.bodies : bodies;
     const pick = readMeasureTarget(target, doc, source);
-    return pick ? { pick, mesh: source[pick.body].mesh, instance: target.occurrence?.id } : null;
+    const mesh = pick ? source[pick.body]?.mesh : undefined;
+    return pick && mesh ? { pick, mesh, instance: target.occurrence?.id } : null;
   }), [targets, current, doc, bodies, placedSources]);
 
   const picks = items?.flatMap(item => item && !item.instance ? [item.pick] : []);

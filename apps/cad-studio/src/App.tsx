@@ -149,7 +149,7 @@ function StudioShell() {
     robotMotion, chatAndHealth, featureDiagnostic, aiRuntime, inspection, modelWheelZoom, navigationPreferences, mouseGesturePreferences, spacePanActive, spacePanProps, setOrtho, setToast,
     selectSketchTool, toggleSketchConstruction, lastRepeatableTarget, invokeGestureCommand, gestureSlotAvailability,
     sectionLiveView, viewDisplay, setViewBackend, modelSelection,
-    directCurvature, edgeInspection, displayedFilletEndpoints, filletPickedEdgeHighlight,
+    directCurvature, edgeInspection, displayedFilletEndpoints, filletPickedEdgeHighlight, filletBottleneckHighlight,
     constraintInspection, regions, threads, profiles,
     modelDims, editingModelDim, openModelDim, commitModelDim, cancelModelDim, effectiveParameters, shownDoc,
     cageInputActive, cageEd,
@@ -1116,6 +1116,7 @@ function StudioShell() {
       meshDefectMarkers={meshDefectMarkers}
       filletEndpoints={displayedFilletEndpoints}
       filletPickedEdgeHighlight={filletPickedEdgeHighlight}
+      filletBottleneckHighlight={filletBottleneckHighlight}
       constraintInspection={constraintInspection}
       regions={regions}
       threads={threads}
@@ -1535,6 +1536,7 @@ function StudioShell() {
         onFilletType={changeFillet}
         onRemoveFilletEdge={removeFilletEdge}
         onSelectAllBodyEdges={selectAllBodyEdges}
+        onToggleTangentPropagation={c.toggleTangentPropagation}
         onLocateFilletEdge={locateFilletEdge}
         onRadiusMode={mode => { const a = activeStore.get(); if (a?.fillet) changeFillet(a.fillet.type, mode); }}
         onFramePreview={owner => { if (activeStore.get() === owner && owner.preview === 'ok') viewport.current?.fit(); }}
