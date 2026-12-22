@@ -8,6 +8,7 @@ import {
   type CollabPeerPresence,
   type CollabReviewPin,
 } from '../collab/liveCollabClient';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 const PEER_COLORS = ['#38bdf8', '#4ade80', '#f59e0b', '#c084fc', '#fb7185'] as const;
 const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
@@ -25,6 +26,7 @@ export function LiveCollabRoomSection({
   doc,
   onApplyDoc,
 }: LiveCollabRoomSectionProps) {
+  const t = useStudioT();
   const [userName, setUserName] = useState('Alice');
   const [joined, setJoined] = useState(false);
   const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected'>('disconnected');
@@ -112,10 +114,10 @@ export function LiveCollabRoomSection({
     <div
       className="mt-1.5 space-y-1.5 rounded-md border border-[var(--line)] bg-[var(--panel-2)]/40 p-1.5 text-[11px]"
       data-live-collab-section="true"
-      aria-label="Live multiplayer collaboration"
+      aria-label={t('collab.liveSectionAria')}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-        <span className="font-medium uppercase tracking-wide text-[10px] text-muted-foreground">Live CRDT Room</span>
+        <span className="font-medium uppercase tracking-wide text-[10px] text-muted-foreground">{t('collab.liveRoomTitle')}</span>
         <span
           className="font-mono"
           data-live-collab-status={status}
@@ -128,21 +130,25 @@ export function LiveCollabRoomSection({
             color: status === 'connected' ? '#4ade80' : '#94a3b8',
           }}
         >
-          {status === 'connected' ? `${peers.length} online` : status}
+          {status === 'connected'
+            ? t('collab.onlineCount', { count: peers.length })
+            : status === 'connecting'
+              ? t('collab.status.connecting')
+              : t('collab.status.disconnected')}
         </span>
       </div>
 
       {!joined ? (
         <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
           <TextInput
-            aria-label="Collaborator display name"
-            placeholder="Your name"
+            aria-label={t('collab.displayNameAria')}
+            placeholder={t('collab.displayNamePlaceholder')}
             value={userName}
             onChange={e => setUserName(e.target.value)}
             onKeyDown={stop}
           />
           <Button type="button" size="xs" variant="default" data-live-collab-join="true" onClick={joinRoom}>
-            Join live
+            {t('collab.joinLive')}
           </Button>
         </div>
       ) : (
@@ -170,7 +176,7 @@ export function LiveCollabRoomSection({
               ))}
             </div>
             <Button type="button" size="xs" variant="ghost" onClick={leaveRoom}>
-              Leave
+              {t('collab.leave')}
             </Button>
           </div>
 
@@ -189,21 +195,21 @@ export function LiveCollabRoomSection({
             }}
           >
             <TextInput
-              aria-label="CRDT parameter name"
+              aria-label={t('collab.paramNameAria')}
               value={paramName}
               onChange={e => setParamName(e.target.value)}
               onKeyDown={stop}
               style={{ width: 54 }}
             />
             <TextInput
-              aria-label="CRDT parameter value"
+              aria-label={t('collab.paramValueAria')}
               value={paramValue}
               onChange={e => setParamValue(e.target.value)}
               onKeyDown={stop}
               style={{ width: 58 }}
             />
             <Button type="submit" size="xs" variant="secondary" data-live-collab-send-op="true">
-              Sync Param
+              {t('collab.syncParam')}
             </Button>
           </form>
 
@@ -237,21 +243,21 @@ export function LiveCollabRoomSection({
           >
             <div style={{ display: 'flex', gap: 4 }}>
               <TextInput
-                aria-label="Review pin face key"
+                aria-label={t('collab.pinFaceAria')}
                 value={pinFace}
                 onChange={e => setPinFace(e.target.value)}
                 onKeyDown={stop}
                 style={{ width: 72 }}
               />
               <TextInput
-                aria-label="3D review pin comment"
-                placeholder="Drop 3D review pin…"
+                aria-label={t('collab.pinCommentAria')}
+                placeholder={t('collab.pinCommentPlaceholder')}
                 value={pinText}
                 onChange={e => setPinText(e.target.value)}
                 onKeyDown={stop}
               />
               <Button type="submit" size="xs" variant="outline" data-live-collab-add-pin="true">
-                Pin
+                {t('collab.pinBtn')}
               </Button>
             </div>
           </form>
@@ -274,7 +280,7 @@ export function LiveCollabRoomSection({
                       @{pin.author} · {pin.faceKey}
                     </span>
                     {pin.resolved ? (
-                      <span className="font-mono" style={{ color: '#4ade80' }}>Resolved</span>
+                      <span className="font-mono" style={{ color: '#4ade80' }}>{t('collab.resolved')}</span>
                     ) : (
                       <Button
                         type="button"
@@ -283,7 +289,7 @@ export function LiveCollabRoomSection({
                         data-resolve-pin={pin.id}
                         onClick={() => { void clientRef.current?.resolvePin(pin.id); }}
                       >
-                        Resolve
+                        {t('collab.resolve')}
                       </Button>
                     )}
                   </div>

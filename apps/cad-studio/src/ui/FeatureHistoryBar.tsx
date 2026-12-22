@@ -535,13 +535,13 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
             <Icon name="last_page" small />
           </ToolIconButton>
         </div>
-        <button className="history-labels" aria-label="Show history step names" aria-pressed={historyLabels} title={historyLabels ? 'Hide step names' : 'Show step names'} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); }} onClick={() => setHistoryLabels(shown => !shown)}><Icon name="short_text" small /></button>
+        <button className="history-labels" aria-label={t('historyBar.showStepNamesAria')} aria-pressed={historyLabels} title={historyLabels ? t('historyBar.hideStepNames') : t('historyBar.showStepNames')} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); }} onClick={() => setHistoryLabels(shown => !shown)}><Icon name="short_text" small /></button>
         <button
           type="button"
           className={'history-groups-btn' + (groupPanelOpen ? ' active' : '')}
-          aria-label="History display groups"
+          aria-label={t('historyBar.groupsAria')}
           aria-expanded={groupPanelOpen}
-          title="Organize history into named display groups (session-only, does not alter geometry or Undo)"
+          title={t('historyBar.groupsTitle')}
           onClick={() => setGroupPanelOpen(o => !o)}
         >
           <span>{t('historyBar.groups')}{projected.activeGroupCount > 0 ? ` (${projected.activeGroupCount})` : ''}</span>
@@ -550,28 +550,28 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
           <button
             type="button"
             className="history-jump-issue-btn"
-            aria-label={`Jump to ${projected.issueTargets[0].label} (${projected.issueTargets[0].reason})`}
-            title={`Jump to ${projected.issueTargets[0].label} (${projected.issueTargets[0].reason})`}
+            aria-label={t('historyBar.jumpToIssue', { label: projected.issueTargets[0].label, reason: projected.issueTargets[0].reason })}
+            title={t('historyBar.jumpToIssue', { label: projected.issueTargets[0].label, reason: projected.issueTargets[0].reason })}
             onClick={() => jumpToFeature(projected.issueTargets[0].index)}
           >
             {`⚠ ${projected.issueTargets.length}`}
           </button>
         )}
         {chipElements}
-        {(displayedHidden > 0 || historyRows) && <button className="hs-more" aria-label={historyRows ? 'Fewer history steps' : `${displayedHidden} more history steps`} aria-expanded={historyRows}
-          title={historyRows ? 'Show fewer steps' : 'Show every step'} onClick={() => setHistoryRows(o => !o)}>{historyRows ? 'Less' : '+' + displayedHidden}</button>}
+        {(displayedHidden > 0 || historyRows) && <button className="hs-more" aria-label={historyRows ? t('historyBar.fewerSteps') : t('historyBar.moreSteps', { count: displayedHidden })} aria-expanded={historyRows}
+          title={historyRows ? t('historyBar.showFewerSteps') : t('historyBar.showEveryStep')} onClick={() => setHistoryRows(o => !o)}>{historyRows ? t('historyBar.less') : '+' + displayedHidden}</button>}
         {!inlineMarkerRendered && markerButton}
         {marker !== null && (
-          <div className="history-rollback-banner" role="status" aria-label="History rollback status">
-            <span>Rolled back to step {markerAt} / {totalNodes}</span>
+          <div className="history-rollback-banner" role="status" aria-label={t('historyBar.rollbackStatusAria')}>
+            <span>{t('historyBar.rolledBackTo', { current: markerAt, total: totalNodes })}</span>
             {setKeepLater && (
-              <label className="history-keep-later-toggle" title="Keep and replay later features when adding a feature while rolled back">
+              <label className="history-keep-later-toggle" title={t('historyBar.keepLaterTitle')}>
                 <input
                   type="checkbox"
                   checked={keepLater}
                   onChange={e => setKeepLater(e.target.checked)}
                 />
-                <span>Keep later</span>
+                <span>{t('historyBar.keepLater')}</span>
               </label>
             )}
             <button
@@ -581,7 +581,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
               title={t('a11y.history.restoreEnd')}
               onClick={() => setMarker(null)}
             >
-              Restore End
+              {t('historyBar.restoreEnd')}
             </button>
           </div>
         )}

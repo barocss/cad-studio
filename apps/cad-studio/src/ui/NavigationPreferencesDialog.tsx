@@ -577,12 +577,26 @@ export function NavigationPreferencesDialog({
     else setActiveTab('navigation');
   }, [open, initialTab, mouseGestures, keymap]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   const showGestures = Boolean(mouseGestures) && activeTab === 'gestures';
   const showKeymap = Boolean(keymap) && activeTab === 'keymap';
 
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }}>
       <DialogContent
+        role="dialog"
+        aria-modal="true"
         className="card help nav-prefs-dialog"
         aria-label={t('navPrefs.title')}
         overlayClassName="help-scrim bg-black/35"

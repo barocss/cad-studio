@@ -174,7 +174,7 @@ export function ShortcutHelp({
   return (
     // (G12f: shadcn's Dialog — its overlay, focus kept inside, a click outside closing it.)
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="card help" overlayClassName="help-scrim bg-black/35" aria-label={drawingTools ? t('help.drawingTitle') : t('help.title')} aria-describedby={undefined}
+      <DialogContent role="dialog" aria-modal="true" className="card help" overlayClassName="help-scrim bg-black/35" aria-label={drawingTools ? t('help.drawingTitle') : t('help.title')} aria-describedby={undefined}
         onCloseAutoFocus={event => {
           if (!returnFocus?.isConnected) return;
           event.preventDefault();

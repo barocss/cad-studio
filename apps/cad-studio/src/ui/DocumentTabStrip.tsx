@@ -36,6 +36,39 @@ const ADD_TAB_KINDS: readonly { kind: DocumentTabKind; key: 'tabs.part' | 'tabs.
   { kind: 'bom', key: 'tabs.bom' },
 ];
 
+export function formatDocumentTabTitle(tab: DocumentTab, locale: StudioLocale): string {
+  const partMatch = /^Part Studio\s+(\d+)$/.exec(tab.title);
+  const asmMatch = /^Assembly\s+(\d+)$/.exec(tab.title);
+  const dwgMatch = /^Drawing\s+(\d+)$/.exec(tab.title);
+  if (partMatch) return t(locale, 'tabs.default.partStudio', { n: partMatch[1]! });
+  if (asmMatch) return t(locale, 'tabs.default.assembly', { n: asmMatch[1]! });
+  if (dwgMatch) return t(locale, 'tabs.default.drawing', { n: dwgMatch[1]! });
+  if (tab.title === 'Variables & BOM') return t(locale, 'tabs.default.variablesBom');
+  return tab.title;
+}
+
+function computeMenuPosition(
+  trigger: HTMLElement | null,
+  menuWidth: number,
+  alignRight = false,
+): { left: number; top?: number; bottom?: number; maxHeight: number } | null {
+  if (!trigger || typeof window === 'undefined') return null;
+  const rect = trigger.getBoundingClientRect();
+  const margin = 8;
+  const rawLeft = alignRight ? rect.right - menuWidth : rect.left;
+  const left = Math.max(margin, Math.min(rawLeft, window.innerWidth - menuWidth - margin));
+  const openDownward = rect.top < 140;
+  if (openDownward) {
+    const top = Math.round(rect.bottom + 4);
+    const maxHeight = Math.max(120, Math.min(320, window.innerHeight - top - margin));
+    return { left, top, maxHeight };
+  }
+  const spaceAbove = Math.max(0, rect.top - margin);
+  const bottom = Math.max(margin, window.innerHeight - rect.top + 4);
+  const maxHeight = Math.max(120, Math.min(320, spaceAbove - 4));
+  return { left, bottom, maxHeight };
+}
+
 export function DocumentTabStrip({
   state,
   locale,
@@ -51,9 +84,42 @@ export function DocumentTabStrip({
   const [addMenuPos, setAddMenuPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
   const addButtonRef = useRef<HTMLButtonElement | null>(null);
   const addMenuRef = useRef<HTMLDivElement | null>(null);
+  const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
+  const [overflowMenuPos, setOverflowMenuPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
+  const overflowButtonRef = useRef<HTMLButtonElement | null>(null);
+  const overflowMenuRef = useRef<HTMLDivElement | null>(null);
+  const [overflowStats, setOverflowStats] = useState<{ hasOverflow: boolean; hiddenCount: number }>({
+    hasOverflow: false,
+    hiddenCount: 0,
+  });
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const tabScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const measureTabOverflow = useCallback(() => {
+    const container = tabScrollRef.current;
+    if (!container) return;
+    const { scrollWidth, clientWidth, scrollLeft } = container;
+    const hasOverflow = scrollWidth > clientWidth + 2;
+    if (!hasOverflow) {
+      setOverflowStats(prev => (prev.hasOverflow || prev.hiddenCount !== 0 ? { hasOverflow: false, hiddenCount: 0 } : prev));
+      return;
+    }
+    let hiddenCount = 0;
+    const buttons = container.querySelectorAll<HTMLElement>('[data-doc-tab-id]');
+    for (const btn of buttons) {
+      const left = btn.offsetLeft;
+      const right = left + btn.offsetWidth;
+      if (left < scrollLeft - 2 || right > scrollLeft + clientWidth + 2) {
+        hiddenCount += 1;
+      }
+    }
+    setOverflowStats(prev =>
+      prev.hasOverflow === true && prev.hiddenCount === hiddenCount
+        ? prev
+        : { hasOverflow: true, hiddenCount },
+    );
+  }, []);
 
   useEffect(() => {
     const container = tabScrollRef.current;
@@ -62,26 +128,34 @@ export function DocumentTabStrip({
     if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
       activeBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
-  }, [state.activeTabId, state.tabs.length]);
+    measureTabOverflow();
+  }, [state.activeTabId, state.tabs.length, measureTabOverflow]);
+
+  useLayoutEffect(() => {
+    measureTabOverflow();
+    const container = tabScrollRef.current;
+    if (!container) return;
+    const onScroll = () => measureTabOverflow();
+    container.addEventListener('scroll', onScroll, { passive: true });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => measureTabOverflow());
+      observer.observe(container);
+    }
+    window.addEventListener('resize', measureTabOverflow);
+    return () => {
+      container.removeEventListener('scroll', onScroll);
+      observer?.disconnect();
+      window.removeEventListener('resize', measureTabOverflow);
+    };
+  }, [measureTabOverflow, state.tabs.length]);
 
   const updateAddMenuPosition = useCallback(() => {
-    const trigger = addButtonRef.current;
-    if (!trigger || typeof window === 'undefined') return;
-    const rect = trigger.getBoundingClientRect();
-    const margin = 8;
-    const menuWidth = 176;
-    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - menuWidth - margin));
-    const openDownward = rect.top < 140;
-    if (openDownward) {
-      const top = Math.round(rect.bottom + 4);
-      const maxHeight = Math.max(120, Math.min(280, window.innerHeight - top - margin));
-      setAddMenuPos({ left, top, maxHeight });
-    } else {
-      const spaceAbove = Math.max(0, rect.top - margin);
-      const bottom = Math.max(margin, window.innerHeight - rect.top + 4);
-      const maxHeight = Math.max(120, Math.min(280, spaceAbove - 4));
-      setAddMenuPos({ left, bottom, maxHeight });
-    }
+    setAddMenuPos(computeMenuPosition(addButtonRef.current, 176, false));
+  }, []);
+
+  const updateOverflowMenuPosition = useCallback(() => {
+    setOverflowMenuPos(computeMenuPosition(overflowButtonRef.current, 224, true));
   }, []);
 
   useLayoutEffect(() => {
@@ -91,6 +165,14 @@ export function DocumentTabStrip({
     }
     updateAddMenuPosition();
   }, [addMenuOpen, updateAddMenuPosition]);
+
+  useLayoutEffect(() => {
+    if (!overflowMenuOpen) {
+      setOverflowMenuPos(null);
+      return;
+    }
+    updateOverflowMenuPosition();
+  }, [overflowMenuOpen, updateOverflowMenuPosition]);
 
   useEffect(() => {
     if (!addMenuOpen) return;
@@ -118,6 +200,33 @@ export function DocumentTabStrip({
       window.removeEventListener('resize', onResize);
     };
   }, [addMenuOpen, updateAddMenuPosition]);
+
+  useEffect(() => {
+    if (!overflowMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && (overflowMenuRef.current?.contains(target) || overflowButtonRef.current?.contains(target))) {
+        return;
+      }
+      setOverflowMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setOverflowMenuOpen(false);
+        overflowButtonRef.current?.focus();
+      }
+    };
+    const onResize = () => updateOverflowMenuPosition();
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [overflowMenuOpen, updateOverflowMenuPosition]);
 
   const activeIndex = state.tabs.findIndex((tab) => tab.id === state.activeTabId);
   const activeTab = activeIndex >= 0 ? state.tabs[activeIndex] : state.tabs[0];
@@ -192,7 +301,7 @@ export function DocumentTabStrip({
         )}
       </div>
 
-      <div ref={tabScrollRef} className="flex flex-1 min-w-0 items-center gap-0.5 overflow-x-auto">
+      <div ref={tabScrollRef} className="flex flex-1 min-w-0 h-full items-center gap-0.5 overflow-x-auto overflow-y-hidden">
         {state.tabs.map((tab) => {
           const isActive = tab.id === state.activeTabId;
           if (editingTabId === tab.id) {
@@ -219,18 +328,7 @@ export function DocumentTabStrip({
             );
           }
 
-          const partMatch = /^Part Studio\s+(\d+)$/.exec(tab.title);
-          const asmMatch = /^Assembly\s+(\d+)$/.exec(tab.title);
-          const dwgMatch = /^Drawing\s+(\d+)$/.exec(tab.title);
-          const displayTitle = partMatch
-            ? t(locale, 'tabs.default.partStudio', { n: partMatch[1]! })
-            : asmMatch
-              ? t(locale, 'tabs.default.assembly', { n: asmMatch[1]! })
-              : dwgMatch
-                ? t(locale, 'tabs.default.drawing', { n: dwgMatch[1]! })
-                : tab.title === 'Variables & BOM'
-                  ? t(locale, 'tabs.default.variablesBom')
-                  : tab.title;
+          const displayTitle = formatDocumentTabTitle(tab, locale);
 
           return (
             <Button
@@ -239,7 +337,7 @@ export function DocumentTabStrip({
               data-doc-tab-id={tab.id}
               variant={isActive ? 'secondary' : 'ghost'}
               size="xs"
-              className="h-6 gap-1 px-1.5 text-[11.5px] whitespace-nowrap shrink-0"
+              className="h-6 gap-1 px-1.5 text-[12px] whitespace-nowrap shrink-0"
               onClick={() => onSelectTab(tab)}
               onDoubleClick={() => beginRename(tab)}
             >
@@ -252,8 +350,78 @@ export function DocumentTabStrip({
         })}
       </div>
 
+      {overflowStats.hasOverflow && (
+        <div className="relative shrink-0" data-doc-tabs-overflow-wrap="true">
+          <Button
+            ref={overflowButtonRef}
+            type="button"
+            variant={overflowMenuOpen ? 'secondary' : 'ghost'}
+            size="xs"
+            data-testid="document-tab-overflow-btn"
+            data-doc-tabs-overflow="true"
+            className="h-6 gap-0.5 px-1.5 text-[12px] font-medium"
+            aria-label={
+              overflowStats.hiddenCount > 0
+                ? t(locale, 'tabs.overflowMoreAria', { count: state.tabs.length, hidden: overflowStats.hiddenCount })
+                : t(locale, 'tabs.allTabs', { count: state.tabs.length })
+            }
+            aria-haspopup="menu"
+            aria-expanded={overflowMenuOpen}
+            title={t(locale, 'tabs.allTabs', { count: state.tabs.length })}
+            onClick={() => setOverflowMenuOpen((open) => !open)}
+          >
+            <Icon name="expand_more" small className="h-3.5 w-3.5" />
+            {overflowStats.hiddenCount > 0 && (
+              <span className="text-[11px] font-semibold tabular-nums text-[var(--studio-accent-text)]">
+                +{overflowStats.hiddenCount}
+              </span>
+            )}
+          </Button>
+          {overflowMenuOpen && overflowMenuPos && typeof document !== 'undefined' && createPortal(
+            <div
+              ref={overflowMenuRef}
+              role="menu"
+              aria-label={t(locale, 'tabs.overflowMenuAria')}
+              data-testid="document-tab-overflow-menu"
+              className="fixed z-50 w-56 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-xl space-y-0.5"
+              style={{
+                left: `${overflowMenuPos.left}px`,
+                ...(overflowMenuPos.top !== undefined ? { top: `${overflowMenuPos.top}px` } : { bottom: `${overflowMenuPos.bottom ?? 8}px` }),
+                maxHeight: `${overflowMenuPos.maxHeight}px`,
+              }}
+            >
+              {state.tabs.map((tab) => {
+                const isActive = tab.id === state.activeTabId;
+                const displayTitle = formatDocumentTabTitle(tab, locale);
+                return (
+                  <Button
+                    key={tab.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={isActive}
+                    variant={isActive ? 'secondary' : 'ghost'}
+                    size="xs"
+                    className={`w-full justify-start gap-2 text-xs ${isActive ? 'border border-primary/50 bg-primary/15 font-semibold text-foreground' : ''}`}
+                    onClick={() => {
+                      onSelectTab(tab);
+                      setOverflowMenuOpen(false);
+                    }}
+                  >
+                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-primary/15 text-[10px] font-bold text-[var(--studio-accent-text)]">
+                      {TAB_KIND_BADGE[tab.kind]}
+                    </span>
+                    <span className="truncate">{displayTitle}</span>
+                  </Button>
+                );
+              })}
+            </div>,
+            document.body,
+          )}
+        </div>
+      )}
+
       {activeTab && (
-        <div className="flex shrink-0 items-center gap-0.5 border-l border-border/70 pl-1">
+        <div className="flex shrink-0 items-center gap-0.5 border-l border-border/70 pl-1" data-doc-tabs-actions="true">
           <Button
             type="button"
             variant="ghost"
@@ -301,7 +469,7 @@ export function DocumentTabStrip({
       )}
 
       {!topbarSlot && (
-        <div className="flex shrink-0 items-center border-l border-border/70 pl-1">
+        <div className="flex shrink-0 items-center border-l border-border/70 pl-1" data-doc-tabs-locale="true">
           <Button
             type="button"
             variant="outline"

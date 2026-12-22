@@ -7,6 +7,7 @@ import {
   type SpatialPinChatChip,
 } from '../app/spatialPins';
 import { Icon, Kbd } from './atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
@@ -67,6 +68,7 @@ export function SpatialPinPrompt({
   onSubmit,
   onClose,
 }: SpatialPinPromptProps) {
+  const t = useStudioT();
   const [text, setText] = useState(defaultText);
   const [includeViewport, setIncludeViewport] = useState(defaultIncludeViewport);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -117,8 +119,8 @@ export function SpatialPinPrompt({
               type="button"
               className={'spatial-pin-marker' + (activePin?.index === pin.index ? ' active' : '')}
               style={{ left: pin.anchor.x, top: pin.anchor.y }}
-              aria-label={`Spatial pin #${pin.index}: ${pin.label}`}
-              title={`#${pin.index} ${pin.label} — click to ask AI`}
+              aria-label={t('spatialPin.markerAria', { index: pin.index, label: pin.label })}
+              title={t('spatialPin.markerTitle', { index: pin.index, label: pin.label })}
               onClick={() => onSelectPin?.(pin)}
             >
               #{pin.index}
@@ -128,7 +130,7 @@ export function SpatialPinPrompt({
       )}
 
       {pins.length > 0 && (
-        <div className="card spatial-pin-strip" role="group" aria-label="Spatial pins">
+        <div className="card spatial-pin-strip" role="group" aria-label={t('spatialPin.stripAria')}>
           <span className="spatial-pin-strip-head">
             <Icon name="push_pin" small />
           </span>
@@ -140,7 +142,7 @@ export function SpatialPinPrompt({
               <button
                 type="button"
                 className="spatial-pin-chip-select"
-                aria-label={`Focus pin #${pin.index} (${pin.label})`}
+                aria-label={t('spatialPin.focusAria', { index: pin.index, label: pin.label })}
                 onClick={() => onSelectPin?.(pin)}
               >
                 <span className="spatial-pin-badge">#{pin.index}</span>
@@ -149,8 +151,8 @@ export function SpatialPinPrompt({
               <button
                 type="button"
                 className="spatial-pin-chip-remove"
-                aria-label={`Remove pin #${pin.index}`}
-                title={`Remove #${pin.index}`}
+                aria-label={t('spatialPin.removeAria', { index: pin.index })}
+                title={t('spatialPin.removeTitle', { index: pin.index })}
                 onClick={() => onRemovePin(pin.index)}
               >
                 <Icon name="close" small />
@@ -161,10 +163,10 @@ export function SpatialPinPrompt({
             <button
               type="button"
               className="ghost tiny spatial-pin-clear"
-              aria-label="Clear all spatial pins"
+              aria-label={t('spatialPin.clearAllAria')}
               onClick={onClearPins}
             >
-              Clear
+              {t('spatialPin.clear')}
             </button>
           )}
         </div>
@@ -175,13 +177,14 @@ export function SpatialPinPrompt({
           className={'card spatial-pin-prompt' + (anchor ? ' anchored' : '')}
           style={dialogStyle}
           role="dialog"
-          aria-label="Ask AI inline"
+          aria-modal="false"
+          aria-label={t('spatialPin.dialogAria')}
           onKeyDown={handleKeyDown}
         >
           <div className="spatial-pin-prompt-head">
             <span className="card-title">
               <Icon name="push_pin" small />
-              ASK AI
+              {t('spatialPin.title')}
             </span>
             {activePin && (
               <span className="spatial-pin-target mono">
@@ -193,17 +196,17 @@ export function SpatialPinPrompt({
               <Button
                 type="button"
                 variant="outline" size="xs"
-                aria-label="Pin current selection"
+                aria-label={t('spatialPin.pinSelectionAria')}
                 onClick={onPinSelection}
               >
-                + Pin selection
+                {t('spatialPin.pinSelection')}
               </Button>
             )}
             <ToolIconButton
               type="button"
               size="tiny"
-              aria-label="Dismiss inline AI prompt"
-              title="Dismiss (Esc)"
+              aria-label={t('spatialPin.dismissAria')}
+              title={t('spatialPin.dismissTitle')}
               onClick={onClose}
             >
               <Icon name="close" small />
@@ -215,7 +218,7 @@ export function SpatialPinPrompt({
               ref={inputRef}
               type="text"
               className="spatial-pin-input"
-              aria-label="Inline AI prompt"
+              aria-label={t('spatialPin.inputAria')}
               placeholder={placeholder}
               value={text}
               onChange={event => setText(event.target.value)}
@@ -233,9 +236,9 @@ export function SpatialPinPrompt({
               <button
                 type="button"
                 className={'tool small spatial-pin-snap' + (includeViewport ? ' on' : '')}
-                aria-label="Attach live viewport snapshot"
+                aria-label={t('spatialPin.snapAria')}
                 aria-pressed={includeViewport}
-                title={includeViewport ? 'Live viewport snapshot will be attached' : 'Attach a live viewport snapshot'}
+                title={includeViewport ? t('spatialPin.snapTitleOn') : t('spatialPin.snapTitleOff')}
                 onClick={() => setIncludeViewport(value => !value)}
               >
                 <Icon name="photo_camera" small />
@@ -247,10 +250,10 @@ export function SpatialPinPrompt({
                 variant="outline"
                 size="xs"
                 data-spatial-pin-attach-chat="true"
-                title="Attach pin(s) as structured chips in AI Copilot composer"
+                title={t('spatialPin.attachChatTitle')}
                 onClick={onAttachToChat}
               >
-                + Chat chip
+                {t('spatialPin.attachChat')}
               </Button>
             )}
             <Button
@@ -258,13 +261,13 @@ export function SpatialPinPrompt({
               variant="default" size="xs" className="primary"
               disabled={!text.trim()}
             >
-              Send
+              {t('spatialPin.send')}
             </Button>
           </form>
 
           <div className="spatial-pin-footer muted">
-            <span><Kbd>↵</Kbd> send to Chat{captureViewportAvailable && includeViewport ? ' with viewport snapshot' : ''}</span>
-            <span><Kbd>Esc</Kbd> dismiss</span>
+            <span><Kbd>↵</Kbd> {captureViewportAvailable && includeViewport ? t('spatialPin.sendHintSnap') : t('spatialPin.sendHint')}</span>
+            <span><Kbd>Esc</Kbd> {t('spatialPin.dismissHint')}</span>
           </div>
         </section>
       )}

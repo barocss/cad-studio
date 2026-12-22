@@ -24,27 +24,29 @@ import {
   type KeymapImportMode,
 } from '../app/commands/keymapImportExport';
 import type { KeymapPreferencesState } from '../app/commands/useKeymapPreferences';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import { ShortcutKeys } from './atoms';
 
-const CATEGORY_OPTIONS: readonly { readonly value: '' | StudioCommandCategory; readonly label: string }[] = Object.freeze([
-  Object.freeze({ value: '', label: 'All modes' }),
-  Object.freeze({ value: 'sketch', label: 'Sketch' }),
-  Object.freeze({ value: 'modeling', label: 'Modeling' }),
-  Object.freeze({ value: 'view', label: 'View' }),
-  Object.freeze({ value: 'subd', label: 'SubD' }),
-  Object.freeze({ value: 'drawing', label: 'Drawing' }),
-  Object.freeze({ value: 'skeleton', label: '3D Sketch' }),
-  Object.freeze({ value: 'general', label: 'General' }),
+const CATEGORY_OPTIONS: readonly { readonly value: '' | StudioCommandCategory; readonly labelKey: StudioI18nKey }[] = Object.freeze([
+  Object.freeze({ value: '', labelKey: 'keymap.cat.all' }),
+  Object.freeze({ value: 'sketch', labelKey: 'keymap.cat.sketch' }),
+  Object.freeze({ value: 'modeling', labelKey: 'keymap.cat.modeling' }),
+  Object.freeze({ value: 'view', labelKey: 'keymap.cat.view' }),
+  Object.freeze({ value: 'subd', labelKey: 'keymap.cat.subd' }),
+  Object.freeze({ value: 'drawing', labelKey: 'keymap.cat.drawing' }),
+  Object.freeze({ value: 'skeleton', labelKey: 'keymap.cat.skeleton' }),
+  Object.freeze({ value: 'general', labelKey: 'keymap.cat.general' }),
 ] as const);
 
-const CATEGORY_BADGE: Readonly<Record<StudioCommandCategory, string>> = Object.freeze({
-  general: 'General',
-  modeling: 'Model',
-  sketch: 'Sketch',
-  view: 'View',
-  drawing: 'Draw',
-  subd: 'SubD',
-  skeleton: '3D Sketch',
+const CATEGORY_BADGE_KEY: Readonly<Record<StudioCommandCategory, StudioI18nKey>> = Object.freeze({
+  general: 'keymap.cat.general',
+  modeling: 'keymap.badge.modeling',
+  sketch: 'keymap.cat.sketch',
+  view: 'keymap.cat.view',
+  drawing: 'keymap.badge.drawing',
+  subd: 'keymap.cat.subd',
+  skeleton: 'keymap.cat.skeleton',
 });
 
 export interface KeymapPreferencesPanelProps {
@@ -52,6 +54,7 @@ export interface KeymapPreferencesPanelProps {
 }
 
 export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) {
+  const t = useStudioT();
   const { preferences } = keymap;
   const [categoryFilter, setCategoryFilter] = useState<'' | StudioCommandCategory>('');
   const [query, setQuery] = useState('');
@@ -112,12 +115,13 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `barocss-keymap-${preferences.preset}.json`;
+    const fileName = `barocss-keymap-${preferences.preset}.json`;
+    link.download = fileName;
     document.body.appendChild(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    setImportStatus(`Exported barocss-keymap-${preferences.preset}.json`);
+    setImportStatus(t('keymap.exportedStatus', { fileName }));
   };
 
   const handleApplyImport = () => {
@@ -125,7 +129,11 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
     const next = applyKeymapImport(importPreview, preferences, importMode);
     keymap.applyPreferences(next);
     setImportStatus(
-      `Applied ${importPreview.mapped.length} keybinding${importPreview.mapped.length === 1 ? '' : 's'} from ${importDraft?.fileName ?? 'import'} (${importMode}).`,
+      t('keymap.appliedStatus', {
+        count: importPreview.mapped.length,
+        fileName: importDraft?.fileName ?? 'import',
+        mode: importMode === 'merge' ? t('keymap.modeMerge') : t('keymap.modeReplace'),
+      }),
     );
     setImportDraft(null);
   };
@@ -173,6 +181,8 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
   return (
     <div
       className={`nav-prefs-body ${dragActive ? 'rounded-md ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent' : ''}`}
+      role="tabpanel"
+      aria-label={t('navPrefs.tabKeymap')}
       data-keymap-panel="active"
       data-keymap-preset={preferences.preset}
       onDragOver={event => { event.preventDefault(); if (!dragActive) setDragActive(true); }}
@@ -181,38 +191,38 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
       }}
       onDrop={handleDrop}
     >
-      <section className="nav-prefs-section" aria-label="CAD keymap presets">
+      <section className="nav-prefs-section" aria-label={t('keymap.sectionAria')}>
         <div className="nav-prefs-head">
-          <h4>CAD Keymap Preset</h4>
+          <h4>{t('keymap.presetTitle')}</h4>
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="muted small">
-              {presetDef.label}{customCount > 0 ? ` (${customCount} custom)` : ''}
+              {presetDef.label}{customCount > 0 ? ` (${t('keymap.customCount', { count: customCount })})` : ''}
             </span>
             <Button
               type="button"
               variant="outline"
               size="xs"
               className="h-[28px] px-2.5 text-[12.5px]"
-              aria-label="Export keymap JSON"
+              aria-label={t('keymap.exportAria')}
               onClick={handleExport}
             >
-              Export (.json)
+              {t('keymap.exportBtn')}
             </Button>
             <Button
               type="button"
               variant="outline"
               size="xs"
               className="h-[28px] px-2.5 text-[12.5px]"
-              aria-label="Import keymap"
+              aria-label={t('keymap.importAria')}
               onClick={() => fileInputRef.current?.click()}
             >
-              Import Keymap…
+              {t('keymap.importBtn')}
             </Button>
             <TextInput
               ref={fileInputRef}
               type="file"
               accept=".json,.py,.cfg,.xml,.sldreg,.txt"
-              aria-label="Import keymap file"
+              aria-label={t('keymap.importFileAria')}
               className="sr-only"
               onChange={handleFileChange}
             />
@@ -223,7 +233,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
             {importStatus}
           </div>
         )}
-        <div className="nav-preset-grid" role="radiogroup" aria-label="Keymap presets">
+        <div className="nav-preset-grid" role="radiogroup" aria-label={t('keymap.presetsAria')}>
           {KEYMAP_PRESETS.map(preset => {
             const active = preferences.preset === preset.id;
             return (
@@ -253,13 +263,13 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
       {importPreview && (
         <section
           className="space-y-2 rounded-md border border-[var(--accent)]/60 bg-[var(--panel-2)]/70 p-2.5 text-xs"
-          aria-label="Keymap import preview"
+          aria-label={t('keymap.importPreviewAria')}
           data-keymap-import-preview="true"
           data-import-format={importPreview.detectedFormat}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-semibold">Import Preview</span>
+              <span className="font-semibold">{t('keymap.importPreviewTitle')}</span>
               <span className="rounded border border-[var(--line)] bg-[var(--panel)] px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                 {IMPORT_FORMAT_LABELS[importPreview.detectedFormat]}
               </span>
@@ -269,13 +279,13 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
             </div>
             <div className="flex items-center gap-1 text-[10px]">
               <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 font-medium text-emerald-300" data-import-count="mapped">
-                Mapped {importPreview.mapped.length}
+                {t('keymap.mappedCount', { count: importPreview.mapped.length })}
               </span>
               <span className={`rounded border px-1.5 py-0.5 font-medium ${importPreview.conflicts.length > 0 ? 'border-amber-500/50 bg-amber-500/15 text-amber-300' : 'border-[var(--line)] text-muted-foreground'}`} data-import-count="conflicts">
-                Conflicts {importPreview.conflicts.length}
+                {t('keymap.conflictsCount', { count: importPreview.conflicts.length })}
               </span>
               <span className="rounded border border-[var(--line)] px-1.5 py-0.5 text-muted-foreground" data-import-count="unmapped">
-                Unmapped {importPreview.unmapped.length}
+                {t('keymap.unmappedCount', { count: importPreview.unmapped.length })}
               </span>
             </div>
           </div>
@@ -287,7 +297,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1" role="radiogroup" aria-label="Import merge mode">
+                <div className="flex items-center gap-1" role="radiogroup" aria-label={t('keymap.importModeAria')}>
                   <Button
                     type="button"
                     size="xs"
@@ -297,7 +307,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                     className={importMode === 'merge' ? 'border border-primary/50 bg-primary/15 text-foreground' : 'text-muted-foreground'}
                     onClick={() => setImportMode('merge')}
                   >
-                    Merge with current
+                    {t('keymap.modeMerge')}
                   </Button>
                   <Button
                     type="button"
@@ -308,7 +318,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                     className={importMode === 'replace' ? 'border border-primary/50 bg-primary/15 text-foreground' : 'text-muted-foreground'}
                     onClick={() => setImportMode('replace')}
                   >
-                    Replace overrides
+                    {t('keymap.modeReplace')}
                   </Button>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -317,25 +327,25 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                     size="xs"
                     variant="default"
                     disabled={importPreview.mapped.length === 0}
-                    aria-label="Apply keymap import"
+                    aria-label={t('keymap.applyImportAria')}
                     onClick={handleApplyImport}
                   >
-                    Apply ({importPreview.mapped.length})
+                    {t('keymap.applyBtn', { count: importPreview.mapped.length })}
                   </Button>
                   <Button
                     type="button"
                     size="xs"
                     variant="ghost"
-                    aria-label="Cancel keymap import"
+                    aria-label={t('keymap.cancelImportAria')}
                     onClick={() => setImportDraft(null)}
                   >
-                    Cancel
+                    {t('keymap.cancel')}
                   </Button>
                 </div>
               </div>
 
               {importPreview.mapped.length > 0 && (
-                <div className="max-h-[150px] space-y-1 overflow-y-auto pr-1" role="list" aria-label="Mapped imported keybindings">
+                <div className="max-h-[150px] space-y-1 overflow-y-auto pr-1" role="list" aria-label={t('keymap.mappedListAria')}>
                   {importPreview.mapped.map(item => {
                     const hasConflict = importPreview.conflicts.some(c => c.commandId === item.commandId);
                     return (
@@ -366,7 +376,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
 
               {importPreview.conflicts.length > 0 && (
                 <div className="rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-200" role="alert">
-                  {importPreview.conflicts.length} conflict{importPreview.conflicts.length === 1 ? '' : 's'} detected:{' '}
+                  {t('keymap.conflictsDetected', { count: importPreview.conflicts.length })}{' '}
                   {importPreview.conflicts.slice(0, 3).map(c => `${c.label} (${formatKeyChordLabel(c.chord)}) vs ${c.conflictsWith.map(h => h.label).join(', ')}`).join(' · ')}
                 </div>
               )}
@@ -374,7 +384,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
               {importPreview.unmapped.length > 0 && (
                 <details className="text-[11px] text-muted-foreground">
                   <summary className="cursor-pointer select-none">
-                    Unmapped entries ({importPreview.unmapped.length})
+                    {t('keymap.unmappedEntries', { count: importPreview.unmapped.length })}
                   </summary>
                   <div className="mt-1 max-h-[96px] space-y-0.5 overflow-y-auto pl-2">
                     {importPreview.unmapped.map((item, idx) => (
@@ -395,14 +405,14 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
         <div
           className="space-y-1.5 rounded-md border border-amber-500/50 bg-amber-500/10 p-2 text-xs"
           role="alert"
-          aria-label="Keybinding conflict warning"
+          aria-label={t('keymap.conflictWarningAria')}
           data-keymap-conflict="true"
         >
           <div className="font-medium text-amber-300">
-            Shortcut conflict for <ShortcutKeys keys={formatKeyChordLabel(pendingConflict.chord)} size="sm" />
+            {t('keymap.shortcutConflictFor')} <ShortcutKeys keys={formatKeyChordLabel(pendingConflict.chord)} size="sm" />
           </div>
           <div className="text-[11px] text-muted-foreground">
-            Already bound in {pendingConflict.conflicts[0].sharedModes.join(', ')} to{' '}
+            {t('keymap.alreadyBoundIn', { modes: pendingConflict.conflicts[0].sharedModes.join(', ') })}{' '}
             <b>{pendingConflict.conflicts.map(c => c.label).join(', ')}</b>.
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -410,13 +420,13 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
               type="button"
               variant="default"
               size="xs"
-              aria-label="Assign shortcut anyway"
+              aria-label={t('keymap.assignAnywayAria')}
               onClick={() => {
                 keymap.setCommandBinding(pendingConflict.commandId, pendingConflict.chord);
                 setPendingConflict(null);
               }}
             >
-              Assign anyway
+              {t('keymap.assignAnyway')}
             </Button>
             <Button
               type="button"
@@ -424,29 +434,29 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
               size="xs"
               onClick={() => setPendingConflict(null)}
             >
-              Cancel
+              {t('keymap.cancel')}
             </Button>
           </div>
         </div>
       )}
 
-      <section className="nav-prefs-section" aria-label="Command keybindings">
+      <section className="nav-prefs-section" aria-label={t('keymap.commandsSectionAria')}>
         <div className="flex flex-wrap items-center gap-2">
           <TextInput
-            aria-label="Filter commands"
-            placeholder="Search commands or keys (e.g. Delete, Fillet, Sketch)…"
+            aria-label={t('keymap.filterCommandsAria')}
+            placeholder={t('keymap.searchPlaceholder')}
             className="h-[34px] min-w-[180px] flex-1 text-[13px]"
             value={query}
             onChange={event => setQuery(event.target.value)}
           />
           <NativeSelect
-            aria-label="Filter by mode"
+            aria-label={t('keymap.filterModeAria')}
             className="h-[34px] w-[132px] px-2.5 text-[13px]"
             value={categoryFilter}
             onChange={event => setCategoryFilter(event.target.value as '' | StudioCommandCategory)}
           >
             {CATEGORY_OPTIONS.map(opt => (
-              <option key={opt.value || 'all'} value={opt.value}>{opt.label}</option>
+              <option key={opt.value || 'all'} value={opt.value}>{t(opt.labelKey)}</option>
             ))}
           </NativeSelect>
           {customCount > 0 && (
@@ -454,18 +464,18 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
               type="button"
               variant="ghost"
               size="xs"
-              aria-label="Reset all custom keybindings"
+              aria-label={t('keymap.resetAllAria')}
               onClick={() => {
                 setPendingConflict(null);
                 keymap.resetAll();
               }}
             >
-              Reset all ({customCount})
+              {t('keymap.resetAll', { count: customCount })}
             </Button>
           )}
         </div>
 
-        <div className="max-h-[260px] space-y-1 overflow-y-auto pr-1" role="list" aria-label="Rebindable commands">
+        <div className="max-h-[260px] space-y-1 overflow-y-auto pr-1" role="list" aria-label={t('keymap.rebindableListAria')}>
           {rows.map(cmd => {
             const chords = getEffectiveChordsForCommand(cmd.id, preferences);
             const isCustom = Boolean(preferences.overrides[cmd.id]?.length);
@@ -481,11 +491,11 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                   <div className="flex items-center gap-2">
                     <span className="truncate font-medium text-foreground">{cmd.label}</span>
                     <span className="shrink-0 rounded border border-[var(--line)] bg-[var(--ui-secondary)] px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-2)]">
-                      {CATEGORY_BADGE[cmd.category]}
+                      {t(CATEGORY_BADGE_KEY[cmd.category])}
                     </span>
                     {isCustom && (
                       <span className="shrink-0 text-[11px] font-semibold uppercase text-[var(--accent-text,var(--accent))]">
-                        Custom
+                        {t('keymap.customBadge')}
                       </span>
                     )}
                   </div>
@@ -494,12 +504,12 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                   <div className="flex items-center gap-1">
                     {isCapturing ? (
                       <span className="text-[12px] font-medium text-[var(--accent-text,var(--accent))]">
-                        Press key… (Esc cancels)
+                        {t('keymap.pressKeyPrompt')}
                       </span>
                     ) : chords.length > 0 ? (
                       chords.map(chord => <ShortcutKeys key={chord} keys={formatKeyChordLabel(chord)} size="md" />)
                     ) : (
-                      <span className="text-[12px] text-[var(--text-2)]">Unbound</span>
+                      <span className="text-[12px] text-[var(--text-2)]">{t('keymap.unbound')}</span>
                     )}
                   </div>
                   <Button
@@ -507,13 +517,13 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                     variant={isCapturing ? 'default' : 'ghost'}
                     size="xs"
                     className="h-[28px] px-2.5 text-[12.5px] text-[var(--text-2)] hover:text-foreground"
-                    aria-label={`Rebind ${cmd.label}`}
+                    aria-label={t('keymap.rebindAria', { label: cmd.label })}
                     onClick={() => {
                       setPendingConflict(null);
                       setCapturingId(isCapturing ? null : cmd.id);
                     }}
                   >
-                    {isCapturing ? 'Cancel' : 'Rebind'}
+                    {isCapturing ? t('keymap.cancel') : t('keymap.rebind')}
                   </Button>
                   {isCustom && (
                     <Button
@@ -521,13 +531,13 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                       variant="ghost"
                       size="xs"
                       className="h-[28px] px-2.5 text-[12.5px]"
-                      aria-label={`Reset ${cmd.label}`}
+                      aria-label={t('keymap.resetAria', { label: cmd.label })}
                       onClick={() => {
                         setPendingConflict(null);
                         keymap.resetCommandBinding(cmd.id);
                       }}
                     >
-                      Reset
+                      {t('keymap.reset')}
                     </Button>
                   )}
                 </div>
@@ -535,11 +545,11 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
             );
           })}
           {rows.length === 0 && (
-            <div className="py-4 text-center text-xs text-muted-foreground">No matching commands.</div>
+            <div className="py-4 text-center text-xs text-muted-foreground">{t('keymap.noMatching')}</div>
           )}
         </div>
         {!keymap.persistent && (
-          <p className="muted small">Browser storage blocked; keymap overrides apply for this session only.</p>
+          <p className="muted small">{t('keymap.sessionOnly')}</p>
         )}
       </section>
     </div>

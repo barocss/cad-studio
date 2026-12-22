@@ -1672,6 +1672,7 @@
 .studio.ia-3panel .document-tab-strip,
 .studio.ia-3panel .document-tab-strip > div {
   scrollbar-width: none !important;
+  overflow-y: hidden !important;
 }
 
 .studio.ia-3panel .document-tab-strip::-webkit-scrollbar,
@@ -1679,17 +1680,21 @@
   display: none !important;
 }
 
-/* Move '+' button AFTER tabs and hide 4-button reorder/duplicate/delete bar inside topbar tab strip */
+/* Move '+' button AFTER tabs, keep overflow dropdown visible, and hide 4-button reorder/duplicate/delete bar inside topbar tab strip */
 .studio.ia-3panel .topbar .document-tab-strip > div:first-child {
-  order: 2;
+  order: 3;
 }
 
 .studio.ia-3panel .topbar .document-tab-strip > div:nth-child(2) {
   order: 1;
 }
 
-.studio.ia-3panel .topbar .document-tab-strip > div:nth-child(3),
-.studio.ia-3panel .topbar .document-tab-strip > div:nth-child(4) {
+.studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-overflow-wrap='true'] {
+  order: 2;
+}
+
+.studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-actions='true'],
+.studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-locale='true'] {
   display: none !important;
 }
 

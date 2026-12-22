@@ -16,6 +16,7 @@ import {
   type GlbSourcePresetId,
 } from './glbExportPanelModel';
 import { NativeFaceGlbSection } from './NativeFaceGlbSection';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface GlbExportSectionProps {
   readonly doc: StudioDoc;
@@ -35,6 +36,7 @@ function downloadGlb(filename: string, bytes: Uint8Array): void {
 }
 
 export function GlbExportSection({ doc }: GlbExportSectionProps) {
+  const t = useStudioT();
   const [glbMode, setGlbMode] = useState<'preview' | 'native-face'>('preview');
   const [sourceId, setSourceId] = useState<GlbSourcePresetId>(
     GLB_EXPORT_DEFAULTS.sourceId,
@@ -61,33 +63,35 @@ export function GlbExportSection({ doc }: GlbExportSectionProps) {
           type="button"
           size="xs"
           variant={glbMode === 'preview' ? 'secondary' : 'outline'}
+          className={glbMode === 'preview' ? 'border-primary/60 bg-primary/15 text-foreground font-semibold' : ''}
           onClick={() => setGlbMode('preview')}
           data-cad-tab="glb-sub-preview"
         >
-          Preview GLB
+          {t('glbExport.tabPreview')}
         </Button>
         <Button
           type="button"
           size="xs"
           variant={glbMode === 'native-face' ? 'secondary' : 'outline'}
+          className={glbMode === 'native-face' ? 'border-primary/60 bg-primary/15 text-foreground font-semibold' : ''}
           onClick={() => setGlbMode('native-face')}
           data-cad-tab="glb-sub-native"
         >
-          Native Face
+          {t('glbExport.tabNativeFace')}
         </Button>
       </div>
       {glbMode === 'native-face' ? (
         <NativeFaceGlbSection doc={doc} />
       ) : (
       <InspectorSection
-        title="Binary glTF 2.0 (.glb) Asset Exporter"
+        title={t('glbExport.sectionTitle')}
         meta={
           res.valid && (
             <Badge
               variant={res.magicOk ? 'secondary' : 'destructive'}
               className="font-mono text-[10px]"
             >
-              {res.magicOk ? 'glTF v2 OK' : 'INVALID'}
+              {res.magicOk ? t('glbExport.badgeOk') : t('glbExport.badgeInvalid')}
             </Badge>
           )
         }
@@ -95,9 +99,9 @@ export function GlbExportSection({ doc }: GlbExportSectionProps) {
         <div className="flex flex-col gap-1.5">
           <div className="grid grid-cols-3 gap-1.5">
             <label className="col-span-2 flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Export Geometry</span>
+              <span>{t('glbExport.exportGeometry')}</span>
               <NativeSelect
-                aria-label="GLB Export Source"
+                aria-label={t('glbExport.sourceAria')}
                 value={sourceId}
                 onChange={(e) =>
                   setSourceId(e.target.value as GlbSourcePresetId)
@@ -112,7 +116,7 @@ export function GlbExportSection({ doc }: GlbExportSectionProps) {
               </NativeSelect>
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Revision</span>
+              <span>{t('glbExport.revision')}</span>
               <Input
                 type="number"
                 min="0"
@@ -133,27 +137,27 @@ export function GlbExportSection({ doc }: GlbExportSectionProps) {
             <>
               <MetricGrid>
                 <MetricCard
-                  label="GLB Size"
+                  label={t('glbExport.size')}
                   value={`${(res.byteLength / 1024).toFixed(1)} KiB`}
                 />
                 <MetricCard
-                  label="Triangles"
+                  label={t('glbExport.triangles')}
                   value={`${res.triangleCount}`}
                 />
                 <MetricCard
-                  label="Vertices"
+                  label={t('glbExport.vertices')}
                   value={`${res.vertexCount}`}
                 />
                 <MetricCard
-                  label="Source"
-                  value={res.sourceUsed === 'active-doc' ? 'Live B-Rep' : 'Preset'}
+                  label={t('glbExport.source')}
+                  value={res.sourceUsed === 'active-doc' ? t('glbExport.sourceLiveBrep') : t('glbExport.sourcePreset')}
                 />
               </MetricGrid>
 
               {svgUri && (
                 <img
                   src={svgUri}
-                  alt="glTF 2.0 binary container header, JSON and BIN chunk layout"
+                  alt={t('glbExport.packetAlt')}
                   className="w-full rounded border border-border/60 bg-[#0f172a]"
                 />
               )}
@@ -171,12 +175,12 @@ export function GlbExportSection({ doc }: GlbExportSectionProps) {
                 className="w-full"
                 data-cad-action="download-glb-20"
               >
-                Download Binary glTF 2.0 (.glb)
+                {t('glbExport.downloadBtn')}
               </Button>
             </>
           ) : (
             <p className="m-0 text-[11px] text-destructive">
-              {res.error ?? 'GLB export failed.'}
+              {res.error ?? t('glbExport.failed')}
             </p>
           )}
         </div>
