@@ -134,6 +134,7 @@ interface SketchViewportInputs {
   autoScaleOnFirstDimension?: boolean;
   recordSketchDraft?: (before: SketchState, after: SketchState) => void;
   setActiveOutline?: (next: SketchState) => void;
+  onActivateShapeIndex?: (shapeIndex: number) => void;
 }
 
 /** Authoring may recover only the stored, literal main outline of a single XY sketch. */
@@ -150,7 +151,7 @@ function canRecoverLength(sketch: SketchState | null, opened: ReopenedSketchSour
 }
 
 /** Viewport gestures use Studio's existing sketch state and shape history. */
-export function studioSketchViewportActions({ liveShape, sketch, currentSketchSource, setSketch, setSketchError, offerEllipseAxes, clearOutlinePickIssue, updateCircleDiameter, setConstraintConflict, updateShape, trimSketch, autoScaleOnFirstDimension = true, recordSketchDraft, setActiveOutline }: SketchViewportInputs): SceneSketchActions & {
+export function studioSketchViewportActions({ liveShape, sketch, currentSketchSource, setSketch, setSketchError, offerEllipseAxes, clearOutlinePickIssue, updateCircleDiameter, setConstraintConflict, updateShape, trimSketch, autoScaleOnFirstDimension = true, recordSketchDraft, setActiveOutline, onActivateShapeIndex }: SketchViewportInputs): SceneSketchActions & {
   recoverPanelDimension(source: Polygon, field: 'lengths' | 'radii', edge: number, value: number): boolean;
   recoverPanelCoordinate(intent: CoordinateIntent): boolean;
 } {
@@ -369,6 +370,7 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
           liveShape.current = activated.shape;
           if (setActiveOutline) setActiveOutline(activated);
           else setSketch(activated);
+          onActivateShapeIndex?.(targetShapeIndex);
         }
         return;
       }
@@ -437,6 +439,7 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
             liveShape.current = activated.shape;
             if (setActiveOutline) setActiveOutline(activated);
             else setSketch(activated);
+            onActivateShapeIndex?.(idx);
             return;
           }
         }

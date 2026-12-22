@@ -308,5 +308,8 @@
   "prereq.starter.frame": "Create Frame first",
   "prereq.starter.shaft": "Create Shaft first",
   "diagnostic.louverExceedsFace.title": "Louver footprint exceeds sheet face",
-  "diagnostic.louverExceedsFace.hint": "Reduce louver length/width/count, or offset center X/Y away from cutouts and edges."
+  "diagnostic.louverExceedsFace.hint": "Reduce louver length/width/count, or offset center X/Y away from cutouts and edges.",
+  "diagnostic.cornerSetbackExceedsEdge.title": "Fillet corner setback exceeds edge length",
+  "diagnostic.cornerSetbackExceedsEdge.hint": "Reduce the fillet radius so the rounded corners fit cleanly along the selected edges without overlapping.",
+  "diagnostic.cornerSetbackExceedsEdge.badge": "Corner setback"
 }

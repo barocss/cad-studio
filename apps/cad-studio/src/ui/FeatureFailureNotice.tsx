@@ -300,6 +300,7 @@ export function FeatureFailureNotice({
     SHELL_NO_HOLLOW: { titleKey: 'diagnostic.shellNoHollow.title', hintKey: 'diagnostic.shellNoHollow.hint', badgeKey: 'diagnostic.shellNoHollow.badge' },
     SHELL_REGIONS_SHARP: { titleKey: 'diagnostic.shellRegionsSharp.title', hintKey: 'diagnostic.shellRegionsSharp.hint', badgeKey: 'diagnostic.shellRegionsSharp.badge' },
     SHELL_NOT_CLOSED: { titleKey: 'diagnostic.shellNotClosed.title', hintKey: 'diagnostic.shellNotClosed.hint', badgeKey: 'diagnostic.shellNotClosed.badge' },
+    CORNER_SETBACK_EXCEEDS_EDGE: { titleKey: 'diagnostic.cornerSetbackExceedsEdge.title', hintKey: 'diagnostic.cornerSetbackExceedsEdge.hint', badgeKey: 'diagnostic.cornerSetbackExceedsEdge.badge' },
     HOLE_SIZE: { titleKey: 'diagnostic.holeSize.title', hintKey: 'diagnostic.holeSize.hint', badgeKey: 'diagnostic.holeSize.badge' },
     GENERIC_REFUSAL: { badgeKey: 'diagnostic.genericRefusal.badge' },
     PARAMETER: { badgeKey: 'diagnostic.parameter.badge' },

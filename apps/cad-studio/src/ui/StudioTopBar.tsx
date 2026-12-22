@@ -605,7 +605,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         onPointerDown={focus.remember} onClick={event => history.replay(false, event)}><Icon name="undo" /></ToolIconButton>,
       <ToolIconButton key="tool2" aria-label="Redo" data-tip={history.redo.text} data-tip-key="⇧⌘Z" disabled={history.redo.disabled}
         onPointerDown={focus.remember} onClick={event => history.replay(true, event)}><Icon name="redo" /></ToolIconButton>,
-      <ToolIconButton key="tool3" className="tool-group-start" aria-label="New part" data-tip={t('topbar.new')} onPointerDown={focus.remember}
+      <ToolIconButton key="tool3" className="tool-group-start" aria-label={t('topbar.new')} data-tip={t('topbar.new')} onPointerDown={focus.remember}
         onClick={file.newPart}><Icon name="add_box" /></ToolIconButton>,
       <TemplatePicker key="tool4" {...template} state={{ templatesOpen, setTemplatesOpen, templateName, setTemplateName }} open={file.open} />,
       quickFit && <ToolIconButton key="tool-quickfit" state={quickFit.active ? 'on' : 'idle'} aria-label="Quick-Fit Configure" data-tip={t('topbar.quickFitTip')}

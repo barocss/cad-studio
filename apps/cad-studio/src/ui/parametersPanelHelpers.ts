@@ -56,6 +56,25 @@ export function exprSyncFields(next: StudioDoc): Partial<ParameterChangePatch> {
   return patch;
 }
 
+export function readerKindTagKey(kind: ParameterReader['kind']):
+  | 'params.readerKind.parameter'
+  | 'params.readerKind.sketch'
+  | 'params.readerKind.feature'
+  | 'params.readerKind.joint'
+  | 'params.readerKind.assembly'
+  | 'params.readerKind.frameSection'
+  | 'params.readerKind.drivenDimension' {
+  switch (kind) {
+    case 'parameter': return 'params.readerKind.parameter';
+    case 'sketch': return 'params.readerKind.sketch';
+    case 'feature': return 'params.readerKind.feature';
+    case 'joint': return 'params.readerKind.joint';
+    case 'assembly': return 'params.readerKind.assembly';
+    case 'frame-section': return 'params.readerKind.frameSection';
+    case 'driven-dimension': return 'params.readerKind.drivenDimension';
+  }
+}
+
 export function readerKindTag(kind: ParameterReader['kind']): string {
   switch (kind) {
     case 'parameter': return 'Param';

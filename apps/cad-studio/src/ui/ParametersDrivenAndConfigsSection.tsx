@@ -46,7 +46,7 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
     <>
       {visibleDriven.length > 0 && (
         <>
-          <div className="card-title" style={{ marginTop: 10 }}>DRIVEN DIMENSIONS</div>
+          <div className="card-title" style={{ marginTop: 10 }}>{t('params.drivenDimensions')}</div>
           {visibleDriven.map(entry => {
             const val = evaluatedDriven.values[entry.name];
             const err = evaluatedDriven.unresolved[entry.name];
@@ -136,7 +136,7 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
           aria-invalid={addError?.field === 'name'}
           aria-describedby={addError?.field === 'name' ? addErrorId : undefined}
           aria-label="New parameter name"
-          placeholder="Name"
+          placeholder={t('params.namePlaceholder')}
           value={adding.name}
           onChange={e => { setAddError(null); setAdding(a => ({ ...a, name: e.target.value })); }}
           onKeyDown={e => { if (e.key === 'Enter') add(); e.stopPropagation(); }}
@@ -153,24 +153,24 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
           onChange={e => { setAddError(null); setAdding(a => ({ ...a, value: e.target.value })); }}
           onKeyDown={e => { if (e.key === 'Enter') add(); e.stopPropagation(); }}
         />
-        <Button aria-label="Add parameter" onClick={add}>Add</Button>
+        <Button aria-label="Add parameter" onClick={add}>{t('params.add')}</Button>
       </div>
       {addError && <p id={addErrorId} role="status" className="warn small">{addError.message}</p>}
 
       {Object.keys(params).length > 0 && (
         <>
-          <div className="card-title" style={{ marginTop: 10 }}>CONFIGURATIONS</div>
+          <div className="card-title" style={{ marginTop: 10 }}>{t('params.configurations')}</div>
           {Object.keys(configs).map(c => (
             <div key={c} className={row}>
               <span className={'min-w-0 flex-1 truncate' + (c === current ? ' accent' : '')} title={c}>
-                {c}{c === current ? ' · now' : ''}
+                {c}{c === current ? t('params.nowSuffix') : ''}
               </span>
               <Button
                 variant="ghost"
                 aria-label={`Apply ${c}`}
                 onClick={() => set({ parameters: { ...params, ...Object.fromEntries(Object.entries(configs[c]).filter(([k]) => k in params)) } })}
               >
-                Apply
+                {t('params.apply')}
               </Button>
               <Button variant="ghost" size="xs" aria-label={`Delete configuration ${c}`} onClick={() => { set({ configurations: without(configs, c) }); }}>
                 <Icon name="close" small />
@@ -178,9 +178,9 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
             </div>
           ))}
           <div className={row}>
-            <Input className="min-w-0 flex-1" aria-label="Configuration name" placeholder="Save these values as…" value={configName} onChange={e => setConfigName(e.target.value)} onKeyDown={e => e.stopPropagation()} />
+            <Input className="min-w-0 flex-1" aria-label="Configuration name" placeholder={t('params.saveAsPlaceholder')} value={configName} onChange={e => setConfigName(e.target.value)} onKeyDown={e => e.stopPropagation()} />
             <Button aria-label="Save configuration" disabled={!configName.trim()} onClick={() => { set({ configurations: { ...configs, [configName.trim()]: { ...params } } }); setConfigName(''); }}>
-              Save
+              {t('params.save')}
             </Button>
           </div>
         </>

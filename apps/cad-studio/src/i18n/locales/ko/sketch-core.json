@@ -439,5 +439,17 @@
   "sketch.flyout.rectSlots": "사각형 및 슬롯",
   "sketch.flyout.circlesEllipses": "원 및 타원",
   "sketch.flyout.arcs": "원호",
-  "sketch.tool.splineShort": "스플라인"
+  "sketch.tool.splineShort": "스플라인",
+  "sketch.panel.xyEdge": "X · Y · 모서리",
+  "sketch.status.slot": "슬롯",
+  "sketch.status.slotDraft": "두 번째 중심을 클릭/드래그한 뒤 너비를 클릭하세요",
+  "sketch.status.bezierInvalid": "올바르지 않은 베지어 제어점입니다",
+  "sketch.status.bezierQuadActive": "2차 베지어 · 4번째 점을 클릭하면 3차 곡선",
+  "sketch.status.bezierQuad": "2차 베지어",
+  "sketch.status.bezierCubic": "3차 베지어",
+  "sketch.status.fullyDefined": "완전 구속됨",
+  "sketch.status.openConstruction": "열린 보조선",
+  "sketch.status.pendingArc": "마우스를 움직여 닫는 호를 구부린 뒤 클릭하세요",
+  "sketch.status.ellipse": "타원",
+  "sketch.status.outlineClosed": "닫힌 윤곽"
 }

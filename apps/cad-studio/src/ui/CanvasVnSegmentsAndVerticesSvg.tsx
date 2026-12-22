@@ -9,6 +9,7 @@ export interface CanvasVnSegmentsAndVerticesSvgProps {
   activeMode: CanvasVectorTool | null;
   spacePanActive: boolean;
   hoveredShapeIndex: number | null;
+  onChangeSelectedShapes?: (indices: readonly number[]) => void;
   onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean; }) => void;
   onPointerPassthrough?: { readonly onPointerDown: (event: React.PointerEvent<SVGSVGElement>) => void; readonly onPointerMove: (event: React.PointerEvent<SVGSVGElement>) => void; readonly onPointerUp: (event: React.PointerEvent<SVGSVGElement>) => void; };
   dimFirstPickArmedRef?: import("react").RefObject<boolean>;
@@ -43,7 +44,7 @@ export interface CanvasVnSegmentsAndVerticesSvgProps {
   midPathInsertPreview: import("../sketch/sketchVectorWaveA").MidPathInsertTarget | null;
 }
 export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVerticesSvgProps) {
-  const { sketch, activeMode, spacePanActive, hoveredShapeIndex, onUpdateSketch, onPointerPassthrough, dimFirstPickArmedRef, dimFirstSegmentRef, onNotify, project, unproject, t, network, setNetwork, inlineDim, setInlineDim, weldPreview, pencilPreviewPoints, networkRef, dragStateRef, lastVertexTapRef, lastVertexToggleAtRef, selfCommitRef, shapes, isPathEditing, pathEditCircle, pathEditSlot, commitNetworkToSketch, paintHover, pathEditVisibleSegments, pathEditVisibleVertices, tangentHandles, penPreview, beginCapture, isDimensionMode, midPathInsertPreview } = props;
+  const { sketch, activeMode, spacePanActive, hoveredShapeIndex, onChangeSelectedShapes, onUpdateSketch, onPointerPassthrough, dimFirstPickArmedRef, dimFirstSegmentRef, onNotify, project, unproject, t, network, setNetwork, inlineDim, setInlineDim, weldPreview, pencilPreviewPoints, networkRef, dragStateRef, lastVertexTapRef, lastVertexToggleAtRef, selfCommitRef, shapes, isPathEditing, pathEditCircle, pathEditSlot, commitNetworkToSketch, paintHover, pathEditVisibleSegments, pathEditVisibleVertices, tangentHandles, penPreview, beginCapture, isDimensionMode, midPathInsertPreview } = props;
   const forwardDimTwoEntityClick = (e: React.PointerEvent<Element>, isFirstPickFallback: boolean) => {
     setInlineDim(null);
     const wasArmed = Boolean(dimFirstPickArmedRef?.current) || (sketch.picked?.length ?? 0) > 0;
@@ -153,6 +154,7 @@ export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVertice
                             if (resolved.kind === 'cross-shape') {
                               onUpdateSketch(prev => prev && { ...prev, picked: [], editDim: resolved.editDim }, { transient: true });
                             } else {
+                              onChangeSelectedShapes?.([resolved.shapeIndex]);
                               onUpdateSketch(prev => {
                                 if (!prev) return prev;
                                 const activated = activateDraftShapeInPlace(prev, resolved.shapeIndex, resolved.editDim);

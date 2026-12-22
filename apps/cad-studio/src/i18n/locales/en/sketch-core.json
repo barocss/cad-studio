@@ -439,5 +439,17 @@
   "sketch.flyout.rectSlots": "Rectangles & Slots",
   "sketch.flyout.circlesEllipses": "Circles & Ellipses",
   "sketch.flyout.arcs": "Circular Arcs",
-  "sketch.tool.splineShort": "Spline"
+  "sketch.tool.splineShort": "Spline",
+  "sketch.panel.xyEdge": "X · Y · Edge",
+  "sketch.status.slot": "Slot",
+  "sketch.status.slotDraft": "Click or drag the second centre, then click width",
+  "sketch.status.bezierInvalid": "Invalid Bézier control points",
+  "sketch.status.bezierQuadActive": "Quadratic Bézier · click 4th point for cubic",
+  "sketch.status.bezierQuad": "Quadratic Bézier",
+  "sketch.status.bezierCubic": "Cubic Bézier",
+  "sketch.status.fullyDefined": "Fully defined",
+  "sketch.status.openConstruction": "Open construction line",
+  "sketch.status.pendingArc": "Move to bend closing arc, click to place",
+  "sketch.status.ellipse": "Ellipse",
+  "sketch.status.outlineClosed": "Outline closed"
 }

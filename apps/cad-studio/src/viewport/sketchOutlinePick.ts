@@ -80,6 +80,78 @@ function hitsCircleRim(circle: Circle, project: Project, x: number, y: number): 
   return ring.some((p, i) => segmentDistance(at, p, ring[(i + 1) % ring.length]) <= 7);
 }
 
+/** Hit-test both straight perimeter edges and both semicircular end caps of a Slot in screen space. */
+export function hitsSlotPerimeter(
+  slot: Extract<SketchShape, { kind: 'slot' }>,
+  project: Project,
+  x: number,
+  y: number,
+  tolPx = 7,
+): boolean {
+  if (!(slot.r > 0)) return false;
+  const at = [x, y];
+  const dx = slot.b[0] - slot.a[0];
+  const dy = slot.b[1] - slot.a[1];
+  const len = Math.hypot(dx, dy);
+  if (!(len > 1e-6)) {
+    const ring = Array.from({ length: 48 }, (_, i) => {
+      const ang = (i * Math.PI * 2) / 48;
+      const [px, py] = project(slot.a[0] + slot.r * Math.cos(ang), slot.a[1] + slot.r * Math.sin(ang));
+      return [px, py] as [number, number];
+    });
+    return ring.some((p, i) => segmentDistance(at, p, ring[(i + 1) % ring.length]) <= tolPx);
+  }
+  const ux = dx / len;
+  const uy = dy / len;
+  const nx = -uy;
+  const ny = ux;
+  // 1) Straight top and bottom perimeter edges
+  for (const sign of [1, -1] as const) {
+    const pa = project(slot.a[0] + sign * nx * slot.r, slot.a[1] + sign * ny * slot.r);
+    const pb = project(slot.b[0] + sign * nx * slot.r, slot.b[1] + sign * ny * slot.r);
+    if (segmentDistance(at, [pa[0], pa[1]], [pb[0], pb[1]]) <= tolPx) return true;
+  }
+  // 2) Both semicircular end caps around `a` and `b`
+  const baseAngle = Math.atan2(uy, ux);
+  const steps = 18;
+  const checkArc = (center: readonly [number, number], startAng: number, endAng: number): boolean => {
+    let prev = project(center[0] + slot.r * Math.cos(startAng), center[1] + slot.r * Math.sin(startAng));
+    for (let i = 1; i <= steps; i++) {
+      const ang = startAng + ((endAng - startAng) * i) / steps;
+      const next = project(center[0] + slot.r * Math.cos(ang), center[1] + slot.r * Math.sin(ang));
+      if (segmentDistance(at, [prev[0], prev[1]], [next[0], next[1]]) <= tolPx) return true;
+      prev = next;
+    }
+    return false;
+  };
+  if (checkArc(slot.b, baseAngle - Math.PI / 2, baseAngle + Math.PI / 2)) return true;
+  if (checkArc(slot.a, baseAngle + Math.PI / 2, baseAngle + (3 * Math.PI) / 2)) return true;
+  return false;
+}
+
+function hitsCurvedPolygonEdge(
+  poly: Polygon,
+  project: Project,
+  x: number,
+  y: number,
+  scale?: number,
+  tolPx = 7,
+): boolean {
+  const n = poly.points.length;
+  if (n < 2) return false;
+  const edgeCount = poly.closed ? n : n - 1;
+  const at = [x, y];
+  for (let ei = 0; ei < edgeCount; ei++) {
+    const hasCurve = Math.abs(poly.bulges?.[ei] ?? 0) > 1e-6 || Boolean(poly.beziers?.[ei]);
+    if (!hasCurve) continue;
+    const pts = projectSketchEdge(poly, ei, project, scale);
+    for (let k = 0; k < pts.length - 1; k++) {
+      if (segmentDistance(at, pts[k]!, pts[k + 1]!) <= tolPx) return true;
+    }
+  }
+  return false;
+}
+
 /** Prefer existing sketch picks. If they miss, check the vertices of other closed outlines. */
 export function pickSketchViewport(sketch: SketchState, shape: SketchShape | null, project: Project, x: number, y: number, scale?: number): SketchViewportPick | null {
   let active: SketchPick | null = null;
@@ -121,6 +193,22 @@ export function pickSketchViewport(sketch: SketchState, shape: SketchShape | nul
         shapeIndex: idx,
         shape: candidate,
         editDim: sketch.tool === 'dimension' ? 'diameter' : null,
+      };
+    }
+    if (candidate.kind === 'slot' && hitsSlotPerimeter(candidate, project, x, y)) {
+      return {
+        kind: 'parked-shape',
+        shapeIndex: idx,
+        shape: candidate,
+        editDim: null,
+      };
+    }
+    if (candidate.kind === 'polygon' && !candidate.pending && hitsCurvedPolygonEdge(candidate, project, x, y, scale)) {
+      return {
+        kind: 'parked-shape',
+        shapeIndex: idx,
+        shape: candidate,
+        editDim: null,
       };
     }
   }
