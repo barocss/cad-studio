@@ -9,7 +9,16 @@ import {
   type DrawingSettings,
   type DrawingViews,
 } from '@barocss/cad-model/drawing';
-import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine';
+import {
+  dot,
+  evaluateDoc,
+  len,
+  norm,
+  sub,
+  type EvalResult,
+  type Vec3,
+} from '@barocss/cad-model/engine';
+import { measureBetween } from '@barocss/cad-model/app';
 import { MeshSender } from '@barocss/cad-model/engine/meshWire';
 import { xyPlane, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { EngineClient } from '../src/engine/client';
@@ -37,6 +46,20 @@ import {
   meshAssemblyPlan,
   type MeshAssemblyBody,
 } from '../src/viewport/meshAssembly';
+import {
+  hasCrossedPullOutDeadzone,
+  resolveSketchPullOutOrientation,
+  SKETCH_PULLOUT_DEADZONE_PX,
+} from '../src/viewport/sketchDimensionPullOut';
+import {
+  computeMeasure3dPullOutOffset,
+  MEASURE_3D_PULLOUT_DEADZONE_PX,
+} from '../src/viewport/dimension3dPullOut';
+import {
+  addPinnedMeasureDimension,
+  updatePinnedMeasureOffset,
+} from '../src/app/pinnedMeasureDimensions';
+import { captureMeasureTarget } from '../src/app/measureTargets';
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -701,4 +724,167 @@ test('AnTT Invariant 8: capAndClampAutoDimensions enforces row cap <= 4 and prin
       }
     }
   }
+});
+
+// ============================================================================
+// Invariant 9 (Area #6A): Pointer Deadzone Zero-Drift Guarantee
+// Mirrors `StudioPullOutDimensions.antt`:
+//   deadzone_zero_dist_stays_click, deadzone_below_threshold_stays_click,
+//   deadzone_at_or_above_threshold_drags, deadzone_monotonic
+// ============================================================================
+
+test('AnTT Invariant 9: hasCrossedPullOutDeadzone enforces zero-drift click threshold and monotonicity', () => {
+  const rand = mulberry32(0x59b001);
+  const deadzones = [1, 3, SKETCH_PULLOUT_DEADZONE_PX, 4, 8];
+
+  for (const dz of deadzones) {
+    // 1. deadzone_zero_dist_stays_click: (0, 0) displacement never drags
+    assert.equal(hasCrossedPullOutDeadzone([120, 240], [120, 240], dz), false, `zero displacement must stay click for dz=${dz}`);
+
+    // 2. deadzone_below_threshold_stays_click & deadzone_at_or_above_threshold_drags
+    assert.equal(hasCrossedPullOutDeadzone([0, 0], [dz - 1e-4, 0], dz), false, `below dz=${dz} must stay click`);
+    assert.equal(hasCrossedPullOutDeadzone([0, 0], [dz, 0], dz), true, `at dz=${dz} must activate drag`);
+    assert.equal(hasCrossedPullOutDeadzone([0, 0], [0, dz + 1], dz), true, `above dz=${dz} must activate drag`);
+
+    // 3. deadzone_monotonic: increasing radial distance along random angles never flips true -> false
+    for (let trial = 0; trial < 30; trial++) {
+      const sx = rand() * 500;
+      const sy = rand() * 500;
+      const angle = rand() * Math.PI * 2;
+      let prev = false;
+      for (const frac of [0, 0.25, 0.5, 0.99, 1.0, 1.01, 2.0, 10.0]) {
+        const r = dz * frac;
+        const crossed = hasCrossedPullOutDeadzone(
+          [sx, sy],
+          [sx + Math.cos(angle) * r, sy + Math.sin(angle) * r],
+          dz,
+        );
+        if (prev) {
+          assert.equal(crossed, true, `deadzone must be monotonic (dz=${dz}, frac=${frac})`);
+        }
+        prev = crossed;
+      }
+    }
+  }
+
+  // Non-finite pointer coordinates must safely stay click
+  assert.equal(hasCrossedPullOutDeadzone([0, 0], [Number.NaN, 10]), false);
+  assert.equal(hasCrossedPullOutDeadzone([0, 0], [10, Number.POSITIVE_INFINITY]), false);
+});
+
+// ============================================================================
+// Invariant 10 (Area #6B): 2D Diagonal Pull-Out Orientation Classification
+// Mirrors `StudioPullOutDimensions.antt`:
+//   orient_disabled_switch_stays_aligned, orient_horizontal_edge_stays_aligned,
+//   orient_vertical_edge_stays_aligned, orient_diagonal_dominant_x_is_vertical,
+//   orient_diagonal_dominant_y_is_horizontal, orient_diagonal_band_is_aligned
+// ============================================================================
+
+test('AnTT Invariant 10: resolveSketchPullOutOrientation deterministically classifies horizontal, vertical, and diagonal edges', () => {
+  const rand = mulberry32(0x59b002);
+
+  for (let trial = 0; trial < 40; trial++) {
+    const x0 = Math.round(rand() * 100);
+    const y0 = Math.round(rand() * 100);
+    const w = 10 + Math.round(rand() * 80);
+    const h = 10 + Math.round(rand() * 80);
+    const x1 = x0 + w;
+    const y1 = y0 + h;
+    const midX = (x0 + x1) * 0.5;
+    const midY = (y0 + y1) * 0.5;
+
+    // 1. orient_horizontal_edge_stays_aligned
+    assert.equal(resolveSketchPullOutOrientation([x0, y0], [x1, y0], [midX, y0 + 25], true), 'aligned');
+    // 2. orient_vertical_edge_stays_aligned
+    assert.equal(resolveSketchPullOutOrientation([x0, y0], [x0, y1], [x0 + 25, midY], true), 'aligned');
+    // 3. orient_disabled_switch_stays_aligned
+    assert.equal(resolveSketchPullOutOrientation([x0, y0], [x1, y1], [midX, y1 + 30], false), 'aligned');
+    assert.equal(resolveSketchPullOutOrientation([x0, y0], [x1, y1], [x1 + 30, midY], false), 'aligned');
+    // 4. orient_diagonal_dominant_y_is_horizontal (insideX && !insideY -> 'x')
+    assert.equal(resolveSketchPullOutOrientation([x0, y0], [x1, y1], [midX, y1 + 20], true), 'x');
+    assert.equal(resolveSketchPullOutOrientation([x0, y0], [x1, y1], [midX, y0 - 20], true), 'x');
+    // 5. orient_diagonal_dominant_x_is_vertical (insideY && !insideX -> 'y')
+    assert.equal(resolveSketchPullOutOrientation([x0, y0], [x1, y1], [x1 + 20, midY], true), 'y');
+    assert.equal(resolveSketchPullOutOrientation([x0, y0], [x1, y1], [x0 - 20, midY], true), 'y');
+    // 6. orient_diagonal_band_is_aligned (both inside or both outside -> 'aligned')
+    assert.equal(resolveSketchPullOutOrientation([x0, y0], [x1, y1], [midX, midY], true), 'aligned');
+    assert.equal(resolveSketchPullOutOrientation([x0, y0], [x1, y1], [x1 + 20, y1 + 20], true), 'aligned');
+    assert.equal(resolveSketchPullOutOrientation([x0, y0], [x1, y1], [x0 - 20, y0 - 20], true), 'aligned');
+  }
+});
+
+// ============================================================================
+// Invariant 11 (Area #6C): 3D Pull-Out Orthonormal Offset & Pinned Pin Identity
+// Mirrors `StudioPullOutDimensions.antt`:
+//   pullout_3d_offset_clamped_within_cap, pullout_3d_zero_drag_zero_offset,
+//   pullout_3d_offset_preserves_within_cap, driving_dim_target_positive,
+//   pinned_offset_roundtrip_preserves_id, pinned_offset_update_preserves_count
+// ============================================================================
+
+test('AnTT Invariant 11: computeMeasure3dPullOutOffset clamps offset <= 5000mm with zero-drag invariance and updatePinnedMeasureOffset preserves pin identity & count', () => {
+  const a: Vec3 = [0, 0, 0];
+  const b: Vec3 = [50, 0, 0];
+  const project = (p: Vec3): [number, number] => [300 + p[0] * 4 + p[2] * 2, 300 - p[1] * 4 - p[2] * 2];
+
+  // 1. pullout_3d_zero_drag_zero_offset: zero drag stays unmoved with 0 offset
+  const zeroDrag = computeMeasure3dPullOutOffset({
+    a,
+    b,
+    defaultOffsetDir: [0, 1, 0],
+    startClient: [300, 300],
+    currentClient: [300, 300],
+    project,
+    deadzonePx: MEASURE_3D_PULLOUT_DEADZONE_PX,
+  });
+  assert.equal(zeroDrag.moved, false);
+  assert.equal(zeroDrag.liftMm, 0);
+  assert.deepEqual(zeroDrag.offsetVec, [0, 0, 0]);
+
+  // 2. pullout_3d_offset_clamped_within_cap: extreme screen drag is clamped to MAX_PULL_MM (5000 mm)
+  const extremeDrag = computeMeasure3dPullOutOffset({
+    a,
+    b,
+    defaultOffsetDir: [0, 1, 0],
+    startClient: [300, 300],
+    currentClient: [300, -1e6],
+    project,
+  });
+  assert.equal(extremeDrag.moved, true);
+  assert.ok(extremeDrag.liftMm <= 5000 + 1e-6, `liftMm ${extremeDrag.liftMm} must be <= 5000`);
+  const segUnit = norm(sub(b, a));
+  assert.ok(Math.abs(dot(extremeDrag.offsetVec, segUnit)) < 1e-6, 'clamped offsetVec must remain perpendicular to segment');
+
+  // 3. pinned_offset_roundtrip_preserves_id & pinned_offset_update_preserves_count
+  let doc = withNode(
+    withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20] }),
+    { kind: 'extrude', sketch: 0, height: 20 },
+  );
+  doc = withNode(
+    withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [50, 0], max: [70, 20] }),
+    { kind: 'extrude', sketch: 2, height: 20 },
+  );
+  const evalRes = evaluateDoc(doc, 1);
+  assert.ok(evalRes.ok && evalRes.bodies.length === 2);
+  const t0 = captureMeasureTarget({ body: 0, face: 0 }, doc, evalRes.bodies[0]!)!;
+  const t1 = captureMeasureTarget({ body: 1, face: 0 }, doc, evalRes.bodies[1]!)!;
+  const t2 = captureMeasureTarget({ body: 1, face: 1 }, doc, evalRes.bodies[1]!)!;
+  const measured01 = measureBetween(evalRes.bodies[0]!.mesh, t0.pick, evalRes.bodies[1]!.mesh, t1.pick);
+  const measured02 = measureBetween(evalRes.bodies[0]!.mesh, t0.pick, evalRes.bodies[1]!.mesh, t2.pick);
+
+  const initialPinned = addPinnedMeasureDimension(
+    addPinnedMeasureDimension([], { targets: [t0, t1], measured: measured01, offsetVec: [0, 10, 0] }),
+    { targets: [t0, t2], measured: measured02, offsetVec: [0, -10, 0] },
+  );
+  assert.equal(initialPinned.length, 2);
+  assert.ok(initialPinned[0]!.valueMm > 0, 'measured driving dimension target must be strictly positive');
+
+  const targetId = initialPinned[0]!.id;
+  const newOffset: Vec3 = [0, 24, 8];
+  const updated = updatePinnedMeasureOffset(initialPinned, targetId, newOffset);
+  assert.equal(updated.length, initialPinned.length, 'updatePinnedMeasureOffset must preserve pin count');
+  assert.equal(updated[0]!.id, targetId, 'updatePinnedMeasureOffset must preserve pin id');
+  assert.deepEqual(updated[0]!.offsetVec, newOffset, 'updatePinnedMeasureOffset must apply new offsetVec');
+  assert.equal(updated[1]!.id, initialPinned[1]!.id, 'sibling pin id must remain unchanged');
+  assert.deepEqual(updated[1]!.offsetVec, initialPinned[1]!.offsetVec, 'sibling pin offsetVec must remain unchanged');
+  assert.ok(len(updated[0]!.offsetVec!) > 0);
 });
