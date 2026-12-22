@@ -657,33 +657,35 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             </SelectContent>
           </Select>
         )}</span>;
+      const isQuickSliderField =
+        (field.kind === 'mm' || field.kind === 'deg')
+        && ['radius', 'r', 'distance', 't', 'wallThickness', 'spacing', 'angle', 'deg', 'offset', 'h'].includes(field.key);
       const showQuickSlider =
         !editingExpr
-        && (field.kind === 'mm' || field.kind === 'deg')
-        && ['radius', 'r', 'distance', 't', 'wallThickness', 'spacing', 'angle', 'deg', 'offset', 'h'].includes(field.key)
+        && isQuickSliderField
         && value !== ''
         && Number.isFinite(Number(value));
-      if (showQuickSlider) {
-        const curNum = Number(value);
-        const sMin = Number.isFinite(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
-          ? Number(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
-          : field.kind === 'deg' ? -45 : 0.1;
-        const rawMax = domainFieldMeta.maxOverride ?? bounds.max ?? field.max;
-        const sMax = Number.isFinite(rawMax) && Number(rawMax) <= 360
-          ? Number(rawMax)
-          : field.kind === 'deg'
-            ? 90
-            : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
-        const sStep = resolveHudNumericStep({
-          cmdId: active.cmd.id,
-          field,
-          cur: curNum,
-          numberRule,
-        });
-        if (sMax > sMin) {
-          control = (
-            <span className="flex w-full flex-col gap-1.5">
-              {control}
+      if (isQuickSliderField) {
+        let sliderRow: ReactNode = null;
+        if (showQuickSlider) {
+          const curNum = Number(value);
+          const sMin = Number.isFinite(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
+            ? Number(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
+            : field.kind === 'deg' ? -45 : 0.1;
+          const rawMax = domainFieldMeta.maxOverride ?? bounds.max ?? field.max;
+          const sMax = Number.isFinite(rawMax) && Number(rawMax) <= 360
+            ? Number(rawMax)
+            : field.kind === 'deg'
+              ? 90
+              : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
+          const sStep = resolveHudNumericStep({
+            cmdId: active.cmd.id,
+            field,
+            cur: curNum,
+            numberRule,
+          });
+          if (sMax > sMin) {
+            sliderRow = (
               <span className="hud-slider-row" data-hud-slider={field.key}>
                 <SliderWithReadout
                   ariaLabel={t('hud.sliderQuickAdjust', { label: localizedFieldLabel })}
@@ -712,9 +714,15 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                   }}
                 />
               </span>
-            </span>
-          );
+            );
+          }
         }
+        control = (
+          <span className="flex w-full flex-col gap-1.5" data-hud-num-stack={field.key}>
+            {control}
+            {sliderRow}
+          </span>
+        );
       }
     }
     return <label key={field.key} className="field" title={domainFieldMeta.floatingHint}><span>{localizedFieldLabel}</span>

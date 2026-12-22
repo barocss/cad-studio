@@ -2,6 +2,7 @@
 // with manual axis/end controls and Add break (middle third) preserved unchanged, plus a separate read-only
 // feature- and anchor-aware break interval preview with revision-guarded Apply / non-mutating Cancel.
 import { useState } from 'react';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 import type { DrawingSettings, DrawingViews } from '@barocss/cad-model/drawing';
 import { BREAK_AXES, breaksMeet, suggestBreak, type DrawingBreak } from '@barocss/cad-model/drawing';
 import {
@@ -77,8 +78,9 @@ export function BreaksList({
     onChange(res.settings);
   };
 
+  const t = useStudioT();
   return <>
-    <div className="card-title">BREAKS</div>
+    <div className="card-title">{t('drawing.section.breaksHeading')}</div>
     {list.map((b, k) => <div key={k} className={`${FIELD} flex-wrap justify-start`} aria-label={`Break ${k + 1}`}>
       <NativeSelect className={CONTROL} aria-label={`Break ${k + 1} axis`} value={b.axis} onChange={e => edit(k, { ...b, axis: e.target.value as DrawingBreak['axis'] })}>
         {BREAK_AXES.map(a => <option key={a} value={a}>{a.toUpperCase()}</option>)}

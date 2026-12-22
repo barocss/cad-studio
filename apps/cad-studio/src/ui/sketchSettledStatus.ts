@@ -1,6 +1,27 @@
 import { openChainGuidance } from '../app/sketchOpenGuidance';
 import { loadStudioLocale, t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
+import { isShapeFixed } from '../sketch/sketch2dTransform';
 import { hasAutoExtrudableRegion } from '../sketch/sketchUxV2';
+
+/** Matches `computeSketchDofReport` DOF accounting for primitive shapes (`rectangle`, `circle`, `slot`). */
+function computePrimitiveShapeDof(shape: SketchShape): number {
+  const fixed = isShapeFixed(shape);
+  if (shape.kind === 'rectangle') {
+    const hasW = Boolean(shape.expressions?.width);
+    const hasH = Boolean(shape.expressions?.height);
+    return Math.max(0, 4 - (fixed ? 2 : 0) - (hasW ? 1 : 0) - (hasH ? 1 : 0));
+  }
+  if (shape.kind === 'circle') {
+    const hasDiam = Boolean(shape.expressions?.diameter);
+    return Math.max(0, 3 - (fixed ? 2 : 0) - (hasDiam ? 1 : 0));
+  }
+  if (shape.kind === 'slot') {
+    const hasLen = Boolean(shape.expressions?.length);
+    const hasWidth = Boolean(shape.expressions?.width);
+    return Math.max(0, 4 - (fixed ? 2 : 0) - (hasLen ? 1 : 0) - (hasWidth ? 1 : 0));
+  }
+  return 0;
+}
 import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import type { SolveResult } from '@barocss/cad-model/sketch';
 import { wellFormedBezier } from '@barocss/cad-model/sketch';
@@ -157,9 +178,15 @@ export function sketchProfileSummary(
         }
       }
     } else if (active.kind === 'rectangle' || active.kind === 'circle' || active.kind === 'slot') {
-      constraintLabel = tr('sketch.summary.fullyConstrained');
-      constraintTone = 'ok';
-      isFullyConstrained = true;
+      const primDof = computePrimitiveShapeDof(active);
+      if (primDof > 0) {
+        constraintLabel = tr('sketch.summary.underConstrained', { dof: primDof });
+        constraintTone = 'warn';
+      } else {
+        constraintLabel = tr('sketch.summary.fullyConstrained');
+        constraintTone = 'ok';
+        isFullyConstrained = true;
+      }
     }
   }
   if (openEnds > 0 && isFullyConstrained) {
@@ -234,7 +261,13 @@ export function sketchStatus(s: SketchShape | null, solved: SolveResult | null, 
       ? { text: studioT(locale, 'sketch.status.equationCurveClosed', { mode }), warn: false }
       : { text: studioT(locale, 'sketch.status.equationCurveOpen', { mode }), warn: !s.construction };
   }
-  if (s.kind !== 'polygon') return { text: studioT(locale, 'sketch.status.fullyDefined'), warn: false };
+  if (s.kind !== 'polygon') {
+    const primDof = computePrimitiveShapeDof(s);
+    if (primDof > 0) {
+      return { text: studioT(locale, 'sketch.summary.underConstrained', { dof: primDof }), warn: true };
+    }
+    return { text: studioT(locale, 'sketch.status.fullyDefined'), warn: false };
+  }
   if (!s.closed && !s.pending && s.construction) return { text: studioT(locale, 'sketch.status.openConstruction'), warn: false };
   if (!s.closed) return { text: openChainGuidance(s, tool), warn: true };
   if (s.pending) return { text: studioT(locale, 'sketch.status.pendingArc'), warn: true };
@@ -244,5 +277,5 @@ export function sketchStatus(s: SketchShape | null, solved: SolveResult | null, 
   const extra = redundancy(solved);
   if (extra > 0) return { text: `Over-defined · ${extra} redundant`, warn: true };
   return solved.dof === 0 ? { text: studioT(locale, 'sketch.status.fullyDefined'), warn: false }
-    : { text: `Under-defined · ${solved.dof} DOF`, warn: true };
+    : { text: studioT(locale, 'sketch.summary.underConstrained', { dof: solved.dof }), warn: true };
 }

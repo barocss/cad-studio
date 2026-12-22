@@ -5,7 +5,7 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine';
 import { changeDrawingScope } from '@barocss/cad-model/drawing';
 import { defaultSectionCutAt } from './sectionDefaults';
-import { ORIENTATIONS, VIEWS, layoutSheet, relayoutAutoDimensionsForScale, scaleLabel, sectionExtents, sheetSections, type Orientation } from '@barocss/cad-model/drawing';
+import { ORIENTATIONS, VIEWS, scaleLabel, sheetSections, type Orientation } from '@barocss/cad-model/drawing';
 import { ALL_VIEW_IDS, SECTION_VIEWS, VIEW_IDS, nextRevision, nextSectionId, reservedSectionLetters, sameSection, withSections, type DrawingSettings, type SectionViewId, type SheetViewId } from '@barocss/cad-model/drawing';
 import { INCH_FRACTION_DENOMINATORS, type InchFractionDenominator } from '@barocss/cad-model/drawing';
 import type { useDrawingSheet } from '../useDrawingSheet';
@@ -19,6 +19,7 @@ import {
 } from './projectionSheetBridge';
 import { drawingRevisionPrint } from './revisionPrint';
 import { applySheetScaleChange, SheetScaleControl } from './SheetScaleControl';
+import { fitDrawingScaleChange } from './drawingAutoDimFit';
 import { SectionKind } from './SectionKind';
 import { DrawingBodyScopeControls } from './DrawingBodyScopeControls';
 import { FitListControls } from './FitListControls';
@@ -119,13 +120,23 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           value={settings.scale}
           automatic={layout?.scale}
           onChange={scale => {
-            const nextBase = applySheetScaleChange(settings, scale);
             if (views && layout) {
               const sections = sheetSections(cutsMade ?? []);
-              const nextScale = scale ?? layoutSheet(views, nextBase, sectionExtents(nextBase, sections)).scale;
-              return onChange(relayoutAutoDimensionsForScale(nextBase, views, layout.scale, nextScale, sections));
+              const fitted = fitDrawingScaleChange(views, settings, layout.scale, scale, sections);
+              const committed = onChange(fitted.settings);
+              if (committed && fitted.autoFittedFrom !== null) {
+                onToast({
+                  title: t(locale, 'drawing.scale.autoFitTitle', {
+                    requested: scaleLabel(fitted.autoFittedFrom),
+                    applied: scaleLabel(fitted.appliedScale),
+                  }),
+                  hint: t(locale, 'drawing.scale.autoFitHint'),
+                  detail: '',
+                });
+              }
+              return committed;
             }
-            return onChange(nextBase);
+            return onChange(applySheetScaleChange(settings, scale));
           }}
         />
         {onDimensionTextHeightChange && (

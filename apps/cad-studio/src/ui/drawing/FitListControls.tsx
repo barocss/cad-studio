@@ -8,6 +8,7 @@ import { InfoTip } from '../InfoTip';
 import { cadContractAttrs } from '../cadContract';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 
 function Position({ table, settings, onChange }: { table: DrawingTable; settings: DrawingSettings; onChange(next: DrawingSettings): boolean }) {
   const [draft, setDraft] = useState<{ owner: DrawingSettings; x: string; y: string } | null>(null);
@@ -23,8 +24,9 @@ function Position({ table, settings, onChange }: { table: DrawingTable; settings
   </div>;
 }
 export function FitListControls({ settings, sourceDoc, onChange }: { settings: DrawingSettings; sourceDoc: StudioDoc; onChange(next: DrawingSettings): boolean }) {
+  const t = useStudioT();
   const problem = fitListScopeProblem(readDrawing(sourceDoc.drawing)) ?? (sourceDoc.instances?.length ? 'Not available when instances are placed.' : null), lists = settings.tables?.filter(t => t.from === 'fits') ?? [];
-  return <AuditDisclosure auditId="drawing-fit-lists" kind="disclaimer" ariaLabel="Fit dimension lists" summary="Fit dimension lists" count={lists.length || undefined}>
+  return <AuditDisclosure auditId="drawing-fit-lists" kind="disclaimer" ariaLabel="Fit dimension lists" summary={t('drawing.fitLists.summary')} count={lists.length || undefined}>
     <div className="cad-scope-row">
       <Button variant="ghost" disabled={!!problem || !!lists.length} onClick={() => onChange(addFitList(settings))}>Add fit dimension list</Button>
       <InfoTip

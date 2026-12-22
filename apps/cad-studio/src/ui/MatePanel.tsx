@@ -335,11 +335,6 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
           )}
         </details>
         <div className="flex flex-wrap gap-1">
-          {draft.picks.length === 2 && !draft.error && (
-            <Button type="button" size="sm" variant="default" data-mate-footer-apply="true" onClick={() => assembly.applyDraft()}>
-              {t('mate.action.apply')}
-            </Button>
-          )}
           <Button variant="ghost" onClick={assembly.cancel}>{t('mate.action.cancel')}</Button>
         </div>
       </div>;

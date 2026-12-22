@@ -10,18 +10,33 @@ import { CONTROL, FIELD, TICK, withTable } from './sheetShared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { useStudioLocale } from '../../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../../i18n/StudioLocaleContext';
 import { translateDrawing } from '../../i18n/drawingPanelsI18n';
+import type { StudioMessageKey } from '../../i18n/studioI18n';
+
+const TITLE_FIELD_I18N_KEY: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
+  organization: 'drawing.meta.field.organization',
+  drawingNumber: 'drawing.meta.field.drawingNumber',
+  drawnBy: 'drawing.meta.field.drawnBy',
+  material: 'drawing.meta.field.material',
+  checkedBy: 'drawing.meta.field.checkedBy',
+  approvedBy: 'drawing.meta.field.approvedBy',
+  finish: 'drawing.meta.field.finish',
+  tolerance: 'drawing.meta.field.tolerance',
+  project: 'drawing.meta.field.project',
+  notes: 'drawing.meta.field.notes',
+});
 
 interface MetadataFieldProps {
   label: string;
+  ariaLabel?: string;
   value: string;
   set(value: string): void;
 }
 
-function MetadataField({ label, value, set }: MetadataFieldProps) {
+function MetadataField({ label, ariaLabel, value, set }: MetadataFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
-  return <label className={FIELD}><span>{label}</span><Input className={CONTROL} aria-label={label} maxLength={120} value={draft ?? value}
+  return <label className={FIELD}><span>{label}</span><Input className={CONTROL} aria-label={ariaLabel ?? label} maxLength={120} value={draft ?? value}
     onChange={e => setDraft(e.target.value)} onBlur={() => { if (draft !== null) set(draft.trim()); setDraft(null); }}
     onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></label>;
 }
@@ -99,6 +114,11 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
   };
   const inlineFields = TITLE_FIELDS.filter(([key]) => (INLINE_TITLE_FIELD_KEYS as readonly string[]).includes(key));
   const extraFields = TITLE_FIELDS.filter(([key]) => !(INLINE_TITLE_FIELD_KEYS as readonly string[]).includes(key));
+  const t = useStudioT();
+  const fieldLabel = (key: string, fallback: string) => {
+    const k = TITLE_FIELD_I18N_KEY[key];
+    return k ? t(k) : fallback;
+  };
   const commitField = (key: (typeof TITLE_FIELDS)[number][0], value: string) => {
     setBlock(applyInlineTitleBlockField(block, key, value));
   };
@@ -115,13 +135,13 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
         {massDisplay && <span className="mono font-medium normal-case text-foreground/80" data-title-block-mass>{translateDrawing(locale, 'meta.massPrefix')} {massDisplay}</span>}
       </div>
       {inlineFields.map(([key, label]) => (
-        <MetadataField key={key} label={label} value={block[key] ?? ''} set={value => commitField(key, value)} />
+        <MetadataField key={key} label={fieldLabel(key, label)} ariaLabel={label} value={block[key] ?? ''} set={value => commitField(key, value)} />
       ))}
       <details aria-label="Title block fields">
         <summary className="text-[11px] text-muted-foreground">{translateDrawing(locale, 'meta.moreFields')}</summary>
         <div className="mt-1 flex flex-col gap-1">
           {extraFields.map(([key, label]) => (
-            <MetadataField key={key} label={label} value={block[key] ?? ''} set={value => commitField(key, value)} />
+            <MetadataField key={key} label={fieldLabel(key, label)} ariaLabel={label} value={block[key] ?? ''} set={value => commitField(key, value)} />
           ))}
         </div>
       </details>

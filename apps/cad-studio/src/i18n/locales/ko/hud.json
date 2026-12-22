@@ -354,5 +354,6 @@
   "nodeEditor.cancel": "취소",
   "nodeEditor.sourceFace": "원본 면",
   "nodeEditor.totalDepth": "전체 깊이",
-  "nodeEditor.cutSource": "컷 원본"
+  "nodeEditor.cutSource": "컷 원본",
+  "hud.guidance.holeFaceHint": "구멍이 진입할 평면을 선택하세요."
 }

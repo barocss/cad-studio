@@ -2,6 +2,7 @@
 // "Sheets" toggle in the panel: this sheet's name and delete, and for each view, removed section and detail the sheet it is
 // drawn on ("Move … to sheet"). The sheets' data and rules are the model's (cad-model drawing/sheets.ts); these only edit them.
 import { useState } from 'react';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 import { nextSheetId, moveToSheet, removeSheet, sheetCount, sheetMap, sheetName, shownViews } from '@barocss/cad-model/drawing';
 import { sectionsOf, type DrawingSettings, type SheetViewId } from '@barocss/cad-model/drawing';
 import { Icon } from '../atoms';
@@ -48,8 +49,9 @@ export function SheetsMenu({ whole, current, onChange }: { whole: DrawingSetting
     const { sheets: _s, notes: _n, ...rest } = whole; void _s; void _n;
     onChange({ ...rest, ...removeSheet(whole, current) }, current - 1);
   };
+  const t = useStudioT();
   return <details className="dw-sheet-set" aria-label="Sheets">
-    <summary className="card-title" style={{ marginTop: 8 }}>SHEETS <span className="muted">{n}</span></summary>
+    <summary className="card-title" style={{ marginTop: 8 }}>{t('drawing.section.sheetsHeading')} <span className="muted">{n}</span></summary>
     <label className={FIELD}><span>Name</span><Input className={CONTROL} aria-label="Sheet name" disabled={current === 0} title={current === 0 ? 'The first sheet is always Sheet 1' : 'This sheet’s name, in the sheet index'}
       value={draft ?? sheetName(whole, current)} onChange={e => setDraft(e.target.value)} onBlur={rename} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></label>
     <div className="dw-actions"><Button variant="ghost" size="xs" disabled={current === 0} aria-label="Delete sheet" title={current === 0 ? 'The first sheet stays' : `Delete ${sheetName(whole, current)}: its views go back to sheet 1 (a detail or section to its view's sheet)`} onClick={remove}><Icon name="delete" small /> Delete sheet</Button></div>

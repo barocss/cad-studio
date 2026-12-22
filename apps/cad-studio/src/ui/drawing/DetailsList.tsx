@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 import type { DrawingDetail } from '@barocss/cad-model/drawing';
 import { resetDetailPaperPosition } from './detailPaperPosition';
 import type { DetailCropFields } from './detailCropEdit';
@@ -31,11 +32,12 @@ export function detailMissingMessage(
 }
 
 export function DetailsList({ settings, sheet, layout, onChange, onRemove, crop, detailShape, setDetailShape }: { settings: DrawingSettings; sheet: Sheet | null; layout: SheetLayout | null; onChange(next: DrawingSettings): void; onRemove(id: string): void; crop: { owner: object; ready: boolean; annotated: ReadonlySet<string>; apply(detail: DrawingDetail, fields: DetailCropFields, owner: object): string | null }; detailShape?: 'circle' | 'rect'; setDetailShape?(shape: 'circle' | 'rect'): void }) {
+  const t = useStudioT();
   const list = settings.details ?? [];
   if (!list.length && !setDetailShape) return null;
   const set = (next: DrawingSettings['details']) => { const rest = { ...settings }; delete rest.details; onChange(next?.length ? { ...rest, details: next } : rest); };
   return <>
-    <div className="card-title">DETAILS
+    <div className="card-title">{t('drawing.section.detailsHeading')}
       {setDetailShape && <span className="muted" style={{ marginLeft: 'auto', display: 'inline-flex', gap: 4 }}>
         {(['circle', 'rect'] as const).map(mode => (
           <Button key={mode} variant={detailShape === mode ? 'default' : 'ghost'} size="xs"

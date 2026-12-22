@@ -3,6 +3,7 @@
 import type { DrawingViews, SheetViewId } from '@barocss/cad-model/drawing';
 import type { BreakLineStyle, BreakOrientation } from '@barocss/cad-projection/break-view';
 import { Badge } from '@/components/ui/badge';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -39,6 +40,7 @@ export function BreakViewControl({
 }: BreakViewControlProps) {
   const validationError = validateBreakViewConfig(value);
 
+  const t = useStudioT();
   const toggleEnabled = () => {
     if (value.enabled) {
       onChange({ ...value, enabled: false });
@@ -103,7 +105,7 @@ export function BreakViewControl({
             disabled={!views}
             onClick={toggleEnabled}
           >
-            {value.enabled ? 'Enabled' : 'Enable'}
+            {value.enabled ? t('drawing.breakView.enabled') : t('drawing.breakView.enable')}
           </Button>
         </div>
       </div>
