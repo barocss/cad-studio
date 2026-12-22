@@ -56,7 +56,6 @@ import { canActivateDraftOutline, sketchCutInputs } from '../app/sketchControls'
 import { CONTROL, FIELD, NUM } from './panelStyles';
 import { InfoTip } from './InfoTip';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
 import { InspectorSection, InspectorToggleRow, InspectorCallout } from '@/components/ui/inspector';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -585,10 +584,10 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
         </div>
         <div className="mt-1.5 flex flex-col gap-1.5 border-t border-border/60 pt-2">
           <InspectorToggleRow
-            label={t('ribbon.sketchTool.const')}
+            label={t('sketch.panel.constructionMode')}
             control={
               <Switch
-                aria-label="Construction geometry"
+                aria-label={t('sketch.panel.constructionMode')}
                 data-sketch-inspector-construction="true"
                 checked={isConstructionActiveForSelection(sketch, selectedShapeIndices)}
                 onCheckedChange={() => {
@@ -615,10 +614,11 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
           <InspectorToggleRow
             label={t('ribbon.showConstruction')}
             control={
-              <Checkbox
+              <Switch
                 aria-label={t('ribbon.showConstruction')}
+                data-sketch-inspector-show-construction="true"
                 checked={!sketch.hideConstruction}
-                onCheckedChange={checked => onReplaceSketch?.({ ...sketch, hideConstruction: checked !== true })}
+                onCheckedChange={next => onReplaceSketch?.({ ...sketch, hideConstruction: !Boolean(next) })}
               />
             }
           />

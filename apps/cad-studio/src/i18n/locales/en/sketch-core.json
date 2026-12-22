@@ -101,6 +101,7 @@
   "sketch.panel.settings": "Sketch Settings",
   "sketch.panel.settingsSub": "Plane · Snaps · View",
   "sketch.panel.autoLookAt": "Auto 2D View",
+  "sketch.panel.constructionMode": "Construction mode",
   "sketch.panel.pointsCoords": "Points & Coordinates",
   "sketch.panel.showAllPoints": "Show all {count}",
   "sketch.panel.plane": "Plane",

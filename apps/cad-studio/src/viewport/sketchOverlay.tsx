@@ -263,6 +263,19 @@ export function drawSketchOverlay({
   // (Open pieces — a trimmed shape's rest — as lines with their ends.)
   // Keep driving/key dimension chips visible on settled shapes so users can 1-click activate & edit (#2b).
   const canonicalShapes = getSketchShapes(sk);
+  // In 2D Select (V) mode, CanvasVectorNetworkOverlay owns Object-Mode 8-handle BBox + W×H/Ø badge
+  // and Path-Edit white/blue vertices, so suppress redundant legacy CAD dots/auto-chips (#111 / #346).
+  const directSelectMode = sk.tool === 'select';
+  // When a cross-shape dimension anchor is armed on a shape in `sk.done`, promote that shape as the active
+  // inline-dimension target so clicking a vertex on R2 shows R2's inline dimensions rather than stale R1.
+  const crossAnchorShape =
+    sk.tool === 'dimension' && draft.crossDimAnchor
+      ? canonicalShapes[draft.crossDimAnchor.shapeIndex] ?? null
+      : null;
+  const activeOverlayShape = crossAnchorShape ?? shape;
+  const doneOverlayShapes = crossAnchorShape && crossAnchorShape !== shape
+    ? canonicalShapes.filter(sh => sh !== crossAnchorShape)
+    : (sk.done ?? []);
   const doneChip = (x: number, y: number, text: string, dimKey: string, key: string, shapeIdx: number, segPx: number, dataAttr = 'data-done-dim') => {
     const box = labelBox(x, y);
     if (!labelCuller.tryPlace(box, segPx, false)) return null;
@@ -289,7 +302,7 @@ export function drawSketchOverlay({
       </g>
     );
   };
-  (sk.done ?? []).forEach((d, i) => {
+  doneOverlayShapes.forEach((d, i) => {
     if (sk.hideConstruction && d.construction) return;
     const shapeIdx = canonicalShapes.indexOf(d);
     const cls = 'sk-shape done' + (d.construction ? ' construction' : '');
@@ -351,35 +364,46 @@ export function drawSketchOverlay({
       const [x0, x1] = [Math.min(d.a[0], d.b[0]), Math.max(d.a[0], d.b[0])];
       const [y0, y1] = [Math.min(d.a[1], d.b[1]), Math.max(d.a[1], d.b[1])];
       const wVal = x1 - x0, hVal = y1 - y0;
-      if (wVal > 1e-4 && hVal > 1e-4) {
+      const showDoneW = !directSelectMode || Boolean(d.expressions?.width ?? d.dimHints?.width);
+      const showDoneH = !directSelectMode || Boolean(d.expressions?.height ?? d.dimHints?.height);
+      if (wVal > 1e-4 && hVal > 1e-4 && (showDoneW || showDoneH)) {
         const p00 = P(x0, y0), p10 = P(x1, y0), p11 = P(x1, y1);
         const wPx = Math.hypot(p10[0] - p00[0], p10[1] - p00[1]);
         const hPx = Math.hypot(p11[0] - p10[0], p11[1] - p10[1]);
         const wPos = P((x0 + x1) / 2, y0);
         const hPos = P(x1, (y0 + y1) / 2);
-        const wChip = doneChip(wPos[0], wPos[1] + 18, fmtLen(wVal), 'width', `done-rect-w-${i}`, shapeIdx, wPx);
-        const hChip = doneChip(hPos[0] + 28, hPos[1], fmtLen(hVal), 'height', `done-rect-h-${i}`, shapeIdx, hPx);
+        const wChip = showDoneW ? doneChip(wPos[0], wPos[1] + 18, fmtLen(wVal), 'width', `done-rect-w-${i}`, shapeIdx, wPx) : null;
+        const hChip = showDoneH ? doneChip(hPos[0] + 28, hPos[1], fmtLen(hVal), 'height', `done-rect-h-${i}`, shapeIdx, hPx) : null;
         if (wChip) items.push(wChip);
         if (hChip) items.push(hChip);
       }
     } else if (d.kind === 'circle' && d.r > 1e-4) {
       const c = P(d.c[0], d.c[1]), rim = P(d.c[0] + d.r, d.c[1]);
-      items.push(<circle key={`done-cc-${i}`} cx={c[0]} cy={c[1]} r={3} className="sk-point" />);
-      const dChip = doneChip(rim[0] + 26, rim[1] - 10, 'Ø' + fmtLen(2 * d.r), 'diameter', `done-circ-d-${i}`, shapeIdx, Math.hypot(rim[0] - c[0], rim[1] - c[1]) * 2);
-      if (dChip) items.push(dChip);
+      if (!directSelectMode) items.push(<circle key={`done-cc-${i}`} cx={c[0]} cy={c[1]} r={3} className="sk-point" />);
+      const hasDoneDiamExpr = Boolean(d.expressions?.diameter ?? d.dimHints?.diameter ?? d.expressions?.radius ?? d.dimHints?.radius);
+      if (!directSelectMode || hasDoneDiamExpr) {
+        const dChip = doneChip(rim[0] + 26, rim[1] - 10, 'Ø' + fmtLen(2 * d.r), 'diameter', `done-circ-d-${i}`, shapeIdx, Math.hypot(rim[0] - c[0], rim[1] - c[1]) * 2);
+        if (dChip) items.push(dChip);
+      }
     } else if (d.kind === 'slot' && d.r > 1e-4) {
       const pa = P(d.a[0], d.a[1]), pb = P(d.b[0], d.b[1]);
-      items.push(
-        <circle key={`done-sa-${i}`} cx={pa[0]} cy={pa[1]} r={3} className="sk-point" />,
-        <circle key={`done-sb-${i}`} cx={pb[0]} cy={pb[1]} r={3} className="sk-point" />,
-      );
+      if (!directSelectMode) {
+        items.push(
+          <circle key={`done-sa-${i}`} cx={pa[0]} cy={pa[1]} r={3} className="sk-point" />,
+          <circle key={`done-sb-${i}`} cx={pb[0]} cy={pb[1]} r={3} className="sk-point" />,
+        );
+      }
       const sl = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
-      if (sl > 1e-4) {
+      const hasDoneSlotLenExpr = Boolean(d.expressions?.length ?? d.dimHints?.length);
+      const hasDoneSlotWidthExpr = Boolean(d.expressions?.width ?? d.dimHints?.width);
+      if (sl > 1e-4 && (!directSelectMode || hasDoneSlotLenExpr)) {
         const lChip = doneChip((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2 - 18, fmtLen(sl), 'slot-length', `done-slot-l-${i}`, shapeIdx, Math.hypot(pb[0] - pa[0], pb[1] - pa[1]));
         if (lChip) items.push(lChip);
       }
-      const wChip = doneChip(pb[0] + 28, pb[1] + 12, 'W ' + fmtLen(2 * d.r), 'slot-width', `done-slot-w-${i}`, shapeIdx, 40);
-      if (wChip) items.push(wChip);
+      if (!directSelectMode || hasDoneSlotWidthExpr) {
+        const wChip = doneChip(pb[0] + 28, pb[1] + 12, 'W ' + fmtLen(2 * d.r), 'slot-width', `done-slot-w-${i}`, shapeIdx, 40);
+        if (wChip) items.push(wChip);
+      }
     } else if (d.kind === 'polygon' && d.closed && !d.ellipse && !isDenseSketchOutline(d.points.length)) {
       const dn = d.points.length;
       const donePts = d.points.map(q => P(q[0], q[1]));
@@ -510,10 +534,7 @@ export function drawSketchOverlay({
           ? '#60a5fa'
           : undefined;
   const stabilityStyle = stabilityStroke ? { stroke: stabilityStroke } : undefined;
-  const s = shape;
-  // In 2D Select (V) mode, CanvasVectorNetworkOverlay owns Object-Mode 8-handle BBox + W×H/Ø badge
-  // and Path-Edit white/blue vertices, so suppress redundant legacy CAD dots/auto-chips (#111 / #346).
-  const directSelectMode = sk.tool === 'select';
+  const s = activeOverlayShape;
   if (s?.kind === 'rectangle') {
     const [x0, x1] = [Math.min(s.a[0], s.b[0]), Math.max(s.a[0], s.b[0])], [y0, y1] = [Math.min(s.a[1], s.b[1]), Math.max(s.a[1], s.b[1])];
     const pts = [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)];
@@ -827,7 +848,7 @@ export function drawSketchOverlay({
     items.push(<circle key="parked-shape-anchor" data-sketch-entity="point:parked-shape" cx={cx} cy={cy} r={6.5} className="sk-pick-point hover" />);
   }
   // Cross-Shape Smart Dimension (`D`) anchor highlight (edge segment or center/vertex dot), live CAD witness preview & active inline editor (#2b / #323)
-  if (sk.tool === 'dimension' && draft.crossDimAnchor) {
+  if (sk.tool === 'dimension' && draft.crossDimAnchor?.point) {
     const anchor = draft.crossDimAnchor;
     if (anchor.kind === 'edge' && anchor.edgeA && anchor.edgeB) {
       const [x1, y1] = P(...anchor.edgeA);
@@ -855,6 +876,7 @@ export function drawSketchOverlay({
     }
   }
   const renderCrossMeasureSpan = (m: CrossShapeMeasure, keyPrefix: string, isPreview: boolean) => {
+    if (!m.from || !m.to || !m.witnessFrom || !m.witnessTo) return null;
     const pFrom = P(...m.from), pTo = P(...m.to);
     const wFrom = P(...m.witnessFrom), wTo = P(...m.witnessTo);
     const centroid: [number, number] = [(wFrom[0] + wTo[0]) / 2, (wFrom[1] + wTo[1]) / 2];
@@ -899,7 +921,7 @@ export function drawSketchOverlay({
             (sh): sh is Extract<SketchShape, { kind: 'rectangle' | 'circle' | 'slot' | 'polygon' }> =>
               sh.kind === 'rectangle' || sh.kind === 'circle' || sh.kind === 'slot' || sh.kind === 'polygon',
           );
-      if (dimSource) {
+      if (span && dimSource) {
         editor = (
           <InlineSketchDimension
             key={xKey}
