@@ -20,6 +20,7 @@
   "hud.tangentEdgesAdded": "Tangent edges added",
   "hud.exactTangentUnavailable": "Exact tangent scope unavailable",
   "hud.cutSource": "Cut source",
+  "hud.featureSource": "Feature source",
   "hud.loadSampleFasteners": "Load sample fastener sizes",
   "hud.placeOnFaceShortcuts": "R: +90° · F: Flip · C: Clamp · Alt+Scroll: Spin",
   "hud.placeOnFaceFlip": "Flip",
@@ -355,5 +356,6 @@
   "nodeEditor.sourceFace": "Source face",
   "nodeEditor.totalDepth": "Total depth",
   "nodeEditor.cutSource": "Cut source",
+  "nodeEditor.featureSource": "Feature source",
   "hud.guidance.holeFaceHint": "Select the flat face where the hole goes in."
 }

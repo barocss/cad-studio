@@ -1,4 +1,5 @@
 import { commands, selectedBodies, type Command, type Ctx } from '@barocss/cad-model/app';
+import { selectedCutPatternSource } from './cutPatternSource';
 import { CHAMFER_ALL_LAUNCHER, FILLET_ALL_LAUNCHER, FILLET_LAUNCHER, filletLaunchAvailability } from './filletFamily';
 import { resolveStudioCommand } from './directFaceRevolve';
 import { studioCommandAvailability } from './starterCatalogs';
@@ -20,6 +21,8 @@ const shell = findCmd('shell');
 const mirror = findCmd('mirror');
 const move = findCmd('move');
 const linearPattern = findCmd('linear-pattern');
+const linearFeaturePattern = findCmd('linear-feature-pattern');
+const circularFeaturePattern = findCmd('circular-feature-pattern');
 const duplicate = commands.find(command => command.id === 'duplicate');
 const align = findCmd('align');
 const distribute = findCmd('distribute');
@@ -190,6 +193,10 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
     pushIfAvailable(deleteFace, 'Delete Face');
     if (mf.kind === 'plane') pushIfAvailable(splitBody, 'Split by Face');
     if (mf.kind === 'curved') pushIfAvailable(tangentPlane, 'Tangent plane');
+    if (selectedCutPatternSource(ctx) !== null) {
+      pushIfAvailable(linearFeaturePattern, 'Linear Pattern');
+      pushIfAvailable(circularFeaturePattern, 'Circular Pattern');
+    }
     return chips;
   }
 
@@ -206,6 +213,10 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
     if (!edges.every(edge => edge.body === edges[0].body && body.mesh.edges[edge.edge])) return EMPTY_CHIPS;
     pushIfAvailable(fillet, 'Fillet');
     pushIfAvailable(chamfer, 'Chamfer');
+    if (edges.length === 1 && selectedCutPatternSource(ctx) !== null) {
+      pushIfAvailable(linearFeaturePattern, 'Linear Pattern');
+      pushIfAvailable(circularFeaturePattern, 'Circular Pattern');
+    }
     return chips;
   }
 
@@ -241,6 +252,10 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
     if (studioCommandAvailability(chamfer, ctx).ok) chips.push({ command: CHAMFER_ALL_LAUNCHER, label: 'Chamfer All' });
     pushIfAvailable(mirror, 'Mirror');
     pushIfAvailable(linearPattern, 'Pattern');
+    if (ctx.rectangularCutSource || selectedCutPatternSource(ctx) !== null) {
+      pushIfAvailable(linearFeaturePattern, 'Linear Feature Pattern');
+      pushIfAvailable(circularFeaturePattern, 'Circular Feature Pattern');
+    }
     pushIfAvailable(duplicate, 'Duplicate');
     return chips;
   }

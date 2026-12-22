@@ -7,7 +7,18 @@ import { emptyDoc, rectanglePart, withIds, withNode, type StudioDoc } from '@bar
 import { defaultDrawing } from '@barocss/cad-model/drawing';
 import { captureSignatures, evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { xyPlane } from '@barocss/cad-model/sketch';
-import { cutPatternSourceLabel, earlierRectangularCutSource, selectedCutPatternSource } from '../src/app/cutPatternSource';
+import {
+  cutPatternSourceLabel,
+  earlierRectangularCutSource,
+  featurePatternSourceFieldKey,
+  savedCutPatternSource,
+  savedCutPatternSourceIndex,
+  selectedCutPatternSource,
+} from '../src/app/cutPatternSource';
+import { commandLaunchContext, prepareCutPatternLaunch } from '../src/app/commandLaunchContext';
+import { contextualActionChips } from '../src/app/modelRail';
+import { studioCommandAvailability } from '../src/app/starterCatalogs';
+import { isFeaturePatternTargetKind } from '@barocss/cad-model/doc';
 import { createStudioDocumentEntryActions, studioDocHasAuthoredContent } from '../src/app/studioDocumentEntryActions';
 import type { StudioNotice } from '../src/app/studioNotice';
 import { checkDrawingI18nParity } from '../src/i18n/drawingPanelsI18n';
@@ -61,7 +72,125 @@ describe('Wave 7 Studio modeling, drawing scope & document safety (#649, #696, #
     const bodyCtx = makeCtx(doc, bodies, { faces: [], edges: [], bodies: [0] });
     assert.deepEqual(earlierRectangularCutSource(bodyCtx, 'linear-feature-pattern', 2), { node: 2, side: 'solid' });
     assert.deepEqual(earlierRectangularCutSource(bodyCtx, 'rectangular-feature-pattern', 2), { node: 2, side: 'solid' });
+    assert.deepEqual(earlierRectangularCutSource(bodyCtx, 'circular-feature-pattern', 2), { node: 2, side: 'solid' });
     assert.equal(earlierRectangularCutSource(bodyCtx, 'curve-feature-pattern', 2), undefined);
+  });
+
+  it('#1211: 3D boss-face/boss-edge picking & History earlier raised-boss selection resolve consuming Union across Linear/Rectangular/Circular Feature Patterns', () => {
+    const filletCmd = commandById('fillet')!;
+    const linearCmd = commandById('linear-feature-pattern')!;
+    const rectCmd = commandById('rectangular-feature-pattern')!;
+    const circularCmd = commandById('circular-feature-pattern')!;
+
+    // Base plate (n0, n1) + raised boss (n2, n3) -> Union (n4) -> downstream Fillet (n5)
+    let doc = withIds(withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [-40, -25], max: [40, 25] }));
+    doc = withIds(withNode(doc, { kind: 'extrude', sketch: 0, height: 10 }));
+    doc = withIds(withNode(doc, { kind: 'sketch', profile: 'circle', center: [-20, -10], radius: 4 }));
+    doc = withIds(withNode(doc, { kind: 'extrude', sketch: 2, height: 18 }));
+    doc = withIds(withNode(doc, { kind: 'union', left: { node: 1, side: 'solid' }, right: { node: 3, side: 'solid' } }));
+    let bodies = evalBodies(doc);
+    const baseOuterEdge = bodies[0].mesh.edges.findIndex(e => e.straight && e.names.some(n => /^n1\./.test(n)));
+    assert.ok(baseOuterEdge >= 0, 'Expected straight base outer edge for downstream fillet');
+    doc = withIds(filletCmd.build!(makeCtx(doc, bodies, { faces: [], edges: [{ body: 0, edge: baseOuterEdge }], bodies: [] }), {
+      ...filletCmd.defaults!(makeCtx(doc, bodies, { faces: [], edges: [{ body: 0, edge: baseOuterEdge }], bodies: [] })),
+      r: 2,
+    }));
+    doc = captureSignatures(doc, bodies);
+    bodies = evalBodies(doc);
+    const baselineVol = bodies[0].volume ?? 0;
+
+    // 1. 3D boss-face pick (n3.top / n3.*) resolves to consuming Union (n4)
+    const bossFaceIdx = bodies[0].mesh.faces.findIndex(f => /(^|\+)n3\./.test(f.name));
+    assert.ok(bossFaceIdx >= 0, 'Expected raised-boss face with n3.* name');
+    const faceCtx = makeCtx(doc, bodies, { faces: [{ body: 0, face: bossFaceIdx }], edges: [], bodies: [] });
+    assert.equal(selectedCutPatternSource(faceCtx), 4);
+    assert.equal(cutPatternSourceLabel(doc.nodes, 4), 'Union (n4)');
+    assert.equal(featurePatternSourceFieldKey(doc.nodes, 4, 'hud'), 'hud.featureSource');
+    assert.equal(featurePatternSourceFieldKey(doc.nodes, 4, 'nodeEditor'), 'nodeEditor.featureSource');
+    assert.equal(studioT('en', 'hud.featureSource'), 'Feature source');
+    assert.equal(studioT('ko', 'hud.featureSource'), '피처 원본');
+    assert.equal(studioT('en', 'nodeEditor.featureSource'), 'Feature source');
+    assert.equal(studioT('ko', 'nodeEditor.featureSource'), '피처 원본');
+
+    const faceChips = contextualActionChips(faceCtx, true).map(c => c.command.id);
+    assert.ok(faceChips.includes('linear-feature-pattern'), 'Boss face pick must surface Linear Feature Pattern chip');
+    assert.ok(faceChips.includes('circular-feature-pattern'), 'Boss face pick must surface Circular Feature Pattern chip');
+
+    for (const cmd of [linearCmd, rectCmd, circularCmd]) {
+      assert.equal(studioCommandAvailability(cmd, faceCtx).ok, true, `${cmd.id} must be available on 3D boss-face pick`);
+    }
+
+    // Build & evaluate Linear Feature Pattern from 3D boss-face pick
+    const linearDoc = linearCmd.build!(faceCtx, { axis: 'x', spacing: 15, count: 3 });
+    const linearNode = linearDoc.nodes.at(-1)!;
+    assert.equal(linearNode.kind, 'linear-feature-pattern');
+    assert.deepEqual(linearNode.source, { node: 4, side: 'solid' });
+    assert.equal(savedCutPatternSourceIndex(linearNode), 4);
+    assert.equal(savedCutPatternSource(linearNode, linearDoc.nodes), 'Union (n4)');
+    const linearBodies = evalBodies(linearDoc);
+    assert.ok((linearBodies[0].volume ?? 0) > baselineVol + 50, 'Patterned raised bosses must increase solid volume');
+
+    // Build & evaluate Rectangular Feature Pattern from 3D boss-face pick
+    const rectDoc = rectCmd.build!(faceCtx, { axis: 'x', spacing: 15, count: 2, axis2: 'y', spacing2: 15, count2: 2 });
+    const rectNode = rectDoc.nodes.at(-1)!;
+    assert.equal(rectNode.kind, 'rectangular-feature-pattern');
+    assert.deepEqual(rectNode.source, { node: 4, side: 'solid' });
+    assert.equal(savedCutPatternSource(rectNode, rectDoc.nodes), 'Union (n4)');
+    const rectBodies = evalBodies(rectDoc);
+    assert.ok((rectBodies[0].volume ?? 0) > baselineVol + 100, 'Rectangular patterned raised bosses must increase solid volume');
+
+    // Build & evaluate Circular Feature Pattern from 3D boss-face pick
+    const circDoc = circularCmd.build!(faceCtx, { axis: 'z', count: 4, span: 360, px: 0, py: 0, pz: 0 });
+    const circNode = circDoc.nodes.at(-1)!;
+    assert.equal(circNode.kind, 'circular-feature-pattern');
+    assert.deepEqual(circNode.source, { node: 4, side: 'solid' });
+    assert.equal(savedCutPatternSource(circNode, circDoc.nodes), 'Union (n4)');
+    const circBodies = evalBodies(circDoc);
+    assert.ok((circBodies[0].volume ?? 0) > baselineVol + 100, 'Circular patterned raised bosses must increase solid volume');
+
+    // 2. 3D boss-edge pick (n3.*) also resolves to consuming Union (n4)
+    const bossEdgeIdx = bodies[0].mesh.edges.findIndex(e => e.names.some(n => /(^|\|)n3\./.test(n)));
+    assert.ok(bossEdgeIdx >= 0, 'Expected raised-boss edge with n3.* name');
+    const edgeCtx = makeCtx(doc, bodies, { faces: [], edges: [{ body: 0, edge: bossEdgeIdx }], bodies: [] });
+    assert.equal(selectedCutPatternSource(edgeCtx), 4);
+    for (const cmd of [linearCmd, rectCmd, circularCmd]) {
+      assert.equal(studioCommandAvailability(cmd, edgeCtx).ok, true, `${cmd.id} must be available on 3D boss-edge pick`);
+    }
+    const edgeChips = contextualActionChips(edgeCtx, true).map(c => c.command.id);
+    assert.ok(edgeChips.includes('linear-feature-pattern'), 'Boss edge pick must surface Linear Feature Pattern chip');
+    assert.ok(edgeChips.includes('circular-feature-pattern'), 'Boss edge pick must surface Circular Feature Pattern chip');
+
+    // 3. History selection of earlier raised boss (n4 union) forwards source through prepareCutPatternLaunch & commandLaunchContext
+    const bodySelection: Selection = { faces: [], edges: [], bodies: [0] };
+    const bodyCtx = makeCtx(doc, bodies, bodySelection);
+    for (const cmd of [linearCmd, rectCmd, circularCmd]) {
+      assert.deepEqual(earlierRectangularCutSource(bodyCtx, cmd.id, 4), { node: 4, side: 'solid' });
+      const prepared = prepareCutPatternLaunch({
+        command: cmd,
+        ctx: bodyCtx,
+        doc,
+        selection: bodySelection,
+        intent: { doc, selection: bodySelection, index: 4 },
+        canUseEarlier: true,
+      });
+      assert.ok('source' in prepared && prepared.source?.node === 4, `${cmd.id} prepareCutPatternLaunch must forward union n4`);
+      const launchCtx = commandLaunchContext({
+        command: cmd,
+        ctx: bodyCtx,
+        doc,
+        shownDoc: doc,
+        selection: bodySelection,
+        hasDirectSelection: false,
+        nativePlaneReady: false,
+        snapStep: 1,
+        cutSource: prepared.source,
+      });
+      assert.equal(studioCommandAvailability(cmd, launchCtx).ok, true, `${cmd.id} must be available with forwarded History boss source`);
+    }
+    assert.equal(earlierRectangularCutSource(bodyCtx, 'curve-feature-pattern', 4), undefined);
+    assert.equal(isFeaturePatternTargetKind('profile-relief'), true);
+    assert.equal(featurePatternSourceFieldKey([{ kind: 'difference', parent: { node: 0, side: 'solid' }, tool: { node: 1, side: 'solid' } }], 0, 'hud'), 'hud.cutSource');
+    assert.equal(featurePatternSourceFieldKey([{ kind: 'difference', parent: { node: 0, side: 'solid' }, tool: { node: 1, side: 'solid' } }], 0, 'nodeEditor'), 'nodeEditor.cutSource');
   });
 
   it('#660 & #618: resolveInitialDrawingSettings defaults pure-assembly / bought-element docs to assembly and mixed solid+SubD docs to native body scope', () => {

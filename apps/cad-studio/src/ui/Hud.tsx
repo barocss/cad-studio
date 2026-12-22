@@ -71,7 +71,7 @@ import type { ResolvedDiagnosticEntity, ResolvedFeatureDiagnostic, SafeLimitRepa
 import { HolePresets } from './HolePresets';
 import { BoxPresets } from './BoxPresets';
 import type { BoxDimensions } from '../app/boxPresets';
-import { cutPatternSourceLabel, isCutPattern, selectedCutPatternSource } from '../app/cutPatternSource';
+import { cutPatternSourceLabel, featurePatternSourceFieldKey, isCutPattern, selectedCutPatternSource } from '../app/cutPatternSource';
 import { LinearSpanSpacing } from './LinearSpanSpacing';
 import { sweepPathFeedback } from '../app/sweepPathFeedback';
 import { loftTwoGuideFeedback } from '../app/loftTwoGuideFeedback';
@@ -303,8 +303,13 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       ? `${bodyName(active.ctx.doc, alignTargetBody)} · ${humanizeFaceName(alignTargetFace, active.ctx.doc)}`
       : humanizeFaceName(alignTargetFace, active.ctx.doc)
     : null;
-  const cutSource = isCutPattern(active.cmd.id) ? cutPatternSourceLabel(active.ctx.doc.nodes,
-    active.ctx.rectangularCutSource?.node ?? selectedCutPatternSource(active.ctx)) : null;
+  const cutSourceIdx = isCutPattern(active.cmd.id)
+    ? (active.ctx.rectangularCutSource?.node ?? selectedCutPatternSource(active.ctx))
+    : null;
+  const cutSource = cutSourceIdx !== null ? cutPatternSourceLabel(active.ctx.doc.nodes, cutSourceIdx) : null;
+  const cutSourceFieldKey = cutSource
+    ? featurePatternSourceFieldKey(active.ctx.doc.nodes, cutSourceIdx, 'hud')
+    : 'hud.cutSource';
   const directInverse = (active.cmd.id === 'offset-face' || active.cmd.id === 'transform-face' || active.cmd.id === 'fillet')
     ? resolveStudioDirectEditInverse(active.cmd.id, active.ctx, active.values, { allowZeroProbe: true })
     : null;
@@ -863,7 +868,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         </div>
       )}
       <div className="hud-fields">
-        {cutSource && <div className="field"><span>{t('hud.cutSource')}</span><span>{cutSource}</span></div>}
+        {cutSource && <div className="field"><span>{t(cutSourceFieldKey)}</span><span>{cutSource}</span></div>}
         {active.fillet && <FilletTypeFields type={active.fillet.type} mode={active.fillet.radiusMode} onType={onFilletType} onMode={onRadiusMode} />}
         {active.cmd.id === 'revolve' && (
           <HudRevolveAxisEdgeControls
