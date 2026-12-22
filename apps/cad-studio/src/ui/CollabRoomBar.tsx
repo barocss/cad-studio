@@ -158,14 +158,27 @@ export function CollabRoomBar({
                 );
               })}
             </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              data-collab-leave-trigger="true"
+              className="h-5 px-1.5 text-[10.5px] text-muted-foreground hover:text-destructive"
+              aria-label={t('collab.leave')}
+              onClick={onLeaveRoom}
+            >
+              {t('collab.leave')}
+            </Button>
           </>
         ) : (
           <Button
             type="button"
             variant="ghost"
             size="xs"
+            data-collab-open-setup="true"
+            aria-expanded={drawerOpen}
             className="h-5 px-1.5 text-[10.5px]"
-            onClick={() => onCreateOrJoinRoom()}
+            onClick={() => setDrawerOpen((v) => !v)}
           >
             {t('topbar.liveRoom')}
           </Button>

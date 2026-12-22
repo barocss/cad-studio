@@ -1279,6 +1279,11 @@ export function SketchToolDock({
                 <ToolbarPopoverItem
                   active={Boolean(regionShadeEnabled)}
                   checked={Boolean(regionShadeEnabled)}
+                  className={
+                    regionShadeEnabled
+                      ? 'border border-primary/70 bg-primary/15 font-medium text-[var(--studio-accent-text)]'
+                      : ''
+                  }
                   data-sketch-region-shade-toggle="true"
                   data-region-shade-enabled={regionShadeEnabled ? 'true' : 'false'}
                   onClick={() => onToggleRegionShade()}

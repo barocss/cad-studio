@@ -438,7 +438,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             variant={workspace.extrudePreviewOpen ? 'secondary' : 'ghost'}
             size="sm"
             className={
-              'sketch-extrude-preview-btn ' +
+              'sketch-extrude-preview-btn disabled:opacity-70 disabled:text-muted-foreground disabled:border-border/60 ' +
               (workspace.extrudePreviewOpen
                 ? 'border border-primary/70 bg-primary/15 text-[var(--studio-accent-text)]'
                 : '')
@@ -464,7 +464,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
           <Button
             variant="secondary"
             size="sm"
-            className="sketch-quick-extrude"
+            className="sketch-quick-extrude disabled:opacity-70 disabled:text-muted-foreground disabled:border-border/60"
             data-sketch-quick-extrude
             disabled={workspace.finishBlocked || !workspace.closedProfileReady}
             title={
@@ -495,7 +495,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             <Button
               variant="secondary"
               size="sm"
-              className="sketch-quick-extrude"
+              className="sketch-quick-extrude disabled:opacity-70 disabled:text-muted-foreground disabled:border-border/60"
               data-sketch-extrude-edge="surface"
               disabled={workspace.finishBlocked}
               title={t('topbar.edgeSurfaceTip')}
@@ -506,7 +506,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             <Button
               variant="secondary"
               size="sm"
-              className="sketch-quick-extrude"
+              className="sketch-quick-extrude disabled:opacity-70 disabled:text-muted-foreground disabled:border-border/60"
               data-sketch-extrude-edge="thin"
               disabled={workspace.finishBlocked}
               title={t('topbar.edgeThinTip')}
@@ -521,7 +521,8 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             <Button
               variant="ghost"
               size="sm"
-              className="sketch-exit-btn"
+              className="sketch-exit-btn gap-1 text-foreground/85 hover:text-foreground"
+              data-sketch-exit-btn="true"
               onClick={() => {
                 if (shouldConfirmSketchExit(workspace.sketchElementCount ?? 0)) {
                   setExitConfirmOpen(v => !v);
@@ -533,6 +534,8 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
               title={t('topbar.exitSketch')}
             >
               <Icon name="close" small />
+              <span>{t('common.cancel')}</span>
+              <ShortcutKeys keys="Esc" className="sketch-aux-shortcut" />
             </Button>
             {exitConfirmOpen && (
               <div

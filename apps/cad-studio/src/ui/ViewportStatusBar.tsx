@@ -339,7 +339,11 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
                 {t('viewport.cpu.badge')}
               </span>
             )}
-            <span className="mono muted corner-status-text" title={localizedStatusText}>
+            <span
+              className="mono muted corner-status-text rounded-full border border-border/50 bg-background/80 px-2 py-0.5 backdrop-blur-sm"
+              data-viewport-status-pill="true"
+              title={localizedStatusText}
+            >
               {localizedStatusText}
             </span>
           {nav && navPrefs && (
@@ -392,7 +396,11 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
         </>
       ) : (
         <>
-          <span className="mono muted" title={localizedStatusText}>
+          <span
+            className="mono muted corner-status-text rounded-full border border-border/50 bg-background/80 px-2 py-0.5 backdrop-blur-sm"
+            data-viewport-status-pill="true"
+            title={localizedStatusText}
+          >
             {localizedStatusText}
             {!modelUnavailable && <CursorReadout sink={cursorSink} />}
           </span>

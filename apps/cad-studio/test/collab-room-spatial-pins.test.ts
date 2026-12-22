@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
+import { CollabRoomBar } from '../src/ui/CollabRoomBar';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { t as studioT } from '../src/i18n/studioI18n';
 import {
   addPinReply,
   canCommentInAccessMode,
@@ -125,4 +130,49 @@ test('3D spatial review pins support face anchors, @mentions, threaded replies, 
 
   pins = deleteSpatialReviewPin(pins, pin2.id);
   assert.equal(pins.length, 1);
+});
+
+test('#982 CollabRoomBar avoids unconfirmed auto-join, exposes external Leave button, and removes CRDT jargon', () => {
+  // 1. User-facing EN/KO collab strings must not expose internal "CRDT" jargon
+  for (const locale of ['en', 'ko'] as const) {
+    for (const key of [
+      'collab.liveRoomTitle',
+      'collab.drawerTitle',
+      'collab.paramNameAria',
+      'collab.paramValueAria',
+    ] as const) {
+      const value = studioT(locale, key);
+      assert.doesNotMatch(value, /\bCRDT\b/i, `Unexpected CRDT jargon in ${locale}.${key}: "${value}"`);
+    }
+  }
+
+  const baseProps = {
+    accessMode: 'edit' as const,
+    collaborators: [],
+    followingActorId: null,
+    pins: [],
+    canDropAtSelection: false,
+    onCreateOrJoinRoom: () => {},
+    onLeaveRoom: () => {},
+    onToggleFollowUser: () => {},
+    onDropPin: () => {},
+    onReplyPin: () => {},
+    onTogglePinStatus: () => {},
+    onDeletePin: () => {},
+    onJumpToPinCamera: () => {},
+  };
+
+  // 2. Disconnected state opens setup drawer instead of unconfirmed auto-join
+  const disconnectedHtml = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(CollabRoomBar, { ...baseProps, roomId: null })),
+  );
+  assert.match(disconnectedHtml, /data-collab-open-setup="true"/);
+  assert.doesNotMatch(disconnectedHtml, /data-collab-leave-trigger="true"/);
+
+  // 3. Connected state exposes external Leave trigger right next to live status pill
+  const connectedHtml = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(CollabRoomBar, { ...baseProps, roomId: 'room-42' })),
+  );
+  assert.match(connectedHtml, /data-collab-leave-trigger="true"/);
+  assert.ok(connectedHtml.includes(studioT('ko', 'collab.leave')));
 });
