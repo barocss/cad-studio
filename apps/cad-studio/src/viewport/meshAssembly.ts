@@ -1,6 +1,5 @@
 import {
   AssemblySceneRenderer,
-  multiply,
   type AssemblyPartInstance,
   type GeometryInput,
   type Mesh,
@@ -42,8 +41,77 @@ export interface MeshAssemblyGpuDrivenStats {
   readonly hiZActive: boolean;
 }
 
-type Placement = { path: string; leaf: PartInstance; matrix: Float64Array };
-export type MeshAssemblyPlan = { hosts: Set<string>; parts: Map<StudioDoc, Placement[]> };
+export type Placement = { path: string; leaf: PartInstance; matrix: Float64Array };
+
+/**
+ * Structure-of-Arrays placement buffer packing all leaf occurrence paths, references,
+ * and column-major 4x4 world transforms into one contiguous `Float32Array` instead of
+ * allocating `N` wrapper objects and `4 * N` temporary `Float64Array` buffers.
+ */
+export class MeshAssemblyPlacements implements Iterable<Placement> {
+  readonly paths: string[];
+  readonly leaves: PartInstance[];
+  readonly matrices: Float32Array;
+  private cursor = 0;
+
+  constructor(capacity: number) {
+    this.paths = new Array<string>(capacity);
+    this.leaves = new Array<PartInstance>(capacity);
+    this.matrices = new Float32Array(capacity * 16);
+  }
+
+  get length(): number {
+    return this.cursor;
+  }
+
+  /** Appends one composed leaf placement directly into the contiguous transform buffer. */
+  append(
+    path: string,
+    leaf: PartInstance,
+    parent: Float64Array,
+    leafR: readonly number[] | null,
+  ): void {
+    const idx = this.cursor++;
+    this.paths[idx] = path;
+    this.leaves[idx] = leaf;
+    const out = this.matrices;
+    const off = idx * 16;
+    const pos = leaf.position;
+    const px = pos[0], py = pos[1], pz = pos[2];
+
+    if (leafR === null) {
+      // Zero-rotation fast path: columns 0..2 equal parent's 3x3 basis.
+      out[off] = parent[0]; out[off + 1] = parent[1]; out[off + 2] = parent[2]; out[off + 3] = 0;
+      out[off + 4] = parent[4]; out[off + 5] = parent[5]; out[off + 6] = parent[6]; out[off + 7] = 0;
+      out[off + 8] = parent[8]; out[off + 9] = parent[9]; out[off + 10] = parent[10]; out[off + 11] = 0;
+    } else {
+      // General rotated leaf: parent * poseMatrix(leafR, pos), where leafR is row-major 3x3.
+      for (let col = 0; col < 3; col++) {
+        const r0 = leafR[col], r1 = leafR[3 + col], r2 = leafR[6 + col];
+        const cOff = off + col * 4;
+        out[cOff] = parent[0] * r0 + parent[4] * r1 + parent[8] * r2;
+        out[cOff + 1] = parent[1] * r0 + parent[5] * r1 + parent[9] * r2;
+        out[cOff + 2] = parent[2] * r0 + parent[6] * r1 + parent[10] * r2;
+        out[cOff + 3] = 0;
+      }
+    }
+    out[off + 12] = parent[0] * px + parent[4] * py + parent[8] * pz + parent[12];
+    out[off + 13] = parent[1] * px + parent[5] * py + parent[9] * pz + parent[13];
+    out[off + 14] = parent[2] * px + parent[6] * py + parent[10] * pz + parent[14];
+    out[off + 15] = 1;
+  }
+
+  *[Symbol.iterator](): IterableIterator<Placement> {
+    for (let i = 0; i < this.cursor; i++) {
+      const mOff = i * 16;
+      const mat = new Float64Array(16);
+      for (let k = 0; k < 16; k++) mat[k] = this.matrices[mOff + k];
+      yield { path: this.paths[i], leaf: this.leaves[i], matrix: mat };
+    }
+  }
+}
+
+export type MeshAssemblyPlan = { hosts: Set<string>; parts: Map<StudioDoc, MeshAssemblyPlacements> };
 export type MeshAssemblyBatch = {
   geometry: GeometryInput;
   paths: string[];
@@ -54,213 +122,385 @@ export type MeshAssemblyBatch = {
 export type MeshAssemblyBody = { key: string; mesh: Pick<BodyResult['mesh'], 'positions' | 'normals' | 'indices'> };
 type Bounds = { min: Vec3; max: Vec3 };
 
-function matrix(inst: PartInstance): Float64Array {
+function hostMatrix(inst: PartInstance): Float64Array {
   const { m, t } = placementOf(inst);
   return poseMatrix({ R: Float64Array.from(m), t: Float64Array.from(t) }, undefined);
 }
 
 const plainDocKeys = new Set(['format', 'schema', 'units', 'parameters', 'nodes', 'outputs', 'nextId', 'instances']);
 const plainSlotKeys = new Set(['id', 'name', 'doc', 'position', 'rotation', 'part', 'rigidity', 'hidden', 'looks']);
-function plainSlot(inst: PartInstance) {
-  return inst.rigidity !== 'flexible' && Object.keys(inst).every(key => plainSlotKeys.has(key));
+
+function hasOnlyKeys(obj: object, allowed: ReadonlySet<string>): boolean {
+  for (const key in obj) {
+    if (Object.prototype.hasOwnProperty.call(obj, key) && !allowed.has(key)) return false;
+  }
+  return true;
 }
+
+function plainSlot(inst: PartInstance): boolean {
+  return inst.rigidity !== 'flexible' && hasOnlyKeys(inst, plainSlotKeys);
+}
+
+function validLooks(looks: PartInstance['looks'], validCache: WeakSet<object>): boolean {
+  if (!looks) return true;
+  if (validCache.has(looks)) return true;
+  for (const bodyKey in looks) {
+    if (!Object.prototype.hasOwnProperty.call(looks, bodyKey)) continue;
+    const look = looks[bodyKey];
+    if (!look || typeof look !== 'object') return false;
+    for (const k in look) {
+      if (Object.prototype.hasOwnProperty.call(look, k) && k !== 'color' && k !== 'opacity') return false;
+    }
+  }
+  validCache.add(looks);
+  return true;
+}
+
+type LeafDocMeta = { readonly nodeCount: number; readonly outputCount: number };
+
+function inspectLeafDoc(leafDoc: StudioDoc, cache: Map<StudioDoc, LeafDocMeta | null>): LeafDocMeta | null {
+  const cached = cache.get(leafDoc);
+  if (cached !== undefined) return cached;
+  if (
+    leafDoc.instances?.length
+    || leafDoc.nodes.length === 0
+    || !hasOnlyKeys(leafDoc, plainDocKeys)
+    || !leafDoc.nodes.every(node => node.kind === 'mesh')
+  ) {
+    cache.set(leafDoc, null);
+    return null;
+  }
+  let outputCount = 0;
+  for (const k in leafDoc.outputs) {
+    if (Object.prototype.hasOwnProperty.call(leafDoc.outputs, k)) outputCount++;
+  }
+  const meta: LeafDocMeta = { nodeCount: leafDoc.nodes.length, outputCount };
+  cache.set(leafDoc, meta);
+  return meta;
+}
+
+type CachedRotation = { readonly stepsLen: number; readonly R: readonly number[] | null };
 
 /** Mesh-only rigid racks can place their leaf results directly. Keep feature and assembly contexts on the ordinary evaluator. */
 export function meshAssemblyPlan(doc: StudioDoc): MeshAssemblyPlan | null {
-  if (!doc.instances?.length || !Object.keys(doc).every(key => plainDocKeys.has(key))) return null;
-  const hosts = new Set<string>(), parts = new Map<StudioDoc, Placement[]>();
+  if (!doc.instances?.length || !hasOnlyKeys(doc, plainDocKeys)) return null;
+
+  const hosts = new Set<string>();
+  const validHosts: PartInstance[] = [];
+  const docMetaCache = new Map<StudioDoc, LeafDocMeta | null>();
+  const validLooksCache = new WeakSet<object>();
+  const rotationCache = new Map<string, CachedRotation>();
+  const partCounts = new Map<StudioDoc, number>();
   let exceedsPartLimit = false;
+
   for (const host of doc.instances) {
     const leaves = host.doc.instances;
-    if (!leaves?.length || !plainSlot(host) || host.looks || host.doc.nodes.length
-      || !Object.keys(host.doc).every(key => plainDocKeys.has(key))) continue;
-    if (!leaves.every(leaf => plainSlot(leaf) && !leaf.doc.instances?.length && leaf.doc.nodes.length > 0
-      && leaf.doc.nodes.every(node => node.kind === 'mesh') && Object.keys(leaf.doc).every(key => plainDocKeys.has(key))
-      && Object.values(leaf.looks ?? {}).every(look => Object.keys(look).every(k => k === 'color' || k === 'opacity')))) continue;
+    if (
+      !leaves?.length
+      || !plainSlot(host)
+      || host.looks
+      || host.doc.nodes.length
+      || !hasOnlyKeys(host.doc, plainDocKeys)
+    ) {
+      continue;
+    }
+    let allLeavesPlain = true;
+    for (let i = 0; i < leaves.length; i++) {
+      const leaf = leaves[i];
+      if (!plainSlot(leaf) || !inspectLeafDoc(leaf.doc, docMetaCache) || !validLooks(leaf.looks, validLooksCache)) {
+        allLeavesPlain = false;
+        break;
+      }
+    }
+    if (!allLeavesPlain) continue;
+
     hosts.add(host.id);
     if (host.hidden) continue;
-    const parent = matrix(host);
+    validHosts.push(host);
+
     let features = 0;
-    for (const leaf of leaves) {
+    for (let i = 0; i < leaves.length; i++) {
+      const leaf = leaves[i];
       if (leaf.hidden) continue;
-      features += leaf.doc.nodes.length + Object.keys(leaf.doc.outputs).length
-        * (rotationSteps(leaf.rotation).length + Number(leaf.position.some(value => value !== 0)));
-      const placements = parts.get(leaf.doc) ?? [];
-      placements.push({ path: host.id + '/' + leaf.id, leaf, matrix: multiply(parent, matrix(leaf)) });
-      parts.set(leaf.doc, placements);
+      const meta = docMetaCache.get(leaf.doc)!;
+      const rot = leaf.rotation;
+      let rotStepsLen = 0;
+      if (rot[0] !== 0 || rot[1] !== 0 || rot[2] !== 0) {
+        const rKey = `${rot[0]},${rot[1]},${rot[2]}`;
+        let cachedRot = rotationCache.get(rKey);
+        if (!cachedRot) {
+          cachedRot = { stepsLen: rotationSteps(rot).length, R: placementOf(leaf).m };
+          rotationCache.set(rKey, cachedRot);
+        }
+        rotStepsLen = cachedRot.stepsLen;
+      }
+      const pos = leaf.position;
+      const hasOffset = pos[0] !== 0 || pos[1] !== 0 || pos[2] !== 0 ? 1 : 0;
+      features += meta.nodeCount + meta.outputCount * (rotStepsLen + hasOffset);
+      partCounts.set(leaf.doc, (partCounts.get(leaf.doc) ?? 0) + 1);
     }
     exceedsPartLimit ||= features > 512;
   }
-  return exceedsPartLimit ? { hosts, parts } : null;
+
+  if (!exceedsPartLimit) return null;
+
+  const parts = new Map<StudioDoc, MeshAssemblyPlacements>();
+  for (const [leafDoc, count] of partCounts) {
+    parts.set(leafDoc, new MeshAssemblyPlacements(count));
+  }
+
+  for (let hi = 0; hi < validHosts.length; hi++) {
+    const host = validHosts[hi];
+    const parent = hostMatrix(host);
+    const prefix = host.id + '/';
+    const leaves = host.doc.instances!;
+    for (let li = 0; li < leaves.length; li++) {
+      const leaf = leaves[li];
+      if (leaf.hidden) continue;
+      const rot = leaf.rotation;
+      let leafR: readonly number[] | null = null;
+      if (rot[0] !== 0 || rot[1] !== 0 || rot[2] !== 0) {
+        leafR = rotationCache.get(`${rot[0]},${rot[1]},${rot[2]}`)!.R;
+      }
+      parts.get(leaf.doc)!.append(prefix + leaf.id, leaf, parent, leafR);
+    }
+  }
+
+  return { hosts, parts };
 }
 
 function joinBodies(bodies: MeshAssemblyBody[]): GeometryInput {
+  if (bodies.length === 1) {
+    const { positions, normals, indices } = bodies[0].mesh;
+    return {
+      positions: positions instanceof Float32Array ? positions : new Float32Array(positions),
+      normals: normals instanceof Float32Array ? normals : new Float32Array(normals),
+      indices: indices instanceof Uint32Array ? indices : new Uint32Array(indices),
+    };
+  }
   const vertices = bodies.reduce((n, b) => n + b.mesh.positions.length, 0);
   const positions = new Float32Array(vertices), normals = new Float32Array(vertices);
   const indices = new Uint32Array(bodies.reduce((n, b) => n + b.mesh.indices.length, 0));
   let v = 0, i = 0;
   for (const { mesh } of bodies) {
     positions.set(mesh.positions, v); normals.set(mesh.normals, v);
-    for (const index of mesh.indices) indices[i++] = index + v / 3;
+    const baseVertex = v / 3;
+    for (let k = 0; k < mesh.indices.length; k++) indices[i++] = mesh.indices[k] + baseVertex;
     v += mesh.positions.length;
   }
   return { positions, normals, indices };
 }
 
 const DEFAULT_BODY_COLOR = '#b7bac1';
+const DEFAULT_BODY_RGB: readonly [number, number, number] = [
+  0xb7 / 255,
+  0xba / 255,
+  0xc1 / 255,
+];
+const HEX_RGB_CACHE = new Map<string, readonly [number, number, number]>([
+  [DEFAULT_BODY_COLOR, DEFAULT_BODY_RGB],
+]);
 
-function parseHexRgbCached(
-  color: string,
-  cache: Map<string, readonly [number, number, number]>,
-): readonly [number, number, number] {
-  const cached = cache.get(color);
+function parseHexColorRgb(color: string): readonly [number, number, number] {
+  const cached = HEX_RGB_CACHE.get(color);
   if (cached) return cached;
   const rgb: readonly [number, number, number] = [
     parseInt(color.slice(1, 3), 16) / 255,
     parseInt(color.slice(3, 5), 16) / 255,
     parseInt(color.slice(5, 7), 16) / 255,
   ];
-  cache.set(color, rgb);
+  if (HEX_RGB_CACHE.size < 4096) HEX_RGB_CACHE.set(color, rgb);
   return rgb;
 }
 
-function sameBodyStyleAcrossPlacements(
-  keyA: string,
-  keyB: string,
-  placements: readonly Placement[],
-): boolean {
-  for (let i = 0; i < placements.length; i++) {
-    const looks = placements[i].leaf.looks;
-    const lookA = looks?.[keyA];
-    const lookB = looks?.[keyB];
-    const colorA = lookA?.color ?? DEFAULT_BODY_COLOR;
-    const colorB = lookB?.color ?? DEFAULT_BODY_COLOR;
-    if (colorA !== colorB) return false;
-    const opA = lookA?.opacity ?? 1;
-    const opB = lookB?.opacity ?? 1;
-    if (!Object.is(opA, opB)) return false;
-  }
-  return true;
-}
+/**
+ * Partitions `bodies` into style-equivalent draw groups without `JSON.stringify` / `JSON.parse`:
+ * two bodies share a group iff every occurrence paints them with the exact same `(color, opacity)`.
+ */
+function partitionBodiesByStyle(
+  bodies: MeshAssemblyBody[],
+  leaves: readonly PartInstance[],
+): MeshAssemblyBody[][] {
+  const bodyCount = bodies.length;
+  if (bodyCount === 0) return [];
+  if (bodyCount === 1) return [bodies];
 
-function hashBodyStyle(
-  bodyKey: string,
-  placements: readonly Placement[],
-  styleIds: Map<string, number>,
-): number {
-  let h = 0x811c9dc5;
-  let nextId = styleIds.size + 1;
-  for (let i = 0; i < placements.length; i++) {
-    const look = placements[i].leaf.looks?.[bodyKey];
-    let id: number;
-    if (!look) {
-      id = 0;
-    } else {
-      const color = look.color ?? DEFAULT_BODY_COLOR;
-      const opacity = look.opacity ?? 1;
-      if (color === DEFAULT_BODY_COLOR && opacity === 1) {
-        id = 0;
-      } else {
-        const pairKey = `${color}\u0000${opacity}`;
-        const existing = styleIds.get(pairKey);
-        if (existing !== undefined) {
-          id = existing;
-        } else {
-          id = nextId++;
-          styleIds.set(pairKey, id);
-        }
+  const groupIds = new Int32Array(bodyCount);
+  const groupRep = new Int32Array(bodyCount);
+  let numGroups = 1;
+  groupRep[0] = 0;
+
+  for (let i = 0; i < leaves.length && numGroups < bodyCount; i++) {
+    const looks = leaves[i].looks;
+    if (!looks) continue;
+
+    let needsSplit = false;
+    for (let b = 1; b < bodyCount; b++) {
+      const gid = groupIds[b];
+      const repIdx = groupRep[gid];
+      if (repIdx === b) continue;
+      const lookB = looks[bodies[b].key];
+      const lookRep = looks[bodies[repIdx].key];
+      const colB = lookB?.color ?? DEFAULT_BODY_COLOR;
+      const colRep = lookRep?.color ?? DEFAULT_BODY_COLOR;
+      const opB = lookB?.opacity ?? 1;
+      const opRep = lookRep?.opacity ?? 1;
+      if (colB !== colRep || !Object.is(opB, opRep)) {
+        needsSplit = true;
+        break;
       }
     }
-    h ^= id;
-    h = Math.imul(h, 0x01000193);
+    if (!needsSplit) continue;
+
+    const splitMap = new Map<string, number>();
+    let nextGroupId = 0;
+    for (let b = 0; b < bodyCount; b++) {
+      const look = looks[bodies[b].key];
+      const sig = `${groupIds[b]}\u0000${look?.color ?? DEFAULT_BODY_COLOR}\u0000${look?.opacity ?? 1}`;
+      let gid = splitMap.get(sig);
+      if (gid === undefined) {
+        gid = nextGroupId++;
+        splitMap.set(sig, gid);
+        groupRep[gid] = b;
+      }
+      groupIds[b] = gid;
+    }
+    numGroups = nextGroupId;
   }
-  return h >>> 0;
+
+  if (numGroups === 1) return [bodies];
+
+  const orderedGroups: MeshAssemblyBody[][] = [];
+  const bucketByGroupId = new Int32Array(numGroups).fill(-1);
+  for (let b = 0; b < bodyCount; b++) {
+    const gid = groupIds[b];
+    let bucketIdx = bucketByGroupId[gid];
+    if (bucketIdx === -1) {
+      bucketIdx = orderedGroups.length;
+      bucketByGroupId[gid] = bucketIdx;
+      orderedGroups.push([]);
+    }
+    orderedGroups[bucketIdx].push(bodies[b]);
+  }
+  return orderedGroups;
 }
 
-export function meshAssemblyBatches(bodies: MeshAssemblyBody[], placements: Placement[]): MeshAssemblyBatch[] {
-  if (!bodies.length || !placements.length) return [];
-  // Bodies may share a draw only when every occurrence paints them alike.
-  let groups: MeshAssemblyBody[][];
-  if (bodies.length === 1) {
-    groups = [bodies];
+export function meshAssemblyBatches(
+  bodies: MeshAssemblyBody[],
+  placements: MeshAssemblyPlacements | readonly Placement[],
+): MeshAssemblyBatch[] {
+  const count = placements.length;
+  if (bodies.length === 0 || count === 0) return [];
+
+  let paths: string[];
+  let leaves: readonly PartInstance[];
+  let packedMatrices: Float32Array;
+  let ownsPackedBuffers = false;
+
+  if (placements instanceof MeshAssemblyPlacements) {
+    paths = placements.paths;
+    leaves = placements.leaves;
+    packedMatrices = placements.matrices;
+    ownsPackedBuffers = true;
   } else {
-    groups = [];
-    const styleIds = new Map<string, number>();
-    const buckets = new Map<number, MeshAssemblyBody[][]>();
-    for (let bi = 0; bi < bodies.length; bi++) {
-      const body = bodies[bi];
-      const h = hashBodyStyle(body.key, placements, styleIds);
-      let bucket = buckets.get(h);
-      let matched: MeshAssemblyBody[] | undefined;
-      if (bucket) {
-        for (let gi = 0; gi < bucket.length; gi++) {
-          if (sameBodyStyleAcrossPlacements(bucket[gi][0].key, body.key, placements)) {
-            matched = bucket[gi];
-            break;
-          }
-        }
-      }
-      if (matched) {
-        matched.push(body);
-      } else {
-        const group = [body];
-        groups.push(group);
-        if (!bucket) {
-          bucket = [group];
-          buckets.set(h, bucket);
-        } else {
-          bucket.push(group);
-        }
-      }
+    paths = new Array<string>(count);
+    const leafArr = new Array<PartInstance>(count);
+    packedMatrices = new Float32Array(count * 16);
+    for (let i = 0; i < count; i++) {
+      const p = placements[i];
+      paths[i] = p.path;
+      leafArr[i] = p.leaf;
+      packedMatrices.set(p.matrix, i * 16);
     }
+    leaves = leafArr;
   }
 
-  const rgbCache = new Map<string, readonly [number, number, number]>();
+  const groups = partitionBodiesByStyle(bodies, leaves);
   const result: MeshAssemblyBatch[] = [];
+
   for (let gi = 0; gi < groups.length; gi++) {
     const group = groups[gi];
-    const repKey = group[0].key;
     const geometry = joinBodies(group);
-    const opacityCounts = new Map<number, number>();
-    for (let i = 0; i < placements.length; i++) {
-      const opacity = placements[i].leaf.looks?.[repKey]?.opacity ?? 1;
-      opacityCounts.set(opacity, (opacityCounts.get(opacity) ?? 0) + 1);
+    const repKey = group[0].key;
+
+    const firstOpacity = leaves[0].looks?.[repKey]?.opacity ?? 1;
+    let uniformOpacity = true;
+    for (let i = 1; i < count; i++) {
+      const op = leaves[i].looks?.[repKey]?.opacity ?? 1;
+      if (op !== firstOpacity) {
+        uniformOpacity = false;
+        break;
+      }
     }
 
-    const byOpacity = new Map<number, {
+    if (uniformOpacity) {
+      const colors = new Float32Array(count * 3);
+      let lastHex = DEFAULT_BODY_COLOR;
+      let lastRgb = DEFAULT_BODY_RGB;
+      for (let i = 0; i < count; i++) {
+        const hex = leaves[i].looks?.[repKey]?.color ?? DEFAULT_BODY_COLOR;
+        const rgb = hex === lastHex ? lastRgb : (lastHex = hex, lastRgb = parseHexColorRgb(hex));
+        const cOff = i * 3;
+        colors[cOff] = rgb[0];
+        colors[cOff + 1] = rgb[1];
+        colors[cOff + 2] = rgb[2];
+      }
+      result.push({
+        geometry,
+        paths: ownsPackedBuffers && groups.length === 1 ? paths : paths.slice(),
+        transforms: ownsPackedBuffers && groups.length === 1 ? packedMatrices : packedMatrices.slice(),
+        colors,
+        opacity: firstOpacity,
+      });
+      continue;
+    }
+
+    const opacityCounts = new Map<number, number>();
+    for (let i = 0; i < count; i++) {
+      const op = leaves[i].looks?.[repKey]?.opacity ?? 1;
+      opacityCounts.set(op, (opacityCounts.get(op) ?? 0) + 1);
+    }
+
+    const builders = new Map<number, {
       batch: MeshAssemblyBatch;
       transforms: Float32Array;
       colors: Float32Array;
       cursor: number;
     }>();
-    for (const [opacity, count] of opacityCounts) {
-      const transforms = new Float32Array(count * 16);
-      const colors = new Float32Array(count * 3);
-      const paths = new Array<string>(count);
-      const batch: MeshAssemblyBatch = { geometry, paths, transforms, colors, opacity };
-      byOpacity.set(opacity, { batch, transforms, colors, cursor: 0 });
+    for (const [opacity, bucketCount] of opacityCounts) {
+      const batchPaths = new Array<string>(bucketCount);
+      const transforms = new Float32Array(bucketCount * 16);
+      const colors = new Float32Array(bucketCount * 3);
+      builders.set(opacity, {
+        batch: { geometry, paths: batchPaths, transforms, colors, opacity },
+        transforms,
+        colors,
+        cursor: 0,
+      });
     }
 
-    for (let i = 0; i < placements.length; i++) {
-      const placement = placements[i];
-      const look = placement.leaf.looks?.[repKey];
-      const opacity = look?.opacity ?? 1;
-      const color = look?.color ?? DEFAULT_BODY_COLOR;
-      const entry = byOpacity.get(opacity)!;
-      const idx = entry.cursor++;
-      entry.batch.paths[idx] = placement.path;
-      entry.transforms.set(placement.matrix, idx * 16);
-      const rgb = parseHexRgbCached(color, rgbCache);
-      const cOff = idx * 3;
-      entry.colors[cOff] = rgb[0];
-      entry.colors[cOff + 1] = rgb[1];
-      entry.colors[cOff + 2] = rgb[2];
+    let lastHex = DEFAULT_BODY_COLOR;
+    let lastRgb = DEFAULT_BODY_RGB;
+    for (let i = 0; i < count; i++) {
+      const look = leaves[i].looks?.[repKey];
+      const op = look?.opacity ?? 1;
+      const hex = look?.color ?? DEFAULT_BODY_COLOR;
+      const rgb = hex === lastHex ? lastRgb : (lastHex = hex, lastRgb = parseHexColorRgb(hex));
+      const b = builders.get(op)!;
+      const slot = b.cursor++;
+      b.batch.paths[slot] = paths[i];
+      const srcOff = i * 16;
+      const dstOff = slot * 16;
+      for (let k = 0; k < 16; k++) b.transforms[dstOff + k] = packedMatrices[srcOff + k];
+      const cOff = slot * 3;
+      b.colors[cOff] = rgb[0];
+      b.colors[cOff + 1] = rgb[1];
+      b.colors[cOff + 2] = rgb[2];
     }
 
-    for (const entry of byOpacity.values()) {
-      result.push(entry.batch);
-    }
+    for (const { batch } of builders.values()) result.push(batch);
   }
+
   return result;
 }
 
@@ -279,22 +519,35 @@ function localGeometryBounds(geometry: GeometryInput): GpuAabb3 {
 }
 
 function transformLocalAabb(local: GpuAabb3, m: ArrayLike<number>, offset: number): GpuAabb3 {
-  const tx = m[offset + 12], ty = m[offset + 13], tz = m[offset + 14];
-  let minX = tx, maxX = tx;
-  let minY = ty, maxY = ty;
-  let minZ = tz, maxZ = tz;
-  for (let col = 0; col < 3; col++) {
-    const lo = local[col];
-    const hi = local[col + 3];
-    const colOff = offset + col * 4;
-    const m0 = m[colOff], m1 = m[colOff + 1], m2 = m[colOff + 2];
-    const a0 = m0 * lo, b0 = m0 * hi;
-    minX += a0 < b0 ? a0 : b0; maxX += a0 > b0 ? a0 : b0;
-    const a1 = m1 * lo, b1 = m1 * hi;
-    minY += a1 < b1 ? a1 : b1; maxY += a1 > b1 ? a1 : b1;
-    const a2 = m2 * lo, b2 = m2 * hi;
-    minZ += a2 < b2 ? a2 : b2; maxZ += a2 > b2 ? a2 : b2;
-  }
+  const l0 = local[0], l1 = local[1], l2 = local[2];
+  const h0 = local[3], h1 = local[4], h2 = local[5];
+  let minX = m[offset + 12], maxX = minX;
+  let minY = m[offset + 13], maxY = minY;
+  let minZ = m[offset + 14], maxZ = minZ;
+
+  const m0 = m[offset], m1 = m[offset + 1], m2 = m[offset + 2];
+  const x0a = m0 * l0, x0b = m0 * h0;
+  minX += x0a < x0b ? x0a : x0b; maxX += x0a > x0b ? x0a : x0b;
+  const y0a = m1 * l0, y0b = m1 * h0;
+  minY += y0a < y0b ? y0a : y0b; maxY += y0a > y0b ? y0a : y0b;
+  const z0a = m2 * l0, z0b = m2 * h0;
+  minZ += z0a < z0b ? z0a : z0b; maxZ += z0a > z0b ? z0a : z0b;
+
+  const m4 = m[offset + 4], m5 = m[offset + 5], m6 = m[offset + 6];
+  const x1a = m4 * l1, x1b = m4 * h1;
+  minX += x1a < x1b ? x1a : x1b; maxX += x1a > x1b ? x1a : x1b;
+  const y1a = m5 * l1, y1b = m5 * h1;
+  minY += y1a < y1b ? y1a : y1b; maxY += y1a > y1b ? y1a : y1b;
+  const z1a = m6 * l1, z1b = m6 * h1;
+  minZ += z1a < z1b ? z1a : z1b; maxZ += z1a > z1b ? z1a : z1b;
+
+  const m8 = m[offset + 8], m9 = m[offset + 9], m10 = m[offset + 10];
+  const x2a = m8 * l2, x2b = m8 * h2;
+  minX += x2a < x2b ? x2a : x2b; maxX += x2a > x2b ? x2a : x2b;
+  const y2a = m9 * l2, y2b = m9 * h2;
+  minY += y2a < y2b ? y2a : y2b; maxY += y2a > y2b ? y2a : y2b;
+  const z2a = m10 * l2, z2b = m10 * h2;
+  minZ += z2a < z2b ? z2a : z2b; maxZ += z2a > z2b ? z2a : z2b;
   return [minX, minY, minZ, maxX, maxY, maxZ];
 }
 
@@ -358,6 +611,59 @@ function emptyGpuDrivenStats(instanceCount = 0, batchCount = 0, gpuBufferBytes =
   };
 }
 
+interface BatchPartMeta {
+  readonly paths: readonly string[];
+  readonly transforms: ArrayLike<number>;
+  readonly geometryId: string;
+  readonly materialId: string;
+  readonly indexCount: number;
+  readonly scratchMatrix: Float32Array;
+}
+
+/**
+ * Lightweight flyweight view implementing `AssemblyPartInstance` without allocating
+ * per-part `worldMatrix` 16-element slices or repeating constant batch strings/flags.
+ */
+class BatchPartView implements AssemblyPartInstance {
+  readonly meta: BatchPartMeta;
+  readonly index: number;
+  readonly worldBounds: GpuAabb3;
+
+  constructor(meta: BatchPartMeta, index: number, worldBounds: GpuAabb3) {
+    this.meta = meta;
+    this.index = index;
+    this.worldBounds = worldBounds;
+  }
+
+  get id(): string {
+    return this.meta.paths[this.index];
+  }
+
+  get geometryId(): string {
+    return this.meta.geometryId;
+  }
+
+  get materialId(): string {
+    return this.meta.materialId;
+  }
+
+  get indexCount(): number {
+    return this.meta.indexCount;
+  }
+
+  get visible(): boolean {
+    return true;
+  }
+
+  get worldMatrix(): Float32Array {
+    const out = this.meta.scratchMatrix;
+    const src = this.meta.transforms;
+    const off = this.index * 16;
+    for (let k = 0; k < 16; k++) out[k] = src[off + k];
+    return out;
+  }
+}
+
 /**
  * Compacts `MeshAssemblyBatch[]` into `@barocss/gpu`'s `AssemblySceneRenderer` indirect draw batches
  * and optionally executes a frustum / Hi-Z culling pass for the supplied camera.
@@ -375,39 +681,45 @@ export function planMeshAssemblyGpuDriven(
   readonly framePlan: SceneRenderFramePlan | null;
 } {
   const threshold = options?.threshold ?? GPU_DRIVEN_INSTANCE_THRESHOLD;
-  const instanceCount = batches.reduce((sum, b) => sum + b.paths.length, 0);
+  let instanceCount = 0;
+  for (let bi = 0; bi < batches.length; bi++) instanceCount += batches[bi].paths.length;
   const gpuBufferBytes = computeBatchesBufferBytes(batches);
   if (instanceCount < threshold) {
     return { stats: emptyGpuDrivenStats(instanceCount, batches.length, gpuBufferBytes), framePlan: null };
   }
 
   const renderer = options?.renderer ?? new AssemblySceneRenderer({ enableHiZ: true });
-  const parts: AssemblyPartInstance[] = new Array(instanceCount);
-  let outIdx = 0;
+  const parts = new Array<AssemblyPartInstance>(instanceCount);
+  const scratchMatrix = new Float32Array(16);
+  let cursor = 0;
+
   for (let bi = 0; bi < batches.length; bi++) {
     const batch = batches[bi];
     const localBounds = localGeometryBounds(batch.geometry);
-    const indexCount = Math.max(3, batch.geometry.indices?.length ?? Math.floor((batch.geometry.positions?.length ?? 0) / 3));
-    const geometryId = `mesh-batch-${bi}`;
-    const materialId = `opacity-${batch.opacity.toFixed(3)}`;
-    const transformsF32 = batch.transforms instanceof Float32Array
-      ? batch.transforms
-      : Float32Array.from(batch.transforms);
-    for (let ii = 0; ii < batch.paths.length; ii++) {
-      const mOff = ii * 16;
-      parts[outIdx++] = {
-        id: batch.paths[ii],
-        geometryId,
-        materialId,
-        indexCount,
-        worldBounds: transformLocalAabb(localBounds, transformsF32, mOff),
-        worldMatrix: transformsF32.subarray(mOff, mOff + 16),
-        visible: true,
-      };
+    const rawIndices = batch.geometry.indices?.length ?? Math.floor((batch.geometry.positions?.length ?? 0) / 3);
+    const meta: BatchPartMeta = {
+      paths: batch.paths,
+      transforms: batch.transforms,
+      geometryId: `mesh-batch-${bi}`,
+      materialId: `opacity-${batch.opacity.toFixed(3)}`,
+      indexCount: Math.max(3, rawIndices),
+      scratchMatrix,
+    };
+    const batchLen = batch.paths.length;
+    const transforms = batch.transforms;
+    for (let ii = 0; ii < batchLen; ii++) {
+      parts[cursor++] = new BatchPartView(
+        meta,
+        ii,
+        transformLocalAabb(localBounds, transforms, ii * 16),
+      );
     }
   }
 
   const plan = renderer.setParts(parts);
+  // Release temporary BatchPartView references before memory-guard sampling.
+  parts.length = 0;
+
   if (options?.selected) renderer.setSelection(options.selected);
   const framePlan = options?.camera ? renderer.prepareFrame(options.camera) : null;
   const mem = evaluateMemoryGuard(gpuBufferBytes);
@@ -563,8 +875,8 @@ export class MeshAssemblyScene {
   private colors(batch: MeshAssemblyBatch) {
     if (!this.selected.size) return batch.colors;
     const colors = batch.colors.slice();
-    for (const [i, path] of batch.paths.entries()) {
-      if (this.highlighted(path, this.selected)) {
+    for (let i = 0; i < batch.paths.length; i++) {
+      if (this.highlighted(batch.paths[i], this.selected)) {
         colors[i * 3] = 0.15; colors[i * 3 + 1] = 0.8; colors[i * 3 + 2] = 0.95;
       }
     }
@@ -592,6 +904,7 @@ export class MeshAssemblyScene {
 }
 
 const RACK_PALETTE = ['#60a5fa', '#38bdf8', '#818cf8', '#34d399', '#f59e0b', '#94a3b8'] as const;
+const ZERO_ROTATION: [number, number, number] = [0, 0, 0];
 
 /**
  * Constructs a rigid multi-tier mesh-assembly `StudioDoc` with `count` industrial module
@@ -621,18 +934,19 @@ export function buildLargeMeshAssemblyDoc(count = 1200): StudioDoc {
     indices,
   });
   const bodyKey = Object.keys(part.outputs)[0] ?? 'out_1';
+  const paletteLooks = RACK_PALETTE.map(color => ({ [bodyKey]: { color } }));
   const cols = Math.ceil(Math.sqrt(n / 2));
   const rows = Math.ceil(Math.sqrt(n / 2));
   const pitchX = 28;
   const pitchY = 24;
   const pitchZ = 18;
-  const instances: PartInstance[] = new Array(n);
+  const instances = new Array<PartInstance>(n);
   for (let i = 0; i < n; i++) {
     const layer = Math.floor(i / (cols * rows));
     const rem = i % (cols * rows);
     const r = Math.floor(rem / cols);
     const c = rem % cols;
-    const color = RACK_PALETTE[(layer * 2 + (c % 3)) % RACK_PALETTE.length];
+    const looks = paletteLooks[(layer * 2 + (c % 3)) % paletteLooks.length];
     instances[i] = {
       id: `m_${i}`,
       name: `Module ${i + 1}`,
@@ -642,15 +956,15 @@ export function buildLargeMeshAssemblyDoc(count = 1200): StudioDoc {
         (r - rows * 0.5) * pitchY,
         layer * pitchZ,
       ],
-      rotation: [0, 0, 0],
-      looks: { [bodyKey]: { color } },
+      rotation: ZERO_ROTATION,
+      looks,
     };
   }
   const rack: PartInstance = {
     id: 'gpu_factory_rack',
     name: `${n.toLocaleString('en-US')}-Part Industrial Cell`,
     position: [0, 0, 0],
-    rotation: [0, 0, 0],
+    rotation: ZERO_ROTATION,
     doc: { ...emptyDoc(), instances },
   };
   return { ...emptyDoc(), instances: [rack] };
