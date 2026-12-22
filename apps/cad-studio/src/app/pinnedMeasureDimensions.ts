@@ -9,14 +9,24 @@ import {
   type PlacedMeasureSource,
 } from './measureTargets';
 import { measureQuantityText } from '../ui/quantityText';
-import { resolvePrimaryMeasuredDistance } from '../viewport/measureOverlayModel';
+import {
+  buildSingleEntityMeasureOverlay,
+  resolvePrimaryMeasuredDistance,
+  type MeasureDiameterOverlay,
+  type MeasureEdgeLengthOverlay,
+} from '../viewport/measureOverlayModel';
+
+export type PinnedMeasureKind = 'distance' | 'diameter' | 'edge-length';
 
 export interface PinnedMeasureDimension {
   readonly id: string;
-  readonly targets: readonly [MeasureTarget, MeasureTarget];
-  readonly measured: MeasureResult;
+  readonly kind?: PinnedMeasureKind;
+  readonly targets: readonly [MeasureTarget] | readonly [MeasureTarget, MeasureTarget];
+  readonly measured?: MeasureResult;
   readonly label: string;
   readonly points: readonly [Vec3, Vec3];
+  readonly center?: Vec3;
+  readonly offsetDir?: Vec3;
   readonly valueMm: number;
   readonly approximate?: boolean;
   readonly driveTargetBodyRef?: BodyRef | null;
@@ -27,8 +37,9 @@ export interface PinnedMeasureDimension {
   readonly expression?: string;
 }
 
-export interface AddPinnedMeasureDimensionInput {
+export interface AddPinnedDistanceDimensionInput {
   readonly id?: string;
+  readonly kind?: 'distance';
   readonly targets: readonly [MeasureTarget, MeasureTarget];
   readonly measured: MeasureResult;
   readonly approximate?: boolean;
@@ -39,6 +50,18 @@ export interface AddPinnedMeasureDimensionInput {
   readonly hidden?: boolean;
   readonly expression?: string;
 }
+
+export interface AddPinnedSingleEntityDimensionInput {
+  readonly id?: string;
+  readonly kind: 'diameter' | 'edge-length';
+  readonly targets: readonly [MeasureTarget];
+  readonly overlay: MeasureDiameterOverlay | MeasureEdgeLengthOverlay;
+  readonly hidden?: boolean;
+}
+
+export type AddPinnedMeasureDimensionInput =
+  | AddPinnedDistanceDimensionInput
+  | AddPinnedSingleEntityDimensionInput;
 
 function targetSignature(target: MeasureTarget): string {
   const occ = target.occurrence?.id ?? '';
@@ -60,8 +83,13 @@ function targetSignature(target: MeasureTarget): string {
   return `${occ}:${target.body}:body`;
 }
 
-/** Canonical order-independent pair key for deduplicating pinned 3D dimensions. */
-export function pinnedMeasurePairKey(targets: readonly [MeasureTarget, MeasureTarget]): string {
+/** Canonical order-independent key for deduplicating pinned 3D dimensions (1 or 2 targets). */
+export function pinnedMeasurePairKey(
+  targets: readonly [MeasureTarget] | readonly [MeasureTarget, MeasureTarget],
+): string {
+  if (targets.length === 1) {
+    return `single:${targetSignature(targets[0])}`;
+  }
   const a = targetSignature(targets[0]);
   const b = targetSignature(targets[1]);
   return a <= b ? `${a}::${b}` : `${b}::${a}`;
@@ -72,41 +100,57 @@ function formatPinnedLabel(valueMm: number, approximate?: boolean, expression?: 
   return expression ? `=${expression} (${numPart})` : numPart;
 }
 
-/** Add (or update in-place if the same target pair is already pinned) a 3D canvas dimension. */
+/** Add (or update in-place if the same target(s) are already pinned) a 3D canvas dimension. */
 export function addPinnedMeasureDimension(
   pinned: readonly PinnedMeasureDimension[],
   input: AddPinnedMeasureDimensionInput,
 ): readonly PinnedMeasureDimension[] {
   const pairKey = pinnedMeasurePairKey(input.targets);
-  const valueMm = resolvePrimaryMeasuredDistance(input.measured).value;
   const existingIndex = pinned.findIndex(item => pinnedMeasurePairKey(item.targets) === pairKey);
   const existing = existingIndex >= 0 ? pinned[existingIndex] : undefined;
-  const expression = input.expression !== undefined ? (input.expression || undefined) : existing?.expression;
   const hidden = input.hidden !== undefined ? input.hidden : existing?.hidden;
-  const label = formatPinnedLabel(valueMm, input.approximate, expression);
-  const sameBody = input.targets[0].body === input.targets[1].body
-    && (input.targets[0].occurrence?.id ?? '') === (input.targets[1].occurrence?.id ?? '');
-  const canDriveDistance = input.canDriveDistance ?? Boolean(input.driveTargetBodyRef && !sameBody);
+  const id = existing ? existing.id : (input.id ?? `pin-dim:${pairKey}`);
 
-  const id = existing
-    ? existing.id
-    : (input.id ?? `pin-dim:${pairKey}`);
-
-  const nextItem: PinnedMeasureDimension = Object.freeze({
-    id,
-    targets: Object.freeze([input.targets[0], input.targets[1]] as const),
-    measured: input.measured,
-    label,
-    points: Object.freeze([input.measured.a, input.measured.b] as const),
-    valueMm,
-    approximate: input.approximate,
-    driveTargetBodyRef: input.driveTargetBodyRef ?? null,
-    driveTargetBodyLabel: input.driveTargetBodyLabel ?? input.targets[1].label,
-    canDriveDistance,
-    fallbackNormal: input.fallbackNormal,
-    ...(hidden ? { hidden: true } : {}),
-    ...(expression ? { expression } : {}),
-  });
+  let nextItem: PinnedMeasureDimension;
+  if (input.targets.length === 1 && 'overlay' in input) {
+    const overlay = input.overlay;
+    const valueMm = overlay.kind === 'diameter' ? overlay.diameterMm : overlay.lengthMm;
+    nextItem = Object.freeze({
+      id,
+      kind: overlay.kind,
+      targets: Object.freeze([input.targets[0]] as const),
+      label: overlay.label,
+      points: Object.freeze([overlay.a, overlay.b] as const),
+      ...(overlay.kind === 'diameter' ? { center: overlay.center } : { offsetDir: overlay.offsetDir }),
+      valueMm,
+      canDriveDistance: false,
+      ...(hidden ? { hidden: true } : {}),
+    });
+  } else {
+    const distInput = input as AddPinnedDistanceDimensionInput;
+    const valueMm = resolvePrimaryMeasuredDistance(distInput.measured).value;
+    const expression = distInput.expression !== undefined ? (distInput.expression || undefined) : existing?.expression;
+    const label = formatPinnedLabel(valueMm, distInput.approximate, expression);
+    const sameBody = distInput.targets[0].body === distInput.targets[1].body
+      && (distInput.targets[0].occurrence?.id ?? '') === (distInput.targets[1].occurrence?.id ?? '');
+    const canDriveDistance = distInput.canDriveDistance ?? Boolean(distInput.driveTargetBodyRef && !sameBody);
+    nextItem = Object.freeze({
+      id,
+      kind: 'distance' as const,
+      targets: Object.freeze([distInput.targets[0], distInput.targets[1]] as const),
+      measured: distInput.measured,
+      label,
+      points: Object.freeze([distInput.measured.a, distInput.measured.b] as const),
+      valueMm,
+      approximate: distInput.approximate,
+      driveTargetBodyRef: distInput.driveTargetBodyRef ?? null,
+      driveTargetBodyLabel: distInput.driveTargetBodyLabel ?? distInput.targets[1].label,
+      canDriveDistance,
+      fallbackNormal: distInput.fallbackNormal,
+      ...(hidden ? { hidden: true } : {}),
+      ...(expression ? { expression } : {}),
+    });
+  }
 
   if (existingIndex >= 0) {
     const copy = pinned.slice();
@@ -359,6 +403,54 @@ export function refreshPinnedMeasureDimensions(
   if (pinned.length === 0) return pinned;
   const next: PinnedMeasureDimension[] = [];
   for (const entry of pinned) {
+    if (entry.targets.length === 1) {
+      const item = resolvePinnedTargetItem(entry.targets[0], bodies, doc, placedSources);
+      if (!item) continue;
+      const overlay = buildSingleEntityMeasureOverlay(item);
+      if (!overlay) continue;
+      const m = !item.instance && dragTransforms ? dragTransforms.get(item.pick.body) : undefined;
+      const pA: Vec3 = m ? applyColumnMajorMatrixPoint(m, overlay.a) : overlay.a;
+      const pB: Vec3 = m ? applyColumnMajorMatrixPoint(m, overlay.b) : overlay.b;
+      const resolvedTargets: readonly [MeasureTarget] =
+        item.resolvedTarget !== entry.targets[0]
+          ? Object.freeze([item.resolvedTarget] as const)
+          : entry.targets;
+      if (overlay.kind === 'diameter') {
+        const center: Vec3 = m ? applyColumnMajorMatrixPoint(m, overlay.center) : overlay.center;
+        const diameterMm = m ? len(sub(pB, pA)) : overlay.diameterMm;
+        next.push(
+          Object.freeze({
+            ...entry,
+            kind: 'diameter' as const,
+            targets: resolvedTargets,
+            points: Object.freeze([pA, pB] as const),
+            center,
+            offsetDir: undefined,
+            valueMm: diameterMm,
+            label: `Ø ${measureQuantityText(diameterMm, 2)} mm`,
+            canDriveDistance: false,
+          }),
+        );
+      } else {
+        const offsetDir: Vec3 = m ? applyColumnMajorMatrixDir(m, overlay.offsetDir) : overlay.offsetDir;
+        const lengthMm = m ? len(sub(pB, pA)) : overlay.lengthMm;
+        next.push(
+          Object.freeze({
+            ...entry,
+            kind: 'edge-length' as const,
+            targets: resolvedTargets,
+            points: Object.freeze([pA, pB] as const),
+            center: undefined,
+            offsetDir,
+            valueMm: lengthMm,
+            label: `L ${measureQuantityText(lengthMm, 2)} mm`,
+            canDriveDistance: false,
+          }),
+        );
+      }
+      continue;
+    }
+
     const itemA = resolvePinnedTargetItem(entry.targets[0], bodies, doc, placedSources);
     const itemB = resolvePinnedTargetItem(entry.targets[1], bodies, doc, placedSources);
     if (!itemA || !itemB) continue;
@@ -375,6 +467,7 @@ export function refreshPinnedMeasureDimensions(
     next.push(
       Object.freeze({
         ...entry,
+        kind: entry.kind ?? 'distance',
         targets: resolvedTargets,
         measured,
         valueMm,

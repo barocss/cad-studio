@@ -150,10 +150,20 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
         <div className="browser-origin-items">
           {pinnedMeasures.items.map(item => {
             const isHidden = Boolean(item.hidden);
-            const valueText = `${item.approximate ? '≈' : ''}${measureQuantityText(item.valueMm, 2)} mm`;
+            const kind = item.kind ?? 'distance';
+            const typeLabel = kind === 'diameter'
+              ? t('measure.typeDiameter')
+              : kind === 'edge-length'
+              ? t('measure.typeEdgeLength')
+              : t('measure.typeDistance');
+            const valueText = kind === 'diameter'
+              ? `Ø ${measureQuantityText(item.valueMm, 2)} mm`
+              : kind === 'edge-length'
+              ? `L ${measureQuantityText(item.valueMm, 2)} mm`
+              : `${item.approximate ? '≈' : ''}${measureQuantityText(item.valueMm, 2)} mm`;
             const rowLabel = item.expression
               ? `=${item.expression} · ${valueText}`
-              : `${t('measure.distance')} · ${valueText}`;
+              : `${typeLabel} · ${valueText}`;
             return (
               <div
                 key={item.id}
