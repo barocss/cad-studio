@@ -12,6 +12,11 @@ import type { Axis3 } from '@barocss/cad-model/engine';
 type XY = [number, number];
 export type GizmoCancelReason = 'pointercancel' | 'lostpointercapture' | 'session-change' | 'unmount' | 'escape' | 'invalid-projection';
 export type SplitGizmoAxis = 'x' | 'y' | 'z' | 'n';
+export type MirrorGizmoPlane = 'yz' | 'xz' | 'xy';
+export interface MirrorGizmoPlaneBar {
+  readonly activePlane: MirrorGizmoPlane | null;
+  onSelectPlane(plane: MirrorGizmoPlane): void;
+}
 export interface TurnRingSpec {
   readonly id: string;
   /** Unit axis of rotation in world coordinates. */
@@ -53,6 +58,8 @@ export interface TransformGizmo {
   turnRings?: readonly TurnRingSpec[];
   /** Optional on-gizmo floating axis switcher pill (used by Split). */
   axisBar?: SplitGizmoAxisBar;
+  /** Optional on-gizmo floating YZ/XZ/XY plane switcher pill (used by Mirror). */
+  mirrorPlaneBar?: MirrorGizmoPlaneBar;
   /** Degrees a turn snaps to (default 15; Shift: 1), per axis when one axis is held to steps (90). */
   turnSnap?: (axis: Axis3) => number;
   /** The pointer and modifier state at the start of this drag. */

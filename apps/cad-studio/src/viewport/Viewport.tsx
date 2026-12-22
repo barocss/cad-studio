@@ -3350,7 +3350,60 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         </div>
       );
     })() : null;
-    return <><svg className="vp-overlay" width={w} height={h} aria-hidden="true">{items}</svg>{canvasVnOverlay}{editor}{valueEditor}{splitAxisBar}{modelDimEditor}{measureDriveControl}{pinnedMeasureControls}{cornerHandle}{errorCallout}
+    const mirrorPlaneBar = !sk && props.gizmo?.mirrorPlaneBar ? (() => {
+      const planeBar = props.gizmo!.mirrorPlaneBar!;
+      const [ox, oy] = cam.project(props.gizmo!.origin, w, h);
+      if (!Number.isFinite(ox) || !Number.isFinite(oy)) return null;
+      const box = stageVisibleBox(c);
+      const pillW = 136;
+      const pillH = 30;
+      const visLeft = Math.max(0, box?.left ?? 0) + 12;
+      const visRight = Math.min(w, box?.right ?? w) - 12;
+      const visTop = Math.max(0, box?.top ?? 0) + 12;
+      const visBottom = Math.min(h, box?.bottom ?? h) - 12;
+      const left = Math.min(Math.max(visLeft, ox - pillW / 2), Math.max(visLeft, visRight - pillW));
+      const top = Math.min(Math.max(visTop, oy + 32), Math.max(visTop, visBottom - pillH));
+      const options = [
+        { plane: 'yz' as const, label: 'YZ' },
+        { plane: 'xz' as const, label: 'XZ' },
+        { plane: 'xy' as const, label: 'XY' },
+      ];
+      return (
+        <div
+          key="mirror-gizmo-plane-bar"
+          data-mirror-plane-bar="true"
+          role="group"
+          aria-label={studioT('viewport.mirrorGizmo.planeGroup')}
+          onPointerDown={e => e.stopPropagation()}
+          onClick={e => e.stopPropagation()}
+          style={{ left: `${left}px`, top: `${top}px` }}
+          className="pointer-events-auto absolute z-20 flex items-center gap-0.5 rounded-full border border-border/80 bg-popover/95 p-0.5 shadow-md backdrop-blur-sm"
+        >
+          {options.map(opt => {
+            const isActive = planeBar.activePlane === opt.plane;
+            return (
+              <Button
+                key={opt.plane}
+                type="button"
+                variant="ghost"
+                size="xs"
+                data-mirror-plane={opt.plane}
+                aria-pressed={isActive}
+                onClick={() => planeBar.onSelectPlane(opt.plane)}
+                className={
+                  isActive
+                    ? 'h-6 min-w-[34px] rounded-full border border-primary bg-primary/15 px-2 text-xs font-semibold text-foreground hover:bg-primary/20'
+                    : 'h-6 min-w-[34px] rounded-full border border-transparent px-2 text-xs font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+                }
+              >
+                {opt.label}
+              </Button>
+            );
+          })}
+        </div>
+      );
+    })() : null;
+    return <><svg className="vp-overlay" width={w} height={h} aria-hidden="true">{items}</svg>{canvasVnOverlay}{editor}{valueEditor}{splitAxisBar}{mirrorPlaneBar}{modelDimEditor}{measureDriveControl}{pinnedMeasureControls}{cornerHandle}{errorCallout}
       {!propsRef.current.sketch && !isQuadSplit && <ViewCube right={basis.right} up={basis.up} forward={basis.forward} onLook={lookFrom} onOrbit={(dx, dy) => { ++turning.current; camera.current.orbit(dx, dy); propsRef.current.onUserCameraInteract?.(); request(); }} />}</>;
   };
 

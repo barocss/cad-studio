@@ -336,6 +336,8 @@
   "viewport.gizmo.chamferDistance2": "Distance 2",
   "viewport.gizmo.chamferAngle": "Angle",
   "viewport.gizmo.draftTilt": "Draft",
+  "viewport.gizmo.circularSpan": "Span",
+  "viewport.mirrorGizmo.planeGroup": "Mirror plane",
   "sectionBar.pickFace": "Pick Face",
   "sectionBar.flip": "Flip",
   "sectionBar.hatch": "Hatch",
