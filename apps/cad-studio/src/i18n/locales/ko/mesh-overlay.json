@@ -82,5 +82,12 @@
   "mesh.overlay.action.repair": "메시 복구",
   "mesh.overlay.action.decimate": "단순화",
   "mesh.overlay.action.fitSection": "단면 피팅",
-  "mesh.overlay.action.hollow": "속 비우기"
+  "mesh.overlay.action.hollow": "속 비우기",
+  "mesh.import.unitsDialogAria": "메시 단위",
+  "mesh.import.unitPromptTitle": "{file} 열기: 어떤 단위로 가져올까요?",
+  "mesh.import.unitPromptHint": "{format} 파일에는 단위 정보가 없습니다. {unit} 기준 크기는 {size} mm입니다.",
+  "mesh.import.unitSelectAria": "메시 단위 선택",
+  "mesh.import.open": "열기",
+  "mesh.import.cancel": "취소",
+  "mesh.import.needsRepairTitle": "{file} 열기: 메시 복구가 필요합니다"
 }

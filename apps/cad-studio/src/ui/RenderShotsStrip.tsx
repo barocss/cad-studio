@@ -71,11 +71,15 @@ export function RenderShotsStrip({
     if (controller.shots.length > prevShotCount.current) {
       const latest = controller.shots[controller.shots.length - 1];
       if (latest) {
-        showFeedback(`Captured ${latest.label} (${latest.metadata.width}×${latest.metadata.height})`);
+        showFeedback(t('render.shots.capturedFeedback', {
+          label: latest.label,
+          width: latest.metadata.width,
+          height: latest.metadata.height,
+        }));
       }
     }
     prevShotCount.current = controller.shots.length;
-  }, [controller.shots]);
+  }, [controller.shots, t]);
   const collapsed = controlledCollapsed ?? uncontrolledCollapsed;
   const setCollapsed = (next: boolean) => {
     setUncontrolledCollapsed(next);
@@ -127,7 +131,7 @@ export function RenderShotsStrip({
       ref={stripRef}
       className="render-shots-strip"
       role="region"
-      aria-label="Render shots history"
+      aria-label={t('render.shots.historyAria')}
       data-shots-count={shots.length}
       data-compare-active={compare.active ? 'true' : 'false'}
     >
@@ -135,8 +139,8 @@ export function RenderShotsStrip({
         <Button
           size="xs"
           variant="default"
-          aria-label="Capture shot"
-          title="Capture the current render into session shot history (up to 8)"
+          aria-label={t('render.shots.capture')}
+          title={!available ? t('render.unavailable') : t('render.shots.captureTitle')}
           disabled={!canCapture}
           onClick={() => { void captureLiveShot(); }}
         >
@@ -147,9 +151,9 @@ export function RenderShotsStrip({
         <Button
           size="xs"
           variant={compare.active ? 'default' : 'outline'}
-          aria-label="Compare renders"
+          aria-label={t('render.shots.compareAria')}
           aria-pressed={compare.active}
-          title={shots.length ? 'Toggle A/B compare wipe slider' : 'Capture at least one shot to compare'}
+          title={shots.length ? t('render.shots.compareTitle') : t('render.shots.compareEmptyTitle')}
           disabled={shots.length === 0 && !compare.active}
           onClick={() => toggleCompare()}
         >
@@ -157,19 +161,19 @@ export function RenderShotsStrip({
           <span>{t('render.shots.compare')}</span>
         </Button>
 
-        <span className="render-shots-count" aria-label="Session shot count">
+        <span className="render-shots-count" aria-label={t('render.shots.countAria')}>
           {shots.length}/{maxShots}
         </span>
 
         {compare.active ? (
           <>
             <span className="render-shots-sep" aria-hidden="true" />
-            <div className="render-compare-controls" role="group" aria-label="Compare A/B targets">
+            <div className="render-compare-controls" role="group" aria-label={t('render.shots.compareTargetsAria')}>
               <label className="render-compare-slot">
                 <span className="render-compare-badge-dot slot-a" aria-hidden="true">A</span>
                 <NativeSelect
                   className="render-compare-select"
-                  aria-label="Compare source A"
+                  aria-label={t('render.shots.compareSourceAAria')}
                   value={compare.shotAId ?? ''}
                   onChange={e => { if (e.target.value) setCompareShotA(e.target.value); }}
                 >
@@ -184,8 +188,8 @@ export function RenderShotsStrip({
               <Button
                 size="xs"
                 variant="ghost"
-                aria-label="Swap A and B"
-                title={canSwap ? 'Swap Shot A and Shot B' : 'Select a second stored shot as B to swap'}
+                aria-label={t('render.shots.swapAria')}
+                title={canSwap ? t('render.shots.swapTitle') : t('render.shots.swapDisabledTitle')}
                 disabled={!canSwap}
                 onClick={swapCompareSides}
               >
@@ -196,7 +200,7 @@ export function RenderShotsStrip({
                 <span className="render-compare-badge-dot slot-b" aria-hidden="true">B</span>
                 <NativeSelect
                   className="render-compare-select"
-                  aria-label="Compare target B"
+                  aria-label={t('render.shots.compareTargetBAria')}
                   value={targetBValue}
                   onChange={e => {
                     const v = e.target.value;
@@ -204,7 +208,7 @@ export function RenderShotsStrip({
                     else if (v.startsWith('shot:')) setCompareTargetB({ kind: 'shot', shotId: v.slice(5) });
                   }}
                 >
-                  <option value="live">Live viewport</option>
+                  <option value="live">{t('render.shots.liveViewport')}</option>
                   {shots.map(s => (
                     <option key={s.id} value={`shot:${s.id}`}>
                       {s.label} ({s.metadata.materialPreset})
@@ -216,8 +220,8 @@ export function RenderShotsStrip({
               <Button
                 size="xs"
                 variant="ghost"
-                aria-label="Reset compare split"
-                title="Reset wipe divider to 50%"
+                aria-label={t('render.shots.resetSplitAria')}
+                title={t('render.shots.resetSplitTitle')}
                 onClick={resetCompareSplit}
               >
                 {splitPct}%
@@ -226,12 +230,12 @@ export function RenderShotsStrip({
               <Button
                 size="xs"
                 variant="ghost"
-                aria-label="Exit compare"
-                title="Exit compare mode (Esc)"
+                aria-label={t('render.shots.exitCompareAria')}
+                title={t('render.shots.exitCompareTitle')}
                 onClick={() => toggleCompare(false)}
               >
                 <Icon name="close" small />
-                <span>Exit</span>
+                <span>{t('render.shots.exit')}</span>
               </Button>
             </div>
           </>
@@ -254,22 +258,22 @@ export function RenderShotsStrip({
                 {shotFeedback}
               </span>
             )}
-            <div className="render-shots-actions" role="group" aria-label="Selected shot actions">
+            <div className="render-shots-actions" role="group" aria-label={t('render.shots.selectedActionsAria')}>
               <Button
                 size="xs"
                 variant="ghost"
-                aria-label="Compare shot against live view"
-                title="Compare this shot against the live viewport"
+                aria-label={t('render.shots.vsLiveAria')}
+                title={t('render.shots.vsLiveTitle')}
                 onClick={() => compareShotVsLive(selectedShot.id)}
               >
                 <Icon name="compare" small />
-                <span>vs Live</span>
+                <span>{t('render.shots.vsLive')}</span>
               </Button>
               <Button
                 size="xs"
                 variant="ghost"
-                aria-label="Apply shot camera"
-                title="Restore camera pose from this shot"
+                aria-label={t('render.shots.applyCameraAria')}
+                title={t('render.shots.applyCameraTitle')}
                 onClick={() => applyShotCamera(selectedShot.id)}
               >
                 <Icon name="filter_center_focus" small />
@@ -277,12 +281,20 @@ export function RenderShotsStrip({
               <Button
                 size="xs"
                 variant="ghost"
-                aria-label="Export shot PNG"
-                title={`Download ${exportShotFilename(fileName, selectedShot)} (${selectedShot.metadata.width}×${selectedShot.metadata.height})`}
+                aria-label={t('render.shots.exportAria')}
+                title={t('render.shots.exportTitle', {
+                  filename: exportShotFilename(fileName, selectedShot),
+                  width: selectedShot.metadata.width,
+                  height: selectedShot.metadata.height,
+                })}
                 onClick={() => {
                   const downloadName = exportShotFilename(fileName, selectedShot);
                   void exportShot(selectedShot.id);
-                  showFeedback(`Saved ${downloadName} (${selectedShot.metadata.width}×${selectedShot.metadata.height})`);
+                  showFeedback(t('render.shots.savedFeedback', {
+                    filename: downloadName,
+                    width: selectedShot.metadata.width,
+                    height: selectedShot.metadata.height,
+                  }));
                 }}
               >
                 <Icon name="download" small />
@@ -290,18 +302,18 @@ export function RenderShotsStrip({
               <Button
                 size="xs"
                 variant="ghost"
-                aria-label="Copy shot to clipboard"
-                title={`Copy ${selectedShot.label} image to clipboard`}
+                aria-label={t('render.shots.copyAria')}
+                title={t('render.shots.copyTitle', { label: selectedShot.label })}
                 onClick={() => { void copyShot(selectedShot.id); }}
               >
                 <Icon name={copiedShotId === selectedShot.id ? 'check' : 'file_copy'} small />
-                {copiedShotId === selectedShot.id && <span>Copied</span>}
+                {copiedShotId === selectedShot.id && <span>{t('render.shots.copied')}</span>}
               </Button>
               <Button
                 size="xs"
                 variant="ghost"
-                aria-label="Delete selected shot"
-                title={`Delete ${selectedShot.label}`}
+                aria-label={t('render.shots.deleteSelectedAria')}
+                title={t('render.shots.deleteItemAria', { label: selectedShot.label })}
                 onClick={() => deleteShot(selectedShot.id)}
               >
                 <Icon name="delete" small />
@@ -316,8 +328,8 @@ export function RenderShotsStrip({
           <Button
             size="xs"
             variant="ghost"
-            aria-label={collapsed ? 'Expand render shots' : 'Collapse render shots'}
-            title={collapsed ? 'Show shot thumbnails' : 'Hide shot thumbnails'}
+            aria-label={collapsed ? t('render.shots.expandAria') : t('render.shots.collapseAria')}
+            title={collapsed ? t('render.shots.expandTitle') : t('render.shots.collapseTitle')}
             onClick={() => setCollapsed(!collapsed)}
           >
             <Icon name={collapsed ? 'expand_more' : 'expand_less'} small />
@@ -326,7 +338,7 @@ export function RenderShotsStrip({
       </div>
 
       {shots.length > 0 && !collapsed && (
-        <div className="render-shots-row" role="list" aria-label="Session render shots">
+        <div className="render-shots-row" role="list" aria-label={t('render.shots.listAria')}>
           {shots.map(shot => {
             const isSelected = shot.id === selectedShotId;
             const role = compare.active
@@ -359,7 +371,7 @@ export function RenderShotsStrip({
                   </div>
                   <div className="render-shot-foot">
                     <span className="render-shot-method">
-                      {shot.metadata.method === 'path-tracing' ? `${shot.metadata.samples ?? ''}spp` : 'Raster'}
+                      {shot.metadata.method === 'path-tracing' ? `${shot.metadata.samples ?? ''}spp` : t('render.shots.rasterShort')}
                     </span>
                     <span>{timeLabel.slice(0, 5)}</span>
                   </div>
@@ -367,8 +379,8 @@ export function RenderShotsStrip({
                 <button
                   type="button"
                   className="render-shot-delete"
-                  aria-label={`Delete ${shot.label}`}
-                  title={`Delete ${shot.label}`}
+                  aria-label={t('render.shots.deleteItemAria', { label: shot.label })}
+                  title={t('render.shots.deleteItemAria', { label: shot.label })}
                   onClick={e => {
                     e.stopPropagation();
                     deleteShot(shot.id);

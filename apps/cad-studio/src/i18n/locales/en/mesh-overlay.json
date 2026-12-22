@@ -82,5 +82,12 @@
   "mesh.overlay.action.repair": "Repair Mesh",
   "mesh.overlay.action.decimate": "Simplify",
   "mesh.overlay.action.fitSection": "Fit Section",
-  "mesh.overlay.action.hollow": "Hollow"
+  "mesh.overlay.action.hollow": "Hollow",
+  "mesh.import.unitsDialogAria": "Mesh units",
+  "mesh.import.unitPromptTitle": "Open {file}: in what unit?",
+  "mesh.import.unitPromptHint": "{format} files carry no unit. In {unit} it is {size} mm.",
+  "mesh.import.unitSelectAria": "Mesh unit",
+  "mesh.import.open": "Open",
+  "mesh.import.cancel": "Cancel",
+  "mesh.import.needsRepairTitle": "Open {file}: it needs repair"
 }

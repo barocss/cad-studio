@@ -1,4 +1,13 @@
 import { Component, type CSSProperties, type ErrorInfo, type ReactNode } from 'react';
+import { loadStudioLocale, t as translateStudioKey, type StudioMessageKey } from './i18n/studioI18n';
+
+function safeBoundaryT(key: StudioMessageKey, fallback: string): string {
+  try {
+    return translateStudioKey(loadStudioLocale(), key);
+  } catch {
+    return fallback;
+  }
+}
 
 export interface StudioErrorBoundaryProps {
   readonly children: ReactNode;
@@ -249,21 +258,21 @@ export class StudioErrorBoundary extends Component<StudioErrorBoundaryProps, Stu
         <div role="alert" data-studio-error-boundary="true" style={CONTAINER_STYLE}>
           <div style={TITLE_STYLE}>
             {isStaleChunkError(this.state.error)
-              ? 'BaroCSS CAD Studio was updated — reload to continue'
-              : 'BaroCSS CAD Studio recovered from an unexpected error'}
+              ? safeBoundaryT('errorBoundary.studio.staleChunkTitle', 'BaroCSS CAD Studio was updated — reload to continue')
+              : safeBoundaryT('errorBoundary.studio.title', 'BaroCSS CAD Studio recovered from an unexpected error')}
           </div>
           <div style={MESSAGE_STYLE}>
-            {this.state.error.message || 'An unexpected UI error interrupted the workspace.'}
+            {this.state.error.message || safeBoundaryT('errorBoundary.studio.fallbackMessage', 'An unexpected UI error interrupted the workspace.')}
           </div>
           <div style={HINT_STYLE}>
-            Your local autosave recovery snapshot is preserved in browser storage.
+            {safeBoundaryT('errorBoundary.studio.hint', 'Your local autosave recovery snapshot is preserved in browser storage.')}
           </div>
           <div style={ACTIONS_STYLE}>
             <button type="button" style={PRIMARY_BUTTON_STYLE} onClick={this.handleReset}>
-              Retry workspace
+              {safeBoundaryT('errorBoundary.studio.retry', 'Retry workspace')}
             </button>
             <button type="button" style={SECONDARY_BUTTON_STYLE} onClick={this.handleReloadPage}>
-              Reload page
+              {safeBoundaryT('errorBoundary.studio.reload', 'Reload page')}
             </button>
           </div>
         </div>

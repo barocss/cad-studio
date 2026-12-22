@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { clampCompareSplit, stepCompareSplit, type RenderCompareState, type RenderShot } from '../state/renderShots';
 import { Icon } from './atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import './renderCompare.css';
 
 export interface RenderCompareOverlayProps {
@@ -54,6 +55,7 @@ export function RenderCompareOverlay({
   onSplitChange,
   onExit,
 }: RenderCompareOverlayProps) {
+  const t = useStudioT();
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<HTMLDivElement | null>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
@@ -82,8 +84,8 @@ export function RenderCompareOverlay({
   const pct = Math.round(split * 100);
   const pctExact = split * 100;
   const isLiveCompare = compare.targetB.kind === 'live' || !shotB;
-  const targetBTitle = isLiveCompare ? 'Live Viewport' : shotB.label;
-  const targetBSub = isLiveCompare ? 'Interactive WebGPU' : `${shotB.metadata.materialPreset} · ${shotB.metadata.environmentKind}`;
+  const targetBTitle = isLiveCompare ? t('render.compare.liveViewport') : shotB.label;
+  const targetBSub = isLiveCompare ? t('render.compare.interactiveWebGpu') : `${shotB.metadata.materialPreset} · ${shotB.metadata.environmentKind}`;
 
   const updateFromClientX = (clientX: number) => {
     const el = overlayRef.current;
@@ -138,14 +140,14 @@ export function RenderCompareOverlay({
       data-compare-split={split.toFixed(4)}
       data-strip-collapsed={stripCollapsed ? 'true' : 'false'}
       onPointerDown={isLiveCompare ? undefined : beginDrag}
-      aria-label="Render compare viewport overlay"
+      aria-label={t('render.compare.overlayAria')}
     >
       {!isLiveCompare && shotB && (
         <div className="render-compare-pane render-compare-pane-b" data-compare-side="B">
           <img
             className="render-compare-pane-img"
             src={shotB.imageUrl}
-            alt={`Compare B: ${shotB.label}`}
+            alt={t('render.compare.paneBAlt', { label: shotB.label })}
             draggable={false}
           />
         </div>
@@ -159,7 +161,7 @@ export function RenderCompareOverlay({
         <img
           className="render-compare-pane-img"
           src={shotA.imageUrl}
-          alt={`Compare A: ${shotA.label}`}
+          alt={t('render.compare.paneAAlt', { label: shotA.label })}
           draggable={false}
         />
       </div>
@@ -198,13 +200,13 @@ export function RenderCompareOverlay({
           className="render-compare-handle"
           role="slider"
           tabIndex={0}
-          aria-label="Render compare wipe slider"
+          aria-label={t('render.compare.sliderAria')}
           aria-orientation="horizontal"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={pct}
-          aria-valuetext={`${pct}% ${shotA.label} vs ${100 - pct}% ${targetBTitle}`}
-          title="Drag or use Left/Right arrow keys to wipe A/B comparison (Shift for 1% step)"
+          aria-valuetext={t('render.compare.sliderValueText', { pctA: pct, labelA: shotA.label, pctB: 100 - pct, labelB: targetBTitle })}
+          title={t('render.compare.sliderTitle')}
           onKeyDown={handleKeyDown}
         >
           <Icon name="swap_horiz" small />

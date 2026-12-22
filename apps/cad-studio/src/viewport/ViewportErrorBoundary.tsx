@@ -1,4 +1,13 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { loadStudioLocale, t as translateStudioKey, type StudioMessageKey } from '../i18n/studioI18n';
+
+function safeViewportBoundaryT(key: StudioMessageKey, fallback: string): string {
+  try {
+    return translateStudioKey(loadStudioLocale(), key);
+  } catch {
+    return fallback;
+  }
+}
 
 export interface ViewportErrorBoundaryProps {
   children: ReactNode;
@@ -50,17 +59,19 @@ export class ViewportErrorBoundary extends Component<ViewportErrorBoundaryProps,
             background: 'var(--bg, #181a1e)',
           }}
         >
-          <div style={{ fontWeight: 600, fontSize: '13px' }}>3D viewport recovered from a rendering error</div>
+          <div style={{ fontWeight: 600, fontSize: '13px' }}>
+            {safeViewportBoundaryT('errorBoundary.viewport.title', '3D viewport recovered from a rendering error')}
+          </div>
           <div style={{ fontSize: '12px', opacity: 0.75, maxWidth: '420px' }}>
-            {this.state.error.message || 'An unexpected viewport error occurred.'}
+            {this.state.error.message || safeViewportBoundaryT('errorBoundary.viewport.fallbackMessage', 'An unexpected viewport error occurred.')}
           </div>
           <button
             type="button"
             className="btn"
-            aria-label="Reload 3D viewport"
+            aria-label={safeViewportBoundaryT('errorBoundary.viewport.reloadAria', 'Reload 3D viewport')}
             onClick={this.handleReset}
           >
-            Reload viewport
+            {safeViewportBoundaryT('errorBoundary.viewport.reload', 'Reload viewport')}
           </button>
         </div>
       );

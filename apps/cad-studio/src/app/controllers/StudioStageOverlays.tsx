@@ -1102,6 +1102,8 @@ export function StudioStageOverlays({
               onPlay={play}
               onChange={a => commitRender({ ...render, animation: a })}
               exporting={videoBusy}
+              available={viewBackend === 'webgpu'}
+              geometryReady={renderGeometryReady}
               onExportVideo={exportRenderVideo}
             />
           </Suspense>

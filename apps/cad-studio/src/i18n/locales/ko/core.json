@@ -458,5 +458,15 @@
   "spatialPin.send": "전송",
   "spatialPin.sendHint": "채팅으로 전송",
   "spatialPin.sendHintSnap": "뷰포트 스냅샷과 함께 채팅으로 전송",
-  "spatialPin.dismissHint": "닫기"
+  "spatialPin.dismissHint": "닫기",
+  "errorBoundary.studio.staleChunkTitle": "BaroCSS CAD Studio가 업데이트되었습니다 — 계속하려면 새로고침하세요",
+  "errorBoundary.studio.title": "BaroCSS CAD Studio가 예기치 않은 오류에서 복구되었습니다",
+  "errorBoundary.studio.fallbackMessage": "예기치 않은 UI 오류로 작업 공간이 중단되었습니다.",
+  "errorBoundary.studio.hint": "로컬 자동 저장 복구 스냅샷이 브라우저 저장소에 안전하게 보관되어 있습니다.",
+  "errorBoundary.studio.retry": "작업 공간 다시 시도",
+  "errorBoundary.studio.reload": "페이지 새로고침",
+  "errorBoundary.viewport.title": "3D 뷰포트가 렌더링 오류에서 복구되었습니다",
+  "errorBoundary.viewport.fallbackMessage": "예기치 않은 뷰포트 오류가 발생했습니다.",
+  "errorBoundary.viewport.reloadAria": "3D 뷰포트 다시 불러오기",
+  "errorBoundary.viewport.reload": "뷰포트 다시 불러오기"
 }

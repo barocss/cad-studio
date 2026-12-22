@@ -220,7 +220,7 @@ function SplitToolButton({
           state={isOpen || (anyMenuActive && activeId !== primary.id) ? 'on' : 'idle'}
           className="ribbon-split-caret"
           aria-expanded={isOpen}
-          aria-label={`${spec.label} options`}
+          aria-label={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(primary, t) })}
           data-tip={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(primary, t) })}
           data-tip-desc={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(primary, t) })}
           data-tip-no-diagram="true"
@@ -233,7 +233,7 @@ function SplitToolButton({
         open={isOpen && items.length > 0}
         anchorRef={anchorRef}
         className="rail-sublist ribbon-dropdown"
-        ariaLabel={`${spec.label} menu`}
+        ariaLabel={t('ribbon.splitMenuAria', { label: localizedRibbonLabel(primary, t) })}
       >
         <div className="ribbon-menu-section">{SPLIT_SECTION_TITLE_I18N_KEY[spec.id] ? t(SPLIT_SECTION_TITLE_I18N_KEY[spec.id]) : spec.sectionTitle}</div>
         <CommandButtons list={items} {...commandStates(items, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
@@ -1836,20 +1836,26 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
     return <DesignCommandRail initialDomain={initialDomain} activeDomain={designDomain} onDomainChange={setDesignDomain} command={command} panels={panels} sketchWorkspace={sketchWorkspace} domainPacks={domainPacks} openPalette={openPalette} referenceCanvases={referenceCanvases} variantsLauncher={variantsLauncher} surfaceAnalysis={surfaceAnalysis} carveAction={carveAction} />;
   }
   const toolById = new Map(TOOLS.map(t => [t.tool, t]));
+  const sketchToolKey = (tool: SketchTool) => (tool === 'equation-curve' ? 'equationCurve' : tool);
+  const localizedSketchToolLabel = (tool: SketchTool) =>
+    translate(`ribbon.sketchToolLabel.${sketchToolKey(tool)}` as Parameters<typeof translate>[0]);
+  const localizedSketchToolHint = (tool: SketchTool) =>
+    translate(`ribbon.sketchToolHint.${sketchToolKey(tool)}` as Parameters<typeof translate>[0]);
   const renderSketchTool = (toolId: SketchTool) => {
     const t = toolById.get(toolId);
     if (!t) return null;
     const isPressed = !canvasVectorMode && !activeConstraint && sketch.tool === t.tool;
+    const toolLabel = localizedSketchToolLabel(t.tool);
     return (
       <ToolIconButton
         key={t.tool}
         className={"sketch-ribbon-tile" + (!PRIMARY_SKETCH_PILL_TOOLS.has(t.tool) && !isPressed ? " pill-secondary-slot" : "")}
         state={isPressed ? 'on' : 'idle'}
-        data-tip={t.label}
+        data-tip={toolLabel}
         data-tip-key={getSketchToolShortcutLabel(t.tool, t.key, activeKeymap)}
-        data-tip-desc={t.hint}
+        data-tip-desc={localizedSketchToolHint(t.tool)}
         data-tip-focus
-        aria-label={t.label}
+        aria-label={toolLabel}
         aria-pressed={isPressed}
         onClick={() => {
           onClearCanvasVectorMode?.();
@@ -1859,7 +1865,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
         }}
       >
         <Icon name={t.icon} />
-        <span className="tool-btn-label">{translate((t.tool === 'equation-curve' ? 'ribbon.sketchTool.equationCurve' : `ribbon.sketchTool.${t.tool}`) as Parameters<typeof translate>[0])}</span>
+        <span className="tool-btn-label">{translate(`ribbon.sketchTool.${sketchToolKey(t.tool)}` as Parameters<typeof translate>[0])}</span>
       </ToolIconButton>
     );
   };
@@ -1878,8 +1884,9 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
         const flyoutTools = isCurvesGroup
           ? group.tools.filter(t => SKETCH_CURVE_FLYOUT_TOOLS.includes(t))
           : [];
+        const groupLabel = translate(`ribbon.sketchGroup.${group.id}` as Parameters<typeof translate>[0]);
         return (
-        <div key={group.id} className="sketch-tool-group" role="group" aria-label={group.label}>
+        <div key={group.id} className="sketch-tool-group" role="group" aria-label={groupLabel}>
           <div className="sketch-tool-grid">
             {directTools.map(renderSketchTool)}
             {isCurvesGroup && flyoutTools.length > 0 && (
@@ -1887,7 +1894,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
                 <ToolIconButton
                   className="sketch-ribbon-tile ribbon-menu-tile"
                   state={activeCurveTool || curvesMenuOpen ? 'on' : 'idle'}
-                  aria-label="More curves"
+                  aria-label={translate('ribbon.moreCurvesTip')}
                   aria-expanded={curvesMenuOpen}
                   data-sketch-curves-flyout="true"
                   data-tip={translate('ribbon.moreCurvesTip')}
@@ -1896,7 +1903,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
                 >
                   <Icon name={activeCurveSpec ? activeCurveSpec.icon : 'gesture'} />
                   <span className="tool-btn-label">
-                    {activeCurveTool ? translate((activeCurveTool === 'equation-curve' ? 'ribbon.sketchTool.equationCurve' : `ribbon.sketchTool.${activeCurveTool}`) as Parameters<typeof translate>[0]) : translate('ribbon.sketchTool.curves')}{' '}
+                    {activeCurveTool ? translate(`ribbon.sketchTool.${sketchToolKey(activeCurveTool)}` as Parameters<typeof translate>[0]) : translate('ribbon.sketchTool.curves')}{' '}
                     <Icon name="expand_more" small className="ribbon-tile-caret" />
                   </span>
                 </ToolIconButton>
@@ -1904,21 +1911,22 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
                   open={curvesMenuOpen}
                   anchorRef={curvesAnchorRef}
                   className="rail-sublist ribbon-dropdown"
-                  ariaLabel="Sketch curve tools"
+                  ariaLabel={translate('ribbon.sketchCurveToolsAria')}
                 >
                   <div className="ribbon-menu-section">{translate('ribbon.advancedCurvesSection')}</div>
                   {flyoutTools.map(toolId => {
                     const t = toolById.get(toolId);
                     if (!t) return null;
+                    const toolLabel = localizedSketchToolLabel(t.tool);
                     return (
                       <ToolIconButton
                         key={t.tool}
                         className="model-command justify-start px-1.5"
                         state={sketch.tool === t.tool ? 'on' : 'idle'}
-                        aria-label={t.label}
-                        data-tip={t.label}
+                        aria-label={toolLabel}
+                        data-tip={toolLabel}
                         data-tip-key={getSketchToolShortcutLabel(t.tool, t.key, activeKeymap)}
-                        data-tip-desc={t.hint}
+                        data-tip-desc={localizedSketchToolHint(t.tool)}
                         onClick={() => {
                           setCurvesMenuOpen(false);
                           onClearCanvasVectorMode?.();
@@ -1928,7 +1936,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
                         }}
                       >
                         <Icon name={t.icon} small />
-                        <span className="tool-btn-label">{t.label}</span>
+                        <span className="tool-btn-label">{toolLabel}</span>
                       </ToolIconButton>
                     );
                   })}
@@ -1945,7 +1953,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
                   aria-pressed={!!sketch.construct}
                   data-tip-key={getShortcutLabel('sketch.toggleConstruction', activeKeymap) ?? 'X'}
                   data-tip-desc={translate('ribbon.constructionDesc')}
-                  aria-label="Construction"
+                  aria-label={translate('ribbon.constructionTip')}
                   onClick={() => (onToggleConstruction ? onToggleConstruction() : setSketch(s => s && { ...s, construct: !s.construct }))}
                 >
                   <Icon name="cad-sk-construction" />
@@ -1957,7 +1965,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
                     state={sketch.hideConstruction ? 'on' : 'idle'}
                     data-tip={sketch.hideConstruction ? translate('ribbon.showConstruction') : translate('ribbon.hideConstruction')}
                     data-tip-desc={translate('ribbon.hideConstructionDesc')}
-                    aria-label={sketch.hideConstruction ? 'Show construction' : 'Hide construction'}
+                    aria-label={sketch.hideConstruction ? translate('ribbon.showConstruction') : translate('ribbon.hideConstruction')}
                     aria-pressed={!!sketch.hideConstruction}
                     title={sketch.hideConstruction ? translate('ribbon.showConstruction') : translate('ribbon.hideConstruction')}
                     onClick={() => setSketch(s => s && { ...s, hideConstruction: !s.hideConstruction })}
@@ -1970,7 +1978,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
                   className="sketch-ribbon-tile"
                   data-tip={translate('ribbon.clearProfileTip')}
                   data-tip-desc={translate('ribbon.clearProfileDesc')}
-                  aria-label="Clear profile"
+                  aria-label={translate('ribbon.clearProfileTip')}
                   onClick={clearSketchProfile}
                 >
                   <Icon name="ink_eraser" />
@@ -1979,55 +1987,62 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
               </>
             )}
           </div>
-          <div className="sketch-tool-group-label">{group.label}</div>
+          <div className="sketch-tool-group-label">{groupLabel}</div>
         </div>
         );
       })}
-      <div className="sketch-tool-group pill-secondary-slot" role="group" aria-label="Constraints" data-sketch-constraints-group="true">
+      <div className="sketch-tool-group pill-secondary-slot" role="group" aria-label={translate('ribbon.sketchGroup.constraints')} data-sketch-constraints-group="true">
         <div className="sketch-tool-grid sketch-constraints-grid">
-          {SKETCH_CONSTRAINT_PRESETS.map(preset => (
-            <ToolIconButton
-              key={preset.id}
-              className="sketch-ribbon-tile sketch-constraint-tile"
-              state={!canvasVectorMode && activeConstraint === preset.id ? 'on' : 'idle'}
-              aria-label={`Constraint: ${preset.label}`}
-              aria-pressed={!canvasVectorMode && activeConstraint === preset.id}
-              data-sketch-constraint={preset.id}
-              data-tip={preset.label}
-              data-tip-desc={preset.hint}
-              onClick={() => {
-                onClearCanvasVectorMode?.();
-                setActiveConstraint(prev => (prev === preset.id ? null : preset.id));
-                if (sketch.tool !== 'select') {
-                  if (onSelectSketchTool) onSelectSketchTool('select');
-                  else setSketch(s => s && switchTool(s, 'select'));
-                }
-              }}
-            >
-              <span className="sketch-constraint-glyph" aria-hidden="true">{preset.glyph}</span>
-              <span className="tool-btn-label">{translate(`ribbon.constraint.${preset.id}` as Parameters<typeof translate>[0])}</span>
-            </ToolIconButton>
-          ))}
+          {SKETCH_CONSTRAINT_PRESETS.map(preset => {
+            const constraintLabel = translate(`ribbon.constraintLabel.${preset.id}` as Parameters<typeof translate>[0]);
+            const constraintHint = translate(`ribbon.constraintHint.${preset.id}` as Parameters<typeof translate>[0]);
+            return (
+              <ToolIconButton
+                key={preset.id}
+                className="sketch-ribbon-tile sketch-constraint-tile"
+                state={!canvasVectorMode && activeConstraint === preset.id ? 'on' : 'idle'}
+                aria-label={translate('ribbon.constraintAria', { label: constraintLabel })}
+                aria-pressed={!canvasVectorMode && activeConstraint === preset.id}
+                data-sketch-constraint={preset.id}
+                data-tip={constraintLabel}
+                data-tip-desc={constraintHint}
+                onClick={() => {
+                  onClearCanvasVectorMode?.();
+                  setActiveConstraint(prev => (prev === preset.id ? null : preset.id));
+                  if (sketch.tool !== 'select') {
+                    if (onSelectSketchTool) onSelectSketchTool('select');
+                    else setSketch(s => s && switchTool(s, 'select'));
+                  }
+                }}
+              >
+                <span className="sketch-constraint-glyph" aria-hidden="true">{preset.glyph}</span>
+                <span className="tool-btn-label">{translate(`ribbon.constraint.${preset.id}` as Parameters<typeof translate>[0])}</span>
+              </ToolIconButton>
+            );
+          })}
         </div>
-        <div className="sketch-tool-group-label">Constraints</div>
+        <div className="sketch-tool-group-label">{translate('ribbon.sketchGroup.constraints')}</div>
       </div>
-      <div className="sketch-tool-group pill-secondary-slot" role="group" aria-label="Create 3D">
+      <div className="sketch-tool-group pill-secondary-slot" role="group" aria-label={translate('ribbon.sketchGroup.create3dAria')}>
         <div className="sketch-tool-grid">
-          {SKETCH_LAUNCH_FEATURES.map(cmd => (
-            <ToolIconButton
-              key={cmd.id}
-              className="sketch-ribbon-tile"
-              data-tip={translate('ribbon.finishSketchAndStart', { label: cmd.label })}
-              data-tip-desc={translate('ribbon.finishSketchAndStartDesc')}
-              aria-label={cmd.label}
-              onClick={() => command.startTool(cmd)}
-            >
-              <Icon name={commandIconName(cmd.id, cmd.icon)} />
-              <span className="tool-btn-label">{localizedRibbonLabel(cmd, translate)}</span>
-            </ToolIconButton>
-          ))}
+          {SKETCH_LAUNCH_FEATURES.map(cmd => {
+            const cmdLabel = localizedRibbonLabel(cmd, translate);
+            return (
+              <ToolIconButton
+                key={cmd.id}
+                className="sketch-ribbon-tile"
+                data-tip={translate('ribbon.finishSketchAndStart', { label: cmdLabel })}
+                data-tip-desc={translate('ribbon.finishSketchAndStartDesc')}
+                aria-label={cmdLabel}
+                onClick={() => command.startTool(cmd)}
+              >
+                <Icon name={commandIconName(cmd.id, cmd.icon)} />
+                <span className="tool-btn-label">{cmdLabel}</span>
+              </ToolIconButton>
+            );
+          })}
         </div>
-        <div className="sketch-tool-group-label">Create</div>
+        <div className="sketch-tool-group-label">{translate('ribbon.group.create')}</div>
       </div>
     </SketchScrollablePalette>
       {onFinishSketch && (
@@ -2051,6 +2066,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
 });
 
 function SketchScrollablePalette({ children }: { children: ReactNode }) {
+  const t = useStudioT();
   const rowRef = useRef<HTMLDivElement | null>(null);
   const [scrollState, setScrollState] = useState({ canLeft: false, canRight: false });
   const syncScroll = useCallback(() => {
@@ -2087,7 +2103,7 @@ function SketchScrollablePalette({ children }: { children: ReactNode }) {
           variant="ghost"
           size="xs"
           className="ribbon-scroll-btn ribbon-scroll-left h-full rounded-none"
-          aria-label="Scroll sketch tools left"
+          aria-label={t('ribbon.sketchScrollLeftAria')}
           onClick={() => scrollByStep(-RIBBON_SCROLL_STEP_PX)}
         >
           <Icon name="chevron_left" small />
@@ -2113,7 +2129,7 @@ function SketchScrollablePalette({ children }: { children: ReactNode }) {
           variant="ghost"
           size="xs"
           className="ribbon-scroll-btn ribbon-scroll-right h-full rounded-none"
-          aria-label="Scroll sketch tools right"
+          aria-label={t('ribbon.sketchScrollRightAria')}
           onClick={() => scrollByStep(RIBBON_SCROLL_STEP_PX)}
         >
           <Icon name="chevron_right" small />

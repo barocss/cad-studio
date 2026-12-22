@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server.browser';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { StudioErrorBoundary } from '../src/StudioErrorBoundary';
+import { ViewportErrorBoundary } from '../src/viewport/ViewportErrorBoundary';
+import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
 
 test('StudioErrorBoundary renders children normally and captures thrown errors cleanly (#2877)', () => {
   const okHtml = renderToStaticMarkup(
@@ -37,4 +39,37 @@ test('StudioErrorBoundary renders children normally and captures thrown errors c
   actionsRow.props.children[0].props.onClick();
   assert.equal(resetCalls, 1);
   assert.equal(nextState?.error, null);
+});
+
+test('#929: StudioErrorBoundary and ViewportErrorBoundary localize recovery UI in KO and survive broken storage', () => {
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  (globalThis as Record<string, unknown>).window = {
+    localStorage: {
+      getItem: (k: string) => (k === STUDIO_LOCALE_STORAGE_KEY ? 'ko' : null),
+      setItem: () => {},
+      removeItem: () => {},
+    },
+  };
+  try {
+    const studioBoundary = new StudioErrorBoundary({
+      children: React.createElement('div', null, 'OK'),
+    });
+    studioBoundary.state = StudioErrorBoundary.getDerivedStateFromError(new Error(''));
+    const studioKoHtml = renderToStaticMarkup(studioBoundary.render() as React.ReactElement);
+    assert.match(studioKoHtml, /예기치 않은 오류에서 복구되었습니다/);
+    assert.match(studioKoHtml, /작업 공간 다시 시도/);
+    assert.match(studioKoHtml, /페이지 새로고침/);
+
+    const viewportBoundary = new ViewportErrorBoundary({
+      children: React.createElement('div', null, 'OK'),
+    });
+    viewportBoundary.state = ViewportErrorBoundary.getDerivedStateFromError(new Error(''));
+    const viewportKoHtml = renderToStaticMarkup(viewportBoundary.render() as React.ReactElement);
+    assert.match(viewportKoHtml, /3D 뷰포트가 렌더링 오류에서 복구되었습니다/);
+    assert.match(viewportKoHtml, /aria-label="3D 뷰포트 다시 불러오기"/);
+    assert.match(viewportKoHtml, /뷰포트 다시 불러오기/);
+  } finally {
+    if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = prevWindow;
+  }
 });

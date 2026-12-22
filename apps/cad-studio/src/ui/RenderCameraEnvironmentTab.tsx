@@ -62,8 +62,8 @@ export function RenderCameraEnvironmentTab(props: RenderCameraEnvironmentTabProp
               }} /></label></Button>
             {env.map && <Button variant="ghost" size="xs" aria-label="Remove environment" onClick={() => setEnv({ map: undefined })}><Icon name="close" small /></Button>}
           </span></div>
-        {env.map && slider('Environment strength', env.map.intensity, v => setEnv({ map: { ...env.map!, intensity: v } }), 0, 4)}
-        {!env.map && env.studio && slider('Environment strength', env.studio.intensity, v => setEnv({ studio: { ...env.studio!, intensity: v } }), 0, 4)}
+        {env.map && slider(t('render.envStrength'), env.map.intensity, v => setEnv({ map: { ...env.map!, intensity: v } }), 0, 4)}
+        {!env.map && env.studio && slider(t('render.envStrength'), env.studio.intensity, v => setEnv({ studio: { ...env.studio!, intensity: v } }), 0, 4)}
         {check('Occlusion', env.occlusion, v => setEnv({ occlusion: v }))}
         {check('Ground', env.ground, v => setEnv({ ground: v }))}
         {check('Grid', env.grid, v => setEnv({ grid: v }))}
