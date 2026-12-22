@@ -10,6 +10,8 @@ import {
   type FeaSolveResult,
 } from '@barocss/cad-cae/fea';
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { StudioLocale } from '../i18n/studioI18n';
+import { formatWorkspaceError } from '../i18n/workspaceErrorI18n';
 
 export type LiveFeaSourceId = 'active-doc-brep' | 'cantilever-beam' | 'mounting-lug-block';
 
@@ -131,6 +133,7 @@ function buildFeaMesh(
 export function evaluateLiveHexFea(
   doc: StudioDoc,
   input: LiveHexFeaInput,
+  locale?: StudioLocale,
 ): LiveHexFeaEvalResult {
   const forceN = Math.max(10, Math.min(50_000, input.loadZNewtons));
   try {
@@ -184,7 +187,7 @@ export function evaluateLiveHexFea(
   } catch (err) {
     return {
       valid: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: formatWorkspaceError(err, 'fea', locale),
       sourceMode: 'parametric-box',
       nodeCount: 0,
       elementCount: 0,

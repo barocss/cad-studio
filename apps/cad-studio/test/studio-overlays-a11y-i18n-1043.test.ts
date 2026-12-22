@@ -5,8 +5,13 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { checkOverlayI18nParity, overlayT } from '../src/i18n/overlayMenusI18n';
-import { t as studioT } from '../src/i18n/studioI18n';
+import { findMissingI18nKeys, t as studioT } from '../src/i18n/studioI18n';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { formatWorkspaceError, formatWorkspaceErrorStructured } from '../src/i18n/workspaceErrorI18n';
+import { commands } from '@barocss/cad-model/app';
+import { localizedCommandTooltipLabel, localizedRibbonLabel } from '../src/ui/commandI18n';
+import { ToolButton } from '../src/ui/ToolButton';
+import { ToolIconButton } from '../src/components/ui/tool-button';
 import { MeshFileDialogs } from '../src/files/MeshFileDialogs';
 import { DrawingToolRailView } from '../src/ui/drawing/DrawingToolRail';
 import { ExportActions } from '../src/ui/drawing/ExportActions';
@@ -353,5 +358,99 @@ test('#1008: TemplateGalleryModal exposes dialog ARIA semantics and Korean i18n 
   for (const card of koCards) {
     assert.match(card.subtitle, /[가-힣]/);
     assert.match(card.badge, /[가-힣]/);
+  }
+});
+
+test('#921: Design ribbon prefers compact short labels and disabled ToolButton exposes native title reason fallback', () => {
+  const enT = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('en', key, vars)) as Parameters<typeof localizedRibbonLabel>[1];
+  const koT = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as Parameters<typeof localizedRibbonLabel>[1];
+
+  const hollowCmd = commands.find(c => c.id === 'hollow')!;
+  const splitBedCmd = commands.find(c => c.id === 'split-bed')!;
+  const latticeCmd = commands.find(c => c.id === 'lattice')!;
+  assert.ok(hollowCmd && splitBedCmd && latticeCmd);
+
+  assert.equal(localizedRibbonLabel(hollowCmd, enT), 'Hollow');
+  assert.equal(localizedRibbonLabel(splitBedCmd, enT), 'Split Bed');
+  assert.equal(localizedRibbonLabel(latticeCmd, enT), 'Lattice');
+  assert.equal(localizedRibbonLabel(hollowCmd, koT), '속 비우기');
+  assert.equal(localizedRibbonLabel(splitBedCmd, koT), '베드 분할');
+  assert.equal(localizedRibbonLabel(latticeCmd, koT), '격자');
+
+  // Full descriptive label remains intact for tooltips and aria-label
+  assert.equal(localizedCommandTooltipLabel(hollowCmd, enT), 'Hollow for printing');
+  assert.equal(localizedCommandTooltipLabel(splitBedCmd, enT), 'Split to fit the bed');
+
+  const disabledTileHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'en' },
+      createElement(ToolButton, {
+        c: hollowCmd,
+        ok: false,
+        reason: 'Select a solid body first.',
+        on: false,
+        stacked: true,
+        strictDisabled: true,
+        onStart: () => {},
+        onDragStart: () => {},
+        onDragEnd: () => {},
+      }),
+    ),
+  );
+  assert.match(disabledTileHtml, /\bdisabled=""/);
+  assert.match(disabledTileHtml, /aria-label="Hollow for printing"/);
+  assert.match(disabledTileHtml, /data-tip-off="[^"]+"/);
+  assert.match(disabledTileHtml, /title="[^"]+"/);
+
+  const rawIconBtnHtml = renderToStaticMarkup(
+    createElement(ToolIconButton, {
+      disabled: true,
+      'aria-label': 'Split to fit the bed',
+      'data-tip-off': 'Select a solid body first.',
+    } as Parameters<typeof ToolIconButton>[0]),
+  );
+  assert.match(rawIconBtnHtml, /title="Select a solid body first\."/);
+  assert.match(rawIconBtnHtml, /aria-label="Split to fit the bed"/);
+});
+
+test('#931: workspace error formatter localizes EN/KO errors with hints, strips stack traces/CAM_ERR, and wires CAM/FEA/Render/Draw', () => {
+  const parity = findMissingI18nKeys('en', 'ko');
+  assert.equal(parity.ok, true, `EN/KO i18n parity failed: missing=${parity.missingInTarget.join(',')}`);
+
+  const geomEn = formatWorkspaceErrorStructured(new Error('Empty solid: no faces to mesh\n    at evalSolid (kernel.ts:42:10)'), 'fea', 'en');
+  assert.equal(geomEn.category, 'invalid-geometry');
+  assert.doesNotMatch(geomEn.message, /kernel\.ts|at evalSolid/);
+  assert.match(geomEn.title, /Geometry/i);
+
+  const geomKo = formatWorkspaceErrorStructured(new Error('Could not bind clamped/loaded faces on FEA mesh.'), 'fea', 'ko');
+  assert.equal(geomKo.category, 'invalid-geometry');
+  assert.match(geomKo.message, /[가-힣]/);
+
+  const gpuEn = formatWorkspaceErrorStructured(new Error('WebGPU adapter unavailable'), 'render', 'en');
+  assert.equal(gpuEn.category, 'unsupported-renderer');
+  assert.match(gpuEn.hint, /Raster/i);
+
+  const timeoutKo = formatWorkspaceErrorStructured(new Error('Request timed out after 5000ms'), 'drawing', 'ko');
+  assert.equal(timeoutKo.category, 'timeout-cancelled');
+  assert.match(timeoutKo.message, /[가-힣]/);
+
+  const camFallback = formatWorkspaceError(new Error('CAM_ERR unexpected failure\n    at runCam (cam.ts:10:2)'), 'cam-25d', 'en');
+  assert.doesNotMatch(camFallback, /CAM_ERR|cam\.ts/);
+  assert.match(camFallback, /2\.5D milling toolpath/i);
+
+  const cam25dSrc = readFileSync(resolve(STUDIO_SRC, 'ui/camToolpath25dPanelModel.ts'), 'utf8');
+  assert.doesNotMatch(cam25dSrc, /CAM_ERR/);
+  assert.match(cam25dSrc, /formatWorkspaceError\(/);
+
+  for (const rel of [
+    'ui/camDrillCyclePanelModel.ts',
+    'ui/fiveAxisCamPanelModel.ts',
+    'ui/liveHexFeaPanelModel.ts',
+    'ui/RenderPanel.tsx',
+    'ui/useDrawingSheet.ts',
+  ]) {
+    const src = readFileSync(resolve(STUDIO_SRC, rel), 'utf8');
+    assert.match(src, /formatWorkspaceError\(/, `${rel} must format caught errors via formatWorkspaceError`);
   }
 });

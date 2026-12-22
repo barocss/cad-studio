@@ -52,15 +52,20 @@ export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabe
     : showLabel
       ? 'model-command justify-start px-1.5'
       : undefined;
+  const disabledReason = prereq ? prereq.reason : reason;
+  const isStrictDisabled = Boolean(strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id)));
+  const resolvedTitle = !ok && disabledReason
+    ? disabledReason
+    : (showLabel && !stacked ? tipLabel : undefined);
   return <ToolIconButton className={cls} state={on ? 'on' : ok ? 'idle' : 'off'} aria-label={c.label} data-cmd-id={c.id}
-    data-tip={tipLabel} data-tip-key={shortcutLabel ?? ''} data-tip-off={prereq ? prereq.reason : reason} data-tip-desc={desc}
+    data-tip={tipLabel} data-tip-key={shortcutLabel ?? ''} data-tip-off={disabledReason} data-tip-desc={desc}
     data-tip-prereq={prereq ? prereq.pill : undefined} data-tip-ready={ok ? '1' : undefined} data-tip-cta={cta || undefined}
     data-tip-focus={focusHelp || undefined}
-    disabled={(strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id))) ? !ok : undefined}
-    title={(strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id))) && !ok ? (prereq ? prereq.reason : reason) : (showLabel && !stacked ? tipLabel : undefined)}
-    aria-disabled={focusHelp || strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id)) ? !ok : undefined}
+    disabled={isStrictDisabled ? !ok : undefined}
+    title={resolvedTitle}
+    aria-disabled={focusHelp || isStrictDisabled ? !ok : undefined}
     onClick={event => {
-      const blocked = (focusHelp || strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id))) && !ok;
+      const blocked = (focusHelp || isStrictDisabled) && !ok;
       if (!blocked) onStart(c, event);
     }}
     onPointerDown={onPointerDown}

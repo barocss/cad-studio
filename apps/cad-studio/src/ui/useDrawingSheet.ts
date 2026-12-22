@@ -31,6 +31,7 @@ import { sectionGeometryInputs } from './drawing/sectionHatch';
 import { sectionTextClearanceScope } from '@barocss/cad-model/drawing/sectionTextClearanceScope';
 import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
+import { formatWorkspaceError } from '../i18n/workspaceErrorI18n';
 
 function localizeDrawingTableContent<T>(content: T, locale: StudioLocale): T {
   if (!content || typeof content !== 'object' || 'error' in (content as Record<string, unknown>)) {
@@ -67,10 +68,10 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
       const read = { scope: drawingScopeOf(settings), error: null as string | null };
       return { scopeRead: read, scopeKey: JSON.stringify([read.scope, read.error]) };
     } catch (cause) {
-      const read = { scope: null as DrawingScope | null, error: cause instanceof Error ? cause.message : String(cause) };
+      const read = { scope: null as DrawingScope | null, error: formatWorkspaceError(cause, 'drawing', locale) };
       return { scopeRead: read, scopeKey: JSON.stringify([read.scope, read.error]) };
     }
-  }, [settings]);
+  }, [settings, locale]);
   // This placeholder is only for disabled controls; an invalid persisted scope never reaches the engine.
   const scope: DrawingScope = scopeRead.scope ?? { kind: 'part' };
   // (Inactive, the document is not canonicalised on every render: nothing is built from it then.)
@@ -81,13 +82,16 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
       assertDrawingBodySettings(settings);
       return null;
     } catch (cause) {
-      return cause instanceof Error ? cause.message : String(cause);
+      return formatWorkspaceError(cause, 'drawing', locale);
     }
-  }, [sourceDoc.drawing, settings]);
+  }, [sourceDoc.drawing, settings, locale]);
   const scoped = useMemo(() => {
-    try { if (bodySettingsError) throw new Error(bodySettingsError); return { doc: drawingDocument(sourceDoc, settings), authored: drawingSource(sourceDoc, settings), error: null }; }
-    catch (cause) { return { doc: { ...sourceDoc, nodes: [], instances: [] } as StudioDoc, authored: null, error: cause instanceof Error ? cause.message : String(cause) }; }
-  }, [sourceKey, scopeKey, modelInput, bodySettingsError]);
+    if (bodySettingsError) {
+      return { doc: { ...sourceDoc, nodes: [], instances: [] } as StudioDoc, authored: null, error: bodySettingsError };
+    }
+    try { return { doc: drawingDocument(sourceDoc, settings), authored: drawingSource(sourceDoc, settings), error: null }; }
+    catch (cause) { return { doc: { ...sourceDoc, nodes: [], instances: [] } as StudioDoc, authored: null, error: formatWorkspaceError(cause, 'drawing', locale) }; }
+  }, [sourceKey, scopeKey, modelInput, bodySettingsError, locale]);
   const doc = scoped.doc, model = doc;
   const currentModel = useRef(model); currentModel.current = model;
   /** The sheet's reads on O9 lanes (R4b): its bodies, its views, its BOM — each a reply overtaken comes back stale. */
@@ -160,24 +164,11 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
       if (r.ok) { setProjected({ views: r.views, side, model, inputKey: projectionKey, engine }); setCutsMade(r.sections ?? null); setError(null); } else {
         setProjected(null);
         setCutsMade(null);
-        const rawErr: unknown = r.error;
-        const text =
-          typeof rawErr === 'string'
-            ? rawErr
-            : rawErr && typeof rawErr === 'object'
-              ? [
-                  (rawErr as Record<string, unknown>).title,
-                  (rawErr as Record<string, unknown>).hint,
-                  (rawErr as Record<string, unknown>).detail,
-                ]
-                  .filter((p): p is string => typeof p === 'string' && p.length > 0)
-                  .join(': ') || 'Drawing projection failed.'
-              : String(rawErr ?? 'Drawing projection failed.');
-        setError(text);
+        setError(formatWorkspaceError(r.error, 'drawing', locale));
       }
     });
     return () => lanes.cancel('drawing');
-  }, [active, engine, model, scoped.error, settings.tangent, cutKey, settings.orientation, madeOnly, projectionKey]);
+  }, [active, engine, model, scoped.error, settings.tangent, cutKey, settings.orientation, madeOnly, projectionKey, locale]);
 
   const title = settings.title ?? fileName;
   // (The sections the settings list, as cut for them: one whose letter, view or place changed is cut again first.)
@@ -214,10 +205,10 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
     if (!active || !readBom || scoped.error) { setBomRead(null); return; }
     void lanes.run('drawing-bom', { revision: 0, source: title }, async () => {
       try { return { bom: (await bomPanelData(doc, d => engine.part(d, bomRevision.current++, 'read'), title)).bom }; }
-      catch (cause) { return { error: cause instanceof Error ? cause.message : String(cause) }; }
+      catch (cause) { return { error: formatWorkspaceError(cause, 'drawing', locale) }; }
     }).then(reply => { if (!reply.stale) setBomRead({ doc, title, engine, workerSession, result: reply.result }); });
     return () => { lanes.cancel('drawing-bom'); };
-  }, [active, readBom, doc, title, scoped.error, engine, workerSession, lanes]);
+  }, [active, readBom, doc, title, scoped.error, engine, workerSession, lanes, locale]);
   // (Each sourced table's content once a document (O49): the bend table from the bodies' flat patterns.)
   const sourced = useMemo(() => new Map((settings.tables ?? []).filter(x => x.from && x.from !== 'fits').map(x => [
     x.id,

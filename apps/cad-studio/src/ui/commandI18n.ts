@@ -1,8 +1,8 @@
 import type { Command } from '@barocss/cad-model/app';
-import { ribbonShortLabel } from '../app/designRibbonDomains';
+import { RIBBON_SHORT_LABELS, ribbonShortLabel } from '../app/designRibbonDomains';
 import { summarizeCommandHint } from '../app/commandPrereq';
 import type { StudioTranslateFn } from '../i18n/StudioLocaleContext';
-import type { StudioI18nKey } from '../i18n/studioI18n';
+import { STUDIO_I18N_DICTIONARY, type StudioI18nKey } from '../i18n/studioI18n';
 
 /** Single source of truth for localized command labels (used by both Ribbon tiles and ToolButton data-tips). */
 export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -496,9 +496,27 @@ export const CMD_HINT_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   'open-parameters': 'tooltip.openParameters',
 });
 
+/** Concise ribbon-tile-only i18n keys for commands whose full labels are too long for stacked tiles (#921). */
+export const CMD_RIBBON_SHORT_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  hollow: 'ribbon.short.hollow',
+  lattice: 'ribbon.short.lattice',
+  'split-bed': 'ribbon.short.splitBed',
+  'mesh-repair': 'ribbon.short.meshRepair',
+});
+
 export function localizedRibbonLabel(c: Command, t: StudioTranslateFn): string {
+  const shortKey = CMD_RIBBON_SHORT_I18N_KEY[c.id];
+  if (shortKey) return t(shortKey);
   const key = CMD_LABEL_I18N_KEY[c.id];
-  return key ? t(key) : ribbonShortLabel(c);
+  if (key) {
+    const translated = t(key);
+    const shortEn = RIBBON_SHORT_LABELS[c.id];
+    if (shortEn && translated === STUDIO_I18N_DICTIONARY.en[key]) {
+      return shortEn;
+    }
+    return translated;
+  }
+  return ribbonShortLabel(c);
 }
 
 export function localizedCommandTooltipLabel(c: Command, t: StudioTranslateFn): string {
