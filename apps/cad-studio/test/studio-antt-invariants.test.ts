@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptyDoc, withNode, type PartInstance } from '@barocss/cad-model/doc';
-import { xyPlane, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import type { BrepProjection } from '@barocss/cad';
+import { emptyDoc, rectanglePart, withNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import {
+  layoutSheet,
+  toSheet,
+  type DrawingDimension,
+  type DrawingSettings,
+  type DrawingViews,
+} from '@barocss/cad-model/drawing';
+import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine';
+import { MeshSender } from '@barocss/cad-model/engine/meshWire';
+import { xyPlane, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { EngineClient } from '../src/engine/client';
 import {
   createDraftHistory,
   draftHistoryState,
@@ -13,7 +24,14 @@ import {
   type HudPreview,
   type HudPreviewHold,
 } from '../src/app/hudPreviewHold';
+import { applyAdaptiveConstraintWithConflictCheck } from '../src/sketch/constraintContextBar';
+import { computeSketchDofReport } from '../src/sketch/sketchDofReport';
 import { resolveBooleanTargetIndices } from '../src/sketch/vectorNetworkSketch';
+import { capAndClampAutoDimensions } from '../src/ui/drawing/drawingAutoDimFit';
+import {
+  BOTTOM_ROW_STACK_HYSTERESIS_PX,
+  computeBottomRowLayout,
+} from '../src/ui/useBottomRow';
 import {
   meshAssemblyBatches,
   meshAssemblyPlan,
@@ -353,4 +371,334 @@ test('AnTT Invariant 4: meshAssemblyBatches conserves opaque + transparent parti
   assert.equal(rackOpaque, 200);
   assert.equal(rackTrans, 100);
   assert.equal(rackOpaque + rackTrans, 300);
+});
+
+// ============================================================================
+// Invariant 5 (Area #4A): `EngineClient` Bounded LRU Evaluation Cache
+// Mirrors `StudioCacheDofAndDrawing.antt`:
+//   lru_init_bounded, lru_hit_preserves_size, lru_hit_bounded,
+//   lru_insert_bounded, lru_insert_grows_below_cap, lru_insert_evicts_at_cap,
+//   lru_retire_empties, lru_retire_bounded
+// ============================================================================
+
+const LRU_SAMPLE_EVAL = evaluateDoc(rectanglePart(10, 10, 10), 1);
+assert.ok(LRU_SAMPLE_EVAL.ok && LRU_SAMPLE_EVAL.bodies.length > 0);
+const LRU_SAMPLE_BODY = LRU_SAMPLE_EVAL.bodies[0]!;
+
+class FakeLruEvalWorker {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onerror: ((event: { message: string; preventDefault(): void }) => unknown) | null = null;
+  onmessageerror: ((event: object) => unknown) | null = null;
+  sent: Array<Record<string, unknown>> = [];
+  terminated = 0;
+  private sender = new MeshSender();
+
+  postMessage(message: Record<string, unknown>) {
+    this.sent.push(message);
+  }
+
+  terminate() {
+    this.terminated++;
+  }
+
+  replyEvaluate(reqId: number, revision: number, bodyKey: string) {
+    const raw: EvalResult = {
+      ok: true,
+      revision,
+      wallTime: 0.25,
+      bodies: [{ ...LRU_SAMPLE_BODY, key: bodyKey }],
+    };
+    const packed = this.sender.pack('evaluate', raw);
+    this.onmessage?.({ data: { id: reqId, result: packed.result, nativeMass: [] } });
+  }
+}
+
+test('AnTT Invariant 5: EngineClient LRU cache maintains bounded occupancy, hit invariance, eviction, and retire clear', async () => {
+  const cap = 3;
+  const workers: FakeLruEvalWorker[] = [];
+  const client = new EngineClient({
+    evalCacheSize: cap,
+    createWorker: () => {
+      const w = new FakeLruEvalWorker();
+      workers.push(w);
+      return w as unknown as Worker;
+    },
+  });
+
+  try {
+    const docs: StudioDoc[] = Array.from({ length: 6 }, (_, i) => rectanglePart(10 + i * 5, 10, 10));
+    const countCached = (): number => docs.filter((d, idx) => client.tryCachedEvaluate(d, 1000 + idx) !== null).length;
+
+    // 1. lru_init_bounded: empty cache has 0 <= cap
+    assert.equal(countCached(), 0);
+
+    let rev = 1;
+    const evalMiss = async (docIdx: number) => {
+      const wBefore = workers.at(-1)?.sent.length ?? 0;
+      const p = client.evaluate(docs[docIdx]!, rev);
+      const w = workers.at(-1)!;
+      assert.equal(w.sent.length, wBefore + 1, `doc ${docIdx} must miss cache and invoke worker`);
+      w.replyEvaluate(w.sent.at(-1)!.id as number, rev, `body-${docIdx}`);
+      const res = await p;
+      assert.ok(res && res.ok);
+      rev++;
+    };
+
+    // 2. lru_insert_grows_below_cap: 0 -> 1 -> 2 -> 3
+    await evalMiss(0);
+    assert.equal(countCached(), 1);
+    await evalMiss(1);
+    assert.equal(countCached(), 2);
+    await evalMiss(2);
+    assert.equal(countCached(), 3);
+
+    // 3. lru_hit_preserves_size & lru_hit_bounded: hitting doc 0 promotes it to MRU with 0 worker msgs
+    //    (Note: do not probe all keys via countCached before evalMiss(3), as tryCachedEvaluate promotes hits.)
+    const sentBeforeHit = workers[0]!.sent.length;
+    const hit0 = await client.evaluate(docs[0]!, rev++);
+    assert.ok(hit0 && hit0.ok && hit0.bodies[0]?.key === 'body-0');
+    assert.equal(workers[0]!.sent.length, sentBeforeHit, 'cache hit must not invoke worker');
+
+    // 4. lru_insert_evicts_at_cap & lru_insert_bounded: inserting docs 3, 4, 5 always keeps size == cap
+    //    (doc 1 was LRU after touching doc 0, so inserting doc 3 evicts doc 1)
+    await evalMiss(3);
+    assert.equal(client.tryCachedEvaluate(docs[1]!, 2001), null, 'LRU entry (doc 1) must be evicted');
+    assert.equal(countCached(), cap, 'eviction at capacity must keep occupancy == cap');
+    await evalMiss(4);
+    assert.equal(countCached(), cap, 'occupancy must remain bounded by cap');
+    await evalMiss(5);
+    assert.equal(countCached(), cap, 'occupancy must remain bounded by cap');
+
+    // 5. lru_retire_empties & lru_retire_bounded: restart() retires worker and clears cache to 0
+    assert.equal(client.restart(), true);
+    assert.equal(countCached(), 0, 'retire() via restart() must empty LRU cache');
+  } finally {
+    client.dispose();
+  }
+});
+
+// ============================================================================
+// Invariant 6 (Area #4B): History Bar Stacking Hysteresis Anti-Oscillation
+// Mirrors `StudioCacheDofAndDrawing.antt`:
+//   hysteresis_deadband_preserves_state, hysteresis_below_threshold_stacks,
+//   hysteresis_above_unstack_unstacks
+// ============================================================================
+
+test('AnTT Invariant 6: computeBottomRowLayout deadband preserves stacked state and prevents oscillation', () => {
+  const strip = 0;
+  const left = 72;
+  const cornerWidth = 400;
+  const gaps = 36;
+  const natural = 320; // T = max(HISTORY_MIN=280, 320) = 320
+  const T = natural;
+  const H = BOTTOM_ROW_STACK_HYSTERESIS_PX; // 24
+
+  // Helper: convert desired available width `W` into `stage` width
+  const stageForAvailable = (w: number) => w + strip + left + cornerWidth + gaps;
+
+  // 1. Deadband [T, T + H - 1]: preserves both stacked=true and stacked=false
+  for (let w = T; w < T + H; w++) {
+    const fromStacked = computeBottomRowLayout(true, stageForAvailable(w), strip, left, cornerWidth, natural);
+    const fromUnstacked = computeBottomRowLayout(false, stageForAvailable(w), strip, left, cornerWidth, natural);
+    assert.equal(fromStacked.stacked, true, `deadband W=${w} must keep stacked=true`);
+    assert.equal(fromUnstacked.stacked, false, `deadband W=${w} must keep stacked=false`);
+  }
+
+  // 2. Below threshold (W < T): always stacks regardless of prevStacked
+  for (let w = T - 40; w < T; w++) {
+    assert.equal(
+      computeBottomRowLayout(true, stageForAvailable(w), strip, left, cornerWidth, natural).stacked,
+      true,
+      `below threshold W=${w} must stack from stacked`,
+    );
+    assert.equal(
+      computeBottomRowLayout(false, stageForAvailable(w), strip, left, cornerWidth, natural).stacked,
+      true,
+      `below threshold W=${w} must stack from unstacked`,
+    );
+  }
+
+  // 3. At or above unstack threshold (W >= T + H): always unstacks regardless of prevStacked
+  for (let w = T + H; w <= T + H + 40; w++) {
+    assert.equal(
+      computeBottomRowLayout(true, stageForAvailable(w), strip, left, cornerWidth, natural).stacked,
+      false,
+      `above unstack W=${w} must unstack from stacked`,
+    );
+    assert.equal(
+      computeBottomRowLayout(false, stageForAvailable(w), strip, left, cornerWidth, natural).stacked,
+      false,
+      `above unstack W=${w} must unstack from unstacked`,
+    );
+  }
+});
+
+// ============================================================================
+// Invariant 7 (Area #5A): 2D Sketch DOF Non-Increasing Monotonicity
+// Mirrors `StudioCacheDofAndDrawing.antt`:
+//   dof_constraint_non_increasing, dof_constraint_saturates_zero,
+//   dof_constraint_strict_decrease, dof_constraint_exact_conservation
+// ============================================================================
+
+test('AnTT Invariant 7: computeSketchDofReport decreases monotonically without underflow on H / V / Fix constraints', () => {
+  const plane = xyPlane();
+
+  // Case A: Open diagonal line (4 DOF) -> Horizontal (H) -> Fix (0 DOF)
+  const openLineSketch: SketchState = {
+    plane,
+    tool: 'select',
+    shape: { kind: 'polygon', points: [[0, 0], [34.64, 20]], closed: false },
+    base: null,
+    picked: [],
+  };
+
+  const dofLine0 = computeSketchDofReport(openLineSketch);
+  assert.ok(dofLine0 && dofLine0.dof > 0, `open line must start under-constrained, got ${dofLine0?.dof}`);
+
+  const afterH = applyAdaptiveConstraintWithConflictCheck(openLineSketch, 'horizontal', { selectedShapeIndices: [0] });
+  assert.equal(afterH.ok, true, `openLine H failed: ${!afterH.ok ? JSON.stringify(afterH) : ''}`);
+  assert.ok(afterH.ok);
+  const dofLineH = computeSketchDofReport(afterH.next);
+  assert.ok(dofLineH !== null);
+  assert.ok(dofLineH.dof >= 0, 'DOF must never underflow below 0');
+  assert.ok(dofLineH.dof <= dofLine0.dof, `H constraint must not increase DOF (${dofLineH.dof} <= ${dofLine0.dof})`);
+  assert.ok(dofLineH.dof < dofLine0.dof, `H constraint on free line must strictly reduce DOF (${dofLineH.dof} < ${dofLine0.dof})`);
+
+  const afterFixLine = applyAdaptiveConstraintWithConflictCheck(afterH.next, 'fix', { selectedShapeIndices: [0] });
+  assert.equal(afterFixLine.ok, true, `openLine Fix failed: ${!afterFixLine.ok ? JSON.stringify(afterFixLine) : ''}`);
+  assert.ok(afterFixLine.ok);
+  const dofLineFix = computeSketchDofReport(afterFixLine.next);
+  assert.ok(dofLineFix !== null);
+  assert.ok(dofLineFix.dof >= 0, 'DOF must never underflow below 0');
+  assert.ok(dofLineFix.dof <= dofLineH.dof, `Fix constraint must not increase DOF (${dofLineFix.dof} <= ${dofLineH.dof})`);
+  assert.equal(dofLineFix.dof, 0, 'Fixing both endpoints of a line must saturate DOF to 0');
+
+  // Case B: Closed tilted quad -> H on edge 0 -> V on edge 1 -> Fix vertex 0
+  const quadPoly: Polygon = {
+    kind: 'polygon',
+    points: [[0, 0], [40, 2], [42, 24], [1, 23]],
+    closed: true,
+  };
+  let quadSketch: SketchState = {
+    plane,
+    tool: 'select',
+    shape: quadPoly,
+    base: null,
+    picked: [{ kind: 'edge', i: 0 }],
+  };
+  const dofQuad0 = computeSketchDofReport(quadSketch)!;
+  assert.ok(dofQuad0.dof > 0);
+
+  const qAfterH = applyAdaptiveConstraintWithConflictCheck(quadSketch, 'horizontal');
+  assert.equal(qAfterH.ok, true, `quad H failed: ${!qAfterH.ok ? JSON.stringify(qAfterH) : ''}`);
+  assert.ok(qAfterH.ok);
+  const dofQuadH = computeSketchDofReport(qAfterH.next)!;
+  assert.ok(dofQuadH.dof >= 0 && dofQuadH.dof <= dofQuad0.dof, 'quad H must be non-increasing');
+
+  quadSketch = { ...qAfterH.next, picked: [{ kind: 'edge', i: 1 }] };
+  const qAfterV = applyAdaptiveConstraintWithConflictCheck(quadSketch, 'vertical');
+  assert.equal(qAfterV.ok, true, `quad V failed: ${!qAfterV.ok ? JSON.stringify(qAfterV) : ''}`);
+  assert.ok(qAfterV.ok);
+  const dofQuadV = computeSketchDofReport(qAfterV.next)!;
+  assert.ok(dofQuadV.dof >= 0 && dofQuadV.dof <= dofQuadH.dof, 'quad V must be non-increasing');
+
+  quadSketch = { ...qAfterV.next, picked: [{ kind: 'point', i: 2 }] };
+  const qAfterFix = applyAdaptiveConstraintWithConflictCheck(quadSketch, 'fix');
+  assert.equal(qAfterFix.ok, true, `quad Fix failed: ${!qAfterFix.ok ? JSON.stringify(qAfterFix) : ''}`);
+  assert.ok(qAfterFix.ok);
+  const dofQuadFix = computeSketchDofReport(qAfterFix.next)!;
+  assert.ok(dofQuadFix.dof >= 0 && dofQuadFix.dof <= dofQuadV.dof, 'quad Fix must be non-increasing');
+  assert.ok(dofQuadFix.dof < dofQuad0.dof, 'cumulative H + V + Fix must strictly reduce quad DOF');
+});
+
+// ============================================================================
+// Invariant 8 (Area #5B): 2D Drawing Auto-Dim Row Cap & Sheet Border Clamping
+// Mirrors `StudioCacheDofAndDrawing.antt`:
+//   auto_dim_cap_le_max, auto_dim_cap_le_raw, auto_dim_cap_preserves_within_limit,
+//   sheet_clamp_ge_lo, sheet_clamp_le_hi, sheet_clamp_preserves_in_bounds
+// ============================================================================
+
+function makeDrawingProjection(w: number, h: number): BrepProjection {
+  return {
+    view: 'front',
+    min: [0, 0],
+    max: [w, h],
+    edges: [],
+    curves: [],
+    faces: [],
+  } as unknown as BrepProjection;
+}
+
+function makeDrawingViews(lengthX: number, heightY: number, depthZ: number): DrawingViews {
+  return {
+    front: makeDrawingProjection(lengthX, heightY),
+    top: makeDrawingProjection(lengthX, depthZ),
+    right: makeDrawingProjection(depthZ, heightY),
+    iso: makeDrawingProjection(Math.max(lengthX, depthZ), Math.max(heightY, depthZ)),
+  } as unknown as DrawingViews;
+}
+
+function makeAutoLinearDim(
+  id: string,
+  view: 'front' | 'top' | 'right',
+  orient: 'horizontal' | 'vertical',
+  a: [number, number],
+  b: [number, number],
+  place: [number, number],
+): DrawingDimension {
+  return {
+    id,
+    kind: 'linear',
+    view,
+    orient,
+    a: { kind: 'point', at: a },
+    b: { kind: 'point', at: b },
+    place,
+    auto: true,
+  } as unknown as DrawingDimension;
+}
+
+test('AnTT Invariant 8: capAndClampAutoDimensions enforces row cap <= 4 and printable border clamping across raw counts', () => {
+  const views = makeDrawingViews(180, 40, 30);
+
+  for (const rawCount of [1, 3, 4, 8, 15]) {
+    const dims: DrawingDimension[] = [];
+    for (let i = 0; i < rawCount; i++) {
+      // Deliberately place anchors far outside the sheet border to exercise border clamping
+      dims.push(
+        makeAutoLinearDim(
+          `auto-h-${i}`,
+          'front',
+          'horizontal',
+          [i * 4, 40],
+          [180 - i * 3, 40],
+          [90 + (i % 2 === 0 ? 400 : -400), 40 + (12 + i * 18) * 3],
+        ),
+      );
+    }
+    const settings: DrawingSettings = {
+      sheet: 'A4',
+      projection: 'third',
+      scale: 0.5,
+      dimensions: dims,
+    } as DrawingSettings;
+
+    const result = capAndClampAutoDimensions(settings, views, []);
+    const surviving = result.settings.dimensions.filter(d => d.auto);
+
+    // Row cap invariants: surviving <= 4 and surviving <= rawCount
+    assert.ok(surviving.length <= 4, `raw=${rawCount}: surviving ${surviving.length} must be <= 4`);
+    assert.ok(surviving.length <= rawCount, `raw=${rawCount}: surviving ${surviving.length} must be <= rawCount`);
+
+    // Border clamping invariants: lo <= clamped <= hi on both axes
+    const layout = layoutSheet(views, result.settings);
+    const [fx0, fy0, fx1, fy1] = layout.frame;
+    for (const dim of surviving) {
+      if ('place' in dim && Array.isArray(dim.place)) {
+        const [sx, sy] = toSheet(layout.views.front, dim.place);
+        assert.ok(sx >= fx0 && sx <= fx1, `raw=${rawCount}: sx=${sx} must stay in [${fx0}, ${fx1}]`);
+        assert.ok(sy >= fy0 && sy <= fy1, `raw=${rawCount}: sy=${sy} must stay in [${fy0}, ${fy1}]`);
+      }
+    }
+  }
 });

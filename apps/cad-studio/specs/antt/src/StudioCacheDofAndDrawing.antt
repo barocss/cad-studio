@@ -1,0 +1,197 @@
+-- Machine-Checked Core Algorithmic Invariants for @barocss/cad-studio (Wave 52B):
+--   4A. `EngineClient` Bounded LRU Evaluation Cache (`packages/barocss-cad-worker/src/client.ts`)
+--   4B. History Bar Stacking Hysteresis Anti-Oscillation (`apps/cad-studio/src/ui/useBottomRow.ts`)
+--   5A. 2D Sketch DOF Non-Increasing Monotonicity (`apps/cad-studio/src/sketch/sketchDofReport.ts`)
+--   5B. 2D Drawing Auto-Dim Row Cap & Sheet Border Clamping (`apps/cad-studio/src/ui/drawing/drawingAutoDimFit.ts`)
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+from barocss-cad-studio-invariants.Prelude use Bool, false, refl, true, ◌≡◌
+
+-- ============================================================================
+-- Shared Total Arithmetic Helpers (pure saturating ℕ arithmetic for `omega`)
+-- ============================================================================
+
+abbrev pub min_nat : ℕ → ℕ → ℕ
+min_nat a b = a - (a - b)
+
+abbrev pub max_nat : ℕ → ℕ → ℕ
+max_nat a b = a + (b - a)
+
+-- Strict `<` indicator in `{0, 1}`: returns 1 iff `a + 1 ≤ b`, else 0.
+abbrev pub lt_flag : ℕ → ℕ → ℕ
+lt_flag a b = min_nat 1 (b - a)
+
+abbrev pub bool_to_flag : Bool → ℕ
+bool_to_flag true  = 1
+bool_to_flag false = 0
+
+-- ============================================================================
+-- 4A. `EngineClient` Bounded LRU Evaluation Cache Invariants
+-- ============================================================================
+
+pub record LruCacheState : Type 0 where
+  size : ℕ
+  cap  : ℕ
+
+pub lru_init : ℕ → LruCacheState
+lru_init c = record { size = 0; cap = c }
+
+-- Cache hit promotes the entry without changing occupancy.
+pub lru_hit : LruCacheState → LruCacheState
+lru_hit s = record { size = s.size; cap = s.cap }
+
+-- Cache miss insert: increments occupancy when `size < cap`, evicts 1 when `size == cap`.
+pub lru_insert : LruCacheState → LruCacheState
+lru_insert s = record {
+  size = min_nat (s.size + 1) s.cap;
+  cap  = s.cap
+}
+
+-- Worker retirement (`retire()`) clears all cached evaluation entries.
+pub lru_retire : LruCacheState → LruCacheState
+lru_retire s = record { size = 0; cap = s.cap }
+
+pub lru_init_bounded : (cap : ℕ) → (lru_init cap).size ≤ (lru_init cap).cap
+unfolding lru_init
+lru_init_bounded cap = omega
+
+pub lru_hit_preserves_size :
+    (s : LruCacheState) → s.size ≤ s.cap → (lru_hit s).size ≡ s.size
+unfolding lru_hit
+lru_hit_preserves_size s h = refl
+
+pub lru_hit_bounded :
+    (s : LruCacheState) → s.size ≤ s.cap → (lru_hit s).size ≤ (lru_hit s).cap
+unfolding lru_hit
+lru_hit_bounded s h = omega
+
+pub lru_insert_bounded :
+    (s : LruCacheState) → 1 ≤ s.cap → s.size ≤ s.cap →
+    (lru_insert s).size ≤ (lru_insert s).cap
+unfolding lru_insert
+lru_insert_bounded s hcap hbound = omega
+
+pub lru_insert_grows_below_cap :
+    (s : LruCacheState) → s.size + 1 ≤ s.cap →
+    (lru_insert s).size ≡ s.size + 1
+unfolding lru_insert
+lru_insert_grows_below_cap s hlt = omega
+
+pub lru_insert_evicts_at_cap :
+    (s : LruCacheState) → 1 ≤ s.cap → s.size ≡ s.cap →
+    (lru_insert s).size ≡ s.cap
+unfolding lru_insert
+lru_insert_evicts_at_cap s hcap heq = omega
+
+pub lru_retire_empties : (s : LruCacheState) → (lru_retire s).size ≡ 0
+unfolding lru_retire
+lru_retire_empties s = refl
+
+pub lru_retire_bounded : (s : LruCacheState) → (lru_retire s).size ≤ (lru_retire s).cap
+unfolding lru_retire
+lru_retire_bounded s = omega
+
+-- ============================================================================
+-- 4B. History Bar Stacking Hysteresis Anti-Oscillation
+-- ============================================================================
+
+-- Exact classifier mirroring `computeBottomRowLayout` in `useBottomRow.ts`:
+--   stacked' = prevStacked ? (W < T + H) : (W < T)
+-- encoded as `{0 = unstacked, 1 = stacked}`.
+pub next_stacked_state : Bool → ℕ → ℕ → ℕ → ℕ
+next_stacked_state true  w t h = lt_flag w (t + h)
+next_stacked_state false w t h = lt_flag w t
+
+-- Master Anti-Oscillation Theorem: any viewport width `W` inside the deadband
+-- `T ≤ W < T + H` (including strict `T < W < T + H`) preserves the current
+-- stacked/unstacked state unchanged, ruling out layout flip-flop infinite loops.
+pub hysteresis_deadband_preserves_state :
+    (prev : Bool) → (w t h : ℕ) →
+    t ≤ w → w + 1 ≤ t + h →
+    next_stacked_state prev w t h ≡ bool_to_flag prev
+unfolding next_stacked_state
+hysteresis_deadband_preserves_state true  w t h hlo hhi = omega
+hysteresis_deadband_preserves_state false w t h hlo hhi = omega
+
+pub hysteresis_below_threshold_stacks :
+    (prev : Bool) → (w t h : ℕ) →
+    w + 1 ≤ t →
+    next_stacked_state prev w t h ≡ 1
+unfolding next_stacked_state
+hysteresis_below_threshold_stacks true  w t h hlt = omega
+hysteresis_below_threshold_stacks false w t h hlt = omega
+
+pub hysteresis_above_unstack_unstacks :
+    (prev : Bool) → (w t h : ℕ) →
+    t + h ≤ w →
+    next_stacked_state prev w t h ≡ 0
+unfolding next_stacked_state
+hysteresis_above_unstack_unstacks true  w t h hge = omega
+hysteresis_above_unstack_unstacks false w t h hge = omega
+
+-- ============================================================================
+-- 5A. 2D Sketch DOF Non-Increasing Monotonicity
+-- ============================================================================
+
+pub apply_constraint_dof : ℕ → ℕ → ℕ
+apply_constraint_dof dof k = dof - k
+
+pub dof_constraint_non_increasing :
+    (dof k : ℕ) → apply_constraint_dof dof k ≤ dof
+unfolding apply_constraint_dof
+dof_constraint_non_increasing dof k = omega
+
+pub dof_constraint_saturates_zero :
+    (dof k : ℕ) → dof ≤ k → apply_constraint_dof dof k ≡ 0
+unfolding apply_constraint_dof
+dof_constraint_saturates_zero dof k hge = omega
+
+pub dof_constraint_strict_decrease :
+    (dof k : ℕ) → 1 ≤ k → k ≤ dof → apply_constraint_dof dof k + 1 ≤ dof
+unfolding apply_constraint_dof
+dof_constraint_strict_decrease dof k hk hle = omega
+
+pub dof_constraint_exact_conservation :
+    (dof k : ℕ) → k ≤ dof → apply_constraint_dof dof k + k ≡ dof
+unfolding apply_constraint_dof
+dof_constraint_exact_conservation dof k hle = omega
+
+-- ============================================================================
+-- 5B. 2D Drawing Auto-Dim Row Cap & Sheet Border Clamping
+-- ============================================================================
+
+pub cap_auto_dim_rows : ℕ → ℕ → ℕ
+cap_auto_dim_rows raw maxRows = min_nat raw maxRows
+
+pub auto_dim_cap_le_max :
+    (raw maxRows : ℕ) → cap_auto_dim_rows raw maxRows ≤ maxRows
+unfolding cap_auto_dim_rows
+auto_dim_cap_le_max raw maxRows = omega
+
+pub auto_dim_cap_le_raw :
+    (raw maxRows : ℕ) → cap_auto_dim_rows raw maxRows ≤ raw
+unfolding cap_auto_dim_rows
+auto_dim_cap_le_raw raw maxRows = omega
+
+pub auto_dim_cap_preserves_within_limit :
+    (raw maxRows : ℕ) → raw ≤ maxRows → cap_auto_dim_rows raw maxRows ≡ raw
+unfolding cap_auto_dim_rows
+auto_dim_cap_preserves_within_limit raw maxRows hle = omega
+
+pub clamp_sheet_coord : ℕ → ℕ → ℕ → ℕ
+clamp_sheet_coord x lo hi = min_nat hi (max_nat lo x)
+
+pub sheet_clamp_ge_lo :
+    (x lo hi : ℕ) → lo ≤ hi → lo ≤ clamp_sheet_coord x lo hi
+unfolding clamp_sheet_coord
+sheet_clamp_ge_lo x lo hi hord = omega
+
+pub sheet_clamp_le_hi :
+    (x lo hi : ℕ) → lo ≤ hi → clamp_sheet_coord x lo hi ≤ hi
+unfolding clamp_sheet_coord
+sheet_clamp_le_hi x lo hi hord = omega
+
+pub sheet_clamp_preserves_in_bounds :
+    (x lo hi : ℕ) → lo ≤ x → x ≤ hi → clamp_sheet_coord x lo hi ≡ x
+unfolding clamp_sheet_coord
+sheet_clamp_preserves_in_bounds x lo hi hlo hhi = omega
