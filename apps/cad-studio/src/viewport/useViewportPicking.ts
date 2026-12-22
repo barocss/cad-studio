@@ -15,6 +15,7 @@ import type { useAssembly } from '../assembly/useAssembly';
 import type { ExtrudeEndHit } from '../app/extrudeEndFace';
 import type { Active } from '../app/commandState';
 import {
+  computeNextProfilePickSelection,
   isMultiProfileCommand,
   isMultiTargetPickCommand,
   resolveActiveProfilePick,
@@ -318,20 +319,9 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
     if (meshCirclePick?.current?.({})) return;
     if (id === null || retargetSweep({ profile: id })) return;
     const activeNow = activeStore.get();
-    const effectiveAdditive = additive || isMultiProfileCommand(activeNow?.cmd.id ?? pendingInputPickIdRef?.current);
-    const computeNext = (prev: Selection): Selection => {
-      const list = prev.sketches ?? [];
-      if (region !== undefined && (!effectiveAdditive || !list.length || (list.length === 1 && list[0] === id))) {
-        const picked = effectiveAdditive && prev.profileRegions?.sketch === id ? prev.profileRegions.indices : [];
-        const indices = picked.includes(region) ? picked.filter(i => i !== region) : [...picked, region];
-        return indices.length ? { ...emptySel, sketches: [id], profileRegions: { sketch: id, indices } } : emptySel;
-      }
-      return {
-        ...emptySel,
-        ...(effectiveAdditive && prev.faces.length ? { faces: prev.faces } : {}),
-        sketches: effectiveAdditive ? (list.includes(id) ? list.filter(x => x !== id) : [...list, id]) : [id],
-      };
-    };
+    const activeCommandId = activeNow?.cmd.id ?? pendingInputPickIdRef?.current;
+    const computeNext = (prev: Selection): Selection =>
+      computeNextProfilePickSelection(prev, id, additive, region, activeCommandId);
     const resolution = resolveActiveProfilePick(activeNow, computeNext);
     if (resolution.kind === 'reject') return;
     if (region !== undefined || (typeof sweepPath(doc, directSel) === 'string' && !directSel.every(id => id.startsWith('proj:')))) setDirectSel([]);

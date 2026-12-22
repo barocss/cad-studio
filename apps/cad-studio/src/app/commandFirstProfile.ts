@@ -1,3 +1,4 @@
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { Selection, Values } from '@barocss/cad-model/app';
 import type { Active } from './commandState';
 import type { PrereqKind } from './commandPrereq';
@@ -23,6 +24,11 @@ export const PROFILE_VISIBLE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
 export const MULTI_PROFILE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
   'loft',
   'surface-loft',
+]);
+
+const MULTI_REGION_PROFILE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
+  'extrude',
+  'revolve',
 ]);
 
 /**
@@ -67,6 +73,50 @@ export const MULTI_TARGET_PICK_COMMANDS: ReadonlySet<string> = new Set([
 /** Returns true when a command requires accumulating 2+ sketch profiles (so plain clicks toggle/add profiles, #1144). */
 export function isMultiProfileCommand(commandId: string | null | undefined): boolean {
   return typeof commandId === 'string' && MULTI_PROFILE_ACTIVE_COMMANDS.has(commandId);
+}
+
+function isMultiRegionProfileCommand(commandId: string | null | undefined): boolean {
+  return typeof commandId === 'string' && MULTI_REGION_PROFILE_ACTIVE_COMMANDS.has(commandId);
+}
+
+const EMPTY_PROFILE_SELECTION: Selection = { faces: [], edges: [], bodies: [] };
+
+/**
+ * Computes the next sketch / multi-region profile `Selection` for a viewport or Browser profile pick (#1191):
+ * - When `Extrude` or `Revolve` is active, plain clicks on regions of the SAME sketch toggle/accumulate
+ *   `profileRegions.indices` without requiring Shift (unpicking the last region returns cleanly to the whole sketch).
+ * - Clicking a region of a different sketch switches smoothly to that sketch's clicked region.
+ * - Pre-selection (no active command) accumulates multiple regions on the same sketch with Shift-click (`additive === true`).
+ */
+export function computeNextProfilePickSelection(
+  prev: Selection,
+  id: number,
+  additive: boolean,
+  region: number | undefined,
+  activeCommandId: string | null | undefined,
+): Selection {
+  const effectiveAdditive = additive || isMultiProfileCommand(activeCommandId);
+  const sameSketchActiveMultiRegion =
+    region !== undefined
+    && isMultiRegionProfileCommand(activeCommandId)
+    && ((prev.sketches?.length === 1 && prev.sketches[0] === id) || prev.profileRegions?.sketch === id);
+  const regionAdditive = effectiveAdditive || sameSketchActiveMultiRegion;
+  const list = prev.sketches ?? [];
+  if (region !== undefined && (!regionAdditive || !list.length || (list.length === 1 && list[0] === id))) {
+    const picked = regionAdditive && prev.profileRegions?.sketch === id ? prev.profileRegions.indices : [];
+    const indices = picked.includes(region) ? picked.filter(i => i !== region) : [...picked, region];
+    if (indices.length > 0) {
+      return { ...EMPTY_PROFILE_SELECTION, sketches: [id], profileRegions: { sketch: id, indices } };
+    }
+    return sameSketchActiveMultiRegion
+      ? { ...EMPTY_PROFILE_SELECTION, sketches: [id] }
+      : EMPTY_PROFILE_SELECTION;
+  }
+  return {
+    ...EMPTY_PROFILE_SELECTION,
+    ...(effectiveAdditive && prev.faces.length ? { faces: prev.faces } : {}),
+    sketches: effectiveAdditive ? (list.includes(id) ? list.filter(x => x !== id) : [...list, id]) : [id],
+  };
 }
 
 /**
@@ -179,4 +229,25 @@ export function retargetActiveProfileSelection(active: Active, nextSelection: Se
     error: undefined,
     extrudeResult: undefined,
   };
+}
+
+/**
+ * Returns sketch node indices consumed by partial-region features (`region-extrude`, or `extrude` / `revolve`
+ * with explicit `regions` subsets, #1191) so the master sketch remains visible and pickable in the 3D viewport.
+ */
+export function collectRetainedRegionMasterSketches(nodes: StudioDoc['nodes']): number[] {
+  const out: number[] = [];
+  for (const node of nodes) {
+    if (node.kind === 'region-extrude') {
+      out.push(node.sketch);
+      continue;
+    }
+    if (node.kind === 'extrude' || node.kind === 'revolve') {
+      const regions = (node as { readonly regions?: unknown }).regions;
+      if (Array.isArray(regions) && regions.length > 0) {
+        out.push(node.sketch);
+      }
+    }
+  }
+  return out;
 }
