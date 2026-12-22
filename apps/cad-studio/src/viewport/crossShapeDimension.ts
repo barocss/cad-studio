@@ -755,3 +755,145 @@ export function applyCrossShapeDimension(
     value: targetValueMm,
   };
 }
+
+export interface TwoSegmentParallelDimInput {
+  readonly id: string;
+  readonly kind: 'line' | 'arc' | 'cubic-bezier';
+  readonly a: P2;
+  readonly b: P2;
+}
+
+export type TwoSegmentParallelDimResolution =
+  | { readonly kind: 'cross-shape'; readonly editDim: string; readonly measure: CrossShapeMeasure }
+  | { readonly kind: 'same-shape'; readonly shapeIndex: number; readonly editDim: string }
+  | null;
+
+function matchSegmentToShapeEdge(
+  shapes: readonly SketchShape[],
+  a: P2,
+  b: P2,
+  tol = 1e-2,
+): { readonly shapeIndex: number; readonly edgeIndex: number } | null {
+  const samePair = (p0: readonly [number, number], p1: readonly [number, number]) =>
+    (Math.hypot(p0[0] - a[0], p0[1] - a[1]) <= tol && Math.hypot(p1[0] - b[0], p1[1] - b[1]) <= tol) ||
+    (Math.hypot(p0[0] - b[0], p0[1] - b[1]) <= tol && Math.hypot(p1[0] - a[0], p1[1] - a[1]) <= tol);
+
+  for (let si = 0; si < shapes.length; si++) {
+    const sh = shapes[si];
+    if (!sh || sh.construction) continue;
+    if (sh.kind === 'rectangle') {
+      const corners = rectangleCorners(sh);
+      for (let ei = 0; ei < 4; ei++) {
+        if (samePair(corners[ei]!, corners[(ei + 1) % 4]!)) {
+          return { shapeIndex: si, edgeIndex: ei };
+        }
+      }
+    } else if (sh.kind === 'polygon' && sh.points.length >= 2) {
+      const n = sh.points.length;
+      const count = sh.closed ? n : n - 1;
+      for (let ei = 0; ei < count; ei++) {
+        if (Math.abs(sh.bulges?.[ei] ?? 0) > 1e-5) continue;
+        if (samePair(sh.points[ei]!, sh.points[(ei + 1) % n]!)) {
+          return { shapeIndex: si, edgeIndex: ei };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves a 2-edge parallel distance dimension in `Dimension (D)` mode when the user clicks
+ * a straight edge (opening single-edge inline dim) and then clicks a 2nd parallel straight edge
+ * on either the SAME shape or a DIFFERENT shape (#2D-6).
+ */
+export function resolveTwoSegmentParallelDimension(
+  sketch: SketchState,
+  firstSeg: TwoSegmentParallelDimInput,
+  secondSeg: TwoSegmentParallelDimInput,
+): TwoSegmentParallelDimResolution {
+  if (firstSeg.id === secondSeg.id) return null;
+  if (firstSeg.kind !== 'line' || secondSeg.kind !== 'line') return null;
+
+  const dx1 = firstSeg.b[0] - firstSeg.a[0];
+  const dy1 = firstSeg.b[1] - firstSeg.a[1];
+  const len1 = Math.hypot(dx1, dy1);
+  const dx2 = secondSeg.b[0] - secondSeg.a[0];
+  const dy2 = secondSeg.b[1] - secondSeg.a[1];
+  const len2 = Math.hypot(dx2, dy2);
+  if (len1 <= EPS || len2 <= EPS) return null;
+
+  const u1x = dx1 / len1;
+  const u1y = dy1 / len1;
+  const u2x = dx2 / len2;
+  const u2y = dy2 / len2;
+  // Require parallel edges (|sin(theta)| < 0.05 ≈ 2.86°)
+  if (Math.abs(u1x * u2y - u1y * u2x) > 0.05) return null;
+
+  // Require non-zero perpendicular separation
+  const perpDist = Math.abs((secondSeg.a[0] - firstSeg.a[0]) * (-u1y) + (secondSeg.a[1] - firstSeg.a[1]) * u1x);
+  if (perpDist <= 1e-3) return null;
+
+  const shapes = getSketchShapes(sketch);
+  const matchA = matchSegmentToShapeEdge(shapes, firstSeg.a, firstSeg.b);
+  const matchB = matchSegmentToShapeEdge(shapes, secondSeg.a, secondSeg.b);
+  if (!matchA || !matchB) return null;
+
+  const anchorA = resolveCrossShapeAnchor(sketch, matchA.shapeIndex, 'edge', matchA.edgeIndex);
+  const anchorB = resolveCrossShapeAnchor(sketch, matchB.shapeIndex, 'edge', matchB.edgeIndex);
+  if (!anchorA || !anchorB) return null;
+
+  if (matchA.shapeIndex !== matchB.shapeIndex) {
+    const measure = resolveCrossShapeMeasure(anchorA, anchorB);
+    if (!measure) return null;
+    return { kind: 'cross-shape', editDim: encodeCrossShapeDimKey(measure), measure };
+  }
+
+  // Same shape: resolve opposite parallel edges with UNWRAPPED bare keys (since caller activates `shapeIndex` in-place).
+  const sh = shapes[matchA.shapeIndex];
+  if (sh?.kind === 'rectangle') {
+    const isHoriz = Math.abs(u1y) <= Math.abs(u1x);
+    return { kind: 'same-shape', shapeIndex: matchA.shapeIndex, editDim: isHoriz ? 'height' : 'width' };
+  }
+  if (sh?.kind === 'polygon' && !sh.pending && !sh.ellipse) {
+    const n = sh.points.length;
+    if (sh.closed && n === 4 && Math.abs(matchA.edgeIndex - matchB.edgeIndex) === 2) {
+      const connEdge = (Math.min(matchA.edgeIndex, matchB.edgeIndex) + 1) % 4;
+      if (Math.abs(sh.bulges?.[connEdge] ?? 0) <= EPS) {
+        return { kind: 'same-shape', shapeIndex: matchA.shapeIndex, editDim: `len${connEdge}` };
+      }
+    }
+    return {
+      kind: 'same-shape',
+      shapeIndex: matchA.shapeIndex,
+      editDim: distanceKey(sh, matchA.edgeIndex, matchB.edgeIndex),
+    };
+  }
+  return null;
+}
+
+/**
+ * If exactly 2 separate parallel 2-point straight open lines are pre-selected when entering
+ * `Dimension (D)` mode, immediately resolves their cross-shape parallel distance dimension (`xdim:`).
+ */
+export function resolvePreselectedParallelDimension(
+  sketch: SketchState,
+  selectedShapeIndices: readonly number[],
+): TwoSegmentParallelDimResolution {
+  if (selectedShapeIndices.length !== 2) return null;
+  const shapes = getSketchShapes(sketch);
+  const sA = shapes[selectedShapeIndices[0]!];
+  const sB = shapes[selectedShapeIndices[1]!];
+  if (
+    !sA || !sB || sA.construction || sB.construction ||
+    sA.kind !== 'polygon' || sA.closed || sA.points.length !== 2 || Math.abs(sA.bulges?.[0] ?? 0) > EPS ||
+    sB.kind !== 'polygon' || sB.closed || sB.points.length !== 2 || Math.abs(sB.bulges?.[0] ?? 0) > EPS
+  ) {
+    return null;
+  }
+  return resolveTwoSegmentParallelDimension(
+    sketch,
+    { id: `pre-${selectedShapeIndices[0]}`, kind: 'line', a: sA.points[0]!, b: sA.points[1]! },
+    { id: `pre-${selectedShapeIndices[1]}`, kind: 'line', a: sB.points[0]!, b: sB.points[1]! },
+  );
+}

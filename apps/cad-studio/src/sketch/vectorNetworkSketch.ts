@@ -24,6 +24,7 @@ import {
   type VectorNetworkEdge as SdkVectorNetworkEdge,
 } from '@barocss/cad-model/sketch';
 import { fitCubicBezierToBiarcSegments } from './biarcFit';
+import { applyShapesToSketch, computeShapeBounds, getSketchShapes } from './sketch2dTransform';
 import { srT } from './sketchReasonI18n';
 
 type LoopSegmentLike =
@@ -563,8 +564,8 @@ function sdkNetworkToPolygons(net: SdkVectorNetwork): Polygon[] {
       headId = nextVertId;
     }
 
-    if (pts.length < (closed ? 3 : 2)) continue;
     const hasArc = bulges.some(b => Math.abs(b) > EPS);
+    if (pts.length < (closed ? (hasArc ? 2 : 3) : 2)) continue;
     polygons.push({
       kind: 'polygon',
       points: pts,
@@ -692,18 +693,99 @@ export function simplifyAndFitArcLoop(rawLoop: readonly P2[]): Polygon {
   };
 }
 
+export function isClosedBooleanShape(shape: SketchShape | undefined): boolean {
+  if (!shape || shape.construction) return false;
+  if (shape.kind === 'rectangle' || shape.kind === 'circle' || shape.kind === 'slot') return true;
+  if (shape.kind === 'polygon' && shape.closed) {
+    if (shape.points.length >= 3) return true;
+    if (
+      shape.points.length === 2 &&
+      (Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-6)) || Boolean(shape.beziers?.some(Boolean)))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Resolves which closed non-construction shape indices a 2D Boolean should operate on:
+ * - If `>= 2` closed shapes are selected, operate ONLY on those selected closed indices (preserving all other shapes).
+ * - If `< 2` closed shapes are selected and the sketch has exactly 2 closed shapes, use those 2.
+ * - If `< 2` closed shapes are selected and `> 2` closed shapes exist, only pair the selected/active closed shape
+ *   with closed shapes whose bounding box overlaps it — NEVER blindly flattening unrelated disjoint shapes!
+ */
+export function resolveBooleanTargetIndices(
+  allShapes: readonly SketchShape[],
+  selectedShapeIndices?: readonly number[],
+  activeShapeIndex?: number,
+): number[] {
+  const closedIndices: number[] = [];
+  allShapes.forEach((sh, idx) => {
+    if (isClosedBooleanShape(sh)) closedIndices.push(idx);
+  });
+  if (closedIndices.length < 2) return [];
+
+  const selectedClosed: number[] = [];
+  const seen = new Set<number>();
+  for (const idx of selectedShapeIndices ?? []) {
+    if (Number.isInteger(idx) && idx >= 0 && idx < allShapes.length && !seen.has(idx) && isClosedBooleanShape(allShapes[idx])) {
+      seen.add(idx);
+      selectedClosed.push(idx);
+    }
+  }
+  if (selectedClosed.length >= 2) return selectedClosed;
+  if (closedIndices.length === 2) return closedIndices;
+
+  const anchorIdx =
+    selectedClosed.length === 1
+      ? selectedClosed[0]!
+      : activeShapeIndex !== undefined && isClosedBooleanShape(allShapes[activeShapeIndex])
+        ? activeShapeIndex
+        : -1;
+  if (anchorIdx < 0) return [];
+  const anchorBox = computeShapeBounds(allShapes[anchorIdx]!);
+  if (!anchorBox) return [];
+  const overlapping = [anchorIdx];
+  for (const idx of closedIndices) {
+    if (idx === anchorIdx) continue;
+    const b = computeShapeBounds(allShapes[idx]!);
+    if (!b) continue;
+    const intersects =
+      anchorBox.minX <= b.maxX + 1e-3 &&
+      anchorBox.maxX >= b.minX - 1e-3 &&
+      anchorBox.minY <= b.maxY + 1e-3 &&
+      anchorBox.maxY >= b.minY - 1e-3;
+    if (intersects) overlapping.push(idx);
+  }
+  return overlapping.length >= 2 ? overlapping : [];
+}
+
 /**
  * 1-click Flatten to Vector Network — delegated to `@barocss/cad-model` v0.5.0 `flattenSketchBooleanGroup`.
  * Preserves exact `Line` and circular `Arc` segments with zero `0 mm²` degenerate slivers.
+ * Uses canonical `getSketchShapes(sketch)` order and leaves all non-source shapes 100% untouched.
  */
 export function flattenSketchBooleanGroup(
   sketch: SketchState,
   group: SketchBooleanGroup,
 ): { ok: true; next: SketchState; flattenedCount: number } | VectorNetworkRefusal {
-  const allShapes: SketchShape[] = [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])];
-  const sources = group.sourceIndices
-    .filter(idx => Number.isInteger(idx) && idx >= 0 && idx < allShapes.length)
-    .map(idx => allShapes[idx]);
+  const allShapes = getSketchShapes(sketch);
+  const uniqueSourceIndices: number[] = [];
+  const sourceSet = new Set<number>();
+  for (const idx of group.sourceIndices) {
+    if (
+      Number.isInteger(idx) &&
+      idx >= 0 &&
+      idx < allShapes.length &&
+      !sourceSet.has(idx) &&
+      isClosedBooleanShape(allShapes[idx])
+    ) {
+      sourceSet.add(idx);
+      uniqueSourceIndices.push(idx);
+    }
+  }
+  const sources = uniqueSourceIndices.map(idx => allShapes[idx]!);
   const operands = shapesToBooleanOperands(sources);
   if (operands.length < 2) {
     return { ok: false, reason: srT('sketch.reason.booleanNeedTwoShapes') };
@@ -716,25 +798,40 @@ export function flattenSketchBooleanGroup(
     return { ok: false, reason: srT('sketch.reason.booleanFlattenNoRegions') };
   }
 
-  const flattenedPolygons = sdkNetworkToPolygons(network).filter(poly => {
+  let flattenedPolygons = sdkNetworkToPolygons(network).filter(poly => {
     const ring = closedShapeToRing(poly);
     return ring !== null && Math.abs(signedArea(ring)) >= MIN_REGION_AREA_MM2;
   });
   if (flattenedPolygons.length === 0) {
+    // Fallback to exact evaluated region boundaries when pinch/degree-4 vertices prevent greedy edge walking
+    const fallbackPolys: Polygon[] = [];
+    for (const region of validRegions) {
+      const outerRing = sampleLoop(region.outer).map(p => [p[0], p[1]] as P2);
+      if (outerRing.length >= 3 && Math.abs(signedArea(outerRing)) >= MIN_REGION_AREA_MM2) {
+        fallbackPolys.push(simplifyAndFitArcLoop(outerRing));
+      }
+      for (const hole of region.holes ?? []) {
+        const holeRing = sampleLoop(hole).map(p => [p[0], p[1]] as P2);
+        if (holeRing.length >= 3 && Math.abs(signedArea(holeRing)) >= MIN_REGION_AREA_MM2) {
+          fallbackPolys.push(simplifyAndFitArcLoop(holeRing));
+        }
+      }
+    }
+    flattenedPolygons = fallbackPolys;
+  }
+  if (flattenedPolygons.length === 0) {
     return { ok: false, reason: srT('sketch.reason.booleanFlattenNoRegions') };
   }
 
-  const sourceSet = new Set(group.sourceIndices);
   const untouched = allShapes.filter((_, idx) => !sourceSet.has(idx));
-  const primary = flattenedPolygons[0];
-  const restDone: SketchShape[] = [...untouched, ...flattenedPolygons.slice(1)];
+  const nextShapes: SketchShape[] = [...untouched, ...flattenedPolygons];
+  const nextActiveIndex = untouched.length;
+  const applied = applyShapesToSketch(sketch, nextShapes, nextActiveIndex);
   return {
     ok: true,
     flattenedCount: flattenedPolygons.length,
     next: {
-      ...sketch,
-      shape: primary,
-      done: restDone,
+      ...applied,
       picked: [],
       editDim: null,
       selectedRegionIds: undefined,

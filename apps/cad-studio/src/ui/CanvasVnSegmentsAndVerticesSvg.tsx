@@ -2,6 +2,7 @@ import { arcOf, type P2, type SketchShape, type SketchState } from '@barocss/cad
 import { isVertexDoubleTap, toggleSelectionId, toggleVertexSmoothSharp, type CanvasVectorNetwork, type CanvasVectorTool, type VertexTapSample } from '../sketch/canvasVectorNetwork';
 import { findExactClosestPointOnSegment, insertMidPathVertexOnSegment, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { computeShapeBounds } from '../sketch/sketch2dTransform';
+import { activateDraftShapeInPlace, resolveTwoSegmentParallelDimension, type TwoSegmentParallelDimInput } from '../viewport/crossShapeDimension';
 import { segmentToProjectedPath, type DragState, type InlineDimEditorState } from './CanvasVectorNetworkOverlay';
 export interface CanvasVnSegmentsAndVerticesSvgProps {
   sketch: SketchState;
@@ -11,12 +12,14 @@ export interface CanvasVnSegmentsAndVerticesSvgProps {
   onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean; }) => void;
   onPointerPassthrough?: { readonly onPointerDown: (event: React.PointerEvent<SVGSVGElement>) => void; readonly onPointerMove: (event: React.PointerEvent<SVGSVGElement>) => void; readonly onPointerUp: (event: React.PointerEvent<SVGSVGElement>) => void; };
   dimFirstPickArmedRef?: import("react").RefObject<boolean>;
+  dimFirstSegmentRef?: import("react").RefObject<TwoSegmentParallelDimInput | null>;
   onNotify: ((title: string, hint?: string) => void) | undefined;
   project: (pt: P2) => readonly [number, number];
   unproject: (clientX: number, clientY: number) => P2 | null;
   t: import("../i18n/StudioLocaleContext").StudioTranslateFn;
   network: CanvasVectorNetwork;
   setNetwork: import("react").Dispatch<import("react").SetStateAction<CanvasVectorNetwork>>;
+  inlineDim: InlineDimEditorState | null;
   setInlineDim: import("react").Dispatch<import("react").SetStateAction<InlineDimEditorState | null>>;
   weldPreview: OpenEndpointWeldTarget | null;
   pencilPreviewPoints: readonly P2[] | null;
@@ -40,7 +43,7 @@ export interface CanvasVnSegmentsAndVerticesSvgProps {
   midPathInsertPreview: import("../sketch/sketchVectorWaveA").MidPathInsertTarget | null;
 }
 export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVerticesSvgProps) {
-  const { sketch, activeMode, spacePanActive, hoveredShapeIndex, onUpdateSketch, onPointerPassthrough, dimFirstPickArmedRef, onNotify, project, unproject, t, network, setNetwork, setInlineDim, weldPreview, pencilPreviewPoints, networkRef, dragStateRef, lastVertexTapRef, lastVertexToggleAtRef, selfCommitRef, shapes, isPathEditing, pathEditCircle, pathEditSlot, commitNetworkToSketch, paintHover, pathEditVisibleSegments, pathEditVisibleVertices, tangentHandles, penPreview, beginCapture, isDimensionMode, midPathInsertPreview } = props;
+  const { sketch, activeMode, spacePanActive, hoveredShapeIndex, onUpdateSketch, onPointerPassthrough, dimFirstPickArmedRef, dimFirstSegmentRef, onNotify, project, unproject, t, network, setNetwork, inlineDim, setInlineDim, weldPreview, pencilPreviewPoints, networkRef, dragStateRef, lastVertexTapRef, lastVertexToggleAtRef, selfCommitRef, shapes, isPathEditing, pathEditCircle, pathEditSlot, commitNetworkToSketch, paintHover, pathEditVisibleSegments, pathEditVisibleVertices, tangentHandles, penPreview, beginCapture, isDimensionMode, midPathInsertPreview } = props;
   const forwardDimTwoEntityClick = (e: React.PointerEvent<Element>, isFirstPickFallback: boolean) => {
     setInlineDim(null);
     const wasArmed = Boolean(dimFirstPickArmedRef?.current) || (sketch.picked?.length ?? 0) > 0;
@@ -96,6 +99,11 @@ export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVertice
                   }
                   data-vn-segment={seg.id}
                   data-vn-segment-kind={seg.kind}
+                  onMouseDown={e => {
+                    if (isDimensionMode && e.button === 0) {
+                      e.preventDefault();
+                    }
+                  }}
                   onDoubleClick={e => {
                     if (spacePanActive || !isPathEditing) return;
                     const clickPt = unproject(e.clientX, e.clientY);
@@ -116,13 +124,54 @@ export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVertice
                   onPointerDown={e => {
                     if (spacePanActive || e.button !== 0 || activeMode === 'pen') return;
                     if (isDimensionMode && va && vb) {
+                      // 1) Check 2-edge parallel distance upgrade FIRST (both plain click AND Shift+click),
+                      // using either the live `inlineDim` segment OR `dimFirstSegmentRef` (which survives blur/close).
+                      if (seg.kind === 'line') {
+                        let firstSegInput: TwoSegmentParallelDimInput | null = null;
+                        if (inlineDim?.kind === 'segment' && inlineDim.segmentId !== seg.id) {
+                          const firstSeg = network.segments.find(s => s.id === inlineDim.segmentId);
+                          const fa = firstSeg ? network.vertices.find(v => v.id === firstSeg.startVertexId) : undefined;
+                          const fb = firstSeg ? network.vertices.find(v => v.id === firstSeg.endVertexId) : undefined;
+                          if (firstSeg && fa && fb) {
+                            firstSegInput = { id: firstSeg.id, kind: firstSeg.kind, a: [fa.x, fa.y], b: [fb.x, fb.y] };
+                          }
+                        } else if (dimFirstSegmentRef?.current && dimFirstSegmentRef.current.id !== seg.id) {
+                          firstSegInput = dimFirstSegmentRef.current;
+                        }
+                        if (firstSegInput) {
+                          const resolved = resolveTwoSegmentParallelDimension(
+                            sketch,
+                            firstSegInput,
+                            { id: seg.id, kind: seg.kind, a: [va.x, va.y], b: [vb.x, vb.y] },
+                          );
+                          if (resolved) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setInlineDim(null);
+                            if (dimFirstSegmentRef) dimFirstSegmentRef.current = null;
+                            if (dimFirstPickArmedRef) dimFirstPickArmedRef.current = false;
+                            if (resolved.kind === 'cross-shape') {
+                              onUpdateSketch(prev => prev && { ...prev, picked: [], editDim: resolved.editDim }, { transient: true });
+                            } else {
+                              onUpdateSketch(prev => {
+                                if (!prev) return prev;
+                                const activated = activateDraftShapeInPlace(prev, resolved.shapeIndex, resolved.editDim);
+                                return activated ?? { ...prev, picked: [], editDim: resolved.editDim };
+                              }, { transient: true });
+                            }
+                            return;
+                          }
+                        }
+                      }
                       const hasActiveFirstPick = Boolean(dimFirstPickArmedRef?.current) || (sketch.picked?.length ?? 0) > 0;
                       if (e.shiftKey || hasActiveFirstPick) {
+                        if (dimFirstSegmentRef) dimFirstSegmentRef.current = null;
                         forwardDimTwoEntityClick(e, true);
                         return;
                       }
                       e.stopPropagation();
                       if (seg.kind === 'arc' && Math.abs(seg.bulge ?? 0) > 1e-5) {
+                        if (dimFirstSegmentRef) dimFirstSegmentRef.current = null;
                         const arc = arcOf([va.x, va.y], [vb.x, vb.y], seg.bulge ?? 0);
                         const midAng = arc.start + arc.sweep * 0.5;
                         const arcMid: P2 = [
@@ -139,6 +188,9 @@ export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVertice
                         return;
                       }
                       const len = Math.hypot(vb.x - va.x, vb.y - va.y);
+                      if (dimFirstSegmentRef && seg.kind === 'line') {
+                        dimFirstSegmentRef.current = { id: seg.id, kind: 'line', a: [va.x, va.y], b: [vb.x, vb.y] };
+                      }
                       setInlineDim({
                         kind: 'segment',
                         segmentId: seg.id,

@@ -2929,6 +2929,7 @@ export function useStudioSessionController() {
     document: { current: doc, undo, redo, replay: (forward, event) => workspaceModeExit.switchWhenReady(() => { setEditNode(null); if (forward) doRedo(); else doUndo(); }, { event }) },
     sketch: {
       editing: !!sketch, availability: sketchSession.sketchHistoryAvailable, replay: forward => sketchSession.replaySketchHistory(forward, () => {
+        setToast(null);
         clearConstraintInspection(constraintInspection, sketch);
         sketchSession.twoPointSnap.cancel();
         sketchSession.arcExtensionSnap.cancel();
@@ -4631,6 +4632,7 @@ export function useStudioSessionController() {
     setPalette(false);
     sketchSession.finishSketch({
       ...(shouldAllowOpenSketchForCommand(cmd.id) ? { allowOpen: true } : {}),
+      ...(cmd.id === 'extrude' || cmd.id === 'revolve' ? { filterToSelectedRegions: true } : {}),
       onFinished: outcome => {
         setPendingSketchLaunch({
           cmd,

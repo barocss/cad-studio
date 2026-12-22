@@ -1,4 +1,4 @@
-import { trimAt } from '@barocss/cad-model/sketch';
+import { arcOf, trimAt } from '@barocss/cad-model/sketch';
 import type { P2 } from '@barocss/cad-model/sketch';
 import type { SketchShape } from '@barocss/cad-model/sketch';
 
@@ -118,6 +118,42 @@ function segmentIntersectionT(a: P2, b: P2, c: P2, d: P2): { t: number; u: numbe
   return null;
 }
 
+/** Exact line-segment [a, b] vs circle (center, radius) intersection fractions `t` in (0, 1). */
+function segmentCircleIntersectionsT(a: P2, b: P2, center: readonly [number, number], radius: number): number[] {
+  if (!(radius > EPS)) return [];
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const fx = a[0] - center[0];
+  const fy = a[1] - center[1];
+  const A = dx * dx + dy * dy;
+  if (A <= 1e-12) return [];
+  const B = 2 * (fx * dx + fy * dy);
+  const C = fx * fx + fy * fy - radius * radius;
+  const disc = B * B - 4 * A * C;
+  if (disc < -1e-9) return [];
+  const sqrtD = Math.sqrt(Math.max(0, disc));
+  const out: number[] = [];
+  for (const t of [(-B - sqrtD) / (2 * A), (-B + sqrtD) / (2 * A)]) {
+    if (t >= -1e-6 && t <= 1 + 1e-6) {
+      out.push(Math.max(0, Math.min(1, t)));
+    }
+  }
+  return out;
+}
+
+function angleInArcSweep(angle: number, start: number, sweep: number, tol = 1e-5): boolean {
+  if (Math.abs(sweep) >= Math.PI * 2 - tol) return true;
+  const twoPi = Math.PI * 2;
+  if (sweep >= 0) {
+    let d = (angle - start) % twoPi;
+    if (d < -tol) d += twoPi;
+    return d >= -tol && d <= sweep + tol;
+  }
+  let d = (start - angle) % twoPi;
+  if (d < -tol) d += twoPi;
+  return d >= -tol && d <= -sweep + tol;
+}
+
 function interiorCutFractions(
   target: OpenPolygon,
   shapes: readonly SketchShape[],
@@ -126,15 +162,68 @@ function interiorCutFractions(
   const [a, b] = target.points;
   const len = dist(a, b);
   if (len <= END_TOL) return [];
-  const segs = extractBoundarySegments(shapes, target, excluded);
   const fracs: number[] = [];
+  const pushFrac = (t: number) => {
+    const pos = t * len;
+    if (pos > END_TOL && pos < len - END_TOL) {
+      if (!fracs.some(f => Math.abs(f - t) * len <= END_TOL)) {
+        fracs.push(t);
+      }
+    }
+  };
+  const segs = extractBoundarySegments(shapes, target, excluded);
   for (const [c, d] of segs) {
     const hit = segmentIntersectionT(a, b, c, d);
-    if (!hit) continue;
-    const pos = hit.t * len;
-    if (pos > END_TOL && pos < len - END_TOL) {
-      if (!fracs.some(f => Math.abs(f - hit.t) * len <= END_TOL)) {
-        fracs.push(hit.t);
+    if (hit) pushFrac(hit.t);
+  }
+  // Exact analytic intersections against Circles, Slots, and curved Polygon arcs (#2D-8)
+  for (const s of shapes) {
+    if (s === target || excluded?.has(s)) continue;
+    if (s.kind === 'circle') {
+      for (const t of segmentCircleIntersectionsT(a, b, s.c, s.r)) pushFrac(t);
+    } else if (s.kind === 'slot') {
+      const sdx = s.b[0] - s.a[0];
+      const sdy = s.b[1] - s.a[1];
+      const sLen = Math.hypot(sdx, sdy);
+      if (sLen > EPS && s.r > EPS) {
+        const nx = (-sdy / sLen) * s.r;
+        const ny = (sdx / sLen) * s.r;
+        const p0: P2 = [s.a[0] + nx, s.a[1] + ny];
+        const p1: P2 = [s.b[0] + nx, s.b[1] + ny];
+        const p2: P2 = [s.b[0] - nx, s.b[1] - ny];
+        const p3: P2 = [s.a[0] - nx, s.a[1] - ny];
+        for (const [c, d] of [[p0, p1], [p2, p3]] as const) {
+          const hit = segmentIntersectionT(a, b, c, d);
+          if (hit) pushFrac(hit.t);
+        }
+        const baseAng = Math.atan2(sdy, sdx);
+        for (const [center, startAng] of [
+          [s.b, baseAng - Math.PI * 0.5],
+          [s.a, baseAng + Math.PI * 0.5],
+        ] as const) {
+          for (const t of segmentCircleIntersectionsT(a, b, center, s.r)) {
+            const px = a[0] + (b[0] - a[0]) * t;
+            const py = a[1] + (b[1] - a[1]) * t;
+            if (angleInArcSweep(Math.atan2(py - center[1], px - center[0]), startAng, Math.PI)) {
+              pushFrac(t);
+            }
+          }
+        }
+      }
+    } else if (s.kind === 'polygon' && s.points.length >= 2) {
+      const n = s.points.length;
+      const count = s.closed ? n : n - 1;
+      for (let i = 0; i < count; i++) {
+        const bulge = s.bulges?.[i] ?? 0;
+        if (Math.abs(bulge) <= 1e-9) continue;
+        const arc = arcOf(s.points[i], s.points[(i + 1) % n], bulge);
+        for (const t of segmentCircleIntersectionsT(a, b, arc.center, arc.radius)) {
+          const px = a[0] + (b[0] - a[0]) * t;
+          const py = a[1] + (b[1] - a[1]) * t;
+          if (angleInArcSweep(Math.atan2(py - arc.center[1], px - arc.center[0]), arc.start, arc.sweep)) {
+            pushFrac(t);
+          }
+        }
       }
     }
   }
@@ -165,13 +254,14 @@ export function trimClickFallback(
   at: P2,
   tol: number,
   protectedShapes?: ReadonlySet<SketchShape>,
+  excludedBoundaries?: ReadonlySet<SketchShape>,
 ): { shapes: SketchShape[] } | null {
   let hitIdx = -1;
   let bestDist = tol;
   let hitT = 0.5;
   for (let i = 0; i < shapes.length; i++) {
     const s = shapes[i];
-    if (protectedShapes?.has(s) || !isOpenStraightSegment(s)) continue;
+    if (s.construction || protectedShapes?.has(s) || !isOpenStraightSegment(s)) continue;
     const res = pointToSegmentDist(at, s.points[0], s.points[1]);
     if (res.dist <= bestDist) {
       bestDist = res.dist;
@@ -186,18 +276,18 @@ export function trimClickFallback(
   if (hasOnlyOrientationConstraint(target)) {
     const relaxedTarget = stripHv(target);
     const relaxedShapes = shapes.map((s, idx) => (idx === hitIdx ? relaxedTarget : s));
-    const retry = trimAt(relaxedShapes, at, tol, protectedShapes, undefined, protectedShapes);
+    const retry = trimAt(relaxedShapes, at, tol, protectedShapes, undefined, excludedBoundaries ?? protectedShapes);
     if (!('error' in retry)) {
       const restored = retry.shapes.map(s => (shapes.includes(s) ? s : restoreHvIfCollinear(s, target.hv)));
       return { shapes: restored };
     }
   }
 
-  // Step 2: Handle a 2-point open segment directly (1 interior crossing overhang or 0 interior crossings after split).
+  // Step 2: Handle a 2-point open segment directly (1+ interior crossings or 0 interior crossings after split).
   const [a, b] = target.points;
   const len = dist(a, b);
   if (len <= END_TOL) return null;
-  const cuts = interiorCutFractions(target, shapes, protectedShapes);
+  const cuts = interiorCutFractions(target, shapes, excludedBoundaries);
 
   if (cuts.length === 0) {
     // Already split at intersection (or standalone un-crossed open segment): delete the clicked segment.
@@ -239,7 +329,7 @@ export function planDragTrimFallback(
     const p1 = path[p + 1];
     if (dist(p0, p1) <= EPS) continue;
     for (const s of shapes) {
-      if (seen.has(s) || protectedShapes?.has(s) || !isOpenStraightSegment(s)) continue;
+      if (seen.has(s) || s.construction || protectedShapes?.has(s) || !isOpenStraightSegment(s)) continue;
       // Allow unconstrained open lines OR lines with orientation-only H/V constraints.
       const hasHardConstraints =
         Boolean(s.rules?.length) ||

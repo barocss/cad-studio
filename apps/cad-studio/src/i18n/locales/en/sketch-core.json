@@ -376,6 +376,7 @@
   "sketch.field.width": "Width",
   "sketch.field.height": "Height",
   "sketch.field.diameter": "Diameter",
+  "sketch.field.radius": "Radius",
   "sketch.field.length": "Length",
   "sketch.field.angle": "Angle",
   "sketch.emptyProfileTip": "Draw a closed sketch profile (e.g. Rectangle R or Circle C) first.",

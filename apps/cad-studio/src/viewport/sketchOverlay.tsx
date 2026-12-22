@@ -351,22 +351,26 @@ export function drawSketchOverlay({
           const pa = donePts[seg], pb = donePts[seg + 1];
           const segPx = pa && pb ? Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) : 0;
           if (bulge) {
-            const arc = arcOf(a, b, bulge), t = arc.start + arc.sweep / 2;
-            const m = P(arc.center[0] + arc.radius * Math.cos(t), arc.center[1] + arc.radius * Math.sin(t));
-            const cc = P(arc.center[0], arc.center[1]);
-            const leader = computeArcRadialLeader(cc, m, 28);
-            const text = 'R' + fmtLen(d.radii?.[seg] ?? arc.radius);
-            const chipEl = doneChip(leader.pillAt[0], leader.pillAt[1], text, `rad${seg}`, `done-open-rad-${i}-${seg}`, shapeIdx, segPx, 'data-open-done-dim');
-            if (chipEl) {
-              items.push(
-                <line key={`done-open-radl-${i}-${seg}`} x1={leader.center[0]} y1={leader.center[1]} x2={leader.leaderEnd[0]} y2={leader.leaderEnd[1]} className="dim-line" />,
-                <path key={`done-open-rada-${i}-${seg}`} d={leader.arrowPath} className="dim-arrow" />,
-                chipEl,
-              );
+            const hasExplicitRad = d.radii?.[seg] !== undefined;
+            if (!directSelectMode || hasExplicitRad) {
+              const arc = arcOf(a, b, bulge), t = arc.start + arc.sweep / 2;
+              const m = P(arc.center[0] + arc.radius * Math.cos(t), arc.center[1] + arc.radius * Math.sin(t));
+              const cc = P(arc.center[0], arc.center[1]);
+              const leader = computeArcRadialLeader(cc, m, 28);
+              const text = 'R' + fmtLen(d.radii?.[seg] ?? arc.radius);
+              const chipEl = doneChip(leader.pillAt[0], leader.pillAt[1], text, `rad${seg}`, `done-open-rad-${i}-${seg}`, shapeIdx, segPx, 'data-open-done-dim');
+              if (chipEl) {
+                items.push(
+                  <line key={`done-open-radl-${i}-${seg}`} x1={leader.center[0]} y1={leader.center[1]} x2={leader.leaderEnd[0]} y2={leader.leaderEnd[1]} className="dim-line" />,
+                  <path key={`done-open-rada-${i}-${seg}`} d={leader.arrowPath} className="dim-arrow" />,
+                  chipEl,
+                );
+              }
             }
           } else {
+            const hasExplicitLen = d.lengths?.[seg] !== undefined;
             const lenVal = d.lengths?.[seg] ?? Math.hypot(b[0] - a[0], b[1] - a[1]);
-            if (lenVal > 1e-4) {
+            if (lenVal > 1e-4 && (!directSelectMode || hasExplicitLen)) {
               const m = P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
               const chipEl = doneChip(m[0], m[1], fmtLen(lenVal), `len${seg}`, `done-open-len-${i}-${seg}`, shapeIdx, segPx, 'data-open-done-dim');
               if (chipEl) items.push(chipEl);
@@ -764,7 +768,8 @@ export function drawSketchOverlay({
         const radKey = 'rad' + i;
         const isEditingRad = normalizedEditDim === radKey;
         const forceRad = hoveredEdgeIdx === i || isEditingRad;
-        if ((s.closed || n >= 2) && !s.pending && !csp && !ell && !dense && !driving.has(radKey) && (!directSelectMode || !s.closed || forceRad)) {
+        const hasExplicitRad = s.radii?.[i] !== undefined;
+        if ((s.closed || n >= 2) && !s.pending && !csp && !ell && !dense && !driving.has(radKey) && (!directSelectMode || hasExplicitRad || forceRad)) {
           const leader = computeArcRadialLeader(cc, m, 30);
           referenceAnchors.set(radKey, [leader.pillAt[0], leader.pillAt[1]]);
           const radBox = labelBox(leader.pillAt[0], leader.pillAt[1]);
@@ -787,7 +792,8 @@ export function drawSketchOverlay({
       const lenKey = 'len' + i;
       const isEditingLen = normalizedEditDim === lenKey;
       const forceLen = hoveredEdgeIdx === i || isEditingLen;
-      if ((s.closed || n >= 2) && !s.pending && !dense && !isCurveSubEdge && !driving.has(lenKey) && (!directSelectMode || !s.closed || forceLen)) {
+      const hasExplicitLen = s.lengths?.[i] !== undefined;
+      if ((s.closed || n >= 2) && !s.pending && !dense && !isCurveSubEdge && !driving.has(lenKey) && (!directSelectMode || hasExplicitLen || forceLen)) {
         if (isEditingLen) {
           // Static pill hidden while InlineSketchDimension + SketchMarks witness/arrows are active (#299).
           continue;
