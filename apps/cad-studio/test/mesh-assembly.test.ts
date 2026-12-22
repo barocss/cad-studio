@@ -321,3 +321,57 @@ test('210,000-part GPU-driven assembly stays within 512 MiB memory budget', () =
     `expected 210k effective memory < ${GPU_MEMORY_BUDGET_MB} MiB, got ${(heapMiB + gpuMiB).toFixed(2)} MiB`,
   );
 });
+
+test('planMeshAssemblyGpuDriven dispatches zero-copy Float32Array batches to setPackedBatches when supported', () => {
+  const doc = buildLargeMeshAssemblyDoc(1200);
+  const plan = meshAssemblyPlan(doc)!;
+  const [[partDoc, placements]] = [...plan.parts.entries()];
+  const evaluated = evaluateDoc(partDoc, 1);
+  assert.ok(evaluated.ok);
+  const batches = meshAssemblyBatches(evaluated.bodies, placements);
+  assert.equal(batches.length, 1);
+
+  // 1) Deterministically verify setPackedBatches zero-copy contract even against older @barocss/gpu builds
+  let capturedMatrices: Float32Array | null = null;
+  let capturedLocalBounds: readonly number[] | null = null;
+  let setPartsCalled = false;
+  const spyRenderer = Object.assign(new AssemblySceneRenderer({ enableHiZ: true }), {
+    setParts(): ReturnType<AssemblySceneRenderer['setParts']> {
+      setPartsCalled = true;
+      throw new Error('setParts must not be called when setPackedBatches is available');
+    },
+    setPackedBatches(inputs: readonly { worldMatrices: Float32Array; localBounds: readonly number[]; instanceCount: number }[]) {
+      capturedMatrices = inputs[0].worldMatrices;
+      capturedLocalBounds = inputs[0].localBounds;
+      const count = inputs[0].instanceCount;
+      return {
+        batches: [{ batchIndex: 0, key: 'k', geometryId: 'g', materialId: 'm', template: { batchId: 'k', indexCount: 36, firstIndex: 0, baseVertex: 0, maxInstances: count }, instanceIds: batches[0].paths, worldMatrices: inputs[0].worldMatrices }],
+        templates: [{ batchId: 'k', indexCount: 36, firstIndex: 0, baseVertex: 0, maxInstances: count }],
+        instances: [],
+        totalInputParts: count,
+        visibleInputParts: count,
+        hiddenInputParts: 0,
+        naiveDrawCalls: count,
+        batchedDrawCalls: 1,
+        drawCallReductionPct: 99.92,
+        packedMatrixBytes: count * 64,
+      };
+    },
+  });
+
+  const { stats } = planMeshAssemblyGpuDriven(batches, { renderer: spyRenderer as unknown as AssemblySceneRenderer });
+  assert.equal(setPartsCalled, false);
+  assert.equal(capturedMatrices, batches[0].transforms, 'worldMatrices must share batch.transforms without copying');
+  assert.deepEqual(capturedLocalBounds, [0, 0, 0, 18, 14, 10]);
+  assert.equal(stats.active, true);
+  assert.equal(stats.instanceCount, 1200);
+  assert.equal(stats.indirectDrawCalls, 1);
+
+  // 2) When native AssemblySceneRenderer.prototype.setPackedBatches is present, verify native zero-copy sharing too
+  const nativeRenderer = new AssemblySceneRenderer({ enableHiZ: true });
+  if (typeof (nativeRenderer as { setPackedBatches?: unknown }).setPackedBatches === 'function') {
+    const nativeRes = planMeshAssemblyGpuDriven(batches, { renderer: nativeRenderer });
+    assert.equal(nativeRes.stats.instanceCount, 1200);
+    assert.equal(nativeRenderer.getBatchPlan().batches[0].worldMatrices, batches[0].transforms);
+  }
+});

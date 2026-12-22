@@ -664,6 +664,22 @@ class BatchPartView implements AssemblyPartInstance {
   }
 }
 
+interface PackedBatchInputLike {
+  readonly geometryId: string;
+  readonly materialId: string;
+  readonly indexCount: number;
+  readonly localBounds: GpuAabb3;
+  readonly worldMatrices: Float32Array;
+  readonly instanceCount: number;
+  readonly instanceIds: readonly string[];
+}
+
+type PackedBatchCapableRenderer = AssemblySceneRenderer & {
+  setPackedBatches?(
+    batches: readonly PackedBatchInputLike[],
+  ): ReturnType<AssemblySceneRenderer['setParts']>;
+};
+
 /**
  * Compacts `MeshAssemblyBatch[]` into `@barocss/gpu`'s `AssemblySceneRenderer` indirect draw batches
  * and optionally executes a frustum / Hi-Z culling pass for the supplied camera.
@@ -689,36 +705,61 @@ export function planMeshAssemblyGpuDriven(
   }
 
   const renderer = options?.renderer ?? new AssemblySceneRenderer({ enableHiZ: true });
-  const parts = new Array<AssemblyPartInstance>(instanceCount);
-  const scratchMatrix = new Float32Array(16);
-  let cursor = 0;
+  const packedRenderer = renderer as PackedBatchCapableRenderer;
+  let plan: ReturnType<AssemblySceneRenderer['setParts']>;
 
-  for (let bi = 0; bi < batches.length; bi++) {
-    const batch = batches[bi];
-    const localBounds = localGeometryBounds(batch.geometry);
-    const rawIndices = batch.geometry.indices?.length ?? Math.floor((batch.geometry.positions?.length ?? 0) / 3);
-    const meta: BatchPartMeta = {
-      paths: batch.paths,
-      transforms: batch.transforms,
-      geometryId: `mesh-batch-${bi}`,
-      materialId: `opacity-${batch.opacity.toFixed(3)}`,
-      indexCount: Math.max(3, rawIndices),
-      scratchMatrix,
-    };
-    const batchLen = batch.paths.length;
-    const transforms = batch.transforms;
-    for (let ii = 0; ii < batchLen; ii++) {
-      parts[cursor++] = new BatchPartView(
-        meta,
-        ii,
-        transformLocalAabb(localBounds, transforms, ii * 16),
-      );
+  if (typeof packedRenderer.setPackedBatches === 'function') {
+    const packedInputs = new Array<PackedBatchInputLike>(batches.length);
+    for (let bi = 0; bi < batches.length; bi++) {
+      const batch = batches[bi];
+      const rawIndices = batch.geometry.indices?.length ?? Math.floor((batch.geometry.positions?.length ?? 0) / 3);
+      const worldMatrices =
+        batch.transforms instanceof Float32Array
+          ? batch.transforms
+          : new Float32Array(batch.transforms);
+      packedInputs[bi] = {
+        geometryId: `mesh-batch-${bi}`,
+        materialId: `opacity-${batch.opacity.toFixed(3)}`,
+        indexCount: Math.max(3, rawIndices),
+        localBounds: localGeometryBounds(batch.geometry),
+        worldMatrices,
+        instanceCount: batch.paths.length,
+        instanceIds: batch.paths,
+      };
     }
-  }
+    plan = packedRenderer.setPackedBatches(packedInputs);
+  } else {
+    const parts = new Array<AssemblyPartInstance>(instanceCount);
+    const scratchMatrix = new Float32Array(16);
+    let cursor = 0;
 
-  const plan = renderer.setParts(parts);
-  // Release temporary BatchPartView references before memory-guard sampling.
-  parts.length = 0;
+    for (let bi = 0; bi < batches.length; bi++) {
+      const batch = batches[bi];
+      const localBounds = localGeometryBounds(batch.geometry);
+      const rawIndices = batch.geometry.indices?.length ?? Math.floor((batch.geometry.positions?.length ?? 0) / 3);
+      const meta: BatchPartMeta = {
+        paths: batch.paths,
+        transforms: batch.transforms,
+        geometryId: `mesh-batch-${bi}`,
+        materialId: `opacity-${batch.opacity.toFixed(3)}`,
+        indexCount: Math.max(3, rawIndices),
+        scratchMatrix,
+      };
+      const batchLen = batch.paths.length;
+      const transforms = batch.transforms;
+      for (let ii = 0; ii < batchLen; ii++) {
+        parts[cursor++] = new BatchPartView(
+          meta,
+          ii,
+          transformLocalAabb(localBounds, transforms, ii * 16),
+        );
+      }
+    }
+
+    plan = renderer.setParts(parts);
+    // Release temporary BatchPartView references before memory-guard sampling.
+    parts.length = 0;
+  }
 
   if (options?.selected) renderer.setSelection(options.selected);
   const framePlan = options?.camera ? renderer.prepareFrame(options.camera) : null;
