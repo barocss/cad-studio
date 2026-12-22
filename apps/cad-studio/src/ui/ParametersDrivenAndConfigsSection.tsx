@@ -35,13 +35,14 @@ export interface ParametersDrivenAndConfigsSectionProps {
   renameDriven: (from: string, to: string) => boolean;
   removeDriven: (name: string) => void;
   add: () => void;
-  renderUsedBy: (paramName: string, report: ParameterUsageReport, openByDefault: boolean) => import("react").JSX.Element | null;
+  onHighlightAll: (paramName: string, report: ParameterUsageReport) => void;
+  isAllHighlighted: (paramName: string, report: ParameterUsageReport) => boolean;
   current: string | undefined;
   row: "flex items-center gap-1 py-0.5";
   visibleDriven: readonly DrivenDimensionEntry[];
 }
 export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConfigsSectionProps) {
-  const { doc, onError, onDrivenChange, drivenStale, params, exprs, configs, activeExprEditorId, t, adding, setAdding, configName, setConfigName, addError, setAddError, expanded, setExpanded, addErrorId, nameInput, valueInput, set, evaluatedDriven, usedBy, activeParam, setActiveParam, renameDriven, removeDriven, add, renderUsedBy, current, row, visibleDriven } = props;
+  const { doc, onError, onDrivenChange, drivenStale, params, exprs, configs, activeExprEditorId, t, adding, setAdding, configName, setConfigName, addError, setAddError, addErrorId, nameInput, valueInput, set, evaluatedDriven, usedBy, activeParam, setActiveParam, renameDriven, removeDriven, add, onHighlightAll, isAllHighlighted, current, row, visibleDriven } = props;
   return (
     <>
       {visibleDriven.length > 0 && (
@@ -53,7 +54,6 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
             const report = usedBy[entry.name] ?? findParameterUsages(doc, entry.name);
             const totalUses = report.all.length;
             const isSelected = activeParam === entry.name;
-            const isOpen = expanded[entry.name] ?? (isSelected || totalUses > 0);
             const isStale = Boolean(err) || Boolean(drivenStale) || val === undefined;
             const staleTitle = err ?? (drivenStale ? t('params.drivenStalePendingHint') : entry.sourceSummary);
             return (
@@ -103,14 +103,14 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
                   )}
                   <button
                     type="button"
-                    className={'param-uses-btn' + (isOpen ? ' is-open' : '')}
+                    className={'param-uses-btn' + (isAllHighlighted(entry.name, report) ? ' is-open' : '')}
                     aria-label={`Used by references for ${entry.name}`}
-                    aria-expanded={totalUses > 0 ? isOpen : undefined}
+                    aria-pressed={totalUses > 0 ? isAllHighlighted(entry.name, report) : undefined}
                     disabled={totalUses === 0}
                     title={totalUses ? `${report.direct.length} direct, ${report.transitive.length} transitive reader${totalUses > 1 ? 's' : ''}` : 'No features using it'}
                     onClick={() => {
                       setActiveParam(entry.name);
-                      setExpanded(e => ({ ...e, [entry.name]: !isOpen }));
+                      onHighlightAll(entry.name, report);
                     }}
                   >
                     {totalUses}×
@@ -122,7 +122,6 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
                   )}
                 </div>
                 <div className="muted small truncate" title={entry.sourceSummary}>{entry.sourceSummary}{err ? ` · ${err}` : ''}</div>
-                {renderUsedBy(entry.name, report, true)}
               </div>
             );
           })}

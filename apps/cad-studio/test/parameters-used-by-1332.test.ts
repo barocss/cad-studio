@@ -60,15 +60,10 @@ test('#1332 ParametersPanel renders Used by direct/transitive readers, highlight
   assert.match(html, /= W \* 0\.5/);
   assert.match(html, /= H \+ 2/);
 
-  // Used by popover for W displays both Direct & Transitive counts and chips plus Highlight all button
+  // Compact 1-click highlight badge for W is rendered without bulky inline Used-by card
   assert.match(html, /aria-label="Used by references for W"/);
-  assert.match(html, /aria-label="Highlight all readers of W"/);
-  assert.match(html, /data-reader-scope="direct"/);
-  assert.match(html, /data-reader-scope="transitive"/);
-  assert.match(html, /via H/);
-  assert.match(html, /via H → RibH/);
-  assert.match(html, /param-used-chip is-highlighted/);
-  assert.match(html, /param-select-all-btn is-active/);
+  assert.match(html, /param-uses-btn is-open/);
+  assert.doesNotMatch(html, /class="param-used-by"/);
 
   // Backward-compatible re-exports intact
   assert.equal(typeof parameterUses, 'function');

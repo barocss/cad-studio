@@ -72,8 +72,7 @@ test('#1213 Studio ParametersPanel renders driven dimensions, Used by list, and 
   assert.match(html, /param-driven-badge[^>]*>Driven</);
   assert.match(html, /Used by references for gap/);
   assert.match(html, /Used by references for W/);
-  assert.match(html, /class="param-used-chip is-highlighted"/);
-  assert.match(html, /aria-pressed="true"/);
+  assert.doesNotMatch(html, /class="param-used-by"/);
 });
 
 test('#1213 Studio MeasurementInspector surfaces Save driven input when measurable ref exists', () => {

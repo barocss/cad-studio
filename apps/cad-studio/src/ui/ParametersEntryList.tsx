@@ -54,19 +54,19 @@ export interface ParametersEntryListProps {
   rename: (from: string, to: string) => boolean;
   remove: (name: string) => void;
   openFormulaEditor: (name: string, initialText?: string) => void;
-  renderUsedBy: (paramName: string, report: ParameterUsageReport, openByDefault: boolean) => import("react").JSX.Element | null;
+  onHighlightAll: (paramName: string, report: ParameterUsageReport) => void;
+  isAllHighlighted: (paramName: string, report: ParameterUsageReport) => boolean;
   row: "flex items-center gap-1 py-0.5";
   visibleParams: [string, number][];
 }
 export function ParametersEntryList(props: ParametersEntryListProps) {
-  const { doc, promotedVariables, exprs, activeExprEditorId, draft, setDraft, exprDraft, setExprDraft, editingExpr, setEditingExpr, batchMode, showSliders, t, locale, pendingDeleteParam, setPendingDeleteParam, sliderDrafts, setSliderDrafts, lockedBounds, initialSnapshot, draggingNameRef, filterQuery, formulaErrors, setFormulaErrors, batchError, setBatchError, expanded, setExpanded, exprInputs, usedBy, matchByName, activeParam, setActiveParam, commitSingleValue, flushSliderCommit, onSliderDragStart, onSliderDragEnd, resetSingleParameter, commitSingleFormula, applyBatch, rename, remove, openFormulaEditor, renderUsedBy, row, visibleParams } = props;
+  const { doc, promotedVariables, exprs, activeExprEditorId, draft, setDraft, exprDraft, setExprDraft, editingExpr, setEditingExpr, batchMode, showSliders, t, locale, pendingDeleteParam, setPendingDeleteParam, sliderDrafts, setSliderDrafts, lockedBounds, initialSnapshot, draggingNameRef, filterQuery, formulaErrors, setFormulaErrors, batchError, setBatchError, exprInputs, usedBy, matchByName, activeParam, setActiveParam, commitSingleValue, flushSliderCommit, onSliderDragStart, onSliderDragEnd, resetSingleParameter, commitSingleFormula, applyBatch, rename, remove, openFormulaEditor, onHighlightAll, isAllHighlighted, row, visibleParams } = props;
   return (
     <>
       {visibleParams.map(([name, value]) => {
         const report = usedBy[name] ?? findParameterUsages(doc, name);
         const totalUses = report.all.length;
         const isSelected = activeParam === name;
-        const isOpen = expanded[name] ?? (isSelected && totalUses > 0);
         const storedExpr = exprs[name];
         const stagedExpr = exprDraft[name];
         const effectiveExpr = stagedExpr !== undefined ? stagedExpr : storedExpr;
@@ -239,14 +239,14 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
               </button>
               <button
                 type="button"
-                className={'param-uses-btn' + (isOpen ? ' is-open' : '')}
+                className={'param-uses-btn' + (isAllHighlighted(name, report) ? ' is-open' : '')}
                 aria-label={`Used by references for ${name}`}
-                aria-expanded={totalUses > 0 ? isOpen : undefined}
+                aria-pressed={totalUses > 0 ? isAllHighlighted(name, report) : undefined}
                 disabled={totalUses === 0}
                 title={totalUses ? `${report.direct.length} direct, ${report.transitive.length} transitive reader${totalUses > 1 ? 's' : ''}` : 'No references'}
                 onClick={() => {
                   setActiveParam(name);
-                  setExpanded(e => ({ ...e, [name]: !isOpen }));
+                  onHighlightAll(name, report);
                 }}
               >
                 {totalUses}×
@@ -395,8 +395,6 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
             {showExprInput && formulaErrors[name] && (
               <div className="param-expr-error" role="alert">{formulaErrors[name]}</div>
             )}
-
-            {renderUsedBy(name, report, isSelected)}
           </div>
         );
       })}
