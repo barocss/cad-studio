@@ -322,16 +322,29 @@ export function buildSketchDofReport({
         conflictIds: EMPTY_STRINGS,
       });
     }
-    // Open contours (open polyline / cubic Bézier): return a unified under-constrained DOF report
-    // so Top Bar DOF and Right Dock DOF agree identically even on open paths (#93).
+    // Open contours (open polyline / cubic Bézier): return a unified DOF report
+    // subtracting explicit constraints (Fix, H/V, Lengths, Radii, Rules) so applying constraints
+    // truthfully reduces DOF instead of staying stuck at `count * 2` (#93, #2D-7).
     if (shape.kind === 'bezier' || (shape.kind === 'polygon' && (!shape.closed || shape.pending))) {
       const count = shape.kind === 'bezier' ? shape.poles.length : Math.max(1, shape.points.length);
-      const openDof = Math.max(2, count * 2);
+      let openDof = count * 2;
+      if (isShapeFixed(shape)) {
+        openDof = 0;
+      } else if (shape.kind === 'polygon') {
+        const hvCount = (shape.hv?.h?.length ?? 0) + (shape.hv?.v?.length ?? 0);
+        const lenCount = Object.keys(shape.lengths ?? {}).length;
+        const radCount = Object.keys(shape.radii ?? {}).length;
+        const ruleDof = (shape.rules ?? []).reduce(
+          (sum, rule) => sum + (rule.kind === 'fix' ? 2 : 1),
+          0,
+        );
+        openDof = Math.max(0, openDof - hvCount - lenCount - radCount - ruleDof);
+      }
       return Object.freeze({
-        status: 'under-constrained',
+        status: openDof === 0 ? 'fully-constrained' : 'under-constrained',
         dof: openDof,
         redundantCount: 0,
-        summaryLabel: `Under-constrained · ${openDof} DOF`,
+        summaryLabel: openDof === 0 ? 'Fully constrained' : `Under-constrained · ${openDof} DOF`,
         items: EMPTY_ITEMS,
         conflictIds: EMPTY_STRINGS,
       });

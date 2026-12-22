@@ -532,10 +532,16 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if (!sketch || !ownsSketch()) return;
     const { shapes, protectedShapes } = sketchCutInputs(sketch);
     const ready = shapes.map(x => x.kind === 'polygon' && !protectedShapes?.has(x) ? { ...x, pending: false } : x);
-    let r = op === 'trim' ? trimAt(ready, at, tol, protectedShapes, undefined, protectedShapes)
-      : (op === 'extend' ? extendAt : splitAt)(ready, at, tol, protectedShapes);
+    // Protect all construction geometry from accidental deletion/trimming while still allowing
+    // visible construction lines/circles to act as cutting boundaries (#2D-8).
+    const constructionSet = ready.filter(x => x.construction);
+    const trimProtected = constructionSet.length > 0
+      ? new Set<SketchShape>([...(protectedShapes ?? []), ...constructionSet])
+      : protectedShapes;
+    let r = op === 'trim' ? trimAt(ready, at, tol, trimProtected, undefined, protectedShapes)
+      : (op === 'extend' ? extendAt : splitAt)(ready, at, tol, trimProtected);
     if (op === 'trim' && 'error' in r) {
-      const fallback = trimClickFallback(ready, at, tol, protectedShapes);
+      const fallback = trimClickFallback(ready, at, tol, trimProtected, protectedShapes);
       if (fallback) r = fallback;
     }
     if ('error' in r) {
@@ -716,7 +722,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     return opened;
   }
 
-  const finishSketch = useCallback((options?: { allowOpen?: boolean; onFinished?: (outcome: { empty: boolean; nextDoc: StudioDoc; sketchIndex?: number; nextSelection: Selection }) => void }) => {
+  const finishSketch = useCallback((options?: { allowOpen?: boolean; filterToSelectedRegions?: boolean; onFinished?: (outcome: { empty: boolean; nextDoc: StudioDoc; sketchIndex?: number; nextSelection: Selection; selectedRegionIds?: readonly string[] }) => void }) => {
     if (!canChangeDocument()) return;
     // Standalone embedded-path Sweep/Pipe session (#153 Scope 1): finish straight into sweep-curve (0 SKETCHES clutter!)
     if (sketch && !options?.onFinished && onFinishEmbeddedSweep?.(sketch)) {
@@ -851,10 +857,16 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       const selectedRegionIds = sketch.selectedRegionIds?.length
         ? reconcileSelectedRegionIds(getSketchShapes(sketch), shapes, sketch.selectedRegionIds)
         : undefined;
+      // Normal Finish Sketch (`완료`) MUST preserve ALL drawn sketch shapes instead of discarding
+      // unselected shapes when Paint Bucket `selectedRegionIds` was active (#2D-3).
+      // Only filter `profileOf` down to `selectedRegionIds` when explicitly targeting regions for Extrude/Revolve.
       const profile = banded ?? (allowOpenFinish
         ? openProfileOf(shapes, sketch.plane, docWithParams.parameters)
         : (() => {
-            const smart = resolveSmartAutoRegionProfile(shapes, docWithParams.parameters, { allowNested, selectedRegionIds });
+            const smart = resolveSmartAutoRegionProfile(shapes, docWithParams.parameters, {
+              allowNested,
+              ...(options?.filterToSelectedRegions ? { selectedRegionIds } : {}),
+            });
             return smart.ok ? { node: smart.node } : { error: smart.error ?? 'Could not build sketch profile.' };
           })());
       if ('error' in profile) { publishRefusal({ title: 'Finish the profile first', hint: profile.error, detail: '' }); return; }

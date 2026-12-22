@@ -858,6 +858,8 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
       {/* Progressive Disclosure Context 0 (Idle) + Vector Network Regions & Conditional 2D Booleans */}
       <VectorNetworkSketchBar
         sketch={sketch}
+        selectedShapeIndices={selectedShapeIndices}
+        hideBooleans={hasTransformPanel && selectedShapeIndices.length >= 2}
         canvasVectorMode={canvasVectorMode}
         onChangeCanvasVectorMode={onChangeCanvasVectorMode}
         onUi={onUi}

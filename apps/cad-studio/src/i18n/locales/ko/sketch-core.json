@@ -376,6 +376,7 @@
   "sketch.field.width": "너비",
   "sketch.field.height": "높이",
   "sketch.field.diameter": "지름",
+  "sketch.field.radius": "반지름",
   "sketch.field.length": "길이",
   "sketch.field.angle": "각도",
   "sketch.emptyProfileTip": "돌출하려면 먼저 닫힌 스케치 프로파일(예: 사각형 R, 원 C)을 그리세요.",

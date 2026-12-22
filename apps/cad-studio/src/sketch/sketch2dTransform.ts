@@ -667,6 +667,50 @@ function testSingleShapeHit(sh: SketchShape, point: P2, tolMm: number): boolean 
  * When `preferredIndices` is provided, already-selected shapes are checked first so dragging
  * anywhere inside a selected Circle/shape never switches away or deselects.
  */
+function testSingleShapeBoundaryHit(sh: SketchShape, point: P2, tolMm: number): boolean {
+  switch (sh.kind) {
+    case 'rectangle': {
+      const x0 = Math.min(sh.a[0], sh.b[0]);
+      const x1 = Math.max(sh.a[0], sh.b[0]);
+      const y0 = Math.min(sh.a[1], sh.b[1]);
+      const y1 = Math.max(sh.a[1], sh.b[1]);
+      const c: P2[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+      for (let i = 0; i < 4; i++) {
+        if (distToSegment(point, c[i]!, c[(i + 1) % 4]!) <= tolMm) return true;
+      }
+      return false;
+    }
+    case 'circle': {
+      return Math.abs(Math.hypot(point[0] - sh.c[0], point[1] - sh.c[1]) - sh.r) <= tolMm;
+    }
+    case 'slot': {
+      // Exact capsule boundary hit: both straight perimeter edges AND both semicircular end caps (#2D-4)
+      return Math.abs(distToSegment(point, sh.a, sh.b) - sh.r) <= tolMm;
+    }
+    case 'polygon': {
+      const n = sh.points.length;
+      if (n === 0) return false;
+      const segCount = sh.closed ? n : n - 1;
+      for (let k = 0; k < segCount; k++) {
+        const a = sh.points[k]!;
+        const b = sh.points[(k + 1) % n]!;
+        const bulge = sh.bulges?.[k] ?? 0;
+        if (Math.abs(bulge) > 1e-4) {
+          const arcPts = sampleBulgeArcPoints(a, b, bulge, 24);
+          for (let s = 0; s < arcPts.length - 1; s++) {
+            if (distToSegment(point, arcPts[s]!, arcPts[s + 1]!) <= tolMm) return true;
+          }
+        } else if (distToSegment(point, a, b) <= tolMm) {
+          return true;
+        }
+      }
+      return false;
+    }
+    default:
+      return false;
+  }
+}
+
 export function hitTestSketchShape(
   shapes: readonly SketchShape[],
   point: P2,
@@ -677,10 +721,23 @@ export function hitTestSketchShape(
     for (let k = preferredIndices.length - 1; k >= 0; k--) {
       const idx = preferredIndices[k];
       const sh = shapes[idx];
+      if (sh && testSingleShapeBoundaryHit(sh, point, tolMm)) return idx;
+    }
+  }
+  // 1) Prefer exact perimeter/stroke hits (so clicking a Slot's straight edge or arc stroke wins over an overlapping shape's interior fill)
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const sh = shapes[i];
+    if (sh && testSingleShapeBoundaryHit(sh, point, tolMm)) return i;
+  }
+  // 2) Then check preferredIndices interior fill
+  if (preferredIndices && preferredIndices.length > 0) {
+    for (let k = preferredIndices.length - 1; k >= 0; k--) {
+      const idx = preferredIndices[k];
+      const sh = shapes[idx];
       if (sh && testSingleShapeHit(sh, point, tolMm)) return idx;
     }
   }
-  // Check top-most (last) to bottom-most (first)
+  // 3) Finally check top-most to bottom-most interior fill
   for (let i = shapes.length - 1; i >= 0; i--) {
     const sh = shapes[i];
     if (sh && testSingleShapeHit(sh, point, tolMm)) return i;

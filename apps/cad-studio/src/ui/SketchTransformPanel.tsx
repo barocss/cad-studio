@@ -8,6 +8,7 @@ import { Slider } from '@/components/ui/slider';
 import { slotCentre } from '../sketch/slotCentre';
 import { slotEndpoint } from '../sketch/slotEndpoint';
 import { slotWidth } from '../sketch/slotWidth';
+import { restoreNativeSlotShape } from '../sketch/restoreNativeSlots';
 import {
   alignSelectedShapes,
   applyNumericBoxTransform,
@@ -41,6 +42,7 @@ import {
   applySliceToSketchState,
   canSliceSketchShapes,
   flattenSketchBooleanGroup,
+  isClosedBooleanShape,
   type SketchBooleanOp,
 } from '../sketch/vectorNetworkSketch';
 import { isUndoRedoKeyEvent } from '../app/commands/inputArbitrator';
@@ -290,14 +292,16 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
 
   const singleShape = validIndices.length === 1 ? shapes[validIndices[0]] : undefined;
   const isSingleCircle = singleShape?.kind === 'circle';
-  const singleSlot = singleShape?.kind === 'slot' ? singleShape : null;
+  const restoredSingleSlot = singleShape ? restoreNativeSlotShape(singleShape) : null;
+  const singleSlot = restoredSingleSlot?.kind === 'slot' ? restoredSingleSlot : null;
   const updateSingleSlot = (updater: (slot: NonNullable<typeof singleSlot>) => NonNullable<typeof singleSlot>) => {
     if (!singleSlot || validIndices.length !== 1) return;
     const idx = validIndices[0];
     onUpdateSketch(prev => {
       if (!prev) return prev;
       const cur = getSketchShapes(prev);
-      const target = cur[idx];
+      const rawTarget = cur[idx];
+      const target = rawTarget ? restoreNativeSlotShape(rawTarget) : null;
       if (!target || target.kind !== 'slot') return prev;
       const nextSlot = updater(target);
       const nextShapes = cur.map((sh, i) => (i === idx ? nextSlot : sh));
@@ -524,25 +528,16 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     if (appended.length > 0) onChangeSelection(appended);
   };
 
-  const selectedClosedCount = validIndices.filter(i => {
-    const sh = shapes[i];
-    return Boolean(
-      sh &&
-        !sh.construction &&
-        (sh.kind === 'rectangle' ||
-          sh.kind === 'circle' ||
-          sh.kind === 'slot' ||
-          (sh.kind === 'polygon' && sh.closed && sh.points.length >= 3)),
-    );
-  }).length;
+  const selectedClosedIndices = validIndices.filter(i => isClosedBooleanShape(shapes[i]));
+  const selectedClosedCount = selectedClosedIndices.length;
   const canQuickSlice = canSliceSketchShapes(shapes, validIndices);
 
   const handleQuickBoolean = (op: SketchBooleanOp) => {
     if (selectedClosedCount < 2) return;
     const res = flattenSketchBooleanGroup(sketch, {
-      id: `quick-${op}-${validIndices.join('-')}`,
+      id: `quick-${op}-${selectedClosedIndices.join('-')}`,
       op,
-      sourceIndices: validIndices,
+      sourceIndices: selectedClosedIndices,
       active: true,
     });
     if (!res.ok) {
@@ -764,12 +759,20 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
                   onCommit={w => updateSingleSlot(s => slotWidth(s, Math.max(0.02, w)))}
                 />
               </div>
-              <NumCell
-                label="∠°"
-                ariaLabel={t('sketch.field.angle')}
-                value={slotAng}
-                onCommit={deg => updateSingleSlot(s => slotEndpoint(s, slotLen, deg))}
-              />
+              <div className="grid grid-cols-2 gap-1.5">
+                <NumCell
+                  label="R"
+                  ariaLabel={t('sketch.field.radius')}
+                  value={Math.round(singleSlot.r * 1000) / 1000}
+                  onCommit={r => updateSingleSlot(s => slotWidth(s, Math.max(0.02, r * 2)))}
+                />
+                <NumCell
+                  label="∠°"
+                  ariaLabel={t('sketch.field.angle')}
+                  value={slotAng}
+                  onCommit={deg => updateSingleSlot(s => slotEndpoint(s, slotLen, deg))}
+                />
+              </div>
             </div>
           );
         })()

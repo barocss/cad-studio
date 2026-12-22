@@ -7,6 +7,7 @@ import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
 import type { Appearance, SketchNode } from '@barocss/cad-model/doc';
 import { sketchShapes, type SketchState } from '@barocss/cad-model/sketch';
 import type { CanvasVectorTool } from '../../sketch/canvasVectorNetwork';
+import { getSketchShapes } from '../../sketch/sketch2dTransform';
 import { commands, selectedBodies } from '@barocss/cad-model/app';
 import { convertBodiesToInstances } from '../../assembly/convertBodiesToInstances';
 import { useSyncSolvedAssemblyStore } from '../../assembly/useSolvedAssemblyState';
@@ -319,7 +320,23 @@ export function StudioInspectorColumn({
                 />
               );
             }
-            if (hasOpenPathInSketchState(sketch)) {
+            const openPathTarget = (() => {
+              if (!hasOpenPathInSketchState(sketch)) return false;
+              const isOpen = (sh: typeof sketch.shape) =>
+                Boolean(
+                  sh &&
+                    !sh.construction &&
+                    ((sh.kind === 'polygon' && !sh.closed && sh.points.length >= 2) ||
+                      sh.kind === 'bezier' ||
+                      sh.kind === 'equation-curve'),
+                );
+              if (selectedSketchShapeIndices.length > 0) {
+                const allShapes = getSketchShapes(sketch);
+                return selectedSketchShapeIndices.some(idx => isOpen(allShapes[idx] ?? null));
+              }
+              return isOpen(sketch.shape);
+            })();
+            if (openPathTarget) {
               return (
                 <OpenPathSweepCard
                   mode="sketch-draft"

@@ -239,7 +239,7 @@ export function evaluateAdaptiveConstraintsForSelection(
   let multiAllRectangles = false;
   let multiAllSlots = false;
 
-  if (picked.length > 0) {
+  if (picked.length > 0 && !(!isPathEditing && validShapeIndices.length >= 2)) {
     const pts = picked.filter(p => p.kind === 'point');
     const eds = picked.filter(p => p.kind === 'edge');
     const circs = picked.filter(p => p.kind === 'circle');
@@ -674,9 +674,9 @@ export function applyAdaptiveConstraintWithConflictCheck(
 
   const dofBefore = computeSketchDofReport(sketch)?.dof ?? 0;
 
-  // Issue #537 [P1]: Multi-shape Object-Mode 2-entity geometric constraints across separate open lines,
-  // circles, or rectangles (e.g. box-selecting 2 lines and clicking Parallel / Perpendicular / Equal / Coincident / Distance).
-  if (!sketch.picked?.length && !selectionContext?.isPathEditing && validShapeIndices.length >= 2) {
+  // Issue #537 [P1] & #2D-7: Multi-shape Object-Mode 2-entity geometric constraints across separate open lines,
+  // circles, or rectangles (e.g. Shift-clicking or box-selecting 2 lines and clicking Parallel / Perpendicular / Equal / Coincident / Distance).
+  if (!selectionContext?.isPathEditing && validShapeIndices.length >= 2) {
     const selectedEntries = validShapeIndices.map(idx => ({ idx, shape: allShapes[idx]! }));
     const openLines = selectedEntries.filter(
       (e): e is { idx: number; shape: Polygon } => e.shape.kind === 'polygon' && isOpenStraightLine(e.shape),
@@ -1281,8 +1281,8 @@ export function applyAdaptiveConstraintWithConflictCheck(
     };
   }
 
-  // Object-Mode `fix` on single Circle / Slot / Rectangle / Open Line / Open Arc — persists real `fixed: true` (Wave 24 P1.1)
-  if (!sketch.picked?.length && constraintId === 'fix' && targetShape && targetShapeIndex !== undefined) {
+  // Object-Mode `fix` on single Circle / Slot / Rectangle / Open Line / Open Arc — persists real `fixed: true` (Wave 24 P1.1, #2D-7)
+  if ((!sketch.picked?.length || (targetShape && isOpenStraightLine(targetShape) && !selectionContext?.isPathEditing)) && constraintId === 'fix' && targetShape && targetShapeIndex !== undefined) {
     if (targetShape.kind === 'circle' || targetShape.kind === 'slot' || targetShape.kind === 'rectangle') {
       const fixedShape = setShapeFixed(targetShape, true);
       const next = applyShapesToSketch(

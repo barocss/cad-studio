@@ -211,26 +211,36 @@ export function CanvasVnDefsAndRegionsSvg(props: CanvasVnDefsAndRegionsSvgProps)
           {/* Interactive 2D Corner Fillet (`F`) — corner targets & exact analytic tangent-arc preview (UX Overhaul #3) */}
           {activeMode === 'fillet' && (
             <g data-sketch-fillet-layer="true" pointerEvents="none">
-              {filletCorners.map(corner => {
-                const sp = project(corner.point);
-                const isTarget =
-                  filletHoverPreview !== null
-                  && filletHoverPreview.target.shapeIndex === corner.shapeIndex
-                  && filletHoverPreview.target.vertexIndex === corner.vertexIndex;
-                return (
-                  <circle
-                    key={`fc-${corner.shapeIndex}-${corner.vertexIndex}`}
-                    cx={sp[0]}
-                    cy={sp[1]}
-                    r={isTarget ? 7 : 4.5}
-                    fill={isTarget ? 'rgba(59, 130, 246, 0.28)' : 'rgba(125, 180, 255, 0.16)'}
-                    stroke={isTarget ? (filletHoverPreview?.ok ? '#7db4ff' : '#f87171') : '#7db4ff'}
-                    strokeWidth={isTarget ? 2 : 1.25}
-                    data-sketch-fillet-corner={`${corner.shapeIndex}:${corner.vertexIndex}`}
-                    data-sketch-fillet-corner-target={isTarget ? 'true' : undefined}
-                  />
-                );
-              })}
+              {(() => {
+                const seenKeys = new Set<string>();
+                return filletCorners.map(corner => {
+                  const cornerKey =
+                    corner.existingArcEdgeIndex !== undefined
+                      ? `fc-arc-${corner.shapeIndex}-${corner.existingArcEdgeIndex}`
+                      : `fc-v-${corner.shapeIndex}-${corner.vertexIndex}`;
+                  if (seenKeys.has(cornerKey)) return null;
+                  seenKeys.add(cornerKey);
+                  const sp = project(corner.point);
+                  const isTarget =
+                    filletHoverPreview !== null
+                    && filletHoverPreview.target.shapeIndex === corner.shapeIndex
+                    && filletHoverPreview.target.vertexIndex === corner.vertexIndex
+                    && filletHoverPreview.target.existingArcEdgeIndex === corner.existingArcEdgeIndex;
+                  return (
+                    <circle
+                      key={cornerKey}
+                      cx={sp[0]}
+                      cy={sp[1]}
+                      r={isTarget ? 7 : 4.5}
+                      fill={isTarget ? 'rgba(59, 130, 246, 0.28)' : 'rgba(125, 180, 255, 0.16)'}
+                      stroke={isTarget ? (filletHoverPreview?.ok ? '#7db4ff' : '#f87171') : '#7db4ff'}
+                      strokeWidth={isTarget ? 2 : 1.25}
+                      data-sketch-fillet-corner={`${corner.shapeIndex}:${corner.vertexIndex}`}
+                      data-sketch-fillet-corner-target={isTarget ? 'true' : undefined}
+                    />
+                  );
+                });
+              })()}
               {filletHoverPreview?.ok && filletHoverPreview.arc && filletHoverPreview.arc.sampledPoints.length >= 2 && (() => {
                 const arc = filletHoverPreview.arc;
                 const ptsStr = arc.sampledPoints

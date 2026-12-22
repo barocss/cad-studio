@@ -15,6 +15,7 @@ import { applySketch2DBlendSelection, type Sketch2DBlendConfig } from '../sketch
 import { closeActiveOpenSketchChain, finishActiveOpenSketchChain } from '../sketch/sketchUxV2';
 import { downloadCleanSketchDxf, exportCleanSketchStateDxf } from '../sketch/cleanSketchDxf';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { resolvePreselectedParallelDimension, type TwoSegmentParallelDimInput } from '../viewport/crossShapeDimension';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -220,9 +221,11 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   const [cornerReadout, setCornerReadout] = useState<string | null>(null);
   const [inlineDim, setInlineDim] = useState<InlineDimEditorState | null>(null);
   const dimFirstPickArmedRef = useRef<boolean>(false);
+  const dimFirstSegmentRef = useRef<TwoSegmentParallelDimInput | null>(null);
   useEffect(() => {
     if (sketch.tool !== 'dimension') {
       dimFirstPickArmedRef.current = false;
+      dimFirstSegmentRef.current = null;
     }
   }, [sketch.tool]);
   const [instantSizeDraft, setInstantSizeDraft] = useState<{
@@ -296,6 +299,16 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     [selectedShapeIndices, shapes.length],
   );
   latestValidSelectedRef.current = validSelectedIndices;
+  const prevDimModeRef = useRef<boolean>(false);
+  useEffect(() => {
+    const enteringDim = sketch.tool === 'dimension' && activeMode === null && !prevDimModeRef.current;
+    prevDimModeRef.current = sketch.tool === 'dimension' && activeMode === null;
+    if (!enteringDim || sketch.editDim || validSelectedIndices.length !== 2) return;
+    const pre = resolvePreselectedParallelDimension(sketch, validSelectedIndices);
+    if (pre && pre.kind === 'cross-shape') {
+      onUpdateSketch(prev => prev && { ...prev, picked: [], editDim: pre.editDim }, { transient: true });
+    }
+  }, [activeMode, onUpdateSketch, sketch, validSelectedIndices]);
   const selectionBounds = useMemo(
     () => computeSelectionBounds(shapes, validSelectedIndices),
     [shapes, validSelectedIndices],
@@ -1099,6 +1112,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         if (inlineDim) {
           setInlineDim(null);
           dimFirstPickArmedRef.current = false;
+          dimFirstSegmentRef.current = null;
           return;
         }
         if (isPathEditing) {
@@ -1558,6 +1572,17 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       if (isSelectDirect) {
         event.stopPropagation();
         if (isPathEditing) {
+          const hitOther = hitTestSketchShape(shapes, pt, hitTolMm * 0.75);
+          if (hitOther !== null && hitOther !== pathEditTarget) {
+            setPathEditTarget(null);
+            onChangeSelectedShapes([hitOther]);
+            onUpdateSketch(prev => {
+              if (!prev) return prev;
+              const synced = activateSelectedShapeInSketch(prev, hitOther);
+              latestSketchRef.current = synced;
+              return synced;
+            }, { transient: true });
+          }
           return;
         }
         if (event.altKey && regionShadeEnabled) {
@@ -1650,6 +1675,14 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           } else {
             nextSel = [hitIdx];
             onChangeSelectedShapes(nextSel);
+          }
+          if (nextSel.length >= 2) {
+            onUpdateSketch(prev => {
+              if (!prev || !prev.picked?.length) return prev;
+              const cleared = { ...prev, picked: [] };
+              latestSketchRef.current = cleared;
+              return cleared;
+            }, { transient: true });
           }
           if (nextSel.length === 1) {
             const targetIdx = nextSel[0]!;
@@ -2038,7 +2071,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             );
           })()}
 
-          <CanvasVnSegmentsAndVerticesSvg sketch={sketch} activeMode={activeMode} spacePanActive={spacePanActive} hoveredShapeIndex={hoveredShapeIndex} onUpdateSketch={onUpdateSketch} onPointerPassthrough={onPointerPassthrough} dimFirstPickArmedRef={dimFirstPickArmedRef} onNotify={onNotify} project={project} unproject={unproject} t={t} network={network} setNetwork={setNetwork} setInlineDim={setInlineDim} weldPreview={weldPreview} pencilPreviewPoints={pencilPreviewPoints} networkRef={networkRef} dragStateRef={dragStateRef} lastVertexTapRef={lastVertexTapRef} lastVertexToggleAtRef={lastVertexToggleAtRef} selfCommitRef={selfCommitRef} shapes={shapes} isPathEditing={isPathEditing} pathEditCircle={pathEditCircle} pathEditSlot={pathEditSlot} commitNetworkToSketch={commitNetworkToSketch} paintHover={paintHover} pathEditVisibleSegments={pathEditVisibleSegments} pathEditVisibleVertices={pathEditVisibleVertices} tangentHandles={tangentHandles} penPreview={penPreview} beginCapture={beginCapture} isDimensionMode={isDimensionMode} midPathInsertPreview={midPathInsertPreview} />
+          <CanvasVnSegmentsAndVerticesSvg sketch={sketch} activeMode={activeMode} spacePanActive={spacePanActive} hoveredShapeIndex={hoveredShapeIndex} onUpdateSketch={onUpdateSketch} onPointerPassthrough={onPointerPassthrough} dimFirstPickArmedRef={dimFirstPickArmedRef} dimFirstSegmentRef={dimFirstSegmentRef} onNotify={onNotify} project={project} unproject={unproject} t={t} network={network} setNetwork={setNetwork} inlineDim={inlineDim} setInlineDim={setInlineDim} weldPreview={weldPreview} pencilPreviewPoints={pencilPreviewPoints} networkRef={networkRef} dragStateRef={dragStateRef} lastVertexTapRef={lastVertexTapRef} lastVertexToggleAtRef={lastVertexToggleAtRef} selfCommitRef={selfCommitRef} shapes={shapes} isPathEditing={isPathEditing} pathEditCircle={pathEditCircle} pathEditSlot={pathEditSlot} commitNetworkToSketch={commitNetworkToSketch} paintHover={paintHover} pathEditVisibleSegments={pathEditVisibleSegments} pathEditVisibleVertices={pathEditVisibleVertices} tangentHandles={tangentHandles} penPreview={penPreview} beginCapture={beginCapture} isDimensionMode={isDimensionMode} midPathInsertPreview={midPathInsertPreview} />
           {isPathEditing && pathEditCircle && pathEditTarget !== null && (() => {
             const [cx, cy] = pathEditCircle.c;
             const r = pathEditCircle.r;

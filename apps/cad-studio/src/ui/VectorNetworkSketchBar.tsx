@@ -17,6 +17,7 @@ import {
   flattenSketchBooleanGroup,
   healDeleteVertex,
   rectangleToPolygon,
+  resolveBooleanTargetIndices,
   splitSegmentAtMidEdge,
   togglePaintBucketRegion,
   type SketchBooleanGroup,
@@ -30,6 +31,8 @@ import type { StudioI18nKey } from '../i18n/studioI18n';
 
 export interface VectorNetworkSketchBarProps {
   sketch: SketchState;
+  selectedShapeIndices?: readonly number[];
+  hideBooleans?: boolean;
   canvasVectorMode?: CanvasVectorTool | null;
   onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void;
   onUi?(patch: Pick<SketchState, 'picked' | 'editDim' | 'selectedRegionIds'>): void;
@@ -114,6 +117,8 @@ function isTextInputTarget(target: EventTarget | null): boolean {
  */
 export function VectorNetworkSketchBar({
   sketch,
+  selectedShapeIndices,
+  hideBooleans = false,
   canvasVectorMode,
   onChangeCanvasVectorMode,
   onUi,
@@ -254,20 +259,33 @@ export function VectorNetworkSketchBar({
     setStatusMessage(t('sketch.regions.mirrorTip'));
   }, [allShapes, sketch, regions, onReplaceSketch, onShape, t]);
 
+  const activeShapeIndex = useMemo(
+    () => (sketch.shape ? allShapes.indexOf(sketch.shape) : -1),
+    [allShapes, sketch.shape],
+  );
+  const booleanTargetIndices = useMemo(
+    () => resolveBooleanTargetIndices(allShapes, selectedShapeIndices, activeShapeIndex >= 0 ? activeShapeIndex : undefined),
+    [allShapes, selectedShapeIndices, activeShapeIndex],
+  );
+
   const handleStartBoolean = useCallback(
     (op: SketchBooleanOp) => {
-      if (closedNonConstIndices.length < 2) {
-        setStatusMessage('Draw at least 2 closed shapes for 2D Booleans.');
+      if (booleanTargetIndices.length < 2) {
+        setStatusMessage(
+          closedNonConstIndices.length >= 2
+            ? t('sketch.reason.booleanNeedTwoShapes')
+            : 'Draw at least 2 closed shapes for 2D Booleans.',
+        );
         return;
       }
       const group: SketchBooleanGroup = {
-        id: `bool-${op}-${closedNonConstIndices.join('-')}`,
+        id: `bool-${op}-${booleanTargetIndices.join('-')}`,
         op,
-        sourceIndices: closedNonConstIndices,
+        sourceIndices: booleanTargetIndices,
         active: true,
       };
       setLiveBooleanGroup(group);
-      const sources = closedNonConstIndices.map(i => allShapes[i]);
+      const sources = booleanTargetIndices.map(i => allShapes[i]!);
       const res = evaluateSketchBoolean2D(op, sources);
       if (!res.ok) {
         setStatusMessage(res.reason);
@@ -275,7 +293,7 @@ export function VectorNetworkSketchBar({
         setStatusMessage(`Live ${op.toUpperCase()} group · ${Math.round(res.area)} mm² (${res.loops.length} loop${res.loops.length === 1 ? '' : 's'})`);
       }
     },
-    [closedNonConstIndices, allShapes],
+    [booleanTargetIndices, closedNonConstIndices.length, allShapes, t],
   );
 
   const handleSliceAll = useCallback(() => {
@@ -566,7 +584,7 @@ export function VectorNetworkSketchBar({
         </div>
       )}
 
-      {showBooleans && (
+      {showBooleans && !hideBooleans && (
         <div className="flex flex-col gap-1.5 border-t border-border/50 pt-2" data-sketch-boolean-toolbar role="group" aria-label="2D Sketch Booleans">
           <div className="flex items-center justify-between text-[12px]">
             <span className="font-semibold text-foreground">{t('sketch.booleans.title')}</span>
@@ -585,7 +603,7 @@ export function VectorNetworkSketchBar({
                   type="button"
                   variant={isActive ? 'default' : 'outline'}
                   size="xs"
-                  disabled={closedNonConstIndices.length < 2}
+                  disabled={booleanTargetIndices.length < 2}
                   className={`h-[36px] justify-start gap-2 rounded-md px-2.5 text-[13px] font-medium ${isActive ? 'shadow-sm' : 'bg-background/60 hover:bg-accent/70'}`}
                   aria-pressed={isActive}
                   data-sketch-boolean={op}
