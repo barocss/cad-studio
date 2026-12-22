@@ -56,6 +56,7 @@ export interface UseStudioSketchSessionParams {
   setPreviewBodies: Dispatch<SetStateAction<BodyResult[] | null>>;
   setToast: Dispatch<SetStateAction<StudioNotice | null>>;
   onAutoEnterPathEdit?: (shapeIndex: number) => void;
+  onActivateShapeIndex?: (shapeIndex: number) => void;
   onFinishEmbeddedSweep?: (sketch: SketchState) => boolean;
   transformFinishOptions?: (
     options: Parameters<ReturnType<typeof useSketchActions>['finishSketch']>[0],
@@ -71,7 +72,7 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
     doc, docNow, evaluated, fresh, busy, bodies, selection, marker,
     sketch, setSketch, sketchGeneration, acceptanceScope, constraintInspection, referenceProblems,
     engine, nextRevision, viewport, autoLookAtSketch = true, canChangeDocument, commit, commitDirect,
-    setSelection, setEditNode, setActive, setPreviewBodies, setToast, onAutoEnterPathEdit, onFinishEmbeddedSweep,
+    setSelection, setEditNode, setActive, setPreviewBodies, setToast, onAutoEnterPathEdit, onActivateShapeIndex, onFinishEmbeddedSweep,
     transformFinishOptions,
   } = params;
 
@@ -214,6 +215,7 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
       autoScaleOnFirstDimension: autoScaleSketchOnFirstDimension.enabled,
       recordSketchDraft,
       setActiveOutline,
+      onActivateShapeIndex,
     }),
     onSketchContextMenu: (at: { x: number; y: number }, point: [number, number] | null) => {
       if (sketch) setSketchMenu({ at, point });

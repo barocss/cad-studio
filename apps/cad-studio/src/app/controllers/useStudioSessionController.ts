@@ -372,7 +372,7 @@ import { useStudioSketchSession } from './useStudioSketchSession';
  * Primary CAD Studio orchestration hook backed by the unified 5-slice `StudioStore` (#915).
  * Replaces the 2,200-line `App.tsx` hook/ref monolith while keeping every invariant intact.
  */
-export function useStudioSessionController() {
+export function useStudioSessionController(options?: { readonly onActivateSketchShapeIndex?: (shapeIndex: number) => void }) {
   const studioLocale = useStudioLocale();
   const { store, docState, selState, viewState, cmdState, aiState, actions, setSketch: setSketchRaw } = useStudioDomainSlices();
   const tokens = store.document.tokens;
@@ -1847,6 +1847,7 @@ export function useStudioSessionController() {
     autoLookAtSketch: navigationPreferences.preferences.autoLookAtSketch,
     canChangeDocument, commit, commitDirect, setSelection, setEditNode, setActive, setPreviewBodies, setToast,
     onAutoEnterPathEdit: setPendingAutoPathEditTarget,
+    onActivateShapeIndex: options?.onActivateSketchShapeIndex,
     onFinishEmbeddedSweep: activeSketch => finishEmbeddedSweepRef.current?.(activeSketch) ?? false,
     transformFinishOptions: options => {
       if (options?.onFinished) {

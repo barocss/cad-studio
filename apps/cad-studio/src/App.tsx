@@ -132,7 +132,11 @@ const PmiSheetBridge = lazy(() => import('./viewport/PmiSheetBridge').then(m => 
 function StudioShell() {
   countRender('App');
   const t = useStudioT();
-  const c = useStudioSessionController();
+  const [selectedSketchShapeIndices, setSelectedSketchShapeIndices] = useState<readonly number[]>([]);
+  const handleActivateSketchShapeIndex = useCallback((shapeIndex: number) => {
+    setSelectedSketchShapeIndices([shapeIndex]);
+  }, []);
+  const c = useStudioSessionController({ onActivateSketchShapeIndex: handleActivateSketchShapeIndex });
   const {
     doc, evaluated, bodies, shownBodies, drawnBodies, viewBodies,
     fresh, busy, massReady, modelUnavailable, fileName, setFileName, dirty,
@@ -288,8 +292,19 @@ function StudioShell() {
   );
   const underConstrainedExtrudeWarnedRef = useRef(false);
   const [instantSizingShapeIndex, setInstantSizingShapeIndex] = useState<number | null>(null);
-  const [selectedSketchShapeIndices, setSelectedSketchShapeIndices] = useState<readonly number[]>([]);
   const [hoveredSketchShapeIndex, setHoveredSketchShapeIndex] = useState<number | null>(null);
+  // Sync `selectedSketchShapeIndices` whenever `sketch.activeOutlineIndex` switches to a different settled shape
+  // via any activation path (arc-center handle, parked-shape pick, dimension chip, or SketchPanel outline switcher).
+  const prevActiveOutlineIndexRef = useRef<number | undefined>(sketch?.activeOutlineIndex);
+  useEffect(() => {
+    const nextIdx = sketch?.activeOutlineIndex;
+    const prevIdx = prevActiveOutlineIndexRef.current;
+    prevActiveOutlineIndexRef.current = nextIdx;
+    if (!sketch || nextIdx === undefined || nextIdx === prevIdx) return;
+    const allShapes = getSketchShapes(sketch);
+    if (nextIdx < 0 || nextIdx >= allShapes.length) return;
+    setSelectedSketchShapeIndices(prev => (prev.length <= 1 && prev[0] !== nextIdx ? [nextIdx] : prev));
+  }, [sketch]);
   const [carvePanelOpen, setCarvePanelOpen] = useState(false);
   const [carveSlots, setCarveSlots] = useState<CarveSlotConfig>(() => autoMatchCarveSlots(doc));
   const pendingCarveSlotRef = useRef<{ readonly slot: CarveViewSlotId; readonly prevNodeCount: number } | null>(null);

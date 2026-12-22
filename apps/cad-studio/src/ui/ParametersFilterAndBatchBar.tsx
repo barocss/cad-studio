@@ -2,6 +2,7 @@ import { Icon } from './atoms';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 export interface ParametersFilterAndBatchBarProps {
   showEditDiff: boolean | undefined;
   onToggleEditDiff: ((enabled: boolean) => void) | undefined;
@@ -19,6 +20,7 @@ export interface ParametersFilterAndBatchBarProps {
   applyBatch: () => void;
 }
 export function ParametersFilterAndBatchBar(props: ParametersFilterAndBatchBarProps) {
+  const t = useStudioT();
   const { showEditDiff, onToggleEditDiff, batchMode, setBatchMode, showSliders, setShowSliders, filterQuery, setFilterQuery, batchError, pendingCount, modifiedParamNames, resetAllParameters, discardBatch, applyBatch } = props;
   return (
     <>
@@ -27,7 +29,7 @@ export function ParametersFilterAndBatchBar(props: ParametersFilterAndBatchBarPr
             <Input
               className="min-w-0 flex-1 param-filter-input"
               aria-label="Filter parameters"
-              placeholder="Filter name or expression…"
+              placeholder={t('params.filterPlaceholder')}
               value={filterQuery}
               onChange={e => setFilterQuery(e.target.value)}
               onKeyDown={e => {
@@ -55,7 +57,7 @@ export function ParametersFilterAndBatchBar(props: ParametersFilterAndBatchBarPr
                   if (!next) discardBatch();
                 }}
               />
-              <span>Batch</span>
+              <span>{t('params.batch')}</span>
             </label>
             <label className="param-batch-toggle">
               <Checkbox
@@ -63,16 +65,16 @@ export function ParametersFilterAndBatchBar(props: ParametersFilterAndBatchBarPr
                 checked={showSliders}
                 onChange={e => setShowSliders(e.currentTarget.checked)}
               />
-              <span>Sliders</span>
+              <span>{t('params.sliders')}</span>
             </label>
             {onToggleEditDiff && (
-              <label className="param-batch-toggle" title="Highlight added (green) and removed (red) 3D material after edits">
+              <label className="param-batch-toggle" title={t('params.diff3dTip')}>
                 <Checkbox
                   aria-label="Show 3D change diff"
                   checked={showEditDiff !== false}
                   onChange={e => onToggleEditDiff(e.currentTarget.checked)}
                 />
-                <span>3D Diff</span>
+                <span>{t('params.diff3d')}</span>
               </label>
             )}
             {modifiedParamNames.length > 0 && (
@@ -85,21 +87,23 @@ export function ParametersFilterAndBatchBar(props: ParametersFilterAndBatchBarPr
                 title="Reset all modified parameters to initial values"
                 onClick={resetAllParameters}
               >
-                Reset
+                {t('params.reset')}
               </Button>
             )}
           </div>
           {batchMode && (
             <div className="param-batch-bar" role="region" aria-label="Batch parameter edits">
               <span className="muted small">
-                {pendingCount > 0 ? `${pendingCount} pending edit${pendingCount === 1 ? '' : 's'}` : 'Edit values, then Apply'}
+                {pendingCount > 0
+                  ? (pendingCount === 1 ? t('params.pendingEditsOne') : t('params.pendingEditsMany', { count: pendingCount }))
+                  : t('params.editThenApply')}
               </span>
               <div className="param-batch-actions">
                 <Button variant="ghost" size="xs" aria-label="Discard parameter edits" disabled={pendingCount === 0} onClick={discardBatch}>
-                  Discard
+                  {t('params.discard')}
                 </Button>
                 <Button size="xs" aria-label="Apply all parameter edits" disabled={pendingCount === 0} onClick={applyBatch}>
-                  Apply edits
+                  {t('params.applyEdits')}
                 </Button>
               </div>
             </div>

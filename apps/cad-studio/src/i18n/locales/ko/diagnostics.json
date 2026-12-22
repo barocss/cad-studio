@@ -308,5 +308,8 @@
   "prereq.starter.frame": "먼저 프레임 생성",
   "prereq.starter.shaft": "먼저 샤프트 생성",
   "diagnostic.louverExceedsFace.title": "루버 형상이 판금 면 범위를 벗어났습니다",
-  "diagnostic.louverExceedsFace.hint": "루버 길이·너비·개수를 줄이거나 중심 X/Y 위치를 구멍 및 모서리에서 안쪽으로 이동하세요."
+  "diagnostic.louverExceedsFace.hint": "루버 길이·너비·개수를 줄이거나 중심 X/Y 위치를 구멍 및 모서리에서 안쪽으로 이동하세요.",
+  "diagnostic.cornerSetbackExceedsEdge.title": "필렛 코너 셋백이 모서리 길이를 초과했습니다",
+  "diagnostic.cornerSetbackExceedsEdge.hint": "모서리가 서로 겹치지 않도록 필렛 반지름을 줄이거나 인접 모서리 선택을 조정하세요.",
+  "diagnostic.cornerSetbackExceedsEdge.badge": "코너 셋백 초과"
 }

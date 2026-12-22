@@ -18,7 +18,7 @@ import { cadContractAttrs } from './cadContract';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { inferParameterDimension, typecheckDimensionalEquation, type PhysicalDimension } from '../app/unitDimensionalEquations';
-import { without, cleanErrorMessage, normalizeFormulaInput, exprSyncFields, readerKindTag, shouldConfirmParameterDelete, formatParameterDeleteConfirmCopy, type HighlightedParameterReaders, type ParameterChangePatch } from './parametersPanelHelpers';
+import { without, cleanErrorMessage, normalizeFormulaInput, exprSyncFields, readerKindTagKey, shouldConfirmParameterDelete, formatParameterDeleteConfirmCopy, type HighlightedParameterReaders, type ParameterChangePatch } from './parametersPanelHelpers';
 import { ParametersDrivenAndConfigsSection } from './ParametersDrivenAndConfigsSection';
 import { ParametersEntryList } from './ParametersEntryList';
 import { ParametersFilterAndBatchBar } from './ParametersFilterAndBatchBar';
@@ -683,8 +683,8 @@ export function ParametersPanel({
         onClick={() => triggerSelectReader(paramName, r)}
       >
         <span className="param-used-chip-main">
-          <span className={'param-scope-tag ' + (r.direct ? 'direct' : 'transitive')}>{r.direct ? 'Direct' : 'Transitive'}</span>
-          <span className="param-kind-tag">{readerKindTag(r.kind)}</span>
+          <span className={'param-scope-tag ' + (r.direct ? 'direct' : 'transitive')}>{r.direct ? t('params.direct') : t('params.transitive')}</span>
+          <span className="param-kind-tag">{t(readerKindTagKey(r.kind))}</span>
           <span className="param-reader-label truncate">{r.label}</span>
         </span>
         <span className="param-used-chip-detail mono truncate">{detail}</span>
@@ -701,8 +701,10 @@ export function ParametersPanel({
       <div className="param-used-by" role="group" aria-label={`Used by references for ${paramName}`}>
         <div className="param-used-by-header">
           <div className="param-used-by-title">
-            Used by · {report.direct.length} direct{report.transitive.length > 0 ? ` · ${report.transitive.length} transitive` : ''}
-            {report.hasCycle ? ' · cycle!' : ''}
+            {report.transitive.length > 0
+              ? t('params.usedByDirectTransitive', { direct: report.direct.length, transitive: report.transitive.length })
+              : t('params.usedByDirect', { direct: report.direct.length })}
+            {report.hasCycle ? t('params.cycleTag') : ''}
           </div>
           {hasTreeTargets && (
             <button
@@ -713,7 +715,7 @@ export function ParametersPanel({
               title={`Select and highlight all ${report.all.length} readers in Tree and Viewport`}
               onClick={() => triggerHighlightAll(paramName, report)}
             >
-              Highlight all
+              {t('params.highlightAll')}
             </button>
           )}
         </div>
@@ -743,7 +745,7 @@ export function ParametersPanel({
     <aside className="card props" aria-label="Parameters panel">
       <div className="card-title">
         <span className="cad-scope-row">
-          {t('tree.parametersHead')} <InfoTip title="Using parameters" desc="Bind any feature field via ƒ in the feature editor, or reference parameters inside formulas." auditId="parameters-usage-help" />
+          {t('tree.parametersHead')} <InfoTip title={t('params.helpTitle')} desc={t('params.helpDesc')} auditId="parameters-usage-help" />
         </span>
         <ToolIconButton size="tiny" aria-label="Close parameters" onClick={onClose}>
           <Icon name="close" small />
@@ -753,9 +755,9 @@ export function ParametersPanel({
       {hasAny && (
       <ParametersFilterAndBatchBar showEditDiff={showEditDiff} onToggleEditDiff={onToggleEditDiff} batchMode={batchMode} setBatchMode={setBatchMode} showSliders={showSliders} setShowSliders={setShowSliders} filterQuery={filterQuery} setFilterQuery={setFilterQuery} batchError={batchError} pendingCount={pendingCount} modifiedParamNames={modifiedParamNames} resetAllParameters={resetAllParameters} discardBatch={discardBatch} applyBatch={applyBatch} />
       )}
-      {!hasAny && <div className="empty" {...cadContractAttrs({ status: 'empty' })}>No parameters yet.</div>}
+      {!hasAny && <div className="empty" {...cadContractAttrs({ status: 'empty' })}>{t('params.noParameters')}</div>}
       {hasAny && visibleParams.length === 0 && visibleDriven.length === 0 && (
-        <div className="empty">No matching parameters.</div>
+        <div className="empty">{t('params.noMatchingParameters')}</div>
       )}
 
       <ParametersEntryList doc={doc} promotedVariables={promotedVariables} exprs={exprs} activeExprEditorId={activeExprEditorId} draft={draft} setDraft={setDraft} exprDraft={exprDraft} setExprDraft={setExprDraft} editingExpr={editingExpr} setEditingExpr={setEditingExpr} batchMode={batchMode} showSliders={showSliders} t={t} locale={locale} pendingDeleteParam={pendingDeleteParam} setPendingDeleteParam={setPendingDeleteParam} sliderDrafts={sliderDrafts} setSliderDrafts={setSliderDrafts} lockedBounds={lockedBounds} initialSnapshot={initialSnapshot} draggingNameRef={draggingNameRef} filterQuery={filterQuery} formulaErrors={formulaErrors} setFormulaErrors={setFormulaErrors} batchError={batchError} setBatchError={setBatchError} expanded={expanded} setExpanded={setExpanded} exprInputs={exprInputs} usedBy={usedBy} matchByName={matchByName} activeParam={activeParam} setActiveParam={setActiveParam} commitSingleValue={commitSingleValue} flushSliderCommit={flushSliderCommit} onSliderDragStart={handleSliderDragStart} onSliderDragEnd={finishSliderDrag} resetSingleParameter={resetSingleParameter} commitSingleFormula={commitSingleFormula} applyBatch={applyBatch} rename={rename} remove={remove} openFormulaEditor={openFormulaEditor} renderUsedBy={renderUsedBy} row={row} visibleParams={visibleParams} />

@@ -581,9 +581,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       {onEditDraft && <Button variant="outline" size="sm" type="button" disabled={pending || changed}
         onClick={() => { retireEvaluation(); onEditDraft(); }}>{node?.kind === 'draft' && node.hingeEdge !== undefined ? 'Edit pivot face' : 'Edit draft'}</Button>}
       {onEditOffset && <Button variant="outline" size="sm" type="button" disabled={pending || changed}
-        onClick={() => { retireEvaluation(); onEditOffset(); }}>Edit offset</Button>}
+        onClick={() => { retireEvaluation(); onEditOffset(); }}>{t('nodeEditor.editOffset')}</Button>}
       {onReplaceAxis && <Button variant="outline" size="sm" type="button" disabled={pending || changed}
-        onClick={() => { retireEvaluation(); onReplaceAxis(); }}>Replace axis</Button>}
+        onClick={() => { retireEvaluation(); onReplaceAxis(); }}>{t('nodeEditor.replaceAxis')}</Button>}
       {onPickEndFace && <Button variant="outline" size="sm" type="button" disabled={pending || changed}
         onClick={() => { retireEvaluation(); onPickEndFace(); }}>{nodes[index]?.kind === 'face-end-extrude' ? 'Change end face' : 'Set end face'}</Button>}
       {draftFaceReplacement && (draftFaceReplacement.view ? <>
@@ -593,12 +593,12 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           : `Draft replacement preview: ${draftFaceReplacement.view.name}`}</div>
         <div className="row-actions">
           <Button type="button" variant="default" size="sm" className="primary" disabled={draftFaceReplacement.view.kind !== 'ready'}
-            onClick={() => draftFaceReplacement.apply()}>Apply face replacement</Button>
-          <Button type="button" variant="outline" size="sm" onClick={draftFaceReplacement.repick}>Choose face again</Button>
-          <Button type="button" variant="outline" size="sm" onClick={draftFaceReplacement.cancel}>Cancel face replacement</Button>
+            onClick={() => draftFaceReplacement.apply()}>{t('nodeEditor.applyFaceReplacement')}</Button>
+          <Button type="button" variant="outline" size="sm" onClick={draftFaceReplacement.repick}>{t('nodeEditor.chooseFaceAgain')}</Button>
+          <Button type="button" variant="outline" size="sm" onClick={draftFaceReplacement.cancel}>{t('nodeEditor.cancelFaceReplacement')}</Button>
         </div>
       </> : <Button type="button" variant="outline" size="sm" disabled={ordinaryLocked || changed || hasInvalidNumber || Object.keys(typed).length > 0 || !sameDraftScope}
-        onClick={() => { retireEvaluation(); draftFaceReplacement.start(); }}>Replace face</Button>)}
+        onClick={() => { retireEvaluation(); draftFaceReplacement.start(); }}>{t('nodeEditor.replaceFace')}</Button>)}
       {shellFaceReplacement && (shellFaceReplacement.draft ? <>
         <div role="status" className="small break-all">
           {shellFaceReplacement.draft.error
@@ -609,12 +609,12 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         <div className="row-actions">
           <Button type="button" variant="default" size="sm" className="primary" aria-label="Apply face replacement"
             disabled={changed || shellFaceReplacement.draft.pending || !shellFaceReplacement.draft.name}
-            onClick={shellFaceReplacement.apply}>Apply face</Button>
+            onClick={shellFaceReplacement.apply}>{t('nodeEditor.applyFace')}</Button>
           <Button type="button" variant="outline" size="sm" aria-label="Cancel face replacement"
-            onClick={shellFaceReplacement.cancel}>Cancel</Button>
+            onClick={shellFaceReplacement.cancel}>{t('nodeEditor.cancel')}</Button>
         </div>
       </> : <Button type="button" variant="outline" size="sm" disabled={ordinaryLocked || changed || hasInvalidNumber || !sameDraftScope}
-        onClick={() => { retireEvaluation(); shellFaceReplacement.start(); }}>Replace face</Button>)}
+        onClick={() => { retireEvaluation(); shellFaceReplacement.start(); }}>{t('nodeEditor.replaceFace')}</Button>)}
       {edgeReplacement && (edgeReplacement.draft ? <>
         {edgeReplacement.group ? <div role="group" aria-label={node?.kind === 'chamfer' ? 'Chamfer edge replacements' : 'Fillet edge replacements'}>
           {edgeReplacement.group.references.map((name, slot) => <div className="row-actions" key={name}>
@@ -647,15 +647,15 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       {lengthProblem && <div className="hud-error" role="status">{lengthProblem}</div>}
       {modeProblem && <div className="hud-error" role="status">{modeProblem}</div>}
       {node?.kind === 'align' && <>
-        <div className="field"><span>Source face</span><span>{node.source.face}</span></div>
+        <div className="field"><span>{t('nodeEditor.sourceFace')}</span><span>{node.source.face}</span></div>
         {readAlignTargets ? <AlignHistoryTarget key={index} value={node.target} disabled={ordinaryLocked || !!node.suppressed} read={readAlignTargets}
           onChange={target => {
             retireEvaluation();
             setDraft(current => current.map((item, k) => k === index && item.kind === 'align' ? { ...item, target } : item));
           }} /> : <div className="field"><span>{'plane' in node.target ? 'Target plane' : 'Target face'}</span><span>{'plane' in node.target ? `Plane #${node.target.plane + 1}` : node.target.face}</span></div>}
       </>}
-      {drillTotalDepth !== null && Number.isFinite(drillTotalDepth) && <div className="field"><span>Total depth</span><span>{drillTotalDepth.toFixed(3)} mm · 118° point</span></div>}
-      {cutSource && <div className="field"><span>Cut source</span><span>{cutSource}</span></div>}
+      {drillTotalDepth !== null && Number.isFinite(drillTotalDepth) && <div className="field"><span>{t('nodeEditor.totalDepth')}</span><span>{drillTotalDepth.toFixed(3)} mm · 118° point</span></div>}
+      {cutSource && <div className="field"><span>{t('nodeEditor.cutSource')}</span><span>{cutSource}</span></div>}
       {fields.length ? fields.map(f => {
         const rule = f.kind === 'number' ? historyNumberRule(draft, index, f.key) : undefined;
         const numberBounds = featureNumberBounds(rule);

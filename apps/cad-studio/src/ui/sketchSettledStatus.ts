@@ -201,29 +201,29 @@ export function sketchProfileSummary(
 }
 
 const STATUS_EMPTY = { text: '', warn: false } as const;
-const STATUS_SLOT = { text: 'Slot', warn: false } as const;
-const STATUS_SLOT_DRAFT = { text: 'Click or drag the second centre, then click width', warn: true } as const;
-const STATUS_BEZIER_INVALID = { text: 'Invalid Bézier control points', warn: true } as const;
-const STATUS_BEZIER_QUAD_ACTIVE = { text: 'Quadratic Bézier · click 4th point for cubic', warn: true } as const;
-const STATUS_BEZIER_QUAD = { text: 'Quadratic Bézier', warn: false } as const;
-const STATUS_BEZIER_CUBIC = { text: 'Cubic Bézier', warn: false } as const;
-const STATUS_FULLY_DEFINED = { text: 'Fully defined', warn: false } as const;
-const STATUS_OPEN_CONSTRUCTION = { text: 'Open construction line', warn: false } as const;
-const STATUS_PENDING_ARC = { text: 'Move to bend closing arc, click to place', warn: true } as const;
-const STATUS_ELLIPSE = { text: 'Ellipse', warn: false } as const;
-const STATUS_OUTLINE_CLOSED = { text: 'Outline closed', warn: false } as const;
 
 export function sketchStatus(s: SketchShape | null, solved: SolveResult | null, tool?: string, parameters: Readonly<Record<string, number>> = {}): { readonly text: string; readonly warn: boolean } {
   if (!s) return STATUS_EMPTY;
-  if (s.kind === 'slot') return s.r > 0 ? STATUS_SLOT : STATUS_SLOT_DRAFT;
+  const locale = loadStudioLocale();
+  if (s.kind === 'slot') {
+    return s.r > 0
+      ? { text: studioT(locale, 'sketch.status.slot'), warn: false }
+      : { text: studioT(locale, 'sketch.status.slotDraft'), warn: true };
+  }
   if (s.kind === 'text') {
     const err = sketchTextShapeError(s);
     return err ? { text: err, warn: true } : { text: `Text "${s.text.slice(0, 18)}" · Explode text to edit curves`, warn: false };
   }
-  if (s.kind === 'bezier') return !wellFormedBezier(s) ? STATUS_BEZIER_INVALID
-    : s.poles.length === 3 ? (tool === 'bezier' ? STATUS_BEZIER_QUAD_ACTIVE : STATUS_BEZIER_QUAD) : STATUS_BEZIER_CUBIC;
+  if (s.kind === 'bezier') {
+    if (!wellFormedBezier(s)) return { text: studioT(locale, 'sketch.status.bezierInvalid'), warn: true };
+    if (s.poles.length === 3) {
+      return tool === 'bezier'
+        ? { text: studioT(locale, 'sketch.status.bezierQuadActive'), warn: true }
+        : { text: studioT(locale, 'sketch.status.bezierQuad'), warn: false };
+    }
+    return { text: studioT(locale, 'sketch.status.bezierCubic'), warn: false };
+  }
   if (s.kind === 'equation-curve') {
-    const locale = loadStudioLocale();
     if (!wellFormedEquationCurve(s)) {
       return { text: studioT(locale, 'sketch.status.equationCurveIncomplete'), warn: true };
     }
@@ -234,15 +234,15 @@ export function sketchStatus(s: SketchShape | null, solved: SolveResult | null, 
       ? { text: studioT(locale, 'sketch.status.equationCurveClosed', { mode }), warn: false }
       : { text: studioT(locale, 'sketch.status.equationCurveOpen', { mode }), warn: !s.construction };
   }
-  if (s.kind !== 'polygon') return STATUS_FULLY_DEFINED;
-  if (!s.closed && !s.pending && s.construction) return STATUS_OPEN_CONSTRUCTION;
+  if (s.kind !== 'polygon') return { text: studioT(locale, 'sketch.status.fullyDefined'), warn: false };
+  if (!s.closed && !s.pending && s.construction) return { text: studioT(locale, 'sketch.status.openConstruction'), warn: false };
   if (!s.closed) return { text: openChainGuidance(s, tool), warn: true };
-  if (s.pending) return STATUS_PENDING_ARC;
-  if (s.ellipse && ellipseMatches(s)) return STATUS_ELLIPSE;
-  if (!solved) return STATUS_OUTLINE_CLOSED;
+  if (s.pending) return { text: studioT(locale, 'sketch.status.pendingArc'), warn: true };
+  if (s.ellipse && ellipseMatches(s)) return { text: studioT(locale, 'sketch.status.ellipse'), warn: false };
+  if (!solved) return { text: studioT(locale, 'sketch.status.outlineClosed'), warn: false };
   if (!solved.ok) return { text: solved.reason, warn: true };
   const extra = redundancy(solved);
   if (extra > 0) return { text: `Over-defined · ${extra} redundant`, warn: true };
-  return solved.dof === 0 ? STATUS_FULLY_DEFINED
+  return solved.dof === 0 ? { text: studioT(locale, 'sketch.status.fullyDefined'), warn: false }
     : { text: `Under-defined · ${solved.dof} DOF`, warn: true };
 }

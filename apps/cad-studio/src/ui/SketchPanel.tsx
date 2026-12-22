@@ -1083,7 +1083,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
           const hiddenCount = total - visibleIndices.length;
           const pointsTable = (
             <div className="pts pts-4" role="group" aria-label="Outline points" style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(0, 1fr) minmax(112px, 1.1fr)' }}>
-              <span /><span>X</span><span>Y</span><span>Edge</span>
+              <span /><span>X</span><span>Y</span><span>{t('sketch.panel.edge')}</span>
               {visibleIndices.flatMap(i => {
                 const p = s.points[i];
                 const n = s.points.length, b = s.bulges?.[i] ?? 0, hasEdge = s.closed || i < n - 1;
@@ -1260,7 +1260,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
                 aria-expanded={pointsOpen}
               >
                 <span>{pointsOpen ? '▾' : '▸'} {t('sketch.panel.pointsCoords')} ({s.points.length})</span>
-                <span className="font-mono text-[10px] opacity-75">X · Y · Edge</span>
+                <span className="font-mono text-[10px] opacity-75">{t('sketch.panel.xyEdge')}</span>
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="pt-1.5">

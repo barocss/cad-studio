@@ -9,7 +9,8 @@ import { xyPlane, type Polygon, type SketchShape, type SketchState } from '@baro
 import { OrbitCamera } from '../src/viewport/camera';
 import { drawSketchOverlay } from '../src/viewport/sketchOverlay';
 import type { SketchLengthLabelLayout } from '../src/viewport/sketchLengthLabelLayout';
-import { pickSketchViewport } from '../src/viewport/sketchOutlinePick';
+import { hitsSlotPerimeter, pickSketchViewport } from '../src/viewport/sketchOutlinePick';
+import { t as studioT } from '../src/i18n/studioI18n';
 import { studioSketchViewportActions } from '../src/viewport/studioSketchViewportActions';
 import {
   activateDraftShapeInPlace,
@@ -670,4 +671,120 @@ test('Studio #323 (3): Preserves single-edge, single-shape, Circle rim 1-click d
     false,
     'viewportPointerInput.ts must NOT restrict cross-shape D first-anchor arming to circle centers only',
   );
+});
+
+test('Wave 44B (1): Slot straight perimeter edge + end-cap single-click pick and selectedShapeIndices sync on activation', () => {
+  const arc3pt: Polygon = {
+    kind: 'polygon',
+    points: [[0, 0], [30, 0]],
+    bulges: [0.6],
+    closed: false,
+  };
+  const slot: Extract<SketchShape, { kind: 'slot' }> = {
+    kind: 'slot',
+    a: [50, 30],
+    b: [90, 30],
+    r: 10,
+  };
+  const sketch: SketchState = {
+    plane: xyPlane(),
+    tool: 'select',
+    shape: arc3pt,
+    done: [slot],
+    activeOutlineIndex: 1,
+    picked: [],
+    editDim: null,
+  };
+  const cam = makeCam();
+  const project = (x: number, y: number): [number, number] => {
+    const p = cam.project([x, y, 0], 900, 700);
+    return [p[0], p[1]];
+  };
+
+  // Top straight horizontal perimeter edge of Slot: midpoint (70, 40)
+  const [topX, topY] = project(70, 40);
+  assert.equal(hitsSlotPerimeter(slot, project, topX, topY), true, 'Top straight edge must hit Slot perimeter');
+  const topHit = pickSketchViewport(sketch, arc3pt, project, topX, topY);
+  assert.equal(topHit?.kind, 'parked-shape');
+  if (topHit?.kind === 'parked-shape') {
+    assert.equal(topHit.shapeIndex, 0);
+    assert.equal(topHit.shape.kind, 'slot');
+  }
+
+  // Bottom straight horizontal perimeter edge of Slot: midpoint (70, 20)
+  const [botX, botY] = project(70, 20);
+  assert.equal(hitsSlotPerimeter(slot, project, botX, botY), true, 'Bottom straight edge must hit Slot perimeter');
+  const botHit = pickSketchViewport(sketch, arc3pt, project, botX, botY);
+  assert.equal(botHit?.kind, 'parked-shape');
+  if (botHit?.kind === 'parked-shape') {
+    assert.equal(botHit.shapeIndex, 0);
+  }
+
+  // Right semicircular end cap of Slot: (100, 30)
+  const [capX, capY] = project(100, 30);
+  assert.equal(hitsSlotPerimeter(slot, project, capX, capY), true, 'Right semicircular end cap must hit Slot perimeter');
+
+  // Empty interior midpoint (70, 30) must NOT falsely hit perimeter
+  const [midX, midY] = project(70, 30);
+  assert.equal(hitsSlotPerimeter(slot, project, midX, midY), false, 'Interior center must not hit Slot perimeter');
+
+  // Clicking either Slot straight edge OR arc-center handle via onSketchPick MUST fire onActivateShapeIndex([0])
+  let curSketch: SketchState | null = sketch;
+  const activatedIndices: number[] = [];
+  const actions = studioSketchViewportActions({
+    liveShape: { current: arc3pt },
+    sketch,
+    currentSketchSource: () => undefined,
+    setSketch: next => {
+      curSketch = typeof next === 'function' ? next(curSketch) : next;
+    },
+    setSketchError: () => undefined,
+    clearOutlinePickIssue: () => undefined,
+    updateCircleDiameter: () => undefined,
+    setConstraintConflict: () => undefined,
+    updateShape: () => undefined,
+    trimSketch: () => undefined,
+    onActivateShapeIndex: idx => { activatedIndices.push(idx); },
+  });
+  assert.ok(topHit, 'Expected parked-shape hit on Slot straight edge');
+  actions.onSketchPick?.(topHit, false);
+  assert.equal(curSketch?.shape?.kind, 'slot', 'Slot must become active sketch.shape');
+  assert.deepEqual(activatedIndices, [0], 'Activating parked Slot must sync selectedShapeIndices via onActivateShapeIndex');
+
+  // Reversed: Slot active, clicking parked 3-pt arc curve activates arc cleanly
+  const revSketch: SketchState = {
+    ...sketch,
+    shape: slot,
+    done: [arc3pt],
+    activeOutlineIndex: 0,
+  };
+  const [arcMidX, arcMidY] = project(15, -9); // midpoint of bulge=0.6 arc between (0,0) and (30,0)
+  const arcHit = pickSketchViewport(revSketch, slot, project, arcMidX, arcMidY);
+  assert.equal(arcHit?.kind, 'parked-shape', 'Clicking parked 3-pt arc curve must hit parked-shape');
+});
+
+test('Wave 44B (2-5): 3D Diff pill clearance, SectionBar nowrap, Fillet error wrap, and EN/KO i18n parity', () => {
+  const layoutCss = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/viewport-hud-layout.css'), 'utf8');
+  const stylesCss = fs.readFileSync(path.resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+  const sectionBarSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/SectionBar.tsx'), 'utf8');
+
+  // 2) 3D Diff pill positioned below the 40px top-center floating pill toolbar (top: 48..88px)
+  assert.match(layoutCss, /\.studio\.ia-3panel\s+\.edit-diff-pill\s*\{[\s\S]*?top:\s*98px/, '3D Diff pill must sit below top toolbar at 98px');
+
+  // 3) SectionBar '× 닫기' and axis/toggle buttons must not wrap onto 2 lines
+  assert.match(stylesCss, /\.section-bar button\s*\{[^}]*white-space:\s*nowrap/, '.section-bar button must enforce white-space: nowrap');
+  assert.match(sectionBarSrc, /data-section-close="true"/, 'SectionBar close button must exist');
+  assert.ok(sectionBarSrc.includes('whitespace-nowrap shrink-0'), 'SectionBar buttons must carry whitespace-nowrap shrink-0');
+
+  // 4) Fillet CORNER_SETBACK_EXCEEDS_EDGE error head wraps badge instead of crushing Korean title 1-char/line
+  assert.match(layoutCss, /\.hud-error-head\s*\{[^}]*flex-wrap:\s*wrap/, '.hud-error-head must flex-wrap');
+  assert.match(stylesCss, /\.hud-error\s*\{[^}]*word-break:\s*keep-all/, '.hud-error must keep Korean words intact');
+
+  // 5) EN/KO i18n translations for Wave 44B keys
+  assert.equal(studioT('ko', 'sketch.status.slot'), '슬롯');
+  assert.equal(studioT('ko', 'params.diff3d'), '3D 변경 비교');
+  assert.equal(studioT('ko', 'params.direct'), '직접 참조');
+  assert.equal(studioT('ko', 'nodeEditor.editOffset'), '오프셋 편집');
+  assert.equal(studioT('ko', 'diagnostic.cornerSetbackExceedsEdge.badge'), '코너 셋백 초과');
+  assert.equal(studioT('en', 'diagnostic.cornerSetbackExceedsEdge.badge'), 'Corner setback');
 });

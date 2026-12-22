@@ -964,20 +964,26 @@
 
 .hud-error-head {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px 6px;
 }
 
 .hud-error[data-severity='danger'] .hud-error-title,
 .mate-conflict-card .hud-error-title {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   margin: 0;
+  min-width: 0;
+  flex: 1 1 160px;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--studio-danger);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  white-space: normal;
 }
 
 .hud-error[data-severity='danger'] .hud-error-title .ui-icon,
@@ -990,6 +996,9 @@
   font-size: 12px;
   line-height: 1.45;
   color: var(--studio-ink);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  white-space: normal;
 }
 
 .hud-error-code,
@@ -999,6 +1008,9 @@
   border-radius: 999px;
   font-size: 10.5px;
   font-weight: 600;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   background: color-mix(in srgb, var(--studio-danger) 20%, transparent);
   color: var(--studio-danger);
 }
@@ -4339,6 +4351,24 @@
     transform: translateX(-50%) !important;
     max-width: max(280px, calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 16px) - 24px)) !important;
     z-index: 52 !important;
+  }
+
+  .studio.ia-3panel .corner-right .section-bar:not(:has([data-section-advanced-panel='true'])) {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  /* 3D Diff status pill sits cleanly below the top-center floating pill toolbar (top: 52..110px) */
+  .studio.ia-3panel .edit-diff-pill {
+    position: fixed !important;
+    top: 120px !important;
+    left: calc((var(--left-floating-end, 320px) + (100vw - var(--inspector-open-w, 16px))) / 2) !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    z-index: 20 !important;
+    white-space: nowrap;
+    max-width: max(260px, calc(100vw - var(--left-floating-end, 320px) - var(--inspector-open-w, 16px) - 24px));
   }
 
   [data-ribbon-portal='true'] {
