@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useStudioLocale } from '../../i18n/StudioLocaleContext';
 import { translateDrawing, translateDrawingSectionError, translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
 import { t } from '../../i18n/studioI18n';
@@ -224,8 +225,9 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           // (A is the front's, by its checkbox above: added sections take B on.)
           if (at !== null) onChange(withSections(settings, [...sectionList, { id: nextSectionId([{ id: 'A', view: 'front', at: 0 }, ...sectionList], [...(wholeSettings.details ?? []).map(d => d.id), ...reserved]), view, at }]));
         }}>{translateDrawing(locale, 'sheet.addSection')}</Button>
-        <details className="mt-1 border-t border-[var(--line-soft)] pt-1" data-sheet-section="views-and-tables">
-          <summary className="muted cursor-pointer text-[11px] font-medium py-0.5">{t(locale, 'drawing.sheet.viewsAndTablesSummary')}</summary>
+        <Collapsible className="mt-1 border-t border-[var(--line-soft)] pt-1" data-sheet-section="views-and-tables">
+          <CollapsibleTrigger className="muted w-full cursor-pointer py-0.5 text-left text-[11px] font-medium">{t(locale, 'drawing.sheet.viewsAndTablesSummary')}</CollapsibleTrigger>
+          <CollapsibleContent>
           <div className="flex flex-col gap-0.5 pt-1">
             {([['right', 'Right view'], ['iso', 'Isometric view'], ['dimetric', 'Dimetric view'], ['trimetric', 'Trimetric view']] as const).map(([v, label]) => <label key={v} className={FIELD}><span>{translateDrawingViewLabel(locale, v)}</span><Checkbox className={TICK} aria-label={label} checked={settings.views ? settings.views.includes(v) : v === 'right' || v === 'iso'} onChange={e => {
               const on = new Set<SheetViewId>(settings.views ?? VIEW_IDS); if (e.target.checked) on.add(v); else on.delete(v);
@@ -261,7 +263,8 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
             }} /></label>}
             {(!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.balloons')}</span><Checkbox className={TICK} aria-label="Balloons" checked={!!settings.balloons} onChange={e => { const { balloons: _b, ...base } = settings; void _b; onChange(e.target.checked ? { ...base, balloons: true } : base); }} /></label>}
           </div>
-        </details>
+          </CollapsibleContent>
+        </Collapsible>
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.title')}</span><Input className={CONTROL} aria-label="Drawing title" value={titleDraft ?? title} onChange={e => setTitleDraft(e.target.value)}
           onBlur={() => { if (titleDraft !== null) { const rest = { ...settings }; delete rest.title; onChange(titleDraft.trim() && titleDraft.trim() !== fileName ? { ...rest, title: titleDraft.trim() } : rest); setTitleDraft(null); } }}
           onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></label>
@@ -275,8 +278,9 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
         {!later && <FitListControls settings={settings} sourceDoc={sourceDoc} onChange={onChange} />}
         {later ? <div className="empty" aria-label="First sheet items">{translateDrawing(locale, 'sheet.laterNotice')}</div> : <DrawingMetadata settings={settings} wholeSettings={wholeSettings} massGrams={totalDrawingMassGrams(bodies)} onChange={onChange} onRefused={hint => onToast({ title: 'Drawing metadata unchanged', hint, detail: '' })} />}
         {layout && !layout.fits && <div className="empty" style={{ color: 'var(--warn)' }}>The views do not fit the sheet at {scaleLabel(layout.scale)}. Pick a smaller scale or a larger sheet.</div>}
-        <details className="mt-2 border-t border-[var(--line-soft)] pt-2" data-sheet-section="surface-roughness">
-          <summary className="muted cursor-pointer text-[11px] font-medium py-0.5">{t(locale, 'surfaceRoughness.heading')}</summary>
+        <Collapsible className="mt-2 border-t border-[var(--line-soft)] pt-2" data-sheet-section="surface-roughness">
+          <CollapsibleTrigger className="muted w-full cursor-pointer py-0.5 text-left text-[11px] font-medium">{t(locale, 'surfaceRoughness.heading')}</CollapsibleTrigger>
+          <CollapsibleContent>
           <div className="mt-1 flex flex-col gap-1" role="group" aria-label={t(locale, 'surfaceRoughness.heading')}>
           <label className={FIELD}>
             <span>{t(locale, 'surfaceRoughness.targetRef')}</span>
@@ -361,6 +365,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
             </div>
           )}
           </div>
-        </details>
+          </CollapsibleContent>
+        </Collapsible>
   </>;
 }
