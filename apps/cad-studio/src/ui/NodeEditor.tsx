@@ -40,7 +40,7 @@ import { collectNodeEditorNotes } from './nodeEditorNotes';
 import { FillPatternHints } from './FillPatternHints';
 import { FeatureFailureNotice } from './FeatureFailureNotice';
 import { applyDiagnosticSafeRepairToNodes, type ResolvedFeatureDiagnostic, type SafeLimitRepair } from '../app/featureDiagnostic';
-import { savedCutPatternSource } from '../app/cutPatternSource';
+import { featurePatternSourceFieldKey, savedCutPatternSource, savedCutPatternSourceIndex } from '../app/cutPatternSource';
 import { AlignHistoryTarget, type AlignTargetOption } from './AlignHistoryTarget';
 import type { useAlignHistoryPreview } from '../app/useAlignHistoryPreview';
 import { shouldEvaluateNodeEditorPreview, type useNodeEditorHistoryPreview } from '../app/useNodeEditorHistoryPreview';
@@ -240,7 +240,11 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const loftGuides = originalLoft?.guides;
   const guideGapError = current?.error?.feature === originalLoft?.id
     && current?.error?.detail.includes('loft: two guides require guide 2 to stay to the right');
+  const cutSourceIdx = node ? savedCutPatternSourceIndex(node) : null;
   const cutSource = node ? savedCutPatternSource(node, draft) : null;
+  const cutSourceFieldKey = cutSource
+    ? featurePatternSourceFieldKey(draft, cutSourceIdx, 'nodeEditor')
+    : 'nodeEditor.cutSource';
   const linearPattern = (node?.kind === 'linear-pattern' || node?.kind === 'linear-span-pattern') &&
     !isJoinedBossPatternSource(draft, index) ? node : null;
   const changeDistanceMode = (mode: LinearPatternDistanceMode) => {
@@ -655,7 +659,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           }} /> : <div className="field"><span>{'plane' in node.target ? 'Target plane' : 'Target face'}</span><span>{'plane' in node.target ? `Plane #${node.target.plane + 1}` : node.target.face}</span></div>}
       </>}
       {drillTotalDepth !== null && Number.isFinite(drillTotalDepth) && <div className="field"><span>{t('nodeEditor.totalDepth')}</span><span>{drillTotalDepth.toFixed(3)} mm · 118° point</span></div>}
-      {cutSource && <div className="field"><span>{t('nodeEditor.cutSource')}</span><span>{cutSource}</span></div>}
+      {cutSource && <div className="field"><span>{t(cutSourceFieldKey)}</span><span>{cutSource}</span></div>}
       {fields.length ? fields.map(f => {
         const rule = f.kind === 'number' ? historyNumberRule(draft, index, f.key) : undefined;
         const numberBounds = featureNumberBounds(rule);

@@ -56,7 +56,8 @@ import { placeReference, readReferences } from '@barocss/cad-model/chat/referenc
 import type { DrawingSettings } from '@barocss/cad-model/drawing';
 import { blobStats, evictBlobs, saveRecoveryBlobs } from '@barocss/cad-model/doc';
 import { directNow, loadDirect } from '@barocss/cad-model/engine/directModule';
-import { emptyDoc, isFeaturePatternTargetKind, prefixDoc, withNode, type DrivenDimensionSpec, type InspectionView, type ModelNode, type PartInstance, type RenderCamera, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, isEarlierFeaturePatternSource, isFeaturePatternTargetKind, prefixDoc, withNode, type DrivenDimensionSpec, type InspectionView, type ModelNode, type PartInstance, type RenderCamera, type StudioDoc } from '@barocss/cad-model/doc';
+import { earlierRectangularCutSource } from '../cutPatternSource';
 import { withSectionViews, type SectionView } from '@barocss/cad-model/doc';
 import { withInspectionViews } from '@barocss/cad-model/engine';
 import { withParameters, type ParameterReader, type ParameterUsageReport } from '@barocss/cad-model/engine';
@@ -915,10 +916,23 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
       const entry = instanceBodies.get(item.id);
       return entry?.bodies.length ? [{ id: item.id, bodies: entry.bodies }] : [];
     });
-  const ctx: Ctx = { doc: commandDoc, placedPartCount: doc.instances?.length ?? 0, bodies, projectedCurves, selection, instanceSelection: instanceSel, instanceBodies: ctxInstanceBodies, pick: pick ?? undefined, direct: directSel, printers: customPrinters,
+  const baseCtx: Ctx = { doc: commandDoc, placedPartCount: doc.instances?.length ?? 0, bodies, projectedCurves, selection, instanceSelection: instanceSel, instanceBodies: ctxInstanceBodies, pick: pick ?? undefined, direct: directSel, printers: customPrinters,
     rotateVertex: solidVertex, moveVertices: solidVertexPair, bearingAssembly: { root: doc, owner: 'base' },
     ...(selectedPlaceInstance ? { selectedInstance: selectedPlaceInstance } : {}),
     ...(placedInstanceTargets.length ? { placedInstances: placedInstanceTargets } : {}) };
+  const activeCutIntent = cutSourceIntent.current;
+  const intentFeatureSource = activeCutIntent
+    && activeCutIntent.doc === doc
+    && activeCutIntent.selection === selection
+    && marker === null
+    && !inPlace
+    && fresh
+    && !busy
+    ? earlierRectangularCutSource(baseCtx, 'linear-feature-pattern', activeCutIntent.index)
+    : undefined;
+  const ctx: Ctx = intentFeatureSource
+    ? { ...baseCtx, rectangularCutSource: intentFeatureSource }
+    : baseCtx;
   const { evaluatedRef, source: evaluatedSource, ownsEvaluatedSource } = useStudioEvaluatedSource(
     { doc, evaluated, workerSession, marker }, { docNow, workOwnership, workerSessionNow, markerNow });
   const interference = useInterferenceCheck(evaluatedSource, ownsEvaluatedSource, engine,
@@ -1784,7 +1798,18 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
           setWorkspace('Design');
           setPreviewMode(current => resolvePreviewModeForWorkspace(current, 'Design', manufactureTab));
         }
-        cutSourceIntent.current = isFeaturePatternTargetKind(node.kind) ? { doc, selection, index } : null;
+        let nextSelection = selection;
+        if (isFeaturePatternTargetKind(node.kind) && !selectedBodies(selection).length) {
+          const ownerIdx = bodiesRef.current.findIndex(b => {
+            const ref = refOf(b);
+            return ref.side === 'solid' && (ref.node === index || isEarlierFeaturePatternSource({ node: index, side: 'solid' }, ref, doc.nodes));
+          });
+          if (ownerIdx >= 0) {
+            nextSelection = { faces: [], edges: [], bodies: [ownerIdx] };
+            setSelection(nextSelection);
+          }
+        }
+        cutSourceIntent.current = isFeaturePatternTargetKind(node.kind) ? { doc, selection: nextSelection, index } : null;
       },
       openCommand: command => { setMarker(null); setEditNode(null); setActive(null); setPreviewBodies(null); setRestart(command); },
       openFromHistory, setEditNode,
@@ -4452,7 +4477,13 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
       setWorkspace('Design');
       setPreviewMode(current => resolvePreviewModeForWorkspace(current, 'Design', manufactureTab));
     }
-    const ownerBodyIdx = bodiesRef.current.findIndex(b => refOf(b).node === index);
+    const directOwnerIdx = bodiesRef.current.findIndex(b => refOf(b).node === index);
+    const ownerBodyIdx = directOwnerIdx >= 0
+      ? directOwnerIdx
+      : bodiesRef.current.findIndex(b => {
+          const ref = refOf(b);
+          return ref.side === 'solid' && isEarlierFeaturePatternSource({ node: index, side: 'solid' }, ref, docNow.current.nodes);
+        });
     const restoredRegions = restoreMultiRegionSelectionForNode(docNow.current.nodes[index], ownerBodyIdx);
     if (restoredRegions) {
       setSelection(restoredRegions);

@@ -332,7 +332,8 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
   }
   const cut = prepareCutPatternLaunch({ command: cmd, ctx, doc, selection, intent: owner.cutIntent(), canUseEarlier: owner.canUseEarlierCut() });
   if ('notice' in cut) { view.notice(cut.notice); return false; }
-  const avail = family ? filletLaunchAvailability(ctx, family) : studioCommandAvailability(cmd, ctx);
+  const availCtx = 'source' in cut && cut.source ? { ...ctx, rectangularCutSource: cut.source } : ctx;
+  const avail = family ? filletLaunchAvailability(availCtx, family) : studioCommandAvailability(cmd, availCtx);
   if (!avail.ok) {
     view.clearActiveCommand?.();
     const prereq = classifyCommandPrereq(avail.reason, locale);

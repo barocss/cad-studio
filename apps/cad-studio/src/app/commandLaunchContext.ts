@@ -26,7 +26,7 @@ export function prepareCutPatternLaunch({ command, ctx, doc, selection, intent, 
   const current = cutPatternSourceLabel(ctx.doc.nodes, currentIndex);
   return { notice: {
     title: `${command.label} can’t repeat ${earlier}`,
-    hint: current ? `Select the body to repeat ${current}.` : 'Select a current Subtract result.',
+    hint: current ? `Select the body to repeat ${current}.` : 'Select a current Subtract, Hole, or Raised Boss feature.',
     detail: '',
   } };
 }

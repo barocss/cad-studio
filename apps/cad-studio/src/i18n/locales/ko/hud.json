@@ -20,6 +20,7 @@
   "hud.tangentEdgesAdded": "추가된 탄젠트 모서리",
   "hud.exactTangentUnavailable": "정확한 탄젠트 범위 확인 불가",
   "hud.cutSource": "절단 원본",
+  "hud.featureSource": "피처 원본",
   "hud.loadSampleFasteners": "샘플 체결부품 규격 불러오기",
   "hud.placeOnFaceShortcuts": "R: +90° · F: 뒤집기 · C: 클램프 · Alt+스크롤: 회전",
   "hud.placeOnFaceFlip": "뒤집기",
@@ -355,5 +356,6 @@
   "nodeEditor.sourceFace": "원본 면",
   "nodeEditor.totalDepth": "전체 깊이",
   "nodeEditor.cutSource": "컷 원본",
+  "nodeEditor.featureSource": "피처 원본",
   "hud.guidance.holeFaceHint": "구멍이 진입할 평면을 선택하세요."
 }
