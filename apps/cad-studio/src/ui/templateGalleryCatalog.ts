@@ -3,6 +3,8 @@
  * Kept free of Vite-only `import.meta.glob` imports so unit tests can verify filtering and metadata cleanly.
  */
 
+import { t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
+
 export type TemplateGalleryCategory = 'all' | 'parametric' | 'assemblies' | 'robots' | 'starters';
 
 export type TemplatePreviewKind =
@@ -42,15 +44,24 @@ export interface TemplateGalleryCardMeta {
 export interface TemplateCategoryTab {
   readonly id: TemplateGalleryCategory;
   readonly label: string;
+  readonly labelKey: StudioMessageKey;
 }
 
 export const TEMPLATE_CATEGORY_TABS: readonly TemplateCategoryTab[] = [
-  { id: 'all', label: 'All' },
-  { id: 'parametric', label: 'Parametric Parts' },
-  { id: 'assemblies', label: 'Assemblies' },
-  { id: 'robots', label: 'Samples · Robots' },
-  { id: 'starters', label: 'Starters & Saved' },
+  { id: 'all', label: 'All', labelKey: 'templates.cat.all' },
+  { id: 'parametric', label: 'Parametric Parts', labelKey: 'templates.cat.parametric' },
+  { id: 'assemblies', label: 'Assemblies', labelKey: 'templates.cat.assemblies' },
+  { id: 'robots', label: 'Samples · Robots', labelKey: 'templates.cat.robots' },
+  { id: 'starters', label: 'Starters & Saved', labelKey: 'templates.cat.starters' },
 ];
+
+/** Returns the 5 Template Gallery category tabs with labels resolved for `locale` (`en` / `ko`) (#1008). */
+export function getLocalizedTemplateCategoryTabs(locale: StudioLocale): readonly TemplateCategoryTab[] {
+  return TEMPLATE_CATEGORY_TABS.map(tab => ({
+    ...tab,
+    label: studioT(locale, tab.labelKey),
+  }));
+}
 
 const NAMED_METADATA: Readonly<Record<string, Omit<TemplateGalleryCardMeta, 'id' | 'name' | 'description'>>> = {
   'Empty part': {

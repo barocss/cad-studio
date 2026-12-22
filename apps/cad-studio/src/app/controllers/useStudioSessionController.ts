@@ -107,6 +107,7 @@ import {
   computeEffectiveLeftPanelWidth,
   computeMaxLeftPanelWidth,
   LEFT_STRIP,
+  shouldAutoCloseChatOnWorkspaceChange,
   useLayout,
 } from '../../layout/useLayout';
 import { useSkeletonEditor } from '../../skeleton/useSkeletonEditor';
@@ -2807,10 +2808,18 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     // #672: Returning to Design clears Assemble's exploded preview so bodies stay assembled for modeling.
     if (nextWorkspace === 'Design' && explodeStore.get() !== 0) explodeStore.set(0);
     if (nextWorkspace === 'Simulate') setPickFilter('face');
+    const openProposalCount = docNow.current.proposals?.filter(p => p.status === 'open').length ?? 0;
+    if (shouldAutoCloseChatOnWorkspaceChange(nextWorkspace, layout.windowWidth, openProposalCount)) {
+      if (chat) setChat(false);
+      if (nextWorkspace !== 'Draw') {
+        layout.setDockCollapsed(false);
+        if (!dockDockedRef.current) layout.setDockSheet(true);
+      }
+    }
     if (drawing && nextWorkspace !== 'Draw') {
       requestAnimationFrame(() => viewport.current?.fit());
     }
-  }, [docNow, drawing, explodeStore, manufactureTab, setBomOpen, setPickFilter, setPreviewMode, setSelection, setToast]);
+  }, [chat, docNow, drawing, explodeStore, layout, manufactureTab, setBomOpen, setChat, setPickFilter, setPreviewMode, setSelection, setToast]);
 
   const { showWorkspace, requestWorkspace, requestSketchWorkspace } = createWorkspaceNavigation({
     switchWhenReady: workspaceModeExit.switchWhenReady, readCommandDraft: commandDraft,

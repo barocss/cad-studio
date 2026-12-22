@@ -85,7 +85,7 @@ export function ProductionSheetControls({
         <div className="flex items-center gap-1">
           {detailView.enabled && (
             <NativeSelect
-              className="h-6 w-14 text-[10.5px]"
+              className="h-6 min-w-[72px] w-auto shrink-0 text-[11px]"
               aria-label={t('drawing.prod.detailScaleAria')}
               data-prod-detail-scale
               value={String(detailView.scale)}

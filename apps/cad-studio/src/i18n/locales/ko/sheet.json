@@ -92,5 +92,14 @@
   "drawing.prod.iso128Sheet": "ISO 128 제작 시트",
   "drawing.prod.resetIso128": "ISO 128 초기화",
   "drawing.prod.exportPdf": "PDF 1.4",
-  "drawing.prod.exportDxf": "레이어 DXF"
+  "drawing.prod.exportDxf": "레이어 DXF",
+  "drawing.export.dimensionCsvTip": "현재 시트 치수 (mm)",
+  "drawing.export.dimensionCsvDisabledTip": "치수 CSV를 내보내려면 먼저 도면에 치수를 추가하세요",
+  "drawing.export.inspectionCsvTip": "전체 시트의 번호 매긴 검사 항목을 CSV로 내보냅니다",
+  "drawing.export.inspectionCsvDisabledTip": "치수, 공차 또는 검사 항목을 먼저 추가해야 검사 CSV를 내보낼 수 있습니다",
+  "drawing.sheet.viewsAndTablesSummary": "뷰 · 모서리 · 테이블 옵션",
+  "templates.openSampleAria": "샘플 열기: {name}",
+  "templates.newFromAria": "템플릿으로 새로 만들기: {name}",
+  "templates.removeAria": "템플릿 삭제: {name}",
+  "templates.removeTitle": "{name} 삭제"
 }

@@ -8,8 +8,13 @@ import { checkOverlayI18nParity, overlayT } from '../src/i18n/overlayMenusI18n';
 import { t as studioT } from '../src/i18n/studioI18n';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { MeshFileDialogs } from '../src/files/MeshFileDialogs';
+import { DrawingToolRailView } from '../src/ui/drawing/DrawingToolRail';
+import { ExportActions } from '../src/ui/drawing/ExportActions';
 import { ProductionSheetControls } from '../src/ui/drawing/ProductionSheetControls';
 import { DEFAULT_PROJECTION_EXPORT_CONFIG } from '../src/ui/drawing/projectionSheetBridge';
+import { LEFT_PANEL_WIDTH, shouldAutoCloseChatOnWorkspaceChange } from '../src/layout/useLayout';
+import { getLocalizedTemplateCategoryTabs } from '../src/ui/templateGalleryCatalog';
+import { getLocalizedQuickstartCards } from '../src/app/quickstartTemplates';
 import { describeHistoryAction } from '../src/state/studioHistoryControls';
 import { shouldDismissOverlayOnKey, shouldDismissOverlayOnPointerTarget } from '../src/ui/overlayDismiss';
 
@@ -224,4 +229,129 @@ test('#922: MeshFileDialogs, ProductionSheetControls, and ModelTools wire useStu
   assert.match(modelToolsSrc, /translate\('ribbon\.constraintAria'/);
   assert.equal(studioT('ko', 'ribbon.constraintAria', { label: '일치' }), '구속: 일치');
   assert.equal(studioT('ko', 'ribbon.splitMenuAria', { label: '돌출' }), '돌출 메뉴');
+});
+
+test('#976: compact left tree default width, Simulate/Render AI Chat auto-close at 1280px, and non-overlapping recovery badge', () => {
+  assert.equal(LEFT_PANEL_WIDTH, 240);
+  assert.equal(shouldAutoCloseChatOnWorkspaceChange('Simulate', 1280, 0), true);
+  assert.equal(shouldAutoCloseChatOnWorkspaceChange('Render', 1280, 0), true);
+  assert.equal(shouldAutoCloseChatOnWorkspaceChange('Draw', 1280, 0), true);
+  assert.equal(shouldAutoCloseChatOnWorkspaceChange('Manufacture', 1280, 0), true);
+  assert.equal(shouldAutoCloseChatOnWorkspaceChange('Manufacture', 1600, 0), false);
+  assert.equal(shouldAutoCloseChatOnWorkspaceChange('Design', 1280, 0), false);
+  assert.equal(shouldAutoCloseChatOnWorkspaceChange('Simulate', 1280, 1), false);
+
+  const hudCss = readFileSync(resolve(STUDIO_SRC, 'ui/viewport-hud-layout.css'), 'utf8');
+  assert.match(hudCss, /\.studio\.ia-3panel \[data-recovery-reopen='true'\]\s*\{[\s\S]*?right:\s*calc\(var\(--inspector-open-w,\s*16px\)\s*\+\s*12px\)/);
+  assert.match(hudCss, /\.studio\.ia-3panel \.view-cube\s*\{\s*top:\s*10px;\s*right:\s*14px;/);
+});
+
+test('#970: Drawing tool rail localizes all 8 button titles/aria-labels, disabled CSV explains why, selects avoid truncation, and Esc clears hover', () => {
+  const koT = (key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars);
+  const railKo = renderToStaticMarkup(
+    createElement(DrawingToolRailView, {
+      tool: 'select',
+      openGroup: null,
+      lastByGroup: {},
+      onOpenGroupChange: () => {},
+      onSelectTool: () => {},
+      onOpenShortcutHelp: () => {},
+      onFitSheet: () => {},
+      t: koT,
+    }),
+  );
+  assert.match(railKo, /aria-label="도면 주석 도구"/);
+  const buttons = railKo.match(/<button\b[^>]*>/g) ?? [];
+  assert.equal(buttons.length, 8);
+  for (const btn of buttons) {
+    assert.match(btn, /\btitle="[^"]+"/);
+    assert.match(btn, /\baria-label="[^"]+"/);
+    assert.doesNotMatch(btn, /\baria-label="(Select|Dimension|GD&amp;T &amp; Datum|Centerlines &amp; Marks|Views &amp; Tables|Note|Drawing keyboard shortcuts|Fit sheet)"/);
+  }
+
+  const exportKo = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(ExportActions, {
+        canExportDimensionCsv: false,
+        exportDimensionCsv: () => {},
+        canExportInspectionCsv: false,
+        exportInspectionCsv: () => {},
+        sheet: null,
+        canExportPdf: false,
+        layout: null,
+        views: null,
+        cuts: [],
+        settings: { sheet: 'A4', projection: 'third', hidden: true } as any,
+        dxfVersion: 'AC1015',
+        setDxfVersion: () => {},
+        dxfCut: undefined,
+        setDxfSection: () => {},
+        confirmation: null,
+        exportSvg: () => {},
+        exportPdf: () => {},
+        exportDxf: () => {},
+        exportSectionDxf: () => {},
+        projectionExport: {
+          config: DEFAULT_PROJECTION_EXPORT_CONFIG,
+          onChange: () => {},
+          stats: null,
+          exportPdf: () => {},
+          exportDxf: () => {},
+        },
+      }),
+    ),
+  );
+  assert.match(exportKo, /title="치수, 공차 또는 검사 항목을 먼저 추가해야 검사 CSV를 내보낼 수 있습니다"/);
+  assert.match(exportKo, /min-w-\[148px\]/);
+
+  const prodKo = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(ProductionSheetControls, {
+        views: null,
+        config: {
+          ...DEFAULT_PROJECTION_EXPORT_CONFIG,
+          detailView: { ...DEFAULT_PROJECTION_EXPORT_CONFIG.detailView, enabled: true },
+        },
+        onChange: () => {},
+      }),
+    ),
+  );
+  assert.match(prodKo, /min-w-\[72px\]/);
+  assert.doesNotMatch(prodKo, /\bw-14\b/);
+
+  const sheetSettingsSrc = readFileSync(resolve(STUDIO_SRC, 'ui/drawing/SheetSettings.tsx'), 'utf8');
+  assert.match(sheetSettingsSrc, /data-sheet-section="views-and-tables"/);
+  assert.match(sheetSettingsSrc, /data-sheet-section="surface-roughness"/);
+
+  const dwSrc = readFileSync(resolve(STUDIO_SRC, 'ui/DrawingWorkspace.tsx'), 'utf8');
+  assert.match(dwSrc, /if \(matchedCmd === 'drawing\.cancel' \|\| e\.key === 'Escape'\)[\s\S]*?setHover\(null\);/);
+});
+
+test('#1008: TemplateGalleryModal exposes dialog ARIA semantics and Korean i18n for categories and quickstart cards', () => {
+  const modalSrc = readFileSync(resolve(STUDIO_SRC, 'ui/TemplateGalleryModal.tsx'), 'utf8');
+  assert.match(modalSrc, /role="dialog"/);
+  assert.match(modalSrc, /aria-modal="true"/);
+  assert.match(modalSrc, /aria-label=\{t\('templates\.title'\)\}/);
+  assert.match(modalSrc, /event\.key === 'Escape'/);
+  assert.doesNotMatch(modalSrc, /role="menu"\s+aria-label="Templates"/);
+
+  const koTabs = getLocalizedTemplateCategoryTabs('ko');
+  assert.deepEqual(
+    koTabs.map(tab => tab.label),
+    ['전체', '파라메트릭 파트', '어셈블리', '샘플 · 로봇', '기본 · 저장됨'],
+  );
+
+  const koCards = getLocalizedQuickstartCards('ko');
+  assert.deepEqual(
+    koCards.map(card => card.title),
+    ['NEMA-17 모터 브래킷', '센서 보드 인클로저', 'STEP / DXF / IGES 가져오기', '빈 스케치'],
+  );
+  for (const card of koCards) {
+    assert.match(card.subtitle, /[가-힣]/);
+    assert.match(card.badge, /[가-힣]/);
+  }
 });

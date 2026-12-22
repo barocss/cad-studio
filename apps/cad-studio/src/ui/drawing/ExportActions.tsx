@@ -23,7 +23,7 @@ import { CONTROL, FIELD } from './sheetShared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { useStudioLocale } from '../../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../../i18n/StudioLocaleContext';
 import { translateDrawing, translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
@@ -44,6 +44,7 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
   };
 }) {
   const locale = useStudioLocale();
+  const t = useStudioT();
   void allViewsFor;
   const shownViewIds = ALL_VIEW_IDS.filter(id => {
     if (!views?.[id]) return false;
@@ -74,8 +75,24 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
           <Button variant="default" disabled={!sheet} onClick={() => { exportSvg(); notifyExport(`SVG · ${settings.sheet}`); }} aria-label="Export SVG"><Icon name="download" small /> SVG</Button>
           <Button variant="secondary" disabled={!canExportPdf} onClick={() => { exportPdf(); notifyExport(sheets > 1 ? `PDF (${sheets} sheets)` : `PDF · ${settings.sheet}`); }} aria-label="Export PDF" title={sheets > 1 ? `All ${sheets} sheets, 1 page each` : 'Export sheet as PDF'}><Icon name="download" small /> PDF</Button>
           <Button variant="secondary" disabled={!sheet} onClick={() => { exportDxf(); notifyExport(`DXF (${dxfVersion === 'AC1015' ? '2000' : 'R12'})`); }} aria-label="Export DXF" title="Sheet as DXF (1:1 mm, layered)"><Icon name="download" small /> DXF</Button>
-          <Button variant="ghost" disabled={!canExportDimensionCsv} onClick={() => { exportDimensionCsv(); notifyExport('Dimension CSV'); }} aria-label="Export dimension CSV" title="Current-sheet dimensions (mm)">{translateDrawing(locale, 'export.dimensionCsv')}</Button>
-          <Button variant="ghost" disabled={!canExportInspectionCsv} onClick={() => { exportInspectionCsv(); notifyExport('Inspection CSV'); }} aria-label="Export inspection CSV" title="All-sheet numbered inspection items">{translateDrawing(locale, 'export.inspectionCsv')}</Button>
+          <Button
+            variant="ghost"
+            disabled={!canExportDimensionCsv}
+            onClick={() => { exportDimensionCsv(); notifyExport('Dimension CSV'); }}
+            aria-label={translateDrawing(locale, 'export.dimensionCsv')}
+            title={canExportDimensionCsv ? t('drawing.export.dimensionCsvTip') : t('drawing.export.dimensionCsvDisabledTip')}
+          >
+            {translateDrawing(locale, 'export.dimensionCsv')}
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={!canExportInspectionCsv}
+            onClick={() => { exportInspectionCsv(); notifyExport('Inspection CSV'); }}
+            aria-label={translateDrawing(locale, 'export.inspectionCsv')}
+            title={canExportInspectionCsv ? t('drawing.export.inspectionCsvTip') : t('drawing.export.inspectionCsvDisabledTip')}
+          >
+            {translateDrawing(locale, 'export.inspectionCsv')}
+          </Button>
           {setPdfTextMode && <NativeSelect className={CONTROL} aria-label="PDF text mode" value={pdfTextMode} onChange={e => setPdfTextMode(e.target.value as PdfTextMode)} title="Selectable PDF fonts or outlined vector strokes">
             <option value="text">{translateDrawing(locale, 'export.pdfText')}</option><option value="outline">{translateDrawing(locale, 'export.pdfOutline')}</option>
           </NativeSelect>}
@@ -119,7 +136,7 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
             <label className={FIELD}>
               <span>{translateDrawing(locale, 'export.dxfMode')}</span>
               <NativeSelect
-                className={CONTROL}
+                className="w-auto min-w-[148px] max-w-[70%] shrink-0"
                 aria-label="Layered DXF mode"
                 data-projection-dxf-mode
                 value={projectionExport.config.dxfMode}

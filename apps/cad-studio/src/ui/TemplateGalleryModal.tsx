@@ -9,7 +9,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { loadStudioLocale, t as studioT, type StudioMessageKey } from '../i18n/studioI18n';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { isTemplateCardLoading, translateUxPolish } from '../i18n/uxPolishI18n';
 import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
@@ -68,14 +68,6 @@ function finalizeTemplateDoc(doc: StudioDoc): StudioDoc {
   const hasExplicitOutputs = Object.keys(doc.outputs ?? {}).length > 0;
   return hasExplicitOutputs ? doc : { ...doc, outputs: prefixDoc(doc, doc.nodes.length).outputs };
 }
-
-const TEMPLATE_CATEGORY_I18N: Readonly<Record<TemplateGalleryCategory, StudioMessageKey>> = Object.freeze({
-  all: 'templates.cat.all',
-  parametric: 'templates.cat.parametric',
-  assemblies: 'templates.cat.assemblies',
-  robots: 'templates.cat.robots',
-  starters: 'templates.cat.starters',
-});
 
 export function TemplateGalleryModal({
   doc,
@@ -227,8 +219,8 @@ export function TemplateGalleryModal({
       <div
         ref={panel}
         className="card tpl-gallery-dialog"
-        role="menu"
-        aria-label="Templates"
+        role="dialog"
+        aria-label={t('templates.title')}
         aria-modal="true"
       >
         <div className="tpl-gallery-head">
@@ -307,7 +299,7 @@ export function TemplateGalleryModal({
                 className={'tpl-gallery-tab' + (active ? ' active' : '')}
                 onClick={() => setCategory(tab.id)}
               >
-                <span>{t(TEMPLATE_CATEGORY_I18N[tab.id])}</span>
+                <span>{t(tab.labelKey)}</span>
                 <span className="tpl-gallery-tab-count">{count}</span>
               </Button>
             );
@@ -347,8 +339,8 @@ export function TemplateGalleryModal({
             <div className="tpl-gallery-grid">
               {filteredItems.map(item => {
                 const actionLabel = item.kind === 'robot'
-                  ? `Open sample ${item.name}`
-                  : `New from ${item.name}`;
+                  ? t('templates.openSampleAria', { name: item.name })
+                  : t('templates.newFromAria', { name: item.name });
                 const isCardLoading = isTemplateCardLoading(loadingItemId, item.id);
                 const isAnyLoading = loadingItemId !== null;
                 const handleOpen = () => {
@@ -394,8 +386,8 @@ export function TemplateGalleryModal({
                       <ToolIconButton
                         size="tiny"
                         className="tpl-card-remove"
-                        aria-label={`Remove template ${item.name}`}
-                        title={`Remove ${item.name}`}
+                        aria-label={t('templates.removeAria', { name: item.name })}
+                        title={t('templates.removeTitle', { name: item.name })}
                         onClick={event => {
                           event.stopPropagation();
                           removeTemplate(item.name);

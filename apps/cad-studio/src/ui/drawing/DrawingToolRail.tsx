@@ -76,6 +76,7 @@ export function DrawingToolRailView({
     const val = t(key);
     return val && val !== key ? val : fallback;
   };
+  const railAria = (t && t('drawing.rail.aria')) || 'Drawing tools';
   const fcfLabel = (t && t('drawing.rail.featureControlFrame')) || 'Feature control frame';
   const fcfDesc = (t && t('drawing.rail.featureControlFrameDesc')) || 'Place a standalone geometric control frame on the sheet';
   const shortcutsTip = (t && t('drawing.rail.shortcuts')) || 'Drawing keyboard shortcuts';
@@ -105,7 +106,7 @@ export function DrawingToolRailView({
   };
 
   return (
-    <nav ref={railRef} className="card dw-tools" aria-label="Drawing tools">
+    <nav ref={railRef} className="card dw-tools" aria-label={railAria}>
       {DRAWING_TOOL_GROUPS.map(group => {
         const flyout = isFlyoutGroup(group);
         const groupActive = group.tools.includes(tool);
@@ -115,6 +116,12 @@ export function DrawingToolRailView({
         const localizedGroup = trGroupLabel(group.id, group.label);
         const localizedDisplayLabel = trToolLabel(displayTool.tool, displayTool.label);
         const localizedDisplayHint = trToolHint(displayTool.tool, displayTool.hint);
+        const directTitle = localizedDisplayHint
+          ? `${localizedDisplayLabel} (${displayTool.key}) — ${localizedDisplayHint}`
+          : `${localizedDisplayLabel} (${displayTool.key})`;
+        const flyoutTitle = localizedDisplayHint
+          ? `${localizedGroup} · ${localizedDisplayLabel} (${displayTool.key}) — ${localizedDisplayHint}`
+          : `${localizedGroup} · ${localizedDisplayLabel} (${displayTool.key})`;
 
         if (!flyout) {
           return (
@@ -124,7 +131,8 @@ export function DrawingToolRailView({
               className={'tool' + (groupActive ? ' on' : '')}
               data-tool-group={group.id}
               data-active-tool={displayTool.tool}
-              aria-label={displayTool.label}
+              aria-label={localizedDisplayLabel}
+              title={directTitle}
               aria-pressed={groupActive}
               data-tip={localizedDisplayLabel}
               data-tip-key={displayTool.key}
@@ -151,7 +159,8 @@ export function DrawingToolRailView({
               className={'tool dw-flyout-trigger' + (groupActive ? ' on' : '') + (isOpen ? ' open' : '')}
               data-tool-group={group.id}
               data-active-tool={displayTool.tool}
-              aria-label={group.label}
+              aria-label={localizedGroup}
+              title={flyoutTitle}
               aria-haspopup="menu"
               aria-expanded={isOpen}
               aria-controls={menuId}
@@ -180,7 +189,7 @@ export function DrawingToolRailView({
                 id={menuId}
                 className="card dw-flyout"
                 role="menu"
-                aria-label={group.label}
+                aria-label={localizedGroup}
                 onKeyDown={event => handleMenuKeyDown(group.id, event)}
               >
                 <div className="dw-flyout-title">{localizedGroup}</div>
@@ -219,6 +228,8 @@ export function DrawingToolRailView({
                     role="menuitem"
                     className="dw-flyout-item"
                     data-action="add-standalone-frame"
+                    aria-label={fcfLabel}
+                    title={fcfDesc ? `${fcfLabel} — ${fcfDesc}` : fcfLabel}
                     data-tip={fcfLabel}
                     data-tip-desc={fcfDesc}
                     onClick={() => {
@@ -263,7 +274,8 @@ export function DrawingToolRailView({
         ref={shortcutButtonRef}
         type="button"
         className="tool"
-        aria-label="Drawing keyboard shortcuts"
+        aria-label={shortcutsTip}
+        title={`${shortcutsTip} (?)`}
         data-tip={shortcutsTip}
         data-tip-key="?"
         data-tip-focus
@@ -277,7 +289,7 @@ export function DrawingToolRailView({
       <button
         type="button"
         className="tool"
-        aria-label="Fit sheet"
+        aria-label={fitSheetTip}
         title={fitSheetTip}
         onClick={() => {
           onOpenGroupChange(null);
