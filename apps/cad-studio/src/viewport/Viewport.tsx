@@ -2831,17 +2831,18 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         );
       }
     }
-    // Finished sketches waiting for a feature: their outlines, the picked closed ones filled (#445).
+    // Finished sketches waiting for a feature: their outlines, the picked closed ones filled (#445, #1191).
     if (!sk && props.profiles?.length) for (const p of props.profiles) {
       const rings = p.rings.map(r => r.map(v => cam.project(v, w, h)));
       const isRingClosed = (index: number) => p.ringClosed?.[index] !== false;
-      const fills = p.pickedRegions
-        ? p.pickedRegions.flatMap(index => rings[index] && isRingClosed(index) ? [rings[index]] : [])
+      const pickedRegionSet = p.pickedRegions?.length ? new Set(p.pickedRegions) : null;
+      const fills = pickedRegionSet
+        ? p.pickedRegions!.flatMap(index => rings[index] && isRingClosed(index) ? [rings[index]] : [])
         : rings.filter((_, index) => isRingClosed(index));
-      items.push(<g key={'pf' + p.id} className={'profile' + (p.picked ? ' picked' : '')} data-profile={p.id} data-picked-regions={p.pickedRegions?.join(',')}>
+      items.push(<g key={'pf' + p.id} className={'profile' + (p.picked ? ' picked' : '') + (pickedRegionSet ? ' region-picked' : '')} data-profile={p.id} data-picked-regions={p.pickedRegions?.join(',')}>
         {p.picked && fills.length > 0 && <path d={fills.map(r => 'M' + r.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L') + 'Z').join('')} fillRule="evenodd" className="profile-fill" />}
         {rings.map((r, k) => isRingClosed(k)
-          ? <polygon key={k} points={r.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')} className="profile-line" />
+          ? <polygon key={k} points={r.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')} className={'profile-line' + (pickedRegionSet?.has(k) ? ' region-selected' : '')} data-region-index={k} data-region-selected={pickedRegionSet?.has(k) ? 'true' : undefined} />
           : <polyline key={k} points={r.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')} fill="none" className="profile-line profile-line-open" data-open-path="true" />)}</g>);
     }
     // Selected feature / sketch driving dimensions projected in 3D model view (#1329).

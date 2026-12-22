@@ -48,7 +48,7 @@ export function extrudeRailHelp(
     };
   }
   const selected = !!ctx.selection.sketches?.length;
-  const hasRegion = ctx.selection.profileRegions?.indices.length === 1;
+  const hasRegion = (ctx.selection.profileRegions?.indices.length ?? 0) >= 1;
   const key = selected
     ? (hasRegion ? 'extrudeHelp.targetSketchRegionSelected' : 'extrudeHelp.targetSketchSelected')
     : (hasRegion ? 'extrudeHelp.targetSketchRegionDefault' : 'extrudeHelp.targetSketchDefault');

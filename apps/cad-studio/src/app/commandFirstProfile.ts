@@ -1,3 +1,4 @@
+import type { ModelNode } from '@barocss/cad-model/doc';
 import type { Selection, Values } from '@barocss/cad-model/app';
 import type { Active } from './commandState';
 import type { PrereqKind } from './commandPrereq';
@@ -23,6 +24,15 @@ export const PROFILE_VISIBLE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
 export const MULTI_PROFILE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
   'loft',
   'surface-loft',
+]);
+
+/**
+ * Commands whose active HUD supports accumulating multiple closed regions of the same sketch
+ * by plain viewport clicking without requiring Shift (#1191).
+ */
+export const MULTI_REGION_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
+  'extrude',
+  'revolve',
 ]);
 
 /**
@@ -67,6 +77,75 @@ export const MULTI_TARGET_PICK_COMMANDS: ReadonlySet<string> = new Set([
 /** Returns true when a command requires accumulating 2+ sketch profiles (so plain clicks toggle/add profiles, #1144). */
 export function isMultiProfileCommand(commandId: string | null | undefined): boolean {
   return typeof commandId === 'string' && MULTI_PROFILE_ACTIVE_COMMANDS.has(commandId);
+}
+
+/** Returns true when a command supports accumulating multiple closed regions of the same sketch without Shift (#1191). */
+export function isMultiRegionCommand(commandId: string | null | undefined): boolean {
+  return typeof commandId === 'string' && MULTI_REGION_ACTIVE_COMMANDS.has(commandId);
+}
+
+/**
+ * Pure multi-region toggle/accumulation transition for a closed profile region click (#1191).
+ * - Plain click in idle (`accumulate = false`) selects `[region]` on `sketchId`.
+ * - Shift+Click in idle or plain click during active `Extrude`/`Revolve` (`accumulate = true`):
+ *   - On the same sketch: toggles `region` in `profileRegions.indices`, deduplicated and sorted ascending.
+ *   - On a different sketch: switches cleanly to `{ sketch: sketchId, indices: [region] }`.
+ *   - If toggling removes the last remaining region, returns an empty selection (idle deselects to 0;
+ *     active `Extrude`/`Revolve` HUD rejects empty via `resolveActiveProfilePick`, preserving 1 minimum).
+ */
+export function toggleProfileRegionSelection(
+  prev: Selection,
+  sketchId: number,
+  region: number,
+  accumulate: boolean,
+): Selection {
+  if (!Number.isSafeInteger(region) || region < 0) {
+    return { faces: [], edges: [], bodies: [] };
+  }
+  const sameSketch = prev.profileRegions?.sketch === sketchId;
+  const base = accumulate && sameSketch
+    ? [...new Set(prev.profileRegions!.indices.filter(i => Number.isSafeInteger(i) && i >= 0))]
+    : [];
+  const toggled = base.includes(region)
+    ? base.filter(i => i !== region)
+    : [...base, region];
+  const indices = [...new Set(toggled)].sort((a, b) => a - b);
+  if (indices.length === 0) {
+    return { faces: [], edges: [], bodies: [] };
+  }
+  return {
+    faces: [],
+    edges: [],
+    bodies: [],
+    sketches: [sketchId],
+    profileRegions: { sketch: sketchId, indices },
+  };
+}
+
+/**
+ * Restores `profileRegions` selection when editing a committed multi-region `extrude` or `revolve`
+ * node from the History tree (#1191).
+ */
+export function restoreMultiRegionSelectionForNode(
+  node: ModelNode | undefined,
+  ownerBodyIdx: number,
+): Selection | null {
+  if (!node || (node.kind !== 'extrude' && node.kind !== 'revolve')) return null;
+  const rawRegions = Array.isArray(node.regions) && node.regions.length > 0
+    ? node.regions
+    : typeof node.region === 'number' && Number.isSafeInteger(node.region) && node.region >= 0
+      ? [node.region]
+      : null;
+  if (!rawRegions) return null;
+  const indices = [...new Set(rawRegions.filter(i => Number.isSafeInteger(i) && i >= 0))].sort((a, b) => a - b);
+  if (indices.length === 0) return null;
+  return {
+    faces: [],
+    edges: [],
+    bodies: ownerBodyIdx >= 0 ? [ownerBodyIdx] : [],
+    sketches: [node.sketch],
+    profileRegions: { sketch: node.sketch, indices },
+  };
 }
 
 /**
@@ -163,11 +242,21 @@ export function retargetActiveProfileSelection(active: Active, nextSelection: Se
   if (!avail.ok) return null;
 
   const defaults: Values = active.cmd.defaults ? active.cmd.defaults(nextCtx) : {};
-  // Preserve user-edited scalar parameters (depth, angle, thickness, op) across profile re-picks.
+  // Preserve user-edited scalar parameters (depth, angle, thickness, op, revolve axis) across profile re-picks.
   const preserved: Values = {};
-  for (const key of ['h', 'h2', 'height', 'distance', 'depth', 'd', 't', 'deg', 'deg2', 'direction', 'op', 'draft', 'thickness', 'wall', 'side', 'symmetric']) {
+  const sameSketch = active.ctx.selection.sketches?.length === 1
+    && nextSelection.sketches?.length === 1
+    && active.ctx.selection.sketches[0] === nextSelection.sketches[0];
+  for (const key of ['h', 'h2', 'height', 'distance', 'depth', 'd', 't', 'deg', 'deg2', 'direction', 'op', 'draft', 'thickness', 'wall', 'side', 'symmetric', 'axis', 'axisOffset']) {
     if (active.values[key] !== undefined && key in defaults) {
       preserved[key] = active.values[key];
+    }
+  }
+  if (sameSketch && active.values.axis === 'edge') {
+    for (const key of ['axis', 'ox', 'oy', 'dx', 'dy', 'edgeName', 'sourceFeature']) {
+      if (active.values[key] !== undefined) {
+        preserved[key] = active.values[key];
+      }
     }
   }
 

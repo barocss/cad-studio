@@ -16,8 +16,10 @@ import type { ExtrudeEndHit } from '../app/extrudeEndFace';
 import type { Active } from '../app/commandState';
 import {
   isMultiProfileCommand,
+  isMultiRegionCommand,
   isMultiTargetPickCommand,
   resolveActiveProfilePick,
+  toggleProfileRegionSelection,
   toggleShellOpenFaceSelection,
 } from '../app/commandFirstProfile';
 import { emptySel } from '../app/studioConstants';
@@ -318,13 +320,13 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
     if (meshCirclePick?.current?.({})) return;
     if (id === null || retargetSweep({ profile: id })) return;
     const activeNow = activeStore.get();
-    const effectiveAdditive = additive || isMultiProfileCommand(activeNow?.cmd.id ?? pendingInputPickIdRef?.current);
+    const activeCmdId = activeNow?.cmd.id ?? pendingInputPickIdRef?.current;
+    const effectiveAdditive = additive || isMultiProfileCommand(activeCmdId);
+    const regionAccumulate = additive || isMultiRegionCommand(activeCmdId);
     const computeNext = (prev: Selection): Selection => {
       const list = prev.sketches ?? [];
-      if (region !== undefined && (!effectiveAdditive || !list.length || (list.length === 1 && list[0] === id))) {
-        const picked = effectiveAdditive && prev.profileRegions?.sketch === id ? prev.profileRegions.indices : [];
-        const indices = picked.includes(region) ? picked.filter(i => i !== region) : [...picked, region];
-        return indices.length ? { ...emptySel, sketches: [id], profileRegions: { sketch: id, indices } } : emptySel;
+      if (region !== undefined && (!effectiveAdditive || !list.length || (list.length === 1 && list[0] === id) || isMultiRegionCommand(activeCmdId))) {
+        return toggleProfileRegionSelection(prev, id, region, regionAccumulate);
       }
       return {
         ...emptySel,

@@ -214,6 +214,24 @@ export function resolveHudNumericStep(opts: {
   return shiftKey ? 0.1 : base;
 }
 
+/** Returns the number of simultaneously selected closed regions (> 1) for active Extrude / Revolve HUD readout (#1191). */
+export function resolveHudMultiRegionCount(active: Pick<Active, 'cmd' | 'ctx' | 'values'>): number {
+  if (active.cmd.id !== 'extrude' && active.cmd.id !== 'revolve') return 0;
+  const regionVal = active.values.region;
+  if (typeof regionVal === 'string' && regionVal.trim() !== '') {
+    if (!regionVal.includes(',')) return 0;
+    const parts = regionVal
+      .split(',')
+      .map(s => s.trim())
+      .filter(s => s !== '' && Number.isSafeInteger(Number(s)) && Number(s) >= 0);
+    const uniqueCount = new Set(parts.map(Number)).size;
+    return uniqueCount > 1 ? uniqueCount : 0;
+  }
+  const indices = active.ctx.selection.profileRegions?.indices ?? [];
+  const uniqueCount = new Set(indices.filter(i => Number.isSafeInteger(i) && i >= 0)).size;
+  return uniqueCount > 1 ? uniqueCount : 0;
+}
+
 /** The floating command HUD: few fields, keyboard-first, with the kernel’s answer inline. (G12f: its fields, choices and
  * actions studio-ui's Input, Select and Button, at the HUD's 26 px in the studio's mono type.) */
 export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onPatchValues, onSliderDrag, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onToggleTangentPropagation, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onApplyOverflowRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, onSwitchTransformMode, contactStop, onHelp }: Props) {
@@ -290,6 +308,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const directInverse = (active.cmd.id === 'offset-face' || active.cmd.id === 'transform-face' || active.cmd.id === 'fillet')
     ? resolveStudioDirectEditInverse(active.cmd.id, active.ctx, active.values, { allowZeroProbe: true })
     : null;
+  const multiRegionCount = resolveHudMultiRegionCount(active);
   const fields = shownFields(active.cmd.fields?.(extrudeJoinContext(active), active.values) ?? [], active.values).filter(f =>
     !(active.fillet?.type === 'edge' && active.fillet.radiusMode === 'constant' && (f.key === 'endRadius' || f.key.startsWith('station'))));
   const domainGuards = evaluateHudDomainGuards(active, locale);
@@ -824,6 +843,16 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       )}
       {active.fillet?.type === 'edge' && onRemoveFilletEdge && active.ctx.selection.edges.length > 0
         && <FilletPickedEdges active={active} onRemove={onRemoveFilletEdge} onLocate={onLocateFilletEdge} />}
+      {multiRegionCount > 1 && (
+        <div
+          className="mb-1.5 flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-2 py-1 text-[12px] font-medium text-[var(--studio-accent-text)]"
+          data-hud-multi-region-count={multiRegionCount}
+          role="status"
+        >
+          <Icon name="layers" small />
+          <span>{t('hud.multiRegionSelected', { count: multiRegionCount })}</span>
+        </div>
+      )}
       <div className="hud-fields">
         {cutSource && <div className="field"><span>{t('hud.cutSource')}</span><span>{cutSource}</span></div>}
         {active.fillet && <FilletTypeFields type={active.fillet.type} mode={active.fillet.radiusMode} onType={onFilletType} onMode={onRadiusMode} />}
