@@ -333,6 +333,7 @@ import { createTransientPreviewGate } from '../transientPreviewGate';
 import { useStudioPreferences } from '../useStudioPreferences';
 import { useQuickMeasurementPreference } from '../quickMeasurementPreference';
 import { useStudioProfilePresentation } from '../useStudioProfilePresentation';
+import { restoreMultiRegionSelectionForNode } from '../commandFirstProfile';
 import { useStudioReferenceReview } from '../useStudioReferenceReview';
 import { useStudioShapePlacement } from '../useStudioShapePlacement';
 import { usePlaceOnFaceController } from '../usePlaceOnFaceController';
@@ -2413,7 +2414,7 @@ export function useStudioSessionController() {
   });
   const finishEdgePick = finishEdgeEditor.current ? finishEdgeEditor.pick : undefined;
   const pickProfile = picking.onPickProfile;
-  const { freeSketches, innerSteps, profiles } = useStudioProfilePresentation(doc.nodes, evaluated, shownDoc.parameters, selection, sketch);
+  const { freeSketches, innerSteps, profiles } = useStudioProfilePresentation(doc.nodes, evaluated, shownDoc.parameters, active?.ctx.selection ?? selection, sketch);
   const skeletonItems = useMemo(() => listSkeletonItems(evaluated, hiddenSkeletonKeySet), [evaluated, hiddenSkeletonKeySet]);
   const skeletonBounds = useMemo(() => skeletonBoundsOf(evaluated, { hiddenKeys: hiddenSkeletonKeySet }), [evaluated, hiddenSkeletonKeySet]);
   const evaluatedSkeletonSel = useMemo(
@@ -4449,7 +4450,10 @@ export function useStudioSessionController() {
       setPreviewMode(current => resolvePreviewModeForWorkspace(current, 'Design', manufactureTab));
     }
     const ownerBodyIdx = bodiesRef.current.findIndex(b => refOf(b).node === index);
-    if (ownerBodyIdx >= 0) {
+    const restoredRegions = restoreMultiRegionSelectionForNode(docNow.current.nodes[index], ownerBodyIdx);
+    if (restoredRegions) {
+      setSelection(restoredRegions);
+    } else if (ownerBodyIdx >= 0) {
       setSelection(sel => (sel.bodies.length > 0 ? sel : { faces: [], edges: [], bodies: [ownerBodyIdx] }));
     }
     setEditNode(index);

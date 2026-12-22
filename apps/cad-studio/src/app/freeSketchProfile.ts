@@ -101,7 +101,7 @@ export function freeSketchProfile(doc: StudioDoc, index: number, parameters = do
   const sketch = node as SketchNode;
   const outerCount = (sketch.regions?.length ?? 0) + 1;
   const ringClosed = buildRingClosedFlags(node, rings.length);
-  const result = { rings, outerCount, canPickRegion: outerCount > 1 && !!sketch.sideTags?.regions && !sketch.holes?.length, ringClosed };
+  const result = { rings, outerCount, canPickRegion: outerCount > 1 && !sketch.holes?.length, ringClosed };
   byIndex.set(index, result);
   return result;
 }
