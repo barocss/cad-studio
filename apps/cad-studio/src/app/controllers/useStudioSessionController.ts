@@ -267,7 +267,7 @@ import { editInPlaceActions } from '../editInPlaceActions';
 import { parseEmbedUrl } from '../embedMode';
 import { filletLaunchAvailability, filletType } from '../filletFamily';
 import { readFilletPickedEdgeHighlight } from '../filletPickedEdgeHighlight';
-import { diagnoseFilletBottleneck } from '../filletTangentAndBottleneck';
+import { diagnoseFilletBottleneck, shouldDiagnoseFilletBottleneck } from '../filletTangentAndBottleneck';
 import type { PlacedMeasureSource } from '../measureTargets';
 import { moveRenderAppearance } from '../moveRenderAppearance';
 import { loadRecoveryBlobs } from '@barocss/cad-model/doc';
@@ -3455,6 +3455,7 @@ export function useStudioSessionController() {
   const filletBottleneckHighlight = useMemo(() => {
     if (!active || active.preview !== 'error' || !active.ctx.selection.edges.length) return null;
     if (active.fillet?.type !== 'edge' && active.cmd.id !== 'chamfer') return null;
+    if (!shouldDiagnoseFilletBottleneck(active.error)) return null;
     const fieldKey = active.cmd.id === 'chamfer' ? 'distance' : 'radius';
     const requested = Number(active.values[fieldKey]);
     if (!Number.isFinite(requested) || requested <= 0) return null;

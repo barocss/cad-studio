@@ -179,6 +179,23 @@ function estimateSingleEdgeMaxRadiusMm(mesh: BodyResult['mesh'], edgeIndex: numb
 }
 
 /**
+ * Returns true only when a fillet/chamfer error is a real geometric radius/distance failure
+ * (never when a numeric field is transiently empty/invalid mid-typing or when the refusal is a smooth tangent seam).
+ */
+export function shouldDiagnoseFilletBottleneck(
+  error: { readonly title?: string; readonly hint?: string; readonly detail?: string; readonly code?: string } | undefined,
+  hasEmptyOrInvalidInput = false,
+): boolean {
+  if (hasEmptyOrInvalidInput || !error) return false;
+  const title = error.title ?? '';
+  if (/^Enter a value$/i.test(title) || /^Enter a valid /i.test(title)) return false;
+  const combined = `${title} ${error.hint ?? ''} ${error.detail ?? ''}`;
+  if (/is empty\.?$/i.test(error.hint ?? '')) return false;
+  if (/tangent|smooth|매끄럽게|접선/i.test(combined)) return false;
+  return true;
+}
+
+/**
  * Identifies the limiting bottleneck edge(s) among `selectedEdges` when a fillet or chamfer
  * preview/commit fails due to radius/distance overflow (#1192).
  */
@@ -208,7 +225,7 @@ export function diagnoseFilletBottleneck(
   const tightest = scored[0];
   const maxSafeRadiusMm = Math.max(
     MIN_REPORTABLE_RADIUS_MM,
-    round2(Math.min(tightest.bound, requestedRadiusMm * 0.95)),
+    round2(Math.min(tightest.bound * 0.9, requestedRadiusMm * 0.9)),
   );
   const threshold = tightest.bound * 1.15;
   const bottleneckItems = scored.filter(item => item.bound <= threshold);

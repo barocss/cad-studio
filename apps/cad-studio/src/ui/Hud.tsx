@@ -14,7 +14,7 @@ import { FilletEndpointNotice } from './FilletEndpointNotice';
 import { extrudeDraftFeedback } from '../app/extrudeDraftFailure';
 import { draftDependentHoleFeedback } from '../app/draftDependentHoleFeedback';
 import { hasInlineFilletRadiusError } from '../app/filletRadiusNotice';
-import { diagnoseFilletBottleneck } from '../app/filletTangentAndBottleneck';
+import { diagnoseFilletBottleneck, shouldDiagnoseFilletBottleneck } from '../app/filletTangentAndBottleneck';
 import { draftNeutralFeedback } from '../app/draftNeutralFeedback';
 import { filletFaceSelectionFeedback } from '../app/filletFaceSelectionFeedback';
 import { filletInteriorProblems, type FilletInteriorKey } from '../app/filletInteriorInput';
@@ -52,7 +52,7 @@ import { isExpressionText, isFeatureExpressionTriggerKey } from '../app/mathExpr
 import { useStoreValue, type ValueStore } from '../state/valueStore';
 import { heldAnswer, heldPreviewOf, markHudInteraction, pointerHeldOutsideHud, presentedActive } from '../state/heldPreview';
 import type { Field, Values } from '@barocss/cad-model/app';
-import { activeKey, awaitingMirrorPlane, awaitingStudioRevolveAxis, currentIndependentExtrudePreview, extrudeJoinContext, selectedExtrudeJoin, type Active, type HudExpressionDraft } from '../app/commandState';
+import { activeKey, awaitingMirrorPlane, awaitingStudioRevolveAxis, currentIndependentExtrudePreview, extrudeJoinContext, missingCommandField, selectedExtrudeJoin, type Active, type HudExpressionDraft } from '../app/commandState';
 import { commandNumberRule, featureNumberBounds, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
 import { compactHudSteps, isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../app/commandZeroNeutral';
 import { Button } from '@/components/ui/button';
@@ -661,6 +661,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         !editingExpr
         && (field.kind === 'mm' || field.kind === 'deg')
         && ['radius', 'r', 'distance', 't', 'wallThickness', 'spacing', 'angle', 'deg', 'offset', 'h'].includes(field.key)
+        && value !== ''
         && Number.isFinite(Number(value));
       if (showQuickSlider) {
         const curNum = Number(value);
@@ -921,6 +922,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {(() => {
         const isEdgeRound = active.fillet?.type === 'edge' || active.cmd.id === 'chamfer';
         if (!isEdgeRound || preview !== 'error' || !active.ctx.selection.edges.length) return null;
+        if (!shouldDiagnoseFilletBottleneck(view.error, Boolean(missingCommandField(fields, active.values)))) return null;
         const fieldKey = active.cmd.id === 'chamfer' ? 'distance' : 'radius';
         const requested = Number(active.values[fieldKey]);
         if (!Number.isFinite(requested) || requested <= 0) return null;

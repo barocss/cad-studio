@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { SilentLazyBoundary, lazyNamed } from './resilientLazy';
-import type { DrivenDimensionSpec, StudioDoc } from '@barocss/cad-model/doc';
+import { bodyKeyFor, type DrivenDimensionSpec, type StudioDoc } from '@barocss/cad-model/doc';
 import { setDrivenDimension } from '@barocss/cad-model/engine';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { ProjectStore } from '../storage/store';
@@ -12,7 +12,7 @@ const PinnedMeasurement = lazyNamed(() => import('../ui/MeasurementInspector'), 
 const MeshCircleInspector = lazyNamed(() => import('../ui/MeshCircleInspector'), 'MeshCircleInspector');
 const PinnedMassControls = lazyNamed(() => import('../ui/PinnedMassControls'), 'PinnedMassControls');
 import type { MeasurePickFilter } from '../ui/measurePickHint';
-import type { MeasureTarget } from './measureTargets';
+import { advanceMeasureTargetsBodyKey, type MeasureTarget } from './measureTargets';
 import { buildMeasurementAttachment, type MeasurementChatAttachment } from '../chat/viewportHandoff';
 import { useMeshCircleMeasurement, type MeshCircleHit, type MeshCircleMode } from './useMeshCircleMeasurement';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
@@ -192,12 +192,25 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
         );
         const committed = onApplyDrivingDistance(nextDoc, targetMm, bodyDriveTarget.targetBodyLabel);
         if (committed && measure && measure.length === 2 && measure[0] && measure[1] && live.result) {
+          const movedNodeIndex = nextDoc.nodes.length - 1;
+          const nextMovedKey = movedNodeIndex >= doc.nodes.length && bodyDriveTarget.targetBodyRef
+            ? bodyKeyFor(nextDoc.nodes, movedNodeIndex, bodyDriveTarget.targetBodyRef.side)
+            : undefined;
+          const nextTargets = bodyDriveTarget.bodyBKey && nextMovedKey
+            ? advanceMeasureTargetsBodyKey(measure, bodyDriveTarget.bodyBKey, nextMovedKey)
+            : measure;
+          if (nextTargets !== measure && nextMovedKey && bodyDriveTarget.bodyBKey && nextMovedKey !== bodyDriveTarget.bodyBKey) {
+            setMeasure(prev => (prev ? advanceMeasureTargetsBodyKey(prev, bodyDriveTarget.bodyBKey!, nextMovedKey) : prev));
+          }
+          const pinnedTargets: readonly [MeasureTarget, MeasureTarget] = [nextTargets[0] ?? measure[0], nextTargets[1] ?? measure[1]];
           setPinnedDims(prev =>
             addPinnedMeasureDimension(prev, {
-              targets: [measure[0], measure[1]],
+              targets: pinnedTargets,
               measured: live.result!,
               approximate: live.approximateDistance,
-              driveTargetBodyRef: bodyDriveTarget.targetBodyRef,
+              driveTargetBodyRef: nextMovedKey
+                ? { node: movedNodeIndex, side: bodyDriveTarget.targetBodyRef!.side }
+                : bodyDriveTarget.targetBodyRef,
               driveTargetBodyLabel: bodyDriveTarget.targetBodyLabel,
               canDriveDistance: Boolean(bodyDriveTarget.targetBodyRef && !bodyDriveTarget.sameBody),
               fallbackNormal: bodyDriveTarget.fallbackNormal,

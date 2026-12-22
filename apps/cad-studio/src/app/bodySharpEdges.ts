@@ -16,6 +16,63 @@ const PLANAR_TANGENT_COS_THRESHOLD = 0.996; // ~5.1 deg
 const MIN_SAFE_RADIUS_MM = 0.5;
 const MICRO_PART_MIN_RADIUS_MM = 0.2;
 
+function unit3(x: number, y: number, z: number): readonly [number, number, number] | null {
+  const len = Math.hypot(x, y, z);
+  if (!Number.isFinite(len) || len <= 1e-9) return null;
+  return [x / len, y / len, z / len];
+}
+
+function analyticFaceNormalAt(
+  face: BodyResult['mesh']['faces'][number],
+  point: readonly [number, number, number],
+): readonly [number, number, number] | null {
+  if (face.exact?.kind === 'plane') {
+    return unit3(face.exact.n[0], face.exact.n[1], face.exact.n[2]);
+  }
+  if (face.exact?.kind === 'cylinder') {
+    const { c, a, out = 1 } = face.exact;
+    const dx = point[0] - c[0];
+    const dy = point[1] - c[1];
+    const dz = point[2] - c[2];
+    const proj = dx * a[0] + dy * a[1] + dz * a[2];
+    const rx = (dx - proj * a[0]) * out;
+    const ry = (dy - proj * a[1]) * out;
+    const rz = (dz - proj * a[2]) * out;
+    return unit3(rx, ry, rz);
+  }
+  if (face.kind === 'plane' && face.normal) {
+    return unit3(face.normal[0], face.normal[1], face.normal[2]);
+  }
+  return null;
+}
+
+function meshFaceNormalNearPoint(
+  mesh: BodyResult['mesh'],
+  faceIndex: number,
+  point: readonly [number, number, number],
+  tol: number,
+): readonly [number, number, number] | null {
+  const { positions, normals, faceOfVertex } = mesh;
+  if (!positions?.length || !normals?.length || !faceOfVertex?.length) return null;
+  const vertexCount = Math.min(faceOfVertex.length, Math.floor(positions.length / 3), Math.floor(normals.length / 3));
+  let sx = 0, sy = 0, sz = 0, hits = 0;
+  const tolSq = tol * tol;
+  for (let v = 0; v < vertexCount; v++) {
+    if (faceOfVertex[v] !== faceIndex) continue;
+    const o = v * 3;
+    const dx = positions[o] - point[0];
+    const dy = positions[o + 1] - point[1];
+    const dz = positions[o + 2] - point[2];
+    if (dx * dx + dy * dy + dz * dz > tolSq) continue;
+    sx += normals[o];
+    sy += normals[o + 1];
+    sz += normals[o + 2];
+    hits++;
+  }
+  if (hits === 0) return null;
+  return unit3(sx, sy, sz);
+}
+
 function round2(v: number): number {
   return Math.round(v * 100) / 100;
 }
@@ -27,7 +84,8 @@ function isFilletableSolidBody(body: BodyResult | undefined): body is BodyResult
 /**
  * Returns true when `body.mesh.edges[edgeIndex]` is a sharp/filletable B-Rep edge
  * (excluding cylindrical/revolved seam edges where `faces[0] === faces[1]`, nameless display edges,
- * and smooth coplanar edges whose planar face normals differ by < ~5°).
+ * and smooth G1-tangent seam edges — including fillet-to-plane/cylinder seams — whose face normals
+ * at the edge midpoint differ by < ~5°).
  */
 export function isSharpFilletableEdge(body: BodyResult, edgeIndex: number): boolean {
   const edge = body.mesh.edges[edgeIndex];
@@ -38,11 +96,17 @@ export function isSharpFilletableEdge(body: BodyResult, edgeIndex: number): bool
   const f0 = body.mesh.faces[f0Idx];
   const f1 = body.mesh.faces[f1Idx];
   if (!f0 || !f1) return false;
-  if (f0.kind === 'plane' && f1.kind === 'plane' && f0.normal && f1.normal) {
-    const dot =
-      f0.normal[0] * f1.normal[0]
-      + f0.normal[1] * f1.normal[1]
-      + f0.normal[2] * f1.normal[2];
+  const mid: readonly [number, number, number] = [
+    (edge.a[0] + edge.b[0]) * 0.5,
+    (edge.a[1] + edge.b[1]) * 0.5,
+    (edge.a[2] + edge.b[2]) * 0.5,
+  ];
+  const edgeSpan = Math.hypot(edge.b[0] - edge.a[0], edge.b[1] - edge.a[1], edge.b[2] - edge.a[2]);
+  const meshTol = Math.max(0.25, edgeSpan * 0.15);
+  const n0 = analyticFaceNormalAt(f0, mid) ?? meshFaceNormalNearPoint(body.mesh, f0Idx, mid, meshTol);
+  const n1 = analyticFaceNormalAt(f1, mid) ?? meshFaceNormalNearPoint(body.mesh, f1Idx, mid, meshTol);
+  if (n0 && n1) {
+    const dot = n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2];
     if (dot > PLANAR_TANGENT_COS_THRESHOLD) return false;
   }
   return true;

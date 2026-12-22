@@ -1,6 +1,6 @@
 import { bodyName, lookOf } from '@barocss/cad-model/app';
 import type { MeasurePick } from '@barocss/cad-model/app';
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
+import { bodyKeyFor, type BodyRef, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { DisplayMesh } from '@barocss/cad-model/engine';
 import { bindMeasureFacePick } from './pinnedFaceMeasure';
@@ -21,6 +21,66 @@ export interface PlacedMeasureSource {
   hidden: ReadonlySet<string>;
 }
 
+function parentRefOfNode(node: unknown): BodyRef | undefined {
+  if (!node || typeof node !== 'object') return undefined;
+  const rec = node as { parent?: BodyRef; base?: BodyRef; target?: BodyRef; body?: BodyRef };
+  return rec.parent ?? rec.base ?? rec.target ?? rec.body;
+}
+
+function bodyHasAncestorKey(doc: StudioDoc, body: BodyResult, targetKey: string): boolean {
+  if (body.key === targetKey) return true;
+  if (!body.ref) return false;
+  const visited = new Set<number>();
+  let current: BodyRef | undefined = body.ref;
+  while (current && !visited.has(current.node)) {
+    visited.add(current.node);
+    const key = bodyKeyFor(doc.nodes, current.node, current.side);
+    if (key === targetKey) return true;
+    current = parentRefOfNode(doc.nodes[current.node]);
+  }
+  return false;
+}
+
+/**
+ * Resolves the index of `target.body` in `bodies`, falling back to a unique `doc.nodes` lineage
+ * descendant when a parametric Move / transform node supersedes the original body key (`b3 -> b4`).
+ */
+export function resolveMeasureTargetBodyIndex(
+  target: MeasureTarget,
+  doc: StudioDoc,
+  bodies: readonly BodyResult[],
+): number {
+  const exact = bodies.findIndex(body => body.key === target.body);
+  if (exact >= 0) {
+    return bodies.some((body, i) => i !== exact && body.key === target.body) ? -1 : exact;
+  }
+  if (!target.occurrence) {
+    const lineageMatches = bodies.reduce<number[]>((acc, body, i) => {
+      if (bodyHasAncestorKey(doc, body, target.body)) acc.push(i);
+      return acc;
+    }, []);
+    if (lineageMatches.length === 1) return lineageMatches[0];
+  }
+  return -1;
+}
+
+/**
+ * Advances any active measurement target whose `body` key matches `previousBodyKey` to `nextBodyKey`
+ * after a parametric driving-distance Move commits a new lineage body.
+ */
+export function advanceMeasureTargetsBodyKey(
+  targets: readonly MeasureTarget[],
+  previousBodyKey: string,
+  nextBodyKey: string,
+): MeasureTarget[] {
+  if (!previousBodyKey || !nextBodyKey || previousBodyKey === nextBodyKey) return [...targets];
+  return targets.map(target => (
+    !target.occurrence && target.body === previousBodyKey
+      ? { ...target, body: nextBodyKey }
+      : target
+  ));
+}
+
 export function capturePlacedMeasureFace(pick: { body: number; face: number }, doc: StudioDoc, source: PlacedMeasureSource | undefined): MeasureTarget | null {
   const body = source?.bodies[pick.body];
   return source && body && !source.hidden.has(body.key) ? captureMeasureTarget(pick, doc, body, false, source.inst) : null;
@@ -37,8 +97,8 @@ export function captureMeasureTarget(pick: MeasurePick, doc: StudioDoc, body: Bo
 }
 
 export function readMeasureTarget(target: MeasureTarget, doc: StudioDoc, bodies: readonly BodyResult[]): MeasurePick | null {
-  const index = bodies.findIndex(body => body.key === target.body);
-  if (index < 0 || bodies.some((body, i) => i !== index && body.key === target.body)) return null;
+  const index = resolveMeasureTargetBodyIndex(target, doc, bodies);
+  if (index < 0) return null;
   const body = bodies[index];
   if (!target.occurrence && lookOf(doc, body).hidden) return null;
   if (body.mesh === target.mesh) return index === target.pick.body ? target.pick : { ...target.pick, body: index };

@@ -282,22 +282,22 @@ export function hitTest(p: XY, g: TransformGizmo | null, handles: readonly Featu
     for (const q of L.planes) if (insidePolygon(p, q.points)) consider({ kind: 'plane', axes: q.axes }, 0, 1);
     for (const a of L.arrows) consider({ kind: 'move', axis: a.axis }, arrowDistance(a), 11);
     if (L.along) consider({ kind: 'move-along' }, arrowDistance(L.along), 11);
-    for (const r of L.arcs) consider({ kind: 'turn', axis: r.axis }, polyDist(p, r.points) + 0.5, 11);
+    for (const r of L.arcs) consider({ kind: 'turn', axis: r.axis }, polyDist(p, r.points) + 0.5, 14);
     for (const r of L.customArcs) {
       const arcDist = polyDist(p, r.points) + 0.5;
       const knobDist = r.knob ? Math.hypot(p[0] - r.knob[0], p[1] - r.knob[1]) - 4 : Infinity;
-      consider({ kind: 'turn-ring', index: r.index }, Math.min(arcDist, knobDist), r.knob ? 12 : 11);
+      consider({ kind: 'turn-ring', index: r.index }, Math.min(arcDist, knobDist), r.knob ? 15 : 14);
     }
-    if (L.localArc) consider({ kind: 'turn-along' }, polyDist(p, L.localArc.points) + 0.5, 11);
+    if (L.localArc) consider({ kind: 'turn-along' }, polyDist(p, L.localArc.points) + 0.5, 14);
     for (const c of L.cubes) consider({ kind: 'scale', axis: c.axis }, Math.max(Math.abs(p[0] - c.at[0]), Math.abs(p[1] - c.at[1])) - (c.axis === null ? 2 : 0), 12);
   }
   handles.forEach((h, index) => {
     const l = handleLayout(h, P);
     if (h.plane) {
-      consider({ kind: 'handle', index }, Math.hypot(p[0] - l.to[0], p[1] - l.to[1]) - 6, 13);
+      consider({ kind: 'handle', index }, Math.hypot(p[0] - l.to[0], p[1] - l.to[1]) - 6, 15);
       return;
     }
-    consider({ kind: 'handle', index }, Math.min(l.points ? polyDist(p, l.points) : segDist(p, l.from, l.to), Math.hypot(p[0] - l.to[0], p[1] - l.to[1]) - 4), 13);
+    consider({ kind: 'handle', index }, Math.min(l.points ? polyDist(p, l.points) : segDist(p, l.from, l.to), Math.hypot(p[0] - l.to[0], p[1] - l.to[1]) - 4), 15);
   });
   return best;
 }

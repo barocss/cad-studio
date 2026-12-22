@@ -1751,7 +1751,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       d.factor = Math.max(step, Math.round(k / step) * step); g.onScale?.(d.factor, done, d.pointerId, hit.axis); return;
     }
     // A turn adds up the sweep step by step, so it can go past half a turn.
-    d.turned = (d.turned ?? 0) + dragTurn(d.last!, [x, y], g.origin, hit.axis, P); d.last = [x, y];
+    d.turned = (d.turned ?? 0) + dragTurn(d.last!, [x, y], d.origin ?? g.origin, hit.axis, P); d.last = [x, y];
     const step = shift ? 1 : g.turnSnap?.(hit.axis) ?? 15;
     d.degrees = snapTo(d.turned, step); g.onTurn?.(hit.axis, d.degrees, done, d.pointerId);
   };

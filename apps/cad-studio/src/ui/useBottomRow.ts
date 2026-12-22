@@ -10,8 +10,26 @@ export const HISTORY_MIN = 280;
 export const HISTORY_LEAST = 160;
 /** The gaps: the view bar's right inset and the space between the two bars. */
 const GAPS = 36;
+/** Hysteresis band (px) when unstacking the history bar so borderline widths with the rollback banner never oscillate. */
+export const BOTTOM_ROW_STACK_HYSTERESIS_PX = 24;
 
 export interface BottomRow { stacked: boolean; cramped: boolean }
+
+/** Pure layout classifier with unstack hysteresis so stacked↔unstacked transitions never oscillate. */
+export function computeBottomRowLayout(
+  prevStacked: boolean,
+  stage: number,
+  strip: number,
+  left: number,
+  cornerWidth: number,
+  natural: number,
+): BottomRow {
+  const available = stage - strip - left - cornerWidth - GAPS;
+  const needed = Math.max(HISTORY_MIN, natural);
+  const stacked = prevStacked ? available < needed + BOTTOM_ROW_STACK_HYSTERESIS_PX : available < needed;
+  const cramped = stage - strip - left - 12 < HISTORY_LEAST;
+  return { stacked, cramped };
+}
 
 /**
  * The bottom row's layout: the view bar's measured size (the corner-right row: Display, the views, Pick all, Snap, units),
@@ -33,8 +51,10 @@ export function useBottomRow(corner: RefObject<HTMLElement | null>, strip = 0, l
       studio?.style.setProperty('--corner-w', cornerWidth + 'px'); studio?.style.setProperty('--corner-h', cornerHeight + 'px');
       // (The stage's width — the centre column's, G12a — not the window's.)
       const stage = (el.offsetParent as HTMLElement | null)?.clientWidth ?? window.innerWidth;
-      const stacked = stage - strip - left - cornerWidth - GAPS < Math.max(HISTORY_MIN, natural), cramped = stage - strip - left - 12 < HISTORY_LEAST;
-      setRow(b => b.stacked === stacked && b.cramped === cramped ? b : { stacked, cramped });
+      setRow(b => {
+        const next = computeBottomRowLayout(b.stacked, stage, strip, left, cornerWidth, natural);
+        return b.stacked === next.stacked && b.cramped === next.cramped ? b : next;
+      });
     };
     const observer = new ResizeObserver(update);
     observer.observe(el); if (el.offsetParent) observer.observe(el.offsetParent); window.addEventListener('resize', update); update();

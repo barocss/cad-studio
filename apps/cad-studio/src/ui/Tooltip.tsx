@@ -169,8 +169,13 @@ export function TooltipLayer() {
     const hide = () => { detach(); current = null; window.clearTimeout(timer); setTip(null); };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !current) return;
-      // Remove the hover layer before Radix routes Escape to the active menu or dialog.
-      flushSync(hide);
+      // Remove the hover layer before Radix routes Escape to the active menu or dialog,
+      // falling back safely if invoked during an active React render/commit lifecycle.
+      try {
+        flushSync(hide);
+      } catch {
+        hide();
+      }
     };
     const focusOut = (event: FocusEvent) => { if (event.target === described) hide(); };
     document.addEventListener('focusin', focusIn);
