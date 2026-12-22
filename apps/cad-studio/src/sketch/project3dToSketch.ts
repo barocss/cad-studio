@@ -1,3 +1,4 @@
+import type { SketchProjectedRef } from '@barocss/cad-model/doc';
 import type { BodyResult, DisplayEdge, DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 import {
   convertEntitiesIntoSketch,
@@ -10,6 +11,7 @@ import {
   type SketchPlane,
   type SketchShape,
 } from '@barocss/cad-model/sketch';
+import { buildSketchProjectedRef, mergeProjectedRefs } from './associativeProjection';
 
 export type Project3DMode = 'edges' | 'face-loop' | 'intersect';
 
@@ -24,6 +26,7 @@ export interface Project3DExecutionResult {
   readonly shapes: SketchShape[];
   readonly addedIndices: readonly number[];
   readonly projectedShapes: readonly SketchShape[];
+  readonly projectedRefs: readonly SketchProjectedRef[];
   readonly reason?: string;
 }
 
@@ -344,6 +347,53 @@ export function intersectBodiesWithSketchPlane(
   return shapes;
 }
 
+function collectIntersectProjectedRefs(
+  bodies: readonly BodyResult[],
+  plane: SketchPlane,
+  slicedShapes: readonly SketchShape[],
+  hiddenBodies?: ReadonlySet<number>,
+): SketchProjectedRef[] {
+  if (slicedShapes.length === 0) return [];
+  const [ox, oy, oz] = plane.origin;
+  const [nx, ny, nz] = plane.normal;
+  const refs: SketchProjectedRef[] = [];
+  const repShape = slicedShapes[0];
+
+  bodies.forEach((body, bi) => {
+    if (hiddenBodies?.has(bi) || !body.ref) return;
+    const P = body.mesh.positions;
+    const I = body.mesh.indices;
+    const F = body.mesh.faceOfVertex;
+    const hitFaces = new Set<number>();
+    for (let t = 0; t + 2 < I.length; t += 3) {
+      const v0 = I[t], v1 = I[t + 1], v2 = I[t + 2];
+      const i0 = v0 * 3, i1 = v1 * 3, i2 = v2 * 3;
+      const d0 = (P[i0] - ox) * nx + (P[i0 + 1] - oy) * ny + (P[i0 + 2] - oz) * nz;
+      const d1 = (P[i1] - ox) * nx + (P[i1 + 1] - oy) * ny + (P[i1 + 2] - oz) * nz;
+      const d2 = (P[i2] - ox) * nx + (P[i2 + 1] - oy) * ny + (P[i2 + 2] - oz) * nz;
+      if ((d0 > 1e-6 && d1 > 1e-6 && d2 > 1e-6) || (d0 < -1e-6 && d1 < -1e-6 && d2 < -1e-6)) continue;
+      if (F[v0] === F[v1] && F[v1] === F[v2] && F[v0] >= 0) {
+        hitFaces.add(F[v0]);
+      }
+    }
+    for (const faceIdx of hitFaces) {
+      const face = body.mesh.faces[faceIdx];
+      const entityName = face?.name ?? face?.nativePlaneName;
+      if (!entityName) continue;
+      refs.push(
+        buildSketchProjectedRef({
+          mode: 'intersect',
+          sourceBody: body.ref,
+          entityName,
+          entityKind: 'face',
+          shape: repShape,
+        }),
+      );
+    }
+  });
+  return [...mergeProjectedRefs(undefined, refs)];
+}
+
 /**
  * Picks the closest projected 3D edge or 3D face boundary loop on `plane` near 2D cursor `pt`
  * so users can hover & click 3D model edges/faces directly while in 2D Sketch `Project / Intersect` mode!
@@ -355,11 +405,12 @@ export function pick3DEntityOnSketchPlane(
   tolMm: number,
   mode: 'edges' | 'face-loop',
   options?: { readonly hiddenBodies?: ReadonlySet<number>; readonly construction?: boolean },
-): { readonly shapes: SketchShape[]; readonly label: string } | null {
+): { readonly shapes: SketchShape[]; readonly label: string; readonly projectedRefs: readonly SketchProjectedRef[] } | null {
   if (mode === 'edges') {
     let bestDist = tolMm;
     let bestShape: SketchShape | null = null;
     let bestLabel = '';
+    let bestRef: SketchProjectedRef | null = null;
     bodies.forEach((body, bi) => {
       if (options?.hiddenBodies?.has(bi)) return;
       body.mesh.edges.forEach((edge, ei) => {
@@ -380,15 +431,25 @@ export function pick3DEntityOnSketchPlane(
           bestDist = d;
           bestShape = projected;
           bestLabel = `Edge #${ei + 1}`;
+          const entityName = edge.names?.[0];
+          bestRef = body.ref && entityName
+            ? buildSketchProjectedRef({
+                mode: 'project',
+                sourceBody: body.ref,
+                entityName,
+                entityKind: 'edge',
+                shape: projected,
+              })
+            : null;
         }
       });
     });
-    return bestShape ? { shapes: [bestShape], label: bestLabel } : null;
+    return bestShape ? { shapes: [bestShape], label: bestLabel, projectedRefs: bestRef ? [bestRef] : [] } : null;
   }
 
   // Face-loop picking: find face whose projected outer loop contains `pt` (smallest area wins for inner bosses/pockets) or nearest boundary within tolMm
-  let bestContaining: { shapes: SketchShape[]; area: number; label: string } | null = null;
-  let bestBoundary: { shapes: SketchShape[]; dist: number; label: string } | null = null;
+  let bestContaining: { shapes: SketchShape[]; area: number; label: string; ref: SketchProjectedRef | null } | null = null;
+  let bestBoundary: { shapes: SketchShape[]; dist: number; label: string; ref: SketchProjectedRef | null } | null = null;
 
   bodies.forEach((body, bi) => {
     if (options?.hiddenBodies?.has(bi)) return;
@@ -399,6 +460,16 @@ export function pick3DEntityOnSketchPlane(
       const res = project3DFaceToSketch(loop3d, plane, { construction: options?.construction });
       if (res.shapes.length === 0) return;
       const outer = res.shapes[0];
+      const faceEntityName = face.name || face.nativePlaneName;
+      const faceRef = body.ref && faceEntityName
+        ? buildSketchProjectedRef({
+            mode: 'project',
+            sourceBody: body.ref,
+            entityName: faceEntityName,
+            entityKind: 'face',
+            shape: outer,
+          })
+        : null;
       if (outer.kind === 'polygon' && outer.points.length >= 3) {
         if (pointInPolygon2D(pt, outer.points)) {
           let area = 0;
@@ -408,13 +479,13 @@ export function pick3DEntityOnSketchPlane(
           }
           area = Math.abs(area) * 0.5;
           if (area > 1e-3 && (!bestContaining || area < bestContaining.area)) {
-            bestContaining = { shapes: res.shapes, area, label: face.name || `Face #${faceIdx + 1}` };
+            bestContaining = { shapes: res.shapes, area, label: face.name || `Face #${faceIdx + 1}`, ref: faceRef };
           }
         }
         for (let i = 0; i < outer.points.length; i++) {
           const d = pointToSegmentDist2D(pt, outer.points[i], outer.points[(i + 1) % outer.points.length]);
           if (d < tolMm && (!bestBoundary || d < bestBoundary.dist)) {
-            bestBoundary = { shapes: res.shapes, dist: d, label: face.name || `Face #${faceIdx + 1}` };
+            bestBoundary = { shapes: res.shapes, dist: d, label: face.name || `Face #${faceIdx + 1}`, ref: faceRef };
           }
         }
       } else if (outer.kind === 'circle') {
@@ -422,15 +493,21 @@ export function pick3DEntityOnSketchPlane(
         if (distCenter <= outer.r) {
           const area = Math.PI * outer.r * outer.r;
           if (!bestContaining || area < bestContaining.area) {
-            bestContaining = { shapes: res.shapes, area, label: face.name || `Face #${faceIdx + 1}` };
+            bestContaining = { shapes: res.shapes, area, label: face.name || `Face #${faceIdx + 1}`, ref: faceRef };
           }
         }
       }
     });
   });
 
-  if (bestContaining) return { shapes: (bestContaining as { shapes: SketchShape[]; label: string }).shapes, label: (bestContaining as { shapes: SketchShape[]; label: string }).label };
-  if (bestBoundary) return { shapes: (bestBoundary as { shapes: SketchShape[]; label: string }).shapes, label: (bestBoundary as { shapes: SketchShape[]; label: string }).label };
+  if (bestContaining) {
+    const hit = bestContaining as { shapes: SketchShape[]; label: string; ref: SketchProjectedRef | null };
+    return { shapes: hit.shapes, label: hit.label, projectedRefs: hit.ref ? [hit.ref] : [] };
+  }
+  if (bestBoundary) {
+    const hit = bestBoundary as { shapes: SketchShape[]; label: string; ref: SketchProjectedRef | null };
+    return { shapes: hit.shapes, label: hit.label, projectedRefs: hit.ref ? [hit.ref] : [] };
+  }
   return null;
 }
 
@@ -447,17 +524,21 @@ export function executeProject3DToSketch(input: {
   readonly hiddenBodies?: ReadonlySet<number>;
   readonly selection3D?: Selected3DRefs;
   readonly pickedShapes?: readonly SketchShape[];
+  readonly pickedProjectedRefs?: readonly SketchProjectedRef[];
 }): Project3DExecutionResult {
-  const { existingShapes, bodies, plane, mode, construction = false, hiddenBodies, selection3D, pickedShapes } = input;
+  const { existingShapes, bodies, plane, mode, construction = false, hiddenBodies, selection3D, pickedShapes, pickedProjectedRefs } = input;
   if (bodies.length === 0) {
-    return { ok: false, shapes: [...existingShapes], addedIndices: [], projectedShapes: [], reason: 'no-bodies' };
+    return { ok: false, shapes: [...existingShapes], addedIndices: [], projectedShapes: [], projectedRefs: [], reason: 'no-bodies' };
   }
 
   let projected: SketchShape[] = [];
+  let projectedRefs: SketchProjectedRef[] = [];
   if (pickedShapes && pickedShapes.length > 0) {
     projected = [...pickedShapes];
+    if (pickedProjectedRefs?.length) projectedRefs = [...pickedProjectedRefs];
   } else if (mode === 'intersect') {
     projected = intersectBodiesWithSketchPlane(bodies, plane, { hiddenBodies, construction });
+    projectedRefs = collectIntersectProjectedRefs(bodies, plane, projected, hiddenBodies);
   } else if (mode === 'edges') {
     const selEdges = selection3D?.edges ?? [];
     if (selEdges.length > 0) {
@@ -467,7 +548,13 @@ export function executeProject3DToSketch(input: {
         const edge = body?.mesh.edges[ref.edge];
         if (!body || !edge) continue;
         const sh = project3DEdgeToSketch(extractEdgePolyline3D(body.mesh, ref.edge, edge), plane, { construction });
-        if (sh) projected.push(sh);
+        if (sh) {
+          projected.push(sh);
+          const entityName = edge.names?.[0];
+          if (body.ref && entityName) {
+            projectedRefs.push(buildSketchProjectedRef({ mode: 'project', sourceBody: body.ref, entityName, entityKind: 'edge', shape: sh }));
+          }
+        }
       }
     } else {
       // Project all sharp/boundary edges of selected 3D bodies (or all visible bodies if none selected)
@@ -477,7 +564,13 @@ export function executeProject3DToSketch(input: {
         if (targetBodies && !targetBodies.has(bi)) return;
         body.mesh.edges.forEach((edge, ei) => {
           const sh = project3DEdgeToSketch(extractEdgePolyline3D(body.mesh, ei, edge), plane, { construction });
-          if (sh) projected.push(sh);
+          if (sh) {
+            projected.push(sh);
+            const entityName = edge.names?.[0];
+            if (body.ref && entityName) {
+              projectedRefs.push(buildSketchProjectedRef({ mode: 'project', sourceBody: body.ref, entityName, entityKind: 'edge', shape: sh }));
+            }
+          }
         });
       });
     }
@@ -492,6 +585,11 @@ export function executeProject3DToSketch(input: {
         if (!loop3d) continue;
         const res = project3DFaceToSketch(loop3d, plane, { construction });
         projected.push(...res.shapes);
+        const faceMeta = body.mesh.faces[ref.face];
+        const entityName = faceMeta?.name || faceMeta?.nativePlaneName;
+        if (body.ref && entityName && res.shapes[0]) {
+          projectedRefs.push(buildSketchProjectedRef({ mode: 'project', sourceBody: body.ref, entityName, entityKind: 'face', shape: res.shapes[0] }));
+        }
       }
     } else {
       // Project faces parallel to `sketch.plane` (`|dot(face.normal, plane.normal)| >= 0.98`) so 1-click Apply works intuitively!
@@ -506,13 +604,17 @@ export function executeProject3DToSketch(input: {
           if (!loop3d) return;
           const res = project3DFaceToSketch(loop3d, plane, { construction });
           projected.push(...res.shapes);
+          const entityName = face.name || face.nativePlaneName;
+          if (body.ref && entityName && res.shapes[0]) {
+            projectedRefs.push(buildSketchProjectedRef({ mode: 'project', sourceBody: body.ref, entityName, entityKind: 'face', shape: res.shapes[0] }));
+          }
         });
       });
     }
   }
 
   if (projected.length === 0) {
-    return { ok: false, shapes: [...existingShapes], addedIndices: [], projectedShapes: [], reason: 'no-projection' };
+    return { ok: false, shapes: [...existingShapes], addedIndices: [], projectedShapes: [], projectedRefs: [], reason: 'no-projection' };
   }
 
   const startIdx = existingShapes.length;
@@ -524,5 +626,6 @@ export function executeProject3DToSketch(input: {
     shapes: merged,
     addedIndices,
     projectedShapes: projected,
+    projectedRefs: [...mergeProjectedRefs(undefined, projectedRefs)],
   };
 }

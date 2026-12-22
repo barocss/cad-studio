@@ -81,6 +81,7 @@ import type { DirectGeometry } from '@barocss/cad-model/engine';
 import type { ViewportHandle, SketchState } from '../viewport/Viewport';
 import type { EngineClient } from '../engine/client';
 import type { DragTrimOwner, DragTrimPlan } from '../viewport/dragTrimStroke';
+import { getSketchProjectedRefs, reconcileProjectedRefsForSketchNode, withSketchProjectedRefs } from './associativeProjection';
 import { preserveConstruction } from './preserveConstruction';
 import { guardSketchOffsetCommit } from './sketchOffsetSafetyGuard';
 import { normalizeArcsForPersistence, type PersistedArcPrimitive } from './arcPersistenceSanitizer';
@@ -666,7 +667,9 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       ? { kind: 'face' as const, offset: 0, face: { plane, base: node.on, outline: reopenedOutline } }
       : undefined);
     const anchor = constructionAnchor ?? faceAnchor;
-    const draft = switchToPickingTool({ plane, tool: 'select', shape, done, base: floor?.face.base ?? (node.association ? node.on ?? node.association.source : null), ...(anchor ? { anchor } : {}), editNode: index, ...(reopened.band ? { band: reopened.band } : {}), ...(reopened.offsets ? { offsets: reopened.offsets } : {}), ...(reopened.offsetSeq !== undefined ? { offsetSeq: reopened.offsetSeq } : {}), ...(shape?.ids?.length ? { mainIds: shape.ids } : {}), ...(node.association ? { association: node.association } : {}), ...(positional ? { positional } : {}) }, 'select');
+    const baseDraft = switchToPickingTool({ plane, tool: 'select', shape, done, base: floor?.face.base ?? (node.association ? node.on ?? node.association.source : null), ...(anchor ? { anchor } : {}), editNode: index, ...(reopened.band ? { band: reopened.band } : {}), ...(reopened.offsets ? { offsets: reopened.offsets } : {}), ...(reopened.offsetSeq !== undefined ? { offsetSeq: reopened.offsetSeq } : {}), ...(shape?.ids?.length ? { mainIds: shape.ids } : {}), ...(node.association ? { association: node.association } : {}), ...(positional ? { positional } : {}) }, 'select');
+    const reopenedRefs = node.projectedRefs ?? stored.projectedRefs;
+    const draft = reopenedRefs?.length ? withSketchProjectedRefs(baseDraft, [...reopenedRefs]) : baseDraft;
     reopenedDraft.current = { doc: sourceDoc, source: stored, draft, recoveredLengths: new WeakSet() };
     setSketch(draft);
     const shouldEnterPathEdit = opts?.enterPathEdit ?? isSweepPathSketch(sourceDoc, index);
@@ -736,7 +739,8 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       && sketch.shape === opened.draft.shape && sketch.done === opened.draft.done
       && sketch.plane === opened.draft.plane && sketch.base === opened.draft.base
       && sketch.band === opened.draft.band && sketch.association === opened.draft.association
-      && sketch.associationDetached === opened.draft.associationDetached) {
+      && sketch.associationDetached === opened.draft.associationDetached
+      && getSketchProjectedRefs(sketch) === getSketchProjectedRefs(opened.draft)) {
       setSketch(null);
       if (sketch.editNode !== undefined) {
         const sel: Selection = { ...emptySel, sketches: [sketch.editNode] };
@@ -908,10 +912,12 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
         }
       }
     }
+    const reconciledProjectedRefs = reconcileProjectedRefsForSketchNode(getSketchProjectedRefs(sketch), baseProfileNode);
     const node = {
       ...(refs.length ? { ...baseProfileNode, construction: refs } : baseProfileNode),
       ...(sketch.offsets?.length ? { offsets: sketch.offsets } : {}),
       ...(sketch.offsetSeq !== undefined ? { offsetSeq: sketch.offsetSeq } : {}),
+      ...(reconciledProjectedRefs?.length ? { projectedRefs: reconciledProjectedRefs } : {}),
     } as SketchNode;
     const face = sketch.anchor;
     const pocketFloor = !sketch.association && node.profile === 'rectangle' && !node.regions?.length && !node.holes?.length

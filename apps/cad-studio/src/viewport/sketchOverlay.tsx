@@ -28,6 +28,7 @@ import type { DragTrimPreview } from './dragTrimStroke';
 import type { CircleChordDraft } from '../sketch/useCircleFromChord';
 import type { SketchAlignmentResult } from '../sketch/sketchAlignmentGuides';
 import { getSketchShapes } from '../sketch/sketch2dTransform';
+import { getSketchProjectedRefs, inspectActiveSketchProjections } from '../sketch/associativeProjection';
 import { AlignmentGuideMarks } from './AlignmentGuideMarks';
 import { CircleChordMarks } from './CircleChordMarks';
 import type { PathGapDraft } from '../sketch/usePathGap';
@@ -276,6 +277,23 @@ export function drawSketchOverlay({
   const doneOverlayShapes = crossAnchorShape && crossAnchorShape !== shape
     ? canonicalShapes.filter(sh => sh !== crossAnchorShape)
     : (sk.done ?? []);
+  const sketchProjectedRefs = getSketchProjectedRefs(sk);
+  const hasAssociativeProjection = sketchProjectedRefs.length > 0;
+  const hasBrokenProjection = hasAssociativeProjection && (
+    sketchProjectedRefs.some(r => r.broken)
+    || (doc && 'nodes' in doc ? inspectActiveSketchProjections(doc as StudioDoc, sk).some(st => st.status === 'broken') : false)
+  );
+  const projectedCurveStyle = hasAssociativeProjection
+    ? (hasBrokenProjection
+        ? { stroke: '#f59e0b', strokeDasharray: '5 3' }
+        : { stroke: '#a855f7' })
+    : undefined;
+  const projectedCurveAttrs = hasAssociativeProjection
+    ? {
+        'data-sketch-projected-curve': 'true' as const,
+        ...(hasBrokenProjection ? { 'data-sketch-projected-broken': 'true' as const } : {}),
+      }
+    : {};
   const doneChip = (x: number, y: number, text: string, dimKey: string, key: string, shapeIdx: number, segPx: number, dataAttr = 'data-done-dim') => {
     const box = labelBox(x, y);
     if (!labelCuller.tryPlace(box, segPx, false)) return null;
@@ -324,7 +342,7 @@ export function drawSketchOverlay({
     }
     if (d.kind === 'text') { items.push(...renderTextShape('done' + i, d, cls, false)); return; }
     if (d.kind === 'polygon' && !d.closed) {
-      items.push(<polyline key={'done' + i} points={sampleOutline(d.points, d.bulges, false, d.beziers).map(q => { const p = P(q[0], q[1]); return p[0] + ',' + p[1]; }).join(' ')} className={cls + ' open'} />);
+      items.push(<polyline key={'done' + i} points={sampleOutline(d.points, d.bulges, false, d.beziers).map(q => { const p = P(q[0], q[1]); return p[0] + ',' + p[1]; }).join(' ')} className={cls + ' open'} {...projectedCurveAttrs} style={projectedCurveStyle} />);
       for (const [k, q] of [d.points[0], d.points[d.points.length - 1]].entries()) { const p = P(q[0], q[1]); items.push(<circle key={'de' + i + '.' + k} cx={p[0]} cy={p[1]} r={3} className="sk-end" />); }
       if (!d.construction && d.points.length >= 2 && !isDenseSketchOutline(d.points.length)) {
         const donePts = d.points.map(q => P(q[0], q[1]));
@@ -358,7 +376,7 @@ export function drawSketchOverlay({
       }
       return;
     }
-    items.push(<polygon key={'done' + i} points={shapeOutline(d, parameters).map(q => { const p = P(q[0], q[1]); return p[0] + ',' + p[1]; }).join(' ')} className={cls} />);
+    items.push(<polygon key={'done' + i} points={shapeOutline(d, parameters).map(q => { const p = P(q[0], q[1]); return p[0] + ',' + p[1]; }).join(' ')} className={cls} {...projectedCurveAttrs} style={projectedCurveStyle} />);
     if (d.construction) return;
     if (d.kind === 'rectangle') {
       const [x0, x1] = [Math.min(d.a[0], d.b[0]), Math.max(d.a[0], d.b[0])];
@@ -538,7 +556,7 @@ export function drawSketchOverlay({
   if (s?.kind === 'rectangle') {
     const [x0, x1] = [Math.min(s.a[0], s.b[0]), Math.max(s.a[0], s.b[0])], [y0, y1] = [Math.min(s.a[1], s.b[1]), Math.max(s.a[1], s.b[1])];
     const pts = [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)];
-    items.push(<polygon key="r" points={pts.map(p => p[0] + ',' + p[1]).join(' ')} className={'sk-shape' + (s.construction ? ' construction' : '')} data-sketch-stability={s.construction ? undefined : stabilityTone} style={s.construction ? undefined : stabilityStyle} />);
+    items.push(<polygon key="r" points={pts.map(p => p[0] + ',' + p[1]).join(' ')} className={'sk-shape' + (s.construction ? ' construction' : '')} data-sketch-stability={s.construction ? undefined : stabilityTone} {...projectedCurveAttrs} style={projectedCurveStyle ?? (s.construction ? undefined : stabilityStyle)} />);
     if (!directSelectMode) {
       pts.forEach((p, i) => items.push(<circle key={'rp' + i} cx={p[0]} cy={p[1]} r={3} className="sk-point" />));
       if (x1 > x0 && y1 > y0) { glyph([x0, y0], [x1, y0], 'b'); glyph([x1, y0], [x1, y1], 'r'); }
@@ -589,7 +607,7 @@ export function drawSketchOverlay({
     }
   } else if (s?.kind === 'circle') {
     const points = projectSketchCircle(s, P).map(point => point.join(',')).join(' ');
-    items.push(<polygon key="c" points={points} className={'sk-shape' + (s.construction ? ' construction' : '')} />);
+    items.push(<polygon key="c" points={points} className={'sk-shape' + (s.construction ? ' construction' : '')} {...projectedCurveAttrs} style={projectedCurveStyle} />);
     if (sk.tool === 'dimension' && draft.hover?.kind === 'active-circle' && draft.hover.outline === s) {
       items.push(<polygon key="active-circle-hover" points={points} className="sk-pick-edge hover" />);
     }
@@ -693,9 +711,9 @@ export function drawSketchOverlay({
     const drawCursorRubberband = !s.closed && !s.pending && (sk.tool === 'polygon' || sk.tool === 'arc' || sk.tool === 'carc');
     const line = drawCursorRubberband && cur ? [...ring, P(cur[0], cur[1])] : ring;
     const shapeClass = 'sk-shape' + (s.construction ? ' construction' : '') + (cornerPreview?.shape ? ' sk-corner-source' : '');
-    const polyStyle = s.construction ? undefined : stabilityStyle;
-    items.push(s.closed ? <polygon key="pg" points={line.map(p => p[0] + ',' + p[1]).join(' ')} className={shapeClass} data-sketch-stability={s.construction ? undefined : stabilityTone} style={polyStyle} />
-      : <polyline key="pl" points={line.map(p => p[0] + ',' + p[1]).join(' ')} className={shapeClass + ' open'} data-sketch-stability={s.construction ? undefined : stabilityTone} style={polyStyle} />);
+    const polyStyle = projectedCurveStyle ?? (s.construction ? undefined : stabilityStyle);
+    items.push(s.closed ? <polygon key="pg" points={line.map(p => p[0] + ',' + p[1]).join(' ')} className={shapeClass} data-sketch-stability={s.construction ? undefined : stabilityTone} {...projectedCurveAttrs} style={polyStyle} />
+      : <polyline key="pl" points={line.map(p => p[0] + ',' + p[1]).join(' ')} className={shapeClass + ' open'} data-sketch-stability={s.construction ? undefined : stabilityTone} {...projectedCurveAttrs} style={polyStyle} />);
     if (constraintComparison) {
       const comparison = constraintComparison.points.map(([u, v]) => P(u, v));
       items.push(<polygon key="constraint-comparison" className="sk-constraint-comparison" aria-hidden="true"

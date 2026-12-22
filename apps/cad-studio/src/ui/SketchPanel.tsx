@@ -51,10 +51,16 @@ import { computeSketchMobility, SketchMobility } from './SketchMobility';
 import { computeSketchDofReport, sketchEntityZoomBounds, type SketchDofItem } from '../sketch/sketchDofReport';
 import { classifySketchInspectorContext, resolveValidConstraintsForSelection } from '../sketch/sketchToolDockModel';
 import { applyVertexCornerRadius } from '../sketch/vectorNetworkSketch';
+import {
+  breakActiveSketchProjectionLink,
+  getSketchProjectedRefs,
+  inspectActiveSketchProjections,
+} from '../sketch/associativeProjection';
 import type { ConstraintInspectionStore } from '../sketch/constraintInspection';
 import { canActivateDraftOutline, sketchCutInputs } from '../app/sketchControls';
 import { CONTROL, FIELD, NUM } from './panelStyles';
 import { InfoTip } from './InfoTip';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { InspectorSection, InspectorToggleRow, InspectorCallout } from '@/components/ui/inspector';
@@ -153,6 +159,35 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
     }
     return { extraParameters: p, extraExpressions: e };
   }, [sketch.done, s]);
+
+  const projectedRefs = useMemo(() => getSketchProjectedRefs(sketch), [sketch]);
+  const projectedStatuses = useMemo(
+    () => inspectActiveSketchProjections(constraintDocument, sketch),
+    [constraintDocument, sketch],
+  );
+  const projectedLinkRows = useMemo(() => {
+    if (projectedStatuses.length > 0) return projectedStatuses;
+    return projectedRefs.map(ref => ({
+      refId: ref.id,
+      entityName: ref.entityName,
+      entityKind: ref.entityKind,
+      mode: ref.mode,
+      sourceBody: ref.sourceBody,
+      status: ref.broken ? ('broken' as const) : ('resolved' as const),
+      reason: undefined,
+    }));
+  }, [projectedRefs, projectedStatuses]);
+  const brokenProjectionCount = useMemo(
+    () => projectedLinkRows.filter(row => row.status === 'broken').length,
+    [projectedLinkRows],
+  );
+  const handleBreakProjectedLink = useCallback(
+    (refId?: string) => {
+      const { nextSketch } = breakActiveSketchProjectionLink(constraintDocument, sketch, refId);
+      onReplaceSketch?.(nextSketch);
+    },
+    [constraintDocument, onReplaceSketch, sketch],
+  );
 
   const shapeExprOf = (shape: SketchShape | null | undefined, exprKey: string): string | null => {
     if (!shape) return null;
@@ -1308,6 +1343,101 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
           onAddAnother={textTools.onAddAnother}
           onExplodeText={textTools.onExplodeText}
         />
+      )}
+      {projectedLinkRows.length > 0 && (
+        <div
+          className="mt-2.5 border-t border-border/50 pt-2.5"
+          data-sketch-projected-links="true"
+        >
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="truncate text-[12px] font-medium text-foreground">
+                {t('sketch.projectedLinks.title', { count: projectedLinkRows.length })}
+              </span>
+              <Badge
+                variant={brokenProjectionCount > 0 ? 'destructive' : 'secondary'}
+                className="h-4 px-1.5 text-[10px]"
+              >
+                {projectedLinkRows.length}
+              </Badge>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+              data-sketch-break-all-links="true"
+              onClick={() => handleBreakProjectedLink()}
+            >
+              {t('sketch.projectedLinks.breakAll')}
+            </Button>
+          </div>
+          <div className="space-y-1.5">
+            {projectedLinkRows.map(row => {
+              const isBroken = row.status === 'broken';
+              const modeLabel = row.mode === 'intersect'
+                ? t('sketch.projectedLinks.modeIntersect')
+                : t('sketch.projectedLinks.modeProject');
+              return (
+                <div
+                  key={row.refId}
+                  data-sketch-projected-ref={row.refId}
+                  className="space-y-1 py-1"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        className="inline-block size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: isBroken ? '#f59e0b' : '#a855f7' }}
+                        aria-hidden="true"
+                      />
+                      <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+                        {modeLabel}
+                      </span>
+                      <span
+                        className="truncate font-mono text-[11px] text-foreground"
+                        title={row.entityName}
+                      >
+                        {row.entityName}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Badge
+                        variant={isBroken ? 'destructive' : 'secondary'}
+                        className={
+                          isBroken
+                            ? 'h-5 border-amber-500/40 bg-amber-500/15 px-1.5 text-[10px] text-amber-300'
+                            : 'h-5 border-purple-500/40 bg-purple-500/15 px-1.5 text-[10px] text-purple-300'
+                        }
+                        data-sketch-projected-status={row.status}
+                        title={row.reason}
+                      >
+                        {isBroken
+                          ? t('sketch.projectedLinks.statusBroken')
+                          : t('sketch.projectedLinks.statusResolved')}
+                      </Badge>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        className="h-6 px-2 text-[11px]"
+                        data-sketch-break-link={row.refId}
+                        onClick={() => handleBreakProjectedLink(row.refId)}
+                      >
+                        {t('sketch.projectedLinks.breakLink')}
+                      </Button>
+                    </div>
+                  </div>
+                  {isBroken && row.reason && (
+                    <div className="pl-3.5 text-[11px] leading-snug text-amber-300/90">
+                      {row.reason}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
       {onBand && (sketch.tool === 'band' || sketch.band) && <BandSection sketch={sketch} {...onBand} />}
     </aside>
