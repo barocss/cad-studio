@@ -382,11 +382,12 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
     },
     onPickChain(body, edge) {
       if (meshCirclePick?.current?.({})) return;
-      if (modelUnavailable || scene.active || scene.section || !scene.bodies[body]) return;
+      const targetMesh = scene.bodies[body]?.mesh;
+      if (modelUnavailable || scene.active || scene.section || !targetMesh) return;
       setDirectSel([]);
       setInstanceSel([]);
       setSelection({
-        faces: [], edges: edgeChain(scene.bodies[body].mesh, edge).map(edge => ({ body, edge })), bodies: [],
+        faces: [], edges: edgeChain(targetMesh, edge).map(edge => ({ body, edge })), bodies: [],
       });
     },
     onBoxSelect(picked, additive, pickedSketches = []) {

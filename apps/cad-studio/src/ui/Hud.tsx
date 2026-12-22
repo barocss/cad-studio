@@ -14,6 +14,7 @@ import { FilletEndpointNotice } from './FilletEndpointNotice';
 import { extrudeDraftFeedback } from '../app/extrudeDraftFailure';
 import { draftDependentHoleFeedback } from '../app/draftDependentHoleFeedback';
 import { hasInlineFilletRadiusError } from '../app/filletRadiusNotice';
+import { diagnoseFilletBottleneck } from '../app/filletTangentAndBottleneck';
 import { draftNeutralFeedback } from '../app/draftNeutralFeedback';
 import { filletFaceSelectionFeedback } from '../app/filletFaceSelectionFeedback';
 import { filletInteriorProblems, type FilletInteriorKey } from '../app/filletInteriorInput';
@@ -116,6 +117,7 @@ interface Props {
   onFilletType?(type: FilletType): void; onRadiusMode?(mode: RadiusMode): void;
   onRemoveFilletEdge?(owner: Active, edge: Active['ctx']['selection']['edges'][number]): void;
   onSelectAllBodyEdges?(owner: Active): void;
+  onToggleTangentPropagation?(owner: Active, enabled: boolean): void;
   onLocateFilletEdge?(owner: Active, edge: Active['ctx']['selection']['edges'][number] | null): void;
   onFramePreview?(owner: Active): void;
   onFile?(key: string, file: File): void;
@@ -214,7 +216,7 @@ export function resolveHudNumericStep(opts: {
 
 /** The floating command HUD: few fields, keyboard-first, with the kernel’s answer inline. (G12f: its fields, choices and
  * actions studio-ui's Input, Select and Button, at the HUD's 26 px in the studio's mono type.) */
-export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onPatchValues, onSliderDrag, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onApplyOverflowRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, onSwitchTransformMode, contactStop, onHelp }: Props) {
+export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onPatchValues, onSliderDrag, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onToggleTangentPropagation, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onApplyOverflowRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, onSwitchTransformMode, contactStop, onHelp }: Props) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const active = useStoreValue(store);
@@ -813,7 +815,12 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       </div>}
       {active.fillet?.radiusMode === 'varying' && <FilletEndpointNotice locations={filletEndpoints ?? {reason:'Original endpoint locations are unavailable for the current source.'}} />}
       {(active.fillet?.type === 'edge' || active.cmd.id === 'chamfer') && (
-        <HudAllEdgesScopeBar active={active} pickedEdgeNames={edgeScope?.picked} onSelectAllBodyEdges={onSelectAllBodyEdges} />
+        <HudAllEdgesScopeBar
+          active={active}
+          pickedEdgeNames={edgeScope?.picked}
+          onSelectAllBodyEdges={onSelectAllBodyEdges}
+          onToggleTangentPropagation={onToggleTangentPropagation}
+        />
       )}
       {active.fillet?.type === 'edge' && onRemoveFilletEdge && active.ctx.selection.edges.length > 0
         && <FilletPickedEdges active={active} onRemove={onRemoveFilletEdge} onLocate={onLocateFilletEdge} />}
@@ -882,6 +889,34 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {active.cmd.id === PLACE_ON_FACE && placeOnFaceActions && <HudPlaceOnFaceControls active={active} actions={placeOnFaceActions} />}
       {domainGuards.bossAutoStart && <div className="small muted" data-hud-boss-guidance={domainGuards.bossAutoStart.phase} data-bore-clear-x={domainGuards.boreOverlayClearRect?.x}>{domainGuards.bossAutoStart.guidance}</div>}
       {domainGuards.domainErrorSummary && <div className="hud-error" role="status" data-hud-domain-guard-error="true">{domainGuards.domainErrorSummary}</div>}
+      {(() => {
+        const isEdgeRound = active.fillet?.type === 'edge' || active.cmd.id === 'chamfer';
+        if (!isEdgeRound || preview !== 'error' || !active.ctx.selection.edges.length) return null;
+        const fieldKey = active.cmd.id === 'chamfer' ? 'distance' : 'radius';
+        const requested = Number(active.values[fieldKey]);
+        if (!Number.isFinite(requested) || requested <= 0) return null;
+        const bottleneck = diagnoseFilletBottleneck(active.ctx.bodies, active.ctx.selection.edges, requested);
+        if (!bottleneck) return null;
+        return (
+          <InspectorCallout tone="warning" data-hud-bottleneck-hint="true" data-bottleneck-max-radius={String(bottleneck.maxSafeRadiusMm)}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[12px]">
+                {t('hud.fillet.bottleneckHint', { edge: bottleneck.edgeName, max: String(bottleneck.maxSafeRadiusMm) })}
+              </span>
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                className="h-6 px-2 text-[11px]"
+                data-hud-apply-bottleneck-radius="true"
+                onClick={() => onChange(fieldKey, bottleneck.maxSafeRadiusMm, active)}
+              >
+                {t('hud.fillet.applyMaxRadius', { max: String(bottleneck.maxSafeRadiusMm) })}
+              </Button>
+            </div>
+          </InspectorCallout>
+        );
+      })()}
       {!selectionGuidance && clampedPreview && (
         <InspectorCallout tone="warning" data-hud-clamped-preview="true">
           {clampedDisplayValue

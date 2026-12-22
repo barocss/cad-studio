@@ -131,11 +131,11 @@ export function pmiSelection(a: ModelAnnotation, bodies: readonly Pick<BodyResul
   const edges: EdgeRef[] = [], faces: FaceRef[] = [];
   for (const t of a.targets) {
     if (t.edge) for (let b = 0; b < bodies.length; b++) {
-      const i = bodies[b].mesh.edges.findIndex(e => e.names.includes(t.edge!));
+      const i = bodies[b]?.mesh?.edges.findIndex(e => e.names.includes(t.edge!)) ?? -1;
       if (i >= 0 && !edges.some(e => e.body === b && e.edge === i)) { edges.push({ body: b, edge: i }); break; }
     }
     if (t.face) for (let b = 0; b < bodies.length; b++) {
-      const i = bodies[b].mesh.faces.findIndex(f => f.name.split('+').includes(t.face!));
+      const i = bodies[b]?.mesh?.faces.findIndex(f => f.name.split('+').includes(t.face!)) ?? -1;
       if (i >= 0 && !faces.some(f => f.body === b && f.face === i)) { faces.push({ body: b, face: i }); break; }
     }
   }

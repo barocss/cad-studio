@@ -500,7 +500,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   const splitBody = splitBodies.length === 1 ? splitBodies[0] : undefined;
   const cmdBody = active?.cmd.id === 'move' ? moveBodyIndex(active.ctx) : active?.cmd.id === 'rotate' ? rotateBodyIndex(active.ctx)
     : scaleBodies.length === 1 ? scaleBodies[0] : undefined;
-  const splitGizmo: TransformGizmo | null = active?.cmd.id === 'split' && splitBody !== undefined && bodies[splitBody] ? (() => {
+  const splitGizmo: TransformGizmo | null = active?.cmd.id === 'split' && splitBody !== undefined && bodies[splitBody]?.mesh ? (() => {
     const bodyBounds = bodies[splitBody].mesh.bounds;
     const spec = resolveSplitPlaneGizmoSpec(bodyBounds, active.values);
     if (!spec) return null;
@@ -578,7 +578,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       },
     };
   })() : null;
-  const gizmo: TransformGizmo | null = splitGizmo ?? (active && cmdBody !== undefined && bodies[cmdBody] ? (() => {
+  const gizmo: TransformGizmo | null = splitGizmo ?? (active && cmdBody !== undefined && bodies[cmdBody]?.mesh ? (() => {
     const { min, max } = bodies[cmdBody].mesh.bounds, values = active.values;
     const begin = () => dragFrom.current ?? (dragFrom.current = values);
     const show = (next: Values, matrix: Float64Array, done: boolean) => {

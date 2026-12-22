@@ -12,7 +12,7 @@ export function originalTransformFace(ctx: Ctx, doc: StudioDoc, shown: readonly 
     && body.ref?.side === picked.ref?.side ? [index] : []);
   if (originals.length !== 1) return null;
   const body = originals[0];
-  const matches = ctx.bodies[body].mesh.faces.filter(candidate => candidate.id === face.id && candidate.name === face.name);
+  const matches = (ctx.bodies[body]?.mesh?.faces ?? []).filter(candidate => candidate.id === face.id && candidate.name === face.name);
   if (matches.length !== 1 || matches[0].kind !== face.kind) return null;
   if (requireAxisPlane && (!face.nativePlaneName || !face.nativeAxisPlane
     || matches[0].nativePlaneName !== face.nativePlaneName || matches[0].nativeAxisPlane?.axis !== face.nativeAxisPlane.axis

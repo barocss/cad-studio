@@ -4,6 +4,7 @@ import { measureBetween, type MeasureResult } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { usesCurvedMeshDistance } from '../app/measureProvenance';
+import { safeBodyMesh } from '../app/tabSwitchSafety';
 import { readMeasureTarget, sameMeasureOccurrence, type MeasureTarget, type PlacedMeasureSource } from '../app/measureTargets';
 import { measureQuantityText } from '../ui/quantityText';
 import { instanceEvaluationCurrent, type InstanceEvaluationSource } from '../viewport/instanceEvaluation';
@@ -43,7 +44,8 @@ export function useLiveMeasurement({ doc, bodies, targets, current, placed }: Li
     if (target.occurrence && (!occurrence || !sameMeasureOccurrence(target.occurrence, occurrence.inst) || occurrence.hidden.has(target.body))) return null;
     const source = occurrence ? occurrence.bodies : bodies;
     const pick = readMeasureTarget(target, doc, source);
-    return pick ? { pick, mesh: source[pick.body].mesh, instance: target.occurrence?.id } : null;
+    const mesh = pick ? safeBodyMesh(source, pick.body) : undefined;
+    return pick && mesh ? { pick, mesh, instance: target.occurrence?.id } : null;
   }), [targets, current, doc, bodies, placedSources]);
 
   const picks = items?.flatMap(item => item && !item.instance ? [item.pick] : []);

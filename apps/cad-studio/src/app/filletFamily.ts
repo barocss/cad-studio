@@ -5,6 +5,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import type { ModelNode } from '@barocss/cad-model/doc';
 import { bodyKeyFor } from '@barocss/cad-model/doc';
 import { computeSafeBodyEdgeRadius, resolveBodyWideEdgeSelection } from './bodySharpEdges';
+import { expandTangentEdgeChain } from './filletTangentAndBottleneck';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { Active } from './commandState';
 export type FilletType = 'edge' | 'face' | 'full-round';
@@ -41,7 +42,7 @@ export function filletSelection(type: FilletType, ctx: Ctx, options?: { readonly
     }
   }
   const body = edges[0]?.body ?? faces[0]?.body;
-  return { faces: edges.length ? [] : faces.filter(f => f.body === body && (type !== 'full-round' || ctx.bodies[f.body].mesh.faces[f.face].kind === 'plane')), edges: edges.filter(e => e.body === body), bodies: [] };
+  return { faces: edges.length ? [] : faces.filter(f => f.body === body && (type !== 'full-round' || ctx.bodies[f.body]?.mesh.faces[f.face]?.kind === 'plane')), edges: edges.filter(e => e.body === body), bodies: [] };
 }
 export function newFilletActive(type: FilletType, context: Ctx, initial?: Values, options?: { readonly expandBodyWide?: boolean }): Active {
   const expandBodyWide = Boolean(options?.expandBodyWide);
@@ -57,6 +58,7 @@ export function newFilletActive(type: FilletType, context: Ctx, initial?: Values
     values,
     preview: 'busy',
     ...(bodyWide ? { seededFromBodyWide: true } : {}),
+    ...(type === 'edge' ? { tangentPropagation: true } : {}),
     fillet: { type, radiusMode: type === 'edge' && (Number(values.endRadius) > 0 || hasInterior) ? 'varying' : 'constant' },
   };
 }
@@ -73,14 +75,22 @@ export function pickedFilletSelection(active: Active, hit: { face: { body: numbe
   const selected = active.ctx.selection;
   if (type === 'edge' && hit.edge) {
     const item = hit.edge, same = (e: typeof item) => e.body === item.body && e.edge === item.edge;
+    const propagate = !additive && active.tangentPropagation !== false;
+    const chain = propagate
+      ? expandTangentEdgeChain(active.ctx.bodies[item.body], item.body, item.edge)
+      : [item];
+    const inChain = (e: typeof item) => chain.some(c => c.body === e.body && c.edge === e.edge);
     // Issue #1163: If edges were seeded from an explicit body-wide expansion ("Fillet All" / "Chamfer All"),
-    // a first non-Shift click on an individual edge replaces with ONLY that edge instead of unselecting 1 of 12.
+    // a first non-Shift click on an individual edge replaces with ONLY that edge (or its tangent chain) instead of unselecting 1 of 12.
     if (active.seededFromBodyWide && !additive) {
-      return filletSelection(type, { ...active.ctx, selection: { faces: [], edges: [item], bodies: [] } });
+      return filletSelection(type, { ...active.ctx, selection: { faces: [], edges: [...chain], bodies: [] } });
     }
     // Clicking edges while Fillet (edge) or Chamfer is open accumulates/toggles edges on the same body without Shift.
     const list = selected.edges.filter(e => e.body === item.body);
-    return filletSelection(type, { ...active.ctx, selection: { faces: [], edges: list.some(same) ? list.filter(e => !same(e)) : [...list, item], bodies: [] } });
+    const nextEdges = list.some(same)
+      ? list.filter(e => !(propagate ? inChain(e) : same(e)))
+      : [...list, ...chain.filter(c => !list.some(e => e.body === c.body && e.edge === c.edge))];
+    return filletSelection(type, { ...active.ctx, selection: { faces: [], edges: nextEdges, bodies: [] } });
   }
   if (hit.face) { const item = hit.face, same = (f: typeof item) => f.body === item.body && f.face === item.face; const list = additive ? selected.faces.filter(f => f.body === item.body) : []; return filletSelection(type, { ...active.ctx, selection: { faces: list.some(same) ? list.filter(f => !same(f)) : [...list, item], edges: [], bodies: [] } }); }
   return null;
@@ -130,7 +140,7 @@ export function sourceFilletPick(active: Active, shown: readonly BodyResult[], h
   if (hit.face) {
     const body = shown[hit.face.body], surface = body?.mesh.faces[hit.face.face], source = body && sourceBody(active, body);
     if (surface && source !== null && source !== undefined) {
-      const matches: number[] = [], faces = active.ctx.bodies[source].mesh.faces;
+      const matches: number[] = [], faces = active.ctx.bodies[source]?.mesh.faces ?? [];
       for (let i = 0; i < faces.length; i++) if (faces[i].name === surface.name) matches.push(i);
       if (matches.length === 1) face = { body: source, face: matches[0] };
     }
@@ -138,7 +148,7 @@ export function sourceFilletPick(active: Active, shown: readonly BodyResult[], h
   if (hit.edge) {
     const body = shown[hit.edge.body], boundary = body?.mesh.edges[hit.edge.edge], source = body && sourceBody(active, body);
     if (boundary && source !== null && source !== undefined) {
-      const matches: number[] = [], edges = active.ctx.bodies[source].mesh.edges;
+      const matches: number[] = [], edges = active.ctx.bodies[source]?.mesh.edges ?? [];
       for (let i = 0; i < edges.length; i++) if (sameNames(edges[i].names, boundary.names)) matches.push(i);
       if (matches.length === 1) edge = { body: source, edge: matches[0] };
     }

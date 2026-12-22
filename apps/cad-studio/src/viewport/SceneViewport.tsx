@@ -1,10 +1,17 @@
-import { forwardRef, memo, useEffect, useMemo, type ComponentPropsWithoutRef } from 'react';
+import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, type ComponentPropsWithoutRef } from 'react';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import type { JointTree } from '@barocss/cad-model/robot';
 import { Viewport, type FrameTriad, type ViewportHandle } from './Viewport';
 import type { HiddenCursorHit } from './hiddenUnderCursor';
 import { boundsUnder, instancePoses } from './instancePose';
+import {
+  computeBodyExplodeTrails,
+  computeExplodedBounds,
+  computeExplodeTrails,
+  computeSafeExplodeOffsets,
+  type ExplodeTrailSegment,
+} from './assemblyExplode';
 import { framePoses } from '@barocss/cad-model/robot/frames';
 import { poseKinematics } from '../state/useJoints';
 import { createValueStore, useStoreValue, type ValueStore } from '../state/valueStore';
@@ -71,7 +78,12 @@ export const SceneViewport = memo(forwardRef<ViewportHandle, SceneViewportProps>
     let minX = Infinity, minY = Infinity, minZ = Infinity;
     let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     for (const b of poses.bodies) {
-      const { min, max } = b.mesh.bounds;
+      const bounds = b?.mesh?.bounds;
+      if (!bounds) {
+        centers.push([0, 0, 0]);
+        continue;
+      }
+      const { min, max } = bounds;
       const mx = (min[0] + max[0]) * 0.5;
       const my = (min[1] + max[1]) * 0.5;
       const mz = (min[2] + max[2]) * 0.5;
@@ -117,6 +129,39 @@ export const SceneViewport = memo(forwardRef<ViewportHandle, SceneViewportProps>
     return merged;
   }, [basePoseMap, poses.extraInstanceTransforms]);
   const { instancesPlaced } = poses;
+  const localViewportRef = useRef<ViewportHandle | null>(null);
+  const setViewportRef = useCallback((handle: ViewportHandle | null) => {
+    localViewportRef.current = handle;
+    if (typeof ref === 'function') ref(handle);
+    else if (ref) ref.current = handle;
+  }, [ref]);
+  const explodeTrails = useMemo((): readonly ExplodeTrailSegment[] | undefined => {
+    if (!(explode > 0.01)) return undefined;
+    const instOffsets = instancesPlaced.length > 0
+      ? computeSafeExplodeOffsets(poses.bodies, instancesPlaced, explode)
+      : new Map<string, Vec3>();
+    const instTrails = computeExplodeTrails(instancesPlaced, instOffsets);
+    const bodyTrails = computeBodyExplodeTrails(poses.bodies, bodyExplodeOffsets);
+    const combined = [...instTrails, ...bodyTrails];
+    return combined.length > 0 ? combined : undefined;
+  }, [explode, poses.bodies, instancesPlaced, bodyExplodeOffsets]);
+  // Issue #1188: Auto-fit camera to exploded bounds when explode transitions significantly
+  // (entering explode, stepping >= 25%, reaching 100%, or resetting to 0%) so parts never clip
+  // outside the viewport or hide behind the right inspector panel.
+  const lastAutoFitExplodeRef = useRef(explode);
+  useEffect(() => {
+    const prev = lastAutoFitExplodeRef.current;
+    if (prev === explode) return;
+    const crossedZero = (prev <= 0.01 && explode > 0.01) || (prev > 0.01 && explode <= 0.01);
+    const reachedFull = prev < 0.99 && explode >= 0.99;
+    const bigStep = Math.abs(explode - prev) >= 0.24;
+    if (!crossedZero && !reachedFull && !bigStep) return;
+    lastAutoFitExplodeRef.current = explode;
+    const bounds = computeExplodedBounds(poses.bodies, instancesPlaced, poseMap, bodyExplodeOffsets);
+    if (bounds) {
+      localViewportRef.current?.fit(bounds);
+    }
+  }, [explode, poses.bodies, instancesPlaced, poseMap, bodyExplodeOffsets]);
   // (G13: the tool and sensor frames where the pose puts them — FK's link motions, or the solved pose's own — made here, so
   // a joint played renders this, not the App; their axes' length a fifth of the parts' own extent.)
   const frames = useMemo((): FrameTriad[] | undefined => {
@@ -180,6 +225,6 @@ export const SceneViewport = memo(forwardRef<ViewportHandle, SceneViewportProps>
   const { actions: picking, ...selection } = modelSelection;
   const hoverBody = hoverBodyStore ? liveHoverBody : selection.hoverBody;
   const peekTarget = peekTargetStore ? livePeekTarget : props.peekTarget;
-  return <Viewport ref={ref} {...props} {...display} {...selection} {...picking} {...sketchActions} {...live} offsets={bodyExplodeOffsets} hoverBody={hoverBody} peekTarget={peekTarget} sketchSnaps={sketchSnaps}
+  return <Viewport ref={setViewportRef} {...props} {...display} {...selection} {...picking} {...sketchActions} {...live} offsets={bodyExplodeOffsets} explodeTrails={explodeTrails} hoverBody={hoverBody} peekTarget={peekTarget} sketchSnaps={sketchSnaps}
     frames={frames} frameSize={frameSize} instanceTransforms={poses.cpuInstanceSection ? undefined : poseMap} />;
 }));

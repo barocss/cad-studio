@@ -46,8 +46,9 @@ function fallbackPointForSelection(selection: Selection, bodies: readonly BodyRe
     if (edge) return [(edge.a[0] + edge.b[0]) / 2, (edge.a[1] + edge.b[1]) / 2, (edge.a[2] + edge.b[2]) / 2];
   }
   const bodyIdx = selection.bodies[0];
-  if (bodyIdx !== undefined && bodies[bodyIdx]) {
-    const { min, max } = bodies[bodyIdx].mesh.bounds;
+  const targetBounds = bodyIdx !== undefined ? bodies[bodyIdx]?.mesh?.bounds : undefined;
+  if (targetBounds) {
+    const { min, max } = targetBounds;
     return [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   }
   return null;

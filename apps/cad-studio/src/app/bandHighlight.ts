@@ -11,9 +11,9 @@ export interface BandHighlight { faces: never[]; edges: { body: number; edge: nu
 export function bandHighlight(bodies: readonly { ref?: BodyRef; mesh: Pick<DisplayMesh, 'edges'> }[], picks: readonly BandPick[]): BandHighlight | null {
   const edges: { body: number; edge: number }[] = [];
   for (const pick of picks) {
-    const body = bodies.findIndex(b => b.ref !== undefined && b.ref.node === pick.parent.node && b.ref.side === pick.parent.side);
+    const body = bodies.findIndex(b => b?.ref !== undefined && b.ref.node === pick.parent.node && b.ref.side === pick.parent.side);
     if (body < 0) continue;
-    bodies[body].mesh.edges.forEach((e, edge) => { if (e.names.some(n => pick.names.includes(n)) && !edges.some(x => x.body === body && x.edge === edge)) edges.push({ body, edge }); });
+    bodies[body]?.mesh?.edges.forEach((e, edge) => { if (e.names.some(n => pick.names.includes(n)) && !edges.some(x => x.body === body && x.edge === edge)) edges.push({ body, edge }); });
   }
   return edges.length ? { faces: [], edges, bodies: [] } : null;
 }
