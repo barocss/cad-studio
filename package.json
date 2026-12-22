@@ -21,6 +21,7 @@
     "check:ui": "node scripts/check-studio-ui.mjs",
     "check:sdk": "node scripts/check-sdk-absorption.mjs",
     "check:bundle": "node scripts/check-studio-bundle.mjs",
+    "check:antt-invariants": "node scripts/check-studio-antt-invariants.mjs",
     "barocss-cad": "barocss-cad",
     "check:unwired": "node scripts/check-unwired-exports.mjs"
   },
