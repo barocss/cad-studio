@@ -323,13 +323,18 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
                   role="tab"
                   aria-selected={active}
                   title={t(LEFT_TAB_I18N_KEY[item.id])}
-                  className={'left-nav-tab' + (active ? ' on' : '')}
+                  className={'left-nav-tab relative' + (active ? ' on' : '')}
                   onClick={() => onSelectTab(item.id)}
                 >
                   <Icon name={item.icon} small />
                   <span className="left-nav-tab-text sr-only">{t(LEFT_TAB_I18N_KEY[item.id])}</span>
                   {badge !== null && badge !== undefined && badge !== 0 && badge !== '' && (
-                    <span className="left-nav-badge">{badge}</span>
+                    <span
+                      className="left-nav-tab-badge pointer-events-none absolute -right-1 -top-1 inline-flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-primary px-1 font-mono text-[9px] font-semibold leading-none text-primary-foreground"
+                      data-left-tab-badge={item.id}
+                    >
+                      {badge}
+                    </span>
                   )}
                 </button>
               );

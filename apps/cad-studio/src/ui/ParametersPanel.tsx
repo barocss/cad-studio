@@ -40,6 +40,8 @@ export function ParametersPanel({
   resetScopeKey = 0,
   showEditDiff,
   onToggleEditDiff,
+  onSliderDragStart,
+  onSliderDragEnd,
   drivenValues,
   selectedParameter,
   onSelectParameter,
@@ -62,6 +64,8 @@ export function ParametersPanel({
   resetScopeKey?: number | string;
   showEditDiff?: boolean;
   onToggleEditDiff?(enabled: boolean): void;
+  onSliderDragStart?(): void;
+  onSliderDragEnd?(): void;
   drivenValues?: Readonly<Record<string, number>>;
   selectedParameter?: string | null;
   onSelectParameter?(name: string | null): void;
@@ -97,9 +101,48 @@ export function ParametersPanel({
   const [initialSnapshot, setInitialSnapshot] = useState<Record<string, number>>(() => ({ ...params }));
   const lastScopeKeyRef = useRef<number | string>(resetScopeKey);
   const draggingNameRef = useRef<string | null>(null);
+  const sliderGestureActiveRef = useRef(false);
+  const onSliderDragStartRef = useRef(onSliderDragStart);
+  onSliderDragStartRef.current = onSliderDragStart;
+  const onSliderDragEndRef = useRef(onSliderDragEnd);
+  onSliderDragEndRef.current = onSliderDragEnd;
   const busyRef = useRef(busy);
   busyRef.current = busy;
   const pendingSliderCommitRef = useRef<{ name: string; value: number } | null>(null);
+
+  const handleSliderDragStart = () => {
+    if (sliderGestureActiveRef.current) return;
+    sliderGestureActiveRef.current = true;
+    onSliderDragStartRef.current?.();
+  };
+
+  const handleSliderDragEnd = () => {
+    if (!sliderGestureActiveRef.current) return;
+    sliderGestureActiveRef.current = false;
+    onSliderDragEndRef.current?.();
+  };
+
+  // Window pointerup safety net so a drag released outside the slider always ends the 3D Diff baseline gesture.
+  useEffect(() => {
+    const onGlobalPointerUp = () => {
+      if (!sliderGestureActiveRef.current) return;
+      draggingNameRef.current = null;
+      if (!pendingSliderCommitRef.current) {
+        sliderGestureActiveRef.current = false;
+        onSliderDragEndRef.current?.();
+      }
+    };
+    window.addEventListener('pointerup', onGlobalPointerUp);
+    window.addEventListener('pointercancel', onGlobalPointerUp);
+    return () => {
+      window.removeEventListener('pointerup', onGlobalPointerUp);
+      window.removeEventListener('pointercancel', onGlobalPointerUp);
+      if (sliderGestureActiveRef.current) {
+        sliderGestureActiveRef.current = false;
+        onSliderDragEndRef.current?.();
+      }
+    };
+  }, []);
   const [filterQuery, setFilterQuery] = useState('');
 
   const [adding, setAdding] = useState({ name: '', value: '10' });
@@ -325,6 +368,9 @@ export function ParametersPanel({
         return copy;
       });
     }
+    if (!draggingNameRef.current) {
+      handleSliderDragEnd();
+    }
   }, [busy, params]);
 
   const flushSliderCommit = (name: string, nextValue: number) => {
@@ -342,6 +388,16 @@ export function ParametersPanel({
       commitSingleValue(name, String(nextValue));
     } else {
       setSliderDrafts(prev => without(prev, name));
+    }
+  };
+
+  const finishSliderDrag = (name: string, nextValue: number | null) => {
+    draggingNameRef.current = null;
+    if (nextValue !== null && Number.isFinite(nextValue)) {
+      flushSliderCommit(name, nextValue);
+    }
+    if (!pendingSliderCommitRef.current) {
+      handleSliderDragEnd();
     }
   };
 
@@ -702,7 +758,7 @@ export function ParametersPanel({
         <div className="empty">No matching parameters.</div>
       )}
 
-      <ParametersEntryList doc={doc} promotedVariables={promotedVariables} exprs={exprs} activeExprEditorId={activeExprEditorId} draft={draft} setDraft={setDraft} exprDraft={exprDraft} setExprDraft={setExprDraft} editingExpr={editingExpr} setEditingExpr={setEditingExpr} batchMode={batchMode} showSliders={showSliders} t={t} locale={locale} pendingDeleteParam={pendingDeleteParam} setPendingDeleteParam={setPendingDeleteParam} sliderDrafts={sliderDrafts} setSliderDrafts={setSliderDrafts} lockedBounds={lockedBounds} initialSnapshot={initialSnapshot} draggingNameRef={draggingNameRef} filterQuery={filterQuery} formulaErrors={formulaErrors} setFormulaErrors={setFormulaErrors} batchError={batchError} setBatchError={setBatchError} expanded={expanded} setExpanded={setExpanded} exprInputs={exprInputs} usedBy={usedBy} matchByName={matchByName} activeParam={activeParam} setActiveParam={setActiveParam} commitSingleValue={commitSingleValue} flushSliderCommit={flushSliderCommit} resetSingleParameter={resetSingleParameter} commitSingleFormula={commitSingleFormula} applyBatch={applyBatch} rename={rename} remove={remove} openFormulaEditor={openFormulaEditor} renderUsedBy={renderUsedBy} row={row} visibleParams={visibleParams} />
+      <ParametersEntryList doc={doc} promotedVariables={promotedVariables} exprs={exprs} activeExprEditorId={activeExprEditorId} draft={draft} setDraft={setDraft} exprDraft={exprDraft} setExprDraft={setExprDraft} editingExpr={editingExpr} setEditingExpr={setEditingExpr} batchMode={batchMode} showSliders={showSliders} t={t} locale={locale} pendingDeleteParam={pendingDeleteParam} setPendingDeleteParam={setPendingDeleteParam} sliderDrafts={sliderDrafts} setSliderDrafts={setSliderDrafts} lockedBounds={lockedBounds} initialSnapshot={initialSnapshot} draggingNameRef={draggingNameRef} filterQuery={filterQuery} formulaErrors={formulaErrors} setFormulaErrors={setFormulaErrors} batchError={batchError} setBatchError={setBatchError} expanded={expanded} setExpanded={setExpanded} exprInputs={exprInputs} usedBy={usedBy} matchByName={matchByName} activeParam={activeParam} setActiveParam={setActiveParam} commitSingleValue={commitSingleValue} flushSliderCommit={flushSliderCommit} onSliderDragStart={handleSliderDragStart} onSliderDragEnd={finishSliderDrag} resetSingleParameter={resetSingleParameter} commitSingleFormula={commitSingleFormula} applyBatch={applyBatch} rename={rename} remove={remove} openFormulaEditor={openFormulaEditor} renderUsedBy={renderUsedBy} row={row} visibleParams={visibleParams} />
 
       <ParametersDrivenAndConfigsSection doc={doc} onError={onError} onDrivenChange={onDrivenChange} drivenStale={drivenStale} params={params} exprs={exprs} configs={configs} activeExprEditorId={activeExprEditorId} t={t} adding={adding} setAdding={setAdding} configName={configName} setConfigName={setConfigName} addError={addError} setAddError={setAddError} expanded={expanded} setExpanded={setExpanded} addErrorId={addErrorId} nameInput={nameInput} valueInput={valueInput} set={set} evaluatedDriven={evaluatedDriven} usedBy={usedBy} activeParam={activeParam} setActiveParam={setActiveParam} renameDriven={renameDriven} removeDriven={removeDriven} add={add} renderUsedBy={renderUsedBy} current={current} row={row} visibleDriven={visibleDriven} />
     </aside>

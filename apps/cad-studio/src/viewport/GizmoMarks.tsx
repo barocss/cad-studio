@@ -86,6 +86,58 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
       const active = same(drag?.hit ?? null, { kind: 'turn-ring', index: r.index });
       const on = active || same(hot, { kind: 'turn-ring', index: r.index });
       const color = on ? HOT : (r.color ?? 'var(--gizmo-neutral, #e8e9eb)');
+      if (r.style === 'draft-knob') {
+        const knob = r.knob ?? r.points[Math.floor(r.points.length / 2)];
+        const degVal = Math.round((r.valueDeg ?? 0) * 10) / 10;
+        const showLabel = on || active || Math.abs(degVal) > 1e-4;
+        const labelText = `${r.label} ${degVal}°`;
+        const pillW = Math.max(58, labelText.length * 7 + 16);
+        const [lx, ly] = placeReadout(knob, pillW, bounds);
+        items.push(<g key={'gcr-' + r.id} className="gizmo-arc gizmo-draft-arc" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo={'turnRing-' + r.id} aria-label={r.label}>
+          <polyline
+            points={pts(r.points)}
+            fill="none"
+            stroke={active ? DRAG_EDGE : HALO}
+            strokeOpacity={active ? 0.5 : on ? 0.45 : 0.25}
+            strokeWidth={active ? 5.2 : on ? 4.4 : 3.2}
+            strokeDasharray={active || on ? undefined : '4 3'}
+            strokeLinecap="round"
+          />
+          <polyline
+            points={pts(r.points)}
+            fill="none"
+            stroke={color}
+            strokeOpacity={active || on ? 0.95 : 0.4}
+            strokeWidth={active ? 3.0 : on ? 2.5 : 1.8}
+            strokeDasharray={active || on ? undefined : '4 3'}
+            strokeLinecap="round"
+          />
+          <g data-gizmo-draft-knob="true">
+            <circle
+              cx={knob[0]}
+              cy={knob[1]}
+              r={active ? 7.2 : on ? 6.5 : 5.4}
+              fill="#0f172a"
+              fillOpacity={0.9}
+              stroke={active ? DRAG_EDGE : color}
+              strokeWidth={active ? 2.4 : 2.0}
+            />
+            <circle
+              cx={knob[0]}
+              cy={knob[1]}
+              r={active ? 2.8 : 2.2}
+              fill={active ? DRAG_EDGE : color}
+            />
+          </g>
+          {showLabel && (
+            <g className="gizmo-readout" data-gizmo-draft-label="true" pointerEvents="none">
+              <rect x={lx} y={ly} width={pillW} height={READOUT_H} rx={6} className="dim-chip" />
+              <text x={lx + pillW / 2} y={ly + 15} textAnchor="middle" className="dim-text">{labelText}</text>
+            </g>
+          )}
+        </g>);
+        continue;
+      }
       const forward = Math.sign(drag?.degrees ?? 0) === r.windingSign;
       const end = r.points[forward ? r.points.length - 1 : 0], prev = r.points[forward ? r.points.length - 3 : 2];
       const showTurn = active && Number.isFinite(drag?.degrees) && drag?.degrees !== 0
@@ -248,7 +300,7 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
         if (arc) effectiveReadout = { at: arc.points[Math.floor(arc.points.length / 2)], text: `Rotate ${'XYZ'[hot.axis]}` };
       } else if (hot.kind === 'turn-ring') {
         const arc = L.customArcs.find(r => r.index === hot.index);
-        if (arc) effectiveReadout = { at: arc.points[Math.floor(arc.points.length / 2)], text: `Rotate ${arc.label}` };
+        if (arc && arc.style !== 'draft-knob') effectiveReadout = { at: arc.points[Math.floor(arc.points.length / 2)], text: `Rotate ${arc.label}` };
       } else if (hot.kind === 'turn-along' && L.localArc) {
         effectiveReadout = { at: L.localArc.points[Math.floor(L.localArc.points.length / 2)], text: `Rotate ${L.localArc.label}` };
       } else if (hot.kind === 'scale') {
@@ -262,7 +314,11 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
       }
     }
   }
-  if (effectiveReadout) {
+  const suppressDuplicateDraftReadout = Boolean(
+    drag?.hit.kind === 'turn-ring'
+    && g?.turnRings?.[drag.hit.index]?.style === 'draft-knob',
+  );
+  if (effectiveReadout && !suppressDuplicateDraftReadout) {
     const w = Math.max(52, effectiveReadout.text.length * 7 + 18), [x, y] = placeReadout(effectiveReadout.at, w, bounds);
     items.push(<g key="gread" className="gizmo-readout"><rect x={x} y={y} width={w} height={READOUT_H} rx={6} className="dim-chip" />
       <text x={x + w / 2} y={y + 15} textAnchor="middle" className="dim-text">{effectiveReadout.text}</text></g>);

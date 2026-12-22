@@ -9,12 +9,18 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
-  InspectorAccordion,
+  InspectorDisclosure,
   InspectorSection,
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import type { StudioNotice } from '../app/studioNotice';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -51,6 +57,7 @@ export function DesignTablePanel({
   onNotice,
 }: DesignTablePanelProps) {
   const t = useStudioT();
+  const [panelOpen, setPanelOpen] = useState(false);
   const [rows, setRows] = useState<DesignConfigurationRow[]>(() => seedDesignTableRows(doc));
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [report, setReport] = useState<DesignTableEvaluationReport | null>(null);
@@ -111,7 +118,7 @@ export function DesignTablePanel({
   const handleGenerateFamily = () => {
     const extra = generateQuickFamilyRows(doc, rows);
     if (extra.length === 0) {
-      setErrorText('Add a parameter or a secondary feature (e.g., hole or fillet) to generate variants.');
+      setErrorText(t('designTable.familyNeedsParamOrFeature'));
       return;
     }
     const nextRows = [...rows, ...extra];
@@ -152,8 +159,8 @@ export function DesignTablePanel({
       onApplyDoc(nextDoc);
       setActiveAppliedName(row.name);
       onNotice?.({
-        title: `Configuration applied: ${row.name}`,
-        hint: 'Viewport regenerated from Design Table row.',
+        title: t('designTable.appliedTitle', { name: row.name }),
+        hint: t('designTable.appliedHint'),
         detail: '',
       });
     } catch (err) {
@@ -215,8 +222,8 @@ export function DesignTablePanel({
       }
       setCsvOpen(false);
       onNotice?.({
-        title: `Imported ${imported.length} configuration row${imported.length === 1 ? '' : 's'}`,
-        hint: 'Configuration table CSV imported and evaluated.',
+        title: t('designTable.csvImportedTitle', { count: imported.length }),
+        hint: t('designTable.csvImportedHint'),
         detail: '',
       });
       return true;
@@ -241,8 +248,8 @@ export function DesignTablePanel({
     anchor.click();
     URL.revokeObjectURL(url);
     onNotice?.({
-      title: 'Configuration table exported (.csv)',
-      hint: `${rows.length} row${rows.length === 1 ? '' : 's'} exported with parameters and $STATE@feature columns.`,
+      title: t('designTable.csvExportedTitle'),
+      hint: t('designTable.csvExportedHint', { count: rows.length }),
       detail: '',
     });
   };
@@ -257,73 +264,79 @@ export function DesignTablePanel({
   const summaryBadge = report ? (
     <Badge
       variant={audit && !audit.passed ? 'destructive' : 'secondary'}
-      className="ml-auto font-mono text-[10px]"
+      className="font-mono text-[10px]"
     >
-      {report.passedCount}/{report.totalCount} OK
+      {t('designTable.badgeOk', { passed: report.passedCount, total: report.totalCount })}
     </Badge>
   ) : (
-    <Badge variant="outline" className="ml-auto font-mono text-[10px]">
-      {rows.length} {rows.length === 1 ? 'row' : 'rows'}
+    <Badge variant="outline" className="font-mono text-[10px]">
+      {rows.length === 1 ? t('designTable.badgeRowOne') : t('designTable.badgeRows', { count: rows.length })}
     </Badge>
   );
 
   return (
     <div
       data-cad-panel="design-table"
-      className="border-t border-border/60 px-2.5 py-2"
+      className="min-w-0"
     >
-      <InspectorAccordion
-        open
-        summary={
-          <span className="flex w-full items-center gap-1.5">
-            <span>{t('tree.designTableHead')}</span>
-            {summaryBadge}
-          </span>
-        }
+      <InspectorDisclosure
+        title={t('tree.designTableHead')}
+        summaryValue={summaryBadge}
+        open={panelOpen}
+        onToggle={() => setPanelOpen((v) => !v)}
+        toggleDataAttr={{ 'data-cad-toggle': 'design-table' }}
       >
-        <div className="flex flex-col gap-2.5 p-2.5">
-          {/* Action bar */}
-          <div className="flex flex-wrap items-center gap-1">
+        <div className="flex min-w-0 flex-col gap-2">
+          <p className="m-0 text-xs leading-snug text-muted-foreground">
+            {t('designTable.desc')}
+          </p>
+
+          {/* Compact 2-column action bar */}
+          <div className="grid grid-cols-2 gap-1.5">
             <Button
               type="button"
               size="xs"
               variant="default"
+              className="w-full truncate"
               disabled={busy || rows.length === 0}
               onClick={handleEvaluateAll}
               data-cad-action="design-table-evaluate"
             >
-              Evaluate
+              {t('designTable.evaluate')}
             </Button>
             <Button
               type="button"
               size="xs"
               variant="secondary"
+              className="w-full truncate"
               disabled={busy}
               onClick={handleGenerateFamily}
               data-cad-action="design-table-family"
-              title="Auto-generate parametric or feature-suppression family variants"
+              title={t('designTable.addFamilyTip')}
             >
-              + Family
+              {t('designTable.addFamily')}
             </Button>
             <Button
               type="button"
               size="xs"
               variant="outline"
+              className="w-full truncate"
               disabled={busy}
               onClick={handleAddRow}
               data-cad-action="design-table-add"
             >
-              + Row
+              {t('designTable.addRow')}
             </Button>
             <Button
               type="button"
               size="xs"
-              variant="outline"
+              variant={csvOpen ? 'secondary' : 'outline'}
+              className="w-full truncate"
               disabled={busy}
               onClick={handleOpenCsv}
               data-cad-action="design-table-csv"
             >
-              CSV
+              {t('designTable.csv')}
             </Button>
           </div>
 
@@ -340,25 +353,27 @@ export function DesignTablePanel({
           {/* Envelope summary & optional Max Mass cap */}
           {report && (
             <InspectorSection
-              title="Envelope"
+              title={t('designTable.envelopeTitle')}
               meta={
                 audit && (
                   <Badge
                     variant={audit.passed ? 'secondary' : 'destructive'}
                     className="font-mono text-[10px]"
                   >
-                    {audit.passed ? 'Envelope PASS' : `${audit.violations.length} violation${audit.violations.length === 1 ? '' : 's'}`}
+                    {audit.passed
+                      ? t('designTable.envelopePass')
+                      : t('designTable.envelopeViolations', { count: audit.violations.length })}
                   </Badge>
                 )
               }
             >
               <MetricGrid>
                 <MetricCard
-                  label="Valid"
+                  label={t('designTable.validLabel')}
                   value={`${report.passedCount} / ${report.totalCount}`}
                 />
                 <MetricCard
-                  label="Mass range"
+                  label={t('designTable.massRangeLabel')}
                   value={
                     report.minMassG !== null && report.maxMassG !== null
                       ? `${report.minMassG.toFixed(1)}–${report.maxMassG.toFixed(1)} g`
@@ -367,16 +382,16 @@ export function DesignTablePanel({
                   wide
                 />
               </MetricGrid>
-              <label className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                <span>Max mass cap (g)</span>
+              <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="truncate">{t('designTable.maxMassCapLabel')}</span>
                 <Input
                   type="number"
                   step="0.5"
                   min="0"
-                  placeholder="Optional"
+                  placeholder={t('designTable.optionalPlaceholder')}
                   value={maxMassText}
                   onChange={(e) => setMaxMassText(e.target.value)}
-                  className="h-6 w-28 px-2 font-mono text-[11px]"
+                  className="h-6 w-24 shrink-0 px-2 font-mono text-[11px]"
                   data-cad-field="design-table-max-mass"
                 />
               </label>
@@ -393,7 +408,7 @@ export function DesignTablePanel({
           )}
 
           {/* Configuration rows */}
-          <InspectorSection title="Configurations">
+          <InspectorSection title={t('designTable.configurationsTitle')}>
             <div className="flex flex-col gap-1.5">
               {rows.map((row, idx) => {
                 const evaluated = variantByName.get(row.name);
@@ -407,33 +422,35 @@ export function DesignTablePanel({
                     data-cad-design-row={row.name}
                     className="rounded-md border border-border/60 bg-background/60 p-1.5"
                   >
-                    <div className="flex flex-wrap items-center gap-1">
-                      <button
+                    <div className="flex items-center gap-1">
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="xs"
                         onClick={() => setExpandedRow(isExpanded ? null : row.name)}
-                        className="flex min-w-[84px] flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11.5px] font-medium text-foreground"
-                        title="Expand configuration overrides"
+                        className="h-6 min-w-0 flex-1 justify-start gap-1 px-1 text-left text-xs font-medium text-foreground"
+                        title={t('designTable.expandRowTip')}
                       >
-                        <span className="text-[10px] text-muted-foreground">
+                        <span className="shrink-0 text-[10px] text-muted-foreground">
                           {isExpanded ? '▾' : '▸'}
                         </span>
                         <span className="truncate">{row.name}</span>
-                      </button>
+                      </Button>
                       {isApplied && (
                         <Badge variant="default" className="shrink-0 px-1 py-0 text-[9px]">
-                          Active
+                          {t('designTable.activeBadge')}
                         </Badge>
                       )}
 
                       {evaluated && (
                         <span
-                          className={`font-mono text-[10.5px] tabular-nums ${
+                          className={`shrink-0 font-mono text-[10.5px] tabular-nums ${
                             evaluated.ok ? 'text-muted-foreground' : 'text-destructive'
                           }`}
                         >
                           {evaluated.ok && evaluated.massG !== null
                             ? `${evaluated.massG.toFixed(1)} g`
-                            : 'FAIL'}
+                            : t('designTable.failBadge')}
                         </span>
                       )}
 
@@ -443,50 +460,52 @@ export function DesignTablePanel({
                         variant={isApplied ? 'secondary' : 'outline'}
                         disabled={busy}
                         onClick={() => handleApplyRow(row)}
-                        className="h-5 px-1.5 text-[10.5px]"
+                        className="h-5 shrink-0 px-1.5 text-[10.5px]"
                         data-cad-apply-row={row.name}
                       >
-                        Apply
+                        {t('designTable.applyBtn')}
                       </Button>
 
                       {rows.length > 1 && (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="xs"
                           onClick={() => handleRemoveRow(idx)}
-                          aria-label={`Remove ${row.name}`}
-                          className="inline-flex size-5 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                          aria-label={t('designTable.removeRowAria', { name: row.name })}
+                          className="size-5 shrink-0 p-0 text-xs text-muted-foreground"
                         >
                           ×
-                        </button>
+                        </Button>
                       )}
                     </div>
 
                     {!isExpanded && suppressedCount > 0 && (
-                      <div className="mt-1 pl-3 text-[10px] text-muted-foreground">
-                        {suppressedCount} feature{suppressedCount === 1 ? '' : 's'} suppressed
+                      <div className="mt-1 pl-2 text-[10.5px] text-muted-foreground">
+                        {t('designTable.suppressedCount', { count: suppressedCount })}
                       </div>
                     )}
 
                     {isExpanded && (
                       <div className="mt-2 flex flex-col gap-2 border-t border-border/50 pt-2">
-                        <label className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                          <span>Name</span>
+                        <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                          <span className="shrink-0">{t('designTable.nameLabel')}</span>
                           <Input
                             value={row.name}
                             onChange={(e) => handleRenameRow(idx, e.target.value)}
-                            className="h-6 w-32 px-1.5 text-[11px]"
+                            className="h-6 min-w-0 flex-1 px-1.5 text-xs"
                           />
                         </label>
 
                         {paramKeys.length > 0 && (
                           <div className="flex flex-col gap-1">
                             <span className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-                              Parameters
+                              {t('designTable.parametersHead')}
                             </span>
                             {paramKeys.map((p) => (
                               <label
                                 key={p}
-                                className="flex items-center justify-between gap-2 text-[11px] text-foreground/85"
+                                className="flex items-center justify-between gap-2 text-xs text-foreground/85"
                               >
                                 <span className="truncate font-mono">{p}</span>
                                 <Input
@@ -494,7 +513,7 @@ export function DesignTablePanel({
                                   step="0.5"
                                   value={row.parameters[p] ?? doc.parameters[p] ?? 0}
                                   onChange={(e) => handleParamChange(idx, p, e.target.value)}
-                                  className="h-6 w-20 px-1.5 font-mono text-[11px]"
+                                  className="h-6 w-20 shrink-0 px-1.5 font-mono text-[11px]"
                                 />
                               </label>
                             ))}
@@ -504,25 +523,23 @@ export function DesignTablePanel({
                         {features.length > 0 && (
                           <div className="flex flex-col gap-1">
                             <span className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-                              Feature $STATE
+                              {t('designTable.featureStateHead')}
                             </span>
                             <div className="flex flex-wrap gap-1">
                               {features.map((f) => {
                                 const isSup = row.suppressed?.[f.key] ?? f.defaultSuppressed;
                                 return (
-                                  <button
+                                  <Button
                                     key={f.key}
                                     type="button"
+                                    size="xs"
+                                    variant={isSup ? 'destructive' : 'secondary'}
                                     onClick={() => handleToggleFeature(idx, f.key, f.defaultSuppressed)}
-                                    className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10.5px] transition-colors ${
-                                      isSup
-                                        ? 'border-destructive/50 bg-destructive/10 text-destructive line-through'
-                                        : 'border-border bg-secondary text-foreground/85 hover:border-[var(--studio-border-strong)]'
-                                    }`}
-                                    title={isSup ? 'Click to unsuppress feature' : 'Click to suppress feature ($STATE=S)'}
+                                    className={`h-5 px-1.5 text-[10.5px] ${isSup ? 'line-through' : ''}`}
+                                    title={isSup ? t('designTable.unsuppressTip') : t('designTable.suppressTip')}
                                   >
                                     {f.label}
-                                  </button>
+                                  </Button>
                                 );
                               })}
                             </div>
@@ -531,7 +548,7 @@ export function DesignTablePanel({
 
                         {evaluated?.ok && evaluated.bboxMM && (
                           <div className="font-mono text-[10px] text-muted-foreground">
-                            Bounds: {formatBboxMM(evaluated.bboxMM)}
+                            {t('designTable.boundsLabel', { bounds: formatBboxMM(evaluated.bboxMM) })}
                           </div>
                         )}
                         {evaluated && !evaluated.ok && evaluated.error && (
@@ -547,42 +564,42 @@ export function DesignTablePanel({
 
           {/* 2-Variant Comparison */}
           {report && report.variants.length >= 2 && (
-            <InspectorSection title="Compare Variants">
+            <InspectorSection title={t('designTable.compareTitle')}>
               <div className="grid grid-cols-2 gap-1.5">
-                <NativeSelect
-                  value={compareBase}
-                  onChange={(e) => setCompareBase(e.target.value)}
-                  className="h-6 text-[11px]"
-                  aria-label="Compare base configuration"
-                >
-                  {report.variants.map((v) => (
-                    <option key={v.name} value={v.name}>
-                      {v.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-                <NativeSelect
-                  value={compareTarget}
-                  onChange={(e) => setCompareTarget(e.target.value)}
-                  className="h-6 text-[11px]"
-                  aria-label="Compare target configuration"
-                >
-                  {report.variants.map((v) => (
-                    <option key={v.name} value={v.name}>
-                      {v.name}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={compareBase} onValueChange={setCompareBase}>
+                  <SelectTrigger className="h-7 w-full text-xs" aria-label={t('designTable.compareBaseAria')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {report.variants.map((v) => (
+                      <SelectItem key={v.name} value={v.name}>
+                        {v.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={compareTarget} onValueChange={setCompareTarget}>
+                  <SelectTrigger className="h-7 w-full text-xs" aria-label={t('designTable.compareTargetAria')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {report.variants.map((v) => (
+                      <SelectItem key={v.name} value={v.name}>
+                        {v.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               {diffReport && (
                 <MetricGrid>
                   <MetricCard
-                    label="Δ Mass"
+                    label={t('designTable.deltaMassLabel')}
                     value={formatSignedDelta(diffReport.deltaMassG, 'g', diffReport.deltaMassPct)}
                     wide
                   />
                   <MetricCard
-                    label="Δ Volume"
+                    label={t('designTable.deltaVolumeLabel')}
                     value={formatSignedDelta(diffReport.deltaVolumeMM3, 'mm³', diffReport.deltaVolumePct)}
                     wide
                   />
@@ -593,7 +610,7 @@ export function DesignTablePanel({
 
           {/* Configuration Table CSV External Round-Trip (#759 / ASM-22) */}
           {csvOpen && (
-            <InspectorSection title="Configuration Table CSV ($STATE@Feature)">
+            <InspectorSection title={t('designTable.csvSectionTitle')}>
               <Textarea
                 variant="code"
                 value={csvText}
@@ -603,48 +620,52 @@ export function DesignTablePanel({
                 className="text-[10.5px]"
                 data-cad-field="design-table-csv-text"
               />
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 <Button
                   type="button"
                   size="xs"
                   variant="default"
+                  className="w-full truncate"
                   onClick={handleImportCsv}
                   data-cad-action="design-table-csv-import"
                 >
-                  Import CSV
+                  {t('designTable.importCsv')}
                 </Button>
                 <Button
                   type="button"
                   size="xs"
                   variant="outline"
+                  className="w-full truncate"
                   onClick={handleDownloadCsv}
                   data-cad-action="design-table-csv-download"
                 >
-                  Download .csv
+                  {t('designTable.downloadCsv')}
                 </Button>
                 <Button
                   type="button"
                   size="xs"
                   variant="outline"
+                  className="w-full truncate"
                   onClick={() => csvFileInputRef.current?.click()}
                   data-cad-action="design-table-csv-upload"
                 >
-                  Upload .csv
+                  {t('designTable.uploadCsv')}
                 </Button>
                 <Button
                   type="button"
                   size="xs"
                   variant="outline"
+                  className="w-full truncate"
                   onClick={() => setCsvText(exportRowsToCsv(rows, report))}
                 >
-                  Refresh CSV
+                  {t('designTable.refreshCsv')}
                 </Button>
                 <input
                   ref={csvFileInputRef}
                   type="file"
                   accept=".csv,text/csv"
                   hidden
-                  aria-label="Import configuration table CSV file"
+                  aria-label={t('designTable.csvFileAria')}
                   data-cad-field="design-table-csv-file"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
@@ -656,7 +677,7 @@ export function DesignTablePanel({
             </InspectorSection>
           )}
         </div>
-      </InspectorAccordion>
+      </InspectorDisclosure>
     </div>
   );
 }

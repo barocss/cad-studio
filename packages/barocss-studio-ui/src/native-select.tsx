@@ -6,9 +6,13 @@ const NATIVE_SELECT_CHEVRON_BG =
 
 function NativeSelect({ className, style, ...props }: ComponentProps<'select'>) {
   const mergedStyle: CSSProperties = {
+    appearance: 'none',
+    WebkitAppearance: 'none',
+    MozAppearance: 'none',
     backgroundImage: NATIVE_SELECT_CHEVRON_BG,
     backgroundPosition: 'right 0.375rem center',
     backgroundSize: '0.875rem 0.875rem',
+    backgroundRepeat: 'no-repeat',
     ...style,
   };
   return (
