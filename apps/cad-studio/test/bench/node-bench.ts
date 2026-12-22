@@ -53,8 +53,148 @@ import { toPartDocument } from '@barocss/cad-model/engine';
 import { commands, type Ctx } from '@barocss/cad-model/app';
 import { checkFits, libraryById } from '@barocss/cad-model/library/libraries';
 import { faceRuns, paintFaces, type ColorTarget, type Painted } from '../../src/viewport/facePaint';
-import { fillVertexColors, nearestSegment, prepareGeometry, vertexColors } from '../../../../packages/barocss-gpu/src/viewer/geometry';
-import { lookAt, multiply, perspectiveReversed } from '../../../../packages/barocss-gpu/src/viewer/math';
+import { lookAt, multiply } from '@barocss/gpu/viewer';
+
+function srgbToLinear(c: number): number {
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+function linearByte(c: number): number {
+  return Math.round(srgbToLinear(Math.min(1, Math.max(0, c))) * 255);
+}
+function vertexColors(c: ArrayLike<number> | undefined, vertexCount: number): Uint8Array {
+  const colors = new Uint8Array(vertexCount * 4).fill(255);
+  if (!c) return colors;
+  const k = c.length === vertexCount * 4 ? 4 : c.length === vertexCount * 3 ? 3 : 0;
+  if (!k) throw new Error('colors must hold three or four numbers per vertex');
+  let r = NaN, g = NaN, b = NaN, R = 0, G = 0, B = 0;
+  for (let v = 0; v < vertexCount; v++) {
+    const x = c[v * k], y = c[v * k + 1], z = c[v * k + 2];
+    if (x !== r || y !== g || z !== b) {
+      r = x; g = y; b = z;
+      R = linearByte(x); G = linearByte(y); B = linearByte(z);
+    }
+    colors[v * 4] = R; colors[v * 4 + 1] = G; colors[v * 4 + 2] = B;
+    if (k === 4) colors[v * 4 + 3] = Math.round(Math.min(1, Math.max(0, c[v * k + 3])) * 255);
+  }
+  return colors;
+}
+function fillVertexColors(colors: Uint8Array, first: number, count: number, color: ArrayLike<number>): void {
+  const R = linearByte(color[0]), G = linearByte(color[1]), B = linearByte(color[2]);
+  const A = color.length === 4 ? Math.round(Math.min(1, Math.max(0, color[3])) * 255) : 255;
+  for (let v = first, end = first + count; v < end; v++) {
+    colors[v * 4] = R; colors[v * 4 + 1] = G; colors[v * 4 + 2] = B; colors[v * 4 + 3] = A;
+  }
+}
+function perspectiveReversed(fovY: number, aspect: number, near: number): Float64Array {
+  const f = 1 / Math.tan(fovY / 2), m = new Float64Array(16);
+  m[0] = f / aspect; m[5] = f; m[11] = -1; m[14] = near;
+  return m;
+}
+interface LineGeometryBench {
+  positions: Float32Array;
+  elementCount: number;
+  bvh?: { box: Float64Array; left: Int32Array; right: Int32Array; start: Int32Array; count: Int32Array; order: Uint32Array };
+}
+function prepareGeometry(input: { positions: ArrayLike<number>; topology: 'lines' }): LineGeometryBench {
+  const positions = input.positions instanceof Float32Array ? input.positions : Float32Array.from(input.positions);
+  return { positions, elementCount: Math.floor(positions.length / 3) };
+}
+function buildSegmentBvh(g: LineGeometryBench) {
+  if (g.bvh) return g.bvh;
+  const P = g.positions, n = Math.floor(g.elementCount / 2);
+  const order = new Uint32Array(n), c = new Float64Array(n * 3), tb = new Float64Array(n * 6);
+  for (let t = 0; t < n; t++) {
+    order[t] = t;
+    const ax = P[6 * t], ay = P[6 * t + 1], az = P[6 * t + 2];
+    const bx = P[6 * t + 3], by = P[6 * t + 4], bz = P[6 * t + 5];
+    const x0 = ax < bx ? ax : bx, y0 = ay < by ? ay : by, z0 = az < bz ? az : bz;
+    const x1 = ax > bx ? ax : bx, y1 = ay > by ? ay : by, z1 = az > bz ? az : bz;
+    tb[6 * t] = x0; tb[6 * t + 1] = y0; tb[6 * t + 2] = z0;
+    tb[6 * t + 3] = x1; tb[6 * t + 4] = y1; tb[6 * t + 5] = z1;
+    c[3 * t] = (x0 + x1) * 0.5; c[3 * t + 1] = (y0 + y1) * 0.5; c[3 * t + 2] = (z0 + z1) * 0.5;
+  }
+  const box: number[] = [], left: number[] = [], right: number[] = [], start: number[] = [], count: number[] = [];
+  const build = (lo: number, hi: number): number => {
+    const id = left.length;
+    left.push(-1); right.push(-1); start.push(lo); count.push(hi - lo);
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    let cx0 = Infinity, cy0 = Infinity, cz0 = Infinity, cx1 = -Infinity, cy1 = -Infinity, cz1 = -Infinity;
+    for (let i = lo; i < hi; i++) {
+      const t = order[i];
+      if (tb[6 * t] < x0) x0 = tb[6 * t]; if (tb[6 * t + 1] < y0) y0 = tb[6 * t + 1]; if (tb[6 * t + 2] < z0) z0 = tb[6 * t + 2];
+      if (tb[6 * t + 3] > x1) x1 = tb[6 * t + 3]; if (tb[6 * t + 4] > y1) y1 = tb[6 * t + 4]; if (tb[6 * t + 5] > z1) z1 = tb[6 * t + 5];
+      if (c[3 * t] < cx0) cx0 = c[3 * t]; if (c[3 * t + 1] < cy0) cy0 = c[3 * t + 1]; if (c[3 * t + 2] < cz0) cz0 = c[3 * t + 2];
+      if (c[3 * t] > cx1) cx1 = c[3 * t]; if (c[3 * t + 1] > cy1) cy1 = c[3 * t + 1]; if (c[3 * t + 2] > cz1) cz1 = c[3 * t + 2];
+    }
+    box.push(x0, y0, z0, x1, y1, z1);
+    if (hi - lo <= 8) return id;
+    const dx = cx1 - cx0, dy = cy1 - cy0, dz = cz1 - cz0;
+    const ax = dx >= dy && dx >= dz ? 0 : dy >= dz ? 1 : 2;
+    const mid = ax === 0 ? (cx0 + cx1) * 0.5 : ax === 1 ? (cy0 + cy1) * 0.5 : (cz0 + cz1) * 0.5;
+    let i = lo, j = hi - 1;
+    while (i <= j) {
+      if (c[3 * order[i] + ax] < mid) i++;
+      else { const tmp = order[i]; order[i] = order[j]; order[j] = tmp; j--; }
+    }
+    if (i === lo || i === hi) i = (lo + hi) >> 1;
+    left[id] = build(lo, i); right[id] = build(i, hi); count[id] = 0;
+    return id;
+  };
+  if (n) build(0, n);
+  g.bvh = { box: Float64Array.from(box), left: Int32Array.from(left), right: Int32Array.from(right), start: Int32Array.from(start), count: Int32Array.from(count), order };
+  return g.bvh;
+}
+function rectDistance(box: Float64Array, o: number, M: ArrayLike<number>, x: number, y: number, cw: number, ch: number): number {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let c = 0; c < 8; c++) {
+    const px = box[o + (c & 1 ? 3 : 0)], py = box[o + (c & 2 ? 4 : 1)], pz = box[o + (c & 4 ? 5 : 2)];
+    const w = M[3] * px + M[7] * py + M[11] * pz + M[15];
+    if (w < 1e-6) return 0;
+    const sx = ((M[0] * px + M[4] * py + M[8] * pz + M[12]) / w * 0.5 + 0.5) * cw;
+    const sy = (0.5 - (M[1] * px + M[5] * py + M[9] * pz + M[13]) / w * 0.5) * ch;
+    if (sx < x0) x0 = sx; if (sx > x1) x1 = sx;
+    if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+  }
+  const dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
+  const dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
+  return Math.hypot(dx, dy);
+}
+function nearestSegment(g: LineGeometryBench, M: ArrayLike<number>, x: number, y: number, cw: number, ch: number, radius: number) {
+  const P = g.positions, h = buildSegmentBvh(g), stack = [0];
+  let bestSeg = -1, bestDist = Infinity, bestS = 0;
+  const eps = 1e-6;
+  while (stack.length) {
+    const node = stack.pop()!, limit = Math.min(radius, bestDist);
+    if (rectDistance(h.box, 6 * node, M, x, y, cw, ch) > limit + 1e-6 * (1 + limit)) continue;
+    if (h.left[node] < 0) {
+      for (let idx = h.start[node], end = idx + h.count[node]; idx < end; idx++) {
+        const sgm = h.order[idx];
+        const ia = 6 * sgm, ib = ia + 3;
+        let ax = M[0] * P[ia] + M[4] * P[ia + 1] + M[8] * P[ia + 2] + M[12];
+        let ay = M[1] * P[ia] + M[5] * P[ia + 1] + M[9] * P[ia + 2] + M[13];
+        let aw = M[3] * P[ia] + M[7] * P[ia + 1] + M[11] * P[ia + 2] + M[15];
+        let bx = M[0] * P[ib] + M[4] * P[ib + 1] + M[8] * P[ib + 2] + M[12];
+        let by = M[1] * P[ib] + M[5] * P[ib + 1] + M[9] * P[ib + 2] + M[13];
+        let bw = M[3] * P[ib] + M[7] * P[ib + 1] + M[11] * P[ib + 2] + M[15];
+        if (aw < eps && bw < eps) continue;
+        let s0 = 0, s1 = 1;
+        if (aw < eps) { const k = (eps - aw) / (bw - aw); ax += (bx - ax) * k; ay += (by - ay) * k; aw += (bw - aw) * k; s0 = k; }
+        if (bw < eps) { const k = (eps - bw) / (aw - bw); bx += (ax - bx) * k; by += (ay - by) * k; bw += (aw - bw) * k; s1 = 1 - k; }
+        const sx0 = (ax / aw * 0.5 + 0.5) * cw, sy0 = (0.5 - ay / aw * 0.5) * ch;
+        const dx = (bx / bw * 0.5 + 0.5) * cw - sx0, dy = (0.5 - by / bw * 0.5) * ch - sy0, l2 = dx * dx + dy * dy;
+        const t = l2 > 0 ? Math.min(1, Math.max(0, ((x - sx0) * dx + (y - sy0) * dy) / l2)) : 0;
+        const dist = Math.hypot(x - (sx0 + dx * t), y - (sy0 + dy * t));
+        if (dist > radius) continue;
+        if (bestSeg >= 0 && (dist > bestDist || (dist === bestDist && sgm > bestSeg))) continue;
+        const u = (t * aw) / ((1 - t) * bw + t * aw || 1);
+        bestSeg = sgm; bestDist = dist; bestS = s0 + (s1 - s0) * u;
+      }
+      continue;
+    }
+    stack.push(h.left[node], h.right[node]);
+  }
+  return bestSeg < 0 ? null : { segment: bestSeg, distance: bestDist, s: bestS };
+}
 
 interface Scenario { name: string; budgetMS: number; runs: number; setup(): () => unknown }
 const D = (features: unknown[]): CadPartDocument => ({ format: 'barocss-cad-part', version: 1, units: 'mm', parameters: {}, features } as unknown as CadPartDocument);
@@ -451,8 +591,10 @@ const scenarios: Scenario[] = [
   } },
 ];
 
+const filter = process.env.BENCH_FILTER;
+const activeScenarios = filter ? scenarios.filter(s => s.name.includes(filter)) : scenarios;
 const rows: { name: string; ms: number; budgetMS: number; ok: boolean }[] = [];
-for (const s of scenarios) {
+for (const s of activeScenarios) {
   const run = s.setup(); await run();
   let best = Infinity;
   for (let i = 0; i < s.runs; i++) { const t0 = performance.now(); await run(); best = Math.min(best, performance.now() - t0); }
