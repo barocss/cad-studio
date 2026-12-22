@@ -5,6 +5,8 @@ import {
 } from '@barocss/cad-cae/cam';
 import type { CamGCodeReleaseArtifact } from '@barocss/cad-cae';
 import { emitStudioGatedGCode } from '../cam/studioGcodeReleaseGate';
+import type { StudioLocale } from '../i18n/studioI18n';
+import { formatWorkspaceError } from '../i18n/workspaceErrorI18n';
 
 export type DrillPatternPresetId =
   | 'flange-bcd-6'
@@ -101,7 +103,10 @@ export interface CamDrillEvalResult {
   readonly buildBypassArtifact: (bypass: { reason: string; actor?: string }) => CamGCodeReleaseArtifact;
 }
 
-export function evaluateCamDrillCycle(input: CamDrillInput): CamDrillEvalResult {
+export function evaluateCamDrillCycle(
+  input: CamDrillInput,
+  locale?: StudioLocale,
+): CamDrillEvalResult {
   const preset =
     DRILL_PATTERN_PRESETS.find((p) => p.id === input.presetId) ??
     DRILL_PATTERN_PRESETS[0];
@@ -265,7 +270,7 @@ export function evaluateCamDrillCycle(input: CamDrillInput): CamDrillEvalResult 
   } catch (err) {
     return {
       valid: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: formatWorkspaceError(err, 'cam-drill', locale),
       holeCount: 0,
       pecksPerHole: 0,
       cycleLabel: 'G81 DRILL',

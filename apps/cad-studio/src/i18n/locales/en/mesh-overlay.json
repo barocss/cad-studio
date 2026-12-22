@@ -89,5 +89,9 @@
   "mesh.import.unitSelectAria": "Mesh unit",
   "mesh.import.open": "Open",
   "mesh.import.cancel": "Cancel",
-  "mesh.import.needsRepairTitle": "Open {file}: it needs repair"
+  "mesh.import.needsRepairTitle": "Open {file}: it needs repair",
+  "ribbon.short.hollow": "Hollow",
+  "ribbon.short.lattice": "Lattice",
+  "ribbon.short.splitBed": "Split Bed",
+  "ribbon.short.meshRepair": "Repair"
 }

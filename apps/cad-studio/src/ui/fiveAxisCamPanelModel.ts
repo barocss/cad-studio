@@ -14,6 +14,8 @@ import {
   emitStudioGatedFiveAxisRtcp,
   type StudioFiveAxisGateArtifact,
 } from '../cam/studioGcodeReleaseGate';
+import type { StudioLocale } from '../i18n/studioI18n';
+import { formatWorkspaceError } from '../i18n/workspaceErrorI18n';
 
 export type FiveAxisPresetId =
   | 'turbo-impeller-12'
@@ -134,6 +136,7 @@ export function getFiveAxisPreset(id: FiveAxisPresetId): FiveAxisPresetMeta {
 
 export function evaluateFiveAxisCam(
   input: FiveAxisCamInput,
+  locale?: StudioLocale,
 ): FiveAxisCamEvalResult {
   const preset = getFiveAxisPreset(input.presetId);
   const samples = Math.max(8, Math.min(36, Math.round(input.samplesPerBlade)));
@@ -250,7 +253,7 @@ export function evaluateFiveAxisCam(
   } catch (err) {
     return {
       valid: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: formatWorkspaceError(err, 'cam-five-axis', locale),
       materialLabel: preset.impeller.material,
       bladeCount: preset.impeller.bladeCount,
       waypoints: [],

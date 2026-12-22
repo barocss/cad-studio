@@ -21,12 +21,22 @@ function ToolIconButton({
   className,
   state,
   size,
+  title,
+  disabled,
   ...props
 }: ComponentProps<'button'> & VariantProps<typeof toolButtonVariants>) {
+  const tipOff = (props as Record<string, unknown>)['data-tip-off'];
+  const resolvedTitle =
+    title ??
+    ((disabled || state === 'off') && typeof tipOff === 'string' && tipOff.trim().length > 0
+      ? tipOff
+      : undefined);
   return (
     <button
       data-slot="tool-button"
       type="button"
+      disabled={disabled}
+      title={resolvedTitle}
       className={cn(toolButtonVariants({ state, size }), className)}
       {...props}
     />

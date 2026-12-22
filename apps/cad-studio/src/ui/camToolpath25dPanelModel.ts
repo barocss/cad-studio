@@ -11,6 +11,8 @@ import {
 import type { CamGCodeReleaseArtifact } from '@barocss/cad-cae';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { emitStudioGatedGCode } from '../cam/studioGcodeReleaseGate';
+import type { StudioLocale } from '../i18n/studioI18n';
+import { formatWorkspaceError } from '../i18n/workspaceErrorI18n';
 
 export type CamOpPresetId = 'pocket-mold-cavity' | 'profile-outer-plate' | 'active-doc-contour';
 
@@ -157,8 +159,11 @@ export function getCamOpPreset(id: CamOpPresetId): CamOpPresetMeta {
 export function evaluateCamToolpathPanel(
   doc: StudioDoc,
   input: CamToolpathInput,
+  locale?: StudioLocale,
 ): CamToolpathEvalResult {
   const preset = getCamOpPreset(input.presetId);
+  const programName =
+    preset.opKind === 'pocket' ? 'MOLD_CAVITY_25D' : 'PART_CONTOUR_25D';
   const live = input.presetId === 'active-doc-contour' ? readActiveXYBounds(doc) : null;
   const w = live?.widthMM ?? preset.widthMM;
   const h = live?.heightMM ?? preset.heightMM;
@@ -211,8 +216,6 @@ export function evaluateCamToolpathPanel(
             cutDirection: 'climb',
           });
 
-    const programName =
-      preset.opKind === 'pocket' ? 'MOLD_CAVITY_25D' : 'PART_CONTOUR_25D';
     const stock = {
       minX: -dia,
       minY: -dia,
@@ -294,14 +297,14 @@ export function evaluateCamToolpathPanel(
   } catch (err) {
     return {
       valid: false,
-      error: err instanceof Error ? err.message : String(err),
-      programName: 'CAM_ERR',
+      error: formatWorkspaceError(err, 'cam-25d', locale),
+      programName,
       toolpath: null,
       gcode: '',
       gcodeLines: 0,
       previewArtifact: null,
-      buildReleaseArtifact: () => emitStudioGatedGCode({ toolpaths: [], dialect: input.dialect, programName: 'CAM_ERR', mode: 'release' }),
-      buildBypassArtifact: bypass => emitStudioGatedGCode({ toolpaths: [], dialect: input.dialect, programName: 'CAM_ERR', mode: 'release', bypass }),
+      buildReleaseArtifact: () => emitStudioGatedGCode({ toolpaths: [], dialect: input.dialect, programName, mode: 'release' }),
+      buildBypassArtifact: bypass => emitStudioGatedGCode({ toolpaths: [], dialect: input.dialect, programName, mode: 'release', bypass }),
       chipLoadMM: computeChipLoadMM(feed, rpm, flutes),
       surfaceSpeedMPerMin: computeSurfaceSpeedMPerMin(dia, rpm),
       contourXY: contour,

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useId, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatWorkspaceError } from '../i18n/workspaceErrorI18n';
 import { useRenderPanelSession } from '../app/workspacePanelSession';
 import { APPEARANCES, type Appearance, type Hex, type RenderLight, type RenderPost, type RenderSettings } from '@barocss/cad-model/doc';
 import { pointShadowConflict } from './renderShadowHint';
@@ -98,7 +99,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
       canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(frame.data), frame.width, frame.height), 0, 0);
       canvas.dataset.samples = String(frame.samples); setTracePreviewSamples(frame.samples);
     } catch (error) {
-      if (traceEpoch.current === epoch && trace.current === session) setTraceError(error instanceof Error ? error.message : String(error));
+      if (traceEpoch.current === epoch && trace.current === session) setTraceError(formatWorkspaceError(error, 'render', locale));
     } finally {
       if (captureInFlight.current === session) captureInFlight.current = null;
       if (queuedCapture.current === session) {
@@ -123,7 +124,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
         denoised: denoiseRef.current,
       });
     } catch (error) {
-      if (traceEpoch.current === epoch && trace.current === session) setTraceError(error instanceof Error ? error.message : String(error));
+      if (traceEpoch.current === epoch && trace.current === session) setTraceError(formatWorkspaceError(error, 'render', locale));
     }
   };
   const startTrace = async () => {
@@ -141,7 +142,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
       });
       if (traceEpoch.current === epoch && trace.current === session) { setTraceRunning(false); setTraceSamples(session.samples); if (session.samples) void showTrace(session, epoch); }
     } catch (error) {
-      if (traceEpoch.current === epoch) { setTraceBusy(false); setTraceRunning(false); setTraceError(error instanceof Error ? error.message : String(error)); }
+      if (traceEpoch.current === epoch) { setTraceBusy(false); setTraceRunning(false); setTraceError(formatWorkspaceError(error, 'render', locale)); }
     }
   };
   const syncTraceCamera = async () => {
@@ -155,7 +156,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
       }
     } catch (error) {
       if (traceEpoch.current === epoch && trace.current === session) {
-        setTraceError(error instanceof Error ? error.message : String(error));
+        setTraceError(formatWorkspaceError(error, 'render', locale));
       }
     }
   };
@@ -188,8 +189,9 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
       const url = URL.createObjectURL(captured.blob), link = document.createElement('a'); link.href = url; link.download = imageName; link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       showExportNotice(`Saved ${imageName} (${captured.width}×${captured.height})`);
-    } catch (error) { if (traceEpoch.current === epoch) setTraceError(error instanceof Error ? error.message : String(error)); }
+    } catch (error) { if (traceEpoch.current === epoch) setTraceError(formatWorkspaceError(error, 'render', locale)); }
   };
+  const locale = useStudioLocale();
   const t = useStudioT();
   const unavailableId = useId();
   const tab = renderSession.tab;

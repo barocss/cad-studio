@@ -89,5 +89,9 @@
   "mesh.import.unitSelectAria": "메시 단위 선택",
   "mesh.import.open": "열기",
   "mesh.import.cancel": "취소",
-  "mesh.import.needsRepairTitle": "{file} 열기: 메시 복구가 필요합니다"
+  "mesh.import.needsRepairTitle": "{file} 열기: 메시 복구가 필요합니다",
+  "ribbon.short.hollow": "속 비우기",
+  "ribbon.short.lattice": "격자",
+  "ribbon.short.splitBed": "베드 분할",
+  "ribbon.short.meshRepair": "복구"
 }
