@@ -161,6 +161,7 @@ import { createValueStore } from '../../state/valueStore';
 import { useStudioDomainSlices } from '../../state/store/useStudioSliceAdapters';
 import { useProject } from '../../storage/useProject';
 import { useWorkingVersionComparison } from '../../storage/useWorkingVersionComparison';
+import { sanitizeSelectionForBodies } from '../tabSwitchSafety';
 import { useEditChangeDiff, type EditChangeDiffSource } from '../useEditChangeDiff';
 import { useCageEditor } from '../../subd/useCageEditor';
 import { validateRenderMeshBuffer } from '../../mesh/solidToMeshCommitGuard';
@@ -1070,7 +1071,7 @@ export function useStudioSessionController() {
   const { jointTree, joints, poseStore, jointFk, motion, underlaysShown, workspaceCloud, explodeStore, explode, exploded } = robotMotion;
 
   const pickInstanceRow = useCallback((id: string, additive = false) => {
-    setSelection(emptySel); setDirectSel([]);
+    setSelection(prev => sanitizeSelectionForBodies(prev, [])); setDirectSel([]);
     setInstanceSel(previous => pickPlacedPart(
       previous.filter(value => value.includes('/') ? !!resolveOccurrence(doc, value) : doc.instances?.some(i => i.id === value)),
       id, additive,
@@ -1090,7 +1091,7 @@ export function useStudioSessionController() {
       editorPending: bearingEditor.pending,
       pickPart: pickInstanceRow,
       onConvertedInstancesSelected: ids => {
-        setSelection(emptySel);
+        setSelection(prev => sanitizeSelectionForBodies(prev, []));
         setDirectSel([]);
         setInstanceSel([...ids]);
       },
@@ -1588,7 +1589,7 @@ export function useStudioSessionController() {
             if (!cageEdRef.current.begin(n, true)) return;
             discardRouteRef.current(); setRoutePanelOpen(false); setCutDraft(null);
             setRendering(false); setPlaying(false); setDrawing(false);
-            setSelection(emptySel); setEditNode(null);
+            setSelection(prev => sanitizeSelectionForBodies(prev, [])); setEditNode(null);
           }, { readFeature: () => cageEdRef.current.session, title: 'Discard cage draft and edit another cage?' });
           return true;
         },
@@ -1642,7 +1643,7 @@ export function useStudioSessionController() {
           });
           commit(nextDoc);
           // Clear selection rather than selecting out-of-bounds `bodies.length` before async evaluation finishes (#576).
-          setSelection(emptySel);
+          setSelection(prev => sanitizeSelectionForBodies(prev, []));
           setToast({
             title: studioT(locale, 'toast.solidToMeshTitle'),
             hint: studioT(locale, 'toast.solidToMeshHint', {
@@ -1717,7 +1718,7 @@ export function useStudioSessionController() {
           if (previewMode === 'clearance') choosePreview('none');
           setToast(null);
           setMeasure(targets);
-          setSelection(emptySel);
+          setSelection(prev => sanitizeSelectionForBodies(prev, []));
           setEditNode(null);
         },
         immediate: candidate => {
@@ -1993,7 +1994,7 @@ export function useStudioSessionController() {
     setQuickDrawSession(null);
     quickDrawPreviewActiveRef.current = false;
     clearPreviewBodies();
-    setSelection(emptySel);
+    setSelection(prev => sanitizeSelectionForBodies(prev, []));
     return true;
   }, [canChangeDocument, clearPreviewBodies, setSelection, setSketch, setToast]);
 
@@ -2354,14 +2355,14 @@ export function useStudioSessionController() {
       return false;
     }
     if (current || sketch || drawing || rendering) return false;
-    setSelection(emptySel);
+    setSelection(prev => sanitizeSelectionForBodies(prev, []));
     setEditNode(plane.index);
     return true;
   }, [activeStore, confirmSketchConstructionPlanePick, drawing, pendingSketchPlanePick, rendering, setActive, setEditNode, setSelection, setToast, sketch]);
 
   const doubleClickConstructionPlane = useCallback((plane: ConstructionPlaneVisual) => {
     if (sketch || drawing || rendering) return;
-    setSelection(emptySel);
+    setSelection(prev => sanitizeSelectionForBodies(prev, []));
     setEditNode(plane.index);
   }, [drawing, rendering, setEditNode, setSelection, sketch]);
 
@@ -2400,7 +2401,7 @@ export function useStudioSessionController() {
     onDoubleClickInstance: (id, bodyIndex) => {
       if (rendering && bodyIndex !== undefined) {
         setInstanceSel([`${id}#${bodyIndex}`]);
-        setSelection(emptySel);
+        setSelection(prev => sanitizeSelectionForBodies(prev, []));
         setDirectSel([]);
         return;
       }
@@ -2422,7 +2423,7 @@ export function useStudioSessionController() {
   const pickSkeleton = useCallback((index: number, additive: boolean) => {
     setDirectSel([]);
     setInstanceSel([]);
-    setSelection(emptySel);
+    setSelection(prev => sanitizeSelectionForBodies(prev, []));
     setSkeletonSel(prev => additive
       ? (prev.includes(index) ? prev.filter(i => i !== index) : [...prev, index])
       : [index]);
@@ -4561,7 +4562,7 @@ export function useStudioSessionController() {
     }
     if (instIds.length) {
       setDirectSel([]);
-      setSelection(emptySel);
+      setSelection(prev => sanitizeSelectionForBodies(prev, []));
       setInstanceSel([...instIds]);
       const locale = loadStudioLocale();
       setToast({
@@ -4662,7 +4663,7 @@ export function useStudioSessionController() {
         setEditNode(null);
         setActive(null);
         setPreviewBodies(null);
-        setSelection(emptySel);
+        setSelection(prev => sanitizeSelectionForBodies(prev, []));
         skel.begin(meta.pathSkeleton);
         return;
       }
@@ -4680,7 +4681,7 @@ export function useStudioSessionController() {
       setEditNode(null);
       setActive(null);
       setPreviewBodies(null);
-      setSelection(emptySel);
+      setSelection(prev => sanitizeSelectionForBodies(prev, []));
       setEmbeddedSweepSession({ kind: 'edit', sweepIndex });
       const draft = startPicking(
         {
@@ -4769,7 +4770,7 @@ export function useStudioSessionController() {
       setActive(null);
       setPreviewBodies(null);
       commit(built.nextDoc);
-      setSelection(emptySel);
+      setSelection(prev => sanitizeSelectionForBodies(prev, []));
       setToast({
         title: studioT(locale, 'edgeAction.pipeCreatedTitle'),
         hint: studioT(locale, 'edgeAction.pipeCreatedHint'),
@@ -4818,7 +4819,7 @@ export function useStudioSessionController() {
     setEditNode(null);
     setActive(null);
     setPreviewBodies(null);
-    setSelection(emptySel);
+    setSelection(prev => sanitizeSelectionForBodies(prev, []));
     skel.begin(null, [v.at[0], v.at[1], v.at[2]]);
     return true;
   }, [canChangeDocument, selection.vertices, setActive, setEditNode, setPreviewBodies, setSelection, skel]);
@@ -4855,7 +4856,7 @@ export function useStudioSessionController() {
     setActive(null);
     setPreviewBodies(null);
     commit(built.nextDoc);
-    setSelection(emptySel);
+    setSelection(prev => sanitizeSelectionForBodies(prev, []));
     setToast({
       title: studioT(locale, 'inspector.vertex.lineCreated', { length: built.lengthMm }),
       hint: studioT(locale, 'inspector.vertex.lineCreatedHint'),
@@ -4888,7 +4889,7 @@ export function useStudioSessionController() {
     setActive(null);
     setPreviewBodies(null);
     commit(built.nextDoc);
-    setSelection(emptySel);
+    setSelection(prev => sanitizeSelectionForBodies(prev, []));
     setToast({
       title: studioT(locale, 'inspector.vertex.pipeCreated', { length: built.lengthMm }),
       hint: studioT(locale, 'inspector.vertex.pipeCreatedHint'),
@@ -4923,7 +4924,7 @@ export function useStudioSessionController() {
     setActive(null);
     setPreviewBodies(null);
     if (!commit(built.nextDoc)) return false;
-    setSelection(emptySel);
+    setSelection(prev => sanitizeSelectionForBodies(prev, []));
     setSketch({
       plane: built.sketchPlane,
       anchor: { kind: 'construction', offset: 0, planeRef: built.planeNodeIndex, constructionPlane: built.sketchPlane },
@@ -4951,7 +4952,7 @@ export function useStudioSessionController() {
       }
       setEditNode(null);
       commit(built.nextDoc);
-      setSelection(emptySel);
+      setSelection(prev => sanitizeSelectionForBodies(prev, []));
       const locale = loadStudioLocale();
       setToast({
         title: studioT(locale, 'sessionToast.sweep3DCreated'),
@@ -4984,7 +4985,7 @@ export function useStudioSessionController() {
       setEditNode(null);
       setActive(null);
       setPreviewBodies(null);
-      setSelection(emptySel);
+      setSelection(prev => sanitizeSelectionForBodies(prev, []));
       setEmbeddedSweepSession({ kind: 'create', defaultProfileKind });
       setSketch({
         plane,
@@ -5126,7 +5127,7 @@ export function useStudioSessionController() {
         return false;
       }
       if (!commit(built.nextDoc, true, false, true)) return false;
-      setSelection(emptySel);
+      setSelection(prev => sanitizeSelectionForBodies(prev, []));
       setEditNode(built.sweepNodeIndex);
       const locale = loadStudioLocale();
       setToast({
@@ -5818,7 +5819,7 @@ export function useStudioSessionController() {
     undoFor.current = null;
     // Issue #1187: Atomically clear stale tab-scoped selection, active command, measure, and BOM state
     // before replacing the document so no component indexes stale body ordinals into the incoming tab's bodies.
-    setSelection(emptySel);
+    setSelection(prev => sanitizeSelectionForBodies(prev, []));
     setDirectSel([]);
     setInstanceSel([]);
     setPick(null);
@@ -5971,7 +5972,7 @@ export function useStudioSessionController() {
     workspaceModeExit.switchWhenReady(() => {
       cancel();
       skel.begin(index);
-      setSelection(emptySel);
+      setSelection(prev => sanitizeSelectionForBodies(prev, []));
       setInstanceSel([]);
       setDirectSel([]);
       setSkeletonSel([]);
