@@ -982,9 +982,10 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
           show(patch, matrix, done);
         } };
     }
-    // Rotate: about the pivot, in 15° steps (Shift: 1°).
+    // Rotate: about the pivot, in 5° steps (Shift: 1°).
     const pivot: Vec3 = resolveBodyPivotOrigin({ min, max }, [values.px, values.py, values.pz]);
     return { origin: pivot, turn: ALL_GIZMO_AXES,
+      turnSnap: () => 5,
       cancelOnEscape: true,
       onCancel: cancelTransformDrag,
       onTurn: (axis, degrees, done) => {
@@ -1060,6 +1061,8 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         label: studioT(activeLocale, 'viewport.gizmo.chamferAngle'),
         color: '#38bdf8',
         snapDeg: 1,
+        valueDeg: spec.value,
+        rangeDeg: [spec.min, spec.max],
       }],
       cancelOnEscape: true,
       onCancel: () => {
@@ -1090,6 +1093,8 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         label: studioT(activeLocale, 'viewport.gizmo.draftTilt'),
         color: '#f59e0b',
         snapDeg: 1,
+        valueDeg: spec.value,
+        rangeDeg: [spec.min, spec.max],
       }],
       cancelOnEscape: true,
       onCancel: () => {

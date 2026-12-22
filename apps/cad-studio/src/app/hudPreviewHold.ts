@@ -33,7 +33,10 @@ export function holdHudPreview(prev: HudPreviewHold | null, cmd: unknown, ctx: u
     : { cmd, ctx, shown: preview, busySince: null, answer };
   const same = !!prev && prev.cmd === cmd && prev.ctx === ctx;
   const busySince = same && prev.busySince !== null ? prev.busySince : now;
-  const shown: HudPreview = holding && same && now - busySince < delay ? prev.shown : 'busy';
-  const kept = same ? prev.answer : undefined;
-  return same && prev.shown === shown && prev.busySince === busySince ? prev : { cmd, ctx, shown, busySince, answer: kept };
+  // Never hold a stale `'error'` (such as "Distance is empty.") once the user enters a new value and
+  // evaluation enters `'busy'`: transition immediately to `'busy'` so the stale refusal clears right away.
+  const canHoldPrev = same && prev.shown !== 'error';
+  const shown: HudPreview = holding && canHoldPrev && now - busySince < delay ? prev.shown : 'busy';
+  const kept = canHoldPrev ? prev.answer : undefined;
+  return same && prev.shown === shown && prev.busySince === busySince && prev.answer === kept ? prev : { cmd, ctx, shown, busySince, answer: kept };
 }

@@ -18,13 +18,18 @@ export function useFitChips(bar: RefObject<HTMLElement | null>, expanded: boolea
     const el = bar.current;
     if (!el) return;
     const fit = () => {
+      if (el.clientWidth <= 0) return;
       const chips = [...el.querySelectorAll<HTMLElement>(':scope > .hs')];
       for (const c of chips) c.style.display = '';
+      const more = el.querySelector<HTMLElement>(':scope > .hs-more');
+      const prevMoreDisplay = more ? more.style.display : '';
+      if (more) more.style.display = 'none';
       const virtualTotalAttr = el.getAttribute('data-virtual-chips-total');
       const virtualTotal = virtualTotalAttr ? Number(virtualTotalAttr) : chips.length;
       const omittedCount = Math.max(0, virtualTotal - chips.length);
       if (!expanded) el.scrollLeft = 0;
       const natural = el.scrollWidth + 2 + omittedCount * HISTORY_CHIP_STRIDE_PX;
+      if (more) more.style.display = prevMoreDisplay;
       let n = 0;
       if (!expanded && chips.length && (el.scrollWidth > el.clientWidth + 0.5 || omittedCount > 0)) {
         const style = getComputedStyle(el), gap = parseFloat(style.columnGap) || 0;
