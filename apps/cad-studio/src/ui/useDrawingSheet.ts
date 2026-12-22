@@ -29,6 +29,30 @@ import { Lanes } from '../engine/lanes';
 import { drawingBodyChoices } from './drawing/bodyScopeChoices';
 import { sectionGeometryInputs } from './drawing/sectionHatch';
 import { sectionTextClearanceScope } from '@barocss/cad-model/drawing/sectionTextClearanceScope';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
+
+function localizeDrawingTableContent<T>(content: T, locale: StudioLocale): T {
+  if (!content || typeof content !== 'object' || 'error' in (content as Record<string, unknown>)) {
+    return content;
+  }
+  const c = content as { title?: string; columns?: readonly unknown[]; rows?: readonly (readonly unknown[])[] };
+  const nextTitle = c.title === 'BILL OF MATERIALS' ? studioT(locale, 'bom.title') : c.title;
+  const nextRows = Array.isArray(c.rows)
+    ? c.rows.map(row =>
+        Array.isArray(row)
+          ? row.map(cell => {
+              if (cell === 'bought (library part)') return studioT(locale, 'drawing.bom.boughtLibraryPart');
+              if (cell === 'bought (set)') return studioT(locale, 'drawing.bom.boughtSet');
+              if (cell === 'bought') return studioT(locale, 'drawing.bom.bought');
+              if (cell === 'made') return studioT(locale, 'drawing.bom.made');
+              return cell;
+            })
+          : row,
+      )
+    : c.rows;
+  return { ...c, title: nextTitle, rows: nextRows } as T;
+}
 
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
@@ -37,6 +61,7 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
   /** 11 ④: the whole drawing's sections, cut whichever sheet is shown (a detail on this sheet may enlarge a section on another). Absent: this settings' own. */ allSections?: readonly DrawingSection[];
   drawingSetWantsBom?: boolean; sourceCurrent?: boolean;
 }) {
+  const locale = useStudioLocale();
   const { scopeRead, scopeKey } = useMemo(() => {
     try {
       const read = { scope: drawingScopeOf(settings), error: null as string | null };
@@ -197,17 +222,17 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
   const sourced = useMemo(() => new Map((settings.tables ?? []).filter(x => x.from && x.from !== 'fits').map(x => [
     x.id,
     x.from === 'bom' && !bom && bomPending
-      ? { title: x.title ?? 'BILL OF MATERIALS', columns: [{ key: 'status', label: 'STATUS' }], rows: [['Calculating BOM…']] }
-      : tableContent(x, { doc, ...(bodies ? { bodies } : {}), ...(bom ? { bom } : {}) }),
-  ])), [settings.tables, doc, bodies, bom, bomPending]);
+      ? { title: x.title ?? studioT(locale, 'bom.title'), columns: [{ key: 'status', label: 'STATUS' }], rows: [[studioT(locale, 'drawing.bom.calculating')]] }
+      : localizeDrawingTableContent(tableContent(x, { doc, ...(bodies ? { bodies } : {}), ...(bom ? { bom } : {}) }), locale),
+  ])), [settings.tables, doc, bodies, bom, bomPending, locale]);
   const tableContentOf = useCallback((x: DrawingTable, context?: { resolved: readonly Resolved[]; settings: DrawingSettings }) => {
     if (x.from === 'fits') {
       if (!projectionCurrent || !context) return { error: 'Fit dimension list is waiting for the current drawing projection.' };
       return tableContent(x, { doc: sourceDoc, drawing: { ...context, wholeSettings: readDrawing(sourceDoc.drawing) } });
     }
     return sourced.get(x.id) ?? (x.from === 'bom' && bom
-      ? tableContent(x, { doc, bom }) : { error: 'its source was not run for this sheet' });
-  }, [sourced, doc, bom, sourceDoc, projectionCurrent]);
+      ? localizeDrawingTableContent(tableContent(x, { doc, bom }), locale) : { error: 'its source was not run for this sheet' });
+  }, [sourced, doc, bom, sourceDoc, projectionCurrent, locale]);
   const { hasSheet, hasFrame, kinds, hasBought } = useMemo(() => {
     const list = bodies ?? [];
     return {

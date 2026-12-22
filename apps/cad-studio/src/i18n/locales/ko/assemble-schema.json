@@ -4,5 +4,18 @@
   "assemble.schema.linkedDesign": "연결된 설계",
   "assemble.schema.mateConnector": "메이트 커넥터",
   "assemble.schema.replaceComponent": "부품 교체",
-  "assemble.schema.subassembly": "중첩 하위 어셈블리"
+  "assemble.schema.subassembly": "중첩 하위 어셈블리",
+  "mate.connector.legend": "{label} 커넥터",
+  "mate.connector.pick": "선택",
+  "mate.connector.label": "커넥터",
+  "mate.connector.point": "기준점",
+  "mate.connector.default": "기본값",
+  "mate.connector.turn": "회전",
+  "mate.connector.flipZ": "Z축 반전",
+  "gravity.title": "정적 중력 해석",
+  "gravity.status.notCalculated": "미계산",
+  "gravity.status.complete": "완료",
+  "gravity.status.stale": "갱신 필요",
+  "gravity.status.historicalMatch": "이력 · 일치",
+  "gravity.status.historicalStale": "이력 · 갱신 필요"
 }

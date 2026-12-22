@@ -4,6 +4,7 @@
 // DR-4: Removed (only the cut face, apart from the views at its own scale; dragged on the sheet to move it) and Revolved
 // (the cut face turned onto the view that sees its plane edge-on); an aligned section may be Full or Removed.
 import { useState } from 'react';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 import type { DrawingSection, DrawingViews, SectionStep } from '@barocss/cad-model/drawing';
 import { SheetScaleControl } from './SheetScaleControl';
 import { resetRemovedSectionPaperPosition } from './sectionPaperPosition';
@@ -19,6 +20,7 @@ const round = (v: number) => Math.round(v * 100) / 100 + 0;
 const WRAP = `${FIELD} flex-wrap justify-start`;
 
 export function SectionKind({ section: x, views, onSet, hatchPartScope = false, hatchDraftPending = false }: { section: DrawingSection; hatchPartScope?: boolean; hatchDraftPending?: boolean; views: DrawingViews | null; onSet(next: DrawingSection): void }) {
+  const t = useStudioT();
   const [draft, setDraft] = useState<{ key: string; text: string } | null>(null);
   const kind = x.half ? 'half' : x.steps ? 'offset' : x.removed ? 'removed' : x.revolved ? 'revolved' : 'full', pr = views?.[x.view];
   const mid = (axis: 0 | 1) => pr ? round((pr.min[axis] + pr.max[axis]) / 2) : 0;
@@ -31,12 +33,12 @@ export function SectionKind({ section: x, views, onSet, hatchPartScope = false, 
   const hatchPending = hatchDraftPending || draft !== null;
   const hatchEnabled = hatchPartScope && sectionHatchSupported(x) && !hatchPending;
   return <>
-    <label className={FIELD} onPointerDown={e => { if (hatchPending) e.preventDefault(); }}><span>Section {x.id} hatch</span><input type="checkbox" className={TICK} aria-label={`Section ${x.id} hatch`} checked={!x.hideHatch} disabled={!hatchEnabled}
+    <label className={FIELD} onPointerDown={e => { if (hatchPending) e.preventDefault(); }}><span>{t('drawing.section.hatchLabel', { id: x.id })}</span><input type="checkbox" className={TICK} aria-label={`Section ${x.id} hatch`} checked={!x.hideHatch} disabled={!hatchEnabled}
       title={hatchPending ? 'Finish or cancel the section input before changing hatch visibility.' : hatchEnabled ? 'This section view only. Details and the standalone 1:1 section DXF are unchanged.' : 'Hatch visibility is available only for full principal sections in a part drawing.'}
       onChange={e => { if (!hatchEnabled) return; const next = withSectionHatch(x, e.target.checked, hatchPartScope); if (next !== x) onSet(next); }} /></label>
     {hatchPending && <div className="muted">Finish or cancel the section input before changing hatch visibility.</div>}
     {x.hideHatch && <div className="muted">Show this section’s hatch before changing its kind.</div>}
-    <label className={FIELD}><span>Section {x.id} kind</span><NativeSelect className={CONTROL} aria-label={`Section ${x.id} kind`} disabled={!!x.hideHatch} value={kind} onChange={e => {
+    <label className={FIELD}><span>{t('drawing.section.kindLabel', { id: x.id })}</span><NativeSelect className={CONTROL} aria-label={`Section ${x.id} kind`} disabled={!!x.hideHatch} value={kind} onChange={e => {
       if (x.hideHatch) return;
       const k = e.target.value;
       onSet(k === 'half' ? { ...plain(), half: { line: 'vertical', at: mid(0), cut: 'after' } } : k === 'offset' ? { ...plain(), steps: [{ past: mid(0), at: x.at }] } : k === 'removed' ? { ...plain(), removed: {} } : k === 'revolved' ? { ...plain(), revolved: true } : plain());

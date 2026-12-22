@@ -4,5 +4,18 @@
   "assemble.schema.linkedDesign": "Linked design",
   "assemble.schema.mateConnector": "Mate connector",
   "assemble.schema.replaceComponent": "Replace component",
-  "assemble.schema.subassembly": "Nested subassembly"
+  "assemble.schema.subassembly": "Nested subassembly",
+  "mate.connector.legend": "{label} connector",
+  "mate.connector.pick": "Pick",
+  "mate.connector.label": "Connector",
+  "mate.connector.point": "Point",
+  "mate.connector.default": "Default",
+  "mate.connector.turn": "Turn",
+  "mate.connector.flipZ": "Flip Z",
+  "gravity.title": "STATIC GRAVITY",
+  "gravity.status.notCalculated": "Not calculated",
+  "gravity.status.complete": "Complete",
+  "gravity.status.stale": "Stale",
+  "gravity.status.historicalMatch": "Historical · Match",
+  "gravity.status.historicalStale": "Historical · Stale"
 }

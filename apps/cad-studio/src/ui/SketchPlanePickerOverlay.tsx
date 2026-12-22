@@ -180,9 +180,9 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
       <div
         role="dialog"
         aria-label={`${t('cmd.sketch')} · ${t('sketch.panel.plane')}`}
-        className="pointer-events-auto flex max-w-[min(calc(100%-16px),860px)] flex-wrap items-center justify-center gap-1.5 rounded-xl border border-primary/50 bg-card/95 px-2.5 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.52)] backdrop-blur-md"
+        className="pointer-events-auto flex max-w-[min(calc(100%-16px),960px)] flex-wrap items-center justify-center gap-1.5 rounded-xl border border-primary/50 bg-card/95 px-2.5 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.52)] backdrop-blur-md"
       >
-        <span className="px-1 text-[12.5px] font-semibold text-foreground">
+        <span className="shrink-0 whitespace-nowrap px-1 text-[12.5px] font-semibold text-foreground">
           {t('cmd.sketch')} · {t('sketch.panel.plane')}
         </span>
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('sketch.panel.plane')}>
@@ -231,27 +231,29 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
             </>
           )}
         </div>
-        <Button
-          type="button"
-          variant="default"
-          size="sm"
-          data-sketch-plane-confirm="true"
-          className="h-8 gap-1 rounded-lg px-2.5 text-[12.5px] font-semibold"
-          onClick={confirmHighlighted}
-        >
-          <span>{t('common.apply')}</span>
-          <ShortcutKeys keys="Enter" className="opacity-85" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          data-sketch-plane-cancel="true"
-          className="h-8 rounded-lg px-2 text-[12px] text-muted-foreground hover:text-foreground"
-          onClick={onCancel}
-        >
-          {t('common.cancel')}
-        </Button>
+        <div className="flex shrink-0 flex-nowrap items-center gap-1" data-sketch-plane-actions="true">
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            data-sketch-plane-confirm="true"
+            className="h-8 shrink-0 gap-1 whitespace-nowrap rounded-lg px-2.5 text-[12.5px] font-semibold"
+            onClick={confirmHighlighted}
+          >
+            <span>{t('common.apply')}</span>
+            <ShortcutKeys keys="Enter" className="opacity-85" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-sketch-plane-cancel="true"
+            className="h-8 shrink-0 whitespace-nowrap rounded-lg px-2 text-[12px] text-muted-foreground hover:text-foreground"
+            onClick={onCancel}
+          >
+            {t('common.cancel')}
+          </Button>
+        </div>
       </div>
     </div>
   );

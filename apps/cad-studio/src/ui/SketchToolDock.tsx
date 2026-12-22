@@ -1429,7 +1429,7 @@ export function SketchToolDock({
             <PillDivider />
             {onFinishAndExtrude && readyToExtrude && (
               <PillToolButton
-                icon={<Icon name="extrude" />}
+                icon={<Icon name="cad-extrude" />}
                 label={t('sketch.dock.extrudeNow')}
                 data-sketch-pill-extrude="true"
                 title={t('sketch.dock.extrudeNowTip')}

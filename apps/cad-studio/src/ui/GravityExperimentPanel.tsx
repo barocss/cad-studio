@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { BarocssError, Robot } from '@barocss/cad-model/api';
 import { GravityExperimentRecord, type GravityExperimentMaterialPreview } from '@barocss/cad-model/api/experimentRecord';
@@ -217,11 +218,12 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
     ? `Historical record; not recalculated. ${current ? 'Document and inputs match.' : 'Stale: document or inputs differ.'}` : preview
     ? (current ? 'Calculation complete. Inputs match this document.' : 'Stale result. The document or inputs changed. Calculate again.')
     : 'No calculation result.';
-  const shortStatus = failureKind ?? (entry?.historical ? (current ? 'Historical · Match' : 'Historical · Stale') : preview ? (current ? 'Complete' : 'Stale') : 'Not calculated');
+  const t = useStudioT();
+  const shortStatus = failureKind ?? (entry?.historical ? (current ? t('gravity.status.historicalMatch') : t('gravity.status.historicalStale')) : preview ? (current ? t('gravity.status.complete') : t('gravity.status.stale')) : t('gravity.status.notCalculated'));
   return <aside className="card props min-w-0 break-words text-[11px]" aria-label="Static gravity experiment"
     onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()}>
     <details>
-    <summary className="card-title">STATIC GRAVITY <span className="muted" aria-live="polite">{shortStatus}</span></summary>
+    <summary className="card-title">{t('gravity.title')} <span className="muted" aria-live="polite">{shortStatus}</span></summary>
     <p className="muted">One open revolute or continuous joint. Enter a prescribed stationary pose and world XYZ gravity. Positive angles follow the joint axis by the right-hand rule. The entered pose is used; the viewport pose is unchanged.</p>
     <label className={FIELD}><span>Joint ID</span>
       <NativeSelect className={CONTROL} aria-label="Gravity experiment joint ID" value={input.joint} onChange={event => change('joint', event.target.value)}>

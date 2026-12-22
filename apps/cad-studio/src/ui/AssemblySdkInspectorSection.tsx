@@ -429,9 +429,9 @@ export function AssemblySdkInspectorSection({
       )}
       {activePairs.length > 0 && (
         <div className="mt-1.5 flex flex-col gap-1" data-sdk-clash-list="true">
-          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-            <span>{t('assemble.panel.pairClass')}</span>
-            <span className="font-mono">
+          <div className="flex items-center justify-between text-[10px] font-semibold tracking-[0.05em] text-muted-foreground">
+            <span className="uppercase">{t('assemble.panel.pairClass')}</span>
+            <span className="font-mono normal-case" data-sdk-clash-volume-total="true">
               {t('assemble.panel.clashVol', { vol: pairSummary.totalCollisionVolumeMm3.toFixed(1) })}
             </span>
           </div>

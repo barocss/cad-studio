@@ -215,6 +215,7 @@ export const HUD_GUIDANCE_HINT_I18N: Readonly<Record<string, StudioI18nKey>> = O
   'Select the faces to open (Shift-click for more), or a body to hollow closed.': 'hud.stepText.shellOpenFaces',
   'Select one or more side faces to taper along the pull direction.': 'hud.guidance.hint.draft',
   'Select a flat face (±X, ±Y, or ±Z) where the hole enters.': 'hud.guidance.hint.hole',
+  'Select the flat face where the hole goes in.': 'hud.guidance.holeFaceHint',
   'Shift-click two or more finished sketches or flat faces to loft.': 'hud.guidance.hint.loft',
   'Select a finished sketch profile and a 3D curve path to sweep.': 'hud.guidance.hint.sweepProfile',
   'Select a 3D curve (under Curves & Surfaces) as the sweep path.': 'hud.guidance.hint.sweepPath',

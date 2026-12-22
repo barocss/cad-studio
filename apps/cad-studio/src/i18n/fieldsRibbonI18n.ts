@@ -47,6 +47,7 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Seat depth': '시트 깊이',
   'Rib thickness': '리브 두께',
   'Wall thickness': '벽 두께',
+  'Wall': '벽 두께',
   'Tip radius': '끝 반지름',
   'Draft angle': '구배 각도',
   Draft: '구배',

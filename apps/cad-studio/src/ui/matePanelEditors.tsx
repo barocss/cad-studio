@@ -431,7 +431,7 @@ export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t
     )}
     <label className="field check-row"><span className="text-[10px] text-muted-foreground">{t('mate.picker.showTechIds')}</span>
       <Checkbox className={TICK} data-mate-show-tech-ids="true" aria-label="Show technical face IDs" checked={showTechIds} onChange={e => setShowTechIds(e.target.checked)} /></label>
-    <ConnectorEditor label="Pick" face={table?.[name]} value={at} onChange={next => setAt(next ?? undefined)} />
+    <ConnectorEditor label={t('mate.connector.pick')} face={table?.[name]} value={at} onChange={next => setAt(next ?? undefined)} />
     <Button variant="ghost" disabled={!name} aria-label="Pick mate reference" onClick={() => onPick({ part, face: name, ...(at !== undefined ? { at } : {}) })}>
       {step === 2 ? t('mate.picker.pickRefStep2') : t('mate.picker.pickRefStep1')}
     </Button>

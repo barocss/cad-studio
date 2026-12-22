@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DxfVersion, DxfWriteResult } from '@barocss/cad';
 import { currentSheetDimensionsCsv } from '@barocss/cad-model/drawing/currentSheetDimensionsCsv';
 import { MIN_HOLE_ON_PAPER_MM, autoLayout, frontByInformation } from '@barocss/cad-model/drawing';
+import { capAndClampAutoDimensions } from './drawingAutoDimFit';
 import { reorient, turnSections } from '@barocss/cad-model/drawing/reorient';
 import { drawsMadeOnly } from '@barocss/cad-model/drawing';
 import { sheetSections } from '@barocss/cad-model/drawing';
@@ -239,7 +240,8 @@ export function useDrawingExports({
     }
     const { report } = result;
     const kept = preserveViewsAfterAutoLayout(base.settings, result.settings, report.dropped);
-    const next = kept.settings;
+    const capped = capAndClampAutoDimensions(kept.settings, base.views, base.sections);
+    const next = capped.settings;
     if (!onChange(next)) return;
     const a = report.dimensions.added, n = a.overall + a.levels + a.holePositions + a.pitches + a.callouts + report.dimensions.keys;
     const renderedCount = next.dimensions?.length ?? 0;

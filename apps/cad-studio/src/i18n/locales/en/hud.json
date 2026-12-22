@@ -354,5 +354,6 @@
   "nodeEditor.cancel": "Cancel",
   "nodeEditor.sourceFace": "Source face",
   "nodeEditor.totalDepth": "Total depth",
-  "nodeEditor.cutSource": "Cut source"
+  "nodeEditor.cutSource": "Cut source",
+  "hud.guidance.holeFaceHint": "Select the flat face where the hole goes in."
 }

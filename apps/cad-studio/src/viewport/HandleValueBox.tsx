@@ -161,6 +161,37 @@ export function parseLiveHandleValueInput(raw: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/**
+ * Returns true only when the viewport handle value box may safely take focus without stealing focus
+ * from an active HUD / Inspector / NodeEditor input control while the user is typing.
+ */
+export function shouldAutoFocusHandleValueBox(
+  autoFocus: boolean,
+  dragging: boolean,
+  activeEl: {
+    readonly tagName?: string;
+    readonly isContentEditable?: boolean;
+    readonly getAttribute?: (name: string) => string | null;
+    readonly closest?: (selector: string) => unknown;
+  } | null | undefined,
+  ownInput: unknown,
+): boolean {
+  if (!autoFocus || dragging) return false;
+  if (!activeEl || activeEl === ownInput) return true;
+  const tag = (activeEl.tagName ?? '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || activeEl.isContentEditable) {
+    return false;
+  }
+  const role = activeEl.getAttribute?.('role');
+  if (role === 'spinbutton' || role === 'textbox' || role === 'combobox' || role === 'searchbox') {
+    return false;
+  }
+  if (activeEl.closest?.('.hud, [data-inspector-drawer-body], .node-editor')) {
+    return false;
+  }
+  return true;
+}
+
 export function HandleValueBox({ label, value, unit, at, width, height, bounds, avoidRect, topLeftToolbarRect, autoFocus = false, dragging = false, onType }: Props) {
   const t = useStudioT();
   const locale = useStudioLocale();
@@ -173,7 +204,8 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
   const lockedQuadrantRef = useRef<HandleValueBoxQuadrant | null>(null);
 
   useEffect(() => {
-    if (!autoFocus || dragging) return;
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    if (!shouldAutoFocusHandleValueBox(autoFocus, dragging, activeEl, inputRef.current)) return;
     inputRef.current?.focus();
     inputRef.current?.select();
   }, [autoFocus, dragging]);
