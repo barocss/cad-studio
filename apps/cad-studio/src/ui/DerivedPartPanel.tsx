@@ -2,15 +2,24 @@ import { useMemo, useRef, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import {
-  InspectorAccordion,
+  InspectorDisclosure,
   InspectorSection,
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import type { StudioNotice } from '../app/studioNotice';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import {
   DERIVED_MIRROR_OPTIONS,
   DERIVED_SCALE_PRESETS,
@@ -21,6 +30,13 @@ import {
   summarizeDerivedLinkTransform,
   type DerivedMirrorOptionValue,
 } from './derivedPartPanelModel';
+
+const MIRROR_LABEL_KEYS: Readonly<Record<DerivedMirrorOptionValue, StudioI18nKey>> = {
+  none: 'derivedPart.mirror.none',
+  yz: 'derivedPart.mirror.yz',
+  xz: 'derivedPart.mirror.xz',
+  xy: 'derivedPart.mirror.xy',
+};
 
 export interface DerivedPartPanelProps {
   readonly doc: StudioDoc;
@@ -35,6 +51,8 @@ export function DerivedPartPanel({
   onApplyDoc,
   onNotice,
 }: DerivedPartPanelProps) {
+  const t = useStudioT();
+  const [panelOpen, setPanelOpen] = useState(false);
   const [mirror, setMirror] = useState<DerivedMirrorOptionValue>('yz');
   const [scaleText, setScaleText] = useState('1');
   const [offsetXText, setOffsetXText] = useState('0');
@@ -63,7 +81,7 @@ export function DerivedPartPanel({
       };
       const res = runDeriveFromMaster(doc, {
         masterId,
-        masterLabel: 'Active Master',
+        masterLabel: t('derivedPart.activeMasterLabel'),
         mirror,
         scale: Number(scaleText),
         translateX: Number(offsetXText) || 0,
@@ -72,7 +90,7 @@ export function DerivedPartPanel({
       });
       onApplyDoc(res.doc);
       onNotice?.({
-        title: insertIntoCurrent ? 'Derived body inserted' : 'Derived child part created',
+        title: insertIntoCurrent ? t('derivedPart.insertedTitle') : t('derivedPart.createdTitle'),
         hint: summarizeDerivedLinkTransform(res.link),
         detail: '',
       });
@@ -85,14 +103,14 @@ export function DerivedPartPanel({
     setErrorText(null);
     const masterDoc = masterSnapshotsRef.current[masterId];
     if (!masterDoc) {
-      setErrorText('Master snapshot is not loaded in this session.');
+      setErrorText(t('derivedPart.masterNotLoadedError'));
       return;
     }
     try {
       const res = runSyncDerivedLink(doc, masterDoc, linkId);
       onApplyDoc(res.doc);
       onNotice?.({
-        title: res.changed ? 'Derived link synchronized' : 'Derived link already up to date',
+        title: res.changed ? t('derivedPart.syncedTitle') : t('derivedPart.upToDateTitle'),
         hint: linkId,
         detail: '',
       });
@@ -106,115 +124,141 @@ export function DerivedPartPanel({
     const next = runBreakDerivedLink(doc, linkId);
     onApplyDoc(next);
     onNotice?.({
-      title: 'Derived link broken',
-      hint: 'Geometry preserved as an independent base-feature B-rep.',
+      title: t('derivedPart.brokenTitle'),
+      hint: t('derivedPart.brokenHint'),
       detail: '',
     });
   };
 
+  const formatLinkStatus = (status: string | undefined): string => {
+    if (status === 'up-to-date') return t('derivedPart.statusUpToDate');
+    if (status === 'out-of-date') return t('derivedPart.statusOutOfDate');
+    return t('derivedPart.statusLinked');
+  };
+
+  const summaryBadge = (
+    <Badge variant={links.length > 0 ? 'secondary' : 'outline'} className="font-mono text-[10px]">
+      {links.length > 0
+        ? t('derivedPart.badgeLinked', { count: links.length })
+        : t('derivedPart.badgeMaster')}
+    </Badge>
+  );
+
   return (
     <div
       data-cad-panel="derived-part"
-      className="border-t border-border/60 px-2.5 py-2"
+      className="min-w-0"
     >
-      <InspectorAccordion
-        summary={
-          <span className="flex w-full items-center gap-1.5">
-            <span>Derived Part</span>
-            <Badge variant={links.length > 0 ? 'secondary' : 'outline'} className="ml-auto font-mono text-[10px]">
-              {links.length > 0 ? `${links.length} linked` : 'Master'}
-            </Badge>
-          </span>
-        }
+      <InspectorDisclosure
+        title={t('derivedPart.head')}
+        summaryValue={summaryBadge}
+        open={panelOpen}
+        onToggle={() => setPanelOpen((v) => !v)}
+        toggleDataAttr={{ 'data-cad-toggle': 'derived-part' }}
       >
-        <div className="flex flex-col gap-2.5 p-2.5">
-          <InspectorSection title="Derive from Active Part">
-            <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Mirror Plane</span>
-              <NativeSelect
+        <div className="flex min-w-0 flex-col gap-2">
+          <p className="m-0 text-xs leading-snug text-muted-foreground">
+            {t('derivedPart.desc')}
+          </p>
+
+          <InspectorSection title={t('derivedPart.sectionDerive')}>
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+              <span>{t('derivedPart.mirrorPlaneLabel')}</span>
+              <Select
                 value={mirror}
-                onChange={(e) => setMirror(e.target.value as DerivedMirrorOptionValue)}
-                className="h-7 text-[11px]"
-                data-cad-field="derived-mirror"
+                onValueChange={(value) => setMirror(value as DerivedMirrorOptionValue)}
               >
-                {DERIVED_MIRROR_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger className="h-7 w-full text-xs" data-cad-field="derived-mirror">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DERIVED_MIRROR_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {t(MIRROR_LABEL_KEYS[opt.value])}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
 
             <div className="grid grid-cols-2 gap-1.5">
-              <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Scale Factor</span>
+              <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                <span className="truncate">{t('derivedPart.scaleFactorLabel')}</span>
                 <Input
                   type="number"
                   step="0.02"
                   min="0.05"
                   value={scaleText}
                   onChange={(e) => setScaleText(e.target.value)}
-                  className="h-6 px-2 font-mono text-[11px]"
+                  className="h-7 px-2 font-mono text-xs"
                   data-cad-field="derived-scale"
                 />
               </label>
-              <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Offset X (mm)</span>
+              <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                <span className="truncate">{t('derivedPart.offsetXLabel')}</span>
                 <Input
                   type="number"
                   step="5"
                   value={offsetXText}
                   onChange={(e) => setOffsetXText(e.target.value)}
-                  className="h-6 px-2 font-mono text-[11px]"
+                  className="h-7 px-2 font-mono text-xs"
                   data-cad-field="derived-offset-x"
                 />
               </label>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1">
-              {DERIVED_SCALE_PRESETS.map((s) => (
-                <Button
-                  key={s}
-                  type="button"
-                  size="xs"
-                  variant={Number(scaleText) === s ? 'secondary' : 'ghost'}
-                  onClick={() => setScaleText(String(s))}
-                >
-                  {s}×
-                </Button>
-              ))}
+            <div className="grid grid-cols-4 gap-1">
+              {DERIVED_SCALE_PRESETS.map((s) => {
+                const isSelected = Number(scaleText) === s;
+                return (
+                  <Button
+                    key={s}
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    className={
+                      isSelected
+                        ? 'border-primary bg-primary/15 font-semibold text-foreground'
+                        : 'text-muted-foreground'
+                    }
+                    onClick={() => setScaleText(String(s))}
+                  >
+                    {s}×
+                  </Button>
+                );
+              })}
             </div>
 
-            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-foreground/85">
-              <input
-                type="checkbox"
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground/85">
+              <Checkbox
                 checked={includeParams}
-                onChange={(e) => setIncludeParams(e.target.checked)}
-                className="size-3.5 cursor-pointer accent-[var(--studio-accent)]"
+                onCheckedChange={(checked) => setIncludeParams(checked === true)}
               />
-              <span>Link master parameters</span>
+              <span>{t('derivedPart.linkMasterParams')}</span>
             </label>
 
-            <div className="flex flex-wrap gap-1">
+            <div className="grid grid-cols-2 gap-1.5">
               <Button
                 type="button"
                 size="xs"
                 variant="default"
+                className="w-full truncate"
                 disabled={busy}
                 onClick={() => handleDerive(false)}
                 data-cad-action="derived-create-child"
               >
-                Derive Child Part
+                {t('derivedPart.deriveChildBtn')}
               </Button>
               <Button
                 type="button"
                 size="xs"
                 variant="outline"
+                className="w-full truncate"
                 disabled={busy}
                 onClick={() => handleDerive(true)}
                 data-cad-action="derived-insert-copy"
               >
-                Insert Linked Copy
+                {t('derivedPart.insertCopyBtn')}
               </Button>
             </div>
           </InspectorSection>
@@ -229,7 +273,7 @@ export function DerivedPartPanel({
           )}
 
           {links.length > 0 && (
-            <InspectorSection title="Active Derived Links">
+            <InspectorSection title={t('derivedPart.activeLinksTitle')}>
               <div className="flex flex-col gap-1.5">
                 {links.map((link) => {
                   const st = statusById.get(link.id);
@@ -241,26 +285,26 @@ export function DerivedPartPanel({
                       className="flex flex-col gap-1.5 rounded-md border border-border/60 bg-background/60 p-2"
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="truncate text-[11.5px] font-medium text-foreground">
+                        <span className="truncate text-xs font-medium text-foreground">
                           {link.masterLabel ?? link.masterId}
                         </span>
                         <Badge
                           variant={st?.status === 'up-to-date' ? 'secondary' : 'outline'}
-                          className="font-mono text-[9.5px]"
+                          className="shrink-0 font-mono text-[9.5px]"
                         >
-                          {st?.status ?? 'linked'}
+                          {formatLinkStatus(st?.status)}
                         </Badge>
                       </div>
                       <MetricGrid>
                         <MetricCard
-                          label="Transform"
+                          label={t('derivedPart.transformLabel')}
                           value={summarizeDerivedLinkTransform(link)}
                           wide
                         />
-                        <MetricCard label="Bodies" value={link.bodies.length} />
-                        <MetricCard label="Params" value={link.parameters.length} />
+                        <MetricCard label={t('derivedPart.bodiesLabel')} value={link.bodies.length} />
+                        <MetricCard label={t('derivedPart.paramsLabel')} value={link.parameters.length} />
                       </MetricGrid>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1.5">
                         {hasMaster && (
                           <Button
                             type="button"
@@ -270,7 +314,7 @@ export function DerivedPartPanel({
                             onClick={() => handleSync(link.id, link.masterId)}
                             data-cad-sync-link={link.id}
                           >
-                            Sync
+                            {t('derivedPart.syncBtn')}
                           </Button>
                         )}
                         <Button
@@ -281,7 +325,7 @@ export function DerivedPartPanel({
                           onClick={() => handleBreak(link.id)}
                           data-cad-break-link={link.id}
                         >
-                          Break Link
+                          {t('derivedPart.breakLinkBtn')}
                         </Button>
                       </div>
                     </div>
@@ -291,7 +335,7 @@ export function DerivedPartPanel({
             </InspectorSection>
           )}
         </div>
-      </InspectorAccordion>
+      </InspectorDisclosure>
     </div>
   );
 }

@@ -2952,7 +2952,11 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         : hit.kind === 'move' ? `Δ${'XYZ'[hit.axis]} ${fmtLen(g.delta?.[hit.axis] ?? 0)} mm`
         : hit.kind === 'move-along' ? `Δ${g.gizmo?.moveAlong?.label ?? ''} ${fmtLen(g.value ?? 0)} mm`
         : hit.kind === 'turn-along' ? `${g.gizmo?.turnAlong?.label ?? ''} ${fmtLen(g.degrees ?? 0)}°`
-        : hit.kind === 'turn-ring' ? `${g.gizmo?.turnRings?.[hit.index]?.label ?? ''} ${fmtLen(g.degrees ?? 0)}°`
+        : hit.kind === 'turn-ring' ? (() => {
+          const ring = props.gizmo?.turnRings?.[hit.index] ?? g.gizmo?.turnRings?.[hit.index];
+          const deg = ring?.style === 'draft-knob' && ring.valueDeg !== undefined ? ring.valueDeg : (g.degrees ?? 0);
+          return `${ring?.label ?? ''} ${fmtLen(deg)}°`;
+        })()
         : hit.kind === 'plane' ? hit.axes.map(a => `Δ${'XYZ'[a]} ${fmtLen(g.delta?.[a] ?? 0)}`).join('  ') + ' mm'
         : hit.kind === 'scale'
           ? (props.gizmo?.scaleMode === 'non-uniform' && hit.axis !== null

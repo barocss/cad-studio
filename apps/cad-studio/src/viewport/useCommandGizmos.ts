@@ -680,6 +680,10 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         label: studioT(activeLocale, 'viewport.gizmo.extrudeDraft'),
         color: '#f59e0b',
         snapDeg: 1,
+        valueDeg: spec.value,
+        radiusScale: 0.56,
+        rangeDeg: [spec.min, spec.max],
+        style: 'draft-knob',
       }],
       cancelOnEscape: true,
       onCancel: () => {

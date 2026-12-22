@@ -428,6 +428,8 @@ export function StudioLeftPanel({
             resetScopeKey={docGeneration}
             showEditDiff={editChangeDiff.enabled}
             onToggleEditDiff={editChangeDiff.setEnabled}
+            onSliderDragStart={() => editChangeDiff.beginGesture(doc, 'parameter')}
+            onSliderDragEnd={editChangeDiff.endGesture}
             drivenValues={drivenState.values}
             drivenStale={busy}
             promotedVariables={c.promotedVariables}

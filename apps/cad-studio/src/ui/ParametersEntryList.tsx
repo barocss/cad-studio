@@ -46,6 +46,8 @@ export interface ParametersEntryListProps {
   setActiveParam: (name: string | null) => void;
   commitSingleValue: (name: string, text: string) => void;
   flushSliderCommit: (name: string, nextValue: number) => void;
+  onSliderDragStart?: () => void;
+  onSliderDragEnd?: (name: string, nextValue: number | null) => void;
   resetSingleParameter: (name: string) => void;
   commitSingleFormula: (name: string, rawText: string) => void;
   applyBatch: () => void;
@@ -57,7 +59,7 @@ export interface ParametersEntryListProps {
   visibleParams: [string, number][];
 }
 export function ParametersEntryList(props: ParametersEntryListProps) {
-  const { doc, promotedVariables, exprs, activeExprEditorId, draft, setDraft, exprDraft, setExprDraft, editingExpr, setEditingExpr, batchMode, showSliders, t, locale, pendingDeleteParam, setPendingDeleteParam, sliderDrafts, setSliderDrafts, lockedBounds, initialSnapshot, draggingNameRef, filterQuery, formulaErrors, setFormulaErrors, batchError, setBatchError, expanded, setExpanded, exprInputs, usedBy, matchByName, activeParam, setActiveParam, commitSingleValue, flushSliderCommit, resetSingleParameter, commitSingleFormula, applyBatch, rename, remove, openFormulaEditor, renderUsedBy, row, visibleParams } = props;
+  const { doc, promotedVariables, exprs, activeExprEditorId, draft, setDraft, exprDraft, setExprDraft, editingExpr, setEditingExpr, batchMode, showSliders, t, locale, pendingDeleteParam, setPendingDeleteParam, sliderDrafts, setSliderDrafts, lockedBounds, initialSnapshot, draggingNameRef, filterQuery, formulaErrors, setFormulaErrors, batchError, setBatchError, expanded, setExpanded, exprInputs, usedBy, matchByName, activeParam, setActiveParam, commitSingleValue, flushSliderCommit, onSliderDragStart, onSliderDragEnd, resetSingleParameter, commitSingleFormula, applyBatch, rename, remove, openFormulaEditor, renderUsedBy, row, visibleParams } = props;
   return (
     <>
       {visibleParams.map(([name, value]) => {
@@ -150,6 +152,12 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
                   onPointerDown={() => {
                     setActiveParam(name);
                     draggingNameRef.current = name;
+                    onSliderDragStart?.();
+                  }}
+                  onMouseDown={() => {
+                    setActiveParam(name);
+                    draggingNameRef.current = name;
+                    onSliderDragStart?.();
                   }}
                   onChange={e => {
                     const nextVal = Number(e.currentTarget.value);
@@ -160,18 +168,30 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
                     }
                   }}
                   onPointerUp={e => {
-                    draggingNameRef.current = null;
                     const nextVal = Number(e.currentTarget.value);
-                    if (Number.isFinite(nextVal)) flushSliderCommit(name, nextVal);
+                    if (onSliderDragEnd) {
+                      onSliderDragEnd(name, Number.isFinite(nextVal) ? nextVal : null);
+                    } else {
+                      draggingNameRef.current = null;
+                      if (Number.isFinite(nextVal)) flushSliderCommit(name, nextVal);
+                    }
                   }}
                   onPointerCancel={() => {
-                    draggingNameRef.current = null;
+                    if (onSliderDragEnd) {
+                      onSliderDragEnd(name, null);
+                    } else {
+                      draggingNameRef.current = null;
+                    }
                   }}
                   onBlur={e => {
                     if (draggingNameRef.current === name) {
-                      draggingNameRef.current = null;
                       const nextVal = Number(e.currentTarget.value);
-                      if (Number.isFinite(nextVal)) flushSliderCommit(name, nextVal);
+                      if (onSliderDragEnd) {
+                        onSliderDragEnd(name, Number.isFinite(nextVal) ? nextVal : null);
+                      } else {
+                        draggingNameRef.current = null;
+                        if (Number.isFinite(nextVal)) flushSliderCommit(name, nextVal);
+                      }
                     }
                   }}
                   onKeyDown={e => e.stopPropagation()}

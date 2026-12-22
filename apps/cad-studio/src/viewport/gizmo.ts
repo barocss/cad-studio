@@ -24,6 +24,14 @@ export interface TurnRingSpec {
   readonly color?: string;
   /** Optional snap increment in degrees (default 5; Shift: 1). */
   readonly snapDeg?: number;
+  /** Current angle value in degrees (e.g. Extrude draft angle), used to position a drag knob along the arc. */
+  readonly valueDeg?: number;
+  /** Optional compact radius scale relative to `P.size` (default 0.82). */
+  readonly radiusScale?: number;
+  /** Optional angle range `[min, max]` in degrees for mapping `valueDeg` along the arc. */
+  readonly rangeDeg?: readonly [number, number];
+  /** Render as a compact draft/taper arc with a circular drag knob and angle pill. */
+  readonly style?: 'draft-knob';
 }
 export interface SplitGizmoAxisBar {
   readonly activeAxis: SplitGizmoAxis;
@@ -168,13 +176,35 @@ export function layout(g: TransformGizmo, P: Projector) {
     const dotFV = P.forward[0] * ev[0] + P.forward[1] * ev[1] + P.forward[2] * ev[2];
     const su = dotFU > 0 ? -1 : 1;
     const sv = dotFV > 0 ? -1 : 1;
-    const r = 0.82 * s;
+    const r = (ring.radiusScale ?? 0.82) * s;
     const points = Array.from({ length: 19 }, (_, i) => {
       const a = (0.06 + 0.88 * i / 18) * Math.PI / 2;
       return P.project(at(g.origin, [[u, su * r * Math.cos(a)], [ev, sv * r * Math.sin(a)]]));
     });
     if (!points.every(pt => pt.every(Number.isFinite))) return [];
-    return [{ index, id: ring.id, label: ring.label, color: ring.color, points, windingSign: su * sv }];
+    let knob: XY | undefined;
+    if (ring.style === 'draft-knob') {
+      const [minDeg, maxDeg] = ring.rangeDeg ?? [-45, 45];
+      const span = maxDeg - minDeg;
+      const rawT = span > 1e-6 && ring.valueDeg !== undefined && Number.isFinite(ring.valueDeg)
+        ? (ring.valueDeg - minDeg) / span
+        : 0.5;
+      const clampedT = Math.max(0, Math.min(1, rawT));
+      const a = (0.06 + 0.88 * clampedT) * Math.PI / 2;
+      const projectedKnob = P.project(at(g.origin, [[u, su * r * Math.cos(a)], [ev, sv * r * Math.sin(a)]]));
+      knob = projectedKnob.every(Number.isFinite) ? projectedKnob : points[Math.floor(points.length / 2)];
+    }
+    return [{
+      index,
+      id: ring.id,
+      label: ring.label,
+      color: ring.color,
+      points,
+      windingSign: su * sv,
+      valueDeg: ring.valueDeg,
+      style: ring.style,
+      knob,
+    }];
   });
   // Scale cubes: one at the centre, one along each axis (all uniform).
   const cubes = g.scale ? [{ axis: null as Axis3 | null, at: o }, ...([0, 1, 2] as Axis3[]).map(axis => ({ axis: axis as Axis3 | null, at: P.project(at(g.origin, [[unitAxis(axis), 0.8 * s]])) }))] : [];
@@ -226,7 +256,11 @@ export function hitTest(p: XY, g: TransformGizmo | null, handles: readonly Featu
     for (const a of L.arrows) consider({ kind: 'move', axis: a.axis }, arrowDistance(a), 11);
     if (L.along) consider({ kind: 'move-along' }, arrowDistance(L.along), 11);
     for (const r of L.arcs) consider({ kind: 'turn', axis: r.axis }, polyDist(p, r.points) + 0.5, 11);
-    for (const r of L.customArcs) consider({ kind: 'turn-ring', index: r.index }, polyDist(p, r.points) + 0.5, 11);
+    for (const r of L.customArcs) {
+      const arcDist = polyDist(p, r.points) + 0.5;
+      const knobDist = r.knob ? Math.hypot(p[0] - r.knob[0], p[1] - r.knob[1]) - 4 : Infinity;
+      consider({ kind: 'turn-ring', index: r.index }, Math.min(arcDist, knobDist), r.knob ? 12 : 11);
+    }
     if (L.localArc) consider({ kind: 'turn-along' }, polyDist(p, L.localArc.points) + 0.5, 11);
     for (const c of L.cubes) consider({ kind: 'scale', axis: c.axis }, Math.max(Math.abs(p[0] - c.at[0]), Math.abs(p[1] - c.at[1])) - (c.axis === null ? 2 : 0), 12);
   }
