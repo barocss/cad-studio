@@ -39,6 +39,11 @@ import {
   type Vec3,
 } from '@barocss/cad-model/engine';
 import { duplicateBody } from '@barocss/cad-model/chat/features';
+import {
+  evaluateCurvedHoleFrame,
+  projectPointToCurvedHoleValues,
+  resolveCurvedFaceHoleSupport,
+} from './curvedFaceHole';
 
 const OK = { ok: true as const };
 const RAD2DEG = 180 / Math.PI;
@@ -247,16 +252,54 @@ function drillPointHeight(radius: number, pointAngleDeg: number): number {
   return radius / Math.tan(halfRad);
 }
 
+const DEFAULT_METRIC_FASTENER_ROWS: Readonly<Record<string, { readonly pitch: number; readonly tap: number }>> = {
+  M2: { pitch: 0.4, tap: 1.6 },
+  'M2.5': { pitch: 0.45, tap: 2.05 },
+  M3: { pitch: 0.5, tap: 2.5 },
+  M4: { pitch: 0.7, tap: 3.3 },
+  M5: { pitch: 0.8, tap: 4.2 },
+  M6: { pitch: 1, tap: 5 },
+  M8: { pitch: 1.25, tap: 6.8 },
+  M10: { pitch: 1.5, tap: 8.5 },
+  M12: { pitch: 1.75, tap: 10.2 },
+  M16: { pitch: 2, tap: 14 },
+  M20: { pitch: 2.5, tap: 17.5 },
+};
+
+function resolvedFastenerRows(doc: StudioDoc): Readonly<Record<string, { readonly pitch: number; readonly tap: number }>> {
+  const rows = doc.fastenerSizes?.rows;
+  if (Array.isArray(rows) && rows.length > 0) {
+    const out: Record<string, { readonly pitch: number; readonly tap: number }> = {};
+    for (const row of rows) {
+      const rec = row as unknown as { readonly size?: string; readonly pitch?: number; readonly tap?: number; readonly tapDrill?: number };
+      const tapVal = typeof rec.tap === 'number' ? rec.tap : rec.tapDrill;
+      if (typeof rec.size === 'string' && typeof rec.pitch === 'number' && typeof tapVal === 'number') {
+        out[rec.size] = { pitch: rec.pitch, tap: tapVal };
+      }
+    }
+    if (Object.keys(out).length > 0) return out;
+  }
+  return DEFAULT_METRIC_FASTENER_ROWS;
+}
+
+function threadOptionsForDoc(doc: StudioDoc): readonly { readonly value: string; readonly label: string }[] {
+  return Object.entries(resolvedFastenerRows(doc)).map(([m, s]) => ({
+    value: m,
+    label: `${m} × ${s.pitch} (drill Ø${s.tap})`,
+  }));
+}
+
 /**
  * Wraps the base `hole` command to support:
+ *   - Direct 1-step placement on cylindrical, conical, and spherical faces via auto-tangent plane (#1193)
  *   - Any oblique/tilted planar face (`face.kind === 'plane'`) via local `(origin, normal, xAxis)` `DocPlane`
- *   - `Blind with drill point` on all faces (`±X`, `±Y`, `±Z`, and oblique)
- *   - Concentric snapping via `onPick` when clicking a circular edge or cylindrical face
+ *   - `Blind with drill point` on all faces (`±X`, `±Y`, `±Z`, oblique, and curved)
+ *   - Concentric snapping on planar faces & 3D surface re-picking on curved faces via `onPick`
  */
 export function wrapHoleCommand(base: Command): Command {
   return {
     ...base,
-    hint: 'A round hole into any flat or tilted planar face: through, blind, drill point, counterbore, countersink or tapped (click circular edge for concentric snap)',
+    hint: 'A round hole into any flat, tilted, cylindrical, conical, or spherical face: through, blind, drill point, counterbore, countersink or tapped',
     available(ctx: Ctx) {
       if (ctx.selection.faces.length !== 1) return base.available(ctx);
       const f = ctx.selection.faces[0];
@@ -264,7 +307,9 @@ export function wrapHoleCommand(base: Command): Command {
       const face = body?.mesh.faces[f.face];
       if (!body || !face) return base.available(ctx);
       if (body.topology?.kind === 'sheet') return base.available(ctx);
-      if (face.kind !== 'plane') return base.available(ctx);
+      if (face.kind !== 'plane') {
+        return resolveCurvedFaceHoleSupport(ctx) ? OK : base.available(ctx);
+      }
       const frame = resolveHolePlaneFrame(face);
       if (!frame) return base.available(ctx);
       return frame.cardinal ? base.available(ctx) : OK;
@@ -272,6 +317,38 @@ export function wrapHoleCommand(base: Command): Command {
     fields(ctx: Ctx, values: Values): readonly Field[] {
       const f = ctx.selection.faces[0];
       const face = f ? ctx.bodies[f.body]?.mesh.faces[f.face] : undefined;
+      if (face && face.kind !== 'plane') {
+        const curved = resolveCurvedFaceHoleSupport(ctx);
+        const cKind = curved?.carrier.kind ?? 'cylinder';
+        const angleLabel = cKind === 'sphere' ? 'Azimuth' : 'Angular position';
+        const xLabel = cKind === 'sphere' ? 'Offset U' : 'Tangential offset';
+        const yLabel = cKind === 'cylinder' ? 'Axial offset' : cKind === 'cone' ? 'Slant offset' : 'Offset V';
+        return [
+          { key: 'type', label: 'Type', kind: 'choice', options: HOLE_TYPE_ALL_OPTIONS },
+          { key: 'd', label: 'Diameter', kind: 'mm', min: 0.5 },
+          { key: 'thread', label: 'Thread', kind: 'choice', options: threadOptionsForDoc(ctx.doc), when: v => v.type === 'tapped' },
+          { key: 'tend', label: 'Ends', kind: 'choice', options: HOLE_TEND_OPTIONS, when: v => v.type === 'tapped' || v.type === 'counterbore' || v.type === 'countersink' },
+          { key: 'depth', label: 'Depth', kind: 'mm', min: 0.5, when: v => v.type === 'blind' || ((v.type === 'tapped' || v.type === 'counterbore' || v.type === 'countersink') && v.tend === 'blind') },
+          { key: 'drillDepth', label: 'Cylindrical depth', kind: 'mm', min: 0.5, when: v => v.type === 'blind-drill' },
+          { key: 'pointAngle', label: 'Drill point angle', kind: 'deg', min: 60, max: 170, step: 1, when: v => v.type === 'blind-drill' },
+          { key: 'csd', label: 'Countersink Ø', kind: 'mm', min: 1, when: v => v.type === 'countersink' },
+          { key: 'csa', label: 'Countersink angle', kind: 'deg', min: 30, max: 150, step: 1, when: v => v.type === 'countersink' },
+          { key: 'cd', label: 'Counterbore Ø', kind: 'mm', min: 1, when: v => v.type === 'counterbore' },
+          { key: 'ch', label: 'Counterbore depth', kind: 'mm', min: 0.5, when: v => v.type === 'counterbore' },
+          { key: 'pat', label: 'Copies', kind: 'choice', options: HOLE_PAT_OPTIONS, when: v => v.type !== 'blind-drill' },
+          { key: 'pn', label: 'Count', kind: 'count', min: 2, max: 64, when: v => v.type !== 'blind-drill' && v.pat !== 'one' && v.pat !== undefined },
+          { key: 'pa', label: 'Step U', kind: 'mm', when: v => v.type !== 'blind-drill' && v.pat === 'row' },
+          { key: 'pb', label: 'Step V', kind: 'mm', when: v => v.type !== 'blind-drill' && v.pat === 'row' },
+          { key: 'qa', label: 'Circle centre U', kind: 'mm', when: v => v.type !== 'blind-drill' && v.pat === 'circle' },
+          { key: 'qb', label: 'Circle centre V', kind: 'mm', when: v => v.type !== 'blind-drill' && v.pat === 'circle' },
+          { key: 'angleDeg', label: angleLabel, kind: 'deg', min: -360, max: 360, step: 5 },
+          ...(cKind === 'sphere'
+            ? [{ key: 'elevationDeg', label: 'Elevation', kind: 'deg' as const, min: -90, max: 90, step: 5 }]
+            : []),
+          { key: 'y', label: yLabel, kind: 'mm' },
+          { key: 'x', label: xLabel, kind: 'mm' },
+        ];
+      }
       const frame = face ? resolveHolePlaneFrame(face) : null;
       if (frame?.cardinal && base.fields) {
         return base.fields(ctx, values).map(field =>
@@ -281,6 +358,7 @@ export function wrapHoleCommand(base: Command): Command {
       return [
         { key: 'type', label: 'Type', kind: 'choice', options: HOLE_TYPE_ALL_OPTIONS },
         { key: 'd', label: 'Diameter', kind: 'mm', min: 0.5 },
+        { key: 'thread', label: 'Thread', kind: 'choice', options: threadOptionsForDoc(ctx.doc), when: v => v.type === 'tapped' },
         { key: 'tend', label: 'Ends', kind: 'choice', options: HOLE_TEND_OPTIONS, when: v => v.type === 'tapped' || v.type === 'counterbore' || v.type === 'countersink' },
         { key: 'depth', label: 'Depth', kind: 'mm', min: 0.5, when: v => v.type === 'blind' || ((v.type === 'tapped' || v.type === 'counterbore' || v.type === 'countersink') && v.tend === 'blind') },
         { key: 'drillDepth', label: 'Cylindrical depth', kind: 'mm', min: 0.5, when: v => v.type === 'blind-drill' },
@@ -302,6 +380,42 @@ export function wrapHoleCommand(base: Command): Command {
     defaults(ctx: Ctx): Values {
       const f = ctx.selection.faces[0];
       const face = f ? ctx.bodies[f.body]?.mesh.faces[f.face] : undefined;
+      if (face && face.kind !== 'plane') {
+        const curved = resolveCurvedFaceHoleSupport(ctx);
+        const refR = curved
+          ? (curved.carrier.kind === 'cone'
+              ? Math.max(2, curved.carrier.radius + curved.carrier.sMid * Math.tan(curved.carrier.halfAngle))
+              : curved.carrier.radius)
+          : 10;
+        const d = refR >= 10 ? 8 : Math.max(1, Math.min(8, r1(refR * 0.75)));
+        const depth = refR >= 8 ? 6 : Math.max(1, Math.min(6, r1(refR * 0.85)));
+        const cd = d === 8 ? 14 : Math.max(d + 2, r1(d * 1.6));
+        const csd = d === 8 ? 16 : Math.max(d + 2, r1(d * 1.8));
+        const ch = depth >= 6 ? 4 : Math.max(0.5, r1(depth * 0.45));
+        return {
+          type: 'through',
+          d,
+          depth,
+          drillDepth: depth,
+          pointAngle: 118,
+          cd,
+          ch,
+          csd,
+          csa: 90,
+          thread: 'M6',
+          tend: 'through',
+          angleDeg: curved?.initial.angleDeg ?? 0,
+          elevationDeg: curved?.initial.elevationDeg ?? 0,
+          x: curved?.initial.x ?? 0,
+          y: curved?.initial.y ?? 0,
+          pat: 'one',
+          pn: 4,
+          pa: 10,
+          pb: 0,
+          qa: 0,
+          qb: 0,
+        };
+      }
       const frame = face ? resolveHolePlaneFrame(face) : null;
       if (frame?.cardinal && base.defaults) return base.defaults(ctx);
       let u = 0;
@@ -333,9 +447,26 @@ export function wrapHoleCommand(base: Command): Command {
         qb: 0,
       };
     },
+    derive(ctx: Ctx, values: Values, changed: readonly string[]): Values {
+      const next = base.derive ? base.derive(ctx, values, changed) : values;
+      if ((changed.includes('type') || changed.includes('thread')) && next.type === 'tapped') {
+        const row = resolvedFastenerRows(ctx.doc)[String(next.thread)];
+        if (row && next.d !== row.tap) {
+          return { ...next, d: row.tap };
+        }
+      }
+      return next;
+    },
     steps(ctx: Ctx, values: Values) {
       const f = ctx.selection.faces[0];
       const face = f ? ctx.bodies[f.body]?.mesh.faces[f.face] : undefined;
+      if (face && face.kind !== 'plane') {
+        const curved = resolveCurvedFaceHoleSupport(ctx);
+        const entryText = curved
+          ? `${face.name.split('+')[0]} (auto-tangent plane on ${curved.carrier.kind})`
+          : face.name.split('+')[0];
+        return [{ label: 'Entry face', text: entryText, done: true }];
+      }
       const frame = face ? resolveHolePlaneFrame(face) : null;
       const baseSteps = frame?.cardinal && base.steps
         ? base.steps(ctx, values)
@@ -348,6 +479,41 @@ export function wrapHoleCommand(base: Command): Command {
     onPick(ctx: Ctx, values: Values, hit): Values | { error: string } | null {
       const f = ctx.selection.faces[0];
       const targetFace = f ? ctx.bodies[f.body]?.mesh.faces[f.face] : undefined;
+      if (targetFace && targetFace.kind !== 'plane') {
+        const curved = resolveCurvedFaceHoleSupport(ctx);
+        if (!curved) return null;
+        const rawPoint = (hit as { readonly point?: Vec3 | null }).point;
+        let pt: Vec3 | null = null;
+        if (Array.isArray(rawPoint) && rawPoint.length === 3 && rawPoint.every(Number.isFinite)) {
+          pt = [rawPoint[0], rawPoint[1], rawPoint[2]];
+        } else if (hit.vertex) {
+          pt = [hit.vertex.at[0], hit.vertex.at[1], hit.vertex.at[2]];
+        } else if (hit.edge) {
+          const edge = ctx.bodies[hit.edge.body]?.mesh.edges[hit.edge.edge];
+          if (edge) {
+            pt = edge.nativeCircle
+              ? [...edge.nativeCircle.centre]
+              : [0.5 * (edge.a[0] + edge.b[0]), 0.5 * (edge.a[1] + edge.b[1]), 0.5 * (edge.a[2] + edge.b[2])];
+          }
+        } else if (hit.face) {
+          const pf = ctx.bodies[hit.face.body]?.mesh.faces[hit.face.face];
+          if (pf) pt = [pf.centroid[0], pf.centroid[1], pf.centroid[2]];
+        }
+        if (!pt) return null;
+        const snap =
+          typeof ctx.holeSnapStep === 'number' && Number.isFinite(ctx.holeSnapStep) && ctx.holeSnapStep >= 0
+            ? ctx.holeSnapStep
+            : 0;
+        const projected = projectPointToCurvedHoleValues(curved.carrier, pt, curved.face.normal, snap);
+        return {
+          ...values,
+          angleDeg: projected.angleDeg,
+          elevationDeg: projected.elevationDeg,
+          x: projected.x,
+          y: projected.y,
+        };
+      }
+
       const frame = targetFace ? resolveHolePlaneFrame(targetFace) : null;
       if (!frame) return null;
 
@@ -388,6 +554,118 @@ export function wrapHoleCommand(base: Command): Command {
     handles(ctx: Ctx, values: Values): CommandHandle[] {
       const f = ctx.selection.faces[0];
       const face = f ? ctx.bodies[f.body]?.mesh.faces[f.face] : undefined;
+      if (face && face.kind !== 'plane') {
+        const curved = resolveCurvedFaceHoleSupport(ctx);
+        if (!curved) return [];
+        const frame = evaluateCurvedHoleFrame(curved, values);
+        const u = Number(values.x ?? 0);
+        const w = Number(values.y ?? 0);
+        const d = Number(values.d ?? 8);
+        const centre: Vec3 = [
+          frame.origin[0] + frame.uAxis[0] * u + frame.vAxis[0] * w,
+          frame.origin[1] + frame.uAxis[1] * u + frame.vAxis[1] * w,
+          frame.origin[2] + frame.uAxis[2] * u + frame.vAxis[2] * w,
+        ];
+        const rim: Vec3 = [
+          centre[0] + frame.uAxis[0] * (d / 2),
+          centre[1] + frame.uAxis[1] * (d / 2),
+          centre[2] + frame.uAxis[2] * (d / 2),
+        ];
+        const down: Vec3 = [-frame.normal[0], -frame.normal[1], -frame.normal[2]];
+        const negU: Vec3 = [-frame.uAxis[0], -frame.uAxis[1], -frame.uAxis[2]];
+        const out: CommandHandle[] = [
+          { key: 'x', at: centre, dir: [...frame.uAxis], pair: { key: 'y', dir: [...frame.vAxis] } },
+          { key: 'd', at: rim, dir: [...frame.uAxis], scale: 2, min: 0.5, step: 0.5 },
+        ];
+        const addDeep = (key: string, by: number, off = 0) => {
+          out.push({
+            key,
+            at: [
+              centre[0] + down[0] * by + frame.uAxis[0] * off,
+              centre[1] + down[1] * by + frame.uAxis[1] * off,
+              centre[2] + down[2] * by + frame.uAxis[2] * off,
+            ],
+            dir: [...down],
+            min: 0.5,
+            step: 0.5,
+          });
+        };
+        if (values.type === 'blind' || ((values.type === 'tapped' || values.type === 'counterbore' || values.type === 'countersink') && values.tend === 'blind')) {
+          addDeep('depth', Number(values.depth ?? 6));
+        }
+        if (values.type === 'blind-drill') {
+          addDeep('drillDepth', Number(values.drillDepth ?? 6));
+        }
+        if (values.type === 'countersink') {
+          const csd = Number(values.csd ?? 16);
+          out.push({
+            key: 'csd',
+            at: [
+              centre[0] - frame.uAxis[0] * (csd / 2),
+              centre[1] - frame.uAxis[1] * (csd / 2),
+              centre[2] - frame.uAxis[2] * (csd / 2),
+            ],
+            dir: negU,
+            scale: 2,
+            min: 1,
+            step: 0.5,
+          });
+        }
+        if (values.type === 'counterbore') {
+          const cd = Number(values.cd ?? 14);
+          out.push({
+            key: 'cd',
+            at: [
+              centre[0] - frame.uAxis[0] * (cd / 2),
+              centre[1] - frame.uAxis[1] * (cd / 2),
+              centre[2] - frame.uAxis[2] * (cd / 2),
+            ],
+            dir: negU,
+            scale: 2,
+            min: 1,
+            step: 0.5,
+          });
+          addDeep('ch', Number(values.ch ?? 4), -(cd + d) / 4);
+        }
+        if (curved.carrier.kind === 'cylinder' || curved.carrier.kind === 'cone') {
+          const zeroFrame = evaluateCurvedHoleFrame(curved, { ...values, angleDeg: 0 });
+          const ax: Vec3 = [curved.carrier.axis[0], curved.carrier.axis[1], curved.carrier.axis[2]];
+          const axisCentre: Vec3 = [
+            curved.carrier.origin[0] + ax[0] * curved.carrier.sMid,
+            curved.carrier.origin[1] + ax[1] * curved.carrier.sMid,
+            curved.carrier.origin[2] + ax[2] * curved.carrier.sMid,
+          ];
+          const rArc = Math.max(
+            12,
+            Math.hypot(
+              zeroFrame.origin[0] - axisCentre[0],
+              zeroFrame.origin[1] - axisCentre[1],
+              zeroFrame.origin[2] - axisCentre[2],
+            ) + 4,
+          );
+          const radDir: Vec3 =
+            curved.carrier.outward === -1
+              ? [-zeroFrame.normal[0], -zeroFrame.normal[1], -zeroFrame.normal[2]]
+              : [zeroFrame.normal[0], zeroFrame.normal[1], zeroFrame.normal[2]];
+          const rLen = Math.hypot(radDir[0], radDir[1], radDir[2]) || 1;
+          const from: Vec3 = [
+            axisCentre[0] + (radDir[0] / rLen) * rArc,
+            axisCentre[1] + (radDir[1] / rLen) * rArc,
+            axisCentre[2] + (radDir[2] / rLen) * rArc,
+          ];
+          out.push({
+            key: 'angleDeg',
+            at: from,
+            dir: ax,
+            min: -360,
+            max: 360,
+            step: 5,
+            arc: { centre: axisCentre, axis: ax, from, worldPlane: true },
+          });
+        }
+        return out;
+      }
+
       const frame = face ? resolveHolePlaneFrame(face) : null;
       if (!frame) return [];
       if (frame.cardinal && base.handles) return base.handles(ctx, values);
@@ -431,8 +709,199 @@ export function wrapHoleCommand(base: Command): Command {
       const f = ctx.selection.faces[0];
       const body = ctx.bodies[f.body];
       const face = body.mesh.faces[f.face];
+
+      if (face.kind !== 'plane') {
+        const curved = resolveCurvedFaceHoleSupport(ctx);
+        if (!curved) {
+          throw refusal('VALUE', 'Select a flat, cylindrical, conical, or spherical face for the hole.');
+        }
+        const dia = Number(values.d);
+        if (!Number.isFinite(dia) || dia <= 0) {
+          throw refusal('VALUE', 'Hole diameter must be greater than 0 mm.');
+        }
+        const radius = dia / 2;
+        if (values.type === 'counterbore' && !(Number(values.cd) > dia)) {
+          throw refusal('HOLE_SIZE', 'The counterbore must be wider than the hole.');
+        }
+        if (values.type === 'countersink' && !(Number(values.csd) > dia)) {
+          throw refusal('HOLE_SIZE', 'The countersink must be wider than the hole.');
+        }
+        const csa = values.csa === undefined ? 90 : Number(values.csa);
+        if (values.type === 'countersink' && !(Number.isFinite(csa) && csa > 0 && csa < 180)) {
+          throw refusal('HOLE_SIZE', 'The countersink angle must be strictly between 0° and 180°.');
+        }
+        const cskDepth = values.type === 'countersink' ? (Number(values.csd) - dia) / (2 * Math.tan((csa * Math.PI) / 360)) : 0;
+        const blind =
+          values.type === 'blind' ||
+          ((values.type === 'tapped' || values.type === 'counterbore' || values.type === 'countersink') && values.tend === 'blind');
+        if (values.type === 'counterbore') {
+          const ch = Number(values.ch);
+          if (!Number.isFinite(ch) || ch <= 0) throw refusal('VALUE', 'Counterbore depth must be greater than 0 mm.');
+          if (blind && !(Number(values.depth) > ch)) {
+            throw refusal('HOLE_SIZE', 'The hole depth must be greater than the counterbore depth.');
+          }
+        }
+        if (values.type === 'countersink' && blind && !(Number(values.depth) > cskDepth)) {
+          throw refusal('HOLE_SIZE', `The hole depth must be greater than the ${csa}° countersink depth.`);
+        }
+
+        let holeDepth: number | undefined;
+        if (values.type === 'blind-drill') {
+          if (values.pat !== undefined && values.pat !== 'one') {
+            throw refusal('VALUE', 'A blind drill point supports one hole.');
+          }
+          const drillDepth = Number(values.drillDepth);
+          if (!Number.isFinite(drillDepth) || drillDepth <= 0) {
+            throw refusal('VALUE', 'Cylindrical depth must be greater than 0 mm.');
+          }
+          const pointAngle = values.pointAngle === undefined ? 118 : Number(values.pointAngle);
+          if (!Number.isFinite(pointAngle) || pointAngle < 60 || pointAngle > 170) {
+            throw refusal('VALUE', 'Drill point angle must be between 60° and 170°.');
+          }
+          holeDepth = r6(drillDepth + drillPointHeight(radius, pointAngle));
+        } else if (blind) {
+          const dVal = Number(values.depth);
+          if (!Number.isFinite(dVal) || dVal <= 0) throw refusal('VALUE', 'Hole depth must be greater than 0 mm.');
+          holeDepth = dVal;
+        }
+
+        const count = Number(values.pn);
+        if (
+          values.type !== 'blind-drill' &&
+          values.pat !== 'one' &&
+          values.pat !== undefined &&
+          !(Number.isInteger(count) && count >= 2 && count <= 64)
+        ) {
+          throw refusal('HOLE_PATTERN', 'Count must be a whole number from 2 to 64. Choose Single for one hole.');
+        }
+        const rowStep: [number, number] | null =
+          values.type !== 'blind-drill' && values.pat === 'row'
+            ? [Number(values.pa ?? 10), Number(values.pb ?? 0)]
+            : null;
+        const circleAbout: [number, number] | null =
+          values.type !== 'blind-drill' && values.pat === 'circle'
+            ? [Number(values.qa ?? 0), Number(values.qb ?? 0)]
+            : null;
+        if (rowStep && !(Math.hypot(rowStep[0], rowStep[1]) > dia)) {
+          throw refusal('HOLE_PATTERN', 'Row spacing must be longer than the hole diameter.');
+        }
+        const center: [number, number] = [Number(values.x ?? 0), Number(values.y ?? 0)];
+        if (circleAbout && !(Math.hypot(center[0] - circleAbout[0], center[1] - circleAbout[1]) > dia / 2)) {
+          throw refusal('HOLE_PATTERN', 'Bolt circle centre must be further than the hole radius from the hole.');
+        }
+        const pattern = rowStep
+          ? { count, step: rowStep }
+          : circleAbout
+            ? { count, about: circleAbout }
+            : undefined;
+
+        const tappedRow = values.type === 'tapped' ? resolvedFastenerRows(ctx.doc)[String(values.thread)] : undefined;
+        const threadText =
+          values.type === 'tapped' && values.thread
+            ? (tappedRow ? `${values.thread}×${tappedRow.pitch}` : String(values.thread))
+            : undefined;
+        const counterbore =
+          values.type === 'counterbore' ? { diameter: Number(values.cd), depth: Number(values.ch) } : undefined;
+        const countersink = values.type === 'countersink' ? Number(values.csd) : undefined;
+
+        const frame = evaluateCurvedHoleFrame(curved, values);
+        let baseDoc = ctx.doc;
+        let tpIdx: number | undefined;
+        if (curved.associativeReady && body.ref && curved.faceNames.length > 0) {
+          baseDoc = withNode(baseDoc, {
+            kind: 'tangent-plane',
+            source: { parent: refOf(body), faces: [...curved.faceNames] },
+            angleDeg: frame.angleDeg,
+            ...(curved.carrier.kind === 'sphere' && Math.abs(frame.elevationDeg) > 1e-9
+              ? { elevationDeg: frame.elevationDeg }
+              : {}),
+          });
+          tpIdx = baseDoc.nodes.length - 1;
+        }
+
+        const buildHoleWithFromObject = (
+          fromObject: { readonly planeRef: number } | { readonly plane: DocPlane },
+          depthAdjust = 0,
+        ): StudioDoc =>
+          withNode(baseDoc, {
+            kind: 'hole',
+            parent: refOf(body),
+            center,
+            radius,
+            ...(tpIdx !== undefined ? { planeRef: tpIdx } : { plane: frame.plane }),
+            fromObject,
+            ...(holeDepth !== undefined ? { depth: r6(holeDepth + depthAdjust) } : {}),
+            ...(counterbore
+              ? {
+                  counterbore: {
+                    diameter: counterbore.diameter,
+                    depth: r6(counterbore.depth + depthAdjust),
+                  },
+                }
+              : {}),
+            ...(countersink !== undefined
+              ? { countersink, ...(csa !== 90 ? { countersinkAngle: csa } : {}) }
+              : {}),
+            ...(threadText ? { thread: threadText } : {}),
+            ...(pattern ? { pattern } : {}),
+          });
+
+        let holeDoc = buildHoleWithFromObject(
+          tpIdx !== undefined ? { planeRef: tpIdx } : { plane: frame.plane },
+        );
+
+        const isPreview = Boolean((ctx as { readonly preview?: boolean }).preview);
+        if (!isPreview) {
+          let evaluated = evaluateDoc(holeDoc, 0);
+          // Concave inner-bore compatibility shim for pinned SDKs prior to concave sagitta lead-in (#5031):
+          if (!evaluated.ok && curved.carrier.outward === -1) {
+            const outerCutR = Math.max(
+              radius,
+              counterbore ? counterbore.diameter / 2 : 0,
+              countersink !== undefined ? countersink / 2 : 0,
+            );
+            const rCarrier =
+              curved.carrier.kind === 'cone'
+                ? Math.max(2, curved.carrier.radius + curved.carrier.sMid * Math.tan(curved.carrier.halfAngle))
+                : curved.carrier.radius;
+            const sagitta =
+              rCarrier > outerCutR
+                ? rCarrier - Math.sqrt(rCarrier * rCarrier - outerCutR * outerCutR)
+                : outerCutR;
+            const shift = r6(Math.max(0.5, sagitta + 0.35));
+            const shiftedPlane: DocPlane = {
+              origin: [
+                frame.origin[0] + frame.normal[0] * shift,
+                frame.origin[1] + frame.normal[1] * shift,
+                frame.origin[2] + frame.normal[2] * shift,
+              ],
+              normal: frame.normal,
+              xAxis: frame.uAxis,
+            };
+            holeDoc = buildHoleWithFromObject({ plane: shiftedPlane }, shift);
+            evaluated = evaluateDoc(holeDoc, 0);
+          }
+
+          if (!evaluated.ok && evaluated.error.code === 'HOLE_SIZE') {
+            throw refusal('HOLE_SIZE', evaluated.error.detail.replace(/^\[HOLE_SIZE\]\s*/, '') || evaluated.error.title);
+          }
+          if (evaluated.ok) {
+            const holeNodeIndex = holeDoc.nodes.length - 1;
+            const hit = evaluated.bodies.find(b => refOf(b).node === holeNodeIndex);
+            if (!hit || (typeof hit.volume === 'number' && !(hit.volume > 1e-9))) {
+              throw refusal('HOLE_SIZE', 'The hole removes the entire solid body: reduce the hole diameter so solid material remains.');
+            }
+            const sourcePieces = body.pieces ?? 1;
+            if ((hit.pieces ?? 1) > sourcePieces) {
+              throw refusal('HOLE_SIZE', `The hole diameter splits the solid into ${hit.pieces} disconnected pieces: reduce the diameter or use Split / Extrude Cut to create separate bodies.`);
+            }
+          }
+        }
+        return holeDoc;
+      }
+
       const frame = resolveHolePlaneFrame(face);
-      if (!frame) throw refusal('VALUE', 'Select a planar face for the hole.');
+      if (!frame) throw refusal('VALUE', 'Select a planar or curved face for the hole.');
 
       const isLegacyTopDrill = frame.cardinal?.axis === 'z' && frame.cardinal.side === 'max';
       if (frame.cardinal && (values.type !== 'blind-drill' || isLegacyTopDrill) && base.build) {
@@ -454,7 +923,6 @@ export function wrapHoleCommand(base: Command): Command {
 
       let center: [number, number] = [x, y];
       if (frame.cardinal) {
-        // Map cardinal world coordinates (e.g. [y, z] for X face) into local (u, v) on `plane`
         const [a, b] = HOLE_CARDINAL_AXES[frame.cardinal.axis];
         const pt: Vec3 = [frame.origin[0], frame.origin[1], frame.origin[2]];
         pt[a] = x;
@@ -490,6 +958,11 @@ export function wrapHoleCommand(base: Command): Command {
         : values.type !== 'blind-drill' && values.pat === 'circle'
           ? { count: Number(values.pn ?? 4), about: [Number(values.qa ?? 0), Number(values.qb ?? 0)] as [number, number] }
           : undefined;
+      const tappedRow = values.type === 'tapped' ? resolvedFastenerRows(ctx.doc)[String(values.thread)] : undefined;
+      const threadText =
+        values.type === 'tapped' && values.thread
+          ? (tappedRow ? `${values.thread}×${tappedRow.pitch}` : String(values.thread))
+          : undefined;
 
       const node: ModelNode = {
         kind: 'hole',
@@ -500,7 +973,7 @@ export function wrapHoleCommand(base: Command): Command {
         ...(depth !== undefined ? { depth } : {}),
         ...(counterbore ? { counterbore } : {}),
         ...(countersink !== undefined ? { countersink, countersinkAngle } : {}),
-        ...(values.type === 'tapped' && values.thread ? { thread: String(values.thread) } : {}),
+        ...(threadText ? { thread: threadText } : {}),
         ...(pattern ? { pattern } : {}),
       };
       const nextDoc = withNode(ctx.doc, node);

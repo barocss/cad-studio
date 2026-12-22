@@ -9,6 +9,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import { cross, type Vec3 } from '@barocss/cad-model/engine';
 import { patchValues, refOf, selectedBodies, type Ctx, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
 import { editCommand, featureOfPick } from '@barocss/cad-model/app';
+import { wrapCurvedHoleEditCommand } from '../app/curvedFaceHole';
 import { OFFSET_FACE_EDIT } from '@barocss/cad-model/app';
 import { moveBodyIndex, moveVertexPair } from '@barocss/cad-model/app/moveCommand';
 import { rotateBodyIndex } from '@barocss/cad-model/app/rotateCommand';
@@ -653,7 +654,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     if (active || sketch || rendering || drawing || measure || assemblyDraft || instanceCount || idleEditDisabled) return null;
     // The feature open in the editor, else the one the picked face or edge comes from, else the body's last.
     const one = selectedBodies(selection), index = editNode ?? featureOfPick(selection, bodies, evaluated.nodes) ?? (one.length === 1 && bodies[one[0]] ? refOf(bodies[one[0]]).node : null);
-    return index === null || (marker !== null && index >= marker) ? null : editCommand(index, evaluated.nodes, doc);
+    return index === null || (marker !== null && index >= marker) ? null : wrapCurvedHoleEditCommand(index, evaluated.nodes, doc, editCommand(index, evaluated.nodes, doc));
   }, [active, sketch, rendering, drawing, measure, assemblyDraft, instanceCount, idleEditDisabled, selection, editNode, bodies, evaluated.nodes, doc, marker]);
   const idleCtx = splitSource?.evidence ? { ...ctx, splitSourceBounds: splitSource.evidence } : ctx;
   const handleCmd = active?.cmd ?? idleEdit, handleValues = active ? active.values : idleEdit?.defaults?.(idleCtx) ?? EMPTY_VALUES, handleCtx = active?.ctx ?? idleCtx;

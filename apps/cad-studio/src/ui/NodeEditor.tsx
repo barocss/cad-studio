@@ -26,6 +26,7 @@ import { convertLinearPatternDistance, type LinearPatternDistanceMode } from '@b
 import { isJoinedBossPatternSource } from '@barocss/cad-model/engine/joinedBossPattern';
 import type { BearingAssemblyInput } from '@barocss/cad-model/engine/bearingContext';
 import { editFields, isSketchAnchoredCut, type BindableField } from '@barocss/cad-model/app';
+import { augmentCurvedHoleEditFields } from '../app/curvedFaceHole';
 import { sweepFixedAxes } from '@barocss/cad-model/app';
 import { pairedRacetrackCavityDepthField, rectangularSweepCavityWidthField } from '@barocss/cad-model/app/rectangularSweepCavityEdit';
 import { smoothLoftHeightKey } from '@barocss/cad-model/app/smoothLoftHeight';
@@ -190,7 +191,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     nodes: draft,
   };
   const screwPitch = smoothScrewPitchField(draft, index), screwAngle = smoothScrewAngleField(draft, index);
-  const editable = editFields(draft, index, effectiveParameters, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft });
+  const editable = augmentCurvedHoleEditFields(draft, index, editFields(draft, index, effectiveParameters, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft }), effectiveParameters);
   const cavityDimension = rectangularSweepCavityWidthField(nodes, index) ?? pairedRacetrackCavityDepthField(nodes, index);
   const fields = [
     ...editable.map(field => {
@@ -774,7 +775,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               }
               if (parsed.kind === 'assign' || parsed.kind === 'expr') {
                 const targetExpr = parsed.kind === 'assign' ? parsed.name : parsed.expr;
-                const freshField = editFields(draft, index, nextParamsScope, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft })
+                const freshField = augmentCurvedHoleEditFields(draft, index, editFields(draft, index, nextParamsScope, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft }), nextParamsScope)
                   .find(x => x.key === f.key);
                 let boundNodes: ModelNode[] | null = null;
                 if (freshField?.kind === 'number') {

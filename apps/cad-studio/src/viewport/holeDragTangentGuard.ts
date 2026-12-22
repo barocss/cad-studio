@@ -1,6 +1,7 @@
 import type { Command, Ctx, Values } from '@barocss/cad-model/app';
 import { selectedBodies } from '@barocss/cad-model/app';
 import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
+import { isCurvedTangentPlaneHoleContext } from '../app/curvedFaceHole';
 
 export const HOLE_TANGENT_TOLERANCE_MM = 0.08;
 export const HOLE_TANGENT_SAFE_CLEARANCE_MM = 0.25;
@@ -227,7 +228,7 @@ export function avoidHoleTangentWallOnDrag(opts: {
   const { cmd, ctx, values, key1, key2, dir1, dir2, prevU, prevV } = opts;
   let u = opts.nextU;
   let v = opts.nextV;
-  if (!Number.isFinite(u) || !Number.isFinite(v)) {
+  if (!Number.isFinite(u) || !Number.isFinite(v) || isCurvedTangentPlaneHoleContext(cmd, ctx, values)) {
     return { u, v, nudged: false };
   }
   const radii = resolveHoleCuttingRadii(cmd, key1, key2, values);
@@ -326,6 +327,7 @@ export function resolveNearestSafeHoleDiameter(
   ctx: Ctx,
   values: Values,
 ): { readonly fieldKey: string; readonly value: number } | null {
+  if (isCurvedTangentPlaneHoleContext(cmd, ctx, values)) return null;
   const fieldKey = cmd.id === 'hole' ? 'd' : values.dia !== undefined ? 'dia' : null;
   if (!fieldKey) return null;
   const curD = Number(values[fieldKey]);

@@ -229,14 +229,16 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
       // A command that takes a pick (a revolve's axis edge) gets the click; others ignore it. (R1d: its values as they are
       // now, from the store.)
       if (!cur.cmd.onPick) return;
-      const r = cur.cmd.onPick(cur.ctx, cur.values, {
+      const pickPayload = {
         face: hit.face,
         edge: hit.edge,
         vertex: hit.vertex ?? null,
+        point: hit.point ?? null,
         additive,
         instance: validInstance ? hit.instance : undefined,
         instanceFace: validInstance ? (hit.instanceFace ?? null) : null,
-      });
+      };
+      const r = cur.cmd.onPick(cur.ctx, cur.values, pickPayload);
       if (!r) return;
       if ('error' in r && typeof r.error === 'string' && Object.keys(r).length === 1) { setToast({ title: studioT(loadStudioLocale(), 'pick.notThatOneTitle', { label: cur.cmd.label }), hint: r.error, detail: '' }); return; }
       setActive(a => a && { ...a, values: r as Values, preview: 'busy' }); return;

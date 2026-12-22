@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { editCommand } from '@barocss/cad-model/app';
+import { wrapCurvedHoleEditCommand } from '../app/curvedFaceHole';
 import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import type { Active } from '../app/commandState';
 import { returnEditorFocus } from '../ui/editorReturnFocus';
@@ -74,7 +75,7 @@ export function createHistoryFeatureNavigation({ doc, editNode, hasEditorDraft, 
       onOpened?.();
       changes.prepare(index, node);
       if (node.kind === 'text' || node.kind === 'text-relief' || node.kind === 'cylindrical-wrap' || node.kind === 'band-surface' || node.kind === 'blend-surface' || node.kind === 'project-curve' || node.kind === 'surface-emboss') {
-        const command = editCommand(index, doc.nodes, doc);
+        const command = wrapCurvedHoleEditCommand(index, doc.nodes, doc, editCommand(index, doc.nodes, doc));
         if (command) {
           changes.openCommand(command);
           return;
