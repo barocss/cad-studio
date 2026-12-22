@@ -126,7 +126,7 @@ export function MouseGesturePreferencesPanel({
   const previewLabelR = 54;
 
   return (
-    <div className="nav-prefs-body gesture-prefs-body">
+    <div className="nav-prefs-body gesture-prefs-body" role="tabpanel" aria-label={t('navPrefs.tabGestures')}>
       <section className="nav-prefs-section nav-prefs-two-col" aria-label={t('gestures.sectionAria')}>
         <div className="nav-prefs-panel">
           <h4>{t('gestures.ringTitle')}</h4>

@@ -64,6 +64,18 @@ export function CollabRoomBar({
     setTopbarSlot(document.getElementById('studio-topbar-collab-slot'));
   }, []);
 
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        setDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerOpen]);
+
   const openCount = useMemo(
     () => pins.filter((pin) => pin.status === 'open').length,
     [pins],
@@ -79,7 +91,7 @@ export function CollabRoomBar({
     if (navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(url);
     }
-    setCopiedNotice(mode === 'view' ? 'View link copied' : 'Edit link copied');
+    setCopiedNotice(mode === 'view' ? t('collab.viewLinkCopied') : t('collab.editLinkCopied'));
     window.setTimeout(() => setCopiedNotice(null), 1800);
   };
 
@@ -118,7 +130,7 @@ export function CollabRoomBar({
               className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent px-1 py-0 text-[11px] font-medium text-foreground hover:text-primary"
             >
               <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-              <span>{accessMode === 'view' ? 'Review' : t('topbar.liveRoom')}</span>
+              <span>{accessMode === 'view' ? t('collab.review') : t('topbar.liveRoom')}</span>
             </button>
             <div className="flex items-center -space-x-1 pl-0.5">
               {collaborators.slice(0, 3).map((collab) => {
@@ -132,8 +144,8 @@ export function CollabRoomBar({
                     className="h-4 min-h-4 w-4 rounded-full p-0 text-[8.5px] font-bold"
                     title={
                       isFollowing
-                        ? `Following ${collab.displayName} (click to stop)`
-                        : `Follow ${collab.displayName}'s 3D camera`
+                        ? t('collab.followingUserTip', { name: collab.displayName })
+                        : t('collab.followUserTip', { name: collab.displayName })
                     }
                     aria-pressed={isFollowing}
                     onClick={() => {
@@ -175,23 +187,25 @@ export function CollabRoomBar({
 
   const drawer = drawerOpen ? (
         <aside
-          aria-label="Live Collaboration and 3D Review Pins"
+          role="dialog"
+          aria-modal="false"
+          aria-label={t('collab.barAria')}
           className="fixed top-11 right-3 z-50 w-[348px] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover/95 text-popover-foreground shadow-2xl backdrop-blur-md p-3 space-y-3"
         >
           <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-2">
             <div>
               <div className="text-xs font-semibold text-foreground">
-                Live CRDT Room &amp; 3D Review Pins
+                {t('collab.drawerTitle')}
               </div>
               <div className="text-[10px] text-muted-foreground">
-                {roomId ? `Room: ${roomId}` : 'Create or join a live multi-user room'}
+                {roomId ? t('collab.roomLabel', { roomId }) : t('collab.roomEmptyHint')}
               </div>
             </div>
             <Button
               type="button"
               variant="ghost"
               size="xs"
-              aria-label="Close collaboration panel"
+              aria-label={t('collab.closePanelAria')}
               onClick={() => setDrawerOpen(false)}
             >
               ✕
@@ -208,7 +222,7 @@ export function CollabRoomBar({
                   size="xs"
                   onClick={() => handleCopyShareLink('edit')}
                 >
-                  Copy Edit Link
+                  {t('collab.copyEditLink')}
                 </Button>
                 <Button
                   type="button"
@@ -216,7 +230,7 @@ export function CollabRoomBar({
                   size="xs"
                   onClick={() => handleCopyShareLink('view')}
                 >
-                  Copy View-Only Link
+                  {t('collab.copyViewLink')}
                 </Button>
                 <Button
                   type="button"
@@ -224,7 +238,7 @@ export function CollabRoomBar({
                   size="xs"
                   onClick={onLeaveRoom}
                 >
-                  Leave
+                  {t('collab.leave')}
                 </Button>
                 {copiedNotice && (
                   <span className="text-[10px] text-[var(--studio-accent-text)] font-medium">{copiedNotice}</span>
@@ -242,8 +256,8 @@ export function CollabRoomBar({
                       setJoinInput('');
                     }
                   }}
-                  placeholder="Room ID or share link (optional)"
-                  aria-label="Join collaboration room"
+                  placeholder={t('collab.joinRoomPlaceholder')}
+                  aria-label={t('collab.joinRoomAria')}
                   className="h-7 text-xs"
                 />
                 <Button
@@ -255,7 +269,7 @@ export function CollabRoomBar({
                     setJoinInput('');
                   }}
                 >
-                  Join
+                  {t('collab.join')}
                 </Button>
               </div>
             )}
@@ -273,7 +287,9 @@ export function CollabRoomBar({
                       className="h-6 text-[10px]"
                       onClick={() => onToggleFollowUser(collab.actorId)}
                     >
-                      {isFollowing ? `Following ${collab.displayName}` : `Follow ${collab.displayName}`}
+                      {isFollowing
+                        ? t('collab.followingUser', { name: collab.displayName })
+                        : t('collab.followUser', { name: collab.displayName })}
                     </Button>
                   );
                 })}
@@ -291,8 +307,8 @@ export function CollabRoomBar({
                   if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === 'Enter') handleSubmitNewPin();
                 }}
-                placeholder="Drop 3D pin comment (use @name to mention)…"
-                aria-label="New 3D spatial pin comment"
+                placeholder={t('collab.newPinPlaceholder')}
+                aria-label={t('collab.newPinAria')}
                 className="h-7 text-xs"
               />
               <Button
@@ -302,7 +318,7 @@ export function CollabRoomBar({
                 disabled={!newPinBody.trim()}
                 onClick={handleSubmitNewPin}
               >
-                {canDropAtSelection ? 'Pin Face' : 'Drop Pin'}
+                {canDropAtSelection ? t('collab.pinFace') : t('collab.dropPin')}
               </Button>
             </div>
           </div>
@@ -316,18 +332,22 @@ export function CollabRoomBar({
                   type="button"
                   variant={pinFilter === status ? 'secondary' : 'ghost'}
                   size="xs"
-                  className="h-6 px-2 text-[10px] capitalize"
+                  className="h-6 px-2 text-[10px]"
                   onClick={() => setPinFilter(status)}
                 >
-                  {status}
+                  {status === 'open'
+                    ? t('collab.filter.open')
+                    : status === 'resolved'
+                      ? t('collab.filter.resolved')
+                      : t('collab.filter.all')}
                 </Button>
               ))}
             </div>
             <Input
               value={pinQuery}
               onChange={(e) => setPinQuery(e.target.value)}
-              placeholder="Filter @mention…"
-              aria-label="Filter review pins"
+              placeholder={t('collab.filterPlaceholder')}
+              aria-label={t('collab.filterAria')}
               className="h-6 w-32 text-[11px]"
             />
           </div>
@@ -336,7 +356,11 @@ export function CollabRoomBar({
           <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
             {filteredPins.length === 0 ? (
               <div className="py-4 text-center text-[11px] text-muted-foreground">
-                No {pinFilter === 'all' ? '' : `${pinFilter} `}3D review pins yet.
+                {pinFilter === 'all'
+                  ? t('collab.emptyPinsAll')
+                  : pinFilter === 'open'
+                    ? t('collab.emptyPinsOpen')
+                    : t('collab.emptyPinsResolved')}
               </div>
             ) : (
               filteredPins.map((pin) => (
@@ -380,7 +404,7 @@ export function CollabRoomBar({
                           className="h-5 px-1.5 text-[10px]"
                           onClick={() => onJumpToPinCamera(pin.cameraView!)}
                         >
-                          View
+                          {t('collab.view')}
                         </Button>
                       )}
                       <Button
@@ -392,14 +416,14 @@ export function CollabRoomBar({
                           onTogglePinStatus(pin.id, pin.status === 'open' ? 'resolved' : 'open')
                         }
                       >
-                        {pin.status === 'open' ? 'Resolve' : 'Reopen'}
+                        {pin.status === 'open' ? t('collab.resolve') : t('collab.reopen')}
                       </Button>
                       <Button
                         type="button"
                         variant="ghost"
                         size="xs"
                         className="h-5 px-1 text-[10px]"
-                        aria-label={`Delete pin #${pin.number}`}
+                        aria-label={t('collab.deletePinAria', { n: pin.number })}
                         onClick={() => onDeletePin(pin.id)}
                       >
                         ✕
@@ -428,8 +452,8 @@ export function CollabRoomBar({
                         if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                         if (e.key === 'Enter') handleSubmitReply(pin.id);
                       }}
-                      placeholder="Reply…"
-                      aria-label={`Reply to pin #${pin.number}`}
+                      placeholder={t('collab.replyPlaceholder')}
+                      aria-label={t('collab.replyAria', { n: pin.number })}
                       className="h-6 text-[11px]"
                     />
                     <Button
@@ -440,7 +464,7 @@ export function CollabRoomBar({
                       disabled={!(replyDrafts[pin.id] ?? '').trim()}
                       onClick={() => handleSubmitReply(pin.id)}
                     >
-                      Reply
+                      {t('collab.reply')}
                     </Button>
                   </div>
                 </div>

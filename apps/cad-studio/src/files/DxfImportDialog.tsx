@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Icon } from '../ui/atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   DXF_DEFAULT_EXTRUDE_HEIGHT_MM,
   DXF_IMPORT_OUTPUT_MODES,
@@ -44,6 +45,7 @@ export interface DxfImportDialogProps {
 const SELECT_TRIGGER_CLS = 'h-7 text-[11px] bg-background/70 border-border/80 px-2';
 
 export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogProps) {
+  const t = useStudioT();
   const { name, source, hasExistingNodes } = ask;
   const allLayerNames = useMemo(() => source.layers.map(l => l.name), [source.layers]);
   const [selectedLayers, setSelectedLayers] = useState<string[]>(allLayerNames);
@@ -115,7 +117,7 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
         className="w-full max-w-[440px] rounded-xl border border-border bg-card text-foreground shadow-2xl overflow-hidden flex flex-col"
         role="dialog"
         aria-modal="true"
-        aria-label="Import DXF"
+        aria-label={t('dxfImport.dialogAria')}
         data-dxf-import-dialog="true"
         onKeyDown={event => event.stopPropagation()}
       >
@@ -123,9 +125,9 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
           <div className="flex items-center gap-2 min-w-0">
             <Icon name="cad-sketch" small className="text-primary shrink-0" />
             <div className="min-w-0">
-              <div className="text-[12px] font-semibold truncate">Import DXF · {name}.dxf</div>
+              <div className="text-[12px] font-semibold truncate">{t('dxfImport.title', { name })}</div>
               <div className="text-[10px] text-muted-foreground font-mono">
-                DXF {source.versionLabel} · {source.totalEntities} entities · detected {source.detectedUnitLabel}
+                {t('dxfImport.meta', { version: source.versionLabel, count: source.totalEntities, unit: source.detectedUnitLabel })}
               </div>
             </div>
           </div>
@@ -134,7 +136,7 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
             variant="ghost"
             size="xs"
             className="h-6 w-6 p-0 shrink-0"
-            aria-label="Close DXF import"
+            aria-label={t('dxfImport.closeAria')}
             onClick={onCancel}
           >
             <Icon name="close" small />
@@ -145,11 +147,11 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
           <div className="rounded-lg border border-border/80 bg-background/80 overflow-hidden">
             <div className="flex items-center justify-between px-2.5 py-1 border-b border-border/60 text-[10px] text-muted-foreground font-mono">
               <span data-dxf-profile-summary="true">
-                {preview.profileCount} outer · {preview.holeCount} hole{preview.holeCount === 1 ? '' : 's'}
-                {preview.openPathCount > 0 ? ` · ${preview.openPathCount} open` : ''}
+                {t('dxfImport.profileSummary', { outer: preview.profileCount, holes: preview.holeCount })}
+                {preview.openPathCount > 0 ? t('dxfImport.openCountSuffix', { count: preview.openPathCount }) : ''}
               </span>
               <span data-dxf-bounds-summary="true">
-                {preview.boundsMM ? `${fmt(preview.widthMM)} × ${fmt(preview.heightMM)} mm` : 'Empty selection'}
+                {preview.boundsMM ? `${fmt(preview.widthMM)} × ${fmt(preview.heightMM)} mm` : t('dxfImport.emptySelection')}
               </span>
             </div>
             <div className="relative flex items-center justify-center p-1.5 bg-slate-950/65">
@@ -157,7 +159,7 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
                 className="w-full h-[146px] block"
                 viewBox={`0 0 ${vw} ${vh}`}
                 role="img"
-                aria-label="DXF 2D profile preview"
+                aria-label={t('dxfImport.previewSvgAria')}
                 data-dxf-preview-svg="true"
               >
                 <line x1={0} y1={vh / 2} x2={vw} y2={vh / 2} stroke="currentColor" strokeOpacity="0.12" strokeWidth="1" />
@@ -202,7 +204,7 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
           {source.layers.length > 0 && (
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                <span>Layers ({selectedLayers.length}/{source.layers.length})</span>
+                <span>{t('dxfImport.layersCount', { selected: selectedLayers.length, total: source.layers.length })}</span>
                 <div className="flex items-center gap-1">
                   <Button
                     type="button"
@@ -211,7 +213,7 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
                     className="h-5 px-1.5 text-[10px] font-medium text-primary"
                     onClick={() => setSelectedLayers(allLayerNames)}
                   >
-                    All
+                    {t('dxfImport.all')}
                   </Button>
                   <span className="opacity-40">·</span>
                   <Button
@@ -221,7 +223,7 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
                     className="h-5 px-1.5 text-[10px] font-medium text-muted-foreground hover:text-foreground"
                     onClick={() => setSelectedLayers([])}
                   >
-                    None
+                    {t('dxfImport.none')}
                   </Button>
                 </div>
               </div>
@@ -253,9 +255,9 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="flex flex-col gap-1">
-              <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Sketch Plane</span>
+              <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">{t('dxfImport.sketchPlane')}</span>
               <Select value={plane} onValueChange={value => setPlane(value as DxfImportPlaneId)}>
-                <SelectTrigger className={SELECT_TRIGGER_CLS} aria-label="DXF sketch plane" data-dxf-plane-select="true">
+                <SelectTrigger className={SELECT_TRIGGER_CLS} aria-label={t('dxfImport.sketchPlaneAria')} data-dxf-plane-select="true">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -266,15 +268,15 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
               </Select>
             </div>
             <div className="flex flex-col gap-1">
-              <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">File Units</span>
+              <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">{t('dxfImport.fileUnits')}</span>
               <Select value={unit} onValueChange={value => setUnit(value as DxfImportUnitChoice)}>
-                <SelectTrigger className={SELECT_TRIGGER_CLS} aria-label="DXF file units" data-dxf-unit-select="true">
+                <SelectTrigger className={SELECT_TRIGGER_CLS} aria-label={t('dxfImport.fileUnitsAria')} data-dxf-unit-select="true">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {DXF_IMPORT_UNIT_OPTIONS.map(option => (
                     <SelectItem key={option.id} value={option.id}>
-                      {option.id === 'auto' ? `Auto (${source.detectedUnitLabel})` : option.label}
+                      {option.id === 'auto' ? t('dxfImport.unitAuto', { unit: source.detectedUnitLabel }) : option.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -284,7 +286,7 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
 
           <div className="grid grid-cols-2 gap-2.5 items-end">
             <div className="flex flex-col gap-1">
-              <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Import As</span>
+              <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">{t('dxfImport.importAs')}</span>
               <div className="grid grid-cols-2 gap-1 rounded-md bg-muted/40 p-0.5 border border-border/70">
                 {DXF_IMPORT_OUTPUT_MODES.map(mode => (
                   <Button
@@ -297,20 +299,20 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
                     className="h-6 px-1.5 py-0 text-[10.5px]"
                     onClick={() => setOutputMode(mode.id)}
                   >
-                    {mode.id === 'extrude' ? 'Extrude' : '2D Sketch'}
+                    {mode.id === 'extrude' ? t('dxfImport.modeExtrude') : t('dxfImport.modeSketch')}
                   </Button>
                 ))}
               </div>
             </div>
             {outputMode === 'extrude' ? (
               <label className="flex flex-col gap-1">
-                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Extrude Height (mm)</span>
+                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">{t('dxfImport.extrudeHeight')}</span>
                 <Input
                   type="number"
                   min={DXF_MIN_EXTRUDE_HEIGHT_MM}
                   max={DXF_MAX_EXTRUDE_HEIGHT_MM}
                   step="0.5"
-                  aria-label="Extrude height in mm"
+                  aria-label={t('dxfImport.extrudeHeightAria')}
                   data-dxf-extrude-height="true"
                   className="h-7 text-[11px] font-mono bg-background/70"
                   value={extrudeHeightText}
@@ -319,7 +321,7 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
               </label>
             ) : (
               <div className="text-[10.5px] text-muted-foreground pb-1.5">
-                Creates an editable loop sketch ready for Extrude, Revolve, or Cut.
+                {t('dxfImport.sketchHint')}
               </div>
             )}
           </div>
@@ -333,7 +335,7 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
                 data-dxf-center-origin="true"
                 className="accent-primary"
               />
-              <span>Center on origin</span>
+              <span>{t('dxfImport.centerOnOrigin')}</span>
             </label>
             <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-muted-foreground">
               <input
@@ -342,13 +344,13 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
                 onChange={event => setIncludeHatchBoundaries(event.currentTarget.checked)}
                 className="accent-primary"
               />
-              <span>Include hatch loops</span>
+              <span>{t('dxfImport.includeHatch')}</span>
             </label>
           </div>
 
           {hasExistingNodes && (
             <div className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/25 px-2.5 py-1.5">
-              <span className="text-[10.5px] text-muted-foreground">Destination</span>
+              <span className="text-[10.5px] text-muted-foreground">{t('dxfImport.destination')}</span>
               <div className="flex items-center gap-1">
                 {DXF_IMPORT_TARGET_MODES.map(mode => (
                   <Button
@@ -364,7 +366,7 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
                     }
                     onClick={() => setTargetMode(mode.id)}
                   >
-                    {mode.label}
+                    {mode.id === 'new-part' ? t('dxfImport.targetNewPart') : t('dxfImport.targetAppend')}
                   </Button>
                 ))}
               </div>
@@ -374,20 +376,20 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
           {preview.profileCount === 0 && (
             <div className="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive" role="alert">
               {preview.openPathCount > 0
-                ? `Only ${preview.openPathCount} open path${preview.openPathCount === 1 ? '' : 's'} found on the selected layers. Select a layer with closed loops to import.`
-                : 'No closed sketch profiles found on the selected layers.'}
+                ? t('dxfImport.onlyOpenPaths', { count: preview.openPathCount })
+                : t('dxfImport.noClosedProfiles')}
             </div>
           )}
           {preview.warningCount > 0 && preview.warningSample && (
             <div className="text-[10px] text-muted-foreground truncate" title={preview.warningSample}>
-              Note ({preview.warningCount} warning{preview.warningCount === 1 ? '' : 's'}): {preview.warningSample}
+              {t('dxfImport.warningNote', { count: preview.warningCount, sample: preview.warningSample })}
             </div>
           )}
         </div>
 
         <div className="flex items-center justify-end gap-2 px-3.5 py-2.5 border-t border-border/80 bg-muted/20">
           <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-            Cancel
+            {t('dxfImport.cancel')}
           </Button>
           <Button
             type="button"
@@ -396,7 +398,7 @@ export function DxfImportDialog({ ask, onConfirm, onCancel }: DxfImportDialogPro
             data-dxf-import-confirm="true"
             onClick={handleConfirm}
           >
-            {outputMode === 'extrude' ? 'Import & Extrude' : 'Import Sketch'}
+            {outputMode === 'extrude' ? t('dxfImport.confirmExtrude') : t('dxfImport.confirmSketch')}
           </Button>
         </div>
       </div>

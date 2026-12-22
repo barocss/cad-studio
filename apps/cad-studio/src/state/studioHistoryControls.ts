@@ -56,6 +56,7 @@ const FEATURE_PREFIX_KEYS: readonly (readonly [RegExp, StudioI18nKey])[] = Objec
   [/^Shell\b/i, 'history.feature.shell'],
   [/^Hole\b/i, 'history.feature.hole'],
   [/^Pipe\b/i, 'history.feature.pipe'],
+  [/^Linear\s+feature\s+pattern\b/i, 'history.feature.linearFeaturePattern'],
   [/^Linear\s+cut\s+pattern\b/i, 'history.feature.linearCutPattern'],
   [/^Rectangular\s+cut\s+pattern\b/i, 'history.feature.rectCutPattern'],
   [/^Path\s+cut\s+pattern\b/i, 'history.feature.pathCutPattern'],
@@ -132,6 +133,7 @@ function describeDrawingAction(
 function classifyNodeBatch(
   nodes: readonly StudioDoc['nodes'][number][],
   locale: StudioLocale,
+  allNodes?: readonly StudioDoc['nodes'][number][],
 ): string | null {
   if (nodes.length === 0) return null;
   for (let i = nodes.length - 1; i >= 0; i--) {
@@ -144,7 +146,12 @@ function classifyNodeBatch(
     if (kind === 'linear-pattern' || kind === 'linear-span-pattern') return studioT(locale, 'history.feature.linearPattern');
     if (kind === 'circular-pattern') return studioT(locale, 'history.feature.circularPattern');
     if (kind === 'curve-body-pattern') return studioT(locale, 'history.feature.curvePattern');
-    if (kind === 'linear-feature-pattern') return studioT(locale, 'history.feature.linearCutPattern');
+    if (kind === 'linear-feature-pattern') {
+      const targetIdx = ('source' in n && n.source ? n.source.node : undefined) ?? ('parent' in n && n.parent ? n.parent.node : undefined);
+      const targetNode = typeof targetIdx === 'number' && allNodes ? allNodes[targetIdx] : undefined;
+      const isAdditive = targetNode?.kind === 'union';
+      return studioT(locale, isAdditive ? 'history.feature.linearFeaturePattern' : 'history.feature.linearCutPattern');
+    }
     if (kind === 'rectangular-feature-pattern') return studioT(locale, 'history.feature.rectCutPattern');
     if (kind === 'circular-feature-pattern') return studioT(locale, 'history.feature.circularFeaturePattern');
     if (kind === 'curve-feature-pattern') return studioT(locale, 'history.feature.pathCutPattern');
@@ -245,11 +252,11 @@ export function describeHistoryAction(
   locale: StudioLocale = loadStudioLocale(),
 ): string {
   if (after.nodes.length > before.nodes.length) {
-    const batch = classifyNodeBatch(after.nodes.slice(before.nodes.length), locale);
+    const batch = classifyNodeBatch(after.nodes.slice(before.nodes.length), locale, after.nodes);
     if (batch) return batch;
   }
   if (after.nodes.length < before.nodes.length) {
-    const removed = classifyNodeBatch(before.nodes.slice(after.nodes.length), locale);
+    const removed = classifyNodeBatch(before.nodes.slice(after.nodes.length), locale, before.nodes);
     if (removed) return studioT(locale, 'history.action.deleteFeature', { feature: removed });
   }
   if (after.nodes.length === before.nodes.length) {
