@@ -19,6 +19,7 @@ import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import {
   applyParallelFaceDriveOffset,
   buildMeasureOverlay,
+  buildSingleEntityMeasureOverlay,
   resolveParallelFaceDrivePlan,
   resolvePrimaryMeasuredDistance,
   type MeasureOverlay,
@@ -32,6 +33,7 @@ import {
 import {
   addPinnedMeasureDimension,
   clearPinnedMeasureDimensions,
+  pinnedMeasurePairKey,
   refreshPinnedMeasureDimensions,
   removePinnedMeasureDimension,
   setPinnedMeasureExpression,
@@ -189,6 +191,20 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
             : undefined,
         );
         const committed = onApplyDrivingDistance(nextDoc, targetMm, bodyDriveTarget.targetBodyLabel);
+        if (committed && measure && measure.length === 2 && measure[0] && measure[1] && live.result) {
+          setPinnedDims(prev =>
+            addPinnedMeasureDimension(prev, {
+              targets: [measure[0], measure[1]],
+              measured: live.result!,
+              approximate: live.approximateDistance,
+              driveTargetBodyRef: bodyDriveTarget.targetBodyRef,
+              driveTargetBodyLabel: bodyDriveTarget.targetBodyLabel,
+              canDriveDistance: Boolean(bodyDriveTarget.targetBodyRef && !bodyDriveTarget.sameBody),
+              fallbackNormal: bodyDriveTarget.fallbackNormal,
+              expression: parsed.expression ?? '',
+            }),
+          );
+        }
         return committed ? { ok: true } : { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
       }
     : undefined;
@@ -197,7 +213,22 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
     () => refreshPinnedMeasureDimensions(pinnedDims, displayedBodies, doc, live.placedSources, dragTransforms),
     [pinnedDims, displayedBodies, doc, live.placedSources, dragTransforms],
   );
-  const canPinActiveMeasure = Boolean(
+  const activeSingleOverlay = hasActiveMeasurement && measure && measure.length === 1 && measure[0] && live.items?.[0]
+    ? buildSingleEntityMeasureOverlay(live.items[0])
+    : null;
+  const activeMeasureKey = hasActiveMeasurement && measure
+    ? (measure.length === 2 && measure[0] && measure[1]
+        ? pinnedMeasurePairKey([measure[0], measure[1]])
+        : measure.length === 1 && measure[0]
+          ? pinnedMeasurePairKey([measure[0]])
+          : null)
+    : null;
+  const activePinnedMatch = activeMeasureKey
+    ? livePinnedDimensions.find(item => pinnedMeasurePairKey(item.targets) === activeMeasureKey)
+    : undefined;
+  const activeMeasurePinId = activePinnedMatch?.id ?? null;
+  const isActiveMeasurePinned = Boolean(activePinnedMatch);
+  const canPinTwoTarget = Boolean(
     hasActiveMeasurement
       && measure
       && measure.length === 2
@@ -206,19 +237,37 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
       && live.result
       && live.result.distance > 1e-6,
   );
-  const pinActiveMeasureDimension = canPinActiveMeasure && measure && live.result
+  const canPinSingleEntity = Boolean(
+    hasActiveMeasurement
+      && measure
+      && measure.length === 1
+      && measure[0]
+      && activeSingleOverlay,
+  );
+  const canPinActiveMeasure = !isActiveMeasurePinned && (canPinTwoTarget || canPinSingleEntity);
+  const pinActiveMeasureDimension = canPinActiveMeasure && measure
     ? () => {
-        setPinnedDims(prev =>
-          addPinnedMeasureDimension(prev, {
-            targets: [measure[0], measure[1]],
-            measured: live.result!,
-            approximate: live.approximateDistance,
-            driveTargetBodyRef: bodyDriveTarget.targetBodyRef,
-            driveTargetBodyLabel: bodyDriveTarget.targetBodyLabel,
-            canDriveDistance: Boolean(onApplyDrivingDistance && bodyDriveTarget.targetBodyRef && !bodyDriveTarget.sameBody),
-            fallbackNormal: bodyDriveTarget.fallbackNormal,
-          }),
-        );
+        if (canPinTwoTarget && live.result && measure[0] && measure[1]) {
+          setPinnedDims(prev =>
+            addPinnedMeasureDimension(prev, {
+              targets: [measure[0], measure[1]],
+              measured: live.result!,
+              approximate: live.approximateDistance,
+              driveTargetBodyRef: bodyDriveTarget.targetBodyRef,
+              driveTargetBodyLabel: bodyDriveTarget.targetBodyLabel,
+              canDriveDistance: Boolean(onApplyDrivingDistance && bodyDriveTarget.targetBodyRef && !bodyDriveTarget.sameBody),
+              fallbackNormal: bodyDriveTarget.fallbackNormal,
+            }),
+          );
+        } else if (canPinSingleEntity && activeSingleOverlay && measure[0]) {
+          setPinnedDims(prev =>
+            addPinnedMeasureDimension(prev, {
+              kind: activeSingleOverlay.kind,
+              targets: [measure[0]],
+              overlay: activeSingleOverlay,
+            }),
+          );
+        }
       }
     : undefined;
   const removePinnedMeasureById = (id: string) => {
@@ -230,7 +279,7 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
   const inspectPinnedMeasureById = (id: string) => {
     const entry = livePinnedDimensions.find(item => item.id === id) ?? pinnedDims.find(item => item.id === id);
     if (!entry) return;
-    setMeasure([entry.targets[0], entry.targets[1]]);
+    setMeasure([...entry.targets]);
   };
   const clearAllPinnedMeasures = () => {
     setPinnedDims(clearPinnedMeasureDimensions());
@@ -238,7 +287,7 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
   const drivePinnedMeasureDistance = onApplyDrivingDistance
     ? (id: string, targetInput: number | string): { ok: true } | { error: string } => {
         const entry = livePinnedDimensions.find(item => item.id === id);
-        if (!entry || !entry.driveTargetBodyRef) {
+        if (!entry || !entry.driveTargetBodyRef || !entry.measured || entry.targets.length !== 2) {
           return { error: studioT(loadStudioLocale(), 'measure.driveErrorFailed') };
         }
         const parsed = typeof targetInput === 'number'
@@ -310,6 +359,17 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
         if (!applied.ok) return { error: applied.error };
         if (applied.unchanged) return { ok: true };
         const committed = onDriveParallelFace(applied.doc, parsed.valueMm);
+        if (committed && measure && measure.length === 2 && measure[0] && measure[1] && live.result) {
+          setPinnedDims(prev =>
+            addPinnedMeasureDimension(prev, {
+              targets: [measure[0], measure[1]],
+              measured: live.result!,
+              approximate: live.approximateDistance,
+              canDriveDistance: false,
+              expression: parsed.expression ?? '',
+            }),
+          );
+        }
         return committed ? { ok: true } : { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
       }
     : undefined;
@@ -345,6 +405,8 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
     driveParallelFaceDistance,
     driveMeasureDistance,
     pinnedMeasureDimensions: livePinnedDimensions,
+    activeMeasurePinId,
+    isActiveMeasurePinned,
     canPinActiveMeasure,
     pinActiveMeasureDimension,
     removePinnedMeasureById,

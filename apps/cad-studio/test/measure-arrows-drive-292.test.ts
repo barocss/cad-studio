@@ -98,7 +98,7 @@ test('buildMeasureOverlay produces 90° angle arc overlay for touching perpendic
     canDriveParallel: true,
   });
   assert.ok(overlay && overlay.kind === 'angle');
-  assert.equal(overlay.label, '90°');
+  assert.equal(overlay.label, '∠ 90°');
   assert.ok(Math.abs(dot(overlay.dirA, overlay.dirB)) < 1e-3);
 
   const ag = projectMeasureAngleGeometry([400, 400], [500, 400], [400, 300], 1440, 900);

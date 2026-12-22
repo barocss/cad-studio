@@ -327,45 +327,45 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
             {onPin && <Button size="sm" variant="ghost" data-measure-focus onClick={onPin}>{t('measure.pinMeasurement')}</Button>}
           </div>
         )}
-        {onPromoteVariable && hero && Number.isFinite(heroScalar) && (
-          <div className="flex flex-col gap-1 py-1" data-measure-promote-card="true">
-            <div className="flex items-center gap-1">
-              <Input
-                className="min-w-0 flex-1 h-7 text-xs mono"
-                data-measure-promote-input="true"
-                aria-label={t('measure.promoteNameAria')}
-                placeholder={t('measure.promoteNamePlaceholder')}
-                value={promoteName}
-                onChange={e => { setPromoteError(null); setPromoteName(e.target.value); }}
-                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitPromote(); } e.stopPropagation(); }}
-              />
-              <Button size="sm" variant="secondary" type="button" data-measure-promote-btn="true" onClick={submitPromote}>
-                {t('measure.promoteToParam')}
-              </Button>
-            </div>
-            {promoteError && <div className="warn small" role="status" data-measure-promote-error="true">{promoteError}</div>}
-          </div>
-        )}
-        {canSaveDriven && onSaveDriven && (
-          <div className="flex flex-col gap-1 py-1">
-            <div className="flex items-center gap-1">
-              <Input
-                className="min-w-0 flex-1 h-7 text-xs mono"
-                aria-label={t('measure.drivenNameAria')}
-                placeholder={t('measure.drivenNamePlaceholder')}
-                value={drivenName}
-                onChange={e => { setDrivenError(null); setDrivenName(e.target.value); }}
-                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitDriven(); } e.stopPropagation(); }}
-              />
-              <Button size="sm" variant="secondary" type="button" onClick={submitDriven}>{t('measure.saveDriven')}</Button>
-            </div>
-            {drivenError && <div className="warn small" role="status">{drivenError}</div>}
-          </div>
-        )}
         <details className="measure-details" data-measure-details="true">
           <summary className="measure-details-summary">{t('measure.detailsToggle')}</summary>
           <div className="measure-details-body">
             <div className="muted small">{t('measure.focusHint')}</div>
+            {onPromoteVariable && hero && Number.isFinite(heroScalar) && (
+              <div className="flex flex-col gap-1 py-1" data-measure-promote-card="true">
+                <div className="flex items-center gap-1">
+                  <Input
+                    className="min-w-0 flex-1 h-7 text-xs mono"
+                    data-measure-promote-input="true"
+                    aria-label={t('measure.promoteNameAria')}
+                    placeholder={t('measure.promoteNamePlaceholder')}
+                    value={promoteName}
+                    onChange={e => { setPromoteError(null); setPromoteName(e.target.value); }}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitPromote(); } e.stopPropagation(); }}
+                  />
+                  <Button size="sm" variant="secondary" type="button" data-measure-promote-btn="true" onClick={submitPromote}>
+                    {t('measure.promoteToParam')}
+                  </Button>
+                </div>
+                {promoteError && <div className="warn small" role="status" data-measure-promote-error="true">{promoteError}</div>}
+              </div>
+            )}
+            {canSaveDriven && onSaveDriven && (
+              <div className="flex flex-col gap-1 py-1">
+                <div className="flex items-center gap-1">
+                  <Input
+                    className="min-w-0 flex-1 h-7 text-xs mono"
+                    aria-label={t('measure.drivenNameAria')}
+                    placeholder={t('measure.drivenNamePlaceholder')}
+                    value={drivenName}
+                    onChange={e => { setDrivenError(null); setDrivenName(e.target.value); }}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitDriven(); } e.stopPropagation(); }}
+                  />
+                  <Button size="sm" variant="secondary" type="button" onClick={submitDriven}>{t('measure.saveDriven')}</Button>
+                </div>
+                {drivenError && <div className="warn small" role="status">{drivenError}</div>}
+              </div>
+            )}
             {onMeshCircle && <Button onClick={onMeshCircle}>{t('measure.referenceCircleMesh')}</Button>}
             <div className={FIELD}><span>{t('measure.secondaryUnits')}</span>
               <Select value={secondary.unit} onValueChange={v => secondary.set(v === 'inch' ? 'inch' : 'none')}>
@@ -488,6 +488,38 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
               </Button>
             </div>
           </label>
+          {dim3dKind === 'parallel-face-distance' && parameters && Object.keys(parameters).length > 0 && (() => {
+            const paramEntries = Object.entries(parameters).filter(([, v]) => typeof v === 'number' && Number.isFinite(v));
+            if (paramEntries.length === 0) return null;
+            const canClickChip = Boolean(onApplyDrivingDistance && !isSameBodyTargets && measured && targets.length === 2);
+            return (
+              <div className="flex flex-wrap items-center gap-1 pt-0.5" data-measure-param-chips="true" aria-label={t('measure.paramChipsLabel')}>
+                {paramEntries.map(([name, val]) => (
+                  <Button
+                    key={name}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-measure-param-chip={name}
+                    disabled={!canClickChip}
+                    className="h-6 px-2 font-mono text-[11px]"
+                    onClick={() => {
+                      const expr = `=${name}`;
+                      setDim3dValueText(expr);
+                      setDim3dApplyError(null);
+                      if (!onApplyDrivingDistance || !canClickChip) return;
+                      const res = onApplyDrivingDistance(expr);
+                      if (!('ok' in res) || !res.ok) {
+                        setDim3dApplyError('error' in res ? res.error : '');
+                      }
+                    }}
+                  >
+                    {`=${name} · ${measureQuantityText(val, 2)} mm`}
+                  </Button>
+                ))}
+              </div>
+            );
+          })()}
           <div
             role="status"
             data-dim3d-validation={dim3dValidation.ok && !isSameBodyTargets ? 'ok' : 'invalid'}

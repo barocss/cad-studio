@@ -56,6 +56,7 @@ export interface MeasureDistanceOverlay {
   readonly b: Vec3;
   readonly valueMm: number;
   readonly label: string;
+  readonly secondaryAngle?: MeasureAngleOverlay;
   readonly drivable?: {
     readonly currentMm: number;
     readonly mode: 'body-translate' | 'parallel-face';
@@ -81,10 +82,20 @@ export interface MeasureDiameterOverlay {
   readonly label: string;
 }
 
+export interface MeasureEdgeLengthOverlay {
+  readonly kind: 'edge-length';
+  readonly a: Vec3;
+  readonly b: Vec3;
+  readonly offsetDir: Vec3;
+  readonly lengthMm: number;
+  readonly label: string;
+}
+
 export type MeasureOverlay =
   | MeasureDistanceOverlay
   | MeasureAngleOverlay
-  | MeasureDiameterOverlay;
+  | MeasureDiameterOverlay
+  | MeasureEdgeLengthOverlay;
 
 export interface ParallelFaceDriveTarget {
   readonly body: number;
@@ -258,23 +269,113 @@ function buildDiameterOverlay(item: MeasureOverlayItem): MeasureDiameterOverlay 
 
   if (item.pick.edge !== undefined) {
     const edge = item.mesh.edges[item.pick.edge];
-    const circle = edge?.nativeCircle;
-    if (!circle || !(circle.radius > 1e-6)) return null;
-    const axis = safeUnit(circle.normal) ?? [0, 0, 1];
-    const radial = safeUnit(sub(edge.a, circle.centre)) ?? anyPerpendicularUnit(axis);
-    const r = circle.radius;
-    const diameterMm = r * 2;
-    return Object.freeze({
-      kind: 'diameter' as const,
-      a: addVec(circle.centre, scaleVec(radial, -r)),
-      b: addVec(circle.centre, scaleVec(radial, r)),
-      center: circle.centre,
-      diameterMm,
-      label: `Ø ${measureQuantityText(diameterMm, 2)} mm`,
-    });
+    if (!edge) return null;
+    const circle = edge.nativeCircle;
+    if (circle && circle.radius > 1e-6) {
+      const axis = safeUnit(circle.normal) ?? [0, 0, 1];
+      const radial = safeUnit(sub(edge.a, circle.centre)) ?? anyPerpendicularUnit(axis);
+      const r = circle.radius;
+      const diameterMm = r * 2;
+      return Object.freeze({
+        kind: 'diameter' as const,
+        a: addVec(circle.centre, scaleVec(radial, -r)),
+        b: addVec(circle.centre, scaleVec(radial, r)),
+        center: circle.centre,
+        diameterMm,
+        label: `Ø ${measureQuantityText(diameterMm, 2)} mm`,
+      });
+    }
+    // Fallback: curved cylinder rim edge without `nativeCircle` — inspect adjacent cylindrical faces.
+    if (!edge.straight && Array.isArray(edge.faces)) {
+      for (const fi of edge.faces) {
+        const face = item.mesh.faces[fi];
+        if (!face) continue;
+        if (face.exact?.kind === 'cylinder' && face.exact.r > 1e-6) {
+          const axis = safeUnit(face.exact.a);
+          if (!axis) continue;
+          const t = dot(sub(edge.a, face.exact.c), axis);
+          const center = addVec(face.exact.c, scaleVec(axis, t));
+          const radial = safeUnit(sub(edge.a, center)) ?? anyPerpendicularUnit(axis);
+          const r = face.exact.r;
+          const diameterMm = face.nativeBoreDiameter ?? r * 2;
+          return Object.freeze({
+            kind: 'diameter' as const,
+            a: addVec(center, scaleVec(radial, -r)),
+            b: addVec(center, scaleVec(radial, r)),
+            center,
+            diameterMm,
+            label: `Ø ${measureQuantityText(diameterMm, 2)} mm`,
+          });
+        }
+        if (face.radius !== undefined && face.radius > 1e-6) {
+          const r = face.radius;
+          const axisInfo = roundFaceAxis(item.mesh, fi);
+          const axis = axisInfo ? safeUnit(axisInfo.dir) : null;
+          let center: Vec3;
+          let radial: Vec3;
+          if (axisInfo && axis) {
+            const t = dot(sub(edge.a, axisInfo.point), axis);
+            center = addVec(axisInfo.point, scaleVec(axis, t));
+            radial = safeUnit(sub(edge.a, center)) ?? anyPerpendicularUnit(axis);
+          } else {
+            const n = safeUnit(face.normal) ?? [1, 0, 0];
+            center = face.centroid;
+            radial = anyPerpendicularUnit(n);
+          }
+          const diameterMm = face.nativeBoreDiameter ?? r * 2;
+          return Object.freeze({
+            kind: 'diameter' as const,
+            a: addVec(center, scaleVec(radial, -r)),
+            b: addVec(center, scaleVec(radial, r)),
+            center,
+            diameterMm,
+            label: `Ø ${measureQuantityText(diameterMm, 2)} mm`,
+          });
+        }
+      }
+    }
+    return null;
   }
 
   return null;
+}
+
+function buildEdgeLengthOverlay(item: MeasureOverlayItem): MeasureEdgeLengthOverlay | null {
+  if (item.pick.edge === undefined) return null;
+  const edge = item.mesh.edges[item.pick.edge];
+  if (!edge) return null;
+  const delta = sub(edge.b, edge.a);
+  const lengthMm = len(delta);
+  if (!(lengthMm > 1e-6)) return null;
+  const edgeDir = safeUnit(delta);
+  if (!edgeDir) return null;
+
+  let sumN: Vec3 = [0, 0, 0];
+  if (Array.isArray(edge.faces)) {
+    for (const fi of edge.faces) {
+      const face = item.mesh.faces[fi];
+      const fn = face ? faceOutwardNormal(face) : null;
+      if (fn) sumN = addVec(sumN, fn);
+    }
+  }
+  const perp = sub(sumN, scaleVec(edgeDir, dot(sumN, edgeDir)));
+  const offsetDir = safeUnit(perp) ?? anyPerpendicularUnit(edgeDir);
+
+  return Object.freeze({
+    kind: 'edge-length' as const,
+    a: edge.a,
+    b: edge.b,
+    offsetDir,
+    lengthMm,
+    label: `L ${measureQuantityText(lengthMm, 2)} mm`,
+  });
+}
+
+/** Single-source-of-truth builder for single-entity 3D dimension overlays (`Ø` diameter or `L` edge length). */
+export function buildSingleEntityMeasureOverlay(
+  item: MeasureOverlayItem,
+): MeasureDiameterOverlay | MeasureEdgeLengthOverlay | null {
+  return buildDiameterOverlay(item) ?? buildEdgeLengthOverlay(item);
 }
 
 function buildAngleOverlay(
@@ -316,7 +417,7 @@ function buildAngleOverlay(
             dirB,
             armLen,
             angleDeg: measured.angle,
-            label: `${measureQuantityText(measured.angle, 2)}°`,
+            label: `∠ ${measureQuantityText(measured.angle, 2)}°`,
           });
         }
       }
@@ -342,7 +443,7 @@ function buildAngleOverlay(
           dirB,
           armLen,
           angleDeg: measured.angle,
-          label: `${measureQuantityText(measured.angle, 2)}°`,
+          label: `∠ ${measureQuantityText(measured.angle, 2)}°`,
         });
       }
     }
@@ -360,14 +461,14 @@ export function buildMeasureOverlay({
   canDriveParallel = false,
   canDriveDistance = false,
 }: BuildMeasureOverlayInput): MeasureOverlay | null {
-  // Single-pick cylindrical/arc measurement -> diameter arrow (`Ø X mm`).
+  // Single-pick cylindrical/arc measurement -> diameter arrow (`Ø X mm`), or straight edge -> `L X mm`.
   if (items && items.length === 1 && items[0]) {
-    return buildDiameterOverlay(items[0]);
+    return buildSingleEntityMeasureOverlay(items[0]);
   }
 
   if (!measured) return null;
 
-  // Two touching entities with non-zero angle (`Distance ≈ 0` & `angle > 0`) -> angle arc (`90°`).
+  // Two touching entities with non-zero angle (`Distance ≈ 0` & `angle > 0`) -> angle arc (`∠ 90°`).
   if (measured.distance <= 1e-3 && measured.angle !== undefined && measured.angle > 1e-3 && items) {
     const angleOverlay = buildAngleOverlay(items, measured);
     if (angleOverlay) return angleOverlay;
@@ -382,12 +483,17 @@ export function buildMeasureOverlay({
       : drivePlan
         ? Object.freeze({ currentMm: drivePlan.currentMm, mode: 'parallel-face' as const })
         : undefined;
+    const secondaryAngle =
+      measured.angle !== undefined && measured.angle > 0.25 && items
+        ? (buildAngleOverlay(items, measured) ?? undefined)
+        : undefined;
     return Object.freeze({
       kind: 'distance' as const,
       a: measured.a,
       b: measured.b,
       valueMm,
       label: `${approximate ? '≈' : ''}${measureQuantityText(valueMm, 2)} mm`,
+      ...(secondaryAngle ? { secondaryAngle } : {}),
       drivable,
     });
   }
@@ -538,6 +644,100 @@ export function projectMeasureDistanceGeometry(
   const pillY = clampCoord(my + py * pillOffset, 24, Math.max(24, viewportH - 24));
 
   return { ax, ay, bx, by, lengthPx, pillX, pillY, tickA, tickB, arrowA, arrowB };
+}
+
+export interface ProjectedEdgeLengthGeometry {
+  readonly edgeA: readonly [number, number];
+  readonly edgeB: readonly [number, number];
+  readonly dimA: readonly [number, number];
+  readonly dimB: readonly [number, number];
+  readonly extA: readonly [number, number, number, number];
+  readonly extB: readonly [number, number, number, number];
+  readonly arrowA: string;
+  readonly arrowB: string;
+  readonly pillX: number;
+  readonly pillY: number;
+  readonly lengthPx: number;
+}
+
+/** Pure 2D screen-space geometry for single-edge extension-line dimension callout (`L XX mm`). */
+export function projectMeasureEdgeLengthGeometry(
+  edgeA2: readonly [number, number],
+  edgeB2: readonly [number, number],
+  offsetHint2: readonly [number, number] | null,
+  viewportW: number,
+  viewportH: number,
+): ProjectedEdgeLengthGeometry | null {
+  const [ax, ay] = edgeA2;
+  const [bx, by] = edgeB2;
+  if (![ax, ay, bx, by].every(Number.isFinite)) return null;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lengthPx = Math.hypot(dx, dy);
+  const ux = lengthPx > 1e-3 ? dx / lengthPx : 1;
+  const uy = lengthPx > 1e-3 ? dy / lengthPx : 0;
+
+  let px = -uy;
+  let py = ux;
+  const midX = (ax + bx) * 0.5;
+  const midY = (ay + by) * 0.5;
+  if (offsetHint2 && Number.isFinite(offsetHint2[0]) && Number.isFinite(offsetHint2[1])) {
+    const hx = offsetHint2[0] - midX;
+    const hy = offsetHint2[1] - midY;
+    const proj = hx * px + hy * py;
+    if (Math.abs(proj) > 1e-3) {
+      if (proj < 0) {
+        px = -px;
+        py = -py;
+      }
+    } else if (py > 0) {
+      px = -px;
+      py = -py;
+    }
+  } else if (py > 0) {
+    px = -px;
+    py = -py;
+  }
+
+  const offsetPx = 26;
+  const dimA: readonly [number, number] = [ax + px * offsetPx, ay + py * offsetPx];
+  const dimB: readonly [number, number] = [bx + px * offsetPx, by + py * offsetPx];
+  const extA: readonly [number, number, number, number] = [
+    ax + px * 4,
+    ay + py * 4,
+    dimA[0] + px * 6,
+    dimA[1] + py * 6,
+  ];
+  const extB: readonly [number, number, number, number] = [
+    bx + px * 4,
+    by + py * 4,
+    dimB[0] + px * 6,
+    dimB[1] + py * 6,
+  ];
+
+  const arrowDirA = lengthPx >= 24 ? [ux, uy] : [-ux, -uy];
+  const arrowDirB = lengthPx >= 24 ? [-ux, -uy] : [ux, uy];
+  const arrowA = trianglePoints(dimA[0], dimA[1], arrowDirA[0], arrowDirA[1]);
+  const arrowB = trianglePoints(dimB[0], dimB[1], arrowDirB[0], arrowDirB[1]);
+
+  const dimMidX = (dimA[0] + dimB[0]) * 0.5;
+  const dimMidY = (dimA[1] + dimB[1]) * 0.5;
+  const pillX = clampCoord(dimMidX + px * 16, 56, Math.max(56, viewportW - 56));
+  const pillY = clampCoord(dimMidY + py * 16, 24, Math.max(24, viewportH - 24));
+
+  return {
+    edgeA: [ax, ay],
+    edgeB: [bx, by],
+    dimA,
+    dimB,
+    extA,
+    extB,
+    arrowA,
+    arrowB,
+    pillX,
+    pillY,
+    lengthPx,
+  };
 }
 
 export interface ProjectedAngleGeometry {

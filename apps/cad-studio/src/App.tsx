@@ -1201,6 +1201,7 @@ function StudioShell() {
       measureOverlay={measurementReadouts.measureOverlay}
       onDriveMeasureDistance={measurementReadouts.driveMeasureDistance}
       pinnedMeasureDimensions={measurementReadouts.pinnedMeasureDimensions}
+      activeMeasurePinId={measurementReadouts.activeMeasurePinId}
       canPinActiveMeasure={measurementReadouts.canPinActiveMeasure}
       onPinActiveMeasure={measurementReadouts.pinActiveMeasureDimension}
       onRemovePinnedMeasure={measurementReadouts.removePinnedMeasureById}

@@ -71,6 +71,7 @@ import type { PinnedMeasureDimension } from '../app/pinnedMeasureDimensions';
 import {
   projectMeasureAngleGeometry,
   projectMeasureDistanceGeometry,
+  projectMeasureEdgeLengthGeometry,
   type MeasureOverlay,
 } from './measureOverlayModel';
 import { handleLayout, type FeatureHandle } from './gizmo';
@@ -261,6 +262,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   onDriveMeasureDistance?(targetInput: number | string): { ok: true } | { error: string };
   /** Multi-pinned 3D canvas dimensions kept visible simultaneously across picks. */
   pinnedMeasureDimensions?: readonly PinnedMeasureDimension[];
+  /** ID of the pinned 3D dimension currently being inspected by the active Measure tool (to avoid duplicate overlapping pills). */
+  activeMeasurePinId?: string | null;
   /** True when the active 3D measurement can be pinned onto the canvas. */
   canPinActiveMeasure?: boolean;
   /** Pin the active 3D measurement onto the canvas. */
@@ -2054,7 +2057,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           const isDrivable = activeMeasureOverlay.kind === 'distance'
             && Boolean(activeMeasureOverlay.drivable)
             && Boolean(props.onDriveMeasureDistance);
-          const canPinActive = activeMeasureOverlay.kind === 'distance'
+          const canPinActive = (activeMeasureOverlay.kind === 'distance' || activeMeasureOverlay.kind === 'diameter')
             && Boolean(props.canPinActiveMeasure)
             && Boolean(props.onPinActiveMeasure);
           const useHtmlPill = isDrivable || canPinActive;
@@ -2077,10 +2080,11 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
               <circle cx={geom.ax} cy={geom.ay} r={3} className="measure-point" />
               <circle cx={geom.bx} cy={geom.by} r={3} className="measure-point" />
               {center2 && center2.every(Number.isFinite) && (
-                <>
-                  <line x1={center2[0] - 4} y1={center2[1]} x2={center2[0] + 4} y2={center2[1]} className="measure-witness" />
-                  <line x1={center2[0]} y1={center2[1] - 4} x2={center2[0]} y2={center2[1] + 4} className="measure-witness" />
-                </>
+                <g data-measure-diameter-center="true">
+                  <line x1={center2[0] - 7} y1={center2[1]} x2={center2[0] + 7} y2={center2[1]} className="measure-witness" />
+                  <line x1={center2[0]} y1={center2[1] - 7} x2={center2[0]} y2={center2[1] + 7} className="measure-witness" />
+                  <circle cx={center2[0]} cy={center2[1]} r={2.5} className="measure-point" />
+                </g>
               )}
               {!useHtmlPill && (
                 <g data-measure-pill="true">
@@ -2099,8 +2103,58 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
               )}
             </g>,
           );
-          if (useHtmlPill && activeMeasureOverlay.kind === 'distance') {
-            const drivableInfo = activeMeasureOverlay.drivable;
+          if (activeMeasureOverlay.kind === 'distance' && activeMeasureOverlay.secondaryAngle) {
+            const sec = activeMeasureOverlay.secondaryAngle;
+            const sv3 = sec.vertex;
+            const sarm = sec.armLen;
+            const sEndA3: Vec3 = [
+              sv3[0] + sec.dirA[0] * sarm,
+              sv3[1] + sec.dirA[1] * sarm,
+              sv3[2] + sec.dirA[2] * sarm,
+            ];
+            const sEndB3: Vec3 = [
+              sv3[0] + sec.dirB[0] * sarm,
+              sv3[1] + sec.dirB[1] * sarm,
+              sv3[2] + sec.dirB[2] * sarm,
+            ];
+            const sv2 = cam.project(sv3, w, h);
+            const sa2 = cam.project(sEndA3, w, h);
+            const sb2 = cam.project(sEndB3, w, h);
+            const sag = projectMeasureAngleGeometry([sv2[0], sv2[1]], [sa2[0], sa2[1]], [sb2[0], sb2[1]], w, h);
+            if (sag) {
+              const secPillW = Math.max(52, sec.label.length * 8 + 18);
+              items.push(
+                <g
+                  key="measure-secondary-angle"
+                  className="measure"
+                  data-measure-secondary-angle="true"
+                  data-measure-label={sec.label}
+                >
+                  <line x1={sag.vx} y1={sag.vy} x2={sag.rayAEnd[0]} y2={sag.rayAEnd[1]} className="measure-witness" />
+                  <line x1={sag.vx} y1={sag.vy} x2={sag.rayBEnd[0]} y2={sag.rayBEnd[1]} className="measure-witness" />
+                  <path d={sag.arcPath} className="measure-arc" fill="none" />
+                  <polygon points={sag.arrowA} className="measure-arrow" />
+                  <polygon points={sag.arrowB} className="measure-arrow" />
+                  <circle cx={sag.vx} cy={sag.vy} r={2.5} className="measure-point" />
+                  <g data-measure-pill="true">
+                    <rect
+                      x={sag.pillX - secPillW / 2}
+                      y={sag.pillY - 12}
+                      width={secPillW}
+                      height={24}
+                      rx={6}
+                      className="measure-pill-bg"
+                    />
+                    <text x={sag.pillX} y={sag.pillY + 4} textAnchor="middle" className="measure-pill-text">
+                      {sec.label}
+                    </text>
+                  </g>
+                </g>,
+              );
+            }
+          }
+          if (useHtmlPill) {
+            const drivableInfo = activeMeasureOverlay.kind === 'distance' ? activeMeasureOverlay.drivable : undefined;
             const driveHandler = props.onDriveMeasureDistance;
             const allowZero = drivableInfo?.mode === 'body-translate';
             const editing = isDrivable && measureDriveEdit && measureDriveEdit.key === measureOverlayKey ? measureDriveEdit : null;
@@ -2227,6 +2281,96 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
             );
           }
         }
+      } else if (activeMeasureOverlay.kind === 'edge-length') {
+        const a2 = cam.project(activeMeasureOverlay.a, w, h);
+        const b2 = cam.project(activeMeasureOverlay.b, w, h);
+        const mid3: Vec3 = [
+          (activeMeasureOverlay.a[0] + activeMeasureOverlay.b[0]) * 0.5,
+          (activeMeasureOverlay.a[1] + activeMeasureOverlay.b[1]) * 0.5,
+          (activeMeasureOverlay.a[2] + activeMeasureOverlay.b[2]) * 0.5,
+        ];
+        const hintStep = Math.max(1, activeMeasureOverlay.lengthMm * 0.25);
+        const hint3: Vec3 = [
+          mid3[0] + activeMeasureOverlay.offsetDir[0] * hintStep,
+          mid3[1] + activeMeasureOverlay.offsetDir[1] * hintStep,
+          mid3[2] + activeMeasureOverlay.offsetDir[2] * hintStep,
+        ];
+        const hint2 = cam.project(hint3, w, h);
+        const elGeom = projectMeasureEdgeLengthGeometry(
+          [a2[0], a2[1]],
+          [b2[0], b2[1]],
+          [hint2[0], hint2[1]],
+          w,
+          h,
+        );
+        if (elGeom) {
+          const canPinActive = Boolean(props.canPinActiveMeasure) && Boolean(props.onPinActiveMeasure);
+          const pillW = Math.max(66, activeMeasureOverlay.label.length * 7.6 + 18);
+          items.push(
+            <g
+              key="measure"
+              className="measure"
+              data-measure-overlay-kind="edge-length"
+              data-measure-label={activeMeasureOverlay.label}
+            >
+              <line x1={elGeom.extA[0]} y1={elGeom.extA[1]} x2={elGeom.extA[2]} y2={elGeom.extA[3]} className="measure-witness" data-measure-extension-line="true" />
+              <line x1={elGeom.extB[0]} y1={elGeom.extB[1]} x2={elGeom.extB[2]} y2={elGeom.extB[3]} className="measure-witness" data-measure-extension-line="true" />
+              <line x1={elGeom.dimA[0]} y1={elGeom.dimA[1]} x2={elGeom.dimB[0]} y2={elGeom.dimB[1]} className="measure-line" />
+              <polygon points={elGeom.arrowA} className="measure-arrow" />
+              <polygon points={elGeom.arrowB} className="measure-arrow" />
+              <circle cx={elGeom.edgeA[0]} cy={elGeom.edgeA[1]} r={3} className="measure-point" />
+              <circle cx={elGeom.edgeB[0]} cy={elGeom.edgeB[1]} r={3} className="measure-point" />
+              {!canPinActive && (
+                <g data-measure-pill="true">
+                  <rect
+                    x={elGeom.pillX - pillW / 2}
+                    y={elGeom.pillY - 12}
+                    width={pillW}
+                    height={24}
+                    rx={6}
+                    className="measure-pill-bg"
+                  />
+                  <text x={elGeom.pillX} y={elGeom.pillY + 4} textAnchor="middle" className="measure-pill-text">
+                    {activeMeasureOverlay.label}
+                  </text>
+                </g>
+              )}
+            </g>,
+          );
+          if (canPinActive && props.onPinActiveMeasure) {
+            measureDriveControl = (
+              <div
+                className="measure-badge-group"
+                style={{ left: elGeom.pillX, top: elGeom.pillY }}
+                onPointerDown={e => e.stopPropagation()}
+                onMouseDown={e => e.stopPropagation()}
+                onWheel={e => e.stopPropagation()}
+                onClick={e => e.stopPropagation()}
+              >
+                <span className="measure-static-pill" data-measure-pill="true">
+                  {activeMeasureOverlay.label}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="measure-pin-btn"
+                  data-measure-pin-btn="true"
+                  title={studioT('measure.pinCanvasDimAria')}
+                  aria-label={studioT('measure.pinCanvasDimAria')}
+                  onClick={e => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    props.onPinActiveMeasure?.();
+                  }}
+                >
+                  <Pin className="size-3.5" aria-hidden="true" />
+                  <span>{studioT('measure.pinCanvasDim')}</span>
+                </Button>
+              </div>
+            );
+          }
+        }
       } else if (activeMeasureOverlay.kind === 'angle') {
         const v3 = activeMeasureOverlay.vertex;
         const arm = activeMeasureOverlay.armLen;
@@ -2278,28 +2422,98 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       }
     }
     if (!sk && props.pinnedMeasureDimensions?.length) {
+      const samePt3 = (p: Vec3, q: Vec3) =>
+        Math.abs(p[0] - q[0]) < 1e-3 && Math.abs(p[1] - q[1]) < 1e-3 && Math.abs(p[2] - q[2]) < 1e-3;
+      const sameSegment3 = (a1: Vec3, b1: Vec3, a2: Vec3, b2: Vec3) =>
+        (samePt3(a1, a2) && samePt3(b1, b2)) || (samePt3(a1, b2) && samePt3(b1, a2));
       for (const pinned of props.pinnedMeasureDimensions) {
         if (pinned.hidden) continue;
+        // Avoid overlapping duplicate pills (`4040 mmmm`) while activeMeasureOverlay inspects the same target(s).
+        if (activeMeasureOverlay) {
+          if (props.activeMeasurePinId && pinned.id === props.activeMeasurePinId) continue;
+          if (
+            activeMeasureOverlay.kind !== 'angle'
+            && sameSegment3(pinned.points[0], pinned.points[1], activeMeasureOverlay.a, activeMeasureOverlay.b)
+          ) {
+            continue;
+          }
+        }
+        const pinnedKind = pinned.kind ?? 'distance';
         const a2 = cam.project(pinned.points[0], w, h);
         const b2 = cam.project(pinned.points[1], w, h);
-        const geom = projectMeasureDistanceGeometry([a2[0], a2[1]], [b2[0], b2[1]], w, h);
-        if (!geom) continue;
-        items.push(
-          <g
-            key={`pinned-measure-${pinned.id}`}
-            className="measure measure-pinned"
-            data-pinned-measure-id={pinned.id}
-            data-measure-label={pinned.label}
-          >
-            <line x1={geom.tickA[0]} y1={geom.tickA[1]} x2={geom.tickA[2]} y2={geom.tickA[3]} className="measure-witness" />
-            <line x1={geom.tickB[0]} y1={geom.tickB[1]} x2={geom.tickB[2]} y2={geom.tickB[3]} className="measure-witness" />
-            <line x1={geom.ax} y1={geom.ay} x2={geom.bx} y2={geom.by} className="measure-line" />
-            <polygon points={geom.arrowA} className="measure-arrow" />
-            <polygon points={geom.arrowB} className="measure-arrow" />
-            <circle cx={geom.ax} cy={geom.ay} r={3} className="measure-point" />
-            <circle cx={geom.bx} cy={geom.by} r={3} className="measure-point" />
-          </g>,
-        );
+        let pillX = 0;
+        let pillY = 0;
+        if (pinnedKind === 'edge-length') {
+          const mid3: Vec3 = [
+            (pinned.points[0][0] + pinned.points[1][0]) * 0.5,
+            (pinned.points[0][1] + pinned.points[1][1]) * 0.5,
+            (pinned.points[0][2] + pinned.points[1][2]) * 0.5,
+          ];
+          const od = pinned.offsetDir;
+          const hintStep = Math.max(1, pinned.valueMm * 0.25);
+          const hint2 = od
+            ? cam.project([mid3[0] + od[0] * hintStep, mid3[1] + od[1] * hintStep, mid3[2] + od[2] * hintStep], w, h)
+            : null;
+          const elGeom = projectMeasureEdgeLengthGeometry(
+            [a2[0], a2[1]],
+            [b2[0], b2[1]],
+            hint2 ? [hint2[0], hint2[1]] : null,
+            w,
+            h,
+          );
+          if (!elGeom) continue;
+          pillX = elGeom.pillX;
+          pillY = elGeom.pillY;
+          items.push(
+            <g
+              key={`pinned-measure-${pinned.id}`}
+              className="measure measure-pinned"
+              data-pinned-measure-id={pinned.id}
+              data-measure-overlay-kind="edge-length"
+              data-measure-label={pinned.label}
+            >
+              <line x1={elGeom.extA[0]} y1={elGeom.extA[1]} x2={elGeom.extA[2]} y2={elGeom.extA[3]} className="measure-witness" data-measure-extension-line="true" />
+              <line x1={elGeom.extB[0]} y1={elGeom.extB[1]} x2={elGeom.extB[2]} y2={elGeom.extB[3]} className="measure-witness" data-measure-extension-line="true" />
+              <line x1={elGeom.dimA[0]} y1={elGeom.dimA[1]} x2={elGeom.dimB[0]} y2={elGeom.dimB[1]} className="measure-line" />
+              <polygon points={elGeom.arrowA} className="measure-arrow" />
+              <polygon points={elGeom.arrowB} className="measure-arrow" />
+              <circle cx={elGeom.edgeA[0]} cy={elGeom.edgeA[1]} r={3} className="measure-point" />
+              <circle cx={elGeom.edgeB[0]} cy={elGeom.edgeB[1]} r={3} className="measure-point" />
+            </g>,
+          );
+        } else {
+          const geom = projectMeasureDistanceGeometry([a2[0], a2[1]], [b2[0], b2[1]], w, h);
+          if (!geom) continue;
+          pillX = geom.pillX;
+          pillY = geom.pillY;
+          const center2 = pinnedKind === 'diameter' && pinned.center
+            ? cam.project(pinned.center, w, h)
+            : null;
+          items.push(
+            <g
+              key={`pinned-measure-${pinned.id}`}
+              className="measure measure-pinned"
+              data-pinned-measure-id={pinned.id}
+              data-measure-overlay-kind={pinnedKind}
+              data-measure-label={pinned.label}
+            >
+              <line x1={geom.tickA[0]} y1={geom.tickA[1]} x2={geom.tickA[2]} y2={geom.tickA[3]} className="measure-witness" />
+              <line x1={geom.tickB[0]} y1={geom.tickB[1]} x2={geom.tickB[2]} y2={geom.tickB[3]} className="measure-witness" />
+              <line x1={geom.ax} y1={geom.ay} x2={geom.bx} y2={geom.by} className="measure-line" />
+              <polygon points={geom.arrowA} className="measure-arrow" />
+              <polygon points={geom.arrowB} className="measure-arrow" />
+              <circle cx={geom.ax} cy={geom.ay} r={3} className="measure-point" />
+              <circle cx={geom.bx} cy={geom.by} r={3} className="measure-point" />
+              {center2 && center2.every(Number.isFinite) && (
+                <g data-measure-diameter-center="true">
+                  <line x1={center2[0] - 7} y1={center2[1]} x2={center2[0] + 7} y2={center2[1]} className="measure-witness" />
+                  <line x1={center2[0]} y1={center2[1] - 7} x2={center2[0]} y2={center2[1] + 7} className="measure-witness" />
+                  <circle cx={center2[0]} cy={center2[1]} r={2.5} className="measure-point" />
+                </g>
+              )}
+            </g>,
+          );
+        }
         const editKey = `pinned:${pinned.id}`;
         const editing = measureDriveEdit && measureDriveEdit.key === editKey ? measureDriveEdit : null;
         const canDrivePinned = pinned.canDriveDistance && Boolean(props.onDrivePinnedMeasure);
@@ -2330,7 +2544,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
               className="measure-drive-editor"
               data-measure-drive-editor="true"
               data-pinned-measure-id={pinned.id}
-              style={{ left: geom.pillX, top: geom.pillY }}
+              style={{ left: pillX, top: pillY }}
               onPointerDown={e => e.stopPropagation()}
               onMouseDown={e => e.stopPropagation()}
               onWheel={e => e.stopPropagation()}
@@ -2368,7 +2582,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
               key={editKey}
               className="measure-badge-group measure-pinned-group"
               data-pinned-measure-id={pinned.id}
-              style={{ left: geom.pillX, top: geom.pillY }}
+              style={{ left: pillX, top: pillY }}
               onPointerDown={e => e.stopPropagation()}
               onMouseDown={e => e.stopPropagation()}
               onWheel={e => e.stopPropagation()}
