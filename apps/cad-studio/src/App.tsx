@@ -1220,6 +1220,8 @@ function StudioShell() {
       activeMeasurePinId={measurementReadouts.activeMeasurePinId}
       canPinActiveMeasure={measurementReadouts.canPinActiveMeasure}
       onPinActiveMeasure={measurementReadouts.pinActiveMeasureDimension}
+      onPinActiveMeasureWithOffset={measurementReadouts.pinActiveMeasureWithOffset}
+      onUpdatePinnedMeasureOffset={measurementReadouts.updatePinnedMeasureOffsetById}
       onRemovePinnedMeasure={measurementReadouts.removePinnedMeasureById}
       onInspectPinnedMeasure={measurementReadouts.inspectPinnedMeasureById}
       onDrivePinnedMeasure={measurementReadouts.drivePinnedMeasureDistance}

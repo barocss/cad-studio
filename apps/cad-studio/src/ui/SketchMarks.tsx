@@ -118,7 +118,15 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
   const effectiveEditDim = editDim ? normalizePolygonDimKey(s, editDim) : editDim;
   const dimensionBoxes = [...outlineLabels];
   const resets: ReactNode[] = [];
-  const chip = (at: XY, text: string, key: string, driving: boolean, lengthLabel?: SketchLengthLabel, manual = false) => {
+  const chip = (
+    at: XY,
+    text: string,
+    key: string,
+    driving: boolean,
+    lengthLabel?: SketchLengthLabel,
+    manual = false,
+    keyDrag?: { readonly normal: XY; readonly defaultOffsetPx: number },
+  ) => {
     const boundExpr = s.expressions?.[key] ?? s.dimHints?.[key];
     const displayText = boundExpr ? `${boundExpr} = ${text}` : text;
     const w = Math.max(40, displayText.length * 7.4 + 14);
@@ -128,23 +136,37 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
     if (effectiveEditDim === key) return;
     const label = dimensionLabel(s, key);
     const layout = lengthLabelLayout;
-    const positionable = canDragLengthLabels && layout && lengthLabel;
+    const positionable = Boolean(canDragLengthLabels && layout && (lengthLabel || (keyDrag && layout.keyHandlers)));
     const editingOther = hasActiveExpressionEditor('sk-dim:' + key);
-    const events = positionable && !editingOther ? layout.handlers(
-      lengthLabel,
-      () => onDimClick?.(key, s),
-      () => {
-        if (hasActiveExpressionEditor('sk-dim:' + key)) onDimClick?.(key, s);
-        else onDimEdit?.(key);
-      },
-    ) : {
-      onPointerDown(e: PointerEvent<SVGGElement>) { e.stopPropagation(); e.preventDefault(); onDimClick?.(key, s); },
-      onDoubleClick(e: MouseEvent<SVGGElement>) {
-        e.stopPropagation();
-        if (hasActiveExpressionEditor('sk-dim:' + key)) { e.preventDefault(); return; }
-        onDimEdit?.(key);
-      },
-    };
+    const events = positionable && !editingOther
+      ? (lengthLabel
+          ? layout!.handlers(
+              lengthLabel,
+              () => onDimClick?.(key, s),
+              () => {
+                if (hasActiveExpressionEditor('sk-dim:' + key)) onDimClick?.(key, s);
+                else onDimEdit?.(key);
+              },
+            )
+          : layout!.keyHandlers!(
+              key,
+              keyDrag!.normal,
+              keyDrag!.defaultOffsetPx,
+              () => onDimClick?.(key, s),
+              () => {
+                if (hasActiveExpressionEditor('sk-dim:' + key)) onDimClick?.(key, s);
+                else onDimEdit?.(key);
+              },
+              false,
+            ))
+      : {
+          onPointerDown(e: PointerEvent<SVGGElement>) { e.stopPropagation(); e.preventDefault(); onDimClick?.(key, s); },
+          onDoubleClick(e: MouseEvent<SVGGElement>) {
+            e.stopPropagation();
+            if (hasActiveExpressionEditor('sk-dim:' + key)) { e.preventDefault(); return; }
+            onDimEdit?.(key);
+          },
+        };
     const locale = loadStudioLocale();
     const chipTip = studioT(locale, positionable ? 'sketch.dim.chipTipMove' : 'sketch.dim.chipTip', {
       label,
@@ -154,14 +176,14 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
       <title>{chipTip}</title>
       <rect {...box} rx={4} className="dim-chip" />
       <text x={at[0]} y={at[1] + 4} textAnchor="middle" className="dim-text">{displayText}</text></g>);
-    if (layout && lengthLabel && manual && effectiveEditDim !== key && at[0] >= 0 && at[0] <= view.width && at[1] >= 0 && at[1] <= view.height) {
+    if (layout && manual && (lengthLabel || layout.resetKeyOffset) && effectiveEditDim !== key && at[0] >= 0 && at[0] <= view.width && at[1] >= 0 && at[1] <= view.height) {
       const size = 22, gap = 4, right = box.x + w + gap;
       const left = right + size <= view.width ? right : box.x - size - gap;
       const name = studioT(locale, 'sketch.dim.resetPosition', { label: locale === 'en' ? label.toLowerCase() : label });
       dimensionBoxes.push({ x: left, y: box.y, width: size, height: size });
       resets.push(<button key={key} type="button" className="dim-reset-position" style={{ left, top: box.y }}
         data-dim-reset={key} data-sketch-action aria-label={name} title={name}
-        onClick={() => layout.reset(lengthLabel)}
+        onClick={() => { if (lengthLabel) layout.reset(lengthLabel); else layout.resetKeyOffset?.(key); }}
         onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>↶</button>);
     }
   };
@@ -183,8 +205,13 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
       }
     }
     const manual = label && lengthLabelLayout?.position(label);
-    const offset = manual === undefined || !label ? 26 : manual * label.pixelsPerMillimeter;
-    const axis = manual === undefined ? o : normal;
+    const keyManual = !label ? lengthLabelLayout?.keyOffset?.(key) : undefined;
+    const offset = manual !== undefined && label
+      ? manual * label.pixelsPerMillimeter
+      : keyManual !== undefined
+        ? keyManual
+        : 26;
+    const axis = manual !== undefined && label ? normal : o;
     const extension = offset < 0 ? add([0, 0], axis, -1) : axis;
     const startGap = Math.min(Math.abs(offset), 4);
     const a2 = add(ends[0], axis, offset), b2 = add(ends[1], axis, offset);
@@ -192,7 +219,15 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
       <line key={'dx2' + key} data-dim-extension={label && key} x1={b[0] + extension[0] * startGap} y1={b[1] + extension[1] * startGap} x2={b2[0] + extension[0] * 5} y2={b2[1] + extension[1] * 5} className="dim-ext" />,
       <line key={'dl' + key} data-dim-line={label && key} x1={a2[0]} y1={a2[1]} x2={b2[0]} y2={b2[1]} className="dim-line" />);
     arrow(a2, [-u[0], -u[1]], 'da1' + key); arrow(b2, u, 'da2' + key);
-    chip([(a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2], fmt(value), key, true, label, manual !== undefined);
+    chip(
+      [(a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2],
+      fmt(value),
+      key,
+      true,
+      label,
+      manual !== undefined || keyManual !== undefined,
+      label ? undefined : { normal: o, defaultOffsetPx: 26 },
+    );
   };
 
   // Driving dimensions.
@@ -204,13 +239,14 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
     if (key.startsWith('len')) linear(pts[i], pts[(i + 1) % n], v, key, undefined, i);
     else {
       const arc = arcOf(s.points[i] as P2, s.points[(i + 1) % n] as P2, s.bulges![i]);
-      const leader = computeArcRadialLeader(P(arc.center), mid(i), 30);
+      const radManual = lengthLabelLayout?.keyOffset?.(key);
+      const leader = computeArcRadialLeader(P(arc.center), mid(i), radManual ?? 30);
       svg.push(
         <circle key={'rc' + key} cx={leader.center[0]} cy={leader.center[1]} r={2.2} className="dim-arrow" />,
         <line key={'rl' + key} data-dim-arc-leader={key} x1={leader.center[0]} y1={leader.center[1]} x2={leader.leaderEnd[0]} y2={leader.leaderEnd[1]} className="dim-line" />,
         <path key={'ra' + key} data-dim-arc-arrow={key} d={leader.arrowPath} className="dim-arrow" />,
       );
-      chip([leader.pillAt[0], leader.pillAt[1]], 'R' + fmt(v), key, true);
+      chip([leader.pillAt[0], leader.pillAt[1]], 'R' + fmt(v), key, true, undefined, radManual !== undefined, { normal: [leader.dir[0], leader.dir[1]], defaultOffsetPx: 30 });
     }
   }
   // Circle diameters and centre distances from outline points.
@@ -459,7 +495,8 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
         const bulge = s.bulges?.[idx] ?? 0;
         if (Number.isSafeInteger(idx) && idx >= 0 && idx < n && s.points[idx] && s.points[(idx + 1) % n] && Math.abs(bulge) > 1e-6) {
           const arc = arcOf(s.points[idx] as P2, s.points[(idx + 1) % n] as P2, bulge);
-          const leader = computeArcRadialLeader(P(arc.center), mid(idx), 30);
+          const placedRad = lengthLabelLayout?.keyOffset?.(effectiveEditDim) ?? 30;
+          const leader = computeArcRadialLeader(P(arc.center), mid(idx), placedRad);
           svg.push(
             <circle key={'ped-rc-' + effectiveEditDim} cx={leader.center[0]} cy={leader.center[1]} r={2.2} className="dim-arrow" />,
             <line key={'ped-rl-' + effectiveEditDim} data-dim-arc-leader={effectiveEditDim} x1={leader.center[0]} y1={leader.center[1]} x2={leader.leaderEnd[0]} y2={leader.leaderEnd[1]} className="dim-line" />,
@@ -472,7 +509,8 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
         const sa = Number.isSafeInteger(idx) && idx >= 0 && idx < n ? pts[idx] : undefined;
         const sb = Number.isSafeInteger(idx) && idx >= 0 && idx < n ? pts[(idx + 1) % n] : undefined;
         if (sa && sb) {
-          const span = computeLinearSpanGeometry(sa, sb, centroid, 26);
+          const placedLen = lengthLabelLayout?.keyOffset?.(effectiveEditDim) ?? 26;
+          const span = computeLinearSpanGeometry(sa, sb, centroid, placedLen);
           svg.push(
             <line key={'ped-x1-' + effectiveEditDim} data-dim-extension={effectiveEditDim} x1={span.ext1[0][0]} y1={span.ext1[0][1]} x2={span.ext1[1][0]} y2={span.ext1[1][1]} className="dim-ext" />,
             <line key={'ped-x2-' + effectiveEditDim} data-dim-extension={effectiveEditDim} x1={span.ext2[0][0]} y1={span.ext2[0][1]} x2={span.ext2[1][0]} y2={span.ext2[1][1]} className="dim-ext" />,
@@ -492,7 +530,8 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
             const atPt = (p: readonly number[]) => P(axis === 0 ? [p[0], far] : [far, p[1]]);
             ends = [atPt(pa), atPt(pb)];
           }
-          const span = computeLinearSpanGeometry(sa, sb, centroid, 26, ends);
+          const placedSpan = lengthLabelLayout?.keyOffset?.(effectiveEditDim) ?? 26;
+          const span = computeLinearSpanGeometry(sa, sb, centroid, placedSpan, ends);
           svg.push(
             <line key={'ped-x1-' + effectiveEditDim} data-dim-extension={effectiveEditDim} x1={span.ext1[0][0]} y1={span.ext1[0][1]} x2={span.ext1[1][0]} y2={span.ext1[1][1]} className="dim-ext" />,
             <line key={'ped-x2-' + effectiveEditDim} data-dim-extension={effectiveEditDim} x1={span.ext2[0][0]} y1={span.ext2[0][1]} x2={span.ext2[1][0]} y2={span.ext2[1][1]} className="dim-ext" />,

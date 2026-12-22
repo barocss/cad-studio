@@ -75,6 +75,10 @@ import {
   projectMeasureEdgeLengthGeometry,
   type MeasureOverlay,
 } from './measureOverlayModel';
+import {
+  computeMeasure3dPullOutOffset,
+  projectMeasure3dPulledGeometry,
+} from './dimension3dPullOut';
 import { handleLayout, type FeatureHandle } from './gizmo';
 import { gizmoMarks } from './GizmoMarks';
 import { contactStopMarks } from './ContactStopMarks';
@@ -271,6 +275,10 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   canPinActiveMeasure?: boolean;
   /** Pin the active 3D measurement onto the canvas. */
   onPinActiveMeasure?(): void;
+  /** Pin the active 3D measurement with an explicit 3D pull-out `offsetVec` and return the pinned item. */
+  onPinActiveMeasureWithOffset?(offsetVec?: Vec3): PinnedMeasureDimension | null;
+  /** Update the 3D world-space pull-out `offsetVec` of a pinned 3D canvas dimension by id. */
+  onUpdatePinnedMeasureOffset?(id: string, offsetVec: Vec3): void;
   /** Remove a single pinned 3D canvas dimension by id. */
   onRemovePinnedMeasure?(id: string): void;
   /** Re-open MeasurementInspector for a pinned 3D canvas dimension by id. */
@@ -559,6 +567,35 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   const props = usePrintViewport(sourceProps);
   const studioT = useStudioT();
   const [measureDriveEdit, setMeasureDriveEdit] = useState<{ key: string; draft: string; error: string | null } | null>(null);
+  const [activeMeasurePull, setActiveMeasurePull] = useState<{ key: string; offsetVec: Vec3 } | null>(null);
+  const activeMeasurePullRef = useRef<{
+    pointerId: number;
+    key: string;
+    a: Vec3;
+    b: Vec3;
+    defaultOffsetDir?: Vec3;
+    startClient: readonly [number, number];
+    initialOffsetVec?: Vec3;
+    lastOffsetVec: Vec3;
+    moved: boolean;
+    pinnedId?: string;
+    onCleanClick?: () => void;
+  } | null>(null);
+  const clearActiveMeasurePull = useCallback(() => {
+    activeMeasurePullRef.current = null;
+    setActiveMeasurePull(null);
+  }, []);
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && activeMeasurePullRef.current) {
+        clearActiveMeasurePull();
+        e.stopImmediatePropagation();
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('keydown', onEsc, true);
+    return () => window.removeEventListener('keydown', onEsc, true);
+  }, [clearActiveMeasurePull]);
   const sketchOverlayMod = useRef<typeof import('./sketchOverlay') | null>(null);
   const [, setSketchOverlayReady] = useState(0);
   useEffect(() => {
@@ -643,6 +680,18 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   const ticker = useMemo(frameTicker, []);
   const redrawOverlay = useCallback(() => bumpTicker(ticker), [ticker]);
   const lengthLabelLayout = useSketchLengthLabelLayout(props.sketch, redrawOverlay);
+  const handleDimPullOutPlace = useCallback((dimKey: string, offsetPx: number, offsetMm: number, shape?: SketchShape) => {
+    const bareKey = dimKey.startsWith('done:') ? dimKey.slice(dimKey.indexOf(':', 5) + 1) : dimKey;
+    lengthLabelLayout.setKeyOffset?.(dimKey, offsetPx);
+    if (bareKey !== dimKey) lengthLabelLayout.setKeyOffset?.(bareKey, offsetPx);
+    if (shape?.kind === 'polygon' && /^len(\d+)$/.test(bareKey)) {
+      const idx = Number(bareKey.slice(3));
+      if (Number.isSafeInteger(idx) && idx >= 0 && idx < shape.points.length) {
+        lengthLabelLayout.setPolygonOffset?.(shape, idx, offsetMm);
+      }
+    }
+    propsRef.current.onDimEdit?.(dimKey);
+  }, [lengthLabelLayout]);
   const [error, setError] = useState<string | null>(null);
   const [printError, setPrintError] = useState<string | null>(null);
   const [camError, setCamError] = useState<string | null>(null);
@@ -656,8 +705,8 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     }
     return out;
   }, [props.hiddenBodies, props.docGhostBodies, props.isolatedInstances, props.isolatedBodies, props.bodies.length]);
-  const propsRef = useRef({ ...props, nonPickableBodies });
-  propsRef.current = { ...props, nonPickableBodies };
+  const propsRef = useRef({ ...props, nonPickableBodies, onDimPullOutPlace: handleDimPullOutPlace });
+  propsRef.current = { ...props, nonPickableBodies, onDimPullOutPlace: handleDimPullOutPlace };
   const setOrthographic = (orthographic: boolean) => {
     const c = camera.current;
     if (c.ortho === orthographic) return;
@@ -2088,14 +2137,111 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         );
       }
     }
+    const startMeasure3dPullDrag = (
+      e: React.PointerEvent<HTMLElement>,
+      opts: {
+        key: string;
+        a: Vec3;
+        b: Vec3;
+        defaultOffsetDir?: Vec3;
+        initialOffsetVec?: Vec3;
+        pinnedId?: string;
+        onCleanClick?: () => void;
+      },
+    ) => {
+      e.stopPropagation();
+      if (e.button !== 0 || !e.isPrimary) return;
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      const initial: Vec3 = opts.initialOffsetVec
+        ? [opts.initialOffsetVec[0], opts.initialOffsetVec[1], opts.initialOffsetVec[2]]
+        : [0, 0, 0];
+      activeMeasurePullRef.current = {
+        pointerId: e.pointerId,
+        key: opts.key,
+        a: opts.a,
+        b: opts.b,
+        defaultOffsetDir: opts.defaultOffsetDir,
+        startClient: [e.clientX, e.clientY],
+        initialOffsetVec: initial,
+        lastOffsetVec: initial,
+        moved: false,
+        pinnedId: opts.pinnedId,
+        onCleanClick: opts.onCleanClick,
+      };
+    };
+    const moveMeasure3dPullDrag = (e: React.PointerEvent<HTMLElement>) => {
+      const pull = activeMeasurePullRef.current;
+      if (!pull || pull.pointerId !== e.pointerId) return;
+      e.stopPropagation();
+      const res = computeMeasure3dPullOutOffset({
+        a: pull.a,
+        b: pull.b,
+        defaultOffsetDir: pull.defaultOffsetDir,
+        startClient: pull.startClient,
+        currentClient: [e.clientX, e.clientY],
+        initialOffsetVec: pull.initialOffsetVec,
+        project: pt => cam.project(pt, w, h),
+      });
+      if (!res.moved) return;
+      pull.moved = true;
+      pull.lastOffsetVec = res.offsetVec;
+      if (pull.pinnedId) {
+        props.onUpdatePinnedMeasureOffset?.(pull.pinnedId, res.offsetVec);
+      } else {
+        setActiveMeasurePull({ key: pull.key, offsetVec: res.offsetVec });
+      }
+    };
+    const endMeasure3dPullDrag = (e: React.PointerEvent<HTMLElement>, cancelled = false) => {
+      const pull = activeMeasurePullRef.current;
+      if (!pull || pull.pointerId !== e.pointerId) return;
+      e.stopPropagation();
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      activeMeasurePullRef.current = null;
+      if (cancelled) {
+        setActiveMeasurePull(null);
+        return;
+      }
+      if (pull.moved) {
+        if (pull.pinnedId) {
+          props.onUpdatePinnedMeasureOffset?.(pull.pinnedId, pull.lastOffsetVec);
+        } else {
+          const pinned = props.onPinActiveMeasureWithOffset?.(pull.lastOffsetVec) ?? null;
+          setActiveMeasurePull(null);
+          if (pinned && pinned.canDriveDistance && props.onDrivePinnedMeasure) {
+            const initial = pinned.expression
+              ? `=${pinned.expression}`
+              : String(Math.round(pinned.valueMm * 1000) / 1000);
+            setMeasureDriveEdit({ key: `pinned:${pinned.id}`, draft: initial, error: null });
+          }
+        }
+        return;
+      }
+      setActiveMeasurePull(null);
+      pull.onCleanClick?.();
+    };
+
     let measureDriveControl: React.ReactNode = null;
     const pinnedMeasureControls: React.ReactNode[] = [];
     if (activeMeasureOverlay && !sk) {
+      const livePullVec = activeMeasurePull && activeMeasurePull.key === measureOverlayKey
+        ? activeMeasurePull.offsetVec
+        : undefined;
       if (activeMeasureOverlay.kind === 'distance' || activeMeasureOverlay.kind === 'diameter') {
         const a2 = cam.project(activeMeasureOverlay.a, w, h);
         const b2 = cam.project(activeMeasureOverlay.b, w, h);
+        const pulledGeom = livePullVec
+          ? (() => {
+              const da2 = cam.project([activeMeasureOverlay.a[0] + livePullVec[0], activeMeasureOverlay.a[1] + livePullVec[1], activeMeasureOverlay.a[2] + livePullVec[2]], w, h);
+              const db2 = cam.project([activeMeasureOverlay.b[0] + livePullVec[0], activeMeasureOverlay.b[1] + livePullVec[1], activeMeasureOverlay.b[2] + livePullVec[2]], w, h);
+              return projectMeasure3dPulledGeometry([a2[0], a2[1]], [b2[0], b2[1]], [da2[0], da2[1]], [db2[0], db2[1]], w, h);
+            })()
+          : null;
         const geom = projectMeasureDistanceGeometry([a2[0], a2[1]], [b2[0], b2[1]], w, h);
         if (geom) {
+          const pillX = pulledGeom ? pulledGeom.pillX : geom.pillX;
+          const pillY = pulledGeom ? pulledGeom.pillY : geom.pillY;
           const isDrivable = activeMeasureOverlay.kind === 'distance'
             && Boolean(activeMeasureOverlay.drivable)
             && Boolean(props.onDriveMeasureDistance);
@@ -2113,14 +2259,29 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
               className="measure"
               data-measure-overlay-kind={activeMeasureOverlay.kind}
               data-measure-label={activeMeasureOverlay.label}
+              data-measure-pullout-active={pulledGeom ? 'true' : undefined}
             >
-              <line x1={geom.tickA[0]} y1={geom.tickA[1]} x2={geom.tickA[2]} y2={geom.tickA[3]} className="measure-witness" />
-              <line x1={geom.tickB[0]} y1={geom.tickB[1]} x2={geom.tickB[2]} y2={geom.tickB[3]} className="measure-witness" />
-              <line x1={geom.ax} y1={geom.ay} x2={geom.bx} y2={geom.by} className="measure-line" />
-              <polygon points={geom.arrowA} className="measure-arrow" />
-              <polygon points={geom.arrowB} className="measure-arrow" />
-              <circle cx={geom.ax} cy={geom.ay} r={3} className="measure-point" />
-              <circle cx={geom.bx} cy={geom.by} r={3} className="measure-point" />
+              {pulledGeom ? (
+                <>
+                  <line x1={pulledGeom.extA[0]} y1={pulledGeom.extA[1]} x2={pulledGeom.extA[2]} y2={pulledGeom.extA[3]} className="measure-witness" data-measure-extension-line="true" />
+                  <line x1={pulledGeom.extB[0]} y1={pulledGeom.extB[1]} x2={pulledGeom.extB[2]} y2={pulledGeom.extB[3]} className="measure-witness" data-measure-extension-line="true" />
+                  <line x1={pulledGeom.dimA[0]} y1={pulledGeom.dimA[1]} x2={pulledGeom.dimB[0]} y2={pulledGeom.dimB[1]} className="measure-line" />
+                  <polygon points={pulledGeom.arrowA} className="measure-arrow" />
+                  <polygon points={pulledGeom.arrowB} className="measure-arrow" />
+                  <circle cx={pulledGeom.edgeA[0]} cy={pulledGeom.edgeA[1]} r={3} className="measure-point" />
+                  <circle cx={pulledGeom.edgeB[0]} cy={pulledGeom.edgeB[1]} r={3} className="measure-point" />
+                </>
+              ) : (
+                <>
+                  <line x1={geom.tickA[0]} y1={geom.tickA[1]} x2={geom.tickA[2]} y2={geom.tickA[3]} className="measure-witness" />
+                  <line x1={geom.tickB[0]} y1={geom.tickB[1]} x2={geom.tickB[2]} y2={geom.tickB[3]} className="measure-witness" />
+                  <line x1={geom.ax} y1={geom.ay} x2={geom.bx} y2={geom.by} className="measure-line" />
+                  <polygon points={geom.arrowA} className="measure-arrow" />
+                  <polygon points={geom.arrowB} className="measure-arrow" />
+                  <circle cx={geom.ax} cy={geom.ay} r={3} className="measure-point" />
+                  <circle cx={geom.bx} cy={geom.by} r={3} className="measure-point" />
+                </>
+              )}
               {center2 && center2.every(Number.isFinite) && (
                 <g data-measure-diameter-center="true">
                   <line x1={center2[0] - 7} y1={center2[1]} x2={center2[0] + 7} y2={center2[1]} className="measure-witness" />
@@ -2131,14 +2292,14 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
               {!useHtmlPill && (
                 <g data-measure-pill="true">
                   <rect
-                    x={geom.pillX - pillW / 2}
-                    y={geom.pillY - 12}
+                    x={pillX - pillW / 2}
+                    y={pillY - 12}
                     width={pillW}
                     height={24}
                     rx={6}
                     className="measure-pill-bg"
                   />
-                  <text x={geom.pillX} y={geom.pillY + 4} textAnchor="middle" className="measure-pill-text">
+                  <text x={pillX} y={pillY + 4} textAnchor="middle" className="measure-pill-text">
                     {activeMeasureOverlay.label}
                   </text>
                 </g>
@@ -2269,7 +2430,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
             ) : (
               <div
                 className="measure-badge-group"
-                style={{ left: geom.pillX, top: geom.pillY }}
+                style={{ left: pillX, top: pillY }}
                 onPointerDown={e => e.stopPropagation()}
                 onMouseDown={e => e.stopPropagation()}
                 onWheel={e => e.stopPropagation()}
@@ -2284,19 +2445,40 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
                     data-measure-badge-edit="true"
                     data-measure-drive-pill="true"
                     data-measure-pill="true"
-                    title={studioT('measure.badgeEditHint')}
-                    onClick={e => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      const initial = String(Math.round(drivableInfo.currentMm * 1000) / 1000);
-                      setMeasureDriveEdit({ key: measureOverlayKey, draft: initial, error: null });
-                    }}
+                    title={studioT('measure.pullOutOrEditHint')}
+                    onPointerDown={e => startMeasure3dPullDrag(e, {
+                      key: measureOverlayKey,
+                      a: activeMeasureOverlay.a,
+                      b: activeMeasureOverlay.b,
+                      onCleanClick: () => {
+                        const initial = String(Math.round(drivableInfo.currentMm * 1000) / 1000);
+                        setMeasureDriveEdit({ key: measureOverlayKey, draft: initial, error: null });
+                      },
+                    })}
+                    onPointerMove={moveMeasure3dPullDrag}
+                    onPointerUp={e => endMeasure3dPullDrag(e, false)}
+                    onPointerCancel={e => endMeasure3dPullDrag(e, true)}
+                    onLostPointerCapture={e => endMeasure3dPullDrag(e, true)}
                   >
                     <span>{activeMeasureOverlay.label}</span>
                     <span className="measure-drive-pencil" aria-hidden="true">✎</span>
                   </Button>
                 ) : (
-                  <span className="measure-static-pill" data-measure-pill="true">
+                  <span
+                    className="measure-static-pill"
+                    data-measure-pill="true"
+                    title={studioT('measure.pullOutPinHint')}
+                    style={{ cursor: 'grab' }}
+                    onPointerDown={e => startMeasure3dPullDrag(e, {
+                      key: measureOverlayKey,
+                      a: activeMeasureOverlay.a,
+                      b: activeMeasureOverlay.b,
+                    })}
+                    onPointerMove={moveMeasure3dPullDrag}
+                    onPointerUp={e => endMeasure3dPullDrag(e, false)}
+                    onPointerCancel={e => endMeasure3dPullDrag(e, true)}
+                    onLostPointerCapture={e => endMeasure3dPullDrag(e, true)}
+                  >
                     {activeMeasureOverlay.label}
                   </span>
                 )}
@@ -2338,7 +2520,14 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           mid3[2] + activeMeasureOverlay.offsetDir[2] * hintStep,
         ];
         const hint2 = cam.project(hint3, w, h);
-        const elGeom = projectMeasureEdgeLengthGeometry(
+        const pulledElGeom = livePullVec
+          ? (() => {
+              const da2 = cam.project([activeMeasureOverlay.a[0] + livePullVec[0], activeMeasureOverlay.a[1] + livePullVec[1], activeMeasureOverlay.a[2] + livePullVec[2]], w, h);
+              const db2 = cam.project([activeMeasureOverlay.b[0] + livePullVec[0], activeMeasureOverlay.b[1] + livePullVec[1], activeMeasureOverlay.b[2] + livePullVec[2]], w, h);
+              return projectMeasure3dPulledGeometry([a2[0], a2[1]], [b2[0], b2[1]], [da2[0], da2[1]], [db2[0], db2[1]], w, h);
+            })()
+          : null;
+        const elGeom = pulledElGeom ?? projectMeasureEdgeLengthGeometry(
           [a2[0], a2[1]],
           [b2[0], b2[1]],
           [hint2[0], hint2[1]],
@@ -2354,6 +2543,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
               className="measure"
               data-measure-overlay-kind="edge-length"
               data-measure-label={activeMeasureOverlay.label}
+              data-measure-pullout-active={pulledElGeom ? 'true' : undefined}
             >
               <line x1={elGeom.extA[0]} y1={elGeom.extA[1]} x2={elGeom.extA[2]} y2={elGeom.extA[3]} className="measure-witness" data-measure-extension-line="true" />
               <line x1={elGeom.extB[0]} y1={elGeom.extB[1]} x2={elGeom.extB[2]} y2={elGeom.extB[3]} className="measure-witness" data-measure-extension-line="true" />
@@ -2389,7 +2579,22 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
                 onWheel={e => e.stopPropagation()}
                 onClick={e => e.stopPropagation()}
               >
-                <span className="measure-static-pill" data-measure-pill="true">
+                <span
+                  className="measure-static-pill"
+                  data-measure-pill="true"
+                  title={studioT('measure.pullOutPinHint')}
+                  style={{ cursor: 'grab' }}
+                  onPointerDown={e => startMeasure3dPullDrag(e, {
+                    key: measureOverlayKey,
+                    a: activeMeasureOverlay.a,
+                    b: activeMeasureOverlay.b,
+                    defaultOffsetDir: activeMeasureOverlay.offsetDir,
+                  })}
+                  onPointerMove={moveMeasure3dPullDrag}
+                  onPointerUp={e => endMeasure3dPullDrag(e, false)}
+                  onPointerCancel={e => endMeasure3dPullDrag(e, true)}
+                  onLostPointerCapture={e => endMeasure3dPullDrag(e, true)}
+                >
                   {activeMeasureOverlay.label}
                 </span>
                 <Button
@@ -2483,9 +2688,48 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         const pinnedKind = pinned.kind ?? 'distance';
         const a2 = cam.project(pinned.points[0], w, h);
         const b2 = cam.project(pinned.points[1], w, h);
+        const pinnedPulledGeom = pinned.offsetVec
+          ? (() => {
+              const ov = pinned.offsetVec;
+              const da2 = cam.project([pinned.points[0][0] + ov[0], pinned.points[0][1] + ov[1], pinned.points[0][2] + ov[2]], w, h);
+              const db2 = cam.project([pinned.points[1][0] + ov[0], pinned.points[1][1] + ov[1], pinned.points[1][2] + ov[2]], w, h);
+              return projectMeasure3dPulledGeometry([a2[0], a2[1]], [b2[0], b2[1]], [da2[0], da2[1]], [db2[0], db2[1]], w, h);
+            })()
+          : null;
         let pillX = 0;
         let pillY = 0;
-        if (pinnedKind === 'edge-length') {
+        if (pinnedPulledGeom) {
+          pillX = pinnedPulledGeom.pillX;
+          pillY = pinnedPulledGeom.pillY;
+          const center2 = pinnedKind === 'diameter' && pinned.center
+            ? cam.project(pinned.center, w, h)
+            : null;
+          items.push(
+            <g
+              key={`pinned-measure-${pinned.id}`}
+              className="measure measure-pinned"
+              data-pinned-measure-id={pinned.id}
+              data-measure-overlay-kind={pinnedKind}
+              data-measure-label={pinned.label}
+              data-measure-pulled="true"
+            >
+              <line x1={pinnedPulledGeom.extA[0]} y1={pinnedPulledGeom.extA[1]} x2={pinnedPulledGeom.extA[2]} y2={pinnedPulledGeom.extA[3]} className="measure-witness" data-measure-extension-line="true" />
+              <line x1={pinnedPulledGeom.extB[0]} y1={pinnedPulledGeom.extB[1]} x2={pinnedPulledGeom.extB[2]} y2={pinnedPulledGeom.extB[3]} className="measure-witness" data-measure-extension-line="true" />
+              <line x1={pinnedPulledGeom.dimA[0]} y1={pinnedPulledGeom.dimA[1]} x2={pinnedPulledGeom.dimB[0]} y2={pinnedPulledGeom.dimB[1]} className="measure-line" />
+              <polygon points={pinnedPulledGeom.arrowA} className="measure-arrow" />
+              <polygon points={pinnedPulledGeom.arrowB} className="measure-arrow" />
+              <circle cx={pinnedPulledGeom.edgeA[0]} cy={pinnedPulledGeom.edgeA[1]} r={3} className="measure-point" />
+              <circle cx={pinnedPulledGeom.edgeB[0]} cy={pinnedPulledGeom.edgeB[1]} r={3} className="measure-point" />
+              {center2 && center2.every(Number.isFinite) && (
+                <g data-measure-diameter-center="true">
+                  <line x1={center2[0] - 7} y1={center2[1]} x2={center2[0] + 7} y2={center2[1]} className="measure-witness" />
+                  <line x1={center2[0]} y1={center2[1] - 7} x2={center2[0]} y2={center2[1] + 7} className="measure-witness" />
+                  <circle cx={center2[0]} cy={center2[1]} r={2.5} className="measure-point" />
+                </g>
+              )}
+            </g>,
+          );
+        } else if (pinnedKind === 'edge-length') {
           const mid3: Vec3 = [
             (pinned.points[0][0] + pinned.points[1][0]) * 0.5,
             (pinned.points[0][1] + pinned.points[1][1]) * 0.5,
@@ -2638,15 +2882,25 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
                   className="measure-drive-pill measure-pinned-pill"
                   data-measure-badge-edit="true"
                   data-measure-pill="true"
-                  title={studioT('measure.badgeEditHint')}
-                  onClick={e => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    const initial = pinned.expression
-                      ? `=${pinned.expression}`
-                      : String(Math.round(pinned.valueMm * 1000) / 1000);
-                    setMeasureDriveEdit({ key: editKey, draft: initial, error: null });
-                  }}
+                  title={studioT('measure.pullOutOrEditHint')}
+                  onPointerDown={e => startMeasure3dPullDrag(e, {
+                    key: editKey,
+                    a: pinned.points[0],
+                    b: pinned.points[1],
+                    defaultOffsetDir: pinned.offsetDir,
+                    initialOffsetVec: pinned.offsetVec,
+                    pinnedId: pinned.id,
+                    onCleanClick: () => {
+                      const initial = pinned.expression
+                        ? `=${pinned.expression}`
+                        : String(Math.round(pinned.valueMm * 1000) / 1000);
+                      setMeasureDriveEdit({ key: editKey, draft: initial, error: null });
+                    },
+                  })}
+                  onPointerMove={moveMeasure3dPullDrag}
+                  onPointerUp={e => endMeasure3dPullDrag(e, false)}
+                  onPointerCancel={e => endMeasure3dPullDrag(e, true)}
+                  onLostPointerCapture={e => endMeasure3dPullDrag(e, true)}
                 >
                   <span>{pinned.label}</span>
                   <span className="measure-drive-pencil" aria-hidden="true">✎</span>
@@ -2658,12 +2912,22 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
                   size="sm"
                   className="measure-static-pill measure-pinned-pill"
                   data-measure-pill="true"
-                  title={studioT('measure.inspectPinnedDimAria')}
-                  onClick={e => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    props.onInspectPinnedMeasure?.(pinned.id);
-                  }}
+                  title={studioT('measure.pullOutRepositionHint')}
+                  onPointerDown={e => startMeasure3dPullDrag(e, {
+                    key: editKey,
+                    a: pinned.points[0],
+                    b: pinned.points[1],
+                    defaultOffsetDir: pinned.offsetDir,
+                    initialOffsetVec: pinned.offsetVec,
+                    pinnedId: pinned.id,
+                    onCleanClick: () => {
+                      props.onInspectPinnedMeasure?.(pinned.id);
+                    },
+                  })}
+                  onPointerMove={moveMeasure3dPullDrag}
+                  onPointerUp={e => endMeasure3dPullDrag(e, false)}
+                  onPointerCancel={e => endMeasure3dPullDrag(e, true)}
+                  onLostPointerCapture={e => endMeasure3dPullDrag(e, true)}
                 >
                   <span>{pinned.label}</span>
                 </Button>

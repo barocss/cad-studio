@@ -52,6 +52,10 @@ import {
   normalizePolygonDimKey,
 } from './sketchDimensionGeometry';
 import {
+  computeSketchPullOutPreview,
+  type SketchPullOutDraft,
+} from './sketchDimensionPullOut';
+import {
   isCrossShapeDimKey,
   resolveCrossShapeMeasureFromKey,
   type CrossShapeAnchor,
@@ -88,6 +92,7 @@ export interface SketchOverlayDraft {
   precision?: PrecisionDrawOverlayState | null;
   crossDimAnchor?: CrossShapeAnchor | null;
   crossDimHover?: CrossShapeMeasure | null;
+  dimPullOut?: SketchPullOutDraft | null;
 }
 
 export interface CentreArcDraft {
@@ -177,7 +182,15 @@ export function drawSketchOverlay({
   const labelCuller = createScreenLabelCuller(28, 4);
   const referenceAnchors = new Map<string, [number, number]>();
   const labelBox = (x: number, y: number): ScreenBox => ({ x: x - 26, y: y - 11, width: 52, height: 22 });
-  const label = (x: number, y: number, text: string, key: string, openInline = false, targetShape?: SketchShape) => {
+  const label = (
+    x: number,
+    y: number,
+    text: string,
+    key: string,
+    openInline = false,
+    targetShape?: SketchShape,
+    keyDrag?: { readonly normal: [number, number]; readonly defaultOffsetPx: number },
+  ) => {
     const exprMap = (targetShape as { expressions?: Record<string, string>; dimHints?: Record<string, string> } | undefined);
     const exprKey = key === 'slot-length' ? 'length' : key === 'slot-width' ? 'width' : key;
     const boundExpr = exprMap?.expressions?.[exprKey] ?? exprMap?.dimHints?.[exprKey];
@@ -191,16 +204,32 @@ export function drawSketchOverlay({
       outlineLabels.push(box);
       labelCuller.reserve(box);
     }
-    return <g key={'d' + key} className={key.startsWith('live') ? 'dim live' : 'dim'} data-dim={key} data-dim-ref-source={key.startsWith('live') ? undefined : 'sk-dim:' + key} onPointerDown={e => {
-      if (key.startsWith('live')) return;
-      e.stopPropagation(); e.preventDefault();
-      if (openInline && !hasActiveExpressionEditor('sk-dim:' + key)) dimensions.onDimEdit?.(key);
-      else dimensions.onDimClick?.(key, targetShape as Extract<SketchShape, { kind: 'circle' }> | undefined);
-    }}
-      onDoubleClick={e => {
-        if (hasActiveExpressionEditor('sk-dim:' + key)) { e.stopPropagation(); e.preventDefault(); return; }
-        if (key.startsWith('len') || key.startsWith('rad') || key === 'width' || key === 'height' || key === 'diameter' || key === 'slot-length' || key === 'slot-width') { e.stopPropagation(); dimensions.onDimEdit?.(key); }
-      }}>
+    const positionable = !key.startsWith('live') && picking && Boolean(keyDrag && lengthLabelLayout.keyHandlers) && !hasActiveExpressionEditor('sk-dim:' + key);
+    const handlers = positionable
+      ? lengthLabelLayout.keyHandlers!(
+          key,
+          keyDrag!.normal,
+          keyDrag!.defaultOffsetPx,
+          () => dimensions.onDimClick?.(key, targetShape as Extract<SketchShape, { kind: 'circle' }> | undefined),
+          () => {
+            if (hasActiveExpressionEditor('sk-dim:' + key)) dimensions.onDimClick?.(key, targetShape as Extract<SketchShape, { kind: 'circle' }> | undefined);
+            else dimensions.onDimEdit?.(key);
+          },
+          openInline,
+        )
+      : {
+          onPointerDown(e: React.PointerEvent<SVGGElement>) {
+            if (key.startsWith('live')) return;
+            e.stopPropagation(); e.preventDefault();
+            if (openInline && !hasActiveExpressionEditor('sk-dim:' + key)) dimensions.onDimEdit?.(key);
+            else dimensions.onDimClick?.(key, targetShape as Extract<SketchShape, { kind: 'circle' }> | undefined);
+          },
+          onDoubleClick(e: React.MouseEvent<SVGGElement>) {
+            if (hasActiveExpressionEditor('sk-dim:' + key)) { e.stopPropagation(); e.preventDefault(); return; }
+            if (key.startsWith('len') || key.startsWith('rad') || key === 'width' || key === 'height' || key === 'diameter' || key === 'slot-length' || key === 'slot-width') { e.stopPropagation(); dimensions.onDimEdit?.(key); }
+          },
+        };
+    return <g key={'d' + key} className={(key.startsWith('live') ? 'dim live' : 'dim') + (positionable ? ' label-positionable' : '')} data-dim={key} data-dim-ref-source={key.startsWith('live') ? undefined : 'sk-dim:' + key} {...handlers}>
       <rect {...box} rx={4} className="dim-chip" /><text x={x} y={y + 4} textAnchor="middle" className="dim-text">{displayText}</text></g>;
   };
   const lengthLabel = (
@@ -569,8 +598,10 @@ export function drawSketchOverlay({
       (pts[0][0] + pts[1][0] + pts[2][0] + pts[3][0]) / 4,
       (pts[0][1] + pts[1][1] + pts[2][1] + pts[3][1]) / 4,
     ];
-    const widthSpan = computeLinearSpanGeometry(pts[0], pts[1], rectCentroid, 24);
-    const heightSpan = computeLinearSpanGeometry(pts[1], pts[2], rectCentroid, 28);
+    const widthOffset = lengthLabelLayout.keyOffset?.('width') ?? 24;
+    const heightOffset = lengthLabelLayout.keyOffset?.('height') ?? 28;
+    const widthSpan = computeLinearSpanGeometry(pts[0], pts[1], rectCentroid, widthOffset);
+    const heightSpan = computeLinearSpanGeometry(pts[1], pts[2], rectCentroid, heightOffset);
     const widthAt: [number, number] = [widthSpan.pillAt[0], widthSpan.pillAt[1]];
     const heightAt: [number, number] = [heightSpan.pillAt[0], heightSpan.pillAt[1]];
     const showRectW = !directSelectMode || sk.editDim === 'width' || Boolean(s.expressions?.width ?? s.dimHints?.width);
@@ -593,8 +624,8 @@ export function drawSketchOverlay({
         <path key="rect-ha2" data-dim-span-arrow="height" d={heightSpan.arrow2Path} className="dim-arrow" />,
       );
     }
-    if (showRectW && sk.editDim !== 'width') items.push(label(widthAt[0], widthAt[1], fmtLen(x1 - x0), 'width', true, s));
-    if (showRectH && sk.editDim !== 'height') items.push(label(heightAt[0], heightAt[1], fmtLen(y1 - y0), 'height', true, s));
+    if (showRectW && sk.editDim !== 'width') items.push(label(widthAt[0], widthAt[1], fmtLen(x1 - x0), 'width', true, s, { normal: [widthSpan.outward[0], widthSpan.outward[1]], defaultOffsetPx: 24 }));
+    if (showRectH && sk.editDim !== 'height') items.push(label(heightAt[0], heightAt[1], fmtLen(y1 - y0), 'height', true, s, { normal: [heightSpan.outward[0], heightSpan.outward[1]], defaultOffsetPx: 28 }));
     if (sk.shape === s && (sk.editDim === 'width' || sk.editDim === 'height') && dimensionArea) {
       const dimKey = sk.editDim;
       const isWidth = dimKey === 'width';
@@ -617,14 +648,23 @@ export function drawSketchOverlay({
     }
     const cc = P(s.c[0], s.c[1]);
     const e = P(s.c[0] + s.r, s.c[1]);
-    const at: [number, number] = [(cc[0] + e[0]) / 2, (cc[1] + e[1]) / 2 - 16];
+    const diamOffset = lengthLabelLayout.keyOffset?.('diameter');
+    const diamLeader = diamOffset !== undefined ? computeArcRadialLeader(cc, P(s.c[0] + s.r * Math.SQRT1_2, s.c[1] + s.r * Math.SQRT1_2), diamOffset) : null;
+    const at: [number, number] = diamLeader ? [diamLeader.pillAt[0], diamLeader.pillAt[1]] : [(cc[0] + e[0]) / 2, (cc[1] + e[1]) / 2 - 16];
     const hasDiamExpr = Boolean(s.expressions?.diameter ?? s.dimHints?.diameter ?? s.expressions?.radius ?? s.dimHints?.radius);
     if (!directSelectMode) {
       items.push(<circle key="cc" cx={cc[0]} cy={cc[1]} r={3} className="sk-point" />,
         <line key="rl" x1={cc[0]} y1={cc[1]} x2={e[0]} y2={e[1]} className="sk-guide" />);
     }
+    if (diamLeader) {
+      items.push(
+        <line key="cd-l" data-dim-arc-leader="diameter" x1={diamLeader.center[0]} y1={diamLeader.center[1]} x2={diamLeader.leaderEnd[0]} y2={diamLeader.leaderEnd[1]} className="dim-line" />,
+        <path key="cd-a" data-dim-arc-arrow="diameter" d={diamLeader.arrowPath} className="dim-arrow" />,
+      );
+    }
     if ((!directSelectMode || hasDiamExpr) && sk.editDim !== 'diameter') {
-      items.push(label(...at, 'Ø' + Math.round(s.r * 2e4) / 1e4, 'diameter', true, s));
+      const dragNormal: [number, number] = diamLeader ? [diamLeader.dir[0], diamLeader.dir[1]] : [0, -1];
+      items.push(label(...at, 'Ø' + Math.round(s.r * 2e4) / 1e4, 'diameter', true, s, { normal: dragNormal, defaultOffsetPx: 26 }));
     }
     if (sk.shape === s && sk.editDim === 'diameter' && dimensionArea) {
       const initialExpr = s.expressions?.diameter ?? s.dimHints?.diameter ?? (s.expressions?.radius ? `(${s.expressions.radius}) * 2` : s.dimHints?.radius ? `(${s.dimHints.radius}) * 2` : null);
@@ -642,10 +682,12 @@ export function drawSketchOverlay({
     const a = P(s.a[0], s.a[1]), b = P(s.b[0], s.b[1]);
     const slotLen = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
     const slotMid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    const slotLenSpan = computeLinearSpanGeometry(a, b, [slotMid[0], slotMid[1] + 40], 22);
+    const slotLenOffset = lengthLabelLayout.keyOffset?.('slot-length') ?? 22;
+    const slotLenSpan = computeLinearSpanGeometry(a, b, [slotMid[0], slotMid[1] + 40], slotLenOffset);
     const slotLenAt: [number, number] = [slotLenSpan.pillAt[0], slotLenSpan.pillAt[1]];
     const slotEdge = P(s.b[0], s.b[1] + s.r);
-    const slotWidthAt: [number, number] = [slotEdge[0] + 34, slotEdge[1]];
+    const slotWidthOffset = lengthLabelLayout.keyOffset?.('slot-width') ?? 34;
+    const slotWidthAt: [number, number] = [slotEdge[0] + slotWidthOffset, slotEdge[1]];
     const hasSlotLenExpr = Boolean(s.expressions?.length ?? s.dimHints?.length);
     const hasSlotWidthExpr = Boolean(s.expressions?.width ?? s.dimHints?.width);
     if (!directSelectMode) {
@@ -662,10 +704,10 @@ export function drawSketchOverlay({
           <path key="slot-la2" data-dim-span-arrow="slot-length" d={slotLenSpan.arrow2Path} className="dim-arrow" />,
         );
       }
-      if (sk.editDim !== 'slot-length') items.push(label(slotLenAt[0], slotLenAt[1], fmtLen(slotLen), 'slot-length', true, s));
+      if (sk.editDim !== 'slot-length') items.push(label(slotLenAt[0], slotLenAt[1], fmtLen(slotLen), 'slot-length', true, s, { normal: [slotLenSpan.outward[0], slotLenSpan.outward[1]], defaultOffsetPx: 22 }));
     }
     if (s.r > 0 && (!directSelectMode || sk.editDim === 'slot-width' || hasSlotWidthExpr)) {
-      if (sk.editDim !== 'slot-width') items.push(label(slotWidthAt[0], slotWidthAt[1], 'W ' + fmtLen(s.r * 2), 'slot-width', true, s));
+      if (sk.editDim !== 'slot-width') items.push(label(slotWidthAt[0], slotWidthAt[1], 'W ' + fmtLen(s.r * 2), 'slot-width', true, s, { normal: [1, 0], defaultOffsetPx: 34 }));
     }
     if (sk.shape === s && (sk.editDim === 'slot-length' || sk.editDim === 'slot-width') && dimensionArea) {
       const dimKey = sk.editDim;
@@ -899,12 +941,13 @@ export function drawSketchOverlay({
       );
     }
   }
-  const renderCrossMeasureSpan = (m: CrossShapeMeasure, keyPrefix: string, isPreview: boolean) => {
+  const renderCrossMeasureSpan = (m: CrossShapeMeasure, keyPrefix: string, isPreview: boolean, dimKey?: string) => {
     if (!m.from || !m.to || !m.witnessFrom || !m.witnessTo) return null;
     const pFrom = P(...m.from), pTo = P(...m.to);
     const wFrom = P(...m.witnessFrom), wTo = P(...m.witnessTo);
     const centroid: [number, number] = [(wFrom[0] + wTo[0]) / 2, (wFrom[1] + wTo[1]) / 2];
-    const span = computeLinearSpanGeometry(wFrom, wTo, centroid, 26, [pFrom, pTo]);
+    const placedOffset = dimKey ? (lengthLabelLayout.keyOffset?.(dimKey) ?? 26) : 26;
+    const span = computeLinearSpanGeometry(wFrom, wTo, centroid, placedOffset, [pFrom, pTo]);
     const text = `${m.prefix}${fmtLen(m.value)} mm`;
     const pillW = Math.max(54, text.length * 7.2 + 14);
     items.push(
@@ -933,10 +976,56 @@ export function drawSketchOverlay({
   if (sk.tool === 'dimension' && draft.crossDimHover && !isCrossShapeDimKey(sk.editDim)) {
     renderCrossMeasureSpan(draft.crossDimHover, 'cross-dim-hover-span', true);
   }
+  if (sk.tool === 'dimension' && draft.dimPullOut) {
+    const pullPreview = computeSketchPullOutPreview(draft.dimPullOut.target, draft.dimPullOut.cursorWorld, P);
+    const pillText = pullPreview.formattedValue;
+    const pillW = Math.max(54, Math.ceil(pillText.length * 7.6 + 16));
+    if (pullPreview.linearGeometry) {
+      const g = pullPreview.linearGeometry;
+      items.push(
+        <g
+          key="dim-pullout-preview"
+          data-dim-pullout-preview="true"
+          data-dim-pullout-orient={pullPreview.orientation}
+          data-dim-pullout-key={pullPreview.resolvedDimKey}
+          pointerEvents="none"
+        >
+          <line x1={g.ext1[0][0]} y1={g.ext1[0][1]} x2={g.ext1[1][0]} y2={g.ext1[1][1]} className="dim-ext" />
+          <line x1={g.ext2[0][0]} y1={g.ext2[0][1]} x2={g.ext2[1][0]} y2={g.ext2[1][1]} className="dim-ext" />
+          <line x1={g.line[0][0]} y1={g.line[0][1]} x2={g.line[1][0]} y2={g.line[1][1]} className="dim-line" />
+          <path d={g.arrow1Path} className="dim-arrow" />
+          <path d={g.arrow2Path} className="dim-arrow" />
+          <g className="dim driving">
+            <rect x={g.pillAt[0] - pillW / 2} y={g.pillAt[1] - 11} width={pillW} height={22} rx={4} className="dim-chip" />
+            <text x={g.pillAt[0]} y={g.pillAt[1] + 4} textAnchor="middle" className="dim-text">{pillText}</text>
+          </g>
+        </g>,
+      );
+    } else if (pullPreview.radialGeometry) {
+      const r = pullPreview.radialGeometry;
+      items.push(
+        <g
+          key="dim-pullout-preview"
+          data-dim-pullout-preview="true"
+          data-dim-pullout-orient="radial"
+          data-dim-pullout-key={pullPreview.resolvedDimKey}
+          pointerEvents="none"
+        >
+          <circle cx={r.center[0]} cy={r.center[1]} r={2.2} className="dim-arrow" />
+          <line x1={r.center[0]} y1={r.center[1]} x2={r.leaderEnd[0]} y2={r.leaderEnd[1]} className="dim-line" />
+          <path d={r.arrowPath} className="dim-arrow" />
+          <g className="dim driving">
+            <rect x={r.pillAt[0] - pillW / 2} y={r.pillAt[1] - 11} width={pillW} height={22} rx={4} className="dim-chip" />
+            <text x={r.pillAt[0]} y={r.pillAt[1] + 4} textAnchor="middle" className="dim-text">{pillText}</text>
+          </g>
+        </g>,
+      );
+    }
+  }
   if (isCrossShapeDimKey(sk.editDim) && dimensionArea) {
     const activeCross = resolveCrossShapeMeasureFromKey(sk, sk.editDim);
     if (activeCross) {
-      const span = renderCrossMeasureSpan(activeCross, 'cross-dim-active-span', false);
+      const span = renderCrossMeasureSpan(activeCross, 'cross-dim-active-span', false, sk.editDim);
       const xKey = sk.editDim;
       const candidate = s ?? canonicalShapes[activeCross.movableShapeIndex];
       const dimSource = candidate && (candidate.kind === 'rectangle' || candidate.kind === 'circle' || candidate.kind === 'slot' || candidate.kind === 'polygon')

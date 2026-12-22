@@ -99,6 +99,12 @@ import {
   stepCrossShapeDimensionClick,
   type CrossShapeAnchor,
 } from './crossShapeDimension';
+import {
+  computeSketchPullOutPreview,
+  hasCrossedPullOutDeadzone,
+  resolveSketchPullOutTarget,
+  type SketchPullOutDraft,
+} from './sketchDimensionPullOut';
 import { getSketchShapes } from '../sketch/sketch2dTransform';
 import { advanceSketchPointPress, edgeDragOutline, hitCircleHandle, hitRectangleCorner, hitRectangleEdge, outlineCornerPoint, pointDragOutline, type SketchPointPress } from './sketchPointDrag';
 import { defaultSlotRadius, isSketchDragDrawTool, shouldBeginSketchDragDraw, type SketchDragDrawState } from './sketchDragDraw';
@@ -218,6 +224,7 @@ export interface ViewportPointerProps {
   /** Select / Dimension tool clicks on the outline (null: empty space); opening and committing the dimension editor. */
   onSketchPick?(hit: SketchViewportPick | null, additive: boolean): void;
   onDimEdit?(key: string | null): void;
+  onDimPullOutPlace?(dimKey: string, offsetPx: number, offsetMm: number, shape?: SketchShape): void;
   /** Marquee box selection in Sketch Select mode. */
   onSketchBoxPick?(picks: readonly SketchPick[], additive: boolean): void;
   /** Band tool clicks: the index (in done, then the current shape) of the closed shape under the pointer, or null. */
@@ -596,14 +603,22 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   };
   const sketchDraft = useRef<SketchOverlayDraft>({ cursor: null });
   const crossDimFirstAnchor = useRef<CrossShapeAnchor | null>(null);
+  const dimPullOutRef = useRef<SketchPullOutDraft | null>(null);
   const clearCrossDim = useCallback(() => {
     crossDimFirstAnchor.current = null;
     sketchDraft.current.crossDimAnchor = null;
     sketchDraft.current.crossDimHover = null;
   }, []);
+  const clearDimPullOut = useCallback(() => {
+    dimPullOutRef.current = null;
+    sketchDraft.current.dimPullOut = null;
+  }, []);
   useEffect(() => {
-    if (sketch?.tool !== 'dimension') clearCrossDim();
-  }, [sketch?.tool, clearCrossDim]);
+    if (sketch?.tool !== 'dimension') {
+      clearCrossDim();
+      clearDimPullOut();
+    }
+  }, [sketch?.tool, clearCrossDim, clearDimPullOut]);
   const precisionDraft = useRef<PrecisionDrawState | null>(null);
   const rawSketchCursor = useRef<[number, number] | null>(null);
   const clearPrecisionDraft = useCallback(() => {
@@ -1050,6 +1065,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         selectBandRail(null);
         if (!e.repeat) trimEscaped = cancelDragTrim();
         if (trimEscaped) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+        if (dimPullOutRef.current) { clearDimPullOut(); clearCrossDim(); requestRef.current(); e.stopImmediatePropagation(); e.preventDefault(); return; }
         if (crossDimFirstAnchor.current) { clearCrossDim(); requestRef.current(); e.stopImmediatePropagation(); e.preventDefault(); return; }
       }
       if (drag.current.mode !== 'spline' && !drag.current.splineArm) return;
@@ -2171,6 +2187,56 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       beginCameraDrag(navAction, x, y, w, h);
       return;
     }
+    if (e.button === 0 && !e.altKey && !e.shiftKey && !e.ctrlKey && sk1?.tool === 'dimension') {
+      if (dimPullOutRef.current?.clickMoveMode) {
+        drag.current = { mode: null, x, y, moved: false, x0: x, y0: y };
+        return;
+      }
+      const p0 = sketchPoint(x, y, w, h, sk1.plane);
+      if (p0) {
+        const anchor0 = pickCrossShapeAnchor(
+          sk1,
+          sketchProject(sk1.plane),
+          x,
+          y,
+          undefined,
+          undefined,
+          { includeCircleRim: crossDimFirstAnchor.current !== null },
+        );
+        const action0 = stepCrossShapeDimensionClick({
+          sketch: sk1,
+          firstAnchor: crossDimFirstAnchor.current,
+          clickedAnchor: anchor0,
+          cursorWorld: p0,
+        });
+        let candidateDimKey: string | null = null;
+        if (action0.kind === 'open-single-dim' || action0.kind === 'open-cross-dim') {
+          candidateDimKey = action0.dimKey;
+        } else if (!anchor0) {
+          const hit0 = sketchHit(sk1, liveShape.current, x, y);
+          if (hit0?.kind === 'active-circle') {
+            candidateDimKey = 'diameter';
+          } else if (hit0?.kind === 'edge' && !hit0.done) {
+            candidateDimKey = `len${hit0.i}`;
+          } else if (hit0?.kind === 'point' && !hit0.done && sk1.picked?.length === 1 && sk1.picked[0]?.kind === 'point' && sk1.picked[0].i !== hit0.i) {
+            candidateDimKey = `dist${sk1.picked[0].i}_${hit0.i}`;
+          }
+        }
+        const pullTarget = candidateDimKey ? resolveSketchPullOutTarget(sk1, candidateDimKey) : null;
+        if (pullTarget) {
+          dimPullOutRef.current = {
+            target: pullTarget,
+            startClient: [e.clientX, e.clientY],
+            cursorWorld: p0,
+            cursorScreen: [x, y],
+            dragged: false,
+            clickMoveMode: false,
+          };
+          drag.current = { mode: null, x, y, moved: false, x0: x, y0: y };
+          return;
+        }
+      }
+    }
     const armLassoRemove = e.button === 0 && e.altKey && !e.ctrlKey && propsRef.current.dragSelectMode === 'lasso' && !propsRef.current.sketch;
     let sketchDragDraw: PointerDrag['sketchDragDraw'];
     if (
@@ -2380,6 +2446,36 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       else if (splineFit.current?.length && c) { const o = splineOutline([...splineFit.current, c], false); emit({ kind: 'polygon', points: o.points, bulges: o.bulges, closed: false, fromSpline: true, spline: { fit: [...splineFit.current, c], closed: false } }); }
       if (banding(sk)) sketchDraft.current.bandHover = pickShapeAt(bandShapes(sk), sketchProject(sk.plane), x, y);
       if (picking(sk)) {
+        if (sk.tool === 'dimension' && dimPullOutRef.current && p) {
+          const curPull = dimPullOutRef.current;
+          if (curPull.clickMoveMode) {
+            const nextPull: SketchPullOutDraft = {
+              ...curPull,
+              cursorWorld: p,
+              cursorScreen: [x, y],
+            };
+            dimPullOutRef.current = nextPull;
+            sketchDraft.current.dimPullOut = nextPull;
+            request();
+            return;
+          }
+          if (e.buttons === 1) {
+            const crossed = curPull.dragged || hasCrossedPullOutDeadzone(curPull.startClient, [e.clientX, e.clientY]);
+            if (crossed) {
+              const nextPull: SketchPullOutDraft = {
+                ...curPull,
+                cursorWorld: p,
+                cursorScreen: [x, y],
+                dragged: true,
+              };
+              dimPullOutRef.current = nextPull;
+              sketchDraft.current.dimPullOut = nextPull;
+              d.moved = true;
+              request();
+              return;
+            }
+          }
+        }
         const hit = sketchHit(sk, s, x, y);
         sketchDraft.current.hover = hit;
         if (sk.tool === 'dimension' && crossDimFirstAnchor.current) {
@@ -2752,6 +2848,38 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           }
         }
       }
+      request();
+      return;
+    }
+    const skPull = propsRef.current.sketch;
+    if (skPull?.tool === 'dimension' && dimPullOutRef.current && e.button === 0) {
+      const pull = dimPullOutRef.current;
+      const pUp = sketchPoint(x, y, w, h, skPull.plane) ?? pull.cursorWorld;
+      const finalPull: SketchPullOutDraft = {
+        ...pull,
+        cursorWorld: pUp,
+        cursorScreen: [x, y],
+      };
+      if (finalPull.dragged || finalPull.clickMoveMode) {
+        const preview = computeSketchPullOutPreview(finalPull.target, finalPull.cursorWorld, sketchProject(skPull.plane));
+        clearDimPullOut();
+        clearCrossDim();
+        if (propsRef.current.onDimPullOutPlace) {
+          propsRef.current.onDimPullOutPlace(preview.resolvedDimKey, preview.offsetPx, preview.offsetMm, liveShape.current ?? undefined);
+        } else {
+          propsRef.current.onDimEdit?.(preview.resolvedDimKey);
+        }
+        request();
+        return;
+      }
+      // Clean click within deadzone: enter click-move-click pull-out placement mode.
+      const entered: SketchPullOutDraft = {
+        ...finalPull,
+        clickMoveMode: true,
+      };
+      dimPullOutRef.current = entered;
+      sketchDraft.current.dimPullOut = entered;
+      clearCrossDim();
       request();
       return;
     }
