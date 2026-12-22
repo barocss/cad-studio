@@ -7,6 +7,7 @@ import { bodyKeyFor } from '@barocss/cad-model/doc';
 import { computeSafeBodyEdgeRadius, resolveBodyWideEdgeSelection } from './bodySharpEdges';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { Active } from './commandState';
+import { studioEdgeChain, withTangentPropagationCommand } from './edgeTangentPropagation';
 export type FilletType = 'edge' | 'face' | 'full-round';
 export type RadiusMode = 'constant' | 'varying';
 export const FILLET_TYPES = [{ value: 'edge', label: 'Edge' }, { value: 'face', label: 'Face' }, { value: 'full-round', label: 'Full round' }] as const;
@@ -15,7 +16,7 @@ export function filletType(id: string): FilletType | null { return id === 'fille
 const ORIGINALS = Object.fromEntries(FILLET_TYPES.map(type => [type.value, commands.find(c => c.id === IDS[type.value])!])) as Record<FilletType, Command>;
 const original = (type: FilletType): Command => ORIGINALS[type];
 const guardedBuild = (type: FilletType): NonNullable<Command['build']> => (ctx, values) => { const cmd = original(type), available = cmd.available(ctx); if (!available.ok) throw new Error(available.reason); return cmd.build!(ctx, values); };
-const MEMBERS = Object.fromEntries(FILLET_TYPES.map(t => [t.value, { ...original(t.value), build: guardedBuild(t.value) }])) as Record<FilletType, Command>;
+const MEMBERS = Object.fromEntries(FILLET_TYPES.map(t => { const base: Command = { ...original(t.value), build: guardedBuild(t.value) }; return [t.value, t.value === 'edge' ? withTangentPropagationCommand(base) : base]; })) as Record<FilletType, Command>;
 export function filletLaunchAvailability(ctx: Ctx, type: FilletType): ReturnType<Command['available']> {
   if (!ctx.bodies.some(b => b.family !== 'faceted' && !b.band && b.role !== 'infill')) {
     return { ok: false, reason: studioT(loadStudioLocale(), 'solid.filletLaunch.needSolidBody') };
@@ -51,12 +52,14 @@ export function newFilletActive(type: FilletType, context: Ctx, initial?: Values
     values.radius = computeSafeBodyEdgeRadius(bodyWide.body, bodyWide.edges, values.radius);
   }
   const hasInterior = values.stationMode === 'interior' || values.stationMode === 'two-interior';
+  const seedEdges = type === 'edge' && !bodyWide && ctx.selection.edges.length > 0 ? [...ctx.selection.edges] : undefined;
   return {
     cmd,
     ctx,
     values,
     preview: 'busy',
     ...(bodyWide ? { seededFromBodyWide: true } : {}),
+    ...(seedEdges ? { tangentSeedEdges: seedEdges } : {}),
     fillet: { type, radiusMode: type === 'edge' && (Number(values.endRadius) > 0 || hasInterior) ? 'varying' : 'constant' },
   };
 }
@@ -73,14 +76,27 @@ export function pickedFilletSelection(active: Active, hit: { face: { body: numbe
   const selected = active.ctx.selection;
   if (type === 'edge' && hit.edge) {
     const item = hit.edge, same = (e: typeof item) => e.body === item.body && e.edge === item.edge;
+    const propagate = !additive && active.values.tangentPropagation !== 'no';
+    const mesh = active.ctx.bodies[item.body]?.mesh;
+    const chainEdges = propagate && mesh
+      ? studioEdgeChain(mesh, item.edge).map(edge => ({ body: item.body, edge }))
+      : [item];
     // Issue #1163: If edges were seeded from an explicit body-wide expansion ("Fillet All" / "Chamfer All"),
-    // a first non-Shift click on an individual edge replaces with ONLY that edge instead of unselecting 1 of 12.
+    // a first non-Shift click replaces with ONLY that clicked edge (or its G1 tangent chain when On).
     if (active.seededFromBodyWide && !additive) {
-      return filletSelection(type, { ...active.ctx, selection: { faces: [], edges: [item], bodies: [] } });
+      return filletSelection(type, { ...active.ctx, selection: { faces: [], edges: chainEdges, bodies: [] } });
     }
-    // Clicking edges while Fillet (edge) or Chamfer is open accumulates/toggles edges on the same body without Shift.
+    // Plain viewport clicks propagate across G1-tangent chains when Tangent propagation is On;
+    // Shift+Click (`additive`) or Tangent propagation Off toggles only the single clicked edge (#1192).
     const list = selected.edges.filter(e => e.body === item.body);
-    return filletSelection(type, { ...active.ctx, selection: { faces: [], edges: list.some(same) ? list.filter(e => !same(e)) : [...list, item], bodies: [] } });
+    if (!propagate) {
+      return filletSelection(type, { ...active.ctx, selection: { faces: [], edges: list.some(same) ? list.filter(e => !same(e)) : [...list, item], bodies: [] } });
+    }
+    const chainSet = new Set(chainEdges.map(e => e.edge));
+    const nextEdges = list.some(same)
+      ? list.filter(e => !chainSet.has(e.edge))
+      : [...list, ...chainEdges.filter(ce => !list.some(e => e.edge === ce.edge))];
+    return filletSelection(type, { ...active.ctx, selection: { faces: [], edges: nextEdges, bodies: [] } });
   }
   if (hit.face) { const item = hit.face, same = (f: typeof item) => f.body === item.body && f.face === item.face; const list = additive ? selected.faces.filter(f => f.body === item.body) : []; return filletSelection(type, { ...active.ctx, selection: { faces: list.some(same) ? list.filter(f => !same(f)) : [...list, item], edges: [], bodies: [] } }); }
   return null;
@@ -154,8 +170,23 @@ export function prepareFilletPick(active: Active, shown: readonly BodyResult[], 
   if (hit.edge && edgeMode ? !source.edge : !source.face) return null;
   return pickedFilletSelection(active, source, additive);
 }
-export function replaceFilletSelection(options: Transition, selection: Selection): void {
+export function replaceFilletSelection(options: Transition, selection: Selection, seedEdge?: Selection['edges'][number]): void {
   const active = options.current(); if (!active || (!active.fillet && active.cmd.id !== 'chamfer')) return;
-  const next: Active = { ...active, seededFromBodyWide: false, ctx: { ...options.context(), selection }, values: { ...active.values }, preview: 'busy', error: undefined };
+  const nextKeys = new Set(selection.edges.map(e => `${e.body}:${e.edge}`));
+  const keptSeeds = (active.seededFromBodyWide ? [] : (active.tangentSeedEdges ?? [])).filter(
+    e => nextKeys.has(`${e.body}:${e.edge}`),
+  );
+  if (seedEdge && nextKeys.has(`${seedEdge.body}:${seedEdge.edge}`) && !keptSeeds.some(e => e.body === seedEdge.body && e.edge === seedEdge.edge)) {
+    keptSeeds.push(seedEdge);
+  }
+  const next: Active = {
+    ...active,
+    seededFromBodyWide: false,
+    ctx: { ...options.context(), selection },
+    values: { ...active.values },
+    tangentSeedEdges: keptSeeds.length ? keptSeeds : undefined,
+    preview: 'busy',
+    error: undefined,
+  };
   options.retire(); options.clearApply(); options.select(selection); options.set(next);
 }

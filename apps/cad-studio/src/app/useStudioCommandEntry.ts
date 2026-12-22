@@ -1,3 +1,4 @@
+import { expandStudioTangentEdges, withTangentPropagationCommand } from './edgeTangentPropagation';
 import { useCallback, useRef, type RefObject } from 'react';
 import { ribAttachment } from '@barocss/cad-model/app/attachedRibCommand';
 import { PLACE_ON_FACE } from '@barocss/cad-model/app';
@@ -99,18 +100,33 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
     return newFilletActive(family, rawStartCtx, initial, { expandBodyWide: cmd === FILLET_ALL_LAUNCHER });
   }
 
+  const effectiveCmd = cmd.id === 'chamfer' ? withTangentPropagationCommand(cmd) : cmd;
   // Issue #1163: Only explicit "Chamfer All" expands a selected body to all sharp edges;
   // default Chamfer launch starts with empty edge selection when no edges are picked yet.
   const chamferBodyWide = cmd === CHAMFER_ALL_LAUNCHER ? resolveBodyWideEdgeSelection(rawStartCtx) : null;
-  const startCtx = chamferBodyWide
+  const preStartCtx = chamferBodyWide
     ? { ...rawStartCtx, selection: { faces: [], edges: [...chamferBodyWide.edges], bodies: [] } }
-    : (cmd.id === 'chamfer' && rawStartCtx.selection.edges.length === 0 && rawStartCtx.selection.faces.length === 0
+    : (effectiveCmd.id === 'chamfer' && rawStartCtx.selection.edges.length === 0 && rawStartCtx.selection.faces.length === 0
         ? { ...rawStartCtx, selection: { faces: [], edges: [], bodies: [] } }
         : rawStartCtx);
 
-  const ownsModel = cmd.id === 'extrude' && join.available && isIndependentExtrudeJoinProfile(startCtx)
+  const ownsModel = effectiveCmd.id === 'extrude' && join.available && isIndependentExtrudeJoinProfile(preStartCtx)
     ? join.captureOwner() : undefined;
-  const values = { ...(cmd.defaults?.(startCtx) ?? {}), ...initial };
+  const values = { ...(effectiveCmd.defaults?.(preStartCtx) ?? {}), ...initial };
+  const chamferSeeds = effectiveCmd.id === 'chamfer' && !chamferBodyWide && preStartCtx.selection.edges.length > 0
+    ? [...preStartCtx.selection.edges]
+    : undefined;
+  const startCtx = chamferSeeds && values.tangentPropagation !== 'no'
+    ? {
+        ...preStartCtx,
+        selection: {
+          ...preStartCtx.selection,
+          faces: [],
+          edges: expandStudioTangentEdges(preStartCtx.bodies, chamferSeeds),
+          bodies: [],
+        },
+      }
+    : preStartCtx;
   if (chamferBodyWide && initial?.distance === undefined && typeof values.distance === 'number' && Number.isFinite(values.distance)) {
     values.distance = computeSafeBodyEdgeRadius(chamferBodyWide.body, chamferBodyWide.edges, values.distance);
     if (typeof values.distance2 === 'number' && Number.isFinite(values.distance2) && initial?.distance2 === undefined) {
@@ -125,8 +141,9 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
     if (view) viewport.current.setView(view);
   }
   return {
-    cmd, values, preview: 'busy',
+    cmd: effectiveCmd, values, preview: 'busy',
     ...(chamferBodyWide ? { seededFromBodyWide: true } : {}),
+    ...(chamferSeeds ? { tangentSeedEdges: chamferSeeds } : {}),
     ctx: ownsModel ? { ...startCtx, extrudeJoinLooks: { bodies: doc.bodies, nameOf: body => bodyName(doc, body) } } : { ...startCtx },
     ...(ownsModel ? { independentExtrude: { ownsModel, joinScope: () => ownsModel() ? join.readScope() : null } } : {}),
     ...(cmd.place || cmd.id === PLACE_ON_FACE ? { placing: true } : {}),

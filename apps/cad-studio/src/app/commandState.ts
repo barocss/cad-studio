@@ -1,4 +1,4 @@
-import type { Command, Ctx, Field, Values } from '@barocss/cad-model/app';
+import type { Command, Ctx, Field, Selection, Values } from '@barocss/cad-model/app';
 import type { ExtrudeJoinEvidence } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -55,6 +55,7 @@ export interface Active { ownsSource?(): boolean; historyFilletRadius?: true; se
   fieldExprBindings?: Readonly<Record<string, string>>;
   pendingParameters?: Readonly<Record<string, { value: number; expr: string | null }>>;
   pendingPromotions?: readonly import('./expressionReferenceBridge').StagedDimensionPromotion[];
+  tangentSeedEdges?: Selection['edges'];
 }
 
 export function historyPreviewNeedsOwner(active: Active): boolean {

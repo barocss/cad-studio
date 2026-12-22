@@ -5470,7 +5470,7 @@ export function useStudioSessionController() {
       },
       publishValues: values => { hudValues.current = values; },
     },
-    pending: commandApply, onNotice: setToast,
+    pending: commandApply, onNotice: setToast, onSelect: setSelection,
   });
   const changeHudValue: typeof rawChangeHudValue = (...args) => {
     smartAutoCommitRef.current = null;

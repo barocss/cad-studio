@@ -296,5 +296,6 @@
   "hud.applyBlockedZeroDelta": "적용하려면 0이 아닌 거리 또는 각도 값을 입력하세요.",
   "hud.applyBlockedExprDraft": "Enter 키로 수식을 확정하거나 수식 오류를 수정하세요.",
   "hud.applyBlockedAwaitingInput": "뷰포트에서 필요한 대상을 선택하면 적용이 활성화됩니다.",
-  "hud.applyBlockedCheckInputs": "미리보기가 생성되도록 치수 또는 회전축 설정을 조정하세요."
+  "hud.applyBlockedCheckInputs": "미리보기가 생성되도록 치수 또는 회전축 설정을 조정하세요.",
+  "hud.fillet.bottleneckBadge": "병목"
 }

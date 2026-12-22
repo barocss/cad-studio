@@ -815,8 +815,17 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {(active.fillet?.type === 'edge' || active.cmd.id === 'chamfer') && (
         <HudAllEdgesScopeBar active={active} pickedEdgeNames={edgeScope?.picked} onSelectAllBodyEdges={onSelectAllBodyEdges} />
       )}
-      {active.fillet?.type === 'edge' && onRemoveFilletEdge && active.ctx.selection.edges.length > 0
-        && <FilletPickedEdges active={active} onRemove={onRemoveFilletEdge} onLocate={onLocateFilletEdge} />}
+      {(active.fillet?.type === 'edge' || active.cmd.id === 'chamfer') && onRemoveFilletEdge && active.ctx.selection.edges.length > 0
+        && <FilletPickedEdges
+          active={active}
+          onRemove={onRemoveFilletEdge}
+          onLocate={onLocateFilletEdge}
+          bottleneckEdgeIds={
+            preview === 'error' && (errorDiagnostic?.family === 'fillet' || errorDiagnostic?.family === 'chamfer')
+              ? new Set(errorDiagnostic.entities.filter(e => e.kind === 'edge').map(e => e.id))
+              : undefined
+          }
+        />}
       <div className="hud-fields">
         {cutSource && <div className="field"><span>{t('hud.cutSource')}</span><span>{cutSource}</span></div>}
         {active.fillet && <FilletTypeFields type={active.fillet.type} mode={active.fillet.radiusMode} onType={onFilletType} onMode={onRadiusMode} />}

@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { patchValues, shownFields, type Values } from '@barocss/cad-model/app';
+import { patchValues, shownFields, type Selection, type Values } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { isExtrudeToFace } from '@barocss/cad-model/app';
 import { isReferencePlaneEdit } from '@barocss/cad-model/app';
@@ -20,6 +20,7 @@ import { boxDimensions, type BoxDimensions } from './boxPresets';
 import { canUseHolePresets } from './holePresets';
 import { activeHudExpressionDrafts, hasActiveHudExpressionDraft, withHudExpressionDraft } from './hudExpressionDraft';
 import { DIRECT_INVERSE_MODE_KEY } from './directEditInverseBridge';
+import { applyTangentPropagationToggle, TANGENT_PROPAGATION_KEY } from './edgeTangentPropagation';
 
 interface Options {
   commandDoc: StudioDoc;
@@ -34,10 +35,11 @@ interface Options {
   canChangeDocument(): boolean;
   apply(): void;
   onNotice: Dispatch<SetStateAction<StudioNotice | null>>;
+  onSelect?: (selection: Selection) => void;
 }
 /** HUD event admission only: preview/queued actions are retired before command input changes. */
 export function createCommandHudActions({ commandDoc, activeStore, preview, pending,
-  canChangeDocument, apply, onNotice: setToast }: Options) {
+  canChangeDocument, apply, onNotice: setToast, onSelect }: Options) {
   const setActive = activeStore.set;
   const { retire, typed, publishValues } = preview;
   const { clearApply, clearRepeat } = pending;
@@ -142,7 +144,19 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
       delete nextExprs[key];
       cleared = { ...cleared, fieldExprBindings: Object.keys(nextExprs).length ? nextExprs : undefined };
     }
-    const values = patchValues(current.cmd, current.ctx, current.values, { [key]: value });
+    if (key === TANGENT_PROPAGATION_KEY && (cleared.fillet?.type === 'edge' || cleared.cmd.id === 'chamfer')) {
+      clearApply();
+      clearRepeat();
+      retire();
+      const toggled = applyTangentPropagationToggle(cleared, value === 'no' ? 'no' : 'yes');
+      onSelect?.(toggled.selection);
+      cleared = {
+        ...cleared,
+        ctx: { ...cleared.ctx, selection: toggled.selection },
+        tangentSeedEdges: toggled.tangentSeedEdges.length ? toggled.tangentSeedEdges : undefined,
+      };
+    }
+    const values = patchValues(cleared.cmd, cleared.ctx, cleared.values, { [key]: value });
     const fields = current.cmd.fields ? shownFields(current.cmd.fields(extrudeJoinContext(cleared), values), values) : [];
     const clearedNumeric = value === '' ? fields.find(field => field.key === key && field.kind !== 'choice' && field.kind !== 'text' && field.kind !== 'file') : undefined;
     const hasSpecializedProblem = hasFilletInteriorProblem({ ...cleared, values }) || Boolean(filletSectionNumberProblem({ ...cleared, values }));

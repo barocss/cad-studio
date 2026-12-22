@@ -3,7 +3,7 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Active } from './commandState';
-import { pickedFilletSelection, prepareFilletPick, replaceFillet, replaceFilletSelection, type FilletType, type RadiusMode } from './filletFamily';
+import { pickedFilletSelection, prepareFilletPick, replaceFillet, replaceFilletSelection, sourceFilletPick, type FilletType, type RadiusMode } from './filletFamily';
 import { collectSharpBodyEdges, computeSafeBodyEdgeRadius, resolveActiveTargetBodyIndex } from './bodySharpEdges';
 import { filletPickFailure } from './filletPickFailure';
 import type { FilletPickedEdgeRequest } from './filletPickedEdgeHighlight';
@@ -59,13 +59,15 @@ export function createStudioFilletPicking(options: StudioFilletPicking) {
         retireCommand();
         return true;
       }
-      const selection = prepareFilletPick(current, options.shownBodies(), hit, additive, options.clearApply);
-      if (selection) replaceFilletSelection(transition, selection);
+      const shown = options.shownBodies();
+      const source = hit.instance ? { face: null, edge: null } : sourceFilletPick(current, shown, hit);
+      const selection = prepareFilletPick(current, shown, hit, additive, options.clearApply);
+      if (selection) replaceFilletSelection(transition, selection, source.edge ?? undefined);
       else if (hit.face || hit.edge || hit.instance) options.notice(filletPickFailure(current));
       return true;
     },
     removeFilletEdge(owner: Active, edge: Edge) {
-      if (owner !== options.current() || owner.fillet?.type !== 'edge' || !commandIsCurrent(owner)) return;
+      if (owner !== options.current() || (owner.fillet?.type !== 'edge' && owner.cmd.id !== 'chamfer') || !commandIsCurrent(owner)) return;
       if (edge.body < 0 || edge.edge < 0) {
         if (owner.ctx.selection.edges.length === 0) return;
         replaceFilletSelection(transition, { faces: [], edges: [], bodies: [] });

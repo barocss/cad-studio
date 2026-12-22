@@ -296,5 +296,6 @@
   "hud.applyBlockedZeroDelta": "Enter a non-zero distance or angle to apply.",
   "hud.applyBlockedExprDraft": "Press Enter to confirm the formula or fix the expression error.",
   "hud.applyBlockedAwaitingInput": "Complete the required viewport pick to enable Apply.",
-  "hud.applyBlockedCheckInputs": "Adjust the highlighted parameter or axis so the preview succeeds."
+  "hud.applyBlockedCheckInputs": "Adjust the highlighted parameter or axis so the preview succeeds.",
+  "hud.fillet.bottleneckBadge": "Bottleneck"
 }

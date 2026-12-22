@@ -11,6 +11,7 @@ import { isShellNode, type BodyResult, type Vec3 } from '@barocss/cad-model/engi
 import type { FeatureFailure } from './failedFeature';
 import type { ChatOutboxMessage } from '../ui/ChatPanel';
 import { humanizeFaceName } from './humanizeEntityIds';
+import { diagnoseStudioEdgeBottlenecks, extractStudioEdgePolyline, studioPolylineMidpoint, type StudioEdgeBottleneck } from './edgeTangentPropagation';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 /** Unit for numeric bounds carried by a structured `KernelDiagnostic` (compatible with #907). */
@@ -318,20 +319,22 @@ export function resolveDiagnosticEntities(
       const body = bodies[bIdx];
       const mesh = body.mesh;
 
-      // 1. Edge match (e.g. "n1.side0|n1.top")
+      // 1. Edge match (e.g. "n1.side0|n1.top") — preserves multi-segment curved arcs & closed circles (#1192)
       const eIdx = mesh.edges.findIndex(e => e.names.includes(id));
       if (eIdx >= 0) {
         const edge = mesh.edges[eIdx];
-        const mid: [number, number, number] = [
+        const fallbackMid: Vec3 = [
           (edge.a[0] + edge.b[0]) / 2,
           (edge.a[1] + edge.b[1]) / 2,
           (edge.a[2] + edge.b[2]) / 2,
         ];
-        const segments: Array<readonly [Vec3, Vec3]> = [[edge.a, edge.b] as const];
+        const extracted = extractStudioEdgePolyline(mesh, eIdx);
+        const segments: Array<readonly [Vec3, Vec3]> = extracted.length > 0 ? extracted : [[edge.a, edge.b] as const];
+        const mid = studioPolylineMidpoint(extracted, fallbackMid);
         out.push({
           id,
           kind: 'edge',
-          centroid: mid,
+          centroid: [mid[0], mid[1], mid[2]],
           segments,
           edgeRef: { body: bIdx, edge: eIdx },
           bodyIndex: bIdx,
@@ -352,7 +355,9 @@ export function resolveDiagnosticEntities(
         for (const edge of mesh.edges) {
           const touches = edge.names.some(en => en.split('|').some(part => faceNames.has(part)));
           if (!touches) continue;
-          segments.push([edge.a, edge.b] as const);
+          const extracted = extractStudioEdgePolyline(mesh, edge.index);
+          if (extracted.length > 0) segments.push(...extracted);
+          else segments.push([edge.a, edge.b] as const);
         }
         const readableFace = doc ? humanizeFaceName(id, doc) : undefined;
         out.push({
@@ -635,13 +640,13 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
 
   const parsedIds = parseEntityIdsFromText(fullText);
   const selIds = selectionEntityIds(selection, bodies);
-  const entityIds = native?.entityIds?.length
+  const hasExplicitCulprit = Boolean(native?.entityIds?.length || parsedIds.length > 0);
+  let entityIds = native?.entityIds?.length
     ? [...native.entityIds]
     : parsedIds.length > 0
       ? parsedIds
       : selIds;
 
-  const entities = resolveDiagnosticEntities(entityIds, bodies, input.doc);
   const parsedBounds = parseNumericBoundsFromText(family, fullText, values, node);
   const measured = native?.measured ?? parsedBounds.measured;
   let limit = native?.limit ?? parsedBounds.limit;
@@ -658,6 +663,46 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     || error.code === 'INPUT'
     || error.code === 'NO_TARGET'
     || error.code === 'SELECTION';
+
+  // #1192: Isolate geometric bottleneck edge(s) on Fillet & Chamfer overflows so the 3D viewport
+  // and HUD highlight the exact limiting edge(s) and report the max admissible radius/distance.
+  let bottlenecks: StudioEdgeBottleneck[] = [];
+  if ((family === 'fillet' || family === 'chamfer') && !nonNumericRefusal && measured !== undefined && measured > 0) {
+    let targetBodyIndex = selection?.edges[0]?.body ?? -1;
+    let candidateEdges: number[] = [];
+    if (targetBodyIndex >= 0 && bodies[targetBodyIndex]) {
+      candidateEdges = selection!.edges.filter(e => e.body === targetBodyIndex).map(e => e.edge);
+    } else if (node && (node.kind === 'fillet' || node.kind === 'chamfer') && Array.isArray(node.edges)) {
+      const nodeEdgeSet = new Set(node.edges);
+      for (let b = 0; b < bodies.length; b++) {
+        const matched = bodies[b].mesh.edges
+          .filter(e => e.names.some(n => nodeEdgeSet.has(n)))
+          .map(e => e.index);
+        if (matched.length > 0) {
+          targetBodyIndex = b;
+          candidateEdges = matched;
+          break;
+        }
+      }
+    }
+    const targetBody = targetBodyIndex >= 0 ? bodies[targetBodyIndex] : undefined;
+    if (targetBody && targetBody.topology?.kind !== 'sheet' && candidateEdges.length > 0) {
+      bottlenecks = diagnoseStudioEdgeBottlenecks(targetBody.mesh, candidateEdges, measured);
+      if (bottlenecks.length > 0) {
+        if (!hasExplicitCulprit) {
+          const culpritIds = bottlenecks.flatMap(item => (item.names[0] ? [item.names[0]] : []));
+          if (culpritIds.length > 0) entityIds = culpritIds;
+        }
+        if (limit === undefined) {
+          limit = bottlenecks[0].recommendedSafeMm;
+          unit = 'mm';
+          repairSource = 'geometry-bound';
+        }
+      }
+    }
+  }
+
+  const entities = resolveDiagnosticEntities(entityIds, bodies, input.doc);
 
   if (limit === undefined && !nonNumericRefusal) {
     const estimated = estimateGeometrySafeLimit(family, measured, entities, bodies);
