@@ -78,7 +78,6 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
               })}
             </div>
           </div>
-          {lightingPresetStrip}
           <label className={FIELD}><span>{t('render.preset')}</span>
             <NativeSelect className={CONTROL} aria-label="Appearance preset" value={preset} onChange={e => { const p = APPEARANCES.find(x => x.id === e.target.value); if (p) setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...p.appearance }); }}>
               <option value="">{t('render.custom')}</option>
@@ -122,7 +121,8 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
           {selectedKeys.some(k => render.appearances[k]) && <Button variant="ghost" onClick={clearLook}>{t('render.useDefault')}</Button>}
         </fieldset>
 
-        <div className="mt-2 border-t border-border/60 pt-2" data-render-lights-advanced="true">
+        <div className="mt-2 flex flex-col gap-2 border-t border-border/60 pt-2" data-render-lights-advanced="true">
+          {lightingPresetStrip}
           <Button
             type="button"
             size="xs"

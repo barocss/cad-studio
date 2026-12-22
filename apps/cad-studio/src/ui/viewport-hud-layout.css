@@ -3961,6 +3961,11 @@
   bottom: 40px !important;
 }
 
+.studio.ia-3panel[data-cad-workspace='Render'] [data-recovery-reopen='true'] {
+  right: calc(var(--inspector-open-w, 324px) + 12px) !important;
+  bottom: 58px !important;
+}
+
 .studio.ia-3panel [data-sketch-plane-picker='true'] {
   position: fixed !important;
   top: 120px !important;
@@ -3976,12 +3981,17 @@
   top: 120px !important;
 }
 
-/* Render Workbench: offset top-left RenderShotsStrip clear of Left Rail + Browser Tree & ensure dark-canvas legibility */
+/* Render Workbench: offset top-left RenderShotsStrip clear of Left Rail + Browser Tree & top-left status/recovery badges (#978) */
 .studio.ia-3panel .render-shots-strip {
   top: 12px !important;
   left: var(--left-floating-end, 324px) !important;
   max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 324px) - 20px) !important;
   z-index: 15 !important;
+}
+
+.studio.ia-3panel:has([data-recovery-reopen='true']) .render-shots-strip,
+.studio.ia-3panel:has(.toast.recovery) .render-shots-strip {
+  top: 52px !important;
 }
 
 .studio.ia-3panel .render-compare-labels {

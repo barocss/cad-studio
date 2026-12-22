@@ -458,5 +458,15 @@
   "spatialPin.send": "Send",
   "spatialPin.sendHint": "send to Chat",
   "spatialPin.sendHintSnap": "send to Chat with viewport snapshot",
-  "spatialPin.dismissHint": "dismiss"
+  "spatialPin.dismissHint": "dismiss",
+  "errorBoundary.studio.staleChunkTitle": "BaroCSS CAD Studio was updated — reload to continue",
+  "errorBoundary.studio.title": "BaroCSS CAD Studio recovered from an unexpected error",
+  "errorBoundary.studio.fallbackMessage": "An unexpected UI error interrupted the workspace.",
+  "errorBoundary.studio.hint": "Your local autosave recovery snapshot is preserved in browser storage.",
+  "errorBoundary.studio.retry": "Retry workspace",
+  "errorBoundary.studio.reload": "Reload page",
+  "errorBoundary.viewport.title": "3D viewport recovered from a rendering error",
+  "errorBoundary.viewport.fallbackMessage": "An unexpected viewport error occurred.",
+  "errorBoundary.viewport.reloadAria": "Reload 3D viewport",
+  "errorBoundary.viewport.reload": "Reload viewport"
 }

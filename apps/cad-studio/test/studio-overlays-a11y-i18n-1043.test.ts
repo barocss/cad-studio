@@ -2,8 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { checkOverlayI18nParity, overlayT } from '../src/i18n/overlayMenusI18n';
 import { t as studioT } from '../src/i18n/studioI18n';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { MeshFileDialogs } from '../src/files/MeshFileDialogs';
+import { ProductionSheetControls } from '../src/ui/drawing/ProductionSheetControls';
+import { DEFAULT_PROJECTION_EXPORT_CONFIG } from '../src/ui/drawing/projectionSheetBridge';
 import { describeHistoryAction } from '../src/state/studioHistoryControls';
 import { shouldDismissOverlayOnKey, shouldDismissOverlayOnPointerTarget } from '../src/ui/overlayDismiss';
 
@@ -156,4 +162,66 @@ test('Wave 51B polish: additive boss linear-feature-pattern uses Feature pattern
   } as any;
   assert.equal(describeHistoryAction({ version: 1, parameters: {}, nodes: cutBase } as any, afterCut, 'en'), 'Linear cut pattern');
   assert.equal(describeHistoryAction({ version: 1, parameters: {}, nodes: cutBase } as any, afterCut, 'ko'), '선형 컷 패턴');
+});
+
+test('#922: MeshFileDialogs, ProductionSheetControls, and ModelTools wire useStudioT() for KO labels, tooltips, and aria-labels', () => {
+  const meshDialogKo = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(MeshFileDialogs, {
+        controller: {
+          meshAsk: { name: 'bracket', format: 'STL', unit: 'mm' },
+          setMeshAsk: () => {},
+          meshInUnit: { size: [40, 20, 10] },
+          openMesh: async () => {},
+          repairAsk: null,
+          setRepairAsk: () => {},
+          stage: null,
+          checkRepair: async () => {},
+          applyRepair: async () => {},
+          openMeshNode: async () => {},
+          removeRepair: () => {},
+          highlightedDefectCategory: null,
+          highlightedHoleIndex: null,
+          toggleDefectCategory: () => {},
+          toggleHoleHighlight: () => {},
+        } as any,
+      }),
+    ),
+  );
+  assert.match(meshDialogKo, /aria-label="메시 단위"/);
+  assert.match(meshDialogKo, /bracket\.stl 열기: 어떤 단위로 가져올까요\?/);
+  assert.match(meshDialogKo, />열기</);
+  assert.match(meshDialogKo, />취소</);
+
+  const prodKo = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(ProductionSheetControls, {
+        views: null,
+        config: {
+          ...DEFAULT_PROJECTION_EXPORT_CONFIG,
+          bom: { ...DEFAULT_PROJECTION_EXPORT_CONFIG.bom, enabled: true },
+        },
+        onChange: () => {},
+        onExportPdf: () => {},
+        onExportDxf: () => {},
+      }),
+    ),
+  );
+  assert.match(prodKo, /aria-label="제작 도면 시트 제어"/);
+  assert.match(prodKo, /aria-label="ISO 128 재질 단면 해칭"/);
+  assert.match(prodKo, /aria-label="시트 BOM 표 전환"/);
+  assert.match(prodKo, />레이어 DXF</);
+
+  const modelToolsSrc = readFileSync(resolve(STUDIO_SRC, 'ui/ModelTools.tsx'), 'utf8');
+  assert.doesNotMatch(modelToolsSrc, /aria-label=\{\`\$\{spec\.label\} options\`\}/);
+  assert.doesNotMatch(modelToolsSrc, /ariaLabel=\{\`\$\{spec\.label\} menu\`\}/);
+  assert.doesNotMatch(modelToolsSrc, /aria-label=\{\`Constraint: \$\{preset\.label\}\`\}/);
+  assert.match(modelToolsSrc, /t\('ribbon\.splitMenuAria'/);
+  assert.match(modelToolsSrc, /translate\('ribbon\.constraintAria'/);
+  assert.equal(studioT('ko', 'ribbon.constraintAria', { label: '일치' }), '구속: 일치');
+  assert.equal(studioT('ko', 'ribbon.splitMenuAria', { label: '돌출' }), '돌출 메뉴');
 });

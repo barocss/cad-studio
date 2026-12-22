@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { APPEARANCES, defaultRender, type RenderCamera } from '@barocss/cad-model/doc';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { RenderPanel } from '../src/ui/RenderPanel';
+import { Timeline } from '../src/ui/Timeline';
 import {
   MAX_RENDER_SHOTS,
   appendRenderShot,
@@ -438,4 +443,128 @@ test('RenderShotsStrip and RenderCompareOverlay render expected ARIA controls, A
   assert.match(overlayLiveHtml, /aria-valuenow="65"/);
   assert.match(overlayLiveHtml, /65% Shot 1 vs 35% Live Viewport/);
   assert.match(overlayLiveHtml, /Live Viewport/);
+});
+
+test('#929 & #978: RenderShotsStrip, RenderCompareOverlay, RenderPanel, and Timeline localize KO labels and enforce CPU-fallback & layout policies', () => {
+  const tracker = makeUrlTracker();
+  let state = createInitialRenderShotsState();
+  const s1 = pushMockShot(state, tracker, { presetIdx: 0 }); state = s1.state;
+  state = selectRenderShot(state, s1.shot.id);
+  state = enterCompareMode(state, {
+    shotAId: s1.shot.id,
+    targetB: { kind: 'live' },
+    split: 0.4,
+  });
+  const noop = () => {};
+
+  const stripKoHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(RenderShotsStrip, {
+        available: false,
+        geometryReady: true,
+        controller: {
+          shots: state.shots,
+          maxShots: MAX_RENDER_SHOTS,
+          selectedShotId: state.selectedShotId,
+          selectedShot: s1.shot,
+          compare: state.compare,
+          capturing: false,
+          copiedShotId: null,
+          captureLiveShot: async () => null,
+          selectShot: noop,
+          deleteShot: noop,
+          exportShot: async () => {},
+          copyShot: async () => true,
+          applyShotCamera: noop,
+          toggleCompare: noop,
+          compareShotVsLive: noop,
+          setCompareShotA: noop,
+          setCompareTargetB: noop,
+          swapCompareSides: noop,
+          resetCompareSplit: noop,
+        },
+      }),
+    ),
+  );
+  assert.match(stripKoHtml, /aria-label="렌더 샷 기록"/);
+  assert.match(stripKoHtml, /aria-label="샷 캡처"/);
+  assert.match(stripKoHtml, /aria-label="렌더 비교"/);
+  assert.match(stripKoHtml, /실시간 뷰포트/);
+  assert.match(stripKoHtml, />종료</);
+  assert.match(stripKoHtml, /WebGPU가 필요합니다/);
+
+  const overlayKoHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(RenderCompareOverlay, {
+        compare: state.compare,
+        shots: state.shots,
+        onSplitChange: noop,
+        onExit: noop,
+      }),
+    ),
+  );
+  assert.match(overlayKoHtml, /aria-label="렌더 비교 뷰포트 오버레이"/);
+  assert.match(overlayKoHtml, /aria-label="렌더 비교 와이프 슬라이더"/);
+  assert.match(overlayKoHtml, /실시간 뷰포트/);
+  assert.match(overlayKoHtml, /실시간 WebGPU/);
+
+  // #978: Studio lighting preset strip is rendered once in the lights section (not duplicated, not disabled by lookDisabled)
+  const panelHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'en' },
+      createElement(RenderPanel, {
+        render: defaultRender(),
+        selectedKeys: [],
+        lookDisabled: true,
+        onChange: noop,
+        onSaveCamera: noop,
+        onUseCamera: noop,
+        onExport: noop,
+        available: false,
+        geometryReady: true,
+        fov: 40,
+        onFov: noop,
+        onPickFocus: () => undefined,
+        onCreatePathTrace: async () => { throw new Error('unused'); },
+        imageName: 'test.png',
+      }),
+    ),
+  );
+  assert.equal((panelHtml.match(/data-render-lighting-presets/g) ?? []).length, 1);
+
+  // #978: Timeline disables Export video on CPU fallback with localized WebGPU reason tooltip
+  const timelineCpuKo = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(Timeline, {
+        animation: defaultRender().animation,
+        time: 0,
+        playing: false,
+        bodyKey: null,
+        bodyLabel: '',
+        onTime: noop,
+        onPlay: noop,
+        onChange: noop,
+        onExportVideo: noop,
+        available: false,
+        geometryReady: true,
+      }),
+    ),
+  );
+  assert.match(timelineCpuKo, /aria-label="애니메이션 영상 내보내기"[^>]*disabled=""/);
+  assert.match(timelineCpuKo, /WebGPU가 필요합니다/);
+
+  // #978: RenderShotsStrip CSS offsets below recovery badges & RenderCameraEnvironmentTab uses concise localized Env strength label
+  const hudCss = fs.readFileSync(path.resolve(process.cwd(), 'src/ui/viewport-hud-layout.css'), 'utf8');
+  assert.match(hudCss, /\.studio\.ia-3panel:has\(\[data-recovery-reopen='true'\]\) \.render-shots-strip/);
+  assert.match(hudCss, /\.studio\.ia-3panel\[data-cad-workspace='Render'\] \[data-recovery-reopen='true'\]/);
+  const camTabSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/ui/RenderCameraEnvironmentTab.tsx'), 'utf8');
+  assert.doesNotMatch(camTabSrc, /'Environment strength'/);
+  assert.match(camTabSrc, /t\('render\.envStrength'\)/);
 });

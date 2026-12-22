@@ -16,20 +16,20 @@ export function MeshFileDialogs({ controller, children }: { controller: MeshImpo
     checkRepair, applyRepair, openMeshNode, removeRepair,
     highlightedDefectCategory, highlightedHoleIndex, toggleDefectCategory, toggleHoleHighlight } = controller;
   return <>
-      {meshAsk && meshInUnit && <div className="toast card recovery" role="dialog" aria-label="Mesh units">
+      {meshAsk && meshInUnit && <div className="toast card recovery" role="dialog" aria-label={t('mesh.import.unitsDialogAria')}>
         <Icon name="straighten" className="accent" />
-        <div><div className="toast-title">Open {meshAsk.name}.{meshAsk.format.toLowerCase()}: in what unit?</div>
-          <div className="toast-hint">{meshAsk.format} files carry no unit. In {meshAsk.unit} it is {meshInUnit.size.map(fmt).join(' × ')} mm.</div>
+        <div><div className="toast-title">{t('mesh.import.unitPromptTitle', { file: `${meshAsk.name}.${meshAsk.format.toLowerCase()}` })}</div>
+          <div className="toast-hint">{t('mesh.import.unitPromptHint', { format: meshAsk.format, unit: meshAsk.unit, size: meshInUnit.size.map(fmt).join(' × ') })}</div>
           <div className="row-actions">
-            <NativeSelect aria-label="Mesh unit" value={meshAsk.unit} onChange={e => setMeshAsk(m => m && { ...m, unit: e.target.value as MeshUnit })}>
+            <NativeSelect aria-label={t('mesh.import.unitSelectAria')} value={meshAsk.unit} onChange={e => setMeshAsk(m => m && { ...m, unit: e.target.value as MeshUnit })}>
               {MESH_UNITS.map(u => <option key={u.value} value={u.value}>{u.label}</option>)}
             </NativeSelect>
-            <Button variant="default" size="sm" className="primary" onClick={() => void openMesh()}>Open</Button>
-            <Button variant="outline" size="sm" onClick={() => setMeshAsk(null)}>Cancel</Button>
+            <Button variant="default" size="sm" className="primary" onClick={() => void openMesh()}>{t('mesh.import.open')}</Button>
+            <Button variant="outline" size="sm" onClick={() => setMeshAsk(null)}>{t('mesh.import.cancel')}</Button>
           </div></div>
       </div>}
       {children}
-      {repairAsk && <MeshRepairPanel title={repairAsk.mode === 'import' ? `Open ${repairAsk.name}${repairAsk.format ? `.${repairAsk.format.toLowerCase()}` : ''}: it needs repair` : `${t('mesh.repair.titlePrefix')} ${repairAsk.name}`}
+      {repairAsk && <MeshRepairPanel title={repairAsk.mode === 'import' ? t('mesh.import.needsRepairTitle', { file: `${repairAsk.name}${repairAsk.format ? `.${repairAsk.format.toLowerCase()}` : ''}` }) : `${t('mesh.repair.titlePrefix')} ${repairAsk.name}`}
         diagnosis={repairAsk.diagnosis} steps={repairAsk.steps} onSteps={steps => setRepairAsk(a => a && { ...a, steps, result: null })} report={repairAsk.result?.report ?? null} busy={stage !== null}
         onCheck={() => void checkRepair()} onApply={() => void applyRepair()}
         {...(repairAsk.diagnosis.closed ? { onAsIs: repairAsk.mode === 'import' ? () => void openMeshNode(repairAsk) : removeRepair } : {})}
