@@ -2,3 +2,4 @@
 
 pub mod Prelude
 pub mod StudioCoreInvariants
+pub mod StudioCacheDofAndDrawing

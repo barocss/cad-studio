@@ -13,7 +13,9 @@
  *
  * Layer 2 — Differential Runtime Conformance against Real Studio TypeScript Modules:
  *   - Runs `node apps/cad-studio/scripts/test.mjs studio-antt-invariants` verifying `draftHistory`,
- *     `holdHudPreview`, `resolveBooleanTargetIndices`, and `meshAssemblyBatches`.
+ *     `holdHudPreview`, `resolveBooleanTargetIndices`, `meshAssemblyBatches`, `EngineClient` LRU
+ *     cache, `computeBottomRowLayout` hysteresis, `computeSketchDofReport`, and
+ *     `capAndClampAutoDimensions`.
  *
  * Usage:
  *   node scripts/check-studio-antt-invariants.mjs [--json] [--skip-runtime]
@@ -50,6 +52,29 @@ export const REQUIRED_STUDIO_ANTT_THEOREMS = Object.freeze({
     'trace_batch_partition_conserved',
     'batch_transform_buffer_exact',
     'batch_color_buffer_exact',
+  ]),
+  StudioCacheDofAndDrawing: Object.freeze([
+    'lru_init_bounded',
+    'lru_hit_preserves_size',
+    'lru_hit_bounded',
+    'lru_insert_bounded',
+    'lru_insert_grows_below_cap',
+    'lru_insert_evicts_at_cap',
+    'lru_retire_empties',
+    'lru_retire_bounded',
+    'hysteresis_deadband_preserves_state',
+    'hysteresis_below_threshold_stacks',
+    'hysteresis_above_unstack_unstacks',
+    'dof_constraint_non_increasing',
+    'dof_constraint_saturates_zero',
+    'dof_constraint_strict_decrease',
+    'dof_constraint_exact_conservation',
+    'auto_dim_cap_le_max',
+    'auto_dim_cap_le_raw',
+    'auto_dim_cap_preserves_within_limit',
+    'sheet_clamp_ge_lo',
+    'sheet_clamp_le_hi',
+    'sheet_clamp_preserves_in_bounds',
   ]),
 });
 
