@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commands } from '@barocss/cad-model/app';
 import { emptyDoc, rectanglePart } from '@barocss/cad-model/doc';
-import { paletteList } from '../src/ui/paletteList';
+import { paletteList, RECOMMENDED_PALETTE_COMMAND_IDS } from '../src/ui/paletteList';
 
 // D157's fix: a command's keywords must not take another command's label. The Shaft's "fillet chamfer key groove …"
 // made "fillet" + Enter open Shaft (Fillet unavailable with nothing picked sorts after it), failing 21 flow steps.
@@ -37,4 +37,17 @@ test('the palette: no word the browser flow types opens a drive or connector com
     for (const q of words) { const first = paletteList(q, ctx)[0]?.c; if (first && drives.has(first.id) && !/sprocket|pulley|belt|chain|coupling|connector/.test(q)) wrong.push(`"${q}" opens ${first.label}`); }
   }
   assert.ok(words.length > 30, String(words.length)); assert.deepEqual(wrong, []);
+});
+
+test('#982 Command Palette empty query returns curated recommended commands first (never blank)', () => {
+  const ctx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  const rows = paletteList('', ctx, commands, undefined, 'ko');
+  assert.ok(rows.length > 0, 'Empty query must return curated commands');
+  assert.equal(rows[0]?.c.id, 'sketch');
+  const topIds = rows.slice(0, 8).map(r => r.c.id);
+  for (const expected of ['sketch', 'extrude', 'fillet', 'chamfer', 'hole']) {
+    assert.ok(topIds.includes(expected), `Expected "${expected}" in top recommended commands: ${topIds.join(', ')}`);
+  }
+  assert.ok(RECOMMENDED_PALETTE_COMMAND_IDS.includes('workspace-open-assemble'));
+  assert.ok(RECOMMENDED_PALETTE_COMMAND_IDS.includes('workspace-open-drawing'));
 });

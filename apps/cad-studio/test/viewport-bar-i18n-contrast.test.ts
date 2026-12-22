@@ -41,3 +41,25 @@ test('ToolIconButton dark-mode off vs disabled states maintain unmistakable visu
   assert.match(stylesSrc, /\.tool:disabled\s*\{\s*opacity:\s*0\.35;\s*cursor:\s*not-allowed;\s*\}/);
   assert.match(stylesSrc, /\.tool\.off\s*\{\s*opacity:\s*0\.75;\s*\}/);
 });
+
+test('#988 Sketch plane bar clearance, Cancel+Esc label, dark-mode shaded region contrast, and viewport status backdrop pill', () => {
+  const planeSrc = readFileSync(path.join(STUDIO_ROOT, 'src/ui/SketchPlanePickerOverlay.tsx'), 'utf8');
+  assert.match(planeSrc, /right-\[132px\]/, 'Plane picker must reserve top-right clearance for ViewCube/HUD');
+  assert.match(planeSrc, /<ShortcutKeys keys="Esc"/, 'Plane picker cancel button must show Esc shortcut');
+
+  const topbarSrc = readFileSync(path.join(STUDIO_ROOT, 'src/ui/StudioTopBar.tsx'), 'utf8');
+  assert.match(topbarSrc, /data-sketch-exit-btn="true"/);
+  assert.match(topbarSrc, /t\('common\.cancel'\)/, 'Sketch bar exit button must show explicit Cancel label');
+  assert.match(topbarSrc, /<ShortcutKeys keys="Esc"/, 'Sketch bar exit button must show Esc shortcut');
+
+  const dockSrc = readFileSync(path.join(STUDIO_ROOT, 'src/ui/SketchToolDock.tsx'), 'utf8');
+  assert.match(
+    dockSrc,
+    /regionShadeEnabled[\s\S]*border-primary\/70 bg-primary\/15[\s\S]*data-sketch-region-shade-toggle="true"/,
+    'Active shaded regions toggle must use border-primary + tinted primary highlight',
+  );
+
+  const statusSrc = readFileSync(path.join(STUDIO_ROOT, 'src/ui/ViewportStatusBar.tsx'), 'utf8');
+  assert.match(statusSrc, /data-viewport-status-pill="true"/);
+  assert.match(statusSrc, /bg-background\/80[^\n]*backdrop-blur-sm/);
+});

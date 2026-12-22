@@ -174,13 +174,13 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
 
   return (
     <div
-      className="pointer-events-none absolute inset-x-0 top-[calc(var(--chrome-top,166px)+12px)] z-30 flex justify-center px-3"
+      className="pointer-events-none absolute left-3 right-[132px] top-[calc(var(--chrome-top,166px)+12px)] z-30 flex justify-center"
       data-sketch-plane-picker="true"
     >
       <div
         role="dialog"
         aria-label={`${t('cmd.sketch')} · ${t('sketch.panel.plane')}`}
-        className="pointer-events-auto flex max-w-[min(calc(100%-16px),960px)] flex-wrap items-center justify-center gap-1.5 rounded-xl border border-primary/50 bg-card/95 px-2.5 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.52)] backdrop-blur-md"
+        className="pointer-events-auto flex max-w-[min(calc(100%-8px),740px)] flex-wrap items-center justify-center gap-1 rounded-xl border border-primary/50 bg-card/95 px-2 py-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.52)] backdrop-blur-md"
       >
         <span className="shrink-0 whitespace-nowrap px-1 text-[12.5px] font-semibold text-foreground">
           {t('cmd.sketch')} · {t('sketch.panel.plane')}
@@ -248,10 +248,11 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
             variant="ghost"
             size="sm"
             data-sketch-plane-cancel="true"
-            className="h-8 shrink-0 whitespace-nowrap rounded-lg px-2 text-[12px] text-muted-foreground hover:text-foreground"
+            className="h-8 shrink-0 gap-1 whitespace-nowrap rounded-lg px-2 text-[12px] text-muted-foreground hover:text-foreground"
             onClick={onCancel}
           >
-            {t('common.cancel')}
+            <span>{t('common.cancel')}</span>
+            <ShortcutKeys keys="Esc" className="opacity-80" />
           </Button>
         </div>
       </div>

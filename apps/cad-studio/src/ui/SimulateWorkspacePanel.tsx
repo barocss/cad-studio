@@ -109,6 +109,60 @@ const DISPLAY_FIELDS: readonly { id: SimulationDisplayField; label: string }[] =
 
 export type SimulationInvalidationReason = 'load' | 'boundary' | 'mesh' | 'material';
 
+export type ForceInputParseResult =
+  | { readonly valid: true; readonly value: number }
+  | { readonly valid: false; readonly errorKey: 'simulate.error.invalidForce' };
+
+/** Validates positive finite force magnitude input without snapping invalid drafts back onto old digits (#977). */
+export function parsePositiveForceInput(raw: string): ForceInputParseResult {
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: false, errorKey: 'simulate.error.invalidForce' };
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return { valid: false, errorKey: 'simulate.error.invalidForce' };
+  }
+  return { valid: true, value: parsed };
+}
+
+export interface SimulateDisabledTooltips {
+  readonly addFixedKey: 'simulate.tooltip.pickFaceForFixed' | null;
+  readonly addLoadKey: 'simulate.tooltip.pickFaceForLoad' | 'simulate.error.invalidForce' | null;
+  readonly solveKey:
+    | 'simulate.tooltip.solveNeedBody'
+    | 'simulate.tooltip.solveNeedBoth'
+    | 'simulate.tooltip.solveNeedFixed'
+    | 'simulate.tooltip.solveNeedLoad'
+    | null;
+}
+
+/** Resolves localized disabled-reason tooltip keys for Simulate action buttons (#977). */
+export function resolveSimulateDisabledTooltips(input: {
+  readonly hasMesh: boolean;
+  readonly hasPickedFace: boolean;
+  readonly validDraftForce: boolean;
+  readonly fixedCount: number;
+  readonly loadCount: number;
+  readonly gravity: boolean;
+}): SimulateDisabledTooltips {
+  const addFixedKey = input.hasPickedFace ? null : 'simulate.tooltip.pickFaceForFixed';
+  const addLoadKey = !input.hasPickedFace
+    ? 'simulate.tooltip.pickFaceForLoad'
+    : !input.validDraftForce
+      ? 'simulate.error.invalidForce'
+      : null;
+  const hasLoadOrGravity = input.loadCount > 0 || input.gravity;
+  const solveKey = !input.hasMesh
+    ? 'simulate.tooltip.solveNeedBody'
+    : input.fixedCount === 0 && !hasLoadOrGravity
+      ? 'simulate.tooltip.solveNeedBoth'
+      : input.fixedCount === 0
+        ? 'simulate.tooltip.solveNeedFixed'
+        : !hasLoadOrGravity
+          ? 'simulate.tooltip.solveNeedLoad'
+          : null;
+  return { addFixedKey, addLoadKey, solveKey };
+}
+
 /** Classifies which solver input change invalidated a prior FEA result so the UI shows an explicit notice (#1004). */
 export function classifySimulationInvalidationReason(
   patch: Partial<SimulationStudyDoc>,
@@ -256,8 +310,10 @@ export function SimulateWorkspacePanel({
   const setAdvancedStudy = (next: AdvancedStudyKind) => patchSimulateSession({ advancedStudy: next });
   const draftForceText = simulateSession.draftForceText;
   const setDraftForceText = (next: string) => patchSimulateSession({ draftForceText: next });
-  const draftForceN = Number(draftForceText);
-  const validDraftForce = draftForceText.trim() !== '' && Number.isFinite(draftForceN) && draftForceN > 0;
+  const parsedDraftForce = parsePositiveForceInput(draftForceText);
+  const draftForceN = parsedDraftForce.valid ? parsedDraftForce.value : Number.NaN;
+  const validDraftForce = parsedDraftForce.valid;
+  const [loadDrafts, setLoadDrafts] = useState<Record<string, string>>({});
   const draftDirection = simulateSession.draftDirection;
   const setDraftDirection = (next: SimulationLoadDirection) => patchSimulateSession({ draftDirection: next });
   const constraintKind = simulateSession.constraintKind;
@@ -314,9 +370,18 @@ export function SimulateWorkspacePanel({
     endpointUrl: '',
   });
   const activeField: SimulationDisplayField = study.displayField ?? 'vonMises';
-  const canSolve = bodies.some(b => b.mesh.indices.length > 0)
+  const hasMeshBody = bodies.some(b => b.mesh.indices.length > 0);
+  const canSolve = hasMeshBody
     && study.fixedFaces.length > 0
     && (study.loads.length > 0 || !!study.gravity);
+  const disabledTooltips = resolveSimulateDisabledTooltips({
+    hasMesh: hasMeshBody,
+    hasPickedFace: Boolean(picked),
+    validDraftForce,
+    fixedCount: study.fixedFaces.length,
+    loadCount: study.loads.length,
+    gravity: !!study.gravity,
+  });
   const telemetryBindings = study.telemetryBindings ?? [];
   const activeTwinFrame = digitalTwinSession
     ? digitalTwinSession.frames[Math.max(0, Math.min(digitalTwinSession.frames.length - 1, twinReplayIndex))]
@@ -481,6 +546,12 @@ export function SimulateWorkspacePanel({
   };
 
   const removeLoad = (id: string) => {
+    setLoadDrafts(prev => {
+      if (!(id in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[id];
+      return copy;
+    });
     updateStudy({ loads: study.loads.filter(l => l.id !== id) });
   };
 
@@ -859,36 +930,45 @@ export function SimulateWorkspacePanel({
         </StatusBanner>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            data-simulate-add-fixed="true"
-            disabled={!picked}
-            onClick={addFixedFace}
-          >
-            {t('simulate.addFixed')}
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            data-simulate-add-load="true"
-            disabled={!picked || !validDraftForce}
-            onClick={addForceLoad}
-          >
-            {t('simulate.addLoad')}
-          </Button>
+          <span title={disabledTooltips.addFixedKey ? t(disabledTooltips.addFixedKey) : undefined}>
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              data-simulate-add-fixed="true"
+              disabled={!picked}
+              title={disabledTooltips.addFixedKey ? t(disabledTooltips.addFixedKey) : undefined}
+              aria-label={disabledTooltips.addFixedKey ? `${t('simulate.addFixed')} — ${t(disabledTooltips.addFixedKey)}` : t('simulate.addFixed')}
+              onClick={addFixedFace}
+            >
+              {t('simulate.addFixed')}
+            </Button>
+          </span>
+          <span title={disabledTooltips.addLoadKey ? t(disabledTooltips.addLoadKey) : undefined}>
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              data-simulate-add-load="true"
+              disabled={!picked || !validDraftForce}
+              title={disabledTooltips.addLoadKey ? t(disabledTooltips.addLoadKey) : undefined}
+              aria-label={disabledTooltips.addLoadKey ? `${t('simulate.addLoad')} — ${t(disabledTooltips.addLoadKey)}` : t('simulate.addLoad')}
+              onClick={addForceLoad}
+            >
+              {t('simulate.addLoad')}
+            </Button>
+          </span>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 6, marginTop: 6 }}>
           <label className="muted small" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <span>{t('simulate.forceLabel')}</span>
             <Input
-              type="number"
+              type="text"
+              inputMode="decimal"
               aria-label="Force magnitude Newtons"
-              min={1}
-              step={10}
+              aria-invalid={!validDraftForce || undefined}
+              className={`font-mono text-xs ${!validDraftForce ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
               value={draftForceText}
               onChange={e => setDraftForceText(e.target.value)}
               onBlur={() => { if (validDraftForce) setDraftForceText(String(draftForceN)); }}
@@ -912,6 +992,11 @@ export function SimulateWorkspacePanel({
             </Select>
           </div>
         </div>
+        {!validDraftForce && (
+          <div role="alert" data-simulate-force-error="true" className="mt-1 text-[11px] font-medium text-destructive">
+            {t('simulate.error.invalidForce')}
+          </div>
+        )}
 
         <div className="mt-1.5 grid grid-cols-2 gap-1.5">
           <div className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
@@ -985,45 +1070,76 @@ export function SimulateWorkspacePanel({
         <div style={{ marginTop: 8 }}>
           <div className="muted small" style={{ fontWeight: 600 }}>{t('simulate.forceLoads', { count: study.loads.length })}</div>
           {study.loads.length === 0 && <div className="muted small">{t('simulate.noneAssigned')}</div>}
-          {study.loads.map(load => (
-            <div key={load.id} className="kv" style={{ alignItems: 'center', gap: 4, marginTop: 2 }}>
-              <span className="text-[11px] font-medium" title={load.target.face}>
-                {humanizeBrepFaceLabel(load.target.face)} · {load.direction}
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Input
-                  type="number"
-                  aria-label={`Load magnitude for ${humanizeBrepFaceLabel(load.target.face)}`}
-                  className="w-16 text-right"
-                  min={1}
-                  step={10}
-                  value={load.magnitudeN}
-                  onChange={e => updateLoadMagnitude(load.id, Number(e.target.value))}
-                  onKeyDown={e => e.stopPropagation()}
-                />
-                <span className="mono" style={{ fontSize: 11 }}>N</span>
-                <Button type="button" size="xs" variant="ghost" aria-label={`Remove load ${load.id}`} onClick={() => removeLoad(load.id)}>
-                  ×
-                </Button>
-              </span>
+          {study.loads.map(load => {
+            const draftStr = loadDrafts[load.id] ?? String(load.magnitudeN);
+            const parsedLoad = parsePositiveForceInput(draftStr);
+            return (
+            <div key={load.id} className="mt-1 flex flex-col gap-0.5">
+              <div className="kv" style={{ alignItems: 'center', gap: 4 }}>
+                <span className="text-[11px] font-medium" title={load.target.face}>
+                  {humanizeBrepFaceLabel(load.target.face)} · {load.direction}
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={`Load magnitude for ${humanizeBrepFaceLabel(load.target.face)}`}
+                    aria-invalid={!parsedLoad.valid || undefined}
+                    className={`w-24 text-right font-mono text-xs ${!parsedLoad.valid ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
+                    value={draftStr}
+                    onChange={e => {
+                      const raw = e.target.value;
+                      setLoadDrafts(prev => ({ ...prev, [load.id]: raw }));
+                      const next = parsePositiveForceInput(raw);
+                      if (next.valid) updateLoadMagnitude(load.id, next.value);
+                    }}
+                    onBlur={() => {
+                      const next = parsePositiveForceInput(draftStr);
+                      if (next.valid) {
+                        setLoadDrafts(prev => {
+                          if (!(load.id in prev)) return prev;
+                          const copy = { ...prev };
+                          delete copy[load.id];
+                          return copy;
+                        });
+                      }
+                    }}
+                    onKeyDown={e => e.stopPropagation()}
+                  />
+                  <span className="mono" style={{ fontSize: 11 }}>N</span>
+                  <Button type="button" size="xs" variant="ghost" aria-label={`Remove load ${load.id}`} onClick={() => removeLoad(load.id)}>
+                    ×
+                  </Button>
+                </span>
+              </div>
+              {!parsedLoad.valid && (
+                <div role="alert" data-simulate-load-error={load.id} className="text-right text-[11px] font-medium text-destructive">
+                  {t(parsedLoad.errorKey)}
+                </div>
+              )}
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
       <div className="block" style={{ marginTop: 10 }}>
         <div className="block-title">{t('simulate.solverOverlayTitle')}</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-          <Button
-            type="button"
-            size="sm"
-            variant="default"
-            data-simulate-solve-btn="true"
-            disabled={!canSolve}
-            onClick={() => { onOverlayEnabled(true); onSolve(); }}
-          >
-            {t('simulate.solveFea')}
-          </Button>
+          <span title={disabledTooltips.solveKey ? t(disabledTooltips.solveKey) : undefined}>
+            <Button
+              type="button"
+              size="sm"
+              variant="default"
+              data-simulate-solve-btn="true"
+              disabled={!canSolve}
+              title={disabledTooltips.solveKey ? t(disabledTooltips.solveKey) : undefined}
+              aria-label={disabledTooltips.solveKey ? `${t('simulate.solveFea')} — ${t(disabledTooltips.solveKey)}` : t('simulate.solveFea')}
+              onClick={() => { onOverlayEnabled(true); onSolve(); }}
+            >
+              {t('simulate.solveFea')}
+            </Button>
+          </span>
           {feaStatus.validResult && (
             <Button
               type="button"
@@ -1152,29 +1268,21 @@ export function SimulateWorkspacePanel({
                 },
               ]}
             />
-            <div className="mt-1.5 flex flex-col gap-0.5">
-              <PropertyRow
-                label={t('simulate.row.maxVonMises')}
-                value={`${outcome.fea.maxVonMisesMPa.toFixed(2)} MPa / ${outcome.material.yieldStrengthMPa} MPa`}
-              />
-              <PropertyRow
-                label={t('simulate.row.minSafetyFactor')}
-                tone={outcome.passesTargetSf ? 'ok' : 'danger'}
-                value={`${outcome.fea.minSafetyFactor.toFixed(2)}× (${t('simulate.kpi.targetSub', { sf: outcome.targetSafetyFactor.toFixed(1) })})`}
-              />
-              <PropertyRow
-                label={t('simulate.row.maxDisplacement')}
-                value={`${outcome.fea.maxDisplacementMM.toFixed(4)} mm`}
-              />
-              <PropertyRow
-                label={t('simulate.row.meshPcg')}
-                value={`${outcome.elementCount} H8 · ${outcome.fea.dofCount.toLocaleString()} DOF · ${outcome.fea.iterations} it (${outcome.solveTimeMs} ms)`}
-              />
-              <PropertyRow
-                label={t('simulate.row.equilibrium')}
-                value={`${outcome.fea.converged ? 'CONVERGED' : 'MAX ITER'} · |ΣF| ${outcome.reactionBalanceErrN} N · ${outcome.fixedNodeCount} fix / ${outcome.loadedNodeCount} load`}
-              />
-            </div>
+            <details className="mt-1.5 rounded-md border border-border/60 bg-background/40 px-2 py-1.5" data-simulate-solver-details="true">
+              <summary className="cursor-pointer select-none text-[11px] font-medium text-muted-foreground hover:text-foreground">
+                {t('simulate.solverDetailsTitle')}
+              </summary>
+              <div className="mt-1.5 flex flex-col gap-0.5">
+                <PropertyRow
+                  label={t('simulate.row.meshPcg')}
+                  value={`${outcome.elementCount} H8 · ${outcome.fea.dofCount.toLocaleString()} DOF · ${outcome.fea.iterations} it (${outcome.solveTimeMs} ms)`}
+                />
+                <PropertyRow
+                  label={t('simulate.row.equilibrium')}
+                  value={`${outcome.fea.converged ? 'CONVERGED' : 'MAX ITER'} · |ΣF| ${outcome.reactionBalanceErrN} N · ${outcome.fixedNodeCount} fix / ${outcome.loadedNodeCount} load`}
+                />
+              </div>
+            </details>
             {convergenceReport && (
               <PanelCard className="mt-1.5 flex flex-col gap-1" data-simulate-convergence-card="true">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-foreground">
@@ -1219,6 +1327,9 @@ export function SimulateWorkspacePanel({
               <PanelCard className="mt-1.5 flex flex-col gap-1" data-simulate-probe-card="true">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-foreground">
                   {t('simulate.probe.title')}
+                </span>
+                <span className="text-[10.5px] leading-snug text-muted-foreground" data-simulate-probe-nodal-note="true">
+                  {t('simulate.probe.nodalNote')}
                 </span>
                 <PropertyRow
                   label={t('simulate.probe.maxStress')}
@@ -1352,15 +1463,24 @@ export function SimulateWorkspacePanel({
             />
           </div>
         )}
-        <SimulateAdvancedSolverSection
-          bodies={bodies}
-          material={study.material}
-          activeStudy={advancedStudy}
-          onActiveStudy={setAdvancedStudy}
-          selectedFixedFaceIds={study.fixedFaces.map(f => f.face)}
-          meshDivisions={study.meshDivisions}
-          staticOverlayActive={Boolean(feaStatus.validResult && overlayEnabled)}
-        />
+        <details
+          className="mt-2 rounded-md border border-border/60 bg-background/40 px-2 py-1.5"
+          data-simulate-advanced-disclosure="true"
+          open={advancedStudy !== 'static' ? true : undefined}
+        >
+          <summary className="cursor-pointer select-none text-[12px] font-medium text-muted-foreground hover:text-foreground">
+            {t('simulate.advancedSolverTitle')}
+          </summary>
+          <SimulateAdvancedSolverSection
+            bodies={bodies}
+            material={study.material}
+            activeStudy={advancedStudy}
+            onActiveStudy={setAdvancedStudy}
+            selectedFixedFaceIds={study.fixedFaces.map(f => f.face)}
+            meshDivisions={study.meshDivisions}
+            staticOverlayActive={Boolean(feaStatus.validResult && overlayEnabled)}
+          />
+        </details>
       </div>
       {twinVisibility.showOptInCard && (
         <PanelCard className="mt-2 flex flex-col gap-1.5" data-simulate-twin-optin="true">

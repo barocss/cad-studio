@@ -13,6 +13,25 @@ const AUTO_FINISH_SKETCH_LAUNCH = new Set(['extrude', 'thin-extrude', 'surface-e
 const PALETTE_OK = { ok: true as const };
 const PALETTE_NO_SKETCH_TEXT = { ok: false as const, reason: 'Add sketch text first.' };
 
+/** Curated frequent / recommended commands shown at the top when the Command Palette opens with an empty query (#982). */
+export const RECOMMENDED_PALETTE_COMMAND_IDS: readonly string[] = Object.freeze([
+  'sketch',
+  'extrude',
+  'fillet',
+  'chamfer',
+  'hole',
+  'shell',
+  'revolve',
+  'loft',
+  'workspace-open-assemble',
+  'workspace-open-drawing',
+  'workspace-open-simulate',
+  'workspace-open-manufacture',
+  'measure',
+  'open-parameters',
+]);
+const RECOMMENDED_RANK = new Map(RECOMMENDED_PALETTE_COMMAND_IDS.map((id, idx) => [id, idx]));
+
 function commandWorkspaceAffinity(commandId: string, activeWorkspace?: string): number {
   if (!activeWorkspace) return 1;
   const target = resolveWorkspacePaletteTarget(commandId);
@@ -95,7 +114,17 @@ export function paletteList(
     }),
     q,
   ).map(({ c }) => ({ c, a: av.get(c)! }));
-  if (!activeWorkspace || !q.trim()) return ordered;
+  if (!q.trim()) {
+    return [...ordered].sort((x, y) => {
+      const rx = RECOMMENDED_RANK.get(x.c.id);
+      const ry = RECOMMENDED_RANK.get(y.c.id);
+      if (rx !== undefined && ry !== undefined) return rx - ry;
+      if (rx !== undefined) return -1;
+      if (ry !== undefined) return 1;
+      return ordered.indexOf(x) - ordered.indexOf(y);
+    });
+  }
+  if (!activeWorkspace) return ordered;
   // Deterministic workspace-first ordering (#1143): prioritize commands belonging to `activeWorkspace`
   // ahead of cross-workspace jump commands when both match the query, with stable command-ID tie-breaking.
   return [...ordered].sort((x, y) => {
