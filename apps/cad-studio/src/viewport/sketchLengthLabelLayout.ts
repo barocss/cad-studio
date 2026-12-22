@@ -24,14 +24,68 @@ interface Press {
   moved: boolean;
 }
 
-/** A viewport-only layout for one sketch editing session. Offsets are in millimetres. */
-function createSketchLengthLabelLayout(redraw: () => void) {
+interface KeyPress {
+  pointerId: number;
+  target: SVGGElement;
+  key: string;
+  normal: XY;
+  defaultOffsetPx: number;
+  start: XY;
+  initial: number | undefined;
+  preview: number | undefined;
+  moved: boolean;
+}
+
+export interface SketchLengthLabelLayout {
+  position(label: SketchLengthLabel): number | undefined;
+  reset(label: SketchLengthLabel): void;
+  cancel(): boolean;
+  handlers(
+    label: SketchLengthLabel,
+    select: () => void,
+    edit: () => void,
+  ): {
+    onPointerDown(event: LabelPointer): void;
+    onPointerMove(event: LabelPointer): void;
+    onPointerUp(event: LabelPointer): void;
+    onPointerCancel(event: LabelPointer): void;
+    onLostPointerCapture(event: LabelPointer): void;
+    onClick(event: MouseEvent<SVGGElement>): void;
+    onDoubleClick(event: MouseEvent<SVGGElement>): void;
+  };
+  /** Optional keyed pixel offset (for radial, 2-point, rectangle, circle, slot, cross-shape dims). */
+  keyOffset?(key: string): number | undefined;
+  setKeyOffset?(key: string, offsetPx: number | undefined): void;
+  resetKeyOffset?(key: string): void;
+  setPolygonOffset?(shape: Polygon, index: number, offsetMm: number | undefined): void;
+  keyHandlers?(
+    key: string,
+    normal: XY,
+    defaultOffsetPx: number,
+    select: () => void,
+    edit: () => void,
+    singleClickEdits?: boolean,
+  ): {
+    onPointerDown(event: LabelPointer): void;
+    onPointerMove(event: LabelPointer): void;
+    onPointerUp(event: LabelPointer): void;
+    onPointerCancel(event: LabelPointer): void;
+    onLostPointerCapture(event: LabelPointer): void;
+    onClick(event: MouseEvent<SVGGElement>): void;
+    onDoubleClick(event: MouseEvent<SVGGElement>): void;
+  };
+}
+
+/** A viewport-only layout for one sketch editing session. Offsets are in millimetres (for polygon edges) or CSS pixels (for keyed dims). */
+export function createSketchLengthLabelLayout(redraw: () => void): SketchLengthLabelLayout {
   const offsets = new Map<string, number>();
+  const keyOffsets = new Map<string, number>();
   // An unfinished document may have local outlines before they receive side IDs.
   // The H/V record survives dimension edits but changes with outline topology.
   const localOffsets = new WeakMap<object, Map<number, number>>();
   const clicks = new WeakMap<SVGGElement, { moved: boolean; blocked: boolean }>();
   let press: Press | null = null;
+  let keyPress: KeyPress | null = null;
 
   function read({ shape, index }: SketchLengthLabel) {
     const id = shape.ids?.[index];
@@ -75,6 +129,26 @@ function createSketchLengthLabelLayout(redraw: () => void) {
     if (cancelled && active.target.isConnected && active.preview !== active.initial) redraw();
   }
 
+  function updateKey(event: LabelPointer, active: KeyPress) {
+    const dx = event.clientX - active.start[0], dy = event.clientY - active.start[1];
+    if (!active.moved && Math.hypot(dx, dy) < 3.5) return;
+    active.moved = true;
+    const travel = dx * active.normal[0] + dy * active.normal[1];
+    const nextOffset = Math.max(-600, Math.min(600, (active.initial ?? active.defaultOffsetPx) + travel));
+    if (nextOffset === active.preview || !Number.isFinite(nextOffset)) return;
+    active.preview = nextOffset;
+    redraw();
+  }
+
+  function endKey(active: KeyPress, cancelled: boolean) {
+    const state = clicks.get(active.target) ?? { moved: false, blocked: false };
+    state.moved = active.moved || cancelled;
+    clicks.set(active.target, state);
+    keyPress = null;
+    if (active.target.hasPointerCapture?.(active.pointerId)) active.target.releasePointerCapture(active.pointerId);
+    if (cancelled && active.target.isConnected && active.preview !== active.initial) redraw();
+  }
+
   return {
     position(label: SketchLengthLabel) {
       return press?.label.shape === label.shape && press.label.index === label.index ? press.preview : read(label);
@@ -84,9 +158,85 @@ function createSketchLengthLabelLayout(redraw: () => void) {
       redraw();
     },
     cancel() {
-      if (!press) return false;
-      end(press, true);
-      return true;
+      let cancelled = false;
+      if (press) {
+        end(press, true);
+        cancelled = true;
+      }
+      if (keyPress) {
+        endKey(keyPress, true);
+        cancelled = true;
+      }
+      return cancelled;
+    },
+    keyOffset(key: string) {
+      return keyPress?.key === key ? keyPress.preview : keyOffsets.get(key);
+    },
+    setKeyOffset(key: string, offsetPx: number | undefined) {
+      if (offsetPx === undefined || !Number.isFinite(offsetPx)) keyOffsets.delete(key);
+      else keyOffsets.set(key, Math.max(-600, Math.min(600, offsetPx)));
+      redraw();
+    },
+    resetKeyOffset(key: string) {
+      keyOffsets.delete(key);
+      redraw();
+    },
+    setPolygonOffset(shape: Polygon, index: number, offsetMm: number | undefined) {
+      write({ shape, index, normal: [0, 1], pixelsPerMillimeter: 1, automatic: 0 }, offsetMm);
+      redraw();
+    },
+    keyHandlers(key: string, normal: XY, defaultOffsetPx: number, select: () => void, edit: () => void, singleClickEdits = false) {
+      return {
+        onPointerDown(event: LabelPointer) {
+          event.stopPropagation();
+          event.preventDefault();
+          if (event.button !== 0 || !event.isPrimary || press || keyPress) return;
+          const target = event.currentTarget;
+          target.setPointerCapture?.(event.pointerId);
+          const initial = keyOffsets.get(key);
+          keyPress = {
+            pointerId: event.pointerId,
+            target,
+            key,
+            normal,
+            defaultOffsetPx,
+            start: [event.clientX, event.clientY],
+            initial,
+            preview: initial,
+            moved: false,
+          };
+        },
+        onPointerMove(event: LabelPointer) {
+          if (keyPress?.pointerId === event.pointerId) updateKey(event, keyPress);
+        },
+        onPointerUp(event: LabelPointer) {
+          if (keyPress?.pointerId !== event.pointerId) return;
+          const active = keyPress;
+          updateKey(event, active);
+          if (active.moved && active.initial !== active.preview && active.preview !== undefined) {
+            keyOffsets.set(active.key, active.preview);
+          }
+          endKey(active, false);
+          if (!active.moved) {
+            if (singleClickEdits) edit();
+            else select();
+          }
+        },
+        onPointerCancel(event: LabelPointer) {
+          if (keyPress?.pointerId === event.pointerId) endKey(keyPress, true);
+        },
+        onLostPointerCapture(event: LabelPointer) {
+          if (keyPress?.pointerId === event.pointerId) endKey(keyPress, true);
+        },
+        onClick(event: MouseEvent<SVGGElement>) {
+          const state = clicks.get(event.currentTarget);
+          if (state) state.blocked = state.moved || (event.detail > 1 && state.blocked);
+        },
+        onDoubleClick(event: MouseEvent<SVGGElement>) {
+          event.stopPropagation();
+          if (!clicks.get(event.currentTarget)?.blocked) edit();
+        },
+      };
     },
     handlers(label: SketchLengthLabel, select: () => void, edit: () => void) {
       return {
@@ -242,8 +392,6 @@ export function classifySmoothPolygonCurveVertices(poly: Polygon): {
 
   return { interiorVertices, curveArcEdges };
 }
-
-export type SketchLengthLabelLayout = ReturnType<typeof createSketchLengthLabelLayout>;
 
 export function useSketchLengthLabelLayout(sketch: SketchState | null, redraw: () => void): SketchLengthLabelLayout {
   const { plane, editNode, shape, tool, editDim } = sketch ?? {};

@@ -11,6 +11,7 @@ import {
 import { measureQuantityText } from '../ui/quantityText';
 import {
   buildSingleEntityMeasureOverlay,
+  resolveParallelFaceDrivePlan,
   resolvePrimaryMeasuredDistance,
   type MeasureDiameterOverlay,
   type MeasureEdgeLengthOverlay,
@@ -27,6 +28,8 @@ export interface PinnedMeasureDimension {
   readonly points: readonly [Vec3, Vec3];
   readonly center?: Vec3;
   readonly offsetDir?: Vec3;
+  /** User-pulled 3D world-space offset vector (`a + offsetVec`, `b + offsetVec`) anchored in 3D space. */
+  readonly offsetVec?: Vec3;
   readonly valueMm: number;
   readonly approximate?: boolean;
   readonly driveTargetBodyRef?: BodyRef | null;
@@ -49,6 +52,7 @@ export interface AddPinnedDistanceDimensionInput {
   readonly fallbackNormal?: Vec3;
   readonly hidden?: boolean;
   readonly expression?: string;
+  readonly offsetVec?: Vec3;
 }
 
 export interface AddPinnedSingleEntityDimensionInput {
@@ -57,6 +61,7 @@ export interface AddPinnedSingleEntityDimensionInput {
   readonly targets: readonly [MeasureTarget];
   readonly overlay: MeasureDiameterOverlay | MeasureEdgeLengthOverlay;
   readonly hidden?: boolean;
+  readonly offsetVec?: Vec3;
 }
 
 export type AddPinnedMeasureDimensionInput =
@@ -112,6 +117,7 @@ export function addPinnedMeasureDimension(
   const id = existing ? existing.id : (input.id ?? `pin-dim:${pairKey}`);
 
   let nextItem: PinnedMeasureDimension;
+  const offsetVec = input.offsetVec !== undefined ? input.offsetVec : existing?.offsetVec;
   if (input.targets.length === 1 && 'overlay' in input) {
     const overlay = input.overlay;
     const valueMm = overlay.kind === 'diameter' ? overlay.diameterMm : overlay.lengthMm;
@@ -122,6 +128,7 @@ export function addPinnedMeasureDimension(
       label: overlay.label,
       points: Object.freeze([overlay.a, overlay.b] as const),
       ...(overlay.kind === 'diameter' ? { center: overlay.center } : { offsetDir: overlay.offsetDir }),
+      ...(offsetVec ? { offsetVec: [offsetVec[0], offsetVec[1], offsetVec[2]] as Vec3 } : {}),
       valueMm,
       canDriveDistance: false,
       ...(hidden ? { hidden: true } : {}),
@@ -141,6 +148,7 @@ export function addPinnedMeasureDimension(
       measured: distInput.measured,
       label,
       points: Object.freeze([distInput.measured.a, distInput.measured.b] as const),
+      ...(offsetVec ? { offsetVec: [offsetVec[0], offsetVec[1], offsetVec[2]] as Vec3 } : {}),
       valueMm,
       approximate: distInput.approximate,
       driveTargetBodyRef: distInput.driveTargetBodyRef ?? null,
@@ -191,6 +199,25 @@ export function setPinnedMeasureExpression(
       ...item,
       expression: normalized,
       label: formatPinnedLabel(item.valueMm, item.approximate, normalized),
+    });
+  });
+  return changed ? next : pinned;
+}
+
+/** Update the 3D world-space pull-out `offsetVec` of a pinned 3D dimension by `id`. */
+export function updatePinnedMeasureOffset(
+  pinned: readonly PinnedMeasureDimension[],
+  id: string,
+  offsetVec: Vec3,
+): readonly PinnedMeasureDimension[] {
+  if (!offsetVec.every(Number.isFinite)) return pinned;
+  let changed = false;
+  const next = pinned.map(item => {
+    if (item.id !== id) return item;
+    changed = true;
+    return Object.freeze({
+      ...item,
+      offsetVec: [offsetVec[0], offsetVec[1], offsetVec[2]] as Vec3,
     });
   });
   return changed ? next : pinned;
@@ -464,6 +491,7 @@ export function refreshPinnedMeasureDimensions(
       ? (Object.freeze([itemA.resolvedTarget, itemB.resolvedTarget] as const) as readonly [MeasureTarget, MeasureTarget])
       : entry.targets;
     const driveInfo = resolveMeasuredBodyDriveTarget(resolvedTargets, [itemA, itemB], bodies);
+    const parallelPlan = resolveParallelFaceDrivePlan(resolvedTargets, [itemA, itemB], measured);
     next.push(
       Object.freeze({
         ...entry,
@@ -475,7 +503,7 @@ export function refreshPinnedMeasureDimensions(
         points: Object.freeze([measured.a, measured.b] as const),
         driveTargetBodyRef: driveInfo.targetBodyRef,
         driveTargetBodyLabel: driveInfo.targetBodyLabel || resolvedTargets[1].label,
-        canDriveDistance: Boolean(driveInfo.targetBodyRef && !driveInfo.sameBody),
+        canDriveDistance: Boolean((driveInfo.targetBodyRef && !driveInfo.sameBody) || parallelPlan),
         fallbackNormal: driveInfo.fallbackNormal,
       }),
     );

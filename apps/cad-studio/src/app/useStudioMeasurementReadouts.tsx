@@ -38,8 +38,10 @@ import {
   removePinnedMeasureDimension,
   setPinnedMeasureExpression,
   togglePinnedMeasureVisibility,
+  updatePinnedMeasureOffset,
   type PinnedMeasureDimension,
 } from './pinnedMeasureDimensions';
+import type { Vec3 } from '@barocss/cad-model/engine';
 
 export function useStudioMeasurementSession(generation: number, worker: number, project: ProjectStore | null) {
   // A null target list means the measurement tool is closed.
@@ -258,31 +260,81 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
       && activeSingleOverlay,
   );
   const canPinActiveMeasure = !isActiveMeasurePinned && (canPinTwoTarget || canPinSingleEntity);
-  const pinActiveMeasureDimension = canPinActiveMeasure && measure
-    ? () => {
+  const pinActiveMeasureWithOffset = measure
+    ? (offsetVec?: Vec3): PinnedMeasureDimension | null => {
         if (canPinTwoTarget && live.result && measure[0] && measure[1]) {
-          setPinnedDims(prev =>
-            addPinnedMeasureDimension(prev, {
+          const parallelPlan = onDriveParallelFace
+            ? resolveParallelFaceDrivePlan(measure, live.items, live.result)
+            : null;
+          const canDrive = Boolean(
+            (onApplyDrivingDistance && bodyDriveTarget.targetBodyRef && !bodyDriveTarget.sameBody)
+            || parallelPlan,
+          );
+          let created: PinnedMeasureDimension | null = null;
+          setPinnedDims(prev => {
+            const next = addPinnedMeasureDimension(prev, {
               targets: [measure[0], measure[1]],
               measured: live.result!,
               approximate: live.approximateDistance,
               driveTargetBodyRef: bodyDriveTarget.targetBodyRef,
               driveTargetBodyLabel: bodyDriveTarget.targetBodyLabel,
-              canDriveDistance: Boolean(onApplyDrivingDistance && bodyDriveTarget.targetBodyRef && !bodyDriveTarget.sameBody),
+              canDriveDistance: canDrive,
               fallbackNormal: bodyDriveTarget.fallbackNormal,
-            }),
-          );
-        } else if (canPinSingleEntity && activeSingleOverlay && measure[0]) {
-          setPinnedDims(prev =>
-            addPinnedMeasureDimension(prev, {
+              offsetVec,
+            });
+            const pairKey = pinnedMeasurePairKey([measure[0], measure[1]]);
+            created = next.find(item => pinnedMeasurePairKey(item.targets) === pairKey) ?? null;
+            return next;
+          });
+          if (created) return created;
+          const pairKey = pinnedMeasurePairKey([measure[0], measure[1]]);
+          return {
+            id: activeMeasurePinId ?? `pin-dim:${pairKey}`,
+            kind: 'distance',
+            targets: [measure[0], measure[1]],
+            measured: live.result,
+            label: `${resolvePrimaryMeasuredDistance(live.result).value} mm`,
+            points: [live.result.a, live.result.b],
+            offsetVec,
+            valueMm: resolvePrimaryMeasuredDistance(live.result).value,
+            canDriveDistance: canDrive,
+          };
+        }
+        if (canPinSingleEntity && activeSingleOverlay && measure[0]) {
+          let created: PinnedMeasureDimension | null = null;
+          setPinnedDims(prev => {
+            const next = addPinnedMeasureDimension(prev, {
               kind: activeSingleOverlay.kind,
               targets: [measure[0]],
               overlay: activeSingleOverlay,
-            }),
-          );
+              offsetVec,
+            });
+            const pairKey = pinnedMeasurePairKey([measure[0]]);
+            created = next.find(item => pinnedMeasurePairKey(item.targets) === pairKey) ?? null;
+            return next;
+          });
+          if (created) return created;
+          const pairKey = pinnedMeasurePairKey([measure[0]]);
+          return {
+            id: activeMeasurePinId ?? `pin-dim:${pairKey}`,
+            kind: activeSingleOverlay.kind,
+            targets: [measure[0]],
+            label: activeSingleOverlay.label,
+            points: [activeSingleOverlay.a, activeSingleOverlay.b],
+            offsetVec,
+            valueMm: activeSingleOverlay.kind === 'diameter' ? activeSingleOverlay.diameterMm : activeSingleOverlay.lengthMm,
+            canDriveDistance: false,
+          };
         }
+        return null;
       }
     : undefined;
+  const pinActiveMeasureDimension = canPinActiveMeasure && pinActiveMeasureWithOffset
+    ? () => { pinActiveMeasureWithOffset(undefined); }
+    : undefined;
+  const updatePinnedMeasureOffsetById = (id: string, offsetVec: Vec3) => {
+    setPinnedDims(prev => updatePinnedMeasureOffset(prev, id, offsetVec));
+  };
   const removePinnedMeasureById = (id: string) => {
     setPinnedDims(prev => removePinnedMeasureDimension(prev, id));
   };
@@ -297,10 +349,10 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
   const clearAllPinnedMeasures = () => {
     setPinnedDims(clearPinnedMeasureDimensions());
   };
-  const drivePinnedMeasureDistance = onApplyDrivingDistance
+  const drivePinnedMeasureDistance = (onApplyDrivingDistance || onDriveParallelFace)
     ? (id: string, targetInput: number | string): { ok: true } | { error: string } => {
         const entry = livePinnedDimensions.find(item => item.id === id);
-        if (!entry || !entry.driveTargetBodyRef || !entry.measured || entry.targets.length !== 2) {
+        if (!entry || !entry.measured || entry.targets.length !== 2) {
           return { error: studioT(loadStudioLocale(), 'measure.driveErrorFailed') };
         }
         const parsed = typeof targetInput === 'number'
@@ -308,26 +360,51 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
           : parseMeasureDistanceExpression(targetInput, doc, { allowZero: true });
         if (!parsed.ok) return { error: parsed.error };
         const targetMm = parsed.valueMm;
-        const computed = computeMeasuredBodyTranslation(entry.measured, targetMm, {
-          bodyAKey: entry.targets[0].body,
-          bodyBKey: entry.targets[1].body,
-          fallbackNormal: entry.fallbackNormal,
-        });
-        if (!computed.ok) return { error: computed.error };
-        if (Math.abs(computed.delta) < 1e-6 && !parsed.expression) return { ok: true };
-        const nextDoc = buildMeasuredDistanceTranslateDoc(
-          doc,
-          entry.driveTargetBodyRef,
-          computed.offset,
-          parsed.expression
-            ? { expression: parsed.expression, currentDistance: computed.currentDistance, dir: computed.dir }
-            : undefined,
-        );
-        const committed = onApplyDrivingDistance(nextDoc, targetMm, entry.driveTargetBodyLabel ?? entry.targets[1].label);
-        if (committed) {
-          setPinnedDims(prev => setPinnedMeasureExpression(prev, id, parsed.expression));
+
+        // 1. Two-body rigid translation drive when distinct movable body exists
+        if (onApplyDrivingDistance && entry.driveTargetBodyRef && entry.targets[0].body !== entry.targets[1].body) {
+          const computed = computeMeasuredBodyTranslation(entry.measured, targetMm, {
+            bodyAKey: entry.targets[0].body,
+            bodyBKey: entry.targets[1].body,
+            fallbackNormal: entry.fallbackNormal,
+          });
+          if (!computed.ok) return { error: computed.error };
+          if (Math.abs(computed.delta) < 1e-6 && !parsed.expression) return { ok: true };
+          const nextDoc = buildMeasuredDistanceTranslateDoc(
+            doc,
+            entry.driveTargetBodyRef,
+            computed.offset,
+            parsed.expression
+              ? { expression: parsed.expression, currentDistance: computed.currentDistance, dir: computed.dir }
+              : undefined,
+          );
+          const committed = onApplyDrivingDistance(nextDoc, targetMm, entry.driveTargetBodyLabel ?? entry.targets[1].label);
+          if (committed) {
+            setPinnedDims(prev => setPinnedMeasureExpression(prev, id, parsed.expression));
+          }
+          return committed ? { ok: true } : { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
         }
-        return committed ? { ok: true } : { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
+
+        // 2. Same-body parallel planar face offset drive
+        if (onDriveParallelFace) {
+          const itemsForPlan = entry.targets.map(t => {
+            const b = bodies[t.pick.body];
+            return b ? { pick: t.pick, mesh: b.mesh, instance: t.occurrence?.id } : null;
+          });
+          const plan = resolveParallelFaceDrivePlan(entry.targets, itemsForPlan, entry.measured);
+          if (plan) {
+            const applied = applyParallelFaceDriveOffset(doc, bodies, plan, targetMm);
+            if (!applied.ok) return { error: applied.error };
+            if (applied.unchanged) return { ok: true };
+            const committed = onDriveParallelFace(applied.doc, targetMm);
+            if (committed) {
+              setPinnedDims(prev => setPinnedMeasureExpression(prev, id, parsed.expression));
+            }
+            return committed ? { ok: true } : { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
+          }
+        }
+
+        return { error: studioT(loadStudioLocale(), 'measure.driveErrorFailed') };
       }
     : undefined;
   const panel = hasActiveMeasurement && measure ? (
@@ -422,6 +499,8 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
     isActiveMeasurePinned,
     canPinActiveMeasure,
     pinActiveMeasureDimension,
+    pinActiveMeasureWithOffset,
+    updatePinnedMeasureOffsetById,
     removePinnedMeasureById,
     togglePinnedMeasureVisibilityById,
     inspectPinnedMeasureById,
