@@ -5,7 +5,7 @@ export interface Box3 {
   max: Vec3;
 }
 
-const PATTERN_CMD_IDS = new Set(['linear-pattern', 'circular-pattern']);
+const PATTERN_CMD_IDS = new Set(['linear-pattern', 'circular-pattern', 'circular-feature-pattern']);
 
 function mergeBoxes(boxes: readonly Box3[]): Box3 | null {
   if (!boxes.length) return null;

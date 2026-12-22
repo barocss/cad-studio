@@ -201,6 +201,7 @@
   "tooltip.curvePattern": "Repeat copies of a body along a sketch curve or edge",
   "tooltip.linearCutPattern": "Repeat a cut feature along a linear axis",
   "tooltip.rectCutPattern": "Repeat a cut feature in a 2D rectangular grid",
+  "tooltip.circularFeaturePattern": "Repeat a cut or hole feature around an axis",
   "tooltip.pathCutPattern": "Repeat a cut feature along a sketch path",
   "tooltip.fillCutPattern": "Fill a bounded planar region with repeated cut features",
   "tooltip.assemblyCut": "Cut across multiple assembly bodies using a shared sketch profile",

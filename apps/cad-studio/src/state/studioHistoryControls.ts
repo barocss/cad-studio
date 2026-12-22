@@ -146,6 +146,7 @@ function classifyNodeBatch(
     if (kind === 'curve-body-pattern') return studioT(locale, 'history.feature.curvePattern');
     if (kind === 'linear-feature-pattern') return studioT(locale, 'history.feature.linearCutPattern');
     if (kind === 'rectangular-feature-pattern') return studioT(locale, 'history.feature.rectCutPattern');
+    if (kind === 'circular-feature-pattern') return studioT(locale, 'history.feature.circularFeaturePattern');
     if (kind === 'curve-feature-pattern') return studioT(locale, 'history.feature.pathCutPattern');
     if (kind === 'fill-feature-pattern') return studioT(locale, 'history.feature.fillCutPattern');
   }

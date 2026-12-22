@@ -256,7 +256,7 @@ function drillPointHeight(radius: number, pointAngleDeg: number): number {
 export function wrapHoleCommand(base: Command): Command {
   return {
     ...base,
-    hint: 'A round hole into any flat or tilted planar face: through, blind, drill point, counterbore, countersink or tapped (click circular edge for concentric snap)',
+    hint: 'A round hole into any flat, tilted, or curved face: through, blind, drill point, counterbore, countersink or tapped (click circular edge for concentric snap)',
     available(ctx: Ctx) {
       if (ctx.selection.faces.length !== 1) return base.available(ctx);
       const f = ctx.selection.faces[0];
@@ -272,6 +272,9 @@ export function wrapHoleCommand(base: Command): Command {
     fields(ctx: Ctx, values: Values): readonly Field[] {
       const f = ctx.selection.faces[0];
       const face = f ? ctx.bodies[f.body]?.mesh.faces[f.face] : undefined;
+      if (face && face.kind !== 'plane' && base.fields) {
+        return base.fields(ctx, values);
+      }
       const frame = face ? resolveHolePlaneFrame(face) : null;
       if (frame?.cardinal && base.fields) {
         return base.fields(ctx, values).map(field =>
@@ -302,6 +305,7 @@ export function wrapHoleCommand(base: Command): Command {
     defaults(ctx: Ctx): Values {
       const f = ctx.selection.faces[0];
       const face = f ? ctx.bodies[f.body]?.mesh.faces[f.face] : undefined;
+      if (face && face.kind !== 'plane' && base.defaults) return base.defaults(ctx);
       const frame = face ? resolveHolePlaneFrame(face) : null;
       if (frame?.cardinal && base.defaults) return base.defaults(ctx);
       let u = 0;
@@ -336,6 +340,9 @@ export function wrapHoleCommand(base: Command): Command {
     steps(ctx: Ctx, values: Values) {
       const f = ctx.selection.faces[0];
       const face = f ? ctx.bodies[f.body]?.mesh.faces[f.face] : undefined;
+      if (face && face.kind !== 'plane' && base.steps) {
+        return base.steps(ctx, values);
+      }
       const frame = face ? resolveHolePlaneFrame(face) : null;
       const baseSteps = frame?.cardinal && base.steps
         ? base.steps(ctx, values)
@@ -388,6 +395,9 @@ export function wrapHoleCommand(base: Command): Command {
     handles(ctx: Ctx, values: Values): CommandHandle[] {
       const f = ctx.selection.faces[0];
       const face = f ? ctx.bodies[f.body]?.mesh.faces[f.face] : undefined;
+      if (face && face.kind !== 'plane' && base.handles) {
+        return base.handles(ctx, values);
+      }
       const frame = face ? resolveHolePlaneFrame(face) : null;
       if (!frame) return [];
       if (frame.cardinal && base.handles) return base.handles(ctx, values);
@@ -431,6 +441,9 @@ export function wrapHoleCommand(base: Command): Command {
       const f = ctx.selection.faces[0];
       const body = ctx.bodies[f.body];
       const face = body.mesh.faces[f.face];
+      if (face.kind !== 'plane' && base.build) {
+        return base.build(ctx, values);
+      }
       const frame = resolveHolePlaneFrame(face);
       if (!frame) throw refusal('VALUE', 'Select a planar face for the hole.');
 

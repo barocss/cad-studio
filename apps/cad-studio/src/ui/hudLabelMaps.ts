@@ -108,6 +108,13 @@ export const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obj
   'Centre X': 'hud.field.centreX',
   'Centre Y': 'hud.field.centreY',
   'Centre Z': 'hud.field.centreZ',
+  'Tangent offset': 'hud.field.tangentOffset',
+  'Axial offset': 'hud.field.axialOffset',
+  Axis: 'hud.field.axis',
+  Span: 'hud.field.span',
+  'Pivot X': 'hud.field.pivotX',
+  'Pivot Y': 'hud.field.pivotY',
+  'Pivot Z': 'hud.field.pivotZ',
 });
 
 export const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({

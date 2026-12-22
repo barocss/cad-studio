@@ -37,6 +37,34 @@ import { resolveEdgeRepeatedClick } from './edgeRapidClickGuard';
 export type ModelPickFilter = 'all' | 'face' | 'edge' | 'vertex' | 'body';
 
 /**
+ * Re-pick a curved (cylindrical / spherical / conical) face while the Hole HUD is active (#1193).
+ * Preserves concentric snapping when the active hole targets a planar face; otherwise forwards the
+ * newly clicked 3D surface `hit.point` into `ctx.pick` and resets local curved offsets (`angleDeg`, `x`, `y`).
+ */
+export function retargetActiveCurvedHolePick(
+  cur: Active,
+  hit: { face?: { body: number; face: number } | null; point: Vec3 | null },
+): { selection: Selection; pick: Vec3 | null; ctx: Active['ctx']; values: Values } | { error: string } | null {
+  if (cur.cmd.id !== 'hole' || !hit.face) return null;
+  const currentFace = cur.ctx.selection.faces[0];
+  const currentMeshFace = currentFace ? cur.ctx.bodies[currentFace.body]?.mesh.faces[currentFace.face] : undefined;
+  if (currentMeshFace?.kind === 'plane') return null;
+  const pickedMeshFace = cur.ctx.bodies[hit.face.body]?.mesh.faces[hit.face.face];
+  if (!pickedMeshFace || pickedMeshFace.kind !== 'curved') return null;
+  const nextSelection: Selection = { ...emptySel, faces: [hit.face] };
+  const nextCtx: Active['ctx'] = { ...cur.ctx, selection: nextSelection, pick: hit.point ?? undefined };
+  const avail = cur.cmd.available(nextCtx);
+  if (!avail.ok) return { error: avail.reason };
+  const nextDefaults = cur.cmd.defaults ? cur.cmd.defaults(nextCtx) : {};
+  return {
+    selection: nextSelection,
+    pick: hit.point,
+    ctx: nextCtx,
+    values: { ...nextDefaults, ...cur.values, angleDeg: 0, x: 0, y: 0 },
+  };
+}
+
+/**
  * Pure selection transition for a viewport face/edge pick (#398, #1151).
  * - Additive (`Shift+click`) on empty background keeps the existing selection instead of resetting.
  * - Explicit `vertex` filter rejects face/edge clicks (vertex hits are handled prior to face/edge fallback).
@@ -225,6 +253,19 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
           const nextDefaults = cur.cmd.defaults ? cur.cmd.defaults(nextCtx) : {};
           setSelection(nextSelection);
           setActive(a => (a === cur ? { ...a, ctx: nextCtx, values: { ...nextDefaults, ...a.values }, preview: 'busy', error: undefined } : a));
+          return;
+        }
+      }
+      if (cur.cmd.id === 'hole' && hit.face) {
+        const retarget = retargetActiveCurvedHolePick(cur, hit);
+        if (retarget) {
+          if ('error' in retarget) {
+            setToast({ title: studioT(loadStudioLocale(), 'pick.notThatOneTitle', { label: cur.cmd.label }), hint: retarget.error, detail: '' });
+            return;
+          }
+          setPick(retarget.pick);
+          setSelection(retarget.selection);
+          setActive(a => (a === cur ? { ...a, ctx: retarget.ctx, values: retarget.values, preview: 'busy', error: undefined } : a));
           return;
         }
       }

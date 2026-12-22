@@ -115,6 +115,7 @@ const COMMAND_ICONS: Readonly<Record<string, string>> = {
   'fill-feature-pattern': 'cad-pattern-fill',
   'curve-feature-pattern': 'cad-pattern-curve',
   'rectangular-feature-pattern': 'cad-pattern-rect',
+  'circular-feature-pattern': 'cad-pattern-circular',
   'delete-face': 'cad-delete-face',
   defeature: 'cad-defeature',
   'split-line': 'cad-split-line',
