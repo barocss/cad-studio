@@ -99,6 +99,7 @@ import {
   stepCrossShapeDimensionClick,
   type CrossShapeAnchor,
 } from './crossShapeDimension';
+import { getSketchShapes } from '../sketch/sketch2dTransform';
 import { advanceSketchPointPress, edgeDragOutline, hitCircleHandle, hitRectangleCorner, hitRectangleEdge, outlineCornerPoint, pointDragOutline, type SketchPointPress } from './sketchPointDrag';
 import { defaultSlotRadius, isSketchDragDrawTool, shouldBeginSketchDragDraw, type SketchDragDrawState } from './sketchDragDraw';
 import { closedSplineOf, draggedSpline, sameSplineDef, splineDragStarted, splineHandleHit, type SplineHandleHit } from './splineHandles';
@@ -2833,6 +2834,13 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
             crossDimFirstAnchor.current = action.anchor;
             sketchDraft.current.crossDimAnchor = action.anchor;
             sketchDraft.current.crossDimHover = null;
+            const targetShape = getSketchShapes(sk)[action.anchor.shapeIndex];
+            if (targetShape && targetShape !== sk.shape) {
+              propsRef.current.onSketchPick?.(
+                { kind: 'parked-shape', shapeIndex: action.anchor.shapeIndex, shape: targetShape, anchor: action.anchor },
+                false,
+              );
+            }
             request();
             return;
           }

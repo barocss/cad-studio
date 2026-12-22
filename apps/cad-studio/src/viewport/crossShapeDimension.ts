@@ -154,6 +154,7 @@ export function resolveCrossShapeAnchor(
     }
     if (shape.kind === 'polygon' && subIndex >= 0 && subIndex < shape.points.length) {
       const pt = shape.points[subIndex];
+      if (!pt || pt.length < 2) return null;
       return { kind: 'vertex', shapeIndex, subIndex, point: [pt[0], pt[1]] };
     }
     return null;
@@ -180,6 +181,7 @@ export function resolveCrossShapeAnchor(
       if (Math.abs(shape.bulges?.[subIndex] ?? 0) > EPS) return null;
       const a = shape.points[subIndex];
       const b = shape.points[(subIndex + 1) % n];
+      if (!a || !b || a.length < 2 || b.length < 2) return null;
       return {
         kind: 'edge',
         shapeIndex,
@@ -291,6 +293,7 @@ export function pickCrossShapeAnchor(
       const n = shape.points.length;
       for (let vi = 0; vi < n; vi++) {
         const pt = shape.points[vi];
+        if (!pt || pt.length < 2) continue;
         considerPoint({ kind: 'vertex', shapeIndex, subIndex: vi, point: [pt[0], pt[1]] }, 1);
       }
       const edgeCount = shape.closed ? n : n - 1;
@@ -298,6 +301,7 @@ export function pickCrossShapeAnchor(
         if (Math.abs(shape.bulges?.[ei] ?? 0) > EPS) continue;
         const a = shape.points[ei];
         const b = shape.points[(ei + 1) % n];
+        if (!a || !b || a.length < 2 || b.length < 2) continue;
         const pa = project(a[0], a[1]);
         const pb = project(b[0], b[1]);
         const d = pointToSegmentDist2D([x, y], [pa[0], pa[1]], [pb[0], pb[1]]);

@@ -101,6 +101,7 @@
   "sketch.panel.settings": "스케치 설정",
   "sketch.panel.settingsSub": "평면 · 스냅 · 시점",
   "sketch.panel.autoLookAt": "자동 정면 보기",
+  "sketch.panel.constructionMode": "보조선으로 그리기",
   "sketch.panel.pointsCoords": "점 및 좌표",
   "sketch.panel.showAllPoints": "전체 {count}개 보기",
   "sketch.panel.plane": "평면",

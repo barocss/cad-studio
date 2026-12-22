@@ -440,7 +440,7 @@ export function VectorNetworkSketchBar({
   if (!showRegions && !showBooleans && !showVertexOrEdgeTools) return null;
 
   return (
-    <div className="mb-2 flex flex-col gap-2 rounded-md border border-border/70 bg-muted/20 p-2" data-vector-network-bar>
+    <div className="mb-2 flex flex-col gap-2.5 border-t border-border/50 pt-2.5" data-vector-network-bar>
       {showRegions && (
         <div className="sk-auto-regions flex flex-col gap-1.5" data-sketch-auto-regions role="group" aria-label="Detected sketch regions">
           <div className="flex items-center justify-between gap-1 text-[11px]">

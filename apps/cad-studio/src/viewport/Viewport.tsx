@@ -3362,7 +3362,8 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       const visTop = Math.max(0, box?.top ?? 0) + 12;
       const visBottom = Math.min(h, box?.bottom ?? h) - 12;
       const left = Math.min(Math.max(visLeft, ox - pillW / 2), Math.max(visLeft, visRight - pillW));
-      const top = Math.min(Math.max(visTop, oy + 32), Math.max(visTop, visBottom - pillH));
+      const anchorTopY = boxed && boxedAt ? Math.min(oy, boxedAt[1]) : oy;
+      const top = Math.min(Math.max(visTop, anchorTopY - pillH - 24), Math.max(visTop, visBottom - pillH));
       const options = [
         { plane: 'yz' as const, label: 'YZ' },
         { plane: 'xz' as const, label: 'XZ' },

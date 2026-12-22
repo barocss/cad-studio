@@ -55,17 +55,29 @@ export function drivingKeys(s: Polygon): Set<string> {
 }
 
 export function sketchMarks({ shape: s, project, outlinePath, view, dimensionArea, outlineLabels, referenceAnchors, rail, picked, inspected = [], hover, editDim, done = [], doc, extraParameters, extraExpressions, lengthLabelLayout, canDragLengthLabels, onDimClick, onDimEdit, onDimCommit, onRemoveConstraint }: Args): Marks {
-  const n = s.points.length, P = (p: readonly number[]): XY => { const q = project(p[0], p[1]); return [q[0], q[1]]; };
-  const pts = s.points.map(P), centroid: XY = [pts.reduce((a, p) => a + p[0], 0) / n, pts.reduce((a, p) => a + p[1], 0) / n];
+  const n = s.points.length, P = (p: readonly number[] | undefined): XY => {
+    if (!p || p.length < 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return [0, 0];
+    const q = project(p[0], p[1]);
+    return [q[0], q[1]];
+  };
+  const pts = s.points.map(P);
+  const centroid: XY = n > 0
+    ? [pts.reduce((a, p) => a + p[0], 0) / n, pts.reduce((a, p) => a + p[1], 0) / n]
+    : [0, 0];
   const svg: ReactNode[] = [], under: ReactNode[] = [], anchors = new Map(referenceAnchors);
   const mid = (i: number): XY => {
-    const b = s.bulges?.[i] ?? 0, a = s.points[i] as P2, c = s.points[(i + 1) % n] as P2;
+    if (!Number.isSafeInteger(i) || i < 0 || i >= n) return [0, 0];
+    const b = s.bulges?.[i] ?? 0, a = s.points[i] as P2 | undefined, c = s.points[(i + 1) % n] as P2 | undefined;
+    if (!a || !c) return [0, 0];
     if (!b) return P([(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]);
     const arc = arcOf(a, c, b), t = arc.start + arc.sweep / 2; return P([arc.center[0] + arc.radius * Math.cos(t), arc.center[1] + arc.radius * Math.sin(t)]);
   };
   /** The screen normal of a→b that points away from the outline's centre. */
-  const outward = (a: XY, b: XY): XY => { const u = unit(a, b), nrm: XY = [-u[1], u[0]], m: XY = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    return (m[0] + nrm[0] - centroid[0]) ** 2 + (m[1] + nrm[1] - centroid[1]) ** 2 >= (m[0] - nrm[0] - centroid[0]) ** 2 + (m[1] - nrm[1] - centroid[1]) ** 2 ? nrm : [-nrm[0], -nrm[1]]; };
+  const outward = (a: XY | undefined, b: XY | undefined): XY => {
+    if (!a || !b) return [0, -1];
+    const u = unit(a, b), nrm: XY = [-u[1], u[0]], m: XY = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    return (m[0] + nrm[0] - centroid[0]) ** 2 + (m[1] + nrm[1] - centroid[1]) ** 2 >= (m[0] - nrm[0] - centroid[0]) ** 2 + (m[1] - nrm[1] - centroid[1]) ** 2 ? nrm : [-nrm[0], -nrm[1]];
+  };
 
   const ring = (c: readonly number[], r: number) => Array.from({ length: 73 }, (_, k) => P([c[0] + r * Math.cos(k * Math.PI / 36), c[1] + r * Math.sin(k * Math.PI / 36)]));
   const circleOf = (p: SketchPick) => { if (p.done) { const d = done[p.i]; return d?.kind === 'circle' ? d : null; } return s.circles?.[p.i] ?? null; };
@@ -186,7 +198,8 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
   // Driving dimensions.
   const renderedDimLines = new Set<string>();
   for (const key of drivingKeys(s)) {
-    const i = Number(key.slice(3)), v = dimensionValue(s, key); if (v === null) continue;
+    const i = Number(key.slice(3)), v = dimensionValue(s, key);
+    if (v === null || !Number.isSafeInteger(i) || i < 0 || i >= n || !pts[i] || !pts[(i + 1) % n]) continue;
     renderedDimLines.add(key);
     if (key.startsWith('len')) linear(pts[i], pts[(i + 1) % n], v, key, undefined, i);
     else {
@@ -426,8 +439,9 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
   });
 
   // The inline editor, over the dimension being edited.
+  // Cross-shape (`xdim:...`) and done-shape (`done:...`) dimension keys are handled by `drawSketchOverlay`, never here.
   let html: ReactNode = null;
-  if (effectiveEditDim) {
+  if (effectiveEditDim && !effectiveEditDim.startsWith('xdim:') && !effectiveEditDim.startsWith('done:')) {
     const authored = drivingDimensionValue(s, effectiveEditDim);
     const v = authored ?? dimensionValue(s, effectiveEditDim);
     const d = /^(dist|dx|dy)(\d+)_(\d+)$/.exec(effectiveEditDim), g = /^ang(\d+)_(\d+)$/.exec(effectiveEditDim), cd = /^(?:cdist|cdx|cdy)(\d+)_(\d+)$/.exec(effectiveEditDim);
@@ -443,7 +457,7 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
       if (effectiveEditDim.startsWith('rad')) {
         const idx = Number(effectiveEditDim.slice(3));
         const bulge = s.bulges?.[idx] ?? 0;
-        if (idx >= 0 && idx < n && Math.abs(bulge) > 1e-6) {
+        if (Number.isSafeInteger(idx) && idx >= 0 && idx < n && s.points[idx] && s.points[(idx + 1) % n] && Math.abs(bulge) > 1e-6) {
           const arc = arcOf(s.points[idx] as P2, s.points[(idx + 1) % n] as P2, bulge);
           const leader = computeArcRadialLeader(P(arc.center), mid(idx), 30);
           svg.push(
@@ -455,8 +469,9 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
         }
       } else if (effectiveEditDim.startsWith('len')) {
         const idx = Number(effectiveEditDim.slice(3));
-        const sa = pts[idx], sb = pts[(idx + 1) % n];
-        if (idx >= 0 && idx < n && sa && sb) {
+        const sa = Number.isSafeInteger(idx) && idx >= 0 && idx < n ? pts[idx] : undefined;
+        const sb = Number.isSafeInteger(idx) && idx >= 0 && idx < n ? pts[(idx + 1) % n] : undefined;
+        if (sa && sb) {
           const span = computeLinearSpanGeometry(sa, sb, centroid, 26);
           svg.push(
             <line key={'ped-x1-' + effectiveEditDim} data-dim-extension={effectiveEditDim} x1={span.ext1[0][0]} y1={span.ext1[0][1]} x2={span.ext1[1][0]} y2={span.ext1[1][1]} className="dim-ext" />,
@@ -505,9 +520,11 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
       return g ? halfway(P(g.foot), P(g.nearest)) : null; })() : ce ? (() => { const c = s.circles?.[+ce[2]]; const e = +ce[1];
       return c && s.points[e] ? halfway(P(footOf(e, s.hv?.h.includes(e) ? 1 : 0, c.c)), P(c.c)) : null; })() : cd ? (() => { const a = pts[+cd[1]], b = centreOf(+cd[2]); return a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as XY : null; })() : g ? angleMark(+g[1], +g[2]).at : d ? (() => { const a = pts[+d[2]], b = pts[+d[3]]; return a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as XY : null; })()
       : (() => {
-          const i = Number(effectiveEditDim.slice(3));
-          if (i >= n) return null;
-          if (effectiveEditDim.startsWith('rad') && s.bulges?.[i]) {
+          const edgeMatch = /^(len|rad)(\d+)$/.exec(effectiveEditDim);
+          if (!edgeMatch) return null;
+          const i = Number(edgeMatch[2]);
+          if (!Number.isSafeInteger(i) || i < 0 || i >= n || !pts[i] || !pts[(i + 1) % n]) return null;
+          if (edgeMatch[1] === 'rad' && s.bulges?.[i] && s.points[i] && s.points[(i + 1) % n]) {
             const arc = arcOf(s.points[i] as P2, s.points[(i + 1) % n] as P2, s.bulges[i]);
             const leader = computeArcRadialLeader(P(arc.center), mid(i), 30);
             return [leader.pillAt[0], leader.pillAt[1]] as XY;
