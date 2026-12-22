@@ -43,7 +43,7 @@ export function DetailsList({ settings, sheet, layout, onChange, onRemove, crop,
           <Button key={mode} variant={detailShape === mode ? 'default' : 'ghost'} size="xs"
             aria-label={`Detail crop shape ${mode === 'circle' ? 'Circle' : 'Rect'}`}
             aria-pressed={detailShape === mode}
-            onClick={() => setDetailShape(mode)}>{mode === 'circle' ? 'Circle' : 'Rect'}</Button>
+            onClick={() => setDetailShape(mode)}>{t(mode === 'circle' ? 'drawing.details.shapeCircle' : 'drawing.details.shapeRect')}</Button>
         ))}
       </span>}
     </div>
@@ -60,7 +60,7 @@ export function DetailsList({ settings, sheet, layout, onChange, onRemove, crop,
         <Button variant="ghost" size="xs" aria-label={`Remove detail ${d.id}`} title={`Remove detail ${d.id}`} onClick={() => onRemove(d.id)}><Icon name="close" small /></Button>
         <Button variant="ghost" size="xs" aria-label={`Reset detail ${d.id} paper position`} disabled={!d.at}
           title="Automatically place this detail on its assigned sheet. Preserves its crop, scale and annotations; does not shrink it if there is no room."
-          onClick={() => onChange(resetDetailPaperPosition(settings, d))}>Auto-place</Button>
+          onClick={() => onChange(resetDetailPaperPosition(settings, d))}>{t('drawing.details.autoPlace')}</Button>
         <DetailCropEditor detail={d} crop={crop} />
         {!shown && missing && <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }}>{detailMissingMessage(d, missing)}</div>}
       </div>;
@@ -73,6 +73,7 @@ function DetailCropEditor({ detail, crop }: { detail: DrawingDetail; crop: {
   owner: object; ready: boolean; annotated: ReadonlySet<string>;
   apply(detail: DrawingDetail, fields: DetailCropFields, owner: object): string | null;
 } }) {
+  const t = useStudioT();
   const [draft, setDraft] = useState<{ owner: object; fields: DetailCropFields; error: string | null } | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const returnFocus = useRef<object | null>(null);
@@ -98,7 +99,7 @@ function DetailCropEditor({ detail, crop }: { detail: DrawingDetail; crop: {
           height: String(detail.height ?? detail.radius * 2),
         },
         error: null,
-      })}>Edit crop</Button>
+      })}>{t('drawing.details.editCrop')}</Button>
     {reason && <div className="empty">{locked ? 'Crop locked by dimensions or geometric controls. Scale and paper position remain editable.' : reason}</div>}
   </div>;
   const shape = current.fields.shape ?? 'circle';
@@ -113,7 +114,7 @@ function DetailCropEditor({ detail, crop }: { detail: DrawingDetail; crop: {
       {(['circle', 'rect'] as const).map(s => (
         <Button key={s} variant={shape === s ? 'default' : 'ghost'} size="xs"
           aria-label={`Detail ${detail.id} shape ${s}`}
-          onClick={() => setDraft({ ...current, fields: { ...current.fields, shape: s }, error: null })}>{s === 'circle' ? 'Circle' : 'Rect'}</Button>
+          onClick={() => setDraft({ ...current, fields: { ...current.fields, shape: s }, error: null })}>{t(s === 'circle' ? 'drawing.details.shapeCircle' : 'drawing.details.shapeRect')}</Button>
       ))}
     </div>
     {dimFields.map(([key, label]) => <label key={key} style={{ flex: '1 1 88px', minWidth: 0 }}>
@@ -124,8 +125,8 @@ function DetailCropEditor({ detail, crop }: { detail: DrawingDetail; crop: {
     <Button size="xs" aria-label={`Apply detail ${detail.id} crop`} disabled={!!reason} onClick={() => {
       const error = crop.apply(detail, current.fields, current.owner);
       if (error) setDraft({ ...current, error }); else setDraft(null);
-    }}>Apply</Button>
-    <Button variant="ghost" size="xs" aria-label={`Cancel detail ${detail.id} crop`} onClick={cancel}>Cancel</Button>
+    }}>{t('drawing.details.apply')}</Button>
+    <Button variant="ghost" size="xs" aria-label={`Cancel detail ${detail.id} crop`} onClick={cancel}>{t('drawing.details.cancel')}</Button>
     {current.error && <div role="status">{current.error}</div>}
   </div>;
 }

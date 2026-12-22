@@ -74,7 +74,7 @@ interface ModelEvaluationOptions {
   owner: { docNow: RefObject<StudioDoc>; readEvaluated(): StudioDoc; readBodies(): BodyResult[]; shownVariant: RefObject<string | null> };
   work: { workOwnership: RefObject<WorkOwnership<StudioDoc, StudioDoc>>; workCompletion: RefObject<object | null>; acceptanceScope: object; workFinished(): void };
   params: { parameterEdit: StudioParameterEdit | null; parameterEditNow: RefObject<StudioParameterEdit | null>; parameterRequest: RefObject<number>; setParameterEdit(edit: null): void };
-  worker: { engine: Pick<EngineClient, 'evaluate' | 'part' | 'verifyStoredInsets'>; revision: RefObject<number>; importWorkerRecovery: number; abortRef?: RefObject<AbortController | null> };
+  worker: { engine: Pick<EngineClient, 'evaluate' | 'part' | 'verifyStoredInsets'> & Partial<Pick<EngineClient, 'tryCachedEvaluate'>>; revision: RefObject<number>; importWorkerRecovery: number; abortRef?: RefObject<AbortController | null> };
   evidence: {
     evaluationEvidence: ReturnType<typeof createEvaluationEvidence>;
     routeAcceptedHandoff: RefObject<RouteEvaluationHandoff | null>;
@@ -136,20 +136,27 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
       setToast({ title: edit.failureTitle ?? (edit.kind === 'direct' ? 'Direct geometry not changed' : 'Parameters not changed'), hint, detail,
         ...(!edit.kind && !edit.roundedInset ? { documentSource: { doc: edit.base } } : {}) });
     };
-    // Issue #157: When an exact pre-evaluated handoff is already staged for this committed document,
-    // install it synchronously without flashing `busy = true` or running a redundant worker evaluation.
+    // Issue #157 & Wave 50B: When an exact pre-evaluated handoff or bounded LRU cache hit is already
+    // available for this committed document (e.g. Undo/Redo), install it synchronously without
+    // flashing `busy = true` or running a redundant worker evaluation.
     if (!edit && variantShown === false && marker === null) {
       const readyKey = evaluationKey(input);
       const readyHandoff = evaluationEvidence.peekHandoff();
-      if (readyHandoff && readyHandoff.target === docNow.current && readyHandoff.key === readyKey) {
-        evaluationEvidence.takeHandoff();
-        const result = readyHandoff.result;
+      const matchedHandoff = readyHandoff && readyHandoff.target === docNow.current && readyHandoff.key === readyKey
+        ? readyHandoff
+        : null;
+      const cachedResult = matchedHandoff
+        ? matchedHandoff.result
+        : (engine.tryCachedEvaluate?.(input, revision.current++) ?? null);
+      if (cachedResult) {
+        if (matchedHandoff) evaluationEvidence.takeHandoff();
+        const result = cachedResult;
         const prev = readBodies();
         setBusy(false); onProgress?.(null); reportDuration(result.wallTime * 1000);
         rebuildStore.set({ doc: evaluated, result });
         evaluationEvidence.remember(readyKey, result);
         setBodies(result.bodies); setProjectedCurves?.(result.projectedCurves ?? []); setBodiesFor(evaluated); claimBodies.current = false;
-        evaluationEvidence.markInstalled(result, docNow.current, evaluated);
+        if (matchedHandoff) evaluationEvidence.markInstalled(result, docNow.current, evaluated);
         if (chatSelection.current) {
           setSelection(resolveNames(result.bodies, chatSelection.current).selection);
           chatSelection.current = null;

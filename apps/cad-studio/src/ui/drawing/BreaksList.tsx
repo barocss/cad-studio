@@ -93,8 +93,8 @@ export function BreaksList({
       <Button variant="ghost" size="xs" aria-label={`Remove break ${k + 1}`} title="Remove this break" onClick={() => set(list.filter((_, i) => i !== k))}><Icon name="close" small /></Button>
     </div>)}
     <div className="flex flex-wrap items-center gap-1.5">
-      <Button variant="ghost" className="self-start" aria-label="Add break" disabled={!offer} title="Leave the middle third of the part's longest axis out of the views (change its ends after)" onClick={() => { if (offer) set([...list, offer]); }}>Add break</Button>
-      <Button variant="outline" size="xs" className="self-start" aria-label="Preview safe break" disabled={!views} title="Preview a break interval that preserves projected holes, features, and dimension anchors across Front/Top/Right views" onClick={requestPreview}>Preview safe break</Button>
+      <Button variant="ghost" className="self-start" aria-label="Add break" disabled={!offer} title="Leave the middle third of the part's longest axis out of the views (change its ends after)" onClick={() => { if (offer) set([...list, offer]); }}>{t('drawing.breaks.addBreak')}</Button>
+      <Button variant="outline" size="xs" className="self-start" aria-label="Preview safe break" disabled={!views} title="Preview a break interval that preserves projected holes, features, and dimension anchors across Front/Top/Right views" onClick={requestPreview}>{t('drawing.breaks.previewSafeBreak')}</Button>
     </div>
     {preview?.valid && preview.break && <div className="mt-1.5 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs space-y-1.5" role="group" aria-label="Safe break preview">
       <div className="font-medium text-amber-200">
@@ -105,8 +105,8 @@ export function BreaksList({
       </div>
       {previewStale && <div className="text-[11px] text-amber-400">Drawing revision changed — Apply will refuse until re-previewed.</div>}
       <div className="flex items-center gap-1.5">
-        <Button variant="default" size="xs" aria-label="Apply safe break" onClick={applyPreview}>Apply break</Button>
-        <Button variant="ghost" size="xs" aria-label="Cancel safe break preview" onClick={() => onPreviewChange?.(null)}>Cancel</Button>
+        <Button variant="default" size="xs" aria-label="Apply safe break" onClick={applyPreview}>{t('drawing.breaks.applyBreak')}</Button>
+        <Button variant="ghost" size="xs" aria-label="Cancel safe break preview" onClick={() => onPreviewChange?.(null)}>{t('drawing.breaks.cancel')}</Button>
       </div>
     </div>}
   </>;

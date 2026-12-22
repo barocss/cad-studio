@@ -16,6 +16,7 @@ import type { StudioMessageKey } from '../../i18n/studioI18n';
 
 const TITLE_FIELD_I18N_KEY: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
   organization: 'drawing.meta.field.organization',
+  number: 'drawing.meta.field.drawingNumber',
   drawingNumber: 'drawing.meta.field.drawingNumber',
   drawnBy: 'drawing.meta.field.drawnBy',
   material: 'drawing.meta.field.material',
