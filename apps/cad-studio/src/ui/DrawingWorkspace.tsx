@@ -469,6 +469,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
         setControlDeletion(null);
         setDrag(null);
         setDimensionGroup(null);
+        setHover(null);
         onClearReferencePreview();
         if (radiusMove) { setRadiusMove(null); setMessage(null); }
         if (jogDrag) { setJogDrag(null); setMessage(null); }

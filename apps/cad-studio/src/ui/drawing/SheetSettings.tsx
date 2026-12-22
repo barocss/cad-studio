@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useStudioLocale } from '../../i18n/StudioLocaleContext';
 import { translateDrawing, translateDrawingSectionError, translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
 import { t } from '../../i18n/studioI18n';
@@ -224,39 +225,46 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           // (A is the front's, by its checkbox above: added sections take B on.)
           if (at !== null) onChange(withSections(settings, [...sectionList, { id: nextSectionId([{ id: 'A', view: 'front', at: 0 }, ...sectionList], [...(wholeSettings.details ?? []).map(d => d.id), ...reserved]), view, at }]));
         }}>{translateDrawing(locale, 'sheet.addSection')}</Button>
-        {([['right', 'Right view'], ['iso', 'Isometric view'], ['dimetric', 'Dimetric view'], ['trimetric', 'Trimetric view']] as const).map(([v, label]) => <label key={v} className={FIELD}><span>{translateDrawingViewLabel(locale, v)}</span><Checkbox className={TICK} aria-label={label} checked={settings.views ? settings.views.includes(v) : v === 'right' || v === 'iso'} onChange={e => {
-          const on = new Set<SheetViewId>(settings.views ?? VIEW_IDS); if (e.target.checked) on.add(v); else on.delete(v);
-          const next = { ...settings }; delete next.views;
-          const isDefaultFour = on.size === VIEW_IDS.length && VIEW_IDS.every(x => on.has(x));
-          onChange(isDefaultFour ? next : { ...next, views: ALL_VIEW_IDS.filter(x => on.has(x)) });
-        }} /></label>)}
-        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.tangentEdges')}</span><Checkbox className={TICK} aria-label="Tangent edges" checked={!!settings.tangent} onChange={e => { const rest = { ...settings }; delete rest.tangent; onChange(e.target.checked ? { ...rest, tangent: true } : rest); }} /></label>
-        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.centreLines')}</span><Checkbox className={TICK} aria-label="Centre lines" checked={settings.centers !== false} onChange={e => { const rest = { ...settings }; delete rest.centers; onChange(e.target.checked ? rest : { ...rest, centers: false }); }} /></label>
-        {!later && hasSheet && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.bendTable')}</span><Checkbox className={TICK} aria-label="Bend table" checked={!!settings.tables?.some(x => x.from === 'bends')} onChange={e => { const rest = (settings.tables ?? []).filter(x => x.from !== 'bends'); const tables = e.target.checked ? [...rest, { id: 'bends', from: 'bends' }] : rest; const { tables: _t, ...base } = settings; void _t; onChange(tables.length ? { ...base, tables } : base); }} /></label>}
-        {!later && hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.cutList')}</span><Checkbox className={TICK} aria-label="Cut list table" checked={!!settings.tables?.some(x => x.from === 'cut-list')} onChange={e => onChange(withTable(settings, 'cut-list', e.target.checked))} /></label>}
-        {/* (FRd1, O118: the frame's welds as a table, W1… with the cut list's items.) */}
-        {!later && hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.weldList')}</span><Checkbox className={TICK} aria-label="Weld list table" checked={!!settings.tables?.some(x => x.from === 'weld-list')} onChange={e => onChange(withTable(settings, 'weld-list', e.target.checked))} /></label>}
-        {hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.weldSymbols')}</span><Checkbox className={TICK} aria-label="Weld symbols" checked={!!settings.weldSymbols} onChange={e => { const { weldSymbols: _w, ...base } = settings; void _w; onChange(e.target.checked ? { ...base, weldSymbols: true } : base); }} /></label>}
-        {!later && (kinds.size > 0 || hasBought) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.elementList')}</span><Checkbox className={TICK} aria-label="Element list table" checked={!!settings.tables?.some(x => x.from === 'elements')} onChange={e => onChange(withTable(settings, 'elements', e.target.checked))} /></label>}
-        {!later && kinds.has('spring') && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.springData')}</span><Checkbox className={TICK} aria-label="Spring data table" checked={!!settings.tables?.some(x => x.from === 'springs')} onChange={e => onChange(withTable(settings, 'springs', e.target.checked))} /></label>}
-        {!later && kinds.has('oring-gland') && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.glandTable')}</span><Checkbox className={TICK} aria-label="Gland table" checked={!!settings.tables?.some(x => x.from === 'glands')} onChange={e => onChange(withTable(settings, 'glands', e.target.checked))} /></label>}
-        {/* (O147 B2: the BOM as a table and its item balloons, for an assembly or a part with machine elements.) */}
-        {!later && (!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.bomTable')}</span><Checkbox className={TICK} aria-label="BOM table" checked={!!settings.tables?.some(x => x.from === 'bom')} onChange={e => {
-          const nextBom = e.target.checked;
-          const preserved = resolveDrawingSheetLayers({
-            showSectionAA: Boolean(sectionA),
-            bomEnabled: Boolean(settings.tables?.some(x => x.from === 'bom')),
-            dimensionIds: (settings.dimensions ?? []).map(d => d.id),
-            sectionViewIds: sectionList.map(x => x.id),
-          }, nextBom);
-          const next = withTable(settings, 'bom', preserved.showBomTable);
-          onChange({
-            ...next,
-            ...(settings.sections ? { sections: settings.sections.filter(x => preserved.visibleSectionIds.includes(x.id)) } : {}),
-            ...(settings.dimensions ? { dimensions: settings.dimensions.filter(d => preserved.visibleDimensionIds.includes(d.id)) } : {}),
-          });
-        }} /></label>}
-        {(!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.balloons')}</span><Checkbox className={TICK} aria-label="Balloons" checked={!!settings.balloons} onChange={e => { const { balloons: _b, ...base } = settings; void _b; onChange(e.target.checked ? { ...base, balloons: true } : base); }} /></label>}
+        <Collapsible className="mt-1 border-t border-[var(--line-soft)] pt-1" data-sheet-section="views-and-tables">
+          <CollapsibleTrigger className="muted w-full cursor-pointer py-0.5 text-left text-[11px] font-medium">{t(locale, 'drawing.sheet.viewsAndTablesSummary')}</CollapsibleTrigger>
+          <CollapsibleContent>
+          <div className="flex flex-col gap-0.5 pt-1">
+            {([['right', 'Right view'], ['iso', 'Isometric view'], ['dimetric', 'Dimetric view'], ['trimetric', 'Trimetric view']] as const).map(([v, label]) => <label key={v} className={FIELD}><span>{translateDrawingViewLabel(locale, v)}</span><Checkbox className={TICK} aria-label={label} checked={settings.views ? settings.views.includes(v) : v === 'right' || v === 'iso'} onChange={e => {
+              const on = new Set<SheetViewId>(settings.views ?? VIEW_IDS); if (e.target.checked) on.add(v); else on.delete(v);
+              const next = { ...settings }; delete next.views;
+              const isDefaultFour = on.size === VIEW_IDS.length && VIEW_IDS.every(x => on.has(x));
+              onChange(isDefaultFour ? next : { ...next, views: ALL_VIEW_IDS.filter(x => on.has(x)) });
+            }} /></label>)}
+            <label className={FIELD}><span>{translateDrawing(locale, 'sheet.tangentEdges')}</span><Checkbox className={TICK} aria-label="Tangent edges" checked={!!settings.tangent} onChange={e => { const rest = { ...settings }; delete rest.tangent; onChange(e.target.checked ? { ...rest, tangent: true } : rest); }} /></label>
+            <label className={FIELD}><span>{translateDrawing(locale, 'sheet.centreLines')}</span><Checkbox className={TICK} aria-label="Centre lines" checked={settings.centers !== false} onChange={e => { const rest = { ...settings }; delete rest.centers; onChange(e.target.checked ? rest : { ...rest, centers: false }); }} /></label>
+            {!later && hasSheet && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.bendTable')}</span><Checkbox className={TICK} aria-label="Bend table" checked={!!settings.tables?.some(x => x.from === 'bends')} onChange={e => { const rest = (settings.tables ?? []).filter(x => x.from !== 'bends'); const tables = e.target.checked ? [...rest, { id: 'bends', from: 'bends' }] : rest; const { tables: _t, ...base } = settings; void _t; onChange(tables.length ? { ...base, tables } : base); }} /></label>}
+            {!later && hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.cutList')}</span><Checkbox className={TICK} aria-label="Cut list table" checked={!!settings.tables?.some(x => x.from === 'cut-list')} onChange={e => onChange(withTable(settings, 'cut-list', e.target.checked))} /></label>}
+            {/* (FRd1, O118: the frame's welds as a table, W1… with the cut list's items.) */}
+            {!later && hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.weldList')}</span><Checkbox className={TICK} aria-label="Weld list table" checked={!!settings.tables?.some(x => x.from === 'weld-list')} onChange={e => onChange(withTable(settings, 'weld-list', e.target.checked))} /></label>}
+            {hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.weldSymbols')}</span><Checkbox className={TICK} aria-label="Weld symbols" checked={!!settings.weldSymbols} onChange={e => { const { weldSymbols: _w, ...base } = settings; void _w; onChange(e.target.checked ? { ...base, weldSymbols: true } : base); }} /></label>}
+            {!later && (kinds.size > 0 || hasBought) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.elementList')}</span><Checkbox className={TICK} aria-label="Element list table" checked={!!settings.tables?.some(x => x.from === 'elements')} onChange={e => onChange(withTable(settings, 'elements', e.target.checked))} /></label>}
+            {!later && kinds.has('spring') && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.springData')}</span><Checkbox className={TICK} aria-label="Spring data table" checked={!!settings.tables?.some(x => x.from === 'springs')} onChange={e => onChange(withTable(settings, 'springs', e.target.checked))} /></label>}
+            {!later && kinds.has('oring-gland') && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.glandTable')}</span><Checkbox className={TICK} aria-label="Gland table" checked={!!settings.tables?.some(x => x.from === 'glands')} onChange={e => onChange(withTable(settings, 'glands', e.target.checked))} /></label>}
+            {/* (O147 B2: the BOM as a table and its item balloons, for an assembly or a part with machine elements.) */}
+            {!later && (!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.bomTable')}</span><Checkbox className={TICK} aria-label="BOM table" checked={!!settings.tables?.some(x => x.from === 'bom')} onChange={e => {
+              const nextBom = e.target.checked;
+              const preserved = resolveDrawingSheetLayers({
+                showSectionAA: Boolean(sectionA),
+                bomEnabled: Boolean(settings.tables?.some(x => x.from === 'bom')),
+                dimensionIds: (settings.dimensions ?? []).map(d => d.id),
+                sectionViewIds: sectionList.map(x => x.id),
+              }, nextBom);
+              const next = withTable(settings, 'bom', preserved.showBomTable);
+              onChange({
+                ...next,
+                ...(settings.sections ? { sections: settings.sections.filter(x => preserved.visibleSectionIds.includes(x.id)) } : {}),
+                ...(settings.dimensions ? { dimensions: settings.dimensions.filter(d => preserved.visibleDimensionIds.includes(d.id)) } : {}),
+              });
+            }} /></label>}
+            {(!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.balloons')}</span><Checkbox className={TICK} aria-label="Balloons" checked={!!settings.balloons} onChange={e => { const { balloons: _b, ...base } = settings; void _b; onChange(e.target.checked ? { ...base, balloons: true } : base); }} /></label>}
+          </div>
+          </CollapsibleContent>
+        </Collapsible>
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.title')}</span><Input className={CONTROL} aria-label="Drawing title" value={titleDraft ?? title} onChange={e => setTitleDraft(e.target.value)}
           onBlur={() => { if (titleDraft !== null) { const rest = { ...settings }; delete rest.title; onChange(titleDraft.trim() && titleDraft.trim() !== fileName ? { ...rest, title: titleDraft.trim() } : rest); setTitleDraft(null); } }}
           onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></label>
@@ -270,8 +278,10 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
         {!later && <FitListControls settings={settings} sourceDoc={sourceDoc} onChange={onChange} />}
         {later ? <div className="empty" aria-label="First sheet items">{translateDrawing(locale, 'sheet.laterNotice')}</div> : <DrawingMetadata settings={settings} wholeSettings={wholeSettings} massGrams={totalDrawingMassGrams(bodies)} onChange={onChange} onRefused={hint => onToast({ title: 'Drawing metadata unchanged', hint, detail: '' })} />}
         {layout && !layout.fits && <div className="empty" style={{ color: 'var(--warn)' }}>The views do not fit the sheet at {scaleLabel(layout.scale)}. Pick a smaller scale or a larger sheet.</div>}
-        <div className="mt-2 flex flex-col gap-1 border-t border-[var(--line-soft)] pt-2" role="group" aria-label={t(locale, 'surfaceRoughness.heading')}>
-          <div className="card-title">{t(locale, 'surfaceRoughness.heading')}</div>
+        <Collapsible className="mt-2 border-t border-[var(--line-soft)] pt-2" data-sheet-section="surface-roughness">
+          <CollapsibleTrigger className="muted w-full cursor-pointer py-0.5 text-left text-[11px] font-medium">{t(locale, 'surfaceRoughness.heading')}</CollapsibleTrigger>
+          <CollapsibleContent>
+          <div className="mt-1 flex flex-col gap-1" role="group" aria-label={t(locale, 'surfaceRoughness.heading')}>
           <label className={FIELD}>
             <span>{t(locale, 'surfaceRoughness.targetRef')}</span>
             <Input
@@ -354,6 +364,8 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
               ))}
             </div>
           )}
-        </div>
+          </div>
+          </CollapsibleContent>
+        </Collapsible>
   </>;
 }

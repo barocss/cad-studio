@@ -10,19 +10,7 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 import { AiRuntimePopover } from './AiRuntimePopover';
 import { Icon } from './atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
-import type { StudioI18nKey } from '../i18n/studioI18n';
 import './quickstart.css';
-
-const QUICKSTART_CARD_I18N: Readonly<Record<QuickstartCardId, {
-  readonly title: StudioI18nKey;
-  readonly sub: StudioI18nKey;
-  readonly badge: StudioI18nKey;
-}>> = Object.freeze({
-  nema17: { title: 'quickstart.card.nema17.title', sub: 'quickstart.card.nema17.sub', badge: 'quickstart.card.nema17.badge' },
-  enclosure: { title: 'quickstart.card.enclosure.title', sub: 'quickstart.card.enclosure.sub', badge: 'quickstart.card.enclosure.badge' },
-  import: { title: 'quickstart.card.import.title', sub: 'quickstart.card.import.sub', badge: 'quickstart.card.import.badge' },
-  'blank-sketch': { title: 'quickstart.card.blankSketch.title', sub: 'quickstart.card.blankSketch.sub', badge: 'quickstart.card.blankSketch.badge' },
-});
 
 export interface QuickstartOverlayProps {
   runtimeSettings: StoredAiRuntimeSettings;
@@ -212,7 +200,7 @@ export function QuickstartOverlay({
               key={card.id}
               type="button"
               role="listitem"
-              aria-label={t(QUICKSTART_CARD_I18N[card.id].title)}
+              aria-label={t(card.titleKey)}
               className="quickstart-starter"
               data-quickstart-card={card.id}
               onClick={() => {
@@ -225,10 +213,10 @@ export function QuickstartOverlay({
             >
               <div className="quickstart-starter-top">
                 <Icon name={card.icon} small className="quickstart-starter-icon" />
-                <span className="quickstart-starter-badge">{t(QUICKSTART_CARD_I18N[card.id].badge)}</span>
+                <span className="quickstart-starter-badge">{t(card.badgeKey)}</span>
               </div>
-              <div className="quickstart-starter-title">{t(QUICKSTART_CARD_I18N[card.id].title)}</div>
-              <div className="quickstart-starter-sub">{t(QUICKSTART_CARD_I18N[card.id].sub)}</div>
+              <div className="quickstart-starter-title">{t(card.titleKey)}</div>
+              <div className="quickstart-starter-sub">{t(card.subtitleKey)}</div>
             </button>
           ))}
         </div>

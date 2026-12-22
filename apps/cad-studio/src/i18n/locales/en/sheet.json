@@ -92,5 +92,14 @@
   "drawing.prod.iso128Sheet": "ISO 128 Sheet",
   "drawing.prod.resetIso128": "Reset ISO 128",
   "drawing.prod.exportPdf": "PDF 1.4",
-  "drawing.prod.exportDxf": "Layered DXF"
+  "drawing.prod.exportDxf": "Layered DXF",
+  "drawing.export.dimensionCsvTip": "Current-sheet dimensions (mm)",
+  "drawing.export.dimensionCsvDisabledTip": "Add at least one dimension to export Dimension CSV",
+  "drawing.export.inspectionCsvTip": "All-sheet numbered inspection items",
+  "drawing.export.inspectionCsvDisabledTip": "Add dimensions, tolerances, or inspection items to enable Inspection CSV",
+  "drawing.sheet.viewsAndTablesSummary": "Views, edges & tables",
+  "templates.openSampleAria": "Open sample {name}",
+  "templates.newFromAria": "New from {name}",
+  "templates.removeAria": "Remove template {name}",
+  "templates.removeTitle": "Remove {name}"
 }

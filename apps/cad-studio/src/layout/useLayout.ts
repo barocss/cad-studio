@@ -3,11 +3,26 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 /** The chat column's width range and default (CSS px), and its collapsed strip's. */
 export const CHAT_MIN = 320, CHAT_MAX = 520, CHAT_DEFAULT = 360, CHAT_STRIP = 44;
 /** The left navigation panel's resizable width range, default, and collapsed strip width (CSS px). */
-export const LEFT_RAIL_WIDTH = 52, NARROW_VIEWPORT_BREAKPOINT = 1280;
+export const LEFT_RAIL_WIDTH = 52, NARROW_VIEWPORT_BREAKPOINT = 1280, COMPACT_DESKTOP_BREAKPOINT = 1400;
 export const LEFT_PANEL_MIN = 200, LEFT_PANEL_MAX = 440, LEFT_PANEL_WIDTH = 240, LEFT_STRIP = 32;
 /** The right dock's resizable width range and defaults (CSS px), and the centre's least width. */
 export const DOCK_MIN = 260, DOCK_MAX = 760, DOCK_DEFAULT = 300, DOCK_LABS_DEFAULT = 460;
 export const DOCK_WIDTH = DOCK_DEFAULT, DOCK_NARROW = 280, CENTRE_MIN = 520, DOCK_STAGE_MIN = 320;
+
+/**
+ * Workspaces whose primary controls live in the right inspector drawer (`Simulate`, `Render`,
+ * `Manufacture`, `Draw`). Auto-closing docked AI Chat on switch (unless open proposals require it)
+ * keeps the workspace inspector visible and prevents crushing the 3D viewport at <=1400px (#976).
+ */
+export function shouldAutoCloseChatOnWorkspaceChange(
+  workspace: string,
+  windowWidth: number,
+  openProposals = 0,
+): boolean {
+  if (openProposals > 0) return false;
+  if (workspace === 'Simulate' || workspace === 'Render' || workspace === 'Draw') return true;
+  return workspace === 'Manufacture' && windowWidth <= COMPACT_DESKTOP_BREAKPOINT;
+}
 
 export const DOCK_WIDTH_STORAGE_KEY = 'studio.dockWidth.v2';
 export const LABS_DOCK_WIDTH_STORAGE_KEY = 'studio.labsDockWidth';

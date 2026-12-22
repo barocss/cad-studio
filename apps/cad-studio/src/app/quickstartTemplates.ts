@@ -2,6 +2,7 @@
 // Every starter document builds valid, kernel-verified parametric B-Rep solids with named top-level parameters
 // that immediately surface as tactile canvas sliders for zero-CLI onboarding.
 import { emptyDoc, prefixDoc, starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
 
 export type QuickstartCardId = 'nema17' | 'enclosure' | 'import' | 'blank-sketch';
 
@@ -10,6 +11,9 @@ export interface QuickstartCard {
   readonly title: string;
   readonly subtitle: string;
   readonly badge: string;
+  readonly titleKey: StudioMessageKey;
+  readonly subtitleKey: StudioMessageKey;
+  readonly badgeKey: StudioMessageKey;
   readonly icon: string;
   readonly suggestedPrompt?: string;
 }
@@ -20,6 +24,9 @@ export const QUICKSTART_CARDS: readonly QuickstartCard[] = [
     title: 'NEMA-17 Motor Bracket',
     subtitle: 'Parametric mount plate with Ø22 pilot bore & 31 mm M3 pattern',
     badge: 'Parametric',
+    titleKey: 'quickstart.card.nema17.title',
+    subtitleKey: 'quickstart.card.nema17.sub',
+    badgeKey: 'quickstart.card.nema17.badge',
     icon: 'build',
     suggestedPrompt: 'Add a 90° mounting flange with two M4 slots on the bottom edge of this NEMA-17 bracket.',
   },
@@ -28,6 +35,9 @@ export const QUICKSTART_CARDS: readonly QuickstartCard[] = [
     title: 'Sensor Board Enclosure',
     subtitle: 'Quick-Fit shelled housing with live size & wall sliders',
     badge: 'Quick-Fit',
+    titleKey: 'quickstart.card.enclosure.title',
+    subtitleKey: 'quickstart.card.enclosure.sub',
+    badgeKey: 'quickstart.card.enclosure.badge',
     icon: 'deployed_code',
     suggestedPrompt: 'Add a USB-C cutout on the front wall and four corner standoffs inside the enclosure.',
   },
@@ -36,6 +46,9 @@ export const QUICKSTART_CARDS: readonly QuickstartCard[] = [
     title: 'Import STEP / DXF / IGES',
     subtitle: 'Open or drop a 3D model, 2D DXF profile, or photo',
     badge: 'Drop file',
+    titleKey: 'quickstart.card.import.title',
+    subtitleKey: 'quickstart.card.import.sub',
+    badgeKey: 'quickstart.card.import.badge',
     icon: 'file_open',
   },
   {
@@ -43,9 +56,22 @@ export const QUICKSTART_CARDS: readonly QuickstartCard[] = [
     title: 'Blank Sketch',
     subtitle: 'Start on an empty XY sketch plane for manual modeling',
     badge: 'Manual CAD',
+    titleKey: 'quickstart.card.blankSketch.title',
+    subtitleKey: 'quickstart.card.blankSketch.sub',
+    badgeKey: 'quickstart.card.blankSketch.badge',
     icon: 'draw',
   },
 ];
+
+/** Returns the 4 Quickstart template cards localized for `locale` (`en` / `ko`) from JSON i18n (#1008). */
+export function getLocalizedQuickstartCards(locale: StudioLocale): readonly QuickstartCard[] {
+  return QUICKSTART_CARDS.map(card => ({
+    ...card,
+    title: studioT(locale, card.titleKey),
+    subtitle: studioT(locale, card.subtitleKey),
+    badge: studioT(locale, card.badgeKey),
+  }));
+}
 
 /**
  * NEMA-17 Motor Bracket parametric starter document:

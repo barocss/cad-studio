@@ -3941,7 +3941,7 @@
   top: auto !important;
   left: auto !important;
   transform: none !important;
-  right: 16px !important;
+  right: calc(var(--inspector-open-w, 16px) + 12px) !important;
   bottom: 58px !important;
   z-index: 42 !important;
 }
