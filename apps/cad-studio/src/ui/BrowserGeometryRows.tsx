@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { collectVisibleDirectSurfaceIds } from '../app/directSurfaceSelection';
 import { emptySel } from '../app/studioConstants';
+import { inspectCommittedSketchProjectionHealth } from '../sketch/associativeProjection';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { Icon } from './atoms';
@@ -122,7 +123,8 @@ export interface SketchBrowserRowsProps {
 }
 
 /** One free sketch row of the Model tree. */
-export function SketchRow({ index, selected, readers, onPick, onEdit, onContextMenu, onDelete }: {
+export function SketchRow({ doc, index, selected, readers, onPick, onEdit, onContextMenu, onDelete }: {
+  doc?: StudioDoc;
   index: number;
   selected?: readonly number[];
   readers: ReadonlySet<number>;
@@ -135,13 +137,19 @@ export function SketchRow({ index, selected, readers, onPick, onEdit, onContextM
   const active = selected?.includes(index) ? ' sel' : '';
   const isReader = readers.has(index);
   const cls = active + (isReader ? ' param-reader-highlight' : '');
+  const projectionHealth = doc ? inspectCommittedSketchProjectionHealth(doc, index) : null;
+  const brokenLinks = projectionHealth?.brokenCount ?? 0;
+  const brokenTip = brokenLinks > 0 ? t('sketch.projectedLinks.brokenTreeTip', { count: brokenLinks }) : undefined;
   return <div className={'ol-row' + cls}>
     <span className="tree-leaf-dot" aria-hidden="true" />
     <button
       type="button"
       data-node-index={index}
       data-param-reader={isReader ? 'true' : undefined}
+      data-sketch-broken-links={brokenLinks > 0 ? String(brokenLinks) : undefined}
       aria-label={t('a11y.tree.selectSketch', { index: index + 1 })}
+      title={brokenTip}
+      data-tip={brokenTip}
       className={'ol' + cls}
       onClick={event => onPick(index, event.shiftKey || event.metaKey || event.ctrlKey)}
       onDoubleClick={onEdit ? () => onEdit(index) : undefined}
@@ -149,6 +157,15 @@ export function SketchRow({ index, selected, readers, onPick, onEdit, onContextM
     >
       <Icon name="cad-sketch" small />
       <span className="ol-label">{t('cmd.sketch')} {index + 1}</span>
+      {brokenLinks > 0 && (
+        <span
+          className="ml-auto shrink-0 text-[11px] font-medium text-amber-400"
+          data-sketch-broken-indicator="true"
+          title={brokenTip}
+        >
+          ⚠ {brokenLinks}
+        </span>
+      )}
     </button>
     {onDelete && (
       <ToolIconButton

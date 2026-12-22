@@ -8,6 +8,9 @@ import { applySliceToSketchState, canSliceSketchShapes } from '../sketch/vectorN
 import { activateSelectedShapeInSketch, classifyOffsetDirectionForPoint, computeSelectionBounds, deleteSelectedShapes, flipSelectedShapes, getSketchShapes, hitTestSketchShape, isShapeFixed, mirrorCopySelectedShapes, mirrorCopyShapesAcrossLine, offsetSelectedShapes, pickSketchShapeOrSegmentAtPoint, resolveMirrorLineForCanvasClick, snapPointToModelTargets, translateSelectedShapes, type ModelSnapTarget2D, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
 import { applyAssociativeMirror2D, applyCircularSketchPattern2D, applyLinearSketchPattern2D } from '../sketch/sketchPattern2d';
 import { executeProject3DToSketch, pick3DEntityOnSketchPlane, type Project3DMode, type Selected3DRefs } from '../sketch/project3dToSketch';
+import { getSketchProjectedRefs, mergeProjectedRefs, withSketchProjectedRefs } from '../sketch/associativeProjection';
+import { applyShapesToSketch } from '../sketch/sketch2dTransform';
+import type { SketchProjectedRef } from '@barocss/cad-model/doc';
 import { applySketch2DBlendSelection, type Sketch2DBlendConfig } from '../sketch/sketch2dBlend';
 import { closeActiveOpenSketchChain, finishActiveOpenSketchChain } from '../sketch/sketchUxV2';
 import { downloadCleanSketchDxf, exportCleanSketchStateDxf } from '../sketch/cleanSketchDxf';
@@ -460,7 +463,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   );
 
   const handleApplyProject3D = useCallback(
-    (pickedShapes?: readonly SketchShape[]) => {
+    (pickedShapes?: readonly SketchShape[], pickedProjectedRefs?: readonly SketchProjectedRef[]) => {
       const res = executeProject3DToSketch({
         existingShapes: shapes,
         bodies,
@@ -470,6 +473,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         hiddenBodies,
         selection3D,
         pickedShapes,
+        pickedProjectedRefs,
       });
       if (!res.ok) {
         onNotify?.(
@@ -478,14 +482,25 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         );
         return;
       }
-      applyShapesUpdate(res.shapes);
+      if (res.projectedRefs.length > 0) {
+        onUpdateSketch(prev => {
+          if (!prev) return prev;
+          const nextWithShapes = applyShapesToSketch(prev, res.shapes);
+          const mergedRefs = mergeProjectedRefs(getSketchProjectedRefs(prev), res.projectedRefs);
+          const next = withSketchProjectedRefs(nextWithShapes, mergedRefs);
+          latestSketchRef.current = next;
+          return next;
+        });
+      } else {
+        applyShapesUpdate(res.shapes);
+      }
       onChangeSelectedShapes(res.addedIndices);
       onNotify?.(
         t('sketch.modify.project3d'),
         t('sketch.project3d.appliedHint', { count: res.addedIndices.length }),
       );
     },
-    [applyShapesUpdate, bodies, hiddenBodies, onChangeSelectedShapes, onNotify, project3DConstruction, project3DMode, selection3D, shapes, sketch.plane, t],
+    [applyShapesUpdate, bodies, hiddenBodies, onChangeSelectedShapes, onNotify, onUpdateSketch, project3DConstruction, project3DMode, selection3D, shapes, sketch.plane, t],
   );
 
   const handleApplyBlend2D = useCallback(
@@ -1284,7 +1299,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           { hiddenBodies, construction: project3DConstruction },
         );
         if (picked) {
-          handleApplyProject3D(picked.shapes);
+          handleApplyProject3D(picked.shapes, picked.projectedRefs);
         } else {
           onNotify?.(t('sketch.modify.project3d'), t('sketch.project3d.noMatch'));
         }

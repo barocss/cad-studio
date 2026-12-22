@@ -16,6 +16,7 @@ import { historyFilletInteriorProblems, type FilletInteriorKey } from '../app/fi
 import { countersinkHistoryProblem } from '../app/countersinkHistoryInput';
 import { nodeFilletType } from '../app/filletFamily';
 import { FilletTypeFields } from './FilletTypeFields';
+import { inspectCommittedSketchProjectionHealth } from '../sketch/associativeProjection';
 import { TierAKernelControls } from './TierAKernelControls';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { dimNumber, featureLabel, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
@@ -497,6 +498,28 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           setDraft(current => current.map((item, k) => (k === index ? patched : item)));
         }}
       />
+      {doc && node?.kind === 'sketch' && node.projectedRefs && node.projectedRefs.length > 0 && (() => {
+        const health = inspectCommittedSketchProjectionHealth(doc, index);
+        if (health.brokenCount > 0) {
+          return (
+            <div
+              className="mt-2 border-t border-border/50 pt-2 text-[12px] text-amber-300"
+              role="alert"
+              data-node-broken-projections={String(health.brokenCount)}
+            >
+              ⚠ {t('sketch.projectedLinks.brokenNodeNotice', { count: health.brokenCount })}
+            </div>
+          );
+        }
+        return (
+          <div
+            className="mt-2 border-t border-border/50 pt-2 text-[12px] text-muted-foreground"
+            data-node-linked-projections={String(health.total)}
+          >
+            {t('sketch.projectedLinks.linkedSummary', { count: health.total })}
+          </div>
+        );
+      })()}
       {onEditSketch && <Button variant="outline" size="sm" aria-label={t('nodeEditor.editSketch')} title={t('nodeEditor.reopenSketchTip')} onClick={() => { retireEvaluation(); onEditSketch(); }}><Icon name="draw" small /> {t('nodeEditor.editSketch')}</Button>}
       {insetBinding && insetTarget !== undefined && insetTargetNode && <div role="group" aria-label={t('nodeEditor.linkedInsetAria')}>
         <div className="field"><span>{t('nodeEditor.insetSourceFace')}</span><span className="break-all">{insetBinding.face}</span></div>
