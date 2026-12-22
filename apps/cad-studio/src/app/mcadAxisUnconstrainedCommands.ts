@@ -39,6 +39,7 @@ import {
   type Vec3,
 } from '@barocss/cad-model/engine';
 import { duplicateBody } from '@barocss/cad-model/chat/features';
+export { duplicateBody };
 
 const OK = { ok: true as const };
 const RAD2DEG = 180 / Math.PI;

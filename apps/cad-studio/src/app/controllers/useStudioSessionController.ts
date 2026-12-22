@@ -1784,7 +1784,7 @@ export function useStudioSessionController() {
           setWorkspace('Design');
           setPreviewMode(current => resolvePreviewModeForWorkspace(current, 'Design', manufactureTab));
         }
-        cutSourceIntent.current = isFeaturePatternTargetKind(node.kind) ? { doc, selection, index } : null;
+        cutSourceIntent.current = (isFeaturePatternTargetKind(node.kind) || node.kind === 'profile-relief' || node.kind === 'extrude' || node.kind === 'revolve') ? { doc, selection, index } : null;
       },
       openCommand: command => { setMarker(null); setEditNode(null); setActive(null); setPreviewBodies(null); setRestart(command); },
       openFromHistory, setEditNode,
