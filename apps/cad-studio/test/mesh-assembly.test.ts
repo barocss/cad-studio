@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { emptyDoc, withNode, type PartInstance } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
-import { meshAssemblyBatches, meshAssemblyPlan } from '../src/viewport/meshAssembly';
+import { AssemblySceneRenderer } from '@barocss/gpu/viewer';
+import {
+  buildLargeMeshAssemblyDoc,
+  meshAssemblyBatches,
+  meshAssemblyPlan,
+  planMeshAssemblyGpuDriven,
+  type MeshAssemblyBody,
+} from '../src/viewport/meshAssembly';
 
 const part = withNode(emptyDoc(), { kind: 'mesh', name: 'Tetrahedron', unit: 'mm', representation: 'facets',
   positions: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], indices: [0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3] });
@@ -25,10 +32,138 @@ test('oversized native rack draws a definition under each original occurrence pa
   const [batch] = batches;
   assert.equal(batch.paths.length, 300);
   assert.deepEqual(batch.paths.slice(0, 2), ['rack/p0', 'rack/p1']);
-  assert.deepEqual(batch.transforms.slice(12, 15), [5, 11, 0]);
-  assert.deepEqual(batch.transforms.slice(28, 31), [5, 12, 0]);
-  assert.deepEqual(batch.colors.slice(0, 3), [1, 0, 0]);
-  assert.notDeepEqual(batch.colors.slice(3, 6), [1, 0, 0]);
+  assert.deepEqual(Array.from(batch.transforms.slice(12, 15)), [5, 11, 0]);
+  assert.deepEqual(Array.from(batch.transforms.slice(28, 31)), [5, 12, 0]);
+  assert.deepEqual(Array.from(batch.colors.slice(0, 3)), [1, 0, 0]);
+  assert.notDeepEqual(Array.from(batch.colors.slice(3, 6)), [1, 0, 0]);
   assert.equal(meshAssemblyPlan({ ...doc, instances: [{ ...rack, doc: { ...rack.doc, instances: [leaf] } }] }), null);
   assert.equal(meshAssemblyPlan({ ...doc, instances: [{ ...rack, rigidity: 'flexible' }] }), null);
+});
+
+test('meshAssemblyBatches groups multi-body styles & opacities identically without JSON.stringify and feeds GPU-driven planner', () => {
+  const makeBody = (key: string, xOffset: number): MeshAssemblyBody => ({
+    key,
+    mesh: {
+      positions: new Float32Array([xOffset, 0, 0, xOffset + 1, 0, 0, xOffset, 1, 0]),
+      normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+      indices: new Uint32Array([0, 1, 2]),
+    },
+  });
+  const bodies = [makeBody('b0', 0), makeBody('b1', 10), makeBody('b2', 20)];
+  const count = 300;
+  const instances: PartInstance[] = Array.from({ length: count }, (_, i) => ({
+    id: `p${i}`,
+    name: `P${i}`,
+    doc: part,
+    position: [i * 2, 0, 0],
+    rotation: [0, 0, 0],
+    looks: i === 0
+      ? { b0: { color: '#ff0000', opacity: 0.5 }, b1: { color: '#00ff00', opacity: 1 }, b2: { color: '#ff0000', opacity: 0.5 } }
+      : i === 1
+        ? { b0: { color: '#0000ff', opacity: 1 }, b1: { color: '#0000ff', opacity: 1 }, b2: { color: '#0000ff', opacity: 1 } }
+        : undefined,
+  }));
+  const multiRack: PartInstance = {
+    id: 'multi',
+    name: 'Multi',
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+    doc: { ...emptyDoc(), instances },
+  };
+  const plan = meshAssemblyPlan({ ...emptyDoc(), instances: [multiRack] });
+  assert.ok(plan);
+  const placements = plan.parts.get(part)!;
+
+  let stringifyCalls = 0;
+  let parseCalls = 0;
+  const origStringify = JSON.stringify;
+  const origParse = JSON.parse;
+  JSON.stringify = ((...args: Parameters<typeof JSON.stringify>) => {
+    stringifyCalls++;
+    return origStringify(...args);
+  }) as typeof JSON.stringify;
+  JSON.parse = ((...args: Parameters<typeof JSON.parse>) => {
+    parseCalls++;
+    return origParse(...args);
+  }) as typeof JSON.parse;
+
+  try {
+    const batches = meshAssemblyBatches(bodies, placements);
+    // b0 & b2 share identical styles across all placements -> joined (6 vertices) and split into 2 opacity batches (0.5 and 1).
+    // b1 differs at placement 0 -> separate group (3 vertices), 1 opacity batch (1).
+    assert.equal(batches.length, 3);
+    assert.equal(batches[0].opacity, 0.5);
+    assert.equal(batches[0].paths.length, 1);
+    assert.equal(batches[0].paths[0], 'multi/p0');
+    assert.equal(batches[0].geometry.positions.length, 18); // 2 bodies * 9 floats
+    assert.deepEqual(Array.from(batches[0].colors), [1, 0, 0]);
+    assert.equal(batches[0].transforms instanceof Float32Array, true);
+    assert.equal(batches[0].colors instanceof Float32Array, true);
+
+    assert.equal(batches[1].opacity, 1);
+    assert.equal(batches[1].paths.length, count - 1);
+    assert.equal(batches[1].paths[0], 'multi/p1');
+    assert.equal(batches[1].geometry.positions.length, 18);
+    assert.deepEqual(Array.from(batches[1].colors.slice(0, 3)), [0, 0, 1]);
+
+    assert.equal(batches[2].opacity, 1);
+    assert.equal(batches[2].paths.length, count);
+    assert.equal(batches[2].geometry.positions.length, 9);
+    assert.deepEqual(Array.from(batches[2].colors.slice(0, 3)), [0, 1, 0]);
+
+    const renderer = new AssemblySceneRenderer({ enableHiZ: true });
+    const { stats } = planMeshAssemblyGpuDriven(batches, { renderer });
+    assert.equal(stats.active, true);
+    assert.equal(stats.instanceCount, count * 2);
+    assert.equal(stats.batchCount, 3);
+    assert.equal(stats.packedMatrixBytes, count * 2 * 64);
+
+    const batchPlan = renderer.getBatchPlan();
+    assert.equal(batchPlan.batches.length, 3);
+    assert.equal(batchPlan.batches[0].instanceIds[0], 'multi/p0');
+    assert.equal(batchPlan.batches[1].instanceIds[0], 'multi/p1');
+    assert.equal(batchPlan.batches[1].worldMatrices[12], 2);
+  } finally {
+    JSON.stringify = origStringify;
+    JSON.parse = origParse;
+  }
+  assert.equal(stringifyCalls, 0, 'meshAssemblyBatches & planMeshAssemblyGpuDriven must not call JSON.stringify');
+  assert.equal(parseCalls, 0, 'meshAssemblyBatches & planMeshAssemblyGpuDriven must not call JSON.parse');
+});
+
+test('meshAssemblyBatches & planMeshAssemblyGpuDriven scale cleanly to 50,000 parts with zero JSON serialization', () => {
+  const N = 50_000;
+  const doc = buildLargeMeshAssemblyDoc(N);
+  const plan = meshAssemblyPlan(doc);
+  assert.ok(plan);
+  const [[partDoc, placements]] = [...plan.parts.entries()];
+  assert.equal(placements.length, N);
+  const evaluated = evaluateDoc(partDoc, 1);
+  assert.ok(evaluated.ok);
+
+  let stringifyCalls = 0;
+  const origStringify = JSON.stringify;
+  JSON.stringify = ((...args: Parameters<typeof JSON.stringify>) => {
+    stringifyCalls++;
+    return origStringify(...args);
+  }) as typeof JSON.stringify;
+
+  const t0 = performance.now();
+  try {
+    const batches = meshAssemblyBatches(evaluated.bodies, placements);
+    const { stats } = planMeshAssemblyGpuDriven(batches);
+    const elapsedMs = performance.now() - t0;
+
+    assert.equal(batches.length, 1);
+    assert.equal(batches[0].transforms instanceof Float32Array, true);
+    assert.equal(batches[0].colors instanceof Float32Array, true);
+    assert.equal(stats.active, true);
+    assert.equal(stats.instanceCount, N);
+    assert.equal(stats.indirectDrawCalls, 1);
+    assert.equal(stats.packedMatrixBytes, N * 64);
+    assert.ok(elapsedMs < 2000, `expected 50k assembly batching+planning < 2000 ms, took ${elapsedMs.toFixed(1)} ms`);
+  } finally {
+    JSON.stringify = origStringify;
+  }
+  assert.equal(stringifyCalls, 0);
 });

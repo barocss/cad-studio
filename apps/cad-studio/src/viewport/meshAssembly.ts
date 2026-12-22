@@ -44,7 +44,13 @@ export interface MeshAssemblyGpuDrivenStats {
 
 type Placement = { path: string; leaf: PartInstance; matrix: Float64Array };
 export type MeshAssemblyPlan = { hosts: Set<string>; parts: Map<StudioDoc, Placement[]> };
-export type MeshAssemblyBatch = { geometry: GeometryInput; paths: string[]; transforms: number[]; colors: number[]; opacity: number };
+export type MeshAssemblyBatch = {
+  geometry: GeometryInput;
+  paths: string[];
+  transforms: Float32Array | number[];
+  colors: Float32Array | number[];
+  opacity: number;
+};
 export type MeshAssemblyBody = { key: string; mesh: Pick<BodyResult['mesh'], 'positions' | 'normals' | 'indices'> };
 type Bounds = { min: Vec3; max: Vec3 };
 
@@ -101,28 +107,159 @@ function joinBodies(bodies: MeshAssemblyBody[]): GeometryInput {
   return { positions, normals, indices };
 }
 
-export function meshAssemblyBatches(bodies: MeshAssemblyBody[], placements: Placement[]): MeshAssemblyBatch[] {
-  // Bodies may share a draw only when every occurrence paints them alike.
-  const regions = new Map<string, MeshAssemblyBody[]>();
-  for (const body of bodies) {
-    const style = JSON.stringify(placements.map(({ leaf }) => {
-      const look = leaf.looks?.[body.key];
-      return [look?.color ?? '#b7bac1', look?.opacity ?? 1];
-    }));
-    const group = regions.get(style) ?? [];
-    group.push(body); regions.set(style, group);
+const DEFAULT_BODY_COLOR = '#b7bac1';
+
+function parseHexRgbCached(
+  color: string,
+  cache: Map<string, readonly [number, number, number]>,
+): readonly [number, number, number] {
+  const cached = cache.get(color);
+  if (cached) return cached;
+  const rgb: readonly [number, number, number] = [
+    parseInt(color.slice(1, 3), 16) / 255,
+    parseInt(color.slice(3, 5), 16) / 255,
+    parseInt(color.slice(5, 7), 16) / 255,
+  ];
+  cache.set(color, rgb);
+  return rgb;
+}
+
+function sameBodyStyleAcrossPlacements(
+  keyA: string,
+  keyB: string,
+  placements: readonly Placement[],
+): boolean {
+  for (let i = 0; i < placements.length; i++) {
+    const looks = placements[i].leaf.looks;
+    const lookA = looks?.[keyA];
+    const lookB = looks?.[keyB];
+    const colorA = lookA?.color ?? DEFAULT_BODY_COLOR;
+    const colorB = lookB?.color ?? DEFAULT_BODY_COLOR;
+    if (colorA !== colorB) return false;
+    const opA = lookA?.opacity ?? 1;
+    const opB = lookB?.opacity ?? 1;
+    if (!Object.is(opA, opB)) return false;
   }
-  const result: MeshAssemblyBatch[] = [];
-  for (const [style, group] of regions) {
-    const colors: [string, number][] = JSON.parse(style);
-    const geometry = joinBodies(group), byOpacity = new Map<number, MeshAssemblyBatch>();
-    for (const [i, [color, opacity]] of colors.entries()) {
-      const batch = byOpacity.get(opacity) ?? { geometry, paths: [], colors: [], transforms: [], opacity };
-      batch.paths.push(placements[i].path); batch.transforms.push(...placements[i].matrix);
-      for (const start of [1, 3, 5]) batch.colors.push(parseInt(color.slice(start, start + 2), 16) / 255);
-      byOpacity.set(opacity, batch);
+  return true;
+}
+
+function hashBodyStyle(
+  bodyKey: string,
+  placements: readonly Placement[],
+  styleIds: Map<string, number>,
+): number {
+  let h = 0x811c9dc5;
+  let nextId = styleIds.size + 1;
+  for (let i = 0; i < placements.length; i++) {
+    const look = placements[i].leaf.looks?.[bodyKey];
+    let id: number;
+    if (!look) {
+      id = 0;
+    } else {
+      const color = look.color ?? DEFAULT_BODY_COLOR;
+      const opacity = look.opacity ?? 1;
+      if (color === DEFAULT_BODY_COLOR && opacity === 1) {
+        id = 0;
+      } else {
+        const pairKey = `${color}\u0000${opacity}`;
+        const existing = styleIds.get(pairKey);
+        if (existing !== undefined) {
+          id = existing;
+        } else {
+          id = nextId++;
+          styleIds.set(pairKey, id);
+        }
+      }
     }
-    result.push(...byOpacity.values());
+    h ^= id;
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+export function meshAssemblyBatches(bodies: MeshAssemblyBody[], placements: Placement[]): MeshAssemblyBatch[] {
+  if (!bodies.length || !placements.length) return [];
+  // Bodies may share a draw only when every occurrence paints them alike.
+  let groups: MeshAssemblyBody[][];
+  if (bodies.length === 1) {
+    groups = [bodies];
+  } else {
+    groups = [];
+    const styleIds = new Map<string, number>();
+    const buckets = new Map<number, MeshAssemblyBody[][]>();
+    for (let bi = 0; bi < bodies.length; bi++) {
+      const body = bodies[bi];
+      const h = hashBodyStyle(body.key, placements, styleIds);
+      let bucket = buckets.get(h);
+      let matched: MeshAssemblyBody[] | undefined;
+      if (bucket) {
+        for (let gi = 0; gi < bucket.length; gi++) {
+          if (sameBodyStyleAcrossPlacements(bucket[gi][0].key, body.key, placements)) {
+            matched = bucket[gi];
+            break;
+          }
+        }
+      }
+      if (matched) {
+        matched.push(body);
+      } else {
+        const group = [body];
+        groups.push(group);
+        if (!bucket) {
+          bucket = [group];
+          buckets.set(h, bucket);
+        } else {
+          bucket.push(group);
+        }
+      }
+    }
+  }
+
+  const rgbCache = new Map<string, readonly [number, number, number]>();
+  const result: MeshAssemblyBatch[] = [];
+  for (let gi = 0; gi < groups.length; gi++) {
+    const group = groups[gi];
+    const repKey = group[0].key;
+    const geometry = joinBodies(group);
+    const opacityCounts = new Map<number, number>();
+    for (let i = 0; i < placements.length; i++) {
+      const opacity = placements[i].leaf.looks?.[repKey]?.opacity ?? 1;
+      opacityCounts.set(opacity, (opacityCounts.get(opacity) ?? 0) + 1);
+    }
+
+    const byOpacity = new Map<number, {
+      batch: MeshAssemblyBatch;
+      transforms: Float32Array;
+      colors: Float32Array;
+      cursor: number;
+    }>();
+    for (const [opacity, count] of opacityCounts) {
+      const transforms = new Float32Array(count * 16);
+      const colors = new Float32Array(count * 3);
+      const paths = new Array<string>(count);
+      const batch: MeshAssemblyBatch = { geometry, paths, transforms, colors, opacity };
+      byOpacity.set(opacity, { batch, transforms, colors, cursor: 0 });
+    }
+
+    for (let i = 0; i < placements.length; i++) {
+      const placement = placements[i];
+      const look = placement.leaf.looks?.[repKey];
+      const opacity = look?.opacity ?? 1;
+      const color = look?.color ?? DEFAULT_BODY_COLOR;
+      const entry = byOpacity.get(opacity)!;
+      const idx = entry.cursor++;
+      entry.batch.paths[idx] = placement.path;
+      entry.transforms.set(placement.matrix, idx * 16);
+      const rgb = parseHexRgbCached(color, rgbCache);
+      const cOff = idx * 3;
+      entry.colors[cOff] = rgb[0];
+      entry.colors[cOff + 1] = rgb[1];
+      entry.colors[cOff + 2] = rgb[2];
+    }
+
+    for (const entry of byOpacity.values()) {
+      result.push(entry.batch);
+    }
   }
   return result;
 }
@@ -146,15 +283,17 @@ function transformLocalAabb(local: GpuAabb3, m: ArrayLike<number>, offset: numbe
   let minX = tx, maxX = tx;
   let minY = ty, maxY = ty;
   let minZ = tz, maxZ = tz;
-  const lo = [local[0], local[1], local[2]];
-  const hi = [local[3], local[4], local[5]];
   for (let col = 0; col < 3; col++) {
-    const a0 = m[offset + col * 4] * lo[col], b0 = m[offset + col * 4] * hi[col];
-    minX += Math.min(a0, b0); maxX += Math.max(a0, b0);
-    const a1 = m[offset + col * 4 + 1] * lo[col], b1 = m[offset + col * 4 + 1] * hi[col];
-    minY += Math.min(a1, b1); maxY += Math.max(a1, b1);
-    const a2 = m[offset + col * 4 + 2] * lo[col], b2 = m[offset + col * 4 + 2] * hi[col];
-    minZ += Math.min(a2, b2); maxZ += Math.max(a2, b2);
+    const lo = local[col];
+    const hi = local[col + 3];
+    const colOff = offset + col * 4;
+    const m0 = m[colOff], m1 = m[colOff + 1], m2 = m[colOff + 2];
+    const a0 = m0 * lo, b0 = m0 * hi;
+    minX += a0 < b0 ? a0 : b0; maxX += a0 > b0 ? a0 : b0;
+    const a1 = m1 * lo, b1 = m1 * hi;
+    minY += a1 < b1 ? a1 : b1; maxY += a1 > b1 ? a1 : b1;
+    const a2 = m2 * lo, b2 = m2 * hi;
+    minZ += a2 < b2 ? a2 : b2; maxZ += a2 > b2 ? a2 : b2;
   }
   return [minX, minY, minZ, maxX, maxY, maxZ];
 }
@@ -243,25 +382,28 @@ export function planMeshAssemblyGpuDriven(
   }
 
   const renderer = options?.renderer ?? new AssemblySceneRenderer({ enableHiZ: true });
-  const parts: AssemblyPartInstance[] = [];
+  const parts: AssemblyPartInstance[] = new Array(instanceCount);
+  let outIdx = 0;
   for (let bi = 0; bi < batches.length; bi++) {
     const batch = batches[bi];
     const localBounds = localGeometryBounds(batch.geometry);
-    const indexCount = batch.geometry.indices?.length ?? Math.floor((batch.geometry.positions?.length ?? 0) / 3);
+    const indexCount = Math.max(3, batch.geometry.indices?.length ?? Math.floor((batch.geometry.positions?.length ?? 0) / 3));
     const geometryId = `mesh-batch-${bi}`;
     const materialId = `opacity-${batch.opacity.toFixed(3)}`;
+    const transformsF32 = batch.transforms instanceof Float32Array
+      ? batch.transforms
+      : Float32Array.from(batch.transforms);
     for (let ii = 0; ii < batch.paths.length; ii++) {
       const mOff = ii * 16;
-      const worldMatrix = batch.transforms.slice(mOff, mOff + 16);
-      parts.push({
+      parts[outIdx++] = {
         id: batch.paths[ii],
         geometryId,
         materialId,
-        indexCount: Math.max(3, indexCount),
-        worldBounds: transformLocalAabb(localBounds, batch.transforms, mOff),
-        worldMatrix,
+        indexCount,
+        worldBounds: transformLocalAabb(localBounds, transformsF32, mOff),
+        worldMatrix: transformsF32.subarray(mOff, mOff + 16),
         visible: true,
-      });
+      };
     }
   }
 
