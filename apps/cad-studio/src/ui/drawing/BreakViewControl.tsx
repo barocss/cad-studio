@@ -4,6 +4,7 @@ import type { DrawingViews, SheetViewId } from '@barocss/cad-model/drawing';
 import type { BreakLineStyle, BreakOrientation } from '@barocss/cad-projection/break-view';
 import { Badge } from '@/components/ui/badge';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../../i18n/studioI18n';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -17,10 +18,10 @@ import {
 } from './projectionSheetBridge';
 import { CONTROL, FIELD } from './sheetShared';
 
-const BREAK_VIEW_TARGETS: readonly { readonly id: SheetViewId; readonly label: string }[] = Object.freeze([
-  Object.freeze({ id: 'front', label: 'Front' }),
-  Object.freeze({ id: 'top', label: 'Top' }),
-  Object.freeze({ id: 'right', label: 'Right' }),
+const BREAK_VIEW_TARGETS: readonly { readonly id: SheetViewId; readonly labelKey: StudioMessageKey }[] = Object.freeze([
+  Object.freeze({ id: 'front', labelKey: 'drawing.breakView.viewFront' }),
+  Object.freeze({ id: 'top', labelKey: 'drawing.breakView.viewTop' }),
+  Object.freeze({ id: 'right', labelKey: 'drawing.breakView.viewRight' }),
 ]);
 
 export interface BreakViewControlProps {
@@ -87,12 +88,12 @@ export function BreakViewControl({
     >
       <div className="flex items-center justify-between gap-1">
         <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-          Break View (ISO 128-24)
+          {t('drawing.breakView.heading')}
         </span>
         <div className="flex items-center gap-1">
           {value.enabled && (
             <Badge variant={validationError ? 'destructive' : 'secondary'} className="font-mono text-[9.5px]">
-              {validationError ? 'Invalid' : `${value.style}`}
+              {validationError ? t('drawing.breakView.invalid') : `${value.style}`}
             </Badge>
           )}
           <Button
@@ -113,7 +114,7 @@ export function BreakViewControl({
       {value.enabled && (
         <div className="flex min-w-0 flex-col gap-1.5 pt-0.5">
           <label className={FIELD}>
-            <span>View</span>
+            <span>{t('drawing.breakView.view')}</span>
             <NativeSelect
               className={CONTROL}
               aria-label="Break view target"
@@ -122,13 +123,13 @@ export function BreakViewControl({
               onChange={e => changeView(e.target.value as SheetViewId)}
             >
               {BREAK_VIEW_TARGETS.map(opt => (
-                <option key={opt.id} value={opt.id}>{opt.label}</option>
+                <option key={opt.id} value={opt.id}>{t(opt.labelKey)}</option>
               ))}
             </NativeSelect>
           </label>
 
           <label className={FIELD}>
-            <span>Orientation</span>
+            <span>{t('drawing.breakView.orientation')}</span>
             <NativeSelect
               className={CONTROL}
               aria-label="Break view orientation"
@@ -143,7 +144,7 @@ export function BreakViewControl({
           </label>
 
           <label className={FIELD}>
-            <span>ISO Style</span>
+            <span>{t('drawing.breakView.isoStyle')}</span>
             <NativeSelect
               className={CONTROL}
               aria-label="Break view line style"
@@ -159,7 +160,7 @@ export function BreakViewControl({
 
           <div className="grid grid-cols-3 gap-1">
             <label className="flex min-w-0 flex-col gap-0.5 text-[10px] text-muted-foreground">
-              <span>Start (mm)</span>
+              <span>{t('drawing.breakView.startMm')}</span>
               <Input
                 type="number"
                 step="0.5"
@@ -171,7 +172,7 @@ export function BreakViewControl({
               />
             </label>
             <label className="flex min-w-0 flex-col gap-0.5 text-[10px] text-muted-foreground">
-              <span>End (mm)</span>
+              <span>{t('drawing.breakView.endMm')}</span>
               <Input
                 type="number"
                 step="0.5"
@@ -183,7 +184,7 @@ export function BreakViewControl({
               />
             </label>
             <label className="flex min-w-0 flex-col gap-0.5 text-[10px] text-muted-foreground">
-              <span>Gap (mm)</span>
+              <span>{t('drawing.breakView.gapMm')}</span>
               <Input
                 type="number"
                 step="0.5"
@@ -237,7 +238,7 @@ export function BreakViewControl({
                 onChange({ ...DEFAULT_PROJECTION_BREAK_VIEW, enabled: true, viewId: value.viewId, orientation: value.orientation, ...suggested });
               }}
             >
-              Auto-fit
+              {t('drawing.breakView.autoFit')}
             </Button>
           </div>
         </div>

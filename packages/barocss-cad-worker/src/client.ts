@@ -4,7 +4,7 @@ import type { EditableStepCopy } from '@barocss/cad-model/engine/editableStepCop
 import type { StudioStepAssemblyImport } from '@barocss/cad-model/assembly';
 import type { ContinuityReply, ContinuityRequest } from '@barocss/cad-model/engine/edgeContinuity';
 import { rememberFaceTable } from '@barocss/cad-model/assembly';
-import type { BodyResult, EvalResult, PartSlot, VolumeEvaluation, StudioStep, StudioStepRootScope } from '@barocss/cad-model/engine';
+import { evaluationKey, type BodyResult, type EvalResult, type PartSlot, type VolumeEvaluation, type StudioStep, type StudioStepRootScope } from '@barocss/cad-model/engine';
 import { MeshReceiver, type WireResult } from '@barocss/cad-model/engine/meshWire';
 import type { DisplayMesh } from '@barocss/cad-model/engine';
 import type { Proposal } from '@barocss/cad-model/engine/schema/proposals';
@@ -66,7 +66,11 @@ export type DrawingAutoFixReply = { autoFix: DrawingAutoFixResult } | { error: s
 export interface EngineClientOptions {
   /** Override worker creation (e.g., custom bundler entry or test mock). */
   createWorker?: () => Worker;
+  /** Maximum number of successful `evaluate()` results retained in the bounded LRU cache (default: 12; 0 disables). */
+  evalCacheSize?: number;
 }
+
+const DEFAULT_EVAL_CACHE_SIZE = 12;
 
 // A review depends on the authored revision fields. Transport the nodes through the usual shared table.
 function packProposalReview(wire: WireSender, doc: StudioDoc) {
@@ -116,9 +120,61 @@ export class EngineClient {
 
   private failureListeners = new Set<(error: FriendlyError) => void>();
   private readonly createWorker: () => Worker;
+  /** Bounded LRU cache of recent successful `evaluate()` results keyed by `evaluationKey(doc)` (+ optional `screwWinding`) so Undo/Redo returns in < 5 ms without re-running B-Rep evaluation. */
+  private readonly evalCacheLimit: number;
+  private evalCache = new Map<string, Extract<EvalResult, { ok: true }>>();
 
   constructor(options?: EngineClientOptions) {
     this.createWorker = options?.createWorker ?? (() => new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' }));
+    const rawLimit = options?.evalCacheSize ?? DEFAULT_EVAL_CACHE_SIZE;
+    this.evalCacheLimit = Number.isFinite(rawLimit) ? Math.max(0, Math.floor(rawLimit)) : DEFAULT_EVAL_CACHE_SIZE;
+  }
+
+  private computeEvalCacheKey(doc: StudioDoc, screwWinding?: number): string | null {
+    if (this.evalCacheLimit <= 0) return null;
+    try {
+      const base = evaluationKey(doc);
+      return screwWinding === undefined ? base : `screw-winding:${screwWinding}:${base}`;
+    } catch {
+      return null;
+    }
+  }
+
+  private readEvalCache(key: string): Extract<EvalResult, { ok: true }> | undefined {
+    const hit = this.evalCache.get(key);
+    if (!hit) return undefined;
+    this.evalCache.delete(key);
+    this.evalCache.set(key, hit);
+    return hit;
+  }
+
+  private writeEvalCache(key: string, result: Extract<EvalResult, { ok: true }>): void {
+    if (this.evalCacheLimit <= 0) return;
+    if (this.evalCache.has(key)) this.evalCache.delete(key);
+    this.evalCache.set(key, result);
+    while (this.evalCache.size > this.evalCacheLimit) {
+      const oldest = this.evalCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.evalCache.delete(oldest);
+    }
+  }
+
+  private patchEvalCacheMasses(masses: MassReply['masses']): void {
+    if (this.evalCache.size === 0 || masses.length === 0) return;
+    const byRef = new Map(masses.map(m => [m.ref, m.fields] as const));
+    for (const cached of this.evalCache.values()) {
+      let patched = false;
+      const nextBodies = cached.bodies.map(body => {
+        if (body.massRef === undefined) return body;
+        const fields = byRef.get(body.massRef);
+        if (!fields) return body;
+        patched = true;
+        const { massRef: _ref, ...rest } = body;
+        void _ref;
+        return { ...rest, ...fields };
+      });
+      if (patched) cached.bodies = nextBodies;
+    }
   }
 
   /** Construction has no worker or global subscription. A committed caller acquires them on its first request. */
@@ -136,7 +192,10 @@ export class EngineClient {
         if ('masses' in event.data) {
           const source = this.massSource;
           const current = source ? event.data.masses.filter(m => receiveNativeMassPatch(m.fields, m.ref, m.nativeMass, source)) : [];
-          if (current.length) for (const listen of this.massListeners) listen(current);
+          if (current.length) {
+            this.patchEvalCacheMasses(current);
+            for (const listen of this.massListeners) listen(current);
+          }
           return;
         }
         if (event.data.progress !== undefined) { this.progress.get(event.data.id)?.(event.data.progress); return; }
@@ -244,6 +303,7 @@ export class EngineClient {
     const cleanups = [...this.signalCleanups.values()];
     this.epoch++; this.state = state;
     this.worker = null; this.wire = null; this.meshesIn = new MeshReceiver();
+    this.evalCache.clear();
     this.pending = new Map(); this.rejectors.clear(); this.signalCleanups.clear(); this.progress.clear(); this.slots.clear(); this.nativeSources.clear(); this.massSource = null; this.latestEval = 0;
     for (const cleanup of cleanups) cleanup();
     let teardown: Error | null = null;
@@ -288,14 +348,41 @@ export class EngineClient {
    */
   latest<T>(lane: string, asked: { revision: number; source: string }, request: () => Promise<T>): Promise<LaneReply<T>> { return this.state === 'disposed' ? Promise.resolve({ stale: true, lane, revision: asked.revision }) : this.lanes.run(lane, asked, request); }
 
+  /**
+   * Synchronous LRU cache fast-path for `evaluate()` (used by Studio Undo/Redo to avoid flashing `busy = true`
+   * or scheduling a worker round-trip when the exact document fingerprint was already evaluated).
+   * Bumps `latestEval` on hit so any older in-flight worker evaluation is cleanly superseded.
+   */
+  tryCachedEvaluate(doc: StudioDoc, revision: number, screwWinding?: number): Extract<EvalResult, { ok: true }> | null {
+    if (this.state !== 'active') return null;
+    const cacheKey = this.computeEvalCacheKey(doc, screwWinding);
+    if (cacheKey === null) return null;
+    const cached = this.readEvalCache(cacheKey);
+    if (!cached) return null;
+    const id = this.next++; this.latestEval = id;
+    const hit: Extract<EvalResult, { ok: true }> = { ...cached, revision, wallTime: 0 };
+    remembered(doc, hit);
+    return hit;
+  }
+
   evaluate(doc: StudioDoc, revision: number, screwWinding?: number, options?: WorkerOperationOptions): Promise<EvalResult | null> {
     if (options?.signal?.aborted) {
       return Promise.reject(abortErrorFromSignal(options.signal));
     }
+    const cachedHit = this.tryCachedEvaluate(doc, revision, screwWinding);
+    if (cachedHit) return Promise.resolve(cachedHit);
     const id = this.next++; this.latestEval = id;
+    const cacheKey = this.computeEvalCacheKey(doc, screwWinding);
     return new Promise((resolve, reject) => {
       if (!this.bindOperationOptions(id, options, reject)) return;
-      this.pending.set(id, data => { const r = (data as { result: EvalResult }).result; remembered(doc, r); resolve(id === this.latestEval || (data as { cancelledEvaluation?: number }).cancelledEvaluation === id ? r : null); });
+      this.pending.set(id, data => {
+        const r = (data as { result: EvalResult }).result;
+        remembered(doc, r);
+        if (r.ok && this.state === 'active' && cacheKey !== null) {
+          this.writeEvalCache(cacheKey, r);
+        }
+        resolve(id === this.latestEval || (data as { cancelledEvaluation?: number }).cancelledEvaluation === id ? r : null);
+      });
       this.slots.set(id, 'evaluate');
       this.post(id, () => {
         const nativeSource = { epoch: this.epoch, requestId: id, revision, slot: 'evaluate' };

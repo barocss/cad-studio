@@ -127,6 +127,8 @@ parentPort.on('message', data => self.onmessage({ data }));
       const replies: ObservedWorkerReply[] = [];
       let terminateCount = 0;
       const client = new EngineClient({
+        // Disable client-side LRU eval cache so repeated identical docs exercise the raw worker wire `meshRef` protocol.
+        evalCacheSize: 0,
         createWorker: () => {
           const worker = new Worker(adapterFile);
           const adapter = {
