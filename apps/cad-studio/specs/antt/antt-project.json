@@ -1,0 +1,5 @@
+{
+  "name": "barocss-cad-studio-invariants",
+  "src": "src",
+  "native-extensions": ["nat"]
+}
