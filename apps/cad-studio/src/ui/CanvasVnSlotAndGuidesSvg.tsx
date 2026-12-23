@@ -1,4 +1,5 @@
 import type { P2, Polygon, SketchShape } from '@barocss/cad-model/sketch';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { CanvasCornerTarget } from '../sketch/canvasVectorNetwork';
 import { type DragState } from './CanvasVectorNetworkOverlay';
 export interface CanvasVnSlotAndGuidesSvgProps {
@@ -18,6 +19,7 @@ export interface CanvasVnSlotAndGuidesSvgProps {
   redlineGuides: readonly import("../sketch/sketch2dTransform").RedlineDistanceGuide[];
 }
 export function CanvasVnSlotAndGuidesSvg(props: CanvasVnSlotAndGuidesSvgProps) {
+  const t = useStudioT();
   const { spacePanActive, project, isDragging, marqueeRect, pathEditTarget, dragStateRef, shapes, isPathEditing, pathEditCircle, pathEditSlot, cornerData, selectedCornerVertexIndices = [], beginCapture, redlineGuides } = props;
   return (
     <>
@@ -124,7 +126,9 @@ export function CanvasVnSlotAndGuidesSvg(props: CanvasVnSlotAndGuidesSvgProps) {
                   };
                   beginCapture(e);
                 }}
-              />
+              >
+                <title>{t('sketch.corner.vnHandleHint')}</title>
+              </circle>
             );
           })}
 

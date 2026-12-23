@@ -204,7 +204,9 @@ export function CanvasVnTransformAndDiagnosticsSvg(props: CanvasVnTransformAndDi
                           };
                           beginCapture(ev);
                         }}
-                      />
+                      >
+                        <title>{t('sketch.corner.rectHandleHint')}</title>
+                      </circle>
                     );
                   });
                 })()}

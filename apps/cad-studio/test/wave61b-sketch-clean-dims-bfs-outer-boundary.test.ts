@@ -290,10 +290,26 @@ test('Wave 61B Feature 3: extractSketchOuterBoundary extracts outermost solid si
   assert.equal(resFrame.ok, true, 'frame outer boundary extraction must succeed');
   if (!resFrame.ok) return;
   assert.equal(resFrame.extractedCount, 1, 'must keep ONLY outermost perimeter loop and discard interior hole');
-  assert.equal(resFrame.preservedConstructionCount, 0);
+  assert.equal(resFrame.preservedConstructionCount, 4, 'all 4 original source rectangles must be preserved as construction guides');
   const frameAfter = getSketchShapes(resFrame.next);
-  assert.equal(frameAfter.length, 1, 'non-construction frame shapes replaced cleanly by 1 solid outer boundary');
+  assert.equal(frameAfter.length, 5, '4 preserved source guides + 1 extracted solid outer boundary');
+  assert.equal(frameAfter.slice(0, 4).every(s => Boolean(s.construction)), true, 'original source shapes converted to construction guides');
+  assert.equal(Boolean(frameAfter[4]!.construction), false, 'extracted outer boundary is a solid profile');
   assert.ok(Math.abs(resFrame.area - 1600) < 10, `expected outer 40×40 = 1600 mm², got ${resFrame.area}`);
+
+  // 3b-ii. Iterative workflow: move one preserved source guide (rightBar shifted +10mm in X) & re-extract with that guide selected
+  const movedRight: SketchShape = { kind: 'rectangle', a: [40, 0], b: [50, 40], construction: true };
+  const shiftedTop: SketchShape = { kind: 'rectangle', a: [0, 30], b: [50, 40], construction: true };
+  const movedSketch: SketchState = {
+    ...resFrame.next,
+    done: [shiftedTop, frameAfter[1]!, frameAfter[2]!, movedRight],
+    shape: frameAfter[4]!,
+  };
+  const reExtract = extractSketchOuterBoundary(movedSketch, { selectedShapeIndices: [3] });
+  assert.equal(reExtract.ok, true, 're-extracting from a moved preserved construction guide must succeed');
+  if (reExtract.ok) {
+    assert.ok(Math.abs(reExtract.area - 2000) < 20, `expected updated outer 50×40 = 2000 mm², got ${reExtract.area}`);
+  }
 
   // 3c. UI wiring in SketchTransformPanel & VectorNetworkSketchBar + EN/KO i18n
   assert.equal(studioT('en', 'sketch.booleans.extractOuter'), 'Extract Outer');
