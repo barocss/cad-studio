@@ -11,6 +11,7 @@ import {
   dragSolve,
   NO_SELECTION,
   nearestSnap,
+  onArbitraryPlane,
   onAxisLine,
   onGrid,
   onPlane,
@@ -175,6 +176,8 @@ export interface SkeletonEditor {
   setFilletRadiusMm(r: number): void;
   readonly plane: WorkPlane;
   setPlane(p: WorkPlane): void;
+  readonly autoPlane: boolean;
+  setAutoPlane(enabled: boolean): void;
   readonly axis: Axis3 | null;
   setAxis(a: Axis3 | null): void;
   readonly typedLength: string;
@@ -285,7 +288,12 @@ export function useSkeletonEditor(
   const [curveOnFace, setCurveOnFace] = useState<boolean>(false);
   const [bendKind, setBendKind] = useState<Bend3DTargetKind>('arc');
   const [filletRadiusMm, setFilletRadiusMm] = useState<number>(6);
-  const [plane, setPlane] = useState<WorkPlane>('xy');
+  const [plane, setPlaneRaw] = useState<WorkPlane>('xy');
+  const [autoPlane, setAutoPlane] = useState<boolean>(true);
+  const setPlane = useCallback((next: WorkPlane | ((prev: WorkPlane) => WorkPlane)) => {
+    setAutoPlane(false);
+    setPlaneRaw(next);
+  }, []);
   const [axis, setAxis] = useState<Axis3 | null>(null);
   const [typedLength, setTypedLengthState] = useState<string>('');
   const typedLengthRef = useRef<string>('');
@@ -365,6 +373,7 @@ export function useSkeletonEditor(
     bendKind,
     filletRadiusMm,
     plane,
+    autoPlane,
     axis,
     params,
     snapStep,
@@ -381,6 +390,7 @@ export function useSkeletonEditor(
     bendKind,
     filletRadiusMm,
     plane,
+    autoPlane,
     axis,
     params,
     snapStep,
@@ -763,6 +773,12 @@ export function useSkeletonEditor(
     if (ax && last) {
       const p = onAxisLine(origin, dir, last, ax);
       return p ? { at: snapAlong(p, last, ax, grid), snap: null } : null;
+    }
+    if (ref.current.autoPlane) {
+      const viewNormal = view.ray(view.w / 2, view.h / 2).dir;
+      const p = onArbitraryPlane(origin, dir, viewNormal, last ?? [0, 0, 0]);
+      if (!p) return null;
+      return { at: p, snap: null };
     }
     const p = onPlane(origin, dir, pl, last ?? [0, 0, 0]);
     if (!p) return null;
@@ -1243,7 +1259,7 @@ export function useSkeletonEditor(
             typedLength={typedLengthRef.current}
             alignGuides={alignGuides.current}
             penBezierPreview={penPress.current?.draggedBezier ? penPress.current.preview : null}
-            onSelectPlane={setPlane}
+            onSelectPlane={ref.current.autoPlane ? undefined : setPlane}
             onPickConstraint={(k, additive) =>
               select(sel =>
                 additive
@@ -1496,6 +1512,8 @@ export function useSkeletonEditor(
     setFilletRadiusMm,
     plane,
     setPlane,
+    autoPlane,
+    setAutoPlane,
     axis,
     setAxis,
     typedLength,

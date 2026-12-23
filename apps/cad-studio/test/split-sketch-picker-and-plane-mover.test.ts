@@ -21,6 +21,7 @@ import {
   buildExtrudeFromPlanarSkeletonLoop,
   extractClosedPlanarLoopFromSkeleton,
 } from '../src/skeleton/skeletonPlanarLoop';
+import { onArbitraryPlane, pickDominantWorkPlaneFromRay } from '../src/skeleton/skeletonTool';
 
 describe('Split sketch picker & 3D sketch plane mover', () => {
   it('lists standalone sketches first with human-readable labels & plane tags', () => {
@@ -182,5 +183,22 @@ describe('Split sketch picker & 3D sketch plane mover', () => {
     assert.ok(weldedLoop, 'coincident end vertex should auto-weld to form a closed planar loop');
     assert.equal(weldedLoop.areaMm2, 200);
     assert.equal(weldedLoop.points2D.length, 4);
+  });
+
+  it('projects 3D sketch points onto an arbitrary 45° camera-facing plane through the last vertex', () => {
+    const s = Math.SQRT1_2;
+    const viewNormal: [number, number, number] = [-s, -s, 0]; // 45° horizontal orbit
+    const camOrigin: [number, number, number] = [50 * s, 50 * s, 0];
+    const lastPt: [number, number, number] = [10, 0, 5];
+    // Ray angled upward (+Z) from camera should land directly on the 45° plane through lastPt with Z > 5
+    const hit = onArbitraryPlane(camOrigin, [-s, -s, 0.3], viewNormal, lastPt);
+    assert.ok(hit, 'ray should intersect 45° view plane');
+    assert.ok(hit[2] > 5, 'upward cursor ray on 45° camera plane must climb in +Z');
+    // Verify hit lies exactly on the 45° plane passing through lastPt: dot(hit - lastPt, viewNormal) ≈ 0
+    const planeErr = Math.abs((hit[0] - lastPt[0]) * viewNormal[0] + (hit[1] - lastPt[1]) * viewNormal[1] + (hit[2] - lastPt[2]) * viewNormal[2]);
+    assert.ok(planeErr < 0.02, `hit must lie on 45° camera plane (err=${planeErr})`);
+    assert.equal(pickDominantWorkPlaneFromRay([0, 0, -1]), 'xy');
+    assert.equal(pickDominantWorkPlaneFromRay([0, -1, 0]), 'xz');
+    assert.equal(pickDominantWorkPlaneFromRay([-1, 0, 0]), 'yz');
   });
 });

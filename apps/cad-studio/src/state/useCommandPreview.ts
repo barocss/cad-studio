@@ -184,6 +184,10 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         setPreviewBodies(null);
         setPreviewInstances?.(null);
         setPreviewProjectedCurves?.(null);
+        if (active.cmd.id === 'split' && (missing.key === 'toolSketch' || missing.key === 'toolSurface')) {
+          setActive(a => a === active ? { ...a, preview: 'input', error: undefined } : a);
+          return;
+        }
         setActive(a => a === active ? { ...a, preview: 'error', error: { title: 'Enter a value', hint: `${missing.label} is empty.`, detail: '' } } : a);
         return;
       }

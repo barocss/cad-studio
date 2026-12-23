@@ -542,5 +542,7 @@
   "sketch.workPlane.aria": "Active 3D work plane",
   "sketch.workPlane.switchTip": "Switch active drawing plane in 3D space",
   "sketch3d.extrudeLoop": "Extrude",
-  "sketch3d.extrudeLoopTip": "Extrude this closed planar 3D-sketch loop into a parametric solid"
+  "sketch3d.extrudeLoopTip": "Extrude this closed planar 3D-sketch loop into a parametric solid",
+  "sketch3d.planeAuto": "View 3D",
+  "sketch3d.planeAutoTip": "Draw freely on the plane facing your 3D camera at any angle (e.g. 45°)"
 }
