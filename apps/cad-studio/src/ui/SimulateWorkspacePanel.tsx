@@ -66,8 +66,9 @@ import {
   type AdvancedStudyKind,
 } from './SimulateAdvancedSolverSection';
 import { DynamicsPlaybackSection } from './DynamicsPlaybackSection';
+import { SeesawBendingSection } from './SeesawBendingSection';
 
-export type SimulationPanelMode = 'fea' | 'dynamics' | 'twin';
+export type SimulationPanelMode = 'fea' | 'dynamics' | 'forming' | 'twin';
 
 export interface SimulateWorkspacePanelProps {
   doc: StudioDoc;
@@ -86,6 +87,7 @@ export interface SimulateWorkspacePanelProps {
   onSolve(studyOverride?: SimulationStudyDoc): void;
   onClearResults(): void;
   onDynamicsTransformsChange?: (transforms: Map<number, Float64Array> | null) => void;
+  onCommitDoc?: (nextDoc: StudioDoc) => void;
   onFocusBody?: (bodyIndex: number, bodyKey: string) => void;
 }
 
@@ -308,6 +310,7 @@ export function SimulateWorkspacePanel({
   onSolve,
   onClearResults,
   onDynamicsTransformsChange,
+  onCommitDoc,
   onFocusBody,
 }: SimulateWorkspacePanelProps) {
   const locale = useStudioLocale();
@@ -317,6 +320,11 @@ export function SimulateWorkspacePanel({
   const [dynamicsStatus, setDynamicsStatus] = useState<{ badge: string; good: boolean; warn: boolean }>({
     badge: t('simulate.dynamics.statusReady'),
     good: false,
+    warn: false,
+  });
+  const [formingStatus, setFormingStatus] = useState<{ badge: string; good: boolean; warn: boolean }>({
+    badge: t('simulate.forming.statusReady'),
+    good: true,
     warn: false,
   });
   const [simulateSession, patchSimulateSession] = useSimulatePanelSession();
@@ -596,20 +604,26 @@ export function SimulateWorkspacePanel({
         : 'SETUP'
     : mode === 'dynamics'
       ? dynamicsStatus.badge
-      : feaStatus.badge === 'STALE' && feaFreshness?.badgeText
-        ? feaFreshness.badgeText
-        : feaStatus.badge;
+      : mode === 'forming'
+        ? formingStatus.badge
+        : feaStatus.badge === 'STALE' && feaFreshness?.badgeText
+          ? feaFreshness.badgeText
+          : feaStatus.badge;
 
   const badgeGood = mode === 'twin'
     ? telemetryState.showLiveHealthVerdict && !!activeTwinFrame && !activeTwinFrame.hasAnomaly
     : mode === 'dynamics'
       ? dynamicsStatus.good
-      : feaStatus.good;
+      : mode === 'forming'
+        ? formingStatus.good
+        : feaStatus.good;
   const badgeWarn = mode === 'twin'
     ? telemetryState.mode === 'demo' || !!activeTwinFrame?.hasAnomaly
     : mode === 'dynamics'
       ? dynamicsStatus.warn
-      : feaStatus.warn;
+      : mode === 'forming'
+        ? formingStatus.warn
+        : feaStatus.warn;
   const twinVisibility = resolveSimulateTwinVisibility({
     mode,
     hasBindings: telemetryBindings.length > 0,
@@ -625,7 +639,9 @@ export function SimulateWorkspacePanel({
             ? t('simulate.headerTwin')
             : mode === 'dynamics'
               ? t('simulate.headerDynamics')
-              : t('simulate.headerFea')}
+              : mode === 'forming'
+                ? t('simulate.headerForming')
+                : t('simulate.headerFea')}
         </span>
         <StatusPill
           tone={badgeGood ? 'ok' : badgeWarn ? 'danger' : 'neutral'}
@@ -653,6 +669,14 @@ export function SimulateWorkspacePanel({
         >
           {t('simulate.tabDynamics')}
         </DockTab>
+        <DockTab
+          active={mode === 'forming'}
+          data-simulate-mode="forming"
+          cadTabId="simulate-forming"
+          onClick={() => onMode('forming')}
+        >
+          {t('simulate.tabForming')}
+        </DockTab>
         {twinVisibility.showModeTabs && (
           <DockTab
             active={mode === 'twin'}
@@ -673,6 +697,16 @@ export function SimulateWorkspacePanel({
           onTransformsChange={onDynamicsTransformsChange}
           onFocusBody={onFocusBody}
           onStatusChange={setDynamicsStatus}
+        />
+      )}
+
+      {mode === 'forming' && (
+        <SeesawBendingSection
+          bodies={bodies}
+          docGeneration={docGeneration}
+          onLoadAssemblyDoc={onCommitDoc}
+          onTransformsChange={onDynamicsTransformsChange}
+          onStatusChange={setFormingStatus}
         />
       )}
 

@@ -3455,7 +3455,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   const { scalarMaps: analysisScalarMaps, isoclines, mouldShown, mapLegend: analysisMapLegend, mapUnavailableReason, mapNote, dfmSummary } = useAnalysisMaps({ doc, evaluated, shownBodies, mapKind, rendering, sketch,
     previewBodies, viewport, engine, revision, lanes, mouldResult, setMouldResult, mouldSpread, halvesShownRef, viewBackend });
 
-  const [simulationMode, setSimulationMode] = useState<'fea' | 'dynamics' | 'twin'>('fea');
+  const [simulationMode, setSimulationMode] = useState<'fea' | 'dynamics' | 'forming' | 'twin'>('fea');
   const [dynamicsTransforms, setDynamicsTransforms] = useState<Map<number, Float64Array> | null>(null);
   const [simulationOutcome, setSimulationOutcome] = useState<StudioSimulationOutcome | null>(null);
   const [simulationOverlayEnabled, setSimulationOverlayEnabled] = useState(true);
@@ -3466,7 +3466,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     resetSimulateAdvancedResults(docGeneration);
   }, [docGeneration]);
   useEffect(() => {
-    if (workspace !== 'Simulate' || simulationMode !== 'dynamics') {
+    if (workspace !== 'Simulate' || (simulationMode !== 'dynamics' && simulationMode !== 'forming')) {
       setDynamicsTransforms(null);
     }
   }, [workspace, simulationMode]);
