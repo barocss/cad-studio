@@ -2,6 +2,7 @@ import { memo, Profiler, Suspense, lazy, useCallback, useEffect, useMemo, useRef
 import { bodyName, commands, lookOf, withLook } from '@barocss/cad-model/app';
 import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { constructionPlaneIndices } from '@barocss/cad-model/engine';
+import { buildExtrudeFromPlanarSkeletonLoop } from '../../skeleton/skeletonPlanarLoop';
 import { useStoreValue, type ValueStore } from '../../state/valueStore';
 import type { HiddenCursorHit } from '../../viewport/hiddenUnderCursor';
 import { refOf, selectedBodies } from '@barocss/cad-model/app';
@@ -1979,7 +1980,14 @@ export function StudioStageOverlays({
       )}
       {skel.session && (
         <Suspense fallback={null}>
-          <SkeletonFloatingDock editor={skel} />
+          <SkeletonFloatingDock
+            editor={skel}
+            onExtrudePlanarLoop={loop => {
+              const built = buildExtrudeFromPlanarSkeletonLoop(doc, loop, 10);
+              skel.cancel();
+              c.commit(built.doc);
+            }}
+          />
         </Suspense>
       )}
       {c.pendingSketchPlanePick && !sketch && !active && !drawing && (

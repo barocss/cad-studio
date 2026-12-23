@@ -1,0 +1,166 @@
+import { withNode, type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
+import type { SketchPlane } from '@barocss/cad-model/sketch';
+import type { V3 } from '@barocss/cad-model/frames/sketch3d';
+import type { SkeletonDraft } from './skeletonTool';
+
+export interface PlanarSkeletonLoop {
+  readonly plane: SketchPlane;
+  readonly points2D: readonly [number, number][];
+  readonly areaMm2: number;
+}
+
+function round4(n: number): number {
+  const r = Math.round(n * 1e4) / 1e4;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+/**
+ * Detects whether a 3D `SkeletonDraft` contains a closed, simple, coplanar polygon loop (`>= 3` vertices)
+ * and extracts its exact float64 orthonormal `SketchPlane` + 2D `(u, v)` vertices for 1-click Extrude.
+ */
+export function extractClosedPlanarLoopFromSkeleton(draft: SkeletonDraft, coplanarTolMm = 0.05): PlanarSkeletonLoop | null {
+  const { points, segments } = draft;
+  if (points.length < 3 || segments.length < 3) return null;
+
+  // Build adjacency list over valid point indices
+  const adj = new Map<number, number[]>();
+  for (const [a, b] of segments) {
+    if (a === b || !points[a] || !points[b]) continue;
+    const la = adj.get(a) ?? [];
+    if (!la.includes(b)) la.push(b);
+    adj.set(a, la);
+    const lb = adj.get(b) ?? [];
+    if (!lb.includes(a)) lb.push(a);
+    adj.set(b, lb);
+  }
+
+  // Find a simple closed cycle where every vertex has degree >= 2
+  const visited = new Set<number>();
+  let loopIndices: number[] | null = null;
+  for (const [start, neighbors] of adj) {
+    if (visited.has(start) || neighbors.length !== 2) continue;
+    const cycle: number[] = [start];
+    let prev = start;
+    let cur = neighbors[0]!;
+    let closed = false;
+    while (cycle.length <= points.length) {
+      if (cur === start) {
+        closed = true;
+        break;
+      }
+      const nbs = adj.get(cur);
+      if (!nbs || nbs.length !== 2) break;
+      cycle.push(cur);
+      const next = nbs[0] === prev ? nbs[1]! : nbs[0]!;
+      prev = cur;
+      cur = next;
+    }
+    for (const idx of cycle) visited.add(idx);
+    if (closed && cycle.length >= 3) {
+      loopIndices = cycle;
+      break;
+    }
+  }
+  if (!loopIndices) return null;
+
+  const verts: V3[] = loopIndices.map(i => points[i]!);
+  if (!verts.every(v => v.every(Number.isFinite))) return null;
+
+  // Compute centroid & Newell normal
+  const n = verts.length;
+  let cx = 0, cy = 0, cz = 0;
+  for (const v of verts) {
+    cx += v[0];
+    cy += v[1];
+    cz += v[2];
+  }
+  const origin: V3 = [cx / n, cy / n, cz / n];
+
+  let nx = 0, ny = 0, nz = 0;
+  for (let i = 0; i < n; i++) {
+    const a = verts[i]!;
+    const b = verts[(i + 1) % n]!;
+    nx += (a[1] - b[1]) * (a[2] + b[2]);
+    ny += (a[2] - b[2]) * (a[0] + b[0]);
+    nz += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  const nLen = Math.hypot(nx, ny, nz);
+  if (!Number.isFinite(nLen) || nLen < 1e-6) return null;
+  const normal: V3 = [nx / nLen, ny / nLen, nz / nLen];
+
+  // Verify coplanarity within tolerance
+  for (const v of verts) {
+    const dist = Math.abs((v[0] - origin[0]) * normal[0] + (v[1] - origin[1]) * normal[1] + (v[2] - origin[2]) * normal[2]);
+    if (dist > coplanarTolMm) return null;
+  }
+
+  // Construct float64 orthonormal xAxis & yAxis
+  const ref: V3 = Math.abs(normal[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  let ux = ref[1] * normal[2] - ref[2] * normal[1];
+  let uy = ref[2] * normal[0] - ref[0] * normal[2];
+  let uz = ref[0] * normal[1] - ref[1] * normal[0];
+  const uLen = Math.hypot(ux, uy, uz);
+  if (uLen < 1e-12) return null;
+  ux /= uLen;
+  uy /= uLen;
+  uz /= uLen;
+  const xAxis: V3 = [ux, uy, uz];
+  const yAxis: V3 = [
+    normal[1] * xAxis[2] - normal[2] * xAxis[1],
+    normal[2] * xAxis[0] - normal[0] * xAxis[2],
+    normal[0] * xAxis[1] - normal[1] * xAxis[0],
+  ];
+
+  const points2D: [number, number][] = verts.map(v => {
+    const dx = v[0] - origin[0];
+    const dy = v[1] - origin[1];
+    const dz = v[2] - origin[2];
+    return [
+      round4(dx * xAxis[0] + dy * xAxis[1] + dz * xAxis[2]),
+      round4(dx * yAxis[0] + dy * yAxis[1] + dz * yAxis[2]),
+    ];
+  });
+
+  // Compute signed 2D shoelace area & enforce CCW winding
+  let area2 = 0;
+  for (let i = 0; i < points2D.length; i++) {
+    const a = points2D[i]!;
+    const b = points2D[(i + 1) % points2D.length]!;
+    area2 += a[0] * b[1] - b[0] * a[1];
+  }
+  const areaMm2 = Math.abs(area2) * 0.5;
+  if (areaMm2 < 1e-4) return null;
+  if (area2 < 0) points2D.reverse();
+
+  return {
+    plane: { origin, xAxis, normal },
+    points2D,
+    areaMm2: Math.round(areaMm2 * 100) / 100,
+  };
+}
+
+/**
+ * Converts a detected closed planar 3D-sketch loop into a real parametric `SketchNode` + `ExtrudeNode`
+ * so the user gets an editable 3D solid (whose sketch supports all 2D tools + full Undo/Redo).
+ */
+export function buildExtrudeFromPlanarSkeletonLoop(
+  doc: StudioDoc,
+  loop: PlanarSkeletonLoop,
+  heightMm = 10,
+): { readonly doc: StudioDoc; readonly sketchIndex: number; readonly extrudeIndex: number } {
+  const sketchIndex = doc.nodes.length;
+  const sketchNode: SketchNode = {
+    kind: 'sketch',
+    profile: 'polygon',
+    plane: loop.plane,
+    points: loop.points2D.map(([x, y]) => [x, y] as [number, number]),
+  };
+  let next = withNode(doc, sketchNode);
+  const extrudeIndex = next.nodes.length;
+  next = withNode(next, {
+    kind: 'extrude',
+    sketch: sketchIndex,
+    height: Math.max(0.5, heightMm),
+  });
+  return { doc: next, sketchIndex, extrudeIndex };
+}

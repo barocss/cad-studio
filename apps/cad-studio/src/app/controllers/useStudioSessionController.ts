@@ -1705,9 +1705,22 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
           if (autoLookAtSketchRef.current) viewport.current?.frameSketch(...next.bounds, next.sketch.plane);
         },
         pickSketchPlane: () => {
+          setPendingSketchPlanePick(false);
+          const launch = prepareSketchLaunch({
+            command: 'sketch',
+            doc: docNow.current,
+            ctx: { doc: docNow.current, bodies: bodiesRef.current, selection: emptySel },
+            hasPlacedSelection: false,
+            datumPlane: 'xy',
+          });
+          if (!launch.ok) {
+            setToast(launch.notice);
+            return;
+          }
           discardFeatureDraft();
+          setSketch(launch.sketch);
           setPreviewBodies(null);
-          setPendingSketchPlanePick(true);
+          if (autoLookAtSketchRef.current) viewport.current?.frameSketch(...launch.bounds, launch.sketch.plane);
         },
         sketch3D: () => { cancel(); skel.begin(null); setSelection(emptySel); setEditNode(null); },
         steps: () => { cancel(); interference.close(); setBomOpen(false); setRebuildOpen(false); setVariantsOpen(false); setLibraryOpen(false); setParamsOpen(false); openSteps(); },
