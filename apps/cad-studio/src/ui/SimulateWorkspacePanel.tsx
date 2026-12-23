@@ -68,6 +68,7 @@ import {
 
 export interface SimulateWorkspacePanelProps {
   doc: StudioDoc;
+  docGeneration?: number;
   bodies: readonly BodyResult[];
   selectedFaces: readonly FaceRef[];
   mode: 'fea' | 'twin';
@@ -287,6 +288,7 @@ function faceTargetFromPick(bodies: readonly BodyResult[], ref: FaceRef | undefi
 
 export function SimulateWorkspacePanel({
   doc,
+  docGeneration,
   bodies,
   selectedFaces,
   mode,
@@ -1479,6 +1481,8 @@ export function SimulateWorkspacePanel({
             selectedFixedFaceIds={study.fixedFaces.map(f => f.face)}
             meshDivisions={study.meshDivisions}
             staticOverlayActive={Boolean(feaStatus.validResult && overlayEnabled)}
+            docGeneration={docGeneration}
+            loadSignature={`${study.gravity ? 'g1' : 'g0'}|${study.loads.map(l => `${l.target.face}:${l.direction}:${l.magnitudeN}`).sort().join(',')}`}
           />
         </details>
       </div>

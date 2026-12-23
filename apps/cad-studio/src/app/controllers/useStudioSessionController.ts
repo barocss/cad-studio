@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../documentDirtyGuard';
+import { resetSimulateAdvancedResults } from '../workspacePanelSession';
 import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../workspacePaletteCommands';
 import { classifyCommandPrereq } from '../commandPrereq';
 import { shouldAutoFitLoadedDocument } from '../projectOpenFit';
@@ -3373,6 +3374,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   const [twinReplayIndex, setTwinReplayIndex] = useState(12);
   useEffect(() => {
     setSimulationOutcome(null);
+    resetSimulateAdvancedResults(docGeneration);
   }, [docGeneration]);
   const commitSimulationStudy = useCallback((nextStudy: SimulationStudyDoc) => {
     const current = docNow.current;

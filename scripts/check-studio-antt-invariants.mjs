@@ -112,6 +112,13 @@ export const REQUIRED_STUDIO_ANTT_THEOREMS = Object.freeze({
     'corner_target_empty_sel_is_all',
     'corner_target_multi_sel_is_sel',
   ]),
+  StudioFeaPersistence: Object.freeze([
+    'roundtrip_preserves_modal_buckling',
+    'mutation_marks_stale_not_silent_wipe',
+    'mutation_modal_only_marks_stale',
+    'mutation_buckling_only_marks_stale',
+    'doc_reset_clears_all_results',
+  ]),
 });
 
 function stripAnttLineComments(source) {

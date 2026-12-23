@@ -68,6 +68,17 @@ import {
   updatePinnedMeasureOffset,
 } from '../src/app/pinnedMeasureDimensions';
 import { captureMeasureTarget } from '../src/app/measureTargets';
+import {
+  deriveFeaPersistenceSnapshot,
+  getSimulatePanelSession,
+  patchSimulatePanelSession,
+  resetSimulateAdvancedResults,
+  resetSimulatePanelSession,
+  resolveScopedAdvancedResults,
+  stepFeaDocReset,
+  stepFeaSetupMutation,
+  stepFeaWorkspaceRoundtrip,
+} from '../src/app/workspacePanelSession';
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -1049,4 +1060,85 @@ test('AnTT Invariant 13: Wave 62B corner radius clamping & multi-corner target r
     );
     assert.equal(res.appliedCount, 4, 'all 4 square corners must be filleted simultaneously');
   }
+});
+
+// ============================================================================
+// Invariant 8: FEA Workspace-Switch Persistence & Staleness (`StudioFeaPersistence.antt`)
+// Mirrors:
+//   roundtrip_preserves_modal_buckling, mutation_marks_stale_not_silent_wipe,
+//   mutation_modal_only_marks_stale, mutation_buckling_only_marks_stale,
+//   doc_reset_clears_all_results
+// ============================================================================
+
+test('AnTT Invariant 8: FEA workspace round-trip persistence, setup-mutation staleness, and doc-reset isolation', () => {
+  // 1. Exhaustive boolean truth table over (hasStatic, hasModal, hasBuckling)
+  for (const hasStatic of [false, true]) {
+    for (const hasModal of [false, true]) {
+      for (const hasBuckling of [false, true]) {
+        const fresh = deriveFeaPersistenceSnapshot({
+          docGen: 1,
+          solvedRev: 4,
+          currentRev: 4,
+          hasStatic,
+          hasModal,
+          hasBuckling,
+        });
+        assert.equal(fresh.stale, false);
+        assert.equal(fresh.showStaleNotice, false);
+
+        // roundtrip_preserves_modal_buckling
+        const afterRoundtrip = stepFeaWorkspaceRoundtrip(fresh);
+        assert.deepEqual(afterRoundtrip, fresh);
+
+        // mutation_marks_stale_not_silent_wipe / modal_only / buckling_only
+        const afterMutation = stepFeaSetupMutation(fresh);
+        const expectedStale = hasStatic || hasModal || hasBuckling;
+        assert.equal(afterMutation.hasStatic, hasStatic);
+        assert.equal(afterMutation.hasModal, hasModal);
+        assert.equal(afterMutation.hasBuckling, hasBuckling);
+        assert.equal(afterMutation.stale, expectedStale);
+        assert.equal(afterMutation.showStaleNotice, expectedStale);
+
+        // doc_reset_clears_all_results
+        const afterReset = stepFeaDocReset(afterMutation);
+        assert.equal(afterReset.docGen, fresh.docGen + 1);
+        assert.equal(afterReset.hasStatic, false);
+        assert.equal(afterReset.hasModal, false);
+        assert.equal(afterReset.hasBuckling, false);
+        assert.equal(afterReset.stale, false);
+        assert.equal(afterReset.showStaleNotice, false);
+      }
+    }
+  }
+
+  // 2. Real workspacePanelSession store scoping across docGeneration boundaries
+  resetSimulatePanelSession();
+  patchSimulatePanelSession({
+    resultsDocGeneration: 3,
+    modalResult: {
+      modes: [{ modeIndex: 1, frequencyHz: 1660.0, eigenvalue: 1, normalizedDisplacements: new Float64Array(0) }],
+      totalMassGrams: 120.5,
+      converged: true,
+    } as never,
+    modalSolvedSig: 'sig-doc-3',
+    bucklingResult: {
+      criticalLoadFactor: 60.6,
+      staticMaxVonMisesMPa: 12.4,
+      modes: [],
+    } as never,
+    bucklingSolvedSig: 'sig-doc-3-buckling',
+  });
+  const sameDoc = resolveScopedAdvancedResults(getSimulatePanelSession(), 3);
+  assert.ok(sameDoc.modalResult !== null);
+  assert.ok(sameDoc.bucklingResult !== null);
+
+  const nextDoc = resolveScopedAdvancedResults(getSimulatePanelSession(), 4);
+  assert.equal(nextDoc.modalResult, null);
+  assert.equal(nextDoc.bucklingResult, null);
+
+  resetSimulateAdvancedResults(4);
+  assert.equal(getSimulatePanelSession().modalResult, null);
+  assert.equal(getSimulatePanelSession().bucklingResult, null);
+  assert.equal(getSimulatePanelSession().resultsDocGeneration, 4);
+  resetSimulatePanelSession();
 });

@@ -1,0 +1,132 @@
+-- Machine-Checked Wave 64B FEA Workspace-Switch Persistence & Staleness Invariants (#1235)
+-- for @barocss/cad-studio (`workspacePanelSession.ts` / `SimulateAdvancedSolverSection.tsx`):
+--   8A. Simulate <-> Design Round-Trip Persistence (`roundtrip_preserves_modal_buckling`)
+--   8B. Geometry/Setup Mutation Marks Stale Without Silent Wipe (`mutation_marks_stale_not_silent_wipe`)
+--   8C. Document Switch / Reset Clears Cross-Document Leaks (`doc_reset_clears_all_results`)
+
+from barocss-cad-studio-invariants.Prelude use Bool, false, refl, true, ◌≡◌
+
+pub record FeaPersistState : Type 0 where
+  hasStatic       : Bool
+  hasModal        : Bool
+  hasBuckling     : Bool
+  stale           : Bool
+  showStaleNotice : Bool
+
+pub has_any_result : Bool → Bool → Bool → Bool
+has_any_result true  _     _     = true
+has_any_result false true  _     = true
+has_any_result false false true  = true
+has_any_result false false false = false
+
+-- Simulate -> Design -> Simulate round-trip with unchanged geometry/setup preserves
+-- Static, Modal, and Buckling results and leaves staleness untouched.
+pub step_workspace_roundtrip : FeaPersistState → FeaPersistState
+step_workspace_roundtrip s = record {
+  hasStatic       = s.hasStatic;
+  hasModal        = s.hasModal;
+  hasBuckling     = s.hasBuckling;
+  stale           = s.stale;
+  showStaleNotice = s.showStaleNotice
+}
+
+-- Mutating part geometry or FEA setup transitions any cached results to stale = true
+-- with an explicit stale notice, without silently wiping Modal or Buckling results.
+pub step_setup_mutation : FeaPersistState → FeaPersistState
+step_setup_mutation s = record {
+  hasStatic       = s.hasStatic;
+  hasModal        = s.hasModal;
+  hasBuckling     = s.hasBuckling;
+  stale           = has_any_result s.hasStatic s.hasModal s.hasBuckling;
+  showStaleNotice = has_any_result s.hasStatic s.hasModal s.hasBuckling
+}
+
+-- Switching or creating a new document clears all cached FEA results to prevent cross-doc leaks.
+pub step_doc_reset : FeaPersistState → FeaPersistState
+step_doc_reset _ = record {
+  hasStatic       = false;
+  hasModal        = false;
+  hasBuckling     = false;
+  stale           = false;
+  showStaleNotice = false
+}
+
+-- 8A: Workspace round-trip with unchanged revision preserves Static, Modal, and Buckling
+-- results and keeps stale = false.
+pub roundtrip_preserves_modal_buckling :
+    (hs hm hb : Bool) →
+    step_workspace_roundtrip (record {
+      hasStatic       = hs;
+      hasModal        = hm;
+      hasBuckling     = hb;
+      stale           = false;
+      showStaleNotice = false
+    }) ≡ record {
+      hasStatic       = hs;
+      hasModal        = hm;
+      hasBuckling     = hb;
+      stale           = false;
+      showStaleNotice = false
+    }
+unfolding step_workspace_roundtrip
+roundtrip_preserves_modal_buckling _ _ _ = refl
+
+-- 8B: Mutating geometry/setup marks valid Modal & Buckling results stale = true and
+-- raises the stale notice flag without silently wiping them.
+pub mutation_marks_stale_not_silent_wipe :
+    (hs : Bool) →
+    step_setup_mutation (record {
+      hasStatic       = hs;
+      hasModal        = true;
+      hasBuckling     = true;
+      stale           = false;
+      showStaleNotice = false
+    }) ≡ record {
+      hasStatic       = hs;
+      hasModal        = true;
+      hasBuckling     = true;
+      stale           = true;
+      showStaleNotice = true
+    }
+unfolding step_setup_mutation has_any_result
+mutation_marks_stale_not_silent_wipe true  = refl
+mutation_marks_stale_not_silent_wipe false = refl
+
+pub mutation_modal_only_marks_stale :
+    (hs : Bool) →
+    (step_setup_mutation (record {
+      hasStatic       = hs;
+      hasModal        = true;
+      hasBuckling     = false;
+      stale           = false;
+      showStaleNotice = false
+    })).stale ≡ true
+unfolding step_setup_mutation has_any_result
+mutation_modal_only_marks_stale true  = refl
+mutation_modal_only_marks_stale false = refl
+
+pub mutation_buckling_only_marks_stale :
+    (hs : Bool) →
+    (step_setup_mutation (record {
+      hasStatic       = hs;
+      hasModal        = false;
+      hasBuckling     = true;
+      stale           = false;
+      showStaleNotice = false
+    })).stale ≡ true
+unfolding step_setup_mutation has_any_result
+mutation_buckling_only_marks_stale true  = refl
+mutation_buckling_only_marks_stale false = refl
+
+-- 8C: Document switch / reset clears Static, Modal, Buckling, and stale flags cleanly.
+pub doc_reset_clears_all_results :
+    (s : FeaPersistState) →
+    step_doc_reset s ≡ record {
+      hasStatic       = false;
+      hasModal        = false;
+      hasBuckling     = false;
+      stale           = false;
+      showStaleNotice = false
+    }
+unfolding step_doc_reset
+doc_reset_clears_all_results _ = refl
