@@ -20,6 +20,11 @@ import {
   drawPlaybackMetricOverlay,
   type EvaluatedPlaybackMetric,
 } from './playbackMetricOverlay';
+import {
+  sampleAssemblyTimelineAt,
+  type AnimationTimeline,
+  type AssemblyTimelineSample,
+} from './assemblyTimelineController';
 
 export interface RecordVideoOptions {
   timeScale?: number;
@@ -35,12 +40,14 @@ interface RenderPlaybackOptions {
   fileName: string;
   onNotice(notice: FriendlyError): void;
   evaluateMetrics?: (simTime: number) => readonly EvaluatedPlaybackMetric[];
+  assemblyTimeline?: AnimationTimeline | null;
+  onAssemblyTimelineSample?: (sample: AssemblyTimelineSample) => void;
 }
 /** Minimum interval (ms) between React `setTime` commits during pure turntable playback to avoid 60 Hz full-app re-renders. */
 export const TURNTABLE_UI_SYNC_INTERVAL_MS = 100;
 const MAX_FRAME_DT_SECONDS = 0.1;
 
-export function useRenderPlayback({ render, rendering, state, viewport, fileName, onNotice: setToast, evaluateMetrics }: RenderPlaybackOptions) {
+export function useRenderPlayback({ render, rendering, state, viewport, fileName, onNotice: setToast, evaluateMetrics, assemblyTimeline, onAssemblyTimelineSample }: RenderPlaybackOptions) {
   const { time, setTime, playing, setPlaying, turnFrom } = state;
   const [timeScale, setTimeScaleState] = useState<PlaybackTimeScale>(DEFAULT_PLAYBACK_TIME_SCALE);
   const [includeTimeScaleOverlay, setIncludeTimeScaleOverlay] = useState<boolean>(true);
@@ -57,14 +64,20 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
   const timeRef = useRef(time);
   const lastUiSyncTimeRef = useRef(time);
   const { turntable, duration } = render.animation;
-  const hasTracks = Object.keys(render.animation.tracks).length > 0;
+  const hasAssemblyTracks = Boolean(assemblyTimeline && assemblyTimeline.tracks.length > 0);
+  const effectiveDuration = hasAssemblyTracks && assemblyTimeline ? assemblyTimeline.durationS : duration;
+  const hasTracks = Object.keys(render.animation.tracks).length > 0 || hasAssemblyTracks;
+  const syncAssemblySample = useCallback((nextTime: number) => {
+    if (!hasAssemblyTracks || !assemblyTimeline || !onAssemblyTimelineSample) return;
+    onAssemblyTimelineSample(sampleAssemblyTimelineAt(assemblyTimeline, nextTime));
+  }, [assemblyTimeline, hasAssemblyTracks, onAssemblyTimelineSample]);
   const syncTurntable = useCallback((nextTime: number) => {
     const syncState: TurntableSyncState = { base: turnFrom.current, lastApplied: lastApplied.current };
-    const applied = syncTurntableCamera(syncState, { rendering, turntable, time: nextTime, duration, viewport: viewport.current });
+    const applied = syncTurntableCamera(syncState, { rendering, turntable, time: nextTime, duration: effectiveDuration, viewport: viewport.current });
     turnFrom.current = syncState.base;
     lastApplied.current = syncState.lastApplied;
     return applied;
-  }, [duration, rendering, turnFrom, turntable, viewport]);
+  }, [effectiveDuration, rendering, turnFrom, turntable, viewport]);
   // Playing: drive the turntable camera directly inside rAF (interactive shading on) and throttle
   // React state sync during pure turntable playback so the full Studio tree doesn't re-render at 60 Hz.
   useEffect(() => {
@@ -76,9 +89,10 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
     const step = (now: number) => {
       const dt = Math.min(Math.max(0, (now - last) / 1000), MAX_FRAME_DT_SECONDS);
       last = now;
-      const next = advanceSimulationTime(timeRef.current, dt, timeScaleRef.current) % turntableDuration(duration);
+      const next = advanceSimulationTime(timeRef.current, dt, timeScaleRef.current) % turntableDuration(effectiveDuration);
       timeRef.current = next;
       syncTurntable(next);
+      syncAssemblySample(next);
       if (hasTracks || now - lastUiSync >= TURNTABLE_UI_SYNC_INTERVAL_MS) {
         lastUiSync = now;
         lastUiSyncTimeRef.current = next;
@@ -95,15 +109,16 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
         setTime(timeRef.current);
       }
     };
-  }, [playing, rendering, duration, hasTracks, setTime, syncTurntable, viewport]);
+  }, [playing, rendering, effectiveDuration, hasTracks, setTime, syncAssemblySample, syncTurntable, viewport]);
   useEffect(() => {
     // External time changes (scrubbing, keyframe jump, reset) update the live clock immediately.
     if (Math.abs(time - lastUiSyncTimeRef.current) > 1e-9) {
       timeRef.current = time;
       lastUiSyncTimeRef.current = time;
       syncTurntable(time);
+      syncAssemblySample(time);
     }
-  }, [playing, syncTurntable, time]);
+  }, [playing, syncAssemblySample, syncTurntable, time]);
   useEffect(() => () => {
     turnFrom.current = null;
     lastApplied.current = null;
@@ -159,10 +174,12 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
     setPlaying(false);
     viewport.current?.setAnimating?.(false);
     syncTurntable(timeRef.current);
-    void recordVideo(duration, t => {
+    syncAssemblySample(timeRef.current);
+    void recordVideo(effectiveDuration, t => {
       timeRef.current = t;
       lastUiSyncTimeRef.current = t;
       syncTurntable(t);
+      syncAssemblySample(t);
       setTime(t);
     }, `${fileName}-render.webm`, {
       timeScale: timeScaleRef.current,

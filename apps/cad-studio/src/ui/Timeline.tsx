@@ -23,6 +23,11 @@ import type {
   PlaybackMetricSourceCatalog,
 } from '../viewport/playbackMetricOverlay';
 import { PlaybackMetricBindingsPopover } from './PlaybackMetricBindingsPopover';
+import {
+  AssemblyTimelinePanel,
+  type AssemblyTimelineMateTarget,
+} from './AssemblyTimelinePanel';
+import type { AnimationTimeline } from '../viewport/assemblyTimelineController';
 import { Icon } from './atoms';
 
 /**
@@ -51,6 +56,9 @@ export function Timeline({
   metricBindings,
   onMetricBindingsChange,
   metricSources,
+  assemblyTimeline,
+  onAssemblyTimelineChange,
+  assemblyMateTargets,
 }: {
   animation: RenderAnimation; time: number; playing: boolean;
   bodyKey: string | null; bodyLabel: string;
@@ -69,6 +77,10 @@ export function Timeline({
   metricBindings?: readonly PlaybackMetricBinding[];
   onMetricBindingsChange?(next: PlaybackMetricBinding[]): void;
   metricSources?: PlaybackMetricSourceCatalog;
+  /** Assembly animation timeline (`explode`, `mate`, `camera`, `section`, `#1080`). */
+  assemblyTimeline?: AnimationTimeline;
+  onAssemblyTimelineChange?(next: AnimationTimeline): void;
+  assemblyMateTargets?: readonly AssemblyTimelineMateTarget[];
 }) {
   const keys = bodyKey ? animation.tracks[bodyKey] ?? [] : [];
   const now = bodyKey ? offsetsAt(animation, time).get(bodyKey) ?? [0, 0, 0] : [0, 0, 0];
@@ -166,6 +178,21 @@ export function Timeline({
           bindings={metricBindings ?? []}
           onChange={onMetricBindingsChange}
           sources={metricSources}
+        />
+      )}
+      {assemblyTimeline && onAssemblyTimelineChange && (
+        <AssemblyTimelinePanel
+          timeline={assemblyTimeline}
+          timeS={time}
+          playing={playing}
+          onChange={onAssemblyTimelineChange}
+          onTimeChange={onTime}
+          onPlayToggle={onPlay}
+          onExportVideo={onExportVideo}
+          exporting={exporting}
+          available={available}
+          geometryReady={geometryReady}
+          mateTargets={assemblyMateTargets}
         />
       )}
       {onExportVideo && (

@@ -192,6 +192,15 @@ import type { SimulationStudyDoc } from '@barocss/cad-model/doc';
 import { useModelAppearance } from '../../viewport/useModelAppearance';
 import { useOwnedScalarHoverStore } from '../../viewport/useOwnedScalarHoverStore';
 import { usePlacedCandidatePreview } from '../../viewport/usePlacedCandidatePreview';
+import {
+  applyCameraPoseToRenderCamera,
+  createDefaultAssemblyTimeline,
+  readAssemblyTimelineFromDoc,
+  writeAssemblyTimelineToDoc,
+  type AnimationTimeline,
+  type AssemblyTimelineSample,
+} from '../../viewport/assemblyTimelineController';
+import { axisSection } from '../../viewport/sectionView';
 import { useRenderPlayback } from '../../viewport/useRenderPlayback';
 import {
   buildUserJointMetricValues,
@@ -1153,6 +1162,49 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   const [playbackMetricBindings, setPlaybackMetricBindings] = useState<PlaybackMetricBinding[]>([]);
   const evaluatePlaybackMetricsRef = useRef<() => readonly EvaluatedPlaybackMetric[]>(() => []);
   const evaluateRenderPlaybackMetrics = useCallback(() => evaluatePlaybackMetricsRef.current(), []);
+  const assemblyTimeline = useMemo(
+    () => readAssemblyTimelineFromDoc(doc) ?? createDefaultAssemblyTimeline(render.animation.duration),
+    [doc, render.animation.duration],
+  );
+  const commitAssemblyTimeline = useCallback((next: AnimationTimeline) => {
+    commit(writeAssemblyTimelineToDoc(docNow.current, next));
+  }, [commit, docNow]);
+  const assemblyTimelineCameraBaseRef = useRef<RenderCamera | null>(null);
+  const applyAssemblyTimelineSample = useCallback((sample: AssemblyTimelineSample) => {
+    if (sample.hasExplodeTrack) {
+      explodeStore.set(sample.explodeFactor);
+    }
+    const mateEntries = Object.entries(sample.mateValues);
+    if (mateEntries.length > 0) {
+      const prev = poseStore.get();
+      const nextPose: Record<string, number> = { ...prev };
+      for (const [k, v] of mateEntries) nextPose[k] = v;
+      poseStore.set(nextPose);
+    }
+    if (sample.cameraPose && viewport.current) {
+      if (!assemblyTimelineCameraBaseRef.current) {
+        assemblyTimelineCameraBaseRef.current = viewport.current.getCamera();
+      }
+      viewport.current.setCamera(
+        applyCameraPoseToRenderCamera(assemblyTimelineCameraBaseRef.current, sample.cameraPose),
+      );
+    } else if (!sample.cameraPose) {
+      assemblyTimelineCameraBaseRef.current = null;
+    }
+    if (sample.sectionOffset !== null) {
+      const targetOffset = sample.sectionOffset;
+      setSection(prev => {
+        if (!prev || prev.planes.length === 0) {
+          return axisSection({ axis: 'z', at: targetOffset, keep: 'negative' });
+        }
+        const [first, ...rest] = prev.planes;
+        return {
+          ...prev,
+          planes: [{ ...first, offset: targetOffset }, ...rest],
+        };
+      });
+    }
+  }, [explodeStore, poseStore, setSection, viewport]);
   const {
     play,
     animatedAt,
@@ -1172,6 +1224,8 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     fileName,
     onNotice: setToast,
     evaluateMetrics: evaluateRenderPlaybackMetrics,
+    assemblyTimeline,
+    onAssemblyTimelineSample: applyAssemblyTimelineSample,
   });
   const renderShots = useRenderShots({ docGeneration, rendering, render, viewport, fileName, setFov, onNotice: setToast });
   const { rememberOpener, restoreOpener, holeCloseFocus } = useStudioCommandEntry(openIntent, activeStore.get, restoreEditorFocusAfterClose);
@@ -6263,6 +6317,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     robotMotion, workspaceCloud,
     render, renderGeometryReady, renderShots, play, videoBusy, recordVideo, exportRenderVideo, exportImage,
     renderTimeScale, setRenderTimeScale, includeRenderTimeScaleOverlay, setIncludeRenderTimeScaleOverlay,
+    assemblyTimeline, commitAssemblyTimeline,
     playbackMetricBindings, setPlaybackMetricBindings, playbackMetricMeasurements, playbackMetricSources,
     routePanelOpen, setRoutePanelOpen, routeAvailable, routeContext, routeViewDoc, routePhase,
     routeCreate, setRouteCreate, routeMove, routeSelected, routeError, routeGizmo,

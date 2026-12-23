@@ -227,3 +227,57 @@ cam_overload_triggers_warning CamCuttingKind.CutPlunge power maxPower defl maxDe
 cam_overload_triggers_warning CamCuttingKind.CutPlunge power maxPower defl maxDefl (CamOverloadEvidence.DeflectionExceeded hd) = omega
 cam_overload_triggers_warning CamCuttingKind.CutFeed   power maxPower defl maxDefl (CamOverloadEvidence.PowerExceeded hp)      = omega
 cam_overload_triggers_warning CamCuttingKind.CutFeed   power maxPower defl maxDefl (CamOverloadEvidence.DeflectionExceeded hd) = omega
+
+-- ============================================================================
+-- 9G. Assembly Animation Timeline Clamping & Persistence Invariants (#1080)
+--   - `timeline_scrub_clamped_bounds`: scrubbing `t` clamps into `[0, duration]`
+--   - `timeline_roundtrip_preserves_tracks`: serialize → deserialize preserves track & keyframe counts
+--   - `timeline_explode_unit_bounds`: explode factor stays in `[0, 1]` (per-mille `0..1000`)
+-- ============================================================================
+
+pub timeline_clamp_scrub : ℕ → ℕ → ℕ
+timeline_clamp_scrub t dur = metric_min_nat t dur
+
+pub timeline_scrub_clamped_bounds :
+    (t dur : ℕ) →
+    timeline_clamp_scrub t dur ≤ dur
+unfolding timeline_clamp_scrub
+timeline_scrub_clamped_bounds t dur = omega
+
+pub record TimelinePersistenceState : Type 0 where
+  trackCount    : ℕ
+  keyframeCount : ℕ
+
+pub serialize_timeline : TimelinePersistenceState → TimelinePersistenceState
+serialize_timeline st = record {
+  trackCount    = st.trackCount;
+  keyframeCount = st.keyframeCount
+}
+
+pub deserialize_timeline : TimelinePersistenceState → TimelinePersistenceState
+deserialize_timeline st = record {
+  trackCount    = st.trackCount;
+  keyframeCount = st.keyframeCount
+}
+
+pub timeline_roundtrip_preserves_tracks :
+    (tracks keyframes : ℕ) →
+    deserialize_timeline (serialize_timeline (record {
+      trackCount    = tracks;
+      keyframeCount = keyframes
+    })) ≡ record {
+      trackCount    = tracks;
+      keyframeCount = keyframes
+    }
+unfolding deserialize_timeline serialize_timeline
+timeline_roundtrip_preserves_tracks _ _ = refl
+
+-- Explode factor modeled in per-mille (`0..1000`, corresponding to `[0, 1]`).
+pub timeline_clamp_explode : ℕ → ℕ
+timeline_clamp_explode raw = metric_min_nat raw 1000
+
+pub timeline_explode_unit_bounds :
+    (raw : ℕ) →
+    timeline_clamp_explode raw ≤ 1000
+unfolding timeline_clamp_explode
+timeline_explode_unit_bounds raw = omega

@@ -189,6 +189,7 @@ export function StudioStageOverlays({
     referencePreview, clearReferencePreview, receiveReferenceLabels,
     hud, render, renderGeometryReady, renderShots, time, setTime, playing, setPlaying, play, videoBusy,
     renderTimeScale, setRenderTimeScale, includeRenderTimeScaleOverlay, setIncludeRenderTimeScaleOverlay,
+    assemblyTimeline, commitAssemblyTimeline,
     playbackMetricBindings, setPlaybackMetricBindings, playbackMetricMeasurements, playbackMetricSources, effectiveParameters,
     exportRenderVideo, viewport, historyLayout, editNode, highlightedReaders, innerSteps, freeSketches, setRowHover,
     pickProfile, openFromHistory, setHistoryMenu, openHistoryFeature, workspaceModeExit,
@@ -1125,6 +1126,9 @@ export function StudioStageOverlays({
               metricBindings={playbackMetricBindings}
               onMetricBindingsChange={setPlaybackMetricBindings}
               metricSources={playbackMetricSources}
+              assemblyTimeline={assemblyTimeline}
+              onAssemblyTimelineChange={commitAssemblyTimeline}
+              assemblyMateTargets={playbackMetricSources.joints.map(j => ({ id: j.jointId, label: j.label }))}
             />
           </Suspense>
         );
