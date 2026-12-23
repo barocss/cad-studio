@@ -4,6 +4,7 @@
 // An ID pass serves face picking. Resources persist: camera moves only write uniforms and
 // selection changes only rewrite small state buffers.
 import { instanceBodyLit, instanceLit, parseInstanceSelection, type ParsedInstanceSelection } from './instanceSelection';
+import { isSharpFilletableEdge } from '../app/bodySharpEdges';
 import { ACCENT, BODY_SELECTION_MIX, EDGE_OPACITY, GHOST_OPACITY, HIDDEN_DASH, HIDDEN_LINE_SHARE, HOVERED_EDGE_WIDTH, PICKED_EDGE_WIDTH, SELECTION_MIX, SELECTION_HOVER_MIX, SELECTION_EDGE_WIDTH, SELECTION_OUTLINE_WIDTH, edgeColorForDisplayMode, edgeStateOf, faceStateOf, showsRearEdges, usesHlrOcclusionFill } from './displayPolicy';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { BASE } from '@barocss/cad-model/assembly';
@@ -148,6 +149,7 @@ uniform mat4 uVP; uniform mat4 uModel; uniform vec2 uViewport; uniform float uWi
 flat out vec2 vLineOrigin; flat out vec2 vLineDirection;
 void main(){
   vState=aState;
+  if(aState<-0.5){ gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
   vec4 a=uVP*(uModel*vec4(aA,1.0)), b=uVP*(uModel*vec4(aB,1.0));
   vec2 sa=a.xy/a.w*uViewport, sb=b.xy/b.w*uViewport; vec2 d=sb-sa; float l=length(d);
   vec2 dir=l>1e-6? d/l : vec2(1.0,0.0); vec2 nrm=vec2(-dir.y,dir.x);
@@ -163,6 +165,7 @@ const LINE_FS = `#version 300 es
 precision highp float; in float vState; uniform vec4 uColor; uniform vec3 uSelection; uniform vec3 uSelectionHover; uniform vec2 uDash;
 flat in vec2 vLineOrigin; flat in vec2 vLineDirection; out vec4 o;
 void main(){
+  if(vState<-0.5) discard;
   if(uDash.x>0.0 && uDash.y>0.0 && mod(dot(gl_FragCoord.xy-vLineOrigin,vLineDirection),uDash.x+uDash.y)>=uDash.x) discard;
   vec3 c=uColor.rgb; float a=uColor.a; if(vState>1.5){c=uSelection;a=1.0;} else if(vState>0.5){c=uSelectionHover;a=1.0;} o=vec4(c,a);
 }`;
@@ -294,7 +297,7 @@ interface InstanceShown {
 }
 interface GpuBody {
   vao: WebGLVertexArrayObject; count: number; state: WebGLBuffer; stateData: Float32Array;
-  lineVao: WebGLVertexArrayObject; segments: number; lineState: WebGLBuffer; lineStateData: Float32Array;
+  lineVao: WebGLVertexArrayObject; segments: number; lineState: WebGLBuffer; lineStateData: Float32Array; baseLineStateData: Float32Array;
   pointVao?: WebGLVertexArrayObject; pointCount?: number;
   buffers: WebGLBuffer[]; result: BodyResult; geometry: BodyGeometry;
   sig: MeshSignature;
@@ -631,7 +634,23 @@ export class Renderer implements ViewRenderer {
     this.attr(0, g.pos, 3); this.attr(1, g.nor, 3); this.attr(2, g.face, 1); this.attr(3, state, 1);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.idx);
     const lineVao = gl.createVertexArray()!; gl.bindVertexArray(lineVao);
-    const lineStateData = new Float32Array(g.segments), lineState = this.buffer(lineStateData, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW);
+    // Shapr3D-style clean tangent edges: hide smooth G1 tangent edges (state = -1) by default,
+    // revealing them immediately on hover (state = 1), selection (state = 2), or wireframe mode.
+    const baseLineStateData = new Float32Array(g.segments);
+    const m = g.mesh;
+    if (m.edges.length > 0 && m.edgeOfSegment.length >= g.segments * 2) {
+      const sharpCache = new Int8Array(m.edges.length);
+      for (let ei = 0; ei < m.edges.length; ei++) {
+        const edge = m.edges[ei];
+        sharpCache[ei] = (!edge || edge.boundary || isSharpFilletableEdge(result, ei)) ? 0 : -1;
+      }
+      for (let s = 0; s < g.segments; s++) {
+        const ei = m.edgeOfSegment[s * 2];
+        baseLineStateData[s] = (ei >= 0 && ei < sharpCache.length) ? sharpCache[ei] : 0;
+      }
+    }
+    const lineStateData = new Float32Array(baseLineStateData);
+    const lineState = this.buffer(lineStateData, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW);
     this.attr(0, this.corner, 2); this.attr(1, g.segs, 3, 24, 0, 1); this.attr(2, g.segs, 3, 24, 12, 1); this.attr(3, lineState, 1, 0, 0, 1);
     const buffers: WebGLBuffer[] = [state, lineState];
     let pointVao: WebGLVertexArrayObject | undefined;
@@ -650,7 +669,7 @@ export class Renderer implements ViewRenderer {
     gl.bindVertexArray(null);
     return {
       vao, count: g.count, state, stateData,
-      lineVao, segments: g.segments, lineState, lineStateData,
+      lineVao, segments: g.segments, lineState, lineStateData, baseLineStateData,
       ...(pointVao ? { pointVao, pointCount } : {}),
       buffers, result, geometry: g, sig,
     };
@@ -784,14 +803,21 @@ export class Renderer implements ViewRenderer {
   /** Rewrites only the per-vertex / per-segment state buffers (hover = 1, selected = 2). */
   setState(view: ViewState) {
     const gl = this.gl; this.view = view; this.serial++;
-    this.resolveDisplayMode(view);
+    const mode = this.resolveDisplayMode(view);
     if (this.isLost()) return;
     this.bodies.forEach((b, bi) => {
-      const m = b.result.mesh; b.stateData.fill(0); b.lineStateData.fill(0);
+      const m = b.result.mesh; b.stateData.fill(0);
+      if (mode === 'wireframe') b.lineStateData.fill(0);
+      else b.lineStateData.set(b.baseLineStateData);
       const faceState = faceStateOf(view, bi);
       if (faceState.size) for (let v = 0; v < b.stateData.length; v++) b.stateData[v] = faceState.get(m.faceOfVertex[v]) ?? 0;
       const edgeState = edgeStateOf(view, bi);
-      if (edgeState.size) for (let s = 0; s < b.lineStateData.length; s++) b.lineStateData[s] = edgeState.get(m.edgeOfSegment[s * 2]) ?? 0;
+      if (edgeState.size) {
+        for (let s = 0; s < b.lineStateData.length; s++) {
+          const st = edgeState.get(m.edgeOfSegment[s * 2]);
+          if (st !== undefined) b.lineStateData[s] = st;
+        }
+      }
       gl.bindBuffer(gl.ARRAY_BUFFER, b.state); if (b.stateData.length > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, b.stateData);
       gl.bindBuffer(gl.ARRAY_BUFFER, b.lineState); if (b.lineStateData.length > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, b.lineStateData);
     });
