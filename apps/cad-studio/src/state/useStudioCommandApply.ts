@@ -135,9 +135,17 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
     if (readiness.kind === 'source-changed') { setToast({ title: 'Source changed', hint: readiness.hint, detail: '' }); return; }
     const independentPreview = readiness.preview;
     // Keep the accepted preview visible while the committed document evaluates.
-    const built = independentPreview?.doc
-      ? { doc: independentPreview.doc, inverse: null }
-      : buildStudioCommandDoc(active);
+    let built: ReturnType<typeof buildStudioCommandDoc>;
+    try {
+      built = independentPreview?.doc
+        ? { doc: independentPreview.doc, inverse: null }
+        : buildStudioCommandDoc(active);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      setActive(a => (a === active ? { ...a, preview: 'error', error: { title: active.cmd.label, hint: '', detail } } : a));
+      setToast({ title: active.cmd.label, hint: detail, detail });
+      return;
+    }
     let next = built.doc;
     const withBindings = buildCommandDocWithInlineBindings(active, next);
     if (!withBindings.ok) {

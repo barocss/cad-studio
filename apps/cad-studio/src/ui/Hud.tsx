@@ -894,12 +894,16 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             : Number.isFinite(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
               ? Number(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
               : field.kind === 'deg' ? -45 : 0.1;
-          const sStep = resolveHudNumericStep({
+          const rawStep = resolveHudNumericStep({
             cmdId: active.cmd.id,
             field,
             cur: curNum,
             numberRule,
           });
+          const sStep =
+            field.kind === 'deg' && sMax === 360 && sMin === 1 && rawStep > 1
+              ? 1
+              : rawStep;
           if (sMax > sMin) {
             sliderRow = (
               <span className="hud-slider-row" data-hud-slider={field.key}>
