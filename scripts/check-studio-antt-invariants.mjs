@@ -135,6 +135,9 @@ export const REQUIRED_STUDIO_ANTT_THEOREMS = Object.freeze({
     'timeline_scrub_clamped_bounds',
     'timeline_roundtrip_preserves_tracks',
     'timeline_explode_unit_bounds',
+    'ghost_ref_excluded_from_bom_export',
+    'ghost_ref_protected_from_accidental_edit',
+    'clearance_below_target_warns',
   ]),
 });
 

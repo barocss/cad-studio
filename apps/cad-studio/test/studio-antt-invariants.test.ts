@@ -103,6 +103,14 @@ import {
   sampleAssemblyTimelineAt,
   serializeAssemblyTimeline,
 } from '../src/viewport/assemblyTimelineController';
+import {
+  evaluateReferenceClearance,
+  filterDesignBodiesForBomAndExport,
+  guardGhostReferenceMutation,
+  isLockedGhostReference,
+  pinImportedAsGhostReference,
+  unpinGhostReference,
+} from '../src/assembly/ghostReferenceWorkflow';
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -1393,4 +1401,77 @@ test('AnTT Invariant 9G: assembly timeline scrub clamping, roundtrip persistence
   assert.equal(sOver.timeS, restored.durationS);
   assert.ok(sNeg.explodeFactor >= 0 && sNeg.explodeFactor <= 1);
   assert.ok(sOver.explodeFactor >= 0 && sOver.explodeFactor <= 1);
+});
+
+// ============================================================================
+// Invariant 9H: Locked Ghost Reference & Live Clearance
+// (`StudioPlaybackTimeScale.antt`, #1100)
+// Mirrors:
+//   ghost_ref_excluded_from_bom_export,
+//   ghost_ref_protected_from_accidental_edit,
+//   clearance_below_target_warns
+// ============================================================================
+
+test('AnTT Invariant 9H: locked ghost reference BOM/export exclusion, mutation protection, and clearance warning', () => {
+  const rng = mulberry32(0x1100);
+  const baseDoc = rectanglePart(40, 20, 10);
+  const importedEnvelope = rectanglePart(60, 40, 20);
+  const { doc: withGhost, instance: ghostInst } = pinImportedAsGhostReference(
+    baseDoc,
+    importedEnvelope,
+    'Imported Housing Envelope',
+  );
+
+  // 1. ghost_ref_excluded_from_bom_export: locked ghost reference has inBom = false & inExport = false
+  assert.equal(isLockedGhostReference(ghostInst), true);
+  assert.equal(ghostInst.excludeFromBom, true);
+  assert.equal(ghostInst.excludeFromExport, true);
+  const regularInst: PartInstance = {
+    id: 'design-bracket-1',
+    name: 'Replacement Bracket',
+    doc: rectanglePart(20, 10, 5),
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+  };
+  const filtered = filterDesignBodiesForBomAndExport([ghostInst, regularInst]);
+  assert.deepEqual(
+    filtered.map(i => i.id),
+    ['design-bracket-1'],
+  );
+
+  // 2. ghost_ref_protected_from_accidental_edit: locked ghost reference blocks move/delete/mate
+  for (const action of ['move', 'delete', 'mate'] as const) {
+    const blocked = guardGhostReferenceMutation(ghostInst, action);
+    assert.equal(blocked.allowed, false);
+    const allowedRegular = guardGhostReferenceMutation(regularInst, action);
+    assert.equal(allowedRegular.allowed, true);
+  }
+  const unpinnedDoc = unpinGhostReference(withGhost, ghostInst.id);
+  const unpinnedInst = unpinnedDoc.instances!.find(i => i.id === ghostInst.id)!;
+  assert.equal(isLockedGhostReference(unpinnedInst), false);
+  assert.equal(guardGhostReferenceMutation(unpinnedInst, 'move').allowed, true);
+
+  // 3. clearance_below_target_warns: clearance < target always yields status != 'ok'
+  const refBox = { min: [0, 0, 0] as const, max: [10, 10, 10] as const };
+  for (let i = 0; i < 64; i++) {
+    const target = 0.2 + rng() * 5;
+    const gapBelow = rng() * (target - 1e-4);
+    const designBelow = {
+      min: [10 + gapBelow, 0, 0] as const,
+      max: [20 + gapBelow, 10, 10] as const,
+    };
+    const resBelow = evaluateReferenceClearance(designBelow, refBox, target);
+    assert.notEqual(resBelow.status, 'ok');
+    assert.equal(resBelow.status, 'below-target');
+
+    const penetration = 0.01 + rng() * 3;
+    const designOverlap = {
+      min: [10 - penetration, 0, 0] as const,
+      max: [20 - penetration, 10, 10] as const,
+    };
+    const resOverlap = evaluateReferenceClearance(designOverlap, refBox, target);
+    assert.notEqual(resOverlap.status, 'ok');
+    assert.equal(resOverlap.status, 'interference');
+    assert.ok(resOverlap.interferenceMm > 0);
+  }
 });

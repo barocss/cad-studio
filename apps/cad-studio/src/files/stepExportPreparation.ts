@@ -2,6 +2,7 @@
 import type { StudioStep, StudioStepRootScope } from '@barocss/cad-model/engine';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { stripGhostReferencesFromDoc } from '../assembly/ghostReferenceWorkflow';
 export type StepMeshes = 'auto' | 'tessellated' | 'planar';
 export interface StepOwner { doc: StudioDoc; shown: StudioDoc; evaluated: StudioDoc; name: string; fresh: boolean; hasBody: boolean; hasMeshes: boolean; hasVisibleMeshes: boolean }
 export interface StepPreview {
@@ -50,7 +51,8 @@ export function createStepPreparation(options: Options) {
       stage: 'preparing', profile: 'Preparing STEP geometry · mm', losses: [] };
     publish(pending);
     try {
-      const result = await options.step({ ...owner.shown, nodes: owner.evaluated.nodes, outputs: owner.evaluated.outputs }, owner.name, meshes, rootScope);
+      const exportDoc = stripGhostReferencesFromDoc({ ...owner.shown, nodes: owner.evaluated.nodes, outputs: owner.evaluated.outputs });
+      const result = await options.step(exportDoc, owner.name, meshes, rootScope);
       if (generation !== ticket) return;
       if (!sameOwner(owner, options.current())) { cancel(); return; }
       if ('error' in result) { publish({ ...pending, stage: 'error', error: result.error }); return; }

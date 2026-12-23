@@ -39,6 +39,7 @@ import { MATERIALS } from '@barocss/cad-model/library/materials';
 import { instanceMotions, jointTreeOf, type FkResult, type JointTree } from '@barocss/cad-model/robot';
 import { cachedEvaluateDoc, cachedFaceTableOf, cachedSnapshotOf } from '../ui/cachedDocSnapshot';
 import type { DrawingBomRow } from '@barocss/cad-projection/pdf';
+import { filterDesignBodiesForBomAndExport } from './ghostReferenceWorkflow';
 
 export { UNIFIED_MATE_KINDS, toUnifiedMateKind, fromUnifiedMateKind, type SolvedAssemblyState, type UnifiedMateKind };
 
@@ -349,7 +350,7 @@ function addInstanceToAssembly(
 
   const isFixed = Boolean(options.lockToWorldMatrices || inst.grounded);
   const effectiveInstDoc = looksDocOf(hostInstance, nestedPath);
-  const childInstances = inst.doc.instances ?? [];
+  const childInstances = filterDesignBodiesForBomAndExport(inst.doc.instances);
   const childBreps = extractBrepsFromDoc(inst.doc);
 
   if (childInstances.length > 0 || childBreps.length > 1) {
@@ -581,7 +582,7 @@ export function buildAndSolveStudioSdkAssembly(
 
   const instancePartId = new Map<string, string>();
   const instanceDocById = new Map<string, StudioDoc>();
-  for (const inst of doc.instances ?? []) {
+  for (const inst of filterDesignBodiesForBomAndExport(doc.instances)) {
     const safeId = inst.id.replace(/[^A-Za-z0-9_-]/g, '_');
     const added = addInstanceToAssembly(
       asm,

@@ -8,6 +8,8 @@ import { FACET_EXPLODE_TRIANGLES, FACET_PREVIEW_TRIANGLES, MESH_UNITS, meshInMM,
 import type { EngineClient } from '../engine/client';
 import { rememberStlCornerSource } from './stlCornerProvenance';
 import type { MeshDefectCategory } from '../ui/meshRepairDefectModel';
+import { pinImportedAsGhostReference } from '../assembly/ghostReferenceWorkflow';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 export interface MeshQuestion {
   owner?: ImportOwner;
@@ -155,6 +157,33 @@ export function createMeshImportController(options: () => MeshImportOptions, onC
     if (!d.closed || d.degenerate || d.duplicates || d.floaters || d.selfIntersections) { setRepairAsk({ owner: meshAsk.owner, mode: 'import', name, format, unit, positions: meshInUnit.positions, indices: meshInUnit.indices, diagnosis: d, steps: DEFAULT_REPAIR, result: null }); return; }
     await openMeshNode({ owner: meshAsk.owner, name, format, unit, positions: meshInUnit.positions, indices: meshInUnit.indices, diagnosis: d }, format === 'STL' && meshAsk.mesh.indices === null);
   };
+  /** Pins the imported mesh envelope directly onto the current document as a locked ghost reference (#1100). */
+  const pinMeshAsGhostReference = async () => {
+    const meshAsk = question(), meshInUnit = converted();
+    if (!meshAsk || !meshInUnit) return;
+    const { doc, onCommit, onNotice } = options();
+    const valid = begin(meshAsk.owner);
+    setStage('reading the mesh');
+    const base = await wait(
+      meshNodeBlobs(
+        { kind: 'mesh' as const, name: meshAsk.name, unit: meshAsk.unit, representation: 'facets' as const },
+        meshInUnit.positions,
+        meshInUnit.indices,
+      ),
+      valid,
+    );
+    if (!base || !valid()) return;
+    setStage(null);
+    setMeshAsk(null);
+    const pinned = pinImportedAsGhostReference(doc, withNode(emptyDoc(), base), meshAsk.name);
+    if (!onCommit(pinned.doc, false)) return;
+    const locale = loadStudioLocale();
+    onNotice({
+      title: studioT(locale, 'ghostRef.pinnedNoticeTitle'),
+      hint: studioT(locale, 'ghostRef.pinnedNoticeHint', { name: pinned.instance.name }),
+      detail: '',
+    });
+  };
   /** The mesh node made (its import's blobs, a repair's beside them) and opened as the part. */
   const openMeshNode = async (o: MeshOpenInput, fromRawStl = false) => {
     if (!current(o.owner)) return;
@@ -256,7 +285,7 @@ export function createMeshImportController(options: () => MeshImportOptions, onC
     get highlightedHoleIndex() { return repairQuestionNow() ? highlightedHoleIndexValue : null; },
     toggleDefectCategory,
     toggleHoleHighlight,
-    stopStage, openMesh, openMeshNode: (input: MeshOpenInput) => openMeshNode(input), checkRepair, applyRepair, editRepair, removeRepair };
+    stopStage, openMesh, pinMeshAsGhostReference, openMeshNode: (input: MeshOpenInput) => openMeshNode(input), checkRepair, applyRepair, editRepair, removeRepair };
 }
 
 export type MeshImportController = ReturnType<typeof createMeshImportController>;

@@ -11,6 +11,7 @@ import { bomPanelData, purchaseCsv, type BomPanelData } from '@barocss/cad-model
 import { setBought } from '@barocss/cad-model/bom/bom';
 import { downloadBytes } from './files';
 import { BomBriefNotes } from './BomBriefNotes';
+import { stripGhostReferencesFromDoc } from '../assembly/ghostReferenceWorkflow';
 import { Icon } from './atoms';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -191,7 +192,8 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
   const data = latest?.data ?? null, error = latest?.error ?? null;
   useEffect(() => {
     let live = true;
-    bomPanelData(doc, callbacks.current.evaluate, name).then(resolved => {
+    const bomDoc = stripGhostReferencesFromDoc(doc);
+    bomPanelData(bomDoc, callbacks.current.evaluate, name).then(resolved => {
       if (!live || current.current !== key) return;
       const outcome = resolveBomPanelOutcome(resolved, callbacks.current.t('bom.errTitle'));
       setResult({ key, ...outcome });
