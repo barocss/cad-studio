@@ -193,6 +193,13 @@ import { useModelAppearance } from '../../viewport/useModelAppearance';
 import { useOwnedScalarHoverStore } from '../../viewport/useOwnedScalarHoverStore';
 import { usePlacedCandidatePreview } from '../../viewport/usePlacedCandidatePreview';
 import { useRenderPlayback } from '../../viewport/useRenderPlayback';
+import {
+  buildUserJointMetricValues,
+  evaluatePlaybackMetrics,
+  type EvaluatedPlaybackMetric,
+  type PlaybackMetricBinding,
+  type PlaybackMetricSourceCatalog,
+} from '../../viewport/playbackMetricOverlay';
 import { useSceneDisplayMode } from '../../viewport/useSceneDisplayMode';
 import { useSectionEvaluation } from '../../viewport/useSectionEvaluation';
 import { useSectionExclusion } from '../../viewport/useSectionExclusion';
@@ -1143,6 +1150,9 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     doc, owner: { docNow, openIntent, workerSessionNow, inPlaceNow }, bodies, instanceBodies, commitInstances, setNotice: setToast,
     clearSelection: () => { setSelection(emptySel); setDirectSel([]); }, fit: () => viewport.current?.fit(),
   });
+  const [playbackMetricBindings, setPlaybackMetricBindings] = useState<PlaybackMetricBinding[]>([]);
+  const evaluatePlaybackMetricsRef = useRef<() => readonly EvaluatedPlaybackMetric[]>(() => []);
+  const evaluateRenderPlaybackMetrics = useCallback(() => evaluatePlaybackMetricsRef.current(), []);
   const {
     play,
     animatedAt,
@@ -1154,7 +1164,15 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     setTimeScale: setRenderTimeScale,
     includeTimeScaleOverlay: includeRenderTimeScaleOverlay,
     setIncludeTimeScaleOverlay: setIncludeRenderTimeScaleOverlay,
-  } = useRenderPlayback({ render, rendering, state: { time, setTime, playing, setPlaying, turnFrom }, viewport, fileName, onNotice: setToast });
+  } = useRenderPlayback({
+    render,
+    rendering,
+    state: { time, setTime, playing, setPlaying, turnFrom },
+    viewport,
+    fileName,
+    onNotice: setToast,
+    evaluateMetrics: evaluateRenderPlaybackMetrics,
+  });
   const renderShots = useRenderShots({ docGeneration, rendering, render, viewport, fileName, setFov, onNotice: setToast });
   const { rememberOpener, restoreOpener, holeCloseFocus } = useStudioCommandEntry(openIntent, activeStore.get, restoreEditorFocusAfterClose);
 
@@ -4564,6 +4582,42 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   });
   const drivenState = useMemo(() => evaluateDrivenDimensionsFromBodies(doc, bodies, resolveSketchDims), [doc, bodies]);
   const effectiveParameters = useMemo(() => Object.keys(drivenState.values).length ? { ...doc.parameters, ...drivenState.values } : doc.parameters, [doc.parameters, drivenState.values]);
+  const playbackMetricMeasurements = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const item of measurementReadouts.pinnedMeasureDimensions) {
+      if (Number.isFinite(item.valueMm)) {
+        out[item.id] = item.valueMm;
+      }
+    }
+    return out;
+  }, [measurementReadouts.pinnedMeasureDimensions]);
+  const playbackMetricSources = useMemo<PlaybackMetricSourceCatalog>(() => ({
+    parameters: Object.keys(effectiveParameters).map(name => ({
+      name,
+      label: name,
+      unit: 'mm',
+    })),
+    joints: (jointTree?.joints ?? [])
+      .filter(j => j.type !== 'fixed')
+      .map(j => ({
+        jointId: j.key,
+        label: j.key,
+        unit: j.type === 'prismatic' ? 'mm' : '°',
+        min: j.limit?.lower !== undefined ? (j.type === 'prismatic' ? j.limit.lower : j.limit.lower * (180 / Math.PI)) : undefined,
+        max: j.limit?.upper !== undefined ? (j.type === 'prismatic' ? j.limit.upper : j.limit.upper * (180 / Math.PI)) : undefined,
+      })),
+    measurements: measurementReadouts.pinnedMeasureDimensions.map(m => ({
+      measurementId: m.id,
+      label: m.label || m.id,
+      unit: 'mm',
+    })),
+  }), [effectiveParameters, jointTree, measurementReadouts.pinnedMeasureDimensions]);
+  evaluatePlaybackMetricsRef.current = () =>
+    evaluatePlaybackMetrics(playbackMetricBindings, {
+      parameters: effectiveParameters,
+      jointValues: buildUserJointMetricValues(jointTree, poseStore.get()),
+      measurements: playbackMetricMeasurements,
+    });
   const [highlightedUsage, setHighlightedUsage] = useState<{ parameter: string; nodeIndex: number } | null>(null);
   const [highlightedReaders, setHighlightedReaders] = useState<{
     parameter: string;
@@ -6209,6 +6263,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     robotMotion, workspaceCloud,
     render, renderGeometryReady, renderShots, play, videoBusy, recordVideo, exportRenderVideo, exportImage,
     renderTimeScale, setRenderTimeScale, includeRenderTimeScaleOverlay, setIncludeRenderTimeScaleOverlay,
+    playbackMetricBindings, setPlaybackMetricBindings, playbackMetricMeasurements, playbackMetricSources,
     routePanelOpen, setRoutePanelOpen, routeAvailable, routeContext, routeViewDoc, routePhase,
     routeCreate, setRouteCreate, routeMove, routeSelected, routeError, routeGizmo,
     openRoute, discardRoute, discardRouteRef, setRoutePhase, changeRouteMove, selectRouteBundle,

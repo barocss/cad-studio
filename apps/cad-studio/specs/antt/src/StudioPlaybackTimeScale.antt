@@ -4,8 +4,9 @@
 --   9B. Slow-Motion Badge & Sub-Realtime Progression (`timescale_slowmo_shows_badge`, `timescale_slowmo_strictly_slower`)
 --   9C. Fast-Forward Badge & Super-Realtime Progression (`timescale_fast_shows_badge`, `timescale_fast_strictly_faster`)
 --   9D. Pose Evaluation Invariance under Time-Scale (`timescale_pose_invariance`)
+--   9E. Derived Metric Safe-Range Status (`metric_in_range_is_ok`, `metric_below_min_is_warning`, `metric_above_max_is_warning`)
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌≤◌
 from barocss-cad-studio-invariants.Prelude use Bool, false, refl, true, ◌≡◌
 
 -- Canonical playback time-scale presets (`×0.1`, `×0.25`, `×0.5`, `×1`, `×2`).
@@ -103,3 +104,40 @@ pub timescale_pose_invariance :
     pose_at evalPose simTime s1 ≡ pose_at evalPose simTime s2
 unfolding pose_at
 timescale_pose_invariance _ _ _ _ = refl
+
+-- ============================================================================
+-- 9E. Playback Derived Metric Overlay Safe-Range Classification (#1082)
+-- ============================================================================
+
+abbrev pub metric_min_nat : ℕ → ℕ → ℕ
+metric_min_nat a b = a - (a - b)
+
+abbrev pub metric_max_nat : ℕ → ℕ → ℕ
+metric_max_nat a b = a + (b - a)
+
+-- Strict `<` indicator in `{0, 1}`: returns 1 iff `a + 1 ≤ b`, else 0.
+abbrev pub metric_lt_flag : ℕ → ℕ → ℕ
+metric_lt_flag a b = metric_min_nat 1 (b - a)
+
+-- Safe-range status encoded in `{0 = ok, 1 = warning}`:
+--   `warning` (1) iff `v < lo` or `hi < v`, else `ok` (0).
+pub metric_range_status : ℕ → ℕ → ℕ → ℕ
+metric_range_status v lo hi = metric_max_nat (metric_lt_flag v lo) (metric_lt_flag hi v)
+
+pub metric_in_range_is_ok :
+    (v lo hi : ℕ) → lo ≤ v → v ≤ hi →
+    metric_range_status v lo hi ≡ 0
+unfolding metric_range_status
+metric_in_range_is_ok v lo hi hlo hhi = omega
+
+pub metric_below_min_is_warning :
+    (v lo hi : ℕ) → v + 1 ≤ lo →
+    metric_range_status v lo hi ≡ 1
+unfolding metric_range_status
+metric_below_min_is_warning v lo hi hlt = omega
+
+pub metric_above_max_is_warning :
+    (v lo hi : ℕ) → hi + 1 ≤ v →
+    metric_range_status v lo hi ≡ 1
+unfolding metric_range_status
+metric_above_max_is_warning v lo hi hgt = omega

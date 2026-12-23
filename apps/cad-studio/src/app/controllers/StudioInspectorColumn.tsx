@@ -119,6 +119,7 @@ export function StudioInspectorColumn({
     setEditNode, setActive, setToast, variants, rebuildStore, effectiveDisplayMode, viewDisplay,
     modelExports, assembly, bearingEditor, setInstanceEdit, instDrag,
     instanceBodies, placedBusy, pickInstanceRow, patternEdit, startInPlace, robotMotion, videoBusy, recordVideo,
+    playbackMetricBindings, setPlaybackMetricBindings, playbackMetricMeasurements, playbackMetricSources,
     bridge, directFill, poleEditor, directCurveVisible, directCurvature, start,
     interference, cageInputActive, cageEd, sketch3dInputActive, skel,
     skeletonItems, skeletonSel, toggleSkeletonHidden, openSkeletonEditor,
@@ -909,6 +910,13 @@ export function StudioInspectorColumn({
               video={{ busy: videoBusy, record: recordVideo }}
               changes={{ canChangeDocument, pushUndo, setDoc, setDirty }}
               engine={engine}
+              metricOverlays={{
+                bindings: playbackMetricBindings,
+                onChange: setPlaybackMetricBindings,
+                sources: playbackMetricSources,
+                parameters: effectiveParameters,
+                measurements: playbackMetricMeasurements,
+              }}
             />
             <GravityExperimentPanel doc={doc} joints={robotMotion.jointTree.joints} />
           </>

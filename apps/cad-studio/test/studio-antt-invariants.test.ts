@@ -84,6 +84,10 @@ import {
   PLAYBACK_TIME_SCALES,
   shouldShowTimeScaleBadge,
 } from '../src/viewport/playbackTimeScale';
+import {
+  classifyMetricRangeStatus,
+  evaluatePlaybackMetrics,
+} from '../src/viewport/playbackMetricOverlay';
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -1202,5 +1206,54 @@ test('AnTT Invariant 9: playback time-scale identity, badge visibility, monotoni
     assert.ok(Math.abs(reachedSimTime - targetSimTime) < 1e-12);
     const poseAtScale = offsetsAt(anim, reachedSimTime).get('arm');
     assert.deepEqual(poseAtScale, referencePose);
+  }
+});
+
+// ============================================================================
+// Invariant 9E: Playback Derived Metric Safe-Range Status (`StudioPlaybackTimeScale.antt`)
+// Mirrors:
+//   metric_in_range_is_ok, metric_below_min_is_warning, metric_above_max_is_warning
+// ============================================================================
+
+test('AnTT Invariant 9E: playback metric range classification matches AnTT theorems across boundaries', () => {
+  const ranges: readonly [number, number][] = [
+    [-90, 90],
+    [0, 100],
+    [10, 10],
+    [-45.5, 120.25],
+  ];
+
+  for (const [lo, hi] of ranges) {
+    // metric_in_range_is_ok: lo <= v <= hi -> ok
+    assert.equal(classifyMetricRangeStatus(lo, lo, hi), 'ok');
+    assert.equal(classifyMetricRangeStatus(hi, lo, hi), 'ok');
+    assert.equal(classifyMetricRangeStatus((lo + hi) / 2, lo, hi), 'ok');
+
+    // metric_below_min_is_warning: v < lo -> warning
+    assert.equal(classifyMetricRangeStatus(lo - 1e-6, lo, hi), 'warning');
+    assert.equal(classifyMetricRangeStatus(lo - 10, lo, hi), 'warning');
+
+    // metric_above_max_is_warning: v > hi -> warning
+    assert.equal(classifyMetricRangeStatus(hi + 1e-6, lo, hi), 'warning');
+    assert.equal(classifyMetricRangeStatus(hi + 10, lo, hi), 'warning');
+
+    // End-to-end evaluatePlaybackMetrics parity (non-halting)
+    const [belowEval] = evaluatePlaybackMetrics(
+      [{ id: 'm1', label: 'Elbow', source: { kind: 'joint', jointId: 'j1' }, unit: '°', decimals: 1, min: lo, max: hi, enabled: true }],
+      { jointValues: { j1: lo - 1 } },
+    );
+    assert.equal(belowEval?.status, 'warning');
+
+    const [okEval] = evaluatePlaybackMetrics(
+      [{ id: 'm1', label: 'Elbow', source: { kind: 'joint', jointId: 'j1' }, unit: '°', decimals: 1, min: lo, max: hi, enabled: true }],
+      { jointValues: { j1: lo } },
+    );
+    assert.equal(okEval?.status, 'ok');
+
+    const [aboveEval] = evaluatePlaybackMetrics(
+      [{ id: 'm1', label: 'Elbow', source: { kind: 'joint', jointId: 'j1' }, unit: '°', decimals: 1, min: lo, max: hi, enabled: true }],
+      { jointValues: { j1: hi + 1 } },
+    );
+    assert.equal(aboveEval?.status, 'warning');
   }
 });

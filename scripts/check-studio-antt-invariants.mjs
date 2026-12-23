@@ -126,6 +126,9 @@ export const REQUIRED_STUDIO_ANTT_THEOREMS = Object.freeze({
     'timescale_fast_shows_badge',
     'timescale_fast_strictly_faster',
     'timescale_pose_invariance',
+    'metric_in_range_is_ok',
+    'metric_below_min_is_warning',
+    'metric_above_max_is_warning',
   ]),
 });
 

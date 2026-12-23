@@ -18,6 +18,11 @@ import {
   PLAYBACK_TIME_SCALES,
   shouldShowTimeScaleBadge,
 } from '../viewport/playbackTimeScale';
+import type {
+  PlaybackMetricBinding,
+  PlaybackMetricSourceCatalog,
+} from '../viewport/playbackMetricOverlay';
+import { PlaybackMetricBindingsPopover } from './PlaybackMetricBindingsPopover';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   jointLimitDraftFromJoint,
@@ -55,6 +60,9 @@ export interface MotionControls {
   onExportVideo?(): void; exporting?: boolean;
   includeTimeScaleOverlay?: boolean;
   onIncludeTimeScaleOverlay?(include: boolean): void;
+  metricBindings?: readonly PlaybackMetricBinding[];
+  onMetricBindingsChange?(next: PlaybackMetricBinding[]): void;
+  metricSources?: PlaybackMetricSourceCatalog;
 }
 const SPEEDS = PLAYBACK_TIME_SCALES;
 /** A frame as the card reads it out (O12). */
@@ -239,6 +247,14 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
             />
             {t('playback.timeScale.exportOverlay')}
           </label>
+        )}
+        {motionControls.onMetricBindingsChange && motionControls.metricSources && (
+          <PlaybackMetricBindingsPopover
+            surface="motion"
+            bindings={motionControls.metricBindings ?? []}
+            onChange={motionControls.onMetricBindingsChange}
+            sources={motionControls.metricSources}
+          />
         )}
         {motionControls.onExportVideo && <Button variant="secondary" size="sm" aria-label="Export motion video" disabled={!ready || !(motion.duration > 0) || motionControls.exporting}
           title="A WebM video of the motion from its start to its end, at its own timing (30 frames a second)" onClick={motionControls.onExportVideo}>{motionControls.exporting ? t('jointsPanel.recording') : t('jointsPanel.video')}</Button>}
