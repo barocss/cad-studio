@@ -453,6 +453,53 @@ function parseDraftPullDirection(rawPull: unknown): Vec3 {
 }
 
 /**
+ * Computes the 3D rotational direction arc gizmo for `hole` on curved faces (`angleDeg` in `[-360°, +360°]`)
+ * about the curved surface's axial direction (`pair.dir` of the `x`/`y` center handle), or countersink angle (`csa` in `[30°, 150°]`) on flat faces.
+ */
+export function resolveHoleAngleGizmoSpec(
+  cmdHandles: readonly HandleSpec[],
+  values: Values,
+): (RotationalArcGizmoSpec & { readonly key: 'angleDeg' | 'csa'; readonly snapDeg: number }) | null {
+  const centerHandle = cmdHandles.find(h => h.key === 'x');
+  if (!centerHandle || !isFiniteVec3(centerHandle.at)) return null;
+  const uAxis = normalizeVec3(centerHandle.dir);
+  const vAxis = centerHandle.pair ? normalizeVec3(centerHandle.pair.dir) : null;
+  if (!uAxis || !vAxis) return null;
+
+  if (values.angleDeg !== undefined && values.angleDeg !== '') {
+    const angleDeg = Number(values.angleDeg);
+    if (!Number.isFinite(angleDeg)) return null;
+    const normal = normalizeVec3(cross(uAxis, vAxis)) ?? uAxis;
+    return {
+      key: 'angleDeg',
+      origin: centerHandle.at,
+      axis: vAxis,
+      radial: normal,
+      value: angleDeg,
+      min: -360,
+      max: 360,
+      snapDeg: 5,
+    };
+  }
+
+  if (values.type === 'countersink' && values.csa !== undefined && values.csa !== '') {
+    const csa = Number(values.csa);
+    if (!Number.isFinite(csa)) return null;
+    return {
+      key: 'csa',
+      origin: centerHandle.at,
+      axis: vAxis,
+      radial: uAxis,
+      value: csa,
+      min: 30,
+      max: 150,
+      snapDeg: 1,
+    };
+  }
+  return null;
+}
+
+/**
  * Computes the true 3D rotational tilt arc gizmo for `draft` about the face hinge axis
  * (`normalize(cross(faceNormal, pullDir))`), adjusting `deg` in `[-44°, +44°]` (matching
  * `planar-group-draft.ts` where `+deg` tilts `+pullDir` inward toward `-faceNormal`).
@@ -1210,8 +1257,44 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     };
   })() : null;
 
+  const holeAngleGizmo: TransformGizmo | null = active?.cmd.id === 'hole' && !active.placing && !sketch ? (() => {
+    const spec = resolveHoleAngleGizmoSpec(rawCommandHandles, active.values);
+    if (!spec) return null;
+    const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
+    return {
+      origin: spec.origin,
+      turnRings: [{
+        id: spec.key === 'angleDeg' ? 'hole-angle' : 'hole-csa',
+        axis: spec.axis,
+        radial: spec.radial,
+        label: studioT(activeLocale, spec.key === 'angleDeg' ? 'viewport.gizmo.holeAngle' : 'viewport.gizmo.holeCsa'),
+        color: '#38bdf8',
+        snapDeg: spec.snapDeg,
+        valueDeg: spec.value,
+        rangeDeg: [spec.min, spec.max],
+      }],
+      cancelOnEscape: true,
+      onCancel: () => {
+        const from = dragFrom.current;
+        dragFrom.current = null;
+        if (from) setActive(a => a && { ...a, values: from, preview: 'busy' });
+      },
+      onTurnRing: (_ringIndex, degrees, done) => {
+        const from = begin();
+        const startVal = Number.isFinite(Number(from[spec.key])) ? Number(from[spec.key]) : spec.value;
+        const nextVal = clampGizmoAngle(startVal + degrees, spec.min, spec.max, 1);
+        setActive(a => {
+          if (!a) return a;
+          if (!done && Number(a.values[spec.key]) === nextVal) return a;
+          return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { [spec.key]: nextVal }), preview: 'busy' };
+        });
+        if (done) dragFrom.current = null;
+      },
+    };
+  })() : null;
+
   const effectiveGizmo: TransformGizmo | null =
-    gizmo ?? extrudeDraftGizmo ?? chamferAngleGizmo ?? draftTiltGizmo ?? circularPatternGizmo ?? mirrorGizmo;
+    gizmo ?? extrudeDraftGizmo ?? chamferAngleGizmo ?? draftTiltGizmo ?? holeAngleGizmo ?? circularPatternGizmo ?? mirrorGizmo;
 
   const augmentedHandles: HandleSpec[] = (() => {
     if (draftTiltGizmo) return [];

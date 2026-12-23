@@ -337,6 +337,8 @@
   "viewport.gizmo.chamferAngle": "각도",
   "viewport.gizmo.draftTilt": "기울기 각도",
   "viewport.gizmo.circularSpan": "각도 범위",
+  "viewport.gizmo.holeAngle": "홀 방향 각도",
+  "viewport.gizmo.holeCsa": "카운터싱크 각도",
   "viewport.mirrorGizmo.planeGroup": "대칭 평면",
   "sectionBar.pickFace": "면 선택",
   "sectionBar.flip": "반전",
