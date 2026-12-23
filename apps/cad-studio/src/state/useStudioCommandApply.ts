@@ -305,21 +305,23 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
         return { ...b, massRef: -1 };
       });
       setBodies(seededPreview); claimBodies.current = true;
-      if ((wasEmpty || addedBodyCreated || addedOutputBody) && onFirstBodyCreated) {
+      // Only auto-fit the camera when creating the very first body in an empty document; never hijack the user's camera during ongoing edits.
+      if (wasEmpty && onFirstBodyCreated) {
         fittedNewBody = true;
         requestAnimationFrame(() => requestAnimationFrame(() => onFirstBodyCreated()));
       }
     }
     if (!fittedNewBody && addedOutputBody) {
+      const docWasEmpty = bodies.length === 0;
       if (pendingAddedBodyRef) {
         pendingAddedBodyRef.current = {
           doc: next,
           prevKeys: new Set(bodies.map(b => b.key)),
           selectAdded: !clearSelection,
-          fitAdded: true,
+          fitAdded: docWasEmpty,
         };
       }
-      if (onFirstBodyCreated) {
+      if (docWasEmpty && onFirstBodyCreated) {
         requestAnimationFrame(() => requestAnimationFrame(() => onFirstBodyCreated()));
       }
     }

@@ -1257,6 +1257,12 @@ function StudioShell() {
       quickDrawActive={Boolean(c.quickDraw.session)}
       sketchStabilityTone={sketchHealth?.tone}
       onRemoveConstraintGlyph={handleRemoveConstraintGlyph}
+      onAutoSnapSketchPlane={plane => {
+        setSketch(prev => {
+          if (!prev || prev.shape || (prev.done?.length ?? 0) > 0 || prev.editNode !== undefined) return prev;
+          return { ...prev, plane };
+        });
+      }}
       canvasVectorNetwork={canvasVectorNetworkProps}
       quadViewport={quadViewportProp}
       reviewPins={reviewPins}
