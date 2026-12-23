@@ -137,6 +137,14 @@ export const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obj
   'Face width': 'hud.field.faceWidth',
   'Bore Ø': 'hud.field.boreDia',
   'Profile shift': 'hud.field.profileShift',
+  Attachment: 'hud.field.attachment',
+  Protrusion: 'hud.field.protrusion',
+  'Normal X': 'hud.field.normalX',
+  'Normal Y': 'hud.field.normalY',
+  'Normal Z': 'hud.field.normalZ',
+  'Scale type': 'hud.field.scaleType',
+  Factor: 'hud.field.factor',
+  'Countersink angle': 'hud.field.countersinkAngle',
 });
 
 export const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -212,6 +220,7 @@ export const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Ob
   Compression: 'hud.choice.compression',
   Extension: 'hud.choice.extension',
   Torsion: 'hud.choice.torsion',
+  'Any direction': 'hud.choice.anyDirection',
 });
 
 export const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -226,6 +235,7 @@ export const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obje
   Target: 'hud.step.target',
   Tool: 'hud.step.tool',
   Move: 'hud.step.move',
+  'Rotation axis': 'hud.step.rotationAxis',
 });
 
 export const HUD_STEP_TEXT_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({

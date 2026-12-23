@@ -1543,6 +1543,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   const autoFinishSketchForLaunchRef = useRef<((cmd: Command, initial?: Values) => boolean) | null>(null);
   const startStandaloneSweepPathEditorRef = useRef<((defaultProfileKind: 'circle' | 'rectangle') => boolean) | null>(null);
   const createOpenPathSweepFromDocSketchRef = useRef<((pathSketchIndex: number, opts: OpenPathSweepOptions) => boolean) | null>(null);
+  const createSweepFrom3DSkeletonRef = useRef<((skeletonIndex: number, opts: OpenPathSweepOptions) => boolean) | null>(null);
   const createSweepFromSelectedEdgesRef = useRef<((opts: OpenPathSweepOptions) => boolean) | null>(null);
   const [lastModelCommand, setLastModelCommand] = useState<RepeatableModelCommand | null>(null);
   const [lastSketchAction, setLastSketchAction] = useState<RepeatableSketchAction | null>(null);
@@ -1564,8 +1565,23 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
       return sketchSession.sketchActions.explodeSketchText();
     }
     if (autoFinishSketchForLaunchRef.current?.(cmd, initial)) return true;
-    // Scope 1 (#153) & Wave A (#174): Direct Ribbon `Sweep` / `Pipe` works on selected 3D edge(s), open sketch, or empty doc!
+    // Scope 1 (#153) & Wave A (#174): Direct Ribbon `Sweep` / `Pipe` works on selected 3D skeleton, 3D edge(s), open sketch, or empty doc!
     if (!sketch && (cmd.id === 'sweep-curve' || cmd.id === 'pipe')) {
+      const pickedSkeletonIdx = evaluatedSkeletonSel.length === 1 ? evaluatedSkeletonSel[0] : undefined;
+      if (pickedSkeletonIdx !== undefined && !selection.faces.length && !selection.bodies.length && !selection.edges.length) {
+        const pickedProfileSketch = selection.sketches?.length === 1 && !isOpenPathSketchNode(doc.nodes[selection.sketches[0]])
+          ? selection.sketches[0]
+          : undefined;
+        setPalette(false);
+        return createSweepFrom3DSkeletonRef.current?.(pickedSkeletonIdx, {
+          profileKind: pickedProfileSketch !== undefined ? 'existing-sketch' : cmd.id === 'pipe' ? 'circle' : 'rectangle',
+          ...(pickedProfileSketch !== undefined ? { existingSketchIndex: pickedProfileSketch } : {}),
+          diameterMm: 8,
+          wallMm: 0,
+          widthMm: 8,
+          heightMm: 6,
+        }) ?? false;
+      }
       if (selection.edges.length > 0 && !selection.faces.length && !selection.bodies.length) {
         setPalette(false);
         return createSweepFromSelectedEdgesRef.current?.({
@@ -5135,6 +5151,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     },
     [canChangeDocument, commit, docNow, setEditNode, setSelection, setToast, skel],
   );
+  createSweepFrom3DSkeletonRef.current = createSweepFrom3DSkeleton;
 
   const startStandaloneSweepPathEditor = useCallback(
     (defaultProfileKind: 'circle' | 'rectangle'): boolean => {
