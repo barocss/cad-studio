@@ -411,5 +411,11 @@
   "hud.choice.anyDirection": "임의 방향",
   "hud.step.rotationAxis": "회전축",
   "hud.extrude.maxDraftHint": "현재 높이에서 가능한 최대 기울기는 {max}°입니다.",
-  "hud.extrude.applyMaxDraft": "최대값 적용 ({max}°)"
+  "hud.extrude.applyMaxDraft": "최대값 적용 ({max}°)",
+  "hud.field.angle2": "각도 2 (반대쪽)",
+  "hud.field.neutralPartingCoord": "중립 / 분할 좌표",
+  "hud.choice.symmetricParting": "대칭 (분할 평면)",
+  "hud.choice.twoSidesParting": "양쪽 (분할 평면)",
+  "hud.step.partingPlane": "분할 평면",
+  "hud.flipDraftPull": "기울기 방향 반전"
 }

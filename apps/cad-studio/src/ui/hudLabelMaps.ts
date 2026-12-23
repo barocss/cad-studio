@@ -145,6 +145,8 @@ export const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obj
   'Scale type': 'hud.field.scaleType',
   Factor: 'hud.field.factor',
   'Countersink angle': 'hud.field.countersinkAngle',
+  'Angle 2 (−pull side)': 'hud.field.angle2',
+  'Neutral / parting coordinate': 'hud.field.neutralPartingCoord',
 });
 
 export const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -221,6 +223,8 @@ export const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Ob
   Extension: 'hud.choice.extension',
   Torsion: 'hud.choice.torsion',
   'Any direction': 'hud.choice.anyDirection',
+  'Symmetric (parting plane)': 'hud.choice.symmetricParting',
+  'Two sides (parting plane)': 'hud.choice.twoSidesParting',
 });
 
 export const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -236,6 +240,7 @@ export const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obje
   Tool: 'hud.step.tool',
   Move: 'hud.step.move',
   'Rotation axis': 'hud.step.rotationAxis',
+  'Parting plane': 'hud.step.partingPlane',
 });
 
 export const HUD_STEP_TEXT_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({

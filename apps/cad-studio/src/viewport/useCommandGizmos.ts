@@ -1171,33 +1171,50 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     if (!spec) return null;
     const safeMax = Math.min(spec.max, resolveDraftMaxSafeDeg(active, bodies) ?? spec.max);
     const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
+    const isTwoSided = active.values.sides === 'two';
+    const deg2Val = Number.isFinite(Number(active.values.deg2)) ? Number(active.values.deg2) : 5;
+    const turnRings: NonNullable<TransformGizmo['turnRings']>[number][] = [{
+      id: 'draft-tilt',
+      axis: spec.axis,
+      radial: spec.radial,
+      label: studioT(activeLocale, 'viewport.gizmo.draftTilt'),
+      color: '#f59e0b',
+      snapDeg: 1,
+      valueDeg: spec.value,
+      rangeDeg: [spec.min, safeMax],
+    }];
+    if (isTwoSided) {
+      turnRings.push({
+        id: 'draft-tilt-2',
+        axis: spec.axis,
+        radial: [-spec.radial[0], -spec.radial[1], -spec.radial[2]],
+        label: studioT(activeLocale, 'hud.field.angle2'),
+        color: '#38bdf8',
+        snapDeg: 1,
+        valueDeg: deg2Val,
+        rangeDeg: [spec.min, safeMax],
+      });
+    }
     return {
       origin: spec.origin,
-      turnRings: [{
-        id: 'draft-tilt',
-        axis: spec.axis,
-        radial: spec.radial,
-        label: studioT(activeLocale, 'viewport.gizmo.draftTilt'),
-        color: '#f59e0b',
-        snapDeg: 1,
-        valueDeg: spec.value,
-        rangeDeg: [spec.min, safeMax],
-      }],
+      turnRings,
       cancelOnEscape: true,
       onCancel: () => {
         const from = dragFrom.current;
         dragFrom.current = null;
         if (from) setActive(a => a && { ...a, values: from, preview: 'busy' });
       },
-      onTurnRing: (_ringIndex, degrees, done) => {
+      onTurnRing: (ringIndex, degrees, done) => {
         const from = begin();
-        const startDeg = Number.isFinite(Number(from.deg)) ? Number(from.deg) : spec.value;
+        const key = ringIndex === 1 && isTwoSided ? 'deg2' : 'deg';
+        const fallbackVal = key === 'deg2' ? deg2Val : spec.value;
+        const startDeg = Number.isFinite(Number(from[key])) ? Number(from[key]) : fallbackVal;
         let nextDeg = clampGizmoAngle(startDeg + degrees, spec.min, safeMax, 1);
         if (nextDeg === 0) nextDeg = degrees >= 0 ? 1 : -1;
         setActive(a => {
           if (!a) return a;
-          if (Number(a.values.deg) === nextDeg) return a;
-          return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { deg: nextDeg }), preview: 'busy' };
+          if (Number(a.values[key]) === nextDeg) return a;
+          return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { [key]: nextDeg }), preview: 'busy' };
         });
         if (done) dragFrom.current = null;
       },
@@ -1363,6 +1380,38 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     gizmo ?? extrudeDraftGizmo ?? chamferAngleGizmo ?? draftTiltGizmo ?? holeAngleGizmo ?? circularPatternGizmo ?? linearPatternGizmo ?? curvePatternGizmo ?? mirrorGizmo;
 
   const augmentedHandles: HandleSpec[] = (() => {
+    if (draftTiltGizmo && active?.cmd.id === 'draft') {
+      const nonDeg = rawCommandHandles.filter(h => h.key !== 'deg');
+      const hasNeutralField =
+        active.values.neutralMode === 'fixed'
+        || active.values.sides === 'symmetric'
+        || active.values.sides === 'two';
+      if (hasNeutralField && !nonDeg.some(h => h.key === 'neutral')) {
+        const neutralVal = Number(active.values.neutral);
+        const body = targetBodyOf(active, bodies);
+        if (Number.isFinite(neutralVal) && body) {
+          const pullDir = parseDraftPullDirection(active.values.pull);
+          const center = bodyBoundsCenter(body);
+          const pullRaw = String(active.values.pull ?? 'z').toLowerCase();
+          const axisIdx = pullRaw.endsWith('x') ? 0 : pullRaw.endsWith('y') ? 1 : 2;
+          const isNegPull = pullRaw.startsWith('-');
+          const at: Vec3 = [center[0], center[1], center[2]];
+          at[axisIdx] = neutralVal;
+          const posAxisDir: Vec3 = axisIdx === 0 ? [1, 0, 0] : axisIdx === 1 ? [0, 1, 0] : [0, 0, 1];
+          const minCoord = body.mesh.bounds.min[axisIdx];
+          const maxCoord = body.mesh.bounds.max[axisIdx];
+          nonDeg.push({
+            key: 'neutral',
+            at,
+            dir: isNegPull ? posAxisDir : pullDir,
+            min: Number.isFinite(minCoord) ? minCoord : -10000,
+            max: Number.isFinite(maxCoord) ? maxCoord : 10000,
+            step: 0.5,
+          });
+        }
+      }
+      return nonDeg;
+    }
     if (draftTiltGizmo) return [];
     if (circularPatternGizmo) {
       return rawCommandHandles.filter(h => h.key !== 'span');
