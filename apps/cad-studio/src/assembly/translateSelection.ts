@@ -1,5 +1,6 @@
 import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import { hostOf } from '@barocss/cad-model/engine';
+import { guardGhostReferenceMutation } from './ghostReferenceWorkflow';
 
 // Linked housing depends on both owner and target world poses, including unselected owners.
 function hasLinkedHousing(doc: StudioDoc): boolean {
@@ -29,6 +30,8 @@ export function translateSelection(doc: StudioDoc, ids: readonly string[], delta
     const part = instances.find(i => i.id === id);
     if (id.includes('/') || !part || instances.filter(i => i.id === id).length !== 1) return ERR_EXISTING_TOP_LEVEL;
     if (part.savedPlacement) return ERR_POSED_OCCURRENCE;
+    const ghostGuard = guardGhostReferenceMutation(part, 'move');
+    if (!ghostGuard.allowed) return { error: `${part.name} is a locked ghost reference. Unpin it before moving.` };
     if (part.grounded || part.hidden) return { error: `${part.name} is fixed or hidden. Unfix and show it before moving this selection.` };
     if (part.pattern || doc.instancePatterns?.some(p => p.seed === id)) return { error: `${part.name} belongs to a pattern. Move its seed separately or edit the pattern.` };
     if (doc.mates?.some(m => hostOf(m.a.part) === id || hostOf(m.b.part) === id)) return { error: `${part.name} is connected by a mate. Move constrained parts separately.` };

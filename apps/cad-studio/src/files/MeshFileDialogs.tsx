@@ -8,11 +8,12 @@ import type { MeshImportController } from './useMeshImport';
 
 import { NativeSelect } from '@/components/ui/native-select';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 /** Existing unit and repair questions for an imported mesh. */
 export function MeshFileDialogs({ controller, children }: { controller: MeshImportController; children?: ReactNode }) {
   const t = useStudioT();
-  const { meshAsk, setMeshAsk, meshInUnit, openMesh, repairAsk, setRepairAsk, stage,
+  const { meshAsk, setMeshAsk, meshInUnit, openMesh, pinMeshAsGhostReference, repairAsk, setRepairAsk, stage,
     checkRepair, applyRepair, openMeshNode, removeRepair,
     highlightedDefectCategory, highlightedHoleIndex, toggleDefectCategory, toggleHoleHighlight } = controller;
 
@@ -33,11 +34,17 @@ export function MeshFileDialogs({ controller, children }: { controller: MeshImpo
         <Icon name="straighten" className="accent" />
         <div><div className="toast-title">{t('mesh.import.unitPromptTitle', { file: `${meshAsk.name}.${meshAsk.format.toLowerCase()}` })}</div>
           <div className="toast-hint">{t('mesh.import.unitPromptHint', { format: meshAsk.format, unit: meshAsk.unit, size: meshInUnit.size.map(fmt).join(' × ') })}</div>
-          <div className="row-actions">
+          <div className="mt-1.5 mb-1">
+            <Badge variant="secondary" className="text-[11px] font-medium text-foreground" data-ghost-import-exclusion-badge="true">
+              {t('ghostRef.importExclusionBadge')}
+            </Badge>
+          </div>
+          <div className="row-actions flex-wrap">
             <NativeSelect aria-label={t('mesh.import.unitSelectAria')} value={meshAsk.unit} onChange={e => setMeshAsk(m => m && { ...m, unit: e.target.value as MeshUnit })}>
               {MESH_UNITS.map(u => <option key={u.value} value={u.value}>{u.label}</option>)}
             </NativeSelect>
             <Button variant="default" size="sm" className="primary" onClick={() => void openMesh()}>{t('mesh.import.open')}</Button>
+            <Button variant="secondary" size="sm" data-pin-ghost-reference="true" onClick={() => void pinMeshAsGhostReference()}>{t('ghostRef.pinAction')}</Button>
             <Button variant="outline" size="sm" onClick={() => setMeshAsk(null)}>{t('mesh.import.cancel')}</Button>
           </div></div>
       </div>}

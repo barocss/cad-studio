@@ -128,6 +128,15 @@ const TnpReviewPopover = lazy(() => import('../../ui/TnpReviewPopover').then(m =
 const ModelessQuickDrawBar = lazy(() => import('../../ui/ModelessQuickDrawBar').then(m => ({ default: m.ModelessQuickDrawBar })));
 import { SketchPlanePickerOverlay } from '../../ui/SketchPlanePickerOverlay';
 import { ShortcutHelp } from '../../ui/ShortcutHelp';
+import {
+  DEFAULT_TARGET_CLEARANCE_MM,
+  evaluateReferenceClearance,
+  listLockedGhostReferences,
+  unpinGhostReference,
+} from '../../assembly/ghostReferenceWorkflow';
+const GhostReferenceClearanceCard = lazy(() =>
+  import('../../ui/GhostReferenceClearanceCard').then(m => ({ default: m.GhostReferenceClearanceCard })),
+);
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -233,6 +242,13 @@ export function StudioStageOverlays({
   );
 
   const [shotsStripCollapsed, setShotsStripCollapsed] = useState(false);
+  const [ghostTargetClearanceMm, setGhostTargetClearanceMm] = useState(DEFAULT_TARGET_CLEARANCE_MM);
+  const lockedGhostReferences = useMemo(() => listLockedGhostReferences(doc), [doc]);
+  const ghostReferenceClearance = useMemo(() => {
+    if (lockedGhostReferences.length === 0) return null;
+    const refBodies = lockedGhostReferences.flatMap(ref => sceneInstanceBodies.get(ref.id)?.bodies ?? []);
+    return evaluateReferenceClearance(bodies, refBodies, ghostTargetClearanceMm);
+  }, [bodies, ghostTargetClearanceMm, lockedGhostReferences, sceneInstanceBodies]);
   const [shotsStripBottom, setShotsStripBottom] = useState(156);
   const [dependencyNode, setDependencyNode] = useState<number | null>(null);
   const [dependencyHoverNode, setDependencyHoverNode] = useState<number | null>(null);
@@ -1923,6 +1939,23 @@ export function StudioStageOverlays({
             onChangeLocale={handleChangeStudioLocale}
           />
         </Suspense>
+      )}
+      {!sketch && !drawing && lockedGhostReferences.length > 0 && ghostReferenceClearance && (
+        <div className="pointer-events-auto fixed bottom-16 right-4 z-30">
+          <Suspense fallback={null}>
+            <GhostReferenceClearanceCard
+              ghostReferences={lockedGhostReferences}
+              clearance={ghostReferenceClearance}
+              targetClearanceMm={ghostTargetClearanceMm}
+              onTargetClearanceChange={setGhostTargetClearanceMm}
+              onSketchOnReferencePlane={requestSketchWorkspace}
+              onExportReplacementPartOnly={() => void modelExports.exportStepFile('auto', 'all')}
+              onUnpinReference={id => {
+                commit(unpinGhostReference(doc, id));
+              }}
+            />
+          </Suspense>
+        </div>
       )}
       {!sketch && !drawing && (
         <Suspense fallback={null}>

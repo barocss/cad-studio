@@ -281,3 +281,55 @@ pub timeline_explode_unit_bounds :
     timeline_clamp_explode raw ≤ 1000
 unfolding timeline_clamp_explode
 timeline_explode_unit_bounds raw = omega
+
+-- ============================================================================
+-- 9H. Locked Ghost Reference & Live Clearance Invariants (#1100)
+--   - `ghost_ref_excluded_from_bom_export`: locked ghost reference has `inBom = false` and `inExport = false`
+--   - `ghost_ref_protected_from_accidental_edit`: locked ghost reference blocks `move`/`delete`/`mate` mutations
+--   - `clearance_below_target_warns`: `clearance < target` yields warning/interference status (`status = 1 ≠ 0 = ok`)
+-- ============================================================================
+
+pub record GhostRefPolicy : Type 0 where
+  inBom    : Bool
+  inExport : Bool
+
+pub data InstanceRole : Type 0 where
+  DesignBody LockedGhostRef : InstanceRole
+
+pub ghost_ref_policy : InstanceRole → GhostRefPolicy
+ghost_ref_policy InstanceRole.DesignBody     = record { inBom = true;  inExport = true }
+ghost_ref_policy InstanceRole.LockedGhostRef = record { inBom = false; inExport = false }
+
+pub ghost_ref_excluded_from_bom_export :
+    ghost_ref_policy InstanceRole.LockedGhostRef ≡ record {
+      inBom    = false;
+      inExport = false
+    }
+unfolding ghost_ref_policy
+ghost_ref_excluded_from_bom_export = refl
+
+pub data GhostEditAction : Type 0 where
+  Move Delete Mate : GhostEditAction
+
+pub ghost_ref_mutation_allowed : InstanceRole → GhostEditAction → Bool
+ghost_ref_mutation_allowed InstanceRole.DesignBody     _ = true
+ghost_ref_mutation_allowed InstanceRole.LockedGhostRef _ = false
+
+pub ghost_ref_protected_from_accidental_edit :
+    (action : GhostEditAction) →
+    ghost_ref_mutation_allowed InstanceRole.LockedGhostRef action ≡ false
+unfolding ghost_ref_mutation_allowed
+ghost_ref_protected_from_accidental_edit GhostEditAction.Move   = refl
+ghost_ref_protected_from_accidental_edit GhostEditAction.Delete = refl
+ghost_ref_protected_from_accidental_edit GhostEditAction.Mate   = refl
+
+-- Clearance status encoded in `{0 = ok, 1 = warning/interference}`:
+--   returns `1` whenever `clearance < target` (`clearance + 1 ≤ target`), else `0` (`ok`).
+pub ghost_clearance_status : ℕ → ℕ → ℕ
+ghost_clearance_status clearance target = metric_lt_flag clearance target
+
+pub clearance_below_target_warns :
+    (clearance target : ℕ) → clearance + 1 ≤ target →
+    ghost_clearance_status clearance target ≡ 1
+unfolding ghost_clearance_status
+clearance_below_target_warns clearance target hlt = omega
