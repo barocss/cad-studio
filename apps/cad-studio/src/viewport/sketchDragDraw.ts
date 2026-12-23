@@ -21,6 +21,40 @@ export function defaultSlotRadius(a: readonly number[], b: readonly number[]): n
   return Math.max(2, Math.min(20, Math.round(len * 0.25 * 2) / 2));
 }
 
+/**
+ * Computes a strictly positive slot radius from a cursor point relative to slot centerline `a -> b`.
+ * Never returns `0` even when the cursor snaps collinearly onto the centerline (#683).
+ */
+export function computeSlotRadiusFromPoint(
+  a: readonly number[],
+  b: readonly number[],
+  point: readonly number[],
+  snapped: boolean,
+  step = 1,
+): number {
+  const x = (b[0] ?? 0) - (a[0] ?? 0);
+  const y = (b[1] ?? 0) - (a[1] ?? 0);
+  const length = Math.hypot(x, y) || 1;
+  const offset = Math.abs(((point[0] ?? 0) - (a[0] ?? 0)) * y - ((point[1] ?? 0) - (a[1] ?? 0)) * x) / length;
+  const halfStep = step > 0 ? Math.min(0.5, step * 0.5) : 0.001;
+  const minR = Math.max(0.01, halfStep);
+  if (snapped) {
+    return offset >= 0.01 ? offset : defaultSlotRadius(a, b);
+  }
+  return Math.max(minR, Math.round(Math.round(offset / halfStep) * halfStep * 10000) / 10000);
+}
+
+/** Resolves a non-zero preview radius while dragging stage 1 of a slot so inspector/labels never show width `0` (#683). */
+export function resolveSlotPreviewRadius(
+  a: readonly number[],
+  b: readonly number[],
+  currentRadius: number,
+): number {
+  if (Number.isFinite(currentRadius) && currentRadius > 1e-4) return currentRadius;
+  const len = Math.hypot((b[0] ?? 0) - (a[0] ?? 0), (b[1] ?? 0) - (a[1] ?? 0));
+  return len > 1e-4 ? defaultSlotRadius(a, b) : 0;
+}
+
 export function shouldBeginSketchDragDraw(
   state: SketchDragDrawState | undefined,
   tool: string | undefined,

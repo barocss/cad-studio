@@ -255,7 +255,7 @@
   "viewport.inspection.reasonOrdinarySolids": "Inspection views require ordinary base solids in idle Model view.",
   "viewport.cpu.displayModeFallback": "The CPU renderer draws shaded-with-edges, X-Ray, wireframe, and hidden-line modes; MatCap and Technical modes require WebGPU.",
   "viewport.cpu.webgpuOnlyBadge": "WebGPU only",
-  "viewport.gridSnap.on": "Grid {step} mm",
+  "viewport.gridSnap.on": "Grid {step}",
   "viewport.gridSnap.off": "Grid off",
   "viewport.gridSnap.aria": "Grid snap",
   "viewport.cpu.badge": "CPU",

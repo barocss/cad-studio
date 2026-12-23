@@ -374,7 +374,12 @@ export function StudioLeftPanel({
                 deleteSelection,
                 deleteBody: bodyIndex => deleteBodies([bodyIndex]),
                 toggleSuppress: nodeIndex => { void toggleSuppress(nodeIndex); },
-                openStepMenu: (event, nodeIndex) => setHistoryMenu({ at: { x: event.clientX, y: event.clientY }, index: nodeIndex, focus: null, opener: event.currentTarget }),
+                openStepMenu: (event, nodeIndex) => {
+                  const opener = event.currentTarget instanceof HTMLButtonElement
+                    ? event.currentTarget
+                    : event.currentTarget.querySelector<HTMLButtonElement>('button.ol') ?? (event.currentTarget as unknown as HTMLButtonElement);
+                  setHistoryMenu({ at: { x: event.clientX, y: event.clientY }, index: nodeIndex, focus: null, opener });
+                },
                 openBodyMenu: (event, bodyIndices, title) => setMenu({ at: { x: event.clientX, y: event.clientY }, selection: { faces: [], edges: [], bodies: [...bodyIndices] }, title }),
               },
             },
@@ -384,7 +389,12 @@ export function StudioLeftPanel({
               highlightedIndices: highlightedReaders?.nodeIndices,
               onPick: pickProfile,
               onEdit: index => sketchSession.sketchActions.editSketch(index),
-              onContextMenu: (event, index) => setHistoryMenu({ at: { x: event.clientX, y: event.clientY }, index, focus: null, opener: event.currentTarget }),
+              onContextMenu: (event, index) => {
+                const opener = event.currentTarget instanceof HTMLButtonElement
+                  ? event.currentTarget
+                  : event.currentTarget.querySelector<HTMLButtonElement>('button.ol') ?? (event.currentTarget as unknown as HTMLButtonElement);
+                setHistoryMenu({ at: { x: event.clientX, y: event.clientY }, index, focus: null, opener });
+              },
               onDelete: (index, opener) => deleteNode(index, opener),
             },
             skeletons: {
@@ -395,6 +405,12 @@ export function StudioLeftPanel({
               onPick: pickSkeleton,
               onToggleHidden: toggleSkeletonHidden,
               onEdit: openSkeletonEditor,
+              onContextMenu: (event, index) => {
+                const opener = event.currentTarget instanceof HTMLButtonElement
+                  ? event.currentTarget
+                  : event.currentTarget.querySelector<HTMLButtonElement>('button.ol') ?? (event.currentTarget as unknown as HTMLButtonElement);
+                setHistoryMenu({ at: { x: event.clientX, y: event.clientY }, index, focus: null, opener });
+              },
               onDelete: (index, opener) => deleteNode(index, opener),
             },
             instances: {

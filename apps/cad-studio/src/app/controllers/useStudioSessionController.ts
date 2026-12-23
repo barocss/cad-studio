@@ -3544,6 +3544,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   const sectionDisplay = useStudioSectionDisplay({
     bodies, instancesPlaced, section, sketch, gpuSection, shownBodies, sectionBodies, sectionExactShown, sectionLive, active, dragSection,
     excludedInstances: excludedSectionInstances,
+    units: doc.drawing?.units,
     placed: {
       isolated: isolatedInstances, looks: instanceLooks, open: openIntent, currentModel: fresh && !busy && !workerFailure,
       ready: () => renderGeometryReady && !rendering && !drawing && !cutDraft && !instDrag && !stepsDisp && !assembly.draft,

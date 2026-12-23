@@ -18,6 +18,7 @@ import type { Selection, Command, Ctx, Values } from '@barocss/cad-model/app';
 import { commandById } from '@barocss/cad-model/app';
 import { readDrawing } from '@barocss/cad-model/drawing';
 import { CAD_DISPLAY_MODES, emptySel } from '../app/studioConstants';
+import { formatGridStepInUnit } from '../app/lengthUnitFormat';
 import type { DragSelectMode, PickFilter } from '../app/useStudioPreferences';
 import { onBlockRender } from '../devRenders';
 import type { ViewportHandle } from '../viewport/Viewport';
@@ -833,14 +834,14 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
           </div>
         </div>
         </div>}
-    {section && <SectionBar vertexMove={vertexMove} sectionExclusion={sectionExclusion} section={section} documentSession={documentSession} setSection={setSection} hatch={sectionHatchOn} setHatch={setSectionHatchOn} box={sectionBox} facePick={sectionFacePick} setFacePick={setSectionFacePick} onSketch={sketchSection} eye={cameraEye} onProblem={reportSectionProblem} />}
+    {section && <SectionBar vertexMove={vertexMove} sectionExclusion={sectionExclusion} section={section} documentSession={documentSession} setSection={setSection} hatch={sectionHatchOn} setHatch={setSectionHatchOn} box={sectionBox} facePick={sectionFacePick} setFacePick={setSectionFacePick} onSketch={sketchSection} eye={cameraEye} onProblem={reportSectionProblem} units={doc.drawing?.units} />}
     {toolsOpen && (
       <div className="card viewport-tools-popover" role="dialog" aria-label="Snap and inspection tools">
         <div className="viewport-tools-row">
           <span className="viewport-tools-label">{t('viewport.tools.snapUnits')}</span>
           <Button size="sm" variant="secondary" className="chip snap" aria-label={t('viewport.gridSnap.aria')} data-tip={t('view.gridSnapTip')} data-tip-desc={t('view.gridSnapDesc')}
             onClick={cycleSnapStep}>
-            <Icon name="adjust" small />{snapStep ? t('viewport.gridSnap.on', { step: fmt(snapStep) }) : t('viewport.gridSnap.off')}
+            <Icon name="adjust" small />{snapStep ? t('viewport.gridSnap.on', { step: formatGridStepInUnit(snapStep, doc.drawing?.units) }) : t('viewport.gridSnap.off')}
           </Button>
           {contactStop && <ContactStopToolbarChip controller={contactStop} doc={doc} onCommitDoc={onCommitDoc} />}
           <Button
@@ -958,7 +959,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
           <Icon name="adjust" small />
           {analysis ? (analysis === 'zebra' ? t('viewport.tools.zebra') : analysis === 'draft' ? t('viewport.tools.draft') : analysis === 'curvature' ? t('viewport.tools.curv') : t('viewport.tools.overhang'))
             : mapKind ? (mapKind === 'thickness' ? t('viewport.tools.thickness') : mapKind === 'draft' ? t('viewport.tools.draft') : mapKind === 'access' ? t('viewport.tools.access') : mapKind === 'parting' ? t('viewport.tools.parting') : mapKind === 'halves' ? t('viewport.tools.halves') : t('viewport.tools.maps'))
-            : snapStep ? `${fmt(snapStep)} ${doc.drawing?.units === 'inch' ? 'in' : 'mm'}` : t('viewport.gridSnap.off')}
+            : snapStep ? formatGridStepInUnit(snapStep, doc.drawing?.units) : t('viewport.gridSnap.off')}
         </Button>
         </div>
       </div></Profiler>;

@@ -19,6 +19,7 @@ import { Icon } from './atoms';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateUxPolish } from '../i18n/uxPolishI18n';
+import { displayUnitToMm, formatLengthInUnit, mmToDisplayUnit, normalizeLengthUnit } from '../app/lengthUnitFormat';
 
 type Box = { min: Vec3; max: Vec3 };
 const AXES = ['x', 'y', 'z'] as const;
@@ -29,18 +30,26 @@ function handleRange(p: SectionPlane, box: Box) {
   const [lo, hi] = span;
   return planeAxis(p)?.keep === 'negative' ? sectionDragRange(-hi, -lo) : sectionDragRange(lo, hi);
 }
-function planePosition(p: SectionPlane) {
+function planePosition(p: SectionPlane, units?: string | null) {
   const axis = planeAxis(p);
-  return axis ? `${'XYZ'[axis.k]} ${axis.keep === 'positive' ? '≥' : '≤'} ${fmt(axis.at)} mm` : `Offset ${fmt(p.offset)} mm`;
+  return axis
+    ? `${'XYZ'[axis.k]} ${axis.keep === 'positive' ? '≥' : '≤'} ${formatLengthInUnit(axis.at, units)}`
+    : `Offset ${formatLengthInUnit(p.offset, units)}`;
 }
 
-const label = (p: SectionPlane) => p.face ? `Face ${p.face} · ${planePosition(p)}` : planePosition(p);
+const label = (p: SectionPlane, units?: string | null) =>
+  p.face ? `Face ${p.face} · ${planePosition(p, units)}` : planePosition(p, units);
 
 /**
  * The section's drag handles (G19): an arrow on each plane across it toward the side cut away, through the middle of
  * what is kept (a box's on each face); an axis plane's value its coordinate (as G2's handle), another's its offset.
  */
-export function sectionHandles(section: Section, box: Box, set: (f: (s: Section | null) => Section | null, done: boolean) => void): FeatureHandle[] {
+export function sectionHandles(
+  section: Section,
+  box: Box,
+  set: (f: (s: Section | null) => Section | null, done: boolean) => void,
+  units?: string | null,
+): FeatureHandle[] {
   // (The middle of what the axis planes keep of the box — of a cut-out, of the corner it takes out: the arrows on the
   // notch's faces.)
   const lo = [...box.min] as Vec3, hi = [...box.max] as Vec3, notch = section.mode === 'cutout';
@@ -57,7 +66,7 @@ export function sectionHandles(section: Section, box: Box, set: (f: (s: Section 
       id: i ? `section${i}` : 'section',
       at, dir, label: `Section ${name}`, value: a?.at ?? p.offset,
       toValue: (start, mm) => sectionDragValue(range, start, a ? mm * dir[a.k] : -mm),
-      format: v => `${fmt(v)} mm`,
+      format: v => formatLengthInUnit(v, units),
       // The drag stores a live plane. Release commits only while the same plane still owns the handle.
       onDrag: (value, done) => {
         const offset = a?.keep === 'negative' ? -value : value;
@@ -104,11 +113,12 @@ export function isSectionAdvancedMode(
     || Boolean(options?.excluded);
 }
 
-export function SectionBar({ section, documentSession, setSection, hatch, setHatch, box, facePick, setFacePick, onSketch, eye, onProblem, sectionExclusion, vertexMove, initialAdvancedOpen = false }: {
+export function SectionBar({ section, documentSession, setSection, hatch, setHatch, box, facePick, setFacePick, onSketch, eye, onProblem, sectionExclusion, vertexMove, initialAdvancedOpen = false, units }: {
   sectionExclusion?: SectionExclusionControls;
   vertexMove?: SectionVertexMoveControls;
   documentSession: number;
   initialAdvancedOpen?: boolean;
+  units?: string | null;
   section: Section; setSection(f: (s: Section | null) => Section | null): void; hatch: boolean; setHatch(on: boolean): void; box: Box; facePick: number | null; setFacePick(i: number | null): void; onSketch(mode: SectionOutlineMode): void; eye(): Vec3 | null; onProblem(reason: string | null): void;
 }) {
   const locale = useStudioLocale();
@@ -164,7 +174,13 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
         const axis = planeAxis(p);
         const curVal = axis ? axis.at : p.offset;
         const clampedVal = Math.max(range.lower, Math.min(range.upper, curVal));
-        const roundedVal = Math.round(clampedVal * 10) / 10;
+        const unitLabel = normalizeLengthUnit(units);
+        const displayValRaw = mmToDisplayUnit(clampedVal, unitLabel);
+        const displayPrecision = unitLabel === 'mm' ? 10 : unitLabel === 'm' ? 1000 : 100;
+        const roundedDisplayVal = Math.round(displayValRaw * displayPrecision) / displayPrecision;
+        const displayMin = Math.round(mmToDisplayUnit(range.lower, unitLabel) * displayPrecision) / displayPrecision;
+        const displayMax = Math.round(mmToDisplayUnit(range.upper, unitLabel) * displayPrecision) / displayPrecision;
+        const displayStep = unitLabel === 'mm' ? 0.5 : unitLabel === 'in' ? 0.05 : unitLabel === 'cm' ? 0.1 : 0.001;
         const step = Math.max(0.1, Number(((range.upper - range.lower) / 100).toFixed(2)));
         const applyVal = (v: number) => {
           if (!Number.isFinite(v)) return;
@@ -187,19 +203,19 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
               type="number"
               data-section-offset-input="true"
               aria-label={translateUxPolish(locale, 'sectionBar.positionInputAria')}
-              min={range.lower}
-              max={range.upper}
-              step={0.5}
-              value={roundedVal}
+              min={displayMin}
+              max={displayMax}
+              step={displayStep}
+              value={roundedDisplayVal}
               className="h-6! w-14 px-1! font-mono text-[11px]! text-foreground"
-              onChange={event => applyVal(Number(event.currentTarget.value))}
+              onChange={event => applyVal(displayUnitToMm(Number(event.currentTarget.value), unitLabel))}
             />
-            <span className="mono small text-muted-foreground" data-section-offset-value="true" data-value={fmt(roundedVal)}>mm</span>
+            <span className="mono small text-muted-foreground" data-section-offset-value="true" data-value={fmt(roundedDisplayVal)} data-unit={unitLabel}>{unitLabel}</span>
           </label>
         );
       })()}
       {flip(0, true)}
-      {section.planes[0].face && <span className="mono muted" aria-label="Face-derived section position">{label(section.planes[0])}</span>}</>}
+      {section.planes[0].face && <span className="mono muted" aria-label="Face-derived section position">{label(section.planes[0], units)}</span>}</>}
     <Button size="sm" variant={hatch ? 'default' : 'ghost'} className={`${hatch ? 'on ' : ''}whitespace-nowrap shrink-0`} aria-pressed={hatch} aria-label="Hatch the cut" data-section-hatch="true" data-tip={t('section.hatchTip')} data-tip-desc={t('section.hatchDesc')} onClick={() => setHatch(!hatch)}><Icon name="texture" small /><span>{t('sectionBar.hatch')}</span></Button>
     <Button
       type="button"

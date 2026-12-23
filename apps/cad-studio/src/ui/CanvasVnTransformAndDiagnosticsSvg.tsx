@@ -5,6 +5,7 @@ import { computeRectObjectCornerHandles, isSharpFourCornerRect } from '../sketch
 import type { TouchLoupeState } from '../sketch/sketchErgonomics';
 import type { SketchDiagnosticRepairAction, SketchDiagnosticsReport } from '../sketch/sketchDiagnostics';
 import { TOPOLOGY_ERGONOMICS_CONSTANTS } from '../sketch/sketchNodeTopology';
+import { computeHvBadgeScreenPosition, resolveVerifiedHvBadgeKind } from '../sketch/hvBadgeGeometry';
 import { TRANSFORM_HANDLE_CURSOR, segmentToProjectedPath, type DragState } from './CanvasVectorNetworkOverlay';
 export interface CanvasVnTransformAndDiagnosticsSvgProps {
   activeMode: CanvasVectorTool | null;
@@ -331,20 +332,18 @@ export function CanvasVnTransformAndDiagnosticsSvg(props: CanvasVnTransformAndDi
               </text>
             </g>
           )}
-          {/* Open-line H / V geometric constraint badges (#537): click to remove with Undo */}
+          {/* Open-line H / V geometric constraint badges (#537 / #684): verify geometry & offset from length labels */}
           {!isPathEditing && shapes.map((sh, shapeIdx) => {
             if (sh.kind !== 'polygon' || sh.closed || sh.points.length !== 2) return null;
-            const isH = Boolean(sh.hv?.h?.includes(0));
-            const isV = Boolean(sh.hv?.v?.includes(0));
-            if (!isH && !isV) return null;
+            const declared = sh.hv?.h?.includes(0) ? 'H' : sh.hv?.v?.includes(0) ? 'V' : null;
+            if (!declared) return null;
+            const glyph = resolveVerifiedHvBadgeKind(sh.points[0]!, sh.points[1]!, declared);
+            if (!glyph) return null;
+            const isH = glyph === 'H';
             const p0 = project(sh.points[0]!);
             const p1 = project(sh.points[1]!);
             if (!p0.every(Number.isFinite) || !p1.every(Number.isFinite)) return null;
-            const mx = (p0[0] + p1[0]) * 0.5;
-            const my = (p0[1] + p1[1]) * 0.5;
-            const badgeX = mx + (isV ? 14 : 0);
-            const badgeY = my - (isH ? 14 : 0);
-            const glyph = isH ? 'H' : 'V';
+            const [badgeX, badgeY] = computeHvBadgeScreenPosition(p0, p1, glyph);
             return (
               <g
                 key={`hv-badge-${shapeIdx}`}

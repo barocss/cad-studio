@@ -469,10 +469,10 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
       }
       case 'body-group': case 'body': case 'body-step': return renderBodyTreeRow(body, row);
       case 'plane': return <ConstructionPlaneRow doc={doc} index={data.node} editNode={geometry.bodies.rows.editNode} locked={geometry.locked}
-        onEdit={(index, event) => geometry.bodies.changes.editFeature(index, -1, event)} />;
+        onEdit={(index, event) => geometry.bodies.changes.editFeature(index, -1, event)} onContextMenu={geometry.bodies.changes.openStepMenu} />;
       case 'sketch': return <SketchRow doc={doc} index={data.node} selected={geometry.sketches.selected} readers={sketchReaders} onPick={geometry.sketches.onPick} onEdit={geometry.sketches.onEdit} onContextMenu={geometry.sketches.onContextMenu} onDelete={geometry.sketches.onDelete} />;
       case 'skeleton': return geometry.skeletons ? <SkeletonRow item={skeletons[data.itemIndex]} selected={geometry.skeletons.selected} onPick={geometry.skeletons.onPick}
-        onToggleHidden={geometry.skeletons.onToggleHidden} onEdit={geometry.skeletons.onEdit} onDelete={geometry.skeletons.onDelete} /> : null;
+        onToggleHidden={geometry.skeletons.onToggleHidden} onEdit={geometry.skeletons.onEdit} onContextMenu={geometry.skeletons.onContextMenu ?? geometry.bodies.changes.openStepMenu} onDelete={geometry.skeletons.onDelete} /> : null;
       case 'instance': case 'instance-nested': case 'instance-bearing': return renderInstanceTreeRow(instanceProps, instanceState, row);
       case 'cut': return <CutRow cut={cuts[data.cutIndex]} instances={instances} locked={geometry.locked} {...geometry.cuts} />;
       case 'direct': return <DirectRow doc={doc} object={direct[data.objectIndex]} {...geometry.direct} />;

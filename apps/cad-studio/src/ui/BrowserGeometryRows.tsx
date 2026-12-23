@@ -19,16 +19,22 @@ export interface ConstructionPlaneBrowserRowsProps {
   editNode: number | null;
   locked: boolean;
   onEdit(index: number, event: MouseEvent<HTMLButtonElement>): void;
+  onContextMenu?(event: MouseEvent<HTMLElement>, index: number): void;
 }
 
 /** One construction plane row of the Model tree. */
-export function ConstructionPlaneRow({ doc, index, editNode, locked, onEdit }: Omit<ConstructionPlaneBrowserRowsProps, 'doc'> & { doc: StudioDoc; index: number }) {
+export function ConstructionPlaneRow({ doc, index, editNode, locked, onEdit, onContextMenu }: Omit<ConstructionPlaneBrowserRowsProps, 'doc'> & { doc: StudioDoc; index: number }) {
   const locale = useStudioLocale();
   const label = formatTreeFeatureLabel(featureLabel(doc.nodes[index], index, doc.nodes), locale);
   const active = editNode === index ? ' sel' : '';
-  return <div className={'ol-row' + active}>
+  const handleContextMenu = onContextMenu ? (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onContextMenu(event, index);
+  } : undefined;
+  return <div className={'ol-row' + active} onContextMenu={handleContextMenu}>
     <span className="tree-leaf-dot" aria-hidden="true" />
-    <button className={'ol' + active} disabled={locked} title={label} onClick={event => onEdit(index, event)}><Icon name="cad-plane" small /><span className="ol-label">{label}</span></button>
+    <button className={'ol' + active} disabled={locked} title={label} onClick={event => onEdit(index, event)} onContextMenu={handleContextMenu}><Icon name="cad-plane" small /><span className="ol-label">{label}</span></button>
   </div>;
 }
 
@@ -55,15 +61,21 @@ export interface SkeletonBrowserRowsProps {
   onPick(index: number, additive: boolean): void;
   onToggleHidden(key: string): void;
   onEdit?(index: number): void;
+  onContextMenu?(event: MouseEvent<HTMLElement>, index: number): void;
   onDelete?(index: number, opener: HTMLElement | null): void;
 }
 
 /** One skeleton row of the Model tree. */
-export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, onDelete }: Omit<SkeletonBrowserRowsProps, 'items'> & { item: SkeletonBrowserRow }) {
+export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, onContextMenu, onDelete }: Omit<SkeletonBrowserRowsProps, 'items'> & { item: SkeletonBrowserRow }) {
   const t = useStudioT();
   const active = selected?.includes(item.index) ? ' sel' : '';
   const hiddenClass = item.hidden ? ' hidden-obj' : '';
-  return <div className={'ol-row' + active + hiddenClass}>
+  const handleContextMenu = onContextMenu ? (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onContextMenu(event, item.index);
+  } : undefined;
+  return <div className={'ol-row' + active + hiddenClass} onContextMenu={handleContextMenu}>
     <button
       type="button"
       className="ol-eye"
@@ -80,6 +92,7 @@ export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, on
       title={item.title ?? item.name}
       onClick={event => onPick(item.index, event.shiftKey || event.metaKey || event.ctrlKey)}
       onDoubleClick={onEdit ? () => onEdit(item.index) : undefined}
+      onContextMenu={handleContextMenu}
     >
       <Icon name="cad-sketch3d" small />
       <span className="ol-label">{item.name}</span>
@@ -118,7 +131,7 @@ export interface SketchBrowserRowsProps {
   highlightedIndices?: readonly number[];
   onPick(index: number, additive: boolean): void;
   onEdit?(index: number): void;
-  onContextMenu?(event: MouseEvent<HTMLButtonElement>, index: number): void;
+  onContextMenu?(event: MouseEvent<HTMLElement>, index: number): void;
   onDelete?(index: number, opener: HTMLElement | null): void;
 }
 
@@ -130,7 +143,7 @@ export function SketchRow({ doc, index, selected, readers, onPick, onEdit, onCon
   readers: ReadonlySet<number>;
   onPick(index: number, additive: boolean): void;
   onEdit?(index: number): void;
-  onContextMenu?(event: MouseEvent<HTMLButtonElement>, index: number): void;
+  onContextMenu?(event: MouseEvent<HTMLElement>, index: number): void;
   onDelete?(index: number, opener: HTMLElement | null): void;
 }) {
   const t = useStudioT();
@@ -140,7 +153,12 @@ export function SketchRow({ doc, index, selected, readers, onPick, onEdit, onCon
   const projectionHealth = doc ? inspectCommittedSketchProjectionHealth(doc, index) : null;
   const brokenLinks = projectionHealth?.brokenCount ?? 0;
   const brokenTip = brokenLinks > 0 ? t('sketch.projectedLinks.brokenTreeTip', { count: brokenLinks }) : undefined;
-  return <div className={'ol-row' + cls}>
+  const handleContextMenu = onContextMenu ? (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onContextMenu(event, index);
+  } : undefined;
+  return <div className={'ol-row' + cls} onContextMenu={handleContextMenu}>
     <span className="tree-leaf-dot" aria-hidden="true" />
     <button
       type="button"
@@ -153,7 +171,7 @@ export function SketchRow({ doc, index, selected, readers, onPick, onEdit, onCon
       className={'ol' + cls}
       onClick={event => onPick(index, event.shiftKey || event.metaKey || event.ctrlKey)}
       onDoubleClick={onEdit ? () => onEdit(index) : undefined}
-      onContextMenu={onContextMenu ? event => { event.preventDefault(); onContextMenu(event, index); } : undefined}
+      onContextMenu={handleContextMenu}
     >
       <Icon name="cad-sketch" small />
       <span className="ol-label">{t('cmd.sketch')} {index + 1}</span>
