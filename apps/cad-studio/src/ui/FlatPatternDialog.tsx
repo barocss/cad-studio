@@ -56,7 +56,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
   // #679: Allow dismissing Flat Pattern modal with Escape without leaking the key to the viewport.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.isComposing && e.code === 'Escape') {
+      if (!e.isComposing && (e.code === 'Escape' || e.key === 'Escape')) {
         e.preventDefault();
         e.stopPropagation();
         onClose();
@@ -136,7 +136,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
   }
   const placedLabels = layoutFlatPatternLabels(labelInputs);
 
-  return <div className="toast card recovery flat-pattern" role="dialog" aria-label={t('flatPattern.dialogAria')}>
+  return <div className="toast card recovery flat-pattern" role="dialog" aria-modal="true" aria-label={t('flatPattern.dialogAria')}>
     <Icon name="straighten" className="accent" />
     <div style={{ flex: 1, minWidth: 0 }}>
       <div className="toast-title">{t('flatPattern.title', { name })}</div>

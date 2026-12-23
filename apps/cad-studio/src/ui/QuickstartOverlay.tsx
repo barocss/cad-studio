@@ -59,7 +59,7 @@ export function QuickstartOverlay({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !runtimeOpen) onDismiss();
+      if ((event.code === 'Escape' || event.key === 'Escape') && !runtimeOpen) onDismiss();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -92,6 +92,8 @@ export function QuickstartOverlay({
   return (
     <section
       className="quickstart-layer"
+      role="dialog"
+      aria-modal="true"
       aria-label="Quickstart"
       onDragOver={handleDragOver}
       onDragLeave={() => setDragging(false)}

@@ -131,9 +131,23 @@ export function AgentMcpSetupDialog({
     copyTimerRef.current = setTimeout(() => setCopiedSlot(null), 1800);
   }, []);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.code === 'Escape' || event.key === 'Escape') && !event.defaultPrevented) {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }}>
       <DialogContent
+        role="dialog"
+        aria-modal="true"
         className="flex max-h-[calc(100vh-40px)] w-[min(780px,calc(100vw-32px))] flex-col overflow-hidden p-0"
         data-agent-mcp-setup-dialog="true"
       >

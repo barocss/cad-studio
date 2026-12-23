@@ -456,3 +456,92 @@ test('#1010: CSS @media width breakpoints are consolidated to 1440/1280/1024/768
     `PluginReadOnlyBanner must flow in ViewportNoticeSlot flex column without absolute positioning: ${bannerTagMatch[0]}`,
   );
 });
+
+test('#1006: Integer typography scale (>= 11px, zero half-px), 6-layer semantic z-index tokens, and modal/dialog ARIA + Escape parity', () => {
+  const cssFiles: string[] = [];
+  const walkCss = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walkCss(full);
+      else if (entry.isFile() && entry.name.endsWith('.css')) cssFiles.push(full);
+    }
+  };
+  walkCss(SRC_ROOT);
+  assert.ok(cssFiles.length > 0, 'Expected CSS files under apps/cad-studio/src');
+
+  // 1. Canonical :root typography & z-index tokens exist in styles.css
+  const stylesCss = fs.readFileSync(path.join(SRC_ROOT, 'styles.css'), 'utf-8');
+  for (const tokenDecl of [
+    '--fs-caption: 11px;',
+    '--fs-ui: 12px;',
+    '--fs-body: 13px;',
+    '--fs-title: 14px;',
+    '--z-canvas: 0;',
+    '--z-hud: 10;',
+    '--z-panel: 20;',
+    '--z-popover: 30;',
+    '--z-modal: 40;',
+    '--z-toast: 50;',
+  ]) {
+    assert.ok(stylesCss.includes(tokenDecl), `Expected canonical token "${tokenDecl}" in styles.css`);
+  }
+
+  // 2. Zero sub-11px (< 11px) and zero half-pixel (\d+\.5px) font-size (and font shorthand) declarations across ALL CSS
+  const sub11Violations: string[] = [];
+  const halfPxViolations: string[] = [];
+  const rawZViolations: string[] = [];
+
+  for (const file of cssFiles) {
+    const content = fs.readFileSync(file, 'utf-8');
+    const rel = path.relative(SRC_ROOT, file);
+    for (const match of content.matchAll(/font-size\s*:\s*([0-9]+(?:\.[0-9]+)?)px/g)) {
+      const n = parseFloat(match[1]);
+      if (n < 11) sub11Violations.push(`${rel}: ${match[0]}`);
+      if (!Number.isInteger(n)) halfPxViolations.push(`${rel}: ${match[0]}`);
+    }
+    for (const match of content.matchAll(/(?:^|[;{\s])font\s*:\s*[^;{}]*?\b([0-9]+(?:\.[0-9]+)?)px(?=\s*\/|[\s;])/g)) {
+      const n = parseFloat(match[1]);
+      if (n < 11) sub11Violations.push(`${rel}: ${match[0].trim()}`);
+      if (!Number.isInteger(n)) halfPxViolations.push(`${rel}: ${match[0].trim()}`);
+    }
+    for (const match of content.matchAll(/z-index\s*:\s*([^;{}]+)/g)) {
+      const val = match[1].trim().replace(/\s*!important\s*$/, '').trim();
+      if (!/^(var\(--z-[a-z-]+\)|0|1|-1|auto|inherit)$/.test(val)) {
+        rawZViolations.push(`${rel}: z-index: ${val}`);
+      }
+    }
+  }
+
+  assert.deepEqual(sub11Violations, [], `Found sub-11px font-size declarations:\n${sub11Violations.join('\n')}`);
+  assert.deepEqual(halfPxViolations, [], `Found non-integer / half-pixel font-size declarations:\n${halfPxViolations.join('\n')}`);
+  assert.deepEqual(rawZViolations, [], `Found raw magic z-index declarations:\n${rawZViolations.join('\n')}`);
+
+  // 3. Modal/Dialog ARIA (role="dialog" + aria-modal="true") & Escape dismissal parity
+  const auditedDialogs = [
+    'ui/PluginMarketplaceDialog.tsx',
+    'ui/NavigationPreferencesDialog.tsx',
+    'ui/AgentMcpSetupDialog.tsx',
+    'ui/VariantExplorerOverlay.tsx',
+    'ui/FlatPatternDialog.tsx',
+    'ui/CutListDialog.tsx',
+    'ui/DeleteDependentsDialog.tsx',
+    'ui/TemplateGalleryModal.tsx',
+    'ui/QuickstartOverlay.tsx',
+    'ui/GuidedTutorialOverlay.tsx',
+    'ui/RenderCompareOverlay.tsx',
+    'ui/ShortcutHelp.tsx',
+    'ui/VerificationLabsDrawer.tsx',
+    'files/MeshFileDialogs.tsx',
+    'files/DxfImportDialog.tsx',
+    'files/ModelExportDialogs.tsx',
+  ] as const;
+
+  for (const rel of auditedDialogs) {
+    const src = fs.readFileSync(path.join(SRC_ROOT, rel), 'utf-8');
+    const hasDialogRole = src.includes('role="dialog"') || src.includes('<DialogContent');
+    assert.ok(hasDialogRole, `${rel} must expose role="dialog" (or Radix <DialogContent>)`);
+    assert.ok(src.includes('aria-modal="true"'), `${rel} must expose aria-modal="true"`);
+    const hasEscape = src.includes('Escape') || src.includes('useOverlayDismiss');
+    assert.ok(hasEscape, `${rel} must handle Escape key dismissal`);
+  }
+});

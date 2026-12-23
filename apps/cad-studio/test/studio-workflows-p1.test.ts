@@ -1305,7 +1305,7 @@ test('Solo Wave 9 (#504, #505, #506, #507, #508, #509): SubD cage point cleanup,
 
   // #508 [P2]: STL Export centered dialog z-index, Display tech tile WebGPU badge, STEP button nowrap
   const stylesSrc = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
-  assert.match(stylesSrc, /\.toast\.stl-export-dialog \{[^}]*z-index:\s*25;/, '#508: STL export dialog must sit centered above viewport floating bars');
+  assert.match(stylesSrc, /\.toast\.stl-export-dialog \{[^}]*z-index:\s*var\(--z-modal\);/, '#508: STL export dialog must sit centered above viewport floating bars');
   const displaySrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ViewDisplayControls.tsx'), 'utf8');
   assert.match(displaySrc, /data-display-tile-reason="webgpu"/, '#508: disabled CPU shading tiles (Tech) must display inline WebGPU badge');
   const stepSrc = readFileSync(resolve(import.meta.dirname, '../src/files/StepExportPanel.tsx'), 'utf8');

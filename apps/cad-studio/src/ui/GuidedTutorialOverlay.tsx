@@ -32,7 +32,7 @@ export function GuidedTutorialOverlay({
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229) return;
-      if (event.key === 'Escape') {
+      if (event.code === 'Escape' || event.key === 'Escape') {
         onDismiss(false);
       }
     };
@@ -49,6 +49,8 @@ export function GuidedTutorialOverlay({
 
   return (
     <aside
+      role="dialog"
+      aria-modal="true"
       aria-label="3-Minute Guided Tutorial"
       data-testid="guided-tutorial-overlay"
       className="fixed bottom-12 right-4 z-[45] w-[340px] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover/95 text-popover-foreground shadow-xl backdrop-blur-md"

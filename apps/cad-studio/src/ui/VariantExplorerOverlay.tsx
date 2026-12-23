@@ -2,6 +2,7 @@
 // Compact 2–4 card visual comparison gallery rendered over the live WebGPU viewport.
 // Clicking any card promotes it immediately to the viewport as a previewable Proposal
 // with Accept / Customize / Compare controls.
+import { useEffect } from 'react';
 import type { VariantCandidateResult, VariantDfmSummary, VariantSpecSummary, VariantThumbnail } from '@barocss/cad-worker/variantPool';
 import type { VariantExplorerController } from '../state/useVariantExplorer';
 import { formatKeyChordLabel } from '../app/commands/keymap';
@@ -221,6 +222,18 @@ export function VariantExplorerOverlay({ controller, showLauncher = true }: Vari
 
   useExclusivePopover('variants', open, closeExplorer);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.code === 'Escape' || event.key === 'Escape') && !event.defaultPrevented) {
+        event.preventDefault();
+        closeExplorer();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, closeExplorer]);
+
   if (!open) {
     if (!showLauncher) return null;
     return (
@@ -242,7 +255,7 @@ export function VariantExplorerOverlay({ controller, showLauncher = true }: Vari
 
   return (
     <div className="variant-explorer-layer">
-      <section className="variant-explorer-panel" role="region" aria-label="Generative Variant Explorer">
+      <section className="variant-explorer-panel" role="dialog" aria-modal="true" aria-label="Generative Variant Explorer">
         <div className="variant-explorer-head">
           <div className="variant-explorer-title-wrap">
             <Icon name="widgets" small />

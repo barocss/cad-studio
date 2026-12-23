@@ -36,7 +36,7 @@ export function DeleteDependentsDialog({ request, doc, onHoverNode, onCancel, on
   };
 
   return <Dialog open={!!request} onOpenChange={open => { if (!open) handleCancel(); }}>
-    <DialogContent className="w-[460px] max-w-[92vw] p-4" aria-label={t('dep.deleteDialogAria')} aria-labelledby={undefined}
+    <DialogContent role="dialog" aria-modal="true" className="w-[460px] max-w-[92vw] p-4" aria-label={t('dep.deleteDialogAria')} aria-labelledby={undefined}
       data-pre-delete-impact-dialog="true"
       onOpenAutoFocus={event => {
         event.preventDefault();

@@ -5,7 +5,7 @@
   left: 0;
   right: 0;
   height: var(--topbar-h, 38px);
-  z-index: 10;
+  z-index: var(--z-panel);
 }
 
 .studio.ia-3panel .topbar .ai-nav-btn {
@@ -38,7 +38,7 @@
 }
 
 .studio.ia-3panel .topbar .ai-nav-btn .kbd {
-  font-size: 10px;
+  font-size: var(--fs-caption);
   height: 16px;
   padding: 0 4px;
   opacity: 0.85;
@@ -65,7 +65,7 @@
   align-items: center;
   gap: 6px;
   overflow: visible;
-  z-index: 9;
+  z-index: var(--z-hud);
 }
 
 .studio.ia-3panel .toolbar.command-ribbon .model-command-rail {
@@ -145,7 +145,7 @@
 .studio.ia-3panel .toolbar.command-ribbon .model-command-rail[data-rail-workspace="Assemble"] .tool.model-group-trigger {
   padding: 0 8px;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: var(--fs-ui);
 }
 
 /* #967: Preserve Korean word boundaries (`keep-all`) and readable table columns across Assemble / BOM / Joints / Mates panels */
@@ -205,7 +205,7 @@
   position: absolute;
   top: calc(100% + 5px);
   left: 0;
-  z-index: 30;
+  z-index: var(--z-popover);
   min-width: 196px;
   max-height: 62vh;
   overflow-y: auto;
@@ -250,7 +250,7 @@
 
 .studio.ia-3panel .toolbar.command-ribbon .ribbon-dropdown .kbd {
   margin-left: auto;
-  font-size: 9.5px;
+  font-size: var(--fs-caption);
   height: 16px;
   padding: 0 4px;
   opacity: 0.72;
@@ -258,7 +258,7 @@
 
 .studio.ia-3panel .toolbar.command-ribbon .ribbon-menu-section {
   padding: 5px 8px 3px;
-  font: 600 9.5px/1 var(--sans);
+  font: 600 11px/1 var(--sans);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
@@ -318,7 +318,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--text-2);
-  font: 500 12.5px/1 var(--sans);
+  font: 500 13px/1 var(--sans);
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 120ms ease, color 120ms ease;
@@ -362,7 +362,7 @@
   border: 1px solid var(--line-soft);
   background: var(--ui-secondary);
   color: var(--text-2);
-  font: 500 11.5px/1 var(--sans);
+  font: 500 12px/1 var(--sans);
   white-space: nowrap;
   flex: none;
   user-select: none;
@@ -434,7 +434,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  z-index: 12;
+  z-index: var(--z-hud);
   width: 28px;
   border: 0;
   padding: 0;
@@ -473,7 +473,7 @@
 /* Portal-rendered ribbon dropdown menus (never clipped by horizontal ribbon scrolling; stays below modals z-70 & tooltips z-80) */
 .ribbon-portal-menu.rail-sublist.ribbon-dropdown {
   position: fixed;
-  z-index: 40;
+  z-index: var(--z-popover);
   margin: 0;
   min-width: 232px;
   max-height: 62vh;
@@ -534,7 +534,7 @@
 
 .ribbon-portal-menu .kbd {
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: var(--fs-caption);
   height: 18px;
   padding: 0 5px;
   opacity: 0.9;
@@ -542,7 +542,7 @@
 
 .ribbon-portal-menu .ribbon-menu-section {
   padding: 6px 9px 3px;
-  font: 600 10.5px/1 var(--sans);
+  font: 600 11px/1 var(--sans);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--muted);
@@ -659,7 +659,7 @@
   background: var(--ui-secondary);
   border: 1px solid var(--line-soft);
   color: var(--muted);
-  font: 600 9px/1.15 var(--sans);
+  font: 600 11px/1.15 var(--sans);
   letter-spacing: 0.01em;
   pointer-events: none;
   opacity: 0.92;
@@ -820,7 +820,7 @@
     calc(var(--chrome-top, 166px) + 48px),
     calc(var(--in-place-status-bottom, 0px) + 8px)
   );
-  z-index: 10;
+  z-index: var(--z-toast);
 }
 
 .studio.ia-3panel .toast-stack > .toast {
@@ -969,7 +969,7 @@
   right: calc(14px + var(--dock-strip-w, 0px));
   width: min(296px, calc(100% - 28px));
   max-height: calc(100% - var(--chrome-top, 166px) - var(--history-height, 0px) - 182px);
-  z-index: 16;
+  z-index: var(--z-panel);
   background: color-mix(in srgb, var(--studio-elevated) 94%, transparent);
   backdrop-filter: blur(12px);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.44);
@@ -999,7 +999,7 @@
   top: calc(50% + var(--chrome-top, 166px) / 2);
   max-height: calc(100% - var(--chrome-top, 166px) - 76px);
   overflow-y: auto;
-  z-index: 35;
+  z-index: var(--z-modal);
 }
 
 /* Keep bottom-left status + Repeat-Last-Command chip cleanly separated from Display in .corner-right at 1440x900 and 1024x768 (#429, #453). */
@@ -1039,7 +1039,7 @@
 
 /* Lift the bottom-left nav popover above the Render timeline bar while open. */
 .studio.ia-3panel .corner-left:has(.nav-popover) {
-  z-index: 15;
+  z-index: var(--z-popover);
 }
 
 .studio.ia-3panel .corner-left > .mono {
@@ -1124,7 +1124,7 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   color: var(--muted);
-  font: 500 10px var(--mono);
+  font: 500 11px var(--mono);
   line-height: 16px;
 }
 
@@ -1141,7 +1141,7 @@
   flex-direction: column;
   background: var(--panel-solid);
   border-right: 1px solid var(--line);
-  z-index: 4;
+  z-index: var(--z-panel);
 }
 
 .left-nav-strip {
@@ -1211,7 +1211,7 @@
 }
 
 .left-nav-badge {
-  font: 600 10.5px var(--mono);
+  font: 600 11px var(--mono);
   padding: 0 5px;
   border-radius: 999px;
   background: var(--accent-soft);
@@ -1272,7 +1272,7 @@
   top: auto;
   flex: none;
   pointer-events: auto;
-  z-index: 4;
+  z-index: var(--z-panel);
 }
 
 /* Right-side split AI Copilot column */
@@ -1294,7 +1294,7 @@
   top: auto;
   margin-top: var(--chrome-top, 38px);
   height: calc(100% - var(--chrome-top, 38px));
-  z-index: 4;
+  z-index: var(--z-panel);
   pointer-events: auto;
 }
 
@@ -1424,7 +1424,7 @@
   border: 1px solid var(--line);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
   backdrop-filter: blur(10px);
-  z-index: 13;
+  z-index: var(--z-hud);
 }
 
 .context-chips::-webkit-scrollbar {
@@ -1463,7 +1463,7 @@
   border: 1px solid transparent;
   background: transparent;
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--fs-body);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -1552,7 +1552,7 @@
 .pack-pill {
   padding: 0 5px;
   border-radius: 4px;
-  font-size: 9.5px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   letter-spacing: 0.02em;
   background: rgba(59, 130, 246, 0.16);
@@ -1609,7 +1609,7 @@
 }
 
 .mfg-beta-pill {
-  font-size: 9.5px;
+  font-size: var(--fs-caption);
   padding: 0 4px;
   border-radius: 3px;
   background: var(--warn-soft);
@@ -1626,7 +1626,7 @@
   border-radius: 7px;
   border: 1px solid rgba(245, 158, 11, 0.35);
   background: var(--warn-soft);
-  font-size: 11.5px;
+  font-size: var(--fs-ui);
 }
 
 .mfg-section {
@@ -1680,7 +1680,7 @@
 .quickfit-pill {
   padding: 1px 6px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   background: var(--accent-soft);
   color: var(--accent);
@@ -1733,7 +1733,7 @@
   background: var(--panel);
   border: 1px solid var(--line);
   font-size: 11px;
-  z-index: 3;
+  z-index: var(--z-hud);
 }
 
 .quickfit-sidebar {
@@ -1788,7 +1788,7 @@
 }
 
 .quickfit-param-name {
-  font-size: 11.5px;
+  font-size: var(--fs-ui);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1804,7 +1804,7 @@
   width: 72px;
   height: 24px;
   text-align: right;
-  font-size: 11.5px;
+  font-size: var(--fs-ui);
 }
 
 .quickfit-param input[type='range'] {
@@ -1851,7 +1851,7 @@
   position: absolute;
   right: 12px;
   bottom: 12px;
-  z-index: 12;
+  z-index: var(--z-panel);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1874,11 +1874,11 @@
 /* Override Tailwind px-2 utility inside the 3-panel bottom display bar so it never collides with corner-left (#1044). */
 .studio.ia-3panel .corner-right .card.views button[data-slot="button"] {
   padding-inline: 5px;
-  font-size: 10.5px;
+  font-size: var(--fs-caption);
 }
 .studio.ia-3panel .corner-right .chip.snap {
   padding-inline: 6px;
-  font-size: 10.5px;
+  font-size: var(--fs-caption);
 }
 
 /* The unified Model tree (ui/modelTree/ModelTree.tsx): one flex column of treeitem rows. Each row is its own flex item,
@@ -1961,7 +1961,7 @@
   padding: 1px 6px;
   border-radius: 4px;
   font-family: var(--mono, ui-monospace, monospace);
-  font-size: 10.5px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   color: #34d399;
   background: rgba(16, 185, 129, 0.14);
@@ -1973,7 +1973,7 @@
   padding: 1px 6px;
   border-radius: 4px;
   font-family: var(--mono, ui-monospace, monospace);
-  font-size: 10.5px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   color: #f87171;
   background: rgba(239, 68, 68, 0.14);
@@ -1997,7 +1997,7 @@
 .analysis-legend-scale {
   display: flex;
   justify-content: space-between;
-  font-size: 10px;
+  font-size: var(--fs-caption);
   color: var(--muted);
 }
 .analysis-dfm-row {
@@ -2034,7 +2034,7 @@
   padding: 0 8px;
   border-radius: 999px;
   font-family: var(--mono, ui-monospace, monospace);
-  font-size: 10.5px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   white-space: nowrap;
   border: 1px solid var(--border);
@@ -2075,7 +2075,7 @@
   position: absolute;
   top: calc(var(--chrome-top, 166px) + 10px);
   left: calc(14px + var(--strip-w, 0px));
-  z-index: 9;
+  z-index: var(--z-hud);
 }
 
 /* Offset 3D Smart Face / Smart Edge pill cleanly to the right of 1-Up / 2-Up / 4-Up Quad AND clear of the top-right View Cube (0px overlap) */
@@ -2125,7 +2125,7 @@
   bottom: calc(44px + var(--history-height, 0px) + var(--doc-tabs-height, 0px));
   padding: 0;
   background: var(--bg, #16181d);
-  z-index: 8;
+  z-index: var(--z-hud);
 }
 
 /* 3D Spatial Review Pin markers projected onto the live viewport canvas (#87) */
@@ -2144,7 +2144,7 @@
 }
 .vp-review-pin-num {
   fill: #111827;
-  font-size: 10px;
+  font-size: var(--fs-caption);
   font-weight: 700;
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
   text-anchor: middle;
@@ -2164,7 +2164,7 @@
   position: absolute;
   top: calc(var(--chrome-top, 166px) + 10px);
   right: calc(14px + var(--dock-strip-w, 0px));
-  z-index: 6;
+  z-index: var(--z-hud);
 }
 
 /* Dedicated non-overlapping bottom row for DocumentTabStrip below FeatureHistoryBar */
@@ -2190,7 +2190,7 @@
   right: var(--dock-strip-w, 0px);
   bottom: 0;
   height: 32px;
-  z-index: 4;
+  z-index: var(--z-hud);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -2219,7 +2219,7 @@
   bottom: max(12px, env(safe-area-inset-bottom, 0px));
   left: 12px;
   right: 12px;
-  z-index: 8;
+  z-index: var(--z-hud);
 }
 
 @media (max-width: 1280px) {
@@ -2241,7 +2241,7 @@
   bottom: 126px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 12;
+  z-index: var(--z-hud);
   white-space: nowrap;
 }
 
@@ -2383,14 +2383,14 @@
   top: 50px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 8;
+  z-index: var(--z-hud);
   white-space: nowrap;
 }
 
 /* Inline on-canvas dimension numeric/formula input popover (Dim D — #95) */
 .studio.ia-3panel .viewport .inline-canvas-dim-popover {
   position: absolute;
-  z-index: 10;
+  z-index: var(--z-popover);
   transform: translate(-50%, -100%);
 }
 
@@ -2448,7 +2448,7 @@
   padding: 0 8px;
   border-radius: 999px;
   border: 1px solid transparent;
-  font-size: 11.5px;
+  font-size: var(--fs-ui);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -2544,7 +2544,7 @@
 .labs-workbench-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-modal);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2685,7 +2685,7 @@
 .labs-workbench-stage [class*='text-[10.5px]'],
 .labs-workbench-stage [class*='text-[11px]'],
 .labs-workbench-stage [class*='text-[11.5px]'] {
-  font-size: 12.5px;
+  font-size: var(--fs-body);
   line-height: 1.42;
 }
 
@@ -2728,12 +2728,12 @@
 }
 
 .labs-workbench-stage label {
-  font-size: 12.5px;
+  font-size: var(--fs-body);
 }
 
 .labs-workbench-stage [data-slot='dock-tab'] {
   height: 32px;
-  font-size: 12.5px;
+  font-size: var(--fs-body);
 }
 
 /* Extra breathing room & 18-20px tabular-nums KPI readouts in Wide 2-Column Workbench */
@@ -2779,7 +2779,7 @@
 @media (max-width: 768px) {
   .dock.sheet {
     max-width: 100vw;
-    z-index: 35;
+    z-index: var(--z-panel);
   }
 
   .labs-workbench-backdrop {
@@ -2844,7 +2844,7 @@
 }
 
 .studio .dock.sheet {
-  z-index: 35;
+  z-index: var(--z-panel);
 }
 
 .studio .dock-scroll,
@@ -2865,7 +2865,7 @@
   width: 6px;
   height: 100%;
   cursor: col-resize;
-  z-index: 12;
+  z-index: var(--z-panel);
   touch-action: none;
   outline: none;
 }
