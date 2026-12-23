@@ -10,6 +10,8 @@ import enDiagnostics from './en/diagnostics.json';
 import koDiagnostics from './ko/diagnostics.json';
 import enDrawGdt from './en/draw-gdt.json';
 import koDrawGdt from './ko/draw-gdt.json';
+import enDrawWorkspace from './en/draw-workspace.json';
+import koDrawWorkspace from './ko/draw-workspace.json';
 import enHelp from './en/help.json';
 import koHelp from './ko/help.json';
 import enHud from './en/hud.json';
@@ -54,6 +56,7 @@ export const enMessages = {
   ...enCore,
   ...enDiagnostics,
   ...enDrawGdt,
+  ...enDrawWorkspace,
   ...enHelp,
   ...enHud,
   ...enInspector,
@@ -81,6 +84,7 @@ export const koMessages = {
   ...koCore,
   ...koDiagnostics,
   ...koDrawGdt,
+  ...koDrawWorkspace,
   ...koHelp,
   ...koHud,
   ...koInspector,

@@ -44,6 +44,13 @@ import { ToleranceAllocationSection } from '../src/ui/ToleranceAllocationSection
 import { GdtPatternPinSection } from '../src/ui/GdtPatternPinSection';
 import { BreakViewControl } from '../src/ui/drawing/BreakViewControl';
 import { DEFAULT_PROJECTION_BREAK_VIEW } from '../src/ui/drawing/projectionSheetBridge';
+import { IssuesList } from '../src/ui/drawing/IssuesList';
+import { ToleranceEditor } from '../src/ui/drawing/ToleranceEditor';
+import { TolerancingList } from '../src/ui/drawing/TolerancingList';
+import { DatumsEditor } from '../src/ui/drawing/DatumsEditor';
+import { StandaloneFramesEditor } from '../src/ui/drawing/StandaloneFramesEditor';
+import { SheetTabs, SheetsMenu } from '../src/ui/drawing/SheetSet';
+import { defaultDrawing } from '@barocss/cad-model/drawing';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { draftBaseline, moveBaseline } from '@barocss/cad-model/team/baseline';
@@ -861,4 +868,172 @@ test('#930 Part 1: Drawing / Tolerance / GD&T / Interchange 10 TSX files wire us
   assert.match(breakViewKo, /수직 \(X 축소\)/);
   assert.match(breakViewKo, /지그재그/);
   assert.doesNotMatch(breakViewKo, /aria-label="Break View ISO 128-24"|Vertical \(shorten X\)/);
+});
+
+test('#930 Part 2 (Final): DrawingWorkspace & 13 ui/drawing TSX files wire useStudioT() with KO i18n, zero raw <details>, and <40KB draw-workspace.json shard', () => {
+  const enShardPath = resolve(STUDIO_SRC, 'i18n/locales/en/draw-workspace.json');
+  const koShardPath = resolve(STUDIO_SRC, 'i18n/locales/ko/draw-workspace.json');
+  assert.ok(statSync(enShardPath).size < 40 * 1024, 'en/draw-workspace.json must be < 40 KB');
+  assert.ok(statSync(koShardPath).size < 40 * 1024, 'ko/draw-workspace.json must be < 40 KB');
+
+  const enShard = JSON.parse(readFileSync(enShardPath, 'utf8')) as Record<string, string>;
+  const koShard = JSON.parse(readFileSync(koShardPath, 'utf8')) as Record<string, string>;
+  assert.deepEqual(Object.keys(koShard).sort(), Object.keys(enShard).sort());
+
+  const extractPlaceholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+  for (const key of Object.keys(enShard)) {
+    assert.ok(enShard[key].trim().length > 0, `empty EN value for ${key}`);
+    assert.ok(koShard[key].trim().length > 0, `empty KO value for ${key}`);
+    assert.deepEqual(
+      extractPlaceholders(koShard[key]),
+      extractPlaceholders(enShard[key]),
+      `placeholder mismatch for ${key}`,
+    );
+  }
+
+  const parity = findMissingI18nKeys('en', 'ko');
+  assert.equal(parity.ok, true, `EN/KO i18n parity failed: missing=${parity.missingInTarget.join(',')}`);
+
+  const targetFiles = [
+    'ui/DrawingWorkspace.tsx',
+    'ui/drawing/DrawingInspectorTabsBody.tsx',
+    'ui/drawing/SheetSettings.tsx',
+    'ui/drawing/DrawingMetadata.tsx',
+    'ui/drawing/SheetSet.tsx',
+    'ui/drawing/NotesList.tsx',
+    'ui/drawing/IssuesList.tsx',
+    'ui/drawing/ToleranceEditor.tsx',
+    'ui/drawing/TolerancingList.tsx',
+    'ui/drawing/ToleranceStack.tsx',
+    'ui/drawing/DatumsEditor.tsx',
+    'ui/drawing/DatumTargetsEditor.tsx',
+    'ui/drawing/FrameEditor.tsx',
+    'ui/drawing/StandaloneFramesEditor.tsx',
+  ];
+  for (const rel of targetFiles) {
+    const src = readFileSync(resolve(STUDIO_SRC, rel), 'utf8');
+    assert.match(src, /useStudioT\(/, `${rel} must wire useStudioT()`);
+    assert.doesNotMatch(src, /locale\s*===\s*'ko'/, `${rel} must not use inline locale === 'ko'`);
+    assert.doesNotMatch(src, /<details[\s>]/, `${rel} must not use raw <details>`);
+  }
+
+  // Spot-check key DrawingWorkspace & InspectorBody KO translations & aria-labels
+  assert.equal(studioT('ko', 'drawWs.ws.fullSheet'), '전체 시트');
+  assert.equal(studioT('ko', 'drawWs.ws.ariaWorkspace'), '도면');
+  assert.equal(studioT('ko', 'drawWs.ws.ariaSheet'), '도면 시트');
+  assert.equal(studioT('ko', 'drawWs.ws.ariaBreakPreview'), '파단 뷰 실시간 SVG 미리보기');
+  assert.equal(studioT('ko', 'drawWs.body.ariaNoteEndpointSelect'), '주석 끝점 선택');
+  assert.equal(studioT('ko', 'drawWs.body.cancelNoteEndpointSelect'), '주석 끝점 선택 취소');
+
+  const settings = defaultDrawing();
+  const wrapKo = (node: ReturnType<typeof createElement>) =>
+    renderToStaticMarkup(createElement(StudioLocaleProvider, { initialLocale: 'ko' }, node));
+
+  // IssuesList KO SSR spot-check
+  const issuesKo = wrapKo(
+    createElement(IssuesList, {
+      issues: [],
+      scope: { kind: 'part' },
+      views: {} as any,
+      fixIssue: () => {},
+      fixEvery: () => {},
+      onSelectDimension: () => {},
+      onSelectTarget: () => {},
+    }),
+  );
+  assert.match(issuesKo, /이슈/);
+  assert.match(issuesKo, /모든 검사 통과/);
+  assert.match(issuesKo, /aria-label="도면 이슈"/);
+  assert.doesNotMatch(issuesKo, /All checks passed|aria-label="Drawing issues"/);
+
+  // ToleranceEditor KO SSR spot-check
+  const tolKo = wrapKo(
+    createElement(ToleranceEditor, {
+      selDim: {
+        id: 'D1',
+        kind: 'linear',
+        view: 'front',
+        a: { edge: 'e1', at: 'end', near: [0, 0, 0] },
+        b: { edge: 'e1', at: 'end', near: [10, 0, 0] },
+        orient: 'horizontal',
+        place: [5, 5],
+        tol: { kind: 'deviation', upper: 0.1, lower: -0.1 },
+      },
+      settings,
+      tolDraft: {},
+      setTolDraft: () => {},
+      commitDims: () => {},
+      setMessage: () => {},
+    }),
+  );
+  assert.match(tolKo, />공차</);
+  assert.match(tolKo, /상한 \(mm\)/);
+  assert.match(tolKo, /하한 \(mm\)/);
+  assert.doesNotMatch(tolKo, /Upper \(mm\)|Lower \(mm\)/);
+
+  // TolerancingList KO SSR spot-check
+  const tolListKo = wrapKo(
+    createElement(TolerancingList, {
+      suggestions: [],
+      settings,
+      views: {} as any,
+      onChange: () => {},
+      acceptEvery: () => {},
+    }),
+  );
+  assert.match(tolListKo, /공차 제안/);
+  assert.match(tolListKo, /기하 공차 \(데이텀, 위치\)/);
+  assert.doesNotMatch(tolListKo, /Nothing to suggest/);
+
+  // DatumsEditor & StandaloneFramesEditor KO SSR spot-check
+  const datumsKo = wrapKo(
+    createElement(DatumsEditor, {
+      settings,
+      allDatums: [],
+      availableViews: ['front', 'top'],
+      views: null,
+      scale: 1,
+      onChange: () => {},
+      onRefused: () => {},
+    }),
+  );
+  assert.match(datumsKo, /aria-label="데이텀 피처"/);
+  assert.match(datumsKo, /데이텀 피처 \(0\)/);
+
+  const standaloneKo = wrapKo(
+    createElement(StandaloneFramesEditor, {
+      settings,
+      availableViews: ['front'],
+      selected: null,
+      ready: true,
+      onSelect: () => {},
+      onAdd: () => {},
+      onMove: () => {},
+      onRemove: () => {},
+    }),
+  );
+  assert.match(standaloneKo, /aria-label="독립 기하 공차 제어"/);
+  assert.match(standaloneKo, /독립 프레임 추가/);
+
+  // SheetTabs & SheetsMenu KO SSR spot-check
+  const sheetTabsKo = wrapKo(
+    createElement(SheetTabs, {
+      whole: settings,
+      current: 0,
+      onSelect: () => {},
+      onAdd: () => {},
+    }),
+  );
+  assert.match(sheetTabsKo, /aria-label="시트 목록"/);
+  assert.match(sheetTabsKo, /aria-label="시트 추가"/);
+
+  const sheetsMenuKo = wrapKo(
+    createElement(SheetsMenu, {
+      whole: settings,
+      current: 0,
+      onChange: () => {},
+    }),
+  );
+  assert.match(sheetsMenuKo, /aria-label="시트 목록"/);
+  assert.doesNotMatch(sheetsMenuKo, /<details\b/);
 });
