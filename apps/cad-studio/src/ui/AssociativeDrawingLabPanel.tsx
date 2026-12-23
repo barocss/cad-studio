@@ -29,6 +29,8 @@ import {
 } from './gdtY145PanelModel';
 import { LiveDrawingInterchangeSection } from './LiveDrawingInterchangeSection';
 import { BrepRevisionDiffSection } from './BrepRevisionDiffSection';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 
 export interface AssociativeDrawingLabPanelProps {
   doc: StudioDoc;
@@ -38,6 +40,7 @@ export interface AssociativeDrawingLabPanelProps {
 type DrawingLabTab = 'live-sheet' | 'drawing' | 'gdt-y145' | 'rev-diff';
 
 export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawingLabPanelProps) {
+  const t = useStudioT();
   const [tab, setTab] = useState<DrawingLabTab>('live-sheet');
   const [variant, setVariant] = useState<FlangeDrawingVariant>(FLANGE_DRAWING_VARIANTS[1]);
   const [report, setReport] = useState<AssociativeDrawingStressReport | null>(null);
@@ -108,28 +111,28 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
           onClick={() => setTab('live-sheet')}
           cadTabId="drawing-live-sheet"
         >
-          Live
+          {t('assocDraw.tab.live')}
         </DockTab>
         <DockTab
           active={tab === 'drawing'}
           onClick={() => setTab('drawing')}
           cadTabId="drawing-sheet"
         >
-          Flange
+          {t('assocDraw.tab.flange')}
         </DockTab>
         <DockTab
           active={tab === 'gdt-y145'}
           onClick={() => setTab('gdt-y145')}
           cadTabId="drawing-gdt-y145"
         >
-          GD&amp;T
+          {t('assocDraw.tab.gdt')}
         </DockTab>
         <DockTab
           active={tab === 'rev-diff'}
           onClick={() => setTab('rev-diff')}
           cadTabId="drawing-rev-diff"
         >
-          Diff
+          {t('assocDraw.tab.diff')}
         </DockTab>
       </DockTabs>
 
@@ -137,23 +140,28 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
         <LiveDrawingInterchangeSection doc={doc} />
       ) : tab === 'drawing' ? (
         <div className="flex flex-col gap-1.5">
-          <div className="block-title">ASSOCIATIVE 2D DRAWING &amp; GD&amp;T</div>
+          <div className="block-title">{t('assocDraw.sheet.heading')}</div>
           <div className="kv">
-            <span>Active Flange</span>
+            <span>{t('assocDraw.sheet.activeFlange')}</span>
             <span className="mono">
               Rev {liveSheet.rev} · {liveSheet.measuredWidthMM}×{liveSheet.measuredHeightMM} mm (Ø{liveSheet.pilotDiamMM})
             </span>
           </div>
           <div className="kv">
-            <span>Section A-A</span>
+            <span>{t('assocDraw.sheet.sectionAA')}</span>
             <span className="mono">
-              {liveSheet.sectionAreaMM2} mm² · {liveSheet.sectionHatchLineCount} ISO hatches
+              {t('assocDraw.sheet.sectionSummary', { area: liveSheet.sectionAreaMM2, hatches: liveSheet.sectionHatchLineCount })}
             </span>
           </div>
           <div className="kv">
-            <span>Views / GD&amp;T</span>
+            <span>{t('assocDraw.sheet.viewsGdt')}</span>
             <span className="mono">
-              {liveSheet.viewCount} views · {liveSheet.resolvedDimensionCount} dims · {liveSheet.gdtFrameCount} FCF · {liveSheet.datumCount} datums
+              {t('assocDraw.sheet.viewsSummary', {
+                views: liveSheet.viewCount,
+                dims: liveSheet.resolvedDimensionCount,
+                fcf: liveSheet.gdtFrameCount,
+                datums: liveSheet.datumCount,
+              })}
             </span>
           </div>
 
@@ -170,23 +178,23 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
               </Button>
             ))}
             <Button type="button" size="xs" variant="default" onClick={runSuite}>
-              Run Associative Drawing Suite
+              {t('assocDraw.sheet.runSuite')}
             </Button>
           </div>
 
           <div className="mt-1 rounded border border-[var(--line-soft)] bg-white p-1">
             <img
               src={svgDataUri}
-              alt={`Associative A3 2D drawing sheet Rev ${liveSheet.rev}`}
+              alt={t('assocDraw.sheet.svgAlt', { rev: liveSheet.rev })}
               className="block h-auto w-full"
             />
           </div>
 
           {report && (
             <div className="kv mt-1" data-assoc-drawing-lab-report="true">
-              <span>Drawing Audit</span>
+              <span>{t('assocDraw.sheet.audit')}</span>
               <span className="mono">
-                {report.qualified ? 'QUALIFIED' : 'FAILED'} · {report.summary}
+                {report.qualified ? t('tolLab.stack.qualified') : t('tolLab.stack.failed')} · {report.summary}
               </span>
             </div>
           )}
@@ -195,32 +203,34 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
         <BrepRevisionDiffSection doc={doc} onCommit={onCommit} />
       ) : (
         <div className="flex flex-col gap-2.5" data-gdt-y145-panel="true">
-          <InspectorSection title="Feature of Size Virtual Condition">
+          <InspectorSection title={t('assocDraw.gdt.vcTitle')}>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Feature Kind</span>
+              <span>{t('assocDraw.gdt.featureKind')}</span>
               <NativeSelect
+                aria-label={t('assocDraw.gdt.featureKindAria')}
                 value={featureKind}
                 onChange={e => setFeatureKind(e.target.value as GdtFeatureKind)}
                 className="h-7 text-[11px]"
               >
                 {GDT_FEATURE_KIND_OPTIONS.map(opt => (
                   <option key={opt.value} value={opt.value}>
-                    {opt.label}
+                    {t(`assocDraw.gdt.featureKind.${opt.value}` as StudioMessageKey)}
                   </option>
                 ))}
               </NativeSelect>
             </label>
 
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Material Condition Modifier</span>
+              <span>{t('assocDraw.gdt.modifier')}</span>
               <NativeSelect
+                aria-label={t('assocDraw.gdt.modifierAria')}
                 value={modifier}
                 onChange={e => setModifier(e.target.value as GdtMaterialModifier)}
                 className="h-7 text-[11px]"
               >
                 {GDT_MODIFIER_OPTIONS.map(opt => (
                   <option key={opt.value} value={opt.value}>
-                    {opt.label}
+                    {t(`assocDraw.gdt.modifier.${opt.value}` as StudioMessageKey)}
                   </option>
                 ))}
               </NativeSelect>
@@ -228,7 +238,7 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Nominal Ø (mm)</span>
+                <span>{t('assocDraw.gdt.nominalDia')}</span>
                 <Input
                   type="number"
                   min="0.5"
@@ -239,7 +249,7 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Geo Tol ⌖ (mm)</span>
+                <span>{t('assocDraw.gdt.geoTol')}</span>
                 <Input
                   type="number"
                   min="0"
@@ -253,7 +263,7 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Upper Dev + (mm)</span>
+                <span>{t('assocDraw.gdt.upperDev')}</span>
                 <Input
                   type="number"
                   step="0.05"
@@ -263,7 +273,7 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Lower Dev − (mm)</span>
+                <span>{t('assocDraw.gdt.lowerDev')}</span>
                 <Input
                   type="number"
                   step="0.05"
@@ -277,24 +287,24 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
             {vcResult && (
               <MetricGrid>
                 <MetricCard
-                  label="Virtual Cond. VC"
+                  label={t('assocDraw.gdt.vcLabel')}
                   value={`Ø ${vcResult.virtualConditionMM.toFixed(3)} mm`}
                 />
                 <MetricCard
-                  label="Resultant Cond. RC"
+                  label={t('assocDraw.gdt.rcLabel')}
                   value={`Ø ${vcResult.resultantConditionMM.toFixed(3)} mm`}
                 />
                 <MetricCard
-                  label="MMC / LMC Size"
+                  label={t('assocDraw.gdt.mmcLmcSize')}
                   value={`${vcResult.mmcSizeMM.toFixed(2)} / ${vcResult.lmcSizeMM.toFixed(2)} mm`}
                   wide
                 />
                 <MetricCard
-                  label="Max Bonus Tol."
+                  label={t('assocDraw.gdt.maxBonusTol')}
                   value={`+${vcResult.maxBonusToleranceMM.toFixed(3)} mm`}
                 />
                 <MetricCard
-                  label="Inner / Outer Env."
+                  label={t('assocDraw.gdt.innerOuterEnv')}
                   value={`${vcResult.innerBoundaryMM.toFixed(2)}–${vcResult.outerBoundaryMM.toFixed(2)}`}
                 />
               </MetricGrid>
@@ -302,28 +312,29 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
           </InspectorSection>
 
           <InspectorSection
-            title="ASME Y14.5 Fastener Position Formula"
+            title={t('assocDraw.gdt.fastenerTitle')}
             meta={
               fastenerResult && (
                 <Badge
                   variant={fastenerResult.guaranteedNoInterference ? 'secondary' : 'destructive'}
                   className="font-mono text-[10px]"
                 >
-                  {fastenerResult.guaranteedNoInterference ? '100% INTERCH.' : 'INTERFERENCE'}
+                  {fastenerResult.guaranteedNoInterference ? t('assocDraw.gdt.interchangeable') : t('assocDraw.gdt.interference')}
                 </Badge>
               )
             }
           >
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Fastener Assembly Type</span>
+              <span>{t('assocDraw.gdt.fastenerType')}</span>
               <NativeSelect
+                aria-label={t('assocDraw.gdt.fastenerTypeAria')}
                 value={fastenerType}
                 onChange={e => setFastenerType(e.target.value as 'floating' | 'fixed')}
                 className="h-7 text-[11px]"
               >
                 {GDT_FASTENER_TYPE_OPTIONS.map(opt => (
                   <option key={opt.value} value={opt.value}>
-                    {opt.label}
+                    {t(`assocDraw.gdt.fastenerType.${opt.value}` as StudioMessageKey)}
                   </option>
                 ))}
               </NativeSelect>
@@ -331,7 +342,7 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
 
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Hole H_MMC</span>
+                <span>{t('assocDraw.gdt.holeMmc')}</span>
                 <Input
                   type="number"
                   min="1"
@@ -342,7 +353,7 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Bolt F_MMC</span>
+                <span>{t('assocDraw.gdt.boltMmc')}</span>
                 <Input
                   type="number"
                   min="1"
@@ -354,7 +365,7 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
               </label>
               {fastenerType === 'fixed' && (
                 <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                  <span>Clear %</span>
+                  <span>{t('assocDraw.gdt.clearPct')}</span>
                   <Input
                     type="number"
                     min="10"
@@ -371,15 +382,15 @@ export function AssociativeDrawingLabPanel({ doc, onCommit }: AssociativeDrawing
             {fastenerResult && (
               <MetricGrid>
                 <MetricCard
-                  label="Clearance Hole ⌖Ⓜ"
+                  label={t('assocDraw.gdt.clearanceHoleTol')}
                   value={`Ø ${fastenerResult.clearanceHolePositionTolAtMmcMM.toFixed(3)} mm`}
                 />
                 <MetricCard
-                  label={fastenerType === 'fixed' ? 'Tapped Hole ⌖Ⓜ' : 'Mating Hole ⌖Ⓜ'}
+                  label={fastenerType === 'fixed' ? t('assocDraw.gdt.tappedHoleTol') : t('assocDraw.gdt.matingHoleTol')}
                   value={`Ø ${fastenerResult.matingHolePositionTolAtMmcMM.toFixed(3)} mm`}
                 />
                 <MetricCard
-                  label="Worst-Case Clearance (H − F)"
+                  label={t('assocDraw.gdt.worstClearance')}
                   value={`${fastenerResult.worstCaseClearanceMM.toFixed(3)} mm`}
                   wide
                 />

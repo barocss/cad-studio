@@ -15,6 +15,7 @@ import { FIELD, TICK, withTable } from './sheetShared';
 import type { EdgeConditionDraft, Tool } from './workspaceTypes';
 
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 
 type BuiltSheet = ReturnType<typeof buildSheet>;
 type ResolvedInspectionItem = ReturnType<typeof resolveAllInspectionItems>[number];
@@ -75,196 +76,199 @@ export function AnnotationLists({
   onCommitWhole, onAddInspectionItemForDim, onRecordInspectionBaseline, onRenumberInspectionItem,
   onUpdateEdgeCondition,
 }: AnnotationListsProps) {
+  const t = useStudioT();
+  const lostLabel = t('drawAnnot.lost');
+  const hiddenSuffix = ` · ${t('drawAnnot.hidden')}`;
   return <>
-    {(settings.arcCenterlines?.length ?? 0) > 0 && <div role="group" aria-label="Curved centerlines">
-      <div className="card-title" style={{ marginTop: 8 }}>CURVED CENTERLINES <span className="muted">{settings.arcCenterlines!.length}</span></div>
+    {(settings.arcCenterlines?.length ?? 0) > 0 && <div role="group" aria-label={t('drawAnnot.arcCl.groupAria')}>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.arcCl.heading')} <span className="muted">{settings.arcCenterlines!.length}</span></div>
       <div className="dw-dims">
         {(sheet?.arcCenterlines ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'arc-centerline' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-label={`Select curved centerline ${r.item.id}`} aria-pressed={selected?.kind === 'arc-centerline' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.arcCl.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'arc-centerline' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'arc-centerline', id: r.item.id })}>
-            <b>{r.ok ? `R${Math.round(r.geometry.midRadius * 100) / 100}` : 'lost'}</b><span>{r.item.id} · {r.item.view}</span>
+            <b>{r.ok ? `R${Math.round(r.geometry.midRadius * 100) / 100}` : lostLabel}</b><span>{r.item.id} · {r.item.view}</span>
           </button>
-          <Button variant="ghost" size="xs" aria-label={`Remove curved centerline ${r.item.id}`} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'arc-centerline', id: r.item.id }); }}><Icon name="close" small /></Button>
+          <Button variant="ghost" size="xs" aria-label={t('drawAnnot.arcCl.removeAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'arc-centerline', id: r.item.id }); }}><Icon name="close" small /></Button>
         </div>)}
       </div>
     </div>}
 
-    {(settings.centerMarkGroups?.length ?? 0) > 0 && <div role="group" aria-label="Hole rows">
-      <div className="card-title" style={{ marginTop: 8 }}>HOLE ROWS <span className="muted">{settings.centerMarkGroups!.length}</span></div>
+    {(settings.centerMarkGroups?.length ?? 0) > 0 && <div role="group" aria-label={t('drawAnnot.holeRow.groupAria')}>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.holeRow.heading')} <span className="muted">{settings.centerMarkGroups!.length}</span></div>
       <div className="dw-dims">
         {(sheet?.centerMarkGroups ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'center-mark-group' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-label={`Select hole row ${r.item.id}`} aria-pressed={selected?.kind === 'center-mark-group' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.holeRow.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'center-mark-group' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'center-mark-group', id: r.item.id })}>
-            <b>{r.ok ? `${r.item.members.length} holes` : 'lost'}</b><span>{r.item.id} · {r.item.view}</span>
+            <b>{r.ok ? t('drawAnnot.holeRow.count', { count: r.item.members.length }) : lostLabel}</b><span>{r.item.id} · {r.item.view}</span>
           </button>
-          <Button variant={r.item.connectingLines ? 'default' : 'outline'} size="xs" aria-label={`Connecting line ${r.item.id}`} aria-pressed={r.item.connectingLines} disabled={busy}
-            onClick={e => { e.stopPropagation(); onToggleCenterMarkGroupLines(r.item.id); }}>Line</Button>
-          <Button variant="ghost" size="xs" aria-label={`Remove hole row ${r.item.id}`} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'center-mark-group', id: r.item.id }); }}><Icon name="close" small /></Button>
+          <Button variant={r.item.connectingLines ? 'default' : 'outline'} size="xs" aria-label={t('drawAnnot.holeRow.lineAria', { id: r.item.id })} aria-pressed={r.item.connectingLines} disabled={busy}
+            onClick={e => { e.stopPropagation(); onToggleCenterMarkGroupLines(r.item.id); }}>{t('drawAnnot.holeRow.lineBtn')}</Button>
+          <Button variant="ghost" size="xs" aria-label={t('drawAnnot.holeRow.removeAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'center-mark-group', id: r.item.id }); }}><Icon name="close" small /></Button>
         </div>)}
       </div>
     </div>}
 
-    {(settings.bisectorCenterlines?.length ?? 0) > 0 && <div role="group" aria-label="Centerlines">
-      <div className="card-title" style={{ marginTop: 8 }}>CENTERLINES <span className="muted">{settings.bisectorCenterlines!.length}</span></div>
+    {(settings.bisectorCenterlines?.length ?? 0) > 0 && <div role="group" aria-label={t('drawAnnot.cl.groupAria')}>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.cl.heading')} <span className="muted">{settings.bisectorCenterlines!.length}</span></div>
       <div className="dw-dims">
         {(sheet?.bisectorCenterlines ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'bisector-centerline' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-label={`Select centerline ${r.item.id}`} aria-pressed={selected?.kind === 'bisector-centerline' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.cl.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'bisector-centerline' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'bisector-centerline', id: r.item.id })}>
-            <b>{r.ok ? `L${Math.round(r.geometry.length * 100) / 100}` : 'lost'}</b><span>{r.item.id} · {r.item.view}</span>
+            <b>{r.ok ? `L${Math.round(r.geometry.length * 100) / 100}` : lostLabel}</b><span>{r.item.id} · {r.item.view}</span>
           </button>
-          <Button variant="ghost" size="xs" aria-label={`Remove centerline ${r.item.id}`} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'bisector-centerline', id: r.item.id }); }}><Icon name="close" small /></Button>
+          <Button variant="ghost" size="xs" aria-label={t('drawAnnot.cl.removeAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'bisector-centerline', id: r.item.id }); }}><Icon name="close" small /></Button>
         </div>)}
       </div>
     </div>}
 
-    {(settings.virtualSharps?.length ?? 0) > 0 && <div role="group" aria-label="Virtual sharps">
-      <div className="card-title" style={{ marginTop: 8 }}>VIRTUAL SHARPS <span className="muted">{settings.virtualSharps!.length}</span></div>
+    {(settings.virtualSharps?.length ?? 0) > 0 && <div role="group" aria-label={t('drawAnnot.vsharp.groupAria')}>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.vsharp.heading')} <span className="muted">{settings.virtualSharps!.length}</span></div>
       <div className="dw-dims">
         {(sheet?.virtualSharps ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'virtual-sharp' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-label={`Select virtual sharp ${r.item.id}`} aria-pressed={selected?.kind === 'virtual-sharp' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.vsharp.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'virtual-sharp' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'virtual-sharp', id: r.item.id })}>
-            <b>{r.ok ? `(${Math.round(r.geometry.point[0] * 100) / 100}, ${Math.round(r.geometry.point[1] * 100) / 100})` : 'lost'}</b><span>{r.item.id} · {r.item.view}</span>
+            <b>{r.ok ? `(${Math.round(r.geometry.point[0] * 100) / 100}, ${Math.round(r.geometry.point[1] * 100) / 100})` : lostLabel}</b><span>{r.item.id} · {r.item.view}</span>
           </button>
-          <Button variant="ghost" size="xs" aria-label={`Remove virtual sharp ${r.item.id}`} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'virtual-sharp', id: r.item.id }); }}><Icon name="close" small /></Button>
+          <Button variant="ghost" size="xs" aria-label={t('drawAnnot.vsharp.removeAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'virtual-sharp', id: r.item.id }); }}><Icon name="close" small /></Button>
         </div>)}
       </div>
     </div>}
 
-    {((settings.centerOfMass?.length ?? 0) > 0 || (tool === 'center-of-mass' && comBodyList.length > 1)) && <div role="group" aria-label="Center of mass">
-      <div className="card-title" style={{ marginTop: 8 }}>CENTER OF MASS <span className="muted">{settings.centerOfMass?.length ?? 0}</span></div>
-      {comBodyList.length > 1 && <label className="field"><span>Body</span><NativeSelect aria-label="Center of mass body" value={activeComBodyKey} onChange={e => setComBodyChoice(e.target.value)}>
-        <option value="">Choose body…</option>
+    {((settings.centerOfMass?.length ?? 0) > 0 || (tool === 'center-of-mass' && comBodyList.length > 1)) && <div role="group" aria-label={t('drawAnnot.com.groupAria')}>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.com.heading')} <span className="muted">{settings.centerOfMass?.length ?? 0}</span></div>
+      {comBodyList.length > 1 && <label className="field"><span>{t('drawAnnot.com.bodyLabel')}</span><NativeSelect aria-label={t('drawAnnot.com.bodyAria')} value={activeComBodyKey} onChange={e => setComBodyChoice(e.target.value)}>
+        <option value="">{t('drawAnnot.com.chooseBody')}</option>
         {comBodyList.map(b => <option key={b.key} value={b.key}>{b.name ? `${b.name} (${b.key})` : b.key}</option>)}
       </NativeSelect></label>}
       <div className="dw-dims">
         {(sheet?.centerOfMass ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'center-of-mass' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.item.bodyKey} · ${r.geometry.massMethod}` : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-label={`Select center of mass ${r.item.id}`} aria-pressed={selected?.kind === 'center-of-mass' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.com.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'center-of-mass' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'center-of-mass', id: r.item.id })}>
-            <b>{r.ok ? `(${Math.round(r.geometry.point[0] * 100) / 100}, ${Math.round(r.geometry.point[1] * 100) / 100})` : 'lost'}</b><span>{r.item.id} · {r.item.view}{r.item.hidden ? ' · hidden' : ''}</span>
+            <b>{r.ok ? `(${Math.round(r.geometry.point[0] * 100) / 100}, ${Math.round(r.geometry.point[1] * 100) / 100})` : lostLabel}</b><span>{r.item.id} · {r.item.view}{r.item.hidden ? hiddenSuffix : ''}</span>
           </button>
-          <Button variant="ghost" size="xs" aria-label={`${r.item.hidden ? 'Show' : 'Hide'} center of mass ${r.item.id}`} onClick={e => { e.stopPropagation(); onToggleCenterOfMassHidden(r.item.id); }}>{r.item.hidden ? 'Show' : 'Hide'}</Button>
-          <Button variant="ghost" size="xs" aria-label={`Remove center of mass ${r.item.id}`} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'center-of-mass', id: r.item.id }); }}><Icon name="close" small /></Button>
+          <Button variant="ghost" size="xs" aria-label={r.item.hidden ? t('drawAnnot.com.showAria', { id: r.item.id }) : t('drawAnnot.com.hideAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onToggleCenterOfMassHidden(r.item.id); }}>{r.item.hidden ? t('drawAnnot.show') : t('drawAnnot.hide')}</Button>
+          <Button variant="ghost" size="xs" aria-label={t('drawAnnot.com.removeAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'center-of-mass', id: r.item.id }); }}><Icon name="close" small /></Button>
         </div>)}
       </div>
     </div>}
 
-    {(settings.ordinateGroups?.length ?? 0) > 0 && <div role="group" aria-label="Ordinate groups">
-      <div className="card-title" style={{ marginTop: 8 }}>ORDINATE GROUPS <span className="muted">{settings.ordinateGroups!.length}</span></div>
+    {(settings.ordinateGroups?.length ?? 0) > 0 && <div role="group" aria-label={t('drawAnnot.ord.groupAria')}>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.ord.heading')} <span className="muted">{settings.ordinateGroups!.length}</span></div>
       <div className="dw-dims">
         {(sheet?.ordinateGroups ?? []).map(r => <div key={r.group.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <div className={'dw-dim' + (selected?.kind === 'ordinate-group' && selected.id === r.group.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.group.axis} · baseline ${r.group.lineCoord}` : r.reason}>
-            <button type="button" className="dw-annotation-select" aria-label={`Select ordinate group ${r.group.id}`} aria-pressed={selected?.kind === 'ordinate-group' && selected.id === r.group.id}
+          <div className={'dw-dim' + (selected?.kind === 'ordinate-group' && selected.id === r.group.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? t('drawAnnot.ord.title', { axis: r.group.axis, coord: r.group.lineCoord }) : r.reason}>
+            <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.ord.selectAria', { id: r.group.id })} aria-pressed={selected?.kind === 'ordinate-group' && selected.id === r.group.id}
               onClick={() => onSelectAnnotation({ kind: 'ordinate-group', id: r.group.id })}>
-              <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : 'lost'}</b><span>{r.group.view} · {r.group.members.length}</span>
+              <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : lostLabel}</b><span>{r.group.view} · {r.group.members.length}</span>
             </button>
-            <Button variant="ghost" size="xs" aria-label={`Add members to ${r.group.id}`} onClick={e => { e.stopPropagation(); onStartOrdinateMembers(r.group.view, r.group.id); }}>+</Button>
-            {onToggleOrdinateAutoSpace && <Button variant="ghost" size="xs" aria-label={`Toggle auto-space for ${r.group.id}`} aria-pressed={r.group.autoSpace !== false} onClick={e => { e.stopPropagation(); onToggleOrdinateAutoSpace(r.group.id); }}>{r.group.autoSpace !== false ? 'Auto' : 'Manual'}</Button>}
-            <Button variant="ghost" size="xs" aria-label={`Move baseline ${r.group.id}`} onClick={e => { e.stopPropagation(); onMoveOrdinateBaseline(r.group.id, 6); }}>Move</Button>
-            <Button variant="ghost" size="xs" aria-label={`Remove ordinate group ${r.group.id}`} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'ordinate-group', id: r.group.id }); }}><Icon name="close" small /></Button>
+            <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ord.addAria', { id: r.group.id })} onClick={e => { e.stopPropagation(); onStartOrdinateMembers(r.group.view, r.group.id); }}>+</Button>
+            {onToggleOrdinateAutoSpace && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ord.autoSpaceAria', { id: r.group.id })} aria-pressed={r.group.autoSpace !== false} onClick={e => { e.stopPropagation(); onToggleOrdinateAutoSpace(r.group.id); }}>{r.group.autoSpace !== false ? t('drawAnnot.ord.auto') : t('drawAnnot.ord.manual')}</Button>}
+            <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ord.moveAria', { id: r.group.id })} onClick={e => { e.stopPropagation(); onMoveOrdinateBaseline(r.group.id, 6); }}>{t('drawAnnot.move')}</Button>
+            <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ord.removeAria', { id: r.group.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'ordinate-group', id: r.group.id }); }}><Icon name="close" small /></Button>
           </div>
           {r.ok && r.members.map(m => <div key={m.member.id} className={'dw-dim' + (m.ok ? '' : ' lost')} style={{ paddingLeft: 14 }} title={m.ok ? undefined : m.reason}>
-            <b>{m.ok ? m.text : 'lost'}</b><span>{m.member.id}{m.ok && m.jog !== 0 ? ` · jog ${m.jog}` : ''}</span>
+            <b>{m.ok ? m.text : lostLabel}</b><span>{m.member.id}{m.ok && m.jog !== 0 ? ` · ${t('drawAnnot.ord.jogValue', { jog: m.jog })}` : ''}</span>
             <span className="muted" />
-            {m.ok && <Button variant="ghost" size="xs" aria-label={`Toggle jog for ${m.member.id}`} onClick={e => { e.stopPropagation(); onToggleOrdinateMemberJog(r.group.id, m.member.id); }}>{m.jog !== 0 ? 'Unjog' : 'Jog'}</Button>}
-            <Button variant="ghost" size="xs" aria-label={`Remove ordinate member ${m.member.id}`} onClick={e => { e.stopPropagation(); onRemoveOrdinateMember(r.group.id, m.member.id); }}><Icon name="close" small /></Button>
+            {m.ok && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ord.jogAria', { id: m.member.id })} onClick={e => { e.stopPropagation(); onToggleOrdinateMemberJog(r.group.id, m.member.id); }}>{m.jog !== 0 ? t('drawAnnot.ord.unjog') : t('drawAnnot.ord.jog')}</Button>}
+            <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ord.removeMemberAria', { id: m.member.id })} onClick={e => { e.stopPropagation(); onRemoveOrdinateMember(r.group.id, m.member.id); }}><Icon name="close" small /></Button>
           </div>)}
         </div>)}
       </div>
     </div>}
 
-    {(settings.baselineGroups?.length ?? 0) > 0 && <div role="group" aria-label="Baseline groups">
-      <div className="card-title" style={{ marginTop: 8 }}>BASELINE GROUPS <span className="muted">{settings.baselineGroups!.length}</span></div>
+    {(settings.baselineGroups?.length ?? 0) > 0 && <div role="group" aria-label={t('drawAnnot.base.groupAria')}>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.base.heading')} <span className="muted">{settings.baselineGroups!.length}</span></div>
       <div className="dw-dims">
         {(sheet?.baselineGroups ?? []).map(r => <div key={r.group.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <div className={'dw-dim' + (selected?.kind === 'baseline-group' && selected.id === r.group.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.group.axis} · baseline ${r.group.lineCoord}` : r.reason}>
-            <button type="button" className="dw-annotation-select" aria-label={`Select baseline group ${r.group.id}`} aria-pressed={selected?.kind === 'baseline-group' && selected.id === r.group.id}
+          <div className={'dw-dim' + (selected?.kind === 'baseline-group' && selected.id === r.group.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? t('drawAnnot.ord.title', { axis: r.group.axis, coord: r.group.lineCoord }) : r.reason}>
+            <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.base.selectAria', { id: r.group.id })} aria-pressed={selected?.kind === 'baseline-group' && selected.id === r.group.id}
               onClick={() => onSelectAnnotation({ kind: 'baseline-group', id: r.group.id })}>
-              <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : 'lost'}</b><span>{r.group.view} · {r.group.members.length}</span>
+              <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : lostLabel}</b><span>{r.group.view} · {r.group.members.length}</span>
             </button>
-            {onStartBaselineMembers && <Button variant="ghost" size="xs" aria-label={`Add baseline members to ${r.group.id}`} onClick={e => { e.stopPropagation(); onStartBaselineMembers(r.group.view, r.group.id); }}>+</Button>}
-            {onMoveBaselineLine && <Button variant="ghost" size="xs" aria-label={`Move baseline ${r.group.id}`} onClick={e => { e.stopPropagation(); onMoveBaselineLine(r.group.id, 6); }}>Move</Button>}
-            <Button variant="ghost" size="xs" aria-label={`Remove baseline group ${r.group.id}`} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'baseline-group', id: r.group.id }); }}><Icon name="close" small /></Button>
+            {onStartBaselineMembers && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.base.addAria', { id: r.group.id })} onClick={e => { e.stopPropagation(); onStartBaselineMembers(r.group.view, r.group.id); }}>+</Button>}
+            {onMoveBaselineLine && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.base.moveAria', { id: r.group.id })} onClick={e => { e.stopPropagation(); onMoveBaselineLine(r.group.id, 6); }}>{t('drawAnnot.move')}</Button>}
+            <Button variant="ghost" size="xs" aria-label={t('drawAnnot.base.removeAria', { id: r.group.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'baseline-group', id: r.group.id }); }}><Icon name="close" small /></Button>
           </div>
           {r.ok && r.members.map(m => <div key={m.member.id} className={'dw-dim' + (m.ok ? '' : ' lost')} style={{ paddingLeft: 14 }} title={m.ok ? undefined : m.reason}>
-            <b>{m.ok ? m.text : 'lost'}</b><span>{m.member.id}{m.ok ? ` · tier ${m.tier + 1}` : ''}</span>
+            <b>{m.ok ? m.text : lostLabel}</b><span>{m.member.id}{m.ok ? ` · ${t('drawAnnot.base.tier', { tier: m.tier + 1 })}` : ''}</span>
             <span className="muted" />
-            {onRemoveBaselineMember && <Button variant="ghost" size="xs" aria-label={`Remove baseline member ${m.member.id}`} onClick={e => { e.stopPropagation(); onRemoveBaselineMember(r.group.id, m.member.id); }}><Icon name="close" small /></Button>}
+            {onRemoveBaselineMember && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.base.removeMemberAria', { id: m.member.id })} onClick={e => { e.stopPropagation(); onRemoveBaselineMember(r.group.id, m.member.id); }}><Icon name="close" small /></Button>}
           </div>)}
         </div>)}
       </div>
     </div>}
 
-    {(settings.holeTables?.length ?? 0) > 0 && <div role="group" aria-label="Hole tables">
-      <div className="card-title" style={{ marginTop: 8 }}>HOLE TABLES <span className="muted">{settings.holeTables!.length}</span></div>
+    {(settings.holeTables?.length ?? 0) > 0 && <div role="group" aria-label={t('drawAnnot.ht.groupAria')}>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.ht.heading')} <span className="muted">{settings.holeTables!.length}</span></div>
       <div className="dw-dims">
         {(() => {
           const reservedDatumTags = datumTargetTagSet(settings.datumTargets);
           const allHoleTags = (sheet?.holeTables ?? []).flatMap(r => r.ok ? r.members.map(m => m.member.tag) : []);
           const collides = allHoleTags.some(tag => reservedDatumTags.has(tag.trim().toUpperCase()));
-          return collides ? <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }} data-hole-tag-collision="true">Hole table tag overlaps a datum target (e.g. A1). Rename the hole tag (e.g. H1) to keep namespaces distinct.</div> : null;
+          return collides ? <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }} data-hole-tag-collision="true">{t('drawAnnot.ht.collisionWarn')}</div> : null;
         })()}
         {(sheet?.holeTables ?? []).map(r => <div key={r.table.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <div className={'dw-dim' + (selected?.kind === 'hole-table' && selected.id === r.table.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.table.view} · ${r.table.members.length} selected holes` : r.reason}>
-            <button type="button" className="dw-annotation-select" aria-label={`Select hole table ${r.table.id}`} aria-pressed={selected?.kind === 'hole-table' && selected.id === r.table.id}
+          <div className={'dw-dim' + (selected?.kind === 'hole-table' && selected.id === r.table.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? t('drawAnnot.ht.title', { view: r.table.view, count: r.table.members.length }) : r.reason}>
+            <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.ht.selectAria', { id: r.table.id })} aria-pressed={selected?.kind === 'hole-table' && selected.id === r.table.id}
               onClick={() => onSelectAnnotation({ kind: 'hole-table', id: r.table.id })}>
-              <b>{r.ok ? `${r.table.id} (${r.table.members.length} holes)` : 'lost'}</b><span>{r.table.view}</span>
+              <b>{r.ok ? t('drawAnnot.ht.summary', { id: r.table.id, count: r.table.members.length }) : lostLabel}</b><span>{r.table.view}</span>
             </button>
-            <Button variant="ghost" size="xs" aria-label={`Move hole table ${r.table.id}`} onClick={e => { e.stopPropagation(); onNudgeHoleTable(r.table.id, 8, -4); }}>Move</Button>
-            <Button variant="ghost" size="xs" aria-label={`Remove hole table ${r.table.id}`} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'hole-table', id: r.table.id }); }}><Icon name="close" small /></Button>
+            <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ht.moveAria', { id: r.table.id })} onClick={e => { e.stopPropagation(); onNudgeHoleTable(r.table.id, 8, -4); }}>{t('drawAnnot.move')}</Button>
+            <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ht.removeAria', { id: r.table.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'hole-table', id: r.table.id }); }}><Icon name="close" small /></Button>
           </div>
           {r.ok && r.members.map((m, idx) => <div key={m.member.id} className={'dw-dim' + (m.ok ? '' : ' lost')} style={{ paddingLeft: 12 }} title={m.ok ? `${m.member.owner} · X=${m.xText}, Y=${m.yText}, ${m.sizeText}` : m.reason}>
             <input
-              aria-label={`Tag for ${m.member.id}`}
+              aria-label={t('drawAnnot.ht.tagAria', { id: m.member.id })}
               defaultValue={m.member.tag}
               key={`${m.member.id}:${m.member.tag}`}
               style={{ width: 42, fontSize: 11, padding: '1px 3px' }}
               onBlur={e => { if (e.currentTarget.value.trim() !== m.member.tag) onRenameHoleTableTag(r.table.id, m.member.id, e.currentTarget.value); }}
               onKeyDown={e => { if (e.key === 'Enter') { e.currentTarget.blur(); } }}
             />
-            <span>{m.ok ? `(${m.xText}, ${m.yText}) ${m.sizeText}` : 'UNRESOLVED'}</span>
-            <Button variant="ghost" size="xs" disabled={idx === 0} aria-label={`Move row ${m.member.id} up`} onClick={e => { e.stopPropagation(); onMoveHoleTableRow(r.table.id, m.member.id, -1); }}>↑</Button>
-            <Button variant="ghost" size="xs" disabled={idx === r.members.length - 1} aria-label={`Move row ${m.member.id} down`} onClick={e => { e.stopPropagation(); onMoveHoleTableRow(r.table.id, m.member.id, 1); }}>↓</Button>
+            <span>{m.ok ? `(${m.xText}, ${m.yText}) ${m.sizeText}` : t('drawAnnot.unresolved')}</span>
+            <Button variant="ghost" size="xs" disabled={idx === 0} aria-label={t('drawAnnot.ht.moveUpAria', { id: m.member.id })} onClick={e => { e.stopPropagation(); onMoveHoleTableRow(r.table.id, m.member.id, -1); }}>↑</Button>
+            <Button variant="ghost" size="xs" disabled={idx === r.members.length - 1} aria-label={t('drawAnnot.ht.moveDownAria', { id: m.member.id })} onClick={e => { e.stopPropagation(); onMoveHoleTableRow(r.table.id, m.member.id, 1); }}>↓</Button>
           </div>)}
         </div>)}
       </div>
     </div>}
 
-    {((settings.revisionMarkers?.length ?? 0) > 0 || tool === 'revision-marker') && <div role="group" aria-label="Revision markers">
-      <div className="card-title" style={{ marginTop: 8 }}>REVISION MARKERS <span className="muted">{settings.revisionMarkers?.length ?? 0}</span></div>
+    {((settings.revisionMarkers?.length ?? 0) > 0 || tool === 'revision-marker') && <div role="group" aria-label={t('drawAnnot.rev.groupAria')}>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.rev.heading')} <span className="muted">{settings.revisionMarkers?.length ?? 0}</span></div>
       {tool === 'revision-marker' && (recordedRevisions.length > 0
-        ? <label className="field"><span>Revision</span><NativeSelect aria-label="Revision marker revision" value={activeMarkerRevision} onChange={e => setRevMarkerChoice(e.target.value)}>
+        ? <label className="field"><span>{t('drawAnnot.rev.label')}</span><NativeSelect aria-label={t('drawAnnot.rev.selectFieldAria')} value={activeMarkerRevision} onChange={e => setRevMarkerChoice(e.target.value)}>
           {recordedRevisions.map(r => <option key={r.revision} value={r.revision}>{r.revision} — {r.description}</option>)}
         </NativeSelect></label>
-        : <div className="empty">Record a revision in Revision history before placing markers.</div>)}
+        : <div className="empty">{t('drawAnnot.rev.emptyNotice')}</div>)}
       <div className="dw-dims">
-        {(sheet?.revisionMarkers ?? []).map(r => <div key={r.marker.id} className={'dw-dim' + (selected?.kind === 'revision-marker' && selected.id === r.marker.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `Sheet ${r.sheetNumber} · Zone ${r.zone}` : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-label={`Select revision marker ${r.marker.id}`} aria-pressed={selected?.kind === 'revision-marker' && selected.id === r.marker.id}
+        {(sheet?.revisionMarkers ?? []).map(r => <div key={r.marker.id} className={'dw-dim' + (selected?.kind === 'revision-marker' && selected.id === r.marker.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? t('drawAnnot.rev.title', { sheet: r.sheetNumber, zone: r.zone }) : r.reason}>
+          <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.rev.selectAria', { id: r.marker.id })} aria-pressed={selected?.kind === 'revision-marker' && selected.id === r.marker.id}
             onClick={() => onSelectAnnotation({ kind: 'revision-marker', id: r.marker.id })}>
-            <b>{r.ok ? `${r.marker.revision} · ${r.zone}` : `${r.marker.revision} · lost`}</b><span>{r.marker.id}{r.marker.hidden ? ' · hidden' : ''}</span>
+            <b>{r.ok ? `${r.marker.revision} · ${r.zone}` : `${r.marker.revision} · ${lostLabel}`}</b><span>{r.marker.id}{r.marker.hidden ? hiddenSuffix : ''}</span>
           </button>
-          {r.ok && <Button variant="ghost" size="xs" aria-label={`Move revision marker ${r.marker.id}`} onClick={e => { e.stopPropagation(); onNudgeRevisionMarker(r.marker.id, 55, 0); }}>Move</Button>}
-          <Button variant="ghost" size="xs" aria-label={`${r.marker.hidden ? 'Show' : 'Hide'} revision marker ${r.marker.id}`} onClick={e => { e.stopPropagation(); onToggleRevisionMarkerHidden(r.marker.id); }}>{r.marker.hidden ? 'Show' : 'Hide'}</Button>
-          <Button variant="ghost" size="xs" aria-label={`Remove revision marker ${r.marker.id}`} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'revision-marker', id: r.marker.id }); }}><Icon name="close" small /></Button>
+          {r.ok && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.rev.moveAria', { id: r.marker.id })} onClick={e => { e.stopPropagation(); onNudgeRevisionMarker(r.marker.id, 55, 0); }}>{t('drawAnnot.move')}</Button>}
+          <Button variant="ghost" size="xs" aria-label={r.marker.hidden ? t('drawAnnot.rev.showAria', { id: r.marker.id }) : t('drawAnnot.rev.hideAria', { id: r.marker.id })} onClick={e => { e.stopPropagation(); onToggleRevisionMarkerHidden(r.marker.id); }}>{r.marker.hidden ? t('drawAnnot.show') : t('drawAnnot.hide')}</Button>
+          <Button variant="ghost" size="xs" aria-label={t('drawAnnot.rev.removeAria', { id: r.marker.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'revision-marker', id: r.marker.id }); }}><Icon name="close" small /></Button>
         </div>)}
       </div>
     </div>}
 
-    {((wholeSettings.inspectionItems?.length ?? 0) > 0 || (selDim && (selDim.kind === 'linear' || selDim.kind === 'diameter'))) && <div role="group" aria-label="Inspection items">
-      <div className="card-title" style={{ marginTop: 8 }}>INSPECTION ITEMS <span className="muted">{wholeSettings.inspectionItems?.length ?? 0}</span></div>
-      <label className={FIELD}><span>Inspection table</span><input className={TICK} type="checkbox" aria-label="Inspection table" checked={!!wholeSettings.tables?.some(t => t.from === 'inspection')}
+    {((wholeSettings.inspectionItems?.length ?? 0) > 0 || (selDim && (selDim.kind === 'linear' || selDim.kind === 'diameter'))) && <div role="group" aria-label={t('drawAnnot.insp.groupAria')}>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.insp.heading')} <span className="muted">{wholeSettings.inspectionItems?.length ?? 0}</span></div>
+      <label className={FIELD}><span>{t('drawAnnot.insp.tableLabel')}</span><input className={TICK} type="checkbox" aria-label={t('drawAnnot.insp.tableAria')} checked={!!wholeSettings.tables?.some(t => t.from === 'inspection')}
         onChange={e => onCommitWhole(withTable(wholeSettings, 'inspection', e.target.checked))} /></label>
       <div className="dw-actions">
-        <Button variant="ghost" size="xs" aria-label="Add inspection item"
+        <Button variant="ghost" size="xs" aria-label={t('drawAnnot.insp.addAria')}
           disabled={!selDim || !inspectionItemEligible(selDim).ok || !!(wholeSettings.inspectionItems?.some(i => i.dim === selDim.id)) || busy}
-          onClick={() => { if (selDim) onAddInspectionItemForDim(selDim); }}>Add inspection item</Button>
-        <Button variant="ghost" size="xs" aria-label="Record inspection baseline"
+          onClick={() => { if (selDim) onAddInspectionItemForDim(selDim); }}>{t('drawAnnot.insp.addBtn')}</Button>
+        <Button variant="ghost" size="xs" aria-label={t('drawAnnot.insp.recordAria')}
           disabled={!wholeSettings.revision || !allInspectionResolved.length || !!(wholeSettings.inspectionBaselines?.some(b => b.revision === wholeSettings.revision)) || busy}
-          onClick={onRecordInspectionBaseline}>Record baseline ({wholeSettings.revision || '—'})</Button>
+          onClick={onRecordInspectionBaseline}>{t('drawAnnot.insp.recordBtn', { rev: wholeSettings.revision || '—' })}</Button>
       </div>
       <div className="dw-dims">
-        {allInspectionResolved.map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'inspection-item' && selected.id === r.item.id ? ' sel' : '') + (r.status !== 'ok' ? ' lost' : '')} title={r.reason ?? `${r.item.id} → ${r.item.dim}${r.reusedFromRevision ? ` · reused from rev ${r.reusedFromRevision}` : ''}`}>
+        {allInspectionResolved.map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'inspection-item' && selected.id === r.item.id ? ' sel' : '') + (r.status !== 'ok' ? ' lost' : '')} title={r.reason ?? `${r.item.id} → ${r.item.dim}${r.reusedFromRevision ? ` · ${t('drawAnnot.insp.reusedFrom', { rev: r.reusedFromRevision })}` : ''}`}>
           <input
-            aria-label={`Inspection number ${r.item.id}`}
+            aria-label={t('drawAnnot.insp.numAria', { id: r.item.id })}
             type="number"
             min={1}
             max={9999}
@@ -274,48 +278,48 @@ export function AnnotationLists({
             onBlur={e => { if (Number(e.currentTarget.value.trim()) !== r.item.number) onRenumberInspectionItem(r.item.id, e.currentTarget.value); }}
             onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
           />
-          <button type="button" className="dw-annotation-select" aria-label={`Select inspection item ${r.item.id}`} aria-pressed={selected?.kind === 'inspection-item' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.insp.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'inspection-item' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'inspection-item', id: r.item.id }, r.sheetNumber && r.sheetNumber - 1 !== current ? r.sheetNumber - 1 : undefined)}>
             <b>{r.status === 'ok' ? (r.displayText ?? r.item.dim) : r.status.toUpperCase()}</b>
-            <span>{r.item.id}{r.sheetNumber ? ` · S${r.sheetNumber}` : ''}{r.reusedFromRevision ? ` · reused(${r.reusedFromRevision})` : ''}</span>
+            <span>{r.item.id}{r.sheetNumber ? ` · S${r.sheetNumber}` : ''}{r.reusedFromRevision ? ` · ${t('drawAnnot.insp.reusedTag', { rev: r.reusedFromRevision })}` : ''}</span>
           </button>
-          <Button variant="ghost" size="xs" aria-label={`Remove inspection item ${r.item.id}`} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'inspection-item', id: r.item.id }); }}><Icon name="close" small /></Button>
+          <Button variant="ghost" size="xs" aria-label={t('drawAnnot.insp.removeAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'inspection-item', id: r.item.id }); }}><Icon name="close" small /></Button>
         </div>)}
       </div>
       {(wholeSettings.inspectionBaselines?.length ?? 0) > 0 && (() => {
         const latest = wholeSettings.inspectionBaselines![wholeSettings.inspectionBaselines!.length - 1];
         const diff = diffInspectionBaseline(latest, allInspectionResolved);
-        return <div className="empty" role="status" aria-label="Inspection baseline diff">
-          Baseline Rev {latest.revision}: {diff.map(d => `#${d.number} ${d.kind}`).join(' · ')}
+        return <div className="empty" role="status" aria-label={t('drawAnnot.insp.diffAria')}>
+          {t('drawAnnot.insp.baselineRev', { rev: latest.revision, items: diff.map(d => `#${d.number} ${d.kind}`).join(' · ') })}
         </div>;
       })()}
     </div>}
 
-    {((settings.edgeConditions?.length ?? 0) > 0 || tool === 'edge-condition') && <div role="group" aria-label="Edge conditions">
-      <div className="card-title" style={{ marginTop: 8 }}>EDGE CONDITIONS <span className="muted">{settings.edgeConditions?.length ?? 0}</span></div>
+    {((settings.edgeConditions?.length ?? 0) > 0 || tool === 'edge-condition') && <div role="group" aria-label={t('drawAnnot.ec.groupAria')}>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('drawAnnot.ec.heading')} <span className="muted">{settings.edgeConditions?.length ?? 0}</span></div>
       {tool === 'edge-condition' && <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 4 }}>
-        <label className={FIELD}><span>Sign</span><NativeSelect aria-label="Edge condition sign" value={ecDraft.sign} onChange={e => setEcDraft(d => ({ ...d, sign: e.target.value as EdgeConditionSign }))}>
-          {EDGE_CONDITION_SIGNS.map(s => <option key={s} value={s}>{s === '-' ? '− (removal)' : s === '+' ? '+ (burr/excess)' : s === '±' ? '± (either)' : '? (unspecified)'}</option>)}
+        <label className={FIELD}><span>{t('drawAnnot.ec.signLabel')}</span><NativeSelect aria-label={t('drawAnnot.ec.signAria')} value={ecDraft.sign} onChange={e => setEcDraft(d => ({ ...d, sign: e.target.value as EdgeConditionSign }))}>
+          {EDGE_CONDITION_SIGNS.map(s => <option key={s} value={s}>{s === '-' ? t('drawAnnot.ec.signRemoval') : s === '+' ? t('drawAnnot.ec.signBurr') : s === '±' ? t('drawAnnot.ec.signEither') : t('drawAnnot.ec.signUnspecified')}</option>)}
         </NativeSelect></label>
-        <label className={FIELD}><span>Direction</span><NativeSelect aria-label="Edge condition direction" value={ecDraft.direction} onChange={e => setEcDraft(d => ({ ...d, direction: e.target.value as EdgeConditionDirection }))}>
+        <label className={FIELD}><span>{t('drawAnnot.ec.dirLabel')}</span><NativeSelect aria-label={t('drawAnnot.ec.dirAria')} value={ecDraft.direction} onChange={e => setEcDraft(d => ({ ...d, direction: e.target.value as EdgeConditionDirection }))}>
           {EDGE_CONDITION_DIRECTIONS.map(dir => <option key={dir} value={dir}>{dir}</option>)}
         </NativeSelect></label>
         {ecDraft.sign !== 'unspecified' && <>
-          <label className={FIELD}><span>Upper (mm)</span><input aria-label="Edge condition upper mm" type="number" step="any" min="0" style={{ width: 64 }} value={ecDraft.upper} onChange={e => setEcDraft(d => ({ ...d, upper: e.target.value }))} /></label>
-          <label className={FIELD}><span>Lower (mm)</span><input aria-label="Edge condition lower mm" type="number" step="any" min="0" style={{ width: 64 }} value={ecDraft.lower} onChange={e => setEcDraft(d => ({ ...d, lower: e.target.value }))} /></label>
+          <label className={FIELD}><span>{t('drawAnnot.ec.upperLabel')}</span><input aria-label={t('drawAnnot.ec.upperAria')} type="number" step="any" min="0" style={{ width: 64 }} value={ecDraft.upper} onChange={e => setEcDraft(d => ({ ...d, upper: e.target.value }))} /></label>
+          <label className={FIELD}><span>{t('drawAnnot.ec.lowerLabel')}</span><input aria-label={t('drawAnnot.ec.lowerAria')} type="number" step="any" min="0" style={{ width: 64 }} value={ecDraft.lower} onChange={e => setEcDraft(d => ({ ...d, lower: e.target.value }))} /></label>
         </>}
-        <label className={FIELD}><span>All around</span><input className={TICK} type="checkbox" aria-label="Edge condition all around" checked={ecDraft.allAround} onChange={e => setEcDraft(d => ({ ...d, allAround: e.target.checked }))} /></label>
-        <div className="empty">Declared edge requirement only; does not alter part geometry or certify burr/chamfer inspection.</div>
+        <label className={FIELD}><span>{t('drawAnnot.ec.allAroundLabel')}</span><input className={TICK} type="checkbox" aria-label={t('drawAnnot.ec.allAroundAria')} checked={ecDraft.allAround} onChange={e => setEcDraft(d => ({ ...d, allAround: e.target.checked }))} /></label>
+        <div className="empty">{t('drawAnnot.ec.disclaimer')}</div>
       </div>}
       <div className="dw-dims">
         {(sheet?.edgeConditions ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'edge-condition' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.item.view} · ${r.summaryText}` : r.reason}>
-          <button type="button" className="dw-annotation-select" aria-label={`Select edge condition ${r.item.id}`} aria-pressed={selected?.kind === 'edge-condition' && selected.id === r.item.id}
+          <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.ec.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'edge-condition' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'edge-condition', id: r.item.id })}>
-            <b>{r.ok ? r.summaryText : 'lost'}</b><span>{r.item.id} · {r.item.view}</span>
+            <b>{r.ok ? r.summaryText : lostLabel}</b><span>{r.item.id} · {r.item.view}</span>
           </button>
-          {r.ok && <Button variant="ghost" size="xs" aria-label={`Move edge condition ${r.item.id}`} onClick={e => { e.stopPropagation(); onUpdateEdgeCondition(r.item.id, { place: [Math.round((r.item.place[0] + 6) * 100) / 100, Math.round((r.item.place[1] + 4) * 100) / 100] }); }}>Move</Button>}
-          {r.ok && <Button variant="ghost" size="xs" aria-label={`Flip sign ${r.item.id}`} onClick={e => { e.stopPropagation(); onUpdateEdgeCondition(r.item.id, { sign: r.item.sign === '-' ? '+' : '-' }); }}>{r.item.sign === '-' ? '+' : '−'}</Button>}
-          <Button variant="ghost" size="xs" aria-label={`Remove edge condition ${r.item.id}`} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'edge-condition', id: r.item.id }); }}><Icon name="close" small /></Button>
+          {r.ok && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ec.moveAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onUpdateEdgeCondition(r.item.id, { place: [Math.round((r.item.place[0] + 6) * 100) / 100, Math.round((r.item.place[1] + 4) * 100) / 100] }); }}>{t('drawAnnot.move')}</Button>}
+          {r.ok && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ec.flipAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onUpdateEdgeCondition(r.item.id, { sign: r.item.sign === '-' ? '+' : '-' }); }}>{r.item.sign === '-' ? '+' : '−'}</Button>}
+          <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ec.removeAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'edge-condition', id: r.item.id }); }}><Icon name="close" small /></Button>
         </div>)}
       </div>
     </div>}

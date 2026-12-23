@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioLocale, useStudioT } from '../../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../../i18n/studioI18n';
 import { translateDrawing, translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
@@ -72,13 +73,13 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
   return <>
         <div className="card-title" style={{ marginTop: 8 }}>{translateDrawing(locale, 'export.heading')}</div>
         <div className="dw-actions" data-drawing-quick-exports>
-          <Button variant="default" disabled={!sheet} onClick={() => { exportSvg(); notifyExport(`SVG · ${settings.sheet}`); }} aria-label="Export SVG"><Icon name="download" small /> SVG</Button>
-          <Button variant="secondary" disabled={!canExportPdf} onClick={() => { exportPdf(); notifyExport(sheets > 1 ? `PDF (${sheets} sheets)` : `PDF · ${settings.sheet}`); }} aria-label="Export PDF" title={sheets > 1 ? `All ${sheets} sheets, 1 page each` : 'Export sheet as PDF'}><Icon name="download" small /> PDF</Button>
-          <Button variant="secondary" disabled={!sheet} onClick={() => { exportDxf(); notifyExport(`DXF (${dxfVersion === 'AC1015' ? '2000' : 'R12'})`); }} aria-label="Export DXF" title="Sheet as DXF (1:1 mm, layered)"><Icon name="download" small /> DXF</Button>
+          <Button variant="default" disabled={!sheet} onClick={() => { exportSvg(); notifyExport(`SVG · ${settings.sheet}`); }} aria-label={t('drawExport.exportSvgAria')}><Icon name="download" small /> SVG</Button>
+          <Button variant="secondary" disabled={!canExportPdf} onClick={() => { exportPdf(); notifyExport(sheets > 1 ? t('drawExport.pdfMultiNotice', { sheets }) : `PDF · ${settings.sheet}`); }} aria-label={t('drawExport.exportPdfAria')} title={sheets > 1 ? t('drawExport.exportPdfMultiTip', { sheets }) : t('drawExport.exportPdfSingleTip')}><Icon name="download" small /> PDF</Button>
+          <Button variant="secondary" disabled={!sheet} onClick={() => { exportDxf(); notifyExport(`DXF (${dxfVersion === 'AC1015' ? '2000' : 'R12'})`); }} aria-label={t('drawExport.exportDxfAria')} title={t('drawExport.exportDxfTip')}><Icon name="download" small /> DXF</Button>
           <Button
             variant="ghost"
             disabled={!canExportDimensionCsv}
-            onClick={() => { exportDimensionCsv(); notifyExport('Dimension CSV'); }}
+            onClick={() => { exportDimensionCsv(); notifyExport(translateDrawing(locale, 'export.dimensionCsv')); }}
             aria-label={translateDrawing(locale, 'export.dimensionCsv')}
             title={canExportDimensionCsv ? t('drawing.export.dimensionCsvTip') : t('drawing.export.dimensionCsvDisabledTip')}
           >
@@ -87,20 +88,20 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
           <Button
             variant="ghost"
             disabled={!canExportInspectionCsv}
-            onClick={() => { exportInspectionCsv(); notifyExport('Inspection CSV'); }}
+            onClick={() => { exportInspectionCsv(); notifyExport(translateDrawing(locale, 'export.inspectionCsv')); }}
             aria-label={translateDrawing(locale, 'export.inspectionCsv')}
             title={canExportInspectionCsv ? t('drawing.export.inspectionCsvTip') : t('drawing.export.inspectionCsvDisabledTip')}
           >
             {translateDrawing(locale, 'export.inspectionCsv')}
           </Button>
-          {setPdfTextMode && <NativeSelect className={CONTROL} aria-label="PDF text mode" value={pdfTextMode} onChange={e => setPdfTextMode(e.target.value as PdfTextMode)} title="Selectable PDF fonts or outlined vector strokes">
+          {setPdfTextMode && <NativeSelect className={CONTROL} aria-label={t('drawExport.pdfTextModeAria')} value={pdfTextMode} onChange={e => setPdfTextMode(e.target.value as PdfTextMode)} title={t('drawExport.pdfTextModeTip')}>
             <option value="text">{translateDrawing(locale, 'export.pdfText')}</option><option value="outline">{translateDrawing(locale, 'export.pdfOutline')}</option>
           </NativeSelect>}
-          <NativeSelect className={CONTROL} aria-label="DXF version" value={dxfVersion} onChange={e => setDxfVersion(e.target.value as DxfVersion)} title="DXF 2000 or R12">
+          <NativeSelect className={CONTROL} aria-label={t('drawExport.dxfVersionAria')} value={dxfVersion} onChange={e => setDxfVersion(e.target.value as DxfVersion)} title={t('drawExport.dxfVersionTip')}>
             <option value="AC1015">2000</option><option value="AC1009">R12</option>
           </NativeSelect>
-          {cuts.length > 1 && <NativeSelect className={CONTROL} aria-label="Section for DXF" value={dxfCut?.id} onChange={e => setDxfSection(e.target.value)} title="Section to export">{cuts.map(c => <option key={c.id} value={c.id}>{c.id}–{c.id}</option>)}</NativeSelect>}
-          {dxfCut && <Button variant="ghost" onClick={() => { exportSectionDxf(); notifyExport(`Section ${dxfCut.id}–${dxfCut.id} DXF`); }} aria-label="Export section DXF" title={`Section ${dxfCut.id}–${dxfCut.id} DXF (1:1 mm)`}>{dxfCut.id}–{dxfCut.id} DXF</Button>}
+          {cuts.length > 1 && <NativeSelect className={CONTROL} aria-label={t('drawExport.sectionDxfSelectAria')} value={dxfCut?.id} onChange={e => setDxfSection(e.target.value)} title={t('drawExport.sectionDxfSelectTip')}>{cuts.map(c => <option key={c.id} value={c.id}>{c.id}–{c.id}</option>)}</NativeSelect>}
+          {dxfCut && <Button variant="ghost" onClick={() => { exportSectionDxf(); notifyExport(t('drawExport.sectionNotice', { id: dxfCut.id })); }} aria-label={t('drawExport.exportSectionDxfAria')} title={t('drawExport.exportSectionDxfTip', { id: dxfCut.id })}>{dxfCut.id}–{dxfCut.id} DXF</Button>}
         </div>
         {exportNotice && (
           <div role="status" data-drawing-export-status className="mt-1 rounded-md border border-emerald-500/40 bg-emerald-500/12 px-2 py-1 text-[11px] font-medium text-[var(--ok)]">
@@ -111,7 +112,7 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
           <div
             className="mt-2 flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/50 p-2"
             data-projection-sdk-export
-            aria-label="ISO / ANSI Vector Sheet Export"
+            aria-label={t('drawExport.vectorSheetAria')}
           >
             <div className="flex items-center justify-between gap-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
               <span>{translateDrawing(locale, 'export.vectorSheet')}</span>
@@ -120,7 +121,7 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
               <span>{translateDrawing(locale, 'export.sheet')}</span>
               <NativeSelect
                 className={CONTROL}
-                aria-label="ISO ANSI sheet size"
+                aria-label={t('drawExport.isoAnsiSheetSizeAria')}
                 data-projection-sheet-size
                 value={projectionExport.config.sheetSize}
                 onChange={e => projectionExport.onChange({
@@ -137,7 +138,7 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
               <span>{translateDrawing(locale, 'export.dxfMode')}</span>
               <NativeSelect
                 className="w-auto min-w-[148px] max-w-[70%] shrink-0"
-                aria-label="Layered DXF mode"
+                aria-label={t('drawExport.layeredDxfModeAria')}
                 data-projection-dxf-mode
                 value={projectionExport.config.dxfMode}
                 onChange={e => projectionExport.onChange({
@@ -146,7 +147,7 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
                 })}
               >
                 {PROJECTION_DXF_MODES.map(opt => (
-                  <option key={opt.id} value={opt.id}>{opt.label}</option>
+                  <option key={opt.id} value={opt.id}>{t(`drawExport.dxfMode.${opt.id}` as StudioMessageKey)}</option>
                 ))}
               </NativeSelect>
             </label>
@@ -154,7 +155,7 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
               <span>{translateDrawing(locale, 'export.dxfUnits')}</span>
               <NativeSelect
                 className={CONTROL}
-                aria-label="Layered DXF units"
+                aria-label={t('drawExport.layeredDxfUnitsAria')}
                 data-projection-dxf-units
                 value={projectionExport.config.dxfUnits}
                 onChange={e => projectionExport.onChange({
@@ -176,7 +177,7 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
                   min={DIMENSION_TEXT_HEIGHT_BOUNDS.min}
                   max={DIMENSION_TEXT_HEIGHT_BOUNDS.max}
                   step={0.5}
-                  aria-label="Export dimension text height mm"
+                  aria-label={t('drawExport.dimTextHeightAria')}
                   data-projection-dim-text-height
                   value={projectionExport.config.dimensionTextHeightMm}
                   onChange={e => {
@@ -215,11 +216,11 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
                 size="sm"
                 disabled={!views}
                 data-export-projection-pdf
-                aria-label="Export ISO ANSI Vector PDF"
-                title="Vector PDF 1.4 with ISO/ANSI border & title block"
+                aria-label={t('drawExport.exportVectorPdfAria')}
+                title={t('drawExport.exportVectorPdfTip')}
                 onClick={() => {
                   projectionExport.exportPdf();
-                  notifyExport(`Vector PDF · ${projectionExport.config.sheetSize}`);
+                  notifyExport(t('drawExport.vectorPdfNotice', { size: projectionExport.config.sheetSize }));
                 }}
               >
                 <Icon name="download" small /> {translateDrawing(locale, 'export.vectorPdf')}
@@ -230,11 +231,11 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
                 size="sm"
                 disabled={!views}
                 data-export-projection-dxf
-                aria-label="Export Layered 2D DXF"
-                title="Layered DXF (VISIBLE, HIDDEN, CENTER, DIM, BORDER)"
+                aria-label={t('drawExport.exportLayeredDxfAria')}
+                title={t('drawExport.exportLayeredDxfTip')}
                 onClick={() => {
                   projectionExport.exportDxf();
-                  notifyExport(`Layered DXF (${projectionExport.config.dxfMode})`);
+                  notifyExport(t('drawExport.layeredDxfNotice', { mode: projectionExport.config.dxfMode }));
                 }}
               >
                 <Icon name="download" small /> {translateDrawing(locale, 'export.layeredDxf')}
@@ -251,11 +252,11 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
             )}
           </div>
         )}
-        {confirmation && <div ref={confirmPanel} tabIndex={-1} className="dw-export-confirm" role="group" aria-label="Confirm drawing export">
+        {confirmation && <div ref={confirmPanel} tabIndex={-1} className="dw-export-confirm" role="group" aria-label={t('drawExport.confirmAria')}>
           <ul>{confirmation.messages.map((message, i) => <li key={i}>{message}</li>)}</ul>
           <div className="dw-actions">
-            <Button variant="ghost" onClick={confirmation.onCancel}>Cancel</Button>
-            <Button variant="default" onClick={confirmation.onConfirm}>Export {confirmation.format} without listed dimensions</Button>
+            <Button variant="ghost" onClick={confirmation.onCancel}>{t('drawExport.cancel')}</Button>
+            <Button variant="default" onClick={confirmation.onConfirm}>{t('drawExport.confirmExportWithout', { format: confirmation.format })}</Button>
           </div>
         </div>}
         {sheet && (
@@ -268,8 +269,8 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
           kind="compat"
           compatIds={compatIds}
           count={compatNotes.length || undefined}
-          ariaLabel="Export compatibility notes"
-          summary={compatNotes.length > 0 ? 'DXF / CSV compatibility' : 'Export format notes'}
+          ariaLabel={t('drawExport.compatNotesAria')}
+          summary={compatNotes.length > 0 ? t('drawExport.compatSummary') : t('drawExport.formatNotesSummary')}
         >
           {allNotes.map(note => (
             <div key={note.id} className="cad-audit-item" role="note" aria-label={note.ariaLabel} data-cad-compat-id={note.id}>

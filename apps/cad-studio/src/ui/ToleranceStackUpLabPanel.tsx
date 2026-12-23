@@ -35,15 +35,15 @@ import {
 } from './toleranceVsaPanelModel';
 import {
   ADHESIVE_JOINT_KIND_OPTIONS,
-  ADHESIVE_MODE_LABELS,
   ADHESIVE_PRESETS,
   KEY_ENDS_OPTIONS,
-  KEY_MODE_LABELS,
   PARALLEL_KEY_PRESETS,
   buildVolkersenShearLagSvg,
   runAdhesiveLapJointCalc,
   runParallelKeyCalc,
 } from './toleranceAdhesiveKeyModel';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 import { IsoFitsSection } from './IsoFitsSection';
 import { ToleranceAllocationSection } from './ToleranceAllocationSection';
 import { Tolerance3dVectorSection } from './Tolerance3dVectorSection';
@@ -57,6 +57,7 @@ export interface ToleranceStackUpLabPanelProps {
 type ToleranceLabTab = 'parametric-vsa' | 'assembly-stack' | 'adhesive-key' | 'iso-fits';
 
 export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabPanelProps) {
+  const t = useStudioT();
   const paramKeysSig = useMemo(
     () => Object.entries(doc.parameters).map(([k, v]) => `${k}=${v}`).join('|'),
     [doc.parameters],
@@ -278,39 +279,38 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
           onClick={() => setTab('parametric-vsa')}
           cadTabId="vsa-parametric"
         >
-          VSA
+          {t('tolLab.tab.vsa')}
         </DockTab>
         <DockTab
           active={tab === 'assembly-stack'}
           onClick={() => setTab('assembly-stack')}
           cadTabId="vsa-assembly"
         >
-          Stack
+          {t('tolLab.tab.stack')}
         </DockTab>
         <DockTab
           active={tab === 'adhesive-key'}
           onClick={() => setTab('adhesive-key')}
           cadTabId="vsa-adhesive-key"
         >
-          Joints
+          {t('tolLab.tab.joints')}
         </DockTab>
         <DockTab
           active={tab === 'iso-fits'}
           onClick={() => setTab('iso-fits')}
           cadTabId="vsa-iso-fits"
         >
-          ISO 286
+          {t('tolLab.tab.isoFits')}
         </DockTab>
       </DockTabs>
 
       {tab === 'parametric-vsa' ? (
         <div className="flex flex-col gap-2.5">
           {!hasParams ? (
-            <InspectorSection title="3D Parametric Tolerance VSA (Cetol 6σ / NX VSA)">
+            <InspectorSection title={t('tolLab.vsa.title')}>
               <p className="m-0 text-[11.5px] leading-relaxed text-muted-foreground">
-                This part currently has no named parameters. Add parameters in the <b>Specs</b> tab or load a
-                parametric mounting flange to run exact B-rep Jacobian sensitivities, Worst-Case, RSS, Halton
-                Quasi-Monte Carlo, and Cp/Cpk process capability analysis.
+                {t('tolLab.vsa.emptyDescPrefix')} <b>{t('tolLab.vsa.emptySpecsTab')}</b>{' '}
+                {t('tolLab.vsa.emptyDescSuffix')}
               </p>
               <Button
                 type="button"
@@ -319,15 +319,15 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                 onClick={handleLoadDemoPart}
                 data-cad-action="vsa-load-demo"
               >
-                Load Parametric Flange &amp; Run VSA
+                {t('tolLab.vsa.loadDemo')}
               </Button>
             </InspectorSection>
           ) : (
             <>
-              <InspectorSection title="Response &amp; Sampling">
+              <InspectorSection title={t('tolLab.vsa.responseSection')}>
                 <div className="grid grid-cols-2 gap-1.5">
                   <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                    <span>Response Metric</span>
+                    <span>{t('tolLab.vsa.responseMetric')}</span>
                     <NativeSelect
                       value={metricKind}
                       onChange={(e) => setMetricKind(e.target.value as VsaStandardMetricKind)}
@@ -336,13 +336,13 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                     >
                       {VSA_METRIC_OPTIONS.map((opt) => (
                         <option key={opt.kind} value={opt.kind}>
-                          {opt.label} ({opt.unit})
+                          {t(`tolLab.vsa.metric.${opt.kind}` as StudioMessageKey)} ({opt.unit})
                         </option>
                       ))}
                     </NativeSelect>
                   </label>
                   <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                    <span>Halton QMC Samples</span>
+                    <span>{t('tolLab.vsa.qmcSamples')}</span>
                     <NativeSelect
                       value={String(qmcSamples)}
                       onChange={(e) => setQmcSamples(Number(e.target.value))}
@@ -351,7 +351,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                     >
                       {VSA_QMC_SAMPLE_OPTIONS.map((n) => (
                         <option key={n} value={n}>
-                          {n === 0 ? 'Off (Analytic only)' : `${n} B-rep evals`}
+                          {n === 0 ? t('tolLab.vsa.qmcOff') : t('tolLab.vsa.qmcEvals', { count: n })}
                         </option>
                       ))}
                     </NativeSelect>
@@ -360,11 +360,11 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                    <span>LSL ({unit})</span>
+                    <span>{t('tolLab.vsa.lsl', { unit })}</span>
                     <Input
                       type="number"
                       step="0.1"
-                      placeholder="Auto"
+                      placeholder={t('tolLab.vsa.autoPlaceholder')}
                       value={lslText}
                       onChange={(e) => setLslText(e.target.value)}
                       className="h-6 px-2 font-mono text-[11px]"
@@ -372,11 +372,11 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                     />
                   </label>
                   <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                    <span>USL ({unit})</span>
+                    <span>{t('tolLab.vsa.usl', { unit })}</span>
                     <Input
                       type="number"
                       step="0.1"
-                      placeholder="Auto"
+                      placeholder={t('tolLab.vsa.autoPlaceholder')}
                       value={uslText}
                       onChange={(e) => setUslText(e.target.value)}
                       className="h-6 px-2 font-mono text-[11px]"
@@ -387,10 +387,10 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
               </InspectorSection>
 
               <InspectorSection
-                title="Parameter Tolerances"
+                title={t('tolLab.vsa.paramTolsTitle')}
                 meta={
                   <Badge variant="outline" className="font-mono text-[10px]">
-                    {rows.filter((r) => r.enabled).length}/{rows.length} active
+                    {t('tolLab.vsa.activeCount', { active: rows.filter((r) => r.enabled).length, total: rows.length })}
                   </Badge>
                 }
               >
@@ -404,7 +404,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                         type="checkbox"
                         checked={row.enabled}
                         onChange={(e) => updateRow(idx, { enabled: e.target.checked })}
-                        aria-label={`Include ${row.parameter}`}
+                        aria-label={t('tolLab.vsa.includeAria', { param: row.parameter })}
                         className="size-3.5 cursor-pointer accent-[var(--studio-accent)]"
                       />
                       <div className="min-w-0">
@@ -425,8 +425,8 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                           updateRow(idx, { plusTol: v, minusTol: v });
                         }}
                         className="h-6 px-1.5 font-mono text-[10.5px]"
-                        aria-label={`Tolerance for ${row.parameter}`}
-                        title="Symmetric ± tolerance (mm)"
+                        aria-label={t('tolLab.vsa.tolAria', { param: row.parameter })}
+                        title={t('tolLab.vsa.tolTitle')}
                       />
                       <NativeSelect
                         value={row.distribution}
@@ -434,11 +434,11 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                           updateRow(idx, { distribution: e.target.value as ToleranceDistributionKind })
                         }
                         className="h-6 text-[10.5px]"
-                        aria-label={`Distribution for ${row.parameter}`}
+                        aria-label={t('tolLab.vsa.distAria', { param: row.parameter })}
                       >
                         {VSA_DISTRIBUTION_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
-                            {opt.label}
+                            {t(`tolLab.vsa.dist.${opt.value}` as StudioMessageKey)}
                           </option>
                         ))}
                       </NativeSelect>
@@ -453,7 +453,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                   onClick={() => handleRunVsa()}
                   data-cad-action="vsa-run"
                 >
-                  Run 3D Parametric VSA
+                  {t('tolLab.vsa.runBtn')}
                 </Button>
               </InspectorSection>
 
@@ -469,7 +469,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
               {vsaReport && (
                 <>
                   <InspectorSection
-                    title="Stack-Up Results"
+                    title={t('tolLab.vsa.resultsTitle')}
                     meta={
                       vsaReport.capability && (
                         <Badge
@@ -489,33 +489,33 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                   >
                     <MetricGrid>
                       <MetricCard
-                        label="Nominal"
+                        label={t('tolLab.vsa.nominal')}
                         value={`${vsaReport.nominalResponse.toFixed(3)} ${unit}`}
                       />
                       <MetricCard
-                        label="RSS ±3σ"
+                        label={t('tolLab.vsa.rss3Sigma')}
                         value={`±${vsaReport.rss3SigmaHalfBand.toFixed(3)} ${unit}`}
                       />
                       <MetricCard
-                        label="Worst-Case Band"
+                        label={t('tolLab.vsa.worstCaseBand')}
                         value={`[${vsaReport.worstCaseMin.toFixed(2)}, ${vsaReport.worstCaseMax.toFixed(2)}] ${unit}`}
                         wide
                       />
                       {vsaReport.capability && (
                         <>
                           <MetricCard
-                            label="Yield / Sigma"
+                            label={t('tolLab.vsa.yieldSigma')}
                             value={`${vsaReport.capability.yieldPct.toFixed(2)}% (${vsaReport.capability.sigmaLevel.toFixed(1)}σ)`}
                           />
                           <MetricCard
-                            label="Defects"
+                            label={t('tolLab.vsa.defects')}
                             value={`${Math.round(vsaReport.capability.defectPpm).toLocaleString()} PPM`}
                           />
                         </>
                       )}
                       {vsaReport.monteCarlo && (
                         <MetricCard
-                          label={`Halton QMC (${vsaReport.monteCarlo.validCount}/${vsaReport.monteCarlo.sampleCount})`}
+                          label={t('tolLab.vsa.qmcLabel', { valid: vsaReport.monteCarlo.validCount, total: vsaReport.monteCarlo.sampleCount })}
                           value={`μ=${vsaReport.monteCarlo.mean.toFixed(2)} · σ=${vsaReport.monteCarlo.stdDev.toFixed(3)} ${unit}`}
                           wide
                         />
@@ -523,7 +523,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                     </MetricGrid>
                   </InspectorSection>
 
-                  <InspectorSection title="Variance Contribution Pareto">
+                  <InspectorSection title={t('tolLab.vsa.paretoTitle')}>
                     <div className="flex flex-col gap-1.5">
                       {vsaReport.contributors.map((c) => {
                         const pct = Math.max(0, Math.min(100, c.varianceContributionPct));
@@ -561,7 +561,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
               onClick={() => setStackSubMode('shaft-stack')}
               data-cad-tab="stack-sub-shaft"
             >
-              1D Stack
+              {t('tolLab.stack.sub1d')}
             </Button>
             <Button
               type="button"
@@ -570,7 +570,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
               onClick={() => setStackSubMode('cost-alloc')}
               data-cad-tab="stack-sub-alloc"
             >
-              Cost Alloc.
+              {t('tolLab.stack.subCostAlloc')}
             </Button>
             <Button
               type="button"
@@ -579,7 +579,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
               onClick={() => setStackSubMode('vector-3d')}
               data-cad-tab="stack-sub-3d"
             >
-              3D Vector
+              {t('tolLab.stack.subVector3d')}
             </Button>
           </div>
           {stackSubMode === 'cost-alloc' ? (
@@ -587,18 +587,18 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
           ) : stackSubMode === 'vector-3d' ? (
             <Tolerance3dVectorSection />
           ) : (
-            <InspectorSection title="Assembly Shaft-Bearing Stack (100k MC)">
+            <InspectorSection title={t('tolLab.stack.title')}>
             <MetricGrid>
               <MetricCard
-                label="Critical Gap"
+                label={t('tolLab.stack.criticalGap')}
                 value={`${live.stackResult.nominal.toFixed(3)} mm`}
               />
               <MetricCard
-                label="Cpk / Yield"
+                label={t('tolLab.stack.cpkYield')}
                 value={`${cpk.toFixed(2)} · ${((mc?.empiricalYieldRate ?? 0) * 100).toFixed(2)}%`}
               />
               <MetricCard
-                label="Top Driver"
+                label={t('tolLab.stack.topDriver')}
                 value={`${live.stackResult.contributors[0]?.name} (${live.stackResult.contributors[0]?.percentContribution.toFixed(1)}%)`}
                 wide
               />
@@ -617,22 +617,22 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                 </Button>
               ))}
               <Button type="button" size="xs" variant="default" onClick={runSuite}>
-                Run 100k Suite
+                {t('tolLab.stack.runSuite')}
               </Button>
             </div>
 
             <div className="overflow-hidden rounded-md border border-border/60 bg-[var(--studio-field)]">
               <img
                 src={svgUri}
-                alt={`Monte Carlo tolerance histogram and Pareto chart for ${scenario.label}`}
+                alt={t('tolLab.stack.chartAlt', { label: scenario.label })}
                 className="block w-full"
               />
             </div>
 
             {audit && (
               <MetricCard
-                label="Tolerance Audit"
-                value={`${audit.qualified ? 'QUALIFIED' : 'FAILED'} · ${audit.summary}`}
+                label={t('tolLab.stack.auditLabel')}
+                value={`${audit.qualified ? t('tolLab.stack.qualified') : t('tolLab.stack.failed')} · ${audit.summary}`}
                 wide
               />
             )}
@@ -649,7 +649,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
               onClick={() => setJointSubMode('adhesive-key')}
               data-cad-tab="tol-sub-adh-key"
             >
-              Adhesive/Key
+              {t('tolLab.joint.subAdhesiveKey')}
             </Button>
             <Button
               type="button"
@@ -658,7 +658,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
               onClick={() => setJointSubMode('gdt-pin')}
               data-cad-tab="tol-sub-gdt-pin"
             >
-              GD&amp;T &amp; Pin
+              {t('tolLab.joint.subGdtPin')}
             </Button>
           </div>
           {jointSubMode === 'gdt-pin' ? (
@@ -666,52 +666,52 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
           ) : (
           <>
           <InspectorSection
-            title="Adhesive Bonded Lap-Shear Joint"
+            title={t('tolLab.adh.title')}
             meta={
               adhRes ? (
                 <Badge
                   variant={adhRes.hartSmithSafetyFactor >= 1.5 ? 'secondary' : 'destructive'}
                   className="font-mono text-[10px]"
                 >
-                  HS {adhRes.hartSmithSafetyFactor.toFixed(2)}× · {ADHESIVE_MODE_LABELS[adhRes.governingMode]}
+                  HS {adhRes.hartSmithSafetyFactor.toFixed(2)}× · {t(`tolLab.adh.mode.${adhRes.governingMode}` as StudioMessageKey)}
                 </Badge>
               ) : null
             }
           >
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Bonding Preset
+                {t('tolLab.adh.preset')}
                 <NativeSelect
-                  aria-label="Adhesive Joint Preset"
+                  aria-label={t('tolLab.adh.presetAria')}
                   value={adhPresetId}
                   onChange={(e) => applyAdhPreset(e.target.value)}
                   className="h-6 w-full text-[11px]"
                 >
                   {ADHESIVE_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.label}
+                      {t(`tolLab.adh.preset.${p.id}` as StudioMessageKey)}
                     </option>
                   ))}
                 </NativeSelect>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Lap Configuration
+                {t('tolLab.adh.lapConfig')}
                 <NativeSelect
-                  aria-label="Adhesive Lap Configuration"
+                  aria-label={t('tolLab.adh.lapConfigAria')}
                   value={adhKind}
                   onChange={(e) => setAdhKind(e.target.value as AdhesiveLapJointKind)}
                   className="h-6 w-full text-[11px]"
                 >
                   {ADHESIVE_JOINT_KIND_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>
-                      {o.label}
+                      {t(`tolLab.adh.kind.${o.value}` as StudioMessageKey)}
                     </option>
                   ))}
                 </NativeSelect>
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Overlap (mm)
+                  {t('tolLab.adh.overlap')}
                   <Input
                     type="number"
                     min="5"
@@ -722,7 +722,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Width (mm)
+                  {t('tolLab.adh.width')}
                   <Input
                     type="number"
                     min="5"
@@ -733,7 +733,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Load P (N)
+                  {t('tolLab.adh.load')}
                   <Input
                     type="number"
                     min="100"
@@ -750,15 +750,15 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
               <>
                 <MetricGrid>
                   <MetricCard
-                    label="Hart-Smith P_ult"
+                    label={t('tolLab.adh.hartSmithPult')}
                     value={`${(adhRes.hartSmithUltimateLoadN / 1000).toFixed(1)} kN`}
                   />
                   <MetricCard
-                    label="Shear SCF (τmax/τavg)"
+                    label={t('tolLab.adh.shearScf')}
                     value={`${adhRes.shearConcentrationFactor.toFixed(2)}×`}
                   />
                   <MetricCard
-                    label="Peak Shear / Peel"
+                    label={t('tolLab.adh.peakShearPeel')}
                     value={`${adhRes.peakVolkersenShearMPa.toFixed(1)} / ${adhRes.peakPeelStressMPa.toFixed(1)} MPa`}
                     wide
                   />
@@ -767,7 +767,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                   <div className="overflow-hidden rounded-md border border-border/60 bg-[var(--studio-field)]">
                     <img
                       src={volkersenSvgUri}
-                      alt="Volkersen shear-lag stress distribution along adhesive overlap"
+                      alt={t('tolLab.adh.chartAlt')}
                       className="block w-full"
                     />
                   </div>
@@ -777,52 +777,52 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
           </InspectorSection>
 
           <InspectorSection
-            title="DIN 6885 / 6892 Parallel Key"
+            title={t('tolLab.key.title')}
             meta={
               keyRes ? (
                 <Badge
                   variant={keyRes.governingSafetyFactor >= 1.5 ? 'secondary' : 'destructive'}
                   className="font-mono text-[10px]"
                 >
-                  SF {keyRes.governingSafetyFactor.toFixed(2)}× · {KEY_MODE_LABELS[keyRes.governingMode]}
+                  SF {keyRes.governingSafetyFactor.toFixed(2)}× · {t(`tolLab.key.mode.${keyRes.governingMode}` as StudioMessageKey)}
                 </Badge>
               ) : null
             }
           >
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Shaft-Hub Preset
+                {t('tolLab.key.preset')}
                 <NativeSelect
-                  aria-label="DIN 6885 Parallel Key Preset"
+                  aria-label={t('tolLab.key.presetAria')}
                   value={keyPresetId}
                   onChange={(e) => applyKeyPreset(e.target.value)}
                   className="h-6 w-full text-[11px]"
                 >
                   {PARALLEL_KEY_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.label}
+                      {t(`tolLab.key.preset.${p.id}` as StudioMessageKey)}
                     </option>
                   ))}
                 </NativeSelect>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Key End Form
+                {t('tolLab.key.endForm')}
                 <NativeSelect
-                  aria-label="Parallel Key End Form"
+                  aria-label={t('tolLab.key.endFormAria')}
                   value={keyEnds}
                   onChange={(e) => setKeyEnds(e.target.value as 'round' | 'square')}
                   className="h-6 w-full text-[11px]"
                 >
                   {KEY_ENDS_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>
-                      {o.label}
+                      {t(`tolLab.key.ends.${o.value}` as StudioMessageKey)}
                     </option>
                   ))}
                 </NativeSelect>
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Shaft Ø (mm)
+                  {t('tolLab.key.shaftDia')}
                   <Input
                     type="number"
                     min="6"
@@ -834,7 +834,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Torque (N·m)
+                  {t('tolLab.key.torque')}
                   <Input
                     type="number"
                     min="5"
@@ -845,7 +845,7 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Length (mm)
+                  {t('tolLab.key.length')}
                   <Input
                     type="number"
                     min="10"
@@ -861,15 +861,15 @@ export function ToleranceStackUpLabPanel({ doc, onCommit }: ToleranceStackUpLabP
             {keyRes && (
               <MetricGrid>
                 <MetricCard
-                  label="DIN 6885 Key b×h"
+                  label={t('tolLab.key.keySize')}
                   value={`${keyRes.widthMM} × ${keyRes.heightMM} mm`}
                 />
                 <MetricCard
-                  label="Min Req. Length"
+                  label={t('tolLab.key.minReqLen')}
                   value={`${keyRes.minRequiredLengthMM.toFixed(1)} mm`}
                 />
                 <MetricCard
-                  label="Shear / Hub Bearing"
+                  label={t('tolLab.key.shearHubBearing')}
                   value={`${keyRes.keyShearStressMPa.toFixed(1)} / ${keyRes.hubBearingStressMPa.toFixed(1)} MPa`}
                   wide
                 />

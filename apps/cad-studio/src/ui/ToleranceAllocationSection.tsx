@@ -14,8 +14,11 @@ import {
   TOLERANCE_ALLOC_PRESETS,
   type ToleranceAllocPresetId,
 } from './toleranceAllocationPanelModel';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 
 export function ToleranceAllocationSection() {
+  const t = useStudioT();
   const [presetId, setPresetId] = useState<ToleranceAllocPresetId>(
     TOLERANCE_ALLOC_DEFAULTS.presetId,
   );
@@ -50,7 +53,7 @@ export function ToleranceAllocationSection() {
   return (
     <div className="flex flex-col gap-2.5" data-tolerance-alloc-section="true">
       <InspectorSection
-        title="Cost-Optimal Tolerance Allocation (Lagrange)"
+        title={t('tolAlloc.title')}
         meta={
           alloc && (
             <Badge
@@ -66,9 +69,9 @@ export function ToleranceAllocationSection() {
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Assembly Stack-Up Preset</span>
+            <span>{t('tolAlloc.presetLabel')}</span>
             <NativeSelect
-              aria-label="Tolerance Allocation Preset"
+              aria-label={t('tolAlloc.presetAria')}
               value={presetId}
               onChange={(e) =>
                 setPresetId(e.target.value as ToleranceAllocPresetId)
@@ -77,7 +80,7 @@ export function ToleranceAllocationSection() {
             >
               {TOLERANCE_ALLOC_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label}
+                  {t(`tolAlloc.preset.${p.id}` as StudioMessageKey)}
                 </option>
               ))}
             </NativeSelect>
@@ -85,7 +88,7 @@ export function ToleranceAllocationSection() {
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Target Cpk</span>
+              <span>{t('tolAlloc.targetCpk')}</span>
               <Input
                 type="number"
                 min="0.8"
@@ -101,7 +104,7 @@ export function ToleranceAllocationSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>MC Samples</span>
+              <span>{t('tolAlloc.mcSamples')}</span>
               <Input
                 type="number"
                 min="500"
@@ -126,7 +129,7 @@ export function ToleranceAllocationSection() {
               onClick={() => setView('optimized')}
               data-cad-action="tol-alloc-view-optimized"
             >
-              Optimized Cpk
+              {t('tolAlloc.viewOptimized')}
             </Button>
             <Button
               type="button"
@@ -135,24 +138,24 @@ export function ToleranceAllocationSection() {
               onClick={() => setView('baseline')}
               data-cad-action="tol-alloc-view-baseline"
             >
-              Baseline Stack
+              {t('tolAlloc.viewBaseline')}
             </Button>
           </div>
 
           {res.valid && alloc ? (
             <>
               <MetricGrid>
-                <MetricCard label="Base Cpk" value={baseCpk.toFixed(2)} />
+                <MetricCard label={t('tolAlloc.baseCpk')} value={baseCpk.toFixed(2)} />
                 <MetricCard
-                  label="Opt. Cpk"
+                  label={t('tolAlloc.optCpk')}
                   value={alloc.achievedCpk.toFixed(2)}
                 />
                 <MetricCard
-                  label="Cost Δ"
+                  label={t('tolAlloc.costDelta')}
                   value={`${alloc.costChangePct > 0 ? '+' : ''}${alloc.costChangePct.toFixed(1)}%`}
                 />
                 <MetricCard
-                  label="Opt. Cost"
+                  label={t('tolAlloc.optCost')}
                   value={alloc.totalCostAfter.toFixed(0)}
                 />
               </MetricGrid>
@@ -160,15 +163,15 @@ export function ToleranceAllocationSection() {
               {svgUri && (
                 <img
                   src={svgUri}
-                  alt="Monte-Carlo tolerance stack-up histogram and Pareto chart"
+                  alt={t('tolAlloc.chartAlt')}
                   className="w-full rounded border border-border/60 bg-[#0f172a]"
                 />
               )}
 
               <div className="flex flex-col gap-1 rounded border border-border/60 bg-background/40 p-1.5">
                 <div className="flex items-center justify-between text-[10px] font-semibold text-muted-foreground">
-                  <span>FEATURE</span>
-                  <span>BEFORE → OPT</span>
+                  <span>{t('tolAlloc.colFeature')}</span>
+                  <span>{t('tolAlloc.colBeforeOpt')}</span>
                 </div>
                 {alloc.items.map((it) => (
                   <div
@@ -191,7 +194,7 @@ export function ToleranceAllocationSection() {
                         }
                         className="px-1 py-0 text-[9px] uppercase"
                       >
-                        {it.action}
+                        {t(`tolAlloc.action.${it.action}` as StudioMessageKey)}
                       </Badge>
                     </div>
                   </div>
@@ -200,7 +203,7 @@ export function ToleranceAllocationSection() {
             </>
           ) : (
             <p className="m-0 text-[11px] text-destructive">
-              {res.error ?? 'Tolerance allocation failed.'}
+              {res.error ?? t('tolAlloc.failed')}
             </p>
           )}
         </div>
