@@ -212,11 +212,11 @@
 
 .workbench-icon-rail .workbench-rail-btn {
   position: relative;
-  width: 42px !important;
+  width: 42px;
   min-width: 42px;
-  height: 42px !important;
+  height: 42px;
   margin: 0 auto;
-  padding: 3px 2px !important;
+  padding: 3px 2px;
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
@@ -341,11 +341,11 @@
 }
 
 .browser-search-input {
-  height: 36px !important;
-  min-height: 36px !important;
-  border-radius: 8px !important;
-  background: var(--studio-field) !important;
-  border-color: var(--studio-border-subtle) !important;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 8px;
+  background: var(--studio-field);
+  border-color: var(--studio-border-subtle);
 }
 
 /* 8px per-level indent & active row highlight + OK/Warning/Failed status badges */
@@ -422,7 +422,7 @@
   top: 48px;
   left: 70px;
   margin-top: 0;
-  width: 32px !important;
+  width: 32px;
   min-width: 32px;
   max-width: 32px;
   height: auto;
@@ -439,10 +439,10 @@
 }
 
 .browser-mini-pill-trigger {
-  width: 26px !important;
-  height: auto !important;
+  width: 26px;
+  height: auto;
   min-height: 88px;
-  padding: 6px 2px !important;
+  padding: 6px 2px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -491,15 +491,15 @@
   box-shadow: var(--studio-shadow-md);
   backdrop-filter: blur(12px);
   display: flex;
-  flex-direction: row !important;
-  align-items: center !important;
+  flex-direction: row;
+  align-items: center;
   gap: 4px;
   overflow: visible;
   z-index: var(--z-hud);
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar[hidden] {
-  display: none !important;
+  display: none;
 }
 
 /* Flatten legacy 2-tier ribbon inside the 40px floating pill */
@@ -512,16 +512,16 @@
 .studio.ia-3panel .floating-pill-toolbar .sketch-tool-palette,
 .studio.ia-3panel .floating-pill-toolbar .sketch-tool-group,
 .studio.ia-3panel .floating-pill-toolbar .sketch-tool-grid {
-  display: inline-flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  height: 32px !important;
-  min-height: 0 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  border: 0 !important;
-  gap: 3px !important;
-  background: transparent !important;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  gap: 3px;
+  background: transparent;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .model-command-rail {
@@ -538,8 +538,8 @@
 .studio.ia-3panel .floating-pill-toolbar .ribbon-command-row,
 .studio.ia-3panel .floating-pill-toolbar .sketch-tool-palette {
   min-width: 0;
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
+  overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 
@@ -554,53 +554,53 @@
 .studio.ia-3panel .floating-pill-toolbar .ribbon-prereq-badge,
 .studio.ia-3panel .floating-pill-toolbar .model-command-groups,
 .studio.ia-3panel .floating-pill-toolbar .ribbon-spacer {
-  display: none !important;
+  display: none;
 }
 
 /* Compact trailing domain switcher (More ▾) at the right edge of the 40px pill */
 .studio.ia-3panel .floating-pill-toolbar .ribbon-tab-row {
   order: 2;
-  display: inline-flex !important;
-  align-items: center !important;
-  height: 30px !important;
-  padding: 0 0 0 4px !important;
-  margin: 0 0 0 2px !important;
-  border: 0 !important;
-  border-left: 1px solid var(--studio-border-subtle) !important;
-  background: transparent !important;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 0 0 4px;
+  margin: 0 0 0 2px;
+  border: 0;
+  border-left: 1px solid var(--studio-border-subtle);
+  background: transparent;
   flex-shrink: 0;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tabs {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 2px !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .studio.ia-3panel .floating-pill-toolbar [data-design-domain='solid'] [data-domain-tab='solid'] {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tab {
-  height: 28px !important;
-  min-height: 28px !important;
-  padding: 0 8px !important;
-  border-radius: 14px !important;
-  border: 0 !important;
-  font-size: var(--fs-ui) !important;
-  font-weight: 500 !important;
-  color: var(--studio-ink-secondary) !important;
-  white-space: nowrap !important;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 14px;
+  border: 0;
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  color: var(--studio-ink-secondary);
+  white-space: nowrap;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tab::after {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tab:hover,
 .studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tab.active {
-  background: var(--studio-surface-hover) !important;
-  color: var(--studio-ink) !important;
+  background: var(--studio-surface-hover);
+  color: var(--studio-ink);
 }
 
 /* Crisp 32px pill buttons inside the 40px toolbar */
@@ -608,48 +608,48 @@
 .studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile,
 .studio.ia-3panel .floating-pill-toolbar .tool.model-command,
 .studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger {
-  width: auto !important;
-  min-width: 0 !important;
-  height: 30px !important;
-  min-height: 30px !important;
-  max-height: 30px !important;
-  padding: 0 8px !important;
-  border-radius: 15px !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 5px !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  white-space: nowrap !important;
+  width: auto;
+  min-width: 0;
+  height: 30px;
+  min-height: 30px;
+  max-height: 30px;
+  padding: 0 8px;
+  border-radius: 15px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-tile {
-  display: inline-flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  height: 30px !important;
-  gap: 0 !important;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  height: 30px;
+  gap: 0;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret {
-  width: 18px !important;
-  min-width: 18px !important;
-  height: 28px !important;
-  padding: 0 !important;
-  border-radius: 0 14px 14px 0 !important;
+  width: 18px;
+  min-width: 18px;
+  height: 28px;
+  padding: 0;
+  border-radius: 0 14px 14px 0;
 }
 
 .studio.ia-3panel .floating-pill-toolbar [data-state='on'] {
-  background: var(--studio-accent-soft) !important;
-  color: var(--studio-accent-text) !important;
-  border-color: var(--studio-accent-border) !important;
+  background: var(--studio-accent-soft);
+  color: var(--studio-accent-text);
+  border-color: var(--studio-accent-border);
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar [data-state='on'] {
-  background: var(--studio-selection-soft) !important;
-  color: var(--studio-selection) !important;
-  border-color: color-mix(in srgb, var(--studio-selection) 45%, transparent) !important;
+  background: var(--studio-selection-soft);
+  color: var(--studio-selection);
+  border-color: color-mix(in srgb, var(--studio-selection) 45%, transparent);
 }
 
 /* Primary Finish Sketch button pinned at the right edge of the 40px Sketch Floating Pill */
@@ -672,53 +672,53 @@
 }
 
 .floating-finish-sketch-btn {
-  height: 30px !important;
-  padding: 0 12px !important;
-  border-radius: 15px !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  background: var(--studio-accent) !important;
-  color: var(--studio-accent-ink) !important;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--studio-accent);
+  color: var(--studio-accent-ink);
 }
 
 /* Expanded Dropdown Popover (Mockup #12 Section 02: min-width: 240px, item h: 32px, R: 8px, gap: 4px) */
 .ribbon-portal-menu.ribbon-dropdown {
-  min-width: 240px !important;
-  padding: 6px !important;
-  border-radius: 8px !important;
-  border: 1px solid var(--studio-border-subtle) !important;
-  background: var(--studio-elevated) !important;
-  box-shadow: var(--studio-shadow-lg) !important;
+  min-width: 240px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-elevated);
+  box-shadow: var(--studio-shadow-lg);
   display: flex;
   flex-direction: column;
-  gap: 4px !important;
+  gap: 4px;
   z-index: var(--z-popover);
 }
 
 .ribbon-portal-menu.ribbon-dropdown .tool.model-command {
-  width: 100% !important;
-  height: 32px !important;
-  min-height: 32px !important;
-  padding: 0 10px !important;
-  border-radius: 6px !important;
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  justify-content: flex-start !important;
-  gap: 8px !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  color: var(--studio-ink) !important;
+  width: 100%;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--studio-ink);
 }
 
 .ribbon-portal-menu.ribbon-dropdown .tool.model-command:hover {
-  background: var(--studio-surface-hover) !important;
+  background: var(--studio-surface-hover);
 }
 
 .ribbon-portal-menu.ribbon-dropdown [data-slot='shortcut-keys'],
 .ribbon-portal-menu.ribbon-dropdown .kbd {
   margin-left: auto;
-  font-size: var(--fs-caption) !important;
+  font-size: var(--fs-caption);
 }
 
 /* ==========================================================================
@@ -728,7 +728,7 @@
 .studio.ia-3panel .dock.sheet {
   position: fixed;
   top: 162px;
-  right: 12px !important;
+  right: 12px;
   bottom: 54px;
   height: auto;
   margin-top: 0;
@@ -881,11 +881,11 @@
 
 /* Spacious 32px studio-ui form fields & Slider quick-adjust row inside 300px Inspector */
 .studio.ia-3panel .dock .hud-field-ctrl {
-  height: 32px !important;
-  min-height: 32px !important;
-  border-radius: 7px !important;
-  background: var(--studio-field) !important;
-  border-color: var(--studio-border) !important;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 7px;
+  background: var(--studio-field);
+  border-color: var(--studio-border);
 }
 
 .hud-slider-row {
@@ -1092,28 +1092,28 @@
    6. Non-Overlapping Bottom Status Bar, RGB Triad, Toast/Recovery Slots & 560px Palette
    ========================================================================== */
 .studio.ia-3panel .corner-left {
-  left: 72px !important;
-  bottom: 10px !important;
+  left: 72px;
+  bottom: 10px;
   max-width: 240px;
   z-index: var(--z-hud);
 }
 
 .studio.ia-3panel .corner-right {
-  right: 14px !important;
-  bottom: 10px !important;
+  right: 14px;
+  bottom: 10px;
   z-index: var(--z-hud);
 }
 
 /* Offset Quad-Viewport pill & Smart Direct pill cleanly clear of 52px Rail, 240px Browser / 32px Mini-Pill, and 40px Floating Pill */
 .studio.ia-3panel .viewport .quad-viewport-toolbar {
-  top: 56px !important;
-  left: calc(var(--left-floating-end, 110px) + 4px) !important;
+  top: 56px;
+  left: calc(var(--left-floating-end, 110px) + 4px);
 }
 
 .studio.ia-3panel .viewport .smart-direct-pill {
-  top: 56px !important;
-  left: calc(var(--left-floating-end, 110px) + 116px) !important;
-  max-width: calc(100vw - var(--left-floating-end, 110px) - var(--inspector-open-w, 16px) - 140px) !important;
+  top: 56px;
+  left: calc(var(--left-floating-end, 110px) + 116px);
+  max-width: calc(100vw - var(--left-floating-end, 110px) - var(--inspector-open-w, 16px) - 140px);
 }
 
 /* Lift bottom-left thin RGB 3-axis triad cleanly between Browser Card and bottom-left status readout */
@@ -1125,7 +1125,7 @@
 .vp-overlay .gizmo-handle,
 .vp-overlay .gizmo-arc,
 .vp-overlay .gizmo-scale {
-  transform: none !important;
+  transform: none;
 }
 
 /* Non-overlapping Toast & Recovery Stack (Mockup #16 Section 02: top-center below 40px pill, or bottom-right clear of 300px inspector) */
@@ -1169,14 +1169,14 @@
 
 /* 560px Ctrl+K Command Palette Modal (Mockup #16 Section 03) */
 .card.palette {
-  width: min(560px, calc(100vw - 24px)) !important;
-  max-width: 560px !important;
-  padding: 8px !important;
-  border-radius: 12px !important;
-  border: 1px solid var(--studio-border-subtle) !important;
-  background: var(--studio-panel) !important;
-  box-shadow: var(--studio-shadow-lg) !important;
-  color: var(--studio-ink) !important;
+  width: min(560px, calc(100vw - 24px));
+  max-width: 560px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel);
+  box-shadow: var(--studio-shadow-lg);
+  color: var(--studio-ink);
 }
 
 .palette-backdrop {
@@ -1253,7 +1253,7 @@
 
 /* Lift 2D Sketch bottom vector dock cleanly above .corner-right / .corner-left (0px overlap) */
 .studio.ia-3panel .viewport > div:has([data-sketch-tool-dock='true']) {
-  bottom: 54px !important;
+  bottom: 54px;
 }
 
 /* ==========================================================================
@@ -1262,13 +1262,13 @@
 
 /* 7.1 Minimal 38px Top Header: Spacious Search Input Pill, Clean Export/Share, & 2D Sketch Single-Toolbar */
 .studio.ia-3panel .topbar [data-topbar-palette-btn='true'] {
-  min-width: 210px !important;
-  height: 28px !important;
-  padding: 0 10px !important;
-  justify-content: flex-start !important;
-  border-radius: 8px !important;
-  background: var(--studio-field) !important;
-  border: 1px solid var(--studio-border-subtle) !important;
+  min-width: 210px;
+  height: 28px;
+  padding: 0 10px;
+  justify-content: flex-start;
+  border-radius: 8px;
+  background: var(--studio-field);
+  border: 1px solid var(--studio-border-subtle);
 }
 
 .studio.ia-3panel .topbar [data-topbar-palette-btn='true'] .topbar-search-label {
@@ -1277,7 +1277,7 @@
 
 /* Hide doc-tab left/right scroll arrows when tabs fit cleanly without overflow */
 .studio.ia-3panel .document-tab-strip [data-doc-tabs-scroll]:disabled {
-  display: none !important;
+  display: none;
 }
 
 /* In 2D Sketch mode, keep the 38px header minimal — all Sketch tools + Finish Sketch live in the single 40px Floating Pill */
@@ -1287,73 +1287,73 @@
 .studio.ia-3panel .topbar.is-sketching .sketch-focus-pill > .finish,
 .studio.ia-3panel .topbar.is-sketching .sketch-exit-btn,
 .studio.ia-3panel .topbar.is-sketching .sketch-tree-peek-btn {
-  display: none !important;
+  display: none;
 }
 
 /* 7.2 Curated 40px Top-Center Floating Pill Toolbar (core tools fit cleanly at 1280px with zero scroll clipping) */
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
-  left: calc((var(--left-floating-end, 324px) + (100vw - 118px)) / 2) !important;
-  max-width: max(260px, calc(100vw - var(--left-floating-end, 324px) - 124px)) !important;
-  transform: translateX(-50%) !important;
-  padding: 4px 7px !important;
-  border-radius: 20px !important;
-  background: var(--studio-panel) !important;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+  left: calc((var(--left-floating-end, 324px) + (100vw - 118px)) / 2);
+  max-width: max(260px, calc(100vw - var(--left-floating-end, 324px) - 124px));
+  transform: translateX(-50%);
+  padding: 4px 7px;
+  border-radius: 20px;
+  background: var(--studio-panel);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
-  background: var(--studio-panel) !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36) !important;
+  background: var(--studio-panel);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
 }
 
 .studio.ia-3panel .floating-pill-toolbar .pill-primary-slot {
-  display: inline-flex !important;
-  align-items: center !important;
+  display: inline-flex;
+  align-items: center;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .pill-secondary-slot:not(:has([data-state='on'])),
 .studio.ia-3panel .floating-pill-toolbar [data-pill-secondary='true']:not([data-state='on']),
 .studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile.pill-secondary-slot:not([data-state='on']) {
-  display: none !important;
+  display: none;
 }
 
 /* Hide 1-Up Quad-Viewport pill & duplicate bottom 2D Sketch vector dock so canvas stays clean like Mockups #2~#11 */
 .studio.ia-3panel .viewport [data-quad-viewport-toolbar][data-quad-mode='1-up'] {
-  display: none !important;
+  display: none;
 }
 
 /* 2D Sketch Tool Dock is now the unified Top-Center Floating Sketch Pill (Mockup #05) */
 
 /* 7.3 Left 52px Slim Floating Workbench Rail + Clean 240px Collapsible Browser Tree (Mockup #14) */
 .workbench-icon-rail {
-  top: 50px !important;
-  left: 12px !important;
-  bottom: auto !important;
-  height: fit-content !important;
-  max-height: calc(100vh - 84px) !important;
-  padding: 6px 4px !important;
-  border-radius: 14px !important;
+  top: 50px;
+  left: 12px;
+  bottom: auto;
+  height: fit-content;
+  max-height: calc(100vh - 84px);
+  padding: 6px 4px;
+  border-radius: 14px;
 }
 
 :root[data-theme='light'] .workbench-icon-rail .workbench-rail-btn.on,
 :root[data-theme='light'] .workbench-icon-rail .workbench-rail-btn[data-rail-active='true'] {
-  background: #eff6ff !important;
-  border-color: #bfdbfe !important;
-  color: #2563eb !important;
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #2563eb;
 }
 
 .studio.ia-3panel .left-nav {
-  top: 50px !important;
-  left: 72px !important;
-  height: fit-content !important;
-  min-height: 0 !important;
-  max-height: calc(100vh - 124px) !important;
-  border-radius: 14px !important;
+  top: 50px;
+  left: 72px;
+  height: fit-content;
+  min-height: 0;
+  max-height: calc(100vh - 124px);
+  border-radius: 14px;
 }
 
 .studio.ia-3panel .left-tree-panel > .card-title,
 .studio.ia-3panel .ol-tools-footer {
-  display: none !important;
+  display: none;
 }
 
 .browser-origin-group {
@@ -1418,28 +1418,28 @@
 }
 
 .studio.ia-3panel .ol-head {
-  padding: 6px 12px 3px !important;
-  font-size: 11px !important;
-  font-weight: 600 !important;
-  letter-spacing: 0.02em !important;
-  color: var(--studio-ink-secondary) !important;
+  padding: 6px 12px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--studio-ink-secondary);
 }
 
 /* Clean Body Row: [▾] [🧊 Full Readable Name] ... [👁] on right; secondary actions on hover only */
 .studio.ia-3panel .ol-row {
-  padding: 0 6px !important;
-  min-height: 28px !important;
-  gap: 3px !important;
+  padding: 0 6px;
+  min-height: 28px;
+  gap: 3px;
 }
 
 .studio.ia-3panel .ol-row .ol {
   order: 2;
-  flex: 1 1 auto !important;
-  min-width: 0 !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  font-size: 12px !important;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
 }
 
 .ol-body-cube {
@@ -1464,31 +1464,31 @@
 .studio.ia-3panel .ol-row:not(.sel):not(:focus-within) .ol-eye-lock:not(.on),
 .studio.ia-3panel .ol-row:has(.ol-eye-lock):not(.sel):not(:focus-within) .ol-del,
 .studio.ia-3panel .ol-row:not(:has(.ol-eye-lock)):not(:hover):not(.sel):not(:focus-within) .ol-del {
-  display: none !important;
+  display: none;
 }
 
 /* 7.4 Content-Hugging 300px Right Elevated Inspector Drawer & Dark #2DD4BF Cyan Apply (Mockups #2, #4, #15) */
 .studio.ia-3panel .dock,
 .studio.ia-3panel .dock.sheet {
-  top: 164px !important;
-  right: 16px !important;
-  bottom: auto !important;
-  height: fit-content !important;
-  max-height: calc(100vh - 204px) !important;
-  border-radius: 14px !important;
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.05) !important;
+  top: 164px;
+  right: 16px;
+  bottom: auto;
+  height: fit-content;
+  max-height: calc(100vh - 204px);
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.05);
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .dock,
 :root[data-theme='dark'] .studio.ia-3panel .dock.sheet {
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
 }
 
 .studio.ia-3panel .dock > .dock-scroll {
-  flex: 0 1 auto !important;
-  max-height: calc(100vh - 254px) !important;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
+  flex: 0 1 auto;
+  max-height: calc(100vh - 254px);
+  overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
 }
 
@@ -1498,74 +1498,74 @@
 .studio.ia-3panel .dock .inspector-command-drawer,
 .studio.ia-3panel .dock .hud-body,
 .studio.ia-3panel .dock .inspector-drawer-body {
-  min-height: 0 !important;
-  flex: 0 1 auto !important;
+  min-height: 0;
+  flex: 0 1 auto;
 }
 
 .studio.ia-3panel .dock .hud-preview[data-state='ok'] {
-  display: none !important;
+  display: none;
 }
 
 /* Dark mode primary Apply button inside Inspector Drawer: #2DD4BF cyan fill + dark ink (Mockups #4 & #15) */
 :root[data-theme='dark'] .studio.ia-3panel .dock .hud-actions button:last-child:not(:disabled),
 :root[data-theme='dark'] .studio.ia-3panel .dock .inspector-drawer-footer button:last-child:not(:disabled) {
-  background: #2dd4bf !important;
-  border-color: #2dd4bf !important;
-  color: #0f172a !important;
-  font-weight: 600 !important;
+  background: #2dd4bf;
+  border-color: #2dd4bf;
+  color: #0f172a;
+  font-weight: 600;
 }
 
 /* 7.5 Named-Node 44px Floating Parametric History Timeline Pill & Whisper-Quiet Bottom Status Strip (Mockup #16) */
 .studio.ia-3panel .history {
-  bottom: 34px !important;
-  left: 50% !important;
-  transform: translateX(-50%) !important;
-  max-width: min(760px, calc(100vw - 160px)) !important;
-  height: 44px !important;
-  min-height: 44px !important;
-  padding: 0 14px !important;
-  border-radius: 22px !important;
-  gap: 8px !important;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+  bottom: 34px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(760px, calc(100vw - 160px));
+  height: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  gap: 8px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
 }
 
 .studio.ia-3panel .history .history-labels,
 .studio.ia-3panel .history .history-groups-btn {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .history .hs {
   position: relative;
-  width: auto !important;
-  min-width: 0 !important;
-  height: 32px !important;
-  padding: 0 10px !important;
-  border-radius: 9px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  color: var(--studio-ink) !important;
+  width: auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--studio-ink);
   background: transparent;
 }
 
 .studio.ia-3panel .history .hs:hover {
-  background: var(--studio-surface-hover) !important;
+  background: var(--studio-surface-hover);
 }
 
 .studio.ia-3panel .history .hs.edit,
 .studio.ia-3panel .history .hs.picked {
-  background: var(--studio-accent-soft) !important;
-  color: var(--studio-accent-text) !important;
-  border: 1px solid var(--studio-accent-border) !important;
+  background: var(--studio-accent-soft);
+  color: var(--studio-accent-text);
+  border: 1px solid var(--studio-accent-border);
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .history .hs.edit,
 :root[data-theme='dark'] .studio.ia-3panel .history .hs.picked {
-  background: var(--studio-selection-soft) !important;
-  color: var(--studio-selection) !important;
-  border: 1px solid color-mix(in srgb, var(--studio-selection) 45%, transparent) !important;
+  background: var(--studio-selection-soft);
+  color: var(--studio-selection);
+  border: 1px solid color-mix(in srgb, var(--studio-selection) 45%, transparent);
 }
 
 .hs-status-dot {
@@ -1589,63 +1589,63 @@
 
 /* Whisper-quiet 24px bottom status strip along bottom edge (eliminating the 14-button bottom-right floating cards!) */
 .studio.ia-3panel .corner-left {
-  left: 16px !important;
-  bottom: 3px !important;
-  max-width: 340px !important;
-  display: inline-flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  gap: 8px !important;
+  left: 16px;
+  bottom: 3px;
+  max-width: 340px;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
 }
 
 .studio.ia-3panel .corner-left .status-repeat-pill {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .corner-right {
-  right: 14px !important;
-  bottom: 3px !important;
+  right: 14px;
+  bottom: 3px;
 }
 
 .studio.ia-3panel .corner-right-strip {
-  gap: 4px !important;
+  gap: 4px;
 }
 
 .studio.ia-3panel .corner-right-strip > .card {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  padding: 0 !important;
-  min-height: 24px !important;
-  height: 24px !important;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  padding: 0;
+  min-height: 24px;
+  height: 24px;
 }
 
 /* Hide duplicate Iso / Top / Front / Right / Fit / Split / Ortho / AO buttons in bottom strip (ViewCube + Display popover own them!) */
 .studio.ia-3panel .corner-right-strip .card.views > button:not(:first-child):not(:last-child) {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .corner-right-strip button {
-  height: 22px !important;
-  min-height: 22px !important;
-  padding: 0 7px !important;
-  border-radius: 5px !important;
-  font-size: 11px !important;
-  color: var(--studio-ink-muted) !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  color: var(--studio-ink-muted);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 .studio.ia-3panel .corner-right-strip button:hover {
-  background: var(--studio-surface-hover) !important;
-  color: var(--studio-ink) !important;
+  background: var(--studio-surface-hover);
+  color: var(--studio-ink);
 }
 
 /* Position bottom-left thin RGB 3-axis triad cleanly in the open lower-left canvas corner (just like Mockups #4, #8, #9, #10, #11, #17) */
 .studio.ia-3panel .viewport svg g.vp-axis-triad {
-  transform: translate(16px, -34px) !important;
+  transform: translate(16px, -34px);
 }
 
 /* Higher-specificity guard so 3D Move/Rotate/Scale & Command gizmo groups NEVER inherit the triad translate */
@@ -1653,31 +1653,31 @@
 .studio.ia-3panel .viewport svg.vp-overlay g.gizmo-handle,
 .studio.ia-3panel .viewport svg.vp-overlay g.gizmo-arc,
 .studio.ia-3panel .viewport svg.vp-overlay g.gizmo-scale {
-  transform: none !important;
+  transform: none;
 }
 
 .studio.ia-3panel .topbar [data-design-health-pill]:not([data-design-health-tone='warn']):not([data-design-health-tone='danger']) {
-  display: none !important;
+  display: none;
 }
 
 /* Clean Topbar Document Tab Strip: no duplicate .doc-tab, no ugly scrollbar thumb, no reorder clutter */
 .studio.ia-3panel .topbar:has(#studio-topbar-doctabs-slot:not(:empty)) > .doc-tab {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .topbar-doctabs-slot {
-  max-width: min(380px, 30vw) !important;
+  max-width: min(380px, 30vw);
 }
 
 .studio.ia-3panel .document-tab-strip,
 .studio.ia-3panel .document-tab-strip > div {
-  scrollbar-width: none !important;
-  overflow-y: hidden !important;
+  scrollbar-width: none;
+  overflow-y: hidden;
 }
 
 .studio.ia-3panel .document-tab-strip::-webkit-scrollbar,
 .studio.ia-3panel .document-tab-strip > div::-webkit-scrollbar {
-  display: none !important;
+  display: none;
 }
 
 /* Move '+' button AFTER tabs, keep overflow dropdown visible, and hide 4-button reorder/duplicate/delete bar inside topbar tab strip */
@@ -1695,13 +1695,13 @@
 
 .studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-actions='true'],
 .studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-locale='true'] {
-  display: none !important;
+  display: none;
 }
 
 /* Hide zero-issue Checks pill in topbar */
 .studio.ia-3panel .topbar .health-anchor:has(.health-pill:not(.has-issues)):not(:has([data-health-open='true'])),
 .studio.ia-3panel .topbar .health-pill.healthy {
-  display: none !important;
+  display: none;
 }
 
 /* Push step suppress eye icon to the right edge of step rows in Browser Tree */
@@ -1718,17 +1718,17 @@
 
 /* Hide noisy green 'preview' (.status.ok) badge in 48px Inspector Header */
 .studio.ia-3panel .dock .hud-title > .status.ok {
-  display: none !important;
+  display: none;
 }
 
 /* Keep bottom-left status strip crisp single-line without vertical text squeezing */
 .studio.ia-3panel .corner-left {
-  max-width: none !important;
-  white-space: nowrap !important;
+  max-width: none;
+  white-space: nowrap;
 }
 
 .studio.ia-3panel .corner-left > [role='status']:first-child:not(:only-child) {
-  display: none !important;
+  display: none;
 }
 
 /* Compact horizontal rhythm inside 40px Floating Pill so all 9 core tools fit cleanly at 1280px without '>' scroll overlay */
@@ -1736,13 +1736,13 @@
 .studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile,
 .studio.ia-3panel .floating-pill-toolbar .tool.model-command,
 .studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger {
-  padding: 0 6px !important;
-  gap: 4px !important;
+  padding: 0 6px;
+  gap: 4px;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret {
-  width: 15px !important;
-  min-width: 15px !important;
+  width: 15px;
+  min-width: 15px;
 }
 
 /* Reveal ViewCube auxiliary menu trigger smoothly on hover so the 3D canvas stays spotless at rest */
@@ -1760,57 +1760,57 @@
 :root,
 :root[data-theme='light'],
 :root[data-theme='dark'] {
-  --icon-bg: transparent !important;
-  --icon-ac: currentColor !important;
+  --icon-bg: transparent;
+  --icon-ac: currentColor;
 }
 
 .studio.ia-3panel .cad-icon {
-  stroke-width: 1.55 !important;
+  stroke-width: 1.55;
 }
 
 .studio.ia-3panel .cad-icon path[style*='fill'] {
-  fill: color-mix(in srgb, currentColor 7%, transparent) !important;
+  fill: color-mix(in srgb, currentColor 7%, transparent);
 }
 
 .studio.ia-3panel .cad-icon ellipse[style*='fill'] {
-  fill: color-mix(in srgb, currentColor 8%, transparent) !important;
+  fill: color-mix(in srgb, currentColor 8%, transparent);
 }
 
 .studio.ia-3panel .cad-icon .ac {
-  stroke: currentColor !important;
+  stroke: currentColor;
 }
 
 .studio.ia-3panel .cad-icon .acf {
-  fill: currentColor !important;
-  stroke: currentColor !important;
+  fill: currentColor;
+  stroke: currentColor;
 }
 
 /* 8.2 Clean Architectural 40px Top Header Bar (Mockups #02, #05~#11, #17) */
 .studio.ia-3panel .topbar {
-  height: 40px !important;
-  min-height: 40px !important;
-  max-height: 40px !important;
-  padding: 0 14px !important;
-  gap: 8px !important;
-  background: var(--studio-panel) !important;
-  border-bottom: 1px solid var(--studio-border-subtle) !important;
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  padding: 0 14px;
+  gap: 8px;
+  background: var(--studio-panel);
+  border-bottom: 1px solid var(--studio-border-subtle);
 }
 
 .studio.ia-3panel > .stage {
-  top: 40px !important;
-  height: calc(100vh - 40px) !important;
+  top: 40px;
+  height: calc(100vh - 40px);
 }
 
 .studio.ia-3panel .topbar .brand {
-  font-size: var(--fs-title) !important;
-  font-weight: 700 !important;
-  letter-spacing: -0.015em !important;
-  color: var(--studio-ink) !important;
-  gap: 6px !important;
+  font-size: var(--fs-title);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--studio-ink);
+  gap: 6px;
 }
 
 .studio.ia-3panel .topbar .brand .ui-icon.accent {
-  color: var(--studio-ink) !important;
+  color: var(--studio-ink);
 }
 
 .topbar-crumb-prefix {
@@ -1843,62 +1843,62 @@
 
 /* Clean badge-free Document Tabs in Top Header (no blue P / A / D / B toy squares!) */
 .studio.ia-3panel .topbar .doc-tab-kind-badge {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .topbar .document-tab-strip [data-slot='button'] {
-  height: 26px !important;
-  padding: 0 9px !important;
-  border-radius: 6px !important;
-  font-size: 12px !important;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 12px;
 }
 
 :root[data-theme='light'] .studio.ia-3panel .topbar .document-tab-strip [data-slot='button']:not([class*='bg-secondary']) {
-  background: transparent !important;
-  color: #64748b !important;
+  background: transparent;
+  color: #64748b;
 }
 
 :root[data-theme='light'] .studio.ia-3panel .topbar .document-tab-strip [data-slot='button']:not([class*='bg-secondary']):hover {
-  background: #f1f5f9 !important;
-  color: #0f172a !important;
+  background: #f1f5f9;
+  color: #0f172a;
 }
 
 :root[data-theme='light'] .studio.ia-3panel .topbar .document-tab-strip [data-slot='button'][class*='bg-secondary'] {
-  background: #f3f6fb !important;
-  border: 1px solid #dbe3ef !important;
-  color: #0f172a !important;
-  font-weight: 600 !important;
-  box-shadow: none !important;
+  background: #f3f6fb;
+  border: 1px solid #dbe3ef;
+  color: #0f172a;
+  font-weight: 600;
+  box-shadow: none;
 }
 
 /* Sleek Search Input & Outlined Share / Export Buttons (no clunky 3D keycap blocks in topbar!) */
 .studio.ia-3panel .topbar [data-topbar-palette-btn='true'] {
-  min-width: 204px !important;
-  height: 29px !important;
-  padding: 0 10px !important;
-  border-radius: 8px !important;
-  background: #f3f5f8 !important;
-  border: 1px solid #e2e8f0 !important;
-  color: #64748b !important;
-  box-shadow: none !important;
+  min-width: 204px;
+  height: 29px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: #f3f5f8;
+  border: 1px solid #e2e8f0;
+  color: #64748b;
+  box-shadow: none;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .topbar [data-topbar-palette-btn='true'] {
-  background: #171a20 !important;
-  border-color: #2e3440 !important;
-  color: #94a3b8 !important;
+  background: #171a20;
+  border-color: #2e3440;
+  color: #94a3b8;
 }
 
 .studio.ia-3panel .topbar [data-topbar-palette-btn='true'] .kbd {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  padding: 0 !important;
-  min-width: 0 !important;
-  height: auto !important;
-  font-size: 11px !important;
-  font-weight: 500 !important;
-  color: var(--studio-ink-disabled) !important;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  min-width: 0;
+  height: auto;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--studio-ink-disabled);
 }
 
 /* Hide noisy '핀 (0)' button when zero & giant AI keycaps in topbar */
@@ -1906,41 +1906,41 @@
 .studio.ia-3panel .topbar .ai-nav-btn [data-slot='shortcut-keys'],
 .studio.ia-3panel .topbar .ai-nav-btn .kbd,
 .studio.ia-3panel .topbar .export-caret {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .topbar .topbar-collab-slot button,
 .studio.ia-3panel .topbar .export-trigger,
 .studio.ia-3panel .topbar .ai-nav-btn {
-  height: 29px !important;
-  padding: 0 10px !important;
-  border-radius: 7px !important;
-  border: 1px solid var(--studio-border-subtle) !important;
-  background: var(--studio-panel) !important;
-  color: var(--studio-ink-secondary) !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+  height: 29px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel);
+  color: var(--studio-ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 
 /* 8.3 Sculptural 58px Top-Center Floating CAD Dock — Vertical Icon-Over-Label Tiles (Mockups #02~#11, #17) */
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
-  top: 52px !important;
-  height: 58px !important;
-  min-height: 58px !important;
-  max-height: 58px !important;
-  padding: 5px 10px !important;
-  border-radius: 14px !important;
-  border: 1px solid #e2e8f0 !important;
-  background: rgba(255, 255, 255, 0.97) !important;
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.04) !important;
-  gap: 3px !important;
+  top: 52px;
+  height: 58px;
+  min-height: 58px;
+  max-height: 58px;
+  padding: 5px 10px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.04);
+  gap: 3px;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
-  border-color: #313742 !important;
-  background: rgba(34, 38, 44, 0.96) !important;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.25) !important;
+  border-color: #313742;
+  background: rgba(34, 38, 44, 0.96);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.25);
 }
 
 .studio.ia-3panel .floating-pill-toolbar .model-command-rail,
@@ -1953,8 +1953,8 @@
 .studio.ia-3panel .floating-pill-toolbar .sketch-tool-group,
 .studio.ia-3panel .floating-pill-toolbar .sketch-tool-grid,
 .studio.ia-3panel .floating-pill-toolbar .sketch-pill-shell {
-  height: 48px !important;
-  gap: 4px !important;
+  height: 48px;
+  gap: 4px;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-tile,
@@ -1962,233 +1962,233 @@
 .studio.ia-3panel .floating-pill-toolbar .tool.model-command,
 .studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger {
   position: relative;
-  min-width: 50px !important;
-  height: 46px !important;
-  min-height: 46px !important;
-  max-height: 46px !important;
-  padding: 4px 7px !important;
-  border-radius: 10px !important;
-  border: 1px solid transparent !important;
-  background: transparent !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 3px !important;
-  font-size: 11px !important;
-  font-weight: 500 !important;
-  line-height: 1.1 !important;
-  color: #334155 !important;
+  min-width: 50px;
+  height: 46px;
+  min-height: 46px;
+  max-height: 46px;
+  padding: 4px 7px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.1;
+  color: #334155;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .ribbon-tile,
 :root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile,
 :root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .tool.model-command,
 :root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger {
-  color: #cbd5e1 !important;
+  color: #cbd5e1;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-tile:hover,
 .studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile:hover,
 .studio.ia-3panel .floating-pill-toolbar .tool.model-command:hover,
 .studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger:hover {
-  background: #f1f5f9 !important;
-  color: #0f172a !important;
+  background: #f1f5f9;
+  color: #0f172a;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .ribbon-tile:hover,
 :root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile:hover,
 :root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .tool.model-command:hover,
 :root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger:hover {
-  background: #2c323d !important;
-  color: #f8fafc !important;
+  background: #2c323d;
+  color: #f8fafc;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-tile svg,
 .studio.ia-3panel .floating-pill-toolbar .sketch-ribbon-tile svg,
 .studio.ia-3panel .floating-pill-toolbar .tool.model-command svg,
 .studio.ia-3panel .floating-pill-toolbar .tool.model-group-trigger > svg {
-  width: 20px !important;
-  height: 20px !important;
+  width: 20px;
+  height: 20px;
   flex-shrink: 0;
 }
 
 /* Hide inline caret inside label & tuck split-caret cleanly into top-right corner on hover so tiles look pure like Mockups #02~#11 */
 .studio.ia-3panel .floating-pill-toolbar .ribbon-tile-caret {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-tile {
-  position: relative !important;
-  height: 46px !important;
+  position: relative;
+  height: 46px;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret {
-  position: absolute !important;
-  top: 2px !important;
-  right: 1px !important;
-  width: 14px !important;
-  min-width: 14px !important;
-  height: 14px !important;
-  min-height: 14px !important;
-  border-radius: 4px !important;
-  padding: 0 !important;
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  width: 14px;
+  min-width: 14px;
+  height: 14px;
+  min-height: 14px;
+  border-radius: 4px;
+  padding: 0;
   opacity: 0.35;
-  background: transparent !important;
-  border: 0 !important;
+  background: transparent;
+  border: 0;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-tile:hover .ribbon-split-caret,
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret[aria-expanded='true'] {
   opacity: 0.95;
-  background: var(--studio-surface-hover) !important;
+  background: var(--studio-surface-hover);
 }
 
 /* Soft Rounded-Square Active Tile State (Mockups #02 Fillet, #07 Mate, #08 Pattern, #09 Section) */
 .studio.ia-3panel .floating-pill-toolbar [data-state='on'] {
-  background: #eef4ff !important;
-  border-color: #c7d9fe !important;
-  color: #1d4ed8 !important;
-  font-weight: 600 !important;
+  background: #eef4ff;
+  border-color: #c7d9fe;
+  color: #1d4ed8;
+  font-weight: 600;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar [data-state='on'] {
-  background: rgba(45, 212, 191, 0.14) !important;
-  border-color: rgba(45, 212, 191, 0.38) !important;
-  color: #2dd4bf !important;
-  font-weight: 600 !important;
+  background: rgba(45, 212, 191, 0.14);
+  border-color: rgba(45, 212, 191, 0.38);
+  color: #2dd4bf;
+  font-weight: 600;
 }
 
 /* Minimal Chevron Overflow Trigger '⌄' at Right Edge of Floating Dock (Mockup #04) */
 .studio.ia-3panel .floating-pill-toolbar .ribbon-tab-row {
-  height: 36px !important;
-  padding-left: 5px !important;
-  margin-left: 2px !important;
-  border-left: 1px solid var(--studio-border-subtle) !important;
+  height: 36px;
+  padding-left: 5px;
+  margin-left: 2px;
+  border-left: 1px solid var(--studio-border-subtle);
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tab[data-domain-tab='solid'] {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .floating-pill-toolbar [data-domain-more-trigger='true'] {
-  width: 28px !important;
-  min-width: 28px !important;
-  height: 38px !important;
-  padding: 0 !important;
-  border-radius: 8px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+  width: 28px;
+  min-width: 28px;
+  height: 38px;
+  padding: 0;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .studio.ia-3panel .floating-pill-toolbar [data-domain-more-trigger='true'] .more-domain-label {
-  display: none !important;
+  display: none;
 }
 
 /* Prominent Blue '✓ Finish Sketch' Button in Sketch Mode Dock (Mockups #05 & #11) */
 .studio.ia-3panel .floating-finish-sketch-btn {
-  height: 38px !important;
-  padding: 0 14px !important;
-  border-radius: 10px !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  gap: 5px !important;
-  background: #2563eb !important;
-  color: #ffffff !important;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25) !important;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 5px;
+  background: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
 }
 
 /* 8.4 Airy 52px Left Vertical Floating Icon Rail (6 Core Modes, 20px Crisp Icons — Mockups #02~#11, #14) */
 .workbench-icon-rail {
-  top: 52px !important;
-  left: 12px !important;
-  padding: 8px 5px !important;
-  border-radius: 14px !important;
-  border: 1px solid #e2e8f0 !important;
-  background: #ffffff !important;
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06), 0 2px 6px rgba(15, 23, 42, 0.03) !important;
-  gap: 8px !important;
+  top: 52px;
+  left: 12px;
+  padding: 8px 5px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06), 0 2px 6px rgba(15, 23, 42, 0.03);
+  gap: 8px;
 }
 
 :root[data-theme='dark'] .workbench-icon-rail {
-  border-color: #313742 !important;
-  background: #22262c !important;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.40) !important;
+  border-color: #313742;
+  background: #22262c;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.40);
 }
 
 .workbench-rail-modes {
-  gap: 5px !important;
+  gap: 5px;
 }
 
 .workbench-icon-rail .workbench-rail-btn {
-  width: 42px !important;
-  height: 48px !important;
-  padding: 4px 2px !important;
-  border-radius: 10px !important;
-  gap: 4px !important;
-  color: #475569 !important;
+  width: 42px;
+  height: 48px;
+  padding: 4px 2px;
+  border-radius: 10px;
+  gap: 4px;
+  color: #475569;
 }
 
 :root[data-theme='dark'] .workbench-icon-rail .workbench-rail-btn {
-  color: #cbd5e1 !important;
+  color: #cbd5e1;
 }
 
 .workbench-icon-rail .workbench-rail-btn svg {
-  width: 19px !important;
-  height: 19px !important;
+  width: 19px;
+  height: 19px;
 }
 
 .workbench-rail-label {
-  font-size: var(--fs-caption) !important;
-  font-weight: 500 !important;
-  letter-spacing: -0.01em !important;
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
 :root[data-theme='light'] .workbench-icon-rail .workbench-rail-btn.on,
 :root[data-theme='light'] .workbench-icon-rail .workbench-rail-btn[data-rail-active='true'] {
-  background: #eef4ff !important;
-  border-color: #c7d9fe !important;
-  color: #1d4ed8 !important;
+  background: #eef4ff;
+  border-color: #c7d9fe;
+  color: #1d4ed8;
 }
 
 :root[data-theme='dark'] .workbench-icon-rail .workbench-rail-btn.on,
 :root[data-theme='dark'] .workbench-icon-rail .workbench-rail-btn[data-rail-active='true'] {
-  background: rgba(45, 212, 191, 0.14) !important;
-  border-color: rgba(45, 212, 191, 0.36) !important;
-  color: #2dd4bf !important;
+  background: rgba(45, 212, 191, 0.14);
+  border-color: rgba(45, 212, 191, 0.36);
+  color: #2dd4bf;
 }
 
 /* 8.5 240px Collapsible Browser Tree Card with Delicate Tree Guide Lines & Single-Bar Active Row (Mockups #02, #14) */
 .studio.ia-3panel .left-nav {
-  top: 52px !important;
-  left: 72px !important;
-  border-radius: 14px !important;
-  border: 1px solid #e2e8f0 !important;
-  background: #ffffff !important;
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06), 0 2px 6px rgba(15, 23, 42, 0.03) !important;
+  top: 52px;
+  left: 72px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06), 0 2px 6px rgba(15, 23, 42, 0.03);
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .left-nav {
-  border-color: #313742 !important;
-  background: #22262c !important;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.40) !important;
+  border-color: #313742;
+  background: #22262c;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.40);
 }
 
 .studio.ia-3panel .left-nav-head {
-  min-height: 42px !important;
-  padding: 0 10px 0 14px !important;
+  min-height: 42px;
+  padding: 0 10px 0 14px;
 }
 
 .left-nav-card-title {
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.01em !important;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 /* Keep secondary Specs/Versions tab switcher ultra-quiet until header hover so Browser header looks pure like Mockups #02 & #14 */
 .studio.ia-3panel .left-nav-tabs {
-  background: transparent !important;
-  border: 0 !important;
+  background: transparent;
+  border: 0;
   opacity: 0.42;
   transition: opacity 0.15s ease;
 }
@@ -2200,24 +2200,24 @@
 }
 
 .browser-search-wrap {
-  padding: 8px 12px !important;
+  padding: 8px 12px;
 }
 
 :root[data-theme='light'] .browser-search-input {
-  background: #f8fafc !important;
-  border-color: #e2e8f0 !important;
+  background: #f8fafc;
+  border-color: #e2e8f0;
 }
 
 :root[data-theme='dark'] .browser-search-input {
-  background: #181b20 !important;
-  border-color: #2f3642 !important;
+  background: #181b20;
+  border-color: #2f3642;
 }
 
 /* Delicate vertical tree hierarchy connector lines (Mockup #14) */
 .browser-origin-items {
   position: relative;
-  margin-left: 13px !important;
-  padding: 2px 0 6px 10px !important;
+  margin-left: 13px;
+  padding: 2px 0 6px 10px;
   border-left: 1px solid var(--studio-border-subtle);
 }
 
@@ -2227,220 +2227,220 @@
 }
 
 .studio.ia-3panel .ol-step-row {
-  margin-left: 18px !important;
-  padding-left: 8px !important;
-  border-left: 1px solid var(--studio-border-subtle) !important;
-  border-radius: 0 6px 6px 0 !important;
+  margin-left: 18px;
+  padding-left: 8px;
+  border-left: 1px solid var(--studio-border-subtle);
+  border-radius: 0 6px 6px 0;
 }
 
 /* Fix double-border bug on selected Browser Tree row: ONLY outer .ol-row.sel draws the 2.5px left bar & soft tint! */
 .studio.ia-3panel .ol-row.sel {
-  background: #eef4ff !important;
-  box-shadow: inset 2.5px 0 0 #2563eb !important;
-  border-radius: 6px !important;
+  background: #eef4ff;
+  box-shadow: inset 2.5px 0 0 #2563eb;
+  border-radius: 6px;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .ol-row.sel {
-  background: rgba(45, 212, 191, 0.13) !important;
-  box-shadow: inset 2.5px 0 0 #2dd4bf !important;
+  background: rgba(45, 212, 191, 0.13);
+  box-shadow: inset 2.5px 0 0 #2dd4bf;
 }
 
 .studio.ia-3panel .ol-row.sel button.ol.sel,
 .studio.ia-3panel .ol-row button.ol.sel {
-  background: transparent !important;
-  box-shadow: none !important;
+  background: transparent;
+  box-shadow: none;
 }
 
 /* Subtle refined status dots in Browser Tree instead of loud oversized green circles */
 .studio.ia-3panel .tree-status-dot,
 .studio.ia-3panel .ol-step-row .status-dot {
-  width: 5px !important;
-  height: 5px !important;
+  width: 5px;
+  height: 5px;
   opacity: 0.75;
 }
 
 /* 8.6 Refined 300px Right Elevated Inspector Drawer, Custom Range Slider & Switches (Mockups #02, #04, #06, #08, #15) */
 .studio.ia-3panel .dock,
 .studio.ia-3panel .dock.sheet {
-  top: 156px !important;
-  right: 16px !important;
-  max-height: calc(100vh - 200px) !important;
-  border-radius: 14px !important;
-  border: 1px solid #e2e8f0 !important;
-  background: #ffffff !important;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04) !important;
+  top: 156px;
+  right: 16px;
+  max-height: calc(100vh - 200px);
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .dock,
 :root[data-theme='dark'] .studio.ia-3panel .dock.sheet {
-  border-color: #313742 !important;
-  background: #22262c !important;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.44) !important;
+  border-color: #313742;
+  background: #22262c;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.44);
 }
 
 .studio.ia-3panel .dock .hud > .hud-title,
 .inspector-drawer-header {
-  padding: 0 14px !important;
+  padding: 0 14px;
 }
 
 /* Hide redundant small left icon in Active Edit header so title aligns cleanly with form left edge like Mockups #02, #06, #08, #15 */
 .studio.ia-3panel .dock .hud > .hud-title > .ui-icon:first-child,
 .studio.ia-3panel .dock .hud > .hud-title > .cad-icon:first-child {
-  display: none !important;
+  display: none;
 }
 
 .inspector-drawer-title {
-  font-size: var(--fs-title) !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.01em !important;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .hud-body,
 .inspector-drawer-body {
-  padding: 14px !important;
-  gap: 10px !important;
+  padding: 14px;
+  gap: 10px;
 }
 
 /* Crisp 2-Column Horizontal Label + Control Grid with word-break: keep-all (zero awkward Korean mid-word wrapping!) */
 .studio.ia-3panel .dock .field {
-  display: grid !important;
-  grid-template-columns: 92px minmax(0, 1fr) !important;
-  align-items: center !important;
-  column-gap: 10px !important;
-  row-gap: 4px !important;
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 4px;
 }
 
 .studio.ia-3panel .dock .field > span:first-child {
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  line-height: 1.3 !important;
-  color: #475569 !important;
-  word-break: keep-all !important;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #475569;
+  word-break: keep-all;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .dock .field > span:first-child {
-  color: #cbd5e1 !important;
+  color: #cbd5e1;
 }
 
 :root[data-theme='light'] .studio.ia-3panel .dock .hud-field-ctrl,
 :root[data-theme='light'] .studio.ia-3panel .dock [data-slot='select-trigger'],
 :root[data-theme='light'] .studio.ia-3panel .dock input:not([type='range']):not([type='checkbox']):not([type='file']) {
-  height: 33px !important;
-  min-height: 33px !important;
-  border-radius: 8px !important;
-  background: #ffffff !important;
-  border: 1px solid #dce3ed !important;
-  color: #0f172a !important;
-  font-size: var(--fs-body) !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02) !important;
+  height: 33px;
+  min-height: 33px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #dce3ed;
+  color: #0f172a;
+  font-size: var(--fs-body);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .dock .hud-field-ctrl,
 :root[data-theme='dark'] .studio.ia-3panel .dock [data-slot='select-trigger'],
 :root[data-theme='dark'] .studio.ia-3panel .dock input:not([type='range']):not([type='checkbox']):not([type='file']) {
-  height: 33px !important;
-  min-height: 33px !important;
-  border-radius: 8px !important;
-  background: #181b20 !important;
-  border: 1px solid #323844 !important;
-  color: #f8fafc !important;
-  font-size: var(--fs-body) !important;
+  height: 33px;
+  min-height: 33px;
+  border-radius: 8px;
+  background: #181b20;
+  border: 1px solid #323844;
+  color: #f8fafc;
+  font-size: var(--fs-body);
 }
 
 /* Custom Range Slider Track & Ringed White Circular Thumb (Mockup #15) */
 .studio-range-slider {
-  -webkit-appearance: none !important;
-  appearance: none !important;
-  height: 5px !important;
-  border-radius: 999px !important;
-  background: #e2e8f0 !important;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 999px;
+  background: #e2e8f0;
 }
 
 :root[data-theme='dark'] .studio-range-slider {
-  background: #343b47 !important;
+  background: #343b47;
 }
 
 .studio-range-slider::-webkit-slider-thumb {
-  -webkit-appearance: none !important;
-  appearance: none !important;
-  width: 15px !important;
-  height: 15px !important;
-  border-radius: 999px !important;
-  background: #ffffff !important;
-  border: 2.5px solid #2563eb !important;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22) !important;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2.5px solid #2563eb;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
   cursor: pointer;
 }
 
 :root[data-theme='dark'] .studio-range-slider::-webkit-slider-thumb {
-  border-color: #2dd4bf !important;
+  border-color: #2dd4bf;
 }
 
 /* Dark-mode Toggle Switch Checked State in #2DD4BF Cyan-Teal (Mockup #15 Section 03) */
 :root[data-theme='dark'] .studio-switch.is-checked {
-  background: #2dd4bf !important;
+  background: #2dd4bf;
 }
 
 :root[data-theme='dark'] .studio-switch.is-checked .studio-switch-thumb {
-  background: #0f172a !important;
+  background: #0f172a;
 }
 
 /* Inspector Footer Buttons (Cancel + Apply — Mockups #02, #04, #06, #08, #15) */
 .studio.ia-3panel .dock .hud > .hud-actions,
 .inspector-drawer-footer {
-  padding: 0 14px !important;
-  gap: 8px !important;
+  padding: 0 14px;
+  gap: 8px;
 }
 
 .studio.ia-3panel .dock .hud-actions button,
 .inspector-drawer-footer button {
-  height: 34px !important;
-  min-height: 34px !important;
-  padding: 0 16px !important;
-  border-radius: 8px !important;
-  font-size: var(--fs-body) !important;
-  font-weight: 600 !important;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: var(--fs-body);
+  font-weight: 600;
 }
 
 /* 8.7 Connected Horizontal Node-Stepper Bottom Parametric History Timeline Pill (Mockups #02, #05~#11, #16, #17) */
 .studio.ia-3panel .history {
-  bottom: 28px !important;
-  height: 44px !important;
-  min-height: 44px !important;
-  max-height: 44px !important;
-  padding: 3px 12px !important;
-  border-radius: 14px !important;
-  border: 1px solid #e2e8f0 !important;
-  background: rgba(255, 255, 255, 0.97) !important;
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.04) !important;
-  gap: 0 !important;
+  bottom: 28px;
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
+  padding: 3px 12px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.04);
+  gap: 0;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .history {
-  border-color: #313742 !important;
-  background: rgba(34, 38, 44, 0.96) !important;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42) !important;
+  border-color: #313742;
+  background: rgba(34, 38, 44, 0.96);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
 }
 
 .history-playback-controls {
-  padding-right: 10px !important;
-  margin-right: 8px !important;
+  padding-right: 10px;
+  margin-right: 8px;
   height: 28px;
 }
 
 .studio.ia-3panel .history .hs {
-  position: relative !important;
-  min-width: 68px !important;
-  height: 36px !important;
-  padding: 1px 8px !important;
-  border-radius: 8px !important;
-  border: 1px solid transparent !important;
-  background: transparent !important;
-  display: inline-flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 2px !important;
+  position: relative;
+  min-width: 68px;
+  height: 36px;
+  padding: 1px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
 }
 
 /* Continuous 2px horizontal connecting line across adjacent timeline nodes! */
@@ -2499,8 +2499,8 @@
 }
 
 .hs-node-badge svg {
-  width: 13px !important;
-  height: 13px !important;
+  width: 13px;
+  height: 13px;
 }
 
 /* Highlight latest active step or editing step with signature bullseye ring (Mockups #02, #06, #16) */
@@ -2523,110 +2523,110 @@
 }
 
 .hs-node-badge.is-warn {
-  border-color: #f59e0b !important;
+  border-color: #f59e0b;
 }
 
 .hs-node-badge.is-failed {
-  border-color: #ef4444 !important;
+  border-color: #ef4444;
 }
 
 .studio.ia-3panel .history .hs .hs-label {
   position: relative;
   z-index: 1;
-  font-size: var(--fs-caption) !important;
-  font-weight: 500 !important;
-  line-height: 1.1 !important;
-  color: var(--studio-ink-secondary) !important;
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  line-height: 1.1;
+  color: var(--studio-ink-secondary);
   white-space: nowrap;
 }
 
 .studio.ia-3panel .history .hs:last-of-type:not(.rolled) .hs-label,
 .studio.ia-3panel .history .hs.edit .hs-label {
-  color: var(--studio-ink) !important;
-  font-weight: 600 !important;
+  color: var(--studio-ink);
+  font-weight: 600;
 }
 
 .studio.ia-3panel .history .marker {
   margin-left: 4px;
-  height: 30px !important;
+  height: 30px;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .history .marker {
-  background: #2dd4bf !important;
-  box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.2) !important;
+  background: #2dd4bf;
+  box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.2);
 }
 
 /* 8.8 Architectural Silver-White / Anodized Slate ViewCube, Compact Canvas Value Pill & Clean Status Line (Mockups #02, #04, #06) */
 :root[data-theme='light'] .studio.ia-3panel .view-cube .vc-part {
-  fill: color-mix(in srgb, #ffffff calc(var(--shade) * 100%), #cfd8e4) !important;
-  stroke: #64748b !important;
-  stroke-width: 0.75 !important;
-  opacity: 0.97 !important;
+  fill: color-mix(in srgb, #ffffff calc(var(--shade) * 100%), #cfd8e4);
+  stroke: #64748b;
+  stroke-width: 0.75;
+  opacity: 0.97;
 }
 
 :root[data-theme='light'] .studio.ia-3panel .view-cube .vc-part:not(.face) {
-  fill: color-mix(in srgb, #eef2f7 calc(var(--shade) * 100%), #cbd5e1) !important;
+  fill: color-mix(in srgb, #eef2f7 calc(var(--shade) * 100%), #cbd5e1);
 }
 
 :root[data-theme='light'] .studio.ia-3panel .view-cube .vc-part.hot {
-  fill: #dbeafe !important;
-  stroke: #2563eb !important;
+  fill: #dbeafe;
+  stroke: #2563eb;
 }
 
 :root[data-theme='light'] .studio.ia-3panel .view-cube .vc-label {
-  fill: #334155 !important;
-  font-weight: 700 !important;
+  fill: #334155;
+  font-weight: 700;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .view-cube .vc-part {
-  fill: color-mix(in srgb, #3b4250 calc(var(--shade) * 100%), #1a1d22) !important;
-  stroke: #64748b !important;
-  stroke-width: 0.75 !important;
+  fill: color-mix(in srgb, #3b4250 calc(var(--shade) * 100%), #1a1d22);
+  stroke: #64748b;
+  stroke-width: 0.75;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .view-cube .vc-part.hot {
-  fill: rgba(45, 212, 191, 0.35) !important;
-  stroke: #2dd4bf !important;
+  fill: rgba(45, 212, 191, 0.35);
+  stroke: #2dd4bf;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .view-cube .vc-label {
-  fill: #e2e8f0 !important;
-  font-weight: 700 !important;
+  fill: #e2e8f0;
+  font-weight: 700;
 }
 
 /* Compact Single-Line Floating Value Pill on 3D Canvas (Mockup #06 'R 4.50 mm') */
 .studio.ia-3panel .handle-value[data-gizmo-inline-input='true'] {
-  width: auto !important;
-  min-width: 136px !important;
-  padding: 5px 10px !important;
-  border-radius: 9px !important;
-  border: 1px solid var(--studio-border-subtle) !important;
-  background: var(--studio-panel) !important;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.10) !important;
+  width: auto;
+  min-width: 136px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.10);
 }
 
 .studio.ia-3panel .handle-value[data-gizmo-inline-input='true']:not(:focus-within) > span:last-child {
-  display: none !important;
+  display: none;
 }
 
 /* Borderless Whisper-Clean Bottom Metadata Strip (Mockups #04 & #06) */
 .studio.ia-3panel .corner-left button {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  height: 20px !important;
-  padding: 0 4px !important;
-  font-size: 11px !important;
-  color: var(--studio-ink-muted) !important;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  height: 20px;
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--studio-ink-muted);
 }
 
 
 /* 8.9 High-Specificity Floating Dock Labels, Active .on Tile, Single-Line Value Pill & Sketch Cleanliness */
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
-  height: 60px !important;
-  min-height: 60px !important;
-  max-height: 60px !important;
-  padding: 5px 10px !important;
+  height: 60px;
+  min-height: 60px;
+  max-height: 60px;
+  padding: 5px 10px;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .model-command-rail,
@@ -2639,24 +2639,24 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-group,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-grid,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-pill-shell {
-  height: 50px !important;
-  overflow-y: visible !important;
+  height: 50px;
+  overflow-y: visible;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-command,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger {
-  min-width: 52px !important;
-  height: 50px !important;
-  min-height: 50px !important;
-  max-height: 50px !important;
-  padding: 4px 7px !important;
-  gap: 3px !important;
-  overflow: visible !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
+  min-width: 52px;
+  height: 50px;
+  min-height: 50px;
+  max-height: 50px;
+  padding: 4px 7px;
+  gap: 3px;
+  overflow: visible;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile .cad-icon,
@@ -2667,98 +2667,98 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-command .ui-icon,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger > .cad-icon,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger > .ui-icon {
-  width: 19px !important;
-  height: 19px !important;
-  min-width: 19px !important;
-  min-height: 19px !important;
-  flex: none !important;
+  width: 19px;
+  height: 19px;
+  min-width: 19px;
+  min-height: 19px;
+  flex: none;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool .tool-btn-label,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-command > span:not(.ribbon-prereq-badge) {
-  display: block !important;
-  font-size: var(--fs-caption) !important;
-  font-weight: 500 !important;
-  line-height: 1.2 !important;
-  letter-spacing: -0.01em !important;
-  white-space: nowrap !important;
-  overflow: visible !important;
-  max-width: none !important;
+  display: block;
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: visible;
+  max-width: none;
 }
 
 /* Soft Rounded-Square Active Tile State (.tool.on & [aria-pressed='true']) matching Mockups #02, #04, #06, #08, #09 */
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.on,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool[aria-pressed='true'] {
-  background: #eef4ff !important;
-  border: 1px solid #c7d9fe !important;
-  color: #1d4ed8 !important;
-  box-shadow: none !important;
+  background: #eef4ff;
+  border: 1px solid #c7d9fe;
+  color: #1d4ed8;
+  box-shadow: none;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.on .tool-btn-label,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool[aria-pressed='true'] .tool-btn-label {
-  font-weight: 600 !important;
-  color: #1d4ed8 !important;
+  font-weight: 600;
+  color: #1d4ed8;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.on,
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool[aria-pressed='true'] {
-  background: rgba(45, 212, 191, 0.15) !important;
-  border: 1px solid rgba(45, 212, 191, 0.40) !important;
-  color: #2dd4bf !important;
-  box-shadow: none !important;
+  background: rgba(45, 212, 191, 0.15);
+  border: 1px solid rgba(45, 212, 191, 0.40);
+  color: #2dd4bf;
+  box-shadow: none;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.on .tool-btn-label,
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool[aria-pressed='true'] .tool-btn-label {
-  font-weight: 600 !important;
-  color: #2dd4bf !important;
+  font-weight: 600;
+  color: #2dd4bf;
 }
 
 /* Quiet borderless shortcut hint inside Topbar Search Input (targets [data-slot='kbd']) & keep brand visible during Sketch */
 .studio.ia-3panel .topbar [data-topbar-palette-btn='true'] [data-slot='kbd'] {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  padding: 0 !important;
-  min-width: 0 !important;
-  height: auto !important;
-  font-size: 11px !important;
-  font-weight: 500 !important;
-  color: var(--studio-ink-disabled) !important;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  min-width: 0;
+  height: auto;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--studio-ink-disabled);
 }
 
 .studio.ia-3panel .topbar.is-sketching .brand {
-  display: inline-flex !important;
+  display: inline-flex;
 }
 
 /* Keep 2D Sketch floating guidance pill cleanly above the 54px History Timeline */
 .studio.ia-3panel.sketching-ui3 .viewport [role='status'],
 .studio.ia-3panel.sketching-ui3 .sk-hint {
-  bottom: 92px !important;
+  bottom: 92px;
 }
 
 /* Always keep on-canvas gizmo value box a sleek single-line pill ('반지름 [ 2 ] mm' like Mockup #06 'R 4.50 mm') */
 .studio.ia-3panel .handle-value[data-gizmo-inline-input='true'] > span:last-child {
-  display: none !important;
+  display: none;
 }
 
 /* Keep read-only metric rows in Inspector (e.g. '선택한 네이티브 모서리 16') crisp single-line flex rows */
 .studio.ia-3panel .dock .field[role='group'] {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  gap: 8px !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .studio.ia-3panel .dock .field[role='group'] > span:first-child {
-  white-space: nowrap !important;
+  white-space: nowrap;
 }
 
 /* Lift 2D Sketch contextual hint bar cleanly above 54px History Timeline */
 .studio.ia-3panel.sketching-ui3 [data-sketch-context-hint],
 .studio.ia-3panel.sketching-ui3 .viewport div[class*='bottom-'][class*='-translate-x-1/2'] {
-  bottom: 90px !important;
+  bottom: 90px;
 }
 
 /* ==========================================================================
@@ -2767,41 +2767,41 @@
 
 /* 9.1 1.1px Fine Architectural Geometric Line-Art Icons & Uniform Dock Slate Ink */
 .studio.ia-3panel .cad-icon {
-  stroke-width: 1.1 !important;
+  stroke-width: 1.1;
 }
 
 .studio.ia-3panel .cad-icon.sm {
-  stroke-width: 1.2 !important;
+  stroke-width: 1.2;
 }
 
 .studio.ia-3panel .ui-icon {
-  stroke-width: 1.1 !important;
+  stroke-width: 1.1;
 }
 
 .studio.ia-3panel .ui-icon.sm {
-  stroke-width: 1.2 !important;
+  stroke-width: 1.2;
 }
 
 /* Pure line-art CAD glyphs without muddy semi-transparent polygon fills */
 .studio.ia-3panel .cad-icon path[style*='fill'],
 .studio.ia-3panel .cad-icon ellipse[style*='fill'],
 .studio.ia-3panel .cad-icon rect[style*='fill'] {
-  fill: none !important;
+  fill: none;
 }
 
 /* Uniform crisp ink across ALL Floating Dock tools (.tool.off uses class 'off', and Extrude sets aria-disabled via focusHelp) */
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.off:not(:disabled),
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile.off:not(:disabled),
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger.off:not(:disabled) {
-  opacity: 1 !important;
-  color: #334155 !important;
+  opacity: 1;
+  color: #334155;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.off:not(:disabled),
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile.off:not(:disabled),
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger.off:not(:disabled) {
-  opacity: 1 !important;
-  color: #cbd5e1 !important;
+  opacity: 1;
+  color: #cbd5e1;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.off:not(:disabled) .cad-icon,
@@ -2810,41 +2810,41 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile.off:not(:disabled) .cad-icon,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile.off:not(:disabled) .ui-icon,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile.off:not(:disabled) .tool-btn-label {
-  opacity: 1 !important;
-  color: inherit !important;
+  opacity: 1;
+  color: inherit;
 }
 
 /* Eliminate stray floating 'v' split-carets hovering beside icons at rest (reveal only on tile hover/open) */
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret {
-  opacity: 0 !important;
-  pointer-events: none !important;
-  top: 2px !important;
-  right: 1px !important;
-  width: 13px !important;
-  min-width: 13px !important;
-  height: 13px !important;
-  min-height: 13px !important;
-  transition: opacity 120ms ease !important;
+  opacity: 0;
+  pointer-events: none;
+  top: 2px;
+  right: 1px;
+  width: 13px;
+  min-width: 13px;
+  height: 13px;
+  min-height: 13px;
+  transition: opacity 120ms ease;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-tile:hover .ribbon-split-caret,
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-tile:focus-within .ribbon-split-caret,
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret[aria-expanded='true'] {
-  opacity: 0.82 !important;
-  pointer-events: auto !important;
+  opacity: 0.82;
+  pointer-events: auto;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-prereq-badge {
-  display: none !important;
+  display: none;
 }
 
 /* 9.2 Stage Stacking Context Release & Non-Overlapping Display Popover Beside Right Drawer */
 .studio.ia-3panel > .stage {
-  z-index: auto !important;
+  z-index: auto;
 }
 
 .studio.ia-3panel .stage > .viewport {
-  z-index: auto !important;
+  z-index: auto;
 }
 
 .studio.ia-3panel .stage > .viewport > canvas {
@@ -2852,77 +2852,77 @@
 }
 
 .studio.ia-3panel .floating-pill-toolbar {
-  z-index: var(--z-hud) !important;
+  z-index: var(--z-hud);
 }
 
 .studio.ia-3panel .history {
-  z-index: var(--z-hud) !important;
+  z-index: var(--z-hud);
 }
 
 .studio.ia-3panel .view-cube,
 .studio.ia-3panel .corner-left,
 .studio.ia-3panel .corner-right {
-  z-index: var(--z-hud) !important;
+  z-index: var(--z-hud);
 }
 
 .studio.ia-3panel .corner-right:has(.previews),
 .studio.ia-3panel .corner-right:has(.select-menu) {
-  z-index: var(--z-popover) !important;
+  z-index: var(--z-popover);
 }
 
 .studio.ia-3panel .corner-right .previews,
 .studio.ia-3panel .corner-right .select-menu {
-  position: fixed !important;
-  bottom: 88px !important;
-  right: max(16px, min(calc(var(--inspector-open-w, 16px) + 10px), calc(100vw - 344px))) !important;
-  z-index: var(--z-popover) !important;
-  max-height: calc(100vh - 148px) !important;
+  position: fixed;
+  bottom: 88px;
+  right: max(16px, min(calc(var(--inspector-open-w, 16px) + 10px), calc(100vw - 344px)));
+  z-index: var(--z-popover);
+  max-height: calc(100vh - 148px);
 }
 
 .studio.ia-3panel .views.display.display-popover {
-  width: 316px !important;
-  max-width: calc(100vw - 32px) !important;
-  max-height: calc(100vh - 152px) !important;
-  border-radius: 14px !important;
-  border: 1px solid #e2e8f0 !important;
-  background: #ffffff !important;
-  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.13), 0 3px 10px rgba(15, 23, 42, 0.06) !important;
-  padding: 10px 12px !important;
+  width: 316px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 152px);
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.13), 0 3px 10px rgba(15, 23, 42, 0.06);
+  padding: 10px 12px;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .views.display.display-popover {
-  border-color: #313742 !important;
-  background: #22262c !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.50), 0 4px 12px rgba(0, 0, 0, 0.30) !important;
+  border-color: #313742;
+  background: #22262c;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.50), 0 4px 12px rgba(0, 0, 0, 0.30);
 }
 
 .studio.ia-3panel .views .display-popover-tab.active,
 .studio.ia-3panel .views .display-popover-tab.active:hover {
-  background: var(--studio-surface-active) !important;
-  color: var(--studio-ink) !important;
-  border-color: transparent !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+  background: var(--studio-surface-active);
+  color: var(--studio-ink);
+  border-color: transparent;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 /* 9.3 Flat Cohesive Right Properties Inspector (Mockup #15 — Zero Nested Card-in-Card Borders!) */
 .studio.ia-3panel .dock .right-col:not([data-inspector-surface='command-hud']):not([data-inspector-surface='assembly-cut']) {
-  padding: 0 !important;
-  gap: 0 !important;
+  padding: 0;
+  gap: 0;
 }
 
 .studio.ia-3panel .dock .right-col > .card.props,
 .studio.ia-3panel .dock .card.props {
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  padding: 12px 14px !important;
-  margin: 0 !important;
-  width: 100% !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 0 !important;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  padding: 12px 14px;
+  margin: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
 
 /* Pick-Target Chip Selector (Mockup #15 Section 02) */
@@ -2983,173 +2983,173 @@
 
 /* Clean Proportional Tabular Key-Value Rows inside Properties (eliminate giant Courier monospace!) */
 .studio.ia-3panel .dock .card.props .kv {
-  min-height: 24px !important;
-  padding: 2px 0 !important;
-  font-size: 12px !important;
-  color: var(--studio-ink-muted) !important;
-  align-items: center !important;
-  gap: 8px !important;
+  min-height: 24px;
+  padding: 2px 0;
+  font-size: 12px;
+  color: var(--studio-ink-muted);
+  align-items: center;
+  gap: 8px;
 }
 
 .studio.ia-3panel .dock .card.props .kv > b {
-  font-family: var(--sans) !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  font-variant-numeric: tabular-nums !important;
-  color: var(--studio-ink) !important;
-  letter-spacing: -0.005em !important;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--studio-ink);
+  letter-spacing: -0.005em;
 }
 
 /* Compact Refined Colour Swatches */
 .studio.ia-3panel .dock .card.props .kv-swatch-row {
-  align-items: flex-start !important;
-  padding-top: 4px !important;
+  align-items: flex-start;
+  padding-top: 4px;
 }
 
 .studio.ia-3panel .dock .card.props .swatches {
-  gap: 4px !important;
-  max-width: 172px !important;
+  gap: 4px;
+  max-width: 172px;
 }
 
 .studio.ia-3panel .dock .card.props .swatch {
-  width: 14px !important;
-  height: 14px !important;
-  border-radius: 4px !important;
-  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.14) !important;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.14);
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .dock .card.props .swatch {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
 }
 
 .studio.ia-3panel .dock .card.props .swatch.on {
-  outline: 1.75px solid var(--studio-accent) !important;
-  outline-offset: 1.5px !important;
+  outline: 1.75px solid var(--studio-accent);
+  outline-offset: 1.5px;
 }
 
 /* 9.4 Tight ("쫀쫀한") 240px Left Browser Tree & Mockup #14 Single-Pill Active Row Highlight */
 .studio.ia-3panel .left-nav-head {
-  height: 36px !important;
-  min-height: 36px !important;
-  max-height: 36px !important;
-  padding: 0 8px 0 12px !important;
-  border-bottom: 1px solid var(--studio-border-subtle) !important;
-  gap: 4px !important;
+  height: 36px;
+  min-height: 36px;
+  max-height: 36px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--studio-border-subtle);
+  gap: 4px;
 }
 
 .studio.ia-3panel .left-nav-card-title {
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  letter-spacing: 0.01em !important;
-  color: var(--studio-ink) !important;
-  margin-right: auto !important;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--studio-ink);
+  margin-right: auto;
 }
 
 .studio.ia-3panel .left-nav-tabs {
-  padding: 2px !important;
-  gap: 6px !important;
-  overflow: visible !important;
+  padding: 2px;
+  gap: 6px;
+  overflow: visible;
 }
 
 .studio.ia-3panel .left-nav-tabs .left-nav-tab {
-  position: relative !important;
-  width: 26px !important;
-  min-width: 26px !important;
-  height: 24px !important;
-  padding: 0 !important;
-  border-radius: 5px !important;
-  overflow: visible !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+  position: relative;
+  width: 26px;
+  min-width: 26px;
+  height: 24px;
+  padding: 0;
+  border-radius: 5px;
+  overflow: visible;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .studio.ia-3panel .left-nav[data-left-tab='tree'] .left-nav-tabs .left-nav-tab:first-child {
-  display: none !important;
+  display: none;
 }
 
 .workbench-icon-rail {
-  padding: 8px 3px !important;
+  padding: 8px 3px;
 }
 
 .workbench-icon-rail .workbench-rail-btn {
-  width: 46px !important;
-  padding: 4px 1px !important;
+  width: 46px;
+  padding: 4px 1px;
 }
 
 .workbench-rail-label {
-  font-size: var(--fs-caption) !important;
-  letter-spacing: -0.02em !important;
-  max-width: 45px !important;
+  font-size: var(--fs-caption);
+  letter-spacing: -0.02em;
+  max-width: 45px;
 }
 
 .studio.ia-3panel .browser-search-wrap {
-  padding: 6px 8px 3px !important;
-  border-bottom: 0 !important;
+  padding: 6px 8px 3px;
+  border-bottom: 0;
 }
 
 .studio.ia-3panel .browser-search-input {
-  height: 28px !important;
-  min-height: 28px !important;
-  border-radius: 6px !important;
-  font-size: 12px !important;
+  height: 28px;
+  min-height: 28px;
+  border-radius: 6px;
+  font-size: 12px;
 }
 
 .studio.ia-3panel .browser-search-input input {
-  height: 26px !important;
-  font-size: 12px !important;
+  height: 26px;
+  font-size: 12px;
 }
 
 /* Remove horizontal divider chopping Origin from Bodies; keep tight 4px folder rhythm (Mockup #14) */
 .studio.ia-3panel .browser-origin-group {
-  padding: 2px 6px 2px !important;
-  border-bottom: 0 !important;
+  padding: 2px 6px 2px;
+  border-bottom: 0;
 }
 
 .studio.ia-3panel .browser-folder-header,
 .studio.ia-3panel .browser-section-toggle {
-  height: 25px !important;
-  min-height: 25px !important;
-  padding: 0 6px !important;
-  border-radius: 5px !important;
-  gap: 5px !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  color: var(--studio-ink) !important;
+  height: 25px;
+  min-height: 25px;
+  padding: 0 6px;
+  border-radius: 5px;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--studio-ink);
 }
 
 /* Reset .ol-head inside TreeFolderHeader so it flows inline without uppercase/margins */
 .studio.ia-3panel .browser-folder-header .ol-head,
 .studio.ia-3panel .model-tree-item .browser-folder-header .ol-head {
-  margin: 0 !important;
-  padding: 0 !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.005em !important;
-  text-transform: none !important;
-  color: inherit !important;
-  display: inline !important;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  text-transform: none;
+  color: inherit;
+  display: inline;
 }
 
 .studio.ia-3panel .model-tree-item[data-tree-kind='head'] {
-  padding: 3px 6px 1px !important;
+  padding: 3px 6px 1px;
 }
 
 /* Delicate 1px vertical hierarchy connector lines & tight 25px rows (Mockup #14) */
 .studio.ia-3panel .browser-origin-items {
-  margin-left: 11px !important;
-  padding: 1px 0 2px 8px !important;
-  border-left: 1px solid var(--studio-border-subtle) !important;
-  gap: 1px !important;
+  margin-left: 11px;
+  padding: 1px 0 2px 8px;
+  border-left: 1px solid var(--studio-border-subtle);
+  gap: 1px;
 }
 
 .studio.ia-3panel .browser-origin-row {
-  height: 24px !important;
-  min-height: 24px !important;
-  padding: 0 6px !important;
-  border-radius: 5px !important;
-  gap: 6px !important;
-  font-size: 12px !important;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 6px;
+  border-radius: 5px;
+  gap: 6px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -3158,14 +3158,14 @@
 }
 
 .studio.ia-3panel .browser-origin-plane-icon {
-  width: 13.5px !important;
-  height: 13.5px !important;
+  width: 13.5px;
+  height: 13.5px;
   color: var(--studio-ink-muted);
 }
 
 .studio.ia-3panel .browser-origin-eye {
-  width: 13.5px !important;
-  height: 13.5px !important;
+  width: 13.5px;
+  height: 13.5px;
   opacity: 0.48;
 }
 
@@ -3175,32 +3175,32 @@
 
 /* ModelTree rows: tight 1px vertical spacing, indented cleanly under folder guide line */
 .studio.ia-3panel [role='tree'] {
-  padding-bottom: 6px !important;
+  padding-bottom: 6px;
 }
 
 .studio.ia-3panel .model-tree-item:not([data-tree-kind='head']) {
-  padding: 0.5px 6px !important;
+  padding: 0.5px 6px;
 }
 
 /* Unified Single-Pill Tree Row (.ol-row) — NO separate inner button.ol border/hover/selection box! */
 .studio.ia-3panel .ol-row {
-  position: relative !important;
-  margin-left: 11px !important;
-  padding: 0 5px 0 7px !important;
-  height: 25px !important;
-  min-height: 25px !important;
-  max-height: 25px !important;
-  border-radius: 5px !important;
-  border-left: 1px solid var(--studio-border-subtle) !important;
-  border-top-left-radius: 0 !important;
-  border-bottom-left-radius: 0 !important;
-  gap: 4px !important;
-  transition: background-color 100ms ease, color 100ms ease !important;
+  position: relative;
+  margin-left: 11px;
+  padding: 0 5px 0 7px;
+  height: 25px;
+  min-height: 25px;
+  max-height: 25px;
+  border-radius: 5px;
+  border-left: 1px solid var(--studio-border-subtle);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  gap: 4px;
+  transition: background-color 100ms ease, color 100ms ease;
 }
 
 .studio.ia-3panel .ol-row.ol-step-row {
-  margin-left: 23px !important;
-  padding-left: 7px !important;
+  margin-left: 23px;
+  padding-left: 7px;
 }
 
 /* Neutralize inner button.ol completely so the entire .ol-row acts as one cohesive TreeRow */
@@ -3209,40 +3209,40 @@
 .studio.ia-3panel .ol-row button.ol.sel,
 .studio.ia-3panel .ol-row.sel button.ol,
 .studio.ia-3panel .ol-row.sel button.ol.sel {
-  height: 25px !important;
-  min-height: 25px !important;
-  padding: 0 2px !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: inherit !important;
-  font-weight: inherit !important;
-  font-size: 12px !important;
-  gap: 5px !important;
+  height: 25px;
+  min-height: 25px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-weight: inherit;
+  font-size: 12px;
+  gap: 5px;
 }
 
 /* Caret slot: thin 13px chevron when expandable, or 4px subtle leaf node dot when disabled (Mockup #14) */
 .studio.ia-3panel .ol-row .ol-caret {
-  width: 14px !important;
-  height: 25px !important;
-  visibility: visible !important;
-  color: var(--studio-ink-muted) !important;
+  width: 14px;
+  height: 25px;
+  visibility: visible;
+  color: var(--studio-ink-muted);
   position: relative;
 }
 
 .studio.ia-3panel .ol-row .ol-caret svg {
-  width: 12.5px !important;
-  height: 12.5px !important;
+  width: 12.5px;
+  height: 12.5px;
 }
 
 .studio.ia-3panel .ol-row .ol-caret:disabled {
-  cursor: default !important;
-  pointer-events: none !important;
+  cursor: default;
+  pointer-events: none;
 }
 
 .studio.ia-3panel .ol-row .ol-caret:disabled svg {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .ol-row .ol-caret:disabled::after,
@@ -3263,26 +3263,26 @@
 /* Compact 14px icons & right-side eye toggle inside Tree Row */
 .studio.ia-3panel .ol-row button.ol svg,
 .studio.ia-3panel .ol-row .ol-body-cube {
-  width: 14px !important;
-  height: 14px !important;
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
   color: var(--studio-ink-muted);
 }
 
 .studio.ia-3panel .ol-row .ol-eye,
 .studio.ia-3panel .ol-row .ol-del {
-  width: 20px !important;
-  min-width: 20px !important;
-  height: 20px !important;
-  min-height: 20px !important;
-  padding: 0 !important;
-  border-radius: 4px !important;
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  border-radius: 4px;
 }
 
 .studio.ia-3panel .ol-row .ol-eye svg,
 .studio.ia-3panel .ol-row .ol-del svg {
-  width: 13.5px !important;
-  height: 13.5px !important;
+  width: 13.5px;
+  height: 13.5px;
 }
 
 .studio.ia-3panel .ol-row .ol-eye-vis {
@@ -3296,25 +3296,25 @@
 
 /* Seamless Full-Row Hover State */
 .studio.ia-3panel .ol-row:hover:not(.sel) {
-  background: #f1f5f9 !important;
-  border-radius: 5px !important;
-  color: #0f172a !important;
+  background: #f1f5f9;
+  border-radius: 5px;
+  color: #0f172a;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .ol-row:hover:not(.sel) {
-  background: #2a2f38 !important;
-  color: #f8fafc !important;
+  background: #2a2f38;
+  color: #f8fafc;
 }
 
 /* Mockup #14 Signature Active Row Highlight:
    Full-row rounded fill (#EFF6FF light / teal-tint dark) + crisp 2px vertical left accent bar */
 .studio.ia-3panel .ol-row.sel {
-  background: #eff6ff !important;
-  border-left-color: transparent !important;
-  border-radius: 5px !important;
-  box-shadow: none !important;
-  color: #1e3a8a !important;
-  font-weight: 600 !important;
+  background: #eff6ff;
+  border-left-color: transparent;
+  border-radius: 5px;
+  box-shadow: none;
+  color: #1e3a8a;
+  font-weight: 600;
 }
 
 .studio.ia-3panel .ol-row.sel::before {
@@ -3330,20 +3330,20 @@
 
 .studio.ia-3panel .ol-row.sel button.ol svg,
 .studio.ia-3panel .ol-row.sel .ol-body-cube {
-  color: #2563eb !important;
+  color: #2563eb;
 }
 
 .studio.ia-3panel .ol-row.sel .ol-caret:disabled::after,
 .studio.ia-3panel .ol-row.sel .tree-leaf-dot {
-  background: #2563eb !important;
+  background: #2563eb;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .ol-row.sel {
-  background: rgba(45, 212, 191, 0.13) !important;
-  border-left-color: transparent !important;
-  box-shadow: none !important;
-  color: #f8fafc !important;
-  font-weight: 600 !important;
+  background: rgba(45, 212, 191, 0.13);
+  border-left-color: transparent;
+  box-shadow: none;
+  color: #f8fafc;
+  font-weight: 600;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .ol-row.sel::before {
@@ -3353,40 +3353,40 @@
 
 :root[data-theme='dark'] .studio.ia-3panel .ol-row.sel button.ol svg,
 :root[data-theme='dark'] .studio.ia-3panel .ol-row.sel .ol-body-cube {
-  color: #2dd4bf !important;
+  color: #2dd4bf;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .ol-row.sel .ol-caret:disabled::after,
 :root[data-theme='dark'] .studio.ia-3panel .ol-row.sel .tree-leaf-dot {
-  background: #2dd4bf !important;
+  background: #2dd4bf;
 }
 
 /* Remove any stray horizontal border between search bar and Origin folder, and neutralize loud green dot on healthy step rows */
 .studio.ia-3panel .browser-origin-group {
-  border-top: 0 !important;
-  border-bottom: 0 !important;
+  border-top: 0;
+  border-bottom: 0;
 }
 
 .studio.ia-3panel .left-tree-panel > .browser-search-wrap {
-  border: 0 !important;
+  border: 0;
 }
 
 .studio.ia-3panel .ol-step-row .tree-status-dot.tree-status-ok {
-  width: 4px !important;
-  height: 4px !important;
-  background: var(--studio-border-strong) !important;
-  box-shadow: none !important;
-  opacity: 1 !important;
+  width: 4px;
+  height: 4px;
+  background: var(--studio-border-strong);
+  box-shadow: none;
+  opacity: 1;
 }
 
 /* Position Smart Direct Manipulation pill centered cleanly below Top Floating CAD Dock (zero clipping behind Browser Tree!) */
 .studio.ia-3panel .smart-direct-pill[data-smart-direct-pill] {
-  position: fixed !important;
-  top: 118px !important;
-  left: 50% !important;
-  right: auto !important;
-  transform: translateX(-50%) !important;
-  z-index: var(--z-hud) !important;
+  position: fixed;
+  top: 118px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  z-index: var(--z-hud);
 }
 
 
@@ -3396,285 +3396,285 @@
 
 /* 9.1 Center Top 3D & 2D Sketch Floating Pills cleanly in the open canvas corridor between Left Chrome & ViewCube */
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
-  left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2) !important;
-  transform: translateX(-50%) !important;
-  max-width: max(260px, calc(100vw - var(--left-floating-end, 324px) - 128px)) !important;
+  left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2);
+  transform: translateX(-50%);
+  max-width: max(260px, calc(100vw - var(--left-floating-end, 324px) - 128px));
 }
 
 .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true'] {
-  position: fixed !important;
-  top: 48px !important;
-  bottom: auto !important;
-  left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2) !important;
-  right: auto !important;
-  transform: translateX(-50%) !important;
-  width: max-content !important;
-  max-width: max(260px, calc(100vw - var(--left-floating-end, 324px) - 128px)) !important;
-  z-index: var(--z-hud) !important;
-  overflow: visible !important;
+  position: fixed;
+  top: 48px;
+  bottom: auto;
+  left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2);
+  right: auto;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: max(260px, calc(100vw - var(--left-floating-end, 324px) - 128px));
+  z-index: var(--z-hud);
+  overflow: visible;
 }
 
 .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true']:has([aria-expanded='true']) {
-  z-index: var(--z-popover) !important;
+  z-index: var(--z-popover);
 }
 
 .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true'] > .sketch-tool-dock {
-  max-width: 100% !important;
+  max-width: 100%;
 }
 
 .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true'] > .sketch-tool-dock:not(:has([aria-expanded='true'])) {
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
-  scrollbar-width: none !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
 
 .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true'] > .sketch-tool-dock:not(:has([aria-expanded='true']))::-webkit-scrollbar {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true'] > .sketch-tool-dock:has([aria-expanded='true']) {
-  overflow: visible !important;
+  overflow: visible;
 }
 
 @media (max-width: 1440px) {
   .studio.ia-3panel .viewport .sketch-tool-dock {
-    gap: 2px !important;
-    padding-inline: 7px !important;
+    gap: 2px;
+    padding-inline: 7px;
   }
   .studio.ia-3panel .viewport .sketch-tool-dock .studio-pill-tool,
   .studio.ia-3panel .viewport .sketch-tool-dock .studio-pill-tool-split > button:first-child {
-    min-width: 40px !important;
-    padding-left: 5px !important;
-    padding-right: 4px !important;
+    min-width: 40px;
+    padding-left: 5px;
+    padding-right: 4px;
   }
   .studio.ia-3panel .viewport .sketch-tool-dock .studio-pill-tool-split > button:last-of-type {
-    width: 15px !important;
-    min-width: 15px !important;
+    width: 15px;
+    min-width: 15px;
   }
 }
 
 /* Keep domain tabs in DOM for keyboard/SSR tests while the floating pill uses `← Solid` + `⌄` domain switcher */
 .studio.ia-3panel .floating-pill-toolbar .ribbon-domain-tab:not([data-domain-more-trigger='true']) {
-  position: absolute !important;
-  width: 1px !important;
-  height: 1px !important;
-  padding: 0 !important;
-  margin: -1px !important;
-  overflow: hidden !important;
-  clip-path: inset(50%) !important;
-  white-space: nowrap !important;
-  border: 0 !important;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* 9.2 Retire redundant passive floating `[ Face  icon icon ... ]` strip while keeping compact
    Smart Edge `[ Fillet | Chamfer ]` & Smart Face `[ Extrude | Offset ]` mode-switcher pills visible */
 .studio.ia-3panel .ctx-chips-fade {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .smart-direct-pill[data-smart-direct-pill] {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel .smart-direct-pill[data-smart-direct-pill][data-has-mode-toggle='true']:not([data-inactive='true']) {
-  display: inline-flex !important;
-  position: fixed !important;
-  top: 96px !important;
-  left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2) !important;
-  right: auto !important;
-  transform: translateX(-50%) !important;
-  z-index: var(--z-hud) !important;
-  padding: 3px 8px !important;
+  display: inline-flex;
+  position: fixed;
+  top: 96px;
+  left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2);
+  right: auto;
+  transform: translateX(-50%);
+  z-index: var(--z-hud);
+  padding: 3px 8px;
 }
 
 .studio.ia-3panel .smart-direct-pill[data-smart-direct-pill][data-has-mode-toggle='true'] .smart-direct-pill-hint {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel:has(.smart-direct-pill[data-has-mode-toggle='true']:not([data-inactive='true'])) .toast-stack {
-  top: 134px !important;
+  top: 134px;
 }
 
 /* 9.3 Clean Integrated Split Dropdown Chevrons on 3D Floating Pill (Zero floating mid-air `v` over icons!) */
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-group.ribbon-split-tile {
-  position: relative !important;
-  display: inline-flex !important;
-  flex-direction: row !important;
-  align-items: stretch !important;
-  border-radius: 10px !important;
-  gap: 0 !important;
+  position: relative;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: stretch;
+  border-radius: 10px;
+  gap: 0;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:hover {
-  background: #f1f5f9 !important;
+  background: #f1f5f9;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:hover {
-  background: rgba(148, 163, 184, 0.12) !important;
+  background: rgba(148, 163, 184, 0.12);
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool {
-  border-top-right-radius: 4px !important;
-  border-bottom-right-radius: 4px !important;
-  padding-right: 4px !important;
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 4px;
+  padding-right: 4px;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret {
-  position: static !important;
-  display: inline-flex !important;
-  align-items: flex-end !important;
-  justify-content: center !important;
-  width: 14px !important;
-  min-width: 14px !important;
-  height: auto !important;
-  min-height: 44px !important;
-  padding: 0 2px 7px 0 !important;
-  margin: 0 !important;
-  border: 0 !important;
-  border-radius: 0 10px 10px 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: inherit !important;
-  opacity: 0.62 !important;
-  cursor: pointer !important;
+  position: static;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 14px;
+  min-width: 14px;
+  height: auto;
+  min-height: 44px;
+  padding: 0 2px 7px 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0 10px 10px 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  opacity: 0.62;
+  cursor: pointer;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret:hover,
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret[aria-expanded='true'] {
-  opacity: 1 !important;
-  background: rgba(15, 23, 42, 0.05) !important;
+  opacity: 1;
+  background: rgba(15, 23, 42, 0.05);
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret:hover,
 :root[data-theme='dark'] .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret[aria-expanded='true'] {
-  background: rgba(255, 255, 255, 0.07) !important;
+  background: rgba(255, 255, 255, 0.07);
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-split-caret svg {
-  width: 10px !important;
-  height: 10px !important;
+  width: 10px;
+  height: 10px;
 }
 
 .studio.ia-3panel .floating-pill-toolbar .ribbon-tile-caret {
-  display: inline-flex !important;
-  width: 10px !important;
-  height: 10px !important;
-  margin-left: 1px !important;
-  opacity: 0.62 !important;
-  vertical-align: middle !important;
+  display: inline-flex;
+  width: 10px;
+  height: 10px;
+  margin-left: 1px;
+  opacity: 0.62;
+  vertical-align: middle;
 }
 
 /* 9.4 Mockup #12 Section 02 Standardized `248px` Dropdown Popovers (`32px` row height + right shortcut chip) */
 [data-ribbon-portal='true'].ribbon-dropdown {
-  min-width: 248px !important;
-  max-width: 320px !important;
-  padding: 6px !important;
-  border-radius: 10px !important;
-  border: 1px solid var(--line-soft, #e2e8f0) !important;
-  background: var(--studio-elevated, #ffffff) !important;
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.15) !important;
-  z-index: var(--z-popover) !important;
+  min-width: 248px;
+  max-width: 320px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--line-soft, #e2e8f0);
+  background: var(--studio-elevated, #ffffff);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.15);
+  z-index: var(--z-popover);
 }
 
 :root[data-theme='dark'] [data-ribbon-portal='true'].ribbon-dropdown {
-  border-color: rgba(148, 163, 184, 0.22) !important;
-  background: #22262c !important;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.5) !important;
+  border-color: rgba(148, 163, 184, 0.22);
+  background: #22262c;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.5);
 }
 
 [data-ribbon-portal='true'].ribbon-dropdown .ribbon-menu-section {
-  padding: 6px 10px 4px !important;
-  font-size: var(--fs-caption) !important;
-  font-weight: 600 !important;
-  letter-spacing: 0.06em !important;
-  text-transform: uppercase !important;
-  color: var(--muted, #64748b) !important;
+  padding: 6px 10px 4px;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted, #64748b);
 }
 
 [data-ribbon-portal='true'].ribbon-dropdown .tool,
 [data-ribbon-portal='true'].ribbon-dropdown .model-command {
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  justify-content: flex-start !important;
-  gap: 10px !important;
-  width: 100% !important;
-  min-height: 32px !important;
-  height: 32px !important;
-  padding: 0 10px !important;
-  border-radius: 7px !important;
-  border: 0 !important;
-  background: transparent !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  color: var(--ink, #1e293b) !important;
-  opacity: 1 !important;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink, #1e293b);
+  opacity: 1;
 }
 
 [data-ribbon-portal='true'].ribbon-dropdown .tool.off,
 [data-ribbon-portal='true'].ribbon-dropdown .tool:disabled {
-  opacity: 0.46 !important;
+  opacity: 0.46;
 }
 
 [data-ribbon-portal='true'].ribbon-dropdown .tool:hover:not(:disabled),
 [data-ribbon-portal='true'].ribbon-dropdown .model-command:hover:not(:disabled) {
-  background: var(--studio-hover, #f1f5f9) !important;
+  background: var(--studio-hover, #f1f5f9);
 }
 
 :root[data-theme='dark'] [data-ribbon-portal='true'].ribbon-dropdown .tool:hover:not(:disabled),
 :root[data-theme='dark'] [data-ribbon-portal='true'].ribbon-dropdown .model-command:hover:not(:disabled) {
-  background: rgba(148, 163, 184, 0.12) !important;
+  background: rgba(148, 163, 184, 0.12);
 }
 
 [data-ribbon-portal='true'].ribbon-dropdown .tool .cad-icon,
 [data-ribbon-portal='true'].ribbon-dropdown .tool .ui-icon {
-  width: 16px !important;
-  height: 16px !important;
-  stroke-width: 1.15px !important;
-  flex-shrink: 0 !important;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.15px;
+  flex-shrink: 0;
 }
 
 [data-ribbon-portal='true'].ribbon-dropdown .tool [data-slot='shortcut-keys'],
 [data-ribbon-portal='true'].ribbon-dropdown .tool .kbd {
-  margin-left: auto !important;
-  font-size: var(--fs-caption) !important;
-  font-weight: 500 !important;
-  color: #64748b !important;
+  margin-left: auto;
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  color: #64748b;
 }
 
 /* 9.5 Mockup #15 Right Inspector HUD Integrated Numeric Steppers & Sketch Panel Flat Styling */
 .studio.ia-3panel .dock .hud .num-box {
-  position: relative !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  width: 100% !important;
-  height: 32px !important;
-  border-radius: 7px !important;
-  border: 1px solid var(--line-soft, #cbd5e1) !important;
-  background: var(--studio-field, #ffffff) !important;
-  overflow: hidden !important;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  border-radius: 7px;
+  border: 1px solid var(--line-soft, #cbd5e1);
+  background: var(--studio-field, #ffffff);
+  overflow: hidden;
 }
 
 .studio.ia-3panel .dock .hud .num-box:focus-within {
-  border-color: var(--studio-accent, #2563eb) !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--studio-accent, #2563eb) 22%, transparent) !important;
+  border-color: var(--studio-accent, #2563eb);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--studio-accent, #2563eb) 22%, transparent);
 }
 
 .studio.ia-3panel .dock .hud .num-box > input {
-  border: 0 !important;
-  box-shadow: none !important;
-  background: transparent !important;
-  height: 100% !important;
-  padding-right: 42px !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  height: 100%;
+  padding-right: 42px;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .studio.ia-3panel .dock .hud .num-box > em {
-  right: 24px !important;
-  font-style: normal !important;
-  font-size: 11px !important;
-  color: var(--muted, #64748b) !important;
+  right: 24px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted, #64748b);
 }
 
 .studio.ia-3panel .dock .hud .hud-num-steppers {
@@ -3714,14 +3714,14 @@
 
 /* Clean flat Sketch Inspector inside 300px Right Drawer (Mockup #05 — remove nested card border) */
 .studio.ia-3panel .dock .sk-panel.card {
-  border: 0 !important;
-  box-shadow: none !important;
-  background: transparent !important;
-  padding: 2px 0 !important;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 2px 0;
 }
 
 .studio.ia-3panel .dock[data-inspector-drawer-surface='sketch'] .sk-panel > .card-title:first-of-type {
-  display: none !important;
+  display: none;
 }
 
 
@@ -3733,71 +3733,71 @@
 }
 
 [data-ribbon-portal='true'].ribbon-dropdown .tool.off:not(:disabled) {
-  opacity: 0.86 !important;
-  color: var(--ink, #334155) !important;
+  opacity: 0.86;
+  color: var(--ink, #334155);
 }
 
 :root[data-theme='dark'] [data-ribbon-portal='true'].ribbon-dropdown .tool,
 :root[data-theme='dark'] [data-ribbon-portal='true'].ribbon-dropdown .tool.off:not(:disabled),
 :root[data-theme='dark'] [data-ribbon-portal='true'].ribbon-dropdown .model-command {
-  color: #e2e8f0 !important;
+  color: #e2e8f0;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .dock .hud-actions button[data-variant='default'],
 :root[data-theme='dark'] .studio.ia-3panel .dock .insp-sticky-footer button[data-sketch-inspector-finish='true'] {
-  background: #2dd4bf !important;
-  color: #0f172a !important;
-  border-color: #2dd4bf !important;
+  background: #2dd4bf;
+  color: #0f172a;
+  border-color: #2dd4bf;
 }
 
 
 /* 9.7 [data-theme='dark'] Token Parity for @barocss/studio-ui Sketch Floating Pill */
 :root[data-theme='dark'] .studio-floating-pill {
-  background: #22262c !important;
-  border-color: rgba(148, 163, 184, 0.22) !important;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42) !important;
+  background: #22262c;
+  border-color: rgba(148, 163, 184, 0.22);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
 }
 
 :root[data-theme='dark'] .studio-pill-tool[data-state='idle'],
 :root[data-theme='dark'] .studio-pill-tool-split[data-state='idle'] {
-  color: #cbd5e1 !important;
+  color: #cbd5e1;
 }
 
 :root[data-theme='dark'] .studio-pill-tool[data-state='idle']:hover,
 :root[data-theme='dark'] .studio-pill-tool-split[data-state='idle']:hover {
-  background: rgba(148, 163, 184, 0.12) !important;
-  color: #f8fafc !important;
+  background: rgba(148, 163, 184, 0.12);
+  color: #f8fafc;
 }
 
 :root[data-theme='dark'] .studio-pill-tool[data-state='on'],
 :root[data-theme='dark'] .studio-pill-tool-split[data-state='on'] {
-  background: rgba(45, 212, 191, 0.14) !important;
-  color: #2dd4bf !important;
+  background: rgba(45, 212, 191, 0.14);
+  color: #2dd4bf;
 }
 
 :root[data-theme='dark'] .studio-pill-primary-cta {
-  background: #2dd4bf !important;
-  color: #0f172a !important;
+  background: #2dd4bf;
+  color: #0f172a;
 }
 
 
 /* 9.8 Full-App Button & Rail Label Breathing Room + Strict Overflow Prevention */
 .workbench-icon-rail .workbench-rail-btn {
-  width: 46px !important;
-  min-width: 46px !important;
-  padding: 3px 2px !important;
-  overflow: hidden !important;
+  width: 46px;
+  min-width: 46px;
+  padding: 3px 2px;
+  overflow: hidden;
 }
 
 .workbench-icon-rail .workbench-rail-label {
-  display: block !important;
-  max-width: 44px !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
-  text-align: center !important;
-  font-size: var(--fs-caption) !important;
-  letter-spacing: -0.01em !important;
+  display: block;
+  max-width: 44px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: var(--fs-caption);
+  letter-spacing: -0.01em;
 }
 
 .studio.ia-3panel [data-slot='button'],
@@ -3814,122 +3814,122 @@
 
 /* Topbar Locale Switcher & Export / Menu Z-Index Layering */
 .studio.ia-3panel .topbar .topbar-locale-btn {
-  height: 29px !important;
-  padding: 0 9px !important;
-  border-radius: 7px !important;
-  border: 1px solid var(--studio-border-subtle) !important;
-  background: var(--studio-panel) !important;
-  color: var(--studio-ink-secondary) !important;
-  font-size: var(--fs-ui) !important;
-  font-weight: 600 !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
-  flex-shrink: 0 !important;
+  height: 29px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel);
+  color: var(--studio-ink-secondary);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  flex-shrink: 0;
 }
 
 .studio.ia-3panel .topbar .topbar-locale-btn:hover {
-  background: var(--studio-surface-hover) !important;
-  color: var(--studio-ink) !important;
+  background: var(--studio-surface-hover);
+  color: var(--studio-ink);
 }
 
 .studio.ia-3panel .topbar:has(.export-menu),
 .studio.ia-3panel .topbar:has(.tools-more),
 .studio.ia-3panel .topbar:has(.templates) {
-  z-index: var(--z-popover) !important;
+  z-index: var(--z-popover);
 }
 
 .studio.ia-3panel .topbar .export-menu {
-  z-index: var(--z-popover) !important;
-  max-height: calc(100vh - 54px) !important;
-  overflow-y: auto !important;
+  z-index: var(--z-popover);
+  max-height: calc(100vh - 54px);
+  overflow-y: auto;
 }
 
 /* Full-width flush Sketch Inspector Sticky Footer (zero half-width mismatched dark box) */
 .studio.ia-3panel .dock > .dock-footer:has(> .insp-sticky-footer) {
-  padding: 0 !important;
+  padding: 0;
 }
 
 .studio.ia-3panel .dock > .dock-footer > .insp-sticky-footer {
-  width: 100% !important;
-  border-top: 0 !important;
-  background: transparent !important;
+  width: 100%;
+  border-top: 0;
+  background: transparent;
 }
 
 /* Active Edit Header: keep status badge single-line & suppress subtitle when status pill is shown */
 .studio.ia-3panel .dock .hud > .hud-title .status {
-  white-space: nowrap !important;
-  flex-shrink: 0 !important;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .studio.ia-3panel .dock .hud > .hud-title:has(> .status:not(.ok)) .inspector-drawer-subtitle {
-  display: none !important;
+  display: none;
 }
 
 /* Display Popover: stay strictly below Top Floating Pill (y >= 124px), above History Pill (y <= 712px), and left of Right Inspector */
 .studio.ia-3panel .corner-right .previews,
 .studio.ia-3panel .corner-right .select-menu {
-  bottom: 88px !important;
-  max-height: calc(100vh - 212px) !important;
-  overflow-y: auto !important;
+  bottom: 88px;
+  max-height: calc(100vh - 212px);
+  overflow-y: auto;
 }
 
 .studio.ia-3panel .views.display.display-popover {
-  max-height: calc(100vh - 212px) !important;
-  overflow-y: auto !important;
+  max-height: calc(100vh - 212px);
+  overflow-y: auto;
 }
 
 /* Right Inspector Drawer & Left Browser Tree vertical bounds: strictly clear of ViewCube (top) & History Pill (bottom) */
 .studio.ia-3panel .left-nav {
-  max-height: calc(100vh - 144px) !important;
+  max-height: calc(100vh - 144px);
 }
 
 .studio.ia-3panel .dock,
 .studio.ia-3panel .dock.sheet {
-  top: 152px !important;
-  max-height: calc(100vh - 242px) !important;
+  top: 152px;
+  max-height: calc(100vh - 242px);
 }
 
 .studio.ia-3panel .dock > .dock-scroll {
-  flex: 1 1 auto !important;
-  min-height: 0 !important;
-  max-height: none !important;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .studio.ia-3panel .dock .card.props,
 .studio.ia-3panel .dock .right-col > * {
-  overflow: visible !important;
-  flex-shrink: 0 !important;
-  max-height: none !important;
+  overflow: visible;
+  flex-shrink: 0;
+  max-height: none;
 }
 
 /* AI Copilot Right Drawer: fixed in the Right Drawer slot below ViewCube (0 px² overlap with Top Pill, ViewCube, or Left Tree!) */
 .studio.ia-3panel .chat-col.chat-col-right.open {
-  position: fixed !important;
-  top: 152px !important;
-  right: 16px !important;
-  bottom: 36px !important;
-  left: auto !important;
-  height: auto !important;
-  max-height: calc(100vh - 188px) !important;
-  margin-top: 0 !important;
-  border-radius: 14px !important;
-  border: 1px solid var(--studio-border-subtle) !important;
-  background: var(--studio-panel) !important;
-  box-shadow: var(--studio-shadow-lg) !important;
-  overflow: hidden !important;
-  z-index: var(--z-panel) !important;
+  position: fixed;
+  top: 152px;
+  right: 16px;
+  bottom: 36px;
+  left: auto;
+  height: auto;
+  max-height: calc(100vh - 188px);
+  margin-top: 0;
+  border-radius: 14px;
+  border: 1px solid var(--studio-border-subtle);
+  background: var(--studio-panel);
+  box-shadow: var(--studio-shadow-lg);
+  overflow: hidden;
+  z-index: var(--z-panel);
 }
 
 /* Toast Stack, Sketch Plane Picker, & TopoKey Reopen Pill: strictly below 50..108px Top Floating Pill */
 .studio.ia-3panel .toast-stack {
-  top: 120px !important;
+  top: 120px;
   z-index: var(--z-toast);
 }
 
 /* When a 2D Sketch sub-toolbar pill (Offset, 2D Loft/Blend, Project 3D, etc.) is open, stack alert toasts cleanly below it */
 .studio.ia-3panel:has([data-sketch-modify-pill]) .toast-stack {
-  top: 174px !important;
+  top: 174px;
 }
 
 .studio.ia-3panel .toast-stack:has(.toast.recovery) {
@@ -3937,77 +3937,77 @@
 }
 
 .studio.ia-3panel [data-recovery-reopen='true'] {
-  position: fixed !important;
-  top: auto !important;
-  left: auto !important;
-  transform: none !important;
-  right: calc(var(--inspector-open-w, 16px) + 12px) !important;
-  bottom: 58px !important;
-  z-index: var(--z-toast) !important;
+  position: fixed;
+  top: auto;
+  left: auto;
+  transform: none;
+  right: calc(var(--inspector-open-w, 16px) + 12px);
+  bottom: 58px;
+  z-index: var(--z-toast);
 }
 
 .studio.ia-3panel:has(.hud[role='dialog']) [data-recovery-reopen='true'] {
-  display: none !important;
+  display: none;
 }
 
 .studio.ia-3panel:has(.chat-col.chat-col-right.open) [data-recovery-reopen='true'] {
-  right: 388px !important;
-  bottom: 92px !important;
+  right: 388px;
+  bottom: 92px;
 }
 
 .studio.ia-3panel[data-cad-workspace='Draw'] [data-recovery-reopen='true'],
 .studio.ia-3panel:has(.dw-panel) [data-recovery-reopen='true'] {
-  right: 332px !important;
-  bottom: 40px !important;
+  right: 332px;
+  bottom: 40px;
 }
 
 .studio.ia-3panel[data-cad-workspace='Render'] [data-recovery-reopen='true'] {
-  right: calc(var(--inspector-open-w, 324px) + 12px) !important;
-  bottom: 58px !important;
+  right: calc(var(--inspector-open-w, 324px) + 12px);
+  bottom: 58px;
 }
 
 .studio.ia-3panel [data-sketch-plane-picker='true'] {
-  position: fixed !important;
-  top: 120px !important;
-  left: calc((var(--left-floating-end, 324px) + (100vw - var(--inspector-open-w, 16px))) / 2) !important;
-  right: auto !important;
-  transform: translateX(-50%) !important;
-  width: max-content !important;
-  max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 16px) - 20px) !important;
-  z-index: var(--z-popover) !important;
+  position: fixed;
+  top: 120px;
+  left: calc((var(--left-floating-end, 324px) + (100vw - var(--inspector-open-w, 16px))) / 2);
+  right: auto;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 16px) - 20px);
+  z-index: var(--z-popover);
 }
 
 .studio.ia-3panel [data-tnp-reopen-pill='true'] {
-  top: 120px !important;
+  top: 120px;
 }
 
 /* Render Workbench: offset top-left RenderShotsStrip clear of Left Rail + Browser Tree & top-left status/recovery badges (#978) */
 .studio.ia-3panel .render-shots-strip {
-  top: 12px !important;
-  left: var(--left-floating-end, 324px) !important;
-  max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 324px) - 20px) !important;
-  z-index: var(--z-hud) !important;
+  top: 12px;
+  left: var(--left-floating-end, 324px);
+  max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 324px) - 20px);
+  z-index: var(--z-hud);
 }
 
 .studio.ia-3panel:has([data-recovery-reopen='true']) .render-shots-strip,
 .studio.ia-3panel:has(.toast.recovery) .render-shots-strip {
-  top: 52px !important;
+  top: 52px;
 }
 
 .studio.ia-3panel .render-compare-labels {
-  left: var(--left-floating-end, 324px) !important;
-  right: var(--inspector-open-w, 324px) !important;
+  left: var(--left-floating-end, 324px);
+  right: var(--inspector-open-w, 324px);
 }
 
 .studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
 .studio.ia-3panel[data-cad-workspace='Render'] .corner-right > .views,
 .studio.ia-3panel[data-cad-workspace='Render'] .corner-right > button {
-  padding: 2px 8px !important;
-  border-radius: 8px !important;
-  background: rgba(15, 23, 42, 0.72) !important;
-  border: 1px solid rgba(148, 163, 184, 0.22) !important;
-  backdrop-filter: blur(8px) !important;
-  color: #e2e8f0 !important;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  backdrop-filter: blur(8px);
+  color: #e2e8f0;
 }
 
 .studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
@@ -4016,7 +4016,7 @@
 .studio.ia-3panel[data-cad-workspace='Render'] .corner-right > .views *,
 .studio.ia-3panel[data-cad-workspace='Render'] .corner-right > button,
 .studio.ia-3panel[data-cad-workspace='Render'] .corner-right > button * {
-  color: #e2e8f0 !important;
+  color: #e2e8f0;
 }
 
 /* ==========================================================================
@@ -4027,11 +4027,11 @@
    ========================================================================== */
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
-  height: 58px !important;
-  min-height: 58px !important;
-  max-height: 58px !important;
-  padding: 5px 8px !important;
-  align-items: center !important;
+  height: 58px;
+  min-height: 58px;
+  max-height: 58px;
+  padding: 5px 8px;
+  align-items: center;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .model-command-rail,
@@ -4046,10 +4046,10 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-pill-shell,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .pill-primary-slot,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .rail-flyout-anchor {
-  height: 46px !important;
-  min-height: 46px !important;
-  max-height: 46px !important;
-  align-items: center !important;
+  height: 46px;
+  min-height: 46px;
+  max-height: 46px;
+  align-items: center;
 }
 
 /* Standalone 46px command tiles */
@@ -4057,108 +4057,108 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-command,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger {
-  box-sizing: border-box !important;
-  min-width: 52px !important;
-  height: 46px !important;
-  min-height: 46px !important;
-  max-height: 46px !important;
-  padding: 4px 8px !important;
-  gap: 2.5px !important;
-  border-radius: 10px !important;
-  border: 1px solid transparent !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
+  box-sizing: border-box;
+  min-width: 52px;
+  height: 46px;
+  min-height: 46px;
+  max-height: 46px;
+  padding: 4px 8px;
+  gap: 2.5px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Cohesive 46px Split Tool Button (Sketch ▾, Extrude ▾, Revolve ▾, Fillet ▾, Shell ▾) */
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile {
-  box-sizing: border-box !important;
-  display: inline-flex !important;
-  flex-direction: row !important;
-  align-items: stretch !important;
-  height: 46px !important;
-  min-height: 46px !important;
-  max-height: 46px !important;
-  padding: 0 !important;
-  gap: 0 !important;
-  border-radius: 10px !important;
-  border: 1px solid transparent !important;
-  background: transparent !important;
-  overflow: hidden !important;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease !important;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: stretch;
+  height: 46px;
+  min-height: 46px;
+  max-height: 46px;
+  padding: 0;
+  gap: 0;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  overflow: hidden;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:hover,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.on,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool[aria-pressed='true'] {
-  min-width: 48px !important;
-  height: 100% !important;
-  min-height: 0 !important;
-  max-height: none !important;
-  padding: 3px 4px 3px 8px !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: inherit !important;
+  min-width: 48px;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  padding: 3px 4px 3px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret.on,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret[data-state='on'] {
-  pointer-events: auto !important;
-  position: static !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 16px !important;
-  min-width: 16px !important;
-  height: 100% !important;
-  min-height: 0 !important;
-  max-height: none !important;
-  padding: 0 3px 0 1px !important;
-  margin: 0 !important;
-  border: 0 !important;
-  border-left: 1px solid transparent !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: inherit !important;
-  opacity: 0.62 !important;
-  cursor: pointer !important;
+  pointer-events: auto;
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  min-width: 16px;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  padding: 0 3px 0 1px;
+  margin: 0;
+  border: 0;
+  border-left: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  opacity: 0.62;
+  cursor: pointer;
 }
 
 /* Unified Split-Button Hover (when idle) */
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:hover {
-  background: #f1f5f9 !important;
-  border-color: transparent !important;
-  color: #0f172a !important;
+  background: #f1f5f9;
+  border-color: transparent;
+  color: #0f172a;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:hover {
-  background: #2c323d !important;
-  border-color: transparent !important;
-  color: #f8fafc !important;
+  background: #2c323d;
+  border-color: transparent;
+  color: #f8fafc;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:hover > .ribbon-split-caret {
-  opacity: 0.88 !important;
-  border-left-color: rgba(15, 23, 42, 0.08) !important;
+  opacity: 0.88;
+  border-left-color: rgba(15, 23, 42, 0.08);
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:hover > .ribbon-split-caret {
-  border-left-color: rgba(255, 255, 255, 0.10) !important;
+  border-left-color: rgba(255, 255, 255, 0.10);
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret:hover {
-  opacity: 1 !important;
-  background: rgba(15, 23, 42, 0.05) !important;
+  opacity: 1;
+  background: rgba(15, 23, 42, 0.05);
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret:hover {
-  background: rgba(255, 255, 255, 0.08) !important;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 /* Unified Split-Button Active / Menu-Open Highlight (entire split tile highlights as ONE cohesive unit!) */
@@ -4166,45 +4166,45 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool[aria-pressed='true']),
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']),
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret.on) {
-  background: #eef4ff !important;
-  border-color: #c7d9fe !important;
-  color: #1d4ed8 !important;
+  background: #eef4ff;
+  border-color: #c7d9fe;
+  color: #1d4ed8;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool.on) .tool-btn-label,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool[aria-pressed='true']) .tool-btn-label,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']) .tool-btn-label,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret.on) .tool-btn-label {
-  color: #1d4ed8 !important;
-  font-weight: 600 !important;
+  color: #1d4ed8;
+  font-weight: 600;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']) > .ribbon-split-caret,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool.on) > .ribbon-split-caret {
-  opacity: 0.95 !important;
-  border-left-color: rgba(37, 99, 235, 0.18) !important;
+  opacity: 0.95;
+  border-left-color: rgba(37, 99, 235, 0.18);
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool.on),
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool[aria-pressed='true']),
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']),
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret.on) {
-  background: rgba(45, 212, 191, 0.15) !important;
-  border-color: rgba(45, 212, 191, 0.40) !important;
-  color: #2dd4bf !important;
+  background: rgba(45, 212, 191, 0.15);
+  border-color: rgba(45, 212, 191, 0.40);
+  color: #2dd4bf;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool.on) .tool-btn-label,
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool[aria-pressed='true']) .tool-btn-label,
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']) .tool-btn-label,
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret.on) .tool-btn-label {
-  color: #2dd4bf !important;
-  font-weight: 600 !important;
+  color: #2dd4bf;
+  font-weight: 600;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']) > .ribbon-split-caret,
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .tool.on) > .ribbon-split-caret {
-  border-left-color: rgba(45, 212, 191, 0.25) !important;
+  border-left-color: rgba(45, 212, 191, 0.25);
 }
 
 /* Rotate split caret smoothly when menu is expanded */
@@ -4215,423 +4215,421 @@
 /* Clean Left Rail Active Tile (remove overlapping ::before bar over 10px rounded border) */
 .workbench-icon-rail .workbench-rail-btn.on::before,
 .workbench-icon-rail .workbench-rail-btn[data-rail-active='true']::before {
-  display: none !important;
+  display: none;
 }
 
 /* Clean 2×2 Properties Visibility/Lock Toggle Grid with crisp Light/Dark Active States */
 .studio.ia-3panel .dock .insp-toggle-bar {
-  display: grid !important;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 6px !important;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .studio.ia-3panel .dock .insp-toggle-pill,
 .studio.ia-3panel .dock .insp-toggle-bar > button[data-body-lock-toggle] {
-  height: 30px !important;
-  min-height: 30px !important;
-  border-radius: 7px !important;
-  font-size: var(--fs-ui) !important;
-  justify-content: center !important;
+  height: 30px;
+  min-height: 30px;
+  border-radius: 7px;
+  font-size: var(--fs-ui);
+  justify-content: center;
 }
 
 :root[data-theme='light'] .studio.ia-3panel .dock .insp-toggle-pill.on,
 :root[data-theme='light'] .studio.ia-3panel .dock .insp-toggle-bar > button[data-body-lock-toggle][aria-pressed='true'] {
-  background: #eef4ff !important;
-  border-color: #c7d9fe !important;
-  color: #1d4ed8 !important;
-  font-weight: 600 !important;
+  background: #eef4ff;
+  border-color: #c7d9fe;
+  color: #1d4ed8;
+  font-weight: 600;
 }
 
 :root[data-theme='dark'] .studio.ia-3panel .dock .insp-toggle-pill.on,
 :root[data-theme='dark'] .studio.ia-3panel .dock .insp-toggle-bar > button[data-body-lock-toggle][aria-pressed='true'] {
-  background: rgba(45, 212, 191, 0.14) !important;
-  border-color: rgba(45, 212, 191, 0.38) !important;
-  color: #2dd4bf !important;
-  font-weight: 600 !important;
+  background: rgba(45, 212, 191, 0.14);
+  border-color: rgba(45, 212, 191, 0.38);
+  color: #2dd4bf;
+  font-weight: 600;
 }
 
 /* [data-theme='dark'] Parity for @barocss/studio-ui InspectorCallout & 2D Sketch Pill Active Border */
 :root[data-theme='dark'] .insp-callout[data-tone='info'] {
-  background: rgba(45, 212, 191, 0.10) !important;
-  border-color: rgba(45, 212, 191, 0.32) !important;
-  color: #cbd5e1 !important;
+  background: rgba(45, 212, 191, 0.10);
+  border-color: rgba(45, 212, 191, 0.32);
+  color: #cbd5e1;
 }
 
 :root[data-theme='dark'] .insp-callout[data-tone='warning'] {
-  background: rgba(245, 158, 11, 0.13) !important;
-  border-color: rgba(245, 158, 11, 0.36) !important;
-  color: #fde68a !important;
+  background: rgba(245, 158, 11, 0.13);
+  border-color: rgba(245, 158, 11, 0.36);
+  color: #fde68a;
 }
 
 :root[data-theme='dark'] .insp-callout[data-tone='error'] {
-  background: rgba(239, 68, 68, 0.14) !important;
-  border-color: rgba(239, 68, 68, 0.40) !important;
-  color: #fecaca !important;
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.40);
+  color: #fecaca;
 }
 
 :root[data-theme='dark'] .studio-pill-tool[data-state='on'],
 :root[data-theme='dark'] .studio-pill-tool-split[data-state='on'] {
-  background: rgba(45, 212, 191, 0.15) !important;
-  border-color: rgba(45, 212, 191, 0.40) !important;
-  color: #2dd4bf !important;
+  background: rgba(45, 212, 191, 0.15);
+  border-color: rgba(45, 212, 191, 0.40);
+  color: #2dd4bf;
 }
 
 :root[data-theme='dark'] .studio-pill-tool-split[data-state='on'] > button:last-of-type {
-  border-left-color: rgba(45, 212, 191, 0.24) !important;
+  border-left-color: rgba(45, 212, 191, 0.24);
 }
 
 /* Prevent <1280px 32px Mini-Pill vertical label ("Browser (1)") from clipping under global button overflow rule */
 .studio.ia-3panel .left-nav-strip[data-browser-mini-pill='true'] .browser-mini-pill-trigger {
-  min-height: 118px !important;
-  max-height: none !important;
-  overflow: visible !important;
+  min-height: 118px;
+  max-height: none;
+  overflow: visible;
 }
 
 .studio.ia-3panel .left-nav-strip[data-browser-mini-pill='true'] .browser-mini-pill-label {
-  max-height: none !important;
-  overflow: visible !important;
+  max-height: none;
+  overflow: visible;
 }
 
-/* Override @layer legacy !important declarations from workspace-ia.css (in CSS Cascade L5,
-   first-layer !important beats unlayered !important unless overridden inside @layer legacy!) */
-@layer legacy {
+/* Unlayered overrides at the end of viewport-hud-layout.css cleanly win over @layer legacy and @layer utilities (#1005). */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-grid .tool.sketch-ribbon-tile,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile {
+  height: 46px;
+  min-height: 46px;
+  max-height: 46px;
+  padding: 4px 8px;
+  justify-content: center;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile .cad-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile .ui-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-grid .tool.sketch-ribbon-tile .cad-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-grid .tool.sketch-ribbon-tile .ui-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile .cad-icon,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile .ui-icon {
+  width: 19px;
+  height: 19px;
+  font-size: 19px;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile .ribbon-tile-caret {
+  width: 10px;
+  height: 10px;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.ribbon-tile,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.ribbon-tile[data-state='on'] {
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
+  padding: 3px 4px 3px 8px;
+  background: transparent;
+  border-color: transparent;
+  color: inherit;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret {
+  width: 16px;
+  min-width: 16px;
+  height: 44px;
+  padding: 0 3px 0 1px;
+  gap: 0;
+}
+
+/* Elevate Floating Pill, 2D Sketch Pill & Topbar above Right Dock (.dock z-index ~35-38) whenever any menu/popover is open */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar:has([aria-expanded='true']),
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar:has([data-domain-more-menu='true']) {
+  z-index: var(--z-popover);
+}
+
+.studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true'] {
+  z-index: var(--z-hud);
+}
+
+.studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true']:has([aria-expanded='true']) {
+  z-index: var(--z-popover);
+}
+
+.studio.ia-3panel .corner-right:has(.section-bar) {
+  z-index: var(--z-popover);
+}
+
+.studio.ia-3panel .corner-right .section-bar {
+  position: fixed;
+  bottom: 80px;
+  left: calc((var(--left-floating-end, 324px) + (100vw - var(--inspector-open-w, 16px))) / 2);
+  right: auto;
+  transform: translateX(-50%);
+  max-width: max(280px, calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 16px) - 24px));
+  z-index: var(--z-popover);
+}
+
+.studio.ia-3panel .corner-right .section-bar:not(:has([data-section-advanced-panel='true'])) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* 3D Diff status pill sits cleanly below the top-center floating pill toolbar (top: 52..110px) */
+.studio.ia-3panel .edit-diff-pill {
+  position: fixed;
+  top: 120px;
+  left: calc((var(--left-floating-end, 320px) + (100vw - var(--inspector-open-w, 16px))) / 2);
+  right: auto;
+  transform: translateX(-50%);
+  z-index: var(--z-hud);
+  white-space: nowrap;
+  max-width: max(260px, calc(100vw - var(--left-floating-end, 320px) - var(--inspector-open-w, 16px) - 24px));
+}
+
+[data-ribbon-portal='true'] {
+  z-index: var(--z-popover);
+}
+
+.studio.ia-3panel .topbar:has([aria-expanded='true']),
+.studio.ia-3panel .topbar:has([role='menu']),
+.studio.ia-3panel .topbar:has([role='dialog']) {
+  z-index: var(--z-popover);
+}
+
+/* Domain Switcher Menu Items: clean flat borderless rows (defeat legacy button border) */
+[data-domain-more-menu='true'] button[role='menuitem'],
+[data-domain-more-menu='true'] .domain-more-menuitem {
+  border: 0;
+  box-shadow: none;
+  appearance: none;
+  min-height: 32px;
+}
+
+/* Non-Solid & Solid Floating Pill Horizontal Scroll Arrow Clearance & Clean Group Dividers */
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-group + .ribbon-group {
+  border-left: 1px solid var(--studio-border-subtle);
+  padding-left: 5px;
+  margin-left: 2px;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport[data-overflow-right='1'],
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-right),
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-arrow.right) {
+  padding-right: 32px;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport[data-overflow-left='1'],
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-left),
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-arrow.left) {
+  padding-left: 32px;
+}
+
+@media (max-width: 1440px) {
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
+    padding: 4px 6px;
+  }
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-row {
+    padding: 2px 4px;
+  }
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-group + .ribbon-group {
+    padding-left: 3px;
+    margin-left: 1px;
+  }
   .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile,
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-grid .tool.sketch-ribbon-tile,
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile {
-    height: 46px !important;
-    min-height: 46px !important;
-    max-height: 46px !important;
-    padding: 4px 8px !important;
-    justify-content: center !important;
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-command,
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger {
+    min-width: 42px;
+    padding: 3px 5px;
   }
-
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile .cad-icon,
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile .ui-icon,
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-grid .tool.sketch-ribbon-tile .cad-icon,
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .sketch-tool-grid .tool.sketch-ribbon-tile .ui-icon,
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile .cad-icon,
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.sketch-ribbon-tile .ui-icon {
-    width: 19px !important;
-    height: 19px !important;
-    font-size: 19px !important;
-  }
-
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile .ribbon-tile-caret {
-    width: 10px !important;
-    height: 10px !important;
-  }
-
   .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.ribbon-tile,
   .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.ribbon-tile[data-state='on'] {
-    height: 44px !important;
-    min-height: 44px !important;
-    max-height: 44px !important;
-    padding: 3px 4px 3px 8px !important;
-    background: transparent !important;
-    border-color: transparent !important;
-    color: inherit !important;
+    min-width: 40px;
+    padding: 3px 2px 3px 5px;
   }
-
   .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret {
-    width: 16px !important;
-    min-width: 16px !important;
-    height: 44px !important;
-    padding: 0 3px 0 1px !important;
-    gap: 0 !important;
-  }
-
-  /* Elevate Floating Pill, 2D Sketch Pill & Topbar above Right Dock (.dock z-index ~35-38) whenever any menu/popover is open */
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar:has([aria-expanded='true']),
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar:has([data-domain-more-menu='true']) {
-    z-index: var(--z-popover) !important;
-  }
-
-  .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true'] {
-    z-index: var(--z-hud) !important;
-  }
-
-  .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true']:has([aria-expanded='true']) {
-    z-index: var(--z-popover) !important;
-  }
-
-  .studio.ia-3panel .corner-right:has(.section-bar) {
-    z-index: var(--z-popover) !important;
-  }
-
-  .studio.ia-3panel .corner-right .section-bar {
-    position: fixed !important;
-    bottom: 80px !important;
-    left: calc((var(--left-floating-end, 324px) + (100vw - var(--inspector-open-w, 16px))) / 2) !important;
-    right: auto !important;
-    transform: translateX(-50%) !important;
-    max-width: max(280px, calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 16px) - 24px)) !important;
-    z-index: var(--z-popover) !important;
-  }
-
-  .studio.ia-3panel .corner-right .section-bar:not(:has([data-section-advanced-panel='true'])) {
-    flex-wrap: nowrap !important;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  /* 3D Diff status pill sits cleanly below the top-center floating pill toolbar (top: 52..110px) */
-  .studio.ia-3panel .edit-diff-pill {
-    position: fixed !important;
-    top: 120px !important;
-    left: calc((var(--left-floating-end, 320px) + (100vw - var(--inspector-open-w, 16px))) / 2) !important;
-    right: auto !important;
-    transform: translateX(-50%) !important;
-    z-index: var(--z-hud) !important;
-    white-space: nowrap;
-    max-width: max(260px, calc(100vw - var(--left-floating-end, 320px) - var(--inspector-open-w, 16px) - 24px));
-  }
-
-  [data-ribbon-portal='true'] {
-    z-index: var(--z-popover) !important;
-  }
-
-  .studio.ia-3panel .topbar:has([aria-expanded='true']),
-  .studio.ia-3panel .topbar:has([role='menu']),
-  .studio.ia-3panel .topbar:has([role='dialog']) {
-    z-index: var(--z-popover) !important;
-  }
-
-  /* Domain Switcher Menu Items: clean flat borderless rows (defeat legacy button border) */
-  [data-domain-more-menu='true'] button[role='menuitem'],
-  [data-domain-more-menu='true'] .domain-more-menuitem {
-    border: 0 !important;
-    box-shadow: none !important;
-    appearance: none !important;
-    min-height: 32px !important;
-  }
-
-  /* Non-Solid & Solid Floating Pill Horizontal Scroll Arrow Clearance & Clean Group Dividers */
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-group + .ribbon-group {
-    border-left: 1px solid var(--studio-border-subtle) !important;
-    padding-left: 5px !important;
-    margin-left: 2px !important;
-  }
-
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport[data-overflow-right='1'],
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-right),
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-arrow.right) {
-    padding-right: 32px !important;
-  }
-
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport[data-overflow-left='1'],
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-left),
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-viewport:has(.ribbon-scroll-arrow.left) {
-    padding-left: 32px !important;
-  }
-
-  @media (max-width: 1440px) {
-    .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
-      padding: 4px 6px !important;
-    }
-    .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-command-row {
-      padding: 2px 4px !important;
-    }
-    .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-group + .ribbon-group {
-      padding-left: 3px !important;
-      margin-left: 1px !important;
-    }
-    .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile,
-    .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-command,
-    .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-group-trigger {
-      min-width: 42px !important;
-      padding: 3px 5px !important;
-    }
-    .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.ribbon-tile,
-    .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.ribbon-tile[data-state='on'] {
-      min-width: 40px !important;
-      padding: 3px 2px 3px 5px !important;
-    }
-    .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret {
-      width: 14px !important;
-      min-width: 14px !important;
-      padding: 0 2px 0 0 !important;
-    }
-  }
-
-  /* Render Workbench bottom-left & bottom-right controls: frosted dark pill + crisp light labels in both Light & Dark themes */
-  .studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
-  .studio.ia-3panel:has(.render-shots-strip) .corner-left,
-  .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip,
-  .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip {
-    padding: 3px 8px !important;
-    border-radius: 10px !important;
-    background: rgba(15, 23, 42, 0.78) !important;
-    border: 1px solid rgba(148, 163, 184, 0.26) !important;
-    backdrop-filter: blur(8px) !important;
-    color: #e2e8f0 !important;
-  }
-
-  .studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
-  .studio.ia-3panel[data-cad-workspace='Render'] .corner-left *,
-  .studio.ia-3panel:has(.render-shots-strip) .corner-left,
-  .studio.ia-3panel:has(.render-shots-strip) .corner-left *,
-  .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button,
-  .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button *,
-  .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button,
-  .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button * {
-    color: #e2e8f0 !important;
-  }
-
-  .studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button:hover,
-  .studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button:hover {
-    background: rgba(148, 163, 184, 0.2) !important;
-    color: #ffffff !important;
-  }
-
-  /* Quick-Fit Configure Topbar: respect Light/Dark theme tokens instead of hardcoded dark background */
-  .quickfit-topbar {
-    background: var(--panel-solid) !important;
-    color: var(--text) !important;
-  }
-
-  .quickfit-current-badge {
-    background: var(--studio-surface-hover, rgba(148, 163, 184, 0.14)) !important;
-    color: var(--text) !important;
-  }
-
-  /* 2D Sketch Solver DOF Popover & Path Edit Banner: cleanly below 2D Sketch Top Pill (0.00 px² overlap!) */
-  .studio.ia-3panel [data-sketch-dof-popover='true'] {
-    position: fixed !important;
-    top: 116px !important;
-    left: 50% !important;
-    right: auto !important;
-    transform: translateX(-50%) !important;
-    z-index: var(--z-popover) !important;
-  }
-
-  .studio.ia-3panel .canvas-vn-top-hud {
-    position: fixed !important;
-    top: 116px !important;
-    left: calc((var(--left-floating-end, 324px) + (100vw - var(--inspector-open-w, 324px))) / 2) !important;
-    right: auto !important;
-    transform: translateX(-50%) !important;
-    max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 324px) - 24px) !important;
-    z-index: var(--z-hud) !important;
-  }
-
-  /* Drawing Workspace: hide 3D ViewCube, clear 52px Workbench Rail on left & 300px Drawing Inspector on right */
-  .studio.ia-3panel[data-cad-workspace='Draw'] .view-cube,
-  .studio.ia-3panel:has(.dw-panel) .view-cube {
-    display: none !important;
-  }
-
-  .studio.ia-3panel .dw {
-    inset: var(--topbar-h, 38px) 0 0 0 !important;
-  }
-
-  .studio.ia-3panel .dw-tools {
-    left: 76px !important;
-  }
-
-  .studio.ia-3panel .dw-canvas {
-    left: 132px !important;
-    right: 324px !important;
-  }
-
-  .studio.ia-3panel .dw-panel {
-    width: 300px !important;
-    right: 12px !important;
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
-  }
-
-  /* AI Copilot Header & Integrations Popover: prevent clipping inside .chat-col */
-  .studio.ia-3panel .chat-col .card.chat,
-  .studio.ia-3panel .chat-col .card.chat > .card-title {
-    overflow: visible !important;
-  }
-
-  .studio.ia-3panel .chat-integrations-popover {
-    left: 0 !important;
-    right: auto !important;
-    max-width: min(316px, calc(100vw - 36px)) !important;
-    z-index: var(--z-popover) !important;
-  }
-
-  /* Unified Viewport Top Notice / Banner Stack Slot (#1010):
-     Coordinates PluginReadOnlyBanner, FeatureFailureNotice, and StudioNoticeStack
-     in a single vertical flex column with 0px overlap and click-through viewport safety. */
-  .viewport-notice-slot {
-    position: fixed;
-    top: 120px;
-    left: 16px;
-    right: 16px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    z-index: var(--z-toast);
-    pointer-events: none;
-  }
-
-  .studio.ia-3panel .viewport-notice-slot {
-    left: var(--left-floating-end, 320px);
-    right: var(--inspector-open-w, 324px);
-  }
-
-  .viewport-notice-slot > * {
-    pointer-events: auto;
-  }
-
-  .viewport-notice-slot > .hud-error {
-    width: min(460px, calc(100vw - 32px));
-    max-width: 100%;
-  }
-
-  .viewport-notice-slot > .toast-stack,
-  .studio.ia-3panel .viewport-notice-slot > .toast-stack {
-    position: static !important;
-    top: auto !important;
-    left: auto !important;
-    right: auto !important;
-    bottom: auto !important;
-    transform: none !important;
-    width: auto;
-    max-width: max(260px, min(420px, calc(100vw - 32px)));
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    pointer-events: none;
-  }
-
-  .studio.ia-3panel .viewport-notice-slot:has(.toast.recovery) {
-    z-index: var(--z-panel);
-  }
-
-  .studio.ia-3panel:has(.smart-direct-pill[data-has-mode-toggle='true']:not([data-inactive='true'])) .viewport-notice-slot {
-    top: 134px;
-  }
-
-  .studio.ia-3panel:has([data-sketch-modify-pill]) .viewport-notice-slot {
-    top: 174px;
-  }
-
-  .studio.ia-3panel:has(.quad-viewport-toolbar) .viewport-notice-slot {
-    top: max(
-      calc(var(--chrome-top, 166px) + 48px),
-      calc(var(--in-place-status-bottom, 0px) + 8px)
-    );
-  }
-
-  @media (max-width: 1024px) {
-    .studio.ia-3panel .viewport-notice-slot {
-      left: 16px;
-      right: 16px;
-    }
-  }
-
-  @media (max-width: 768px) {
-    .viewport-notice-slot,
-    .studio.ia-3panel .viewport-notice-slot {
-      left: 8px;
-      right: 8px;
-      gap: 4px;
-    }
+    width: 14px;
+    min-width: 14px;
+    padding: 0 2px 0 0;
   }
 }
+
+/* Render Workbench bottom-left & bottom-right controls: frosted dark pill + crisp light labels in both Light & Dark themes */
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
+.studio.ia-3panel:has(.render-shots-strip) .corner-left,
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip,
+.studio.ia-3panel:has(.render-shots-strip) .corner-right-strip {
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  backdrop-filter: blur(8px);
+  color: #e2e8f0;
+}
+
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-left,
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-left *,
+.studio.ia-3panel:has(.render-shots-strip) .corner-left,
+.studio.ia-3panel:has(.render-shots-strip) .corner-left *,
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button,
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button *,
+.studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button,
+.studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button * {
+  color: #e2e8f0;
+}
+
+.studio.ia-3panel[data-cad-workspace='Render'] .corner-right-strip button:hover,
+.studio.ia-3panel:has(.render-shots-strip) .corner-right-strip button:hover {
+  background: rgba(148, 163, 184, 0.2);
+  color: #ffffff;
+}
+
+/* Quick-Fit Configure Topbar: respect Light/Dark theme tokens instead of hardcoded dark background */
+.quickfit-topbar {
+  background: var(--panel-solid);
+  color: var(--text);
+}
+
+.quickfit-current-badge {
+  background: var(--studio-surface-hover, rgba(148, 163, 184, 0.14));
+  color: var(--text);
+}
+
+/* 2D Sketch Solver DOF Popover & Path Edit Banner: cleanly below 2D Sketch Top Pill (0.00 px² overlap!) */
+.studio.ia-3panel [data-sketch-dof-popover='true'] {
+  position: fixed;
+  top: 116px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  z-index: var(--z-popover);
+}
+
+.studio.ia-3panel .canvas-vn-top-hud {
+  position: fixed;
+  top: 116px;
+  left: calc((var(--left-floating-end, 324px) + (100vw - var(--inspector-open-w, 324px))) / 2);
+  right: auto;
+  transform: translateX(-50%);
+  max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 324px) - 24px);
+  z-index: var(--z-hud);
+}
+
+/* Drawing Workspace: hide 3D ViewCube, clear 52px Workbench Rail on left & 300px Drawing Inspector on right */
+.studio.ia-3panel[data-cad-workspace='Draw'] .view-cube,
+.studio.ia-3panel:has(.dw-panel) .view-cube {
+  display: none;
+}
+
+.studio.ia-3panel .dw {
+  inset: var(--topbar-h, 38px) 0 0 0;
+}
+
+.studio.ia-3panel .dw-tools {
+  left: 76px;
+}
+
+.studio.ia-3panel .dw-canvas {
+  left: 132px;
+  right: 324px;
+}
+
+.studio.ia-3panel .dw-panel {
+  width: 300px;
+  right: 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* AI Copilot Header & Integrations Popover: prevent clipping inside .chat-col */
+.studio.ia-3panel .chat-col .card.chat,
+.studio.ia-3panel .chat-col .card.chat > .card-title {
+  overflow: visible;
+}
+
+.studio.ia-3panel .chat-integrations-popover {
+  left: 0;
+  right: auto;
+  max-width: min(316px, calc(100vw - 36px));
+  z-index: var(--z-popover);
+}
+
+/* Unified Viewport Top Notice / Banner Stack Slot (#1010):
+   Coordinates PluginReadOnlyBanner, FeatureFailureNotice, and StudioNoticeStack
+   in a single vertical flex column with 0px overlap and click-through viewport safety. */
+.viewport-notice-slot {
+  position: fixed;
+  top: 120px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  z-index: var(--z-toast);
+  pointer-events: none;
+}
+
+.studio.ia-3panel .viewport-notice-slot {
+  left: var(--left-floating-end, 320px);
+  right: var(--inspector-open-w, 324px);
+}
+
+.viewport-notice-slot > * {
+  pointer-events: auto;
+}
+
+.viewport-notice-slot > .hud-error {
+  width: min(460px, calc(100vw - 32px));
+  max-width: 100%;
+}
+
+.viewport-notice-slot > .toast-stack,
+#root .studio.ia-3panel .viewport-notice-slot > .toast-stack {
+  position: static;
+  top: auto;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  transform: none;
+  width: auto;
+  max-width: max(260px, min(420px, calc(100vw - 32px)));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.studio.ia-3panel .viewport-notice-slot:has(.toast.recovery) {
+  z-index: var(--z-panel);
+}
+
+.studio.ia-3panel:has(.smart-direct-pill[data-has-mode-toggle='true']:not([data-inactive='true'])) .viewport-notice-slot {
+  top: 134px;
+}
+
+.studio.ia-3panel:has([data-sketch-modify-pill]) .viewport-notice-slot {
+  top: 174px;
+}
+
+.studio.ia-3panel:has(.quad-viewport-toolbar) .viewport-notice-slot {
+  top: max(
+    calc(var(--chrome-top, 166px) + 48px),
+    calc(var(--in-place-status-bottom, 0px) + 8px)
+  );
+}
+
+@media (max-width: 1024px) {
+  .studio.ia-3panel .viewport-notice-slot {
+    left: 16px;
+    right: 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  .viewport-notice-slot,
+  .studio.ia-3panel .viewport-notice-slot {
+    left: 8px;
+    right: 8px;
+    gap: 4px;
+  }
+}
+

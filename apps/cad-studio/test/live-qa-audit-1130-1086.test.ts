@@ -129,9 +129,9 @@ test('#1130 P1-3 & #1110: 2D Sketch dropdown escapes viewport stacking context a
   assert.equal(LEFT_PANEL_WIDTH, 240);
   assert.equal(LEFT_PANEL_WIDTH_STORAGE_KEY, 'studio.leftPanelWidth.v2');
   const css = fs.readFileSync(path.join(STUDIO_ROOT, 'src/ui/viewport-hud-layout.css'), 'utf8');
-  assert.match(css, /\.studio\.ia-3panel\s+\.stage\s*>\s*\.viewport\s*\{\s*z-index:\s*auto\s*!important;/);
-  assert.match(css, /\.sketch-tool-dock-wrap\[data-sketch-tool-dock-wrap='true'\]:has\(\[aria-expanded='true'\]\)\s*\{\s*z-index:\s*var\(--z-popover\)\s*!important;/);
-  assert.match(css, /\.studio\.ia-3panel\s+\.history\s*\{[\s\S]*?height:\s*44px\s*!important;/);
+  assert.match(css, /\.studio\.ia-3panel\s+\.stage\s*>\s*\.viewport\s*\{\s*z-index:\s*auto;/);
+  assert.match(css, /\.sketch-tool-dock-wrap\[data-sketch-tool-dock-wrap='true'\]:has\(\[aria-expanded='true'\]\)\s*\{\s*z-index:\s*var\(--z-popover\);/);
+  assert.match(css, /\.studio\.ia-3panel\s+\.history\s*\{[\s\S]*?height:\s*44px;/);
 });
 
 test('#1130 P1-5: Undo/Redo history label classifies upstream Box dimension edit as Box edit rather than Sketch rectangle edit', () => {

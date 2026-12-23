@@ -116,8 +116,8 @@ test('Wave 35 #2: LeftNavigationPanel header specs tab renders non-overlapping c
 
   // Ensure CSS no longer crushes tabs into 22px with 1px gap
   const css = fs.readFileSync(path.join(SRC_ROOT, 'ui/viewport-hud-layout.css'), 'utf8');
-  assert.match(css, /\.studio\.ia-3panel \.left-nav-tabs \{[\s\S]*?gap: 6px !important;/);
-  assert.match(css, /\.studio\.ia-3panel \.left-nav-tabs \.left-nav-tab \{[\s\S]*?position: relative !important;/);
+  assert.match(css, /\.studio\.ia-3panel \.left-nav-tabs \{[\s\S]*?gap: 6px;/);
+  assert.match(css, /\.studio\.ia-3panel \.left-nav-tabs \.left-nav-tab \{[\s\S]*?position: relative;/);
 });
 
 test('Wave 35 #3: DesignTablePanel & DerivedPartPanel default collapsed, zero literal ▼, single NativeSelect chevron, 100% EN/KO i18n parity', () => {

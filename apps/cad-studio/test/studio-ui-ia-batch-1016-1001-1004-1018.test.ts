@@ -387,7 +387,7 @@ test('#1010: CSS @media width breakpoints are consolidated to 1440/1280/1024/768
     /\.viewport-notice-slot\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-direction:\s*column;[\s\S]*?align-items:\s*center;[\s\S]*?gap:\s*6px;[\s\S]*?pointer-events:\s*none;/,
   );
   assert.match(hudCss, /\.viewport-notice-slot\s*>\s*\*\s*\{[\s\S]*?pointer-events:\s*auto;/);
-  assert.match(hudCss, /\.viewport-notice-slot\s*>\s*\.toast-stack[\s\S]*?position:\s*static\s*!important;/);
+  assert.match(hudCss, /\.viewport-notice-slot\s*>\s*\.toast-stack[\s\S]*?position:\s*static;/);
 
   // Verify StudioStageOverlays mounts PluginReadOnlyBanner and StudioNoticeStack inside ViewportNoticeSlot
   const overlaysSrc = fs.readFileSync(path.join(SRC_ROOT, 'app/controllers/StudioStageOverlays.tsx'), 'utf-8');
@@ -544,4 +544,64 @@ test('#1006: Integer typography scale (>= 11px, zero half-px), 6-layer semantic 
     const hasEscape = src.includes('Escape') || src.includes('useOverlayDismiss');
     assert.ok(hasEscape, `${rel} must handle Escape key dismissal`);
   }
+});
+
+test('#1005 Part 1: zero !important declarations across apps/cad-studio/src/**/*.css outside @media (prefers-reduced-motion: reduce)', () => {
+  const cssFiles: string[] = [];
+  const walkCss = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walkCss(full);
+      else if (entry.name.endsWith('.css')) cssFiles.push(full);
+    }
+  };
+  walkCss(SRC_ROOT);
+  assert.ok(cssFiles.length >= 10, `expected >= 10 CSS files under src/, found ${cssFiles.length}`);
+
+  const stripReducedMotionBlocks = (css: string): string => {
+    let out = '';
+    let i = 0;
+    while (i < css.length) {
+      const rest = css.slice(i);
+      const m = rest.match(/^@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{/);
+      if (m) {
+        let depth = 1;
+        i += m[0].length;
+        while (i < css.length && depth > 0) {
+          if (css[i] === '{') depth++;
+          else if (css[i] === '}') depth--;
+          i++;
+        }
+        continue;
+      }
+      out += css[i];
+      i++;
+    }
+    return out;
+  };
+
+  const violations: string[] = [];
+  let reducedMotionImportantCount = 0;
+  for (const file of cssFiles.sort()) {
+    const rel = path.relative(SRC_ROOT, file);
+    const raw = fs.readFileSync(file, 'utf-8');
+    const withoutComments = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+    const totalCount = (withoutComments.match(/!important/gi) ?? []).length;
+    const stripped = stripReducedMotionBlocks(withoutComments);
+    const outsideCount = (stripped.match(/!important/gi) ?? []).length;
+    reducedMotionImportantCount += totalCount - outsideCount;
+    if (outsideCount > 0) {
+      violations.push(`${rel}: ${outsideCount} !important declaration(s) outside prefers-reduced-motion`);
+    }
+  }
+
+  assert.deepEqual(
+    violations,
+    [],
+    `Found disallowed CSS !important declarations outside @media (prefers-reduced-motion: reduce):\n${violations.join('\n')}`,
+  );
+  assert.ok(
+    reducedMotionImportantCount <= 3,
+    `Expected only minimal prefers-reduced-motion overrides (<= 3), found ${reducedMotionImportantCount}`,
+  );
 });

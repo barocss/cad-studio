@@ -282,7 +282,7 @@ test('#1152: Fillet r=40 refusal on Ø50 cylinder renders 100% Korean diagnostic
 
   const layoutCss = fs.readFileSync(path.join(SRC_ROOT, 'ui/viewport-hud-layout.css'), 'utf-8');
   assert.ok(layoutCss.includes('.studio.ia-3panel .dock > .dock-scroll'));
-  assert.ok(layoutCss.includes('overflow-y: auto !important;'));
+  assert.ok(layoutCss.includes('overflow-y: auto;'));
 });
 
 test('#1153: Studio G-code release gate is the sole G-code entry point, watermarks previews, refuses empty/unverified/reasonless-bypass exports, and binds SHA-256 on 3-check pass', () => {
