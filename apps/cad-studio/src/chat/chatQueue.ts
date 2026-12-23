@@ -1,4 +1,5 @@
 import type { ChatImage } from './images';
+import type { ChatReferenceAttachment } from './chatReferenceAttachments';
 import type { ChatContextAttachment } from './viewportHandoff';
 
 export interface QueuedChatTurn {
@@ -8,6 +9,7 @@ export interface QueuedChatTurn {
   readonly rowFiles: readonly { name: string; text: string }[];
   readonly chips: readonly { kind: 'face' | 'edge' | 'body'; name: string }[];
   readonly attachments?: readonly ChatContextAttachment[];
+  readonly referenceAttachments?: readonly ChatReferenceAttachment[];
   readonly includeViewport: boolean;
 }
 
@@ -22,6 +24,7 @@ export function createQueuedTurn(
     rowFiles: [...input.rowFiles],
     chips: [...input.chips],
     ...(input.attachments?.length ? { attachments: [...input.attachments] } : {}),
+    ...(input.referenceAttachments?.length ? { referenceAttachments: [...input.referenceAttachments] } : {}),
     includeViewport: input.includeViewport,
   };
 }
@@ -54,11 +57,12 @@ export function popNextQueuedTurn(queue: readonly QueuedChatTurn[]): {
 }
 
 /** Concise 1-line label for a queued turn chip. */
-export function formatQueueSummary(item: Pick<QueuedChatTurn, 'text' | 'images' | 'rowFiles' | 'includeViewport'>): string {
+export function formatQueueSummary(item: Pick<QueuedChatTurn, 'text' | 'images' | 'rowFiles' | 'referenceAttachments' | 'includeViewport'>): string {
   const trimmed = item.text.trim().replace(/\s+/g, ' ');
   const badges: string[] = [];
   if (item.images.length) badges.push(`${item.images.length} img`);
   if (item.rowFiles.length) badges.push(`${item.rowFiles.length} file`);
+  if (item.referenceAttachments?.length) badges.push(`${item.referenceAttachments.length} ref`);
   if (item.includeViewport) badges.push('viewport');
   const suffix = badges.length ? ` (${badges.join(', ')})` : '';
   if (!trimmed) return badges.length ? `[${badges.join(', ')}]` : '(empty)';

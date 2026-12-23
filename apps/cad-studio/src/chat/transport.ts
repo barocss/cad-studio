@@ -10,6 +10,7 @@ import type { UIMessage } from 'ai';
 import { runServerTurn, type TurnEvent } from './client';
 import type { TaskRunChatOutput } from './taskRunOffer';
 import type { ChatMessageAttachmentBadge } from './viewportHandoff';
+import type { ChatReferenceAttachment } from './chatReferenceAttachments';
 
 type Done = Extract<TurnEvent, { type: 'done' }>;
 export type TurnDone = Done;
@@ -21,6 +22,7 @@ export type StudioMessage = UIMessage<unknown, {
   notice: { text: string };
   rowfile: { name: string };
   context: { badges: readonly ChatMessageAttachmentBadge[] };
+  references: { referenceAttachments: readonly ChatReferenceAttachment[] };
 }>;
 /** The chunks this transport writes (the AI SDK's UIMessageChunk, those kinds). */
 export type StudioChunk =

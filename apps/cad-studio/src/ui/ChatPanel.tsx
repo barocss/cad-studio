@@ -9,7 +9,16 @@ import type { NameSelection } from '@barocss/cad-model/chat';
 import type { PersonRowFiles } from '@barocss/cad-model/doc';
 import type { Merged } from '@barocss/cad-model/chat';
 import type { Proposal } from '@barocss/cad-model/engine/schema/proposals';
-import { ACCEPT, imageUrl, prepareImage, type ChatImage } from '../chat/images';
+import { imageUrl, prepareImage, type ChatImage } from '../chat/images';
+import {
+  CHAT_FILE_INPUT_ACCEPT,
+  MAX_CHAT_REFERENCE_ATTACHMENTS,
+  classifyChatAttachmentFile,
+  extractReferenceAttachmentsFromParts,
+  formatChatReferenceChipMetrics,
+  parseChatReferenceFile,
+  type ChatReferenceAttachment,
+} from '../chat/chatReferenceAttachments';
 import { useStudioChat } from '../chat/useStudioChat';
 import { AUTONOMY_MODES, autonomyModeOf } from '../app/autonomyModes';
 import { isStaticHostWithoutLocalApi, START_CHAT_COMMAND } from '../chat/client';
@@ -187,6 +196,7 @@ interface RunStatuses {
 }
 
 export function ChatPanel(props: ChatPanelProps) {
+  const t = useStudioT();
   const chat = useStudioChat(props), { status, runtime, autonomy, messages, running } = chat;
   const [runtimePopoverOpen, setRuntimePopoverOpen] = useState(false);
   const browserSummary = useBrowserPartSummary(props.browserSummary);
@@ -228,6 +238,8 @@ export function ChatPanel(props: ChatPanelProps) {
   const [includeViewport, setIncludeViewport] = useState(false);
   const imageDraftGeneration = useRef(0);
   const [rowFiles, setRowFiles] = useState<{ name: string; text: string }[]>([]);
+  const [refAttachments, setRefAttachments] = useState<ChatReferenceAttachment[]>([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -269,27 +281,74 @@ export function ChatPanel(props: ChatPanelProps) {
 
   const attach = async (files: Iterable<File>) => {
     const draft = imageDraftGeneration.current;
+    setAttachmentError(null);
+    const errors: string[] = [];
     for (const file of files) {
-      if (/\.json$/i.test(file.name)) {
+      const fileClass = classifyChatAttachmentFile({ name: file.name, mimeType: file.type });
+      if (fileClass === 'json') {
         try {
           if (file.size > 262144) throw new Error('Row JSON files must be at most 256 KiB.');
           const text = await file.text(); JSON.parse(text);
+          if (draft !== imageDraftGeneration.current) return;
           setRowFiles(list => [...list, { name: file.name, text }]);
-        } catch (e) { chat.notice(e instanceof Error ? e.message : String(e)); }
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          errors.push(msg);
+          chat.notice(msg);
+        }
         continue;
       }
-      if (!file.type.startsWith('image/')) continue;
-      try {
-        const img = await prepareImage(file);
-        if (draft !== imageDraftGeneration.current) return;
-        setImages(list => list.length >= 4 ? list : [...list, img]);
-      } catch (e) {
-        if (draft !== imageDraftGeneration.current) return;
-        chat.notice(e instanceof Error ? e.message : String(e));
+      if (fileClass === 'image') {
+        try {
+          const img = await prepareImage(file);
+          if (draft !== imageDraftGeneration.current) return;
+          setImages(list => list.length >= 4 ? list : [...list, img]);
+        } catch (e) {
+          if (draft !== imageDraftGeneration.current) return;
+          const msg = e instanceof Error ? e.message : String(e);
+          errors.push(msg);
+          chat.notice(msg);
+        }
+        continue;
+      }
+      const bytes = fileClass === 'reference'
+        ? new Uint8Array(await file.arrayBuffer())
+        : new Uint8Array(0);
+      if (draft !== imageDraftGeneration.current) return;
+      const parsed = parseChatReferenceFile({ name: file.name, bytes, mimeType: file.type });
+      if (!parsed.ok) {
+        const msg = parsed.code === 'UNSUPPORTED_FORMAT'
+          ? t('chat.refAttachment.errorUnsupported', {
+              name: parsed.fileName,
+              ext: parsed.extension,
+              formats: parsed.supportedFormats.join(', '),
+            })
+          : t('chat.refAttachment.errorParseFailed', {
+              name: parsed.fileName,
+              format: parsed.format.toUpperCase(),
+              detail: parsed.detail,
+            });
+        errors.push(msg);
+        continue;
+      }
+      let limitHit = false;
+      setRefAttachments(list => {
+        if (list.some(item => item.id === parsed.attachment.id)) return list;
+        if (list.length >= MAX_CHAT_REFERENCE_ATTACHMENTS) {
+          limitHit = true;
+          return list;
+        }
+        return [...list, parsed.attachment];
+      });
+      if (limitHit) {
+        errors.push(t('chat.refAttachment.errorLimit', { max: MAX_CHAT_REFERENCE_ATTACHMENTS }));
       }
     }
+    if (draft === imageDraftGeneration.current && errors.length) {
+      setAttachmentError(errors.join(' '));
+    }
   };
-  const hasDraft = Boolean(text.trim() || images.length || rowFiles.length || includeViewport || attachments.length);
+  const hasDraft = Boolean(text.trim() || images.length || rowFiles.length || refAttachments.length || includeViewport || attachments.length);
 
   const captureDraftAsQueuedTurn = (): QueuedChatTurn | null => {
     if (!status?.enabled || props.blocked || !hasDraft) return null;
@@ -301,9 +360,10 @@ export function ChatPanel(props: ChatPanelProps) {
       rowFiles,
       chips,
       attachments,
+      referenceAttachments: refAttachments,
       includeViewport,
     });
-    setText(''); setImages([]); setRowFiles([]); setIncludeViewport(false);
+    setText(''); setImages([]); setRowFiles([]); setRefAttachments([]); setAttachmentError(null); setIncludeViewport(false);
     props.onClearAttachments?.();
     return item;
   };
@@ -313,6 +373,7 @@ export function ChatPanel(props: ChatPanelProps) {
     void chat.send(item.text, [...item.images], [...item.rowFiles], [...item.chips], {
       includeViewport: item.includeViewport,
       attachments: item.attachments,
+      referenceAttachments: item.referenceAttachments,
     });
   };
 
@@ -327,6 +388,7 @@ export function ChatPanel(props: ChatPanelProps) {
     void chat.send(next.text, [...next.images], [...next.rowFiles], [...next.chips], {
       includeViewport: next.includeViewport,
       attachments: next.attachments,
+      referenceAttachments: next.referenceAttachments,
     }).finally(() => {
       drainingQueue.current = false;
     });
@@ -343,12 +405,12 @@ export function ChatPanel(props: ChatPanelProps) {
     }
     const limit = chat.imageLimitNotice(images.length);
     if (limit) { chat.notice(limit); return; }
-    const typed = text, attached = images, rows = rowFiles, withViewport = includeViewport, attachedContext = [...attachments];
+    const typed = text, attached = images, rows = rowFiles, refs = refAttachments, withViewport = includeViewport, attachedContext = [...attachments];
     if (isVariantExplorerPrompt(typed)) props.onExploreVariants?.(typed);
     const approval = props.approvalAttachment, faceDiagnosis = props.faceDiagnosis;
     setQueuePaused(false);
-    void chat.send(typed, attached, rows, chips, { taskFinding, approval, faceDiagnosis, includeViewport: withViewport, attachments: attachedContext, onAdmitted: () => {
-      setText(''); setImages([]); setRowFiles([]); setIncludeViewport(false);
+    void chat.send(typed, attached, rows, chips, { taskFinding, approval, faceDiagnosis, includeViewport: withViewport, attachments: attachedContext, referenceAttachments: refs, onAdmitted: () => {
+      setText(''); setImages([]); setRowFiles([]); setRefAttachments([]); setAttachmentError(null); setIncludeViewport(false);
       if (attachedContext.length) props.onClearAttachments?.();
     } }).then(sent => {
       if (sent && taskFinding) setTaskFinding(current => current === taskFinding ? undefined : current);
@@ -383,6 +445,9 @@ export function ChatPanel(props: ChatPanelProps) {
     setText(prev => (prev.trim() ? `${item.text}\n${prev}` : item.text));
     if (item.images.length) setImages(prev => [...item.images, ...prev].slice(0, 4));
     if (item.rowFiles.length) setRowFiles(prev => [...item.rowFiles, ...prev]);
+    if (item.referenceAttachments?.length) {
+      setRefAttachments(prev => [...item.referenceAttachments!, ...prev].slice(0, MAX_CHAT_REFERENCE_ATTACHMENTS));
+    }
     if (item.includeViewport) setIncludeViewport(true);
   };
 
@@ -391,6 +456,8 @@ export function ChatPanel(props: ChatPanelProps) {
     setImages([]);
     setIncludeViewport(false);
     setRowFiles([]);
+    setRefAttachments([]);
+    setAttachmentError(null);
     setQueue([]);
     setQueuePaused(false);
     setTaskFinding(undefined);
@@ -399,7 +466,6 @@ export function ChatPanel(props: ChatPanelProps) {
     chat.reset();
   };
 
-  const t = useStudioT();
   const developerMode = Boolean(props.developerMode);
   const enabled = !!status?.enabled;
   const activeMode: 'agent' | 'instant' = copilotMode === 'instant' ? 'instant' : 'agent';
@@ -627,6 +693,34 @@ export function ChatPanel(props: ChatPanelProps) {
                   </div>
                 ) : null;
               })()}
+              {(() => {
+                const msgRefs = extractReferenceAttachmentsFromParts(m.parts);
+                return msgRefs.length > 0 ? (
+                  <div className="chat-msg-refs" aria-label={t('chat.refAttachment.listAria')}>
+                    {msgRefs.map(ref => {
+                      const metricLabel = ref.kind === 'drawing-pdf'
+                        ? (ref.pageCount === 1
+                            ? t('chat.refAttachment.pageSingle')
+                            : t('chat.refAttachment.pages', { count: ref.pageCount }))
+                        : formatChatReferenceChipMetrics(ref);
+                      return (
+                        <span
+                          key={ref.id}
+                          className="chat-msg-ref"
+                          data-chat-ref-attachment="true"
+                          data-chat-ref-format={ref.format}
+                          title={`${ref.fileName} (${ref.format.toUpperCase()}) · ${metricLabel}`}
+                        >
+                          <Icon name={ref.kind === 'drawing-pdf' ? 'description' : 'view_in_ar'} small />
+                          <span className="font-mono text-[10px] uppercase opacity-80">{ref.format}</span>
+                          <span className="truncate max-w-[140px]">{ref.fileName}</span>
+                          <span className="opacity-80">{metricLabel}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : null;
+              })()}
               {m.parts.some(p => p.type === 'file') && <div className="chat-thumbs">{m.parts.map((p, k) => p.type === 'file' ? <img key={k} src={p.url} alt={p.filename ?? 'image'} title={p.filename} /> : null)}</div>}
               {compactLocalPaths(m.parts.map(p => p.type === 'text' ? p.text : '').join(''))}</Message>
           : <Fragment key={m.id}>{m.parts.map((p, k) => (
@@ -679,6 +773,57 @@ export function ChatPanel(props: ChatPanelProps) {
           </div>
         )}
       </div>
+      {attachmentError && (
+        <div
+          role="alert"
+          data-chat-attachment-error="true"
+          className="mb-1.5 flex items-start justify-between gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-2.5 py-1.5 text-[12px] text-foreground"
+        >
+          <span className="min-w-0 flex-1 break-words">{attachmentError}</span>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-label={t('chat.refAttachment.dismissError')}
+            onClick={() => setAttachmentError(null)}
+          >
+            ×
+          </Button>
+        </div>
+      )}
+      {!!refAttachments.length && (
+        <div className="chat-chips" role="region" aria-label={t('chat.refAttachment.listAria')}>
+          {refAttachments.map((ref, index) => {
+            const metricLabel = ref.kind === 'drawing-pdf'
+              ? (ref.pageCount === 1
+                  ? t('chat.refAttachment.pageSingle')
+                  : t('chat.refAttachment.pages', { count: ref.pageCount }))
+              : formatChatReferenceChipMetrics(ref);
+            return (
+              <span
+                key={ref.id}
+                className="chat-chip"
+                data-chat-ref-attachment="true"
+                data-chat-ref-format={ref.format}
+                title={`${ref.fileName} (${ref.format.toUpperCase()}) · ${metricLabel}`}
+              >
+                <Icon name={ref.kind === 'drawing-pdf' ? 'description' : 'view_in_ar'} small />
+                <span className="font-mono text-[10px] uppercase opacity-80">{ref.format}</span>
+                <span className="truncate max-w-[130px]">{ref.fileName}</span>
+                <span className="text-muted-foreground">{metricLabel}</span>
+                <ToolIconButton
+                  type="button"
+                  size="tiny"
+                  aria-label={t('chat.refAttachment.removeAria', { name: ref.fileName })}
+                  onClick={() => setRefAttachments(list => list.filter((_, k) => k !== index))}
+                >
+                  <Icon name="close" small />
+                </ToolIconButton>
+              </span>
+            );
+          })}
+        </div>
+      )}
       {!!rowFiles.length && <div className="chat-thumbs pending" aria-label="Attached row files">{rowFiles.map((file, index) => <span key={index}>{file.name}<ToolIconButton type="button" size="tiny" aria-label={`Remove row file ${index + 1}`} onClick={() => setRowFiles(list => list.filter((_, k) => k !== index))}><Icon name="close" small /></ToolIconButton></span>)}</div>}
       {!!images.length && <div className="chat-thumbs pending" aria-label="Attached images">{images.map((img, k) => <span key={k} className="chat-thumb">
         <img src={imageUrl(img)} alt={img.name} title={`${img.name} · ${img.width}×${img.height}`} />
@@ -819,7 +964,7 @@ export function ChatPanel(props: ChatPanelProps) {
         </div>
       )}
       <form className="chat-input chat-composer-card" onSubmit={e => { e.preventDefault(); send(); }}>
-        <input ref={fileInput} type="file" accept={`${ACCEPT},application/json,.json`} multiple hidden aria-label="Chat image file" onChange={e => { if (e.target.files) void attach([...e.target.files]); e.target.value = ''; }} />
+        <input ref={fileInput} type="file" accept={CHAT_FILE_INPUT_ACCEPT} multiple hidden aria-label={t('chat.refAttachment.attachAria')} onChange={e => { if (e.target.files) void attach([...e.target.files]); e.target.value = ''; }} />
         <Textarea
           ref={composerRef}
           aria-label="Chat message"
@@ -829,7 +974,7 @@ export function ChatPanel(props: ChatPanelProps) {
           value={text}
           placeholder={props.blocked ?? (enabled ? (running ? 'Type follow-up to queue (⌘↵ to Steer now)…' : (props.modeGuidance?.placeholder ?? 'Ask for a part or a change…')) : (attachments.length ? 'Ask about attached viewport context (connect BYOK / MCP to send)…' : 'Chat is off — connect BYOK / MCP or compose with context…'))}
           onChange={e => setText(e.target.value)}
-          onPaste={e => { const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/') || /\.json$/i.test(f.name)); if (files.length) { e.preventDefault(); void attach(files); } }}
+          onPaste={e => { const files = [...e.clipboardData.files]; if (files.length) { e.preventDefault(); void attach(files); } }}
           onKeyDown={e => {
             if (e.key === 'Escape') {
               e.preventDefault();
@@ -848,7 +993,7 @@ export function ChatPanel(props: ChatPanelProps) {
           }} />
         <div className="chat-composer-bar">
           <div className="chat-composer-tools">
-            <button type="button" className="tool chat-composer-icon" aria-label="Attach image" title="Attach image or JSON (or paste/drop)" disabled={!enabled || images.length >= 4} onClick={() => fileInput.current?.click()}><Icon name="image" small /></button>
+            <button type="button" className="tool chat-composer-icon" aria-label={t('chat.refAttachment.attachAria')} title={t('chat.refAttachment.attachTitle')} disabled={!enabled} onClick={() => fileInput.current?.click()}><Icon name="image" small /></button>
             {props.captureViewport && <button type="button" className={'tool chat-composer-icon' + (includeViewport ? ' on' : '')} aria-label="Include live viewport snapshot" aria-pressed={includeViewport}
               title={includeViewport ? 'Viewport snapshot attached to next send' : 'Attach live viewport snapshot'}
               disabled={!enabled} onClick={() => setIncludeViewport(v => !v)}><Icon name="photo_camera" small /></button>}
