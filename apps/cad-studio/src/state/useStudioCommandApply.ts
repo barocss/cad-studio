@@ -18,6 +18,28 @@ import { isBodyLocked } from '../app/multiBodyActions';
 import { checkBodyMutationAllowed, type BodyMutationCommand } from '../modeling/lockedBodyEditGuard';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
+export interface PendingAddedBodyPostApply {
+  readonly doc: StudioDoc;
+  readonly prevKeys: ReadonlySet<string>;
+  readonly selectAdded: boolean;
+  readonly fitAdded: boolean;
+}
+
+/**
+ * Resolve the newly added body index when a command (such as Standard Part / Spur gear)
+ * appends a body to `nextBodies` (#652, #654).
+ */
+export function resolveAddedBodyIndex(
+  prevKeys: ReadonlySet<string>,
+  nextBodies: readonly Pick<BodyResult, 'key'>[],
+): number | null {
+  let lastAdded: number | null = null;
+  for (let i = 0; i < nextBodies.length; i++) {
+    if (!prevKeys.has(nextBodies[i]!.key)) lastAdded = i;
+  }
+  return lastAdded;
+}
+
 interface StudioCommandApplyOptions {
   command: {
     activeStore: ValueStore<Active | null>;
@@ -55,6 +77,7 @@ interface StudioCommandApplyOptions {
     setToast: Dispatch<SetStateAction<StudioNotice | null>>;
     holeCloseFocus(active: Active): void;
     onFirstBodyCreated?(): void;
+    pendingAddedBodyRef?: RefObject<PendingAddedBodyPostApply | null>;
   };
   draft: {
     fontUpload: FontUpload;
@@ -84,7 +107,7 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
   const { doc, evaluated, docNow, evaluatedRef, acceptanceScope, markerNow, fresh, busy, massReady,
     canChangeDocument, commitApply, onDirectInverseApplied, stageFeatureCandidate } = model;
   const { commandPreview, bodies, previewBodies, claimBodies, setBodies, setPreviewBodies, setPreviewInstances, setSelection,
-    setDirectSel, setSketch, setToast, holeCloseFocus, onFirstBodyCreated } = view;
+    setDirectSel, setSketch, setToast, holeCloseFocus, onFirstBodyCreated, pendingAddedBodyRef } = view;
   const { fontUpload, hudValues, setRestart } = draft;
   const { lastTyped, handleDrag } = commandPreview;
   const setActive = activeStore.set;
@@ -287,12 +310,22 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
         requestAnimationFrame(() => requestAnimationFrame(() => onFirstBodyCreated()));
       }
     }
-    if (!fittedNewBody && addedOutputBody && onFirstBodyCreated) {
-      requestAnimationFrame(() => requestAnimationFrame(() => onFirstBodyCreated()));
+    if (!fittedNewBody && addedOutputBody) {
+      if (pendingAddedBodyRef) {
+        pendingAddedBodyRef.current = {
+          doc: next,
+          prevKeys: new Set(bodies.map(b => b.key)),
+          selectAdded: !clearSelection,
+          fitAdded: true,
+        };
+      }
+      if (onFirstBodyCreated) {
+        requestAnimationFrame(() => requestAnimationFrame(() => onFirstBodyCreated()));
+      }
     }
     holeCloseFocus(active);
     setActive(null); setPreviewBodies(null); setPreviewInstances?.(null); setSketch(null);
-  }, [activeStore, commandApply, holeCloseFocus, onFirstBodyCreated, commitApply, previewBodies, bodies, bearingRootCurrent, commandDoc, setSketch, acceptanceScope, doc, evaluated, commandPreview.retire, stageFeatureCandidate, fresh, busy, massReady]);
+  }, [activeStore, commandApply, holeCloseFocus, onFirstBodyCreated, pendingAddedBodyRef, commitApply, previewBodies, bodies, bearingRootCurrent, commandDoc, setSketch, acceptanceScope, doc, evaluated, commandPreview.retire, stageFeatureCandidate, fresh, busy, massReady]);
   const uploadFont = useCallback(async (key: string, file: File) => {
     const captured = activeStore.get();
     if (!captured || key !== 'font') return;

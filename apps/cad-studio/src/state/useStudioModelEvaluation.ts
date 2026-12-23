@@ -19,6 +19,7 @@ import {
 import { prepareParameterHeightFinish } from './parameterHeightFinish';
 import { prepareParameterPatternHoleSpacing } from './parameterPatternHoleSpacing';
 import { beginWork, finishWork, settleWorkReservation, type WorkOwnership } from './workOwnership';
+import { resolveAddedBodyIndex, type PendingAddedBodyPostApply } from './useStudioCommandApply';
 
 export interface StudioParameterEdit {
   kind?: 'direct';
@@ -89,6 +90,8 @@ interface ModelEvaluationOptions {
     setProjectedCurves?(curves: ProjectedCurveResult[]): void;
     setBodiesFor(doc: StudioDoc): void;
     chatSelection: RefObject<NameSelection | null>;
+    pendingAddedBodyRef?: RefObject<PendingAddedBodyPostApply | null>;
+    onFitAddedBody?(): void;
     setSelection: Dispatch<SetStateAction<Selection>>;
     repeatCommand(): void;
     clearFailedInspection(): void;
@@ -104,7 +107,7 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
   const { parameterEdit, parameterEditNow, parameterRequest, setParameterEdit } = params;
   const { engine, revision, importWorkerRecovery, abortRef } = worker;
   const { evaluationEvidence, routeAcceptedHandoff, claimBodies } = evidence;
-  const { setBusy, onProgress, reportDuration, rebuildStore, setBodies, setProjectedCurves, setBodiesFor, chatSelection, setSelection, repeatCommand, clearFailedInspection, setToast } = install;
+  const { setBusy, onProgress, reportDuration, rebuildStore, setBodies, setProjectedCurves, setBodiesFor, chatSelection, pendingAddedBodyRef, onFitAddedBody, setSelection, repeatCommand, clearFailedInspection, setToast } = install;
 
   // A display-only commit does not rerun the main effect: release its reservation on the same exact input.
   useEffect(() => { workOwnership.current = settleWorkReservation(workOwnership.current, doc, evaluated); }, [doc, evaluated, acceptanceScope]);
@@ -160,11 +163,27 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
         if (chatSelection.current) {
           setSelection(resolveNames(result.bodies, chatSelection.current).selection);
           chatSelection.current = null;
-        } else if (prev !== result.bodies) {
-          setSelection(sel => {
-            const carried = carrySelection(sel, prev, result.bodies);
-            return sel.sketchEdges && !carried.sketchEdges ? { ...carried, sketchEdges: sel.sketchEdges } : carried;
-          });
+        } else {
+          const pendingAdded = pendingAddedBodyRef?.current;
+          const addedIdx = pendingAdded && pendingAdded.doc === docNow.current
+            ? resolveAddedBodyIndex(pendingAdded.prevKeys, result.bodies)
+            : null;
+          if (pendingAdded && pendingAdded.doc === docNow.current && pendingAddedBodyRef) {
+            pendingAddedBodyRef.current = null;
+          }
+          if (pendingAdded && addedIdx !== null) {
+            if (pendingAdded.selectAdded) {
+              setSelection({ faces: [], edges: [], bodies: [addedIdx] });
+            }
+            if (pendingAdded.fitAdded && onFitAddedBody) {
+              requestAnimationFrame(() => requestAnimationFrame(() => onFitAddedBody()));
+            }
+          } else if (prev !== result.bodies) {
+            setSelection(sel => {
+              const carried = carrySelection(sel, prev, result.bodies);
+              return sel.sketchEdges && !carried.sketchEdges ? { ...carried, sketchEdges: sel.sketchEdges } : carried;
+            });
+          }
         }
         repeatCommand();
         workOwnership.current = finishWork(workOwnership.current, work.token);
@@ -258,10 +277,28 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
         setBodies(result.bodies); setProjectedCurves?.(result.projectedCurves ?? []); setBodiesFor(evaluated); claimBodies.current = false;
         if (handoff) evaluationEvidence.markInstalled(result, docNow.current, evaluated);
         if (chatSelection.current) setSelection(resolveNames(result.bodies, chatSelection.current).selection);
-        else setSelection(sel => {
-          const carried = carrySelection(sel, prev, result.bodies);
-          return sel.sketchEdges && !carried.sketchEdges ? { ...carried, sketchEdges: sel.sketchEdges } : carried;
-        });
+        else {
+          const pendingAdded = pendingAddedBodyRef?.current;
+          const addedIdx = pendingAdded && pendingAdded.doc === docNow.current
+            ? resolveAddedBodyIndex(pendingAdded.prevKeys, result.bodies)
+            : null;
+          if (pendingAdded && pendingAdded.doc === docNow.current && pendingAddedBodyRef) {
+            pendingAddedBodyRef.current = null;
+          }
+          if (pendingAdded && addedIdx !== null) {
+            if (pendingAdded.selectAdded) {
+              setSelection({ faces: [], edges: [], bodies: [addedIdx] });
+            }
+            if (pendingAdded.fitAdded && onFitAddedBody) {
+              requestAnimationFrame(() => requestAnimationFrame(() => onFitAddedBody()));
+            }
+          } else {
+            setSelection(sel => {
+              const carried = carrySelection(sel, prev, result.bodies);
+              return sel.sketchEdges && !carried.sketchEdges ? { ...carried, sketchEdges: sel.sketchEdges } : carried;
+            });
+          }
+        }
         repeatCommand();
         chatSelection.current = null;
       }

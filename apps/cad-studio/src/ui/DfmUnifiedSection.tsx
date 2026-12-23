@@ -71,22 +71,29 @@ export function DfmUnifiedSection({
   };
 
   const scoreTone = report ? dfmScoreTone(report.manufacturabilityScore) : 'warn';
+  const activeProcLabel = t(`mfg.dfm.proc.${process}` as 'mfg.dfm.proc.cnc-3axis');
+  const activeTierUnit = report
+    ? (report.quote.tiers.find(tier => tier.quantity === quantity)?.unitPriceUsd
+        ?? report.quote.tiers[report.quote.tiers.length - 1]?.unitPriceUsd
+        ?? 0)
+    : 0;
+  const warningCount = report ? report.findings.filter(f => f.severity === 'warning' || f.severity === 'error').length : 0;
 
   return (
     <div
       className="block mb-2 rounded-md border border-border/80 bg-background/60 p-2"
       data-dfm-unified-panel="true"
-      aria-label="6-Process Manufacturing DFM & Quote"
+      aria-label={t('mfg.dfm.panelAria')}
     >
       <div className="mb-1.5 flex items-center justify-between gap-1.5">
-        <span className="block-title mb-0 min-w-0 break-keep leading-tight">DFM &amp; INSTANT QUOTE (6-PROCESS)</span>
+        <span className="block-title mb-0 min-w-0 break-keep leading-tight">{t('mfg.dfm.title')}</span>
         {report && (
           <span
             data-dfm-score={report.manufacturabilityScore}
             data-dfm-pass={String(report.pass)}
             className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[10.5px] font-semibold ${SCORE_TONE_CLASSES[scoreTone]}`}
           >
-            {report.manufacturabilityScore}/100 · {report.pass ? 'PASS' : 'REVIEW'}
+            {report.manufacturabilityScore}/100 · {report.pass ? t('mfg.dfm.statusPass') : t('mfg.dfm.statusReview')}
           </span>
         )}
       </div>
@@ -94,7 +101,7 @@ export function DfmUnifiedSection({
       <div
         className="grid grid-cols-3 gap-1"
         role="radiogroup"
-        aria-label="DFM manufacturing process"
+        aria-label={t('mfg.dfm.processGroupAria')}
       >
         {DFM_UNIFIED_PROCESSES.map(item => {
           const active = item.id === process;
@@ -113,7 +120,7 @@ export function DfmUnifiedSection({
                 setActiveFindingId(null);
               }}
             >
-              {item.shortLabel}
+              {t(`mfg.dfm.proc.${item.id}.short` as 'mfg.dfm.proc.cnc-3axis.short')}
             </Button>
           );
         })}
@@ -121,12 +128,19 @@ export function DfmUnifiedSection({
 
       {!report ? (
         <div className="empty mt-2">
-          Evaluate a solid B-Rep body to run 6-process DFM &amp; instant quoting.
+          {t('mfg.dfm.empty')}
         </div>
       ) : (
         <div className="mt-2 flex flex-col gap-2">
           <div className="text-[11px] leading-snug text-muted-foreground" data-dfm-summary="true">
-            {report.summary}
+            {t('mfg.dfm.summaryLine', {
+              process: activeProcLabel,
+              status: report.pass ? t('mfg.dfm.statusPass') : t('mfg.dfm.statusReview'),
+              score: report.manufacturabilityScore,
+              warnings: warningCount,
+              unitPrice: activeTierUnit.toFixed(2),
+              qty: quantity,
+            })}
           </div>
 
           <div className="grid grid-cols-3 gap-1 rounded border border-border/60 bg-muted/20 p-1.5 text-center font-mono text-[10px]">
@@ -137,7 +151,7 @@ export function DfmUnifiedSection({
                   data-dfm-min-wall-basis="true"
                   title={t('mfg.cost.minWallBasis', { bboxMin: basis.bboxMinMm.toFixed(1) })}
                 >
-                  <div className="text-[9px] uppercase text-muted-foreground">Min Wall</div>
+                  <div className="text-[9px] uppercase text-muted-foreground">{t('mfg.dfm.minWall')}</div>
                   <div className="font-semibold text-foreground">{report.metrics.minWallMm.toFixed(2)} mm</div>
                   {basis.isAnalyticThinEstimate && (
                     <div className="text-[8.5px] text-muted-foreground">2·V/A · {basis.bboxMinMm.toFixed(1)}mm</div>
@@ -146,11 +160,11 @@ export function DfmUnifiedSection({
               );
             })()}
             <div>
-              <div className="text-[9px] uppercase text-muted-foreground">Bores / Bosses</div>
+              <div className="text-[9px] uppercase text-muted-foreground">{t('mfg.dfm.boresBosses')}</div>
               <div className="font-semibold text-foreground">{report.metrics.boreCount} / {report.metrics.bossCount}</div>
             </div>
             <div>
-              <div className="text-[9px] uppercase text-muted-foreground">Setups / Cyc</div>
+              <div className="text-[9px] uppercase text-muted-foreground">{t('mfg.dfm.setupsCyc')}</div>
               <div className="font-semibold text-foreground">
                 {report.quote.estimatedSetups}× · {report.quote.cycleTimeMinutes.toFixed(1)}m
               </div>
@@ -160,14 +174,14 @@ export function DfmUnifiedSection({
           {/* Clickable Findings List -> highlights & focuses violated faces/edges in 3D */}
           <div className="flex flex-col gap-1" data-dfm-findings-list="true">
             <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-              <span>Findings ({report.findings.length})</span>
+              <span>{t('mfg.dfm.findings', { count: report.findings.length })}</span>
               {report.findings.length > 0 && (
-                <span className="font-normal normal-case">Click to highlight in 3D</span>
+                <span className="font-normal normal-case">{t('mfg.dfm.clickHighlight')}</span>
               )}
             </div>
             {report.findings.length === 0 ? (
               <div className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] text-emerald-300">
-                Zero DFM violations detected for {DFM_UNIFIED_PROCESSES.find(p => p.id === process)?.label}.
+                {t('mfg.dfm.zeroViolations', { process: activeProcLabel })}
               </div>
             ) : (
               report.findings.map(finding => {
@@ -196,8 +210,12 @@ export function DfmUnifiedSection({
                       </Badge>
                     </div>
                     <div className="font-mono text-[10px] text-muted-foreground">
-                      {finding.measured.toFixed(2)} {finding.unit} (limit {finding.limit.toFixed(2)} {finding.unit})
-                      {entityCount > 0 ? ` · ${entityCount} ref${entityCount === 1 ? '' : 's'}` : ''}
+                      {t('mfg.dfm.limitFormat', {
+                        measured: finding.measured.toFixed(2),
+                        unit: finding.unit,
+                        limit: finding.limit.toFixed(2),
+                      })}
+                      {entityCount > 0 ? ` · ${t('mfg.dfm.refCount', { count: entityCount })}` : ''}
                     </div>
                     <div className="text-[10.5px] leading-snug text-muted-foreground">
                       {finding.suggestion}
@@ -211,7 +229,7 @@ export function DfmUnifiedSection({
           {/* Itemized 1 / 10 / 100 Instant Quote Breakdown */}
           <div className="flex flex-col gap-1" data-dfm-tiers="true">
             <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-              <span>Instant Quote Tiers</span>
+              <span>{t('mfg.dfm.tiersTitle')}</span>
               <span className="font-mono font-normal normal-case">{report.quote.materialName}</span>
             </div>
             <div className="grid grid-cols-3 gap-1">
@@ -221,21 +239,21 @@ export function DfmUnifiedSection({
                   data-dfm-tier-qty={tier.quantity}
                   className="flex flex-col rounded border border-border/70 bg-muted/20 px-1.5 py-1 text-center font-mono"
                 >
-                  <span className="text-[9.5px] text-muted-foreground">Qty {tier.quantity}</span>
+                  <span className="text-[9.5px] text-muted-foreground">{t('mfg.dfm.qtyLabel', { qty: tier.quantity })}</span>
                   <span className="text-[11px] font-semibold text-foreground">
-                    ${tier.unitPriceUsd.toFixed(2)}/u
+                    {t('mfg.dfm.unitPrice', { price: tier.unitPriceUsd.toFixed(2) })}
                   </span>
                   <span className="text-[9px] text-muted-foreground">
-                    ${tier.totalPriceUsd.toFixed(0)} · {tier.leadTimeDays}d
+                    ${tier.totalPriceUsd.toFixed(0)} · {t('mfg.dfm.leadTimeDays', { days: tier.leadTimeDays })}
                   </span>
                 </div>
               ))}
             </div>
             <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 pt-0.5 font-mono text-[10px] text-muted-foreground">
-              <span>Material: ${report.quote.materialUsd.toFixed(2)}</span>
-              <span>Machine: ${report.quote.machineUsd.toFixed(2)}</span>
-              <span>Setup: ${report.quote.setupUsd.toFixed(2)}</span>
-              <span>Tooling: ${report.quote.toolingUsd.toFixed(2)}</span>
+              <span>{t('mfg.dfm.costMaterial', { amount: report.quote.materialUsd.toFixed(2) })}</span>
+              <span>{t('mfg.dfm.costMachine', { amount: report.quote.machineUsd.toFixed(2) })}</span>
+              <span>{t('mfg.dfm.costSetup', { amount: report.quote.setupUsd.toFixed(2) })}</span>
+              <span>{t('mfg.dfm.costTooling', { amount: report.quote.toolingUsd.toFixed(2) })}</span>
             </div>
           </div>
         </div>

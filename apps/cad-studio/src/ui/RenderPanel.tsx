@@ -188,7 +188,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
       if (traceEpoch.current !== epoch || trace.current !== session) return;
       const url = URL.createObjectURL(captured.blob), link = document.createElement('a'); link.href = url; link.download = imageName; link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showExportNotice(`Saved ${imageName} (${captured.width}×${captured.height})`);
+      showExportNotice(t('render.trace.savedStillNotice', { name: imageName, width: captured.width, height: captured.height }));
     } catch (error) { if (traceEpoch.current === epoch) setTraceError(formatWorkspaceError(error, 'render', locale)); }
   };
   const locale = useStudioLocale();
@@ -209,32 +209,46 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
   const [radiusErrors, setRadiusErrors] = useState<Record<number, string>>({});
   // Light indices can change on removal or Undo. Do not carry a draft onto another light.
   useEffect(() => { setRadiusDrafts({}); setRadiusErrors({}); setShadowErrors({}); setLightError(null); }, [render.lights]);
+  const latestRenderRef = useRef(render);
+  latestRenderRef.current = render;
+  const emitRender = (next: RenderSettings) => {
+    latestRenderRef.current = next;
+    onChange(next);
+  };
   const fallbackAppearance: Appearance = inheritedAppearance ?? render.defaultAppearance;
   const current: Appearance = selectedKeys.length ? render.appearances[selectedKeys[0]] ?? fallbackAppearance : render.defaultAppearance;
   const setLook = (patch: Partial<Appearance>) => {
     if (lookDisabled) return;
-    const next = { ...current, ...patch };
-    if (!selectedKeys.length) onChange({ ...render, defaultAppearance: next });
-    else onChange({ ...render, appearances: { ...render.appearances, ...Object.fromEntries(selectedKeys.map(k => [k, next])) } });
+    const base = latestRenderRef.current;
+    const baseFallback: Appearance = inheritedAppearance ?? base.defaultAppearance;
+    const baseCurrent: Appearance = selectedKeys.length ? base.appearances[selectedKeys[0]] ?? baseFallback : base.defaultAppearance;
+    const next = { ...baseCurrent, ...patch };
+    if (!selectedKeys.length) emitRender({ ...base, defaultAppearance: next });
+    else emitRender({ ...base, appearances: { ...base.appearances, ...Object.fromEntries(selectedKeys.map(k => [k, next])) } });
   };
   const clearLook = () => {
-    const appearances = { ...render.appearances };
+    const base = latestRenderRef.current;
+    const appearances = { ...base.appearances };
     for (const k of selectedKeys) delete appearances[k];
-    onChange({ ...render, appearances });
+    emitRender({ ...base, appearances });
   };
   const changeLights = (lights: readonly RenderLight[], radiusIndex?: number, shadowIndex?: number) => {
-    try { changeRenderLights(render, lights, onChange); setShadowErrors({}); setLightError(null); setRadiusDrafts({}); setRadiusErrors({}); }
+    const base = latestRenderRef.current;
+    try { changeRenderLights(base, lights, emitRender); setShadowErrors({}); setLightError(null); setRadiusDrafts({}); setRadiusErrors({}); }
     catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (shadowIndex !== undefined) {
-        const conflict = lights[shadowIndex]?.castShadow ? pointShadowConflict(render.lights, shadowIndex) : null;
+        const conflict = lights[shadowIndex]?.castShadow ? pointShadowConflict(base.lights, shadowIndex) : null;
         setShadowErrors(errors => ({ ...errors, [shadowIndex]: conflict ?? message })); setLightError(null);
       } else if (radiusIndex === undefined) setLightError(message);
       else setRadiusErrors(errors => ({ ...errors, [radiusIndex]: message }));
     }
   };
-  const setLight = (i: number, l: RenderLight, radiusEdit = false) => changeLights(render.lights.map((x, k) => k === i ? l : x), radiusEdit ? i : undefined);
-  const env = render.environment, setEnv = (patch: Partial<RenderSettings['environment']>) => onChange({ ...render, environment: { ...env, ...patch } });
+  const setLight = (i: number, l: RenderLight, radiusEdit = false) => changeLights(latestRenderRef.current.lights.map((x, k) => k === i ? l : x), radiusEdit ? i : undefined);
+  const env = render.environment, setEnv = (patch: Partial<RenderSettings['environment']>) => {
+    const base = latestRenderRef.current;
+    emitRender({ ...base, environment: { ...base.environment, ...patch } });
+  };
   const textureRequest = useRef<object | null>(null), environmentRequest = useRef<object | null>(null);
   const textureTarget = JSON.stringify([!!lookDisabled, selectedKeys]);
   // The original change callback retains the document and work owner. A new owner cancels both inputs.
@@ -282,7 +296,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
     setLightError(null);
     setRadiusDrafts({});
     setRadiusErrors({});
-    onChange(applyStudioLightingPreset(render, presetId));
+    emitRender(applyStudioLightingPreset(latestRenderRef.current, presetId));
   };
   const lightingPresetStrip = (
     <div className="flex flex-col gap-1" data-render-lighting-presets>
@@ -290,14 +304,17 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
       <div className="grid grid-cols-3 gap-1" role="group" aria-label={t('render.studioLighting')}>
         {STUDIO_LIGHTING_PRESETS.map(item => {
           const active = activeLightingPresetId === item.id;
+          const localizedLabel = t(`render.lighting.${item.id}.label` as const);
+          const localizedShort = t(`render.lighting.${item.id}.short` as const);
+          const localizedDesc = t(`render.lighting.${item.id}.desc` as const);
           return (
             <button
               key={item.id}
               type="button"
               data-lighting-preset={item.id}
-              aria-label={item.label}
+              aria-label={localizedLabel}
               aria-pressed={active}
-              title={`${item.label} — ${item.description}`}
+              title={`${localizedLabel} — ${localizedDesc}`}
               onClick={() => applyLightingPreset(item.id)}
               className={
                 'flex h-7 items-center justify-center rounded-md border px-2 text-[11.5px] font-medium transition-colors cursor-pointer '
@@ -306,7 +323,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
                   : 'border-border bg-[var(--studio-field)] text-foreground/85 hover:border-[var(--studio-border-strong)] hover:bg-muted/60 hover:text-foreground')
               }
             >
-              {item.shortLabel}
+              {localizedShort}
             </button>
           );
         })}
@@ -344,7 +361,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
             <ToolIconButton type="button" size="tiny" aria-label={t('render.saveShot')} title={t('render.saveShot')} disabled={!available || !geometryReady || shots.capturing || (method === 'path-tracing' && !traceSamples)} onClick={() => { if (method === 'path-tracing') void saveTraceShot(false); else shots.onCapture(); }}><Icon name="add_to_photos" small /></ToolIconButton>
             <button type="button" className={'tool tiny' + (shots.compareActive ? ' on' : '')} aria-label={t('render.toggleCompare')} aria-pressed={shots.compareActive} title={t('render.toggleCompare')} disabled={shots.count === 0 && !shots.compareActive} onClick={shots.onToggleCompare}><Icon name="compare" small /></button>
           </>}
-          <ToolIconButton size="tiny" aria-label={t('render.exportImage')} title={`Export the view as ${imageName}`} aria-describedby={!available ? unavailableId : undefined} disabled={!available || !geometryReady || (method === 'path-tracing' && !traceSamples)} onClick={() => { if (method === 'path-tracing') void exportStill(); else { onExport(); showExportNotice(`Saved ${imageName}`); } }}><Icon name="photo_camera" small /></ToolIconButton>
+          <ToolIconButton size="tiny" aria-label={t('render.exportImage')} title={t('render.exportImage')} aria-describedby={!available ? unavailableId : undefined} disabled={!available || !geometryReady || (method === 'path-tracing' && !traceSamples)} onClick={() => { if (method === 'path-tracing') void exportStill(); else { onExport(); showExportNotice(t('render.trace.savedNotice', { name: imageName })); } }}><Icon name="photo_camera" small /></ToolIconButton>
         </span>
       </div>
       {exportNotice && <StatusBanner tone="ok" data-render-export-status>{exportNotice}</StatusBanner>}
@@ -354,21 +371,21 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
       }}><option value="raster">{t('render.method.raster')}</option><option value="path-tracing">{t('render.method.pathTracing')}</option></NativeSelect></label>
       {method === 'path-tracing' && <div className="render-section" aria-label={t('render.method.pathTracing')} data-trace-running={traceRunning}>
         {available && <div className="muted small">{temporalReprojection
-          ? 'Temporal reprojection blends history across live camera updates. Click Sync view after orbiting.'
-          : 'A frozen still. Camera and scene changes stay in the live view. Start again to use them.'}</div>}
-        {available && <div className="muted small">The still includes surfaces, materials, tone mapping and colour grading. Bloom, depth of field, outlines, overlays and shadow catchers stay in the live view.</div>}
+          ? t('render.trace.temporalHint')
+          : t('render.trace.frozenHint')}</div>}
+        {available && <div className="muted small">{t('render.trace.scopeHint')}</div>}
         <div className="flex flex-wrap gap-1.5">
-          <Button variant="default" size="xs" aria-label="Start path tracing" aria-describedby={!available ? unavailableId : undefined} disabled={!available || !geometryReady || traceRunning || traceBusy} onClick={() => { void startTrace(); }}>{t('render.startTrace')}</Button>
-          <Button variant="outline" size="xs" aria-label="Stop path tracing" disabled={!traceRunning && !traceBusy} onClick={stopTrace}>{t('render.stopTrace')}</Button>
-          {available && onSyncPathTraceCamera && <Button variant="outline" size="xs" aria-label="Sync path trace camera" title="Reproject path trace to the current viewport camera without rebuilding BVH" disabled={!trace.current || traceBusy} onClick={() => { void syncTraceCamera(); }}>{t('render.syncView')}</Button>}
-          {shots && available && <Button variant="secondary" size="xs" aria-label="Save path trace shot" disabled={!geometryReady || !traceSamples} onClick={() => { void saveTraceShot(false); }}>{t('render.saveTraceShot')}</Button>}
+          <Button variant="default" size="xs" aria-label={t('render.startTrace')} aria-describedby={!available ? unavailableId : undefined} disabled={!available || !geometryReady || traceRunning || traceBusy} onClick={() => { void startTrace(); }}>{t('render.startTrace')}</Button>
+          <Button variant="outline" size="xs" aria-label={t('render.stopTrace')} disabled={!traceRunning && !traceBusy} onClick={stopTrace}>{t('render.stopTrace')}</Button>
+          {available && onSyncPathTraceCamera && <Button variant="outline" size="xs" aria-label={t('render.syncView')} title={t('render.trace.temporalHint')} disabled={!trace.current || traceBusy} onClick={() => { void syncTraceCamera(); }}>{t('render.syncView')}</Button>}
+          {shots && available && <Button variant="secondary" size="xs" aria-label={t('render.saveTraceShot')} disabled={!geometryReady || !traceSamples} onClick={() => { void saveTraceShot(false); }}>{t('render.saveTraceShot')}</Button>}
         </div>
-        {available && <output aria-label="Path trace samples">{traceBusy ? 'Preparing still…' : `${traceSamples} samples`}</output>}
-        {available && <label className={FIELD}><span>Denoise still</span><input type="checkbox" className={TICK} aria-label="Denoise still" checked={denoise} onChange={event => {
+        {available && <output aria-label={t('render.trace.samples', { count: traceSamples })}>{traceBusy ? t('render.trace.preparing') : t('render.trace.samples', { count: traceSamples })}</output>}
+        {available && <label className={FIELD}><span>{t('render.trace.denoise')}</span><input type="checkbox" className={TICK} aria-label={t('render.trace.denoise')} checked={denoise} onChange={event => {
           denoiseRef.current = event.target.checked; setDenoise(event.target.checked);
           if (trace.current?.samples) void showTrace(trace.current, traceEpoch.current);
         }} /></label>}
-        {available && <label className={FIELD}><span>Temporal reprojection</span><input type="checkbox" className={TICK} aria-label="Temporal reprojection" checked={temporalReprojection} onChange={event => {
+        {available && <label className={FIELD}><span>{t('render.trace.temporal')}</span><input type="checkbox" className={TICK} aria-label={t('render.trace.temporal')} checked={temporalReprojection} onChange={event => {
           temporalRef.current = event.target.checked; setTemporalReprojection(event.target.checked);
         }} /></label>}
         <canvas ref={tracePreview} aria-label="Path trace preview" width={0} height={0} style={{ width: '100%', height: 'auto' }} />

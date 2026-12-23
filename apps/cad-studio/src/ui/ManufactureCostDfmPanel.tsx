@@ -207,7 +207,7 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
         <div className="kv">
           <span>{t('mfg.cost.solidMetrics')}</span>
           <span className="mono">
-            {report.volumeCM3} cm³ · {report.faceCount} faces · {report.boreCount} bores
+            {t('mfg.cost.solidMetricsVal', { vol: report.volumeCM3, faces: report.faceCount, bores: report.boreCount })}
           </span>
         </div>
         <label className={FIELD} style={{ marginTop: 4 }}>
@@ -261,15 +261,15 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
                 id: 'unit-cost',
                 label: t('mfg.cost.kpiUnitCost'),
                 value: `$${best.unitCostUSD.toFixed(2)}`,
-                sub: PROCESS_LABELS[best.process],
-                badge: 'BEST',
+                sub: t(`mfg.cost.proc.${best.process}` as 'mfg.cost.proc.cnc-milling'),
+                badge: t('mfg.cost.kpiBestBadge'),
                 tone: 'ok',
               },
               {
                 id: 'dfm-status',
                 label: t('mfg.cost.kpiDfmCheck'),
-                value: report.whatIfSavings.length === 0 ? 'Pass' : `${report.whatIfSavings.length} tips`,
-                sub: `${report.faceCount}f · ${report.boreCount} bores`,
+                value: report.whatIfSavings.length === 0 ? t('mfg.cost.kpiPass') : t('mfg.cost.kpiTips', { count: report.whatIfSavings.length }),
+                sub: t('mfg.cost.kpiFacesBores', { faces: report.faceCount, bores: report.boreCount }),
                 badge: report.whatIfSavings.length === 0 ? 'OK' : 'OPT',
                 tone: report.whatIfSavings.length === 0 ? 'ok' : 'warn',
               },
@@ -283,7 +283,12 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
             ]}
           />
           <div className="muted small" style={{ marginTop: 4 }}>
-            Best: {PROCESS_LABELS[best.process]} · Stock ${best.materialCostPerUnitUSD.toFixed(2)} · Setup ${best.setupCostPerUnitUSD.toFixed(2)} · Cycle ${best.machiningOrCycleCostPerUnitUSD.toFixed(2)}
+            {t('mfg.cost.bestBreakdown', {
+              process: t(`mfg.cost.proc.${best.process}` as 'mfg.cost.proc.cnc-milling'),
+              stock: best.materialCostPerUnitUSD.toFixed(2),
+              setup: best.setupCostPerUnitUSD.toFixed(2),
+              cycle: best.machiningOrCycleCostPerUnitUSD.toFixed(2),
+            })}
           </div>
         </div>
       )}
@@ -292,8 +297,8 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
         <div className="block-title">{t('mfg.cost.processComparison', { qty: quantity.toLocaleString() })}</div>
         {canonicalCnc && (
           <div className="kv" data-canonical-cnc-cost="true">
-            <span>CNC Canonical Total</span>
-            <span className="mono">{canonicalCnc.formattedCncTotal} (${canonicalCnc.cncUnitUsd.toFixed(2)}/u)</span>
+            <span>{t('mfg.cost.cncCanonicalTotal')}</span>
+            <span className="mono">{canonicalCnc.formattedCncTotal} ({t('mfg.dfm.unitPrice', { price: canonicalCnc.cncUnitUsd.toFixed(2) })})</span>
           </div>
         )}
         {Object.keys(unifiedQuotesByProcess).length > 0 && (
@@ -303,24 +308,24 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
         )}
         {reconciledEstimates.map(est => (
           <div className="kv" key={est.process}>
-            <span>{PROCESS_LABELS[est.process]}</span>
+            <span>{t(`mfg.cost.proc.${est.process}` as 'mfg.cost.proc.cnc-milling')}</span>
             <span className="mono">
-              ${est.unitCostUSD.toFixed(2)}/u
-              {est.toolingCostTotalUSD > 0 ? ` (+$${Math.round(est.toolingCostTotalUSD).toLocaleString()} tool)` : ''}
+              {t('mfg.dfm.unitPrice', { price: est.unitCostUSD.toFixed(2) })}
+              {est.toolingCostTotalUSD > 0 ? t('mfg.cost.toolingAddon', { amount: Math.round(est.toolingCostTotalUSD).toLocaleString() }) : ''}
             </span>
           </div>
         ))}
         <div style={{ marginTop: 6, background: '#0f172a', borderRadius: 4, padding: 6, border: '1px solid rgba(255,255,255,0.14)' }}>
-          <svg viewBox="0 0 300 90" width="100%" height="90" aria-label="Unit cost versus batch volume curve">
+          <svg viewBox="0 0 300 90" width="100%" height="90" aria-label={t('mfg.cost.curveAria')}>
             <text x="10" y="12" fill="#cbd5e1" fontFamily="ui-monospace, monospace" fontSize="8.5">
-              Log-Log Unit Cost vs Volume (1 → 5,000 units)
+              {t('mfg.cost.curveTitle')}
             </text>
             <line x1="16" y1="74" x2="284" y2="74" stroke="rgba(148,163,184,0.35)" strokeWidth="1" />
             <polyline fill="none" stroke="#38bdf8" strokeWidth="1.8" points={curvePolyline(p => p.cncUnitUSD)} />
             <polyline fill="none" stroke="#f97316" strokeWidth="1.8" points={curvePolyline(p => p.additiveUnitUSD)} />
             <polyline fill="none" stroke="#22c55e" strokeWidth="1.8" points={curvePolyline(p => p.injectionUnitUSD)} />
             <text x="16" y="86" fill="#94a3b8" fontFamily="ui-monospace, monospace" fontSize="7.8">
-              Cyan: CNC · Orange: Additive · Green: Molding
+              {t('mfg.cost.curveLegend')}
             </text>
           </svg>
         </div>

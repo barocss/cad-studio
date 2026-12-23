@@ -20,6 +20,7 @@ import { awaitingPlaceOnFaceTarget, PLACE_ON_FACE } from '@barocss/cad-model/app
 import { flattenAssembly } from '@barocss/cad-model/engine';
 import { currentExtrudeJoin, prepareExtrudeJoin, resolveExtrudeJoin } from '@barocss/cad-model/app';
 import { awaitingBandSurfaceSides, awaitingMirrorPlane, awaitingStudioRevolveAxis, extrudeJoinContext, historyHandleIsCurrent, historyPreviewNeedsOwner, missingCommandField, selectedExtrudeJoin, type Active, type ExtrudeJoinReceipt } from '../app/commandState';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { commandNumberRule, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
 import { isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../app/commandZeroNeutral';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
@@ -196,7 +197,17 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         previewRun.current.next = null;
         previewFor.current = null;
         setPreviewBodies(null);
-        setActive(a => a === active ? { ...a, preview: 'error', error: { title: `Enter a valid ${field.label}`, hint: rule === 'align-gap' ? '' : featureNumberRange(rule) + '.', detail: '' } } : a);
+        const locale = loadStudioLocale();
+        const isSphereRadius = (active.cmd.id === 'sphere' || active.cmd.id === 'subd-sphere') && field.key === 'r';
+        const title = isSphereRadius
+          ? studioT(locale, 'sphere.validation.positiveRadiusTitle')
+          : studioT(locale, 'command.validation.invalidField', { field: field.label });
+        const hint = isSphereRadius
+          ? studioT(locale, 'sphere.validation.positiveRadiusHint')
+          : rule === 'align-gap'
+            ? ''
+            : `${featureNumberRange(rule, locale)}.`;
+        setActive(a => a === active ? { ...a, preview: 'error', error: { title, hint, detail: '' } } : a);
         return;
       }
       if (isZeroDeltaCommandNeutral(active)) {
