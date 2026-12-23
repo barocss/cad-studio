@@ -326,7 +326,7 @@
   "topbar.exportShort": "내보내기",
   "ribbon.moreSolidTools": "추가 모델링 도구",
   "inspect.sectionView": "단면 뷰",
-  "inspect.draftAnalysis": "구배 해석",
+  "inspect.draftAnalysis": "기울기 해석",
   "inspect.curvature": "곡률 해석",
   "inspect.zebra": "제브라 줄무늬",
   "topbar.projectsCrumb": "프로젝트",

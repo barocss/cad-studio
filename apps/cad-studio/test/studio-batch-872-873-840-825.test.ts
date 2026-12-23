@@ -136,7 +136,7 @@ function makeRectangleSketch(picked: SketchState['picked'] = []): SketchState {
 {
   assert.equal(translateNodeEditorFieldLabel('Start Z', 'ko'), '시작 오프셋');
   assert.equal(translateNodeEditorFieldLabel('Distance', 'ko'), '거리');
-  assert.equal(translateNodeEditorFieldLabel('Draft', 'ko'), '구배');
+  assert.equal(translateNodeEditorFieldLabel('Draft', 'ko'), '기울기');
   assert.equal(translateNodeEditorFieldLabel('Start Z', 'en'), null);
 
   assert.equal(

@@ -384,8 +384,8 @@ export function resolveExtrudeDraftGizmoSpec(
     axis: u,
     radial: dir,
     value: draft,
-    min: -45,
-    max: 45,
+    min: -44,
+    max: 44,
   };
 }
 
@@ -454,7 +454,8 @@ function parseDraftPullDirection(rawPull: unknown): Vec3 {
 
 /**
  * Computes the true 3D rotational tilt arc gizmo for `draft` about the face hinge axis
- * (`normalize(cross(pullDir, faceNormal))`), adjusting `deg` in `[-45°, +45°]`.
+ * (`normalize(cross(faceNormal, pullDir))`), adjusting `deg` in `[-44°, +44°]` (matching
+ * `planar-group-draft.ts` where `+deg` tilts `+pullDir` inward toward `-faceNormal`).
  */
 export function resolveDraftTiltGizmoSpec(
   faceHandle: { readonly at: Vec3; readonly dir: Vec3 } | null | undefined,
@@ -466,14 +467,14 @@ export function resolveDraftTiltGizmoSpec(
   const faceNormal = normalizeVec3(faceHandle.dir);
   if (!faceNormal) return null;
   const pullDir = parseDraftPullDirection(values.pull);
-  const hingeAxis = normalizeVec3(cross(pullDir, faceNormal)) ?? splitPlaneTangentAxes(faceNormal)[0];
+  const hingeAxis = normalizeVec3(cross(faceNormal, pullDir)) ?? splitPlaneTangentAxes(faceNormal)[0];
   return {
     origin: faceHandle.at,
     axis: hingeAxis,
     radial: faceNormal,
     value: deg,
-    min: -45,
-    max: 45,
+    min: -44,
+    max: 44,
   };
 }
 
@@ -1042,7 +1043,11 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         const from = begin();
         const startDraft = Number.isFinite(Number(from.draft)) ? Number(from.draft) : spec.value;
         const nextDraft = clampGizmoAngle(startDraft + degrees, spec.min, spec.max, 1);
-        setActive(a => a && { ...a, values: patchValues(a.cmd, a.ctx, a.values, { draft: nextDraft }), preview: 'busy' });
+        setActive(a => {
+          if (!a) return a;
+          if (!done && Number(a.values.draft) === nextDraft) return a;
+          return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { draft: nextDraft }), preview: 'busy' };
+        });
         if (done) dragFrom.current = null;
       },
     };
@@ -1105,8 +1110,13 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       onTurnRing: (_ringIndex, degrees, done) => {
         const from = begin();
         const startDeg = Number.isFinite(Number(from.deg)) ? Number(from.deg) : spec.value;
-        const nextDeg = clampGizmoAngle(startDeg + degrees, spec.min, spec.max, 1);
-        setActive(a => a && { ...a, values: patchValues(a.cmd, a.ctx, a.values, { deg: nextDeg }), preview: 'busy' });
+        let nextDeg = clampGizmoAngle(startDeg + degrees, spec.min, spec.max, 1);
+        if (nextDeg === 0) nextDeg = degrees >= 0 ? 1 : -1;
+        setActive(a => {
+          if (!a) return a;
+          if (!done && Number(a.values.deg) === nextDeg) return a;
+          return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { deg: nextDeg }), preview: 'busy' };
+        });
         if (done) dragFrom.current = null;
       },
     };

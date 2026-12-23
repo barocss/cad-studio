@@ -64,8 +64,8 @@ const NODE_EDITOR_EXTRA_FIELD_KO: Readonly<Record<string, string>> = Object.free
   'Start Offset': '시작 오프셋',
   'End Offset': '끝 오프셋',
   Distance: '거리',
-  Draft: '구배',
-  'Draft angle': '구배 각도',
+  Draft: '기울기',
+  'Draft angle': '기울기 각도',
   Offset: '오프셋',
   Length: '길이',
   Spacing: '간격',
@@ -108,7 +108,7 @@ const NODE_EDITOR_APPLY_REASON_LABELS: Readonly<Record<StudioLocale, Readonly<Re
     'preview-pending': '미리보기 검증이 완료될 때까지 기다려 주세요.',
     incomplete: '필수 치수 값을 모두 입력해 주세요.',
     invalid: '유효하지 않은 입력값을 수정해 주세요.',
-    'draft-error': '구배 오류를 수정한 뒤 다시 적용해 주세요.',
+    'draft-error': '기울기 오류를 수정한 뒤 다시 적용해 주세요.',
   }),
 });
 

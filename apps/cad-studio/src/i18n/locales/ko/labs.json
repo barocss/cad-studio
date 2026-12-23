@@ -90,7 +90,7 @@
   "labsWorkbench.summary.ecad-mcad-harness": "PCB IDX 연동, FDTD EMI/RF 배선 해석, 부스바 발열 및 와이어 하네스 전개.",
   "labsWorkbench.summary.robotics-urdf-ik": "실시간 B-Rep 관성 텐서 추출, URDF 로봇 내보내기 및 매니퓰레이터 역기구학.",
   "labsWorkbench.summary.reverse-engineering": "스캔 메시 QEM 복구, 하이브리드 B-Rep 역설계 및 점군 단면 피팅.",
-  "labsWorkbench.summary.mold-design": "실시간 발형 방향·구배, 코어/캐비티 분할, GPU 살두께·언더컷 및 2.5D CAM.",
+  "labsWorkbench.summary.mold-design": "실시간 발형 방향·기울기, 코어/캐비티 분할, GPU 살두께·언더컷 및 2.5D CAM.",
   "labsWorkbench.summary.tolerance-stackup": "GD&T 진위치도, ISO 끼워맞춤, RSS 및 몬테카를로 Cpk 공차 누적 해석.",
   "labsWorkbench.summary.piping-hvac": "배관 ISO 루팅, 플랜지·엘보 규격, HVAC 덕트 사이징 및 압력 강하 솔버.",
   "labsWorkbench.summary.open-cad-scripting": "열린 CAD 문서에 TypeScript 및 SDK 파라메트릭 스크립트를 실시간 실행.",
