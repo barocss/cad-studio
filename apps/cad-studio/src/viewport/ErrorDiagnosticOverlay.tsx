@@ -12,6 +12,7 @@ import {
 } from '../app/featureDiagnostic';
 import { Icon } from '../ui/atoms';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { sanitizeKernelDetailText } from '../ui/FeatureFailureNotice';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
 export interface ErrorDiagnosticActions {
@@ -294,7 +295,7 @@ export function ErrorDiagnosticCallout({
           <summary onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}>
             {t('hud.kernelDetail')}
           </summary>
-          <code>{failure.detail}</code>
+          <code>{sanitizeKernelDetailText(failure.detail, undefined, locale)}</code>
         </details>
       )}
     </section>

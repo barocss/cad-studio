@@ -325,6 +325,8 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Circular pattern', '원형 패턴'],
   ['Curve pattern', '곡선 패턴'],
   ['Driven sketch', '구동 스케치'],
+  ['Surface Extrude', '곡면 돌출'],
+  ['Surface extrude', '곡면 돌출'],
   ['Thin extrude', '얇은 돌출'],
   ['Face fillet', '면 필렛'],
   ['Full round', '풀 라운드'],
@@ -467,8 +469,10 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     }
   }
   return out
+    .replace(/^LOUVER\s+/i, '루버 ')
     .replace(/\bRuled\b/g, '직선 보간')
-    .replace(/\b(\d+)\s+sections\b/i, '$1단면');
+    .replace(/\b(\d+)\s+sections\b/i, '$1단면')
+    .replace(/\((\d+)\s+edges?\)/gi, '(모서리 $1개)');
 }
 
 export const HUD_FACE_LABEL_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -567,8 +571,17 @@ const NOTICE_TABLES: Readonly<Record<StudioLocale, Readonly<Record<string, strin
 
 export function translateNoticeText(locale: StudioLocale, text: string): string {
   const table = NOTICE_TABLES[locale];
-  if (!table || !text) return text;
+  if (!text) return text;
   const trimmed = text.trim();
+  if (/^Already horizontal\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.alreadyHorizontal');
+  }
+  const measuredMatch = /^Measured:\s*(.+)$/i.exec(trimmed);
+  if (measuredMatch) {
+    const cleanedVal = measuredMatch[1].replace(/\s+\bb\d+(?:_part\d+|_neg|_pos)?\b/g, '').trim();
+    return studioT(locale, 'diagnostic.notice.measuredValue', { value: cleanedVal });
+  }
+  if (!table) return text;
   if (table[trimmed]) return table[trimmed];
   const pieceMatch = /^(?:Contains\s+)?(\d+)\s+(?:separate|disconnected)\s+solid\s+pieces?(?:\s+grouped\s+(?:as|under)\s+one\s+body)?(.*)$/i.exec(trimmed);
   if (pieceMatch) {
@@ -578,5 +591,9 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   if (dim3dMatch) {
     return `선택한 치수 유형에는 대상 ${dim3dMatch[2]}개가 필요합니다.`;
   }
-  return text;
+  return text
+    .replace(/\bopen-path-sweep\b/gi, studioT(locale, 'diagnostic.notice.openPathSweep'))
+    .replace(/\bThin extrude\b/gi, studioT(locale, 'diagnostic.notice.thinExtrude'))
+    .replace(/\bExtrude\.height\b/g, `${studioT(locale, 'directEdit.inverse.node.extrude')} · ${studioT(locale, 'directEdit.inverse.param.height')}`)
+    .replace(/\bAlready horizontal\.?/gi, studioT(locale, 'diagnostic.notice.alreadyHorizontal'));
 }

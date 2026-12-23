@@ -18,6 +18,7 @@ import {
 import { formatSafeRepairLabel } from '../modeling/draftRefusalAndI18n';
 import { isImeSafeShortcutEvent } from './floatingOverlaySafety';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { translateHudStepText, translateNoticeText } from '../i18n/fieldsRibbonI18n';
 import { t as studioT, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
 import { Button } from '@/components/ui/button';
 import { Icon } from './atoms';
@@ -67,13 +68,64 @@ export function localizeValidationFieldLabel(field: string, locale: StudioLocale
   return key ? studioT(locale, key) : trimmed;
 }
 
+const RAW_UPPER_CODE_RE = /^[A-Z][A-Z0-9_]{2,}$/;
+
 export function localizeFailureBadge(code: string | undefined, locale: StudioLocale): string | undefined {
   if (!code) return code;
   const upper = code.toUpperCase();
   if (upper === 'SELECTION') return studioT(locale, 'diagnostic.badge.selection');
   if (upper === 'GEOMETRY') return studioT(locale, 'diagnostic.badge.geometry');
   if (upper === 'CAPABILITY' || upper === 'UNSUPPORTED') return studioT(locale, 'diagnostic.badge.capability');
+  if (upper === 'EDGE_NOT_SHEET' || upper === 'FACE_NOT_SHEET' || upper === 'NOT_SHEET') {
+    return studioT(locale, 'diagnostic.edgeNotSheet.badge');
+  }
+  if (RAW_UPPER_CODE_RE.test(code.trim())) {
+    return studioT(locale, 'diagnostic.badge.geometry');
+  }
   return code;
+}
+
+/**
+ * Sanitizes raw kernel diagnostic detail strings for user-facing display (#920, #964):
+ * removes bracketed raw codes like `[EDGE_NOT_SHEET]`, replaces internal topology IDs
+ * (`n3.leg0.a|n3.start`, `(b4)`, `b1`), and translates known sheet/surface refusal details.
+ */
+export function sanitizeKernelDetailText(
+  detail: string | undefined,
+  doc: StudioDoc | undefined,
+  locale: StudioLocale,
+): string {
+  if (!detail) return '';
+  const stripped = detail.replace(/^\s*\[[A-Z0-9_]+\]\s*/g, '').trim();
+  if (!stripped) return '';
+
+  const cornerMatch = /^(\S+)\s+is not a corner of the sheet:\s*the straight edge,\s*([0-9.]+)\s*mm long,\s*between two thickness faces\.?$/i.exec(stripped);
+  if (cornerMatch) {
+    const edge = translateHudStepText(locale, humanizeFaceName(cornerMatch[1], doc));
+    return studioT(locale, 'diagnostic.edgeNotSheet.cornerDetail', { edge, thickness: cornerMatch[2] });
+  }
+  const skinThicknessMatch = /^(\S+)\s+is not an edge between the sheet['’]s skin and its\s*([0-9.]+)\s*mm thickness\.?$/i.exec(stripped);
+  if (skinThicknessMatch) {
+    const edge = translateHudStepText(locale, humanizeFaceName(skinThicknessMatch[1], doc));
+    return studioT(locale, 'diagnostic.edgeNotSheet.skinThicknessDetail', { edge, thickness: skinThicknessMatch[2] });
+  }
+  const notStraightMatch = /^(\S+)\s+is not straight\b.*$/i.exec(stripped);
+  if (notStraightMatch) {
+    const edge = translateHudStepText(locale, humanizeFaceName(notStraightMatch[1], doc));
+    return studioT(locale, 'diagnostic.edgeNotSheet.notStraightDetail', { edge });
+  }
+  const notBetweenThicknessMatch = /^(\S+)\s+is not between two thickness faces of the sheet\.?$/i.exec(stripped);
+  if (notBetweenThicknessMatch) {
+    const edge = translateHudStepText(locale, humanizeFaceName(notBetweenThicknessMatch[1], doc));
+    return studioT(locale, 'diagnostic.edgeNotSheet.notBetweenThicknessDetail', { edge });
+  }
+  if (/is not a planar skin face|must be a planar skin face/i.test(stripped)) {
+    return studioT(locale, 'diagnostic.edgeNotSheet.skinPlanarDetail');
+  }
+
+  const withoutParenBodyKey = stripped.replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, '');
+  const humanized = humanizeHudStepText(withoutParenBodyKey, doc);
+  return translateNoticeText(locale, humanized);
 }
 
 /** Provide actionable, localized remediation hints when a feature fails with a generic kernel error (#673). */
@@ -357,6 +409,26 @@ export function FeatureFailureNotice({
       hintKey: 'diagnostic.finishEdgesLimit.hint',
       badgeKey: 'diagnostic.parameter.badge',
     },
+    EDGE_NOT_SHEET: {
+      titleKey: 'diagnostic.edgeNotSheet.title',
+      hintKey: 'diagnostic.edgeNotSheet.hint',
+      badgeKey: 'diagnostic.edgeNotSheet.badge',
+    },
+    FACE_NOT_SHEET: {
+      titleKey: 'diagnostic.edgeNotSheet.title',
+      hintKey: 'diagnostic.edgeNotSheet.hint',
+      badgeKey: 'diagnostic.edgeNotSheet.badge',
+    },
+    NOT_SHEET: {
+      titleKey: 'diagnostic.edgeNotSheet.title',
+      hintKey: 'diagnostic.edgeNotSheet.hint',
+      badgeKey: 'diagnostic.edgeNotSheet.badge',
+    },
+    SURFACE_CAP_FAILED: {
+      titleKey: 'diagnostic.surfaceCapFailed.title',
+      hintKey: 'diagnostic.surfaceCapFailed.hint',
+      badgeKey: 'diagnostic.surfaceCapFailed.badge',
+    },
   };
   const mappedCode = localizedCodeMap[codeUpper];
   const rawTitle = error.title.trim();
@@ -408,19 +480,25 @@ export function FeatureFailureNotice({
   const isRadiusExceedsFace = codeUpper === 'RADIUS_EXCEEDS_FACE'
     && (isGenericBuildFailure || /chamfer or fillet is too large|RADIUS_EXCEEDS_FACE|too large/i.test(rawTitle));
 
+  const isEdgeNotSheetFailure =
+    codeUpper === 'EDGE_NOT_SHEET' ||
+    /\[EDGE_NOT_SHEET\]|\bEDGE_NOT_SHEET\b|is not a corner of the sheet|not an edge between the sheet['’]s skin/i.test(rawCombined);
+
   const displayTitle = isOpeningShellLimit
     ? t('diagnostic.shellOpeningLimit.title')
     : isRawSharpRegionsFailure
       ? t('diagnostic.shellRegionsSharp.title')
       : isShellNotClosedDefault
         ? t('diagnostic.shellNotClosed.title')
-        : isRadiusExceedsFace
-          ? t('diagnostic.radiusExceedsFace.title')
-          : mappedCode?.titleKey && isGenericBuildFailure
-            ? t(mappedCode.titleKey)
-          : isGenericBuildFailure
-            ? t('diagnostic.genericBuildFailed.title')
-            : localizeValidationTitle(rawTitle) ?? humanizeHudStepText(error.title, doc);
+        : isEdgeNotSheetFailure
+          ? t('diagnostic.edgeNotSheet.title')
+          : isRadiusExceedsFace
+            ? t('diagnostic.radiusExceedsFace.title')
+            : mappedCode?.titleKey && isGenericBuildFailure
+              ? t(mappedCode.titleKey)
+            : isGenericBuildFailure
+              ? t('diagnostic.genericBuildFailed.title')
+              : localizeValidationTitle(rawTitle) ?? translateNoticeText(locale, humanizeHudStepText(error.title.replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, ''), doc));
   const displayHint = textReliefRefusal && textReliefRefusal.code !== 'GENERIC_REFUSAL'
     ? textReliefRefusal.message
     : isOpeningShellLimit
@@ -429,23 +507,30 @@ export function FeatureFailureNotice({
         ? t('diagnostic.shellRegionsSharp.hint')
         : isShellNotClosedDefault
           ? t('diagnostic.shellNotClosed.hint')
-          : isRadiusExceedsFace && (isGenericHint || /chamfer|fillet|smaller|radius/i.test(rawHint))
-            ? t('diagnostic.radiusExceedsFace.hint')
-            : mappedCode?.hintKey && isGenericHint
-              ? t(mappedCode.hintKey)
-              : isGenericHint
-                ? (localizeFeatureSpecificGenericHint(error.failedFeature, codeUpper, locale) ?? t('diagnostic.genericBuildFailed.hint'))
-                : localizeValidationHint(rawHint) ?? humanizeHudStepText(error.hint, doc);
-  const displayBadge = mappedCode ? t(mappedCode.badgeKey) : localizeFailureBadge(kd.diagnosticCode, locale);
+          : isEdgeNotSheetFailure
+            ? t('diagnostic.edgeNotSheet.hint')
+            : isRadiusExceedsFace && (isGenericHint || /chamfer|fillet|smaller|radius/i.test(rawHint))
+              ? t('diagnostic.radiusExceedsFace.hint')
+              : mappedCode?.hintKey && isGenericHint
+                ? t(mappedCode.hintKey)
+                : isGenericHint
+                  ? (localizeFeatureSpecificGenericHint(error.failedFeature, codeUpper, locale) ?? t('diagnostic.genericBuildFailed.hint'))
+                  : localizeValidationHint(rawHint) ?? translateNoticeText(locale, humanizeHudStepText(error.hint.replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, ''), doc));
+  const displayBadge = isEdgeNotSheetFailure
+    ? t('diagnostic.edgeNotSheet.badge')
+    : mappedCode
+      ? t(mappedCode.badgeKey)
+      : localizeFailureBadge(kd.diagnosticCode, locale);
   const rawDisplayFailedFeature = error.failedFeature && !/no matching history step/i.test(error.failedFeature)
-    ? humanizeHudStepText(error.failedFeature, doc)
+    ? humanizeHudStepText(error.failedFeature.replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, ''), doc)
     : undefined;
   const displayFailedFeature = rawDisplayFailedFeature && isTextReliefRefusal
     ? formatTextReliefTargetDisplay(rawDisplayFailedFeature, locale)
     : rawDisplayFailedFeature;
+  const sanitizedDetail = sanitizeKernelDetailText(error.detail, doc, locale);
   const viewportH = typeof window !== 'undefined' && window.innerHeight > 320 ? window.innerHeight : 760;
   const errorCardLayout = resolvePartsErrorCardLayout(viewportH, 52, 168);
-  const showKernelDetails = Boolean(error.detail && (!textReliefRefusal || textReliefRefusal.requiresKernelDetails));
+  const showKernelDetails = Boolean(sanitizedDetail && (!textReliefRefusal || textReliefRefusal.requiresKernelDetails));
 
   return (
     <div ref={rootRef} id={id} className="hud-error" data-severity="danger" role="status" data-diagnostic-code={kd.diagnosticCode}>
@@ -544,7 +629,7 @@ export function FeatureFailureNotice({
           >
             {t('hud.kernelDetail')}
           </summary>
-          <code>{error.detail}</code>
+          <code>{sanitizedDetail}</code>
         </details>
       )}
     </div>

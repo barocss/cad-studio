@@ -6,11 +6,53 @@ import {
   type DirectInverseMode,
   type StudioDirectInverseState,
 } from '../app/directEditInverseBridge';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 
 interface DirectInverseHudChipProps {
   readonly inverse: StudioDirectInverseState;
   readonly onSelectMode: (key: typeof DIRECT_INVERSE_MODE_KEY, mode: DirectInverseMode) => void;
+}
+
+const INVERSE_NODE_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  extrude: 'directEdit.inverse.node.extrude',
+  sketch: 'directEdit.inverse.node.sketch',
+  hole: 'directEdit.inverse.node.hole',
+  fillet: 'directEdit.inverse.node.fillet',
+  chamfer: 'directEdit.inverse.node.chamfer',
+  revolve: 'directEdit.inverse.node.revolve',
+  shell: 'directEdit.inverse.node.shell',
+  sweep: 'directEdit.inverse.node.sweep',
+  'offset face': 'directEdit.inverse.node.offsetFace',
+});
+
+const INVERSE_PARAM_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  height: 'directEdit.inverse.param.height',
+  depth: 'directEdit.inverse.param.depth',
+  distance: 'directEdit.inverse.param.distance',
+  radius: 'directEdit.inverse.param.radius',
+  diameter: 'directEdit.inverse.param.diameter',
+  angle: 'directEdit.inverse.param.angle',
+  thickness: 'directEdit.inverse.param.thickness',
+  width: 'directEdit.inverse.param.width',
+  size: 'directEdit.inverse.param.size',
+});
+
+export function localizeInverseTargetLabel(rawTarget: string, t: StudioTranslateFn): string {
+  const trimmed = rawTarget.trim();
+  if (!trimmed) return rawTarget;
+  const dot = trimmed.indexOf('.');
+  if (dot <= 0) {
+    const nodeKey = INVERSE_NODE_KEY[trimmed.toLowerCase()];
+    return nodeKey ? t(nodeKey) : trimmed;
+  }
+  const nodePart = trimmed.slice(0, dot).trim();
+  const paramPart = trimmed.slice(dot + 1).trim();
+  const nodeKey = INVERSE_NODE_KEY[nodePart.toLowerCase()];
+  const paramKey = INVERSE_PARAM_KEY[paramPart.toLowerCase()];
+  const localizedNode = nodeKey ? t(nodeKey) : nodePart;
+  const localizedParam = paramKey ? t(paramKey) : paramPart;
+  return `${localizedNode} · ${localizedParam}`;
 }
 
 const KNOWN_REASON_KEYS = new Set([
@@ -34,8 +76,9 @@ export const DirectInverseHudChip = memo(function DirectInverseHudChip({
   const t = useStudioT();
   const isParametric = inverse.activeMode === 'parametric';
   const isClass3Fallback = inverse.classification === 'DIRECT_DELTA_FALLBACK';
+  const displayTarget = localizeInverseTargetLabel(inverse.targetLabel, t);
   const badgeText = isParametric
-    ? t('directEdit.inverse.badgeParametric', { target: inverse.targetLabel })
+    ? t('directEdit.inverse.badgeParametric', { target: displayTarget })
     : t('directEdit.inverse.badgeDirect');
 
   const reasonKey = inverse.resolution.reasonKey;

@@ -333,5 +333,20 @@
   "workspaceError.domain.drawing.title": "Drawing projection could not be updated",
   "workspaceError.domain.drawing.hint": "Check the selected part scope, section settings, and source model geometry.",
   "workspaceError.domain.general.title": "Operation could not be completed",
-  "workspaceError.domain.general.hint": "Review the current settings and try again."
+  "workspaceError.domain.general.hint": "Review the current settings and try again.",
+  "diagnostic.edgeNotSheet.title": "Selected edge is not a valid sheet-metal edge",
+  "diagnostic.edgeNotSheet.hint": "Pick a straight edge along the sheet thickness (or between two thickness faces for Corner Relief).",
+  "diagnostic.edgeNotSheet.badge": "Sheet edge",
+  "diagnostic.edgeNotSheet.cornerDetail": "{edge} is not a sheet corner edge (requires a straight thickness-length edge of {thickness} mm between two thickness faces).",
+  "diagnostic.edgeNotSheet.skinThicknessDetail": "{edge} is not an edge between the sheet face and its {thickness} mm thickness wall.",
+  "diagnostic.edgeNotSheet.notStraightDetail": "{edge} is not straight; this sheet-metal feature requires a straight edge.",
+  "diagnostic.edgeNotSheet.notBetweenThicknessDetail": "{edge} does not lie between two thickness faces of the sheet.",
+  "diagnostic.edgeNotSheet.skinPlanarDetail": "Selected reference must be a planar skin face of the sheet.",
+  "diagnostic.surfaceCapFailed.title": "Surface could not be capped",
+  "diagnostic.surfaceCapFailed.hint": "Select a closed boundary loop on an open surface body.",
+  "diagnostic.surfaceCapFailed.badge": "Surface boundary",
+  "diagnostic.notice.alreadyHorizontal": "Already horizontal.",
+  "diagnostic.notice.openPathSweep": "Open-path sweep",
+  "diagnostic.notice.thinExtrude": "Thin extrude",
+  "diagnostic.notice.measuredValue": "Measured: {value}"
 }

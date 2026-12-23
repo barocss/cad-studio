@@ -333,5 +333,20 @@
   "workspaceError.domain.drawing.title": "도면 투영을 업데이트할 수 없습니다",
   "workspaceError.domain.drawing.hint": "선택한 부품 범위, 단면 설정 및 원본 모델 형상을 확인하세요.",
   "workspaceError.domain.general.title": "작업을 완료할 수 없습니다",
-  "workspaceError.domain.general.hint": "현재 설정을 확인한 뒤 다시 시도하세요."
+  "workspaceError.domain.general.hint": "현재 설정을 확인한 뒤 다시 시도하세요.",
+  "diagnostic.edgeNotSheet.title": "선택한 모서리는 판금 모서리가 아닙니다",
+  "diagnostic.edgeNotSheet.hint": "판금 두께 모서리(코너 릴리프의 경우 두 두께 면 사이의 직선 모서리)를 선택하세요.",
+  "diagnostic.edgeNotSheet.badge": "판금 모서리",
+  "diagnostic.edgeNotSheet.cornerDetail": "{edge}은(는) 판금 코너 모서리가 아닙니다. 두 두께 면 사이의 직선 두께 모서리({thickness} mm)를 선택하세요.",
+  "diagnostic.edgeNotSheet.skinThicknessDetail": "{edge}은(는) 판금 표면과 {thickness} mm 두께 면 사이의 모서리가 아닙니다.",
+  "diagnostic.edgeNotSheet.notStraightDetail": "{edge}은(는) 직선이 아닙니다. 이 판금 피처에는 직선 모서리가 필요합니다.",
+  "diagnostic.edgeNotSheet.notBetweenThicknessDetail": "{edge}은(는) 판금의 두 두께 면 사이에 있지 않습니다.",
+  "diagnostic.edgeNotSheet.skinPlanarDetail": "판금의 평면 표면을 선택하세요.",
+  "diagnostic.surfaceCapFailed.title": "곡면 캡을 생성할 수 없습니다",
+  "diagnostic.surfaceCapFailed.hint": "열린 곡면 바디의 닫힌 경계 루프를 선택하세요.",
+  "diagnostic.surfaceCapFailed.badge": "곡면 경계",
+  "diagnostic.notice.alreadyHorizontal": "이미 수평 상태입니다.",
+  "diagnostic.notice.openPathSweep": "열린 경로 스윕",
+  "diagnostic.notice.thinExtrude": "얇은 돌출",
+  "diagnostic.notice.measuredValue": "측정값: {value}"
 }

@@ -4639,6 +4639,16 @@
   }
 }
 
+.hud-feedback-slot[data-stable-feedback='true'] {
+  min-height: 92px;
+  max-height: 168px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  flex-shrink: 0;
+}
+
 @media (max-width: 768px) {
   .viewport-notice-slot,
   .studio.ia-3panel .viewport-notice-slot {

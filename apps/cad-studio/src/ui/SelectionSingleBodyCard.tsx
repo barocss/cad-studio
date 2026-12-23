@@ -434,7 +434,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
         (!b.sheet || b.notes.length <= 1) &&
         b.notes.map((n, k) => (
           <div key={k} className={'hint' + (n.warning ? ' warn' : ' muted')} aria-label="Generator note">
-            {n.warning && <Icon name="warning" small />} {n.text}
+            {n.warning && <Icon name="warning" small />} {localizeBodyNoteText(n.text, t)}
           </div>
         ))}
       {b.sheet && (

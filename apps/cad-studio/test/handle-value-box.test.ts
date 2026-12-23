@@ -8,6 +8,7 @@ import { createValueStore } from '../src/state/valueStore';
 import { useCommandGizmos } from '../src/viewport/useCommandGizmos';
 import type { FeatureHandle } from '../src/viewport/Viewport';
 import { HandleValueBox } from '../src/viewport/HandleValueBox';
+import { clampFloatingInputPosition } from '../src/viewport/floatingInputClamp';
 
 // Roadmap 20 ④ ⑥: a running command's handles offer a typed value (the same values the HUD edits) and their unit;
 // the box shows the handle's label, value and unit, and says the preview is applied with Enter and cancelled with Esc.
@@ -72,4 +73,23 @@ test('off-edge handle tips and docked panels clamp HandleValueBox inside visible
     bounds: { left: 10, top: 80, right: 860, bottom: 820 }, onType() {},
   }));
   assert.match(docked, /left:598px;top:750px/);
+});
+
+test('#964: clampFloatingInputPosition shifts below top recovery/notice badge with zero overlap', () => {
+  const noticeRect = { x: 420, y: 120, width: 180, height: 28 };
+  const clamped = clampFloatingInputPosition({
+    preferredX: 460,
+    preferredY: 118,
+    inputWidth: 224,
+    inputHeight: 58,
+    viewportWidth: 1280,
+    viewportHeight: 900,
+    topLeftToolbarRect: { x: 0, y: 0, width: 220, height: 48 },
+    avoidNoticeRects: [noticeRect],
+    marginPx: 12,
+  });
+  assert.ok(
+    clamped.y >= noticeRect.y + noticeRect.height + 12,
+    `Expected floating input y (${clamped.y}) to clear notice bottom (${noticeRect.y + noticeRect.height + 12})`,
+  );
 });

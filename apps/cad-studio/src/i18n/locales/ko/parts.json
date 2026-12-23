@@ -186,5 +186,10 @@
   "dxfImport.warningNote": "참고 (경고 {count}건): {sample}",
   "dxfImport.cancel": "취소",
   "dxfImport.confirmExtrude": "가져오기 및 돌출",
-  "dxfImport.confirmSketch": "스케치 가져오기"
+  "dxfImport.confirmSketch": "스케치 가져오기",
+  "parts.note.gearDimensions": "기준원 Ø{ref}, 이끝원 Ø{tip}, 이뿌리원 Ø{root}, 기초원 Ø{base} mm · 기준원 이두께 {tooth} mm",
+  "parts.note.gearDimensionsShifted": "전위 계수 x {shift}: 기준원 Ø{ref}, 이끝원 Ø{tip}, 이뿌리원 Ø{root}, 기초원 Ø{base} mm · 기준원 이두께 {tooth} mm",
+  "parts.note.gearRackRoot": "기본 랙 커터 가공 이뿌리(끝단 반지름 {tipRadius} mm): 인볼류트 시작 Ø{formDia} (형상원){rest}",
+  "parts.note.gearSchematicRoot": "단순화 이뿌리{rest}",
+  "parts.note.louverSpec": "루버 {dims}"
 }

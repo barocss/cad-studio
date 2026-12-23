@@ -134,7 +134,9 @@ test('2.7 g aluminium cube + open SubD sheet: single, multi, and part mass views
   assert.match(bothHtml, /Partial mass.*\(1\/2\).*2\.7 g/);
   assert.match(bothHtml, /Centre of mass.*\(1\/2\).*5, 5, 5/);
   assert.match(bothHtml, /Excluded \(1\)/);
-  assert.match(bothHtml, new RegExp(`Open Sheet \\(${sheet.key}\\)`));
+  assert.match(bothHtml, /Open Sheet/);
+  assert.match(bothHtml, new RegExp(`data-body-key="${sheet.key}"`));
+  assert.doesNotMatch(bothHtml, new RegExp(`Open Sheet \\(${sheet.key}\\)`));
   assert.match(bothHtml, /Open surface/);
   assert.match(bothHtml, /data-cad-scope="selection-mass-partial"/);
 
@@ -145,7 +147,9 @@ test('2.7 g aluminium cube + open SubD sheet: single, multi, and part mass views
   assert.match(partHtml, /Partial mass.*\(1\/2\).*2\.7 g/);
   assert.match(partHtml, /Centre of mass.*\(1\/2\).*5, 5, 5/);
   assert.match(partHtml, /Excluded \(1\)/);
-  assert.match(partHtml, new RegExp(`Open Sheet \\(${sheet.key}\\)`));
+  assert.match(partHtml, /Open Sheet/);
+  assert.match(partHtml, new RegExp(`data-body-key="${sheet.key}"`));
+  assert.doesNotMatch(partHtml, new RegExp(`Open Sheet \\(${sheet.key}\\)`));
   assert.match(partHtml, /data-cad-scope="part-mass-partial"/);
   assert.match(partHtml, /Bounds/);
 });
@@ -214,7 +218,9 @@ test('completed solid with unavailable mass or unresolved material never masquer
   assert.match(pairHtml, /Mass <b>Incomplete<\/b>/);
   assert.match(pairHtml, /Partial subtotal \(1\/2\).*2\.7 g/);
   assert.match(pairHtml, /Unavailable \(1\)/);
-  assert.match(pairHtml, /Broken Solid \(b3\)/);
+  assert.match(pairHtml, /Broken Solid/);
+  assert.match(pairHtml, /data-body-key="b3"/);
+  assert.doesNotMatch(pairHtml, /Broken Solid \(b3\)/);
   assert.match(pairHtml, /Mass unavailable/);
   assert.doesNotMatch(pairHtml, /Mass <b>2\.7 g<\/b>/);
   assert.doesNotMatch(pairHtml, /Centre of mass/);
@@ -230,7 +236,9 @@ test('completed solid with unavailable mass or unresolved material never masquer
   assert.match(mixedHtml, /INCOMPLETE/);
   assert.match(mixedHtml, /Partial subtotal \(1\/3\).*2\.7 g/);
   assert.match(mixedHtml, /Unavailable \(1\)/);
-  assert.match(mixedHtml, /Broken Solid \(b3\)/);
+  assert.match(mixedHtml, /Broken Solid/);
+  assert.match(mixedHtml, /data-body-key="b3"/);
+  assert.doesNotMatch(mixedHtml, /Broken Solid \(b3\)/);
   assert.match(mixedHtml, /Excluded \(1\)/);
   assert.match(mixedHtml, /Open Sheet/);
 

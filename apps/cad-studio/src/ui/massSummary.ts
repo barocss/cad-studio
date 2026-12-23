@@ -90,9 +90,15 @@ function finitePositiveMass(
   );
 }
 
-/** Format a body identifier consistently with SelectionInspector (`Name (key)`, or `key`). */
+const INTERNAL_BODY_KEY_RE = /^b\d+(?:_part\d+|_neg|_pos)?$/;
+
+/** Format a user-facing body label without leaking internal body keys like `(b4)` (#964). */
 export function formatMassBodyLabel(entry: Pick<MassSummaryEntry, 'key' | 'name'>): string {
-  return entry.name && entry.name !== entry.key ? `${entry.name} (${entry.key})` : entry.key;
+  const trimmedName = entry.name?.trim();
+  if (trimmedName && trimmedName !== entry.key) {
+    return INTERNAL_BODY_KEY_RE.test(entry.key) ? trimmedName : `${trimmedName} (${entry.key})`;
+  }
+  return entry.key;
 }
 
 /** Classify whether a single ordinary Model body participates in, is excluded from, or lacks mass. */

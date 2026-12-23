@@ -143,6 +143,41 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
         extra: bendMatch[6] ?? '',
       });
     }
+    const gearDimMatch = /^(?:Profile shift x\s*([^:]+):\s*)?Reference Ø([0-9.]+),\s*tip Ø([0-9.]+),\s*root Ø([0-9.]+),\s*base Ø([0-9.]+)\s*mm;\s*tooth\s*([0-9.]+)\s*mm at the reference circle$/i.exec(raw);
+    if (gearDimMatch) {
+      return gearDimMatch[1]
+        ? translate('parts.note.gearDimensionsShifted', {
+            shift: gearDimMatch[1].trim(),
+            ref: gearDimMatch[2],
+            tip: gearDimMatch[3],
+            root: gearDimMatch[4],
+            base: gearDimMatch[5],
+            tooth: gearDimMatch[6],
+          })
+        : translate('parts.note.gearDimensions', {
+            ref: gearDimMatch[2],
+            tip: gearDimMatch[3],
+            root: gearDimMatch[4],
+            base: gearDimMatch[5],
+            tooth: gearDimMatch[6],
+          });
+    }
+    const gearRackMatch = /^Root cut by the basic rack \(tip radius\s*([0-9.]+)\s*mm\):\s*the involute from Ø([0-9.]+)\s*\(the form circle\)(.*)$/i.exec(raw);
+    if (gearRackMatch) {
+      return translate('parts.note.gearRackRoot', {
+        tipRadius: gearRackMatch[1],
+        formDia: gearRackMatch[2],
+        rest: gearRackMatch[3] ?? '',
+      });
+    }
+    const gearSchematicMatch = /^Schematic root(.*)$/i.exec(raw);
+    if (gearSchematicMatch) {
+      return translate('parts.note.gearSchematicRoot', { rest: gearSchematicMatch[1] ?? '' });
+    }
+    const louverMatch = /^LOUVER\s+(.+)$/i.exec(raw);
+    if (louverMatch) {
+      return translate('parts.note.louverSpec', { dims: louverMatch[1].trim() });
+    }
     return raw;
   };
   const faceGeometry = sel1?.kind === 'face' && sel1.face ? selectedFaceGeometry(sel1.face, fresh) : null;
