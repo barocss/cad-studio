@@ -1,0 +1,281 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import type { Ctx } from '@barocss/cad-model/app';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { TpmsLatticePanel } from '../src/ui/TpmsLatticePanel';
+import { ModelTools } from '../src/ui/ModelTools';
+import {
+  TPMS_KINDS,
+  TPMS_LATTICE_BOUNDS,
+  TPMS_LATTICE_DEFAULTS,
+  appendTpmsLatticeToDoc,
+  buildThreeMfZipArchive,
+  clampTpmsLatticeParams,
+  classifyPrintabilityReport,
+  formatByteSizeCompact,
+  resolveTpmsBoundsFromBody,
+  runTpmsLatticeWorkflow,
+} from '../src/ui/tpmsLatticeModel';
+
+const LOCALES_ROOT = path.resolve(process.cwd(), 'src/i18n/locales');
+
+function extractPlaceholders(value: string): string[] {
+  return [...value.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map(m => m[1]).sort();
+}
+
+test('TPMS lattice workflow generates valid triangle meshes across all TPMS families', () => {
+  for (const kind of TPMS_KINDS) {
+    const res = runTpmsLatticeWorkflow({
+      kind,
+      mode: 'sheet',
+      cellSizeMM: 10,
+      isoThreshold: 0.35,
+      resolution: 10,
+      fallbackBoxMM: [20, 20, 20],
+    });
+    assert.equal(res.valid, true, `expected valid lattice for ${kind}`);
+    assert.ok(res.lattice, `expected lattice result for ${kind}`);
+    assert.ok(res.lattice.triangleCount > 0, `expected >0 triangles for ${kind}`);
+    assert.ok(res.lattice.vertexCount > 0, `expected >0 vertices for ${kind}`);
+    assert.equal(res.lattice.indices.length, res.lattice.triangleCount * 3);
+    assert.equal(res.lattice.positions.length, res.lattice.vertexCount * 3);
+
+    for (let i = 0; i < res.lattice.positions.length; i++) {
+      assert.equal(Number.isFinite(res.lattice.positions[i]), true, `non-finite position at ${i}`);
+    }
+    for (let i = 0; i < res.lattice.indices.length; i++) {
+      assert.ok(
+        res.lattice.indices[i] < res.lattice.vertexCount,
+        `index out of range for ${kind}`,
+      );
+    }
+  }
+});
+
+test('analyzeAmPrintability returns structured diagnostics and severity classification', () => {
+  const res = runTpmsLatticeWorkflow({
+    kind: 'gyroid',
+    mode: 'network',
+    cellSizeMM: 12,
+    isoThreshold: 0.4,
+    resolution: 10,
+    maxOverhangDeg: 45,
+    fallbackBoxMM: [24, 24, 24],
+  });
+  assert.equal(res.valid, true);
+  assert.ok(res.printability, 'expected printability report');
+  assert.ok(res.diagnosis, 'expected diagnosis');
+  assert.equal(res.printability.triangleCount, res.lattice!.triangleCount);
+  assert.ok(res.printability.buildHeightMM > 0);
+  assert.ok(res.printability.surfaceAreaMM2 > 0);
+  assert.ok(res.printability.overhangFraction >= 0 && res.printability.overhangFraction <= 1);
+  assert.ok(res.printability.printabilityScore >= 0 && res.printability.printabilityScore <= 100);
+  assert.ok(['pass', 'warn', 'fail'].includes(res.diagnosis.severity));
+  assert.ok(res.diagnosis.guidanceKeys.length >= 1);
+
+  const syntheticFail = classifyPrintabilityReport({
+    ...res.printability,
+    printabilityScore: 30,
+    overhangFraction: 0.6,
+  });
+  assert.equal(syntheticFail.severity, 'fail');
+  assert.deepEqual(syntheticFail.guidanceKeys, ['fail']);
+});
+
+test('build3mfPackageFiles and buildThreeMfZipArchive produce compliant 3MF OPC archive', async () => {
+  const res = runTpmsLatticeWorkflow({
+    kind: 'schwarz-p',
+    mode: 'sheet',
+    cellSizeMM: 10,
+    isoThreshold: 0.35,
+    resolution: 8,
+  }, {
+    partTitle: 'TestLatticePart',
+  });
+  assert.equal(res.valid, true);
+  assert.ok(res.threeMfPackage, 'expected 3MF package');
+  assert.ok(res.packageSummary, 'expected 3MF package summary');
+
+  const files = res.threeMfPackage.files;
+  assert.ok('[Content_Types].xml' in files, 'missing [Content_Types].xml');
+  assert.ok('_rels/.rels' in files, 'missing _rels/.rels');
+  assert.ok('3D/3dmodel.model' in files, 'missing 3D/3dmodel.model');
+  assert.ok(files['3D/3dmodel.model'].includes('<model'), 'invalid 3D/3dmodel.model XML');
+  assert.ok(files['3D/3dmodel.model'].includes('<triangles>'), 'missing <triangles> in 3MF model');
+  assert.equal(res.packageSummary.entryCount, Object.keys(files).length);
+  assert.ok(res.packageSummary.totalXmlBytes > 200);
+
+  const zipBytes = await buildThreeMfZipArchive(res.threeMfPackage);
+  assert.ok(zipBytes.byteLength > 100);
+  // ZIP local file header magic: PK\x03\x04
+  assert.equal(zipBytes[0], 0x50);
+  assert.equal(zipBytes[1], 0x4b);
+  assert.equal(zipBytes[2], 0x03);
+  assert.equal(zipBytes[3], 0x04);
+});
+
+test('parameter clamping, body bounds resolution, and StudioDoc mesh append', () => {
+  const clamped = clampTpmsLatticeParams({
+    cellSizeMM: -5,
+    isoThreshold: Number.NaN,
+    resolution: 999,
+    maxOverhangDeg: 2,
+    fallbackBoxMM: [Number.POSITIVE_INFINITY, 1, 900],
+  });
+  assert.equal(clamped.cellSizeMM, TPMS_LATTICE_BOUNDS.cellSizeMM.min);
+  assert.equal(clamped.isoThreshold, TPMS_LATTICE_DEFAULTS.isoThreshold);
+  assert.equal(clamped.resolution, TPMS_LATTICE_BOUNDS.resolution.max);
+  assert.equal(clamped.maxOverhangDeg, TPMS_LATTICE_BOUNDS.maxOverhangDeg.min);
+  assert.equal(clamped.fallbackBoxMM[0], 20);
+  assert.equal(clamped.fallbackBoxMM[1], TPMS_LATTICE_BOUNDS.boxDimMM.min);
+  assert.equal(clamped.fallbackBoxMM[2], TPMS_LATTICE_BOUNDS.boxDimMM.max);
+
+  const fromBody = resolveTpmsBoundsFromBody(
+    { min: [-10, -5, 0], max: [10, 15, 30] },
+    [20, 20, 20],
+  );
+  assert.equal(fromBody.usedSelectedBody, true);
+  assert.deepEqual(fromBody.bounds, [-10, -5, 0, 10, 15, 30]);
+
+  const fallback = resolveTpmsBoundsFromBody(null, [30, 25, 15]);
+  assert.equal(fallback.usedSelectedBody, false);
+  assert.deepEqual(fallback.bounds, [0, 0, 0, 30, 25, 15]);
+
+  assert.equal(formatByteSizeCompact(0), '0 B');
+  assert.equal(formatByteSizeCompact(512), '512 B');
+  assert.equal(formatByteSizeCompact(2048), '2.0 KB');
+
+  const res = runTpmsLatticeWorkflow({ resolution: 8 });
+  assert.ok(res.lattice);
+  const nextDoc = appendTpmsLatticeToDoc(emptyDoc(), res.lattice, 'Gyroid Infill');
+  assert.equal(nextDoc.nodes.length, 1);
+  assert.equal(nextDoc.nodes[0]?.kind, 'mesh');
+  assert.equal(nextDoc.nodes[0]?.name, 'Gyroid Infill');
+});
+
+test('TpmsLatticePanel and Design > Mesh ribbon SSR render cleanly in EN and KO without raw HTML selects', () => {
+  const doc = emptyDoc();
+  const enHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'en' },
+      createElement(TpmsLatticePanel, {
+        doc,
+        selectedBodyBounds: { min: [0, 0, 0], max: [20, 20, 20] },
+        selectedBodyName: 'Bracket',
+        onCommitDoc: () => true,
+        onClose: () => {},
+      }),
+    ),
+  );
+  assert.ok(enHtml.includes('data-tpms-lattice-panel="true"'));
+  assert.ok(enHtml.includes('TPMS Lattice &amp; 3MF'));
+  assert.ok(enHtml.includes('Bounds from Bracket'));
+  assert.ok(enHtml.includes('AM Printability Diagnostics'));
+  assert.ok(enHtml.includes('3D/3dmodel.model'));
+  assert.equal(/<textarea[\s>]/i.test(enHtml), false, 'must not render raw <textarea>');
+  assert.equal(/<details[\s>]/i.test(enHtml), false, 'must not render raw <details>');
+  const panelSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/ui/TpmsLatticePanel.tsx'),
+    'utf8',
+  );
+  assert.equal(/<select[\s>]/.test(panelSource), false, 'TpmsLatticePanel.tsx must not use raw <select>');
+  assert.equal(/<textarea[\s>]/.test(panelSource), false, 'TpmsLatticePanel.tsx must not use raw <textarea>');
+  assert.equal(/<details[\s>]/.test(panelSource), false, 'TpmsLatticePanel.tsx must not use raw <details>');
+
+  const koHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(TpmsLatticePanel, {
+        doc,
+        onCommitDoc: () => true,
+        onClose: () => {},
+      }),
+    ),
+  );
+  assert.ok(koHtml.includes('TPMS 래티스 및 3MF'));
+  assert.ok(koHtml.includes('적층 프린트성 진단'));
+  assert.ok(koHtml.includes('.3mf 내보내기'));
+
+  const evaluated = evaluateDoc(doc);
+  const ctx: Ctx = {
+    doc,
+    bodies: evaluated.bodies,
+    selection: { bodies: [], faces: [], edges: [] },
+  };
+
+  const ribbonHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(ModelTools, {
+        workspace: 'Design',
+        initialDomain: 'mesh',
+        sketch: null,
+        setSketch: () => {},
+        clearSketchProfile: () => {},
+        sketchWorkspace: { request: () => {}, rememberFocus: () => {} },
+        command: {
+          ctx,
+          current: false,
+          activeId: null,
+          startTool: () => {},
+          toolDragStart: () => {},
+          toolDragEnd: () => {},
+        },
+        panels: {
+          bomOpen: false,
+          setBomOpen: () => {},
+          rebuildOpen: false,
+          setRebuildOpen: () => {},
+          variantsOpen: false,
+          setVariantsOpen: () => {},
+        },
+        domainPacks: {
+          active: new Set(['mesh']),
+          toggle: () => {},
+        },
+        tpmsLatticeAction: {
+          active: false,
+          onOpen: () => {},
+        },
+      }),
+    ),
+  );
+  assert.ok(ribbonHtml.includes('data-ribbon-tpms-lattice="true"'));
+  assert.ok(ribbonHtml.includes('TPMS 래티스'));
+});
+
+test('mesh-lattice.json EN/KO shards have 100% key and placeholder parity and stay under 40 KB', () => {
+  const enPath = path.join(LOCALES_ROOT, 'en', 'mesh-lattice.json');
+  const koPath = path.join(LOCALES_ROOT, 'ko', 'mesh-lattice.json');
+
+  const enStat = fs.statSync(enPath);
+  const koStat = fs.statSync(koPath);
+  assert.ok(enStat.size < 40 * 1024, `en/mesh-lattice.json exceeds 40 KB (${enStat.size})`);
+  assert.ok(koStat.size < 40 * 1024, `ko/mesh-lattice.json exceeds 40 KB (${koStat.size})`);
+
+  const en = JSON.parse(fs.readFileSync(enPath, 'utf8')) as Record<string, string>;
+  const ko = JSON.parse(fs.readFileSync(koPath, 'utf8')) as Record<string, string>;
+
+  const enKeys = Object.keys(en).sort();
+  const koKeys = Object.keys(ko).sort();
+  assert.deepEqual(enKeys, koKeys, 'EN/KO key mismatch in mesh-lattice.json');
+
+  for (const key of enKeys) {
+    assert.ok(en[key].trim().length > 0, `empty EN value for ${key}`);
+    assert.ok(ko[key].trim().length > 0, `empty KO value for ${key}`);
+    assert.deepEqual(
+      extractPlaceholders(en[key]),
+      extractPlaceholders(ko[key]),
+      `placeholder mismatch for ${key}`,
+    );
+  }
+});

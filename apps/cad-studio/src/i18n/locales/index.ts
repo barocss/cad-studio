@@ -23,8 +23,10 @@ import koLabs from './ko/labs.json';
 import enManufactureCam from './en/manufacture-cam.json';
 import koManufactureCam from './ko/manufacture-cam.json';
 import enMcp from './en/mcp.json';
+import enMeshLattice from './en/mesh-lattice.json';
 import enMeshOverlay from './en/mesh-overlay.json';
 import koMcp from './ko/mcp.json';
+import koMeshLattice from './ko/mesh-lattice.json';
 import koMeshOverlay from './ko/mesh-overlay.json';
 import enMfgExport from './en/mfg-export.json';
 import koMfgExport from './ko/mfg-export.json';
@@ -65,6 +67,7 @@ export const enMessages = {
   ...enLabs,
   ...enManufactureCam,
   ...enMcp,
+  ...enMeshLattice,
   ...enMeshOverlay,
   ...enMfgExport,
   ...enModeling,
@@ -94,6 +97,7 @@ export const koMessages = {
   ...koLabs,
   ...koManufactureCam,
   ...koMcp,
+  ...koMeshLattice,
   ...koMeshOverlay,
   ...koMfgExport,
   ...koModeling,

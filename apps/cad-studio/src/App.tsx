@@ -122,6 +122,7 @@ const StepExportPanel = lazy(() => import('./files/StepExportPanel').then(m => (
 const ProposalBrowser = lazy(() => import('./ui/ProposalBrowser').then(m => ({ default: m.ProposalBrowser })));
 const QuickFitModeView = lazy(() => import('./ui/QuickFitModeView').then(m => ({ default: m.QuickFitModeView })));
 const CarveViewsPanel = lazy(() => import('./ui/CarveViewsPanel').then(m => ({ default: m.CarveViewsPanel })));
+const TpmsLatticePanel = lazy(() => import('./ui/TpmsLatticePanel').then(m => ({ default: m.TpmsLatticePanel })));
 const RouteBundlePanel = lazy(() => import('./ui/RouteBundlePanel').then(m => ({ default: m.RouteBundlePanel })));
 const VariantExplorerOverlay = lazy(() => import('./ui/VariantExplorerOverlay').then(m => ({ default: m.VariantExplorerOverlay })));
 const VariantParameterScrubber = lazy(() => import('./ui/VariantParameterScrubber').then(m => ({ default: m.VariantParameterScrubber })));
@@ -307,6 +308,7 @@ function StudioShell() {
     setSelectedSketchShapeIndices(prev => (prev.length <= 1 && prev[0] !== nextIdx ? [nextIdx] : prev));
   }, [sketch]);
   const [carvePanelOpen, setCarvePanelOpen] = useState(false);
+  const [tpmsLatticePanelOpen, setTpmsLatticePanelOpen] = useState(false);
   const [carveSlots, setCarveSlots] = useState<CarveSlotConfig>(() => autoMatchCarveSlots(doc));
   const pendingCarveSlotRef = useRef<{ readonly slot: CarveViewSlotId; readonly prevNodeCount: number } | null>(null);
   const prevSketchForCarveRef = useRef<SketchState | null>(sketch);
@@ -345,6 +347,7 @@ function StudioShell() {
           discardRouteRef.current();
           setRoutePanelOpen(false);
         }
+        setTpmsLatticePanelOpen(false);
         setCarveSlots(prev => reconcileCarveSlots(doc, prev));
         layout.setDockCollapsed(false);
         if (!dockDocked) layout.setDockSheet(true);
@@ -352,6 +355,22 @@ function StudioShell() {
       return next;
     });
   }, [discardRouteRef, doc, dockDocked, layout, routePanelOpen, setRoutePanelOpen]);
+
+  const handleOpenTpmsLattice = useCallback(() => {
+    setTpmsLatticePanelOpen(open => {
+      const next = !open;
+      if (next) {
+        if (routePanelOpen) {
+          discardRouteRef.current();
+          setRoutePanelOpen(false);
+        }
+        setCarvePanelOpen(false);
+        layout.setDockCollapsed(false);
+        if (!dockDocked) layout.setDockSheet(true);
+      }
+      return next;
+    });
+  }, [discardRouteRef, dockDocked, layout, routePanelOpen, setRoutePanelOpen]);
 
   const handleStartCarveSketchOnPlane = useCallback((slot: CarveViewSlotId) => {
     const meta = CARVE_SLOT_META[slot];
@@ -1481,9 +1500,9 @@ function StudioShell() {
     || instanceSel.length > 0
     || directSel.length > 0;
   const hasBlockingInspectorTask =
-    Boolean(active) || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || hasDedicatedInspectorSurface;
+    Boolean(active) || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || tpmsLatticePanelOpen || hasDedicatedInspectorSurface;
   const activeCommandOrCut = hudInInspector || Boolean(c.cutDraft);
-  const activeInspectorTask = activeCommandOrCut || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || hasDedicatedInspectorSurface;
+  const activeInspectorTask = activeCommandOrCut || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || tpmsLatticePanelOpen || hasDedicatedInspectorSurface;
   const prevActiveCommandOrCutRef = useRef(false);
   useEffect(() => {
     const wasActive = prevActiveCommandOrCutRef.current;
@@ -1895,6 +1914,10 @@ function StudioShell() {
                 active: carvePanelOpen && !sketch && !active,
                 onOpen: handleOpenCarveSolid,
               }}
+              tpmsLatticeAction={{
+                active: tpmsLatticePanelOpen && !sketch && !active,
+                onOpen: handleOpenTpmsLattice,
+              }}
               assembleActions={{
                 insertPartActive: libraryOpen,
                 openInsertPart: () => {
@@ -2120,6 +2143,22 @@ function StudioShell() {
               onCommitDoc={nextDoc => commit(nextDoc)}
               onNotify={notifyCanvasVectorNetwork}
               onClose={() => setCarvePanelOpen(false)}
+            />
+          </Suspense>
+        ) : tpmsLatticePanelOpen && workspace === 'Design' && !sketch && !active && !hasDedicatedInspectorSurface ? (
+          <Suspense fallback={null}>
+            <TpmsLatticePanel
+              doc={doc}
+              selectedBodyBounds={selBodies[0]?.mesh.bounds ?? null}
+              selectedBodyName={(() => {
+                const b = selBodies[0];
+                if (!b) return null;
+                const node = b.ref !== undefined ? doc.nodes[b.ref.node] : undefined;
+                return (node && 'name' in node && typeof node.name === 'string' && node.name.trim()) ? node.name : b.key;
+              })()}
+              onCommitDoc={nextDoc => commit(nextDoc)}
+              onNotify={notifyCanvasVectorNetwork}
+              onClose={() => setTpmsLatticePanelOpen(false)}
             />
           </Suspense>
         ) : activeDockTab === 'inspect' ? (
