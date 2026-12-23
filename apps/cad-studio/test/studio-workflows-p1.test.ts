@@ -238,7 +238,7 @@ test('P2 Batch 1 (#451, #452, #431): stage-bounded plane picker, 1024px topbar m
   const pickerSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchPlanePickerOverlay.tsx'), 'utf8');
   assert.match(pickerSrc, /absolute inset-x-0 top-\[calc\(var\(--chrome-top,166px\)\+12px\)\]/);
   const css = readFileSync(resolve(import.meta.dirname, '../src/ui/workspace-ia.css'), 'utf8');
-  assert.match(css, /@media \(max-width: 1180px\)[\s\S]*?\.topbar \.ai-nav-btn \[data-slot='shortcut-keys'\]/);
+  assert.match(css, /@media \(max-width: 1024px\)[\s\S]*?\.topbar \.ai-nav-btn \[data-slot='shortcut-keys'\]/);
   const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioStageOverlays.tsx'), 'utf8');
   assert.match(overlaysSrc, /Keep bottom DocumentTabStrip active tab synchronized/);
   const sessionSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
@@ -465,7 +465,7 @@ test('barocss/cad v0.5.26 SDK rollout: holed-solid Unstitch->Sew preserves hole 
 test('P2 Batch 2 (#453 & #421): corner-left clears Display at 1440x900/1024x768 and Rib is exposed in Solid & Plastic ribbons', () => {
   const css = readFileSync(resolve(import.meta.dirname, '../src/ui/workspace-ia.css'), 'utf8');
   assert.match(css, /\.studio\.ia-3panel \.corner-left[\s\S]*?calc\(100% - 604px\)/);
-  assert.match(css, /@media \(max-width: 1260px\)[\s\S]*?\.studio\.ia-3panel:not\(\.sketching-ui3\) \.corner-left[\s\S]*?bottom:\s*calc\(92px \+ var\(--history-height, 0px\)\)/);
+  assert.match(css, /@media \(max-width: 1280px\)[\s\S]*?\.studio\.ia-3panel:not\(\.sketching-ui3\) \.corner-left[\s\S]*?bottom:\s*calc\(92px \+ var\(--history-height, 0px\)\)/);
 
   assert.equal(SOLID_RIB_SPLIT.primaryId, 'rib');
   assert.ok(SOLID_RIB_SPLIT.menuIds.includes('rib') && SOLID_RIB_SPLIT.menuIds.includes('web'));
@@ -713,8 +713,8 @@ test('Export menu exposes GLB (glTF 2.0) & Display States Reset button stays dis
 test('Ribbon tiles never crush below readable floor when narrow (#401)', () => {
   const css = readFileSync(resolve(import.meta.dirname, '../src/ui/workspace-ia.css'), 'utf8');
   assert.match(css, /\.tool\.ribbon-tile\s*\{[\s\S]*?flex:\s*0 0 auto;\s*flex-shrink:\s*0;/, '#401: ribbon tiles must not flex-shrink');
-  assert.match(css, /@media\s*\(max-width:\s*1360px\)\s*\{[\s\S]*?\.tool\.ribbon-tile\s*\{[\s\S]*?min-width:\s*54px;/, '#401: <=1360px ribbon tile min-width must stay >= 54px');
-  assert.match(css, /@media\s*\(max-width:\s*1360px\)\s*\{[\s\S]*?\.tool-btn-label\s*\{[\s\S]*?font-size:\s*11px;/, '#401: <=1360px ribbon label font-size must stay >= 11px');
+  assert.match(css, /@media\s*\(max-width:\s*1280px\)\s*\{[\s\S]*?\.tool\.ribbon-tile\s*\{[\s\S]*?min-width:\s*54px;/, '#401: <=1280px ribbon tile min-width must stay >= 54px');
+  assert.match(css, /@media\s*\(max-width:\s*1280px\)\s*\{[\s\S]*?\.tool-btn-label\s*\{[\s\S]*?font-size:\s*11px;/, '#401: <=1280px ribbon label font-size must stay >= 11px');
 });
 
 test('Cylinder selection exposes inline Radius & Depth on Feature Hero Card and commits exact geometry (#400)', () => {

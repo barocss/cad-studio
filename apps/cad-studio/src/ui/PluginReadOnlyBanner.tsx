@@ -75,7 +75,7 @@ export const PluginReadOnlyBanner = memo(function PluginReadOnlyBanner({
       role="status"
       aria-live="polite"
       data-plugin-readonly-banner="true"
-      className="pointer-events-auto absolute top-[calc(var(--chrome-top,166px)+10px)] left-1/2 z-30 flex max-w-[min(780px,90vw)] -translate-x-1/2 items-center gap-2 rounded-lg border border-amber-500/45 bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-md"
+      className="pointer-events-auto relative z-30 flex max-w-[min(780px,90vw)] items-center gap-2 rounded-lg border border-amber-500/45 bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-md"
     >
       <ShieldAlert className="size-4 shrink-0 text-amber-400" aria-hidden="true" />
       <Badge

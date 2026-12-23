@@ -29,6 +29,7 @@ import {
   selectionFilterForCommandId,
 } from '../fluentTopologySelectors';
 import { StudioNoticeStack } from '../../ui/StudioNoticeStack';
+import { ViewportNoticeSlot } from '../../ui/ViewportNoticeSlot';
 import { convertMeshBodyToEditableBrepDoc, isMeshFacetedBody } from '../../ui/meshToBrepFlowModel';
 import { PluginReadOnlyBanner } from '../../ui/PluginReadOnlyBanner';
 const Timeline = lazy(() => import('../../ui/Timeline').then(m => ({ default: m.Timeline })));
@@ -1017,7 +1018,6 @@ export function StudioStageOverlays({
 
   return (
     <>
-      <PluginReadOnlyBanner rebuildStore={c.rebuildStore} onOpenPlugins={onOpenPlugins} />
       {rendering && !sketch && renderShots.compare.active && (
         <Suspense fallback={null}>
           <RenderCompareOverlay
@@ -2013,44 +2013,48 @@ export function StudioStageOverlays({
           />
         </Suspense>
       )}
-      <StudioNoticeStack
-        doc={doc}
-        recovery={recovery}
-        notice={workerFailure || (!cascade && !meshAsk && !repairAsk && !dxfAsk && !stepAsk && !stlAsk) ? toast : null}
-        restoreRecovery={recoveryActions.restore}
-        discardRecovery={recoveryActions.discard}
-        dismissNotice={workerFailure ? undefined : () => setToast(null)}
-        onConvertMeshToCad={() => {
-          const meshBodies = c.bodies.filter(b => isMeshFacetedBody(doc, b));
-          if (meshBodies.length === 1) {
-            const outcome = convertMeshBodyToEditableBrepDoc(doc, meshBodies[0]);
-            if (!outcome.ok) {
-              setToast({
-                title: studioT(studioLocale, 'meshFlow.sectionTitle'),
-                hint: studioT(studioLocale, outcome.failureReasonKey, outcome.failureVars),
-                detail: outcome.detail ?? '',
-              });
+      <ViewportNoticeSlot
+        banner={<PluginReadOnlyBanner rebuildStore={c.rebuildStore} onOpenPlugins={onOpenPlugins} />}
+      >
+        <StudioNoticeStack
+          doc={doc}
+          recovery={recovery}
+          notice={workerFailure || (!cascade && !meshAsk && !repairAsk && !dxfAsk && !stepAsk && !stlAsk) ? toast : null}
+          restoreRecovery={recoveryActions.restore}
+          discardRecovery={recoveryActions.discard}
+          dismissNotice={workerFailure ? undefined : () => setToast(null)}
+          onConvertMeshToCad={() => {
+            const meshBodies = c.bodies.filter(b => isMeshFacetedBody(doc, b));
+            if (meshBodies.length === 1) {
+              const outcome = convertMeshBodyToEditableBrepDoc(doc, meshBodies[0]);
+              if (!outcome.ok) {
+                setToast({
+                  title: studioT(studioLocale, 'meshFlow.sectionTitle'),
+                  hint: studioT(studioLocale, outcome.failureReasonKey, outcome.failureVars),
+                  detail: outcome.detail ?? '',
+                });
+                return;
+              }
+              if (commit(outcome.doc)) {
+                setSelection({ faces: [], edges: [], bodies: [outcome.convertedBodyIndex] });
+                setToast({
+                  title: studioT(studioLocale, 'meshFlow.convertedTitle'),
+                  hint: studioT(studioLocale, 'meshFlow.convertedHint', {
+                    analytic: outcome.assessment.analyticFaces,
+                    error: String(Math.round(outcome.assessment.maxFittingErrorMm * 1000) / 1000),
+                  }),
+                  detail: '',
+                });
+              }
               return;
             }
-            if (commit(outcome.doc)) {
-              setSelection({ faces: [], edges: [], bodies: [outcome.convertedBodyIndex] });
-              setToast({
-                title: studioT(studioLocale, 'meshFlow.convertedTitle'),
-                hint: studioT(studioLocale, 'meshFlow.convertedHint', {
-                  analytic: outcome.assessment.analyticFaces,
-                  error: String(Math.round(outcome.assessment.maxFittingErrorMm * 1000) / 1000),
-                }),
-                detail: '',
-              });
-            }
-            return;
-          }
-          const convertCmd = commands.find(cmd => cmd.id === 'convert-mesh-to-cad');
-          if (convertCmd) start(convertCmd);
-        }}
-      >
-        {cascade ? <Suspense fallback={null}><DeleteDependentsDialog request={cascade} doc={doc} onHoverNode={handleDependencyHover} onCancel={() => setCascade(null)} onDelete={deleteCascade} /></Suspense> : null}
-      </StudioNoticeStack>
+            const convertCmd = commands.find(cmd => cmd.id === 'convert-mesh-to-cad');
+            if (convertCmd) start(convertCmd);
+          }}
+        >
+          {cascade ? <Suspense fallback={null}><DeleteDependentsDialog request={cascade} doc={doc} onHoverNode={handleDependencyHover} onCancel={() => setCascade(null)} onDelete={deleteCascade} /></Suspense> : null}
+        </StudioNoticeStack>
+      </ViewportNoticeSlot>
     </>
   );
 }

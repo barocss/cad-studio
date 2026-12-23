@@ -482,7 +482,7 @@ button { font: inherit; color: inherit; }
   max-width: 360px;
 }
 .tpl-gallery-save-form input { flex: 1; min-width: 0; height: 28px; }
-@media (max-width: 780px) {
+@media (max-width: 768px) {
   .tpl-gallery-head { flex-direction: column; align-items: stretch; }
   .tpl-gallery-search { width: 100%; }
   .tpl-gallery-footer { flex-direction: column; align-items: stretch; }
@@ -1712,7 +1712,7 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 .help h4 { margin: 12px 0 6px; font: 600 12px var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-2); }
 .help-row { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 13px; color: var(--text); }
 .help-row > span:first-of-type { flex: 1; }
-@media (max-width: 640px) { .help-cols { grid-template-columns: 1fr; } }
+@media (max-width: 768px) { .help-cols { grid-template-columns: 1fr; } }
 
 /* Viewport status bar navigation switcher & CAD Navigation Preferences modal (#1340). */
 .nav-status-bar { pointer-events: auto; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
@@ -1737,14 +1737,14 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 .nav-prefs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .nav-prefs-head h4, .nav-prefs-panel h4 { margin: 0; font: 600 12px var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-2); }
 .nav-preset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-@media (max-width: 700px) { .nav-preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 768px) { .nav-preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .nav-preset-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 9px 10px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: var(--text-2); cursor: pointer; }
 .nav-preset-card:hover { border-color: var(--accent); color: var(--text); }
 .nav-preset-card.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 .nav-preset-name { font: 600 13px var(--sans); color: var(--text); }
 .nav-preset-summary { font: 400 12.5px/1.35 var(--sans); color: var(--text-2); }
 .nav-prefs-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-@media (max-width: 640px) { .nav-prefs-two-col { grid-template-columns: 1fr; } }
+@media (max-width: 768px) { .nav-prefs-two-col { grid-template-columns: 1fr; } }
 .nav-prefs-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px; }
 .nav-check-row { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 13px; color: var(--text); }
 .nav-check-row input { margin-top: 3px; accent-color: var(--accent); }
@@ -2436,7 +2436,7 @@ button.chip.snap:hover { background: #3a3c41; }
 .gesture-shortcut-box { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .gesture-shortcut-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .gesture-customizer-grid { display: grid; grid-template-columns: 204px minmax(0, 1fr); gap: 12px; align-items: start; }
-@media (max-width: 680px) { .gesture-customizer-grid { grid-template-columns: 1fr; } }
+@media (max-width: 768px) { .gesture-customizer-grid { grid-template-columns: 1fr; } }
 .gesture-preview-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255, 255, 255, 0.02); }
 .gesture-preview-wrap { position: relative; }
 .gesture-preview-wedge { fill: rgba(255, 255, 255, 0.04); stroke: var(--line); stroke-width: 1; cursor: pointer; }

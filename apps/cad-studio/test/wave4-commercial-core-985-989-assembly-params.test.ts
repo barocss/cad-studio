@@ -344,7 +344,7 @@ test('#1129 & #842: Command Palette registers open-parameters and MeasurementIns
 
 test('#980 & #987: 1280px corner-left responsive clearance, Library search/accordion/dedup, and CloudWorkspaceSection active fileName sync without api.barocss.com leak', () => {
   const iaCss = readFileSync(resolve(import.meta.dirname, '../src/ui/workspace-ia.css'), 'utf8');
-  assert.match(iaCss, /@media\s*\(max-width:\s*1360px\)/, 'corner-left lifts above corner-right at 1280x937 without colliding with .card.views');
+  assert.match(iaCss, /@media\s*\(max-width:\s*1280px\)/, 'corner-left lifts above corner-right at 1280x937 without colliding with .card.views');
 
   // Official plugin catalog deduplicates alias node kinds (e.g. Hex Standoff, Involute Spline Shaft, Involute Spline Hub)
   const catalog = buildPluginCatalogFromPlugins(OFFICIAL_DOMAIN_PLUGINS_V3);

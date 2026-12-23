@@ -30,6 +30,12 @@ import {
   classifySimulationInvalidationReason,
   isSimulationPatchSolverAffecting,
 } from '../src/ui/SimulateWorkspacePanel';
+import { ViewportNoticeSlot } from '../src/ui/ViewportNoticeSlot';
+import { PluginReadOnlyBanner } from '../src/ui/PluginReadOnlyBanner';
+import { FeatureFailureNotice } from '../src/ui/FeatureFailureNotice';
+import { StudioNoticeStack } from '../src/ui/StudioNoticeStack';
+import { createValueStore } from '../src/state/valueStore';
+import type { RebuildStore } from '../src/ui/RebuildPanel';
 
 const APP_ROOT = process.cwd();
 const SRC_ROOT = path.join(APP_ROOT, 'src');
@@ -320,4 +326,133 @@ test('#1235: Modal & Buckling FEA results persist across Simulate <-> Design unm
   assert.ok(!modalAfterResetHtml.includes('1660.0 Hz'), 'Reset must clear cached modal result');
 
   resetSimulatePanelSession();
+});
+
+test('#1010: CSS @media width breakpoints are consolidated to 1440/1280/1024/768px and ViewportNoticeSlot stacks notices without overlap', () => {
+  const CANONICAL_WIDTH_BREAKPOINTS = new Set(['1440px', '1280px', '1024px', '768px']);
+  const cssFiles: string[] = [];
+  const walkCss = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walkCss(full);
+      else if (entry.isFile() && entry.name.endsWith('.css')) cssFiles.push(full);
+    }
+  };
+  walkCss(SRC_ROOT);
+  assert.ok(cssFiles.length > 0, 'Expected CSS files under apps/cad-studio/src');
+
+  const seenWidths = new Set<string>();
+  const strayViolations: string[] = [];
+  let hasMaxHeight = false;
+  let hasCoarsePointer = false;
+  let hasReducedMotion = false;
+
+  for (const file of cssFiles) {
+    const content = fs.readFileSync(file, 'utf-8');
+    const rel = path.relative(SRC_ROOT, file);
+    for (const match of content.matchAll(/@media\s+([^{]+)\{/g)) {
+      const prelude = match[1];
+      if (/max-height\s*:/i.test(prelude)) hasMaxHeight = true;
+      if (/pointer\s*:\s*coarse/i.test(prelude)) hasCoarsePointer = true;
+      if (/prefers-reduced-motion\s*:\s*reduce/i.test(prelude)) hasReducedMotion = true;
+      for (const wMatch of prelude.matchAll(/(?:max|min)-width\s*:\s*([0-9]+(?:\.[0-9]+)?px)/gi)) {
+        const bp = wMatch[1].toLowerCase();
+        seenWidths.add(bp);
+        if (!CANONICAL_WIDTH_BREAKPOINTS.has(bp)) {
+          strayViolations.push(`${rel}: @media ${prelude.trim()} (non-canonical ${bp})`);
+        }
+      }
+    }
+  }
+
+  assert.deepEqual(
+    strayViolations,
+    [],
+    `Found non-canonical @media width breakpoints:\n${strayViolations.join('\n')}`,
+  );
+  for (const requiredBp of CANONICAL_WIDTH_BREAKPOINTS) {
+    assert.ok(
+      seenWidths.has(requiredBp),
+      `Expected canonical breakpoint ${requiredBp} to be defined in CSS (found: ${[...seenWidths].join(', ')})`,
+    );
+  }
+  assert.equal(hasMaxHeight, true, 'max-height media queries must remain intact');
+  assert.equal(hasCoarsePointer, true, 'pointer: coarse media query must remain intact');
+  assert.equal(hasReducedMotion, true, 'prefers-reduced-motion: reduce media query must remain intact');
+
+  // Verify unified ViewportNoticeSlot CSS layout contract
+  const hudCss = fs.readFileSync(path.join(SRC_ROOT, 'ui/viewport-hud-layout.css'), 'utf-8');
+  assert.match(
+    hudCss,
+    /\.viewport-notice-slot\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-direction:\s*column;[\s\S]*?align-items:\s*center;[\s\S]*?gap:\s*6px;[\s\S]*?pointer-events:\s*none;/,
+  );
+  assert.match(hudCss, /\.viewport-notice-slot\s*>\s*\*\s*\{[\s\S]*?pointer-events:\s*auto;/);
+  assert.match(hudCss, /\.viewport-notice-slot\s*>\s*\.toast-stack[\s\S]*?position:\s*static\s*!important;/);
+
+  // Verify StudioStageOverlays mounts PluginReadOnlyBanner and StudioNoticeStack inside ViewportNoticeSlot
+  const overlaysSrc = fs.readFileSync(path.join(SRC_ROOT, 'app/controllers/StudioStageOverlays.tsx'), 'utf-8');
+  assert.match(
+    overlaysSrc,
+    /<ViewportNoticeSlot[\s\S]*?banner=\{<PluginReadOnlyBanner[\s\S]*?\}[\s\S]*?>[\s\S]*?<StudioNoticeStack/,
+  );
+
+  // Render all 3 notice types simultaneously inside ViewportNoticeSlot and verify non-overlapping structure
+  const rebuildStore = createValueStore({
+    doc: EMPTY_CTX.doc,
+    result: {
+      ok: true,
+      bodies: [],
+      pluginDiagnostics: [
+        {
+          code: 'PLUGIN_MISSING_READONLY',
+          kind: 'gear.spur',
+          pluginId: 'barocss-gears',
+          mode: 'cached-brep',
+          nodeIndex: 0,
+        },
+      ],
+    },
+  }) as unknown as RebuildStore;
+
+  const html = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { locale: 'en' },
+      createElement(
+        ViewportNoticeSlot,
+        {
+          banner: createElement(PluginReadOnlyBanner, { rebuildStore, onOpenPlugins: () => {} }),
+          failureNotice: createElement(FeatureFailureNotice, {
+            error: {
+              title: 'Fillet radius too large',
+              hint: 'Reduce radius below 4 mm',
+              detail: 'RADIUS_EXCEEDS_FACE',
+              code: 'RADIUS_EXCEEDS_FACE',
+            },
+          }),
+        },
+        createElement(StudioNoticeStack, {
+          recovery: null,
+          notice: { title: 'Saved copy', hint: 'Exported STEP successfully', detail: '' },
+          restoreRecovery: () => {},
+          discardRecovery: () => {},
+          dismissNotice: () => {},
+        }),
+      ),
+    ),
+  );
+
+  assert.ok(html.includes('data-testid="viewport-notice-slot"'));
+  assert.ok(html.includes('class="viewport-notice-slot"'));
+  assert.ok(html.includes('data-plugin-readonly-banner="true"'));
+  assert.ok(html.includes('class="hud-error"'));
+  assert.ok(html.includes('class="toast-stack"'));
+
+  // PluginReadOnlyBanner must NOT use absolute positioning inside ViewportNoticeSlot
+  const bannerTagMatch = html.match(/<div[^>]*data-plugin-readonly-banner="true"[^>]*>/);
+  assert.ok(bannerTagMatch, 'Expected PluginReadOnlyBanner root element');
+  assert.ok(
+    !bannerTagMatch[0].includes('absolute'),
+    `PluginReadOnlyBanner must flow in ViewportNoticeSlot flex column without absolute positioning: ${bannerTagMatch[0]}`,
+  );
 });

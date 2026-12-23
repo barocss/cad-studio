@@ -46,6 +46,7 @@ const Hud = lazy(() => import('./ui/Hud').then(m => ({ default: m.Hud })));
 import { ModelTools } from './ui/ModelTools';
 const NamedSectionViews = lazy(() => import('./ui/NamedSectionViews').then(m => ({ default: m.NamedSectionViews })));
 import { StudioNoticeStack } from './ui/StudioNoticeStack';
+import { ViewportNoticeSlot } from './ui/ViewportNoticeSlot';
 import { extractMeshDefectMarkers } from './ui/meshRepairDefectModel';
 import { isMeshFacetedBody } from './ui/meshToBrepFlowModel';
 import { StudioTopBar } from './ui/StudioTopBar';
@@ -1532,13 +1533,15 @@ function StudioShell() {
           />
           {modelExports.stlAsk && <ModelExportDialogs controller={modelExports} />}
         </Suspense>
-        <StudioNoticeStack
-          recovery={null}
-          notice={toast}
-          restoreRecovery={recoveryActions.restore}
-          discardRecovery={recoveryActions.discard}
-          dismissNotice={workerFailure ? undefined : () => setToast(null)}
-        >{null}</StudioNoticeStack>
+        <ViewportNoticeSlot>
+          <StudioNoticeStack
+            recovery={null}
+            notice={toast}
+            restoreRecovery={recoveryActions.restore}
+            discardRecovery={recoveryActions.discard}
+            dismissNotice={workerFailure ? undefined : () => setToast(null)}
+          >{null}</StudioNoticeStack>
+        </ViewportNoticeSlot>
       </>
     );
   }
