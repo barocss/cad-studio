@@ -71,6 +71,11 @@ export function SeesawBendingSection({
   const [bendOrderOverride, setBendOrderOverride] = useState<readonly string[] | undefined>(undefined);
   const [bendStepIndex, setBendStepIndex] = useState(0);
   const lastRafRef = useRef<number | null>(null);
+  const onTransformsChangeRef = useRef(onTransformsChange);
+  onTransformsChangeRef.current = onTransformsChange;
+  const onStatusChangeRef = useRef(onStatusChange);
+  onStatusChangeRef.current = onStatusChange;
+  const lastStatusKeyRef = useRef<string>('');
 
   const params = useMemo<SeesawBendingParams>(() => {
     const parseOr = (raw: string, fallback: number) => {
@@ -108,35 +113,38 @@ export function SeesawBendingSection({
   useEffect(() => {
     setPlaying(false);
     setStrokeU(0);
-    onTransformsChange?.(null);
-  }, [docGeneration, onTransformsChange]);
+    onTransformsChangeRef.current?.(null);
+  }, [docGeneration]);
 
   // Cleanly restore viewport transforms when unmounting Forming mode.
   useEffect(() => () => {
-    onTransformsChange?.(null);
-  }, [onTransformsChange]);
+    onTransformsChangeRef.current?.(null);
+  }, []);
 
   // Push live 3D seesaw die transforms into the viewport on stroke change.
   useEffect(() => {
     if (bodies.length === 0) {
-      onTransformsChange?.(null);
+      onTransformsChangeRef.current?.(null);
       return;
     }
-    onTransformsChange?.(buildSeesawViewportTransforms(cycle, strokeU, bodies));
-  }, [cycle, strokeU, bodies, onTransformsChange]);
+    onTransformsChangeRef.current?.(buildSeesawViewportTransforms(cycle, strokeU, bodies));
+  }, [cycle, strokeU, bodies]);
 
-  // Report status badge to SimulateWorkspacePanel header.
+  // Report status badge to SimulateWorkspacePanel header only when value changes.
   useEffect(() => {
-    if (!onStatusChange) return;
+    const cb = onStatusChangeRef.current;
+    if (!cb) return;
     const hasWarn = !cycle.springback.passesMinBendRadius || cycle.springback.purelyElasticWarning;
-    if (hasWarn) {
-      onStatusChange({ badge: t('simulate.forming.statusWarn'), good: false, warn: true });
-    } else if (playing) {
-      onStatusChange({ badge: t('simulate.forming.statusPlaying'), good: true, warn: false });
-    } else {
-      onStatusChange({ badge: t('simulate.forming.statusReady'), good: true, warn: false });
-    }
-  }, [cycle.springback.passesMinBendRadius, cycle.springback.purelyElasticWarning, playing, onStatusChange, t]);
+    const next = hasWarn
+      ? { badge: t('simulate.forming.statusWarn'), good: false, warn: true }
+      : playing
+        ? { badge: t('simulate.forming.statusPlaying'), good: true, warn: false }
+        : { badge: t('simulate.forming.statusReady'), good: true, warn: false };
+    const key = `${next.badge}|${next.good ? 1 : 0}|${next.warn ? 1 : 0}`;
+    if (lastStatusKeyRef.current === key) return;
+    lastStatusKeyRef.current = key;
+    cb(next);
+  }, [cycle.springback.passesMinBendRadius, cycle.springback.purelyElasticWarning, playing, t]);
 
   // Playback RAF loop honoring canonical ×0.1 – ×2 time scale (#1081).
   useEffect(() => {
@@ -214,25 +222,26 @@ export function SeesawBendingSection({
     <div data-simulate-forming-panel="true" className="mt-1.5 flex flex-col gap-2">
       {/* Phase 1 Provenance Banner */}
       <PanelCard className="flex flex-col gap-1.5" data-forming-provenance="true">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <StatusPill tone="neutral" dot data-forming-provenance-badge="true">
             {t('simulate.forming.provenanceBadge')}
           </StatusPill>
-          {onLoadAssemblyDoc && (
-            <Button
-              type="button"
-              size="xs"
-              variant="default"
-              data-forming-load-assembly="true"
-              onClick={handleLoadAssembly}
-            >
-              {t('simulate.forming.loadAssemblyBtn')}
-            </Button>
-          )}
         </div>
         <div className="text-[11px] leading-snug text-muted-foreground">
           {t('simulate.forming.provenanceNote')}
         </div>
+        {onLoadAssemblyDoc && (
+          <Button
+            type="button"
+            size="sm"
+            variant="default"
+            className="w-full"
+            data-forming-load-assembly="true"
+            onClick={handleLoadAssembly}
+          >
+            {t('simulate.forming.loadAssemblyBtn')}
+          </Button>
+        )}
       </PanelCard>
 
       {/* Parameter Setup Card */}
@@ -264,9 +273,9 @@ export function SeesawBendingSection({
           </Select>
         </label>
 
-        <div className="grid grid-cols-3 gap-1.5">
-          <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-            <span>{t('simulate.forming.thicknessLabel')}</span>
+        <div className="grid grid-cols-2 items-end gap-1.5">
+          <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground">
+            <span className="truncate">{t('simulate.forming.thicknessLabel')}</span>
             <Input
               type="number"
               step="0.1"
@@ -274,13 +283,13 @@ export function SeesawBendingSection({
               max="12"
               aria-label={t('simulate.forming.thicknessAria')}
               data-forming-thickness="true"
-              className={`${FIELD} ${NUM} h-7 text-[12px]`}
+              className={`${FIELD} ${NUM} h-7 w-full min-w-0 text-[12px]`}
               value={thicknessText}
               onChange={e => setThicknessText(e.target.value)}
             />
           </label>
-          <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-            <span>{t('simulate.forming.pinRadiusLabel')}</span>
+          <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground">
+            <span className="truncate">{t('simulate.forming.pinRadiusLabel')}</span>
             <Input
               type="number"
               step="0.5"
@@ -288,13 +297,13 @@ export function SeesawBendingSection({
               max="60"
               aria-label={t('simulate.forming.pinRadiusAria')}
               data-forming-pin-radius="true"
-              className={`${FIELD} ${NUM} h-7 text-[12px]`}
+              className={`${FIELD} ${NUM} h-7 w-full min-w-0 text-[12px]`}
               value={pinRadiusText}
               onChange={e => setPinRadiusText(e.target.value)}
             />
           </label>
-          <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-            <span>{t('simulate.forming.stripWidthLabel')}</span>
+          <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground">
+            <span className="truncate">{t('simulate.forming.stripWidthLabel')}</span>
             <Input
               type="number"
               step="1"
@@ -302,16 +311,13 @@ export function SeesawBendingSection({
               max="300"
               aria-label={t('simulate.forming.stripWidthAria')}
               data-forming-strip-width="true"
-              className={`${FIELD} ${NUM} h-7 text-[12px]`}
+              className={`${FIELD} ${NUM} h-7 w-full min-w-0 text-[12px]`}
               value={stripWidthText}
               onChange={e => setStripWidthText(e.target.value)}
             />
           </label>
-        </div>
-
-        <div className="grid grid-cols-2 gap-1.5">
-          <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-            <span>{t('simulate.forming.springKLabel')}</span>
+          <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground">
+            <span className="truncate">{t('simulate.forming.springKLabel')}</span>
             <Input
               type="number"
               step="1"
@@ -319,26 +325,27 @@ export function SeesawBendingSection({
               max="500"
               aria-label={t('simulate.forming.springKAria')}
               data-forming-spring-k="true"
-              className={`${FIELD} ${NUM} h-7 text-[12px]`}
+              className={`${FIELD} ${NUM} h-7 w-full min-w-0 text-[12px]`}
               value={springKText}
               onChange={e => setSpringKText(e.target.value)}
             />
           </label>
-          <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-            <span>{t('simulate.forming.targetCurlLabel')}</span>
-            <Input
-              type="number"
-              step="5"
-              min="30"
-              max="360"
-              aria-label={t('simulate.forming.targetCurlAria')}
-              data-forming-target-curl="true"
-              className={`${FIELD} ${NUM} h-7 text-[12px]`}
-              value={targetCurlText}
-              onChange={e => setTargetCurlText(e.target.value)}
-            />
-          </label>
         </div>
+
+        <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground">
+          <span className="truncate">{t('simulate.forming.targetCurlLabel')}</span>
+          <Input
+            type="number"
+            step="5"
+            min="30"
+            max="360"
+            aria-label={t('simulate.forming.targetCurlAria')}
+            data-forming-target-curl="true"
+            className={`${FIELD} ${NUM} h-7 w-full min-w-0 text-[12px]`}
+            value={targetCurlText}
+            onChange={e => setTargetCurlText(e.target.value)}
+          />
+        </label>
       </PanelCard>
 
       {/* Min Bend Radius / Purely Elastic Warnings */}
@@ -514,10 +521,10 @@ export function SeesawBendingSection({
             data-forming-unload-zone="true"
           />
           <text
-            x={PAD_L + PLOT_W - 2}
+            x={PAD_L + PLOT_W - 6}
             y={PAD_T + 9}
             textAnchor="end"
-            fontSize={8}
+            fontSize={7.5}
             fill="#34d399"
           >
             {t('simulate.forming.chartUnloadZone')}
@@ -569,18 +576,18 @@ export function SeesawBendingSection({
             {Math.round(cycle.params.targetCurlAngleDeg)}°
           </text>
         </svg>
-        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: '#7db4ff' }} />
+        <div className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: '#7db4ff' }} />
               {t('simulate.forming.chartCurlLegend')}
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: '#f59e0b' }} />
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: '#f59e0b' }} />
               {t('simulate.forming.chartForceLegend')}
             </span>
           </div>
-          <span className="truncate">{t('simulate.forming.springProxyNote')}</span>
+          <span className="text-[10.5px] leading-snug text-muted-foreground/85">{t('simulate.forming.springProxyNote')}</span>
         </div>
       </PanelCard>
 
