@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,6 +18,7 @@ import {
 import { StudioGcodeGateBar } from './StudioGcodeGateBar';
 
 export function CamDrillCycleSection() {
+  const t = useStudioT();
   const [presetId, setPresetId] = useState<DrillPatternPresetId>(
     CAM_DRILL_DEFAULTS.presetId,
   );
@@ -66,7 +68,7 @@ export function CamDrillCycleSection() {
   return (
     <div className="flex flex-col gap-2.5" data-cam-drill-cycle-section="true">
       <InspectorSection
-        title="CNC Peck / Deep-Hole Drilling"
+        title={t('camDrill.title')}
         meta={
           res.valid && (
             <Badge variant="secondary" className="font-mono text-[10px]">
@@ -77,9 +79,9 @@ export function CamDrillCycleSection() {
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Hole Pattern Preset</span>
+            <span>{t('camDrill.field.preset')}</span>
             <NativeSelect
-              aria-label="Drill Pattern Preset"
+              aria-label={t('camDrill.aria.preset')}
               value={presetId}
               onChange={(e) =>
                 selectPreset(e.target.value as DrillPatternPresetId)
@@ -96,7 +98,7 @@ export function CamDrillCycleSection() {
 
           <div className="grid grid-cols-3 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Drill Ø</span>
+              <span>{t('camDrill.field.drillDia')}</span>
               <Input
                 type="number"
                 min="1.5"
@@ -112,7 +114,7 @@ export function CamDrillCycleSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Depth Z</span>
+              <span>{t('camDrill.field.depthZ')}</span>
               <Input
                 type="number"
                 min="2"
@@ -128,7 +130,7 @@ export function CamDrillCycleSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Peck Q</span>
+              <span>{t('camDrill.field.peckQ')}</span>
               <Input
                 type="number"
                 min="0"
@@ -152,28 +154,26 @@ export function CamDrillCycleSection() {
             onClick={() => setOptimizeOrder((v) => !v)}
             className="w-full"
           >
-            {optimizeOrder
-              ? 'Nearest-Neighbor Path OPT: ON'
-              : 'Nearest-Neighbor Path OPT: OFF'}
+            {optimizeOrder ? t('camDrill.optOn') : t('camDrill.optOff')}
           </Button>
 
           {res.valid && res.toolpath ? (
             <>
               <MetricGrid>
                 <MetricCard
-                  label="Holes / Pecks"
+                  label={t('camDrill.metric.holesPecks')}
                   value={`${res.holeCount} × ${res.pecksPerHole}`}
                 />
                 <MetricCard
-                  label="Rapid Saved"
+                  label={t('camDrill.metric.rapidSaved')}
                   value={`−${res.rapidSavedPct.toFixed(1)}%`}
                 />
                 <MetricCard
-                  label="Cycle Time"
+                  label={t('camDrill.metric.cycleTime')}
                   value={`${res.toolpath.stats.estimatedTimeSec.toFixed(0)} s`}
                 />
                 <MetricCard
-                  label="Rapid Travel"
+                  label={t('camDrill.metric.rapidTravel')}
                   value={`${res.toolpath.stats.rapidLengthMM.toFixed(0)} mm`}
                 />
               </MetricGrid>
@@ -181,7 +181,7 @@ export function CamDrillCycleSection() {
               {svgUri && (
                 <img
                   src={svgUri}
-                  alt="CNC peck drilling hole sequence and rapid path diagram"
+                  alt={t('camDrill.imgAlt')}
                   className="w-full rounded border border-border/60 bg-[#0f172a]"
                 />
               )}
@@ -193,7 +193,9 @@ export function CamDrillCycleSection() {
                 onClick={() => setShowGCode((v) => !v)}
                 className="w-full"
               >
-                {showGCode ? 'Hide G-Code' : `G-Code (${res.gcodeLines} L)`}
+                {showGCode
+                  ? t('camDrill.hideGcode')
+                  : t('camDrill.showGcode', { lines: res.gcodeLines })}
               </Button>
 
               <StudioGcodeGateBar
@@ -213,7 +215,7 @@ export function CamDrillCycleSection() {
             </>
           ) : (
             <p className="m-0 text-[11px] text-destructive">
-              {res.error ?? 'Drill toolpath failed.'}
+              {res.error ?? t('camDrill.failedFallback')}
             </p>
           )}
         </div>

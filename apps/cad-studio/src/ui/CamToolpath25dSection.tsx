@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,6 +27,7 @@ export interface CamToolpath25dSectionProps {
 }
 
 export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
+  const t = useStudioT();
   const [camMode, setCamMode] = useState<'cam-25d' | 'lace-3d' | 'drill'>('cam-25d');
   const [presetId, setPresetId] = useState<CamOpPresetId>(
     CAM_TOOLPATH_DEFAULTS.presetId,
@@ -97,7 +99,7 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
           onClick={() => setCamMode('cam-25d')}
           data-cad-tab="cam-mode-25d"
         >
-          2.5D Mill
+          {t('cam25d.tab.mill')}
         </Button>
         <Button
           type="button"
@@ -106,7 +108,7 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
           onClick={() => setCamMode('lace-3d')}
           data-cad-tab="cam-mode-3d-zmap"
         >
-          3D Lace
+          {t('cam25d.tab.lace')}
         </Button>
         <Button
           type="button"
@@ -115,7 +117,7 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
           onClick={() => setCamMode('drill')}
           data-cad-tab="cam-mode-drill"
         >
-          Peck Drill
+          {t('cam25d.tab.drill')}
         </Button>
       </div>
       {camMode === 'lace-3d' ? (
@@ -124,20 +126,20 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
         <CamDrillCycleSection />
       ) : (
       <InspectorSection
-        title="2.5D CNC Milling &amp; ISO G-Code"
+        title={t('cam25d.title')}
         meta={
           stats && (
             <Badge variant="secondary" className="font-mono text-[10px]">
-              {stats.estimatedTimeSec.toFixed(0)} s · {res.gcodeLines} L
+              {t('cam25d.metaBadge', { sec: stats.estimatedTimeSec.toFixed(0), lines: res.gcodeLines })}
             </Badge>
           )
         }
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Machining Operation</span>
+            <span>{t('cam25d.field.operation')}</span>
             <NativeSelect
-              aria-label="2.5D CAM Machining Operation"
+              aria-label={t('cam25d.aria.operation')}
               value={presetId}
               onChange={(e) => selectPreset(e.target.value as CamOpPresetId)}
               className="h-7 text-[11px]"
@@ -153,7 +155,7 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
 
           <div className="grid grid-cols-3 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Tool Ø</span>
+              <span>{t('cam25d.field.toolDia')}</span>
               <Input
                 type="number"
                 min="2"
@@ -181,7 +183,7 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Feed</span>
+              <span>{t('cam25d.field.feed')}</span>
               <Input
                 type="number"
                 min="200"
@@ -200,7 +202,7 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
 
           <div className="grid grid-cols-3 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Step Z</span>
+              <span>{t('cam25d.field.stepZ')}</span>
               <Input
                 type="number"
                 min="0.5"
@@ -214,7 +216,7 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Stepover %</span>
+              <span>{t('cam25d.field.stepover')}</span>
               <Input
                 type="number"
                 min="20"
@@ -228,9 +230,9 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Post</span>
+              <span>{t('cam25d.field.post')}</span>
               <NativeSelect
-                aria-label="G-Code Post Dialect"
+                aria-label={t('cam25d.aria.postDialect')}
                 value={dialect}
                 onChange={(e) =>
                   setDialect(e.target.value as 'grbl' | 'fanuc')
@@ -248,16 +250,16 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
 
           <div className="rounded-md border border-[var(--line-soft)] bg-[var(--panel-2)] p-2">
             <div className="mb-1 flex items-center justify-between text-[10px] text-[var(--muted)]">
-              <span>XY Toolpath Preview</span>
+              <span>{t('cam25d.preview.title')}</span>
               <span className="font-mono text-foreground">
-                {stats ? `${stats.cuttingLengthMM.toFixed(0)} mm cut` : '—'}
+                {stats ? t('cam25d.preview.cutLength', { mm: stats.cuttingLengthMM.toFixed(0) }) : '—'}
               </span>
             </div>
             <svg
               viewBox="0 0 220 92"
               className="h-[92px] w-full rounded bg-[#0f172a]"
               role="img"
-              aria-label="2.5D CNC pocket and profile XY toolpath preview"
+              aria-label={t('cam25d.preview.svgAria')}
             >
               <polygon
                 points={contourPoly}
@@ -282,15 +284,15 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
 
           <MetricGrid>
             <MetricCard
-              label="Chip Load"
+              label={t('cam25d.metric.chipLoad')}
               value={`${res.chipLoadMM.toFixed(3)} mm/t`}
             />
             <MetricCard
-              label="Surface Spd"
+              label={t('cam25d.metric.surfaceSpd')}
               value={`${res.surfaceSpeedMPerMin.toFixed(0)} m/min`}
             />
             <MetricCard
-              label="Cut / Rapid"
+              label={t('cam25d.metric.cutRapid')}
               value={
                 stats
                   ? `${stats.cuttingLengthMM.toFixed(0)} / ${stats.rapidLengthMM.toFixed(0)} mm`
@@ -298,7 +300,7 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
               }
             />
             <MetricCard
-              label="Cycle Time"
+              label={t('cam25d.metric.cycleTime')}
               value={stats ? `${stats.estimatedTimeSec.toFixed(1)} s` : '—'}
             />
           </MetricGrid>

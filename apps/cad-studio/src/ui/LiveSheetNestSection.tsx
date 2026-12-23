@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { CornerReliefStyle } from '@barocss/cad-sheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -31,6 +32,7 @@ function downloadDxfText(filename: string, text: string): void {
 }
 
 export function LiveSheetNestSection() {
+  const t = useStudioT();
   const [stockId, setStockId] = useState<SheetStockPresetId>(
     LIVE_SHEET_NEST_DEFAULTS.stockId,
   );
@@ -74,18 +76,18 @@ export function LiveSheetNestSection() {
   return (
     <div className="flex flex-col gap-2.5" data-live-sheet-nest-section="true">
       <InspectorSection
-        title="2D Laser Sheet Nesting &amp; DXF"
+        title={t('sheetNest.title')}
         meta={
           <Badge variant="secondary" className="font-mono text-[10px]">
-            {res.utilizationPct.toFixed(1)}% UTIL
+            {t('sheetNest.badge.util', { pct: res.utilizationPct.toFixed(1) })}
           </Badge>
         }
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Stock Sheet Blank</span>
+            <span>{t('sheetNest.field.stock')}</span>
             <NativeSelect
-              aria-label="Stock Sheet Blank Size"
+              aria-label={t('sheetNest.aria.stock')}
               value={stockId}
               onChange={(e) => setStockId(e.target.value as SheetStockPresetId)}
               className="h-7 text-[11px]"
@@ -101,7 +103,7 @@ export function LiveSheetNestSection() {
 
           <div className="grid grid-cols-3 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Kit Qty (×)</span>
+              <span>{t('sheetNest.field.kitQty')}</span>
               <Input
                 type="number"
                 min="1"
@@ -118,7 +120,7 @@ export function LiveSheetNestSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Gap (mm)</span>
+              <span>{t('sheetNest.field.gap')}</span>
               <Input
                 type="number"
                 min="1"
@@ -134,7 +136,7 @@ export function LiveSheetNestSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Kerf (mm)</span>
+              <span>{t('sheetNest.field.kerf')}</span>
               <Input
                 type="number"
                 min="0.05"
@@ -153,9 +155,9 @@ export function LiveSheetNestSection() {
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Corner Relief</span>
+              <span>{t('sheetNest.field.cornerRelief')}</span>
               <NativeSelect
-                aria-label="Corner Relief Style"
+                aria-label={t('sheetNest.aria.cornerRelief')}
                 value={reliefStyle}
                 onChange={(e) =>
                   setReliefStyle(e.target.value as CornerReliefStyle)
@@ -177,7 +179,7 @@ export function LiveSheetNestSection() {
                 onClick={() => setGrainLocked((v) => !v)}
                 className="h-6 w-full"
               >
-                Grain {grainLocked ? 'LOCK' : 'FREE'}
+                {grainLocked ? t('sheetNest.grainLock') : t('sheetNest.grainFree')}
               </Button>
             </div>
           </div>
@@ -186,7 +188,7 @@ export function LiveSheetNestSection() {
             <div className="overflow-hidden rounded-md border border-[var(--line-soft)] bg-[#0f172a]">
               <img
                 src={svgUri}
-                alt={`Nested laser sheet ${res.utilizationPct.toFixed(1)}% utilization`}
+                alt={t('sheetNest.imgAlt', { pct: res.utilizationPct.toFixed(1) })}
                 className="block h-auto w-full"
               />
             </div>
@@ -194,19 +196,19 @@ export function LiveSheetNestSection() {
 
           <MetricGrid>
             <MetricCard
-              label="Placed / Sheets"
-              value={`${res.placedCount} pts · ${res.sheetCount} sh`}
+              label={t('sheetNest.metric.placedSheets')}
+              value={t('sheetNest.value.placedSheets', { placed: res.placedCount, sheets: res.sheetCount })}
             />
             <MetricCard
-              label="Cut / Pierces"
-              value={`${res.totalCutLengthM.toFixed(1)} m · ${res.totalPierces}p`}
+              label={t('sheetNest.metric.cutPierces')}
+              value={t('sheetNest.value.cutPierces', { meters: res.totalCutLengthM.toFixed(1), pierces: res.totalPierces })}
             />
             <MetricCard
-              label="Min Relief"
+              label={t('sheetNest.metric.minRelief')}
               value={`${res.reliefMinSizeMM.toFixed(1)} mm`}
             />
             <MetricCard
-              label="Scrap Share"
+              label={t('sheetNest.metric.scrapShare')}
               value={`${res.scrapPct.toFixed(1)}%`}
             />
           </MetricGrid>
@@ -222,7 +224,7 @@ export function LiveSheetNestSection() {
             className="w-full"
             data-cad-action="download-nested-dxf"
           >
-            Export Nested Laser DXF (.dxf)
+            {t('sheetNest.exportDxf')}
           </Button>
 
           {res.error && (

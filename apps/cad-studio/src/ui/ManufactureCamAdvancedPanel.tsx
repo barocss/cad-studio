@@ -382,7 +382,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Flutes z</span>
+                <span>{t('cam.adv.field.flutes')}</span>
                 <Input
                   type="number"
                   min="1"
@@ -396,7 +396,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Stickout</span>
+                <span>{t('cam.adv.field.stickout')}</span>
                 <Input
                   type="number"
                   min="10"
@@ -456,31 +456,31 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
             >
               <MetricGrid>
                 <MetricCard
-                  label="MRR"
+                  label={t('cam.adv.metric.mrr')}
                   value={`${physics.materialRemovalRateCm3PerMin.toFixed(1)} cm³/min`}
                 />
                 <MetricCard
-                  label="Spindle Power"
+                  label={t('cam.adv.metric.spindlePower')}
                   value={`${physics.motorSpindlePowerKW.toFixed(2)} kW`}
                 />
                 <MetricCard
-                  label="Peak Lateral Force"
+                  label={t('cam.adv.metric.peakLateralForce')}
                   value={`${physics.peakResultantLateralForceN.toFixed(0)} N`}
                 />
                 <MetricCard
-                  label="Tool Deflection"
+                  label={t('cam.adv.metric.toolDeflection')}
                   value={`${physics.toolDeflectionMicrons.toFixed(1)} μm`}
                 />
                 <MetricCard
-                  label="Taylor Tool Life"
+                  label={t('cam.adv.metric.taylorToolLife')}
                   value={`${physics.taylorToolLifeMin.toFixed(0)} min`}
                 />
                 <MetricCard
-                  label="Surface Ra"
+                  label={t('cam.adv.metric.surfaceRa')}
                   value={`${physics.theoreticalRoughnessRaMicrons.toFixed(2)} μm`}
                 />
                 <MetricCard
-                  label="Feed / Speed"
+                  label={t('cam.adv.metric.feedSpeed')}
                   value={`${Math.round(physics.feedRateMMPerMin)} mm/min · Vc ${physics.cuttingSpeedMPerMin.toFixed(0)} m/min`}
                   wide
                 />
@@ -517,7 +517,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
 
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Dia D (mm)</span>
+                <span>{t('cam.adv.field.diaD')}</span>
                 <Input
                   type="number"
                   min="6"
@@ -528,7 +528,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Len L (mm)</span>
+                <span>{t('cam.adv.field.lenL')}</span>
                 <Input
                   type="number"
                   min="5"
@@ -553,7 +553,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
 
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Feed f</span>
+                <span>{t('cam.adv.field.feedF')}</span>
                 <Input
                   type="number"
                   min="0.04"
@@ -564,7 +564,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Depth ap</span>
+                <span>{t('cam.adv.field.depthAp')}</span>
                 <Input
                   type="number"
                   min="0.2"
@@ -575,7 +575,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Nose r (mm)</span>
+                <span>{t('cam.adv.field.noseR')}</span>
                 <Input
                   type="number"
                   min="0.2"
@@ -601,26 +601,29 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                 )}
                 <MetricGrid>
                   <MetricCard
-                    label="Tangential Fc"
+                    label={t('cam.adv.metric.tangentialFc')}
                     value={`${Math.round(turningResult.tangentialForceFcN)} N`}
                   />
                   <MetricCard
-                    label="Motor Power"
+                    label={t('cam.adv.metric.motorPower')}
                     value={`${turningResult.requiredMotorPowerKW.toFixed(2)} kW`}
                   />
                   <MetricCard
-                    label="Tool Life / Parts"
-                    value={`${turningResult.taylorToolLifeMin.toFixed(1)} min · ${Math.floor(turningResult.partsPerCuttingEdge)} pcs`}
+                    label={t('cam.adv.metric.toolLifeParts')}
+                    value={t('cam.adv.value.toolLifeParts', {
+                      min: turningResult.taylorToolLifeMin.toFixed(1),
+                      pcs: Math.floor(turningResult.partsPerCuttingEdge),
+                    })}
                     wide
                   />
                   <MetricCard
-                    label="Spindle / MRR"
+                    label={t('cam.adv.metric.spindleMrr')}
                     value={`${Math.round(turningResult.spindleRPM)} rpm · ${turningResult.mrrCm3PerMin.toFixed(1)} cm³/m`}
                     wide
                   />
                   {turningResult.costPerPart != null && (
                     <MetricCard
-                      label="Est. Cost / Part"
+                      label={t('cam.adv.metric.estCostPart')}
                       value={`$${turningResult.costPerPart.toFixed(2)}`}
                       wide
                     />
@@ -638,7 +641,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   variant={laserResult.depthOfFocusCoversPlate ? 'secondary' : 'warn'}
                   className="font-mono text-[10px]"
                 >
-                  {laserResult.depthOfFocusCoversPlate ? 'DOF OK' : 'THICK PLATE'}
+                  {laserResult.depthOfFocusCoversPlate ? t('cam.adv.badge.dofOk') : t('cam.adv.badge.thickPlate')}
                 </Badge>
               )
             }
@@ -675,7 +678,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Laser Power (W)</span>
+                <span>{t('cam.adv.field.laserPower')}</span>
                 <Input
                   type="number"
                   min="100"
@@ -686,7 +689,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Thickness t (mm)</span>
+                <span>{t('cam.adv.field.thicknessT')}</span>
                 <Input
                   type="number"
                   min="0.5"
@@ -700,7 +703,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Focal Len f (mm)</span>
+                <span>{t('cam.adv.field.focalLen')}</span>
                 <Input
                   type="number"
                   min="50"
@@ -711,7 +714,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Beam Ø Dc (mm)</span>
+                <span>{t('cam.adv.field.beamDia')}</span>
                 <Input
                   type="number"
                   min="6"
@@ -726,20 +729,20 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
             {laserResult && (
               <MetricGrid>
                 <MetricCard
-                  label="Est. Cut Speed"
+                  label={t('cam.adv.metric.estCutSpeed')}
                   value={`${laserResult.estimatedCutSpeedMPerMin.toFixed(1)} m/min`}
                 />
                 <MetricCard
-                  label="Focus Spot d0"
+                  label={t('cam.adv.metric.focusSpot')}
                   value={`${laserResult.focusedSpotDiameterUm.toFixed(1)} μm`}
                 />
                 <MetricCard
-                  label="Depth of Focus / Kerf"
+                  label={t('cam.adv.metric.dofKerf')}
                   value={`${laserResult.depthOfFocusMM.toFixed(2)} mm · ${laserResult.effectiveKerfWidthMM.toFixed(3)} mm`}
                   wide
                 />
                 <MetricCard
-                  label="Peak Irradiance"
+                  label={t('cam.adv.metric.peakIrradiance')}
                   value={`${(laserResult.peakIrradianceWPerCm2 / 1e6).toFixed(1)} MW/cm²`}
                   wide
                 />
@@ -751,21 +754,27 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
         <InspectorSection title={t('cam.adv.workholdingTitle')}>
           <MetricGrid>
             <MetricCard
-              label="3-2-1 Fixture"
-              value={report.formClosure.deterministic6Dof ? '6-DOF LOCKED' : 'UNDER-CONSTR.'}
+              label={t('cam.adv.metric.fixture321')}
+              value={report.formClosure.deterministic6Dof ? t('cam.adv.badge.sixDofLocked') : t('cam.adv.badge.underConstrained')}
             />
             <MetricCard
-              label="Clamp Deflection"
+              label={t('cam.adv.metric.clampDeflection')}
               value={`${report.workholding.maxClampingDeflectionMM.toFixed(4)} mm`}
             />
             <MetricCard
-              label="5-Axis Swarf"
-              value={`${report.fiveAxis.waypoints.length} pts · ${report.fiveAxis.collisionFree ? 'CLEAR' : 'CHECK'}`}
+              label={t('cam.adv.metric.fiveAxisSwarf')}
+              value={t('cam.adv.value.swarfStatus', {
+                count: report.fiveAxis.waypoints.length,
+                status: report.fiveAxis.collisionFree ? t('cam.adv.status.clear') : t('cam.adv.status.check'),
+              })}
               wide
             />
             <MetricCard
-              label="CMM DMIS / FAI"
-              value={`${report.cmmFeatureCount} feats · ${report.cmm.allPassed ? 'AS9102 PASS' : 'CHECK'}`}
+              label={t('cam.adv.metric.cmmDmis')}
+              value={t('cam.adv.value.cmmStatus', {
+                count: report.cmmFeatureCount,
+                status: report.cmm.allPassed ? t('cam.adv.status.as9102Pass') : t('cam.adv.status.check'),
+              })}
               wide
             />
           </MetricGrid>
@@ -814,7 +823,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   variant={edmResult.wireBreakRisk ? 'destructive' : 'secondary'}
                   className="font-mono text-[10px]"
                 >
-                  {edmResult.wireBreakRisk ? 'Wire Break Risk' : `Ra ${edmResult.estimatedRaUm.toFixed(2)} μm`}
+                  {edmResult.wireBreakRisk ? t('cam.adv.badge.wireBreakRisk') : `Ra ${edmResult.estimatedRaUm.toFixed(2)} μm`}
                 </Badge>
               ) : null
             }
@@ -823,7 +832,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('cam.adv.edmPreset')}
                 <NativeSelect
-                  aria-label="Wire EDM Preset"
+                  aria-label={t('cam.adv.aria.edmPreset')}
                   value={edmPresetId}
                   onChange={(e) => applyEdmPreset(e.target.value)}
                   className="h-6 w-full text-[11px]"
@@ -838,7 +847,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('cam.adv.workpieceMaterial')}
                 <NativeSelect
-                  aria-label="Wire EDM Material"
+                  aria-label={t('cam.adv.aria.edmMaterial')}
                   value={edmMaterial}
                   onChange={(e) => setEdmMaterial(e.target.value as EdmWorkpieceMaterial)}
                   className="h-6 w-full text-[11px]"
@@ -852,7 +861,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Height (mm)
+                  {t('cam.adv.field.heightMm')}
                   <Input
                     type="number"
                     min="2"
@@ -863,7 +872,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Wire Ø (mm)
+                  {t('cam.adv.field.wireDia')}
                   <Input
                     type="number"
                     min="0.05"
@@ -874,7 +883,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Taper (°)
+                  {t('cam.adv.field.taperDeg')}
                   <Input
                     type="number"
                     min="0"
@@ -908,7 +917,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Length (mm)
+                  {t('cam.adv.field.lengthMm')}
                   <Input
                     type="number"
                     min="10"
@@ -924,24 +933,24 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
             {edmResult && (
               <MetricGrid>
                 <MetricCard
-                  label="Kerf / Offset"
+                  label={t('cam.adv.metric.kerfOffset')}
                   value={`${edmResult.kerfWidthMM.toFixed(3)} / ${edmResult.toolpathOffsetMM.toFixed(3)} mm`}
                   wide
                 />
                 <MetricCard
-                  label="Areal Rate"
+                  label={t('cam.adv.metric.arealRate')}
                   value={`${edmResult.arealCuttingRateMM2PerMin.toFixed(0)} mm²/m`}
                 />
                 <MetricCard
-                  label="Cut Time"
+                  label={t('cam.adv.metric.cutTime')}
                   value={`${edmResult.estimatedCutTimeMin.toFixed(1)} min`}
                 />
                 <MetricCard
-                  label="UV Span"
+                  label={t('cam.adv.metric.uvSpan')}
                   value={`${edmResult.totalUvSpanMM.toFixed(2)} mm`}
                 />
                 <MetricCard
-                  label="Wire SF"
+                  label={t('cam.adv.metric.wireSf')}
                   value={`${edmResult.wireSafetyFactor.toFixed(2)}×`}
                 />
               </MetricGrid>
@@ -980,7 +989,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                 {t('cam.adv.testMaterial')}
                 <NativeSelect
-                  aria-label="Ultrasonic NDT Material"
+                  aria-label={t('cam.adv.aria.ndtMaterial')}
                   value={ndtMaterial}
                   onChange={(e) => setNdtMaterial(e.target.value as NdtAcousticMaterial)}
                   className="h-6 w-full text-[11px]"
@@ -994,7 +1003,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Freq (MHz)
+                  {t('cam.adv.field.freqMhz')}
                   <Input
                     type="number"
                     min="0.5"
@@ -1005,7 +1014,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Wedge (°)
+                  {t('cam.adv.field.wedgeDeg')}
                   <Input
                     type="number"
                     min="0"
@@ -1017,7 +1026,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Plate t (mm)
+                  {t('cam.adv.field.plateT')}
                   <Input
                     type="number"
                     min="2"
@@ -1033,32 +1042,35 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
             {ndtResult && (
               <MetricGrid>
                 <MetricCard
-                  label="Refracted Beam"
+                  label={t('cam.adv.metric.refractedBeam')}
                   value={
                     ndtResult.activeWaveMode === 'shear' && ndtResult.refractedShearAngleDeg !== null
-                      ? `${ndtResult.refractedShearAngleDeg.toFixed(1)}° Shear`
+                      ? t('cam.adv.ndt.shearAngle', { angle: ndtResult.refractedShearAngleDeg.toFixed(1) })
                       : ndtResult.refractedLongitudinalAngleDeg !== null
-                        ? `${ndtResult.refractedLongitudinalAngleDeg.toFixed(1)}° Long.`
-                        : 'Surface Wave'
+                        ? t('cam.adv.ndt.longAngle', { angle: ndtResult.refractedLongitudinalAngleDeg.toFixed(1) })
+                        : t('cam.adv.ndt.surfaceWave')
                   }
                 />
                 <MetricCard
-                  label="Near-Field N"
+                  label={t('cam.adv.metric.nearField')}
                   value={`${ndtResult.nearFieldLengthMM.toFixed(1)} mm`}
                 />
                 <MetricCard
-                  label="Half / Full Skip"
+                  label={t('cam.adv.metric.halfFullSkip')}
                   value={
                     ndtResult.halfSkipSurfaceMM !== null && ndtResult.fullSkipSurfaceMM !== null
                       ? `${ndtResult.halfSkipSurfaceMM.toFixed(1)} / ${ndtResult.fullSkipSurfaceMM.toFixed(1)} mm`
-                      : '0° Straight'
+                      : t('cam.adv.ndt.straightBeam')
                   }
                   wide
                 />
                 {ndtResult.flawLocation && (
                   <MetricCard
-                    label={`Flaw (Leg ${ndtResult.flawLocation.legNumber})`}
-                    value={`Depth ${ndtResult.flawLocation.depthFromTopMM.toFixed(1)} mm · Surf ${ndtResult.flawLocation.surfaceDistanceMM.toFixed(1)} mm`}
+                    label={t('cam.adv.ndt.flawLeg', { leg: ndtResult.flawLocation.legNumber })}
+                    value={t('cam.adv.ndt.flawDepthSurf', {
+                      depth: ndtResult.flawLocation.depthFromTopMM.toFixed(1),
+                      surf: ndtResult.flawLocation.surfaceDistanceMM.toFixed(1),
+                    })}
                     wide
                   />
                 )}

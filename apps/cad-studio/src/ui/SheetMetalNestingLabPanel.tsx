@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { SheetFormingMaterialId } from '@barocss/cad-cae/manufacturing';
 import {
   SHEET_ENCLOSURE_PRESETS,
@@ -39,6 +40,7 @@ type SheetLabTab = 'nesting' | 'springback' | 'deep-draw' | 'press-brake';
 type NestSubMode = 'enclosure' | 'live-nest' | 'corner-relief';
 
 export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPanelProps) {
+  const t = useStudioT();
   const [tab, setTab] = useState<SheetLabTab>('nesting');
   const [nestSubMode, setNestSubMode] = useState<NestSubMode>('enclosure');
   const [brakeSubMode, setBrakeSubMode] = useState<'press-brake' | 'bend-tree'>('press-brake');
@@ -115,28 +117,28 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
           onClick={() => setTab('nesting')}
           cadTabId="sheet-nesting"
         >
-          Nest
+          {t('sheetLab.tab.nest')}
         </DockTab>
         <DockTab
           active={tab === 'springback'}
           onClick={() => setTab('springback')}
           cadTabId="sheet-springback"
         >
-          Spring
+          {t('sheetLab.tab.spring')}
         </DockTab>
         <DockTab
           active={tab === 'deep-draw'}
           onClick={() => setTab('deep-draw')}
           cadTabId="sheet-deep-draw"
         >
-          Draw
+          {t('sheetLab.tab.draw')}
         </DockTab>
         <DockTab
           active={tab === 'press-brake'}
           onClick={() => setTab('press-brake')}
           cadTabId="sheet-press-brake"
         >
-          Brake
+          {t('sheetLab.tab.brake')}
         </DockTab>
       </DockTabs>
 
@@ -150,7 +152,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
               onClick={() => setNestSubMode('enclosure')}
               data-cad-tab="sheet-nest-enclosure"
             >
-              Enclosure
+              {t('sheetLab.sub.enclosure')}
             </Button>
             <Button
               type="button"
@@ -159,7 +161,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
               onClick={() => setNestSubMode('live-nest')}
               data-cad-tab="sheet-nest-live"
             >
-              2D Nest
+              {t('sheetLab.sub.liveNest')}
             </Button>
             <Button
               type="button"
@@ -168,7 +170,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
               onClick={() => setNestSubMode('corner-relief')}
               data-cad-tab="sheet-nest-relief"
             >
-              Relief
+              {t('sheetLab.sub.relief')}
             </Button>
           </div>
           {nestSubMode === 'live-nest' ? (
@@ -177,35 +179,51 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
             <SheetCornerReliefSection />
           ) : (
         <div className="flex flex-col gap-2">
-          <div className="block-title">SHEET METAL RELIEF &amp; 2D NESTING</div>
+          <div className="block-title">{t('sheetLab.enclosure.heading')}</div>
           <div className="kv">
-            <span>Alloy &amp; K-Factor</span>
+            <span>{t('sheetLab.enclosure.alloyKFactor')}</span>
             <span className="mono">
               {live.preset.material} · t={live.preset.thicknessMM} R={live.preset.bendRadiusMM} · K={live.kLookup.kFactor.toFixed(3)}
             </span>
           </div>
           <div className="kv">
-            <span>Flat Pattern</span>
+            <span>{t('sheetLab.enclosure.flatPattern')}</span>
             <span className="mono">
-              {live.flatWidthMM.toFixed(1)}×{live.flatHeightMM.toFixed(1)} mm · {live.bendCount} bends · err {live.maxBendDimErrorMM.toFixed(4)} mm
+              {t('sheetLab.enclosure.flatPatternValue', {
+                w: live.flatWidthMM.toFixed(1),
+                h: live.flatHeightMM.toFixed(1),
+                bends: live.bendCount,
+                err: live.maxBendDimErrorMM.toFixed(4),
+              })}
             </span>
           </div>
           <div className="kv">
-            <span>Vent &amp; Reliefs</span>
+            <span>{t('sheetLab.enclosure.ventReliefs')}</span>
             <span className="mono">
-              {live.perforationHoleCount} hex vents · {live.preset.reliefStyle} ({live.reliefCutLengthMM} mm)
+              {t('sheetLab.enclosure.ventReliefsValue', {
+                count: live.perforationHoleCount,
+                style: live.preset.reliefStyle,
+                len: live.reliefCutLengthMM,
+              })}
             </span>
           </div>
           <div className="kv">
-            <span>Press Brake</span>
+            <span>{t('sheetLab.enclosure.pressBrake')}</span>
             <span className="mono">
-              {live.recommendedSequence.recommendedOrder.join('→')} · clear +{live.recommendedSequence.minClearanceMM} mm
+              {t('sheetLab.enclosure.pressBrakeValue', {
+                order: live.recommendedSequence.recommendedOrder.join('→'),
+                clearance: live.recommendedSequence.minClearanceMM,
+              })}
             </span>
           </div>
           <div className="kv">
-            <span>Laser Sheet</span>
+            <span>{t('sheetLab.enclosure.laserSheet')}</span>
             <span className="mono">
-              2440×1220 · {live.nestUtilizationPct}% util · {live.nestResult.totalPlaced} parts · {(live.nestDxfBytes / 1024).toFixed(1)} KB DXF
+              {t('sheetLab.enclosure.laserSheetValue', {
+                util: live.nestUtilizationPct,
+                parts: live.nestResult.totalPlaced,
+                kb: (live.nestDxfBytes / 1024).toFixed(1),
+              })}
             </span>
           </div>
 
@@ -222,23 +240,23 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
               </Button>
             ))}
             <Button type="button" size="xs" variant="default" onClick={runSuite}>
-              Run Sheet &amp; Nesting Suite
+              {t('sheetLab.enclosure.runSuite')}
             </Button>
           </div>
 
           <div className="mt-1 rounded border border-[var(--line-soft)] bg-[#0f172a] p-1">
             <img
               src={svgDataUri}
-              alt={`2440x1220 mm laser nesting sheet ${live.nestUtilizationPct}% utilization`}
+              alt={t('sheetLab.enclosure.nestImgAlt', { util: live.nestUtilizationPct })}
               className="block h-auto w-full"
             />
           </div>
 
           {report && (
             <div className="kv mt-1" data-sheet-nesting-lab-report="true">
-              <span>Sheet Audit</span>
+              <span>{t('sheetLab.enclosure.sheetAudit')}</span>
               <span className="mono">
-                {report.qualified ? 'QUALIFIED' : 'FAILED'} · {report.summary}
+                {report.qualified ? t('sheetLab.enclosure.qualified') : t('sheetLab.enclosure.failed')} · {report.summary}
               </span>
             </div>
           )}
@@ -247,9 +265,9 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
         </div>
       ) : tab === 'springback' ? (
         <div className="flex flex-col gap-2.5" data-sheet-springback-panel="true">
-          <InspectorSection title="Gardiner Springback &amp; V-Die Press Brake">
+          <InspectorSection title={t('sheetLab.springback.title')}>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Sheet Forming Alloy</span>
+              <span>{t('sheetLab.springback.alloy')}</span>
               <NativeSelect
                 value={sbMaterial}
                 onChange={e => setSbMaterial(e.target.value as SheetFormingMaterialId)}
@@ -265,7 +283,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
 
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Thick t (mm)</span>
+                <span>{t('sheetLab.field.thickT')}</span>
                 <Input
                   type="number"
                   min="0.3"
@@ -276,7 +294,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Inside Ri (mm)</span>
+                <span>{t('sheetLab.springback.insideRi')}</span>
                 <Input
                   type="number"
                   min="0.2"
@@ -287,7 +305,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Target (°)</span>
+                <span>{t('sheetLab.springback.targetAngle')}</span>
                 <Input
                   type="number"
                   min="10"
@@ -302,7 +320,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Bend Length L (mm)</span>
+                <span>{t('sheetLab.springback.bendLength')}</span>
                 <Input
                   type="number"
                   min="10"
@@ -313,7 +331,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>V-Die Opening (×t)</span>
+                <span>{t('sheetLab.springback.vDieOpening')}</span>
                 <Input
                   type="number"
                   min="5"
@@ -329,7 +347,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
 
           {springbackResult && (
             <InspectorSection
-              title="Springback Compensation &amp; Tonnage"
+              title={t('sheetLab.springback.resultsTitle')}
               meta={
                 <Badge
                   variant={
@@ -340,36 +358,36 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
                   className="font-mono text-[10px]"
                 >
                   {springbackResult.purelyElasticWarning
-                    ? 'ELASTIC ONLY'
+                    ? t('sheetLab.springback.badgeElastic')
                     : springbackResult.passesMinBendRadius
-                      ? 'CRACK-SAFE'
-                      : 'R < R_MIN'}
+                      ? t('sheetLab.springback.badgeCrackSafe')
+                      : t('sheetLab.springback.badgeBelowMinR')}
                 </Badge>
               }
             >
               <MetricGrid>
                 <MetricCard
-                  label="Overbend Angle"
+                  label={t('sheetLab.springback.overbendAngle')}
                   value={`${springbackResult.requiredOverbendAngleDeg.toFixed(2)}°`}
                 />
                 <MetricCard
-                  label="Springback Δθ"
+                  label={t('sheetLab.springback.deltaTheta')}
                   value={`+${springbackResult.springbackAngleDeg.toFixed(2)}°`}
                 />
                 <MetricCard
-                  label="Press Tonnage"
+                  label={t('sheetLab.springback.pressTonnage')}
                   value={`${springbackResult.bendingTonnageMetricTonnes.toFixed(2)} t`}
                 />
                 <MetricCard
-                  label="Springback Ks"
+                  label={t('sheetLab.springback.ks')}
                   value={springbackResult.springbackFactorKs.toFixed(3)}
                 />
                 <MetricCard
-                  label="Comp. Punch R"
+                  label={t('sheetLab.springback.compPunchR')}
                   value={`${springbackResult.compensatedPunchRadiusMM.toFixed(2)} mm`}
                 />
                 <MetricCard
-                  label="Min Bend R_min"
+                  label={t('sheetLab.springback.minBendR')}
                   value={`${springbackResult.minBendRadiusMM.toFixed(2)} mm`}
                 />
               </MetricGrid>
@@ -378,9 +396,9 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
         </div>
       ) : tab === 'deep-draw' ? (
         <div className="flex flex-col gap-2.5" data-sheet-deep-draw-panel="true">
-          <InspectorSection title="Deep-Drawing Cup &amp; Multi-Stage Redraw">
+          <InspectorSection title={t('sheetLab.deepDraw.title')}>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Forming Sheet Alloy</span>
+              <span>{t('sheetLab.deepDraw.alloy')}</span>
               <NativeSelect
                 value={ddMaterial}
                 onChange={e => setDdMaterial(e.target.value as SheetFormingMaterialId)}
@@ -396,7 +414,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
 
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Cup Ø d (mm)</span>
+                <span>{t('sheetLab.deepDraw.cupDia')}</span>
                 <Input
                   type="number"
                   min="10"
@@ -407,7 +425,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Height h (mm)</span>
+                <span>{t('sheetLab.deepDraw.heightH')}</span>
                 <Input
                   type="number"
                   min="5"
@@ -418,7 +436,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Thick t (mm)</span>
+                <span>{t('sheetLab.field.thickT')}</span>
                 <Input
                   type="number"
                   min="0.3"
@@ -432,7 +450,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Bottom Corner rc</span>
+                <span>{t('sheetLab.deepDraw.bottomCorner')}</span>
                 <Input
                   type="number"
                   min="1"
@@ -443,7 +461,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Flange Ø df (mm)</span>
+                <span>{t('sheetLab.deepDraw.flangeDia')}</span>
                 <Input
                   type="number"
                   min={ddCupDiaMM}
@@ -458,41 +476,47 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
 
           {deepDrawResult && (
             <InspectorSection
-              title="Blank Sizing, LDR &amp; Press Schedule"
+              title={t('sheetLab.deepDraw.resultsTitle')}
               meta={
                 <Badge
                   variant={deepDrawResult.wallTearingSafetyFactor >= 1.2 ? 'secondary' : 'destructive'}
                   className="font-mono text-[10px]"
                 >
-                  {deepDrawResult.stages.length} {deepDrawResult.stages.length === 1 ? 'DRAW' : 'STAGES'}
+                  {deepDrawResult.stages.length === 1
+                    ? t('sheetLab.deepDraw.singleStageBadge', { count: deepDrawResult.stages.length })
+                    : t('sheetLab.deepDraw.multiStageBadge', { count: deepDrawResult.stages.length })}
                 </Badge>
               }
             >
               <MetricGrid>
                 <MetricCard
-                  label="Blank Ø D0"
+                  label={t('sheetLab.deepDraw.blankDia')}
                   value={`${deepDrawResult.blankDiameterMM.toFixed(1)} mm`}
                 />
                 <MetricCard
-                  label="Total Draw Ratio"
+                  label={t('sheetLab.deepDraw.totalDrawRatio')}
                   value={`${deepDrawResult.totalDrawRatio.toFixed(2)} (LDR ${deepDrawResult.allowableFirstDrawLdr.toFixed(2)})`}
                   wide
                 />
                 <MetricCard
-                  label="Press Tonnage"
+                  label={t('sheetLab.springback.pressTonnage')}
                   value={`${deepDrawResult.totalPressTonnageMetricTonnes.toFixed(1)} t`}
                 />
                 <MetricCard
-                  label="Wall Tear SF"
+                  label={t('sheetLab.deepDraw.wallTearSf')}
                   value={`${deepDrawResult.wallTearingSafetyFactor.toFixed(2)}×`}
                 />
                 <MetricCard
-                  label="Blank Holder"
+                  label={t('sheetLab.deepDraw.blankHolder')}
                   value={`${(deepDrawResult.blankHolderForceN / 1000).toFixed(1)} kN`}
                 />
                 <MetricCard
-                  label="Single Draw?"
-                  value={deepDrawResult.feasibleInSingleDraw ? 'Yes (1-Hit)' : `No (${deepDrawResult.stages.length} hits)`}
+                  label={t('sheetLab.deepDraw.singleDraw')}
+                  value={
+                    deepDrawResult.feasibleInSingleDraw
+                      ? t('sheetLab.deepDraw.feasibleYes')
+                      : t('sheetLab.deepDraw.feasibleNo', { count: deepDrawResult.stages.length })
+                  }
                 />
               </MetricGrid>
 
@@ -503,11 +527,15 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
                     className="flex items-center justify-between rounded border border-[var(--line-soft)] bg-[var(--panel-2)] px-2 py-1 text-[10px]"
                   >
                     <span className="font-mono font-semibold text-[var(--ink)]">
-                      Stage {st.stage}: Ø{st.inputDiameterMM.toFixed(1)}→Ø{st.outputDiameterMM.toFixed(1)}
+                      {t('sheetLab.deepDraw.stageLabel', {
+                        stage: st.stage,
+                        inDia: st.inputDiameterMM.toFixed(1),
+                        outDia: st.outputDiameterMM.toFixed(1),
+                      })}
                     </span>
                     <span className="font-mono text-[var(--muted)]">
                       DR {st.drawRatio.toFixed(2)} · {(st.stageDrawForceN / 1000).toFixed(1)} kN
-                      {st.annealRecommendedBeforeStage ? ' · Anneal' : ''}
+                      {st.annealRecommendedBeforeStage ? t('sheetLab.deepDraw.annealSuffix') : ''}
                     </span>
                   </div>
                 ))}
@@ -525,7 +553,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
               onClick={() => setBrakeSubMode('press-brake')}
               data-cad-tab="brake-sub-seq"
             >
-              Press Brake
+              {t('sheetLab.sub.pressBrake')}
             </Button>
             <Button
               type="button"
@@ -534,7 +562,7 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
               onClick={() => setBrakeSubMode('bend-tree')}
               data-cad-tab="brake-sub-bend-tree"
             >
-              Bend Tree
+              {t('sheetLab.sub.bendTree')}
             </Button>
           </div>
           {brakeSubMode === 'bend-tree' ? (

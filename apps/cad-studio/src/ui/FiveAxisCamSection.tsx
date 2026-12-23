@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { FiveAxisRtcpDialect } from '@barocss/cad-cae/five-axis-cam';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,7 @@ import {
 import { StudioGcodeGateBar } from './StudioGcodeGateBar';
 
 export function FiveAxisCamSection() {
+  const t = useStudioT();
   const [presetId, setPresetId] = useState<FiveAxisPresetId>(
     FIVE_AXIS_CAM_DEFAULTS.presetId,
   );
@@ -79,23 +81,23 @@ export function FiveAxisCamSection() {
   return (
     <div className="flex flex-col gap-2.5" data-five-axis-cam-section="true">
       <InspectorSection
-        title="5-Axis Swarf &amp; RTCP Post"
+        title={t('cam5axis.title')}
         meta={
           <Badge
             variant={res.collisionCount === 0 ? 'secondary' : 'destructive'}
             className="font-mono text-[10px]"
           >
             {res.collisionCount === 0
-              ? 'HOLDER CLEAR'
-              : `${res.collisionCount} CLASH`}
+              ? t('cam5axis.badge.clear')
+              : t('cam5axis.badge.clash', { count: res.collisionCount })}
           </Badge>
         }
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Impeller / Blisk Geometry</span>
+            <span>{t('cam5axis.field.geometry')}</span>
             <NativeSelect
-              aria-label="5-Axis Impeller Preset"
+              aria-label={t('cam5axis.aria.preset')}
               value={presetId}
               onChange={(e) => selectPreset(e.target.value as FiveAxisPresetId)}
               className="h-7 text-[11px]"
@@ -111,9 +113,9 @@ export function FiveAxisCamSection() {
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>RTCP Controller</span>
+              <span>{t('cam5axis.field.controller')}</span>
               <NativeSelect
-                aria-label="5-Axis RTCP Dialect"
+                aria-label={t('cam5axis.aria.dialect')}
                 value={dialect}
                 onChange={(e) =>
                   setDialect(e.target.value as FiveAxisRtcpDialect)
@@ -129,7 +131,7 @@ export function FiveAxisCamSection() {
               </NativeSelect>
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Feed (mm/min)</span>
+              <span>{t('cam5axis.field.feed')}</span>
               <Input
                 type="number"
                 min="200"
@@ -153,21 +155,21 @@ export function FiveAxisCamSection() {
             onClick={() => setC2Smoothing((v) => !v)}
             className="w-full"
           >
-            C2 Tool-Axis Smoothing {c2Smoothing ? 'ON' : 'OFF'}
+            {c2Smoothing ? t('cam5axis.c2SmoothingOn') : t('cam5axis.c2SmoothingOff')}
           </Button>
 
           <div className="rounded-md border border-[var(--line-soft)] bg-[var(--panel-2)] p-2">
             <div className="mb-1 flex items-center justify-between text-[10px] text-[var(--muted)]">
-              <span>A / C Trunnion Trajectory</span>
+              <span>{t('cam5axis.trajectory.title')}</span>
               <span className="font-mono text-foreground">
-                {res.waypoints.length} pts
+                {t('cam5axis.trajectory.pts', { count: res.waypoints.length })}
               </span>
             </div>
             <svg
               viewBox="0 0 220 88"
               className="h-[88px] w-full rounded bg-[#0f172a]"
               role="img"
-              aria-label="5-axis rotary A and C trunnion angle trajectory along impeller blade"
+              aria-label={t('cam5axis.trajectory.svgAria')}
             >
               <polyline
                 points={aPoints}
@@ -196,11 +198,11 @@ export function FiveAxisCamSection() {
 
           <MetricGrid>
             <MetricCard
-              label="Holder Clear"
+              label={t('cam5axis.metric.holderClear')}
               value={`${res.minHolderClearanceMM.toFixed(2)} mm`}
             />
             <MetricCard
-              label="Max A / C Step"
+              label={t('cam5axis.metric.maxAcStep')}
               value={
                 dyn
                   ? `${dyn.maxStepADeg.toFixed(1)}° / ${dyn.maxStepCDeg.toFixed(1)}°`
@@ -208,12 +210,12 @@ export function FiveAxisCamSection() {
               }
             />
             <MetricCard
-              label="Rotary Vel."
+              label={t('cam5axis.metric.rotaryVel')}
               value={dyn ? `${dyn.maxAngularVelDegPerSec.toFixed(0)} °/s` : '—'}
             />
             <MetricCard
-              label="RTCP Lines"
-              value={`${res.rtcpLines.length} lines`}
+              label={t('cam5axis.metric.rtcpLines')}
+              value={t('cam5axis.metric.linesValue', { count: res.rtcpLines.length })}
             />
           </MetricGrid>
 

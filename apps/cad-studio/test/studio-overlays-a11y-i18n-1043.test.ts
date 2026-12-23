@@ -27,6 +27,21 @@ import { StructuralFeaLabPanel } from '../src/ui/StructuralFeaLabPanel';
 import { Tet4WgslFeaSection } from '../src/ui/Tet4WgslFeaSection';
 import { LiveHexFeaSection } from '../src/ui/LiveHexFeaSection';
 import { RainflowFatigueSection } from '../src/ui/RainflowFatigueSection';
+import { ManufactureCamAdvancedPanel } from '../src/ui/ManufactureCamAdvancedPanel';
+import { SheetMetalNestingLabPanel } from '../src/ui/SheetMetalNestingLabPanel';
+import { AgentMcpSetupDialog } from '../src/ui/AgentMcpSetupDialog';
+import { CamToolpath25dSection } from '../src/ui/CamToolpath25dSection';
+import { FiveAxisCamSection } from '../src/ui/FiveAxisCamSection';
+import { LiveSheetNestSection } from '../src/ui/LiveSheetNestSection';
+import { CamDrillCycleSection } from '../src/ui/CamDrillCycleSection';
+import { NestedRequirementReadout } from '../src/ui/NestedRequirementReadout';
+import { NestedPartPanel } from '../src/ui/NestedPartPanel';
+import { NoteBaselineStatus } from '../src/ui/NoteBaselineStatus';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { draftBaseline, moveBaseline } from '@barocss/cad-model/team/baseline';
+import { userToken } from '@barocss/cad-model/team/ecr';
+import { deriveBom, type BomView } from '@barocss/cad-model/bom/core';
 
 const STUDIO_SRC = resolve(import.meta.dirname ?? process.cwd(), '../src');
 
@@ -522,4 +537,205 @@ test('#928: Simulate/FEA/Fatigue panels (StructuralFeaLabPanel, Tet4WgslFeaSecti
   assert.match(rainflowKo, /aria-label="레인플로우 하중 스펙트럼 프리셋"/);
   assert.match(rainflowKo, /완전 사이클/);
   assert.doesNotMatch(rainflowKo, /Load History Spectrum|Full Cycles|Half Cycles/);
+});
+
+test('#927: Manufacture CAM / Nesting / MCP Setup / Nested / Baseline 10 TSX files wire useStudioT() with KO i18n and <40KB shard', async () => {
+  const enShardPath = resolve(STUDIO_SRC, 'i18n/locales/en/manufacture-cam.json');
+  const koShardPath = resolve(STUDIO_SRC, 'i18n/locales/ko/manufacture-cam.json');
+  assert.ok(statSync(enShardPath).size < 40 * 1024, 'en/manufacture-cam.json must be < 40 KB');
+  assert.ok(statSync(koShardPath).size < 40 * 1024, 'ko/manufacture-cam.json must be < 40 KB');
+
+  const enShard = JSON.parse(readFileSync(enShardPath, 'utf8')) as Record<string, string>;
+  const koShard = JSON.parse(readFileSync(koShardPath, 'utf8')) as Record<string, string>;
+  assert.deepEqual(Object.keys(koShard).sort(), Object.keys(enShard).sort());
+
+  const extractPlaceholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+  for (const key of Object.keys(enShard)) {
+    assert.ok(enShard[key].trim().length > 0, `empty EN value for ${key}`);
+    assert.ok(koShard[key].trim().length > 0, `empty KO value for ${key}`);
+    assert.deepEqual(
+      extractPlaceholders(koShard[key]),
+      extractPlaceholders(enShard[key]),
+      `placeholder mismatch for ${key}`,
+    );
+  }
+
+  const parity = findMissingI18nKeys('en', 'ko');
+  assert.equal(parity.ok, true, `EN/KO i18n parity failed: missing=${parity.missingInTarget.join(',')}`);
+
+  const targetFiles = [
+    'ui/ManufactureCamAdvancedPanel.tsx',
+    'ui/SheetMetalNestingLabPanel.tsx',
+    'ui/AgentMcpSetupDialog.tsx',
+    'ui/CamToolpath25dSection.tsx',
+    'ui/FiveAxisCamSection.tsx',
+    'ui/LiveSheetNestSection.tsx',
+    'ui/CamDrillCycleSection.tsx',
+    'ui/NestedRequirementReadout.tsx',
+    'ui/NestedPartPanel.tsx',
+    'ui/NoteBaselineStatus.tsx',
+  ];
+  for (const rel of targetFiles) {
+    const src = readFileSync(resolve(STUDIO_SRC, rel), 'utf8');
+    assert.match(src, /useStudioT\(/, `${rel} must wire useStudioT()`);
+    assert.doesNotMatch(src, /locale\s*===\s*'ko'/, `${rel} must not use inline locale === 'ko'`);
+    assert.doesNotMatch(src, /<details[\s>]/, `${rel} must not use raw <details>`);
+  }
+
+  const doc = emptyDoc();
+
+  // 1. AgentMcpSetupDialog KO SSR spot-check (and key verification for portal-rendered dialog)
+  const mcpKo = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(AgentMcpSetupDialog, { open: true, onClose: () => {} }),
+    ),
+  );
+  if (mcpKo.includes('data-agent-mcp-setup-dialog')) {
+    assert.match(mcpKo, /외부 AI 에이전트 연결 \(MCP\)/);
+    assert.match(mcpKo, /원클릭 CLI 명령/);
+    assert.doesNotMatch(mcpKo, /Connect External AI Agent \(MCP\)|1-Click CLI Command/);
+  } else {
+    assert.equal(studioT('ko', 'mcpSetup.title'), '외부 AI 에이전트 연결 (MCP)');
+    assert.equal(studioT('ko', 'mcpSetup.cliCommandTitle'), '원클릭 CLI 명령');
+    assert.equal(studioT('ko', 'mcpSetup.done'), '완료');
+  }
+
+  // 2. NestedRequirementReadout KO SSR spot-check
+  const reqKo = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(NestedRequirementReadout, { doc, part: 'sub/p1', evaluate: async () => null }),
+    ),
+  );
+  assert.match(reqKo, /aria-label="로컬 요구사항"/);
+  assert.match(reqKo, />로컬 요구사항</);
+  assert.match(reqKo, />확인 중…</);
+  assert.doesNotMatch(reqKo, /LOCAL REQUIREMENTS|Checking…/);
+
+  // 3. NestedPartPanel KO SSR spot-check
+  const nestedKo = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(NestedPartPanel, {
+        doc,
+        card: {
+          title: 'Bracket',
+          path: 'sub/bracket',
+          bodies: 1,
+          pending: false,
+          unavailable: false,
+          volume: 1200,
+          worldBounds: { min: [0, 0, 0], max: [20, 10, 6] },
+          part: { id: 'brk', rev: 'A' },
+          hasRequirements: false,
+          placement: { in: 'SubA', position: [1, 2, 3], rotation: [0, 0, 0] },
+          host: { id: 'sub', name: 'SubA' },
+        },
+        onEditHostInPlace: () => {},
+      }),
+    ),
+  );
+  assert.match(nestedKo, /aria-label="하위 어셈블리 파트"/);
+  assert.match(nestedKo, />하위 어셈블리 내 파트</);
+  assert.match(nestedKo, /SubA 제자리 편집/);
+  assert.match(nestedKo, /위치 \(mm\)/);
+  assert.doesNotMatch(nestedKo, /PART IN SUB-ASSEMBLY|Edit SubA in place/);
+
+  // 4. NoteBaselineStatus KO SSR spot-check
+  const partDoc: StudioDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nextId: 2,
+    nodes: [
+      { kind: 'sketch', id: 'n0', profile: 'rectangle', min: [0, 0], max: [10, 5] },
+      { kind: 'extrude', id: 'n1', sketch: 0, height: 2 },
+    ],
+    outputs: { b1: { node: 1, side: 'solid' } },
+  };
+  const assyDoc: StudioDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    nodes: [],
+    parameters: {},
+    outputs: {},
+    nextId: 0,
+    instances: [{ id: 'p1', name: 'p1', doc: structuredClone(partDoc), position: [0, 0, 0], rotation: [0, 0, 0] }],
+  };
+  const bomView: BomView = { parts: [{ id: 'p1', name: 'p1', material: null, mass: 1, library: null, shape: 'box' }] };
+  const drafted = draftBaseline(assyDoc, deriveBom(bomView), bomView);
+  const rev = await moveBaseline(drafted.doc, drafted.baseline.id, 'review', userToken('2026-12-01T00:00:00Z'));
+  const approved = (await moveBaseline(rev.doc, drafted.baseline.id, 'approved', userToken('2026-12-01T00:00:00Z'))).doc;
+  const baselineKo = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(NoteBaselineStatus, { doc: approved })),
+  );
+  assert.match(baselineKo, /aria-label="저장된 승인 기록 상태"/);
+  assert.match(baselineKo, /기록 무결성 정상; 고정된 파트 입력 및 인터페이스가 일치합니다\./);
+  assert.match(baselineKo, /검증 범위/);
+  assert.doesNotMatch(baselineKo, /Saved approval record status|Verification scope/);
+
+  // 5. ManufactureCamAdvancedPanel KO SSR spot-check
+  const mockBody = {
+    id: 'b1',
+    name: 'b1',
+    mesh: {
+      vertices: new Float32Array([0, 0, 0, 40, 0, 0, 40, 30, 20]),
+      normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+      indices: new Uint32Array([0, 1, 2]),
+      bounds: { min: [0, 0, 0], max: [40, 30, 20] },
+      faces: [],
+    },
+  } as unknown as BodyResult;
+  const camAdvKo = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(ManufactureCamAdvancedPanel, { bodies: [mockBody] }),
+    ),
+  );
+  assert.match(camAdvKo, /data-mfg-cam-advanced="true"/);
+  assert.match(camAdvKo, /[가-힣]/);
+  assert.doesNotMatch(camAdvKo, /Advanced CAM Calculators|Workholding · 5-Axis RTCP/);
+
+  // 6. SheetMetalNestingLabPanel, CamToolpath25dSection, FiveAxisCamSection, LiveSheetNestSection, CamDrillCycleSection KO SSR spot-checks
+  const sheetLabKo = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(SheetMetalNestingLabPanel, { doc, onCommit: () => true })),
+  );
+  assert.match(sheetLabKo, /판금 릴리프 &amp; 2D 네스팅/);
+  assert.match(sheetLabKo, /판금·네스팅 검증 스위트 실행/);
+  assert.doesNotMatch(sheetLabKo, /SHEET METAL RELIEF|Run Sheet &amp; Nesting Suite/);
+
+  const cam25dKo = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(CamToolpath25dSection, { doc })),
+  );
+  assert.match(cam25dKo, /2\.5D CNC 밀링 &amp; ISO G-code/);
+  assert.match(cam25dKo, /XY 툴패스 미리보기/);
+  assert.doesNotMatch(cam25dKo, /Machining Operation|XY Toolpath Preview/);
+
+  const fiveAxisKo = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(FiveAxisCamSection)),
+  );
+  assert.match(fiveAxisKo, /5축 스와프 &amp; RTCP 포스트/);
+  assert.match(fiveAxisKo, /임펠러 \/ 블리스크 형상/);
+  assert.doesNotMatch(fiveAxisKo, /Impeller \/ Blisk Geometry|Holder Clear/);
+
+  const liveNestKo = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(LiveSheetNestSection)),
+  );
+  assert.match(liveNestKo, /2D 레이저 판재 네스팅 &amp; DXF/);
+  assert.match(liveNestKo, /네스팅 레이저 DXF 내보내기 \(\.dxf\)/);
+  assert.doesNotMatch(liveNestKo, /Stock Sheet Blank|Export Nested Laser DXF/);
+
+  const drillKo = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(CamDrillCycleSection)),
+  );
+  assert.match(drillKo, /CNC 펙 \/ 심공 드릴링/);
+  assert.match(drillKo, /홀 패턴 프리셋/);
+  assert.doesNotMatch(drillKo, /Hole Pattern Preset|Nearest-Neighbor Path OPT/);
 });

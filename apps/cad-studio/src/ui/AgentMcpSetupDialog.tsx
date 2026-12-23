@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Check, Copy, ExternalLink, Sparkles, Terminal, X } from 'lucide-react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -36,15 +38,15 @@ export interface AgentMcpSetupDialogProps {
 
 type CopySlot = 'command' | 'config' | 'init';
 
-const LAUNCHER_OPTIONS: readonly { readonly value: AgentMcpLauncher; readonly label: string }[] = Object.freeze([
-  Object.freeze({ value: 'npx', label: 'npx (zero-install)' }),
-  Object.freeze({ value: 'global', label: 'barocss-cad' }),
-  Object.freeze({ value: 'node', label: 'Local repo' }),
+const LAUNCHER_OPTIONS: readonly { readonly value: AgentMcpLauncher; readonly labelKey?: StudioI18nKey; readonly literalLabel?: string }[] = Object.freeze([
+  Object.freeze({ value: 'npx', labelKey: 'mcpSetup.launcher.npx' }),
+  Object.freeze({ value: 'global', literalLabel: 'barocss-cad' }),
+  Object.freeze({ value: 'node', labelKey: 'mcpSetup.launcher.node' }),
 ]);
 
-const SCOPE_OPTIONS: readonly { readonly value: AgentMcpScope; readonly label: string }[] = Object.freeze([
-  Object.freeze({ value: 'user', label: 'User' }),
-  Object.freeze({ value: 'project', label: 'Project' }),
+const SCOPE_OPTIONS: readonly { readonly value: AgentMcpScope; readonly labelKey: StudioI18nKey }[] = Object.freeze([
+  Object.freeze({ value: 'user', labelKey: 'mcpSetup.scope.user' }),
+  Object.freeze({ value: 'project', labelKey: 'mcpSetup.scope.project' }),
 ]);
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -81,6 +83,7 @@ export function AgentMcpSetupDialog({
   liveBridgeFileName,
   initialClient = 'claude',
 }: AgentMcpSetupDialogProps) {
+  const t = useStudioT();
   const defaultDocPath = useMemo(() => {
     const file = liveBridgeFileName?.trim() || suggestDocFileName(projectName);
     return file.startsWith('./') || file.startsWith('/') ? file : `./${file}`;
@@ -142,18 +145,18 @@ export function AgentMcpSetupDialog({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <DialogTitle className="text-[14px] font-semibold tracking-tight text-foreground">
-                  Connect External AI Agent (MCP)
+                  {t('mcpSetup.title')}
                 </DialogTitle>
                 <Badge variant="secondary">stdio · JSON-RPC 2.0</Badge>
               </div>
               <DialogDescription className="mt-0.5 text-[12px] text-muted-foreground">
-                Drive parametric B-rep modeling, strict checks, and STEP/STL/PDF export from Claude Code, OpenAI Codex, Cursor, or any MCP client.
+                {t('mcpSetup.description')}
               </DialogDescription>
             </div>
           </div>
           <ToolIconButton
             size="tiny"
-            aria-label="Close External AI Agent MCP setup"
+            aria-label={t('mcpSetup.closeAria')}
             onClick={onClose}
             data-agent-mcp-close="true"
           >
@@ -163,7 +166,7 @@ export function AgentMcpSetupDialog({
 
         <div className="flex flex-1 flex-col gap-3.5 overflow-y-auto px-5 py-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="External AI agent clients">
+            <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label={t('mcpSetup.clientsAria')}>
               {AGENT_MCP_CLIENTS.map(item => {
                 const active = client === item.id;
                 return (
@@ -187,11 +190,11 @@ export function AgentMcpSetupDialog({
                 type="single"
                 value={options.launcher}
                 onValueChange={v => { if (v) update('launcher', v as AgentMcpLauncher); }}
-                aria-label="CLI launcher"
+                aria-label={t('mcpSetup.launcherAria')}
               >
                 {LAUNCHER_OPTIONS.map(item => (
                   <ToggleGroupItem key={item.value} value={item.value} data-mcp-launcher={item.value}>
-                    {item.label}
+                    {item.labelKey ? t(item.labelKey) : item.literalLabel}
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
@@ -200,11 +203,11 @@ export function AgentMcpSetupDialog({
                   type="single"
                   value={options.scope}
                   onValueChange={v => { if (v) update('scope', v as AgentMcpScope); }}
-                  aria-label="Config scope"
+                  aria-label={t('mcpSetup.scopeAria')}
                 >
                   {SCOPE_OPTIONS.map(item => (
                     <ToggleGroupItem key={item.value} value={item.value} data-mcp-scope={item.value}>
-                      {item.label}
+                      {t(item.labelKey)}
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>
@@ -256,10 +259,10 @@ export function AgentMcpSetupDialog({
                 onClick={() => update('bridge', !options.bridge)}
               >
                 {options.bridge && <Check className="size-3" />}
-                Live bridge URL
+                {t('mcpSetup.toggle.bridge')}
               </Button>
               <span className="ml-auto text-[11px] text-muted-foreground">
-                Atomic saves stream live to Studio
+                {t('mcpSetup.atomicSavesHint')}
               </span>
             </div>
 
@@ -268,7 +271,7 @@ export function AgentMcpSetupDialog({
                 {options.bindDoc && (
                   <div className="flex flex-col gap-1">
                     <label htmlFor="agent-mcp-doc-path" className="text-[11px] font-medium text-muted-foreground">
-                      Bound document (--doc)
+                      {t('mcpSetup.field.docPath')}
                     </label>
                     <Input
                       id="agent-mcp-doc-path"
@@ -285,7 +288,7 @@ export function AgentMcpSetupDialog({
                 {options.bridge && (
                   <div className="flex flex-col gap-1">
                     <label htmlFor="agent-mcp-bridge-url" className="text-[11px] font-medium text-muted-foreground">
-                      Studio bridge URL (--bridge-url)
+                      {t('mcpSetup.field.bridgeUrl')}
                     </label>
                     <Input
                       id="agent-mcp-bridge-url"
@@ -302,7 +305,7 @@ export function AgentMcpSetupDialog({
                 {options.launcher === 'node' && (
                   <div className="flex flex-col gap-1 sm:col-span-2">
                     <label htmlFor="agent-mcp-cli-path" className="text-[11px] font-medium text-muted-foreground">
-                      Path to packages/barocss-cad-cli/bin/barocss-cad.mjs
+                      {t('mcpSetup.field.cliPath')}
                     </label>
                     <Input
                       id="agent-mcp-cli-path"
@@ -324,7 +327,7 @@ export function AgentMcpSetupDialog({
             <div className="overflow-hidden rounded-lg border border-border bg-[var(--studio-field)]">
               <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-[var(--studio-surface)]/80 px-3 py-1.5">
                 <span className="text-[11px] font-medium text-muted-foreground">
-                  1-Click CLI Command
+                  {t('mcpSetup.cliCommandTitle')}
                 </span>
                 <Button
                   type="button"
@@ -335,7 +338,7 @@ export function AgentMcpSetupDialog({
                   onClick={() => { void handleCopy('command', snippets.command!); }}
                 >
                   {copiedSlot === 'command' ? <Check className="size-3" /> : <Copy className="size-3" />}
-                  {copiedSlot === 'command' ? 'Copied' : 'Copy Command'}
+                  {copiedSlot === 'command' ? t('mcpSetup.copied') : t('mcpSetup.copyCommand')}
                 </Button>
               </div>
               <pre
@@ -362,8 +365,8 @@ export function AgentMcpSetupDialog({
               >
                 {copiedSlot === 'config' ? <Check className="size-3" /> : <Copy className="size-3" />}
                 {copiedSlot === 'config'
-                  ? 'Copied'
-                  : snippets.configLanguage === 'toml' ? 'Copy TOML' : 'Copy JSON'}
+                  ? t('mcpSetup.copied')
+                  : snippets.configLanguage === 'toml' ? t('mcpSetup.copyToml') : t('mcpSetup.copyJson')}
               </Button>
             </div>
             <pre
@@ -379,7 +382,7 @@ export function AgentMcpSetupDialog({
               <div className="flex items-center gap-1.5">
                 <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
                 <span className="text-[12px] font-medium text-foreground">
-                  10 Modular Agent Skills (skill_reference)
+                  {t('mcpSetup.skillsTitle')}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -392,7 +395,7 @@ export function AgentMcpSetupDialog({
                   onClick={() => { void handleCopy('init', initCommand); }}
                 >
                   {copiedSlot === 'init' ? <Check className="size-3" /> : <Copy className="size-3" />}
-                  {copiedSlot === 'init' ? 'Copied init' : 'Copy skill init'}
+                  {copiedSlot === 'init' ? t('mcpSetup.copiedInit') : t('mcpSetup.copySkillInit')}
                 </Button>
                 <a
                   href={AGENT_SKILL_MAIN_URL}
@@ -433,11 +436,11 @@ export function AgentMcpSetupDialog({
             data-mcp-docs-link="true"
           >
             <BookOpen className="size-3.5" aria-hidden="true" />
-            Claude Code &amp; Codex MCP Guide
+            {t('mcpSetup.guideLink')}
             <ExternalLink className="size-3" aria-hidden="true" />
           </a>
           <Button type="button" size="sm" variant="secondary" onClick={onClose}>
-            Done
+            {t('mcpSetup.done')}
           </Button>
         </div>
       </DialogContent>
