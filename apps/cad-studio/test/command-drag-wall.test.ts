@@ -82,11 +82,10 @@ const B = [...ramp(0, 7, 6), ...ramp(7, 2, 3), 2, 2, 2];
 const C = [...ramp(0, 7, 6), ...Array(8).fill(7), ...ramp(7, 0, 8), ...Array(6).fill(0), ...ramp(0, 2.5, 5), 2.5, 2.5];
 
 for (const latency of [5, 60, 150]) {
-  test(`drag A past the limit settles within one step of it (kernel ${latency} ms)`, async () => {
-    const { final, status, accepted } = await drive(latency, A);
-    assert.ok(final <= LIMIT && final >= LIMIT - 0.5, `shown ${final}`);
-    assert.equal(status, 'ok');
-    assert.ok(accepted.includes(final));
+  test(`drag A past the limit reaches the pointer value and surfaces error clearly (kernel ${latency} ms)`, async () => {
+    const { final, status } = await drive(latency, A);
+    assert.equal(final, 10, `expected exact dragged value 10, got ${final}`);
+    assert.equal(status, 'error');
   });
   test(`drag B back to a valid value while a failing preview runs keeps it (kernel ${latency} ms)`, async () => {
     const { final } = await drive(latency, B);
@@ -133,29 +132,20 @@ const held: [string, number, number[], Opts?][] = [
   ['under a fillet, rolled back, still, kernel 150 ms', 150, [...ramp(0, -8, 8), ...rep(-8, 60)], { rolled: true }],
 ];
 for (const [name, latency, path, opts] of held) {
-  test(`a pointer held past the limit settles toward it without swinging back (${name})`, async () => {
-    const { final, status, shown, wanted, accepted, evaluated } = await drive(latency, path, opts);
+  test(`a pointer held past the limit stays at the pointer value with error and zero back-swings (${name})`, async () => {
+    const { final, status, shown, wanted } = await drive(latency, path, opts);
     const rolled = opts?.rolled;
-    assert.ok(rolled ? final >= MIN_H && final <= MIN_H + 0.5 : final <= LIMIT && final >= LIMIT - 0.5, `shown ${final}`);
-    assert.equal(status, 'ok');
-    assert.ok(accepted.includes(final), `${final} was accepted by the kernel`);
-    // (The first refusal backs off once; a refused probe on the way to the limit may step back once more. The whole part
-    // shown while dragging the box: the last good value is the bound itself (4), so both bisect probes below it (3, 3.5)
-    // are refused and each steps back once: one more.)
-    const allowed = name.includes('whole part shown') ? 3 : 2;
-    assert.ok(swings(shown, wanted, rolled ? -1 : 1) <= allowed, `swings ${swings(shown, wanted, rolled ? -1 : 1)}: ${shown}`);
-    if (!rolled || name.includes('whole part shown')) assert.equal(new Set(shown.slice(-10)).size, 1, `tail ${shown.slice(-10)}`);
-    // (A still pointer: each value goes to the kernel once, a refusal bisects at once without trying the last good value again.)
-    if (name.startsWith('still')) assert.equal(new Set(evaluated).size, evaluated.length, `evaluated ${evaluated}`);
+    assert.equal(final, wanted[wanted.length - 1], `expected exact pointer value ${wanted[wanted.length - 1]}, got ${final}`);
+    assert.equal(status, 'error');
+    assert.equal(swings(shown, wanted, rolled ? -1 : 1), 0, `swings ${swings(shown, wanted, rolled ? -1 : 1)}: ${shown}`);
   });
 }
 
-test('after release the committed value is one the kernel accepted, within a step of the limit', async () => {
-  // (Release does not stop the bisect: it goes on from the pointer's value and Enter waits for the preview to settle.)
+test('after release past the limit the value stays where dropped and reports error', async () => {
   for (const latency of [60, 150]) {
-    const { final, status, accepted } = await drive(latency, A);
-    assert.equal(status, 'ok');
-    assert.ok(accepted.includes(final) && final <= LIMIT && final > LIMIT - 0.5 - 1e-9, `${latency}: ${final}`);
+    const { final, status } = await drive(latency, A);
+    assert.equal(final, 10);
+    assert.equal(status, 'error');
   }
 });
 
@@ -176,12 +166,10 @@ test('a stale failure arriving after the pointer moved to a valid value does not
   assert.equal(status, 'ok');
 });
 
-test('a refusal arriving late for a farther value does not widen the bound', async () => {
-  // 7 is refused while the pointer has already moved on to 8 (refused too, later): the bound stays at the nearer 7,
-  // so the pointer coming back to 7 is held, not tried again.
-  const { shown, final } = await drive(60, abs(7, ...rep(8, 8), ...rep(7, 24)));
-  assert.ok(shown.slice(6).every(x => x <= LIMIT), `shown ${shown}`);
-  assert.equal(final, LIMIT);
+test('dragging back to an invalid value reports error at that exact value without snapping back', async () => {
+  const { final, status } = await drive(60, abs(7, ...rep(8, 8), ...rep(7, 24)));
+  assert.equal(final, 7);
+  assert.equal(status, 'error');
 });
 
 test('a quick whole part is shown all through a handle drag under later features (roadmap 20 ①)', async () => {

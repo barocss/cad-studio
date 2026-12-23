@@ -60,6 +60,8 @@ export interface TransformGizmo {
   previewPlane?: { readonly u: Vec3; readonly v: Vec3; readonly halfU: number; readonly halfV: number; readonly color?: string };
   /** Optional 0ms circular pattern visual guide (rotation axis rod, full orbit circle, active span arc, radial spokes & copy dots). */
   patternGuide?: { readonly axis: Vec3; readonly radial: Vec3; readonly radius: number; readonly spanDeg: number; readonly count: number; readonly color?: string };
+  /** Optional 0ms linear pattern visual guide (direction rail, copy station dots & live spacing/count pill). */
+  linearPatternGuide?: { readonly dir: Vec3; readonly spacing: number; readonly count: number; readonly color?: string };
   /** Optional on-gizmo floating axis switcher pill (used by Split). */
   axisBar?: SplitGizmoAxisBar;
   /** Optional on-gizmo floating YZ/XZ/XY plane switcher pill (used by Mirror). */
@@ -302,9 +304,28 @@ export function layout(g: TransformGizmo, P: Projector) {
       color: pg.color ?? '#38bdf8',
     };
   })();
+  // Optional 0ms linear pattern guide (direction rail, copy station dots & spacing/count pill).
+  const linearPatternGuide = (() => {
+    const lg = g.linearPatternGuide;
+    if (!lg || !Number.isFinite(lg.spacing) || Math.abs(lg.spacing) < 1e-6) return undefined;
+    const dLen = Math.hypot(lg.dir[0], lg.dir[1], lg.dir[2]);
+    if (dLen < 1e-6) return undefined;
+    const d: Vec3 = [lg.dir[0] / dLen, lg.dir[1] / dLen, lg.dir[2] / dLen];
+    const count = Math.max(2, Math.min(64, Math.round(lg.count)));
+    const copyPoints: XY[] = Array.from({ length: count }, (_, i) =>
+      P.project(at(g.origin, [[d, i * lg.spacing]])),
+    );
+    if (!copyPoints.every(pt => pt.every(Number.isFinite))) return undefined;
+    return {
+      copyPoints,
+      spacing: Math.round(lg.spacing * 10) / 10,
+      count,
+      color: lg.color ?? '#38bdf8',
+    };
+  })();
   // Scale cubes: one at the centre, one along each axis (all uniform).
   const cubes = g.scale ? [{ axis: null as Axis3 | null, at: o }, ...([0, 1, 2] as Axis3[]).map(axis => ({ axis: axis as Axis3 | null, at: P.project(at(g.origin, [[unitAxis(axis), 0.8 * s]])) }))] : [];
-  return { origin: o, arrows, along, planes, arcs, customArcs, localArc: localTurnArc(g, P, o), cubes, previewPlane, patternGuide };
+  return { origin: o, arrows, along, planes, arcs, customArcs, localArc: localTurnArc(g, P, o), cubes, previewPlane, patternGuide, linearPatternGuide };
 }
 /** Rodrigues: v turned by `a` radians about the unit axis k. */
 function turn(v: Vec3, k: Vec3, a: number): Vec3 {
@@ -363,7 +384,7 @@ export function hitTest(p: XY, g: TransformGizmo | null, handles: readonly Featu
   handles.forEach((h, index) => {
     const l = handleLayout(h, P);
     if (h.plane) {
-      consider({ kind: 'handle', index }, Math.hypot(p[0] - l.to[0], p[1] - l.to[1]) - 6, 15);
+      consider({ kind: 'handle', index }, Math.hypot(p[0] - l.to[0], p[1] - l.to[1]) - 9, 16);
       return;
     }
     consider({ kind: 'handle', index }, Math.min(l.points ? polyDist(p, l.points) : segDist(p, l.from, l.to), Math.hypot(p[0] - l.to[0], p[1] - l.to[1]) - 4), 15);

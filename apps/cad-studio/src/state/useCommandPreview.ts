@@ -371,27 +371,12 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         if (current?.upload || current?.values.font !== values.font) return;
         if (!live && (!previewRun.current.next || !current || current.cmd !== cmd || current.ctx !== ctx || current.preview === 'error')) return;
         const hd = handleDrag.current, hv = hd ? Number(values[hd.key]) : NaN;
-        let bisect = false;
         if (hd && Number.isFinite(hv) && !joining) {
-          // (Only the whole part decides the bound: the part up to the feature may take what its later features refuse.)
-          if (result.ok) {
-            if (!rolled) {
-              // (A stale success never moves the last good value back from the bound.)
-              if (hd.hasOk === false || live || hd.bad === null || (hv - hd.lastOk) * hd.wall > 0) {
-                hd.lastOk = hv;
-                hd.hasOk = true;
-              }
-              if (hd.bad !== null && (hv - hd.bad) * hd.wall >= 0) { hd.bad = null; hd.wall = 0; }
-              bisect = live;
-            }
-          } else if (hd.hasOk !== false && hv !== hd.lastOk) {
-            // The failing value closest to the last good one is the bound; a stale failure never resets the current value.
-            const side = Math.sign(hv - hd.lastOk);
-            if (hd.bad === null || side !== hd.wall || Math.abs(hv - hd.lastOk) < Math.abs(hd.bad - hd.lastOk)) { hd.bad = hv; hd.wall = side; }
-            if (!live) return;
-            const to = bisectValue(hd) ?? hd.lastOk;
-            setActive(a => a && a.cmd === cmd ? { ...a, values: patchValues(a.cmd, a.ctx, a.values, { [hd.key]: to }), preview: 'busy' } : a);
-            return;
+          if (result.ok && !rolled) {
+            hd.lastOk = hv;
+            hd.hasOk = true;
+            hd.bad = null;
+            hd.wall = 0;
           }
         }
         if (result.ok) {
@@ -574,10 +559,6 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
             } : a);
           }
         }
-        // Still a gap between the last good value and the bound: try the step-snapped middle of it next.
-        // (Release does not stop this: it goes on from the value the pointer left, and Enter waits for the preview to settle on the converged value.)
-        const mid = bisect && hd?.bad != null ? bisectValue(hd) : null;
-        if (mid !== null) setActive(a => a && a.cmd === cmd && a.values === values ? { ...a, values: patchValues(a.cmd, a.ctx, a.values, { [hd!.key]: mid }), preview: 'busy' } : a);
       };
       const run = previewRun.current;
       const pump = async () => { while (run.next) { const j = run.next; run.next = null; run.busy = true; try { await j(); } finally { run.busy = false; } } };
