@@ -2072,6 +2072,8 @@ export function isConstructionActiveForSelection(
   selectedIndices: readonly number[],
 ): boolean {
   if (!sketch) return false;
+  const isDrawTool = sketch.tool !== 'select' && sketch.tool !== 'dimension';
+  if (isDrawTool) return Boolean(sketch.construct);
   const shapes = getSketchShapes(sketch);
   const valid = selectedIndices.filter(i => i >= 0 && i < shapes.length);
   if (valid.length === 0) return Boolean(sketch.construct);
@@ -2086,9 +2088,10 @@ export function applyUnifiedConstructionToggle(
   sketch: SketchState,
   selectedIndices: readonly number[],
 ): { readonly next: SketchState; readonly markedConstruction: boolean; readonly scope: 'selection' | 'draw-mode' } {
+  const isDrawTool = sketch.tool !== 'select' && sketch.tool !== 'dimension';
   const shapes = getSketchShapes(sketch);
   const valid = selectedIndices.filter(i => i >= 0 && i < shapes.length);
-  if (valid.length === 0) {
+  if (isDrawTool || valid.length === 0) {
     const nextConstruct = !sketch.construct;
     return {
       next: { ...sketch, construct: nextConstruct },

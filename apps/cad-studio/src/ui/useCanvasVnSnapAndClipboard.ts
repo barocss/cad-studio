@@ -221,8 +221,13 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
         if (!prev) return prev;
         const prevShapes = getSketchShapes(prev);
         // Preserve canonical shape index order across construction, native parametric, and network shapes (Wave 24 P0.1).
-        const rawOrdered = mergeExportedNetworkIntoCanonicalOrder(prevShapes, nextNet);
-        if (rawOrdered.length === 0) return prev;
+        const mergedOrdered = mergeExportedNetworkIntoCanonicalOrder(prevShapes, nextNet);
+        if (mergedOrdered.length === 0) return prev;
+        const isFreehandDrawMode = activeMode === 'pen' || activeMode === 'pencil';
+        const rawOrdered =
+          isFreehandDrawMode && prev.construct && mergedOrdered.length > prevShapes.length
+            ? mergedOrdered.map((sh, i) => (i >= prevShapes.length ? { ...sh, construction: true as const } : sh))
+            : mergedOrdered;
 
         const rels = mirrorRelationsRef?.current ?? [];
         const synced = rels.length > 0 ? syncAssociativeMirrorsOnShapes(rawOrdered, rels) : null;
@@ -251,7 +256,7 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
         return next;
       }, transient ? { transient: true } : undefined);
     },
-    [mirrorRelationsRef, onUpdateSketch, pathEditTarget],
+    [activeMode, mirrorRelationsRef, onUpdateSketch, pathEditTarget],
   );
 
   const applyShapesUpdate = useCallback(
@@ -402,7 +407,8 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
   );
 
   const handleToggleSelectedConstruction = useCallback(() => {
-    if (validSelectedIndices.length === 0) {
+    const isDrawTool = sketch.tool !== 'select' && sketch.tool !== 'dimension';
+    if (isDrawTool || activeMode === 'pen' || activeMode === 'pencil' || validSelectedIndices.length === 0) {
       onToggleConstruction();
       return;
     }
@@ -413,7 +419,7 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
         ? t('sketch.modify.toast.constructionOn')
         : t('sketch.modify.toast.constructionOff'),
     );
-  }, [applyShapesUpdate, onNotify, onToggleConstruction, shapes, t, validSelectedIndices]);
+  }, [activeMode, applyShapesUpdate, onNotify, onToggleConstruction, shapes, sketch.tool, t, validSelectedIndices]);
 
   return { snapTolMm, pxPerMm, commitNetworkToSketch, applyShapesUpdate, enterPathEditMode, exitPathEditMode, handleCopySelected, handlePasteClipboard, handleDuplicateSelected, handleFlipSelected, handleToggleSelectedConstruction };
 }

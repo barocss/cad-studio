@@ -76,6 +76,7 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
   /** Every profile edit (viewport or panel) is settled against its constraints before it is shown. */
   // A new shape keeps the current one beside it when that one is closed (one profile of several loops).
   const [sketchHistory] = useState(createDraftHistory);
+  const [, setHistoryVersion] = useState(0);
   const shapePlacement = useRef<{ doc: StudioDoc; generation: number; kind: 'rectangle' | 'circle' | 'slot' | 'polygon'; before: ReturnType<typeof draftHistoryState> } | null>(null);
   const queuedSketchHistory = useRef<{ doc: StudioDoc; generation: number; draft: SketchState } | null>(null);
   const renderedSketch = useRef({ draft: sketch, generation: sketchGeneration.current });
@@ -241,12 +242,13 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
       };
     });
   }, [docNow, setSketchError, setSketch, sketchGeneration, sketchHistory]);
-  useEffect(() => { if (!sketch) { setSketchError(null); sketchHistory.clear(); queuedSketchHistory.current = null; shapePlacement.current = null; } }, [sketch, sketchHistory, setSketchError]);
+  useEffect(() => { if (!sketch) { setSketchError(null); sketchHistory.clear(); queuedSketchHistory.current = null; shapePlacement.current = null; setHistoryVersion(v => v + 1); } }, [sketch, sketchHistory, setSketchError]);
 
   const recordSketchDraft = (before: SketchState, after: SketchState) => {
     sketchHistory.push(draftHistoryState(doc, before), draftHistoryState(doc, after));
     liveShape.current = after.shape;
     queuedSketchHistory.current = { doc, generation: sketchGeneration.current, draft: after };
+    setHistoryVersion(v => v + 1);
   };
   const setActiveOutline = (next: SketchState) => {
     liveShape.current = next.shape;

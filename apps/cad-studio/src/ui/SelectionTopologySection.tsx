@@ -16,7 +16,6 @@ import { translateHudStepText } from '../i18n/fieldsRibbonI18n';
 import { quantityText } from './quantityText';
 import { describePrintFaceStatus } from './selectionInspectorHelpers';
 import {
-  PUSH_PULL_STEP_PRESETS,
   findAllPromotableDirectNodes,
   resolveOutputKeyForBody,
   runDirectPushPull,
@@ -374,9 +373,12 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
                   data-direct-push-pull-input="true"
                   value={pushPullDist}
                   onStep={delta => {
-                    const base = Number.isFinite(Number(pushPullDist)) ? Number(pushPullDist) : 2;
-                    setPushPullDist(String(Math.round((base + delta * 0.5) * 1000) / 1000));
+                    const base = Number.isFinite(Number(pushPullDist)) ? Number(pushPullDist) : 0;
+                    const stepDelta = Math.round(delta * 0.5 * 1000) / 1000;
+                    const nextVal = Math.round((base + stepDelta) * 1000) / 1000;
+                    setPushPullDist(String(nextVal));
                     if (directError) setDirectError(null);
+                    applyPushPull(stepDelta);
                   }}
                   onChange={e => {
                     setPushPullDist(e.target.value);
@@ -391,31 +393,6 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
                   }}
                 />
               </InspectorFieldRow>
-              <div className="flex flex-wrap items-center gap-1 pt-1">
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="default"
-                  disabled={!fresh || busy}
-                  data-direct-push-pull-apply="true"
-                  onClick={() => applyPushPull()}
-                >
-                  {t('directMain.applyBtn')}
-                </Button>
-                {PUSH_PULL_STEP_PRESETS.map(step => (
-                  <Button
-                    key={step}
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={!fresh || busy}
-                    data-direct-push-pull-preset={step}
-                    onClick={() => applyPushPull(step)}
-                  >
-                    {step > 0 ? `+${step}` : String(step)} mm
-                  </Button>
-                ))}
-              </div>
               {(latestPromotable || canFreeze) && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
                   {latestPromotable && (

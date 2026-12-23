@@ -243,6 +243,22 @@ export function classifySketchLayerItems(shapes: readonly SketchShape[]): readon
   });
 }
 
+/**
+ * Partition classified sketch layer items into distinct display groups so closed
+ * construction shapes appear under "Construction" rather than "Open Paths".
+ */
+export function partitionSketchLayerGroups(entries: readonly SketchLayerEntry[]): {
+  readonly closedEntries: readonly SketchLayerEntry[];
+  readonly openPathEntries: readonly SketchLayerEntry[];
+  readonly constructionEntries: readonly SketchLayerEntry[];
+} {
+  return {
+    closedEntries: entries.filter(e => e.group === 'closed' && !e.isConstruction),
+    openPathEntries: entries.filter(e => e.group === 'open' && !e.isConstruction),
+    constructionEntries: entries.filter(e => e.isConstruction),
+  };
+}
+
 function LayerGlyph({ glyph, construction }: { readonly glyph: SketchLayerGlyphKind; readonly construction: boolean }) {
   const dash = construction ? '2.2 1.8' : undefined;
   if (glyph === 'rectangle') {
@@ -342,8 +358,10 @@ export const SketchLayersPanel = memo(function SketchLayersPanel({
   const t = useStudioT();
   const shapes = useMemo(() => getSketchShapes(sketch), [sketch]);
   const entries = useMemo(() => classifySketchLayerItems(shapes), [shapes]);
-  const closedEntries = useMemo(() => entries.filter(e => e.group === 'closed'), [entries]);
-  const openEntries = useMemo(() => entries.filter(e => e.group === 'open'), [entries]);
+  const { closedEntries, openPathEntries, constructionEntries } = useMemo(
+    () => partitionSketchLayerGroups(entries),
+    [entries],
+  );
   const selectedSet = useMemo(() => new Set(selectedShapeIndices), [selectedShapeIndices]);
 
   const handleRowClick = (index: number, shiftKey: boolean) => {
@@ -502,7 +520,8 @@ export const SketchLayersPanel = memo(function SketchLayersPanel({
       ) : (
         <div className="flex flex-col gap-2.5" role="listbox" aria-multiselectable="true">
           {renderGroup(t('sketch.layers.closedGroup'), closedEntries, 'closed')}
-          {renderGroup(t('sketch.layers.openGroup'), openEntries, 'open')}
+          {renderGroup(t('sketch.layers.openPathsGroup'), openPathEntries, 'open')}
+          {renderGroup(t('sketch.layers.constructionGroup'), constructionEntries, 'construction')}
           {referenceImages.length > 0 && (
             <div className="flex flex-col gap-1" data-sketch-layers-group="references">
               <div className="flex items-center justify-between px-1.5 pt-1 text-[12px] font-semibold text-muted-foreground">

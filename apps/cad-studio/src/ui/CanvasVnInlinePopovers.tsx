@@ -64,8 +64,8 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
     <>
       {inlineDim && inlineDimScreen && inlineDimScreen.every(Number.isFinite) && (
         <div
-          className="inline-canvas-dim-popover pointer-events-auto rounded-lg border border-sky-400/70 bg-popover/95 p-1.5 shadow-xl backdrop-blur-md"
-          style={{ left: `${inlineDimScreen[0]}px`, top: `${Math.max(56, inlineDimScreen[1] - 10)}px` }}
+          className="inline-canvas-dim-popover pointer-events-auto z-30 rounded-lg border border-sky-400/70 bg-popover/95 p-1.5 shadow-xl backdrop-blur-md"
+          style={{ left: `${inlineDimScreen[0]}px`, top: `${Math.max(64, inlineDimScreen[1] - 18)}px` }}
           data-inline-canvas-dim-popover="true"
         >
           <div className="flex items-center gap-1">

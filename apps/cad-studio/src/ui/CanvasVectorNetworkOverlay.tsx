@@ -2031,7 +2031,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           onPointerUp={handleSvgPointerUp}
           onPointerCancel={handleSvgPointerUp}
         >
-          <CanvasVnDefsAndRegionsSvg activeMode={activeMode} symmetryAxis={symmetryAxis} spacePanActive={spacePanActive} regionShadeEnabled={regionShadeEnabled} project={project} regionShadeEval={regionShadeEval} smartGuidesResult={smartGuidesResult} modifyHoverPreview={modifyHoverPreview} filletCorners={filletCorners} filletHoverPreview={filletHoverPreview} />
+          <CanvasVnDefsAndRegionsSvg activeMode={activeMode} symmetryAxis={symmetryAxis} spacePanActive={spacePanActive} regionShadeEnabled={regionShadeEnabled} project={project} regionShadeEval={regionShadeEval} smartGuidesResult={smartGuidesResult} modifyHoverPreview={modifyHoverPreview} filletCorners={inlineDim ? [] : filletCorners} filletHoverPreview={inlineDim ? null : filletHoverPreview} />
           {(regionShadeEnabled || activeMode === 'paint-bucket') && regionShadeEval.hoveredRegion && !isDragging && !inlineDim && !isDimensionMode && (() => {
             const reg = regionShadeEval.hoveredRegion;
             const anchorPt = hoverWorld ?? reg.centroid;
@@ -2297,7 +2297,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             </g>
           )}
 
-          <CanvasVnSlotAndGuidesSvg spacePanActive={spacePanActive} project={project} isDragging={isDragging} marqueeRect={marqueeRect} pathEditTarget={pathEditTarget} dragStateRef={dragStateRef} shapes={shapes} isPathEditing={isPathEditing} pathEditCircle={pathEditCircle} pathEditSlot={pathEditSlot} cornerData={cornerData} selectedCornerVertexIndices={selectedCornerVertexIndices} beginCapture={beginCapture} redlineGuides={redlineGuides} />
+          <CanvasVnSlotAndGuidesSvg spacePanActive={spacePanActive} project={project} isDragging={isDragging} marqueeRect={marqueeRect} pathEditTarget={pathEditTarget} dragStateRef={dragStateRef} shapes={shapes} isPathEditing={isPathEditing} pathEditCircle={pathEditCircle} pathEditSlot={pathEditSlot} cornerData={inlineDim ? null : cornerData} selectedCornerVertexIndices={selectedCornerVertexIndices} beginCapture={beginCapture} redlineGuides={redlineGuides} />
           {(isDragging ? dragSnapGuides : smartGuidesResult.modelGuides).map((g, idx) => {
             const p0 = project(g.from);
             const p1 = project(g.to);
@@ -2385,7 +2385,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             );
           })}
 
-          <CanvasVnTransformAndDiagnosticsSvg activeMode={activeMode} spacePanActive={spacePanActive} diagnostics={diagnostics} focusedDiagnosticId={focusedDiagnosticId} onApplyDiagnosticRepair={onApplyDiagnosticRepair} onNotify={onNotify} width={width} project={project} unproject={unproject} t={t} network={network} hoverWorld={hoverWorld} isDragging={isDragging} activeRotationDeg={activeRotationDeg} setActiveRotationDeg={setActiveRotationDeg} touchLoupe={touchLoupe} setActiveGapReadout={setActiveGapReadout} dragStateRef={dragStateRef} shapes={shapes} validSelectedIndices={validSelectedIndices} selectionBounds={selectionBounds} isSelectDirect={isSelectDirect} isScaleMode={isScaleMode} isPathEditing={isPathEditing} applyShapesUpdate={applyShapesUpdate} beginCapture={beginCapture} topologySummary={topologySummary} smartGapGroup={smartGapGroup} liveCursorHudText={liveCursorHudText} liveCursorScreen={liveCursorScreen} cursorInferenceSummary={cursorInferenceSummary} />
+          <CanvasVnTransformAndDiagnosticsSvg activeMode={activeMode} spacePanActive={spacePanActive} diagnostics={diagnostics} focusedDiagnosticId={focusedDiagnosticId} onApplyDiagnosticRepair={onApplyDiagnosticRepair} onNotify={onNotify} width={width} project={project} unproject={unproject} t={t} network={network} hoverWorld={hoverWorld} isDragging={isDragging} activeRotationDeg={activeRotationDeg} setActiveRotationDeg={setActiveRotationDeg} touchLoupe={touchLoupe} setActiveGapReadout={setActiveGapReadout} dragStateRef={dragStateRef} shapes={shapes} validSelectedIndices={validSelectedIndices} selectionBounds={selectionBounds} isSelectDirect={isSelectDirect} isScaleMode={isScaleMode} isPathEditing={isPathEditing} applyShapesUpdate={applyShapesUpdate} beginCapture={beginCapture} topologySummary={topologySummary} smartGapGroup={smartGapGroup} liveCursorHudText={inlineDim ? null : liveCursorHudText} liveCursorScreen={liveCursorScreen} cursorInferenceSummary={cursorInferenceSummary} />
         </svg>
       )}
 

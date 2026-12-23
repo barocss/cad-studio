@@ -4,7 +4,7 @@ import { slotEndpoint } from '../sketch/slotEndpoint';
 import { canEditOpenPolylineTerminalDraft, openPolylineTerminalLength } from '../sketch/openPolylineTerminalLength';
 import { canEditOpenLineLength, openLineLength } from '../sketch/openLineLength';
 import { slotWidth } from '../sketch/slotWidth';
-import { applyUnifiedConstructionToggle, isConstructionActiveForSelection, isShapeFixed, setShapeFixed } from '../sketch/sketch2dTransform';
+import { isShapeFixed, setShapeFixed } from '../sketch/sketch2dTransform';
 import { slotCentre } from '../sketch/slotCentre';
 import { countPickedSketchEdges, type SketchEdgeExtrudeKind } from '../sketch/sketchEdgeExtrude';
 import { VertexPlaneSummary } from './VertexPlaneSummary';
@@ -624,10 +624,9 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
               <Switch
                 aria-label={t('sketch.panel.constructionMode')}
                 data-sketch-inspector-construction="true"
-                checked={isConstructionActiveForSelection(sketch, selectedShapeIndices)}
-                onCheckedChange={() => {
-                  const res = applyUnifiedConstructionToggle(sketch, selectedShapeIndices);
-                  onReplaceSketch?.(res.next);
+                checked={Boolean(sketch.construct)}
+                onCheckedChange={next => {
+                  onReplaceSketch?.({ ...sketch, construct: Boolean(next) });
                 }}
               />
             }
