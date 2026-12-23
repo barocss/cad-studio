@@ -216,10 +216,23 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
 
         <span className="mx-1 h-5 w-px bg-border/80" aria-hidden="true" />
 
-        {/* Workplane (Tab cycles XY / XZ / YZ) */}
+        {/* Workplane (View 3D arbitrary camera plane, or Tab cycles XY / XZ / YZ) */}
         <div className="flex items-center gap-0.5 rounded-lg border border-border/70 bg-background/70 p-0.5" role="group" aria-label={t('sketch3d.workplane')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-pressed={editor.autoPlane}
+            data-sketch3d-plane-auto="true"
+            title={t('sketch3d.planeAutoTip')}
+            className={`h-7 rounded-md px-2 text-[12px] ${editor.autoPlane ? ACTIVE_PILL : IDLE_PILL}`}
+            onMouseDown={preventDockPointerFocus}
+            onClick={() => editor.setAutoPlane(!editor.autoPlane)}
+          >
+            {t('sketch3d.planeAuto')}
+          </Button>
           {PLANES.map(pl => {
-            const active = editor.plane === pl;
+            const active = !editor.autoPlane && editor.plane === pl;
             return (
               <Button
                 key={pl}

@@ -21,11 +21,44 @@ const AXIS_DIR: Record<Axis3, V3> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }
 /** The work plane's two in-plane axes. */
 export const PLANE_AXES: Record<WorkPlane, [Axis3, Axis3]> = { xy: ['x', 'y'], xz: ['x', 'z'], yz: ['y', 'z'] };
 
+/**
+ * Picks the 3D work plane most perpendicular to the current camera viewing ray `dir`.
+ * Orbiting to top/bottom selects `xy`; orbiting to front/back selects `xz` (drawing vertically along Z);
+ * orbiting to left/right selects `yz` (drawing vertically along Z).
+ */
+export function pickDominantWorkPlaneFromRay(dir: V3): WorkPlane {
+  const ax = Math.abs(dir[0]);
+  const ay = Math.abs(dir[1]);
+  const az = Math.abs(dir[2]);
+  if (az >= ax && az >= ay) return 'xy';
+  if (ay >= ax) return 'xz';
+  return 'yz';
+}
+
 /** Where the ray meets the work plane through `through`; null when it runs along it or away from it. */
 export function onPlane(origin: V3, dir: V3, plane: WorkPlane, through: V3): V3 | null {
   const n = PLANE_NORMAL[plane], d = dot(dir, n); if (Math.abs(d) < 1e-9) return null;
   const t = dot(sub(through, origin), n) / d; if (t < 0) return null;
   return [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t];
+}
+
+/**
+ * Intersects cursor ray `(origin, dir)` with the plane perpendicular to an arbitrary 3D `normal`
+ * (e.g. the camera's forward viewing direction at a 45° orbit) passing through `through`.
+ */
+export function onArbitraryPlane(origin: V3, dir: V3, normal: V3, through: V3): V3 | null {
+  const nLen = Math.hypot(normal[0], normal[1], normal[2]);
+  if (!Number.isFinite(nLen) || nLen < 1e-9) return null;
+  const n: V3 = [normal[0] / nLen, normal[1] / nLen, normal[2] / nLen];
+  const d = dot(dir, n);
+  if (Math.abs(d) < 1e-9) return null;
+  const t = dot(sub(through, origin), n) / d;
+  if (!Number.isFinite(t) || t < 0) return null;
+  return [
+    Math.round((origin[0] + dir[0] * t) * 100) / 100,
+    Math.round((origin[1] + dir[1] * t) * 100) / 100,
+    Math.round((origin[2] + dir[2] * t) * 100) / 100,
+  ];
 }
 
 /** The point on the line through `from` along `axis` nearest the ray (the closest points of two lines); null when they run alike. */
