@@ -28,7 +28,7 @@ import {
   type PcbStepManifest,
 } from '@barocss/cad-model/assembly';
 import { usePcbRevisionController } from './usePcbRevisionController';
-import { carrySelection, commands, patchValues, refOf, selectedBodies, subdNodeOf, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app';
+import { carrySelection, commands, featureOfPick, patchValues, refOf, selectedBodies, subdNodeOf, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app';
 import { explodeTextNodeInDoc } from '@barocss/cad-model/app';
 import { isRefusal } from '@barocss/cad-model/engine';
 import { bodyName, lookOf } from '@barocss/cad-model/app';
@@ -3883,6 +3883,14 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     ) {
       return [];
     }
+    // When clicking an existing Hole's face, yield to `idleEdit` (`holeHandles`) so the Hole's real
+    // 2D center move puck (`c0+c1`) and diameter arrow (`dia`) appear instead of a sideways face-offset arrow.
+    if (selection.faces.length === 1 && !selection.edges.length) {
+      const pickedFeatureIdx = featureOfPick(selection, bodies, evaluated.nodes);
+      if (pickedFeatureIdx !== null && evaluated.nodes[pickedFeatureIdx]?.kind === 'hole') {
+        return [];
+      }
+    }
     return V02_DIRECT_MANIPULATION_DRIVER.resolveHandles(ctx, smartEdgeMode, smartFaceMode);
   }, [
     active, sketch, section, rendering, drawing, assembly.draft, instDrag,
@@ -3998,38 +4006,9 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
             }
           }
 
-          // Engage the same geometric wall-bisect clamp (`handleDrag`) used by active command gizmos so dragging
-          // Smart Direct Fillet/Chamfer/Shell/Extrude past a face limit holds the last valid value & 3D preview
-          // instead of snapping back to the unedited 0 mm solid.
-          if (typeof patch[resolved.valueKey] === 'number' && Number.isFinite(committedVal)) {
-            let hd = handleDrag.current;
-            const sameRunningCmd = Boolean(curActive && curActive.cmd.id === cmd.id);
-            if (!hd || hd.key !== resolved.valueKey || !hd.dragging || !sameRunningCmd) {
-              const startOk = Boolean(sameRunningCmd && curActive?.preview === 'ok');
-              const startVal = startOk ? Number(curActive?.values[resolved.valueKey]) : spec.initialValue;
-              hd = handleDrag.current = {
-                key: resolved.valueKey,
-                lastOk: Number.isFinite(startVal) ? startVal : spec.initialValue,
-                hasOk: startOk,
-                wall: 0,
-                bad: null,
-                want: committedVal,
-                step: handleStep,
-                dragging: true,
-              };
-            }
-            hd.want = committedVal;
-            if (hd.hasOk !== false && hd.bad !== null && (committedVal - hd.bad) * hd.wall >= 0) {
-              const cur = Number(curActive?.values[resolved.valueKey]);
-              committedVal =
-                Number.isFinite(cur) && (cur - hd.lastOk) * hd.wall > 0 && (hd.bad - cur) * hd.wall > 0
-                  ? cur
-                  : hd.lastOk;
-              patch[resolved.valueKey] = committedVal;
-            }
-            if (done) hd.dragging = false;
-          }
-
+          // Keep the Active Command HUD open on Smart Direct drag release (no surprise auto-commit on mouse-up
+          // and no silent drag wall) so the user can adjust Draft (`기울기`), Join/Cut/New body, or exact values
+          // and confirm explicitly with Enter / Apply.
           setActive(prev => {
             if (prev && prev.cmd.id === cmd.id) {
               const unchanged = Object.entries(patch).every(([k, val]) => prev.values[k] === val);
@@ -4043,16 +4022,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
               preview: 'busy',
             };
           });
-
-          if (done && Math.abs(resolved.value - spec.initialValue) >= 1e-4) {
-            smartAutoCommitRef.current = {
-              cmdId: cmd.id,
-              valueKey: resolved.valueKey,
-              value: committedVal,
-              initialValue: spec.initialValue,
-              allowWallClamp: true,
-            };
-          }
+          smartAutoCommitRef.current = null;
         },
       }];
     });

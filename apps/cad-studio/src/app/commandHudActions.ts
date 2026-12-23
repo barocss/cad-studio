@@ -1,5 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { patchValues, shownFields, type Values } from '@barocss/cad-model/app';
+import { listSplitSurfaceOptions, pickDefaultSplitSketchIndex } from './splitToolPicker';
+import { loadStudioLocale } from '../i18n/studioI18n';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { isExtrudeToFace } from '@barocss/cad-model/app';
 import { isReferencePlaneEdit } from '@barocss/cad-model/app';
@@ -142,7 +144,23 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
       delete nextExprs[key];
       cleared = { ...cleared, fieldExprBindings: Object.keys(nextExprs).length ? nextExprs : undefined };
     }
-    const values = patchValues(current.cmd, current.ctx, current.values, { [key]: value });
+    const extraPatch: Values = { [key]: value };
+    if (current.cmd.id === 'split' && key === 'toolKind') {
+      if (value === 'sketch') {
+        const curIdx = Number(current.values.toolSketch);
+        if (!Number.isInteger(curIdx) || current.ctx.doc.nodes[curIdx]?.kind !== 'sketch') {
+          const defIdx = pickDefaultSplitSketchIndex(current.ctx.doc);
+          if (defIdx !== null) extraPatch.toolSketch = defIdx;
+        }
+      } else if (value === 'surface') {
+        const curSurf = typeof current.values.toolSurface === 'string' ? current.values.toolSurface.trim() : '';
+        if (!curSurf) {
+          const opts = listSplitSurfaceOptions(current.ctx, loadStudioLocale());
+          if (opts.length > 0) extraPatch.toolSurface = opts[0]!.key;
+        }
+      }
+    }
+    const values = patchValues(current.cmd, current.ctx, current.values, extraPatch);
     const fields = current.cmd.fields ? shownFields(current.cmd.fields(extrudeJoinContext(cleared), values), values) : [];
     const clearedNumeric = value === '' ? fields.find(field => field.key === key && field.kind !== 'choice' && field.kind !== 'text' && field.kind !== 'file') : undefined;
     const hasSpecializedProblem = hasFilletInteriorProblem({ ...cleared, values }) || Boolean(filletSectionNumberProblem({ ...cleared, values }));

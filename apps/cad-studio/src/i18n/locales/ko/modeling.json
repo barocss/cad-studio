@@ -521,5 +521,13 @@
   "directEdit.inverse.param.angle": "각도",
   "directEdit.inverse.param.thickness": "두께",
   "directEdit.inverse.param.width": "너비",
-  "directEdit.inverse.param.size": "크기"
+  "directEdit.inverse.param.size": "크기",
+  "split.picker.noSketches": "스케치 없음 — 먼저 스케치를 그려주세요",
+  "split.picker.selectSketch": "절단 스케치 선택…",
+  "split.picker.sketchClickHint": "또는 3D 화면·좌측 브라우저에서 스케치를 클릭해 바로 선택",
+  "split.picker.noSurfaces": "선택 가능한 다른 곡면/바디가 없습니다",
+  "split.picker.selectSurface": "절단 곡면 선택…",
+  "split.picker.surfaceClickHint": "또는 3D 화면에서 절단할 곡면 바디를 클릭해 바로 선택",
+  "inspector.sketch.move3d": "3D 위치 / 평면 이동",
+  "inspector.sketch.planePreset": "스케치 기준 평면"
 }

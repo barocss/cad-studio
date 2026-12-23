@@ -1,0 +1,75 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { emptyDoc, withNode, type SketchNode } from '@barocss/cad-model/doc';
+import { commands } from '@barocss/cad-model/app';
+import {
+  classifySketchPlanePreset,
+  listSplitSketchOptions,
+  pickDefaultSplitSketchIndex,
+  repositionSketchPlaneInDoc,
+  resolveSketchNodePlane,
+} from '../src/app/splitToolPicker';
+import { resolveActiveProfilePick, shouldKeepProfilesVisibleForActiveCommand } from '../src/app/commandFirstProfile';
+
+describe('Split sketch picker & 3D sketch plane mover', () => {
+  it('lists standalone sketches first with human-readable labels & plane tags', () => {
+    let doc = emptyDoc();
+    doc = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [40, 20] } as SketchNode);
+    doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 10 });
+    doc = withNode(doc, {
+      kind: 'sketch',
+      profile: 'rectangle',
+      min: [5, 0],
+      max: [15, 20],
+      plane: { origin: [0, 12, 0], xAxis: [1, 0, 0], normal: [0, -1, 0] },
+    } as SketchNode);
+
+    const optsKo = listSplitSketchOptions(doc, 'ko');
+    assert.equal(optsKo.length, 2);
+    assert.equal(optsKo[0]!.index, 2, 'standalone sketch should be prioritized first');
+    assert.equal(optsKo[0]!.standalone, true);
+    assert.match(optsKo[0]!.label, /XZ Y=12/);
+    assert.equal(optsKo[1]!.index, 0);
+    assert.equal(optsKo[1]!.standalone, false);
+    assert.equal(pickDefaultSplitSketchIndex(doc), 2);
+  });
+
+  it('repositions a sketch plane in 3D space (preset, origin, normalOffset) and detaches planeRef', () => {
+    let doc = emptyDoc();
+    doc = withNode(doc, {
+      kind: 'sketch',
+      profile: 'circle',
+      center: [0, 0],
+      radius: 10,
+      planeRef: 99,
+    } as unknown as SketchNode);
+
+    const moved = repositionSketchPlaneInDoc(doc, 0, { preset: 'yz', origin: [25, 4, 8] });
+    assert.notEqual(moved, doc);
+    const movedNode = moved.nodes[0] as SketchNode;
+    assert.equal(movedNode.planeRef, undefined, 'planeRef should be detached when moving freely in 3D');
+    assert.deepEqual(movedNode.plane?.origin, [25, 4, 8]);
+    assert.equal(classifySketchPlanePreset(resolveSketchNodePlane(moved, 0)), 'yz');
+
+    const shifted = repositionSketchPlaneInDoc(moved, 0, { normalOffset: 40 });
+    assert.deepEqual((shifted.nodes[0] as SketchNode).plane?.origin, [40, 4, 8]);
+  });
+
+  it('keeps sketches visible & clickable during Split (toolKind=sketch) without dropping body selection', () => {
+    assert.equal(shouldKeepProfilesVisibleForActiveCommand('split'), true);
+    const splitCmd = commands.find(c => c.id === 'split')!;
+    const active = {
+      cmd: splitCmd,
+      ctx: { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [0] } },
+      values: { toolKind: 'sketch', toolSketch: 0, outputSide: 'both' },
+      preview: 'ok' as const,
+    };
+    const res = resolveActiveProfilePick(active, () => ({ faces: [], edges: [], bodies: [], sketches: [2] }));
+    assert.equal(res.kind, 'retarget');
+    if (res.kind === 'retarget') {
+      assert.deepEqual(res.selection.bodies, [0], 'target body selection must stay intact');
+      assert.equal(res.active.values.toolSketch, 2, 'clicked sketch index must be written to toolSketch');
+      assert.equal(res.active.preview, 'busy');
+    }
+  });
+});

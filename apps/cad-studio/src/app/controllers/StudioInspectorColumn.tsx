@@ -4,6 +4,13 @@ import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
 import { lookKey, lookKeyChain, lookOf, ownLookKey, refOf } from '@barocss/cad-model/app';
 import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
+import {
+  classifySketchPlanePreset,
+  repositionSketchPlaneInDoc,
+  resolveSketchNodePlane,
+  type SketchPlanePreset,
+} from '../splitToolPicker';
+import { Input } from '@/components/ui/input';
 import type { Appearance, SketchNode } from '@barocss/cad-model/doc';
 import { sketchShapes, type SketchState } from '@barocss/cad-model/sketch';
 import type { CanvasVectorTool } from '../../sketch/canvasVectorNetwork';
@@ -1310,6 +1317,60 @@ export function StudioInspectorColumn({
                       <b className="insp-metric-val">{Math.max(1, shapeCount)}</b>
                     </div>
                   </div>
+                  {(() => {
+                    const resolvedPlane = resolveSketchNodePlane(doc, skIdx);
+                    const activePreset = classifySketchPlanePreset(resolvedPlane);
+                    const origin = resolvedPlane.origin;
+                    const applyOriginAxis = (axisIndex: 0 | 1 | 2, raw: string) => {
+                      const parsed = Number(raw);
+                      if (!Number.isFinite(parsed)) return;
+                      const nextOrigin: [number, number, number] = [origin[0], origin[1], origin[2]];
+                      nextOrigin[axisIndex] = parsed;
+                      commit(repositionSketchPlaneInDoc(doc, skIdx, { origin: nextOrigin }));
+                    };
+                    return (
+                      <div className="flex flex-col gap-1.5 rounded-md border border-border/60 bg-background/40 p-2" data-sketch-plane-mover="true">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[12px] font-medium text-muted-foreground">{t('inspector.sketch.move3d')}</span>
+                          <div className="inline-flex items-center gap-1" role="group" aria-label={t('inspector.sketch.planePreset')}>
+                            {(['xy', 'xz', 'yz'] as const satisfies readonly SketchPlanePreset[]).map(preset => {
+                              const isActive = activePreset === preset;
+                              return (
+                                <Button
+                                  key={preset}
+                                  type="button"
+                                  size="xs"
+                                  variant={isActive ? 'secondary' : 'outline'}
+                                  className={isActive ? 'h-6 border-primary bg-primary/15 px-2 text-[12px] font-semibold text-[var(--studio-accent-text)]' : 'h-6 px-2 text-[12px]'}
+                                  aria-pressed={isActive}
+                                  data-sketch-plane-preset={preset}
+                                  onClick={() => commit(repositionSketchPlaneInDoc(doc, skIdx, { preset }))}
+                                >
+                                  {preset.toUpperCase()}
+                                </Button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {(['X', 'Y', 'Z'] as const).map((axisName, axisIndex) => (
+                            <label key={axisName} className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
+                              <span>{axisName} (mm)</span>
+                              <Input
+                                type="number"
+                                step={1}
+                                className="h-7 px-1.5 text-[12px]"
+                                aria-label={`${axisName} (mm)`}
+                                data-sketch-origin-axis={axisName.toLowerCase()}
+                                value={Math.round(origin[axisIndex]! * 100) / 100}
+                                onChange={e => applyOriginAxis(axisIndex as 0 | 1 | 2, e.currentTarget.value)}
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <div className="grid grid-cols-2 gap-1.5 pt-1">
                     <Button
                       type="button"
