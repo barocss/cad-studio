@@ -139,6 +139,33 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
         </g>,
       );
     }
+    if (L.linearPatternGuide) {
+      const lg = L.linearPatternGuide;
+      const firstPt = lg.copyPoints[0];
+      const lastPt = lg.copyPoints[lg.copyPoints.length - 1];
+      const pillText = `${lg.spacing} mm · ${lg.count}×`;
+      const pillW = Math.max(66, pillText.length * 7 + 14);
+      items.push(
+        <g key="g-linear-pattern-guide" pointerEvents="none" data-gizmo="linear-pattern-guide">
+          <line
+            x1={firstPt[0]} y1={firstPt[1]} x2={lastPt[0]} y2={lastPt[1]}
+            stroke={lg.color} strokeWidth={2} strokeDasharray="5 3" strokeOpacity={0.85}
+          />
+          {lg.copyPoints.map((cp, idx) => (
+            <circle
+              key={`lg-copy-${idx}`}
+              cx={cp[0]} cy={cp[1]} r={idx === 0 ? 4.5 : 3.5}
+              fill={idx === 0 ? '#f59e0b' : lg.color}
+              stroke="#0f172a" strokeWidth={1.25}
+            />
+          ))}
+          <g transform={`translate(${lastPt[0] + 10}, ${lastPt[1] - 12})`}>
+            <rect x={0} y={-10} width={pillW} height={20} rx={5} fill="rgba(15, 23, 42, 0.86)" stroke={lg.color} strokeWidth={1} />
+            <text x={pillW / 2} y={3.5} textAnchor="middle" fill="#e2e8f0" fontSize={11} fontWeight={600}>{pillText}</text>
+          </g>
+        </g>,
+      );
+    }
     for (const q of L.planes) {
       const active = same(drag?.hit ?? null, { kind: 'plane', axes: q.axes }), on = active || same(hot, { kind: 'plane', axes: q.axes }), color = on ? HOT : mix[q.axes[0] === 0 && q.axes[1] === 1 ? 0 : q.axes[0] === 1 ? 1 : 2];
       items.push(<polygon key={'gp' + q.axes.join('')} points={pts(q.points)} fill={color} fillOpacity={active ? 0.44 : on ? 0.32 : 0.14} stroke={active ? DRAG_EDGE : color} strokeOpacity={active ? 0.95 : on ? 0.9 : 0.72} strokeWidth={active ? 2.2 : on ? 1.8 : 1.3} strokeLinejoin="round" className="gizmo-plane" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo={'plane' + q.axes.map(a => 'XYZ'[a]).join('')} />);
@@ -272,7 +299,8 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
         }
       }
     }
-    if (!L.cubes.length) items.push(<g key="go" aria-hidden="true">
+    const hasCenterPuck = handles.some(h => Boolean(h.plane));
+    if (!L.cubes.length && !hasCenterPuck) items.push(<g key="go" aria-hidden="true">
       <circle cx={L.origin[0]} cy={L.origin[1]} r={4.4} className="gizmo-origin" />
       <circle cx={L.origin[0]} cy={L.origin[1]} r={1.5} className="gizmo-origin-core" /></g>);
   }

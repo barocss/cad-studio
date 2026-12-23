@@ -1254,8 +1254,18 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     const rawPlane = String(active.values.plane ?? 'yz');
     const activePlane: MirrorGizmoPlane | null =
       rawPlane === 'yz' || rawPlane === 'xz' || rawPlane === 'xy' ? rawPlane : null;
+    const planeNormal: Vec3 = activePlane === 'yz' ? [1, 0, 0] : activePlane === 'xz' ? [0, 1, 0] : [0, 0, 1];
+    const [pu, pv] = splitPlaneTangentAxes(planeNormal);
+    const bMin = body?.mesh?.bounds?.min ?? [-15, -15, -15];
+    const bMax = body?.mesh?.bounds?.max ?? [15, 15, 15];
+    const bx = Math.max(8, (bMax[0] - bMin[0]) / 2);
+    const by = Math.max(8, (bMax[1] - bMin[1]) / 2);
+    const bz = Math.max(8, (bMax[2] - bMin[2]) / 2);
+    const halfU = (Math.abs(pu[0]) * bx + Math.abs(pu[1]) * by + Math.abs(pu[2]) * bz) * 1.2;
+    const halfV = (Math.abs(pv[0]) * bx + Math.abs(pv[1]) * by + Math.abs(pv[2]) * bz) * 1.2;
     return {
       origin,
+      previewPlane: activePlane ? { u: pu, v: pv, halfU, halfV, color: '#818cf8' } : undefined,
       mirrorPlaneBar: {
         activePlane,
         onSelectPlane: (nextPlane: MirrorGizmoPlane) => {
@@ -1287,6 +1297,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         label: studioT(activeLocale, spec.key === 'angleDeg' ? 'viewport.gizmo.holeAngle' : 'viewport.gizmo.holeCsa'),
         color: '#38bdf8',
         snapDeg: spec.snapDeg,
+        radiusScale: 1.2,
         valueDeg: spec.value,
         rangeDeg: [spec.min, spec.max],
       }],
@@ -1310,8 +1321,25 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     };
   })() : null;
 
+  const linearPatternGizmo: TransformGizmo | null =
+    (active?.cmd.id === 'linear-pattern' || active?.cmd.id === 'linear-feature-pattern') && !active.placing && !sketch
+      ? (() => {
+          const body = targetBodyOf(active, bodies);
+          const origin = bodyBoundsCenter(body);
+          const axisRaw = String(active.values.axis ?? 'x');
+          const dir: Vec3 = axisRaw === 'y' ? [0, 1, 0] : axisRaw === 'z' ? [0, 0, 1] : [1, 0, 0];
+          const spacing = parseOptionalNumber(active.values.step ?? active.values.spacing) ?? 20;
+          const count = Math.max(2, Math.min(64, Math.round(parseOptionalNumber(active.values.count) ?? 3)));
+          if (!Number.isFinite(spacing) || Math.abs(spacing) < 1e-4) return null;
+          return {
+            origin,
+            linearPatternGuide: { dir, spacing, count, color: '#38bdf8' },
+          };
+        })()
+      : null;
+
   const effectiveGizmo: TransformGizmo | null =
-    gizmo ?? extrudeDraftGizmo ?? chamferAngleGizmo ?? draftTiltGizmo ?? holeAngleGizmo ?? circularPatternGizmo ?? mirrorGizmo;
+    gizmo ?? extrudeDraftGizmo ?? chamferAngleGizmo ?? draftTiltGizmo ?? holeAngleGizmo ?? circularPatternGizmo ?? linearPatternGizmo ?? mirrorGizmo;
 
   const augmentedHandles: HandleSpec[] = (() => {
     if (draftTiltGizmo) return [];
@@ -1523,13 +1551,8 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
           };
         }
         hd.want = v;
-        // At or past the nearest value that failed: held at the last good one (those between are still tried).
-        // A value strictly between them is a bisect step in flight: it stays shown until its answer arrives.
-        // Only engage the wall once a real verified good value exists (never snap back to a failed starting preview).
-        if (hd.hasOk !== false && hd.bad !== null && (v - hd.bad) * hd.wall >= 0) {
-          const cur = Number(active?.values[h.key]);
-          v = Number.isFinite(cur) && (cur - hd.lastOk) * hd.wall > 0 && (hd.bad - cur) * hd.wall > 0 ? cur : hd.lastOk;
-        }
+        // Let dragged values follow the pointer directly up to and past any geometry limit so
+        // the user immediately sees where and why a refusal occurs (no silent mid-drag wall).
         if (done) hd.dragging = false;
         // An idle handle opens its feature's edit as the drag starts.
         setActive(a => {
