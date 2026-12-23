@@ -16,6 +16,7 @@ import { middlePlane } from './viewport/sectionView';
 import { shouldKeepProfilesVisibleForActiveCommand } from './app/commandFirstProfile';
 import { PALETTE_EXTRA } from './app/studioConstants';
 import { computeSketchWorldCenter, rotateSketchInDoc, scaleSketchInDoc, translateSketchInDoc } from './app/sketchSpatialTransform';
+import { freeSketchProfile } from './app/freeSketchProfile';
 import type { TransformGizmo } from './viewport/gizmo';
 import { StudioInspectorColumn } from './app/controllers/StudioInspectorColumn';
 import { StudioLeftPanel } from './app/controllers/StudioLeftPanel';
@@ -1138,6 +1139,16 @@ function StudioShell() {
     return keys;
   }, [doc, viewportBodies]);
   const sketchGizmoBaseRef = useRef<{ readonly doc: typeof doc; readonly origin: [number, number, number] } | null>(null);
+  const [sketchDragPreview, setSketchDragPreview] = useState<{ readonly index: number; readonly doc: typeof doc } | null>(null);
+  const displayedProfiles = useMemo(() => {
+    if (!sketchDragPreview) return profiles;
+    const { index, doc: previewDoc } = sketchDragPreview;
+    return profiles.map(p => {
+      if (p.id !== index) return p;
+      const { rings, outerCount, canPickRegion, ringClosed } = freeSketchProfile(previewDoc, index, shownDoc.parameters);
+      return { ...p, rings, outerCount, canPickRegion, ringClosed };
+    });
+  }, [profiles, sketchDragPreview, shownDoc.parameters]);
   const sketchTransformGizmo: TransformGizmo | null = useMemo(() => {
     if (
       active || sketch || gizmo || routeGizmo || cageInputActive || rendering || drawing || editNode !== null
@@ -1149,10 +1160,11 @@ function StudioShell() {
     const skIdx = c.selection.sketches[0]!;
     const skNode = doc.nodes[skIdx];
     if (!skNode || skNode.kind !== 'sketch' || skNode.suppressed) return null;
-    const origin = computeSketchWorldCenter(doc, skIdx);
+    // Keep drag origin anchored to drag-start snapshot while dragging so gizmo never fights pointer delta.
+    const origin = sketchGizmoBaseRef.current?.origin ?? computeSketchWorldCenter(doc, skIdx);
     const begin = () => {
       if (!sketchGizmoBaseRef.current) {
-        sketchGizmoBaseRef.current = { doc, origin };
+        sketchGizmoBaseRef.current = { doc, origin: computeSketchWorldCenter(doc, skIdx) };
       }
       return sketchGizmoBaseRef.current;
     };
@@ -1162,41 +1174,46 @@ function StudioShell() {
       planes: true,
       turn: [0, 1, 2],
       scale: true,
+      cancelOnEscape: true,
       onStart: () => {
         if (!c.canChangeDocument()) return;
-        sketchGizmoBaseRef.current = { doc, origin };
+        sketchGizmoBaseRef.current = { doc, origin: computeSketchWorldCenter(doc, skIdx) };
+      },
+      onCancel: () => {
+        sketchGizmoBaseRef.current = null;
+        setSketchDragPreview(null);
       },
       onMove: (delta, done) => {
-        if (!c.canChangeDocument()) return;
         const base = begin();
         const nextDoc = translateSketchInDoc(base.doc, skIdx, delta);
         if (done) {
           sketchGizmoBaseRef.current = null;
-          commit(nextDoc);
-        } else if (nextDoc !== doc) {
-          commit(nextDoc);
+          setSketchDragPreview(null);
+          if (nextDoc !== base.doc) commit(nextDoc);
+        } else {
+          setSketchDragPreview({ index: skIdx, doc: nextDoc });
         }
       },
       onTurn: (axis, degrees, done) => {
-        if (!c.canChangeDocument()) return;
         const base = begin();
         const nextDoc = rotateSketchInDoc(base.doc, skIdx, axis, degrees, base.origin);
         if (done) {
           sketchGizmoBaseRef.current = null;
-          commit(nextDoc);
-        } else if (nextDoc !== doc) {
-          commit(nextDoc);
+          setSketchDragPreview(null);
+          if (nextDoc !== base.doc) commit(nextDoc);
+        } else {
+          setSketchDragPreview({ index: skIdx, doc: nextDoc });
         }
       },
       onScale: (factor, done) => {
-        if (!c.canChangeDocument()) return;
         const base = begin();
         const nextDoc = scaleSketchInDoc(base.doc, skIdx, factor);
         if (done) {
           sketchGizmoBaseRef.current = null;
-          commit(nextDoc);
-        } else if (nextDoc !== doc) {
-          commit(nextDoc);
+          setSketchDragPreview(null);
+          if (nextDoc !== base.doc) commit(nextDoc);
+        } else {
+          setSketchDragPreview({ index: skIdx, doc: nextDoc });
         }
       },
     };
@@ -1259,7 +1276,7 @@ function StudioShell() {
       constraintInspection={constraintInspection}
       regions={regions}
       threads={threads}
-      profiles={active && !shouldKeepProfilesVisibleForActiveCommand(active.cmd.id) ? EMPTY_PROFILES : profiles}
+      profiles={active && !shouldKeepProfilesVisibleForActiveCommand(active.cmd.id) ? EMPTY_PROFILES : displayedProfiles}
       modelDims={active ? EMPTY_MODEL_DIMS : modelDims}
       modelDimEdit={editingModelDim}
       modelDimParams={effectiveParameters}
