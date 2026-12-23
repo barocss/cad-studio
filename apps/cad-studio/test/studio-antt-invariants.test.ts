@@ -111,6 +111,12 @@ import {
   pinImportedAsGhostReference,
   unpinGhostReference,
 } from '../src/assembly/ghostReferenceWorkflow';
+import {
+  clampDynamicsCursor,
+  isContactActiveAtTime,
+  jumpToDynamicsEvent,
+  runAssemblyDynamicsSimulation,
+} from '../src/ui/dynamicsPlaybackModel';
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -1473,5 +1479,62 @@ test('AnTT Invariant 9H: locked ghost reference BOM/export exclusion, mutation p
     assert.notEqual(resOverlap.status, 'ok');
     assert.equal(resOverlap.status, 'interference');
     assert.ok(resOverlap.interferenceMm > 0);
+  }
+});
+
+// ============================================================================
+// Invariant 9I: Dynamics Simulation Playback, Contact & Event Jump
+// (`StudioPlaybackTimeScale.antt`, #961)
+// Mirrors:
+//   dynamics_cursor_clamped,
+//   dynamics_contact_interval_containment,
+//   dynamics_event_jump_valid,
+//   dynamics_event_jump_exact_time
+// ============================================================================
+
+test('AnTT Invariant 9I: dynamics playback cursor clamp, contact interval containment, and event jump validity', () => {
+  const rng = mulberry32(0x961);
+
+  // 1. dynamics_cursor_clamped: cursor always stays within [0, duration]
+  for (let i = 0; i < 64; i++) {
+    const dur = 0.2 + rng() * 5;
+    const raw = (rng() - 0.3) * dur * 2.2;
+    const clamped = clampDynamicsCursor(raw, dur);
+    assert.ok(clamped >= 0 && clamped <= dur, `clamped=${clamped} must be in [0, ${dur}]`);
+  }
+  assert.equal(clampDynamicsCursor(-5, 1.5), 0);
+  assert.equal(clampDynamicsCursor(Number.NaN, 1.5), 0);
+  assert.equal(clampDynamicsCursor(99, 1.5), 1.5);
+
+  // 2. dynamics_contact_interval_containment: active iff start <= t <= end
+  for (let i = 0; i < 64; i++) {
+    const start = rng() * 2;
+    const end = start + rng() * 2;
+    const inside = start + rng() * (end - start);
+    assert.equal(isContactActiveAtTime({ startTimeS: start, endTimeS: end }, inside), true);
+    assert.equal(isContactActiveAtTime({ startTimeS: start, endTimeS: end }, start - 0.01), false);
+    assert.equal(isContactActiveAtTime({ startTimeS: start, endTimeS: end }, end + 0.01), false);
+  }
+
+  // 3 & 4. dynamics_event_jump_valid + dynamics_event_jump_exact_time
+  const doc = rectanglePart(60, 30, 15);
+  const evaluated = evaluateDoc(doc, 1, 8, false);
+  assert.ok(evaluated.ok);
+  const sim = runAssemblyDynamicsSimulation(doc, evaluated.bodies, {
+    durationS: 1.2,
+    gravityMPerS2: 9.81,
+    torqueLimitNm: 2.0,
+  });
+  assert.equal(sim.ok, true);
+  if (sim.ok) {
+    assert.ok(sim.events.length > 0, 'Expected contact or torque exceedance events');
+    for (const evt of sim.events) {
+      const jump = jumpToDynamicsEvent(sim, evt.id);
+      assert.ok(jump !== null);
+      assert.equal(jump.time, evt.timeS);
+      assert.ok(jump.time >= 0 && jump.time <= sim.durationS);
+      assert.ok(jump.focusBodyIds.length >= 1);
+      assert.ok(jump.focusBodyIndices.length >= 1);
+    }
   }
 });

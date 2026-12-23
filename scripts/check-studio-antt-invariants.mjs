@@ -138,6 +138,10 @@ export const REQUIRED_STUDIO_ANTT_THEOREMS = Object.freeze({
     'ghost_ref_excluded_from_bom_export',
     'ghost_ref_protected_from_accidental_edit',
     'clearance_below_target_warns',
+    'dynamics_cursor_clamped',
+    'dynamics_contact_interval_containment',
+    'dynamics_event_jump_valid',
+    'dynamics_event_jump_exact_time',
   ]),
 });
 

@@ -1191,7 +1191,7 @@ function StudioShell() {
       pickedPole={poleEditor.controls.selected}
       onPickPole={poleEditor.pick}
       offsets={animatedOffsets}
-      transforms={dragTransforms}
+      transforms={dragTransforms ?? c.dynamicsTransforms}
       instances={viewportInstances}
       meshAssembly={meshAssembly.batches}
       clearance={clearanceDisplay}

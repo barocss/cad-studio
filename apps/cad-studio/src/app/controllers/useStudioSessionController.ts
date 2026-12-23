@@ -3451,14 +3451,21 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   const { scalarMaps: analysisScalarMaps, isoclines, mouldShown, mapLegend: analysisMapLegend, mapUnavailableReason, mapNote, dfmSummary } = useAnalysisMaps({ doc, evaluated, shownBodies, mapKind, rendering, sketch,
     previewBodies, viewport, engine, revision, lanes, mouldResult, setMouldResult, mouldSpread, halvesShownRef, viewBackend });
 
-  const [simulationMode, setSimulationMode] = useState<'fea' | 'twin'>('fea');
+  const [simulationMode, setSimulationMode] = useState<'fea' | 'dynamics' | 'twin'>('fea');
+  const [dynamicsTransforms, setDynamicsTransforms] = useState<Map<number, Float64Array> | null>(null);
   const [simulationOutcome, setSimulationOutcome] = useState<StudioSimulationOutcome | null>(null);
   const [simulationOverlayEnabled, setSimulationOverlayEnabled] = useState(true);
   const [twinReplayIndex, setTwinReplayIndex] = useState(12);
   useEffect(() => {
     setSimulationOutcome(null);
+    setDynamicsTransforms(null);
     resetSimulateAdvancedResults(docGeneration);
   }, [docGeneration]);
+  useEffect(() => {
+    if (workspace !== 'Simulate' || simulationMode !== 'dynamics') {
+      setDynamicsTransforms(null);
+    }
+  }, [workspace, simulationMode]);
   const commitSimulationStudy = useCallback((nextStudy: SimulationStudyDoc) => {
     const current = docNow.current;
     commit({ ...current, simulation: nextStudy });
@@ -6366,6 +6373,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     animatedOffsets, bodyColors, bodyMaterials, bodyLookKeys, hiddenBodies, faceColors, placeSkip,
     scalarMaps, isoclines, mouldShown, mapLegend, mapUnavailableReason, mapNote, dfmSummary, mapScope, mapHoverOwner, mapHoverStore, setMapHover,
     simulationMode, setSimulationMode, simulationOutcome, simulationOverlayEnabled, setSimulationOverlayEnabled,
+    dynamicsTransforms, setDynamicsTransforms,
     digitalTwinSession, twinReplayIndex, setTwinReplayIndex,
     commitSimulationStudy, runSimulationSolve, clearSimulationResults,
     section, sectionViews, setSection, sectionHatchOn, setSectionHatchOn, sectionBox, sectionFacePick, setSectionFacePick,
