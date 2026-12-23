@@ -36,8 +36,11 @@ import {
 import { applyAdaptiveConstraintWithConflictCheck } from '../src/sketch/constraintContextBar';
 import { computeSketchDofReport } from '../src/sketch/sketchDofReport';
 import {
+  applyMultiVertexCornerRadius,
+  computeVertexCornerHandles,
   extractSketchOuterBoundary,
   resolveBooleanTargetIndices,
+  resolveCornerDragTargetIndices,
 } from '../src/sketch/vectorNetworkSketch';
 import { getSketchShapes } from '../src/sketch/sketch2dTransform';
 import { shouldShowSketchDimensionChip } from '../src/viewport/sketchOverlay';
@@ -987,5 +990,63 @@ test('AnTT Invariant 12: Wave 61B dimension visibility predicate, BFS monotonici
       afterShapes.length >= nGuides + 1,
       'outer_extract_increases_total: total shape count must grow by at least 1',
     );
+  }
+});
+
+// ============================================================================
+// Invariant 13 (Area #7D): Wave 62B Corner-Radius Clamping & Multi-Corner Target
+// Mirrors `StudioSketchUxInvariants.antt`:
+//   corner_radius_clamped_le_max, corner_target_alt_is_single,
+//   corner_target_empty_sel_is_all, corner_target_multi_sel_is_sel
+// ============================================================================
+
+test('AnTT Invariant 13: Wave 62B corner radius clamping & multi-corner target resolution invariants', () => {
+  // 1. corner_target_alt_is_single / corner_target_empty_sel_is_all / corner_target_multi_sel_is_sel
+  const allHandles = [0, 1, 2, 3, 4, 5];
+  for (const dragged of allHandles) {
+    assert.deepEqual(
+      resolveCornerDragTargetIndices(allHandles, dragged, [], true),
+      [dragged],
+      'corner_target_alt_is_single: altHeld with empty selection must target only dragged corner',
+    );
+    assert.deepEqual(
+      resolveCornerDragTargetIndices(allHandles, dragged, [0, 1, 2], true),
+      [dragged],
+      'corner_target_alt_is_single: altHeld with multi selection must target only dragged corner',
+    );
+
+    const emptyTargets = resolveCornerDragTargetIndices(allHandles, dragged, [], false);
+    assert.equal(
+      emptyTargets.length,
+      allHandles.length,
+      'corner_target_empty_sel_is_all: empty selection without Alt must target all corners',
+    );
+
+    for (let selCount = 1; selCount <= allHandles.length; selCount++) {
+      const sel = allHandles.slice(0, selCount);
+      const draggedInSel = sel[0]!;
+      const multiTargets = resolveCornerDragTargetIndices(allHandles, draggedInSel, sel, false);
+      assert.equal(
+        multiTargets.length,
+        selCount,
+        `corner_target_multi_sel_is_sel: selCount=${selCount} must target exactly ${selCount} corners`,
+      );
+    }
+  }
+
+  // 2. corner_radius_clamped_le_max: applied corner radius never exceeds geometric maxRadius
+  const square = makeClosedPoly(0, 0, 20, 20, 'sq');
+  const handles = computeVertexCornerHandles(square, [0, 1, 2, 3], 7);
+  assert.equal(handles.length, 4);
+  const maxCornerR = handles[0]!.maxRadius;
+  for (const reqR of [1, 4, 9, 15, 50]) {
+    const res = applyMultiVertexCornerRadius(square, [0, 1, 2, 3], reqR);
+    assert.equal(res.ok, true, `applyMultiVertexCornerRadius(reqR=${reqR}) must succeed`);
+    if (!res.ok) continue;
+    assert.ok(
+      res.appliedRadius <= maxCornerR + 1e-2,
+      `corner_radius_clamped_le_max: appliedRadius=${res.appliedRadius} must be <= maxCornerR=${maxCornerR}`,
+    );
+    assert.equal(res.appliedCount, 4, 'all 4 square corners must be filleted simultaneously');
   }
 });

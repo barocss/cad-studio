@@ -13,11 +13,12 @@ export interface CanvasVnSlotAndGuidesSvgProps {
   pathEditCircle: ({ kind: "circle"; c: [number, number]; r: number; expressions?: Record<string, string>; } & { construction?: true; pendingParams?: Record<string, import("@barocss/cad-model/sketch").SketchPendingParam>; dimHints?: Record<string, string>; ids?: string[]; offsetOf?: string; }) | null;
   pathEditSlot: ({ kind: "slot"; a: [number, number]; b: [number, number]; r: number; expressions?: { length?: string; width?: string; }; } & { construction?: true; pendingParams?: Record<string, import("@barocss/cad-model/sketch").SketchPendingParam>; dimHints?: Record<string, string>; ids?: string[]; offsetOf?: string; }) | null;
   cornerData: { readonly polygon: Polygon; readonly handles: readonly import("../sketch/vectorNetworkSketch").VertexCornerHandle[]; readonly target: CanvasCornerTarget; } | null;
+  selectedCornerVertexIndices?: readonly number[];
   beginCapture: (event: React.PointerEvent<Element>) => void;
   redlineGuides: readonly import("../sketch/sketch2dTransform").RedlineDistanceGuide[];
 }
 export function CanvasVnSlotAndGuidesSvg(props: CanvasVnSlotAndGuidesSvgProps) {
-  const { spacePanActive, project, isDragging, marqueeRect, pathEditTarget, dragStateRef, shapes, isPathEditing, pathEditCircle, pathEditSlot, cornerData, beginCapture, redlineGuides } = props;
+  const { spacePanActive, project, isDragging, marqueeRect, pathEditTarget, dragStateRef, shapes, isPathEditing, pathEditCircle, pathEditSlot, cornerData, selectedCornerVertexIndices = [], beginCapture, redlineGuides } = props;
   return (
     <>
           {isPathEditing && pathEditSlot && pathEditTarget !== null && (() => {
@@ -89,9 +90,11 @@ export function CanvasVnSlotAndGuidesSvg(props: CanvasVnSlotAndGuidesSvgProps) {
             );
           })()}
 
-          {/* On-Canvas Cyan Circular Corner-Radius Dot Handles — strictly gated to active Path Edit Mode & exact target shape (#108, #340) */}
+          {/* On-Canvas Cyan Circular Corner-Radius Dot Handles — strictly gated to active Path Edit Mode & exact target shape (#108, #340, Wave 62B) */}
           {isPathEditing && !pathEditCircle && !pathEditSlot && !spacePanActive && (!isDragging || dragStateRef.current?.kind === 'corner') && cornerData?.handles.map(handle => {
             const [hx, hy] = project(handle.handlePosition);
+            const allHandleIndices = cornerData.handles.map(h => h.vertexIndex);
+            const maxAllRadius = cornerData.handles.reduce((m, h) => Math.max(m, h.maxRadius), handle.maxRadius);
             return (
               <circle
                 key={`corner-${handle.vertexIndex}`}
@@ -111,8 +114,13 @@ export function CanvasVnSlotAndGuidesSvg(props: CanvasVnSlotAndGuidesSvgProps) {
                     target: cornerData.target,
                     basePolygon: cornerData.polygon,
                     vertexIndex: handle.vertexIndex,
+                    allHandleIndices,
+                    selectedVertexIndices: selectedCornerVertexIndices,
                     vertex: handle.vertex,
                     maxRadius: handle.maxRadius,
+                    maxAllRadius,
+                    startClient: [e.clientX, e.clientY],
+                    moved: false,
                   };
                   beginCapture(e);
                 }}

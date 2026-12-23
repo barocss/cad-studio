@@ -20,6 +20,7 @@ import {
   penDragHandleOnPlacedVertex,
   penEndChain,
   penPlaceVertex,
+  resolveSelectedCornerVertexIndices,
   unifySketchVectorNetwork,
   vertexDegree,
 } from '../src/sketch/canvasVectorNetwork';
@@ -30,10 +31,12 @@ import {
   resolveValidConstraintsForSelection,
 } from '../src/sketch/sketchToolDockModel';
 import {
+  applyMultiVertexCornerRadius,
   applyVertexCornerRadius,
   collectSketchRegions,
   computeVertexCornerHandles,
   flattenSketchBooleanGroup,
+  resolveCornerDragTargetIndices,
 } from '../src/sketch/vectorNetworkSketch';
 import { TOOLS } from '../src/app/sketchControls';
 import { arbitrateStudioKeyEvent } from '../src/app/commands/inputArbitrator';
@@ -571,5 +574,115 @@ describe('Issue #72 — Canvas-First Vector Network & PR #71 Bug Fixes', () => {
     assert.equal(classifySketchInspectorContext(multiLinesSketch).kind, 'multi');
     assert.ok(resolveValidConstraintsForSelection(multiLinesSketch).some(c => c.id === 'parallel'));
     assert.ok(resolveValidConstraintsForSelection(multiLinesSketch).some(c => c.id === 'perpendicular'));
+  });
+
+  it('Wave 62B: Uniform ~14px screen-space corner-radius handle inset across mixed short/long edges', () => {
+    // L-shape with mixed 100mm, 60mm, 40mm, and 16mm edges
+    const lPoly: Polygon = {
+      kind: 'polygon',
+      closed: true,
+      points: [
+        [0, 0],
+        [100, 0],
+        [100, 16],
+        [40, 16],
+        [40, 100],
+        [0, 100],
+      ],
+    };
+    const indices = [0, 1, 2, 3, 4, 5];
+
+    // At zoom pxPerMm = 2, preferredInsetMm = 14 / 2 = 7 mm (~14px screen-space)
+    const pxPerMm = 2;
+    const preferredInsetMm = 14 / Math.max(pxPerMm, 0.25);
+    const uniformHandles = computeVertexCornerHandles(lPoly, indices, preferredInsetMm);
+    assert.equal(uniformHandles.length, 6);
+
+    const insetOf = (idx: number) => {
+      const h = uniformHandles.find(item => item.vertexIndex === idx)!;
+      return Math.hypot(h.handlePosition[0] - h.vertex[0], h.handlePosition[1] - h.vertex[1]);
+    };
+
+    // Corners with long edges (idx 0: 100x100, idx 4: 84x40, idx 5: 40x100) all sit at exact 7.0 mm (14px)!
+    for (const longIdx of [0, 4, 5]) {
+      assert.ok(
+        Math.abs(insetOf(longIdx) * pxPerMm - 14) < 1e-6,
+        `long corner #${longIdx} must sit at uniform 14px screen depth, got ${(insetOf(longIdx) * pxPerMm).toFixed(3)}px`,
+      );
+    }
+
+    // Short corners (idx 1 & 2 adjacent to 16mm edge): maxInset = 16 * 0.45 * 0.5 = 3.6 mm -> clamped cleanly!
+    for (const shortIdx of [1, 2]) {
+      const d = insetOf(shortIdx);
+      assert.ok(d <= 3.6 + 1e-6 && d > 0, `short corner #${shortIdx} must clamp safely to <= 3.6mm, got ${d}`);
+    }
+
+    // Backwards compatibility when preferredInsetMm is omitted
+    const legacyHandles = computeVertexCornerHandles(lPoly, indices);
+    assert.equal(legacyHandles.length, 6);
+    const legacyLong0 = Math.hypot(
+      legacyHandles[0]!.handlePosition[0] - legacyHandles[0]!.vertex[0],
+      legacyHandles[0]!.handlePosition[1] - legacyHandles[0]!.vertex[1],
+    );
+    assert.ok(legacyLong0 > 15, 'omitting preferredInsetMm must preserve legacy proportional inset behavior');
+  });
+
+  it('Wave 62B: Multi-corner & all-corner simultaneous fillet drag (+ Alt single-corner override & adjacent-edge safety)', () => {
+    const all = [0, 1, 2, 3];
+    // 1. Target resolution matrix
+    assert.deepEqual(resolveCornerDragTargetIndices(all, 2, [], false), [0, 1, 2, 3], 'empty sel -> all corners');
+    assert.deepEqual(resolveCornerDragTargetIndices(all, 2, [], true), [2], 'Alt + empty sel -> single corner');
+    assert.deepEqual(resolveCornerDragTargetIndices(all, 1, [0, 1, 3], false), [0, 1, 3], 'multi sel -> selected corners');
+    assert.deepEqual(resolveCornerDragTargetIndices(all, 1, [0, 1, 3], true), [1], 'Alt + multi sel -> single corner');
+    assert.deepEqual(resolveCornerDragTargetIndices(all, 1, [1], false), [1], 'single sel matching dragged -> single corner');
+    assert.deepEqual(resolveCornerDragTargetIndices(all, 2, [1], false), [2], 'dragging unselected corner with 1 other selected -> dragged corner');
+
+    // 2. Simultaneous ALL-corner fillet on 20x20 square with oversized R=15 (adjacent corners share 20mm edges!)
+    const square: Polygon = {
+      kind: 'polygon',
+      closed: true,
+      points: [[0, 0], [20, 0], [20, 20], [0, 20]],
+    };
+    const allRes = applyMultiVertexCornerRadius(square, [0, 1, 2, 3], 15);
+    assert.equal(allRes.ok, true, 'all-corner oversized drag must succeed cleanly via symmetric clamping');
+    if (allRes.ok) {
+      assert.equal(allRes.appliedCount, 4, 'all 4 corners must be filleted');
+      assert.equal(allRes.clamped, true, 'oversized R=15 on 20x20 square must report clamped=true');
+      assert.ok(allRes.appliedRadius <= 9.0 + 1e-3, `clamped radius must be <= 9.0mm (< edge/2), got ${allRes.appliedRadius}`);
+      assert.equal(allRes.shape.points.length, 8, '4 filleted corners must produce exactly 8 vertices');
+      const arcCount = (allRes.shape.bulges ?? []).filter(b => Math.abs(b) > 1e-4).length;
+      assert.equal(arcCount, 4, 'all 4 corners must have exact circular arc bulges');
+      // Verify no edge inverted or collapsed past midpoint: every straight segment has length >= 1.5 mm
+      const pts = allRes.shape.points;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i]!;
+        const b = pts[(i + 1) % pts.length]!;
+        const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        assert.ok(segLen >= 1.5, `segment ${i} length ${segLen.toFixed(3)}mm must remain strictly positive (no overlap)`);
+      }
+    }
+
+    // 3. Multi-selected corner fillet via commitCornerRadiusDrag + resolveSelectedCornerVertexIndices
+    const sketch = makeSketchState([{ kind: 'rectangle', a: [0, 0], b: [60, 40] }]);
+    const collected = collectActiveCanvasCornerHandles(sketch, undefined, 0, 7);
+    assert.ok(collected && collected.handles.length === 4);
+    const net = importSketchToVectorNetwork(sketch);
+    // Select two vertices (0 and 2) in the vector network
+    const selNet = {
+      ...net,
+      selectedVertexIds: [net.vertices[0]!.id, net.vertices[2]!.id],
+    };
+    const selectedCornerIndices = resolveSelectedCornerVertexIndices(selNet, collected.handles);
+    assert.equal(selectedCornerIndices.length, 2, 'must resolve 2 selected polygon corner indices');
+
+    const multiCommit = commitCornerRadiusDrag(sketch, collected.target, collected.polygon, selectedCornerIndices, 6);
+    assert.equal(multiCommit.ok, true);
+    if (multiCommit.ok) {
+      assert.equal(multiCommit.appliedCount, 2, 'must fillet exactly the 2 selected corners');
+      assert.equal(multiCommit.appliedRadius, 6);
+      assert.equal(multiCommit.shape.points.length, 6, '2 filleted corners on 4-gon must yield 6 vertices');
+      const bulges = (multiCommit.shape.bulges ?? []).filter(b => Math.abs(b) > 1e-4);
+      assert.equal(bulges.length, 2, 'must produce exactly 2 circular arc bulges');
+    }
   });
 });

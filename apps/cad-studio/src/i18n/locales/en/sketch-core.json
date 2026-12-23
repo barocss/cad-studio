@@ -513,5 +513,8 @@
   "ribbon.constraintHint.tangent": "Make an arc or circle smooth tangent to a line or arc",
   "ribbon.constraintHint.equal": "Constrain two lengths or radii to stay equal",
   "ribbon.constraintHint.symmetric": "Mirror geometry symmetrically across a centerline",
-  "ribbon.constraintHint.fix": "Anchor a vertex or entity at its current coordinates"
+  "ribbon.constraintHint.fix": "Anchor a vertex or entity at its current coordinates",
+  "sketch.corner.readoutAll": "R {radius} mm · All {count} corners",
+  "sketch.corner.readoutSelected": "R {radius} mm · {count} selected corners",
+  "sketch.corner.readoutSingle": "R {radius} mm · Corner #{index}"
 }

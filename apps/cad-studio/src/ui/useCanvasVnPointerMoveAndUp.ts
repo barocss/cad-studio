@@ -3,7 +3,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import type { P2, SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { ELLIPSE_MIN_RATIO, ellipseError, normalAngle, reellipse } from '@barocss/cad-model/sketch/ellipse';
 import { respline, splineEditError } from '@barocss/cad-model/sketch/spline';
-import { applyCanvasDirectBend, applyInlineArcRadiusDimension, applyInlineSegmentDimension, commitCornerRadiusDrag, computeDeadzonedVertexDragTarget, computePenSmartGuides, dragBezierTangentHandle, moveVectorNetworkVertex, parseInlineDimensionFormula, penDragHandleOnPlacedVertex, resolveCmdSegmentGesture, translateVectorNetworkSegments, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool, type PenSmartGuide, type SymmetryAxis } from '../sketch/canvasVectorNetwork';
+import { applyCanvasDirectBend, applyInlineArcRadiusDimension, applyInlineSegmentDimension, commitCornerRadiusDrag, computeDeadzonedVertexDragTarget, computePenSmartGuides, dragBezierTangentHandle, moveVectorNetworkVertex, parseInlineDimensionFormula, penDragHandleOnPlacedVertex, resolveCmdSegmentGesture, resolveCornerDragTargetIndices, translateVectorNetworkSegments, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool, type PenSmartGuide, type SymmetryAxis } from '../sketch/canvasVectorNetwork';
 import { applyInlineArcRadiusDimensionToShapes, applyInlineSegmentDimensionToShapes } from '../sketch/inlineSegmentDimension';
 import { findExactClosestPointOnSegment, findMidPathInsertTarget, findOpenEndpointWeldTarget, insertMidPathVertexOnSegment, weldOpenEndpoints, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { applyUniformSmartGap, detectSmartGapHandles, fitFreehandStrokeToVectorNetwork, scaleShapesProportionally } from '../sketch/sketchVectorWaveB';
@@ -339,13 +339,32 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
       }
 
       if (drag.kind === 'corner') {
+        if (!drag.moved && Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]) < 3.5) {
+          return;
+        }
+        drag.moved = true;
         const dist = Math.hypot(pt[0] - drag.vertex[0], pt[1] - drag.vertex[1]);
-        const clampedR = Math.max(0.5, Math.min(drag.maxRadius, Math.round(dist * 2) / 2));
+        const altOverride = Boolean(event.altKey || altHeld);
+        const targetIndices = resolveCornerDragTargetIndices(
+          drag.allHandleIndices,
+          drag.vertexIndex,
+          drag.selectedVertexIndices,
+          altOverride,
+        );
+        const maxBound = targetIndices.length > 1 ? drag.maxAllRadius : drag.maxRadius;
+        const clampedR = Math.max(0.5, Math.min(maxBound, Math.round(dist * 2) / 2));
         onUpdateSketch(prev => {
           if (!prev) return prev;
-          const res = commitCornerRadiusDrag(prev, drag.target, drag.basePolygon, drag.vertexIndex, clampedR);
+          const res = commitCornerRadiusDrag(prev, drag.target, drag.basePolygon, targetIndices, clampedR);
           if (!res.ok) return prev;
-          setCornerReadout(res.readout);
+          const radiusStr = res.appliedRadius.toFixed(1);
+          const isAllMode = !altOverride && drag.selectedVertexIndices.length === 0 && targetIndices.length > 1;
+          const readoutText = targetIndices.length <= 1
+            ? t('sketch.corner.readoutSingle', { radius: radiusStr, index: (targetIndices[0] ?? drag.vertexIndex) + 1 })
+            : isAllMode
+              ? t('sketch.corner.readoutAll', { radius: radiusStr, count: res.appliedCount })
+              : t('sketch.corner.readoutSelected', { radius: radiusStr, count: res.appliedCount });
+          setCornerReadout(readoutText);
           latestSketchRef.current = res.next;
           return res.next;
         }, { transient: true });
@@ -739,7 +758,7 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
           drag.kind === 'circle-cardinal' ||
           drag.kind === 'slot-end' ||
           drag.kind === 'slot-radius' ||
-          drag.kind === 'corner' ||
+          (drag.kind === 'corner' && drag.moved) ||
           drag.kind === 'rect-corner' ||
           ((drag.kind === 'ellipse-center' ||
             drag.kind === 'ellipse-rx' ||

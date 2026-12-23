@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { type P2, type SketchMirrorRelation, type SketchShape, type SketchState, type SketchTool } from '@barocss/cad-model/sketch';
-import { clickCanvasPaintBucket, computePenSmartGuides, evaluateCanvasPaintBucketHover, penEndChain, penPlaceVertexWithSymmetry, unifySketchVectorNetwork, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool, type SymmetryAxis, type TangentSymmetryMode, type VertexTapSample } from '../sketch/canvasVectorNetwork';
+import { clickCanvasPaintBucket, computePenSmartGuides, evaluateCanvasPaintBucketHover, penEndChain, penPlaceVertexWithSymmetry, resolveSelectedCornerVertexIndices, unifySketchVectorNetwork, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool, type SymmetryAxis, type TangentSymmetryMode, type VertexTapSample } from '../sketch/canvasVectorNetwork';
 import { altClickBucketDissolveWall, deleteAndHealNetworkVertices, findMidPathInsertTarget, healDeleteSegmentWithRegionRetention, joinVectorNetworkSelection, setVertexTangentSymmetry, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { outlineStrokeToClosedProfile } from '../sketch/sketchVectorWaveB';
 import { applySliceToSketchState, canSliceSketchShapes } from '../sketch/vectorNetworkSketch';
@@ -1258,7 +1258,11 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     );
   }, [diagnostics, onNotify, onUpdateSketch, t]);
 
-  const { cornerData, pathEditVisibleSegments, pathEditVisibleVertices, tangentHandles, effectiveSuppressSnap, smartGuidesResult, penPreview, closedShapeIndices, handleFlatten, constraintConflict, setConstraintConflict, handleApplyAdaptiveConstraint, handleArmConstraintTool, handleApplyConstraintAlternative, handleApplyFloatingConstraint, beginCapture, openSketchContextMenu, handleSvgDoubleClick } = useCanvasVnGuidesAndConstraints({ sketch, activeMode, spacePanActive, modelSnapTargets, onChangeSelectedShapes, onChangeMode, onSelectSketchTool, onUpdateSketch, onNotify, width, height, unproject, t, network, setNetwork, hoverWorld, suppressGuides, setFilletFirstSegment, setPendingConstraintId, handleChangeActiveModifyPill, isDragging, setIsDragging, altHeld, pathEditTarget, setPathEditTarget, setContextMenu, svgRef, networkRef, latestSketchRef, dragStartSketchRef, lastShapeDblAtRef, shapes, validSelectedIndices, isSelectDirect, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, enterPathEditMode, exitPathEditMode });
+  const { cornerData, pathEditVisibleSegments, pathEditVisibleVertices, tangentHandles, effectiveSuppressSnap, smartGuidesResult, penPreview, closedShapeIndices, handleFlatten, constraintConflict, setConstraintConflict, handleApplyAdaptiveConstraint, handleArmConstraintTool, handleApplyConstraintAlternative, handleApplyFloatingConstraint, beginCapture, openSketchContextMenu, handleSvgDoubleClick } = useCanvasVnGuidesAndConstraints({ sketch, activeMode, spacePanActive, modelSnapTargets, onChangeSelectedShapes, onChangeMode, onSelectSketchTool, onUpdateSketch, onNotify, width, height, unproject, t, network, setNetwork, hoverWorld, suppressGuides, setFilletFirstSegment, setPendingConstraintId, handleChangeActiveModifyPill, isDragging, setIsDragging, altHeld, pathEditTarget, setPathEditTarget, setContextMenu, svgRef, networkRef, latestSketchRef, dragStartSketchRef, lastShapeDblAtRef, shapes, validSelectedIndices, isSelectDirect, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, pxPerMm, enterPathEditMode, exitPathEditMode });
+  const selectedCornerVertexIndices = useMemo(
+    () => (cornerData ? resolveSelectedCornerVertexIndices(network, cornerData.handles) : []),
+    [cornerData, network],
+  );
   const handleSvgPointerDown = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
       if (event.button === 1 && onPointerPassthrough) {
@@ -2293,7 +2297,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             </g>
           )}
 
-          <CanvasVnSlotAndGuidesSvg spacePanActive={spacePanActive} project={project} isDragging={isDragging} marqueeRect={marqueeRect} pathEditTarget={pathEditTarget} dragStateRef={dragStateRef} shapes={shapes} isPathEditing={isPathEditing} pathEditCircle={pathEditCircle} pathEditSlot={pathEditSlot} cornerData={cornerData} beginCapture={beginCapture} redlineGuides={redlineGuides} />
+          <CanvasVnSlotAndGuidesSvg spacePanActive={spacePanActive} project={project} isDragging={isDragging} marqueeRect={marqueeRect} pathEditTarget={pathEditTarget} dragStateRef={dragStateRef} shapes={shapes} isPathEditing={isPathEditing} pathEditCircle={pathEditCircle} pathEditSlot={pathEditSlot} cornerData={cornerData} selectedCornerVertexIndices={selectedCornerVertexIndices} beginCapture={beginCapture} redlineGuides={redlineGuides} />
           {(isDragging ? dragSnapGuides : smartGuidesResult.modelGuides).map((g, idx) => {
             const p0 = project(g.from);
             const p1 = project(g.to);

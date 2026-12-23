@@ -1507,10 +1507,15 @@ function solveAnalyticArcCornerFillet(
 export function computeVertexCornerHandles(
   poly: Polygon,
   vertexIndices: readonly number[],
+  preferredInsetMm?: number,
 ): VertexCornerHandle[] {
   if (!poly.closed || poly.points.length < 3) return [];
   const n = poly.points.length;
   const handles: VertexCornerHandle[] = [];
+  const hasPreferredInset =
+    typeof preferredInsetMm === 'number' &&
+    Number.isFinite(preferredInsetMm) &&
+    preferredInsetMm > 0;
   for (const idx of vertexIndices) {
     if (!Number.isInteger(idx) || idx < 0 || idx >= n) continue;
     const prevIdx = (idx - 1 + n) % n;
@@ -1539,7 +1544,10 @@ export function computeVertexCornerHandles(
     const maxSetback = Math.min(l1, l2) * 0.45;
     const maxRadius = round2(maxSetback * Math.tan(halfAngle));
     if (maxRadius < MIN_RADIUS_MM) continue;
-    const handleOffset = Math.min(maxSetback * 0.5, Math.max(3, Math.min(l1, l2) * 0.18));
+    const maxInsetForCorner = maxSetback * 0.5;
+    const handleOffset = hasPreferredInset
+      ? Math.min(preferredInsetMm, maxInsetForCorner)
+      : Math.min(maxInsetForCorner, Math.max(3, Math.min(l1, l2) * 0.18));
     handles.push({
       vertexIndex: idx,
       vertex: curr,
@@ -1550,6 +1558,47 @@ export function computeVertexCornerHandles(
     });
   }
   return handles;
+}
+
+/**
+ * Resolve which polygon corner vertex indices should be filleted during an on-canvas
+ * cyan corner-radius handle drag (Wave 62B):
+ *   - `altHeld === true` -> `[draggedVertexIndex]` (single-corner override)
+ *   - `selectedVertexIndices` has >= 1 valid corner handles AND (includes `draggedVertexIndex` or >= 2 selected)
+ *       -> all selected corner handle indices simultaneously
+ *   - `selectedVertexIndices.length === 0` -> `allHandleIndices` (all corners simultaneously)
+ *   - otherwise -> `[draggedVertexIndex]`
+ */
+export function resolveCornerDragTargetIndices(
+  allHandleIndices: readonly number[],
+  draggedVertexIndex: number,
+  selectedVertexIndices: readonly number[],
+  altHeld: boolean,
+): readonly number[] {
+  if (altHeld) return [draggedVertexIndex];
+  const uniqueAll: number[] = [];
+  const allSet = new Set<number>();
+  for (const idx of allHandleIndices) {
+    if (Number.isInteger(idx) && !allSet.has(idx)) {
+      allSet.add(idx);
+      uniqueAll.push(idx);
+    }
+  }
+  const validSelected: number[] = [];
+  const selSet = new Set<number>();
+  for (const idx of selectedVertexIndices) {
+    if (Number.isInteger(idx) && allSet.has(idx) && !selSet.has(idx)) {
+      selSet.add(idx);
+      validSelected.push(idx);
+    }
+  }
+  if (validSelected.length > 0 && (selSet.has(draggedVertexIndex) || validSelected.length >= 2)) {
+    return validSelected;
+  }
+  if (selectedVertexIndices.length === 0) {
+    return uniqueAll.length > 0 ? uniqueAll : [draggedVertexIndex];
+  }
+  return [draggedVertexIndex];
 }
 
 function roundCornerAdjacentToArc(poly: Polygon, idx: number, radius: number): Polygon | null {
@@ -1735,6 +1784,115 @@ export function applyVertexCornerRadius(
     ok: true,
     shape: current,
     readout: `Corner R ${round2(appliedRadius)} mm (${uniqueDesc.length} ${uniqueDesc.length === 1 ? 'vertex' : 'vertices'})`,
+  };
+}
+
+export interface MultiVertexCornerRadiusSuccess {
+  readonly ok: true;
+  readonly shape: Polygon;
+  readonly appliedCount: number;
+  readonly appliedRadius: number;
+  readonly requestedRadius: number;
+  readonly clamped: boolean;
+  readonly readout: string;
+}
+
+/**
+ * Apply a simultaneous corner radius `radiusMm` across 1 or more target vertices of `poly`.
+ * Computes per-corner symmetric edge setback caps against the base polygon so adjacent target
+ * corners sharing an edge NEVER overlap past `edgeLength / 2` (capped at `0.45 * edgeLength`
+ * per side on shared edges), then applies exact analytic fillets in descending vertex index order
+ * so vertex index shifts never corrupt earlier corners.
+ */
+export function applyMultiVertexCornerRadius(
+  poly: Polygon,
+  targetVertexIndices: readonly number[],
+  radiusMm: number,
+): MultiVertexCornerRadiusSuccess | VectorNetworkRefusal {
+  if (!Number.isFinite(radiusMm) || radiusMm < MIN_RADIUS_MM) {
+    return { ok: false, reason: srT('sketch.reason.cornerMinRadius') };
+  }
+  if (!hasFinitePolygonGeometry(poly) || poly.points.length < 3) {
+    return { ok: false, reason: srT('sketch.reason.cornerValidEdges') };
+  }
+  const baseN = poly.points.length;
+  const uniqueDesc = [...new Set(targetVertexIndices)]
+    .filter(idx => Number.isInteger(idx) && idx >= 0 && idx < baseN && (poly.closed || (idx > 0 && idx < baseN - 1)))
+    .sort((a, b) => b - a);
+  if (uniqueDesc.length === 0) {
+    return { ok: false, reason: srT('sketch.reason.cornerNeedVertex') };
+  }
+
+  const targetSet = new Set(uniqueDesc);
+
+  // Precompute symmetric per-corner max radius against `poly` so two adjacent target corners
+  // sharing an edge divide that edge fairly (<= 0.45 * L each, strictly < L / 2).
+  const perCornerMaxRadius = new Map<number, number>();
+  for (const idx of uniqueDesc) {
+    const prevIdx = poly.closed ? (idx - 1 + baseN) % baseN : idx - 1;
+    const nextIdx = poly.closed ? (idx + 1) % baseN : idx + 1;
+    if (poly.beziers?.[prevIdx] || poly.beziers?.[idx]) continue;
+    const prev = poly.points[prevIdx] as P2;
+    const curr = poly.points[idx] as P2;
+    const next = poly.points[nextIdx] as P2;
+    const l1 = Math.hypot(prev[0] - curr[0], prev[1] - curr[1]);
+    const l2 = Math.hypot(next[0] - curr[0], next[1] - curr[1]);
+    if (!Number.isFinite(l1) || !Number.isFinite(l2) || l1 < 1e-4 || l2 < 1e-4) continue;
+    const prevBulge = poly.bulges?.[prevIdx] ?? 0;
+    const nextBulge = poly.bulges?.[idx] ?? 0;
+    const u1 = unitAwayTangentAtCorner(prev, curr, prevBulge, 'end');
+    const u2 = unitAwayTangentAtCorner(curr, next, nextBulge, 'start');
+    if (!u1 || !u2) continue;
+    const rawDot = u1[0] * u2[0] + u1[1] * u2[1];
+    if (rawDot <= G1_TANGENT_COS_THRESHOLD || rawDot >= 0.999) continue;
+    const dot = Math.max(-0.999, Math.min(0.999, rawDot));
+    const halfAngle = Math.acos(dot) * 0.5;
+    const maxSetback1 = targetSet.has(prevIdx) ? l1 * 0.45 : l1 * 0.92;
+    const maxSetback2 = targetSet.has(nextIdx) ? l2 * 0.45 : l2 * 0.92;
+    const maxR = Math.min(maxSetback1, maxSetback2) * Math.tan(halfAngle);
+    if (Number.isFinite(maxR) && maxR >= MIN_RADIUS_MM) {
+      perCornerMaxRadius.set(idx, maxR);
+    }
+  }
+
+  let current: Polygon = poly;
+  let appliedCount = 0;
+  let maxAppliedRadius = 0;
+  let clamped = false;
+
+  for (const idx of uniqueDesc) {
+    const cornerCap = perCornerMaxRadius.get(idx);
+    if (cornerCap === undefined) {
+      if (uniqueDesc.length === 1) {
+        return { ok: false, reason: srT('sketch.reason.cornerAlreadySmooth') };
+      }
+      continue;
+    }
+    const targetR = Math.min(radiusMm, cornerCap);
+    if (targetR < radiusMm - 1e-4) clamped = true;
+    const step = applyVertexCornerRadius(current, [idx], targetR, { clampToMax: true });
+    if (!step.ok) {
+      if (uniqueDesc.length === 1) return step;
+      continue;
+    }
+    current = step.shape;
+    appliedCount++;
+    if (targetR > maxAppliedRadius) maxAppliedRadius = targetR;
+  }
+
+  if (appliedCount === 0) {
+    return { ok: false, reason: srT('sketch.reason.cornerAlreadySmooth') };
+  }
+
+  const roundedApplied = round2(maxAppliedRadius);
+  return {
+    ok: true,
+    shape: current,
+    appliedCount,
+    appliedRadius: roundedApplied,
+    requestedRadius: round2(radiusMm),
+    clamped,
+    readout: `Corner R ${roundedApplied} mm (${appliedCount} ${appliedCount === 1 ? 'vertex' : 'vertices'})`,
   };
 }
 
