@@ -1191,6 +1191,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         label: studioT(activeLocale, 'hud.field.angle2'),
         color: '#38bdf8',
         snapDeg: 1,
+        radiusScale: 1.35,
         valueDeg: deg2Val,
         rangeDeg: [spec.min, safeMax],
       });

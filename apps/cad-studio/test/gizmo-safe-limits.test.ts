@@ -64,9 +64,21 @@ test('resolveShellMaxSafeThicknessMm, resolveDraftMaxSafeDeg, and resolveEdgeBle
   } as unknown as Active;
   assert.equal(resolveDraftMaxSafeDeg(draftActive, ev.bodies), 44);
 
-  // Draft along X (pullSpan=64, minCrossHalf=4) -> atan(3.68 / 64) = 3.29 -> 3 deg
-  const draftXActive = { ...draftActive, values: { pull: 'x', deg: 2 } } as unknown as Active;
-  assert.equal(resolveDraftMaxSafeDeg(draftXActive, ev.bodies), 3);
+  // Draft single top face (+Z normal, full Z thickness 8 mm) along X:
+  // full body X=64 -> atan(7.68 / 64) = 6.84 -> 6 deg; with neutral X=30 (pullSpan=34) -> atan(7.68 / 34) = 12.7 -> 12 deg
+  const topFaceIdx = ev.bodies[0].mesh.faces.findIndex(f => f.normal[2] > 0.99);
+  const draftXFull = {
+    ...draftActive,
+    ctx: { doc, bodies: ev.bodies, selection: { bodies: [], faces: [{ body: 0, face: topFaceIdx }], edges: [] }, direct: [] },
+    values: { pull: 'x', deg: 2, sides: 'one', neutralMode: 'body-end' },
+  } as unknown as Active;
+  assert.equal(resolveDraftMaxSafeDeg(draftXFull, ev.bodies), 6);
+
+  const draftXMid = {
+    ...draftXFull,
+    values: { pull: 'x', deg: 2, sides: 'one', neutralMode: 'fixed', neutral: 30 },
+  } as unknown as Active;
+  assert.equal(resolveDraftMaxSafeDeg(draftXMid, ev.bodies), 12);
 
   // Fillet / Chamfer on edge 0 of 64x32x8 box -> bounded below 8 mm
   const filletCmd = commands.find(c => c.id === 'fillet')!;
