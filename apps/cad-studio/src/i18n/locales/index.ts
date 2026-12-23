@@ -40,6 +40,8 @@ import enPlastic from './en/plastic.json';
 import enSheet from './en/sheet.json';
 import enSimulateDynamics from './en/simulate-dynamics.json';
 import koSimulateDynamics from './ko/simulate-dynamics.json';
+import enSimulateForming from './en/simulate-forming.json';
+import koSimulateForming from './ko/simulate-forming.json';
 import enSimulateFea from './en/simulate-fea.json';
 import koPlastic from './ko/plastic.json';
 import koSheet from './ko/sheet.json';
@@ -78,6 +80,7 @@ export const enMessages = {
   ...enPlastic,
   ...enSheet,
   ...enSimulateDynamics,
+  ...enSimulateForming,
   ...enSimulateFea,
   ...enSketchCore,
   ...enSketchReasons,
@@ -109,6 +112,7 @@ export const koMessages = {
   ...koPlastic,
   ...koSheet,
   ...koSimulateDynamics,
+  ...koSimulateForming,
   ...koSimulateFea,
   ...koSketchCore,
   ...koSketchReasons,

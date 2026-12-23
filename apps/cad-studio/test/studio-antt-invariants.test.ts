@@ -35,6 +35,12 @@ import {
   toggleCamOperation,
 } from '../src/ui/camOperationsModel';
 import {
+  clampSeesawStroke,
+  computeSeesawRockerAngles,
+  computeSeesawUnloadedAngle,
+  solveSeesawBendingCycle,
+} from '../src/ui/seesawBendingModel';
+import {
   createDraftHistory,
   draftHistoryState,
   restoreDraftHistory,
@@ -1588,4 +1594,55 @@ test('AnTT Invariant 9J: CAM operation timeline segment bounds, monotonic stock,
     prevStock = evalOp.stockVolumeAfterMm3;
   }
   assert.equal(result.finalStockVolumeMm3, prevStock);
+});
+
+// ============================================================================
+// Invariant 9K: Seesaw Bending Die Kinematic & Springback Invariants
+// (`StudioPlaybackTimeScale.antt`, #1265)
+// Mirrors:
+//   seesaw_stroke_clamped,
+//   seesaw_rocker_symmetry,
+//   seesaw_springback_reduces_angle
+// ============================================================================
+
+test('AnTT Invariant 9K: seesaw bending stroke clamping, rocker symmetry, and springback angle reduction', () => {
+  const rng = mulberry32(0x1265);
+
+  // 1. seesaw_stroke_clamped: normalized stroke u always clamped to [0, 1]
+  for (let i = 0; i < 64; i++) {
+    const raw = (rng() - 0.35) * 2.5;
+    const clamped = clampSeesawStroke(raw);
+    assert.ok(clamped >= 0 && clamped <= 1, `clamped=${clamped} must stay in [0, 1]`);
+  }
+  assert.equal(clampSeesawStroke(-1), 0);
+  assert.equal(clampSeesawStroke(Number.NaN), 0);
+  assert.equal(clampSeesawStroke(2.5), 1);
+
+  // 2. seesaw_rocker_symmetry: left and right rockers stay symmetric and bounded by maxSwing
+  for (let i = 0; i < 64; i++) {
+    const progress = (rng() - 0.2) * 1.5;
+    const maxSwing = 25 + rng() * 50;
+    const rockers = computeSeesawRockerAngles(progress, maxSwing);
+    assert.equal(Math.abs(rockers.leftDeg + rockers.rightDeg), 0);
+    assert.ok(rockers.absDeg >= 0 && rockers.absDeg <= maxSwing + 1e-9);
+  }
+
+  // 3. seesaw_springback_reduces_angle: unloaded final curl angle <= loadedPeakAngle
+  const cycle = solveSeesawBendingCycle({
+    materialId: 'ss304-stainless',
+    thicknessMm: 1.5,
+    pinRadiusMm: 8,
+    stripWidthMm: 32,
+    targetCurlAngleDeg: 360,
+  });
+  assert.ok(cycle.springback.springbackAngleDeg >= 0);
+  assert.ok(cycle.springback.unloadedCurlAngleDeg <= cycle.springback.loadedPeakAngleDeg);
+  const lastFrame = cycle.frames[cycle.frames.length - 1]!;
+  assert.ok(lastFrame.curlAngleDeg <= cycle.params.targetCurlAngleDeg + 1e-6);
+  for (let i = 0; i < 32; i++) {
+    const peak = 30 + rng() * 330;
+    const sb = rng() * 60;
+    const unloaded = computeSeesawUnloadedAngle(peak, sb);
+    assert.ok(unloaded >= 0 && unloaded <= peak);
+  }
 });

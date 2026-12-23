@@ -421,3 +421,56 @@ pub cam_disabled_op_zero_removal :
     cam_stock_after_op false stockBefore removed ≡ stockBefore
 unfolding cam_stock_after_op
 cam_disabled_op_zero_removal _ _ = refl
+
+-- ============================================================================
+-- 9K. Seesaw Bending Die Kinematic & Springback Invariants (#1265)
+--   - `seesaw_stroke_clamped`: normalized stroke `u` (per-mille `0..1000`) clamps to `[0, 1000]`
+--   - `seesaw_rocker_symmetry`: left/right rocker swing magnitudes are equal and bounded by `maxSwing`
+--   - `seesaw_springback_reduces_angle`: unloaded final curl angle `≤ loadedPeakAngle`
+-- ============================================================================
+
+-- Normalized stroke `u ∈ [0, 1]` modeled in per-mille (`0..1000`).
+pub seesaw_clamp_stroke : ℕ → ℕ
+seesaw_clamp_stroke raw = metric_min_nat raw 1000
+
+pub seesaw_stroke_clamped :
+    (raw : ℕ) →
+    seesaw_clamp_stroke raw ≤ 1000
+unfolding seesaw_clamp_stroke
+seesaw_stroke_clamped raw = omega
+
+pub record SeesawRockerPair : Type 0 where
+  leftAbs  : ℕ
+  rightAbs : ℕ
+
+-- Symmetric rocker swing bounded by `maxSwing`: both sides share `min(requested, maxSwing)`.
+pub seesaw_eval_rockers : ℕ → ℕ → SeesawRockerPair
+seesaw_eval_rockers requested maxSwing = record {
+  leftAbs  = metric_min_nat requested maxSwing;
+  rightAbs = metric_min_nat requested maxSwing
+}
+
+-- Symmetry & bound indicator in `{0, 1}`: returns `1` iff `leftAbs = rightAbs` and `leftAbs ≤ maxSwing`.
+pub seesaw_rocker_valid_bit : ℕ → ℕ → ℕ
+seesaw_rocker_valid_bit requested maxSwing =
+  metric_min_nat
+    (1 - metric_max_nat
+      (metric_lt_flag (seesaw_eval_rockers requested maxSwing).leftAbs (seesaw_eval_rockers requested maxSwing).rightAbs)
+      (metric_lt_flag (seesaw_eval_rockers requested maxSwing).rightAbs (seesaw_eval_rockers requested maxSwing).leftAbs))
+    (1 - metric_lt_flag maxSwing (seesaw_eval_rockers requested maxSwing).leftAbs)
+
+pub seesaw_rocker_symmetry :
+    (requested maxSwing : ℕ) →
+    seesaw_rocker_valid_bit requested maxSwing ≡ 1
+unfolding seesaw_rocker_valid_bit seesaw_eval_rockers
+seesaw_rocker_symmetry requested maxSwing = omega
+
+-- Unloaded final curl angle after elastic springback relaxation: `loadedPeak - springback` (saturating at 0).
+pub seesaw_unloaded_angle : ℕ → ℕ → ℕ
+seesaw_unloaded_angle loadedPeak springback = loadedPeak - springback
+
+pub seesaw_springback_reduces_angle :
+    (loadedPeak springback : ℕ) →
+    seesaw_unloaded_angle loadedPeak springback ≤ loadedPeak
+unfolding seesaw_unloaded_angle
+seesaw_springback_reduces_angle loadedPeak springback = omega

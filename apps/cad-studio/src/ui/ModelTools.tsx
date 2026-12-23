@@ -125,8 +125,8 @@ interface ModelToolsProps {
     readonly onExportStl?: () => void;
   };
   simulateControls?: {
-    readonly mode?: 'fea' | 'dynamics' | 'twin';
-    readonly onMode?: (mode: 'fea' | 'dynamics' | 'twin') => void;
+    readonly mode?: 'fea' | 'dynamics' | 'forming' | 'twin';
+    readonly onMode?: (mode: 'fea' | 'dynamics' | 'forming' | 'twin') => void;
     readonly onSolve?: () => void;
   };
 }
@@ -523,6 +523,19 @@ function SimulateCommandRail({ command, simulateControls, openPalette, variantsL
             onClick={() => simulateControls.onMode!('dynamics')}
           >
             <Icon name="conversion_path" small /><span>{t('simulate.rail.dynamics')}</span>
+          </ToolIconButton>
+        )}
+        {simulateControls?.onMode && (
+          <ToolIconButton
+            state={!activeId && simMode === 'forming' ? 'on' : 'idle'}
+            className="model-command justify-start"
+            data-simulate-study="forming"
+            aria-pressed={!activeId && simMode === 'forming'}
+            aria-label={t('simulate.rail.forming')}
+            data-tip={t('simulate.rail.forming')}
+            onClick={() => simulateControls.onMode!('forming')}
+          >
+            <Icon name="layers" small /><span>{t('simulate.rail.forming')}</span>
           </ToolIconButton>
         )}
         {simulateControls?.onMode && (

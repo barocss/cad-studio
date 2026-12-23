@@ -686,6 +686,7 @@ export function StudioInspectorColumn({
             onSolve={runSimulationSolve}
             onClearResults={clearSimulationResults}
             onDynamicsTransformsChange={setDynamicsTransforms}
+            onCommitDoc={next => commit(next)}
             onFocusBody={bodyIndex => {
               setSelection({ faces: [], edges: [], bodies: [bodyIndex] });
               const bounds = bodies[bodyIndex]?.mesh.bounds;

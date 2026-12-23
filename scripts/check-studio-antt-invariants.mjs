@@ -145,6 +145,9 @@ export const REQUIRED_STUDIO_ANTT_THEOREMS = Object.freeze({
     'cam_op_segment_bounds',
     'cam_stock_monotonic_after_op',
     'cam_disabled_op_zero_removal',
+    'seesaw_stroke_clamped',
+    'seesaw_rocker_symmetry',
+    'seesaw_springback_reduces_angle',
   ]),
 });
 
