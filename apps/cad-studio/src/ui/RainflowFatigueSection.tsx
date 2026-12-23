@@ -7,6 +7,8 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import type { StudioMessageKey } from '../i18n/studioI18n';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   evaluateRainflowFatiguePanel,
   getRainflowSpectrumPreset,
@@ -15,7 +17,14 @@ import {
   type RainflowSpectrumPresetId,
 } from './rainflowFatiguePanelModel';
 
+const RAINFLOW_PRESET_KEY: Readonly<Record<RainflowSpectrumPresetId, StudioMessageKey>> = {
+  'automotive-suspension': 'rainflowFea.preset.automotiveSuspension',
+  'aerospace-gust': 'rainflowFea.preset.aerospaceGust',
+  'wind-turbine-blade': 'rainflowFea.preset.windTurbineBlade',
+};
+
 export function RainflowFatigueSection() {
+  const t = useStudioT();
   const [presetId, setPresetId] = useState<RainflowSpectrumPresetId>(
     RAINFLOW_FATIGUE_DEFAULTS.presetId,
   );
@@ -59,23 +68,26 @@ export function RainflowFatigueSection() {
   return (
     <div className="flex flex-col gap-2.5" data-rainflow-fatigue-section="true">
       <InspectorSection
-        title="ASTM E1049 Rainflow &amp; Miner Damage"
+        title={t('rainflowFea.title')}
         meta={
           res.valid && res.rainflow ? (
             <Badge
               variant={res.minerDamagePerBlock < 0.01 ? 'secondary' : 'destructive'}
               className="font-mono text-[10px]"
             >
-              {res.rainflow.fullCycleCount} FULL · {res.rainflow.halfCycleCount} HALF
+              {t('rainflowFea.cyclesBadge', {
+                full: res.rainflow.fullCycleCount,
+                half: res.rainflow.halfCycleCount,
+              })}
             </Badge>
           ) : null
         }
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Load History Spectrum</span>
+            <span>{t('rainflowFea.loadSpectrum')}</span>
             <NativeSelect
-              aria-label="Rainflow Load Spectrum Preset"
+              aria-label={t('rainflowFea.loadSpectrumAria')}
               value={presetId}
               onChange={(e) =>
                 selectPreset(e.target.value as RainflowSpectrumPresetId)
@@ -84,7 +96,7 @@ export function RainflowFatigueSection() {
             >
               {RAINFLOW_SPECTRUM_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label}
+                  {t(RAINFLOW_PRESET_KEY[p.id])}
                 </option>
               ))}
             </NativeSelect>
@@ -92,9 +104,10 @@ export function RainflowFatigueSection() {
 
           <div className="grid grid-cols-3 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Scale ×</span>
+              <span>{t('rainflowFea.scale')}</span>
               <Input
                 type="number"
+                aria-label={t('rainflowFea.scaleAria')}
                 min="0.2"
                 max="3"
                 step="0.1"
@@ -106,9 +119,10 @@ export function RainflowFatigueSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Mean +MPa</span>
+              <span>{t('rainflowFea.meanOffset')}</span>
               <Input
                 type="number"
+                aria-label={t('rainflowFea.meanOffsetAria')}
                 min="-150"
                 max="150"
                 step="10"
@@ -118,9 +132,10 @@ export function RainflowFatigueSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Se (MPa)</span>
+              <span>{t('rainflowFea.endurance')}</span>
               <Input
                 type="number"
+                aria-label={t('rainflowFea.enduranceAria')}
                 min="10"
                 step="10"
                 value={enduranceMPa}
@@ -136,33 +151,35 @@ export function RainflowFatigueSection() {
             <>
               <MetricGrid>
                 <MetricCard
-                  label="Full Cycles"
+                  label={t('rainflowFea.metric.fullCycles')}
                   value={`${res.rainflow.fullCycleCount}`}
                 />
                 <MetricCard
-                  label="Half Cycles"
+                  label={t('rainflowFea.metric.halfCycles')}
                   value={`${res.rainflow.halfCycleCount}`}
                 />
                 <MetricCard
-                  label="Max Range Δσ"
+                  label={t('rainflowFea.metric.maxRange')}
                   value={`${res.rainflow.maxRange.toFixed(0)} MPa`}
                 />
                 <MetricCard
-                  label="Turning Pts"
-                  value={`${res.rainflow.turningPoints.length} pts`}
+                  label={t('rainflowFea.metric.turningPts')}
+                  value={t('rainflowFea.metric.turningPtsValue', {
+                    count: res.rainflow.turningPoints.length,
+                  })}
                 />
                 <MetricCard
-                  label="Miner D / Blk"
+                  label={t('rainflowFea.metric.minerDamage')}
                   value={res.minerDamagePerBlock.toExponential(2)}
                 />
                 <MetricCard
-                  label="Life (Blocks)"
+                  label={t('rainflowFea.metric.lifeBlocks')}
                   value={
                     Number.isFinite(res.blocksToFailure)
                       ? res.blocksToFailure >= 1e5
                         ? res.blocksToFailure.toExponential(1)
                         : Math.round(res.blocksToFailure).toLocaleString()
-                      : 'INFINITE'
+                      : t('rainflowFea.metric.infinite')
                   }
                 />
               </MetricGrid>
@@ -170,14 +187,14 @@ export function RainflowFatigueSection() {
               {svgUri && (
                 <img
                   src={svgUri}
-                  alt="ASTM E1049 rainflow waveform and cycle range histogram"
+                  alt={t('rainflowFea.diagramAlt')}
                   className="w-full rounded border border-border/60 bg-[#0f172a]"
                 />
               )}
             </>
           ) : (
             <p className="m-0 text-[11px] text-destructive">
-              {res.error ?? 'Rainflow cycle counting failed.'}
+              {res.error ?? t('rainflowFea.errorFallback')}
             </p>
           )}
         </div>

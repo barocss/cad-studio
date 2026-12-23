@@ -10,6 +10,8 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import type { StudioMessageKey } from '../i18n/studioI18n';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import {
   LIVE_FEA_MATERIALS,
   LIVE_FEA_SOURCES,
@@ -18,11 +20,27 @@ import {
   type LiveFeaSourceId,
 } from './liveHexFeaPanelModel';
 
+const LIVE_FEA_SOURCE_KEY: Readonly<Record<LiveFeaSourceId, StudioMessageKey>> = {
+  'active-doc-brep': 'liveHexFea.source.activeDocBrep',
+  'cantilever-beam': 'liveHexFea.source.cantileverBeam',
+  'mounting-lug-block': 'liveHexFea.source.mountingLugBlock',
+};
+
+const LIVE_FEA_MATERIAL_KEY: Readonly<Partial<Record<FeaMaterialId, StudioMessageKey>>> = {
+  'aluminum-6061': 'liveHexFea.material.aluminum6061',
+  'steel-a36': 'liveHexFea.material.steelA36',
+  'stainless-304': 'liveHexFea.material.stainless304',
+  'titanium-ti6al4v': 'liveHexFea.material.titaniumTi6Al4V',
+  abs: 'liveHexFea.material.abs',
+};
+
 export interface LiveHexFeaSectionProps {
   readonly doc: StudioDoc;
 }
 
 export function LiveHexFeaSection({ doc }: LiveHexFeaSectionProps) {
+  const t = useStudioT();
+  const locale = useStudioLocale();
   const [sourceId, setSourceId] = useState<LiveFeaSourceId>(
     LIVE_HEX_FEA_DEFAULTS.sourceId,
   );
@@ -42,14 +60,18 @@ export function LiveHexFeaSection({ doc }: LiveHexFeaSectionProps) {
 
   const res = useMemo(
     () =>
-      evaluateLiveHexFea(doc, {
-        sourceId,
-        material,
-        loadZNewtons,
-        voxelResolution: LIVE_HEX_FEA_DEFAULTS.voxelResolution,
-        view,
-      }),
-    [doc, sourceId, material, loadZNewtons, view],
+      evaluateLiveHexFea(
+        doc,
+        {
+          sourceId,
+          material,
+          loadZNewtons,
+          voxelResolution: LIVE_HEX_FEA_DEFAULTS.voxelResolution,
+          view,
+        },
+        locale,
+      ),
+    [doc, sourceId, material, loadZNewtons, view, locale],
   );
 
   const svgUri = useMemo(
@@ -65,23 +87,23 @@ export function LiveHexFeaSection({ doc }: LiveHexFeaSectionProps) {
   return (
     <div className="flex flex-col gap-2.5" data-live-hex-fea-section="true">
       <InspectorSection
-        title="Live Hex8 Structural FEA Solver"
+        title={t('liveHexFea.title')}
         meta={
           sol && (
             <Badge
               variant={sol.minSafetyFactor >= 1.5 ? 'secondary' : 'destructive'}
               className="font-mono text-[10px]"
             >
-              SF {sol.minSafetyFactor.toFixed(2)}
+              {t('liveHexFea.sfBadge', { value: sol.minSafetyFactor.toFixed(2) })}
             </Badge>
           )
         }
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Mesh Source (Clamped −X / Tip +X)</span>
+            <span>{t('liveHexFea.meshSource')}</span>
             <NativeSelect
-              aria-label="Live Hex FEA Source"
+              aria-label={t('liveHexFea.meshSourceAria')}
               value={sourceId}
               onChange={(e) => selectSource(e.target.value as LiveFeaSourceId)}
               className="h-7 text-[11px]"
@@ -89,7 +111,7 @@ export function LiveHexFeaSection({ doc }: LiveHexFeaSectionProps) {
             >
               {LIVE_FEA_SOURCES.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.label}
+                  {t(LIVE_FEA_SOURCE_KEY[s.id])}
                 </option>
               ))}
             </NativeSelect>
@@ -97,9 +119,9 @@ export function LiveHexFeaSection({ doc }: LiveHexFeaSectionProps) {
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Alloy / Polymer</span>
+              <span>{t('liveHexFea.material')}</span>
               <NativeSelect
-                aria-label="Live Hex FEA Material"
+                aria-label={t('liveHexFea.materialAria')}
                 value={material}
                 onChange={(e) => setMaterial(e.target.value as FeaMaterialId)}
                 className="h-7 text-[10.5px]"
@@ -107,15 +129,18 @@ export function LiveHexFeaSection({ doc }: LiveHexFeaSectionProps) {
               >
                 {LIVE_FEA_MATERIALS.map((m) => (
                   <option key={m.value} value={m.value}>
-                    {m.label}
+                    {LIVE_FEA_MATERIAL_KEY[m.value]
+                      ? t(LIVE_FEA_MATERIAL_KEY[m.value]!)
+                      : m.label}
                   </option>
                 ))}
               </NativeSelect>
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Tip Load −Fz (N)</span>
+              <span>{t('liveHexFea.tipLoad')}</span>
               <Input
                 type="number"
+                aria-label={t('liveHexFea.tipLoadAria')}
                 min="10"
                 max="50000"
                 step="100"
@@ -138,7 +163,7 @@ export function LiveHexFeaSection({ doc }: LiveHexFeaSectionProps) {
               variant={view === 'iso' ? 'secondary' : 'outline'}
               onClick={() => setView('iso')}
             >
-              Isometric View
+              {t('liveHexFea.viewIso')}
             </Button>
             <Button
               type="button"
@@ -146,7 +171,7 @@ export function LiveHexFeaSection({ doc }: LiveHexFeaSectionProps) {
               variant={view === 'xz' ? 'secondary' : 'outline'}
               onClick={() => setView('xz')}
             >
-              Side X-Z View
+              {t('liveHexFea.viewSideXz')}
             </Button>
           </div>
 
@@ -154,7 +179,7 @@ export function LiveHexFeaSection({ doc }: LiveHexFeaSectionProps) {
             <div className="overflow-hidden rounded-md border border-[var(--line-soft)] bg-[#0f172a]">
               <img
                 src={svgUri}
-                alt="Live Hex8 Von Mises stress heatmap"
+                alt={t('liveHexFea.heatmapAlt')}
                 className="block h-auto w-full"
               />
             </div>
@@ -162,22 +187,30 @@ export function LiveHexFeaSection({ doc }: LiveHexFeaSectionProps) {
 
           <MetricGrid>
             <MetricCard
-              label="Max Von Mises"
+              label={t('liveHexFea.metric.maxVonMises')}
               value={sol ? `${sol.maxVonMisesMPa.toFixed(1)} MPa` : '—'}
             />
             <MetricCard
-              label="Max Deflect"
+              label={t('liveHexFea.metric.maxDeflect')}
               value={sol ? `${sol.maxDisplacementMM.toFixed(3)} mm` : '—'}
             />
             <MetricCard
-              label="Hex8 Mesh"
-              value={`${res.elementCount} el · ${res.nodeCount} nd`}
+              label={t('liveHexFea.metric.hex8Mesh')}
+              value={t('liveHexFea.metric.hex8MeshValue', {
+                elements: res.elementCount,
+                nodes: res.nodeCount,
+              })}
             />
             <MetricCard
-              label="PCG Solver"
+              label={t('liveHexFea.metric.pcgSolver')}
               value={
                 sol
-                  ? `${sol.converged ? 'OK' : 'WARN'} · ${sol.iterations} it`
+                  ? t('liveHexFea.metric.pcgSolverValue', {
+                      status: sol.converged
+                        ? t('liveHexFea.metric.pcgStatusOk')
+                        : t('liveHexFea.metric.pcgStatusWarn'),
+                      iterations: sol.iterations,
+                    })
                   : '—'
               }
             />

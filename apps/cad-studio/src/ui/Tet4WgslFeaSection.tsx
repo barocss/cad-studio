@@ -9,6 +9,8 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import type { StudioMessageKey } from '../i18n/studioI18n';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   evaluateTet4WgslKernel,
   TET4_ELEMENT_OPTIONS,
@@ -16,7 +18,13 @@ import {
   TET4_WORKGROUP_OPTIONS,
 } from './tet4WgslFeaPanelModel';
 
+const TET4_ELEMENT_KEY: Readonly<Record<FeaElementKind, StudioMessageKey>> = {
+  tet4: 'tet4Fea.element.tet4',
+  hex8: 'tet4Fea.element.hex8',
+};
+
 export function Tet4WgslFeaSection() {
+  const t = useStudioT();
   const [elementKind, setElementKind] = useState<FeaElementKind>(
     TET4_WGSL_DEFAULTS.elementKind,
   );
@@ -61,11 +69,15 @@ export function Tet4WgslFeaSection() {
   return (
     <div className="flex flex-col gap-2.5" data-tet4-wgsl-fea-section="true">
       <InspectorSection
-        title="Tet4 Kuhn Mesh &amp; WebGPU SpMV WGSL"
+        title={t('tet4Fea.title')}
         meta={
           res.valid && (
             <Badge variant="secondary" className="font-mono text-[10px]">
-              {res.elementCount} {res.elementKind.toUpperCase()} · {res.dispatches} WG
+              {t('tet4Fea.badgeMeta', {
+                elements: res.elementCount,
+                kind: res.elementKind.toUpperCase(),
+                dispatches: res.dispatches,
+              })}
             </Badge>
           )
         }
@@ -73,9 +85,9 @@ export function Tet4WgslFeaSection() {
         <div className="flex flex-col gap-1.5">
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Element Formulation</span>
+              <span>{t('tet4Fea.elementFormulation')}</span>
               <NativeSelect
-                aria-label="FEA Element Formulation"
+                aria-label={t('tet4Fea.elementFormulationAria')}
                 value={elementKind}
                 onChange={(e) =>
                   setElementKind(e.target.value as FeaElementKind)
@@ -84,22 +96,22 @@ export function Tet4WgslFeaSection() {
               >
                 {TET4_ELEMENT_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
-                    {opt.label}
+                    {t(TET4_ELEMENT_KEY[opt.id])}
                   </option>
                 ))}
               </NativeSelect>
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Workgroup Size</span>
+              <span>{t('tet4Fea.workgroupSize')}</span>
               <NativeSelect
-                aria-label="WGSL Workgroup Size"
+                aria-label={t('tet4Fea.workgroupSizeAria')}
                 value={workgroupSize}
                 onChange={(e) => setWorkgroupSize(Number(e.target.value) || 64)}
                 className="h-7 text-[11px]"
               >
                 {TET4_WORKGROUP_OPTIONS.map((wg) => (
                   <option key={wg} value={wg}>
-                    WG {wg} threads
+                    {t('tet4Fea.workgroupOption', { size: wg })}
                   </option>
                 ))}
               </NativeSelect>
@@ -108,9 +120,10 @@ export function Tet4WgslFeaSection() {
 
           <div className="grid grid-cols-3 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Div Nx</span>
+              <span>{t('tet4Fea.divNx')}</span>
               <Input
                 type="number"
+                aria-label={t('tet4Fea.divNxAria')}
                 min="1"
                 max="12"
                 step="1"
@@ -122,9 +135,10 @@ export function Tet4WgslFeaSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Div Ny</span>
+              <span>{t('tet4Fea.divNy')}</span>
               <Input
                 type="number"
+                aria-label={t('tet4Fea.divNyAria')}
                 min="1"
                 max="8"
                 step="1"
@@ -136,9 +150,10 @@ export function Tet4WgslFeaSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Div Nz</span>
+              <span>{t('tet4Fea.divNz')}</span>
               <Input
                 type="number"
+                aria-label={t('tet4Fea.divNzAria')}
                 min="1"
                 max="6"
                 step="1"
@@ -155,19 +170,22 @@ export function Tet4WgslFeaSection() {
             <>
               <MetricGrid>
                 <MetricCard
-                  label="Elements"
-                  value={`${res.elementCount} ${res.elementKind}`}
+                  label={t('tet4Fea.metric.elements')}
+                  value={`${res.elementCount} ${res.elementKind.toUpperCase()}`}
                 />
                 <MetricCard
-                  label="Global DOF"
-                  value={`${res.dofCount} (${res.nodeCount} n)`}
+                  label={t('tet4Fea.metric.globalDof')}
+                  value={t('tet4Fea.metric.globalDofValue', {
+                    dof: res.dofCount,
+                    nodes: res.nodeCount,
+                  })}
                 />
                 <MetricCard
-                  label="Local K_e"
+                  label={t('tet4Fea.metric.localKe')}
                   value={`${res.elemDof}×${res.elemDof} f32`}
                 />
                 <MetricCard
-                  label="GPU Dispatch"
+                  label={t('tet4Fea.metric.gpuDispatch')}
                   value={`${res.dispatches}×${workgroupSize}`}
                 />
               </MetricGrid>
@@ -175,7 +193,7 @@ export function Tet4WgslFeaSection() {
               {svgUri && (
                 <img
                   src={svgUri}
-                  alt="3D Tet4 and Hex8 FEA mesh topology diagram"
+                  alt={t('tet4Fea.diagramAlt')}
                   className="w-full rounded border border-border/60 bg-[#0f172a]"
                 />
               )}
@@ -191,12 +209,12 @@ export function Tet4WgslFeaSection() {
                 onClick={downloadWgsl}
                 data-cad-action="download-fea-wgsl"
               >
-                Download FEA Matvec (.wgsl)
+                {t('tet4Fea.downloadBtn')}
               </Button>
             </>
           ) : (
             <p className="m-0 text-[11px] text-destructive">
-              {res.error ?? 'Tet4 WGSL kernel generation failed.'}
+              {res.error ?? t('tet4Fea.errorFallback')}
             </p>
           )}
         </div>
