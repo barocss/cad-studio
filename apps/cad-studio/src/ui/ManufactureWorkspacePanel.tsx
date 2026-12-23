@@ -22,6 +22,7 @@ import {
 } from '../files/slicerHandoff';
 import { CamPanel } from '../viewport/CamPanel';
 import { PrintPanel } from '../viewport/PrintPanel';
+import { TpmsLatticePanel } from './TpmsLatticePanel';
 import type { MapKind } from '../viewport/scalarMaps';
 import { Icon } from './atoms';
 import { commandIconName } from './commandIcons';
@@ -303,6 +304,7 @@ export function ManufactureWorkspacePanel({
   const [costQuote, setCostQuote] = useState<ManufactureCostQuoteState>(DEFAULT_MANUFACTURE_COST_QUOTE);
   const [showAllDomains, setShowAllDomains] = useState(false);
   const [showAdvancedCam, setShowAdvancedCam] = useState(false);
+  const [showTpmsLattice, setShowTpmsLattice] = useState(false);
 
   const visibleTabs = MANUFACTURE_TABS.filter(item => {
     if (showAllDomains || tab === item.id) return true;
@@ -491,6 +493,34 @@ export function ManufactureWorkspacePanel({
             );
           })()}
           <PrintPanel {...print} />
+          <div className="mt-2 flex flex-col gap-2">
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="w-full justify-between border border-border/60 text-[12px] text-muted-foreground"
+              data-mfg-tpms-lattice-toggle="true"
+              aria-expanded={showTpmsLattice}
+              onClick={() => setShowTpmsLattice(prev => !prev)}
+            >
+              <span>{t('tpmsLattice.mfgToggleLabel')}</span>
+              <span>{showTpmsLattice ? t('tpmsLattice.mfgToggleHide') : t('tpmsLattice.mfgToggleShow')}</span>
+            </Button>
+            {showTpmsLattice && (
+              <PanelCard aria-label={t('tpmsLattice.title')}>
+                <TpmsLatticePanel
+                  doc={doc}
+                  selectedBodyBounds={bodies[0]?.mesh.bounds ?? null}
+                  selectedBodyName={(() => {
+                    const b = bodies[0];
+                    if (!b) return null;
+                    const node = b.ref !== undefined ? doc.nodes[b.ref.node] : undefined;
+                    return (node && 'name' in node && typeof node.name === 'string' && node.name.trim()) ? node.name : b.key;
+                  })()}
+                />
+              </PanelCard>
+            )}
+          </div>
         </div>
       )}
 

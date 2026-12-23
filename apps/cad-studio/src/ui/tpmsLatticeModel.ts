@@ -1,0 +1,370 @@
+import {
+  analyzeAmPrintability,
+  build3mfPackageFiles,
+  generateTpmsLatticeMesh,
+  type AmPrintabilityOptions,
+  type AmPrintabilityReport,
+  type ThreeMfPackageFiles,
+  type TpmsKind,
+  type TpmsLatticeResult,
+  type TpmsSolidMode,
+} from '@barocss/plugin-lattice-3mf';
+import {
+  withNode,
+  writeZip,
+  type StudioDoc,
+  type ZipEntry,
+} from '@barocss/cad-model/doc';
+
+export type TpmsBoundsTuple = readonly [number, number, number, number, number, number];
+
+export interface BodyMeshBoundsLike {
+  readonly min: readonly [number, number, number];
+  readonly max: readonly [number, number, number];
+}
+
+export interface TpmsLatticeParams {
+  readonly kind: TpmsKind;
+  readonly mode: TpmsSolidMode;
+  readonly cellSizeMM: number;
+  readonly isoThreshold: number;
+  readonly resolution: number;
+  readonly maxOverhangDeg: number;
+  readonly fallbackBoxMM: readonly [number, number, number];
+}
+
+export type TpmsPrintabilitySeverity = 'pass' | 'warn' | 'fail';
+
+export type TpmsPrintabilityGuidanceKey =
+  | 'pass'
+  | 'overhangWarn'
+  | 'multiComponentWarn'
+  | 'fail';
+
+export interface TpmsPrintabilityDiagnosis {
+  readonly severity: TpmsPrintabilitySeverity;
+  readonly overhangPct: number;
+  readonly hasMultipleComponents: boolean;
+  readonly guidanceKeys: readonly TpmsPrintabilityGuidanceKey[];
+}
+
+export interface ThreeMfPackageSummary {
+  readonly entryCount: number;
+  readonly entryNames: readonly string[];
+  readonly totalXmlBytes: number;
+}
+
+export interface TpmsLatticeWorkflowResult {
+  readonly valid: boolean;
+  readonly params: TpmsLatticeParams;
+  readonly bounds: TpmsBoundsTuple;
+  readonly usedSelectedBody: boolean;
+  readonly lattice: TpmsLatticeResult | null;
+  readonly printability: AmPrintabilityReport | null;
+  readonly diagnosis: TpmsPrintabilityDiagnosis | null;
+  readonly threeMfPackage: ThreeMfPackageFiles | null;
+  readonly packageSummary: ThreeMfPackageSummary | null;
+  readonly error: string | null;
+}
+
+export const TPMS_KINDS: readonly TpmsKind[] = Object.freeze([
+  'gyroid',
+  'schwarz-p',
+  'schwarz-d',
+  'lidinoid',
+]);
+
+export const TPMS_SOLID_MODES: readonly TpmsSolidMode[] = Object.freeze([
+  'sheet',
+  'network',
+]);
+
+export const TPMS_LATTICE_BOUNDS = Object.freeze({
+  cellSizeMM: { min: 2, max: 200 },
+  isoThreshold: { min: 0.05, max: 0.95 },
+  resolution: { min: 6, max: 28 },
+  maxOverhangDeg: { min: 15, max: 75 },
+  boxDimMM: { min: 4, max: 500 },
+});
+
+export const TPMS_LATTICE_DEFAULTS: TpmsLatticeParams = Object.freeze({
+  kind: 'gyroid',
+  mode: 'sheet',
+  cellSizeMM: 10,
+  isoThreshold: 0.35,
+  resolution: 12,
+  maxOverhangDeg: 45,
+  fallbackBoxMM: Object.freeze([20, 20, 20] as const),
+});
+
+function clampFinite(value: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+export function clampTpmsLatticeParams(
+  input: Partial<TpmsLatticeParams> = {},
+): TpmsLatticeParams {
+  const kind: TpmsKind =
+    input.kind && TPMS_KINDS.includes(input.kind)
+      ? input.kind
+      : TPMS_LATTICE_DEFAULTS.kind;
+  const mode: TpmsSolidMode =
+    input.mode && TPMS_SOLID_MODES.includes(input.mode)
+      ? input.mode
+      : TPMS_LATTICE_DEFAULTS.mode;
+
+  const cellSizeMM = clampFinite(
+    input.cellSizeMM ?? TPMS_LATTICE_DEFAULTS.cellSizeMM,
+    TPMS_LATTICE_BOUNDS.cellSizeMM.min,
+    TPMS_LATTICE_BOUNDS.cellSizeMM.max,
+    TPMS_LATTICE_DEFAULTS.cellSizeMM,
+  );
+  const isoThreshold = clampFinite(
+    input.isoThreshold ?? TPMS_LATTICE_DEFAULTS.isoThreshold,
+    TPMS_LATTICE_BOUNDS.isoThreshold.min,
+    TPMS_LATTICE_BOUNDS.isoThreshold.max,
+    TPMS_LATTICE_DEFAULTS.isoThreshold,
+  );
+  const resolution = Math.round(
+    clampFinite(
+      input.resolution ?? TPMS_LATTICE_DEFAULTS.resolution,
+      TPMS_LATTICE_BOUNDS.resolution.min,
+      TPMS_LATTICE_BOUNDS.resolution.max,
+      TPMS_LATTICE_DEFAULTS.resolution,
+    ),
+  );
+  const maxOverhangDeg = clampFinite(
+    input.maxOverhangDeg ?? TPMS_LATTICE_DEFAULTS.maxOverhangDeg,
+    TPMS_LATTICE_BOUNDS.maxOverhangDeg.min,
+    TPMS_LATTICE_BOUNDS.maxOverhangDeg.max,
+    TPMS_LATTICE_DEFAULTS.maxOverhangDeg,
+  );
+
+  const rawBox = input.fallbackBoxMM ?? TPMS_LATTICE_DEFAULTS.fallbackBoxMM;
+  const fallbackBoxMM: readonly [number, number, number] = [
+    clampFinite(rawBox[0], TPMS_LATTICE_BOUNDS.boxDimMM.min, TPMS_LATTICE_BOUNDS.boxDimMM.max, 20),
+    clampFinite(rawBox[1], TPMS_LATTICE_BOUNDS.boxDimMM.min, TPMS_LATTICE_BOUNDS.boxDimMM.max, 20),
+    clampFinite(rawBox[2], TPMS_LATTICE_BOUNDS.boxDimMM.min, TPMS_LATTICE_BOUNDS.boxDimMM.max, 20),
+  ];
+
+  return {
+    kind,
+    mode,
+    cellSizeMM,
+    isoThreshold,
+    resolution,
+    maxOverhangDeg,
+    fallbackBoxMM,
+  };
+}
+
+export function resolveTpmsBoundsFromBody(
+  bodyBounds: BodyMeshBoundsLike | null | undefined,
+  fallbackBoxMM: readonly [number, number, number] = TPMS_LATTICE_DEFAULTS.fallbackBoxMM,
+): { readonly bounds: TpmsBoundsTuple; readonly usedSelectedBody: boolean } {
+  if (bodyBounds) {
+    const [minX, minY, minZ] = bodyBounds.min;
+    const [maxX, maxY, maxZ] = bodyBounds.max;
+    const allFinite = [minX, minY, minZ, maxX, maxY, maxZ].every(Number.isFinite);
+    if (allFinite && maxX - minX > 1e-3 && maxY - minY > 1e-3 && maxZ - minZ > 1e-3) {
+      return {
+        bounds: [minX, minY, minZ, maxX, maxY, maxZ],
+        usedSelectedBody: true,
+      };
+    }
+  }
+  const dx = clampFinite(fallbackBoxMM[0], TPMS_LATTICE_BOUNDS.boxDimMM.min, TPMS_LATTICE_BOUNDS.boxDimMM.max, 20);
+  const dy = clampFinite(fallbackBoxMM[1], TPMS_LATTICE_BOUNDS.boxDimMM.min, TPMS_LATTICE_BOUNDS.boxDimMM.max, 20);
+  const dz = clampFinite(fallbackBoxMM[2], TPMS_LATTICE_BOUNDS.boxDimMM.min, TPMS_LATTICE_BOUNDS.boxDimMM.max, 20);
+  return {
+    bounds: [0, 0, 0, dx, dy, dz],
+    usedSelectedBody: false,
+  };
+}
+
+export function classifyPrintabilityReport(
+  report: AmPrintabilityReport,
+): TpmsPrintabilityDiagnosis {
+  const overhangPct = Number.isFinite(report.overhangFraction)
+    ? Math.max(0, Math.min(100, report.overhangFraction * 100))
+    : 0;
+  const hasMultipleComponents = report.connectivity === 'multiple-indexed-components';
+  const isEmpty = report.triangleCount === 0 || report.connectivity === 'empty';
+
+  if (isEmpty || report.printabilityScore < 50 || overhangPct >= 45) {
+    return {
+      severity: 'fail',
+      overhangPct,
+      hasMultipleComponents,
+      guidanceKeys: ['fail'],
+    };
+  }
+
+  const guidanceKeys: TpmsPrintabilityGuidanceKey[] = [];
+  if (overhangPct >= 15 || report.printabilityScore < 80) {
+    guidanceKeys.push('overhangWarn');
+  }
+  if (hasMultipleComponents) {
+    guidanceKeys.push('multiComponentWarn');
+  }
+
+  if (guidanceKeys.length > 0) {
+    return {
+      severity: 'warn',
+      overhangPct,
+      hasMultipleComponents,
+      guidanceKeys,
+    };
+  }
+
+  return {
+    severity: 'pass',
+    overhangPct,
+    hasMultipleComponents: false,
+    guidanceKeys: ['pass'],
+  };
+}
+
+export function summarizeThreeMfPackage(
+  pkg: ThreeMfPackageFiles,
+): ThreeMfPackageSummary {
+  const encoder = new TextEncoder();
+  const entryNames = Object.keys(pkg.files).sort();
+  let totalXmlBytes = 0;
+  for (const name of entryNames) {
+    totalXmlBytes += encoder.encode(pkg.files[name] ?? '').byteLength;
+  }
+  return {
+    entryCount: entryNames.length,
+    entryNames,
+    totalXmlBytes,
+  };
+}
+
+export function formatByteSizeCompact(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function runTpmsLatticeWorkflow(
+  input: Partial<TpmsLatticeParams> = {},
+  options: {
+    readonly bodyBounds?: BodyMeshBoundsLike | null;
+    readonly partTitle?: string;
+  } = {},
+): TpmsLatticeWorkflowResult {
+  const params = clampTpmsLatticeParams(input);
+  const { bounds, usedSelectedBody } = resolveTpmsBoundsFromBody(
+    options.bodyBounds,
+    params.fallbackBoxMM,
+  );
+
+  try {
+    const lattice = generateTpmsLatticeMesh({
+      kind: params.kind,
+      mode: params.mode,
+      bounds,
+      cellSizeMM: params.cellSizeMM,
+      isoThreshold: params.isoThreshold,
+      resolution: [params.resolution, params.resolution, params.resolution],
+    });
+
+    if (lattice.triangleCount <= 0 || lattice.indices.length < 3) {
+      return {
+        valid: false,
+        params,
+        bounds,
+        usedSelectedBody,
+        lattice,
+        printability: null,
+        diagnosis: null,
+        threeMfPackage: null,
+        packageSummary: null,
+        error: 'empty-mesh',
+      };
+    }
+
+    const amOptions: AmPrintabilityOptions = {
+      buildDirection: [0, 0, 1],
+      maxOverhangDeg: params.maxOverhangDeg,
+      bedToleranceMM: 0.2,
+    };
+    const printability = analyzeAmPrintability(lattice, amOptions);
+    const diagnosis = classifyPrintabilityReport(printability);
+
+    const objectName = options.partTitle?.trim() || `TPMS-${params.kind}`;
+    const threeMfPackage = build3mfPackageFiles(
+      [
+        {
+          id: 1,
+          name: objectName,
+          mesh: lattice,
+        },
+      ],
+      {
+        title: objectName,
+        application: 'BaroCSS CAD Studio',
+        unit: 'millimeter',
+      },
+    );
+    const packageSummary = summarizeThreeMfPackage(threeMfPackage);
+
+    return {
+      valid: true,
+      params,
+      bounds,
+      usedSelectedBody,
+      lattice,
+      printability,
+      diagnosis,
+      threeMfPackage,
+      packageSummary,
+      error: null,
+    };
+  } catch (err) {
+    return {
+      valid: false,
+      params,
+      bounds,
+      usedSelectedBody,
+      lattice: null,
+      printability: null,
+      diagnosis: null,
+      threeMfPackage: null,
+      packageSummary: null,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+export async function buildThreeMfZipArchive(
+  pkg: ThreeMfPackageFiles,
+): Promise<Uint8Array> {
+  const encoder = new TextEncoder();
+  const entries: ZipEntry[] = Object.keys(pkg.files)
+    .sort()
+    .map(name => ({
+      name,
+      data: encoder.encode(pkg.files[name] ?? ''),
+    }));
+  return writeZip(entries, new Date(0));
+}
+
+export function appendTpmsLatticeToDoc(
+  doc: StudioDoc,
+  lattice: TpmsLatticeResult,
+  name?: string,
+): StudioDoc {
+  const meshName = name?.trim() || `TPMS ${lattice.kind}`;
+  return withNode(doc, {
+    kind: 'mesh',
+    name: meshName,
+    unit: 'mm',
+    positions: Array.from(lattice.positions),
+    indices: Array.from(lattice.indices),
+    representation: 'facets',
+  });
+}

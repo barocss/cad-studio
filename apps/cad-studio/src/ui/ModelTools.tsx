@@ -109,6 +109,10 @@ interface ModelToolsProps {
     active: boolean;
     onOpen(): void;
   };
+  tpmsLatticeAction?: {
+    active: boolean;
+    onOpen(): void;
+  };
   manufactureControls?: {
     readonly tab: ManufactureTab;
     readonly onTab?: (tab: ManufactureTab) => void;
@@ -837,7 +841,7 @@ function ManufactureCommandRail({ command, manufactureControls, openPalette, var
   );
 }
 
-function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDomain, onDomainChange, command, panels, sketchWorkspace, domainPacks, openPalette, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: Pick<ModelToolsProps, 'initialDomain' | 'command' | 'panels' | 'sketchWorkspace' | 'domainPacks' | 'openPalette' | 'referenceCanvases' | 'variantsLauncher' | 'surfaceAnalysis' | 'carveAction'> & { activeDomain?: DesignRibbonDomainId; onDomainChange?: (domain: DesignRibbonDomainId) => void }) {
+function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDomain, onDomainChange, command, panels, sketchWorkspace, domainPacks, openPalette, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction, tpmsLatticeAction }: Pick<ModelToolsProps, 'initialDomain' | 'command' | 'panels' | 'sketchWorkspace' | 'domainPacks' | 'openPalette' | 'referenceCanvases' | 'variantsLauncher' | 'surfaceAnalysis' | 'carveAction' | 'tpmsLatticeAction'> & { activeDomain?: DesignRibbonDomainId; onDomainChange?: (domain: DesignRibbonDomainId) => void }) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const [uncontrolledDomain, setUncontrolledDomain] = useState<DesignRibbonDomainId>(initialDomain);
@@ -1633,6 +1637,21 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
                         {group.items
                           ? group.items.map(renderDomainItem)
                           : resolveCommandsById(group.ids, RIBBON_EXTRA_COMMANDS).map(renderStackedTile)}
+                        {effectiveDomain === 'mesh' && group.label === 'Print Prep' && tpmsLatticeAction && (
+                          <ToolIconButton
+                            state={tpmsLatticeAction.active ? 'on' : 'idle'}
+                            className="ribbon-tile"
+                            data-ribbon-tpms-lattice="true"
+                            aria-label={t('tpmsLattice.ribbonLabel')}
+                            aria-pressed={tpmsLatticeAction.active}
+                            data-tip={t('tpmsLattice.ribbonLabel')}
+                            data-tip-desc={t('tpmsLattice.ribbonDesc')}
+                            onClick={tpmsLatticeAction.onOpen}
+                          >
+                            <Icon name="cad-lattice" />
+                            <span className="tool-btn-label">{t('tpmsLattice.ribbonLabel')}</span>
+                          </ToolIconButton>
+                        )}
                       </div>
                       <div className="ribbon-group-footer">{groupLabel}</div>
                     </div>
@@ -1801,7 +1820,7 @@ const SKETCH_CURVE_FLYOUT_TOOLS: readonly SketchTool[] = Object.freeze([
   'band',
 ]);
 
-export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspectMode = false, initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, onFinishSketch, finishSketchDisabled, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, sectionAnalysis, carveAction, manufactureControls, simulateControls }: ModelToolsProps) {
+export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspectMode = false, initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, onFinishSketch, finishSketchDisabled, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, sectionAnalysis, carveAction, tpmsLatticeAction, manufactureControls, simulateControls }: ModelToolsProps) {
   const activeKeymap = useActiveKeymap();
   const [designDomain, setDesignDomain] = useState<DesignRibbonDomainId>(initialDomain ?? 'solid');
   const [activeConstraint, setActiveConstraint] = useState<SketchConstraintPreset['id'] | null>(null);
@@ -1846,7 +1865,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
     if (workspace === 'Simulate') {
       return <SimulateCommandRail command={command} simulateControls={simulateControls} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
     }
-    return <DesignCommandRail initialDomain={initialDomain} activeDomain={designDomain} onDomainChange={setDesignDomain} command={command} panels={panels} sketchWorkspace={sketchWorkspace} domainPacks={domainPacks} openPalette={openPalette} referenceCanvases={referenceCanvases} variantsLauncher={variantsLauncher} surfaceAnalysis={surfaceAnalysis} carveAction={carveAction} />;
+    return <DesignCommandRail initialDomain={initialDomain} activeDomain={designDomain} onDomainChange={setDesignDomain} command={command} panels={panels} sketchWorkspace={sketchWorkspace} domainPacks={domainPacks} openPalette={openPalette} referenceCanvases={referenceCanvases} variantsLauncher={variantsLauncher} surfaceAnalysis={surfaceAnalysis} carveAction={carveAction} tpmsLatticeAction={tpmsLatticeAction} />;
   }
   const toolById = new Map(TOOLS.map(t => [t.tool, t]));
   const sketchToolKey = (tool: SketchTool) => (tool === 'equation-curve' ? 'equationCurve' : tool);
