@@ -337,6 +337,8 @@
   "viewport.gizmo.chamferAngle": "Angle",
   "viewport.gizmo.draftTilt": "Draft",
   "viewport.gizmo.circularSpan": "Span",
+  "viewport.gizmo.holeAngle": "Hole angle",
+  "viewport.gizmo.holeCsa": "Countersink angle",
   "viewport.mirrorGizmo.planeGroup": "Mirror plane",
   "sectionBar.pickFace": "Pick Face",
   "sectionBar.flip": "Flip",
