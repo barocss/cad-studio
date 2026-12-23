@@ -14,6 +14,7 @@ import { filletType } from './app/filletFamily';
 import { emptySel } from './app/studioConstants';
 import { middlePlane } from './viewport/sectionView';
 import { shouldKeepProfilesVisibleForActiveCommand } from './app/commandFirstProfile';
+import { PALETTE_EXTRA } from './app/studioConstants';
 import { StudioInspectorColumn } from './app/controllers/StudioInspectorColumn';
 import { StudioLeftPanel } from './app/controllers/StudioLeftPanel';
 import { KeymapProvider } from './app/commands/useKeymapPreferences';
@@ -1632,6 +1633,24 @@ function StudioShell() {
         onSwitchTransformMode={mode => {
           const nextCmd = commands.find(item => item.id === mode);
           if (nextCmd) startTool(nextCmd);
+        }}
+        onEditGuideSketch={sketchIdx => {
+          cancel();
+          c.sketchSession.sketchActions.editSketch(sketchIdx, doc, { enterPathEdit: true });
+        }}
+        onEditGuideSkeleton={skeletonIdx => {
+          cancel();
+          c.openSkeletonEditor(skeletonIdx);
+        }}
+        onCreateGuideSketch={() => {
+          cancel();
+          const sketchCmd = commands.find(item => item.id === 'sketch');
+          if (sketchCmd) startTool(sketchCmd);
+        }}
+        onCreate3DGuideSketch={() => {
+          cancel();
+          const sketch3dCmd = commands.find(item => item.id === 'sketch3d') ?? PALETTE_EXTRA.find(item => item.id === 'sketch3d');
+          if (sketch3dCmd) startTool(sketch3dCmd);
         }}
         contactStop={contactStop}
         onHelp={() => c.setHelp(true)}

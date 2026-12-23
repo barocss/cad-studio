@@ -166,6 +166,38 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
         </g>,
       );
     }
+    if (L.curvePatternGuide) {
+      const cg = L.curvePatternGuide;
+      const midPt = cg.pathPoints[Math.floor(cg.pathPoints.length / 2)] ?? cg.pathPoints[0]!;
+      const pillText = `${cg.count}× · ${cg.totalLengthMm} mm`;
+      const pillW = Math.max(76, pillText.length * 7 + 14);
+      items.push(
+        <g key="g-curve-pattern-guide" pointerEvents="none" data-gizmo="curve-pattern-guide">
+          <polyline
+            points={pts(cg.pathPoints)}
+            fill="none"
+            stroke={cg.color}
+            strokeWidth={2.2}
+            strokeDasharray="6 4"
+            strokeOpacity={0.9}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {cg.stationPoints.map((sp, idx) => (
+            <circle
+              key={`cg-station-${idx}`}
+              cx={sp[0]} cy={sp[1]} r={idx === 0 ? 5 : 3.8}
+              fill={idx === 0 ? '#f59e0b' : cg.color}
+              stroke="#0f172a" strokeWidth={1.25}
+            />
+          ))}
+          <g transform={`translate(${midPt[0] + 10}, ${midPt[1] - 12})`}>
+            <rect x={0} y={-10} width={pillW} height={20} rx={5} fill="rgba(15, 23, 42, 0.86)" stroke={cg.color} strokeWidth={1} />
+            <text x={pillW / 2} y={3.5} textAnchor="middle" fill="#e2e8f0" fontSize={11} fontWeight={600}>{pillText}</text>
+          </g>
+        </g>,
+      );
+    }
     for (const q of L.planes) {
       const active = same(drag?.hit ?? null, { kind: 'plane', axes: q.axes }), on = active || same(hot, { kind: 'plane', axes: q.axes }), color = on ? HOT : mix[q.axes[0] === 0 && q.axes[1] === 1 ? 0 : q.axes[0] === 1 ? 1 : 2];
       items.push(<polygon key={'gp' + q.axes.join('')} points={pts(q.points)} fill={color} fillOpacity={active ? 0.44 : on ? 0.32 : 0.14} stroke={active ? DRAG_EDGE : color} strokeOpacity={active ? 0.95 : on ? 0.9 : 0.72} strokeWidth={active ? 2.2 : on ? 1.8 : 1.3} strokeLinejoin="round" className="gizmo-plane" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo={'plane' + q.axes.map(a => 'XYZ'[a]).join('')} />);

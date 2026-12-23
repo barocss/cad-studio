@@ -1,4 +1,5 @@
 import { avoidHoleTangentWallOnDrag, avoidPlanarCutCylinderTangencyOnDrag } from './holeDragTangentGuard';
+import { resolveCurvePatternGuideSpec } from './curvePatternGuide';
 import { ownedHistoryFilletHandle, historyFilletCanPatch, type HistoryFilletReceipt } from '../state/historyFilletRadiusReceipt';
 import { commandFieldLabel } from '../app/commandFieldLabel';
 import { computeScaleGizmoDrag } from './scaleGizmoTransform';
@@ -1338,8 +1339,21 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         })()
       : null;
 
+  const curvePatternGizmo: TransformGizmo | null =
+    active?.cmd.id === 'curve-body-pattern' && !active.placing && !sketch
+      ? (() => {
+          const spec = resolveCurvePatternGuideSpec(active.ctx.doc, bodies, active.values);
+          if (!spec) return null;
+          const origin = spec.stationPoints[0] ?? spec.pathPoints[0]!;
+          return {
+            origin,
+            curvePatternGuide: spec,
+          };
+        })()
+      : null;
+
   const effectiveGizmo: TransformGizmo | null =
-    gizmo ?? extrudeDraftGizmo ?? chamferAngleGizmo ?? draftTiltGizmo ?? holeAngleGizmo ?? circularPatternGizmo ?? linearPatternGizmo ?? mirrorGizmo;
+    gizmo ?? extrudeDraftGizmo ?? chamferAngleGizmo ?? draftTiltGizmo ?? holeAngleGizmo ?? circularPatternGizmo ?? linearPatternGizmo ?? curvePatternGizmo ?? mirrorGizmo;
 
   const augmentedHandles: HandleSpec[] = (() => {
     if (draftTiltGizmo) return [];

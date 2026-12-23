@@ -20,6 +20,7 @@ export const PROFILE_VISIBLE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
   'surface-sweep',
   'pipe',
   'split',
+  'curve-body-pattern',
 ]);
 
 export const MULTI_PROFILE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
@@ -218,6 +219,23 @@ export function resolveActiveProfilePick(
         active: {
           ...active,
           values: { ...active.values, toolSketch: sketchIdx },
+          preview: 'busy',
+          error: undefined,
+        },
+      };
+    }
+    return { kind: 'reject' };
+  }
+  if (active.cmd.id === 'curve-body-pattern') {
+    const picked = computeNext({ faces: [], edges: [], bodies: [] });
+    const sketchIdx = picked.sketches?.[0];
+    if (typeof sketchIdx === 'number' && Number.isInteger(sketchIdx)) {
+      return {
+        kind: 'retarget',
+        selection: active.ctx.selection,
+        active: {
+          ...active,
+          values: { ...active.values, guide: `sketch:${sketchIdx}` },
           preview: 'busy',
           error: undefined,
         },

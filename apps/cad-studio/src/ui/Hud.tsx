@@ -133,6 +133,10 @@ interface Props {
   onFocusDiagnosticEntity?(entity: ResolvedDiagnosticEntity, resolved: ResolvedFeatureDiagnostic): void;
   onSwapCombineBodies?(owner: Active): void;
   onSwitchTransformMode?(mode: 'move' | 'rotate' | 'scale'): void;
+  onEditGuideSketch?(sketchIndex: number): void;
+  onEditGuideSkeleton?(skeletonIndex: number): void;
+  onCreateGuideSketch?(): void;
+  onCreate3DGuideSketch?(): void;
   contactStop?: ContactStopController;
   onHelp?(): void;
 }
@@ -235,7 +239,7 @@ export function resolveHudMultiRegionCount(active: Pick<Active, 'cmd' | 'ctx' | 
 
 /** The floating command HUD: few fields, keyboard-first, with the kernel’s answer inline. (G12f: its fields, choices and
  * actions studio-ui's Input, Select and Button, at the HUD's 26 px in the studio's mono type.) */
-export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onPatchValues, onSliderDrag, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onToggleTangentPropagation, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onApplyOverflowRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, onSwitchTransformMode, contactStop, onHelp }: Props) {
+export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onPatchValues, onSliderDrag, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onToggleTangentPropagation, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onApplyOverflowRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, onSwitchTransformMode, onEditGuideSketch, onEditGuideSkeleton, onCreateGuideSketch, onCreate3DGuideSketch, contactStop, onHelp }: Props) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const active = useStoreValue(store);
@@ -464,6 +468,32 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               ))}
             </SelectContent>
           </Select>
+          <div className="flex items-center gap-1.5">
+            {matched && onEditGuideSketch && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                className="h-7 flex-1 text-[12px]"
+                data-edit-split-sketch="true"
+                onClick={() => onEditGuideSketch(matched.index)}
+              >
+                {t('split.picker.editSketch')}
+              </Button>
+            )}
+            {onCreateGuideSketch && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="h-7 flex-1 text-[12px]"
+                data-new-split-sketch="true"
+                onClick={onCreateGuideSketch}
+              >
+                {t('split.picker.newSketch')}
+              </Button>
+            )}
+          </div>
           <span className="text-[11px] leading-tight text-muted-foreground">
             {t('split.picker.sketchClickHint')}
           </span>
@@ -536,7 +566,15 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             ? t(HUD_CHOICE_LABEL_I18N[option.label])
             : translateNodeChoiceLabel(locale, option.label);
       const matchedChoice = field.options.find(o => o.value === String(value));
-      control = (
+      const curveGuideSketchIdx =
+        active.cmd.id === 'curve-body-pattern' && field.key === 'guide' && typeof value === 'string' && value.startsWith('sketch:')
+          ? Number(value.slice('sketch:'.length))
+          : null;
+      const curveGuideSkeletonIdx =
+        active.cmd.id === 'curve-body-pattern' && field.key === 'guide' && typeof value === 'string' && value.startsWith('skeleton:')
+          ? Number(value.slice('skeleton:'.length))
+          : null;
+      const selectEl = (
         <Select
           value={encodedValue}
           onValueChange={next => onChange(field.key, next === EMPTY_SELECT_VALUE ? '' : next, active)}
@@ -568,6 +606,66 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           </SelectContent>
         </Select>
       );
+      control = active.cmd.id === 'curve-body-pattern' && field.key === 'guide' ? (
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {selectEl}
+          {curveGuideSketchIdx !== null && Number.isInteger(curveGuideSketchIdx) && onEditGuideSketch && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              className="h-7 w-full whitespace-nowrap text-[12px]"
+              data-edit-guide-sketch="true"
+              onClick={() => onEditGuideSketch(curveGuideSketchIdx)}
+            >
+              {t('curvePattern.editGuideSketch')}
+            </Button>
+          )}
+          {curveGuideSkeletonIdx !== null && Number.isInteger(curveGuideSkeletonIdx) && onEditGuideSkeleton && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              className="h-7 w-full whitespace-nowrap text-[12px]"
+              data-edit-guide-skeleton="true"
+              onClick={() => onEditGuideSkeleton(curveGuideSkeletonIdx)}
+            >
+              {t('curvePattern.editGuide3DSketch')}
+            </Button>
+          )}
+          {(onCreateGuideSketch || onCreate3DGuideSketch) && (
+            <div className="grid grid-cols-2 gap-1.5">
+              {onCreateGuideSketch && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="h-7 whitespace-nowrap px-1.5 text-[11px]"
+                  data-new-guide-sketch="true"
+                  onClick={onCreateGuideSketch}
+                >
+                  {t('curvePattern.new2DSketch')}
+                </Button>
+              )}
+              {onCreate3DGuideSketch && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="h-7 whitespace-nowrap px-1.5 text-[11px]"
+                  data-new-guide-3d-sketch="true"
+                  onClick={onCreate3DGuideSketch}
+                >
+                  {t('curvePattern.new3DSketch')}
+                </Button>
+              )}
+            </div>
+          )}
+          <span className="text-[11px] leading-tight text-muted-foreground">
+            {t('curvePattern.guideClickHint')}
+          </span>
+        </div>
+      ) : selectEl;
     }
     else if (field.kind === 'text') control = <Input className={FIELD} ref={ref} type="text" aria-label={localizedFieldLabel} data-key={field.key} data-kind="text" maxLength={field.maxLength} value={String(value ?? '')} onChange={changeValue} />;
     else if (field.kind === 'file') control = <span className="min-w-0"><Input className={FIELD} ref={ref} type="file" aria-label={localizedFieldLabel} data-key={field.key} accept={field.accept} disabled={!onFile} onChange={chooseFile} /><span className="muted small">{field.filename(value ?? '') ?? (active.upload === 'busy' ? t('hud.loadingFont') : t('hud.noFilePrepared'))}</span></span>;

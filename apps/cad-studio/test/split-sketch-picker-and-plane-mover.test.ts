@@ -10,6 +10,7 @@ import {
   resolveSketchNodePlane,
 } from '../src/app/splitToolPicker';
 import { resolveActiveProfilePick, shouldKeepProfilesVisibleForActiveCommand } from '../src/app/commandFirstProfile';
+import { resolveCurvePatternGuideSpec } from '../src/viewport/curvePatternGuide';
 
 describe('Split sketch picker & 3D sketch plane mover', () => {
   it('lists standalone sketches first with human-readable labels & plane tags', () => {
@@ -70,6 +71,32 @@ describe('Split sketch picker & 3D sketch plane mover', () => {
       assert.deepEqual(res.selection.bodies, [0], 'target body selection must stay intact');
       assert.equal(res.active.values.toolSketch, 2, 'clicked sketch index must be written to toolSketch');
       assert.equal(res.active.preview, 'busy');
+    }
+  });
+
+  it('samples 3D curve-pattern guide polyline + copy stations & allows direct sketch picking', () => {
+    assert.equal(shouldKeepProfilesVisibleForActiveCommand('curve-body-pattern'), true);
+    let doc = emptyDoc();
+    doc = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [40, 20] } as SketchNode);
+
+    const spec = resolveCurvePatternGuideSpec(doc, [], { guide: 'sketch:0', spacingMode: 'count', count: 5, startOffset: 0, endOffset: 0 });
+    assert.ok(spec, 'curve pattern guide spec should resolve for rectangle sketch');
+    assert.equal(spec.pathPoints.length, 5);
+    assert.equal(spec.stationPoints.length, 5);
+    assert.equal(spec.totalLengthMm, 120);
+
+    const curveCmd = commands.find(c => c.id === 'curve-body-pattern')!;
+    const active = {
+      cmd: curveCmd,
+      ctx: { doc, bodies: [], selection: { faces: [], edges: [], bodies: [0] } },
+      values: { guide: '', spacingMode: 'count', count: 4 },
+      preview: 'ok' as const,
+    };
+    const res = resolveActiveProfilePick(active, () => ({ faces: [], edges: [], bodies: [], sketches: [0] }));
+    assert.equal(res.kind, 'retarget');
+    if (res.kind === 'retarget') {
+      assert.deepEqual(res.selection.bodies, [0]);
+      assert.equal(res.active.values.guide, 'sketch:0');
     }
   });
 });
