@@ -381,3 +381,42 @@ test('Humanize kernel entity IDs in Command HUD steps and Selection Inspector', 
     'Dome 1 · Curved face',
   );
 });
+
+test('Stage 2 (multi-face): resolveSmartDirectHandles surfaces simultaneous Extrude/Cut handle for 2+ planar faces', () => {
+  const mockCtx = {
+    doc: { version: 1, units: 'mm', nodes: [] },
+    bodies: [
+      {
+        mesh: {
+          faces: [
+            { index: 0, kind: 'plane', centroid: [10, 10, 8], normal: [0, 0, 1], exact: { kind: 'plane', n: [0, 0, 1] } },
+            { index: 1, kind: 'plane', centroid: [20, 10, 4], normal: [1, 0, 0], exact: { kind: 'plane', n: [1, 0, 0] } },
+          ],
+          edges: [],
+        },
+        topology: { kind: 'solid' },
+      },
+    ],
+    selection: {
+      faces: [
+        { body: 0, face: 0 },
+        { body: 0, face: 1 },
+      ],
+      edges: [],
+      bodies: [],
+    },
+    direct: [],
+  } as unknown as Ctx;
+
+  const handles = resolveSmartDirectHandles(mockCtx);
+  assert.equal(handles.length, 1);
+  assert.equal(handles[0].id, 'smart:face-extrude');
+  assert.equal(handles[0].commandId, 'extrude');
+  assert.equal(handles[0].targetSelection.faces.length, 2);
+
+  const joinPatch = V02_DIRECT_MANIPULATION_DRIVER.resolveCommandPatch(handles[0], 6, { done: true });
+  assert.deepEqual(joinPatch.valuesPatch, { h: 6, op: 'join' });
+
+  const cutPatch = V02_DIRECT_MANIPULATION_DRIVER.resolveCommandPatch(handles[0], -4, { done: true });
+  assert.deepEqual(cutPatch.valuesPatch, { h: 4, op: 'cut' });
+});

@@ -1421,7 +1421,14 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     const step = h.arc || h.unit !== undefined
       ? h.step ?? defaultHandleStep
       : Math.max(0.001, (h.step ?? defaultHandleStep) * (isFineHandle ? Math.min(1, snapStep || 0.01) : snapStep || 0.01));
-    const snap = (start: number, mm: number) => snapHandleValue(start, mm, step, h.scale ?? 1, h.min ?? -Infinity, h.max ?? Infinity);
+    const allowNegativeExtrudeH =
+      handleCmd.id === 'extrude'
+      && h.key === 'h'
+      && !h.flipOnZero
+      && (!handleValues.direction || handleValues.direction === 'one-side')
+      && handleValues.op !== 'cut';
+    const effectiveMin = allowNegativeExtrudeH ? Math.min(h.min ?? -10000, -10000) : (h.min ?? -Infinity);
+    const snap = (start: number, mm: number) => snapHandleValue(start, mm, step, h.scale ?? 1, effectiveMin, h.max ?? Infinity);
     const pair = h.pair, rawValue2 = pair ? handleValues[pair.key] : undefined;
     if (pair && isHandleValueSuppressed(rawValue2, Boolean(active?.exprDrafts?.[pair.key]))) return EMPTY_HANDLES;
     const value2 = pair ? Number(rawValue2) : NaN;
@@ -1553,6 +1560,10 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
               prevDepth: Number(curValues.h),
               nextDepth: v,
             }).depth;
+          } else if (Math.abs(v) < 1e-6) {
+            const prevH = Number(curValues.h);
+            const minStep = Math.max(0.1, step);
+            v = Number.isFinite(prevH) && prevH > 0 ? -minStep : minStep;
           }
         }
         let hd = handleDrag.current;

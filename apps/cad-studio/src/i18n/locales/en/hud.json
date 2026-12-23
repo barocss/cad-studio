@@ -398,5 +398,6 @@
   "hud.choice.tear": "Tear",
   "hud.choice.compression": "Compression",
   "hud.choice.extension": "Extension",
-  "hud.choice.torsion": "Torsion"
+  "hud.choice.torsion": "Torsion",
+  "hud.flipExtrudeDirection": "Flip extrude direction"
 }

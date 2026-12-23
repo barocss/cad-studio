@@ -1273,11 +1273,25 @@ export function useSkeletonEditor(
             if (picked.has(item.index)) selectedSet.add(pos);
           });
         }
-        const liveDraft: SkeletonDraft | null = s
+        let liveDraft: SkeletonDraft | null = s
           ? handleDrag.current?.liveDraft ??
             bendDrag.current?.liveDraft ??
             (drag.current?.live ? { ...s.draft, points: drag.current.live } : s.draft)
           : null;
+        if (liveDraft && shape3dStart.current && hover.current?.at) {
+          const st = shape3dStart.current;
+          const targetPt = hover.current.at;
+          const dist = Math.hypot(
+            targetPt[0] - st.anchor[0],
+            targetPt[1] - st.anchor[1],
+            targetPt[2] - st.anchor[2],
+          );
+          if (dist > 0.25) {
+            liveDraft = st.mode === 'rect3d'
+              ? append3DRectangleToDraft(liveDraft, st.anchor, targetPt, st.uAxis, st.vAxis)
+              : append3DCircleToDraft(liveDraft, st.anchor, targetPt, st.uAxis, st.vAxis);
+          }
+        }
         const marksMode = ref.current.mode === 'arc3d' || ref.current.mode === 'spline3d' || ref.current.mode === 'rect3d' || ref.current.mode === 'circle3d' ? 'draw' : ref.current.mode;
         const isChainMode = ref.current.mode === 'draw' || ref.current.mode === 'arc3d' || ref.current.mode === 'spline3d';
         return (

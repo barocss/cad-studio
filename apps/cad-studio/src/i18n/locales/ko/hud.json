@@ -398,5 +398,6 @@
   "hud.choice.tear": "찢김형",
   "hud.choice.compression": "압축",
   "hud.choice.extension": "인장",
-  "hud.choice.torsion": "비틀림"
+  "hud.choice.torsion": "비틀림",
+  "hud.flipExtrudeDirection": "돌출 방향 반전"
 }

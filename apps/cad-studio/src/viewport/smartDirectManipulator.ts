@@ -291,6 +291,42 @@ export function resolveSmartDirectHandles(
     return EMPTY_SPECS;
   }
 
+  // Case 1M: Multiple Planar Faces Selected -> Simultaneous Multi-Face Extrude / Cut Handle
+  if (selection.faces.length >= 2 && selection.edges.length === 0) {
+    const allPlanar = selection.faces.every(pick => {
+      const b = bodies[pick.body];
+      const f = b?.mesh.faces[pick.face];
+      return Boolean(b && f && b.topology?.kind !== 'sheet' && isPlanarFace(f));
+    });
+    if (!allPlanar) return EMPTY_SPECS;
+    const primaryPick = selection.faces[selection.faces.length - 1];
+    const primaryBody = bodies[primaryPick.body];
+    const primaryFace = primaryBody?.mesh.faces[primaryPick.face];
+    const normal = primaryFace ? faceNormal(primaryFace) : null;
+    if (!primaryFace || !normal) return EMPTY_SPECS;
+    const targetSelection: Selection = { faces: [...selection.faces], edges: [], bodies: [] };
+    const targetCtx: Ctx = { ...ctx, selection: targetSelection };
+    if (!canExtrudeFace(targetCtx, normal)) return EMPTY_SPECS;
+    const at: Vec3 = [primaryFace.centroid[0], primaryFace.centroid[1], primaryFace.centroid[2]];
+    return Object.freeze([
+      Object.freeze({
+        id: 'smart:face-extrude',
+        kind: 'face-extrude',
+        commandId: 'extrude',
+        valueKey: 'h',
+        at,
+        dir: normal,
+        label: tr('smartDirect.label.extrudeCutFace'),
+        initialValue: 0,
+        step: 0.5,
+        unit: 'mm',
+        accent: 'direct',
+        targetSelection,
+        hint: tr('smartDirect.hint.extrudeJoinCut'),
+      }),
+    ]);
+  }
+
   // Case 1: Single 3D Face Selected (Planar Push/Pull or Extrude/Cut, OR Cylindrical Hole/Boss Resize)
   if (selection.faces.length === 1 && selection.edges.length === 0) {
     const pick = selection.faces[0];
