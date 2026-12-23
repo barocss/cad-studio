@@ -461,7 +461,7 @@ export function resolveHoleAngleGizmoSpec(
   cmdHandles: readonly HandleSpec[],
   values: Values,
 ): (RotationalArcGizmoSpec & { readonly key: 'angleDeg' | 'csa'; readonly snapDeg: number }) | null {
-  const centerHandle = cmdHandles.find(h => h.key === 'x');
+  const centerHandle = cmdHandles.find(h => h.key === 'x' || h.key === 'c0');
   if (!centerHandle || !isFiniteVec3(centerHandle.at)) return null;
   const uAxis = normalizeVec3(centerHandle.dir);
   const vAxis = centerHandle.pair ? normalizeVec3(centerHandle.pair.dir) : null;
@@ -1289,7 +1289,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     };
   })() : null;
 
-  const holeAngleGizmo: TransformGizmo | null = active?.cmd.id === 'hole' && !active.placing && !sketch ? (() => {
+  const holeAngleGizmo: TransformGizmo | null = (active?.cmd.id === 'hole' || active?.cmd.id === 'edit') && !active.placing && !sketch ? (() => {
     const spec = resolveHoleAngleGizmoSpec(rawCommandHandles, active.values);
     if (!spec) return null;
     const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
