@@ -16,6 +16,7 @@ import { middlePlane } from './viewport/sectionView';
 import { shouldKeepProfilesVisibleForActiveCommand } from './app/commandFirstProfile';
 import { PALETTE_EXTRA } from './app/studioConstants';
 import { computeSketchWorldCenter, rotateSketchInDoc, scaleSketchInDoc, translateSketchInDoc } from './app/sketchSpatialTransform';
+import { classifySketchPlanePreset } from './app/splitToolPicker';
 import { freeSketchProfile } from './app/freeSketchProfile';
 import type { TransformGizmo } from './viewport/gizmo';
 import { StudioInspectorColumn } from './app/controllers/StudioInspectorColumn';
@@ -1834,6 +1835,21 @@ function StudioShell() {
             requestMode: requestWorkspace,
             requestSketch: requestSketchWorkspace,
             lookAtSketch: c.lookAtSketchPlane,
+            sketchWorkPlane: sketch ? classifySketchPlanePreset(sketch.plane) : undefined,
+            onChangeSketchWorkPlane: sketch ? preset => {
+              const axes = preset === 'xz'
+                ? { xAxis: [1, 0, 0] as [number, number, number], normal: [0, -1, 0] as [number, number, number] }
+                : preset === 'yz'
+                  ? { xAxis: [0, 1, 0] as [number, number, number], normal: [1, 0, 0] as [number, number, number] }
+                  : { xAxis: [1, 0, 0] as [number, number, number], normal: [0, 0, 1] as [number, number, number] };
+              updateSketchWithHistory(prev => {
+                if (!prev) return prev;
+                return {
+                  ...prev,
+                  plane: { origin: [...prev.plane.origin] as [number, number, number], ...axes },
+                };
+              });
+            } : undefined,
             finishSketch: sketchSession.finishSketch,
             extrudePreviewOpen: extrudePreview.open,
             onToggleExtrudePreview: handleToggleExtrudePreview,
