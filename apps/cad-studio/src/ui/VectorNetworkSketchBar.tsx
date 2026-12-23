@@ -14,10 +14,12 @@ import {
   computeVertexCornerHandles,
   createDirectRegionShape,
   evaluateSketchBoolean2D,
+  extractSketchOuterBoundary,
   flattenSketchBooleanGroup,
   healDeleteVertex,
   rectangleToPolygon,
   resolveBooleanTargetIndices,
+  resolveOuterBoundaryTargetIndices,
   splitSegmentAtMidEdge,
   togglePaintBucketRegion,
   type SketchBooleanGroup,
@@ -83,6 +85,23 @@ function SliceKnifeIcon() {
       <rect x="2.5" y="4" width="15" height="12" rx="4" stroke="currentColor" strokeOpacity="0.48" strokeWidth="1.5" />
       <path d="M4.5 14.5C7.2 10.6 12.8 9.4 15.5 5.5" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" />
       <path d="M13.6 3.6L16.8 6.8" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ExtractOuterIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-5 shrink-0">
+      <rect x="3" y="6.5" width="8.5" height="8.5" rx="1.2" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.35" strokeDasharray="2 1.6" />
+      <circle cx="12.5" cy="8" r="4.5" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.35" strokeDasharray="2 1.6" />
+      <path
+        d="M3 15V6.5H8.2A4.5 4.5 0 1 1 11.5 12.4V15H3Z"
+        fill="currentColor"
+        fillOpacity="0.18"
+        stroke="currentColor"
+        strokeWidth="1.85"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -267,6 +286,10 @@ export function VectorNetworkSketchBar({
     () => resolveBooleanTargetIndices(allShapes, selectedShapeIndices, activeShapeIndex >= 0 ? activeShapeIndex : undefined),
     [allShapes, selectedShapeIndices, activeShapeIndex],
   );
+  const outerTargetIndices = useMemo(
+    () => resolveOuterBoundaryTargetIndices(allShapes, selectedShapeIndices, activeShapeIndex >= 0 ? activeShapeIndex : undefined),
+    [allShapes, selectedShapeIndices, activeShapeIndex],
+  );
 
   const handleStartBoolean = useCallback(
     (op: SketchBooleanOp) => {
@@ -312,6 +335,28 @@ export function VectorNetworkSketchBar({
     }
     setStatusMessage(t('sketch.slice.doneDesc', { count: res.pieces.length }));
   }, [sketch, onReplaceSketch, onShape, t]);
+
+  const handleExtractOuter = useCallback(() => {
+    const res = extractSketchOuterBoundary(sketch, { selectedShapeIndices });
+    if (!res.ok) {
+      setStatusMessage(res.reason);
+      return;
+    }
+    setLiveBooleanGroup(null);
+    if (onReplaceSketch) {
+      onReplaceSketch(res.next);
+    } else {
+      onShape(res.next.shape);
+    }
+    setStatusMessage(
+      res.preservedConstructionCount > 0
+        ? t('sketch.booleans.extractOuterDoneGuides', {
+            count: res.extractedCount,
+            guides: res.preservedConstructionCount,
+          })
+        : t('sketch.booleans.extractOuterDone', { count: res.extractedCount }),
+    );
+  }, [sketch, selectedShapeIndices, onReplaceSketch, onShape, t]);
 
   const handleFlattenBoolean = useCallback(() => {
     if (!liveBooleanGroup) return;
@@ -452,7 +497,7 @@ export function VectorNetworkSketchBar({
   ]);
 
   const showRegions = regions.length >= 1;
-  const showBooleans = closedNonConstIndices.length >= 2 || canSliceAll;
+  const showBooleans = closedNonConstIndices.length >= 2 || canSliceAll || outerTargetIndices.length >= 1;
   const showVertexOrEdgeTools = Boolean(activePoly && (pickedVertexIndices.length > 0 || pickedEdgeIndices.length > 0));
 
   if (!showRegions && !showBooleans && !showVertexOrEdgeTools) return null;
@@ -630,6 +675,19 @@ export function VectorNetworkSketchBar({
                 <span>{t('sketch.booleans.slice')}</span>
               </span>
               <ShortcutKeys keys="⇧⌘X" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={outerTargetIndices.length < 1}
+              className="col-span-2 h-[36px] justify-start gap-2 rounded-md bg-background/60 px-2.5 text-[13px] font-medium hover:bg-accent/70"
+              data-sketch-boolean="extract-outer"
+              title={t('sketch.booleans.extractOuterTip')}
+              onClick={handleExtractOuter}
+            >
+              <ExtractOuterIcon />
+              <span>{t('sketch.booleans.extractOuter')}</span>
             </Button>
           </div>
           {liveBooleanGroup && (

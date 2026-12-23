@@ -3,6 +3,8 @@
   "sketch.reason.booleanNeedTwoShapes": "Select at least 2 closed sketch shapes for a 2D Boolean operation.",
   "sketch.reason.booleanEmptyRegion": "2D {op} produced an empty region — ensure the shapes overlap appropriately.",
   "sketch.reason.booleanFlattenNoRegions": "Flattened 2D Boolean produced no non-degenerate regions.",
+  "sketch.reason.outerBoundaryNeedClosed": "Select or draw at least one closed shape (including construction shapes) to extract an outer boundary.",
+  "sketch.reason.outerBoundaryEmpty": "Could not extract a valid outer boundary from the selected shapes.",
   "sketch.reason.bendInvalidSegment": "Invalid segment index for Direct Bend.",
   "sketch.reason.bendInvalidPoint": "Invalid bend drag point.",
   "sketch.reason.bendDragAway": "Drag away from the straight segment to bend into a circular arc.",

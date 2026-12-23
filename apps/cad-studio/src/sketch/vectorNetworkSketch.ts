@@ -693,8 +693,8 @@ export function simplifyAndFitArcLoop(rawLoop: readonly P2[]): Polygon {
   };
 }
 
-export function isClosedBooleanShape(shape: SketchShape | undefined): boolean {
-  if (!shape || shape.construction) return false;
+export function isClosedExtractableShape(shape: SketchShape | undefined): boolean {
+  if (!shape) return false;
   if (shape.kind === 'rectangle' || shape.kind === 'circle' || shape.kind === 'slot') return true;
   if (shape.kind === 'polygon' && shape.closed) {
     if (shape.points.length >= 3) return true;
@@ -708,12 +708,67 @@ export function isClosedBooleanShape(shape: SketchShape | undefined): boolean {
   return false;
 }
 
+export function isClosedBooleanShape(shape: SketchShape | undefined): boolean {
+  if (!shape || shape.construction) return false;
+  return isClosedExtractableShape(shape);
+}
+
+function boxesIntersect2D(
+  a: { readonly minX: number; readonly maxX: number; readonly minY: number; readonly maxY: number },
+  b: { readonly minX: number; readonly maxX: number; readonly minY: number; readonly maxY: number },
+  tol = 1e-3,
+): boolean {
+  return (
+    a.minX <= b.maxX + tol &&
+    a.maxX >= b.minX - tol &&
+    a.minY <= b.maxY + tol &&
+    a.maxY >= b.minY - tol
+  );
+}
+
+/**
+ * Connected-component BFS over bounding-box overlap starting from `anchorIdx`.
+ * Returns `anchorIdx` first followed by all transitively overlapping indices in ascending order.
+ */
+function collectConnectedOverlapComponent(
+  allShapes: readonly SketchShape[],
+  candidateIndices: readonly number[],
+  anchorIdx: number,
+): number[] {
+  const boundsByIdx = new Map<number, NonNullable<ReturnType<typeof computeShapeBounds>>>();
+  for (const idx of candidateIndices) {
+    const b = computeShapeBounds(allShapes[idx]!);
+    if (b) boundsByIdx.set(idx, b);
+  }
+  if (!boundsByIdx.has(anchorIdx)) return [];
+
+  const visited = new Set<number>([anchorIdx]);
+  const queue: number[] = [anchorIdx];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    const currBox = boundsByIdx.get(curr);
+    if (!currBox) continue;
+    for (const idx of candidateIndices) {
+      if (visited.has(idx)) continue;
+      const nextBox = boundsByIdx.get(idx);
+      if (!nextBox) continue;
+      if (boxesIntersect2D(currBox, nextBox)) {
+        visited.add(idx);
+        queue.push(idx);
+      }
+    }
+  }
+  const rest = [...visited].filter(i => i !== anchorIdx).sort((a, b) => a - b);
+  return [anchorIdx, ...rest];
+}
+
 /**
  * Resolves which closed non-construction shape indices a 2D Boolean should operate on:
  * - If `>= 2` closed shapes are selected, operate ONLY on those selected closed indices (preserving all other shapes).
  * - If `< 2` closed shapes are selected and the sketch has exactly 2 closed shapes, use those 2.
- * - If `< 2` closed shapes are selected and `> 2` closed shapes exist, only pair the selected/active closed shape
- *   with closed shapes whose bounding box overlaps it — NEVER blindly flattening unrelated disjoint shapes!
+ * - If `< 2` closed shapes are selected and `> 2` closed shapes exist, run a connected-component BFS
+ *   (transitive closure of bounding-box overlap starting from `anchorIdx`) so chained overlapping shapes
+ *   (`A ↔ B ↔ C`) merge in 1 click while truly disjoint shapes stay untouched!
  */
 export function resolveBooleanTargetIndices(
   allShapes: readonly SketchShape[],
@@ -744,21 +799,261 @@ export function resolveBooleanTargetIndices(
         ? activeShapeIndex
         : -1;
   if (anchorIdx < 0) return [];
-  const anchorBox = computeShapeBounds(allShapes[anchorIdx]!);
-  if (!anchorBox) return [];
-  const overlapping = [anchorIdx];
-  for (const idx of closedIndices) {
-    if (idx === anchorIdx) continue;
-    const b = computeShapeBounds(allShapes[idx]!);
-    if (!b) continue;
-    const intersects =
-      anchorBox.minX <= b.maxX + 1e-3 &&
-      anchorBox.maxX >= b.minX - 1e-3 &&
-      anchorBox.minY <= b.maxY + 1e-3 &&
-      anchorBox.maxY >= b.minY - 1e-3;
-    if (intersects) overlapping.push(idx);
+  const component = collectConnectedOverlapComponent(allShapes, closedIndices, anchorIdx);
+  return component.length >= 2 ? component : [];
+}
+
+/**
+ * Resolves target closed shape indices (normal OR construction) for Outer Boundary Extraction (`외곽선 추출`).
+ * - If `>= 2` extractable closed shapes are explicitly selected → use those exact indices.
+ * - If `1` extractable closed shape is explicitly selected → expand via connected-component BFS
+ *   (returns the connected overlapping cluster, or `[idx]` if standalone).
+ * - Otherwise → resolve the connected overlapping cluster from `activeShapeIndex` (or any overlapping
+ *   cluster, or construction closed shapes if present).
+ */
+export function resolveOuterBoundaryTargetIndices(
+  allShapes: readonly SketchShape[],
+  selectedShapeIndices?: readonly number[],
+  activeShapeIndex?: number,
+): number[] {
+  const extractableIndices: number[] = [];
+  allShapes.forEach((sh, idx) => {
+    if (isClosedExtractableShape(sh)) extractableIndices.push(idx);
+  });
+  if (extractableIndices.length === 0) return [];
+
+  const selectedExtractable: number[] = [];
+  const seen = new Set<number>();
+  for (const idx of selectedShapeIndices ?? []) {
+    if (
+      Number.isInteger(idx) &&
+      idx >= 0 &&
+      idx < allShapes.length &&
+      !seen.has(idx) &&
+      isClosedExtractableShape(allShapes[idx])
+    ) {
+      seen.add(idx);
+      selectedExtractable.push(idx);
+    }
   }
-  return overlapping.length >= 2 ? overlapping : [];
+  if (selectedExtractable.length >= 2) return selectedExtractable;
+  if (selectedExtractable.length === 1) {
+    const comp = collectConnectedOverlapComponent(allShapes, extractableIndices, selectedExtractable[0]!);
+    return comp.length > 0 ? comp : selectedExtractable;
+  }
+
+  const constructionClosed = extractableIndices.filter(idx => Boolean(allShapes[idx]?.construction));
+  const anchorIdx =
+    activeShapeIndex !== undefined && isClosedExtractableShape(allShapes[activeShapeIndex])
+      ? activeShapeIndex
+      : constructionClosed.length > 0
+        ? constructionClosed[0]!
+        : extractableIndices[extractableIndices.length - 1]!;
+
+  const primaryComp = collectConnectedOverlapComponent(allShapes, extractableIndices, anchorIdx);
+  if (primaryComp.length >= 2) return primaryComp;
+
+  // Scan for the largest overlapping cluster among all extractable shapes
+  const visitedAll = new Set<number>(primaryComp);
+  let bestCluster: number[] = primaryComp;
+  for (const idx of extractableIndices) {
+    if (visitedAll.has(idx)) continue;
+    const comp = collectConnectedOverlapComponent(allShapes, extractableIndices, idx);
+    for (const c of comp) visitedAll.add(c);
+    if (comp.length > bestCluster.length) bestCluster = comp;
+  }
+  if (bestCluster.length >= 2) return bestCluster;
+  if (constructionClosed.length >= 1) return [constructionClosed[0]!];
+  return [anchorIdx];
+}
+
+function stripConstructionFlag(shape: SketchShape): SketchShape {
+  if (!shape.construction) return shape;
+  const copy = { ...shape };
+  delete copy.construction;
+  return copy;
+}
+
+/**
+ * Convert an analytic `LoopSegment[]` (exact lines + circular arcs) into a closed solid `Polygon`,
+ * preserving exact circular arc bulges (`Math.tan(sweep / 4)`) and 2-vertex curved loops.
+ */
+function loopSegmentsToSolidPolygon(loop: readonly LoopSegmentLike[]): Polygon | null {
+  if (loop.length === 0) return null;
+  const pts: [number, number][] = [];
+  const bulges: number[] = [];
+  const n = loop.length;
+  for (let i = 0; i < n; i++) {
+    const seg = loop[i];
+    const next = loop[(i + 1) % n];
+    const a: P2 = [Number(seg.start[0]), Number(seg.start[1])];
+    const b: P2 = [Number(next.start[0]), Number(next.start[1])];
+    if (!Number.isFinite(a[0]) || !Number.isFinite(a[1]) || !Number.isFinite(b[0]) || !Number.isFinite(b[1])) {
+      return null;
+    }
+    if (seg.kind === 'arc' && 'center' in seg) {
+      const c: P2 = [Number(seg.center[0]), Number(seg.center[1])];
+      const r = Math.hypot(a[0] - c[0], a[1] - c[1]);
+      if (!Number.isFinite(r) || r < EPS) {
+        pts.push([round2(a[0]), round2(a[1])]);
+        bulges.push(0);
+        continue;
+      }
+      const a0 = Math.atan2(a[1] - c[1], a[0] - c[0]);
+      let sweep = Math.atan2(b[1] - c[1], b[0] - c[0]) - a0;
+      if (seg.direction === 'ccw') {
+        while (sweep <= 1e-9) sweep += 2 * Math.PI;
+      } else {
+        while (sweep >= -1e-9) sweep -= 2 * Math.PI;
+      }
+      if (Math.abs(sweep) >= 2 * Math.PI - 1e-5) {
+        // Full 360° circle -> split into two exact 180° semicircular arcs (2-vertex curved loop)
+        const midAngle = a0 + sweep * 0.5;
+        const midPt: [number, number] = [round2(c[0] + r * Math.cos(midAngle)), round2(c[1] + r * Math.sin(midAngle))];
+        const semiBulge = seg.direction === 'ccw' ? 1 : -1;
+        pts.push([round2(a[0]), round2(a[1])], midPt);
+        bulges.push(semiBulge, semiBulge);
+      } else {
+        pts.push([round2(a[0]), round2(a[1])]);
+        bulges.push(Math.tan(sweep / 4));
+      }
+    } else {
+      pts.push([round2(a[0]), round2(a[1])]);
+      bulges.push(0);
+    }
+  }
+  const hasArc = bulges.some(b => Math.abs(b) > EPS);
+  if (pts.length < (hasArc ? 2 : 3)) return null;
+  return {
+    kind: 'polygon',
+    points: pts,
+    ...(hasArc ? { bulges } : {}),
+    closed: true,
+    pending: false,
+  };
+}
+
+export interface ExtractOuterBoundaryResult {
+  readonly ok: true;
+  readonly next: SketchState;
+  readonly extractedCount: number;
+  readonly preservedConstructionCount: number;
+  readonly newIndices: readonly number[];
+  readonly area: number;
+}
+
+/**
+ * Extract Outermost Solid Silhouette (`외곽선 추출`) from normal and/or construction closed shapes.
+ * - Evaluates 2D union (temporarily treating construction shapes as solid operands).
+ * - Keeps ONLY the outermost positive-area silhouette loop(s), discarding internal crossing segments
+ *   and interior hole loops while preserving exact analytic lines & circular arcs.
+ * - Construction-guide preservation: source shapes with `construction: true` stay intact in the sketch
+ *   as reference guides, and the extracted solid silhouette is appended as the new active profile.
+ * - Non-construction source shapes in the extracted cluster are cleanly replaced by the extracted silhouette.
+ */
+export function extractSketchOuterBoundary(
+  sketch: SketchState,
+  options?: { readonly selectedShapeIndices?: readonly number[] },
+): ExtractOuterBoundaryResult | VectorNetworkRefusal {
+  const allShapes = getSketchShapes(sketch);
+  const activeShapeIndex = sketch.shape ? allShapes.indexOf(sketch.shape) : -1;
+  const targetIndices = resolveOuterBoundaryTargetIndices(
+    allShapes,
+    options?.selectedShapeIndices,
+    activeShapeIndex >= 0 ? activeShapeIndex : undefined,
+  );
+  if (targetIndices.length === 0) {
+    return { ok: false, reason: srT('sketch.reason.outerBoundaryNeedClosed') };
+  }
+
+  const targetSet = new Set<number>(targetIndices);
+  const sources = targetIndices.map(idx => allShapes[idx]!);
+  const solidOperandsShapes = sources.map(stripConstructionFlag);
+
+  let extractedSolids: SketchShape[] = [];
+  let totalArea = 0;
+
+  if (solidOperandsShapes.length === 1) {
+    const single = solidOperandsShapes[0]!;
+    const ring = closedShapeToRing(single);
+    if (!ring) {
+      return { ok: false, reason: srT('sketch.reason.outerBoundaryEmpty') };
+    }
+    totalArea = Math.abs(signedArea(ring));
+    if (totalArea < MIN_REGION_AREA_MM2) {
+      return { ok: false, reason: srT('sketch.reason.outerBoundaryEmpty') };
+    }
+    extractedSolids = [single];
+  } else {
+    const operands = shapesToBooleanOperands(solidOperandsShapes);
+    if (operands.length < 2) {
+      return { ok: false, reason: srT('sketch.reason.outerBoundaryEmpty') };
+    }
+    const sdkRes = sdkEvaluateSketchBoolean2D(operands, 'union');
+    const validRegions = sdkRes.regions.filter(r => Math.abs(r.area) >= MIN_REGION_AREA_MM2);
+    if (validRegions.length === 0) {
+      return { ok: false, reason: srT('sketch.reason.outerBoundaryEmpty') };
+    }
+
+    // Sample outer loops to filter out any island strictly nested inside another region's outer loop
+    const candidates = validRegions
+      .map(region => {
+        const ring = sampleLoop(region.outer).map(p => [p[0], p[1]] as P2);
+        const outerArea = ring.length >= 3 ? Math.abs(signedArea(ring)) : 0;
+        const probe: P2 = region.interiorPoint ?? polygonCentroid(ring);
+        return { region, ring, outerArea, probe };
+      })
+      .filter(c => c.ring.length >= 3 && c.outerArea >= MIN_REGION_AREA_MM2);
+
+    const outermost = candidates.filter((cand, i) =>
+      !candidates.some((other, j) =>
+        i !== j &&
+        other.outerArea > cand.outerArea + MIN_REGION_AREA_MM2 &&
+        pointInPolygon(cand.probe, other.ring),
+      ),
+    );
+
+    const chosen = outermost.length > 0 ? outermost : candidates;
+    for (const item of chosen) {
+      const analyticPoly = loopSegmentsToSolidPolygon(item.region.outer);
+      const poly = analyticPoly ?? simplifyAndFitArcLoop(item.ring);
+      extractedSolids.push(poly);
+      totalArea += item.outerArea;
+    }
+  }
+
+  if (extractedSolids.length === 0) {
+    return { ok: false, reason: srT('sketch.reason.outerBoundaryEmpty') };
+  }
+
+  let preservedConstructionCount = 0;
+  const keptShapes: SketchShape[] = [];
+  allShapes.forEach((sh, idx) => {
+    if (!targetSet.has(idx)) {
+      keptShapes.push(sh);
+    } else if (sh.construction) {
+      preservedConstructionCount++;
+      keptShapes.push(sh);
+    }
+  });
+
+  const newIndices = extractedSolids.map((_, k) => keptShapes.length + k);
+  const nextShapes: SketchShape[] = [...keptShapes, ...extractedSolids];
+  const nextActiveIndex = newIndices[newIndices.length - 1] ?? 0;
+  const applied = applyShapesToSketch(sketch, nextShapes, nextActiveIndex);
+  return {
+    ok: true,
+    next: {
+      ...applied,
+      picked: [],
+      editDim: null,
+      selectedRegionIds: undefined,
+    },
+    extractedCount: extractedSolids.length,
+    preservedConstructionCount,
+    newIndices,
+    area: Math.round(totalArea * 100) / 100,
+  };
 }
 
 /**

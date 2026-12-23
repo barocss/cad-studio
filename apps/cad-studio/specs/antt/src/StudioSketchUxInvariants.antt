@@ -1,0 +1,113 @@
+-- Machine-Checked Wave 61B 2D Sketch UX Invariants for @barocss/cad-studio:
+--   7A. Uncommitted vs Committed Dimension Chip Visibility (`sketchOverlay.tsx`)
+--   7B. Connected-Component BFS Monotonicity & Cardinality Bounds (`vectorNetworkSketch.ts`)
+--   7C. Outer Boundary Extraction Construction-Guide Preservation (`vectorNetworkSketch.ts`)
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from barocss-cad-studio-invariants.Prelude use Bool, false, refl, true, ◌≡◌
+from barocss-cad-studio-invariants.StudioCacheDofAndDrawing use max_nat, min_nat
+
+-- ============================================================================
+-- 7A. Uncommitted vs Committed Dimension Visibility (`shouldShowSketchDimensionChip`)
+-- ============================================================================
+
+-- Args: isDriven (committed driving dim), isDrawing (live draw / active edit), isDimTool (D tool active)
+pub dim_chip_visible : Bool → Bool → Bool → Bool
+dim_chip_visible true  _     _     = true
+dim_chip_visible false true  _     = true
+dim_chip_visible false false true  = true
+dim_chip_visible false false false = false
+
+-- Committed driving dimensions ALWAYS render cleanly regardless of draw/tool state.
+pub dim_driven_always_visible :
+    (isDrawing isDimTool : Bool) →
+    dim_chip_visible true isDrawing isDimTool ≡ true
+unfolding dim_chip_visible
+dim_driven_always_visible _ _ = refl
+
+-- Uncommitted auto-chips stay hidden after drawing finishes when not in Dimension tool.
+pub dim_uncommitted_idle_hidden :
+    dim_chip_visible false false false ≡ false
+unfolding dim_chip_visible
+dim_uncommitted_idle_hidden = refl
+
+-- Active drawing / inline editing keeps feedback visible even before commit.
+pub dim_uncommitted_drawing_visible :
+    (isDimTool : Bool) →
+    dim_chip_visible false true isDimTool ≡ true
+unfolding dim_chip_visible
+dim_uncommitted_drawing_visible _ = refl
+
+-- Switching to the Dimension tool (D) reveals clickable uncommitted targets.
+pub dim_uncommitted_tool_visible :
+    (isDrawing : Bool) →
+    dim_chip_visible false isDrawing true ≡ true
+unfolding dim_chip_visible
+dim_uncommitted_tool_visible true  = refl
+dim_uncommitted_tool_visible false = refl
+
+-- ============================================================================
+-- 7B. Connected-Component BFS Monotonicity & Cardinality Bounds
+-- ============================================================================
+
+-- Bounded connected-component size starting from an anchor shape (`1 ≤ totalShapes`):
+--   clamped to `[1, totalShapes]`.
+pub bfs_component_size : ℕ → ℕ → ℕ
+bfs_component_size visited total = min_nat (max_nat 1 visited) total
+
+-- Every non-empty connected component contains at least the anchor (`1 ≤ componentSize`).
+pub bfs_component_at_least_anchor :
+    (visited total : ℕ) → 1 ≤ total →
+    1 ≤ bfs_component_size visited total
+unfolding bfs_component_size
+bfs_component_at_least_anchor visited total htot = omega
+
+-- A connected component never exceeds the total number of closed shapes (`componentSize ≤ total`).
+pub bfs_component_bounded_by_total :
+    (visited total : ℕ) → 1 ≤ total →
+    bfs_component_size visited total ≤ total
+unfolding bfs_component_size
+bfs_component_bounded_by_total visited total htot = omega
+
+-- Monotonicity: discovering more reachable neighbors never shrinks the BFS component.
+pub bfs_expansion_monotonic :
+    (v1 v2 total : ℕ) → v1 ≤ v2 →
+    bfs_component_size v1 total ≤ bfs_component_size v2 total
+unfolding bfs_component_size
+bfs_expansion_monotonic v1 v2 total hle = omega
+
+-- ============================================================================
+-- 7C. Outer Boundary Extraction Construction-Guide Preservation
+-- ============================================================================
+
+pub record OuterExtractState : Type 0 where
+  solidCount        : ℕ
+  constructionCount : ℕ
+
+-- Extracting outer solid silhouette(s) from construction guides preserves every construction
+-- shape intact (`constructionCount' = constructionCount`) and appends `max(1, extracted)` solids.
+pub extract_from_construction : OuterExtractState → ℕ → OuterExtractState
+extract_from_construction s extracted = record {
+  solidCount        = s.solidCount + max_nat 1 extracted;
+  constructionCount = s.constructionCount
+}
+
+pub outer_extract_preserves_construction :
+    (s : OuterExtractState) → (extracted : ℕ) →
+    (extract_from_construction s extracted).constructionCount ≡ s.constructionCount
+unfolding extract_from_construction
+outer_extract_preserves_construction s extracted = refl
+
+pub outer_extract_produces_solid :
+    (s : OuterExtractState) → (extracted : ℕ) →
+    1 ≤ (extract_from_construction s extracted).solidCount
+unfolding extract_from_construction
+outer_extract_produces_solid s extracted = omega
+
+pub outer_extract_increases_total :
+    (s : OuterExtractState) → (extracted : ℕ) →
+    s.solidCount + s.constructionCount + 1 ≤
+      (extract_from_construction s extracted).solidCount +
+      (extract_from_construction s extracted).constructionCount
+unfolding extract_from_construction
+outer_extract_increases_total s extracted = omega
