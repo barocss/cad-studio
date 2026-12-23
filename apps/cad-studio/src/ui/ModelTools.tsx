@@ -535,7 +535,7 @@ function SimulateCommandRail({ command, simulateControls, openPalette, variantsL
             data-tip={t('simulate.rail.forming')}
             onClick={() => simulateControls.onMode!('forming')}
           >
-            <Icon name="layers" small /><span>{t('simulate.rail.forming')}</span>
+            <Icon name="sheet_forming" small /><span>{t('simulate.rail.forming')}</span>
           </ToolIconButton>
         )}
         {simulateControls?.onMode && (
