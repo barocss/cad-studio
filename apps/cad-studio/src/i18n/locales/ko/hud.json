@@ -399,5 +399,15 @@
   "hud.choice.compression": "압축",
   "hud.choice.extension": "인장",
   "hud.choice.torsion": "비틀림",
-  "hud.flipExtrudeDirection": "돌출 방향 반전"
+  "hud.flipExtrudeDirection": "돌출 방향 반전",
+  "hud.field.attachment": "부착 위치",
+  "hud.field.protrusion": "돌출 높이",
+  "hud.field.normalX": "법선 X",
+  "hud.field.normalY": "법선 Y",
+  "hud.field.normalZ": "법선 Z",
+  "hud.field.scaleType": "크기 조절 방식",
+  "hud.field.factor": "배율",
+  "hud.field.countersinkAngle": "카운터싱크 각도",
+  "hud.choice.anyDirection": "임의 방향",
+  "hud.step.rotationAxis": "회전축"
 }

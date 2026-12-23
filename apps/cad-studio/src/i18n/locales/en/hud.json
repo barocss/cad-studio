@@ -399,5 +399,15 @@
   "hud.choice.compression": "Compression",
   "hud.choice.extension": "Extension",
   "hud.choice.torsion": "Torsion",
-  "hud.flipExtrudeDirection": "Flip extrude direction"
+  "hud.flipExtrudeDirection": "Flip extrude direction",
+  "hud.field.attachment": "Attachment",
+  "hud.field.protrusion": "Protrusion",
+  "hud.field.normalX": "Normal X",
+  "hud.field.normalY": "Normal Y",
+  "hud.field.normalZ": "Normal Z",
+  "hud.field.scaleType": "Scale type",
+  "hud.field.factor": "Factor",
+  "hud.field.countersinkAngle": "Countersink angle",
+  "hud.choice.anyDirection": "Any direction",
+  "hud.step.rotationAxis": "Rotation axis"
 }
