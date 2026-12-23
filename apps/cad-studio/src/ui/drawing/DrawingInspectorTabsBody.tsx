@@ -36,6 +36,7 @@ import { NotesList } from './NotesList';
 import { ExportActions } from './ExportActions';
 import { AnnotationLists } from './AnnotationLists';
 import { toleranceStackKey, type DimensionGroupDrag, type EdgeConditionDraft, type Hover, type Pending, type Tool } from './workspaceTypes';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 export interface DrawingInspectorTabsBodyProps {
   sourceDoc: StudioDoc;
   sourceCurrent: boolean;
@@ -132,6 +133,7 @@ export interface DrawingInspectorTabsBodyProps {
   activeTab: import("./inspectorTabState").DrawingInspectorTabId;
 }
 export function DrawingInspectorTabsBody(props: DrawingInspectorTabsBodyProps) {
+  const t = useStudioT();
   const { sourceDoc, sourceCurrent, fileName, wholeSettings, sheetTotal, current, settings, sheetPipeline, bodyScope, scopeRead, scope, scopeKey, doc, views, projectionCurrent, cutsMade, busy, title, cuts, cutA, layout, hasSheet, hasFrame, kinds, hasBought, sheet, comBodyList, setComBodyChoice, activeComBodyKey, recordedRevisions, setRevMarkerChoice, breakPreview, setBreakPreview, breakRevision, activeMarkerRevision, crop, tool, setTool, ecDraft, setEcDraft, setPending, setHover, selected, setSelected, selectedTarget, setSelectedTarget, selectedFrame, setSelectedFrame, setInspectedTarget, targetChoices, setTargetChoices, setReselectTarget, targetDraft, setTargetDraft, setRadiusMove, setMessage, setDrag, detailShape, setDetailShape, noteDraft, setNoteDraft, noteAttach, noteAttachReady, tolDraft, setTolDraft, noteBox, svg, lossByDimension, issues, suggestions, allInspectionResolved, exportableSheet, canExportPdf, dimensionCsvReady, dxfVersion, pdfTextMode, projectionConfig, projectionExportStats, exportConfirmation, dxfCut, selDim, extensionReady, decimalsReady, arrowReady, crossingBreakCandidates, selNote, currentRadiusMoveDimId, breakReady, canExportInspectionCsv, latestActionsRef, liveSectionList, liveSectionA, activeTab } = props;
     const a = () => latestActionsRef.current;
     if (activeTab === 'sheet') {
@@ -163,7 +165,7 @@ export function DrawingInspectorTabsBody(props: DrawingInspectorTabsBodyProps) {
           preview={breakPreview}
           onPreviewChange={setBreakPreview}
           onChange={next => a().onChange(next)}
-          onRefused={why => a().onToast({ title: 'Break unchanged', hint: why, detail: '' })}
+          onRefused={why => a().onToast({ title: t('drawWs.body.breakUnchanged'), hint: why, detail: '' })}
         />
 
         <ProductionSheetControls
@@ -192,7 +194,7 @@ export function DrawingInspectorTabsBody(props: DrawingInspectorTabsBodyProps) {
         <NotesList
           onAttach={note => a().startNoteAttach(note)}
           attachReady={noteAttachReady}
-          attachmentStatus={note => { if (!note.leader?.target) return note.leader ? 'Free-coordinate leader' : 'Paper note'; if (!noteAttachReady || !views) return 'Needs confirmation: current drawing not ready'; const r = resolveNoteLeader(views, note, settings); return r.ok ? 'Connected endpoint' : `Needs confirmation: ${r.reason}`; }}
+          attachmentStatus={note => { if (!note.leader?.target) return note.leader ? t('drawWs.body.freeLeader') : t('drawWs.body.paperNote'); if (!noteAttachReady || !views) return t('drawWs.body.needsConfirmNotReady'); const r = resolveNoteLeader(views, note, settings); return r.ok ? t('drawWs.body.connectedEndpoint') : t('drawWs.body.needsConfirmReason', { reason: r.reason }); }}
           settings={settings} selected={selNote?.id ?? null} selNote={selNote} noteDraft={noteDraft} setNoteDraft={setNoteDraft} noteBox={noteBox}
           onSelect={n => { a().cancel(); a().selectAnnotationRow('note', n.id); setNoteDraft(n.text); }}
           remove={id => a().removeAnnotation({ kind: 'note', id })}
@@ -200,8 +202,8 @@ export function DrawingInspectorTabsBody(props: DrawingInspectorTabsBodyProps) {
           onDuplicate={id => a().duplicateNote(id)}
           onChange={next => a().onChange(next)}
         />
-        {noteAttach && <div role="group" aria-label="Note endpoint selection">
-          <Button variant="ghost" onClick={() => a().cancel()}>Cancel note endpoint selection</Button>
+        {noteAttach && <div role="group" aria-label={t('drawWs.body.ariaNoteEndpointSelect')}>
+          <Button variant="ghost" onClick={() => a().cancel()}>{t('drawWs.body.cancelNoteEndpointSelect')}</Button>
           {noteAttach.choices?.points.map((point, i) => <Button key={i} variant="ghost" onClick={() => a().chooseNoteEndpoint(noteAttach.choices!.view, point)}>{point.edge} · {point.endpoint} · {point.near.join(', ')}</Button>)}
         </div>}
 
@@ -292,7 +294,7 @@ export function DrawingInspectorTabsBody(props: DrawingInspectorTabsBodyProps) {
     if (activeTab === 'checks') {
       return <>
         <IssuesList
-          sheetLabel={sheetTotal > 1 ? `${sheetName(wholeSettings, current)} of ${sheetTotal}` : undefined}
+          sheetLabel={sheetTotal > 1 ? t('drawWs.body.sheetOfTotal', { name: sheetName(wholeSettings, current), total: sheetTotal }) : undefined}
           issues={issues} scope={scope} views={views}
           fixIssue={issue => a().fixIssue(issue)}
           fixEvery={() => a().fixEvery()}
@@ -303,8 +305,11 @@ export function DrawingInspectorTabsBody(props: DrawingInspectorTabsBodyProps) {
             if (!target) return;
             cur.cancel(); setSelectedTarget(id); setSelected(null); setSelectedFrame(null); setDrag(null); setTool('select');
             cur.focusChecksTargetTab(id);
-            const editor = document.querySelector<HTMLDetailsElement>('details[aria-label="Datum targets"]');
-            if (editor) { editor.open = true; editor.querySelector<HTMLButtonElement>(`button[data-target-id="${CSS.escape(id)}"]`)?.focus(); }
+            const editor = document.querySelector<HTMLElement>('[data-drawing-section="datum-targets"], details[aria-label="Datum targets"]');
+            if (editor) {
+              if ('open' in editor) (editor as HTMLDetailsElement).open = true;
+              editor.querySelector<HTMLButtonElement>(`button[data-target-id="${CSS.escape(id)}"]`)?.focus();
+            }
           }}
         />
 
@@ -329,7 +334,7 @@ export function DrawingInspectorTabsBody(props: DrawingInspectorTabsBodyProps) {
               const target = withDatumTargetAreaDraft(cur.pending.target, next);
               const why = checkDatumTargetOptions({ datumTargets: [target] })[0];
               if (why) setMessage(why.message);
-              else { setPending({ ...cur.pending, target }); setMessage('Click where the target symbol goes. Esc cancels.'); }
+              else { setPending({ ...cur.pending, target }); setMessage(t('drawWs.body.clickTargetSymbol')); }
             }
             setTargetDraft(next);
           }}
@@ -342,15 +347,15 @@ export function DrawingInspectorTabsBody(props: DrawingInspectorTabsBodyProps) {
           onMove={target => {
             const cur = a();
             cur.cancel();
-            if (cur.layout?.views[target.view].hidden) { setMessage('Show the target view before moving the symbol.'); return; }
+            if (cur.layout?.views[target.view].hidden) { setMessage(t('drawWs.body.showViewBeforeMove')); return; }
             setTool('datum-target'); cur.chooseTarget(target, true);
           }}
           onReselect={target => {
             const cur = a();
             cur.cancel();
-            if (cur.layout?.views[target.view].hidden) { setMessage('Show the target view before selecting its endpoint again.'); return; }
+            if (cur.layout?.views[target.view].hidden) { setMessage(t('drawWs.body.showViewBeforeReselect')); return; }
             setTool('datum-target'); setReselectTarget(target); setSelected(null); setSelectedTarget(target.id); cur.focusChecksTargetTab(target.id);
-            setMessage(`Select the target endpoint again in the ${target.view} view. Its symbol position will be kept. Esc cancels.`);
+            setMessage(t('drawWs.body.reselectTargetHint', { view: target.view }));
           }}
           onCommit={targets => a().commitTargets(targets)} onRefused={setMessage}
         />

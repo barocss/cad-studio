@@ -7,8 +7,11 @@ import { CONTROL, FIELD } from './sheetShared';
 import { nextFaceDatumIdentity } from './datumIdentity';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 
 export function DatumsEditor({ settings, allDatums, availableViews, views, scale, onChange, onRefused }: { settings: DrawingSettings; allDatums: readonly DrawingDatum[]; availableViews: readonly SectionViewId[]; views: DrawingViews | null; scale: number; onChange(next: DrawingSettings): void; onRefused(message: string): void }) {
+  const t = useStudioT();
   const [face, setFace] = useState(''), [view, setView] = useState<SectionViewId>('top');
   const datums = settings.datums ?? [], pr = views?.[view];
   const faces = (views?.faces ?? []).filter(f => f.points.length && views!.faces!.filter(other => other.name === f.name).length === 1);
@@ -18,19 +21,22 @@ export function DatumsEditor({ settings, allDatums, availableViews, views, scale
     const args = { datums: rows }, why = checkDatumOptions(args)[0];
     if (why) onRefused(why.message); else onChange(withManufacturingDrawing(settings, args));
   };
-  return <details aria-label="Datum features"><summary>Datum features ({datums.length})</summary>
-    {datums.map((d, index) => <div className={FIELD} key={`${index}:${d.id}`}><span className="min-w-0 break-words">Datum {d.letter}: {d.face ? d.face.face : d.edge.edge}</span><Button variant="ghost" size="xs" aria-label={`Remove datum ${d.letter}`} onClick={() => commit(datums.filter((_, i) => i !== index))}>Remove</Button></div>)}
-    <label className={FIELD}><span>View</span><NativeSelect className={CONTROL} aria-label="Datum annotation view" value={view} onChange={e => setView(e.target.value as SectionViewId)}>
-      {(['front', 'top', 'right'] as const).map(v => <option key={v} value={v}>{v}{availableViews.includes(v) ? '' : ' (not shown on this sheet)'}</option>)}
+  return <Collapsible aria-label={t('drawWs.datums.ariaSection')}>
+    <CollapsibleTrigger className="w-full cursor-pointer text-left text-[11px] font-medium">{t('drawWs.datums.heading', { count: datums.length })}</CollapsibleTrigger>
+    <CollapsibleContent className="flex flex-col gap-1 pt-1">
+    {datums.map((d, index) => <div className={FIELD} key={`${index}:${d.id}`}><span className="min-w-0 break-words">{t('drawWs.datums.item', { letter: d.letter, ref: d.face ? d.face.face : d.edge.edge })}</span><Button variant="ghost" size="xs" aria-label={t('drawWs.datums.ariaRemove', { letter: d.letter })} onClick={() => commit(datums.filter((_, i) => i !== index))}>{t('drawWs.datums.remove')}</Button></div>)}
+    <label className={FIELD}><span>{t('drawWs.datums.view')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.datums.ariaView')} value={view} onChange={e => setView(e.target.value as SectionViewId)}>
+      {(['front', 'top', 'right'] as const).map(v => <option key={v} value={v}>{v}{availableViews.includes(v) ? '' : t('drawWs.datums.notShown')}</option>)}
     </NativeSelect></label>
-    <label className={FIELD}><span>Face</span><NativeSelect className={`${CONTROL} max-w-40`} aria-label="Datum face" value={chosen?.name ?? ''} onChange={e => setFace(e.target.value)}>
-      <option value="">Select a face</option>{faces.map(f => <option key={f.name} value={f.name}>{f.name}</option>)}
+    <label className={FIELD}><span>{t('drawWs.datums.face')}</span><NativeSelect className={`${CONTROL} max-w-40`} aria-label={t('drawWs.datums.ariaFace')} value={chosen?.name ?? ''} onChange={e => setFace(e.target.value)}>
+      <option value="">{t('drawWs.datums.selectFace')}</option>{faces.map(f => <option key={f.name} value={f.name}>{f.name}</option>)}
     </NativeSelect></label>
-    {!viewAvailable && <p className="text-[11px]" role="status">Choose a view shown on this sheet to add a datum. Existing datums keep their own views.</p>}
-    <Button variant="ghost" aria-label="Add face datum" disabled={!chosen || !pr || !identity || !viewAvailable} onClick={() => {
+    {!viewAvailable && <p className="text-[11px]" role="status">{t('drawWs.datums.viewUnavailable')}</p>}
+    <Button variant="ghost" aria-label={t('drawWs.datums.ariaAdd')} disabled={!chosen || !pr || !identity || !viewAvailable} onClick={() => {
       if (!chosen || !pr || !identity || !viewAvailable) return;
       commit([...datums, { ...identity, view, face: { face: chosen.name, near: [...chosen.points[0]] }, place: [pr.min[0] - 10 / scale, pr.max[1] + 10 / scale] }]);
-    }}>Add face datum {identity?.letter ?? ''}</Button>
-    {!!datums.length && <Button variant="ghost" size="xs" aria-label="Clear datum features" onClick={() => commit([])}>Clear datum features</Button>}
-  </details>;
+    }}>{t('drawWs.datums.addBtn', { letter: identity?.letter ?? '' }).trim()}</Button>
+    {!!datums.length && <Button variant="ghost" size="xs" aria-label={t('drawWs.datums.clear')} onClick={() => commit([])}>{t('drawWs.datums.clear')}</Button>}
+    </CollapsibleContent>
+  </Collapsible>;
 }

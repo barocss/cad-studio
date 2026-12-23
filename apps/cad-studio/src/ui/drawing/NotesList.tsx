@@ -4,7 +4,7 @@ import type { DrawingNote, DrawingSettings } from '@barocss/cad-model/drawing';
 import { Icon } from '../atoms';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { useStudioLocale } from '../../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../../i18n/StudioLocaleContext';
 import { translateDrawingNote } from '../../i18n/drawingNoteI18n';
 
 /** True when a note draft contains unsaved changes compared to the saved note text. */
@@ -20,6 +20,7 @@ export function NotesList({ settings, selected, selNote, noteDraft, setNoteDraft
   onAttach(note: DrawingNote): void; attachReady: boolean; attachmentStatus(note: DrawingNote): string;
 }) {
   const locale = useStudioLocale();
+  const t = useStudioT();
   const selectedRow = useRef<HTMLButtonElement>(null);
   const cancelBlur = useRef(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -33,16 +34,16 @@ export function NotesList({ settings, selected, selNote, noteDraft, setNoteDraft
   };
 
   return <>
-        <div className="card-title" style={{ marginTop: 8 }}>NOTES <span className="muted">{settings.notes?.length ?? 0}</span></div>
+        <div className="card-title" style={{ marginTop: 8 }}>{t('drawWs.notes.heading')} <span className="muted">{settings.notes?.length ?? 0}</span></div>
         <div className="dw-dims">
           {(settings.notes ?? []).map(n => <div key={n.id} className={'dw-dim' + (selected === n.id ? ' sel' : '')}>
-            <button type="button" className="dw-annotation-select" aria-label={`Select note ${n.id}`} ref={selected === n.id ? selectedRow : undefined} aria-pressed={selected === n.id} onClick={() => onSelect(n)}>
+            <button type="button" className="dw-annotation-select" aria-label={t('drawWs.notes.ariaSelectNote', { id: n.id })} ref={selected === n.id ? selectedRow : undefined} aria-pressed={selected === n.id} onClick={() => onSelect(n)}>
               <b className="dw-note-text">{n.text.split('\n')[0]}</b><span>{n.leader ? `→ ${n.leader.view} · ` : ''}{attachmentStatus(n)}</span>
             </button>
-            <Button variant="ghost" size="xs" aria-label={`Remove note ${n.id}`} onClick={e => { e.stopPropagation(); remove(n.id); }}><Icon name="close" small /></Button>
+            <Button variant="ghost" size="xs" aria-label={t('drawWs.notes.ariaRemoveNote', { id: n.id })} onClick={e => { e.stopPropagation(); remove(n.id); }}><Icon name="close" small /></Button>
           </div>)}
           {selNote && <>
-            <Textarea ref={noteBox} className="dw-note-edit" aria-label="Note text" rows={3} value={noteDraft ?? selNote.text}
+            <Textarea ref={noteBox} className="dw-note-edit" aria-label={t('drawWs.notes.ariaNoteText')} rows={3} value={noteDraft ?? selNote.text}
               onChange={e => { setNoteDraft(e.target.value); if (confirmDiscard) setConfirmDiscard(false); }}
               onBlur={() => {
                 if (cancelBlur.current) return;
@@ -90,9 +91,9 @@ export function NotesList({ settings, selected, selNote, noteDraft, setNoteDraft
               </div>
             )}
             <div className="dw-actions">
-              <Button variant="ghost" disabled={!attachReady} onClick={() => onAttach(selNote)}>{selNote.leader?.target ? 'Reselect endpoint' : 'Attach to endpoint'}</Button>
-              <Button variant="ghost" onClick={() => onDuplicate(selNote)}>Duplicate note</Button>
-              {selNote.leader && <Button variant="ghost" onClick={() => onRemoveLeader(selNote)}>Remove leader</Button>}
+              <Button variant="ghost" disabled={!attachReady} onClick={() => onAttach(selNote)}>{selNote.leader?.target ? t('drawWs.notes.reselectEndpoint') : t('drawWs.notes.attachToEndpoint')}</Button>
+              <Button variant="ghost" onClick={() => onDuplicate(selNote)}>{t('drawWs.notes.duplicateNote')}</Button>
+              {selNote.leader && <Button variant="ghost" onClick={() => onRemoveLeader(selNote)}>{t('drawWs.notes.removeLeader')}</Button>}
             </div>
           </>}
         </div>

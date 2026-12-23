@@ -141,8 +141,8 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   const liveProjectionAction = useRef(projectionActionOwner); liveProjectionAction.current = projectionActionOwner;
   /** The whole drawing's next settings, as the file will have them. */
   const commitWhole = (next: DrawingSettings) => {
-    if (!scopeRead.scope) { onToast({ title: 'Drawing scope unchanged', hint: scopeRead.error ?? 'Invalid drawing scope', detail: '' }); return false; }
-    return commitDrawingSettings(next, scopeRead.scope, sourceOnChange, why => onToast({ title: 'Drawing unchanged', hint: why, detail: '' }));
+    if (!scopeRead.scope) { onToast({ title: t('drawWs.ws.scopeUnchanged'), hint: scopeRead.error ?? t('drawWs.ws.invalidScope'), detail: '' }); return false; }
+    return commitDrawingSettings(next, scopeRead.scope, sourceOnChange, why => onToast({ title: t('drawWs.ws.drawingUnchanged'), hint: why, detail: '' }));
   };
   /** An edit of the sheet shown. */
   const onChange = (next: DrawingSettings) => commitWhole(mergeSheet(wholeSettings, current, next));
@@ -158,7 +158,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
       const result = editDetailCrop(live.settings, detail, fields, owner, live.owner, live.ready && currentModel.current === live.model);
       if ('error' in result) return result.error;
       if (result.settings === live.settings) return null;
-      return latestActionsRef.current.commitWhole(result.settings) ? null : 'The drawing could not be changed. Reopen the crop editor.';
+      return latestActionsRef.current.commitWhole(result.settings) ? null : t('drawWs.ws.cropReopenError');
     },
   }), [cropOwner, cropReady, annotatedDetails]);
   const [dxfSection, setDxfSection] = useState<string | null>(null);
@@ -193,7 +193,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   }, [currentRimChoice]);
   const rimLabel = (edge: ProjectedEdge) => {
     const path = drawingOccurrencePath(edge.name);
-    if (!path) return 'Base part';
+    if (!path) return t('drawWs.ws.basePart');
     let instances = model.instances, label = path;
     for (const id of path.split('/')) {
       const instance = instances?.find(part => part.id === id);
@@ -233,7 +233,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     if (pending.source.projection === views && pending.source.settings === settings && !busy) return;
     setPending(null);
     setHover(null);
-    setMessage('The drawing changed. Select the rim again.');
+    setMessage(t('drawWs.ws.selectRimAgain'));
   }, [pending, views, settings, busy]);
   const [controlDeletion, setControlDeletion] = useState<{ settings: DrawingSettings; model: typeof model; sheet: number; loss: string[]; run(): void } | null>(null);
   const currentControlDeletion = controlDeletion?.settings === wholeSettings && controlDeletion.model === model && controlDeletion.sheet === current ? controlDeletion : null;
@@ -250,7 +250,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   const [noteAttach, setNoteAttach] = useState<{ note: DrawingNote; owner: object; choices?: { view: ViewId; points: DatumTargetPoint[] } } | null>(null);
   const noteAttachReady = sourceCurrent && projectionCurrent && !busy && scope.kind === 'part' && !scope.part && !scope.body && !!views && !!bodies;
   useEffect(() => {
-    if (noteAttach && (noteAttach.owner !== projectionActionOwner || !noteAttachReady || tool !== 'select' || selected?.kind !== 'note' || selected.id !== noteAttach.note.id)) { setNoteAttach(null); setMessage('Endpoint selection cancelled because the drawing or selection changed.'); }
+    if (noteAttach && (noteAttach.owner !== projectionActionOwner || !noteAttachReady || tool !== 'select' || selected?.kind !== 'note' || selected.id !== noteAttach.note.id)) { setNoteAttach(null); setMessage(t('drawWs.ws.noteAttachCancelled')); }
   }, [noteAttach, projectionActionOwner, noteAttachReady, tool, selected]);
   const [tolDraft, setTolDraft] = useState<Record<string, string>>({});
   /** A note just added: its text box takes the keyboard, its placeholder text selected. */
@@ -296,31 +296,31 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   useEffect(() => { onReferenceLabels?.(referenceLabels); }, [onReferenceLabels, referenceLabels]);
   const referenceInspection = useMemo(() => {
     if (!referencePreview) return null;
-    const unavailable = (reason: string, dimensionId: string | null = null) => ({ dimensionId, markup: '', message: `Reference preview unavailable: ${reason}` });
+    const unavailable = (reason: string, dimensionId: string | null = null) => ({ dimensionId, markup: '', message: t('drawWs.ws.refPreviewUnavailable', { reason }) });
     const matches = wholeSettings.dimensions.filter(d => d.id === referencePreview.dimensionId);
-    if (matches.length > 1) return unavailable('the dimension ID is not unique.');
+    if (matches.length > 1) return unavailable(t('drawWs.ws.refReasonDuplicateId'));
     const dimension = settings.dimensions.find(d => d.id === referencePreview.dimensionId);
-    if (!dimension) return unavailable('the dimension is not on this sheet.');
-    if (busy || !views || !layout || !sheet) return unavailable('the current sheet is not ready.');
+    if (!dimension) return unavailable(t('drawWs.ws.refReasonNotOnSheet'));
+    if (busy || !views || !layout || !sheet) return unavailable(t('drawWs.ws.refReasonNotReady'));
     const placement = placementOf(layout, sheet, dimension.view), projection = projectionOf(views, sheet, dimension.view);
-    if (!placement || placement.hidden || !projection) return unavailable('the dimension view is not shown.');
+    if (!placement || placement.hidden || !projection) return unavailable(t('drawWs.ws.refReasonViewHidden'));
     const resolved = sheet.dimensions.filter(r => r.dim.id === dimension.id);
-    if (resolved.length !== 1) return unavailable('the dimension has no display on this sheet.');
+    if (resolved.length !== 1) return unavailable(t('drawWs.ws.refReasonNoDisplay'));
     const result = resolved[0];
     if (referencePreview.edge === undefined) {
-      if (!result.ok) return unavailable('the dimension has no resolved display on this sheet.');
-      return { dimensionId: dimension.id, markup: '', message: dimension.view + ': ' + result.text + '. Dimension highlighted for inspection.' };
+      if (!result.ok) return unavailable(t('drawWs.ws.refReasonNoResolved'));
+      return { dimensionId: dimension.id, markup: '', message: t('drawWs.ws.refHighlighted', { view: dimension.view, text: result.text }) };
     }
     const preview = referenceCandidate(placement, projection, referencePreview.edge);
     if ('reason' in preview) return unavailable(preview.reason, dimension.id);
-    const candidate = referencePreview.candidateNumber === undefined ? 'Candidate' : 'Candidate ' + referencePreview.candidateNumber;
-    const description = result.ok ? result.text : 'Dimension unresolved. ' + result.reason;
+    const candidate = referencePreview.candidateNumber === undefined ? t('drawWs.ws.refCandidate') : t('drawWs.ws.refCandidateNum', { num: referencePreview.candidateNumber });
+    const description = result.ok ? result.text : t('drawWs.ws.refDimUnresolved', { reason: result.reason });
     return {
       dimensionId: dimension.id,
       markup: preview.markup,
-      message: candidate + ' highlighted in the ' + viewLabel(dimension.view) + '. ' + description,
+      message: t('drawWs.ws.refCandidateHighlighted', { candidate, view: viewLabel(dimension.view), description }),
     };
-  }, [referencePreview, wholeSettings.dimensions, settings.dimensions, busy, views, layout, sheet]);
+  }, [referencePreview, wholeSettings.dimensions, settings.dimensions, busy, views, layout, sheet, t]);
   const referenceDimensionId = referenceInspection?.dimensionId ?? null;
   useEffect(() => {
     if (!referencePreview) return;
@@ -568,8 +568,8 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     const errorText = typeof error === 'string' ? error : String(error);
     const isProjectionError = /budget|projection|hidden[- ]line|silhouette|view up direction/i.test(errorText);
     const owned = isProjectionError
-      ? { title: 'Could not project the 2D drawing', hint: 'The 3D model is valid, but 2D hidden-line projection hit a limit. Try projecting a single part or fewer views.', detail: errorText }
-      : { title: 'Could not draw the part', hint: 'Fix the model’s errors first, then open the drawing again.', detail: errorText };
+      ? { title: t('drawWs.ws.projectErrorTitle'), hint: t('drawWs.ws.projectErrorHint'), detail: errorText }
+      : { title: t('drawWs.ws.drawErrorTitle'), hint: t('drawWs.ws.drawErrorHint'), detail: errorText };
     onToast(owned);
     return () => onClearToast(owned);
   }, [error, empty, onToast, onClearToast]);
@@ -611,7 +611,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     const val = t(key);
     return val && val !== key ? val : TOOLS.find(item => item.tool === toolId)!.hint;
   };
-  const hint = message ?? (radiusMove ? "Click the sheet to move the shortened leader origin. Esc cancels." : null) ?? (currentReattachment ? `Select a rim in the ${viewLabel(currentReattachment.original.view)} · Esc cancels` : null) ?? (pending ? (pending.kind === 'standalone-frame' ? `Click the sheet to place the frame. View: ${viewLabel(pending.view)}. Esc cancels.` : pending.kind === 'datum-target' ? 'Click where the target symbol goes · Esc cancels' : pending.kind === 'datum-line' ? 'Now the other end of the target line · Esc cancels' : pending.kind === 'note' ? 'Click where the note’s text goes · Esc cancels' : pending.kind === 'detail-center' ? `Select the centre of Detail ${pending.moving.detail.id} on the ${viewLabel(pending.view)} · Esc cancels` : pending.kind === 'detail' ? ((pending.shape ?? detailShape) === 'rect' ? 'Click a corner diagonally across from the centre to size the detail rectangle · Esc cancels' : 'Now how far the detail’s circle reaches · Esc cancels') : pending.kind === 'radial-thickness' ? (!pending.first ? 'Select the first concentric full circle · Esc cancels' : !pending.second ? 'Now select the second concentric full circle · Esc cancels' : 'Click where the radial thickness goes · Esc cancels') : pending.kind === 'cylinder-diameter' ? (!pending.cylinder ? 'Select a visible cylinder side silhouette · Esc cancels' : 'Click where the side diameter goes · Esc cancels') : pending.kind === 'circle-separation' ? (!pending.first ? 'Select the first disjoint full circle · Esc cancels' : !pending.second ? 'Now select the second disjoint full circle · Esc cancels' : `Click where the ${circleGapMode} circle gap goes · Esc cancels`) : pending.kind === 'arc-centerline' ? 'Now click the second concentric partial circular arc · Esc cancels' : pending.kind === 'center-mark-group' ? `${pending.members.length} hole${pending.members.length === 1 ? '' : 's'} selected${pending.members.length < MIN_CENTER_MARK_GROUP_MEMBERS ? ` — pick at least ${MIN_CENTER_MARK_GROUP_MEMBERS - pending.members.length} more collinear hole${MIN_CENTER_MARK_GROUP_MEMBERS - pending.members.length === 1 ? '' : 's'}` : ' — click Create row or pick more collinear holes'} · Esc cancels` : pending.kind === 'bisector-centerline' ? 'Now click the second parallel equal-span straight edge · Esc cancels' : pending.kind === 'virtual-sharp' ? 'Now click the second non-parallel straight edge · Esc cancels' : pending.kind === 'ordinate-origin' ? 'Click above/below (horizontal) or beside (vertical) the origin to place the ordinate baseline · Esc cancels' : pending.kind === 'ordinate-members' ? `Click points in the ${viewLabel(pending.view)} to add ordinate members to ${pending.groupId} · Esc finishes` : pending.kind === 'baseline-origin' ? 'Click above/below (horizontal) or beside (vertical) the datum origin to place the baseline dimension line · Esc cancels' : pending.kind === 'baseline-members' ? `Click points in the ${viewLabel(pending.view)} to stack baseline dimensions onto ${pending.groupId} · Esc finishes` : pending.kind === 'hole-table' ? `${pending.members.length}/${HOLE_TABLE_MAX_MEMBERS} hole${pending.members.length === 1 ? '' : 's'} selected in ${viewLabel(pending.view)} — click plain through-hole rims, then Create hole table · Esc cancels` : pending.kind === 'edge-condition' ? 'Click where the edge-condition symbol goes · Esc cancels' : pending.kind === 'chamfer' ? (!pending.chamfer ? 'Select the 45° chamfer bevel edge · Esc cancels' : !pending.adjacent ? 'Now click an adjacent straight wall sharing a corner with the bevel · Esc cancels' : 'Click where the chamfer callout goes · Esc cancels') : pending.kind === 'angle' ? (pending.b ? (pending.mode ? 'Click to place the reflex angle · Esc cancels' : t('drawing.hint.placeAngle')) : t('drawing.hint.secondEdge')) : pending.kind === 'linear' && !pending.b ? t('drawing.hint.secondPoint') : pending.kind === 'diameter' && pending.owner ? `${pending.owner} · ${t('drawing.hint.placeDimension')}` : t('drawing.hint.placeDimension')) : tool === 'select' ? null : tool === 'datum-target' ? (targetDraft.kind === 'point' ? 'Click a straight edge endpoint · Esc cancels' : targetDraft.kind === 'line' ? 'Click the first end of the target line · Esc cancels' : 'Click the centre of the target area · Esc cancels') : localizedToolHint(tool));
+  const hint = message ?? (radiusMove ? t('drawWs.ws.hintRadiusMove') : null) ?? (currentReattachment ? t('drawWs.ws.hintReattach', { view: viewLabel(currentReattachment.original.view) }) : null) ?? (pending ? (pending.kind === 'standalone-frame' ? t('drawWs.ws.hintStandaloneFrame', { view: viewLabel(pending.view) }) : pending.kind === 'datum-target' ? t('drawWs.ws.hintDatumTarget') : pending.kind === 'datum-line' ? t('drawWs.ws.hintDatumLine') : pending.kind === 'note' ? t('drawWs.ws.hintNote') : pending.kind === 'detail-center' ? t('drawWs.ws.hintDetailCenter', { id: pending.moving.detail.id, view: viewLabel(pending.view) }) : pending.kind === 'detail' ? ((pending.shape ?? detailShape) === 'rect' ? t('drawWs.ws.hintDetailRect') : t('drawWs.ws.hintDetailCircle')) : pending.kind === 'radial-thickness' ? (!pending.first ? t('drawWs.ws.hintRadialFirst') : !pending.second ? t('drawWs.ws.hintRadialSecond') : t('drawWs.ws.hintRadialPlace')) : pending.kind === 'cylinder-diameter' ? (!pending.cylinder ? t('drawWs.ws.hintCylSelect') : t('drawWs.ws.hintCylPlace')) : pending.kind === 'circle-separation' ? (!pending.first ? t('drawWs.ws.hintSepFirst') : !pending.second ? t('drawWs.ws.hintSepSecond') : t('drawWs.ws.hintSepPlace', { mode: circleGapMode === 'min' ? t('drawWs.ws.gapMin') : t('drawWs.ws.gapMax') })) : pending.kind === 'arc-centerline' ? t('drawWs.ws.hintArcCenterline') : pending.kind === 'center-mark-group' ? (pending.members.length < MIN_CENTER_MARK_GROUP_MEMBERS ? t('drawWs.ws.hintCenterMarkNeedMore', { count: pending.members.length, remaining: MIN_CENTER_MARK_GROUP_MEMBERS - pending.members.length }) : t('drawWs.ws.hintCenterMarkReady', { count: pending.members.length })) : pending.kind === 'bisector-centerline' ? t('drawWs.ws.hintBisector') : pending.kind === 'virtual-sharp' ? t('drawWs.ws.hintVirtualSharp') : pending.kind === 'ordinate-origin' ? t('drawWs.ws.hintOrdinateOrigin') : pending.kind === 'ordinate-members' ? t('drawWs.ws.hintOrdinateMembers', { view: viewLabel(pending.view), groupId: pending.groupId }) : pending.kind === 'baseline-origin' ? t('drawWs.ws.hintBaselineOrigin') : pending.kind === 'baseline-members' ? t('drawWs.ws.hintBaselineMembers', { view: viewLabel(pending.view), groupId: pending.groupId }) : pending.kind === 'hole-table' ? t('drawWs.ws.hintHoleTable', { count: pending.members.length, max: HOLE_TABLE_MAX_MEMBERS, view: viewLabel(pending.view) }) : pending.kind === 'edge-condition' ? t('drawWs.ws.hintEdgeCondition') : pending.kind === 'chamfer' ? (!pending.chamfer ? t('drawWs.ws.hintChamferBevel') : !pending.adjacent ? t('drawWs.ws.hintChamferWall') : t('drawWs.ws.hintChamferPlace')) : pending.kind === 'angle' ? (pending.b ? (pending.mode ? t('drawWs.ws.hintReflexAngle') : t('drawing.hint.placeAngle')) : t('drawing.hint.secondEdge')) : pending.kind === 'linear' && !pending.b ? t('drawing.hint.secondPoint') : pending.kind === 'diameter' && pending.owner ? `${pending.owner} · ${t('drawing.hint.placeDimension')}` : t('drawing.hint.placeDimension')) : tool === 'select' ? null : tool === 'datum-target' ? (targetDraft.kind === 'point' ? t('drawWs.ws.hintTargetPoint') : targetDraft.kind === 'line' ? t('drawWs.ws.hintTargetLine') : t('drawWs.ws.hintTargetArea')) : localizedToolHint(tool));
   const {
     selDim, extensionReady, extensionOwner, liveExtensionOwner, extensionPreview, decimalsReady, changeDimensionDecimals,
     radiusReady, radiusPlacement, currentRadiusMove, radiusPoint, checkRadiusOrigin, editRadius, radiusPreview,
@@ -627,7 +627,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   const selNote = selected?.kind === 'note' ? settings.notes?.find(n => n.id === selected.id) : undefined;
   const changeFrame = (next: DrawingSettings) => {
     if (!selectedFrame && selDim && wholeSettings.dimensions.filter(dim => dim.id === selDim.id).length !== 1) {
-      setMessage('Dimension ' + selDim.id + ' has a duplicate ID. Remove the duplicate dimension before changing its geometric control.');
+      setMessage(t('drawWs.ws.duplicateDimFrameError', { id: selDim.id }));
       return false;
     }
     const mergedFrames = mergeSheet(wholeSettings, current, next).frames ?? [];
@@ -812,7 +812,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   }, [views, settings, projectionConfig, showProductionPreview, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model]);
 
   return (
-    <div className="dw" aria-label="Drawing">
+    <div className="dw" aria-label={t('drawWs.ws.ariaWorkspace')}>
       <MemoDrawingToolRail
         tool={tool}
         onSelectTool={handleSelectTool}
@@ -837,7 +837,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
           <div
             className="mx-3 mt-1.5 flex items-center justify-between gap-2 rounded-md border border-border/70 bg-background/90 px-2.5 py-1 text-[11px]"
             role="tablist"
-            aria-label="Drawing sheet preview mode"
+            aria-label={t('drawWs.ws.ariaPreviewMode')}
             data-drawing-sheet-mode-tabs="true"
           >
             <div className="flex items-center gap-1">
@@ -891,11 +891,11 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
               data-break-view-svg-preview="true"
               data-break-view-style={projectionConfig.breakView.style}
               data-break-view-orientation={projectionConfig.breakView.orientation}
-              aria-label="Break View Live SVG Preview"
+              aria-label={t('drawWs.ws.ariaBreakPreview')}
             >
               <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-700">
                 <span className="font-mono font-medium">
-                  Break View ({projectionConfig.breakView.viewId.toUpperCase()}) · {projectionConfig.breakView.orientation} · ISO {projectionConfig.breakView.style} · collapsed {breakViewSvgPreview.collapsedMm} mm
+                  {t('drawWs.ws.breakBanner', { view: projectionConfig.breakView.viewId.toUpperCase(), orientation: projectionConfig.breakView.orientation, style: projectionConfig.breakView.style, collapsed: breakViewSvgPreview.collapsedMm })}
                 </span>
                 <Button
                   type="button"
@@ -903,7 +903,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
                   variant="outline"
                   onClick={() => setProjectionConfig({ ...projectionConfig, breakView: { ...projectionConfig.breakView, enabled: false } })}
                 >
-                  Full Sheet
+                  {t('drawWs.ws.fullSheet')}
                 </Button>
               </div>
               <div
@@ -919,14 +919,14 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
               data-prod-hatch={projectionConfig.sectionHatchMaterial}
               data-prod-bom={String(projectionConfig.bom.enabled)}
               data-prod-bom-mode={projectionConfig.bom.mode}
-              aria-label="Production ISO 128 Drawing Sheet Preview"
+              aria-label={t('drawWs.ws.ariaProductionPreview')}
             >
               <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-700">
                 <span className="font-mono font-medium">
-                  ISO/ANSI Production Sheet ({projectionConfig.sheetSize})
-                  {projectionConfig.detailView.enabled ? ` · DETAIL ${projectionConfig.detailView.id} (${projectionConfig.detailView.scale}:1)` : ''}
-                  {projectionConfig.sectionHatchMaterial !== 'none' ? ` · Hatch: ${projectionConfig.sectionHatchMaterial}` : ''}
-                  {projectionConfig.bom.enabled ? ` · BOM (${projectionConfig.bom.mode})${projectionConfig.bom.showBalloons ? ' + Balloons' : ''}` : ''}
+                  {t('drawWs.ws.productionBanner', { size: projectionConfig.sheetSize })}
+                  {projectionConfig.detailView.enabled ? ` · ${t('drawWs.ws.productionBannerDetail', { id: projectionConfig.detailView.id, scale: projectionConfig.detailView.scale })}` : ''}
+                  {projectionConfig.sectionHatchMaterial !== 'none' ? ` · ${t('drawWs.ws.productionBannerHatch', { material: projectionConfig.sectionHatchMaterial })}` : ''}
+                  {projectionConfig.bom.enabled ? ` · ${t('drawWs.ws.productionBannerBom', { mode: projectionConfig.bom.mode })}${projectionConfig.bom.showBalloons ? t('drawWs.ws.productionBannerBalloons') : ''}` : ''}
                 </span>
                 <Button
                   type="button"
@@ -945,22 +945,22 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
                 dangerouslySetInnerHTML={{ __html: productionSheetSvgPreview }}
               />
             </div>
-          ) : layout && <svg ref={svg} tabIndex={-1} viewBox={viewBox.join(' ')} className={drag && 'pan' in drag ? 'dw-pan' : ''} aria-label="Drawing sheet" data-scale={layout.scale} data-dim-text-height-mm={projectionConfig.dimensionTextHeightMm}
+          ) : layout && <svg ref={svg} tabIndex={-1} viewBox={viewBox.join(' ')} className={drag && 'pan' in drag ? 'dw-pan' : ''} aria-label={t('drawWs.ws.ariaSheet')} data-scale={layout.scale} data-dim-text-height-mm={projectionConfig.dimensionTextHeightMm}
             onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
             onPointerCancel={() => { cancelDimensionGroupDrag(); setRadiusMove(null); setJogDrag(null); setMessage(null); }} onLostPointerCapture={() => { cancelDimensionGroupDrag(); setJogDrag(null); }}
             onBlur={() => { cancelDimensionGroupDrag(); setJogDrag(null); }} onPointerLeave={() => setHover(null)} onWheel={onWheel}>
             <rect className="dw-sheet" x={0} y={0} width={W} height={H} fill="#fff" />
             <g fill="none" stroke="#000" strokeLinecap="round" strokeLinejoin="round" fontFamily="Helvetica, Arial, sans-serif" dangerouslySetInnerHTML={{ __html: applyDimensionTextHeightToSheetMarkup(shownMarkup, projectionConfig.dimensionTextHeightMm) }} />
             <g dangerouslySetInnerHTML={{ __html: overlay }} />
-            {radiusPreview?.ok && <g className="dw-hover" pointerEvents="none" aria-label="Foreshortened radius origin preview" dangerouslySetInnerHTML={{ __html: marksSvg([{ kind: 'polyline', points: [...radiusPreview.geometry.polyline], pen: 'thin' }]) }} />}
-            {!!extensionMarkers.length && <g pointerEvents="none" aria-label="Dimension endpoint roles" fill="#075985" stroke="#fff" strokeWidth="0.25">
-              {extensionMarkers.map(({ side, point }) => <g key={side} aria-label={`Extension endpoint ${side.toUpperCase()}`}>
+            {radiusPreview?.ok && <g className="dw-hover" pointerEvents="none" aria-label={t('drawWs.ws.ariaForeshortenedPreview')} dangerouslySetInnerHTML={{ __html: marksSvg([{ kind: 'polyline', points: [...radiusPreview.geometry.polyline], pen: 'thin' }]) }} />}
+            {!!extensionMarkers.length && <g pointerEvents="none" aria-label={t('drawWs.ws.ariaDimEndpointRoles')} fill="#075985" stroke="#fff" strokeWidth="0.25">
+              {extensionMarkers.map(({ side, point }) => <g key={side} aria-label={t('drawWs.ws.ariaExtensionEndpoint', { side: side.toUpperCase() })}>
                 <circle cx={point[0]} cy={point[1]} r={extensionPreview?.owner === extensionOwner && extensionPreview.side === side ? 1.8 : 1.1} />
                 <text x={point[0] + 2} y={point[1] - 2} fontSize="3" stroke="none">{side.toUpperCase()}</text>
               </g>)}
             </g>}
-            {jogHandle?.ok && selDim?.kind === 'linear' && tool === 'select' && <g aria-label={`Extension jog handle ${selDim.id}`}>
-              {currentJogDrag && <g className="dw-hover" pointerEvents="none" aria-label="Extension jog preview"
+            {jogHandle?.ok && selDim?.kind === 'linear' && tool === 'select' && <g aria-label={t('drawWs.ws.ariaJogHandle', { id: selDim.id })}>
+              {currentJogDrag && <g className="dw-hover" pointerEvents="none" aria-label={t('drawWs.ws.ariaJogPreview')}
                 dangerouslySetInnerHTML={{ __html: marksSvg(jogHandle.geometry.segments.map(([a, b]) => ({ kind: 'line' as const, a, b, pen: 'thin' as const, role: 'extension' as const }))) }} />}
               <circle data-jog-handle={selDim.id} cx={jogHandle.geometry.handle[0]} cy={jogHandle.geometry.handle[1]} r={1.8}
                 fill="#0284c7" stroke="#fff" strokeWidth="0.35" style={{ cursor: 'grab' }}
@@ -972,10 +972,10 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
                   svg.current?.setPointerCapture(e.pointerId);
                 }} />
             </g>}
-            {selectedTarget && !(drag && 'target' in drag) && sheet?.groups.filter(g => g.datumTarget && g.id === selectedTarget).length === 1 && <g className="dw-hover" pointerEvents="none" aria-label="Selected datum target" dangerouslySetInnerHTML={{ __html: marksSvg(sheet.groups.find(g => g.datumTarget && g.id === selectedTarget)!.marks) }} />}
-            {selectedFrame && sheet?.groups.filter(g => g.standaloneFrame && g.id === selectedFrame).length === 1 && <g className="dw-hover" pointerEvents="none" aria-label="Selected standalone frame" dangerouslySetInnerHTML={{ __html: marksSvg(sheet.groups.find(g => g.standaloneFrame && g.id === selectedFrame)!.marks) }} />}
-            {referenceInspection?.markup && <g className="dw-hover" pointerEvents="none" aria-label="Reference candidate preview" dangerouslySetInnerHTML={{ __html: referenceInspection.markup }} />}
-            {!!breakPreviewBands.length && <g pointerEvents="none" aria-label="Safe break interval preview">
+            {selectedTarget && !(drag && 'target' in drag) && sheet?.groups.filter(g => g.datumTarget && g.id === selectedTarget).length === 1 && <g className="dw-hover" pointerEvents="none" aria-label={t('drawWs.ws.ariaSelectedTarget')} dangerouslySetInnerHTML={{ __html: marksSvg(sheet.groups.find(g => g.datumTarget && g.id === selectedTarget)!.marks) }} />}
+            {selectedFrame && sheet?.groups.filter(g => g.standaloneFrame && g.id === selectedFrame).length === 1 && <g className="dw-hover" pointerEvents="none" aria-label={t('drawWs.ws.ariaSelectedFrame')} dangerouslySetInnerHTML={{ __html: marksSvg(sheet.groups.find(g => g.standaloneFrame && g.id === selectedFrame)!.marks) }} />}
+            {referenceInspection?.markup && <g className="dw-hover" pointerEvents="none" aria-label={t('drawWs.ws.ariaRefPreview')} dangerouslySetInnerHTML={{ __html: referenceInspection.markup }} />}
+            {!!breakPreviewBands.length && <g pointerEvents="none" aria-label={t('drawWs.ws.ariaSafeBreakPreview')}>
               {breakPreviewBands.map((band, idx) => <g key={`${band.view}-${idx}`} data-break-preview-view={band.view}>
                 <rect x={band.x} y={band.y} width={band.width} height={band.height} fill="rgba(245, 158, 11, 0.16)" stroke="#d97706" strokeWidth="0.4" strokeDasharray="3 2" />
                 {idx === 0 && <text x={band.x + band.width / 2} y={Math.max(6, band.y - 2)} textAnchor="middle" fontSize="3.2" fill="#b45309" fontFamily="Helvetica, Arial, sans-serif">{band.label}</text>}
@@ -1011,50 +1011,50 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
             </div>
           )}
         </div>
-        {!!lostOccurrences.length && <div className="card dw-hint warn" role="status" aria-label="Drawing occurrence references">
+        {!!lostOccurrences.length && <div className="card dw-hint warn" role="status" aria-label={t('drawWs.ws.ariaOccurrenceRefs')}>
           {lostOccurrences.map(loss => <span key={loss.id}>{occurrenceLossText(loss)}</span>)}
         </div>}
-        {currentControlDeletion && <div className="card dw-hint warn" style={{ pointerEvents: 'auto' }} role="group" aria-label="Confirm drawing control removal">
-          <span>Remove this annotation and its authored controls? Undo can restore them.</span>
+        {currentControlDeletion && <div className="card dw-hint warn" style={{ pointerEvents: 'auto' }} role="group" aria-label={t('drawWs.ws.ariaConfirmControlRemoval')}>
+          <span>{t('drawWs.ws.confirmControlRemovalPrompt')}</span>
           <ul>{currentControlDeletion.loss.map((loss, index) => <li key={index}>{loss}</li>)}</ul>
-          <Button variant="ghost" onClick={() => setControlDeletion(null)}>Cancel removal</Button>
+          <Button variant="ghost" onClick={() => setControlDeletion(null)}>{t('drawWs.ws.cancelRemoval')}</Button>
           <Button variant="destructive" onClick={() => {
             setControlDeletion(null);
             if (currentControlDeletion.model === currentModel.current) currentControlDeletion.run();
-          }}>Remove annotation and controls</Button>
+          }}>{t('drawWs.ws.removeAnnotationAndControls')}</Button>
         </div>}
         <MemoSheetTabs whole={wholeSettings} current={current} onSelect={handleSelectSheetTab} onAdd={handleAddSheetTab} />
         {(currentReattachment?.candidate || currentRimChoice || bomError || hint || selected || selectedTarget || selectedFrame) &&
         <div className={'card dw-hint' + (bomError || message ? ' warn' : '')} role="status">
           {currentReattachment?.candidate
-            ? <div className="dw-rim-choice" role="group" aria-label="Confirm diameter reattachment">
+            ? <div className="dw-rim-choice" role="group" aria-label={t('drawWs.ws.ariaConfirmReattach')}>
               <span>{currentReattachment.candidate.label} · Ø{Number(currentReattachment.candidate.diameter.toFixed(6))} mm</span>
-              <Button variant="ghost" onClick={cancelReattachment}>Cancel</Button>
-              <Button variant="default" onClick={confirmReattachment}>Reattach</Button>
+              <Button variant="ghost" onClick={cancelReattachment}>{t('drawWs.ws.cancel')}</Button>
+              <Button variant="default" onClick={confirmReattachment}>{t('drawWs.ws.reattach')}</Button>
             </div>
             : currentRimChoice
-            ? <div ref={rimChoices} className="dw-rim-choice" role="group" aria-label="Choose diameter rim">
+            ? <div ref={rimChoices} className="dw-rim-choice" role="group" aria-label={t('drawWs.ws.ariaChooseRim')}>
               {currentRimChoice.rims.map(edge => <Button key={edge.name} variant="outline"
                 onClick={() => startDiameter(currentRimChoice.view, edge)}>{rimLabel(edge)}</Button>)}
             </div>
             : <span>{bomError ?? hint}</span>}
-          {tool === 'circle-separation' && <div className="dw-rim-choice" style={{ pointerEvents: 'auto' }} role="group" aria-label="Circle gap mode">
-            <Button variant={circleGapMode === 'min' ? 'default' : 'outline'} size="xs" aria-label="Circle gap Min" aria-pressed={circleGapMode === 'min'} onClick={() => setCircleGapMode('min')}>Min</Button>
-            <Button variant={circleGapMode === 'max' ? 'default' : 'outline'} size="xs" aria-label="Circle gap Max" aria-pressed={circleGapMode === 'max'} onClick={() => setCircleGapMode('max')}>Max</Button>
+          {tool === 'circle-separation' && <div className="dw-rim-choice" style={{ pointerEvents: 'auto' }} role="group" aria-label={t('drawWs.ws.ariaCircleGapMode')}>
+            <Button variant={circleGapMode === 'min' ? 'default' : 'outline'} size="xs" aria-label={t('drawWs.ws.ariaCircleGapMin')} aria-pressed={circleGapMode === 'min'} onClick={() => setCircleGapMode('min')}>{t('drawWs.ws.gapMin')}</Button>
+            <Button variant={circleGapMode === 'max' ? 'default' : 'outline'} size="xs" aria-label={t('drawWs.ws.ariaCircleGapMax')} aria-pressed={circleGapMode === 'max'} onClick={() => setCircleGapMode('max')}>{t('drawWs.ws.gapMax')}</Button>
           </div>}
-          {tool === 'detail' && <div className="dw-rim-choice" style={{ pointerEvents: 'auto' }} role="group" aria-label="Detail crop shape">
-            <Button variant={detailShape === 'circle' ? 'default' : 'outline'} size="xs" aria-label="Detail shape Circle" aria-pressed={detailShape === 'circle'} onClick={() => setDetailShape('circle')}>Circle</Button>
-            <Button variant={detailShape === 'rect' ? 'default' : 'outline'} size="xs" aria-label="Detail shape Rect" aria-pressed={detailShape === 'rect'} onClick={() => setDetailShape('rect')}>Rect</Button>
+          {tool === 'detail' && <div className="dw-rim-choice" style={{ pointerEvents: 'auto' }} role="group" aria-label={t('drawWs.ws.ariaDetailCropShape')}>
+            <Button variant={detailShape === 'circle' ? 'default' : 'outline'} size="xs" aria-label={t('drawWs.ws.ariaDetailShapeCircle')} aria-pressed={detailShape === 'circle'} onClick={() => setDetailShape('circle')}>{t('drawWs.ws.shapeCircle')}</Button>
+            <Button variant={detailShape === 'rect' ? 'default' : 'outline'} size="xs" aria-label={t('drawWs.ws.ariaDetailShapeRect')} aria-pressed={detailShape === 'rect'} onClick={() => setDetailShape('rect')}>{t('drawWs.ws.shapeRect')}</Button>
           </div>}
-          {pending?.kind === 'center-mark-group' && <div className="dw-rim-choice" style={{ pointerEvents: 'auto' }} role="group" aria-label="Hole row actions">
-            <Button variant="default" size="xs" aria-label="Create hole row" disabled={pending.members.length < MIN_CENTER_MARK_GROUP_MEMBERS || busy} onClick={commitCenterMarkGroup}>Create row ({pending.members.length})</Button>
-            <Button variant="ghost" size="xs" aria-label="Cancel hole row" onClick={cancel}>Cancel</Button>
+          {pending?.kind === 'center-mark-group' && <div className="dw-rim-choice" style={{ pointerEvents: 'auto' }} role="group" aria-label={t('drawWs.ws.ariaHoleRowActions')}>
+            <Button variant="default" size="xs" aria-label={t('drawWs.ws.ariaCreateHoleRow')} disabled={pending.members.length < MIN_CENTER_MARK_GROUP_MEMBERS || busy} onClick={commitCenterMarkGroup}>{t('drawWs.ws.createRowCount', { count: pending.members.length })}</Button>
+            <Button variant="ghost" size="xs" aria-label={t('drawWs.ws.ariaCancelHoleRow')} onClick={cancel}>{t('drawWs.ws.cancel')}</Button>
           </div>}
-          {pending?.kind === 'hole-table' && <div className="dw-rim-choice" style={{ pointerEvents: 'auto' }} role="group" aria-label="Hole table actions">
-            <Button variant="default" size="xs" aria-label="Create hole table" disabled={pending.members.length < 1 || busy} onClick={commitHoleTable}>Create hole table ({pending.members.length})</Button>
-            <Button variant="ghost" size="xs" aria-label="Cancel hole table" onClick={cancel}>Cancel</Button>
+          {pending?.kind === 'hole-table' && <div className="dw-rim-choice" style={{ pointerEvents: 'auto' }} role="group" aria-label={t('drawWs.ws.ariaHoleTableActions')}>
+            <Button variant="default" size="xs" aria-label={t('drawWs.ws.ariaCreateHoleTable')} disabled={pending.members.length < 1 || busy} onClick={commitHoleTable}>{t('drawWs.ws.createHoleTableCount', { count: pending.members.length })}</Button>
+            <Button variant="ghost" size="xs" aria-label={t('drawWs.ws.ariaCancelHoleTable')} onClick={cancel}>{t('drawWs.ws.cancel')}</Button>
           </div>}
-          {canDeleteSelection && <span><Kbd>Del</Kbd> remove</span>}
+          {canDeleteSelection && <span><Kbd>Del</Kbd> {t('drawWs.ws.delRemove')}</span>}
         </div>}
       </div>
 

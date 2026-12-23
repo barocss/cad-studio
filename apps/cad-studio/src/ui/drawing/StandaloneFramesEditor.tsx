@@ -4,6 +4,8 @@ import type { DrawingFrame } from '@barocss/cad-model/drawing';
 import type { DimView, DrawingSettings } from '@barocss/cad-model/drawing';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 
 const WRAP: CSSProperties = { minWidth: 0, maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', boxSizing: 'border-box' };
 
@@ -11,25 +13,34 @@ export function StandaloneFramesEditor({ settings, availableViews, selected, rea
   settings: DrawingSettings; availableViews: readonly DimView[]; selected: string | null; ready: boolean;
   onSelect(id: string): void; onAdd(view: DimView): void; onMove(frame: DrawingFrame): void; onRemove(frame: DrawingFrame): void;
 }) {
+  const t = useStudioT();
   const [view, setView] = useState<DimView>('front');
   const frames = (settings.frames ?? []).filter((f): f is Extract<DrawingFrame, { view: DimView }> => f.dim === undefined);
-  return <details open aria-label="Standalone geometric controls" style={WRAP}>
-    <summary>Standalone geometric controls ({frames.length})</summary>
-    <details className="text-[11px]" style={WRAP}><summary>Frame help</summary><p>This annotation belongs to the selected view but does not measure geometry. Place it anywhere on the sheet.</p></details>
-    <label style={{ ...WRAP, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>Frame view
-      <NativeSelect aria-label="Standalone frame view" value={view} style={{ minWidth: 0, maxWidth: '100%' }} onChange={e => setView(e.target.value as DimView)}>
-        {Array.from(new Set([view, ...availableViews])).map(id => <option key={id} value={id}>{id}{availableViews.includes(id) ? '' : ' (not shown)'}</option>)}
+  return <Collapsible defaultOpen data-drawing-section="standalone-frames" aria-label={t('drawWs.standalone.ariaSection')} style={WRAP}>
+    <CollapsibleTrigger className="w-full cursor-pointer text-left text-[11px] font-medium">{t('drawWs.standalone.heading', { count: frames.length })}</CollapsibleTrigger>
+    <CollapsibleContent className="flex flex-col gap-1 pt-1">
+    <Collapsible className="text-[11px]" style={WRAP}>
+      <CollapsibleTrigger className="cursor-pointer text-left text-muted-foreground">{t('drawWs.standalone.help')}</CollapsibleTrigger>
+      <CollapsibleContent><p>{t('drawWs.standalone.helpBody')}</p></CollapsibleContent>
+    </Collapsible>
+    <label style={{ ...WRAP, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>{t('drawWs.standalone.viewLabel')}
+      <NativeSelect aria-label={t('drawWs.standalone.ariaView')} value={view} style={{ minWidth: 0, maxWidth: '100%' }} onChange={e => setView(e.target.value as DimView)}>
+        {Array.from(new Set([view, ...availableViews])).map(id => <option key={id} value={id}>{id}{availableViews.includes(id) ? '' : t('drawWs.standalone.notShown')}</option>)}
       </NativeSelect>
     </label>
-    <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto' }} disabled={!ready || !availableViews.includes(view) || (settings.frames?.length ?? 0) >= 200} onClick={() => onAdd(view)}>Add standalone frame</Button>
+    <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto' }} disabled={!ready || !availableViews.includes(view) || (settings.frames?.length ?? 0) >= 200} onClick={() => onAdd(view)}>{t('drawWs.standalone.add')}</Button>
     {frames.map((frame, index) => <div key={frame.id} className={selected === frame.id ? 'dw-dim sel' : 'dw-dim'} style={{ ...WRAP, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', width: '100%', alignItems: 'stretch' }}>
-      <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto', justifyContent: 'flex-start', textAlign: 'left' }} aria-pressed={selected === frame.id} onClick={() => onSelect(frame.id)}>Frame {index + 1} · {frame.characteristic.replaceAll('-', ' ')} · {frame.view}</Button>
-      {!availableViews.includes(frame.view) && <div role="status" className="text-[11px]">The frame view is not shown. Its saved position is kept.</div>}
-      <details className="text-[11px]" style={WRAP}><summary>Frame details</summary><div>ID: {frame.id}</div><div>Position [{frame.place.join(', ')}] view mm</div></details>
+      <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto', justifyContent: 'flex-start', textAlign: 'left' }} aria-pressed={selected === frame.id} onClick={() => onSelect(frame.id)}>{t('drawWs.standalone.rowLabel', { index: index + 1, characteristic: frame.characteristic.replaceAll('-', ' '), view: frame.view })}</Button>
+      {!availableViews.includes(frame.view) && <div role="status" className="text-[11px]">{t('drawWs.standalone.viewNotShown')}</div>}
+      <Collapsible className="text-[11px]" style={WRAP}>
+        <CollapsibleTrigger className="cursor-pointer text-left text-muted-foreground">{t('drawWs.standalone.details')}</CollapsibleTrigger>
+        <CollapsibleContent><div>ID: {frame.id}</div><div>{t('drawWs.standalone.position', { place: frame.place.join(', ') })}</div></CollapsibleContent>
+      </Collapsible>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, minWidth: 0 }}>
-        <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto' }} disabled={!ready || !availableViews.includes(frame.view)} aria-label={`Move standalone frame ${index + 1}`} onClick={() => onMove(frame)}>Move frame</Button>
-        <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto' }} aria-label={`Remove standalone frame ${index + 1}`} onClick={() => onRemove(frame)}>Remove frame</Button>
+        <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto' }} disabled={!ready || !availableViews.includes(frame.view)} aria-label={t('drawWs.standalone.ariaMove', { index: index + 1 })} onClick={() => onMove(frame)}>{t('drawWs.standalone.move')}</Button>
+        <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto' }} aria-label={t('drawWs.standalone.ariaRemove', { index: index + 1 })} onClick={() => onRemove(frame)}>{t('drawWs.standalone.remove')}</Button>
       </div>
     </div>)}
-  </details>;
+    </CollapsibleContent>
+  </Collapsible>;
 }
