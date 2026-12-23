@@ -58,6 +58,8 @@ export interface TransformGizmo {
   turnRings?: readonly TurnRingSpec[];
   /** Optional live 0ms cutting/reference plane quad anchored at `origin` so split plane tracks drag without worker lag. */
   previewPlane?: { readonly u: Vec3; readonly v: Vec3; readonly halfU: number; readonly halfV: number; readonly color?: string };
+  /** Optional 0ms circular pattern visual guide (rotation axis rod, full orbit circle, active span arc, radial spokes & copy dots). */
+  patternGuide?: { readonly axis: Vec3; readonly radial: Vec3; readonly radius: number; readonly spanDeg: number; readonly count: number; readonly color?: string };
   /** Optional on-gizmo floating axis switcher pill (used by Split). */
   axisBar?: SplitGizmoAxisBar;
   /** Optional on-gizmo floating YZ/XZ/XY plane switcher pill (used by Mirror). */
@@ -249,9 +251,60 @@ export function layout(g: TransformGizmo, P: Projector) {
     if (!corners.every(pt => pt.every(Number.isFinite))) return undefined;
     return { points: corners, color: pp.color ?? '#38bdf8' };
   })();
+  // Optional 0ms circular pattern guide (axis line, 360° orbit circle, active sweep arc, radial spokes & copy markers).
+  const patternGuide = (() => {
+    const pg = g.patternGuide;
+    if (!pg || !Number.isFinite(pg.radius) || pg.radius <= 0) return undefined;
+    const kLen = Math.hypot(pg.axis[0], pg.axis[1], pg.axis[2]);
+    const uLen = Math.hypot(pg.radial[0], pg.radial[1], pg.radial[2]);
+    if (kLen < 1e-6 || uLen < 1e-6) return undefined;
+    const k: Vec3 = [pg.axis[0] / kLen, pg.axis[1] / kLen, pg.axis[2] / kLen];
+    const u: Vec3 = [pg.radial[0] / uLen, pg.radial[1] / uLen, pg.radial[2] / uLen];
+    const vRaw = cross(k, u);
+    const vLen = Math.hypot(vRaw[0], vRaw[1], vRaw[2]);
+    if (vLen < 1e-6) return undefined;
+    const v: Vec3 = [vRaw[0] / vLen, vRaw[1] / vLen, vRaw[2] / vLen];
+    const r = Math.max(pg.radius, 0.75 * s);
+    const axisHalf = Math.max(0.95 * s, r * 0.45);
+    const axisA = P.project(at(g.origin, [[k, -axisHalf]]));
+    const axisB = P.project(at(g.origin, [[k, axisHalf]]));
+    const fullCircle: XY[] = Array.from({ length: 49 }, (_, i) => {
+      const a = (i / 48) * Math.PI * 2;
+      return P.project(at(g.origin, [[u, r * Math.cos(a)], [v, r * Math.sin(a)]]));
+    });
+    const clampedSpan = Math.max(1, Math.min(360, pg.spanDeg));
+    const sweepSteps = Math.max(12, Math.ceil(clampedSpan / 6));
+    const sweepArc: XY[] = Array.from({ length: sweepSteps + 1 }, (_, i) => {
+      const a = ((i / sweepSteps) * clampedSpan * Math.PI) / 180;
+      return P.project(at(g.origin, [[u, r * Math.cos(a)], [v, r * Math.sin(a)]]));
+    });
+    const count = Math.max(2, Math.min(64, Math.round(pg.count)));
+    const stepDeg = clampedSpan >= 359.5 ? 360 / count : clampedSpan / (count - 1);
+    const copyPoints: XY[] = Array.from({ length: count }, (_, i) => {
+      const a = (i * stepDeg * Math.PI) / 180;
+      return P.project(at(g.origin, [[u, r * Math.cos(a)], [v, r * Math.sin(a)]]));
+    });
+    if (
+      !axisA.every(Number.isFinite) || !axisB.every(Number.isFinite)
+      || !fullCircle.every(pt => pt.every(Number.isFinite))
+      || !sweepArc.every(pt => pt.every(Number.isFinite))
+      || !copyPoints.every(pt => pt.every(Number.isFinite))
+    ) {
+      return undefined;
+    }
+    return {
+      axisLine: [axisA, axisB] as readonly [XY, XY],
+      fullCircle,
+      sweepArc,
+      copyPoints,
+      spanDeg: Math.round(clampedSpan),
+      count,
+      color: pg.color ?? '#38bdf8',
+    };
+  })();
   // Scale cubes: one at the centre, one along each axis (all uniform).
   const cubes = g.scale ? [{ axis: null as Axis3 | null, at: o }, ...([0, 1, 2] as Axis3[]).map(axis => ({ axis: axis as Axis3 | null, at: P.project(at(g.origin, [[unitAxis(axis), 0.8 * s]])) }))] : [];
-  return { origin: o, arrows, along, planes, arcs, customArcs, localArc: localTurnArc(g, P, o), cubes, previewPlane };
+  return { origin: o, arrows, along, planes, arcs, customArcs, localArc: localTurnArc(g, P, o), cubes, previewPlane, patternGuide };
 }
 /** Rodrigues: v turned by `a` radians about the unit axis k. */
 function turn(v: Vec3, k: Vec3, a: number): Vec3 {

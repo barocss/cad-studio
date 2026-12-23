@@ -594,7 +594,7 @@ function bodyBoundsCenter(body: BodyResult | null | undefined): Vec3 {
 export function resolveCircularPatternRingSpec(
   active: GizmoActiveInput,
   bodies: readonly BodyResult[],
-): RotationalArcGizmoSpec | null {
+): (RotationalArcGizmoSpec & { readonly orbitRadius: number; readonly count: number }) | null {
   if (!active || (active.cmd.id !== 'circular-pattern' && active.cmd.id !== 'circular-feature-pattern')) return null;
   const values = active.values;
   const customVec =
@@ -624,10 +624,12 @@ export function resolveCircularPatternRingSpec(
   const dz = center[2] - origin[2];
   const axial = dx * axis[0] + dy * axis[1] + dz * axis[2];
   const projected: Vec3 = [dx - axial * axis[0], dy - axial * axis[1], dz - axial * axis[2]];
+  const orbitRadius = Math.hypot(projected[0], projected[1], projected[2]);
   const radial = normalizeVec3(projected) ?? splitPlaneTangentAxes(axis)[0];
 
   const rawSpan = parseOptionalNumber(values.span);
   const value = clampGizmoAngle(rawSpan ?? 360, 1, 360, 1);
+  const count = Math.max(2, Math.min(64, Math.round(parseOptionalNumber(values.count) ?? 4)));
   return {
     origin,
     axis,
@@ -635,6 +637,8 @@ export function resolveCircularPatternRingSpec(
     value,
     min: 1,
     max: 360,
+    orbitRadius,
+    count,
   };
 }
 
@@ -1200,6 +1204,14 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
           const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
           return {
             origin: spec.origin,
+            patternGuide: {
+              axis: spec.axis,
+              radial: spec.radial,
+              radius: spec.orbitRadius,
+              spanDeg: spec.value,
+              count: spec.count,
+              color: '#38bdf8',
+            },
             turnRings: [{
               id: 'circular-pattern-span',
               axis: spec.axis,
@@ -1207,6 +1219,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
               label: studioT(activeLocale, 'viewport.gizmo.circularSpan'),
               color: '#38bdf8',
               snapDeg: 5,
+              radiusScale: 1.25,
               valueDeg: spec.value,
               rangeDeg: [spec.min, spec.max],
             }],
@@ -1220,7 +1233,11 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
               const from = begin();
               const startSpan = Number.isFinite(Number(from.span)) ? Number(from.span) : spec.value;
               const nextSpan = clampGizmoAngle(startSpan + degrees, spec.min, spec.max, 1);
-              setActive(a => a && { ...a, values: patchValues(a.cmd, a.ctx, a.values, { span: nextSpan }), preview: 'busy' });
+              setActive(a => {
+                if (!a) return a;
+                if (!done && Number(a.values.span) === nextSpan) return a;
+                return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { span: nextSpan }), preview: 'busy' };
+              });
               if (done) dragFrom.current = null;
             },
           };

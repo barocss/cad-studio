@@ -87,6 +87,58 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
         </g>,
       );
     }
+    if (L.patternGuide) {
+      const pg = L.patternGuide;
+      const endPt = pg.sweepArc[pg.sweepArc.length - 1];
+      const pillText = `${pg.spanDeg}° · ${pg.count}×`;
+      const pillW = Math.max(60, pillText.length * 7 + 14);
+      items.push(
+        <g key="g-pattern-guide" pointerEvents="none" data-gizmo="circular-pattern-guide">
+          {/* Rotation center axis rod */}
+          <line
+            x1={pg.axisLine[0][0]} y1={pg.axisLine[0][1]}
+            x2={pg.axisLine[1][0]} y2={pg.axisLine[1][1]}
+            stroke="#f59e0b" strokeWidth={1.75} strokeDasharray="5 4" strokeOpacity={0.9}
+          />
+          {/* Full 360° reference orbit */}
+          <polyline
+            points={pts(pg.fullCircle)} fill="none"
+            stroke={pg.color} strokeWidth={1.15} strokeDasharray="4 4" strokeOpacity={0.38}
+          />
+          {/* Active sweep span arc */}
+          <polyline
+            points={pts(pg.sweepArc)} fill="none"
+            stroke={pg.color} strokeWidth={2.2} strokeOpacity={0.92} strokeLinecap="round"
+          />
+          {/* Radial spokes from center to each patterned copy */}
+          {pg.copyPoints.map((cp, idx) => (
+            <g key={`pg-copy-${idx}`}>
+              <line
+                x1={L.origin[0]} y1={L.origin[1]} x2={cp[0]} y2={cp[1]}
+                stroke={idx === 0 ? '#f59e0b' : pg.color}
+                strokeWidth={idx === 0 ? 1.6 : 1.15}
+                strokeDasharray={idx === 0 ? undefined : '3 3'}
+                strokeOpacity={idx === 0 ? 0.9 : 0.65}
+              />
+              <circle
+                cx={cp[0]} cy={cp[1]} r={idx === 0 ? 4.2 : 3.2}
+                fill={idx === 0 ? '#f59e0b' : pg.color}
+                stroke="#0f172a" strokeWidth={1.25}
+              />
+            </g>
+          ))}
+          {/* Center pivot marker */}
+          <circle cx={L.origin[0]} cy={L.origin[1]} r={5} fill="#f59e0b" fillOpacity={0.28} stroke="#f59e0b" strokeWidth={1.6} />
+          {/* Live span & count pill */}
+          {endPt && (
+            <g transform={`translate(${endPt[0] + 10}, ${endPt[1] - 12})`}>
+              <rect x={0} y={-10} width={pillW} height={20} rx={5} fill="rgba(15, 23, 42, 0.86)" stroke={pg.color} strokeWidth={1} />
+              <text x={pillW / 2} y={3.5} textAnchor="middle" fill="#e2e8f0" fontSize={11} fontWeight={600}>{pillText}</text>
+            </g>
+          )}
+        </g>,
+      );
+    }
     for (const q of L.planes) {
       const active = same(drag?.hit ?? null, { kind: 'plane', axes: q.axes }), on = active || same(hot, { kind: 'plane', axes: q.axes }), color = on ? HOT : mix[q.axes[0] === 0 && q.axes[1] === 1 ? 0 : q.axes[0] === 1 ? 1 : 2];
       items.push(<polygon key={'gp' + q.axes.join('')} points={pts(q.points)} fill={color} fillOpacity={active ? 0.44 : on ? 0.32 : 0.14} stroke={active ? DRAG_EDGE : color} strokeOpacity={active ? 0.95 : on ? 0.9 : 0.72} strokeWidth={active ? 2.2 : on ? 1.8 : 1.3} strokeLinejoin="round" className="gizmo-plane" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo={'plane' + q.axes.map(a => 'XYZ'[a]).join('')} />);
