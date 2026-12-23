@@ -411,5 +411,11 @@
   "hud.choice.anyDirection": "Any direction",
   "hud.step.rotationAxis": "Rotation axis",
   "hud.extrude.maxDraftHint": "Maximum safe inward draft for this height is {max}°.",
-  "hud.extrude.applyMaxDraft": "Apply {max}°"
+  "hud.extrude.applyMaxDraft": "Apply {max}°",
+  "hud.field.angle2": "Angle 2 (−pull side)",
+  "hud.field.neutralPartingCoord": "Neutral / parting coordinate",
+  "hud.choice.symmetricParting": "Symmetric (parting plane)",
+  "hud.choice.twoSidesParting": "Two sides (parting plane)",
+  "hud.step.partingPlane": "Parting plane",
+  "hud.flipDraftPull": "Flip pull direction"
 }

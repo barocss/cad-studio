@@ -667,6 +667,25 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             {t('curvePattern.guideClickHint')}
           </span>
         </div>
+      ) : active.cmd.id === 'draft' && field.key === 'pull' && ['x', '-x', 'y', '-y', 'z', '-z'].includes(String(value ?? 'z')) ? (
+        <div className="flex w-full items-center gap-1">
+          <div className="min-w-0 flex-1">{selectEl}</div>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="h-7 shrink-0 px-1.5 text-[12px] font-medium"
+            data-draft-flip-pull="true"
+            aria-label={t('hud.flipDraftPull')}
+            title={t('hud.flipDraftPull')}
+            onClick={() => {
+              const cur = String(value ?? 'z');
+              onChange('pull', cur.startsWith('-') ? cur.slice(1) : `-${cur}`, active);
+            }}
+          >
+            ⇄
+          </Button>
+        </div>
       ) : selectEl;
     }
     else if (field.kind === 'text') control = <Input className={FIELD} ref={ref} type="text" aria-label={localizedFieldLabel} data-key={field.key} data-kind="text" maxLength={field.maxLength} value={String(value ?? '')} onChange={changeValue} />;
