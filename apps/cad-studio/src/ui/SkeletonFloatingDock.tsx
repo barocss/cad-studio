@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShortcutKeys } from './atoms';
@@ -6,6 +6,7 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { SkeletonEditor, SkeletonMode } from '../skeleton/useSkeletonEditor';
 import type { WorkPlane } from '../skeleton/skeletonTool';
 import { describeLinkedSweepProfileBadge } from '../skeleton/skeletonDrawHud';
+import { extractClosedPlanarLoopFromSkeleton, type PlanarSkeletonLoop } from '../skeleton/skeletonPlanarLoop';
 
 const ACTIVE_PILL =
   'border border-primary/70 bg-primary/20 text-[var(--studio-accent-text)] font-semibold hover:bg-primary/25';
@@ -102,8 +103,10 @@ export function preventDockPointerFocus(e: { preventDefault: () => void }): void
 
 export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
   editor,
+  onExtrudePlanarLoop,
 }: {
   readonly editor: SkeletonEditor;
+  readonly onExtrudePlanarLoop?: (loop: PlanarSkeletonLoop) => void;
 }) {
   const t = useStudioT();
   const s = editor.session;
@@ -155,6 +158,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
   const solve = d && !('error' in d) ? d.solve : null;
   const canApply = !editor.invalidConstraintInput && solve?.status !== 'conflict' && !(d && 'error' in d);
   const canSweep = canApply && s.draft.segments.length > 0;
+  const planarLoop = useMemo(() => (canApply ? extractClosedPlanarLoopFromSkeleton(s.draft) : null), [canApply, s.draft]);
   const linkedSweepBadge = describeLinkedSweepProfileBadge(editor.linkedSweeps);
   const editingLinkedSweep = editor.linkedSweeps.length > 0;
 
@@ -352,6 +356,20 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
           </Button>
         ) : (
           <>
+            {planarLoop && onExtrudePlanarLoop && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                data-sketch3d-extrude-loop="true"
+                title={t('sketch3d.extrudeLoopTip')}
+                className="h-8 gap-1.5 rounded-lg border border-primary/80 bg-primary/15 px-2.5 text-[12.5px] font-semibold text-[var(--studio-accent-text)]"
+                onMouseDown={preventDockPointerFocus}
+                onClick={() => onExtrudePlanarLoop(planarLoop)}
+              >
+                <span>{t('sketch3d.extrudeLoop')}</span>
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"

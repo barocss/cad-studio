@@ -540,5 +540,7 @@
   "split.picker.editSketch": "스케치 편집",
   "split.picker.newSketch": "+ 새 스케치",
   "sketch.workPlane.aria": "3D 작업 평면",
-  "sketch.workPlane.switchTip": "3D 공간에서 작업 평면 전환"
+  "sketch.workPlane.switchTip": "3D 공간에서 작업 평면 전환",
+  "sketch3d.extrudeLoop": "돌출",
+  "sketch3d.extrudeLoopTip": "이 닫힌 평면 루프를 바로 3D 솔리드로 돌출합니다"
 }

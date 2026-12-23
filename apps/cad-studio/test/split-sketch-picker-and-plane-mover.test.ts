@@ -17,6 +17,10 @@ import {
   scaleSketchInDoc,
   translateSketchInDoc,
 } from '../src/app/sketchSpatialTransform';
+import {
+  buildExtrudeFromPlanarSkeletonLoop,
+  extractClosedPlanarLoopFromSkeleton,
+} from '../src/skeleton/skeletonPlanarLoop';
 
 describe('Split sketch picker & 3D sketch plane mover', () => {
   it('lists standalone sketches first with human-readable labels & plane tags', () => {
@@ -142,5 +146,30 @@ describe('Split sketch picker & 3D sketch plane mover', () => {
         assert.ok(Math.abs(dot) < 1e-12, `normal·xAxis must be 0 at ${deg}° axis ${axis}`);
       }
     }
+  });
+
+  it('extracts closed coplanar 3D-sketch loop (rejects non-planar) and builds parametric Sketch+Extrude', () => {
+    // Closed planar 20x10 rectangle tilted at z=12
+    const planarDraft = {
+      points: [[0, 0, 12], [20, 0, 12], [20, 10, 12], [0, 10, 12]] as [number, number, number][],
+      segments: [[0, 1], [1, 2], [2, 3], [3, 0]] as [number, number][],
+      constraints: [],
+    };
+    const loop = extractClosedPlanarLoopFromSkeleton(planarDraft);
+    assert.ok(loop, 'closed planar 3D loop should be detected');
+    assert.equal(loop.areaMm2, 200);
+    assert.equal(loop.points2D.length, 4);
+
+    // Non-planar 3D loop must return null
+    const twistedDraft = {
+      points: [[0, 0, 0], [20, 0, 0], [20, 10, 15], [0, 10, 0]] as [number, number, number][],
+      segments: [[0, 1], [1, 2], [2, 3], [3, 0]] as [number, number][],
+      constraints: [],
+    };
+    assert.equal(extractClosedPlanarLoopFromSkeleton(twistedDraft), null);
+
+    const built = buildExtrudeFromPlanarSkeletonLoop(emptyDoc(), loop, 12);
+    assert.equal(built.doc.nodes[built.sketchIndex]?.kind, 'sketch');
+    assert.equal(built.doc.nodes[built.extrudeIndex]?.kind, 'extrude');
   });
 });
