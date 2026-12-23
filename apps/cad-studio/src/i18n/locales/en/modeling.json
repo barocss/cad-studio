@@ -521,5 +521,13 @@
   "directEdit.inverse.param.angle": "Angle",
   "directEdit.inverse.param.thickness": "Thickness",
   "directEdit.inverse.param.width": "Width",
-  "directEdit.inverse.param.size": "Size"
+  "directEdit.inverse.param.size": "Size",
+  "split.picker.noSketches": "No sketches — draw a sketch first",
+  "split.picker.selectSketch": "Choose a sketch…",
+  "split.picker.sketchClickHint": "Or click any sketch in the 3D viewport or left Browser",
+  "split.picker.noSurfaces": "No other surface or body available",
+  "split.picker.selectSurface": "Choose a cutting surface…",
+  "split.picker.surfaceClickHint": "Or click a cutting surface body directly in the 3D viewport",
+  "inspector.sketch.move3d": "3D Position / Plane",
+  "inspector.sketch.planePreset": "Sketch plane preset"
 }

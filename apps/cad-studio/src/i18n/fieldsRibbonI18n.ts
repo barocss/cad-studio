@@ -164,8 +164,10 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   Result: '결과',
   Operation: '연산',
   'Split tool': '절단 도구',
-  'Sketch index': '스케치 번호',
-  'Surface body': '곡면 바디',
+  'Sketch index': '절단 스케치',
+  'Surface body': '절단 곡면',
+  'Output side': '출력 방향',
+  At: '위치',
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({

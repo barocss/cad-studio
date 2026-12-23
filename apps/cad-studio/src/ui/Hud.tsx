@@ -26,6 +26,7 @@ import type { FilletType, RadiusMode } from '../app/filletFamily';
 import { commandIconName } from './commandIcons';
 import { localizedCommandTooltipLabel } from './commandI18n';
 import { shownFields } from '@barocss/cad-model/app';
+import { listSplitSketchOptions, listSplitSurfaceOptions } from '../app/splitToolPicker';
 import { bodyName, extrudeProfile } from '@barocss/cad-model/app';
 import { toLocal, xyPlane } from '@barocss/cad-model/sketch';
 import { isReferencePlaneEdit } from '@barocss/cad-model/app';
@@ -424,7 +425,94 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         (field.options[0]?.value === 'no' && field.options[1]?.value === 'yes')
         || (field.options[0]?.value === 'false' && field.options[1]?.value === 'true')
       );
-    if (isBinarySwitchChoice && field.kind === 'choice') {
+    if (active.cmd.id === 'split' && field.key === 'toolSketch') {
+      const sketchOptions = listSplitSketchOptions(active.ctx.doc, locale);
+      const currentVal = value === undefined || value === null || value === '' ? '' : String(value);
+      const matched = sketchOptions.find(o => o.value === currentVal);
+      control = (
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <Select
+            value={matched ? matched.value : EMPTY_SELECT_VALUE}
+            disabled={sketchOptions.length === 0}
+            onValueChange={next => {
+              if (next === EMPTY_SELECT_VALUE) return;
+              const idx = Number(next);
+              if (Number.isInteger(idx)) onChange(field.key, idx, active);
+            }}
+          >
+            <SelectTrigger
+              className={FIELD}
+              ref={ref}
+              aria-label={localizedFieldLabel}
+              data-key={field.key}
+              data-kind="choice"
+              data-split-sketch-picker="true"
+            >
+              <SelectValue>
+                {matched
+                  ? matched.label
+                  : sketchOptions.length === 0
+                    ? t('split.picker.noSketches')
+                    : t('split.picker.selectSketch')}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {sketchOptions.map(opt => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <span className="text-[11px] leading-tight text-muted-foreground">
+            {t('split.picker.sketchClickHint')}
+          </span>
+        </div>
+      );
+    } else if (active.cmd.id === 'split' && field.key === 'toolSurface') {
+      const surfaceOptions = listSplitSurfaceOptions(active.ctx, locale);
+      const currentVal = typeof value === 'string' ? value.trim() : '';
+      const matched = surfaceOptions.find(o => o.value === currentVal);
+      control = (
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <Select
+            value={matched ? matched.value : EMPTY_SELECT_VALUE}
+            disabled={surfaceOptions.length === 0}
+            onValueChange={next => {
+              if (next === EMPTY_SELECT_VALUE) return;
+              onChange(field.key, next, active);
+            }}
+          >
+            <SelectTrigger
+              className={FIELD}
+              ref={ref}
+              aria-label={localizedFieldLabel}
+              data-key={field.key}
+              data-kind="choice"
+              data-split-surface-picker="true"
+            >
+              <SelectValue>
+                {matched
+                  ? matched.label
+                  : surfaceOptions.length === 0
+                    ? t('split.picker.noSurfaces')
+                    : t('split.picker.selectSurface')}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {surfaceOptions.map(opt => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <span className="text-[11px] leading-tight text-muted-foreground">
+            {t('split.picker.surfaceClickHint')}
+          </span>
+        </div>
+      );
+    } else if (isBinarySwitchChoice && field.kind === 'choice') {
       const onVal = field.options[1]!.value;
       const offVal = field.options[0]!.value;
       const checked = String(value) === onVal;

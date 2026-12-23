@@ -19,6 +19,7 @@ export const PROFILE_VISIBLE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
   'sweep-curve',
   'surface-sweep',
   'pipe',
+  'split',
 ]);
 
 export const MULTI_PROFILE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
@@ -207,6 +208,23 @@ export function resolveActiveProfilePick(
   computeNext: (prev: Selection) => Selection,
 ): ActiveProfilePickResolution {
   if (!active) return { kind: 'select' };
+  if (active.cmd.id === 'split' && active.values.toolKind === 'sketch') {
+    const picked = computeNext({ faces: [], edges: [], bodies: [] });
+    const sketchIdx = picked.sketches?.[0];
+    if (typeof sketchIdx === 'number' && Number.isInteger(sketchIdx)) {
+      return {
+        kind: 'retarget',
+        selection: active.ctx.selection,
+        active: {
+          ...active,
+          values: { ...active.values, toolSketch: sketchIdx },
+          preview: 'busy',
+          error: undefined,
+        },
+      };
+    }
+    return { kind: 'reject' };
+  }
   const nextSelection = computeNext(active.ctx.selection);
   const retargeted = retargetActiveProfileSelection(active, nextSelection);
   if (retargeted) {

@@ -70,6 +70,26 @@ export function createCommandReferencePicking({ model, command, selection, onNot
       return true;
     }
     const scope = commandPickScope.current;
+    if (split && current.values.toolKind === 'surface') {
+      const clickedBody = !blocked && scope && hit.face && !scope.hidden.has(hit.face.body)
+        ? scope.bodies[hit.face.body]
+        : null;
+      const targetBodyIdx = current.ctx.selection.bodies[0];
+      const targetBodyKey = targetBodyIdx !== undefined ? current.ctx.bodies[targetBodyIdx]?.key : undefined;
+      if (clickedBody && clickedBody.key !== targetBodyKey) {
+        setToast(notice => notice?.inputPick === current.cmd ? null : notice);
+        retire();
+        setActive({
+          ...current,
+          values: { ...current.values, toolSurface: clickedBody.key },
+          preview: 'busy',
+          error: undefined,
+        });
+        return true;
+      }
+      return true;
+    }
+    if (split && current.values.toolKind === 'sketch') return true;
     const face = !blocked && scope && hit.face && !scope.hidden.has(hit.face.body)
       ? originalTransformFace(current.ctx, doc, scope.bodies, hit, split || mirror) : null;
     const picked = face && current.cmd.onPick?.(current.ctx, current.values, { face, edge: null });
