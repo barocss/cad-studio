@@ -246,11 +246,5 @@ export function resolveProactiveFieldMax(
   if (active.cmd.id === 'shell' && (fieldKey === 't' || fieldKey === 'thickness')) {
     return resolveShellMaxSafeThicknessMm(active, bodies);
   }
-  if (
-    (active.cmd.id === 'fillet' && (fieldKey === 'radius' || fieldKey === 'endRadius'))
-    || (active.cmd.id === 'chamfer' && (fieldKey === 'distance' || fieldKey === 'distance2'))
-  ) {
-    return resolveEdgeBlendMaxSafeMm(active, bodies);
-  }
   return null;
 }

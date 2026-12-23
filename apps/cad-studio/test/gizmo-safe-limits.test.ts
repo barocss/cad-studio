@@ -90,4 +90,6 @@ test('resolveShellMaxSafeThicknessMm, resolveDraftMaxSafeDeg, and resolveEdgeBle
   } as unknown as Active;
   const maxR = resolveEdgeBlendMaxSafeMm(filletActive, ev.bodies);
   assert.ok(maxR !== null && maxR > 0 && maxR <= 8, `expected positive safe fillet limit <= 8, got ${maxR}`);
+  // Fillet/Chamfer should not proactively clamp slider/gizmo below kernel-valid radii via 48% heuristic.
+  assert.equal(resolveProactiveFieldMax(filletActive, 'radius', ev.bodies), null);
 });

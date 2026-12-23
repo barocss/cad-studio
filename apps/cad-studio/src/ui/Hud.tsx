@@ -321,7 +321,8 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     : null;
   const multiRegionCount = resolveHudMultiRegionCount(active);
   const fields = shownFields(active.cmd.fields?.(extrudeJoinContext(active), active.values) ?? [], active.values).filter(f =>
-    !(active.fillet?.type === 'edge' && active.fillet.radiusMode === 'constant' && (f.key === 'endRadius' || f.key.startsWith('station'))));
+    !(active.fillet?.type === 'edge' && active.fillet.radiusMode === 'constant' && (f.key === 'endRadius' || f.key.startsWith('station')))
+    && !(active.cmd.id === 'fillet' && f.key === 'tangentPropagation'));
   const domainGuards = evaluateHudDomainGuards(active, locale);
   const cmdCurrentlyAvailable = active.cmd.available(active.ctx).ok;
   const selectionGuidance = awaitingSelectionGuidance(active.cmd.id, active.ctx.selection, active.ctx.direct?.length, cmdCurrentlyAvailable);
