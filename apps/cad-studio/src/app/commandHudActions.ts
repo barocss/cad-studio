@@ -145,18 +145,28 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
       cleared = { ...cleared, fieldExprBindings: Object.keys(nextExprs).length ? nextExprs : undefined };
     }
     const extraPatch: Values = { [key]: value };
+    let splitAwaitingPick = false;
     if (current.cmd.id === 'split' && key === 'toolKind') {
       if (value === 'sketch') {
         const curIdx = Number(current.values.toolSketch);
         if (!Number.isInteger(curIdx) || current.ctx.doc.nodes[curIdx]?.kind !== 'sketch') {
           const defIdx = pickDefaultSplitSketchIndex(current.ctx.doc);
-          if (defIdx !== null) extraPatch.toolSketch = defIdx;
+          if (defIdx !== null) {
+            extraPatch.toolSketch = defIdx;
+          } else {
+            extraPatch.toolSketch = '';
+            splitAwaitingPick = true;
+          }
         }
       } else if (value === 'surface') {
         const curSurf = typeof current.values.toolSurface === 'string' ? current.values.toolSurface.trim() : '';
         if (!curSurf) {
           const opts = listSplitSurfaceOptions(current.ctx, loadStudioLocale());
-          if (opts.length > 0) extraPatch.toolSurface = opts[0]!.key;
+          if (opts.length > 0) {
+            extraPatch.toolSurface = opts[0]!.key;
+          } else {
+            splitAwaitingPick = true;
+          }
         }
       }
     }
@@ -164,9 +174,13 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
     const fields = current.cmd.fields ? shownFields(current.cmd.fields(extrudeJoinContext(cleared), values), values) : [];
     const clearedNumeric = value === '' ? fields.find(field => field.key === key && field.kind !== 'choice' && field.kind !== 'text' && field.kind !== 'file') : undefined;
     const hasSpecializedProblem = hasFilletInteriorProblem({ ...cleared, values }) || Boolean(filletSectionNumberProblem({ ...cleared, values }));
-    if (clearedNumeric) { clearApply(); clearRepeat(); retire(); }
+    if (clearedNumeric || splitAwaitingPick) { clearApply(); clearRepeat(); retire(); }
     else if (hasSpecializedProblem) { clearApply(); clearRepeat(); }
     publishValues(values);
+    if (splitAwaitingPick) {
+      setActive({ ...cleared, values, preview: 'input', error: undefined });
+      return;
+    }
     if (clearedNumeric && !hasSpecializedProblem && current.upload !== 'error') {
       setActive({ ...cleared, values, preview: 'error', error: { title: 'Enter a value', hint: `${clearedNumeric.label} is empty.`, detail: '' } });
       return;

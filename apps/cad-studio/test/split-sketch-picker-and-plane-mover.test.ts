@@ -171,5 +171,16 @@ describe('Split sketch picker & 3D sketch plane mover', () => {
     const built = buildExtrudeFromPlanarSkeletonLoop(emptyDoc(), loop, 12);
     assert.equal(built.doc.nodes[built.sketchIndex]?.kind, 'sketch');
     assert.equal(built.doc.nodes[built.extrudeIndex]?.kind, 'extrude');
+
+    // Coincident end vertex (like typing ΔXYZ back to origin creating a 5th point at [0,0,12]) must auto-weld & close
+    const weldedDraft = {
+      points: [[0, 0, 12], [20, 0, 12], [20, 10, 12], [0, 10, 12], [0, 0, 12]] as [number, number, number][],
+      segments: [[0, 1], [1, 2], [2, 3], [3, 4]] as [number, number][],
+      constraints: [],
+    };
+    const weldedLoop = extractClosedPlanarLoopFromSkeleton(weldedDraft);
+    assert.ok(weldedLoop, 'coincident end vertex should auto-weld to form a closed planar loop');
+    assert.equal(weldedLoop.areaMm2, 200);
+    assert.equal(weldedLoop.points2D.length, 4);
   });
 });

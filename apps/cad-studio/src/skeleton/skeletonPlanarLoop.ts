@@ -22,10 +22,36 @@ export function extractClosedPlanarLoopFromSkeleton(draft: SkeletonDraft, coplan
   const { points, segments } = draft;
   if (points.length < 3 || segments.length < 3) return null;
 
-  // Build adjacency list over valid point indices
+  // Weld coincident points (< 1e-2 mm) so typing ΔXYZ coordinates that land back on point 0 closes the loop cleanly.
+  const weldTolSq = 1e-4;
+  const canonPts: V3[] = [];
+  const remap = new Map<number, number>();
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (!p || !p.every(Number.isFinite)) continue;
+    let found = -1;
+    for (let j = 0; j < canonPts.length; j++) {
+      const q = canonPts[j]!;
+      const dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2];
+      if (dx * dx + dy * dy + dz * dz <= weldTolSq) {
+        found = j;
+        break;
+      }
+    }
+    if (found < 0) {
+      found = canonPts.length;
+      canonPts.push(p);
+    }
+    remap.set(i, found);
+  }
+  if (canonPts.length < 3) return null;
+
+  // Build adjacency list over welded point indices
   const adj = new Map<number, number[]>();
-  for (const [a, b] of segments) {
-    if (a === b || !points[a] || !points[b]) continue;
+  for (const [rawA, rawB] of segments) {
+    const a = remap.get(rawA);
+    const b = remap.get(rawB);
+    if (a === undefined || b === undefined || a === b) continue;
     const la = adj.get(a) ?? [];
     if (!la.includes(b)) la.push(b);
     adj.set(a, la);
@@ -34,7 +60,7 @@ export function extractClosedPlanarLoopFromSkeleton(draft: SkeletonDraft, coplan
     adj.set(b, lb);
   }
 
-  // Find a simple closed cycle where every vertex has degree >= 2
+  // Find a simple closed cycle where every vertex has degree 2
   const visited = new Set<number>();
   let loopIndices: number[] | null = null;
   for (const [start, neighbors] of adj) {
@@ -43,7 +69,7 @@ export function extractClosedPlanarLoopFromSkeleton(draft: SkeletonDraft, coplan
     let prev = start;
     let cur = neighbors[0]!;
     let closed = false;
-    while (cycle.length <= points.length) {
+    while (cycle.length <= canonPts.length) {
       if (cur === start) {
         closed = true;
         break;
@@ -63,7 +89,7 @@ export function extractClosedPlanarLoopFromSkeleton(draft: SkeletonDraft, coplan
   }
   if (!loopIndices) return null;
 
-  const verts: V3[] = loopIndices.map(i => points[i]!);
+  const verts: V3[] = loopIndices.map(i => canonPts[i]!);
   if (!verts.every(v => v.every(Number.isFinite))) return null;
 
   // Compute centroid & Newell normal
