@@ -4104,10 +4104,10 @@
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool,
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:hover,
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.on,
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool[aria-pressed='true'] {
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:not(.ribbon-split-caret),
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:not(.ribbon-split-caret):hover,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:not(.ribbon-split-caret).on,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:not(.ribbon-split-caret)[aria-pressed='true'] {
   min-width: 48px;
   height: 100%;
   min-height: 0;
@@ -4121,6 +4121,7 @@
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret:hover,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret.on,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret[data-state='on'] {
   pointer-events: auto;
@@ -4130,6 +4131,7 @@
   justify-content: center;
   width: 16px;
   min-width: 16px;
+  max-width: 16px;
   height: 100%;
   min-height: 0;
   max-height: none;
@@ -4459,9 +4461,11 @@
     min-width: 40px;
     padding: 3px 2px 3px 5px;
   }
-  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret {
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret,
+  .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret:hover {
     width: 14px;
     min-width: 14px;
+    max-width: 14px;
     padding: 0 2px 0 0;
   }
 }
