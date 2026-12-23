@@ -255,7 +255,7 @@
   "viewport.inspection.reasonOrdinarySolids": "검사 뷰는 대기 상태의 모델 뷰에서 일반 기본 솔리드에만 사용할 수 있습니다.",
   "viewport.cpu.displayModeFallback": "CPU 렌더러는 음영+모서리, 엑스레이, 와이어프레임 및 은선 모드를 지원하며, 매트캡·테크니컬 모드는 WebGPU가 필요합니다.",
   "viewport.cpu.webgpuOnlyBadge": "WebGPU 전용",
-  "viewport.gridSnap.on": "격자 {step} mm",
+  "viewport.gridSnap.on": "격자 {step}",
   "viewport.gridSnap.off": "격자 끔",
   "viewport.gridSnap.aria": "격자 스냅",
   "viewport.cpu.badge": "CPU",

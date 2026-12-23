@@ -117,7 +117,7 @@ import type { Direct3dPullOutHit, Direct3dPullOutSession } from '../app/useStudi
 import type { PinnedMeasureDimension } from '../app/pinnedMeasureDimensions';
 import { getSketchShapes } from '../sketch/sketch2dTransform';
 import { advanceSketchPointPress, edgeDragOutline, hitCircleHandle, hitRectangleCorner, hitRectangleEdge, outlineCornerPoint, pointDragOutline, type SketchPointPress } from './sketchPointDrag';
-import { defaultSlotRadius, isSketchDragDrawTool, shouldBeginSketchDragDraw, type SketchDragDrawState } from './sketchDragDraw';
+import { computeSlotRadiusFromPoint, defaultSlotRadius, isSketchDragDrawTool, resolveSlotPreviewRadius, shouldBeginSketchDragDraw, type SketchDragDrawState } from './sketchDragDraw';
 import { closedSplineOf, draggedSpline, sameSplineDef, splineDragStarted, splineHandleHit, type SplineHandleHit } from './splineHandles';
 import { arcExtensionPoint, uniqueArcTerminal } from '../sketch/arcExtension';
 import { enabledObjectSnaps, type ObjectSnapKinds } from '../sketch/objectSnapKinds';
@@ -408,13 +408,7 @@ const authoredSnapPoint = ([x, y]: [number, number]): [number, number] =>
   [Math.round(x * 1e4) / 1e4, Math.round(y * 1e4) / 1e4];
 
 function slotRadiusAt(a: readonly number[], b: readonly number[], point: readonly number[], snapped: boolean, step = 1): number {
-  const x = b[0] - a[0], y = b[1] - a[1];
-  const length = Math.hypot(x, y) || 1;
-  const offset = Math.abs((point[0] - a[0]) * y - (point[1] - a[1]) * x) / length;
-  if (snapped) return offset;
-  const halfStep = step > 0 ? Math.min(0.5, step * 0.5) : 0.001;
-  const minR = Math.max(0.01, halfStep);
-  return Math.max(minR, Math.round(Math.round(offset / halfStep) * halfStep * 10000) / 10000);
+  return computeSlotRadiusFromPoint(a, b, point, snapped, step);
 }
 
 export function useViewportPointerInput({ canvas, camera, propsRef, rendering, focus }: PointerInput) {
@@ -2632,7 +2626,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         }
         if (s?.kind === 'circle' && drafting.current && !hasActivePrecisionInput(precisionDraft.current)) emit({ ...s, r: circleRadiusAt(s.c, c, !!(at?.snap || at?.alignment), effectiveSnapStep(sk.plane)) }, false, 'circle-preview');
         if (s?.kind === 'slot' && drafting.current) {
-          if (slotStage.current === 1) emit({ ...s, b: c }, false, 'slot-preview');
+          if (slotStage.current === 1) emit({ ...s, b: c, r: resolveSlotPreviewRadius(s.a, c, s.r) }, false, 'slot-preview');
           else emit({ ...s, r: slotRadiusAt(s.a, s.b, c, !!(at?.snap || at?.alignment), effectiveSnapStep(sk.plane)) }, false, 'slot-preview');
         }
         if (s?.kind === 'polygon' && s.pending && p) {

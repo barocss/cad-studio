@@ -28,6 +28,7 @@ import type { DragTrimPreview } from './dragTrimStroke';
 import type { CircleChordDraft } from '../sketch/useCircleFromChord';
 import type { SketchAlignmentResult } from '../sketch/sketchAlignmentGuides';
 import { getSketchShapes } from '../sketch/sketch2dTransform';
+import { computeHvBadgeScreenPosition, resolveVerifiedHvBadgeKind } from '../sketch/hvBadgeGeometry';
 import { getSketchProjectedRefs, inspectActiveSketchProjections } from '../sketch/associativeProjection';
 import { AlignmentGuideMarks } from './AlignmentGuideMarks';
 import { CircleChordMarks } from './CircleChordMarks';
@@ -280,11 +281,19 @@ export function drawSketchOverlay({
     return label(x, centerY, text, key, true, shape);
   };
   // A closed outline shows its kept H/V edges; while drawing, the edges that are H/V as drawn.
+  // Verify actual segment geometry within angle tolerance so diagonal edges never get H/V badges,
+  // and offset the badge away from midpoint length labels (#684).
   const hv = isSettled(sk.shape) ? hvOf(sk.shape) : null, driving = isSettled(sk.shape) ? drivingKeys(sk.shape) : new Set<string>();
   const glyph = (a: [number, number], b: [number, number], key: string, edge?: number) => {
-    const kind = hv && edge !== undefined ? (hv.h.includes(edge) ? 'H' : hv.v.includes(edge) ? 'V' : null) : a[1] === b[1] ? 'H' : a[0] === b[0] ? 'V' : null; if (!kind) return;
-    const m = P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-    items.push(<g key={'g' + key}><rect x={m[0] - 8} y={m[1] - 26} width={16} height={15} rx={3} className="cons-chip" /><text x={m[0]} y={m[1] - 15} textAnchor="middle" className="cons-text">{kind}</text></g>);
+    const declared = hv && edge !== undefined ? (hv.h.includes(edge) ? 'H' : hv.v.includes(edge) ? 'V' : null) : null;
+    if (hv && edge !== undefined && !declared) return;
+    const kind = resolveVerifiedHvBadgeKind(a, b, declared);
+    if (!kind) return;
+    const p0 = P(a[0], a[1]);
+    const p1 = P(b[0], b[1]);
+    const [bx, by] = computeHvBadgeScreenPosition(p0, p1, kind);
+    labelCuller.reserve({ x: bx - 8, y: by - 8, width: 16, height: 15 });
+    items.push(<g key={'g' + key} data-sketch-hv-badge={kind.toLowerCase()}><rect x={bx - 8} y={by - 8} width={16} height={15} rx={3} className="cons-chip" /><text x={bx} y={by + 3} textAnchor="middle" className="cons-text">{kind}</text></g>);
   };
   const renderTextShape = (key: string, shapeText: Extract<SketchShape, { kind: 'text' }>, cls: string, activeBox: boolean) => {
     const out: ReactNode[] = [];

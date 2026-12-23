@@ -9,6 +9,7 @@ import {
   deleteSelectedShapes,
   getSketchShapes,
 } from '../sketch/sketch2dTransform';
+import { restoreNativeSlotShape } from '../sketch/restoreNativeSlots';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 
@@ -65,7 +66,8 @@ export function classifySketchLayerItems(shapes: readonly SketchShape[]): readon
     return counters[key];
   };
 
-  return shapes.map((shape, index): SketchLayerEntry => {
+  return shapes.map((rawShape, index): SketchLayerEntry => {
+    const shape = restoreNativeSlotShape(rawShape) ?? rawShape;
     const isConstruction = Boolean(shape.construction);
     const bounds = computeShapeBounds(shape);
 

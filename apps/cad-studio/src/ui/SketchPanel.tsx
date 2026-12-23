@@ -86,13 +86,19 @@ const SKETCH_CONSTRAINT_LABEL_KEYS: Readonly<Record<string, StudioMessageKey>> =
   Arc: 'sketch.constraints.arc',
 });
 
-const SKETCH_TOOL_LABEL_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
+export const SKETCH_TOOL_LABEL_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
   Select: 'sketch.tool.select',
   Rectangle: 'sketch.tool.rectangle',
   Circle: 'sketch.tool.circle',
   Arc: 'sketch.tool.arc',
   'Center arc': 'sketch.tool.carc',
+  'Centre arc': 'sketch.tool.carc',
+  Ellipse: 'ribbon.sketchToolLabel.ellipse',
   Slot: 'sketch.tool.slot',
+  Spline: 'ribbon.sketchToolLabel.spline',
+  Bézier: 'ribbon.sketchToolLabel.bezier',
+  'Equation curve': 'ribbon.sketchToolLabel.equationCurve',
+  Band: 'ribbon.sketchToolLabel.band',
   Polygon: 'sketch.tool.polygon',
   Line: 'sketch.tool.line',
   Text: 'sketch.tool.text',

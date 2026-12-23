@@ -28,6 +28,26 @@ type SketchEditOrigin = 'panel' | 'open-line-length' | 'open-arc-radius' | 'open
   | 'line-point' | 'chord-circle' | 'ellipse-finish' | 'centre-arc-finish' | 'text-anchor' | 'placement-cancel'
   | `${'rectangle' | 'circle' | 'slot' | 'arc'}-${'start' | 'preview' | 'finish'}`;
 
+/**
+ * Finalizes the restored sketch after an interactive Undo/Redo replay.
+ * When Undo removes the last shape (e.g. deleting a freshly created Ellipse) leaving an empty sketch,
+ * resets stale shape-creation tool state (`ellipse`) back to `'select'` so the Sketch Inspector title
+ * never stays stuck on `Sketch · Ellipse` (#632).
+ */
+export function finalizeSketchReplayState(
+  previous: SketchState,
+  restored: SketchState,
+  forward: boolean,
+): SketchState {
+  if (forward) return restored;
+  const hadShape = Boolean(previous.shape) || (previous.done?.length ?? 0) > 0;
+  const nowEmpty = !restored.shape && (restored.done?.length ?? 0) === 0;
+  if (hadShape && nowEmpty && restored.tool === 'ellipse') {
+    return { ...restored, tool: 'select', picked: [], editDim: null };
+  }
+  return restored;
+}
+
 function syncActiveDraftOffsets(
   draft: SketchState,
   nextShape: SketchShape | null,
@@ -277,7 +297,7 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
       const before = shapePlacement.current.before;
       shapePlacement.current = null;
       beforeReplay();
-      const restored = restoreDraftHistory(draft, before);
+      const restored = finalizeSketchReplayState(draft, restoreDraftHistory(draft, before), false);
       if (restored.plane !== draft.plane) frameRestoredPlane(restored.plane);
       liveShape.current = restored.shape;
       setSketchError(null);
@@ -289,7 +309,7 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
     const current = draftHistoryState(doc, draft, pending ? pending.shape : liveShape.current);
     const step = forward ? sketchHistory.redo(current) : sketchHistory.undo(current);
     if (!step) return;
-    const next = restoreDraftHistory(draft, step);
+    const next = finalizeSketchReplayState(draft, restoreDraftHistory(draft, step), forward);
     if (next.plane !== draft.plane) frameRestoredPlane(next.plane);
     liveShape.current = next.shape;
     setSketchError(null);

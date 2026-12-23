@@ -28,8 +28,8 @@ export interface BodyBrowserRowsProps {
   changes: { commit(next: StudioDoc): boolean; commitVisibility(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; setDirectSel: Dispatch<SetStateAction<string[]>>; setInstanceSel: Dispatch<SetStateAction<string[]>>;
     clearEditNode?(): void;
     editFeature(index: number, body: number, event: MouseEvent<HTMLButtonElement>): void;
-    openBodyMenu?(event: MouseEvent<HTMLButtonElement>, bodyIndices: readonly number[], title: string): void;
-    openStepMenu?(event: MouseEvent<HTMLButtonElement>, nodeIndex: number): void;
+    openBodyMenu?(event: MouseEvent<HTMLElement>, bodyIndices: readonly number[], title: string): void;
+    openStepMenu?(event: MouseEvent<HTMLElement>, nodeIndex: number): void;
     toggleSuppress?(nodeIndex: number): void;
     deleteSelection?(): void;
     deleteBody?(bodyIndex: number): void;
@@ -211,7 +211,17 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
         : withBodyLocked(doc, b, nextLocked);
       commit(nextDoc);
     };
-    return <div className={'ol-row' + (sel ? ' sel' : '') + (hasHighlightedStep ? ' has-param-reader' : '') + (look.hidden ? ' hidden-obj' : '') + (look.ghost ? ' ghost-obj' : '') + (locked ? ' locked-obj' : '')} data-body-locked={locked ? 'true' : undefined} data-body-selected={sel ? 'true' : undefined} onClick={e => { if (!(e.target as HTMLElement).closest('button, input, a')) pick(e); }} onMouseEnter={() => setRowHover(i)} onMouseLeave={() => setRowHover(h => h === i ? null : h)}>
+    const handleBodyContextMenu = openBodyMenu ? (e: MouseEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setDirectSel([]);
+      setInstanceSel([]);
+      const targetBodies = resolveTreeBodyContextSelection(selectedBodies(selection), i);
+      setSelection({ faces: [], edges: [], bodies: [...targetBodies] });
+      const menuTitle = targetBodies.length > 1 ? t('tree.bodiesMenuTitle', { count: targetBodies.length }) : name.toUpperCase();
+      openBodyMenu(e, targetBodies, menuTitle);
+    } : undefined;
+    return <div className={'ol-row' + (sel ? ' sel' : '') + (hasHighlightedStep ? ' has-param-reader' : '') + (look.hidden ? ' hidden-obj' : '') + (look.ghost ? ' ghost-obj' : '') + (locked ? ' locked-obj' : '')} data-body-locked={locked ? 'true' : undefined} data-body-selected={sel ? 'true' : undefined} onClick={e => { if (!(e.target as HTMLElement).closest('button, input, a')) pick(e); }} onContextMenu={handleBodyContextMenu} onMouseEnter={() => setRowHover(i)} onMouseLeave={() => setRowHover(h => h === i ? null : h)}>
       <button className="ol-caret" aria-label={open ? 'Hide its features' : 'Show its features'} disabled={steps.length < 2} onClick={() => setOpen(b.key, !open)}><Icon name={open ? 'expand_more' : 'chevron_right'} small /></button>
       <button className="ol-eye ol-eye-vis" aria-label={look.hidden ? 'Show body' : 'Hide body'} data-tip={look.hidden ? t('tree.show') : t('tree.hide')}
         onClick={toggleVisibility}><Icon name={look.hidden ? 'visibility_off' : 'visibility'} small /></button>
@@ -232,16 +242,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
         ? <input className="ol-name-edit" autoFocus defaultValue={name} aria-label="Body name"
           onKeyDown={e => { if (e.key === 'Enter') { commit(withLook(doc, b, { name: e.currentTarget.value.trim() })); setRenaming(null); } else if (e.key === 'Escape') setRenaming(null); e.stopPropagation(); }}
           onBlur={e => { if (e.currentTarget.value.trim() !== name) commit(withLook(doc, b, { name: e.currentTarget.value.trim() })); setRenaming(null); }} />
-        : <button data-browser-body-key={b.key} ref={row => registerBodyRow?.(b.key, row)} className={'ol' + (sel ? ' sel' : '')} onClick={pick} onDoubleClick={() => setRenaming(b.key)} onContextMenu={openBodyMenu ? e => {
-            e.preventDefault();
-            e.stopPropagation();
-            setDirectSel([]);
-            setInstanceSel([]);
-            const targetBodies = resolveTreeBodyContextSelection(selectedBodies(selection), i);
-            setSelection({ faces: [], edges: [], bodies: [...targetBodies] });
-            const menuTitle = targetBodies.length > 1 ? t('tree.bodiesMenuTitle', { count: targetBodies.length }) : name.toUpperCase();
-            openBodyMenu(e, targetBodies, menuTitle);
-          } : undefined} title={t('tree.bodyRowTip', { label: fullLabel, locked: locked ? t('tree.bodyRowLocked') : '' })}>
+        : <button data-browser-body-key={b.key} ref={row => registerBodyRow?.(b.key, row)} className={'ol' + (sel ? ' sel' : '')} onClick={pick} onDoubleClick={() => setRenaming(b.key)} onContextMenu={handleBodyContextMenu} title={t('tree.bodyRowTip', { label: fullLabel, locked: locked ? t('tree.bodyRowLocked') : '' })}>
           <Icon name="cad-body-cube" small className="ol-body-cube" />{renderPreservedBodyLabel(displayName, last, showLast)}</button>}
       {opacityPct !== null && <span className="ol-opacity" title={t('tree.bodyOpacity')}>{opacityPct}%</span>}
       {meshBadges(i, b, steps)}
@@ -281,18 +282,19 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
     );
     const isSuppressed = Boolean(stepNode?.suppressed);
     const isStepSelected = isBodyStepRowSelected(editNode, k, i, selection.bodies);
-    return <div className={'ol-row ol-step-row' + (isStepSelected ? ' sel' : '') + (isSuppressed ? ' hidden-obj' : '')}>
+    const handleStepContextMenu = openStepMenu ? (event: MouseEvent<HTMLElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openStepMenu(event, k);
+    } : undefined;
+    return <div className={'ol-row ol-step-row' + (isStepSelected ? ' sel' : '') + (isSuppressed ? ' hidden-obj' : '')} onContextMenu={handleStepContextMenu}>
       <button
         data-node-index={k}
         data-param-reader={isReader ? 'true' : undefined}
         className={'ol ol-step' + (isStepSelected ? ' sel' : '') + (isReader ? ' param-reader-highlight' : '')}
         onPointerDown={rememberFocus}
         onClick={event => { event.stopPropagation(); editFeature(k, i, event); }}
-        onContextMenu={openStepMenu ? event => {
-          event.preventDefault();
-          event.stopPropagation();
-          openStepMenu(event, k);
-        } : undefined}
+        onContextMenu={handleStepContextMenu}
         title={stepLabel}
       >
         <span className={'tree-status-dot ' + (isSuppressed ? 'tree-status-warning' : 'tree-status-ok')} data-tree-status={isSuppressed ? 'warning' : 'ok'} aria-hidden="true" /><Icon name={iconFor(stepNode)} small />{renderPreservedStepLabel(stepLabel)}{isSuppressed && <span className="tree-status-pill tree-status-warning">{t('tree.status.warning')}</span>}
