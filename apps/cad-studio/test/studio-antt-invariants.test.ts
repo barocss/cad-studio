@@ -94,6 +94,15 @@ import {
   classifyMetricRangeStatus,
   evaluatePlaybackMetrics,
 } from '../src/viewport/playbackMetricOverlay';
+import {
+  addTrackKeyframe,
+  clampExplodeFactor,
+  clampTimelineTime,
+  createDefaultAssemblyTimeline,
+  deserializeAssemblyTimeline,
+  sampleAssemblyTimelineAt,
+  serializeAssemblyTimeline,
+} from '../src/viewport/assemblyTimelineController';
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -1324,4 +1333,64 @@ test('AnTT Invariant 9F: CAM playback telemetry time conservation, rapid zero lo
   assert.equal(evaluateCamLoadStatus('cut', 8.1, 7.5, 0.01, 0.03).warning, true);
   assert.equal(evaluateCamLoadStatus('plunge', 1.0, 7.5, 0.05, 0.03).warning, true);
   assert.equal(evaluateCamLoadStatus('cut', 2.0, 7.5, 0.01, 0.03).warning, false);
+});
+
+// ============================================================================
+// Invariant 9G: Assembly Animation Timeline Clamping & Persistence
+// (`StudioPlaybackTimeScale.antt`, #1080)
+// Mirrors:
+//   timeline_scrub_clamped_bounds, timeline_roundtrip_preserves_tracks,
+//   timeline_explode_unit_bounds
+// ============================================================================
+
+test('AnTT Invariant 9G: assembly timeline scrub clamping, roundtrip persistence, and explode unit bounds', () => {
+  const rng = mulberry32(0x1080);
+
+  // 1. timeline_scrub_clamped_bounds: scrubbing t always clamps into [0, duration]
+  for (let i = 0; i < 64; i++) {
+    const duration = 0.5 + rng() * 20;
+    const rawTime = (rng() - 0.3) * 40;
+    const clamped = clampTimelineTime(rawTime, duration);
+    assert.ok(clamped >= 0 && clamped <= duration + 1e-4, `clamped ${clamped} out of [0, ${duration}]`);
+  }
+  assert.equal(clampTimelineTime(Number.NaN, 5), 0);
+  assert.equal(clampTimelineTime(Number.POSITIVE_INFINITY, 5), 0);
+  assert.equal(clampTimelineTime(-3, 5), 0);
+  assert.equal(clampTimelineTime(12, 5), 5);
+
+  // 2. timeline_explode_unit_bounds: explode factor always stays within [0, 1]
+  for (let i = 0; i < 64; i++) {
+    const rawExplode = (rng() - 0.5) * 4;
+    const clamped = clampExplodeFactor(rawExplode);
+    assert.ok(clamped >= 0 && clamped <= 1, `explode ${clamped} out of [0, 1]`);
+  }
+  assert.equal(clampExplodeFactor(Number.NaN), 0);
+  assert.equal(clampExplodeFactor(-0.5), 0);
+  assert.equal(clampExplodeFactor(2.5), 1);
+
+  // 3. timeline_roundtrip_preserves_tracks: serialize -> deserialize preserves track & keyframe counts
+  let timeline = createDefaultAssemblyTimeline(8, 30, 'antt-9g');
+  timeline = addTrackKeyframe(timeline, 'explode', 0, -0.4, 'linear');
+  timeline = addTrackKeyframe(timeline, 'explode', 8, 1.8, 'ease-in-out');
+  timeline = addTrackKeyframe(timeline, 'camera', 0, 0, 'linear');
+  timeline = addTrackKeyframe(timeline, 'camera', 4, 90, 'ease-out');
+  timeline = addTrackKeyframe(timeline, 'mate', 0, 0, 'linear', 'hinge-1');
+  timeline = addTrackKeyframe(timeline, 'mate', 8, 120, 'ease-in', 'hinge-1');
+  timeline = addTrackKeyframe(timeline, 'section', 0, -10, 'linear');
+  timeline = addTrackKeyframe(timeline, 'section', 8, 25, 'linear');
+
+  const serialized = serializeAssemblyTimeline(timeline);
+  const restored = deserializeAssemblyTimeline(JSON.parse(JSON.stringify(serialized)));
+  assert.equal(restored.tracks.length, timeline.tracks.length);
+  const origKfCount = timeline.tracks.reduce((acc, tr) => acc + tr.keyframes.length, 0);
+  const restoredKfCount = restored.tracks.reduce((acc, tr) => acc + tr.keyframes.length, 0);
+  assert.equal(restoredKfCount, origKfCount);
+
+  // Sampled explode factor remains clamped in [0, 1] and scrubbed time stays in [0, duration]
+  const sNeg = sampleAssemblyTimelineAt(restored, -2);
+  const sOver = sampleAssemblyTimelineAt(restored, 99);
+  assert.equal(sNeg.timeS, 0);
+  assert.equal(sOver.timeS, restored.durationS);
+  assert.ok(sNeg.explodeFactor >= 0 && sNeg.explodeFactor <= 1);
+  assert.ok(sOver.explodeFactor >= 0 && sOver.explodeFactor <= 1);
 });
