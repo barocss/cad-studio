@@ -1,4 +1,5 @@
 import { avoidHoleTangentWallOnDrag, avoidPlanarCutCylinderTangencyOnDrag } from './holeDragTangentGuard';
+import { resolveDraftMaxSafeDeg, resolveExtrudeMaxSafeDraftDeg, resolveProactiveFieldMax } from '../app/gizmoSafeLimits';
 import { resolveCurvePatternGuideSpec } from './curvePatternGuide';
 import { ownedHistoryFilletHandle, historyFilletCanPatch, type HistoryFilletReceipt } from '../state/historyFilletRadiusReceipt';
 import { commandFieldLabel } from '../app/commandFieldLabel';
@@ -1093,6 +1094,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   const extrudeDraftGizmo: TransformGizmo | null = active?.cmd.id === 'extrude' && !active.placing && !sketch ? (() => {
     const spec = resolveExtrudeDraftGizmoSpec(primaryCmdHandle, active.values);
     if (!spec) return null;
+    const safeMax = Math.min(spec.max, resolveExtrudeMaxSafeDraftDeg(active) ?? spec.max);
     const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
     return {
       origin: spec.origin,
@@ -1105,7 +1107,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         snapDeg: 1,
         valueDeg: spec.value,
         radiusScale: 0.56,
-        rangeDeg: [spec.min, spec.max],
+        rangeDeg: [spec.min, safeMax],
         style: 'draft-knob',
       }],
       cancelOnEscape: true,
@@ -1117,7 +1119,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       onTurnRing: (_ringIndex, degrees, done) => {
         const from = begin();
         const startDraft = Number.isFinite(Number(from.draft)) ? Number(from.draft) : spec.value;
-        const nextDraft = clampGizmoAngle(startDraft + degrees, spec.min, spec.max, 1);
+        const nextDraft = clampGizmoAngle(startDraft + degrees, spec.min, safeMax, 1);
         setActive(a => {
           if (!a) return a;
           if (Number(a.values.draft) === nextDraft) return a;
@@ -1167,6 +1169,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   const draftTiltGizmo: TransformGizmo | null = active?.cmd.id === 'draft' && !active.placing && !sketch ? (() => {
     const spec = resolveDraftTiltGizmoSpec(primaryCmdHandle, active.values);
     if (!spec) return null;
+    const safeMax = Math.min(spec.max, resolveDraftMaxSafeDeg(active, bodies) ?? spec.max);
     const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
     return {
       origin: spec.origin,
@@ -1178,7 +1181,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         color: '#f59e0b',
         snapDeg: 1,
         valueDeg: spec.value,
-        rangeDeg: [spec.min, spec.max],
+        rangeDeg: [spec.min, safeMax],
       }],
       cancelOnEscape: true,
       onCancel: () => {
@@ -1189,7 +1192,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       onTurnRing: (_ringIndex, degrees, done) => {
         const from = begin();
         const startDeg = Number.isFinite(Number(from.deg)) ? Number(from.deg) : spec.value;
-        let nextDeg = clampGizmoAngle(startDeg + degrees, spec.min, spec.max, 1);
+        let nextDeg = clampGizmoAngle(startDeg + degrees, spec.min, safeMax, 1);
         if (nextDeg === 0) nextDeg = degrees >= 0 ? 1 : -1;
         setActive(a => {
           if (!a) return a;
@@ -1428,7 +1431,9 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       && (!handleValues.direction || handleValues.direction === 'one-side')
       && handleValues.op !== 'cut';
     const effectiveMin = allowNegativeExtrudeH ? Math.min(h.min ?? -10000, -10000) : (h.min ?? -Infinity);
-    const snap = (start: number, mm: number) => snapHandleValue(start, mm, step, h.scale ?? 1, effectiveMin, h.max ?? Infinity);
+    const proactiveMax = active ? resolveProactiveFieldMax(active, h.key, bodies) : null;
+    const effectiveMax = proactiveMax !== null ? Math.min(h.max ?? Infinity, proactiveMax) : (h.max ?? Infinity);
+    const snap = (start: number, mm: number) => snapHandleValue(start, mm, step, h.scale ?? 1, effectiveMin, effectiveMax);
     const pair = h.pair, rawValue2 = pair ? handleValues[pair.key] : undefined;
     if (pair && isHandleValueSuppressed(rawValue2, Boolean(active?.exprDrafts?.[pair.key]))) return EMPTY_HANDLES;
     const value2 = pair ? Number(rawValue2) : NaN;

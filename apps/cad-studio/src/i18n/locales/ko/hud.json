@@ -409,5 +409,7 @@
   "hud.field.factor": "배율",
   "hud.field.countersinkAngle": "카운터싱크 각도",
   "hud.choice.anyDirection": "임의 방향",
-  "hud.step.rotationAxis": "회전축"
+  "hud.step.rotationAxis": "회전축",
+  "hud.extrude.maxDraftHint": "현재 높이에서 가능한 최대 기울기는 {max}°입니다.",
+  "hud.extrude.applyMaxDraft": "최대값 적용 ({max}°)"
 }

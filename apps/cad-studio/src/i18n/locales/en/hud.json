@@ -409,5 +409,7 @@
   "hud.field.factor": "Factor",
   "hud.field.countersinkAngle": "Countersink angle",
   "hud.choice.anyDirection": "Any direction",
-  "hud.step.rotationAxis": "Rotation axis"
+  "hud.step.rotationAxis": "Rotation axis",
+  "hud.extrude.maxDraftHint": "Maximum safe inward draft for this height is {max}°.",
+  "hud.extrude.applyMaxDraft": "Apply {max}°"
 }

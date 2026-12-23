@@ -12,6 +12,7 @@ import { formatHudNumberValue } from './hudNumberFormat';
 import type { FilletEndpoints } from '../app/filletEndpoints';
 import { FilletEndpointNotice } from './FilletEndpointNotice';
 import { extrudeDraftFeedback } from '../app/extrudeDraftFailure';
+import { resolveProactiveFieldMax } from '../app/gizmoSafeLimits';
 import { draftDependentHoleFeedback } from '../app/draftDependentHoleFeedback';
 import { hasInlineFilletRadiusError } from '../app/filletRadiusNotice';
 import { diagnoseFilletBottleneck, shouldDiagnoseFilletBottleneck } from '../app/filletTangentAndBottleneck';
@@ -385,6 +386,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     const range = showCountRange ? `Whole number from ${field.min} to ${field.max}` : invalidNumber && numberRule ? featureNumberRange(numberRule) : null;
     const rangeId = range ? `hud-number-range-${field.key}` : undefined;
     const collapseError = field.key === 'd' ? collapseFeedback : field.key === 'neutral' ? neutralFeedback : field.key === 'draft' ? extrudeFeedback : undefined;
+    const proactiveMax = resolveProactiveFieldMax(active, field.key, active.ctx.bodies);
     const collapseId = field.key === 'neutral' ? 'hud-draft-neutral' : 'hud-offset-collapse';
     const interiorProblem = interiorProblems[field.key as FilletInteriorKey];
     const interiorId = `hud-fillet-interior-${field.key}`;
@@ -708,10 +710,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           : numberRule === 'nonzero'
             ? -Infinity
             : Number(domainFieldMeta.minOverride ?? bounds.min ?? field.min ?? -Infinity);
-      const resolvedMaxB =
+      const baseMaxB =
         numberRule === 'open-unit'
           ? 0.95
           : Number(domainFieldMeta.maxOverride ?? bounds.max ?? field.max ?? Infinity);
+      const resolvedMaxB = proactiveMax !== null ? Math.min(baseMaxB, proactiveMax) : baseMaxB;
       const applySteppedDelta = (dir: 1 | -1, shiftKey = false) => {
         const cur = Number(value);
         if (!Number.isFinite(cur)) return;
@@ -883,7 +886,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         let sliderRow: ReactNode = null;
         if (showQuickSlider) {
           const curNum = Number(value);
-          const rawMax = domainFieldMeta.maxOverride ?? bounds.max ?? field.max;
+          const rawMax = proactiveMax !== null
+            ? Math.min(Number(domainFieldMeta.maxOverride ?? bounds.max ?? field.max ?? Infinity), proactiveMax)
+            : (domainFieldMeta.maxOverride ?? bounds.max ?? field.max);
           const sMax = Number.isFinite(rawMax) && Number(rawMax) <= 360
             ? Number(rawMax)
             : field.kind === 'deg'
@@ -954,7 +959,29 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {!exprError && exprHint && <span className="muted small col-span-2" id={exprHintId}>{exprHint}</span>}
       {interiorProblem && <span className="hud-error col-span-2" id={interiorId} role="status">{interiorProblem}</span>}
       {shapeError && <span className="col-span-2"><FeatureFailureNotice error={shapeError} id={shapeErrorId} /></span>}
-      {collapseError && <span className="col-span-2"><FeatureFailureNotice error={collapseError} id={collapseId} /></span>}
+      {collapseError && (
+        active.cmd.id === 'extrude' && field.key === 'draft' && proactiveMax !== null ? (
+          <span className="col-span-2">
+            <InspectorCallout tone="warning" data-hud-extrude-max-draft="true">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[12px]">{t('hud.extrude.maxDraftHint', { max: String(proactiveMax) })}</span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  className="h-6 px-2 text-[11px]"
+                  data-hud-apply-max-draft="true"
+                  onClick={() => onChange('draft', proactiveMax, active)}
+                >
+                  {t('hud.extrude.applyMaxDraft', { max: String(proactiveMax) })}
+                </Button>
+              </div>
+            </InspectorCallout>
+          </span>
+        ) : (
+          <span className="col-span-2"><FeatureFailureNotice error={collapseError} id={collapseId} /></span>
+        )
+      )}
       {guideError && <span className="hud-error col-span-2" id={guideErrorId} role="status">{guideError}</span>}
       {suggestion && <span className="muted small col-span-2" id={suggestionId}>{t('hud.suggestedPrefix', { text: suggestion })}</span>}
     </label>;
@@ -1205,7 +1232,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       ) : (
         preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) ? (
           <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onApplyOverflowRepair={onApplyOverflowRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />
-        ) : applyShownBlocked && !clampedPreview && !domainGuards.domainErrorSummary && !(preview === 'busy' && !pickingRevolveAxis && !replacingAxis && !pickingMirrorPlane && !zeroNeutral && !hasVisibleExprError && !hasExprDraft) ? (
+        ) : applyShownBlocked && !extrudeFeedback && !clampedPreview && !domainGuards.domainErrorSummary && !(preview === 'busy' && !pickingRevolveAxis && !replacingAxis && !pickingMirrorPlane && !zeroNeutral && !hasVisibleExprError && !hasExprDraft) ? (
           <InspectorCallout
             tone={preview === 'error' ? 'warning' : 'info'}
             data-hud-apply-blocked-reason={
