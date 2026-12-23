@@ -257,5 +257,21 @@
   "noteBaseline.changed": "Record intact; pinned part inputs or interfaces changed. Explicit review is needed.",
   "noteBaseline.unverified": "Record cannot be verified; do not treat it as current.",
   "noteBaseline.scopeSummary": "Verification scope",
-  "noteBaseline.scopeDisclaimer": "Saved approval records: pinned part inputs and interfaces only, not manufacturing approval or verification of cited analyses. Digest consistency is not signer authentication. Editing notes does not rewrite these records."
+  "noteBaseline.scopeDisclaimer": "Saved approval records: pinned part inputs and interfaces only, not manufacturing approval or verification of cited analyses. Digest consistency is not signer authentication. Editing notes does not rewrite these records.",
+  "cam.telemetry.title": "Cutting Telemetry",
+  "cam.telemetry.kind.rapid": "Rapid",
+  "cam.telemetry.kind.plunge": "Plunge",
+  "cam.telemetry.kind.cut": "Cut",
+  "cam.telemetry.overloadBadge": "Limit Warning",
+  "cam.telemetry.elapsed": "Elapsed",
+  "cam.telemetry.remaining": "Remaining",
+  "cam.telemetry.total": "Est. Total",
+  "cam.telemetry.force": "Cutting Force",
+  "cam.telemetry.power": "Power",
+  "cam.telemetry.deflection": "Deflection",
+  "cam.telemetry.feed": "Feed",
+  "cam.telemetry.spindle": "Spindle",
+  "cam.telemetry.warnPower": "Spindle power {actual} kW exceeds {limit} kW limit",
+  "cam.telemetry.warnDeflection": "Tool deflection {actual} mm exceeds {limit} mm limit",
+  "cam.telemetry.basisPrefix": "Basis: {summary}"
 }

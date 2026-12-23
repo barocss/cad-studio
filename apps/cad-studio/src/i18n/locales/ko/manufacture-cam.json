@@ -257,5 +257,21 @@
   "noteBaseline.changed": "기록 무결성 정상; 고정된 파트 입력 또는 인터페이스가 변경되었습니다. 명시적 검토가 필요합니다.",
   "noteBaseline.unverified": "기록을 검증할 수 없습니다; 최신 상태로 취급하지 마세요.",
   "noteBaseline.scopeSummary": "검증 범위",
-  "noteBaseline.scopeDisclaimer": "저장된 승인 기록은 고정된 파트 입력과 인터페이스만 대상이며, 제조 승인이나 인용된 해석의 검증을 의미하지 않습니다. 다이제스트 일치는 서명자 인증이 아닙니다. 노트를 편집해도 이 기록은 덮어쓰지 않습니다."
+  "noteBaseline.scopeDisclaimer": "저장된 승인 기록은 고정된 파트 입력과 인터페이스만 대상이며, 제조 승인이나 인용된 해석의 검증을 의미하지 않습니다. 다이제스트 일치는 서명자 인증이 아닙니다. 노트를 편집해도 이 기록은 덮어쓰지 않습니다.",
+  "cam.telemetry.title": "절삭 텔레메트리",
+  "cam.telemetry.kind.rapid": "급이송",
+  "cam.telemetry.kind.plunge": "플런지",
+  "cam.telemetry.kind.cut": "절삭",
+  "cam.telemetry.overloadBadge": "한계 경고",
+  "cam.telemetry.elapsed": "경과 시간",
+  "cam.telemetry.remaining": "남은 시간",
+  "cam.telemetry.total": "예상 총 시간",
+  "cam.telemetry.force": "절삭력",
+  "cam.telemetry.power": "소요 동력",
+  "cam.telemetry.deflection": "공구 처짐",
+  "cam.telemetry.feed": "이송 속도",
+  "cam.telemetry.spindle": "주축 회전",
+  "cam.telemetry.warnPower": "주축 동력 {actual} kW가 한계 {limit} kW를 초과했습니다",
+  "cam.telemetry.warnDeflection": "공구 처짐 {actual} mm가 한계 {limit} mm를 초과했습니다",
+  "cam.telemetry.basisPrefix": "기준: {summary}"
 }
