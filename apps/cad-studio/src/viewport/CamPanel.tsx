@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ToolShape } from '@barocss/cad-model/mfg';
 import type { StockRow } from '@barocss/cad-model/doc';
 import {
@@ -9,6 +9,11 @@ import {
   tickCamPlayback,
   type CamPlaybackSpeed,
 } from '../cam/camPlayback';
+import {
+  buildCamTelemetryScheduleFromPackage,
+  evaluateCamTelemetryAtProgress,
+} from '../cam/camPlaybackTelemetry';
+import { CamPlaybackTelemetryBar } from './CamPlaybackTelemetryBar';
 import type { CamOptions } from './camDisplay';
 import { camOmissionsOf, camStatusOmissionSuffix, formatCamRefusal } from './camOmissions';
 import type { CamState } from './camPreview';
@@ -158,6 +163,16 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
     ? { ...pkg, setups: [activeSetup] }
     : pkg;
   const readout = computeCamPlaybackReadout(pkgForReadout, d, d ? undefined : options.progress);
+  const telemetrySchedule = useMemo(
+    () => buildCamTelemetryScheduleFromPackage(pkg, activeSetup, tool?.diameter ? { toolDiameterMM: tool.diameter } : undefined),
+    [pkg, activeSetup, tool?.diameter],
+  );
+  const telemetryProgress01 = count > 0
+    ? Math.max(0, Math.min(1, (d ? d.progress : options.progress) / count))
+    : 0;
+  const telemetry = telemetrySchedule
+    ? evaluateCamTelemetryAtProgress(telemetrySchedule, telemetryProgress01)
+    : null;
   const hCode = readout ? formatCamCode('H', readout.machine.lengthOffsetNumber) : null;
   const dCode = readout ? formatCamCode('D', readout.machine.diameterOffsetNumber) : null;
   const offsetLabel = hCode && dCode ? `${hCode} / ${dCode}` : (hCode ?? dCode);
@@ -341,6 +356,7 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
           </div>
         </div>
       )}
+      {telemetry && <CamPlaybackTelemetryBar telemetry={telemetry} />}
       {readout && (
         <div
           className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2 text-[11px]"

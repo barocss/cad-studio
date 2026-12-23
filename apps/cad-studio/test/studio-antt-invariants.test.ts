@@ -23,6 +23,12 @@ import { MeshSender } from '@barocss/cad-model/engine/meshWire';
 import { xyPlane, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { EngineClient } from '../src/engine/client';
 import {
+  buildCamPlaybackTelemetrySchedule,
+  computeCamRemainingTime,
+  evaluateCamLoadStatus,
+  evaluateCamTelemetryAtProgress,
+} from '../src/cam/camPlaybackTelemetry';
+import {
   createDraftHistory,
   draftHistoryState,
   restoreDraftHistory,
@@ -1256,4 +1262,66 @@ test('AnTT Invariant 9E: playback metric range classification matches AnTT theor
     );
     assert.equal(aboveEval?.status, 'warning');
   }
+});
+
+// ============================================================================
+// Invariant 9F: CAM Playback Telemetry (`StudioPlaybackTimeScale.antt`, #1073)
+// Mirrors:
+//   cam_time_conservation, cam_rapid_zero_load, cam_overload_triggers_warning
+// ============================================================================
+
+test('AnTT Invariant 9F: CAM playback telemetry time conservation, rapid zero load, and overload warning', () => {
+  // 1. cam_time_conservation: elapsed + remaining === total for 0 <= elapsed <= total
+  const totals = [0, 12.5, 60, 184.75];
+  for (const total of totals) {
+    for (const frac of [0, 0.1, 0.25, 0.5, 0.75, 1]) {
+      const elapsed = total * frac;
+      const remaining = computeCamRemainingTime(total, elapsed);
+      assert.ok(Math.abs(elapsed + remaining - total) < 1e-12);
+    }
+  }
+
+  // 2. cam_rapid_zero_load & cam_overload_triggers_warning on a realistic schedule
+  const schedule = buildCamPlaybackTelemetrySchedule(
+    [
+      { kind: 'rapid', a: [0, 0, 25], b: [50, 0, 25] },
+      { kind: 'plunge', a: [50, 0, 25], b: [50, 0, 15], axialDepthMM: 12, feedRate: 3000 },
+      { kind: 'feed', a: [50, 0, 15], b: [150, 0, 15], axialDepthMM: 10, radialEngagementMM: 6, feedRate: 6000 },
+    ],
+    {
+      material: 'steel-1045',
+      toolDiameterMM: 6,
+      toolOverhangMM: 45,
+      maxPowerKw: 1.5,
+      maxDeflectionMm: 0.02,
+    },
+  );
+
+  // Rapid move (progress in [0, 1/3)) -> strictly zero load and no warning
+  const rapidSample = evaluateCamTelemetryAtProgress(schedule, 0.15);
+  assert.equal(rapidSample.currentMoveKind, 'rapid');
+  assert.equal(rapidSample.cuttingForceN, 0);
+  assert.equal(rapidSample.cuttingPowerKw, 0);
+  assert.equal(rapidSample.toolDeflectionMm, 0);
+  assert.equal(rapidSample.powerWarning, false);
+  assert.equal(rapidSample.deflectionWarning, false);
+  assert.equal(rapidSample.warning, false);
+  assert.ok(Math.abs(rapidSample.elapsedTimeS + rapidSample.remainingTimeS - schedule.totalEstimatedTimeS) < 1e-12);
+
+  // Heavy cut move (progress in [2/3, 1]) -> overload triggers warning
+  const heavySample = evaluateCamTelemetryAtProgress(schedule, 0.85);
+  assert.equal(heavySample.currentMoveKind, 'cut');
+  assert.equal(heavySample.warning, true);
+  assert.equal(heavySample.powerWarning || heavySample.deflectionWarning, true);
+  assert.ok(Math.abs(heavySample.elapsedTimeS + heavySample.remainingTimeS - schedule.totalEstimatedTimeS) < 1e-12);
+
+  // Direct evaluateCamLoadStatus parity for rapid / power overload / deflection overload
+  assert.deepEqual(evaluateCamLoadStatus('rapid', 99, 1, 99, 0.01), {
+    powerWarning: false,
+    deflectionWarning: false,
+    warning: false,
+  });
+  assert.equal(evaluateCamLoadStatus('cut', 8.1, 7.5, 0.01, 0.03).warning, true);
+  assert.equal(evaluateCamLoadStatus('plunge', 1.0, 7.5, 0.05, 0.03).warning, true);
+  assert.equal(evaluateCamLoadStatus('cut', 2.0, 7.5, 0.01, 0.03).warning, false);
 });

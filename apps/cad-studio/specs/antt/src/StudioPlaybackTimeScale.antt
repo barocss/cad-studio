@@ -141,3 +141,89 @@ pub metric_above_max_is_warning :
     metric_range_status v lo hi ≡ 1
 unfolding metric_range_status
 metric_above_max_is_warning v lo hi hgt = omega
+
+-- ============================================================================
+-- 9F. CAM Playback Telemetry Invariants (#1073)
+--   - `cam_time_conservation`: `elapsed + remaining = total` for `elapsed ≤ total`
+--   - `cam_rapid_zero_load`: rapid moves have zero force, zero power, zero deflection, and no warning
+--   - `cam_overload_triggers_warning`: exceeding `maxPower` or `maxDeflection` sets `warning = true`
+-- ============================================================================
+
+pub cam_remaining_time : ℕ → ℕ → ℕ
+cam_remaining_time total elapsed = total - elapsed
+
+pub cam_time_conservation :
+    (elapsed total : ℕ) → elapsed ≤ total →
+    elapsed + cam_remaining_time total elapsed ≡ total
+unfolding cam_remaining_time
+cam_time_conservation elapsed total hle = omega
+
+pub data CamMoveKind : Type 0 where
+  Rapid Plunge Cut : CamMoveKind
+
+pub data CamCuttingKind : Type 0 where
+  CutPlunge CutFeed : CamCuttingKind
+
+pub cutting_to_move_kind : CamCuttingKind → CamMoveKind
+cutting_to_move_kind CamCuttingKind.CutPlunge = CamMoveKind.Plunge
+cutting_to_move_kind CamCuttingKind.CutFeed   = CamMoveKind.Cut
+
+pub data CamOverloadEvidence (power maxPower defl maxDefl : ℕ) : Type 0 where
+  PowerExceeded      : maxPower + 1 ≤ power → CamOverloadEvidence power maxPower defl maxDefl
+  DeflectionExceeded : maxDefl + 1 ≤ defl → CamOverloadEvidence power maxPower defl maxDefl
+
+abbrev pub cam_overload_bit : ℕ → ℕ → ℕ → ℕ → ℕ
+cam_overload_bit power maxPower defl maxDefl =
+  metric_max_nat (metric_lt_flag maxPower power) (metric_lt_flag maxDefl defl)
+
+pub record CamLoadState : Type 0 where
+  forceN     : ℕ
+  powerMw    : ℕ
+  deflUm     : ℕ
+  warningBit : ℕ
+
+pub cam_eval_load : CamMoveKind → ℕ → ℕ → ℕ → ℕ → ℕ → CamLoadState
+cam_eval_load CamMoveKind.Rapid _ _ _ _ _ = record {
+  forceN     = 0;
+  powerMw    = 0;
+  deflUm     = 0;
+  warningBit = 0
+}
+cam_eval_load CamMoveKind.Plunge force power defl maxPower maxDefl = record {
+  forceN     = force;
+  powerMw    = power;
+  deflUm     = defl;
+  warningBit = cam_overload_bit power maxPower defl maxDefl
+}
+cam_eval_load CamMoveKind.Cut force power defl maxPower maxDefl = record {
+  forceN     = force;
+  powerMw    = power;
+  deflUm     = defl;
+  warningBit = cam_overload_bit power maxPower defl maxDefl
+}
+
+pub cam_load_warning_bit : CamMoveKind → ℕ → ℕ → ℕ → ℕ → ℕ
+cam_load_warning_bit CamMoveKind.Rapid  _ _ _ _ = 0
+cam_load_warning_bit CamMoveKind.Plunge power maxPower defl maxDefl = cam_overload_bit power maxPower defl maxDefl
+cam_load_warning_bit CamMoveKind.Cut    power maxPower defl maxDefl = cam_overload_bit power maxPower defl maxDefl
+
+pub cam_rapid_zero_load :
+    (force power defl maxPower maxDefl : ℕ) →
+    cam_eval_load CamMoveKind.Rapid force power defl maxPower maxDefl ≡ record {
+      forceN     = 0;
+      powerMw    = 0;
+      deflUm     = 0;
+      warningBit = 0
+    }
+unfolding cam_eval_load
+cam_rapid_zero_load _ _ _ _ _ = refl
+
+pub cam_overload_triggers_warning :
+    (k : CamCuttingKind) → (power maxPower defl maxDefl : ℕ) →
+    CamOverloadEvidence power maxPower defl maxDefl →
+    cam_load_warning_bit (cutting_to_move_kind k) power maxPower defl maxDefl ≡ 1
+unfolding cam_load_warning_bit cutting_to_move_kind
+cam_overload_triggers_warning CamCuttingKind.CutPlunge power maxPower defl maxDefl (CamOverloadEvidence.PowerExceeded hp)      = omega
+cam_overload_triggers_warning CamCuttingKind.CutPlunge power maxPower defl maxDefl (CamOverloadEvidence.DeflectionExceeded hd) = omega
+cam_overload_triggers_warning CamCuttingKind.CutFeed   power maxPower defl maxDefl (CamOverloadEvidence.PowerExceeded hp)      = omega
+cam_overload_triggers_warning CamCuttingKind.CutFeed   power maxPower defl maxDefl (CamOverloadEvidence.DeflectionExceeded hd) = omega
