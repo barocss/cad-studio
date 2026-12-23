@@ -110,7 +110,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
   const watch = () => {
     // (R1d: run on each change of the command's values, followed in the store — the App does not render for a value typed
     // into the HUD or placed by the pointer.)
-    let seen: Values | undefined, seenDrafts: Active['exprDrafts'], stop: (() => void) | undefined;
+    let seen: Values | undefined, seenDrafts: Active['exprDrafts'], seenCmd: Active['cmd'] | undefined, seenCtx: Active['ctx'] | undefined, stop: (() => void) | undefined;
     const evaluate = (active: Active | null): (() => void) | undefined => {
       if (!active?.cmd.build || active.upload || !historyHandleIsCurrent(active)) return;
       if (!bearingRootCurrent) {
@@ -583,7 +583,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
       const pump = async () => { while (run.next) { const j = run.next; run.next = null; run.busy = true; try { await j(); } finally { run.busy = false; } } };
       const queue = () => { run.next = job; if (!run.busy) void pump(); };
       const typed = Date.now() - lastTyped.current < 50;
-      const t = setTimeout(() => {
+      const runScheduled = () => {
         if (joining) {
           void checkJoin().then(receipt => {
             if (!ownsInputs() || independent && !ownsJoin()) return;
@@ -601,10 +601,26 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
             setActive(a => a && a.extrudeJoinReceipt !== receipt ? { ...a, extrudeJoinReceipt: receipt } : a);
           });
         }
-      }, typed ? 140 : 0);
-      return () => { live = false; clearTimeout(t); abortInFlightPreview(); };
+      };
+      const t = setTimeout(runScheduled, typed ? 140 : 0);
+      // Do NOT abort the in-flight worker preview on value updates of the SAME active command:
+      // `previewRun` coalesces newer drag frames into `run.next` while allowing the current
+      // worker evaluation to finish and paint intermediate 3D frames smoothly during drags.
+      return () => { live = false; clearTimeout(t); };
     };
-    const follow = () => { const a = activeStore.get(); if (a?.values === seen && a?.exprDrafts === seenDrafts) return; seen = a?.values; seenDrafts = a?.exprDrafts; stop?.(); stop = evaluate(a); stopCurrent.current = stop; };
+    const follow = () => {
+      const a = activeStore.get();
+      if (a?.values === seen && a?.exprDrafts === seenDrafts) return;
+      const commandSwitched = !a || a.cmd !== seenCmd || a.ctx !== seenCtx;
+      seen = a?.values;
+      seenDrafts = a?.exprDrafts;
+      seenCmd = a?.cmd;
+      seenCtx = a?.ctx;
+      stop?.();
+      if (commandSwitched) abortInFlightPreview();
+      stop = evaluate(a);
+      stopCurrent.current = stop;
+    };
     follow();
     const unsubscribe = activeStore.subscribe(follow);
     return () => { unsubscribe(); stop?.(); abortInFlightPreview(); };
