@@ -1120,7 +1120,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         const nextDraft = clampGizmoAngle(startDraft + degrees, spec.min, spec.max, 1);
         setActive(a => {
           if (!a) return a;
-          if (!done && Number(a.values.draft) === nextDraft) return a;
+          if (Number(a.values.draft) === nextDraft) return a;
           return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { draft: nextDraft }), preview: 'busy' };
         });
         if (done) dragFrom.current = null;
@@ -1154,7 +1154,11 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         const from = begin();
         const startAngle = Number.isFinite(Number(from.angle)) ? Number(from.angle) : spec.value;
         const nextAngle = clampGizmoAngle(startAngle + degrees, spec.min, spec.max, 1);
-        setActive(a => a && { ...a, values: patchValues(a.cmd, a.ctx, a.values, { angle: nextAngle }), preview: 'busy' });
+        setActive(a => {
+          if (!a) return a;
+          if (Number(a.values.angle) === nextAngle) return a;
+          return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { angle: nextAngle }), preview: 'busy' };
+        });
         if (done) dragFrom.current = null;
       },
     };
@@ -1189,7 +1193,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         if (nextDeg === 0) nextDeg = degrees >= 0 ? 1 : -1;
         setActive(a => {
           if (!a) return a;
-          if (!done && Number(a.values.deg) === nextDeg) return a;
+          if (Number(a.values.deg) === nextDeg) return a;
           return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { deg: nextDeg }), preview: 'busy' };
         });
         if (done) dragFrom.current = null;
@@ -1236,7 +1240,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
               const nextSpan = clampGizmoAngle(startSpan + degrees, spec.min, spec.max, 1);
               setActive(a => {
                 if (!a) return a;
-                if (!done && Number(a.values.span) === nextSpan) return a;
+                if (Number(a.values.span) === nextSpan) return a;
                 return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { span: nextSpan }), preview: 'busy' };
               });
               if (done) dragFrom.current = null;
@@ -1314,7 +1318,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         const nextVal = clampGizmoAngle(startVal + degrees, spec.min, spec.max, 1);
         setActive(a => {
           if (!a) return a;
-          if (!done && Number(a.values[spec.key]) === nextVal) return a;
+          if (Number(a.values[spec.key]) === nextVal) return a;
           return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { [spec.key]: nextVal }), preview: 'busy' };
         });
         if (done) dragFrom.current = null;
