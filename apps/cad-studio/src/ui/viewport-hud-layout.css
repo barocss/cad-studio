@@ -741,6 +741,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  contain: layout style;
 }
 
 .studio.ia-3panel[data-cad-workspace='Draw'] .dock {

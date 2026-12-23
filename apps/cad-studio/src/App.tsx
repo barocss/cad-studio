@@ -1639,7 +1639,7 @@ function StudioShell() {
     </Suspense>
   );
 
-  const stageController = { ...c, hud, hudInInspector };
+  const stageController = useMemo(() => ({ ...c, hud, hudInInspector }), [c, hud, hudInInspector]);
 
   const showDockTabs = showCompactPreview && !hasDedicatedInspectorSurface;
   const activeDockTab = !showDockTabs
@@ -2033,7 +2033,7 @@ function StudioShell() {
         )}
       </div>
 
-      {!effectiveDockHidden && (
+      {!effectiveDockHidden && !(dockDocked && layout.dockCollapsed && !activeCommandOrCut) && (
       <Dock
         width={effectiveDockWidth}
         maxWidth={maxAllowedDockWidth}
