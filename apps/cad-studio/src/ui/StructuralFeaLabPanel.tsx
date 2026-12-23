@@ -25,6 +25,7 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { buildAssemblyFeaConnectivity } from '../fea/assemblyContactMapping';
 import {
@@ -71,6 +72,81 @@ export interface StructuralFeaLabPanelProps {
 
 type StructuralLabTab = 'fea' | 'fatigue-fracture' | 'stress-rosette' | 'plates-beams';
 type FeaSubMode = 'scenarios' | 'live-hex' | 'tet4-wgsl';
+
+const FEA_SCENARIO_KEY: Readonly<Record<string, StudioMessageKey>> = {
+  'l-bracket-800n': 'feaLab.scenario.lBracket800n',
+  'l-bracket-thick': 'feaLab.scenario.lBracketThick',
+  'cantilever-100n': 'feaLab.scenario.cantilever100n',
+};
+
+const FATIGUE_ALLOY_KEY: Readonly<Record<string, StudioMessageKey>> = {
+  'al-6061-t6': 'feaLab.fatigue.alloy.al6061',
+  'steel-4140': 'feaLab.fatigue.alloy.steel4140',
+  'ti-6al-4v': 'feaLab.fatigue.alloy.ti6al4v',
+};
+
+const LOAD_SPECTRUM_KEY: Readonly<Record<string, StudioMessageKey>> = {
+  'gust-overload': 'feaLab.fatigue.spectrum.gustOverload',
+  'vibratory-block': 'feaLab.fatigue.spectrum.vibratoryBlock',
+  'automotive-chassis': 'feaLab.fatigue.spectrum.automotiveChassis',
+};
+
+const MEAN_STRESS_KEY: Readonly<Record<MeanStressCorrectionKind, StudioMessageKey>> = {
+  goodman: 'feaLab.fatigue.meanStress.goodman',
+  gerber: 'feaLab.fatigue.meanStress.gerber',
+  morrow: 'feaLab.fatigue.meanStress.morrow',
+  none: 'feaLab.fatigue.meanStress.none',
+};
+
+const CRACK_GEOMETRY_KEY: Readonly<Record<FractureCrackGeometryKind, StudioMessageKey>> = {
+  'single-edge-crack': 'feaLab.fatigue.crack.singleEdge',
+  'semi-elliptical-surface': 'feaLab.fatigue.crack.semiElliptical',
+  'finite-center-crack': 'feaLab.fatigue.crack.finiteCenter',
+  'infinite-center-crack': 'feaLab.fatigue.crack.infiniteCenter',
+};
+
+const STRESS_PRESET_KEY: Readonly<Record<string, StudioMessageKey>> = {
+  'bending-torsion': 'feaLab.stress.preset.bendingTorsion',
+  'pressure-shell': 'feaLab.stress.preset.pressureShell',
+  'pure-shear-pin': 'feaLab.stress.preset.pureShearPin',
+  'brittle-housing': 'feaLab.stress.preset.brittleHousing',
+};
+
+const STRESS_MATERIAL_KEY: Readonly<Record<string, StudioMessageKey>> = {
+  'al-6061-t6': 'feaLab.stress.material.al6061',
+  'steel-4140-qt': 'feaLab.stress.material.steel4140',
+  'ti-6al-4v': 'feaLab.stress.material.ti6al4v',
+  'cast-iron-g40': 'feaLab.stress.material.castIronG40',
+};
+
+const ROSETTE_PRESET_KEY: Readonly<Record<string, StudioMessageKey>> = {
+  'wing-spar-45': 'feaLab.rosette.preset.wingSpar45',
+  'pressure-dome-60': 'feaLab.rosette.preset.pressureDome60',
+  'drive-shaft-45': 'feaLab.rosette.preset.driveShaft45',
+};
+
+const ROSETTE_TYPE_KEY: Readonly<Record<StrainRosetteKind, StudioMessageKey>> = {
+  'rectangular-45': 'feaLab.rosette.type.rect45',
+  'delta-60': 'feaLab.rosette.type.delta60',
+};
+
+const FLAT_PLATE_PRESET_KEY: Readonly<Record<FlatPlatePresetId, StudioMessageKey>> = {
+  'pressure-bulkhead-circ': 'feaLab.plates.preset.pressureBulkhead',
+  'vacuum-lid-rect': 'feaLab.plates.preset.vacuumLid',
+  'diaphragm-clamped': 'feaLab.plates.preset.diaphragm',
+};
+
+const CURVED_BEAM_PRESET_KEY: Readonly<Record<CurvedBeamPresetId, StudioMessageKey>> = {
+  'crane-hook-trap': 'feaLab.curved.preset.craneHook',
+  'c-clamp-tsec': 'feaLab.curved.preset.cClamp',
+  'press-frame-rect': 'feaLab.curved.preset.pressFrame',
+};
+
+const BREDT_PRESET_KEY: Readonly<Record<BredtTorsionPresetId, StudioMessageKey>> = {
+  'wing-box-al': 'feaLab.bredt.preset.wingBoxAl',
+  'chassis-tube-steel': 'feaLab.bredt.preset.chassisTubeSteel',
+  'robot-boom-cfrp': 'feaLab.bredt.preset.robotBoomCfrp',
+};
 
 export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelProps) {
   const [tab, setTab] = useState<StructuralLabTab>('fea');
@@ -308,28 +384,28 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
           onClick={() => setTab('fea')}
           cadTabId="structural-fea"
         >
-          FEA
+          {t('feaLab.tab.fea')}
         </DockTab>
         <DockTab
           active={tab === 'fatigue-fracture'}
           onClick={() => setTab('fatigue-fracture')}
           cadTabId="structural-fatigue-fracture"
         >
-          Fatigue
+          {t('feaLab.tab.fatigue')}
         </DockTab>
         <DockTab
           active={tab === 'stress-rosette'}
           onClick={() => setTab('stress-rosette')}
           cadTabId="structural-stress-rosette"
         >
-          Stress
+          {t('feaLab.tab.stress')}
         </DockTab>
         <DockTab
           active={tab === 'plates-beams'}
           onClick={() => setTab('plates-beams')}
           cadTabId="structural-plates-beams"
         >
-          Plates
+          {t('feaLab.tab.plates')}
         </DockTab>
       </DockTabs>
 
@@ -343,7 +419,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
               onClick={() => setFeaSubMode('scenarios')}
               data-cad-tab="fea-sub-scenarios"
             >
-              Benchmarks
+              {t('feaLab.feaSub.benchmarks')}
             </Button>
             <Button
               type="button"
@@ -352,7 +428,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
               onClick={() => setFeaSubMode('live-hex')}
               data-cad-tab="fea-sub-live-hex"
             >
-              Live Hex
+              {t('feaLab.feaSub.liveHex')}
             </Button>
             <Button
               type="button"
@@ -361,7 +437,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
               onClick={() => setFeaSubMode('tet4-wgsl')}
               data-cad-tab="fea-sub-tet4-wgsl"
             >
-              Tet4/WGSL
+              {t('feaLab.feaSub.tet4Wgsl')}
             </Button>
           </div>
           {feaSubMode === 'live-hex' ? (
@@ -370,18 +446,18 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
             <Tet4WgslFeaSection />
           ) : (
             <>
-        <InspectorSection title="Matrix-Free Structural FEA">
+        <InspectorSection title={t('feaLab.matrixFreeTitle')}>
           <MetricGrid>
             <MetricCard
-              label="Mesh &amp; Solver"
+              label={t('feaLab.metric.meshSolver')}
               value={`${live.elementCount} H8 · ${live.dofCount.toLocaleString()} DOF (${live.solveTimeMs} ms)`}
               wide
             />
-            <MetricCard label="Max Von Mises" value={`${live.maxVonMisesMPa} MPa`} />
-            <MetricCard label="Min Safety / δ" value={`SF ${live.minSafetyFactor} · ${live.maxDisplacementMM} mm`} />
+            <MetricCard label={t('feaLab.metric.maxVonMises')} value={`${live.maxVonMisesMPa} MPa`} />
+            <MetricCard label={t('feaLab.metric.minSafetyDisp')} value={`SF ${live.minSafetyFactor} · ${live.maxDisplacementMM} mm`} />
             <MetricCard
-              label="Equilibrium"
-              value={`${live.converged ? 'CONVERGED' : 'DIVERGED'} · |ΣF| ${live.reactionBalanceErrN} N`}
+              label={t('feaLab.metric.equilibrium')}
+              value={`${live.converged ? t('feaLab.status.converged') : t('feaLab.status.diverged')} · |ΣF| ${live.reactionBalanceErrN} N`}
               wide
             />
           </MetricGrid>
@@ -395,18 +471,22 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                 variant={scenario.id === sc.id ? 'secondary' : 'outline'}
                 onClick={() => loadScenario(sc)}
               >
-                {sc.label}
+                {FEA_SCENARIO_KEY[sc.id] ? t(FEA_SCENARIO_KEY[sc.id]) : sc.label}
               </Button>
             ))}
             <Button type="button" size="xs" variant="default" onClick={runSuite}>
-              Run FEA Suite
+              {t('feaLab.runSuiteBtn')}
             </Button>
           </div>
 
           <div className="overflow-hidden rounded-md border border-border/60 bg-[var(--studio-field)] p-1">
             <img
               src={svgDataUri}
-              alt={`Von Mises stress and safety factor heatmap for ${scenario.label}`}
+              alt={t('feaLab.heatmapAlt', {
+                scenario: FEA_SCENARIO_KEY[scenario.id]
+                  ? t(FEA_SCENARIO_KEY[scenario.id])
+                  : scenario.label,
+              })}
               className="block w-full"
             />
           </div>
@@ -414,8 +494,8 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
           {report && (
             <div data-structural-fea-lab-report="true">
               <MetricCard
-                label="FEA Audit"
-                value={`${report.qualified ? 'QUALIFIED' : 'FAILED'} · ${report.summary}`}
+                label={t('feaLab.auditLabel')}
+                value={`${report.qualified ? t('feaLab.auditQualified') : t('feaLab.auditFailed')} · ${report.summary}`}
                 wide
               />
             </div>
@@ -472,7 +552,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
               onClick={() => setFatigueSubMode('paris')}
               data-cad-tab="fatigue-sub-paris"
             >
-              S-N &amp; Paris
+              {t('feaLab.fatigueSub.paris')}
             </Button>
             <Button
               type="button"
@@ -481,67 +561,71 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
               onClick={() => setFatigueSubMode('rainflow')}
               data-cad-tab="fatigue-sub-rainflow"
             >
-              Rainflow
+              {t('feaLab.fatigueSub.rainflow')}
             </Button>
           </div>
           {fatigueSubMode === 'rainflow' ? (
             <RainflowFatigueSection />
           ) : (
           <>
-          <InspectorSection title="ASTM E1049 Rainflow &amp; Paris Law Inputs">
+          <InspectorSection title={t('feaLab.fatigueInputsTitle')}>
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Alloy</span>
+                <span>{t('feaLab.fatigue.alloy')}</span>
                 <NativeSelect
+                  aria-label={t('feaLab.fatigue.alloyAria')}
                   value={alloyId}
                   onChange={(e) => setAlloyId(e.target.value)}
                   className="h-7 w-full text-[11px]"
                 >
                   {FATIGUE_ALLOY_PRESETS.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.label}
+                      {FATIGUE_ALLOY_KEY[a.id] ? t(FATIGUE_ALLOY_KEY[a.id]) : a.label}
                     </option>
                   ))}
                 </NativeSelect>
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Load Spectrum</span>
+                <span>{t('feaLab.fatigue.loadSpectrum')}</span>
                 <NativeSelect
+                  aria-label={t('feaLab.fatigue.loadSpectrumAria')}
                   value={spectrumId}
                   onChange={(e) => setSpectrumId(e.target.value)}
                   className="h-7 w-full text-[11px]"
                 >
                   {LOAD_SPECTRUM_PRESETS.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.label}
+                      {LOAD_SPECTRUM_KEY[s.id] ? t(LOAD_SPECTRUM_KEY[s.id]) : s.label}
                     </option>
                   ))}
                 </NativeSelect>
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Mean Stress</span>
+                <span>{t('feaLab.fatigue.meanStress')}</span>
                 <NativeSelect
+                  aria-label={t('feaLab.fatigue.meanStressAria')}
                   value={meanStressCorrection}
                   onChange={(e) => setMeanStressCorrection(e.target.value as MeanStressCorrectionKind)}
                   className="h-7 w-full text-[11px]"
                 >
                   {MEAN_STRESS_OPTIONS.map((m) => (
                     <option key={m.value} value={m.value}>
-                      {m.label}
+                      {t(MEAN_STRESS_KEY[m.value])}
                     </option>
                   ))}
                 </NativeSelect>
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Crack Mode</span>
+                <span>{t('feaLab.fatigue.crackMode')}</span>
                 <NativeSelect
+                  aria-label={t('feaLab.fatigue.crackModeAria')}
                   value={crackGeometry}
                   onChange={(e) => setCrackGeometry(e.target.value as FractureCrackGeometryKind)}
                   className="h-7 w-full text-[11px]"
                 >
                   {CRACK_GEOMETRY_OPTIONS.map((c) => (
                     <option key={c.value} value={c.value}>
-                      {c.label}
+                      {t(CRACK_GEOMETRY_KEY[c.value])}
                     </option>
                   ))}
                 </NativeSelect>
@@ -550,7 +634,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Load Scale</span>
+                <span>{t('feaLab.fatigue.loadScale')}</span>
                 <Input
                   type="number"
                   min="0.2"
@@ -561,7 +645,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>σ_max (MPa)</span>
+                <span>{t('feaLab.fatigue.cyclicMaxStress')}</span>
                 <Input
                   type="number"
                   min="10"
@@ -572,7 +656,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Initial Crack a₀ (mm)</span>
+                <span>{t('feaLab.fatigue.initialCrack')}</span>
                 <Input
                   type="number"
                   min="0.1"
@@ -583,7 +667,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Plate Width W (mm)</span>
+                <span>{t('feaLab.fatigue.plateWidth')}</span>
                 <Input
                   type="number"
                   min="5"
@@ -599,30 +683,32 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
           {ffReport && (
             <>
               <InspectorSection
-                title="Rainflow &amp; Miner Fatigue Life"
+                title={t('feaLab.fatigue.lifeTitle')}
                 meta={
                   <Badge
                     variant={ffReport.fatigue.blocksToFailure >= 1e4 ? 'secondary' : 'destructive'}
                     className="font-mono text-[10px]"
                   >
-                    {formatCycleCount(ffReport.fatigue.blocksToFailure)} blocks
+                    {t('feaLab.fatigue.blocksBadge', {
+                      count: formatCycleCount(ffReport.fatigue.blocksToFailure),
+                    })}
                   </Badge>
                 }
               >
                 <MetricGrid>
                   <MetricCard
-                    label="Miner Damage / Block"
+                    label={t('feaLab.fatigue.minerDamagePerBlock')}
                     value={ffReport.fatigue.damagePerBlock.toExponential(2)}
                   />
                   <MetricCard
-                    label="Peak Eq. Stress"
+                    label={t('feaLab.fatigue.peakEqStress')}
                     value={`${ffReport.fatigue.maxEquivalentAmplitudeMPa.toFixed(1)} MPa`}
                   />
                 </MetricGrid>
               </InspectorSection>
 
               <InspectorSection
-                title="Paris Law Crack Growth"
+                title={t('feaLab.fatigue.parisTitle')}
                 meta={
                   <Badge
                     variant={ffReport.fracture.fractureSafetyFactor >= 1.5 ? 'secondary' : 'destructive'}
@@ -634,15 +720,15 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
               >
                 <MetricGrid>
                   <MetricCard
-                    label="Cycles a₀ → ac"
+                    label={t('feaLab.fatigue.cyclesToFailure')}
                     value={formatCycleCount(ffReport.fracture.cyclesToFailure)}
                   />
                   <MetricCard
-                    label="Critical Crack ac"
+                    label={t('feaLab.fatigue.criticalCrack')}
                     value={`${ffReport.fracture.criticalCrackLengthMM.toFixed(2)} mm`}
                   />
                   <MetricCard
-                    label="Initial KI / KIc"
+                    label={t('feaLab.fatigue.initialKiKic')}
                     value={`${ffReport.fracture.initialKI_MPaSqrtM.toFixed(1)} / ${ffReport.alloy.fractureToughnessMPaSqrtM} MPa√m`}
                     wide
                   />
@@ -652,7 +738,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   <div className="overflow-hidden rounded-md border border-border/60 bg-[var(--studio-field)]">
                     <img
                       src={parisSvgUri}
-                      alt="Paris law crack length versus fatigue cycles curve"
+                      alt={t('feaLab.fatigue.parisCurveAlt')}
                       className="block w-full"
                     />
                   </div>
@@ -666,7 +752,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
       ) : tab === 'stress-rosette' ? (
         <div className="flex flex-col gap-2.5" data-stress-rosette-panel="true">
           <InspectorSection
-            title="3D Cauchy Stress Tensor"
+            title={t('feaLab.stress.title')}
             meta={
               stressReport ? (
                 <Badge
@@ -680,31 +766,31 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
           >
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Load Case Preset
+                {t('feaLab.stress.loadCasePreset')}
                 <NativeSelect
-                  aria-label="3D Stress Load Case Preset"
+                  aria-label={t('feaLab.stress.loadCasePresetAria')}
                   value={stressPresetId}
                   onChange={(e) => applyStressPreset(e.target.value)}
                   className="h-6 w-full text-[11px]"
                 >
                   {STRESS_TENSOR_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.label}
+                      {STRESS_PRESET_KEY[p.id] ? t(STRESS_PRESET_KEY[p.id]) : p.label}
                     </option>
                   ))}
                 </NativeSelect>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Material Failure Envelope
+                {t('feaLab.stress.materialEnvelope')}
                 <NativeSelect
-                  aria-label="3D Stress Material Envelope"
+                  aria-label={t('feaLab.stress.materialEnvelopeAria')}
                   value={stressMaterialId}
                   onChange={(e) => setStressMaterialId(e.target.value)}
                   className="h-6 w-full text-[11px]"
                 >
                   {STRESS_MATERIAL_PRESETS.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.label}
+                      {STRESS_MATERIAL_KEY[m.id] ? t(STRESS_MATERIAL_KEY[m.id]) : m.label}
                     </option>
                   ))}
                 </NativeSelect>
@@ -714,7 +800,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   σx (MPa)
                   <Input
                     type="number"
-                    aria-label="Normal stress sigma x MPa"
+                    aria-label={t('feaLab.stress.sxAria')}
                     value={sx}
                     onChange={(e) => setSx(Number(e.target.value) || 0)}
                     className="h-6 px-1.5 font-mono text-[11px]"
@@ -724,7 +810,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   σy (MPa)
                   <Input
                     type="number"
-                    aria-label="Normal stress sigma y MPa"
+                    aria-label={t('feaLab.stress.syAria')}
                     value={sy}
                     onChange={(e) => setSy(Number(e.target.value) || 0)}
                     className="h-6 px-1.5 font-mono text-[11px]"
@@ -734,7 +820,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   σz (MPa)
                   <Input
                     type="number"
-                    aria-label="Normal stress sigma z MPa"
+                    aria-label={t('feaLab.stress.szAria')}
                     value={sz}
                     onChange={(e) => setSz(Number(e.target.value) || 0)}
                     className="h-6 px-1.5 font-mono text-[11px]"
@@ -744,7 +830,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   τxy (MPa)
                   <Input
                     type="number"
-                    aria-label="Shear stress tau xy MPa"
+                    aria-label={t('feaLab.stress.txyAria')}
                     value={txy}
                     onChange={(e) => setTxy(Number(e.target.value) || 0)}
                     className="h-6 px-1.5 font-mono text-[11px]"
@@ -754,7 +840,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   τyz (MPa)
                   <Input
                     type="number"
-                    aria-label="Shear stress tau yz MPa"
+                    aria-label={t('feaLab.stress.tyzAria')}
                     value={tyz}
                     onChange={(e) => setTyz(Number(e.target.value) || 0)}
                     className="h-6 px-1.5 font-mono text-[11px]"
@@ -764,7 +850,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   τzx (MPa)
                   <Input
                     type="number"
-                    aria-label="Shear stress tau zx MPa"
+                    aria-label={t('feaLab.stress.tzxAria')}
                     value={tzx}
                     onChange={(e) => setTzx(Number(e.target.value) || 0)}
                     className="h-6 px-1.5 font-mono text-[11px]"
@@ -777,24 +863,24 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
               <>
                 <MetricGrid>
                   <MetricCard
-                    label="Principals σ1 / σ2 / σ3"
+                    label={t('feaLab.stress.principals')}
                     value={`${stressReport.result.principalStresses[0].toFixed(1)} / ${stressReport.result.principalStresses[1].toFixed(1)} / ${stressReport.result.principalStresses[2].toFixed(1)} MPa`}
                     wide
                   />
                   <MetricCard
-                    label="von Mises σvm"
+                    label={t('feaLab.stress.vonMises')}
                     value={`${stressReport.result.vonMisesStressMPa.toFixed(1)} MPa`}
                   />
                   <MetricCard
-                    label="Max Shear τmax"
+                    label={t('feaLab.stress.maxShear')}
                     value={`${stressReport.result.maxShearStressMPa.toFixed(1)} MPa`}
                   />
                   <MetricCard
-                    label="Triaxiality / Lode"
+                    label={t('feaLab.stress.triaxialityLode')}
                     value={`${stressReport.result.triaxiality.toFixed(2)} · ${stressReport.result.lodeAngleDeg.toFixed(1)}°`}
                   />
                   <MetricCard
-                    label={stressReport.material.kind === 'ductile' ? 'VM / Tresca SF' : 'Mod. Mohr / BCM SF'}
+                    label={stressReport.material.kind === 'ductile' ? t('feaLab.stress.sfDuctile') : t('feaLab.stress.sfBrittle')}
                     value={
                       stressReport.material.kind === 'ductile'
                         ? `${formatStressSafetyFactor(stressReport.result.vonMisesSafetyFactor)} / ${formatStressSafetyFactor(stressReport.result.trescaSafetyFactor)}`
@@ -806,7 +892,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   <div className="overflow-hidden rounded-md border border-border/60 bg-[var(--studio-field)]">
                     <img
                       src={mohrSvgUri}
-                      alt="3D Mohr circles plot for principal stresses"
+                      alt={t('feaLab.stress.mohrAlt')}
                       className="block w-full"
                     />
                   </div>
@@ -816,7 +902,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
           </InspectorSection>
 
           <InspectorSection
-            title="Strain-Gauge Rosette Decoder"
+            title={t('feaLab.rosette.title')}
             meta={
               rosetteReport?.yieldSafetyFactor ? (
                 <Badge
@@ -830,46 +916,46 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
           >
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Gauge Preset
+                {t('feaLab.rosette.gaugePreset')}
                 <NativeSelect
-                  aria-label="Strain Rosette Preset"
+                  aria-label={t('feaLab.rosette.gaugePresetAria')}
                   value={rosettePresetId}
                   onChange={(e) => applyRosettePreset(e.target.value)}
                   className="h-6 w-full text-[11px]"
                 >
                   {ROSETTE_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.label}
+                      {ROSETTE_PRESET_KEY[p.id] ? t(ROSETTE_PRESET_KEY[p.id]) : p.label}
                     </option>
                   ))}
                 </NativeSelect>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Rosette Geometry
+                {t('feaLab.rosette.geometry')}
                 <NativeSelect
-                  aria-label="Strain Rosette Geometry"
+                  aria-label={t('feaLab.rosette.geometryAria')}
                   value={rosetteType}
                   onChange={(e) => setRosetteType(e.target.value as StrainRosetteKind)}
                   className="h-6 w-full text-[11px]"
                 >
                   {ROSETTE_TYPE_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>
-                      {o.label}
+                      {t(ROSETTE_TYPE_KEY[o.value])}
                     </option>
                   ))}
                 </NativeSelect>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Substrate Material
+                {t('feaLab.rosette.material')}
                 <NativeSelect
-                  aria-label="Strain Rosette Material"
+                  aria-label={t('feaLab.rosette.materialAria')}
                   value={rosetteMaterialId}
                   onChange={(e) => setRosetteMaterialId(e.target.value)}
                   className="h-6 w-full text-[11px]"
                 >
                   {STRESS_MATERIAL_PRESETS.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.label}
+                      {STRESS_MATERIAL_KEY[m.id] ? t(STRESS_MATERIAL_KEY[m.id]) : m.label}
                     </option>
                   ))}
                 </NativeSelect>
@@ -879,7 +965,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   εA (με)
                   <Input
                     type="number"
-                    aria-label="Gauge A microstrain"
+                    aria-label={t('feaLab.rosette.epsAAria')}
                     value={epsA}
                     onChange={(e) => setEpsA(Number(e.target.value) || 0)}
                     className="h-6 px-1.5 font-mono text-[11px]"
@@ -889,7 +975,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   εB (με)
                   <Input
                     type="number"
-                    aria-label="Gauge B microstrain"
+                    aria-label={t('feaLab.rosette.epsBAria')}
                     value={epsB}
                     onChange={(e) => setEpsB(Number(e.target.value) || 0)}
                     className="h-6 px-1.5 font-mono text-[11px]"
@@ -899,7 +985,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   εC (με)
                   <Input
                     type="number"
-                    aria-label="Gauge C microstrain"
+                    aria-label={t('feaLab.rosette.epsCAria')}
                     value={epsC}
                     onChange={(e) => setEpsC(Number(e.target.value) || 0)}
                     className="h-6 px-1.5 font-mono text-[11px]"
@@ -911,20 +997,20 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
             {rosetteReport && (
               <MetricGrid>
                 <MetricCard
-                  label="Principal ε1 / ε2"
+                  label={t('feaLab.rosette.principalStrain')}
                   value={`${(rosetteReport.result.principalStrain1 * 1e6).toFixed(0)} / ${(rosetteReport.result.principalStrain2 * 1e6).toFixed(0)} με`}
                 />
                 <MetricCard
-                  label="Principal Angle θp"
+                  label={t('feaLab.rosette.principalAngle')}
                   value={`${rosetteReport.result.principalAngleDeg.toFixed(1)}°`}
                 />
                 <MetricCard
-                  label="Recovered σ1 / σ2"
+                  label={t('feaLab.rosette.recoveredStress')}
                   value={`${rosetteReport.result.principalStress1MPa.toFixed(1)} / ${rosetteReport.result.principalStress2MPa.toFixed(1)} MPa`}
                   wide
                 />
                 <MetricCard
-                  label="Plane-Stress σvm"
+                  label={t('feaLab.rosette.planeStressVm')}
                   value={`${rosetteReport.result.vonMisesStressMPa.toFixed(1)} MPa`}
                   wide
                 />
@@ -935,7 +1021,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
       ) : (
         <div className="flex flex-col gap-2.5" data-plates-beams-panel="true">
           <InspectorSection
-            title="Roark Flat Plate Bending"
+            title={t('feaLab.plates.title')}
             meta={
               plateRes && (
                 <Badge
@@ -953,16 +1039,16 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
           >
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Plate Preset
+                {t('feaLab.plates.preset')}
                 <NativeSelect
-                  aria-label="Flat Plate Preset"
+                  aria-label={t('feaLab.plates.presetAria')}
                   value={platePresetId}
                   onChange={(e) => applyPlatePreset(e.target.value as FlatPlatePresetId)}
                   className="h-6 w-full text-[11px]"
                 >
                   {FLAT_PLATE_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.label}
+                      {t(FLAT_PLATE_PRESET_KEY[p.id])}
                     </option>
                   ))}
                 </NativeSelect>
@@ -975,7 +1061,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   onClick={() => setPlateSupport('clamped')}
                   className="flex-1"
                 >
-                  Clamped
+                  {t('feaLab.plates.supportClamped')}
                 </Button>
                 <Button
                   type="button"
@@ -984,12 +1070,12 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   onClick={() => setPlateSupport('simply-supported')}
                   className="flex-1"
                 >
-                  Simply Supp.
+                  {t('feaLab.plates.supportSimple')}
                 </Button>
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Thick t (mm)
+                  {t('feaLab.plates.thick')}
                   <Input
                     type="number"
                     min="0.2"
@@ -1000,7 +1086,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Pressure q (MPa)
+                  {t('feaLab.plates.pressure')}
                   <Input
                     type="number"
                     min="0.01"
@@ -1015,15 +1101,15 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
             {plateRes && (
               <MetricGrid>
                 <MetricCard
-                  label="Max Defl w_max"
+                  label={t('feaLab.plates.maxDefl')}
                   value={`${plateRes.maxDeflectionMM.toFixed(3)} mm`}
                 />
                 <MetricCard
-                  label="Peak Bending σ"
+                  label={t('feaLab.plates.peakBending')}
                   value={`${plateRes.maxBendingStressMPa.toFixed(1)} MPa`}
                 />
                 <MetricCard
-                  label="w/t Ratio · Loc"
+                  label={t('feaLab.plates.wtRatioLoc')}
                   value={`${plateRes.deflectionToThicknessRatio.toFixed(3)} · ${plateRes.peakStressLocation}`}
                   wide
                 />
@@ -1032,7 +1118,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
           </InspectorSection>
 
           <InspectorSection
-            title="Winkler-Bach Curved Beam"
+            title={t('feaLab.curved.title')}
             meta={
               curveRes && (
                 <Badge
@@ -1046,16 +1132,16 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
           >
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Curved Member Preset
+                {t('feaLab.curved.preset')}
                 <NativeSelect
-                  aria-label="Curved Beam Preset"
+                  aria-label={t('feaLab.curved.presetAria')}
                   value={curvePresetId}
                   onChange={(e) => applyCurvePreset(e.target.value as CurvedBeamPresetId)}
                   className="h-6 w-full text-[11px]"
                 >
                   {CURVED_BEAM_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.label}
+                      {t(CURVED_BEAM_PRESET_KEY[p.id])}
                     </option>
                   ))}
                 </NativeSelect>
@@ -1097,16 +1183,16 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
             {curveRes && (
               <MetricGrid>
                 <MetricCard
-                  label="Inner / Outer σ"
+                  label={t('feaLab.curved.innerOuterStress')}
                   value={`${curveRes.innerFiberStressMPa.toFixed(0)} / ${curveRes.outerFiberStressMPa.toFixed(0)} MPa`}
                   wide
                 />
                 <MetricCard
-                  label="NA Shift e"
+                  label={t('feaLab.curved.naShift')}
                   value={`${curveRes.eccentricityMM.toFixed(2)} mm`}
                 />
                 <MetricCard
-                  label="Straight σ_in"
+                  label={t('feaLab.curved.straightStress')}
                   value={`${curveRes.straightBeamInnerBendingMPa.toFixed(0)} MPa`}
                 />
               </MetricGrid>
@@ -1114,7 +1200,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
           </InspectorSection>
 
           <InspectorSection
-            title="Bredt-Batho Thin-Walled Torsion"
+            title={t('feaLab.bredt.title')}
             meta={
               bredtRes && (
                 <Badge
@@ -1128,23 +1214,23 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
           >
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Closed-Cell Section Preset
+                {t('feaLab.bredt.preset')}
                 <NativeSelect
-                  aria-label="Closed-Cell Torsion Preset"
+                  aria-label={t('feaLab.bredt.presetAria')}
                   value={bredtPresetId}
                   onChange={(e) => applyBredtPreset(e.target.value as BredtTorsionPresetId)}
                   className="h-6 w-full text-[11px]"
                 >
                   {BREDT_TORSION_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.label}
+                      {t(BREDT_PRESET_KEY[p.id])}
                     </option>
                   ))}
                 </NativeSelect>
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Wall (mm)
+                  {t('feaLab.bredt.wall')}
                   <Input
                     type="number"
                     min="0.5"
@@ -1166,7 +1252,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                  Len (mm)
+                  {t('feaLab.bredt.length')}
                   <Input
                     type="number"
                     min="50"
@@ -1181,15 +1267,15 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
             {bredtRes && (
               <MetricGrid>
                 <MetricCard
-                  label="Shear Stress τ"
+                  label={t('feaLab.bredt.shearStress')}
                   value={`${bredtRes.maxShearStressMPa.toFixed(1)} MPa`}
                 />
                 <MetricCard
-                  label="Shear Flow q"
+                  label={t('feaLab.bredt.shearFlow')}
                   value={`${bredtRes.shearFlowNPerMM.toFixed(1)} N/mm`}
                 />
                 <MetricCard
-                  label="Torsion J"
+                  label={t('feaLab.bredt.torsionJ')}
                   value={`${(bredtRes.torsionalConstantJMM4 / 1e6).toFixed(2)}×10⁶ mm⁴`}
                   wide
                 />

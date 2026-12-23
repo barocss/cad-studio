@@ -28,8 +28,10 @@ import koModeling from './ko/modeling.json';
 import koParts from './ko/parts.json';
 import enPlastic from './en/plastic.json';
 import enSheet from './en/sheet.json';
+import enSimulateFea from './en/simulate-fea.json';
 import koPlastic from './ko/plastic.json';
 import koSheet from './ko/sheet.json';
+import koSimulateFea from './ko/simulate-fea.json';
 import enSketchCore from './en/sketch-core.json';
 import koSketchCore from './ko/sketch-core.json';
 import enSketchReasons from './en/sketch-reasons.json';
@@ -58,6 +60,7 @@ export const enMessages = {
   ...enParts,
   ...enPlastic,
   ...enSheet,
+  ...enSimulateFea,
   ...enSketchCore,
   ...enSketchReasons,
   ...enSketchTools,
@@ -82,6 +85,7 @@ export const koMessages = {
   ...koParts,
   ...koPlastic,
   ...koSheet,
+  ...koSimulateFea,
   ...koSketchCore,
   ...koSketchReasons,
   ...koSketchTools,

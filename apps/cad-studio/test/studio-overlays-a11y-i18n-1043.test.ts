@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { createElement } from 'react';
@@ -22,6 +22,11 @@ import { getLocalizedTemplateCategoryTabs } from '../src/ui/templateGalleryCatal
 import { getLocalizedQuickstartCards } from '../src/app/quickstartTemplates';
 import { describeHistoryAction } from '../src/state/studioHistoryControls';
 import { shouldDismissOverlayOnKey, shouldDismissOverlayOnPointerTarget } from '../src/ui/overlayDismiss';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import { StructuralFeaLabPanel } from '../src/ui/StructuralFeaLabPanel';
+import { Tet4WgslFeaSection } from '../src/ui/Tet4WgslFeaSection';
+import { LiveHexFeaSection } from '../src/ui/LiveHexFeaSection';
+import { RainflowFatigueSection } from '../src/ui/RainflowFatigueSection';
 
 const STUDIO_SRC = resolve(import.meta.dirname ?? process.cwd(), '../src');
 
@@ -453,4 +458,68 @@ test('#931: workspace error formatter localizes EN/KO errors with hints, strips 
     const src = readFileSync(resolve(STUDIO_SRC, rel), 'utf8');
     assert.match(src, /formatWorkspaceError\(/, `${rel} must format caught errors via formatWorkspaceError`);
   }
+});
+
+test('#928: Simulate/FEA/Fatigue panels (StructuralFeaLabPanel, Tet4WgslFeaSection, LiveHexFeaSection, RainflowFatigueSection) wire useStudioT() with KO i18n and <40KB shard', () => {
+  const enShardPath = resolve(STUDIO_SRC, 'i18n/locales/en/simulate-fea.json');
+  const koShardPath = resolve(STUDIO_SRC, 'i18n/locales/ko/simulate-fea.json');
+  assert.ok(statSync(enShardPath).size < 40 * 1024, 'en/simulate-fea.json must be < 40 KB');
+  assert.ok(statSync(koShardPath).size < 40 * 1024, 'ko/simulate-fea.json must be < 40 KB');
+
+  const enShard = JSON.parse(readFileSync(enShardPath, 'utf8')) as Record<string, string>;
+  const koShard = JSON.parse(readFileSync(koShardPath, 'utf8')) as Record<string, string>;
+  assert.deepEqual(Object.keys(koShard).sort(), Object.keys(enShard).sort());
+
+  for (const rel of [
+    'ui/StructuralFeaLabPanel.tsx',
+    'ui/Tet4WgslFeaSection.tsx',
+    'ui/LiveHexFeaSection.tsx',
+    'ui/RainflowFatigueSection.tsx',
+  ]) {
+    const src = readFileSync(resolve(STUDIO_SRC, rel), 'utf8');
+    assert.match(src, /useStudioT\(/, `${rel} must wire useStudioT()`);
+  }
+
+  const doc = emptyDoc();
+  const labKo = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(StructuralFeaLabPanel, { doc, onCommit: () => true }),
+    ),
+  );
+  assert.match(labKo, /매트릭스-프리 구조 FEA/);
+  assert.match(labKo, />피로</);
+  assert.match(labKo, />응력</);
+  assert.match(labKo, />판·보</);
+  assert.match(labKo, />FEA 검증 스위트 실행</);
+  assert.doesNotMatch(labKo, /Matrix-Free Structural FEA|Run FEA Suite/);
+
+  const tet4Ko = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(Tet4WgslFeaSection)),
+  );
+  assert.match(tet4Ko, /요소 정식화/);
+  assert.match(tet4Ko, /aria-label="FEA 요소 정식화"/);
+  assert.match(tet4Ko, /워크그룹 크기/);
+  assert.match(tet4Ko, /FEA Matvec 다운로드 \(\.wgsl\)/);
+  assert.doesNotMatch(tet4Ko, /Element Formulation|Workgroup Size|Download FEA Matvec/);
+
+  const liveHexKo = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(LiveHexFeaSection, { doc })),
+  );
+  assert.match(liveHexKo, /실시간 HEX8 구조 FEA 솔버/);
+  assert.match(liveHexKo, /합금 \/ 폴리머/);
+  assert.match(liveHexKo, /aria-label="실시간 HEX8 FEA 재질"/);
+  assert.match(liveHexKo, />등각 뷰</);
+  assert.match(liveHexKo, />측면 X-Z 뷰</);
+  assert.doesNotMatch(liveHexKo, /Live Hex8 Structural FEA Solver|Alloy \/ Polymer|Isometric View|Side X-Z View/);
+
+  const rainflowKo = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(RainflowFatigueSection)),
+  );
+  assert.match(rainflowKo, /ASTM E1049 레인플로우 &amp; 마이너 손상/);
+  assert.match(rainflowKo, /하중 이력 스펙트럼/);
+  assert.match(rainflowKo, /aria-label="레인플로우 하중 스펙트럼 프리셋"/);
+  assert.match(rainflowKo, /완전 사이클/);
+  assert.doesNotMatch(rainflowKo, /Load History Spectrum|Full Cycles|Half Cycles/);
 });
