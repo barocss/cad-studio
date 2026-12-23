@@ -18,6 +18,11 @@ import {
   shouldShowTimeScaleBadge,
   type PlaybackTimeScale,
 } from '../viewport/playbackTimeScale';
+import type {
+  PlaybackMetricBinding,
+  PlaybackMetricSourceCatalog,
+} from '../viewport/playbackMetricOverlay';
+import { PlaybackMetricBindingsPopover } from './PlaybackMetricBindingsPopover';
 import { Icon } from './atoms';
 
 /**
@@ -43,6 +48,9 @@ export function Timeline({
   onTimeScale,
   includeTimeScaleOverlay = true,
   onIncludeTimeScaleOverlay,
+  metricBindings,
+  onMetricBindingsChange,
+  metricSources,
 }: {
   animation: RenderAnimation; time: number; playing: boolean;
   bodyKey: string | null; bodyLabel: string;
@@ -57,6 +65,10 @@ export function Timeline({
   onTimeScale?(scale: PlaybackTimeScale): void;
   includeTimeScaleOverlay?: boolean;
   onIncludeTimeScaleOverlay?(include: boolean): void;
+  /** Playback derived metric overlays (`#1082`). */
+  metricBindings?: readonly PlaybackMetricBinding[];
+  onMetricBindingsChange?(next: PlaybackMetricBinding[]): void;
+  metricSources?: PlaybackMetricSourceCatalog;
 }) {
   const keys = bodyKey ? animation.tracks[bodyKey] ?? [] : [];
   const now = bodyKey ? offsetsAt(animation, time).get(bodyKey) ?? [0, 0, 0] : [0, 0, 0];
@@ -147,6 +159,14 @@ export function Timeline({
           />
           {t('playback.timeScale.exportOverlay')}
         </label>
+      )}
+      {onMetricBindingsChange && metricSources && (
+        <PlaybackMetricBindingsPopover
+          surface="render"
+          bindings={metricBindings ?? []}
+          onChange={onMetricBindingsChange}
+          sources={metricSources}
+        />
       )}
       {onExportVideo && (
         <Button

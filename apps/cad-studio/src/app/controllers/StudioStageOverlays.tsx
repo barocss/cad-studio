@@ -33,6 +33,7 @@ import { ViewportNoticeSlot } from '../../ui/ViewportNoticeSlot';
 import { convertMeshBodyToEditableBrepDoc, isMeshFacetedBody } from '../../ui/meshToBrepFlowModel';
 import { PluginReadOnlyBanner } from '../../ui/PluginReadOnlyBanner';
 const Timeline = lazy(() => import('../../ui/Timeline').then(m => ({ default: m.Timeline })));
+import { PlaybackMetricOverlayHudLive } from '../../ui/PlaybackMetricOverlayHud';
 import { ViewDisplayControls } from '../../ui/ViewDisplayControls';
 import { readDrawing } from '@barocss/cad-model/drawing';
 import { ADD_ASSEMBLY_MATE_COMMAND, emptySel, OPEN_VERIFICATION_LABS_COMMAND, PALETTE_EXTRA, TOGGLE_DOC_UNITS_COMMAND, TOGGLE_SECTION_VIEW_COMMAND } from '../studioConstants';
@@ -188,6 +189,7 @@ export function StudioStageOverlays({
     referencePreview, clearReferencePreview, receiveReferenceLabels,
     hud, render, renderGeometryReady, renderShots, time, setTime, playing, setPlaying, play, videoBusy,
     renderTimeScale, setRenderTimeScale, includeRenderTimeScaleOverlay, setIncludeRenderTimeScaleOverlay,
+    playbackMetricBindings, setPlaybackMetricBindings, playbackMetricMeasurements, playbackMetricSources, effectiveParameters,
     exportRenderVideo, viewport, historyLayout, editNode, highlightedReaders, innerSteps, freeSketches, setRowHover,
     pickProfile, openFromHistory, setHistoryMenu, openHistoryFeature, workspaceModeExit,
     inPlace, askDiscard, setAskDiscard, startInPlace, finishInPlaceSession, cancelInPlaceSession,
@@ -1088,6 +1090,16 @@ export function StudioStageOverlays({
         </Suspense>
       )}
 
+      {!sketch && !drawing && playbackMetricBindings.length > 0 && (
+        <PlaybackMetricOverlayHudLive
+          bindings={playbackMetricBindings}
+          parameters={effectiveParameters}
+          measurements={playbackMetricMeasurements}
+          poseStore={robotMotion.poseStore}
+          jointTree={robotMotion.jointTree}
+        />
+      )}
+
       {rendering && !sketch && (() => {
         const i = selectedBodies(selection)[0], b = i !== undefined ? bodies[i] : undefined;
         const ref = b ? refOf(b) : null, node = ref ? evaluated.nodes[ref.node] : null;
@@ -1110,6 +1122,9 @@ export function StudioStageOverlays({
               onTimeScale={setRenderTimeScale}
               includeTimeScaleOverlay={includeRenderTimeScaleOverlay}
               onIncludeTimeScaleOverlay={setIncludeRenderTimeScaleOverlay}
+              metricBindings={playbackMetricBindings}
+              onMetricBindingsChange={setPlaybackMetricBindings}
+              metricSources={playbackMetricSources}
             />
           </Suspense>
         );

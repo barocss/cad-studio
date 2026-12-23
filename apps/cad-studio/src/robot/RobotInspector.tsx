@@ -15,6 +15,20 @@ import { applyJointLimitToDoc, clampJointPoseToSettings } from '../assembly/join
 import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
 
 import type { RecordVideoOptions } from '../viewport/useRenderPlayback';
+import {
+  buildUserJointMetricValues,
+  evaluatePlaybackMetrics,
+  type PlaybackMetricBinding,
+  type PlaybackMetricSourceCatalog,
+} from '../viewport/playbackMetricOverlay';
+
+export interface RobotInspectorMetricOverlays {
+  bindings: readonly PlaybackMetricBinding[];
+  onChange(next: PlaybackMetricBinding[]): void;
+  sources: PlaybackMetricSourceCatalog;
+  parameters?: Record<string, number>;
+  measurements?: Record<string, number>;
+}
 
 export interface RobotInspectorChanges {
   canChangeDocument(): boolean;
@@ -31,10 +45,11 @@ export interface RobotInspectorProps {
   video: { busy: boolean; record(seconds: number, draw: (time: number) => void, name: string, options?: RecordVideoOptions): Promise<void> };
   changes: RobotInspectorChanges;
   engine?: EngineClient;
+  metricOverlays?: RobotInspectorMetricOverlays;
 }
 
 /** Existing joints/motion inspector, using the assembly's robot export controller. */
-export function RobotInspector({ controller, motion: joints, loopMotionContext, chosenMotion, video, changes, engine }: RobotInspectorProps) {
+export function RobotInspector({ controller, motion: joints, loopMotionContext, chosenMotion, video, changes, engine, metricOverlays }: RobotInspectorProps) {
   const pathCheckReq = useRef(0);
   const { model: { doc, bodies, instanceBodies }, fileName, onNotice: setToast, jointTree, robotReady, linkInertias, jointMasses,
     reportMotionError, exportUrdfFile, exportMjcfFile, exportSdfFile, exportUsdFile } = controller;
@@ -55,15 +70,30 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
           controls: { onPlay: playMotion, onPause: () => setMotionPlaying(false), onTime: scrubMotion, onLoop: setMotionLoop, onSpeed: setMotionSpeed,
             includeTimeScaleOverlay: includeMotionTimeScaleOverlay,
             onIncludeTimeScaleOverlay: setIncludeMotionTimeScaleOverlay,
+            metricBindings: metricOverlays?.bindings,
+            onMetricBindingsChange: metricOverlays?.onChange,
+            metricSources: metricOverlays?.sources,
             onExportVideo: () => {
               const m = freezeMotion();
               if (!m) return;
               setMotionPlaying(false);
+              const bindings = metricOverlays?.bindings ?? [];
+              const evaluateMetrics = bindings.some(b => b.enabled)
+                ? () => evaluatePlaybackMetrics(bindings, {
+                    parameters: metricOverlays?.parameters,
+                    jointValues: buildUserJointMetricValues(jointTree, poseStore.get()),
+                    measurements: metricOverlays?.measurements,
+                  })
+                : undefined;
               void recordVideo(
                 m.duration,
                 t => showMotionAt(m, t),
                 `${fileName}-${motionChoice ?? 'motion'}.webm`,
-                { timeScale: motionSpeed, includeTimeScaleOverlay: includeMotionTimeScaleOverlay },
+                {
+                  timeScale: motionSpeed,
+                  includeTimeScaleOverlay: includeMotionTimeScaleOverlay,
+                  evaluateMetrics,
+                },
               );
             }, exporting: videoBusy,
             saved: (doc.robot?.motions ?? []).map(m => m.name), choice: motionChoice, onChoose: setMotionChoice,

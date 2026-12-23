@@ -16,10 +16,15 @@ import {
   shouldShowTimeScaleBadge,
   type PlaybackTimeScale,
 } from './playbackTimeScale';
+import {
+  drawPlaybackMetricOverlay,
+  type EvaluatedPlaybackMetric,
+} from './playbackMetricOverlay';
 
 export interface RecordVideoOptions {
   timeScale?: number;
   includeTimeScaleOverlay?: boolean;
+  evaluateMetrics?: (simTime: number) => readonly EvaluatedPlaybackMetric[];
 }
 
 interface RenderPlaybackOptions {
@@ -29,12 +34,13 @@ interface RenderPlaybackOptions {
   viewport: RefObject<ViewportHandle | null>;
   fileName: string;
   onNotice(notice: FriendlyError): void;
+  evaluateMetrics?: (simTime: number) => readonly EvaluatedPlaybackMetric[];
 }
 /** Minimum interval (ms) between React `setTime` commits during pure turntable playback to avoid 60 Hz full-app re-renders. */
 export const TURNTABLE_UI_SYNC_INTERVAL_MS = 100;
 const MAX_FRAME_DT_SECONDS = 0.1;
 
-export function useRenderPlayback({ render, rendering, state, viewport, fileName, onNotice: setToast }: RenderPlaybackOptions) {
+export function useRenderPlayback({ render, rendering, state, viewport, fileName, onNotice: setToast, evaluateMetrics }: RenderPlaybackOptions) {
   const { time, setTime, playing, setPlaying, turnFrom } = state;
   const [timeScale, setTimeScaleState] = useState<PlaybackTimeScale>(DEFAULT_PLAYBACK_TIME_SCALE);
   const [includeTimeScaleOverlay, setIncludeTimeScaleOverlay] = useState<boolean>(true);
@@ -130,8 +136,19 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
       const badgeLabel = includeOverlay && shouldShowTimeScaleBadge(effectiveScale)
         ? formatTimeScaleBadge(effectiveScale, loadStudioLocale())
         : null;
-      const postDraw = badgeLabel
-        ? (ctx: OffscreenCanvasRenderingContext2D, width: number, height: number) => drawTimeScaleWatermark(ctx, width, height, badgeLabel)
+      const metricsEvaluator = options?.evaluateMetrics;
+      const postDraw = badgeLabel || metricsEvaluator
+        ? (ctx: OffscreenCanvasRenderingContext2D, width: number, height: number, frameIndex: number) => {
+            if (badgeLabel) {
+              drawTimeScaleWatermark(ctx, width, height, badgeLabel);
+            }
+            if (metricsEvaluator) {
+              const evaluated = metricsEvaluator(plan.simTimeAtFrame(frameIndex));
+              if (evaluated.length > 0) {
+                drawPlaybackMetricOverlay(ctx, width, height, evaluated);
+              }
+            }
+          }
         : undefined;
       const blob = await viewport.current.recordVideo(plan.frameCount, plan.fps, i => draw(plan.simTimeAtFrame(i)), postDraw);
       downloadBytes(new Uint8Array(await blob.arrayBuffer()), name, 'video/webm');
@@ -150,6 +167,7 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
     }, `${fileName}-render.webm`, {
       timeScale: timeScaleRef.current,
       includeTimeScaleOverlay: includeTimeScaleOverlayRef.current,
+      evaluateMetrics,
     });
   };
   const exportImage = async () => {
