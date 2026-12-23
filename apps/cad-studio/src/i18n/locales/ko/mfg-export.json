@@ -70,7 +70,7 @@
   "mfg.print.preparing": "준비 중…",
   "mfg.print.printerBedPlacement": "프린터 및 베드 배치",
   "mfg.frame.cutList": "절단 목록",
-  "mfg.mould.draftMap": "구배 맵",
+  "mfg.mould.draftMap": "기울기 맵",
   "mfg.mould.parting": "파팅 라인",
   "mfg.mould.halves": "상·하형",
   "stepExport.summaryAll": "출력 바디 {total}개 (루트 {roots}개, 숨김 {hidden}개 · 배치 인스턴스 {occurrences}개 중 {placed}개)",

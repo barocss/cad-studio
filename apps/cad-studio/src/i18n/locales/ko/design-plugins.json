@@ -49,7 +49,7 @@
   "designPlugins.mold.partingModeLabel": "파팅 서피스",
   "designPlugins.mold.partingMode.radiated": "방사형",
   "designPlugins.mold.partingMode.ruled": "룰드",
-  "designPlugins.mold.minDraftLabel": "최소 구배각 (°)",
+  "designPlugins.mold.minDraftLabel": "최소 기울기 각도 (°)",
   "designPlugins.mold.paddingLabel": "금형 블록 여백 (mm)",
   "designPlugins.mold.partingOffsetLabel": "파팅 오프셋 (mm)",
   "designPlugins.mold.runBtn": "금형 분할 실행",

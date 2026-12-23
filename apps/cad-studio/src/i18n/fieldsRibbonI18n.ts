@@ -49,8 +49,8 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Wall thickness': '벽 두께',
   'Wall': '벽 두께',
   'Tip radius': '끝 반지름',
-  'Draft angle': '구배 각도',
-  Draft: '구배',
+  'Draft angle': '기울기 각도',
+  Draft: '기울기',
   Fillet: '필렛',
   Chamfer: '모따기',
   // Trim / Sew / Surface
@@ -157,7 +157,7 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Axis at Y': '축 중심 Y',
   'Axis at Z': '축 중심 Z',
   Neutral: '중립면',
-  Pull: '구배 방향',
+  Pull: '기울기 방향',
   'Neutral plane': '중립 평면',
   'Body end': '바디 끝단',
   'Picked edge': '선택된 모서리',
@@ -346,7 +346,7 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Chamfer', '모따기'],
   ['Shell', '쉘'],
   ['Hole', '구멍'],
-  ['Draft', '구배'],
+  ['Draft', '기울기'],
   ['Flange', '플랜지'],
   ['Gusset', '거셋'],
   ['Louver', '루버'],
@@ -553,7 +553,7 @@ const NOTICE_TEXT_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
   'Pick two or more solid flat faces or finished sketches (Shift-click).':
     '로프트할 두 개 이상의 평면 또는 완료된 스케치를 선택하세요 (Shift+클릭).',
   'Pick side faces of one body to draft (Shift-click for more).':
-    '구배를 적용할 단일 바디의 측면을 선택하세요 (Shift+클릭으로 추가 선택).',
+    '기울기를 적용할 단일 바디의 측면을 선택하세요 (Shift+클릭으로 추가 선택).',
   'Select one or more faces on a body to copy or offset as a surface.':
     '곡면으로 복사하거나 오프셋할 바디의 면을 하나 이상 선택하세요.',
   'Interference needs two or more bodies.':

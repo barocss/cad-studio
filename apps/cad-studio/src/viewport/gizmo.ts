@@ -217,7 +217,8 @@ export function layout(g: TransformGizmo, P: Projector) {
         ? (ring.valueDeg - minDeg) / span
         : 0.5;
       const clampedT = Math.max(0, Math.min(1, rawT));
-      const a = (0.06 + 0.88 * clampedT) * Math.PI / 2;
+      const effT = su * sv < 0 ? 1 - clampedT : clampedT;
+      const a = (0.06 + 0.88 * effT) * Math.PI / 2;
       const projectedKnob = P.project(at(g.origin, [[u, su * r * Math.cos(a)], [ev, sv * r * Math.sin(a)]]));
       knob = projectedKnob.every(Number.isFinite) ? projectedKnob : points[Math.floor(points.length / 2)];
     }

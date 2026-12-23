@@ -464,7 +464,7 @@
   "history.feature.pathCutPattern": "경로 컷 패턴",
   "history.feature.fillCutPattern": "채우기 컷 패턴",
   "history.feature.pattern": "패턴",
-  "history.feature.draft": "구배",
+  "history.feature.draft": "기울기",
   "history.feature.split": "분할",
   "history.feature.rib": "리브",
   "history.feature.sketch": "스케치",

@@ -219,8 +219,8 @@ test('Wave 33 Pillar 3: Extrude draft arc, Chamfer distance2/angle handles, and 
   );
   assert.ok(extSpec);
   assert.equal(extSpec.value, 5);
-  assert.equal(extSpec.min, -45);
-  assert.equal(extSpec.max, 45);
+  assert.equal(extSpec.min, -44);
+  assert.equal(extSpec.max, 44);
   const extDot = extSpec.axis[0] * extSpec.radial[0] + extSpec.axis[1] * extSpec.radial[1] + extSpec.axis[2] * extSpec.radial[2];
   assert.ok(Math.abs(extDot) < 1e-6, 'extrude draft axis must be orthogonal to extrusion direction');
   assert.equal(
@@ -254,17 +254,17 @@ test('Wave 33 Pillar 3: Extrude draft arc, Chamfer distance2/angle handles, and 
   assert.equal(chAng.max, 85);
   assert.ok(Math.abs(chAng.axis[1] - 1) < 1e-6, 'chamfer angle rotation axis should match edge tangent');
 
-  // 4. Draft true rotational tilt arc about hinge = cross(pull, faceNormal)
+  // 4. Draft true rotational tilt arc about hinge = cross(faceNormal, pull)
   const draftSpec = resolveDraftTiltGizmoSpec(
     { at: [10, 0, 5], dir: [1, 0, 0] },
     { deg: 8, pull: 'z' },
   );
   assert.ok(draftSpec);
   assert.equal(draftSpec.value, 8);
-  assert.equal(draftSpec.min, -45);
-  assert.equal(draftSpec.max, 45);
-  // cross([0,0,1], [1,0,0]) = [0,1,0]
-  assert.ok(Math.abs(draftSpec.axis[1] - 1) < 1e-6, 'draft hinge axis should be cross(pull, faceNormal) = +Y');
+  assert.equal(draftSpec.min, -44);
+  assert.equal(draftSpec.max, 44);
+  // cross([1,0,0], [0,0,1]) = [0,-1,0] so +deg tilts +pull inward toward -faceNormal
+  assert.ok(Math.abs(draftSpec.axis[1] - (-1)) < 1e-6, 'draft hinge axis should be cross(faceNormal, pull) = -Y');
 
   // 5. Angle clamping helper
   assert.equal(clampGizmoAngle(60, -45, 45, 1), 45);
