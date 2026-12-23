@@ -6,6 +6,8 @@ import enCommands from './en/commands.json';
 import koCommands from './ko/commands.json';
 import enCore from './en/core.json';
 import koCore from './ko/core.json';
+import enDesignPlugins from './en/design-plugins.json';
+import koDesignPlugins from './ko/design-plugins.json';
 import enDiagnostics from './en/diagnostics.json';
 import koDiagnostics from './ko/diagnostics.json';
 import enDrawGdt from './en/draw-gdt.json';
@@ -58,6 +60,7 @@ export const enMessages = {
   ...enAssembleSchema,
   ...enCommands,
   ...enCore,
+  ...enDesignPlugins,
   ...enDiagnostics,
   ...enDrawGdt,
   ...enDrawWorkspace,
@@ -88,6 +91,7 @@ export const koMessages = {
   ...koAssembleSchema,
   ...koCommands,
   ...koCore,
+  ...koDesignPlugins,
   ...koDiagnostics,
   ...koDrawGdt,
   ...koDrawWorkspace,

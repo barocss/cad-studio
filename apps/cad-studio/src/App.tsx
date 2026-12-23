@@ -122,7 +122,9 @@ const StepExportPanel = lazy(() => import('./files/StepExportPanel').then(m => (
 const ProposalBrowser = lazy(() => import('./ui/ProposalBrowser').then(m => ({ default: m.ProposalBrowser })));
 const QuickFitModeView = lazy(() => import('./ui/QuickFitModeView').then(m => ({ default: m.QuickFitModeView })));
 const CarveViewsPanel = lazy(() => import('./ui/CarveViewsPanel').then(m => ({ default: m.CarveViewsPanel })));
+import type { DesignPluginTab } from './ui/designPluginsModel';
 const TpmsLatticePanel = lazy(() => import('./ui/TpmsLatticePanel').then(m => ({ default: m.TpmsLatticePanel })));
+const DesignPluginsPanel = lazy(() => import('./ui/DesignPluginsPanel').then(m => ({ default: m.DesignPluginsPanel })));
 const RouteBundlePanel = lazy(() => import('./ui/RouteBundlePanel').then(m => ({ default: m.RouteBundlePanel })));
 const VariantExplorerOverlay = lazy(() => import('./ui/VariantExplorerOverlay').then(m => ({ default: m.VariantExplorerOverlay })));
 const VariantParameterScrubber = lazy(() => import('./ui/VariantParameterScrubber').then(m => ({ default: m.VariantParameterScrubber })));
@@ -309,6 +311,7 @@ function StudioShell() {
   }, [sketch]);
   const [carvePanelOpen, setCarvePanelOpen] = useState(false);
   const [tpmsLatticePanelOpen, setTpmsLatticePanelOpen] = useState(false);
+  const [designPluginTab, setDesignPluginTab] = useState<DesignPluginTab | null>(null);
   const [carveSlots, setCarveSlots] = useState<CarveSlotConfig>(() => autoMatchCarveSlots(doc));
   const pendingCarveSlotRef = useRef<{ readonly slot: CarveViewSlotId; readonly prevNodeCount: number } | null>(null);
   const prevSketchForCarveRef = useRef<SketchState | null>(sketch);
@@ -348,6 +351,7 @@ function StudioShell() {
           setRoutePanelOpen(false);
         }
         setTpmsLatticePanelOpen(false);
+        setDesignPluginTab(null);
         setCarveSlots(prev => reconcileCarveSlots(doc, prev));
         layout.setDockCollapsed(false);
         if (!dockDocked) layout.setDockSheet(true);
@@ -365,6 +369,24 @@ function StudioShell() {
           setRoutePanelOpen(false);
         }
         setCarvePanelOpen(false);
+        setDesignPluginTab(null);
+        layout.setDockCollapsed(false);
+        if (!dockDocked) layout.setDockSheet(true);
+      }
+      return next;
+    });
+  }, [discardRouteRef, dockDocked, layout, routePanelOpen, setRoutePanelOpen]);
+
+  const handleOpenDesignPlugin = useCallback((tab: DesignPluginTab) => {
+    setDesignPluginTab(prev => {
+      const next = prev === tab ? null : tab;
+      if (next !== null) {
+        if (routePanelOpen) {
+          discardRouteRef.current();
+          setRoutePanelOpen(false);
+        }
+        setCarvePanelOpen(false);
+        setTpmsLatticePanelOpen(false);
         layout.setDockCollapsed(false);
         if (!dockDocked) layout.setDockSheet(true);
       }
@@ -1918,6 +1940,10 @@ function StudioShell() {
                 active: tpmsLatticePanelOpen && !sketch && !active,
                 onOpen: handleOpenTpmsLattice,
               }}
+              designPluginsAction={{
+                activeTab: !sketch && !active ? designPluginTab : null,
+                onOpen: handleOpenDesignPlugin,
+              }}
               assembleActions={{
                 insertPartActive: libraryOpen,
                 openInsertPart: () => {
@@ -2159,6 +2185,24 @@ function StudioShell() {
               onCommitDoc={nextDoc => commit(nextDoc)}
               onNotify={notifyCanvasVectorNetwork}
               onClose={() => setTpmsLatticePanelOpen(false)}
+            />
+          </Suspense>
+        ) : designPluginTab !== null && workspace === 'Design' && !sketch && !active && !hasDedicatedInspectorSurface ? (
+          <Suspense fallback={null}>
+            <DesignPluginsPanel
+              doc={doc}
+              activeTab={designPluginTab}
+              onChangeTab={setDesignPluginTab}
+              selectedBody={selBodies[0] ?? null}
+              selectedBodyName={(() => {
+                const b = selBodies[0];
+                if (!b) return null;
+                const node = b.ref !== undefined ? doc.nodes[b.ref.node] : undefined;
+                return (node && 'name' in node && typeof node.name === 'string' && node.name.trim()) ? node.name : b.key;
+              })()}
+              onCommitDoc={nextDoc => commit(nextDoc)}
+              onNotify={notifyCanvasVectorNetwork}
+              onClose={() => setDesignPluginTab(null)}
             />
           </Suspense>
         ) : activeDockTab === 'inspect' ? (
