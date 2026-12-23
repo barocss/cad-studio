@@ -163,6 +163,9 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Picked edge': '선택된 모서리',
   Result: '결과',
   Operation: '연산',
+  'Split tool': '절단 도구',
+  'Sketch index': '스케치 번호',
+  'Surface body': '곡면 바디',
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -181,6 +184,8 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   Blind: '지정 깊이',
   Solid: '솔리드',
   Surface: '곡면',
+  'Sketch curve': '스케치 선',
+  Plane: '평면',
   Sheet: '시트',
   Both: '양쪽',
   'Both sides': '양방향',

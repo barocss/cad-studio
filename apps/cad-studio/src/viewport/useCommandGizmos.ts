@@ -898,7 +898,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   const splitBody = splitBodies.length === 1 ? splitBodies[0] : undefined;
   const cmdBody = active?.cmd.id === 'move' ? moveBodyIndex(active.ctx) : active?.cmd.id === 'rotate' ? rotateBodyIndex(active.ctx)
     : scaleBodies.length === 1 ? scaleBodies[0] : undefined;
-  const splitGizmo: TransformGizmo | null = active?.cmd.id === 'split' && splitBody !== undefined && bodies[splitBody]?.mesh ? (() => {
+  const splitGizmo: TransformGizmo | null = active?.cmd.id === 'split' && (!active.values.toolKind || active.values.toolKind === 'plane') && splitBody !== undefined && bodies[splitBody]?.mesh ? (() => {
     const bodyBounds = bodies[splitBody].mesh.bounds;
     const spec = resolveSplitPlaneGizmoSpec(bodyBounds, active.values);
     if (!spec) return null;

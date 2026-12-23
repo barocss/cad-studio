@@ -68,8 +68,27 @@ export function formatBodyTopologyName(rawName: string, body: BodyResult, surfac
  * Resolve body feature steps including any direct parent Sketch node(s) so single-extrude
  * bodies (`Sketch 1 -> Extrude 10`) can cleanly expand `Show its features` in the Browser tree (#1177).
  */
-export function resolveBodyTreeSteps(nodes: readonly ModelNode[], top: number): number[] {
-  const solidSteps = bodySteps(nodes, top);
+export function resolveBodyTreeSteps(
+  nodes: readonly ModelNode[],
+  top: number,
+  refSide?: string,
+): number[] {
+  const rawSolidSteps = bodySteps(nodes, top);
+  // Secondary split half (`side === 'positive'`) starts its tree branch at the `split` node
+  // so shared pre-split features (e.g. sketch/extrude/hole) are NOT duplicated under both split bodies.
+  let solidSteps = rawSolidSteps;
+  if (refSide === 'positive') {
+    let splitPos = -1;
+    for (let idx = rawSolidSteps.length - 1; idx >= 0; idx--) {
+      if (nodes[rawSolidSteps[idx]]?.kind === 'split') {
+        splitPos = idx;
+        break;
+      }
+    }
+    if (splitPos >= 0) {
+      solidSteps = rawSolidSteps.slice(splitPos);
+    }
+  }
   const out: number[] = [];
   const seen = new Set<number>();
   for (const stepIdx of solidSteps) {
@@ -135,7 +154,9 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   const highlightedNodeSet = useMemo(() => new Set(highlightedNodes ?? []), [highlightedNodes]);
   const stepsOf = useCallback((i: number) => {
     const body = bodies[i];
-    return body ? resolveBodyTreeSteps(evaluated.nodes, refOf(body).node) : [];
+    if (!body) return [];
+    const r = refOf(body);
+    return resolveBodyTreeSteps(evaluated.nodes, r.node, r.side);
   }, [evaluated.nodes, bodies]);
   const setOpen = useCallback((key: string, open: boolean) => setExpanded(x => open ? (x.includes(key) ? x : [...x, key]) : x.filter(k => k !== key)), [setExpanded]);
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
@@ -181,7 +202,8 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
       if (!e.shiftKey) anchorIndexRef.current = i;
       setSelection({ faces: [], edges: [], bodies: [...nextBodies] });
     };
-    const steps = resolveBodyTreeSteps(evaluated.nodes, refOf(b).node), open = expandedSet.has(b.key);
+    const bodyRef = refOf(b);
+    const steps = resolveBodyTreeSteps(evaluated.nodes, bodyRef.node, bodyRef.side), open = expandedSet.has(b.key);
     const hasHighlightedStep = steps.some(k => highlightedNodeSet.has(k));
     const rawLast = lastFeature(doc, b);
     const terminalNode = doc.nodes[refOf(b).node];
