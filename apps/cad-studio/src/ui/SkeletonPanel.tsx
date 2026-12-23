@@ -175,16 +175,27 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
       </div>
 
       {/* Work plane + Axis lock */}
-      <div className="grid grid-cols-2 gap-1.5">
-        <div className="grid grid-cols-3 gap-0.5 rounded-lg border border-border/70 bg-background/70 p-0.5" role="group" aria-label="Work plane">
+      <div className="grid grid-cols-1 gap-1.5">
+        <div className="grid grid-cols-4 gap-0.5 rounded-lg border border-border/70 bg-background/70 p-0.5" role="group" aria-label="Work plane">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-pressed={editor.autoPlane}
+            className={`h-7 rounded-md px-1 text-[11px] ${editor.autoPlane ? SEG_ACTIVE : SEG_IDLE}`}
+            onMouseDown={preventDockPointerFocus}
+            onClick={() => editor.setAutoPlane(true)}
+          >
+            {t('sketch3d.planeAuto')}
+          </Button>
           {(['xy', 'xz', 'yz'] as const).map(p => (
             <Button
               key={p}
               type="button"
               variant="ghost"
               size="xs"
-              aria-pressed={editor.plane === p}
-              className={`h-7 rounded-md px-1 text-[11.5px] uppercase ${editor.plane === p ? SEG_ACTIVE : SEG_IDLE}`}
+              aria-pressed={!editor.autoPlane && editor.plane === p}
+              className={`h-7 rounded-md px-1 text-[11.5px] uppercase ${!editor.autoPlane && editor.plane === p ? SEG_ACTIVE : SEG_IDLE}`}
               onMouseDown={preventDockPointerFocus}
               onClick={() => editor.setPlane(p)}
             >
