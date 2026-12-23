@@ -2,13 +2,20 @@
 // (samples/robots: index.json and a .bcad each, every one with a demo motion), listed in Templates and opened as Open
 // opens a file. The index is read when the studio loads; a sample's document only when it is opened.
 
+import robotSamplesIndex from '../samples/robots/index.json';
+
 export interface RobotSample { id: string; title: string; about: string; file: string }
 
-const index = import.meta.glob('../samples/robots/index.json', { eager: true, import: 'default' }) as Record<string, RobotSample[]>;
-const files = import.meta.glob('../samples/robots/*.bcad', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>;
+const files: Record<string, () => Promise<string>> = (() => {
+  try {
+    return import.meta.glob('../samples/robots/*.bcad', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>;
+  } catch {
+    return {};
+  }
+})();
 
 /** The samples, in the index's order. */
-export const ROBOT_SAMPLES: readonly RobotSample[] = Object.values(index)[0] ?? [];
+export const ROBOT_SAMPLES: readonly RobotSample[] = robotSamplesIndex as readonly RobotSample[];
 
 /** A sample's document as a file, as Open takes it (its name the sample's file name). */
 export async function robotSampleFile(sample: RobotSample): Promise<File> {

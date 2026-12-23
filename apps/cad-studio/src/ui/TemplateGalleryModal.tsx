@@ -15,6 +15,7 @@ import { isTemplateCardLoading, translateUxPolish } from '../i18n/uxPolishI18n';
 import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine';
 import { ToolIconButton } from '@/components/ui/tool-button';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Icon } from './atoms';
@@ -39,6 +40,13 @@ import {
   type TemplateGalleryCategory,
 } from './templateGalleryCatalog';
 import { TemplatePreviewArtwork } from './TemplatePreviewArtwork';
+import {
+  CATALOG_MANIFEST,
+  acknowledgeCatalogVersion,
+  detectCatalogVersionChange,
+  findRemovedCatalogMatches,
+  type CatalogVersionChangeResult,
+} from '../templates/catalogManifest';
 
 export interface TemplateGalleryModalProps {
   inOverflow?: boolean;
@@ -54,6 +62,12 @@ export interface TemplateGalleryModalProps {
   focusOnOpen: RefObject<boolean>;
   /** Optional initial loading item ID for deterministic UI verification. */
   initialLoadingItemId?: string | null;
+  /** Optional initial category tab for deterministic UI/SSR verification. */
+  initialCategory?: TemplateGalleryCategory;
+  /** Optional initial search query for deterministic UI/SSR verification. */
+  initialSearchQuery?: string;
+  /** Optional session version-change state override for deterministic UI/SSR verification. */
+  initialVersionChange?: CatalogVersionChangeResult | null;
 }
 
 type GalleryActionItem = TemplateGalleryCardMeta & (
@@ -82,14 +96,22 @@ export function TemplateGalleryModal({
   originFocus,
   focusOnOpen,
   initialLoadingItemId = null,
+  initialCategory = 'all',
+  initialSearchQuery = '',
+  initialVersionChange,
 }: TemplateGalleryModalProps) {
   const locale = useStudioLocale();
   const t = useStudioT();
-  const [category, setCategory] = useState<TemplateGalleryCategory>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const manifest = CATALOG_MANIFEST;
+  const [category, setCategory] = useState<TemplateGalleryCategory>(initialCategory);
+  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
   const [savedRevision, setSavedRevision] = useState(0);
   const [loadingItemId, setLoadingItemId] = useState<string | null>(initialLoadingItemId);
   const [loadingItemName, setLoadingItemName] = useState<string | null>(null);
+  const [versionNotice, setVersionNotice] = useState<CatalogVersionChangeResult | null>(() =>
+    initialVersionChange !== undefined ? initialVersionChange : detectCatalogVersionChange(manifest.version),
+  );
+  const [versionNoticeDismissed, setVersionNoticeDismissed] = useState(false);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -100,8 +122,6 @@ export function TemplateGalleryModal({
   const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setCategory('all');
-    setSearchQuery('');
     setSavedRevision(v => v + 1);
   }, []);
 
@@ -196,6 +216,22 @@ export function TemplateGalleryModal({
     () => filterTemplateGalleryItems(allItems, category, searchQuery),
     [allItems, category, searchQuery],
   );
+  const removedMatches = useMemo(
+    () => findRemovedCatalogMatches(searchQuery),
+    [searchQuery],
+  );
+  const coveredRobotCategoryCount = useMemo(
+    () => manifest.robotCoverage.filter(item => item.covered).length,
+    [manifest.robotCoverage],
+  );
+  const showRobotCoverage = category === 'robots' || category === 'all';
+  const showVersionNotice = Boolean(versionNotice?.changed) && !versionNoticeDismissed;
+
+  const dismissVersionNotice = () => {
+    acknowledgeCatalogVersion(manifest.version);
+    setVersionNoticeDismissed(true);
+    setVersionNotice(prev => (prev ? { ...prev, changed: false } : prev));
+  };
 
   const modal = (
     <div
@@ -229,7 +265,21 @@ export function TemplateGalleryModal({
               <Icon name="library_add" small />
             </span>
             <div>
-              <h2 className="tpl-gallery-title">{t('templates.title')}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="tpl-gallery-title">{t('templates.title')}</h2>
+                <Badge
+                  variant="secondary"
+                  className="font-mono text-[11px] font-medium"
+                  data-catalog-manifest-version={manifest.version}
+                  title={t('templates.catalog.versionTitle', {
+                    version: manifest.version,
+                    templates: String(manifest.templateIds.length),
+                    robots: String(manifest.robotSampleIds.length),
+                  })}
+                >
+                  {t('templates.catalog.versionBadge', { version: manifest.version })}
+                </Badge>
+              </div>
               <p className="tpl-gallery-sub">
                 {t('templates.subtitle')}
               </p>
@@ -306,6 +356,66 @@ export function TemplateGalleryModal({
           })}
         </div>
 
+        {showVersionNotice && versionNotice && (
+          <div
+            className="mx-3 mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-primary/40 bg-primary/10 px-2.5 py-1.5 text-xs text-foreground"
+            role="status"
+            aria-live="polite"
+            data-catalog-version-changed="true"
+            data-catalog-prev-version={versionNotice.previousVersion ?? ''}
+            data-catalog-curr-version={versionNotice.currentVersion}
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <strong className="font-semibold text-foreground">{t('templates.catalog.versionChangedTitle')}</strong>
+              <span className="text-muted-foreground">
+                {t('templates.catalog.versionChangedDetail', {
+                  previous: versionNotice.previousVersion ?? '',
+                  current: versionNotice.currentVersion,
+                })}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={dismissVersionNotice}
+            >
+              {t('templates.catalog.dismissNotice')}
+            </Button>
+          </div>
+        )}
+
+        {showRobotCoverage && (
+          <div
+            className="mx-3 mt-2 flex flex-wrap items-center gap-1.5 rounded border border-border/70 bg-muted/30 px-2.5 py-1.5 text-xs"
+            data-catalog-coverage="true"
+          >
+            <span className="font-medium text-foreground">{t('templates.catalog.coverageTitle')}</span>
+            <span className="text-[11px] text-muted-foreground">
+              ({t('templates.catalog.coverageSummary', {
+                covered: String(coveredRobotCategoryCount),
+                total: String(manifest.robotCoverage.length),
+              })})
+            </span>
+            <div className="flex flex-wrap items-center gap-1">
+              {manifest.robotCoverage.map(cov => (
+                <Badge
+                  key={cov.id}
+                  variant={cov.covered ? 'secondary' : 'outline'}
+                  className={cov.covered ? 'border-primary/40 text-foreground' : 'text-muted-foreground opacity-80'}
+                  data-coverage-category={cov.id}
+                  data-coverage-count={cov.count}
+                  data-coverage-included={cov.covered ? 'true' : 'false'}
+                >
+                  {cov.covered
+                    ? `${t(cov.labelKey)} · ${cov.count}`
+                    : `${t(cov.labelKey)} · 0 (${t('templates.catalog.coverageNotIncluded')})`}
+                </Badge>
+              ))}
+            </div>
+          </div>
+        )}
+
         {loadingItemId !== null && (
           <div
             className="mx-3 mt-2 flex items-center gap-2 rounded border border-border/70 bg-muted/40 px-2.5 py-1.5 text-xs text-foreground"
@@ -320,9 +430,72 @@ export function TemplateGalleryModal({
         )}
 
         <div className="tpl-gallery-body" aria-busy={loadingItemId !== null || undefined}>
+          {removedMatches.length > 0 && filteredItems.length > 0 && (
+            <div
+              className="mb-3 rounded border border-primary/35 bg-primary/10 px-3 py-2 text-xs text-foreground"
+              role="status"
+              aria-live="polite"
+              data-catalog-removed-notice="true"
+            >
+              <div className="font-semibold text-foreground">{t('templates.catalog.removedNoticeTitle')}</div>
+              <div className="mt-1 flex flex-col gap-1.5">
+                {removedMatches.map(match => (
+                  <div key={match.legacyId} className="flex flex-wrap items-center justify-between gap-2" data-removed-legacy-id={match.legacyId}>
+                    <span className="text-muted-foreground">{t(match.reasonKey)}</span>
+                    {match.replacementName && match.replacementSearchQuery && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => {
+                          setCategory('all');
+                          setSearchQuery(match.replacementSearchQuery!);
+                          searchInput.current?.focus();
+                        }}
+                      >
+                        {t('templates.catalog.removedActionTryReplacement', { name: match.replacementName })}
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {filteredItems.length === 0 ? (
             <div className="tpl-gallery-empty">
-              <p>{t('templates.noMatch', { query: searchQuery.trim() })}</p>
+              {removedMatches.length > 0 ? (
+                <div
+                  className="mx-auto mb-3 max-w-lg rounded border border-primary/35 bg-primary/10 px-3 py-2.5 text-left text-xs text-foreground"
+                  role="status"
+                  aria-live="polite"
+                  data-catalog-removed-notice="true"
+                >
+                  <div className="font-semibold text-foreground">{t('templates.catalog.removedNoticeTitle')}</div>
+                  <div className="mt-1.5 flex flex-col gap-2">
+                    {removedMatches.map(match => (
+                      <div key={match.legacyId} className="flex flex-wrap items-center justify-between gap-2" data-removed-legacy-id={match.legacyId}>
+                        <span className="text-muted-foreground">{t(match.reasonKey)}</span>
+                        {match.replacementName && match.replacementSearchQuery && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => {
+                              setCategory('all');
+                              setSearchQuery(match.replacementSearchQuery!);
+                              searchInput.current?.focus();
+                            }}
+                          >
+                            {t('templates.catalog.removedActionTryReplacement', { name: match.replacementName })}
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p>{t('templates.noMatch', { query: searchQuery.trim() })}</p>
+              )}
               <Button
                 variant="ghost"
                 size="sm"
