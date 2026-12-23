@@ -89,9 +89,9 @@
   "sketch.booleans.exclude": "제외",
   "sketch.booleans.slice": "면 분할",
   "sketch.booleans.extractOuter": "외곽선 추출",
-  "sketch.booleans.extractOuterTip": "겹친 도형이나 보조선에서 가장 바깥쪽 실선 외곽선만 추출합니다",
+  "sketch.booleans.extractOuterTip": "원본 도형을 보조선으로 유지한 채 가장 바깥쪽 실선 외곽선만 추출합니다",
   "sketch.booleans.extractOuterDone": "외곽선 {count}개 추출 완료",
-  "sketch.booleans.extractOuterDoneGuides": "외곽선 {count}개 추출 · 보조선 {guides}개 유지",
+  "sketch.booleans.extractOuterDoneGuides": "외곽선 {count}개 추출 · 원본 {guides}개 보조선 유지",
   "sketch.booleans.flatten": "병합",
   "sketch.booleans.confirmFlatten": "병합 확정",
   "sketch.vn.title": "벡터 네트워크",
@@ -514,7 +514,12 @@
   "ribbon.constraintHint.equal": "두 선분 길이 또는 호·원의 반지름을 같게 구속합니다",
   "ribbon.constraintHint.symmetric": "중심선을 기준으로 형상을 좌우 대칭으로 맞춥니다",
   "ribbon.constraintHint.fix": "정점 또는 요소를 현재 좌표에 고정합니다",
-  "sketch.corner.readoutAll": "R {radius} mm · 전체 {count}개 모서리",
+  "sketch.corner.readoutAll": "R {radius} mm · 전체 {count}개 모서리 (⌥: 1개만)",
   "sketch.corner.readoutSelected": "R {radius} mm · 선택 {count}개 모서리",
-  "sketch.corner.readoutSingle": "R {radius} mm · 모서리 #{index}"
+  "sketch.corner.readoutSingle": "R {radius} mm · 모서리 #{index}",
+  "sketch.corner.rectHandleHint": "드래그: 4모서리 동시 · ⌥(Alt)+드래그: 이 모서리만",
+  "sketch.corner.vnHandleHint": "드래그: 모든 모서리 · ⌥(Alt)+드래그 또는 꼭지점 선택 후 드래그: 선택한 모서리만",
+  "sketch.corner.rectReadoutAll": "R {radius} mm · 4모서리 (⌥: 1개만)",
+  "sketch.corner.rectReadoutSingle": "R {radius} mm · 1모서리 (⌥)",
+  "sketch.corner.rectReadoutSharp": "R 0.0 mm (직각)"
 }

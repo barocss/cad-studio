@@ -546,15 +546,19 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         const vy = pt[1] - drag.cornerPoint[1];
         const projDist = vx * drag.inwardBisector[0] + vy * drag.inwardBisector[1];
         const rawR = Math.max(0, Math.min(drag.maxRadius, Math.round(projDist * 2) / 2));
-        const singleIdx = event.altKey ? drag.cornerIndex : undefined;
+        const altOverride = Boolean(event.altKey || altHeld);
+        const singleIdx = altOverride ? drag.cornerIndex : undefined;
         const res = applyRectCornerRadius(drag.baseRect, rawR, singleIdx);
         if (res.ok) {
           const nextShapes = drag.baseShapes.map((sh, i) => (i === drag.shapeIndex ? res.shape : sh));
           applyShapesUpdate(nextShapes, { transient: true, activeIndex: drag.shapeIndex });
+          const radiusStr = res.appliedRadius.toFixed(1);
           setCornerReadout(
             res.appliedRadius > 0
-              ? `R ${res.appliedRadius.toFixed(1)} mm (${singleIdx !== undefined ? '1 corner · ⌥' : '4 corners'})`
-              : 'R 0.0 mm (sharp)',
+              ? singleIdx !== undefined
+                ? t('sketch.corner.rectReadoutSingle', { radius: radiusStr })
+                : t('sketch.corner.rectReadoutAll', { radius: radiusStr })
+              : t('sketch.corner.rectReadoutSharp'),
           );
         }
         return;

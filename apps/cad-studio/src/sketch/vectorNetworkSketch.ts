@@ -838,7 +838,13 @@ export function resolveOuterBoundaryTargetIndices(
   }
   if (selectedExtractable.length >= 2) return selectedExtractable;
   if (selectedExtractable.length === 1) {
-    const comp = collectConnectedOverlapComponent(allShapes, extractableIndices, selectedExtractable[0]!);
+    const pickedIdx = selectedExtractable[0]!;
+    if (allShapes[pickedIdx]?.construction) {
+      const constructionOnly = extractableIndices.filter(idx => Boolean(allShapes[idx]?.construction));
+      const constComp = collectConnectedOverlapComponent(allShapes, constructionOnly, pickedIdx);
+      if (constComp.length >= 2) return constComp;
+    }
+    const comp = collectConnectedOverlapComponent(allShapes, extractableIndices, pickedIdx);
     return comp.length > 0 ? comp : selectedExtractable;
   }
 
@@ -947,9 +953,9 @@ export interface ExtractOuterBoundaryResult {
  * - Evaluates 2D union (temporarily treating construction shapes as solid operands).
  * - Keeps ONLY the outermost positive-area silhouette loop(s), discarding internal crossing segments
  *   and interior hole loops while preserving exact analytic lines & circular arcs.
- * - Construction-guide preservation: source shapes with `construction: true` stay intact in the sketch
- *   as reference guides, and the extracted solid silhouette is appended as the new active profile.
- * - Non-construction source shapes in the extracted cluster are cleanly replaced by the extracted silhouette.
+ * - Non-destructive source preservation: ALL source shapes in the extracted cluster are preserved
+ *   as construction reference guides (`construction: true`), and the extracted solid silhouette is
+ *   appended as the new active solid profile so users can keep adjusting source shapes and re-extracting.
  */
 export function extractSketchOuterBoundary(
   sketch: SketchState,
@@ -1034,6 +1040,9 @@ export function extractSketchOuterBoundary(
     } else if (sh.construction) {
       preservedConstructionCount++;
       keptShapes.push(sh);
+    } else {
+      preservedConstructionCount++;
+      keptShapes.push({ ...sh, construction: true });
     }
   });
 

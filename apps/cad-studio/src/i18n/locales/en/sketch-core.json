@@ -89,9 +89,9 @@
   "sketch.booleans.exclude": "Exclude",
   "sketch.booleans.slice": "Slice",
   "sketch.booleans.extractOuter": "Extract Outer",
-  "sketch.booleans.extractOuterTip": "Extract outermost solid silhouette from overlapping or construction shapes",
+  "sketch.booleans.extractOuterTip": "Extract outermost solid silhouette while keeping source shapes as construction guides",
   "sketch.booleans.extractOuterDone": "Extracted {count} outer contour(s)",
-  "sketch.booleans.extractOuterDoneGuides": "Extracted {count} outer contour(s) · {guides} construction guide(s) preserved",
+  "sketch.booleans.extractOuterDoneGuides": "Extracted {count} outer contour(s) · {guides} source guide(s) preserved",
   "sketch.booleans.flatten": "Flatten",
   "sketch.booleans.confirmFlatten": "Confirm Flatten",
   "sketch.vn.title": "Vector Network",
@@ -514,7 +514,12 @@
   "ribbon.constraintHint.equal": "Constrain two lengths or radii to stay equal",
   "ribbon.constraintHint.symmetric": "Mirror geometry symmetrically across a centerline",
   "ribbon.constraintHint.fix": "Anchor a vertex or entity at its current coordinates",
-  "sketch.corner.readoutAll": "R {radius} mm · All {count} corners",
+  "sketch.corner.readoutAll": "R {radius} mm · All {count} corners (⌥: 1 only)",
   "sketch.corner.readoutSelected": "R {radius} mm · {count} selected corners",
-  "sketch.corner.readoutSingle": "R {radius} mm · Corner #{index}"
+  "sketch.corner.readoutSingle": "R {radius} mm · Corner #{index}",
+  "sketch.corner.rectHandleHint": "Drag: all 4 corners · ⌥(Alt)+Drag: this corner only",
+  "sketch.corner.vnHandleHint": "Drag: all corners · ⌥(Alt)+Drag or select vertex first: single/selected corners only",
+  "sketch.corner.rectReadoutAll": "R {radius} mm · 4 corners (⌥: 1 only)",
+  "sketch.corner.rectReadoutSingle": "R {radius} mm · 1 corner (⌥)",
+  "sketch.corner.rectReadoutSharp": "R 0.0 mm (sharp)"
 }
