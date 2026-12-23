@@ -144,6 +144,8 @@ export function resolveShellMaxSafeThicknessMm(
 
 /**
  * Computes the maximum safe inward draft angle (degrees, in `[1, 44]`) for an active `draft` command.
+ * Accounts for single-face full thickness (opposite wall stays fixed) vs multi-face half thickness,
+ * and uses the actual neutral/parting coordinate to end span along the pull axis.
  */
 export function resolveDraftMaxSafeDeg(
   active: Active | null | undefined,
@@ -157,10 +159,40 @@ export function resolveDraftMaxSafeDeg(
   if (!spans.every(s => Number.isFinite(s) && s > 1e-6)) return null;
   const pullRaw = String(active.values.pull ?? 'z').toLowerCase();
   const axis = pullRaw.endsWith('x') ? 0 : pullRaw.endsWith('y') ? 1 : 2;
-  const pullSpan = spans[axis];
-  const crossSpans = spans.filter((_, i) => i !== axis);
-  const minCrossHalf = Math.min(crossSpans[0], crossSpans[1]) / 2;
-  const maxRad = Math.atan((minCrossHalf * 0.92) / pullSpan);
+  const isNegPull = pullRaw.startsWith('-');
+  const neutralRaw = Number(active.values.neutral);
+  const hasNeutral =
+    Number.isFinite(neutralRaw)
+    && neutralRaw >= min[axis] - 1e-3
+    && neutralRaw <= max[axis] + 1e-3
+    && (active.values.neutralMode === 'fixed' || active.values.sides === 'symmetric' || active.values.sides === 'two');
+  let pullSpan = spans[axis];
+  if (hasNeutral) {
+    const posSpan = Math.max(0, max[axis] - neutralRaw);
+    const negSpan = Math.max(0, neutralRaw - min[axis]);
+    if (active.values.sides === 'symmetric' || active.values.sides === 'two') {
+      pullSpan = Math.max(1e-3, Math.max(posSpan, negSpan));
+    } else {
+      pullSpan = Math.max(1e-3, isNegPull ? negSpan : posSpan);
+    }
+  }
+  const pickedFaces = active.ctx.selection.faces;
+  const isSingleFace = pickedFaces.length === 1;
+  // Determine the face-normal axis when a single planar face is selected so we measure actual wall depth.
+  let depthSpan = Math.min(...spans.filter((_, i) => i !== axis));
+  if (isSingleFace) {
+    const f = bodies[pickedFaces[0].body]?.mesh.faces[pickedFaces[0].face];
+    if (f) {
+      const an = [Math.abs(f.normal[0]), Math.abs(f.normal[1]), Math.abs(f.normal[2])];
+      const nAxis = an[0] >= an[1] && an[0] >= an[2] ? 0 : an[1] >= an[2] ? 1 : 2;
+      if (nAxis !== axis && Number.isFinite(spans[nAxis]) && spans[nAxis] > 1e-6) {
+        depthSpan = spans[nAxis];
+      }
+    }
+  }
+  // Single face keeps the opposite wall fixed (full depth available); multiple faces may taper inward from both sides.
+  const availDepth = isSingleFace ? depthSpan * 0.96 : (depthSpan / 2) * 0.94;
+  const maxRad = Math.atan(availDepth / pullSpan);
   const maxDeg = Math.floor(maxRad * RAD_TO_DEG);
   return Math.max(1, Math.min(44, maxDeg));
 }
@@ -208,7 +240,7 @@ export function resolveProactiveFieldMax(
   if (active.cmd.id === 'extrude' && fieldKey === 'draft') {
     return resolveExtrudeMaxSafeDraftDeg(active);
   }
-  if (active.cmd.id === 'draft' && (fieldKey === 'deg' || fieldKey === 'angle')) {
+  if (active.cmd.id === 'draft' && (fieldKey === 'deg' || fieldKey === 'deg2' || fieldKey === 'angle')) {
     return resolveDraftMaxSafeDeg(active, bodies);
   }
   if (active.cmd.id === 'shell' && (fieldKey === 't' || fieldKey === 'thickness')) {
