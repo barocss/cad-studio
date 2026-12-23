@@ -381,3 +381,43 @@ pub dynamics_event_jump_exact_time :
     dynamics_clamp_cursor eventTime dur ≡ eventTime
 unfolding dynamics_clamp_cursor
 dynamics_event_jump_exact_time eventTime dur hle = omega
+
+-- ============================================================================
+-- 9J. CAM Multi-Operation Pipeline & In-Process Stock Invariants (#815)
+--   - `cam_op_segment_bounds`: enabled operation timeline segment satisfies `0 ≤ start ≤ end ≤ totalMoves`
+--   - `cam_stock_monotonic_after_op`: cumulative in-process stock never increases (`0 ≤ stockAfter ≤ stockBefore`)
+--   - `cam_disabled_op_zero_removal`: a disabled operation removes `0` stock (`stockAfter ≡ stockBefore`)
+-- ============================================================================
+
+pub cam_segment_end : ℕ → ℕ → ℕ → ℕ
+cam_segment_end start opMoves totalMoves = metric_min_nat totalMoves (start + opMoves)
+
+-- Segment bounds indicator in `{0, 1}`: returns `1` iff `start ≤ end` AND `end ≤ totalMoves`.
+pub cam_segment_bounds_ok : ℕ → ℕ → ℕ → ℕ
+cam_segment_bounds_ok start opMoves totalMoves =
+  metric_min_nat
+    (1 - metric_lt_flag (cam_segment_end start opMoves totalMoves) start)
+    (1 - metric_lt_flag totalMoves (cam_segment_end start opMoves totalMoves))
+
+pub cam_op_segment_bounds :
+    (start opMoves totalMoves : ℕ) → start ≤ totalMoves →
+    cam_segment_bounds_ok start opMoves totalMoves ≡ 1
+unfolding cam_segment_bounds_ok cam_segment_end
+cam_op_segment_bounds start opMoves totalMoves hle = omega
+
+pub cam_stock_after_op : Bool → ℕ → ℕ → ℕ
+cam_stock_after_op false stockBefore _       = stockBefore
+cam_stock_after_op true  stockBefore removed = stockBefore - removed
+
+pub cam_stock_monotonic_after_op :
+    (enabled : Bool) → (stockBefore removed : ℕ) →
+    cam_stock_after_op enabled stockBefore removed ≤ stockBefore
+unfolding cam_stock_after_op
+cam_stock_monotonic_after_op false stockBefore removed = omega
+cam_stock_monotonic_after_op true  stockBefore removed = omega
+
+pub cam_disabled_op_zero_removal :
+    (stockBefore removed : ℕ) →
+    cam_stock_after_op false stockBefore removed ≡ stockBefore
+unfolding cam_stock_after_op
+cam_disabled_op_zero_removal _ _ = refl
