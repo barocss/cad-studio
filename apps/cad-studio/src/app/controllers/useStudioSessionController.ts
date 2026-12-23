@@ -469,7 +469,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   const preSketchCameraRef = useRef<RenderCamera | null>(null);
   const sketchNowRef = useRef(sketch);
   sketchNowRef.current = sketch;
-  const autoLookAtSketchRef = useRef(true);
+  const autoLookAtSketchRef = useRef(false);
   const setSketch = useCallback<typeof setSketchRaw>(update => {
     setSketchRaw(prev => {
       const next = typeof update === 'function' ? update(prev) : update;

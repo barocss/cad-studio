@@ -530,6 +530,8 @@
   "split.picker.surfaceClickHint": "Or click a cutting surface body directly in the 3D viewport",
   "inspector.sketch.move3d": "3D Position / Plane",
   "inspector.sketch.planePreset": "Sketch plane preset",
+  "inspector.sketch.rotate3d": "3D Rotate",
+  "inspector.sketch.scale3d": "Scale",
   "curvePattern.editGuideSketch": "Edit guide sketch",
   "curvePattern.editGuide3DSketch": "Edit 3D sketch",
   "curvePattern.new2DSketch": "+ 2D Sketch",

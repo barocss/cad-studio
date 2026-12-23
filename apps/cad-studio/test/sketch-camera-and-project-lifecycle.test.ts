@@ -160,9 +160,9 @@ class MockDirHandle implements DirHandle {
 }
 
 describe('Sketch Camera Auto-Align & Look At (cadrs #680)', () => {
-  it('defaults autoLookAtSketch to true and preserves explicit toggles in navigationPreferences', () => {
-    assert.equal(DEFAULT_NAVIGATION_PREFERENCES.autoLookAtSketch, true);
-    assert.equal(sanitizeNavigationPreferences({}).autoLookAtSketch, true);
+  it('defaults autoLookAtSketch to false (3D-space sketching) and preserves explicit toggles in navigationPreferences', () => {
+    assert.equal(DEFAULT_NAVIGATION_PREFERENCES.autoLookAtSketch, false);
+    assert.equal(sanitizeNavigationPreferences({}).autoLookAtSketch, false);
     assert.equal(sanitizeNavigationPreferences({ autoLookAtSketch: false }).autoLookAtSketch, false);
     assert.equal(sanitizeNavigationPreferences({ autoLookAtSketch: true }).autoLookAtSketch, true);
   });

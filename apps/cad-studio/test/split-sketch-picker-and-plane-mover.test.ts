@@ -11,6 +11,12 @@ import {
 } from '../src/app/splitToolPicker';
 import { resolveActiveProfilePick, shouldKeepProfilesVisibleForActiveCommand } from '../src/app/commandFirstProfile';
 import { resolveCurvePatternGuideSpec } from '../src/viewport/curvePatternGuide';
+import {
+  computeSketchWorldCenter,
+  rotateSketchInDoc,
+  scaleSketchInDoc,
+  translateSketchInDoc,
+} from '../src/app/sketchSpatialTransform';
 
 describe('Split sketch picker & 3D sketch plane mover', () => {
   it('lists standalone sketches first with human-readable labels & plane tags', () => {
@@ -98,5 +104,29 @@ describe('Split sketch picker & 3D sketch plane mover', () => {
       assert.deepEqual(res.selection.bodies, [0]);
       assert.equal(res.active.values.guide, 'sketch:0');
     }
+  });
+
+  it('translates, rotates in-place, and scales a 2D sketch in 3D space', () => {
+    let doc = emptyDoc();
+    doc = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 10] } as SketchNode);
+
+    const center0 = computeSketchWorldCenter(doc, 0);
+    assert.deepEqual(center0, [10, 5, 0]);
+
+    const moved = translateSketchInDoc(doc, 0, [5, -3, 12]);
+    assert.deepEqual((moved.nodes[0] as SketchNode).plane?.origin, [5, -3, 12]);
+
+    const rotated = rotateSketchInDoc(moved, 0, 0, 90);
+    const rotNormal = (rotated.nodes[0] as SketchNode).plane?.normal;
+    assert.ok(rotNormal && Math.abs(rotNormal[1] + 1) < 1e-3 && Math.abs(rotNormal[2]) < 1e-3, '90° X rotation should tilt XY normal to -Y');
+    // Rotating about its own world center should preserve the 3D world center
+    const centerAfterRot = computeSketchWorldCenter(rotated, 0);
+    const centerBeforeRot = computeSketchWorldCenter(moved, 0);
+    assert.ok(Math.hypot(centerAfterRot[0] - centerBeforeRot[0], centerAfterRot[1] - centerBeforeRot[1], centerAfterRot[2] - centerBeforeRot[2]) < 1e-2);
+
+    const scaled = scaleSketchInDoc(doc, 0, 2);
+    const rect = scaled.nodes[0] as Extract<SketchNode, { profile: 'rectangle' }>;
+    assert.deepEqual(rect.min, [-10, -5]);
+    assert.deepEqual(rect.max, [30, 15]);
   });
 });

@@ -15,6 +15,8 @@ import { emptySel } from './app/studioConstants';
 import { middlePlane } from './viewport/sectionView';
 import { shouldKeepProfilesVisibleForActiveCommand } from './app/commandFirstProfile';
 import { PALETTE_EXTRA } from './app/studioConstants';
+import { computeSketchWorldCenter, rotateSketchInDoc, scaleSketchInDoc, translateSketchInDoc } from './app/sketchSpatialTransform';
+import type { TransformGizmo } from './viewport/gizmo';
 import { StudioInspectorColumn } from './app/controllers/StudioInspectorColumn';
 import { StudioLeftPanel } from './app/controllers/StudioLeftPanel';
 import { KeymapProvider } from './app/commands/useKeymapPreferences';
@@ -1135,6 +1137,71 @@ function StudioShell() {
     }
     return keys;
   }, [doc, viewportBodies]);
+  const sketchGizmoBaseRef = useRef<{ readonly doc: typeof doc; readonly origin: [number, number, number] } | null>(null);
+  const sketchTransformGizmo: TransformGizmo | null = useMemo(() => {
+    if (
+      active || sketch || gizmo || routeGizmo || cageInputActive || rendering || drawing || editNode !== null
+      || c.selection.sketches?.length !== 1
+      || c.selection.bodies.length > 0 || c.selection.faces.length > 0 || c.selection.edges.length > 0
+    ) {
+      return null;
+    }
+    const skIdx = c.selection.sketches[0]!;
+    const skNode = doc.nodes[skIdx];
+    if (!skNode || skNode.kind !== 'sketch' || skNode.suppressed) return null;
+    const origin = computeSketchWorldCenter(doc, skIdx);
+    const begin = () => {
+      if (!sketchGizmoBaseRef.current) {
+        sketchGizmoBaseRef.current = { doc, origin };
+      }
+      return sketchGizmoBaseRef.current;
+    };
+    return {
+      origin,
+      move: [0, 1, 2],
+      planes: true,
+      turn: [0, 1, 2],
+      scale: true,
+      onStart: () => {
+        if (!c.canChangeDocument()) return;
+        sketchGizmoBaseRef.current = { doc, origin };
+      },
+      onMove: (delta, done) => {
+        if (!c.canChangeDocument()) return;
+        const base = begin();
+        const nextDoc = translateSketchInDoc(base.doc, skIdx, delta);
+        if (done) {
+          sketchGizmoBaseRef.current = null;
+          commit(nextDoc);
+        } else if (nextDoc !== doc) {
+          commit(nextDoc);
+        }
+      },
+      onTurn: (axis, degrees, done) => {
+        if (!c.canChangeDocument()) return;
+        const base = begin();
+        const nextDoc = rotateSketchInDoc(base.doc, skIdx, axis, degrees, base.origin);
+        if (done) {
+          sketchGizmoBaseRef.current = null;
+          commit(nextDoc);
+        } else if (nextDoc !== doc) {
+          commit(nextDoc);
+        }
+      },
+      onScale: (factor, done) => {
+        if (!c.canChangeDocument()) return;
+        const base = begin();
+        const nextDoc = scaleSketchInDoc(base.doc, skIdx, factor);
+        if (done) {
+          sketchGizmoBaseRef.current = null;
+          commit(nextDoc);
+        } else if (nextDoc !== doc) {
+          commit(nextDoc);
+        }
+      },
+    };
+  }, [active, sketch, gizmo, routeGizmo, cageInputActive, rendering, drawing, editNode, c.selection, doc, c.canChangeDocument, commit]);
+
   const viewportElement = (
     <ViewportErrorBoundary>
       <SceneViewport
@@ -1200,7 +1267,7 @@ function StudioShell() {
       onOpenModelDim={openModelDim}
       onCommitModelDim={commitModelDim}
       onCancelModelDim={cancelModelDim}
-      gizmo={cageInputActive ? cageEd.gizmo : routeGizmo ?? gizmo ?? (distanceMatePreview && ghost?.after && placedPreviewEnabled ? null : instGizmo) ?? poleEditor.gizmo}
+      gizmo={cageInputActive ? cageEd.gizmo : routeGizmo ?? gizmo ?? sketchTransformGizmo ?? (distanceMatePreview && ghost?.after && placedPreviewEnabled ? null : instGizmo) ?? poleEditor.gizmo}
       cage={cageInputActive ? cageEd.overlay : null}
       onPickCage={cageInputActive ? cageEd.onPick : undefined}
       tool={referenceCanvases.tool ?? skel.tool}
