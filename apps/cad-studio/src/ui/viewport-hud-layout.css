@@ -2347,6 +2347,16 @@
   font-size: var(--fs-body);
 }
 
+:root[data-theme='light'] .studio.ia-3panel .dock [data-slot='cad-prefix-unit-input'] > input,
+:root[data-theme='dark'] .studio.ia-3panel .dock [data-slot='cad-prefix-unit-input'] > input {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 /* Custom Range Slider Track & Ringed White Circular Thumb (Mockup #15) */
 .studio-range-slider {
   -webkit-appearance: none;
@@ -4502,7 +4512,7 @@
   z-index: var(--z-popover);
 }
 
-.studio.ia-3panel .canvas-vn-top-hud {
+.studio.ia-3panel .viewport .canvas-vn-top-hud {
   position: fixed;
   top: 116px;
   left: calc((var(--left-floating-end, 324px) + (100vw - var(--inspector-open-w, 324px))) / 2);

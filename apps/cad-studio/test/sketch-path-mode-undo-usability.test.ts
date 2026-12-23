@@ -7,6 +7,7 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import {
   activateSelectedShapeInSketch,
   applyShapesToSketch,
+  applyUnifiedConstructionToggle,
   computeScaledBox,
   computeShapeBounds,
   computeSmartAlignmentSnap,
@@ -14,11 +15,14 @@ import {
   duplicateStepRepeatShapes,
   getSketchShapes,
   hitTestSketchShape,
+  isConstructionActiveForSelection,
   promoteCircleToFourArcPolygon,
   rotateSelectedShapes,
   scaleSelectedShapes,
   translateSelectedShapes,
 } from '../src/sketch/sketch2dTransform';
+import { classifySketchLayerItems, partitionSketchLayerGroups } from '../src/ui/SketchLayersPanel';
+import { findMissingI18nKeys, t as studioT } from '../src/i18n/studioI18n';
 import { collectActiveCanvasCornerHandles } from '../src/sketch/canvasVectorNetwork';
 import { createDraftHistory, draftHistoryState, restoreDraftHistory } from '../src/sketch/draftHistory';
 import { DEFAULT_KEYMAP_PREFERENCES, resolveKeyEventToCommand } from '../src/app/commands/keymap';
@@ -374,4 +378,123 @@ test('Path Edit Mode banner, Circle path edit, 2D Context Menu, and toast-stack 
 
   const cssSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/workspace-ia.css'), 'utf8');
   assert.match(cssSrc, /\.studio\.ia-3panel:has\(\.quad-viewport-toolbar\)\s+\.toast-stack/);
+});
+
+test('Wave 74B Bug 1: construction draw mode toggles sketch.construct for all draw tools even with stale selection & stamps construction: true', () => {
+  const rect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [40, 20] };
+  const drawTools = ['rectangle', 'circle', 'slot', 'polygon', 'arc', 'carc', 'spline'] as const;
+
+  for (const tool of drawTools) {
+    const sk: SketchState = { ...makeSketch([rect]), tool, construct: false };
+    assert.equal(
+      isConstructionActiveForSelection(sk, [0]),
+      false,
+      `tool=${tool}: draw-mode construction indicator must read sketch.construct, not stale selected shape`,
+    );
+    const toggled = applyUnifiedConstructionToggle(sk, [0]);
+    assert.equal(toggled.scope, 'draw-mode', `tool=${tool}: must toggle draw-mode`);
+    assert.equal(Boolean(toggled.next.construct), true, `tool=${tool}: must set sketch.construct=true`);
+    assert.equal(Boolean(getSketchShapes(toggled.next)[0]?.construction), false, `tool=${tool}: must NOT mutate existing solid shape`);
+    assert.equal(isConstructionActiveForSelection(toggled.next, [0]), true);
+  }
+
+  // Verify SketchPanel constructionMode switch binds directly to sketch.construct
+  const panelSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/SketchPanel.tsx'), 'utf8');
+  assert.match(panelSrc, /data-sketch-inspector-construction="true"[\s\S]{0,120}checked=\{Boolean\(sketch\.construct\)\}/);
+
+  // Verify useSketchDraftHistory stamps construction: true from constructRef on fresh shapes
+  const draftHistSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/sketch/useSketchDraftHistory.ts'), 'utf8');
+  assert.match(draftHistSrc, /const c = !prev \|\| fresh \? constructRef\.current : !!prev\.construction;\s*shape = c \? \{ \.\.\.shape, construction: true \}/);
+
+  // Verify Pen/Pencil network commits stamp construction: true when prev.construct is active
+  const clipSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/useCanvasVnSnapAndClipboard.ts'), 'utf8');
+  assert.match(clipSrc, /isFreehandDrawMode && prev\.construct && mergedOrdered\.length > prevShapes\.length/);
+});
+
+test('Wave 74B Bug 2: Path Edit Mode banner clears 2D Sketch Tools toolbar cleanly with zero !important', () => {
+  const hudCss = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/viewport-hud-layout.css'), 'utf8');
+  const ruleMatch = hudCss.match(/\.studio\.ia-3panel\s+\.viewport\s+\.canvas-vn-top-hud\s*\{([^}]+)\}/);
+  assert.ok(ruleMatch, 'viewport-hud-layout.css must define .studio.ia-3panel .viewport .canvas-vn-top-hud');
+  const body = ruleMatch![1]!;
+  assert.match(body, /position:\s*fixed;/);
+  const topMatch = body.match(/top:\s*(\d+)px;/);
+  assert.ok(topMatch, 'canvas-vn-top-hud must set explicit top offset');
+  assert.ok(Number(topMatch![1]) >= 108, `expected top >= 108px to clear SketchToolDock at top:48px, got ${topMatch![1]}px`);
+  assert.equal(/!important/.test(body), false, 'must not use !important');
+});
+
+test('Wave 74B Bug 3: recordSketchDraft triggers reactive re-render so toolbar Undo enables immediately after corner-radius drag', () => {
+  const draftHistSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/sketch/useSketchDraftHistory.ts'), 'utf8');
+  const recMatch = draftHistSrc.match(/const recordSketchDraft = \(before: SketchState, after: SketchState\) => \{([\s\S]*?)\n  \};/);
+  assert.ok(recMatch, 'recordSketchDraft must exist');
+  assert.match(recMatch![1]!, /setHistoryVersion\(v => v \+ 1\)/, 'recordSketchDraft must bump reactive historyVersion');
+
+  // Verify corner-radius fillet commit + Undo + Redo roundtrip in draftHistory
+  const rectPoly: SketchShape = {
+    kind: 'polygon',
+    points: [[0, 0], [40, 0], [40, 20], [0, 20]],
+    closed: true,
+    bulges: [0, 0, 0, 0],
+  };
+  const filletedPoly: SketchShape = {
+    kind: 'polygon',
+    points: [[4, 0], [36, 0], [40, 4], [40, 16], [36, 20], [4, 20], [0, 16], [0, 4]],
+    closed: true,
+    bulges: [0, 0.4142, 0, 0.4142, 0, 0.4142, 0, 0.4142],
+  };
+  const before = makeSketch([rectPoly]);
+  const after = makeSketch([filletedPoly]);
+  const hist = createDraftHistory();
+  hist.push(draftHistoryState(EMPTY_DOC, before), draftHistoryState(EMPTY_DOC, after));
+  assert.equal(hist.available(draftHistoryState(EMPTY_DOC, after)).undo, true);
+  const undone = hist.undo(draftHistoryState(EMPTY_DOC, after));
+  assert.ok(undone);
+  const restoredBefore = restoreDraftHistory(after, undone!);
+  assert.equal((getSketchShapes(restoredBefore)[0] as Extract<SketchShape, { kind: 'polygon' }>).points.length, 4);
+  const redone = hist.redo(draftHistoryState(EMPTY_DOC, restoredBefore));
+  assert.ok(redone);
+  const restoredAfter = restoreDraftHistory(restoredBefore, redone!);
+  assert.equal((getSketchShapes(restoredAfter)[0] as Extract<SketchShape, { kind: 'polygon' }>).points.length, 8);
+});
+
+test('Wave 74B Polish 4 & 5: inline dim suppresses corner/cursor chips & closed construction polygon uses Construction group (not Open Paths)', () => {
+  const overlaySrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/CanvasVectorNetworkOverlay.tsx'), 'utf8');
+  assert.match(overlaySrc, /cornerData=\{inlineDim \? null : cornerData\}/);
+  assert.match(overlaySrc, /filletHoverPreview=\{inlineDim \? null : filletHoverPreview\}/);
+  assert.match(overlaySrc, /liveCursorHudText=\{inlineDim \? null : liveCursorHudText\}/);
+
+  const shapes: SketchShape[] = [
+    { kind: 'rectangle', a: [0, 0], b: [30, 20] },
+    { kind: 'polygon', points: [[0, 0], [20, 0], [10, 15]], closed: true, construction: true },
+    { kind: 'polygon', points: [[0, 30], [25, 30]], closed: false },
+  ];
+  const entries = classifySketchLayerItems(shapes);
+  const groups = partitionSketchLayerGroups(entries);
+  assert.equal(groups.closedEntries.length, 1);
+  assert.equal(groups.openPathEntries.length, 1);
+  assert.equal(groups.constructionEntries.length, 1);
+  assert.equal(groups.constructionEntries[0]!.index, 1, 'Closed construction polygon must be in constructionEntries');
+  assert.equal(groups.openPathEntries.some(e => e.index === 1), false, 'Closed construction polygon must NOT be in openPathEntries');
+
+  assert.equal(studioT('ko', 'sketch.layers.constructionGroup'), '보조선');
+  assert.equal(studioT('en', 'sketch.layers.constructionGroup'), 'Construction');
+  assert.equal(studioT('ko', 'sketch.layers.openPathsGroup'), '열린 패스');
+  assert.equal(studioT('en', 'sketch.layers.openPathsGroup'), 'Open Paths');
+  assert.equal(findMissingI18nKeys('en', 'ko').ok, true);
+  assert.equal(findMissingI18nKeys('ko', 'en').ok, true);
+});
+
+test('Wave 74B Direct Push/Pull cleanup & CadPrefixUnitInput unified styling (zero !important)', () => {
+  const topoSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/SelectionTopologySection.tsx'), 'utf8');
+  assert.equal(/data-direct-push-pull-apply/.test(topoSrc), false, 'Apply button must be removed');
+  assert.equal(/data-direct-push-pull-preset/.test(topoSrc), false, 'Step preset buttons must be removed');
+  assert.match(topoSrc, /data-direct-push-pull-input="true"/);
+  assert.match(topoSrc, /onStep=\{delta => \{[\s\S]{0,400}applyPushPull\(stepDelta\);/);
+
+  const hudCss = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/viewport-hud-layout.css'), 'utf8');
+  const inputRule = hudCss.match(/\[data-slot='cad-prefix-unit-input'\] > input\s*\{([^}]+)\}/);
+  assert.ok(inputRule, 'viewport-hud-layout.css must reset inner input of CadPrefixUnitInput');
+  assert.match(inputRule![1]!, /background:\s*transparent;/);
+  assert.match(inputRule![1]!, /border:\s*0;/);
+  assert.equal(/!important/.test(inputRule![1]!), false);
 });

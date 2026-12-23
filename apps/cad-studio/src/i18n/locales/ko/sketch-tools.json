@@ -124,6 +124,8 @@
   "sketch.layers.badge": "요소 {count}",
   "sketch.layers.closedGroup": "닫힌 도형",
   "sketch.layers.openGroup": "열린 패스 · 보조선",
+  "sketch.layers.openPathsGroup": "열린 패스",
+  "sketch.layers.constructionGroup": "보조선",
   "sketch.layers.refsGroup": "참조 이미지",
   "sketch.layers.empty": "스케치 평면에 도형이나 패스를 그리면 여기에 표시됩니다.",
   "sketch.layers.itemArc": "3점 호",

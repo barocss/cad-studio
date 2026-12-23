@@ -124,6 +124,8 @@
   "sketch.layers.badge": "Items {count}",
   "sketch.layers.closedGroup": "Closed Shapes",
   "sketch.layers.openGroup": "Open Paths & Guides",
+  "sketch.layers.openPathsGroup": "Open Paths",
+  "sketch.layers.constructionGroup": "Construction",
   "sketch.layers.refsGroup": "Reference Images",
   "sketch.layers.empty": "Draw shapes or paths on the sketch plane to see them here.",
   "sketch.layers.itemArc": "3-Pt Arc",

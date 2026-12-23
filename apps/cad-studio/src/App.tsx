@@ -587,15 +587,21 @@ function StudioShell() {
     }
   }, [c.pendingAutoPathEditTarget, sketch]);
 
-  // Clear `canvasVectorMode === 'select'` whenever `sketch.tool` switches to a draw/modify/dim tool
-  // via keyboard shortcut (R / O / A / L / D / T) so the newly selected tool owns pointer input immediately (#118, #366).
+  // Clear `canvasVectorMode === 'select'` and stale shape selection whenever `sketch.tool`
+  // switches to a draw/modify tool (or Pen/Pencil mode) so construction draw mode & pointer input
+  // target new geometry immediately (#118, #366, Wave 74B).
   const activeSketchTool = sketch?.tool ?? null;
   useEffect(() => {
     if (activeSketchTool && activeSketchTool !== 'select') {
       setInstantSizingShapeIndex(null);
+      if (activeSketchTool !== 'dimension') {
+        setSelectedSketchShapeIndices([]);
+      }
       if (canvasVectorMode === 'select' || canvasVectorMode === 'scale') {
         setCanvasVectorMode(null);
       }
+    } else if (canvasVectorMode === 'pen' || canvasVectorMode === 'pencil') {
+      setSelectedSketchShapeIndices([]);
     }
   }, [activeSketchTool, canvasVectorMode]);
 
