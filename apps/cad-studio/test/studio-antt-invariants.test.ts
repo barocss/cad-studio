@@ -29,6 +29,12 @@ import {
   evaluateCamTelemetryAtProgress,
 } from '../src/cam/camPlaybackTelemetry';
 import {
+  addCamOperation,
+  createDefaultCamOperations,
+  runCamOperationPipeline,
+  toggleCamOperation,
+} from '../src/ui/camOperationsModel';
+import {
   createDraftHistory,
   draftHistoryState,
   restoreDraftHistory,
@@ -1537,4 +1543,49 @@ test('AnTT Invariant 9I: dynamics playback cursor clamp, contact interval contai
       assert.ok(jump.focusBodyIndices.length >= 1);
     }
   }
+});
+
+// ============================================================================
+// Invariant 9J: CAM Multi-Operation Pipeline & In-Process Stock
+// (`StudioPlaybackTimeScale.antt`, #815)
+// Mirrors:
+//   cam_op_segment_bounds,
+//   cam_stock_monotonic_after_op,
+//   cam_disabled_op_zero_removal
+// ============================================================================
+
+test('AnTT Invariant 9J: CAM operation timeline segment bounds, monotonic stock, and disabled-op zero removal', () => {
+  let ops = createDefaultCamOperations();
+  ops = addCamOperation(ops, 'pocket');
+  ops = addCamOperation(ops, 'contour');
+  // Disable the second op (Drill) to verify disabled-op zero removal alongside active ops
+  const disabledId = ops[1].id;
+  ops = toggleCamOperation(ops, disabledId);
+
+  const result = runCamOperationPipeline(ops, { widthMm: 80, lengthMm: 48, heightMm: 16 });
+  assert.ok(result.totalMoves > 0);
+  assert.ok(result.segments.length >= 4);
+
+  // 1. cam_op_segment_bounds: 0 <= start <= end <= totalMoves for every enabled segment
+  for (const seg of result.segments) {
+    assert.ok(seg.startMoveIndex >= 0);
+    assert.ok(seg.startMoveIndex <= seg.endMoveIndex);
+    assert.ok(seg.endMoveIndex <= result.totalMoves);
+    assert.ok(seg.startFraction >= 0 && seg.startFraction <= seg.endFraction && seg.endFraction <= 1);
+  }
+
+  // 2 & 3. cam_stock_monotonic_after_op + cam_disabled_op_zero_removal
+  let prevStock = result.initialStockVolumeMm3;
+  for (const evalOp of result.operations) {
+    assert.equal(evalOp.stockVolumeBeforeMm3, prevStock);
+    assert.ok(evalOp.stockVolumeAfterMm3 >= 0);
+    assert.ok(evalOp.stockVolumeAfterMm3 <= evalOp.stockVolumeBeforeMm3);
+    if (!evalOp.op.enabled) {
+      assert.equal(evalOp.removedVolumeMm3, 0);
+      assert.equal(evalOp.stockVolumeAfterMm3, evalOp.stockVolumeBeforeMm3);
+      assert.equal(evalOp.segment, null);
+    }
+    prevStock = evalOp.stockVolumeAfterMm3;
+  }
+  assert.equal(result.finalStockVolumeMm3, prevStock);
 });

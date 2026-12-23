@@ -142,6 +142,9 @@ export const REQUIRED_STUDIO_ANTT_THEOREMS = Object.freeze({
     'dynamics_contact_interval_containment',
     'dynamics_event_jump_valid',
     'dynamics_event_jump_exact_time',
+    'cam_op_segment_bounds',
+    'cam_stock_monotonic_after_op',
+    'cam_disabled_op_zero_removal',
   ]),
 });
 

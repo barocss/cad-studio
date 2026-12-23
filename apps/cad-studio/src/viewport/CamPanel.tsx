@@ -27,8 +27,40 @@ import { CAM_TOOL_NOSE_RINGS, CAM_TOOL_SECTORS } from './camToolGeometry';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 
 import { NativeSelect } from '@/components/ui/native-select';
-
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  CAM_OPERATION_KINDS,
+  addCamOperation,
+  createDefaultCamOperations,
+  findActiveOperationSegment,
+  getCamOperationTools,
+  moveCamOperation,
+  removeCamOperation,
+  resolveOperationJumpMoveIndex,
+  runCamOperationPipeline,
+  toggleCamOperation,
+  updateCamOperation,
+  type CamOperationConfig,
+  type CamOperationKind,
+} from '../ui/camOperationsModel';
+
+const OP_KIND_COLOR: Readonly<Record<CamOperationKind, { dot: string; segment: string }>> = {
+  roughing: { dot: 'bg-amber-400', segment: 'bg-amber-500/80 hover:bg-amber-400' },
+  pocket: { dot: 'bg-sky-400', segment: 'bg-sky-500/80 hover:bg-sky-400' },
+  contour: { dot: 'bg-violet-400', segment: 'bg-violet-500/80 hover:bg-violet-400' },
+  drill: { dot: 'bg-rose-400', segment: 'bg-rose-500/80 hover:bg-rose-400' },
+  finishing: { dot: 'bg-emerald-400', segment: 'bg-emerald-500/80 hover:bg-emerald-400' },
+};
 // G23 CNC (G-R3): the material-removal preview's controls. Session only: nothing here is saved; the program comes from
 // the document's machining stock and geometry, so Save and Open give the same preview. NOT FOR PRODUCTION stays shown.
 
@@ -91,6 +123,9 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
       ? [Math.ceil(stock.partSize[0] + 10), Math.ceil(stock.partSize[1] + 10), Math.ceil(stock.partSize[2] + 6)]
       : [80, 48, 16];
   const [blockDims, setBlockDims] = useState<[number, number, number]>(defaultBlock);
+  const [operations, setOperations] = useState<CamOperationConfig[]>(() => createDefaultCamOperations());
+  const [newOpKind, setNewOpKind] = useState<CamOperationKind>('pocket');
+  const [selectedOpId, setSelectedOpId] = useState<string | null>('op-1');
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<CamPlaybackSpeed>(1);
   const [loop, setLoop] = useState(false);
@@ -173,6 +208,41 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
   const telemetry = telemetrySchedule
     ? evaluateCamTelemetryAtProgress(telemetrySchedule, telemetryProgress01)
     : null;
+  const libraryTools = useMemo(() => getCamOperationTools(), []);
+  const opPipeline = useMemo(
+    () =>
+      runCamOperationPipeline(operations, {
+        widthMm: blockDims[0],
+        lengthMm: blockDims[1],
+        heightMm: blockDims[2],
+      }),
+    [operations, blockDims[0], blockDims[1], blockDims[2]],
+  );
+  const activeOpSegment = useMemo(
+    () => findActiveOperationSegment(opPipeline.segments, telemetryProgress01),
+    [opPipeline.segments, telemetryProgress01],
+  );
+  const inspectedOpEval = useMemo(() => {
+    if (selectedOpId) {
+      const bySel = opPipeline.operations.find((entry) => entry.op.id === selectedOpId);
+      if (bySel) return bySel;
+    }
+    if (activeOpSegment) {
+      const bySeg = opPipeline.operations.find((entry) => entry.op.id === activeOpSegment.opId);
+      if (bySeg) return bySeg;
+    }
+    return opPipeline.operations[0] ?? null;
+  }, [opPipeline.operations, selectedOpId, activeOpSegment]);
+
+  const jumpToOperation = (opId: string) => {
+    setSelectedOpId(opId);
+    const seg = opPipeline.segments.find((s) => s.opId === opId);
+    if (!seg || playbackBlocked) return;
+    stopPlayback();
+    const targetMove = resolveOperationJumpMoveIndex(seg, count);
+    progressRef.current = targetMove;
+    onOptions({ progress: targetMove });
+  };
   const hCode = readout ? formatCamCode('H', readout.machine.lengthOffsetNumber) : null;
   const dCode = readout ? formatCamCode('D', readout.machine.diameterOffsetNumber) : null;
   const offsetLabel = hCode && dCode ? `${hCode} / ${dCode}` : (hCode ?? dCode);
@@ -288,10 +358,289 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
     </div>}
     {setups.length > 0 && <label>{t('cam.setup')} <NativeSelect aria-label="CNC setup" value={Math.min(options.setup, setups.length - 1)} onChange={e => onOptions({ setup: Number(e.target.value), progress: 0 })}>
       {setups.map((s, i) => <option key={s.setup} value={i}>{s.setup} · {s.moves.length} moves</option>)}</NativeSelect></label>}
+    <div className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2" data-cam-operations-list="true">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11.5px] font-semibold text-foreground">{t('cam.ops.title')}</span>
+        <Badge variant="secondary" className="font-mono text-[10px]" data-cam-ops-summary="true">
+          {t('cam.ops.summaryBadge', {
+            enabled: opPipeline.enabledCount,
+            total: operations.length,
+            time: opPipeline.totalEstimatedTimeS.toFixed(0),
+          })}
+        </Badge>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <Select value={newOpKind} onValueChange={(val) => setNewOpKind(val as CamOperationKind)}>
+          <SelectTrigger
+            size="sm"
+            aria-label={t('cam.ops.addKindAria')}
+            className="h-7 flex-1 text-[11px]"
+            data-cam-op-add-kind="true"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {CAM_OPERATION_KINDS.map((kind) => (
+              <SelectItem key={kind} value={kind} className="text-[11px]">
+                {t(`cam.ops.kind.${kind}`)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          data-cam-op-add-btn="true"
+          onClick={() => {
+            const next = addCamOperation(operations, newOpKind);
+            setOperations(next);
+            const added = next[next.length - 1];
+            if (added) setSelectedOpId(added.id);
+          }}
+        >
+          + {t('cam.ops.addButton')}
+        </Button>
+      </div>
+      {opPipeline.operations.length === 0 ? (
+        <div className="rounded border border-dashed border-border/60 px-2 py-2 text-[11px] text-muted-foreground">
+          {t('cam.ops.empty')}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1">
+          {opPipeline.operations.map((entry, idx) => {
+            const isSelected = inspectedOpEval?.op.id === entry.op.id;
+            const isActiveAtPlayhead = activeOpSegment?.opId === entry.op.id;
+            const color = OP_KIND_COLOR[entry.op.kind];
+            return (
+              <div
+                key={entry.op.id}
+                data-cam-op-row={entry.op.id}
+                data-cam-op-kind={entry.op.kind}
+                data-cam-op-enabled={entry.op.enabled ? 'true' : 'false'}
+                className={`flex flex-col gap-1.5 rounded border px-1.5 py-1 text-[11px] transition-colors ${
+                  isSelected
+                    ? 'border-primary/70 bg-primary/10'
+                    : isActiveAtPlayhead
+                      ? 'border-border bg-background/80'
+                      : 'border-border/50 bg-background/40'
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <Checkbox
+                    checked={entry.op.enabled}
+                    aria-label={t('cam.ops.toggleAria', { name: entry.op.name })}
+                    data-cam-op-toggle={entry.op.id}
+                    onCheckedChange={() => setOperations((prev) => toggleCamOperation(prev, entry.op.id))}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="h-6 flex-1 justify-start gap-1.5 px-1 text-left text-[11px] font-medium"
+                    data-cam-op-select={entry.op.id}
+                    onClick={() => jumpToOperation(entry.op.id)}
+                  >
+                    <span className={`size-2 shrink-0 rounded-full ${color.dot} ${entry.op.enabled ? '' : 'opacity-35'}`} aria-hidden="true" />
+                    <span className={entry.op.enabled ? 'truncate text-foreground' : 'truncate text-muted-foreground line-through'}>
+                      {entry.op.name}
+                    </span>
+                    <span className="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">
+                      {entry.op.enabled
+                        ? `−${entry.removedVolumeMm3.toFixed(0)} mm³`
+                        : t('cam.ops.disabled')}
+                    </span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="h-5 w-5 px-0 text-[10px]"
+                    aria-label={t('cam.ops.moveUpAria', { name: entry.op.name })}
+                    disabled={idx === 0}
+                    data-cam-op-up={entry.op.id}
+                    onClick={() => setOperations((prev) => moveCamOperation(prev, entry.op.id, 'up'))}
+                  >
+                    ↑
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="h-5 w-5 px-0 text-[10px]"
+                    aria-label={t('cam.ops.moveDownAria', { name: entry.op.name })}
+                    disabled={idx === opPipeline.operations.length - 1}
+                    data-cam-op-down={entry.op.id}
+                    onClick={() => setOperations((prev) => moveCamOperation(prev, entry.op.id, 'down'))}
+                  >
+                    ↓
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="h-5 w-5 px-0 text-[10px] text-muted-foreground hover:text-destructive"
+                    aria-label={t('cam.ops.deleteAria', { name: entry.op.name })}
+                    data-cam-op-delete={entry.op.id}
+                    onClick={() => setOperations((prev) => removeCamOperation(prev, entry.op.id))}
+                  >
+                    ×
+                  </Button>
+                </div>
+                {isSelected && (
+                  <div className="flex flex-col gap-1.5 border-t border-border/50 pt-1.5" data-cam-op-editor={entry.op.id}>
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-10 shrink-0 text-[10.5px] text-muted-foreground">{t('cam.ops.toolLabel')}</span>
+                      <Select
+                        value={entry.op.toolId}
+                        onValueChange={(toolId) =>
+                          setOperations((prev) => updateCamOperation(prev, entry.op.id, { toolId }))
+                        }
+                      >
+                        <SelectTrigger
+                          size="sm"
+                          aria-label={t('cam.ops.toolAria', { name: entry.op.name })}
+                          className="h-6 flex-1 text-[10.5px]"
+                          data-cam-op-tool-select={entry.op.id}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {libraryTools.map((libTool) => (
+                            <SelectItem key={libTool.id} value={libTool.id} className="text-[10.5px]">
+                              T{libTool.number} · {libTool.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                        <span>{t('cam.ops.depthLabel')}</span>
+                        <Input
+                          type="number"
+                          min={0.5}
+                          max={200}
+                          step={0.5}
+                          value={entry.op.depthMm}
+                          onChange={(e) => {
+                            const n = e.target.valueAsNumber;
+                            if (!Number.isFinite(n) || n <= 0) return;
+                            setOperations((prev) => updateCamOperation(prev, entry.op.id, { depthMm: n }));
+                          }}
+                          className="h-6 px-1.5 font-mono text-[10.5px]"
+                          data-cam-op-depth={entry.op.id}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                        <span>{t('cam.ops.stepoverLabel')}</span>
+                        <Input
+                          type="number"
+                          min={0.2}
+                          max={50}
+                          step={0.2}
+                          value={entry.op.stepoverMm}
+                          onChange={(e) => {
+                            const n = e.target.valueAsNumber;
+                            if (!Number.isFinite(n) || n <= 0) return;
+                            setOperations((prev) => updateCamOperation(prev, entry.op.id, { stepoverMm: n }));
+                          }}
+                          className="h-6 px-1.5 font-mono text-[10.5px]"
+                          data-cam-op-stepover={entry.op.id}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                        <span>{t('cam.ops.stepdownLabel')}</span>
+                        <Input
+                          type="number"
+                          min={0.2}
+                          max={50}
+                          step={0.2}
+                          value={entry.op.stepdownMm}
+                          onChange={(e) => {
+                            const n = e.target.valueAsNumber;
+                            if (!Number.isFinite(n) || n <= 0) return;
+                            setOperations((prev) => updateCamOperation(prev, entry.op.id, { stepdownMm: n }));
+                          }}
+                          className="h-6 px-1.5 font-mono text-[10.5px]"
+                          data-cam-op-stepdown={entry.op.id}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
     <div className="flex flex-col gap-1.5" data-cam-playback-controls="true">
       <div className="flex items-center gap-1.5"><label className="flex flex-1 items-center gap-1.5 text-[12px]">{t('cam.progress')} <input className="flex-1 min-w-0" aria-label="CNC progress" type="range" min={0} max={count} step={0.05} value={Math.min(options.progress, count)} disabled={playbackBlocked}
         onChange={e => { stopPlayback(); progressRef.current = e.target.valueAsNumber; onOptions({ progress: e.target.valueAsNumber }); }} /></label>
         <Button variant="outline" size="xs" aria-label="CNC progress to the end" disabled={playbackBlocked} onClick={() => { stopPlayback(); const next = jumpCamPlayback(playbackState, 'end'); progressRef.current = next.currentIndex; onOptions({ progress: next.currentIndex }); }}>{t('cam.end')}</Button></div>
+      {opPipeline.segments.length > 0 && (
+        <div className="flex flex-col gap-1" data-cam-op-timeline="true">
+          <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
+            <span>{t('cam.ops.timelineLabel')}</span>
+            {activeOpSegment && (
+              <span className="font-mono text-[10.5px] text-foreground" data-cam-op-active-label="true">
+                {activeOpSegment.name} · {Math.round(activeOpSegment.startFraction * 100)}–{Math.round(activeOpSegment.endFraction * 100)}%
+              </span>
+            )}
+          </div>
+          <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded bg-muted/40 p-0.5" role="group" aria-label={t('cam.ops.timelineLabel')}>
+            {opPipeline.segments.map((seg) => {
+              const spanPct = Math.max(4, (seg.endFraction - seg.startFraction) * 100);
+              const isSelected = inspectedOpEval?.op.id === seg.opId;
+              const segColor = OP_KIND_COLOR[seg.kind].segment;
+              return (
+                <Button
+                  key={seg.opId}
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  data-cam-op-segment={seg.opId}
+                  aria-label={t('cam.ops.timelineJumpAria', {
+                    name: seg.name,
+                    pct: Math.round((seg.endFraction - seg.startFraction) * 100),
+                  })}
+                  title={`${seg.name} (${seg.estimatedTimeS.toFixed(1)} s)`}
+                  className={`h-full min-w-0 rounded-xs p-0 ${segColor} ${isSelected ? 'ring-1 ring-foreground' : ''}`}
+                  style={{ width: `${spanPct.toFixed(2)}%` }}
+                  onClick={() => jumpToOperation(seg.opId)}
+                />
+              );
+            })}
+          </div>
+          {inspectedOpEval && (
+            <div
+              className="grid grid-cols-3 gap-1 rounded border border-border/60 bg-background/50 px-1.5 py-1 text-[10.5px]"
+              data-cam-op-stock-summary="true"
+              data-cam-op-stock-op={inspectedOpEval.op.id}
+            >
+              <div className="flex flex-col">
+                <span className="text-[9.5px] text-muted-foreground">{t('cam.ops.stockRemaining')}</span>
+                <span className="font-mono text-foreground">
+                  {t('cam.ops.stockMm3', { vol: inspectedOpEval.stockVolumeAfterMm3.toFixed(0) })}
+                </span>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-[9.5px] text-muted-foreground">{t('cam.ops.stockRemovedByOp')}</span>
+                <span className="font-mono text-foreground">
+                  {t('cam.ops.stockMm3', { vol: inspectedOpEval.removedVolumeMm3.toFixed(0) })}
+                </span>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-[9.5px] text-muted-foreground">{t('cam.ops.stockCumulative')}</span>
+                <span className="font-mono text-primary">
+                  {(inspectedOpEval.removalRatio * 100).toFixed(1)}%
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-1 text-[11px]">
         <Button type="button" variant="outline" size="xs" data-cam-jump-start="true" aria-label={t('cam.playback.start')} disabled={playbackBlocked || playbackSnapshot.atStart}
           onClick={() => { stopPlayback(); const next = jumpCamPlayback(playbackState, 'start'); progressRef.current = next.currentIndex; onOptions({ progress: next.currentIndex }); }}>|&lt;</Button>
@@ -519,7 +868,7 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
       <div>Setup notes ({omissions.setupNotes.length})</div>
       <ul>{omissions.setupNotes.map((note, i) => <li key={i}>{note}</li>)}</ul>
     </div>}
-    <div className="muted" style={{ fontSize: 11 }}>Cells cut where the tool reaches them whole; overcut flagged &gt;0.01 mm below the part. Paths: rapid blue, feed green, plunge red, ramp yellow, retract violet (done bright). Tool mesh {CAM_TOOL_SECTORS} sectors, {CAM_TOOL_NOSE_RINGS} nose rings. One setup at a time from the whole stock; no undercuts, holder collision, speeds, or feeds.</div>
+    <div className="muted" style={{ fontSize: 11 }}>{t('cam.ops.detailsLimitation', { sectors: CAM_TOOL_SECTORS, rings: CAM_TOOL_NOSE_RINGS })}</div>
     </details>
   </div>;
 }
