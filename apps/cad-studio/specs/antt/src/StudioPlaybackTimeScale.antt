@@ -1,0 +1,105 @@
+-- Machine-Checked Wave 71B Simulation & Render Playback Time-Scale Invariants (#1081)
+-- for @barocss/cad-studio (`playbackTimeScale.ts` / `useRenderPlayback.ts` / `useJoints.ts`):
+--   9A. Unit Time-Scale Identity (`timescale_unit_identity`)
+--   9B. Slow-Motion Badge & Sub-Realtime Progression (`timescale_slowmo_shows_badge`, `timescale_slowmo_strictly_slower`)
+--   9C. Fast-Forward Badge & Super-Realtime Progression (`timescale_fast_shows_badge`, `timescale_fast_strictly_faster`)
+--   9D. Pose Evaluation Invariance under Time-Scale (`timescale_pose_invariance`)
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌≤◌
+from barocss-cad-studio-invariants.Prelude use Bool, false, refl, true, ◌≡◌
+
+-- Canonical playback time-scale presets (`×0.1`, `×0.25`, `×0.5`, `×1`, `×2`).
+-- Represented in hundredths (`10`, `25`, `50`, `100`, `200`) so real-time `×1` = `100`.
+pub data TimeScalePreset : Type 0 where
+  Scale01 Scale025 Scale05 Scale1 Scale2 : TimeScalePreset
+
+pub scale_hundredths : TimeScalePreset → ℕ
+scale_hundredths TimeScalePreset.Scale01  = 10
+scale_hundredths TimeScalePreset.Scale025 = 25
+scale_hundredths TimeScalePreset.Scale05  = 50
+scale_hundredths TimeScalePreset.Scale1   = 100
+scale_hundredths TimeScalePreset.Scale2   = 200
+
+pub badge_visible : TimeScalePreset → Bool
+badge_visible TimeScalePreset.Scale01  = true
+badge_visible TimeScalePreset.Scale025 = true
+badge_visible TimeScalePreset.Scale05  = true
+badge_visible TimeScalePreset.Scale1   = false
+badge_visible TimeScalePreset.Scale2   = true
+
+-- Simulation delta scaled by 100: `simDeltaScaled = scale_hundredths(scale) * wallDelta`.
+pub sim_delta_scaled : ℕ → TimeScalePreset → ℕ
+sim_delta_scaled wallDelta s = scale_hundredths s * wallDelta
+
+pub record TimeScaleStep : Type 0 where
+  simDeltaScaled : ℕ
+  badgeVisible   : Bool
+
+pub step_timescale : ℕ → TimeScalePreset → TimeScaleStep
+step_timescale wallDelta s = record {
+  simDeltaScaled = sim_delta_scaled wallDelta s;
+  badgeVisible   = badge_visible s
+}
+
+-- 9A: At unit scale (`×1`), `simDelta = wallDelta` (in hundredths: `100 * wallDelta`)
+-- and `badgeVisible = false`.
+pub timescale_unit_identity :
+    (wallDelta : ℕ) →
+    step_timescale wallDelta TimeScalePreset.Scale1 ≡ record {
+      simDeltaScaled = 100 * wallDelta;
+      badgeVisible   = false
+    }
+unfolding step_timescale sim_delta_scaled scale_hundredths badge_visible
+timescale_unit_identity _ = refl
+
+-- 9B: Slow-motion presets (`×0.1`, `×0.25`, `×0.5`) always show the speed badge
+-- and advance strictly slower than wall-clock time for any positive `wallDelta`.
+pub data SlowMoPreset : Type 0 where
+  Slow01 Slow025 Slow05 : SlowMoPreset
+
+pub slowmo_to_preset : SlowMoPreset → TimeScalePreset
+slowmo_to_preset SlowMoPreset.Slow01  = TimeScalePreset.Scale01
+slowmo_to_preset SlowMoPreset.Slow025 = TimeScalePreset.Scale025
+slowmo_to_preset SlowMoPreset.Slow05  = TimeScalePreset.Scale05
+
+pub timescale_slowmo_shows_badge :
+    (s : SlowMoPreset) →
+    badge_visible (slowmo_to_preset s) ≡ true
+unfolding badge_visible slowmo_to_preset
+timescale_slowmo_shows_badge SlowMoPreset.Slow01  = refl
+timescale_slowmo_shows_badge SlowMoPreset.Slow025 = refl
+timescale_slowmo_shows_badge SlowMoPreset.Slow05  = refl
+
+pub timescale_slowmo_strictly_slower :
+    (s : SlowMoPreset) → (wallDelta : ℕ) → 1 ≤ wallDelta →
+    sim_delta_scaled wallDelta (slowmo_to_preset s) + 1 ≤ 100 * wallDelta
+unfolding sim_delta_scaled scale_hundredths slowmo_to_preset
+timescale_slowmo_strictly_slower SlowMoPreset.Slow01  wallDelta hpos = omega
+timescale_slowmo_strictly_slower SlowMoPreset.Slow025 wallDelta hpos = omega
+timescale_slowmo_strictly_slower SlowMoPreset.Slow05  wallDelta hpos = omega
+
+-- 9C: Fast-forward (`×2`) always shows the speed badge and advances strictly faster
+-- than wall-clock time for any positive `wallDelta`.
+pub timescale_fast_shows_badge :
+    badge_visible TimeScalePreset.Scale2 ≡ true
+unfolding badge_visible
+timescale_fast_shows_badge = refl
+
+pub timescale_fast_strictly_faster :
+    (wallDelta : ℕ) → 1 ≤ wallDelta →
+    100 * wallDelta + 1 ≤ sim_delta_scaled wallDelta TimeScalePreset.Scale2
+unfolding sim_delta_scaled scale_hundredths
+timescale_fast_strictly_faster wallDelta hpos = omega
+
+-- 9D: Pose evaluation invariance: given any pose evaluator `evalPose : ℕ → P`,
+-- two playback runs reaching the same `simTime` evaluate identical pose states
+-- regardless of which `TimeScalePreset` was active.
+pub pose_at : {P : Type 0} → (ℕ → P) → ℕ → TimeScalePreset → P
+pose_at evalPose simTime _ = evalPose simTime
+
+pub timescale_pose_invariance :
+    {P : Type 0} → (evalPose : ℕ → P) → (simTime : ℕ) →
+    (s1 s2 : TimeScalePreset) →
+    pose_at evalPose simTime s1 ≡ pose_at evalPose simTime s2
+unfolding pose_at
+timescale_pose_invariance _ _ _ _ = refl

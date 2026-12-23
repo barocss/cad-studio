@@ -422,5 +422,13 @@
   "render.compare.paneBAlt": "비교 B: {label}",
   "render.compare.sliderAria": "렌더 비교 와이프 슬라이더",
   "render.compare.sliderValueText": "{pctA}% {labelA} 대 {pctB}% {labelB}",
-  "render.compare.sliderTitle": "드래그하거나 좌/우 방향키로 A/B 비교선을 이동하세요 (Shift: 1% 단위)"
+  "render.compare.sliderTitle": "드래그하거나 좌/우 방향키로 A/B 비교선을 이동하세요 (Shift: 1% 단위)",
+  "playback.timeScale.label": "배속",
+  "playback.timeScale.aria": "재생 시간 배율",
+  "playback.timeScale.title": "궤적 포즈는 유지한 채 시뮬레이션 및 렌더 재생 속도를 조절합니다",
+  "playback.timeScale.badgeSlowMo": "슬로모션 ×{scale}",
+  "playback.timeScale.badgeFast": "배속 ×{scale}",
+  "playback.timeScale.exportOverlay": "배속 배지",
+  "playback.timeScale.exportOverlayAria": "내보낸 영상에 재생 배속 배지 오버레이 포함",
+  "playback.timeScale.exportOverlayTitle": "영상 내보내기 프레임에 슬로모션 또는 배속 배지를 함께 표시합니다"
 }

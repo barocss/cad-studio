@@ -8,8 +8,16 @@ import type { LinkInertia } from '@barocss/cad-model/robot';
 import type { JointSettings } from '@barocss/cad-model/robot';
 import { CONTROL, FIELD, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { StatusPill } from '@/components/ui/status-pill';
+import {
+  formatTimeScaleBadge,
+  formatTimeScaleMultiplier,
+  PLAYBACK_TIME_SCALES,
+  shouldShowTimeScaleBadge,
+} from '../viewport/playbackTimeScale';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   jointLimitDraftFromJoint,
@@ -45,8 +53,10 @@ export interface MotionControls {
   saved: readonly string[]; choice: string | null; onChoose(name: string | null): void; onSave(name: string): void;
   /** A WebM of the motion at its own timing (RS2), and whether one is being recorded. */
   onExportVideo?(): void; exporting?: boolean;
+  includeTimeScaleOverlay?: boolean;
+  onIncludeTimeScaleOverlay?(include: boolean): void;
 }
-const SPEEDS = [0.25, 0.5, 1, 2];
+const SPEEDS = PLAYBACK_TIME_SCALES;
 /** A frame as the card reads it out (O12). */
 export interface FrameReadout { name: string; link: string; kind?: 'tool' | 'sensor'; o: readonly number[]; z: readonly number[] }
 
@@ -207,9 +217,29 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
           style={{ flex: 1, minWidth: 80 }} onChange={e => motionControls.onTime(Number(e.target.value))} />
         <span className="muted" aria-label="Motion time readout" style={{ minWidth: 92, textAlign: 'right' }}>t {motion.t.toFixed(2)} / {motion.duration.toFixed(2)} s</span>
         <label className="inline-flex items-center gap-1"><input type="checkbox" className={TICK} aria-label="Loop motion" checked={motion.loop} onChange={e => motionControls.onLoop(e.target.checked)} /> {t('jointsPanel.loopMotion')}</label>
-        <NativeSelect className={CONTROL} aria-label="Motion speed" value={String(motion.speed)} onChange={e => motionControls.onSpeed(Number(e.target.value))} style={{ width: 64 }}>
-          {SPEEDS.map(v => <option key={v} value={String(v)}>{v}×</option>)}
+        <NativeSelect className={CONTROL} aria-label="Motion speed" data-playback-timescale-select="motion" value={String(motion.speed)} onChange={e => motionControls.onSpeed(Number(e.target.value))} style={{ width: 68 }}>
+          {SPEEDS.map(v => <option key={v} value={String(v)}>{formatTimeScaleMultiplier(v)}</option>)}
         </NativeSelect>
+        {shouldShowTimeScaleBadge(motion.speed) && (
+          <StatusPill
+            tone={motion.speed < 1 ? 'accent' : 'warn'}
+            dot
+            data-playback-timescale-badge={formatTimeScaleMultiplier(motion.speed)}
+          >
+            {formatTimeScaleBadge(motion.speed, t)}
+          </StatusPill>
+        )}
+        {motionControls.onExportVideo && motionControls.onIncludeTimeScaleOverlay && (
+          <label className="inline-flex items-center gap-1" title={t('playback.timeScale.exportOverlayTitle')}>
+            <Checkbox
+              aria-label={t('playback.timeScale.exportOverlayAria')}
+              data-playback-timescale-overlay-toggle="motion"
+              checked={motionControls.includeTimeScaleOverlay ?? true}
+              onCheckedChange={motionControls.onIncludeTimeScaleOverlay}
+            />
+            {t('playback.timeScale.exportOverlay')}
+          </label>
+        )}
         {motionControls.onExportVideo && <Button variant="secondary" size="sm" aria-label="Export motion video" disabled={!ready || !(motion.duration > 0) || motionControls.exporting}
           title="A WebM video of the motion from its start to its end, at its own timing (30 frames a second)" onClick={motionControls.onExportVideo}>{motionControls.exporting ? t('jointsPanel.recording') : t('jointsPanel.video')}</Button>}
         {motion.contact && <div className="hud-error basis-full" role="status" aria-label="Motion contact">{motion.contact}</div>}

@@ -5,6 +5,23 @@ import type { ViewportHandle } from './Viewport';
 import { downloadBytes } from '../ui/files';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { syncTurntableCamera, turntableDuration, type TurntableAppliedPose, type TurntableSyncState } from './turntableCamera';
+import {
+  advanceSimulationTime,
+  computeScaledVideoFramePlan,
+  DEFAULT_PLAYBACK_TIME_SCALE,
+  drawTimeScaleWatermark,
+  formatTimeScaleBadge,
+  resolvePlaybackTimeScalePreset,
+  sanitizePlaybackTimeScale,
+  shouldShowTimeScaleBadge,
+  type PlaybackTimeScale,
+} from './playbackTimeScale';
+
+export interface RecordVideoOptions {
+  timeScale?: number;
+  includeTimeScaleOverlay?: boolean;
+}
+
 interface RenderPlaybackOptions {
   render: RenderSettings;
   rendering: boolean;
@@ -19,6 +36,17 @@ const MAX_FRAME_DT_SECONDS = 0.1;
 
 export function useRenderPlayback({ render, rendering, state, viewport, fileName, onNotice: setToast }: RenderPlaybackOptions) {
   const { time, setTime, playing, setPlaying, turnFrom } = state;
+  const [timeScale, setTimeScaleState] = useState<PlaybackTimeScale>(DEFAULT_PLAYBACK_TIME_SCALE);
+  const [includeTimeScaleOverlay, setIncludeTimeScaleOverlay] = useState<boolean>(true);
+  const timeScaleRef = useRef<PlaybackTimeScale>(timeScale);
+  const includeTimeScaleOverlayRef = useRef<boolean>(includeTimeScaleOverlay);
+  const setTimeScale = useCallback((next: PlaybackTimeScale) => {
+    const resolved = resolvePlaybackTimeScalePreset(next);
+    timeScaleRef.current = resolved;
+    setTimeScaleState(resolved);
+  }, []);
+  useEffect(() => { timeScaleRef.current = timeScale; }, [timeScale]);
+  useEffect(() => { includeTimeScaleOverlayRef.current = includeTimeScaleOverlay; }, [includeTimeScaleOverlay]);
   const lastApplied = useRef<TurntableAppliedPose | null>(null);
   const timeRef = useRef(time);
   const lastUiSyncTimeRef = useRef(time);
@@ -42,7 +70,7 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
     const step = (now: number) => {
       const dt = Math.min(Math.max(0, (now - last) / 1000), MAX_FRAME_DT_SECONDS);
       last = now;
-      const next = (timeRef.current + dt) % turntableDuration(duration);
+      const next = advanceSimulationTime(timeRef.current, dt, timeScaleRef.current) % turntableDuration(duration);
       timeRef.current = next;
       syncTurntable(next);
       if (hasTracks || now - lastUiSync >= TURNTABLE_UI_SYNC_INTERVAL_MS) {
@@ -91,12 +119,21 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
   const animatedAt = useMemo(() => !rendering || !hasTracks ? null : offsetsAt(render.animation, time), [rendering, hasTracks, render.animation, time]);
   // (RS2's recorder: a video of the motion at its own timing, or of the Render workspace's animation over its duration.)
   const [videoBusy, setVideoBusy] = useState(false);
-  const recordVideo = async (seconds: number, draw: (t: number) => void, name: string) => {
+  const recordVideo = async (seconds: number, draw: (t: number) => void, name: string, options?: RecordVideoOptions) => {
     if (!viewport.current || !(seconds > 0) || videoBusy) return;
     setVideoBusy(true);
     try {
-      const FPS = 30, n = Math.ceil(seconds * FPS) + 1;
-      const blob = await viewport.current.recordVideo(n, FPS, i => draw(Math.min(seconds, i / FPS)));
+      const FPS = 30;
+      const effectiveScale = sanitizePlaybackTimeScale(options?.timeScale ?? timeScaleRef.current);
+      const includeOverlay = options?.includeTimeScaleOverlay ?? includeTimeScaleOverlayRef.current;
+      const plan = computeScaledVideoFramePlan(seconds, FPS, effectiveScale);
+      const badgeLabel = includeOverlay && shouldShowTimeScaleBadge(effectiveScale)
+        ? formatTimeScaleBadge(effectiveScale, loadStudioLocale())
+        : null;
+      const postDraw = badgeLabel
+        ? (ctx: OffscreenCanvasRenderingContext2D, width: number, height: number) => drawTimeScaleWatermark(ctx, width, height, badgeLabel)
+        : undefined;
+      const blob = await viewport.current.recordVideo(plan.frameCount, plan.fps, i => draw(plan.simTimeAtFrame(i)), postDraw);
       downloadBytes(new Uint8Array(await blob.arrayBuffer()), name, 'video/webm');
     } catch (e) { setToast({ title: studioT(loadStudioLocale(), 'render.recordFailedTitle'), hint: e instanceof Error ? e.message : String(e), detail: '' }); }
     finally { setVideoBusy(false); }
@@ -110,7 +147,10 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
       lastUiSyncTimeRef.current = t;
       syncTurntable(t);
       setTime(t);
-    }, `${fileName}-render.webm`);
+    }, `${fileName}-render.webm`, {
+      timeScale: timeScaleRef.current,
+      includeTimeScaleOverlay: includeTimeScaleOverlayRef.current,
+    });
   };
   const exportImage = async () => {
     const png = await viewport.current?.capture();
@@ -121,5 +161,16 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
     }
   };
 
-  return { play, animatedAt, videoBusy, recordVideo, exportRenderVideo, exportImage };
+  return {
+    play,
+    animatedAt,
+    videoBusy,
+    recordVideo,
+    exportRenderVideo,
+    exportImage,
+    timeScale,
+    setTimeScale,
+    includeTimeScaleOverlay,
+    setIncludeTimeScaleOverlay,
+  };
 }

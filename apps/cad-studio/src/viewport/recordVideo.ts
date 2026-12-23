@@ -13,8 +13,17 @@ const KEY_EVERY = 60;
 const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 
 /** A WebM of `count` frames at `fps`: frame i drawn by `draw(i)` (then `request` for the viewport to draw it). `redraw`, if
- *  given, draws the frame again just before the canvas is read (WebGL2 keeps no buffer past a frame). */
-export async function recordCanvas(canvas: HTMLCanvasElement, count: number, fps: number, draw: (i: number) => void, request: () => void, redraw?: () => void): Promise<Blob> {
+ *  given, draws the frame again just before the canvas is read (WebGL2 keeps no buffer past a frame). `postDraw`, if
+ *  given, overlays 2D graphics (such as a playback time-scale badge) onto the encoded frame copy. */
+export async function recordCanvas(
+  canvas: HTMLCanvasElement,
+  count: number,
+  fps: number,
+  draw: (i: number) => void,
+  request: () => void,
+  redraw?: () => void,
+  postDraw?: (ctx: OffscreenCanvasRenderingContext2D, width: number, height: number, frameIndex: number) => void,
+): Promise<Blob> {
   if (typeof VideoEncoder === 'undefined') throw new Error('This browser has no video encoder (WebCodecs).');
   // (Even dimensions, as the encoders take them: the canvas drawn into a copy of that size.)
   const width = Math.max(2, canvas.width & ~1), height = Math.max(2, canvas.height & ~1);
@@ -34,6 +43,7 @@ export async function recordCanvas(canvas: HTMLCanvasElement, count: number, fps
       draw(i); request();
       await nextFrame(); await nextFrame();
       redraw?.(); g.drawImage(canvas, 0, 0, width, height);
+      postDraw?.(g, width, height, i);
       const frame = new VideoFrame(copy, { timestamp: Math.round((i * 1e6) / fps), duration: Math.round(1e6 / fps) });
       encoder.encode(frame, { keyFrame: i % KEY_EVERY === 0 }); frame.close();
     }

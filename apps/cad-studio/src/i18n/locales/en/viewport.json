@@ -422,5 +422,13 @@
   "render.compare.paneBAlt": "Compare B: {label}",
   "render.compare.sliderAria": "Render compare wipe slider",
   "render.compare.sliderValueText": "{pctA}% {labelA} vs {pctB}% {labelB}",
-  "render.compare.sliderTitle": "Drag or use Left/Right arrow keys to wipe A/B comparison (Shift for 1% step)"
+  "render.compare.sliderTitle": "Drag or use Left/Right arrow keys to wipe A/B comparison (Shift for 1% step)",
+  "playback.timeScale.label": "Speed",
+  "playback.timeScale.aria": "Playback time scale",
+  "playback.timeScale.title": "Adjust simulation and render playback speed without altering trajectory poses",
+  "playback.timeScale.badgeSlowMo": "Slow-Mo ×{scale}",
+  "playback.timeScale.badgeFast": "Fast ×{scale}",
+  "playback.timeScale.exportOverlay": "Speed badge",
+  "playback.timeScale.exportOverlayAria": "Include playback speed badge overlay in exported video",
+  "playback.timeScale.exportOverlayTitle": "Burn the active slow-motion or fast-forward speed badge into exported video frames"
 }

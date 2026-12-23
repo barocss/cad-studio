@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { BrepProjection } from '@barocss/cad';
-import { emptyDoc, rectanglePart, withNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, offsetsAt, rectanglePart, withNode, type PartInstance, type RenderAnimation, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   layoutSheet,
   toSheet,
@@ -79,6 +79,11 @@ import {
   stepFeaSetupMutation,
   stepFeaWorkspaceRoundtrip,
 } from '../src/app/workspacePanelSession';
+import {
+  advanceSimulationTime,
+  PLAYBACK_TIME_SCALES,
+  shouldShowTimeScaleBadge,
+} from '../src/viewport/playbackTimeScale';
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -1141,4 +1146,61 @@ test('AnTT Invariant 8: FEA workspace round-trip persistence, setup-mutation sta
   assert.equal(getSimulatePanelSession().bucklingResult, null);
   assert.equal(getSimulatePanelSession().resultsDocGeneration, 4);
   resetSimulatePanelSession();
+});
+
+// ============================================================================
+// Invariant 9: Simulation & Render Playback Time-Scale (`StudioPlaybackTimeScale.antt`)
+// Mirrors:
+//   timescale_unit_identity, timescale_slowmo_shows_badge,
+//   timescale_slowmo_strictly_slower, timescale_fast_shows_badge,
+//   timescale_fast_strictly_faster, timescale_pose_invariance
+// ============================================================================
+
+test('AnTT Invariant 9: playback time-scale identity, badge visibility, monotonicity, and pose invariance', () => {
+  const wallDeltas = [0.01, 0.05, 0.25, 1.0];
+
+  // 9A: timescale_unit_identity
+  assert.equal(shouldShowTimeScaleBadge(1), false);
+  for (const dt of wallDeltas) {
+    assert.ok(Math.abs(advanceSimulationTime(0, dt, 1) - dt) < 1e-12);
+  }
+
+  // 9B: timescale_slowmo_shows_badge & timescale_slowmo_strictly_slower
+  for (const slowScale of [0.1, 0.25, 0.5] as const) {
+    assert.equal(shouldShowTimeScaleBadge(slowScale), true);
+    for (const dt of wallDeltas) {
+      const simDt = advanceSimulationTime(0, dt, slowScale);
+      assert.ok(simDt > 0 && simDt < dt, `expected 0 < ${simDt} < ${dt} for scale ${slowScale}`);
+    }
+  }
+
+  // 9C: timescale_fast_shows_badge & timescale_fast_strictly_faster
+  assert.equal(shouldShowTimeScaleBadge(2), true);
+  for (const dt of wallDeltas) {
+    const simDt = advanceSimulationTime(0, dt, 2);
+    assert.ok(simDt > dt, `expected ${simDt} > ${dt} for scale 2`);
+  }
+
+  // 9D: timescale_pose_invariance — reaching the same simTime under any timeScale evaluates identical pose
+  const anim: RenderAnimation = {
+    duration: 4,
+    turntable: false,
+    tracks: {
+      arm: [
+        { t: 0, offset: [0, 0, 0] },
+        { t: 2, offset: [20, 10, -5] },
+        { t: 4, offset: [40, 0, 10] },
+      ],
+    },
+  };
+  const targetSimTime = 1.5;
+  const referencePose = offsetsAt(anim, targetSimTime).get('arm');
+  assert.ok(referencePose);
+  for (const scale of PLAYBACK_TIME_SCALES) {
+    const wallToReachTarget = targetSimTime / scale;
+    const reachedSimTime = advanceSimulationTime(0, wallToReachTarget, scale);
+    assert.ok(Math.abs(reachedSimTime - targetSimTime) < 1e-12);
+    const poseAtScale = offsetsAt(anim, reachedSimTime).get('arm');
+    assert.deepEqual(poseAtScale, referencePose);
+  }
 });
