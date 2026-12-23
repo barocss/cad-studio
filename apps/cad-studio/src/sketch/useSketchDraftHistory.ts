@@ -221,8 +221,7 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
     const recordEdit = !keep && ((isSettled(prev) && isSettled(r.shape)) || resizedRectangle || changedCircle || changedSlot || changedBezier || changedEquation);
     const geometryChanged = prev !== r.shape && JSON.stringify(prev) !== JSON.stringify(r.shape);
     const panelShapeEdit = fromPanel && !keep && (resizedRectangle || changedCircle || changedSlot || changedBezier || changedEquation);
-    const isUnfinishedSinglePoint = origin === 'line-point' && r.shape?.kind === 'polygon' && r.shape.points.length < 2;
-    const confirmedPlacement = origin === 'open-spline-fit-point' || origin === 'open-arc-radius' || origin === 'open-line-length' || (origin === 'line-point' && !isUnfinishedSinglePoint) || origin === 'chord-circle' || origin === 'ellipse-finish' || origin === 'centre-arc-finish';
+    const confirmedPlacement = origin === 'open-spline-fit-point' || origin === 'open-arc-radius' || origin === 'open-line-length' || origin === 'line-point' || origin === 'chord-circle' || origin === 'ellipse-finish' || origin === 'centre-arc-finish';
     if (draft && (confirmedPlacement || panelShapeEdit || (recordEdit && (draft.association || draft.associationDetached || draft.offsets?.length))) && (geometryChanged || keep)) {
       const nextDone = keep ? joinOpen(draftShapeOrder({ ...draft, shape: keep })) : draft.done;
       const nextActiveIndex = keep ? undefined : draft.activeOutlineIndex;
