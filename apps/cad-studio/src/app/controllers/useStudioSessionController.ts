@@ -3831,7 +3831,8 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     // Include ghosted parent assembly bodies at their viewBodies offsets as sketch crossing/snap references during Edit in Place.
     return [...drawnBodies, ...refShown.map(() => undefined), ...inPlace.context];
   }, [crossingEligible, inPlace, drawnBodies, refShown]);
-  const sketchGhost = useMemo(() => new Set([...(sketch ? shownBodies.map((_, i) => i) : []), ...ghostExtra.map((_, i) => shownBodies.length + i)]), [sketch, shownBodies, ghostExtra]);
+  // Keep active 3D solids crisp and opaque during sketching (only ghost extra in-place/reference context bodies).
+  const sketchGhost = useMemo(() => new Set(ghostExtra.map((_, i) => shownBodies.length + i)), [shownBodies.length, ghostExtra]);
   const viewportGhost = useMemo(() => {
     if (!docGhostBodies.size) return sketchGhost;
     const next = new Set(sketchGhost);
