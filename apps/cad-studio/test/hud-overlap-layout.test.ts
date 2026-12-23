@@ -48,14 +48,25 @@ test('standalone topbar palette button sizes to fit its shortcut chip without ov
 test('recovery prompt banner and reopen pill layer below open ribbon dropdowns', () => {
   const baseCss = read('src/ui/workspace-ia.css');
   const hudCss = read('src/ui/viewport-hud-layout.css');
-  const domainPacksMatch = baseCss.match(/\.domain-packs-list\s*\{[\s\S]*?z-index:\s*(\d+);/);
-  const dropdownMatch = baseCss.match(/\.ribbon-portal-menu\.rail-sublist\.ribbon-dropdown\s*\{[\s\S]*?z-index:\s*(\d+);/);
-  const recoveryMatch = hudCss.match(/\.studio\.ia-3panel\s+\.toast-stack:has\(\.toast\.recovery\)[\s\S]*?z-index:\s*(\d+);/);
+  const resolveZ = (raw: string) => {
+    const map: Record<string, number> = {
+      'var(--z-canvas)': 0,
+      'var(--z-hud)': 10,
+      'var(--z-panel)': 20,
+      'var(--z-popover)': 30,
+      'var(--z-modal)': 40,
+      'var(--z-toast)': 50,
+    };
+    return map[raw] ?? Number(raw);
+  };
+  const domainPacksMatch = baseCss.match(/\.domain-packs-list\s*\{[\s\S]*?z-index:\s*(var\(--z-[a-z-]+\)|\d+);/);
+  const dropdownMatch = baseCss.match(/\.ribbon-portal-menu\.rail-sublist\.ribbon-dropdown\s*\{[\s\S]*?z-index:\s*(var\(--z-[a-z-]+\)|\d+);/);
+  const recoveryMatch = hudCss.match(/\.studio\.ia-3panel\s+\.toast-stack:has\(\.toast\.recovery\)[\s\S]*?z-index:\s*(var\(--z-[a-z-]+\)|\d+);/);
   assert.ok(domainPacksMatch && dropdownMatch && recoveryMatch);
-  const domainPacksZ = Number(domainPacksMatch[1]);
-  const dropdownZ = Number(dropdownMatch[1]);
-  const recoveryZ = Number(recoveryMatch[1]);
-  assert.ok(recoveryZ > 15, `recovery z-index (${recoveryZ}) must exceed base viewport HUD overlays (15)`);
+  const domainPacksZ = resolveZ(domainPacksMatch[1]);
+  const dropdownZ = resolveZ(dropdownMatch[1]);
+  const recoveryZ = resolveZ(recoveryMatch[1]);
+  assert.ok(recoveryZ > 10, `recovery z-index (${recoveryZ}) must exceed base viewport HUD overlays (10)`);
   assert.ok(
     recoveryZ < domainPacksZ && recoveryZ < dropdownZ,
     `recovery z-index (${recoveryZ}) must stay below domain packs (${domainPacksZ}) and ribbon dropdown (${dropdownZ})`,

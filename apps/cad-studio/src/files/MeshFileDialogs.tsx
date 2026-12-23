@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { fmt } from '@barocss/cad-model/doc';
 import { MESH_UNITS, type MeshUnit } from '@barocss/cad-model/engine/meshImport';
 import { Icon } from '../ui/atoms';
@@ -15,8 +15,21 @@ export function MeshFileDialogs({ controller, children }: { controller: MeshImpo
   const { meshAsk, setMeshAsk, meshInUnit, openMesh, repairAsk, setRepairAsk, stage,
     checkRepair, applyRepair, openMeshNode, removeRepair,
     highlightedDefectCategory, highlightedHoleIndex, toggleDefectCategory, toggleHoleHighlight } = controller;
+
+  useEffect(() => {
+    if (!meshAsk) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.code === 'Escape' || event.key === 'Escape') && !event.defaultPrevented) {
+        event.preventDefault();
+        setMeshAsk(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [meshAsk, setMeshAsk]);
+
   return <>
-      {meshAsk && meshInUnit && <div className="toast card recovery" role="dialog" aria-label={t('mesh.import.unitsDialogAria')}>
+      {meshAsk && meshInUnit && <div className="toast card recovery" role="dialog" aria-modal="true" aria-label={t('mesh.import.unitsDialogAria')}>
         <Icon name="straighten" className="accent" />
         <div><div className="toast-title">{t('mesh.import.unitPromptTitle', { file: `${meshAsk.name}.${meshAsk.format.toLowerCase()}` })}</div>
           <div className="toast-hint">{t('mesh.import.unitPromptHint', { format: meshAsk.format, unit: meshAsk.unit, size: meshInUnit.size.map(fmt).join(' × ') })}</div>

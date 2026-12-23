@@ -358,9 +358,23 @@ export function PluginMarketplaceDialog({
     );
   };
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.code === 'Escape' || event.key === 'Escape') && !event.defaultPrevented) {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }}>
       <DialogContent
+        role="dialog"
+        aria-modal="true"
         className="flex max-h-[84vh] w-[min(920px,94vw)] max-w-[920px] flex-col gap-3 overflow-hidden p-4"
         aria-label="BaroCSS CAD Plugin Marketplace"
         data-plugin-marketplace-dialog="true"

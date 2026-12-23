@@ -580,7 +580,7 @@ export function NavigationPreferencesDialog({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if ((event.code === 'Escape' || event.key === 'Escape') && !event.defaultPrevented) {
         event.preventDefault();
         onClose();
       }

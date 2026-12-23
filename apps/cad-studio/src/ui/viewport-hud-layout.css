@@ -28,7 +28,7 @@
   background: var(--studio-panel);
   border-bottom: 1px solid var(--studio-border-subtle);
   color: var(--studio-ink);
-  z-index: 22;
+  z-index: var(--z-panel);
 }
 
 /* Keep topbar workspace switcher visible, uncovered, and shrink-proof alongside the scrollable Document Tab Strip (#1147) */
@@ -43,7 +43,7 @@
   border-radius: 7px;
   border: 1px solid var(--studio-border-subtle);
   background: var(--studio-field);
-  z-index: 2;
+  z-index: var(--z-hud);
 }
 
 .studio.ia-3panel .topbar > .mode button {
@@ -60,7 +60,7 @@
 @media (max-width: 1024px) {
   .studio.ia-3panel .topbar > .mode button {
     padding: 0 6px;
-    font-size: 11.5px;
+    font-size: var(--fs-ui);
   }
 }
 
@@ -126,7 +126,7 @@
   border: 1px solid var(--studio-border-subtle);
   background: var(--studio-field);
   color: var(--studio-ink-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-ui);
   font-weight: 500;
   white-space: nowrap;
   flex: none;
@@ -184,7 +184,7 @@
   border: 1px solid var(--studio-border-subtle);
   background: var(--studio-panel);
   box-shadow: var(--studio-shadow-md);
-  z-index: 17;
+  z-index: var(--z-hud);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;
@@ -271,7 +271,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 9.5px;
+  font-size: var(--fs-caption);
   line-height: 1.1;
   font-weight: 600;
 }
@@ -290,7 +290,7 @@
   background: var(--studio-panel);
   box-shadow: var(--studio-shadow-md);
   color: var(--studio-ink);
-  z-index: 16;
+  z-index: var(--z-panel);
   overflow: hidden;
 }
 
@@ -303,7 +303,7 @@
 }
 
 .left-nav-card-title {
-  font-size: 11.5px;
+  font-size: var(--fs-ui);
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--studio-ink);
@@ -395,7 +395,7 @@
   margin-left: auto;
   padding: 1px 6px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   line-height: 1.35;
   flex-shrink: 0;
@@ -432,7 +432,7 @@
   border: 1px solid var(--studio-border-subtle);
   background: var(--studio-panel);
   box-shadow: var(--studio-shadow-md);
-  z-index: 16;
+  z-index: var(--z-panel);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -495,7 +495,7 @@
   align-items: center !important;
   gap: 4px;
   overflow: visible;
-  z-index: 18;
+  z-index: var(--z-hud);
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar[hidden] {
@@ -587,7 +587,7 @@
   padding: 0 8px !important;
   border-radius: 14px !important;
   border: 0 !important;
-  font-size: 11.5px !important;
+  font-size: var(--fs-ui) !important;
   font-weight: 500 !important;
   color: var(--studio-ink-secondary) !important;
   white-space: nowrap !important;
@@ -692,7 +692,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px !important;
-  z-index: 45;
+  z-index: var(--z-popover);
 }
 
 .ribbon-portal-menu.ribbon-dropdown .tool.model-command {
@@ -718,7 +718,7 @@
 .ribbon-portal-menu.ribbon-dropdown [data-slot='shortcut-keys'],
 .ribbon-portal-menu.ribbon-dropdown .kbd {
   margin-left: auto;
-  font-size: 10px !important;
+  font-size: var(--fs-caption) !important;
 }
 
 /* ==========================================================================
@@ -737,7 +737,7 @@
   background: var(--studio-panel);
   box-shadow: var(--studio-shadow-md);
   color: var(--studio-ink);
-  z-index: 16;
+  z-index: var(--z-panel);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -755,7 +755,7 @@
   box-sizing: border-box;
   position: sticky;
   top: 0;
-  z-index: 6;
+  z-index: var(--z-hud);
   padding: 0 12px;
   display: flex;
   align-items: center;
@@ -789,7 +789,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10.5px;
+  font-size: var(--fs-caption);
   line-height: 1.15;
   color: var(--studio-ink-muted);
 }
@@ -899,7 +899,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10px;
+  font-size: var(--fs-caption);
   font-family: var(--studio-font-mono);
   color: var(--studio-ink-muted);
 }
@@ -912,7 +912,7 @@
   box-sizing: border-box;
   position: sticky;
   bottom: 0;
-  z-index: 6;
+  z-index: var(--z-hud);
   margin: 0;
   padding: 0 12px;
   display: flex;
@@ -945,7 +945,7 @@
   background: var(--studio-selection-soft);
   border: 1px solid color-mix(in srgb, var(--studio-selection) 48%, transparent);
   color: var(--studio-ink);
-  font-size: 11.5px;
+  font-size: var(--fs-ui);
   font-weight: 500;
 }
 
@@ -978,7 +978,7 @@
   margin: 0;
   min-width: 0;
   flex: 1 1 160px;
-  font-size: 12.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
   color: var(--studio-danger);
   word-break: keep-all;
@@ -1006,7 +1006,7 @@
   margin-left: auto;
   padding: 2px 6px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -1040,7 +1040,7 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-  z-index: 15;
+  z-index: var(--z-hud);
 }
 
 .studio.ia-3panel .history::-webkit-scrollbar {
@@ -1084,7 +1084,7 @@
   padding: 0 8px;
   border-radius: 8px;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: var(--fs-ui);
   font-weight: 500;
 }
 
@@ -1095,13 +1095,13 @@
   left: 72px !important;
   bottom: 10px !important;
   max-width: 240px;
-  z-index: 14;
+  z-index: var(--z-hud);
 }
 
 .studio.ia-3panel .corner-right {
   right: 14px !important;
   bottom: 10px !important;
-  z-index: 14;
+  z-index: var(--z-hud);
 }
 
 /* Offset Quad-Viewport pill & Smart Direct pill cleanly clear of 52px Rail, 240px Browser / 32px Mini-Pill, and 40px Floating Pill */
@@ -1141,7 +1141,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  z-index: 24;
+  z-index: var(--z-toast);
 }
 
 .studio.ia-3panel .toast-stack > .toast.card {
@@ -1211,7 +1211,7 @@
 
 .palette-cat-tag {
   min-width: 62px;
-  font-size: 9.5px;
+  font-size: var(--fs-caption);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1802,7 +1802,7 @@
 }
 
 .studio.ia-3panel .topbar .brand {
-  font-size: 13.5px !important;
+  font-size: var(--fs-title) !important;
   font-weight: 700 !important;
   letter-spacing: -0.015em !important;
   color: var(--studio-ink) !important;
@@ -2139,7 +2139,7 @@
 }
 
 .workbench-rail-label {
-  font-size: 10px !important;
+  font-size: var(--fs-caption) !important;
   font-weight: 500 !important;
   letter-spacing: -0.01em !important;
 }
@@ -2290,7 +2290,7 @@
 }
 
 .inspector-drawer-title {
-  font-size: 13.5px !important;
+  font-size: var(--fs-title) !important;
   font-weight: 600 !important;
   letter-spacing: -0.01em !important;
 }
@@ -2331,7 +2331,7 @@
   background: #ffffff !important;
   border: 1px solid #dce3ed !important;
   color: #0f172a !important;
-  font-size: 12.5px !important;
+  font-size: var(--fs-body) !important;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02) !important;
 }
 
@@ -2344,7 +2344,7 @@
   background: #181b20 !important;
   border: 1px solid #323844 !important;
   color: #f8fafc !important;
-  font-size: 12.5px !important;
+  font-size: var(--fs-body) !important;
 }
 
 /* Custom Range Slider Track & Ringed White Circular Thumb (Mockup #15) */
@@ -2398,7 +2398,7 @@
   min-height: 34px !important;
   padding: 0 16px !important;
   border-radius: 8px !important;
-  font-size: 12.5px !important;
+  font-size: var(--fs-body) !important;
   font-weight: 600 !important;
 }
 
@@ -2533,7 +2533,7 @@
 .studio.ia-3panel .history .hs .hs-label {
   position: relative;
   z-index: 1;
-  font-size: 10.5px !important;
+  font-size: var(--fs-caption) !important;
   font-weight: 500 !important;
   line-height: 1.1 !important;
   color: var(--studio-ink-secondary) !important;
@@ -2677,7 +2677,7 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool .tool-btn-label,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.model-command > span:not(.ribbon-prereq-badge) {
   display: block !important;
-  font-size: 10.5px !important;
+  font-size: var(--fs-caption) !important;
   font-weight: 500 !important;
   line-height: 1.2 !important;
   letter-spacing: -0.01em !important;
@@ -2852,22 +2852,22 @@
 }
 
 .studio.ia-3panel .floating-pill-toolbar {
-  z-index: 18 !important;
+  z-index: var(--z-hud) !important;
 }
 
 .studio.ia-3panel .history {
-  z-index: 15 !important;
+  z-index: var(--z-hud) !important;
 }
 
 .studio.ia-3panel .view-cube,
 .studio.ia-3panel .corner-left,
 .studio.ia-3panel .corner-right {
-  z-index: 14 !important;
+  z-index: var(--z-hud) !important;
 }
 
 .studio.ia-3panel .corner-right:has(.previews),
 .studio.ia-3panel .corner-right:has(.select-menu) {
-  z-index: 54 !important;
+  z-index: var(--z-popover) !important;
 }
 
 .studio.ia-3panel .corner-right .previews,
@@ -2875,7 +2875,7 @@
   position: fixed !important;
   bottom: 88px !important;
   right: max(16px, min(calc(var(--inspector-open-w, 16px) + 10px), calc(100vw - 344px))) !important;
-  z-index: 54 !important;
+  z-index: var(--z-popover) !important;
   max-height: calc(100vh - 148px) !important;
 }
 
@@ -3078,7 +3078,7 @@
 }
 
 .workbench-rail-label {
-  font-size: 9.5px !important;
+  font-size: var(--fs-caption) !important;
   letter-spacing: -0.02em !important;
   max-width: 45px !important;
 }
@@ -3386,7 +3386,7 @@
   left: 50% !important;
   right: auto !important;
   transform: translateX(-50%) !important;
-  z-index: 17 !important;
+  z-index: var(--z-hud) !important;
 }
 
 
@@ -3410,12 +3410,12 @@
   transform: translateX(-50%) !important;
   width: max-content !important;
   max-width: max(260px, calc(100vw - var(--left-floating-end, 324px) - 128px)) !important;
-  z-index: 66 !important;
+  z-index: var(--z-hud) !important;
   overflow: visible !important;
 }
 
 .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true']:has([aria-expanded='true']) {
-  z-index: 76 !important;
+  z-index: var(--z-popover) !important;
 }
 
 .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true'] > .sketch-tool-dock {
@@ -3483,7 +3483,7 @@
   left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2) !important;
   right: auto !important;
   transform: translateX(-50%) !important;
-  z-index: 18 !important;
+  z-index: var(--z-hud) !important;
   padding: 3px 8px !important;
 }
 
@@ -3573,7 +3573,7 @@
   border: 1px solid var(--line-soft, #e2e8f0) !important;
   background: var(--studio-elevated, #ffffff) !important;
   box-shadow: 0 14px 34px rgba(15, 23, 42, 0.15) !important;
-  z-index: 65 !important;
+  z-index: var(--z-popover) !important;
 }
 
 :root[data-theme='dark'] [data-ribbon-portal='true'].ribbon-dropdown {
@@ -3584,7 +3584,7 @@
 
 [data-ribbon-portal='true'].ribbon-dropdown .ribbon-menu-section {
   padding: 6px 10px 4px !important;
-  font-size: 10px !important;
+  font-size: var(--fs-caption) !important;
   font-weight: 600 !important;
   letter-spacing: 0.06em !important;
   text-transform: uppercase !important;
@@ -3637,7 +3637,7 @@
 [data-ribbon-portal='true'].ribbon-dropdown .tool [data-slot='shortcut-keys'],
 [data-ribbon-portal='true'].ribbon-dropdown .tool .kbd {
   margin-left: auto !important;
-  font-size: 10px !important;
+  font-size: var(--fs-caption) !important;
   font-weight: 500 !important;
   color: #64748b !important;
 }
@@ -3698,7 +3698,7 @@
   padding: 0;
   background: transparent;
   color: var(--muted, #64748b);
-  font-size: 7px;
+  font-size: var(--fs-caption);
   line-height: 1;
   cursor: pointer;
 }
@@ -3796,7 +3796,7 @@
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
   text-align: center !important;
-  font-size: 9.5px !important;
+  font-size: var(--fs-caption) !important;
   letter-spacing: -0.01em !important;
 }
 
@@ -3820,7 +3820,7 @@
   border: 1px solid var(--studio-border-subtle) !important;
   background: var(--studio-panel) !important;
   color: var(--studio-ink-secondary) !important;
-  font-size: 11.5px !important;
+  font-size: var(--fs-ui) !important;
   font-weight: 600 !important;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
   flex-shrink: 0 !important;
@@ -3834,11 +3834,11 @@
 .studio.ia-3panel .topbar:has(.export-menu),
 .studio.ia-3panel .topbar:has(.tools-more),
 .studio.ia-3panel .topbar:has(.templates) {
-  z-index: 68 !important;
+  z-index: var(--z-popover) !important;
 }
 
 .studio.ia-3panel .topbar .export-menu {
-  z-index: 68 !important;
+  z-index: var(--z-popover) !important;
   max-height: calc(100vh - 54px) !important;
   overflow-y: auto !important;
 }
@@ -3918,13 +3918,13 @@
   background: var(--studio-panel) !important;
   box-shadow: var(--studio-shadow-lg) !important;
   overflow: hidden !important;
-  z-index: 19 !important;
+  z-index: var(--z-panel) !important;
 }
 
 /* Toast Stack, Sketch Plane Picker, & TopoKey Reopen Pill: strictly below 50..108px Top Floating Pill */
 .studio.ia-3panel .toast-stack {
   top: 120px !important;
-  z-index: 40;
+  z-index: var(--z-toast);
 }
 
 /* When a 2D Sketch sub-toolbar pill (Offset, 2D Loft/Blend, Project 3D, etc.) is open, stack alert toasts cleanly below it */
@@ -3933,7 +3933,7 @@
 }
 
 .studio.ia-3panel .toast-stack:has(.toast.recovery) {
-  z-index: 24;
+  z-index: var(--z-panel);
 }
 
 .studio.ia-3panel [data-recovery-reopen='true'] {
@@ -3943,7 +3943,7 @@
   transform: none !important;
   right: calc(var(--inspector-open-w, 16px) + 12px) !important;
   bottom: 58px !important;
-  z-index: 42 !important;
+  z-index: var(--z-toast) !important;
 }
 
 .studio.ia-3panel:has(.hud[role='dialog']) [data-recovery-reopen='true'] {
@@ -3974,7 +3974,7 @@
   transform: translateX(-50%) !important;
   width: max-content !important;
   max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 16px) - 20px) !important;
-  z-index: 30 !important;
+  z-index: var(--z-popover) !important;
 }
 
 .studio.ia-3panel [data-tnp-reopen-pill='true'] {
@@ -3986,7 +3986,7 @@
   top: 12px !important;
   left: var(--left-floating-end, 324px) !important;
   max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 324px) - 20px) !important;
-  z-index: 15 !important;
+  z-index: var(--z-hud) !important;
 }
 
 .studio.ia-3panel:has([data-recovery-reopen='true']) .render-shots-strip,
@@ -4230,7 +4230,7 @@
   height: 30px !important;
   min-height: 30px !important;
   border-radius: 7px !important;
-  font-size: 11.5px !important;
+  font-size: var(--fs-ui) !important;
   justify-content: center !important;
 }
 
@@ -4343,19 +4343,19 @@
   /* Elevate Floating Pill, 2D Sketch Pill & Topbar above Right Dock (.dock z-index ~35-38) whenever any menu/popover is open */
   .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar:has([aria-expanded='true']),
   .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar:has([data-domain-more-menu='true']) {
-    z-index: 66 !important;
+    z-index: var(--z-popover) !important;
   }
 
   .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true'] {
-    z-index: 66 !important;
+    z-index: var(--z-hud) !important;
   }
 
   .studio.ia-3panel .viewport .sketch-tool-dock-wrap[data-sketch-tool-dock-wrap='true']:has([aria-expanded='true']) {
-    z-index: 76 !important;
+    z-index: var(--z-popover) !important;
   }
 
   .studio.ia-3panel .corner-right:has(.section-bar) {
-    z-index: 52 !important;
+    z-index: var(--z-popover) !important;
   }
 
   .studio.ia-3panel .corner-right .section-bar {
@@ -4365,7 +4365,7 @@
     right: auto !important;
     transform: translateX(-50%) !important;
     max-width: max(280px, calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 16px) - 24px)) !important;
-    z-index: 52 !important;
+    z-index: var(--z-popover) !important;
   }
 
   .studio.ia-3panel .corner-right .section-bar:not(:has([data-section-advanced-panel='true'])) {
@@ -4381,19 +4381,19 @@
     left: calc((var(--left-floating-end, 320px) + (100vw - var(--inspector-open-w, 16px))) / 2) !important;
     right: auto !important;
     transform: translateX(-50%) !important;
-    z-index: 20 !important;
+    z-index: var(--z-hud) !important;
     white-space: nowrap;
     max-width: max(260px, calc(100vw - var(--left-floating-end, 320px) - var(--inspector-open-w, 16px) - 24px));
   }
 
   [data-ribbon-portal='true'] {
-    z-index: 90 !important;
+    z-index: var(--z-popover) !important;
   }
 
   .studio.ia-3panel .topbar:has([aria-expanded='true']),
   .studio.ia-3panel .topbar:has([role='menu']),
   .studio.ia-3panel .topbar:has([role='dialog']) {
-    z-index: 72 !important;
+    z-index: var(--z-popover) !important;
   }
 
   /* Domain Switcher Menu Items: clean flat borderless rows (defeat legacy button border) */
@@ -4501,7 +4501,7 @@
     left: 50% !important;
     right: auto !important;
     transform: translateX(-50%) !important;
-    z-index: 74 !important;
+    z-index: var(--z-popover) !important;
   }
 
   .studio.ia-3panel .canvas-vn-top-hud {
@@ -4511,7 +4511,7 @@
     right: auto !important;
     transform: translateX(-50%) !important;
     max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 324px) - 24px) !important;
-    z-index: 32 !important;
+    z-index: var(--z-hud) !important;
   }
 
   /* Drawing Workspace: hide 3D ViewCube, clear 52px Workbench Rail on left & 300px Drawing Inspector on right */
@@ -4550,7 +4550,7 @@
     left: 0 !important;
     right: auto !important;
     max-width: min(316px, calc(100vw - 36px)) !important;
-    z-index: 76 !important;
+    z-index: var(--z-popover) !important;
   }
 
   /* Unified Viewport Top Notice / Banner Stack Slot (#1010):
@@ -4565,7 +4565,7 @@
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    z-index: 38;
+    z-index: var(--z-toast);
     pointer-events: none;
   }
 
@@ -4601,7 +4601,7 @@
   }
 
   .studio.ia-3panel .viewport-notice-slot:has(.toast.recovery) {
-    z-index: 24;
+    z-index: var(--z-panel);
   }
 
   .studio.ia-3panel:has(.smart-direct-pill[data-has-mode-toggle='true']:not([data-inactive='true'])) .viewport-notice-slot {

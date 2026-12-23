@@ -78,6 +78,18 @@ export function RenderCompareOverlay({
     if (!compare.active || !shotA) stopDrag();
   }, [compare.active, shotA, stopDrag]);
 
+  useEffect(() => {
+    if (!compare.active || !shotA) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.code === 'Escape' || event.key === 'Escape') && !event.defaultPrevented) {
+        event.preventDefault();
+        onExit();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [compare.active, shotA, onExit]);
+
   if (!compare.active || !shotA) return null;
 
   const split = clampCompareSplit(compare.split);
@@ -135,6 +147,8 @@ export function RenderCompareOverlay({
   return (
     <div
       ref={overlayRef}
+      role="dialog"
+      aria-modal="true"
       className="render-compare-overlay"
       data-compare-mode={isLiveCompare ? 'shot-vs-live' : 'shot-vs-shot'}
       data-compare-split={split.toFixed(4)}

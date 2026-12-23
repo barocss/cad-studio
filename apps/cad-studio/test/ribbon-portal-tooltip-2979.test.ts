@@ -7,10 +7,10 @@ import { computeTooltipPlacement } from '../src/ui/Tooltip.tsx';
 test('#2979 ribbon portal menu z-index stays below tooltips and modals', () => {
   const cssPath = resolve(import.meta.dirname, '../src/ui/workspace-ia.css');
   const css = readFileSync(cssPath, 'utf8');
-  const match = css.match(/\.ribbon-portal-menu\.rail-sublist\.ribbon-dropdown\s*\{[\s\S]*?z-index:\s*(\d+);/);
+  const match = css.match(/\.ribbon-portal-menu\.rail-sublist\.ribbon-dropdown\s*\{[\s\S]*?z-index:\s*(var\(--z-popover\)|\d+);/);
   assert.ok(match, 'expected z-index declaration on .ribbon-portal-menu.rail-sublist.ribbon-dropdown');
-  const portalZ = Number(match[1]);
-  assert.ok(portalZ > 30, `portal menu z-index (${portalZ}) must stay above panels/drawers (<= 30)`);
+  const portalZ = match[1] === 'var(--z-popover)' ? 30 : Number(match[1]);
+  assert.ok(portalZ > 20, `portal menu z-index (${portalZ}) must stay above panels/drawers (<= 20)`);
   assert.ok(portalZ < 50, `portal menu z-index (${portalZ}) must stay below Radix tooltip default z-50`);
 
   const tooltipSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/Tooltip.tsx'), 'utf8');

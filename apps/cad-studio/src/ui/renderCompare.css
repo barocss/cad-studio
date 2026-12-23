@@ -5,7 +5,7 @@
   top: 46px;
   left: 12px;
   max-width: calc(100% - 136px - var(--dock-strip-w, 0px));
-  z-index: 5;
+  z-index: var(--z-hud);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -219,7 +219,7 @@
   justify-content: space-between;
   gap: 2px;
   padding: 2px 4px;
-  font: 500 8.5px var(--mono);
+  font: 500 11px var(--mono);
   color: var(--muted);
 }
 
@@ -264,7 +264,7 @@
 .render-compare-overlay {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: var(--z-hud);
   overflow: hidden;
   user-select: none;
 }
@@ -304,7 +304,7 @@
   align-items: flex-start;
   gap: 12px;
   pointer-events: none;
-  z-index: 3;
+  z-index: var(--z-hud);
 }
 
 .render-compare-overlay[data-strip-collapsed='true'] .render-compare-labels {
@@ -360,7 +360,7 @@
   pointer-events: auto;
   cursor: ew-resize;
   touch-action: none;
-  z-index: 4;
+  z-index: var(--z-hud);
   display: flex;
   align-items: center;
   justify-content: center;
