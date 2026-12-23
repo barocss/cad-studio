@@ -70,6 +70,23 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
       || L.cubes.some(q => same(drag.hit, { kind: "scale", axis: q.axis }))
     );
     const emphasis = (active: boolean) => dragging && !active ? 0.45 : 1;
+    if (L.previewPlane) {
+      const pp = L.previewPlane;
+      items.push(
+        <g key="g-preview-plane" pointerEvents="none" data-gizmo="split-preview-plane">
+          <polygon
+            points={pts(pp.points)}
+            fill={pp.color}
+            fillOpacity={dragging ? 0.2 : 0.12}
+            stroke={pp.color}
+            strokeOpacity={dragging ? 0.95 : 0.78}
+            strokeWidth={dragging ? 2 : 1.5}
+            strokeDasharray={dragging ? undefined : '5 3'}
+            strokeLinejoin="round"
+          />
+        </g>,
+      );
+    }
     for (const q of L.planes) {
       const active = same(drag?.hit ?? null, { kind: 'plane', axes: q.axes }), on = active || same(hot, { kind: 'plane', axes: q.axes }), color = on ? HOT : mix[q.axes[0] === 0 && q.axes[1] === 1 ? 0 : q.axes[0] === 1 ? 1 : 2];
       items.push(<polygon key={'gp' + q.axes.join('')} points={pts(q.points)} fill={color} fillOpacity={active ? 0.44 : on ? 0.32 : 0.14} stroke={active ? DRAG_EDGE : color} strokeOpacity={active ? 0.95 : on ? 0.9 : 0.72} strokeWidth={active ? 2.2 : on ? 1.8 : 1.3} strokeLinejoin="round" className="gizmo-plane" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo={'plane' + q.axes.map(a => 'XYZ'[a]).join('')} />);

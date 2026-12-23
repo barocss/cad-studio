@@ -864,10 +864,17 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       active.values.axis === 'y' || active.values.axis === 'z' || active.values.axis === 'n'
         ? active.values.axis
         : 'x';
-    const tangentAxes = spec.axisIndex === null ? splitPlaneTangentAxes(spec.normal) : null;
+    const planeTangents = splitPlaneTangentAxes(spec.normal);
+    const tangentAxes = spec.axisIndex === null ? planeTangents : null;
+    const bx = Math.max(1, (bodyBounds.max[0] - bodyBounds.min[0]) / 2);
+    const by = Math.max(1, (bodyBounds.max[1] - bodyBounds.min[1]) / 2);
+    const bz = Math.max(1, (bodyBounds.max[2] - bodyBounds.min[2]) / 2);
+    const halfU = (Math.abs(planeTangents[0][0]) * bx + Math.abs(planeTangents[0][1]) * by + Math.abs(planeTangents[0][2]) * bz) * 1.15;
+    const halfV = (Math.abs(planeTangents[1][0]) * bx + Math.abs(planeTangents[1][1]) * by + Math.abs(planeTangents[1][2]) * bz) * 1.15;
     const locale = loadStudioLocale();
     return {
       origin: spec.origin,
+      previewPlane: { u: planeTangents[0], v: planeTangents[1], halfU, halfV, color: '#38bdf8' },
       ...(spec.axisIndex !== null
         ? { move: [spec.axisIndex] as const }
         : {
@@ -885,16 +892,28 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
               });
               const rotAxis = start.axes[ringIndex] ?? start.axes[0];
               const rotated = rotateSplitPlaneNormal(start.normal, rotAxis, degrees, start.pivot, bodyBounds);
-              setActive(a => a && {
-                ...a,
-                values: patchValues(a.cmd, a.ctx, a.values, {
-                  axis: 'n',
-                  nx: rotated.nx,
-                  ny: rotated.ny,
-                  nz: rotated.nz,
-                  at: rotated.at,
-                }),
-                preview: 'busy',
+              setActive(a => {
+                if (!a) return a;
+                if (
+                  !done &&
+                  Math.abs(Number(a.values.nx) - rotated.nx) < 1e-6 &&
+                  Math.abs(Number(a.values.ny) - rotated.ny) < 1e-6 &&
+                  Math.abs(Number(a.values.nz) - rotated.nz) < 1e-6 &&
+                  Math.abs(Number(a.values.at) - rotated.at) < 1e-6
+                ) {
+                  return a;
+                }
+                return {
+                  ...a,
+                  values: patchValues(a.cmd, a.ctx, a.values, {
+                    axis: 'n',
+                    nx: rotated.nx,
+                    ny: rotated.ny,
+                    nz: rotated.nz,
+                    at: rotated.at,
+                  }),
+                  preview: 'busy',
+                };
               });
               if (done) {
                 dragFrom.current = null;
@@ -918,7 +937,11 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         const startAt = Number.isFinite(Number(from.at)) ? Number(from.at) : spec.at;
         const deltaAlong = delta[0] * spec.normal[0] + delta[1] * spec.normal[1] + delta[2] * spec.normal[2];
         const nextAt = clampSplitPlaneOffset(startAt + deltaAlong, spec.minProj, spec.maxProj);
-        setActive(a => a && { ...a, values: patchValues(a.cmd, a.ctx, a.values, { at: nextAt }), preview: 'busy' });
+        setActive(a => {
+          if (!a) return a;
+          if (!done && Math.abs(Number(a.values.at) - nextAt) < 1e-6) return a;
+          return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { at: nextAt }), preview: 'busy' };
+        });
         if (done) dragFrom.current = null;
         const applied = nextAt - startAt;
         return [spec.normal[0] * applied, spec.normal[1] * applied, spec.normal[2] * applied];
