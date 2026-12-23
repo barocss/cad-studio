@@ -148,6 +148,22 @@ interface SketchOverlayInputs {
   items: ReactNode[];
 }
 
+/**
+ * Visibility predicate for 2D sketch dimension chips on canvas (Wave 61B):
+ * - Committed driving dimensions (`isDriven === true`) ALWAYS render.
+ * - While actively editing that dimension (`isEditing === true`), render its extension lines / editor.
+ * - Uncommitted / undriven auto-chips ONLY render when the Dimension tool (`D`) is active.
+ * - After drawing finishes in draw tools (`rectangle`, `circle`, `slot`, `polygon`, `line`, `arc`, etc.)
+ *   or in `select` mode, uncommitted chips stay hidden so the canvas stays clutter-free.
+ */
+export function shouldShowSketchDimensionChip(
+  isDriven: boolean,
+  isDimensionTool: boolean,
+  isEditing = false,
+): boolean {
+  return isDriven || isEditing || isDimensionTool;
+}
+
 /** Add the active sketch's SVG marks and return its separate HTML dimension editor. */
 export function drawSketchOverlay({
   sk, shape, cam, w, h, rail, dimensionArea, draft, bezierPoles, ellipse, centreArc, extensionGuide, pathGap, circleChord, overlaidLine, openEnds, dragTrim, inspected, constraintComparison, cornerPreview, bandCache, picking, cutting, banding, pointDragging = false, dimensions, parameters = {}, doc, extraParameters, extraExpressions, quickDrawActive = false, stabilityTone, lengthLabelLayout, items,
@@ -296,6 +312,7 @@ export function drawSketchOverlay({
   // In 2D Select (V) mode, CanvasVectorNetworkOverlay owns Object-Mode 8-handle BBox + W×H/Ø badge
   // and Path-Edit white/blue vertices, so suppress redundant legacy CAD dots/auto-chips (#111 / #346).
   const directSelectMode = sk.tool === 'select';
+  const isDimensionTool = sk.tool === 'dimension';
   // When a cross-shape dimension anchor is armed on a shape in `sk.done`, promote that shape as the active
   // inline-dimension target so clicking a vertex on R2 shows R2's inline dimensions rather than stale R1.
   const crossAnchorShape =
@@ -381,7 +398,7 @@ export function drawSketchOverlay({
           const segPx = pa && pb ? Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) : 0;
           if (bulge) {
             const hasExplicitRad = d.radii?.[seg] !== undefined;
-            if (!directSelectMode || hasExplicitRad) {
+            if (shouldShowSketchDimensionChip(hasExplicitRad, isDimensionTool)) {
               const arc = arcOf(a, b, bulge), t = arc.start + arc.sweep / 2;
               const m = P(arc.center[0] + arc.radius * Math.cos(t), arc.center[1] + arc.radius * Math.sin(t));
               const cc = P(arc.center[0], arc.center[1]);
@@ -399,7 +416,7 @@ export function drawSketchOverlay({
           } else {
             const hasExplicitLen = d.lengths?.[seg] !== undefined;
             const lenVal = d.lengths?.[seg] ?? Math.hypot(b[0] - a[0], b[1] - a[1]);
-            if (lenVal > 1e-4 && (!directSelectMode || hasExplicitLen)) {
+            if (lenVal > 1e-4 && shouldShowSketchDimensionChip(hasExplicitLen, isDimensionTool)) {
               const m = P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
               const chipEl = doneChip(m[0], m[1], fmtLen(lenVal), `len${seg}`, `done-open-len-${i}-${seg}`, shapeIdx, segPx, 'data-open-done-dim');
               if (chipEl) items.push(chipEl);
@@ -415,8 +432,8 @@ export function drawSketchOverlay({
       const [x0, x1] = [Math.min(d.a[0], d.b[0]), Math.max(d.a[0], d.b[0])];
       const [y0, y1] = [Math.min(d.a[1], d.b[1]), Math.max(d.a[1], d.b[1])];
       const wVal = x1 - x0, hVal = y1 - y0;
-      const showDoneW = !directSelectMode || Boolean(d.expressions?.width ?? d.dimHints?.width);
-      const showDoneH = !directSelectMode || Boolean(d.expressions?.height ?? d.dimHints?.height);
+      const showDoneW = shouldShowSketchDimensionChip(Boolean(d.expressions?.width ?? d.dimHints?.width), isDimensionTool);
+      const showDoneH = shouldShowSketchDimensionChip(Boolean(d.expressions?.height ?? d.dimHints?.height), isDimensionTool);
       if (wVal > 1e-4 && hVal > 1e-4 && (showDoneW || showDoneH)) {
         const p00 = P(x0, y0), p10 = P(x1, y0), p11 = P(x1, y1);
         const wPx = Math.hypot(p10[0] - p00[0], p10[1] - p00[1]);
@@ -432,7 +449,7 @@ export function drawSketchOverlay({
       const c = P(d.c[0], d.c[1]), rim = P(d.c[0] + d.r, d.c[1]);
       if (!directSelectMode) items.push(<circle key={`done-cc-${i}`} cx={c[0]} cy={c[1]} r={3} className="sk-point" />);
       const hasDoneDiamExpr = Boolean(d.expressions?.diameter ?? d.dimHints?.diameter ?? d.expressions?.radius ?? d.dimHints?.radius);
-      if (!directSelectMode || hasDoneDiamExpr) {
+      if (shouldShowSketchDimensionChip(hasDoneDiamExpr, isDimensionTool)) {
         const dChip = doneChip(rim[0] + 26, rim[1] - 10, 'Ø' + fmtLen(2 * d.r), 'diameter', `done-circ-d-${i}`, shapeIdx, Math.hypot(rim[0] - c[0], rim[1] - c[1]) * 2);
         if (dChip) items.push(dChip);
       }
@@ -447,11 +464,11 @@ export function drawSketchOverlay({
       const sl = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
       const hasDoneSlotLenExpr = Boolean(d.expressions?.length ?? d.dimHints?.length);
       const hasDoneSlotWidthExpr = Boolean(d.expressions?.width ?? d.dimHints?.width);
-      if (sl > 1e-4 && (!directSelectMode || hasDoneSlotLenExpr)) {
+      if (sl > 1e-4 && shouldShowSketchDimensionChip(hasDoneSlotLenExpr, isDimensionTool)) {
         const lChip = doneChip((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2 - 18, fmtLen(sl), 'slot-length', `done-slot-l-${i}`, shapeIdx, Math.hypot(pb[0] - pa[0], pb[1] - pa[1]));
         if (lChip) items.push(lChip);
       }
-      if (!directSelectMode || hasDoneSlotWidthExpr) {
+      if (shouldShowSketchDimensionChip(hasDoneSlotWidthExpr, isDimensionTool)) {
         const wChip = doneChip(pb[0] + 28, pb[1] + 12, 'W ' + fmtLen(2 * d.r), 'slot-width', `done-slot-w-${i}`, shapeIdx, 40);
         if (wChip) items.push(wChip);
       }
@@ -604,8 +621,10 @@ export function drawSketchOverlay({
     const heightSpan = computeLinearSpanGeometry(pts[1], pts[2], rectCentroid, heightOffset);
     const widthAt: [number, number] = [widthSpan.pillAt[0], widthSpan.pillAt[1]];
     const heightAt: [number, number] = [heightSpan.pillAt[0], heightSpan.pillAt[1]];
-    const showRectW = !directSelectMode || sk.editDim === 'width' || Boolean(s.expressions?.width ?? s.dimHints?.width);
-    const showRectH = !directSelectMode || sk.editDim === 'height' || Boolean(s.expressions?.height ?? s.dimHints?.height);
+    const hasRectW = Boolean(s.expressions?.width ?? s.dimHints?.width) || lengthLabelLayout.keyOffset?.('width') !== undefined;
+    const hasRectH = Boolean(s.expressions?.height ?? s.dimHints?.height) || lengthLabelLayout.keyOffset?.('height') !== undefined;
+    const showRectW = shouldShowSketchDimensionChip(hasRectW, isDimensionTool, sk.editDim === 'width');
+    const showRectH = shouldShowSketchDimensionChip(hasRectH, isDimensionTool, sk.editDim === 'height');
     if (showRectW && (sk.tool === 'dimension' || sk.editDim === 'width')) {
       items.push(
         <line key="rect-wx1" data-dim-extension="width" x1={widthSpan.ext1[0][0]} y1={widthSpan.ext1[0][1]} x2={widthSpan.ext1[1][0]} y2={widthSpan.ext1[1][1]} className="dim-ext" />,
@@ -651,7 +670,7 @@ export function drawSketchOverlay({
     const diamOffset = lengthLabelLayout.keyOffset?.('diameter');
     const diamLeader = diamOffset !== undefined ? computeArcRadialLeader(cc, P(s.c[0] + s.r * Math.SQRT1_2, s.c[1] + s.r * Math.SQRT1_2), diamOffset) : null;
     const at: [number, number] = diamLeader ? [diamLeader.pillAt[0], diamLeader.pillAt[1]] : [(cc[0] + e[0]) / 2, (cc[1] + e[1]) / 2 - 16];
-    const hasDiamExpr = Boolean(s.expressions?.diameter ?? s.dimHints?.diameter ?? s.expressions?.radius ?? s.dimHints?.radius);
+    const hasDiamExpr = Boolean(s.expressions?.diameter ?? s.dimHints?.diameter ?? s.expressions?.radius ?? s.dimHints?.radius) || diamOffset !== undefined;
     if (!directSelectMode) {
       items.push(<circle key="cc" cx={cc[0]} cy={cc[1]} r={3} className="sk-point" />,
         <line key="rl" x1={cc[0]} y1={cc[1]} x2={e[0]} y2={e[1]} className="sk-guide" />);
@@ -662,7 +681,7 @@ export function drawSketchOverlay({
         <path key="cd-a" data-dim-arc-arrow="diameter" d={diamLeader.arrowPath} className="dim-arrow" />,
       );
     }
-    if ((!directSelectMode || hasDiamExpr) && sk.editDim !== 'diameter') {
+    if (shouldShowSketchDimensionChip(hasDiamExpr, isDimensionTool, sk.editDim === 'diameter') && sk.editDim !== 'diameter') {
       const dragNormal: [number, number] = diamLeader ? [diamLeader.dir[0], diamLeader.dir[1]] : [0, -1];
       items.push(label(...at, 'Ø' + Math.round(s.r * 2e4) / 1e4, 'diameter', true, s, { normal: dragNormal, defaultOffsetPx: 26 }));
     }
@@ -688,13 +707,13 @@ export function drawSketchOverlay({
     const slotEdge = P(s.b[0], s.b[1] + s.r);
     const slotWidthOffset = lengthLabelLayout.keyOffset?.('slot-width') ?? 34;
     const slotWidthAt: [number, number] = [slotEdge[0] + slotWidthOffset, slotEdge[1]];
-    const hasSlotLenExpr = Boolean(s.expressions?.length ?? s.dimHints?.length);
-    const hasSlotWidthExpr = Boolean(s.expressions?.width ?? s.dimHints?.width);
+    const hasSlotLenExpr = Boolean(s.expressions?.length ?? s.dimHints?.length) || lengthLabelLayout.keyOffset?.('slot-length') !== undefined;
+    const hasSlotWidthExpr = Boolean(s.expressions?.width ?? s.dimHints?.width) || lengthLabelLayout.keyOffset?.('slot-width') !== undefined;
     if (!directSelectMode) {
       items.push(<line key="slc" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="sk-guide" />,
         <circle key="sa" cx={a[0]} cy={a[1]} r={3} className="sk-point" />, <circle key="sb" cx={b[0]} cy={b[1]} r={3} className="sk-point" />);
     }
-    if (slotLen > 0 && (!directSelectMode || sk.editDim === 'slot-length' || hasSlotLenExpr)) {
+    if (slotLen > 0 && shouldShowSketchDimensionChip(hasSlotLenExpr, isDimensionTool, sk.editDim === 'slot-length')) {
       if (sk.tool === 'dimension' || sk.editDim === 'slot-length') {
         items.push(
           <line key="slot-lx1" data-dim-extension="slot-length" x1={slotLenSpan.ext1[0][0]} y1={slotLenSpan.ext1[0][1]} x2={slotLenSpan.ext1[1][0]} y2={slotLenSpan.ext1[1][1]} className="dim-ext" />,
@@ -706,7 +725,7 @@ export function drawSketchOverlay({
       }
       if (sk.editDim !== 'slot-length') items.push(label(slotLenAt[0], slotLenAt[1], fmtLen(slotLen), 'slot-length', true, s, { normal: [slotLenSpan.outward[0], slotLenSpan.outward[1]], defaultOffsetPx: 22 }));
     }
-    if (s.r > 0 && (!directSelectMode || sk.editDim === 'slot-width' || hasSlotWidthExpr)) {
+    if (s.r > 0 && shouldShowSketchDimensionChip(hasSlotWidthExpr, isDimensionTool, sk.editDim === 'slot-width')) {
       if (sk.editDim !== 'slot-width') items.push(label(slotWidthAt[0], slotWidthAt[1], 'W ' + fmtLen(s.r * 2), 'slot-width', true, s, { normal: [1, 0], defaultOffsetPx: 34 }));
     }
     if (sk.shape === s && (sk.editDim === 'slot-length' || sk.editDim === 'slot-width') && dimensionArea) {
@@ -811,7 +830,7 @@ export function drawSketchOverlay({
         const isEditingRad = normalizedEditDim === radKey;
         const forceRad = hoveredEdgeIdx === i || isEditingRad;
         const hasExplicitRad = s.radii?.[i] !== undefined;
-        if ((s.closed || n >= 2) && !s.pending && !csp && !ell && !dense && !driving.has(radKey) && (!directSelectMode || hasExplicitRad || forceRad)) {
+        if ((s.closed || n >= 2) && !s.pending && !csp && !ell && !dense && !driving.has(radKey) && shouldShowSketchDimensionChip(hasExplicitRad, isDimensionTool, isEditingRad)) {
           const leader = computeArcRadialLeader(cc, m, 30);
           referenceAnchors.set(radKey, [leader.pillAt[0], leader.pillAt[1]]);
           const radBox = labelBox(leader.pillAt[0], leader.pillAt[1]);
@@ -835,7 +854,7 @@ export function drawSketchOverlay({
       const isEditingLen = normalizedEditDim === lenKey;
       const forceLen = hoveredEdgeIdx === i || isEditingLen;
       const hasExplicitLen = s.lengths?.[i] !== undefined;
-      if ((s.closed || n >= 2) && !s.pending && !dense && !isCurveSubEdge && !driving.has(lenKey) && (!directSelectMode || hasExplicitLen || forceLen)) {
+      if ((s.closed || n >= 2) && !s.pending && !dense && !isCurveSubEdge && !driving.has(lenKey) && shouldShowSketchDimensionChip(hasExplicitLen, isDimensionTool, isEditingLen)) {
         if (isEditingLen) {
           // Static pill hidden while InlineSketchDimension + SketchMarks witness/arrows are active (#299).
           continue;

@@ -41,8 +41,10 @@ import {
 import {
   applySliceToSketchState,
   canSliceSketchShapes,
+  extractSketchOuterBoundary,
   flattenSketchBooleanGroup,
   isClosedBooleanShape,
+  isClosedExtractableShape,
   type SketchBooleanOp,
 } from '../sketch/vectorNetworkSketch';
 import { isUndoRedoKeyEvent } from '../app/commands/inputArbitrator';
@@ -62,6 +64,23 @@ function SliceKnifeIcon() {
       <rect x="2.5" y="4" width="15" height="12" rx="4" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.5" />
       <path d="M4.5 14.5C7.2 10.6 12.8 9.4 15.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
       <path d="M13.6 3.6L16.8 6.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ExtractOuterIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-5 shrink-0">
+      <rect x="3" y="6.5" width="8.5" height="8.5" rx="1.2" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.35" strokeDasharray="2 1.6" />
+      <circle cx="12.5" cy="8" r="4.5" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.35" strokeDasharray="2 1.6" />
+      <path
+        d="M3 15V6.5H8.2A4.5 4.5 0 1 1 11.5 12.4V15H3Z"
+        fill="currentColor"
+        fillOpacity="0.18"
+        stroke="currentColor"
+        strokeWidth="1.85"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -530,6 +549,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
 
   const selectedClosedIndices = validIndices.filter(i => isClosedBooleanShape(shapes[i]));
   const selectedClosedCount = selectedClosedIndices.length;
+  const selectedExtractableCount = validIndices.filter(i => isClosedExtractableShape(shapes[i])).length;
   const canQuickSlice = canSliceSketchShapes(shapes, validIndices);
 
   const handleQuickBoolean = (op: SketchBooleanOp) => {
@@ -562,6 +582,25 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     onUpdateSketch(() => res.next);
     if (res.newIndices.length > 0) onChangeSelection(res.newIndices);
     onNotify?.(t('sketch.booleans.slice'), t('sketch.slice.doneDesc', { count: res.pieces.length }));
+  };
+
+  const handleExtractOuter = () => {
+    const res = extractSketchOuterBoundary(sketch, { selectedShapeIndices: validIndices });
+    if (!res.ok) {
+      onNotify?.(t('sketch.booleans.extractOuter'), res.reason);
+      return;
+    }
+    onUpdateSketch(() => res.next);
+    if (res.newIndices.length > 0) onChangeSelection(res.newIndices);
+    onNotify?.(
+      t('sketch.booleans.extractOuter'),
+      res.preservedConstructionCount > 0
+        ? t('sketch.booleans.extractOuterDoneGuides', {
+            count: res.extractedCount,
+            guides: res.preservedConstructionCount,
+          })
+        : t('sketch.booleans.extractOuterDone', { count: res.extractedCount }),
+    );
   };
 
   const commitAngle = () => {
@@ -724,6 +763,22 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             </Button>
           </div>
         </div>
+      )}
+
+      {selectedExtractableCount >= 1 && (
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          className="h-[32px] w-full gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium"
+          title={t('sketch.booleans.extractOuterTip')}
+          aria-label={t('sketch.booleans.extractOuter')}
+          data-transform-boolean="extract-outer"
+          onClick={handleExtractOuter}
+        >
+          <ExtractOuterIcon />
+          <span>{t('sketch.booleans.extractOuter')}</span>
+        </Button>
       )}
 
       {singleSlot ? (

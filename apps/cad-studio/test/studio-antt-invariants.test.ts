@@ -35,7 +35,12 @@ import {
 } from '../src/app/hudPreviewHold';
 import { applyAdaptiveConstraintWithConflictCheck } from '../src/sketch/constraintContextBar';
 import { computeSketchDofReport } from '../src/sketch/sketchDofReport';
-import { resolveBooleanTargetIndices } from '../src/sketch/vectorNetworkSketch';
+import {
+  extractSketchOuterBoundary,
+  resolveBooleanTargetIndices,
+} from '../src/sketch/vectorNetworkSketch';
+import { getSketchShapes } from '../src/sketch/sketch2dTransform';
+import { shouldShowSketchDimensionChip } from '../src/viewport/sketchOverlay';
 import { capAndClampAutoDimensions } from '../src/ui/drawing/drawingAutoDimFit';
 import {
   BOTTOM_ROW_STACK_HYSTERESIS_PX,
@@ -887,4 +892,100 @@ test('AnTT Invariant 11: computeMeasure3dPullOutOffset clamps offset <= 5000mm w
   assert.equal(updated[1]!.id, initialPinned[1]!.id, 'sibling pin id must remain unchanged');
   assert.deepEqual(updated[1]!.offsetVec, initialPinned[1]!.offsetVec, 'sibling pin offsetVec must remain unchanged');
   assert.ok(len(updated[0]!.offsetVec!) > 0);
+});
+
+// ============================================================================
+// Invariant 12 (Area #7A–7C): Wave 61B Dimension Visibility, BFS Monotonicity
+// & Outer Boundary Construction-Guide Preservation
+// Mirrors `StudioSketchUxInvariants.antt`:
+//   dim_driven_always_visible, dim_uncommitted_idle_hidden,
+//   dim_uncommitted_drawing_visible, dim_uncommitted_tool_visible,
+//   bfs_component_at_least_anchor, bfs_component_bounded_by_total,
+//   bfs_expansion_monotonic, outer_extract_preserves_construction,
+//   outer_extract_produces_solid, outer_extract_increases_total
+// ============================================================================
+
+test('AnTT Invariant 12: Wave 61B dimension visibility predicate, BFS monotonicity, and outer boundary construction preservation', () => {
+  // 7A. Exhaustive truth-table verification of `shouldShowSketchDimensionChip`
+  for (const isEditing of [false, true]) {
+    for (const isDimTool of [false, true]) {
+      assert.equal(
+        shouldShowSketchDimensionChip(true, isDimTool, isEditing),
+        true,
+        'dim_driven_always_visible: committed driving dims must always render',
+      );
+    }
+  }
+  assert.equal(
+    shouldShowSketchDimensionChip(false, false, false),
+    false,
+    'dim_uncommitted_idle_hidden: uncommitted chips must stay hidden when idle',
+  );
+  assert.equal(
+    shouldShowSketchDimensionChip(false, false, true),
+    true,
+    'dim_uncommitted_drawing_visible: active inline edit must stay visible',
+  );
+  assert.equal(
+    shouldShowSketchDimensionChip(false, true, false),
+    true,
+    'dim_uncommitted_tool_visible: Dimension tool (D) must reveal clickable dims',
+  );
+  assert.equal(
+    shouldShowSketchDimensionChip(false, true, true),
+    true,
+    'dim_uncommitted_tool_visible: Dimension tool + edit must stay visible',
+  );
+
+  // 7B. Connected-component BFS cardinality bounds & monotonicity across growing chains
+  const disjointD = makeRect(200, 0, 20, 20);
+  let prevSize = 0;
+  for (let chainLen = 2; chainLen <= 6; chainLen++) {
+    const chain: SketchShape[] = Array.from({ length: chainLen }, (_, i) =>
+      makeRect(i * 15, 0, 20, 20),
+    );
+    const allShapes: SketchShape[] = [...chain, disjointD];
+    const targets = resolveBooleanTargetIndices(allShapes, [0], 0);
+    assert.ok(targets.length >= 1, 'bfs_component_at_least_anchor');
+    assert.ok(targets.length <= allShapes.length, 'bfs_component_bounded_by_total');
+    assert.equal(targets.length, chainLen, `chain of length ${chainLen} must be discovered in 1 BFS pass`);
+    assert.ok(!targets.includes(allShapes.length - 1), 'disjoint rectangle D must remain untouched');
+    assert.ok(targets.length >= prevSize, 'bfs_expansion_monotonic');
+    prevSize = targets.length;
+  }
+
+  // 7C. Outer boundary extraction preserves all construction guides and appends >= 1 solid
+  const plane = xyPlane();
+  for (let nGuides = 1; nGuides <= 4; nGuides++) {
+    const guides: SketchShape[] = Array.from({ length: nGuides }, (_, i) => ({
+      kind: 'rectangle' as const,
+      a: [i * 15, 0] as [number, number],
+      b: [i * 15 + 20, 20] as [number, number],
+      construction: true as const,
+    }));
+    const sketch: SketchState = {
+      plane,
+      tool: 'select',
+      shape: guides[guides.length - 1]!,
+      done: guides.slice(0, -1),
+      picked: [],
+      editDim: null,
+    };
+    const res = extractSketchOuterBoundary(sketch);
+    assert.equal(res.ok, true, `extract from ${nGuides} overlapping construction guides must succeed`);
+    if (!res.ok) continue;
+    const afterShapes = getSketchShapes(res.next);
+    const constructionAfter = afterShapes.filter(sh => Boolean(sh.construction)).length;
+    const solidAfter = afterShapes.filter(sh => !sh.construction).length;
+    assert.equal(
+      constructionAfter,
+      nGuides,
+      'outer_extract_preserves_construction: all construction guides must remain intact',
+    );
+    assert.ok(solidAfter >= 1, 'outer_extract_produces_solid: at least 1 solid silhouette must be appended');
+    assert.ok(
+      afterShapes.length >= nGuides + 1,
+      'outer_extract_increases_total: total shape count must grow by at least 1',
+    );
+  }
 });

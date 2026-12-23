@@ -96,6 +96,18 @@ export const REQUIRED_STUDIO_ANTT_THEOREMS = Object.freeze({
     'pinned_offset_roundtrip_preserves_id',
     'pinned_offset_update_preserves_count',
   ]),
+  StudioSketchUxInvariants: Object.freeze([
+    'dim_driven_always_visible',
+    'dim_uncommitted_idle_hidden',
+    'dim_uncommitted_drawing_visible',
+    'dim_uncommitted_tool_visible',
+    'bfs_component_at_least_anchor',
+    'bfs_component_bounded_by_total',
+    'bfs_expansion_monotonic',
+    'outer_extract_preserves_construction',
+    'outer_extract_produces_solid',
+    'outer_extract_increases_total',
+  ]),
 });
 
 function stripAnttLineComments(source) {

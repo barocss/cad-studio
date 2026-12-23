@@ -3,6 +3,8 @@
   "sketch.reason.booleanNeedTwoShapes": "2D 불리언 연산을 하려면 닫힌 스케치 도형을 2개 이상 선택하세요.",
   "sketch.reason.booleanEmptyRegion": "2D {op} 결과가 비어 있습니다 — 도형이 적절히 겹치는지 확인하세요.",
   "sketch.reason.booleanFlattenNoRegions": "2D 불리언 병합 결과 유효한 영역이 생성되지 않았습니다.",
+  "sketch.reason.outerBoundaryNeedClosed": "외곽선을 추출하려면 닫힌 도형(보조선 포함)을 1개 이상 선택하거나 그리세요.",
+  "sketch.reason.outerBoundaryEmpty": "선택한 도형에서 유효한 외곽선을 추출할 수 없습니다.",
   "sketch.reason.bendInvalidSegment": "직접 굽히기에 유효하지 않은 세그먼트 인덱스입니다.",
   "sketch.reason.bendInvalidPoint": "유효하지 않은 굽히기 드래그 좌표입니다.",
   "sketch.reason.bendDragAway": "원호로 굽히려면 직선 세그먼트에서 바깥쪽으로 드래그하세요.",
