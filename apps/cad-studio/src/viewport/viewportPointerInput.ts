@@ -49,7 +49,7 @@ import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch';
 import { ellipseShape } from '@barocss/cad-model/sketch/ellipse';
 import { nearestSnap, shapeSnaps, type SnapPoint } from '@barocss/cad-model/sketch';
 import { currentModelSketchSnaps, modelSketchSnaps, type ModelSketchSnaps } from './modelSketchSnaps';
-import { rayOnPlane, toLocal, toWorld, type SketchPlane } from '@barocss/cad-model/sketch';
+import { planeOfDisplayFace, rayOnPlane, toLocal, toWorld, type SketchPlane } from '@barocss/cad-model/sketch';
 import { bulgeThrough, slotSegments } from '@barocss/cad-model/sketch';
 import { pickShapeAt } from '@barocss/cad-model/sketch';
 import { respline, splineEditError, splineOutline, type SplineDef } from '@barocss/cad-model/sketch/spline';
@@ -212,6 +212,7 @@ export interface ViewportPointerProps {
   onSketchShape(shape: SketchShape | null, fresh?: boolean, origin?: 'line-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish' | 'placement-cancel'): void;
   onDegenerateSketchAttempt?(kind: 'rectangle'): void;
   onSketchDragChange?(active: boolean): void;
+  onAutoSnapSketchPlane?(plane: SketchPlane): void;
   onCursor(p: Vec3 | null): void;
   /** Human-readable labels for base bodies (used in Select Other list). */
   bodyNames?: readonly string[];
@@ -2306,9 +2307,12 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       && !propsRef.current.sketchSnaps?.twoPoint.read()
       && !propsRef.current.sketchSnaps?.extension.read(sk1)
     ) {
-      const p0 = sketchPoint(x, y, w, h, sk1.plane);
+      const snappedPlane = tryAutoSnapSketchFacePlane(sk1, x, y, 0);
+      const activePlane = snappedPlane ?? sk1.plane;
+      const p0 = sketchPoint(x, y, w, h, activePlane);
       if (p0) {
-        const at0 = sketchSnap(x, y, w, h, sk1, p0, { bypassAlignment: e.altKey });
+        const skForSnap = snappedPlane ? { ...sk1, plane: snappedPlane } : sk1;
+        const at0 = sketchSnap(x, y, w, h, skForSnap, p0, { bypassAlignment: e.altKey });
         const start: [number, number] = at0?.at ?? [snap(p0[0]), snap(p0[1])];
         sketchDragDraw = { tool: sk1.tool, start, started: false };
       }
@@ -2338,6 +2342,41 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       }, 450);
       holdSelect.current = { pointerId, x, y, timer };
     }
+  };
+
+  const lastFaceSnapMsRef = useRef(0);
+  const tryAutoSnapSketchFacePlane = (
+    sk: SketchState | null | undefined,
+    x: number,
+    y: number,
+    throttleMs: number,
+  ): SketchPlane | null => {
+    if (!sk || sk.shape || (sk.done?.length ?? 0) > 0 || sk.editNode !== undefined) return null;
+    if (!renderer.current || !propsRef.current.onAutoSnapSketchPlane) return null;
+    const now = performance.now();
+    if (throttleMs > 0 && now - lastFaceSnapMsRef.current < throttleMs) return null;
+    lastFaceSnapMsRef.current = now;
+    const hit = pickAt(renderer.current, x, y);
+    if (!hit.face) return null;
+    const body = propsRef.current.bodies[hit.face.body];
+    const face = body?.mesh.faces[hit.face.face];
+    if (!face || (face.kind !== 'plane' && face.exact?.kind !== 'plane')) return null;
+    const facePlane = planeOfDisplayFace(face);
+    if (!facePlane) return null;
+    const cur = sk.plane;
+    const sameNormal =
+      Math.abs(facePlane.normal[0] - cur.normal[0]) < 1e-4 &&
+      Math.abs(facePlane.normal[1] - cur.normal[1]) < 1e-4 &&
+      Math.abs(facePlane.normal[2] - cur.normal[2]) < 1e-4;
+    const samePlaneDist =
+      Math.abs(
+        (facePlane.origin[0] - cur.origin[0]) * cur.normal[0] +
+        (facePlane.origin[1] - cur.origin[1]) * cur.normal[1] +
+        (facePlane.origin[2] - cur.origin[2]) * cur.normal[2],
+      ) < 1e-3;
+    if (sameNormal && samePlaneDist) return null;
+    propsRef.current.onAutoSnapSketchPlane(facePlane);
+    return facePlane;
   };
 
   const onPointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
@@ -2492,6 +2531,9 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       d.x = x; d.y = y; d.moved = true; request(); return;
     }
     if (sk) {
+      if (!drafting.current && !d.mode && !d.sketchDragDraw && e.buttons === 0) {
+        tryAutoSnapSketchFacePlane(sk, x, y, 40);
+      }
       const reference = propsRef.current.sketchSnaps?.twoPoint.read();
       if (reference) {
         twoPointHover.current = { points: reference.points, hit: reference.picking ? referenceSnap(reference.points, sk.plane, x, y) : null };

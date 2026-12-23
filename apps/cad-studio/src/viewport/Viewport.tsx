@@ -302,6 +302,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   sketchStabilityTone?: 'idle' | 'fully-defined' | 'under-defined' | 'over-constrained';
   /** Deletes a sketch constraint directly when clicking its on-canvas glyph (#202). */
   onRemoveConstraintGlyph?(constraintId: string): void;
+  /** Auto-snaps an empty 3D-space sketch's active plane to the planar 3D face under the cursor (SketchUp/Shapr3D style). */
+  onAutoSnapSketchPlane?(plane: SketchPlane): void;
   /** Camera-projected Vector Network overlay + bottom-center 2D Sketch Tool Dock (#83/#90/#93/#94/#95/#101). */
   canvasVectorNetwork?: {
     readonly activeMode: CanvasVectorTool | null;
