@@ -57,7 +57,7 @@
   display: none;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1024px) {
   .studio.ia-3panel .topbar > .mode button {
     padding: 0 6px;
     font-size: 11.5px;
@@ -137,7 +137,7 @@
   color: var(--studio-ink);
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1024px) {
   .studio.ia-3panel .topbar .topbar-search-label,
   .studio.ia-3panel .topbar [data-topbar-palette-btn='true'] [data-slot='shortcut-keys'],
   .studio.ia-3panel .topbar [data-topbar-palette-btn='true'] .kbd {
@@ -1835,7 +1835,7 @@
   font-size: 13px;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1024px) {
   .topbar-crumb-prefix {
     display: none;
   }
@@ -4551,5 +4551,87 @@
     right: auto !important;
     max-width: min(316px, calc(100vw - 36px)) !important;
     z-index: 76 !important;
+  }
+
+  /* Unified Viewport Top Notice / Banner Stack Slot (#1010):
+     Coordinates PluginReadOnlyBanner, FeatureFailureNotice, and StudioNoticeStack
+     in a single vertical flex column with 0px overlap and click-through viewport safety. */
+  .viewport-notice-slot {
+    position: fixed;
+    top: 120px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    z-index: 38;
+    pointer-events: none;
+  }
+
+  .studio.ia-3panel .viewport-notice-slot {
+    left: var(--left-floating-end, 320px);
+    right: var(--inspector-open-w, 324px);
+  }
+
+  .viewport-notice-slot > * {
+    pointer-events: auto;
+  }
+
+  .viewport-notice-slot > .hud-error {
+    width: min(460px, calc(100vw - 32px));
+    max-width: 100%;
+  }
+
+  .viewport-notice-slot > .toast-stack,
+  .studio.ia-3panel .viewport-notice-slot > .toast-stack {
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    width: auto;
+    max-width: max(260px, min(420px, calc(100vw - 32px)));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+  }
+
+  .studio.ia-3panel .viewport-notice-slot:has(.toast.recovery) {
+    z-index: 24;
+  }
+
+  .studio.ia-3panel:has(.smart-direct-pill[data-has-mode-toggle='true']:not([data-inactive='true'])) .viewport-notice-slot {
+    top: 134px;
+  }
+
+  .studio.ia-3panel:has([data-sketch-modify-pill]) .viewport-notice-slot {
+    top: 174px;
+  }
+
+  .studio.ia-3panel:has(.quad-viewport-toolbar) .viewport-notice-slot {
+    top: max(
+      calc(var(--chrome-top, 166px) + 48px),
+      calc(var(--in-place-status-bottom, 0px) + 8px)
+    );
+  }
+
+  @media (max-width: 1024px) {
+    .studio.ia-3panel .viewport-notice-slot {
+      left: 16px;
+      right: 16px;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .viewport-notice-slot,
+    .studio.ia-3panel .viewport-notice-slot {
+      left: 8px;
+      right: 8px;
+      gap: 4px;
+    }
   }
 }
