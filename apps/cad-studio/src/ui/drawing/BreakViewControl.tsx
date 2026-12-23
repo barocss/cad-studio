@@ -84,7 +84,7 @@ export function BreakViewControl({
     <div
       className="mt-2 flex min-w-0 flex-col gap-1.5 rounded-md border border-border/70 bg-background/50 p-2"
       data-break-view-panel="true"
-      aria-label="Break View ISO 128-24"
+      aria-label={t('drawBreak.panelAria')}
     >
       <div className="flex items-center justify-between gap-1">
         <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
@@ -93,7 +93,7 @@ export function BreakViewControl({
         <div className="flex items-center gap-1">
           {value.enabled && (
             <Badge variant={validationError ? 'destructive' : 'secondary'} className="font-mono text-[9.5px]">
-              {validationError ? t('drawing.breakView.invalid') : `${value.style}`}
+              {validationError ? t('drawing.breakView.invalid') : t(`drawBreak.style.${value.style}` as StudioMessageKey)}
             </Badge>
           )}
           <Button
@@ -101,7 +101,7 @@ export function BreakViewControl({
             size="xs"
             variant={value.enabled ? 'default' : 'outline'}
             aria-pressed={value.enabled}
-            aria-label="Enable break view"
+            aria-label={t('drawBreak.toggleAria')}
             data-break-view-toggle
             disabled={!views}
             onClick={toggleEnabled}
@@ -117,7 +117,7 @@ export function BreakViewControl({
             <span>{t('drawing.breakView.view')}</span>
             <NativeSelect
               className={CONTROL}
-              aria-label="Break view target"
+              aria-label={t('drawBreak.targetAria')}
               data-break-view-target
               value={value.viewId}
               onChange={e => changeView(e.target.value as SheetViewId)}
@@ -132,13 +132,13 @@ export function BreakViewControl({
             <span>{t('drawing.breakView.orientation')}</span>
             <NativeSelect
               className={CONTROL}
-              aria-label="Break view orientation"
+              aria-label={t('drawBreak.orientationAria')}
               data-break-view-orientation
               value={value.orientation}
               onChange={e => changeOrientation(e.target.value as BreakOrientation)}
             >
               {PROJECTION_BREAK_ORIENTATIONS.map(opt => (
-                <option key={opt.id} value={opt.id}>{opt.label}</option>
+                <option key={opt.id} value={opt.id}>{t(`drawBreak.orient.${opt.id}` as StudioMessageKey)}</option>
               ))}
             </NativeSelect>
           </label>
@@ -147,13 +147,13 @@ export function BreakViewControl({
             <span>{t('drawing.breakView.isoStyle')}</span>
             <NativeSelect
               className={CONTROL}
-              aria-label="Break view line style"
+              aria-label={t('drawBreak.styleAria')}
               data-break-view-style
               value={value.style}
               onChange={e => onChange({ ...value, style: e.target.value as BreakLineStyle })}
             >
               {PROJECTION_BREAK_STYLES.map(opt => (
-                <option key={opt.id} value={opt.id}>{opt.label}</option>
+                <option key={opt.id} value={opt.id}>{t(`drawBreak.style.${opt.id}` as StudioMessageKey)}</option>
               ))}
             </NativeSelect>
           </label>
@@ -164,7 +164,7 @@ export function BreakViewControl({
               <Input
                 type="number"
                 step="0.5"
-                aria-label="Break start mm"
+                aria-label={t('drawBreak.startAria')}
                 data-break-view-start
                 value={value.start}
                 onChange={e => updateNumber('start', e.target.value)}
@@ -176,7 +176,7 @@ export function BreakViewControl({
               <Input
                 type="number"
                 step="0.5"
-                aria-label="Break end mm"
+                aria-label={t('drawBreak.endAria')}
                 data-break-view-end
                 value={value.end}
                 onChange={e => updateNumber('end', e.target.value)}
@@ -189,7 +189,7 @@ export function BreakViewControl({
                 type="number"
                 step="0.5"
                 min="0"
-                aria-label="Break gap mm"
+                aria-label={t('drawBreak.gapAria')}
                 data-break-view-gap
                 value={value.gap}
                 onChange={e => updateNumber('gap', e.target.value)}

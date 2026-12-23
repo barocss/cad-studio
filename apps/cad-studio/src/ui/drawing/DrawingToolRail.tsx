@@ -58,29 +58,29 @@ export function DrawingToolRailView({
   focusTrigger,
   t,
 }: DrawingToolRailViewProps) {
+  const studioT = useStudioT();
+  const translate = t ?? studioT;
   const trGroupLabel = (groupId: DrawingToolGroupId, fallback: string) => {
-    if (!t) return fallback;
     const key = `drawing.rail.group.${groupId}` as Parameters<StudioTranslateFn>[0];
-    const val = t(key);
+    const val = translate(key);
     return val && val !== key ? val : fallback;
   };
   const trToolLabel = (toolId: Tool, fallback: string) => {
-    if (!t) return fallback;
     const key = `drawing.tool.${toolId}.label` as Parameters<StudioTranslateFn>[0];
-    const val = t(key);
+    const val = translate(key);
     return val && val !== key ? val : fallback;
   };
   const trToolHint = (toolId: Tool, fallback: string) => {
-    if (!t) return fallback;
     const key = `drawing.tool.${toolId}.hint` as Parameters<StudioTranslateFn>[0];
-    const val = t(key);
+    const val = translate(key);
     return val && val !== key ? val : fallback;
   };
-  const railAria = (t && t('drawing.rail.aria')) || 'Drawing tools';
-  const fcfLabel = (t && t('drawing.rail.featureControlFrame')) || 'Feature control frame';
-  const fcfDesc = (t && t('drawing.rail.featureControlFrameDesc')) || 'Place a standalone geometric control frame on the sheet';
-  const shortcutsTip = (t && t('drawing.rail.shortcuts')) || 'Drawing keyboard shortcuts';
-  const fitSheetTip = (t && t('drawing.rail.fitSheet')) || 'Fit the sheet';
+  const railAria = translate('drawing.rail.aria');
+  // Standalone Feature control frame action
+  const fcfLabel = translate('drawing.rail.featureControlFrame');
+  const fcfDesc = translate('drawing.rail.featureControlFrameDesc');
+  const shortcutsTip = translate('drawing.rail.shortcuts');
+  const fitSheetTip = translate('drawing.rail.fitSheet');
   const handleMenuKeyDown = (groupId: DrawingToolGroupId, event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();

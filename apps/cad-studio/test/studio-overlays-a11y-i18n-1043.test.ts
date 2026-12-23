@@ -37,6 +37,13 @@ import { CamDrillCycleSection } from '../src/ui/CamDrillCycleSection';
 import { NestedRequirementReadout } from '../src/ui/NestedRequirementReadout';
 import { NestedPartPanel } from '../src/ui/NestedPartPanel';
 import { NoteBaselineStatus } from '../src/ui/NoteBaselineStatus';
+import { ToleranceStackUpLabPanel } from '../src/ui/ToleranceStackUpLabPanel';
+import { AssociativeDrawingLabPanel } from '../src/ui/AssociativeDrawingLabPanel';
+import { LiveDrawingInterchangeSection } from '../src/ui/LiveDrawingInterchangeSection';
+import { ToleranceAllocationSection } from '../src/ui/ToleranceAllocationSection';
+import { GdtPatternPinSection } from '../src/ui/GdtPatternPinSection';
+import { BreakViewControl } from '../src/ui/drawing/BreakViewControl';
+import { DEFAULT_PROJECTION_BREAK_VIEW } from '../src/ui/drawing/projectionSheetBridge';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { draftBaseline, moveBaseline } from '@barocss/cad-model/team/baseline';
@@ -738,4 +745,120 @@ test('#927: Manufacture CAM / Nesting / MCP Setup / Nested / Baseline 10 TSX fil
   assert.match(drillKo, /CNC 펙 \/ 심공 드릴링/);
   assert.match(drillKo, /홀 패턴 프리셋/);
   assert.doesNotMatch(drillKo, /Hole Pattern Preset|Nearest-Neighbor Path OPT/);
+});
+
+test('#930 Part 1: Drawing / Tolerance / GD&T / Interchange 10 TSX files wire useStudioT() with KO i18n and <40KB draw-gdt.json shard', () => {
+  const enShardPath = resolve(STUDIO_SRC, 'i18n/locales/en/draw-gdt.json');
+  const koShardPath = resolve(STUDIO_SRC, 'i18n/locales/ko/draw-gdt.json');
+  assert.ok(statSync(enShardPath).size < 40 * 1024, 'en/draw-gdt.json must be < 40 KB');
+  assert.ok(statSync(koShardPath).size < 40 * 1024, 'ko/draw-gdt.json must be < 40 KB');
+
+  const enShard = JSON.parse(readFileSync(enShardPath, 'utf8')) as Record<string, string>;
+  const koShard = JSON.parse(readFileSync(koShardPath, 'utf8')) as Record<string, string>;
+  assert.deepEqual(Object.keys(koShard).sort(), Object.keys(enShard).sort());
+
+  const extractPlaceholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+  for (const key of Object.keys(enShard)) {
+    assert.ok(enShard[key].trim().length > 0, `empty EN value for ${key}`);
+    assert.ok(koShard[key].trim().length > 0, `empty KO value for ${key}`);
+    assert.deepEqual(
+      extractPlaceholders(koShard[key]),
+      extractPlaceholders(enShard[key]),
+      `placeholder mismatch for ${key}`,
+    );
+  }
+
+  const parity = findMissingI18nKeys('en', 'ko');
+  assert.equal(parity.ok, true, `EN/KO i18n parity failed: missing=${parity.missingInTarget.join(',')}`);
+
+  const targetFiles = [
+    'ui/ToleranceStackUpLabPanel.tsx',
+    'ui/AssociativeDrawingLabPanel.tsx',
+    'ui/LiveDrawingInterchangeSection.tsx',
+    'ui/ToleranceAllocationSection.tsx',
+    'ui/GdtPatternPinSection.tsx',
+    'ui/drawing/AnnotationLists.tsx',
+    'ui/drawing/ExportActions.tsx',
+    'ui/drawing/DimensionsList.tsx',
+    'ui/drawing/BreakViewControl.tsx',
+    'ui/drawing/DrawingToolRail.tsx',
+  ];
+  for (const rel of targetFiles) {
+    const src = readFileSync(resolve(STUDIO_SRC, rel), 'utf8');
+    assert.match(src, /useStudioT\(/, `${rel} must wire useStudioT()`);
+    assert.doesNotMatch(src, /locale\s*===\s*'ko'/, `${rel} must not use inline locale === 'ko'`);
+    assert.doesNotMatch(src, /<details[\s>]/, `${rel} must not use raw <details>`);
+  }
+
+  const doc = emptyDoc();
+
+  // 1. ToleranceStackUpLabPanel KO SSR spot-check
+  const tolLabKo = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(ToleranceStackUpLabPanel, { doc, onCommit: () => true })),
+  );
+  assert.match(tolLabKo, /3D 파라메트릭 공차 VSA/);
+  assert.match(tolLabKo, />스택업</);
+  assert.match(tolLabKo, />접합</);
+  assert.match(tolLabKo, /파라메트릭 플랜지 불러오기 및 VSA 실행/);
+  assert.doesNotMatch(tolLabKo, /Load Parametric Flange|Cetol|NX VSA/);
+
+  // 2. AssociativeDrawingLabPanel KO SSR spot-check
+  const assocDrawKo = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(AssociativeDrawingLabPanel, { doc, onCommit: () => true })),
+  );
+  assert.match(assocDrawKo, />라이브</);
+  assert.match(assocDrawKo, />플랜지</);
+  assert.match(assocDrawKo, />비교</);
+  assert.match(assocDrawKo, /활성 모델 4면도 시트 및 DXF/);
+  assert.doesNotMatch(assocDrawKo, /Active-Model 4-View Sheet/);
+
+  // 3. LiveDrawingInterchangeSection KO SSR spot-check
+  const liveDrawKo = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(LiveDrawingInterchangeSection, { doc })),
+  );
+  assert.match(liveDrawKo, />4면도</);
+  assert.match(liveDrawKo, /시트 규격/);
+  assert.match(liveDrawKo, /투영 규격/);
+  assert.match(liveDrawKo, /DXF 내보내기/);
+  assert.match(liveDrawKo, /다중 포맷 CAD 교환 감사/);
+  assert.doesNotMatch(liveDrawKo, /Sheet Format|Projection Standard|Multi-Format CAD Interchange Audit/);
+
+  // 4. ToleranceAllocationSection KO SSR spot-check
+  const tolAllocKo = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(ToleranceAllocationSection)),
+  );
+  assert.match(tolAllocKo, /비용 최적 공차 배분 \(라그랑주\)/);
+  assert.match(tolAllocKo, /어셈블리 스택업 프리셋/);
+  assert.match(tolAllocKo, /목표 Cpk/);
+  assert.match(tolAllocKo, />최적화 Cpk</);
+  assert.doesNotMatch(tolAllocKo, /Cost-Optimal Tolerance Allocation|Assembly Stack-Up Preset|Baseline Stack/);
+
+  // 5. GdtPatternPinSection KO SSR spot-check
+  const gdtPinKo = renderToStaticMarkup(
+    createElement(StudioLocaleProvider, { initialLocale: 'ko' }, createElement(GdtPatternPinSection)),
+  );
+  assert.match(gdtPinKo, /GD&amp;T 패턴 \(MMC\) 및 크로스 핀/);
+  assert.match(gdtPinKo, /패턴 및 핀 프리셋/);
+  assert.match(gdtPinKo, /위치 공차 Ø \(mm\)/);
+  assert.match(gdtPinKo, /핀 전단 안전율/);
+  assert.doesNotMatch(gdtPinKo, /Pattern &amp; Pin Preset|Pin Shear SF|Breakaway T/);
+
+  // 6. BreakViewControl KO SSR spot-check (enabled state)
+  const breakViewKo = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(BreakViewControl, {
+        views: null,
+        value: { ...DEFAULT_PROJECTION_BREAK_VIEW, enabled: true, start: 10, end: 50, gap: 4 },
+        onChange: () => {},
+      }),
+    ),
+  );
+  assert.match(breakViewKo, /aria-label="파단 뷰 ISO 128-24"/);
+  assert.match(breakViewKo, /aria-label="파단 뷰 활성화"/);
+  assert.match(breakViewKo, /aria-label="파단 뷰 방향"/);
+  assert.match(breakViewKo, /수직 \(X 축소\)/);
+  assert.match(breakViewKo, /지그재그/);
+  assert.doesNotMatch(breakViewKo, /aria-label="Break View ISO 128-24"|Vertical \(shorten X\)/);
 });

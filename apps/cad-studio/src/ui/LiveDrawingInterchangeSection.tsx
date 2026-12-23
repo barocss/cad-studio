@@ -21,6 +21,8 @@ import {
 import { GlbExportSection } from './GlbExportSection';
 import { IgesInterchangeSection } from './IgesInterchangeSection';
 import { StepAp242PmiSection } from './StepAp242PmiSection';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 
 export interface LiveDrawingInterchangeSectionProps {
   readonly doc: StudioDoc;
@@ -42,6 +44,7 @@ function triggerTextDownload(filename: string, text: string, mime: string) {
 export function LiveDrawingInterchangeSection({
   doc,
 }: LiveDrawingInterchangeSectionProps) {
+  const t = useStudioT();
   const [subMode, setSubMode] = useState<LiveDrawingSubMode>('sheet-4view');
   const [sheetSize, setSheetSize] = useState<DrawingSheetSizeId>(
     LIVE_DRAWING_DEFAULTS.sheetSize,
@@ -90,7 +93,7 @@ export function LiveDrawingInterchangeSection({
           onClick={() => setSubMode('sheet-4view')}
           data-cad-tab="drawing-sub-sheet"
         >
-          4-View
+          {t('liveDraw.tab.fourView')}
         </Button>
         <Button
           type="button"
@@ -99,7 +102,7 @@ export function LiveDrawingInterchangeSection({
           onClick={() => setSubMode('ap242-pmi')}
           data-cad-tab="drawing-sub-pmi"
         >
-          AP242
+          {t('liveDraw.tab.ap242')}
         </Button>
         <Button
           type="button"
@@ -108,7 +111,7 @@ export function LiveDrawingInterchangeSection({
           onClick={() => setSubMode('iges-matrix')}
           data-cad-tab="drawing-sub-iges"
         >
-          IGES
+          {t('liveDraw.tab.iges')}
         </Button>
         <Button
           type="button"
@@ -117,7 +120,7 @@ export function LiveDrawingInterchangeSection({
           onClick={() => setSubMode('glb-20')}
           data-cad-tab="drawing-sub-glb"
         >
-          GLB
+          {t('liveDraw.tab.glb')}
         </Button>
       </div>
       {subMode === 'ap242-pmi' ? (
@@ -129,7 +132,7 @@ export function LiveDrawingInterchangeSection({
       ) : (
         <>
           <InspectorSection
-        title="Active-Model 4-View Sheet &amp; DXF"
+        title={t('liveDraw.sheet.title')}
         meta={
           evalRes && (
             <Badge variant="secondary" className="font-mono text-[10px]">
@@ -140,9 +143,9 @@ export function LiveDrawingInterchangeSection({
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-            Sheet Format
+            {t('liveDraw.sheet.format')}
             <NativeSelect
-              aria-label="Live Drawing Sheet Size"
+              aria-label={t('liveDraw.sheet.formatAria')}
               value={sheetSize}
               onChange={e => setSheetSize(e.target.value as DrawingSheetSizeId)}
               className="h-6 w-full text-[11px]"
@@ -155,9 +158,9 @@ export function LiveDrawingInterchangeSection({
             </NativeSelect>
           </label>
           <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-            Projection Standard
+            {t('liveDraw.sheet.projection')}
             <NativeSelect
-              aria-label="Projection Standard"
+              aria-label={t('liveDraw.sheet.projectionAria')}
               value={projectionStandard}
               onChange={e =>
                 setProjectionStandard(
@@ -168,7 +171,7 @@ export function LiveDrawingInterchangeSection({
             >
               {PROJECTION_STANDARD_OPTIONS.map(o => (
                 <option key={o.id} value={o.id}>
-                  {o.label}
+                  {t(`liveDraw.sheet.proj.${o.id}` as StudioMessageKey)}
                 </option>
               ))}
             </NativeSelect>
@@ -180,7 +183,7 @@ export function LiveDrawingInterchangeSection({
               variant={showHiddenLines ? 'secondary' : 'outline'}
               onClick={() => setShowHiddenLines(v => !v)}
             >
-              {showHiddenLines ? 'Hidden: On' : 'Hidden: Off'}
+              {showHiddenLines ? t('liveDraw.sheet.hiddenOn') : t('liveDraw.sheet.hiddenOff')}
             </Button>
             <Button
               type="button"
@@ -196,7 +199,7 @@ export function LiveDrawingInterchangeSection({
                 );
               }}
             >
-              Export DXF
+              {t('liveDraw.sheet.exportDxf')}
             </Button>
             <Button
               type="button"
@@ -212,7 +215,7 @@ export function LiveDrawingInterchangeSection({
                 );
               }}
             >
-              Export STEP
+              {t('liveDraw.sheet.exportStep')}
             </Button>
           </div>
         </div>
@@ -222,22 +225,26 @@ export function LiveDrawingInterchangeSection({
             <div className="overflow-hidden rounded border border-[var(--line-soft)] bg-white p-1">
               <img
                 src={svgUri}
-                alt={`Live active model ${sheetSize} multi-view engineering drawing`}
+                alt={t('liveDraw.sheet.svgAlt', { size: sheetSize })}
                 className="block h-auto w-full"
               />
             </div>
             <MetricGrid>
               <MetricCard
-                label="Views / Dims"
-                value={`${evalRes.sheet.views.length} views · ${resolvedDims}/${evalRes.sheet.dimensions.length} dims`}
+                label={t('liveDraw.sheet.viewsDims')}
+                value={t('liveDraw.sheet.viewsDimsVal', {
+                  views: evalRes.sheet.views.length,
+                  resolved: resolvedDims,
+                  total: evalRes.sheet.dimensions.length,
+                })}
                 wide
               />
               <MetricCard
-                label="DXF Entities"
+                label={t('liveDraw.sheet.dxfEntities')}
                 value={`${evalRes.dxfEntityCount} (${(evalRes.interchangeRows[1].bytes / 1024).toFixed(1)} KB)`}
               />
               <MetricCard
-                label="Solve Time"
+                label={t('liveDraw.sheet.solveTime')}
                 value={`${evalRes.elapsedMs.toFixed(1)} ms`}
               />
             </MetricGrid>
@@ -247,22 +254,31 @@ export function LiveDrawingInterchangeSection({
 
       {evalRes && (
         <InspectorSection
-          title="Multi-Format CAD Interchange Audit"
+          title={t('liveDraw.audit.title')}
           meta={
             <Badge variant="secondary" className="font-mono text-[10px]">
-              {evalRes.bodyCount} Body · {evalRes.faceCount} Faces
+              {t('liveDraw.audit.meta', { bodies: evalRes.bodyCount, faces: evalRes.faceCount })}
             </Badge>
           }
         >
           <MetricGrid>
-            {evalRes.interchangeRows.map(row => (
-              <MetricCard
-                key={row.format}
-                label={`${row.format} (${row.fidelity})`}
-                value={`${(row.bytes / 1024).toFixed(1)} KB · ${row.detail}`}
-                wide
-              />
-            ))}
+            {evalRes.interchangeRows.map(row => {
+              const fidelityLabel =
+                row.fidelity === 'Exact B-Rep'
+                  ? t('liveDraw.audit.fidelity.exactBrep')
+                  : row.fidelity === '2D Projected'
+                    ? t('liveDraw.audit.fidelity.projected2d')
+                    : t('liveDraw.audit.fidelity.meshFacets');
+              const formatLabel = row.format === 'AutoCAD DXF' ? '2D DXF' : row.format;
+              return (
+                <MetricCard
+                  key={row.format}
+                  label={`${formatLabel} (${fidelityLabel})`}
+                  value={`${(row.bytes / 1024).toFixed(1)} KB · ${row.detail}`}
+                  wide
+                />
+              );
+            })}
           </MetricGrid>
         </InspectorSection>
       )}

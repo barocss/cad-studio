@@ -14,8 +14,11 @@ import {
   getGdtPinPreset,
   type GdtPinPresetId,
 } from './gdtPatternPinPanelModel';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 
 export function GdtPatternPinSection() {
+  const t = useStudioT();
   const [presetId, setPresetId] = useState<GdtPinPresetId>(
     GDT_PIN_DEFAULTS.presetId,
   );
@@ -69,30 +72,30 @@ export function GdtPatternPinSection() {
   return (
     <div className="flex flex-col gap-2.5" data-gdt-pattern-pin-section="true">
       <InspectorSection
-        title="GD&amp;T Pattern (MMC) &amp; Cross-Pin"
+        title={t('gdtPin.title')}
         meta={
           res.valid && res.pattern ? (
             <Badge
               variant={passesAll ? 'secondary' : 'destructive'}
               className="font-mono text-[10px]"
             >
-              {passesAll ? 'GD&T + PIN OK' : 'CHECK TOL/SF'}
+              {passesAll ? t('gdtPin.badgeOk') : t('gdtPin.badgeCheck')}
             </Badge>
           ) : null
         }
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Pattern &amp; Pin Preset</span>
+            <span>{t('gdtPin.presetLabel')}</span>
             <NativeSelect
-              aria-label="GD&T Pattern and Cross-Pin Preset"
+              aria-label={t('gdtPin.presetAria')}
               value={presetId}
               onChange={(e) => selectPreset(e.target.value as GdtPinPresetId)}
               className="h-7 text-[11px]"
             >
               {GDT_PIN_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label}
+                  {t(`gdtPin.preset.${p.id}` as StudioMessageKey)}
                 </option>
               ))}
             </NativeSelect>
@@ -100,7 +103,7 @@ export function GdtPatternPinSection() {
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Pos Tol Ø (mm)</span>
+              <span>{t('gdtPin.posTol')}</span>
               <Input
                 type="number"
                 min="0.02"
@@ -113,7 +116,7 @@ export function GdtPatternPinSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Drift Scale ×</span>
+              <span>{t('gdtPin.driftScale')}</span>
               <Input
                 type="number"
                 min="0.2"
@@ -127,7 +130,7 @@ export function GdtPatternPinSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Pin Ø (mm)</span>
+              <span>{t('gdtPin.pinDia')}</span>
               <Input
                 type="number"
                 min="2"
@@ -140,7 +143,7 @@ export function GdtPatternPinSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Torque (N·m)</span>
+              <span>{t('gdtPin.torque')}</span>
               <Input
                 type="number"
                 min="10"
@@ -158,27 +161,27 @@ export function GdtPatternPinSection() {
             <>
               <MetricGrid>
                 <MetricCard
-                  label="Virtual Cond."
+                  label={t('gdtPin.virtualCond')}
                   value={`Ø${res.pattern.upperVirtualCondition.virtualConditionMM.toFixed(2)} mm`}
                 />
                 <MetricCard
-                  label="Worst Margin"
+                  label={t('gdtPin.worstMargin')}
                   value={`${res.pattern.worstUpperMarginMM.toFixed(3)} mm`}
                 />
                 <MetricCard
-                  label="PLTZF / FRTZF"
-                  value={`${res.pattern.upperPltzfPasses ? 'PASS' : 'FAIL'} · ${res.pattern.lowerFrtzfPasses === false ? 'FAIL' : 'OK'}`}
+                  label={t('gdtPin.pltzfFrtzf')}
+                  value={`${res.pattern.upperPltzfPasses ? t('gdtPin.pass') : t('gdtPin.fail')} · ${res.pattern.lowerFrtzfPasses === false ? t('gdtPin.fail') : t('gdtPin.ok')}`}
                 />
                 <MetricCard
-                  label="Pin Shear SF"
+                  label={t('gdtPin.pinShearSf')}
                   value={`${res.crossPin.governingSafetyFactor.toFixed(2)}×`}
                 />
                 <MetricCard
-                  label="Breakaway T"
+                  label={t('gdtPin.breakawayT')}
                   value={`${res.crossPin.breakawayShearTorqueNm.toFixed(0)} N·m`}
                 />
                 <MetricCard
-                  label="Pin Mode"
+                  label={t('gdtPin.pinMode')}
                   value={res.crossPin.governingMode}
                 />
               </MetricGrid>
@@ -186,14 +189,14 @@ export function GdtPatternPinSection() {
               {svgUri && (
                 <img
                   src={svgUri}
-                  alt="ASME Y14.5 true position tolerance zones and cross-pin summary"
+                  alt={t('gdtPin.chartAlt')}
                   className="w-full rounded border border-border/60 bg-[#0f172a]"
                 />
               )}
             </>
           ) : (
             <p className="m-0 text-[11px] text-destructive">
-              {res.error ?? 'GD&T / cross-pin evaluation failed.'}
+              {res.error ?? t('gdtPin.failed')}
             </p>
           )}
         </div>

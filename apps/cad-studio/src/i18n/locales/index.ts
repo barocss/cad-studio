@@ -8,6 +8,8 @@ import enCore from './en/core.json';
 import koCore from './ko/core.json';
 import enDiagnostics from './en/diagnostics.json';
 import koDiagnostics from './ko/diagnostics.json';
+import enDrawGdt from './en/draw-gdt.json';
+import koDrawGdt from './ko/draw-gdt.json';
 import enHelp from './en/help.json';
 import koHelp from './ko/help.json';
 import enHud from './en/hud.json';
@@ -51,6 +53,7 @@ export const enMessages = {
   ...enCommands,
   ...enCore,
   ...enDiagnostics,
+  ...enDrawGdt,
   ...enHelp,
   ...enHud,
   ...enInspector,
@@ -77,6 +80,7 @@ export const koMessages = {
   ...koCommands,
   ...koCore,
   ...koDiagnostics,
+  ...koDrawGdt,
   ...koHelp,
   ...koHud,
   ...koInspector,
