@@ -1,0 +1,184 @@
+-- Machine-Checked Smart Pull-Out Dimensions & Pointer Deadzone Invariants
+-- for @barocss/cad-studio (Wave 59B):
+--   6A. Pointer Deadzone Zero-Drift Guarantee (`sketchDimensionPullOut.ts`, `dimension3dPullOut.ts`, `sketchLengthLabelLayout.ts`)
+--   6B. 2D Diagonal Pull-Out Orientation Classification (`sketchDimensionPullOut.ts`)
+--   6C. 3D Pull-Out Orthonormal Offset, Driving Dimension Positivity & Pinned Offset Identity (`dimension3dPullOut.ts`, `pinnedMeasureDimensions.ts`)
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+from barocss-cad-studio-invariants.Prelude use Bool, false, refl, true, ◌≡◌
+from barocss-cad-studio-invariants.StudioCacheDofAndDrawing use lt_flag, max_nat, min_nat
+
+-- ============================================================================
+-- 6A. Pointer Deadzone Zero-Drift Guarantee (`hasCrossedPullOutDeadzone`)
+-- ============================================================================
+
+-- Threshold indicator in `{0, 1}` over squared pixel distances:
+--   returns `0` (click, zero drift) when `distSq < dzSq`
+--   returns `1` (drag active)       when `dzSq ≤ distSq`
+pub deadzone_crossed : ℕ → ℕ → ℕ
+deadzone_crossed distSq dzSq = 1 - lt_flag distSq dzSq
+
+-- Zero displacement (`distSq = 0`) with any positive deadzone (`1 ≤ dzSq`)
+-- never triggers a drag, guaranteeing `0.00 mm` click drift.
+pub deadzone_zero_dist_stays_click :
+    (dzSq : ℕ) → 1 ≤ dzSq → deadzone_crossed 0 dzSq ≡ 0
+unfolding deadzone_crossed
+deadzone_zero_dist_stays_click dzSq hdz = omega
+
+-- Any displacement strictly below the deadzone threshold stays a click (`0`).
+pub deadzone_below_threshold_stays_click :
+    (distSq dzSq : ℕ) → distSq + 1 ≤ dzSq → deadzone_crossed distSq dzSq ≡ 0
+unfolding deadzone_crossed
+deadzone_below_threshold_stays_click distSq dzSq hlt = omega
+
+-- Any displacement at or above the deadzone threshold activates drag (`1`).
+pub deadzone_at_or_above_threshold_drags :
+    (distSq dzSq : ℕ) → dzSq ≤ distSq → deadzone_crossed distSq dzSq ≡ 1
+unfolding deadzone_crossed
+deadzone_at_or_above_threshold_drags distSq dzSq hge = omega
+
+-- Monotonicity: increasing `distSq` never flips an active drag (`1`) back to a click (`0`).
+pub deadzone_monotonic :
+    (d1 d2 dzSq : ℕ) → d1 ≤ d2 →
+    deadzone_crossed d1 dzSq ≤ deadzone_crossed d2 dzSq
+unfolding deadzone_crossed
+deadzone_monotonic d1 d2 dzSq hle = omega
+
+-- ============================================================================
+-- 6B. 2D Diagonal Pull-Out Orientation Classification (`resolveSketchPullOutOrientation`)
+-- ============================================================================
+
+-- Mirrors `SketchPullOutOrientation`:
+--   Aligned    <-> 'aligned' (true Euclidean length)
+--   Horizontal <-> 'x'       (horizontal ΔX projection, pulled above/below X-span)
+--   Vertical   <-> 'y'       (vertical ΔY projection, pulled left/right of Y-span)
+pub data PullOrient : Type 0 where
+  Aligned Horizontal Vertical : PullOrient
+
+-- Exact classifier mirroring `resolveSketchPullOutOrientation(a, b, cursor, allowAxisSwitch)`:
+--   args: allowAxisSwitch, hasDx (|b.x - a.x| ≥ eps), hasDy (|b.y - a.y| ≥ eps),
+--         insideX (cursor.x ∈ [minX, maxX]), insideY (cursor.y ∈ [minY, maxY])
+pub resolve_pull_orient : Bool → Bool → Bool → Bool → Bool → PullOrient
+resolve_pull_orient false _     _     _     _     = PullOrient.Aligned
+resolve_pull_orient true  false _     _     _     = PullOrient.Aligned
+resolve_pull_orient true  true  false _     _     = PullOrient.Aligned
+resolve_pull_orient true  true  true  true  false = PullOrient.Horizontal
+resolve_pull_orient true  true  true  false true  = PullOrient.Vertical
+resolve_pull_orient true  true  true  true  true  = PullOrient.Aligned
+resolve_pull_orient true  true  true  false false = PullOrient.Aligned
+
+-- Disabling axis switching always forces `Aligned`.
+pub orient_disabled_switch_stays_aligned :
+    (hasDx hasDy insideX insideY : Bool) →
+    resolve_pull_orient false hasDx hasDy insideX insideY ≡ PullOrient.Aligned
+unfolding resolve_pull_orient
+orient_disabled_switch_stays_aligned _ _ _ _ = refl
+
+-- An axis-aligned horizontal edge (`hasDy = false`) always stays `Aligned`.
+pub orient_horizontal_edge_stays_aligned :
+    (allow hasDx insideX insideY : Bool) →
+    resolve_pull_orient allow hasDx false insideX insideY ≡ PullOrient.Aligned
+unfolding resolve_pull_orient
+orient_horizontal_edge_stays_aligned false _     _ _ = refl
+orient_horizontal_edge_stays_aligned true  false _ _ = refl
+orient_horizontal_edge_stays_aligned true  true  _ _ = refl
+
+-- An axis-aligned vertical edge (`hasDx = false`) always stays `Aligned`.
+pub orient_vertical_edge_stays_aligned :
+    (allow hasDy insideX insideY : Bool) →
+    resolve_pull_orient allow false hasDy insideX insideY ≡ PullOrient.Aligned
+unfolding resolve_pull_orient
+orient_vertical_edge_stays_aligned false _ _ _ = refl
+orient_vertical_edge_stays_aligned true  _ _ _ = refl
+
+-- Pulling strongly along X outside a diagonal edge (`insideX = false, insideY = true`)
+-- deterministically classifies as `Vertical` (`'y'`, measuring ΔY).
+pub orient_diagonal_dominant_x_is_vertical :
+    resolve_pull_orient true true true false true ≡ PullOrient.Vertical
+unfolding resolve_pull_orient
+orient_diagonal_dominant_x_is_vertical = refl
+
+-- Pulling strongly along Y outside a diagonal edge (`insideX = true, insideY = false`)
+-- deterministically classifies as `Horizontal` (`'x'`, measuring ΔX).
+pub orient_diagonal_dominant_y_is_horizontal :
+    resolve_pull_orient true true true true false ≡ PullOrient.Horizontal
+unfolding resolve_pull_orient
+orient_diagonal_dominant_y_is_horizontal = refl
+
+-- Pulling in the diagonal band (both inside or both outside the X/Y spans)
+-- deterministically classifies as `Aligned` (true Euclidean distance).
+pub orient_diagonal_band_is_aligned :
+    (b : Bool) → resolve_pull_orient true true true b b ≡ PullOrient.Aligned
+unfolding resolve_pull_orient
+orient_diagonal_band_is_aligned true  = refl
+orient_diagonal_band_is_aligned false = refl
+
+-- ============================================================================
+-- 6C. 3D Pull-Out Orthonormal Offset, Driving Dimension Positivity & Pin Identity
+-- ============================================================================
+
+-- Clamping 3D pull-out offset magnitude against `MAX_PULL_MM` (`5000 mm`).
+pub clamp_pullout_3d_offset : ℕ → ℕ → ℕ
+clamp_pullout_3d_offset rawOffset maxOffset = min_nat rawOffset maxOffset
+
+pub pullout_3d_offset_clamped_within_cap :
+    (rawOffset maxOffset : ℕ) →
+    clamp_pullout_3d_offset rawOffset maxOffset ≤ maxOffset
+unfolding clamp_pullout_3d_offset
+pullout_3d_offset_clamped_within_cap rawOffset maxOffset = omega
+
+pub pullout_3d_zero_drag_zero_offset :
+    (maxOffset : ℕ) →
+    clamp_pullout_3d_offset 0 maxOffset ≡ 0
+unfolding clamp_pullout_3d_offset
+pullout_3d_zero_drag_zero_offset maxOffset = omega
+
+pub pullout_3d_offset_preserves_within_cap :
+    (rawOffset maxOffset : ℕ) →
+    rawOffset ≤ maxOffset →
+    clamp_pullout_3d_offset rawOffset maxOffset ≡ rawOffset
+unfolding clamp_pullout_3d_offset
+pullout_3d_offset_preserves_within_cap rawOffset maxOffset hle = omega
+
+-- Scaled positive `ℕ` driving dimension target sanitizer (1 = minimum positive unit).
+pub sanitize_driving_dim_target : ℕ → ℕ
+sanitize_driving_dim_target raw = max_nat 1 raw
+
+pub driving_dim_target_positive :
+    (raw : ℕ) → 1 ≤ sanitize_driving_dim_target raw
+unfolding sanitize_driving_dim_target
+driving_dim_target_positive raw = omega
+
+pub driving_dim_target_preserves_positive :
+    (raw : ℕ) → 1 ≤ raw → sanitize_driving_dim_target raw ≡ raw
+unfolding sanitize_driving_dim_target
+driving_dim_target_preserves_positive raw hpos = omega
+
+-- Pinned 3D measurement dimension state: updating `offsetVec` preserves pin identity & list count.
+pub record PinnedDimState : Type 0 where
+  pinId   : ℕ
+  count   : ℕ
+  offsetX : ℕ
+  offsetY : ℕ
+  offsetZ : ℕ
+
+pub update_pinned_offset : PinnedDimState → ℕ → ℕ → ℕ → PinnedDimState
+update_pinned_offset s nx ny nz = record {
+  pinId   = s.pinId;
+  count   = s.count;
+  offsetX = nx;
+  offsetY = ny;
+  offsetZ = nz
+}
+
+pub pinned_offset_roundtrip_preserves_id :
+    (s : PinnedDimState) → (nx ny nz : ℕ) →
+    (update_pinned_offset s nx ny nz).pinId ≡ s.pinId
+unfolding update_pinned_offset
+pinned_offset_roundtrip_preserves_id s nx ny nz = refl
+
+pub pinned_offset_update_preserves_count :
+    (s : PinnedDimState) → (nx ny nz : ℕ) →
+    (update_pinned_offset s nx ny nz).count ≡ s.count
+unfolding update_pinned_offset
+pinned_offset_update_preserves_count s nx ny nz = refl

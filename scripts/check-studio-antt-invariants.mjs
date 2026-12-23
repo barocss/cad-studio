@@ -14,8 +14,9 @@
  * Layer 2 — Differential Runtime Conformance against Real Studio TypeScript Modules:
  *   - Runs `node apps/cad-studio/scripts/test.mjs studio-antt-invariants` verifying `draftHistory`,
  *     `holdHudPreview`, `resolveBooleanTargetIndices`, `meshAssemblyBatches`, `EngineClient` LRU
- *     cache, `computeBottomRowLayout` hysteresis, `computeSketchDofReport`, and
- *     `capAndClampAutoDimensions`.
+ *     cache, `computeBottomRowLayout` hysteresis, `computeSketchDofReport`,
+ *     `capAndClampAutoDimensions`, `hasCrossedPullOutDeadzone`, `resolveSketchPullOutOrientation`,
+ *     `computeMeasure3dPullOutOffset`, and `updatePinnedMeasureOffset`.
  *
  * Usage:
  *   node scripts/check-studio-antt-invariants.mjs [--json] [--skip-runtime]
@@ -75,6 +76,25 @@ export const REQUIRED_STUDIO_ANTT_THEOREMS = Object.freeze({
     'sheet_clamp_ge_lo',
     'sheet_clamp_le_hi',
     'sheet_clamp_preserves_in_bounds',
+  ]),
+  StudioPullOutDimensions: Object.freeze([
+    'deadzone_zero_dist_stays_click',
+    'deadzone_below_threshold_stays_click',
+    'deadzone_at_or_above_threshold_drags',
+    'deadzone_monotonic',
+    'orient_disabled_switch_stays_aligned',
+    'orient_horizontal_edge_stays_aligned',
+    'orient_vertical_edge_stays_aligned',
+    'orient_diagonal_dominant_x_is_vertical',
+    'orient_diagonal_dominant_y_is_horizontal',
+    'orient_diagonal_band_is_aligned',
+    'pullout_3d_offset_clamped_within_cap',
+    'pullout_3d_zero_drag_zero_offset',
+    'pullout_3d_offset_preserves_within_cap',
+    'driving_dim_target_positive',
+    'driving_dim_target_preserves_positive',
+    'pinned_offset_roundtrip_preserves_id',
+    'pinned_offset_update_preserves_count',
   ]),
 });
 
