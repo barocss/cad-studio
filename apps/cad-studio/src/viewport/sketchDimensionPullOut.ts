@@ -19,8 +19,16 @@ import {
 import {
   isCrossShapeDimKey,
   resolveCrossShapeMeasureFromKey,
+  resolveSingleEdgeDimKey,
+  type CrossShapeAnchor,
+  type CrossShapeDimClickAction,
   type CrossShapeMeasure,
 } from './crossShapeDimension';
+import {
+  hitCurvedPolygonEdgeIndex,
+  hitSlotPerimeterPart,
+  type SketchViewportPick,
+} from './sketchOutlinePick';
 
 export type SketchPullOutOrientation = 'aligned' | 'x' | 'y';
 
@@ -57,6 +65,82 @@ export interface SketchPullOutDraft {
   readonly dragged: boolean;
   /** True when user clicked and released without dragging, entering click-move-click placement mode. */
   readonly clickMoveMode: boolean;
+  /** Optional first cross-shape anchor so a 2nd click on a different shape in click-move-click upgrades to cross-shape dimension. */
+  readonly armAnchorOnClick?: CrossShapeAnchor;
+}
+
+export interface ResolveSketchDimensionPressInput {
+  readonly sketch: SketchState;
+  readonly liveShape: SketchShape | null;
+  readonly project: (u: number, v: number) => readonly number[];
+  readonly x: number;
+  readonly y: number;
+  readonly scale?: number;
+  readonly anchor: CrossShapeAnchor | null;
+  readonly action: CrossShapeDimClickAction;
+  readonly hit: SketchViewportPick | null;
+}
+
+/**
+ * Resolves the pull-out `dimKey` on `pointerdown` in 2D Sketch `Dimension (D)` tool across ALL
+ * shape types (Rectangle, Circle, Slot, Closed Polygon, 2-Vertex Curved Loop, Open Line, Arc,
+ * and parked shapes in `sketch.done`).
+ */
+export function resolveSketchDimensionPressKey({
+  sketch,
+  liveShape,
+  project,
+  x,
+  y,
+  scale,
+  anchor,
+  action,
+  hit,
+}: ResolveSketchDimensionPressInput): string | null {
+  if (sketch.tool !== 'dimension') return null;
+  if (action.kind === 'open-single-dim' || action.kind === 'open-cross-dim') {
+    return action.dimKey;
+  }
+  // Direct edge press on ANY Rectangle, Closed Polygon, or Open Line (active or parked in `done`)
+  if (anchor?.kind === 'edge') {
+    const edgeKey = resolveSingleEdgeDimKey(sketch, anchor);
+    if (edgeKey) return edgeKey;
+  }
+  // Active Slot straight side -> `slot-length`, semicircular end cap -> `slot-width`
+  if (liveShape?.kind === 'slot') {
+    const part = hitSlotPerimeterPart(liveShape, project, x, y);
+    if (part === 'side') return 'slot-length';
+    if (part === 'arc') return 'slot-width';
+  }
+  if (hit) {
+    if (hit.kind === 'active-circle') return 'diameter';
+    if (hit.kind === 'edge' && !hit.done) return `len${hit.i}`;
+    if (
+      hit.kind === 'point'
+      && !hit.done
+      && sketch.picked?.length === 1
+      && sketch.picked[0]?.kind === 'point'
+      && sketch.picked[0].i !== hit.i
+    ) {
+      return `dist${sketch.picked[0].i}_${hit.i}`;
+    }
+    if (hit.kind === 'parked-shape') {
+      const prefix = `done:${hit.shapeIndex}:`;
+      if (hit.shape.kind === 'circle') return `${prefix}diameter`;
+      if (hit.shape.kind === 'slot') {
+        const part = hitSlotPerimeterPart(hit.shape, project, x, y);
+        return `${prefix}${part === 'arc' ? 'slot-width' : 'slot-length'}`;
+      }
+      if (hit.anchor?.kind === 'edge') {
+        return resolveSingleEdgeDimKey(sketch, hit.anchor);
+      }
+      if (hit.shape.kind === 'polygon') {
+        const curvedIdx = hitCurvedPolygonEdgeIndex(hit.shape, project, x, y, scale);
+        if (curvedIdx !== null) return `${prefix}len${curvedIdx}`;
+      }
+    }
+  }
+  return null;
 }
 
 export interface SketchPullOutPreview {

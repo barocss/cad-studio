@@ -11,18 +11,25 @@ import { OrbitCamera } from '../src/viewport/camera';
 import {
   computeSketchPullOutPreview,
   hasCrossedPullOutDeadzone,
+  resolveSketchDimensionPressKey,
   resolveSketchPullOutTarget,
   resolveSketchPullOutOrientation,
   SKETCH_PULLOUT_DEADZONE_PX,
 } from '../src/viewport/sketchDimensionPullOut';
+import { pickCrossShapeAnchor, stepCrossShapeDimensionClick } from '../src/viewport/crossShapeDimension';
+import { pickSketchViewport } from '../src/viewport/sketchOutlinePick';
 import { createSketchLengthLabelLayout } from '../src/viewport/sketchLengthLabelLayout';
 import { drawSketchOverlay } from '../src/viewport/sketchOverlay';
 import { sketchMarks } from '../src/ui/SketchMarks';
 import {
+  beginDirect3dPullOut,
   computeMeasure3dPullOutOffset,
+  finishDirect3dPullOut,
   MEASURE_3D_PULLOUT_DEADZONE_PX,
   projectMeasure3dPulledGeometry,
+  stepDirect3dPullOut,
 } from '../src/viewport/dimension3dPullOut';
+import { buildSingleEntityMeasureOverlay } from '../src/viewport/measureOverlayModel';
 import {
   addPinnedMeasureDimension,
   refreshPinnedMeasureDimensions,
@@ -343,4 +350,200 @@ test('Wave 58B i18n parity: EN and KO keys for 3D pull-out hints exist and are l
     assert.ok(ko.length > 0 && ko !== key, `missing KO string for ${key}`);
     assert.notEqual(en, ko, `KO string for ${key} must be localized`);
   }
+});
+
+test('Wave 60B (5): direct 3D edge pointerdown -> drag -> pointerup pulls out live 3D dimension without clicking a pill first', () => {
+  const doc = withNode(
+    withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [50, 30] }),
+    { kind: 'extrude', sketch: 0, height: 20 },
+  );
+  const evalRes = evaluateDoc(doc, 1);
+  assert.equal(evalRes.ok, true);
+  if (!evalRes.ok) return;
+  const body = evalRes.bodies[0]!;
+  // Pick a 50 mm straight edge along X
+  const edgeIdx = body.mesh.edges.findIndex(e => e.straight && Math.abs(len(sub(e.b, e.a)) - 50) < 1e-3);
+  assert.ok(edgeIdx >= 0, 'expected a 50 mm straight edge on extruded box');
+  const target = captureMeasureTarget({ body: 0, edge: edgeIdx }, doc, body);
+  assert.ok(target, 'expected valid edge MeasureTarget');
+  const overlay = buildSingleEntityMeasureOverlay({ pick: target.pick, mesh: body.mesh });
+  assert.ok(overlay && overlay.kind === 'edge-length', 'expected edge-length overlay');
+  assert.ok(Math.abs(overlay.lengthMm - 50) < 1e-3);
+
+  const project = (p: Vec3): [number, number] => [300 + p[0] * 4 + p[2] * 2, 300 - p[1] * 4 - p[2] * 2];
+
+  // 1) Clean click (<= 3.5px deadzone) -> outcome is 'click' (zero drift, falls through to normal pick)
+  const clickDraft0 = beginDirect3dPullOut({
+    pointerId: 7,
+    overlay,
+    startClient: [400, 300],
+    session: { target, overlay },
+  });
+  const clickDraft1 = stepDirect3dPullOut(clickDraft0, [402, 298], project);
+  assert.equal(clickDraft1.moved, false, 'movement inside 3.5px deadzone must not start 3D pull-out');
+  assert.equal(finishDirect3dPullOut(clickDraft1).kind, 'click');
+
+  // 2) Direct drag (> 3.5px) off the 3D edge -> live offsetVec + commit + auto-pin + 1:1 pill projection
+  const dragDraft0 = beginDirect3dPullOut({
+    pointerId: 8,
+    overlay,
+    startClient: [400, 300],
+    session: { target, overlay },
+  });
+  const dragDraft1 = stepDirect3dPullOut(dragDraft0, [400, 240], project);
+  assert.equal(dragDraft1.moved, true, 'dragging 60px off 3D edge must activate live pull-out');
+  assert.ok(len(dragDraft1.offsetVec) > 5, 'expected non-zero 3D offsetVec');
+  const segUnit = norm(sub(overlay.b, overlay.a));
+  assert.ok(Math.abs(dot(dragDraft1.offsetVec, segUnit)) < 1e-5, 'offsetVec must stay perpendicular to 3D edge');
+
+  // Verify live pill tracks the pulled 3D dimension midpoint 1:1 (zero pill lag)
+  const a2 = project(overlay.a);
+  const b2 = project(overlay.b);
+  const da2 = project([
+    overlay.a[0] + dragDraft1.offsetVec[0],
+    overlay.a[1] + dragDraft1.offsetVec[1],
+    overlay.a[2] + dragDraft1.offsetVec[2],
+  ]);
+  const db2 = project([
+    overlay.b[0] + dragDraft1.offsetVec[0],
+    overlay.b[1] + dragDraft1.offsetVec[1],
+    overlay.b[2] + dragDraft1.offsetVec[2],
+  ]);
+  const liveGeom = projectMeasure3dPulledGeometry(a2, b2, da2, db2, 1200, 800);
+  assert.ok(liveGeom);
+  assert.ok(Math.abs(liveGeom.pillX - (da2[0] + db2[0]) * 0.5) < 1e-6);
+  assert.ok(Math.abs(liveGeom.pillY - (da2[1] + db2[1]) * 0.5) < 1e-6);
+
+  // Commit on pointerup -> auto-pins with dragged offsetVec, and post-pin re-drag updates offsetVec cleanly
+  const outcome = finishDirect3dPullOut(dragDraft1);
+  assert.equal(outcome.kind, 'commit');
+  if (outcome.kind !== 'commit') return;
+  let pinned = addPinnedMeasureDimension([], {
+    kind: overlay.kind,
+    targets: [target],
+    overlay,
+    offsetVec: outcome.offsetVec,
+  });
+  assert.equal(pinned.length, 1);
+  assert.deepEqual(pinned[0]!.offsetVec, outcome.offsetVec);
+
+  const reDragged = computeMeasure3dPullOutOffset({
+    a: pinned[0]!.points[0],
+    b: pinned[0]!.points[1],
+    defaultOffsetDir: pinned[0]!.offsetDir,
+    startClient: [400, 240],
+    currentClient: [400, 200],
+    initialOffsetVec: pinned[0]!.offsetVec,
+    project,
+  });
+  assert.equal(reDragged.moved, true);
+  pinned = updatePinnedMeasureOffset(pinned, pinned[0]!.id, reDragged.offsetVec);
+  assert.ok(len(pinned[0]!.offsetVec!) > len(outcome.offsetVec), 'post-pin re-drag must advance 3D offsetVec');
+});
+
+test('Wave 60B (6): 2D Sketch D tool resolves direct edge press -> pull-out across Rectangle, Circle, Slot, Polygon, Open Line, and Arc', () => {
+  const project = (u: number, v: number): [number, number] => [200 + u * 4, 400 - v * 4];
+  const pressAt = (sketch: SketchState, u: number, v: number) => {
+    const [x, y] = project(u, v);
+    const anchor = pickCrossShapeAnchor(sketch, project, x, y, undefined, undefined, { includeCircleRim: false });
+    const action = stepCrossShapeDimensionClick({ sketch, firstAnchor: null, clickedAnchor: anchor, cursorWorld: [u, v] });
+    const hit = pickSketchViewport(sketch, sketch.shape, project, x, y, 4);
+    const key = resolveSketchDimensionPressKey({
+      sketch,
+      liveShape: sketch.shape,
+      project,
+      x,
+      y,
+      scale: 4,
+      anchor,
+      action,
+      hit,
+    });
+    return { key, target: key ? resolveSketchPullOutTarget(sketch, key) : null };
+  };
+
+  // 1) Single-shape Rectangle (regression for Bug #1: anchor0 non-null + passthrough must still enter pull-out!)
+  const rectSk: SketchState = {
+    plane: xyPlane(),
+    tool: 'dimension',
+    shape: { kind: 'rectangle', a: [0, 0], b: [60, 40] },
+    done: [],
+    picked: [],
+    editDim: null,
+  };
+  const rectTop = pressAt(rectSk, 30, 0);
+  assert.equal(rectTop.key, 'width');
+  assert.equal(rectTop.target?.kind, 'linear');
+  const rectRight = pressAt(rectSk, 60, 20);
+  assert.equal(rectRight.key, 'height');
+  assert.equal(rectRight.target?.kind, 'linear');
+
+  // 2) Single-shape Circle (rim press -> diameter pull-out)
+  const circleSk: SketchState = {
+    plane: xyPlane(),
+    tool: 'dimension',
+    shape: { kind: 'circle', c: [20, 20], r: 15 },
+    done: [],
+    picked: [],
+    editDim: null,
+  };
+  const circleRim = pressAt(circleSk, 35, 20);
+  assert.equal(circleRim.key, 'diameter');
+  assert.equal(circleRim.target?.kind, 'radial');
+
+  // 3) Single-shape Slot (straight side -> slot-length, semicircular end cap -> slot-width)
+  const slotSk: SketchState = {
+    plane: xyPlane(),
+    tool: 'dimension',
+    shape: { kind: 'slot', a: [0, 0], b: [40, 0], r: 8 },
+    done: [],
+    picked: [],
+    editDim: null,
+  };
+  const slotSide = pressAt(slotSk, 20, 8);
+  assert.equal(slotSide.key, 'slot-length');
+  assert.equal(slotSide.target?.kind, 'linear');
+  const slotEnd = pressAt(slotSk, 48, 0);
+  assert.equal(slotEnd.key, 'slot-width');
+  assert.equal(slotEnd.target?.kind, 'linear');
+
+  // 4) Single-shape Closed Polygon (diagonal edge -> len2 pull-out with auto ΔX/ΔY/aligned)
+  const polySk: SketchState = {
+    plane: xyPlane(),
+    tool: 'dimension',
+    shape: makeDiagonalTriangle(),
+    done: [],
+    picked: [],
+    editDim: null,
+  };
+  const polyDiag = pressAt(polySk, 20, 15);
+  assert.equal(polyDiag.key, 'len2');
+  assert.equal(polyDiag.target?.kind, 'linear');
+
+  // 5) Single-shape Open Arc (bulged open polygon -> rad0 radial pull-out)
+  const openArcSk: SketchState = {
+    plane: xyPlane(),
+    tool: 'dimension',
+    shape: { kind: 'polygon', closed: false, points: [[0, 0], [20, 0]], bulges: [1, 0] }, // semicircle passing through (10, -10)
+    done: [],
+    picked: [],
+    editDim: null,
+  };
+  const arcHit = pressAt(openArcSk, 10, -10);
+  assert.equal(arcHit.key, 'len0');
+  assert.equal(arcHit.target?.kind, 'radial');
+  assert.equal(arcHit.target?.dimKey, 'rad0');
+
+  // 6) Multi-shape sketch (done Rectangle + active Circle): pressing Rectangle edge resolves `done:0:width`
+  const multiSk: SketchState = {
+    plane: xyPlane(),
+    tool: 'dimension',
+    shape: { kind: 'circle', c: [90, 20], r: 10 },
+    done: [{ kind: 'rectangle', a: [0, 0], b: [50, 30] }],
+    picked: [],
+    editDim: null,
+  };
+  const doneRectEdge = pressAt(multiSk, 25, 0);
+  assert.equal(doneRectEdge.key, 'done:0:width');
+  assert.equal(doneRectEdge.target?.kind, 'linear');
 });
