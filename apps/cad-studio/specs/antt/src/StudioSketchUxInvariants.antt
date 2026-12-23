@@ -1,7 +1,8 @@
--- Machine-Checked Wave 61B 2D Sketch UX Invariants for @barocss/cad-studio:
+-- Machine-Checked Wave 61B & 62B 2D Sketch UX Invariants for @barocss/cad-studio:
 --   7A. Uncommitted vs Committed Dimension Chip Visibility (`sketchOverlay.tsx`)
 --   7B. Connected-Component BFS Monotonicity & Cardinality Bounds (`vectorNetworkSketch.ts`)
 --   7C. Outer Boundary Extraction Construction-Guide Preservation (`vectorNetworkSketch.ts`)
+--   7D. Corner-Radius Clamping & Multi-Corner Target Resolution (`vectorNetworkSketch.ts`)
 
 from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
 from barocss-cad-studio-invariants.Prelude use Bool, false, refl, true, ◌≡◌
@@ -111,3 +112,50 @@ pub outer_extract_increases_total :
       (extract_from_construction s extracted).constructionCount
 unfolding extract_from_construction
 outer_extract_increases_total s extracted = omega
+
+-- ============================================================================
+-- 7D. Corner-Radius Clamping & Multi-Corner Target Resolution (Wave 62B)
+-- ============================================================================
+
+-- Per-corner clamped radius: `min(req, maxR)`.
+pub clamp_corner_radius : ℕ → ℕ → ℕ
+clamp_corner_radius req maxR = min_nat req maxR
+
+-- Clamped corner radius never exceeds the corner's geometric maximum (`min(req, maxR) ≤ maxR`).
+pub corner_radius_clamped_le_max :
+    (req maxR : ℕ) →
+    clamp_corner_radius req maxR ≤ maxR
+unfolding clamp_corner_radius
+corner_radius_clamped_le_max req maxR = omega
+
+-- Corner drag target cardinality mirroring `resolveCornerDragTargetIndices`:
+--   altHeld = true           → 1 (single-corner override)
+--   altHeld = false, sel = 0 → allCount (all corners simultaneously)
+--   altHeld = false, sel > 0 → min(selCount, allCount) (selected corners simultaneously)
+pub corner_drag_target_count : Bool → ℕ → ℕ → ℕ
+corner_drag_target_count true  _         _        = 1
+corner_drag_target_count false ℕ.zero    allCount = allCount
+corner_drag_target_count false (ℕ.suc k) allCount = min_nat (ℕ.suc k) allCount
+
+-- Holding Alt/Option ALWAYS overrides to a single corner (`targetCount ≡ 1`).
+pub corner_target_alt_is_single :
+    (selCount allCount : ℕ) →
+    corner_drag_target_count true selCount allCount ≡ 1
+unfolding corner_drag_target_count
+corner_target_alt_is_single _ _ = refl
+
+-- With Alt unheld and empty selection, dragging any handle targets ALL corners (`targetCount ≡ allCount`).
+pub corner_target_empty_sel_is_all :
+    (allCount : ℕ) →
+    corner_drag_target_count false 0 allCount ≡ allCount
+unfolding corner_drag_target_count
+corner_target_empty_sel_is_all _ = refl
+
+-- With Alt unheld and `1 ≤ selCount ≤ allCount`, dragging targets exactly `selCount` selected corners.
+pub corner_target_multi_sel_is_sel :
+    (selCount allCount : ℕ) →
+    1 ≤ selCount → selCount ≤ allCount →
+    corner_drag_target_count false selCount allCount ≡ selCount
+unfolding corner_drag_target_count
+corner_target_multi_sel_is_sel ℕ.zero    allCount hpos _   = omega
+corner_target_multi_sel_is_sel (ℕ.suc k) allCount _    hle = omega

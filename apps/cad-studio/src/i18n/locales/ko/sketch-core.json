@@ -513,5 +513,8 @@
   "ribbon.constraintHint.tangent": "호 또는 원이 선이나 다른 호에 부드럽게 접하도록 만듭니다",
   "ribbon.constraintHint.equal": "두 선분 길이 또는 호·원의 반지름을 같게 구속합니다",
   "ribbon.constraintHint.symmetric": "중심선을 기준으로 형상을 좌우 대칭으로 맞춥니다",
-  "ribbon.constraintHint.fix": "정점 또는 요소를 현재 좌표에 고정합니다"
+  "ribbon.constraintHint.fix": "정점 또는 요소를 현재 좌표에 고정합니다",
+  "sketch.corner.readoutAll": "R {radius} mm · 전체 {count}개 모서리",
+  "sketch.corner.readoutSelected": "R {radius} mm · 선택 {count}개 모서리",
+  "sketch.corner.readoutSingle": "R {radius} mm · 모서리 #{index}"
 }

@@ -45,23 +45,26 @@ export interface UseCanvasVnGuidesAndConstraintsContext {
   pathEditCircle: ({ kind: "circle"; c: [number, number]; r: number; expressions?: Record<string, string>; } & { construction?: true; pendingParams?: Record<string, import("@barocss/cad-model/sketch").SketchPendingParam>; dimHints?: Record<string, string>; ids?: string[]; offsetOf?: string; }) | null;
   pathEditSlot: ({ kind: "slot"; a: [number, number]; b: [number, number]; r: number; expressions?: { length?: string; width?: string; }; } & { construction?: true; pendingParams?: Record<string, import("@barocss/cad-model/sketch").SketchPendingParam>; dimHints?: Record<string, string>; ids?: string[]; offsetOf?: string; }) | null;
   snapTolMm: number;
+  pxPerMm: number;
   enterPathEditMode: (index: number) => void;
   exitPathEditMode: () => void;
 }
 export function useCanvasVnGuidesAndConstraints(ctx: UseCanvasVnGuidesAndConstraintsContext) {
-  const { sketch, activeMode, spacePanActive, modelSnapTargets, onChangeSelectedShapes, onChangeMode, onSelectSketchTool, onUpdateSketch, onNotify, width, height, unproject, t, network, setNetwork, hoverWorld, suppressGuides, setFilletFirstSegment, setPendingConstraintId, handleChangeActiveModifyPill, isDragging, setIsDragging, altHeld, pathEditTarget, setPathEditTarget, setContextMenu, svgRef, networkRef, latestSketchRef, dragStartSketchRef, lastShapeDblAtRef, shapes, validSelectedIndices, isSelectDirect, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, enterPathEditMode, exitPathEditMode } = ctx;
+  const { sketch, activeMode, spacePanActive, modelSnapTargets, onChangeSelectedShapes, onChangeMode, onSelectSketchTool, onUpdateSketch, onNotify, width, height, unproject, t, network, setNetwork, hoverWorld, suppressGuides, setFilletFirstSegment, setPendingConstraintId, handleChangeActiveModifyPill, isDragging, setIsDragging, altHeld, pathEditTarget, setPathEditTarget, setContextMenu, svgRef, networkRef, latestSketchRef, dragStartSketchRef, lastShapeDblAtRef, shapes, validSelectedIndices, isSelectDirect, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, pxPerMm, enterPathEditMode, exitPathEditMode } = ctx;
   const isPathEditNative =
     isPathEditing &&
     pathEditTarget !== null &&
     Boolean(pathEditCircle || pathEditSlot || isNativeParametricSketchShape(shapes[pathEditTarget]));
 
   // Compute cyan corner-radius dots ONLY for the exact live pathEditTarget shape (NEVER orphan/stale dots — #340)
+  // Pass uniform screen-space ~14px inset so handles sit at consistent visual depth regardless of zoom (Wave 62B).
+  const preferredCornerInsetMm = 14 / Math.max(pxPerMm, 0.25);
   const cornerData = useMemo(
     () =>
       isPathEditing && pathEditTarget !== null && !isPathEditNative
-        ? collectActiveCanvasCornerHandles(sketch, undefined, pathEditTarget)
+        ? collectActiveCanvasCornerHandles(sketch, undefined, pathEditTarget, preferredCornerInsetMm)
         : null,
-    [isPathEditNative, isPathEditing, pathEditTarget, sketch],
+    [isPathEditNative, isPathEditing, pathEditTarget, preferredCornerInsetMm, sketch],
   );
 
   // Strictly scope Path Edit Mode's rendered segments, vertices & tangent handles to pathEditTarget (#111 / #346 P1-REMNANT-1)

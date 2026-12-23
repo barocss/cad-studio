@@ -49,8 +49,13 @@ export type DragState =
       readonly target: CanvasCornerTarget;
       readonly basePolygon: Polygon;
       readonly vertexIndex: number;
+      readonly allHandleIndices: readonly number[];
+      readonly selectedVertexIndices: readonly number[];
       readonly vertex: P2;
       readonly maxRadius: number;
+      readonly maxAllRadius: number;
+      readonly startClient: readonly [number, number];
+      moved: boolean;
     }
   | {
       readonly kind: 'shape-move';

@@ -21,7 +21,7 @@ import { getSketchShapes } from './sketch2dTransform';
 
 export { fitCubicBezierToBiarcSegments, type BiarcFitSegment };
 import {
-  applyVertexCornerRadius,
+  applyMultiVertexCornerRadius,
   bendSegmentToCircularArc,
   bendSegmentToCubicBezier,
   collectSketchRegions,
@@ -29,6 +29,7 @@ import {
   computeVertexCornerHandles,
   hitTestSketchRegion,
   rectangleToPolygon,
+  resolveCornerDragTargetIndices,
   togglePaintBucketRegion,
   type PaintBucketToggleResult,
   type VectorNetworkRegion,
@@ -915,6 +916,7 @@ export function collectActiveCanvasCornerHandles(
   sketch: SketchState | null,
   selectedVertexIndices?: readonly number[],
   targetShapeIndex?: number | null,
+  preferredInsetMm?: number,
 ): { readonly polygon: Polygon; readonly handles: readonly VertexCornerHandle[]; readonly target: CanvasCornerTarget } | null {
   if (!sketch) return null;
   // Explicit null means nothing is selected / Object Mode: NEVER fall back to an unselected shape (#340).
@@ -1000,9 +1002,46 @@ export function collectActiveCanvasCornerHandles(
     ? selectedVertexIndices
     : poly.points.map((_, i) => i)
   ).filter(isLogicalCorner);
-  const handles = computeVertexCornerHandles(poly, indices);
+  const handles = computeVertexCornerHandles(poly, indices, preferredInsetMm);
   return { polygon: poly, handles, target };
 }
+
+/**
+ * Map selected Path Edit Mode `CanvasVectorNetwork` vertices to matching polygon vertex indices
+ * in `handles` so multi-selected vertices drive simultaneous multi-corner fillet drags (Wave 62B).
+ */
+export function resolveSelectedCornerVertexIndices(
+  network: CanvasVectorNetwork,
+  handles: readonly VertexCornerHandle[],
+): readonly number[] {
+  if (network.selectedVertexIds.length === 0 || handles.length === 0) return [];
+  const selectedIds = new Set(network.selectedVertexIds);
+  const selectedPositions: P2[] = [];
+  for (const v of network.vertices) {
+    if (selectedIds.has(v.id)) selectedPositions.push([v.x, v.y]);
+  }
+  if (selectedPositions.length === 0) return [];
+  const matched: number[] = [];
+  const seen = new Set<number>();
+  for (const pos of selectedPositions) {
+    let bestIdx = -1;
+    let bestDist = 1e-2;
+    for (const h of handles) {
+      const d = Math.hypot(h.vertex[0] - pos[0], h.vertex[1] - pos[1]);
+      if (d <= bestDist) {
+        bestDist = d;
+        bestIdx = h.vertexIndex;
+      }
+    }
+    if (bestIdx >= 0 && !seen.has(bestIdx)) {
+      seen.add(bestIdx);
+      matched.push(bestIdx);
+    }
+  }
+  return matched;
+}
+
+export { resolveCornerDragTargetIndices };
 
 /**
  * Commit a live corner-radius drag directly into `SketchState` (mutating the actual polygon
@@ -1014,10 +1053,21 @@ export function commitCornerRadiusDrag(
   sketch: SketchState,
   target: CanvasCornerTarget,
   basePolygon: Polygon,
-  vertexIndex: number,
+  vertexIndexOrIndices: number | readonly number[],
   radius: number,
-): { readonly ok: true; readonly next: SketchState; readonly shape: Polygon; readonly readout: string } | { readonly ok: false; readonly reason: string } {
-  const res = applyVertexCornerRadius(basePolygon, [vertexIndex], radius, { clampToMax: true });
+):
+  | {
+      readonly ok: true;
+      readonly next: SketchState;
+      readonly shape: Polygon;
+      readonly readout: string;
+      readonly appliedCount: number;
+      readonly appliedRadius: number;
+      readonly clamped: boolean;
+    }
+  | { readonly ok: false; readonly reason: string } {
+  const targetIndices = Array.isArray(vertexIndexOrIndices) ? vertexIndexOrIndices : [vertexIndexOrIndices];
+  const res = applyMultiVertexCornerRadius(basePolygon, targetIndices, radius);
   if (!res.ok) return res;
   if (target.kind === 'done') {
     const done = [...(sketch.done ?? [])];
@@ -1029,6 +1079,9 @@ export function commitCornerRadiusDrag(
       ok: true,
       shape: res.shape,
       readout: res.readout,
+      appliedCount: res.appliedCount,
+      appliedRadius: res.appliedRadius,
+      clamped: res.clamped,
       next: { ...sketch, done },
     };
   }
@@ -1036,6 +1089,9 @@ export function commitCornerRadiusDrag(
     ok: true,
     shape: res.shape,
     readout: res.readout,
+    appliedCount: res.appliedCount,
+    appliedRadius: res.appliedRadius,
+    clamped: res.clamped,
     next: { ...sketch, shape: res.shape },
   };
 }
