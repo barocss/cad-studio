@@ -16,6 +16,8 @@ import enInspector from './en/inspector.json';
 import koInspector from './ko/inspector.json';
 import enLabs from './en/labs.json';
 import koLabs from './ko/labs.json';
+import enManufactureCam from './en/manufacture-cam.json';
+import koManufactureCam from './ko/manufacture-cam.json';
 import enMcp from './en/mcp.json';
 import enMeshOverlay from './en/mesh-overlay.json';
 import koMcp from './ko/mcp.json';
@@ -53,6 +55,7 @@ export const enMessages = {
   ...enHud,
   ...enInspector,
   ...enLabs,
+  ...enManufactureCam,
   ...enMcp,
   ...enMeshOverlay,
   ...enMfgExport,
@@ -78,6 +81,7 @@ export const koMessages = {
   ...koHud,
   ...koInspector,
   ...koLabs,
+  ...koManufactureCam,
   ...koMcp,
   ...koMeshOverlay,
   ...koMfgExport,
