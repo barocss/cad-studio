@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { ManufacturingProcessKind } from '@barocss/cad-cae';
 import type {
@@ -33,6 +34,7 @@ export function ManufactureSustainabilityLcaSection({
   quantity,
   canonicalUnitCostByProcess,
 }: ManufactureSustainabilityLcaSectionProps) {
+  const t = useStudioT();
   const [material, setMaterial] = useState<LcaMaterialId>(initialMaterial);
   const [process, setProcess] = useState<ManufacturingProcessKind>('cnc-milling');
   const [region, setRegion] = useState<LcaManufacturingRegion>('north-america');
@@ -45,7 +47,7 @@ export function ManufactureSustainabilityLcaSection({
   if (!report) {
     return (
       <div className="p-2 text-[11.5px] text-muted-foreground" data-mfg-lca-panel="true">
-        Model at least one solid body to compute ISO 14040 Sustainability LCA &amp; Carbon Footprint.
+        {t('mfg.lca.empty')}
       </div>
     );
   }
@@ -55,15 +57,15 @@ export function ManufactureSustainabilityLcaSection({
   return (
     <div className="flex flex-col gap-2.5" data-mfg-lca-panel="true">
       <InspectorSection
-        title="ISO 14040 LCA Inputs"
+        title={t('mfg.lca.inputsTitle')}
         meta={
           <Badge variant="outline" className="font-mono text-[10px]">
-            Batch {lca.quantity}
+            {t('mfg.lca.batchBadge', { qty: lca.quantity })}
           </Badge>
         }
       >
         <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-          <span>Material Feedstock</span>
+          <span>{t('mfg.lca.materialFeedstock')}</span>
           <NativeSelect
             value={material}
             onChange={(e) => setMaterial(e.target.value as LcaMaterialId)}
@@ -80,7 +82,7 @@ export function ManufactureSustainabilityLcaSection({
 
         <div className="grid grid-cols-2 gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Process</span>
+            <span>{t('mfg.lca.process')}</span>
             <NativeSelect
               value={process}
               onChange={(e) => setProcess(e.target.value as ManufacturingProcessKind)}
@@ -89,14 +91,14 @@ export function ManufactureSustainabilityLcaSection({
             >
               {LCA_PROCESS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
-                  {opt.label}
+                  {t(`mfg.cost.proc.${opt.value}` as 'mfg.cost.proc.cnc-milling')}
                 </option>
               ))}
             </NativeSelect>
           </label>
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Electricity Grid</span>
+            <span>{t('mfg.lca.electricityGrid')}</span>
             <NativeSelect
               value={region}
               onChange={(e) => setRegion(e.target.value as LcaManufacturingRegion)}
@@ -105,7 +107,7 @@ export function ManufactureSustainabilityLcaSection({
             >
               {LCA_REGION_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
-                  {opt.label}
+                  {t(`mfg.lca.region.${opt.value}` as 'mfg.lca.region.global-avg')}
                 </option>
               ))}
             </NativeSelect>
@@ -114,46 +116,46 @@ export function ManufactureSustainabilityLcaSection({
       </InspectorSection>
 
       <InspectorSection
-        title="Cradle-to-Grave Impact (Per Part)"
+        title={t('mfg.lca.impactTitle')}
         meta={
           <Badge variant="secondary" className="font-mono text-[10px]">
-            Batch {lca.batchTotal.carbonFootprintKgCO2e.toFixed(1)} kg CO₂e
+            {t('mfg.lca.batchCo2Badge', { kg: lca.batchTotal.carbonFootprintKgCO2e.toFixed(1) })}
           </Badge>
         }
       >
         <MetricGrid>
           <MetricCard
-            label="Carbon Footprint"
+            label={t('mfg.lca.carbonFootprint')}
             value={`${lca.perUnit.carbonFootprintKgCO2e.toFixed(3)} kg CO₂e`}
           />
           <MetricCard
-            label="Total Energy"
+            label={t('mfg.lca.totalEnergy')}
             value={`${lca.perUnit.totalEnergyMJ.toFixed(2)} MJ`}
           />
           <MetricCard
-            label="Part / Stock Mass"
+            label={t('mfg.lca.partStockMass')}
             value={`${(lca.partMassKg * 1000).toFixed(1)} g / ${(lca.feedstockMassKg * 1000).toFixed(1)} g`}
             wide
           />
           <MetricCard
-            label="Air Acidification"
+            label={t('mfg.lca.airAcidification')}
             value={`${(lca.perUnit.airAcidificationKgSO2e * 1000).toFixed(2)} g SO₂e`}
           />
           <MetricCard
-            label="Water Eutroph."
+            label={t('mfg.lca.waterEutrophication')}
             value={`${(lca.perUnit.waterEutrophicationKgPO4e * 1000).toFixed(2)} g PO₄e`}
           />
         </MetricGrid>
       </InspectorSection>
 
-      <InspectorSection title="CO₂e Phase Breakdown">
+      <InspectorSection title={t('mfg.lca.phaseTitle')}>
         <div className="flex flex-col gap-1.5">
           {phases.map((p) => {
             const isCredit = p.kgCo2e < 0;
             return (
               <div key={p.id} className="flex flex-col gap-0.5">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-foreground/90">{p.label}</span>
+                  <span className="text-foreground/90">{t(`mfg.lca.phase.${p.id}` as 'mfg.lca.phase.material')}</span>
                   <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
                     {p.kgCo2e >= 0 ? '' : ''}
                     {p.kgCo2e.toFixed(3)} kg ({p.sharePct.toFixed(0)}%)
@@ -172,10 +174,10 @@ export function ManufactureSustainabilityLcaSection({
       </InspectorSection>
 
       <InspectorSection
-        title="Eco-Design Pareto Trade-Offs"
+        title={t('mfg.lca.paretoTitle')}
         meta={
           <Badge variant="outline" className="font-mono text-[10px]">
-            {ecoComparison.paretoFrontierIds.length} Pareto
+            {t('mfg.lca.paretoCount', { count: ecoComparison.paretoFrontierIds.length })}
           </Badge>
         }
       >
@@ -195,12 +197,12 @@ export function ManufactureSustainabilityLcaSection({
                   <div className="flex items-center gap-1">
                     {isRec && (
                       <Badge variant="default" className="px-1 py-0 text-[9px]">
-                        Best
+                        {t('mfg.lca.badgeBest')}
                       </Badge>
                     )}
                     {alt.isParetoOptimal && (
                       <Badge variant="secondary" className="px-1 py-0 text-[9px]">
-                        Pareto
+                        {t('mfg.lca.badgePareto')}
                       </Badge>
                     )}
                   </div>

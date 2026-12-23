@@ -36,23 +36,23 @@ export function RenderCameraEnvironmentTab(props: RenderCameraEnvironmentTabProp
     <>
       {tab === 'camera' && <div className="render-section [&>[data-slot=button]]:self-start">
         <div className="card-title">{t('render.environmentTitle')}</div>
-        {color('Top', env.top, v => setEnv({ top: v }))}
-        {color('Bottom', env.bottom, v => setEnv({ bottom: v }))}
-        {slider('Ambient', env.ambient, v => setEnv({ ambient: v }), 0, 2)}
+        {color(t('render.env.top'), env.top, v => setEnv({ top: v }))}
+        {color(t('render.env.bottom'), env.bottom, v => setEnv({ bottom: v }))}
+        {slider(t('render.env.ambient'), env.ambient, v => setEnv({ ambient: v }), 0, 2)}
         <label className={FIELD}><span>{t('render.studioEnv')}</span>
-          <NativeSelect className={CONTROL} aria-label="Studio environment" value={env.map ? 'image' : env.studio?.kind ?? ''} onChange={e => {
+          <NativeSelect className={CONTROL} aria-label={t('render.studioEnv')} value={env.map ? 'image' : env.studio?.kind ?? ''} onChange={e => {
             const kind = e.target.value as StudioKind | '' | 'image';
             if (kind === 'image') return;
             const rest = { ...env }; delete rest.map; delete rest.studio;
             onChange({ ...render, environment: kind ? { ...rest, studio: { kind, intensity: env.studio?.intensity ?? 1 } } : rest });
           }}>
-            <option value="">Sky and ground</option><option value="softbox">Softboxes</option><option value="cyclorama">Cyclorama</option>
-            {env.map && <option value="image">Image</option>}
+            <option value="">{t('render.env.skyGround')}</option><option value="softbox">{t('render.env.softbox')}</option><option value="cyclorama">{t('render.env.cyclorama')}</option>
+            {env.map && <option value="image">{t('render.env.image')}</option>}
           </NativeSelect></label>
-        <div className={FIELD}><span>Environment</span>
+        <div className={FIELD}><span>{t('render.env.environment')}</span>
           <span className="texture-row">
             {env.map && <img className="texture-thumb" src={env.map.image} alt="" />}
-            <Button variant="ghost" asChild><label className="file-button" title="An equirectangular image (its top row overhead) that lights the part in place of the sky and ground">{env.map ? 'Replace…' : 'Image…'}
+            <Button variant="ghost" asChild><label className="file-button">{env.map ? t('render.texture.replace') : t('render.texture.image')}
               <input type="file" accept="image/*" aria-label="Environment image" hidden onChange={e => {
                 const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
                 void importImage(file, environmentRequest, image => {
@@ -64,10 +64,10 @@ export function RenderCameraEnvironmentTab(props: RenderCameraEnvironmentTabProp
           </span></div>
         {env.map && slider(t('render.envStrength'), env.map.intensity, v => setEnv({ map: { ...env.map!, intensity: v } }), 0, 4)}
         {!env.map && env.studio && slider(t('render.envStrength'), env.studio.intensity, v => setEnv({ studio: { ...env.studio!, intensity: v } }), 0, 4)}
-        {check('Occlusion', env.occlusion, v => setEnv({ occlusion: v }))}
-        {check('Ground', env.ground, v => setEnv({ ground: v }))}
-        {check('Grid', env.grid, v => setEnv({ grid: v }))}
-        {check('Edges', env.edges, v => setEnv({ edges: v }))}
+        {check(t('render.env.occlusion'), env.occlusion, v => setEnv({ occlusion: v }))}
+        {check(t('render.env.ground'), env.ground, v => setEnv({ ground: v }))}
+        {check(t('render.env.grid'), env.grid, v => setEnv({ grid: v }))}
+        {check(t('render.env.edges'), env.edges, v => setEnv({ edges: v }))}
 
         <div className="card-title mt-2">{t('render.cameraTitle')}</div>
         {slider(t('render.fov'), fov, onFov, 10, 90, 1)}
@@ -76,8 +76,8 @@ export function RenderCameraEnvironmentTab(props: RenderCameraEnvironmentTabProp
         <label className={FIELD}><span>{t('render.blurRadius')}</span><span className={NUM}><Input type="number" aria-label="Blur radius" min={0} max={24} step={0.5} value={post.depthOfField?.blur ?? 0}
           onChange={e => { const blur = Number(e.target.value); if (Number.isFinite(blur) && blur >= 0 && blur <= 24) setPost({ depthOfField: { focus: post.depthOfField?.focus ?? render.camera?.distance ?? 160, blur } }); }} onKeyDown={e => e.stopPropagation()} /><em>px</em></span></label>
         <Button variant="ghost" disabled={!available} aria-describedby={!available ? unavailableId : undefined} aria-pressed={pickingFocus} onClick={pickFocus}>{pickingFocus ? t('render.cancelFocus') : t('render.pickFocus')}</Button>
-        {pickingFocus && <div role="status" className="muted small">Click a surface to set focus. A background click cancels.</div>}
-        {!available && <div role="status" className="muted small">Focus and blur values can still be edited and saved; they do not change this modelling preview.</div>}
+        {pickingFocus && <div role="status" className="muted small">{t('render.camera.pickFocusHint')}</div>}
+        {!available && <div role="status" className="muted small">{t('render.camera.unavailableHint')}</div>}
         <div className="flex flex-wrap gap-1">
           <Button variant="ghost" onClick={onSaveCamera}>{t('render.saveCamera')}</Button>
           <Button variant="ghost" disabled={!render.camera} onClick={onUseCamera}>{t('render.useCamera')}</Button>
@@ -98,17 +98,17 @@ export function RenderCameraEnvironmentTab(props: RenderCameraEnvironmentTabProp
           </Button>
           {showPostControls && (
             <div className="mt-2 flex flex-col gap-1.5">
-              {slider('Exposure', env.exposure, v => setEnv({ exposure: v }), 0.1, 4)}
-              <label className={FIELD}><span>Tone map</span>
-                <NativeSelect className={CONTROL} aria-label="Tone mapping" value={env.toneMapping} onChange={e => setEnv({ toneMapping: e.target.value as RenderSettings['environment']['toneMapping'] })}>
-                  <option value="aces">Filmic (ACES)</option><option value="agx">Soft highlights (AgX)</option><option value="none">None</option></NativeSelect></label>
-              <label className={FIELD}><span>Grade</span>
-                <NativeSelect className={CONTROL} aria-label="Colour grade" value={post.grade} onChange={e => setPost({ grade: e.target.value as RenderPost['grade'] })}>
-                  <option value="neutral">Neutral</option><option value="warm">Warm studio</option><option value="cool">Cool daylight</option></NativeSelect></label>
-              {slider('Contrast', post.contrast, v => setPost({ contrast: v }), 0.5, 1.5)}
-              {slider('Saturation', post.saturation, v => setPost({ saturation: v }), 0, 2)}
-              {slider('Vignette', post.vignette, v => setPost({ vignette: v }))}
-              {slider('Bloom', post.bloom ?? 0, v => setPost({ bloom: v > 0 ? v : undefined }))}
+              {slider(t('render.post.exposure'), env.exposure, v => setEnv({ exposure: v }), 0.1, 4)}
+              <label className={FIELD}><span>{t('render.post.toneMap')}</span>
+                <NativeSelect className={CONTROL} aria-label={t('render.post.toneMap')} value={env.toneMapping} onChange={e => setEnv({ toneMapping: e.target.value as RenderSettings['environment']['toneMapping'] })}>
+                  <option value="aces">{t('render.post.toneAces')}</option><option value="agx">{t('render.post.toneAgx')}</option><option value="none">{t('render.post.toneNone')}</option></NativeSelect></label>
+              <label className={FIELD}><span>{t('render.post.grade')}</span>
+                <NativeSelect className={CONTROL} aria-label={t('render.post.grade')} value={post.grade} onChange={e => setPost({ grade: e.target.value as RenderPost['grade'] })}>
+                  <option value="neutral">{t('render.post.gradeNeutral')}</option><option value="warm">{t('render.post.gradeWarm')}</option><option value="cool">{t('render.post.gradeCool')}</option></NativeSelect></label>
+              {slider(t('render.post.contrast'), post.contrast, v => setPost({ contrast: v }), 0.5, 1.5)}
+              {slider(t('render.post.saturation'), post.saturation, v => setPost({ saturation: v }), 0, 2)}
+              {slider(t('render.post.vignette'), post.vignette, v => setPost({ vignette: v }))}
+              {slider(t('render.post.bloom'), post.bloom ?? 0, v => setPost({ bloom: v > 0 ? v : undefined }))}
             </div>
           )}
         </div>

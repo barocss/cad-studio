@@ -27,6 +27,16 @@ export function commandNumberRule(command: string, key: string, operation?: unkn
   if (command === 'align' && key === 'gap') return 'align-gap';
   if (command === 'align' && key === 'spinDeg') return 'align-spin';
   if (command === 'box' && (key === 'w' || key === 'd')) return 'positive';
+  if ((command === 'sphere' || command === 'subd-sphere') && key === 'r') return 'positive';
+  if ((command === 'cylinder' || command === 'subd-cylinder') && (key === 'r' || key === 'h')) return 'positive';
+  if (command === 'cone' && (key === 'r' || key === 'h')) return 'positive';
+  if (command === 'cone' && key === 'rt') return 'nonnegative-mm';
+  if (command === 'torus' && (key === 'R' || key === 'r')) return 'positive';
+  if (command === 'tube' && (key === 'r' || key === 'ri' || key === 'h')) return 'positive';
+  if (command === 'wedge' && (key === 'w' || key === 'd' || key === 'h')) return 'positive';
+  if (command === 'prism' && (key === 's' || key === 'h')) return 'positive';
+  if (command === 'capsule' && (key === 'r' || key === 'h')) return 'positive';
+  if (command === 'ellipsoid' && (key === 'rx' || key === 'ry' || key === 'rz')) return 'positive';
   if (command === 'extrude' && key === 'h' && operation === 'cut') return 'positive';
   if ((command === 'box' || command === 'extrude') && key === 'h') return 'nonzero';
   if (command === 'thin-extrude' && key === 'wallThickness') return 'positive';

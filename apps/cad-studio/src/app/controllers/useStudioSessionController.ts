@@ -151,7 +151,7 @@ import { useReferenceCanvases } from '../../state/useReferenceCanvases';
 import { useRouteBundleEditor } from '../../state/useRouteBundleEditor';
 import { useScenePoses } from '../../state/useScenePoses';
 import { useSpecificationActions } from '../../state/useSpecificationActions';
-import { useStudioCommandApply } from '../../state/useStudioCommandApply';
+import { useStudioCommandApply, type PendingAddedBodyPostApply } from '../../state/useStudioCommandApply';
 import { useStudioCommandSession } from '../../state/useStudioCommandSession';
 import { useStudioDirectCommit } from '../../state/useStudioDirectCommit';
 import { useStudioEvaluatedSource, useStudioModelEvaluation } from '../../state/useStudioModelEvaluation';
@@ -159,7 +159,7 @@ import { useStudioWorkerRecovery } from '../../state/useStudioWorkerRecovery';
 import { useVariants } from '../../state/useVariants';
 import { useVertexExtrudeEntry } from '../../state/useVertexExtrudeEntry';
 import { useViewportBodyDetails } from '../../state/useViewportBodyDetails';
-import { finishWork, workEditRefusal, type WorkHistory } from '../../state/workOwnership';
+import { finishWork, settleWorkReservation, workEditRefusal, type WorkHistory } from '../../state/workOwnership';
 import { createValueStore } from '../../state/valueStore';
 import { useStudioDomainSlices } from '../../state/store/useStudioSliceAdapters';
 import { useProject } from '../../storage/useProject';
@@ -873,6 +873,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
 
   const [evalProgress, setEvalProgressState] = useState<CadOperationProgress | null>(null);
   const evalAbortRef = useRef<AbortController | null>(null);
+  const pendingAddedBodyRef = useRef<PendingAddedBodyPostApply | null>(null);
   const setEvalProgress = useCallback((next: CadOperationProgress | null) => {
     setEvalProgressState(prev => {
       if (next === null) return prev === null ? prev : null;
@@ -890,7 +891,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     worker: { engine, revision, importWorkerRecovery, abortRef: evalAbortRef },
     evidence: { evaluationEvidence, routeAcceptedHandoff, claimBodies },
     install: {
-      setBusy, onProgress: setEvalProgress, reportDuration: ms => setLastMs(lastEvalMs.current = ms), rebuildStore, setBodies, setProjectedCurves, setBodiesFor, chatSelection, setSelection,
+      setBusy, onProgress: setEvalProgress, reportDuration: ms => setLastMs(lastEvalMs.current = ms), rebuildStore, setBodies, setProjectedCurves, setBodiesFor, chatSelection, pendingAddedBodyRef, onFitAddedBody: () => viewport.current?.fit(), setSelection,
       repeatCommand: () => { const repeat = commandApply.takeRepeat(); if (repeat) setRestart(repeat); },
       clearFailedInspection: () => { setSelection(emptySel); setPick(null); setMeasure(null); setMenu(null); },
       setToast,
@@ -984,8 +985,11 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   const commitRender = useCallback((next: RenderSettings) => {
     if (!canChangeDocument()) return;
     pushUndo();
-    const updatedDoc: StudioDoc = { ...doc, render: next };
+    const updatedDoc: StudioDoc = { ...docNow.current, render: next };
     if (!setDoc(updatedDoc)) return;
+    // Render-only commits do not trigger a geometry worker evaluation; settle the reservation immediately
+    // so rapid back-to-back material + lighting clicks (#633) are never blocked as pending.
+    workOwnership.current = settleWorkReservation(workOwnership.current, updatedDoc, evaluatedRef.current);
     setDirty(true);
     // Immediately flush synchronous localStorage recovery on Render edits so crashes/reloads within < 800ms never lose materials/lighting/animation (#1118).
     if (!project.view.part && !inPlaceNow.current && !embedConfig.embed && hasRecoverableContent(updatedDoc)) {
@@ -1513,7 +1517,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   const { discardFeatureDraft, apply, uploadFont } = useStudioCommandApply({
     command: { activeStore, activeCommand: active?.cmd, commandApply, bearingRootCurrent, commandDoc },
     model: { doc, evaluated, docNow, evaluatedRef, markerNow, acceptanceScope, fresh, busy, massReady, canChangeDocument, commitApply, onDirectInverseApplied, stageFeatureCandidate },
-    view: { commandPreview, bodies, previewBodies, claimBodies, setBodies, setPreviewBodies, setPreviewInstances, setSelection, setDirectSel, setSketch, setToast, holeCloseFocus, onFirstBodyCreated: () => viewport.current?.fit() },
+    view: { commandPreview, bodies, previewBodies, claimBodies, setBodies, setPreviewBodies, setPreviewInstances, setSelection, setDirectSel, setSketch, setToast, holeCloseFocus, onFirstBodyCreated: () => viewport.current?.fit(), pendingAddedBodyRef },
     draft: { fontUpload, hudValues, setRestart },
   });
 

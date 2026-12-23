@@ -279,6 +279,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
   const [outlineThickness, setOutlineThickness] = useState('2');
   const [outlineCap, setOutlineCap] = useState<StrokeCapStyle>('round');
   const [outlineJoin, setOutlineJoin] = useState<StrokeJoinStyle>('round');
+  const [slotValidationError, setSlotValidationError] = useState<{ readonly owner: string; readonly message: string } | null>(null);
 
   if (validIndices.length === 0 || !box) return null;
 
@@ -727,6 +728,8 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
           const slotLen = Math.round(Math.hypot(singleSlot.b[0] - singleSlot.a[0], singleSlot.b[1] - singleSlot.a[1]) * 1000) / 1000;
           const slotAng = Math.round(((Math.atan2(singleSlot.b[1] - singleSlot.a[1], singleSlot.b[0] - singleSlot.a[0]) * 180) / Math.PI) * 100) / 100;
           const slotWid = Math.round(singleSlot.r * 2 * 1000) / 1000;
+          const slotOwnerKey = `${validIndices[0]}:${singleSlot.a[0]},${singleSlot.a[1]}:${singleSlot.b[0]},${singleSlot.b[1]}:${singleSlot.r}`;
+          const activeSlotError = slotValidationError?.owner === slotOwnerKey ? slotValidationError.message : null;
           return (
             <div className="flex flex-col gap-1.5" data-sketch-slot-params="true">
               <div className="grid grid-cols-2 gap-1.5">
@@ -734,25 +737,41 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
                   label="X₁"
                   ariaLabel={t('sketch.field.centreX')}
                   value={Math.round(singleSlot.a[0] * 1000) / 1000}
-                  onCommit={x => updateSingleSlot(s => slotCentre(s, 0, x))}
+                  onCommit={x => { setSlotValidationError(null); updateSingleSlot(s => slotCentre(s, 0, x)); }}
                 />
                 <NumCell
                   label="Y₁"
                   ariaLabel={t('sketch.field.centreY')}
                   value={Math.round(singleSlot.a[1] * 1000) / 1000}
-                  onCommit={y => updateSingleSlot(s => slotCentre(s, 1, y))}
+                  onCommit={y => { setSlotValidationError(null); updateSingleSlot(s => slotCentre(s, 1, y)); }}
                 />
                 <NumCell
                   label="L"
                   ariaLabel={t('sketch.field.length')}
                   value={slotLen}
-                  onCommit={len => updateSingleSlot(s => slotEndpoint(s, Math.max(0.01, len), slotAng))}
+                  onCommit={len => {
+                    if (!Number.isFinite(len) || len <= 0) {
+                      setSlotValidationError({ owner: slotOwnerKey, message: t('sketch.validation.slotLengthPositive') });
+                      onNotify?.(t('sketch.validation.slotLengthPositive'));
+                      return;
+                    }
+                    setSlotValidationError(null);
+                    updateSingleSlot(s => slotEndpoint(s, Math.max(0.01, len), slotAng));
+                  }}
                 />
                 <NumCell
                   label="W"
                   ariaLabel={t('sketch.field.width')}
                   value={slotWid}
-                  onCommit={w => updateSingleSlot(s => slotWidth(s, Math.max(0.02, w)))}
+                  onCommit={w => {
+                    if (!Number.isFinite(w) || w <= 0) {
+                      setSlotValidationError({ owner: slotOwnerKey, message: t('sketch.validation.slotWidthPositive') });
+                      onNotify?.(t('sketch.validation.slotWidthPositive'));
+                      return;
+                    }
+                    setSlotValidationError(null);
+                    updateSingleSlot(s => slotWidth(s, Math.max(0.02, w)));
+                  }}
                 />
               </div>
               <div className="grid grid-cols-2 gap-1.5">
@@ -760,15 +779,32 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
                   label="R"
                   ariaLabel={t('sketch.field.radius')}
                   value={Math.round(singleSlot.r * 1000) / 1000}
-                  onCommit={r => updateSingleSlot(s => slotWidth(s, Math.max(0.02, r * 2)))}
+                  onCommit={r => {
+                    if (!Number.isFinite(r) || r <= 0) {
+                      setSlotValidationError({ owner: slotOwnerKey, message: t('sketch.validation.slotWidthPositive') });
+                      onNotify?.(t('sketch.validation.slotWidthPositive'));
+                      return;
+                    }
+                    setSlotValidationError(null);
+                    updateSingleSlot(s => slotWidth(s, Math.max(0.02, r * 2)));
+                  }}
                 />
                 <NumCell
                   label="∠°"
                   ariaLabel={t('sketch.field.angle')}
                   value={slotAng}
-                  onCommit={deg => updateSingleSlot(s => slotEndpoint(s, slotLen, deg))}
+                  onCommit={deg => { setSlotValidationError(null); updateSingleSlot(s => slotEndpoint(s, slotLen, deg)); }}
                 />
               </div>
+              {activeSlotError && (
+                <div
+                  role="alert"
+                  data-sketch-slot-validation-error="true"
+                  className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-[11.5px] text-destructive"
+                >
+                  {activeSlotError}
+                </div>
+              )}
             </div>
           );
         })()

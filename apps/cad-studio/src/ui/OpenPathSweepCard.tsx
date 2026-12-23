@@ -90,6 +90,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
   const [twistDraft, setTwistDraft] = useState(String(initialMeta?.twistDeg ?? 0));
   const [scaleDraft, setScaleDraft] = useState(String(initialMeta?.scaleFactor ?? 1));
   const [frameLawMode, setFrameLawMode] = useState<SweepFrameLawMode>(initialMeta?.frameLawMode ?? 'auto');
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [pickedSketchIdx, setPickedSketchIdx] = useState<number | null>(
     initialMeta?.profileKind === 'existing-sketch'
       ? initialMeta.sectionSketch
@@ -177,12 +178,20 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
     : { ok: true, usesExactCubic: false };
 
   const handleSubmit = () => {
-    const requestedDiameter = Number(diameterDraft);
-    let diameterMm: number;
-    try {
-      diameterMm = assertValidPipeDiameterMm(requestedDiameter);
-    } catch {
-      return;
+    const fallbackDiameter = initialMeta?.diameterMm ?? 8;
+    let diameterMm = fallbackDiameter;
+    if (activeKind === 'circle') {
+      const requestedDiameter = cleanNumeric(diameterDraft);
+      try {
+        diameterMm = assertValidPipeDiameterMm(requestedDiameter);
+        setValidationError(null);
+      } catch {
+        setValidationError(t('pipe.validation.invalidDiameter'));
+        setDiameterDraft(String(fallbackDiameter));
+        return;
+      }
+    } else {
+      setValidationError(null);
     }
     const wallMm = parseNonNegative(wallDraft);
     const widthMm = parsePositive(widthDraft, 8);
@@ -289,7 +298,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
               : 'border border-transparent text-muted-foreground hover:text-foreground'
           }`}
           data-open-path-sweep-mode="circle"
-          onClick={() => setProfileKind('circle')}
+          onClick={() => { setValidationError(null); setProfileKind('circle'); }}
         >
           {t('sketch.sweepBridge.modePipe')}
         </Button>
@@ -305,7 +314,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
               : 'border border-transparent text-muted-foreground hover:text-foreground'
           }`}
           data-open-path-sweep-mode="rectangle"
-          onClick={() => setProfileKind('rectangle')}
+          onClick={() => { setValidationError(null); setProfileKind('rectangle'); }}
         >
           {t('sketch.sweepBridge.modeRect')}
         </Button>
@@ -341,7 +350,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
                 value={diameterDraft}
                 data-open-path-sweep-diameter="true"
                 className="h-6 w-12 border-0 bg-transparent px-0 text-right font-mono text-[13px] shadow-none focus-visible:ring-0"
-                onChange={e => setDiameterDraft(e.target.value)}
+                onChange={e => { setDiameterDraft(e.target.value); if (validationError) setValidationError(null); }}
                 onKeyDown={stopKeys}
               />
               <span className="text-[11px] text-muted-foreground">mm</span>
@@ -523,6 +532,16 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {validationError && (
+        <div
+          role="alert"
+          data-open-path-sweep-error="true"
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[12px] text-destructive"
+        >
+          {validationError}
         </div>
       )}
 

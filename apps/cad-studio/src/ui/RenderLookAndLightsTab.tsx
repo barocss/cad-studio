@@ -49,16 +49,17 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
           {note && <div className="muted small" role="status">{note}</div>}
           <div className="flex flex-col gap-1" data-render-material-swatches>
             <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{t('render.quickMaterials')}</div>
-            <div className="grid grid-cols-2 gap-1" role="group" aria-label="Engineering material swatches">
+            <div className="grid grid-cols-2 gap-1" role="group" aria-label={t('render.quickMaterials')}>
               {ENGINEERING_MATERIAL_SWATCHES.map(swatch => {
                 const active = activeSwatchId === swatch.id;
+                const swatchLabel = t(`render.swatch.${swatch.id}` as 'render.swatch.brushed-aluminum');
                 return (
                   <button
                     key={swatch.id}
                     type="button"
                     data-material-swatch={swatch.id}
                     aria-pressed={active}
-                    title={`Apply ${swatch.label} PBR material (undoable)`}
+                    title={t('render.swatch.applyTitle', { label: swatchLabel })}
                     onClick={() => setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...swatch.appearance })}
                     className={
                       'flex h-7 items-center gap-1.5 rounded-md border px-2 text-left text-[11.5px] font-medium transition-colors cursor-pointer '
@@ -72,7 +73,7 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
                       className="h-3 w-3 shrink-0 rounded-full border border-white/25 shadow-xs"
                       style={{ background: swatch.swatchBg }}
                     />
-                    <span className="truncate">{swatch.label}</span>
+                    <span className="truncate">{swatchLabel}</span>
                   </button>
                 );
               })}
@@ -91,28 +92,28 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
           <div className={FIELD}><span>{t('render.texture')}</span>
             <span className="texture-row">
               {current.texture && <img className="texture-thumb" src={current.texture.image} alt="" />}
-              <Button variant="outline" size="xs" asChild><label className="file-button">{current.texture ? 'Replace…' : 'Image…'}
+              <Button variant="outline" size="xs" asChild><label className="file-button">{current.texture ? t('render.texture.replace') : t('render.texture.image')}
                 <input type="file" accept="image/*" aria-label="Texture image" hidden onChange={e => {
                   const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
                   void importImage(file, textureRequest, image => setLook({ texture: { image, scale: current.texture?.scale ?? 20 } }));
                 }} /></label></Button>
               {current.texture && <Button variant="ghost" size="xs" aria-label="Remove texture" onClick={() => setLook({ texture: undefined })}><Icon name="close" small /></Button>}
             </span></div>
-          {current.texture && slider('Cut out below', current.cutout ?? 0, v => setLook({ cutout: v > 0 ? v : undefined }))}
-          {current.texture && <label className={FIELD}><span>Repeat every</span><span className={NUM}><Input type="number" aria-label="Texture repeat" min={0.1} step="any" value={current.texture.scale}
+          {current.texture && slider(t('render.texture.cutout'), current.cutout ?? 0, v => setLook({ cutout: v > 0 ? v : undefined }))}
+          {current.texture && <label className={FIELD}><span>{t('render.texture.repeat')}</span><span className={NUM}><Input type="number" aria-label={t('render.texture.repeat')} min={0.1} step="any" value={current.texture.scale}
             onChange={e => { const v = Number(e.target.value); if (v > 0) setLook({ texture: { ...current.texture!, scale: v } }); }} onKeyDown={e => e.stopPropagation()} /><em>mm</em></span></label>}
           <label className={FIELD}><span>{t('render.finish')}</span>
-            <NativeSelect className={CONTROL} aria-label="Surface finish" value={current.finish?.kind ?? ''} onChange={e => {
+            <NativeSelect className={CONTROL} aria-label={t('render.finish')} value={current.finish?.kind ?? ''} onChange={e => {
               const kind = e.target.value as FinishKind | '';
               setLook({ finish: kind ? { ...(current.finish ?? FINISH_START), kind } : undefined });
             }}>
-              <option value="">None</option>
-              {FINISH_KINDS.map(k => <option key={k} value={k}>{FINISH_LABEL[k]}</option>)}
+              <option value="">{t('render.finish.none')}</option>
+              {FINISH_KINDS.map(k => <option key={k} value={k}>{t(`render.finish.${k}` as 'render.finish.cast') || FINISH_LABEL[k]}</option>)}
             </NativeSelect></label>
           {current.finish && <>
-            {slider('Marks', current.finish.scale, v => setLook({ finish: { ...current.finish!, scale: v } }), 0.05, 3, 0.05)}
-            {slider('Depth', current.finish.strength, v => setLook({ finish: { ...current.finish!, strength: v } }))}
-            {current.finish.kind !== 'cast' && current.finish.kind !== 'sand-cast' && current.finish.kind !== 'blasted' && <label className={FIELD}><span>Along</span>
+            {slider(t('render.finish.marks'), current.finish.scale, v => setLook({ finish: { ...current.finish!, scale: v } }), 0.05, 3, 0.05)}
+            {slider(t('render.finish.depth'), current.finish.strength, v => setLook({ finish: { ...current.finish!, strength: v } }))}
+            {current.finish.kind !== 'cast' && current.finish.kind !== 'sand-cast' && current.finish.kind !== 'blasted' && <label className={FIELD}><span>{t('render.finish.along')}</span>
               <NativeSelect className={CONTROL} aria-label="Finish direction" value={axisName(current.finish.axis)} onChange={e => setLook({ finish: { ...current.finish!, axis: AXES[e.target.value as keyof typeof AXES] } })}>
                 <option value="x">X</option><option value="y">Y</option><option value="z">Z</option></NativeSelect></label>}
           </>}
@@ -156,26 +157,26 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
               {render.lights.map((l, i) => {
                 const [az, el] = anglesOf(l.kind === 'point' ? [0, 0, -1] : l.direction);
                 return <div className="light" key={i}>
-                  <div className="card-title">{l.kind === 'directional' ? 'SUN' : l.kind === 'point' ? 'POINT' : 'SPOT'} {i + 1}
+                  <div className="card-title">{l.kind === 'directional' ? t('render.light.sun') : l.kind === 'point' ? t('render.light.point') : t('render.light.spot')} {i + 1}
                     <Button variant="ghost" size="xs" aria-label={`Remove light ${i + 1}`} onClick={() => changeLights(render.lights.filter((_, k) => k !== i))}><Icon name="close" small /></Button></div>
                   {l.kind !== 'point' && <>
-                    {slider('Azimuth', az, v => setLight(i, { ...l, direction: directionFrom(v, el) }), -180, 180, 1)}
-                    {slider('Elevation', el, v => setLight(i, { ...l, direction: directionFrom(az, v) }), -89, 89, 1)}
+                    {slider(t('render.light.azimuth'), az, v => setLight(i, { ...l, direction: directionFrom(v, el) }), -180, 180, 1)}
+                    {slider(t('render.light.elevation'), el, v => setLight(i, { ...l, direction: directionFrom(az, v) }), -89, 89, 1)}
                   </>}
                   {l.kind !== 'directional' && ['X', 'Y', 'Z'].map((a, k) => (
                     <label className={FIELD} key={a}><span>{a}</span><span className={NUM}><Input type="number" step="any" aria-label={`Light ${i + 1} ${a}`} value={l.position[k]}
                       onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) { const p = [...l.position] as [number, number, number]; p[k] = v; setLight(i, { ...l, position: p }); } }} /><em>mm</em></span></label>))}
-                  {l.kind === 'spot' && slider('Cone', l.angle, v => setLight(i, { ...l, angle: v }), 5, 80, 1)}
-                  {l.kind !== 'directional' && slider('Range', l.range, v => setLight(i, { ...l, range: v }), 0, 1000, 5, { unit: 'mm', text: renderRangeHint })}
-                  {slider('Intensity', l.intensity, v => setLight(i, { ...l, intensity: v }), 0, 5)}
+                  {l.kind === 'spot' && slider(t('render.light.cone'), l.angle, v => setLight(i, { ...l, angle: v }), 5, 80, 1)}
+                  {l.kind !== 'directional' && slider(t('render.light.range'), l.range, v => setLight(i, { ...l, range: v }), 0, 1000, 5, { unit: 'mm', text: renderRangeHint })}
+                  {slider(t('render.light.intensity'), l.intensity, v => setLight(i, { ...l, intensity: v }), 0, 5)}
                   {color(t('render.colour'), l.color, v => setLight(i, { ...l, color: v }))}
-                  <label className={FIELD}><span>Shadow</span><input type="checkbox" className={TICK} aria-label={`Light ${i + 1} shadow`} checked={!!l.castShadow}
+                  <label className={FIELD}><span>{t('render.light.shadow')}</span><input type="checkbox" className={TICK} aria-label={`Light ${i + 1} shadow`} checked={!!l.castShadow}
                     aria-invalid={!!shadowErrors[i]} aria-describedby={shadowErrors[i] ? `light-shadow-error-${i}` : undefined}
                     onChange={e => changeLights(render.lights.map((light, k) => k === i ? { ...light, castShadow: e.target.checked } : light), undefined, i)} /></label>
                   {shadowErrors[i] && <div className="diag" role="alert" id={`light-shadow-error-${i}`}>{shadowErrors[i]}</div>}
                   {l.kind !== 'directional' && <>
-                    <label className={FIELD}><span>Shadow radius</span><span className={NUM}><Input type="number" min={0} step="any" aria-label={`Light ${i + 1} shadow radius mm`}
-                      aria-invalid={!!radiusErrors[i]} aria-describedby={`light-shadow-radius-${i}${radiusErrors[i] ? ` light-shadow-radius-error-${i}` : ''}`} placeholder="Default (0 mm)" value={radiusDrafts[i] ?? (l.shadowRadius === undefined ? '' : String(l.shadowRadius))}
+                    <label className={FIELD}><span>{t('render.light.shadowRadius')}</span><span className={NUM}><Input type="number" min={0} step="any" aria-label={`Light ${i + 1} shadow radius mm`}
+                      aria-invalid={!!radiusErrors[i]} aria-describedby={`light-shadow-radius-${i}${radiusErrors[i] ? ` light-shadow-radius-error-${i}` : ''}`} placeholder={t('render.light.shadowRadiusDefault')} value={radiusDrafts[i] ?? (l.shadowRadius === undefined ? '' : String(l.shadowRadius))}
                       onChange={e => {
                         const text = e.target.value;
                         setRadiusDrafts(drafts => ({ ...drafts, [i]: text }));
@@ -194,9 +195,9 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
                 </div>;
               })}
               <div className="flex flex-wrap gap-1">
-                <Button variant="ghost" onClick={() => changeLights([...render.lights, { kind: 'directional', direction: directionFrom(45, 45), color: '#ffffff', intensity: 1, castShadow: false }])}>Add sun</Button>
-                <Button variant="ghost" onClick={() => changeLights([...render.lights, { kind: 'point', position: [0, 0, 80], color: '#ffffff', intensity: 1, range: 0 }])}>Add point</Button>
-                <Button variant="ghost" onClick={() => changeLights([...render.lights, { kind: 'spot', position: [0, -80, 80], direction: [0, 0.7, -0.7], color: '#ffffff', intensity: 1.5, range: 0, angle: 30, penumbra: 0.3 }])}>Add spot</Button>
+                <Button variant="ghost" onClick={() => changeLights([...render.lights, { kind: 'directional', direction: directionFrom(45, 45), color: '#ffffff', intensity: 1, castShadow: false }])}>{t('render.light.addSun')}</Button>
+                <Button variant="ghost" onClick={() => changeLights([...render.lights, { kind: 'point', position: [0, 0, 80], color: '#ffffff', intensity: 1, range: 0 }])}>{t('render.light.addPoint')}</Button>
+                <Button variant="ghost" onClick={() => changeLights([...render.lights, { kind: 'spot', position: [0, -80, 80], direction: [0, 0.7, -0.7], color: '#ffffff', intensity: 1.5, range: 0, angle: 30, penumbra: 0.3 }])}>{t('render.light.addSpot')}</Button>
               </div>
             </div>
           )}

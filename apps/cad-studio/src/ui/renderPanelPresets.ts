@@ -214,6 +214,8 @@ export function applyStudioLightingPreset(render: RenderSettings, presetId: Stud
   delete nextEnv.map;
   return {
     ...render,
+    defaultAppearance: { ...render.defaultAppearance },
+    appearances: { ...render.appearances },
     lights: preset.lights.map(l => ({ ...l })),
     environment: nextEnv,
   };
