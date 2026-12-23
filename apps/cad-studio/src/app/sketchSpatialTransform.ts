@@ -82,8 +82,9 @@ function rodriguesRotate(v: Vec3, axis: 0 | 1 | 2, rad: number): Vec3 {
 
 function normalizeVec3(v: Vec3, fallback: Vec3): Vec3 {
   const len = Math.hypot(v[0], v[1], v[2]);
-  if (!Number.isFinite(len) || len < 1e-9) return fallback;
-  return [round4(v[0] / len), round4(v[1] / len), round4(v[2] / len)];
+  if (!Number.isFinite(len) || len < 1e-12) return fallback;
+  // Keep full IEEE-754 float64 precision so kernel planarFrame unit-length & orthogonality checks (< 1e-6) always pass.
+  return [v[0] / len, v[1] / len, v[2] / len];
 }
 
 /** Purely translates a 2D sketch node in 3D space by `delta` (mm). */

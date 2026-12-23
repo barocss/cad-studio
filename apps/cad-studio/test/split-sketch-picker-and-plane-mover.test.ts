@@ -128,5 +128,19 @@ describe('Split sketch picker & 3D sketch plane mover', () => {
     const rect = scaled.nodes[0] as Extract<SketchNode, { profile: 'rectangle' }>;
     assert.deepEqual(rect.min, [-10, -5]);
     assert.deepEqual(rect.max, [30, 15]);
+
+    // Verify full float64 orthonormality across arbitrary non-90° rotations so kernel planarFrame never rejects the doc
+    for (const deg of [15, 37, 45, 73.5, 135, 217]) {
+      for (const axis of [0, 1, 2] as const) {
+        const rDoc = rotateSketchInDoc(moved, 0, axis, deg);
+        const plane = (rDoc.nodes[0] as SketchNode).plane!;
+        const nLen = Math.hypot(plane.normal[0], plane.normal[1], plane.normal[2]);
+        const xLen = Math.hypot(plane.xAxis[0], plane.xAxis[1], plane.xAxis[2]);
+        const dot = plane.normal[0] * plane.xAxis[0] + plane.normal[1] * plane.xAxis[1] + plane.normal[2] * plane.xAxis[2];
+        assert.ok(Math.abs(nLen - 1) < 1e-12, `normal must be unit length at ${deg}° axis ${axis}`);
+        assert.ok(Math.abs(xLen - 1) < 1e-12, `xAxis must be unit length at ${deg}° axis ${axis}`);
+        assert.ok(Math.abs(dot) < 1e-12, `normal·xAxis must be 0 at ${deg}° axis ${axis}`);
+      }
+    }
   });
 });
