@@ -62,6 +62,8 @@ export interface StudioTopBarProps {
     requestMode(mode: LegacyWorkspaceMode, event: MouseEvent<HTMLButtonElement>): void;
     requestSketch: ButtonClick;
     lookAtSketch?(): void;
+    sketchWorkPlane?: 'xy' | 'xz' | 'yz' | '3d';
+    onChangeSketchWorkPlane?(preset: 'xy' | 'xz' | 'yz'): void;
     finishSketch(): void;
     finishAndExtrude?(): void;
     extrudePreviewOpen?: boolean;
@@ -421,6 +423,37 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
           </div>
           );
         })()}
+        {workspace.onChangeSketchWorkPlane && (
+          <div
+            className="inline-flex items-center rounded-md border border-border/70 bg-background/60 p-0.5"
+            role="group"
+            aria-label={t('sketch.workPlane.aria')}
+            data-sketch-work-plane-switcher="true"
+          >
+            {(['xy', 'xz', 'yz'] as const).map(preset => {
+              const isActive = workspace.sketchWorkPlane === preset;
+              return (
+                <Button
+                  key={preset}
+                  type="button"
+                  variant={isActive ? 'secondary' : 'ghost'}
+                  size="xs"
+                  aria-pressed={isActive}
+                  data-sketch-work-plane={preset}
+                  className={
+                    isActive
+                      ? 'h-6 border border-primary/80 bg-primary/15 px-2 text-[12px] font-semibold text-[var(--studio-accent-text)]'
+                      : 'h-6 px-2 text-[12px] text-muted-foreground hover:text-foreground'
+                  }
+                  title={t('sketch.workPlane.switchTip')}
+                  onClick={() => workspace.onChangeSketchWorkPlane?.(preset)}
+                >
+                  {preset.toUpperCase()}
+                </Button>
+              );
+            })}
+          </div>
+        )}
         {workspace.lookAtSketch && (
           <Button
             variant="ghost"

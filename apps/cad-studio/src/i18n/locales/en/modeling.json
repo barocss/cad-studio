@@ -538,5 +538,7 @@
   "curvePattern.new3DSketch": "+ 3D Sketch",
   "curvePattern.guideClickHint": "Click any sketch in the 3D viewport or left Browser to pick as guide",
   "split.picker.editSketch": "Edit sketch",
-  "split.picker.newSketch": "+ New sketch"
+  "split.picker.newSketch": "+ New sketch",
+  "sketch.workPlane.aria": "Active 3D work plane",
+  "sketch.workPlane.switchTip": "Switch active drawing plane in 3D space"
 }

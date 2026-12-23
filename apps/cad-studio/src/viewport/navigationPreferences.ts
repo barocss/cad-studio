@@ -430,7 +430,11 @@ export function readNavigationPreferences(storage?: Pick<Storage, 'getItem'> | n
     const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
     const raw = target?.getItem(NAVIGATION_PREFERENCES_KEY);
     if (!raw) return sanitizeNavigationPreferences(null);
-    return sanitizeNavigationPreferences(JSON.parse(raw));
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+    if (parsed && typeof parsed === 'object' && parsed.sketch3dSpaceV2 !== true) {
+      return sanitizeNavigationPreferences({ ...parsed, autoLookAtSketch: false });
+    }
+    return sanitizeNavigationPreferences(parsed);
   } catch {
     return sanitizeNavigationPreferences(null);
   }
@@ -442,7 +446,10 @@ export function writeNavigationPreferences(
 ): boolean {
   try {
     const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
-    target?.setItem(NAVIGATION_PREFERENCES_KEY, JSON.stringify(sanitizeNavigationPreferences(prefs)));
+    target?.setItem(
+      NAVIGATION_PREFERENCES_KEY,
+      JSON.stringify({ ...sanitizeNavigationPreferences(prefs), sketch3dSpaceV2: true }),
+    );
     return true;
   } catch {
     return false;
