@@ -4104,15 +4104,22 @@
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:not(.ribbon-split-caret),
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:not(.ribbon-split-caret):hover,
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:not(.ribbon-split-caret).on,
-.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:not(.ribbon-split-caret)[aria-pressed='true'] {
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:not(.ribbon-split-caret) {
   min-width: 48px;
   height: 100%;
   min-height: 0;
   max-height: none;
   padding: 3px 4px 3px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:not(.ribbon-split-caret):hover,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:not(.ribbon-split-caret).on,
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:not(.ribbon-split-caret)[aria-pressed='true'] {
   border: 0;
   border-radius: 0;
   background: transparent;
