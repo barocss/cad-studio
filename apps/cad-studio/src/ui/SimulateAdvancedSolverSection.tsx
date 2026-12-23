@@ -5,6 +5,11 @@
  * Strictly built on `@barocss/studio-ui` primitives (0 raw HTML controls, 0 inline styles).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  resetSimulateAdvancedResults,
+  resolveScopedAdvancedResults,
+  useSimulatePanelSession,
+} from '../app/workspacePanelSession';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   computeMassGrams,
@@ -16,7 +21,6 @@ import {
   FEA_MATERIAL_DENSITY_KG_PER_M3,
   type AdvancedSolverClient,
 } from '../fea/solverClient';
-import type { LinearBucklingResult, StructuralModalResult } from '@barocss/cad-cae';
 import type { FeaMaterialId } from '@barocss/cad-cae/fea';
 import type { ExternalSolverKind } from '@barocss/cad-cae/solver-bridge';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -36,19 +40,29 @@ export interface SimulateAdvancedSolverSectionProps {
   readonly selectedFixedFaceIds?: readonly string[];
   readonly meshDivisions?: number;
   readonly staticOverlayActive?: boolean;
+  /** Active document generation for cross-document result isolation (#1235). */
+  readonly docGeneration?: number | null;
+  /** Deterministic summary of static study loads/gravity for staleness tracking (#1235). */
+  readonly loadSignature?: string;
 }
 
-/** Deterministic input signature for Modal/Buckling result freshness tracking (#1004). */
+/** Deterministic input signature for Modal/Buckling result freshness tracking (#1004, #1235). */
 export function buildAdvancedStudyInputSignature(input: {
   readonly material: FeaMaterialId;
   readonly partDims: readonly [number, number, number];
+  readonly partVolumeMm3?: number;
   readonly meshDivisions?: number;
   readonly refLoadN?: number;
+  readonly fixedFaceIds?: readonly string[];
+  readonly loadSignature?: string;
 }): string {
   const dims = input.partDims.map(v => v.toFixed(3)).join('x');
   const mesh = input.meshDivisions !== undefined ? String(input.meshDivisions) : 'default';
   const load = input.refLoadN !== undefined ? String(input.refLoadN) : 'na';
-  return `${input.material}|${dims}|${mesh}|${load}`;
+  const vol = input.partVolumeMm3 !== undefined ? `|v:${input.partVolumeMm3.toFixed(2)}` : '';
+  const fixed = input.fixedFaceIds !== undefined ? `|bc:${[...input.fixedFaceIds].sort().join(',')}` : '';
+  const loads = input.loadSignature !== undefined ? `|ld:${input.loadSignature}` : '';
+  return `${input.material}|${dims}|${mesh}|${load}${vol}${fixed}${loads}`;
 }
 
 /** Returns true when a solved Modal or Buckling result no longer matches current study inputs (#1004). */
@@ -131,19 +145,32 @@ export function SimulateAdvancedSolverSection({
   selectedFixedFaceIds = [],
   meshDivisions,
   staticOverlayActive = false,
+  docGeneration = null,
+  loadSignature,
 }: SimulateAdvancedSolverSectionProps) {
   const t = useStudioT();
-  const [modalResult, setModalResult] = useState<StructuralModalResult | null>(null);
-  const [modalSolvedSig, setModalSolvedSig] = useState<string | null>(null);
-  const [bucklingResult, setBucklingResult] = useState<LinearBucklingResult | null>(null);
-  const [bucklingSolvedSig, setBucklingSolvedSig] = useState<string | null>(null);
-  const [refLoadN, setRefLoadN] = useState<number>(1000);
+  const [simulateSession, patchSimulateSession] = useSimulatePanelSession();
+  const scopedResults = resolveScopedAdvancedResults(simulateSession, docGeneration);
+  const { modalResult, modalSolvedSig, bucklingResult, bucklingSolvedSig, vtkSummary } = scopedResults;
+  const refLoadN = simulateSession.bucklingRefLoadN;
+  const setRefLoadN = (next: number) => patchSimulateSession({ bucklingRefLoadN: next });
   const [solverNotice, setSolverNotice] = useState<string | null>(null);
-  const [vtkSummary, setVtkSummary] = useState<ImportedVtkSummary | null>(null);
   const [solverError, setSolverError] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
   const vtkInputRef = useRef<HTMLInputElement>(null);
   const solverClientRef = useRef<AdvancedSolverClient | null>(null);
+  const docGenerationRef = useRef<number | null>(docGeneration);
+  docGenerationRef.current = docGeneration;
+
+  useEffect(() => {
+    if (
+      docGeneration !== null
+      && simulateSession.resultsDocGeneration !== null
+      && simulateSession.resultsDocGeneration !== docGeneration
+    ) {
+      resetSimulateAdvancedResults(docGeneration);
+    }
+  }, [docGeneration, simulateSession.resultsDocGeneration]);
 
   useEffect(() => {
     const client = createAdvancedSolverClient();
@@ -155,17 +182,17 @@ export function SimulateAdvancedSolverSection({
   }, []);
 
   const partDims = useMemo(() => partDimensionsFromBodies(bodies), [bodies]);
+  const actualVolMm3 = useMemo(() => partVolumeMm3FromBodies(bodies), [bodies]);
   const materialDensity = FEA_MATERIAL_DENSITY_KG_PER_M3[material];
   const modalMassReport = useMemo(() => {
     const bboxVol = partDims[0] * partDims[1] * partDims[2];
-    const actualVol = partVolumeMm3FromBodies(bodies);
     return evaluateModalMeshMass({
       meshSource: 'bounding-box',
       meshVolumeMm3: bboxVol,
-      actualVolumeMm3: actualVol > 0 ? actualVol : bboxVol,
+      actualVolumeMm3: actualVolMm3 > 0 ? actualVolMm3 : bboxVol,
       densityKgPerM3: materialDensity,
     });
-  }, [bodies, materialDensity, partDims]);
+  }, [actualVolMm3, materialDensity, partDims]);
   const modalConstraint = useMemo(
     () => resolveModalConstraintBinding({
       selectedFaceIds: selectedFixedFaceIds,
@@ -174,17 +201,31 @@ export function SimulateAdvancedSolverSection({
     [selectedFixedFaceIds],
   );
   const actualMassDisplayG = useMemo(() => {
-    const actualVol = partVolumeMm3FromBodies(bodies);
-    return computeMassGrams(actualVol > 0 ? actualVol : partDims[0] * partDims[1] * partDims[2], materialDensity);
-  }, [bodies, materialDensity, partDims]);
+    return computeMassGrams(actualVolMm3 > 0 ? actualVolMm3 : partDims[0] * partDims[1] * partDims[2], materialDensity);
+  }, [actualVolMm3, materialDensity, partDims]);
 
   const modalInputSig = useMemo(
-    () => buildAdvancedStudyInputSignature({ material, partDims, meshDivisions }),
-    [material, partDims, meshDivisions],
+    () => buildAdvancedStudyInputSignature({
+      material,
+      partDims,
+      partVolumeMm3: actualVolMm3,
+      meshDivisions,
+      fixedFaceIds: selectedFixedFaceIds,
+      loadSignature,
+    }),
+    [material, partDims, actualVolMm3, meshDivisions, selectedFixedFaceIds, loadSignature],
   );
   const bucklingInputSig = useMemo(
-    () => buildAdvancedStudyInputSignature({ material, partDims, meshDivisions, refLoadN }),
-    [material, partDims, meshDivisions, refLoadN],
+    () => buildAdvancedStudyInputSignature({
+      material,
+      partDims,
+      partVolumeMm3: actualVolMm3,
+      meshDivisions,
+      refLoadN,
+      fixedFaceIds: selectedFixedFaceIds,
+      loadSignature,
+    }),
+    [material, partDims, actualVolMm3, meshDivisions, refLoadN, selectedFixedFaceIds, loadSignature],
   );
   const modalStale = isAdvancedStudyResultStale(modalSolvedSig, modalInputSig);
   const bucklingStale = isAdvancedStudyResultStale(bucklingSolvedSig, bucklingInputSig);
@@ -192,12 +233,17 @@ export function SimulateAdvancedSolverSection({
   const handleRunModal = async () => {
     const client = solverClientRef.current;
     if (!client) return;
+    const expectedDocGen = docGenerationRef.current;
     setSolverError(null);
     setBusy(true);
     try {
       const result = await client.solveModal(partDims, material, 4);
-      setModalResult(result);
-      setModalSolvedSig(modalInputSig);
+      if (docGenerationRef.current !== expectedDocGen) return;
+      patchSimulateSession({
+        resultsDocGeneration: expectedDocGen,
+        modalResult: result,
+        modalSolvedSig: modalInputSig,
+      });
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -208,12 +254,18 @@ export function SimulateAdvancedSolverSection({
   const handleRunBuckling = async () => {
     const client = solverClientRef.current;
     if (!client) return;
+    const expectedDocGen = docGenerationRef.current;
     setSolverError(null);
     setBusy(true);
     try {
       const result = await client.solveBuckling(partDims, material, refLoadN);
-      setBucklingResult(result);
-      setBucklingSolvedSig(bucklingInputSig);
+      if (docGenerationRef.current !== expectedDocGen) return;
+      patchSimulateSession({
+        resultsDocGeneration: expectedDocGen,
+        bucklingResult: result,
+        bucklingSolvedSig: bucklingInputSig,
+        bucklingRefLoadN: refLoadN,
+      });
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -253,11 +305,17 @@ export function SimulateAdvancedSolverSection({
   const handleVtkFile = async (file: File) => {
     const client = solverClientRef.current;
     if (!client) return;
+    const expectedDocGen = docGenerationRef.current;
     setSolverError(null);
     setBusy(true);
     try {
       const text = await file.text();
-      setVtkSummary(await client.parseVtkAscii(file.name, text));
+      const summary = await client.parseVtkAscii(file.name, text);
+      if (docGenerationRef.current !== expectedDocGen) return;
+      patchSimulateSession({
+        resultsDocGeneration: expectedDocGen,
+        vtkSummary: summary,
+      });
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -318,7 +376,7 @@ export function SimulateAdvancedSolverSection({
               Solve Modal Frequencies (f₁–f₄)
             </Button>
             {modalResult && (
-              <div className="flex flex-col gap-0.5 rounded border border-border/60 bg-background/60 p-2">
+              <div className="flex flex-col gap-0.5 rounded border border-border/60 bg-background/60 p-2" data-sim-modal-freshness={modalStale ? 'stale' : 'fresh'}>
                 {modalResult.modes.map(mode => (
                   <PropertyRow
                     key={mode.modeIndex}

@@ -669,6 +669,7 @@ export function StudioInspectorColumn({
         {surface === 'simulate' && (
           <SimulateWorkspacePanel
             doc={doc}
+            docGeneration={docGeneration}
             bodies={bodies}
             selectedFaces={selection.faces}
             mode={simulationMode}

@@ -5,3 +5,4 @@ pub mod StudioCoreInvariants
 pub mod StudioCacheDofAndDrawing
 pub mod StudioPullOutDimensions
 pub mod StudioSketchUxInvariants
+pub mod StudioFeaPersistence
