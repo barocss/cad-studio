@@ -544,5 +544,9 @@
   "sketch3d.extrudeLoop": "Extrude",
   "sketch3d.extrudeLoopTip": "Extrude this closed planar 3D-sketch loop into a parametric solid",
   "sketch3d.planeAuto": "View 3D",
-  "sketch3d.planeAutoTip": "Draw freely on the plane facing your 3D camera at any angle (e.g. 45°)"
+  "sketch3d.planeAutoTip": "Draw freely on the plane facing your 3D camera at any angle (e.g. 45°)",
+  "sketch3d.tool.rect": "Rectangle",
+  "sketch3d.tool.circle": "Circle",
+  "sketch3d.hint.rect": "Click two opposite corners to place a 3D rectangle on the active view/work plane · then click Extrude",
+  "sketch3d.hint.circle": "Click center then radius point to place a 3D circle on the active view/work plane · then click Extrude"
 }

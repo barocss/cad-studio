@@ -544,5 +544,9 @@
   "sketch3d.extrudeLoop": "돌출",
   "sketch3d.extrudeLoopTip": "이 닫힌 평면 루프를 바로 3D 솔리드로 돌출합니다",
   "sketch3d.planeAuto": "뷰 3D",
-  "sketch3d.planeAutoTip": "45° 등 임의의 3D 카메라 각도 그대로 화면 기준 평면에 자유롭게 그립니다"
+  "sketch3d.planeAutoTip": "45° 등 임의의 3D 카메라 각도 그대로 화면 기준 평면에 자유롭게 그립니다",
+  "sketch3d.tool.rect": "사각형",
+  "sketch3d.tool.circle": "원",
+  "sketch3d.hint.rect": "대각선 두 점을 클릭해 현재 3D 뷰/작업 평면에 사각형을 그린 뒤 바로 돌출하세요",
+  "sketch3d.hint.circle": "중심과 반지름 점을 클릭해 현재 3D 뷰/작업 평면에 원을 그린 뒤 바로 돌출하세요"
 }

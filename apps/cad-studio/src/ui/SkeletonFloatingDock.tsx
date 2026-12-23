@@ -30,6 +30,22 @@ function Pen3DIcon() {
   );
 }
 
+function Rect3DIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <rect x="3.5" y="4.5" width="13" height="11" rx="1.2" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+function Circle3DIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <circle cx="10" cy="10" r="6.2" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
 function Arc3DIcon() {
   return (
     <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
@@ -124,6 +140,8 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
   }[] = [
     { id: 'select', label: t('sketch3d.tool.select'), shortcut: 'V', icon: <SelectIcon /> },
     { id: 'draw', label: t('sketch3d.tool.pen'), shortcut: 'P', icon: <Pen3DIcon /> },
+    { id: 'rect3d', label: t('sketch3d.tool.rect'), shortcut: 'R', icon: <Rect3DIcon /> },
+    { id: 'circle3d', label: t('sketch3d.tool.circle'), shortcut: 'C', icon: <Circle3DIcon /> },
     { id: 'arc3d', label: t('sketch3d.tool.arc'), shortcut: 'A', icon: <Arc3DIcon /> },
     { id: 'spline3d', label: t('sketch3d.tool.spline'), shortcut: 'G', icon: <Spline3DIcon /> },
     { id: 'bend', label: t('sketch3d.tool.bend'), shortcut: 'B', icon: <Bend3DIcon /> },
@@ -133,7 +151,11 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
   const hintKey =
     editor.mode === 'draw'
       ? 'sketch3d.hint.draw'
-      : editor.mode === 'arc3d'
+      : editor.mode === 'rect3d'
+        ? 'sketch3d.hint.rect'
+        : editor.mode === 'circle3d'
+          ? 'sketch3d.hint.circle'
+          : editor.mode === 'arc3d'
         ? 'sketch3d.hint.arc'
         : editor.mode === 'spline3d'
           ? 'sketch3d.hint.spline'

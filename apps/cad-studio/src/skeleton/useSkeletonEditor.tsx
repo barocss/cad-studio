@@ -25,6 +25,11 @@ import {
   type WorkPlane,
 } from './skeletonTool';
 import {
+  append3DCircleToDraft,
+  append3DRectangleToDraft,
+  orthonormalBasisFromNormal,
+} from './skeletonPlanarLoop';
+import {
   bendDraftSegment3D,
   build3DSkeletonSweepDocument,
   canFilletVertex3D,
@@ -93,7 +98,7 @@ export function skeletonSessionNode(session: SkeletonSession, previous?: Skeleto
   return node;
 }
 
-export type SkeletonMode = 'draw' | 'arc3d' | 'spline3d' | 'select' | 'bend' | 'fillet';
+export type SkeletonMode = 'draw' | 'rect3d' | 'circle3d' | 'arc3d' | 'spline3d' | 'select' | 'bend' | 'fillet';
 
 /**
  * Computes smooth G1 3D Catmull-Rom cubic Bézier control points (`c1`, `c2`) across a 3D fit-point chain.
@@ -311,6 +316,7 @@ export function useSkeletonEditor(
   const [, redraw] = useState(0);
 
   const chain = useRef<number | null>(null);
+  const shape3dStart = useRef<{ readonly mode: 'rect3d' | 'circle3d'; readonly anchor: V3; readonly uAxis: V3; readonly vAxis: V3; readonly normal: V3 } | null>(null);
   const arc3dPendingMid = useRef<V3 | null>(null);
   const spline3dChain = useRef<{ pointIndices: number[]; segmentIndices: number[] }>({ pointIndices: [], segmentIndices: [] });
   const hover = useRef<{ at: V3 | null; snap: Snap | null }>({ at: null, snap: null });
@@ -881,6 +887,40 @@ export function useSkeletonEditor(
           return true;
         }
 
+        // 3D Rectangle & 3D Circle tools (2-click in active 3D view plane or XY/XZ/YZ work plane)
+        if (m === 'rect3d' || m === 'circle3d') {
+          const pending = shape3dStart.current;
+          if (!pending || pending.mode !== m) {
+            const placed = snap?.kind === 'point' ? { at: snap.at, snap: snap as Snap } : placeAt(x, y, view, e.shiftKey);
+            if (!placed) return true;
+            const planeNormal: V3 = ref.current.autoPlane
+              ? view.ray(view.w / 2, view.h / 2).dir
+              : PLANE_NORMAL[ref.current.plane];
+            const basis = orthonormalBasisFromNormal(planeNormal);
+            shape3dStart.current = {
+              mode: m,
+              anchor: placed.at,
+              uAxis: basis.uAxis,
+              vAxis: basis.vAxis,
+              normal: basis.normal,
+            };
+            hover.current = { at: placed.at, snap: placed.snap };
+            return true;
+          }
+          const { origin, dir } = view.ray(x, y);
+          const second = onArbitraryPlane(origin, dir, pending.normal, pending.anchor);
+          shape3dStart.current = null;
+          if (!second) return true;
+          const nextDraft = m === 'rect3d'
+            ? append3DRectangleToDraft(s.draft, pending.anchor, second, pending.uAxis, pending.vAxis)
+            : append3DCircleToDraft(s.draft, pending.anchor, second, pending.uAxis, pending.vAxis, 24);
+          if (nextDraft) {
+            step(nextDraft);
+            chain.current = null;
+          }
+          return true;
+        }
+
         // Draw / Arc3D / Spline3D modes
         const placed = snap?.kind === 'point' ? { at: snap.at, snap: snap as Snap } : placeAt(x, y, view, e.shiftKey);
         if (!placed) return true;
@@ -1238,7 +1278,7 @@ export function useSkeletonEditor(
             bendDrag.current?.liveDraft ??
             (drag.current?.live ? { ...s.draft, points: drag.current.live } : s.draft)
           : null;
-        const marksMode = ref.current.mode === 'arc3d' || ref.current.mode === 'spline3d' ? 'draw' : ref.current.mode;
+        const marksMode = ref.current.mode === 'arc3d' || ref.current.mode === 'spline3d' || ref.current.mode === 'rect3d' || ref.current.mode === 'circle3d' ? 'draw' : ref.current.mode;
         const isChainMode = ref.current.mode === 'draw' || ref.current.mode === 'arc3d' || ref.current.mode === 'spline3d';
         return (
           <SkeletonMarks

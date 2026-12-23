@@ -18,8 +18,11 @@ import {
   translateSketchInDoc,
 } from '../src/app/sketchSpatialTransform';
 import {
+  append3DCircleToDraft,
+  append3DRectangleToDraft,
   buildExtrudeFromPlanarSkeletonLoop,
   extractClosedPlanarLoopFromSkeleton,
+  orthonormalBasisFromNormal,
 } from '../src/skeleton/skeletonPlanarLoop';
 import { onArbitraryPlane, pickDominantWorkPlaneFromRay } from '../src/skeleton/skeletonTool';
 
@@ -200,5 +203,35 @@ describe('Split sketch picker & 3D sketch plane mover', () => {
     assert.equal(pickDominantWorkPlaneFromRay([0, 0, -1]), 'xy');
     assert.equal(pickDominantWorkPlaneFromRay([0, -1, 0]), 'xz');
     assert.equal(pickDominantWorkPlaneFromRay([-1, 0, 0]), 'yz');
+  });
+
+  it('builds a closed 3D rectangle & 3D circle on an arbitrary 45° tilted plane ready for 1-click Extrude', () => {
+    const basis = orthonormalBasisFromNormal([1, 1, 1]);
+    const emptyDraft = { points: [], segments: [], constraints: [] };
+    const anchor: [number, number, number] = [5, 5, 10];
+    const opposite: [number, number, number] = [
+      anchor[0] + basis.uAxis[0] * 20 + basis.vAxis[0] * 10,
+      anchor[1] + basis.uAxis[1] * 20 + basis.vAxis[1] * 10,
+      anchor[2] + basis.uAxis[2] * 20 + basis.vAxis[2] * 10,
+    ];
+    const rectDraft = append3DRectangleToDraft(emptyDraft, anchor, opposite, basis.uAxis, basis.vAxis);
+    assert.ok(rectDraft);
+    assert.equal(rectDraft.points.length, 4);
+    assert.equal(rectDraft.segments.length, 4);
+    const rectLoop = extractClosedPlanarLoopFromSkeleton(rectDraft);
+    assert.ok(rectLoop, 'tilted 3D rectangle must be detected as a closed coplanar loop');
+    assert.ok(Math.abs(rectLoop.areaMm2 - 200) < 0.5, `expected area ~200, got ${rectLoop.areaMm2}`);
+
+    const rim: [number, number, number] = [
+      anchor[0] + basis.uAxis[0] * 8,
+      anchor[1] + basis.uAxis[1] * 8,
+      anchor[2] + basis.uAxis[2] * 8,
+    ];
+    const circleDraft = append3DCircleToDraft(emptyDraft, anchor, rim, basis.uAxis, basis.vAxis, 24);
+    assert.ok(circleDraft);
+    assert.equal(circleDraft.points.length, 24);
+    const circleLoop = extractClosedPlanarLoopFromSkeleton(circleDraft);
+    assert.ok(circleLoop, 'tilted 3D circle must be detected as a closed coplanar loop');
+    assert.ok(Math.abs(circleLoop.areaMm2 - Math.PI * 64) < 5, `expected circle area ~201, got ${circleLoop.areaMm2}`);
   });
 });
