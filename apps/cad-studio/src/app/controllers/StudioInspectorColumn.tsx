@@ -10,6 +10,7 @@ import {
   resolveSketchNodePlane,
   type SketchPlanePreset,
 } from '../splitToolPicker';
+import { rotateSketchInDoc, scaleSketchInDoc } from '../sketchSpatialTransform';
 import { Input } from '@/components/ui/input';
 import type { Appearance, SketchNode } from '@barocss/cad-model/doc';
 import { sketchShapes, type SketchState } from '@barocss/cad-model/sketch';
@@ -1367,6 +1368,42 @@ export function StudioInspectorColumn({
                               />
                             </label>
                           ))}
+                        </div>
+                        <div className="flex items-center justify-between gap-1.5 pt-1">
+                          <span className="text-[11px] font-medium text-muted-foreground">{t('inspector.sketch.rotate3d')}</span>
+                          <div className="inline-flex items-center gap-1">
+                            {([['X', 0], ['Y', 1], ['Z', 2]] as const).map(([labelAxis, axisIdx]) => (
+                              <Button
+                                key={labelAxis}
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                className="h-6 px-1.5 text-[11px]"
+                                data-sketch-rotate-axis={labelAxis.toLowerCase()}
+                                onClick={() => commit(rotateSketchInDoc(doc, skIdx, axisIdx, 15))}
+                              >
+                                {labelAxis} +15°
+                              </Button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-[11px] font-medium text-muted-foreground">{t('inspector.sketch.scale3d')}</span>
+                          <div className="inline-flex items-center gap-1">
+                            {([0.5, 1.5, 2] as const).map(f => (
+                              <Button
+                                key={f}
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                className="h-6 px-1.5 text-[11px]"
+                                data-sketch-scale-factor={String(f)}
+                                onClick={() => commit(scaleSketchInDoc(doc, skIdx, f))}
+                              >
+                                {f}×
+                              </Button>
+                            ))}
+                          </div>
                         </div>
                       </div>
                     );
