@@ -80,15 +80,15 @@ function hitsCircleRim(circle: Circle, project: Project, x: number, y: number): 
   return ring.some((p, i) => segmentDistance(at, p, ring[(i + 1) % ring.length]) <= 7);
 }
 
-/** Hit-test both straight perimeter edges and both semicircular end caps of a Slot in screen space. */
-export function hitsSlotPerimeter(
+/** Hit-test a Slot's perimeter and distinguish straight sides (`'side'`) vs semicircular end caps (`'arc'`). */
+export function hitSlotPerimeterPart(
   slot: Extract<SketchShape, { kind: 'slot' }>,
   project: Project,
   x: number,
   y: number,
   tolPx = 7,
-): boolean {
-  if (!(slot.r > 0)) return false;
+): 'side' | 'arc' | null {
+  if (!(slot.r > 0)) return null;
   const at = [x, y];
   const dx = slot.b[0] - slot.a[0];
   const dy = slot.b[1] - slot.a[1];
@@ -99,7 +99,7 @@ export function hitsSlotPerimeter(
       const [px, py] = project(slot.a[0] + slot.r * Math.cos(ang), slot.a[1] + slot.r * Math.sin(ang));
       return [px, py] as [number, number];
     });
-    return ring.some((p, i) => segmentDistance(at, p, ring[(i + 1) % ring.length]) <= tolPx);
+    return ring.some((p, i) => segmentDistance(at, p, ring[(i + 1) % ring.length]) <= tolPx) ? 'arc' : null;
   }
   const ux = dx / len;
   const uy = dy / len;
@@ -109,7 +109,7 @@ export function hitsSlotPerimeter(
   for (const sign of [1, -1] as const) {
     const pa = project(slot.a[0] + sign * nx * slot.r, slot.a[1] + sign * ny * slot.r);
     const pb = project(slot.b[0] + sign * nx * slot.r, slot.b[1] + sign * ny * slot.r);
-    if (segmentDistance(at, [pa[0], pa[1]], [pb[0], pb[1]]) <= tolPx) return true;
+    if (segmentDistance(at, [pa[0], pa[1]], [pb[0], pb[1]]) <= tolPx) return 'side';
   }
   // 2) Both semicircular end caps around `a` and `b`
   const baseAngle = Math.atan2(uy, ux);
@@ -124,9 +124,44 @@ export function hitsSlotPerimeter(
     }
     return false;
   };
-  if (checkArc(slot.b, baseAngle - Math.PI / 2, baseAngle + Math.PI / 2)) return true;
-  if (checkArc(slot.a, baseAngle + Math.PI / 2, baseAngle + (3 * Math.PI) / 2)) return true;
-  return false;
+  if (checkArc(slot.b, baseAngle - Math.PI / 2, baseAngle + Math.PI / 2)) return 'arc';
+  if (checkArc(slot.a, baseAngle + Math.PI / 2, baseAngle + (3 * Math.PI) / 2)) return 'arc';
+  return null;
+}
+
+/** Hit-test both straight perimeter edges and both semicircular end caps of a Slot in screen space. */
+export function hitsSlotPerimeter(
+  slot: Extract<SketchShape, { kind: 'slot' }>,
+  project: Project,
+  x: number,
+  y: number,
+  tolPx = 7,
+): boolean {
+  return hitSlotPerimeterPart(slot, project, x, y, tolPx) !== null;
+}
+
+/** Returns the curved edge index hit on a polygon (arc bulge or cubic Bezier), or `null` if none. */
+export function hitCurvedPolygonEdgeIndex(
+  poly: Polygon,
+  project: Project,
+  x: number,
+  y: number,
+  scale?: number,
+  tolPx = 7,
+): number | null {
+  const n = poly.points.length;
+  if (n < 2) return null;
+  const edgeCount = poly.closed ? n : n - 1;
+  const at = [x, y];
+  for (let ei = 0; ei < edgeCount; ei++) {
+    const hasCurve = Math.abs(poly.bulges?.[ei] ?? 0) > 1e-6 || Boolean(poly.beziers?.[ei]);
+    if (!hasCurve) continue;
+    const pts = projectSketchEdge(poly, ei, project, scale);
+    for (let k = 0; k < pts.length - 1; k++) {
+      if (segmentDistance(at, pts[k]!, pts[k + 1]!) <= tolPx) return ei;
+    }
+  }
+  return null;
 }
 
 function hitsCurvedPolygonEdge(
@@ -137,19 +172,7 @@ function hitsCurvedPolygonEdge(
   scale?: number,
   tolPx = 7,
 ): boolean {
-  const n = poly.points.length;
-  if (n < 2) return false;
-  const edgeCount = poly.closed ? n : n - 1;
-  const at = [x, y];
-  for (let ei = 0; ei < edgeCount; ei++) {
-    const hasCurve = Math.abs(poly.bulges?.[ei] ?? 0) > 1e-6 || Boolean(poly.beziers?.[ei]);
-    if (!hasCurve) continue;
-    const pts = projectSketchEdge(poly, ei, project, scale);
-    for (let k = 0; k < pts.length - 1; k++) {
-      if (segmentDistance(at, pts[k]!, pts[k + 1]!) <= tolPx) return true;
-    }
-  }
-  return false;
+  return hitCurvedPolygonEdgeIndex(poly, project, x, y, scale, tolPx) !== null;
 }
 
 /** Prefer existing sketch picks. If they miss, check the vertices of other closed outlines. */
@@ -157,7 +180,7 @@ export function pickSketchViewport(sketch: SketchState, shape: SketchShape | nul
   let active: SketchPick | null = null;
   if (shape?.kind === 'polygon') {
     if (!shape.closed) {
-      if (sketch.tool === 'select' && shape.points.length >= 2) {
+      if ((sketch.tool === 'select' || sketch.tool === 'dimension') && shape.points.length >= 2) {
         active = pickOpenPolygon(shape, project, x, y, undefined, undefined, index => projectSketchEdge(shape, index, project, scale));
       }
     } else if (isSettled(shape)) {

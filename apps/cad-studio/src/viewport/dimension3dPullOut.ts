@@ -1,4 +1,9 @@
 import { cross, dot, len, norm, sub, type Vec3 } from '@barocss/cad-model/engine';
+import type {
+  MeasureDiameterOverlay,
+  MeasureDistanceOverlay,
+  MeasureEdgeLengthOverlay,
+} from './measureOverlayModel';
 
 export type ScreenXY = readonly [number, number];
 
@@ -34,6 +39,83 @@ export interface Projected3dPulledGeometry {
   readonly pillX: number;
   readonly pillY: number;
   readonly lengthPx: number;
+}
+
+export type Direct3dPullOutOverlay =
+  | MeasureEdgeLengthOverlay
+  | MeasureDiameterOverlay
+  | MeasureDistanceOverlay;
+
+export interface Direct3dPullOutDraft<TSession = unknown> {
+  readonly pointerId: number;
+  readonly overlay: Direct3dPullOutOverlay;
+  readonly startClient: ScreenXY;
+  readonly moved: boolean;
+  readonly offsetVec: Vec3;
+  readonly session: TSession;
+}
+
+export type Direct3dPullOutOutcome<TSession = unknown> =
+  | {
+      readonly kind: 'commit';
+      readonly overlay: Direct3dPullOutOverlay;
+      readonly offsetVec: Vec3;
+      readonly session: TSession;
+    }
+  | { readonly kind: 'click' };
+
+/** Begin a pending direct 3D edge/target pull-out gesture on `pointerdown` (zero drift until deadzone crossed). */
+export function beginDirect3dPullOut<TSession>(input: {
+  readonly pointerId: number;
+  readonly overlay: Direct3dPullOutOverlay;
+  readonly startClient: ScreenXY;
+  readonly session: TSession;
+}): Direct3dPullOutDraft<TSession> {
+  return {
+    pointerId: input.pointerId,
+    overlay: input.overlay,
+    startClient: [input.startClient[0], input.startClient[1]],
+    moved: false,
+    offsetVec: [0, 0, 0],
+    session: input.session,
+  };
+}
+
+/** Advance a direct 3D pull-out gesture on `pointermove`, enforcing the 3.5px CSS pixel deadzone. */
+export function stepDirect3dPullOut<TSession>(
+  draft: Direct3dPullOutDraft<TSession>,
+  currentClient: ScreenXY,
+  project: (p: Vec3) => readonly number[],
+  deadzonePx = MEASURE_3D_PULLOUT_DEADZONE_PX,
+): Direct3dPullOutDraft<TSession> {
+  const res = computeMeasure3dPullOutOffset({
+    a: draft.overlay.a,
+    b: draft.overlay.b,
+    defaultOffsetDir: draft.overlay.kind === 'edge-length' ? draft.overlay.offsetDir : undefined,
+    startClient: draft.startClient,
+    currentClient,
+    project,
+    deadzonePx: draft.moved ? 0 : deadzonePx,
+  });
+  if (!res.moved && !draft.moved) return draft;
+  return {
+    ...draft,
+    moved: true,
+    offsetVec: res.offsetVec,
+  };
+}
+
+/** Finalize a direct 3D pull-out gesture on `pointerup`: dragged gestures commit+pin; clean clicks fall through to normal pick. */
+export function finishDirect3dPullOut<TSession>(
+  draft: Direct3dPullOutDraft<TSession>,
+): Direct3dPullOutOutcome<TSession> {
+  if (!draft.moved) return { kind: 'click' };
+  return {
+    kind: 'commit',
+    overlay: draft.overlay,
+    offsetVec: draft.offsetVec,
+    session: draft.session,
+  };
 }
 
 function add3(a: Vec3, b: Vec3): Vec3 {

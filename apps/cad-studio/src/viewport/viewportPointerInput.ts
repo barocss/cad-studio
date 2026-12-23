@@ -93,6 +93,7 @@ import {
 } from '../sketch/precisionDrawInput';
 import { orthographicSketchScale, pickSketchViewport, projectSketchEdge, type SketchViewportPick } from './sketchOutlinePick';
 import {
+  encodeCrossShapeDimKey,
   pickCrossShapeAnchor,
   resolveCrossShapeAnchor,
   resolveCrossShapeMeasure,
@@ -102,9 +103,18 @@ import {
 import {
   computeSketchPullOutPreview,
   hasCrossedPullOutDeadzone,
+  resolveSketchDimensionPressKey,
   resolveSketchPullOutTarget,
   type SketchPullOutDraft,
 } from './sketchDimensionPullOut';
+import {
+  beginDirect3dPullOut,
+  finishDirect3dPullOut,
+  stepDirect3dPullOut,
+  type Direct3dPullOutDraft,
+} from './dimension3dPullOut';
+import type { Direct3dPullOutHit, Direct3dPullOutSession } from '../app/useStudioMeasurementReadouts';
+import type { PinnedMeasureDimension } from '../app/pinnedMeasureDimensions';
 import { getSketchShapes } from '../sketch/sketch2dTransform';
 import { advanceSketchPointPress, edgeDragOutline, hitCircleHandle, hitRectangleCorner, hitRectangleEdge, outlineCornerPoint, pointDragOutline, type SketchPointPress } from './sketchPointDrag';
 import { defaultSlotRadius, isSketchDragDrawTool, shouldBeginSketchDragDraw, type SketchDragDrawState } from './sketchDragDraw';
@@ -225,6 +235,12 @@ export interface ViewportPointerProps {
   onSketchPick?(hit: SketchViewportPick | null, additive: boolean): void;
   onDimEdit?(key: string | null): void;
   onDimPullOutPlace?(dimKey: string, offsetPx: number, offsetMm: number, shape?: SketchShape): void;
+  /** True when 3D Measure mode (`Shift+M`) is active so pressing & dragging directly on a 3D edge pulls out a 3D dimension. */
+  measureActive?: boolean;
+  /** Resolve a live 3D pull-out session directly from a 3D edge/vertex/face pointerdown hit. */
+  onPreviewDirect3dPullOut?(hit: Direct3dPullOutHit): Direct3dPullOutSession | null;
+  /** Commit & auto-pin a dragged direct 3D edge/target pull-out at `offsetVec`. */
+  onCommitDirect3dPullOut?(session: Direct3dPullOutSession, offsetVec: Vec3): PinnedMeasureDimension | null;
   /** Marquee box selection in Sketch Select mode. */
   onSketchBoxPick?(picks: readonly SketchPick[], additive: boolean): void;
   /** Band tool clicks: the index (in done, then the current shape) of the closed shape under the pointer, or null. */
@@ -604,6 +620,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   const sketchDraft = useRef<SketchOverlayDraft>({ cursor: null });
   const crossDimFirstAnchor = useRef<CrossShapeAnchor | null>(null);
   const dimPullOutRef = useRef<SketchPullOutDraft | null>(null);
+  const direct3dPullOutRef = useRef<Direct3dPullOutDraft<Direct3dPullOutSession> | null>(null);
   const clearCrossDim = useCallback(() => {
     crossDimFirstAnchor.current = null;
     sketchDraft.current.crossDimAnchor = null;
@@ -613,6 +630,15 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     dimPullOutRef.current = null;
     sketchDraft.current.dimPullOut = null;
   }, []);
+  const clearDirect3dPullOut = useCallback(() => {
+    direct3dPullOutRef.current = null;
+  }, []);
+  useEffect(() => {
+    if (!propsRef.current.measureActive && direct3dPullOutRef.current) {
+      direct3dPullOutRef.current = null;
+      requestRef.current();
+    }
+  }, [propsRef.current.measureActive, requestRef]);
   useEffect(() => {
     if (sketch?.tool !== 'dimension') {
       clearCrossDim();
@@ -1065,6 +1091,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         selectBandRail(null);
         if (!e.repeat) trimEscaped = cancelDragTrim();
         if (trimEscaped) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+        if (direct3dPullOutRef.current) { clearDirect3dPullOut(); requestRef.current(); e.stopImmediatePropagation(); e.preventDefault(); return; }
         if (dimPullOutRef.current) { clearDimPullOut(); clearCrossDim(); requestRef.current(); e.stopImmediatePropagation(); e.preventDefault(); return; }
         if (crossDimFirstAnchor.current) { clearCrossDim(); requestRef.current(); e.stopImmediatePropagation(); e.preventDefault(); return; }
       }
@@ -1088,6 +1115,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     };
     const blur = () => {
       cancelDragTrim(); pointCancelRef.current();
+      if (direct3dPullOutRef.current) { clearDirect3dPullOut(); requestRef.current(); }
       if (drag.current.worldAngleDrag) cancelGizmo('session-change');
     };
     const visibility = () => { if (document.hidden) blur(); };
@@ -2183,6 +2211,41 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       return;
     }
     clearHoldSelect();
+    if (
+      e.button === 0
+      && !e.shiftKey
+      && !e.altKey
+      && !e.ctrlKey
+      && propsRef.current.measureActive
+      && propsRef.current.onPreviewDirect3dPullOut
+      && !sk1
+      && !propsRef.current.placing
+      && !propsRef.current.placeOnFace?.active
+      && !propsRef.current.cage
+      && !propsRef.current.printActive
+      && !propsRef.current.camActive
+      && !propsRef.current.render
+      && renderer.current
+    ) {
+      const hit3d = pickAt(renderer.current, x, y);
+      const vertex3d = vertexAt(x, y, w, h, hit3d.front ?? hit3d);
+      const session3d = propsRef.current.onPreviewDirect3dPullOut({
+        edge: vertex3d ? null : hit3d.edge,
+        face: vertex3d || hit3d.edge ? null : hit3d.face,
+        vertex: vertex3d ?? undefined,
+        allowFacePair: navAction === 'nothing',
+      });
+      if (session3d) {
+        direct3dPullOutRef.current = beginDirect3dPullOut({
+          pointerId: e.pointerId,
+          overlay: session3d.overlay,
+          startClient: [e.clientX, e.clientY],
+          session: session3d,
+        });
+        drag.current = { mode: null, x, y, moved: false, x0: x, y0: y, pointerId: e.pointerId };
+        return;
+      }
+    }
     if (e.button === 0 && !e.shiftKey && !e.altKey && !e.ctrlKey && navAction !== 'nothing') {
       beginCameraDrag(navAction, x, y, w, h);
       return;
@@ -2194,9 +2257,11 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       }
       const p0 = sketchPoint(x, y, w, h, sk1.plane);
       if (p0) {
+        const proj0 = sketchProject(sk1.plane);
+        const scale0 = orthographicSketchScale(camera.current, w, h);
         const anchor0 = pickCrossShapeAnchor(
           sk1,
-          sketchProject(sk1.plane),
+          proj0,
           x,
           y,
           undefined,
@@ -2209,19 +2274,18 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           clickedAnchor: anchor0,
           cursorWorld: p0,
         });
-        let candidateDimKey: string | null = null;
-        if (action0.kind === 'open-single-dim' || action0.kind === 'open-cross-dim') {
-          candidateDimKey = action0.dimKey;
-        } else if (!anchor0) {
-          const hit0 = sketchHit(sk1, liveShape.current, x, y);
-          if (hit0?.kind === 'active-circle') {
-            candidateDimKey = 'diameter';
-          } else if (hit0?.kind === 'edge' && !hit0.done) {
-            candidateDimKey = `len${hit0.i}`;
-          } else if (hit0?.kind === 'point' && !hit0.done && sk1.picked?.length === 1 && sk1.picked[0]?.kind === 'point' && sk1.picked[0].i !== hit0.i) {
-            candidateDimKey = `dist${sk1.picked[0].i}_${hit0.i}`;
-          }
-        }
+        const hit0 = sketchHit(sk1, liveShape.current, x, y);
+        const candidateDimKey = resolveSketchDimensionPressKey({
+          sketch: sk1,
+          liveShape: liveShape.current,
+          project: proj0,
+          x,
+          y,
+          scale: scale0,
+          anchor: anchor0,
+          action: action0,
+          hit: hit0,
+        });
         const pullTarget = candidateDimKey ? resolveSketchPullOutTarget(sk1, candidateDimKey) : null;
         if (pullTarget) {
           dimPullOutRef.current = {
@@ -2231,6 +2295,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
             cursorScreen: [x, y],
             dragged: false,
             clickMoveMode: false,
+            ...(action0.kind === 'arm' ? { armAnchorOnClick: action0.anchor } : {}),
           };
           drag.current = { mode: null, x, y, moved: false, x0: x, y0: y };
           return;
@@ -2288,6 +2353,23 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       if (e.buttons !== 1 || Math.hypot(x - holdSelect.current.x, y - holdSelect.current.y) > 5) clearHoldSelect();
     }
     lastPointerRef.current = { x, y, w, h };
+    if (direct3dPullOutRef.current && direct3dPullOutRef.current.pointerId === e.pointerId) {
+      if (e.buttons === 1) {
+        const nextPull3d = stepDirect3dPullOut(
+          direct3dPullOutRef.current,
+          [e.clientX, e.clientY],
+          pt => camera.current.project(pt, w, h),
+        );
+        direct3dPullOutRef.current = nextPull3d;
+        if (nextPull3d.moved) {
+          d.moved = true;
+          request();
+        }
+        return;
+      }
+      clearDirect3dPullOut();
+      request();
+    }
     if (d.mode === 'gesture-arm' || d.mode === 'gesture-ring') {
       if (d.pointerId !== undefined && d.pointerId !== e.pointerId) return;
       const gesturePrefs = propsRef.current.mouseGesturePreferences ?? DEFAULT_MOUSE_GESTURE_PREFERENCES;
@@ -2851,6 +2933,17 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       request();
       return;
     }
+    if (direct3dPullOutRef.current && direct3dPullOutRef.current.pointerId === e.pointerId && e.button === 0) {
+      const pull3d = direct3dPullOutRef.current;
+      clearDirect3dPullOut();
+      const outcome = finishDirect3dPullOut(pull3d);
+      if (outcome.kind === 'commit') {
+        propsRef.current.onCommitDirect3dPullOut?.(outcome.session, outcome.offsetVec);
+        request();
+        return;
+      }
+      // Clean click within 3.5px deadzone: fall through to normal 3D measure pick.
+    }
     const skPull = propsRef.current.sketch;
     if (skPull?.tool === 'dimension' && dimPullOutRef.current && e.button === 0) {
       const pull = dimPullOutRef.current;
@@ -2861,6 +2954,34 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         cursorScreen: [x, y],
       };
       if (finalPull.dragged || finalPull.clickMoveMode) {
+        if (finalPull.clickMoveMode && finalPull.armAnchorOnClick) {
+          const secondAnchor = pickCrossShapeAnchor(
+            skPull,
+            sketchProject(skPull.plane),
+            x,
+            y,
+            undefined,
+            undefined,
+            { includeCircleRim: true },
+          );
+          if (secondAnchor && secondAnchor.shapeIndex !== finalPull.armAnchorOnClick.shapeIndex) {
+            const crossMeasure = resolveCrossShapeMeasure(finalPull.armAnchorOnClick, secondAnchor, pUp);
+            if (crossMeasure) {
+              const crossKey = encodeCrossShapeDimKey(crossMeasure);
+              const crossTarget = resolveSketchPullOutTarget(skPull, crossKey);
+              const crossPreview = crossTarget ? computeSketchPullOutPreview(crossTarget, pUp, sketchProject(skPull.plane)) : null;
+              clearDimPullOut();
+              clearCrossDim();
+              if (crossPreview && propsRef.current.onDimPullOutPlace) {
+                propsRef.current.onDimPullOutPlace(crossPreview.resolvedDimKey, crossPreview.offsetPx, crossPreview.offsetMm, liveShape.current ?? undefined);
+              } else {
+                propsRef.current.onDimEdit?.(crossKey);
+              }
+              request();
+              return;
+            }
+          }
+        }
         const preview = computeSketchPullOutPreview(finalPull.target, finalPull.cursorWorld, sketchProject(skPull.plane));
         clearDimPullOut();
         clearCrossDim();
@@ -3496,8 +3617,8 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       }
     }
   };
-  const onPointerCancel = (e: PointerEvent<HTMLCanvasElement>) => { clearHoldSelect(); cancelGestureRing(); cancelCameraDrag(); cancelSketchPress(e.pointerId); splineCancelOf(e.pointerId); cancelGizmo('pointercancel', e.pointerId); };
-  const onLostPointerCapture = (e: PointerEvent<HTMLCanvasElement>) => { clearHoldSelect(); cancelGestureRing(); cancelCameraDrag(); cancelSketchPress(e.pointerId); splineCancelOf(e.pointerId); cancelGizmo('lostpointercapture', e.pointerId); };
+  const onPointerCancel = (e: PointerEvent<HTMLCanvasElement>) => { clearHoldSelect(); cancelGestureRing(); cancelCameraDrag(); cancelSketchPress(e.pointerId); splineCancelOf(e.pointerId); cancelGizmo('pointercancel', e.pointerId); if (direct3dPullOutRef.current?.pointerId === e.pointerId) { clearDirect3dPullOut(); request(); } };
+  const onLostPointerCapture = (e: PointerEvent<HTMLCanvasElement>) => { clearHoldSelect(); cancelGestureRing(); cancelCameraDrag(); cancelSketchPress(e.pointerId); splineCancelOf(e.pointerId); cancelGizmo('lostpointercapture', e.pointerId); if (direct3dPullOutRef.current?.pointerId === e.pointerId) { clearDirect3dPullOut(); request(); } };
   const onDoubleClick = (e: MouseEvent<HTMLCanvasElement>) => {
     const p = propsRef.current, r = renderer.current;
     if (p.sketch && (p.sketch.tool === 'polygon' || p.sketch.tool === 'arc')) {
@@ -3570,7 +3691,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   return {
     canvasHandlers: { onPointerDown, onPointerMove, onPointerLeave, onPointerUp, onPointerCancel, onLostPointerCapture, onDoubleClick, onWheel, onContextMenu },
     placementHandlers: { onDragOver, onDrop },
-    overlay: { drag, gizmoHot, valueBox, sketchDraft, twoPointHover, bezierDraft, ellipseDraft, carc, liveShape, toolView, projector },
+    overlay: { drag, gizmoHot, valueBox, sketchDraft, direct3dPullOut: direct3dPullOutRef, twoPointHover, bezierDraft, ellipseDraft, carc, liveShape, toolView, projector },
     gestureRing, cancelGestureRing, cancelGizmo, checkWorldAngleSource, listenForSketchKeys, resetSketchTool, startSketchPrimitiveAt,
     sketchPointFromClient: (event: { clientX: number; clientY: number }, plane: SketchPlane) => {
       const { x, y, w, h } = local(event);

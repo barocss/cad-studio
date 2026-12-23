@@ -1213,6 +1213,7 @@ function StudioShell() {
       onCursor={onCursor}
       boundsBox={boundsBox}
       centreOfMass={measurementReadouts.centreOfMass}
+      measureActive={measurementReadouts.hasActiveMeasurement}
       measureLine={measurementReadouts.measurementLine}
       measureOverlay={measurementReadouts.measureOverlay}
       onDriveMeasureDistance={measurementReadouts.driveMeasureDistance}
@@ -1221,6 +1222,8 @@ function StudioShell() {
       canPinActiveMeasure={measurementReadouts.canPinActiveMeasure}
       onPinActiveMeasure={measurementReadouts.pinActiveMeasureDimension}
       onPinActiveMeasureWithOffset={measurementReadouts.pinActiveMeasureWithOffset}
+      onPreviewDirect3dPullOut={measurementReadouts.previewDirect3dPullOut}
+      onCommitDirect3dPullOut={measurementReadouts.commitDirect3dPullOut}
       onUpdatePinnedMeasureOffset={measurementReadouts.updatePinnedMeasureOffsetById}
       onRemovePinnedMeasure={measurementReadouts.removePinnedMeasureById}
       onInspectPinnedMeasure={measurementReadouts.inspectPinnedMeasureById}

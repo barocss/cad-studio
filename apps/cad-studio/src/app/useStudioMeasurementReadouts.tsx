@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { SilentLazyBoundary, lazyNamed } from './resilientLazy';
-import { bodyKeyFor, type DrivenDimensionSpec, type StudioDoc } from '@barocss/cad-model/doc';
+import { measureBetween, type MeasurePick, type MeasureResult } from '@barocss/cad-model/app';
+import { bodyKeyFor, type BodyRef, type DrivenDimensionSpec, type StudioDoc } from '@barocss/cad-model/doc';
 import { setDrivenDimension } from '@barocss/cad-model/engine';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { ProjectStore } from '../storage/store';
@@ -12,7 +13,7 @@ const PinnedMeasurement = lazyNamed(() => import('../ui/MeasurementInspector'), 
 const MeshCircleInspector = lazyNamed(() => import('../ui/MeshCircleInspector'), 'MeshCircleInspector');
 const PinnedMassControls = lazyNamed(() => import('../ui/PinnedMassControls'), 'PinnedMassControls');
 import type { MeasurePickFilter } from '../ui/measurePickHint';
-import { advanceMeasureTargetsBodyKey, type MeasureTarget } from './measureTargets';
+import { advanceMeasureTargetsBodyKey, captureMeasureTarget, type MeasureTarget } from './measureTargets';
 import { buildMeasurementAttachment, type MeasurementChatAttachment } from '../chat/viewportHandoff';
 import { useMeshCircleMeasurement, type MeshCircleHit, type MeshCircleMode } from './useMeshCircleMeasurement';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
@@ -22,6 +23,9 @@ import {
   buildSingleEntityMeasureOverlay,
   resolveParallelFaceDrivePlan,
   resolvePrimaryMeasuredDistance,
+  type MeasureDiameterOverlay,
+  type MeasureDistanceOverlay,
+  type MeasureEdgeLengthOverlay,
   type MeasureOverlay,
 } from '../viewport/measureOverlayModel';
 import {
@@ -78,6 +82,31 @@ interface MeasurementReadouts {
   onDriveParallelFace?(nextDoc: StudioDoc, targetMm: number): boolean;
   onApplyDrivingDistance?(nextDoc: StudioDoc, targetMm: number, bodyLabel: string): boolean;
 }
+
+export interface Direct3dPullOutHit {
+  readonly edge: { readonly body: number; readonly edge: number } | null;
+  readonly face: { readonly body: number; readonly face: number } | null;
+  readonly vertex?: { readonly body: number; readonly at: Vec3 };
+  readonly allowFacePair?: boolean;
+}
+
+export type Direct3dPullOutSession =
+  | {
+      readonly kind: 'single-edge';
+      readonly target: MeasureTarget;
+      readonly overlay: MeasureEdgeLengthOverlay | MeasureDiameterOverlay;
+    }
+  | {
+      readonly kind: 'two-target';
+      readonly targets: readonly [MeasureTarget, MeasureTarget];
+      readonly measured: MeasureResult;
+      readonly approximate: boolean;
+      readonly overlay: MeasureDistanceOverlay;
+      readonly driveTargetBodyRef?: BodyRef | null;
+      readonly driveTargetBodyLabel?: string;
+      readonly canDriveDistance: boolean;
+      readonly fallbackNormal?: Vec3;
+    };
 
 /** Keep session-owned measurement tools and overlays bound to the displayed model. */
 export function useStudioMeasurementReadouts({ session, model, live, view, mass, onSaveDrivenDimension, onPromoteMeasuredVariable, onSendMeasurementToAi, onDriveParallelFace, onApplyDrivingDistance }: MeasurementReadouts) {
@@ -332,6 +361,123 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
   const pinActiveMeasureDimension = canPinActiveMeasure && pinActiveMeasureWithOffset
     ? () => { pinActiveMeasureWithOffset(undefined); }
     : undefined;
+  const previewDirect3dPullOut = hasActiveMeasurement && measure
+    ? (hit: Direct3dPullOutHit): Direct3dPullOutSession | null => {
+        const source = liveBodies ?? bodies;
+        if (hit.edge && !hit.vertex) {
+          const body = source[hit.edge.body];
+          if (!body) return null;
+          const pick: MeasurePick = { body: hit.edge.body, edge: hit.edge.edge };
+          const target = captureMeasureTarget(pick, doc, body, measureNativeReady.current);
+          if (!target) return null;
+          const overlay = buildSingleEntityMeasureOverlay({ pick: target.pick, mesh: body.mesh });
+          if (!overlay) return null;
+          return { kind: 'single-edge', target, overlay };
+        }
+        if (measure.length === 1 && measure[0] && live.items?.[0] && (hit.vertex || (hit.face && hit.allowFacePair))) {
+          const p2: MeasurePick = hit.vertex
+            ? { body: hit.vertex.body, vertex: hit.vertex.at }
+            : { body: hit.face!.body, face: hit.face!.face };
+          const body2 = source[p2.body];
+          if (!body2) return null;
+          const target2 = captureMeasureTarget(p2, doc, body2, measureNativeReady.current);
+          if (!target2) return null;
+          const item0 = live.items[0];
+          const item1 = { pick: target2.pick, mesh: body2.mesh };
+          const measured = measureBetween(item0.mesh, item0.pick, item1.mesh, item1.pick);
+          if (!(measured.distance > 1e-6)) return null;
+          const pairTargets: readonly [MeasureTarget, MeasureTarget] = [measure[0], target2];
+          const pairItems = [item0, item1];
+          const driveTarget = resolveMeasuredBodyDriveTarget(pairTargets, pairItems, bodies);
+          const parallelPlan = onDriveParallelFace
+            ? resolveParallelFaceDrivePlan(pairTargets, pairItems, measured)
+            : null;
+          const canDrive = Boolean(
+            (onApplyDrivingDistance && driveTarget.targetBodyRef && !driveTarget.sameBody)
+            || parallelPlan,
+          );
+          const overlay = buildMeasureOverlay({
+            targets: pairTargets,
+            items: pairItems,
+            measured,
+            approximate: false,
+            canDriveParallel: Boolean(parallelPlan),
+            canDriveDistance: Boolean(onApplyDrivingDistance && driveTarget.targetBodyRef && !driveTarget.sameBody),
+          });
+          if (!overlay || overlay.kind !== 'distance') return null;
+          return {
+            kind: 'two-target',
+            targets: pairTargets,
+            measured,
+            approximate: false,
+            overlay,
+            driveTargetBodyRef: driveTarget.targetBodyRef,
+            driveTargetBodyLabel: driveTarget.targetBodyLabel,
+            canDriveDistance: canDrive,
+            fallbackNormal: driveTarget.fallbackNormal,
+          };
+        }
+        return null;
+      }
+    : undefined;
+  const commitDirect3dPullOut = hasActiveMeasurement && measure
+    ? (session: Direct3dPullOutSession, offsetVec: Vec3): PinnedMeasureDimension | null => {
+        if (session.kind === 'single-edge') {
+          setMeasure([session.target]);
+          let created: PinnedMeasureDimension | null = null;
+          const pairKey = pinnedMeasurePairKey([session.target]);
+          setPinnedDims(prev => {
+            const next = addPinnedMeasureDimension(prev, {
+              kind: session.overlay.kind,
+              targets: [session.target],
+              overlay: session.overlay,
+              offsetVec,
+            });
+            created = next.find(item => pinnedMeasurePairKey(item.targets) === pairKey) ?? null;
+            return next;
+          });
+          return created ?? {
+            id: `pin-dim:${pairKey}`,
+            kind: session.overlay.kind,
+            targets: [session.target],
+            label: session.overlay.label,
+            points: [session.overlay.a, session.overlay.b],
+            ...(session.overlay.kind === 'diameter' ? { center: session.overlay.center } : { offsetDir: session.overlay.offsetDir }),
+            offsetVec,
+            valueMm: session.overlay.kind === 'diameter' ? session.overlay.diameterMm : session.overlay.lengthMm,
+            canDriveDistance: false,
+          };
+        }
+        setMeasure([session.targets[0], session.targets[1]]);
+        let created: PinnedMeasureDimension | null = null;
+        const pairKey = pinnedMeasurePairKey(session.targets);
+        setPinnedDims(prev => {
+          const next = addPinnedMeasureDimension(prev, {
+            targets: session.targets,
+            measured: session.measured,
+            approximate: session.approximate,
+            driveTargetBodyRef: session.driveTargetBodyRef,
+            driveTargetBodyLabel: session.driveTargetBodyLabel,
+            canDriveDistance: session.canDriveDistance,
+            fallbackNormal: session.fallbackNormal,
+            offsetVec,
+          });
+          created = next.find(item => pinnedMeasurePairKey(item.targets) === pairKey) ?? null;
+          return next;
+        });
+        return created ?? {
+          id: `pin-dim:${pairKey}`,
+          kind: 'distance',
+          targets: session.targets,
+          measured: session.measured,
+          label: session.overlay.label,
+          points: [session.measured.a, session.measured.b],
+          offsetVec,
+          valueMm: resolvePrimaryMeasuredDistance(session.measured).value,
+          canDriveDistance: session.canDriveDistance,
+        };
+      }
+    : undefined;
   const updatePinnedMeasureOffsetById = (id: string, offsetVec: Vec3) => {
     setPinnedDims(prev => updatePinnedMeasureOffset(prev, id, offsetVec));
   };
@@ -500,6 +646,8 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
     canPinActiveMeasure,
     pinActiveMeasureDimension,
     pinActiveMeasureWithOffset,
+    previewDirect3dPullOut,
+    commitDirect3dPullOut,
     updatePinnedMeasureOffsetById,
     removePinnedMeasureById,
     togglePinnedMeasureVisibilityById,
