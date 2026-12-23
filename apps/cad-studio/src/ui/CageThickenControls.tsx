@@ -1,20 +1,22 @@
 import type { CageThickenInput } from '../subd/cageInsetDraft';
 import type { CageEditor } from '../subd/useCageEditor';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 
 export function CageThickenControls({ editor }: { editor: CageEditor }) {
+  const t = useStudioT();
   const draft = editor.thickenDraft;
   if (!draft) return null;
   const { input } = draft;
   return (
-    <div className="space-y-2" role="group" aria-label="Thicken SubD shell preview">
+    <div className="space-y-2" role="group" aria-label={t('cage.thicken.groupAria')}>
       <label className={FIELD}>
-        <span>Thickness (mm)</span>
+        <span>{t('cage.thicken.thicknessLabel')}</span>
         <input
           className={CONTROL}
-          aria-label="SubD thicken thickness"
+          aria-label={t('cage.thicken.thicknessAria')}
           type="number"
           step="0.5"
           min="0.1"
@@ -28,7 +30,7 @@ export function CageThickenControls({ editor }: { editor: CageEditor }) {
           <Button
             key={preset}
             variant="ghost"
-            aria-label={`Set SubD thickness ${preset} mm`}
+            aria-label={t('cage.thicken.presetAria', { preset })}
             onClick={() => editor.previewThicken({ ...input, thickness: preset })}
           >
             {preset} mm
@@ -36,36 +38,36 @@ export function CageThickenControls({ editor }: { editor: CageEditor }) {
         ))}
       </div>
       <label className={FIELD}>
-        <span>Direction</span>
+        <span>{t('cage.thicken.directionLabel')}</span>
         <NativeSelect
           className={CONTROL}
-          aria-label="SubD thicken direction"
+          aria-label={t('cage.thicken.directionAria')}
           value={input.direction}
           onChange={e => editor.previewThicken({ ...input, direction: e.target.value as CageThickenInput['direction'] })}
         >
-          <option value="outward">Outward</option>
-          <option value="inward">Inward</option>
-          <option value="symmetric">Symmetric</option>
+          <option value="outward">{t('cage.thicken.dirOutward')}</option>
+          <option value="inward">{t('cage.thicken.dirInward')}</option>
+          <option value="symmetric">{t('cage.thicken.dirSymmetric')}</option>
         </NativeSelect>
       </label>
       <label className="flex items-center gap-2 text-xs">
         <input
           type="checkbox"
-          aria-label="Crease rim edges"
+          aria-label={t('cage.thicken.creaseRim')}
           checked={input.creaseRim}
           onChange={e => editor.previewThicken({ ...input, creaseRim: e.target.checked })}
         />
-        Crease rim edges
+        {t('cage.thicken.creaseRim')}
       </label>
-      <div className="muted small">Gives an open SubD shell uniform closed wall thickness with stitched quad rims.</div>
+      <div className="muted small">{t('cage.thicken.help')}</div>
       {draft.error ? (
         <div className="warn" role="status">{draft.error}</div>
       ) : !editor.thickenReady && (
         <div className="muted small" role="status">{editor.loopStatus}</div>
       )}
       <div className="flex gap-1">
-        <Button variant="ghost" onClick={editor.cancelThicken}>Cancel thicken preview</Button>
-        <Button disabled={!editor.thickenReady} onClick={editor.applyThicken}>Apply thicken</Button>
+        <Button variant="ghost" onClick={editor.cancelThicken}>{t('cage.thicken.cancel')}</Button>
+        <Button disabled={!editor.thickenReady} onClick={editor.applyThicken}>{t('cage.thicken.apply')}</Button>
       </div>
     </div>
   );

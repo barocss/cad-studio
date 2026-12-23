@@ -3538,10 +3538,22 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       }
     }
     const isQuadSplit = Boolean(props.quadViewport && props.quadViewport.state.mode !== '1-up' && !sk && !props.render);
-    // Axis triad, bottom-left, cleanly offset above the history bar, coordinate readout, and bottom-left status bar (#168).
+    // Axis triad, bottom-left, cleanly offset above the history bar, coordinate readout, and bottom-left status bar + CPU badge (#168, #964).
     // Hidden in Render workspace and Split Quad mode so views stay unobstructed.
     const basis = cam.basis();
-    const { right, up } = basis; const tx = 40, ty = h - 148;
+    const { right, up } = basis;
+    let triadBottomOffset = 184;
+    const triadStage = c?.closest<HTMLElement>('.stage');
+    const cornerLeftEl = triadStage?.querySelector<HTMLElement>('.corner-left');
+    if (triadStage && cornerLeftEl) {
+      const sr = triadStage.getBoundingClientRect();
+      const cr = cornerLeftEl.getBoundingClientRect();
+      if (cr.height > 0 && sr.height > 0) {
+        const cornerOccupiedFromBottom = Math.max(0, sr.bottom - cr.top);
+        triadBottomOffset = Math.max(triadBottomOffset, Math.ceil(cornerOccupiedFromBottom) + 40);
+      }
+    }
+    const tx = 40, ty = Math.max(40, h - triadBottomOffset);
     if (!propsRef.current.render && !isQuadSplit) {
       ['#e5534b', '#57b26b', '#4f8ff7'].forEach((color, k) => {
         const a: Vec3 = [0, 0, 0]; a[k] = 1;

@@ -14,6 +14,8 @@ export interface FloatingInputClampInput {
   viewportHeight: number;
   topLeftToolbarRect: Rect2D;
   rightDialogRect?: Rect2D | null;
+  /** Optional active top notice / recovery badge rects in stage-local px to avoid overlapping (#964). */
+  avoidNoticeRects?: readonly Rect2D[] | null;
   marginPx?: number;
 }
 
@@ -57,6 +59,31 @@ export function clampFloatingInputPosition(
 
   if (overlapsTopLeft) {
     y = input.topLeftToolbarRect.y + input.topLeftToolbarRect.height + margin;
+  }
+
+  if (input.avoidNoticeRects && input.avoidNoticeRects.length > 0) {
+    const maxY = Math.max(margin, input.viewportHeight - margin - input.inputHeight);
+    for (const notice of input.avoidNoticeRects) {
+      if (notice.width <= 0 || notice.height <= 0) continue;
+      const overlapsNotice =
+        x < notice.x + notice.width + margin &&
+        x + input.inputWidth > notice.x - margin &&
+        y < notice.y + notice.height + margin &&
+        y + input.inputHeight > notice.y - margin;
+      if (overlapsNotice) {
+        const belowY = notice.y + notice.height + margin;
+        if (belowY <= maxY) {
+          y = belowY;
+        } else {
+          const rightX = notice.x + notice.width + margin;
+          if (rightX <= maxRight) {
+            x = rightX;
+          } else {
+            y = Math.min(maxY, belowY);
+          }
+        }
+      }
+    }
   }
 
   return { x, y };

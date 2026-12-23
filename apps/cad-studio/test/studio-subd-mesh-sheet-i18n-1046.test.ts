@@ -8,6 +8,12 @@ import {
   formatDesignDomainError,
 } from '../src/i18n/designDomainErrorsI18n';
 import { cageDoneReadiness } from '../src/subd/cageCommitReadiness';
+import { findMissingI18nKeys, t as studioT } from '../src/i18n/studioI18n';
+import { HUD_CHOICE_LABEL_I18N, HUD_FIELD_LABEL_I18N } from '../src/ui/hudLabelMaps';
+import { localizeFailureBadge, sanitizeKernelDetailText } from '../src/ui/FeatureFailureNotice';
+import { localizeInverseTargetLabel } from '../src/ui/DirectInverseHudChip';
+import { formatMassBodyLabel } from '../src/ui/massSummary';
+import { formatTreeFeatureLabel, translateNoticeText } from '../src/i18n/fieldsRibbonI18n';
 
 const STUDIO_SRC = resolve(import.meta.dirname ?? process.cwd(), '../src');
 
@@ -74,4 +80,81 @@ test('#1046: SubD draft helpers and mesh circle measurement wire localized error
   const circleSrc = readFileSync(resolve(STUDIO_SRC, 'app/useMeshCircleMeasurement.ts'), 'utf8');
   assert.match(circleSrc, /useStudioLocale\(/);
   assert.match(circleSrc, /designDomainT\(locale,\s*'meshCircle\.sameBaseBody'\)/);
+});
+
+test('#920: all 6 SubD Cage Controls and FrameSections wire useStudioT with EN/KO parity', () => {
+  const parity = findMissingI18nKeys('en', 'ko');
+  assert.equal(parity.ok, true, `Missing KO keys: ${parity.missingInTarget.join(', ')}`);
+
+  const cageFiles = [
+    'ui/CageBevelControls.tsx',
+    'ui/CageFlattenControls.tsx',
+    'ui/CageInsetControls.tsx',
+    'ui/CageProportionalControls.tsx',
+    'ui/CageThickenControls.tsx',
+    'ui/CageTransformControls.tsx',
+    'ui/FrameSections.tsx',
+  ];
+  for (const rel of cageFiles) {
+    const src = readFileSync(resolve(STUDIO_SRC, rel), 'utf8');
+    assert.match(src, /useStudioT\(/, `${rel} must use useStudioT()`);
+  }
+
+  for (const field of [
+    'Skeleton',
+    'Wire Ø',
+    'Mean coil Ø',
+    'Active coils',
+    'Shear modulus G (MPa)',
+    'Base (outside)',
+    'Leg (outside)',
+    'Louvers',
+    'Size (default R + T)',
+    'Center peak',
+    'Beam length',
+  ]) {
+    const key = HUD_FIELD_LABEL_I18N[field];
+    assert.ok(key, `HUD_FIELD_LABEL_I18N must map "${field}"`);
+    assert.notEqual(studioT('ko', key), field, `KO translation for "${field}" must not stay English`);
+  }
+
+  for (const choice of [
+    'Table (top and legs)',
+    'Rectangular tube',
+    'Up (outward)',
+    'Down (inward)',
+  ]) {
+    const key = HUD_CHOICE_LABEL_I18N[choice];
+    assert.ok(key, `HUD_CHOICE_LABEL_I18N must map "${choice}"`);
+    assert.notEqual(studioT('ko', key), choice, `KO translation for "${choice}" must not stay English`);
+  }
+
+  assert.equal(localizeInverseTargetLabel('Extrude.height', k => studioT('ko', k)), '돌출 · 높이');
+  assert.equal(formatTreeFeatureLabel('LOUVER 12×8×4', 'ko'), '루버 12×8×4');
+  assert.equal(formatTreeFeatureLabel('Surface Extrude 20 (1 edge)', 'ko'), '곡면 돌출 20 (모서리 1개)');
+  assert.equal(translateNoticeText('ko', 'Already horizontal'), '이미 수평 상태입니다.');
+  assert.equal(translateNoticeText('ko', 'Measured: -2 mm b1'), '측정값: -2 mm');
+  assert.doesNotMatch(translateNoticeText('ko', 'open-path-sweep requires a curve'), /open-path-sweep/);
+  assert.doesNotMatch(translateNoticeText('ko', 'Use Thin extrude instead'), /Thin extrude/);
+});
+
+test('#964: EDGE_NOT_SHEET and internal IDs (n3.leg0.a|n3.start, b4) are sanitized in diagnostics and Part Overview', () => {
+  assert.equal(localizeFailureBadge('EDGE_NOT_SHEET', 'ko'), '판금 모서리');
+  assert.equal(localizeFailureBadge('EDGE_NOT_SHEET', 'en'), 'Sheet edge');
+  assert.equal(localizeFailureBadge('UNKNOWN_RAW_CODE', 'ko'), '형상');
+  assert.doesNotMatch(localizeFailureBadge('EDGE_NOT_SHEET', 'ko') ?? '', /EDGE_NOT_SHEET/);
+
+  const rawDetail = '[EDGE_NOT_SHEET] n3.leg0.a|n3.start is not a corner of the sheet: the straight edge, 1.5 mm long, between two thickness faces';
+  const koDetail = sanitizeKernelDetailText(rawDetail, undefined, 'ko');
+  assert.doesNotMatch(koDetail, /EDGE_NOT_SHEET|n3\.leg0\.a|n3\.start/);
+  assert.match(koDetail, /1\.5 mm/);
+
+  const enDetail = sanitizeKernelDetailText(rawDetail, undefined, 'en');
+  assert.doesNotMatch(enDetail, /\[EDGE_NOT_SHEET\]|n3\.leg0\.a|n3\.start/);
+
+  const capDetail = sanitizeKernelDetailText('Surface Extrude 20 (1 edge) (b4) has open boundary', undefined, 'ko');
+  assert.doesNotMatch(capDetail, /\(b4\)|\bb4\b/);
+
+  assert.equal(formatMassBodyLabel({ key: 'b4', name: 'Surface Extrude 20 (1 edge)' }), 'Surface Extrude 20 (1 edge)');
+  assert.doesNotMatch(formatMassBodyLabel({ key: 'b4', name: 'Surface Extrude 20 (1 edge)' }), /\bb4\b/);
 });

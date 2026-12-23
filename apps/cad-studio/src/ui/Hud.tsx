@@ -750,7 +750,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const combineTitleKey = resolveCombineOperationTitleKey(active.cmd.id, active.values.op);
   const hudTitle = active.fillet ? t('cmd.fillet') : combineTitleKey ? t(combineTitleKey) : localizedCommandTooltipLabel(active.cmd, t);
   return (
-    <div className="card hud" role="dialog" aria-label={hudTitle} data-undo-toast={domainGuards.plasticUndoToast ?? undefined}>
+    <div className="card hud" role="dialog" aria-label={hudTitle} data-cmd-id={active.cmd.id} data-undo-toast={domainGuards.plasticUndoToast ?? undefined}>
       <div className="hud-title" data-inspector-drawer-header="true">
         <Icon name={commandIconName(active.cmd.id, active.cmd.icon)} small className="accent shrink-0" />
         <span className="inspector-drawer-title-stack">
@@ -968,6 +968,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             : t('hud.clampedPreviewHolding')}
         </InspectorCallout>
       )}
+      <div
+        className="hud-feedback-slot"
+        data-hud-feedback-slot="true"
+        data-stable-feedback={active.cmd.id === 'sheet-perforate' ? 'true' : undefined}
+      >
       {shouldShowSelectionGuidanceOverError({
         selectionGuidance,
         commandId: active.cmd.id,
@@ -1013,6 +1018,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           </InspectorCallout>
         ) : null
       )}
+      </div>
       </div>
       <div className="hud-actions" data-inspector-drawer-footer="true">
         {active.cmd.id === 'align' && active.values.target === 'face' && <HudAlignSpinControls active={active} onChange={onChange} />}

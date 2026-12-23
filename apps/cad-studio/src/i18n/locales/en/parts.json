@@ -186,5 +186,10 @@
   "dxfImport.warningNote": "Note ({count} warning(s)): {sample}",
   "dxfImport.cancel": "Cancel",
   "dxfImport.confirmExtrude": "Import & Extrude",
-  "dxfImport.confirmSketch": "Import Sketch"
+  "dxfImport.confirmSketch": "Import Sketch",
+  "parts.note.gearDimensions": "Reference Ø{ref}, tip Ø{tip}, root Ø{root}, base Ø{base} mm; tooth {tooth} mm at the reference circle",
+  "parts.note.gearDimensionsShifted": "Profile shift x {shift}: Reference Ø{ref}, tip Ø{tip}, root Ø{root}, base Ø{base} mm; tooth {tooth} mm at the reference circle",
+  "parts.note.gearRackRoot": "Root cut by the basic rack (tip radius {tipRadius} mm): the involute from Ø{formDia} (the form circle){rest}",
+  "parts.note.gearSchematicRoot": "Schematic root{rest}",
+  "parts.note.louverSpec": "Louver {dims}"
 }

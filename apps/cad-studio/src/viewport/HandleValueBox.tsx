@@ -241,6 +241,29 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
         }
         return { x: 0, y: 0, width: 220, height: 48 };
       })();
+  const activeNoticeRects: Rect2D[] = (() => {
+    if (typeof document === 'undefined') return [];
+    const stage = document.querySelector<HTMLElement>('.stage');
+    if (!stage) return [];
+    const sr = stage.getBoundingClientRect();
+    if (sr.width <= 0 || sr.height <= 0) return [];
+    const nodes = document.querySelectorAll<HTMLElement>(
+      '[data-recovery-reopen="true"], .viewport-notice-slot > .toast-stack > *, .viewport-notice-slot > .hud-error',
+    );
+    const rects: Rect2D[] = [];
+    for (const el of nodes) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        rects.push({
+          x: r.left - sr.left,
+          y: r.top - sr.top,
+          width: r.width,
+          height: r.height,
+        });
+      }
+    }
+    return rects;
+  })();
   const toolbarClamped = effectiveTopLeftRect && width > 0 && height > 0
     ? clampFloatingInputPosition({
         preferredX: placement.left,
@@ -251,6 +274,7 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
         viewportHeight: height,
         topLeftToolbarRect: effectiveTopLeftRect,
         rightDialogRect: avoidRect ? { x: avoidRect.left, y: avoidRect.top, width: Math.max(0, avoidRect.right - avoidRect.left), height: Math.max(0, avoidRect.bottom - avoidRect.top) } : null,
+        avoidNoticeRects: activeNoticeRects,
         marginPx: EDGE_PAD,
       })
     : null;
