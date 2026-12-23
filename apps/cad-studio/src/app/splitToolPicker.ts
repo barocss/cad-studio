@@ -2,7 +2,7 @@ import { featureLabel, type StudioDoc } from '@barocss/cad-model/doc';
 import { bodyName, oneBody, type Ctx } from '@barocss/cad-model/app';
 import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
 import { xyPlane, type SketchPlane } from '@barocss/cad-model/sketch';
-import type { StudioLocale } from '../i18n/studioI18n';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { translateNodeChoiceLabel } from '../i18n/fieldsRibbonI18n';
 
 export interface SplitSketchOption {
@@ -137,7 +137,7 @@ export function listSplitSurfaceOptions(ctx: Ctx, locale: StudioLocale): readonl
     items.push({
       key: b.key,
       value: b.key,
-      label: isSheet ? `${label} (${locale === 'ko' ? '곡면' : 'Surface'})` : label,
+      label: isSheet ? `${label} (${studioT(locale, 'inspector.body.surface')})` : label,
       isSheet,
     });
   }

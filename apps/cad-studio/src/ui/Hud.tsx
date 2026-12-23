@@ -809,6 +809,29 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             >▼</button>
           </span>
         )}</span>
+        {!editingExpr && active.cmd.id === 'extrude' && field.key === 'h' && (!active.values.direction || active.values.direction === 'one-side') && active.values.depth !== 'to-face' && (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="ml-1 h-7 shrink-0 px-1.5 text-[12px] font-medium"
+            data-extrude-flip="true"
+            aria-label={t('hud.flipExtrudeDirection')}
+            title={t('hud.flipExtrudeDirection')}
+            onClick={() => {
+              if (active.values.op === 'join') {
+                onChange('op', 'cut', active);
+              } else if (active.values.op === 'cut') {
+                onChange('op', 'join', active);
+              } else {
+                const cur = Number(value);
+                onChange('h', Number.isFinite(cur) && Math.abs(cur) > 1e-6 ? -cur : -8, active);
+              }
+            }}
+          >
+            ⇄
+          </Button>
+        )}
         {!editingExpr && committedBinding && (
           <Button
             type="button"
@@ -860,15 +883,17 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         let sliderRow: ReactNode = null;
         if (showQuickSlider) {
           const curNum = Number(value);
-          const sMin = Number.isFinite(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
-            ? Number(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
-            : field.kind === 'deg' ? -45 : 0.1;
           const rawMax = domainFieldMeta.maxOverride ?? bounds.max ?? field.max;
           const sMax = Number.isFinite(rawMax) && Number(rawMax) <= 360
             ? Number(rawMax)
             : field.kind === 'deg'
               ? 90
               : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
+          const sMin = numberRule === 'nonzero'
+            ? -sMax
+            : Number.isFinite(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
+              ? Number(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
+              : field.kind === 'deg' ? -45 : 0.1;
           const sStep = resolveHudNumericStep({
             cmdId: active.cmd.id,
             field,
@@ -886,7 +911,10 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                   value={Math.min(sMax, Math.max(sMin, curNum))}
                   unit={field.kind === 'deg' ? 'deg' : 'mm'}
                   onValueChange={next => {
-                    const rounded = Math.round(next * 100) / 100;
+                    let rounded = Math.round(next * 100) / 100;
+                    if (numberRule === 'nonzero' && Math.abs(rounded) < 1e-6) {
+                      rounded = curNum >= 0 ? -Math.max(0.1, sStep) : Math.max(0.1, sStep);
+                    }
                     const sanitized =
                       active.cmd.id === 'extrude' && active.values.op === 'cut' && field.key === 'h'
                         ? avoidPlanarCutCylinderTangencyOnDrag({ cmd: active.cmd, ctx: active.ctx, prevDepth: curNum, nextDepth: rounded }).depth

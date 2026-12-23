@@ -27,6 +27,13 @@ export function extrudeRailHelp(
   }
   const available = extrudeCommand.available(ctx);
   if (!available.ok) return { ok: false, reason: available.reason, description: guidance };
+  if (ctx.selection.faces.length >= 2 && !ctx.selection.edges.length && !ctx.selection.sketches?.length) {
+    return {
+      ok: true,
+      reason: '',
+      description: guidance,
+    };
+  }
   const profile = extrudeProfile(ctx);
   if (!profile) {
     return {
