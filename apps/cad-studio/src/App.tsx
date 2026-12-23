@@ -1143,7 +1143,6 @@ function StudioShell() {
       active || sketch || gizmo || routeGizmo || cageInputActive || rendering || drawing || editNode !== null
       || c.selection.sketches?.length !== 1
       || c.selection.bodies.length > 0 || c.selection.faces.length > 0 || c.selection.edges.length > 0
-      || !c.canChangeDocument()
     ) {
       return null;
     }
@@ -1164,9 +1163,11 @@ function StudioShell() {
       turn: [0, 1, 2],
       scale: true,
       onStart: () => {
+        if (!c.canChangeDocument()) return;
         sketchGizmoBaseRef.current = { doc, origin };
       },
       onMove: (delta, done) => {
+        if (!c.canChangeDocument()) return;
         const base = begin();
         const nextDoc = translateSketchInDoc(base.doc, skIdx, delta);
         if (done) {
@@ -1177,6 +1178,7 @@ function StudioShell() {
         }
       },
       onTurn: (axis, degrees, done) => {
+        if (!c.canChangeDocument()) return;
         const base = begin();
         const nextDoc = rotateSketchInDoc(base.doc, skIdx, axis, degrees, base.origin);
         if (done) {
@@ -1187,6 +1189,7 @@ function StudioShell() {
         }
       },
       onScale: (factor, done) => {
+        if (!c.canChangeDocument()) return;
         const base = begin();
         const nextDoc = scaleSketchInDoc(base.doc, skIdx, factor);
         if (done) {

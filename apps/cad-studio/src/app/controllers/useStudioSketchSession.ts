@@ -71,7 +71,7 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
   const {
     doc, docNow, evaluated, fresh, busy, bodies, selection, marker,
     sketch, setSketch, sketchGeneration, acceptanceScope, constraintInspection, referenceProblems,
-    engine, nextRevision, viewport, autoLookAtSketch = true, canChangeDocument, commit, commitDirect,
+    engine, nextRevision, viewport, autoLookAtSketch = false, canChangeDocument, commit, commitDirect,
     setSelection, setEditNode, setActive, setPreviewBodies, setToast, onAutoEnterPathEdit, onActivateShapeIndex, onFinishEmbeddedSweep,
     transformFinishOptions,
   } = params;

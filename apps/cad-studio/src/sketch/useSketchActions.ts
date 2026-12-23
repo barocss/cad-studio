@@ -138,7 +138,7 @@ function keptFields(stored: ModelNode, placed: ModelNode): Partial<ModelNode> {
   return kept as Partial<ModelNode>;
 }
 /** Sketch placement, editing and Finish retain App's dispatch and sketch generation owner. */
-export function useSketchActions({ model, editor, owner, worker, viewport, changes, onNotice: setToast, autoLookAtSketch = true, autoFrameReopened = true }: SketchActionOptions) {
+export function useSketchActions({ model, editor, owner, worker, viewport, changes, onNotice: setToast, autoLookAtSketch = false, autoFrameReopened = true }: SketchActionOptions) {
   const { doc, evaluated, fresh, busy, bodies, selection, marker } = model;
   const { sketch, setSketch, sketchGeneration, recordDraft, onAutoEnterPathEdit, onFinishEmbeddedSweep } = editor;
   const sketchRenderGeneration = sketchGeneration.current;
