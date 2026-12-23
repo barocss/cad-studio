@@ -190,3 +190,111 @@ export function buildExtrudeFromPlanarSkeletonLoop(
   });
   return { doc: next, sketchIndex, extrudeIndex };
 }
+
+/** Computes a right-handed orthonormal `(uAxis, vAxis)` basis perpendicular to any 3D `normal`. */
+export function orthonormalBasisFromNormal(normal: V3): { readonly uAxis: V3; readonly vAxis: V3; readonly normal: V3 } {
+  const nLen = Math.hypot(normal[0], normal[1], normal[2]) || 1;
+  const n: V3 = [normal[0] / nLen, normal[1] / nLen, normal[2] / nLen];
+  const ref: V3 = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  let ux = ref[1] * n[2] - ref[2] * n[1];
+  let uy = ref[2] * n[0] - ref[0] * n[2];
+  let uz = ref[0] * n[1] - ref[1] * n[0];
+  const uLen = Math.hypot(ux, uy, uz) || 1;
+  ux /= uLen;
+  uy /= uLen;
+  uz /= uLen;
+  const uAxis: V3 = [ux, uy, uz];
+  const vAxis: V3 = [
+    n[1] * uAxis[2] - n[2] * uAxis[1],
+    n[2] * uAxis[0] - n[0] * uAxis[2],
+    n[0] * uAxis[1] - n[1] * uAxis[0],
+  ];
+  return { uAxis, vAxis, normal: n };
+}
+
+/**
+ * Appends a closed 4-vertex 3D rectangle spanned by `cornerA` → `cornerB` in the 3D plane `(uAxis, vAxis)`.
+ * Works on any arbitrary 3D camera plane (e.g. 45° orbit) or XY/XZ/YZ work plane.
+ */
+export function append3DRectangleToDraft(
+  draft: SkeletonDraft,
+  cornerA: V3,
+  cornerB: V3,
+  uAxis: V3,
+  vAxis: V3,
+): SkeletonDraft | null {
+  const dx = cornerB[0] - cornerA[0];
+  const dy = cornerB[1] - cornerA[1];
+  const dz = cornerB[2] - cornerA[2];
+  const du = dx * uAxis[0] + dy * uAxis[1] + dz * uAxis[2];
+  const dv = dx * vAxis[0] + dy * vAxis[1] + dz * vAxis[2];
+  if (Math.abs(du) < 0.1 || Math.abs(dv) < 0.1) return null;
+
+  const p0: V3 = [round4(cornerA[0]), round4(cornerA[1]), round4(cornerA[2])];
+  const p1: V3 = [
+    round4(cornerA[0] + uAxis[0] * du),
+    round4(cornerA[1] + uAxis[1] * du),
+    round4(cornerA[2] + uAxis[2] * du),
+  ];
+  const p2: V3 = [
+    round4(cornerA[0] + uAxis[0] * du + vAxis[0] * dv),
+    round4(cornerA[1] + uAxis[1] * du + vAxis[1] * dv),
+    round4(cornerA[2] + uAxis[2] * du + vAxis[2] * dv),
+  ];
+  const p3: V3 = [
+    round4(cornerA[0] + vAxis[0] * dv),
+    round4(cornerA[1] + vAxis[1] * dv),
+    round4(cornerA[2] + vAxis[2] * dv),
+  ];
+
+  const base = draft.points.length;
+  return {
+    ...draft,
+    points: [...draft.points, p0, p1, p2, p3],
+    segments: [
+      ...draft.segments,
+      [base, base + 1],
+      [base + 1, base + 2],
+      [base + 2, base + 3],
+      [base + 3, base],
+    ],
+    ...(draft.curves ? { curves: [...draft.curves, null, null, null, null] } : {}),
+  };
+}
+
+/**
+ * Appends a closed N-segment regular circle centered at `center` with radius `|rimPoint - center|`
+ * in the 3D plane `(uAxis, vAxis)`.
+ */
+export function append3DCircleToDraft(
+  draft: SkeletonDraft,
+  center: V3,
+  rimPoint: V3,
+  uAxis: V3,
+  vAxis: V3,
+  sides = 24,
+): SkeletonDraft | null {
+  const r = Math.hypot(rimPoint[0] - center[0], rimPoint[1] - center[1], rimPoint[2] - center[2]);
+  if (!Number.isFinite(r) || r < 0.1) return null;
+  const n = Math.max(12, Math.min(48, Math.round(sides)));
+  const base = draft.points.length;
+  const newPts: V3[] = [];
+  const newSegs: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const ca = Math.cos(a) * r;
+    const sa = Math.sin(a) * r;
+    newPts.push([
+      round4(center[0] + uAxis[0] * ca + vAxis[0] * sa),
+      round4(center[1] + uAxis[1] * ca + vAxis[1] * sa),
+      round4(center[2] + uAxis[2] * ca + vAxis[2] * sa),
+    ]);
+    newSegs.push([base + i, base + ((i + 1) % n)]);
+  }
+  return {
+    ...draft,
+    points: [...draft.points, ...newPts],
+    segments: [...draft.segments, ...newSegs],
+    ...(draft.curves ? { curves: [...draft.curves, ...Array(n).fill(null)] } : {}),
+  };
+}
