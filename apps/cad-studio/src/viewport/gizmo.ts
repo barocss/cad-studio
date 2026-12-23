@@ -56,6 +56,8 @@ export interface TransformGizmo {
   turnAlong?: { direction: Vec3; radial: Vec3; label: string };
   /** Custom world-space rotation rings (e.g. 2 orthogonal tilt arcs for Split Any Direction). */
   turnRings?: readonly TurnRingSpec[];
+  /** Optional live 0ms cutting/reference plane quad anchored at `origin` so split plane tracks drag without worker lag. */
+  previewPlane?: { readonly u: Vec3; readonly v: Vec3; readonly halfU: number; readonly halfV: number; readonly color?: string };
   /** Optional on-gizmo floating axis switcher pill (used by Split). */
   axisBar?: SplitGizmoAxisBar;
   /** Optional on-gizmo floating YZ/XZ/XY plane switcher pill (used by Mirror). */
@@ -234,9 +236,22 @@ export function layout(g: TransformGizmo, P: Projector) {
       knob,
     }];
   });
+  // Optional 0ms live preview plane quad (e.g. Split cutting plane locked to gizmo origin during drag).
+  const previewPlane = (() => {
+    const pp = g.previewPlane;
+    if (!pp || !Number.isFinite(pp.halfU) || !Number.isFinite(pp.halfV) || pp.halfU <= 0 || pp.halfV <= 0) return undefined;
+    const corners: XY[] = [
+      P.project(at(g.origin, [[pp.u, -pp.halfU], [pp.v, -pp.halfV]])),
+      P.project(at(g.origin, [[pp.u, pp.halfU], [pp.v, -pp.halfV]])),
+      P.project(at(g.origin, [[pp.u, pp.halfU], [pp.v, pp.halfV]])),
+      P.project(at(g.origin, [[pp.u, -pp.halfU], [pp.v, pp.halfV]])),
+    ];
+    if (!corners.every(pt => pt.every(Number.isFinite))) return undefined;
+    return { points: corners, color: pp.color ?? '#38bdf8' };
+  })();
   // Scale cubes: one at the centre, one along each axis (all uniform).
   const cubes = g.scale ? [{ axis: null as Axis3 | null, at: o }, ...([0, 1, 2] as Axis3[]).map(axis => ({ axis: axis as Axis3 | null, at: P.project(at(g.origin, [[unitAxis(axis), 0.8 * s]])) }))] : [];
-  return { origin: o, arrows, along, planes, arcs, customArcs, localArc: localTurnArc(g, P, o), cubes };
+  return { origin: o, arrows, along, planes, arcs, customArcs, localArc: localTurnArc(g, P, o), cubes, previewPlane };
 }
 /** Rodrigues: v turned by `a` radians about the unit axis k. */
 function turn(v: Vec3, k: Vec3, a: number): Vec3 {
