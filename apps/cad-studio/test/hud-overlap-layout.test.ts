@@ -18,11 +18,11 @@ test('bottom status strip and Display popover clear the floating history pill an
   const css = read('src/ui/viewport-hud-layout.css');
   assert.match(
     css,
-    /\.studio\.ia-3panel\s+\.corner-left\s*\{[\s\S]*?left:\s*16px\s*!important;[\s\S]*?bottom:\s*3px\s*!important;/,
+    /\.studio\.ia-3panel\s+\.corner-left\s*\{[\s\S]*?left:\s*16px;[\s\S]*?bottom:\s*3px;/,
   );
   assert.match(
     css,
-    /\.studio\.ia-3panel\s+\.corner-right\s+\.previews,\s*\.studio\.ia-3panel\s+\.corner-right\s+\.select-menu\s*\{[\s\S]*?right:\s*max\(16px,\s*min\(calc\(var\(--inspector-open-w,\s*16px\)\s*\+\s*10px\),\s*calc\(100vw\s*-\s*344px\)\)\)\s*!important;/,
+    /\.studio\.ia-3panel\s+\.corner-right\s+\.previews,\s*\.studio\.ia-3panel\s+\.corner-right\s+\.select-menu\s*\{[\s\S]*?right:\s*max\(16px,\s*min\(calc\(var\(--inspector-open-w,\s*16px\)\s*\+\s*10px\),\s*calc\(100vw\s*-\s*344px\)\)\);/,
   );
 });
 
@@ -33,7 +33,7 @@ test('XYZ axis triad sits cleanly in the lower-left canvas corner above the bott
   }
   assert.match(
     css,
-    /\.studio\.ia-3panel\s+\.viewport\s+svg\s+g:has\(>\s*line\[stroke='#4f8ff7'\]\[stroke-width='2\.5'\]\)\s*\{[\s\S]*?transform:\s*translate\(16px,\s*-34px\)\s*!important;/,
+    /\.studio\.ia-3panel\s+\.viewport\s+svg\s+g:has\(>\s*line\[stroke='#4f8ff7'\]\[stroke-width='2\.5'\]\)\s*\{[\s\S]*?transform:\s*translate\(16px,\s*-34px\);/,
   );
 });
 
@@ -89,6 +89,6 @@ test('inline extrude preview bar wraps cleanly and 2D sketch floating pill stays
   );
   assert.match(
     css,
-    /\.sketch-tool-dock-wrap\[data-sketch-tool-dock-wrap='true'\]\s*\{[\s\S]*?left:\s*calc\(\(var\(--left-floating-end,\s*324px\)\s*\+\s*\(100vw\s*-\s*124px\)\)\s*\/\s*2\)\s*!important;[\s\S]*?max-width:\s*max\(260px,\s*calc\(100vw\s*-\s*var\(--left-floating-end,\s*324px\)\s*-\s*128px\)\)\s*!important;/,
+    /\.sketch-tool-dock-wrap\[data-sketch-tool-dock-wrap='true'\]\s*\{[\s\S]*?left:\s*calc\(\(var\(--left-floating-end,\s*324px\)\s*\+\s*\(100vw\s*-\s*124px\)\)\s*\/\s*2\);[\s\S]*?max-width:\s*max\(260px,\s*calc\(100vw\s*-\s*var\(--left-floating-end,\s*324px\)\s*-\s*128px\)\);/,
   );
 });

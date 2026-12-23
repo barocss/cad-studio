@@ -125,7 +125,7 @@ button { font: inherit; color: inherit; }
 .dock-section-body { padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }
 .preview-modes { align-self: flex-start; }
 /* (G12e: the chosen preview's settings flat under the switch — the switch its enable; the others not shown.) */
-.dock-section-body > .card { max-width: none !important; padding: 0 !important; background: transparent; border: 0; box-shadow: none; backdrop-filter: none; display: flex; flex-direction: column; gap: 4px; }
+.dock-section-body > .card { max-width: none; padding: 0; background: transparent; border: 0; box-shadow: none; backdrop-filter: none; display: flex; flex-direction: column; gap: 4px; }
 .print-placement-box { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 6px; }
 .print-placement-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .preview-hint, .overlay-status { font-size: var(--fs-ui); }
@@ -148,7 +148,7 @@ button { font: inherit; color: inherit; }
 .cad-info-tip { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; vertical-align: middle; flex: none; }
 .cad-info-tip:hover { background: var(--ui-hover); color: var(--text); }
 .cad-info-tip:focus-visible { background: var(--ui-hover); color: var(--text); outline: 2px solid var(--studio-accent-text, #7db4ff); outline-offset: 1px; }
-.cad-info-tip .ui-icon { width: 13px !important; height: 13px !important; }
+.cad-info-tip .ui-icon { width: 13px; height: 13px; }
 .cad-audit-disclosure { margin-top: 6px; border: 1px solid var(--line-soft); border-radius: 6px; background: transparent; font-size: 11px; color: var(--text-2); }
 .cad-audit-disclosure[open] { background: rgba(255, 255, 255, 0.02); }
 :root[data-theme='light'] .cad-audit-disclosure[open] { background: rgba(20, 30, 45, 0.025); }
@@ -460,8 +460,8 @@ button { font: inherit; color: inherit; }
   position: absolute;
   top: 6px;
   left: 6px;
-  background: rgba(20, 22, 28, 0.85) !important;
-  border: 1px solid var(--line) !important;
+  background: rgba(20, 22, 28, 0.85);
+  border: 1px solid var(--line);
 }
 .tpl-gallery-empty {
   display: flex;
@@ -1403,7 +1403,7 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
   align-items: center;
   gap: 4px;
 }
-.views > button { height: 30px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); cursor: pointer; font-size: var(--fs-body) !important; font-weight: 500; display: inline-flex; align-items: center; transition: background-color 120ms ease, color 120ms ease; }
+.views > button { height: 30px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); cursor: pointer; font-size: var(--fs-body); font-weight: 500; display: inline-flex; align-items: center; transition: background-color 120ms ease, color 120ms ease; }
 .views > button:hover { background: var(--ui-hover); color: var(--text); }
 .views > button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .cad-display-control { display: inline-flex; align-items: center; padding: 0 3px; }
@@ -1822,8 +1822,8 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 :root[data-theme='light'] .vp-overlay .sk-alignment-label { fill: #0284c7; stroke: rgba(255, 255, 255, 0.85); }
 .ol.clash { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; }
 .ol.clash .ui-icon { color: #f0ad4e; }
-.vp-overlay .sk-shape.construction { stroke: #f59e0b !important; stroke-dasharray: 6 4; fill: none !important; opacity: 0.92; }
-:root[data-theme='light'] .vp-overlay .sk-shape.construction { stroke: #d97706 !important; }
+.vp-overlay .sk-shape.construction { stroke: #f59e0b; stroke-dasharray: 6 4; fill: none; opacity: 0.92; }
+:root[data-theme='light'] .vp-overlay .sk-shape.construction { stroke: #d97706; }
 button.chip.snap { border: 0; cursor: pointer; color: var(--text-2); font: inherit; font-size: 12px; }
 button.chip.snap:hover { background: #3a3c41; }
 .ol-caret { width: 16px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
@@ -2154,6 +2154,12 @@ button.chip.snap:hover { background: #3a3c41; }
 .health-footer { display: flex; justify-content: flex-end; padding-top: 6px; border-top: 1px solid var(--line-soft); }
 }
 
+/* Unlayered overrides beat @layer utilities on shadcn components cleanly (#1005). */
+.dock-section-body > .card { max-width: none; padding: 0; }
+.cad-info-tip .ui-icon { width: 13px; height: 13px; }
+.tpl-card-remove { background: rgba(20, 22, 28, 0.85); border: 1px solid var(--line); }
+.views > button { font-size: var(--fs-body); }
+
 /* B1: a band's derived outline (solid, no handles) and its picked sources. */
 .vp-overlay .sk-band { fill: rgba(59, 130, 246, 0.10); fill-rule: evenodd; stroke: #f1f2f4; stroke-width: 2.4; pointer-events: none; }
 .vp-overlay .sk-band-pick { fill: rgba(79, 209, 197, 0.14); stroke: #4fd1c5; stroke-width: 2; pointer-events: none; }
@@ -2216,7 +2222,7 @@ button.chip.snap:hover { background: #3a3c41; }
 :root[data-theme='light'] .error-diag-entity-chip { background: #ffe8d2; border-color: #e2995a; color: #7a3b0a; }
 :root[data-theme='light'] .hud-error-code { background: #ffe4cc; border-color: #e2995a; color: #9c3b07; }
 
-:root[data-theme='light'] .contact-stop-toggle.on { background: #059669 !important; border-color: #059669 !important; color: #ffffff !important; }
+:root[data-theme='light'] .contact-stop-toggle.on { background: #059669; border-color: #059669; color: #ffffff; }
 :root[data-theme='light'] .contact-stop-clearance { background: #ecfdf5; border-color: #10b981; color: #064e3b; }
 :root[data-theme='light'] .contact-stop-hud-status { background: #ecfdf5; border-color: #10b981; color: #065f46; }
 :root[data-theme='light'] .contact-stop-hud-status.overlap { background: #fffbeb; border-color: #f59e0b; color: #92400e; }
@@ -2366,7 +2372,7 @@ button.chip.snap:hover { background: #3a3c41; }
 .param-kind-tag { font-size: var(--fs-caption); color: var(--muted); flex: none; }
 .param-used-chip:hover { background: rgba(95, 168, 255, 0.14); }
 .param-used-chip.is-highlighted { background: rgba(95, 168, 255, 0.22); border-color: var(--accent); font-weight: 600; }
-.param-reader-highlight { outline: 1.5px solid var(--accent); background: rgba(95, 168, 255, 0.2) !important; box-shadow: 0 0 0 1px rgba(95, 168, 255, 0.28); }
+.param-reader-highlight { outline: 1.5px solid var(--accent); background: rgba(95, 168, 255, 0.2); box-shadow: 0 0 0 1px rgba(95, 168, 255, 0.28); }
 .ol-row.has-param-reader { background: rgba(95, 168, 255, 0.08); }
 :root[data-theme='light'] .param-driven-badge { color: #196b2c; background: rgba(25, 107, 44, 0.1); border-color: rgba(25, 107, 44, 0.35); }
 :root[data-theme='light'] .param-driven-val { background: rgba(0, 0, 0, 0.05); }

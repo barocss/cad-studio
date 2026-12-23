@@ -296,8 +296,8 @@ describe('Studio Wave 6 P1 fixes (#615, #605, #608, #610, #617, #734)', () => {
 
     const hudCss = readFileSync(join(process.cwd(), 'src/ui/viewport-hud-layout.css'), 'utf8');
     assert.doesNotMatch(hudCss, /\.inspector-nav-btn\s*\{\s*display:\s*none/i);
-    assert.match(hudCss, /\.studio\.ia-3panel\s+\.dw-tools\s*\{\s*left:\s*76px\s*!important;/);
-    assert.match(hudCss, /\.studio\.ia-3panel\s+\.dw-canvas\s*\{\s*left:\s*132px\s*!important;\s*right:\s*324px\s*!important;/);
+    assert.match(hudCss, /\.studio\.ia-3panel\s+\.dw-tools\s*\{\s*left:\s*76px;/);
+    assert.match(hudCss, /\.studio\.ia-3panel\s+\.dw-canvas\s*\{\s*left:\s*132px;\s*right:\s*324px;/);
 
     assert.equal(studioT('ko', 'drawing.msg.clickEndOrCenter'), '모서리 끝점 또는 원 중심을 클릭하세요.');
   });
