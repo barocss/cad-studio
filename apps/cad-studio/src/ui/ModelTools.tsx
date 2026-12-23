@@ -116,8 +116,8 @@ interface ModelToolsProps {
     readonly onExportStl?: () => void;
   };
   simulateControls?: {
-    readonly mode?: 'fea' | 'twin';
-    readonly onMode?: (mode: 'fea' | 'twin') => void;
+    readonly mode?: 'fea' | 'dynamics' | 'twin';
+    readonly onMode?: (mode: 'fea' | 'dynamics' | 'twin') => void;
     readonly onSolve?: () => void;
   };
 }
@@ -503,6 +503,19 @@ function SimulateCommandRail({ command, simulateControls, openPalette, variantsL
         >
           <Icon name="compress" small /><span>{t('simulate.rail.buckling')}</span>
         </ToolIconButton>
+        {simulateControls?.onMode && (
+          <ToolIconButton
+            state={!activeId && simMode === 'dynamics' ? 'on' : 'idle'}
+            className="model-command justify-start"
+            data-simulate-study="dynamics"
+            aria-pressed={!activeId && simMode === 'dynamics'}
+            aria-label={t('simulate.rail.dynamics')}
+            data-tip={t('simulate.rail.dynamics')}
+            onClick={() => simulateControls.onMode!('dynamics')}
+          >
+            <Icon name="conversion_path" small /><span>{t('simulate.rail.dynamics')}</span>
+          </ToolIconButton>
+        )}
         {simulateControls?.onMode && (
           <ToolIconButton
             state={!activeId && simMode === 'twin' ? 'on' : 'idle'}

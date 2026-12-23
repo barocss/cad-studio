@@ -65,14 +65,17 @@ import {
   SimulateAdvancedSolverSection,
   type AdvancedStudyKind,
 } from './SimulateAdvancedSolverSection';
+import { DynamicsPlaybackSection } from './DynamicsPlaybackSection';
+
+export type SimulationPanelMode = 'fea' | 'dynamics' | 'twin';
 
 export interface SimulateWorkspacePanelProps {
   doc: StudioDoc;
   docGeneration?: number;
   bodies: readonly BodyResult[];
   selectedFaces: readonly FaceRef[];
-  mode: 'fea' | 'twin';
-  onMode(mode: 'fea' | 'twin'): void;
+  mode: SimulationPanelMode;
+  onMode(mode: SimulationPanelMode): void;
   outcome: StudioSimulationOutcome | null;
   digitalTwinSession: StudioDigitalTwinSession | null;
   twinReplayIndex: number;
@@ -82,6 +85,8 @@ export interface SimulateWorkspacePanelProps {
   onCommitStudy(nextStudy: SimulationStudyDoc): void;
   onSolve(studyOverride?: SimulationStudyDoc): void;
   onClearResults(): void;
+  onDynamicsTransformsChange?: (transforms: Map<number, Float64Array> | null) => void;
+  onFocusBody?: (bodyIndex: number, bodyKey: string) => void;
 }
 
 const MATERIAL_OPTIONS: readonly { id: SimulationMaterialId; label: string }[] = [
@@ -219,7 +224,7 @@ export function resolveSimulationFeaStatus(
 }
 
 export interface SimulateTwinVisibilityInput {
-  readonly mode: 'fea' | 'twin';
+  readonly mode: SimulationPanelMode;
   readonly hasBindings: boolean;
   readonly hasSession: boolean;
   readonly optIn: boolean;
@@ -302,11 +307,18 @@ export function SimulateWorkspacePanel({
   onCommitStudy,
   onSolve,
   onClearResults,
+  onDynamicsTransformsChange,
+  onFocusBody,
 }: SimulateWorkspacePanelProps) {
   const locale = useStudioLocale();
   const t = useStudioT();
   const study: SimulationStudyDoc = doc.simulation ?? defaultSimulationStudy();
   const [twinOptIn, setTwinOptIn] = useState(false);
+  const [dynamicsStatus, setDynamicsStatus] = useState<{ badge: string; good: boolean; warn: boolean }>({
+    badge: t('simulate.dynamics.statusReady'),
+    good: false,
+    warn: false,
+  });
   const [simulateSession, patchSimulateSession] = useSimulatePanelSession();
   const advancedStudy = simulateSession.advancedStudy;
   const setAdvancedStudy = (next: AdvancedStudyKind) => patchSimulateSession({ advancedStudy: next });
@@ -582,16 +594,22 @@ export function SimulateWorkspacePanel({
       : activeTwinFrame
         ? activeTwinFrame.hasAnomaly ? 'ALERT' : t(telemetryState.badgeKey)
         : 'SETUP'
-    : feaStatus.badge === 'STALE' && feaFreshness?.badgeText
-      ? feaFreshness.badgeText
-      : feaStatus.badge;
+    : mode === 'dynamics'
+      ? dynamicsStatus.badge
+      : feaStatus.badge === 'STALE' && feaFreshness?.badgeText
+        ? feaFreshness.badgeText
+        : feaStatus.badge;
 
   const badgeGood = mode === 'twin'
     ? telemetryState.showLiveHealthVerdict && !!activeTwinFrame && !activeTwinFrame.hasAnomaly
-    : feaStatus.good;
+    : mode === 'dynamics'
+      ? dynamicsStatus.good
+      : feaStatus.good;
   const badgeWarn = mode === 'twin'
     ? telemetryState.mode === 'demo' || !!activeTwinFrame?.hasAnomaly
-    : feaStatus.warn;
+    : mode === 'dynamics'
+      ? dynamicsStatus.warn
+      : feaStatus.warn;
   const twinVisibility = resolveSimulateTwinVisibility({
     mode,
     hasBindings: telemetryBindings.length > 0,
@@ -602,7 +620,13 @@ export function SimulateWorkspacePanel({
   return (
     <aside className="card props" aria-label="Simulate" data-simulate-workspace-panel="true">
       <div className="card-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-        <span>{mode === 'twin' ? t('simulate.headerTwin') : t('simulate.headerFea')}</span>
+        <span>
+          {mode === 'twin'
+            ? t('simulate.headerTwin')
+            : mode === 'dynamics'
+              ? t('simulate.headerDynamics')
+              : t('simulate.headerFea')}
+        </span>
         <StatusPill
           tone={badgeGood ? 'ok' : badgeWarn ? 'danger' : 'neutral'}
           dot={badgeGood || badgeWarn}
@@ -612,16 +636,24 @@ export function SimulateWorkspacePanel({
         </StatusPill>
       </div>
 
-      {twinVisibility.showModeTabs && (
-        <DockTabs aria-label="Simulate mode" className="mt-1.5 mb-1">
-          <DockTab
-            active={mode === 'fea'}
-            data-simulate-mode="fea"
-            cadTabId="simulate-fea"
-            onClick={() => onMode('fea')}
-          >
-            {t('simulate.tabFea')}
-          </DockTab>
+      <DockTabs aria-label={twinVisibility.showModeTabs ? 'Simulate mode' : 'Simulate study tabs'} className="mt-1.5 mb-1">
+        <DockTab
+          active={mode === 'fea'}
+          data-simulate-mode="fea"
+          cadTabId="simulate-fea"
+          onClick={() => onMode('fea')}
+        >
+          {t('simulate.tabFea')}
+        </DockTab>
+        <DockTab
+          active={mode === 'dynamics'}
+          data-simulate-mode="dynamics"
+          cadTabId="simulate-dynamics"
+          onClick={() => onMode('dynamics')}
+        >
+          {t('simulate.tabDynamics')}
+        </DockTab>
+        {twinVisibility.showModeTabs && (
           <DockTab
             active={mode === 'twin'}
             data-simulate-mode="twin"
@@ -630,7 +662,18 @@ export function SimulateWorkspacePanel({
           >
             {t('simulate.tabTwin')}
           </DockTab>
-        </DockTabs>
+        )}
+      </DockTabs>
+
+      {mode === 'dynamics' && (
+        <DynamicsPlaybackSection
+          doc={doc}
+          docGeneration={docGeneration}
+          bodies={bodies}
+          onTransformsChange={onDynamicsTransformsChange}
+          onFocusBody={onFocusBody}
+          onStatusChange={setDynamicsStatus}
+        />
       )}
 
       {mode === 'twin' && (

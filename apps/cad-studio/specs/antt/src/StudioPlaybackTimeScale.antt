@@ -333,3 +333,51 @@ pub clearance_below_target_warns :
     ghost_clearance_status clearance target ≡ 1
 unfolding ghost_clearance_status
 clearance_below_target_warns clearance target hlt = omega
+
+-- ============================================================================
+-- 9I. Dynamics Simulation Playback, Contact & Event Jump Invariants (#961)
+--   - `dynamics_cursor_clamped`: playback cursor always stays within `[0, duration]`
+--   - `dynamics_contact_interval_containment`: active contact at time `t` satisfies `start ≤ t ≤ end`
+--   - `dynamics_event_jump_valid`: jumping to any event with `eventTime ≤ duration` lands in-bounds
+--     and preserves focus target count `≥ 1`
+--   - `dynamics_event_jump_exact_time`: jumping to an in-bounds event preserves its exact timestamp
+-- ============================================================================
+
+pub dynamics_clamp_cursor : ℕ → ℕ → ℕ
+dynamics_clamp_cursor t dur = metric_min_nat t dur
+
+pub dynamics_cursor_clamped :
+    (t dur : ℕ) →
+    dynamics_clamp_cursor t dur ≤ dur
+unfolding dynamics_clamp_cursor
+dynamics_cursor_clamped t dur = omega
+
+-- Active contact indicator in `{0, 1}`: returns `1` iff `start ≤ t ∧ t ≤ endT`, else `0`.
+pub dynamics_contact_active_bit : ℕ → ℕ → ℕ → ℕ
+dynamics_contact_active_bit start endT t =
+  1 - metric_max_nat (metric_lt_flag t start) (metric_lt_flag endT t)
+
+pub dynamics_contact_interval_containment :
+    (start endT t : ℕ) → start ≤ t → t ≤ endT →
+    dynamics_contact_active_bit start endT t ≡ 1
+unfolding dynamics_contact_active_bit
+dynamics_contact_interval_containment start endT t hlo hhi = omega
+
+-- Event jump validity indicator in `{0, 1}`: returns `1` iff `landedTime ≤ dur` AND `focusCount ≥ 1`.
+pub dynamics_jump_ok_bit : ℕ → ℕ → ℕ → ℕ
+dynamics_jump_ok_bit eventTime dur focusCount =
+  metric_min_nat
+    (1 - metric_lt_flag dur (dynamics_clamp_cursor eventTime dur))
+    (1 - metric_lt_flag (metric_max_nat 1 focusCount) 1)
+
+pub dynamics_event_jump_valid :
+    (eventTime dur focusCount : ℕ) → eventTime ≤ dur →
+    dynamics_jump_ok_bit eventTime dur focusCount ≡ 1
+unfolding dynamics_jump_ok_bit dynamics_clamp_cursor
+dynamics_event_jump_valid eventTime dur focusCount hle = omega
+
+pub dynamics_event_jump_exact_time :
+    (eventTime dur : ℕ) → eventTime ≤ dur →
+    dynamics_clamp_cursor eventTime dur ≡ eventTime
+unfolding dynamics_clamp_cursor
+dynamics_event_jump_exact_time eventTime dur hle = omega

@@ -142,6 +142,7 @@ export function StudioInspectorColumn({
     camOptions, patchCam, camState, camReason,
     askStlExport, exportThreeMf, mapKind, setMapKind, setMapHover, setMouldSpread,
     simulationMode, setSimulationMode, simulationOutcome, simulationOverlayEnabled, setSimulationOverlayEnabled,
+    setDynamicsTransforms,
     digitalTwinSession, twinReplayIndex, setTwinReplayIndex,
     commitSimulationStudy, runSimulationSolve, clearSimulationResults,
     previewMode, clearanceNear, setClearanceNear, clearanceDisplay, clearanceReason, clearanceLabels,
@@ -684,6 +685,12 @@ export function StudioInspectorColumn({
             onCommitStudy={commitSimulationStudy}
             onSolve={runSimulationSolve}
             onClearResults={clearSimulationResults}
+            onDynamicsTransformsChange={setDynamicsTransforms}
+            onFocusBody={bodyIndex => {
+              setSelection({ faces: [], edges: [], bodies: [bodyIndex] });
+              const bounds = bodies[bodyIndex]?.mesh.bounds;
+              if (bounds) viewport.current?.fit(bounds);
+            }}
           />
         )}
 
