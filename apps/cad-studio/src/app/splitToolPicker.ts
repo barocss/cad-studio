@@ -111,10 +111,14 @@ export function listSplitSketchOptions(doc: StudioDoc, locale: StudioLocale): re
   return items;
 }
 
-/** Picks the most sensible default sketch index when switching Split to `toolKind: 'sketch'`. */
+/**
+ * Picks the most sensible default sketch index when switching Split to `toolKind: 'sketch'`.
+ * Only auto-selects standalone (unconsumed) cutting sketches so switching to `Sketch curve`
+ * never auto-picks the target body's own extrusion footprint and triggers a premature error.
+ */
 export function pickDefaultSplitSketchIndex(doc: StudioDoc): number | null {
   const options = listSplitSketchOptions(doc, 'en');
-  return options.length > 0 ? options[0]!.index : null;
+  return options.find(o => o.standalone)?.index ?? null;
 }
 
 /**

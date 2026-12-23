@@ -168,6 +168,14 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Surface body': '절단 곡면',
   'Output side': '출력 방향',
   At: '위치',
+  'Guide curve': '가이드 곡선',
+  'Spacing mode': '배치 방식',
+  'Ratios (0..1)': '비율 (0..1)',
+  'Start offset': '시작 오프셋',
+  'End offset': '끝 오프셋',
+  Orientation: '방향',
+  'Host face': '기준 면',
+  'Bank angle': '비틀림 각도',
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -190,6 +198,12 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   Plane: '평면',
   Sheet: '시트',
   Both: '양쪽',
+  Count: '개수',
+  'Spacing (mm)': '간격 (mm)',
+  Ratios: '비율',
+  'Follow tangent (RMF)': '접선 따라가기',
+  'Keep orientation': '방향 유지',
+  'Surface normal': '곡면 법선',
   'Both sides': '양방향',
   Left: '왼쪽',
   Right: '오른쪽',

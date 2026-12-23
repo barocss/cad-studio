@@ -529,5 +529,12 @@
   "split.picker.selectSurface": "절단 곡면 선택…",
   "split.picker.surfaceClickHint": "또는 3D 화면에서 절단할 곡면 바디를 클릭해 바로 선택",
   "inspector.sketch.move3d": "3D 위치 / 평면 이동",
-  "inspector.sketch.planePreset": "스케치 기준 평면"
+  "inspector.sketch.planePreset": "스케치 기준 평면",
+  "curvePattern.editGuideSketch": "가이드 스케치 편집",
+  "curvePattern.editGuide3DSketch": "3D 스케치 편집",
+  "curvePattern.new2DSketch": "+ 2D 스케치",
+  "curvePattern.new3DSketch": "+ 3D 스케치",
+  "curvePattern.guideClickHint": "3D 화면·좌측 브라우저에서 스케치를 클릭해 가이드로 바로 선택",
+  "split.picker.editSketch": "스케치 편집",
+  "split.picker.newSketch": "+ 새 스케치"
 }

@@ -62,6 +62,8 @@ export interface TransformGizmo {
   patternGuide?: { readonly axis: Vec3; readonly radial: Vec3; readonly radius: number; readonly spanDeg: number; readonly count: number; readonly color?: string };
   /** Optional 0ms linear pattern visual guide (direction rail, copy station dots & live spacing/count pill). */
   linearPatternGuide?: { readonly dir: Vec3; readonly spacing: number; readonly count: number; readonly color?: string };
+  /** Optional 0ms curve pattern visual guide (3D sampled guide polyline, copy station dots & length/count pill). */
+  curvePatternGuide?: { readonly pathPoints: readonly Vec3[]; readonly stationPoints: readonly Vec3[]; readonly totalLengthMm: number; readonly count: number; readonly color?: string };
   /** Optional on-gizmo floating axis switcher pill (used by Split). */
   axisBar?: SplitGizmoAxisBar;
   /** Optional on-gizmo floating YZ/XZ/XY plane switcher pill (used by Mirror). */
@@ -323,9 +325,26 @@ export function layout(g: TransformGizmo, P: Projector) {
       color: lg.color ?? '#38bdf8',
     };
   })();
+  // Optional 0ms curve pattern guide (3D sampled guide polyline, copy station dots & length/count pill).
+  const curvePatternGuide = (() => {
+    const cg = g.curvePatternGuide;
+    if (!cg || cg.pathPoints.length < 2) return undefined;
+    const pathPoints: XY[] = cg.pathPoints.map(pt => P.project(pt));
+    const stationPoints: XY[] = cg.stationPoints.map(pt => P.project(pt));
+    if (!pathPoints.every(pt => pt.every(Number.isFinite)) || !stationPoints.every(pt => pt.every(Number.isFinite))) {
+      return undefined;
+    }
+    return {
+      pathPoints,
+      stationPoints,
+      totalLengthMm: Math.round(cg.totalLengthMm * 10) / 10,
+      count: cg.count,
+      color: cg.color ?? '#38bdf8',
+    };
+  })();
   // Scale cubes: one at the centre, one along each axis (all uniform).
   const cubes = g.scale ? [{ axis: null as Axis3 | null, at: o }, ...([0, 1, 2] as Axis3[]).map(axis => ({ axis: axis as Axis3 | null, at: P.project(at(g.origin, [[unitAxis(axis), 0.8 * s]])) }))] : [];
-  return { origin: o, arrows, along, planes, arcs, customArcs, localArc: localTurnArc(g, P, o), cubes, previewPlane, patternGuide, linearPatternGuide };
+  return { origin: o, arrows, along, planes, arcs, customArcs, localArc: localTurnArc(g, P, o), cubes, previewPlane, patternGuide, linearPatternGuide, curvePatternGuide };
 }
 /** Rodrigues: v turned by `a` radians about the unit axis k. */
 function turn(v: Vec3, k: Vec3, a: number): Vec3 {
