@@ -498,3 +498,49 @@ test('Wave 74B Direct Push/Pull cleanup & CadPrefixUnitInput unified styling (ze
   assert.match(inputRule![1]!, /border:\s*0;/);
   assert.equal(/!important/.test(inputRule![1]!), false);
 });
+
+test('Wave 75B UI Declutter: single DOF readout, single Extract Outer, no 60% G2 / Apply Scale buttons, Path Edit on all closed shapes, Dock-clearing corner-right, single-row face swatches, quiet NodeEditor initial state', () => {
+  const sketchPanelSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/SketchPanel.tsx'), 'utf8');
+  const dofRowMatch = sketchPanelSrc.match(/data-sketch-inspector-dof-summary="true">([\s\S]*?)<\/div>\s*<div className="mt-1\.5/);
+  assert.ok(dofRowMatch, 'SketchPanel must render data-sketch-inspector-dof-summary row');
+  assert.equal(/\{dofCount\}\s*DOF/.test(dofRowMatch![1]!), false, 'DOF row must NOT duplicate "{dofCount} DOF" on the right');
+  assert.match(sketchPanelSrc, /미구속\|완전 구속\|과구속/, 'isDuplicateDofStatus must suppress Korean duplicate DOF lines');
+
+  const transformSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/SketchTransformPanel.tsx'), 'utf8');
+  assert.equal(/data-transform-boolean="extract-outer"/.test(transformSrc), false, 'SketchTransformPanel must not duplicate Extract Outer');
+  assert.equal(/data-corner-smoothing-preset/.test(transformSrc), false, 'SketchTransformPanel must not render redundant 60% G2 preset button');
+  assert.equal(/data-sketch-scale-apply/.test(transformSrc), false, 'SketchTransformPanel must not render redundant Apply Scale button');
+  assert.match(transformSrc, /CadPrefixUnitInput[\s\S]{0,400}data-sketch-scale-input="true"/, 'Scale input uses CadPrefixUnitInput with direct Enter/step apply');
+  for (const kind of ['polygon', 'bezier', 'rectangle', 'circle', 'slot']) {
+    assert.ok(
+      transformSrc.includes(`singleShape.kind === '${kind}'`),
+      `canEditSinglePath must include ${kind} so Path Edit button works for all closed shapes and open paths`,
+    );
+  }
+
+  const vnBarSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/VectorNetworkSketchBar.tsx'), 'utf8');
+  assert.match(vnBarSrc, /data-sketch-boolean="extract-outer"/, 'VectorNetworkSketchBar owns the single Extract Outer button');
+
+  const appSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/App.tsx'), 'utf8');
+  assert.match(appSrc, /setRequestedPathEditTarget\(index\)/, 'handleRequestSketchPathEdit queues reliable autoPathEditTarget');
+  const overlaySrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/CanvasVectorNetworkOverlay.tsx'), 'utf8');
+  assert.match(overlaySrc, /if \(!isSelectDirect \|\| shapes\.length === 0\) return;/, 'autoPathEditTarget waits for isSelectDirect before entering path edit');
+
+  const hudCss = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/viewport-hud-layout.css'), 'utf8');
+  const dockCornerRule = hudCss.match(/\.studio\.ia-3panel:has\(\.dock\)\s+\.corner-right\s*\{([^}]+)\}/);
+  assert.ok(dockCornerRule, 'viewport-hud-layout.css must shift .corner-right clear of open right .dock');
+  assert.match(dockCornerRule![1]!, /right:\s*var\(--inspector-open-w,\s*calc\(var\(--studio-dock-w,\s*300px\)\s*\+\s*16px\)\);/);
+  assert.equal(/!important/.test(dockCornerRule![1]!), false, 'Dock-clearing .corner-right rule must not use !important');
+
+  const swatchRule = hudCss.match(/\.studio\.ia-3panel\s+\.dock\s+\.card\.props\s+\.swatches\s*\{([^}]+)\}/);
+  assert.ok(swatchRule, 'viewport-hud-layout.css must style face colour swatches');
+  assert.match(swatchRule![1]!, /flex-wrap:\s*nowrap;/, 'Face colour swatches must stay on a single compact row');
+  assert.match(swatchRule![1]!, /max-width:\s*none;/, 'Face colour swatches must not clip/wrap at 172px');
+
+  const nodeEditorSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/NodeEditor.tsx'), 'utf8');
+  assert.match(
+    nodeEditorSrc,
+    /applyDisabledReason && applyDisabledReason !== 'unchanged' && applyDisabledReasonText/,
+    'NodeEditor must suppress noisy initial unchanged disabled notice',
+  );
+});

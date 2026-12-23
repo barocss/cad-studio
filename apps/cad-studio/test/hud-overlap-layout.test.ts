@@ -28,13 +28,18 @@ test('bottom status strip and Display popover clear the floating history pill an
 
 test('XYZ axis triad sits cleanly in the lower-left canvas corner above the bottom metadata strip', () => {
   const css = read('src/ui/viewport-hud-layout.css');
-  for (const stroke of ['#e5534b', '#57b26b', '#4f8ff7']) {
-    assert.ok(css.includes(`line[stroke='${stroke}'][stroke-width='2.5']`), `missing triad selector for ${stroke}`);
-  }
   assert.match(
     css,
-    /\.studio\.ia-3panel\s+\.viewport\s+svg\s+g:has\(>\s*line\[stroke='#4f8ff7'\]\[stroke-width='2\.5'\]\)\s*\{[\s\S]*?transform:\s*translate\(16px,\s*-34px\);/,
+    /\.studio\.ia-3panel\s+\.viewport\s+svg\s+g\.vp-axis-triad\s*\{[\s\S]*?transform:\s*translate\(16px,\s*-34px\);/,
   );
+});
+
+test('bottom-right viewport controls clear the open right inspector dock without !important', () => {
+  const css = read('src/ui/viewport-hud-layout.css');
+  const match = css.match(/\.studio\.ia-3panel:has\(\.dock\)\s+\.corner-right\s*\{([^}]+)\}/);
+  assert.ok(match, 'missing .studio.ia-3panel:has(.dock) .corner-right rule');
+  assert.match(match[1]!, /right:\s*var\(--inspector-open-w,\s*calc\(var\(--studio-dock-w,\s*300px\)\s*\+\s*16px\)\);/);
+  assert.equal(/!important/.test(match[1]!), false);
 });
 
 test('standalone topbar palette button sizes to fit its shortcut chip without overlapping AI', () => {

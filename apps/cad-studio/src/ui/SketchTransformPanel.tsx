@@ -3,6 +3,7 @@ import type { SketchState } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { CadPrefixUnitInput } from '@/components/ui/inspector';
 import { ShortcutKeys } from '@/components/ui/kbd';
 import { Slider } from '@/components/ui/slider';
 import { slotCentre } from '../sketch/slotCentre';
@@ -41,10 +42,8 @@ import {
 import {
   applySliceToSketchState,
   canSliceSketchShapes,
-  extractSketchOuterBoundary,
   flattenSketchBooleanGroup,
   isClosedBooleanShape,
-  isClosedExtractableShape,
   type SketchBooleanOp,
 } from '../sketch/vectorNetworkSketch';
 import { isUndoRedoKeyEvent } from '../app/commands/inputArbitrator';
@@ -64,23 +63,6 @@ function SliceKnifeIcon() {
       <rect x="2.5" y="4" width="15" height="12" rx="4" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.5" />
       <path d="M4.5 14.5C7.2 10.6 12.8 9.4 15.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
       <path d="M13.6 3.6L16.8 6.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function ExtractOuterIcon() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-5 shrink-0">
-      <rect x="3" y="6.5" width="8.5" height="8.5" rx="1.2" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.35" strokeDasharray="2 1.6" />
-      <circle cx="12.5" cy="8" r="4.5" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.35" strokeDasharray="2 1.6" />
-      <path
-        d="M3 15V6.5H8.2A4.5 4.5 0 1 1 11.5 12.4V15H3Z"
-        fill="currentColor"
-        fillOpacity="0.18"
-        stroke="currentColor"
-        strokeWidth="1.85"
-        strokeLinejoin="round"
-      />
     </svg>
   );
 }
@@ -191,15 +173,6 @@ function OutlineStrokeIcon() {
     <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[18px] shrink-0">
       <path d="M3.5 14.5C6.5 6.5 13.5 13.5 16.5 5.5" stroke="currentColor" strokeWidth="5.2" strokeLinecap="round" strokeOpacity="0.28" />
       <path d="M3.5 14.5C6.5 6.5 13.5 13.5 16.5 5.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function ProportionalScaleIcon() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[18px] shrink-0">
-      <rect x="3" y="9" width="8" height="8" rx="1.2" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.65" />
-      <path d="M11 3H17V9M17 3L10.5 9.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -405,7 +378,11 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     onRequestPathEdit &&
       validIndices.length === 1 &&
       singleShape &&
-      (singleShape.kind === 'polygon' || singleShape.kind === 'bezier' || singleShape.kind === 'rectangle'),
+      (singleShape.kind === 'polygon' ||
+        singleShape.kind === 'bezier' ||
+        singleShape.kind === 'rectangle' ||
+        singleShape.kind === 'circle' ||
+        singleShape.kind === 'slot'),
   );
 
   const handleToggleConstruction = () => {
@@ -447,10 +424,10 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     onNotify?.(t('sketch.transform.tidyUp'), `${res.layout} · ${Math.max(res.gapX, res.gapY)} mm`);
   };
 
-  const handleApplyProportionalScale = () => {
-    const factor = Number(scaleDraft);
+  const handleApplyProportionalScale = (overrideFactor?: number) => {
+    const factor = overrideFactor ?? Number(scaleDraft);
     const action = resolveSketchInspectorApply({
-      activeField: activeApplyField,
+      activeField: overrideFactor !== undefined ? 'scale' : activeApplyField,
       cornerRadiusMm: cornerRadiusDraft ?? 0,
       scaleFactor: factor,
       defaultScaleFactor: 1.5,
@@ -549,7 +526,6 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
 
   const selectedClosedIndices = validIndices.filter(i => isClosedBooleanShape(shapes[i]));
   const selectedClosedCount = selectedClosedIndices.length;
-  const selectedExtractableCount = validIndices.filter(i => isClosedExtractableShape(shapes[i])).length;
   const canQuickSlice = canSliceSketchShapes(shapes, validIndices);
 
   const handleQuickBoolean = (op: SketchBooleanOp) => {
@@ -582,25 +558,6 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     onUpdateSketch(() => res.next);
     if (res.newIndices.length > 0) onChangeSelection(res.newIndices);
     onNotify?.(t('sketch.booleans.slice'), t('sketch.slice.doneDesc', { count: res.pieces.length }));
-  };
-
-  const handleExtractOuter = () => {
-    const res = extractSketchOuterBoundary(sketch, { selectedShapeIndices: validIndices });
-    if (!res.ok) {
-      onNotify?.(t('sketch.booleans.extractOuter'), res.reason);
-      return;
-    }
-    onUpdateSketch(() => res.next);
-    if (res.newIndices.length > 0) onChangeSelection(res.newIndices);
-    onNotify?.(
-      t('sketch.booleans.extractOuter'),
-      res.preservedConstructionCount > 0
-        ? t('sketch.booleans.extractOuterDoneGuides', {
-            count: res.extractedCount,
-            guides: res.preservedConstructionCount,
-          })
-        : t('sketch.booleans.extractOuterDone', { count: res.extractedCount }),
-    );
   };
 
   const commitAngle = () => {
@@ -765,22 +722,6 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
         </div>
       )}
 
-      {selectedExtractableCount >= 1 && (
-        <Button
-          type="button"
-          size="xs"
-          variant="outline"
-          className="h-[32px] w-full gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium"
-          title={t('sketch.booleans.extractOuterTip')}
-          aria-label={t('sketch.booleans.extractOuter')}
-          data-transform-boolean="extract-outer"
-          onClick={handleExtractOuter}
-        >
-          <ExtractOuterIcon />
-          <span>{t('sketch.booleans.extractOuter')}</span>
-        </Button>
-      )}
-
       {singleSlot ? (
         (() => {
           const slotLen = Math.round(Math.hypot(singleSlot.b[0] - singleSlot.a[0], singleSlot.b[1] - singleSlot.a[1]) * 1000) / 1000;
@@ -902,16 +843,6 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
               <span className="text-[12px] font-medium text-muted-foreground">
                 {t('sketch.transform.smoothing')} · <span className="font-mono text-foreground">{activeSmoothingPct}%</span>
               </span>
-              <Button
-                type="button"
-                size="xs"
-                variant={activeSmoothingPct === 60 ? 'secondary' : 'outline'}
-                className="h-[24px] rounded px-2 font-mono text-[12px]"
-                data-corner-smoothing-preset="60"
-                onClick={() => handleCornerSmoothingChange(60)}
-              >
-                {t('sketch.transform.smoothingPreset')}
-              </Button>
             </div>
             <Slider
               aria-label={t('sketch.transform.smoothing')}
@@ -924,45 +855,39 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             />
           </div>
         )}
-        {/* Proportional Scale (K) compact factor row (#119) */}
+        {/* Proportional Scale (K) compact factor row (#119) — applies directly on Enter or step */}
         <div className="flex items-center gap-1" data-sketch-scale-bar="true">
-          <label className="flex flex-1 items-center gap-1 rounded border border-border/60 bg-background/60 px-2 py-1 text-[12px]">
-            <span className="shrink-0 font-mono text-muted-foreground">{t('sketch.transform.scaleFactor')} ×</span>
-            <Input
-              type="number"
-              step={0.1}
-              min={0.1}
-              max={50}
-              aria-label={t('sketch.modify.scale')}
-              value={scaleDraft}
-              className="h-5 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[13px] shadow-none focus-visible:ring-0"
-              data-sketch-scale-input="true"
-              onFocus={() => setActiveApplyField('scale')}
-              onChange={e => {
-                setActiveApplyField('scale');
-                setScaleDraft(e.target.value);
-              }}
-              onKeyDown={e => {
-                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                e.stopPropagation();
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleApplyProportionalScale();
-                }
-              }}
-            />
-          </label>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            className="h-[30px] gap-1 rounded-md px-2.5 text-[12.5px]"
-            data-sketch-scale-apply="true"
-            onClick={handleApplyProportionalScale}
-          >
-            <ProportionalScaleIcon />
-            <span>{t('sketch.transform.applyScale')}</span>
-          </Button>
+          <CadPrefixUnitInput
+            prefixLabel={t('sketch.transform.scaleFactor')}
+            unit="×"
+            type="number"
+            step={0.1}
+            min={0.1}
+            max={50}
+            aria-label={t('sketch.modify.scale')}
+            value={scaleDraft}
+            data-sketch-scale-input="true"
+            onFocus={() => setActiveApplyField('scale')}
+            onStep={delta => {
+              const base = Number.isFinite(Number(scaleDraft)) && Number(scaleDraft) > 0 ? Number(scaleDraft) : 1;
+              const next = Math.max(0.1, Math.min(50, Math.round((base + delta * 0.1) * 100) / 100));
+              setActiveApplyField('scale');
+              setScaleDraft(String(next));
+              handleApplyProportionalScale(next);
+            }}
+            onChange={e => {
+              setActiveApplyField('scale');
+              setScaleDraft(e.target.value);
+            }}
+            onKeyDown={e => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              e.stopPropagation();
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleApplyProportionalScale();
+              }
+            }}
+          />
         </div>
         {/* Inline Outline Stroke (⇧⌘O) controls for selected open path (#119, #139, #389) */}
         {isSingleOpenPath && (

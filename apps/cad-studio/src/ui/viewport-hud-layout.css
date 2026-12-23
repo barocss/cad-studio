@@ -1607,6 +1607,10 @@
   bottom: 3px;
 }
 
+.studio.ia-3panel:has(.dock) .corner-right {
+  right: var(--inspector-open-w, calc(var(--studio-dock-w, 300px) + 16px));
+}
+
 .studio.ia-3panel .corner-right-strip {
   gap: 4px;
 }
@@ -3010,15 +3014,16 @@
   letter-spacing: -0.005em;
 }
 
-/* Compact Refined Colour Swatches */
+/* Compact Refined Colour Swatches — fit cleanly on a single row without orphan wrapping */
 .studio.ia-3panel .dock .card.props .kv-swatch-row {
-  align-items: flex-start;
+  align-items: center;
   padding-top: 4px;
 }
 
 .studio.ia-3panel .dock .card.props .swatches {
-  gap: 4px;
-  max-width: 172px;
+  flex-wrap: nowrap;
+  gap: 3px;
+  max-width: none;
 }
 
 .studio.ia-3panel .dock .card.props .swatch {

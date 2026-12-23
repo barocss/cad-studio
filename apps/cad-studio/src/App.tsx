@@ -638,10 +638,18 @@ function StudioShell() {
     setInstantSizingShapeIndex(null);
   }, []);
 
+  const [requestedPathEditTarget, setRequestedPathEditTarget] = useState<number | null>(null);
+  const handleConsumeAutoPathEdit = useCallback(() => {
+    setRequestedPathEditTarget(null);
+    c.consumeAutoPathEditTarget();
+  }, [c.consumeAutoPathEditTarget]);
+
   const handleRequestSketchPathEdit = useCallback((index: number) => {
+    setInstantSizingShapeIndex(null);
     setSelectedSketchShapeIndices([index]);
     selectSketchTool('select');
     setCanvasVectorMode('select');
+    setRequestedPathEditTarget(index);
     window.dispatchEvent(new CustomEvent('barocss:sketch-enter-path-edit', { detail: { index } }));
   }, [selectSketchTool]);
 
@@ -967,8 +975,8 @@ function StudioShell() {
     onChangeCenterRectangleMode: setSketchCenterRectangleMode,
     instantSizingIndex: instantSizingShapeIndex,
     onClearInstantSizing: handleClearInstantSizing,
-    autoPathEditTarget: c.pendingAutoPathEditTarget,
-    onConsumeAutoPathEdit: c.consumeAutoPathEditTarget,
+    autoPathEditTarget: requestedPathEditTarget ?? c.pendingAutoPathEditTarget,
+    onConsumeAutoPathEdit: handleConsumeAutoPathEdit,
     onPrimitiveFinished: handleSketchPrimitiveFinished,
     diagnostics: sketchDiagnostics,
     focusedDiagnosticId: focusedSketchDiagnosticId,
@@ -984,7 +992,7 @@ function StudioShell() {
     onCloseExtrudePreview: handleCloseExtrudePreview,
     onDeclareParameter: handleDeclareInlineParameter,
     fileName,
-  }), [c.consumeAutoPathEditTarget, c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, extrudePreview, fileName, focusedSketchDiagnosticId, handleApplyExtrudePreview, handleApplySketchDiagnosticRepair, handleChangeExtrudePreview, handleCloseExtrudePreview, handleDeclareInlineParameter, handleFinishAndExtrude, handleToggleExtrudePreview, handleToggleRegionShade, hoveredSketchShapeIndex, regionShadeEnabled, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchCenterRectangleMode, sketchDiagnostics, sketchSession.finishSketch, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
+  }), [c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, extrudePreview, fileName, focusedSketchDiagnosticId, handleApplyExtrudePreview, handleApplySketchDiagnosticRepair, handleChangeExtrudePreview, handleCloseExtrudePreview, handleConsumeAutoPathEdit, handleDeclareInlineParameter, handleFinishAndExtrude, handleToggleExtrudePreview, handleToggleRegionShade, hoveredSketchShapeIndex, regionShadeEnabled, requestedPathEditTarget, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchCenterRectangleMode, sketchDiagnostics, sketchSession.finishSketch, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
 
   const docStorageKey = fileName || 'untitled';
   const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>

@@ -583,7 +583,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
     () => (inspectorContext.kind === 'edge' ? resolveValidConstraintsForSelection(sketch) : []),
     [inspectorContext.kind, sketch],
   );
-  const isDuplicateDofStatus = /^(?:Under-defined|Fully (?:defined|constrained)|Over-constrained)/i.test(status.text);
+  const isDuplicateDofStatus = /^(?:Under-(?:defined|constrained)|Fully (?:defined|constrained)|Over-(?:defined|constrained)|미구속|완전 구속|과구속)/i.test(status.text);
 
   const dofCount = dofReport?.dof ?? 0;
   const hasSketchEntities = Boolean(sketch.shape || (sketch.done?.length ?? 0) > 0);
@@ -613,9 +613,6 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
             />
             <span className="truncate text-[12.5px] font-semibold text-foreground">{dofHeadline}</span>
           </div>
-          <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
-            {dofCount} DOF
-          </span>
         </div>
         <div className="mt-1.5 flex flex-col gap-1.5 border-t border-border/60 pt-2">
           <InspectorToggleRow

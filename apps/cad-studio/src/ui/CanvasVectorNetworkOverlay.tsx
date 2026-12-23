@@ -711,11 +711,11 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
 
   useEffect(() => {
     if (autoPathEditTarget === null) return;
-    if (shapes.length === 0) return;
+    if (!isSelectDirect || shapes.length === 0) return;
     const clampedIdx = autoPathEditTarget >= 0 && autoPathEditTarget < shapes.length ? autoPathEditTarget : 0;
     enterPathEditMode(clampedIdx);
     onConsumeAutoPathEdit?.();
-  }, [autoPathEditTarget, enterPathEditMode, onConsumeAutoPathEdit, shapes.length]);
+  }, [autoPathEditTarget, enterPathEditMode, isSelectDirect, onConsumeAutoPathEdit, shapes.length]);
 
   const handleDeleteSelected = useCallback(() => {
     if (validSelectedIndices.length === 0) return;

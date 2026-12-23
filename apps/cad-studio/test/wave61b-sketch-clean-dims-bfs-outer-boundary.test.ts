@@ -311,8 +311,7 @@ test('Wave 61B Feature 3: extractSketchOuterBoundary extracts outermost solid si
       }),
     ),
   );
-  assert.ok(panelHtml.includes('data-transform-boolean="extract-outer"'), 'SketchTransformPanel must render Extract Outer button');
-  assert.ok(panelHtml.includes('외곽선 추출'), 'SketchTransformPanel must render localized KO label');
+  assert.equal(panelHtml.includes('data-transform-boolean="extract-outer"'), false, 'SketchTransformPanel must NOT duplicate Extract Outer button (Wave 75B)');
 
   const barHtml = renderToStaticMarkup(
     createElement(
@@ -328,4 +327,20 @@ test('Wave 61B Feature 3: extractSketchOuterBoundary extracts outermost solid si
   );
   assert.ok(barHtml.includes('data-sketch-boolean="extract-outer"'), 'VectorNetworkSketchBar must render Extract Outer button even for construction-only sketches');
   assert.ok(barHtml.includes('Extract Outer'), 'VectorNetworkSketchBar must render localized EN label');
+
+  const barKoHiddenHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(VectorNetworkSketchBar, {
+        sketch: sketchConst,
+        selectedShapeIndices: [0, 1],
+        hideBooleans: true,
+        onShape: () => {},
+        onReplaceSketch: () => {},
+      }),
+    ),
+  );
+  assert.ok(barKoHiddenHtml.includes('data-sketch-boolean="extract-outer"'), 'VectorNetworkSketchBar keeps single Extract Outer button when hideBooleans is true');
+  assert.ok(barKoHiddenHtml.includes('외곽선 추출'), 'VectorNetworkSketchBar renders localized KO Extract Outer label');
 });

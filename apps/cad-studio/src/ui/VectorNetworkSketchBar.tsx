@@ -629,6 +629,23 @@ export function VectorNetworkSketchBar({
         </div>
       )}
 
+      {showBooleans && hideBooleans && outerTargetIndices.length >= 1 && (
+        <div className="flex flex-col gap-1.5 border-t border-border/50 pt-2" data-sketch-outer-boundary-bar="true">
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="h-[34px] w-full justify-start gap-2 rounded-md bg-background/60 px-2.5 text-[13px] font-medium hover:bg-accent/70"
+            data-sketch-boolean="extract-outer"
+            title={t('sketch.booleans.extractOuterTip')}
+            onClick={handleExtractOuter}
+          >
+            <ExtractOuterIcon />
+            <span>{t('sketch.booleans.extractOuter')}</span>
+          </Button>
+        </div>
+      )}
+
       {showBooleans && !hideBooleans && (
         <div className="flex flex-col gap-1.5 border-t border-border/50 pt-2" data-sketch-boolean-toolbar role="group" aria-label="2D Sketch Booleans">
           <div className="flex items-center justify-between text-[12px]">

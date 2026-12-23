@@ -1079,7 +1079,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 {t('nodeEditor.reset')}
               </Button>
             </div>
-            {applyDisabledReason && applyDisabledReasonText && (
+            {applyDisabledReason && applyDisabledReason !== 'unchanged' && applyDisabledReasonText && (
               <div className="small muted" role="status" data-node-editor-apply-reason={applyDisabledReason}>
                 {applyDisabledReasonText}
               </div>
