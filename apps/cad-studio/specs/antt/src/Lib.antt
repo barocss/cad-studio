@@ -6,3 +6,4 @@ pub mod StudioCacheDofAndDrawing
 pub mod StudioPullOutDimensions
 pub mod StudioSketchUxInvariants
 pub mod StudioFeaPersistence
+pub mod StudioPlaybackTimeScale

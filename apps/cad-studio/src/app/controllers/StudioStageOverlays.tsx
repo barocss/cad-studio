@@ -187,6 +187,7 @@ export function StudioStageOverlays({
     commit, commitDrawing, commitRender,
     referencePreview, clearReferencePreview, receiveReferenceLabels,
     hud, render, renderGeometryReady, renderShots, time, setTime, playing, setPlaying, play, videoBusy,
+    renderTimeScale, setRenderTimeScale, includeRenderTimeScaleOverlay, setIncludeRenderTimeScaleOverlay,
     exportRenderVideo, viewport, historyLayout, editNode, highlightedReaders, innerSteps, freeSketches, setRowHover,
     pickProfile, openFromHistory, setHistoryMenu, openHistoryFeature, workspaceModeExit,
     inPlace, askDiscard, setAskDiscard, startInPlace, finishInPlaceSession, cancelInPlaceSession,
@@ -1105,6 +1106,10 @@ export function StudioStageOverlays({
               available={viewBackend === 'webgpu'}
               geometryReady={renderGeometryReady}
               onExportVideo={exportRenderVideo}
+              timeScale={renderTimeScale}
+              onTimeScale={setRenderTimeScale}
+              includeTimeScaleOverlay={includeRenderTimeScaleOverlay}
+              onIncludeTimeScaleOverlay={setIncludeRenderTimeScaleOverlay}
             />
           </Suspense>
         );

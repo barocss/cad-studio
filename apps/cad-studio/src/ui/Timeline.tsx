@@ -1,11 +1,23 @@
 import { useEffect, useState } from 'react';
 import { offsetsAt, withKey, type RenderAnimation } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { FloatingBar } from '@/components/ui/floating-bar';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { StatusPill } from '@/components/ui/status-pill';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Vec3Input } from '@/components/ui/vec3-input';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import {
+  DEFAULT_PLAYBACK_TIME_SCALE,
+  formatTimeScaleBadge,
+  formatTimeScaleMultiplier,
+  PLAYBACK_TIME_SCALES,
+  resolvePlaybackTimeScalePreset,
+  shouldShowTimeScaleBadge,
+  type PlaybackTimeScale,
+} from '../viewport/playbackTimeScale';
 import { Icon } from './atoms';
 
 /**
@@ -14,7 +26,24 @@ import { Icon } from './atoms';
  * shadcn's.)
  */
 const NUM = 'w-14 h-6! [font-family:var(--mono)] bg-[var(--bg)]';
-export function Timeline({ animation, time, playing, bodyKey, bodyLabel, onTime, onPlay, onChange, onExportVideo, exporting, available = true, geometryReady = true }: {
+export function Timeline({
+  animation,
+  time,
+  playing,
+  bodyKey,
+  bodyLabel,
+  onTime,
+  onPlay,
+  onChange,
+  onExportVideo,
+  exporting,
+  available = true,
+  geometryReady = true,
+  timeScale = DEFAULT_PLAYBACK_TIME_SCALE,
+  onTimeScale,
+  includeTimeScaleOverlay = true,
+  onIncludeTimeScaleOverlay,
+}: {
   animation: RenderAnimation; time: number; playing: boolean;
   bodyKey: string | null; bodyLabel: string;
   onTime(t: number): void; onPlay(on: boolean): void; onChange(next: RenderAnimation): void;
@@ -23,6 +52,11 @@ export function Timeline({ animation, time, playing, bodyKey, bodyLabel, onTime,
   /** False when the viewport draws without WebGPU (matches Capture shot / Export image policy, #978). */
   available?: boolean;
   geometryReady?: boolean;
+  /** Simulation & render playback time-scale multiplier (`#1081`). */
+  timeScale?: PlaybackTimeScale;
+  onTimeScale?(scale: PlaybackTimeScale): void;
+  includeTimeScaleOverlay?: boolean;
+  onIncludeTimeScaleOverlay?(include: boolean): void;
 }) {
   const keys = bodyKey ? animation.tracks[bodyKey] ?? [] : [];
   const now = bodyKey ? offsetsAt(animation, time).get(bodyKey) ?? [0, 0, 0] : [0, 0, 0];
@@ -38,6 +72,9 @@ export function Timeline({ animation, time, playing, bodyKey, bodyLabel, onTime,
   const [collapsed, setCollapsed] = useState(false);
   const t = useStudioT();
   const animated = Object.keys(animation.tracks).length;
+  const resolvedScale = resolvePlaybackTimeScalePreset(timeScale);
+  const showSpeedBadge = shouldShowTimeScaleBadge(resolvedScale);
+  const speedBadgeText = formatTimeScaleBadge(resolvedScale, t);
   const handlePlayToggle = () => {
     const nextPlaying = !playing;
     if (nextPlaying && animated === 0 && !animation.turntable) {
@@ -54,6 +91,15 @@ export function Timeline({ animation, time, playing, bodyKey, bodyLabel, onTime,
         <button type="button" className="link" aria-label={t('a11y.timeline.expand')} onClick={() => setCollapsed(false)}>
           {animation.turntable ? 'Turntable' : 'Animate'}{animated ? ` · ${animated}` : ''}
         </button>
+        {showSpeedBadge && (
+          <StatusPill
+            tone={resolvedScale < 1 ? 'accent' : 'warn'}
+            dot
+            data-playback-timescale-badge={formatTimeScaleMultiplier(resolvedScale)}
+          >
+            {speedBadgeText}
+          </StatusPill>
+        )}
         <ToolIconButton aria-label={playing ? 'Pause' : 'Play'} onClick={handlePlayToggle}>
           <Icon name={playing ? 'pause' : 'play_arrow'} />
         </ToolIconButton>
@@ -67,7 +113,41 @@ export function Timeline({ animation, time, playing, bodyKey, bodyLabel, onTime,
       <span className="mono">{time.toFixed(2)} / </span>
       <Input className={'dur ' + NUM} type="number" aria-label="Duration" min={0.1} step={0.5} value={animation.duration}
         onChange={e => { const v = Number(e.target.value); if (v >= 0.1) onChange({ ...animation, duration: v }); }} /><span className="mono">s</span>
+      {onTimeScale && (
+        <NativeSelect
+          className="h-6! w-[70px] font-mono text-[11px]"
+          aria-label={t('playback.timeScale.aria')}
+          title={t('playback.timeScale.title')}
+          data-playback-timescale-select="render"
+          value={String(resolvedScale)}
+          onChange={e => onTimeScale(resolvePlaybackTimeScalePreset(Number(e.target.value)))}
+        >
+          {PLAYBACK_TIME_SCALES.map(scale => (
+            <option key={scale} value={String(scale)}>{formatTimeScaleMultiplier(scale)}</option>
+          ))}
+        </NativeSelect>
+      )}
+      {showSpeedBadge && (
+        <StatusPill
+          tone={resolvedScale < 1 ? 'accent' : 'warn'}
+          dot
+          data-playback-timescale-badge={formatTimeScaleMultiplier(resolvedScale)}
+        >
+          {speedBadgeText}
+        </StatusPill>
+      )}
       <label className="check-inline"><input type="checkbox" aria-label="Turntable" checked={animation.turntable} onChange={e => onChange({ ...animation, turntable: e.target.checked })} />{t('render.timeline.turntable')}</label>
+      {onExportVideo && onIncludeTimeScaleOverlay && (
+        <label className="check-inline text-[11px]" title={t('playback.timeScale.exportOverlayTitle')}>
+          <Checkbox
+            aria-label={t('playback.timeScale.exportOverlayAria')}
+            data-playback-timescale-overlay-toggle="render"
+            checked={includeTimeScaleOverlay}
+            onCheckedChange={onIncludeTimeScaleOverlay}
+          />
+          {t('playback.timeScale.exportOverlay')}
+        </label>
+      )}
       {onExportVideo && (
         <Button
           variant="outline"

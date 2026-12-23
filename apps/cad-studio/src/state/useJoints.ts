@@ -6,6 +6,7 @@ import type { WorkspaceMap } from '@barocss/cad-model/robot';
 import { timedPathOf, type Motion as SavedMotion } from '@barocss/cad-model/robot';
 import { refusal } from '@barocss/cad-model/engine';
 import { applyMotionFrame, draftPath, timedMotion, type LoopMotionContext, type Motion } from './motion';
+import { advanceSimulationTime, sanitizePlaybackTimeScale } from '../viewport/playbackTimeScale';
 
 /**
  * The robot's joints as the studio shows them (R1c (3a), moved out of App as it was): the joint-slider pose (RM2, a
@@ -53,7 +54,9 @@ export function useJoints(jointTree: JointTree | null, subscribed: boolean, save
   const motionTime = useMemo(() => createValueStore(0), []);
   const frameStores = useMemo(() => ({ inputs: jointInputStore, pose: poseStore, time: motionTime }), [jointInputStore, poseStore, motionTime]);
   const [motion, setMotion] = useState<Motion | null>(null);
-  const [motionPlaying, setMotionPlaying] = useState(false), [motionLoop, setMotionLoop] = useState(false), [motionSpeed, setMotionSpeed] = useState(1);
+  const [motionPlaying, setMotionPlaying] = useState(false), [motionLoop, setMotionLoop] = useState(false), [motionSpeed, setMotionSpeedRaw] = useState(1);
+  const [includeMotionTimeScaleOverlay, setIncludeMotionTimeScaleOverlay] = useState(true);
+  const setMotionSpeed = useCallback((next: number) => setMotionSpeedRaw(sanitizePlaybackTimeScale(next)), []);
   // (Which motion plays: the draft (null), or one the document saves by name — RobotSettings.motions, in degrees and mm,
   // timed as a radians path by the core's timedPathOf.)
   const [motionChoice, setMotionChoice] = useState<string | null>(null);
@@ -105,7 +108,7 @@ export function useJoints(jointTree: JointTree | null, subscribed: boolean, save
     const T = motion.duration, tree = jointTree;
     let last = performance.now();
     let frame = requestAnimationFrame(function step(now) {
-      let t = motionTime.get() + (now - last) / 1000 * motionSpeed, more = true; last = now;
+      let t = advanceSimulationTime(motionTime.get(), (now - last) / 1000, motionSpeed), more = true; last = now;
       if (t >= T) { if (motionLoop && T > 0) t %= T; else { t = T; more = false; setMotionPlaying(false); } }
       try { applyMotionFrame(tree, motion, t, frameStores); }
       catch (error) { setMotionPlaying(false); onMotionError?.(error); return; }
@@ -114,7 +117,7 @@ export function useJoints(jointTree: JointTree | null, subscribed: boolean, save
     return () => cancelAnimationFrame(frame);
   }, [motionPlaying, motion, motionLoop, motionSpeed, motionTime, frameStores, jointTree, onMotionError]);
   return { poseStore, jointInputStore, readJointInputs: jointInputStore.get, jointValues, setJointValues, jointPlaying, setJointPlaying, pathCheck, setPathCheck, jointWaypoints, setJointWaypoints, workspace, setWorkspace, jointFk,
-    motionTime, motion, motionPlaying, setMotionPlaying, motionLoop, setMotionLoop, motionSpeed, setMotionSpeed, playMotion, scrubMotion, stopMotion, motionChoice, setMotionChoice, freezeMotion: frozenMotion, showMotionAt,
+    motionTime, motion, motionPlaying, setMotionPlaying, motionLoop, setMotionLoop, motionSpeed, setMotionSpeed, includeMotionTimeScaleOverlay, setIncludeMotionTimeScaleOverlay, playMotion, scrubMotion, stopMotion, motionChoice, setMotionChoice, freezeMotion: frozenMotion, showMotionAt,
     motionContact, setMotionContact, contactShown };
 }
 

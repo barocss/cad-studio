@@ -155,7 +155,12 @@ export interface ViewportHandle {
   /** Read-only GPU-driven large-assembly batching & culling stats. */
   meshAssemblyGpuDrivenStats?(): import('./meshAssembly').MeshAssemblyGpuDrivenStats | null;
   /** A WebM of `count` frames at `fps`, frame i drawn by `draw(i)` first (RS2: a motion, the Render turntable). */
-  recordVideo(count: number, fps: number, draw: (i: number) => void): Promise<Blob>;
+  recordVideo(
+    count: number,
+    fps: number,
+    draw: (i: number) => void,
+    postDraw?: (ctx: OffscreenCanvasRenderingContext2D, width: number, height: number, frameIndex: number) => void,
+  ): Promise<Blob>;
   /** The camera as render settings keep it, and back. */
   /** Pick one visible surface for Render focus. Null means background/cancel; the return value cancels the pick. */
   pickRenderFocus(done: (focus: number | null) => void): () => void;
@@ -1732,7 +1737,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     meshAssemblyGpuDrivenStats() {
       return renderer.current?.meshAssemblyGpuDrivenStats?.() ?? null;
     },
-    recordVideo(count, fps, draw) { return recordCanvas(canvas.current!, count, fps, draw, request, renderer.current?.drawNow ? () => renderer.current?.drawNow?.() : undefined); },
+    recordVideo(count, fps, draw, postDraw) { return recordCanvas(canvas.current!, count, fps, draw, request, renderer.current?.drawNow ? () => renderer.current?.drawNow?.() : undefined, postDraw); },
     pickRenderFocus(done) {
       finishFocusPick(null);
       if (!propsRef.current.render || propsRef.current.sketch || !renderer.current?.pickSurfacePoint) { done(null); return () => undefined; }

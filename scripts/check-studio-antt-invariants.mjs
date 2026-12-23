@@ -119,6 +119,14 @@ export const REQUIRED_STUDIO_ANTT_THEOREMS = Object.freeze({
     'mutation_buckling_only_marks_stale',
     'doc_reset_clears_all_results',
   ]),
+  StudioPlaybackTimeScale: Object.freeze([
+    'timescale_unit_identity',
+    'timescale_slowmo_shows_badge',
+    'timescale_slowmo_strictly_slower',
+    'timescale_fast_shows_badge',
+    'timescale_fast_strictly_faster',
+    'timescale_pose_invariance',
+  ]),
 });
 
 function stripAnttLineComments(source) {

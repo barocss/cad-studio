@@ -14,6 +14,8 @@ import type { RobotExportController } from './useRobotExports';
 import { applyJointLimitToDoc, clampJointPoseToSettings } from '../assembly/jointLimitEditor';
 import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
 
+import type { RecordVideoOptions } from '../viewport/useRenderPlayback';
+
 export interface RobotInspectorChanges {
   canChangeDocument(): boolean;
   pushUndo(): void;
@@ -26,7 +28,7 @@ export interface RobotInspectorProps {
   motion: ReturnType<typeof useJoints>;
   loopMotionContext?: LoopMotionContext;
   chosenMotion: { duration?: number; problem?: string };
-  video: { busy: boolean; record(seconds: number, draw: (time: number) => void, name: string): Promise<void> };
+  video: { busy: boolean; record(seconds: number, draw: (time: number) => void, name: string, options?: RecordVideoOptions): Promise<void> };
   changes: RobotInspectorChanges;
   engine?: EngineClient;
 }
@@ -38,7 +40,7 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
     reportMotionError, exportUrdfFile, exportMjcfFile, exportSdfFile, exportUsdFile } = controller;
   const { poseStore, jointInputStore, readJointInputs, setJointValues, jointPlaying, setJointPlaying, pathCheck, setPathCheck,
     jointWaypoints, setJointWaypoints, workspace, setWorkspace, motionTime, motion, motionPlaying, setMotionPlaying,
-    motionLoop, setMotionLoop, motionSpeed, setMotionSpeed, playMotion, scrubMotion, stopMotion, motionChoice,
+    motionLoop, setMotionLoop, motionSpeed, setMotionSpeed, includeMotionTimeScaleOverlay, setIncludeMotionTimeScaleOverlay, playMotion, scrubMotion, stopMotion, motionChoice,
     setMotionChoice, freezeMotion, showMotionAt, motionContact, contactShown } = joints;
   const { busy: videoBusy, record: recordVideo } = video;
   const { canChangeDocument, pushUndo, setDoc, setDirty } = changes;
@@ -51,7 +53,19 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
           contact: contactShown && motionContact ? `Contact ${jointTree.links.find(x => x.id === motionContact.links[0])?.name ?? motionContact.links[0]} – ${jointTree.links.find(x => x.id === motionContact.links[1])?.name ?? motionContact.links[1]} at t ${motionContact.toi.toFixed(2)} s` : null,
           chosenDuration: chosenMotion.duration, chosenProblem: chosenMotion.problem,
           controls: { onPlay: playMotion, onPause: () => setMotionPlaying(false), onTime: scrubMotion, onLoop: setMotionLoop, onSpeed: setMotionSpeed,
-            onExportVideo: () => { const m = freezeMotion(); if (!m) return; setMotionPlaying(false); void recordVideo(m.duration, t => showMotionAt(m, t), `${fileName}-${motionChoice ?? 'motion'}.webm`); }, exporting: videoBusy,
+            includeTimeScaleOverlay: includeMotionTimeScaleOverlay,
+            onIncludeTimeScaleOverlay: setIncludeMotionTimeScaleOverlay,
+            onExportVideo: () => {
+              const m = freezeMotion();
+              if (!m) return;
+              setMotionPlaying(false);
+              void recordVideo(
+                m.duration,
+                t => showMotionAt(m, t),
+                `${fileName}-${motionChoice ?? 'motion'}.webm`,
+                { timeScale: motionSpeed, includeTimeScaleOverlay: includeMotionTimeScaleOverlay },
+              );
+            }, exporting: videoBusy,
             saved: (doc.robot?.motions ?? []).map(m => m.name), choice: motionChoice, onChoose: setMotionChoice,
             // (The draft kept in the document: replacing one of the same name; an undo step, the file dirty.)
             onSave: name => {
