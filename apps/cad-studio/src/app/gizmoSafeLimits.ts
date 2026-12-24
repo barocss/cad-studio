@@ -414,6 +414,9 @@ export function resolveEdgeBlendMaxSafeMm(
   return safe;
 }
 
+/** Maximum safe instance count for linear and curve patterns (matching circular pattern's 64-copy cap). */
+export const PATTERN_MAX_SAFE_COUNT = 64;
+
 /**
  * Unified proactive upper bound for 3D gizmos and HUD spinbuttons/sliders.
  * Returns `null` when no geometric upper bound applies.
@@ -432,6 +435,14 @@ export function resolveProactiveFieldMax(
   }
   if (active.cmd.id === 'shell' && (fieldKey === 't' || fieldKey === 'thickness')) {
     return resolveShellMaxSafeThicknessMm(active, bodies);
+  }
+  if (
+    (active.cmd.id === 'linear-pattern'
+      || active.cmd.id === 'linear-feature-pattern'
+      || active.cmd.id === 'curve-body-pattern')
+    && (fieldKey === 'count' || fieldKey === 'count2')
+  ) {
+    return PATTERN_MAX_SAFE_COUNT;
   }
   return null;
 }

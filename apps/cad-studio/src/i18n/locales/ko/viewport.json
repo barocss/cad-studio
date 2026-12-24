@@ -500,5 +500,13 @@
   "playback.assemblyTimeline.readoutExplode": "분해 {pct}%",
   "playback.assemblyTimeline.readoutCamera": "카메라 {az}° / {el}°",
   "playback.assemblyTimeline.readoutSection": "단면 {offset} mm",
-  "playback.assemblyTimeline.readoutMates": "메이트 {count}개"
+  "playback.assemblyTimeline.readoutMates": "메이트 {count}개",
+  "viewport.gizmo.loftStartTangent": "시작 접선",
+  "viewport.gizmo.loftEndTangent": "끝 접선",
+  "viewport.gizmo.sweepTwist": "비틀림",
+  "viewport.gizmo.sweepScale": "끝단 배율",
+  "viewport.gizmo.pipeWall": "벽 두께",
+  "viewport.gizmo.curveSpacing": "간격",
+  "viewport.gizmo.curveCount": "개수",
+  "viewport.gizmo.curveStartOffset": "시작 오프셋"
 }

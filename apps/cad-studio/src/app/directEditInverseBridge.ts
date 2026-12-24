@@ -52,6 +52,84 @@ function readPreferredMode(values: Values): DirectInverseMode {
   return values[DIRECT_INVERSE_MODE_KEY] === 'direct-offset' ? 'direct-offset' : 'parametric';
 }
 
+function numericDimVal(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Keeps `made.values` (`w`, `d`, `h`) synchronized when Class 1 parametric inverse (`+0` history)
+ * updates a `box` primitive's `extrude.height` or underlying rectangle `sketch` so the timeline
+ * node label (`Box W×D×H` / `박스 W×D×H`) immediately reflects the new dimensions (#1317).
+ */
+export function syncParametricBoxMadeValues(doc: StudioDoc, targetNodeIndex: number): StudioDoc {
+  const nodes = doc.nodes;
+  if (!nodes.length) return doc;
+  const target = nodes[targetNodeIndex];
+  if (!target) return doc;
+
+  // Locate the owning `extrude` with `made.command === 'box'` (either target itself or an extrude consuming target sketch).
+  let boxExtrudeIndex = -1;
+  if (target.kind === 'extrude' && target.made?.command === 'box') {
+    boxExtrudeIndex = targetNodeIndex;
+  } else if (target.kind === 'sketch') {
+    for (let i = targetNodeIndex + 1; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (n.kind === 'extrude' && n.sketch === targetNodeIndex && n.made?.command === 'box') {
+        boxExtrudeIndex = i;
+        break;
+      }
+    }
+  }
+  if (boxExtrudeIndex < 0) return doc;
+  const extrudeNode = nodes[boxExtrudeIndex];
+  if (extrudeNode.kind !== 'extrude' || !extrudeNode.made) return doc;
+
+  const sketchNode = nodes[extrudeNode.sketch];
+  const nextValues: Record<string, unknown> = { ...(extrudeNode.made.values ?? {}) };
+  let changed = false;
+
+  const hNum = numericDimVal(extrudeNode.height);
+  if (hNum !== null) {
+    const roundedH = Math.round(Math.abs(hNum) * 1000) / 1000;
+    if (nextValues.h !== roundedH) {
+      nextValues.h = roundedH;
+      changed = true;
+    }
+  }
+  if (sketchNode?.kind === 'sketch' && sketchNode.profile === 'rectangle') {
+    const x0 = numericDimVal(sketchNode.min[0]);
+    const y0 = numericDimVal(sketchNode.min[1]);
+    const x1 = numericDimVal(sketchNode.max[0]);
+    const y1 = numericDimVal(sketchNode.max[1]);
+    if (x0 !== null && x1 !== null) {
+      const w = Math.round(Math.abs(x1 - x0) * 1000) / 1000;
+      if (nextValues.w !== w) {
+        nextValues.w = w;
+        changed = true;
+      }
+    }
+    if (y0 !== null && y1 !== null) {
+      const d = Math.round(Math.abs(y1 - y0) * 1000) / 1000;
+      if (nextValues.d !== d) {
+        nextValues.d = d;
+        changed = true;
+      }
+    }
+  }
+  if (!changed) return doc;
+  const nextNodes = nodes.slice();
+  nextNodes[boxExtrudeIndex] = {
+    ...extrudeNode,
+    made: {
+      ...extrudeNode.made,
+      values: nextValues as typeof extrudeNode.made.values,
+    },
+  };
+  return { ...doc, nodes: nextNodes };
+}
+
 function resolveSignedFaceDelta(
   cmdId: string,
   ctx: Ctx,
@@ -138,7 +216,13 @@ export function resolveStudioDirectEditInverse(
     return null;
   }
 
-  const parametricCandidate = resolution.candidates.find(c => c.kind === 'parametric') ?? null;
+  const rawParametric = resolution.candidates.find(c => c.kind === 'parametric') ?? null;
+  const parametricCandidate = rawParametric
+    ? Object.freeze({
+        ...rawParametric,
+        doc: syncParametricBoxMadeValues(rawParametric.doc, rawParametric.targetNodeIndex),
+      })
+    : null;
   let directCandidate = resolution.candidates.find(c => c.kind === 'direct-offset') ?? null;
   // Always build offset-face direct candidates via offsetCmd.build() so face signatures are
   // captured (preventing BAD_VALUE "stored individual signature" refusals on curved/hole faces, #550).

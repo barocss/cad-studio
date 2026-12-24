@@ -192,6 +192,7 @@ const MADE_COMMAND_FEATURE_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   text: 'cmd.text',
   hole: 'history.feature.hole',
   pipe: 'history.feature.pipe',
+  'open-path-sweep': 'history.feature.pipe',
   'offset-face': 'history.feature.offsetFace',
   extrude: 'history.feature.extrude',
   revolve: 'history.feature.revolve',

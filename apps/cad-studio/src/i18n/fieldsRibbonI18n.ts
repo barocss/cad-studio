@@ -424,6 +424,8 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Pattern', '패턴'],
   ['Circular', '원형 패턴'],
   ['mirror', '대칭'],
+  ['open-path-sweep', '파이프'],
+  ['Pipe', '파이프'],
   ['Box', '박스'],
 ]);
 
@@ -609,6 +611,9 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   if (measuredMatch) {
     const cleanedVal = measuredMatch[1].replace(/\s+\bb\d+(?:_part\d+|_neg|_pos)?\b/g, '').trim();
     return studioT(locale, 'diagnostic.notice.measuredValue', { value: cleanedVal });
+  }
+  if (/The path bends too tightly for this profile/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.sweepPathTooTight');
   }
   if (!table) return text;
   if (table[trimmed]) return table[trimmed];

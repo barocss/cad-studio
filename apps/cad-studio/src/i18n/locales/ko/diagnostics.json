@@ -364,5 +364,6 @@
   "diagnostic.notice.alreadyHorizontal": "이미 수평 상태입니다.",
   "diagnostic.notice.openPathSweep": "열린 경로 스윕",
   "diagnostic.notice.thinExtrude": "얇은 돌출",
-  "diagnostic.notice.measuredValue": "측정값: {value}"
+  "diagnostic.notice.measuredValue": "측정값: {value}",
+  "diagnostic.notice.sweepPathTooTight": "현재 단면 크기에 비해 경로 굽힘이 너무 급합니다. 지름을 줄이거나 곡률 반지름을 늘려 주세요."
 }

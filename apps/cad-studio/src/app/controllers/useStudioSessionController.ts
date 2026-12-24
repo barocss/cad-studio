@@ -18,6 +18,7 @@ import {
   type OpenPathSweepSectionPatch,
 } from '../../sketch/openPathSweepBridge';
 import { getSketchShapes } from '../../sketch/sketch2dTransform';
+import { translateNoticeText } from '../../i18n/fieldsRibbonI18n';
 import { patchCommandFromConstructionPlane, type ConstructionPlaneVisual } from '../../viewport/constructionPlanes';
 import { prepareSketchLaunch } from '../../sketch/sketchLaunch';
 import type { CadOperationProgress } from '@barocss/cad';
@@ -5269,7 +5270,12 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
         reply => {
           if (docNow.current !== currentDoc || sketchGeneration.current !== expectedGen) return;
           if (!reply.ok) {
-            setToast(reply.error);
+            const locale = loadStudioLocale();
+            setToast({
+              ...reply.error,
+              title: translateNoticeText(locale, reply.error.title),
+              hint: translateNoticeText(locale, reply.error.hint),
+            });
             return;
           }
           if (!commitRef.current(targetDoc, true, false, true)) return;
@@ -5404,7 +5410,12 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
         reply => {
           if (seq !== sweepEditSeqRef.current || docNow.current !== currentDoc) return;
           if (!reply.ok) {
-            setToast(reply.error);
+            const locale = loadStudioLocale();
+            setToast({
+              ...reply.error,
+              title: translateNoticeText(locale, reply.error.title),
+              hint: translateNoticeText(locale, reply.error.hint),
+            });
             return;
           }
           const wasEditingSweep = editNodeNow.current === sweepIndex;

@@ -428,5 +428,8 @@
   "hud.choice.symmetricParting": "대칭 (분할 평면)",
   "hud.choice.twoSidesParting": "양쪽 (분할 평면)",
   "hud.step.partingPlane": "분할 평면",
-  "hud.flipDraftPull": "기울기 방향 반전"
+  "hud.flipDraftPull": "기울기 방향 반전",
+  "hud.flipLinearPatternDirection": "패턴 방향 반전",
+  "hud.flipRevolveDirection": "회전 방향 반전",
+  "hud.pattern.countMaxHint": "개수는 {min}~{max} 사이여야 합니다."
 }

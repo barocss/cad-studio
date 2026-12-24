@@ -1,12 +1,14 @@
 import { avoidHoleTangentWallOnDrag, avoidPlanarCutCylinderTangencyOnDrag } from './holeDragTangentGuard';
-import { resolveDraftMaxSafeDeg, resolveExtrudeMaxSafeDraftDeg, resolveProactiveFieldMax } from '../app/gizmoSafeLimits';
-import { resolveCurvePatternGuideSpec } from './curvePatternGuide';
+import { PATTERN_MAX_SAFE_COUNT, resolveDraftMaxSafeDeg, resolveExtrudeMaxSafeDraftDeg, resolveProactiveFieldMax } from '../app/gizmoSafeLimits';
+import { resolveCurvePatternGuideSpec, type CurvePatternGuideSpec } from './curvePatternGuide';
+import { resolveSketchNodePlane } from '../app/splitToolPicker';
+import { toWorld } from '@barocss/cad-model/sketch';
 import { ownedHistoryFilletHandle, historyFilletCanPatch, type HistoryFilletReceipt } from '../state/historyFilletRadiusReceipt';
 import { commandFieldLabel } from '../app/commandFieldLabel';
 import { computeScaleGizmoDrag } from './scaleGizmoTransform';
 import { captureScalarDraft as captureCommandScalarDraft } from './filletScalarDraft';
 import { useMemo, useRef, type Dispatch, type SetStateAction, type RefObject } from 'react';
-import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
+import { dimNumber, fmt, type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { cross, type Vec3 } from '@barocss/cad-model/engine';
 import { patchValues, refOf, selectedBodies, type Ctx, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
@@ -399,7 +401,7 @@ export function resolveChamferSecondaryHandleSpec(
   edgeDir: Vec3 | null | undefined,
   values: Values,
 ): HandleSpec | null {
-  if (values.profile !== 'two-distance' || !primaryHandle || !isFiniteVec3(primaryHandle.at)) return null;
+  if ((values.profile !== 'two-distance' && values.profile !== 'two-distances') || !primaryHandle || !isFiniteVec3(primaryHandle.at)) return null;
   const dir = normalizeVec3(primaryHandle.dir);
   if (!dir) return null;
   const eDir = normalizeVec3(edgeDir);
@@ -528,16 +530,28 @@ export function resolveDraftTiltGizmoSpec(
 
 function firstSelectedEdgeDirection(selection: Selection, bodies: readonly BodyResult[]): Vec3 | null {
   const pick = selection.edges[0];
-  if (!pick) return null;
-  const edge = bodies[pick.body]?.mesh.edges[pick.edge];
-  if (!edge?.a || !edge?.b) return null;
-  return normalizeVec3([edge.b[0] - edge.a[0], edge.b[1] - edge.a[1], edge.b[2] - edge.a[2]]);
+  if (pick) {
+    const edge = bodies[pick.body]?.mesh.edges[pick.edge];
+    if (edge?.a && edge?.b) {
+      return normalizeVec3([edge.b[0] - edge.a[0], edge.b[1] - edge.a[1], edge.b[2] - edge.a[2]]);
+    }
+  }
+  const facePick = selection.faces[0];
+  if (facePick) {
+    const mesh = bodies[facePick.body]?.mesh;
+    const edge = mesh?.edges.find(e => !e.boundary && (e.faces[0] === facePick.face || e.faces[1] === facePick.face) && e.a && e.b);
+    if (edge?.a && edge?.b) {
+      return normalizeVec3([edge.b[0] - edge.a[0], edge.b[1] - edge.a[1], edge.b[2] - edge.a[2]]);
+    }
+  }
+  return null;
 }
 
 type GizmoActiveInput = {
   readonly cmd: { readonly id: string };
-  readonly ctx?: { readonly selection?: Selection };
+  readonly ctx?: { readonly selection?: Selection; readonly doc?: StudioDoc };
   readonly values: Readonly<Record<string, unknown>>;
+  readonly fillet?: { readonly radiusMode?: string };
 } | null | undefined;
 
 function parseOptionalVec3(raw: unknown): Vec3 | null {
@@ -628,9 +642,13 @@ export function resolveCircularPatternRingSpec(
   const orbitRadius = Math.hypot(projected[0], projected[1], projected[2]);
   const radial = normalizeVec3(projected) ?? splitPlaneTangentAxes(axis)[0];
 
+  const rawCount = parseOptionalNumber(values.count);
+  if (rawCount !== null && (!Number.isInteger(rawCount) || rawCount < 2 || rawCount > PATTERN_MAX_SAFE_COUNT)) {
+    return null;
+  }
   const rawSpan = parseOptionalNumber(values.span);
   const value = clampGizmoAngle(rawSpan ?? 360, 1, 360, 1);
-  const count = Math.max(2, Math.min(64, Math.round(parseOptionalNumber(values.count) ?? 4)));
+  const count = Math.max(2, Math.min(PATTERN_MAX_SAFE_COUNT, Math.round(rawCount ?? 4)));
   return {
     origin,
     axis,
@@ -846,8 +864,313 @@ export function resolveRibWidthHandleSpec(
 }
 
 /**
+ * Computes individual per-face thickness drag arrows when `shell` is in `wallMode === 'per-face'` (#1322).
+ * Each wall key (`bottomWall`, `topWall`, `frontWall`, `backWall`, `leftWall`, `rightWall`, or `wallN`)
+ * gets its own inward-pointing arrow anchored on the corresponding face.
+ */
+export function resolveShellPerFaceHandleSpecs(
+  active: GizmoActiveInput,
+  bodies: readonly BodyResult[],
+): HandleSpec[] {
+  if (!active || active.cmd.id !== 'shell' || active.values.wallMode !== 'per-face') return [];
+  const body = targetBodyOf(active, bodies);
+  const bounds = body?.mesh?.bounds;
+  if (!bounds || !isFiniteVec3(bounds.min) || !isFiniteVec3(bounds.max)) return [];
+  const { min, max } = bounds;
+  const cx = (min[0] + max[0]) / 2;
+  const cy = (min[1] + max[1]) / 2;
+  const cz = (min[2] + max[2]) / 2;
+
+  const boxWallMap: Readonly<Record<string, { readonly origin: Vec3; readonly inward: Vec3; readonly span: number }>> = {
+    bottomWall: { origin: [cx, cy, min[2]], inward: [0, 0, 1], span: Math.max(0, max[2] - min[2]) },
+    topWall: { origin: [cx, cy, max[2]], inward: [0, 0, -1], span: Math.max(0, max[2] - min[2]) },
+    frontWall: { origin: [cx, min[1], cz], inward: [0, 1, 0], span: Math.max(0, max[1] - min[1]) },
+    backWall: { origin: [cx, max[1], cz], inward: [0, -1, 0], span: Math.max(0, max[1] - min[1]) },
+    leftWall: { origin: [min[0], cy, cz], inward: [1, 0, 0], span: Math.max(0, max[0] - min[0]) },
+    rightWall: { origin: [max[0], cy, cz], inward: [-1, 0, 0], span: Math.max(0, max[0] - min[0]) },
+  };
+
+  const out: HandleSpec[] = [];
+  for (const [key, rawVal] of Object.entries(active.values)) {
+    const wallMeta = boxWallMap[key];
+    if (wallMeta) {
+      const tVal = Math.max(0.1, parseOptionalNumber(rawVal) ?? 2);
+      const inset = Math.min(tVal, wallMeta.span * 0.45);
+      out.push({
+        key,
+        at: [
+          wallMeta.origin[0] + wallMeta.inward[0] * inset,
+          wallMeta.origin[1] + wallMeta.inward[1] * inset,
+          wallMeta.origin[2] + wallMeta.inward[2] * inset,
+        ],
+        dir: wallMeta.inward,
+        min: 0.1,
+        max: 50,
+        step: 0.25,
+      });
+      continue;
+    }
+    const wallIdxMatch = /^wall(\d+)$/.exec(key);
+    if (wallIdxMatch) {
+      const fi = Number(wallIdxMatch[1]);
+      const face = body?.mesh.faces[fi];
+      if (face && isFiniteVec3(face.centroid)) {
+        const n = normalizeVec3(face.normal) ?? [0, 0, 1];
+        const inward: Vec3 = [-n[0], -n[1], -n[2]];
+        const tVal = Math.max(0.1, parseOptionalNumber(rawVal) ?? 2);
+        out.push({
+          key,
+          at: [
+            face.centroid[0] + inward[0] * tVal,
+            face.centroid[1] + inward[1] * tVal,
+            face.centroid[2] + inward[2] * tVal,
+          ],
+          dir: inward,
+          min: 0.1,
+          max: 50,
+          step: 0.25,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+function sketchCenter2D(node: SketchNode, params?: Readonly<Record<string, number>>): [number, number] {
+  if (node.profile === 'rectangle') {
+    const x0 = dimNumber(node.min[0], params);
+    const y0 = dimNumber(node.min[1], params);
+    const x1 = dimNumber(node.max[0], params);
+    const y1 = dimNumber(node.max[1], params);
+    return [(x0 + x1) / 2, (y0 + y1) / 2];
+  }
+  if (node.profile === 'circle') {
+    return [dimNumber(node.center[0], params), dimNumber(node.center[1], params)];
+  }
+  if (node.profile === 'polygon' && node.points.length > 0) {
+    let sx = 0, sy = 0;
+    for (const p of node.points) {
+      sx += dimNumber(p[0], params);
+      sy += dimNumber(p[1], params);
+    }
+    return [sx / node.points.length, sy / node.points.length];
+  }
+  if (node.profile === 'loop' && node.segments.length > 0) {
+    let sx = 0, sy = 0;
+    for (const seg of node.segments) {
+      sx += dimNumber(seg.start[0], params);
+      sy += dimNumber(seg.start[1], params);
+    }
+    return [sx / node.segments.length, sy / node.segments.length];
+  }
+  return [0, 0];
+}
+
+/**
+ * Computes start & end tangent magnitude 3D drag handles for `loft` anchored at the first and last
+ * selected sketch/face section centroids along their section normals (#1322).
+ */
+export function resolveLoftHandleSpecs(
+  active: GizmoActiveInput,
+  bodies: readonly BodyResult[],
+): HandleSpec[] {
+  if (!active || active.cmd.id !== 'loft') return [];
+  const sel = active.ctx?.selection;
+  const doc = active.ctx?.doc;
+  const frames: { centroid: Vec3; normal: Vec3 }[] = [];
+
+  for (const skIdx of sel?.sketches ?? []) {
+    const node = doc?.nodes[skIdx];
+    if (!node || node.kind !== 'sketch') continue;
+    try {
+      const plane = resolveSketchNodePlane(doc!, skIdx);
+      const mid = sketchCenter2D(node, doc!.parameters);
+      const centroid = toWorld(plane, mid) as Vec3;
+      const normal = normalizeVec3(plane.normal) ?? [0, 0, 1];
+      if (isFiniteVec3(centroid)) frames.push({ centroid, normal });
+    } catch {
+      // Skip unresolvable sketch plane
+    }
+  }
+  for (const fp of sel?.faces ?? []) {
+    const face = bodies[fp.body]?.mesh.faces[fp.face];
+    if (face && isFiniteVec3(face.centroid)) {
+      frames.push({ centroid: face.centroid, normal: normalizeVec3(face.normal) ?? [0, 0, 1] });
+    }
+  }
+  if (frames.length < 2) return [];
+  const start = frames[0]!;
+  const end = frames[frames.length - 1]!;
+  const spanVec: Vec3 = [end.centroid[0] - start.centroid[0], end.centroid[1] - start.centroid[1], end.centroid[2] - start.centroid[2]];
+  const spanDir = normalizeVec3(spanVec) ?? start.normal;
+  const startSign = (start.normal[0] * spanDir[0] + start.normal[1] * spanDir[1] + start.normal[2] * spanDir[2]) >= 0 ? 1 : -1;
+  const endSign = (end.normal[0] * spanDir[0] + end.normal[1] * spanDir[1] + end.normal[2] * spanDir[2]) <= 0 ? 1 : -1;
+  const startDir: Vec3 = [start.normal[0] * startSign, start.normal[1] * startSign, start.normal[2] * startSign];
+  const endDir: Vec3 = [end.normal[0] * endSign, end.normal[1] * endSign, end.normal[2] * endSign];
+  return [
+    { key: 'startMagnitude', at: start.centroid, dir: startDir, min: 0, max: 5, step: 0.1, unit: '×', scale: 0.05 },
+    { key: 'endMagnitude', at: end.centroid, dir: endDir, min: 0, max: 5, step: 0.1, unit: '×', scale: 0.05 },
+  ];
+}
+
+export interface SweepCurveGizmoSpecs {
+  readonly twistRing: RotationalArcGizmoSpec;
+  readonly scaleHandle: HandleSpec;
+}
+
+/**
+ * Computes end-of-path 3D `sweepTwist` rotational arc and `sweepScale` radial drag handle for `sweep-curve` (#1322, #1318).
+ */
+export function resolveSweepCurveGizmoSpecs(
+  active: GizmoActiveInput,
+  bodies: readonly BodyResult[],
+): SweepCurveGizmoSpecs | null {
+  if (!active || active.cmd.id !== 'sweep-curve') return null;
+  const sel = active.ctx?.selection;
+  const doc = active.ctx?.doc;
+  let endOrigin: Vec3 | null = null;
+  let endTangent: Vec3 | null = null;
+
+  const edgePick = sel?.edges?.[0];
+  if (edgePick) {
+    const edge = bodies[edgePick.body]?.mesh.edges[edgePick.edge];
+    if (edge && isFiniteVec3(edge.a) && isFiniteVec3(edge.b)) {
+      endOrigin = [edge.b[0], edge.b[1], edge.b[2]];
+      endTangent = normalizeVec3([edge.b[0] - edge.a[0], edge.b[1] - edge.a[1], edge.b[2] - edge.a[2]]);
+    }
+  }
+  if (!endOrigin && doc) {
+    const skelIdx = doc.nodes.findIndex(n => n.kind === 'skeleton' && Array.isArray(n.points) && n.points.length >= 2);
+    if (skelIdx >= 0) {
+      const skel = doc.nodes[skelIdx];
+      if (skel.kind === 'skeleton' && Array.isArray(skel.points) && skel.points.length >= 2) {
+        const lastRaw = skel.points[skel.points.length - 1];
+        const prevRaw = skel.points[skel.points.length - 2];
+        const last: Vec3 = [dimNumber(lastRaw[0], doc.parameters), dimNumber(lastRaw[1], doc.parameters), dimNumber(lastRaw[2], doc.parameters)];
+        const prev: Vec3 = [dimNumber(prevRaw[0], doc.parameters), dimNumber(prevRaw[1], doc.parameters), dimNumber(prevRaw[2], doc.parameters)];
+        if (isFiniteVec3(last) && isFiniteVec3(prev)) {
+          endOrigin = last;
+          endTangent = normalizeVec3([last[0] - prev[0], last[1] - prev[1], last[2] - prev[2]]);
+        }
+      }
+    }
+  }
+  if (!endOrigin && doc && (sel?.sketches?.length ?? 0) >= 1) {
+    const lastSkIdx = sel!.sketches![sel!.sketches!.length - 1]!;
+    const skNode = doc.nodes[lastSkIdx];
+    if (skNode?.kind === 'sketch') {
+      try {
+        const plane = resolveSketchNodePlane(doc, lastSkIdx);
+        const mid = sketchCenter2D(skNode, doc.parameters);
+        endOrigin = toWorld(plane, mid) as Vec3;
+        endTangent = normalizeVec3(plane.normal);
+      } catch {
+        // Fallback below
+      }
+    }
+  }
+  if (!endOrigin) {
+    const body = targetBodyOf(active, bodies);
+    const bounds = body?.mesh?.bounds;
+    if (bounds && isFiniteVec3(bounds.min) && isFiniteVec3(bounds.max)) {
+      endOrigin = [bounds.max[0], (bounds.min[1] + bounds.max[1]) / 2, (bounds.min[2] + bounds.max[2]) / 2];
+      endTangent = [1, 0, 0];
+    } else {
+      return null;
+    }
+  }
+  const axis = endTangent ?? [1, 0, 0];
+  const [radial] = splitPlaneTangentAxes(axis);
+  const twistVal = clampGizmoAngle(parseOptionalNumber(active.values.sweepTwist) ?? 0, -180, 180, 1);
+  return {
+    twistRing: {
+      origin: endOrigin,
+      axis,
+      radial,
+      value: twistVal,
+      min: -180,
+      max: 180,
+    },
+    scaleHandle: {
+      key: 'sweepScale',
+      at: endOrigin,
+      dir: radial,
+      min: 0.1,
+      max: 5,
+      step: 0.05,
+      unit: '×',
+      scale: 0.05,
+    },
+  };
+}
+
+/**
+ * Computes interactive 3D drag handles (`spacing`, `count`, `startOffset`) along the active
+ * `curve-body-pattern` guide curve (#1322).
+ */
+export function resolveCurvePatternHandleSpecs(
+  active: GizmoActiveInput,
+  guideSpec: CurvePatternGuideSpec | null,
+): HandleSpec[] {
+  if (!active || active.cmd.id !== 'curve-body-pattern' || !guideSpec || guideSpec.pathPoints.length < 2) return [];
+  const pts = guideSpec.pathPoints;
+  const stations = guideSpec.stationPoints;
+  const startPt = stations[0] ?? pts[0]!;
+  const startTan = normalizeVec3([pts[1]![0] - pts[0]![0], pts[1]![1] - pts[0]![1], pts[1]![2] - pts[0]![2]]) ?? [1, 0, 0];
+  const lastIdx = pts.length - 1;
+  const endTan = normalizeVec3([pts[lastIdx]![0] - pts[lastIdx - 1]![0], pts[lastIdx]![1] - pts[lastIdx - 1]![1], pts[lastIdx]![2] - pts[lastIdx - 1]![2]]) ?? startTan;
+  const spacingMode = String(active.values.spacingMode ?? 'count');
+  const out: HandleSpec[] = [];
+
+  if (spacingMode === 'spacing') {
+    const secondPt = stations[1] ?? pts[Math.min(1, lastIdx)]!;
+    const dir = normalizeVec3([secondPt[0] - startPt[0], secondPt[1] - startPt[1], secondPt[2] - startPt[2]]) ?? startTan;
+    out.push({ key: 'spacing', at: secondPt, dir, min: 0.5, step: 0.5 });
+  } else if (spacingMode === 'count') {
+    const endStation = stations[stations.length - 1] ?? pts[lastIdx]!;
+    out.push({ key: 'count', at: endStation, dir: endTan, min: 2, max: PATTERN_MAX_SAFE_COUNT, step: 1, unit: '×', scale: 0.2 });
+  }
+  out.push({ key: 'startOffset', at: startPt, dir: startTan, min: 0, max: Math.max(0, guideSpec.totalLengthMm - 0.5), step: 0.5 });
+  return out;
+}
+
+/**
+ * Computes a perpendicular wall-thickness drag arrow (`wall`) for the `pipe` command (#1318).
+ */
+export function resolvePipeWallHandleSpec(
+  active: GizmoActiveInput,
+  bodies: readonly BodyResult[],
+  existingHandles?: readonly HandleSpec[],
+): HandleSpec | null {
+  if (!active || active.cmd.id !== 'pipe') return null;
+  const runHandle = existingHandles?.find(h => h.key === 'h');
+  if (runHandle && isFiniteVec3(runHandle.at)) {
+    const axis = normalizeVec3(runHandle.dir) ?? [0, 0, 1];
+    const [radial] = splitPlaneTangentAxes(axis);
+    return {
+      key: 'wall',
+      at: runHandle.at,
+      dir: radial,
+      min: 0,
+      max: 50,
+      step: 0.25,
+    };
+  }
+  const body = targetBodyOf(active, bodies);
+  const center = bodyBoundsCenter(body);
+  return {
+    key: 'wall',
+    at: center,
+    dir: [1, 0, 0],
+    min: 0,
+    max: 50,
+    step: 0.25,
+  };
+}
+
+/**
  * Computes the second radius drag arrow (`endRadius`) at the opposite endpoint of the primary picked edge
- * when `fillet` is in variable-radius mode (`variable === true` or `endRadius > 0`).
+ * when `fillet` is in variable-radius mode (`variable === true`, `fillet.radiusMode === 'varying'`, or `endRadius > 0`).
  */
 export function resolveFilletEndRadiusHandleSpec(
   active: GizmoActiveInput,
@@ -857,11 +1180,20 @@ export function resolveFilletEndRadiusHandleSpec(
   if (!active || active.cmd.id !== 'fillet') return null;
   const values = active.values;
   const endR = parseOptionalNumber(values.endRadius);
-  const isVariable = values.variable === true || values.variable === 'true' || (endR !== null && endR > 0);
+  const isVariable =
+    values.variable === true
+    || values.variable === 'true'
+    || active.fillet?.radiusMode === 'varying'
+    || (endR !== null && endR > 0);
   if (!isVariable) return null;
 
   const pick = active.ctx?.selection?.edges?.[0];
-  const edge = pick ? bodies[pick.body]?.mesh.edges[pick.edge] : undefined;
+  let edge = pick ? bodies[pick.body]?.mesh.edges[pick.edge] : undefined;
+  if (!edge) {
+    const facePick = active.ctx?.selection?.faces?.[0];
+    const mesh = facePick ? bodies[facePick.body]?.mesh : undefined;
+    edge = mesh?.edges.find(e => !e.boundary && (e.faces[0] === facePick!.face || e.faces[1] === facePick!.face));
+  }
   if (!edge || !isFiniteVec3(edge.a) || !isFiniteVec3(edge.b)) return null;
 
   let endPt: Vec3 = [edge.b[0], edge.b[1], edge.b[2]];
@@ -1363,7 +1695,11 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
           const axisRaw = String(active.values.axis ?? 'x');
           const dir: Vec3 = axisRaw === 'y' ? [0, 1, 0] : axisRaw === 'z' ? [0, 0, 1] : [1, 0, 0];
           const spacing = parseOptionalNumber(active.values.step ?? active.values.spacing) ?? 20;
-          const count = Math.max(2, Math.min(64, Math.round(parseOptionalNumber(active.values.count) ?? 3)));
+          const rawCount = parseOptionalNumber(active.values.count);
+          if (rawCount !== null && (!Number.isInteger(rawCount) || rawCount < 2 || rawCount > PATTERN_MAX_SAFE_COUNT)) {
+            return null;
+          }
+          const count = Math.max(2, Math.min(PATTERN_MAX_SAFE_COUNT, Math.round(rawCount ?? 3)));
           if (!Number.isFinite(spacing) || Math.abs(spacing) < 1e-4) return null;
           return {
             origin,
@@ -1372,21 +1708,62 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         })()
       : null;
 
-  const curvePatternGizmo: TransformGizmo | null =
+  const curvePatternGuideSpec: CurvePatternGuideSpec | null =
     active?.cmd.id === 'curve-body-pattern' && !active.placing && !sketch
-      ? (() => {
-          const spec = resolveCurvePatternGuideSpec(active.ctx.doc, bodies, active.values);
-          if (!spec) return null;
-          const origin = spec.stationPoints[0] ?? spec.pathPoints[0]!;
-          return {
-            origin,
-            curvePatternGuide: spec,
-          };
-        })()
+      ? resolveCurvePatternGuideSpec(active.ctx.doc, bodies, active.values)
       : null;
 
+  const curvePatternGizmo: TransformGizmo | null = curvePatternGuideSpec
+    ? {
+        origin: curvePatternGuideSpec.stationPoints[0] ?? curvePatternGuideSpec.pathPoints[0]!,
+        curvePatternGuide: curvePatternGuideSpec,
+      }
+    : null;
+
+  const sweepCurveSpecs = active?.cmd.id === 'sweep-curve' && !active.placing && !sketch
+    ? resolveSweepCurveGizmoSpecs(active, bodies)
+    : null;
+
+  const sweepTwistGizmo: TransformGizmo | null = sweepCurveSpecs
+    ? (() => {
+        const spec = sweepCurveSpecs.twistRing;
+        const begin = () => dragFrom.current ?? (dragFrom.current = active!.values);
+        return {
+          origin: spec.origin,
+          turnRings: [{
+            id: 'sweep-twist',
+            axis: spec.axis,
+            radial: spec.radial,
+            label: studioT(activeLocale, 'viewport.gizmo.sweepTwist'),
+            color: '#38bdf8',
+            snapDeg: 5,
+            radiusScale: 1.1,
+            valueDeg: spec.value,
+            rangeDeg: [spec.min, spec.max],
+          }],
+          cancelOnEscape: true,
+          onCancel: () => {
+            const from = dragFrom.current;
+            dragFrom.current = null;
+            if (from) setActive(a => a && { ...a, values: from, preview: 'busy' });
+          },
+          onTurnRing: (_ringIndex, degrees, done) => {
+            const from = begin();
+            const startTwist = Number.isFinite(Number(from.sweepTwist)) ? Number(from.sweepTwist) : spec.value;
+            const nextTwist = clampGizmoAngle(startTwist + degrees, spec.min, spec.max, 1);
+            setActive(a => {
+              if (!a) return a;
+              if (Number(a.values.sweepTwist) === nextTwist) return a;
+              return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { sweepTwist: nextTwist }), preview: 'busy' };
+            });
+            if (done) dragFrom.current = null;
+          },
+        };
+      })()
+    : null;
+
   const effectiveGizmo: TransformGizmo | null =
-    gizmo ?? extrudeDraftGizmo ?? chamferAngleGizmo ?? draftTiltGizmo ?? holeAngleGizmo ?? circularPatternGizmo ?? linearPatternGizmo ?? curvePatternGizmo ?? mirrorGizmo;
+    gizmo ?? extrudeDraftGizmo ?? chamferAngleGizmo ?? draftTiltGizmo ?? holeAngleGizmo ?? circularPatternGizmo ?? linearPatternGizmo ?? curvePatternGizmo ?? sweepTwistGizmo ?? mirrorGizmo;
 
   const augmentedHandles: HandleSpec[] = (() => {
     if (draftTiltGizmo && active?.cmd.id === 'draft') {
@@ -1425,6 +1802,27 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     if (circularPatternGizmo) {
       return rawCommandHandles.filter(h => h.key !== 'span');
     }
+    if (active?.cmd.id === 'loft') {
+      const loftSpecs = resolveLoftHandleSpecs(active, bodies);
+      return loftSpecs.length > 0 ? [...rawCommandHandles, ...loftSpecs] : rawCommandHandles;
+    }
+    if (active?.cmd.id === 'sweep-curve' && sweepCurveSpecs) {
+      if (!rawCommandHandles.some(h => h.key === 'sweepScale')) {
+        return [...rawCommandHandles, sweepCurveSpecs.scaleHandle];
+      }
+      return rawCommandHandles;
+    }
+    if (active?.cmd.id === 'pipe') {
+      const wallSpec = resolvePipeWallHandleSpec(active, bodies, rawCommandHandles);
+      if (wallSpec && !rawCommandHandles.some(h => h.key === 'wall')) {
+        return [...rawCommandHandles, wallSpec];
+      }
+      return rawCommandHandles;
+    }
+    if (active?.cmd.id === 'curve-body-pattern' && curvePatternGuideSpec) {
+      const curveHandles = resolveCurvePatternHandleSpecs(active, curvePatternGuideSpec);
+      return curveHandles.length > 0 ? [...rawCommandHandles, ...curveHandles] : rawCommandHandles;
+    }
     if (active?.cmd.id === 'mirror' && mirrorOffsetHandleSpec) {
       if (!rawCommandHandles.some(h => h.key === mirrorOffsetHandleSpec.key)) {
         return [...rawCommandHandles, mirrorOffsetHandleSpec];
@@ -1432,6 +1830,9 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       return rawCommandHandles;
     }
     if (active?.cmd.id === 'shell' && rawCommandHandles.length === 0) {
+      if (active.values.wallMode === 'per-face') {
+        return resolveShellPerFaceHandleSpecs(active, bodies);
+      }
       const shellSpec = resolveShellThicknessHandleSpec(active, bodies);
       return shellSpec ? [shellSpec] : rawCommandHandles;
     }
@@ -1465,17 +1866,39 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     return rawCommandHandles;
   })();
 
+  const fallbackHandleMeta = (key: string): { label: string; defaultValue: number } | null => {
+    switch (key) {
+      case 'startMagnitude':
+        return { label: studioT(activeLocale, 'viewport.gizmo.loftStartTangent'), defaultValue: 1 };
+      case 'endMagnitude':
+        return { label: studioT(activeLocale, 'viewport.gizmo.loftEndTangent'), defaultValue: 1 };
+      case 'sweepScale':
+        return { label: studioT(activeLocale, 'viewport.gizmo.sweepScale'), defaultValue: 1 };
+      case 'wall':
+        return { label: studioT(activeLocale, 'viewport.gizmo.pipeWall'), defaultValue: 0 };
+      case 'spacing':
+        return { label: studioT(activeLocale, 'viewport.gizmo.curveSpacing'), defaultValue: 15 };
+      case 'count':
+        return { label: studioT(activeLocale, 'viewport.gizmo.curveCount'), defaultValue: 5 };
+      case 'startOffset':
+        return { label: studioT(activeLocale, 'viewport.gizmo.curveStartOffset'), defaultValue: 0 };
+      default:
+        return null;
+    }
+  };
+
   // (None while a new shape is still being placed, or when the 3D Scale cube gizmo already owns X/Y/Z axis scaling.)
   const handles: FeatureHandle[] = augmentedHandles.length > 0 && handleCmd && !(active?.cmd.id === 'scale' && effectiveGizmo?.scale) && !(active?.cmd.id === 'split' && effectiveGizmo) ? augmentedHandles.flatMap(h => {
     const fields = handleCmd.fields?.(handleCtx, handleValues) ?? EMPTY_FIELDS, field = fields.find(f => f.key === h.key);
-    const rawValue = handleValues[h.key];
-    if (!field || isHandleValueSuppressed(rawValue, Boolean(active?.exprDrafts?.[h.key]))) return EMPTY_HANDLES;
+    const fallbackMeta = !field ? fallbackHandleMeta(h.key) : null;
+    const rawValue = handleValues[h.key] !== undefined ? handleValues[h.key] : fallbackMeta?.defaultValue;
+    if ((!field && !fallbackMeta) || isHandleValueSuppressed(rawValue, Boolean(active?.exprDrafts?.[h.key]))) return EMPTY_HANDLES;
     const value = Number(rawValue);
     // (Lengths follow the grid step: half of it for half-step arrows; angles and counts keep their own.)
     const isFineHandle =
       h.step === undefined &&
       (['fillet', 'face-fillet', 'chamfer', 'shell', 'rib', 'web', 'thicken', 'draft', 'offset-surface'].includes(handleCmd.id) ||
-        ['r', 'radius', 'endRadius', 't', 'thickness', 'wallThickness', 'inset', 'clearance'].includes(h.key));
+        ['r', 'radius', 'endRadius', 't', 'thickness', 'wallThickness', 'wall', 'inset', 'clearance'].includes(h.key));
     const defaultHandleStep = isFineHandle
       ? (h.arc || h.unit === '°' ? 0.5 : Number.isFinite(value) && Math.abs(value) < 3 ? 0.1 : 0.25)
       : 1;
@@ -1492,14 +1915,16 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     const proactiveMax = active ? resolveProactiveFieldMax(active, h.key, bodies) : null;
     const effectiveMax = proactiveMax !== null ? Math.min(h.max ?? Infinity, proactiveMax) : (h.max ?? Infinity);
     // When Extrude is reversed to a negative distance (`h < 0`), flip the visual arrow direction AND
-    // drag sign together so the orange arrow points in the extrusion direction and dragging matches mouse motion (#1312).
+    // drag sign together so the orange arrow points in the extrusion direction and dragging matches mouse motion (#1312, #1317).
     const flipNegativeExtrudeArrow = allowNegativeExtrudeH && Number.isFinite(value) && value < 0;
     const effectiveScale = flipNegativeExtrudeArrow ? -(h.scale ?? 1) : (h.scale ?? 1);
     const snap = (start: number, mm: number) => snapHandleValue(start, mm, step, effectiveScale, effectiveMin, effectiveMax);
     const pair = h.pair, rawValue2 = pair ? handleValues[pair.key] : undefined;
     if (pair && isHandleValueSuppressed(rawValue2, Boolean(active?.exprDrafts?.[pair.key]))) return EMPTY_HANDLES;
     const value2 = pair ? Number(rawValue2) : NaN;
-    const label = commandFieldLabel(handleCmd.id, active?.fillet, field.key, field.label);
+    const label = field
+      ? commandFieldLabel(handleCmd.id, active?.fillet, field.key, field.label)
+      : fallbackMeta!.label;
     const savedOffset = handleCmd.id === OFFSET_FACE_EDIT;
     if (savedOffset && (!active?.historyOffsetDistance || !readActive)) return EMPTY_HANDLES;
     const history = readActive ? ownedHistoryFilletHandle(historyFillet?.receipt, handleCmd, handleCtx, h, active) : undefined;
@@ -1516,7 +1941,35 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     };
     const canWrite = () => canUseHandle() && (!(history || savedOffset || worldAngle) || (!!readActive && canPatch(readActive())));
     if (pair && !Number.isFinite(value2)) return EMPTY_HANDLES;
-    const frame = history?.frame ?? h;
+    const rawFrame = history?.frame ?? h;
+    // Adjust visual handle anchor & orientation for boundary/negative states (#1317):
+    // 1. Extrude negative distance: flip arrow direction along -normal so it points outward along the extrusion.
+    // 2. Offset Face: translate anchor by `dir * d` so the arrow stays attached to the offset face (e.g. +500 mm).
+    // 3. Fillet/Chamfer oversized refusal (e.g. 50 mm on 10 mm box): clamp display offset to effectiveMax so the arrow stays on-screen.
+    const frameDir: Vec3 = flipNegativeExtrudeArrow
+      ? [-rawFrame.dir[0], -rawFrame.dir[1], -rawFrame.dir[2]]
+      : rawFrame.dir;
+    let frameAt: Vec3 = rawFrame.at;
+    if (handleCmd.id === 'offset-face' && h.key === 'd' && Number.isFinite(value) && active?.preview !== 'error') {
+      frameAt = [
+        rawFrame.at[0] + rawFrame.dir[0] * value,
+        rawFrame.at[1] + rawFrame.dir[1] * value,
+        rawFrame.at[2] + rawFrame.dir[2] * value,
+      ];
+    } else if (
+      (handleCmd.id === 'fillet' || handleCmd.id === 'chamfer')
+      && (h.key === 'radius' || h.key === 'distance')
+      && Number.isFinite(effectiveMax)
+      && value > effectiveMax
+    ) {
+      const pullBack = value - effectiveMax;
+      frameAt = [
+        rawFrame.at[0] - rawFrame.dir[0] * pullBack,
+        rawFrame.at[1] - rawFrame.dir[1] * pullBack,
+        rawFrame.at[2] - rawFrame.dir[2] * pullBack,
+      ];
+    }
+    const frame = { at: frameAt, dir: frameDir };
     const captureScalarDraft = (history || newFilletRadius || worldAngle) && readActive ? () => {
       if (!canWrite()) return;
       return captureCommandScalarDraft({

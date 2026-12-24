@@ -428,5 +428,8 @@
   "hud.choice.symmetricParting": "Symmetric (parting plane)",
   "hud.choice.twoSidesParting": "Two sides (parting plane)",
   "hud.step.partingPlane": "Parting plane",
-  "hud.flipDraftPull": "Flip pull direction"
+  "hud.flipDraftPull": "Flip pull direction",
+  "hud.flipLinearPatternDirection": "Flip pattern direction",
+  "hud.flipRevolveDirection": "Flip revolve direction",
+  "hud.pattern.countMaxHint": "Count must be between {min} and {max}."
 }
