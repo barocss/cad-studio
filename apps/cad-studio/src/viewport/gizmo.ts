@@ -61,7 +61,15 @@ export interface TransformGizmo {
   /** Optional 0ms circular pattern visual guide (rotation axis rod, full orbit circle, active span arc, radial spokes & copy dots). */
   patternGuide?: { readonly axis: Vec3; readonly radial: Vec3; readonly radius: number; readonly spanDeg: number; readonly count: number; readonly color?: string };
   /** Optional 0ms linear pattern visual guide (direction rail, copy station dots & live spacing/count pill). */
-  linearPatternGuide?: { readonly dir: Vec3; readonly spacing: number; readonly count: number; readonly color?: string };
+  linearPatternGuide?: {
+    readonly dir: Vec3;
+    readonly spacing: number;
+    readonly count: number;
+    readonly dir2?: Vec3;
+    readonly spacing2?: number;
+    readonly count2?: number;
+    readonly color?: string;
+  };
   /** Optional 0ms curve pattern visual guide (3D sampled guide polyline, copy station dots & length/count pill). */
   curvePatternGuide?: { readonly pathPoints: readonly Vec3[]; readonly stationPoints: readonly Vec3[]; readonly totalLengthMm: number; readonly count: number; readonly color?: string };
   /** Optional on-gizmo floating axis switcher pill (used by Split). */
@@ -306,7 +314,7 @@ export function layout(g: TransformGizmo, P: Projector) {
       color: pg.color ?? '#38bdf8',
     };
   })();
-  // Optional 0ms linear pattern guide (direction rail, copy station dots & spacing/count pill).
+  // Optional 0ms linear pattern guide (direction 1 & optional direction 2 rails, copy station dots & spacing/count pill).
   const linearPatternGuide = (() => {
     const lg = g.linearPatternGuide;
     if (!lg || !Number.isFinite(lg.spacing) || Math.abs(lg.spacing) < 1e-6) return undefined;
@@ -318,10 +326,27 @@ export function layout(g: TransformGizmo, P: Projector) {
       P.project(at(g.origin, [[d, i * lg.spacing]])),
     );
     if (!copyPoints.every(pt => pt.every(Number.isFinite))) return undefined;
+    let copyPoints2: XY[] | undefined;
+    let count2: number | undefined;
+    let spacing2: number | undefined;
+    if (lg.dir2 && lg.count2 && lg.count2 > 1 && lg.spacing2 !== undefined && Number.isFinite(lg.spacing2) && Math.abs(lg.spacing2) >= 1e-6) {
+      const d2Len = Math.hypot(lg.dir2[0], lg.dir2[1], lg.dir2[2]);
+      if (d2Len >= 1e-6) {
+        const d2: Vec3 = [lg.dir2[0] / d2Len, lg.dir2[1] / d2Len, lg.dir2[2] / d2Len];
+        const c2 = Math.max(2, Math.min(64, Math.round(lg.count2)));
+        const pts2 = Array.from({ length: c2 }, (_, j) => P.project(at(g.origin, [[d2, j * lg.spacing2!]])));
+        if (pts2.every(pt => pt.every(Number.isFinite))) {
+          copyPoints2 = pts2;
+          count2 = c2;
+          spacing2 = Math.round(lg.spacing2 * 10) / 10;
+        }
+      }
+    }
     return {
       copyPoints,
       spacing: Math.round(lg.spacing * 10) / 10,
       count,
+      ...(copyPoints2 ? { copyPoints2, count2, spacing2 } : {}),
       color: lg.color ?? '#38bdf8',
     };
   })();

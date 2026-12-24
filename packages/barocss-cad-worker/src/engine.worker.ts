@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
-import './extensions';
+import { registerDefaultCadExtensions } from './extensions';
+registerDefaultCadExtensions();
 import type { DrawingBodySelector } from '@barocss/cad-model/drawing';
 import { readNativeEdgeCurve } from '@barocss/cad-model/engine/nativeEdgeCurve';
 import { editableStepCopy } from '@barocss/cad-model/engine/editableStepCopy';

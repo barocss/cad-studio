@@ -4,6 +4,9 @@ import { CadOperationAbortError, isAbortError } from '@barocss/cad';
 import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { MassFields, NativeMassEnvelope } from '@barocss/cad-model/engine/nativeMassWire';
 import { EngineClient, type EngineClientOptions, type WorkerOperationOptions } from './client';
+import { registerDefaultCadExtensions } from './extensions';
+
+registerDefaultCadExtensions();
 
 export interface EngineMassPatch {
   ref: number;

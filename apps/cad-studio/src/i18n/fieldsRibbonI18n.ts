@@ -1079,6 +1079,9 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   if (/^Nominal Ø must exceed hole bore Ø or match shaft Ø\.?$/i.test(trimmed)) {
     return studioT(locale, 'thread.error.nominalDiameterHint');
   }
+  if (/^Select two or more open or closed sketches\s*\(Shift-click\)\s*for Loft surface\.?$/i.test(trimmed)) {
+    return studioT(locale, 'surfaceLoft.pickTwoSketches');
+  }
   const circularParamMatch = /^Circular parameter dependency detected:\s*(.+)$/i.exec(trimmed);
   if (circularParamMatch) {
     return studioT(locale, 'param.error.circularDependency', { chain: circularParamMatch[1].trim() });

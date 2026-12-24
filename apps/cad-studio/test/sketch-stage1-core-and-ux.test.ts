@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { emptyDoc } from '@barocss/cad-model/doc';
-import { xyPlane, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { xyPlane, sketchShapesToTexts, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { registerDefaultCadExtensions } from '@barocss/cad-worker';
+import { createSyncEnginePort } from '@barocss/cad-worker/port';
+import { FontUpload, type FontFile } from '../src/app/fontUpload';
+import { DEFAULT_SKETCH_FONT_NAME } from '../src/app/defaultSketchFont';
 import {
   exportVectorNetworkToSketchShapes,
   importSketchToVectorNetwork,
@@ -102,5 +107,60 @@ describe('PR 1 — Core Sketch Engine, vcarve-text, Analytic Bézier/Fillet & So
     };
     const jumped = commitDimensionFlipSafe(boxPoly, 'len0', 200, { autoScale: false });
     assert.equal(jumped.ok, true);
+  });
+
+  it('extrudes unexploded sketch text ("CAD" -> "BARO") via worker/port evaluation without plugin:vcarve-text missing error (#1469)', async () => {
+    // Guard against Rolldown/Vite tree-shaking `import './extensions'` in production worker builds.
+    const workerSrc = readFileSync(resolve(process.cwd(), '../../packages/barocss-cad-worker/src/engine.worker.ts'), 'utf8');
+    const workerPkg = JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/barocss-cad-worker/package.json'), 'utf8')) as { sideEffects?: boolean | string[] };
+    assert.match(workerSrc, /registerDefaultCadExtensions\(\)/, 'engine.worker.ts must explicitly invoke registerDefaultCadExtensions()');
+    assert.notEqual(workerPkg.sideEffects, false, 'barocss-cad-worker must not declare sideEffects: false');
+
+    const bytes = readFileSync(resolve(process.cwd(), 'public/fonts', DEFAULT_SKETCH_FONT_NAME));
+    const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const fontFile: FontFile = {
+      name: DEFAULT_SKETCH_FONT_NAME,
+      size: arrayBuffer.byteLength,
+      arrayBuffer: async () => arrayBuffer.slice(0),
+    };
+    const uploader = new FontUpload();
+    const fontSource = await uploader.load(1, fontFile);
+    assert.ok(fontSource, 'Expected bundled default font to load');
+
+    const port = createSyncEnginePort();
+    try {
+      const makeTextExtrudeDoc = (text: string): StudioDoc => {
+        const textShape: SketchShape = { kind: 'text', text, font: fontSource, at: [0, 0], size: 12 } as SketchShape;
+        const texts = sketchShapesToTexts([textShape]);
+        const d1 = withNode(emptyDoc(), {
+          kind: 'sketch',
+          profile: 'text',
+          texts,
+        } as StudioDoc['nodes'][number]);
+        return withNode(d1, {
+          kind: 'extrude',
+          sketch: 0,
+          height: 8,
+        });
+      };
+
+      const resCad = await port.evaluate(makeTextExtrudeDoc('CAD'), 1);
+      assert.ok(resCad && resCad.ok, `Unexploded text "CAD" extrude failed: ${resCad && !resCad.ok ? resCad.error.detail : 'null'}`);
+      assert.ok(resCad.bodies.length >= 1, 'Expected at least 1 extruded 3D body for "CAD"');
+      const cadVol = resCad.bodies.reduce((sum, b) => sum + (b.volume ?? 0), 0);
+      const cadTris = resCad.bodies.reduce((sum, b) => sum + (b.mesh.indices.length / 3), 0);
+      assert.ok(cadVol > 0, `Expected positive 3D volume for unexploded "CAD" text extrude, got ${cadVol}`);
+      assert.ok(cadTris > 0, `Expected non-empty mesh for unexploded "CAD" text extrude, got ${cadTris} tris`);
+
+      const resBaro = await port.evaluate(makeTextExtrudeDoc('BARO'), 2);
+      assert.ok(resBaro && resBaro.ok, `Edited text "BARO" extrude failed: ${resBaro && !resBaro.ok ? resBaro.error.detail : 'null'}`);
+      const baroVol = resBaro.bodies.reduce((sum, b) => sum + (b.volume ?? 0), 0);
+      const baroTris = resBaro.bodies.reduce((sum, b) => sum + (b.mesh.indices.length / 3), 0);
+      assert.ok(baroVol > 0, `Expected positive 3D volume for edited "BARO" text extrude, got ${baroVol}`);
+      assert.ok(baroTris > 0, `Expected non-empty mesh for edited "BARO" text extrude, got ${baroTris} tris`);
+      assert.notEqual(Math.round(cadVol * 10), Math.round(baroVol * 10), 'Editing text "CAD" -> "BARO" should regenerate 3D volume');
+    } finally {
+      port.dispose();
+    }
   });
 });

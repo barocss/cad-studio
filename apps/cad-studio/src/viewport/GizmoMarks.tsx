@@ -143,14 +143,31 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
       const lg = L.linearPatternGuide;
       const firstPt = lg.copyPoints[0];
       const lastPt = lg.copyPoints[lg.copyPoints.length - 1];
-      const pillText = `${lg.spacing} mm · ${lg.count}×`;
+      const pillText = lg.count2 ? `${lg.spacing} mm · ${lg.count}×${lg.count2}` : `${lg.spacing} mm · ${lg.count}×`;
       const pillW = Math.max(66, pillText.length * 7 + 14);
+      const lastPt2 = lg.copyPoints2?.[lg.copyPoints2.length - 1];
       items.push(
         <g key="g-linear-pattern-guide" pointerEvents="none" data-gizmo="linear-pattern-guide">
           <line
             x1={firstPt[0]} y1={firstPt[1]} x2={lastPt[0]} y2={lastPt[1]}
             stroke={lg.color} strokeWidth={2} strokeDasharray="5 3" strokeOpacity={0.85}
           />
+          {lg.copyPoints2 && lastPt2 && (
+            <>
+              <line
+                x1={firstPt[0]} y1={firstPt[1]} x2={lastPt2[0]} y2={lastPt2[1]}
+                stroke="#34d399" strokeWidth={2} strokeDasharray="5 3" strokeOpacity={0.85}
+              />
+              {lg.copyPoints2.slice(1).map((cp, idx) => (
+                <circle
+                  key={`lg-copy2-${idx}`}
+                  cx={cp[0]} cy={cp[1]} r={3.5}
+                  fill="#34d399"
+                  stroke="#0f172a" strokeWidth={1.25}
+                />
+              ))}
+            </>
+          )}
           {lg.copyPoints.map((cp, idx) => (
             <circle
               key={`lg-copy-${idx}`}

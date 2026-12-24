@@ -569,7 +569,9 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   })() : null;
 
   const circularPatternGizmo: TransformGizmo | null =
-    (active?.cmd.id === 'circular-pattern' || active?.cmd.id === 'circular-feature-pattern') && !active.placing && !sketch
+    (active?.cmd.id === 'circular-pattern'
+      || active?.cmd.id === 'circular-feature-pattern'
+      || (active?.cmd.id === 'edit' && active?.cmd.icon === 'cad-pattern-circular')) && !active.placing && !sketch
       ? (() => {
           const spec = resolveCircularPatternRingSpec(active, bodies);
           if (!spec) return null;
@@ -694,7 +696,9 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   })() : null;
 
   const linearPatternGizmo: TransformGizmo | null =
-    (active?.cmd.id === 'linear-pattern' || active?.cmd.id === 'linear-feature-pattern') && !active.placing && !sketch
+    (active?.cmd.id === 'linear-pattern'
+      || active?.cmd.id === 'linear-feature-pattern'
+      || (active?.cmd.id === 'edit' && active?.cmd.icon === 'cad-pattern-linear')) && !active.placing && !sketch
       ? (() => {
           const body = targetBodyOf(active, bodies);
           const origin = bodyBoundsCenter(body);
@@ -707,9 +711,20 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
           }
           const count = Math.max(2, Math.min(PATTERN_MAX_SAFE_COUNT, Math.round(rawCount ?? 3)));
           if (!Number.isFinite(spacing) || Math.abs(spacing) < 1e-4) return null;
+          const rawCount2 = parseOptionalNumber(active.values.count2);
+          const count2 = rawCount2 !== null && Number.isInteger(rawCount2) && rawCount2 >= 2 && rawCount2 <= PATTERN_MAX_SAFE_COUNT ? rawCount2 : undefined;
+          const axis2Raw = String(active.values.axis2 ?? (axisRaw === 'y' ? 'x' : 'y'));
+          const dir2: Vec3 | undefined = count2 ? (axis2Raw === 'x' ? [1, 0, 0] : axis2Raw === 'z' ? [0, 0, 1] : [0, 1, 0]) : undefined;
+          const spacing2 = count2 ? (parseOptionalNumber(active.values.spacing2) ?? spacing) : undefined;
           return {
             origin,
-            linearPatternGuide: { dir, spacing, count, color: '#38bdf8' },
+            linearPatternGuide: {
+              dir,
+              spacing,
+              count,
+              ...(dir2 && count2 && spacing2 && Math.abs(spacing2) >= 1e-4 ? { dir2, spacing2, count2 } : {}),
+              color: '#38bdf8',
+            },
           };
         })()
       : null;

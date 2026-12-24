@@ -14,6 +14,12 @@ export function useStudioProfilePresentation(
 ) {
   const freeSketches = useMemo(() => unusedSketches(evaluated.nodes, true), [evaluated.nodes]);
   const innerSteps = useMemo(() => new Set(authoredNodes.flatMap((node, index) => {
+    if (node.kind === 'linear-pattern' && index > 0) {
+      const prev = authoredNodes[index - 1];
+      if (prev?.kind === 'linear-pattern' && node.parent.side === 'solid' && node.parent.node === index - 1) {
+        return [index - 1];
+      }
+    }
     const group = 'made' in node ? node.made : undefined;
     if (!group?.nodes) return [];
     if (group.command === 'offset-face' && !offsetFaceGroup(authoredNodes, index)) return [];

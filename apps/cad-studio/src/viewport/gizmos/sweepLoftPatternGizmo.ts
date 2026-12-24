@@ -27,7 +27,7 @@ export function resolveCircularPatternRingSpec(
   active: GizmoActiveInput,
   bodies: readonly BodyResult[],
 ): (RotationalArcGizmoSpec & { readonly orbitRadius: number; readonly count: number }) | null {
-  if (!active || (active.cmd.id !== 'circular-pattern' && active.cmd.id !== 'circular-feature-pattern')) return null;
+  if (!active || (active.cmd.id !== 'circular-pattern' && active.cmd.id !== 'circular-feature-pattern' && !(active.cmd.id === 'edit' && active.cmd.icon === 'cad-pattern-circular'))) return null;
   const values = active.values;
   const customVec =
     parseOptionalVec3(values.axisVector)
@@ -127,8 +127,8 @@ export function resolvePatternCountHandleSpec(
 ): HandleSpec | null {
   if (!active) return null;
   const id = active.cmd.id;
-  const isLinear = id === 'linear-pattern' || id === 'linear-feature-pattern';
-  const isCircular = id === 'circular-pattern' || id === 'circular-feature-pattern';
+  const isLinear = id === 'linear-pattern' || id === 'linear-feature-pattern' || (id === 'edit' && active.cmd.icon === 'cad-pattern-linear');
+  const isCircular = id === 'circular-pattern' || id === 'circular-feature-pattern' || (id === 'edit' && active.cmd.icon === 'cad-pattern-circular');
   if (!isLinear && !isCircular) return null;
   const body = targetBodyOf(active, bodies);
   const bounds = body?.mesh?.bounds;

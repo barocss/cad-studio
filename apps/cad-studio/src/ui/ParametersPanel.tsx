@@ -19,6 +19,7 @@ import { cadContractAttrs } from './cadContract';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { inferParameterDimension, normalizeEquationForKernel, typecheckDimensionalEquation, type PhysicalDimension } from '../app/unitDimensionalEquations';
 import { without, cleanErrorMessage, normalizeFormulaInput, exprSyncFields, readerKindTagKey, shouldConfirmParameterDelete, formatParameterDeleteConfirmCopy, type HighlightedParameterReaders, type ParameterChangePatch } from './parametersPanelHelpers';
+import { translateNoticeText } from '../i18n/fieldsRibbonI18n';
 import { ParametersDrivenAndConfigsSection } from './ParametersDrivenAndConfigsSection';
 import { ParametersEntryList } from './ParametersEntryList';
 import { ParametersFilterAndBatchBar } from './ParametersFilterAndBatchBar';
@@ -283,7 +284,7 @@ export function ParametersPanel({
         const next = withParameters(doc, { [name]: v }, { drivenValues: evaluatedDriven.values });
         set(exprSyncFields(next));
       } catch (error) {
-        onError(cleanErrorMessage(error, locale));
+        onError(translateNoticeText(locale, cleanErrorMessage(error, locale)));
       }
     }
   };
@@ -438,7 +439,7 @@ export function ParametersPanel({
       setSliderDrafts({});
       set(exprSyncFields(next));
     } catch (error) {
-      onError(cleanErrorMessage(error));
+      onError(translateNoticeText(locale, cleanErrorMessage(error)));
     }
   };
 
@@ -472,7 +473,7 @@ export function ParametersPanel({
       setDraft(d => without(d, name));
       setFormulaErrors(errs => without(errs, name));
     } catch (error) {
-      const msg = cleanErrorMessage(error, locale);
+      const msg = translateNoticeText(locale, cleanErrorMessage(error, locale));
       setFormulaErrors(errs => ({ ...errs, [name]: msg }));
       onError(msg);
     }
@@ -528,7 +529,7 @@ export function ParametersPanel({
       set(exprSyncFields(next));
       discardBatch();
     } catch (error) {
-      const msg = cleanErrorMessage(error);
+      const msg = translateNoticeText(locale, cleanErrorMessage(error));
       setBatchError(msg);
       onError(msg);
     }
@@ -565,7 +566,7 @@ export function ParametersPanel({
       setExprDraft(d => without(d, name));
       setEditingExpr(s => without(s, name));
     } catch (error) {
-      onError(cleanErrorMessage(error));
+      onError(translateNoticeText(locale, cleanErrorMessage(error)));
     }
   };
 
@@ -590,7 +591,7 @@ export function ParametersPanel({
       onDrivenChange?.({ drivenDimensions: next.drivenDimensions, nodes: next.nodes });
       if (activeParam === name) setActiveParam(null);
     } catch (error) {
-      onError(cleanErrorMessage(error));
+      onError(translateNoticeText(locale, cleanErrorMessage(error)));
     }
   };
 

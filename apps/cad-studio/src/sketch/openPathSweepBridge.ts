@@ -875,12 +875,28 @@ export function snapshotEmbeddedPathFromNode(doc: StudioDoc, node: SketchNode): 
   }
 }
 
+/**
+ * Finalizes any in-progress (`pending: true`) open polyline/arc/spline shapes with at least 2 points
+ * when finishing a `'Draw sweep path'` sketch so `openProfileOf` never drops them and falls back to
+ * `profileOf`'s closed-profile refusal (#1471).
+ */
+export function finalizeOpenSweepShapes(shapes: readonly SketchShape[]): SketchShape[] {
+  return shapes.map(sh => {
+    if (!sh.construction && sh.kind === 'polygon' && !sh.closed && sh.pending && sh.points.length >= 2) {
+      const copy = { ...sh };
+      delete copy.pending;
+      return copy;
+    }
+    return sh;
+  });
+}
+
 function sketchShapesToVirtualNode(
   plane: SketchPlane,
   shapes: readonly SketchShape[],
   params: Readonly<Record<string, number>>,
 ): { readonly ok: true; readonly node: SketchNode } | { readonly ok: false; readonly reason: string } {
-  const usable = shapes.filter(sh => !sh.construction);
+  const usable = finalizeOpenSweepShapes(shapes).filter(sh => !sh.construction);
   if (usable.length === 0) {
     return { ok: false, reason: srT('sketch.reason.sweepDrawPathFirst') };
   }
@@ -1542,7 +1558,8 @@ export function buildPathPreservingSweepDocument(
       readonly sectionSketchIndex: number;
     }
   | { readonly ok: false; readonly reason: string } {
-  const usable = shapes.filter(sh => !sh.construction);
+  const finalizedShapes = finalizeOpenSweepShapes(shapes);
+  const usable = finalizedShapes.filter(sh => !sh.construction);
   if (usable.length > 0) {
     const hasOpen = usable.some(sh => (sh.kind === 'polygon' && !sh.closed) || sh.kind === 'bezier' || sh.kind === 'equation-curve');
     const profileRes = hasOpen
@@ -1575,7 +1592,7 @@ export function buildPathPreservingSweepDocument(
       }
     }
   }
-  const standalone = buildStandaloneSweepDocument(doc, plane, shapes, opts);
+  const standalone = buildStandaloneSweepDocument(doc, plane, finalizedShapes, opts);
   if (!standalone.ok) return standalone;
   return {
     ok: true,

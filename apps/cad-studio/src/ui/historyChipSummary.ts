@@ -1,6 +1,7 @@
 import { featureLabel, fmt, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
+import { detect2DLinearPatternPair, parsePatternSkipIndices } from '../app/mcadAxisUnconstrainedCommands';
 
 export interface HistoryChipSummary {
   /** Short feature title (e.g. "Extrude 26 mm" or "Hole"). */
@@ -76,7 +77,24 @@ export function buildHistoryChipSummary(
   locale: StudioLocale = loadStudioLocale(),
 ): HistoryChipSummary {
   const node = doc.nodes[nodeIndex];
-  const label = formatTreeFeatureLabel(featureLabel(node, nodeIndex, doc.nodes), locale);
+  const pair2d = detect2DLinearPatternPair(doc.nodes, nodeIndex);
+  const madeLinear = node?.kind === 'union' && node.made?.command === 'linear-pattern' ? node.made : null;
+  let label = formatTreeFeatureLabel(featureLabel(node, nodeIndex, doc.nodes), locale);
+  if (pair2d && pair2d.secondary === nodeIndex) {
+    const p1 = doc.nodes[pair2d.primary] as Extract<ModelNode, { kind: 'linear-pattern' }>;
+    const p2 = doc.nodes[pair2d.secondary] as Extract<ModelNode, { kind: 'linear-pattern' }>;
+    label = studioT(locale, 'pattern.label.linear2d', { c1: p1.count, c2: p2.count });
+  } else if (madeLinear?.values) {
+    const c1 = Number(madeLinear.values.count ?? 2);
+    const c2 = Math.max(1, Math.round(Number(madeLinear.values.count2 ?? 1)));
+    const skipped = parsePatternSkipIndices(madeLinear.values.skipIndices, c1 * c2).length;
+    const grid = c2 > 1 ? `${c1}×${c2}` : `${c1}×`;
+    label = skipped > 0
+      ? studioT(locale, 'pattern.label.linearSkipped', { grid, skipped })
+      : c2 > 1
+        ? studioT(locale, 'pattern.label.linear2d', { c1, c2 })
+        : formatTreeFeatureLabel(`Linear pattern ${c1}×`, locale);
+  }
   const stepTag = `Step ${nodeIndex + 1} / ${doc.nodes.length}`;
   const dims = extractNodeDimSummary(node, doc);
 

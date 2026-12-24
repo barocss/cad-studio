@@ -1,4 +1,4 @@
-import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { dimNumber, prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { isRefusal } from '@barocss/cad-model/engine';
 import { resolveSkeletons } from '@barocss/cad-model/engine';
@@ -8,6 +8,45 @@ import type { StudioParameterEdit } from '../state/useStudioModelEvaluation';
 import type { WorkOwnership } from '../state/workOwnership';
 import type { StudioNotice } from './studioNotice';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { translateNoticeText } from '../i18n/fieldsRibbonI18n';
+
+/**
+ * Synchronizes snapshot `made.values` on parametric primitive features (e.g. `box`, `cylinder`)
+ * with their latest evaluated parameter dimensions so timeline chips and headers stay in sync (#1471).
+ */
+export function syncParametricMadeValues(doc: StudioDoc): StudioDoc {
+  const params = doc.parameters ?? {};
+  let changed = false;
+  const nextNodes = doc.nodes.map((node): ModelNode => {
+    if (node.kind !== 'extrude' || !node.made?.values) return node;
+    const sketchNode = doc.nodes[node.sketch];
+    if (!sketchNode || sketchNode.kind !== 'sketch') return node;
+    if (node.made.command === 'box' && sketchNode.profile === 'rectangle') {
+      const w = Math.abs(dimNumber(sketchNode.max[0], params) - dimNumber(sketchNode.min[0], params));
+      const d = Math.abs(dimNumber(sketchNode.max[1], params) - dimNumber(sketchNode.min[1], params));
+      const h = Math.abs(dimNumber(node.height, params));
+      if (
+        Number.isFinite(w) && Number.isFinite(d) && Number.isFinite(h)
+        && (Number(node.made.values.w) !== w || Number(node.made.values.d) !== d || Number(node.made.values.h) !== h)
+      ) {
+        changed = true;
+        return { ...node, made: { ...node.made, values: { ...node.made.values, w, d, h } } };
+      }
+    } else if (node.made.command === 'cylinder' && sketchNode.profile === 'circle') {
+      const r = Math.abs(dimNumber(sketchNode.radius, params));
+      const h = Math.abs(dimNumber(node.height, params));
+      if (
+        Number.isFinite(r) && Number.isFinite(h)
+        && (Number(node.made.values.r) !== r || Number(node.made.values.h) !== h)
+      ) {
+        changed = true;
+        return { ...node, made: { ...node.made, values: { ...node.made.values, r, h } } };
+      }
+    }
+    return node;
+  });
+  return changed ? { ...doc, nodes: nextNodes } : doc;
+}
 
 type ParameterPatch = Pick<StudioDoc, 'parameters' | 'nodes' | 'configurations'> &
   Partial<Pick<StudioDoc, 'parameterExpressions' | 'designTable' | 'instances' | 'mates' | 'assemblyCuts' | 'instancePatterns' | 'robot'>>;
@@ -43,6 +82,7 @@ export function createStudioParameterActions({ model, owner, edit, evidence, can
           delete nextBase.parameterExpressions;
         }
         ({ doc: resolved } = resolveSkeletons(nextBase));
+        resolved = syncParametricMadeValues(resolved);
       } catch (error) {
         cancelCandidate();
         if (!isRefusal(error, ...SKELETON_CODES)) throw error;
@@ -73,7 +113,7 @@ export function createStudioParameterActions({ model, owner, edit, evidence, can
     },
     invalidInput(hint: string) {
       const locale = loadStudioLocale();
-      notice({ title: studioT(locale, 'paramsNotChanged.invalidTitle'), hint, detail: '', documentSource: { doc } });
+      notice({ title: studioT(locale, 'paramsNotChanged.invalidTitle'), hint: translateNoticeText(locale, hint), detail: '', documentSource: { doc } });
     },
   };
 }
