@@ -100,7 +100,10 @@ test('ASM-03: Assemble ribbon 1st-class CTAs, single Ghost control, mutual exclu
 });
 
 test('ASM-04: Unified BOM (no 2-tier duplicate table) and #589 bottom B tab stays in Assemble', () => {
-  const overlays = readSrc('src/app/controllers/StudioStageOverlays.tsx');
+  const overlays = [
+    readSrc('src/app/controllers/stageOverlays/useStageDocumentTabs.ts'),
+    readSrc('src/app/controllers/stageOverlays/StageModalPortals.tsx'),
+  ].join('\n');
   assert.match(overlays, /openBomTabSurface/, 'StudioStageOverlays must route BOM document tab through openBomTabSurface');
   assert.match(overlays, /setWorkspace\('Assemble'\)/, 'Clicking BOM tab must keep/enter Assemble workspace');
 

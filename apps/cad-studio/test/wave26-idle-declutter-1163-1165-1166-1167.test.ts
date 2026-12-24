@@ -245,7 +245,7 @@ test('Wave 26B [#1166]: SKeyShortcutBar opens on S/KeyS without preemption and 1
   );
 
   // StudioStageOverlays registers SKeyShortcutBar listener in capture phase so useStudioKeyboard cannot preempt it
-  const overlaysSrc = readFileSync(path.join(STUDIO_SRC, 'app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  const overlaysSrc = readFileSync(path.join(STUDIO_SRC, 'app/controllers/stageOverlays/StageModalPortals.tsx'), 'utf8');
   assert.match(overlaysSrc, /shouldToggleSKeyShortcutBar\(event,/);
   assert.match(overlaysSrc, /window\.addEventListener\('keydown', onKeyDown, true\)/);
   assert.match(overlaysSrc, /event\.stopImmediatePropagation\(\)/);

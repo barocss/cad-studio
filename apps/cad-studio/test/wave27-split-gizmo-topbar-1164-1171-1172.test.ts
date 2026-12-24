@@ -94,7 +94,7 @@ test('Wave 27 #2: Split plane gizmo resolves X/Y/Z and custom oblique normals an
 test('Wave 27 #3 (#1164): Face selection guards bare R/C/A, Quick Draw Esc/Enter works, and fullSketchChrome is separated', () => {
   const kbSrc = readFileSync(path.join(STUDIO_SRC, 'app/useStudioKeyboard.ts'), 'utf8');
   const barSrc = readFileSync(path.join(STUDIO_SRC, 'ui/ModelessQuickDrawBar.tsx'), 'utf8');
-  const overlaysSrc = readFileSync(path.join(STUDIO_SRC, 'app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  const overlaysSrc = readFileSync(path.join(STUDIO_SRC, 'app/controllers/stageOverlays/StageDocksAndNoticesOverlays.tsx'), 'utf8');
   const appSrc = readFileSync(path.join(STUDIO_SRC, 'App.tsx'), 'utf8');
   const inspectorSrc = readFileSync(path.join(STUDIO_SRC, 'app/controllers/StudioInspectorColumn.tsx'), 'utf8');
 

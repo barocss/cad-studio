@@ -31,15 +31,15 @@ import { paletteList } from '../src/ui/paletteList.ts';
 const srcRoot = path.resolve(process.cwd(), 'src');
 
 test('#1141 & #1144 ShortcutHelp and SelectMenu are statically imported and SeamlessReloadHandoff guards docTabKey reset', () => {
-  const overlaysSrc = fs.readFileSync(
-    path.join(srcRoot, 'app/controllers/StudioStageOverlays.tsx'),
-    'utf8',
-  );
+  const overlaysSrc = [
+    fs.readFileSync(path.join(srcRoot, 'app/controllers/stageOverlays/StageModalPortals.tsx'), 'utf8'),
+    fs.readFileSync(path.join(srcRoot, 'app/controllers/stageOverlays/useStageDocumentTabs.ts'), 'utf8'),
+  ].join('\n');
   const viewDisplaySrc = fs.readFileSync(
     path.join(srcRoot, 'ui/ViewDisplayControls.tsx'),
     'utf8',
   );
-  assert.match(overlaysSrc, /import\s*\{\s*ShortcutHelp\s*\}\s*from\s*'..\/..\/ui\/ShortcutHelp'/);
+  assert.match(overlaysSrc, /import\s*\{\s*ShortcutHelp\s*\}\s*from\s*'(?:\.\.\/)+ui\/ShortcutHelp'/);
   assert.doesNotMatch(overlaysSrc, /const\s+ShortcutHelp\s*=\s*lazy\(/);
   assert.match(overlaysSrc, /restoredDocTabKeyRef\.current\s*===\s*docTabKey/);
 

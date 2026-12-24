@@ -239,7 +239,7 @@ test('P2 Batch 1 (#451, #452, #431): stage-bounded plane picker, 1024px topbar m
   assert.match(pickerSrc, /absolute inset-x-0 top-\[calc\(var\(--chrome-top,166px\)\+12px\)\]/);
   const css = readFileSync(resolve(import.meta.dirname, '../src/ui/workspace-ia.css'), 'utf8');
   assert.match(css, /@media \(max-width: 1024px\)[\s\S]*?\.topbar \.ai-nav-btn \[data-slot='shortcut-keys'\]/);
-  const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/stageOverlays/useStageDocumentTabs.ts'), 'utf8');
   assert.match(overlaysSrc, /Keep bottom DocumentTabStrip active tab synchronized/);
   const sessionSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
   assert.match(sessionSrc, /sketch\.sweepBridge\.liftedTitle/);
@@ -1286,7 +1286,7 @@ test('Solo Wave 9 (#504, #505, #506, #507, #508, #509): SubD cage point cleanup,
   assert.match(ctrlSrc, /clearAcceptedDrafts:\s*\(\)\s*=>\s*\{\s*cageEdRef\.current\?\.cancel\(\);/, '#504: clearAcceptedDrafts must cancel active SubD cage editor');
 
   // #505 [P1] & #508 [P2]: Palette preload + visible Suspense fallback & OS-aware ShortcutKeys (zero tofu ⌥V / ⇧⌘K)
-  const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/stageOverlays/StageModalPortals.tsx'), 'utf8');
   assert.match(overlaysSrc, /role="dialog" aria-label=\{studioT\(studioLocale, 'palette\.title'\)\}/, '#505: Palette Suspense fallback must show immediate dialog while chunk loads');
   const toolsSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ModelTools.tsx'), 'utf8');
   assert.match(toolsSrc, /<ShortcutKeys keys="Alt\+V" \/>/, '#508: RibbonVariantsButton must use ShortcutKeys instead of raw <Kbd>⌥V</Kbd>');
@@ -1431,7 +1431,7 @@ test('Wave 10 + v0.5.29: To SubD watertight (#4185), Combine disjoint union/inte
   }
 
   // #510 & #516 & #522 & #511 source contracts
-  const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/stageOverlays/useStageDocumentTabs.ts'), 'utf8');
   assert.match(overlaysSrc, /workspace === 'Design' \|\| workspace === 'Render' \|\| workspace === 'Manufacture' \|\| workspace === 'Simulate'/, '#510: Render/Manufacture/Simulate must sync bottom tab to Part Studio');
   const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
   assert.match(ctrlSrc, /void engine\.part\(res\.nextDoc, evalRev, 'read'\)/, '#516: editOpenPathSweepSection must use engine.part(read) so mass/volume are computed immediately');
@@ -1786,7 +1786,10 @@ test('Solo Wave 16 (#549, #550, #551, #552): Knurl palette & Undo unblocking, Ho
   // #549 [P1]: Command Palette arms pick-requiring commands (e.g. Knurl) instead of ignoring Enter/click; worker recovery restarts blocked slow worker on Undo
   const paletteSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/Palette.tsx'), 'utf8');
   assert.match(paletteSrc, /runPaletteSelection\(blocked,\s*true,/, '#549: Palette must allow non-blocked commands to run & arm inputPick');
-  const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  const overlaysSrc = [
+    readFileSync(resolve(import.meta.dirname, '../src/app/controllers/stageOverlays/StageModalPortals.tsx'), 'utf8'),
+    readFileSync(resolve(import.meta.dirname, '../src/app/controllers/stageOverlays/StageContextMenusAndInspector.tsx'), 'utf8'),
+  ].join('\n');
   assert.match(overlaysSrc, /setPalette\(false\);\s*start\(cmd\);/, '#549: Palette selection must close palette before start(cmd)');
   const recSrc = readFileSync(resolve(import.meta.dirname, '../src/state/useStudioWorkerRecovery.ts'), 'utf8');
   assert.match(recSrc, /if \(wasBlockedSlow && busy\)/, '#549: invalidateDocumentWork must restart stalled worker during Undo');

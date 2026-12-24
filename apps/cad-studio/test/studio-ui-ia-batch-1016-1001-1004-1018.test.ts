@@ -390,7 +390,7 @@ test('#1010: CSS @media width breakpoints are consolidated to 1440/1280/1024/768
   assert.match(hudCss, /\.viewport-notice-slot\s*>\s*\.toast-stack[\s\S]*?position:\s*static;/);
 
   // Verify StudioStageOverlays mounts PluginReadOnlyBanner and StudioNoticeStack inside ViewportNoticeSlot
-  const overlaysSrc = fs.readFileSync(path.join(SRC_ROOT, 'app/controllers/StudioStageOverlays.tsx'), 'utf-8');
+  const overlaysSrc = fs.readFileSync(path.join(SRC_ROOT, 'app/controllers/stageOverlays/StageDocksAndNoticesOverlays.tsx'), 'utf-8');
   assert.match(
     overlaysSrc,
     /<ViewportNoticeSlot[\s\S]*?banner=\{<PluginReadOnlyBanner[\s\S]*?\}[\s\S]*?>[\s\S]*?<StudioNoticeStack/,
