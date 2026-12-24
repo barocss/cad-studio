@@ -208,15 +208,34 @@ export function computeExactShapeMetrics(shape: SketchShape): ExactRegionMetrics
     const pts = shape.points;
     const n = pts.length;
     const hasBulge = Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-6));
-    if (n === 2 && !hasBulge) return null;
+    const hasBezier = Boolean(shape.beziers?.some(Boolean));
+    if (n === 2 && !hasBulge && !hasBezier) return null;
 
-    let signedPolyArea2 = 0;
-    let arcAreaDelta = 0;
+    let signedArea2 = 0;
     let perimeter = 0;
     for (let i = 0; i < n; i++) {
       const a = pts[i]!;
       const b = pts[(i + 1) % n]!;
-      signedPolyArea2 += a[0] * b[1] - b[0] * a[1];
+      const bez = shape.beziers?.[i] ?? null;
+      if (bez && bez.cp1.every(Number.isFinite) && bez.cp2.every(Number.isFinite)) {
+        const steps = 24;
+        let prevX = a[0];
+        let prevY = a[1];
+        for (let s = 1; s <= steps; s++) {
+          const t = s / steps;
+          const mt = 1 - t;
+          const mt2 = mt * mt;
+          const t2 = t * t;
+          const x = mt2 * mt * a[0] + 3 * mt2 * t * bez.cp1[0] + 3 * mt * t2 * bez.cp2[0] + t2 * t * b[0];
+          const y = mt2 * mt * a[1] + 3 * mt2 * t * bez.cp1[1] + 3 * mt * t2 * bez.cp2[1] + t2 * t * b[1];
+          signedArea2 += prevX * y - x * prevY;
+          perimeter += Math.hypot(x - prevX, y - prevY);
+          prevX = x;
+          prevY = y;
+        }
+        continue;
+      }
+      signedArea2 += a[0] * b[1] - b[0] * a[1];
       const bulge = shape.bulges?.[i] ?? 0;
       const chord = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (Math.abs(bulge) > 1e-6 && chord > 1e-6) {
@@ -224,13 +243,13 @@ export function computeExactShapeMetrics(shape: SketchShape): ExactRegionMetrics
         if (Number.isFinite(arc.radius) && arc.radius > 1e-6 && Number.isFinite(arc.sweep)) {
           perimeter += Math.abs(arc.sweep) * arc.radius;
           // Exact signed circular segment area: 0.5 * R^2 * (sweep - sin(sweep))
-          arcAreaDelta += 0.5 * arc.radius * arc.radius * (arc.sweep - Math.sin(arc.sweep));
+          signedArea2 += arc.radius * arc.radius * (arc.sweep - Math.sin(arc.sweep));
           continue;
         }
       }
       perimeter += chord;
     }
-    const area = Math.abs(0.5 * signedPolyArea2 + arcAreaDelta);
+    const area = Math.abs(0.5 * signedArea2);
     return { areaMm2: area, perimeterMm: perimeter };
   }
   return null;
