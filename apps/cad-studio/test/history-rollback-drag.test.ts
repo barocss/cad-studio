@@ -339,3 +339,27 @@ test('#1521 Rib timeline chip exposes right-click context menu & Mirror timeline
   assert.match(ctrlSrc, /isMirrorHistoryNode\(docNow\.current, index\)/);
   assert.match(ctrlSrc, /createMirrorHistoryEditCommand\(docNow\.current, index\)/);
 });
+
+test('#1527 bottom timeline delegates right-click across all chips, opens upward near bottom, and localizes reorder & dependency tags', async () => {
+  const { localizeHistoryReorderError } = await import('../src/state/useFeatureHistory');
+
+  assert.match(
+    localizeHistoryReorderError('It is built on the step before it: it cannot come first.', 'ko'),
+    /이전 단계를 기반으로/,
+  );
+  assert.equal(
+    localizeHistoryReorderError('It is built on the step before it: it cannot come first.', 'en'),
+    'It is built on the step before it: it cannot come first.',
+  );
+
+  const barSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/FeatureHistoryBar.tsx'), 'utf8');
+  assert.match(barSrc, /closest<HTMLButtonElement>\('button\[data-node-index\]'\)/);
+
+  const ctxMenuSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ContextMenu.tsx'), 'utf8');
+  assert.match(ctxMenuSrc, /side=\{preferTop \? 'top' : 'bottom'\}/);
+
+  const depSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/FeatureDependencyInspector.tsx'), 'utf8');
+  assert.match(depSrc, /localizeDependencyRelation\(entry\.relation,\s*t\)/);
+  assert.match(depSrc, /formatTreeFeatureLabel\(entry\.label,\s*locale\)/);
+  assert.match(depSrc, /formatTreeFeatureLabel\(report\.target\.label,\s*locale\)/);
+});

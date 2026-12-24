@@ -15,6 +15,7 @@ import {
   type NailboardPresetId,
 } from './ecadClearanceNailboardPanelModel';
 import { HarnessRouteDiffSection } from './HarnessRouteDiffSection';
+import { translateLabText, useLabLocale } from './labI18n';
 
 function downloadSvg(filename: string, svg: string): void {
   if (typeof document === 'undefined' || typeof URL === 'undefined') return;
@@ -30,6 +31,8 @@ function downloadSvg(filename: string, svg: string): void {
 }
 
 export function EcadClearanceNailboardSection() {
+  const locale = useLabLocale();
+  const lt = (text: string) => translateLabText(text, locale);
   const [boardView, setBoardView] = useState<'nailboard' | 'route-diff'>('nailboard');
   const [presetId, setPresetId] = useState<NailboardPresetId>(
     ECAD_NAILBOARD_DEFAULTS.presetId,
@@ -83,7 +86,7 @@ export function EcadClearanceNailboardSection() {
           onClick={() => setBoardView('nailboard')}
           data-cad-tab="ecad-board-nailboard"
         >
-          Nailboard
+          {lt('Nailboard')}
         </Button>
         <Button
           type="button"
@@ -92,28 +95,28 @@ export function EcadClearanceNailboardSection() {
           onClick={() => setBoardView('route-diff')}
           data-cad-tab="ecad-board-route-diff"
         >
-          Route &amp; Diff
+          {lt('Route & Diff')}
         </Button>
       </div>
       {boardView === 'route-diff' ? (
         <HarnessRouteDiffSection />
       ) : (
       <InspectorSection
-        title="PCB Clearance, Via Path &amp; Nailboard"
+        title={lt('PCB Clearance, Via Path & Nailboard')}
         meta={
           res.valid && (
             <Badge
               variant={allOk ? 'secondary' : 'destructive'}
               className="font-mono text-[10px]"
             >
-              {allOk ? 'ECAD OK' : 'CHECK'}
+              {allOk ? lt('ECAD OK') : lt('CHECK')}
             </Badge>
           )
         }
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Harness &amp; Enclosure Preset</span>
+            <span>{lt('Harness & Enclosure Preset')}</span>
             <NativeSelect
               aria-label="Harness Nailboard Preset"
               value={presetId}
@@ -132,7 +135,7 @@ export function EcadClearanceNailboardSection() {
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Lid Z (mm)</span>
+              <span>{lt('Lid Z (mm)')}</span>
               <Input
                 type="number"
                 min="6"
@@ -148,7 +151,7 @@ export function EcadClearanceNailboardSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Min Clr (mm)</span>
+              <span>{lt('Min Clr (mm)')}</span>
               <Input
                 type="number"
                 min="0.2"
@@ -164,7 +167,7 @@ export function EcadClearanceNailboardSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Thermal Vias</span>
+              <span>{lt('Thermal Vias')}</span>
               <Input
                 type="number"
                 min="1"
@@ -180,7 +183,7 @@ export function EcadClearanceNailboardSection() {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Tamb (°C)</span>
+              <span>{lt('Tamb (°C)')}</span>
               <Input
                 type="number"
                 min="-10"
@@ -201,19 +204,19 @@ export function EcadClearanceNailboardSection() {
             <>
               <MetricGrid>
                 <MetricCard
-                  label="Lid Clearance"
+                  label={lt('Lid Clearance')}
                   value={`${(res.clearance[0]?.clearanceMM ?? 0).toFixed(2)} mm`}
                 />
                 <MetricCard
-                  label="IC Tj / Rth"
+                  label={lt('IC Tj / Rth')}
                   value={`${res.thermal.estimatedTempC.toFixed(0)}°C · ${res.thermal.rThermalCPerW.toFixed(1)}`}
                 />
                 <MetricCard
-                  label="Wire Cut BOM"
+                  label={lt('Wire Cut BOM')}
                   value={`${res.harness.totalCutLengthMM.toFixed(0)} mm`}
                 />
                 <MetricCard
-                  label="Branches"
+                  label={lt('Branches')}
                   value={`${res.harness.branches.length} · ${res.harness.bendRadiusViolations} err`}
                 />
               </MetricGrid>
@@ -238,7 +241,7 @@ export function EcadClearanceNailboardSection() {
                 }
                 className="w-full"
               >
-                Export Harness Nailboard (.svg)
+                {lt('Export Harness Nailboard (.svg)')}
               </Button>
             </>
           ) : (

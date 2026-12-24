@@ -344,11 +344,12 @@ export function wrapFrameCommand(base: Command): Command {
       const out: Field[] = [];
       for (const f of baseFields) {
         if (f.key === 'skeleton' && f.kind === 'choice') {
-          const opts = choices.length > 0
+          const hasSketchOpt = f.options.some(o => o.value === 'sketch');
+          const opts = choices.length > 0 && !hasSketchOpt
             ? [...f.options, { value: 'sketch', label: 'Sketch path' }]
             : f.options;
           out.push({ ...f, options: opts });
-          if (choices.length > 0) {
+          if (choices.length > 0 && !baseFields.some(bf => bf.key === 'sketchRef')) {
             out.push({
               key: 'sketchRef',
               label: 'Sketch path',
@@ -423,11 +424,12 @@ export function wrapFrameMemberCommand(base: Command): Command {
       const out: Field[] = [];
       for (const f of baseFields) {
         if (f.key === 'path' && f.kind === 'choice') {
-          const opts = choices.length > 0
+          const hasSketchOpt = f.options.some(o => o.value === 'sketch');
+          const opts = choices.length > 0 && !hasSketchOpt
             ? [...f.options, { value: 'sketch', label: 'Sketch path' }]
             : f.options;
           out.push({ ...f, options: opts });
-          if (choices.length > 0) {
+          if (choices.length > 0 && !baseFields.some(bf => bf.key === 'sketchRef')) {
             out.push({
               key: 'sketchRef',
               label: 'Sketch path',

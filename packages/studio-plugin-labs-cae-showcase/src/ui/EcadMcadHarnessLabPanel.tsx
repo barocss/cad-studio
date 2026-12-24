@@ -48,6 +48,7 @@ import { KicadPcbSection } from './KicadPcbSection';
 import { ConnectorCutoutSection } from './ConnectorCutoutSection';
 import { EcadClearanceNailboardSection } from './EcadClearanceNailboardSection';
 import { fixNailboardSvgHeaderClearance } from './ecadClearanceNailboardPanelModel';
+import { translateLabText, useLabLocale } from './labI18n';
 
 export interface EcadMcadHarnessLabPanelProps {
   doc: StudioDoc;
@@ -58,6 +59,8 @@ type EcadLabTab = 'harness' | 'pcb-trace' | 'busbar' | 'rf-emi';
 type HarnessSubMode = 'loom' | 'kicad' | 'panel-io' | 'nailboard';
 
 export function EcadMcadHarnessLabPanel({ onCommit }: EcadMcadHarnessLabPanelProps) {
+  const locale = useLabLocale();
+  const lt = (text: string) => translateLabText(text, locale);
   const [tab, setTab] = useState<EcadLabTab>('harness');
   const [harnessSubMode, setHarnessSubMode] = useState<HarnessSubMode>('loom');
   const [scenario, setScenario] = useState<EcadScenarioSpec>(ECAD_MCAD_SCENARIOS[0]);
@@ -266,7 +269,7 @@ export function EcadMcadHarnessLabPanel({ onCommit }: EcadMcadHarnessLabPanelPro
               onClick={() => setHarnessSubMode('loom')}
               data-cad-tab="ecad-sub-loom"
             >
-              Loom
+              {lt('Loom')}
             </Button>
             <Button
               type="button"
@@ -284,7 +287,7 @@ export function EcadMcadHarnessLabPanel({ onCommit }: EcadMcadHarnessLabPanelPro
               onClick={() => setHarnessSubMode('panel-io')}
               data-cad-tab="ecad-sub-panel-io"
             >
-              Panel
+              {lt('Panel')}
             </Button>
             <Button
               type="button"
@@ -293,7 +296,7 @@ export function EcadMcadHarnessLabPanel({ onCommit }: EcadMcadHarnessLabPanelPro
               onClick={() => setHarnessSubMode('nailboard')}
               data-cad-tab="ecad-sub-nailboard"
             >
-              Board
+              {lt('Board')}
             </Button>
           </div>
           {harnessSubMode === 'kicad' ? (

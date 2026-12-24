@@ -1,5 +1,32 @@
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import { featureLabel, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { changesOf, type DocChanges } from '@barocss/cad-model/versions';
+
+export interface SnapshotFeatureFieldDiff {
+  readonly fieldKey: string;
+  readonly before: string;
+  readonly after: string;
+  readonly unit?: 'mm' | '°';
+}
+
+export interface SnapshotFeatureChange {
+  readonly kind: 'added' | 'removed' | 'modified';
+  readonly nodeIndex: number;
+  readonly featureLabel: string;
+  readonly nodeKind: string;
+  readonly fields: readonly SnapshotFeatureFieldDiff[];
+}
+
+export interface SnapshotParamDiff {
+  readonly name: string;
+  readonly before: number | undefined;
+  readonly after: number | undefined;
+}
+
+export interface LocalSnapshotDiffDetails {
+  readonly features: readonly SnapshotFeatureChange[];
+  readonly parameters: readonly SnapshotParamDiff[];
+  readonly fieldChangesCount: number;
+}
 
 export interface LocalVersionSnapshot {
   readonly id: string;
@@ -120,6 +147,187 @@ export function compareLocalSnapshot(
   currentDoc: StudioDoc,
 ): DocChanges {
   return changesOf(snapshotDoc, currentDoc);
+}
+
+const IGNORED_NODE_DIFF_KEYS = new Set([
+  'id',
+  'made',
+  'rematched',
+  'held',
+  'version',
+]);
+
+const MM_FIELD_KEYS = new Set([
+  'diameter',
+  'radius',
+  'depth',
+  'distance',
+  'width',
+  'height',
+  'length',
+  'thickness',
+  'offset',
+  'pitch',
+  'spacing',
+  'size',
+  'gap',
+  'clearance',
+  'wall',
+  'leg',
+  'leg1',
+  'leg2',
+  'clip',
+  'counterboreDiameter',
+  'counterboreDepth',
+  'countersinkDiameter',
+  'majorDiameter',
+  'minorDiameter',
+]);
+
+const DEG_FIELD_KEYS = new Set(['angle', 'draft', 'roll', 'taper', 'sweepAngle', 'twist']);
+
+function formatDiffScalar(val: unknown): string {
+  if (val === undefined) return '—';
+  if (val === null) return 'null';
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return String(val);
+    const rounded = Math.round(val * 1000) / 1000;
+    return String(Object.is(rounded, -0) ? 0 : rounded);
+  }
+  if (typeof val === 'boolean') return val ? 'true' : 'false';
+  if (typeof val === 'string') return val;
+  if (typeof val === 'object' && 'param' in val && typeof (val as { param: unknown }).param === 'string') {
+    return `=${(val as { param: string }).param}`;
+  }
+  if (Array.isArray(val)) {
+    if (val.length <= 4 && val.every((x) => typeof x === 'number' || typeof x === 'string')) {
+      return `[${val.map(formatDiffScalar).join(', ')}]`;
+    }
+    return `(${val.length})`;
+  }
+  try {
+    return JSON.stringify(val);
+  } catch {
+    return String(val);
+  }
+}
+
+function safeNodeLabel(node: ModelNode, index: number, nodes: readonly ModelNode[]): string {
+  try {
+    return featureLabel(node, index, nodes);
+  } catch {
+    return node.kind;
+  }
+}
+
+function diffNodeFields(beforeNode: ModelNode, afterNode: ModelNode): SnapshotFeatureFieldDiff[] {
+  const a = beforeNode as unknown as Record<string, unknown>;
+  const b = afterNode as unknown as Record<string, unknown>;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  const out: SnapshotFeatureFieldDiff[] = [];
+
+  for (const key of keys) {
+    if (IGNORED_NODE_DIFF_KEYS.has(key) || key === 'kind') continue;
+    const va = a[key];
+    const vb = b[key];
+    if (Object.is(va, vb)) continue;
+    const sa = JSON.stringify(va);
+    const sb = JSON.stringify(vb);
+    if (sa === sb) continue;
+
+    // Expand 3-element numeric `size: [W, D, H]` or `dimensions` into readable values
+    const unit: 'mm' | '°' | undefined =
+      MM_FIELD_KEYS.has(key) && (typeof va === 'number' || typeof vb === 'number')
+        ? 'mm'
+        : DEG_FIELD_KEYS.has(key) && (typeof va === 'number' || typeof vb === 'number')
+          ? '°'
+          : undefined;
+
+    out.push({
+      fieldKey: key,
+      before: formatDiffScalar(va),
+      after: formatDiffScalar(vb),
+      ...(unit ? { unit } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * Extracts per-feature field-level before/after diffs and parameter diffs between a saved
+ * local snapshot and the active document so the Versions Compare card shows concrete
+ * dimension changes (e.g. `#4 Hole · diameter: 10 → 16 mm`) (#1527).
+ */
+export function diffLocalSnapshotDetails(
+  snapshotDoc: StudioDoc,
+  currentDoc: StudioDoc,
+): LocalSnapshotDiffDetails {
+  const features: SnapshotFeatureChange[] = [];
+  let fieldChangesCount = 0;
+
+  const snapNodes = snapshotDoc.nodes ?? [];
+  const currNodes = currentDoc.nodes ?? [];
+
+  const snapById = new Map<string, { node: ModelNode; index: number }>();
+  snapNodes.forEach((node, index) => {
+    const key = node.id ?? `__idx_${index}`;
+    snapById.set(key, { node, index });
+  });
+
+  const matchedSnapKeys = new Set<string>();
+
+  currNodes.forEach((currNode, currIndex) => {
+    const key = currNode.id ?? `__idx_${currIndex}`;
+    const prev = snapById.get(key);
+    if (!prev) {
+      features.push({
+        kind: 'added',
+        nodeIndex: currIndex,
+        featureLabel: safeNodeLabel(currNode, currIndex, currNodes),
+        nodeKind: currNode.kind,
+        fields: [],
+      });
+      return;
+    }
+    matchedSnapKeys.add(key);
+    const fields = diffNodeFields(prev.node, currNode);
+    if (fields.length > 0 || prev.node.kind !== currNode.kind) {
+      fieldChangesCount += fields.length;
+      features.push({
+        kind: 'modified',
+        nodeIndex: currIndex,
+        featureLabel: safeNodeLabel(currNode, currIndex, currNodes),
+        nodeKind: currNode.kind,
+        fields,
+      });
+    }
+  });
+
+  snapNodes.forEach((snapNode, snapIndex) => {
+    const key = snapNode.id ?? `__idx_${snapIndex}`;
+    if (matchedSnapKeys.has(key)) return;
+    features.push({
+      kind: 'removed',
+      nodeIndex: snapIndex,
+      featureLabel: safeNodeLabel(snapNode, snapIndex, snapNodes),
+      nodeKind: snapNode.kind,
+      fields: [],
+    });
+  });
+
+  const parameters: SnapshotParamDiff[] = [];
+  const prevParams = snapshotDoc.parameters ?? {};
+  const currParams = currentDoc.parameters ?? {};
+  const paramKeys = new Set([...Object.keys(prevParams), ...Object.keys(currParams)]);
+  for (const name of [...paramKeys].sort()) {
+    const before = prevParams[name];
+    const after = currParams[name];
+    if (!Object.is(before, after)) {
+      parameters.push({ name, before, after });
+    }
+  }
+
+  return { features, parameters, fieldChangesCount };
 }
 
 /** Races an async version fetch against a bounded timeout so version panels never hang forever (#1445). */

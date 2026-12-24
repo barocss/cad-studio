@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef, useState, type Dispatch, type SetStateAction, type MouseEvent, type PointerEventHandler } from 'react';
 import { featureLabel, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import { bodyName, bodySteps, lastFeature, lookOf, refOf, selectedBodies, withLook, type Selection } from '@barocss/cad-model/app';
+import { bodySteps, lastFeature, lookOf, refOf, selectedBodies, withLook, type Selection } from '@barocss/cad-model/app';
+import { formatStudioBodyName } from '../app/humanizeEntityIds';
 import { parentsOf, type ModelNode } from '@barocss/cad-model/doc';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import {
@@ -185,7 +186,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   const renderBodyRow = (b: BodyResult, i: number) => {
     if (!fresh) {
       const liveDoc = doc.nodes.length ? doc : namesDoc;
-      const rawStaleName = formatBodyTopologyName(bodyName(liveDoc, b), b, t('common.surface'));
+      const rawStaleName = formatBodyTopologyName(formatStudioBodyName(liveDoc, b, bodies, locale), b, t('common.surface'));
       const staleName = formatTreeFeatureLabel(rawStaleName, locale);
       const staleDisplay = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawStaleName), locale);
       const staleHollowLast = resolveHollowFeatureLabel(liveDoc.nodes, refOf(b).node, locale);
@@ -220,7 +221,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
       ?? (rawLast
         ? formatTreeFeatureLabel(rawLast, locale)
         : (terminalNode && 'made' in terminalNode && terminalNode.made?.command === 'mirror' ? t('cmd.mirror') : null));
-    const rawName = formatBodyTopologyName(bodyName(doc, b), b, t('common.surface'));
+    const rawName = formatBodyTopologyName(formatStudioBodyName(doc, b, bodies, locale), b, t('common.surface'));
     const name = formatTreeFeatureLabel(rawName, locale);
     const displayName = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawName), locale);
     const showLast = Boolean(last && last !== name && last !== displayName && formatTreeBodyDisplayName(last) !== displayName);

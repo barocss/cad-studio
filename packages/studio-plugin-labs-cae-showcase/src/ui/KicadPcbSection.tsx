@@ -12,12 +12,15 @@ import {
   getKicadBoardPreset,
   type KicadBoardPresetId,
 } from './kicadPcbPanelModel';
+import { translateLabText, useLabLocale } from './labI18n';
 
 export interface KicadPcbSectionProps {
   readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean;
 }
 
 export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
+  const locale = useLabLocale();
+  const lt = (text: string) => translateLabText(text, locale);
   const initPreset = KICAD_BOARD_PRESETS[0];
   const [presetId, setPresetId] = useState<KicadBoardPresetId>(initPreset.id);
   const [sourceText, setSourceText] = useState<string>(initPreset.source);
@@ -54,18 +57,18 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
   return (
     <div className="flex flex-col gap-2.5" data-kicad-pcb-panel="true">
       <InspectorSection
-        title="KiCad .kicad_pcb Importer &amp; 3D Board"
+        title={lt('KiCad .kicad_pcb Importer & 3D Board')}
         meta={
           <Badge
             variant={evalRes.valid && evalRes.boardBrepValid ? 'secondary' : 'destructive'}
             className="font-mono text-[10px]"
           >
-            {evalRes.valid ? `${evalRes.copperLayers}L · REV ${evalRes.revision}` : 'PARSE ERR'}
+            {evalRes.valid ? `${evalRes.copperLayers}L · REV ${evalRes.revision}` : lt('PARSE ERR')}
           </Badge>
         }
       >
         <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-          <span>KiCad Board Preset</span>
+          <span>{lt('KiCad Board Preset')}</span>
           <NativeSelect
             value={presetId}
             onChange={(e) => selectPreset(e.target.value as KicadBoardPresetId)}
@@ -82,7 +85,7 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
 
         <div className="rounded-md border border-[var(--line-soft)] bg-[var(--panel-2)] p-2">
           <div className="mb-1 flex items-center justify-between text-[10px] text-[var(--muted)]">
-            <span>2D PCB · Copper · Drills</span>
+            <span>{lt('2D PCB · Copper · Drills')}</span>
             <span className="whitespace-nowrap font-mono text-[var(--ink)]">
               {evalRes.widthMM.toFixed(0)}×{evalRes.heightMM.toFixed(0)}×{evalRes.thicknessMM.toFixed(1)} mm
             </span>
@@ -179,19 +182,19 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
 
         <MetricGrid>
           <MetricCard
-            label="Board Size (mm)"
+            label={lt('Board Size (mm)')}
             value={`${evalRes.widthMM.toFixed(0)}×${evalRes.heightMM.toFixed(0)}×${evalRes.thicknessMM.toFixed(1)}`}
           />
           <MetricCard
-            label="Traces / Vias"
+            label={lt('Traces / Vias')}
             value={`${evalRes.trackCount} trk · ${evalRes.viaCount} via`}
           />
           <MetricCard
-            label="Drills / Parts"
+            label={lt('Drills / Parts')}
             value={`${evalRes.holeCount}d · ${evalRes.componentCount} cmp`}
           />
           <MetricCard
-            label="GLB Payload"
+            label={lt('GLB Payload')}
             value={`${(evalRes.glbBytes / 1024).toFixed(1)} KB`}
           />
         </MetricGrid>
@@ -199,7 +202,7 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
         {evalRes.imported && evalRes.imported.components.length > 0 && (
           <div className="rounded-md border border-[var(--line-soft)] bg-[var(--panel-2)] p-2">
             <div className="mb-1 text-[10px] font-medium text-[var(--muted)]">
-              3D Components &amp; Height Override (mm)
+              {lt('3D Components & Height Override (mm)')}
             </div>
             <div className="flex flex-col gap-1">
               {evalRes.imported.components.slice(0, 8).map((c) => {
@@ -243,7 +246,7 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
             onClick={handleLoad3d}
             data-cad-action="load-3d-kicad-pcb"
           >
-            Load 3D PCB Solid in Viewport
+            {lt('Load 3D PCB Solid in Viewport')}
           </Button>
           <Button
             type="button"
@@ -251,7 +254,7 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
             variant="outline"
             onClick={() => setShowEditor((v) => !v)}
           >
-            {showEditor ? 'Hide S-Expr' : 'Edit .kicad_pcb'}
+            {showEditor ? lt('Hide S-Expr') : lt('Edit .kicad_pcb')}
           </Button>
         </div>
 

@@ -43,6 +43,7 @@ export function StageContextMenusAndInspector({
       {historyMenu && (
         <Suspense fallback={null}>
           <FeatureHistoryMenu
+            key={`${historyMenu.index}:${historyMenu.at.x}:${historyMenu.at.y}`}
             doc={doc}
             ctx={ctx}
             marker={marker}

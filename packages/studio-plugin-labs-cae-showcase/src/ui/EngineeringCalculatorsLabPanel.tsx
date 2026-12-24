@@ -869,7 +869,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
               onClick={() => setBearingSubMode('journal')}
               className="flex-1"
             >
-              Journal
+              {tr('labsWorkbench.calc.bearingSub.journal', 'Journal')}
             </Button>
             <Button
               type="button"
@@ -878,7 +878,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
               onClick={() => setBearingSubMode('flywheel')}
               className="flex-1"
             >
-              Flywheel
+              {tr('labsWorkbench.calc.bearingSub.flywheel', 'Flywheel')}
             </Button>
             <Button
               type="button"
@@ -887,7 +887,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
               onClick={() => setBearingSubMode('tapered-belt')}
               className="flex-1"
             >
-              Taper
+              {tr('labsWorkbench.calc.bearingSub.taper', 'Taper')}
             </Button>
           </div>
 
@@ -901,7 +901,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                   onClick={() => setRollingView('life-l10h')}
                   data-cad-tab="bearing-sub-life"
                 >
-                  ISO 281 Life
+                  {tr('labsWorkbench.calc.bearingSub.iso281Life', 'ISO 281 Life')}
                 </Button>
                 <Button
                   type="button"
@@ -910,7 +910,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                   onClick={() => setRollingView('seat-3d')}
                   data-cad-tab="bearing-sub-3d"
                 >
-                  3D Seat Asm
+                  {tr('labsWorkbench.calc.bearingSub.seat3dAsm', '3D Seat Asm')}
                 </Button>
               </div>
               {rollingView === 'seat-3d' ? (
