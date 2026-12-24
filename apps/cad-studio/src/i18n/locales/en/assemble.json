@@ -478,6 +478,8 @@
   "library.insertPartFileHint": "Place an existing part document into this assembly, or pick from the catalog below.",
   "library.insertActivePartTitle": "Active Part: {name}",
   "library.insertActivePartCta": "Insert Active Part",
+  "library.workspacePartTabsTitle": "Workspace Part Tabs ({count})",
+  "library.insertWorkspacePartCta": "Insert",
   "library.activePartDefaultName": "Part 1",
   "library.activePartConfigAria": "Active part configuration",
   "library.activePartCurrentState": "Current state",

@@ -14,6 +14,7 @@ function addPartBreps(doc: StudioDoc, targetDoc: StudioDoc, map: Map<string, Bre
           : feature;
     if (!map.has(outId)) map.set(outId, item.brep);
     if (!map.has(feature)) map.set(feature, item.brep);
+    if (!map.has(item.key)) map.set(item.key, item.brep);
   }
 }
 

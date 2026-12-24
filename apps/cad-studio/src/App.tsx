@@ -9,6 +9,7 @@ import { fmt, prefixDoc } from '@barocss/cad-model/doc';
 import { isPersonRowFiles, revokePersonRowFiles } from '@barocss/cad-model/doc';
 import { detectSketchRegions, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { planeLabel } from '@barocss/cad-model/sketch';
+import { canAutoSnapSketchFacePlane } from './sketch/sketchLaunch';
 import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildToHost } from './app/embedMode';
 import { filletType } from './app/filletFamily';
 import { emptySel } from './app/studioConstants';
@@ -1330,8 +1331,8 @@ function StudioShell() {
       onRemoveConstraintGlyph={handleRemoveConstraintGlyph}
       onAutoSnapSketchPlane={plane => {
         setSketch(prev => {
-          if (!prev || prev.shape || (prev.done?.length ?? 0) > 0 || prev.editNode !== undefined) return prev;
-          return { ...prev, plane };
+          if (!canAutoSnapSketchFacePlane(prev)) return prev;
+          return { ...prev!, plane };
         });
       }}
       canvasVectorNetwork={canvasVectorNetworkProps}

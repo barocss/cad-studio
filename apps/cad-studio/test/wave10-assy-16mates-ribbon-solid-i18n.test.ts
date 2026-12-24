@@ -5,9 +5,10 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { BASE, faceTableOf, solveAssembly as solveModelAssembly, type Mate, type MateKind } from '@barocss/cad-model/assembly';
-import { emptyDoc, rectanglePart, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, rectanglePart, withNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import { jointTreeOf } from '@barocss/cad-model/robot';
+import { loopCloserOf, loopResidual } from '@barocss/cad-model/robot/loop';
 import { filletEdgeEndpoints, withFilletStations } from '../src/app/filletEndpoints.ts';
 import { filletLaunchAvailability } from '../src/app/filletFamily.ts';
 import { sharedHoleLayoutCommand, sharedHoleLayoutPair } from '../src/app/sharedHoleLayout.ts';
@@ -17,13 +18,17 @@ import {
   WORKSPACE_PALETTE_COMMANDS,
 } from '../src/app/workspacePaletteCommands.ts';
 import {
+  buildAndSolveStudioSdkAssembly,
   buildStudioInstanceWorldMatrices,
+  computeClosedLoopEffectiveDof,
   deriveStudioSdkAssemblyFastView,
   estimateJointTreeDof,
   evaluateStudioSdkAssemblyFast,
   studioMateKindFromUnifiedEdge,
   UNIFIED_MATE_KINDS,
 } from '../src/assembly/sdkAssemblyBridge.ts';
+import { buildActivePartInstance, LibraryPanel } from '../src/ui/LibraryPanel.tsx';
+import { solveInteractiveJointPose } from '../src/state/useJoints.ts';
 import {
   ensureSolvedAssemblySnapshot,
   SOLVED_ASSEMBLY_STATE_STORE,
@@ -407,5 +412,98 @@ test('#1035: all 5 Solid helper modules localize all 8 reason strings in Korean 
   if (!enHoleAvail.ok && !koHoleAvail.ok) {
     assert.equal(enHoleAvail.reason, 'The source features changed. Reopen their shared layout.');
     assert.match(koHoleAvail.reason, /원본 피처가 변경되었습니다/);
+  }
+});
+
+test('#1499 multi-part tab workspace insertion works from an empty Assembly tab and is searchable by tab title', () => {
+  const part26 = rectanglePart(60, 40, 20);
+  const part27 = withNode(
+    withNode(emptyDoc(), { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 8 }),
+    { kind: 'extrude', sketch: 0, height: 24 },
+  );
+  const emptyAssembly = emptyDoc();
+
+  // Direct insertion of sibling Part Studio tab into an empty Assembly tab
+  const inst1 = buildActivePartInstance(part26, '파트 26', undefined, emptyAssembly);
+  assert.ok(inst1, 'expected PartInstance built from sibling tab part26');
+  assert.equal(inst1.name, '파트 26');
+  assert.equal(inst1.doc.nodes.length, part26.nodes.length);
+
+  const asmWith1 = { ...emptyAssembly, instances: [inst1] };
+  const inst2 = buildActivePartInstance(part27, '파트 27', undefined, asmWith1);
+  assert.ok(inst2, 'expected PartInstance built from sibling tab part27');
+  assert.notEqual(inst2.id, inst1.id, 'second inserted tab must get a distinct instance id');
+
+  // LibraryPanel renders both workspace Part Studio tabs even when the active Assembly tab has 0 root nodes
+  const html = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(LibraryPanel, {
+        doc: emptyAssembly,
+        documentSession: 1,
+        workspace: 'Assemble',
+        activePartName: 'Assembly 1',
+        workspacePartTabs: [
+          { tabId: 'tab-26', title: '파트 26', doc: part26, isActive: false },
+          { tabId: 'tab-27', title: '파트 27', doc: part27, isActive: false },
+        ],
+        onCommit: () => {},
+        onFitTableCommit: () => {},
+        onError: () => {},
+        onClose: () => {},
+      }),
+    ),
+  );
+  assert.match(html, /data-library-workspace-part-tab="tab-26"/);
+  assert.match(html, /data-library-workspace-part-tab="tab-27"/);
+  assert.match(html, /파트 26/);
+  assert.match(html, /파트 27/);
+});
+
+test('#1499 4-bar closed kinematic loop converges to 1-DOF and articulates follower joints on crank drag', () => {
+  const index = JSON.parse(readSrc('src/samples/robots/index.json')) as Array<{ id: string; file: string }>;
+  const fourBarEntry = index.find(item => item.id === 'four-bar');
+  assert.ok(fourBarEntry, 'expected four-bar sample in src/samples/robots/index.json');
+  const fourBarDoc = JSON.parse(readSrc(`src/samples/robots/${fourBarEntry.file}`)) as StudioDoc;
+  const ev = evaluateDoc(fourBarDoc, 0);
+  assert.ok(ev.ok, 'four-bar sample doc must evaluate');
+
+  const tables = new Map<string, ReturnType<typeof faceTableOf>>();
+  tables.set(BASE, faceTableOf(fourBarDoc));
+  for (const inst of fourBarDoc.instances ?? []) {
+    tables.set(inst.id, faceTableOf(inst.doc));
+  }
+  const tableLookup = (part: string) => tables.get(part);
+  const solved = solveModelAssembly(fourBarDoc.instances ?? [], fourBarDoc.mates ?? [], tableLookup);
+  const solvedDoc: StudioDoc = { ...fourBarDoc, instances: solved.instances };
+  const tree = jointTreeOf(solvedDoc, solved, tableLookup);
+  assert.equal(tree.loops.length, 1, 'expected 1 closed kinematic loop in 4-bar linkage');
+
+  const closedDof = computeClosedLoopEffectiveDof(solvedDoc, tree);
+  assert.equal(closedDof, 1, 'planar 4-bar closed loop must converge to 1-DOF');
+
+  const sdkReport = buildAndSolveStudioSdkAssembly(solvedDoc, ev.bodies, 'Four-Bar Test');
+  assert.ok(sdkReport, 'expected SDK assembly report for 4-bar linkage');
+  assert.equal(sdkReport.solvedState.dof, 1, 'SDK solvedState.dof must report 1-DOF for 4-bar closed loop');
+  assert.equal(sdkReport.solved.degreesOfFreedom, 1, 'SDK solved.degreesOfFreedom must report 1-DOF');
+
+  const closer = loopCloserOf(solvedDoc, tree);
+  assert.ok(closer, 'expected LoopCloser for 4-bar linkage');
+  assert.equal(closer.freedom, 1);
+  const crankKey = closer.drivers[0]!;
+  const crankAngle = (30 * Math.PI) / 180;
+  const interactive = solveInteractiveJointPose(tree, {}, { [crankKey]: crankAngle }, closer);
+  assert.ok(interactive.ok, 'driving 4-bar crank to 30 deg must close cleanly');
+  if (interactive.ok) {
+    assert.ok(Math.abs((interactive.pose[crankKey] ?? 0) - crankAngle) < 1e-6);
+    const followerKeys = closer.free.filter(k => k !== crankKey);
+    assert.equal(followerKeys.length, 2, 'expected 2 passive follower joints in 4-bar loop');
+    assert.ok(
+      followerKeys.some(k => Math.abs(interactive.pose[k] ?? 0) > 0.05),
+      `expected follower links to articulate when crank turns 30 deg, got ${JSON.stringify(interactive.pose)}`,
+    );
+    const res = loopResidual(tree, closer, interactive.pose);
+    assert.ok(res < 1e-6, `expected closed-loop residual < 1e-6 mm, got ${res}`);
   }
 });

@@ -3,6 +3,7 @@ import { subdNodeOf, type Command, type Ctx, type Selection, type Values } from 
 import type { MeasurePick } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult, DisplayMesh } from '@barocss/cad-model/engine';
+import type { PlaneKind } from '@barocss/cad-model/sketch';
 import { prepareSketchLaunch, resolveSketchLaunchVertices, shouldOfferSketchPlanePicker } from '../sketch/sketchLaunch';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
 import { STEPS_COMMAND } from './assemblySteps';
@@ -58,6 +59,7 @@ interface StudioCommandLaunch {
     nativeVertexReady: boolean;
     hasPlacedSelection: boolean;
     activeConstructionPlane?: number | null;
+    activeDatumPlane?: PlaneKind | null;
     variant?: string | null;
   };
   owner: {
@@ -451,12 +453,21 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
         hasPlacedSelection: model.hasPlacedSelection,
         vertexPlane: vertices?.plane,
         constructionPlaneRef: model.activeConstructionPlane,
+        datumPlane: model.activeDatumPlane,
       })
     ) {
       entry.pickSketchPlane();
       return true;
     }
-    const sketch = prepareSketchLaunch({ command: cmd.id, doc, ctx, hasPlacedSelection: model.hasPlacedSelection, vertexPlane: vertices?.plane, constructionPlaneRef: model.activeConstructionPlane });
+    const sketch = prepareSketchLaunch({
+      command: cmd.id,
+      doc,
+      ctx,
+      hasPlacedSelection: model.hasPlacedSelection,
+      vertexPlane: vertices?.plane,
+      constructionPlaneRef: model.activeConstructionPlane,
+      datumPlane: model.activeDatumPlane,
+    });
     if (sketch.ok) { entry.sketch(sketch); return true; }
     view.notice(sketch.notice);
     return false;

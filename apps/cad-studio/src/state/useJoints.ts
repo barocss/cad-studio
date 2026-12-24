@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createValueStore, useStoreValue, type ValueStore } from './valueStore';
 import { forwardKinematics, gearPairAt, sliderRange } from '@barocss/cad-model/robot';
+import { closeLoops, loopCloserOf, type LoopCloser } from '@barocss/cad-model/robot/loop';
 import type { JointTree } from '@barocss/cad-model/robot';
 import type { WorkspaceMap } from '@barocss/cad-model/robot';
 import { timedPathOf, type Motion as SavedMotion } from '@barocss/cad-model/robot';
@@ -17,14 +18,102 @@ import { advanceSimulationTime, sanitizePlaybackTimeScale } from '../viewport/pl
  * viewport (SceneViewport) and the Joints card's readout (JointsPanelLive) subscribe. The App reads it as it is when it
  * renders, and subscribes only while `subscribed` (a CPU section or the clearance check follows the pose there).
  */
+function safeLoopCloserOf(doc: LoopMotionContext['doc'], tree: JointTree): LoopCloser | null {
+  if (!tree.loops.length) return null;
+  try {
+    return loopCloserOf(doc, tree);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Solves interactive joint slider updates on closed kinematic loops (e.g., 4-bar linkage)
+ * via `@barocss/cad-model/robot`'s `closeLoops` continuation solver so follower links articulate
+ * instead of rigidly detaching (#1499).
+ */
+export function solveInteractiveJointPose(
+  tree: JointTree,
+  prevPose: Readonly<Record<string, number>>,
+  nextInputs: Readonly<Record<string, number>>,
+  loopCloser: LoopCloser | null,
+): { readonly ok: true; readonly pose: Record<string, number>; readonly inputs: Record<string, number> } | { readonly ok: false; readonly error: unknown } {
+  if (!tree.loops.length || !loopCloser) {
+    return { ok: true, pose: { ...nextInputs }, inputs: { ...nextInputs } };
+  }
+  const hasNonZero = Object.values(nextInputs).some(v => Math.abs(v) > 1e-12);
+  if (!hasNonZero) {
+    return { ok: true, pose: {}, inputs: {} };
+  }
+  const freeSet = new Set(loopCloser.free);
+  const changedLoopKeys: string[] = [];
+  for (const key of loopCloser.free) {
+    const nextVal = nextInputs[key] ?? 0;
+    const prevVal = prevPose[key] ?? 0;
+    if (Math.abs(nextVal - prevVal) > 1e-12) {
+      changedLoopKeys.push(key);
+    }
+  }
+  const freedom = Math.max(0, loopCloser.freedom);
+  const driverKeys: string[] = [];
+  for (const key of changedLoopKeys) {
+    if (driverKeys.length < freedom) driverKeys.push(key);
+  }
+  for (const key of loopCloser.drivers) {
+    if (driverKeys.length >= freedom) break;
+    if (!driverKeys.includes(key)) driverKeys.push(key);
+  }
+  if (driverKeys.length === 0) {
+    // Only non-loop joints changed; preserve existing closed-loop angles.
+    const merged: Record<string, number> = { ...prevPose };
+    for (const [k, v] of Object.entries(nextInputs)) {
+      if (!freeSet.has(k)) merged[k] = v;
+    }
+    return { ok: true, pose: merged, inputs: { ...nextInputs } };
+  }
+  const drivers: Record<string, number> = {};
+  for (const key of driverKeys) {
+    drivers[key] = nextInputs[key] ?? prevPose[key] ?? 0;
+  }
+  try {
+    const closed = closeLoops(tree, loopCloser, drivers, prevPose);
+    const mergedPose: Record<string, number> = { ...nextInputs, ...closed.q };
+    const cleanInputs: Record<string, number> = {};
+    for (const [k, v] of Object.entries(nextInputs)) {
+      if (!freeSet.has(k) || k in drivers) cleanInputs[k] = v;
+    }
+    return { ok: true, pose: mergedPose, inputs: cleanInputs };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
 export function useJoints(jointTree: JointTree | null, subscribed: boolean, savedMotions?: readonly SavedMotion[], loopContext?: LoopMotionContext, onMotionError?: (error: unknown) => void) {
   const poseStore = useMemo(() => createValueStore<Record<string, number>>({}), []);
   // Displayed passives belong to FK, never to a later saved waypoint's driver inputs.
   const jointInputStore = useMemo(() => createValueStore<Record<string, number>>({}), []);
   const jointValues = useStoreValue(poseStore, subscribed);
+  const loopCloser = useMemo(
+    () => (jointTree && jointTree.loops.length > 0 && loopContext ? safeLoopCloserOf(loopContext.doc, jointTree) : null),
+    [jointTree, loopContext],
+  );
   const setJointValues = useCallback<ValueStore<Record<string, number>>['set']>(next => {
-    jointInputStore.set(next); poseStore.set(jointInputStore.get());
-  }, [jointInputStore, poseStore]);
+    const prevPose = poseStore.get();
+    const prevInputs = jointInputStore.get();
+    const candidate = typeof next === 'function' ? next(prevPose) : next;
+    if (jointTree && jointTree.loops.length > 0 && loopCloser) {
+      const solved = solveInteractiveJointPose(jointTree, prevPose, candidate, loopCloser);
+      if (solved.ok) {
+        jointInputStore.set(solved.inputs);
+        poseStore.set(solved.pose);
+      } else {
+        onMotionError?.(solved.error);
+      }
+      return;
+    }
+    jointInputStore.set(typeof next === 'function' ? next(prevInputs) : next);
+    poseStore.set(jointInputStore.get());
+  }, [jointInputStore, poseStore, jointTree, loopCloser, onMotionError]);
   const [jointPlaying, setJointPlaying] = useState<string | null>(null);
   const [pathCheck, setPathCheck] = useState<{ text: string; contact: boolean; uncertified?: boolean } | null>(null);
   // (RM9a: the waypoints recorded for Check path, a preview like the pose; nothing saved.)

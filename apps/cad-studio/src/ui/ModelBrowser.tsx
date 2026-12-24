@@ -1,4 +1,5 @@
 import { Profiler, useCallback, useMemo, useState, type ComponentProps, type ReactNode, type Ref } from 'react';
+import type { PlaneKind } from '@barocss/cad-model/sketch';
 import { featureLabel } from '@barocss/cad-model/doc';
 import { bodyName, selectedBodies } from '@barocss/cad-model/app';
 import { constructionPlaneIndices } from '@barocss/cad-model/engine';
@@ -50,7 +51,14 @@ interface ModelBrowserProps {
     renderedInstanceBodyCount?: number;
     instancesBusy?: boolean;
   };
-  state: { open: boolean; toggle(): void; blocked: string | null; onCollapse(): void };
+  state: {
+    open: boolean;
+    toggle(): void;
+    blocked: string | null;
+    onCollapse(): void;
+    selectedOriginPlane?: PlaneKind | null;
+    onSelectOriginPlane?: (plane: PlaneKind | null) => void;
+  };
   actions: Pick<ReturnType<typeof useBrowserActions>, 'reveal' | 'queryOwner' | 'selectQueryMatches' | 'isolationAction'>;
   geometry: {
     bodies: Pick<ComponentProps<typeof BodyBrowserRows>, 'selection' | 'rows' | 'changes'>;
@@ -67,7 +75,11 @@ interface ModelBrowserProps {
   children?: ReactNode;
 }
 
-const ORIGIN_PLANES = ['tree.originPlaneXY', 'tree.originPlaneXZ', 'tree.originPlaneYZ'] as const;
+const ORIGIN_PLANES: readonly { readonly key: 'tree.originPlaneXY' | 'tree.originPlaneXZ' | 'tree.originPlaneYZ'; readonly kind: PlaneKind }[] = [
+  { key: 'tree.originPlaneXY', kind: 'xy' },
+  { key: 'tree.originPlaneXZ', kind: 'xz' },
+  { key: 'tree.originPlaneYZ', kind: 'yz' },
+] as const;
 
 export function ModelBrowser({ ref, embedded = false, model, state, actions, geometry, sectionViews, referenceCanvases, pinnedMeasures, children }: ModelBrowserProps) {
   const t = useStudioT();
@@ -105,18 +117,39 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
       />
       {originOpen && (
         <div className="browser-origin-items">
-          {ORIGIN_PLANES.map(key => {
+          {ORIGIN_PLANES.map(({ key, kind }) => {
             const isHidden = !!hiddenOriginPlanes[key];
+            const isSelected = state.selectedOriginPlane === kind;
             return (
               <div
                 key={key}
-                className={'browser-origin-row' + (isHidden ? ' is-hidden' : '')}
-                onClick={() => setHiddenOriginPlanes(prev => ({ ...prev, [key]: !prev[key] }))}
+                role="treeitem"
+                aria-selected={isSelected}
+                data-origin-plane={kind}
+                className={'browser-origin-row' + (isHidden ? ' is-hidden' : '') + (isSelected ? ' is-selected bg-primary/15 text-foreground' : '')}
+                onClick={() => {
+                  if (state.onSelectOriginPlane) {
+                    state.onSelectOriginPlane(isSelected ? null : kind);
+                  } else {
+                    setHiddenOriginPlanes(prev => ({ ...prev, [key]: !prev[key] }));
+                  }
+                }}
               >
                 <span className="tree-indent-dot" aria-hidden="true" />
                 <Icon name="cad-plane" small className="browser-origin-plane-icon" />
                 <span className="browser-origin-label">{t(key)}</span>
-                <Icon name={isHidden ? 'visibility_off' : 'visibility'} small className="browser-origin-eye" />
+                <span
+                  role="button"
+                  tabIndex={-1}
+                  aria-label={t(key)}
+                  className="ml-auto inline-flex items-center"
+                  onClick={e => {
+                    e.stopPropagation();
+                    setHiddenOriginPlanes(prev => ({ ...prev, [key]: !prev[key] }));
+                  }}
+                >
+                  <Icon name={isHidden ? 'visibility_off' : 'visibility'} small className="browser-origin-eye" />
+                </span>
               </div>
             );
           })}

@@ -66,6 +66,26 @@ export const ORIGIN_DATUM_PLANES: readonly {
 ]);
 
 /**
+ * Returns true only when an empty sketch on the default unanchored XY plane may auto-snap to a
+ * hovered/clicked solid planar face. Explicitly chosen construction/angled planes (`Plane at angle`),
+ * datum planes (`XZ` / `YZ`), 3-vertex planes, picked faces, or offset/tilted planes stay locked (#1497).
+ */
+export function canAutoSnapSketchFacePlane(sk: SketchState | null | undefined): boolean {
+  if (!sk || sk.shape || (sk.done?.length ?? 0) > 0 || sk.editNode !== undefined) return false;
+  const anchor = sk.anchor;
+  if (anchor) {
+    if (anchor.kind !== 'xy') return false;
+    if (Math.abs(anchor.offset ?? 0) > 1e-6) return false;
+    if (Math.abs(anchor.angle ?? 0) > 1e-6) return false;
+  }
+  const n = sk.plane.normal;
+  const o = sk.plane.origin;
+  if (Math.abs(n[0]) > 1e-4 || Math.abs(n[1]) > 1e-4 || Math.abs(Math.abs(n[2]) - 1) > 1e-4) return false;
+  if (Math.abs(o[2]) > 1e-4) return false;
+  return true;
+}
+
+/**
  * Returns true when `New Sketch` was launched with no pre-selected planar face, 3-point vertex plane,
  * or construction plane so Studio can present the 1-click `XY / XZ / YZ` in-viewport datum plane picker (Overhaul #6).
  */

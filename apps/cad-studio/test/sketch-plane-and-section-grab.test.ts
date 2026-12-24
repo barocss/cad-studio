@@ -4,8 +4,12 @@ import { starterDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc, partSnapshot } from '@barocss/cad-model/engine';
 import { commands, type Ctx } from '@barocss/cad-model/app';
 import { layoutSheet, projectViews, toSheet, type DrawingSection, type DrawingSettings } from '@barocss/cad-model/drawing';
-import { prepareSketchLaunch } from '../src/sketch/sketchLaunch';
+import { prepareSketchLaunch, canAutoSnapSketchFacePlane, shouldOfferSketchPlanePicker } from '../src/sketch/sketchLaunch';
+import { freeSketchProfile } from '../src/app/freeSketchProfile';
+import { resolveSketchNodePlane } from '../src/app/splitToolPicker';
+import { computeSketchWorldCenter } from '../src/app/sketchSpatialTransform';
 import { hitSectionCutLine } from '../src/ui/drawing/sectionCutDrag';
+import { emptyDoc, withNode } from '@barocss/cad-model/doc';
 
 test('#2150 prepareSketchLaunch pre-selects an active Construction Plane when no face is picked', () => {
   const base = starterDoc();
@@ -59,4 +63,91 @@ test('#2160 liveSectionA reuses liveSectionList item identity and SheetSettings 
   const ssSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/drawing/SheetSettings.tsx'), 'utf8');
   assert.match(wsSrc, /liveSectionList\.find\(x => x\.id === sectionA\.id && x\.view === sectionA\.view\)/);
   assert.match(ssSrc, /sectionList\.filter\(x => x !== sectionA && !\(sectionA && x\.id === sectionA\.id && x\.view === sectionA\.view\)\)/);
+});
+
+test('#1497 angled plane sketch locks against solid face hijack, transforms finished 3D outline/gizmo, and honors tree XZ pre-selection', () => {
+  // 1. Box 80x90x50 + Plane at angle 30 deg on top edge + circle sketch referencing planeRef
+  let doc = emptyDoc();
+  doc = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [-40, -45], max: [40, 45] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 50 });
+  const ev0 = evaluateDoc(doc, 0);
+  assert.ok(ev0.ok);
+  const topEdgeIdx = ev0.bodies[0]!.mesh.edges.findIndex(
+    e => Math.abs(e.a[2] - 50) < 1e-3 && Math.abs(e.b[2] - 50) < 1e-3 && e.straight,
+  );
+  assert.ok(topEdgeIdx >= 0, 'expected a straight top edge on the box');
+  const anglePlaneCmd = commands.find(c => c.id === 'plane-at-angle')!;
+  const planeCtx: Ctx = { doc, bodies: ev0.bodies, selection: { bodies: [], faces: [], edges: [{ body: 0, edge: topEdgeIdx }], sketches: [] } };
+  doc = anglePlaneCmd.build!(planeCtx, { ...anglePlaneCmd.defaults!(planeCtx), angle: 30 });
+  const planeIdx = doc.nodes.length - 1;
+
+  // Launch sketch on the angled construction plane
+  const ev1 = evaluateDoc(doc, 0);
+  assert.ok(ev1.ok);
+  const angledLaunch = prepareSketchLaunch({
+    command: 'sketch',
+    doc,
+    ctx: { doc, bodies: ev1.bodies, selection: { bodies: [], faces: [], edges: [], sketches: [] } },
+    hasPlacedSelection: false,
+    constructionPlaneRef: planeIdx,
+  });
+  assert.ok(angledLaunch.ok);
+  assert.equal(angledLaunch.sketch.anchor?.kind, 'construction');
+  // Plane hijack guard MUST lock angled construction plane against auto-snap to background solid face
+  assert.equal(canAutoSnapSketchFacePlane(angledLaunch.sketch), false);
+
+  // Add a finished circle sketch referencing planeRef (no inline plane)
+  doc = withNode(doc, {
+    kind: 'sketch',
+    profile: 'circle',
+    center: [0, 15],
+    radius: 11.9,
+    planeRef: planeIdx,
+  });
+  const sketchIdx = doc.nodes.length - 1;
+
+  // Finished 3D profile rings and sketch gizmo center MUST transform via the 30-deg plane, NOT flatten on Z=0
+  const resolvedPlane = resolveSketchNodePlane(doc, sketchIdx);
+  assert.ok(Math.abs(resolvedPlane.normal[2]) < 0.99, `expected tilted normal, got ${JSON.stringify(resolvedPlane.normal)}`);
+  const profile = freeSketchProfile(doc, sketchIdx);
+  assert.ok(profile.rings.length > 0, 'expected finished sketch rings on angled plane');
+  const zCoords = profile.rings[0]!.map(p => p[2]);
+  const zSpread = Math.max(...zCoords) - Math.min(...zCoords);
+  assert.ok(zSpread > 1.0, `expected 3D tilted circle ring with Z spread > 1 mm, got ${zSpread}`);
+  assert.ok(Math.max(...zCoords) > 40, `expected circle elevated near top edge Z=50, got max Z=${Math.max(...zCoords)}`);
+
+  const center = computeSketchWorldCenter(doc, sketchIdx);
+  assert.ok(center[2] > 40, `expected SKETCH·CIRCLE gizmo center elevated on 30° plane, got Z=${center[2]}`);
+
+  // 2. Tree XZ datum plane pre-selection must skip picker and launch directly on XZ, locked against face hijack
+  assert.equal(
+    shouldOfferSketchPlanePicker({
+      command: 'sketch',
+      ctx: { selection: { bodies: [], faces: [], edges: [], sketches: [] } },
+      hasPlacedSelection: false,
+      datumPlane: 'xz',
+    }),
+    false,
+  );
+  const xzLaunch = prepareSketchLaunch({
+    command: 'sketch',
+    doc,
+    ctx: { doc, bodies: ev1.bodies, selection: { bodies: [], faces: [], edges: [], sketches: [] } },
+    hasPlacedSelection: false,
+    datumPlane: 'xz',
+  });
+  assert.ok(xzLaunch.ok);
+  assert.equal(xzLaunch.sketch.anchor?.kind, 'xz');
+  assert.ok(Math.abs(Math.abs(xzLaunch.sketch.plane.normal[1]) - 1) < 1e-6);
+  assert.equal(canAutoSnapSketchFacePlane(xzLaunch.sketch), false);
+
+  // Default unanchored XY launch still permits auto-snap
+  const xyLaunch = prepareSketchLaunch({
+    command: 'sketch',
+    doc,
+    ctx: { doc, bodies: ev1.bodies, selection: { bodies: [], faces: [], edges: [], sketches: [] } },
+    hasPlacedSelection: false,
+  });
+  assert.ok(xyLaunch.ok);
+  assert.equal(canAutoSnapSketchFacePlane(xyLaunch.sketch), true);
 });

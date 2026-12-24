@@ -429,6 +429,7 @@ export function useStudioSessionController(options?: {
   const [projectedCurves, setProjectedCurves] = useState<ProjectedCurveResult[]>([]);
   const [previewProjectedCurves, setPreviewProjectedCurves] = useState<ProjectedCurveResult[] | null>(null);
   const [previewNodes, setPreviewNodes] = useState<readonly ModelNode[] | null>(null);
+  const [selectedOriginPlane, setSelectedOriginPlane] = useState<PlaneKind | null>(null);
   const [dragOverlay, setDragOverlay] = useState<ProposalOverlay | null>(null);
   const { chatRunning, chatOutbox, reopenedTaskRun, decidedTaskRun } = aiState;
 
@@ -695,6 +696,7 @@ export function useStudioSessionController(options?: {
     getActiveIdentity(rootFileName: string): TabSlotSaveIdentity;
     buildRecoveryMeta(rootFileName: string, currentDoc: StudioDoc): RecoveryMeta | undefined;
     renameActiveTab?(nextTitle: string): boolean;
+    listWorkspacePartTabs?(currentDoc: StudioDoc): readonly { readonly tabId: string; readonly title: string; readonly doc: StudioDoc; readonly isActive: boolean }[];
     onActiveSlotSaved(
       identity: TabSlotSaveIdentity,
       rootFileName: string,
@@ -1686,7 +1688,7 @@ export function useStudioSessionController(options?: {
     const launched = launchStudioCommand(effectiveCmd, initial, {
       model: {
         doc, evaluated, ctx: activeCtx, selection: activeSelection, bodies, unavailable: modelUnavailable, fresh, busy, nativeVertexReady,
-        hasPlacedSelection: instanceSel.length > 0, activeConstructionPlane: editNode, variant: variants.showing,
+        hasPlacedSelection: instanceSel.length > 0, activeConstructionPlane: editNode, activeDatumPlane: selectedOriginPlane, variant: variants.showing,
       },
       owner: {
         begin: () => { const request = ++projectionRequest.current; cancelNativeReview(); return request; },
@@ -1787,6 +1789,7 @@ export function useStudioSessionController(options?: {
         },
         sketch: next => {
           setPendingSketchPlanePick(false);
+          setSelectedOriginPlane(null);
           discardFeatureDraft();
           setSketch(next.sketch);
           setPreviewBodies(null);
@@ -2038,7 +2041,7 @@ export function useStudioSessionController(options?: {
       });
     }
     return launched;
-  }, [activateDomainPack, ctx, doc, selection, instanceSel, bodies, engine, commit, evaluated, shownDoc, variants.showing, setSketch, acceptanceScope, openCut, commandApply, commandPreview.retire, discardFeatureDraft, fresh, busy, modelUnavailable, nativeVertexReady, checkInterference, midpointSketch.start, cancelNativeReview, snapStep, sharpEdgeAngle, directSel, marker, ownsEvaluatedSource, project.opening, openSteps, rememberOpener]);
+  }, [activateDomainPack, ctx, doc, selection, instanceSel, bodies, engine, commit, evaluated, shownDoc, variants.showing, setSketch, acceptanceScope, openCut, commandApply, commandPreview.retire, discardFeatureDraft, fresh, busy, modelUnavailable, nativeVertexReady, checkInterference, midpointSketch.start, cancelNativeReview, snapStep, sharpEdgeAngle, directSel, marker, ownsEvaluatedSource, project.opening, openSteps, rememberOpener, editNode, selectedOriginPlane]);
 
   const sheetRuleSource = {
     doc, evaluated, bodies, open: openIntent.current, worker: workerSession,
@@ -6721,7 +6724,7 @@ export function useStudioSessionController(options?: {
     filletPickedEdgeHighlight, filletBottleneckHighlight, replacementEndpointLocations, historyEndpointLocations, publishFilletStations,
     toolDragStart, toolDragEnd, onSpot, placeOnFace,
     sketchSession, referenceCanvases, constraintInspection, usesNativeCrossings, crossingBodies, placedSketchSnaps, sketchGhost,
-    editNode, setEditNode, openFeatureEditor, nodeEditorDraft, reportNodeEditorDraft, openFromHistory, closeHistoryEditor,
+    editNode, setEditNode, selectedOriginPlane, setSelectedOriginPlane, openFeatureEditor, nodeEditorDraft, reportNodeEditorDraft, openFromHistory, closeHistoryEditor,
     openHistoryFeature, readFeatureTransitionDraft, historyControls, historyLayout,
     deleteNode, deleteBodies, separate, reorder, toggleSuppress, removeHistory, cascade, setCascade, deleteCascade, deleteSelection,
     workspaceModeExit, requestWorkspace, requestSketchWorkspace,

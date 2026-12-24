@@ -105,6 +105,45 @@ export function resolveFilletEndRadiusHandleSpec(
 }
 
 /**
+ * Restores the second 3D radius drag handle (`r1`) on timeline re-edit of a variable-radius fillet
+ * (`radii` with start & end stations) so both Start and End drag arrows appear (#1498).
+ */
+export function resolveHistoryFilletEndRadiusHandleSpec(
+  radii: readonly { readonly at: readonly [number, number, number]; readonly radius: unknown; readonly atEnd?: boolean; readonly fraction?: number }[] | undefined,
+  primaryHandle?: { readonly at: Vec3; readonly dir: Vec3 } | null,
+): HandleSpec | null {
+  if (!radii || radii.length < 2) return null;
+  const startPt = radii[0]?.at;
+  const lastPt = radii[radii.length - 1]?.at;
+  if (!startPt || !lastPt || !isFiniteVec3(startPt) || !isFiniteVec3(lastPt)) return null;
+  let endPt: Vec3 = [lastPt[0], lastPt[1], lastPt[2]];
+  if (primaryHandle && isFiniteVec3(primaryHandle.at)) {
+    const distStart = Math.hypot(
+      primaryHandle.at[0] - startPt[0],
+      primaryHandle.at[1] - startPt[1],
+      primaryHandle.at[2] - startPt[2],
+    );
+    const distLast = Math.hypot(
+      primaryHandle.at[0] - lastPt[0],
+      primaryHandle.at[1] - lastPt[1],
+      primaryHandle.at[2] - lastPt[2],
+    );
+    if (distLast < distStart) {
+      endPt = [startPt[0], startPt[1], startPt[2]];
+    }
+  }
+  const edgeDir = normalizeVec3([lastPt[0] - startPt[0], lastPt[1] - startPt[1], lastPt[2] - startPt[2]]);
+  const dir = normalizeVec3(primaryHandle?.dir) ?? (edgeDir ? orthonormalTangentAxes(edgeDir)[0] : [0, 0, 1]);
+  return {
+    key: 'r1',
+    at: endPt,
+    dir,
+    min: 0.1,
+    step: 0.25,
+  };
+}
+
+/**
  * Synchronizes the Fillet/Chamfer gizmo handle offset with the clamped preview radius when an
  * oversized value (e.g. 50 mm -> clamped 8 mm) is rejected, preventing the arrow and badge from
  * floating out in empty space past the clamped geometry (#1380).

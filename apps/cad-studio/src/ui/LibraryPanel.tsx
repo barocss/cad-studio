@@ -58,11 +58,19 @@ import { computeNonOverlappingInsertPosition } from '../app/studioPartInsertion'
 import { materializeDesignRow, seedDesignTableRows } from './designTablePanelModel';
 import type { StudioWorkspace } from '../app/workspaceIa';
 
-/** Builds a clean PartInstance from the active workspace document's own part geometry (#1464). */
+export interface WorkspacePartTabEntry {
+  readonly tabId: string;
+  readonly title: string;
+  readonly doc: StudioDoc;
+  readonly isActive: boolean;
+}
+
+/** Builds a clean PartInstance from a Part Studio document's geometry into `targetAssemblyDoc` (#1464, #1499). */
 export function buildActivePartInstance(
   doc: StudioDoc,
   partName: string,
   configName?: string,
+  targetAssemblyDoc: StudioDoc = doc,
 ): PartInstance | null {
   if (!doc.nodes || doc.nodes.length === 0) return null;
   let partDoc: StudioDoc = {
@@ -84,18 +92,18 @@ export function buildActivePartInstance(
   const placement = computeNonOverlappingInsertPosition({
     rootBodies: [],
     instanceBodies: new Map(),
-    existingInstances: doc.instances ?? [],
+    existingInstances: targetAssemblyDoc.instances ?? [],
   });
   const baseName = partName.trim() || 'Part 1';
   const instanceName = configName ? `${baseName} (${configName})` : baseName;
   return {
-    id: nextInstanceId(doc, 'inst'),
+    id: nextInstanceId(targetAssemblyDoc, 'inst'),
     name: instanceName,
     doc: partDoc,
     position: placement,
     rotation: [0, 0, 0],
     part: {
-      id: freshPartId(doc),
+      id: freshPartId(targetAssemblyDoc),
       rev: revisionOf(partDoc),
       source: `workspace:${baseName}`,
     },
@@ -128,7 +136,7 @@ function withMould(doc: StudioDoc, patch: { pull?: [number, number, number]; fin
   if (m.pull || m.finish) next.mould = m; else delete next.mould;
   return next;
 }
-export function LibraryPanel({ doc, documentSession, customPrinters = [], workspace, activePartName, onCommit, onFitTableCommit, onError, onClose, onQuote, onOpenMate, onInsertPartFile }: { doc: StudioDoc; /** Accepted whole-document boundary; ordinary edits keep the session. */ documentSession: number; customPrinters?: readonly PrinterProfile[]; workspace?: StudioWorkspace; activePartName?: string; onCommit(next: StudioDoc): void; onFitTableCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void; /** Writes the injection-moulding quote package (IM6). */ onQuote?(): void; /** Optional callback to jump straight into mate creation after placement. */ onOpenMate?(): void; /** Optional callback to place a local `.bcad` / `.json` part file into the assembly (#620). */ onInsertPartFile?(file: File): void }) {
+export function LibraryPanel({ doc, documentSession, customPrinters = [], workspace, activePartName, workspacePartTabs, onCommit, onFitTableCommit, onError, onClose, onQuote, onOpenMate, onInsertPartFile }: { doc: StudioDoc; /** Accepted whole-document boundary; ordinary edits keep the session. */ documentSession: number; customPrinters?: readonly PrinterProfile[]; workspace?: StudioWorkspace; activePartName?: string; /** All open Part Studio tabs in the current workspace with modelable geometry (#1499). */ workspacePartTabs?: readonly WorkspacePartTabEntry[]; onCommit(next: StudioDoc): void; onFitTableCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void; /** Writes the injection-moulding quote package (IM6). */ onQuote?(): void; /** Optional callback to jump straight into mate creation after placement. */ onOpenMate?(): void; /** Optional callback to place a local `.bcad` / `.json` part file into the assembly (#620). */ onInsertPartFile?(file: File): void }) {
   const [, setTick] = useState(0), refresh = () => setTick(t => t + 1);
   const t = useStudioT();
   const [variant, setVariant] = useState<Record<string, string>>({});
@@ -236,43 +244,72 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
   };
   return <aside className="card props library-panel" aria-label="Library panel" data-library-panel="true">
     <div className="card-title">{t('inspector.library')} <Button variant="ghost" size="xs" aria-label={t('library.closeAria')} onClick={onClose}><Icon name="close" small /></Button></div>
-    {doc.nodes.length > 0 && (() => {
-      const partConfigs = seedDesignTableRows(doc);
+    {(() => {
       const displayPartName = activePartName?.trim() || t('library.activePartDefaultName');
+      const rawTabs: readonly WorkspacePartTabEntry[] = workspacePartTabs && workspacePartTabs.length > 0
+        ? workspacePartTabs.filter(tab => tab.doc.nodes.length > 0)
+        : doc.nodes.length > 0
+          ? [{ tabId: '__active__', title: displayPartName, doc, isActive: true }]
+          : [];
+      const q = searchQuery.trim().toLowerCase();
+      const matchingTabs = q
+        ? rawTabs.filter(tab => tab.title.toLowerCase().includes(q))
+        : rawTabs;
+      if (matchingTabs.length === 0) return null;
       return (
         <div className="mb-2 flex flex-col gap-1.5 rounded border border-primary/40 bg-primary/5 p-2" data-library-insert-active-part="true">
-          <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-foreground">
-            <span className="truncate">{t('library.insertActivePartTitle', { name: displayPartName })}</span>
+          <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-foreground">
+            <span className="truncate">
+              {matchingTabs.length === 1 && matchingTabs[0]!.isActive
+                ? t('library.insertActivePartTitle', { name: matchingTabs[0]!.title })
+                : t('library.workspacePartTabsTitle', { count: matchingTabs.length })}
+            </span>
           </div>
-          {partConfigs.length > 1 && (
-            <NativeSelect
-              aria-label={t('library.activePartConfigAria')}
-              value={activePartConfig}
-              onChange={e => setActivePartConfig(e.currentTarget.value)}
-              className="h-7 text-xs"
-            >
-              <option value="">{t('library.activePartCurrentState')}</option>
-              {partConfigs.map(cfg => (
-                <option key={cfg.name} value={cfg.name}>{cfg.name}</option>
-              ))}
-            </NativeSelect>
-          )}
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="w-full justify-center gap-1.5 border border-primary/50"
-            data-library-insert-active-part-btn="true"
-            onClick={() => {
-              const inst = buildActivePartInstance(doc, displayPartName, activePartConfig || undefined);
-              if (!inst) return;
-              onCommit({ ...doc, instances: [...(doc.instances ?? []), inst] });
-              setInsertFlow(startInsertFlow(inst.id, (doc.instances?.length ?? 0), inst.position));
-            }}
-          >
-            <Icon name="add_box" small />
-            <span>{t('library.insertActivePartCta')}</span>
-          </Button>
+          {matchingTabs.map(tab => {
+            const partConfigs = seedDesignTableRows(tab.doc);
+            const selectedCfg = tab.isActive ? activePartConfig : '';
+            return (
+              <div
+                key={tab.tabId}
+                className="flex flex-col gap-1 rounded border border-primary/25 bg-background/50 p-1.5"
+                data-library-workspace-part-tab={tab.tabId}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="min-w-0 truncate text-[12px] font-medium text-foreground">{tab.title}</span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    className="h-7 shrink-0 gap-1 border border-primary/50 px-2"
+                    data-library-insert-workspace-tab={tab.tabId}
+                    data-library-insert-active-part-btn={tab.isActive ? 'true' : undefined}
+                    onClick={() => {
+                      const inst = buildActivePartInstance(tab.doc, tab.title, selectedCfg || undefined, doc);
+                      if (!inst) return;
+                      onCommit({ ...doc, instances: [...(doc.instances ?? []), inst] });
+                      setInsertFlow(startInsertFlow(inst.id, (doc.instances?.length ?? 0), inst.position));
+                    }}
+                  >
+                    <Icon name="add_box" small />
+                    <span>{tab.isActive && matchingTabs.length === 1 ? t('library.insertActivePartCta') : t('library.insertWorkspacePartCta')}</span>
+                  </Button>
+                </div>
+                {tab.isActive && partConfigs.length > 1 && (
+                  <NativeSelect
+                    aria-label={t('library.activePartConfigAria')}
+                    value={activePartConfig}
+                    onChange={e => setActivePartConfig(e.currentTarget.value)}
+                    className="h-7 text-xs"
+                  >
+                    <option value="">{t('library.activePartCurrentState')}</option>
+                    {partConfigs.map(cfg => (
+                      <option key={cfg.name} value={cfg.name}>{cfg.name}</option>
+                    ))}
+                  </NativeSelect>
+                )}
+              </div>
+            );
+          })}
         </div>
       );
     })()}

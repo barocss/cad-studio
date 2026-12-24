@@ -1,9 +1,10 @@
-import { prefixDoc, type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
-import { evaluateConstructionPlaneNode, partBreps } from '@barocss/cad-model/engine';
+import { type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
 import { currentPocketSketch, resolveAssociativeSketch, resolveFitMeshSectionSketch } from '@barocss/cad-model/engine';
 import { profileRings } from '@barocss/cad-model/app/profiles';
 import { isRefusal } from '@barocss/cad-model/engine';
 import { resolveSketchNodeWithProjectedRefs } from '../sketch/associativeProjection';
+import { brepsForDoc } from '../viewport/constructionPlaneGeometry';
 
 type Profile = {
   rings: ReturnType<typeof profileRings>;
@@ -82,11 +83,7 @@ export function freeSketchProfile(doc: StudioDoc, index: number, parameters = do
   }
   if (node?.kind === 'sketch' && node.planeRef !== undefined && !node.plane) {
     try {
-      const planeNode = doc.nodes[node.planeRef];
-      const brepMap = new Map<string, ReturnType<typeof partBreps>[number]['brep']>();
-      if (planeNode && (planeNode.kind === 'tangent-plane' || planeNode.kind === 'midplane' || planeNode.kind === 'offset-plane' || planeNode.kind === 'plane-at-angle' || planeNode.kind === 'three-point-plane' || planeNode.kind === 'plane-along-path')) {
-        for (const item of partBreps(prefixDoc(doc, node.planeRef))) brepMap.set(item.key, item.brep);
-      }
+      const brepMap = brepsForDoc(doc);
       const resolvedPlane = evaluateConstructionPlaneNode(doc, node.planeRef, undefined, brepMap).plane;
       node = {
         ...node,
