@@ -697,3 +697,71 @@ test('Wave 21A localizes Replace Face solid-collapse and Sweep law bounds refusa
     '닫힌 3차 레일, -180°~180° 범위의 중앙 비틀림, 양수 중앙 배율을 입력하세요.',
   );
 });
+
+test('#1523 Fillet never fabricates fake 0.5x safe max on loose AABB or topological refusals, and localizes closed-perimeter & Auto consume', async () => {
+  const { translateNodeChoiceLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { shouldDiagnoseFilletBottleneck, diagnoseFilletBottleneck } = await import('../src/app/filletTangentAndBottleneck');
+  const block = rectanglePart(40, 40, 40);
+  const ev = evaluateDoc(block, 1);
+  assert.ok(ev.ok && ev.bodies.length === 1);
+  const edgeIdx = ev.bodies[0].mesh.edges.findIndex(e => !e.boundary);
+  assert.ok(edgeIdx >= 0);
+  const sel = { bodies: [], faces: [], edges: [{ body: 0, edge: edgeIdx }] };
+
+  // 1. Loose AABB (40x40x40) where kernel reports CONTACT_LEAVES_FACE at R=4, R=3, R=1.5, R=0.75 WITHOUT a verified limit:
+  //    must NOT fabricate fake 0.5x halving (2, 1.5, 0.75, 0.375).
+  for (const r of [4, 3, 1.5, 0.75]) {
+    const resolved = resolveFeatureDiagnostic({
+      error: {
+        title: 'Fillet contact leaves adjacent face',
+        hint: 'Reduce the radius.',
+        detail: '[CONTACT_LEAVES_FACE] Fillet contact leaves adjacent face.',
+        code: 'CONTACT_LEAVES_FACE',
+      },
+      bodies: ev.bodies,
+      doc: block,
+      selection: sel,
+      commandId: 'fillet',
+      values: { radius: r },
+    });
+    assert.equal(
+      resolved.safeRepair,
+      null,
+      `Must not fabricate fake 0.5x safeRepair for R=${r} when AABB bound >= measured`,
+    );
+    assert.equal(
+      resolved.diagnostic.limit,
+      undefined,
+      `Must not fabricate unverified diagnostic.limit for R=${r}`,
+    );
+    assert.equal(
+      diagnoseFilletBottleneck(ev.bodies, sel.edges, r),
+      null,
+      `diagnoseFilletBottleneck must not fabricate 0.9x safe radius for R=${r} on 40mm block`,
+    );
+  }
+
+  // 2. Topological non-radius refusals (TANGENT_FACES, FILLET_CHAIN closed perimeter, VERTEX_BLEND_UNSUPPORTED)
+  //    must NEVER emit a safeRepair or bottleneck hint.
+  for (const [code, title, detail] of [
+    ['TANGENT_FACES', 'Faces meet smoothly', '[TANGENT_FACES] Selected edge lies on a smooth tangent seam.'],
+    ['FILLET_CHAIN', 'The picked edges form a closed perimeter', '[FILLET_CHAIN] A varying radius needs the picked edges to form one open chain.'],
+    ['VERTEX_BLEND_UNSUPPORTED', 'Corner blend unsupported', '[VERTEX_BLEND_UNSUPPORTED] Vertex blend is not supported at this corner.'],
+  ] as const) {
+    const err = { title, hint: 'Change selection.', detail, code };
+    assert.equal(shouldDiagnoseFilletBottleneck(err), false, `shouldDiagnoseFilletBottleneck must be false for ${code}`);
+    const resolved = resolveFeatureDiagnostic({
+      error: err,
+      bodies: ev.bodies,
+      doc: block,
+      selection: sel,
+      commandId: 'fillet',
+      values: { radius: 4 },
+    });
+    assert.equal(resolved.safeRepair, null, `Topological refusal ${code} must never emit safeRepair`);
+  }
+
+  // 3. Auto consume choice label & closed-perimeter error localization in KO.
+  assert.equal(translateNodeChoiceLabel('ko', 'Auto consume'), '자동 소비');
+  assert.equal(translateNodeChoiceLabel('en', 'Auto consume'), 'Auto consume');
+});

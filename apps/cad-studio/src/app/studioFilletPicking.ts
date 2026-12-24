@@ -52,14 +52,15 @@ export function createStudioFilletPicking(options: StudioFilletPicking) {
       }
       replaceFillet(transition, type, mode);
     },
-    pickFillet(hit: Hit, additive: boolean) {
+    pickFillet(hit: Hit & { sourceResolved?: boolean }, additive: boolean) {
       const current = options.current();
       if (!current || (!current.fillet && current.cmd.id !== 'chamfer')) return false;
       if (!commandIsCurrent(current)) {
         retireCommand();
         return true;
       }
-      const selection = prepareFilletPick(current, options.shownBodies(), hit, additive, options.clearApply);
+      const shown = hit.sourceResolved ? current.ctx.bodies : options.shownBodies();
+      const selection = prepareFilletPick(current, shown, hit, additive, options.clearApply);
       if (selection) replaceFilletSelection(transition, selection);
       else if (hit.face || hit.edge || hit.instance) options.notice(filletPickFailure(current));
       return true;

@@ -39,6 +39,7 @@ import { InfoTip } from './InfoTip';
 import { splitFieldLabel } from './fieldLabel';
 import { collectNodeEditorNotes } from './nodeEditorNotes';
 import { FillPatternHints } from './FillPatternHints';
+import { buildLoftHistoryGuideFields } from '../app/loftGuideCurves';
 import { FeatureFailureNotice } from './FeatureFailureNotice';
 import { applyDiagnosticSafeRepairToNodes, type ResolvedFeatureDiagnostic, type SafeLimitRepair } from '../app/featureDiagnostic';
 import { featurePatternSourceFieldKey, savedCutPatternSource, savedCutPatternSourceIndex } from '../app/cutPatternSource';
@@ -206,6 +207,7 @@ export function augmentNodeEditorFields(
   draft: readonly ModelNode[],
   index: number,
   screwPitch: EditField | null | undefined,
+  doc?: StudioDoc,
 ): EditField[] {
   const node = draft[index];
   const out: EditField[] = [];
@@ -788,7 +790,11 @@ export function augmentNodeEditorFields(
       },
     );
   }
+  const loftGuideFields = node?.kind === 'loft' ? buildLoftHistoryGuideFields(draft, index, doc) : [];
   for (const field of editable) {
+    if (loftGuideFields.length > 0 && field.key === 'loftGuide') {
+      continue;
+    }
     if (cardinalMirrorSeparate && (field.key === 'plane' || field.key === 'n0' || field.key === 'n1' || field.key === 'n2')) {
       continue;
     }
@@ -823,6 +829,9 @@ export function augmentNodeEditorFields(
         set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'draft' ? { ...item, angle2: v } : item)),
       });
     }
+  }
+  if (loftGuideFields.length > 0) {
+    out.push(...loftGuideFields);
   }
   // #1393: Expose UV position fields on Snap-Fit and Mounting Boss history re-edit to match creation HUD.
   if (node?.kind === 'snap-fit' && !out.some(f => f.key === 'x')) {
@@ -1096,7 +1105,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         }]
     : [];
   const fields = [
-    ...augmentNodeEditorFields(editable, draft, index, screwPitch),
+    ...augmentNodeEditorFields(editable, draft, index, screwPitch, doc),
     ...pairedCounterboreFields,
     ...(screwAngle ? [screwAngle] : []),
     ...(ownRadiusField ? [ownRadiusField] : []),

@@ -542,9 +542,11 @@ function estimateGeometrySafeLimit(
       Number.isFinite(minPositiveEdgeLen) ? minPositiveEdgeLen * 0.45 : Infinity,
     ].filter(c => Number.isFinite(c) && c > 0);
     if (candidates.length > 0) {
-      let bound = Math.min(...candidates);
+      const bound = Math.min(...candidates);
+      // Never fabricate an unverified `measured * 0.5` safe limit when the geometric AABB/chord bound
+      // does not actually prove a tighter upper limit than `measured` (#1523).
       if (measured !== undefined && bound >= measured) {
-        bound = Math.max(0.05, measured * 0.5);
+        return null;
       }
       const safe = roundSafe(bound, 'mm');
       if (safe > 0 && (measured === undefined || safe < measured)) {
@@ -736,12 +738,20 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
       ? 'detail-parse'
       : 'geometry-bound';
 
+  const diagCodeUpper = (native?.diagnosticCode ?? error.code ?? '').toUpperCase();
+  const isTopologicalFilletRefusal = (family === 'fillet' || family === 'chamfer') && (
+    diagCodeUpper === 'FILLET_CHAIN'
+    || diagCodeUpper === 'TANGENT_FACES'
+    || diagCodeUpper === 'VERTEX_BLEND_UNSUPPORTED'
+    || /closed perimeter|닫힌 둘레|open chain|열린 구간|tangent|smooth seam|매끄럽게|접선 경계|vertex blend/i.test(fullText)
+  );
   const nonNumericRefusal = error.code === 'CAPABILITY'
     || error.code === 'REFERENCE'
     || error.code === 'BAD_REFERENCE'
     || error.code === 'INPUT'
     || error.code === 'NO_TARGET'
-    || error.code === 'SELECTION';
+    || error.code === 'SELECTION'
+    || isTopologicalFilletRefusal;
 
   const isPositiveOnlyFamily = family === 'shell' || family === 'thicken' || family === 'fillet' || family === 'chamfer';
   const isLowerBoundViolation = isPositiveOnlyFamily && measured !== undefined && Number.isFinite(measured) && measured <= 0;
@@ -831,7 +841,7 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     : family === 'shell' || family === 'thicken' || family === 'fillet' || family === 'chamfer' || family === 'sew' || family === 'offset'
       ? unit === 'mm'
       : Boolean(contextFieldKey && (unit === 'mm' || unit === 'count' || unit === 'deg'));
-  if (fieldKey && limit !== undefined && Number.isFinite(limit) && unit && unitMatchesFamily && !isIndeterminateSewCorner(diagnostic) && !isSewUnmatchedCount(diagnostic)) {
+  if (fieldKey && !nonNumericRefusal && limit !== undefined && Number.isFinite(limit) && unit && unitMatchesFamily && !isIndeterminateSewCorner(diagnostic) && !isSewUnmatchedCount(diagnostic)) {
     let candidate = limit;
     if (unit === 'deg' && family === 'draft') {
       const sign = measured !== undefined && measured < 0 && candidate > 0 ? -1 : 1;

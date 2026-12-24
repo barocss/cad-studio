@@ -78,10 +78,16 @@ export function commandBuildFailure(command: string, cause: unknown, ctx?: Ctx):
   if (command === 'fillet' && ctx && isRefusal(cause, 'FILLET_CHAIN')
     && cause.message === '[FILLET_CHAIN] A varying radius needs the picked edges to form one open chain: its two ends take the two radii.') {
     const perimeter = closedFilletPerimeter(ctx);
-    if (perimeter) return { title: 'The picked edges form a closed perimeter',
-      hint: 'Switch to Edges and select an open chain, such as the arc without its closing edges.' + (perimeter.individuallyPicked
-        ? ' Or open Edit picked edges and remove edges to open the perimeter.' : ''),
-      detail: cause.message, code: cause.code };
+    if (perimeter) {
+      const locale = loadStudioLocale();
+      return {
+        title: studioT(locale, 'fillet.closedPerimeter.title'),
+        hint: studioT(locale, 'fillet.closedPerimeter.hint') + (perimeter.individuallyPicked
+          ? ` ${studioT(locale, 'fillet.closedPerimeter.removeHint')}` : ''),
+        detail: cause.message,
+        code: cause.code,
+      };
+    }
   }
   if ((command === 'draft' || command === DRAFT_EDIT || command === PIVOT_FACE) && isRefusal(cause, 'DRAFT_ANGLE')) return friendlyCause(cause);
   if (command === 'place-on-face' && isRefusal(cause)) return friendlyCause(cause);

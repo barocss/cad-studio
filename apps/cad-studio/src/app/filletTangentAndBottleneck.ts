@@ -189,9 +189,11 @@ export function shouldDiagnoseFilletBottleneck(
   if (hasEmptyOrInvalidInput || !error) return false;
   const title = error.title ?? '';
   if (/^Enter a value$/i.test(title) || /^Enter a valid /i.test(title)) return false;
+  const code = (error.code ?? '').toUpperCase();
+  if (code === 'FILLET_CHAIN' || code === 'TANGENT_FACES' || code === 'VERTEX_BLEND_UNSUPPORTED') return false;
   const combined = `${title} ${error.hint ?? ''} ${error.detail ?? ''}`;
   if (/is empty\.?$/i.test(error.hint ?? '')) return false;
-  if (/tangent|smooth|매끄럽게|접선/i.test(combined)) return false;
+  if (/tangent|smooth|매끄럽게|접선|closed perimeter|닫힌 둘레|open chain|열린 구간/i.test(combined)) return false;
   return true;
 }
 
@@ -223,10 +225,9 @@ export function diagnoseFilletBottleneck(
   if (!scored.length) return null;
   scored.sort((a, b) => a.bound - b.bound);
   const tightest = scored[0];
-  const maxSafeRadiusMm = Math.max(
-    MIN_REPORTABLE_RADIUS_MM,
-    round2(Math.min(tightest.bound * 0.9, requestedRadiusMm * 0.9)),
-  );
+  const geomSafe = round2(tightest.bound * 0.9);
+  if (!(geomSafe > 0) || geomSafe >= requestedRadiusMm) return null;
+  const maxSafeRadiusMm = Math.max(MIN_REPORTABLE_RADIUS_MM, geomSafe);
   const threshold = tightest.bound * 1.15;
   const bottleneckItems = scored.filter(item => item.bound <= threshold);
   const segments: [Vec3, Vec3][] = [];

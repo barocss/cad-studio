@@ -2,6 +2,8 @@ import { copyLoftGuide } from '@barocss/cad-model/app/loftGuides';
 import { planeOf } from '@barocss/cad-model/app/profiles';
 import type { Active } from './commandState';
 
+export { copyLoftGuide as copyDirectLoftGuide };
+
 export function loftGuideFeedback(active: Active): string | undefined {
   const { ctx, values, error } = active;
   if (active.cmd.id !== 'loft' || active.preview !== 'error' || values.guideB || typeof values.guide !== 'string'
