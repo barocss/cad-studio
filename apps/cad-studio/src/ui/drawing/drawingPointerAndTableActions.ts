@@ -30,6 +30,7 @@ import type { DrawingFrame } from '@barocss/cad-model/drawing';
 import { endpointSnap, pointIn } from './workspaceSnap';
 import { sameJsonValue, type DimensionGroup, type DimensionGroupDrag, type Hover, type Pending, type Tool } from './workspaceTypes';
 import { dimensionPairPaperDelta, type DrawingDimensionPair } from '../../app/drawingDimensionGroup';
+import { hitSheetDimension } from './sheetDimensionHitTest';
 export interface CreateDrawingPointerAndTableActionsContext {
   sourceDoc: StudioDoc;
   sourceCurrent: boolean;
@@ -183,12 +184,20 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
       const hit = e.target as Element;
       // Section marks are read-only ink. Keep removed-section and detail dragging on their sheet-space paths.
       const selectable = 'g.dimension[data-dim], g.note[data-dim], [data-standalone-frame], [data-datum-target]';
-      const picked = hit.closest('g.section')
-        ? document.elementsFromPoint(e.clientX, e.clientY).filter(element => e.currentTarget.contains(element))
-          .map(element => element.closest(selectable)).find(Boolean)
-        : hit.closest(selectable);
+      const directPicked = hit.closest('g.section') ? null : hit.closest(selectable);
+      const picked = directPicked
+        ?? (typeof document !== 'undefined' && typeof document.elementsFromPoint === 'function'
+          ? document.elementsFromPoint(e.clientX, e.clientY)
+            .filter(element => e.currentTarget.contains(element))
+            .map(element => element.closest(selectable))
+            .find(Boolean) ?? null
+          : null);
+      const qd = sheetPoint(e.clientX, e.clientY);
+      const geomDim = !picked && qd
+        ? hitSheetDimension(qd, sheet, settings.dimensions, Math.max(3.2, 8 * mmPerPx()))
+        : null;
       const target = picked?.hasAttribute('data-dim') ? picked : undefined;
-      if (!target?.matches('g.dimension')) clearDimensionGroup();
+      if (!target?.matches('g.dimension') && !geomDim) clearDimensionGroup();
       const frameId = picked?.getAttribute('data-standalone-frame');
       const frames = frameId ? (settings.frames ?? []).filter(frame => frame.dim === undefined && frame.id === frameId) : [];
       if (frames.length === 1) { setSelected(null); setSelectedTarget(null); setSelectedFrame(frames[0].id); setDrag(null); return; }
@@ -201,21 +210,21 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
       }
       setSelectedTarget(null);
       // (DR-1: a detail grabbed anywhere in its square — not on one of its dimensions — moves it on the sheet.)
-      const qd = sheetPoint(e.clientX, e.clientY);
-      const det = !target && qd ? sheet?.details?.find(x => qd[0] >= x.placement.box[0] && qd[0] <= x.placement.box[2] && qd[1] >= x.placement.box[1] && qd[1] <= x.placement.box[3]) : undefined;
+      const hasDimHit = !!target || !!geomDim;
+      const det = !hasDimHit && qd ? sheet?.details?.find(x => qd[0] >= x.placement.box[0] && qd[0] <= x.placement.box[2] && qd[1] >= x.placement.box[1] && qd[1] <= x.placement.box[3]) : undefined;
       const sd = det && settings.details?.find(x => x.id === det.id);
       if (det && sd && qd) {
         const at = toSheet(det.placement, sd.center);
         setSelected(null); setDrag({ detail: det.id, original: sd, owner: cropOwner, initialAt: at, initialPointer: qd, at, grab: [qd[0] - at[0], qd[1] - at[1]] }); (e.currentTarget as Element).setPointerCapture(e.pointerId); return;
       }
       // (DR-4: a removed section grabbed anywhere in its box moves it; its place is its box's centre.)
-      const rem = !target && qd ? sheet?.sections?.find(x => x.form === 'removed' && qd[0] >= x.placement.box[0] && qd[0] <= x.placement.box[2] && qd[1] >= x.placement.box[1] && qd[1] <= x.placement.box[3]) : undefined;
+      const rem = !hasDimHit && qd ? sheet?.sections?.find(x => x.form === 'removed' && qd[0] >= x.placement.box[0] && qd[0] <= x.placement.box[2] && qd[1] >= x.placement.box[1] && qd[1] <= x.placement.box[3]) : undefined;
       if (rem && qd) {
         const b = rem.placement.box, at: XY = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
         setSelected(null); setDrag({ removed: rem.id, at, grab: [qd[0] - at[0], qd[1] - at[1]] }); (e.currentTarget as Element).setPointerCapture(e.pointerId); return;
       }
       // Direct drag of a detail crop circle/rectangle on its parent view.
-      const cropHit = !target && qd && layout && settings.details?.length
+      const cropHit = !hasDimHit && qd && layout && settings.details?.length
         ? hitDetailCrop(qd, layout, sheet, settings.details) : null;
       if (cropHit && qd) {
         setSelected(null);
@@ -232,7 +241,7 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
         return;
       }
       // Direct drag of a straight section cutting-plane line (e.g. Section A–A) across its parent view.
-      const secHit = !target && qd && layout && views
+      const secHit = !hasDimHit && qd && layout && views
         ? hitSectionCutLine(qd, layout, views, sectionsOf(settings), settings.orientation) : null;
       if (secHit) {
         setSelected(null);
@@ -240,7 +249,7 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
         (e.currentTarget as Element).setPointerCapture(e.pointerId);
         return;
       }
-      const id = target?.getAttribute('data-dim') ?? null;
+      const id = target?.getAttribute('data-dim') ?? geomDim?.id ?? null;
       const acId = (e.target as Element).closest?.('g.arc-centerline[data-arc-centerline]')?.getAttribute('data-arc-centerline') ?? null;
       const cmgId = (e.target as Element).closest?.('g.center-mark-group[data-center-mark-group]')?.getAttribute('data-center-mark-group') ?? null;
       const clId = (e.target as Element).closest?.('g.bisector-centerline[data-bisector-centerline]')?.getAttribute('data-bisector-centerline') ?? null;
@@ -252,7 +261,7 @@ export function createDrawingPointerAndTableActions(ctx: CreateDrawingPointerAnd
       const rmId = (e.target as Element).closest?.('g.revision-marker[data-revision-marker]')?.getAttribute('data-revision-marker') ?? null;
       const iiId = (e.target as Element).closest?.('g.inspection-item[data-inspection-item]')?.getAttribute('data-inspection-item') ?? null;
       const ecId = (e.target as Element).closest?.('g.edge-condition[data-edge-condition]')?.getAttribute('data-edge-condition') ?? null;
-      const d = target?.matches('g.dimension') ? settings.dimensions.find(x => x.id === id) : undefined;
+      const d = geomDim ?? (target?.matches('g.dimension') ? settings.dimensions.find(x => x.id === id) : undefined);
       const n = target?.matches('g.note') ? settings.notes?.find(x => x.id === id) : undefined;
       const ac = !d && !n && acId ? settings.arcCenterlines?.find(x => x.id === acId) : undefined;
       const cmg = !d && !n && !ac && cmgId ? settings.centerMarkGroups?.find(x => x.id === cmgId) : undefined;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DxfVersion, DxfWriteResult } from '@barocss/cad';
 import { currentSheetDimensionsCsv } from '@barocss/cad-model/drawing/currentSheetDimensionsCsv';
-import { MIN_HOLE_ON_PAPER_MM, autoLayout, frontByInformation } from '@barocss/cad-model/drawing';
+import { MIN_HOLE_ON_PAPER_MM, autoLayout, frontByInformation, layoutSheet, sectionExtents } from '@barocss/cad-model/drawing';
 import { capAndClampAutoDimensions } from './drawingAutoDimFit';
 import { reorient, turnSections } from '@barocss/cad-model/drawing/reorient';
 import { drawsMadeOnly } from '@barocss/cad-model/drawing';
@@ -258,7 +258,7 @@ export function useDrawingExports({
   };
 
   const autoDimension = async () => {
-    if (!views || !sourceCurrent) return;
+    if (!views || !sourceCurrent || scope.kind === 'assembly') return;
     const owner = projectionActionOwner;
     let base = { views, settings, sections: cuts };
     const pick = frontByInformation(views, settings);
@@ -297,9 +297,12 @@ export function useDrawingExports({
         ? `, without ${report.dropped.join(' & ')}`
         : '';
     const appliedSheet = next.sheet ?? report.sheet;
-    const appliedScale = typeof next.scale === 'number' && Number.isFinite(next.scale) && next.scale > 0
-      ? next.scale
-      : report.scale;
+    const finalLayout = layoutSheet(base.views, next, sectionExtents(next, base.sections));
+    const appliedScale = Number.isFinite(finalLayout.scale) && finalLayout.scale > 0
+      ? finalLayout.scale
+      : (typeof next.scale === 'number' && Number.isFinite(next.scale) && next.scale > 0
+          ? next.scale
+          : report.scale);
     const notes = [...report.dimensions.skipped.map(x => `${x.what} (${x.view}): ${x.why}`), ...report.left.map(x => x.message), ...(report.readable ? [] : [`The smallest hole is under ${MIN_HOLE_ON_PAPER_MM} mm on paper at this scale: a larger sheet reads better.`])];
     onToast(formatAutoDimensionToast({
       locale,

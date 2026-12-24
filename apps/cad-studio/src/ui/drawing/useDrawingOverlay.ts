@@ -366,6 +366,19 @@ export function useDrawingOverlay({
         if (ok) parts.push(`<g class="dw-hover">${marksSvg(pieces.map(p => curveMark(v, p.curve, 'visible')))}</g>`);
       }
     }
+    if (tool === 'select' && selected?.kind === 'dimension') {
+      const selDim = settings.dimensions.find(d => d.id === selected.id);
+      const vp = selDim ? P(selDim.view) : null;
+      if (selDim && vp && !vp.hidden && 'place' in selDim && Array.isArray(selDim.place)) {
+        const grip = toSheet(vp, selDim.place);
+        parts.push(
+          `<g class="dw-dim-grip" data-dim-grip="${selDim.id}" pointer-events="none">`
+          + `<circle cx="${grip[0]}" cy="${grip[1]}" r="2.2" fill="none" stroke="#c27a00" stroke-width="0.45"/>`
+          + `<circle cx="${grip[0]}" cy="${grip[1]}" r="0.95" fill="#c27a00"/>`
+          + `</g>`,
+        );
+      }
+    }
     return parts.join('');
   }, [layout, views, bodies, bodyMassSources, hover, pending, tool, circleGapMode, ecDraft, settings, inspectedTarget, targetChoices, projectionActionOwner, selected, sheet, busy, sourceCurrent, scope.kind, doc, mmPerPx]);
 }

@@ -1,0 +1,340 @@
+import {
+  toSheet,
+  type Mark,
+  type Sheet,
+  type SheetLayout,
+  type SheetSection,
+  type XY,
+} from '@barocss/cad-model/drawing';
+
+export interface SectionHatchOverride {
+  readonly hidden?: boolean;
+  /** Hatch line spacing in sheet mm (default ~2.5 mm). */
+  readonly spacingMm?: number;
+  /** Hatch line angle in degrees (default 45°). */
+  readonly angleDeg?: number;
+}
+
+export interface BrokenOutSectionConfig {
+  readonly enabled: boolean;
+  /** Boundary center in section view model mm. */
+  readonly centerU: number;
+  readonly centerV: number;
+  /** Approximate boundary radius in section view model mm. */
+  readonly radiusMm: number;
+}
+
+export interface SectionPresentationEntry {
+  readonly hatch?: SectionHatchOverride;
+  readonly brokenOut?: BrokenOutSectionConfig;
+}
+
+export type SectionPresentationMap = Readonly<Record<string, SectionPresentationEntry>>;
+
+type Box = readonly [number, number, number, number];
+
+function boxesOverlap(a: Box, b: Box, pad = 0.8): boolean {
+  return a[0] < b[2] + pad && a[2] > b[0] - pad && a[1] < b[3] + pad && a[3] > b[1] - pad;
+}
+
+function textBox(mark: Extract<Mark, { kind: 'text' }>): Box {
+  const size = Math.max(2, mark.size);
+  const w = Math.max(size * 0.9, mark.text.length * size * 0.65);
+  const h = size * 1.15;
+  const x0 = mark.anchor === 'start' ? mark.at[0] : mark.anchor === 'end' ? mark.at[0] - w : mark.at[0] - w / 2;
+  return [x0, mark.at[1] - h, x0 + w, mark.at[1] + h * 0.25];
+}
+
+function markBox(mark: Mark): Box | null {
+  if (mark.kind === 'text') return textBox(mark);
+  if (mark.kind === 'line') {
+    return [
+      Math.min(mark.a[0], mark.b[0]),
+      Math.min(mark.a[1], mark.b[1]),
+      Math.max(mark.a[0], mark.b[0]),
+      Math.max(mark.a[1], mark.b[1]),
+    ];
+  }
+  if (mark.kind === 'polyline' && mark.points.length) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of mark.points) {
+      if (x < x0) x0 = x;
+      if (y < y0) y0 = y;
+      if (x > x1) x1 = x;
+      if (y > y1) y1 = y;
+    }
+    return [x0, y0, x1, y1];
+  }
+  return null;
+}
+
+/** Generate a closed jagged freehand break-line loop around `(cx, cy)` with nominal radius `r` (sheet mm). */
+export function buildBrokenOutLoop(cx: number, cy: number, r: number, samples = 24): XY[] {
+  const pts: XY[] = [];
+  const safeR = Math.max(2, r);
+  for (let i = 0; i <= samples; i++) {
+    const t = (i / samples) * Math.PI * 2;
+    const ripple = 1 + 0.08 * Math.sin(t * 5) + 0.05 * Math.cos(t * 7);
+    const rr = safeR * ripple;
+    pts.push([cx + rr * Math.cos(t), cy + rr * Math.sin(t)]);
+  }
+  return pts;
+}
+
+/** Sutherland-Hodgman polygon clip against a convex-ish radial approximation (circle polygon) for hatch rings. */
+function clipPointInsideRadius(pt: XY, cx: number, cy: number, r: number): boolean {
+  return Math.hypot(pt[0] - cx, pt[1] - cy) <= r;
+}
+
+function clipRingToCircle(ring: readonly XY[], cx: number, cy: number, r: number): XY[] {
+  if (ring.length < 3) return [];
+  const clipped: XY[] = [];
+  let anyInside = false;
+  for (const pt of ring) {
+    const dx = pt[0] - cx;
+    const dy = pt[1] - cy;
+    const d = Math.hypot(dx, dy);
+    if (d <= r) {
+      anyInside = true;
+      clipped.push(pt);
+    } else if (d > 1e-9) {
+      clipped.push([cx + (dx / d) * r, cy + (dy / d) * r]);
+    }
+  }
+  if (!anyInside) {
+    // Check if the circle center lies inside the ring (e.g. broken-out pocket completely inside solid).
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i];
+      const [xj, yj] = ring[j];
+      const intersect = ((yi > cy) !== (yj > cy)) && (cx < ((xj - xi) * (cy - yi)) / (yj - yi) + xi);
+      if (intersect) inside = !inside;
+    }
+    if (!inside) return [];
+    return buildBrokenOutLoop(cx, cy, r, 24).slice(0, -1);
+  }
+  return clipped;
+}
+
+function clipSegmentToRadius(a: XY, b: XY, cx: number, cy: number, r: number): [XY, XY] | null {
+  const aIn = clipPointInsideRadius(a, cx, cy, r);
+  const bIn = clipPointInsideRadius(b, cx, cy, r);
+  if (aIn && bIn) return [a, b];
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const fx = a[0] - cx;
+  const fy = a[1] - cy;
+  const A = dx * dx + dy * dy;
+  if (A <= 1e-12) return aIn ? [a, b] : null;
+  const B = 2 * (fx * dx + fy * dy);
+  const C = fx * fx + fy * fy - r * r;
+  const disc = B * B - 4 * A * C;
+  if (disc < 0) return null;
+  const sqrtD = Math.sqrt(disc);
+  const t0 = Math.max(0, Math.min(1, (-B - sqrtD) / (2 * A)));
+  const t1 = Math.max(0, Math.min(1, (-B + sqrtD) / (2 * A)));
+  if (t1 <= t0 + 1e-6) return null;
+  return [
+    [a[0] + t0 * dx, a[1] + t0 * dy],
+    [a[0] + t1 * dx, a[1] + t1 * dy],
+  ];
+}
+
+/**
+ * Relocate parent-view detail callout letters (e.g. `B`) when they collide with cutting-plane arrows
+ * or labels (e.g. `A–A`) on the same view, choosing the clearest of 8 compass positions around the crop boundary.
+ */
+function resolveDetailCalloutCollisions(groups: Sheet['groups']): Sheet['groups'] {
+  // Collect obstacle boxes per parent view from section cutting-plane groups and dimensions.
+  const obstaclesByView = new Map<string, Box[]>();
+  for (const g of groups) {
+    if (g.role === 'section' || g.role === 'dimension') {
+      const viewKey = g.view ?? '';
+      const list = obstaclesByView.get(viewKey) ?? [];
+      for (const m of g.marks) {
+        const b = markBox(m);
+        if (b) list.push(b);
+      }
+      obstaclesByView.set(viewKey, list);
+    }
+  }
+  const allSectionBoxes: Box[] = [];
+  for (const g of groups) {
+    if (g.role === 'section' && !g.view) {
+      for (const m of g.marks) {
+        const b = markBox(m);
+        if (b) allSectionBoxes.push(b);
+      }
+    }
+  }
+
+  let changed = false;
+  const nextGroups = groups.map(g => {
+    // Parent-view detail callouts have `role === 'detail'`, an `id`, and a `view` that is NOT `detail:<id>`.
+    if (g.role !== 'detail' || !g.id || !g.view || g.view.startsWith('detail:')) return g;
+    const textIdx = g.marks.findIndex(m => m.kind === 'text' && m.text === g.id);
+    if (textIdx < 0) return g;
+    const labelMark = g.marks[textIdx] as Extract<Mark, { kind: 'text' }>;
+    const obstacles = [...(obstaclesByView.get(g.view) ?? []), ...allSectionBoxes];
+    if (!obstacles.length) return g;
+
+    const currentBox = textBox(labelMark);
+    const hasCollision = obstacles.some(ob => boxesOverlap(currentBox, ob, 1.2));
+    if (!hasCollision) return g;
+
+    // Derive boundary center and half-extents from the circle/rect mark in the same callout group.
+    const boundary = g.marks[0];
+    let cx = labelMark.at[0];
+    let cy = labelMark.at[1];
+    let rx = 5;
+    let ry = 5;
+    if (boundary?.kind === 'arc') {
+      cx = boundary.center[0];
+      cy = boundary.center[1];
+      rx = Math.hypot(boundary.u[0], boundary.u[1]);
+      ry = rx;
+    } else if (boundary?.kind === 'polyline' && boundary.points.length >= 4) {
+      const b = markBox(boundary);
+      if (b) {
+        cx = (b[0] + b[2]) * 0.5;
+        cy = (b[1] + b[3]) * 0.5;
+        rx = (b[2] - b[0]) * 0.5;
+        ry = (b[3] - b[1]) * 0.5;
+      }
+    }
+
+    const diag = Math.SQRT1_2;
+    const pad = 1.5;
+    const candidates: Array<{ at: XY; anchor: 'start' | 'middle' | 'end' }> = [
+      { at: [cx + rx * diag + pad, cy - ry * diag - pad], anchor: 'start' },  // NE
+      { at: [cx - rx * diag - pad, cy - ry * diag - pad], anchor: 'end' },    // NW
+      { at: [cx + rx * diag + pad, cy + ry * diag + pad + labelMark.size], anchor: 'start' }, // SE
+      { at: [cx - rx * diag - pad, cy + ry * diag + pad + labelMark.size], anchor: 'end' },   // SW
+      { at: [cx, cy - ry - pad], anchor: 'middle' },                          // N
+      { at: [cx, cy + ry + pad + labelMark.size], anchor: 'middle' },         // S
+      { at: [cx + rx + pad, cy + labelMark.size * 0.35], anchor: 'start' },   // E
+      { at: [cx - rx - pad, cy + labelMark.size * 0.35], anchor: 'end' },     // W
+    ];
+
+    let chosen: { at: XY; anchor: 'start' | 'middle' | 'end' } | null = null;
+    let fewestHits = Infinity;
+    for (const cand of candidates) {
+      const probe: Extract<Mark, { kind: 'text' }> = { ...labelMark, at: cand.at, anchor: cand.anchor };
+      const pb = textBox(probe);
+      const hits = obstacles.reduce((acc, ob) => acc + (boxesOverlap(pb, ob, 1.2) ? 1 : 0), 0);
+      if (hits < fewestHits) {
+        fewestHits = hits;
+        chosen = cand;
+        if (hits === 0) break;
+      }
+    }
+
+    if (!chosen) return g;
+    changed = true;
+    const nextMarks = g.marks.map((m, i) =>
+      i === textIdx ? { ...labelMark, at: chosen!.at, anchor: chosen!.anchor } : m,
+    );
+    return { ...g, marks: nextMarks };
+  });
+
+  return changed ? nextGroups : groups;
+}
+
+/**
+ * Post-processes a built drawing `Sheet` to apply:
+ * 1. Per-section hatch visibility, spacing (mm), and angle (deg) overrides (including Offset stepped sections).
+ * 2. Broken-out (partial) section wavy break boundary and local hatch/edge clipping.
+ * 3. Automatic detail callout letter (`B`) collision avoidance against cutting-plane arrows (`A–A`).
+ */
+export function applyDrawingSheetPresentation(
+  sheet: Sheet | null,
+  options: {
+    readonly sectionPresentation?: SectionPresentationMap;
+    readonly layout?: SheetLayout | null;
+    readonly sections?: readonly SheetSection[];
+  } = {},
+): Sheet | null {
+  if (!sheet) return null;
+  const { sectionPresentation, layout } = options;
+
+  let groups = sheet.groups;
+  let mutated = false;
+
+  if (sectionPresentation && Object.keys(sectionPresentation).length > 0) {
+    groups = groups.map(g => {
+      if (g.role !== 'section' || !g.id) return g;
+      const entry = sectionPresentation[g.id];
+      if (!entry) return g;
+      let marks = g.marks;
+      let groupChanged = false;
+
+      if (entry.hatch) {
+        const { hidden, spacingMm, angleDeg } = entry.hatch;
+        if (hidden) {
+          const filtered = marks.filter(m => m.kind !== 'hatch');
+          if (filtered.length !== marks.length) {
+            marks = filtered;
+            groupChanged = true;
+          }
+        } else if (spacingMm !== undefined || angleDeg !== undefined) {
+          const nextSpacing = spacingMm !== undefined && Number.isFinite(spacingMm) && spacingMm >= 0.5 ? spacingMm : undefined;
+          const nextAngle = angleDeg !== undefined && Number.isFinite(angleDeg) ? (angleDeg * Math.PI) / 180 : undefined;
+          marks = marks.map(m => {
+            if (m.kind !== 'hatch') return m;
+            groupChanged = true;
+            const { svgCircleHatch: _drop, ...rest } = m as Extract<Mark, { kind: 'hatch' }> & { svgCircleHatch?: unknown };
+            void _drop;
+            return {
+              ...rest,
+              ...(nextSpacing !== undefined ? { spacing: nextSpacing } : {}),
+              ...(nextAngle !== undefined ? { angle: nextAngle } : {}),
+            };
+          });
+        }
+      }
+
+      if (entry.brokenOut?.enabled) {
+        const placement = layout?.sections?.find(s => s.section === g.id)
+          ?? sheet.sections?.find(s => s.id === g.id)?.placement;
+        if (placement) {
+          const centerSheet = toSheet(placement, [entry.brokenOut.centerU, entry.brokenOut.centerV]);
+          const rSheet = Math.max(3, entry.brokenOut.radiusMm * placement.scale);
+          const clippedMarks: Mark[] = [];
+          for (const m of marks) {
+            if (m.kind === 'hatch') {
+              const clippedRings = m.rings
+                .map(ring => clipRingToCircle(ring, centerSheet[0], centerSheet[1], rSheet))
+                .filter(ring => ring.length >= 3);
+              if (clippedRings.length) {
+                clippedMarks.push({ ...m, rings: clippedRings });
+              }
+            } else if (m.kind === 'line') {
+              const seg = clipSegmentToRadius(m.a, m.b, centerSheet[0], centerSheet[1], rSheet);
+              if (seg) clippedMarks.push({ ...m, a: seg[0], b: seg[1] });
+            } else {
+              clippedMarks.push(m);
+            }
+          }
+          const breakLoop = buildBrokenOutLoop(centerSheet[0], centerSheet[1], rSheet, 28);
+          clippedMarks.push({ kind: 'polyline', points: breakLoop, pen: 'thin' });
+          marks = clippedMarks;
+          groupChanged = true;
+        }
+      }
+
+      if (groupChanged) {
+        mutated = true;
+        return { ...g, marks };
+      }
+      return g;
+    });
+  }
+
+  const resolvedGroups = resolveDetailCalloutCollisions(groups);
+  if (resolvedGroups !== groups) {
+    groups = resolvedGroups;
+    mutated = true;
+  }
+
+  return mutated ? { ...sheet, groups } : sheet;
+}

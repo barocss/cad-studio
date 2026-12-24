@@ -8,6 +8,7 @@ import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { EngineClient } from '../engine/client';
 import { canOpenFlangeBendOwner, flangeBendOwners } from '../state/flangeBendOwners';
 import { ownsSharedSheetRules, sameSheetRuleSource, sharedSheetRuleOwner, type SheetRuleSource } from '../state/sharedSheetRules';
+import { expandFlatPatternForms } from '../sheet/expandFlatPatternForms';
 import type { FlatPatternDialog } from '../ui/FlatPatternDialog';
 
 interface SheetPatternOptions {
@@ -91,7 +92,7 @@ export function useStudioSheetPatterns({ source, readCurrent, fileName, engine, 
         onEdit: () => guardedOpen(row.index, owns), onEditRules: () => guardedOpen(row.rulesIndex, owns),
       };
     });
-    dialog = { flat: view.body.flat, name: `${fileName}-${bodyName(doc, body)}`.replace(/[^\w.-]+/g, '_'), bendActions,
+    dialog = { flat: expandFlatPatternForms(view.body.flat, doc.nodes), name: `${fileName}-${bodyName(doc, body)}`.replace(/[^\w.-]+/g, '_'), bendActions,
       onEditSharedRules: owner && ownsRules() ? () => guardedOpen(owner.index, ownsRules) : undefined,
       onWriteDxf: async (document, version) => {
         const result = await engine.writeDxf(document, version);

@@ -21,6 +21,7 @@ import { drawingRevisionPrint } from './revisionPrint';
 import { applySheetScaleChange, SheetScaleControl } from './SheetScaleControl';
 import { fitDrawingScaleChange } from './drawingAutoDimFit';
 import { SectionKind } from './SectionKind';
+import type { SectionPresentationEntry, SectionPresentationMap } from './sectionPresentation';
 import { DrawingBodyScopeControls } from './DrawingBodyScopeControls';
 import { FitListControls } from './FitListControls';
 import { Button } from '@/components/ui/button';
@@ -42,7 +43,7 @@ import {
 } from '../../drawing/surfaceRoughnessCallout';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
-export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange }: {
+export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange, sectionPresentation, onSectionPresentationChange }: {
   sheet: Pick<Sheet, 'bodyScope' | 'scopeRead' | 'scope' | 'views' | 'layout' | 'sectionA' | 'sectionList' | 'cutA' | 'cutsMade' | 'hasSheet' | 'hasFrame' | 'kinds' | 'hasBought' | 'doc' | 'title' | 'busy'> & { bodies?: Sheet['bodies'] };
   settings: DrawingSettings; wholeSettings?: DrawingSettings; sourceDoc: StudioDoc; fileName: string; onChange(next: DrawingSettings): boolean; onToast(e: FriendlyError): void;
   /** The scope changed: what was picked or dragged on the sheet is let go. */ onScopeChanged(): void; turnTo(o: Orientation): Promise<void>;
@@ -50,6 +51,8 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
   /** ISO/ASME dimension text height in sheet mm (`1–50`, default `3.5`). */
   dimensionTextHeightMm?: number;
   onDimensionTextHeightChange?(heightMm: number): void;
+  sectionPresentation?: SectionPresentationMap;
+  onSectionPresentationChange?(sectionId: string, next: SectionPresentationEntry | undefined): void;
 }) {
   const locale = useStudioLocale();
   const t = useStudioT();
@@ -204,7 +207,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           onChange={e => setSectionY(e.target.value)}
           onBlur={() => { const y = Number(sectionY); if (sectionY !== null && sectionY.trim() !== '' && Number.isFinite(y)) onChange(withSections(settings, sectionList.map(x => x === sectionA ? { ...x, at: y } : x))); setSectionY(null); }}
           onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSectionY(null); } else if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /><em>mm</em></span></label>}
-        {sectionA && <SectionKind section={sectionA} hatchPartScope={scope.kind === 'part' && !scopeRead.error} hatchDraftPending={sectionY !== null || sectionAt !== null} views={views} onSet={next => onChange(withSections(settings, sectionList.map(x => x === sectionA ? next : x)))} />}
+        {sectionA && <SectionKind section={sectionA} hatchPartScope={scope.kind === 'part' && !scopeRead.error} hatchDraftPending={sectionY !== null || sectionAt !== null} views={views} presentation={sectionPresentation?.[sectionA.id]} onPresentationChange={onSectionPresentationChange ? next => onSectionPresentationChange(sectionA.id, next) : undefined} onSet={next => onChange(withSections(settings, sectionList.map(x => x === sectionA ? next : x)))} />}
         {sectionA && cutA && !cutA.result.ok && <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }}>{translateDrawing(locale, 'sheet.sectionAA')}: {translateDrawingSectionError(locale, cutA.result.error)}</div>}
         {/* (O148 X1: more sections, each square to the front, top or right view's depth; letters in order.) */}
         {sectionList.filter(x => x !== sectionA && !(sectionA && x.id === sectionA.id && x.view === sectionA.view)).map(x => {
@@ -220,7 +223,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
             <Button variant="ghost" size="xs" aria-label={t('drawWs.sheet.ariaRemoveSection', { id: x.id })} title={t('drawWs.sheet.removeSectionTitle', { id: x.id })} onClick={() => onChange(withSections(settings, sectionList.filter(y => y !== x)))}><Icon name="close" small /></Button>
           </div>
             {made && !made.result.ok && <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }}>{translateDrawingSectionError(locale, made.result.error)}</div>}
-            <SectionKind section={x} hatchPartScope={scope.kind === 'part' && !scopeRead.error} hatchDraftPending={sectionY !== null || sectionAt !== null} views={views} onSet={next => onChange(withSections(settings, sectionList.map(y => y === x ? next : y)))} />
+            <SectionKind section={x} hatchPartScope={scope.kind === 'part' && !scopeRead.error} hatchDraftPending={sectionY !== null || sectionAt !== null} views={views} presentation={sectionPresentation?.[x.id]} onPresentationChange={onSectionPresentationChange ? next => onSectionPresentationChange(x.id, next) : undefined} onSet={next => onChange(withSections(settings, sectionList.map(y => y === x ? next : y)))} />
           </div>;
         })}
         <Button variant="outline" size="xs" className="self-start" aria-label={translateDrawing(locale, 'sheet.addSection')} disabled={!views} title={t('drawWs.sheet.addSectionTitle')} onClick={() => {

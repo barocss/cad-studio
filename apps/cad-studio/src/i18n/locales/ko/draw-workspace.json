@@ -450,5 +450,11 @@
   "drawWs.standalone.ariaMove": "독립 프레임 {index} 이동",
   "drawWs.standalone.move": "프레임 이동",
   "drawWs.standalone.ariaRemove": "독립 프레임 {index} 제거",
-  "drawWs.standalone.remove": "프레임 제거"
+  "drawWs.standalone.remove": "프레임 제거",
+  "drawWs.section.kindBrokenOut": "부분 단면 (Broken-out)",
+  "drawWs.section.hatchSpacing": "해칭 간격",
+  "drawWs.section.hatchAngle": "해칭 각도",
+  "drawWs.section.brokenOutCenterX": "절개 중심 X",
+  "drawWs.section.brokenOutCenterY": "절개 중심 Y",
+  "drawWs.section.brokenOutRadius": "절개 반경"
 }

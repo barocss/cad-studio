@@ -9,6 +9,7 @@ import { editDetailCrop } from './drawing/detailCropEdit';
 // that shows round in the view, then where the text goes). The sheet exports as SVG, PDF or DXF (R11b, O1);
 // section A–A also alone as a 1:1 DXF.
 import { drawingCanDeleteSelection } from './drawing/drawingDeletePolicy';
+import { applyDrawingSheetPresentation, type SectionPresentationEntry, type SectionPresentationMap } from './drawing/sectionPresentation';
 import { arbitrateStudioKeyEvent, focusViewportScope } from '../app/commands/inputArbitrator';
 import { resolveKeyEventToCommand } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
@@ -338,8 +339,23 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     }
     return base;
   }, [selectedDimensionIds, selected, wholeSettings.inspectionItems]);
-  const sheetMarkup = useMemo(() => sheet ? sheetGroupsSvg(sheet, selected, selectedTarget, selectedFrame, highlightedDimensionIds) : '',
-    [sheet, selected, selectedTarget, selectedFrame, highlightedDimensionIds]);
+  const [sectionPresentation, setSectionPresentation] = useState<SectionPresentationMap>({});
+  const handleSectionPresentationChange = useCallback((sectionId: string, next: SectionPresentationEntry | undefined) => {
+    setSectionPresentation(prev => {
+      if (!next) {
+        const copy = { ...prev };
+        delete copy[sectionId];
+        return copy;
+      }
+      return { ...prev, [sectionId]: next };
+    });
+  }, []);
+  const presentedSheet = useMemo(
+    () => applyDrawingSheetPresentation(sheet, { sectionPresentation, layout, sections: cuts }),
+    [sheet, sectionPresentation, layout, cuts],
+  );
+  const sheetMarkup = useMemo(() => presentedSheet ? sheetGroupsSvg(presentedSheet, selected, selectedTarget, selectedFrame, highlightedDimensionIds) : '',
+    [presentedSheet, selected, selectedTarget, selectedFrame, highlightedDimensionIds]);
   const [W, H] = layout?.size ?? [297, 210];
   const [box, setBox] = useState<[number, number, number, number] | null>(null);
   useEffect(() => { setBox(null); }, [settings.sheet, current]);
@@ -664,7 +680,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     }),
     [wholeSettings, current, settings.dimensions.length, issues, scope.kind],
   );
-  const canAutoDimension = !!views && !!layout && sourceCurrent && !busy;
+  const canAutoDimension = !!views && !!layout && sourceCurrent && !busy && scope.kind !== 'assembly';
   const canFixIssues = !!views && !!layout && sourceCurrent && !busy && issues.some(x => x.fix && (scope.kind !== 'assembly' || x.fix.kind !== 'auto-dimension'));
   const currentRadiusMoveDimId = currentRadiusMove?.dim.id;
   const breakReady = sourceCurrent && projectionCurrent && !busy && currentModel.current === model;
@@ -760,12 +776,13 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
 
   const activeTab = inspectorTabState.tab;
   const activeInspectorPanel = useMemo(() => {
-    return <DrawingInspectorTabsBody sourceDoc={sourceDoc} sourceCurrent={sourceCurrent} fileName={fileName} wholeSettings={wholeSettings} sheetTotal={sheetTotal} current={current} settings={settings} sheetPipeline={sheetPipeline} bodyScope={bodyScope} scopeRead={scopeRead} scope={scope} scopeKey={scopeKey} doc={doc} views={views} projectionCurrent={projectionCurrent} cutsMade={cutsMade} busy={busy} title={title} cuts={cuts} cutA={cutA} layout={layout} hasSheet={hasSheet} hasFrame={hasFrame} kinds={kinds} hasBought={hasBought} sheet={sheet} comBodyList={comBodyList} setComBodyChoice={setComBodyChoice} activeComBodyKey={activeComBodyKey} recordedRevisions={recordedRevisions} setRevMarkerChoice={setRevMarkerChoice} breakPreview={breakPreview} setBreakPreview={setBreakPreview} breakRevision={breakRevision} activeMarkerRevision={activeMarkerRevision} crop={crop} tool={tool} setTool={setTool} ecDraft={ecDraft} setEcDraft={setEcDraft} setPending={setPending} setHover={setHover} selected={selected} setSelected={setSelected} selectedTarget={selectedTarget} setSelectedTarget={setSelectedTarget} selectedFrame={selectedFrame} setSelectedFrame={setSelectedFrame} setInspectedTarget={setInspectedTarget} targetChoices={targetChoices} setTargetChoices={setTargetChoices} setReselectTarget={setReselectTarget} targetDraft={targetDraft} setTargetDraft={setTargetDraft} setRadiusMove={setRadiusMove} setMessage={setMessage} setDrag={setDrag} detailShape={detailShape} setDetailShape={setDetailShape} noteDraft={noteDraft} setNoteDraft={setNoteDraft} noteAttach={noteAttach} noteAttachReady={noteAttachReady} tolDraft={tolDraft} setTolDraft={setTolDraft} noteBox={noteBox} svg={svg} lossByDimension={lossByDimension} issues={issues} suggestions={suggestions} allInspectionResolved={allInspectionResolved} exportableSheet={exportableSheet} canExportPdf={canExportPdf} dimensionCsvReady={dimensionCsvReady} dxfVersion={dxfVersion} pdfTextMode={pdfTextMode} projectionConfig={projectionConfig} projectionExportStats={projectionExportStats} exportConfirmation={exportConfirmation} dxfCut={dxfCut} selDim={selDim} extensionReady={extensionReady} decimalsReady={decimalsReady} arrowReady={arrowReady} crossingBreakCandidates={crossingBreakCandidates} selNote={selNote} currentRadiusMoveDimId={currentRadiusMoveDimId} breakReady={breakReady} canExportInspectionCsv={canExportInspectionCsv} latestActionsRef={latestActionsRef} liveSectionList={liveSectionList} liveSectionA={liveSectionA} activeTab={activeTab} />;
+    return <DrawingInspectorTabsBody sourceDoc={sourceDoc} sourceCurrent={sourceCurrent} fileName={fileName} wholeSettings={wholeSettings} sheetTotal={sheetTotal} current={current} settings={settings} sheetPipeline={sheetPipeline} bodyScope={bodyScope} scopeRead={scopeRead} scope={scope} scopeKey={scopeKey} doc={doc} views={views} projectionCurrent={projectionCurrent} cutsMade={cutsMade} busy={busy} title={title} cuts={cuts} cutA={cutA} layout={layout} hasSheet={hasSheet} hasFrame={hasFrame} kinds={kinds} hasBought={hasBought} sheet={sheet} comBodyList={comBodyList} setComBodyChoice={setComBodyChoice} activeComBodyKey={activeComBodyKey} recordedRevisions={recordedRevisions} setRevMarkerChoice={setRevMarkerChoice} breakPreview={breakPreview} setBreakPreview={setBreakPreview} breakRevision={breakRevision} activeMarkerRevision={activeMarkerRevision} crop={crop} tool={tool} setTool={setTool} ecDraft={ecDraft} setEcDraft={setEcDraft} setPending={setPending} setHover={setHover} selected={selected} setSelected={setSelected} selectedTarget={selectedTarget} setSelectedTarget={setSelectedTarget} selectedFrame={selectedFrame} setSelectedFrame={setSelectedFrame} setInspectedTarget={setInspectedTarget} targetChoices={targetChoices} setTargetChoices={setTargetChoices} setReselectTarget={setReselectTarget} targetDraft={targetDraft} setTargetDraft={setTargetDraft} setRadiusMove={setRadiusMove} setMessage={setMessage} setDrag={setDrag} detailShape={detailShape} setDetailShape={setDetailShape} noteDraft={noteDraft} setNoteDraft={setNoteDraft} noteAttach={noteAttach} noteAttachReady={noteAttachReady} tolDraft={tolDraft} setTolDraft={setTolDraft} noteBox={noteBox} svg={svg} lossByDimension={lossByDimension} issues={issues} suggestions={suggestions} allInspectionResolved={allInspectionResolved} exportableSheet={exportableSheet} canExportPdf={canExportPdf} dimensionCsvReady={dimensionCsvReady} dxfVersion={dxfVersion} pdfTextMode={pdfTextMode} projectionConfig={projectionConfig} projectionExportStats={projectionExportStats} exportConfirmation={exportConfirmation} dxfCut={dxfCut} selDim={selDim} extensionReady={extensionReady} decimalsReady={decimalsReady} arrowReady={arrowReady} crossingBreakCandidates={crossingBreakCandidates} selNote={selNote} currentRadiusMoveDimId={currentRadiusMoveDimId} breakReady={breakReady} canExportInspectionCsv={canExportInspectionCsv} latestActionsRef={latestActionsRef} liveSectionList={liveSectionList} liveSectionA={liveSectionA} sectionPresentation={sectionPresentation} onSectionPresentationChange={handleSectionPresentationChange} activeTab={activeTab} />;
   }, [
     activeTab,
     // Sheet tab inputs
     bodyScope, scopeRead, scope, views, layout, liveSectionA, liveSectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy,
     settings, wholeSettings, sourceDoc, fileName, current, crop, sheet, detailShape, breakRevision, breakReady, breakPreview,
+    sectionPresentation, handleSectionPresentationChange,
     // Inspect tab inputs
     selDim, tolDraft, selectedFrame, noteAttachReady, selNote, noteDraft, noteAttach, decimalsReady, currentRadiusMoveDimId,
     extensionReady, arrowReady, crossingBreakCandidates, lossByDimension, tool, selected, comBodyList, activeComBodyKey,
