@@ -125,3 +125,7 @@ test('only the placement hover update holds its answer, even when a typed edit f
   assert.equal(presentedActive(fixed, held.get()), fixed);
   store.set(null);
 });
+
+test('#1315 holdHudPreview never holds a stale input badge once evaluation transitions to busy', () => {
+  assert.deepEqual(shown([['input', true, 0], ['busy', true, 10], ['ok', true, 25]]), ['input', 'busy', 'ok']);
+});

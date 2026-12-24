@@ -1,6 +1,7 @@
 import { tappedHoleReadout } from './tappedHoleReadout';
 import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import { namedHoleEntry } from '@barocss/cad-model/app/holeEntry';
+import { humanizeFaceName } from '../app/humanizeEntityIds';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateHudStepText } from '../i18n/fieldsRibbonI18n';
 
@@ -12,10 +13,13 @@ export function HoleHistoryInputs({ hole, doc, index, drillDiameter, editableEnd
   const axis = (hole.axis ?? 'z').toUpperCase();
   const side = hole.side ?? (hole.face ? doc && namedHoleEntry(doc, index)?.side : 'max');
   const thread = hole.thread ? tappedHoleReadout(hole.thread, drillDiameter, doc?.fastenerSizes?.rows) : null;
-  const entryLabel = hole.face ? translateHudStepText(locale, hole.face) : `Body end ${side === 'min' ? '−' : '+'}${axis}`;
-  return <div role="group" aria-label="Hole placement">
+  const humanizedFace = hole.face ? humanizeFaceName(hole.face, doc) : null;
+  const entryLabel = humanizedFace
+    ? translateHudStepText(locale, humanizedFace)
+    : t('hud.holeHistory.bodyEnd', { dir: `${side === 'min' ? '−' : '+'}${axis}` });
+  return <div role="group" aria-label={t('hud.holeHistory.groupAria')}>
     <div className="field"><span>{t('hud.holeHistory.entryFace')}</span><span>{entryLabel}</span></div>
-    <div className="field"><span>{t('hud.holeHistory.drillDirection')}</span><span>{side === undefined ? `Along ${axis} from entry face` : (side === 'min' ? '+' : '−') + axis}</span></div>
+    <div className="field"><span>{t('hud.holeHistory.drillDirection')}</span><span>{side === undefined ? t('hud.holeHistory.alongFromEntry', { axis }) : (side === 'min' ? '+' : '−') + axis}</span></div>
     {!editableEnds && <div className="field"><span>{t('hud.holeHistory.ends')}</span><span>{hole.depth === undefined ? t('hud.holeHistory.through') : t('hud.holeHistory.toDepth')}</span></div>}
     {editableEnds && <p className="small" role="note">End changes are available for this final ordinary hole with numeric dimensions. Switching to a depth starts at 6 mm; check Depth before Apply.</p>}
     {hole.thread && <p className="small">Selecting a different Thread also sets Diameter to its loaded tap drill. A bound Diameter must be unbound first. The thread remains cosmetic.</p>}

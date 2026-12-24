@@ -19,7 +19,7 @@ import {
   ErrorDiagnosticCallout,
   ErrorDiagnosticSvgOverlay,
 } from '../src/viewport/ErrorDiagnosticOverlay';
-import { FeatureFailureNotice } from '../src/ui/FeatureFailureNotice';
+import { FeatureFailureNotice, localizeExtraValidationHint, localizeExtraValidationTitle } from '../src/ui/FeatureFailureNotice';
 import { contextMenuCommands } from '../src/ui/ContextMenu';
 
 test('consumes native #907 KernelDiagnostic for Shell wall collapse, locates 3D face, and repairs deterministically', () => {
@@ -405,4 +405,33 @@ test('#2124 right-click ContextMenu excludes standalone create generators on fac
   for (const unwanted of ['worm-pair', 'spring', 'cam', 'frame', 'sheet-profile', 'gear-mesh', 'gear-rack', 'sphere']) {
     assert.ok(!ids.includes(unwanted), `did not expect standalone generator "${unwanted}" in face ContextMenu`);
   }
+});
+
+test('#1313 Shell safe max caps kernel thickness bound (8 mm on 64x32x8 box) to 3.6 mm and localizes shell refusals in KO', () => {
+  const plate = rectanglePart(64, 32, 8);
+  const ev = evaluateDoc(plate, 1);
+  assert.ok(ev.ok);
+  const res = resolveFeatureDiagnostic({
+    error: {
+      title: 'The wall is too thick',
+      hint: 'Use a thinner wall: it must leave room inside the body.',
+      detail: 'a wall of 20 mm leaves no hollow at n1.top; use a wall less than 8 mm',
+      code: 'SHELL_NO_HOLLOW',
+      diagnostic: {
+        diagnosticCode: 'SHELL_NO_HOLLOW',
+        measured: 20,
+        limit: 8,
+        unit: 'mm',
+      },
+    } as Parameters<typeof resolveFeatureDiagnostic>[0]['error'],
+    bodies: ev.bodies,
+    commandId: 'shell',
+    values: { t: 20 },
+  });
+  assert.equal(res.family, 'shell');
+  assert.equal(res.diagnostic.limit, 3.6, 'safe max must match 45% of minDim (3.6 mm), never full box height (8 mm)');
+  assert.equal(res.safeRepair?.value, 3.6);
+  assert.equal(localizeExtraValidationTitle('The wall is too thick', 'ko'), '벽 두께가 바디보다 두꺼워 내부 공간을 만들 수 없습니다');
+  assert.equal(localizeExtraValidationTitle('Sizes must be greater than zero', 'ko'), '크기는 0보다 커야 합니다');
+  assert.equal(localizeExtraValidationHint('Use a thinner wall: it must leave room inside the body.', 'ko'), '바디 내부 공간이 남도록 벽 두께를 줄이세요.');
 });

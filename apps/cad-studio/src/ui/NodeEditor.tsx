@@ -193,6 +193,49 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const screwPitch = smoothScrewPitchField(draft, index), screwAngle = smoothScrewAngleField(draft, index);
   const editable = editFields(draft, index, effectiveParameters, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft });
   const cavityDimension = rectangularSweepCavityWidthField(nodes, index) ?? pairedRacetrackCavityDepthField(nodes, index);
+  const formatCleanNum = (v: number): number => {
+    if (!Number.isFinite(v)) return v;
+    const r = Math.round(v * 1e4) / 1e4;
+    return Object.is(r, -0) ? 0 : r;
+  };
+  const pairedCounterboreFields: typeof editable = sharedHolePair
+    ? index === sharedHolePair.counterbore
+      ? [{
+          key: 'pairedThroughDia',
+          label: 'Through-hole Ø',
+          kind: 'number' as const,
+          unit: 'mm',
+          get: (ns: ModelNode[]) => {
+            const h = ns[sharedHolePair.through];
+            return h?.kind === 'hole' ? formatCleanNum(Number(h.radius) * 2) : NaN;
+          },
+          set: (ns: ModelNode[], v: number) =>
+            ns.map((n, k) => k === sharedHolePair.through && n.kind === 'hole' ? { ...n, radius: formatCleanNum(v / 2) } : n),
+        }]
+      : [{
+          key: 'pairedCbDia',
+          label: 'Counterbore Ø',
+          kind: 'number' as const,
+          unit: 'mm',
+          get: (ns: ModelNode[]) => {
+            const h = ns[sharedHolePair.counterbore];
+            return h?.kind === 'hole' ? formatCleanNum(Number(h.radius) * 2) : NaN;
+          },
+          set: (ns: ModelNode[], v: number) =>
+            ns.map((n, k) => k === sharedHolePair.counterbore && n.kind === 'hole' ? { ...n, radius: formatCleanNum(v / 2) } : n),
+        }, {
+          key: 'pairedCbDepth',
+          label: 'Counterbore depth',
+          kind: 'number' as const,
+          unit: 'mm',
+          get: (ns: ModelNode[]) => {
+            const h = ns[sharedHolePair.counterbore];
+            return h?.kind === 'hole' && h.depth !== undefined ? formatCleanNum(Number(h.depth)) : NaN;
+          },
+          set: (ns: ModelNode[], v: number) =>
+            ns.map((n, k) => k === sharedHolePair.counterbore && n.kind === 'hole' ? { ...n, depth: formatCleanNum(v) } : n),
+        }]
+    : [];
   const fields = [
     ...editable.map(field => {
       if (draft[index]?.kind === 'carve-views' && field.kind === 'number' && field.key === 'softFilletRadius') {
@@ -200,6 +243,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       }
       return screwPitch && field.key === smoothLoftHeightKey ? screwPitch : field;
     }),
+    ...pairedCounterboreFields,
     ...(screwAngle ? [screwAngle] : []),
     ...(ownRadiusField ? [ownRadiusField] : []),
     ...(cavityDimension ? [cavityDimension] : []),
@@ -477,13 +521,36 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         ? t('nodeEditor.linkedEdge', { edge: node.axisRef.edge }) : node.dir ? t('nodeEditor.fixedEdge') : t('nodeEditor.sketchAxis', { axis: node.axis.toUpperCase() })}</span></div>}
       {node?.kind === 'loft' && node.sections.length === 2 && !node.guide && <div className="field"><span>{t('nodeEditor.modeLabel')}</span><span>{node.guides ? t('nodeEditor.loftTwoGuides') : t('nodeEditor.loftRuledTwoSections')}</span></div>}
       {node?.kind === 'sweep-curve' && <SweepHistoryInputs sweep={node} profile={draft[node.sketch]} parameters={parameters} />}
-      {sharedHolePair && <div role="group" aria-label="Shared hole layout">
-        <div className="small">{sharedHolePair.first.id} · Ø{Number(sharedHolePair.first.radius) * 2} through + {sharedHolePair.second.id} · Ø{Number(sharedHolePair.second.radius) * 2}, depth {String(sharedHolePair.second.depth)} mm.</div>
-        <div className="small">Centre [{sharedHolePair.first.center.map(String).join(', ')}] · {sharedHolePair.first.pattern ? <>Copies {sharedHolePair.first.pattern.count} · {'step' in sharedHolePair.first.pattern ? 'Step [' + sharedHolePair.first.pattern.step.join(', ') + ']' : 'Circle centre [' + sharedHolePair.first.pattern.about.join(', ') + ']'}</> : 'One hole'}</div>
+      {sharedHolePair && <div role="group" aria-label={t('nodeEditor.sharedHole.groupAria')}>
+        <div className="small">{t('nodeEditor.sharedHole.summary', {
+          throughDia: formatCleanNum(Number(sharedHolePair.first.radius) * 2),
+          cbDia: formatCleanNum(Number(sharedHolePair.second.radius) * 2),
+          cbDepth: formatCleanNum(Number(sharedHolePair.second.depth)),
+        })}</div>
+        <div className="small">{sharedHolePair.first.pattern
+          ? ('step' in sharedHolePair.first.pattern
+              ? t('nodeEditor.sharedHole.centreCopiesStep', {
+                  cx: formatCleanNum(Number(sharedHolePair.first.center[0])),
+                  cy: formatCleanNum(Number(sharedHolePair.first.center[1])),
+                  count: sharedHolePair.first.pattern.count,
+                  sx: formatCleanNum(Number(sharedHolePair.first.pattern.step[0])),
+                  sy: formatCleanNum(Number(sharedHolePair.first.pattern.step[1])),
+                })
+              : t('nodeEditor.sharedHole.centreCopiesCircle', {
+                  cx: formatCleanNum(Number(sharedHolePair.first.center[0])),
+                  cy: formatCleanNum(Number(sharedHolePair.first.center[1])),
+                  count: sharedHolePair.first.pattern.count,
+                  ax: formatCleanNum(Number(sharedHolePair.first.pattern.about[0])),
+                  ay: formatCleanNum(Number(sharedHolePair.first.pattern.about[1])),
+                }))
+          : t('nodeEditor.sharedHole.centreOne', {
+              cx: formatCleanNum(Number(sharedHolePair.first.center[0])),
+              cy: formatCleanNum(Number(sharedHolePair.first.center[1])),
+            })}</div>
         <div className="cad-scope-row">
           <Button type="button" variant="outline" size="sm" disabled={ordinaryLocked || changed || hasInvalidNumber || Object.keys(typed).length > 0 || !sameDraftScope}
-            onClick={onEditSharedHoleLayout}>Edit shared layout…</Button>
-          <InfoTip title="Shared layout" desc="One-time edit of both centres/patterns; diameters and depths stay independent." auditId="shared-hole-layout-help" />
+            onClick={onEditSharedHoleLayout}>{t('nodeEditor.sharedHole.editButton')}</Button>
+          <InfoTip title={t('nodeEditor.sharedHole.tipTitle')} desc={t('nodeEditor.sharedHole.tipDesc')} auditId="shared-hole-layout-help" />
         </div>
       </div>}
       {node?.kind === 'hole' && <HoleHistoryInputs hole={node} doc={doc} index={index} editableEnds={fieldKeySet.has('end')}
@@ -849,7 +916,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 onUpdateDraft={setFieldExpr}
                 onCommit={(raw, promos) => commitFieldExpr(raw, promos)}
               />
-            : <input ref={element => element?.setCustomValidity(interiorProblem ?? ((rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? featureNumberRange(rule) + '.' : ''))} type="number" step={f.integerRange ? 1 : "any"} min={f.integerRange?.min ?? numberBounds.min} max={f.integerRange?.max ?? numberBounds.max} aria-label={f.label} aria-describedby={extrudeFailure ? historyErrorId : description} aria-invalid={!!extrudeFailure || !!opposedLength || typed[f.key]?.trim() === '' || invalidCounts.includes(f) || invalidDimension || !!interiorProblem || failedGuideX || countersinkFieldInvalid || (f.key === 'olen2' && !!lengthProblem) || undefined} data-loft-guide-gap={failedGuideX || undefined} value={typed[f.key] ?? f.get(draft)} disabled={ordinaryLocked || !!boundParamName} onChange={e => changeNumber(f, e.target.value)}
+            : <input ref={element => element?.setCustomValidity(interiorProblem ?? ((rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? featureNumberRange(rule) + '.' : ''))} type="number" step={f.integerRange ? 1 : "any"} min={f.integerRange?.min ?? numberBounds.min} max={f.integerRange?.max ?? numberBounds.max} aria-label={f.label} aria-describedby={extrudeFailure ? historyErrorId : description} aria-invalid={!!extrudeFailure || !!opposedLength || typed[f.key]?.trim() === '' || invalidCounts.includes(f) || invalidDimension || !!interiorProblem || failedGuideX || countersinkFieldInvalid || (f.key === 'olen2' && !!lengthProblem) || undefined} data-loft-guide-gap={failedGuideX || undefined} value={typed[f.key] ?? formatCleanNum(f.get(draft))} disabled={ordinaryLocked || !!boundParamName} onChange={e => changeNumber(f, e.target.value)}
                 onKeyDown={e => {
                   if (e.key === 'Backspace' || e.key === 'Delete') {
                     e.stopPropagation();

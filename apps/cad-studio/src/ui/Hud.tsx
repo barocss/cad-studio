@@ -273,9 +273,13 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const sectionProblem = filletSectionNumberProblem(active);
   const zeroNeutral = isZeroDeltaCommandNeutral(active);
   const draftAngleInvalid =
-    commandNumberRule(active.cmd.id, 'deg') === 'draft-angle' &&
-    !isZeroDeltaNeutralField(active.cmd.id, 'deg', active.values, active.ctx, active.fillet) &&
-    featureNumberInvalid(active.values.deg, 'draft-angle');
+    (commandNumberRule(active.cmd.id, 'deg') === 'draft-angle' &&
+      !isZeroDeltaNeutralField(active.cmd.id, 'deg', active.values, active.ctx, active.fillet) &&
+      featureNumberInvalid(active.values.deg, 'draft-angle')) ||
+    (active.values.sides === 'two' &&
+      commandNumberRule(active.cmd.id, 'deg2') === 'draft-angle' &&
+      !isZeroDeltaNeutralField(active.cmd.id, 'deg2', active.values, active.ctx, active.fillet) &&
+      featureNumberInvalid(active.values.deg2, 'draft-angle'));
   const sectionRecovery = active.cmd.id === 'fillet' && preview === 'error' && view.error?.historyField === 'shape'
     && (active.values.shape === 'conic' || active.values.shape === 'g2') ? view.error : undefined;
   const guideFeedback = loftGuideFeedback(view);
@@ -323,11 +327,16 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const fields = shownFields(active.cmd.fields?.(extrudeJoinContext(active), active.values) ?? [], active.values).filter(f =>
     !(active.fillet?.type === 'edge' && active.fillet.radiusMode === 'constant' && (f.key === 'endRadius' || f.key.startsWith('station')))
     && !(active.cmd.id === 'fillet' && f.key === 'tangentPropagation'));
+  const revolveAngleInvalid = active.cmd.id === 'revolve' && fields.some(f => {
+    if (f.key !== 'deg' && f.key !== 'deg2') return false;
+    const rule = commandNumberRule('revolve', f.key, active.values.op, f);
+    return Boolean(rule && !isZeroDeltaNeutralField('revolve', f.key, active.values, active.ctx, active.fillet) && featureNumberInvalid(active.values[f.key], rule));
+  });
   const domainGuards = evaluateHudDomainGuards(active, locale);
   const cmdCurrentlyAvailable = active.cmd.available(active.ctx).ok;
   const selectionGuidance = awaitingSelectionGuidance(active.cmd.id, active.ctx.selection, active.ctx.direct?.length, cmdCurrentlyAvailable);
   const shellMissingSelection = active.cmd.id === 'shell' && Boolean(selectionGuidance);
-  const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || hasExprDraft || domainGuards.domainBlocked || shellMissingSelection;
+  const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || revolveAngleInvalid || hasExprDraft || domainGuards.domainBlocked || shellMissingSelection;
   const independent = !!active.independentExtrude || selectedExtrudeJoin(active);
   const applyBlocked = active.preview !== 'ok' || applyFieldsBlocked || (independent && !currentIndependentExtrudePreview(active));
   // (What the button shows; its click still checks applyBlocked. While a busy is held, the independent Extrude preview is
@@ -378,7 +387,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     const value = active.values[field.key], ref = index === 0 ? captureFirst : undefined;
     const showCountRange = field.kind === 'count' && (((active.cmd.id === 'circular-pattern' || active.cmd.id === 'circular-feature-pattern') && field.key === 'count') || (active.cmd.id === 'hole' && field.key === 'pn'));
     const invalidCount = showCountRange && (!Number.isInteger(Number(value)) || Number(value) < (field.min ?? -Infinity) || Number(value) > (field.max ?? Infinity));
-    const numberRule = commandNumberRule(active.cmd.id, field.key, active.values.op);
+    const numberRule = commandNumberRule(active.cmd.id, field.key, active.values.op, field);
     const fieldZeroNeutral = isZeroDeltaNeutralField(active.cmd.id, field.key, active.values, active.ctx, active.fillet);
     const domainFieldMeta = resolveHudFieldDomainMeta(active.cmd.id, field.key, locale, domainGuards.ribMaxAllowedMm);
     const bounds = featureNumberBounds(numberRule);
@@ -963,7 +972,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                   min={sMin}
                   max={sMax}
                   step={sStep}
-                  value={Math.min(sMax, Math.max(sMin, curNum))}
+                  value={curNum}
                   unit={field.kind === 'deg' ? 'deg' : 'mm'}
                   onValueChange={next => {
                     let rounded = Math.round(next * 100) / 100;

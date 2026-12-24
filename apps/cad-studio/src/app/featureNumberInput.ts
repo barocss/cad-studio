@@ -11,9 +11,19 @@ import { smoothScrewAngleKey, smoothScrewWindingRule, smoothScrewPitchAdvance, s
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 export type FeatureNumberRule = 'pipe-angle' | 'nonzero' | 'thread-length' | 'nonnegative-mm' | 'nonnegative' | 'positive'
-  | 'align-gap' | 'align-spin' | 'open-unit' | 'smooth-turn-width' | 'draft-angle' | 'chamfer-angle' | 'scale-factor' | { signedAngleLimit: number; nonzero?: boolean } | { screwTurns: number } | { screwWinding: NonNullable<ReturnType<typeof smoothScrewWindingRule>> };
+  | 'align-gap' | 'align-spin' | 'open-unit' | 'smooth-turn-width' | 'draft-angle' | 'chamfer-angle' | 'scale-factor'
+  | { signedAngleLimit: number; nonzero?: boolean }
+  | { rangeMin: number; rangeMax: number; unit: 'deg' }
+  | { screwTurns: number }
+  | { screwWinding: NonNullable<ReturnType<typeof smoothScrewWindingRule>> };
 
-export function commandNumberRule(command: string, key: string, operation?: unknown): FeatureNumberRule | undefined {
+export function commandNumberRule(
+  command: string,
+  key: string,
+  operation?: unknown,
+  fieldBounds?: unknown,
+): FeatureNumberRule | undefined {
+  const boundsObj = fieldBounds && typeof fieldBounds === 'object' ? (fieldBounds as { readonly min?: unknown; readonly max?: unknown }) : undefined;
   if (command === 'face-thread') {
     if (key === 'pitch' || key === 'd' || key === 'diameter') return 'positive';
     if (key === 'len') return 'thread-length';
@@ -24,6 +34,11 @@ export function commandNumberRule(command: string, key: string, operation?: unkn
   if (command === 'keyway' && (key === 'b' || key === 't2')) return 'positive';
   if (command === 'scale' && key === 'factor') return 'scale-factor';
   if ((command === 'draft' || command === DRAFT_EDIT || command === PIVOT_FACE) && (key === 'deg' || key === 'deg2')) return 'draft-angle';
+  if (command === 'revolve' && (key === 'deg' || key === 'deg2')) {
+    const rangeMin = typeof boundsObj?.min === 'number' && Number.isFinite(boundsObj.min) ? boundsObj.min : 1;
+    const rangeMax = typeof boundsObj?.max === 'number' && Number.isFinite(boundsObj.max) ? boundsObj.max : 360;
+    return { rangeMin, rangeMax, unit: 'deg' };
+  }
   if (command === 'align' && key === 'gap') return 'align-gap';
   if (command === 'align' && key === 'spinDeg') return 'align-spin';
   if (command === 'box' && (key === 'w' || key === 'd')) return 'positive';
@@ -106,7 +121,7 @@ export function commandNumberRule(command: string, key: string, operation?: unkn
   if (command === 'rod-end' && (key === 'boreDiameter' || key === 'ballWidth' || key === 'headDiameter' || key === 'headThickness' || key === 'centerToEnd' || key === 'shankDiameter' || key === 'shankBoreDiameter' || key === 'shankBoreDepth')) return 'positive';
   if (command === 'rod-end' && key === 'wrenchFlat') return 'nonnegative-mm';
   if (command === 'cell-grid' && (key === 'pitch' || key === 'pitchX' || key === 'pitchY' || key === 'cellSize' || key === 'wallWidth' || key === 'ribWidth' || key === 'web' || key === 'depth' || key === 'width' || key === 'height')) return 'positive';
-  if (command === 'shell' && key.startsWith('wall:')) return 'positive';
+  if (command === 'shell' && (key === 't' || key.startsWith('wall:'))) return 'positive';
   if (command === 'cell-grid' && key === 'margin') return 'nonnegative-mm';
   if (command === 'frame-member') {
     if (key === 'w' || key === 'h' || key === 't' || key === 'd' || key === 'a' || key === 'b' || key === 'th' || key === 'tw' || key === 'tf' || key === 'radius') return 'positive';
@@ -166,6 +181,7 @@ export function featureNumberInvalid(value: string | number, rule: FeatureNumber
   if (typeof rule === 'object') {
     if ('screwTurns' in rule) return smoothScrewPitchAdvance(number, rule.screwTurns) === undefined;
     if ('screwWinding' in rule) return !rule.screwWinding.accepts(number);
+    if ('rangeMin' in rule) return number < rule.rangeMin || number > rule.rangeMax;
     return Math.abs(number) > rule.signedAngleLimit || (rule.nonzero === true && number === 0);
   }
   if (rule === 'pipe-angle') return number <= 0 || number > 180;
@@ -187,6 +203,9 @@ export function featureNumberRange(rule: FeatureNumberRule, locale: StudioLocale
     }
     if ('screwTurns' in rule) {
       return studioT(locale, 'numberRange.screwTurns', { tolerance: CadNumericPolicy.linearTolerance });
+    }
+    if ('rangeMin' in rule) {
+      return studioT(locale, 'numberRange.degreeRange', { min: rule.rangeMin, max: rule.rangeMax });
     }
     return studioT(
       locale,
@@ -219,12 +238,13 @@ export function featureNumberBounds(rule: FeatureNumberRule | undefined): { min?
       min: CadNumericPolicy.linearTolerance / rule.screwTurns,
       max: CadNumericPolicy.coordinateAbs / Math.max(1, rule.screwTurns),
     };
+    if ('rangeMin' in rule) return { min: rule.rangeMin, max: rule.rangeMax };
     const limit = 'screwWinding' in rule ? rule.screwWinding.limit : rule.signedAngleLimit;
     return { min: -limit, max: limit };
   }
   if (rule === 'pipe-angle') return { min: 0, max: 180 };
   if (rule === 'scale-factor') return { min: 0, max: 1000 };
-  if (rule === 'draft-angle') return { min: -45, max: 45 };
+  if (rule === 'draft-angle') return { min: -44, max: 44 };
   if (rule === 'chamfer-angle') return { min: 0, max: 90 };
   if (rule === 'open-unit') return { min: 0, max: 1 };
   if (rule === 'smooth-turn-width') return smoothTurnWidthBounds;

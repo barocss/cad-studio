@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OrbitCamera } from '../src/viewport/camera';
 import { CpuRenderer } from '../src/viewport/cpuRenderer';
+import { isSharpFilletableEdge } from '../src/app/bodySharpEdges';
 import { meshCrossesBox } from '../src/viewport/boxSelectionCrossing';
 import { commandById } from '@barocss/cad-model/app';
 import { emptyDoc, starterDoc, withNode } from '@barocss/cad-model/doc';
@@ -515,4 +516,86 @@ test('cpu renderer (#504, #506): clearing overlay points removes SubD dots & set
   } finally {
     (globalThis as Record<string, unknown>).document = origCreate;
   }
+});
+
+test('cpu renderer (#1320): hides smooth G1 fillet tangent wires in shaded-with-edges and detects 180° curved torus-plane G1 seams', () => {
+  // 1. 180° R=10 mm semicircular torus-plane G1 seam: chord midpoint [20, 16, 16] is 10 mm off the arc,
+  //    while the actual arc polyline passes through [30, 16, 16] where both face normals are [0, 0, 1].
+  const arcPts: [number, number, number][] = [];
+  const segs: number[] = [];
+  const edgeOf: number[] = [];
+  const steps = 8;
+  for (let i = 0; i <= steps; i++) {
+    const theta = -Math.PI / 2 + (Math.PI * i) / steps;
+    arcPts.push([20 + 10 * Math.cos(theta), 16 + 10 * Math.sin(theta), 16]);
+  }
+  for (let i = 0; i < steps; i++) {
+    segs.push(...arcPts[i], ...arcPts[i + 1]);
+    edgeOf.push(0, 0);
+  }
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const faceOfVertex: number[] = [];
+  for (const pt of arcPts) {
+    // Face 0 (plane) and Face 1 (torus) vertices right along the 180° arc, both with G1 normal [0, 0, 1]
+    positions.push(...pt, ...pt);
+    normals.push(0, 0, 1, 0, 0, 1);
+    faceOfVertex.push(0, 1);
+  }
+  const curvedSeamBody = {
+    key: 'b1',
+    mesh: {
+      positions: new Float32Array(positions),
+      normals: new Float32Array(normals),
+      indices: new Uint32Array(0),
+      faceOfVertex: new Int32Array(faceOfVertex),
+      edgeLines: new Float32Array(segs),
+      edgeOfSegment: new Int32Array(edgeOf),
+      bounds: { min: [10, 6, 0], max: [30, 26, 16] },
+      faces: [
+        { index: 0, id: 'f0', name: 'n1.top', kind: 'plane', normal: [0, 0, 1], centroid: [15, 16, 16], area: 100 },
+        { index: 1, id: 'f1', name: 'n2.fillet', kind: 'curved', normal: [0, 0, 1], centroid: [28, 16, 14], area: 80 },
+      ],
+      edges: [
+        { index: 0, faces: [0, 1], a: [20, 6, 16], b: [20, 26, 16], straight: false, axis: null, names: ['n1.top|n2.fillet'] },
+      ],
+    },
+  } as unknown as BodyResult;
+
+  assert.equal(isSharpFilletableEdge(curvedSeamBody, 0), false, '180° curved G1 torus-plane seam must be classified as smooth (not sharp)');
+
+  // 2. CpuRenderer must skip smooth G1 edges in shaded-with-edges, but draw them in wireframe or when selected/hovered.
+  let strokes = 0;
+  const ctx2d = {
+    setTransform() {}, drawImage() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    stroke() { strokes++; }, arc() {}, fill() {}, fillText() {}, setLineDash() {},
+    putImageData() {}, strokeStyle: '', fillStyle: '', lineWidth: 1,
+    globalAlpha: 1, font: '', imageSmoothingEnabled: true,
+  };
+  const canvas = {
+    clientWidth: 640, clientHeight: 480, width: 640, height: 480,
+    getContext: () => ctx2d,
+    toBlob: (cb: (b: Blob | null) => void) => cb(new Blob(['png'])),
+  } as unknown as HTMLCanvasElement;
+  const renderer = new CpuRenderer(canvas);
+  const cam = new OrbitCamera();
+  cam.target = [20, 16, 16];
+  cam.distance = 80;
+  renderer.setBodies([curvedSeamBody]);
+
+  strokes = 0;
+  renderer.render(cam, { ...view(), displayMode: 'shaded-with-edges' });
+  const shadedStrokes = strokes;
+
+  strokes = 0;
+  renderer.render(cam, { ...view(), displayMode: 'wireframe' });
+  const wireframeStrokes = strokes;
+
+  strokes = 0;
+  renderer.render(cam, { ...view(), displayMode: 'shaded-with-edges', hoverEdge: { body: 0, edge: 0 } });
+  const hoverStrokes = strokes;
+
+  assert.ok(wireframeStrokes >= shadedStrokes + steps, `wireframe must render all ${steps} smooth seam segments (shaded=${shadedStrokes}, wireframe=${wireframeStrokes})`);
+  assert.ok(hoverStrokes >= shadedStrokes + steps, `hovering smooth seam must reveal its ${steps} segments (shaded=${shadedStrokes}, hover=${hoverStrokes})`);
+  renderer.dispose();
 });

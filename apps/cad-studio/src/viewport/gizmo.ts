@@ -387,10 +387,15 @@ export function hitTest(p: XY, g: TransformGizmo | null, handles: readonly Featu
   const consider = (hit: GizmoHit, d: number, within: number) => { if (d <= within && d < bestD) { best = hit; bestD = d; } };
   if (g) {
     const L = layout(g, P);
-    const arrowDistance = ({ from, to }: { from: XY; to: XY }) => Math.min(segDist(p, from, to), Math.hypot(p[0] - to[0], p[1] - to[1]) - 4);
+    const arrowDistance = ({ from, to }: { from: XY; to: XY }) => {
+      const dx = to[0] - from[0], dy = to[1] - from[1], len = Math.hypot(dx, dy) || 1;
+      // Cover the entire cone tip (+2 px past `to`) and adjacent axis label (+12 px past `to`).
+      const tip: XY = [to[0] + (dx / len) * 14, to[1] + (dy / len) * 14];
+      return Math.min(segDist(p, from, tip), Math.hypot(p[0] - to[0], p[1] - to[1]) - 6);
+    };
     for (const q of L.planes) if (insidePolygon(p, q.points)) consider({ kind: 'plane', axes: q.axes }, 0, 1);
-    for (const a of L.arrows) consider({ kind: 'move', axis: a.axis }, arrowDistance(a), 11);
-    if (L.along) consider({ kind: 'move-along' }, arrowDistance(L.along), 11);
+    for (const a of L.arrows) consider({ kind: 'move', axis: a.axis }, arrowDistance(a), 15);
+    if (L.along) consider({ kind: 'move-along' }, arrowDistance(L.along), 15);
     for (const r of L.arcs) consider({ kind: 'turn', axis: r.axis }, polyDist(p, r.points) + 0.5, 14);
     for (const r of L.customArcs) {
       const arcDist = polyDist(p, r.points) + 0.5;

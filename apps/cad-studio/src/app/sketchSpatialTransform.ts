@@ -167,6 +167,125 @@ function scaleDimPair(pair: readonly [unknown, unknown], center: readonly [numbe
   return scalePt2([x, y], center, factor);
 }
 
+function scaleLoopSegment(seg: Record<string, unknown>, center: readonly [number, number], factor: number): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...seg };
+  if (Array.isArray(seg.start) && seg.start.length === 2) {
+    const s = scaleDimPair(seg.start as [unknown, unknown], center, factor);
+    if (s) out.start = s;
+  }
+  if (Array.isArray(seg.end) && seg.end.length === 2) {
+    const s = scaleDimPair(seg.end as [unknown, unknown], center, factor);
+    if (s) out.end = s;
+  }
+  if (Array.isArray(seg.center) && seg.center.length === 2) {
+    const s = scaleDimPair(seg.center as [unknown, unknown], center, factor);
+    if (s) out.center = s;
+  }
+  if (Array.isArray(seg.controlPoints)) {
+    out.controlPoints = seg.controlPoints.map(p => {
+      if (Array.isArray(p) && p.length === 2) {
+        return scaleDimPair(p as [unknown, unknown], center, factor) ?? p;
+      }
+      if (Array.isArray(p) && p.length === 3) {
+        const s = scaleDimPair([p[0], p[1]], center, factor);
+        return s ? [s[0], s[1], p[2]] : p;
+      }
+      return p;
+    });
+  }
+  return out;
+}
+
+function scaleLoopArray(loops: unknown[], center: readonly [number, number], factor: number): unknown[] {
+  return loops.map(loop =>
+    Array.isArray(loop)
+      ? loop.map(seg =>
+          seg && typeof seg === 'object'
+            ? scaleLoopSegment(seg as Record<string, unknown>, center, factor)
+            : seg,
+        )
+      : loop,
+  );
+}
+
+function scaleOutlineRecord(outline: Record<string, unknown>, center: readonly [number, number], factor: number): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...outline };
+  if (Array.isArray(outline.points)) {
+    out.points = outline.points.map(p =>
+      Array.isArray(p) && p.length === 2 ? (scaleDimPair(p as [unknown, unknown], center, factor) ?? p) : p,
+    );
+  }
+  if (Array.isArray(outline.beziers)) {
+    out.beziers = outline.beziers.map(b => {
+      if (!b || typeof b !== 'object') return b;
+      const rec = b as Record<string, unknown>;
+      return {
+        ...rec,
+        ...(Array.isArray(rec.cp1) && rec.cp1.length === 2
+          ? { cp1: scaleDimPair(rec.cp1 as [unknown, unknown], center, factor) ?? rec.cp1 }
+          : {}),
+        ...(Array.isArray(rec.cp2) && rec.cp2.length === 2
+          ? { cp2: scaleDimPair(rec.cp2 as [unknown, unknown], center, factor) ?? rec.cp2 }
+          : {}),
+      };
+    });
+  }
+  if (outline.lengths && typeof outline.lengths === 'object') {
+    const nextLengths: Record<string, number> = {};
+    for (const [k, v] of Object.entries(outline.lengths as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v)) nextLengths[k] = Math.max(0.05, round4(v * factor));
+    }
+    out.lengths = nextLengths;
+  }
+  if (outline.radii && typeof outline.radii === 'object') {
+    const nextRadii: Record<string, number> = {};
+    for (const [k, v] of Object.entries(outline.radii as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v)) nextRadii[k] = Math.max(0.05, round4(v * factor));
+    }
+    out.radii = nextRadii;
+  }
+  if (Array.isArray(outline.circles)) {
+    out.circles = outline.circles.map(item => {
+      if (!item || typeof item !== 'object') return item;
+      const rec = item as Record<string, unknown>;
+      return {
+        ...rec,
+        ...(Array.isArray(rec.c) && rec.c.length === 2
+          ? { c: scaleDimPair(rec.c as [unknown, unknown], center, factor) ?? rec.c }
+          : {}),
+        ...(typeof rec.r === 'number' && Number.isFinite(rec.r)
+          ? { r: Math.max(0.05, round4(rec.r * factor)) }
+          : {}),
+      };
+    });
+  }
+  if (outline.spline && typeof outline.spline === 'object') {
+    const sp = outline.spline as Record<string, unknown>;
+    out.spline = {
+      ...sp,
+      ...(Array.isArray(sp.fit)
+        ? {
+            fit: sp.fit.map(p =>
+              Array.isArray(p) && p.length === 2 ? (scaleDimPair(p as [unknown, unknown], center, factor) ?? p) : p,
+            ),
+          }
+        : {}),
+    };
+  }
+  if (outline.ellipse && typeof outline.ellipse === 'object') {
+    const el = outline.ellipse as Record<string, unknown>;
+    out.ellipse = {
+      ...el,
+      ...(Array.isArray(el.center) && el.center.length === 2
+        ? { center: scaleDimPair(el.center as [unknown, unknown], center, factor) ?? el.center }
+        : {}),
+      ...(typeof el.rx === 'number' && Number.isFinite(el.rx) ? { rx: Math.max(0.05, round4(el.rx * factor)) } : {}),
+      ...(typeof el.ry === 'number' && Number.isFinite(el.ry) ? { ry: Math.max(0.05, round4(el.ry * factor)) } : {}),
+    };
+  }
+  return out;
+}
+
 function scaleRawShapeRecord(rec: Record<string, unknown>, center: readonly [number, number], factor: number): Record<string, unknown> {
   const out: Record<string, unknown> = { ...rec };
   if (Array.isArray(rec.min) && rec.min.length === 2) {
@@ -188,6 +307,14 @@ function scaleRawShapeRecord(rec: Record<string, unknown>, center: readonly [num
   if (Array.isArray(rec.center) && rec.center.length === 2) {
     const s = scaleDimPair(rec.center as [unknown, unknown], center, factor);
     if (s) out.center = s;
+  }
+  if (Array.isArray(rec.c) && rec.c.length === 2) {
+    const s = scaleDimPair(rec.c as [unknown, unknown], center, factor);
+    if (s) out.c = s;
+  }
+  if (Array.isArray(rec.end) && rec.end.length === 2) {
+    const s = scaleDimPair(rec.end as [unknown, unknown], center, factor);
+    if (s) out.end = s;
   }
   if (typeof rec.radius === 'number' && Number.isFinite(rec.radius)) {
     out.radius = Math.max(0.05, round4(rec.radius * factor));
@@ -212,6 +339,38 @@ function scaleRawShapeRecord(rec: Record<string, unknown>, center: readonly [num
       }
       return p;
     });
+  }
+  if (Array.isArray(rec.segments)) {
+    out.segments = rec.segments.map(seg =>
+      seg && typeof seg === 'object' ? scaleLoopSegment(seg as Record<string, unknown>, center, factor) : seg,
+    );
+  }
+  if (Array.isArray(rec.holes)) {
+    out.holes = scaleLoopArray(rec.holes, center, factor);
+  }
+  if (Array.isArray(rec.regions)) {
+    out.regions = scaleLoopArray(rec.regions, center, factor);
+  }
+  if (rec.slot && typeof rec.slot === 'object') {
+    out.slot = scaleRawShapeRecord(rec.slot as Record<string, unknown>, center, factor);
+  }
+  if (rec.outline && typeof rec.outline === 'object') {
+    out.outline = scaleOutlineRecord(rec.outline as Record<string, unknown>, center, factor);
+  }
+  if (Array.isArray(rec.holeOutlines)) {
+    out.holeOutlines = rec.holeOutlines.map(item =>
+      item && typeof item === 'object' ? scaleOutlineRecord(item as Record<string, unknown>, center, factor) : item,
+    );
+  }
+  if (Array.isArray(rec.curves)) {
+    out.curves = rec.curves.map(curve =>
+      curve && typeof curve === 'object' ? scaleLoopSegment(curve as Record<string, unknown>, center, factor) : curve,
+    );
+  }
+  if (Array.isArray(rec.construction)) {
+    out.construction = rec.construction.map(item =>
+      item && typeof item === 'object' ? scaleRawShapeRecord(item as Record<string, unknown>, center, factor) : item,
+    );
   }
   return out;
 }

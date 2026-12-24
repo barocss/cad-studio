@@ -11,6 +11,7 @@
 // can start. Optional ViewRenderer surfaces this backend does not draw (direct objects,
 // section clip, mould, analysis maps, proposal overlay, …) are explicit no-ops recorded in
 // `unsupportedFeatures` instead of silently pretending to work.
+import { isSharpFilletableEdge } from '../app/bodySharpEdges';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
 import type { OrbitCamera } from './camera';
@@ -840,6 +841,23 @@ export class CpuRenderer implements ViewRenderer {
     if (occluded && dashedRear) ctx.setLineDash([]);
   }
 
+  private readonly sharpEdgeCache = new WeakMap<BodyResult, Int8Array>();
+
+  private isDisplayEdgeSharp(body: BodyResult, edgeIndex: number): boolean {
+    const edges = body.mesh.edges;
+    if (edgeIndex < 0 || edgeIndex >= edges.length) return true;
+    let mask = this.sharpEdgeCache.get(body);
+    if (!mask || mask.length !== edges.length) {
+      mask = new Int8Array(edges.length);
+      for (let ei = 0; ei < edges.length; ei++) {
+        const edgeObj = edges[ei];
+        mask[ei] = !edgeObj || edgeObj.boundary || isSharpFilletableEdge(body, ei) ? 1 : 0;
+      }
+      this.sharpEdgeCache.set(body, mask);
+    }
+    return mask[edgeIndex] === 1;
+  }
+
   private drawEdges(
     ctx: CanvasRenderingContext2D, view: ViewState,
     projectSegmentCss: (p0: Vec3, p1: Vec3) => [[number, number, number], [number, number, number]] | null,
@@ -866,6 +884,9 @@ export class CpuRenderer implements ViewRenderer {
         const isSelected = selected.has(key);
         const isHover = hover === key;
         if (hideUnselectedEdges && !isSelected && !isHover) continue;
+        // Hide smooth G1 tangent seam wires in shaded-with-edges (matching WebGL2),
+        // revealing them immediately on hover, selection, or wireframe mode.
+        if (!isWireframe && !isSelected && !isHover && edge >= 0 && !this.isDisplayEdgeSharp(d.body, edge)) continue;
         const p0 = this.place([lines[s], lines[s + 1], lines[s + 2]], d, view);
         const p1 = this.place([lines[s + 3], lines[s + 4], lines[s + 5]], d, view);
         const seg = projectSegmentCss(p0, p1);

@@ -211,6 +211,12 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   if (/^Too many edges in one finish\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.finishEdgesLimit.title');
   }
+  if (/^The wall is too thick\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.shellNoHollow.title');
+  }
+  if (/^Sizes must be greater than zero\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.sizesPositive.title');
+  }
   return null;
 }
 
@@ -258,6 +264,13 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   if (/^Use a (?:radius|Distance|fillet size|chamfer size) (?:a little |strictly )?smaller than the circle/i.test(trimmed)
     || /^Use a (?:fillet|chamfer) size strictly smaller than/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.radiusExceedsCircle.hint');
+  }
+  if (/^Use a thinner wall: it must leave room inside the body\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.shellNoHollow.hint');
+  }
+  const shellLessThan = /^Enter Wall less than (\d+(?:\.\d+)?) mm to keep the selected face open\.?$/i.exec(trimmed);
+  if (shellLessThan) {
+    return studioT(locale, 'diagnostic.shellWallLessThan.hint', { limit: shellLessThan[1] });
   }
   if (/^A fillet inside a curved face must be smaller than that face/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.radiusExceedsCurvature.hint');

@@ -624,9 +624,10 @@ function SliderWithReadout({
   className,
 }: SliderWithReadoutProps) {
   const clamped = Math.min(max, Math.max(min, value));
+  const outOfRange = Number.isFinite(value) && (value < min - 1e-9 || value > max + 1e-9);
   const formatted = Number.isInteger(step) ? String(Math.round(value)) : value.toFixed(step < 0.5 ? 2 : 1);
   return (
-    <div data-slot="slider-with-readout" className={cn('flex items-center gap-2.5 pt-0.5', className)}>
+    <div data-slot="slider-with-readout" data-out-of-range={outOfRange ? 'true' : undefined} className={cn('flex items-center gap-2.5 pt-0.5', className)}>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <input
           type="range"
@@ -649,7 +650,15 @@ function SliderWithReadout({
           <span>{max}</span>
         </div>
       </div>
-      <span className="inline-flex h-[26px] shrink-0 items-center justify-center rounded-[6px] border border-border bg-[var(--studio-field)] px-2 text-[11.5px] font-medium text-foreground tabular-nums">
+      <span
+        data-out-of-range={outOfRange ? 'true' : undefined}
+        className={cn(
+          'inline-flex h-[26px] shrink-0 items-center justify-center rounded-[6px] border px-2 text-[11.5px] font-medium tabular-nums',
+          outOfRange
+            ? 'border-destructive/70 bg-destructive/10 text-destructive'
+            : 'border-border bg-[var(--studio-field)] text-foreground',
+        )}
+      >
         {formatted}{unit ? ` ${unit}` : ''}
       </span>
     </div>

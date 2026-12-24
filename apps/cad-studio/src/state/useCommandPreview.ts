@@ -192,7 +192,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         return;
       }
       for (const field of fields) {
-        const rule = commandNumberRule(active.cmd.id, field.key, active.values.op);
+        const rule = commandNumberRule(active.cmd.id, field.key, active.values.op, field);
         if (!rule || !featureNumberInvalid(active.values[field.key], rule)) continue;
         if (isZeroDeltaNeutralField(active.cmd.id, field.key, active.values, active.ctx, active.fillet)) {
           continue;
@@ -211,7 +211,17 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           : rule === 'align-gap'
             ? ''
             : `${featureNumberRange(rule, locale)}.`;
-        setActive(a => a === active ? { ...a, preview: 'error', error: { title, hint, detail: '' } } : a);
+        const measuredNum = Number(active.values[field.key]);
+        const rangeDiag = typeof rule === 'object' && 'rangeMin' in rule && Number.isFinite(measuredNum)
+          ? {
+              diagnosticCode: 'REVOLVE_ANGLE_RANGE',
+              measured: measuredNum,
+              limit: Math.min(rule.rangeMax, Math.max(rule.rangeMin, measuredNum)),
+              unit: rule.unit,
+              recoveryHint: hint,
+            }
+          : undefined;
+        setActive(a => a === active ? { ...a, preview: 'error', error: { title, hint, detail: '', ...(rangeDiag ? { diagnostic: rangeDiag } : {}) } } : a);
         return;
       }
       if (isZeroDeltaCommandNeutral(active)) {
@@ -595,7 +605,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
     };
     const follow = () => {
       const a = activeStore.get();
-      if (a?.values === seen && a?.exprDrafts === seenDrafts) return;
+      if (a?.values === seen && a?.exprDrafts === seenDrafts && a?.cmd === seenCmd && a?.ctx === seenCtx) return;
       const commandSwitched = !a || a.cmd !== seenCmd || a.ctx !== seenCtx;
       seen = a?.values;
       seenDrafts = a?.exprDrafts;
