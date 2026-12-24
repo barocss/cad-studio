@@ -126,7 +126,7 @@ export function DocumentTabStrip({
     if (!container || typeof container.querySelector !== 'function') return;
     const activeBtn = container.querySelector<HTMLElement>(`[data-doc-tab-id="${CSS.escape(state.activeTabId)}"]`);
     if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
-      activeBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      activeBtn.scrollIntoView({ block: 'nearest', inline: 'center' });
     }
     measureTabOverflow();
   }, [state.activeTabId, state.tabs.length, measureTabOverflow]);
@@ -301,7 +301,20 @@ export function DocumentTabStrip({
         )}
       </div>
 
-      <div ref={tabScrollRef} className="flex flex-1 min-w-0 h-full items-center gap-0.5 overflow-x-auto overflow-y-hidden">
+      {overflowStats.hasOverflow && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="h-6 shrink-0 px-1 text-[11px]"
+          aria-label={t(locale, 'tabs.scrollLeftAria')}
+          title={t(locale, 'tabs.scrollLeftAria')}
+          onClick={() => tabScrollRef.current?.scrollBy?.({ left: -140, behavior: 'smooth' })}
+        >
+          <Icon name="chevron_left" small className="h-3.5 w-3.5" />
+        </Button>
+      )}
+      <div ref={tabScrollRef} className="flex flex-1 min-w-0 h-full items-center gap-0.5 overflow-x-auto overflow-y-hidden scroll-px-2">
         {state.tabs.map((tab) => {
           const isActive = tab.id === state.activeTabId;
           if (editingTabId === tab.id) {
@@ -350,6 +363,19 @@ export function DocumentTabStrip({
         })}
       </div>
 
+      {overflowStats.hasOverflow && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="h-6 shrink-0 px-1 text-[11px]"
+          aria-label={t(locale, 'tabs.scrollRightAria')}
+          title={t(locale, 'tabs.scrollRightAria')}
+          onClick={() => tabScrollRef.current?.scrollBy?.({ left: 140, behavior: 'smooth' })}
+        >
+          <Icon name="chevron_right" small className="h-3.5 w-3.5" />
+        </Button>
+      )}
       {overflowStats.hasOverflow && (
         <div className="relative shrink-0" data-doc-tabs-overflow-wrap="true">
           <Button
@@ -428,6 +454,7 @@ export function DocumentTabStrip({
             size="xs"
             className="h-6 px-1.5 text-[11px]"
             aria-label={t(locale, 'tabs.moveLeft')}
+            title={activeIndex <= 0 ? t(locale, 'tabs.moveLeftDisabled') : t(locale, 'tabs.moveLeft')}
             disabled={activeIndex <= 0}
             onClick={() => onReorderTab(activeIndex, activeIndex - 1)}
           >
@@ -439,6 +466,7 @@ export function DocumentTabStrip({
             size="xs"
             className="h-6 px-1.5 text-[11px]"
             aria-label={t(locale, 'tabs.moveRight')}
+            title={activeIndex < 0 || activeIndex >= state.tabs.length - 1 ? t(locale, 'tabs.moveRightDisabled') : t(locale, 'tabs.moveRight')}
             disabled={activeIndex < 0 || activeIndex >= state.tabs.length - 1}
             onClick={() => onReorderTab(activeIndex, activeIndex + 1)}
           >
@@ -450,6 +478,7 @@ export function DocumentTabStrip({
             size="xs"
             className="h-6 px-1.5 text-[11px]"
             aria-label={t(locale, 'tabs.duplicate')}
+            title={t(locale, 'tabs.duplicate')}
             onClick={() => onDuplicateTab(activeTab.id)}
           >
             <Icon name="file_copy" small className="h-3.5 w-3.5" />
@@ -460,6 +489,7 @@ export function DocumentTabStrip({
             size="xs"
             className="h-6 px-1.5 text-[11px]"
             aria-label={t(locale, 'tabs.delete')}
+            title={state.tabs.length <= 1 ? t(locale, 'tabs.deleteDisabled') : t(locale, 'tabs.delete')}
             disabled={state.tabs.length <= 1}
             onClick={() => onDeleteTab(activeTab.id)}
           >

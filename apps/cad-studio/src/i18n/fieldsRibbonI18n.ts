@@ -493,7 +493,14 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^LOUVER\s+/i, '루버 ')
     .replace(/\bRuled\b/g, '직선 보간')
     .replace(/\b(\d+)\s+sections\b/i, '$1단면')
-    .replace(/\((\d+)\s+edges?\)/gi, '(모서리 $1개)');
+    .replace(/\((\d+)\s+edges?\)/gi, '(모서리 $1개)')
+    .replace(/·\s*rectangle\b/gi, '· 직사각형')
+    .replace(/·\s*circle\b/gi, '· 원')
+    .replace(/·\s*slot\b/gi, '· 슬롯')
+    .replace(/·\s*polygon\b/gi, '· 다각형')
+    .replace(/·\s*ellipse\b/gi, '· 타원')
+    .replace(/·\s*line\b/gi, '· 선')
+    .replace(/·\s*arc\b/gi, '· 호');
 }
 
 export const HUD_FACE_LABEL_KO: Readonly<Record<string, string>> = Object.freeze({

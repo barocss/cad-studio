@@ -1284,7 +1284,8 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
         <button
           type="button"
           className="ribbon-scroll-btn ribbon-scroll-left"
-          aria-label="Scroll ribbon left"
+          aria-label={t('ribbon.scrollLeftAria')}
+          title={t('ribbon.scrollLeftTip')}
           data-tip={t('ribbon.scrollLeftTip')}
           onClick={() => scrollRibbonBy(-RIBBON_SCROLL_STEP_PX)}
         >
@@ -1328,7 +1329,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
                     state={isPatternActive || openMenu === 'pattern' ? 'on' : 'idle'}
                     className="model-group-trigger ribbon-tile ribbon-menu-tile"
                     aria-expanded={openMenu === 'pattern'}
-                    aria-label="Pattern tools"
+                    aria-label={t('ribbon.patternAria')}
                     data-tip={t('ribbon.patternTip')}
                     data-tip-desc={t('ribbon.patternDesc')}
                     onClick={() => toggleMenu('pattern')}
@@ -1360,7 +1361,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
                   state={isBoolActive || booleanOpen ? 'on' : booleanAvail.ok ? 'idle' : 'off'}
                   className={'model-group-trigger ribbon-tile ribbon-menu-tile' + (unlockedIds.has(BOOLEAN_COMMANDS[0].id) ? ' ribbon-tile-unlocked' : '')}
                   aria-expanded={booleanOpen}
-                  aria-label="Boolean"
+                  aria-label={t('ribbon.booleanAria')}
                   data-tip={t('ribbon.booleanTip')}
                   data-tip-desc={t('ribbon.booleanDesc')}
                   data-tip-off={booleanPrereq ? booleanPrereq.reason : ''}
@@ -1454,7 +1455,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
                         state={isPrimitiveActive || openMenu === 'primitives' ? 'on' : 'idle'}
                         className="model-group-trigger ribbon-tile ribbon-menu-tile"
                         aria-expanded={openMenu === 'primitives'}
-                        aria-label="Primitives"
+                        aria-label={t('ribbon.primitivesAria')}
                         data-tip={t('ribbon.primitivesTip')}
                         data-tip-desc={t('ribbon.primitivesDesc')}
                         onClick={() => toggleMenu('primitives')}
@@ -1749,7 +1750,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
               className="model-group-trigger ribbon-tile ribbon-menu-tile"
               state={isPlaneActive || openMenu === 'construct' ? 'on' : 'idle'}
               aria-expanded={openMenu === 'construct'}
-              aria-label="Construction plane"
+              aria-label={t('ribbon.constructionPlaneAria')}
               data-tip={t('ribbon.constructTip')}
               data-tip-desc={t('ribbon.constructDesc')}
               onClick={() => toggleMenu('construct')}
@@ -1793,7 +1794,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
               className="model-group-trigger ribbon-tile ribbon-menu-tile"
               state={isInspectActive || openMenu === 'inspect' ? 'on' : 'idle'}
               aria-expanded={openMenu === 'inspect'}
-              aria-label="Inspect tools"
+              aria-label={t('ribbon.inspectToolsAria')}
               data-tip={t('ribbon.inspectTip')}
               data-tip-desc={t('ribbon.inspectDesc')}
               onClick={() => toggleMenu('inspect')}
@@ -1863,7 +1864,8 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
         <button
           type="button"
           className="ribbon-scroll-btn ribbon-scroll-right"
-          aria-label="Scroll ribbon right"
+          aria-label={t('ribbon.scrollRightAria')}
+          title={t('ribbon.scrollRightTip')}
           data-tip={t('ribbon.scrollRightTip')}
           onClick={() => scrollRibbonBy(RIBBON_SCROLL_STEP_PX)}
         >

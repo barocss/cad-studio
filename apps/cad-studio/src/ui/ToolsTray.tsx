@@ -112,7 +112,7 @@ export function ToolsTray({ items, maxInline }: { items: readonly ReactNode[]; m
     {rest.length > 0 && <span className="tools-more-anchor">
       <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
         <DropdownMenuTrigger asChild>
-          <ToolIconButton ref={trigger} state={open ? 'on' : 'idle'} aria-label="More tools" data-tip={t('topbar.moreTools')}
+          <ToolIconButton ref={trigger} state={open ? 'on' : 'idle'} aria-label={t('topbar.moreTools')} data-tip={t('topbar.moreTools')}
             data-tip-desc={t('topbar.moreToolsDesc', { count: rest.length })} onKeyDown={event => {
               if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') event.stopPropagation();
             }}>
@@ -120,7 +120,7 @@ export function ToolsTray({ items, maxInline }: { items: readonly ReactNode[]; m
           </ToolIconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent portal={false} className="card tools-more min-w-[248px] p-1.5 has-[.templates]:overflow-visible has-[.export-menu]:overflow-visible"
-          aria-label="More tools" align="end" loop onKeyDown={event => event.stopPropagation()}
+          aria-label={t('topbar.moreTools')} align="end" loop onKeyDown={event => event.stopPropagation()}
           onEscapeKeyDown={event => event.stopPropagation()}
           onCloseAutoFocus={event => {
             // A resize can already have focused the tool that moved inline.

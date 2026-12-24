@@ -9,6 +9,7 @@ const nodeRequire = createRequire(path.join(process.cwd(), 'package.json'));
 const ts = nodeRequire('typescript') as typeof tsType;
 import { koMessages as koLocale } from '../src/i18n/locales/index.js';
 import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
+import { formatTreeFeatureLabel } from '../src/i18n/fieldsRibbonI18n';
 import { formatSelectionContext } from '../src/app/commandPrereq';
 import { bodySelectionQuery } from '../src/app/bodySelectionQuery';
 import { createElement } from 'react';
@@ -1802,4 +1803,44 @@ test('i18n guard [20]: #432 anti-flicker stable dock + floating HUD + inspector 
   assert.ok(vpSrc.includes('const hotForMarks = !g && !liveDragBox && boxed'), '#432-2: Viewport must suppress duplicate hover readout when HandleValueBox is open');
   assert.ok(iaCss.includes('.studio.ia-3panel .toast.flat-pattern') && iaCss.includes('z-index: var(--z-modal);'), '#420: Flat pattern modal must sit above 1-Up/2-Up/4-Up toolbar');
   assert.ok(/calc\(100% - (?:548|604)px\)/.test(iaCss), '#429/#453: corner-left must reserve space for corner-right Display bar');
+});
+
+test('i18n guard [21]: #1302/#1303/#1304/#1305 layout, Display IA, Labs custom Select, disabled titles & KO shell parity', () => {
+  const directLabSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/DirectModelingLabPanel.tsx'), 'utf8');
+  const displaySrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/ViewDisplayControls.tsx'), 'utf8');
+  const tabStripSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/DocumentTabStrip.tsx'), 'utf8');
+  const leftNavSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/LeftNavigationPanel.tsx'), 'utf8');
+  const topBarSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/StudioTopBar.tsx'), 'utf8');
+  const toolBtnSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/ToolButton.tsx'), 'utf8');
+  const hudCss = fs.readFileSync(path.join(SRC_ROOT, 'ui/viewport-hud-layout.css'), 'utf8');
+
+  // #1304: DirectModelingLabPanel uses design-system Select, never NativeSelect
+  assert.equal(directLabSrc.includes('NativeSelect'), false, '#1304: DirectModelingLabPanel must not use NativeSelect');
+  assert.match(directLabSrc, /<Select value=\{faceName\}/, '#1304: Target Planar Face must use design-system Select');
+
+  // #1302/#1303: Nested Esc guard & MatCap dropdown deduplication in ViewDisplayControls
+  assert.match(displaySrc, /event\.defaultPrevented/, '#1302: Display popover Esc handler must respect nested dropdowns');
+  assert.match(displaySrc, /!mode\.value\.startsWith\('matcap-'\)/, '#1303: Shading dropdown must not duplicate MatCap swatches');
+  assert.match(hudCss, /word-break:\s*keep-all/, '#1302: Korean containers must use word-break: keep-all');
+  assert.match(hudCss, /:has\(\.display-popover,\s*\.viewport-tools-popover/, '#1302: Recovery pill must hide when bottom popovers are open');
+  assert.match(hudCss, /fill:\s*#0f172a/, '#1304: Light mode ViewCube labels must use high-contrast #0f172a');
+
+  // #1302/#1304: DocumentTabStrip active tab centering & disabled button titles
+  assert.match(tabStripSrc, /inline:\s*'center'/, '#1302: Active tab scrollIntoView must center to avoid right-edge clipping');
+  assert.match(tabStripSrc, /tabs\.moveRightDisabled/, '#1304: Disabled Move Right tab button must explain why via title');
+  assert.match(leftNavSrc, /aria-label=\{t\(LEFT_TAB_I18N_KEY\[item\.id\]\)\}/, '#1304: Left browser icon tabs must carry aria-label');
+  assert.match(topBarSrc, /title=\{history\.undo\.text\}/, '#1304: Disabled Undo button must expose title');
+  assert.match(toolBtnSrc, /aria-label=\{tipLabel\}/, '#1305: Ribbon ToolButton aria-label must be localized');
+
+  // #1303/#1305: KO terminology unification, Display inspector tab rename, and prereq/tree KO localization
+  assert.equal(koLocale['dock.openAria'], '도크 열기');
+  assert.equal(koLocale['dock.closeAria'], '도크 닫기');
+  assert.equal(koLocale['display.tabLabel'], '해석·주석');
+  assert.equal(koLocale['topbar.quickFitTip'], '빠른 맞춤');
+  assert.equal(koLocale['viewport.display.matcapStudio'], '매트캡 스튜디오');
+  assert.equal(koLocale['viewport.display.tile.technical'], '테크니컬');
+  assert.equal(koLocale['viewport.display.matcap.anodized'], '아노다이징');
+  assert.equal(koLocale['contactStop.label'], '접촉 정지');
+  assert.equal(koLocale['prereq.reason.holeFace'], '구멍을 뚫을 평면 면을 선택하세요.');
+  assert.equal(formatTreeFeatureLabel('Sketch 1 · rectangle', 'ko'), '스케치 1 · 직사각형');
 });

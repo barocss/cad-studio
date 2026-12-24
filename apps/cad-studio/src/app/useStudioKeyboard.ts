@@ -664,6 +664,29 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
     let sketchAction = false;
     const capture = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
+      // #1301: Intercept Mod+K (Ctrl+K / Cmd+K, including Korean IME KeyK) in capture phase
+      // so focused panels/inputs or browser omnibox shortcuts never swallow Command Palette open.
+      if (
+        (event.metaKey || event.ctrlKey)
+        && !event.altKey
+        && (event.key.toLowerCase() === 'k' || event.code === 'KeyK')
+        && !current.current.dialog.blocked
+      ) {
+        if (!event.repeat) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (current.current.dialog.paletteOpen) {
+            current.current.dialog.closePalette();
+          } else {
+            current.current.spatialPin?.closePrompt();
+            current.current.dialog.openPalette();
+          }
+        } else {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+        return;
+      }
       // Issue #533: Intercept Ctrl+Enter / Cmd+Enter in capture phase while 2D Sketch is active
       // so focused buttons/panels/inputs calling stopPropagation() cannot swallow Sketch Finish.
       if (

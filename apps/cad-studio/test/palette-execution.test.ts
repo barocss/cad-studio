@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { commands, type Command } from '@barocss/cad-model/app';
 import { emptyDoc } from '@barocss/cad-model/doc';
 import { paletteList } from '../src/ui/paletteList';
 import { filletPaletteRows } from '../src/app/filletFamily';
 import { paletteCommandBlocked, paletteExecutionReason, runPaletteSelection } from '../src/ui/paletteExecution';
+import { arbitrateStudioKeyEvent } from '../src/app/commands/inputArbitrator';
 const ready = { showingVariant: null, fresh: true, busy: false };
 const ctx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } };
 
@@ -42,4 +45,30 @@ test('3D sketch and interference require a current model; display-only steps ret
   assert.equal(paletteCommandBlocked(commands.find(c => c.id === 'interference')!, state), true);
   assert.equal(paletteCommandBlocked(extra('assembly-steps'), state), false);
   assert.equal(paletteCommandBlocked(extra('assembly-steps'), { ...state, showingVariant: 'high' }), true);
+});
+
+test('#1301: Ctrl+K capture intercept, Palette Enter + z-index above inspector, HUD Enter apply & render category tag', () => {
+  const srcRoot = path.resolve(process.cwd(), 'src');
+  const paletteSrc = fs.readFileSync(path.join(srcRoot, 'ui/Palette.tsx'), 'utf8');
+  const kbSrc = fs.readFileSync(path.join(srcRoot, 'app/useStudioKeyboard.ts'), 'utf8');
+  const hudSrc = fs.readFileSync(path.join(srcRoot, 'ui/Hud.tsx'), 'utf8');
+
+  assert.match(kbSrc, /event\.code === 'KeyK'/, 'capture listener must intercept Ctrl+K / Cmd+K including Korean IME');
+  assert.match(paletteSrc, /z-\[70\]/, 'Palette DialogContent must sit above right inspector drawer');
+  assert.match(paletteSrc, /onKeyDown=\{handlePaletteEnter\}/, 'Palette Command & CommandInput must execute highlighted command on Enter');
+  assert.match(paletteSrc, /c\.id\.startsWith\('render-'\)/, 'render-material-lighting must not be misclassified as Assembly via .includes("mate")');
+  assert.match(hudSrc, /event\.code === 'NumpadEnter'/, 'HUD numeric input must handle Enter/NumpadEnter directly to apply');
+
+  // Verify inputArbitrator dispatches NumpadEnter inside active command HUD input
+  const hudInputTarget = {
+    tagName: 'INPUT',
+    type: 'number',
+    getAttribute: (name: string) => (name === 'type' ? 'number' : null),
+    closest: (sel: string) => (sel === '.hud, .handle-value' ? {} : null),
+  } as unknown as EventTarget;
+  const decision = arbitrateStudioKeyEvent(
+    { key: 'Enter', code: 'NumpadEnter', shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, target: hudInputTarget },
+    { mode: 'modeling', activeCommand: true, dialogBlocked: false, paletteOpen: false },
+  );
+  assert.equal(decision.action, 'dispatch-viewport');
 });

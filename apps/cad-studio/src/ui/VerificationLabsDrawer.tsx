@@ -962,6 +962,12 @@ export function VerificationLabsDrawer({
             >
               {VERIFICATION_LAB_CATEGORIES.map(cat => {
                 const active = category === cat.id;
+                const catLabelKey = ({
+                  domain: 'labs.category.domain',
+                  simulation: 'labs.category.simulation',
+                  'ai-agents': 'labs.category.aiAgents',
+                  kernel: 'labs.category.kernel',
+                } as const)[cat.id];
                 return (
                   <Button
                     key={cat.id}
@@ -978,7 +984,7 @@ export function VerificationLabsDrawer({
                     }`}
                     onClick={() => selectCategory(cat.id)}
                   >
-                    <span className="truncate">{cat.label}</span>
+                    <span className="truncate">{t(catLabelKey)}</span>
                   </Button>
                 );
               })}

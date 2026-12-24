@@ -459,7 +459,7 @@ export function arbitrateStudioKeyEvent(
     // (buttons/textarea/special HUD fields stopPropagation before window).
     if (
       ctx.activeCommand
-      && event.key === 'Enter'
+      && (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter')
       && isElementLike(target)
       && getTagName(target) === 'INPUT'
       && ((target as HTMLInputElement).type || '').toLowerCase() !== 'file'

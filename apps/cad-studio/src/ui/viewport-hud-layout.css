@@ -1178,10 +1178,13 @@
   background: var(--studio-panel);
   box-shadow: var(--studio-shadow-lg);
   color: var(--studio-ink);
+  word-break: keep-all;
+  z-index: 70;
 }
 
 .palette-backdrop {
   backdrop-filter: blur(4px);
+  z-index: 69;
 }
 
 .card.palette .palette-input {
@@ -2589,7 +2592,7 @@
 }
 
 :root[data-theme='light'] .studio.ia-3panel .view-cube .vc-label {
-  fill: #334155;
+  fill: #0f172a;
   font-weight: 700;
 }
 
@@ -3937,9 +3940,9 @@
   z-index: var(--z-panel);
 }
 
-/* Toast Stack, Sketch Plane Picker, & TopoKey Reopen Pill: strictly below 50..108px Top Floating Pill */
+/* Toast Stack, Sketch Plane Picker, & TopoKey Reopen Pill: strictly below Topbar + Floating Ribbon Pill (#1302) */
 .studio.ia-3panel .toast-stack {
-  top: 120px;
+  top: 148px;
   z-index: var(--z-toast);
 }
 
@@ -3962,7 +3965,8 @@
   z-index: var(--z-toast);
 }
 
-.studio.ia-3panel:has(.hud[role='dialog']) [data-recovery-reopen='true'] {
+.studio.ia-3panel:has(.hud[role='dialog']) [data-recovery-reopen='true'],
+.studio.ia-3panel:has(.display-popover, .viewport-tools-popover, [data-select-menu-popover='true']) [data-recovery-reopen='true'] {
   display: none;
 }
 
@@ -4583,7 +4587,7 @@
    in a single vertical flex column with 0px overlap and click-through viewport safety. */
 .viewport-notice-slot {
   position: fixed;
-  top: 120px;
+  top: 148px;
   left: 16px;
   right: 16px;
   display: flex;
@@ -4592,6 +4596,33 @@
   gap: 6px;
   z-index: var(--z-toast);
   pointer-events: none;
+}
+
+/* #1302/#1303/#1304: Keep Korean Display popover labels readable, compact CPU-mode MatCap strip, and boost light-mode history bar contrast */
+.display-popover {
+  word-break: keep-all;
+}
+
+.display-matcap-grid[data-matcap-compact='cpu'] {
+  gap: 4px;
+}
+
+.display-matcap-grid[data-matcap-compact='cpu'] .display-matcap-tile {
+  padding: 4px 6px;
+  min-height: 26px;
+}
+
+.display-matcap-grid[data-matcap-compact='cpu'] .display-matcap-sphere {
+  display: none;
+}
+
+:root[data-theme='light'] .history button:not(:disabled) {
+  color: #1e293b;
+}
+
+:root[data-theme='light'] .history button:disabled {
+  color: #64748b;
+  opacity: 0.65;
 }
 
 .studio.ia-3panel .viewport-notice-slot {

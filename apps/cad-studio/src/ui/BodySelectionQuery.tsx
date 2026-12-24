@@ -85,6 +85,7 @@ export function BodySelectionQuery({ doc, bodies, owner, blocked, onSelect }: {
             size="xs"
             variant="default"
             disabled={!!blocked || stale || result.reason !== null}
+            title={blocked || stale || result.reason !== null ? (blocked || result.reason || t('tree.selectMatchesDisabled')) : t('tree.selectMatches')}
             onClick={() => {
               if (blocked || stale || result.reason !== null) return;
               setFeedback(onSelect(result.matches.map(match => match.index), owner) ? t('tree.query.selectedBodies', { count: result.matches.length }) : t('tree.query.stale'));

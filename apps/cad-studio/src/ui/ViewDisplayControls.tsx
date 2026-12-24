@@ -318,10 +318,18 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
   useEffect(() => {
     if (!displayOpen && !toolsOpen) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setDisplayOpen(false);
-        setToolsOpen(false);
+      if (event.key !== 'Escape') return;
+      // #1302: Hierarchical Escape — if a nested Select dropdown / listbox is open inside the Display popover,
+      // let Radix close the dropdown first without dismissing the outer Display popover.
+      if (event.defaultPrevented) return;
+      if (
+        typeof document !== 'undefined'
+        && document.querySelector('[data-slot="select-content"][data-state="open"], [role="listbox"]')
+      ) {
+        return;
       }
+      setDisplayOpen(false);
+      setToolsOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -471,12 +479,12 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                         >
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent>
-                          {CAD_DISPLAY_MODES.map(mode => {
+                        <SelectContent className="min-w-[210px] [word-break:keep-all]">
+                          {CAD_DISPLAY_MODES.filter(mode => !mode.value.startsWith('matcap-') || mode.value === effectiveDisplayMode).map(mode => {
                             const unsupported = modeUnsupportedOnBackend(mode.value);
                             const label = DISPLAY_MODE_I18N[mode.value] ? t(DISPLAY_MODE_I18N[mode.value]) : mode.label;
                             return (
-                              <SelectItem key={mode.value} value={mode.value} disabled={unsupported}>
+                              <SelectItem key={mode.value} value={mode.value} disabled={unsupported} className="whitespace-nowrap">
                                 {unsupported ? `${label} (WebGPU)` : label}
                               </SelectItem>
                             );
@@ -517,7 +525,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                     <span className="display-section-title">{t('viewport.display.matcapStudio')}</span>
                     <span className="display-section-badge">{isCpuBackend ? t('viewport.cpu.webgpuOnlyBadge') : 'WebGPU'}</span>
                   </div>
-                  <div className="display-matcap-grid" role="group" aria-label={t('viewport.display.matcapAria')}>
+                  <div className="display-matcap-grid" data-matcap-compact={isCpuBackend ? 'cpu' : undefined} role="group" aria-label={t('viewport.display.matcapAria')}>
                     {MATCAP_SWATCHES.map(swatch => {
                       const active = effectiveDisplayMode === swatch.value;
                       const unsupported = modeUnsupportedOnBackend(swatch.value);
