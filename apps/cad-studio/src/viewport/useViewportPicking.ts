@@ -138,7 +138,7 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
   onPickSketchPlaneFace?(face: { body: number; face: number }): boolean;
   onDoubleClickInstance?(id: string, bodyIndex?: number): void;
   onDoubleClickFaceEdit?(face: { body: number; face: number }): void;
-  onFilletPick?(hit: { face: { body: number; face: number } | null; edge: { body: number; edge: number } | null; instance?: string }, additive: boolean): boolean;
+  onFilletPick?(hit: { face: { body: number; face: number } | null; edge: { body: number; edge: number } | null; instance?: string; sourceResolved?: boolean }, additive: boolean): boolean;
   sectionPickRef: RefObject<SectionPick>;
   sectionVertexPick?: RefObject<{ pick(hit: { vertex?: { body: number; at: Vec3 } }): boolean }>;
   nativePlanePickState: RefObject<{ midpointReady: boolean; insetReady: boolean }>;
@@ -177,7 +177,17 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
     // Family and Chamfer attempts retire queued Apply even when an instance was removed or hidden.
     const activeNow = activeStore.get();
     if (!blocked && !activeNow && hit.face && onPickSketchPlaneFace?.(hit.face)) return;
-    if ((activeNow?.fillet || activeNow?.cmd.id === 'chamfer') && onFilletPick?.(hit, additive)) return;
+    if (activeNow?.fillet || activeNow?.cmd.id === 'chamfer') {
+      let filletHit: typeof hit & { sourceResolved?: boolean } = hit;
+      if (sectionRef?.current && !hit.instance) {
+        const target = sectionPickRef?.current?.(hit);
+        if (target?.cap) return;
+        if (target?.edge || target?.face) {
+          filletHit = { ...hit, face: target.face, edge: target.edge, sourceResolved: true };
+        }
+      }
+      if (onFilletPick?.(filletHit, additive)) return;
+    }
     // (The section view shows cut copies of the bodies: picks wait until it is closed.)
     // (G19: a face for a section plane — its plane, the material behind it kept.)
     if (sectionRef.current && sectionFacePickRef.current !== null && hit.face) {

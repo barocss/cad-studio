@@ -30,6 +30,7 @@ import {
   wrapFrameMemberCommand,
   wrapGussetCommand,
 } from './frameStudioCommands';
+import { wrapStudioLoftCommand } from './loftGuideCurves';
 import type { SketchNode } from '@barocss/cad-model/doc';
 import { toLocal, xyPlane } from '@barocss/cad-model/sketch';
 import { humanizeFaceName } from './humanizeEntityIds';
@@ -448,8 +449,17 @@ const MCAD_AXIS_WRAPPED = new WeakMap<Command, Command>();
 
 /** Resolve Studio command wrappers (`revolve` direct face, `extrude` unexploded text, `union`/`difference`/`intersect` Combine HUD, `#1173` axis-unconstrained Hole/Pattern/Mirror, and solid-face open-sheet guards). */
 const FRAME_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+const LOFT_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 
 export function resolveStudioCommand(cmd: Command): Command {
+  if (cmd.id === 'loft') {
+    let wrapped = LOFT_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioLoftCommand(cmd);
+      LOFT_STUDIO_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
   if (cmd.id === 'extrude') {
     let wrapped = EXTRUDE_STUDIO_WRAPPED.get(cmd);
     if (!wrapped) {

@@ -215,6 +215,8 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Output side': '출력 방향',
   At: '위치',
   'Guide curve': '가이드 곡선',
+  'Second guide curve': '두 번째 가이드 곡선',
+  'Current copied guide': '현재 복사된 가이드',
   'Spacing mode': '배치 방식',
   'Ratios (0..1)': '비율 (0..1)',
   'Start offset': '시작 오프셋',
@@ -571,6 +573,8 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   Simple: '일반 구멍',
   Clearance: '클리어런스 홀',
   Strict: '엄격',
+  'Auto consume': '자동 소비',
+  'Current copied guide': '현재 복사된 가이드',
   Off: '끔',
   On: '켬',
   'On (tolerant)': '허용 (공차 적용)',
@@ -914,6 +918,20 @@ export function translateNodeFieldLabel(locale: StudioLocale, label: string): st
     if (gapAtMatch) return `점 ${gapAtMatch[1]} 용접 간격`;
     const notchAtMatch = /^Point (\d+) notch$/.exec(label);
     if (notchAtMatch) return `점 ${notchAtMatch[1]} 노치`;
+    const sectionSourceMatch = /^Section (\d+) source$/.exec(label);
+    if (sectionSourceMatch) return studioT(locale, 'loft.field.sectionSource', { index: sectionSourceMatch[1] });
+    const sectionHeightMatch = /^Section (\d+) · height$/.exec(label);
+    if (sectionHeightMatch) return studioT(locale, 'loft.field.sectionHeight', { index: sectionHeightMatch[1] });
+    const sectionFieldMatch = /^Section (\d+) · (.+)$/.exec(label);
+    if (sectionFieldMatch) {
+      const rest = sectionFieldMatch[2].trim();
+      const translatedRest = ISSUE719_BATCH3_TABLES.field[locale][rest] ?? rest;
+      return studioT(locale, 'loft.field.sectionField', { index: sectionFieldMatch[1], field: translatedRest });
+    }
+    const guideMidMatch = /^Guide (\d+) middle (?:section )?([XY])$/.exec(label);
+    if (guideMidMatch) {
+      return studioT(locale, 'loft.field.guideMiddle', { index: guideMidMatch[1], axis: guideMidMatch[2] });
+    }
   }
   return label;
 }

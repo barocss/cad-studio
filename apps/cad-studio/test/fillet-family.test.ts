@@ -221,3 +221,41 @@ test('split through-hole cut-cap faces with shared base name are disambiguated a
   assert.ok(ev.ok, `fillet on cut-cap face ${i} must evaluate cleanly`);
  }
 });
+
+test('#1523 Section View active interior edge pick resolves to source body edge during Fillet editing', async () => {
+ const { createStudioFilletPicking } = await import('../src/app/studioFilletPicking');
+ const ctx = context();
+ const edgeIdx = ctx.bodies[0].mesh.edges.findIndex(e => !e.boundary);
+ assert.ok(edgeIdx >= 0);
+ const active = newFilletActive('edge', { ...ctx, selection: { faces: [], edges: [], bodies: [] } }, { radius: 1 });
+ let selected: Selection | null = null;
+ let noticed: unknown = null;
+ // Simulate Section View showing a split/sectioned body whose key differs from ctx.bodies[0].key
+ const sectionedBody = { ...ctx.bodies[0], key: 'section_cut_body_0' };
+ const picking = createStudioFilletPicking({
+  doc: ctx.doc,
+  evaluated: ctx.doc,
+  context: ctx,
+  sourceIsCurrent: () => true,
+  ownsEvaluatedSource: () => true,
+  shownBodies: () => [sectionedBody],
+  current: () => active,
+  retire: () => {},
+  clearApply: () => {},
+  set: () => {},
+  select: s => { selected = s; },
+  notice: err => { noticed = err; },
+  setRequest: () => {},
+ });
+
+ // Without sourceResolved (raw section mesh hit), pickFillet rejects the mismatched key
+ picking.pickFillet({ face: null, edge: { body: 0, edge: edgeIdx } }, false);
+ assert.ok(noticed, 'Raw unmapped section mesh hit should be rejected');
+ assert.equal(selected, null);
+
+ // With sourceResolved: true (mapped by sectionPickRef from retained original B-Rep edge), pickFillet succeeds cleanly!
+ noticed = null;
+ picking.pickFillet({ face: null, edge: { body: 0, edge: edgeIdx }, sourceResolved: true }, false);
+ assert.equal(noticed, null, 'Retained original B-Rep edge resolved from Section View must not trigger pickFailure');
+ assert.ok(selected && (selected as Selection).edges.length > 0, 'Fillet selection must include the picked interior edge');
+});

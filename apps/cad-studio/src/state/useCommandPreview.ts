@@ -3,7 +3,8 @@ import { filletInteriorProblems } from '../app/filletInteriorInput';
 import { offsetCollapseFailure } from '../app/offsetCollapseFeedback';
 import { closedPerimeterFilletFailure } from './closedPerimeterFilletFailure';
 import { commandBuildFailure } from './commandBuildFailure';
-import { resolveFeatureDiagnostic } from '../app/featureDiagnostic';
+import { resolveFeatureDiagnostic, type KernelDiagnostic } from '../app/featureDiagnostic';
+import type { FeatureFailure } from '../app/failedFeature';
 import { createPreviewLifetime, ownedPreview } from './previewLifetime';
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 import { prefixDoc, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
@@ -1040,7 +1041,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
             : ownedFinish && cmd.id === 'shell' ? openingShellFailure(finishError, ctx, candidate) ?? finishError : finishError;
           const recovery = shown === candidate && result.revision === revision
             ? offsetCollapseFailure(cmd.id, ctx.doc, candidate, { ...error, failedFeature }) : undefined;
-          const finalError = recovery ?? { ...error, failedFeature };
+          let finalError: FeatureFailure = recovery ?? { ...error, failedFeature };
 
           let fallback =
             lastGoodPreviewRef.current &&
@@ -1074,6 +1075,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               fallback = null;
             }
           }
+          let probeVerifiedSafe = false;
           if (
             safeRepair &&
             safeRepair.fieldKey in values &&
@@ -1106,6 +1108,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
                   if (previewAbortRef.current === safeController) previewAbortRef.current = null;
                 }
                 if (!safeReply.stale && !safeController.signal.aborted && safeReply.result.ok) {
+                  probeVerifiedSafe = true;
                   fallback = lastGoodPreviewRef.current = {
                     cmd,
                     ctx,
@@ -1117,6 +1120,99 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
                 }
               } catch {
                 // Keep prior lastGoodPreview fallback if safeValues build throws or is aborted.
+              }
+            }
+          }
+
+          // #1523: When Fillet/Chamfer fails a radius/distance refusal without a kernel-verified
+          // safe value (e.g. angled elliptical bore where AABB heuristic is too loose and R0.3 succeeds),
+          // run a short abortable binary search (max 4 probes) so only a kernel-certified feasible
+          // radius is ever presented as safe max — never an unverified `input * 0.5` guess.
+          const filletDimKey = cmd.id === 'fillet'
+            ? ('radius' in values ? 'radius' : 'r' in values ? 'r' : null)
+            : cmd.id === 'chamfer'
+              ? ('distance' in values ? 'distance' : 'd' in values ? 'd' : null)
+              : null;
+          const diagCodeUpper = (resolvedDiag?.diagnostic.diagnosticCode ?? finalError.code ?? '').toUpperCase();
+          const isTopologicalRefusal =
+            diagCodeUpper === 'FILLET_CHAIN'
+            || diagCodeUpper === 'TANGENT_FACES'
+            || diagCodeUpper === 'VERTEX_BLEND_UNSUPPORTED'
+            || diagCodeUpper === 'CAPABILITY'
+            || diagCodeUpper === 'SELECTION'
+            || diagCodeUpper === 'INPUT';
+          if (
+            !probeVerifiedSafe &&
+            filletDimKey &&
+            !isTopologicalRefusal &&
+            !previewRun.current.next
+          ) {
+            const wantNum = Number(values[filletDimKey]);
+            if (Number.isFinite(wantNum) && wantNum > 0.05) {
+              let hi = safeRepair && safeRepair.fieldKey === filletDimKey && safeRepair.value < wantNum
+                ? safeRepair.value
+                : wantNum;
+              let lo = 0;
+              let bestVal: number | null = null;
+              let bestFallback: typeof fallback = null;
+              const roundProbe = (v: number) => {
+                const dec = v >= 10 ? 1 : v >= 1 ? 2 : 3;
+                const sc = 10 ** dec;
+                return Math.floor(v * sc) / sc;
+              };
+              const initialProbes = [roundProbe(hi * 0.25)];
+              for (let step = 0; step < 4; step++) {
+                if (previewRun.current.next) break;
+                const candidateVal = step === 0
+                  ? initialProbes[0]
+                  : roundProbe(lo > 0 ? (lo + hi) * 0.5 : hi * 0.25);
+                if (!(candidateVal >= 0.05) || candidateVal >= hi - 1e-4 || (lo > 0 && candidateVal <= lo + 1e-4)) {
+                  break;
+                }
+                const probeValues = patchValues(cmd, ctx, values, { [filletDimKey]: candidateVal });
+                try {
+                  const probeCandidate = buildStudioCommandDoc(active, buildContext, probeValues).doc;
+                  const probeController = new AbortController();
+                  previewAbortRef.current = probeController;
+                  let probeReply: Awaited<ReturnType<typeof ownedPreview<EvalResult>>>;
+                  try {
+                    probeReply = await ownedPreview(lifetime.current, ticket, () =>
+                      engine.preview(probeCandidate, nextRevision(), cutFeature, flangeFeature, { signal: probeController.signal }),
+                    );
+                  } finally {
+                    if (previewAbortRef.current === probeController) previewAbortRef.current = null;
+                  }
+                  if (probeReply.stale || probeController.signal.aborted) break;
+                  if (probeReply.result.ok) {
+                    lo = candidateVal;
+                    bestVal = candidateVal;
+                    bestFallback = {
+                      cmd,
+                      ctx,
+                      values: probeValues,
+                      bodies: probeReply.result.bodies,
+                      nodes: probeCandidate.nodes,
+                      projectedCurves: probeReply.result.projectedCurves ?? null,
+                    };
+                  } else {
+                    hi = candidateVal;
+                  }
+                } catch {
+                  hi = candidateVal;
+                }
+              }
+              if (bestVal !== null && bestFallback) {
+                fallback = lastGoodPreviewRef.current = bestFallback;
+                const existingDiag = (finalError as FeatureFailure & { diagnostic?: KernelDiagnostic }).diagnostic;
+                finalError = {
+                  ...finalError,
+                  diagnostic: {
+                    ...(existingDiag ?? resolvedDiag.diagnostic),
+                    measured: wantNum,
+                    limit: bestVal,
+                    unit: 'mm',
+                  },
+                } as FeatureFailure;
               }
             }
           }
