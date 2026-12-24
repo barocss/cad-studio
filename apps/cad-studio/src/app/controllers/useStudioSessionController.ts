@@ -296,7 +296,7 @@ import type { PlacedMeasureSource } from '../measureTargets';
 import { moveRenderAppearance } from '../moveRenderAppearance';
 import { loadRecoveryBlobs } from '@barocss/cad-model/doc';
 import { hasRecoverableContent, keepRecovery, settleRecovery, writeRecovery, type Recovery, type RecoveryMeta } from '../recovery';
-import { consumeSeamlessReloadHandoff, writeSeamlessReloadHandoff } from '../seamlessReloadHandoff';
+import { clearSeamlessReloadHandoff, peekSeamlessReloadHandoff, writeSeamlessReloadHandoff } from '../seamlessReloadHandoff';
 import { promoteMeasuredVariable, reconcileMeasuredVariables, type PromotedMeasuredVariable } from '../measuredVariablePromotion';
 import type { DocumentTabDocTransition, TabSlotSaveIdentity } from '../documentTabDocs';
 import {
@@ -755,6 +755,10 @@ export function useStudioSessionController(options?: {
           }, 5_000);
         }
       }
+      if (!embedConfig.embed && !inPlaceNow.current && !labsDemoOriginNow.current && hasRecoverableContent(docNow.current)) {
+        const meta = tabSessionBridgeRef.current?.buildRecoveryMeta(fileNameNow.current, docNow.current);
+        writeRecovery(fileNameNow.current, docNow.current, meta);
+      }
       flushSyncRecovery();
     };
     window.addEventListener('barocss:before-chunk-reload', handleBeforeChunkReload);
@@ -1013,7 +1017,7 @@ export function useStudioSessionController(options?: {
     setParameterEdit(null); setBusy(false);
   };
 
-  const [keepLaterOnRollback, setKeepLaterOnRollback] = useState(false);
+  const [keepLaterOnRollback, setKeepLaterOnRollback] = useState(true);
   const pushUndo = () => { undoFor.current = { entry: { doc: docNow.current, marker: markerNow.current }, scope: replacement.current?.scope ?? acceptanceScope, base: doc, beforeInput: evaluatedRef.current }; };
   const commit = useCallback((next: StudioDoc, capture = true, whole = false, authored = false) => commitStudioModel({
     next, mode: { capture, whole, authored, keepLater: keepLaterOnRollback },
@@ -4753,8 +4757,10 @@ export function useStudioSessionController(options?: {
     } else if (targetNode?.kind !== 'sketch') {
       setSelection(sel => ((sel.sketches?.length ?? 0) > 0 ? { ...sel, sketches: [] } : sel));
     }
+    if (layout.dockCollapsed) layout.setDockCollapsed(false);
+    if (!dockDocked) layout.setDockSheet(true);
     setEditNode(index);
-  }, [assembly, bodiesRef, cancelNativeReview, manufactureTab, setActive, setBomOpen, setDirectSel, setEditNode, setInstanceSel, setLibraryOpen, setParamsOpen, setPreviewMode, setRebuildOpen, setSelection, setVariantsOpen, setWorkspace, workspace]);
+  }, [assembly, bodiesRef, cancelNativeReview, dockDocked, layout, manufactureTab, setActive, setBomOpen, setDirectSel, setEditNode, setInstanceSel, setLibraryOpen, setParamsOpen, setPreviewMode, setRebuildOpen, setSelection, setVariantsOpen, setWorkspace, workspace]);
 
   const bodyRevealOpenIntent = openIntent.current;
   const browserActions = useBrowserActions({
@@ -5636,7 +5642,7 @@ export function useStudioSessionController(options?: {
 
   useEffect(() => {
     if (!pendingSketchLaunch || sketch || doc !== pendingSketchLaunch.expectedDoc || doc !== docNow.current) return;
-    if (!pendingSketchLaunch.empty && (!fresh || busy)) return;
+    if (!pendingSketchLaunch.empty && (!fresh || busy || evaluated !== doc)) return;
     if (workEditRefusal(workOwnership.current, acceptanceScope, workCompletion.current)) return;
     const pending = pendingSketchLaunch;
     setPendingSketchLaunch(null);
@@ -6278,37 +6284,37 @@ export function useStudioSessionController(options?: {
   const seamlessReloadHandledRef = useRef(false);
   useEffect(() => {
     if (seamlessReloadHandledRef.current || embedConfig.embed) return;
+    const handoff = peekSeamlessReloadHandoff();
+    if (!handoff) {
+      seamlessReloadHandledRef.current = true;
+      return;
+    }
+    if (!(replaceDocRef.current(handoff.doc, 'project') && docNow.current === handoff.doc)) {
+      return;
+    }
     seamlessReloadHandledRef.current = true;
-    const handoff = consumeSeamlessReloadHandoff();
-    if (!handoff) return;
+    clearSeamlessReloadHandoff();
+    const restoredUndo = [...(handoff.undoStack ?? [])];
+    const restoredRedo = [...(handoff.redoStack ?? [])];
+    setFileName(handoff.fileName);
+    setDirty(handoff.dirty);
+    setWorkspace(handoff.workspace);
+    tabSessionBridgeRef.current?.restoreFromRecovery(handoff, {
+      preserveWorkspace: true,
+      undoStack: restoredUndo,
+      redoStack: restoredRedo,
+    });
+    setUndo(restoredUndo);
+    setRedo(restoredRedo);
     settleRecovery();
     dismissRecoveryRef.current();
-    let alive = true;
-    void loadRecoveryBlobs(handoff.doc).catch(() => []).then(() => {
-      if (!alive) return;
-      if (!(replaceDocRef.current(handoff.doc, 'project') && docNow.current === handoff.doc)) return;
-      const restoredUndo = [...(handoff.undoStack ?? [])];
-      const restoredRedo = [...(handoff.redoStack ?? [])];
-      setFileName(handoff.fileName);
-      setDirty(handoff.dirty);
-      setWorkspace(handoff.workspace);
-      tabSessionBridgeRef.current?.restoreFromRecovery(handoff, {
-        preserveWorkspace: true,
-        undoStack: restoredUndo,
-        redoStack: restoredRedo,
-      });
-      setUndo(restoredUndo);
-      setRedo(restoredRedo);
-      settleRecovery();
-      dismissRecoveryRef.current();
-      const locale = loadStudioLocale();
-      setToast({
-        title: studioT(locale, 'sessionToast.seamlessReloadTitle'),
-        hint: studioT(locale, 'sessionToast.seamlessReloadHint', { name: handoff.fileName }),
-        detail: '',
-      });
+    const locale = loadStudioLocale();
+    setToast({
+      title: studioT(locale, 'sessionToast.seamlessReloadTitle'),
+      hint: studioT(locale, 'sessionToast.seamlessReloadHint', { name: handoff.fileName }),
+      detail: '',
     });
-    return () => { alive = false; };
+    void loadRecoveryBlobs(handoff.doc).catch(() => []);
   }, [embedConfig.embed, docNow, setFileName, setDirty, setWorkspace, setUndo, setRedo, setToast]);
   const canExportIges = !!doc.direct?.objects.some(object => !object.hidden);
   const exportIges = async () => {

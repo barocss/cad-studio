@@ -587,6 +587,8 @@
   "inspector.helpAria": "Open command and shortcut help",
   "inspector.closeAria": "Close inspector drawer",
   "inspector.loadingWorkspace": "Loading workspace…",
+  "inspector.panelReloadFallback": "This workspace panel needs a refresh after a Studio update.",
+  "inspector.panelReloadButton": "Reload Studio",
   "diagnostic.zeroThicknessTangent.title": "The cut leaves a zero-thickness tangent wall",
   "diagnostic.zeroThicknessTangent.hint": "The hole or cut grazes an outer wall at exact zero-thickness contact. Move the centre slightly (±0.25–1 mm) so a solid wall remains or it cuts cleanly through as a notch.",
   "inspector.partBodyBreakdown": "Bodies ({count})",

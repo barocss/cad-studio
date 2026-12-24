@@ -1,4 +1,5 @@
 import { Component, lazy, type ComponentType, type ErrorInfo, type LazyExoticComponent, type ReactNode } from 'react';
+import { isStaleChunkReloadInFlight } from '../StudioErrorBoundary';
 
 /**
  * Resilient `React.lazy` helper for named exports (#439):
@@ -19,6 +20,11 @@ export function lazyNamed<
     const mod = await loader();
     const resolved = mod && typeof mod === 'object' ? mod[exportName] : undefined;
     if (typeof resolved !== 'function' && (typeof resolved !== 'object' || resolved === null)) {
+      if (isStaleChunkReloadInFlight()) {
+        // Stay cleanly suspended while the stale-chunk reload completes (<=150ms) so React
+        // never flashes a TypeError crash banner mid-navigation (#1433).
+        return new Promise<never>(() => {});
+      }
       throw new Error(`ChunkLoadError: lazy module export "${String(exportName)}" was unavailable.`);
     }
     return { default: resolved };
@@ -27,6 +33,9 @@ export function lazyNamed<
     try {
       return await loadOnce();
     } catch {
+      if (isStaleChunkReloadInFlight()) {
+        return new Promise<never>(() => {});
+      }
       await new Promise<void>(resolve => { setTimeout(resolve, 60); });
       return loadOnce();
     }

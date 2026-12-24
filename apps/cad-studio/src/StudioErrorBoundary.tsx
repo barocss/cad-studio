@@ -24,7 +24,19 @@ const INITIAL_STATE: StudioErrorBoundaryState = { error: null };
 const STALE_CHUNK_RELOAD_KEY = 'barocss:vite-preload-reload-ts';
 const STALE_CHUNK_COOLDOWN_MS = 30_000;
 const OFFLINE_CACHE_PREFIX = 'barocss-cad-studio-offline-';
-const STALE_CHUNK_ERROR_RE = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk .* failed|ChunkLoadError|Unable to preload CSS|Cannot read properties of undefined \(reading 'default'\)/;
+const STALE_CHUNK_ERROR_RE = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk .* failed|ChunkLoadError|Unable to preload CSS|Cannot read properties of undefined \(reading '/;
+
+let staleChunkReloadInFlight = false;
+
+/** Returns true while a stale-chunk cache purge + reload is actively in flight (#1433). */
+export function isStaleChunkReloadInFlight(): boolean {
+  return staleChunkReloadInFlight;
+}
+
+/** Test-only helper to reset the in-flight reload guard. */
+export function resetStaleChunkReloadInFlightForTest(): void {
+  staleChunkReloadInFlight = false;
+}
 
 /**
  * Persisted transient panel keys cleared on ErrorBoundary recovery so a crashing
@@ -91,6 +103,10 @@ export async function purgeStaleOfflineCachesAndUpdateSw(timeoutMs = 150): Promi
 
 function reloadAfterPurge(): void {
   if (typeof window === 'undefined' || typeof window.location?.reload !== 'function') return;
+  staleChunkReloadInFlight = true;
+  setTimeout(() => {
+    staleChunkReloadInFlight = false;
+  }, 5_000);
   try {
     // Allow active session autosave to flush synchronously before any fallback reload (#478, #482).
     window.dispatchEvent(new Event('barocss:before-chunk-reload'));

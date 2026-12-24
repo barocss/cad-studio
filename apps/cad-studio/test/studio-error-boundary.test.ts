@@ -250,3 +250,46 @@ test('#1363 Hud mounts Box creation panel cleanly on an empty Part Studio tab (0
   assert.match(html, /data-key="d"/, 'Box depth input must render');
   assert.match(html, /data-key="h"/, 'Box height input must render');
 });
+
+test('#1433 live update stale-chunk resilience: StudioLeftPanel uses lazyNamed, seamless reload handoff peeks before clearing, and MatePanel idle-preloads', async () => {
+  const {
+    peekSeamlessReloadHandoff,
+    clearSeamlessReloadHandoff,
+    writeSeamlessReloadHandoff,
+    SEAMLESS_RELOAD_HANDOFF_KEY,
+  } = await import('../src/app/seamlessReloadHandoff');
+  const { isStaleChunkError } = await import('../src/StudioErrorBoundary');
+
+  // Stale chunk detector catches any undefined lazy export property read (not only .default).
+  assert.equal(isStaleChunkError(new TypeError("Cannot read properties of undefined (reading 'default')")), true);
+  assert.equal(isStaleChunkError(new TypeError("Cannot read properties of undefined (reading 'SketchLayersPanel')")), true);
+
+  // Seamless reload handoff peek does not delete before restore succeeds.
+  const store = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+    removeItem: (k: string) => { store.delete(k); },
+  };
+  const doc = emptyDoc();
+  const status = writeSeamlessReloadHandoff(
+    { fileName: 'LoftPart', doc, dirty: true, workspace: 'Design', now: 1000 },
+    mockStorage,
+  );
+  assert.equal(status, 'ok');
+  const peeked1 = peekSeamlessReloadHandoff(mockStorage, 2000);
+  const peeked2 = peekSeamlessReloadHandoff(mockStorage, 2000);
+  assert.equal(peeked1?.fileName, 'LoftPart');
+  assert.equal(peeked2?.fileName, 'LoftPart');
+  clearSeamlessReloadHandoff(mockStorage);
+  assert.equal(store.has(SEAMLESS_RELOAD_HANDOFF_KEY), false);
+
+  // StudioLeftPanel uses resilient lazyNamed (no raw React.lazy(.then(m => ({ default: ... })))).
+  const leftPanelSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioLeftPanel.tsx'), 'utf8');
+  assert.match(leftPanelSrc, /lazyNamed\(loadSketchLayersPanel,\s*'SketchLayersPanel'\)/);
+  assert.doesNotMatch(leftPanelSrc, /lazy\(\(\)\s*=>\s*import\(/);
+
+  // StudioInspectorColumn idle-preloads MatePanel so Assemble -> Joint never hangs on live deploy.
+  const inspectorSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioInspectorColumn.tsx'), 'utf8');
+  assert.match(inspectorSrc, /void loadMatePanel\(\)\.catch\(\(\) => \{\}\);/);
+});

@@ -239,6 +239,8 @@
   "nodeEditor.filletEndpointsUnavailable": "Endpoint locations are unavailable in this editing context.",
   "nodeEditor.editSketch": "Edit sketch",
   "nodeEditor.editMirror": "Edit Mirror",
+  "mirror.edit.fixedPlaneLabel": "Fixed plane",
+  "mirror.edit.fixedPlaneText": "The saved numeric plane is not linked to a picked face. Both translations and the mirror change together.",
   "nodeEditor.editBoolean": "Edit combine",
   "nodeEditor.editSubtract": "Edit subtract",
   "nodeEditor.reopenSketchTip": "Reopen source sketch",

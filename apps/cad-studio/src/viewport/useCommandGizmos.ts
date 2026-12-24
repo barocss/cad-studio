@@ -863,7 +863,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       const offsetSpec = resolveOffsetFaceHandleSpec(active, bodies);
       return offsetSpec ? [offsetSpec] : rawCommandHandles;
     }
-    if (active?.cmd.id === 'loft') {
+    if (active?.cmd.id === 'loft' || active?.cmd.id === 'surface-loft') {
       const loftSpecs = resolveLoftHandleSpecs(active, bodies);
       return loftSpecs.length > 0 ? [...rawCommandHandles, ...loftSpecs] : rawCommandHandles;
     }

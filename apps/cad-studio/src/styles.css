@@ -504,6 +504,7 @@ button { font: inherit; color: inherit; }
   .tpl-gallery-save-form { max-width: none; }
 }
 .history .hs.suppressed { opacity: 0.48; text-decoration: line-through; border: 1px dashed rgba(255, 255, 255, 0.24); position: relative; }
+.history .hs.implicitly-suppressed { opacity: 0.44; text-decoration: line-through; border: 1px dotted rgba(245, 158, 11, 0.45); position: relative; }
 .history .hs-suppressed-mark { position: absolute; right: 1px; bottom: 0; font-size: var(--fs-caption); line-height: 1; color: var(--muted); pointer-events: none; }
 /* A step storing a reference matched again (or held until one is picked): marked, see engine/references.ts. */
 .history .hs.rematched { box-shadow: inset 0 -2px 0 var(--warn, #e0a030); }
@@ -993,6 +994,12 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
   color: var(--accent-text, var(--accent));
   cursor: pointer;
   user-select: none;
+  pointer-events: auto;
+}
+.history.busy .history-rollback-banner,
+.history.busy .history-keep-later-toggle {
+  opacity: 1;
+  pointer-events: auto;
 }
 .history-keep-later-toggle input {
   margin: 0;

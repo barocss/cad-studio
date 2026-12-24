@@ -12,7 +12,7 @@ import {
   type SetStateAction,
   type SyntheticEvent,
 } from 'react';
-import { featureLabel, type StudioDoc } from '@barocss/cad-model/doc';
+import { featureLabel, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   createHistoryDisplayGroup,
   expandGroupForNode,
@@ -39,8 +39,73 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 import { Button } from '@/components/ui/button';
 export type HistoryMenuTarget = { at: { x: number; y: number }; index: number; focus?: HTMLElement | null; opener: HTMLButtonElement };
 
-/** A busy bar's clicks stop at the bar: it stays hit-testable, so they reach neither its steps nor the viewport under it (not `inert`, which lets them through). */
-function swallow(e: SyntheticEvent) { e.preventDefault(); e.stopPropagation(); }
+/**
+ * Computes downstream feature indices that are implicitly inactive because an upstream parent
+ * feature is explicitly (or transitively) suppressed (#1434).
+ */
+export function computeImplicitlySuppressedNodes(nodes: readonly ModelNode[]): ReadonlySet<number> {
+  const effectiveSuppressed = new Set<number>();
+  const implicit = new Set<number>();
+  const refsOf = (node: ModelNode): number[] => {
+    const out: number[] = [];
+    const rec = node as unknown as Record<string, unknown>;
+    const pushRef = (val: unknown) => {
+      if (typeof val === 'number' && Number.isInteger(val) && val >= 0) {
+        out.push(val);
+      } else if (val && typeof val === 'object' && 'node' in val && typeof (val as { node: unknown }).node === 'number') {
+        out.push((val as { node: number }).node);
+      }
+    };
+    pushRef(rec.parent);
+    pushRef(rec.left);
+    pushRef(rec.right);
+    pushRef(rec.tool);
+    pushRef(rec.target);
+    pushRef(rec.sketch);
+    pushRef(rec.profile);
+    pushRef(rec.path);
+    pushRef(rec.on);
+    pushRef(rec.source);
+    pushRef(rec.base);
+    if (Array.isArray(rec.sections)) {
+      for (const sec of rec.sections) {
+        if (typeof sec === 'number') pushRef(sec);
+        else if (sec && typeof sec === 'object' && 'sketch' in sec) pushRef((sec as { sketch: unknown }).sketch);
+      }
+    }
+    if (Array.isArray(rec.tools)) {
+      for (const tool of rec.tools) pushRef(tool);
+    }
+    if (Array.isArray(rec.targets)) {
+      for (const target of rec.targets) pushRef(target);
+    }
+    return out;
+  };
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    if (!node) continue;
+    if (node.suppressed) {
+      effectiveSuppressed.add(i);
+      continue;
+    }
+    const deps = refsOf(node);
+    if (deps.some(depIdx => depIdx < i && effectiveSuppressed.has(depIdx))) {
+      effectiveSuppressed.add(i);
+      implicit.add(i);
+    }
+  }
+  return implicit;
+}
+
+/** A busy bar's clicks stop at the bar, except the rollback 'Keep later' toggle which stays interactive during feature creation (#1434). */
+function swallow(e: SyntheticEvent) {
+  const target = e.target as Element | null;
+  if (target && typeof target.closest === 'function' && target.closest('[data-keep-later-toggle="true"]')) {
+    return;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+}
 
 interface FeatureHistoryBarProps {
   /** A command runs or a sketch is open: the bar is shown dimmed and takes no input (roadmap 21). */
@@ -56,7 +121,7 @@ interface FeatureHistoryBarProps {
   actions: { pickProfile(index: number, additive: boolean): void; openHistorySketch(index: number, opener: HTMLButtonElement): void; setMarker(marker: number | null): void; setKeepLater?(keep: boolean): void; setHistoryMenu(target: HistoryMenuTarget): void; openHistoryFeature: MouseEventHandler<HTMLButtonElement>; rememberFocus: PointerEventHandler<HTMLButtonElement>; takeFocus(event: MouseEvent<HTMLButtonElement>): HTMLElement | null; onHoverNode?(index: number | null): void };
 }
 
-export function FeatureHistoryBar({ busy = false, doc, selection, editNode, highlightedNodeIndices, marker, keepLater = false, source, layout, actions }: FeatureHistoryBarProps) {
+export function FeatureHistoryBar({ busy = false, doc, selection, editNode, highlightedNodeIndices, marker, keepLater = true, source, layout, actions }: FeatureHistoryBarProps) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const { innerSteps, freeSketches } = source;
@@ -66,6 +131,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
   const freeSketchSet = useMemo(() => new Set(freeSketches), [freeSketches]);
   const selectedSketchSet = useMemo(() => new Set(selection.sketches ?? []), [selection.sketches]);
   const readerNodeSet = useMemo(() => new Set(highlightedNodeIndices ?? []), [highlightedNodeIndices]);
+  const implicitlySuppressedSet = useMemo(() => computeImplicitlySuppressedNodes(doc.nodes), [doc.nodes]);
 
   const visibleNodeIndices = useMemo(() => {
     const indices: number[] = [];
@@ -199,11 +265,18 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
           <span className="hs-node-badge"><Icon name="cad-sketch" small /></span>{historyLabels && <span className="hs-label">{summary.label}</span>}</button>
       );
     }
+    const isImplicitlySuppressed = !n.suppressed && implicitlySuppressedSet.has(i);
+    const chipTooltip = isImplicitlySuppressed
+      ? `${summary.tooltip} · ${t('historyBar.implicitlySuppressedTooltip')}`
+      : summary.tooltip;
+    const chipDesc = isImplicitlySuppressed
+      ? `${summary.desc ? `${summary.desc} · ` : ''}${t('historyBar.implicitlySuppressed')}`
+      : summary.desc;
     return (
-      <button key={i} data-node-index={i} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} aria-label={summary.label} className={'hs' + (i >= markerAt ? ' rolled' : '') + (editNode === i ? ' edit' : '') + (isReader ? ' param-reader-highlight' : '') + (n.suppressed ? ' suppressed' : '') + (n.rematched || n.held ? ' rematched' : '')} title={summary.tooltip} data-tip={summary.label} data-tip-desc={summary.desc} {...hoverProps}
+      <button key={i} data-node-index={i} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} data-implicitly-suppressed={isImplicitlySuppressed ? 'true' : undefined} aria-label={summary.label} className={'hs' + (i >= markerAt ? ' rolled' : '') + (editNode === i ? ' edit' : '') + (isReader ? ' param-reader-highlight' : '') + (n.suppressed ? ' suppressed' : '') + (isImplicitlySuppressed ? ' implicitly-suppressed' : '') + (n.rematched || n.held ? ' rematched' : '')} title={chipTooltip} data-tip={summary.label} data-tip-desc={chipDesc} {...hoverProps}
         onPointerDown={rememberFocus} onClick={openHistoryFeature} onDoubleClick={() => setMarker(i + 1 >= totalNodes ? null : i + 1)}
         onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setHistoryMenu({ at: { x: e.clientX, y: e.clientY }, index: i, focus: takeFocus(e), opener: e.currentTarget }); }}>
-        <span className={"hs-node-badge " + (n.held ? "is-failed" : n.suppressed || n.rematched ? "is-warn" : "is-ok")}><Icon name={iconFor(n)} small />{n.suppressed && <span className="hs-suppressed-mark" aria-hidden="true">⊘</span>}</span>{historyLabels && <span className="hs-label">{summary.label}</span>}</button>
+        <span className={"hs-node-badge " + (n.held ? "is-failed" : n.suppressed || isImplicitlySuppressed || n.rematched ? "is-warn" : "is-ok")}><Icon name={iconFor(n)} small />{(n.suppressed || isImplicitlySuppressed) && <span className="hs-suppressed-mark" aria-hidden="true">⊘</span>}</span>{historyLabels && <span className="hs-label">{summary.label}</span>}</button>
     );
   };
 
@@ -565,7 +638,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
           <div className="history-rollback-banner" role="status" aria-label={t('historyBar.rollbackStatusAria')}>
             <span>{t('historyBar.rolledBackTo', { current: markerAt, total: totalNodes })}</span>
             {setKeepLater && (
-              <label className="history-keep-later-toggle" title={t('historyBar.keepLaterTitle')}>
+              <label className="history-keep-later-toggle" data-keep-later-toggle="true" title={t('historyBar.keepLaterTitle')}>
                 <input
                   type="checkbox"
                   checked={keepLater}

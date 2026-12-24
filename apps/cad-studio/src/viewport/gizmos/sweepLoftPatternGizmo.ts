@@ -188,7 +188,7 @@ export function resolveLoftHandleSpecs(
   active: GizmoActiveInput,
   bodies: readonly BodyResult[],
 ): HandleSpec[] {
-  if (!active || active.cmd.id !== 'loft') return [];
+  if (!active || (active.cmd.id !== 'loft' && active.cmd.id !== 'surface-loft')) return [];
   const sel = active.ctx?.selection;
   const doc = active.ctx?.doc;
   const frames: { centroid: Vec3; normal: Vec3 }[] = [];

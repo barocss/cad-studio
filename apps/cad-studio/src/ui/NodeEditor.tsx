@@ -587,6 +587,70 @@ export function augmentNodeEditorFields(
       }
     }
   }
+  if (node?.kind === 'surface-loft' && Array.isArray(node.sections) && node.sections.length >= 2) {
+    const sketchOptions: { value: string; label: string }[] = [];
+    for (let i = 0; i < index; i++) {
+      const cand = draft[i];
+      if (cand?.kind !== 'sketch' && cand?.kind !== 'driven-sketch') continue;
+      let lbl = `Sketch ${i + 1}`;
+      try { lbl = featureLabel(cand, i, draft); } catch { /* fallback */ }
+      sketchOptions.push({ value: String(i), label: `#${i + 1} ${lbl}` });
+    }
+    if (sketchOptions.length >= 2) {
+      node.sections.forEach((_, secPos) => {
+        out.push({
+          kind: 'choice',
+          key: `surfaceLoftSection${secPos}`,
+          label: `Section ${secPos + 1}`,
+          options: sketchOptions,
+          get: ns => {
+            const cur = ns[index];
+            return cur?.kind === 'surface-loft' && Number.isInteger(cur.sections[secPos])
+              ? String(cur.sections[secPos])
+              : '';
+          },
+          set: (ns, rawVal) => {
+            const nextIdx = Number(rawVal);
+            if (!Number.isInteger(nextIdx) || nextIdx < 0 || nextIdx >= index) return [...ns];
+            return ns.map((item, k) => {
+              if (k !== index || item.kind !== 'surface-loft') return item;
+              const prev = item.sections[secPos];
+              if (prev === nextIdx) return item;
+              const nextSections = [...item.sections];
+              const existingPos = nextSections.indexOf(nextIdx);
+              if (existingPos >= 0 && existingPos !== secPos) {
+                nextSections[existingPos] = prev;
+              }
+              nextSections[secPos] = nextIdx;
+              return { ...item, sections: nextSections };
+            });
+          },
+        });
+      });
+    }
+    out.push({
+      kind: 'choice',
+      key: 'surfaceLoftOrder',
+      label: 'Section order',
+      options: [
+        { value: 'forward', label: 'Start → End' },
+        { value: 'reverse', label: 'Reverse order' },
+      ],
+      get: () => 'forward',
+      set: (ns, val) => {
+        if (val !== 'reverse') return [...ns];
+        return ns.map((item, k) =>
+          k === index && item.kind === 'surface-loft'
+            ? { ...item, sections: [...item.sections].reverse() }
+            : item,
+        );
+      },
+    });
+    for (const f of editable) {
+      if (!out.some(existing => existing.key === f.key)) out.push(f);
+    }
+    return out;
+  }
   if (node?.kind === 'rib') {
     const RIB_ENGAGEMENT = 1;
     const readRib = (ns: readonly ModelNode[]) => {

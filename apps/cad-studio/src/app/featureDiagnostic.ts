@@ -316,9 +316,22 @@ export function resolveDiagnosticEntities(
   entityIds: readonly string[],
   bodies: readonly BodyResult[],
   doc?: StudioDoc,
+  preferredBodyIndices?: readonly number[],
+  restrictToPreferredBodies = false,
 ): ResolvedDiagnosticEntity[] {
   const out: ResolvedDiagnosticEntity[] = [];
   const seen = new Set<string>();
+  const preferredOrder = preferredBodyIndices && preferredBodyIndices.length > 0
+    ? [...new Set(preferredBodyIndices.filter(idx => Number.isInteger(idx) && idx >= 0 && idx < bodies.length))]
+    : [];
+  const searchOrder: number[] = preferredOrder.length > 0
+    ? restrictToPreferredBodies
+      ? preferredOrder
+      : [
+          ...preferredOrder,
+          ...bodies.map((_, idx) => idx).filter(idx => !preferredOrder.includes(idx)),
+        ]
+    : bodies.map((_, idx) => idx);
 
   for (const rawId of entityIds) {
     const id = rawId.trim();
@@ -326,7 +339,7 @@ export function resolveDiagnosticEntities(
     seen.add(id);
 
     let matched = false;
-    for (let bIdx = 0; bIdx < bodies.length; bIdx++) {
+    for (const bIdx of searchOrder) {
       const body = bodies[bIdx];
       const mesh = body.mesh;
 
@@ -697,7 +710,21 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
       ? parsedIds
       : selIds;
 
-  const entities = resolveDiagnosticEntities(entityIds, bodies, input.doc);
+  const preferredBodyIndices = selection
+    ? [
+        ...selection.faces.map(f => f.body),
+        ...selection.edges.map(e => e.body),
+        ...selection.bodies,
+      ]
+    : [];
+  const bodyScopedFamily = family === 'shell' || family === 'fillet' || family === 'chamfer' || family === 'draft';
+  const entities = resolveDiagnosticEntities(
+    entityIds,
+    bodies,
+    input.doc,
+    preferredBodyIndices,
+    bodyScopedFamily && preferredBodyIndices.length > 0,
+  );
   const parsedBounds = parseNumericBoundsFromText(family, fullText, values, node);
   const measured = native?.measured ?? parsedBounds.measured;
   let limit = native?.limit ?? parsedBounds.limit;

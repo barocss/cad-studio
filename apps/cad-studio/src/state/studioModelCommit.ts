@@ -4,6 +4,7 @@ import { carryOver, spliceRolledBackSuffix, type StudioDoc } from '@barocss/cad-
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { featureId } from '@barocss/cad-model/doc';
 import { captureSignatures } from '@barocss/cad-model/engine';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { emptySel } from '../app/studioConstants';
 import type { StudioNotice } from '../app/studioNotice';
 import { carrySketchSelection } from './profileSelection';
@@ -28,7 +29,7 @@ interface ModelCommit {
 export function commitStudioModel({ next, mode, source, changes }: ModelCommit): boolean {
   if (!changes.canChangeDocument()) return false;
 
-  const { doc, marker, bodies } = source, { capture, whole, authored, keepLater = false } = mode;
+  const { doc, marker, bodies } = source, { capture, whole, authored, keepLater = true } = mode;
   let replayed = 0;
   if (keepLater && marker !== null && !whole && !authored && next.nodes.length > marker) {
     const spliced = spliceRolledBackSuffix(doc, next, marker);
@@ -65,14 +66,19 @@ export function commitStudioModel({ next, mode, source, changes }: ModelCommit):
     });
   }
   if (replayed > 0) {
+    const locale = loadStudioLocale();
     changes.setToast({
-      title: `Inserted before ${replayed} later feature${replayed > 1 ? 's' : ''}`,
-      hint: 'Later features were replayed after the new step. Undo restores the previous order.',
+      title: studioT(locale, 'historyBar.rollbackInsertedTitle', { count: replayed }),
+      hint: studioT(locale, 'historyBar.rollbackInsertedHint'),
       detail: '',
     });
   } else if (dropped > 0) {
-    changes.setToast({ title: `Removed ${dropped} later feature${dropped > 1 ? 's' : ''}`,
-      hint: 'You added a feature while rolled back. Undo restores them.', detail: '' });
+    const locale = loadStudioLocale();
+    changes.setToast({
+      title: studioT(locale, 'historyBar.rollbackRemovedTitle', { count: dropped }),
+      hint: studioT(locale, 'historyBar.rollbackRemovedHint'),
+      detail: '',
+    });
   }
   return true;
 }
