@@ -11,8 +11,15 @@ import { JointsPanelLive } from '../ui/JointsPanelLive';
 import { draftPath, pathLimits, refuseMotionSweep, timedMotion, type LoopMotionContext } from '../state/motion';
 import { poseKinematics, type useJoints } from '../state/useJoints';
 import type { RobotExportController } from './useRobotExports';
-import { applyJointLimitToDoc, clampJointPoseToSettings } from '../assembly/jointLimitEditor';
+import { applyJointLimitToDoc, clampJointPoseToSettings, type JointSettingsWithActuator } from '../assembly/jointLimitEditor';
+import {
+  applyLinkPhysicalOverrideToDoc,
+  removeRobotFrameFromDoc,
+  upsertRobotFrameInDoc,
+} from '../assembly/robotPanelModel';
+import { buildServoBracketInstance } from '../robotics/servoCatalog';
 import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 import type { RecordVideoOptions } from '../viewport/useRenderPlayback';
 import {
@@ -61,11 +68,38 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
   const { canChangeDocument, pushUndo, setDoc, setDirty } = changes;
   const solvedAssemblyState = useSolvedAssemblyStateForDoc(doc);
   if (!jointTree) return null;
-  return <JointsPanelLive poseStore={poseStore} tree={jointTree} masses={jointMasses} instances={doc.instances ?? []}
+  const applyJointSettings = (key: string, settings: JointSettingsWithActuator | null): boolean => {
+    if (!canChangeDocument()) return false;
+    const joint = jointTree.joints.find(j => j.key === key);
+    if (!joint) return false;
+    stopMotion();
+    setJointPlaying(null);
+    const nextDoc = applyJointLimitToDoc(doc, key, settings);
+    pushUndo();
+    if (!setDoc(nextDoc)) return false;
+    setDirty(true);
+    setJointValues(prev => {
+      const current = prev[key];
+      if (current === undefined || !Number.isFinite(current)) return prev;
+      const clamped = clampJointPoseToSettings(joint.type, current, settings);
+      return clamped === current ? prev : { ...prev, [key]: clamped };
+    });
+    return true;
+  };
+  const locale = loadStudioLocale();
+  return <JointsPanelLive poseStore={poseStore} tree={jointTree} masses={jointMasses} instances={doc.instances ?? []} doc={doc}
         solverDof={solvedAssemblyState?.dof}
-        onValue={(k, v) => { stopMotion(); setJointPlaying(null); setJointValues(x => ({ ...x, [k]: v })); }} onHome={() => { stopMotion(); setJointPlaying(null); setJointValues({}); }} playing={jointPlaying} onPlay={k => { stopMotion(); setJointPlaying(k); }} links={linkInertias}
+        onValue={(k, v) => { stopMotion(); setJointPlaying(null); setJointValues(x => ({ ...x, [k]: v })); }}
+        onApplyPose={pose => { stopMotion(); setJointPlaying(null); setJointValues(pose); }}
+        onHome={() => { stopMotion(); setJointPlaying(null); setJointValues({}); }} playing={jointPlaying} onPlay={k => { stopMotion(); setJointPlaying(k); }} links={linkInertias}
         motionState={{ time: motionTime, inputs: jointInputStore, context: loopMotionContext, motion, waypoints: jointWaypoints, playing: motionPlaying, loop: motionLoop, speed: motionSpeed,
-          contact: contactShown && motionContact ? `Contact ${jointTree.links.find(x => x.id === motionContact.links[0])?.name ?? motionContact.links[0]} – ${jointTree.links.find(x => x.id === motionContact.links[1])?.name ?? motionContact.links[1]} at t ${motionContact.toi.toFixed(2)} s` : null,
+          contact: contactShown && motionContact
+            ? studioT(locale, 'robot.motion.contact', {
+                a: jointTree.links.find(x => x.id === motionContact.links[0])?.name ?? motionContact.links[0],
+                b: jointTree.links.find(x => x.id === motionContact.links[1])?.name ?? motionContact.links[1],
+                toi: motionContact.toi.toFixed(2),
+              })
+            : null,
           chosenDuration: chosenMotion.duration, chosenProblem: chosenMotion.problem,
           controls: { onPlay: playMotion, onPause: () => setMotionPlaying(false), onTime: scrubMotion, onLoop: setMotionLoop, onSpeed: setMotionSpeed,
             includeTimeScaleOverlay: includeMotionTimeScaleOverlay,
@@ -103,7 +137,7 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
                 const draft = draftPath(jointTree, jointWaypoints, readJointInputs());
                 if (jointTree.loops.length) timedMotion(draft, loopMotionContext);
                 path = motionOf(jointTree, draft);
-              } catch (e) { setToast({ title: 'Could not save the motion', hint: e instanceof Error ? e.message : String(e), detail: '' }); return; }
+              } catch (e) { setToast({ title: studioT(loadStudioLocale(), 'robot.motion.saveFailed'), hint: e instanceof Error ? e.message : String(e), detail: '' }); return; }
               if (!canChangeDocument()) return;
               const robot = { ...(doc.robot ?? { version: 1 as const }) };
               robot.motions = [...(robot.motions ?? []).filter(m => m.name !== name), { name, path }];
@@ -119,19 +153,89 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
           } catch (error) { reportMotionError(error); }
         }} onClearWaypoints={() => { setJointWaypoints([]); setPathCheck(null); }}
         workspacePanel={<RobotWorkspacePanel tree={jointTree} readBodies={p => p === BASE ? bodies : instanceBodies.get(p)?.bodies}
-          ready={robotReady} workspace={workspace} onChange={setWorkspace} fileName={fileName} onNotice={setToast} engine={engine} />}
+          ready={robotReady} workspace={workspace} onChange={setWorkspace} fileName={fileName} onNotice={setToast} engine={engine}
+          onApplyServoToJoint={(jointKey, settings) => applyJointSettings(jointKey, settings)}
+          onInsertBracketDraft={draft => {
+            if (!canChangeDocument()) return false;
+            const inst = buildServoBracketInstance(doc, draft);
+            pushUndo();
+            if (!setDoc({ ...doc, instances: [...(doc.instances ?? []), inst] })) return false;
+            setDirty(true);
+            const activeLocale = loadStudioLocale();
+            setToast({
+              title: studioT(activeLocale, 'servoCatalog.insertedSolidTitle'),
+              hint: studioT(activeLocale, 'servoCatalog.insertedSolidHint', {
+                partName: draft.partName,
+                width: draft.widthMm,
+                depth: draft.depthMm,
+                height: draft.heightMm,
+              }),
+              detail: '',
+            });
+            return true;
+          }} />}
         path={pathCheck} ready={robotReady}
         onCheckPath={() => {
+          const activeLocale = loadStudioLocale();
           try { refuseMotionSweep(jointTree); }
-          catch (error) { setToast({ title: 'Path check refused', hint: error instanceof Error ? error.message : String(error), detail: '' }); return; }
+          catch (error) { setToast({ title: studioT(activeLocale, 'robot.path.refusedTitle'), hint: error instanceof Error ? error.message : String(error), detail: '' }); return; }
           const { limits, assumed } = pathLimits(jointTree);
           const path = { waypoints: [{}, ...jointWaypoints, poseStore.get()], profile: 'trapezoid' as const, limits };
           const formatSweep = (r: TimedSweep) => {
+            const loc = loadStudioLocale();
             const name = (l: string) => jointTree.links.find(x => x.id === l)?.name ?? l, total = r.segments.reduce((t, g) => t + g.duration, 0), n = r.segments.length;
-            const note = assumed.length ? `; no velocity limit on ${assumed.join(', ')}: 1 rad/s (100 mm/s) taken` : '';
-            setPathCheck(r.exhausted ? { contact: false, uncertified: true, text: `Not certified: the sweep ran out of its sample budget at t ${r.exhausted.t.toFixed(3)} s${n > 1 ? ` (segment ${r.exhausted.segment + 1} of ${n})` : ''}, least clearance ${r.minClearance ? `${r.minClearance.mm.toFixed(2)} mm` : 'none met'} (${r.samples} steps${note}); the path is neither clear nor in contact` }
-              : r.toi !== undefined ? { contact: true, text: `Contact ${name(r.links![0])} – ${name(r.links![1])} at ${(total > 0 ? r.toi / total * 100 : 0).toFixed(1)} % of the move, t ${r.toi.toFixed(3)} s${n > 1 ? ` (segment ${r.segment! + 1} of ${n})` : ''} (${r.samples} steps${note})` }
-              : { contact: false, text: `Clear: the whole move certified, ${total.toFixed(3)} s${n > 1 ? ` over ${n} segments` : ''} (${r.samples} steps${note})${r.minClearance ? `; least clearance ${r.minClearance.mm.toFixed(2)} mm at t ${r.minClearance.t.toFixed(3)} s, ${name(r.minClearance.links[0])} – ${name(r.minClearance.links[1])}` : ''}` });
+            const note = assumed.length ? studioT(loc, 'robot.path.assumedVelocity', { joints: assumed.join(', ') }) : '';
+            if (r.exhausted) {
+              const seg = n > 1 ? studioT(loc, 'robot.path.segment', { idx: r.exhausted.segment + 1, total: n }) : '';
+              const clearance = r.minClearance ? `${r.minClearance.mm.toFixed(2)} mm` : studioT(loc, 'robot.path.noneMet');
+              setPathCheck({
+                contact: false,
+                uncertified: true,
+                text: studioT(loc, 'robot.path.uncertified', {
+                  t: r.exhausted.t.toFixed(3),
+                  seg,
+                  clearance,
+                  samples: r.samples,
+                  note,
+                }),
+              });
+              return;
+            }
+            if (r.toi !== undefined) {
+              const seg = n > 1 ? studioT(loc, 'robot.path.segment', { idx: r.segment! + 1, total: n }) : '';
+              setPathCheck({
+                contact: true,
+                text: studioT(loc, 'robot.path.contact', {
+                  a: name(r.links![0]),
+                  b: name(r.links![1]),
+                  pct: (total > 0 ? (r.toi / total) * 100 : 0).toFixed(1),
+                  toi: r.toi.toFixed(3),
+                  seg,
+                  samples: r.samples,
+                  note,
+                }),
+              });
+              return;
+            }
+            const seg = n > 1 ? studioT(loc, 'robot.path.segments', { total: n }) : '';
+            const clearance = r.minClearance
+              ? studioT(loc, 'robot.path.leastClearance', {
+                  mm: r.minClearance.mm.toFixed(2),
+                  t: r.minClearance.t.toFixed(3),
+                  a: name(r.minClearance.links[0]),
+                  b: name(r.minClearance.links[1]),
+                })
+              : '';
+            setPathCheck({
+              contact: false,
+              text: studioT(loc, 'robot.path.clear', {
+                total: total.toFixed(3),
+                seg,
+                samples: r.samples,
+                note,
+                clearance,
+              }),
+            });
           };
           if (engine) {
             const reqId = ++pathCheckReq.current;
@@ -139,7 +243,7 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
             void engine.robotSweep({ tree: jointTree, partMeshes, path }).then(reply => {
               if (pathCheckReq.current !== reqId) return;
               if ('error' in reply) {
-                if (reply.error !== 'stopped') setToast({ title: 'Path check refused', hint: reply.error, detail: '' });
+                if (reply.error !== 'stopped') setToast({ title: studioT(loadStudioLocale(), 'robot.path.refusedTitle'), hint: reply.error, detail: '' });
                 return;
               }
               formatSweep(reply.sweep);
@@ -153,22 +257,29 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
         onExportMjcf={exportMjcfFile}
         onExportSdf={exportSdfFile}
         onExportUsd={exportUsdFile}
-        onEditLimit={(key, settings) => {
+        onEditLimit={applyJointSettings}
+        onUpsertFrame={(frameName, settings) => {
           if (!canChangeDocument()) return false;
-          const joint = jointTree.joints.find(j => j.key === key);
-          if (!joint) return false;
-          stopMotion();
-          setJointPlaying(null);
-          const nextDoc = applyJointLimitToDoc(doc, key, settings);
+          const nextDoc = upsertRobotFrameInDoc(doc, frameName, settings);
           pushUndo();
           if (!setDoc(nextDoc)) return false;
           setDirty(true);
-          setJointValues(prev => {
-            const current = prev[key];
-            if (current === undefined || !Number.isFinite(current)) return prev;
-            const clamped = clampJointPoseToSettings(joint.type, current, settings);
-            return clamped === current ? prev : { ...prev, [key]: clamped };
-          });
+          return true;
+        }}
+        onRemoveFrame={frameName => {
+          if (!canChangeDocument()) return false;
+          const nextDoc = removeRobotFrameFromDoc(doc, frameName);
+          pushUndo();
+          if (!setDoc(nextDoc)) return false;
+          setDirty(true);
+          return true;
+        }}
+        onOverrideLinkInertia={(instanceId, override) => {
+          if (!canChangeDocument()) return false;
+          const nextDoc = applyLinkPhysicalOverrideToDoc(doc, instanceId, override);
+          pushUndo();
+          if (!setDoc(nextDoc)) return false;
+          setDirty(true);
           return true;
         }}
         onBase={b => { if (!canChangeDocument()) return; const robot = { ...(doc.robot ?? { version: 1 as const }) }; if (b === BASE) delete robot.base; else robot.base = b; pushUndo(); if (!setDoc({ ...doc, robot })) return; setDirty(true); }} />;

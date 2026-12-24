@@ -16,6 +16,13 @@ export type WorkspacePaletteSubAction =
   | 'render-lighting'
   | 'assembly-bom'
   | 'assembly-motion'
+  | 'robot-tcp-ik'
+  | 'robot-export-urdf'
+  | 'robot-workspace'
+  | 'robot-sensor-frames'
+  | 'robot-actuator-inertia'
+  | 'robot-open-samples'
+  | 'labs-robotics'
   | 'file-import'
   | 'file-new-document'
   | 'file-project-versions'
@@ -159,8 +166,71 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     label: 'Joints & Motion',
     icon: 'settings',
     group: 'inspect',
-    keywords: 'motion joints kinematics robot mechanism animation play pose dof 어셈블리 조인트 모션 기구학 로봇 관절 구동 애니메이션 자유도',
+    keywords: 'motion joints kinematics robot mechanism animation play pose dof urdf mjcf sdf usd ik 어셈블리 조인트 모션 기구학 로봇 관절 구동 애니메이션 자유도',
     hint: 'Open Assemble workspace and activate the Joints & Motion simulation panel',
+    available: () => OK,
+  },
+  {
+    id: 'robot-tcp-ik',
+    label: 'TCP Inverse Kinematics (IK)',
+    icon: 'settings',
+    group: 'inspect',
+    keywords: 'ik inverse kinematics tcp robot joint target pose dh 역기구학 로봇 조인트 목표 자세',
+    hint: 'Open Assembly Joints & TCP Inverse Kinematics (IK) target solver',
+    available: () => OK,
+  },
+  {
+    id: 'robot-export-urdf-mjcf',
+    label: 'Export URDF / MJCF',
+    icon: 'download',
+    group: 'inspect',
+    keywords: 'urdf mjcf sdf usd mujoco gazebo robot export kinematics inertia 내보내기 로봇 시뮬레이션',
+    hint: 'Open Assembly Joints to export URDF, MJCF, SDF, or USD robot descriptions',
+    available: () => OK,
+  },
+  {
+    id: 'robot-workspace-analysis',
+    label: 'Robot Workspace Analysis',
+    icon: 'analytics',
+    group: 'inspect',
+    keywords: 'workspace reach manipulability voxel robot kinematics 작업공간 도달범위 조작도 로봇 해석',
+    hint: 'Open Assembly Joints & Workspace reach/manipulability analysis',
+    available: () => OK,
+  },
+  {
+    id: 'robot-sensor-frames',
+    label: 'Sensor & Tool Frames (TCP)',
+    icon: 'settings',
+    group: 'inspect',
+    keywords: 'sensor camera lidar imu tcp tool frame robot link 센서 카메라 라이다 도구 프레임 로봇',
+    hint: 'Attach and inspect Camera, LiDAR, IMU, and TCP frames on assembly links',
+    available: () => OK,
+  },
+  {
+    id: 'robot-actuator-inertia',
+    label: 'Actuator & SI Inertia Tensor',
+    icon: 'tune',
+    group: 'inspect',
+    keywords: 'actuator gear ratio damping friction estop inertia tensor com robot 액추에이터 기어비 감쇠 마찰 관성 관성 텐서 로봇',
+    hint: 'Configure joint actuator dynamics (gear ratio, damping, control mode) and 6-component SI inertia',
+    available: () => OK,
+  },
+  {
+    id: 'robot-open-samples',
+    label: 'Built-in Robot Samples',
+    icon: 'folder_open',
+    group: 'inspect',
+    keywords: 'robot sample arm-6r scara pan-tilt gripper gantry four-bar urdf mjcf 로봇 샘플 예제',
+    hint: 'Open built-in robot assemblies (6R arm, SCARA, Pan-Tilt, Gripper, Gantry)',
+    available: () => OK,
+  },
+  {
+    id: 'labs-robotics-urdf-ik',
+    label: 'Validation Labs: Robotics URDF & IK',
+    icon: 'analytics',
+    group: 'inspect',
+    keywords: 'labs robotics urdf mjcf ik validation demo 검증 랩 로보틱스 역기구학',
+    hint: 'Open Validation Labs for Robotics URDF, MJCF, and IK verification',
     available: () => OK,
   },
   {
@@ -186,7 +256,7 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     label: 'Import (STEP / STL / 3MF / DXF / SVG / .bcad)',
     icon: 'folder_open',
     group: 'inspect',
-    keywords: 'import open file step stp stl 3mf obj svg iges igs dxf dwg ply xyz csv pts e57 kicad pcb bcad 가져오기 임포트 파일 열기 불러오기 스텝',
+    keywords: 'import open file step stp stl 3mf obj svg iges igs dxf dwg ply xyz csv pts e57 kicad pcb bcad urdf mjcf xml robot 가져오기 임포트 파일 열기 불러오기 스텝 로봇',
     hint: 'Open or import STEP, STL, 3MF, OBJ, SVG, IGES, DXF, DWG, KiCad PCB, or .bcad files',
     available: () => OK,
   },
@@ -306,6 +376,13 @@ const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.fr
   'workspace-open-assemble': { workspace: 'Assemble', subAction: 'open-workspace' },
   'assembly-bom': { workspace: 'Assemble', subAction: 'assembly-bom' },
   'assembly-joints-motion': { workspace: 'Assemble', subAction: 'assembly-motion' },
+  'robot-tcp-ik': { workspace: 'Assemble', subAction: 'robot-tcp-ik' },
+  'robot-export-urdf-mjcf': { workspace: 'Assemble', subAction: 'robot-export-urdf' },
+  'robot-workspace-analysis': { workspace: 'Assemble', subAction: 'robot-workspace' },
+  'robot-sensor-frames': { workspace: 'Assemble', subAction: 'robot-sensor-frames' },
+  'robot-actuator-inertia': { workspace: 'Assemble', subAction: 'robot-actuator-inertia' },
+  'robot-open-samples': { workspace: 'Assemble', subAction: 'robot-open-samples' },
+  'labs-robotics-urdf-ik': { workspace: 'Assemble', subAction: 'labs-robotics' },
   'open-parameters': { workspace: 'Design', subAction: 'open-parameters' },
   'open-design-table': { workspace: 'Design', subAction: 'open-design-table' },
   'file-import': { workspace: 'Design', subAction: 'file-import' },

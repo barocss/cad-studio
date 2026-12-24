@@ -3102,7 +3102,14 @@ export function useStudioSessionController(options?: {
       if (detail.subAction === 'assembly-bom') {
         showWorkspace('Assemble');
         setBomOpen(true);
-      } else if (detail.subAction === 'assembly-motion') {
+      } else if (
+        detail.subAction === 'assembly-motion'
+        || detail.subAction === 'robot-tcp-ik'
+        || detail.subAction === 'robot-export-urdf'
+        || detail.subAction === 'robot-workspace'
+        || detail.subAction === 'robot-sensor-frames'
+        || detail.subAction === 'robot-actuator-inertia'
+      ) {
         showWorkspace('Assemble');
         setBomOpen(false);
         activateDomainPack('robotics');

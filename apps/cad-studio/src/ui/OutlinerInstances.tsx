@@ -47,8 +47,8 @@ export const InstanceHostRow = memo(function InstanceHostRow({ inst, selected, i
           ? t('tree.dof.conflict')
           : t('tree.dof.under', { dof: dofBadge.dof, slides: dofBadge.slides, turns: dofBadge.turns })
     : undefined;
-  const button = <button data-browser-instance-path={inst.id} ref={row => registerRow?.(inst.id, row)} className={'ol instance' + (selected ? ' sel' : '') + (inst.hidden ? ' hidden-obj' : '') + (inst.ghost ? ' ghost-obj' : '')} title="Click to select; Ctrl/Cmd-click to toggle a part; double-click to edit in place" onClick={e => onPick(inst.id, e.ctrlKey || e.metaKey)} onDoubleClick={e => { if (!onEditInPlace) return; e.stopPropagation(); onEditInPlace(inst.id); }}>
-    <Icon name={inst.hidden ? 'visibility_off' : inst.ghost ? 'ghost' : 'widgets'} small /><span className="ol-label">{inst.name}</span></button>;
+  const button = <button data-browser-instance-path={inst.id} ref={row => registerRow?.(inst.id, row)} className={'ol instance' + (selected ? ' sel' : '') + (inst.hidden ? ' hidden-obj' : '') + (inst.ghost ? ' ghost-obj' : '')} title={`${inst.name} — Click to select; Ctrl/Cmd-click to toggle a part; double-click to edit in place`} onClick={e => onPick(inst.id, e.ctrlKey || e.metaKey)} onDoubleClick={e => { if (!onEditInPlace) return; e.stopPropagation(); onEditInPlace(inst.id); }}>
+    <Icon name={inst.hidden ? 'visibility_off' : inst.ghost ? 'ghost' : 'widgets'} small /><span className="ol-label" title={inst.name}>{inst.name}</span></button>;
   const expandable = hasNestedParts(inst);
   const opacityPct = inst.opacity !== undefined && inst.opacity < 1 ? Math.round(inst.opacity * 100) : null;
   const hasRowControls = expandable || flexBadge || !!dofBadge || !!isolationAction || !!onToggleHidden || !!onToggleGhost || opacityPct !== null;

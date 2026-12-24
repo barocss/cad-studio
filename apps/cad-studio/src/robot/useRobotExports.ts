@@ -13,6 +13,20 @@ import { sourceBytes, sourceRecord } from '@barocss/cad-model/team/source';
 import type { Assembly } from '../assembly/useAssembly';
 import { instanceEvaluationCurrent, type InstanceEvaluationSource } from '../viewport/instanceEvaluation';
 import { downloadBytes } from '../ui/files';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
+
+/** Localizes common robot export refusal/note strings emitted by the kernel (#1484). */
+export function localizeRobotExportMessage(raw: string, locale: StudioLocale = loadStudioLocale()): string {
+  const trimmed = raw.trim();
+  const massless = /^(.+?):\s*no body with a volume:\s*massless\.?$/i.exec(trimmed);
+  if (massless) {
+    return studioT(locale, 'robot.export.refusal.massless', { link: massless[1]! });
+  }
+  if (/UsdPhysics has no attribute for a gear coupling/i.test(trimmed)) {
+    return studioT(locale, 'robot.export.note.usdPhysicsCustom');
+  }
+  return trimmed;
+}
 
 export interface RobotModelContext {
   doc: StudioDoc;
@@ -60,44 +74,96 @@ export function useRobotExports({ model, assembly, fileName, onNotice }: RobotEx
   const linkInertias = useMemo(() => !jointTree || !robotReady ? undefined : treeInertia(jointTree, p => {
     if (p === BASE) return { doc, bodies, position: [0, 0, 0], rotation: [0, 0, 0] };
     const i = doc.instances?.find(x => x.id === p), b = instanceBodies.get(p);
-    return i && b ? { doc: withCutNodes(looksDocOf(i), i, doc), bodies: b.bodies, position: [0, 0, 0], rotation: [0, 0, 0] } : null;
+    return i && b
+      ? {
+          doc: withCutNodes(looksDocOf(i), i, doc),
+          bodies: b.bodies,
+          position: [0, 0, 0],
+          rotation: [0, 0, 0],
+          ...(i.physicalOverride ? { physicalOverride: i.physicalOverride } : {}),
+        }
+      : null;
   }), [jointTree, doc, bodies, instanceBodies, robotReady]);
   // What each joint holds against gravity at the pose shown (RD1): the masses as placed (world), identity placements.
   const jointMasses = useMemo(() => !jointTree || !robotReady ? null : linkMasses(jointTree, p => {
     if (p === BASE) return { doc, bodies, position: [0, 0, 0], rotation: [0, 0, 0] };
     const i = doc.instances?.find(x => x.id === p), b = instanceBodies.get(p);
-    return i && b ? { doc: withCutNodes(looksDocOf(i), i, doc), bodies: b.bodies, position: [0, 0, 0], rotation: [0, 0, 0] } : null;
+    return i && b
+      ? {
+          doc: withCutNodes(looksDocOf(i), i, doc),
+          bodies: b.bodies,
+          position: [0, 0, 0],
+          rotation: [0, 0, 0],
+          ...(i.physicalOverride ? { physicalOverride: i.physicalOverride } : {}),
+        }
+      : null;
   }), [jointTree, robotReady, doc, bodies, instanceBodies]);
   const reportMotionError = useCallback((error: unknown) => {
-    onNotice({ title: 'Motion refused', hint: error instanceof Error ? error.message : String(error), detail: '' });
+    const locale = loadStudioLocale();
+    onNotice({ title: studioT(locale, 'robot.motion.refusedTitle'), hint: error instanceof Error ? error.message : String(error), detail: '' });
   }, [onNotice]);
   /** A robot part for the exports (RM4–RM9c): the bodies as placed, so each part's placement is the identity here. */
-  const robotPartOf = (p: string) => { if (p === BASE) return { doc, bodies, position: [0, 0, 0], rotation: [0, 0, 0] }; const i = doc.instances?.find(x => x.id === p), b = instanceBodies.get(p); return i && b ? { doc: withCutNodes(looksDocOf(i), i, doc), bodies: b.bodies, position: [0, 0, 0], rotation: [0, 0, 0] } : null; };
+  const robotPartOf = (p: string) => {
+    if (p === BASE) return { doc, bodies, position: [0, 0, 0], rotation: [0, 0, 0] };
+    const i = doc.instances?.find(x => x.id === p), b = instanceBodies.get(p);
+    return i && b
+      ? {
+          doc: withCutNodes(looksDocOf(i), i, doc),
+          bodies: b.bodies,
+          position: [0, 0, 0],
+          rotation: [0, 0, 0],
+          ...(i.physicalOverride ? { physicalOverride: i.physicalOverride } : {}),
+        }
+      : null;
+  };
   const exportUrdfFile = () => {
     if (!jointTree) return;
+    const locale = loadStudioLocale();
     void Promise.all([
       import('@barocss/cad-model/robot/urdf'),
       import('@barocss/cad-model/io/zip'),
     ]).then(([{ exportUrdf }, { writeZip }]) => {
       const r = exportUrdf(jointTree, robotPartOf, fileName);
-      if (!r.ok) { onNotice({ title: 'URDF refused', hint: r.refusals.map(x => x.message).join(' '), detail: r.refusals.map(x => x.code).join(', ') }); return; }
+      if (!r.ok) {
+        onNotice({
+          title: studioT(locale, 'robot.export.urdfRefused'),
+          hint: r.refusals.map(x => localizeRobotExportMessage(x.message, locale)).join(' '),
+          detail: r.refusals.map(x => x.code).join(', '),
+        });
+        return;
+      }
       void writeZip([{ name: 'robot.urdf', data: new TextEncoder().encode(r.urdf), deflate: true }, ...r.files.map(f => ({ name: f.path, data: f.data, deflate: true })), { name: 'robot.source.json', data: sourceBytes(sourceRecord(doc, ['robot.urdf', ...r.files.map(f => f.path)], { robot: true })), deflate: true }]).then(z => downloadBytes(z, `${fileName}-urdf.zip`, 'application/zip'));
-      if (r.notes.length) onNotice({ title: 'URDF written', hint: r.notes.join(' '), detail: '' });
+      if (r.notes.length) {
+        onNotice({
+          title: studioT(locale, 'robot.export.urdfWritten'),
+          hint: r.notes.map(n => localizeRobotExportMessage(n, locale)).join(' '),
+          detail: '',
+        });
+      }
     });
   };
   const exportMjcfFile = () => {
     if (!jointTree) return;
+    const locale = loadStudioLocale();
     void Promise.all([
       import('@barocss/cad-model/robot/mjcf'),
       import('@barocss/cad-model/io/zip'),
     ]).then(([{ exportMjcf }, { writeZip }]) => {
       const r = exportMjcf(jointTree, robotPartOf, fileName);
-      if (!r.ok) { onNotice({ title: 'MJCF refused', hint: r.refusals.map(x => x.message).join(' '), detail: r.refusals.map(x => x.code).join(', ') }); return; }
+      if (!r.ok) {
+        onNotice({
+          title: studioT(locale, 'robot.export.mjcfRefused'),
+          hint: r.refusals.map(x => localizeRobotExportMessage(x.message, locale)).join(' '),
+          detail: r.refusals.map(x => x.code).join(', '),
+        });
+        return;
+      }
       void writeZip([{ name: 'robot.xml', data: new TextEncoder().encode(r.xml), deflate: true }, ...r.files.map(f => ({ name: f.path, data: f.data, deflate: true })), { name: 'robot.source.json', data: sourceBytes(sourceRecord(doc, ['robot.xml', ...r.files.map(f => f.path)], { robot: true })), deflate: true }]).then(z => downloadBytes(z, `${fileName}-mjcf.zip`, 'application/zip'));
     });
   };
   const exportSdfFile = () => {
     if (!jointTree) return;
+    const locale = loadStudioLocale();
     void Promise.all([
       import('@barocss/cad-model/robot/sdf'),
       import('@barocss/cad-model/robot/loop'),
@@ -106,13 +172,27 @@ export function useRobotExports({ model, assembly, fileName, onNotice }: RobotEx
       const closures: MjcfClosure[] = [];
       for (const l of jointTree.loops) { try { closures.push(closureOfDoc(doc, jointTree, l)); } catch { /* not planar: noted */ } }
       const r = exportSdf(jointTree, robotPartOf, fileName, closures);
-      if (!r.ok) { onNotice({ title: 'SDF refused', hint: r.refusals.map(x => x.message).join(' '), detail: r.refusals.map(x => x.code).join(', ') }); return; }
+      if (!r.ok) {
+        onNotice({
+          title: studioT(locale, 'robot.export.sdfRefused'),
+          hint: r.refusals.map(x => localizeRobotExportMessage(x.message, locale)).join(' '),
+          detail: r.refusals.map(x => x.code).join(', '),
+        });
+        return;
+      }
       void writeZip([{ name: 'robot.sdf', data: new TextEncoder().encode(r.sdf), deflate: true }, ...r.files.map(f => ({ name: f.path, data: f.data, deflate: true })), { name: 'robot.source.json', data: sourceBytes(sourceRecord(doc, ['robot.sdf', ...r.files.map(f => f.path)], { robot: true })), deflate: true }]).then(z => downloadBytes(z, `${fileName}-sdf.zip`, 'application/zip'));
-      if (r.notes.length) onNotice({ title: 'SDF written', hint: r.notes.join(' '), detail: '' });
+      if (r.notes.length) {
+        onNotice({
+          title: studioT(locale, 'robot.export.sdfWritten'),
+          hint: r.notes.map(n => localizeRobotExportMessage(n, locale)).join(' '),
+          detail: '',
+        });
+      }
     });
   };
   const exportUsdFile = () => {
     if (!jointTree) return;
+    const locale = loadStudioLocale();
     void Promise.all([
       import('@barocss/cad-model/robot/usd'),
       import('@barocss/cad-model/robot/loop'),
@@ -120,10 +200,23 @@ export function useRobotExports({ model, assembly, fileName, onNotice }: RobotEx
       const closures: MjcfClosure[] = [];
       for (const l of jointTree.loops) { try { closures.push(closureOfDoc(doc, jointTree, l)); } catch { /* not planar: noted */ } }
       const r = exportUsd(jointTree, robotPartOf, fileName, closures);
-      if (!r.ok) { onNotice({ title: 'USD refused', hint: r.refusals.map(x => x.message).join(' '), detail: r.refusals.map(x => x.code).join(', ') }); return; }
+      if (!r.ok) {
+        onNotice({
+          title: studioT(locale, 'robot.export.usdRefused'),
+          hint: r.refusals.map(x => localizeRobotExportMessage(x.message, locale)).join(' '),
+          detail: r.refusals.map(x => x.code).join(', '),
+        });
+        return;
+      }
       downloadBytes(new TextEncoder().encode(r.usda), `${fileName}.usda`, 'model/vnd.usda');
       downloadBytes(sourceBytes(sourceRecord(doc, [`${fileName}.usda`], { robot: true })), `${fileName}.source.json`, 'application/json');
-      if (r.notes.length) onNotice({ title: 'USD written', hint: r.notes.join(' '), detail: '' });
+      if (r.notes.length) {
+        onNotice({
+          title: studioT(locale, 'robot.export.usdWritten'),
+          hint: r.notes.map(n => localizeRobotExportMessage(n, locale)).join(' '),
+          detail: '',
+        });
+      }
     });
   };
   return { model, fileName, onNotice, jointTree, robotReady, linkInertias, jointMasses,

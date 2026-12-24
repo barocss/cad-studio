@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commands } from '@barocss/cad-model/app';
+import { WORKSPACE_PALETTE_COMMANDS } from '../src/app/workspacePaletteCommands';
 import { paletteOrder, rankOf } from '../src/ui/paletteRank';
 
 // The palette's ranking (the coordinator's request after 8788eafec: Shaft lists "fillet" in its keywords and came first
@@ -34,4 +35,19 @@ test('Twist prefers Smooth Turn and both exact names remain direct choices', () 
   assert.deepEqual(paletteOrder(all(), 'Twist').map(({ c }) => c.id), ['smooth-turn', 'ruled-turn']);
   assert.equal(paletteOrder(all(), 'Ruled Turn')[0]?.c.id, 'ruled-turn');
   assert.equal(paletteOrder(all(), 'Smooth Turn')[0]?.c.id, 'smooth-turn');
+});
+
+test('#1484: short acronym "IK" matches robotics IK commands and never falsely matches Cone ("spike")', () => {
+  const combined = [...commands, ...WORKSPACE_PALETTE_COMMANDS].map(c => ({ c, ok: true }));
+  const ikResults = paletteOrder(combined, 'IK').map(({ c }) => c.id);
+  assert.ok(ikResults.includes('robot-tcp-ik'), `expected robot-tcp-ik in ${ikResults.join(', ')}`);
+  assert.ok(ikResults.includes('labs-robotics-urdf-ik'), `expected labs-robotics-urdf-ik in ${ikResults.join(', ')}`);
+  assert.ok(!ikResults.includes('cone'), `Cone must NOT falsely match "IK" via "spike": ${ikResults.join(', ')}`);
+
+  const urdfResults = paletteOrder(combined, 'URDF').map(({ c }) => c.id);
+  assert.ok(urdfResults.includes('robot-export-urdf-mjcf'), `expected robot-export-urdf-mjcf in ${urdfResults.join(', ')}`);
+
+  const robotResults = paletteOrder(combined, 'robot').map(({ c }) => c.id);
+  assert.ok(robotResults.includes('robot-workspace-analysis'), `expected robot-workspace-analysis in ${robotResults.join(', ')}`);
+  assert.ok(robotResults.includes('robot-open-samples'), `expected robot-open-samples in ${robotResults.join(', ')}`);
 });

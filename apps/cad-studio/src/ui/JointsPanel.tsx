@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import type { PartInstance } from '@barocss/cad-model/doc';
+import type { PartInstance, PhysicalOverride, StudioDoc } from '@barocss/cad-model/doc';
 import { BASE } from '@barocss/cad-model/assembly';
-import type { Joint, JointTree, JointType } from '@barocss/cad-model/robot';
+import type { FrameSettings, Joint, JointTree, JointType } from '@barocss/cad-model/robot';
 import { jointSettingsOut } from '@barocss/cad-model/robot';
 import { sliderRange } from '@barocss/cad-model/robot';
 import type { LinkInertia } from '@barocss/cad-model/robot';
-import type { JointSettings } from '@barocss/cad-model/robot';
 import { CONTROL, FIELD, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -28,9 +27,22 @@ import {
   jointLimitEditorInitialDraft,
   jointLimitUnitsFor,
   validateJointLimitDraft,
+  type JointControlMode,
   type JointLimitDraft,
   type JointLimitValidationErrorCode,
+  type JointSettingsWithActuator,
 } from '../assembly/jointLimitEditor';
+import {
+  deepestRobotLink,
+  extractInertiaTensor6,
+  readCurrentTcpWorldMm,
+  ROBOT_FRAME_PRESETS,
+  solveAssemblyTcpIk,
+  validateLinkInertiaOverrideDraft,
+  validateRobotFrameDraft,
+  type LinkInertiaOverrideDraft,
+  type RobotFrameDraft,
+} from '../assembly/robotPanelModel';
 import { localizeJointProblemMessage, localizeLinkMassIssueMessage } from '../assembly/mateUx';
 import { checkDofParity, preflightDraftMotionLimits } from '../robotics/motionPreflight';
 
@@ -73,9 +85,9 @@ export interface FrameReadout { name: string; link: string; kind?: 'tool' | 'sen
  * and (RM2) a slider a moving joint to pose it — degrees for a turn, mm for a slide — Home, and one joint played back
  * and forth. A follower moves with its leader (no slider of its own). The pose is a preview: nothing is saved.
  */
-export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, solverDof }: {
-  tree: JointTree; instances: PartInstance[]; onBase(base: string): void;
-  values: Record<string, number>; onValue(key: string, v: number): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
+export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onApplyPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof }: {
+  tree: JointTree; instances: PartInstance[]; doc?: StudioDoc; onBase(base: string): void;
+  values: Record<string, number>; onValue(key: string, v: number): void; onApplyPose?(pose: Record<string, number>): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
   /** Each link's mass properties (RM3), in its link frame. */
   links?: LinkInertia[];
   /** Writes the robot as URDF (RM4), a zip of robot.urdf and its meshes. */
@@ -99,13 +111,22 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
   frames?: FrameReadout[];
   /** The motion through the waypoints (RS2), when there is one to play, and its controls. */
   motion?: MotionReadout | null; motionControls?: MotionControls;
-  /** Saves (or clears, when null) per-joint limits/velocity/effort in user units into `doc.robot.joints`. */
-  onEditLimit?: (key: string, settings: JointSettings | null) => boolean | void;
+  /** Saves (or clears, when null) per-joint limits/velocity/effort/actuator dynamics into `doc.robot.joints`. */
+  onEditLimit?: (key: string, settings: JointSettingsWithActuator | null) => boolean | void;
+  /** Upserts a tool or sensor frame in `doc.robot.frames` (#1482). */
+  onUpsertFrame?: (name: string, settings: FrameSettings) => boolean | void;
+  /** Removes a tool or sensor frame from `doc.robot.frames` (#1482). */
+  onRemoveFrame?: (name: string) => boolean | void;
+  /** Sets or clears a manual SI physical override on an assembly instance (#1482). */
+  onOverrideLinkInertia?: (instanceId: string, override: PhysicalOverride | null) => boolean | void;
   /** Optional solver DOF count for parity display alongside movable joints. */
   solverDof?: number;
 }) {
   const t = useStudioT();
   const [massesOpen, setMassesOpen] = useState(false);
+  const [framesOpen, setFramesOpen] = useState(false);
+  const [ikOpen, setIkOpen] = useState(false);
+  const [editingInertiaLink, setEditingInertiaLink] = useState<string | null>(null);
   const [homeReset, setHomeReset] = useState(0);
   const [editingLimitKey, setEditingLimitKey] = useState<string | null>(null);
   const massLinks = links?.filter(l => l.part !== null) ?? [];
@@ -189,6 +210,7 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
             {onEditLimit && j.type !== 'fixed' && limitOpen && (
               <JointLimitEditor
                 joint={j}
+                doc={doc}
                 onSave={settings => {
                   const accepted = onEditLimit(j.key, settings);
                   if (accepted !== false) setEditingLimitKey(null);
@@ -196,7 +218,13 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
                 onCancel={() => setEditingLimitKey(null)}
               />
             )}
-            {holding && j.type !== 'fixed' && <div className="kv muted" aria-label={`Joint ${j.key} holding`}>{t('jointsPanel.holdingGravity', { value: fmtTorque((holding[j.key] ?? 0) * (turn ? 1000 : 1)), unit: turn ? 'N·mm' : 'N' })}</div>}
+            {holding && j.type !== 'fixed' && (
+              <div className="kv muted" aria-label={`Joint ${j.key} holding`}>
+                {turn
+                  ? t('jointsPanel.holdingGravityTorque', { value: fmtTorque((holding[j.key] ?? 0) * 1000), unit: 'N·mm' })
+                  : t('jointsPanel.holdingGravityForce', { value: fmtTorque(holding[j.key] ?? 0), unit: 'N' })}
+              </div>
+            )}
             {j.type !== 'fixed' && !j.mimic && <div className={FIELD} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <input type="range" aria-label={`Joint ${j.key} value`} min={r.min} max={r.max} step="any" value={v} style={{ flex: 1 }}
                 onChange={e => onValue(j.key, snapJointSliderValue(Number(e.target.value), turn, r.min, r.max))} />
@@ -208,10 +236,47 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
           </div>
         );
       })}
-      {/* (O12: each frame where the pose puts it — its origin and the way its Z axis points, the approach of a tool.) */}
-      {frames?.map(f => <div key={f.name} className="py-0.5 text-[11px]" aria-label={`Frame ${f.name}`} title={`${f.kind ?? 'frame'} on ${name(f.link)}: origin in mm, its Z axis as a unit vector`}>
-        <div className="truncate">{f.name} <span className="muted">{f.kind ?? 'frame'} · {name(f.link)}</span></div>
-        <b className="mono flex flex-wrap justify-end gap-x-1 [&>span]:whitespace-nowrap"><span>({f.o.map(mm1).join(', ')})</span>{' '}<span>· Z ({f.z.map(v => fix3(v)).join(', ')})</span></b></div>)}
+      {/* Sensor / Tool Frames section (#1482) */}
+      {(onUpsertFrame || (frames && frames.length > 0)) && (
+        <div className="mt-1 border-t border-[var(--line-soft)] pt-1 text-[11px]" data-robot-section="frames">
+          <div className="kv">
+            <span className="font-medium text-[var(--fg)]">{t('jointsPanel.frames.heading')} <span className="muted">{frames?.length ?? Object.keys(doc?.robot?.frames ?? {}).length}</span></span>
+            <Button type="button" variant="ghost" size="xs" aria-expanded={framesOpen} data-robot-frames-toggle="true" onClick={() => setFramesOpen(o => !o)}>
+              {framesOpen ? t('jointsPanel.hide') : t('jointsPanel.show')}
+            </Button>
+          </div>
+          {frames?.map(f => (
+            <div key={f.name} className="py-0.5 text-[11px]" aria-label={`Frame ${f.name}`} title={`${f.kind ?? 'frame'} on ${name(f.link)}: origin in mm, its Z axis as a unit vector`}>
+              <div className="flex items-center justify-between gap-1">
+                <div className="min-w-0 truncate">{f.name} <span className="muted">{f.kind ?? 'frame'} · {name(f.link)}</span></div>
+                {onRemoveFrame && (
+                  <Button type="button" variant="ghost" size="xs" className="h-5 px-1 text-[10px]" data-robot-frame-remove={f.name} onClick={() => onRemoveFrame(f.name)}>
+                    {t('jointsPanel.frames.remove')}
+                  </Button>
+                )}
+              </div>
+              <b className="mono flex flex-wrap justify-end gap-x-1 [&>span]:whitespace-nowrap"><span>({f.o.map(mm1).join(', ')})</span>{' '}<span>· Z ({f.z.map(v => fix3(v)).join(', ')})</span></b>
+            </div>
+          ))}
+          {framesOpen && onUpsertFrame && (
+            <RobotFrameEditor tree={tree} nameOf={name} onSave={onUpsertFrame} />
+          )}
+        </div>
+      )}
+      {/* Live Assembly TCP IK section (#1482) */}
+      {movableJoints.length > 0 && onApplyPose && (
+        <div className="mt-1 border-t border-[var(--line-soft)] pt-1 text-[11px]" data-robot-section="ik">
+          <div className="kv">
+            <span className="font-medium text-[var(--fg)]">{t('jointsPanel.ik.heading')}</span>
+            <Button type="button" variant="ghost" size="xs" aria-expanded={ikOpen} data-robot-ik-toggle="true" onClick={() => setIkOpen(o => !o)}>
+              {ikOpen ? t('jointsPanel.hide') : t('jointsPanel.show')}
+            </Button>
+          </div>
+          {ikOpen && (
+            <RobotTcpIkEditor tree={tree} currentPose={values} nameOf={name} onApplyPose={onApplyPose} />
+          )}
+        </div>
+      )}
       {gears.map(g => <div key={g.follower} className="kv" aria-label={`Gear pair ${g.follower}`}>Gears <b>{g.leader} → {g.follower} ×{g.multiplier.toFixed(4)}</b> <span className={g.held ? 'muted' : 'hud-error'}>{g.held ? 'mesh held' : 'teeth out of phase'} · backlash {g.backlash.toFixed(3)} mm</span></div>)}
       {/* (RS2: the motion from home through the waypoints to the pose shown, played over time; a preview, nothing saved.) */}
       {motion && motionControls && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px]" aria-label="Motion">
@@ -303,9 +368,46 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
         const bad = l.issues.filter(i => i.code !== 'MATERIAL_ASSUMED'), assumed = l.issues.some(i => i.code === 'MATERIAL_ASSUMED');
         const isDummy = l.part === null;
         if (!massesOpen) return bad.map((i, k) => <div key={`${l.link}-${k}`} className="hud-error" role="status">{localizeLinkMassIssueMessage(i, name(l.link), isDummy, t)}</div>);
-        return <div key={l.link} aria-label={`Link ${l.link} mass`} title={`inertia about the centre of mass, link frame (g·mm²): ${l.principal.moments.map(m => (m * 1e9).toExponential(3)).join(', ')} principal`}>
-          <div className="kv">{name(l.link)} <b>{mm1(l.massKg * 1000)} g</b></div>
+        const [ixx, iyy, izz, ixy, ixz, iyz] = extractInertiaTensor6(l.inertia);
+        const inst = l.link !== BASE ? instances.find(item => item.id === l.link) : undefined;
+        const isOverridden = Boolean(inst?.physicalOverride);
+        const editingThis = editingInertiaLink === l.link;
+        return <div key={l.link} className="border-t border-border/40 py-1" aria-label={`Link ${l.link} mass`} title={`inertia about the centre of mass, link frame (kg·m²): Ixx=${ixx.toExponential(3)}, Iyy=${iyy.toExponential(3)}, Izz=${izz.toExponential(3)}`}>
+          <div className="kv gap-1">
+            <span className="min-w-0 truncate">{name(l.link)} {isOverridden && <span className="rounded bg-primary/15 px-1 text-[10px] text-[var(--studio-accent-text)]">{t('jointsPanel.inertia.overriddenBadge')}</span>}</span>
+            <div className="flex shrink-0 items-center gap-1">
+              <b>{mm1(l.massKg * 1000)} g</b>
+              {inst && onOverrideLinkInertia && (
+                <Button
+                  type="button"
+                  variant={editingThis ? 'secondary' : 'ghost'}
+                  size="xs"
+                  className="h-5 px-1 text-[10px]"
+                  data-link-inertia-override-toggle={l.link}
+                  onClick={() => setEditingInertiaLink(prev => (prev === l.link ? null : l.link))}
+                >
+                  {editingThis ? t('jointsPanel.inertia.closeOverride') : t('jointsPanel.inertia.override')}
+                </Button>
+              )}
+            </div>
+          </div>
           <div className="kv muted">CoM ({l.comM.map(v => mm1(v * 1000)).join(', ')}) mm{assumed ? t('jointsPanel.materialAssumed') : ''}</div>
+          <div className="muted font-mono text-[10px] leading-snug" data-link-inertia-tensor={l.link}>
+            <div>{t('jointsPanel.inertia.tensorLabel')}:</div>
+            <div>Ixx {ixx.toExponential(3)} · Iyy {iyy.toExponential(3)} · Izz {izz.toExponential(3)}</div>
+            <div>Ixy {ixy.toExponential(3)} · Ixz {ixz.toExponential(3)} · Iyz {iyz.toExponential(3)}</div>
+          </div>
+          {inst && onOverrideLinkInertia && editingThis && (
+            <LinkInertiaOverrideEditor
+              link={l}
+              existing={inst.physicalOverride}
+              onSave={override => {
+                const ok = onOverrideLinkInertia(inst.id, override);
+                if (ok !== false) setEditingInertiaLink(null);
+              }}
+              onCancel={() => setEditingInertiaLink(null)}
+            />
+          )}
           {bad.map((i, k) => <div key={k} className="hud-error" role="status">{localizeLinkMassIssueMessage(i, name(l.link), isDummy, t)}</div>)}
         </div>;
       })}
@@ -465,34 +567,51 @@ function MotionSave({ saved, disabled, onSave }: { saved: readonly string[]; dis
   </div>;
 }
 
-const LIMIT_ERROR_KEY: Record<JointLimitValidationErrorCode, 'jointsPanel.limitError.notFinite' | 'jointsPanel.limitError.pairRequired' | 'jointsPanel.limitError.lowerGteUpper' | 'jointsPanel.limitError.velocityPositive' | 'jointsPanel.limitError.effortPositive'> = {
+const LIMIT_ERROR_KEY: Record<
+  JointLimitValidationErrorCode,
+  | 'jointsPanel.limitError.notFinite'
+  | 'jointsPanel.limitError.pairRequired'
+  | 'jointsPanel.limitError.lowerGteUpper'
+  | 'jointsPanel.limitError.velocityPositive'
+  | 'jointsPanel.limitError.effortPositive'
+  | 'jointsPanel.limitError.dampingNegative'
+  | 'jointsPanel.limitError.frictionNegative'
+  | 'jointsPanel.limitError.gearRatioPositive'
+  | 'jointsPanel.limitError.estopPositive'
+> = {
   not_finite: 'jointsPanel.limitError.notFinite',
   pair_required: 'jointsPanel.limitError.pairRequired',
   lower_gte_upper: 'jointsPanel.limitError.lowerGteUpper',
   velocity_non_positive: 'jointsPanel.limitError.velocityPositive',
   effort_non_positive: 'jointsPanel.limitError.effortPositive',
+  damping_negative: 'jointsPanel.limitError.dampingNegative',
+  friction_negative: 'jointsPanel.limitError.frictionNegative',
+  gear_ratio_non_positive: 'jointsPanel.limitError.gearRatioPositive',
+  estop_non_positive: 'jointsPanel.limitError.estopPositive',
 };
 
-/** Inline editor for per-joint motion range, velocity, and effort limits in user units (#747 / ASM-08). */
+/** Inline editor for per-joint motion range, velocity, effort limits, and actuator dynamics (#747 / #1482). */
 function JointLimitEditor({
   joint,
+  doc,
   onSave,
   onCancel,
 }: {
   joint: Joint;
-  onSave(settings: JointSettings | null): void;
+  doc?: StudioDoc;
+  onSave(settings: JointSettingsWithActuator | null): void;
   onCancel(): void;
 }) {
   const t = useStudioT();
   const units = jointLimitUnitsFor(joint.type);
   const errorId = useId();
-  const [draft, setDraft] = useState<JointLimitDraft>(() => jointLimitEditorInitialDraft(joint));
+  const [draft, setDraft] = useState<JointLimitDraft>(() => jointLimitEditorInitialDraft(joint, doc));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setDraft(jointLimitEditorInitialDraft(joint));
+    setDraft(jointLimitEditorInitialDraft(joint, doc));
     setError(null);
-  }, [joint.key, joint.type, joint.limit?.lower, joint.limit?.upper, joint.limit?.velocity, joint.limit?.effort]);
+  }, [joint.key, joint.type, joint.limit?.lower, joint.limit?.upper, joint.limit?.velocity, joint.limit?.effort, doc?.robot?.joints]);
 
   const updateField = (field: keyof JointLimitDraft, value: string) => {
     setDraft(prev => ({ ...prev, [field]: value }));
@@ -593,6 +712,81 @@ function JointLimitEditor({
             onKeyDown={onFieldKeyDown}
           />
         </label>
+        <label className="col-span-2 flex flex-col gap-0.5">
+          <span className="muted">{t('jointsPanel.actuator.controlMode')}</span>
+          <NativeSelect
+            className="h-7 px-1.5 text-[11px]"
+            data-joint-actuator-input="controlMode"
+            aria-label={`Joint ${joint.key} control mode`}
+            value={draft.controlMode ?? ''}
+            onChange={event => updateField('controlMode', event.target.value as '' | JointControlMode)}
+          >
+            <option value="">{t('jointsPanel.actuator.modeUnset')}</option>
+            <option value="motor">{t('jointsPanel.actuator.modeMotor')}</option>
+            <option value="position">{t('jointsPanel.actuator.modePosition')}</option>
+            <option value="velocity">{t('jointsPanel.actuator.modeVelocity')}</option>
+          </NativeSelect>
+        </label>
+        <label className="flex flex-col gap-0.5">
+          <span className="muted">{t('jointsPanel.actuator.damping')}</span>
+          <Input
+            type="number"
+            step="any"
+            min={0}
+            className="h-7 px-1.5 text-[11px] font-mono"
+            data-joint-actuator-input="damping"
+            aria-label={`Joint ${joint.key} damping`}
+            value={draft.damping ?? ''}
+            placeholder="0.1"
+            onChange={event => updateField('damping', event.target.value)}
+            onKeyDown={onFieldKeyDown}
+          />
+        </label>
+        <label className="flex flex-col gap-0.5">
+          <span className="muted">{t('jointsPanel.actuator.friction')}</span>
+          <Input
+            type="number"
+            step="any"
+            min={0}
+            className="h-7 px-1.5 text-[11px] font-mono"
+            data-joint-actuator-input="friction"
+            aria-label={`Joint ${joint.key} friction`}
+            value={draft.friction ?? ''}
+            placeholder="0.05"
+            onChange={event => updateField('friction', event.target.value)}
+            onKeyDown={onFieldKeyDown}
+          />
+        </label>
+        <label className="flex flex-col gap-0.5">
+          <span className="muted">{t('jointsPanel.actuator.gearRatio')}</span>
+          <Input
+            type="number"
+            step="any"
+            min={0}
+            className="h-7 px-1.5 text-[11px] font-mono"
+            data-joint-actuator-input="mechanicalReduction"
+            aria-label={`Joint ${joint.key} gear ratio`}
+            value={draft.mechanicalReduction ?? ''}
+            placeholder="1"
+            onChange={event => updateField('mechanicalReduction', event.target.value)}
+            onKeyDown={onFieldKeyDown}
+          />
+        </label>
+        <label className="flex flex-col gap-0.5">
+          <span className="muted">{t('jointsPanel.actuator.estopLimit')}</span>
+          <Input
+            type="number"
+            step="any"
+            min={0}
+            className="h-7 px-1.5 text-[11px] font-mono"
+            data-joint-actuator-input="estopLimit"
+            aria-label={`Joint ${joint.key} E-Stop limit`}
+            value={draft.estopLimit ?? ''}
+            placeholder="50"
+            onChange={event => updateField('estopLimit', event.target.value)}
+            onKeyDown={onFieldKeyDown}
+          />
+        </label>
       </div>
       {error && (
         <div id={errorId} className="hud-error mt-1" role="alert" data-joint-limit-error={joint.key}>
@@ -647,6 +841,289 @@ function JointLimitEditor({
         >
           {t('jointsPanel.cancel')}
         </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Inline editor for attaching Tool/TCP and Sensor (Camera/LiDAR/IMU) frames to assembly links (#1482). */
+function RobotFrameEditor({
+  tree,
+  nameOf,
+  onSave,
+}: {
+  tree: JointTree;
+  nameOf(linkId: string): string;
+  onSave(name: string, settings: FrameSettings): boolean | void;
+}) {
+  const t = useStudioT();
+  const defaultLink = deepestRobotLink(tree);
+  const [draft, setDraft] = useState<RobotFrameDraft>({
+    name: 'tcp',
+    link: defaultLink,
+    kind: 'tool',
+    x: '0',
+    y: '0',
+    z: '20',
+    rx: '0',
+    ry: '0',
+    rz: '0',
+  });
+  const [error, setError] = useState<string | null>(null);
+  const update = (field: keyof RobotFrameDraft, value: string) => {
+    setDraft(prev => ({ ...prev, [field]: value }));
+    setError(null);
+  };
+  const submit = () => {
+    const validated = validateRobotFrameDraft(draft);
+    if (!validated.ok) {
+      setError(
+        validated.code === 'name_invalid'
+          ? t('jointsPanel.frames.errorName')
+          : validated.code === 'link_missing'
+            ? t('jointsPanel.frames.errorLink')
+            : t('jointsPanel.frames.errorPose'),
+      );
+      return;
+    }
+    const ok = onSave(validated.name, validated.settings);
+    if (ok !== false) setError(null);
+  };
+  return (
+    <div className="mt-1 space-y-1.5 rounded border border-border/70 bg-secondary/20 p-2" onKeyDown={e => e.stopPropagation()} onKeyUp={e => e.stopPropagation()}>
+      <div className="flex flex-wrap gap-1">
+        {ROBOT_FRAME_PRESETS.map(p => (
+          <Button
+            key={p.id}
+            type="button"
+            variant="outline"
+            size="xs"
+            className="h-5 px-1.5 text-[10px]"
+            onClick={() => {
+              setDraft({
+                name: p.defaultName,
+                link: draft.link || defaultLink,
+                kind: p.kind,
+                x: String(p.position[0]),
+                y: String(p.position[1]),
+                z: String(p.position[2]),
+                rx: String(p.rotation[0]),
+                ry: String(p.rotation[1]),
+                rz: String(p.rotation[2]),
+              });
+              setError(null);
+            }}
+          >
+            {p.id.toUpperCase()}
+          </Button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-1">
+        <label className="flex flex-col gap-0.5">
+          <span className="muted">{t('jointsPanel.frames.name')}</span>
+          <Input className="h-6 px-1.5 font-mono text-[11px]" data-robot-frame-input="name" value={draft.name} onChange={e => update('name', e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-0.5">
+          <span className="muted">{t('jointsPanel.frames.kind')}</span>
+          <NativeSelect className="h-6 px-1 text-[11px]" data-robot-frame-input="kind" value={draft.kind} onChange={e => update('kind', e.target.value)}>
+            <option value="tool">{t('jointsPanel.frames.kindTool')}</option>
+            <option value="sensor">{t('jointsPanel.frames.kindSensor')}</option>
+          </NativeSelect>
+        </label>
+        <label className="col-span-2 flex flex-col gap-0.5">
+          <span className="muted">{t('jointsPanel.frames.link')}</span>
+          <NativeSelect className="h-6 px-1 text-[11px]" data-robot-frame-input="link" value={draft.link} onChange={e => update('link', e.target.value)}>
+            {tree.links.filter(l => l.part !== null).map(l => (
+              <option key={l.id} value={l.id}>{nameOf(l.id)}</option>
+            ))}
+          </NativeSelect>
+        </label>
+      </div>
+      <div className="muted text-[10px]">{t('jointsPanel.frames.positionMm')}</div>
+      <div className="grid grid-cols-3 gap-1">
+        {(['x', 'y', 'z'] as const).map(axis => (
+          <Input key={axis} type="number" step="any" className="h-6 px-1 font-mono text-[11px]" aria-label={`Frame ${axis.toUpperCase()} mm`} value={draft[axis]} onChange={e => update(axis, e.target.value)} />
+        ))}
+      </div>
+      <div className="muted text-[10px]">{t('jointsPanel.frames.rotationDeg')}</div>
+      <div className="grid grid-cols-3 gap-1">
+        {(['rx', 'ry', 'rz'] as const).map(axis => (
+          <Input key={axis} type="number" step="any" className="h-6 px-1 font-mono text-[11px]" aria-label={`Frame ${axis.toUpperCase()} deg`} value={draft[axis]} onChange={e => update(axis, e.target.value)} />
+        ))}
+      </div>
+      {error && <div className="hud-error" role="alert">{error}</div>}
+      <Button type="button" variant="secondary" size="xs" data-robot-frame-save="true" onClick={submit}>
+        {t('jointsPanel.frames.save')}
+      </Button>
+    </div>
+  );
+}
+
+/** Live Assembly TCP Inverse Kinematics (IK) target editor (#1482). */
+function RobotTcpIkEditor({
+  tree,
+  currentPose,
+  nameOf,
+  onApplyPose,
+}: {
+  tree: JointTree;
+  currentPose: Readonly<Record<string, number>>;
+  nameOf(linkId: string): string;
+  onApplyPose(pose: Record<string, number>): void;
+}) {
+  const t = useStudioT();
+  const defaultTarget = tree.frames?.[0]
+    ? `frame:${tree.frames[0].name}`
+    : `link:${deepestRobotLink(tree)}`;
+  const [targetKey, setTargetKey] = useState(defaultTarget);
+  const [x, setX] = useState('0');
+  const [y, setY] = useState('0');
+  const [z, setZ] = useState('0');
+  const [prevPose, setPrevPose] = useState<Record<string, number> | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const parseRef = (key: string): { kind: 'frame'; name: string } | { kind: 'link'; id: string } =>
+    key.startsWith('frame:') ? { kind: 'frame', name: key.slice(6) } : { kind: 'link', id: key.slice(5) };
+
+  const readCurrent = () => {
+    const pos = readCurrentTcpWorldMm(tree, parseRef(targetKey), currentPose);
+    if (!pos) return;
+    setX(mm1(pos[0]));
+    setY(mm1(pos[1]));
+    setZ(mm1(pos[2]));
+    setError(null);
+  };
+
+  const currentPoseRef = useRef(currentPose);
+  currentPoseRef.current = currentPose;
+  useEffect(() => {
+    const pos = readCurrentTcpWorldMm(tree, parseRef(targetKey), currentPoseRef.current);
+    if (pos) {
+      setX(mm1(pos[0]));
+      setY(mm1(pos[1]));
+      setZ(mm1(pos[2]));
+    }
+  }, [tree, targetKey]);
+
+  const solve = () => {
+    const outcome = solveAssemblyTcpIk(tree, {
+      targetRef: parseRef(targetKey),
+      targetMm: [Number(x), Number(y), Number(z)],
+      mode: 'position',
+      currentPose,
+    });
+    if (!outcome.ok) {
+      setError(outcome.message);
+      setStatus(null);
+      return;
+    }
+    setPrevPose({ ...currentPose });
+    onApplyPose({ ...currentPose, ...outcome.result.q });
+    setError(null);
+    const errMm = (outcome.result.errorM * 1000).toFixed(2);
+    const baseMsg = outcome.result.reached
+      ? t('jointsPanel.ik.reached', { errMm, iters: outcome.result.iterations })
+      : t('jointsPanel.ik.unreached', { errMm, iters: outcome.result.iterations });
+    setStatus(baseMsg + (outcome.result.singular ? t('jointsPanel.ik.singular') : ''));
+  };
+
+  return (
+    <div className="mt-1 space-y-1.5 rounded border border-border/70 bg-secondary/20 p-2" onKeyDown={e => e.stopPropagation()} onKeyUp={e => e.stopPropagation()}>
+      <label className="flex flex-col gap-0.5">
+        <span className="muted">{t('jointsPanel.ik.targetRef')}</span>
+        <NativeSelect className="h-6 px-1 text-[11px]" data-robot-ik-target="true" value={targetKey} onChange={e => setTargetKey(e.target.value)}>
+          {(tree.frames ?? []).map(f => (
+            <option key={`frame:${f.name}`} value={`frame:${f.name}`}>{f.name} ({f.kind ?? 'frame'})</option>
+          ))}
+          {tree.links.filter(l => l.part !== null).map(l => (
+            <option key={`link:${l.id}`} value={`link:${l.id}`}>{nameOf(l.id)}</option>
+          ))}
+        </NativeSelect>
+      </label>
+      <div className="grid grid-cols-3 gap-1">
+        <label className="flex flex-col gap-0.5"><span className="muted">X (mm)</span><Input type="number" step="any" className="h-6 px-1 font-mono text-[11px]" data-robot-ik-input="x" value={x} onChange={e => setX(e.target.value)} /></label>
+        <label className="flex flex-col gap-0.5"><span className="muted">Y (mm)</span><Input type="number" step="any" className="h-6 px-1 font-mono text-[11px]" data-robot-ik-input="y" value={y} onChange={e => setY(e.target.value)} /></label>
+        <label className="flex flex-col gap-0.5"><span className="muted">Z (mm)</span><Input type="number" step="any" className="h-6 px-1 font-mono text-[11px]" data-robot-ik-input="z" value={z} onChange={e => setZ(e.target.value)} /></label>
+      </div>
+      <div className="flex flex-wrap gap-1">
+        <Button type="button" variant="default" size="xs" data-robot-ik-solve="true" onClick={solve}>{t('jointsPanel.ik.solveApply')}</Button>
+        <Button type="button" variant="outline" size="xs" onClick={readCurrent}>{t('jointsPanel.ik.readCurrent')}</Button>
+        {prevPose && (
+          <Button type="button" variant="ghost" size="xs" data-robot-ik-undo="true" onClick={() => { onApplyPose(prevPose); setPrevPose(null); setStatus(null); }}>
+            {t('jointsPanel.ik.undoPose')}
+          </Button>
+        )}
+      </div>
+      {error && <div className="hud-error" role="alert">{error}</div>}
+      {status && <div className="muted" role="status" data-robot-ik-status="true">{status}</div>}
+    </div>
+  );
+}
+
+/** Manual SI mass/CoM/6-component inertia tensor override editor for an assembly link (#1482). */
+function LinkInertiaOverrideEditor({
+  link,
+  existing,
+  onSave,
+  onCancel,
+}: {
+  link: LinkInertia;
+  existing?: PhysicalOverride;
+  onSave(override: PhysicalOverride | null): void;
+  onCancel(): void;
+}) {
+  const t = useStudioT();
+  const [ixx0, iyy0, izz0, ixy0, ixz0, iyz0] = extractInertiaTensor6(link.inertia);
+  const [draft, setDraft] = useState<LinkInertiaOverrideDraft>(() => ({
+    massKg: String(existing?.massKg ?? Number(link.massKg.toPrecision(4))),
+    comX: String(existing?.centerOfMassLocal?.[0] ?? Number((link.comM[0] * 1000).toFixed(2))),
+    comY: String(existing?.centerOfMassLocal?.[1] ?? Number((link.comM[1] * 1000).toFixed(2))),
+    comZ: String(existing?.centerOfMassLocal?.[2] ?? Number((link.comM[2] * 1000).toFixed(2))),
+    ixx: String(Array.isArray(existing?.inertiaTensorLocal) ? existing.inertiaTensorLocal[0] : Number(ixx0.toPrecision(4))),
+    iyy: String(Array.isArray(existing?.inertiaTensorLocal) ? existing.inertiaTensorLocal[1] : Number(iyy0.toPrecision(4))),
+    izz: String(Array.isArray(existing?.inertiaTensorLocal) ? existing.inertiaTensorLocal[2] : Number(izz0.toPrecision(4))),
+    ixy: String(Array.isArray(existing?.inertiaTensorLocal) ? existing.inertiaTensorLocal[3] : Number(ixy0.toPrecision(4))),
+    ixz: String(Array.isArray(existing?.inertiaTensorLocal) ? existing.inertiaTensorLocal[4] : Number(ixz0.toPrecision(4))),
+    iyz: String(Array.isArray(existing?.inertiaTensorLocal) ? existing.inertiaTensorLocal[5] : Number(iyz0.toPrecision(4))),
+    provenance: existing?.provenance ?? 'measured',
+  }));
+  const [error, setError] = useState<string | null>(null);
+  const update = (field: keyof LinkInertiaOverrideDraft, value: string) => {
+    setDraft(prev => ({ ...prev, [field]: value }));
+    setError(null);
+  };
+  const submit = () => {
+    const res = validateLinkInertiaOverrideDraft(draft);
+    if (!res.ok) {
+      setError(res.message);
+      return;
+    }
+    onSave(res.override);
+  };
+  return (
+    <div className="mt-1 space-y-1 rounded border border-border/70 bg-secondary/20 p-2 text-[11px]" data-link-inertia-editor={link.link} onKeyDown={e => e.stopPropagation()} onKeyUp={e => e.stopPropagation()}>
+      <label className="flex flex-col gap-0.5">
+        <span className="muted">{t('jointsPanel.inertia.massKg')}</span>
+        <Input type="number" step="any" min={0} className="h-6 px-1 font-mono text-[11px]" value={draft.massKg} onChange={e => update('massKg', e.target.value)} />
+      </label>
+      <div className="muted text-[10px]">{t('jointsPanel.inertia.comMm')}</div>
+      <div className="grid grid-cols-3 gap-1">
+        {(['comX', 'comY', 'comZ'] as const).map(k => (
+          <Input key={k} type="number" step="any" className="h-6 px-1 font-mono text-[11px]" value={draft[k]} onChange={e => update(k, e.target.value)} />
+        ))}
+      </div>
+      <div className="muted text-[10px]">{t('jointsPanel.inertia.tensorLabel')} (Ixx, Iyy, Izz, Ixy, Ixz, Iyz)</div>
+      <div className="grid grid-cols-3 gap-1">
+        {(['ixx', 'iyy', 'izz', 'ixy', 'ixz', 'iyz'] as const).map(k => (
+          <Input key={k} type="number" step="any" className="h-6 px-1 font-mono text-[11px]" aria-label={k.toUpperCase()} value={draft[k]} onChange={e => update(k, e.target.value)} />
+        ))}
+      </div>
+      {error && <div className="hud-error" role="alert">{error}</div>}
+      <div className="flex flex-wrap gap-1 pt-0.5">
+        <Button type="button" variant="default" size="xs" data-link-inertia-save={link.link} onClick={submit}>{t('jointsPanel.inertia.saveOverride')}</Button>
+        {existing && <Button type="button" variant="outline" size="xs" data-link-inertia-clear={link.link} onClick={() => onSave(null)}>{t('jointsPanel.inertia.clearOverride')}</Button>}
+        <Button type="button" variant="ghost" size="xs" onClick={onCancel}>{t('jointsPanel.cancel')}</Button>
       </div>
     </div>
   );

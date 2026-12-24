@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { convexHullPositions } from './robotConvexHull';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type { JointTree } from '@barocss/cad-model/robot';
+import type { JointSettings, JointTree } from '@barocss/cad-model/robot';
 import { sweepLinks } from '@barocss/cad-model/robot';
 import { workspaceMap, type WorkspaceMap } from '@barocss/cad-model/robot';
 import type { FriendlyError } from '@barocss/cad-model/engine';
@@ -12,13 +12,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioLocale } from '../i18n/StudioLocaleContext';
-import { t } from '../i18n/studioI18n';
+import { t, type StudioLocale } from '../i18n/studioI18n';
 import {
   buildServoBracketDraftResult,
   filterServoCatalog,
+  findServoById,
   HOBBY_SERVO_CATALOG,
   SERVO_BRACKET_CLEARANCE_BOUNDS,
   SERVO_BRACKET_WALL_BOUNDS,
+  servoSpecToJointSettings,
   type HobbyServoSpec,
   type ServoBracketDraft,
 } from '../robotics/servoCatalog';
@@ -36,8 +38,8 @@ export function mapRobotWorkspace(tree: JointTree, readBodies: ReadBodies, n: nu
   if (hull) for (let i = 0; i < hull.length; i += 3) { const d = Math.hypot(hull[i] - own[0], hull[i + 1] - own[1], hull[i + 2] - own[2]); if (d > far) { far = d; tool = [hull[i], hull[i + 1], hull[i + 2]]; } }
   return workspaceMap(tree, { link: end, samples: n, h, ...(tool ? { tool } : {}), ...(free ? { links } : {}) });
 }
-export function workspaceSampleProblem(n: number): string | null {
-  return Number.isInteger(n) && n >= 100 && n <= 200000 ? null : 'Enter a whole number from 100 to 200000.';
+export function workspaceSampleProblem(n: number, locale: StudioLocale = 'en'): string | null {
+  return Number.isInteger(n) && n >= 100 && n <= 200000 ? null : t(locale, 'robot.workspace.sampleRangeError');
 }
 interface Props {
   tree: JointTree;
@@ -48,14 +50,20 @@ interface Props {
   fileName: string;
   onNotice(notice: FriendlyError): void;
   engine?: EngineClient;
-  onInsertBracketDraft?(draft: ServoBracketDraft): void;
+  onInsertBracketDraft?(draft: ServoBracketDraft): boolean | void;
+  onApplyServoToJoint?(jointKey: string, settings: JointSettings, servo: HobbyServoSpec): boolean | void;
 }
 /** Workspace controls and evidence, composed into the live joints card without subscribing to the pose. */
-export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChange, fileName, onNotice, engine, onInsertBracketDraft }: Props) {
+export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChange, fileName, onNotice, engine, onInsertBracketDraft, onApplyServoToJoint }: Props) {
   const locale = useStudioLocale();
   const [wsN, setWsN] = useState(20000), [wsH, setWsH] = useState(10), [wsFree, setWsFree] = useState(false);
   const [servoCategory, setServoCategory] = useState<'all' | HobbyServoSpec['category']>('all');
   const [servoId, setServoId] = useState(HOBBY_SERVO_CATALOG[0]?.id ?? '');
+  const revoluteJoints = tree.joints.filter(j => (j.type === 'revolute' || j.type === 'continuous') && !j.mimic);
+  const [targetJointKey, setTargetJointKey] = useState<string>(() => revoluteJoints[0]?.key ?? '');
+  const activeTargetJointKey = revoluteJoints.some(j => j.key === targetJointKey)
+    ? targetJointKey
+    : (revoluteJoints[0]?.key ?? '');
   const [bracketWall, setBracketWall] = useState(String(SERVO_BRACKET_WALL_BOUNDS.default));
   const [bracketClearance, setBracketClearance] = useState(String(SERVO_BRACKET_CLEARANCE_BOUNDS.default));
   const [servoError, setServoError] = useState<string | null>(null);
@@ -64,6 +72,25 @@ export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChan
     servoCategory === 'all' ? {} : { category: servoCategory },
     locale,
   );
+  const applyServoLimits = (selectedServoId: string, jointKey: string) => {
+    const servo = findServoById(selectedServoId);
+    if (!servo || !jointKey || !onApplyServoToJoint) return;
+    const settings = servoSpecToJointSettings(servo);
+    const accepted = onApplyServoToJoint(jointKey, settings, servo);
+    if (accepted !== false) {
+      setServoError(null);
+      setServoStatus(
+        t(locale, 'servoCatalog.appliedNotice', {
+          servo: servo.label,
+          joint: jointKey,
+          lower: settings.lower ?? -90,
+          upper: settings.upper ?? 90,
+          effort: settings.effort ?? 0,
+          velocity: settings.velocity ?? 0,
+        }),
+      );
+    }
+  };
   const handleInsertServoBracket = () => {
     const result = buildServoBracketDraftResult(
       servoId,
@@ -79,24 +106,24 @@ export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChan
       onNotice({ title: t(locale, 'servoCatalog.error.bracketFailedTitle'), hint: result.error, detail: '' });
       return;
     }
+    const inserted = onInsertBracketDraft?.(result.draft);
+    if (inserted === false) return;
     setServoError(null);
     setServoStatus(
-      t(locale, 'servoCatalog.insertedNotice', {
+      t(locale, 'servoCatalog.insertedSolidHint', {
         partName: result.draft.partName,
         width: result.draft.widthMm,
         depth: result.draft.depthMm,
         height: result.draft.heightMm,
-        mountFace: result.draft.suggestedMountFace,
       }),
     );
-    onInsertBracketDraft?.(result.draft);
   };
   const [busy, setBusy] = useState(false);
   const reqRef = useRef(0);
-  const sampleHelp = useId(), sampleProblem = workspaceSampleProblem(wsN);
+  const sampleHelp = useId(), sampleProblem = workspaceSampleProblem(wsN, locale);
   const map = () => {
     // Repeat admission at the action boundary; invalid edits retain the previous map.
-    if (workspaceSampleProblem(wsN) || !Number.isFinite(wsH) || wsH <= 0) return;
+    if (workspaceSampleProblem(wsN, locale) || !Number.isFinite(wsH) || wsH <= 0) return;
     const end = workspaceEndLink(tree); // Keep tree selection outside the existing mapping refusal boundary.
     if (engine) {
       const reqId = ++reqRef.current;
@@ -106,7 +133,7 @@ export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChan
         if (reqRef.current !== reqId) return;
         setBusy(false);
         if ('error' in reply) {
-          if (reply.error !== 'stopped') onNotice({ title: 'Workspace not mapped', hint: reply.error.replace(/^\[[A-Z_]+\] /, ''), detail: '' });
+          if (reply.error !== 'stopped') onNotice({ title: t(locale, 'robot.workspace.notMappedTitle'), hint: reply.error.replace(/^\[[A-Z_]+\] /, ''), detail: '' });
           return;
         }
         onChange(reply.workspace);
@@ -114,18 +141,27 @@ export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChan
       return;
     }
     try { onChange(mapRobotWorkspace(tree, readBodies, wsN, wsH, wsFree, end)); }
-    catch (e) { onNotice({ title: 'Workspace not mapped', hint: e instanceof Error ? e.message.replace(/^\[[A-Z_]+\] /, '') : String(e), detail: '' }); }
+    catch (e) { onNotice({ title: t(locale, 'robot.workspace.notMappedTitle'), hint: e instanceof Error ? e.message.replace(/^\[[A-Z_]+\] /, '') : String(e), detail: '' }); }
   };
-  const summary = workspace ? `Workspace of ${workspace.samples} poses${workspace.excluded ? ` (${workspace.excluded} in self-contact left out)` : ''}: ${workspace.voxels.length} voxels of ${workspace.h} mm, reach ${workspace.reach.toFixed(1)} mm, best manipulability ${Math.max(0, ...workspace.voxels.map(v => v.w)).toExponential(3)}` : null;
+  const summary = workspace
+    ? t(locale, workspace.excluded ? 'robot.workspace.summaryExcluded' : 'robot.workspace.summary', {
+        samples: workspace.samples,
+        excluded: workspace.excluded ?? 0,
+        voxels: workspace.voxels.length,
+        h: workspace.h,
+        reach: workspace.reach.toFixed(1),
+        manip: Math.max(0, ...workspace.voxels.map(v => v.w)).toExponential(3),
+      })
+    : null;
   const download = () => workspace && downloadBytes(new TextEncoder().encode(JSON.stringify(workspace)), `${fileName}-workspace.json`, 'application/json');
   return <>
       {tree.joints.some(j => j.type !== 'fixed') && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px] [&>label]:inline-flex [&>label]:items-center [&>label]:gap-1 [&>label]:whitespace-nowrap" aria-label="Workspace">
         <label>N <Input type="number" aria-label="Workspace samples" min={100} max={200000} step={1} aria-invalid={!!sampleProblem} aria-describedby={sampleProblem ? sampleHelp : undefined} value={wsN} onChange={e => setWsN(Number(e.target.value))} style={{ width: 70 }} /></label>
         <label> h <Input type="number" aria-label="Workspace voxel" min={0.5} step={1} value={wsH} onChange={e => setWsH(Number(e.target.value))} style={{ width: 48 }} /> mm</label>
         <label title="Leave out poses where two links interpenetrate (RM6's exact test): slower"> <input type="checkbox" className={TICK} aria-label="Workspace contact-free" checked={wsFree} onChange={e => setWsFree(e.target.checked)} /> {t(locale, 'robot.workspace.contactFree')}</label>
-        <Button variant="ghost" aria-label="Map workspace" disabled={!ready || busy || !!sampleProblem || !Number.isFinite(wsH) || wsH <= 0} title="The positions the end link's joint point reaches over the joints' ranges, coloured by manipulability" onClick={() => map()}>{busy ? 'Mapping…' : 'Workspace'}</Button></div>}
+        <Button variant="ghost" aria-label="Map workspace" disabled={!ready || busy || !!sampleProblem || !Number.isFinite(wsH) || wsH <= 0} title="The positions the end link's joint point reaches over the joints' ranges, coloured by manipulability" onClick={() => map()}>{busy ? t(locale, 'robot.workspace.mapping') : t(locale, 'robot.workspace.run')}</Button></div>}
       {sampleProblem && <div id={sampleHelp} role="status" className="text-[11px] text-destructive">{sampleProblem}</div>}
-      {workspace && <div className="kv muted" role="status" aria-label="Workspace summary">{summary} <Button variant="ghost" aria-label="Download workspace" onClick={download}>JSON</Button><Button variant="ghost" aria-label="Hide workspace" onClick={() => onChange(null)}>Hide</Button></div>}
+      {workspace && <div className="kv muted" role="status" aria-label="Workspace summary">{summary} <Button variant="ghost" aria-label="Download workspace" onClick={download}>{t(locale, 'robot.workspace.exportJson')}</Button><Button variant="ghost" aria-label="Hide workspace" onClick={() => onChange(null)}>{t(locale, 'robot.workspace.hide')}</Button></div>}
       <div className="mt-1 flex flex-col gap-1 border-t border-[var(--line-soft)] pt-1.5 text-[11px]" role="group" aria-label={t(locale, 'servoCatalog.heading')}>
         <div className="flex flex-wrap items-center justify-between gap-1">
           <span className="font-medium text-[var(--fg)]">{t(locale, 'servoCatalog.heading')}</span>
@@ -152,15 +188,47 @@ export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChan
           <NativeSelect
             className="h-6 w-full text-[11px]"
             aria-label={t(locale, 'servoCatalog.heading')}
+            data-servo-catalog-select="true"
             value={servoId}
-            onChange={e => setServoId(e.target.value)}
+            onChange={e => {
+              const nextId = e.target.value;
+              setServoId(nextId);
+              if (activeTargetJointKey && onApplyServoToJoint) {
+                applyServoLimits(nextId, activeTargetJointKey);
+              }
+            }}
           >
             {filteredServos.map(servo => (
               <option key={servo.id} value={servo.id}>
-                {servo.label} ({servo.stallTorqueKgCm} kg·cm)
+                {servo.label} ({servo.stallTorqueKgCm} kg·cm · {Math.round(60 / servo.noLoadSpeedSecPer60Deg)} °/s)
               </option>
             ))}
           </NativeSelect>
+        )}
+        {revoluteJoints.length > 0 && onApplyServoToJoint && (
+          <div className="flex flex-wrap items-center gap-1">
+            <NativeSelect
+              className="h-6 min-w-0 flex-1 text-[11px]"
+              aria-label={t(locale, 'servoCatalog.targetJoint')}
+              data-servo-target-joint="true"
+              value={activeTargetJointKey}
+              onChange={e => setTargetJointKey(e.target.value)}
+            >
+              {revoluteJoints.map(j => (
+                <option key={j.key} value={j.key}>{j.key}</option>
+              ))}
+            </NativeSelect>
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              data-servo-apply-limits="true"
+              disabled={!activeTargetJointKey || filteredServos.length === 0}
+              onClick={() => applyServoLimits(servoId, activeTargetJointKey)}
+            >
+              {t(locale, 'servoCatalog.applyLimits')}
+            </Button>
+          </div>
         )}
         <div className="flex flex-wrap items-center gap-1.5">
           <label className="inline-flex items-center gap-1">
@@ -188,6 +256,7 @@ export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChan
           <Button
             variant="outline"
             size="xs"
+            data-servo-insert-bracket="true"
             disabled={filteredServos.length === 0}
             onClick={handleInsertServoBracket}
           >

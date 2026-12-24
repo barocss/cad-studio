@@ -517,8 +517,8 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
             {visibleParts.map(p => {
               const variantKey = `${m.id}/${p.id}`;
               const selectedVariant = p.variants?.find(v => v.id === variant[variantKey])?.id ?? p.variants?.[0]?.id;
-              return <div key={p.id} className={ROW} aria-label={`Part ${p.id}`}>
-                <span title={p.description ?? ''}>{p.name}</span>
+              return <div key={p.id} className="flex flex-wrap items-center gap-1 py-1" aria-label={`Part ${p.id}`}>
+                <span className="min-w-0 flex-1 basis-[120px] line-clamp-2 break-words leading-snug" title={p.description ? `${p.name} — ${p.description}` : p.name}>{p.name}</span>
                 {!!p.variants?.length && (
                   <Select
                     value={selectedVariant ?? p.variants[0].id}

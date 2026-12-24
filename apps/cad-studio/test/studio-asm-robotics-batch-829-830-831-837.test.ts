@@ -238,3 +238,154 @@ test('#1440: LIMITS_MISSING formats human-readable part names and DOF axis label
   assert.equal(formatJointPoseLive(-0.001), '0.00');
   assert.equal(formatJointPoseLive(45), '45.00');
 });
+
+test('#1482: sensor/TCP frames, actuator dynamics, SI inertia override, and URDF/MJCF file import predicates', async () => {
+  const {
+    validateRobotFrameDraft,
+    upsertRobotFrameInDoc,
+    removeRobotFrameFromDoc,
+    extractInertiaTensor6,
+    validateLinkInertiaOverrideDraft,
+    applyLinkPhysicalOverrideToDoc,
+  } = await import('../src/assembly/robotPanelModel');
+  const { validateJointLimitDraft, applyJointLimitToDoc, jointLimitDraftFromJoint } = await import('../src/assembly/jointLimitEditor');
+  const { isImportedFile, isCadOpenableFile } = await import('../src/files/importedFilePredicates');
+
+  // 1. Sensor / TCP frame validation & immutable doc upsert/remove
+  const badFrame = validateRobotFrameDraft({ name: '1bad', link: 'p1', kind: 'sensor', x: '0', y: '0', z: '10', rx: '0', ry: '0', rz: '0' });
+  assert.equal(badFrame.ok, false);
+  const goodFrame = validateRobotFrameDraft({ name: 'cam_front', link: 'p1', kind: 'sensor', x: '10', y: '0', z: '25', rx: '0', ry: '15', rz: '0' });
+  assert.equal(goodFrame.ok, true);
+  if (goodFrame.ok) {
+    let doc: StudioDoc = { format: 'barocss-cad-model', schema: 3, units: 'mm', nodes: [], parameters: {}, outputs: {}, instances: [] };
+    doc = upsertRobotFrameInDoc(doc, goodFrame.name, goodFrame.settings);
+    assert.deepEqual(doc.robot?.frames?.cam_front, goodFrame.settings);
+    doc = removeRobotFrameFromDoc(doc, 'cam_front');
+    assert.equal(doc.robot?.frames, undefined);
+  }
+
+  // 2. Actuator dynamics (controlMode, damping, friction, gear ratio, E-Stop)
+  const actRes = validateJointLimitDraft('revolute', {
+    lower: '-90',
+    upper: '90',
+    velocity: '180',
+    effort: '1078.7',
+    controlMode: 'position',
+    damping: '0.25',
+    friction: '0.05',
+    mechanicalReduction: '50',
+    estopLimit: '80',
+  });
+  assert.equal(actRes.ok, true);
+  if (actRes.ok && actRes.settings) {
+    assert.equal(actRes.settings.controlMode, 'position');
+    assert.equal(actRes.settings.damping, 0.25);
+    assert.equal(actRes.settings.friction, 0.05);
+    assert.equal(actRes.settings.mechanicalReduction, 50);
+    assert.equal(actRes.settings.estopLimit, 80);
+    let doc: StudioDoc = { format: 'barocss-cad-model', schema: 3, units: 'mm', nodes: [], parameters: {}, outputs: {} };
+    doc = applyJointLimitToDoc(doc, 'base~p1', actRes.settings);
+    const roundtrip = jointLimitDraftFromJoint({ key: 'base~p1', type: 'revolute' }, doc);
+    assert.equal(roundtrip.controlMode, 'position');
+    assert.equal(roundtrip.mechanicalReduction, '50');
+    assert.equal(roundtrip.estopLimit, '80');
+  }
+
+  // 3. 6-component SI inertia tensor extraction & override validation
+  const tensor6 = extractInertiaTensor6([1e-3, 1e-5, 2e-5, 1e-5, 2e-3, 3e-5, 2e-5, 3e-5, 2.5e-3]);
+  assert.deepEqual(tensor6, [1e-3, 2e-3, 2.5e-3, 1e-5, 2e-5, 3e-5]);
+  const overrideRes = validateLinkInertiaOverrideDraft({
+    massKg: '0.45',
+    comX: '12',
+    comY: '0',
+    comZ: '5',
+    ixx: '0.001',
+    iyy: '0.002',
+    izz: '0.0025',
+    ixy: '0',
+    ixz: '0',
+    iyz: '0',
+    provenance: 'measured',
+  });
+  assert.equal(overrideRes.ok, true);
+  if (overrideRes.ok) {
+    const docWithInst: StudioDoc = {
+      format: 'barocss-cad-model',
+      schema: 3,
+      units: 'mm',
+      nodes: [],
+      parameters: {},
+      outputs: {},
+      instances: [{ id: 'p1', name: 'Arm Link 1', doc: rectanglePart(20, 20, 40), position: [0, 0, 0], rotation: [0, 0, 0] }],
+    };
+    const updated = applyLinkPhysicalOverrideToDoc(docWithInst, 'p1', overrideRes.override);
+    assert.equal(updated.instances?.[0]?.physicalOverride?.massKg, 0.45);
+    const cleared = applyLinkPhysicalOverrideToDoc(updated, 'p1', null);
+    assert.equal(cleared.instances?.[0]?.physicalOverride, undefined);
+  }
+
+  // 4. URDF / MJCF import predicates
+  assert.equal(isImportedFile('arm6r.urdf'), true);
+  assert.equal(isImportedFile('robot_mjcf.xml'), true);
+  assert.equal(isCadOpenableFile('arm6r.urdf'), true);
+  assert.equal(isCadOpenableFile('robot_mjcf.xml'), true);
+});
+
+test('#1483: servo datasheet syncs joint effort/velocity, bracket insert creates real 3D PartInstance, and prismatic uses force label', async () => {
+  const {
+    findServoById,
+    servoSpecToJointSettings,
+    buildServoBracketDraftResult,
+    buildServoBracketInstance,
+  } = await import('../src/robotics/servoCatalog');
+  const { t } = await import('../src/i18n/studioI18n');
+
+  const servo = findServoById('standard-55g');
+  assert.ok(servo, 'Standard 55g Servo must exist');
+  const settings = servoSpecToJointSettings(servo);
+  assert.equal(settings.lower, -90);
+  assert.equal(settings.upper, 90);
+  assert.ok(Math.abs((settings.effort ?? 0) - 1078.7) < 0.2, `expected ~1078.7 N·mm, got ${settings.effort}`);
+  assert.equal(settings.velocity, 375);
+
+  const draftRes = buildServoBracketDraftResult('standard-55g', { wallThicknessMm: 2.5, clearanceMm: 0.3 }, 'ko');
+  assert.equal(draftRes.ok, true);
+  if (draftRes.ok) {
+    const baseDoc: StudioDoc = { format: 'barocss-cad-model', schema: 3, units: 'mm', nodes: [], parameters: {}, outputs: {}, instances: [] };
+    const inst = buildServoBracketInstance(baseDoc, draftRes.draft);
+    assert.equal(inst.name, 'Standard 55g Servo Bracket');
+    assert.equal(inst.doc.nodes.length, 2, 'bracket doc must contain sketch + extrude solid nodes');
+    assert.equal(inst.doc.nodes[0]?.kind, 'sketch');
+    assert.equal(inst.doc.nodes[1]?.kind, 'extrude');
+  }
+
+  // Prismatic vs Revolute gravity labels in KO & EN
+  assert.ok(t('ko', 'jointsPanel.holdingGravityForce', { value: '0.003669', unit: 'N' }).includes('추력'));
+  assert.ok(!t('ko', 'jointsPanel.holdingGravityForce', { value: '0.003669', unit: 'N' }).includes('토크'));
+  assert.ok(t('ko', 'jointsPanel.holdingGravityTorque', { value: '12.5', unit: 'N·mm' }).includes('토크'));
+  assert.ok(t('en', 'jointsPanel.holdingGravityForce', { value: '0.003669', unit: 'N' }).includes('force'));
+  assert.ok(t('en', 'jointsPanel.holdingGravityTorque', { value: '12.5', unit: 'N·mm' }).includes('torque'));
+});
+
+test('#1484: faceLabel localizes in KO, mateDraftGuide preserves 1-DOF casing, and robot export/gravity messages localize', async () => {
+  const { faceLabel } = await import('../src/ui/matePanelEditors');
+  const { mateDraftGuide } = await import('../src/ui/MatePanel');
+  const { localizeRobotExportMessage } = await import('../src/robot/useRobotExports');
+  const { localizeGravityErrorMessage } = await import('../src/ui/GravityExperimentPanel');
+  const { t } = await import('../src/i18n/studioI18n');
+
+  const trKo = ((key: Parameters<typeof t>[1], vars?: Record<string, string | number>) => t('ko', key, vars)) as Parameters<typeof faceLabel>[2];
+  assert.equal(faceLabel('b0.top', { 'b0.top': { kind: 'plane', point: [0, 0, 10], normal: [0, 0, 1] } } as never, trKo), '윗면');
+  assert.equal(faceLabel('b0.bottom', { 'b0.bottom': { kind: 'plane', point: [0, 0, 0], normal: [0, 0, -1] } } as never, trKo), '아랫면');
+  assert.equal(faceLabel('b0.side0', { 'b0.side0': { kind: 'plane', point: [10, 0, 5], normal: [1, 0, 0] } } as never, trKo), '측면 1');
+  assert.equal(faceLabel('b0.cyl0', { 'b0.cyl0': { kind: 'cylinder', outer: false, radius: 2.1, point: [0, 0, 0], axis: [0, 0, 1] } } as never, trKo), '구멍 Ø4.2');
+  assert.equal(faceLabel('b0.cyl1', { 'b0.cyl1': { kind: 'cylinder', outer: true, radius: 2.2, point: [0, 0, 0], axis: [0, 0, 1] } } as never, trKo), '원통면 Ø4.4');
+
+  const guide = mateDraftGuide({ kind: 'slider', picks: [{ ref: { part: 'p1', face: 'f1' } } as never, { ref: { part: 'p2', face: 'f2' } } as never], error: null }, trKo);
+  assert.ok(guide.headline.includes('1-DOF'), `expected uppercase 1-DOF in "${guide.headline}"`);
+  assert.ok(!guide.headline.includes('1-dof'), `must not contain lowercase 1-dof in "${guide.headline}"`);
+
+  assert.ok(localizeRobotExportMessage('Base part: no body with a volume: massless', 'ko').includes('무질량'));
+  assert.ok(localizeRobotExportMessage('UsdPhysics has no attribute for a gear coupling or a joint\'s effort and velocity limits: they are kept as barocss: custom attributes.', 'ko').includes('사용자 지정 속성'));
+  assert.ok(localizeGravityErrorMessage('[ROBOT] A static gravity experiment requires one connected open revolute or continuous joint without couplings.', 'ko').includes('정적 중력 해석'));
+});
