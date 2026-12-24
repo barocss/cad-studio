@@ -65,12 +65,17 @@ export function isCameraAlignedToPlaneNormal(
   return Math.acos(dot) <= toleranceRad;
 }
 
-/** Returns true when finishing a non-empty sketch on a part with no 3D bodies should frame the new profile (#700). */
+/**
+ * Returns true when finishing a non-empty sketch on a part with no 3D bodies should frame the new profile (#700, #1357).
+ * Only triggers when `autoLookAtSketch` is enabled — in 3D-space sketching (`autoLookAtSketch === false`),
+ * the user's chosen camera angle and zoom are preserved without arbitrary zoom-out/reset.
+ */
 export function shouldFitFinishedSketchOnExit(opts: {
   readonly bodyCount: number;
   readonly isEmpty: boolean;
+  readonly autoLookAtSketch?: boolean;
 }): boolean {
-  return !opts.isEmpty && opts.bodyCount === 0;
+  return Boolean(opts.autoLookAtSketch) && !opts.isEmpty && opts.bodyCount === 0;
 }
 
 export interface FinishedSketchFitPlane {

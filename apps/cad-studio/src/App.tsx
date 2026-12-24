@@ -47,7 +47,8 @@ import { createStudioStore, StudioStoreProvider } from './state/store';
 import { useVariantExplorer } from './state/useVariantExplorer';
 import { indexedDbBlobStore } from './ui/blobStore';
 import { parseDevPluginQueryParam, parseInstallPluginQueryParam } from './plugins/studioPluginHost';
-const Hud = lazy(() => import('./ui/Hud').then(m => ({ default: m.Hud })));
+const loadHud = () => import('./ui/Hud');
+const Hud = lazyNamed(loadHud, 'Hud');
 import { ModelTools } from './ui/ModelTools';
 const NamedSectionViews = lazy(() => import('./ui/NamedSectionViews').then(m => ({ default: m.NamedSectionViews })));
 import { StudioNoticeStack } from './ui/StudioNoticeStack';
@@ -152,6 +153,7 @@ function StudioShell() {
   }, []);
   useEffect(() => {
     const preload = () => {
+      void loadHud().catch(() => {});
       void loadStepExportPanel().catch(() => {});
       void loadModelExportDialogs().catch(() => {});
       void loadExportRuntime().catch(() => {});
@@ -1660,6 +1662,19 @@ function StudioShell() {
     layout.setDockCollapsed(false);
     if (!dockDocked) layout.setDockSheet(true);
   }, [activeInspectorTask, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
+  const prevStepAskRef = useRef(false);
+  useEffect(() => {
+    const isOpen = Boolean(stepAsk);
+    const wasOpen = prevStepAskRef.current;
+    prevStepAskRef.current = isOpen;
+    if (!isOpen || wasOpen) return;
+    if (chat && !proposalsForceChatSlot) {
+      setChat(false);
+    }
+    setDockTab('inspect');
+    layout.setDockCollapsed(false);
+    if (!dockDocked) layout.setDockSheet(true);
+  }, [stepAsk, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
 
   const prevSelectionActiveRef = useRef<boolean | null>(null);
   const prevBlockingTaskRef = useRef<boolean>(hasBlockingInspectorTask);
@@ -1789,7 +1804,7 @@ function StudioShell() {
       ? 'inspect'
       : dockTab;
   const dockHiddenByChatSlot = chatColumnShown;
-  const effectiveDockHidden = dockHidden || dockHiddenByChatSlot;
+  const effectiveDockHidden = (dockHidden || dockHiddenByChatSlot) && !stepAsk;
   const desiredDockWidth = activeDockTab === 'labs' ? layout.labsDockWidth : layout.dockWidth;
   const chatShownWidth = chatColumnShown ? layout.chatShown : 0;
   const maxAllowedDockWidth = computeMaxDockWidth({
@@ -2189,15 +2204,15 @@ function StudioShell() {
         )}
       </div>
 
-      {!effectiveDockHidden && !(dockDocked && layout.dockCollapsed && !activeCommandOrCut) && (
+      {!effectiveDockHidden && !(dockDocked && layout.dockCollapsed && !activeCommandOrCut && !stepAsk) && (
       <Dock
         width={effectiveDockWidth}
         maxWidth={maxAllowedDockWidth}
         onWidth={activeDockTab === 'labs' ? layout.setLabsDockWidth : layout.setDockWidth}
         onResetWidth={activeDockTab === 'labs' ? layout.resetLabsDockWidth : layout.resetDockWidth}
         docked={dockDocked}
-        collapsed={layout.dockCollapsed && !activeCommandOrCut}
-        sheet={layout.dockSheet || (!dockDocked && activeCommandOrCut)}
+        collapsed={layout.dockCollapsed && !activeCommandOrCut && !stepAsk}
+        sheet={layout.dockSheet || (!dockDocked && (activeCommandOrCut || Boolean(stepAsk)))}
         sheetRightOffset={chatColumnShown && !hudInInspector ? layout.chatShown : 0}
         hideStrip
         surface={hudInInspector ? 'command-hud' : c.cutDraft ? 'assembly-cut' : sketch ? 'sketch' : activeDockTab}

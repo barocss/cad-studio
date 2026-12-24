@@ -95,6 +95,8 @@
   "inspector.emptySelectionDesc": "뷰포트나 트리에서 바디·면·모서리를 선택하면 외관, 재질, 형상 정보를 볼 수 있습니다.",
   "inspector.emptyDocTitle": "빈 파트 스튜디오",
   "inspector.emptyDocDesc": "새 2D 스케치를 시작하거나 기본 솔리드를 배치해 모델링을 시작하세요.",
+  "inspector.sketchOnlyNoBodies": "스케치 {count}개 · 솔리드 바디 없음",
+  "inspector.datumOnlyNoBodies": "기준 요소 {count}개 · 솔리드 바디 없음",
   "inspector.startSketchCta": "새 스케치 시작",
   "inspector.emptyAssemblyTitle": "빈 어셈블리",
   "inspector.emptyAssemblyDesc": "카탈로그·파일에서 부품을 삽입하거나 파트 스튜디오에서 첫 부품을 만들어 조립을 시작하세요.",

@@ -95,6 +95,8 @@
   "inspector.emptySelectionDesc": "Select a body, face, or edge in the viewport or tree to inspect appearance, material, and geometry.",
   "inspector.emptyDocTitle": "Empty Part Studio",
   "inspector.emptyDocDesc": "Start a 2D Sketch or insert a primitive solid to begin modeling.",
+  "inspector.sketchOnlyNoBodies": "{count} sketch · No solid bodies",
+  "inspector.datumOnlyNoBodies": "{count} datum · No solid bodies",
   "inspector.startSketchCta": "Start Sketch",
   "inspector.emptyAssemblyTitle": "Empty Assembly",
   "inspector.emptyAssemblyDesc": "Insert a part from the catalog or file, or create your first part in Design to start assembling.",

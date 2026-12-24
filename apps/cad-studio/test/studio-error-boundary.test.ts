@@ -151,6 +151,17 @@ test('#1335/#1336/#1342/#1345: seamless reload handoff preserves undo/redo, supp
 
   const inspectorSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioInspectorColumn.tsx'), 'utf8');
   assert.match(inspectorSrc, /void loadRobotInspector\(\)\.catch\(\(\) => \{\}\);/, '#1345: RobotInspector must idle-preload so Joint click never hits stale deploy chunks');
+  assert.match(inspectorSrc, /key=\{`\$\{surface\}:\$\{recoveryResetCount\}`\}/, '#1354: SilentLazyBoundary must support deterministic recovery remount');
+
+  // #1354: Hud lazy hardening + unified Enter/Apply commit path + IME/repeat guard + #1358 Drawing STEP export dock visibility
+  assert.match(appSrc, /lazyNamed\(loadHud,\s*'Hud'\)/, '#1354: Hud must use resilient lazyNamed');
+  assert.match(appSrc, /void loadHud\(\)\.catch\(\(\) => \{\}\);/, '#1354: Hud must idle-preload');
+  assert.match(appSrc, /effectiveDockHidden = \(dockHidden \|\| dockHiddenByChatSlot\) && !stepAsk/, '#1358: STEP export dock must stay visible from Drawing workspace even when chat or drawing hides dock');
+  assert.match(sessionSrc, /applyHudRef\.current\(cur\)/, '#1354: global Enter commit must route through applyHudRef for parity with Apply button');
+
+  const keyboardSrc = readFileSync(resolve(import.meta.dirname, '../src/app/useStudioKeyboard.ts'), 'utf8');
+  assert.match(keyboardSrc, /!event\.isComposing && event\.keyCode !== 229/, '#1354: Enter handler must guard IME composition');
+  assert.match(keyboardSrc, /else if \(active\) \{\s*event\.preventDefault\(\);\s*if \(event\.repeat\) return;/, '#1354: held Enter key must not double-commit active command');
 });
 
 test('loadExportRuntime retries once when dynamic import resolves to undefined and guards missing exports (#1349)', async () => {

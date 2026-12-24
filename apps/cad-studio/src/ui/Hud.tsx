@@ -1430,6 +1430,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           variant="default"
           disabled={applyShownBlocked && !clampedPreview}
           data-hud-clamped-apply={clampedPreview ? 'true' : undefined}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
           onClick={() => {
             if (!applyBlocked) {
               onApply(active);

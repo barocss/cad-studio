@@ -29,6 +29,46 @@ import { translateMassSew } from '../i18n/surfaceMassI18n';
 import { FeatureHeroCard } from './FeatureHeroCard';
 import { resolveContextPrimaryActions, resolveSelectedFeatureHero, type ContextPrimaryActionId } from './featureHeroModel';
 
+const PART_SKETCH_NODE_KINDS = new Set(['sketch', 'driven-sketch', 'rounded-rectangle-inset', 'skeleton']);
+const PART_DATUM_NODE_KINDS = new Set([
+  'offset-plane',
+  'midplane',
+  'three-point-plane',
+  'plane-at-angle',
+  'tangent-plane',
+  'plane-along-path',
+]);
+
+export interface PartEmptyInspectorState {
+  readonly kind: 'has-bodies' | 'empty' | 'sketches-only';
+  readonly sketchCount: number;
+  readonly datumCount: number;
+}
+
+/**
+ * Classifies whether the Design inspector should show "Empty Part Studio" vs a
+ * sketch/datum summary card when `bodies.length === 0` (e.g. after undoing the first Extrude, #1357).
+ */
+export function classifyPartEmptyInspectorState(
+  doc: Pick<StudioDoc, 'nodes'>,
+  bodyCount: number,
+): PartEmptyInspectorState {
+  let sketchCount = 0;
+  let datumCount = 0;
+  for (const node of doc.nodes) {
+    if (!node || node.suppressed) continue;
+    if (PART_SKETCH_NODE_KINDS.has(node.kind)) sketchCount += 1;
+    else if (PART_DATUM_NODE_KINDS.has(node.kind)) datumCount += 1;
+  }
+  if (bodyCount > 0) {
+    return { kind: 'has-bodies', sketchCount, datumCount };
+  }
+  if (sketchCount > 0 || datumCount > 0) {
+    return { kind: 'sketches-only', sketchCount, datumCount };
+  }
+  return { kind: 'empty', sketchCount: 0, datumCount: 0 };
+}
+
 export const CotsPhysicalOverrideControls = lazyNamed(
   () => import('./CotsPhysicalOverrideControls'),
   'CotsPhysicalOverrideControls',
@@ -412,27 +452,79 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                 )}
               </div>
             </div>
-          ) : (
-            <div className="insp-body part-summary" data-empty-doc-inspector="true">
-              <div className="insp-row-head">
-                <span className="insp-group-title">{t('inspector.emptyDocTitle')}</span>
-              </div>
-              {changes.onStartSketch && (
-                <div className="pt-1">
-                  <Button
-                    type="button"
-                    variant="default"
-                    size="sm"
-                    className="w-full"
-                    data-empty-doc-start-sketch="true"
-                    onClick={() => changes.onStartSketch!()}
-                  >
-                    {t('inspector.startSketchCta')}
-                  </Button>
+          ) : (() => {
+            const emptyState = classifyPartEmptyInspectorState(doc, bodies.length);
+            if (emptyState.kind === 'sketches-only') {
+              const summaryBadge = emptyState.sketchCount > 0
+                ? t('inspector.sketchOnlyNoBodies', { count: emptyState.sketchCount })
+                : t('inspector.datumOnlyNoBodies', { count: emptyState.datumCount });
+              return (
+                <div className="insp-body part-summary" data-sketch-only-part-inspector="true">
+                  <div className="insp-row-head">
+                    <span className="insp-group-title">{t('inspector.partOverview')}</span>
+                    <span className="insp-pill">{summaryBadge}</span>
+                  </div>
+                  <div className="flex flex-col gap-1.5 pt-1">
+                    {emptyState.sketchCount > 0 && heroProps?.onTriggerAction && (
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <Button
+                          type="button"
+                          variant="default"
+                          size="sm"
+                          data-sketch-only-extrude="true"
+                          onClick={() => heroProps.onTriggerAction?.('extrude')}
+                        >
+                          {t('cmd.extrude')}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          data-sketch-only-revolve="true"
+                          onClick={() => heroProps.onTriggerAction?.('revolve')}
+                        >
+                          {t('cmd.revolve')}
+                        </Button>
+                      </div>
+                    )}
+                    {changes.onStartSketch && (
+                      <Button
+                        type="button"
+                        variant={emptyState.sketchCount > 0 && heroProps?.onTriggerAction ? 'outline' : 'default'}
+                        size="sm"
+                        className="w-full"
+                        data-empty-doc-start-sketch="true"
+                        onClick={() => changes.onStartSketch!()}
+                      >
+                        {t('inspector.startSketchCta')}
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
-          )
+              );
+            }
+            return (
+              <div className="insp-body part-summary" data-empty-doc-inspector="true">
+                <div className="insp-row-head">
+                  <span className="insp-group-title">{t('inspector.emptyDocTitle')}</span>
+                </div>
+                {changes.onStartSketch && (
+                  <div className="pt-1">
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="sm"
+                      className="w-full"
+                      data-empty-doc-start-sketch="true"
+                      onClick={() => changes.onStartSketch!()}
+                    >
+                      {t('inspector.startSketchCta')}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            );
+          })()
         )}
         {!sel1 && !selBodies.length && bodies.length > 0 && fresh && partMass && !singlePointCloud && (() => {
           const box = nativeBoundsOf(bodies);
