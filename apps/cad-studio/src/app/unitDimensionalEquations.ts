@@ -54,15 +54,31 @@ export function unitLabelForDimension(dim: PhysicalDimension): string {
   }
 }
 
+const ANGLE_PARAM_TOKENS: ReadonlySet<string> = new Set([
+  'angle', 'deg', 'degs', 'degree', 'degrees', 'rad', 'rads', 'radian', 'radians',
+  'tilt', 'yaw', 'roll', 'slope', 'draft', 'twist', 'azimuth', 'taper',
+]);
+const AREA_PARAM_TOKENS: ReadonlySet<string> = new Set(['area', 'surface']);
+const DIMENSIONLESS_PARAM_TOKENS: ReadonlySet<string> = new Set([
+  'count', 'num', 'qty', 'copies', 'teeth', 'steps', 'ratio', 'factor', 'scale', 'index', 'n',
+  'holes', 'bolts', 'ribs', 'fins', 'blades', 'slots', 'rows', 'cols', 'segments', 'sides', 'turns',
+]);
+
 export function inferParameterDimension(name: string): PhysicalDimension {
-  const lower = name.toLowerCase();
-  if (/(angle|deg|rad|tilt|pitch|yaw|roll|slope|draft|twist|azimuth|sweep)/.test(lower)) {
+  // Split on camelCase, underscores, hyphens, and digits so `rad` matches only whole tokens
+  // (never `flange_radius` / `bore_radius`, #571) and linear `pitch` stays `length`.
+  const tokens = name
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  if (tokens.some(tok => ANGLE_PARAM_TOKENS.has(tok))) {
     return 'angle';
   }
-  if (/(area|surface)/.test(lower)) {
+  if (tokens.some(tok => AREA_PARAM_TOKENS.has(tok))) {
     return 'area';
   }
-  if (/(count|num|qty|copies|teeth|steps|ratio|factor|scale|index|n_|^n$)/.test(lower)) {
+  if (tokens.some(tok => DIMENSIONLESS_PARAM_TOKENS.has(tok))) {
     return 'dimensionless';
   }
   return 'length';

@@ -2214,7 +2214,9 @@ export function applyVertexCornerRadius(
   return {
     ok: true,
     shape: current,
-    readout: `Corner R ${round2(appliedRadius)} mm (${uniqueDesc.length} ${uniqueDesc.length === 1 ? 'vertex' : 'vertices'})`,
+    readout: uniqueDesc.length === 1
+      ? srT('sketch.reason.cornerReadoutOne', { r: round2(appliedRadius) })
+      : srT('sketch.reason.cornerReadoutMany', { r: round2(appliedRadius), count: uniqueDesc.length }),
   };
 }
 
@@ -2323,7 +2325,9 @@ export function applyMultiVertexCornerRadius(
     appliedRadius: roundedApplied,
     requestedRadius: round2(radiusMm),
     clamped,
-    readout: `Corner R ${roundedApplied} mm (${appliedCount} ${appliedCount === 1 ? 'vertex' : 'vertices'})`,
+    readout: appliedCount === 1
+      ? srT('sketch.reason.cornerReadoutOne', { r: roundedApplied })
+      : srT('sketch.reason.cornerReadoutMany', { r: roundedApplied, count: appliedCount }),
   };
 }
 

@@ -4,6 +4,7 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import { parseShortcutTokens } from '@barocss/studio-ui/kbd';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { loadStudioLocale, t as studioT, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
+import { resolveHollowFeatureLabel } from '../features/mesh/meshConversionAndHollowGuards';
 
 /** Format a keyboard shortcut string OS-aware (`⇧⌘Z`/`⌘Z` on macOS, `Ctrl+Shift+Z`/`Ctrl+Z` on Windows/Linux — #458). */
 export function formatOsShortcut(spec: string, isMac?: boolean): string {
@@ -208,6 +209,10 @@ function classifyNodeBatch(
   allNodes?: readonly StudioDoc['nodes'][number][],
 ): string | null {
   if (nodes.length === 0) return null;
+  if (allNodes && allNodes.length >= nodes.length) {
+    const hollowLabel = resolveHollowFeatureLabel(allNodes, allNodes.length - 1, locale);
+    if (hollowLabel) return hollowLabel;
+  }
   for (let i = nodes.length - 1; i >= 0; i--) {
     const n = nodes[i];
     const kind = n?.kind;

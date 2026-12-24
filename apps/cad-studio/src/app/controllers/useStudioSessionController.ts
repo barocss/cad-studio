@@ -6118,6 +6118,8 @@ export function useStudioSessionController(options?: {
       };
     },
     onNewPartReplaced: prev => {
+      // Dismiss any lingering crash-recovery offer once the user explicitly starts a New Part (#583).
+      dismissRecovery();
       if (prev.preserveNotice) {
         setToast(prev.preserveNotice);
         return;

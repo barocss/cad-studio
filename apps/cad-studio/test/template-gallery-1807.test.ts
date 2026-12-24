@@ -69,3 +69,17 @@ test('#1807 TemplatePreviewArtwork renders crisp SVG previews for every template
     assert.ok(html.startsWith('<svg') && html.includes('viewBox="0 0 240 132"'), `Expected valid SVG for ${kind}`);
   }
 });
+
+test('#572 templateMetaForEntry localizes built-in, parametric, and assembly template titles & descriptions in Korean', () => {
+  const robotKo = templateMetaForEntry('6-DOF Industrial Robot Arm', 'desc', 'assemblies', 'ko');
+  const moldKo = templateMetaForEntry('4-Body Injection Mold Tooling', 'desc', 'assemblies', 'ko');
+  const emptyKo = templateMetaForEntry('Empty part', 'desc', 'starters', 'ko');
+
+  assert.equal(robotKo.id, 'assemblies:6-DOF Industrial Robot Arm');
+  assert.equal(robotKo.name, '6자유도 산업용 로봇 팔');
+  assert.match(robotKo.description, /로봇 팔/);
+  assert.equal(moldKo.name, '4-바디 사출 금형 툴링');
+  assert.equal(emptyKo.name, '빈 파트');
+  // Original English name stays searchable in Korean locale
+  assert.equal(filterTemplateGalleryItems([robotKo, moldKo, emptyKo], 'all', 'Robot Arm').length, 1);
+});

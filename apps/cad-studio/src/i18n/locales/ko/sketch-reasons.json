@@ -22,6 +22,8 @@
   "sketch.reason.cornerRadiusTooLarge": "R{r} 반지름이 이 모서리에 맞지 않습니다: 모서리가 너무 짧습니다(최대 R{max}).",
   "sketch.reason.cornerAlreadySmooth": "모서리가 이미 접선으로 부드럽거나 일직선입니다.",
   "sketch.reason.cornerNonFinite": "모서리 반지름 계산에서 유효하지 않은 형상이 생성되었습니다.",
+  "sketch.reason.cornerReadoutOne": "모깎기 R {r} mm (꼭짓점 1개)",
+  "sketch.reason.cornerReadoutMany": "모깎기 R {r} mm (꼭짓점 {count}개)",
   "sketch.reason.splitInvalidSegment": "중간 분할에 유효하지 않은 세그먼트 인덱스입니다.",
   "sketch.reason.splitStraightOnly": "중간 분할은 현재 직선 세그먼트만 지원합니다.",
   "sketch.reason.splitZeroLength": "길이가 0인 세그먼트는 분할할 수 없습니다.",

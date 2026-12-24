@@ -7,7 +7,7 @@ import {
 import type { StudioSixDofController } from './sixDofViewportController';
 import { canvasPlaneToWorld, type DocPlane, type StudioDoc } from '@barocss/cad-model/doc';
 import { hasActiveExpressionEditor, tryInsertDimensionReference, type StagedDimensionPromotion } from '../app/expressionReferenceBridge';
-import type { SketchShape } from '@barocss/cad-model/sketch';
+import { isDefaultPlane, type SketchShape } from '@barocss/cad-model/sketch';
 import type { FilletEndpoints } from '../app/filletEndpoints';
 import type { FilletPickedEdgeHighlight } from '../app/filletPickedEdgeHighlight';
 import type { ExplodeTrailSegment } from './assemblyExplode';
@@ -824,7 +824,9 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       displayMode: p.displayMode,
       displayModeUnsupported: displayModeScope(p),
       showMeshWireframe: p.showMeshWireframe ?? true,
-      showGrid: p.showGrid ?? true,
+      // Suppress the 3D XY world floor grid when sketching on a non-default plane (XZ/YZ/face):
+      // viewing the XY floor edge-on projects a dense horizontal band across the canvas center (#583).
+      showGrid: (p.showGrid ?? true) && !(p.sketch && !isDefaultPlane(p.sketch.plane)),
       gridUnit: p.units === 'inch' ? 'inch' : 'mm',
       meshBodyKeys: p.meshBodyKeys,
       isolatedInstances: displayModeScope(p) ? undefined : p.isolatedInstances,
@@ -1384,7 +1386,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
 
   const displayScope = displayModeScope(props), hasInstances = !!props.instances?.length;
   useEffect(() => { if (backend) props.onBackend?.(backend); }, [backend, props.onBackend]);
-  useEffect(() => { renderer.current?.setState(viewState()); request(); }, [props.modelUnavailable, props.selection, props.ghost, props.bodyOpacities, props.offsets, props.transforms, props.bodyColors, props.bodyMaterials, props.bodyLookKeys, props.faceColors, props.hiddenBodies, props.hoverBody, props.displayMode, props.showMeshWireframe, props.showGrid, props.units, props.meshBodyKeys, props.isolatedInstances, props.isolatedBodies, props.isolationContextMode, props.peekTarget, props.selectOtherPreview, displayScope, hasInstances, backend]);
+  useEffect(() => { renderer.current?.setState(viewState()); request(); }, [props.modelUnavailable, props.selection, props.ghost, props.bodyOpacities, props.offsets, props.transforms, props.bodyColors, props.bodyMaterials, props.bodyLookKeys, props.faceColors, props.hiddenBodies, props.hoverBody, props.displayMode, props.showMeshWireframe, props.showGrid, props.sketch?.plane, props.units, props.meshBodyKeys, props.isolatedInstances, props.isolatedBodies, props.isolationContextMode, props.peekTarget, props.selectOtherPreview, displayScope, hasInstances, backend]);
   // (Handles and gizmos are new objects on every render of the app: drawn again only when they move.)
   const shapeOf = (v: unknown) => JSON.stringify(v, (_k, x) => typeof x === 'function' ? undefined : x);
   const overlayKey = shapeOf([props.gizmo, props.handles]);

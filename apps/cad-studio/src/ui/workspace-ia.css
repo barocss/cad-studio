@@ -1007,10 +1007,10 @@
   z-index: var(--z-modal);
 }
 
-/* Keep bottom-left status + Repeat-Last-Command chip cleanly separated from Display in .corner-right at 1440x900 and 1024x768 (#429, #453). */
+/* Keep bottom-left status + Repeat-Last-Command chip cleanly separated from Display in .corner-right at 1440x900 and 1024x768 (#429, #453, #573). */
 .studio.ia-3panel .corner-left {
   left: calc(14px + var(--strip-w, 0px));
-  max-width: min(296px, max(160px, calc(100% - 604px)));
+  max-width: min(480px, max(200px, calc(100% - 604px)));
 }
 
 @media (max-width: 1280px) {
