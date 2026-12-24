@@ -173,7 +173,8 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
   const title = settings.title ?? fileName;
   // (The sections the settings list, as cut for them: one whose letter, view or place changed is cut again first.)
   const cuts = useMemo(() => sheetSections((cutsMade ?? []).filter(c => cutList.some(x => sameSection(x, c)))), [cutsMade, cutKey]);
-  const sectionA = sectionList.find(x => x.id === 'A' && x.view === 'front'), cutA = cutsMade?.find(c => c.id === 'A' && c.view === 'front');
+  const sectionA = sectionList.find(x => x.id === 'A' && x.view === 'front');
+  const cutA = sectionA ? cutsMade?.find(c => sameSection(c, sectionA)) : undefined;
   const layout = useMemo(() => views && layoutSheet(views, settings, sectionExtents(settings, cuts)), [views, settings, cuts]);
   // Diameter dimensions on a hole read as its callout (count, size or thread, depth, counterbore or countersink).
   // (D155: a diameter on a face with a fit class shows the class and its limits; a class with no row, an issue.)

@@ -25,6 +25,14 @@ import {
   type DrawingInspectorTabId,
 } from '../src/ui/drawing/inspectorTabState';
 import { DrawingInspectorTabs, DrawingInspectorTabsView } from '../src/ui/drawing/DrawingInspectorTabs';
+import { hitSheetDimension } from '../src/ui/drawing/sheetDimensionHitTest';
+import { applyDrawingSheetPresentation } from '../src/ui/drawing/sectionPresentation';
+import { SHEET_SCALE_PRESETS } from '../src/ui/drawing/SheetScaleControl';
+import { SectionKind } from '../src/ui/drawing/SectionKind';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { assemblySectionsCut } from '../../../packages/barocss-cad-worker/src/assemblySectionsCut';
+import { evaluateCadPart, outputOf } from '@barocss/cad';
+import type { DrawingDimension, Sheet } from '@barocss/cad-model/drawing';
 import {
   DrawingAiCopilotBar,
   DrawingAiCopilotBarView,
@@ -387,4 +395,162 @@ test('DrawingAiCopilotBar builds structured prompts and wires Auto-Dim, Fix Issu
   assert.equal(manualPrompts.length, 2);
   assert.match(manualPrompts[0], /Fix the open drawing issues/);
   assert.match(manualPrompts[1], /Lay out and auto-dimension/);
+});
+
+test('#1409 assemblySectionsCut cuts world-transformed assembly B-Reps and reports exact coordinate when empty', () => {
+  const part = evaluateCadPart({
+    format: 'barocss-cad-part',
+    version: 1,
+    units: 'mm',
+    parameters: {},
+    features: [
+      {
+        id: 'sk1',
+        kind: 'sketch',
+        plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+        profile: 'rectangle',
+        min: [0, 0],
+        max: [40, 20],
+      },
+      { id: 'ext1', kind: 'extrude', sketch: 'sk1', height: 15 },
+    ],
+  });
+  const brep = outputOf(part, 'ext1').brep;
+
+  // Interior cut at Y = 10 succeeds with hatched section rings.
+  const okCuts = assemblySectionsCut([brep], [{ id: 'A', view: 'front', at: 10 }], 'y-');
+  assert.equal(okCuts.length, 1);
+  assert.equal(okCuts[0].result.ok, true);
+  if (okCuts[0].result.ok) {
+    assert.ok(okCuts[0].result.rings.length >= 1, 'expected at least 1 section hatch ring');
+    assert.ok(okCuts[0].result.projection.edges.length >= 4, 'expected projected section edges');
+  }
+
+  // Cut behind the assembly at Y = 50 reports exact Y = 50 coordinate.
+  const emptyCuts = assemblySectionsCut([brep], [{ id: 'A', view: 'front', at: 50 }], 'y-');
+  assert.equal(emptyCuts[0].result.ok, false);
+  if (!emptyCuts[0].result.ok) {
+    assert.match(emptyCuts[0].result.error, /Y = 50/);
+  }
+});
+
+test('#1409 DrawingAiCopilotBar disables Auto-Dim with assembly scope reason tooltip when scopeKind is assembly', () => {
+  const asmTree = DrawingAiCopilotBarView({
+    context: { sheetName: 'Sheet 1', dimensionCount: 0, issueCodes: [], scopeKind: 'assembly' },
+    canAutoDimension: false,
+    canFixIssues: false,
+    issueCount: 0,
+    onAutoDimension() { assert.fail('auto-dim must not execute in assembly scope'); },
+    onFixIssues() {},
+  });
+  const autoDimBtn = findElements(asmTree, el => el.type === 'button' && el.props['data-ai-action'] === 'auto-dim')[0];
+  assert.equal(autoDimBtn.props.disabled, true);
+  assert.match(String(autoDimBtn.props['data-tip-desc']), /part scope|파트 범위/i);
+});
+
+test('#1413 hitSheetDimension selects manual dimensions (linear 64 and diameter Ø8 THRU) near text or lines', () => {
+  const dims: DrawingDimension[] = [
+    { id: 'd1', kind: 'linear', view: 'top', orient: 'horizontal', a: { at: [0, 0] }, b: { at: [64, 0] }, place: [32, 20] },
+    { id: 'd2', kind: 'diameter', view: 'top', of: { at: [32, 16] }, place: [44, 24] },
+  ];
+  const mockSheet = {
+    groups: [
+      {
+        role: 'dimension',
+        id: 'd1',
+        view: 'top',
+        marks: [
+          { kind: 'line', a: [40, 50], b: [104, 50], pen: 'thin' },
+          { kind: 'text', at: [72, 48], text: '64', size: 3.5, anchor: 'middle' },
+        ],
+      },
+      {
+        role: 'dimension',
+        id: 'd2',
+        view: 'top',
+        marks: [
+          { kind: 'line', a: [72, 66], b: [90, 54], pen: 'thin' },
+          { kind: 'text', at: [92, 54], text: 'Ø8 THRU', size: 3.5, anchor: 'start' },
+        ],
+      },
+    ],
+  } as unknown as Sheet;
+
+  // Click slightly offset from thin line / text glyph still resolves exact dimension.
+  assert.equal(hitSheetDimension([72, 47], mockSheet, dims, 3.2)?.id, 'd1');
+  assert.equal(hitSheetDimension([98, 53], mockSheet, dims, 3.2)?.id, 'd2');
+  assert.equal(hitSheetDimension([10, 10], mockSheet, dims, 3.2), null);
+});
+
+test('#1413 SectionKind enables hatch on Offset (stepped), offers Broken-out (partial), Detail scale includes 4:1, and callout B avoids A-A overlap', () => {
+  assert.ok(SHEET_SCALE_PRESETS.includes(4), 'expected 4:1 in SHEET_SCALE_PRESETS');
+
+  // Offset (stepped) section keeps hatch enabled + exposes spacing/angle & Broken-out option.
+  const html = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { locale: 'ko' },
+      createElement(SectionKind, {
+        section: { id: 'A', view: 'front', at: 10, steps: [{ past: 20, at: 5 }] },
+        hatchPartScope: true,
+        views: null,
+        onSet() {},
+        presentation: { hatch: { spacingMm: 3, angleDeg: 60 } },
+        onPresentationChange() {},
+      }),
+    ),
+  );
+  assert.match(html, /aria-label="Section A hatch"[^>]*checked=""/);
+  assert.doesNotMatch(html, /aria-label="Section A hatch"[^>]*disabled=""/);
+  assert.match(html, /value="broken-out"/);
+  assert.match(html, /aria-label="Section A hatch spacing"/);
+  assert.match(html, /aria-label="Section A hatch angle"/);
+
+  // applyDrawingSheetPresentation applies stepped hatch spacing/angle + relocates colliding Detail B label.
+  const sheet = {
+    groups: [
+      {
+        role: 'section',
+        id: 'A',
+        marks: [
+          { kind: 'hatch', rings: [[[0, 0], [20, 0], [20, 20], [0, 20]]], spacing: 2.5, angle: Math.PI / 4, pen: 'thin' },
+        ],
+      },
+      {
+        role: 'section',
+        view: 'top',
+        marks: [
+          { kind: 'text', at: [58, 42], text: 'A', size: 4, anchor: 'middle' },
+        ],
+      },
+      {
+        role: 'detail',
+        id: 'B',
+        view: 'top',
+        marks: [
+          { kind: 'arc', center: [50, 50], u: [8, 0], v: [0, -8], t0: 0, t1: Math.PI * 2, pen: 'thin' },
+          { kind: 'text', at: [57, 43], text: 'B', size: 3.5, anchor: 'start', bold: true },
+        ],
+      },
+    ],
+  } as unknown as Sheet;
+
+  const presented = applyDrawingSheetPresentation(sheet, {
+    sectionPresentation: { A: { hatch: { spacingMm: 4, angleDeg: 30 } } },
+  });
+  assert.ok(presented);
+  const secHatch = presented.groups[0].marks[0];
+  assert.equal(secHatch.kind, 'hatch');
+  if (secHatch.kind === 'hatch') {
+    assert.equal(secHatch.spacing, 4);
+    assert.ok(Math.abs(secHatch.angle - (30 * Math.PI) / 180) < 1e-9);
+  }
+  const detailLabel = presented.groups[2].marks[1];
+  assert.equal(detailLabel.kind, 'text');
+  if (detailLabel.kind === 'text') {
+    assert.ok(
+      detailLabel.at[0] !== 57 || detailLabel.at[1] !== 43,
+      'expected colliding Detail B callout label to relocate clear of section A-A label',
+    );
+  }
 });

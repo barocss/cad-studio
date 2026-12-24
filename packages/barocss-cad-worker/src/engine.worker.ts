@@ -447,14 +447,20 @@ if (typeof self !== 'undefined') {
       } else if (request.type === 'volumes') {
         (self as unknown as Worker).postMessage({ id: request.id, volumes: evaluateVolumes(request.doc, 'probe', request.intersection) });
       } else if (request.type === 'drawing') {
-        const [{ projectViews }, { sectionsCut }] = await Promise.all([
+        const [{ projectViews }, { sectionsCut }, { assemblySectionsCut }] = await Promise.all([
           import('@barocss/cad-model/drawing/project'),
           import('@barocss/cad-model/drawing/section'),
+          import('./assemblySectionsCut'),
         ]);
         const made = !!request.options?.made, body = request.options?.body;
         const r = body && request.options?.sections?.length ? { error: 'Selected-body drawings do not support sections.' } : brepsFor(request.doc, { made, ...(body ? { body } : {}) });
         const drawing = 'error' in r ? { ok: false as const, error: r.error } : projectViews(r.breps, r.prefixes, request.options);
-        if (drawing.ok && request.options?.sections?.length) drawing.sections = sectionsCut(request.doc, request.options.sections, request.options.orientation, made);
+        if (drawing.ok && !('error' in r) && request.options?.sections?.length) {
+          const hasVisibleInstances = !!request.doc.instances?.some(inst => !inst.hidden);
+          drawing.sections = hasVisibleInstances
+            ? assemblySectionsCut(r.breps, request.options.sections, request.options.orientation)
+            : sectionsCut(request.doc, request.options.sections, request.options.orientation, made);
+        }
         (self as unknown as Worker).postMessage({ id: request.id, drawing });
       } else if (request.type === 'step') {
         const controller = startOp(request.id, post);

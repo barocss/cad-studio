@@ -450,5 +450,11 @@
   "drawWs.standalone.ariaMove": "Move standalone frame {index}",
   "drawWs.standalone.move": "Move frame",
   "drawWs.standalone.ariaRemove": "Remove standalone frame {index}",
-  "drawWs.standalone.remove": "Remove frame"
+  "drawWs.standalone.remove": "Remove frame",
+  "drawWs.section.kindBrokenOut": "Broken-out (partial)",
+  "drawWs.section.hatchSpacing": "Hatch spacing",
+  "drawWs.section.hatchAngle": "Hatch angle",
+  "drawWs.section.brokenOutCenterX": "Break center X",
+  "drawWs.section.brokenOutCenterY": "Break center Y",
+  "drawWs.section.brokenOutRadius": "Break radius"
 }

@@ -83,11 +83,20 @@ export function DrawingAiCopilotBarView({
           data-ai-tier="primary"
           disabled={busy || !canAutoDimension}
           aria-label="Auto-Dim"
+          title={
+            canAutoDimension
+              ? t('drawing.aiBar.autoDimDesc')
+              : context.scopeKind === 'assembly'
+                ? t('drawDims.assemblyNotice')
+                : t('drawing.aiBar.autoDimDisabledDesc')
+          }
           data-tip={t('drawing.aiBar.autoDim')}
           data-tip-desc={
             canAutoDimension
               ? t('drawing.aiBar.autoDimDesc')
-              : t('drawing.aiBar.autoDimDisabledDesc')
+              : context.scopeKind === 'assembly'
+                ? t('drawDims.assemblyNotice')
+                : t('drawing.aiBar.autoDimDisabledDesc')
           }
           onClick={() => {
             if (canAutoDimension) onAutoDimension();

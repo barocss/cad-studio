@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { SCALES, scaleLabel } from '@barocss/cad-model/drawing';
+/** Standard engineering scales including 4:1 for detail & drawing views (#1413). */
+export const SHEET_SCALE_PRESETS: readonly number[] = [...new Set([...SCALES, 4])].sort((a, b) => b - a);
 import { parseDrawingScale } from '@barocss/cad-projection/pdf';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -58,8 +60,8 @@ export function SheetScaleControl({ owner, value, automatic, onChange, label = '
   return <>
     <label className={FIELD}><span>{shownLabel}</span><NativeSelect className={`${CONTROL} min-w-[116px] shrink-0`} aria-label={label} value={value ?? automaticValue} onChange={e => { if (onChange(e.target.value === automaticValue ? undefined : Number(e.target.value))) setDraft(null); }}>
       <option value={automaticValue}>{shownAuto}{automatic !== undefined && value === undefined ? ` (${scaleLabel(automatic)})` : ''}</option>
-      {value !== undefined && !SCALES.includes(value) && <option value={value}>{scaleLabel(value)} (custom)</option>}
-      {SCALES.map(s => <option key={s} value={s}>{scaleLabel(s)}</option>)}
+      {value !== undefined && !SHEET_SCALE_PRESETS.includes(value) && <option value={value}>{scaleLabel(value)} (custom)</option>}
+      {SHEET_SCALE_PRESETS.map(s => <option key={s} value={s}>{scaleLabel(s)}</option>)}
     </NativeSelect></label>
     {!current ? <Button size="xs" variant="outline" className="self-start" aria-label={`Set custom ${target} scale`} onClick={() => { const s = value ?? automatic ?? 1; setDraft({ owner, expr: scaleLabel(s), paper: String(s), model: '1', mode: 'ratio', error: false }); }}>{t('drawing.scale.customBtn')}</Button>
       : <div aria-label={`Custom ${target} scale`} className="flex flex-col gap-1" onKeyDown={e => {

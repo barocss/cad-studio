@@ -6,6 +6,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import type { FlatPattern } from '@barocss/cad-sheet';
 import { layoutFlatPatternLabels } from '../src/ui/flatPatternLabels';
+import { expandFlatPatternForms } from '../src/sheet/expandFlatPatternForms';
 import { FlatPatternDialog } from '../src/ui/FlatPatternDialog';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 
@@ -110,4 +111,89 @@ test('#1397 layoutFlatPatternLabels offsets bend notes clear of inner Flat Cut c
   assert.ok(botY(b0.y) <= 18 || topY(b0.y) >= 32, `expected bend-0 label box [${topY(b0.y)}, ${botY(b0.y)}] to clear cutout [18, 32]`);
   assert.ok(botY(b1.y) <= 18 || topY(b1.y) >= 32, `expected bend-1 label box [${topY(b1.y)}, ${botY(b1.y)}] to clear cutout [18, 32]`);
   assert.ok(Math.abs(b0.y - b1.y) >= 2.0, `expected bend-0 and bend-1 not to overlap each other`);
+});
+
+test('#1407 expandFlatPatternForms expands multi-instance sheet-louver (count=2, spacing=9) into 2 distinct flat outlines and annotations', () => {
+  const baseFlat: FlatPattern = {
+    fixedFace: 'n1.top',
+    thickness: 1.5,
+    kFactor: 0.5,
+    box: { min: [0, 0], max: [77.87, 40.73] },
+    loops: [
+      {
+        outer: true,
+        segments: [
+          { kind: 'line', a: [0, 0], b: [77.87, 0] },
+          { kind: 'line', a: [77.87, 0], b: [77.87, 40.73] },
+          { kind: 'line', a: [77.87, 40.73], b: [0, 40.73] },
+          { kind: 'line', a: [0, 40.73], b: [0, 0] },
+        ],
+      },
+    ],
+    bends: [],
+    forms: [
+      {
+        id: 'n3',
+        kind: 'louver',
+        endCondition: 'lance',
+        direction: 'up',
+        width: 6,
+        depth: 4,
+        closed: false,
+        centerline: [{ kind: 'line', a: [21, 20], b: [39, 20] }],
+        outline: [[
+          { kind: 'line', a: [21, 17], b: [39, 17] },
+          { kind: 'line', a: [39, 17], b: [39, 23] },
+          { kind: 'line', a: [39, 23], b: [21, 23] },
+          { kind: 'line', a: [21, 23], b: [21, 17] },
+        ]],
+        labelAt: [30, 20],
+      },
+    ],
+  };
+
+  const nodes = [
+    {
+      id: 'n3',
+      kind: 'sheet-louver',
+      parent: { node: 'n2' },
+      face: 'n2.top',
+      center: [0, 0],
+      length: 18,
+      width: 6,
+      height: 4,
+      count: 2,
+      spacing: 9,
+      angle: 0,
+      direction: 'up',
+    },
+  ] as unknown as Parameters<typeof expandFlatPatternForms>[1];
+
+  const expanded = expandFlatPatternForms(baseFlat, nodes);
+  assert.equal(expanded.forms?.length, 2, 'expected 2 louver form instances in flat pattern');
+  assert.equal(expanded.forms?.[0].id, 'n3#1');
+  assert.equal(expanded.forms?.[1].id, 'n3#2');
+  assert.ok(
+    Math.abs((expanded.forms?.[1].labelAt[1] ?? 0) - (expanded.forms?.[0].labelAt[1] ?? 0) - 9) < 1e-6,
+    'expected louver instances to be separated by exact 9 mm pitch',
+  );
+
+  // Idempotency: running expandFlatPatternForms again must not double-expand.
+  const again = expandFlatPatternForms(expanded, nodes);
+  assert.equal(again.forms?.length, 2);
+
+  // Rendered FlatPatternDialog displays both louver rows & SVG groups.
+  const html = renderToStaticMarkup(
+    React.createElement(
+      StudioLocaleProvider,
+      { locale: 'ko' },
+      React.createElement(FlatPatternDialog, {
+        flat: expanded,
+        name: 'Part_29-Sheet',
+        onClose: () => {},
+      }),
+    ),
+  );
+  assert.match(html, /data-form-row="n3#1"/);
+  assert.match(html, /data-form-row="n3#2"/);
 });
