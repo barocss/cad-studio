@@ -431,5 +431,14 @@
   "hud.flipDraftPull": "Flip pull direction",
   "hud.flipLinearPatternDirection": "Flip pattern direction",
   "hud.flipRevolveDirection": "Flip revolve direction",
-  "hud.pattern.countMaxHint": "Count must be between {min} and {max}."
+  "hud.pattern.countMaxHint": "Count must be between {min} and {max}.",
+  "hud.validation.wholeNumberRange": "Whole number from {min} to {max}",
+  "hud.validation.mustBeWholeNumberRange": "{label} must be a whole number from {min} to {max}.",
+  "hud.choice.nonUniform": "Non-uniform",
+  "nodeEditor.editDraft": "Edit draft",
+  "nodeEditor.editPivotFace": "Edit pivot face",
+  "nodeEditor.targetEdges": "Target edges",
+  "nodeEditor.edgeCount": "{count} edge(s)",
+  "nodeEditor.stepUp": "Increase {label}",
+  "nodeEditor.stepDown": "Decrease {label}"
 }

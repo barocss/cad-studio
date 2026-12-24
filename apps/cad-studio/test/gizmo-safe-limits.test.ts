@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateDoc } from '@barocss/cad-model/engine';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { rectanglePart } from '@barocss/cad-model/doc';
-import { commands, type Ctx } from '@barocss/cad-model/app';
+import { commands, DRAFT_EDIT, type Ctx } from '@barocss/cad-model/app';
 import type { Active } from '../src/app/commandState';
 import {
   resolveDraftMaxSafeDeg,
@@ -12,7 +12,13 @@ import {
   resolveShellMaxSafeThicknessMm,
   sketchProfileMinHalfSpanMm,
 } from '../src/app/gizmoSafeLimits';
-import { resolveExtrudeDraftGizmoSpec } from '../src/viewport/useCommandGizmos';
+import {
+  localizeHandleLabel,
+  normalizeShellEditHandleSpec,
+  resolveDraftEditFallbackHandle,
+  resolveDraftTiltGizmoSpec,
+  resolveExtrudeDraftGizmoSpec,
+} from '../src/viewport/useCommandGizmos';
 
 test('resolveExtrudeMaxSafeDraftDeg bounds inward draft proactively before walls cross', () => {
   // 20x20 rectangle (halfSpan = 10 mm) extruded to h = 22 mm -> atan(9.4 / 22) = 23.1 deg -> floor 23 deg
@@ -180,4 +186,61 @@ test('linear & curve pattern count proactively caps at 64 so count=500 is blocke
     assert.equal(resolveProactiveFieldMax(active, 'count', []), 64);
     assert.equal(resolveProactiveFieldMax(active, 'count2', []), 64);
   }
+});
+
+test('DRAFT_EDIT (history re-edit) matches draft creation safe max even with empty face selection (#1330)', () => {
+  const boxBody = {
+    mesh: {
+      bounds: { min: [0, 0, 0] as [number, number, number], max: [40, 40, 30] as [number, number, number] },
+      faces: [],
+      edges: [],
+    },
+  } as unknown as BodyResult;
+  const active = {
+    cmd: { id: DRAFT_EDIT },
+    ctx: { selection: { bodies: [], faces: [], edges: [] } },
+    values: { sides: 'two', deg: 44, deg2: 5, pull: 'z', neutralMode: 'fixed', neutral: 15 },
+    preview: 'ok',
+  } as unknown as Active;
+  const maxDeg1 = resolveProactiveFieldMax(active, 'deg', [boxBody]);
+  const maxDeg2 = resolveProactiveFieldMax(active, 'deg2', [boxBody]);
+  assert.ok(maxDeg1 !== null && maxDeg1 >= 1 && maxDeg1 <= 44, `expected deg safe max in [1, 44], got ${maxDeg1}`);
+  assert.ok(maxDeg2 !== null && maxDeg2 >= 1 && maxDeg2 <= 44, `expected deg2 safe max in [1, 44], got ${maxDeg2}`);
+  assert.equal(resolveDraftMaxSafeDeg(active, [boxBody], 'deg'), maxDeg1);
+});
+
+test('#1314 & #1330: shell re-edit handle points inward, handle labels localize in KO, and DRAFT_EDIT synthesizes 3D tilt gizmo', () => {
+  const boxBody = {
+    mesh: {
+      bounds: { min: [0, 0, 0] as [number, number, number], max: [64, 32, 8] as [number, number, number] },
+      faces: [],
+      edges: [],
+    },
+  } as unknown as BodyResult;
+
+  // Shell history edit handle from inner floor (+Z) flips to inward (-Z) from top face
+  const normalizedShell = normalizeShellEditHandleSpec(
+    { key: 't', at: [32, 16, 2.1], dir: [0, 0, 1], min: 0.1, step: 0.5 },
+    boxBody,
+    2.1,
+  );
+  assert.deepEqual(normalizedShell.dir, [0, 0, -1]);
+  assert.ok(Math.abs(normalizedShell.at[2] - (8 - 2.1)) < 1e-6, `expected top inset z=${8 - 2.1}, got ${normalizedShell.at[2]}`);
+
+  // Handle labels translate cleanly in KO
+  assert.equal(localizeHandleLabel('Radius', 'ko'), '반지름');
+  assert.equal(localizeHandleLabel('Distance', 'ko'), '거리');
+  assert.equal(localizeHandleLabel('Wall', 'ko'), '벽');
+  assert.equal(localizeHandleLabel('Radius', 'en'), 'Radius');
+
+  // DRAFT_EDIT fallback handle restores 3D tilt gizmo spec
+  const fallback = resolveDraftEditFallbackHandle(
+    { cmd: { id: DRAFT_EDIT }, ctx: { selection: { bodies: [], faces: [], edges: [] } }, values: { sides: 'two', deg: 44, deg2: 5, pull: 'z', neutral: 4 } },
+    [boxBody],
+  );
+  assert.ok(fallback, 'expected fallback face handle for DRAFT_EDIT');
+  const tiltSpec = resolveDraftTiltGizmoSpec(fallback, { deg: 44, pull: 'z' });
+  assert.ok(tiltSpec, 'expected valid rotational arc gizmo spec for DRAFT_EDIT');
+  assert.equal(tiltSpec.min, -44);
+  assert.equal(tiltSpec.max, 44);
 });
