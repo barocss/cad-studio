@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { listThreadCatalog, lookupThreadCatalog } from '@barocss/cad-model/app';
 import { dimNumber, type ModelNode } from '@barocss/cad-model/doc';
+import { SURFACE_EMBOSS_MAX_CAP_MM } from '../app/gizmoSafeLimits';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -345,9 +346,9 @@ export const TierAKernelControls = memo(function TierAKernelControls({
               ariaLabel={t('tierA.emboss.depth')}
               dataAttr={{ 'data-emboss-depth': 'true' }}
               value={depthVal}
-              rule={RULE_POSITIVE_HALF}
+              rule={{ ...RULE_POSITIVE_HALF, max: SURFACE_EMBOSS_MAX_CAP_MM }}
               className="h-7 w-24 px-2 text-right font-mono text-[12px]"
-              onCommit={v => onPatch(patchSurfaceEmbossNode(node, { depth: v }))}
+              onCommit={v => onPatch(patchSurfaceEmbossNode(node, { depth: Math.min(SURFACE_EMBOSS_MAX_CAP_MM, v) }))}
             />
           </label>
         )}

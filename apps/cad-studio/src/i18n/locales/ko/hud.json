@@ -464,5 +464,9 @@
   "hud.splitBed.pinLengthPositiveHint": "다웰 핀 길이는 0 mm보다 커야 합니다.",
   "hud.plastic.snapFitLengthLimit": "스냅핏 빔 길이({value} mm)가 모체 바디 경계를 초과합니다 (안전 최대값 {max} mm).",
   "hud.plastic.faceBoundsSizeLimit": "{field}({value} mm)이(가) 선택한 면 경계({span} mm)를 초과합니다 (안전 최대값 {max} mm).",
-  "hud.plastic.faceBoundsPositionLimit": "{field}({value} mm) 위치가 선택한 면 경계를 벗어납니다 (안전 위치 {safe} mm)."
+  "hud.plastic.faceBoundsPositionLimit": "{field}({value} mm) 위치가 선택한 면 경계를 벗어납니다 (안전 위치 {safe} mm).",
+  "hud.step.referencePlane": "참조 평면",
+  "hud.stepText.pickTiltedFaceOtherSolid": "다른 솔리드의 기울어진 면을 선택하세요.",
+  "hud.stepText.pickParallelFaceOtherSolid": "다른 솔리드의 평행한 면을 선택하세요.",
+  "hud.guidance.hint.surfaceEmboss": "솔리드 바디에서 대상 면을 하나 이상 선택하세요."
 }

@@ -113,6 +113,16 @@ export function paletteList(
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (c.id === 'offset-face') {
+        for (const kw of ['면 이동', 'move face', 'push pull']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'replace-face') {
+        for (const kw of ['면 대체', 'replace face']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       if (c.id === ELLIPSE_TOOL_ENTRY.id || c.id === 'sketch-ellipse') {
         for (const kw of ELLIPSE_TOOL_ENTRY.searchKeywords) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);

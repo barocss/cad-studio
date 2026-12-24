@@ -323,6 +323,7 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Overlap ratio': '겹침 비율',
   Shape: '형상',
   // Construction planes, Plastic Boss/Snap-Fit, Surface, SubD (#1395)
+  'Reference plane': '참조 평면',
   'Reference plane / face': '기준 평면 / 면',
   'Pilot hole Ø': '파일럿 구멍 Ø',
   'Hole depth': '구멍 깊이',
@@ -705,6 +706,10 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Delete face · Heal through hole', '면 삭제 · 관통 구멍 치유'],
   ['Delete face · Heal fillet', '면 삭제 · 필렛 치유'],
   ['Delete face', '면 삭제'],
+  ['Heal through hole', '관통 구멍 치유'],
+  ['Heal fillet', '필렛 치유'],
+  ['Edit Project curve', '곡면 투영 편집'],
+  ['Project curve', '곡면 투영'],
   ['Base feature', '기본 피처'],
   ['Offset plane', '오프셋 평면'],
   ['Tangent plane', '접선 평면'],
@@ -1114,6 +1119,12 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   if (curvePatternCountMatch) {
     return studioT(locale, 'diagnostic.notice.curvePatternCountRange', { max: curvePatternCountMatch[1] });
   }
+  if (/Surface emboss profile extends past the target face boundary/i.test(trimmed)) {
+    return studioT(locale, 'emboss.error.profilePastBoundary');
+  }
+  if (/Surface emboss geometry folds or self-intersects at high curvature/i.test(trimmed)) {
+    return studioT(locale, 'emboss.error.selfIntersects');
+  }
   if (!table) return text;
   if (table[trimmed]) return table[trimmed];
   const pieceMatch = /^(?:Contains\s+)?(\d+)\s+(?:separate|disconnected)\s+solid\s+pieces?(?:\s+grouped\s+(?:as|under)\s+one\s+body)?(.*)$/i.exec(trimmed);
@@ -1124,7 +1135,12 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   if (dim3dMatch) {
     return `선택한 치수 유형에는 대상 ${dim3dMatch[2]}개가 필요합니다.`;
   }
-  return text
+  const localizedFaceRefs = text.replace(
+    /\b((?:Extrude|Box|Cylinder|Revolve|Loft|Sweep|Shell|Draft|Fillet|Chamfer)\s+\d+\s+·\s+(?:Top|Bottom|Front|Back|Left|Right|Side\s*\d*)(?:\s+face)?)\b/g,
+    (match) => translateHudStepText(locale, match),
+  );
+  return localizedFaceRefs
+    .replace(/\bHeal through hole\b/gi, studioT(locale, 'deleteFace.healThroughHole'))
     .replace(/\bopen-path-sweep\b/gi, studioT(locale, 'diagnostic.notice.openPathSweep'))
     .replace(/\bThin extrude\b/gi, studioT(locale, 'diagnostic.notice.thinExtrude'))
     .replace(/\bExtrude\.height\b/g, `${studioT(locale, 'directEdit.inverse.node.extrude')} · ${studioT(locale, 'directEdit.inverse.param.height')}`)

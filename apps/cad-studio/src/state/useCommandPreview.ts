@@ -38,6 +38,7 @@ import {
   resolveRibMaxSafeSpanMm,
   resolveSheetHemMaxSafeLengthMm,
   resolveSplitBedMaxSafePinLengthMm,
+  resolveSurfaceEmbossMaxSafeDepthMm,
 } from '../app/gizmoSafeLimits';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
 import type { EngineClient, ProposalOverlay } from '../engine/client';
@@ -342,6 +343,54 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         return;
       }
       for (const field of fields) {
+        if (
+          (active.cmd.id === 'surface-emboss' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-surface-emboss'))
+          && active.values.mode !== 'split-face'
+          && field.key === 'depth'
+        ) {
+          const rawDepth = Number(active.values[field.key]);
+          const safeLimit = resolveSurfaceEmbossMaxSafeDepthMm(active, active.ctx.bodies);
+          if (!Number.isFinite(rawDepth) || rawDepth <= 0 || (safeLimit && rawDepth > safeLimit.maxMm + 1e-6)) {
+            lifetime.current.retire();
+            previewRun.current.next = null;
+            previewFor.current = null;
+            setPreviewBodies(null);
+            const locale = loadStudioLocale();
+            const localizedField = translateHudFieldLabel(locale, field.label);
+            const roundedDepth = Number.isFinite(rawDepth) ? Math.round(rawDepth * 100) / 100 : 0;
+            const limitMm = safeLimit?.maxMm ?? 200;
+            const hint = !Number.isFinite(rawDepth) || rawDepth <= 0
+              ? studioT(locale, 'emboss.validation.positiveDepth')
+              : safeLimit?.isDeboss && safeLimit.bodyThicknessMm !== null
+                ? studioT(locale, 'emboss.validation.debossExceedsThickness', {
+                    depth: roundedDepth,
+                    thickness: safeLimit.bodyThicknessMm,
+                    limit: limitMm,
+                  })
+                : studioT(locale, 'emboss.validation.depthExceedsSafeLimit', {
+                    depth: roundedDepth,
+                    limit: limitMm,
+                  });
+            setActive(a => a === active ? {
+              ...a,
+              preview: 'error',
+              error: {
+                title: studioT(locale, 'command.validation.invalidField', { field: localizedField }),
+                hint,
+                detail: '',
+                diagnostic: {
+                  diagnosticCode: 'SURFACE_EMBOSS_DEPTH_LIMIT',
+                  measured: Number.isFinite(rawDepth) ? rawDepth : 0,
+                  limit: limitMm,
+                  unit: 'mm',
+                  recoveryHint: hint,
+                  context: { fieldKey: 'depth' },
+                },
+              },
+            } : a);
+            return;
+          }
+        }
         if (
           (active.cmd.id === 'split-bed' || (active.cmd.id === 'edit' && active.cmd.label === 'Split to fit the bed'))
           && field.key === 'length'

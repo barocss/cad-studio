@@ -843,8 +843,11 @@ export function resolveIdleEditCommand({
     const coilEdit = coilHistoryEditCommand(index, nodesForEdit);
     if (coilEdit) return coilEdit;
   }
+  // Only mount enclosure/surface re-edit handles while the feature editor is actively open (`editNode === index`)
+  // so closing/canceling/applying the edit panel cleanly unmounts the 3D gizmo with zero ghost handles (#1452, #1444, #1480).
+  const isEditingThisNode = editNode !== null && editNode === index;
   if (baseEdit && targetNode?.kind === 'surface-emboss') {
-    return withSurfaceEmbossEditHandles(baseEdit, index, nodesForEdit);
+    return isEditingThisNode ? withSurfaceEmbossEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'sheet-flange') {
     return withSheetFlangeEditHandles(baseEdit, index, nodesForEdit);
@@ -861,9 +864,6 @@ export function resolveIdleEditCommand({
   if (baseEdit && targetNode?.kind === 'offset-plane') {
     return withOffsetPlaneEditHandles(baseEdit, index, nodesForEdit);
   }
-  // Only mount enclosure/surface re-edit handles while the feature editor is actively open (`editNode === index`)
-  // so closing/canceling/applying the edit panel cleanly unmounts the 3D gizmo with zero ghost handles (#1452, #1444).
-  const isEditingThisNode = editNode !== null && editNode === index;
   if (baseEdit && targetNode?.kind === 'surface-extrude') {
     return isEditingThisNode ? withSurfaceExtrudeEditHandles(baseEdit, index, nodesForEdit) : null;
   }

@@ -559,8 +559,14 @@ export function localizedRibbonLabel(c: Command, t: StudioTranslateFn): string {
   return ribbonShortLabel(c);
 }
 
+const EDIT_CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  'Edit Project curve': 'cmd.editProjectCurve',
+  'Edit Replace face': 'cmd.editReplaceFace',
+  'Edit Surface emboss': 'cmd.editSurfaceEmboss',
+});
+
 export function localizedCommandTooltipLabel(c: Command, t: StudioTranslateFn): string {
-  const key = CMD_TOOLTIP_LABEL_I18N_KEY[c.id] ?? CMD_LABEL_I18N_KEY[c.id];
+  const key = CMD_TOOLTIP_LABEL_I18N_KEY[c.id] ?? CMD_LABEL_I18N_KEY[c.id] ?? EDIT_CMD_LABEL_I18N_KEY[c.label];
   return key ? t(key) : c.label;
 }
 

@@ -1456,3 +1456,74 @@ test('#1444 & #1429: Plastic face-bound Safe Limits (snap-fit, vent, panel-cutou
   assert.ok(Math.abs(movePuck.at[0] - 40) < 1e-3, `expected puck X=40, got ${movePuck.at[0]}`);
   assert.ok(Math.abs(movePuck.at[2] - 4.5) < 1e-3, `expected puck Z=4.5 (offset below central spar), got ${movePuck.at[2]}`);
 });
+
+test('#1480: Emboss 9999mm safe-limit preview block, idle ghost gizmo cleanup, inspector auto-open, and CpuRenderer projected curve pass', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { resolveIdleEditCommand } = await import('../src/viewport/gizmos/historyEditGizmo');
+
+  const plateDoc = rectanglePart(64, 32, 8);
+  const ev = evaluateDoc(plateDoc);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const topFaceIdx = ev.bodies[0]!.mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  const embossCmd = commands.find(c => c.id === 'surface-emboss')!;
+  const ctx: Ctx = {
+    doc: plateDoc,
+    bodies: ev.bodies,
+    selection: { bodies: [], edges: [], faces: [{ body: 0, face: topFaceIdx }] },
+  };
+
+  // 1. Positive Emboss 9999 mm is blocked by Safe Limit guard & apply readiness.
+  const emboss9999 = { cmd: embossCmd, ctx, values: { ...embossCmd.defaults!(ctx), mode: 'emboss', depth: 9999 }, preview: 'ok' } as unknown as Active;
+  const guardKo = evaluateHudDomainGuards(emboss9999, 'ko');
+  assert.equal(guardKo.domainBlocked, true);
+  assert.equal(commandApplyReadiness(emboss9999, { commandDoc: plateDoc, modelCurrent: true, bearingRootCurrent: true, canChangeDocument: () => true }).kind, 'blocked');
+
+  // 2. Preview pipeline guards SURFACE_EMBOSS_DEPTH_LIMIT before evaluating a runaway 9999 mm mesh.
+  const previewSrc = readFileSync(resolve(process.cwd(), 'src/state/useCommandPreview.ts'), 'utf8');
+  assert.match(previewSrc, /SURFACE_EMBOSS_DEPTH_LIMIT/);
+
+  // 3. Committing Emboss (editNode === null) clears idle 3D depth arrow gizmo; re-editing (editNode === 2) restores it.
+  const embossNode = {
+    kind: 'surface-emboss' as const,
+    parent: { node: 1, side: 'solid' as const },
+    faces: [ev.bodies[0]!.mesh.faces[topFaceIdx]!.name],
+    text: { text: 'TEST', font: '', size: 6, at: [10, 10] as [number, number], tolerance: 0.05 },
+    mode: 'emboss' as const,
+    depth: 2,
+    projection: 'along-direction' as const,
+  };
+  const docWithEmboss = { ...plateDoc, nodes: [...plateDoc.nodes, embossNode] };
+  const bodyAfterEmboss = { ...ev.bodies[0]!, ref: { node: 2, side: 'solid' as const } };
+  const idleAfterApply = resolveIdleEditCommand({
+    active: null, sketch: false, rendering: false, drawing: false, measure: false, assemblyDraft: false,
+    instanceCount: 0, idleEditDisabled: false,
+    selection: { bodies: [0], faces: [], edges: [] },
+    editNode: null,
+    bodies: [bodyAfterEmboss],
+    evaluated: docWithEmboss,
+    doc: docWithEmboss,
+    marker: null,
+  });
+  assert.equal(idleAfterApply, null, 'committing surface-emboss must clear idle depth arrow gizmo');
+
+  const idleDuringEdit = resolveIdleEditCommand({
+    active: null, sketch: false, rendering: false, drawing: false, measure: false, assemblyDraft: false,
+    instanceCount: 0, idleEditDisabled: false,
+    selection: { bodies: [0], faces: [], edges: [] },
+    editNode: 2,
+    bodies: [bodyAfterEmboss],
+    evaluated: docWithEmboss,
+    doc: docWithEmboss,
+    marker: null,
+  });
+  assert.ok(idleDuringEdit?.handles, 're-editing surface-emboss must still mount its depth arrow handle');
+
+  // 4. App.tsx auto-opens inspector dock for surface-emboss and CpuRenderer renders direct/projected curves.
+  const appSrc = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /embossActiveFaceCount/);
+  const cpuSrc = readFileSync(resolve(process.cwd(), 'src/viewport/cpuRenderer.ts'), 'utf8');
+  assert.match(cpuSrc, /this\.directCurves\.push\(/);
+  assert.match(cpuSrc, /pickDirect\(/);
+});

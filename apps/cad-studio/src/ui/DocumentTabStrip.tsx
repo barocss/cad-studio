@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import type {
-  DocumentTab,
-  DocumentTabKind,
-  DocumentTabWorkspaceState,
+import {
+  closeOtherDocumentTabs,
+  isDocumentTabClosable,
+  type DocumentTab,
+  type DocumentTabKind,
+  type DocumentTabWorkspaceState,
 } from '../app/documentTabs';
 import { t, type StudioLocale } from '../i18n/studioI18n';
 import { Icon } from './atoms';
@@ -19,6 +21,7 @@ export interface DocumentTabStripProps {
   onDuplicateTab: (tabId: string) => void;
   onReorderTab: (fromIndex: number, toIndex: number) => void;
   onDeleteTab: (tabId: string) => void;
+  onCloseOtherTabs?: (keepTabId: string) => void;
   onChangeLocale: (next: StudioLocale) => void;
 }
 
@@ -82,6 +85,7 @@ export function DocumentTabStrip({
   onDuplicateTab,
   onReorderTab,
   onDeleteTab,
+  onCloseOtherTabs,
   onChangeLocale,
 }: DocumentTabStripProps) {
   const [addMenuOpen, setAddMenuOpen] = useState(false);
@@ -98,6 +102,8 @@ export function DocumentTabStrip({
   });
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
+  const [contextMenu, setContextMenu] = useState<{ tabId: string; left: number; top: number } | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const tabScrollRef = useRef<HTMLDivElement | null>(null);
 
   const measureTabOverflow = useCallback(() => {
@@ -232,6 +238,47 @@ export function DocumentTabStrip({
     };
   }, [overflowMenuOpen, updateOverflowMenuPosition]);
 
+  useEffect(() => {
+    if (!contextMenu) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && contextMenuRef.current?.contains(target)) return;
+      setContextMenu(null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setContextMenu(null);
+      }
+    };
+    const onDismiss = () => setContextMenu(null);
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onDismiss);
+    window.addEventListener('blur', onDismiss);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onDismiss);
+      window.removeEventListener('blur', onDismiss);
+    };
+  }, [contextMenu]);
+
+  const openTabContextMenu = useCallback((event: React.MouseEvent, tabId: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const menuWidth = 184;
+    const menuHeight = 148;
+    const margin = 8;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const left = Math.max(margin, Math.min(event.clientX, vw - menuWidth - margin));
+    const top = Math.max(margin, Math.min(event.clientY, vh - menuHeight - margin));
+    setAddMenuOpen(false);
+    setOverflowMenuOpen(false);
+    setContextMenu({ tabId, left, top });
+  }, []);
+
   const activeIndex = state.tabs.findIndex((tab) => tab.id === state.activeTabId);
   const activeTab = activeIndex >= 0 ? state.tabs[activeIndex] : state.tabs[0];
 
@@ -346,23 +393,44 @@ export function DocumentTabStrip({
           }
 
           const displayTitle = formatDocumentTabTitle(tab, locale);
+          const closable = isDocumentTabClosable(state, tab.id);
 
           return (
-            <Button
+            <div
               key={tab.id}
-              type="button"
               data-doc-tab-id={tab.id}
-              variant={isActive ? 'secondary' : 'ghost'}
-              size="xs"
-              className="h-6 min-w-fit gap-1 px-1.5 text-[12px] whitespace-nowrap shrink-0"
-              onClick={() => onSelectTab(tab)}
-              onDoubleClick={() => beginRename(tab)}
+              className={`group inline-flex h-6 shrink-0 items-center rounded-md transition-colors ${isActive ? 'bg-secondary text-secondary-foreground' : 'hover:bg-muted/70'}`}
+              onContextMenu={(e) => openTabContextMenu(e, tab.id)}
             >
-              <span className="doc-tab-kind-badge inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-primary/15 text-[9px] font-bold text-[var(--studio-accent-text)]">
-                {TAB_KIND_BADGE[tab.kind]}
-              </span>
-              <span>{displayTitle}</span>
-            </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className={`h-6 min-w-fit gap-1 text-[12px] whitespace-nowrap shrink-0 hover:bg-transparent ${closable ? 'pl-1.5 pr-0.5' : 'px-1.5'}`}
+                onClick={() => onSelectTab(tab)}
+                onDoubleClick={() => beginRename(tab)}
+              >
+                <span className="doc-tab-kind-badge inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-primary/15 text-[9px] font-bold text-[var(--studio-accent-text)]">
+                  {TAB_KIND_BADGE[tab.kind]}
+                </span>
+                <span>{displayTitle}</span>
+              </Button>
+              {closable && (
+                <button
+                  type="button"
+                  data-doc-tab-close={tab.id}
+                  aria-label={`${t(locale, 'tabs.closeTab')}: ${displayTitle}`}
+                  title={t(locale, 'tabs.closeTab')}
+                  className="inline-flex h-4 w-4 mr-0.5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDeleteTab(tab.id);
+                  }}
+                >
+                  <Icon name="close" small className="h-3 w-3" />
+                </button>
+              )}
+            </div>
           );
         })}
       </div>
@@ -423,25 +491,46 @@ export function DocumentTabStrip({
               {state.tabs.map((tab) => {
                 const isActive = tab.id === state.activeTabId;
                 const displayTitle = formatDocumentTabTitle(tab, locale);
+                const closable = isDocumentTabClosable(state, tab.id);
                 return (
-                  <Button
+                  <div
                     key={tab.id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={isActive}
-                    variant={isActive ? 'secondary' : 'ghost'}
-                    size="xs"
-                    className={`w-full justify-start gap-2 text-xs ${isActive ? 'border border-primary/50 bg-primary/15 font-semibold text-foreground' : ''}`}
-                    onClick={() => {
-                      onSelectTab(tab);
-                      setOverflowMenuOpen(false);
-                    }}
+                    className={`flex items-center gap-1 rounded-md ${isActive ? 'border border-primary/50 bg-primary/15' : 'hover:bg-muted/70'}`}
+                    onContextMenu={(e) => openTabContextMenu(e, tab.id)}
                   >
-                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-primary/15 text-[10px] font-bold text-[var(--studio-accent-text)]">
-                      {TAB_KIND_BADGE[tab.kind]}
-                    </span>
-                    <span className="truncate">{displayTitle}</span>
-                  </Button>
+                    <Button
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={isActive}
+                      variant="ghost"
+                      size="xs"
+                      className={`flex-1 min-w-0 justify-start gap-2 text-xs hover:bg-transparent ${isActive ? 'font-semibold text-foreground' : ''}`}
+                      onClick={() => {
+                        onSelectTab(tab);
+                        setOverflowMenuOpen(false);
+                      }}
+                    >
+                      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-primary/15 text-[10px] font-bold text-[var(--studio-accent-text)]">
+                        {TAB_KIND_BADGE[tab.kind]}
+                      </span>
+                      <span className="truncate">{displayTitle}</span>
+                    </Button>
+                    {closable && (
+                      <button
+                        type="button"
+                        data-doc-tab-overflow-close={tab.id}
+                        aria-label={`${t(locale, 'tabs.closeTab')}: ${displayTitle}`}
+                        title={t(locale, 'tabs.closeTab')}
+                        className="inline-flex h-5 w-5 mr-0.5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteTab(tab.id);
+                        }}
+                      >
+                        <Icon name="close" small className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>,
@@ -517,6 +606,87 @@ export function DocumentTabStrip({
           </Button>
         </div>
       )}
+      {contextMenu && typeof document !== 'undefined' && (() => {
+        const ctxTab = state.tabs.find((item) => item.id === contextMenu.tabId);
+        if (!ctxTab) return null;
+        const canCloseThis = isDocumentTabClosable(state, ctxTab.id);
+        const canCloseOthers = closeOtherDocumentTabs(state, ctxTab.id).tabs.length < state.tabs.length;
+        return createPortal(
+          <div
+            ref={contextMenuRef}
+            role="menu"
+            data-testid="document-tab-context-menu"
+            className="fixed z-50 w-44 rounded-md border border-border bg-popover p-1 shadow-xl space-y-0.5"
+            style={{ left: `${contextMenu.left}px`, top: `${contextMenu.top}px` }}
+          >
+            <Button
+              type="button"
+              role="menuitem"
+              variant="ghost"
+              size="xs"
+              className="w-full justify-start text-xs"
+              onClick={() => {
+                setContextMenu(null);
+                beginRename(ctxTab);
+              }}
+            >
+              {t(locale, 'tabs.rename')}
+            </Button>
+            <Button
+              type="button"
+              role="menuitem"
+              variant="ghost"
+              size="xs"
+              className="w-full justify-start text-xs"
+              onClick={() => {
+                setContextMenu(null);
+                onDuplicateTab(ctxTab.id);
+              }}
+            >
+              {t(locale, 'tabs.duplicate')}
+            </Button>
+            <div className="my-0.5 border-t border-border/70" />
+            <Button
+              type="button"
+              role="menuitem"
+              variant="ghost"
+              size="xs"
+              disabled={!canCloseThis}
+              className="w-full justify-start text-xs"
+              onClick={() => {
+                setContextMenu(null);
+                onDeleteTab(ctxTab.id);
+              }}
+            >
+              {t(locale, 'tabs.closeTab')}
+            </Button>
+            <Button
+              type="button"
+              role="menuitem"
+              variant="ghost"
+              size="xs"
+              disabled={!canCloseOthers}
+              className="w-full justify-start text-xs"
+              onClick={() => {
+                setContextMenu(null);
+                if (onCloseOtherTabs) {
+                  onCloseOtherTabs(ctxTab.id);
+                } else {
+                  const kept = closeOtherDocumentTabs(state, ctxTab.id);
+                  for (const item of state.tabs) {
+                    if (!kept.tabs.some((k) => k.id === item.id)) {
+                      onDeleteTab(item.id);
+                    }
+                  }
+                }
+              }}
+            >
+              {t(locale, 'tabs.closeOtherTabs')}
+            </Button>
+          </div>,
+          document.body,
+        );
+      })()}
     </nav>
   );
   return topbarSlot ? createPortal(stripNode, topbarSlot) : stripNode;

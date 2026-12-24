@@ -1728,6 +1728,17 @@ function StudioShell() {
     layout.setDockCollapsed(false);
     if (!dockDocked) layout.setDockSheet(true);
   }, [activeInspectorTask, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
+  // #1480: Ensure Emboss right inspector panel opens/expands automatically when launching Emboss or picking a target face.
+  const embossActiveFaceCount = active?.cmd.id === 'surface-emboss' ? active.ctx.selection.faces.length : -1;
+  useEffect(() => {
+    if (embossActiveFaceCount < 0) return;
+    if (chat && !proposalsForceChatSlot) {
+      setChat(false);
+    }
+    setDockTab('inspect');
+    layout.setDockCollapsed(false);
+    if (!dockDocked) layout.setDockSheet(true);
+  }, [embossActiveFaceCount, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
   const prevStepAskRef = useRef(false);
   useEffect(() => {
     const isOpen = Boolean(stepAsk);
