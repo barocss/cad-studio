@@ -50,6 +50,7 @@ import { ellipseShape } from '@barocss/cad-model/sketch/ellipse';
 import { nearestSnap, shapeSnaps, type SnapPoint } from '@barocss/cad-model/sketch';
 import { currentModelSketchSnaps, modelSketchSnaps, type ModelSketchSnaps } from './modelSketchSnaps';
 import { planeOfDisplayFace, rayOnPlane, toLocal, toWorld, type SketchPlane } from '@barocss/cad-model/sketch';
+import { canAutoSnapSketchFacePlane } from '../sketch/sketchLaunch';
 import { bulgeThrough, slotSegments } from '@barocss/cad-model/sketch';
 import { pickShapeAt } from '@barocss/cad-model/sketch';
 import { respline, splineEditError, splineOutline, type SplineDef } from '@barocss/cad-model/sketch/spline';
@@ -2387,7 +2388,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     y: number,
     throttleMs: number,
   ): SketchPlane | null => {
-    if (!sk || sk.shape || (sk.done?.length ?? 0) > 0 || sk.editNode !== undefined) return null;
+    if (!sk || !canAutoSnapSketchFacePlane(sk)) return null;
     if (!renderer.current || !propsRef.current.onAutoSnapSketchPlane) return null;
     const now = performance.now();
     if (throttleMs > 0 && now - lastFaceSnapMsRef.current < throttleMs) return null;

@@ -58,6 +58,7 @@ import {
   resolveChamferSecondaryHandleSpec,
   resolveClampedFilletHandleFrame,
   resolveFilletEndRadiusHandleSpec,
+  resolveHistoryFilletEndRadiusHandleSpec,
 } from './gizmos/filletChamferGizmo';
 import {
   normalizeShellEditHandleSpec,
@@ -113,6 +114,7 @@ export {
 } from './gizmos/draftExtrudeGizmo';
 export {
   resolveFilletEndRadiusHandleSpec,
+  resolveHistoryFilletEndRadiusHandleSpec,
   resolveChamferSecondaryHandleSpec,
   resolveChamferAngleGizmoSpec,
   resolveClampedFilletHandleFrame,
@@ -704,7 +706,9 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
           const body = targetBodyOf(active, bodies);
           const origin = bodyBoundsCenter(body);
           const axisRaw = String(active.values.axis ?? 'x');
-          const dir: Vec3 = axisRaw === 'y' ? [0, 1, 0] : axisRaw === 'z' ? [0, 0, 1] : [1, 0, 0];
+          const rawDir: Vec3 = axisRaw === 'y' ? [0, 1, 0] : axisRaw === 'z' ? [0, 0, 1] : [1, 0, 0];
+          const reversed = active.values.reverseDir === 'yes';
+          const dir: Vec3 = reversed ? [-rawDir[0], -rawDir[1], -rawDir[2]] : rawDir;
           const spacing = parseOptionalNumber(active.values.step ?? active.values.spacing) ?? 20;
           const rawCount = parseOptionalNumber(active.values.count);
           if (rawCount !== null && (!Number.isInteger(rawCount) || rawCount < 2 || rawCount > PATTERN_MAX_SAFE_COUNT)) {
@@ -872,6 +876,12 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         const thickness = Number(handleValues.t ?? editedNode.thickness ?? 2);
         return rawCommandHandles.map(h => (h.key === 't' ? normalizeShellEditHandleSpec(h, shellBody, thickness) : h));
       }
+      if (editedNode?.kind === 'fillet' && editedNode.radii && editedNode.radii.length >= 2) {
+        const endRadiusSpec = resolveHistoryFilletEndRadiusHandleSpec(editedNode.radii, primaryCmdHandle);
+        if (endRadiusSpec && !rawCommandHandles.some(h => h.key === 'r1')) {
+          return [...rawCommandHandles, endRadiusSpec];
+        }
+      }
     }
     if (circularPatternGizmo) {
       const filtered = rawCommandHandles.filter(h => h.key !== 'span');
@@ -1012,7 +1022,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     const isFineHandle =
       h.step === undefined &&
       (['fillet', 'face-fillet', 'chamfer', 'shell', 'rib', 'web', 'thicken', 'draft', 'offset-surface'].includes(handleCmd.id) ||
-        ['r', 'radius', 'endRadius', 't', 'thickness', 'wallThickness', 'wall', 'inset', 'clearance'].includes(h.key));
+        ['r', 'r1', 'radius', 'endRadius', 't', 'thickness', 'wallThickness', 'wall', 'inset', 'clearance'].includes(h.key));
     const defaultHandleStep = isFineHandle
       ? (h.arc || h.unit === '°' ? 0.5 : Number.isFinite(value) && Math.abs(value) < 3 ? 0.1 : 0.25)
       : 1;

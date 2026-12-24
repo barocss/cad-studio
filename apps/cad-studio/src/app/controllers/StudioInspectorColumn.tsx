@@ -11,6 +11,7 @@ import {
   withDocCamStock,
 } from '../../cam/camDocSetup';
 import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
+import { brepsForDoc } from '../../viewport/constructionPlaneGeometry';
 import { hasImportedStepAssembly } from '@barocss/cad-model/assembly';
 import {
   classifySketchPlanePreset,
@@ -784,6 +785,7 @@ export function StudioInspectorColumn({
             customPrinters={customPrinters}
             workspace={c.workspace}
             activePartName={fileName}
+            workspacePartTabs={c.tabSessionBridgeRef.current?.listWorkspacePartTabs?.(doc)}
             onCommit={next => commit(next)}
             onFitTableCommit={next => { void commitFitTables(next); }}
             onClose={() => setLibraryOpen(false)}
@@ -1410,7 +1412,7 @@ export function StudioInspectorColumn({
               const refPlaneNode = skNode.planeRef !== undefined ? doc.nodes[skNode.planeRef] : undefined;
               let effectivePlane = skNode.plane;
               if (!effectivePlane && skNode.planeRef !== undefined) {
-                try { effectivePlane = evaluateConstructionPlaneNode(doc, skNode.planeRef).plane; } catch { /* fallback */ }
+                try { effectivePlane = evaluateConstructionPlaneNode(doc, skNode.planeRef, undefined, brepsForDoc(doc)).plane; } catch { /* fallback */ }
               }
               const planeLabel = refPlaneNode && skNode.planeRef !== undefined
                 ? featureLabel(refPlaneNode, skNode.planeRef, doc.nodes)

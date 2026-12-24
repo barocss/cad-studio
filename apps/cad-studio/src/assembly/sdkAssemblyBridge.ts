@@ -37,6 +37,7 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import { placementOf, type BodyResult } from '@barocss/cad-model/engine';
 import { MATERIALS } from '@barocss/cad-model/library/materials';
 import { jointTreeOf, type FkResult, type JointTree } from '@barocss/cad-model/robot';
+import { loopCloserOf } from '@barocss/cad-model/robot/loop';
 import { resolveAnchoredInstanceMotions } from '../viewport/instancePose';
 import { cachedEvaluateDoc, cachedFaceTableOf, cachedSnapshotOf } from '../ui/cachedDocSnapshot';
 import type { DrawingBomRow } from '@barocss/cad-projection/pdf';
@@ -519,6 +520,27 @@ export function estimateJointTreeDof(tree: JointTree): number {
   return Math.max(0, movableJoints.length - constraintsPerLoop * tree.loops.length);
 }
 
+/**
+ * Computes closed-loop effective DOF using `@barocss/cad-model/robot`'s Jacobian-rank `loopCloserOf`
+ * (nullity = `closer.freedom` + movable joints outside loops), falling back to `estimateJointTreeDof` (#1499).
+ */
+export function computeClosedLoopEffectiveDof(doc: StudioDoc, tree: JointTree): number {
+  if (tree.loops.length === 0) return estimateJointTreeDof(tree);
+  try {
+    const closer = loopCloserOf(doc, tree);
+    if (closer) {
+      const loopJointSet = new Set(closer.all);
+      const nonLoopMovable = tree.joints.filter(
+        j => j.type !== 'fixed' && !j.mimic && !loopJointSet.has(j.key),
+      ).length;
+      return Math.max(0, closer.freedom + nonLoopMovable);
+    }
+  } catch {
+    // Fall back to planar/spatial Grübler-Kutzbach loop estimate when loop mates cannot be linearized.
+  }
+  return estimateJointTreeDof(tree);
+}
+
 function countIndependentCoupledDrivenJoints(mates: readonly AssemblyMate[]): number {
   const drivenIds = new Set<string>();
   for (const mate of mates) {
@@ -555,6 +577,7 @@ export function buildAndSolveStudioSdkAssembly(
   const faceTables = new Map<string, FaceTable>();
   const partWorldMatrices = new Map<string, Matrix4>();
   let totalAdded = 0;
+  let modelJointTree: JointTree | null = null;
 
   const rootBreps = extractBrepsFromDoc(doc);
   const canonicalByShape = new Map<string, { readonly name: string; readonly partNumber: string }>();
@@ -1110,6 +1133,7 @@ export function buildAndSolveStudioSdkAssembly(
             return ev.ok ? ev.bodies.flatMap(b => (b.gear ? [b.gear] : [])) : [];
           },
         );
+        modelJointTree = tree;
         for (const joint of tree.joints) {
           if (!joint.mimic || joint.cam) continue;
           const leader = tree.joints.find(j => j.key === joint.mimic!.joint);
@@ -1142,11 +1166,15 @@ export function buildAndSolveStudioSdkAssembly(
 
   const rawSolvedState = solveUnifiedAssembly(asm);
   const coupledReduction = countIndependentCoupledDrivenJoints(asm.mates);
-  const effectiveDof = Math.max(0, rawSolvedState.dof - coupledReduction);
-  const adjustedDetail: AssemblySolveResult = coupledReduction > 0 && rawSolvedState.detail.degreesOfFreedom !== effectiveDof
+  let effectiveDof = Math.max(0, rawSolvedState.dof - coupledReduction);
+  if (modelJointTree && modelJointTree.loops.length > 0) {
+    const loopDof = computeClosedLoopEffectiveDof(doc, modelJointTree);
+    effectiveDof = Math.min(effectiveDof, loopDof);
+  }
+  const adjustedDetail: AssemblySolveResult = rawSolvedState.detail.degreesOfFreedom !== effectiveDof
     ? { ...rawSolvedState.detail, degreesOfFreedom: effectiveDof }
     : rawSolvedState.detail;
-  const solvedState: SolvedAssemblyState = coupledReduction > 0 && rawSolvedState.dof !== effectiveDof
+  const solvedState: SolvedAssemblyState = rawSolvedState.dof !== effectiveDof
     ? { ...rawSolvedState, dof: effectiveDof, detail: adjustedDetail }
     : rawSolvedState;
   return { solved: adjustedDetail, solvedState, partMappings: mappings };

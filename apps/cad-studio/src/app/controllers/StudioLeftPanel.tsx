@@ -406,7 +406,20 @@ export function StudioLeftPanel({
             onToggleHidden: c.measurementReadouts.togglePinnedMeasureVisibilityById,
             onDelete: c.measurementReadouts.removePinnedMeasureById,
           } : undefined}
-          state={{ open: browserOpen, toggle: toggleBrowser, blocked: browserActions.revealBlocked, onCollapse: clearReferencePreview }}
+          state={{
+            open: browserOpen,
+            toggle: toggleBrowser,
+            blocked: browserActions.revealBlocked,
+            onCollapse: clearReferencePreview,
+            selectedOriginPlane: c.selectedOriginPlane,
+            onSelectOriginPlane: plane => {
+              c.setSelectedOriginPlane(plane);
+              if (plane) {
+                setEditNode(null);
+                setSelection({ bodies: [], faces: [], edges: [], vertices: [], sketches: [] });
+              }
+            },
+          }}
           geometry={{
             bodies: {
               selection,

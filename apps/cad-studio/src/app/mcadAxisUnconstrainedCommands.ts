@@ -42,6 +42,7 @@ import {
 } from '@barocss/cad-model/engine';
 import { duplicateBody } from '@barocss/cad-model/chat/features';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { brepsForDoc } from '../viewport/constructionPlaneGeometry';
 
 const OK = { ok: true as const };
 const RAD2DEG = 180 / Math.PI;
@@ -950,6 +951,7 @@ export function wrapLinearPatternCommand(base: Command): Command {
       const baseDefaults = base.defaults ? base.defaults(ctx) : {};
       return {
         skipIndices: '',
+        reverseDir: 'no',
         ...baseDefaults,
       };
     },
@@ -977,11 +979,34 @@ export function wrapLinearPatternCommand(base: Command): Command {
       };
     },
     handles(ctx: Ctx, values: Values): CommandHandle[] {
-      if (values.axis !== 'picked') return base.handles ? base.handles(ctx, values) : [];
+      const reversed = values.reverseDir === 'yes';
+      if (values.axis !== 'picked') {
+        const baseHandles = base.handles ? base.handles(ctx, { ...values, spacing: Math.abs(Number(values.spacing ?? 20)) }) : [];
+        if (!reversed) return baseHandles;
+        const b = oneSelectedBody(ctx);
+        const c: Vec3 | null = b
+          ? [
+              (b.mesh.bounds.min[0] + b.mesh.bounds.max[0]) / 2,
+              (b.mesh.bounds.min[1] + b.mesh.bounds.max[1]) / 2,
+              (b.mesh.bounds.min[2] + b.mesh.bounds.max[2]) / 2,
+            ]
+          : null;
+        return baseHandles.map(h => {
+          if (h.key !== 'spacing') return h;
+          const dir: Vec3 = [h.dir[0] === 0 ? 0 : -h.dir[0], h.dir[1] === 0 ? 0 : -h.dir[1], h.dir[2] === 0 ? 0 : -h.dir[2]];
+          const s = Math.abs(Number(values.spacing ?? 20));
+          return {
+            ...h,
+            dir,
+            ...(c ? { at: [c[0] + dir[0] * s, c[1] + dir[1] * s, h.at[2]] as Vec3 } : {}),
+          };
+        });
+      }
       const b = oneSelectedBody(ctx);
-      const dir = parseVec3Value(values.dirVec);
-      if (!b || !dir) return [];
-      const s = Number(values.spacing ?? 20);
+      const rawDir = parseVec3Value(values.dirVec);
+      if (!b || !rawDir) return [];
+      const dir: Vec3 = reversed ? [-rawDir[0], -rawDir[1], -rawDir[2]] : rawDir;
+      const s = Math.abs(Number(values.spacing ?? 20));
       const c: Vec3 = [
         (b.mesh.bounds.min[0] + b.mesh.bounds.max[0]) / 2,
         (b.mesh.bounds.min[1] + b.mesh.bounds.max[1]) / 2,
@@ -1046,13 +1071,31 @@ export function wrapLinearPatternCommand(base: Command): Command {
       }
 
       if (values.axis !== 'picked') {
-        return base.build!(ctx, values);
+        const rawSpacing = Number(values.spacing);
+        const reversed = values.reverseDir === 'yes' || (Number.isFinite(rawSpacing) && rawSpacing < 0);
+        const normalizedValues = Number.isFinite(rawSpacing) && rawSpacing < 0
+          ? { ...values, spacing: Math.abs(rawSpacing) }
+          : values;
+        const built = base.build!(ctx, normalizedValues);
+        if (!reversed) return built;
+        const signDir: Vec3 = values.axis === 'y' ? [0, -1, 0] : values.axis === 'z' ? [0, 0, -1] : [-1, 0, 0];
+        const firstNewIdx = ctx.doc.nodes.length;
+        const firstNode = built.nodes[firstNewIdx];
+        if (firstNode?.kind === 'linear-pattern') {
+          const nextNodes = built.nodes.slice();
+          nextNodes[firstNewIdx] = { ...firstNode, direction: signDir };
+          return { ...built, nodes: nextNodes };
+        }
+        return built;
       }
       const selected = oneSelectedBody(ctx);
       if (!selected) throw refusal('VALUE', 'Select one body to pattern.');
-      const dir = parseVec3Value(values.dirVec);
-      if (!dir) throw refusal('VALUE', 'Pick a straight 3D edge for the custom pattern direction.');
-      const s = Number(values.spacing);
+      const rawDir = parseVec3Value(values.dirVec);
+      if (!rawDir) throw refusal('VALUE', 'Pick a straight 3D edge for the custom pattern direction.');
+      const rawS = Number(values.spacing);
+      const reversed = values.reverseDir === 'yes' || (Number.isFinite(rawS) && rawS < 0);
+      const dir: Vec3 = reversed ? [-rawDir[0], -rawDir[1], -rawDir[2]] : rawDir;
+      const s = Math.abs(rawS);
       if (!Number.isInteger(n) || n < 2 || n > 24) {
         throw refusal('VALUE', 'Linear pattern Count must be a whole number from 2 to 24.');
       }
@@ -1086,6 +1129,66 @@ export function wrapLinearPatternCommand(base: Command): Command {
         });
       }
       return doc;
+    },
+  };
+}
+
+/**
+ * Wraps `linear-feature-pattern` so `Flip direction (⇄)` reverses the direction sign (`reverseDir`)
+ * while keeping `spacing > 0` (preventing the self-contradictory `"Spacing must be positive"` error #1498).
+ */
+export function wrapLinearFeaturePatternCommand(base: Command): Command {
+  return {
+    ...base,
+    defaults(ctx: Ctx): Values {
+      const baseDefaults = base.defaults ? base.defaults(ctx) : {};
+      return {
+        reverseDir: 'no',
+        ...baseDefaults,
+      };
+    },
+    handles(ctx: Ctx, values: Values): CommandHandle[] {
+      const rawSpacing = Number(values.spacing ?? 20);
+      const reversed = values.reverseDir === 'yes' || (Number.isFinite(rawSpacing) && rawSpacing < 0);
+      const absSpacing = Number.isFinite(rawSpacing) ? Math.abs(rawSpacing) : 20;
+      const baseHandles = base.handles ? base.handles(ctx, { ...values, spacing: absSpacing }) : [];
+      if (!reversed) return baseHandles;
+      const b = oneSelectedBody(ctx);
+      const c: Vec3 | null = b
+        ? [
+            (b.mesh.bounds.min[0] + b.mesh.bounds.max[0]) / 2,
+            (b.mesh.bounds.min[1] + b.mesh.bounds.max[1]) / 2,
+            b.mesh.bounds.max[2],
+          ]
+        : null;
+      return baseHandles.map(h => {
+        if (h.key !== 'spacing') return h;
+        const dir: Vec3 = [h.dir[0] === 0 ? 0 : -h.dir[0], h.dir[1] === 0 ? 0 : -h.dir[1], h.dir[2] === 0 ? 0 : -h.dir[2]];
+        return {
+          ...h,
+          dir,
+          min: 1,
+          ...(c ? { at: [c[0] + dir[0] * absSpacing, c[1] + dir[1] * absSpacing, c[2] + dir[2] * absSpacing] as Vec3 } : {}),
+        };
+      });
+    },
+    build(ctx: Ctx, values: Values): StudioDoc {
+      const rawSpacing = Number(values.spacing);
+      const reversed = values.reverseDir === 'yes' || (Number.isFinite(rawSpacing) && rawSpacing < 0);
+      const absSpacing = Math.abs(rawSpacing);
+      if (!Number.isFinite(rawSpacing) || absSpacing === 0 || absSpacing > 10000) {
+        throw refusal('VALUE', 'Spacing must be positive and at most 10000 mm.');
+      }
+      const built = base.build!(ctx, { ...values, spacing: absSpacing });
+      if (!reversed) return built;
+      const lastIdx = built.nodes.length - 1;
+      const lastNode = built.nodes[lastIdx];
+      if (lastNode?.kind === 'linear-feature-pattern') {
+        const nextNodes = built.nodes.slice();
+        nextNodes[lastIdx] = { ...lastNode, spacing: -absSpacing };
+        return { ...built, nodes: nextNodes };
+      }
+      return built;
     },
   };
 }
@@ -1402,10 +1505,16 @@ export interface AssociativeConstructionPlaneOption {
 /** Lists all evaluated Construction Planes in `doc` for associative Mirror selection (#1173). */
 export function listAssociativeConstructionPlanes(doc: StudioDoc): AssociativeConstructionPlaneOption[] {
   const out: AssociativeConstructionPlaneOption[] = [];
+  const brepMap = brepsForDoc(doc);
   for (let i = 0; i < doc.nodes.length; i++) {
     const node = doc.nodes[i];
     if (!isConstructionPlaneNode(node)) continue;
-    const evaluated = evaluateConstructionPlaneNode(doc, i);
+    let evaluated;
+    try {
+      evaluated = evaluateConstructionPlaneNode(doc, i, undefined, brepMap);
+    } catch {
+      continue;
+    }
     if (!evaluated) continue;
     const normal = normalizeVec3(evaluated.plane.normal);
     if (!normal) continue;
@@ -1570,7 +1679,7 @@ export function wrapMirrorCommand(base: Command): Command {
       let normal: Vec3 | null = null;
       if (p.startsWith('planeRef:')) {
         const idx = Number(p.slice('planeRef:'.length));
-        const evaluated = Number.isInteger(idx) ? evaluateConstructionPlaneNode(ctx.doc, idx) : null;
+        const evaluated = Number.isInteger(idx) ? evaluateConstructionPlaneNode(ctx.doc, idx, undefined, brepsForDoc(ctx.doc)) : null;
         if (!evaluated) {
           throw refusal('VALUE', `Construction Plane #${idx + 1} could not be resolved.`);
         }

@@ -2,6 +2,7 @@ import { featureLabel, type StudioDoc } from '@barocss/cad-model/doc';
 import { bodyName, oneBody, type Ctx } from '@barocss/cad-model/app';
 import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
 import { xyPlane, type SketchPlane } from '@barocss/cad-model/sketch';
+import { brepsForDoc } from '../viewport/constructionPlaneGeometry';
 import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { translateNodeChoiceLabel } from '../i18n/fieldsRibbonI18n';
 
@@ -38,7 +39,7 @@ export function resolveSketchNodePlane(doc: StudioDoc, sketchIndex: number): Ske
   if (node.plane) return node.plane;
   if (node.planeRef !== undefined) {
     try {
-      return evaluateConstructionPlaneNode(doc, node.planeRef).plane;
+      return evaluateConstructionPlaneNode(doc, node.planeRef, undefined, brepsForDoc(doc)).plane;
     } catch {
       return xyPlane();
     }

@@ -879,6 +879,8 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     const smoothFor = (body: BodyResult, i: number) => {
       if (!allowSmooth || i === index) return undefined;
       if (body.mesh.smoothDetail) return body.mesh.smoothDetail;
+      // #1498: Keep 3-section Smooth Loft detail mesh active during live preview (when p.ghost.size > 0 or multi-body).
+      if (body.mesh.loftDetail && !p.render && !p.sketch && !p.clip) return body.mesh.loftDetail;
       if (!cylinderZoomBranch && body.mesh.cylinderDetail?.tiers.length) {
         return body.mesh.cylinderDetail.tiers[body.mesh.cylinderDetail.tiers.length - 1];
       }

@@ -478,6 +478,8 @@
   "library.insertPartFileHint": "로컬 파트 문서를 어셈블리에 배치하거나 아래 카탈로그에서 부품을 선택하세요.",
   "library.insertActivePartTitle": "현재 작업 파트: {name}",
   "library.insertActivePartCta": "현재 파트 직접 배치",
+  "library.workspacePartTabsTitle": "워크스페이스 파트 탭 ({count})",
+  "library.insertWorkspacePartCta": "배치",
   "library.activePartDefaultName": "파트 1",
   "library.activePartConfigAria": "배치할 파트 구성 선택",
   "library.activePartCurrentState": "현재 상태 그대로",

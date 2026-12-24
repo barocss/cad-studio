@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { emptyDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   addDocumentTab,
   closeOtherDocumentTabs,
@@ -95,6 +95,26 @@ export function useStageDocumentTabs(
       });
       c.setActiveSlotTitleOverride({ slotId, title: trimmed });
       return true;
+    },
+    listWorkspacePartTabs(currentDoc) {
+      const store = tabDocsRef.current;
+      const tabsState = documentTabsRef.current;
+      const snapshots = store?.snapshotAllDocs(currentDoc) ?? {};
+      const out: { readonly tabId: string; readonly title: string; readonly doc: StudioDoc; readonly isActive: boolean }[] = [];
+      for (const tab of tabsState.tabs) {
+        if (tab.kind !== 'part') continue;
+        const isActive = tab.id === tabsState.activeTabId;
+        const slotId = documentSlotForTab(tab) ?? ROOT_DOC_SLOT_ID;
+        const tabDoc = isActive ? currentDoc : snapshots[slotId];
+        if (!tabDoc || tabDoc.nodes.length === 0) continue;
+        out.push({
+          tabId: tab.id,
+          title: tab.title,
+          doc: tabDoc,
+          isActive,
+        });
+      }
+      return out;
     },
     onActiveSlotSaved(identity, rootName, savedDoc, projectBinding) {
       const store = tabDocsRef.current;

@@ -992,23 +992,39 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             ⇄
           </Button>
         )}
-        {!editingExpr && (active.cmd.id === 'linear-pattern' || active.cmd.id === 'linear-feature-pattern') && field.key === 'spacing' && (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            className="ml-1 h-7 shrink-0 px-1.5 text-[12px] font-medium"
-            data-linear-pattern-flip="true"
-            aria-label={t('hud.flipLinearPatternDirection')}
-            title={t('hud.flipLinearPatternDirection')}
-            onClick={() => {
-              const cur = Number(value);
-              onChange('spacing', Number.isFinite(cur) && Math.abs(cur) > 1e-6 ? -cur : -20, active);
-            }}
-          >
-            ⇄
-          </Button>
-        )}
+        {!editingExpr && (active.cmd.id === 'linear-pattern' || active.cmd.id === 'linear-feature-pattern') && field.key === 'spacing' && (() => {
+          const isReversed = active.values.reverseDir === 'yes' || (Number.isFinite(Number(value)) && Number(value) < 0);
+          const axisTag = String(active.values.axis ?? 'x').toUpperCase();
+          return (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className={
+                'ml-1 h-7 shrink-0 px-1.5 text-[12px] font-medium '
+                + (isReversed ? 'border-primary bg-primary/15 text-primary' : '')
+              }
+              data-linear-pattern-flip="true"
+              data-linear-pattern-reversed={isReversed ? 'true' : 'false'}
+              aria-pressed={isReversed}
+              aria-label={t('hud.flipLinearPatternDirection')}
+              title={`${t('hud.flipLinearPatternDirection')} (${isReversed ? `-${axisTag}` : `+${axisTag}`})`}
+              onClick={() => {
+                const cur = Number(value);
+                const positiveSpacing = Number.isFinite(cur) && Math.abs(cur) > 1e-6 ? Math.abs(cur) : 20;
+                const nextReversed = isReversed ? 'no' : 'yes';
+                if (onPatchValues) {
+                  onPatchValues({ reverseDir: nextReversed, spacing: positiveSpacing }, active);
+                } else {
+                  onChange('reverseDir', nextReversed, active);
+                  if (Number.isFinite(cur) && cur < 0) onChange('spacing', positiveSpacing, active);
+                }
+              }}
+            >
+              ⇄
+            </Button>
+          );
+        })()}
         {!editingExpr && active.cmd.id === 'revolve' && (field.key === 'deg' || field.key === 'angle') && (
           <Button
             type="button"

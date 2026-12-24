@@ -1,4 +1,5 @@
 import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
+import { brepsForDoc } from '../viewport/constructionPlaneGeometry';
 import { curveDomain, equationCurveToNurbs3D, evaluateCurve, type Curve } from '@barocss/cad';
 import {
   bodyKeyFor,
@@ -295,7 +296,7 @@ export function listClosedProfileSketchOptions(
 function resolveSketchPlaneForNode(doc: StudioDoc, sk: SketchNode): SketchPlane {
   if (sk.planeRef !== undefined) {
     try {
-      const evaluated = evaluateConstructionPlaneNode(doc, sk.planeRef);
+      const evaluated = evaluateConstructionPlaneNode(doc, sk.planeRef, undefined, brepsForDoc(doc));
       if (evaluated?.plane) {
         return {
           origin: [...evaluated.plane.origin] as V3,

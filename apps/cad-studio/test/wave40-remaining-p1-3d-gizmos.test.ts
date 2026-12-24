@@ -12,6 +12,7 @@ import {
   resolveCurvePatternHandleSpecs,
   resolveDraftPullArrowSpec,
   resolveFilletEndRadiusHandleSpec,
+  resolveHistoryFilletEndRadiusHandleSpec,
   resolveLoftHandleSpecs,
   resolveMirrorOffsetHandleSpec,
   resolveOffsetFaceHandleSpec,
@@ -699,4 +700,30 @@ test('QA Wave 19A (#1494, #1495): Sweep Twist/Scale & Curve Pattern timeline re-
   );
   const patHandles = wrappedPatCmd.handles?.({ doc: patDoc, bodies: boxBodies, selection: emptySelection() } as never, { spacingMode: 'count', count: 5, startOffset: 13.05 }) ?? [];
   assert.deepEqual(patHandles.map(h => h.key), ['count', 'startOffset']);
+});
+
+test('#1498 variable fillet timeline re-edit restores both Start (r) and End (r1) drag handles & smooth loft preview stays enabled', () => {
+  const radii = [
+    { at: [0, 0, 20] as const, radius: 1.5 },
+    { at: [60, 0, 20] as const, radius: 6, atEnd: true },
+  ];
+  const primaryStart = { at: [0, 0, 20] as Vec3, dir: [0, -1, 1] as Vec3 };
+  const endSpec = resolveHistoryFilletEndRadiusHandleSpec(radii, primaryStart);
+  assert.ok(endSpec, 'expected second radius handle (r1) on variable fillet timeline re-edit');
+  assert.equal(endSpec.key, 'r1');
+  assert.deepEqual(endSpec.at, [60, 0, 20]);
+  assert.ok(endSpec.min === 0.1);
+
+  // If primary handle happened to be anchored at the End vertex, r1 must anchor at Start vertex
+  const primaryEnd = { at: [60, 0, 20] as Vec3, dir: [0, -1, 1] as Vec3 };
+  const startSpec = resolveHistoryFilletEndRadiusHandleSpec(radii, primaryEnd);
+  assert.ok(startSpec);
+  assert.deepEqual(startSpec.at, [0, 0, 20]);
+
+  // Verify Viewport.tsx smoothFor renders loftDetail during live preview (ghost bodies)
+  const viewportSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/Viewport.tsx'), 'utf8');
+  assert.ok(
+    viewportSrc.includes('if (body.mesh.loftDetail && !p.render && !p.sketch && !p.clip) return body.mesh.loftDetail;'),
+    'Viewport syncDisplayedBodies smoothFor must keep smooth loftDetail active during live preview',
+  );
 });

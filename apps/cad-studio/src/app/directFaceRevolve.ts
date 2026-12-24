@@ -20,6 +20,7 @@ import { isCombineHudCommandId, wrapCombineCommand } from './combineCommand';
 import {
   wrapCircularPatternCommand,
   wrapHoleCommand,
+  wrapLinearFeaturePatternCommand,
   wrapLinearPatternCommand,
   wrapMirrorCommand,
 } from './mcadAxisUnconstrainedCommands';
@@ -443,7 +444,7 @@ export function resolveStudioCommand(cmd: Command): Command {
     }
     return wrapped;
   }
-  if (cmd.id === 'hole' || cmd.id === 'circular-pattern' || cmd.id === 'linear-pattern' || cmd.id === 'mirror') {
+  if (cmd.id === 'hole' || cmd.id === 'circular-pattern' || cmd.id === 'linear-pattern' || cmd.id === 'linear-feature-pattern' || cmd.id === 'mirror') {
     let wrapped = MCAD_AXIS_WRAPPED.get(cmd);
     if (!wrapped) {
       wrapped = cmd.id === 'hole'
@@ -452,7 +453,9 @@ export function resolveStudioCommand(cmd: Command): Command {
           ? wrapCircularPatternCommand(cmd)
           : cmd.id === 'linear-pattern'
             ? wrapLinearPatternCommand(cmd)
-            : wrapMirrorCommand(cmd);
+            : cmd.id === 'linear-feature-pattern'
+              ? wrapLinearFeaturePatternCommand(cmd)
+              : wrapMirrorCommand(cmd);
       MCAD_AXIS_WRAPPED.set(cmd, wrapped);
     }
     return wrapped;
