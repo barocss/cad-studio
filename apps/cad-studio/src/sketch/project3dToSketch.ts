@@ -11,7 +11,7 @@ import {
   type SketchPlane,
   type SketchShape,
 } from '@barocss/cad-model/sketch';
-import { buildSketchProjectedRef, mergeProjectedRefs } from './associativeProjection';
+import { buildSketchProjectedRef, mergeProjectedRefs, tagShapeWithProjectedRefId } from './associativeProjection';
 
 export type Project3DMode = 'edges' | 'face-loop' | 'intersect';
 
@@ -619,13 +619,20 @@ export function executeProject3DToSketch(input: {
 
   const startIdx = existingShapes.length;
   const merged = convertEntitiesIntoSketch(existingShapes, projected);
+  const mergedProjectedRefs = [...mergeProjectedRefs(undefined, projectedRefs)];
   const addedIndices: number[] = [];
-  for (let i = startIdx; i < merged.length; i++) addedIndices.push(i);
+  for (let i = startIdx; i < merged.length; i++) {
+    addedIndices.push(i);
+    const refForShape = mergedProjectedRefs[i - startIdx] ?? (mergedProjectedRefs.length === 1 ? mergedProjectedRefs[0] : undefined);
+    if (refForShape) {
+      merged[i] = tagShapeWithProjectedRefId(merged[i], refForShape.id);
+    }
+  }
   return {
     ok: true,
     shapes: merged,
     addedIndices,
     projectedShapes: projected,
-    projectedRefs: [...mergeProjectedRefs(undefined, projectedRefs)],
+    projectedRefs: mergedProjectedRefs,
   };
 }

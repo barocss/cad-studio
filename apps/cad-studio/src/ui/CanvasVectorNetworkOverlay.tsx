@@ -9,7 +9,7 @@ import { activateSelectedShapeInSketch, classifyOffsetDirectionForPoint, compute
 import { applyAssociativeMirror2D, applyCircularSketchPattern2D, applyLinearSketchPattern2D } from '../sketch/sketchPattern2d';
 import { executeProject3DToSketch, pick3DEntityOnSketchPlane, type Project3DMode, type Selected3DRefs } from '../sketch/project3dToSketch';
 import { getSketchProjectedRefs, mergeProjectedRefs, withSketchProjectedRefs } from '../sketch/associativeProjection';
-import { applyShapesToSketch, createRegularPolygonShape } from '../sketch/sketch2dTransform';
+import { applyShapesToSketch, computeShapeBounds, createRegularPolygonShape } from '../sketch/sketch2dTransform';
 import type { SketchProjectedRef } from '@barocss/cad-model/doc';
 import { applySketch2DBlendSelection, type Sketch2DBlendConfig } from '../sketch/sketch2dBlend';
 import { closeActiveOpenSketchChain, finishActiveOpenSketchChain, hasActiveOpenSketchChain } from '../sketch/sketchUxV2';
@@ -186,6 +186,8 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     dxMm: 25,
     dyMm: 25,
     totalAngleDeg: 360,
+    centerX: 0,
+    centerY: 0,
   });
   const [project3DMode, setProject3DMode] = useState<Project3DMode>('edges');
   const [project3DConstruction, setProject3DConstruction] = useState(false);
@@ -464,7 +466,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             })
           : applyCircularSketchPattern2D(shapes, {
               targetIndices: targets,
-              center: [0, 0],
+              center: [cfg.centerX ?? 0, cfg.centerY ?? 0],
               count: cfg.count,
               totalAngleDeg: cfg.totalAngleDeg,
             });
@@ -1433,6 +1435,54 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         return;
       }
 
+      if (activeModifyPill === 'pattern' && patternDraft.mode === 'circular') {
+        event.stopPropagation();
+        const snapTol = Math.max(hitTolMm * 1.8, 2.5);
+        let nextCenter: P2 = [pt[0], pt[1]];
+        if (!isSnapSuppressedByModifier({ altKey: event.altKey, metaKey: event.metaKey })) {
+          let bestDist = snapTol;
+          let snapped: P2 | null = null;
+          if (Math.hypot(pt[0], pt[1]) < bestDist) {
+            bestDist = Math.hypot(pt[0], pt[1]);
+            snapped = [0, 0];
+          }
+          for (const v of networkRef.current.vertices) {
+            const d = Math.hypot(v.x - pt[0], v.y - pt[1]);
+            if (d < bestDist) {
+              bestDist = d;
+              snapped = [v.x, v.y];
+            }
+          }
+          for (const sh of getSketchShapes(latestSketchRef.current)) {
+            if (sh.kind === 'circle') {
+              const d = Math.hypot(sh.c[0] - pt[0], sh.c[1] - pt[1]);
+              if (d < bestDist) {
+                bestDist = d;
+                snapped = [sh.c[0], sh.c[1]];
+              }
+            }
+          }
+          if (snapped) {
+            nextCenter = snapped;
+          } else if (snapStep > 0) {
+            nextCenter = [Math.round(pt[0] / snapStep) * snapStep, Math.round(pt[1] / snapStep) * snapStep];
+          }
+        }
+        const cx = Math.round(nextCenter[0] * 100) / 100;
+        const cy = Math.round(nextCenter[1] * 100) / 100;
+        const cleanCenter: P2 = [Object.is(cx, -0) ? 0 : cx, Object.is(cy, -0) ? 0 : cy];
+        setPatternDraft(prev => ({ ...prev, centerX: cleanCenter[0], centerY: cleanCenter[1] }));
+        dragStateRef.current = {
+          kind: 'pattern-pivot',
+          startClient: [event.clientX, event.clientY],
+          startWorld: pt,
+          startCenter: cleanCenter,
+          moved: false,
+        };
+        beginCapture(event);
+        return;
+      }
+
       if (activeModifyPill === 'blend') {
         event.stopPropagation();
         const currentShapes = getSketchShapes(latestSketchRef.current);
@@ -1809,7 +1859,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     ],
   );
 
-  const { handleSvgPointerMove, handleSvgPointerUp, handleCommitInlineDim, topologySummary, isDimensionMode, showInteractiveSvg, svgCapturesBackground, modifyStepHintKey, modifyHoverPreview, filletCorners, filletHoverPreview, smartGapGroup, redlineGuides, topHudReadout, liveCursorHudText, liveCursorScreen, inlineDimScreen, midPathInsertPreview, cursorInferenceSummary, activePathVertex } = useCanvasVnPointerMoveAndUp({ sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, inkBeautifyEnabled, onDeclareParameter, patternDraft, blendDraft, project3DMode, project3DConstruction, bodies, hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult });
+  const { handleSvgPointerMove, handleSvgPointerUp, handleCommitInlineDim, topologySummary, isDimensionMode, showInteractiveSvg, svgCapturesBackground, modifyStepHintKey, modifyHoverPreview, filletCorners, filletHoverPreview, smartGapGroup, redlineGuides, topHudReadout, liveCursorHudText, liveCursorScreen, inlineDimScreen, midPathInsertPreview, cursorInferenceSummary, activePathVertex } = useCanvasVnPointerMoveAndUp({ sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, inkBeautifyEnabled, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode, project3DConstruction, bodies, hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult });
   return (
     <div
       className="canvas-vn-viewport-layer pointer-events-none absolute inset-0 overflow-hidden"
@@ -2057,6 +2107,72 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           onPointerCancel={handleSvgPointerUp}
         >
           <CanvasVnDefsAndRegionsSvg activeMode={activeMode} symmetryAxis={symmetryAxis} spacePanActive={spacePanActive} regionShadeEnabled={regionShadeEnabled} project={project} regionShadeEval={regionShadeEval} smartGuidesResult={smartGuidesResult} modifyHoverPreview={modifyHoverPreview} filletCorners={inlineDim ? [] : filletCorners} filletHoverPreview={inlineDim ? null : filletHoverPreview} />
+          {activeModifyPill === 'pattern' && patternDraft.mode === 'circular' && (() => {
+            const pivotWorld: P2 = [patternDraft.centerX ?? 0, patternDraft.centerY ?? 0];
+            const [px, py] = project(pivotWorld);
+            if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
+            const targetIdx = validSelectedIndices.length > 0 ? validSelectedIndices[0]! : shapes.length - 1;
+            const targetBox = targetIdx >= 0 && targetIdx < shapes.length ? computeShapeBounds(shapes[targetIdx]!) : null;
+            const orbitTargetScreen = targetBox ? project([targetBox.cx, targetBox.cy]) : null;
+            const orbitR = orbitTargetScreen && Number.isFinite(orbitTargetScreen[0]) && Number.isFinite(orbitTargetScreen[1])
+              ? Math.hypot(orbitTargetScreen[0] - px, orbitTargetScreen[1] - py)
+              : 0;
+            return (
+              <g data-sketch-circular-pivot-gizmo="true">
+                {orbitR > 6 && (
+                  <circle
+                    cx={px}
+                    cy={py}
+                    r={orbitR}
+                    fill="none"
+                    stroke="#38bdf8"
+                    strokeWidth={1.25}
+                    strokeDasharray="5 4"
+                    opacity={0.75}
+                    pointerEvents="none"
+                  />
+                )}
+                <line x1={px - 12} y1={py} x2={px + 12} y2={py} stroke="#f59e0b" strokeWidth={1.6} pointerEvents="none" />
+                <line x1={px} y1={py - 12} x2={px} y2={py + 12} stroke="#f59e0b" strokeWidth={1.6} pointerEvents="none" />
+                <circle
+                  cx={px}
+                  cy={py}
+                  r={7}
+                  fill="rgba(245, 158, 11, 0.2)"
+                  stroke="#f59e0b"
+                  strokeWidth={2}
+                  pointerEvents="none"
+                />
+                <circle
+                  cx={px}
+                  cy={py}
+                  r={15}
+                  fill="transparent"
+                  className="pointer-events-auto cursor-grab"
+                  data-sketch-circular-pivot-handle="true"
+                  onPointerDown={e => {
+                    if (e.button !== 0 || spacePanActive) return;
+                    e.stopPropagation();
+                    const downPt = unproject(e.clientX, e.clientY) ?? pivotWorld;
+                    dragStateRef.current = {
+                      kind: 'pattern-pivot',
+                      startClient: [e.clientX, e.clientY],
+                      startWorld: downPt,
+                      startCenter: pivotWorld,
+                      moved: false,
+                    };
+                    beginCapture(e);
+                  }}
+                />
+                <g transform={`translate(${px + 12}, ${py - 12})`} pointerEvents="none">
+                  <rect x={0} y={-11} width={88} height={18} rx={9} fill="rgba(15,23,42,0.88)" stroke="rgba(245,158,11,0.7)" strokeWidth={1} />
+                  <text x={44} y={1} textAnchor="middle" fill="#fde68a" fontSize={10.5} fontWeight={600} fontFamily="monospace">
+                    {`${pivotWorld[0]}, ${pivotWorld[1]}`}
+                  </text>
+                </g>
+              </g>
+            );
+          })()}
           {(regionShadeEnabled || activeMode === 'paint-bucket') && regionShadeEval.hoveredRegion && !isDragging && !inlineDim && !isDimensionMode && (() => {
             const reg = regionShadeEval.hoveredRegion;
             const anchorPt = hoverWorld ?? reg.centroid;

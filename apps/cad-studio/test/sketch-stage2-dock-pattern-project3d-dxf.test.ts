@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { standardPlane, xyPlane, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { MODIFY_FLYOUT_TOOLS, SHAPE_FLYOUT_TOOLS } from '../src/sketch/sketchToolDockModel';
+import { SketchToolDock } from '../src/ui/SketchToolDock';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import {
   applyAssociativeMirror2D,
   applyCircularSketchPattern2D,
@@ -78,5 +82,113 @@ describe('PR 2 — 2D Sketch Dock Flyouts, Associative Mirror, 2D Pattern, 3D Pr
       assert.equal(dxfRes.entityCount, 2);
       assert.ok(dxfRes.dxf.includes('\r\nCIRCLE\r\n') && dxfRes.dxf.includes('\r\n42\r\n0.414214'));
     }
+  });
+
+  it('supports custom 2D circular pattern center (cx, cy), non-occluded hint banner, and mutually exclusive Line/Trim active state (#1369)', () => {
+    // 1. Custom non-origin circular pattern center (30, 20)
+    const seedRect: SketchShape = { kind: 'rectangle', a: [40, 18], b: [50, 22] };
+    const circ = applyCircularSketchPattern2D([seedRect], {
+      targetIndices: [0],
+      center: [30, 20],
+      count: 4,
+      totalAngleDeg: 360,
+    });
+    assert.equal(circ.ok, true);
+    if (!circ.ok) return;
+    assert.equal(circ.shapes.length, 4);
+    // Compute centroids of all 4 patterned shapes; average must equal custom pivot (30, 20), NOT (0, 0)!
+    let sumX = 0;
+    let sumY = 0;
+    for (const sh of circ.shapes) {
+      if (sh.kind === 'rectangle') {
+        sumX += (sh.a[0] + sh.b[0]) / 2;
+        sumY += (sh.a[1] + sh.b[1]) / 2;
+      } else if (sh.kind === 'polygon') {
+        const cx = sh.points.reduce((acc, p) => acc + p[0], 0) / sh.points.length;
+        const cy = sh.points.reduce((acc, p) => acc + p[1], 0) / sh.points.length;
+        sumX += cx;
+        sumY += cy;
+      }
+    }
+    assert.ok(Math.abs(sumX / 4 - 30) < 0.05, `circular pattern orbit center X should be 30, got ${sumX / 4}`);
+    assert.ok(Math.abs(sumY / 4 - 20) < 0.05, `circular pattern orbit center Y should be 20, got ${sumY / 4}`);
+
+    // 2. SketchToolDock circular pattern pill exposes X/Y center inputs and stacks hint banner cleanly below dock (not fixed bottom-[76px])
+    const baseSketch: SketchState = { plane: xyPlane(), tool: 'select', shape: seedRect, done: [] };
+    const patternHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(SketchToolDock, {
+          sketch: baseSketch,
+          activeCanvasMode: 'select',
+          snapStep: 1,
+          symmetryAxis: 'off',
+          canFlatten: false,
+          selectedCount: 1,
+          isPathEditing: false,
+          activeModifyPill: 'pattern',
+          patternDraft: {
+            mode: 'circular',
+            count: 4,
+            countY: 1,
+            dxMm: 25,
+            dyMm: 25,
+            totalAngleDeg: 360,
+            centerX: 30,
+            centerY: 20,
+          },
+          onChangeCanvasMode: () => {},
+          onSelectSketchTool: () => {},
+          onToggleConstruction: () => {},
+          onChangeSnapStep: () => {},
+          onChangeSymmetryAxis: () => {},
+          onFlatten: () => {},
+          onClearProfile: () => {},
+          onFinishSketch: () => {},
+        }),
+      ),
+    );
+    assert.ok(patternHtml.includes('data-sketch-pattern-center-x="true"'), 'Circular pattern pill must render center X input');
+    assert.ok(patternHtml.includes('data-sketch-pattern-center-y="true"'), 'Circular pattern pill must render center Y input');
+    assert.ok(patternHtml.includes('data-sketch-hint-bar="true"'), 'Sketch hint banner must be rendered');
+    assert.equal(
+      patternHtml.includes('fixed bottom-[76px]'),
+      false,
+      'Sketch hint banner must not use fixed bottom-[76px] trapped inside transformed dock wrapper',
+    );
+
+    // 3. Switching to Trim must mark ONLY Modify/Trim active, never both Line and Trim
+    const trimSketch: SketchState = { plane: xyPlane(), tool: 'trim', shape: null, done: [] };
+    const trimHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(SketchToolDock, {
+          sketch: trimSketch,
+          activeCanvasMode: null,
+          snapStep: 1,
+          symmetryAxis: 'off',
+          canFlatten: false,
+          selectedCount: 0,
+          isPathEditing: false,
+          activeModifyPill: null,
+          onChangeCanvasMode: () => {},
+          onSelectSketchTool: () => {},
+          onToggleConstruction: () => {},
+          onChangeSnapStep: () => {},
+          onChangeSymmetryAxis: () => {},
+          onFlatten: () => {},
+          onClearProfile: () => {},
+          onFinishSketch: () => {},
+        }),
+      ),
+    );
+    assert.ok(trimHtml.includes('data-active-slot="modify"'), 'Trim tool must set active dock slot to modify');
+    const lineMatch = trimHtml.match(/<button[^>]*data-sketch-quick-tool="polygon"[^>]*>/);
+    const modifyMatch = trimHtml.match(/<button[^>]*data-sketch-dock-tool="modify"[^>]*>/);
+    assert.ok(lineMatch && modifyMatch, 'Line and Modify buttons must be present');
+    assert.equal(lineMatch[0].includes('aria-pressed="true"'), false, 'Line button must not stay active when Trim is active');
+    assert.equal(modifyMatch[0].includes('aria-pressed="true"'), true, 'Modify/Trim button must be active when Trim is active');
   });
 });

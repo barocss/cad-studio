@@ -55,6 +55,8 @@ export interface Pattern2DPillConfig {
   readonly dxMm: number;
   readonly dyMm: number;
   readonly totalAngleDeg: number;
+  readonly centerX?: number;
+  readonly centerY?: number;
 }
 
 export interface SketchToolDockProps {
@@ -315,6 +317,8 @@ const DEFAULT_PATTERN_DRAFT: Pattern2DPillConfig = Object.freeze({
   dxMm: 25,
   dyMm: 25,
   totalAngleDeg: 360,
+  centerX: 0,
+  centerY: 0,
 });
 
 const DEFAULT_BLEND_DRAFT: Sketch2DBlendConfig = Object.freeze({
@@ -713,6 +717,7 @@ export function SketchToolDock({
                 onClick={() => {
                   setOpenFlyout(null);
                   setActiveModifyPill(null);
+                  onSelectSketchTool('select');
                   onChangeCanvasMode(activeCanvasMode === 'paint-bucket' ? null : 'paint-bucket');
                 }}
               >
@@ -797,6 +802,7 @@ export function SketchToolDock({
                 onClick={() => {
                   setOpenFlyout(null);
                   setActiveModifyPill(null);
+                  onSelectSketchTool('select');
                   onChangeCanvasMode(activeCanvasMode === 'pen' ? null : 'pen');
                 }}
               >
@@ -812,6 +818,7 @@ export function SketchToolDock({
                 onClick={() => {
                   setOpenFlyout(null);
                   setActiveModifyPill(null);
+                  onSelectSketchTool('select');
                   onChangeCanvasMode(activeCanvasMode === 'pencil' ? null : 'pencil');
                 }}
               >
@@ -827,6 +834,7 @@ export function SketchToolDock({
                 onClick={() => {
                   setOpenFlyout(null);
                   setActiveModifyPill(null);
+                  onSelectSketchTool('select');
                   onChangeCanvasMode(activeCanvasMode === 'bend' ? null : 'bend');
                 }}
               >
@@ -1165,7 +1173,7 @@ export function SketchToolDock({
                         || (item.id === 'project-3d' && activeModifyPill === 'project-3d')
                         || (item.id === 'blend' && activeModifyPill === 'blend')
                         || (item.id === 'outline-stroke' && activeModifyPill === 'outline-stroke')
-                        || ((item.id === 'trim' || item.id === 'extend' || item.id === 'split') && sketch.tool === item.id);
+                        || ((item.id === 'trim' || item.id === 'extend' || item.id === 'split') && !activeCanvasMode && activeModifyPill === null && sketch.tool === item.id);
                       return (
                         <div key={item.id}>
                           {item.destructive && <ToolbarPopoverDivider />}
@@ -2083,20 +2091,55 @@ export function SketchToolDock({
               )}
             </>
           ) : (
-            <label className="flex items-center gap-1">
-              <span className="text-muted-foreground">∠</span>
-              <Input
-                type="number"
-                step="15"
-                value={String(patternDraft.totalAngleDeg)}
-                onChange={e => updatePatternDraft({ totalAngleDeg: Number(e.target.value) || 360 })}
-                onKeyDown={e => e.stopPropagation()}
-                className="h-[27px] w-16 px-1.5 text-center font-mono text-[12.5px]"
-                aria-label={t('sketch.pattern.angle')}
-                data-sketch-pattern-angle="true"
-              />
-              <span className="font-mono text-[12px] text-muted-foreground">°</span>
-            </label>
+            <>
+              <label className="flex items-center gap-1">
+                <span className="text-muted-foreground">∠</span>
+                <Input
+                  type="number"
+                  step="15"
+                  value={String(patternDraft.totalAngleDeg)}
+                  onChange={e => updatePatternDraft({ totalAngleDeg: Number(e.target.value) || 360 })}
+                  onKeyDown={e => e.stopPropagation()}
+                  className="h-[27px] w-16 px-1.5 text-center font-mono text-[12.5px]"
+                  aria-label={t('sketch.pattern.angle')}
+                  data-sketch-pattern-angle="true"
+                />
+                <span className="font-mono text-[12px] text-muted-foreground">°</span>
+              </label>
+              <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+              <label className="flex items-center gap-1">
+                <span className="text-muted-foreground">X</span>
+                <Input
+                  type="number"
+                  step="1"
+                  value={String(patternDraft.centerX ?? 0)}
+                  onChange={e => {
+                    const parsed = Number(e.target.value);
+                    updatePatternDraft({ centerX: Number.isFinite(parsed) ? parsed : 0 });
+                  }}
+                  onKeyDown={e => e.stopPropagation()}
+                  className="h-[27px] w-14 px-1.5 text-center font-mono text-[12.5px]"
+                  aria-label={t('sketch.pattern.centerX')}
+                  data-sketch-pattern-center-x="true"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                <span className="text-muted-foreground">Y</span>
+                <Input
+                  type="number"
+                  step="1"
+                  value={String(patternDraft.centerY ?? 0)}
+                  onChange={e => {
+                    const parsed = Number(e.target.value);
+                    updatePatternDraft({ centerY: Number.isFinite(parsed) ? parsed : 0 });
+                  }}
+                  onKeyDown={e => e.stopPropagation()}
+                  className="h-[27px] w-14 px-1.5 text-center font-mono text-[12.5px]"
+                  aria-label={t('sketch.pattern.centerY')}
+                  data-sketch-pattern-center-y="true"
+                />
+              </label>
+            </>
           )}
           <Button
             type="button"
@@ -2270,9 +2313,9 @@ export function SketchToolDock({
       )}
 
 
-      {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip anchored cleanly at bottom above timeline */}
+      {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip stacked cleanly below the floating sketch ribbon & active modify pill (#1369) */}
       <div
-        className={`sketch-bottom-hint-pill pointer-events-none fixed bottom-[76px] left-1/2 z-15 max-w-[min(88vw,560px)] -translate-x-1/2 truncate rounded-full border px-3.5 py-1 text-[11.5px] tracking-tight shadow-sm backdrop-blur-md ${
+        className={`sketch-bottom-hint-pill pointer-events-none relative z-20 mt-1 max-w-[min(88vw,560px)] truncate rounded-full border px-3.5 py-1 text-[11.5px] tracking-tight shadow-sm backdrop-blur-md ${
           constraintConflict !== null
             ? 'border-red-500/60 bg-red-500/12 font-medium text-red-700 dark:text-red-300'
             : activeModifyPill !== null || constraintHintText !== null || pendingConstraintId !== null

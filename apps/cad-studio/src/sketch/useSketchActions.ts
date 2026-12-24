@@ -21,6 +21,7 @@ import { directTrimRestriction } from './directTrimReadiness';
 import { trimClickFallback } from './sketchTrimFallback';
 import { openChainFinishGuidance, unfinishedMaterialChains } from '../app/sketchOpenGuidance';
 import {
+  localizeSketchOffsetError,
   offsetRecoveryMessage,
   parseOffsetInstancesOrExpr,
   parseOffsetMagnitudeOrExpr,
@@ -81,7 +82,13 @@ import type { DirectGeometry } from '@barocss/cad-model/engine';
 import type { ViewportHandle, SketchState } from '../viewport/Viewport';
 import type { EngineClient } from '../engine/client';
 import type { DragTrimOwner, DragTrimPlan } from '../viewport/dragTrimStroke';
-import { getSketchProjectedRefs, reconcileProjectedRefsForSketchNode, withSketchProjectedRefs } from './associativeProjection';
+import {
+  getSketchProjectedRefs,
+  pruneProjectedRefsForShapes,
+  reconcileProjectedRefsForSketchNode,
+  resolveSketchNodeWithProjectedRefs,
+  withSketchProjectedRefs,
+} from './associativeProjection';
 import { preserveConstruction } from './preserveConstruction';
 import { guardSketchOffsetCommit } from './sketchOffsetSafetyGuard';
 import { normalizeArcsForPersistence, type PersistedArcPrimitive } from './arcPersistenceSanitizer';
@@ -250,7 +257,12 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if (next.offsets?.length && next.offsets === before.offsets && next !== before && !next.band) {
       const synced = syncSketchOffsets(draftShapeOrder(next), next.offsets, doc.parameters, { pruneMissingSources: true, skipProfileCheck: true });
       if (!synced.ok) {
-        setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotUpdateOffset'), hint: offsetRecoveryMessage(synced.error), detail: '' });
+        const locale = loadStudioLocale();
+        setToast({
+          title: studioT(locale, 'sketchToast.cannotUpdateOffset'),
+          hint: localizeSketchOffsetError(offsetRecoveryMessage(synced.error), (k, p) => studioT(locale, k, p)),
+          detail: '',
+        });
         return;
       }
       if (!next.shape) {
@@ -498,7 +510,14 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     });
   };
   const replaceDraftShapes = (before: SketchState, shapes: SketchShape[]) => {
-    commitDraft(before, { ...detachSketchLink(before), shape: null, done: shapes, activeOutlineIndex: undefined, picked: [], editDim: null });
+    const prunedRefs = pruneProjectedRefsForShapes(getSketchProjectedRefs(before), shapes);
+    commitDraft(
+      before,
+      withSketchProjectedRefs(
+        { ...detachSketchLink(before), shape: null, done: shapes, activeOutlineIndex: undefined, picked: [], editDim: null },
+        prunedRefs,
+      ),
+    );
   };
   const useFaceOutline = (asReferences: boolean) => {
     if (!sketch || !ownsSketch()) return;
@@ -510,7 +529,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
   };
   const clearSketchProfile = () => {
     if (!sketch || !ownsSketch() || (!sketch.shape && !sketch.done?.length)) return;
-    commitDraft(sketch, clearProfileIdentity(detachSketchLink(sketch)));
+    commitDraft(sketch, withSketchProjectedRefs(clearProfileIdentity(detachSketchLink(sketch)), undefined));
   };
   const deleteSketchSelection = (inspectedConstraintId?: string | null): boolean => {
     if (!sketch || !ownsSketch()) return false;
@@ -621,7 +640,10 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     }
     let node: SketchNode;
     try {
-      node = stored.association !== undefined ? resolveAssociativeSketch(sourceDoc, index) : currentPocketSketch(sourceDoc, index);
+      const baseNode = stored.association !== undefined ? resolveAssociativeSketch(sourceDoc, index) : currentPocketSketch(sourceDoc, index);
+      node = baseNode.projectedRefs?.length
+        ? resolveSketchNodeWithProjectedRefs(sourceDoc, index, baseNode)
+        : baseNode;
     }
     catch (error) { setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotOpenLinked'), hint: error instanceof Error ? error.message : String(error), detail: '' }); return; }
     // Bound dimensions open as the parameters' current values; a missing parameter refuses the reopen.

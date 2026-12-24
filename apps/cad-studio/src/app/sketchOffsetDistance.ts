@@ -1,7 +1,65 @@
 import { dimToExprString, isValidDimExpr, resolveDim, type Dim } from '@barocss/cad-model/doc';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 
 export const OFFSET_MAGNITUDE_ERROR = 'Enter a positive distance in mm. Choose In or Out for the direction.';
 export const OFFSET_INSTANCES_ERROR = 'Instances must be a whole number from 1 to 64 (or a valid parameter expression).';
+
+/**
+ * Translates raw English sketch-offset validation and kernel collapse errors into the active
+ * Studio locale via `sketch-tools.json` keys (#1369).
+ */
+export function localizeSketchOffsetError(
+  message: string,
+  t: (key: StudioMessageKey, params?: Record<string, string | number>) => string,
+): string {
+  if (!message) return message;
+  if (message === OFFSET_MAGNITUDE_ERROR || /^Enter a positive distance in mm/i.test(message) || /^Enter an Offset distance greater than zero/i.test(message)) {
+    return t('sketch.offset.err.positiveDistance');
+  }
+  if (message === OFFSET_INSTANCES_ERROR || /^Instances must be a whole number from 1 to 64/i.test(message)) {
+    return t('sketch.offset.err.instances');
+  }
+  if (/Offset inward collapses the rectangle/i.test(message)) {
+    return t('sketch.offset.err.rectCollapse');
+  }
+  if (/Offset inward goes past the circle/i.test(message)) {
+    return t('sketch.offset.err.circleCollapse');
+  }
+  if (/Offset inward collapses the slot/i.test(message)) {
+    return t('sketch.offset.err.slotCollapse');
+  }
+  if (/turns a segment inside out or collapses it/i.test(message)) {
+    return t('sketch.offset.err.segmentCollapse');
+  }
+  if (/reverses or collapses an arc segment/i.test(message)) {
+    return t('sketch.offset.err.arcCollapse');
+  }
+  const unknownInst = message.match(/^Unknown parameter [“"]([^”"]+)[”"] for Instances\.?$/i);
+  if (unknownInst) {
+    return t('sketch.offset.err.unknownParamInstances', { name: unknownInst[1] });
+  }
+  const unknownParam = message.match(/^Unknown parameter [“"]([^”"]+)[”"]/i);
+  if (unknownParam) {
+    return t('sketch.offset.err.unknownParam', { name: unknownParam[1] });
+  }
+  const paramPos = message.match(/^Parameter [“"]([^”"]+)[”"] must evaluate to a distance greater than zero/i);
+  if (paramPos) {
+    return t('sketch.offset.err.paramPositive', { name: paramPos[1] });
+  }
+  const exprInst = message.match(/^Expression [“"]([^”"]+)[”"] could not be evaluated for Instances/i);
+  if (exprInst) {
+    return t('sketch.offset.err.exprEvalInstances', { expr: exprInst[1] });
+  }
+  const exprEval = message.match(/^Expression [“"]([^”"]+)[”"] could not be evaluated/i);
+  if (exprEval) {
+    return t('sketch.offset.err.exprEval', { expr: exprEval[1] });
+  }
+  if (message.endsWith(' Reduce Offset distance and try again.')) {
+    const base = message.slice(0, -' Reduce Offset distance and try again.'.length);
+    return `${base} ${t('sketch.offset.err.reduceRetry')}`;
+  }
+  return message;
+}
 
 const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]{0,31}$/;
 const NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;

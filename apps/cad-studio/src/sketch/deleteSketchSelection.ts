@@ -16,6 +16,7 @@ import {
   type SketchState,
 } from '@barocss/cad-model/sketch';
 import { detachSketchLink } from '../app/sketchControls';
+import { getSketchProjectedRefs, pruneProjectedRefsForShapes, withSketchProjectedRefs } from './associativeProjection';
 
 export interface DeleteSketchSelectionOptions {
   readonly inspectedConstraintId?: string | null;
@@ -504,9 +505,9 @@ export function deleteSketchSelection(
     }
 
     if (!changed) return { changed: false, next: sketch };
-    return {
-      changed: true,
-      next: {
+    const remainingAfterPicked: SketchShape[] = [...nextDone, ...(nextShape ? [nextShape] : [])];
+    const nextAfterPicked = withSketchProjectedRefs(
+      {
         ...detachSketchLink(sketch),
         shape: nextShape,
         done: nextDone,
@@ -515,6 +516,11 @@ export function deleteSketchSelection(
         editDim: null,
         selectedRegionIds: undefined,
       },
+      pruneProjectedRefsForShapes(getSketchProjectedRefs(sketch), remainingAfterPicked),
+    );
+    return {
+      changed: true,
+      next: nextAfterPicked,
     };
   }
 
@@ -530,9 +536,8 @@ export function deleteSketchSelection(
       const nextShape = remaining.length > 0 ? remaining[remaining.length - 1] : null;
       const nextDone = remaining.length > 1 ? remaining.slice(0, -1) : [];
       const activeRemoved = activeCanonIdx >= 0 && valid.has(activeCanonIdx);
-      return {
-        changed: true,
-        next: {
+      const nextAfterSel = withSketchProjectedRefs(
+        {
           ...detachSketchLink(sketch),
           shape: nextShape,
           done: nextDone,
@@ -541,6 +546,11 @@ export function deleteSketchSelection(
           editDim: null,
           selectedRegionIds: undefined,
         },
+        pruneProjectedRefsForShapes(getSketchProjectedRefs(sketch), remaining),
+      );
+      return {
+        changed: true,
+        next: nextAfterSel,
       };
     }
   }
@@ -549,9 +559,9 @@ export function deleteSketchSelection(
   // active ellipse (#680), or active shape immediately after drawing (non-select tool).
   const isActiveEllipse = sketch.shape?.kind === 'polygon' && Boolean(sketch.shape.ellipse || sketch.shape.fromEllipse);
   if (sketch.shape && (!isSettled(sketch.shape) || isActiveEllipse || sketch.tool !== 'select')) {
-    return {
-      changed: true,
-      next: {
+    const remainingAfterActive: SketchShape[] = [...(sketch.done ?? [])];
+    const nextAfterActive = withSketchProjectedRefs(
+      {
         ...detachSketchLink(sketch),
         shape: null,
         activeOutlineIndex: undefined,
@@ -559,6 +569,11 @@ export function deleteSketchSelection(
         editDim: null,
         selectedRegionIds: undefined,
       },
+      pruneProjectedRefsForShapes(getSketchProjectedRefs(sketch), remainingAfterActive),
+    );
+    return {
+      changed: true,
+      next: nextAfterActive,
     };
   }
 

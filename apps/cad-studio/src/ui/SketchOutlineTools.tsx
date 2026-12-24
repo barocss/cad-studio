@@ -3,6 +3,7 @@ import type { SketchOffsetCornerStyle, SketchOffsetSide, SketchOffsetSpec } from
 import type { SketchState } from '../viewport/Viewport';
 import {
   formatSketchOffsetDimValue,
+  localizeSketchOffsetError,
   parseOffsetInstancesOrExpr,
   parseOffsetMagnitudeOrExpr,
 } from '../app/sketchOffsetDistance';
@@ -65,6 +66,7 @@ function ParametricOffsetRow({
   onEditOffset(offsetId: string, patch: SketchOffsetEditInput): string | undefined;
   onRemoveOffset?(offsetId: string, keepGeometry?: boolean): void;
 }) {
+  const t = useStudioT();
   const num = index + 1;
   const specDistText = formatSketchOffsetDimValue(spec.distance, '2');
   const specInstText = formatSketchOffsetDimValue(spec.instances, '1');
@@ -194,7 +196,7 @@ function ParametricOffsetRow({
           <Button type="button" variant="ghost" aria-label={`Remove offset ${num}`} onClick={() => onRemoveOffset(spec.id, false)}>Remove</Button>
         </>}
       </div>
-      {rowError && <p id={errId} className="sk-band-err" role="alert">{rowError}</p>}
+      {rowError && <p id={errId} className="sk-band-err" role="alert">{localizeSketchOffsetError(rowError, t)}</p>}
     </div>
   );
 }
@@ -355,8 +357,8 @@ export function SketchOutlineTools({
             </label>
           </div>}
         </>}
-        {insetError && <p id={insetErrorId} className="sk-band-err" role="alert">{insetError.message}</p>}
-        {offsetError && <p id={offsetErrorId} className="sk-band-err" role="alert">{offsetError}</p>}
+        {insetError && <p id={insetErrorId} className="sk-band-err" role="alert">{localizeSketchOffsetError(insetError.message, t)}</p>}
+        {offsetError && <p id={offsetErrorId} className="sk-band-err" role="alert">{localizeSketchOffsetError(offsetError, t)}</p>}
         {activeOffsets.length > 0 && onEditOffset && (
           <div role="list" aria-label="Parametric offsets">
             {activeOffsets.map((spec, idx) => (
