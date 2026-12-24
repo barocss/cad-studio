@@ -51,6 +51,7 @@ const PREREQ_RULES: readonly PrereqRule[] = [
   { pattern: /\bclosed loop\b|\b2 or more edges\b|닫힌\s*루프|모서리\s*루프/, meta: { kind: 'loop', badge: 'Loop', pillKey: 'prereq.pill.loop', action: 'pick' } },
   { pattern: /\bthree or more\b|3개\s*이상/, meta: { kind: 'multi', badge: '3+', pillKey: 'prereq.pill.multi3', action: 'pick' } },
   { pattern: /\bplaced parts?\b|배치된\s*파트/, meta: { kind: 'body', badge: 'Part', pillKey: 'prereq.pill.placedPart', action: 'pick' } },
+  { pattern: /\bcylindrical wall of a supported through hole\b|관통\s*구멍\s*원통\s*내벽/, meta: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.face', action: 'pick' } },
   { pattern: /\btwo or more\b|\btwo crossing\b|\btwo sprockets\b|\btwo members\b|\btwo cylindrical\b|\bboth distinct\b|서로\s*다른.*2개|대상\s*2개\s*이상/, meta: { kind: 'multi', badge: '2+', pillKey: 'prereq.pill.multi2', action: 'pick' } },
   { pattern: /\btwo (?:solid )?bodies\b|\b2\+ bodies\b|\banother body\b|\bmultiple bodies\b|\btwo solids\b|솔리드\s*바디(?:가|를)?\s*2개|바디(?:가|를)?\s*2개\s*이상|유효한\s*바디\s*2개/, meta: { kind: 'bodies', badge: '2+B', pillKey: 'prereq.pill.bodies2', action: 'pick' } },
   { pattern: /\bframe member\b|\bgusset\b|프레임\s*부재|거셋/, meta: { kind: 'frame', badge: 'Frame', pillKey: 'prereq.pill.frame', action: 'pick' } },
@@ -89,6 +90,15 @@ const KO_LIBRARY_CATALOG_NOUNS: Readonly<Record<string, string>> = {
 
 /** Localize well-known English kernel prerequisite reasons so KO tooltips/notices never mix EN + KO (#546, #695). */
 export function localizePrereqReason(cleaned: string, locale: StudioLocale): string {
+  if (/^select the cylindrical wall of a supported through hole\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.deleteFace');
+  }
+  if (/^finish a sketch first, or pick one sketch\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.sheetPlateSketch');
+  }
+  if (/^pick one straight edge on the skin of a sheet-metal body\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.sheetStraightEdge');
+  }
   if (/^pick one finished sketch \(or one curve\) to project onto faces\.?$/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.projectCurveSource');
   }

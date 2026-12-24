@@ -1,7 +1,7 @@
 import { resolvePlasticSplitSectionTitle } from './modelToolsRibbonPortal';
 import type { Active } from '../app/commandState';
 import { resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
-import { resolveSurfaceEmbossMaxSafeDepthMm } from '../app/gizmoSafeLimits';
+import { EXTEND_SURFACE_MAX_SAFE_MM, resolveSheetHemMaxSafeLengthMm, resolveSurfaceEmbossMaxSafeDepthMm } from '../app/gizmoSafeLimits';
 import {
   computeRibMaxAllowedMm,
   validateRibInput,
@@ -169,11 +169,49 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     }
   }
 
+  let sheetHemErrorSummary: string | null = null;
+  const isSheetHem = (cmdId === 'sheet-hem' || (cmdId === 'edit' && active.cmd.icon === 'cad-sheet-hem'))
+    && active.values.hemType !== 'rolled';
+  if (isSheetHem && active.values.length !== undefined && active.values.length !== '') {
+    const rawLen = Number(active.values.length);
+    const maxHemLen = resolveSheetHemMaxSafeLengthMm(active, active.ctx.bodies);
+    if (maxHemLen !== null && Number.isFinite(rawLen) && rawLen > maxHemLen + 1e-6) {
+      sheetHemErrorSummary = studioT(locale, 'hud.hem.lengthLimitHint', {
+        value: String(Math.round(rawLen * 100) / 100),
+        max: String(maxHemLen),
+      });
+    }
+  }
+
+  let sheetFlangeErrorSummary: string | null = null;
+  const isSheetFlange = cmdId === 'sheet-flange' || (cmdId === 'edit' && active.cmd.icon === 'cad-sheet-flange');
+  if (isSheetFlange && active.values.angle !== undefined && active.values.angle !== '') {
+    const rawAngle = Number(active.values.angle);
+    if (!Number.isFinite(rawAngle) || rawAngle < 1 || rawAngle > 179) {
+      sheetFlangeErrorSummary = studioT(locale, 'hud.flange.angleRangeHint', { min: '1', max: '179' });
+    }
+  }
+
+  let extendSurfaceErrorSummary: string | null = null;
+  const isExtendSurface = cmdId === 'extend-surface' || (cmdId === 'edit' && active.cmd.icon === 'cad-extend-surface');
+  if (isExtendSurface && active.values.distance !== undefined && active.values.distance !== '') {
+    const rawDist = Number(active.values.distance);
+    if (Number.isFinite(rawDist) && rawDist > EXTEND_SURFACE_MAX_SAFE_MM) {
+      extendSurfaceErrorSummary = studioT(locale, 'surface.error.extendDistanceTooLarge', {
+        value: String(Math.round(rawDist * 100) / 100),
+        max: String(EXTEND_SURFACE_MAX_SAFE_MM),
+      });
+    }
+  }
+
   const domainErrorSummary =
     (ribValidation && !ribValidation.valid ? ribValidation.summary : null)
     ?? (meshPlanarValidation && !meshPlanarValidation.valid ? meshPlanarValidation.message : null)
     ?? (meshHollowValidation && !meshHollowValidation.valid ? meshHollowValidation.message : null)
-    ?? embossErrorSummary;
+    ?? embossErrorSummary
+    ?? sheetHemErrorSummary
+    ?? sheetFlangeErrorSummary
+    ?? extendSurfaceErrorSummary;
 
   return {
     plasticKind,

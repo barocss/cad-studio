@@ -364,9 +364,41 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   const evidence = handleCtx.splitSourceBounds;
   const canUseHandle = () => evidence ? evidence.isCurrent() && !!splitSource?.canStart(evidence)
     : active ? active.ownsSource?.() !== false : true;
-  const rawCommandHandles: HandleSpec[] = handleCmd?.handles && canUseHandle() && !sketch && !active?.placing
+  const baseCommandHandles: HandleSpec[] = handleCmd?.handles && canUseHandle() && !sketch && !active?.placing
     ? handleCmd.handles(handleCtx, handleValues)
     : [];
+  // For `sheet-flat-cut`, cad-model computes the gizmo anchor on the unfolded 2D flat plane,
+  // which floats in mid-air over bent flanges/jogs. Snap the anchor onto the nearest 3D sheet
+  // mesh vertex while preserving relative offsets for diameter/width/length handles (#1397).
+  const rawCommandHandles: HandleSpec[] = handleCmd?.id === 'sheet-flat-cut' && baseCommandHandles.length > 0
+    ? (() => {
+        const sheetBody = handleCtx.bodies.find(b => b.sheet !== undefined) ?? handleCtx.bodies[0];
+        const pos = sheetBody?.mesh.positions;
+        const primary = baseCommandHandles[0];
+        if (!pos || pos.length < 3 || !primary) return baseCommandHandles;
+        const [px, py, pz] = primary.at;
+        let bestDistSq = Infinity;
+        let bx = px, by = py, bz = pz;
+        for (let i = 0; i + 2 < pos.length; i += 3) {
+          const dx = pos[i] - px;
+          const dy = pos[i + 1] - py;
+          const dz = pos[i + 2] - pz;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < bestDistSq) {
+            bestDistSq = d2;
+            bx = pos[i];
+            by = pos[i + 1];
+            bz = pos[i + 2];
+          }
+        }
+        if (!Number.isFinite(bestDistSq) || bestDistSq < 1e-6) return baseCommandHandles;
+        const ox = bx - px, oy = by - py, oz = bz - pz;
+        return baseCommandHandles.map(h => ({
+          ...h,
+          at: [h.at[0] + ox, h.at[1] + oy, h.at[2] + oz] as Vec3,
+        }));
+      })()
+    : baseCommandHandles;
   const primaryCmdHandle = rawCommandHandles[0];
   const chamferEdgeDir = active?.cmd.id === 'chamfer' ? firstSelectedEdgeDirection(active.ctx.selection, bodies) : null;
   const activeLocale = loadStudioLocale();

@@ -1,3 +1,4 @@
+import { EXTEND_SURFACE_MAX_SAFE_MM } from '../app/gizmoSafeLimits';
 import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 export type SurfaceLocale = StudioLocale;
@@ -20,6 +21,11 @@ export function assertValidExtendDistanceMm(distanceMm: number): number {
       `Extend surface distance must be a finite number greater than 0 mm (received ${String(distanceMm)}).`,
     );
   }
+  if (distanceMm > EXTEND_SURFACE_MAX_SAFE_MM) {
+    throw new RangeError(
+      `Extend surface distance (${String(distanceMm)} mm) exceeds the safe upper limit (${EXTEND_SURFACE_MAX_SAFE_MM} mm).`,
+    );
+  }
   return distanceMm;
 }
 
@@ -38,6 +44,13 @@ export function selectSurfaceToolCloseDropdown(
 
 export function sanitizeSurfaceErrorMessage(rawMessage: string, locale: SurfaceLocale): string {
   const cleaned = rawMessage.replace(/\[VALUE\]/gi, '').replace(/\s{2,}/g, ' ').trim();
+  if (/extend surface/i.test(cleaned) && /upper limit|exceeds/i.test(cleaned)) {
+    const numMatch = cleaned.match(/\(([\d.]+)\s*mm\)/);
+    return studioT(locale, 'surface.error.extendDistanceTooLarge', {
+      value: numMatch?.[1] ?? '?',
+      max: String(EXTEND_SURFACE_MAX_SAFE_MM),
+    });
+  }
   if (/extend surface/i.test(cleaned) && /positive/i.test(cleaned)) {
     return studioT(locale, 'surface.error.extendDistancePositive');
   }

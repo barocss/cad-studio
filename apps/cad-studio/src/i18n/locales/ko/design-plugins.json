@@ -64,6 +64,8 @@
   "designPlugins.mold.badge.check": "분할 확인 필요",
   "designPlugins.mold.addedTitle": "코어·캐비티 금형 삽입됨",
   "designPlugins.mold.addedHint": "{name} 코어·캐비티({triangles}개 삼각형)가 추가되었습니다. 실행 취소로 되돌릴 수 있습니다.",
+  "designPlugins.mold.cavitySuffix": "캐비티",
+  "designPlugins.mold.coreSuffix": "코어",
   "designPlugins.vcarve.sectionParams": "V-카빙 및 3D 텍스트",
   "designPlugins.vcarve.modeLabel": "모드",
   "designPlugins.vcarve.mode.vcarve": "중심축 V-카빙",

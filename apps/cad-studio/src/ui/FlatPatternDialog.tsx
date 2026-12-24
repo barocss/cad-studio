@@ -9,7 +9,7 @@ import {
   type FlatPattern, type FlatPatternDxfOptions, type FlatPatternDxfProfile,
 } from '@barocss/cad-sheet';
 import { flatLoopPath, flatOpenPath } from './flatPatternPath';
-import { layoutFlatPatternLabels, type FlatPatternLabelInput } from './flatPatternLabels';
+import { layoutFlatPatternLabels, type FlatPatternLabelInput, type FlatPatternObstacleBox } from './flatPatternLabels';
 import { downloadBytes } from './files';
 import { Icon } from './atoms';
 import { CONTROL, TICK } from './panelStyles';
@@ -139,7 +139,34 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
       labelInputs.push({ id: `form-${k}`, x: fm.labelAt[0], y: h - fm.labelAt[1], text, fontSize: formFontSize });
     });
   }
-  const placedLabels = layoutFlatPatternLabels(labelInputs);
+  // Compute bounding boxes of inner cutout loops (e.g. Flat Cut holes/slots) so bend notes
+  // offset cleanly clear of cut outlines instead of overlapping them (#1397).
+  const cutoutObstacles: FlatPatternObstacleBox[] = [];
+  for (let li = 1; li < flatLoops.length; li++) {
+    const segs = flatLoops[li]?.segments ?? [];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const expand = (px: number, py: number) => {
+      if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+      const sy = h - py;
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (sy < minY) minY = sy;
+      if (sy > maxY) maxY = sy;
+    };
+    for (const seg of segs) {
+      if ('from' in seg && seg.from) expand(seg.from[0], seg.from[1]);
+      if ('to' in seg && seg.to) expand(seg.to[0], seg.to[1]);
+      if ('center' in seg && seg.center && 'radius' in seg && typeof seg.radius === 'number') {
+        expand(seg.center[0] - seg.radius, seg.center[1] - seg.radius);
+        expand(seg.center[0] + seg.radius, seg.center[1] + seg.radius);
+      }
+    }
+    if (Number.isFinite(minX) && Number.isFinite(maxX)) {
+      const pad = Math.max(0.5, bendFontSize * 0.35);
+      cutoutObstacles.push({ x0: minX - pad, y0: minY - pad, x1: maxX + pad, y1: maxY + pad });
+    }
+  }
+  const placedLabels = layoutFlatPatternLabels(labelInputs, cutoutObstacles);
 
   const modal = (
     <>

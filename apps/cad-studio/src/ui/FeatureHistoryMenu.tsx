@@ -4,6 +4,7 @@ import { featureLabel } from '@barocss/cad-model/doc';
 import { refOf, type Ctx, type Selection } from '@barocss/cad-model/app';
 import { emptySel } from '../app/studioConstants';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { overlayT } from '../i18n/overlayMenusI18n';
 import { exportCleanSketchNodeDxf } from '../sketch/cleanSketchDxf';
 import { ContextMenu } from './ContextMenu';
@@ -35,15 +36,22 @@ export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, befor
         const i = historyMenu.index, n = doc.nodes[i], sk = n.kind === 'sketch' || n.kind === 'driven-sketch' ? i : 'sketch' in n && typeof n.sketch === 'number' && (doc.nodes[n.sketch]?.kind === 'sketch' || doc.nodes[n.sketch]?.kind === 'driven-sketch') ? n.sketch : null;
         const canExplodeText = n.kind === 'text' || (n.kind === 'sketch' && (n.profile === 'text' || (n.texts?.length ?? 0) > 0));
         const has3DBodies = ctx.bodies.length > 0 && n.kind !== 'sketch' && n.kind !== 'driven-sketch' && n.kind !== 'skeleton';
-        const bodyTarget = (removeHistory || commit) && has3DBodies ? findBodyForFeatureNode(doc, ctx.bodies, i) : null;
-        const removeAnalysis = removeHistory && bodyTarget?.ok ? analyzeRemoveHistory(doc, refOf(bodyTarget.body), bodyTarget.body.family) : null;
+        let bodyTarget: ReturnType<typeof findBodyForFeatureNode> | null = null;
+        let removeAnalysis: ReturnType<typeof analyzeRemoveHistory> | null = null;
+        try {
+          bodyTarget = (removeHistory || commit) && has3DBodies ? findBodyForFeatureNode(doc, ctx.bodies, i) : null;
+          removeAnalysis = removeHistory && bodyTarget?.ok ? analyzeRemoveHistory(doc, refOf(bodyTarget.body), bodyTarget.body.family) : null;
+        } catch {
+          bodyTarget = null;
+          removeAnalysis = null;
+        }
         const canOfferRemoveHistory = Boolean(removeHistory && bodyTarget?.ok && removeAnalysis && (removeAnalysis.ok || removeAnalysis.code !== 'REMOVE_HISTORY_ALREADY_BASE'));
         const promotableDirect = commit && marker === null ? canPromoteDirectNode(doc, i) : null;
         const resolvedBodyOutputKey = bodyTarget?.ok ? resolveOutputKeyForBody(doc, bodyTarget.body) : null;
         const freezeOutputKey = commit && marker === null && resolvedBodyOutputKey && n.kind !== 'base-feature'
           ? resolvedBodyOutputKey
           : null;
-        return <ContextMenu at={historyMenu.at} title={featureLabel(n, i, doc.nodes).toUpperCase()} ctx={ctx} commands={false} onClose={() => close()} onRun={() => {}}
+        return <ContextMenu at={historyMenu.at} title={formatTreeFeatureLabel(featureLabel(n, i, doc.nodes), locale).toUpperCase()} ctx={ctx} commands={false} onClose={() => close()} onRun={() => {}}
           actions={[
             { label: t('history.menu.edit'), icon: 'cad-edit', run: () => beforeEdit(() => { setEditNode(i); setInstanceSel([]); setDirectSel([]); }) },
             ...(promotableDirect ? [{

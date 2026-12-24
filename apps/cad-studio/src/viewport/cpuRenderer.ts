@@ -517,7 +517,11 @@ export class CpuRenderer implements ViewRenderer {
           for (let t = 0; t < sIdx.length; t += 3) {
             const i0 = sIdx[t], i1 = sIdx[t + 1], i2 = sIdx[t + 2];
             const world = [i0, i1, i2].map(v => this.place([sPos[v * 3], sPos[v * 3 + 1], sPos[v * 3 + 2]], d, view));
-            const n = unit(cross(sub(world[1], world[0]), sub(world[2], world[0])));
+            const rawFaceCross = cross(sub(world[1], world[0]), sub(world[2], world[0]));
+            const rawFaceLen = Math.hypot(rawFaceCross[0], rawFaceCross[1], rawFaceCross[2]);
+            const n: Vec3 = Number.isFinite(rawFaceLen) && rawFaceLen > 1e-12
+              ? [rawFaceCross[0] / rawFaceLen, rawFaceCross[1] / rawFaceLen, rawFaceCross[2] / rawFaceLen]
+              : [0, 0, 1];
             const triIdx = t / 3;
             const scalar = sm.per === 'triangle'
               ? vals[triIdx]
@@ -531,7 +535,11 @@ export class CpuRenderer implements ViewRenderer {
           for (let t = 0; t < idx.length; t += 3) {
             const vs = [idx[t], idx[t + 1], idx[t + 2]];
             const world = vs.map(v => this.place([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], d, view));
-            const n = unit(cross(sub(world[1], world[0]), sub(world[2], world[0])));
+            const rawFaceCross = cross(sub(world[1], world[0]), sub(world[2], world[0]));
+            const rawFaceLen = Math.hypot(rawFaceCross[0], rawFaceCross[1], rawFaceCross[2]);
+            const n: Vec3 = Number.isFinite(rawFaceLen) && rawFaceLen > 1e-12
+              ? [rawFaceCross[0] / rawFaceLen, rawFaceCross[1] / rawFaceLen, rawFaceCross[2] / rawFaceLen]
+              : [0, 0, 1];
             const face = Math.round(faceOf[vs[0]]);
             let color: RGB;
             if (this.draftAnalysis) {
@@ -589,12 +597,16 @@ export class CpuRenderer implements ViewRenderer {
               let distinct = false;
               for (let k = 0; k < 3; k++) {
                 const vi = vs[k];
-                const rawN: Vec3 = [
-                  mesh.normals[vi * 3] ?? n[0],
-                  mesh.normals[vi * 3 + 1] ?? n[1],
-                  mesh.normals[vi * 3 + 2] ?? n[2],
-                ];
-                const vn = unit(this.placeNormal(rawN, d, view));
+                const nx = mesh.normals[vi * 3];
+                const ny = mesh.normals[vi * 3 + 1];
+                const nz = mesh.normals[vi * 3 + 2];
+                const nMag = Number.isFinite(nx) && Number.isFinite(ny) && Number.isFinite(nz) ? Math.hypot(nx, ny, nz) : 0;
+                const rawN: Vec3 = nMag > 1e-6 ? [nx, ny, nz] : n;
+                const placedN = this.placeNormal(rawN, d, view);
+                const pMag = Math.hypot(placedN[0], placedN[1], placedN[2]);
+                const vn: Vec3 = Number.isFinite(pMag) && pMag > 1e-6
+                  ? [placedN[0] / pMag, placedN[1] / pMag, placedN[2] / pMag]
+                  : n;
                 vNorms.push(vn);
                 if (k > 0 && dot(vn, vNorms[0]) < 0.9999) distinct = true;
               }

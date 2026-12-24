@@ -178,30 +178,54 @@ export function buildAutoCantileverStudy(
   if (loadFace.index === fixedFace.index) {
     loadFace = faces.find(f => f.index !== fixedFace.index) ?? fixedFace;
   }
-  return {
-    version: 1,
-    material: existing?.material ?? 'aluminum-6061',
-    fixedFaces: [{
+  const existingFixed = existing?.fixedFaces ?? [];
+  const existingLoads = existing?.loads ?? [];
+  // Preserve user-registered manual fixtures/loads instead of silently overwriting them (#1406).
+  // Only auto-fill whichever boundary condition list is currently empty, choosing a face distinct
+  // from faces already assigned to the opposite list.
+  let finalFixedFaces = existingFixed;
+  let finalLoads = existingLoads;
+  if (existingFixed.length === 0) {
+    const usedByLoads = new Set(existingLoads.map(l => `${l.target.bodyKey}:${l.target.face}`));
+    const chosenFixed =
+      !usedByLoads.has(`${body.key}:${fixedFace.name}`)
+        ? fixedFace
+        : faces.find(f => !usedByLoads.has(`${body.key}:${f.name}`)) ?? fixedFace;
+    finalFixedFaces = [{
       bodyKey: body.key,
-      face: fixedFace.name,
-      centroid: [...fixedFace.centroid] as [number, number, number],
-      normal: [...fixedFace.normal] as [number, number, number],
-    }],
-    loads: [{
+      face: chosenFixed.name,
+      centroid: [...chosenFixed.centroid] as [number, number, number],
+      normal: [...chosenFixed.normal] as [number, number, number],
+    }];
+  }
+  if (existingLoads.length === 0) {
+    const usedByFixed = new Set(finalFixedFaces.map(f => `${f.bodyKey}:${f.face}`));
+    const chosenLoad =
+      !usedByFixed.has(`${body.key}:${loadFace.name}`)
+        ? loadFace
+        : faces.find(f => !usedByFixed.has(`${body.key}:${f.name}`)) ?? loadFace;
+    finalLoads = [{
       id: 'load-1',
       target: {
         bodyKey: body.key,
-        face: loadFace.name,
-        centroid: [...loadFace.centroid] as [number, number, number],
-        normal: [...loadFace.normal] as [number, number, number],
+        face: chosenLoad.name,
+        centroid: [...chosenLoad.centroid] as [number, number, number],
+        normal: [...chosenLoad.normal] as [number, number, number],
       },
       magnitudeN: 250,
       direction: '-z',
-    }],
+    }];
+  }
+  return {
+    version: 1,
+    material: existing?.material ?? 'aluminum-6061',
+    fixedFaces: finalFixedFaces,
+    loads: finalLoads,
     gravity: existing?.gravity ?? false,
     targetSafetyFactor: existing?.targetSafetyFactor ?? 2.0,
     displayField: existing?.displayField ?? 'vonMises',
     meshDivisions: existing?.meshDivisions ?? 10,
+    ...(existing?.telemetryBindings ? { telemetryBindings: existing.telemetryBindings } : {}),
   };
 }
 

@@ -317,6 +317,11 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Direction Y': '방향 Y',
   'Direction Z': '방향 Z',
   'Boundary handling': '경계 처리',
+  // Sheet metal flange / corner relief (#1397, #1406)
+  'Corner overlap': '코너 겹침',
+  'Corner gap': '코너 간격',
+  'Overlap ratio': '겹침 비율',
+  Shape: '형상',
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -553,6 +558,10 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   'Include inner bore': '내부 보어 포함',
   'Along direction': '지정 방향 투영',
   'Closest point': '최근접 점 투영',
+  'Up (normal)': '위쪽 (법선)',
+  'Down (opposite)': '아래쪽 (반대)',
+  Overlap: '겹침',
+  Partial: '부분 겹침',
   'Trim at face boundary': '면 경계에서 자르기',
   'Require full face': '전체 면 포함 필수',
 });
@@ -774,6 +783,8 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/\bRuled\b/g, '직선 보간')
     .replace(/\b(\d+)\s+sections\b/i, '$1단면')
     .replace(/\((\d+)\s+edges?\)/gi, '(모서리 $1개)')
+    .replace(/\b(\d+)\s+edges?\b/gi, '모서리 $1개')
+    .replace(/\b(\d+)\s+corners?\b/gi, '코너 $1개')
     .replace(/·\s*rectangle\b/gi, '· 직사각형')
     .replace(/·\s*circle\b/gi, '· 원')
     .replace(/·\s*slot\b/gi, '· 슬롯')

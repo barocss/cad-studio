@@ -162,6 +162,277 @@ export function withSurfaceEmbossEditHandles(
 }
 
 /**
+ * Attaches 3D length (and angle) drag handles to a `sheet-flange` history edit command so
+ * timeline/inspector re-edit mounts the same in-canvas gizmos as creation (#1405).
+ */
+export function withSheetFlangeEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'sheet-flange') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? c.bodies.find(b => refOf(b).node === targetNode.parent.node)
+        ?? c.bodies[0];
+      if (!ownerBody) return [];
+      const length = Number(v.length ?? targetNode.length ?? 20);
+      const angle = Number(v.angle ?? targetNode.angle ?? 90);
+      if (!Number.isFinite(length) || length <= 0 || !Number.isFinite(angle)) return [];
+      const { min, max } = ownerBody.mesh.bounds;
+      const cx = (min[0] + max[0]) / 2;
+      const cy = (min[1] + max[1]) / 2;
+      const dirSign = v.direction === 'down' || targetNode.flip ? -1 : 1;
+      // Locate an edge matching the flange's stored edge name or fall back to top/bottom rim.
+      const edgeName = targetNode.edges?.[0];
+      const matchedEdge = edgeName
+        ? ownerBody.mesh.edges.find(e => e.names.includes(edgeName))
+        : undefined;
+      const anchor: Vec3 = matchedEdge
+        ? [
+            (matchedEdge.a[0] + matchedEdge.b[0]) / 2,
+            (matchedEdge.a[1] + matchedEdge.b[1]) / 2,
+            (matchedEdge.a[2] + matchedEdge.b[2]) / 2,
+          ]
+        : [cx, max[1], dirSign > 0 ? max[2] : min[2]];
+      const upDir: Vec3 = [0, 0, dirSign];
+      const angleRad = ((90 - Math.max(1, Math.min(179, angle))) * Math.PI) / 180;
+      const legDir: Vec3 = [0, Math.sin(angleRad), Math.cos(angleRad) * dirSign];
+      const tip: Vec3 = [
+        anchor[0] + legDir[0] * length,
+        anchor[1] + legDir[1] * length,
+        anchor[2] + legDir[2] * length,
+      ];
+      return [
+        { key: 'length', at: tip, dir: legDir, min: 1, step: 1 },
+        {
+          key: 'angle',
+          at: [anchor[0], anchor[1] + Math.max(8, length * 0.5), anchor[2] + upDir[2] * Math.max(8, length * 0.5)],
+          dir: [0, 1, 0],
+          min: 1,
+          max: 179,
+          step: 1,
+        },
+      ];
+    },
+  };
+}
+
+/**
+ * Attaches a 3D length/radius drag handle to a `sheet-hem` history edit command so
+ * timeline re-edit displays the viewport gizmo (#1397).
+ */
+export function withSheetHemEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'sheet-hem') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? c.bodies.find(b => refOf(b).node === targetNode.parent.node)
+        ?? c.bodies[0];
+      if (!ownerBody) return [];
+      const hemType = String(v.hemType ?? targetNode.hemType ?? 'open');
+      const { min, max } = ownerBody.mesh.bounds;
+      const edgeName = targetNode.edges?.[0];
+      const matchedEdge = edgeName
+        ? ownerBody.mesh.edges.find(e => e.names.includes(edgeName))
+        : undefined;
+      const anchor: Vec3 = matchedEdge
+        ? [
+            (matchedEdge.a[0] + matchedEdge.b[0]) / 2,
+            (matchedEdge.a[1] + matchedEdge.b[1]) / 2,
+            (matchedEdge.a[2] + matchedEdge.b[2]) / 2,
+          ]
+        : [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, max[2]];
+      const dir: Vec3 = [0, 0, -1];
+      if (hemType === 'rolled') {
+        const radius = Number(v.radius ?? targetNode.radius ?? 2.5);
+        if (!Number.isFinite(radius) || radius <= 0) return [];
+        return [{
+          key: 'radius',
+          at: [anchor[0], anchor[1], anchor[2] + radius],
+          dir: [0, 0, 1],
+          min: 0.5,
+          step: 0.5,
+        }];
+      }
+      const length = Number(v.length ?? targetNode.length ?? 8);
+      if (!Number.isFinite(length) || length <= 0) return [];
+      return [{
+        key: 'length',
+        at: [anchor[0] + dir[0] * length, anchor[1] + dir[1] * length, anchor[2] + dir[2] * length],
+        dir,
+        min: 1,
+        step: 0.5,
+      }];
+    },
+  };
+}
+
+/**
+ * Augments `sheet-corner-relief` history edit with the `shape` (Square/Round) selector
+ * and 3D `size` drag handle so re-edit preserves full creation parity (#1397).
+ */
+export function withSheetCornerReliefEditCommand(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'sheet-corner-relief') return baseEdit;
+  return {
+    ...baseEdit,
+    defaults: (c) => {
+      const base = baseEdit.defaults?.(c) ?? {};
+      return { shape: targetNode.shape === 'round' ? 'round' : 'square', ...base };
+    },
+    fields: (c, v) => {
+      const base = baseEdit.fields?.(c, v) ?? [];
+      if (base.some(f => f.key === 'shape')) return base;
+      return [
+        {
+          key: 'shape',
+          label: 'Shape',
+          kind: 'choice' as const,
+          options: [
+            { value: 'square', label: 'Square' },
+            { value: 'round', label: 'Round' },
+          ],
+        },
+        ...base,
+      ];
+    },
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? c.bodies.find(b => refOf(b).node === targetNode.parent.node)
+        ?? c.bodies[0];
+      if (!ownerBody) return [];
+      const size = Number(v.size ?? targetNode.size ?? 3);
+      if (!Number.isFinite(size) || size <= 0) return [];
+      const { min, max } = ownerBody.mesh.bounds;
+      const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+      const edgeName = targetNode.edges?.[0];
+      const matchedEdge = edgeName
+        ? ownerBody.mesh.edges.find(e => e.names.includes(edgeName))
+        : undefined;
+      const mid: Vec3 = matchedEdge
+        ? [
+            (matchedEdge.a[0] + matchedEdge.b[0]) / 2,
+            (matchedEdge.a[1] + matchedEdge.b[1]) / 2,
+            (matchedEdge.a[2] + matchedEdge.b[2]) / 2,
+          ]
+        : [min[0], min[1], center[2]];
+      const toC: Vec3 = [center[0] - mid[0], center[1] - mid[1], 0];
+      const len = Math.hypot(toC[0], toC[1]);
+      const dir: Vec3 = len > 1e-6 ? [toC[0] / len, toC[1] / len, 0] : [1, 0, 0];
+      return [{
+        key: 'size',
+        at: [mid[0] + dir[0] * size, mid[1] + dir[1] * size, mid[2]],
+        dir,
+        min: 0.1,
+        step: 0.5,
+      }];
+    },
+    build: (c, v) => {
+      const built = baseEdit.build!(c, v);
+      const nextShape = v.shape === 'round' ? 'round' : 'square';
+      const updated = built.nodes[index];
+      if (updated?.kind === 'sheet-corner-relief' && updated.shape !== nextShape) {
+        const nextNodes = built.nodes.slice();
+        nextNodes[index] = { ...updated, shape: nextShape };
+        return { ...built, nodes: nextNodes };
+      }
+      return built;
+    },
+  };
+}
+
+/**
+ * Attaches the yellow 3D `distance` drag handle to an `extend-surface` history edit command
+ * so timeline re-edit preserves the creation drag gizmo (#1405).
+ */
+export function withExtendSurfaceEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'extend-surface') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? c.bodies.find(b => refOf(b).node === targetNode.parent.node)
+        ?? c.bodies[0];
+      if (!ownerBody) return [];
+      const dist = Number(v.distance ?? targetNode.distance ?? 10);
+      if (!Number.isFinite(dist) || dist <= 0) return [];
+      const { min, max } = ownerBody.mesh.bounds;
+      const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+      const edgeName = targetNode.edges?.[0];
+      const matchedEdge = edgeName
+        ? ownerBody.mesh.edges.find(e => e.names.includes(edgeName))
+        : undefined;
+      if (matchedEdge) {
+        const mid: Vec3 = [
+          (matchedEdge.a[0] + matchedEdge.b[0]) / 2,
+          (matchedEdge.a[1] + matchedEdge.b[1]) / 2,
+          (matchedEdge.a[2] + matchedEdge.b[2]) / 2,
+        ];
+        const rx = mid[0] - center[0], ry = mid[1] - center[1], rz = mid[2] - center[2];
+        const ex = matchedEdge.b[0] - matchedEdge.a[0];
+        const ey = matchedEdge.b[1] - matchedEdge.a[1];
+        const ez = matchedEdge.b[2] - matchedEdge.a[2];
+        const eLen2 = ex * ex + ey * ey + ez * ez;
+        let ox = rx, oy = ry, oz = rz;
+        if (eLen2 > 1e-12) {
+          const proj = (rx * ex + ry * ey + rz * ez) / eLen2;
+          ox -= proj * ex;
+          oy -= proj * ey;
+          oz -= proj * ez;
+        }
+        const oLen = Math.hypot(ox, oy, oz);
+        const dir: Vec3 = oLen > 1e-6 ? [ox / oLen, oy / oLen, oz / oLen] : [1, 0, 0];
+        return [{
+          key: 'distance',
+          at: [mid[0] + dir[0] * Math.min(dist, 20), mid[1] + dir[1] * Math.min(dist, 20), mid[2] + dir[2] * Math.min(dist, 20)],
+          dir,
+          min: 0.1,
+          step: 1,
+        }];
+      }
+      const spanX = max[0] - min[0];
+      const spanY = max[1] - min[1];
+      const dir: Vec3 = spanX >= spanY ? [1, 0, 0] : [0, 1, 0];
+      const basePt: Vec3 = spanX >= spanY ? [max[0], center[1], center[2]] : [center[0], max[1], center[2]];
+      return [{
+        key: 'distance',
+        at: basePt,
+        dir,
+        min: 0.1,
+        step: 1,
+      }];
+    },
+  };
+}
+
+/**
  * Resolves the idle-mode feature edit command for the currently selected body/feature,
  * including custom 3D handle builders for `coil`, `surface-emboss`, `rib`, `face-dome`, `face-thread`, and `thicken`.
  */
@@ -200,6 +471,18 @@ export function resolveIdleEditCommand({
   }
   if (baseEdit && targetNode?.kind === 'surface-emboss') {
     return withSurfaceEmbossEditHandles(baseEdit, index, nodesForEdit);
+  }
+  if (baseEdit && targetNode?.kind === 'sheet-flange') {
+    return withSheetFlangeEditHandles(baseEdit, index, nodesForEdit);
+  }
+  if (baseEdit && targetNode?.kind === 'sheet-hem') {
+    return withSheetHemEditHandles(baseEdit, index, nodesForEdit);
+  }
+  if (baseEdit && targetNode?.kind === 'sheet-corner-relief') {
+    return withSheetCornerReliefEditCommand(baseEdit, index, nodesForEdit);
+  }
+  if (baseEdit && targetNode?.kind === 'extend-surface') {
+    return withExtendSurfaceEditHandles(baseEdit, index, nodesForEdit);
   }
   if (!baseEdit && targetNode?.kind === 'rib') {
     const RIB_ENGAGEMENT = 1;

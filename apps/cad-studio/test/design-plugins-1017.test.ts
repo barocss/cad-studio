@@ -357,3 +357,18 @@ test('design-plugins.json EN/KO shards have 100% key and placeholder parity and 
     );
   }
 });
+
+test('#1404 appendMoldToolingToDoc names Core & Cavity bodies using localized suffixes instead of raw bN IDs', () => {
+  const dummyMesh = {
+    positions: new Float32Array([0, 0, 0, 10, 0, 0, 0, 10, 0]),
+    indices: new Uint32Array([0, 1, 2]),
+    triangleCount: 1,
+  };
+  const nextDoc = appendMoldToolingToDoc(emptyDoc(), dummyMesh as never, dummyMesh as never, '박스', {
+    cavity: '캐비티',
+    core: '코어',
+  });
+  assert.equal(nextDoc.nodes.length, 2);
+  assert.equal((nextDoc.nodes[0] as { name?: string }).name, '박스 · 캐비티');
+  assert.equal((nextDoc.nodes[1] as { name?: string }).name, '박스 · 코어');
+});

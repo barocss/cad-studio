@@ -64,6 +64,8 @@
   "designPlugins.mold.badge.check": "Verify Split",
   "designPlugins.mold.addedTitle": "Inserted Core & Cavity tooling",
   "designPlugins.mold.addedHint": "{name} Core & Cavity added ({triangles} triangles). Use Undo to revert.",
+  "designPlugins.mold.cavitySuffix": "Cavity",
+  "designPlugins.mold.coreSuffix": "Core",
   "designPlugins.vcarve.sectionParams": "V-Carve & 3D Text",
   "designPlugins.vcarve.modeLabel": "Mode",
   "designPlugins.vcarve.mode.vcarve": "Medial-Axis V-Carve",

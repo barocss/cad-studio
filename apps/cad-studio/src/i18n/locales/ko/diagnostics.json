@@ -381,5 +381,12 @@
   "paramsNotChanged.waitEval": "현재 파트의 형상 계산이 완료될 때까지 잠시 기다려 주세요.",
   "paramsNotChanged.skeletonRefusedTitle": "해당 값을 적용할 수 없습니다",
   "paramsNotChanged.skeletonRefusedDetail": "파라미터가 이전 값으로 유지됩니다.",
-  "paramsNotChanged.invalidTitle": "파라미터"
+  "paramsNotChanged.invalidTitle": "파라미터",
+  "prereq.reason.deleteFace": "삭제·치유할 관통 구멍 원통 내벽, 원통형 보스 상단, 또는 필렛/모따기 면을 1개 이상 선택하세요.",
+  "prereq.reason.deleteFaceUnsupported": "선택한 면은 삭제·치유할 수 없는 토폴로지입니다. 지원되는 관통 구멍 내벽, 원통형 보스 상단 또는 필렛/모따기 면을 선택하세요.",
+  "prereq.reason.sheetPlateSketch": "먼저 스케치를 완성하거나 뷰포트 또는 이력에서 스케치 1개를 선택하세요.",
+  "prereq.reason.sheetStraightEdge": "판금 바디 표면의 직선 모서리 1개를 선택하세요.",
+  "hud.flange.angleRangeHint": "굽힘 각도는 {min}°~{max}° 범위여야 합니다.",
+  "hud.hem.lengthLimitHint": "헴 길이({value} mm)가 플랜지 유효 길이 안전 한계({max} mm)를 초과해 본체와 자기교차합니다.",
+  "surface.error.extendDistanceTooLarge": "곡면 연장 거리({value} mm)가 안전 상한({max} mm)을 초과했습니다."
 }

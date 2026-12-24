@@ -126,6 +126,10 @@ export function commandNumberRule(
   if (command === 'rib' && (key === 'length' || key === 'width' || key === 'height')) return 'positive';
   if (command === 'face-dome' && key === 'height') return 'positive';
   if (command === 'surface-emboss' && key === 'depth') return 'positive';
+  if (command === 'sheet-flange' && key === 'angle') return { rangeMin: 1, rangeMax: 179, unit: 'deg' };
+  if (command === 'sheet-flange' && key === 'length') return 'positive';
+  if (command === 'sheet-hem' && key === 'length') return 'positive';
+  if (command === 'extend-surface' && key === 'distance') return 'positive';
   if (command === 'cell-grid' && key === 'margin') return 'nonnegative-mm';
   if (command === 'frame-member') {
     if (key === 'w' || key === 'h' || key === 't' || key === 'd' || key === 'a' || key === 'b' || key === 'th' || key === 'tw' || key === 'tf' || key === 'radius') return 'positive';
@@ -151,6 +155,10 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   }
   if (node?.kind === 'sweep-curve' && (key === rectangularSweepCavityWidthKey || key === pairedRacetrackCavityDepthKey)) return 'positive';
   if (node?.kind === 'sheet-flange' && key === 'ownBendRadius') return 'positive';
+  if (node?.kind === 'sheet-flange' && key === 'angle') return { rangeMin: 1, rangeMax: 179, unit: 'deg' };
+  if (node?.kind === 'sheet-flange' && key === 'length') return 'positive';
+  if (node?.kind === 'sheet-hem' && key === 'length') return 'positive';
+  if (node?.kind === 'extend-surface' && key === 'distance') return 'positive';
   if (node?.kind === 'keyway') return commandNumberRule('keyway', key);
   if (node?.kind === 'face-thread') return commandNumberRule('face-thread', key);
   if (node?.kind === 'rib') return commandNumberRule('rib', key);

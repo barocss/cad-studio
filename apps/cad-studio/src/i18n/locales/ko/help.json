@@ -116,6 +116,7 @@
   "tooltip.replaceFace": "선택한 평면 면을 기울어지거나 오프셋된 대상 평면으로 교체합니다.",
   "tooltip.transformFace": "선택한 면을 솔리드 위에서 직접 이동·회전하거나 크기를 조절합니다.",
   "tooltip.deleteFace": "선택한 구멍, 보스, 필렛 또는 모따기 면을 깔끔하게 삭제하고 복원합니다.",
+  "tooltip.directMoveEdge": "스케치를 다시 그리지 않고 선택한 솔리드 모서리를 직접 이동합니다.",
   "tooltip.pivotFace": "선택한 모서리를 축으로 평면 면을 지정 각도만큼 기울입니다.",
   "tooltip.splitFace": "투영 곡선이나 실루엣 방향을 따라 선택한 면을 분할합니다.",
   "tooltip.defeature": "지정 크기 이하의 작은 구멍, 필렛, 모따기 및 보스를 자동 감지해 제거합니다.",

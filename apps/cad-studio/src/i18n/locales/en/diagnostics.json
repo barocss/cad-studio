@@ -381,5 +381,12 @@
   "paramsNotChanged.waitEval": "Wait for the accepted part to finish evaluating.",
   "paramsNotChanged.skeletonRefusedTitle": "That value does not hold",
   "paramsNotChanged.skeletonRefusedDetail": "The parameters are as they were.",
-  "paramsNotChanged.invalidTitle": "Parameters"
+  "paramsNotChanged.invalidTitle": "Parameters",
+  "prereq.reason.deleteFace": "Select a supported through-hole cylindrical wall, cylindrical boss top, or full-span chamfer/fillet face to delete and heal.",
+  "prereq.reason.deleteFaceUnsupported": "The selected face cannot be deleted or healed here. Select a supported through-hole wall, cylindrical boss top, or full-span chamfer/fillet face.",
+  "prereq.reason.sheetPlateSketch": "Finish a sketch first, or pick one sketch (in the viewport or History).",
+  "prereq.reason.sheetStraightEdge": "Pick one straight edge on the skin of a sheet-metal body.",
+  "hud.flange.angleRangeHint": "Bend angle must be between {min}° and {max}°.",
+  "hud.hem.lengthLimitHint": "Hem length ({value} mm) exceeds the flange leg safe limit ({max} mm) and would self-intersect the body.",
+  "surface.error.extendDistanceTooLarge": "Extend surface distance ({value} mm) exceeds the safe upper limit ({max} mm)."
 }

@@ -356,6 +356,7 @@
   "cmd.replaceFace": "Replace face",
   "cmd.transformFace": "Transform face",
   "cmd.deleteFace": "Delete face",
+  "cmd.directMoveEdge": "Move edge",
   "cmd.pivotFace": "Pivot face",
   "cmd.splitFace": "Split face",
   "cmd.defeature": "Defeature",

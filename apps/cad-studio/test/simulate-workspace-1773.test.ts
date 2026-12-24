@@ -178,3 +178,58 @@ test('Auto-Setup & voxelizer converge cleanly on thin-walled axisymmetric ring h
   assert.ok(out.fea.maxVonMisesMPa > 0 && out.fea.maxVonMisesMPa < 50, `expected physical Von Mises < 50 MPa, got ${out.fea.maxVonMisesMPa}`);
   assert.ok(out.reactionBalanceErrN < 1.0, `expected equilibrium error < 1 N, got ${out.reactionBalanceErrN}`);
 });
+
+test('#1406 buildAutoCantileverStudy preserves existing manual user loads (e.g. Top Face 1000 N) and only auto-fills missing fixed supports', () => {
+  const boxDoc: StudioDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [40, 40] },
+      { kind: 'extrude', sketch: 0, height: 20 },
+    ],
+    outputs: { b1: { node: 1, side: 'solid' } },
+  };
+  const evaluated = evaluateDoc(boxDoc);
+  assert.equal(evaluated.ok, true);
+  if (!evaluated.ok) return;
+  assert.equal(evaluated.bodies.length, 1);
+  const body = evaluated.bodies[0]!;
+  const topFace = body.mesh.faces.find(f => f.normal[2] > 0.9)!;
+  assert.ok(topFace);
+
+  const existingStudy = {
+    version: 1 as const,
+    material: 'aluminum-6061',
+    fixedFaces: [],
+    loads: [
+      {
+        id: 'manual-load-1',
+        target: {
+          bodyKey: body.key,
+          face: topFace.name,
+          centroid: [...topFace.centroid] as [number, number, number],
+          normal: [...topFace.normal] as [number, number, number],
+        },
+        magnitudeN: 1000,
+        direction: '-z' as const,
+      },
+    ],
+    gravity: false,
+    targetSafetyFactor: 2.0,
+    displayField: 'vonMises' as const,
+    meshDivisions: 10,
+  };
+
+  const next = buildAutoCantileverStudy(evaluated.bodies, existingStudy);
+  assert.ok(next);
+  // Existing manual 1000 N top-face load MUST be preserved intact
+  assert.equal(next.loads.length, 1);
+  assert.equal(next.loads[0]!.id, 'manual-load-1');
+  assert.equal(next.loads[0]!.magnitudeN, 1000);
+  assert.equal(next.loads[0]!.target.face, topFace.name);
+  // Missing fixed support is auto-filled on a face distinct from the loaded top face
+  assert.equal(next.fixedFaces.length, 1);
+  assert.notEqual(next.fixedFaces[0]!.face, topFace.name);
+});

@@ -230,3 +230,21 @@ test('#1390 Project (project-curve) accepts browser-tree sketch clicks (includin
   const koReason = localizePrereqReason('Pick one finished sketch (or one curve) to project onto faces.', 'ko');
   assert.match(koReason, /브라우저 트리|스케치/);
 });
+
+test('#1404 & #1406: Delete Face classifies as single Face (not 2+ Targets) and sheet/direct-edit KO i18n is complete', () => {
+  const deleteFaceReason =
+    'Select the cylindrical wall of a supported through hole, both distinct bore walls of a flat two-hole plate, a supported cylindrical boss top, one full-span box chamfer or fillet, or one full-height chamfer or fillet of a straight L-bracket.';
+  const prereqEn = classifyCommandPrereq(deleteFaceReason, 'en');
+  assert.equal(prereqEn.kind, 'face');
+  assert.equal(prereqEn.pill, 'Requires: Face');
+  const prereqKo = classifyCommandPrereq(deleteFaceReason, 'ko');
+  assert.equal(prereqKo.kind, 'face');
+  assert.equal(prereqKo.pill, '필수: 면');
+  assert.match(prereqKo.reason, /관통 구멍/);
+
+  // #1406 sheet-plate and sheet-flange prerequisite KO localization
+  const plateKo = localizePrereqReason('Finish a sketch first, or pick one sketch (in the viewport or the History).', 'ko');
+  assert.match(plateKo, /스케치/);
+  const flangeKo = localizePrereqReason('Pick one straight edge on the skin of a sheet-metal body.', 'ko');
+  assert.match(flangeKo, /판금 바디/);
+});

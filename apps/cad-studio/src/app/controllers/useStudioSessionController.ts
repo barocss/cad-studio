@@ -2909,7 +2909,9 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
       if (hasPick) {
         const locale = loadStudioLocale();
         const prereq = classifyCommandPrereq(avail.reason, locale);
-        const nextHint = `${prereq.reason} ${studioT(locale, 'prereq.hint.pick')}`;
+        const nextHint = pending.id === 'delete-face' && selection.faces.length > 0
+          ? studioT(locale, 'prereq.reason.deleteFaceUnsupported')
+          : `${prereq.reason} ${studioT(locale, 'prereq.hint.pick')}`;
         armedPickNoticeRef.current = { notice, selection };
         if (nextHint !== notice.hint) {
           setToast(current => (current === notice ? { ...current, hint: nextHint } : current));
