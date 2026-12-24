@@ -225,12 +225,52 @@ export function hasSweepableShapeInSketchState(sketch: SketchState | null | unde
   });
 }
 
+/** Measures the side length (mm) if a closed sketch node is already an axis-aligned square (`W === H >= 0.4 mm`). */
+export function measureSquareProfileSketch(
+  node: ModelNode | undefined,
+  params: Readonly<Record<string, number>> = {},
+): number | null {
+  if (!node || node.kind !== 'sketch' || !isClosedProfileSketchNode(node)) return null;
+  if (node.profile === 'rectangle') {
+    const x0 = dimNumber(node.min[0], params);
+    const y0 = dimNumber(node.min[1], params);
+    const x1 = dimNumber(node.max[0], params);
+    const y1 = dimNumber(node.max[1], params);
+    const w = Math.abs(x1 - x0);
+    const h = Math.abs(y1 - y0);
+    if (Number.isFinite(w) && Number.isFinite(h) && w >= 0.4 && Math.abs(w - h) <= 1e-4) {
+      return Math.round(w * 1000) / 1000;
+    }
+    return null;
+  }
+  if (node.profile === 'polygon' && Array.isArray(node.points) && node.points.length === 4) {
+    const pts = node.points.map(p => [dimNumber(p[0], params), dimNumber(p[1], params)] as const);
+    if (pts.some(([x, y]) => !Number.isFinite(x) || !Number.isFinite(y))) return null;
+    const xs = pts.map(p => p[0]);
+    const ys = pts.map(p => p[1]);
+    const w = Math.max(...xs) - Math.min(...xs);
+    const h = Math.max(...ys) - Math.min(...ys);
+    if (w >= 0.4 && Math.abs(w - h) <= 1e-4) {
+      // Confirm all 4 edges have equal length and 90-degree corners
+      const edgeLens = [0, 1, 2, 3].map(i => {
+        const a = pts[i]!;
+        const b = pts[(i + 1) % 4]!;
+        return Math.hypot(b[0] - a[0], b[1] - a[1]);
+      });
+      if (edgeLens.every(l => Math.abs(l - edgeLens[0]!) <= 1e-4)) {
+        return Math.round(edgeLens[0]! * 1000) / 1000;
+      }
+    }
+  }
+  return null;
+}
+
 /** Lists active closed profile sketches in `doc` that can be selected as a Sweep cross-section. */
 export function listClosedProfileSketchOptions(
   doc: StudioDoc,
   excludeIndex?: number,
-): readonly { readonly index: number; readonly label: string }[] {
-  const out: { readonly index: number; readonly label: string }[] = [];
+): readonly { readonly index: number; readonly label: string; readonly squareSideMm?: number }[] {
+  const out: { readonly index: number; readonly label: string; readonly squareSideMm?: number }[] = [];
   doc.nodes.forEach((node, index) => {
     if (index === excludeIndex) return;
     if (!isClosedProfileSketchNode(node)) return;
@@ -242,7 +282,12 @@ export function listClosedProfileSketchOptions(
           : node.profile === 'polygon'
             ? 'Polygon'
             : 'Profile';
-    out.push({ index, label: `Sketch ${index + 1} (${kindLabel})` });
+    const sq = measureSquareProfileSketch(node, doc.parameters ?? {});
+    out.push({
+      index,
+      label: `Sketch ${index + 1} (${kindLabel})`,
+      ...(sq !== null ? { squareSideMm: sq } : {}),
+    });
   });
   return out;
 }
@@ -1111,6 +1156,7 @@ export function assessSweepLawCompatibility(input: {
   readonly twistDeg: number;
   readonly scaleFactor: number;
   readonly frameLawMode: SweepFrameLawMode;
+  readonly existingSketchSquareSideMm?: number | null;
 }): SweepLawCompatibilityResult {
   const twist = Number(input.twistDeg);
   const scale = Number(input.scaleFactor);
@@ -1119,9 +1165,6 @@ export function assessSweepLawCompatibility(input: {
   const hasScale = Number.isFinite(scale) && Math.abs(scale - 1) > 1e-6;
   const hasFrame = frameMode !== 'auto';
 
-  if (!hasTwist && !hasScale && !hasFrame) {
-    return { ok: true, usesExactCubic: false };
-  }
   if (!Number.isFinite(twist) || Math.abs(twist) > 180) {
     return {
       ok: false,
@@ -1138,6 +1181,9 @@ export function assessSweepLawCompatibility(input: {
       reason: srT('sketch.reason.sweepScaleRange'),
     };
   }
+  if (!hasTwist && !hasScale && !hasFrame) {
+    return { ok: true, usesExactCubic: false };
+  }
   if (hasFrame && !input.isClosedPath) {
     return {
       ok: false,
@@ -1146,11 +1192,16 @@ export function assessSweepLawCompatibility(input: {
       reason: srT('sketch.reason.sweepFrameNeedsClosed'),
     };
   }
-  const isSquare =
+  const isSquareRect =
     input.profileKind === 'rectangle' &&
     Math.abs(input.widthMm - input.heightMm) <= 1e-4 &&
     input.widthMm >= 0.4;
-  if (!isSquare) {
+  const isSquareExistingSketch =
+    input.profileKind === 'existing-sketch' &&
+    input.existingSketchSquareSideMm !== null &&
+    input.existingSketchSquareSideMm !== undefined &&
+    input.existingSketchSquareSideMm >= 0.4;
+  if (!isSquareRect && !isSquareExistingSketch) {
     return {
       ok: false,
       usesExactCubic: true,
@@ -1456,6 +1507,10 @@ export function buildStandaloneSweepDocument(
   const probe = sketchShapesToSweepPath3D(plane, shapes, doc.parameters ?? {}, { cornerBlendRadiusMm });
   if (!probe.ok) return probe;
 
+  const existingSketchSquareSideMm =
+    opts.profileKind === 'existing-sketch' && opts.existingProfileSketchIndex !== undefined
+      ? measureSquareProfileSketch(doc.nodes[opts.existingProfileSketchIndex], doc.parameters ?? {})
+      : null;
   const compat = assessSweepLawCompatibility({
     isClosedPath: probe.isClosed,
     profileKind: opts.profileKind,
@@ -1465,6 +1520,7 @@ export function buildStandaloneSweepDocument(
     twistDeg,
     scaleFactor,
     frameLawMode,
+    existingSketchSquareSideMm,
   });
   if (!compat.ok) return { ok: false, reason: compat.reason ?? srT('sketch.reason.sweepUnsupportedLaw') };
 
@@ -1630,6 +1686,10 @@ export function buildOpenPathSweepDocument(
   }
   const isClosed = isClosedSweepSketchNode(pathNode);
 
+  const existingSketchSquareSideMm =
+    opts.profileKind === 'existing-sketch' && opts.existingProfileSketchIndex !== undefined
+      ? measureSquareProfileSketch(doc.nodes[opts.existingProfileSketchIndex], doc.parameters ?? {})
+      : null;
   const compat = assessSweepLawCompatibility({
     isClosedPath: isClosed,
     profileKind: opts.profileKind,
@@ -1639,6 +1699,7 @@ export function buildOpenPathSweepDocument(
     twistDeg,
     scaleFactor,
     frameLawMode,
+    existingSketchSquareSideMm,
   });
   if (!compat.ok) return { ok: false, reason: compat.reason ?? srT('sketch.reason.sweepUnsupportedLaw') };
 
@@ -1858,6 +1919,10 @@ export function updateEmbeddedPathSweep(
   // If existing frameLaw requires closed path and user swapped to open, auto-relax frameLaw to 'auto' cleanly
   const nextFrameLawMode: SweepFrameLawMode =
     meta.frameLawMode !== 'auto' && !probe.isClosed ? 'auto' : meta.frameLawMode;
+  const existingSketchSquareSideMm =
+    meta.profileKind === 'existing-sketch'
+      ? measureSquareProfileSketch(doc.nodes[meta.sectionSketch], doc.parameters ?? {})
+      : null;
   const compat = assessSweepLawCompatibility({
     isClosedPath: probe.isClosed,
     profileKind: meta.profileKind,
@@ -1867,6 +1932,7 @@ export function updateEmbeddedPathSweep(
     twistDeg: meta.twistDeg,
     scaleFactor: meta.scaleFactor,
     frameLawMode: nextFrameLawMode,
+    existingSketchSquareSideMm,
   });
 
   const usesExact = compat.ok && compat.usesExactCubic;
@@ -1987,6 +2053,10 @@ export function syncDependentOpenPathSweeps(
     const isClosed = editedNode?.kind === 'sketch' ? isClosedSweepSketchNode(editedNode) : false;
     const nextFrameLawMode: SweepFrameLawMode =
       meta.frameLawMode !== 'auto' && !isClosed ? 'auto' : meta.frameLawMode;
+    const existingSketchSquareSideMm =
+      meta.profileKind === 'existing-sketch'
+        ? measureSquareProfileSketch(nextNodes[meta.sectionSketch], workingDoc.parameters ?? {})
+        : null;
     const compat = assessSweepLawCompatibility({
       isClosedPath: isClosed,
       profileKind: meta.profileKind,
@@ -1996,6 +2066,7 @@ export function syncDependentOpenPathSweeps(
       twistDeg: meta.twistDeg,
       scaleFactor: meta.scaleFactor,
       frameLawMode: nextFrameLawMode,
+      existingSketchSquareSideMm,
     });
     const usesExact = compat.ok && compat.usesExactCubic;
 
@@ -2101,7 +2172,7 @@ export function updateOpenPathSweepSection(
   doc: StudioDoc,
   sweepIndex: number,
   patch: OpenPathSweepSectionPatch,
-): { readonly ok: true; readonly nextDoc: StudioDoc } | { readonly ok: false; readonly reason: string } {
+): { readonly ok: true; readonly nextDoc: StudioDoc; readonly unchanged?: boolean } | { readonly ok: false; readonly reason: string } {
   const sweepNode = doc.nodes[sweepIndex];
   const meta = readOpenPathSweepMeta(sweepNode);
   if (!sweepNode || sweepNode.kind !== 'sweep-curve' || !meta) {
@@ -2123,6 +2194,14 @@ export function updateOpenPathSweepSection(
   const probe = extractSweepPathForMeta(doc, meta, { cornerBlendRadiusMm });
   if (!probe.ok) return probe;
 
+  const pickedExistingIdx = nextKind === 'existing-sketch'
+    ? (patch.existingProfileSketchIndex ?? meta.sectionSketch)
+    : undefined;
+  const existingSketchSquareSideMm =
+    nextKind === 'existing-sketch' && pickedExistingIdx !== undefined
+      ? measureSquareProfileSketch(doc.nodes[pickedExistingIdx], doc.parameters ?? {})
+      : null;
+
   const compat = assessSweepLawCompatibility({
     isClosedPath: probe.isClosed,
     profileKind: nextKind,
@@ -2132,9 +2211,26 @@ export function updateOpenPathSweepSection(
     twistDeg: nextTwistDeg,
     scaleFactor: nextScaleFactor,
     frameLawMode: nextFrameLawMode,
+    existingSketchSquareSideMm,
   });
   if (!compat.ok) {
     return { ok: false, reason: compat.reason ?? srT('sketch.reason.sweepUnsupportedLaw') };
+  }
+
+  // Zero No-op Undo pollution (#1494): if every effective Sweep parameter is unchanged, skip committing a duplicate snapshot.
+  const sameSectionSketch = nextKind !== 'existing-sketch' || pickedExistingIdx === meta.sectionSketch;
+  if (
+    nextKind === meta.profileKind &&
+    sameSectionSketch &&
+    Math.abs(nextDims.diameterMm - meta.diameterMm) <= 1e-6 &&
+    Math.abs(nextDims.wallMm - meta.wallMm) <= 1e-6 &&
+    Math.abs(nextDims.widthMm - meta.widthMm) <= 1e-6 &&
+    Math.abs(nextDims.heightMm - meta.heightMm) <= 1e-6 &&
+    Math.abs(nextTwistDeg - meta.twistDeg) <= 1e-6 &&
+    Math.abs(nextScaleFactor - meta.scaleFactor) <= 1e-6 &&
+    nextFrameLawMode === meta.frameLawMode
+  ) {
+    return { ok: true, nextDoc: doc, unchanged: true };
   }
 
   const extracted = compat.usesExactCubic

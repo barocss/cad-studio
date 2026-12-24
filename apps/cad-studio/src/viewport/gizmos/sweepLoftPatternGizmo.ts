@@ -1,10 +1,10 @@
 import { PATTERN_MAX_SAFE_COUNT } from '../../app/gizmoSafeLimits';
 import type { CurvePatternGuideSpec } from '../curvePatternGuide';
 import { resolveSketchNodePlane } from '../../app/splitToolPicker';
-import { toWorld } from '@barocss/cad-model/sketch';
-import { dimNumber } from '@barocss/cad-model/doc';
+import { sketchShapes, toWorld } from '@barocss/cad-model/sketch';
+import { dimNumber, type ModelNode } from '@barocss/cad-model/doc';
 import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
-import type { HandleSpec } from '@barocss/cad-model/app';
+import type { HandleSpec, Values } from '@barocss/cad-model/app';
 import {
   bodyBoundsCenter,
   clampGizmoAngle,
@@ -233,7 +233,66 @@ export interface SweepCurveGizmoSpecs {
 }
 
 /**
- * Computes end-of-path 3D `sweepTwist` rotational arc and `sweepScale` radial drag handle for `sweep-curve` (#1322, #1318).
+ * Resolves end-of-path 3D `sweepTwist` rotational arc and `sweepScale` radial drag handle
+ * directly from a committed `sweep-curve` node for timeline re-edit (#1494).
+ */
+export function resolveSweepCurveGizmoSpecsFromNode(
+  node: ModelNode | undefined,
+  bodies: readonly BodyResult[],
+  values?: Values,
+): SweepCurveGizmoSpecs | null {
+  if (!node || node.kind !== 'sweep-curve') return null;
+  let endOrigin: Vec3 | null = null;
+  let endTangent: Vec3 | null = null;
+
+  const pts = (node.path as { controlPoints?: readonly (readonly number[])[] } | undefined)?.controlPoints;
+  if (Array.isArray(pts) && pts.length >= 2) {
+    const last = pts[pts.length - 1]!;
+    const prev = pts[pts.length - 2]!;
+    if (isFiniteVec3(last) && isFiniteVec3(prev)) {
+      endOrigin = [last[0], last[1], last[2]];
+      endTangent = normalizeVec3([last[0] - prev[0], last[1] - prev[1], last[2] - prev[2]]);
+    }
+  }
+  if (!endOrigin) {
+    const body = bodies.find(b => b?.mesh?.bounds && isFiniteVec3(b.mesh.bounds.min) && isFiniteVec3(b.mesh.bounds.max));
+    const bounds = body?.mesh?.bounds;
+    if (bounds) {
+      endOrigin = [(bounds.min[0] + bounds.max[0]) / 2, (bounds.min[1] + bounds.max[1]) / 2, bounds.max[2]];
+      endTangent = [0, 0, 1];
+    } else {
+      return null;
+    }
+  }
+
+  const axis = endTangent ?? [0, 0, 1];
+  const [radial] = orthonormalTangentAxes(axis);
+  const rawTwist = values?.sweepTwist ?? node.sectionLaw?.twist ?? 0;
+  const twistVal = clampGizmoAngle(parseOptionalNumber(rawTwist) ?? 0, -180, 180, 1);
+  return {
+    twistRing: {
+      origin: endOrigin,
+      axis,
+      radial,
+      value: twistVal,
+      min: -180,
+      max: 180,
+    },
+    scaleHandle: {
+      key: 'sweepScale',
+      at: endOrigin,
+      dir: radial,
+      min: 0.1,
+      max: 5,
+      step: 0.05,
+      unit: '×',
+      scale: 0.05,
+    },
+  };
+}
+
+/**
+ * Computes end-of-path 3D `sweepTwist` rotational arc and `sweepScale` radial drag handle for `sweep-curve` (#1322, #1318, #1494).
  */
 export function resolveSweepCurveGizmoSpecs(
   active: GizmoActiveInput,
@@ -275,9 +334,25 @@ export function resolveSweepCurveGizmoSpecs(
     if (skNode?.kind === 'sketch') {
       try {
         const plane = resolveSketchNodePlane(doc, lastSkIdx);
-        const mid = sketchCenter2D(skNode, doc.parameters);
-        endOrigin = toWorld(plane, mid) as Vec3;
-        endTangent = normalizeVec3(plane.normal);
+        const { shape, done } = sketchShapes(skNode);
+        const openShape = [...done, ...(shape ? [shape] : [])].find(
+          s => !s.construction && ((s.kind === 'polygon' && !s.closed && s.points.length >= 2) || (s.kind === 'bezier' && s.poles.length >= 2)),
+        );
+        if (openShape?.kind === 'polygon' && openShape.points.length >= 2) {
+          const pLast = toWorld(plane, openShape.points[openShape.points.length - 1]!) as Vec3;
+          const pPrev = toWorld(plane, openShape.points[openShape.points.length - 2]!) as Vec3;
+          endOrigin = pLast;
+          endTangent = normalizeVec3([pLast[0] - pPrev[0], pLast[1] - pPrev[1], pLast[2] - pPrev[2]]);
+        } else if (openShape?.kind === 'bezier' && openShape.poles.length >= 2) {
+          const pLast = toWorld(plane, openShape.poles[openShape.poles.length - 1]!) as Vec3;
+          const pPrev = toWorld(plane, openShape.poles[openShape.poles.length - 2]!) as Vec3;
+          endOrigin = pLast;
+          endTangent = normalizeVec3([pLast[0] - pPrev[0], pLast[1] - pPrev[1], pLast[2] - pPrev[2]]);
+        } else {
+          const mid = sketchCenter2D(skNode, doc.parameters);
+          endOrigin = toWorld(plane, mid) as Vec3;
+          endTangent = normalizeVec3(plane.normal);
+        }
       } catch {
         // Fallback below
       }
@@ -326,7 +401,7 @@ export function resolveCurvePatternHandleSpecs(
   active: GizmoActiveInput,
   guideSpec: CurvePatternGuideSpec | null,
 ): HandleSpec[] {
-  if (!active || active.cmd.id !== 'curve-body-pattern' || !guideSpec || guideSpec.pathPoints.length < 2) return [];
+  if (!active || (active.cmd.id !== 'curve-body-pattern' && active.cmd.id !== 'edit') || !guideSpec || guideSpec.pathPoints.length < 2) return [];
   const pts = guideSpec.pathPoints;
   const stations = guideSpec.stationPoints;
   const startPt = stations[0] ?? pts[0]!;

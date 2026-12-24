@@ -22,6 +22,9 @@ import {
 import { MULTI_TARGET_PICK_COMMANDS } from '../src/app/commandFirstProfile.ts';
 import type { StudioNotice } from '../src/app/studioNotice.ts';
 import { ModelTools } from '../src/ui/ModelTools.tsx';
+import { replaceInternalBodyIds } from '../src/ui/FeatureFailureNotice.tsx';
+import { humanizeFaceName } from '../src/app/humanizeEntityIds.ts';
+import { translateNoticeText } from '../src/i18n/fieldsRibbonI18n.ts';
 
 function makeStarterCtx() {
   const doc = starterDoc();
@@ -272,4 +275,34 @@ test('#1415: Pivot/Rotate Face preserves pre-selected face, avoids edge-lock dea
   const emptySel = { faces: [], edges: [], bodies: [] };
   assert.equal(preferredPickFilterForPrereq(prereqKo, pivotReason, emptySel), 'all');
   assert.equal(MULTI_TARGET_PICK_COMMANDS.has('pivot-face'), true);
+});
+
+test('#1495: Replace Face prereq tag & entry banner are localized (not Shaft/Bore) and Curve Pattern strips raw b3 & localizes multi-piece notice', () => {
+  const replaceFaceRaw =
+    'Select a supported extrusion face, through-bore cap, original Exact semicylinder upper cap, or original five-span paired sweep inlet or outlet. One prior replacement of the opposite cap is supported.';
+  const prereqKo = classifyCommandPrereq(replaceFaceRaw, 'ko');
+  assert.equal(prereqKo.kind, 'face');
+  assert.equal(prereqKo.pill, '필수: 교체할 면 · 참조 면/곡면');
+  assert.doesNotMatch(prereqKo.pill, /축|구멍/);
+  assert.match(prereqKo.reason, /교체할 대상 면/);
+  assert.doesNotMatch(prereqKo.reason, /semicylinder|through-bore/i);
+
+  const prereqEn = classifyCommandPrereq(replaceFaceRaw, 'en');
+  assert.equal(prereqEn.kind, 'face');
+  assert.equal(prereqEn.pill, 'Requires: Target face · Reference face/surface');
+  assert.match(prereqEn.reason, /Select the target face to replace/);
+
+  // Curve Pattern raw body ID (b3) stripping & entity chip humanization
+  assert.doesNotMatch(replaceInternalBodyIds('Curve pattern failed on b3', 'ko'), /\bb3\b/);
+  assert.match(replaceInternalBodyIds('Curve pattern failed on b3', 'ko'), /바디 4/);
+  assert.doesNotMatch(humanizeFaceName('b3'), /^b3$/);
+
+  // Curve Pattern multi-piece notice KO localization
+  const multiPieceKo = translateNoticeText(
+    'ko',
+    'Contains 5 separate solid pieces grouped as one body — switch Result to "Separate bodies" to keep independent solids.',
+  );
+  assert.match(multiPieceKo, /5개/);
+  assert.match(multiPieceKo, /개별 바디/);
+  assert.doesNotMatch(multiPieceKo, /Separate bodies/);
 });

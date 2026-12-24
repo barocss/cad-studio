@@ -1,4 +1,4 @@
-import type { StudioDoc, SketchNode } from '@barocss/cad-model/doc';
+import type { ModelNode, StudioDoc, SketchNode } from '@barocss/cad-model/doc';
 import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
 import type { Values } from '@barocss/cad-model/app';
 import { sketchShapes, toWorld, type SketchShape } from '@barocss/cad-model/sketch';
@@ -127,18 +127,44 @@ function pointAtArcLength(pts: readonly Vec3[], cumLen: readonly number[], s: nu
   return pts[0]!;
 }
 
+function sampleGuidePolylineFromNode(doc: StudioDoc, bodies: readonly BodyResult[], node: ModelNode | undefined): Vec3[] {
+  if (!node || (node.kind !== 'curve-body-pattern' && node.kind !== 'curve-feature-pattern')) return [];
+  const path = node.path as unknown as Record<string, unknown> | undefined;
+  if (!path || typeof path !== 'object') return [];
+  if (typeof path.sketch === 'number') {
+    return sampleGuidePolyline(doc, bodies, `sketch:${path.sketch}`);
+  }
+  if (typeof path.skeleton === 'number') {
+    return sampleGuidePolyline(doc, bodies, `skeleton:${path.skeleton}`);
+  }
+  if (Array.isArray(path.controlPoints) && path.controlPoints.length >= 2) {
+    return path.controlPoints
+      .filter((p): p is [number, number, number] => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
+      .map(p => [p[0], p[1], p[2]] as Vec3);
+  }
+  if (Array.isArray(path.edges) && path.edges.length > 0) {
+    const firstEdge = path.edges[0] as { body?: number; edge?: number } | undefined;
+    if (firstEdge && typeof firstEdge.body === 'number' && typeof firstEdge.edge === 'number') {
+      return sampleGuidePolyline(doc, bodies, `edge:${firstEdge.body}:${firstEdge.edge}`);
+    }
+  }
+  return [];
+}
+
 /**
  * Resolves the 0ms 3D curve-pattern guide overlay (dashed path + copy station dots + summary pill)
- * for `curve-body-pattern` from the active command values.
+ * for `curve-body-pattern` from the active command values or timeline edit node (#1339, #1495).
  */
 export function resolveCurvePatternGuideSpec(
   doc: StudioDoc,
   bodies: readonly BodyResult[],
   values: Values,
+  node?: ModelNode,
 ): CurvePatternGuideSpec | null {
   const guide = typeof values.guide === 'string' ? values.guide.trim() : '';
-  if (!guide) return null;
-  const pathPoints = sampleGuidePolyline(doc, bodies, guide);
+  const pathPoints = guide
+    ? sampleGuidePolyline(doc, bodies, guide)
+    : sampleGuidePolylineFromNode(doc, bodies, node);
   if (pathPoints.length < 2) return null;
 
   const cumLen: number[] = [0];
@@ -149,18 +175,24 @@ export function resolveCurvePatternGuideSpec(
   const totalLengthMm = cumLen[cumLen.length - 1]!;
   if (!Number.isFinite(totalLengthMm) || totalLengthMm < 1e-4) return null;
 
-  const startOffset = Math.max(0, Number.isFinite(Number(values.startOffset)) ? Number(values.startOffset) : 0);
-  const endOffset = Math.max(0, Number.isFinite(Number(values.endOffset)) ? Number(values.endOffset) : 0);
+  const nodeRec = (node && (node.kind === 'curve-body-pattern' || node.kind === 'curve-feature-pattern')
+    ? node
+    : undefined) as { startOffset?: unknown; endOffset?: unknown; spacingMode?: unknown; spacing?: unknown; count?: unknown; ratios?: unknown } | undefined;
+  const startOffsetRaw = values.startOffset ?? nodeRec?.startOffset;
+  const endOffsetRaw = values.endOffset ?? nodeRec?.endOffset;
+  const startOffset = Math.max(0, Number.isFinite(Number(startOffsetRaw)) ? Number(startOffsetRaw) : 0);
+  const endOffset = Math.max(0, Number.isFinite(Number(endOffsetRaw)) ? Number(endOffsetRaw) : 0);
   const usable = Math.max(0, totalLengthMm - startOffset - endOffset);
-  const spacingMode = String(values.spacingMode ?? 'count');
+  const spacingMode = String(values.spacingMode ?? nodeRec?.spacingMode ?? 'count');
 
   const distances: number[] = [];
   if (spacingMode === 'spacing') {
-    const step = Math.max(0.1, Number.isFinite(Number(values.spacing)) ? Number(values.spacing) : 10);
+    const spacingRaw = values.spacing ?? nodeRec?.spacing;
+    const step = Math.max(0.1, Number.isFinite(Number(spacingRaw)) ? Number(spacingRaw) : 10);
     const n = Math.max(1, Math.min(64, Math.floor(usable / step) + 1));
     for (let i = 0; i < n; i++) distances.push(startOffset + i * step);
   } else if (spacingMode === 'ratios') {
-    const raw = String(values.ratios ?? '');
+    const raw = String(values.ratios ?? (Array.isArray(nodeRec?.ratios) ? nodeRec.ratios.join(',') : ''));
     const parsed = raw
       .split(/[\s,;]+/)
       .map(Number)
@@ -169,7 +201,8 @@ export function resolveCurvePatternGuideSpec(
       distances.push(startOffset + r * usable);
     }
   } else {
-    const count = Math.max(1, Math.min(64, Math.round(Number(values.count) || 3)));
+    const countRaw = values.count ?? nodeRec?.count;
+    const count = Math.max(1, Math.min(64, Math.round(Number(countRaw) || 3)));
     if (count === 1) {
       distances.push(startOffset);
     } else {

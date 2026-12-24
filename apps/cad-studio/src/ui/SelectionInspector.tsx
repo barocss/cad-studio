@@ -250,6 +250,10 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
     if (louverMatch) {
       return translate('parts.note.louverSpec', { dims: louverMatch[1].trim() });
     }
+    const groupedPiecesMatch = /^Contains\s+(\d+)\s+separate\s+solid\s+pieces\s+grouped\s+as\s+one\s+body\s+[—-]\s+switch\s+Result\s+to\s+"Separate bodies"\s+to\s+keep\s+independent\s+solids\.?$/i.exec(raw);
+    if (groupedPiecesMatch) {
+      return translate('inspector.note.separateSolidPiecesGrouped', { count: groupedPiecesMatch[1] });
+    }
     return raw;
   };
   const faceGeometry = sel1?.kind === 'face' && sel1.face ? selectedFaceGeometry(sel1.face, fresh) : null;

@@ -5694,6 +5694,9 @@ export function useStudioSessionController(options?: {
         setToast({ title: studioT(loadStudioLocale(), 'sessionToast.cannotUpdateSweepProps'), hint: res.reason, detail: '' });
         return false;
       }
+      if (res.unchanged) {
+        return false;
+      }
       const seq = ++sweepEditSeqRef.current;
       const evalRev = revision.current++;
       // Pre-validate candidate on the dedicated `part:read` lane so concurrent `engine.evaluate`

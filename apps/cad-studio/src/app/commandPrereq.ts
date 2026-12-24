@@ -58,6 +58,7 @@ const PREREQ_RULES: readonly PrereqRule[] = [
   { pattern: /\bframe member\b|\bgusset\b|프레임\s*부재|거셋/, meta: { kind: 'frame', badge: 'Frame', pillKey: 'prereq.pill.frame', action: 'pick' } },
   { pattern: /\bplanar face\b.*\bwall\b|\bouter wall\b.*\bthrough-bore\b/, meta: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.face', action: 'pick' } },
   { pattern: /\bplanar face\b.*\bsnap groove\b/, meta: { kind: 'flat-face', badge: 'Flat', pillKey: 'prereq.pill.flatFace', action: 'pick' } },
+  { pattern: /\bsupported extrusion face\b|\btarget face to replace\b|교체할\s*(?:대상\s*)?면/, meta: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.replaceFace', action: 'pick' } },
   { pattern: /\bshaft\b|\bkeyseat\b|\bgroove\b|\bbore\b|샤프트|축\s*또는\s*구멍|키홈/, meta: { kind: 'shaft', badge: 'Shaft', pillKey: 'prereq.pill.shaft', action: 'pick' } },
   { pattern: /\bplanar skin face\b|시트\s*면/, meta: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.sheetFace', action: 'pick' } },
   { pattern: /\bconnected edges\b.*\bsketch\b|모서리.*또는.*스케치/, meta: { kind: 'edge', badge: 'Ed/Sk', pillKey: 'prereq.pill.edgeOrSketch', action: 'pick' } },
@@ -99,6 +100,9 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   }
   if (/^select the cylindrical wall of a supported through hole\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.deleteFace');
+  }
+  if (/^select a supported extrusion face\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.replaceFace');
   }
   if (/^finish a sketch first, or pick one sketch\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.sheetPlateSketch');

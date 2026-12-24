@@ -24,6 +24,12 @@ import {
   resolveSweepCurveGizmoSpecs,
   resolveThinExtrudeThicknessHandleSpec,
 } from '../src/viewport/useCommandGizmos';
+import { resolveSweepCurveGizmoSpecsFromNode } from '../src/viewport/gizmos/sweepLoftPatternGizmo';
+import {
+  buildHistoryEditTransformGizmo,
+  withCurveBodyPatternEditHandles,
+  withSweepCurveEditHandles,
+} from '../src/viewport/gizmos/historyEditGizmo';
 import { resolveCurvePatternGuideSpec } from '../src/viewport/curvePatternGuide';
 import { syncParametricBoxMadeValues } from '../src/app/directEditInverseBridge';
 import { shouldClearIncompatibleSelectionForPrereq } from '../src/app/studioCommandLaunch';
@@ -588,4 +594,109 @@ test('QA Wave 5A (#1358): Offset Face fallback arrow, Pattern count 3D handle, A
     /\.ribbon-split-group\.ribbon-split-tile > \.tool\.ribbon-tile[\s\S]{0,160}height:\s*46px;/,
     'split tile inner button must match standalone 46px ribbon tile height',
   );
+});
+
+test('QA Wave 19A (#1494, #1495): Sweep Twist/Scale & Curve Pattern timeline re-edit 3D gizmos and badge', () => {
+  const boxBodies = makeBoxBody([0, 0], [20, 20], 33.8);
+
+  // 1. #1494: sweep-curve timeline re-edit mounts both sweepTwist ring and sweepScale handle
+  let sweepDoc = emptyDoc();
+  sweepDoc = withNode(sweepDoc, { kind: 'sketch', profile: 'rectangle', min: [-4, -4], max: [4, 4] });
+  sweepDoc = withNode(sweepDoc, {
+    kind: 'sweep-curve',
+    sketch: 0,
+    mode: 'exact',
+    path: {
+      degree: 3,
+      knots: [0, 0, 0, 0, 1, 1, 1, 1],
+      controlPoints: [[0, 0, 0], [0.02, 0.02, 11.27], [-0.02, 0.02, 22.53], [0, 0, 33.8]],
+      weights: [1, 1, 1, 1],
+    },
+    sectionLaw: { twist: 180, scale: 0.5 },
+  });
+  const sweepNode = sweepDoc.nodes[1]!;
+  const nodeSpecs = resolveSweepCurveGizmoSpecsFromNode(sweepNode, boxBodies, { sweepTwist: 180, sweepScale: 0.5 });
+  assert.ok(nodeSpecs, 'sweep-curve timeline node must resolve twist ring and scale handle');
+  assert.equal(nodeSpecs.twistRing.value, 180);
+  assert.equal(nodeSpecs.scaleHandle.key, 'sweepScale');
+  assert.ok(Math.abs(nodeSpecs.twistRing.origin[2] - 33.8) < 1e-6);
+
+  const patches: Record<string, unknown>[] = [];
+  const sweepGizmo = buildHistoryEditTransformGizmo({
+    targetNode: sweepNode,
+    editBody: boxBodies[0]!,
+    idleDefaults: { sweepTwist: 180, sweepScale: 0.5 },
+    dragFrom: { current: null },
+    startHistoryEdit: p => patches.push(p),
+    doc: sweepDoc,
+    bodies: boxBodies,
+    locale: 'ko',
+  });
+  assert.ok(sweepGizmo?.turnRings?.some(r => r.id === 'sweep-twist'), 'sweep-curve re-edit must mount sweep-twist 3D ring');
+
+  const wrappedSweepCmd = withSweepCurveEditHandles(
+    {
+      id: 'edit',
+      label: 'Edit Sweep',
+      icon: 'cad-sweep',
+      group: 'modify',
+      available: () => ({ ok: true }),
+      fields: () => [],
+      build: c => c.doc,
+      handles: () => [],
+    },
+    1,
+    sweepDoc,
+  );
+  const sweepHandles = wrappedSweepCmd?.handles?.({ doc: sweepDoc, bodies: boxBodies, selection: emptySelection() } as never, { sweepTwist: 180, sweepScale: 0.5 }) ?? [];
+  assert.ok(sweepHandles.some(h => h.key === 'sweepScale'), 'sweep-curve re-edit must mount sweepScale 3D handle');
+
+  // 2. #1495: curve-body-pattern timeline re-edit restores guide curve badge + offset arrow handles without values.guide
+  let patDoc = emptyDoc();
+  patDoc = withNode(patDoc, { kind: 'sketch', profile: 'polygon', closed: false, points: [[0, 0], [40, 0], [40, 27.8]] });
+  patDoc = withNode(patDoc, {
+    kind: 'curve-body-pattern',
+    parent: { node: 0, side: 'solid' },
+    path: { sketch: 0 },
+    spacingMode: 'count',
+    count: 5,
+    startOffset: 13.05,
+    endOffset: 0,
+    alignTangent: true,
+  } as never);
+  const patNode = patDoc.nodes[1]!;
+  const guideSpec = resolveCurvePatternGuideSpec(patDoc, boxBodies, { spacingMode: 'count', count: 5, startOffset: 13.05 }, patNode);
+  assert.ok(guideSpec, 'curve-body-pattern timeline re-edit must resolve guide curve from node.path');
+  assert.equal(guideSpec.count, 5);
+  assert.ok(Math.abs(guideSpec.totalLengthMm - 67.8) < 0.2);
+
+  const patGizmo = buildHistoryEditTransformGizmo({
+    targetNode: patNode,
+    editBody: boxBodies[0]!,
+    idleDefaults: { spacingMode: 'count', count: 5, startOffset: 13.05 },
+    dragFrom: { current: null },
+    startHistoryEdit: () => {},
+    doc: patDoc,
+    bodies: boxBodies,
+    locale: 'ko',
+  });
+  assert.ok(patGizmo?.curvePatternGuide, 'curve-body-pattern re-edit must mount curvePatternGuide badge');
+  assert.equal(patGizmo.curvePatternGuide.count, 5);
+
+  const wrappedPatCmd = withCurveBodyPatternEditHandles(
+    {
+      id: 'edit',
+      label: 'Edit Curve Pattern',
+      icon: 'cad-pattern-curve',
+      group: 'modify',
+      available: () => ({ ok: true }),
+      fields: () => [],
+      build: c => c.doc,
+      handles: () => [],
+    },
+    1,
+    patDoc,
+  );
+  const patHandles = wrappedPatCmd.handles?.({ doc: patDoc, bodies: boxBodies, selection: emptySelection() } as never, { spacingMode: 'count', count: 5, startOffset: 13.05 }) ?? [];
+  assert.deepEqual(patHandles.map(h => h.key), ['count', 'startOffset']);
 });

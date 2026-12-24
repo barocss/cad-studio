@@ -95,12 +95,22 @@ const MEMBER_LABEL_PREFIX: Readonly<Record<StudioLocale, string>> = Object.freez
   ko: '부재 #',
 });
 
-/** Replaces raw internal body/part keys such as `b0_part7` or `(b0_part7)` with readable member labels (#1398). */
+const BODY_LABEL_PREFIX: Readonly<Record<StudioLocale, string>> = Object.freeze({
+  en: 'Body ',
+  ko: '바디 ',
+});
+
+/** Replaces raw internal body/part keys such as `b0_part7`, `(b3)`, or bare `b3` with readable labels (#1398, #1495). */
 export function replaceInternalBodyIds(text: string, locale: StudioLocale): string {
-  const prefix = MEMBER_LABEL_PREFIX[locale] ?? MEMBER_LABEL_PREFIX.en;
+  const memberPrefix = MEMBER_LABEL_PREFIX[locale] ?? MEMBER_LABEL_PREFIX.en;
+  const bodyPrefix = BODY_LABEL_PREFIX[locale] ?? BODY_LABEL_PREFIX.en;
   return text
     .replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, '')
-    .replace(/\bb\d+_part(\d+)\b/g, (_match, partIdx: string) => `${prefix}${Number(partIdx) + 1}`);
+    .replace(/\bb\d+_part(\d+)\b/g, (_match, partIdx: string) => `${memberPrefix}${Number(partIdx) + 1}`)
+    .replace(/\bb(\d+)(?:_(neg|pos))?\b/g, (_match, idxStr: string, side?: string) => {
+      const n = Number(idxStr) + 1;
+      return side ? `${bodyPrefix}${n} (${side === 'neg' ? '-' : '+'})` : `${bodyPrefix}${n}`;
+    });
 }
 
 export function sanitizeKernelDetailText(
@@ -611,18 +621,21 @@ export function FeatureFailureNotice({
           {kd.limit !== undefined && (
             <span>{metricLabels.limit}: {formatDiagnosticValue(kd.limit, unit)}</span>
           )}
-          {entities.slice(0, 3).map(entity => (
-            <button
-              key={entity.id}
-              type="button"
-              className="error-diag-entity-chip mono"
-              title={entity.id}
-              onClick={() => onFocusEntity?.(entity, resolved)}
-              disabled={!onFocusEntity}
-            >
-              {humanizeFaceName(entity.id, doc)}
-            </button>
-          ))}
+          {entities.slice(0, 3).map(entity => {
+            const label = humanizeFaceName(entity.id, doc);
+            return (
+              <button
+                key={entity.id}
+                type="button"
+                className="error-diag-entity-chip mono"
+                title={label}
+                onClick={() => onFocusEntity?.(entity, resolved)}
+                disabled={!onFocusEntity}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
       )}
 

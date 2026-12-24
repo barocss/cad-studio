@@ -44,6 +44,7 @@ const FRAME_LAW_OPTIONS: readonly { readonly id: SweepFrameLawMode; readonly lab
 export interface ClosedProfileChoice {
   readonly index: number;
   readonly label: string;
+  readonly squareSideMm?: number;
 }
 
 export interface OpenPathSweepCardProps {
@@ -91,7 +92,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
   const [scaleDraft, setScaleDraft] = useState(String(initialMeta?.scaleFactor ?? 1));
   const [frameLawMode, setFrameLawMode] = useState<SweepFrameLawMode>(initialMeta?.frameLawMode ?? 'auto');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [invalidField, setInvalidField] = useState<'diameter' | 'wall' | 'width' | 'height' | null>(null);
+  const [invalidField, setInvalidField] = useState<'diameter' | 'wall' | 'width' | 'height' | 'twist' | 'scale' | null>(null);
   const [pickedSketchIdx, setPickedSketchIdx] = useState<number | null>(
     initialMeta?.profileKind === 'existing-sketch'
       ? initialMeta.sectionSketch
@@ -147,40 +148,36 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
     const n = cleanNumeric(raw);
     return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
   };
-  const parseTwist = (raw: string): number => {
-    const n = cleanNumeric(raw);
-    if (!Number.isFinite(n)) return 0;
-    return Math.max(-180, Math.min(180, Math.round(n * 100) / 100));
-  };
-  const parseScale = (raw: string): number => {
-    const n = cleanNumeric(raw);
-    if (!Number.isFinite(n) || n <= 0) return 1;
-    return Math.max(0.1, Math.min(5, Math.round(n * 100) / 100));
-  };
 
   const parsedWidth = parsePositive(widthDraft, 8);
   const parsedHeight = parsePositive(heightDraft, 6);
   const parsedWall = parseNonNegative(wallDraft);
-  const parsedTwist = parseTwist(twistDraft);
-  const parsedScale = parseScale(scaleDraft);
+  const rawTwist = twistDraft.trim() === '' ? 0 : cleanNumeric(twistDraft);
+  const rawScale = scaleDraft.trim() === '' ? 1 : cleanNumeric(scaleDraft);
+  const selectedClosedOpt = closedProfileOptions.find(
+    opt => opt.index === (pickedSketchIdx ?? closedProfileOptions[0]?.index),
+  );
 
   const showSweepLaws = true;
   const lawCompat = assessSweepLawCompatibility({
-        isClosedPath: isPathClosed,
-        profileKind: activeKind,
-        widthMm: parsedWidth,
-        heightMm: parsedHeight,
-        wallMm: parsedWall,
-        twistDeg: parsedTwist,
-        scaleFactor: parsedScale,
-        frameLawMode,
-      });
+    isClosedPath: isPathClosed,
+    profileKind: activeKind,
+    widthMm: parsedWidth,
+    heightMm: parsedHeight,
+    wallMm: parsedWall,
+    twistDeg: rawTwist,
+    scaleFactor: rawScale,
+    frameLawMode,
+    existingSketchSquareSideMm: selectedClosedOpt?.squareSideMm ?? null,
+  });
 
   const handleRestoreSafeValues = () => {
     setDiameterDraft(String(initialMeta?.diameterMm ?? 8));
     setWallDraft(String(initialMeta?.wallMm ?? 0));
     setWidthDraft(String(initialMeta?.widthMm ?? 8));
     setHeightDraft(String(initialMeta?.heightMm ?? 6));
+    setTwistDraft(String(initialMeta?.twistDeg ?? 0));
+    setScaleDraft(String(initialMeta?.scaleFactor ?? 1));
     setValidationError(null);
     setInvalidField(null);
   };
@@ -223,13 +220,29 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
         return;
       }
     }
+    // Pre-commit Safe Limit validation for Twist & Scale (#1494):
+    // Reject out-of-range values (e.g. scale <= 0 like 0/-1, or |twist| > 180 like 3600°)
+    // before committing so we never silently clamp, show a false success toast, or pollute the Undo stack.
+    const requestedTwist = twistDraft.trim() === '' ? 0 : cleanNumeric(twistDraft);
+    if (!Number.isFinite(requestedTwist) || Math.abs(requestedTwist) > 180) {
+      setValidationError(t('sketch.reason.sweepTwistRange'));
+      setInvalidField('twist');
+      return;
+    }
+    const requestedScale = scaleDraft.trim() === '' ? 1 : cleanNumeric(scaleDraft);
+    if (!Number.isFinite(requestedScale) || requestedScale < 0.1 || requestedScale > 5) {
+      setValidationError(t('sketch.reason.sweepScaleRange'));
+      setInvalidField('scale');
+      return;
+    }
+
     setValidationError(null);
     setInvalidField(null);
     const wallMm = parseNonNegative(wallDraft);
     const widthMm = parsePositive(widthDraft, 8);
     const heightMm = parsePositive(heightDraft, 6);
-    const twistDeg = parseTwist(twistDraft);
-    const scaleFactor = parseScale(scaleDraft);
+    const twistDeg = Math.round(requestedTwist * 100) / 100;
+    const scaleFactor = Math.round(requestedScale * 100) / 100;
 
     if (mode === 'live-edit') {
       onUpdateSection?.({
@@ -487,10 +500,11 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
                   type="text"
                   inputMode="decimal"
                   aria-label={t('sketch.sweepBridge.twist')}
+                  aria-invalid={invalidField === 'twist' || undefined}
                   value={twistDraft}
                   data-open-path-sweep-twist="true"
                   className="h-6 w-11 border-0 bg-transparent px-0 text-right font-mono text-[13px] shadow-none focus-visible:ring-0"
-                  onChange={e => setTwistDraft(e.target.value)}
+                  onChange={e => { setTwistDraft(e.target.value); if (validationError) { setValidationError(null); setInvalidField(null); } }}
                   onKeyDown={stopKeys}
                 />
                 <span className="text-[11px] text-muted-foreground">°</span>
@@ -503,10 +517,11 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
                   type="text"
                   inputMode="decimal"
                   aria-label={t('sketch.sweepBridge.scale')}
+                  aria-invalid={invalidField === 'scale' || undefined}
                   value={scaleDraft}
                   data-open-path-sweep-scale="true"
                   className="h-6 w-11 border-0 bg-transparent px-0 text-right font-mono text-[13px] shadow-none focus-visible:ring-0"
-                  onChange={e => setScaleDraft(e.target.value)}
+                  onChange={e => { setScaleDraft(e.target.value); if (validationError) { setValidationError(null); setInvalidField(null); } }}
                   onKeyDown={stopKeys}
                 />
                 <span className="text-[11px] text-muted-foreground">×</span>

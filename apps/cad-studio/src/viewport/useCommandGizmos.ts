@@ -74,6 +74,7 @@ import {
   resolvePatternCountHandleSpec,
   resolvePipeWallHandleSpec,
   resolveSweepCurveGizmoSpecs,
+  resolveSweepCurveGizmoSpecsFromNode,
 } from './gizmos/sweepLoftPatternGizmo';
 import {
   buildHistoryEditTransformGizmo,
@@ -729,9 +730,15 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         })()
       : null;
 
+  const activeEditTargetNode =
+    active?.cmd.id === 'edit' && editNode !== null ? evaluated.nodes[editNode] : undefined;
+
   const curvePatternGuideSpec: CurvePatternGuideSpec | null =
-    active?.cmd.id === 'curve-body-pattern' && !active.placing && !sketch
-      ? resolveCurvePatternGuideSpec(active.ctx.doc, bodies, active.values)
+    !sketch && active && !active.placing && (
+      active.cmd.id === 'curve-body-pattern'
+      || (active.cmd.id === 'edit' && (active.cmd.icon === 'cad-pattern-curve' || activeEditTargetNode?.kind === 'curve-body-pattern'))
+    )
+      ? resolveCurvePatternGuideSpec(active.ctx.doc, bodies, active.values, activeEditTargetNode)
       : null;
 
   const curvePatternGizmo: TransformGizmo | null = curvePatternGuideSpec
@@ -741,8 +748,12 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       }
     : null;
 
-  const sweepCurveSpecs = active?.cmd.id === 'sweep-curve' && !active.placing && !sketch
-    ? resolveSweepCurveGizmoSpecs(active, bodies)
+  const sweepCurveSpecs = !sketch && active && !active.placing
+    ? (active.cmd.id === 'sweep-curve'
+      ? resolveSweepCurveGizmoSpecs(active, bodies)
+      : active.cmd.id === 'edit' && activeEditTargetNode?.kind === 'sweep-curve'
+        ? resolveSweepCurveGizmoSpecsFromNode(activeEditTargetNode, bodies, active.values)
+        : null)
     : null;
 
   const sweepTwistGizmo: TransformGizmo | null = sweepCurveSpecs
@@ -811,6 +822,9 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       idleDefaults,
       dragFrom,
       startHistoryEdit,
+      doc: evaluated,
+      bodies,
+      locale: activeLocale,
     });
   })();
 
@@ -882,7 +896,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       const loftSpecs = resolveLoftHandleSpecs(active, bodies);
       return loftSpecs.length > 0 ? [...rawCommandHandles, ...loftSpecs] : rawCommandHandles;
     }
-    if (active?.cmd.id === 'sweep-curve' && sweepCurveSpecs) {
+    if ((active?.cmd.id === 'sweep-curve' || active?.cmd.id === 'edit') && sweepCurveSpecs) {
       if (!rawCommandHandles.some(h => h.key === 'sweepScale')) {
         return [...rawCommandHandles, sweepCurveSpecs.scaleHandle];
       }
@@ -895,9 +909,11 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       }
       return rawCommandHandles;
     }
-    if (active?.cmd.id === 'curve-body-pattern' && curvePatternGuideSpec) {
+    if ((active?.cmd.id === 'curve-body-pattern' || active?.cmd.id === 'edit') && curvePatternGuideSpec) {
       const curveHandles = resolveCurvePatternHandleSpecs(active, curvePatternGuideSpec);
-      return curveHandles.length > 0 ? [...rawCommandHandles, ...curveHandles] : rawCommandHandles;
+      const existingKeys = new Set(rawCommandHandles.map(h => h.key));
+      const added = curveHandles.filter(h => !existingKeys.has(h.key));
+      return added.length > 0 ? [...rawCommandHandles, ...added] : rawCommandHandles;
     }
     if (active?.cmd.id === 'mirror' && mirrorOffsetHandleSpec) {
       if (!rawCommandHandles.some(h => h.key === mirrorOffsetHandleSpec.key)) {

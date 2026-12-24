@@ -125,7 +125,22 @@ export function humanizeFaceName(rawFaceName: string, doc?: StudioDoc, options?:
   }
 
   const dot = firstPart.indexOf('.');
-  if (dot <= 0) return trimmed;
+  if (dot <= 0) {
+    const bodyMatch = /^b(\d+)(?:_part(\d+)|_(neg|pos))?$/.exec(trimmed);
+    if (bodyMatch) {
+      const customName = doc?.bodies?.[trimmed]?.name?.trim();
+      if (customName) return customName;
+      const nodeIdx = Number(bodyMatch[1]);
+      const base = Number.isFinite(nodeIdx) && doc?.nodes?.[nodeIdx]
+        ? (resolveFeatureName(doc, doc.nodes[nodeIdx].id ?? `n${nodeIdx + 1}`) ?? `Body ${nodeIdx + 1}`)
+        : `Body ${Number.isFinite(nodeIdx) ? nodeIdx + 1 : ''}`.trim();
+      if (bodyMatch[2] !== undefined) return `${base} #${Number(bodyMatch[2]) + 1}`;
+      if (bodyMatch[3] === 'neg') return `${base} (-)`;
+      if (bodyMatch[3] === 'pos') return `${base} (+)`;
+      return base;
+    }
+    return trimmed;
+  }
   const nodeId = firstPart.slice(0, dot);
   if (!/^n\d+$/.test(nodeId)) return trimmed;
 

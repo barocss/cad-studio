@@ -606,6 +606,7 @@
   "inspector.note.meshConverted": "삼각형 {triangles}개 변환 → 해석 면 {analytic}/{total}개 ({breakdown})",
   "inspector.note.meshFitDeviation": "최대 피팅 편차 {err} mm · 수밀: {watertight}",
   "inspector.note.meshFitDeviationStrict": "최대 피팅 편차 {err} mm · 수밀: {watertight} · 정밀 B-Rep: {strict}",
+  "inspector.note.separateSolidPiecesGrouped": "독립된 솔리드 조각 {count}개가 하나의 바디로 묶여 있습니다 — 개별 솔리드로 유지하려면 결과를 \"개별 바디\"로 전환하세요.",
   "measure.requiresTargets": "{kind} 측정에는 대상이 정확히 {count}개 필요합니다",
   "measure.planarFace": "평면",
   "measure.curvedFace": "곡면"
