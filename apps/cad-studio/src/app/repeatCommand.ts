@@ -51,6 +51,11 @@ const NON_REPEATABLE_MODEL_IDS = new Set<string>([
   'show-hidden-under-cursor',
   'peek-hidden-under-cursor',
   'isolate-selection',
+  'sheet-flat-pattern',
+  'frame-cut-list',
+  'mesh-repair',
+  'convergent-mesh',
+  'subd-to-nurbs',
 ]);
 
 const MODIFIER_ONLY_KEYS = new Set(['shift', 'control', 'ctrl', 'alt', 'option', 'meta', 'cmd', 'command', 'os']);

@@ -6,9 +6,11 @@
 // each cut short with its whole text as the title.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import type { EvalResult } from '@barocss/cad-model/engine';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
 import { bomPanelData, purchaseCsv, type BomPanelData } from '@barocss/cad-model/app';
+import { partCutList } from '@barocss/cad-model/app/cutList';
 import { setBought } from '@barocss/cad-model/bom/bom';
+import { cutText } from './CutListDialog';
 import { downloadBytes } from './files';
 import { BomBriefNotes } from './BomBriefNotes';
 import { stripGhostReferencesFromDoc } from '../assembly/ghostReferenceWorkflow';
@@ -172,9 +174,9 @@ export function resolveBomPanelOutcome(
   return { data, error: null };
 }
 
-export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
-  doc: StudioDoc; name: string; evaluate(doc: StudioDoc): Promise<EvalResult | null>;
-  onCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void;
+export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onError, onClose, onOpenCutList }: {
+  doc: StudioDoc; name: string; bodies?: readonly BodyResult[]; material?: string; evaluate(doc: StudioDoc): Promise<EvalResult | null>;
+  onCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void; onOpenCutList?: () => void;
 }) {
   const locale = useStudioLocale();
   const t = useStudioT();
@@ -231,6 +233,11 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
   const docDisplayName = (name ?? '').trim() || t('bom.untitledDoc');
   const isAssemblyDoc = (doc.instances?.length ?? 0) > 0;
   const solvedAssemblyState = useSolvedAssemblyStateForDoc(doc);
+  const frameCutList = useMemo(() => {
+    if (!bodies?.length || !bodies.some(b => Boolean(b.cutPiece))) return null;
+    const list = partCutList(doc, bodies, material ?? 'Aluminium 6061');
+    return list && list.rows.length > 0 ? list : null;
+  }, [doc, bodies, material]);
   return <aside className="card props bom-panel min-w-0 max-w-full overflow-x-hidden" aria-label="BOM panel" data-bom-solved-status={solvedAssemblyState?.status} data-bom-solved-dof={solvedAssemblyState?.dof}>
     <div className="card-title">{t('bom.title')} <ToolIconButton size="tiny" aria-label={t('bom.close')} onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
     <div
@@ -300,6 +307,39 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
             <TableCell>{toggle(m.parts, m.override ? 'made' : 'default', m.item)}</TableCell></TableRow>)}</TableBody>
         </Table>
       </>}
+      {frameCutList && (
+        <div className="mt-2" data-bom-frame-cut-list="true">
+          <div className="card-title flex items-center justify-between gap-2">
+            <span>{t('bom.cutListTitle')}</span>
+            {onOpenCutList && (
+              <Button type="button" variant="ghost" size="xs" className="h-6 px-1.5 text-[11px]" onClick={onOpenCutList}>
+                {t('bom.cutListOpenFull')}
+              </Button>
+            )}
+          </div>
+          <Table className="bom-table" aria-label={t('bom.cutListTitle')}>
+            <colgroup><col /><col className="w-16" /><col className="w-24" /><col className="w-10" /></colgroup>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('bom.cutListProfile')}</TableHead>
+                <TableHead>{t('bom.cutListLength')}</TableHead>
+                <TableHead>{t('bom.cutListAngles')}</TableHead>
+                <TableHead>{t('bom.cutListQty')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {frameCutList.rows.map(row => (
+                <TableRow key={row.item} data-bom-cut-list-row={row.item}>
+                  <TableCell title={row.section}>{row.section}</TableCell>
+                  <TableCell className="mono">{Math.round(row.longPoint * 10) / 10} mm</TableCell>
+                  <TableCell className="small">{`${cutText(row.ends[0])} / ${cutText(row.ends[1])}`}</TableCell>
+                  <TableCell className="mono">{row.quantity}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
       <BomBriefNotes doc={doc} data={data} name={name} isCurrent={() => current.current === key} onError={onError} />
       <div className="muted small" aria-label="BOM totals">{t('bom.totals', { parts: resolveBomPartCount(data.bom), elements: data.bom.elementQty ?? 0, mass: fmt(data.bom.totalMass) })}</div>
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">

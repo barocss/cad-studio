@@ -1,5 +1,5 @@
 import { convertMeshToCad, diagnoseMesh, type MeshToCadReport } from '@barocss/cad';
-import { refOf } from '@barocss/cad-model/app';
+import { refOf, withLook } from '@barocss/cad-model/app';
 import { getBlob, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import type { StudioMessageKey } from '../i18n/studioI18n';
@@ -242,6 +242,31 @@ export function assessMeshBodyBrepConversion(
  * Converts a mesh body into a first-class editable `convert-mesh-to-cad` B-Rep solid node in `StudioDoc`
  * so downstream parametric features (Hole, Fillet, Extrude, Boolean) work immediately without Labs (#1062).
  */
+/**
+ * Generates a unique, human-readable name for a mesh converted from a solid body (#1400):
+ * avoids redundant `Mesh ... Mesh` prefixes/suffixes and assigns sequential numbering (`1`, `2`, ...)
+ * whenever a mesh with the same base name already exists in the document.
+ */
+export function nextUniqueMeshBodyName(doc: StudioDoc, rawSourceName: string): string {
+  const cleaned = rawSourceName
+    .trim()
+    .replace(/^Mesh\s+/i, '')
+    .replace(/\s+Mesh(?:\s+\d+)?$/i, '')
+    .trim() || 'Body';
+  const base = `${cleaned} Mesh`;
+  const existing = new Set(
+    doc.nodes
+      .filter((n): n is Extract<StudioDoc['nodes'][number], { kind: 'mesh' }> => n.kind === 'mesh')
+      .map(n => n.name.trim().toLowerCase()),
+  );
+  if (!existing.has(base.toLowerCase()) && !existing.has(`${base} 1`.toLowerCase())) {
+    return `${base} 1`;
+  }
+  let idx = 1;
+  while (existing.has(`${base} ${idx}`.toLowerCase())) idx++;
+  return `${base} ${idx}`;
+}
+
 export function convertMeshBodyToEditableBrepDoc(
   doc: StudioDoc,
   body: BodyResult,
@@ -278,9 +303,19 @@ export function convertMeshBodyToEditableBrepDoc(
     0,
     ev.bodies.findIndex(b => refOf(b).node === convertedNodeIndex),
   );
+  const convertedBody = ev.bodies[convertedBodyIndex];
+  // Ensure the newly converted B-Rep solid is immediately visible even if the source mesh was hidden,
+  // and hide the source mesh if it remains as a separate body key to prevent Z-fighting (#1400).
+  let finalDoc = nextDoc;
+  if (convertedBody) {
+    if (convertedBody.key !== body.key) {
+      finalDoc = withLook(finalDoc, body, { hidden: true });
+    }
+    finalDoc = withLook(finalDoc, convertedBody, { hidden: false });
+  }
   return {
     ok: true,
-    doc: nextDoc,
+    doc: finalDoc,
     convertedNodeIndex,
     convertedBodyIndex,
     assessment,

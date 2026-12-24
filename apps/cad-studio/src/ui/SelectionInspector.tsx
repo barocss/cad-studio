@@ -85,7 +85,7 @@ interface SelectionInspectorProps {
     showMeshWireframe?: boolean;
     onToggleMeshWireframe?: () => void;
   };
-  changes: { commit(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; edgesToCurves(): void; edgePipe?(): void; edgeSweep?(): void; edgeMove?(): void; edgeRuledSurface?(): void; editEdgeSourceSketch?(): void; vertexStart3DSketch?(): void; vertexHole?(): void; vertex3DLine?(): void; vertex3DPipe?(): void; vertexThreePointPlaneSketch?(): void; onStartSketch?(): void; loadBendTable(body: BodyResult, file?: File): Promise<void>; setFlatView(key: string): void; setCutListView(open: boolean): void; separate(body: BodyResult): void; printFace?: { apply(body: BodyResult, faceIndex: number): void; reset(body: BodyResult): void }; fitBounds?(bounds?: BodyResult['mesh']['bounds']): void; vertexExtrude?: { disabled: boolean; open: MouseEventHandler<HTMLButtonElement> }; matchBoxDimensions?: { width?: () => void; depth?: () => void; height?: () => void }; deleteSelection?(): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void; onRunMeshCommand?(commandId: MeshQuickActionId): void };
+  changes: { commit(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; edgesToCurves(): void; edgePipe?(): void; edgeSweep?(): void; edgeMove?(): void; edgeRuledSurface?(): void; editEdgeSourceSketch?(): void; vertexStart3DSketch?(): void; vertexHole?(): void; vertex3DLine?(): void; vertex3DPipe?(): void; vertexThreePointPlaneSketch?(): void; onStartSketch?(): void; loadBendTable(body: BodyResult, file?: File): Promise<void>; setFlatView(key: string): void; setCutListView(open: boolean): void; separate(body: BodyResult): void; printFace?: { apply(body: BodyResult, faceIndex: number): void; reset(body: BodyResult): void }; fitBounds?(bounds?: BodyResult['mesh']['bounds']): void; vertexExtrude?: { disabled: boolean; open: MouseEventHandler<HTMLButtonElement> }; matchBoxDimensions?: { width?: () => void; depth?: () => void; height?: () => void }; deleteSelection?(): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void; onRunMeshCommand?(commandId: MeshQuickActionId, body?: BodyResult): void };
   /** 3MF / print placement grouping mode; defaults to component group when omitted. */
   printObjectsMode?: 'body' | 'component';
   /** Active Studio workspace so Assemble empty/overview states show assembly actions instead of Empty Part Studio (#1021, #1022). */
@@ -171,6 +171,38 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
     const noFlatMatch = /^No flat pattern:\s*(.+)$/i.exec(raw);
     if (noFlatMatch) {
       return translate('inspector.note.noFlatPattern', { reason: noFlatMatch[1] });
+    }
+    const convertedMeshMatch = /^Converted\s+([0-9,]+)\s+triangles\s*→\s*(\d+)\/(\d+)\s+analytic\s+faces\s*\(([^)]+)\)$/i.exec(raw);
+    if (convertedMeshMatch) {
+      const breakdown = convertedMeshMatch[4]
+        .replace(/\bplanes?\b/gi, translate('inspector.sketch.plane'))
+        .replace(/\bcylinders?\b/gi, translate('cmd.cylinder'))
+        .replace(/\bcones?\b/gi, translate('cmd.cone'))
+        .replace(/\bspheres?\b/gi, translate('cmd.sphere'));
+      return translate('inspector.note.meshConverted', {
+        triangles: convertedMeshMatch[1],
+        analytic: convertedMeshMatch[2],
+        total: convertedMeshMatch[3],
+        breakdown,
+      });
+    }
+    const fitDevMatch = /^Max\s+fit\s+deviation\s+([0-9.eE+-]+)\s*mm\s*·\s*watertight:\s*(yes|no)(?:\s*·\s*strict\s+B-rep:\s*(valid|invalid))?$/i.exec(raw);
+    if (fitDevMatch) {
+      const wt = fitDevMatch[2].toLowerCase() === 'yes' ? translate('meshFlow.watertightYes') : translate('meshFlow.watertightNo');
+      if (fitDevMatch[3]) {
+        const strictLabel = fitDevMatch[3].toLowerCase() === 'valid'
+          ? translate('designPlugins.convergent.badge.strictValid')
+          : translate('designPlugins.convergent.badge.needsReview');
+        return translate('inspector.note.meshFitDeviationStrict', {
+          err: fitDevMatch[1],
+          watertight: wt,
+          strict: strictLabel,
+        });
+      }
+      return translate('inspector.note.meshFitDeviation', {
+        err: fitDevMatch[1],
+        watertight: wt,
+      });
     }
     const bendMatch = /^([^:]+):\s*([0-9.]+°),\s*allowance\s*([0-9.]+ mm),\s*setback\s*([0-9.]+ mm),\s*deduction\s*([0-9.-]+ mm)(.*)$/i.exec(raw);
     if (bendMatch) {

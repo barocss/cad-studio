@@ -561,5 +561,21 @@
   "split.surface.openSheetOnlyTitle": "열린 곡면 시트 필요",
   "split.surface.openSheetOnly": "열린 곡면 시트를 선택하세요(닫힌 솔리드는 사용할 수 없습니다).",
   "split.sketch.infiniteExtensionHint": "직선 무한 연장 분할 적용됨",
-  "split.step.outputSideHint": "음의 방향과 양의 방향은 평면 법선을 따르며, 방향 반전 시 양쪽이 바뀝니다. 두 바디가 모두 필요하면 후속 피처 추가 전 히스토리에서 양쪽을 복원하세요."
+  "split.step.outputSideHint": "음의 방향과 양의 방향은 평면 법선을 따르며, 방향 반전 시 양쪽이 바뀝니다. 두 바디가 모두 필요하면 후속 피처 추가 전 히스토리에서 양쪽을 복원하세요.",
+  "decimate.validation.keepTitle": "유효하지 않은 유지 비율",
+  "decimate.validation.keepRange": "삼각형 유지 비율은 1%에서 99% 사이여야 합니다.",
+  "decimate.validation.trianglesMin": "목표 삼각형 수는 최소 4개 이상이어야 합니다.",
+  "cage.creaseWeightInputAria": "주름 가중치 수치 입력(%)",
+  "cage.creaseWeightRangeHint": "0%에서 100% 사이의 값을 입력하세요.",
+  "cage.selfIntersectionTitle": "SubD 케이지 자기교차 감지됨",
+  "cage.selfIntersectionWarn": "케이지 면이 서로 관통·교차했습니다(교차 {count}곳). 완료하기 전에 정점을 되돌리거나 실행 취소하세요.",
+  "cage.selfIntersectionNotice": "자기교차 {count}곳이 감지되어 확정할 수 없습니다. 정점을 조정하거나 실행 취소하세요.",
+  "subd.nurbsReadyTitle": "SubD → NURBS / B-Rep 솔리드 변환 준비 완료",
+  "subd.nurbsReadyHint": "{name}은(는) 정밀 B-Rep 솔리드로 변환되어 구멍·필렛·쉘·결합 피처를 바로 적용할 수 있습니다.",
+  "bom.cutListTitle": "웰드먼트 컷리스트 (프레임 절단 목록)",
+  "bom.cutListProfile": "규격",
+  "bom.cutListLength": "절단 길이",
+  "bom.cutListAngles": "양단 절단각",
+  "bom.cutListQty": "수량",
+  "bom.cutListOpenFull": "전체 컷리스트 · CSV"
 }

@@ -712,21 +712,29 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
         return;
       }
       if (
-        current.current.sketch.current
-        && !current.current.dialog.blocked
+        !current.current.dialog.blocked
         && !current.current.dialog.paletteOpen
         && isUndoRedoKeyEvent(event)
         && (
-          classifyFocusedWidget(event.target) !== 'text-input'
-          || isSketchNumberBoxTarget(event.target)
-          || isInlineDimensionEditorTarget(event.target)
+          current.current.sketch.current
+            ? (
+                classifyFocusedWidget(event.target) !== 'text-input'
+                || isSketchNumberBoxTarget(event.target)
+                || isInlineDimensionEditorTarget(event.target)
+              )
+            : (
+                !current.current.command.active
+                && !current.current.drawing
+                && classifyFocusedWidget(event.target) !== 'text-input'
+              )
         )
         && !(typeof document !== 'undefined' && [...document.querySelectorAll('[role="dialog"]:not(.hud)')].some(el => el.getClientRects().length > 0))
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();
         if (
-          (isSketchNumberBoxTarget(event.target) || isInlineDimensionEditorTarget(event.target))
+          current.current.sketch.current
+          && (isSketchNumberBoxTarget(event.target) || isInlineDimensionEditorTarget(event.target))
           && typeof HTMLElement !== 'undefined'
           && event.target instanceof HTMLElement
         ) {

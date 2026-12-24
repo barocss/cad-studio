@@ -561,5 +561,21 @@
   "split.surface.openSheetOnlyTitle": "Open surface sheet required",
   "split.surface.openSheetOnly": "Select an open surface sheet (closed solids cannot be used as a cutting surface).",
   "split.sketch.infiniteExtensionHint": "Open line is infinitely extended to split the body.",
-  "split.step.outputSideHint": "Negative and Positive follow the plane normal; reversing it swaps sides. Restore Both in History before adding later features if you need both sides."
+  "split.step.outputSideHint": "Negative and Positive follow the plane normal; reversing it swaps sides. Restore Both in History before adding later features if you need both sides.",
+  "decimate.validation.keepTitle": "Invalid keep percentage",
+  "decimate.validation.keepRange": "Keep between 1 and 99% of the triangles.",
+  "decimate.validation.trianglesMin": "Target triangle count must be at least 4.",
+  "cage.creaseWeightInputAria": "Crease weight numeric percentage",
+  "cage.creaseWeightRangeHint": "Enter a value between 0% and 100%.",
+  "cage.selfIntersectionTitle": "Self-intersecting SubD cage detected",
+  "cage.selfIntersectionWarn": "This cage crosses itself ({count} intersecting triangle pair(s)). Undo or move vertices back before clicking Done.",
+  "cage.selfIntersectionNotice": "Self-intersection detected ({count} crossing(s)). Adjust the cage or undo before applying.",
+  "subd.nurbsReadyTitle": "SubD converted to NURBS / B-Rep solid",
+  "subd.nurbsReadyHint": "{name} is an exact B-Rep solid ready for Hole, Fillet, Shell, and Boolean operations.",
+  "bom.cutListTitle": "Weldment Cut List",
+  "bom.cutListProfile": "Profile",
+  "bom.cutListLength": "Cut length",
+  "bom.cutListAngles": "End cuts",
+  "bom.cutListQty": "Qty",
+  "bom.cutListOpenFull": "Full cut list & CSV"
 }

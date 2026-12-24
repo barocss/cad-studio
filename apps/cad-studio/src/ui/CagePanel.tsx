@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { CageInsetControls } from './CageInsetControls';
 import { CageBevelControls } from './CageBevelControls';
 import { CageThickenControls } from './CageThickenControls';
@@ -55,6 +56,12 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
   const insetLabel = s.sel.faces.length > 1 ? t('cage.op.insetRegion') : t('cage.op.insetFace');
   const pickedEdges = selectedCageEdges(s), sharpCount = pickedEdges.filter(edge => edge.sharp).length, semiSharpCount = pickedEdges.filter(edge => !edge.sharp && edge.weight > 0).length;
   const avgCreaseWeight = pickedEdges.length ? Math.round(pickedEdges.reduce((sum, edge) => sum + edge.weight, 0) / pickedEdges.length) : 0;
+  const [creaseDraft, setCreaseDraft] = useState<string>(String(avgCreaseWeight));
+  const [creaseOutOfRange, setCreaseOutOfRange] = useState(false);
+  useEffect(() => {
+    setCreaseDraft(String(avgCreaseWeight));
+    setCreaseOutOfRange(false);
+  }, [avgCreaseWeight]);
   const localFrames = s.mode === 'edge' ? EDGE_DRAG_FRAMES : FACE_DRAG_FRAMES;
   const chosenFrame = localFrames.find(frame => frame.value === dragSettings.dragFrame);
   const pivot = dragSettings.pivot;
@@ -119,7 +126,46 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
         <li key={edge.join(':')}>Edge {edge.join('–')}: <b>{sharp ? t('cage.sharp') : weight > 0 ? `${t('cage.semiSharp')} (${weight}%)` : t('cage.smooth')}</b> · ({midpoint.map(value => Number(value.toFixed(3))).join(', ')}) mm</li>)}</ul>
     </details>}
     {pickedEdges.length > 0 && <div className="space-y-1" role="group" aria-label="Crease weight">
-      <label className={FIELD}><span>{t('cage.creaseWeight')}</span><span className="muted small">{avgCreaseWeight}%</span></label>
+      <div className={FIELD}>
+        <span>{t('cage.creaseWeight')}</span>
+        <span className="inline-flex items-center gap-1">
+          <input
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            className={`${CONTROL} w-16 text-right font-mono`}
+            aria-label={t('cage.creaseWeightInputAria')}
+            aria-invalid={creaseOutOfRange || undefined}
+            data-cage-crease-input="true"
+            value={creaseDraft}
+            disabled={dragging}
+            onChange={e => {
+              const raw = e.target.value;
+              setCreaseDraft(raw);
+              if (raw.trim() === '') {
+                setCreaseOutOfRange(true);
+                return;
+              }
+              const parsed = Number(raw);
+              if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+                setCreaseOutOfRange(true);
+                return;
+              }
+              setCreaseOutOfRange(false);
+              editor.setCreaseWeight(Math.round(parsed));
+            }}
+            onBlur={() => {
+              if (creaseOutOfRange) {
+                setCreaseDraft(String(avgCreaseWeight));
+                setCreaseOutOfRange(false);
+              }
+            }}
+          />
+          <span className="muted small">%</span>
+        </span>
+      </div>
+      {creaseOutOfRange && <div className="warn small" role="status">{t('cage.creaseWeightRangeHint')}</div>}
       <input type="range" min={0} max={100} step={5} aria-label="Crease weight percentage" value={avgCreaseWeight} disabled={dragging}
         onChange={e => editor.setCreaseWeight(Number(e.target.value))} className="w-full accent-[var(--accent)]" />
       <div className="flex flex-wrap gap-1">{([0, 25, 50, 75, 100] as const).map(pct =>
@@ -168,12 +214,23 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
     <CageFlattenControls editor={editor} />
     <CageTransformControls editor={editor} />
     <CageChecks validation={v} faces={s.cage.faces.length} previewMs={editor.previewMs} />
-    {!editor.doneReadiness.ok && !previewActive && (
-      <div className="warn small" role="status" aria-label="Cage apply status">
-        {editor.doneReadiness.reason}
-      </div>
-    )}
-    <div className="cage-panel-footer sticky bottom-0 z-10 mt-2 flex items-center gap-1 border-t border-border/70 pb-1 pt-2" style={{ background: 'var(--panel)' }}>
+    <div
+      className="mt-1 flex min-h-[38px] items-center"
+      data-cage-status-slot="true"
+      data-cage-self-intersection-count={editor.selfIntersectionCount}
+    >
+      {!editor.doneReadiness.ok && !previewActive && (
+        <div
+          className="warn small w-full"
+          role="status"
+          aria-label="Cage apply status"
+          data-cage-self-intersection-warning={editor.selfIntersectionCount > 0 ? 'true' : undefined}
+        >
+          {editor.doneReadiness.reason}
+        </div>
+      )}
+    </div>
+    <div className="cage-panel-footer sticky bottom-0 z-10 mt-1 flex items-center gap-1 border-t border-border/70 pb-1 pt-2" style={{ background: 'var(--panel)' }}>
       <Button variant="ghost" aria-label="Undo cage step" disabled={previewActive || !s.undo.length} onClick={editor.undo}>{t('cage.undo')}</Button>
       <Button variant="ghost" aria-label="Redo cage step" disabled={previewActive || !s.redo.length} onClick={editor.redo}>{t('cage.redo')}</Button>
       <span className="flex-1" />

@@ -803,16 +803,16 @@
   }
 }
 
-/* Keep floating toasts, work-bar, and pills below the 2-tier header (topbar + command ribbon) */
+/* Keep floating toasts, work-bar, and pills cleanly below the 2-tier header (topbar + 2-row command ribbon, #1401) */
 .studio.ia-3panel .toast:not(.flat-pattern):not(.cut-list),
 .studio.ia-3panel .work-bar,
 .studio.ia-3panel .repeat-command-pill {
-  top: calc(var(--topbar-h, 38px) + var(--ribbon-h, 42px) + 12px);
+  top: calc(var(--topbar-h, 38px) + var(--ribbon-h, 94px) + 12px);
 }
 
 .studio.ia-3panel .toast-stack {
   top: max(
-    calc(var(--topbar-h, 38px) + var(--ribbon-h, 42px) + 12px),
+    calc(var(--topbar-h, 38px) + var(--ribbon-h, 94px) + 12px),
     calc(var(--in-place-status-bottom, 0px) + 8px)
   );
 }

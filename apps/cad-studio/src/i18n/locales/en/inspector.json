@@ -589,5 +589,8 @@
   "inspector.loadingWorkspace": "Loading workspace…",
   "diagnostic.zeroThicknessTangent.title": "The cut leaves a zero-thickness tangent wall",
   "diagnostic.zeroThicknessTangent.hint": "The hole or cut grazes an outer wall at exact zero-thickness contact. Move the centre slightly (±0.25–1 mm) so a solid wall remains or it cuts cleanly through as a notch.",
-  "inspector.partBodyBreakdown": "Bodies ({count})"
+  "inspector.partBodyBreakdown": "Bodies ({count})",
+  "inspector.note.meshConverted": "Converted {triangles} triangles → {analytic}/{total} analytic faces ({breakdown})",
+  "inspector.note.meshFitDeviation": "Max fit deviation {err} mm · watertight: {watertight}",
+  "inspector.note.meshFitDeviationStrict": "Max fit deviation {err} mm · watertight: {watertight} · strict B-Rep: {strict}"
 }

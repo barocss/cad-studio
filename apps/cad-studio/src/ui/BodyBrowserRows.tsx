@@ -51,6 +51,12 @@ export function formatTreeBodyDisplayName(rawName: string): string {
     const inner = match[1].trim();
     if (inner.length > 0) return inner;
   }
+  // Compact structural frame member names (`Frame RHS 40×40×3 · 8 members · member 3` -> `Frame RHS 40×40×3 #3`)
+  // so every member's number stays clearly visible in the browser tree (#1398).
+  const frameMemberMatch = /^(.*?)\s*·\s*\d+\s+members?\s*·\s*member\s+(\d+)$/i.exec(trimmed);
+  if (frameMemberMatch && frameMemberMatch[1].trim()) {
+    return `${frameMemberMatch[1].trim()} #${frameMemberMatch[2]}`;
+  }
   return rawName;
 }
 
@@ -431,11 +437,22 @@ export function splitTrailingFeatureDimension(label: string): { prefix: string; 
 const OL_LABEL_FLEX_STYLE = { display: 'inline-flex', alignItems: 'center', minWidth: 0, maxWidth: '100%' } as const;
 const OL_LABEL_TRUNCATE_STYLE = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } as const;
 const OL_LABEL_DIM_STYLE = { flexShrink: 0, whiteSpace: 'nowrap', marginLeft: 4 } as const;
+const TRAILING_MEMBER_NUM_RE = /^(.+?)\s+(#\d+)$/;
 
 function renderPreservedBodyLabel(displayName: string, last: string | null, showLast: boolean) {
+  // Always keep compact frame member index (`#1`..`#8`) visible at the right edge (#1398).
+  const memberNumMatch = TRAILING_MEMBER_NUM_RE.exec(displayName);
+  if (memberNumMatch) {
+    return (
+      <span className="ol-label" style={OL_LABEL_FLEX_STYLE}>
+        <span style={OL_LABEL_TRUNCATE_STYLE}>{memberNumMatch[1]}</span>
+        <span className="muted font-mono" style={OL_LABEL_DIM_STYLE}>{memberNumMatch[2]}</span>
+      </span>
+    );
+  }
   if (showLast && last) {
     const split = splitTrailingFeatureDimension(last);
-    if (split.dimension) {
+    if (split.dimension && split.dimension.length <= 6) {
       return (
         <span className="ol-label" style={OL_LABEL_FLEX_STYLE}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0, maxWidth: '64%' }}>
@@ -449,10 +466,11 @@ function renderPreservedBodyLabel(displayName: string, last: string | null, show
     return <span className="ol-label">{displayName}<span className="muted"> · {last}</span></span>;
   }
   const split = splitTrailingFeatureDimension(displayName);
-  if (split.dimension) {
+  // Avoid squeezing short Korean/English sheet-metal prefixes down to 1 char (`판... 90°`, `J... 10 × 15`, #1401).
+  if (split.dimension && split.dimension.length <= 6 && split.prefix.length >= 6) {
     return (
       <span className="ol-label" style={OL_LABEL_FLEX_STYLE}>
-        <span style={OL_LABEL_TRUNCATE_STYLE}>{split.prefix}</span>
+        <span style={{ ...OL_LABEL_TRUNCATE_STYLE, minWidth: '58%' }}>{split.prefix}</span>
         <span style={OL_LABEL_DIM_STYLE}>{split.dimension}</span>
       </span>
     );

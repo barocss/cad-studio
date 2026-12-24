@@ -1888,6 +1888,14 @@ const SKETCH_CURVE_FLYOUT_TOOLS: readonly SketchTool[] = Object.freeze([
 export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspectMode = false, initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, onFinishSketch, finishSketchDisabled, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, sectionAnalysis, carveAction, tpmsLatticeAction, designPluginsAction, manufactureControls, simulateControls }: ModelToolsProps) {
   const activeKeymap = useActiveKeymap();
   const [designDomain, setDesignDomain] = useState<DesignRibbonDomainId>(initialDomain ?? 'solid');
+  useEffect(() => {
+    const onSwitchDomain = (event: Event) => {
+      const next = (event as CustomEvent<{ domain?: DesignRibbonDomainId }>).detail?.domain;
+      if (next) setDesignDomain(next);
+    };
+    window.addEventListener('barocss:switch-design-domain', onSwitchDomain);
+    return () => window.removeEventListener('barocss:switch-design-domain', onSwitchDomain);
+  }, []);
   const [activeConstraint, setActiveConstraint] = useState<SketchConstraintPreset['id'] | null>(null);
   const translate = useStudioT();
   const [curvesMenuOpen, setCurvesMenuOpen] = useState(false);

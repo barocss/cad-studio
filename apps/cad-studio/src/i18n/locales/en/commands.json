@@ -742,5 +742,9 @@
   "tooltip.frameCutList": "Open the grouped frame cut list with member lengths, miter angles, and CSV / nesting export.",
   "ribbon.group.output": "Output",
   "ribbon.splitSection.meshReverse": "Mesh Reverse",
-  "ribbon.splitSection.meshLattice": "Lattice & Grid"
+  "ribbon.splitSection.meshLattice": "Lattice & Grid",
+  "cmd.convergentMesh": "Convergent Mesh",
+  "tooltip.convergentMesh": "Open the Convergent Mesh workbench to reverse-engineer scan meshes to B-Rep or add analytic features.",
+  "cmd.subdToNurbs": "Convert SubD to NURBS / B-Rep",
+  "tooltip.subdToNurbs": "Confirm SubD limit-surface conversion into an editable B-Rep solid ready for Solid modeling (Hole, Fillet, Shell, Boolean)."
 }

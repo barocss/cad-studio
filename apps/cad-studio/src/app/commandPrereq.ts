@@ -1,6 +1,6 @@
 import type { Selection } from '@barocss/cad-model/app';
 import { loadStudioLocale, t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
-import { translatePrereqBadge } from '../i18n/fieldsRibbonI18n';
+import { translateNoticeText, translatePrereqBadge } from '../i18n/fieldsRibbonI18n';
 
 export type PrereqKind =
   | 'library'
@@ -245,7 +245,7 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^select one planar face to mount the snap-fit hook on\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.snapFitFace');
   }
-  return cleaned;
+  return translateNoticeText(locale, cleaned);
 }
 
 /** Classify any command's unavailable reason into structured prerequisite metadata. */

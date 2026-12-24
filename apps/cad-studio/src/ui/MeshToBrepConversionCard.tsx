@@ -34,7 +34,7 @@ export interface MeshToBrepConversionCardProps {
   readonly onNotify?: (notice: { title: string; hint?: string }) => void;
   readonly showMeshWireframe?: boolean;
   readonly onToggleMeshWireframe?: () => void;
-  readonly onRunMeshCommand?: (commandId: MeshQuickActionId) => void;
+  readonly onRunMeshCommand?: (commandId: MeshQuickActionId, body?: BodyResult) => void;
 }
 
 export function MeshToBrepConversionCard({
@@ -195,7 +195,7 @@ export function MeshToBrepConversionCard({
               className="h-7 justify-center px-1.5 text-[11.5px]"
               disabled={disabled}
               data-mesh-quick-action={action.id}
-              onClick={() => onRunMeshCommand(action.id)}
+              onClick={() => onRunMeshCommand(action.id, body)}
             >
               {t(action.labelKey)}
             </Button>

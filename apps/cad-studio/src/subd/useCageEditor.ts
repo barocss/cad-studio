@@ -16,7 +16,7 @@ import { scale } from '@barocss/cad-model/engine';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { mirrorCage } from '@barocss/cad';
 import { Lanes } from '../engine/lanes';
-import { cageDoneReadiness, type CageBuildReceipt } from './cageCommitReadiness';
+import { cageDoneReadiness, detectCageSelfIntersections, type CageBuildReceipt } from './cageCommitReadiness';
 import { previewCageTransform, type CageTransformInput } from './cageTransformDraft';
 import { previewCageBevel, previewCageFlatten, previewCageInset, previewCageThicken, type CageFlattenInput, type CageThickenInput } from './cageInsetDraft';
 import { previewCageLoop, previewCageSlide } from './cageLoopDraft';
@@ -122,6 +122,7 @@ export interface CageEditor {
   readonly loopStatus: string;
   beginSlide(): void; previewLoop(value: string): void; applyLoop(): void; cancelLoop(): void;
   readonly doneReadiness: { ok: boolean; reason: string };
+  readonly selfIntersectionCount: number;
   begin(node: number, discardCurrent?: boolean): boolean;
   overlay: CageOverlay | null;
   pickDepth: 'front' | 'back';
@@ -153,7 +154,11 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
   const { gizmo, live, dragging, extruding, influence, isDragging, cancel: cancelDrag, reset: resetDrag, settings: dragSettings } = useCageGizmo(session, doc, sourceCurrent && !previewActive, setSession, fail);
   const [exact, setExact] = useState<{ of: CageSession; doc: StudioDoc; bodies: BodyResult[] } | null>(null);
   const [buildReceipt, setBuildReceipt] = useState<CageBuildReceipt<CageSession, StudioDoc> | null>(null);
-  const exactReadiness = cageDoneReadiness(session, doc, dragging, buildReceipt);
+  const selfIntersectionCount = useMemo(
+    () => (session ? detectCageSelfIntersections(fullCage(session)) : 0),
+    [session],
+  );
+  const exactReadiness = cageDoneReadiness(session, doc, dragging, buildReceipt, loadStudioLocale());
   const loopReady = !!loopDraft && !loopDraft.error && !slideSourceChanged && exactReadiness.ok;
   const [previewMs, setPreviewMs] = useState<number | null>(null);
   const withCage = useCallback((s: CageSession): StudioDoc => ({ ...doc, nodes: doc.nodes.map((node, i) => i === s.node && node.kind === 'subd' ? updateSubdCage(node, s.cage, s.mirror ?? undefined) : node) }), [doc]);
@@ -317,15 +322,28 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
 
   const setMode = useCallback((mode: CageMode) => guard(s => s.mode === mode ? s : { ...s, mode, sel: { vertices: [], edges: [], faces: [] } }), [guard]);
   const toggleSmooth = useCallback(() => guard(s => ({ ...s, smooth: !s.smooth })), [guard]);
-  const doneReadiness = previewActive ? { ok: false, reason: 'Apply or cancel the cage preview first.' } : exactReadiness;
+  const doneReadiness = previewActive
+    ? { ok: false, reason: 'Apply or cancel the cage preview first.' }
+    : selfIntersectionCount > 0
+      ? { ok: false, reason: studioT(loadStudioLocale(), 'cage.selfIntersectionNotice', { count: selfIntersectionCount }) }
+      : exactReadiness;
   const done = useCallback(() => {
     if (!session) return;
+    const locale = loadStudioLocale();
     if (previewActive) { fail('Cage preview active', 'Apply or cancel the cage preview first.'); return; }
     if (doc.nodes[session.node] !== from.current) { fail('Cage edit changed', 'The source changed; cancel this draft and edit the current cage again.'); return; }
-    const readiness = cageDoneReadiness(session, doc, isDragging(), buildReceipt);
+    const readiness = cageDoneReadiness(session, doc, isDragging(), buildReceipt, locale);
     if (!readiness.ok) { fail('Cage not applied', readiness.reason); return; }
     const v = validationOf(session);
     if (!v.valid) { fail('The cage is not a manifold', `${v.nonManifoldEdges.length} edges and ${v.nonManifoldVertices.length} vertices are marked red: undo, or weld or delete them.`); return; }
+    const crossings = detectCageSelfIntersections(fullCage(session));
+    if (crossings > 0) {
+      fail(
+        studioT(locale, 'cage.selfIntersectionTitle'),
+        studioT(locale, 'cage.selfIntersectionWarn', { count: crossings }),
+      );
+      return;
+    }
     // (The session ends before the document changes: the change is its own.)
     cancelDrag(); setLoopDraft(null); setTransformDraft(null); setInsetDraft(null); setBevelDraft(null); setThickenDraft(null); setFlattenDraft(null); setSession(null); setExact(null); setBuildReceipt(null); from.current = null;
     if (session.undo.length) commit(withCage(session));
@@ -387,7 +405,7 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
   }, [session, done, cancel, guard, fail, previewActive, loopDraft, transformDraft, bevelDraft, thickenDraft, flattenDraft, cancelLoop, cancelTransform, cancelBevel, cancelThicken, cancelFlatten, cancelInset, previewLoop, isDragging, cancelDrag, toggleSmooth, setMode]);
 
   return {
-    session, previewActive, dragging, dragSettings, doneReadiness, begin, overlay, gizmo, shown, previewMs, pickDepth, setPickDepth,
+    session, previewActive, dragging, dragSettings, doneReadiness, selfIntersectionCount, begin, overlay, gizmo, shown, previewMs, pickDepth, setPickDepth,
     insetDraft, insetReady: !!insetDraft && !insetDraft.error && exactReadiness.ok, previewInset, applyInset, cancelInset,
     bevelDraft, bevelReady: !!bevelDraft && !bevelDraft.error && exactReadiness.ok, previewBevel, applyBevel, cancelBevel,
     thickenDraft, thickenReady: !!thickenDraft && !thickenDraft.error && exactReadiness.ok, previewThicken, applyThicken, cancelThicken,

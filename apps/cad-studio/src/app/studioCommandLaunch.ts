@@ -25,6 +25,7 @@ import { captureMeasureTarget, type MeasureTarget } from './measureTargets';
 import { currentNativePlanePick, SKETCH_AT_MIDPOINT } from './midpointSketch';
 import { LINKED_INSET_EXTRUDE } from './roundedInsetCommand';
 import {
+  CONVERGENT_MESH_COMMAND,
   ISOLATE_SELECTION_COMMAND,
   MESH_REPAIR_COMMAND,
   PEEK_HIDDEN_UNDER_CURSOR_COMMAND,
@@ -32,6 +33,7 @@ import {
   SHEET_FLAT_PATTERN_COMMAND,
   SHOW_HIDDEN_UNDER_CURSOR_COMMAND,
   SOLID_TO_MESH_COMMAND,
+  SUBD_TO_NURBS_COMMAND,
 } from './studioConstants';
 import type { StudioNotice } from './studioNotice';
 import { prepareStudioFeatureCommand } from './useStudioCommandEntry';
@@ -90,6 +92,8 @@ interface StudioCommandLaunch {
     openCutList?(): void;
     convertSolidToMesh?(): void;
     repairMesh?(): void;
+    openConvergentMesh?(): void;
+    convertSubdToNurbs?(): void;
     cut(): void;
     interference(): void;
     cage(index: number): void;
@@ -410,6 +414,8 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
   if (cmd.id === FRAME_CUT_LIST_COMMAND.id) { entry.openCutList?.(); return true; }
   if (cmd.id === SOLID_TO_MESH_COMMAND.id) { entry.convertSolidToMesh?.(); return true; }
   if (cmd.id === MESH_REPAIR_COMMAND.id) { entry.repairMesh?.(); return true; }
+  if (cmd.id === CONVERGENT_MESH_COMMAND.id) { entry.openConvergentMesh?.(); return true; }
+  if (cmd.id === SUBD_TO_NURBS_COMMAND.id) { entry.convertSubdToNurbs?.(); return true; }
   if (cmd.action === 'sketch') {
     if (
       entry.pickSketchPlane

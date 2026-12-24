@@ -344,6 +344,17 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Refinement steps': '세분화 단계',
   Extent: '범위',
   Divisions: '분할 수',
+  // Sheet Metal & Mesh Labs (#1401)
+  Corner: '코너',
+  'Keep %': '유지 비율 (%)',
+  'Target triangles': '목표 삼각형 수',
+  'Max error': '최대 오차',
+  'Max error (0: none)': '최대 오차 (0: 없음)',
+  'Crease angle': '주름 각도',
+  'Crease angle (0: regions only)': '주름 각도 (0: 영역만)',
+  Voxel: '복셀 크기',
+  'Drain Ø': '배출구 지름',
+  'Convert mesh to B-Rep': '메시 → B-Rep 변환',
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -595,6 +606,17 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   '1 step (standard)': '1단계 (표준)',
   '2 steps (finer)': '2단계 (정밀)',
   '2 steps (smooth)': '2단계 (부드럽게)',
+  // Sheet Metal Hem & Profile choices (#1401)
+  'Open (180° + gap)': '열림 (180° + 간격)',
+  'Closed (flat 180°)': '닫힘 (평면 180°)',
+  Teardrop: '물방울형',
+  Rolled: '말림형',
+  'L bracket': 'L 브래킷',
+  'U channel': 'U 채널',
+  Z: 'Z 형상',
+  Hat: '햇(Hat) 형상',
+  'Keep %': '유지 비율 (%)',
+  'Target triangles': '목표 삼각형 수',
 });
 
 export const NODE_FIELD_HINT_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -611,6 +633,7 @@ export const NODE_FIELD_HINT_EXTRA_KO: Readonly<Record<string, string>> = Object
   centroid: '도심',
   'As the frame': '프레임 기본값 따름',
   'Whole number from 2 to 36': '2~36 사이의 정수',
+  'regions only': '영역만',
 });
 
 /**
@@ -642,9 +665,15 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Sweep along coil', '코일 스윕'],
   ['Mounting boss', '마운팅 보스'],
   ['Sheet plate', '판금 플레이트'],
+  ['SHEET PLATE', '판금 플레이트'],
   ['Sheet metal', '판금'],
   ['Edge flange', '모서리 플랜지'],
   ['Corner relief', '코너 릴리프'],
+  ['Convert mesh to B-Rep', '메시 → B-Rep 변환'],
+  ['Jog', '조그'],
+  ['JOG', '조그'],
+  ['Hem', '헴'],
+  ['HEM', '헴'],
   ['Spur gear', '스퍼 기어'],
   ['Helical gear', '헬리컬 기어'],
   ['Bevel gear', '베벨 기어'],
@@ -937,6 +966,33 @@ const NOTICE_TEXT_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
     '면에 투영할 완료된 스케치 또는 곡선을 하나 선택하세요.',
   'Create a structural frame or frame member first to inspect its cut list.':
     '절단 목록을 확인하려면 먼저 구조 프레임 또는 프레임 부재를 생성하세요.',
+  // Sheet Metal & Mesh Labs tooltips and refusals (#1401)
+  'Pick one straight edge on the skin of a sheet-metal body.':
+    '판금 바디 표면의 직선 모서리 1개를 선택하세요.',
+  'Give the hem a length above 0 mm.':
+    '헴 길이는 0 mm보다 커야 합니다.',
+  'A jog bends between 15° and 90°.':
+    '조그 굽힘 각도는 15°에서 90° 사이여야 합니다.',
+  "Pick the edge of a sheet plate's corner (between its two thickness faces).":
+    '판금 플레이트 모서리(두 두께 면 사이)의 에지를 선택하세요.',
+  'Pick the edge of a sheet plate’s corner (between its two thickness faces).':
+    '판금 플레이트 모서리(두 두께 면 사이)의 에지를 선택하세요.',
+  'Give the relief a size above 0.':
+    '릴리프 크기는 0보다 커야 합니다.',
+  'Select one mesh or solid body to slice.':
+    '단면을 추출할 메시 또는 솔리드 바디 1개를 선택하세요.',
+  'There is no body to hollow.':
+    '속을 비울 바디가 없습니다.',
+  'There is no body to fill.':
+    '격자를 채울 바디가 없습니다.',
+  'There is no body to split.':
+    '분할할 바디가 없습니다.',
+  'Select one planar, cylindrical, or smooth curved face on a solid body for Cell Grid.':
+    '셀 그리드를 적용할 솔리드 바디의 평면, 원통면 또는 부드러운 곡면 1개를 선택하세요.',
+  'Keep between 1 and 99% of the triangles.':
+    '삼각형 유지 비율은 1%에서 99% 사이여야 합니다.',
+  'Target triangle count must be at least 4.':
+    '목표 삼각형 수는 최소 4개 이상이어야 합니다.',
 });
 
 const NOTICE_TABLES: Readonly<Record<StudioLocale, Readonly<Record<string, string>> | null>> = Object.freeze({

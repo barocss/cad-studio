@@ -589,5 +589,8 @@
   "inspector.loadingWorkspace": "작업 공간 불러오는 중…",
   "diagnostic.zeroThicknessTangent.title": "절삭 결과가 두께 0인 접선 벽을 만듭니다",
   "diagnostic.zeroThicknessTangent.hint": "홀 또는 컷의 곡면이 바깥 벽면과 두께 0으로 정확히 스치듯 접해 비매니폴드 형상이 됩니다. 중심 위치를 ±0.25~1 mm 이동해 벽 두께를 남기거나 모서리 밖으로 완전히 관통시키세요.",
-  "inspector.partBodyBreakdown": "바디별 내역 ({count})"
+  "inspector.partBodyBreakdown": "바디별 내역 ({count})",
+  "inspector.note.meshConverted": "삼각형 {triangles}개 변환 → 해석 면 {analytic}/{total}개 ({breakdown})",
+  "inspector.note.meshFitDeviation": "최대 피팅 편차 {err} mm · 수밀: {watertight}",
+  "inspector.note.meshFitDeviationStrict": "최대 피팅 편차 {err} mm · 수밀: {watertight} · 정밀 B-Rep: {strict}"
 }

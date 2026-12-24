@@ -262,6 +262,27 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     meshHollowValidation = evaluateHollowWallThicknessInput(String(active.values.wallThickness), locale);
   }
 
+  let decimateErrorSummary: string | null = null;
+  if (cmdId === 'decimate') {
+    if (active.values.target === 'triangles') {
+      const rawTri = active.values.triangles;
+      if (rawTri !== undefined && rawTri !== '') {
+        const triNum = Math.round(Number(rawTri));
+        if (!Number.isFinite(triNum) || triNum < 4) {
+          decimateErrorSummary = studioT(locale, 'decimate.validation.trianglesMin');
+        }
+      }
+    } else {
+      const rawKeep = active.values.keep;
+      if (rawKeep !== undefined && rawKeep !== '') {
+        const keepNum = Math.round(Number(rawKeep));
+        if (!Number.isFinite(keepNum) || keepNum < 1 || keepNum > 99) {
+          decimateErrorSummary = studioT(locale, 'decimate.validation.keepRange');
+        }
+      }
+    }
+  }
+
   let embossMaxSafeDepthMm: number | null = null;
   let embossErrorSummary: string | null = null;
   const isSurfaceEmboss = (cmdId === 'surface-emboss' || (cmdId === 'edit' && active.cmd.icon === 'cad-surface-emboss'))
@@ -331,6 +352,7 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     ?? (meshHollowValidation && !meshHollowValidation.valid ? meshHollowValidation.message : null)
     ?? knurlOutOfRange?.message
     ?? torusErrorSummary
+    ?? decimateErrorSummary
     ?? embossErrorSummary
     ?? sheetHemErrorSummary
     ?? sheetFlangeErrorSummary
