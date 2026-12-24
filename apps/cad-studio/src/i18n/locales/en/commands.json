@@ -673,6 +673,7 @@
   "cmd.cylindricalWrap": "Cylindrical Wrap",
   "cmd.frame": "Frame",
   "cmd.frameMember": "Member",
+  "cmd.frameMiter": "Corner Trim / Miter",
   "cmd.gusset": "Gusset",
   "cmd.endCap": "End Cap",
   "cmd.frameCornerBracket": "Corner Bracket",

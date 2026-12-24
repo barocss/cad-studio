@@ -191,6 +191,7 @@ export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Objec
   // Frames domain (#558)
   frame: 'cmd.frame',
   'frame-member': 'cmd.frameMember',
+  'frame-miter': 'cmd.frameMiter',
   gusset: 'cmd.gusset',
   'end-cap': 'cmd.endCap',
   'frame-base-plate': 'ctxMenu.cmd.frame-base-plate',
@@ -446,6 +447,7 @@ export const CMD_HINT_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   'cylindrical-wrap': 'tooltip.cylindricalWrap',
   frame: 'tooltip.frame',
   'frame-member': 'tooltip.frameMember',
+  'frame-miter': 'tooltip.frameMiter',
   gusset: 'tooltip.gusset',
   'end-cap': 'tooltip.endCap',
   'frame-base-plate': 'tooltip.frameBasePlate',

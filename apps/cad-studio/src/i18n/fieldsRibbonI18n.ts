@@ -376,6 +376,16 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Max boss Ø (0: keep)': '최대 보스 Ø (0: 유지)',
   'Keep selected faces': '선택한 면 유지',
   'Move edge': '모서리 이동',
+  // Frame Labs: Sketch path, Miter & Corner Bracket (#1438)
+  'Sketch path': '스케치 경로',
+  'Corner joint': '코너 접합',
+  'Gusset style': '거셋 형식',
+  'Bottom leg length': '하단 다리 길이',
+  'Vertical leg height': '수직 다리 높이',
+  'Bracket width': '브래킷 너비',
+  'Gusset rib thickness': '거셋 리브 두께',
+  'Slot travel (0: round)': '슬롯 이동 거리 (0: 원형)',
+  'Holes per leg': '다리당 구멍 수',
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -593,6 +603,7 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   top: '상단',
   'top-right': '상단 오른쪽',
   Mitre: '연귀 이음 (마이터)',
+  'Mitre (45°)': '마이터 (45° 연귀)',
   Butt: '맞대기 이음 (버트)',
   Cope: '코프 절단 (곡면 맞춤)',
   'None (overlap)': '없음 (겹침)',
@@ -604,6 +615,12 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   'Arc by center': '중심점 호',
   'Arc through point': '통과점 호',
   'Tangent bend': '접선 굽힘',
+  'Sketch path': '스케치 경로',
+  'Twin side ribs': '양측 이중 리브',
+  'Center rib': '중앙 리브',
+  'No gusset (L-plate)': '거셋 없음 (L-플레이트)',
+  '1 per leg': '다리당 1개',
+  '2 per leg': '다리당 2개',
   'Its end': '끝단',
   'Its start': '시작단',
   'Over the end': '끝단 덮개형',

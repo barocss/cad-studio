@@ -46,3 +46,23 @@ test('invalid offset target owns row-local refusal while extrude keeps its comma
   assert.equal(extrude.activeStore.get(), extrude.active);
   assert.equal(extrude.notices.get()?.title, 'End face not selected');
 });
+
+test('Tab & Slot (#1428): dual edge+face prerequisite never deadlocks pick filter on edge-only', async () => {
+  const { classifyCommandPrereq } = await import('../src/app/commandPrereq');
+  const { isDualFaceAndEdgePrereq, preferredPickFilterForPrereq } = await import('../src/app/studioCommandLaunch');
+  const { isMultiTargetPickCommand } = await import('../src/app/commandFirstProfile');
+
+  const raw = 'Select one straight edge on plate A and one planar mating face on plate B.';
+  const prereq = classifyCommandPrereq(raw, 'ko');
+  assert.equal(prereq.kind, 'multi');
+  assert.equal(prereq.badge, 'F+E');
+  assert.equal(isDualFaceAndEdgePrereq(raw), true);
+  assert.equal(isMultiTargetPickCommand('tab-and-slot', prereq.kind), true);
+
+  // Empty selection: allow both edge and face ('all')
+  assert.equal(preferredPickFilterForPrereq(prereq, raw, { faces: [], edges: [], bodies: [] }), 'all');
+  // After picking plate A edge: auto-advance filter to 'face' for plate B
+  assert.equal(preferredPickFilterForPrereq(prereq, raw, { faces: [], edges: [{ body: 0, edge: 0 }], bodies: [] }), 'face');
+  // After picking plate B face first: auto-advance filter to 'edge' for plate A
+  assert.equal(preferredPickFilterForPrereq(prereq, raw, { faces: [{ body: 1, face: 0 }], edges: [], bodies: [] }), 'edge');
+});

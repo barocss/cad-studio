@@ -556,8 +556,16 @@ export function SketchToolDock({
 
   const handleApplyOffsetSubmit = () => {
     const raw = Number.parseFloat(offsetDistInput);
-    if (!Number.isFinite(raw) || raw <= 0) return;
-    const signed = offsetDir === 'inward' ? -Math.abs(raw) : Math.abs(raw);
+    if (!Number.isFinite(raw) || Math.abs(raw) < 1e-6) return;
+    // Normalize negative direct distance input (e.g. -25 mm) to the opposite offset direction
+    // so inward collapse triggers the Safe Limit toast instead of silently ignoring the click (#1425).
+    const effectiveDir = raw < 0 ? (offsetDir === 'inward' ? 'outward' : 'inward') : offsetDir;
+    const absDist = Math.abs(raw);
+    if (raw < 0) {
+      setOffsetDir(effectiveDir);
+      setOffsetDistInput(String(absDist));
+    }
+    const signed = effectiveDir === 'inward' ? -absDist : absDist;
     onApplyModifyOffset?.(signed);
   };
 
@@ -1784,7 +1792,6 @@ export function SketchToolDock({
           <span className="text-[12px] font-medium text-muted-foreground">{t('sketch.modify.pill.distance')}</span>
           <Input
             type="number"
-            min="0.1"
             step="0.5"
             value={offsetDistInput}
             onChange={e => setOffsetDistInput(e.target.value)}

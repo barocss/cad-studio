@@ -315,6 +315,7 @@
   "prereq.reason.domeFace": "Pick one flat face on a solid body to raise a dome or dish.",
   "prereq.reason.knurlFace": "Pick one external cylindrical face (shaft, knob, or grip ring) to knurl.",
   "prereq.reason.pivotFace": "Select a planar face to rotate, then click its straight hinge edge.",
+  "prereq.reason.tabAndSlot": "Select one straight edge on plate A and one planar mating face on plate B.",
   "prereq.catalog.fastener-sizes": "sample fastener sizes",
   "prereq.catalog.mounts": "sample mounts",
   "prereq.catalog.bearings": "sample bearings",

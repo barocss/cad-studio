@@ -33,7 +33,7 @@ import {
   type CanvasVectorNetwork,
 } from './canvasVectorNetwork';
 import { insertMidPathVertexOnSegment } from './sketchVectorWaveA';
-import { hasAutoExtrudableRegion } from './sketchUxV2';
+import { expandSketchShapesForRegions, hasAutoExtrudableRegion } from './sketchUxV2';
 import { loadStudioLocale, t as studioT, type StudioMessageKey } from '../i18n/studioI18n';
 
 export const SKETCH_DIAGNOSTICS_CONSTANTS = Object.freeze({
@@ -934,7 +934,7 @@ export function analyzeSketchDiagnostics(
   const regions = precomputed?.regions !== undefined
     ? precomputed.regions
     : (() => {
-        const eligible = shapes.filter(s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve');
+        const eligible = expandSketchShapesForRegions(shapes);
         return eligible.length > 0 ? detectSketchRegions(eligible).filter(r => Math.abs(r.area) >= 0.05) : [];
       })();
   const canExtrude = regions.length > 0 || hasAutoExtrudableRegion(shapes, sketch.selectedRegionIds);

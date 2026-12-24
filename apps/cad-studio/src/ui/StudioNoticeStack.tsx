@@ -25,6 +25,8 @@ interface StudioNoticeStackProps {
   onConvertMeshToCad?(): void;
   /** Optional initial deferred state (primarily for unit tests / controlled reopen pill verification). */
   initialRecoveryDeferred?: boolean;
+  /** When true (e.g. Section View bottom bar is open), lift the bottom-right recovery pill so it never overlaps (#1427). */
+  sectionBarOpen?: boolean;
   children?: ReactNode;
 }
 
@@ -58,6 +60,7 @@ export function StudioNoticeStack({
   dismissNotice,
   onConvertMeshToCad,
   initialRecoveryDeferred = false,
+  sectionBarOpen = false,
   children,
 }: StudioNoticeStackProps) {
   const locale = useStudioLocale();
@@ -195,7 +198,7 @@ export function StudioNoticeStack({
         type="button"
         variant="outline"
         size="xs"
-        className="pointer-events-auto mb-20 mr-2 gap-1.5 border-[#6e4220] bg-[var(--panel-solid)]"
+        className={`pointer-events-auto ${sectionBarOpen ? 'mb-28' : 'mb-20'} mr-2 gap-1.5 border-[#6e4220] bg-[var(--panel-solid)]`}
         data-recovery-reopen="true"
         aria-label={translateStudioCompanion(locale, 'recovery.reopenBannerAria', { fileName: recoveryDisplayName })}
         onClick={() => setDeferredKey(null)}

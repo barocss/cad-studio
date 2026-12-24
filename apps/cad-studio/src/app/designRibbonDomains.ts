@@ -370,7 +370,7 @@ export const DOMAIN_RIBBON_GROUPS: Record<Exclude<DesignRibbonDomainId, 'solid' 
   frames: [
     { label: 'Sketch', ids: ['sketch3d'] },
     { label: 'Members', ids: ['frame', 'frame-member'] },
-    { label: 'Connections', ids: ['gusset', 'end-cap', 'frame-base-plate', 'frame-lug', 'frame-clamp', 'frame-splice', 'frame-corner-bracket', 'weld-bead'] },
+    { label: 'Connections', ids: ['frame-miter', 'gusset', 'end-cap', 'frame-base-plate', 'frame-lug', 'frame-clamp', 'frame-splice', 'frame-corner-bracket', 'weld-bead'] },
     { label: 'Output', ids: ['frame-cut-list'] },
   ],
   subd: [
@@ -580,6 +580,7 @@ export const RIBBON_SHORT_LABELS: Readonly<Record<string, string>> = {
   'split-bed': 'Split Bed',
   'cell-grid': 'Cell Grid',
   'frame-member': 'Member',
+  'frame-miter': 'Miter',
   'frame-cut-list': 'Cut List',
   'end-cap': 'End Cap',
   'weld-bead': 'Weld Bead',

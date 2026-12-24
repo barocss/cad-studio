@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { createPortal } from 'react-dom';
 import { commands, type Command } from '@barocss/cad-model/app';
 import { resolveStudioCommand } from '../app/directFaceRevolve';
+import { FRAME_MITER_COMMAND } from '../app/frameStudioCommands';
 import { type DesignRibbonDomainId } from '../app/designRibbonDomains';
 import { PROJECT_TO_SKETCH } from '../app/materialFootprint';
 import { SKETCH_AT_MIDPOINT } from '../app/midpointSketch';
@@ -114,6 +115,7 @@ export const RIBBON_EXTRA_COMMANDS: readonly Command[] = [
   SKETCH_AT_MIDPOINT,
   SHEET_FLAT_PATTERN_COMMAND,
   FRAME_CUT_LIST_COMMAND,
+  FRAME_MITER_COMMAND,
   SOLID_TO_MESH_COMMAND,
   MESH_REPAIR_COMMAND,
 ];

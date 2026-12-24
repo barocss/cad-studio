@@ -33,7 +33,7 @@ import { applyFloatingConstraintToSketch, computeAnalyticBulgeForRadius } from '
 import { findSketchOpenEnds } from './openEnds';
 import { applyShapesToSketch, getSketchShapes, isShapeFixed, setShapeFixed } from './sketch2dTransform';
 import { computeSketchDofReport, type SketchDofItem, type SketchDofReport, type SketchZoomBounds2D } from './sketchDofReport';
-import { hasAutoExtrudableRegion } from './sketchUxV2';
+import { expandSketchShapesForRegions, hasAutoExtrudableRegion } from './sketchUxV2';
 import { rectangleToPolygon } from './vectorNetworkSketch';
 import { encodeCrossShapeDimKey, resolveCrossShapeAnchor, resolveCrossShapeMeasure } from '../viewport/crossShapeDimension';
 
@@ -1748,7 +1748,7 @@ export function computeSketchHealthSummary(
   const regions = precomputed?.regions !== undefined
     ? precomputed.regions
     : (() => {
-        const eligible = shapes.filter(s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve');
+        const eligible = expandSketchShapesForRegions(shapes);
         return eligible.length > 0 ? detectSketchRegions(eligible).filter(r => Math.abs(r.area) >= 0.05) : [];
       })();
   const canExtrude = regions.length > 0 || hasAutoExtrudableRegion(shapes, sketch.selectedRegionIds);

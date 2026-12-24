@@ -1,5 +1,5 @@
 import type { SketchNode } from '@barocss/cad-model/doc';
-import { arcOf, detectSketchRegions, profileOf, type P2, type Polygon, type SketchShape, type SketchState, type SketchTool } from '@barocss/cad-model/sketch';
+import { arcOf, detectSketchRegions, explodeSketchTextShape, profileOf, sketchTextShapeError, type P2, type Polygon, type SketchShape, type SketchState, type SketchTool } from '@barocss/cad-model/sketch';
 import type { CanvasVectorTool } from './canvasVectorNetwork';
 import { applyVertexCornerRadius, collectSketchRegions, rectangleToPolygon } from './vectorNetworkSketch';
 import { t, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
@@ -600,18 +600,43 @@ export function readShapeCornerRadius(shape: SketchShape | undefined): number | 
 }
 
 /**
+ * Expands non-construction sketch shapes for planar region extraction (`detectSketchRegions`),
+ * including unexploded parametric `text` shapes via their closed glyph outlines so text can be
+ * directly selected and extruded as regions while preserving string editability (#1425).
+ */
+export function expandSketchShapesForRegions(shapes: readonly SketchShape[]): SketchShape[] {
+  const out: SketchShape[] = [];
+  for (const s of shapes) {
+    if (!s || s.construction || s.kind === 'equation-curve') continue;
+    if (s.kind === 'text') {
+      if (!sketchTextShapeError(s)) {
+        try {
+          const exploded = explodeSketchTextShape(s);
+          for (const glyphPoly of exploded.shapes) {
+            out.push(glyphPoly);
+          }
+        } catch {
+          // Ignore malformed or unsupported font records cleanly.
+        }
+      }
+      continue;
+    }
+    out.push(s);
+  }
+  return out;
+}
+
+/**
  * Returns true when the sketch has an explicit Paint Bucket region selection OR at least one
  * enclosed planar region extractable by `detectSketchRegions`, even when open cutting curves
- * with dangling spurs are present (#142, #392).
+ * with dangling spurs are present (#142, #392) or unexploded sketch text (#1425).
  */
 export function hasAutoExtrudableRegion(
   shapes: readonly SketchShape[],
   selectedRegionIds?: readonly string[],
 ): boolean {
   if (selectedRegionIds && selectedRegionIds.length > 0) return true;
-  const nonConst = shapes.filter(
-    s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve',
-  );
+  const nonConst = expandSketchShapesForRegions(shapes);
   if (nonConst.length === 0) return false;
   return detectSketchRegions(nonConst).length > 0;
 }
@@ -628,8 +653,7 @@ export function reconcileSelectedRegionIds(
   selectedRegionIds: readonly string[] | undefined,
 ): readonly string[] | undefined {
   if (!selectedRegionIds || selectedRegionIds.length === 0) return undefined;
-  const filterEligible = (list: readonly SketchShape[]) =>
-    list.filter(s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve');
+  const filterEligible = (list: readonly SketchShape[]) => expandSketchShapesForRegions(list);
 
   const finEligible = filterEligible(finishingShapes);
   if (finEligible.length === 0) return selectedRegionIds;

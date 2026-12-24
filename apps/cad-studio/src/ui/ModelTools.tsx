@@ -296,7 +296,7 @@ const ASSEMBLE_INSPECT_CMD_IDS = ['interference', 'measure'] as const;
 const MANUFACTURE_RAIL_BY_TAB: Readonly<Record<ManufactureTab, readonly string[]>> = Object.freeze({
   print: ['hollow', 'lattice', 'split-bed', 'measure'],
   sheet: ['sheet-plate', 'sheet-profile', 'sheet-convert', 'sheet-flange', 'sheet-bend', 'measure'],
-  frame: ['frame', 'frame-member', 'gusset', 'end-cap', 'weld-bead', 'measure'],
+  frame: ['frame', 'frame-member', 'frame-miter', 'gusset', 'end-cap', 'weld-bead', 'measure'],
   mould: ['draft', 'split', 'measure'],
   cam: ['hole', 'chamfer', 'fillet', 'measure'],
   cost: ['measure', 'interference'],

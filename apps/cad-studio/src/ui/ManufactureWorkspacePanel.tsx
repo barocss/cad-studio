@@ -593,7 +593,7 @@ export function ManufactureWorkspacePanel({
             </Button>
           </div>
           <QuickCommandButtons
-            ids={['frame', 'frame-member', 'gusset', 'end-cap', 'weld-bead']}
+            ids={['frame', 'frame-member', 'frame-miter', 'gusset', 'end-cap', 'weld-bead']}
             ctx={ctx}
             onStart={onStartCommand}
           />

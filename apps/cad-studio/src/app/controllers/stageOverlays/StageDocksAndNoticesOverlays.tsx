@@ -339,6 +339,7 @@ export function StageDocksAndNoticesOverlays({
         <StudioNoticeStack
           doc={doc}
           recovery={recovery}
+          sectionBarOpen={Boolean(c.section && !c.sketch && !c.drawing && !c.rendering)}
           notice={workerFailure || (!cascade && !meshAsk && !repairAsk && !dxfAsk && !stepAsk && !stlAsk) ? toast : null}
           restoreRecovery={recoveryActions.restore}
           discardRecovery={recoveryActions.discard}

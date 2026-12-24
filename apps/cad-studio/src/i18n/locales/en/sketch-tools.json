@@ -511,5 +511,8 @@
   "sketch.dim.label.lengthEdge": "Length of edge {edge}",
   "sketch.dim.label.radiusArc": "Radius of arc {edge}",
   "sketch.dim.label.diameterArc": "Diameter of arc {edge}",
-  "sketch.dim.label.diameterCircle": "Diameter of circle {circle}"
+  "sketch.dim.label.diameterCircle": "Diameter of circle {circle}",
+  "sketch.modify.hint.trim": "Click a segment to trim, or drag across up to 3 lines.",
+  "sketch.modify.hint.extend": "Click near an open end to extend it to the next edge.",
+  "sketch.modify.hint.split": "Click a line, arc, or circle to split it in two."
 }
