@@ -125,10 +125,14 @@ export function parseShortcutTokens(shortcut: string, opts?: ParseShortcutOption
  * Compact keyboard shortcut keycap chip (`⌘`, `⇧`, `O`, `⏎`) shared across studio apps (#139).
  * Uses system `font-sans` so macOS modifier glyphs (`⌃ ⌥ ⇧ ⌘ ⌫ ⏎`) align optically and `O` never looks like `0`.
  */
-function Kbd({ className, ...props }: ComponentProps<'kbd'>) {
+function Kbd({ className, style, ...props }: ComponentProps<'kbd'>) {
   return (
     <kbd
       data-slot="kbd"
+      style={{
+        fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Apple Symbols", "Segoe UI Symbol", sans-serif',
+        ...style,
+      }}
       className={cn(
         'inline-flex h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded-[4px] border border-[var(--studio-border-strong)]/80 bg-[var(--studio-surface-active)]/80 px-1.5 font-sans text-[11.5px] leading-none font-medium text-[var(--studio-ink-secondary)] select-none',
         className,

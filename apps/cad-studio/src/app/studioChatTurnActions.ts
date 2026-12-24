@@ -5,6 +5,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Selection } from '@barocss/cad-model/app';
 import type { ChatPanelProps } from '../ui/ChatPanel';
 import type { StudioNotice } from './studioNotice';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 const DEFAULT_DOCUMENT_NAMES = new Set(['', 'Bracket-01', 'Untitled']);
 const MAX_AUTO_DOCUMENT_TITLE = 36;
@@ -48,7 +49,8 @@ interface StudioChatTurnOptions {
 
 export function createStudioChatTurnActions({ doc, bodies, fileName, setFileName, commit, rememberSelection, select, undo, notice }: StudioChatTurnOptions):
   Pick<ChatPanelProps, 'onCommit' | 'onSelect'> {
-  const undoAction = { label: 'Undo', run: () => { undo(); notice(null); } };
+  const tr = (key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT(loadStudioLocale(), key, vars);
+  const undoAction = { label: tr('common.undo'), run: () => { undo(); notice(null); } };
   const maybeUpdateTitle = (next: StudioDoc) => {
     if (fileName === undefined || !setFileName) return;
     const autoTitle = deriveDocumentTitleFromBrief(fileName, next);
@@ -59,7 +61,7 @@ export function createStudioChatTurnActions({ doc, bodies, fileName, setFileName
       if (merged) {
         const why = merged.deferred[0]?.reason;
         if (!merged.applied.length && !merged.proposal) {
-          if (why) notice({ title: 'Chat turn left the document unchanged', hint: why, detail: '' });
+          if (why) notice({ title: tr('chat.notice.unchanged'), hint: why, detail: '' });
           return;
         }
         if (!commit(next, true, false)) return;
@@ -67,8 +69,8 @@ export function createStudioChatTurnActions({ doc, bodies, fileName, setFileName
         rememberSelection(selected ?? null);
         const count = merged.applied.length + merged.deferred.length;
         notice({
-          title: 'Chat turn merged with your edits',
-          hint: `${merged.applied.length} of ${count} change${count > 1 ? 's' : ''} applied${merged.proposal ? `. Review ${merged.proposal}` : ''}.${why ? ` ${why}` : ''}`,
+          title: tr('chat.notice.merged'),
+          hint: `${tr('chat.notice.mergedHint', { applied: merged.applied.length, total: count })}${merged.proposal ? `. ${merged.proposal}` : ''}.${why ? ` ${why}` : ''}`,
           detail: '', action: undoAction,
         });
         return;
@@ -79,7 +81,7 @@ export function createStudioChatTurnActions({ doc, bodies, fileName, setFileName
       if (!commit(next)) return;
       maybeUpdateTitle(next);
       rememberSelection(selected ?? null);
-      if (direct) notice({ title: 'Applied by the agent', hint: `${what[0]?.toUpperCase() ?? ''}${what.slice(1)}.`, detail: '', action: undoAction });
+      if (direct) notice({ title: tr('chat.notice.appliedByAgent'), hint: `${what[0]?.toUpperCase() ?? ''}${what.slice(1)}.`, detail: '', action: undoAction });
     },
     onSelect(selection) {
       select(resolveNames(bodies, selection).selection);

@@ -599,3 +599,82 @@ test('cpu renderer (#1320): hides smooth G1 fillet tangent wires in shaded-with-
   assert.ok(hoverStrokes >= shadedStrokes + steps, `hovering smooth seam must reveal its ${steps} segments (shaded=${shadedStrokes}, hover=${hoverStrokes})`);
   renderer.dispose();
 });
+
+test('cpu renderer (#1458): setRender applies material baseColor, opacity translucency, and per-face Render overrides', () => {
+  const evalBox = evaluateDoc(starterDoc(), 1);
+  assert.equal(evalBox.ok, true);
+  if (!evalBox.ok) throw new Error('starterDoc eval failed');
+  const box = evalBox.bodies[0];
+  let capturedImage: ImageData | null = null;
+  const offscreenCtx = {
+    putImageData(img: ImageData) { capturedImage = img; },
+  };
+  const origCreateElement = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: unknown }).document = {
+    createElement: () => ({ width: 0, height: 0, getContext: () => offscreenCtx }),
+  };
+  try {
+    const renderer = new CpuRenderer(stubCanvas(200, 200));
+    const cam = new OrbitCamera();
+    cam.fit(box.mesh.bounds.min, box.mesh.bounds.max);
+    renderer.setBodies([box]);
+
+    // 1. Default clay render
+    renderer.render(cam, view());
+    assert.ok(capturedImage);
+    const defaultPx = new Uint8ClampedArray((capturedImage as ImageData).data);
+
+    // 2. Apply Black Anodized (#1c1f24, opacity 1) via setRender -> pixels must visibly darken
+    renderer.setRender({
+      defaultAppearance: { color: '#1c1f24', metallic: 0.85, roughness: 0.35, opacity: 1 },
+      appearances: {},
+      lights: [],
+      environment: { kind: 'studio', exposure: 1, rotation: 0, background: 'gradient' },
+    } as never);
+    assert.equal(renderer.unsupportedFeatures.has('render workspace look'), false);
+    renderer.render(cam, view());
+    const darkPx = new Uint8ClampedArray((capturedImage as ImageData).data);
+    let diffCount = 0;
+    for (let i = 0; i < defaultPx.length; i += 4) {
+      if (Math.abs(defaultPx[i] - darkPx[i]) + Math.abs(defaultPx[i + 1] - darkPx[i + 1]) + Math.abs(defaultPx[i + 2] - darkPx[i + 2]) > 25) {
+        diffCount++;
+      }
+    }
+    assert.ok(diffCount > 50, `Black Anodized material must visibly change CPU viewport pixels (changed=${diffCount})`);
+
+    // 3. Apply Clear Acrylic (opacity 0.35) -> must render translucent (depth buffer stays Infinity for translucent pass)
+    renderer.setRender({
+      defaultAppearance: { color: '#dbeafe', metallic: 0, roughness: 0.08, opacity: 0.35 },
+      appearances: {},
+      lights: [],
+      environment: { kind: 'studio', exposure: 1, rotation: 0, background: 'gradient' },
+    } as never);
+    renderer.render(cam, view());
+    const acrylicDepth = (renderer as unknown as { depth: Float32Array }).depth;
+    assert.equal(acrylicDepth.every(z => z === Infinity), true, 'Clear Acrylic (opacity 0.35) must render as translucent in CPU viewport');
+
+    // 4. Per-face Render override (`face:<bodyKey>:<faceName>`) changes pixels vs body default
+    const visibleFace = box.mesh.faces.find(f => f.normal && f.normal[2] > 0.9) ?? box.mesh.faces[0];
+    assert.ok(visibleFace?.name);
+    renderer.setRender({
+      defaultAppearance: { color: '#1c1f24', metallic: 0.85, roughness: 0.35, opacity: 1 },
+      appearances: {
+        [`face:${box.key}:${visibleFace.name}`]: { color: '#ff2020', metallic: 0, roughness: 0.5, opacity: 1 },
+      },
+      lights: [],
+      environment: { kind: 'studio', exposure: 1, rotation: 0, background: 'gradient' },
+    } as never);
+    renderer.render(cam, view());
+    const faceOverridePx = new Uint8ClampedArray((capturedImage as ImageData).data);
+    let redFacePixels = 0;
+    for (let i = 0; i < faceOverridePx.length; i += 4) {
+      if (faceOverridePx[i] > 80 && faceOverridePx[i] > faceOverridePx[i + 1] * 2 && faceOverridePx[i] > faceOverridePx[i + 2] * 2) {
+        redFacePixels++;
+      }
+    }
+    assert.ok(redFacePixels > 20, `per-face Render override must visibly tint target face in CPU viewport (redPixels=${redFacePixels})`);
+    renderer.dispose();
+  } finally {
+    (globalThis as { document?: unknown }).document = origCreateElement;
+  }
+});

@@ -4,7 +4,9 @@ export interface AutonomyMode {
   readonly level: AutonomyLevel;
   readonly code: `L${AutonomyLevel}`;
   readonly label: string;
+  readonly labelKey: `chat.autonomy.l${AutonomyLevel}.label`;
   readonly description: string;
+  readonly descriptionKey: `chat.autonomy.l${AutonomyLevel}.desc`;
   readonly tooltip: string;
 }
 
@@ -42,6 +44,8 @@ export const AUTONOMY_MODES: readonly AutonomyMode[] = MODE_SPECS.map(spec => {
   return {
     ...spec,
     code,
+    labelKey: `chat.autonomy.l${spec.level}.label` as `chat.autonomy.l${AutonomyLevel}.label`,
+    descriptionKey: `chat.autonomy.l${spec.level}.desc` as `chat.autonomy.l${AutonomyLevel}.desc`,
     tooltip: `${spec.label} (${code}) · ${spec.description}`,
   };
 });

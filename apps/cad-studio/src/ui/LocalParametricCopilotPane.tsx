@@ -6,6 +6,7 @@ import {
   compileCopilotGraphToStudioDoc,
 } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { Message } from '@/components/ai/message';
 import { Reasoning } from '@/components/ai/reasoning';
 import { Tool } from '@/components/ai/tool';
@@ -20,6 +21,12 @@ import {
 } from '../chat/localParametricTransport';
 
 export interface LocalParametricCopilotPaneProps {
+  /** Active Studio document so modification intents append features non-destructively (#1457). */
+  doc?: StudioDoc;
+  /** Evaluated bodies for the active Studio document. */
+  bodies?: readonly BodyResult[];
+  /** Current autonomy level (1..4) for Auto-Build Safe destructive guards. */
+  autonomy?: number;
   /** Live top-level document parameters from Studio so external Specs slider edits stay in bidirectional sync. */
   docParameters?: Readonly<Record<string, number>>;
   developerMode?: boolean;
@@ -56,16 +63,23 @@ function formatToolJson(value: unknown): string {
  * - Renders `Message`, `Reasoning`, and `Tool` using the exact same shared shadcn AI components as Agent Chat
  * - Supports EN/KO incremental follow-ups, per-turn Restore / Undo, collapsible Feature DAG, and bidirectional Specs sync
  */
-export function LocalParametricCopilotPane({ docParameters, developerMode = false, onCommit }: LocalParametricCopilotPaneProps) {
+export function LocalParametricCopilotPane({ doc, bodies, autonomy = 3, docParameters, developerMode = false, onCommit }: LocalParametricCopilotPaneProps) {
   const t = useStudioT();
   const [startersExpanded, setStartersExpanded] = useState(false);
   const [input, setInput] = useState('');
   const [activeTurn, setActiveTurn] = useState<LocalCopilotTurnPayload | null>(null);
   const [undoStack, setUndoStack] = useState<readonly LocalCopilotTurnPayload[]>([]);
   const [presetsOpen, setPresetsOpen] = useState(false);
+  const [resolvedConfirmTurns, setResolvedConfirmTurns] = useState<Record<number, 'approved' | 'cancelled'>>({});
 
   const onCommitRef = useRef(onCommit);
   onCommitRef.current = onCommit;
+  const docRef = useRef(doc);
+  docRef.current = doc;
+  const bodiesRef = useRef(bodies);
+  bodiesRef.current = bodies;
+  const autonomyRef = useRef(autonomy);
+  autonomyRef.current = autonomy;
   const activeTurnRef = useRef<LocalCopilotTurnPayload | null>(null);
   activeTurnRef.current = activeTurn;
   const logRef = useRef<HTMLDivElement | null>(null);
@@ -74,14 +88,17 @@ export function LocalParametricCopilotPane({ docParameters, developerMode = fals
   const controller = useMemo(
     () =>
       createLocalParametricTransport({
-        onTurnCommitted(payload, doc) {
+        getActiveDoc: () => docRef.current,
+        getActiveBodies: () => bodiesRef.current,
+        getAutonomyLevel: () => autonomyRef.current,
+        onTurnCommitted(payload, nextDoc) {
           const prev = activeTurnRef.current;
           if (prev) {
             setUndoStack(stack => [...stack.slice(-9), prev]);
           }
           setActiveTurn(payload);
           setPresetsOpen(false);
-          onCommitRef.current(doc);
+          onCommitRef.current(nextDoc);
         },
       }),
     [],
@@ -101,7 +118,7 @@ export function LocalParametricCopilotPane({ docParameters, developerMode = fals
 
   // Bidirectional sync: when user edits left Specs sliders, update active graph so follow-up chat builds on top of it.
   useEffect(() => {
-    if (!docParameters || !activeTurn) return;
+    if (!docParameters || !activeTurn?.graph) return;
     let changed = false;
     const nextParams = activeTurn.graph.parameters.map(p => {
       const ext = docParameters[p.name];
@@ -131,6 +148,7 @@ export function LocalParametricCopilotPane({ docParameters, developerMode = fals
   };
 
   const restoreTurn = (turn: LocalCopilotTurnPayload) => {
+    if (!turn.graph) return;
     if (activeTurn && activeTurn.turnId !== turn.turnId) {
       setUndoStack(stack => [...stack.slice(-9), activeTurn]);
     }
@@ -146,25 +164,53 @@ export function LocalParametricCopilotPane({ docParameters, developerMode = fals
     if (!undoStack.length) return;
     const previous = undoStack[undoStack.length - 1];
     setUndoStack(stack => stack.slice(0, -1));
-    const compiled = compileCopilotGraphToStudioDoc(previous.graph, {
-      highlightedParam: previous.highlightedParam,
-    });
-    controller.setActiveGraph(previous.graph);
-    setActiveTurn(previous);
-    onCommitRef.current(compiled.doc);
+    if (previous.graph) {
+      const compiled = compileCopilotGraphToStudioDoc(previous.graph, {
+        highlightedParam: previous.highlightedParam,
+      });
+      controller.setActiveGraph(previous.graph);
+      setActiveTurn(previous);
+      onCommitRef.current(compiled.doc);
+    }
+  };
+
+  const approveDestructiveReplace = (turn: LocalCopilotTurnPayload) => {
+    const pending = turn.pendingDestructiveConfirmation;
+    if (!pending) return;
+    setResolvedConfirmTurns(prev => ({ ...prev, [turn.turnId]: 'approved' }));
+    const approvedPayload: LocalCopilotTurnPayload = {
+      turnId: turn.turnId,
+      mode: 'generate',
+      graph: pending.graph,
+      violations: pending.violations,
+      appliedFixes: [],
+      dagSvg: pending.dagSvg,
+      validBrep: pending.validBrep,
+      volumeCM3: pending.volumeCM3,
+      holeCount: pending.holeCount,
+      highlightedParam: pending.highlightedParam,
+    };
+    controller.setActiveGraph(pending.graph);
+    setActiveTurn(approvedPayload);
+    onCommitRef.current(pending.doc);
+  };
+
+  const cancelDestructiveReplace = (turnId: number) => {
+    setResolvedConfirmTurns(prev => ({ ...prev, [turnId]: 'cancelled' }));
   };
 
   const startNewChat = () => {
     setMessages([]);
     setActiveTurn(null);
     setUndoStack([]);
+    setResolvedConfirmTurns({});
     controller.setActiveGraph(null);
     setPresetsOpen(false);
     inputRef.current?.focus();
   };
 
   const latestAssistantId = [...messages].reverse().find(m => m.role === 'assistant')?.id ?? null;
-  const suggestions = activeTurn ? followUpSuggestionsFor(activeTurn.graph) : [];
+  const suggestions = activeTurn?.graph ? followUpSuggestionsFor(activeTurn.graph) : [];
 
   return (
     <div className="instant-chat-root" data-local-parametric-copilot="true" data-ai-sdk-chat="true">
@@ -255,54 +301,105 @@ export function LocalParametricCopilotPane({ docParameters, developerMode = fals
                   if (part.type === 'data-cadTurn') {
                     const turn = part.data;
                     const isActive = activeTurn?.turnId === turn.turnId;
-                    const displayGraph = isActive && activeTurn ? activeTurn.graph : turn.graph;
-                    const params = visibleGraphParams(displayGraph);
-                    const svgUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(turn.dagSvg)}`;
+                    const displayGraph = (isActive && activeTurn?.graph) ? activeTurn.graph : turn.graph;
+                    const params = displayGraph ? visibleGraphParams(displayGraph) : [];
+                    const svgUri = turn.dagSvg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(turn.dagSvg)}` : '';
+                    const confirmState = resolvedConfirmTurns[turn.turnId];
+                    if (turn.mode === 'blocked-destructive' && turn.pendingDestructiveConfirmation) {
+                      const pending = turn.pendingDestructiveConfirmation;
+                      return (
+                        <Fragment key={idx}>
+                          <div className="instant-assistant-card" data-copilot-turn={turn.turnId} data-destructive-guard="true">
+                            <div className="instant-dfm-row warn">
+                              <span>
+                                {t('chat.copilot.destructiveBlocked', { count: pending.deletedCount })}
+                              </span>
+                            </div>
+                            {confirmState === 'approved' ? (
+                              <div className="instant-dfm-row ok">{t('chat.copilot.destructiveApproved')}</div>
+                            ) : confirmState === 'cancelled' ? (
+                              <div className="muted small">{t('chat.copilot.destructiveCancelled')}</div>
+                            ) : (
+                              <div className="mt-1.5 flex items-center gap-1.5">
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="destructive"
+                                  data-copilot-approve-replace="true"
+                                  onClick={() => approveDestructiveReplace(turn)}
+                                >
+                                  {t('chat.copilot.approveReplace')}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="outline"
+                                  data-copilot-cancel-replace="true"
+                                  onClick={() => cancelDestructiveReplace(turn.turnId)}
+                                >
+                                  {t('common.cancel')}
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        </Fragment>
+                      );
+                    }
                     return (
                       <Fragment key={idx}>
                         <div className={`instant-assistant-card${isActive ? ' active' : ''}`} data-copilot-turn={turn.turnId}>
                           <div className="instant-assistant-head">
                             <span className="instant-assistant-spec">
-                              <strong>{turn.graph.family.toUpperCase()}</strong>
-                              {' · '}
-                              {turn.graph.process.toUpperCase()}
-                              {' · '}
-                              {turn.graph.material.toUpperCase()}
-                              {turn.graph.standardLibraryRef ? ` · ${turn.graph.standardLibraryRef}` : ''}
+                              {displayGraph ? (
+                                <>
+                                  <strong>{displayGraph.family.toUpperCase()}</strong>
+                                  {' · '}
+                                  {displayGraph.process.toUpperCase()}
+                                  {' · '}
+                                  {displayGraph.material.toUpperCase()}
+                                  {displayGraph.standardLibraryRef ? ` · ${displayGraph.standardLibraryRef}` : ''}
+                                </>
+                              ) : turn.modifiedFeature ? (
+                                <>
+                                  <strong>{turn.modifiedFeature.kind.toUpperCase()}</strong>
+                                  {' · '}
+                                  {turn.modifiedFeature.valueMm} mm
+                                </>
+                              ) : null}
                             </span>
                             {isActive ? (
-                              <span className="instant-active-pill">Active</span>
-                            ) : (
+                              <span className="instant-active-pill">{t('chat.copilot.active')}</span>
+                            ) : displayGraph ? (
                               <button
                                 type="button"
                                 className="instant-restore-btn"
                                 aria-label={t('a11y.copilot.restoreTurn')}
                                 onClick={() => restoreTurn(turn)}
                               >
-                                Restore
+                                {t('chat.copilot.restore')}
                               </button>
-                            )}
+                            ) : null}
                           </div>
 
                           {turn.changes && turn.changes.length > 0 && (
                             <div className="instant-diff-line" data-copilot-followup-summary="true">
-                              Updated:{' '}
+                              {t('chat.copilot.updated')}{' '}
                               {turn.changes.map(c => `${c.name} ${c.from} → ${c.to} mm`).join(' · ')}
                             </div>
                           )}
 
                           <div className={`instant-status-line ${turn.validBrep ? 'ok' : 'err'}`}>
-                            {turn.validBrep ? 'Watertight B-Rep Valid' : 'Invalid B-Rep'}
+                            {turn.validBrep ? t('chat.copilot.brepValid') : t('chat.copilot.brepInvalid')}
                             {' · '}
                             {turn.volumeCM3} cm³
                             {' · '}
-                            {turn.holeCount} holes
+                            {t('chat.copilot.holeCount', { count: turn.holeCount })}
                           </div>
 
                           {turn.violations.length > 0 ? (
                             <div className="instant-dfm-row warn">
                               <span>
-                                DFM Alerts ({turn.violations.length}):{' '}
+                                {t('chat.copilot.dfmAlerts', { count: turn.violations.length })}{' '}
                                 {turn.violations
                                   .map(v => `${v.rule} (${v.measured.toFixed(1)} < ${v.limit.toFixed(1)})`)
                                   .join(' · ')}
@@ -318,19 +415,21 @@ export function LocalParametricCopilotPane({ docParameters, developerMode = fals
                                     })
                                   }
                                 >
-                                  Auto-Repair DFM ({turn.violations.length})
+                                  {t('chat.copilot.autoRepairDfm', { count: turn.violations.length })}
                                 </Button>
                               )}
                             </div>
                           ) : (
                             <div className="instant-dfm-row ok">
-                              DFM Pass: 0 violations
-                              {turn.appliedFixes.length > 0 ? ` (${turn.appliedFixes.length} auto-repaired)` : ''}
+                              {t('chat.copilot.dfmPass')}
+                              {turn.appliedFixes.length > 0
+                                ? ` (${t('chat.copilot.autoRepairedCount', { count: turn.appliedFixes.length })})`
+                                : ''}
                             </div>
                           )}
 
                           {params.length > 0 && (
-                            <div className="instant-param-pills" aria-label="Turn parameters">
+                            <div className="instant-param-pills" aria-label={t('chat.copilot.turnParamsAria')}>
                               {params.map(p => (
                                 <span key={p.name} className="instant-param-pill">
                                   <span className="instant-param-key">{p.name}</span>
@@ -340,15 +439,17 @@ export function LocalParametricCopilotPane({ docParameters, developerMode = fals
                             </div>
                           )}
 
-                          <details className="instant-dag-details" open={false}>
-                            <summary>Feature DAG · {turn.graph.features.length} features</summary>
-                            <div className="instant-dag-frame">
-                              <img src={svgUri} alt="Live Parametric Feature DAG" />
-                            </div>
-                          </details>
+                          {displayGraph && svgUri && (
+                            <details className="instant-dag-details" open={false}>
+                              <summary>{t('chat.copilot.featureDag', { count: displayGraph.features.length })}</summary>
+                              <div className="instant-dag-frame">
+                                <img src={svgUri} alt={t('chat.copilot.featureDagAlt')} />
+                              </div>
+                            </details>
+                          )}
 
                           {isLatestMessage && isActive && suggestions.length > 0 && (
-                            <div className="instant-suggestions" aria-label="Quick follow-up edits">
+                            <div className="instant-suggestions" aria-label={t('chat.copilot.quickFollowUpsAria')}>
                               {suggestions.map(s => (
                                 <button
                                   key={s}
@@ -403,26 +504,26 @@ export function LocalParametricCopilotPane({ docParameters, developerMode = fals
               aria-expanded={presetsOpen}
               onClick={() => setPresetsOpen(o => !o)}
             >
-              + New part
+              {t('chat.copilot.newPart')}
             </button>
             {undoStack.length > 0 && (
               <button
                 type="button"
                 className="instant-meta-btn"
-                aria-label="Undo last copilot change"
+                aria-label={t('chat.copilot.undoAria')}
                 onClick={undoLastCopilotChange}
               >
-                Undo
+                {t('common.undo')}
               </button>
             )}
             <span className="instant-meta-spacer" />
             <button
               type="button"
               className="instant-meta-btn"
-              aria-label="New Instant CAD conversation"
+              aria-label={t('chat.copilot.clearChatAria')}
               onClick={startNewChat}
             >
-              Clear chat
+              {t('chat.copilot.clearChat')}
             </button>
           </div>
         )}

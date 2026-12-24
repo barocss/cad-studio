@@ -4000,7 +4000,7 @@
 
 .studio.ia-3panel[data-cad-workspace='Render'] [data-recovery-reopen='true'] {
   right: calc(var(--inspector-open-w, 324px) + 12px);
-  bottom: 58px;
+  bottom: 112px;
 }
 
 .studio.ia-3panel [data-sketch-plane-picker='true'] {
@@ -4608,7 +4608,7 @@
    in a single vertical flex column with 0px overlap and click-through viewport safety. */
 .viewport-notice-slot {
   position: fixed;
-  top: 148px;
+  top: max(156px, calc(var(--chrome-top, 166px) + 10px));
   left: 16px;
   right: 16px;
   display: flex;

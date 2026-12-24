@@ -106,10 +106,28 @@ export function useModelAppearance({ model, preview, display }: ModelAppearanceO
     return { on, color: rgbOf(after ? PROPOSAL_ADDED : PROPOSAL_REMOVED) };
   }, [proposalOverlay, compareOverlay, ghost]);
   const faceColors = useMemo(() => new Map(shownBodies.flatMap((b, i) => {
-    const own = lookOf(doc, b).faces; if (!own && !proposalTint) return [];
-    const m = new Map(b.mesh.faces.flatMap(f => { const c = proposalTint?.on.has(f.name) ? proposalTint.color : own?.[f.name] ? rgbOf(own[f.name]) : null; return c ? [[f.index, c] as [number, [number, number, number]]] : []; }));
+    const own = lookOf(doc, b).faces;
+    const renderAppearances = doc.render?.appearances;
+    const lookKeyForBody = bodyLookKeys.get(i);
+    const hasRenderFaceOverrides = Boolean(
+      renderAppearances && Object.keys(renderAppearances).some(k => k.startsWith(`face:${b.key}:`) || (lookKeyForBody && k.startsWith(`face:${lookKeyForBody}:`))),
+    );
+    if (!own && !proposalTint && !hasRenderFaceOverrides) return [];
+    const m = new Map(b.mesh.faces.flatMap(f => {
+      const renderFaceColor =
+        renderAppearances?.[`face:${b.key}:${f.name}`]?.color
+        ?? (lookKeyForBody ? renderAppearances?.[`face:${lookKeyForBody}:${f.name}`]?.color : undefined);
+      const c = proposalTint?.on.has(f.name)
+        ? proposalTint.color
+        : renderFaceColor
+          ? rgbOf(renderFaceColor)
+          : own?.[f.name]
+            ? rgbOf(own[f.name])
+            : null;
+      return c ? [[f.index, c] as [number, [number, number, number]]] : [];
+    }));
     return m.size ? [[i, m] as [number, Map<number, [number, number, number]>]] : [];
-  })), [shownBodies, doc, proposalTint]);
+  })), [shownBodies, doc, proposalTint, bodyLookKeys]);
   const docGhostBodies = useMemo(() => new Set(shownBodies.flatMap((b, i) => lookOf(doc, b).ghost ? [i] : [])), [shownBodies, doc]);
   const bodyOpacities = useMemo(() => new Map(shownBodies.flatMap((b, i) => {
     const opacity = lookOf(doc, b).opacity;
