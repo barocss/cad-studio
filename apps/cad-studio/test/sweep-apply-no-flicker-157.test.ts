@@ -7,9 +7,14 @@ import { evaluateDoc, evaluationKey } from '@barocss/cad-model/engine';
 import { xyPlane } from '@barocss/cad-model/sketch';
 import { createEvaluationEvidence } from '../src/state/evaluationEvidence';
 import {
+  assessSweepLawCompatibility,
   buildStandaloneSweepDocument,
+  listClosedProfileSketchOptions,
+  measureSquareProfileSketch,
   updateOpenPathSweepSection,
 } from '../src/sketch/openPathSweepBridge';
+import { translateNoticeText } from '../src/i18n/fieldsRibbonI18n';
+import { withNode } from '@barocss/cad-model/doc';
 
 test('#157: evaluationEvidence.peekHandoff & matchesHandoff support zero-flicker atomic pre-evaluated handoff', () => {
   const ev = createEvaluationEvidence();
@@ -103,4 +108,87 @@ test('#157: StudioInspectorColumn uses stable OpenPathSweepCard key (no unmount/
     detachFnBody.includes('if (wasEditingSweep) setEditNode(sweepIndex);'),
     'detachOpenPathSweep must preserve selection vs editNode surface',
   );
+});
+
+test('#1494: Sweep Safe Limit pre-commit rejects scale<=0 and |twist|>180, skips no-op Undo commits, recognizes square sketches, and localizes clearance errors', () => {
+  // 1. Safe Limit rejection for scale=0, scale=-1, twist=3600
+  assert.equal(
+    assessSweepLawCompatibility({
+      isClosedPath: false, profileKind: 'rectangle', widthMm: 8, heightMm: 8, wallMm: 0,
+      twistDeg: 0, scaleFactor: 0, frameLawMode: 'auto',
+    }).ok,
+    false,
+  );
+  assert.equal(
+    assessSweepLawCompatibility({
+      isClosedPath: false, profileKind: 'rectangle', widthMm: 8, heightMm: 8, wallMm: 0,
+      twistDeg: 0, scaleFactor: -1, frameLawMode: 'auto',
+    }).ok,
+    false,
+  );
+  assert.equal(
+    assessSweepLawCompatibility({
+      isClosedPath: false, profileKind: 'rectangle', widthMm: 8, heightMm: 8, wallMm: 0,
+      twistDeg: 3600, scaleFactor: 1, frameLawMode: 'auto',
+    }).ok,
+    false,
+  );
+
+  // 2. Square existing sketch parity (8x8 Sketch 1 passes without forcing 'match square')
+  const docWithSquare = withNode(emptyDoc(), {
+    kind: 'sketch',
+    plane: xyPlane(),
+    profile: 'rectangle',
+    min: [-4, -4],
+    max: [4, 4],
+  });
+  assert.equal(measureSquareProfileSketch(docWithSquare.nodes[0]), 8);
+  const opts = listClosedProfileSketchOptions(docWithSquare);
+  assert.equal(opts.length, 1);
+  assert.equal(opts[0]?.squareSideMm, 8);
+  const squareCompat = assessSweepLawCompatibility({
+    isClosedPath: false,
+    profileKind: 'existing-sketch',
+    widthMm: 8,
+    heightMm: 6,
+    wallMm: 0,
+    twistDeg: 180,
+    scaleFactor: 0.5,
+    frameLawMode: 'auto',
+    existingSketchSquareSideMm: opts[0]?.squareSideMm,
+  });
+  assert.equal(squareCompat.ok, true, 'already-square 8x8 existing sketch must allow Twist/Scale');
+
+  // 3. No-op updateOpenPathSweepSection returns unchanged:true so Undo stack is not polluted
+  const built = buildStandaloneSweepDocument(
+    emptyDoc(),
+    xyPlane(),
+    [{ kind: 'polygon', closed: false, points: [[0, 0], [0, 33.8]] }],
+    { profileKind: 'rectangle', diameterMm: 8, wallMm: 0, widthMm: 8, heightMm: 8, twistDeg: 180, scaleFactor: 0.5 },
+  );
+  assert.equal(built.ok, true);
+  if (!built.ok) return;
+  const noop = updateOpenPathSweepSection(built.nextDoc, built.sweepNodeIndex, {
+    profileKind: 'rectangle',
+    widthMm: 8,
+    heightMm: 8,
+    twistDeg: 180,
+    scaleFactor: 0.5,
+  });
+  assert.equal(noop.ok, true);
+  if (noop.ok) {
+    assert.equal(noop.unchanged, true, 'identical Sweep parameters must be flagged unchanged to avoid no-op Undo entries');
+    assert.equal(noop.nextDoc, built.nextDoc);
+  }
+
+  // 4. OpenPathSweepCard validates Twist/Scale before submitting (no silent clamp/reset)
+  const cardSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/ui/OpenPathSweepCard.tsx'), 'utf8');
+  assert.match(cardSrc, /Math\.abs\(requestedTwist\)\s*>\s*180/);
+  assert.match(cardSrc, /requestedScale\s*<\s*0\.1\s*\|\|\s*requestedScale\s*>\s*5/);
+
+  // 5. KO localization for Sweep clearance error
+  const koClearanceTitle = translateNoticeText('ko', 'The Sweep section needs more clearance');
+  const koClearanceHint = translateNoticeText('ko', 'Use a smaller section, a gentler bend, or more separation between turns.');
+  assert.match(koClearanceTitle, /스윕 단면/);
+  assert.match(koClearanceHint, /단면|여유|간섭/);
 });

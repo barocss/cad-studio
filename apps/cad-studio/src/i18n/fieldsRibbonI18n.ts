@@ -1112,6 +1112,25 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   if (/The path bends too tightly for this profile/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.notice.sweepPathTooTight');
   }
+  if (/^The Sweep section needs more clearance\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.sweepClearanceTitle');
+  }
+  if (/^Use a smaller section, a gentler bend, or more separation between turns\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.sweepClearanceHint');
+  }
+  if (/^The Sweep section cannot use this twist or scale\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.sweepSectionLawTitle');
+  }
+  if (/^The Sweep crosses its own section\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.sweepSelfIntersectsTitle');
+  }
+  if (/^Use a smaller section or a gentler bend\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.sweepSelfIntersectsHint');
+  }
+  const groupedPiecesMatch = /^Contains\s+(\d+)\s+separate\s+solid\s+pieces\s+grouped\s+as\s+one\s+body\s+[—-]\s+switch\s+Result\s+to\s+"Separate bodies"\s+to\s+keep\s+independent\s+solids\.?$/i.exec(trimmed);
+  if (groupedPiecesMatch) {
+    return studioT(locale, 'inspector.note.separateSolidPiecesGrouped', { count: groupedPiecesMatch[1] });
+  }
   if (/^Revolve angle must be between [01]° and 360°\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.notice.revolveAngleRange');
   }

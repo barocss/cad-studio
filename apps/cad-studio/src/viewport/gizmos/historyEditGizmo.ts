@@ -18,6 +18,114 @@ import {
   splitPlaneTangentAxes,
   switchSplitPlaneAxis,
 } from './splitGizmo';
+import { resolveCurvePatternGuideSpec } from '../curvePatternGuide';
+import { resolveCurvePatternHandleSpecs, resolveSweepCurveGizmoSpecsFromNode } from './sweepLoftPatternGizmo';
+import { clampGizmoAngle } from './shared';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../../i18n/studioI18n';
+import { readOpenPathSweepMeta, updateOpenPathSweepSection } from '../../sketch/openPathSweepBridge';
+
+/**
+ * Attaches guide-curve startOffset / spacing / count 3D arrow handles to a `curve-body-pattern`
+ * history edit command so timeline re-edit mounts the exact same 3D gizmos as creation (#1495).
+ */
+export function withCurveBodyPatternEditHandles(
+  baseEdit: Command,
+  index: number,
+  doc: StudioDoc,
+): Command {
+  const targetNode = doc.nodes[index];
+  if (!targetNode || targetNode.kind !== 'curve-body-pattern') return baseEdit;
+  return {
+    ...baseEdit,
+    icon: baseEdit.icon ?? 'cad-pattern-curve',
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const guideSpec = resolveCurvePatternGuideSpec(c.doc, c.bodies, v, targetNode);
+      if (!guideSpec) return existing;
+      return resolveCurvePatternHandleSpecs({ cmd: { id: 'curve-body-pattern' }, ctx: c, values: v }, guideSpec);
+    },
+  };
+}
+
+/**
+ * Attaches the end-of-path `sweepScale` radial arrow handle to a `sweep-curve` history edit command
+ * and keeps `made.values.{twistDeg,scaleFactor}` synced when dragging 3D Twist/Scale gizmos (#1494).
+ */
+export function withSweepCurveEditHandles(
+  baseEdit: Command | null,
+  index: number,
+  doc: StudioDoc,
+): Command | null {
+  const targetNode = doc.nodes[index];
+  if (!targetNode || targetNode.kind !== 'sweep-curve') return baseEdit;
+  if (!baseEdit) {
+    const meta = readOpenPathSweepMeta(targetNode);
+    if (!meta) return null;
+    const isSquareSection =
+      (meta.profileKind === 'rectangle' && Math.abs(meta.widthMm - meta.heightMm) <= 1e-4)
+      || meta.profileKind === 'existing-sketch';
+    if (!isSquareSection) return null;
+    return {
+      id: 'edit',
+      label: 'Edit Sweep',
+      icon: 'cad-sweep',
+      group: 'modify',
+      available: () => ({ ok: true }),
+      fields: () => [],
+      defaults: () => ({
+        sweepTwist: meta.twistDeg ?? 0,
+        sweepScale: meta.scaleFactor ?? 1,
+      }),
+      build: (c, v) => {
+        const nextTwist = Number.isFinite(Number(v.sweepTwist)) ? Number(v.sweepTwist) : meta.twistDeg;
+        const nextScale = Number.isFinite(Number(v.sweepScale)) ? Number(v.sweepScale) : meta.scaleFactor;
+        const res = updateOpenPathSweepSection(c.doc, index, {
+          twistDeg: nextTwist,
+          scaleFactor: nextScale,
+        });
+        if (!res.ok) throw new Error(res.reason);
+        return res.nextDoc;
+      },
+      handles: (c, v) => {
+        const specs = resolveSweepCurveGizmoSpecsFromNode(targetNode, c.bodies, v);
+        return specs ? [specs.scaleHandle] : [];
+      },
+    };
+  }
+  return {
+    ...baseEdit,
+    build: (c, v) => {
+      const built = baseEdit.build ? baseEdit.build(c, v) : c.doc;
+      const updated = built.nodes[index];
+      const updatedWithMade = updated as (ModelNode & { made?: { tool?: string; values?: Record<string, unknown> } }) | undefined;
+      if (updated?.kind === 'sweep-curve' && updatedWithMade?.made?.tool === 'open-path-sweep') {
+        const nextTwist = Number.isFinite(Number(v.sweepTwist)) ? Number(v.sweepTwist) : updated.sectionLaw?.twist ?? 0;
+        const nextScale = Number.isFinite(Number(v.sweepScale)) ? Number(v.sweepScale) : updated.sectionLaw?.scale ?? 1;
+        const nextNodes = [...built.nodes];
+        nextNodes[index] = {
+          ...updated,
+          made: {
+            ...updatedWithMade.made,
+            values: {
+              ...(updatedWithMade.made.values ?? {}),
+              twistDeg: nextTwist,
+              scaleFactor: nextScale,
+            },
+          },
+        } as unknown as ModelNode;
+        return { ...built, nodes: nextNodes };
+      }
+      return built;
+    },
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      const specs = resolveSweepCurveGizmoSpecsFromNode(targetNode, c.bodies, v);
+      if (!specs || existing.some(h => h.key === 'sweepScale')) return existing;
+      return [...existing, specs.scaleHandle];
+    },
+  };
+}
 
 export interface ResolveIdleEditCommandInput {
   readonly active: unknown;
@@ -876,6 +984,12 @@ export function resolveIdleEditCommand({
   if (baseEdit && targetNode?.kind === 'vent') {
     return isEditingThisNode ? withVentEditHandles(baseEdit, index, nodesForEdit) : null;
   }
+  if (baseEdit && targetNode?.kind === 'curve-body-pattern') {
+    return isEditingThisNode ? withCurveBodyPatternEditHandles(baseEdit, index, doc) : null;
+  }
+  if (targetNode?.kind === 'sweep-curve') {
+    return isEditingThisNode ? withSweepCurveEditHandles(baseEdit, index, doc) : null;
+  }
   if (!baseEdit && targetNode?.kind === 'rib') {
     const RIB_ENGAGEMENT = 1;
     const min = targetNode.min.map(Number) as [number, number, number];
@@ -1028,10 +1142,14 @@ export interface BuildHistoryEditGizmoInput {
   readonly idleDefaults: Values;
   readonly dragFrom: MutableRefObject<Values | null>;
   readonly startHistoryEdit: (patch: Values) => void;
+  readonly doc?: StudioDoc;
+  readonly bodies?: readonly BodyResult[];
+  readonly locale?: StudioLocale;
 }
 
 /**
- * Builds the 3D `TransformGizmo` for history re-edit of `split`, `translate`, `rotate`, and `scale` nodes (#1314).
+ * Builds the 3D `TransformGizmo` for history re-edit of `split`, `translate`, `rotate`, `scale`,
+ * `curve-body-pattern`, and `sweep-curve` nodes (#1314, #1494, #1495).
  */
 export function buildHistoryEditTransformGizmo({
   targetNode,
@@ -1039,7 +1157,49 @@ export function buildHistoryEditTransformGizmo({
   idleDefaults,
   dragFrom,
   startHistoryEdit,
+  doc,
+  bodies,
+  locale,
 }: BuildHistoryEditGizmoInput): TransformGizmo | null {
+  if (targetNode.kind === 'curve-body-pattern' && doc) {
+    const guideSpec = resolveCurvePatternGuideSpec(doc, bodies ?? [editBody], idleDefaults, targetNode);
+    if (guideSpec) {
+      return {
+        origin: guideSpec.stationPoints[0] ?? guideSpec.pathPoints[0]!,
+        curvePatternGuide: guideSpec,
+      };
+    }
+  }
+
+  if (targetNode.kind === 'sweep-curve') {
+    const specs = resolveSweepCurveGizmoSpecsFromNode(targetNode, bodies ?? [editBody], idleDefaults);
+    if (specs) {
+      const ring = specs.twistRing;
+      const activeLocale = locale ?? loadStudioLocale();
+      return {
+        origin: ring.origin,
+        turnRings: [{
+          id: 'sweep-twist',
+          axis: ring.axis,
+          radial: ring.radial,
+          label: studioT(activeLocale, 'viewport.gizmo.sweepTwist'),
+          color: '#38bdf8',
+          snapDeg: 5,
+          radiusScale: 1.1,
+          valueDeg: ring.value,
+          rangeDeg: [ring.min, ring.max],
+        }],
+        onTurnRing: (_ringIndex, degrees, done) => {
+          const from = dragFrom.current ?? (dragFrom.current = idleDefaults);
+          const startTwist = Number.isFinite(Number(from.sweepTwist)) ? Number(from.sweepTwist) : ring.value;
+          const nextTwist = clampGizmoAngle(startTwist + degrees, ring.min, ring.max, 1);
+          startHistoryEdit({ sweepTwist: nextTwist });
+          if (done) dragFrom.current = null;
+        },
+      };
+    }
+  }
+
   if (!editBody?.mesh?.bounds || !isFiniteVec3(editBody.mesh.bounds.min) || !isFiniteVec3(editBody.mesh.bounds.max)) {
     return null;
   }
