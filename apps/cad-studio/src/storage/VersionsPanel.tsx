@@ -492,8 +492,8 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
       </div>
     )}
     {canKeepInBrowser() && <form className={ROW} onSubmit={e => { e.preventDefault(); if (browserName.trim()) void project.openInBrowser(browserName.trim()); }}>
-      <TextInput aria-label="Browser project name" value={browserName} onChange={e => setBrowserName(e.target.value)} onKeyDown={stop} />
-      <Button type="submit" variant="ghost" aria-label="Project in this browser">{t('versions.keepInBrowserBtn')}</Button>
+      <TextInput aria-label={t('versions.browserProjectNameAria')} placeholder={t('versions.browserProjectNamePlaceholder')} value={browserName} onChange={e => setBrowserName(e.target.value)} onKeyDown={stop} />
+      <Button type="submit" variant="ghost" aria-label={t('versions.keepInBrowserBtn')}>{t('versions.keepInBrowserBtn')}</Button>
     </form>}
     <CloudWorkspaceSection doc={doc} onOpen={onOpen} suggestedName={fileName} />
   </DockSection></aside>;

@@ -257,6 +257,15 @@ export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Objec
   'file-import': 'cmd.fileImport',
   'file-new-document': 'cmd.fileNewDocument',
   'file-project-versions': 'cmd.fileProjectVersions',
+  'export-step': 'export.item.step',
+  'export-stl': 'export.item.stl',
+  'export-3mf': 'export.item.3mf',
+  'export-dxf': 'export.item.dxf',
+  'export-obj': 'export.item.obj',
+  'export-glb': 'export.item.glb',
+  'export-drawing-pdf': 'cmd.exportDrawingPdf',
+  'export-drawing-svg': 'cmd.exportDrawingSvg',
+  'export-send-to-slicer': 'export.item.slicer',
 });
 
 /** Tooltip-specific label override where the tile shows a shorter label than the full command name. */
@@ -514,6 +523,15 @@ export const CMD_HINT_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   'file-import': 'cmd.fileImportDesc',
   'file-new-document': 'cmd.fileNewDocumentDesc',
   'file-project-versions': 'cmd.fileProjectVersionsDesc',
+  'export-step': 'export.desc.step',
+  'export-stl': 'export.desc.stl',
+  'export-3mf': 'export.desc.3mf',
+  'export-dxf': 'export.desc.dxf',
+  'export-obj': 'export.desc.obj',
+  'export-glb': 'export.desc.glb',
+  'export-drawing-pdf': 'cmd.exportDrawingPdfDesc',
+  'export-drawing-svg': 'cmd.exportDrawingSvgDesc',
+  'export-send-to-slicer': 'export.desc.slicer',
 });
 
 /** Concise ribbon-tile-only i18n keys for commands whose full labels are too long for stacked tiles (#921). */

@@ -126,3 +126,88 @@ test('#1090 encodeBodiesToGlb exports high-poly >4,096-vertex SubD/curved meshes
   assert.equal(view.getUint32(0, true), 0x46546c67);
   assert.equal(view.getUint32(4, true), 2);
 });
+
+test('#1453/#1455 sanitizeExportFileStem preserves Korean filenames and buildUniqueBodyFileStems avoids internal IDs', async () => {
+  const { sanitizeExportFileStem, buildUniqueBodyFileStems } = await import('../src/files/exportFilename');
+  assert.equal(sanitizeExportFileStem('복합솔리드_한글_01'), '복합솔리드_한글_01');
+  assert.equal(sanitizeExportFileStem('복합솔리드_한글_01.step'), '복합솔리드_한글_01');
+  assert.equal(sanitizeExportFileStem('part/name:bad*chars?.stl'), 'part_name_bad_chars_');
+  assert.deepEqual(
+    buildUniqueBodyFileStems(['Fillet 1', 'Fillet 1', 'Bracket:Main']),
+    ['Fillet 1', 'Fillet 1 (2)', 'Bracket_Main'],
+  );
+});
+
+test('#1454 exportDocumentOrBodiesDxf projects outer boundary + inner Ø8 through-hole and supports XY/XZ/YZ planes', async () => {
+  const { exportDocumentOrBodiesDxf } = await import('../src/sketch/cleanSketchDxf');
+  const segs: number[] = [
+    0, 0, 0, 60, 0, 0,
+    60, 0, 0, 60, 40, 0,
+    60, 40, 0, 0, 40, 0,
+    0, 40, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 12,
+    60, 0, 0, 60, 0, 12,
+    0, 0, 12, 60, 0, 12,
+    0, 40, 0, 0, 40, 12,
+    0, 0, 12, 0, 40, 12,
+  ];
+  const N = 16;
+  const cx = 30, cy = 20, r = 4;
+  for (let i = 0; i < N; i++) {
+    const a0 = (2 * Math.PI * i) / N;
+    const a1 = (2 * Math.PI * ((i + 1) % N)) / N;
+    segs.push(
+      cx + r * Math.cos(a0), cy + r * Math.sin(a0), 0,
+      cx + r * Math.cos(a1), cy + r * Math.sin(a1), 0,
+    );
+  }
+  const baseSketchNodes = [{ kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [60, 40] }];
+  const xyRes = exportDocumentOrBodiesDxf(baseSketchNodes, {}, [Float32Array.from(segs)], { plane: 'XY' });
+  assert.ok(xyRes.ok, 'XY DXF export should succeed');
+  assert.ok(xyRes.entityCount >= 2, `Expected outer loop + Ø8 hole (>=2 entities), got ${xyRes.entityCount}`);
+  assert.ok(xyRes.circleCount >= 1, `Expected Ø8 hole recognized as CIRCLE entity, got circleCount=${xyRes.circleCount}`);
+
+  const xzRes = exportDocumentOrBodiesDxf(baseSketchNodes, {}, [Float32Array.from(segs)], { plane: 'XZ' });
+  assert.ok(xzRes.ok, 'XZ DXF export should succeed');
+  assert.equal(Math.round(xzRes.bounds.maxY - xzRes.bounds.minY), 12, 'XZ projection height should reflect Z=12 mm');
+
+  const yzRes = exportDocumentOrBodiesDxf(baseSketchNodes, {}, [Float32Array.from(segs)], { plane: 'YZ' });
+  assert.ok(yzRes.ok, 'YZ DXF export should succeed');
+  assert.equal(Math.round(yzRes.bounds.maxX - yzRes.bounds.minX), 40, 'YZ projection width should reflect Y=40 mm');
+});
+
+test('#1454 round-trip .3mf mesh import and vector .svg sketch import are accepted and parsed', async () => {
+  const { isImportedFile } = await import('../src/files/importedFilePredicates');
+  const { write3mf } = await import('@barocss/cad-model/mfg');
+  const { readThreeMfMeshFile } = await import('../src/files/threeMfImport');
+  const { importSvgToSketchNode } = await import('../src/files/svgSketchImport');
+
+  assert.equal(isImportedFile('bracket.3mf'), true);
+  assert.equal(isImportedFile('profile.svg'), true);
+
+  const written = await write3mf({
+    title: 'roundtrip-3mf',
+    objects: [{
+      name: 'Tetra',
+      positions: [0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10],
+      indices: [0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3],
+      material: '',
+      color: '',
+    }],
+    items: [{ object: 0, name: 'Tetra' }],
+  });
+  assert.ok(!('error' in written), 'write3mf should succeed');
+  const parsed3mf = await readThreeMfMeshFile(written.bytes);
+  assert.equal(parsed3mf.triangleCount, 4);
+  assert.equal(parsed3mf.unit, 'mm');
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="60mm" viewBox="0 0 100 60">
+    <rect x="0" y="0" width="80" height="40" />
+    <circle cx="40" cy="20" r="8" />
+  </svg>`;
+  const svgRes = importSvgToSketchNode(svg, 'plate-with-hole');
+  assert.equal(svgRes.node.kind, 'sketch');
+  assert.equal(svgRes.node.profile, 'loop');
+  assert.ok(svgRes.profileCount >= 1);
+  assert.ok(svgRes.holeCount >= 1, 'Expected inner SVG circle to be preserved as a sketch hole');
+});

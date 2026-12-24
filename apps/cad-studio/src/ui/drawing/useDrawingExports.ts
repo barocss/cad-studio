@@ -31,6 +31,8 @@ import {
 import { SIDE_NAMES } from './sheetShared';
 import { getAutoDimToastVerdict } from '../../drawing/drawingSheetLayersState';
 import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
+import { sheetsPdfWithUnicodeOutlines } from './unicodeOutlinePdf';
+import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../../app/workspacePaletteCommands';
 
 type SheetPipeline = ReturnType<typeof useDrawingSheet>;
 type ExportFormat = 'SVG' | 'PDF' | 'DXF';
@@ -248,14 +250,47 @@ export function useDrawingExports({
     const losses = scope.kind === 'assembly' ? all.flatMap((page, index) => occurrenceLosses(page.dimensions, model.instances)
       .map(loss => `${sheetName(wholeSettings, index)} · ${occurrenceLossText(loss)}`)) : [];
     confirmExport('PDF', losses, () => {
+      const locale = loadStudioLocale();
+      if (pdfTextMode === 'outline') {
+        const rendered = sheetsPdfWithUnicodeOutlines(all, title);
+        downloadBytes(rendered.bytes, `${fileName}.pdf`, 'application/pdf');
+        if (rendered.unresolvedChars.length) {
+          onToast({
+            title: studioT(locale, 'drawing.pdfSubstitutedTitle'),
+            hint: studioT(locale, 'drawing.pdfSubstitutedHint', {
+              chars: rendered.unresolvedChars.map(c => `“${c}”`).join(' '),
+              replacement: studioT(locale, 'drawing.pdfSubstitutedBoxes'),
+            }),
+            detail: '',
+          });
+        }
+        return;
+      }
       downloadBytes(sheetsPdf(all, title, { textMode: pdfTextMode }), `${fileName}.pdf`, 'application/pdf');
       const missing = [...new Set(all.flatMap(page => pdfMissing(page, { textMode: pdfTextMode })))];
       if (missing.length) {
-        const replacement = pdfTextMode === 'outline' ? 'boxes' : 'question marks';
-        onToast({ title: 'PDF written with substituted characters', hint: `The PDF shows ${missing.map(c => `“${c}”`).join(' ')} as ${replacement}. SVG keeps the original text.`, detail: '' });
+        onToast({
+          title: studioT(locale, 'drawing.pdfSubstitutedTitle'),
+          hint: studioT(locale, 'drawing.pdfSubstitutedHint', {
+            chars: missing.map(c => `“${c}”`).join(' '),
+            replacement: studioT(locale, 'drawing.pdfSubstitutedQuestionMarks'),
+          }),
+          detail: '',
+        });
       }
     });
   };
+
+  useEffect(() => {
+    const onWorkspaceCmd = (event: Event) => {
+      const detail = (event as CustomEvent<WorkspacePaletteTarget>).detail;
+      if (!detail) return;
+      if (detail.subAction === 'export-drawing-pdf') exportPdf();
+      else if (detail.subAction === 'export-drawing-svg') exportSvg();
+    };
+    window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
+    return () => window.removeEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
+  });
 
   const autoDimension = async () => {
     if (!views || !sourceCurrent || scope.kind === 'assembly') return;

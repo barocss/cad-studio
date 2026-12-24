@@ -17,7 +17,16 @@ export type WorkspacePaletteSubAction =
   | 'assembly-motion'
   | 'file-import'
   | 'file-new-document'
-  | 'file-project-versions';
+  | 'file-project-versions'
+  | 'export-step'
+  | 'export-stl'
+  | 'export-3mf'
+  | 'export-dxf'
+  | 'export-obj'
+  | 'export-glb'
+  | 'export-drawing-pdf'
+  | 'export-drawing-svg'
+  | 'export-send-to-slicer';
 
 export interface WorkspacePaletteTarget {
   readonly workspace: StudioWorkspace;
@@ -164,11 +173,11 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
   },
   {
     id: 'file-import',
-    label: 'Import (STEP / STL / DXF / .bcad)',
+    label: 'Import (STEP / STL / 3MF / DXF / SVG / .bcad)',
     icon: 'folder_open',
     group: 'inspect',
-    keywords: 'import open file step stp stl obj iges igs dxf dwg ply xyz csv pts e57 kicad pcb bcad 가져오기 임포트 파일 열기 불러오기 스텝',
-    hint: 'Open or import STEP, STL, OBJ, IGES, DXF, DWG, KiCad PCB, or .bcad files',
+    keywords: 'import open file step stp stl 3mf obj svg iges igs dxf dwg ply xyz csv pts e57 kicad pcb bcad 가져오기 임포트 파일 열기 불러오기 스텝',
+    hint: 'Open or import STEP, STL, 3MF, OBJ, SVG, IGES, DXF, DWG, KiCad PCB, or .bcad files',
     available: () => OK,
   },
   {
@@ -187,6 +196,87 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     group: 'inspect',
     keywords: 'project documents list versions history switcher 프로젝트 문서 목록 버전 문서 전환',
     hint: 'Browse saved documents, switch projects, and restore versions',
+    available: () => OK,
+  },
+  {
+    id: 'export-step',
+    label: 'Export STEP',
+    icon: 'deployed_code_update',
+    group: 'inspect',
+    keywords: 'export step stp ap214 ap242 brep solid cad download 내보내기 스텝 솔리드 다운로드',
+    hint: 'Export exact B-Rep solid and assembly geometry as STEP (.step)',
+    available: () => OK,
+  },
+  {
+    id: 'export-stl',
+    label: 'Export STL',
+    icon: 'download',
+    group: 'inspect',
+    keywords: 'export stl mesh 3d print binary ascii cfd download 내보내기 메시 메쉬 3d 프린트 다운로드',
+    hint: 'Export triangle mesh as Binary or ASCII STL (.stl)',
+    available: () => OK,
+  },
+  {
+    id: 'export-3mf',
+    label: 'Export 3MF',
+    icon: 'print',
+    group: 'inspect',
+    keywords: 'export 3mf slicer color material 3d print download 내보내기 슬라이서 컬러 재질 3d 프린트',
+    hint: 'Export multi-material 3MF package with colours and thumbnail (.3mf)',
+    available: () => OK,
+  },
+  {
+    id: 'export-dxf',
+    label: 'Export DXF',
+    icon: 'polyline',
+    group: 'inspect',
+    keywords: 'export dxf 2d laser cut profile projection xy xz yz 내보내기 2d 레이저 커팅 프로파일 투영',
+    hint: 'Export 1:1 mm 2D CAD profiles or projected solid loops as DXF (.dxf)',
+    available: () => OK,
+  },
+  {
+    id: 'export-obj',
+    label: 'Export OBJ',
+    icon: 'deployed_code',
+    group: 'inspect',
+    keywords: 'export obj wavefront mesh 3d download 내보내기 메시 웨이브프론트',
+    hint: 'Export visible bodies as Wavefront OBJ mesh (.obj)',
+    available: () => OK,
+  },
+  {
+    id: 'export-glb',
+    label: 'Export GLB',
+    icon: 'view_in_ar',
+    group: 'inspect',
+    keywords: 'export glb gltf 3d mesh web viewer download 내보내기 3d 메시 글TF',
+    hint: 'Export visible bodies as binary glTF 2.0 (.glb)',
+    available: () => OK,
+  },
+  {
+    id: 'export-drawing-pdf',
+    label: 'Export Drawing PDF',
+    icon: 'download',
+    group: 'inspect',
+    keywords: 'export pdf drawing sheet print 2d blueprint 내보내기 도면 pdf 출력 시트',
+    hint: 'Export the 2D Drawing sheet as vector PDF (.pdf)',
+    available: () => OK,
+  },
+  {
+    id: 'export-drawing-svg',
+    label: 'Export Drawing SVG',
+    icon: 'download',
+    group: 'inspect',
+    keywords: 'export svg drawing vector sheet 2d blueprint 내보내기 도면 svg 벡터 시트',
+    hint: 'Export the 2D Drawing sheet as 1:1 vector SVG (.svg)',
+    available: () => OK,
+  },
+  {
+    id: 'export-send-to-slicer',
+    label: 'Send to Slicer',
+    icon: 'print',
+    group: 'inspect',
+    keywords: 'export send slicer 3mf stl 3d print handoff 슬라이서로 보내기 슬라이서 전송 내보내기 3d 프린트',
+    hint: 'Export bed-oriented 3MF or STL and hand off to your configured 3D printer slicer',
     available: () => OK,
   },
 ]);
@@ -210,6 +300,15 @@ const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.fr
   'file-import': { workspace: 'Design', subAction: 'file-import' },
   'file-new-document': { workspace: 'Design', subAction: 'file-new-document' },
   'file-project-versions': { workspace: 'Design', subAction: 'file-project-versions' },
+  'export-step': { workspace: 'Design', subAction: 'export-step' },
+  'export-stl': { workspace: 'Design', subAction: 'export-stl' },
+  'export-3mf': { workspace: 'Design', subAction: 'export-3mf' },
+  'export-dxf': { workspace: 'Design', subAction: 'export-dxf' },
+  'export-obj': { workspace: 'Design', subAction: 'export-obj' },
+  'export-glb': { workspace: 'Design', subAction: 'export-glb' },
+  'export-drawing-pdf': { workspace: 'Draw', subAction: 'export-drawing-pdf' },
+  'export-drawing-svg': { workspace: 'Draw', subAction: 'export-drawing-svg' },
+  'export-send-to-slicer': { workspace: 'Design', subAction: 'export-send-to-slicer' },
 });
 
 export function resolveWorkspacePaletteTarget(commandId: string): WorkspacePaletteTarget | null {

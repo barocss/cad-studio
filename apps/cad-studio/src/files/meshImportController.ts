@@ -14,7 +14,7 @@ import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 export interface MeshQuestion {
   owner?: ImportOwner;
   name: string;
-  format: 'STL' | 'OBJ';
+  format: 'STL' | 'OBJ' | '3MF';
   mesh: ReturnType<typeof readMeshFile>;
   unit: MeshUnit;
 }

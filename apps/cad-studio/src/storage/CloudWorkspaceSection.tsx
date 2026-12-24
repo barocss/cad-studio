@@ -360,7 +360,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
           }}
         >
           <TextInput
-            aria-label="Cloud project name"
+            aria-label={t('versions.cloud.projectNameAria')}
             placeholder={t('versions.cloud.projectNamePlaceholder')}
             value={projectName}
             onChange={event => {

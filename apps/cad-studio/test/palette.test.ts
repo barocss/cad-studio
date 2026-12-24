@@ -90,3 +90,33 @@ test('#1449 Command Palette matches Korean mold & parting aliases (금형, 파�
     );
   }
 });
+
+test('#1456 Command Palette lists and resolves all Export commands for both "내보내기" and "export"', async () => {
+  const { WORKSPACE_PALETTE_COMMANDS, resolveWorkspacePaletteTarget } = await import('../src/app/workspacePaletteCommands');
+  const all = [...commands, ...WORKSPACE_PALETTE_COMMANDS];
+  const ctx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  const expectedIds = [
+    'export-step',
+    'export-stl',
+    'export-3mf',
+    'export-dxf',
+    'export-obj',
+    'export-glb',
+    'export-drawing-pdf',
+    'export-drawing-svg',
+    'export-send-to-slicer',
+  ] as const;
+
+  for (const [query, locale] of [['내보내기', 'ko'], ['export', 'en']] as const) {
+    const rows = paletteList(query, ctx, all, undefined, locale);
+    for (const id of expectedIds) {
+      assert.ok(
+        rows.some(r => r.c.id === id),
+        `Expected "${id}" in palette results for "${query}" (${locale}), got: ${rows.slice(0, 12).map(r => r.c.id).join(', ')}`,
+      );
+    }
+  }
+  for (const id of expectedIds) {
+    assert.equal(resolveWorkspacePaletteTarget(id)?.subAction, id);
+  }
+});

@@ -6,7 +6,7 @@ import type { ModelExportController } from './useModelExports';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-
+import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 const roleLabels: Record<StepFaceAssociation['role'], string> = {
   'x-min': '−X side', 'x-max': '+X side', 'y-min': '−Y side', 'y-max': '+Y side',
@@ -62,7 +62,7 @@ export function localizeStepLoss(loss: string, t: StudioTranslateFn): string {
 /** One preparation panel in the existing right dock; only Export downloads. */
 export function StepExportPanel({ controller }: { controller: ModelExportController }) {
   const t = useStudioT();
-  const { editablePreview, stepPreview: step, clearStepAsk, exportStepFile, downloadStep } = controller;
+  const { editablePreview, stepPreview: step, exportFileStem, changeExportFileStem, clearStepAsk, exportStepFile, downloadStep } = controller;
   if (editablePreview) return <EditableStepCopyPanel controller={controller} preview={editablePreview} />;
   if (!step) return null;
   const scope = step.scope;
@@ -103,7 +103,25 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
         </div>
       )}
     </div>
-    <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.file')}</span><b className="min-w-0 break-all text-right" title={`${step.name}.step`}>{step.name}.step</b></div>
+    <div className="kv min-w-0 gap-2">
+      <span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.file')}</span>
+      {changeExportFileStem ? (
+        <span className="flex min-w-0 flex-1 items-center gap-1">
+          <Input
+            type="text"
+            aria-label={t('export.fileNameAria')}
+            data-export-filename-input="step"
+            className="h-7 min-w-0 flex-1 px-2 text-right text-[12px]"
+            value={exportFileStem}
+            onChange={e => changeExportFileStem(e.target.value)}
+            onKeyDown={e => e.stopPropagation()}
+          />
+          <span className="shrink-0 text-[12px] text-muted-foreground">.step</span>
+        </span>
+      ) : (
+        <b className="min-w-0 break-all text-right" title={`${step.name}.step`}>{step.name}.step</b>
+      )}
+    </div>
     <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.units')}</span><b className="min-w-0 break-words text-right">{t('stepExport.unitsValue')}</b></div>
     <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.rootBodies')}</span>
       <Select value={step.rootScope} onValueChange={val => void exportStepFile(step.meshes, val as typeof step.rootScope)}>

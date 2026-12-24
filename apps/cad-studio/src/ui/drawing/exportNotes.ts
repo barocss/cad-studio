@@ -2,6 +2,7 @@
 // Keeps compatibility facts machine-readable (`id`, `ariaLabel`) and collapsible inside AuditDisclosure
 // instead of stacking 21 always-visible disclaimer paragraphs in the Export panel.
 import type { useDrawingSheet } from '../useDrawingSheet';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../../i18n/studioI18n';
 
 type Sheet = ReturnType<typeof useDrawingSheet>['sheet'];
 
@@ -13,20 +14,19 @@ export interface DrawingExportNote {
   detail: string;
 }
 
-const DIMENSION_CSV_NOTE: DrawingExportNote = {
-  id: 'dimension-csv',
-  kind: 'csv',
-  ariaLabel: 'Dimension CSV scope',
-  label: 'Dimension CSV',
-  detail: 'Current base-part sheet linear/diameter dimensions in unbroken front/top/right views (model mm, unresolved rows blank; unsupported views refuse export; not an issued inspection record).',
-};
-
 /** Collect active export compatibility notes and the base CSV format note for the current sheet. */
-export function collectDrawingExportNotes(sheet: Sheet): {
+export function collectDrawingExportNotes(sheet: Sheet, locale: StudioLocale = loadStudioLocale()): {
   compatNotes: DrawingExportNote[];
   allNotes: DrawingExportNote[];
   compatIds: string[];
 } {
+  const dimensionCsvNote: DrawingExportNote = {
+    id: 'dimension-csv',
+    kind: 'csv',
+    ariaLabel: studioT(locale, 'drawing.exportNote.dimensionCsvAria'),
+    label: studioT(locale, 'drawing.exportNote.dimensionCsvLabel'),
+    detail: studioT(locale, 'drawing.exportNote.dimensionCsvDetail'),
+  };
   const compatNotes: DrawingExportNote[] = [];
 
   if (sheet?.groups.some(group => group.marks.some(mark => mark.kind === 'hatch' && !!mark.svgTextExclusions?.length))) {
@@ -224,7 +224,7 @@ export function collectDrawingExportNotes(sheet: Sheet): {
 
   return {
     compatNotes,
-    allNotes: [...compatNotes, DIMENSION_CSV_NOTE],
+    allNotes: [...compatNotes, dimensionCsvNote],
     compatIds: compatNotes.map(n => n.id),
   };
 }

@@ -8,17 +8,22 @@ import type { ModelExportController } from './useModelExports';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
 import { NativeSelect } from '@/components/ui/native-select';
-
+import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 /** Export options presented by the model export controller. */
 export function ModelExportDialogs({ controller }: { controller: ModelExportController }) {
   const t = useStudioT();
   const {
+    exportFileStem = '',
+    changeExportFileStem,
     stlAsk,
     stlQuality,
     stlFormat = 'binary',
     stlOrientToBed = false,
     stlHasBedOrientation = false,
+    stlIncludeSourceSidecar = false,
+    changeStlIncludeSourceSidecar,
     stlTarget = 'all',
     stlTargetOptions,
     stlUnit = 'mm',
@@ -34,6 +39,11 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
     changeStlUnit,
     cancelStlExport,
     exportStl,
+    dxfAsk = false,
+    dxfPlane = 'XY',
+    cancelDxfExport,
+    changeDxfPlane,
+    exportDxf,
   } = controller;
   const hiddenCount = stlTargets.filter(body => body.hidden).length;
   const hasOpen = stlTargets.some(body => body.open);
@@ -59,6 +69,20 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
             auditId="stl-quality-help"
           />
         </div>
+          {changeExportFileStem && (
+            <label className="kv">
+              <span>{t('export.fileNameLabel')}</span>
+              <Input
+                type="text"
+                aria-label={t('export.fileNameAria')}
+                data-export-filename-input="stl"
+                className="h-7 min-w-0 flex-1 px-2 text-[12px]"
+                value={exportFileStem}
+                disabled={stlBusy}
+                onChange={e => changeExportFileStem(e.target.value)}
+              />
+            </label>
+          )}
           <label className="kv"><span>{t('stlExport.target')}</span><NativeSelect aria-label="STL export target" value={stlTarget} disabled={stlBusy} onChange={e => changeStlTarget?.(e.target.value)}>
             {targetOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </NativeSelect></label>
@@ -67,7 +91,11 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
             <option value="ascii-named-faces">{t('stlExport.formatAsciiNamed')}</option>
           </NativeSelect></label>
           <label className="kv"><span>{t('stlExport.units')}</span><NativeSelect aria-label="STL export unit" value={stlUnit} disabled={stlBusy} onChange={e => changeStlUnit?.(e.target.value)}>
-            {STL_EXPORT_UNITS.map(unit => <option key={unit.value} value={unit.value}>{unit.label}</option>)}
+            {STL_EXPORT_UNITS.map(unit => (
+              <option key={unit.value} value={unit.value}>
+                {t(`stlExport.unit.${unit.value}` as StudioMessageKey)}
+              </option>
+            ))}
           </NativeSelect></label>
           <label className="kv"><span>{t('stlExport.quality')}</span><NativeSelect autoFocus aria-label="STL export quality" value={stlQuality} disabled={stlBusy} onChange={e => changeStlQuality(e.target.value)}>
             <option value="automatic">{t('stlExport.qualityAuto')}</option><option value="8">{t('stlExport.qualityDraft')}</option><option value="16">{t('stlExport.qualityStandard')}</option><option value="32">{t('stlExport.qualityFine')}</option>
@@ -76,6 +104,19 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
             <label className="kv" title={stlHasBedOrientation ? 'Rotate each body using its Print Face or print direction onto the Z=0 build plate' : 'Set a Print Face (Ctrl+B) or print direction to orient onto Z=0'}>
               <span>{t('stlExport.printBed')}</span>
               <input type="checkbox" aria-label="Orient to Z=0 print bed" checked={stlOrientToBed} disabled={stlBusy || !stlHasBedOrientation} onChange={e => changeStlOrientToBed(e.target.checked)} />
+            </label>
+          )}
+          {changeStlIncludeSourceSidecar && (
+            <label className="kv">
+              <span>{t('stlExport.includeSourceSidecar')}</span>
+              <input
+                type="checkbox"
+                aria-label={t('stlExport.includeSourceSidecar')}
+                data-stl-include-sidecar="true"
+                checked={stlIncludeSourceSidecar}
+                disabled={stlBusy}
+                onChange={e => changeStlIncludeSourceSidecar(e.target.checked)}
+              />
             </label>
           )}
           <div className="toast-hint">
@@ -103,6 +144,46 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
             </div>
           </AuditDisclosure>
           <div className="row-actions"><Button variant="default" size="sm" className="primary" disabled={stlBusy || stlTargets.length === 0} onClick={() => void exportStl()}>{stlBusy ? t('stlExport.preparing') : t('stlExport.exportBtn')}</Button><Button ref={stlCancelButton} variant="outline" size="sm" onClick={cancelStlExport}>{t('stlExport.cancelBtn')}</Button></div>
+        </div>
+      </div>}
+      {dxfAsk && <div className="toast card recovery stl-export-dialog" role="dialog" aria-modal="true" aria-label={t('dxfExport.title')} data-dxf-export-dialog="true" onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelDxfExport?.(); } }}>
+        <Icon name="polyline" className="accent" />
+        <div>
+          <div className="toast-title cad-scope-row">
+            <span>{t('dxfExport.title')}</span>
+          </div>
+          {changeExportFileStem && (
+            <label className="kv">
+              <span>{t('export.fileNameLabel')}</span>
+              <Input
+                type="text"
+                aria-label={t('export.fileNameAria')}
+                data-export-filename-input="dxf"
+                className="h-7 min-w-0 flex-1 px-2 text-[12px]"
+                value={exportFileStem}
+                onChange={e => changeExportFileStem(e.target.value)}
+              />
+            </label>
+          )}
+          <label className="kv">
+            <span>{t('dxfExport.projectionPlane')}</span>
+            <NativeSelect
+              autoFocus
+              aria-label={t('dxfExport.projectionPlaneAria')}
+              data-dxf-projection-plane="true"
+              value={dxfPlane}
+              onChange={e => changeDxfPlane?.(e.target.value)}
+            >
+              <option value="XY">{t('dxfExport.planeXY')}</option>
+              <option value="XZ">{t('dxfExport.planeXZ')}</option>
+              <option value="YZ">{t('dxfExport.planeYZ')}</option>
+            </NativeSelect>
+          </label>
+          <div className="toast-hint">{t('dxfExport.planeHint')}</div>
+          <div className="row-actions">
+            <Button variant="default" size="sm" className="primary" onClick={() => void exportDxf()}>{t('stlExport.exportBtn')}</Button>
+            <Button variant="outline" size="sm" onClick={cancelDxfExport}>{t('stlExport.cancelBtn')}</Button>
+          </div>
         </div>
       </div>}
   </>;

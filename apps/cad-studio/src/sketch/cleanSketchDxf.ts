@@ -10,6 +10,9 @@ import {
 } from '@barocss/cad-model/sketch';
 import { fitCubicBezierToBiarcSegments } from './biarcFit';
 import { getSketchShapes } from './sketch2dTransform';
+import { sanitizeExportFileStem } from '../files/exportFilename';
+
+export type DxfProjectionPlane = 'XY' | 'XZ' | 'YZ';
 
 /**
  * 1-Click Laser-Cut Clean DXF (1:1 mm, AutoCAD R2000 AC1015) Exporter (Stage 3.3).
@@ -536,85 +539,189 @@ export function exportCleanSketchNodeDxf(
   return serializeEntitiesToR2000Dxf(entities);
 }
 
+function projectPointToPlane(
+  x: number,
+  y: number,
+  z: number,
+  plane: DxfProjectionPlane,
+): [number, number] {
+  if (plane === 'XZ') return [x, z];
+  if (plane === 'YZ') return [y, z];
+  return [x, y];
+}
+
+function tryRecognizeCircleLoop(
+  pts: readonly [number, number][],
+): { cx: number; cy: number; r: number } | null {
+  if (pts.length < 8) return null;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const [x, y] of pts) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  const rx = (maxX - minX) / 2;
+  const ry = (maxY - minY) / 2;
+  const r = (rx + ry) / 2;
+  if (!(r > 1e-3) || Math.abs(rx - ry) > Math.max(0.05, r * 0.02)) return null;
+  const radialTol = Math.max(0.05, r * 0.02);
+  for (const [x, y] of pts) {
+    if (Math.abs(Math.hypot(x - cx, y - cy) - r) > radialTol) return null;
+  }
+  return { cx, cy, r };
+}
+
+function chainProjectedSegmentsToEntities(
+  segments: readonly [[number, number], [number, number]][],
+): CleanDxfEntity[] {
+  const keyOf = (p: [number, number]) => `${Math.round(p[0] * 1e3)},${Math.round(p[1] * 1e3)}`;
+  const adj = new Map<string, number[]>();
+  const addEdge = (k: string, idx: number) => {
+    const list = adj.get(k);
+    if (list) list.push(idx);
+    else adj.set(k, [idx]);
+  };
+  for (let i = 0; i < segments.length; i++) {
+    addEdge(keyOf(segments[i][0]), i);
+    addEdge(keyOf(segments[i][1]), i);
+  }
+
+  const used = new Uint8Array(segments.length);
+  const entities: CleanDxfEntity[] = [];
+
+  for (let startIdx = 0; startIdx < segments.length; startIdx++) {
+    if (used[startIdx]) continue;
+    used[startIdx] = 1;
+    const chain: [number, number][] = [segments[startIdx][0], segments[startIdx][1]];
+
+    const extend = (atEnd: boolean) => {
+      for (;;) {
+        const tip = atEnd ? chain[chain.length - 1] : chain[0];
+        const tipKey = keyOf(tip);
+        const candidates = adj.get(tipKey);
+        if (!candidates) break;
+        let nextEdge = -1;
+        for (const ei of candidates) {
+          if (!used[ei]) {
+            nextEdge = ei;
+            break;
+          }
+        }
+        if (nextEdge === -1) break;
+        used[nextEdge] = 1;
+        const [a, b] = segments[nextEdge];
+        const nextPt = keyOf(a) === tipKey ? b : a;
+        if (atEnd) chain.push(nextPt);
+        else chain.unshift(nextPt);
+      }
+    };
+
+    extend(true);
+    extend(false);
+
+    const closed = chain.length >= 4 && keyOf(chain[0]) === keyOf(chain[chain.length - 1]);
+    const pts = closed ? chain.slice(0, -1) : chain;
+    if (closed) {
+      const circle = tryRecognizeCircleLoop(pts);
+      if (circle) {
+        entities.push({ kind: 'circle', cx: circle.cx, cy: circle.cy, r: circle.r });
+        continue;
+      }
+    }
+    if (pts.length >= 2) {
+      entities.push({
+        kind: 'lwpolyline',
+        closed,
+        vertices: pts.map(([x, y]) => ({ x, y, bulge: 0 })),
+      });
+    }
+  }
+  return entities;
+}
+
 /**
- * Exports all unsuppressed 2D `SketchNode` profiles in a document — or, when the document contains
- * direct 3D primitives/solids without standalone sketch nodes, projects visible B-Rep `edgeLines`
- * onto XY (1:1 mm) — as a standard R2000 `AC1015` `.dxf` file (#1130).
+ * Exports visible 3D bodies' projected B-Rep `edgeLines` onto the chosen projection plane
+ * (`XY`, `XZ`, or `YZ`, 1:1 mm) so outer silhouettes AND inner through-holes/cutouts are preserved —
+ * or, when no 3D bodies exist yet, exports all unsuppressed 2D `SketchNode` profiles (#1130, #1454).
  */
 export function exportDocumentOrBodiesDxf(
   nodes: readonly { readonly kind: string; readonly suppressed?: boolean }[],
   parameters: Readonly<Record<string, number>> = {},
   edgeLinesList: readonly (Float32Array | Float64Array)[] = [],
+  options: { readonly plane?: DxfProjectionPlane } = {},
 ): CleanSketchDxfOutcome {
+  const plane: DxfProjectionPlane = options.plane ?? 'XY';
   const entities: CleanDxfEntity[] = [];
-  for (const rawNode of nodes) {
-    if (rawNode.kind !== 'sketch' || rawNode.suppressed) continue;
-    const node = rawNode as unknown as SketchNode;
-    if (node.profile === 'rectangle') {
-      const minX = resolveNumDim(node.min[0], parameters);
-      const minY = resolveNumDim(node.min[1], parameters);
-      const maxX = resolveNumDim(node.max[0], parameters);
-      const maxY = resolveNumDim(node.max[1], parameters);
-      entities.push({
-        kind: 'lwpolyline',
-        closed: true,
-        vertices: [
-          { x: minX, y: minY, bulge: 0 },
-          { x: maxX, y: minY, bulge: 0 },
-          { x: maxX, y: maxY, bulge: 0 },
-          { x: minX, y: maxY, bulge: 0 },
-        ],
-      });
-    } else if (node.profile === 'circle') {
-      const cx = node.center ? resolveNumDim(node.center[0], parameters) : 0;
-      const cy = node.center ? resolveNumDim(node.center[1], parameters) : 0;
-      const r = resolveNumDim(node.radius, parameters);
-      if (r > EPS) entities.push({ kind: 'circle', cx, cy, r });
-    } else if (node.profile === 'polygon') {
-      const pts = node.points.map(p => [resolveNumDim(p[0], parameters), resolveNumDim(p[1], parameters)]);
-      if (pts.length >= 2) {
-        entities.push({
-          kind: 'lwpolyline',
-          closed: node.closed !== false,
-          vertices: pts.map(p => ({ x: p[0], y: p[1], bulge: 0 })),
-        });
-      }
-    } else if (node.profile === 'loop') {
-      const closed = node.closed !== false;
-      const first = loopSegmentsToEntity(node.segments as never[], closed, parameters);
-      if (first) entities.push(first);
-      for (const extra of node.regions ?? []) {
-        const ent = loopSegmentsToEntity(extra as never[], true, parameters);
-        if (ent) entities.push(ent);
-      }
-    }
-    for (const holeSegs of node.holes ?? []) {
-      const ent = loopSegmentsToEntity(holeSegs as never[], true, parameters);
-      if (ent) entities.push(ent);
-    }
-  }
 
-  if (entities.length === 0) {
+  if (edgeLinesList.length > 0) {
     const seen = new Set<string>();
-    const q = (v: number) => Math.round(v * 1e4);
+    const q = (v: number) => Math.round(v * 1e3);
+    const projectedSegments: [[number, number], [number, number]][] = [];
     for (const lines of edgeLinesList) {
       for (let i = 0; i + 5 < lines.length; i += 6) {
-        const x0 = lines[i], y0 = lines[i + 1];
-        const x1 = lines[i + 3], y1 = lines[i + 4];
-        if (Math.hypot(x1 - x0, y1 - y0) <= 1e-5) continue;
-        const aKey = `${q(x0)},${q(y0)}`;
-        const bKey = `${q(x1)},${q(y1)}`;
+        const p0 = projectPointToPlane(lines[i], lines[i + 1], lines[i + 2], plane);
+        const p1 = projectPointToPlane(lines[i + 3], lines[i + 4], lines[i + 5], plane);
+        if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) <= 1e-5) continue;
+        const aKey = `${q(p0[0])},${q(p0[1])}`;
+        const bKey = `${q(p1[0])},${q(p1[1])}`;
+        if (aKey === bKey) continue;
         const segKey = aKey < bKey ? `${aKey}|${bKey}` : `${bKey}|${aKey}`;
         if (seen.has(segKey)) continue;
         seen.add(segKey);
+        projectedSegments.push([p0, p1]);
+      }
+    }
+    entities.push(...chainProjectedSegmentsToEntities(projectedSegments));
+  }
+
+  if (entities.length === 0) {
+    for (const rawNode of nodes) {
+      if (rawNode.kind !== 'sketch' || rawNode.suppressed) continue;
+      const node = rawNode as unknown as SketchNode;
+      if (node.profile === 'rectangle') {
+        const minX = resolveNumDim(node.min[0], parameters);
+        const minY = resolveNumDim(node.min[1], parameters);
+        const maxX = resolveNumDim(node.max[0], parameters);
+        const maxY = resolveNumDim(node.max[1], parameters);
         entities.push({
           kind: 'lwpolyline',
-          closed: false,
+          closed: true,
           vertices: [
-            { x: x0, y: y0, bulge: 0 },
-            { x: x1, y: y1, bulge: 0 },
+            { x: minX, y: minY, bulge: 0 },
+            { x: maxX, y: minY, bulge: 0 },
+            { x: maxX, y: maxY, bulge: 0 },
+            { x: minX, y: maxY, bulge: 0 },
           ],
         });
+      } else if (node.profile === 'circle') {
+        const cx = node.center ? resolveNumDim(node.center[0], parameters) : 0;
+        const cy = node.center ? resolveNumDim(node.center[1], parameters) : 0;
+        const r = resolveNumDim(node.radius, parameters);
+        if (r > EPS) entities.push({ kind: 'circle', cx, cy, r });
+      } else if (node.profile === 'polygon') {
+        const pts = node.points.map(p => [resolveNumDim(p[0], parameters), resolveNumDim(p[1], parameters)]);
+        if (pts.length >= 2) {
+          entities.push({
+            kind: 'lwpolyline',
+            closed: node.closed !== false,
+            vertices: pts.map(p => ({ x: p[0], y: p[1], bulge: 0 })),
+          });
+        }
+      } else if (node.profile === 'loop') {
+        const closed = node.closed !== false;
+        const first = loopSegmentsToEntity(node.segments as never[], closed, parameters);
+        if (first) entities.push(first);
+        for (const extra of node.regions ?? []) {
+          const ent = loopSegmentsToEntity(extra as never[], true, parameters);
+          if (ent) entities.push(ent);
+        }
+      }
+      for (const holeSegs of node.holes ?? []) {
+        const ent = loopSegmentsToEntity(holeSegs as never[], true, parameters);
+        if (ent) entities.push(ent);
       }
     }
   }
@@ -625,7 +732,7 @@ export function exportDocumentOrBodiesDxf(
 /** Triggers an immediate browser download of a `.dxf` file when running in DOM context. */
 export function downloadCleanSketchDxf(dxfContent: string, baseName = 'sketch-1to1'): void {
   if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return;
-  const safeBase = baseName.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'sketch-1to1';
+  const safeBase = sanitizeExportFileStem(baseName, 'sketch-1to1');
   const fileName = safeBase.toLowerCase().endsWith('.dxf') ? safeBase : `${safeBase}.dxf`;
   const blob = new Blob([dxfContent], { type: 'application/dxf;charset=utf-8' });
   const url = URL.createObjectURL(blob);
