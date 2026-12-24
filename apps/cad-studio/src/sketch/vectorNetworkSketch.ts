@@ -948,6 +948,198 @@ export interface ExtractOuterBoundaryResult {
   readonly area: number;
 }
 
+export interface SketchDerivedOp {
+  readonly id: string;
+  readonly kind: 'outer-boundary' | SketchBooleanOp;
+  readonly sourceIds: readonly string[];
+  readonly resultIds: readonly string[];
+}
+
+type SketchWithDerivedOps = SketchState & { readonly derivedOps?: readonly SketchDerivedOp[] };
+
+let derivedTagCounter = 1;
+function ensureShapeDerivedId(shape: SketchShape, prefix: string): { readonly shape: SketchShape; readonly id: string } {
+  const existing = shape.ids?.[0];
+  if (typeof existing === 'string' && existing.length > 0) {
+    return { shape, id: existing };
+  }
+  const id = `${prefix}_${derivedTagCounter++}`;
+  return { shape: { ...shape, ids: [id] }, id };
+}
+
+export function getSketchDerivedOps(sketch: SketchState): readonly SketchDerivedOp[] {
+  return (sketch as SketchWithDerivedOps).derivedOps ?? [];
+}
+
+export function withSketchDerivedOps(sketch: SketchState, ops: readonly SketchDerivedOp[]): SketchState {
+  if (ops.length === 0) {
+    if (!(sketch as SketchWithDerivedOps).derivedOps?.length) return sketch;
+    const next = { ...(sketch as SketchWithDerivedOps) };
+    delete (next as { derivedOps?: readonly SketchDerivedOp[] }).derivedOps;
+    return next;
+  }
+  return { ...(sketch as SketchWithDerivedOps), derivedOps: ops } as SketchState;
+}
+
+function computeOuterBoundaryPolygonsFromSources(sources: readonly SketchShape[]): SketchShape[] {
+  const solidOperandsShapes = sources.map(stripConstructionFlag);
+  if (solidOperandsShapes.length === 1) {
+    const single = solidOperandsShapes[0]!;
+    const ring = closedShapeToRing(single);
+    if (!ring || Math.abs(signedArea(ring)) < MIN_REGION_AREA_MM2) return [];
+    return [single];
+  }
+  const operands = shapesToBooleanOperands(solidOperandsShapes);
+  if (operands.length < 2) return [];
+  const sdkRes = sdkEvaluateSketchBoolean2D(operands, 'union');
+  const validRegions = sdkRes.regions.filter(r => Math.abs(r.area) >= MIN_REGION_AREA_MM2);
+  if (validRegions.length === 0) return [];
+  const candidates = validRegions
+    .map(region => {
+      const ring = sampleLoop(region.outer).map(p => [p[0], p[1]] as P2);
+      const outerArea = ring.length >= 3 ? Math.abs(signedArea(ring)) : 0;
+      const probe: P2 = region.interiorPoint ?? polygonCentroid(ring);
+      return { region, ring, outerArea, probe };
+    })
+    .filter(c => c.ring.length >= 3 && c.outerArea >= MIN_REGION_AREA_MM2);
+  const outermost = candidates.filter((cand, i) =>
+    !candidates.some((other, j) =>
+      i !== j &&
+      other.outerArea > cand.outerArea + MIN_REGION_AREA_MM2 &&
+      pointInPolygon(cand.probe, other.ring),
+    ),
+  );
+  const chosen = outermost.length > 0 ? outermost : candidates;
+  return chosen.map(item => loopSegmentsToSolidPolygon(item.region.outer) ?? simplifyAndFitArcLoop(item.ring));
+}
+
+function computeBooleanPolygonsFromSources(op: SketchBooleanOp, sources: readonly SketchShape[], id: string): SketchShape[] {
+  const solidOperandsShapes = sources.map(stripConstructionFlag);
+  const operands = shapesToBooleanOperands(solidOperandsShapes);
+  if (operands.length < 2) return [];
+  const sdkGroup = createSketchBooleanGroup(id, op, operands);
+  const { network, evaluated } = sdkFlattenSketchBooleanGroup(sdkGroup);
+  const validRegions = evaluated.regions.filter(r => Math.abs(r.area) >= MIN_REGION_AREA_MM2);
+  if (validRegions.length === 0) return [];
+  let polys: SketchShape[] = sdkNetworkToPolygons(network).filter(poly => {
+    const ring = closedShapeToRing(poly);
+    return ring !== null && Math.abs(signedArea(ring)) >= MIN_REGION_AREA_MM2;
+  });
+  if (polys.length === 0) {
+    const fallback: SketchShape[] = [];
+    for (const region of validRegions) {
+      const outerRing = sampleLoop(region.outer).map(p => [p[0], p[1]] as P2);
+      if (outerRing.length >= 3 && Math.abs(signedArea(outerRing)) >= MIN_REGION_AREA_MM2) {
+        fallback.push(loopSegmentsToSolidPolygon(region.outer) ?? simplifyAndFitArcLoop(outerRing));
+      }
+      for (const hole of region.holes ?? []) {
+        const holeRing = sampleLoop(hole).map(p => [p[0], p[1]] as P2);
+        if (holeRing.length >= 3 && Math.abs(signedArea(holeRing)) >= MIN_REGION_AREA_MM2) {
+          fallback.push(loopSegmentsToSolidPolygon(hole) ?? simplifyAndFitArcLoop(holeRing));
+        }
+      }
+    }
+    polys = fallback;
+  }
+  return polys;
+}
+
+/**
+ * Re-evaluates all live associative Outer Boundary and 2D Boolean derived operations whenever
+ * any construction source shape is moved, resized, or edited — updating result contours in place
+ * while preserving the user's active edited shape and selection.
+ */
+export function syncSketchDerivedOps(sketch: SketchState, prevSketch?: SketchState): SketchState {
+  const ops = getSketchDerivedOps(sketch);
+  if (ops.length === 0) return sketch;
+
+  const prevShapes = prevSketch ? getSketchShapes(prevSketch) : null;
+  let shapes = [...getSketchShapes(sketch)];
+  const activeShape = sketch.shape;
+  const activeId0 = activeShape?.ids?.[0];
+  let activeIdx = activeShape ? shapes.indexOf(activeShape) : -1;
+  let mutated = false;
+  const nextOps: SketchDerivedOp[] = [];
+
+  for (const op of ops) {
+    const srcIndices = op.sourceIds
+      .map(sid => shapes.findIndex(sh => sh.ids?.[0] === sid))
+      .filter(i => i >= 0);
+    const resIndices = op.resultIds
+      .map(rid => shapes.findIndex(sh => sh.ids?.[0] === rid))
+      .filter(i => i >= 0);
+    const minSources = op.kind === 'outer-boundary' ? 1 : 2;
+    // Prune op if required sources were deleted or if the user explicitly deleted all result shapes.
+    if (srcIndices.length < minSources || (op.resultIds.length > 0 && resIndices.length === 0)) {
+      mutated = true;
+      continue;
+    }
+    if (prevShapes) {
+      const anySourceChanged = op.sourceIds.some(sid => {
+        const curSrc = shapes.find(sh => sh.ids?.[0] === sid);
+        const prevSrc = prevShapes.find(sh => sh.ids?.[0] === sid);
+        return curSrc !== prevSrc;
+      });
+      if (!anySourceChanged) {
+        nextOps.push(op);
+        continue;
+      }
+    }
+    const sources = srcIndices.map(i => shapes[i]!);
+    const recomputed = op.kind === 'outer-boundary'
+      ? computeOuterBoundaryPolygonsFromSources(sources)
+      : computeBooleanPolygonsFromSources(op.kind, sources, op.id);
+    if (recomputed.length === 0) {
+      if (resIndices.length > 0) {
+        const resSet = new Set(resIndices);
+        shapes = shapes.filter((_, i) => !resSet.has(i));
+        mutated = true;
+      }
+      if (activeId0) {
+        activeIdx = shapes.findIndex(sh => sh.ids?.[0] === activeId0);
+      } else if (activeShape) {
+        activeIdx = shapes.indexOf(activeShape);
+      }
+      nextOps.push({ ...op, resultIds: [] });
+      continue;
+    }
+    const taggedResults: SketchShape[] = [];
+    const nextResultIds: string[] = [];
+    recomputed.forEach((sh, k) => {
+      const rid = op.resultIds[k] ?? `${op.id}_res_${derivedTagCounter++}`;
+      taggedResults.push({ ...sh, ids: [rid] });
+      nextResultIds.push(rid);
+    });
+    const resSet = new Set(resIndices);
+    const insertAt = resIndices.length > 0 ? Math.min(...resIndices) : shapes.length;
+    const rebuilt: SketchShape[] = [];
+    let inserted = false;
+    for (let i = 0; i < shapes.length; i++) {
+      if (i === insertAt && !inserted) {
+        rebuilt.push(...taggedResults);
+        inserted = true;
+      }
+      if (!resSet.has(i)) rebuilt.push(shapes[i]!);
+    }
+    if (!inserted) rebuilt.push(...taggedResults);
+    shapes = rebuilt;
+    if (activeId0) {
+      const found = shapes.findIndex(sh => sh.ids?.[0] === activeId0);
+      if (found >= 0) activeIdx = found;
+    } else if (activeShape) {
+      const found = shapes.indexOf(activeShape);
+      if (found >= 0) activeIdx = found;
+    }
+    mutated = true;
+    nextOps.push({ ...op, resultIds: nextResultIds });
+  }
+
+  if (!mutated) return sketch;
+  const clampedActive = activeIdx >= 0 && activeIdx < shapes.length ? activeIdx : shapes.length - 1;
+  const applied = applyShapesToSketch(sketch, shapes, clampedActive);
+  return withSketchDerivedOps(applied, nextOps);
+}
+
 /**
  * Extract Outermost Solid Silhouette (`외곽선 추출`) from normal and/or construction closed shapes.
  * - Evaluates 2D union (temporarily treating construction shapes as solid operands).
@@ -1034,31 +1226,45 @@ export function extractSketchOuterBoundary(
 
   let preservedConstructionCount = 0;
   const keptShapes: SketchShape[] = [];
+  const sourceIds: string[] = [];
   allShapes.forEach((sh, idx) => {
     if (!targetSet.has(idx)) {
       keptShapes.push(sh);
-    } else if (sh.construction) {
-      preservedConstructionCount++;
-      keptShapes.push(sh);
     } else {
       preservedConstructionCount++;
-      keptShapes.push({ ...sh, construction: true });
+      const asGuide = sh.construction ? sh : { ...sh, construction: true as const };
+      const tagged = ensureShapeDerivedId(asGuide, 'ob_src');
+      sourceIds.push(tagged.id);
+      keptShapes.push(tagged.shape);
     }
   });
 
-  const newIndices = extractedSolids.map((_, k) => keptShapes.length + k);
-  const nextShapes: SketchShape[] = [...keptShapes, ...extractedSolids];
+  const opId = `outer_${derivedTagCounter++}`;
+  const resultIds: string[] = [];
+  const taggedExtracted = extractedSolids.map(sh => {
+    const tagged = ensureShapeDerivedId(sh, `${opId}_res`);
+    resultIds.push(tagged.id);
+    return tagged.shape;
+  });
+
+  const newIndices = taggedExtracted.map((_, k) => keptShapes.length + k);
+  const nextShapes: SketchShape[] = [...keptShapes, ...taggedExtracted];
   const nextActiveIndex = newIndices[newIndices.length - 1] ?? 0;
   const applied = applyShapesToSketch(sketch, nextShapes, nextActiveIndex);
-  return {
-    ok: true,
-    next: {
+  const prevOps = getSketchDerivedOps(sketch);
+  const nextSketch = withSketchDerivedOps(
+    {
       ...applied,
       picked: [],
       editDim: null,
       selectedRegionIds: undefined,
     },
-    extractedCount: extractedSolids.length,
+    [...prevOps, { id: opId, kind: 'outer-boundary', sourceIds, resultIds }],
+  );
+  return {
+    ok: true,
+    next: nextSketch,
+    extractedCount: taggedExtracted.length,
     preservedConstructionCount,
     newIndices,
     area: Math.round(totalArea * 100) / 100,
@@ -1073,6 +1279,7 @@ export function extractSketchOuterBoundary(
 export function flattenSketchBooleanGroup(
   sketch: SketchState,
   group: SketchBooleanGroup,
+  options?: { readonly preserveSourcesAsConstruction?: boolean },
 ): { ok: true; next: SketchState; flattenedCount: number } | VectorNetworkRefusal {
   const allShapes = getSketchShapes(sketch);
   const uniqueSourceIndices: number[] = [];
@@ -1125,6 +1332,45 @@ export function flattenSketchBooleanGroup(
   }
   if (flattenedPolygons.length === 0) {
     return { ok: false, reason: srT('sketch.reason.booleanFlattenNoRegions') };
+  }
+
+  if (options?.preserveSourcesAsConstruction) {
+    const keptShapes: SketchShape[] = [];
+    const sourceIds: string[] = [];
+    allShapes.forEach((sh, idx) => {
+      if (!sourceSet.has(idx)) {
+        keptShapes.push(sh);
+      } else {
+        const asGuide = sh.construction ? sh : { ...sh, construction: true as const };
+        const tagged = ensureShapeDerivedId(asGuide, `bool_${group.op}_src`);
+        sourceIds.push(tagged.id);
+        keptShapes.push(tagged.shape);
+      }
+    });
+    const opId = `bool_${group.op}_${derivedTagCounter++}`;
+    const resultIds: string[] = [];
+    const taggedResults = flattenedPolygons.map(poly => {
+      const tagged = ensureShapeDerivedId(poly, `${opId}_res`);
+      resultIds.push(tagged.id);
+      return tagged.shape;
+    });
+    const nextShapes: SketchShape[] = [...keptShapes, ...taggedResults];
+    const nextActiveIndex = keptShapes.length;
+    const applied = applyShapesToSketch(sketch, nextShapes, nextActiveIndex);
+    const prevOps = getSketchDerivedOps(sketch);
+    return {
+      ok: true,
+      flattenedCount: taggedResults.length,
+      next: withSketchDerivedOps(
+        {
+          ...applied,
+          picked: [],
+          editDim: null,
+          selectedRegionIds: undefined,
+        },
+        [...prevOps, { id: opId, kind: group.op, sourceIds, resultIds }],
+      ),
+    };
   }
 
   const untouched = allShapes.filter((_, idx) => !sourceSet.has(idx));

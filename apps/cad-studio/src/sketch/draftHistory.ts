@@ -2,6 +2,7 @@ import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch';
 import { wellFormedEquationCurve } from '@barocss/cad-model/sketch';
 import type { SketchProjectedRef, StudioDoc } from '@barocss/cad-model/doc';
 import { getSketchProjectedRefs, withSketchProjectedRefs } from './associativeProjection';
+import { getSketchDerivedOps, withSketchDerivedOps, type SketchDerivedOp } from './vectorNetworkSketch';
 import { reopenedOrder } from '@barocss/cad-model/sketch';
 import { rectangleOutline } from '@barocss/cad-model/sketch';
 import { canonical } from '@barocss/cad-model/doc';
@@ -14,6 +15,7 @@ type DraftStep = Pick<SketchState, 'shape' | 'done' | 'selectedRegionIds' | 'ass
   kind: 'draft';
   doc: StudioDoc;
   projectedRefs?: readonly SketchProjectedRef[];
+  derivedOps?: readonly SketchDerivedOp[];
 };
 type SketchStep = OutlineStep | DraftStep;
 type RestoredStep = DraftStep | (OutlineStep & { parked?: { index: number; owner: SketchShape } });
@@ -36,7 +38,7 @@ export function outlineHistoryState(shape: SketchShape): OutlineStep {
 
 export function draftHistoryState(doc: StudioDoc, sketch: SketchState, shape = sketch.shape): DraftStep {
   return { kind: 'draft', doc, shape, done: sketch.done, selectedRegionIds: sketch.selectedRegionIds, plane: sketch.plane, anchor: sketch.anchor, base: sketch.base, editNode: sketch.editNode,
-    mainIds: sketch.mainIds, clearedSideIds: sketch.clearedSideIds, positional: sketch.positional, activeOutlineIndex: sketch.activeOutlineIndex, tool: sketch.tool, band: sketch.band, bandPicks: sketch.bandPicks, offsets: sketch.offsets, offsetSeq: sketch.offsetSeq, association: sketch.association, associationDetached: sketch.associationDetached, projectedRefs: getSketchProjectedRefs(sketch) };
+    mainIds: sketch.mainIds, clearedSideIds: sketch.clearedSideIds, positional: sketch.positional, activeOutlineIndex: sketch.activeOutlineIndex, tool: sketch.tool, band: sketch.band, bandPicks: sketch.bandPicks, offsets: sketch.offsets, offsetSeq: sketch.offsetSeq, association: sketch.association, associationDetached: sketch.associationDetached, projectedRefs: getSketchProjectedRefs(sketch), derivedOps: getSketchDerivedOps(sketch) };
 }
 
 function orderedMainDraft(step: Omit<DraftStep, 'kind' | 'doc'>): SketchShape[] | null {
@@ -301,9 +303,12 @@ export function restoreDraftHistory(sketch: SketchState, step: RestoredStep): Sk
     const main = orderedMainDraft(sketch)?.[0];
     return main ? { ...restored, shape: null, done: sketch.done?.map(shape => shape === main ? step.shape : shape) } : restored;
   }
-  const restored = withSketchProjectedRefs({ ...sketch, shape: step.shape, done: step.done, selectedRegionIds: step.selectedRegionIds, mainIds: step.mainIds, clearedSideIds: step.clearedSideIds, positional: step.positional, activeOutlineIndex: step.activeOutlineIndex, plane: step.plane, anchor: step.anchor, base: step.base, band: step.band,
-    bandPicks: sketch.tool === 'band' ? step.bandPicks : undefined, offsets: step.offsets, offsetSeq: step.offsetSeq, association: step.association,
-    associationDetached: step.associationDetached, picked: [], editDim: null }, step.projectedRefs ?? []);
+  const restored = withSketchDerivedOps(
+    withSketchProjectedRefs({ ...sketch, shape: step.shape, done: step.done, selectedRegionIds: step.selectedRegionIds, mainIds: step.mainIds, clearedSideIds: step.clearedSideIds, positional: step.positional, activeOutlineIndex: step.activeOutlineIndex, plane: step.plane, anchor: step.anchor, base: step.base, band: step.band,
+      bandPicks: sketch.tool === 'band' ? step.bandPicks : undefined, offsets: step.offsets, offsetSeq: step.offsetSeq, association: step.association,
+      associationDetached: step.associationDetached, picked: [], editDim: null }, step.projectedRefs ?? []),
+    step.derivedOps ?? [],
+  );
   if (step.tool === sketch.tool || (sketch.tool !== 'select' && sketch.tool !== 'dimension')) return restored;
   const active = activateNewRectangle(step, sketch.tool);
   if (active) return { ...restored, shape: active.shape, done: active.done };

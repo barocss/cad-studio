@@ -536,7 +536,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
       op,
       sourceIndices: selectedClosedIndices,
       active: true,
-    });
+    }, { preserveSourcesAsConstruction: true });
     if (!res.ok) {
       onNotify?.(t('sketch.booleans.title'), res.reason);
       return;

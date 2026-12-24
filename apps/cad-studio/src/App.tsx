@@ -76,6 +76,7 @@ import { useMcpLiveBridge } from './app/useMcpLiveBridge';
 import { useDesktopNativeIntegration } from './desktop/useDesktopNativeIntegration';
 import { shouldShowCompactPreview } from './app/workspaceIa';
 import { appendSymmetryMirrorShape, getSketchShapes } from './sketch/sketch2dTransform';
+import { getSketchDerivedOps, syncSketchDerivedOps } from './sketch/vectorNetworkSketch';
 import {
   DEFAULT_SKETCH_TOOL_LOCKED,
   resolvePostDrawSketchTransition,
@@ -556,14 +557,23 @@ function StudioShell() {
   const updateSketchWithHistory = useCallback(
     (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => {
       const prev = sketchLiveRef.current;
-      const next = updater(prev);
-      if (!next || next === prev) {
-        if (next !== prev) {
-          sketchLiveRef.current = next;
-          setSketch(next);
+      const rawNext = updater(prev);
+      if (!rawNext || rawNext === prev) {
+        if (rawNext !== prev) {
+          sketchLiveRef.current = rawNext;
+          setSketch(rawNext);
         }
         return;
       }
+      const prevOps = prev ? getSketchDerivedOps(prev) : [];
+      const nextOps = getSketchDerivedOps(rawNext);
+      const shouldSyncDerived = Boolean(
+        prev &&
+        prevOps.length > 0 &&
+        prevOps === nextOps &&
+        (rawNext.shape !== prev.shape || rawNext.done !== prev.done),
+      );
+      const next = shouldSyncDerived ? syncSketchDerivedOps(rawNext, prev ?? undefined) : rawNext;
       sketchLiveRef.current = next;
       sketchSession.liveShape.current = next.shape;
       setSketch(next);
