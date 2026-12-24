@@ -292,6 +292,24 @@ function resolveSelectedBody(active: Active, bodies: readonly BodyResult[]): Bod
 }
 
 /**
+ * Single Source of Truth for the maximum safe inward Shell wall thickness (mm) of a solid body:
+ * `45%` of the smallest bounding-box dimension, floored to 0.1 mm (`>= 0.2 mm`) so opposite
+ * walls never touch or close the interior cavity (e.g. `3.6 mm` for a `64 × 32 × 8 mm` box).
+ */
+export function computeShellSafeMaxThicknessMm(
+  bounds: BodyResult['mesh']['bounds'] | undefined,
+): number | null {
+  if (!bounds) return null;
+  const { min, max } = bounds;
+  const dx = max[0] - min[0];
+  const dy = max[1] - min[1];
+  const dz = max[2] - min[2];
+  const minDim = Math.min(dx, dy, dz);
+  if (!Number.isFinite(minDim) || minDim <= 0.4) return null;
+  return Math.max(0.2, Math.floor(minDim * 0.45 * 10) / 10);
+}
+
+/**
  * Computes the maximum safe inward wall thickness (mm) for an active `shell` command
  * (`45%` of the smallest bounding-box dimension, preventing opposite walls from inverting).
  */
@@ -302,13 +320,7 @@ export function resolveShellMaxSafeThicknessMm(
   if (!active || active.cmd.id !== 'shell') return null;
   const body = resolveSelectedBody(active, bodies);
   if (!body) return null;
-  const { min, max } = body.mesh.bounds;
-  const dx = max[0] - min[0];
-  const dy = max[1] - min[1];
-  const dz = max[2] - min[2];
-  const minDim = Math.min(dx, dy, dz);
-  if (!Number.isFinite(minDim) || minDim <= 0.4) return null;
-  return Math.max(0.2, Math.floor(minDim * 0.45 * 10) / 10);
+  return computeShellSafeMaxThicknessMm(body.mesh.bounds);
 }
 
 /**

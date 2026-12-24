@@ -234,4 +234,37 @@ describe('Split sketch picker & 3D sketch plane mover', () => {
     assert.ok(circleLoop, 'tilted 3D circle must be detected as a closed coplanar loop');
     assert.ok(Math.abs(circleLoop.areaMm2 - Math.PI * 64) < 5, `expected circle area ~201, got ${circleLoop.areaMm2}`);
   });
+
+  it('scales profile:loop sketches (segments, holes, outline) by 1.5x around centroid (#1311)', () => {
+    const loopSketch = {
+      kind: 'sketch' as const,
+      profile: 'loop' as const,
+      segments: [
+        { kind: 'line' as const, start: [0, 0] as [number, number] },
+        { kind: 'line' as const, start: [20, 0] as [number, number] },
+        { kind: 'line' as const, start: [20, 10] as [number, number] },
+        { kind: 'line' as const, start: [0, 10] as [number, number] },
+      ],
+      holes: [
+        [{ kind: 'arc' as const, start: [12, 5] as [number, number], center: [10, 5] as [number, number], direction: 'ccw' as const }],
+      ],
+      outline: {
+        points: [[0, 0], [20, 0], [20, 10], [0, 10]] as [number, number][],
+        lengths: { 0: 20, 1: 10 },
+      },
+    };
+    const doc = withNode(emptyDoc(), loopSketch);
+    const scaledDoc = scaleSketchInDoc(doc, 0, 1.5);
+    assert.notEqual(scaledDoc, doc);
+    const scaled = scaledDoc.nodes[0] as typeof loopSketch;
+    // Centroid is [10, 5]; scaling 20x10 by 1.5x gives [-5, -2.5] .. [25, 12.5] (30x15)
+    assert.deepEqual(scaled.segments[0].start, [-5, -2.5]);
+    assert.deepEqual(scaled.segments[1].start, [25, -2.5]);
+    assert.deepEqual(scaled.segments[2].start, [25, 12.5]);
+    assert.deepEqual(scaled.segments[3].start, [-5, 12.5]);
+    assert.deepEqual(scaled.holes[0][0].start, [13, 5]);
+    assert.deepEqual(scaled.holes[0][0].center, [10, 5]);
+    assert.equal(scaled.outline.lengths[0], 30);
+    assert.equal(scaled.outline.lengths[1], 15);
+  });
 });

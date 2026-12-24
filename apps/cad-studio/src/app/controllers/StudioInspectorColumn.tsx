@@ -1398,7 +1398,10 @@ export function StudioInspectorColumn({
                                 variant="outline"
                                 className="h-6 px-1.5 text-[11px]"
                                 data-sketch-scale-factor={String(f)}
-                                onClick={() => commit(scaleSketchInDoc(doc, skIdx, f))}
+                                onClick={() => {
+                                  const nextDoc = scaleSketchInDoc(doc, skIdx, f);
+                                  if (nextDoc !== doc) commit(nextDoc);
+                                }}
                               >
                                 {f}×
                               </Button>

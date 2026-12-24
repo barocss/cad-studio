@@ -63,3 +63,30 @@ test('shared layout drops downstream creation snapshots spanning the pair but pr
  assert.equal(next.nodes[1],doc.nodes[1],'unrelated upstream creation snapshot is preserved');
  assert.deepEqual(doc.nodes[4],downstream,'source document is not mutated');
 });
+
+test('#1316 shared counterbore command edits inner/outer diameters & depth atomically and rounds float drift (28.700000000000003 -> 28.7)', () => {
+ let doc = withNode(rectanglePart(64, 32, 8), { kind: 'hole', parent: { node: 1, side: 'solid' }, center: [28.700000000000003, 16.200000000000003], radius: 4 });
+ doc = withNode(doc, { kind: 'hole', parent: { node: 2, side: 'solid' }, center: [28.700000000000003, 16.200000000000003], radius: 7, depth: 4 });
+ const pair = sharedHoleLayoutPair(doc.nodes, 3)!;
+ assert.ok(pair);
+ const ctx = context(doc);
+ const cmd = sharedHoleLayoutCommand(doc, pair);
+ const defaults = cmd.defaults!(ctx);
+ assert.equal(defaults.c0, 28.7);
+ assert.equal(defaults.c1, 16.2);
+ assert.equal(defaults.d, 8);
+ assert.equal(defaults.cd, 14);
+ assert.equal(defaults.ch, 4);
+
+ const edited = cmd.build!(ctx, { ...defaults, d: 6, cd: 12, ch: 3.5, c0: 30, c1: 16 });
+ const a = edited.nodes[2], b = edited.nodes[3];
+ assert.equal(a.kind, 'hole');
+ assert.equal(b.kind, 'hole');
+ if (a.kind !== 'hole' || b.kind !== 'hole') return;
+ assert.equal(a.radius, 3);
+ assert.equal(b.radius, 6);
+ assert.equal(b.depth, 3.5);
+ assert.deepEqual(a.center, [30, 16]);
+ assert.deepEqual(b.center, [30, 16]);
+ assert.throws(() => cmd.build!(ctx, { ...defaults, d: 14, cd: 14 }), /larger than the through-hole/);
+});

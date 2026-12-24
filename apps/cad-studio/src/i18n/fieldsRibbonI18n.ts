@@ -42,6 +42,7 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Hole Ø': '구멍 지름',
   'Screw Ø': '나사 지름',
   'Counterbore Ø': '카운터보어 지름',
+  'Through-hole Ø': '관통 구멍 지름',
   'Countersink Ø': '카운터싱크 지름',
   'Head height': '머리 높이',
   'Seat depth': '시트 깊이',

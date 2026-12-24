@@ -178,3 +178,19 @@ test('gizmo: foreshortened linear feature handles extend to a grabbable 34 px wh
   const endOn: FeatureHandle = { ...foreshortened, dir: [0, 0, 1] };
   assert.deepEqual(handleLayout(endOn, top), { from: [500, 500], to: [500, 500] });
 });
+
+test('gizmo (#1311): hitTest catches clicks near X/Y/Z axis arrow cone tip and axis label', () => {
+  const g: TransformGizmo = { origin: [0, 0, 0], move: [0, 1, 2] };
+  const L = layout(g, top);
+  const xArrow = L.arrows.find(a => a.axis === 0)!;
+  assert.ok(xArrow);
+  const dx = xArrow.to[0] - xArrow.from[0];
+  const dy = xArrow.to[1] - xArrow.from[1];
+  const len = Math.hypot(dx, dy);
+  const ux = dx / len, uy = dy / len;
+  // Cone tip (+4 px past `to`) and axis label (+12 px past `to`) must both hit the X move arrow
+  const coneTip: [number, number] = [xArrow.to[0] + ux * 4, xArrow.to[1] + uy * 4];
+  const labelCenter: [number, number] = [xArrow.to[0] + ux * 12, xArrow.to[1] + uy * 12];
+  assert.deepEqual(hitTest(coneTip, g, [], top), { kind: 'move', axis: 0 });
+  assert.deepEqual(hitTest(labelCenter, g, [], top), { kind: 'move', axis: 0 });
+});

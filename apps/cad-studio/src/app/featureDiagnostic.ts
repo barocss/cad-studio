@@ -11,6 +11,7 @@ import { isShellNode, type BodyResult, type Vec3 } from '@barocss/cad-model/engi
 import type { FeatureFailure } from './failedFeature';
 import type { ChatOutboxMessage } from '../ui/ChatPanel';
 import { humanizeFaceName } from './humanizeEntityIds';
+import { computeShellSafeMaxThicknessMm } from './gizmoSafeLimits';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 /** Unit for numeric bounds carried by a structured `KernelDiagnostic` (compatible with #907). */
@@ -404,12 +405,10 @@ function estimateGeometrySafeLimit(
   if (family === 'shell') {
     const body = targetBody;
     if (!body) return null;
-    const { min, max } = body.mesh.bounds;
-    const minDim = Math.min(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
-    if (!Number.isFinite(minDim) || minDim <= 0) return null;
-    // Safe wall thickness leaves a non-degenerate cavity (< 40% of thinnest span).
-    const safe = roundSafe(minDim * 0.35, 'mm');
-    if (safe > 0 && (measured === undefined || safe < measured)) {
+    // Single Source of Truth with slider max (`gizmoSafeLimits.computeShellSafeMaxThicknessMm`):
+    // 45% of thinnest span so the interior cavity stays open and never collapses to a closed solid.
+    const safe = computeShellSafeMaxThicknessMm(body.mesh.bounds);
+    if (safe !== null && safe > 0 && (measured === undefined || safe < measured)) {
       return { limit: safe, unit: 'mm' };
     }
   }
@@ -664,6 +663,19 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     if (estimated) {
       limit = estimated.limit;
       unit = estimated.unit;
+      repairSource = 'geometry-bound';
+    }
+  } else if (family === 'shell' && limit !== undefined && Number.isFinite(limit) && unit === 'mm') {
+    // Kernel shell diagnostics (e.g. SHELL_NO_HOLLOW / SHELL_OPENING_WALL_LIMIT) can report the
+    // full body span where the cavity collapses to zero (e.g. 8 mm for an 8 mm tall box).
+    // Cap to the single-source safe cavity limit (45% of minDim, matching the HUD slider max)
+    // whenever the reported limit exceeds it, while preserving already-safe limits (e.g. 2.8 mm <= 3.6 mm).
+    const targetBody = bodies[entities[0]?.bodyIndex ?? 0];
+    const geomSafe = targetBody?.topology?.kind !== 'sheet'
+      ? computeShellSafeMaxThicknessMm(targetBody?.mesh.bounds)
+      : null;
+    if (geomSafe !== null && geomSafe > 0 && limit > geomSafe) {
+      limit = geomSafe;
       repairSource = 'geometry-bound';
     }
   }
