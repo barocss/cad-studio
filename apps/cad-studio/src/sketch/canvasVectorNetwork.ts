@@ -1983,6 +1983,32 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
  * - Network-exported shapes return to their original `sourceShapeIndex` slot (with fallback to in-order slot
  *   placement when `sourceShapeIndex` is unset), and newly created network shapes append at the end.
  */
+function samePoint2D(a: readonly [number, number] | undefined, b: readonly [number, number] | undefined, eps = 1e-6): boolean {
+  if (!a || !b) return false;
+  return Math.abs(a[0] - b[0]) <= eps && Math.abs(a[1] - b[1]) <= eps;
+}
+
+function sameExportedShapeGeometry(prev: SketchShape, next: SketchShape): boolean {
+  if (prev === next) return true;
+  if (prev.kind !== next.kind) return false;
+  if (prev.kind === 'polygon' && next.kind === 'polygon') {
+    if (Boolean(prev.closed) !== Boolean(next.closed)) return false;
+    if (prev.points.length !== next.points.length) return false;
+    for (let i = 0; i < prev.points.length; i++) {
+      if (!samePoint2D(prev.points[i], next.points[i])) return false;
+      const pb = prev.bulges?.[i] ?? 0;
+      const nb = next.bulges?.[i] ?? 0;
+      if (Math.abs(pb - nb) > 1e-6) return false;
+    }
+    return true;
+  }
+  if (prev.kind === 'bezier' && next.kind === 'bezier') {
+    if (prev.poles.length !== next.poles.length) return false;
+    return prev.poles.every((p, i) => samePoint2D(p, next.poles[i]));
+  }
+  return false;
+}
+
 export function mergeExportedNetworkIntoCanonicalOrder(
   prevShapes: readonly SketchShape[],
   nextNet: CanvasVectorNetwork,
@@ -2037,7 +2063,11 @@ export function mergeExportedNetworkIntoCanonicalOrder(
     }
     const slotNetworkShapes = networkBySlot.get(i);
     if (slotNetworkShapes && slotNetworkShapes.length > 0) {
-      placed.push(...slotNetworkShapes);
+      if (slotNetworkShapes.length === 1 && sameExportedShapeGeometry(prevShape, slotNetworkShapes[0]!)) {
+        placed.push(prevShape);
+      } else {
+        placed.push(...slotNetworkShapes);
+      }
       networkBySlot.delete(i);
     } else if (unindexedNetworkCursor < unindexedNetwork.length && networkBySlot.size === 0) {
       placed.push(unindexedNetwork[unindexedNetworkCursor++]);

@@ -231,3 +231,17 @@ test('#1309: extractSketchOuterBoundary on overlapping rect+circle produces 1 cl
   const prof = profileOf([poly]);
   assert.equal('error' in prof, false, 'extracted outer boundary must produce a valid extrudable profile');
 });
+
+test('#1346: applyLiveSketchBoolean switches to select tool so construction source shapes can be dragged in-canvas', () => {
+  const sketch: SketchState = {
+    ...makeSketch([makeRect(0, 0, 20, 20), makeRect(10, 0, 30, 20)]),
+    tool: 'rectangle',
+  };
+  const live = applyLiveSketchBoolean(sketch, 'intersect');
+  assert.equal(live.ok, true);
+  if (!live.ok) return;
+  assert.equal(live.next.tool, 'select', 'Live boolean must leave sketch in select tool for direct construction drag');
+  const shapes = getSketchShapes(live.next);
+  const constructionSources = shapes.filter(s => s.construction);
+  assert.equal(constructionSources.length, 2);
+});

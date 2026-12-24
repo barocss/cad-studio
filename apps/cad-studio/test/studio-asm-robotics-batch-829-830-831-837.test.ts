@@ -7,9 +7,12 @@ import { checkDofParity, preflightDraftMotionLimits } from '../src/robotics/moti
 import { resolveMechanismSolverDisplay } from '../src/robotics/solverStatusDisplay';
 import {
   advanceInsertFlow,
+  groundInsertedInstanceInDoc,
   nextRepeatInsertPosition,
   startInsertFlow,
 } from '../src/assembly/insertPlacementFlow';
+import { computeInstanceDofBadge } from '../src/assembly/mateUx';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 
 test('#829: distinguishes real penetration from flush zero-volume contact in home poses', () => {
   const penetration = classifyInterferencePair({
@@ -154,4 +157,32 @@ test('EN/KO assemble.json parity and live UI wiring (#829, #830, #831, #837)', (
   assert.match(jointsPanel, /checkDofParity/);
   assert.match(libraryPanel, /startInsertFlow/);
   assert.match(libraryPanel, /nextRepeatInsertPosition/);
+  assert.match(libraryPanel, /groundInsertedInstanceInDoc/);
+});
+
+test('#1338: confirming Keep grounded sets grounded=true on the first part and updates DOF badge to (f) / 0 DOF', () => {
+  const doc = {
+    version: 1,
+    nodes: [],
+    parameters: {},
+    instances: [
+      { id: 'p1', name: 'T-slot profile 20 20x20', part: 'ext1', transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
+    ],
+  } as unknown as StudioDoc;
+
+  const beforeBadge = computeInstanceDofBadge(doc.instances![0]!, { slides: 3, turns: 3 });
+  assert.equal(beforeBadge.code, '(-6)');
+  assert.equal(beforeBadge.dof, 6);
+
+  const groundedDoc = groundInsertedInstanceInDoc(doc, 'p1');
+  assert.notEqual(groundedDoc, doc);
+  assert.equal(groundedDoc.instances?.[0]?.grounded, true);
+
+  const afterBadge = computeInstanceDofBadge(groundedDoc.instances![0]!, { slides: 0, turns: 0 });
+  assert.equal(afterBadge.kind, 'grounded');
+  assert.equal(afterBadge.code, '(f)');
+  assert.equal(afterBadge.dof, 0);
+
+  // Idempotent when already grounded
+  assert.equal(groundInsertedInstanceInDoc(groundedDoc, 'p1'), groundedDoc);
 });

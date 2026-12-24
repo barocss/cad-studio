@@ -13,7 +13,7 @@ const FACES: { n: Vec3; label: string }[] = [
   { n: [0, 1, 0], label: 'BACK' }, { n: [1, 0, 0], label: 'RIGHT' }, { n: [-1, 0, 0], label: 'LEFT' },
 ];
 const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const SIZE = 96, HALF = 26, CUT = 0.28;
+const SIZE = 96, HALF = 28, CUT = 0.24;
 const VIEW_CUBE_CELLS = [-1, -1 + CUT, 1 - CUT, 1] as const;
 const DIRECTION_SIGNS = [-1, 0, 1] as const;
 
@@ -75,12 +75,13 @@ function ViewCubeView({ right, up, forward, onLook, onOrbit }: ViewCubeProps) {
   const c = SIZE / 2, P = (p: Vec3): [number, number] => [c + dot(p, right) * HALF, c - dot(p, up) * HALF];
   const toward = (n: Vec3) => -dot(n, forward);
   // Each face as its middle square, with eight bevel pieces round it (edges and corners) to click.
-  type Part = { id: string; key: string; from: Vec3; pts: [number, number][]; depth: number; face?: string };
+  type Part = { id: string; key: string; from: Vec3; pts: [number, number][]; fullPts?: [number, number][]; depth: number; face?: string };
   const parts: Part[] = [];
   for (const f of FACES) {
     if (toward(f.n) <= 0.02) continue;
     const k = f.n.findIndex(x => x !== 0), [i, j] = [0, 1, 2].filter(a => a !== k), s = f.n[k];
     const at = (u: number, v: number): Vec3 => { const p: Vec3 = [0, 0, 0]; p[k] = s; p[i] = u; p[j] = v; return p; };
+    const fullPts = [at(-0.96, -0.96), at(0.96, -0.96), at(0.96, 0.96), at(-0.96, 0.96)].map(P);
     const cells = VIEW_CUBE_CELLS;
     for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
       const [u0, u1, v0, v1] = [cells[a], cells[a + 1], cells[b], cells[b + 1]];
@@ -89,7 +90,7 @@ function ViewCubeView({ right, up, forward, onLook, onOrbit }: ViewCubeProps) {
       if (b !== 1) from[j] = b === 0 ? -1 : 1;
       const id = from.map(x => x > 0 ? '+' : x < 0 ? '-' : '0').join('');
       const pts = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)].map(P);
-      parts.push({ id, key: `${f.label}${a}${b}`, from, pts, depth: toward(f.n), ...(a === 1 && b === 1 ? { face: f.label } : {}) });
+      parts.push({ id, key: `${f.label}${a}${b}`, from, pts, depth: toward(f.n), ...(a === 1 && b === 1 ? { face: f.label, fullPts } : {}) });
     }
   }
   parts.sort((p, q) => p.depth - q.depth);
@@ -103,7 +104,7 @@ function ViewCubeView({ right, up, forward, onLook, onOrbit }: ViewCubeProps) {
         <defs>
           {parts.filter(p => p.face).map(p => (
             <clipPath key={'cp' + p.face} id={`vc-clip-${p.face}`}>
-              <polygon points={p.pts.map(q => q.map(x => x.toFixed(1)).join(',')).join(' ')} />
+              <polygon points={(p.fullPts ?? p.pts).map(q => q.map(x => x.toFixed(1)).join(',')).join(' ')} />
             </clipPath>
           ))}
         </defs>

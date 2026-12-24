@@ -10,9 +10,11 @@ import {
   translateNodeChoiceLabel,
   translateNodeFieldHint,
   translateNodeFieldLabel,
+  translateNoticeText,
   translateOpenSheetBadge,
   translatePrereqBadge,
 } from '../src/i18n/fieldsRibbonI18n';
+import { t as studioT } from '../src/i18n/studioI18n';
 
 describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbon badges i18n', () => {
   it('translates Boss/Gear/Trim/Surface field labels and choice options into Korean', () => {
@@ -77,5 +79,22 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
     assert.doesNotMatch(prereq, inlineKoCheck);
     assert.match(bodyRows, /formatTreeFeatureLabel\(featureLabel\(stepNode, k, stepNodes\), locale\)/);
     assert.match(prereq, /translatePrereqBadge\(locale, rest\.badge\)/);
+  });
+
+  it('#1346: localizes Two-sided, Far seat, Revolve/Curve pattern errors, and Hole history notes in Korean', () => {
+    assert.equal(translateNodeChoiceLabel('ko', 'Two-sided'), '양방향');
+    assert.equal(translateNodeChoiceLabel('ko', 'Far seat'), '반대쪽 자리');
+    assert.equal(formatTreeFeatureLabel('Hole Ø8 · Far seat', 'ko'), '구멍 Ø8 · 반대쪽 자리');
+    assert.equal(
+      translateNoticeText('ko', 'Revolve angle must be between 0° and 360°'),
+      '회전 각도는 0° 초과 360° 이하로 입력하세요.',
+    );
+    assert.equal(
+      translateNoticeText('ko', 'Curve pattern: count must be an integer from 1 to 64.'),
+      '곡선 패턴: 개수는 1~64 사이의 정수여야 합니다.',
+    );
+    assert.equal(studioT('en', 'hud.validation.wholeNumberRange', { min: 2, max: 64 }), 'Whole number from 2 to 64');
+    assert.ok(studioT('ko', 'hud.validation.wholeNumberRange', { min: 2, max: 64 }).includes('정수'));
+    assert.ok(studioT('ko', 'hud.holeHistory.editableEndsNote').includes('구멍'));
   });
 });

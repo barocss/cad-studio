@@ -160,7 +160,7 @@ export function classifySketchLayerItems(shapes: readonly SketchShape[]): readon
         const summaryText = shape.ellipse
           ? `Rx ${round1(shape.ellipse.rx)} · Ry ${round1(shape.ellipse.ry)}`
           : bounds
-            ? `${round1(bounds.width)} × ${round1(bounds.height)} mm`
+            ? `${round1(bounds.width)}×${round1(bounds.height)}`
             : '';
         return {
           index,
@@ -218,7 +218,7 @@ export function classifySketchLayerItems(shapes: readonly SketchShape[]): readon
       }
       const isQuad = shape.points.length === 4 && !hasArcBulge && !hasBezier;
       const summaryText = bounds
-        ? `${round1(bounds.width)} × ${round1(bounds.height)} mm`
+        ? `${round1(bounds.width)}×${round1(bounds.height)}`
         : '';
       return {
         index,
@@ -240,7 +240,7 @@ export function classifySketchLayerItems(shapes: readonly SketchShape[]): readon
       glyph: 'path',
       labelKey: 'sketch.layers.itemCurve',
       ordinal: nextOrd('other'),
-      summaryText: bounds ? `${round1(bounds.width)} × ${round1(bounds.height)} mm` : '',
+      summaryText: bounds ? `${round1(bounds.width)}×${round1(bounds.height)}` : '',
       isConstruction,
     };
   });
@@ -465,7 +465,7 @@ export const SketchLayersPanel = memo(function SketchLayersPanel({
                   </span>
                   <span className="min-w-0 flex-1 truncate">{displayName}</span>
                   {summary && (
-                    <span className="shrink-0 font-mono text-[12px] text-muted-foreground">
+                    <span className="max-w-[44%] shrink-0 truncate font-mono text-[11px] text-muted-foreground">
                       {summary}
                     </span>
                   )}

@@ -365,5 +365,8 @@
   "diagnostic.notice.openPathSweep": "Open-path sweep",
   "diagnostic.notice.thinExtrude": "Thin extrude",
   "diagnostic.notice.measuredValue": "Measured: {value}",
-  "diagnostic.notice.sweepPathTooTight": "The path bends too tightly for this profile. Reduce the diameter or increase the bend radius."
+  "diagnostic.notice.sweepPathTooTight": "The path bends too tightly for this profile. Reduce the diameter or increase the bend radius.",
+  "diagnostic.notice.revolveAngleRange": "Revolve angle must be between 0° and 360°",
+  "diagnostic.notice.revolveAngleHint": "Enter an Angle greater than 0° and at most 360°.",
+  "diagnostic.notice.curvePatternCountRange": "Curve pattern: count must be an integer from 1 to {max}."
 }
