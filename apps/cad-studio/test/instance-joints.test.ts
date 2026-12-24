@@ -85,3 +85,81 @@ test('resolveEffectiveRobotDoc auto-binds grounded inserted part when base part 
   const explicit = resolveEffectiveRobotDoc({ ...baseDoc, robot: { version: 1, base: 'p2' } }, []);
   assert.equal(explicit.robot?.base, 'p2');
 });
+
+test('#1489 revolute joint slider keeps (f) grounded base link stationary (0.000 delta) while rotating free child link by exact 122.4 deg and commits undoable pose', async () => {
+  const { jointTreeOf, forwardKinematics } = await import('@barocss/cad-model/robot');
+  const { instancePoses, applyJointPoseToDoc, motionOf } = await import('../src/viewport/instancePose');
+
+  const doc: StudioDoc = {
+    ...emptyDoc(),
+    instances: [
+      { id: 'tslot', name: 'T-slot profile 20 20×20', position: [0, 0, 0], rotation: [0, 0, 0], grounded: true, doc: emptyDoc() },
+      { id: 'endcap', name: 'End cap 20×20', position: [0, 0, 100], rotation: [0, 0, 0], grounded: false, doc: emptyDoc() },
+    ],
+    mates: [
+      { id: 'm1', kind: 'concentric', a: { part: 'tslot', face: 'c1' }, b: { part: 'endcap', face: 'c2' } },
+      { id: 'm2', kind: 'coincident', a: { part: 'tslot', face: 'p1' }, b: { part: 'endcap', face: 'p2' } },
+    ],
+  };
+  const tables = new Map<string, Record<string, unknown>>([
+    ['tslot', {
+      c1: { kind: 'cylinder', point: [0, 0, 100], normal: [0, 0, 1], axis: [0, 0, 1], radius: 2.1 },
+      p1: { kind: 'plane', point: [0, 0, 100], normal: [0, 0, 1] },
+    }],
+    ['endcap', {
+      c2: { kind: 'cylinder', point: [0, 0, 0], normal: [0, 0, 1], axis: [0, 0, 1], radius: 2.75 },
+      p2: { kind: 'plane', point: [0, 0, 0], normal: [0, 0, -1] },
+    }],
+  ]);
+
+  const effectiveDoc = resolveEffectiveRobotDoc(doc, []);
+  assert.equal(effectiveDoc.robot?.base, 'tslot');
+
+  const angleDeg = 122.4;
+  const angleRad = (angleDeg * Math.PI) / 180;
+
+  // Test BOTH standard tree (base=tslot) AND adversarial inverted base (base=endcap while tslot is grounded).
+  for (const testBase of ['tslot', 'endcap'] as const) {
+    const testDoc: StudioDoc = { ...doc, robot: { version: 1, base: testBase } };
+    const tree = jointTreeOf(
+      testDoc,
+      { instances: testDoc.instances ?? [], problems: [] },
+      p => tables.get(p) as never,
+    );
+    const rev = tree.joints.find(j => j.type !== 'fixed');
+    assert.ok(rev, `Expected 1-DOF revolute joint for base=${testBase}`);
+    const fk = forwardKinematics(tree, { [rev.key]: angleRad });
+    const placed = [
+      { id: 'tslot', bodies: [], grounded: true },
+      { id: 'endcap', bodies: [], grounded: false },
+    ];
+    const poses = instancePoses([], placed, fk, 0, tree.base);
+
+    // Grounded Part A (T-slot) MUST remain strictly stationary (0.000 delta).
+    assert.equal(poses.has('tslot'), false, `Grounded T-slot must have 0.000 transform delta (base=${testBase})`);
+
+    // Free Part B (End cap) MUST rotate by exact 122.4°.
+    const endcapMat = poses.get('endcap');
+    assert.ok(endcapMat, `Free End cap must receive rotation transform (base=${testBase})`);
+    const m = motionOf(endcapMat);
+    const trace = m.R[0] + m.R[4] + m.R[8];
+    const actualAngleDeg = (Math.acos(Math.max(-1, Math.min(1, (trace - 1) / 2))) * 180) / Math.PI;
+    assert.ok(
+      Math.abs(actualAngleDeg - angleDeg) < 1e-6,
+      `Expected End cap rotation ${angleDeg}°, got ${actualAngleDeg}° (base=${testBase})`,
+    );
+
+    // Applying the joint pose produces a new immutable doc (dedicated Undo step) keeping T-slot at [0,0,0] / [0,0,0].
+    const committed = applyJointPoseToDoc(testDoc, tree, { [rev.key]: angleRad }, false);
+    assert.ok(committed, `applyJointPoseToDoc must return an updated doc (base=${testBase})`);
+    assert.notEqual(committed, testDoc);
+    const nextTslot = committed.instances!.find(i => i.id === 'tslot')!;
+    const nextEndcap = committed.instances!.find(i => i.id === 'endcap')!;
+    assert.deepEqual(nextTslot.position, [0, 0, 0]);
+    assert.deepEqual(nextTslot.rotation, [0, 0, 0]);
+    assert.ok(
+      Math.abs(Math.abs(nextEndcap.rotation[2]) - angleDeg) < 1e-4,
+      `Expected committed End cap Z rotation ±${angleDeg}°, got ${nextEndcap.rotation[2]}° (base=${testBase})`,
+    );
+  }
+});

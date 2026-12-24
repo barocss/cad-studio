@@ -67,6 +67,8 @@ export function computeImplicitlySuppressedNodes(nodes: readonly ModelNode[]): R
     pushRef(rec.on);
     pushRef(rec.source);
     pushRef(rec.base);
+    pushRef(rec.plateA);
+    pushRef(rec.plateB);
     if (Array.isArray(rec.sections)) {
       for (const sec of rec.sections) {
         if (typeof sec === 'number') pushRef(sec);

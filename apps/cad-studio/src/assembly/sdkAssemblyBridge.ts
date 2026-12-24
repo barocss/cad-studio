@@ -36,7 +36,8 @@ import { BASE, looksDocOf, pathLengthOf, solveAssembly as solveModelAssembly, ty
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { placementOf, type BodyResult } from '@barocss/cad-model/engine';
 import { MATERIALS } from '@barocss/cad-model/library/materials';
-import { instanceMotions, jointTreeOf, type FkResult, type JointTree } from '@barocss/cad-model/robot';
+import { jointTreeOf, type FkResult, type JointTree } from '@barocss/cad-model/robot';
+import { resolveAnchoredInstanceMotions } from '../viewport/instancePose';
 import { cachedEvaluateDoc, cachedFaceTableOf, cachedSnapshotOf } from '../ui/cachedDocSnapshot';
 import type { DrawingBomRow } from '@barocss/cad-projection/pdf';
 import { filterDesignBodiesForBomAndExport } from './ghostReferenceWorkflow';
@@ -157,7 +158,17 @@ export function buildStudioInstanceWorldMatrices(
 ): Readonly<Record<string, Matrix4>> {
   const topInstances = doc.instances ?? [];
   if (topInstances.length === 0) return Object.freeze({});
-  const fkMap = jointFk ? instanceMotions(topInstances.map(i => i.id), jointFk) : null;
+  const fkMap = jointFk
+    ? resolveAnchoredInstanceMotions(
+        topInstances.map(i => i.id),
+        jointFk,
+        {
+          hasBaseBodies: (doc.nodes?.length ?? 0) > 0,
+          baseLinkId: doc.robot?.base,
+          groundedIds: topInstances.filter(i => i.grounded).map(i => i.id),
+        },
+      )
+    : null;
   const out: Record<string, Matrix4> = {};
 
   const visit = (

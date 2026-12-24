@@ -16,9 +16,9 @@ import type { SketchState } from '@barocss/cad-model/sketch';
 export function useScenePoses(doc: StudioDoc, instanceBodies: ReadonlyMap<string, { key: string; sourceKey: string; inst: PartInstance; bodies: BodyResult[] }>, bodies: BodyResult[],
   jointFk: Parameters<typeof instancePoses>[2], explode: number, section: Section | null, sketch: SketchState | null, gpuSection: boolean,
   instDrag: { id: string; drag: InstanceDrag; settling: boolean; key: string } | null, excludedInstances?: readonly string[], previewInstances?: readonly PartInstance[] | null) {
-  const instancesPlaced = useMemo(() => (doc.instances ?? []).filter(i => !i.hidden && instanceBodies.has(i.id)).map(i => { const b = instanceBodies.get(i.id)!, p = placementOf(b.inst); return { id: i.id, bodies: b.bodies, placement: poseMatrix({ R: Float64Array.from(p.m), t: Float64Array.from(p.t) }, undefined) }; }), [doc.instances, instanceBodies]);
+  const instancesPlaced = useMemo(() => (doc.instances ?? []).filter(i => !i.hidden && instanceBodies.has(i.id)).map(i => { const b = instanceBodies.get(i.id)!, p = placementOf(b.inst); return { id: i.id, bodies: b.bodies, placement: poseMatrix({ R: Float64Array.from(p.m), t: Float64Array.from(p.t) }, undefined), grounded: !!i.grounded }; }), [doc.instances, instanceBodies]);
   // (G1: posed and exploded by a matrix per instance on its meshes, not by moved copies of them: the meshes are made once.)
-  const basePoseMap = useMemo(() => instancePoses(bodies, instancesPlaced, jointFk, explode), [instancesPlaced, explode, bodies, jointFk]);
+  const basePoseMap = useMemo(() => instancePoses(bodies, instancesPlaced, jointFk, explode, doc.robot?.base), [instancesPlaced, explode, bodies, jointFk, doc.robot?.base]);
   const instancePoseMap = useMemo(() => {
     if (!previewInstances?.length) return basePoseMap;
     let poses: Map<string, Float64Array> | null = null;

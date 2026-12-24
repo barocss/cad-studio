@@ -69,7 +69,10 @@ export const SceneViewport = memo(forwardRef<ViewportHandle, SceneViewportProps>
   countRender('SceneViewport');
   const values = useStoreValue(poses.poseStore), explode = useStoreValue(poses.explodeStore);
   const fk = useMemo(() => poseKinematics(poses.jointTree, values), [poses.jointTree, values]);
-  const basePoseMap = useMemo(() => instancePoses(poses.bodies, poses.instancesPlaced, fk, explode), [poses.bodies, poses.instancesPlaced, fk, explode]);
+  const basePoseMap = useMemo(
+    () => instancePoses(poses.bodies, poses.instancesPlaced, fk, explode, poses.jointTree?.base),
+    [poses.bodies, poses.instancesPlaced, fk, explode, poses.jointTree?.base],
+  );
   // Radial explode offsets for multi-body solid parts (root bodies with 0 or more instances, #561).
   const bodyExplodeOffsets = useMemo((): Map<number, Vec3> | undefined => {
     if (!explode || poses.bodies.length < 2) return props.offsets;
