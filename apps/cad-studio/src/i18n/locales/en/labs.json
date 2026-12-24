@@ -502,5 +502,10 @@
   "labsWorkbench.calc.speedRpm": "Speed (RPM)",
   "labsWorkbench.calc.reliability": "Reliability",
   "labsWorkbench.calc.aIso": "Lubrication a_ISO",
-  "labsWorkbench.calc.bearingResultsTitle": "ISO 281 Life & Static Rating"
+  "labsWorkbench.calc.bearingResultsTitle": "ISO 281 Life & Static Rating",
+  "labsWorkbench.calc.bearingSub.journal": "Journal",
+  "labsWorkbench.calc.bearingSub.flywheel": "Flywheel",
+  "labsWorkbench.calc.bearingSub.taper": "Taper",
+  "labsWorkbench.calc.bearingSub.iso281Life": "ISO 281 Life",
+  "labsWorkbench.calc.bearingSub.seat3dAsm": "3D Seat Asm"
 }

@@ -479,6 +479,7 @@ export function resolveStudioCommand(cmd: Command): Command {
           ? wrapFrameMemberCommand(cmd)
           : wrapGussetCommand(cmd);
       FRAME_STUDIO_WRAPPED.set(cmd, wrapped);
+      FRAME_STUDIO_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }

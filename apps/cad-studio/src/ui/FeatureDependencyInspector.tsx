@@ -3,8 +3,20 @@ import { ArrowDownRight, ArrowUpRight, GitBranch, Pencil, Trash2 } from 'lucide-
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { analyzeFeatureDependencies, type FeatureDependencyEntry } from '../app/featureDependencyGraph';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { analyzeFeatureDependencies, type DependencyRelation, type FeatureDependencyEntry } from '../app/featureDependencyGraph';
+import { useStudioLocale, useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
+
+function localizeDependencyRelation(relation: DependencyRelation, t: StudioTranslateFn): string {
+  switch (relation) {
+    case 'sketch': return t('dep.relation.sketch');
+    case 'plane': return t('dep.relation.plane');
+    case 'solid': return t('dep.relation.solid');
+    case 'face/edge': return t('dep.relation.faceEdge');
+    case 'profile': return t('dep.relation.profile');
+    case 'reference': return t('dep.relation.reference');
+  }
+}
 
 export interface FeatureDependencyInspectorProps {
   doc: StudioDoc;
@@ -28,6 +40,7 @@ function DependencyRow({
   onHover(index: number | null): void;
 }) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   return (
     <Button
       type="button"
@@ -49,11 +62,11 @@ function DependencyRow({
           <ArrowDownRight className="h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
         )}
         <span className="truncate text-xs font-medium text-foreground">
-          #{entry.index + 1} {entry.label}
+          #{entry.index + 1} {formatTreeFeatureLabel(entry.label, locale)}
         </span>
       </span>
       <span className="ml-2 flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
-        <span className="rounded bg-muted px-1.5 py-0.5 font-mono">{entry.relation}</span>
+        <span className="rounded bg-muted px-1.5 py-0.5 font-mono">{localizeDependencyRelation(entry.relation, t)}</span>
         <span className="rounded bg-muted/70 px-1.5 py-0.5">
           {entry.direct
             ? t('dep.badgeDirect')
@@ -76,6 +89,7 @@ export function FeatureDependencyInspector({
   onDeleteNode,
 }: FeatureDependencyInspectorProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const report = useMemo(
     () => (nodeIndex === null ? null : analyzeFeatureDependencies(doc, nodeIndex)),
     [doc, nodeIndex],
@@ -104,7 +118,7 @@ export function FeatureDependencyInspector({
                 <DialogTitle className="m-0 flex items-center gap-1.5 text-sm font-semibold">
                   <GitBranch className="h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
                   <span className="truncate">
-                    #{report.target.index + 1} {report.target.label}
+                    #{report.target.index + 1} {formatTreeFeatureLabel(report.target.label, locale)}
                   </span>
                 </DialogTitle>
                 <DialogDescription className="mt-1 text-xs text-muted-foreground">

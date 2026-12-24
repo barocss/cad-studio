@@ -3,7 +3,8 @@ import { featureLabel, isSketchNode, parentsOf, prefixDoc, withNode, type ModelN
 import { featureId, nodeIndexOf } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { FriendlyError } from '@barocss/cad-model/engine';
-import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { applyRemoveHistory, findBodyForFeatureNode } from '@barocss/cad-model/app';
 import { refOf, type Selection } from '@barocss/cad-model/app';
 import { featureOfPick } from '@barocss/cad-model/app';
@@ -15,6 +16,22 @@ import { findLockedSelectedBodies } from '../app/multiBodyActions';
 import { buildHistoryChipSummary } from '../ui/historyChipSummary';
 import type { EngineClient } from '../engine/client';
 let activeFeatureStepNode: number | null = null;
+
+export function localizeHistoryReorderError(error: string, locale: StudioLocale = loadStudioLocale()): string {
+  const trimmed = error.trim();
+  if (trimmed === 'It is the first step already.') return studioT(locale, 'history.reorder.alreadyFirst');
+  if (trimmed === 'It is the last step already.') return studioT(locale, 'history.reorder.alreadyLast');
+  if (trimmed === 'It is built on the step before it: it cannot come first.') {
+    return studioT(locale, 'history.reorder.builtOnPrev');
+  }
+  if (trimmed === 'The next step is built on it: it cannot come first.') {
+    return studioT(locale, 'history.reorder.nextBuiltOnIt');
+  }
+  if (trimmed.startsWith('Rounded inset:')) {
+    return studioT(locale, 'history.reorder.roundedInsetPinned');
+  }
+  return error;
+}
 
 /** Keeps the active Model Tree / History step index synchronized for keyboard Delete (#721). */
 export function syncActiveFeatureStepNode(index: number | null): void {
@@ -245,14 +262,37 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
   /** Moves a history step one earlier or later (refused before what it is built on), checked by evaluating first. */
   const reorder = (i: number, dir: -1 | 1) => {
     if (!canChangeDocument()) return;
-    if (marker !== null) { setToast({ title: 'Roll forward to reorder', hint: 'Steps are moved in the whole history: roll forward to the end first.', detail: '' }); return; }
-    const label = featureLabel(doc.nodes[i], i, doc.nodes), r = moveFeature(doc, i, dir);
-    if ('error' in r) { setToast({ title: `Cannot move ${label}`, hint: r.error, detail: '' }); return; }
+    const locale = loadStudioLocale();
+    if (marker !== null) {
+      setToast({
+        title: studioT(locale, 'history.reorder.rollForwardTitle'),
+        hint: studioT(locale, 'history.reorder.rollForwardHint'),
+        detail: '',
+      });
+      return;
+    }
+    const rawLabel = featureLabel(doc.nodes[i], i, doc.nodes);
+    const label = formatTreeFeatureLabel(rawLabel, locale);
+    const r = moveFeature(doc, i, dir);
+    if ('error' in r) {
+      setToast({
+        title: studioT(locale, 'history.reorder.cannotMoveTitle', { label }),
+        hint: localizeHistoryReorderError(r.error, locale),
+        detail: '',
+      });
+      return;
+    }
     // Open owns replacement as soon as reading starts, before docNow changes.
     const owns = captureOwner();
     engine.evaluate(prefixDoc(r.doc, r.doc.nodes.length), nextRevision()).then(e => {
       if (!e || !owns()) return;
-      if (!e.ok) { setToast({ ...e.error, title: `Cannot move ${label} there: ${e.error.title}` }); return; }
+      if (!e.ok) {
+        setToast({
+          ...e.error,
+          title: studioT(locale, 'history.reorder.cannotMoveThereTitle', { label, reason: e.error.title }),
+        });
+        return;
+      }
       commit(r.doc);
     });
   };

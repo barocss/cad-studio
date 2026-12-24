@@ -5,7 +5,8 @@ import { SilentLazyBoundary } from '../app/resilientLazy';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Selection } from '@barocss/cad-model/app';
-import { BODY_COLOURS, bodyName, withLook } from '@barocss/cad-model/app';
+import { BODY_COLOURS, withLook } from '@barocss/cad-model/app';
+import { formatStudioBodyName } from '../app/humanizeEntityIds';
 import { formatBodyTopologyName } from './BodyBrowserRows';
 import { inertiaGmm2ToKgM2, massGToKg, inertiaAbout, sig3, fastenerName } from '@barocss/cad-model/app';
 import { MATERIALS } from '@barocss/cad-model/library/materials';
@@ -23,7 +24,7 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { translateNodeChoiceLabel } from '../i18n/fieldsRibbonI18n';
+import { formatTreeFeatureLabel, translateNodeChoiceLabel } from '../i18n/fieldsRibbonI18n';
 import { Slider } from '@/components/ui/slider';
 import { PointTest } from './PointTest';
 import { Icon } from './atoms';
@@ -81,6 +82,7 @@ export interface SelectionSingleBodyCardProps {
     | null;
   localizeBodyNoteText: (raw: string, translate: import('../i18n/StudioLocaleContext').StudioTranslateFn) => string;
   b: BodyResult;
+  allBodies?: readonly BodyResult[];
   bb: import('@barocss/cad-model/doc').BoundsWithBasis;
   look: import('@barocss/cad-model/doc').BodyLook;
   locked: boolean;
@@ -139,6 +141,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
     sel1,
     localizeBodyNoteText,
     b,
+    allBodies,
     bb,
     look,
     locked,
@@ -165,7 +168,10 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
     onToggleMeshWireframe,
   } = props;
 
-  const displayBodyName = formatBodyTopologyName(bodyName(doc, b), b, t('common.surface'));
+  const displayBodyName = formatTreeFeatureLabel(
+    formatBodyTopologyName(formatStudioBodyName(doc, b, allBodies, locale), b, t('common.surface')),
+    locale,
+  );
 
   const bodyDetailsContent = (
     <div className="flex flex-col gap-2">
@@ -184,8 +190,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
             }}
             onBlur={e => {
               const v = e.currentTarget.value.trim();
-              const currentDisplay = formatBodyTopologyName(bodyName(doc, b), b, t('common.surface'));
-              if (v !== currentDisplay) commit(withLook(doc, b, { name: v }));
+              if (v !== displayBodyName) commit(withLook(doc, b, { name: v }));
             }}
           />
           <span className="insp-pill shrink-0" aria-label={t('inspector.body.topologyAria')}>

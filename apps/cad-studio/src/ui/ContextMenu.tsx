@@ -210,6 +210,8 @@ export function ContextMenu({ at, ctx, title, actions, onRun, onClose, commands:
   const room = useMemo(() => stageRoom(), [at]);
   const hasMore = partitioned.moreCommands.length > 0 || partitioned.moreActions.length > 0;
 
+  const preferTop = typeof window !== 'undefined' && at.y > window.innerHeight * 0.65;
+
   return (
     <DropdownMenu open modal={false} onOpenChange={open => { if (!open) onClose(); }}>
       <DropdownMenuTrigger asChild><span className="menu-anchor" style={{ left: at.x, top: at.y }} /></DropdownMenuTrigger>
@@ -217,11 +219,12 @@ export function ContextMenu({ at, ctx, title, actions, onRun, onClose, commands:
         className="ctx-menu"
         aria-label={title}
         data-ctx-entity={partitioned.entity}
-        side="bottom"
+        side={preferTop ? 'top' : 'bottom'}
         align="start"
         sideOffset={0}
         collisionBoundary={room.boundary}
         collisionPadding={room.padding}
+        onContextMenu={e => e.preventDefault()}
       >
         <DropdownMenuLabel className="ctx-title">{title}</DropdownMenuLabel>
         {partitioned.primaryCommands.map(c => (

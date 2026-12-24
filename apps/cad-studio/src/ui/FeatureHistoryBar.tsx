@@ -576,6 +576,16 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
         onClickCapture={busy ? swallow : undefined}
         onDoubleClickCapture={busy ? swallow : undefined}
         onContextMenuCapture={busy ? swallow : undefined}
+        onContextMenu={e => {
+          if (busy) return;
+          const chip = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-node-index]');
+          if (!chip) return;
+          const idx = Number(chip.dataset.nodeIndex);
+          if (!Number.isInteger(idx) || idx < 0 || !doc.nodes[idx]) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setHistoryMenu({ at: { x: e.clientX, y: e.clientY }, index: idx, focus: null, opener: chip });
+        }}
       >
         <div className="history-playback-controls" role="group" aria-label="Timeline rollback controls" data-history-playback="true">
           <ToolIconButton

@@ -1741,17 +1741,25 @@ function StudioShell() {
     layout.setDockCollapsed(false);
     if (!dockDocked) layout.setDockSheet(true);
   }, [editNode, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
-  // #1480: Ensure Emboss right inspector panel opens/expands automatically when launching Emboss or picking a target face.
-  const embossActiveFaceCount = active?.cmd.id === 'surface-emboss' ? active.ctx.selection.faces.length : -1;
+  // #1480, #1528: Ensure Emboss & Thread right inspector panels open/expand automatically
+  // when launching the command or picking a target face so presets & Cosmetic/Modeled options are visible.
+  const inspectorAutoOpenCmdId =
+    active?.cmd.id === 'surface-emboss' || active?.cmd.id === 'face-thread'
+      ? active.cmd.id
+      : null;
+  const inspectorAutoOpenFaceCount = inspectorAutoOpenCmdId
+    ? active!.ctx.selection.faces.length
+    : -1;
   useEffect(() => {
-    if (embossActiveFaceCount < 0) return;
+    if (!inspectorAutoOpenCmdId || inspectorAutoOpenFaceCount < 0) return;
     if (chat && !proposalsForceChatSlot) {
       setChat(false);
     }
+    setDesignPluginTab(null);
     setDockTab('inspect');
     layout.setDockCollapsed(false);
     if (!dockDocked) layout.setDockSheet(true);
-  }, [embossActiveFaceCount, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
+  }, [inspectorAutoOpenCmdId, inspectorAutoOpenFaceCount, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
   const prevStepAskRef = useRef(false);
   useEffect(() => {
     const isOpen = Boolean(stepAsk);

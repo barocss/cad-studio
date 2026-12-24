@@ -13,6 +13,7 @@ import { readVersions, writeVersions, snapshotPath, versionsPath, writePart, rea
 import {
   compareLocalSnapshot,
   deleteLocalSnapshot,
+  diffLocalSnapshotDetails,
   loadLocalSnapshots,
   saveLocalSnapshot,
   withVersionsLoadTimeout,
@@ -171,4 +172,42 @@ test('#1445 local snapshot fallback supports save/list/compare/delete and bounde
   );
   const fast = await withVersionsLoadTimeout(Promise.resolve('ok'), 200);
   assert.equal(fast, 'ok');
+});
+
+test('#1527 diffLocalSnapshotDetails extracts per-feature field before/after diffs (Hole Ø10 -> Ø16) and LocalVersionSnapshotsCard preserves version name width', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+
+  const docV1 = {
+    ...emptyDoc(),
+    nodes: [
+      { id: 'n1', kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [40, 40] },
+      { id: 'n2', kind: 'extrude', sketch: 0, height: 20 },
+      { id: 'n3', kind: 'fillet', parent: { node: 1, side: 'solid' }, edges: ['e0'], radius: 4 },
+      { id: 'n4', kind: 'hole', parent: { node: 2, side: 'solid' }, face: 'top', at: [20, 20], diameter: 10, depth: 20 },
+    ],
+  } as unknown as StudioDoc;
+
+  const docV2 = {
+    ...docV1,
+    nodes: [
+      docV1.nodes[0]!,
+      docV1.nodes[1]!,
+      docV1.nodes[2]!,
+      { ...docV1.nodes[3]!, diameter: 16 },
+    ],
+  } as unknown as StudioDoc;
+
+  const details = diffLocalSnapshotDetails(docV1, docV2);
+  assert.equal(details.fieldChangesCount, 1);
+  assert.equal(details.features.length, 1);
+  assert.equal(details.features[0]?.kind, 'modified');
+  assert.equal(details.features[0]?.nodeIndex, 3);
+  assert.deepEqual(details.features[0]?.fields, [
+    { fieldKey: 'diameter', before: '10', after: '16', unit: 'mm' },
+  ]);
+
+  const cardSrc = readFileSync(resolve(import.meta.dirname, '../src/storage/LocalVersionSnapshotsCard.tsx'), 'utf8');
+  assert.match(cardSrc, /min-w-\[80px\] break-words font-medium/);
+  assert.match(cardSrc, /data-local-snapshot-diff-list="true"/);
 });

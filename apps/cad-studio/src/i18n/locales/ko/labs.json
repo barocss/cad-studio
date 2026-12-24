@@ -502,5 +502,10 @@
   "labsWorkbench.calc.speedRpm": "회전수 (RPM)",
   "labsWorkbench.calc.reliability": "신뢰도",
   "labsWorkbench.calc.aIso": "윤활 계수 a_ISO",
-  "labsWorkbench.calc.bearingResultsTitle": "ISO 281 수명 및 정하중 판정"
+  "labsWorkbench.calc.bearingResultsTitle": "ISO 281 수명 및 정하중 판정",
+  "labsWorkbench.calc.bearingSub.journal": "저널 베어링",
+  "labsWorkbench.calc.bearingSub.flywheel": "플라이휠",
+  "labsWorkbench.calc.bearingSub.taper": "테이퍼 롤러",
+  "labsWorkbench.calc.bearingSub.iso281Life": "ISO 281 수명",
+  "labsWorkbench.calc.bearingSub.seat3dAsm": "3D 시트 조립"
 }

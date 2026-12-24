@@ -184,4 +184,70 @@ describe('Issue #719: Studio dialogs (Boss/Gear/Trim/Sew), tree labels, ribbon t
     const modelTools = readStudioSrc('ui/ModelTools.tsx');
     assert.match(modelTools, /inline-flex items-center gap-0\.5 whitespace-nowrap/);
   });
+
+  it('QA Wave 23B (#1527, #1528): sequential Box numbering in tree & inspector, Frame sketch deduplication, Gusset disambiguation, Thread auto-open, and ECAD/Bearing KO i18n', async () => {
+    const { wrapFrameCommand } = await import('../src/app/frameStudioCommands');
+    const { translateLabText } = await import('../../../packages/studio-plugin-labs-cae-showcase/src/ui/labI18n');
+    const { t: studioT } = await import('../src/i18n/studioI18n');
+
+    // 1. Sequential Box numbering wired in both BodyBrowserRows and SelectionSingleBodyCard
+    const bodyRowsSrc = readStudioSrc('ui/BodyBrowserRows.tsx');
+    assert.match(bodyRowsSrc, /formatStudioBodyName\(doc,\s*b,\s*bodies,\s*locale\)/);
+    const singleBodySrc = readStudioSrc('ui/SelectionSingleBodyCard.tsx');
+    assert.match(singleBodySrc, /formatStudioBodyName\(doc,\s*b,\s*allBodies,\s*locale\)/);
+    assert.match(singleBodySrc, /formatTreeFeatureLabel\(/);
+    assert.equal(formatTreeFeatureLabel('Box 1', 'ko'), '박스 1');
+    assert.equal(formatTreeFeatureLabel('Box 2', 'ko'), '박스 2');
+
+    // 2. Frame skeleton dropdown deduplicates 'sketch' even if wrapped twice
+    const dummyBase = {
+      id: 'frame',
+      label: 'Frame',
+      icon: 'cad-frame',
+      group: 'create',
+      available: () => ({ ok: true as const }),
+      fields: () => [
+        {
+          key: 'skeleton',
+          label: 'Skeleton',
+          kind: 'choice' as const,
+          options: [{ value: 'table', label: 'Table' }, { value: 'box', label: 'Box' }],
+        },
+      ],
+    } as unknown as import('@barocss/cad-model/app').Command;
+    const wrappedOnce = wrapFrameCommand(dummyBase);
+    const wrappedTwice = wrapFrameCommand(wrappedOnce);
+    const sketchDoc = {
+      nodes: [{ kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [100, 100] }],
+      parameters: {},
+      outputs: {},
+    } as unknown as StudioDoc;
+    const fields = wrappedTwice.fields!({ doc: sketchDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } } as unknown as import('@barocss/cad-model/app').Ctx, {});
+    const skeletonField = fields.find(f => f.key === 'skeleton');
+    assert.ok(skeletonField && skeletonField.kind === 'choice');
+    const sketchOpts = skeletonField.options.filter(o => o.value === 'sketch');
+    assert.equal(sketchOpts.length, 1, 'Frame skeleton dropdown must list Sketch path exactly once');
+    assert.equal(fields.filter(f => f.key === 'sketchRef').length, 1);
+
+    // 3. Ctrl+K Gusset disambiguation (Sheet Metal vs Frame)
+    assert.equal(studioT('ko', 'cmd.sheetGusset'), '거셋 (판금)');
+    assert.equal(studioT('ko', 'cmd.gusset'), '거셋 (프레임)');
+    assert.equal(studioT('en', 'cmd.sheetGusset'), 'Gusset (Sheet Metal)');
+    assert.equal(studioT('en', 'cmd.gusset'), 'Gusset (Frame)');
+
+    // 4. Thread (face-thread) auto-opens right inspector in App.tsx
+    const appSrc = readStudioSrc('App.tsx');
+    assert.match(appSrc, /active\?\.cmd\.id === 'surface-emboss' \|\| active\?\.cmd\.id === 'face-thread'/);
+
+    // 5. Bearing sub-tabs & ECAD/KiCad Lab KO localization
+    assert.equal(studioT('ko', 'labsWorkbench.calc.bearingSub.journal'), '저널 베어링');
+    assert.equal(studioT('ko', 'labsWorkbench.calc.bearingSub.flywheel'), '플라이휠');
+    assert.equal(studioT('ko', 'labsWorkbench.calc.bearingSub.taper'), '테이퍼 롤러');
+    assert.equal(studioT('ko', 'labsWorkbench.calc.bearingSub.iso281Life'), 'ISO 281 수명');
+    assert.equal(studioT('ko', 'labsWorkbench.calc.bearingSub.seat3dAsm'), '3D 시트 조립');
+    assert.equal(translateLabText('KiCad .kicad_pcb Importer & 3D Board', 'ko'), 'KiCad .kicad_pcb 임포터 및 3D 보드');
+    assert.equal(translateLabText('Load 3D PCB Solid in Viewport', 'ko'), '뷰포트에 3D PCB 솔리드 로드');
+    assert.equal(translateLabText('Harness & Enclosure Preset', 'ko'), '하네스 및 인클로저 프리셋');
+    assert.equal(translateLabText('Min Clr (mm)', 'ko'), '최소 간극 (mm)');
+  });
 });
