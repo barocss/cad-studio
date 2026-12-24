@@ -102,6 +102,27 @@ export function formatMassBodyLabel(entry: Pick<MassSummaryEntry, 'key' | 'name'
   return entry.key;
 }
 
+/** Reads an optional positive finite custom density (g/cm³) stored on a body's look record (#1464). */
+export function readCustomBodyDensity(doc: StudioDoc, body: BodyResult): number | undefined {
+  const look = lookOf(doc, body) as { customDensityGCm3?: unknown };
+  const raw = look?.customDensityGCm3;
+  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : undefined;
+}
+
+/** Resolves the effective density (g/cm³) for a body: custom density override > assigned material > defaultDensity (#1464). */
+export function effectiveBodyDensity(
+  doc: StudioDoc,
+  body: BodyResult,
+  defaultDensity = 2.7,
+): number | null {
+  const custom = readCustomBodyDensity(doc, body);
+  if (custom !== undefined) return custom;
+  const mat = bodyMaterialOf(doc, body);
+  if (mat.invalid || mat.unresolved !== undefined) return null;
+  const density = mat.assumed ? defaultDensity : mat.material.density;
+  return Number.isFinite(density) && density > 0 ? density : null;
+}
+
 /** Classify whether a single ordinary Model body participates in, is excluded from, or lacks mass. */
 export function classifyBodyMass(
   doc: StudioDoc,
@@ -127,25 +148,31 @@ export function classifyBodyMass(
       reasonLabel: open ? 'Open surface' : 'Surface',
     };
   }
-  const mat = bodyMaterialOf(doc, body);
-  if (mat.invalid) {
-    return {
-      status: 'unavailable',
-      entry,
-      reason: 'invalid-material',
-      reasonLabel: 'Invalid material',
-    };
+  const customDensity = readCustomBodyDensity(doc, body);
+  let density: number;
+  if (customDensity !== undefined) {
+    density = customDensity;
+  } else {
+    const mat = bodyMaterialOf(doc, body);
+    if (mat.invalid) {
+      return {
+        status: 'unavailable',
+        entry,
+        reason: 'invalid-material',
+        reasonLabel: 'Invalid material',
+      };
+    }
+    if (mat.unresolved !== undefined) {
+      return {
+        status: 'unavailable',
+        entry,
+        reason: 'unresolved-material',
+        reasonLabel: 'Unresolved material',
+        materialId: mat.unresolved,
+      };
+    }
+    density = mat.assumed ? defaultDensity : mat.material.density;
   }
-  if (mat.unresolved !== undefined) {
-    return {
-      status: 'unavailable',
-      entry,
-      reason: 'unresolved-material',
-      reasonLabel: 'Unresolved material',
-      materialId: mat.unresolved,
-    };
-  }
-  const density = mat.assumed ? defaultDensity : mat.material.density;
   if (!Number.isFinite(density) || density <= 0) {
     return {
       status: 'unavailable',

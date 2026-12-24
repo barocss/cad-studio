@@ -31,14 +31,48 @@ export interface HighlightedParameterReaders {
 }
 
 export type ParameterChangePatch = Pick<StudioDoc, 'parameters' | 'nodes' | 'configurations'> &
-  Partial<Pick<StudioDoc, 'parameterExpressions' | 'instances' | 'mates' | 'assemblyCuts' | 'instancePatterns' | 'robot'>>;
+  Partial<Pick<StudioDoc, 'parameterExpressions' | 'designTable' | 'instances' | 'mates' | 'assemblyCuts' | 'instancePatterns' | 'robot'>>;
 
 import { loadStudioLocale } from '../i18n/studioI18n';
 import { translateNoticeText } from '../i18n/fieldsRibbonI18n';
 
-export function cleanErrorMessage(error: unknown): string {
+export function localizeKernelOrEquationError(message: string, locale: 'en' | 'ko' = 'en'): string {
+  const cleaned = message.replace(/^\[\w+\] /, '').trim();
+  if (locale !== 'ko' || !cleaned) return cleaned;
+  const dimMatch = /^Dimensional mismatch: cannot (add|subtract) (\w+) \(([^)]+)\) and (\w+) \(([^)]+)\)\.?$/i.exec(cleaned);
+  if (dimMatch) {
+    const opKo = dimMatch[1]!.toLowerCase() === 'add' ? '더할' : '뺄';
+    const dimLabel = (d: string) => d === 'length' ? '길이' : d === 'angle' ? '각도' : d === 'area' ? '면적' : '무차원';
+    return `단위 차원 불일치: ${dimLabel(dimMatch[2]!)} (${dimMatch[3]})와 ${dimLabel(dimMatch[4]!)} (${dimMatch[5]})은(는) ${opKo} 수 없습니다.`;
+  }
+  const prodMatch = /^Unsupported unit product:\s*(\w+)\s*\*\s*(\w+)\.?$/i.exec(cleaned);
+  if (prodMatch) return `지원되지 않는 단위 곱셈입니다: ${prodMatch[1]} × ${prodMatch[2]}.`;
+  const quotMatch = /^Unsupported unit quotient:\s*(\w+)\s*\/\s*(\w+)\.?$/i.exec(cleaned);
+  if (quotMatch) return `지원되지 않는 단위 나눗셈입니다: ${quotMatch[1]} / ${quotMatch[2]}.`;
+  const unexpectedChar = /^Unexpected character "(.+)" in equation\.?$/i.exec(cleaned);
+  if (unexpectedChar) return `수식에 허용되지 않는 문자 "${unexpectedChar[1]}"이(가) 있습니다.`;
+  const invalidParamExpr = /^Parameter\s+(\S+)\s+has invalid expression\s+"(.+)"\.?$/i.exec(cleaned);
+  if (invalidParamExpr) return `매개변수 ${invalidParamExpr[1]}의 수식 "${invalidParamExpr[2]}"이(가) 올바르지 않습니다.`;
+  if (/^Invalid token in equation\.?$/i.test(cleaned)) return '수식에 올바르지 않은 토큰이 포함되어 있습니다.';
+  if (/^Unexpected end of equation\.?$/i.test(cleaned)) return '수식이 완결되지 않았습니다.';
+  if (/^Unexpected trailing tokens in equation\.?$/i.test(cleaned)) return '수식 뒤에 불필요한 문자가 남아 있습니다.';
+  if (/^Missing closing parenthesis/i.test(cleaned)) return '닫는 괄호 ")"가 누락되었습니다.';
+  if (/rectangle min must be below max on both axes/i.test(cleaned)) {
+    return '직사각형의 가로·세로 크기는 양수여야 합니다(최솟값이 최댓값보다 작아야 함).';
+  }
+  if (/radius must be positive/i.test(cleaned)) {
+    return '반지름은 0보다 큰 양수여야 합니다.';
+  }
+  if (/the hole removes the entire solid body/i.test(cleaned)) {
+    return '구멍이 솔리드 바디 전체를 제거하여 형상을 유지할 수 없습니다.';
+  }
+  return translateNoticeText(locale, cleaned);
+}
+
+export function cleanErrorMessage(error: unknown, locale?: 'en' | 'ko'): string {
+  const effectiveLocale = locale ?? loadStudioLocale();
   const raw = error instanceof Error ? error.message.replace(/^\[\w+\] /, '') : String(error);
-  return translateNoticeText(loadStudioLocale(), raw);
+  return localizeKernelOrEquationError(raw, effectiveLocale);
 }
 
 export function normalizeFormulaInput(raw: string): string | null {

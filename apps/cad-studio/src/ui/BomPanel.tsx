@@ -21,6 +21,8 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
+import { MATERIALS } from '@barocss/cad-model/library/materials';
+import { translateNodeChoiceLabel } from '../i18n/fieldsRibbonI18n';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateStudioCompanion } from '../i18n/interferenceI18n';
 import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
@@ -174,6 +176,30 @@ export function resolveBomPanelOutcome(
   return { data, error: null };
 }
 
+/**
+ * Resolves a BOM row's raw material ID/label (e.g. `'steel'`, `'abs'`, or empty default) into a
+ * localized human-readable material display name (#1466).
+ */
+export function resolveBomMaterialLabel(
+  rawMaterial: string | undefined,
+  defaultMaterialId: string | undefined,
+  locale: 'en' | 'ko',
+): string {
+  const trimmed = (rawMaterial ?? '').trim();
+  const findPreset = (token: string) => {
+    const lower = token.toLowerCase();
+    return MATERIALS.find(
+      m => m.id.toLowerCase() === lower || m.label.toLowerCase() === lower,
+    );
+  };
+  if (trimmed && trimmed !== '—' && trimmed !== '-') {
+    const preset = findPreset(trimmed);
+    return translateNodeChoiceLabel(locale, preset ? preset.label : trimmed);
+  }
+  const fallback = (defaultMaterialId ? findPreset(defaultMaterialId) : undefined) ?? MATERIALS[0];
+  return translateNodeChoiceLabel(locale, fallback.label);
+}
+
 export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onError, onClose, onOpenCutList }: {
   doc: StudioDoc; name: string; bodies?: readonly BodyResult[]; material?: string; evaluate(doc: StudioDoc): Promise<EvalResult | null>;
   onCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void; onOpenCutList?: () => void;
@@ -254,9 +280,9 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
     {error !== null && <div className="empty warn" role="alert">{t('bom.errorPrefix')}: {error}</div>}
     {!data && <div className="row-actions"><Button variant="ghost" aria-label={t('bom.exportPurchaseList')} disabled>{t('bom.exportPurchaseList')}</Button></div>}
     {data && <>
-      <Table className="bom-table" aria-label="BOM lines">
-        <colgroup><col className="w-6" /><col /><col className="w-10" /><col className="w-[14%]" /><col className="w-[11%]" /><col className="w-[14%]" /><col className="w-[18%]" /><col className="w-[5.25rem]" /></colgroup>
-        <TableHeader><TableRow><TableHead>#</TableHead><TableHead>{t('bom.col.item')}</TableHead><TableHead>{t('bom.col.qty')}</TableHead><TableHead>{t('bom.col.material')}</TableHead><TableHead>{t('bom.col.row')}</TableHead><TableHead className="text-right">{t('bom.col.mass')}</TableHead><TableHead>{t('bom.col.source')}</TableHead><TableHead /></TableRow></TableHeader>
+      <div className="w-full overflow-x-auto">
+      <Table className="bom-table min-w-full" aria-label="BOM lines">
+        <TableHeader><TableRow><TableHead className="w-6 whitespace-nowrap">#</TableHead><TableHead className="min-w-[5rem] whitespace-nowrap">{t('bom.col.item')}</TableHead><TableHead className="min-w-[2.5rem] whitespace-nowrap">{t('bom.col.qty')}</TableHead><TableHead className="min-w-[5.5rem] whitespace-nowrap">{t('bom.col.material')}</TableHead><TableHead className="min-w-[3.25rem] whitespace-nowrap">{t('bom.col.row')}</TableHead><TableHead className="min-w-[4.75rem] whitespace-nowrap text-right">{t('bom.col.mass')}</TableHead><TableHead className="min-w-[4rem] whitespace-nowrap">{t('bom.col.source')}</TableHead><TableHead className="min-w-[4.5rem] whitespace-nowrap" /></TableRow></TableHeader>
         <TableBody>{(() => {
           const seenPerKey = new Map<string, number>();
           return data.bom.lines.map((l, k) => {
@@ -266,7 +292,11 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
           const firstPart = data.view.parts.find(p => p.id === l.parts[0]);
           const w = fastener ? (firstPart?.fastener?.why ?? []).join('; ') : l.kind !== undefined ? why(l.parts) : '';
           const row = [l.row, l.catalogue].filter(Boolean).join(' · ') || '—';
-          const mat = (l.material ?? firstPart?.material ?? doc.drawing?.titleBlock?.material ?? '').trim() || '—';
+          const mat = resolveBomMaterialLabel(
+            l.material ?? firstPart?.material ?? doc.drawing?.titleBlock?.material,
+            material,
+            locale,
+          );
           const lineMass = typeof l.mass === 'number' && Number.isFinite(l.mass) ? fmt(l.mass) : '—';
           const baseResolved = resolveBomDisplayItemName(l, {
             doc,
@@ -292,17 +322,18 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
             resolvedItem.isUnnamedFallback ? translateStudioCompanion(locale, 'bom.renameHint') : '',
           ].filter(Boolean).join(' — ');
           return <TableRow key={k} aria-label={`BOM line ${k + 1}`}>
-            <TableCell className="mono">{k + 1}</TableCell>
+            <TableCell className="mono whitespace-nowrap">{k + 1}</TableCell>
             <TableCell title={cellTitle} style={l.level ? { paddingLeft: `${0.5 + 0.75 * l.level}rem` } : undefined}>{l.parent ? <span className="muted small" aria-label={`In ${parentName(l.parent)}`}>{parentName(l.parent)} › </span> : null}{displayItem}{l.assembly ? <span className="muted small" aria-label="Sub-assembly"> · {t('bom.assembly')}</span> : null}{l.lumps ? <span className="muted small" aria-label="Lumps"> · {t('bom.lumps', { count: l.lumps })}</span> : null}</TableCell>
-            <TableCell className="mono">{l.qty}</TableCell>
-            <TableCell title={mat}>{mat}</TableCell>
-            <TableCell title={row}>{row}</TableCell>
-            <TableCell className="mono text-right">{lineMass}</TableCell>
+            <TableCell className="mono whitespace-nowrap">{l.qty}</TableCell>
+            <TableCell className="whitespace-nowrap" title={mat}>{mat}</TableCell>
+            <TableCell className="whitespace-nowrap" title={row}>{row}</TableCell>
+            <TableCell className="mono whitespace-nowrap text-right">{lineMass}</TableCell>
             <TableCell title={[l.source, w].filter(Boolean).join(' — ')}>{l.source}{l.source && l.estimate ? ' · ' : ''}{l.estimate ? <span className="warn">{t('bom.estimate')}</span> : (!l.source ? '—' : null)}</TableCell>
             <TableCell>{element ? toggle(l.parts, l.override ? 'bought' : 'default', l.item) : <span className="muted small">{fastener ? t('bom.boughtPart') : l.source ? t('bom.cataloguePart') : t('bom.made')}</span>}</TableCell>
           </TableRow>;
         }); })()}</TableBody>
       </Table>
+      </div>
       {!!data.made.length && <>
         <div className="card-title" style={{ marginTop: 8 }}>{t('bom.madeElements')}</div>
         <Table className="bom-table" aria-label="Made elements">

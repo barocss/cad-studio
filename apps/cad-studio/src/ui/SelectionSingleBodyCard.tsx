@@ -1,5 +1,6 @@
 import { bodyTopologyLabel, nativeBoundaryLabel } from './bodyTopologyLabel';
-import { Suspense, type Dispatch, type SetStateAction } from 'react';
+import { Suspense, useState, type Dispatch, type SetStateAction } from 'react';
+import { readCustomBodyDensity } from './massSummary';
 import { SilentLazyBoundary } from '../app/resilientLazy';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -237,12 +238,39 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
     </div>
   );
 
+  const customDensity = readCustomBodyDensity(doc, b);
+  const [customDensityDraft, setCustomDensityDraft] = useState<string | null>(null);
+  const [customDensityError, setCustomDensityError] = useState<string | null>(null);
+  const effectiveDensityDisplay = customDensity ?? idProv.material.densityGPerCm3;
+
+  const commitCustomDensity = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setCustomDensityDraft(null);
+      setCustomDensityError(null);
+      if (customDensity !== undefined) {
+        commit(withLook(doc, b, { customDensityGCm3: undefined } as Parameters<typeof withLook>[2]));
+      }
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 30) {
+      setCustomDensityError(t('inspector.material.customDensityRangeErr'));
+      return;
+    }
+    setCustomDensityError(null);
+    setCustomDensityDraft(null);
+    commit(withLook(doc, b, { customDensityGCm3: Math.round(parsed * 1000) / 1000 } as Parameters<typeof withLook>[2]));
+  };
+
   const densityBadge = (
     <span
       className="insp-density-tag"
       aria-label="Material density"
       title={
-        idProv.material.densitySource
+        customDensity !== undefined
+          ? t('inspector.material.customDensityTitle', { density: customDensity })
+          : idProv.material.densitySource
           ? t('inspector.material.densitySource', {
               source: idProv.material.densitySource,
               estimate: idProv.material.estimate ? t('inspector.material.catalogEstimate') : '',
@@ -250,8 +278,8 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
           : undefined
       }
     >
-      {idProv.material.densityGPerCm3 !== null
-        ? `${idProv.material.densityGPerCm3} g/cm³`
+      {effectiveDensityDisplay !== null
+        ? `${effectiveDensityDisplay} g/cm³`
         : translateMassSew(locale, 'mass.status.unknown')}
     </span>
   );
@@ -269,7 +297,9 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
           value={unresolved ? `unresolved:${mat.unresolved ?? 'invalid'}` : own.id}
           onValueChange={id => {
             if (id.startsWith('unresolved:')) return;
-            commit(withLook(doc, b, { material: id }));
+            setCustomDensityDraft(null);
+            setCustomDensityError(null);
+            commit(withLook(doc, b, { material: id, customDensityGCm3: undefined } as Parameters<typeof withLook>[2]));
           }}
         >
           <SelectTrigger aria-label="Material" className="h-8 flex-1 min-w-0 text-[12px]">
@@ -301,6 +331,55 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
           </Button>
         )}
       </div>
+      <div className="flex items-center gap-1.5" data-custom-density-row="true">
+        <span className="shrink-0 text-[11px] text-muted-foreground">
+          {t('inspector.material.customDensity')}
+        </span>
+        <Input
+          type="text"
+          inputMode="decimal"
+          aria-label={t('inspector.material.customDensityAria')}
+          data-custom-density-input="true"
+          className="h-7 min-w-0 flex-1 text-right font-mono text-[12px]"
+          placeholder={idProv.material.densityGPerCm3 !== null ? String(idProv.material.densityGPerCm3) : '2.7'}
+          value={customDensityDraft ?? (customDensity !== undefined ? String(customDensity) : '')}
+          onChange={e => {
+            setCustomDensityDraft(e.target.value);
+            if (customDensityError) setCustomDensityError(null);
+          }}
+          onBlur={() => {
+            if (customDensityDraft !== null) commitCustomDensity(customDensityDraft);
+          }}
+          onKeyDown={e => {
+            e.stopPropagation();
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              commitCustomDensity(e.currentTarget.value);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              setCustomDensityDraft(null);
+              setCustomDensityError(null);
+            }
+          }}
+        />
+        <span className="shrink-0 font-mono text-[11px] text-muted-foreground">g/cm³</span>
+        {customDensity !== undefined && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-label={t('inspector.material.resetDensityAria')}
+            onClick={() => commitCustomDensity('')}
+          >
+            <Icon name="undo" small />
+          </Button>
+        )}
+      </div>
+      {customDensityError && (
+        <div className="text-[11px] text-destructive" role="alert">
+          {customDensityError}
+        </div>
+      )}
 
       <MetricGrid>
         <MetricCard

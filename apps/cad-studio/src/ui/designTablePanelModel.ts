@@ -1,4 +1,6 @@
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import { featureLabel, type ConfigurationDesignTable, type ConfigurationRow, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
+import type { StudioLocale } from '../i18n/studioI18n';
 import {
   applyDesignConfiguration,
   auditDesignTableEnvelope,
@@ -49,7 +51,10 @@ function titleCaseKind(kind: string): string {
 }
 
 /** Extract user-facing suppressible features from a document for `$STATE@<feature>` toggles. */
-export function extractSuppressibleFeatures(doc: StudioDoc): readonly DesignTableFeatureOption[] {
+export function extractSuppressibleFeatures(
+  doc: StudioDoc,
+  locale?: StudioLocale,
+): readonly DesignTableFeatureOption[] {
   const kindCounts = new Map<string, number>();
   const out: DesignTableFeatureOption[] = [];
   let sawBaseSolid = false;
@@ -65,7 +70,10 @@ export function extractSuppressibleFeatures(doc: StudioDoc): readonly DesignTabl
     const nextCount = (kindCounts.get(node.kind) ?? 0) + 1;
     kindCounts.set(node.kind, nextCount);
     const customName = typeof node.name === 'string' && node.name.trim().length > 0 ? node.name.trim() : null;
-    const label = customName ?? `${titleCaseKind(node.kind)} ${nextCount}`;
+    const rawFallback = locale
+      ? formatTreeFeatureLabel(featureLabel(node, index, doc.nodes), locale)
+      : `${titleCaseKind(node.kind)} ${nextCount}`;
+    const label = customName ?? rawFallback;
     const key = node.id && node.id.trim().length > 0 ? node.id : String(index);
     out.push({
       key,
@@ -78,8 +86,23 @@ export function extractSuppressibleFeatures(doc: StudioDoc): readonly DesignTabl
   return out;
 }
 
-/** Seed initial Design Table rows from saved `doc.configurations` or current document state. */
-export function seedDesignTableRows(doc: StudioDoc): DesignConfigurationRow[] {
+/**
+ * Single Source of Truth reader for document configurations (#1465):
+ * Reads `doc.designTable.rows` first, migrates legacy `doc.configurations` transparently,
+ * and falls back to a single `Baseline` row when neither exists.
+ */
+export function readUnifiedConfigurationRows(doc: StudioDoc): DesignConfigurationRow[] {
+  const tableRows = doc.designTable?.rows;
+  if (Array.isArray(tableRows) && tableRows.length > 0) {
+    return tableRows.map((row) => ({
+      name: row.name,
+      parameters: { ...doc.parameters, ...(row.parameters ?? {}) },
+      ...(row.suppressedFeatures && Object.keys(row.suppressedFeatures).length > 0
+        ? { suppressed: { ...row.suppressedFeatures } }
+        : {}),
+    }));
+  }
+
   const saved = doc.configurations ?? {};
   const savedEntries = Object.entries(saved);
   if (savedEntries.length > 0) {
@@ -101,6 +124,69 @@ export function seedDesignTableRows(doc: StudioDoc): DesignConfigurationRow[] {
       ...(Object.keys(suppressed).length > 0 ? { suppressed } : {}),
     },
   ];
+}
+
+/**
+ * Writes unified configuration rows to `doc.designTable` AND mirrors `doc.configurations`
+ * so both Parameters > Configurations and Design Table stay 100% synchronized (#1465).
+ */
+export function syncRowsToDocDesignTable(
+  doc: StudioDoc,
+  rows: readonly DesignConfigurationRow[],
+  activeRowName?: string | null,
+): StudioDoc {
+  const existingByName = new Map<string, ConfigurationRow>();
+  for (const r of doc.designTable?.rows ?? []) {
+    existingByName.set(r.name, r);
+  }
+  let nextRowNum = doc.designTable?.nextRowId ?? 1;
+  const configRows: ConfigurationRow[] = rows.map((row, idx) => {
+    const prev = existingByName.get(row.name);
+    const rowId = prev?.rowId ?? `cfg_${nextRowNum++}`;
+    const id = prev?.id ?? row.name.trim().replace(/\s+/g, '_') ?? `cfg_${idx + 1}`;
+    const nextRow: ConfigurationRow = {
+      ...(prev ?? {}),
+      rowId,
+      id,
+      name: row.name,
+      parameters: { ...row.parameters },
+    };
+    if (row.suppressed && Object.keys(row.suppressed).length > 0) {
+      nextRow.suppressedFeatures = { ...row.suppressed };
+    } else {
+      delete nextRow.suppressedFeatures;
+    }
+    return nextRow;
+  });
+
+  const activeRow = activeRowName
+    ? configRows.find((r) => r.name === activeRowName || r.id === activeRowName || r.rowId === activeRowName)
+    : undefined;
+  const activeId = activeRow?.rowId ?? activeRow?.id ?? doc.designTable?.activeConfigurationId;
+
+  const nextDesignTable: ConfigurationDesignTable = {
+    ...(doc.designTable ?? { version: 1 as const, rows: [] }),
+    version: 1,
+    nextRowId: nextRowNum,
+    rows: configRows,
+    ...(activeId ? { activeConfigurationId: activeId } : {}),
+  };
+
+  const mirroredConfigs: Record<string, Record<string, number>> = {};
+  for (const r of rows) {
+    mirroredConfigs[r.name] = { ...r.parameters };
+  }
+
+  return {
+    ...doc,
+    designTable: nextDesignTable,
+    configurations: Object.keys(mirroredConfigs).length > 0 ? mirroredConfigs : undefined,
+  };
+}
+
+/** Seed initial Design Table rows from `doc.designTable`, legacy `doc.configurations`, or current document state. */
+export function seedDesignTableRows(doc: StudioDoc): DesignConfigurationRow[] {
+  return readUnifiedConfigurationRows(doc);
 }
 
 function uniqueRowName(base: string, existing: ReadonlySet<string>): string {

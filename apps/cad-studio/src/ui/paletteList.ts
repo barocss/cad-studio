@@ -29,6 +29,7 @@ export const RECOMMENDED_PALETTE_COMMAND_IDS: readonly string[] = Object.freeze(
   'workspace-open-manufacture',
   'measure',
   'open-parameters',
+  'open-design-table',
 ]);
 const RECOMMENDED_RANK = new Map(RECOMMENDED_PALETTE_COMMAND_IDS.map((id, idx) => [id, idx]));
 

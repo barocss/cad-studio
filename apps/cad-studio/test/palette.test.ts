@@ -120,3 +120,23 @@ test('#1456 Command Palette lists and resolves all Export commands for both "내
     assert.equal(resolveWorkspacePaletteTarget(id)?.subAction, id);
   }
 });
+
+test('#1465 Command Palette exposes Configurations & Design Table for 구성 / 설계 테이블 / design table', async () => {
+  const { WORKSPACE_PALETTE_COMMANDS, resolveWorkspacePaletteTarget } = await import('../src/app/workspacePaletteCommands');
+  const all = [...commands, ...WORKSPACE_PALETTE_COMMANDS];
+  const ctx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+
+  for (const [query, locale] of [
+    ['구성', 'ko'],
+    ['설계 테이블', 'ko'],
+    ['design table', 'en'],
+    ['configuration', 'en'],
+  ] as const) {
+    const rows = paletteList(query, ctx, all, undefined, locale);
+    assert.ok(
+      rows.some(r => r.c.id === 'open-design-table'),
+      `Expected open-design-table for "${query}" (${locale}), got: ${rows.slice(0, 5).map(r => r.c.id).join(', ')}`,
+    );
+  }
+  assert.equal(resolveWorkspacePaletteTarget('open-design-table')?.subAction, 'open-design-table');
+});

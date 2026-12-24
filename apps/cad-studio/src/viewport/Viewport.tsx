@@ -3612,7 +3612,17 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     const editingModelDim = !sk && props.modelDimEdit && props.modelDims
       ? props.modelDims.find(d => d.sketchIndex === props.modelDimEdit!.sketchIndex && d.key === props.modelDimEdit!.key)
       : undefined;
-    const modelDimPoint = editingModelDim ? cam.project(editingModelDim.anchor, w, h) : null;
+    const rawModelDimPoint = editingModelDim ? cam.project(editingModelDim.anchor, w, h) : null;
+    const modelDimPoint: [number, number] | null = (() => {
+      if (!editingModelDim || !rawModelDimPoint || !rawModelDimPoint.every(Number.isFinite)) return null;
+      const chipW = Math.max(40, editingModelDim.text.length * 7.6 + 16), chipH = 22;
+      const chipX = rawModelDimPoint[0];
+      let chipY = rawModelDimPoint[1];
+      if (chipY + chipH / 2 > h - 136 && chipX - chipW / 2 < 360) {
+        chipY = Math.max(chipH / 2 + 16, h - 142 - chipH / 2);
+      }
+      return [chipX, chipY];
+    })();
     const modelFitBox = editingModelDim ? modelFitArea(c) : null;
     const modelDimArea = modelFitBox
       ? {

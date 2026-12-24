@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import type { StudioNotice } from '../app/studioNotice';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import {
   createBlankConfigurationRow,
   exportRowsToCsv,
@@ -38,6 +38,7 @@ import {
   safeDiffConfigurations,
   seedDesignTableRows,
   setRowParameterValue,
+  syncRowsToDocDesignTable,
   toggleRowFeatureSuppression,
 } from './designTablePanelModel';
 
@@ -57,6 +58,7 @@ export function DesignTablePanel({
   onNotice,
 }: DesignTablePanelProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const [panelOpen, setPanelOpen] = useState(false);
   const [rows, setRows] = useState<DesignConfigurationRow[]>(() => seedDesignTableRows(doc));
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
@@ -73,6 +75,11 @@ export function DesignTablePanel({
   const csvFileInputRef = useRef<HTMLInputElement>(null);
   const lastScopeRef = useRef(resetScopeKey);
 
+  const persistedConfigSig = useMemo(
+    () => JSON.stringify({ dt: doc.designTable ?? null, cfg: doc.configurations ?? null }),
+    [doc.designTable, doc.configurations],
+  );
+
   useEffect(() => {
     if (lastScopeRef.current !== resetScopeKey) {
       lastScopeRef.current = resetScopeKey;
@@ -82,11 +89,32 @@ export function DesignTablePanel({
       setActiveAppliedName(null);
       setExpandedRow(null);
       setErrorText(null);
+      return;
     }
-  }, [doc, resetScopeKey]);
+    // Keep Design Table rows in sync with Parameters > Configurations Single Source of Truth (#1465).
+    const unified = seedDesignTableRows(doc);
+    setRows((prev) => (JSON.stringify(prev) === JSON.stringify(unified) ? prev : unified));
+    const activeId = doc.designTable?.activeConfigurationId;
+    if (activeId) {
+      const matched = doc.designTable?.rows?.find((r) => r.rowId === activeId || r.id === activeId);
+      if (matched) setActiveAppliedName(matched.name);
+    }
+  }, [doc, resetScopeKey, persistedConfigSig]);
+
+  // Open Design Table panel when triggered from Ctrl+K Command Palette (#1465).
+  useEffect(() => {
+    const onOpenDesignTable = () => setPanelOpen(true);
+    window.addEventListener('barocss:open-design-table', onOpenDesignTable);
+    return () => window.removeEventListener('barocss:open-design-table', onOpenDesignTable);
+  }, []);
 
   const paramKeys = useMemo(() => Object.keys(doc.parameters), [doc.parameters]);
-  const features = useMemo(() => extractSuppressibleFeatures(doc), [doc]);
+  const features = useMemo(() => extractSuppressibleFeatures(doc, locale), [doc, locale]);
+
+  const persistRows = (nextRows: DesignConfigurationRow[], activeName?: string | null) => {
+    setRows(nextRows);
+    onApplyDoc(syncRowsToDocDesignTable(doc, nextRows, activeName ?? activeAppliedName));
+  };
 
   const variantByName = useMemo(() => {
     const map = new Map<string, DesignTableEvaluationReport['variants'][number]>();
@@ -110,7 +138,7 @@ export function DesignTablePanel({
 
   const handleAddRow = () => {
     const nextRow = createBlankConfigurationRow(doc, rows);
-    setRows((prev) => [...prev, nextRow]);
+    persistRows([...rows, nextRow]);
     setExpandedRow(nextRow.name);
     setErrorText(null);
   };
@@ -122,7 +150,7 @@ export function DesignTablePanel({
       return;
     }
     const nextRows = [...rows, ...extra];
-    setRows(nextRows);
+    persistRows(nextRows);
     setErrorText(null);
     try {
       const evaluated = runDesignTableEvaluation(doc, nextRows, parsedMaxMass);
@@ -155,11 +183,12 @@ export function DesignTablePanel({
   const handleApplyRow = (row: DesignConfigurationRow) => {
     setErrorText(null);
     try {
-      const nextDoc = materializeDesignRow(doc, row);
+      const materialized = materializeDesignRow(doc, row);
+      const nextDoc = syncRowsToDocDesignTable(materialized, rows, row.name);
       onApplyDoc(nextDoc);
       setActiveAppliedName(row.name);
       onNotice?.({
-        title: t('designTable.appliedTitle', { name: row.name }),
+        title: t('designTable.appliedTitle', { name: row.name === 'Baseline' ? t('designTable.baselineName') : row.name }),
         hint: t('designTable.appliedHint'),
         detail: '',
       });
@@ -170,26 +199,28 @@ export function DesignTablePanel({
   };
 
   const handleRenameRow = (index: number, nextName: string) => {
-    setRows((prev) => prev.map((r, i) => (i === index ? { ...r, name: nextName } : r)));
+    const nextRows = rows.map((r, i) => (i === index ? { ...r, name: nextName } : r));
+    persistRows(nextRows);
   };
 
   const handleRemoveRow = (index: number) => {
-    setRows((prev) => {
-      if (prev.length <= 1) return prev;
-      return prev.filter((_, i) => i !== index);
-    });
+    if (rows.length <= 1) return;
+    const nextRows = rows.filter((_, i) => i !== index);
+    persistRows(nextRows);
   };
 
   const handleParamChange = (index: number, param: string, raw: string) => {
     const val = Number(raw);
     if (!Number.isFinite(val)) return;
-    setRows((prev) => prev.map((r, i) => (i === index ? setRowParameterValue(r, param, val) : r)));
+    const nextRows = rows.map((r, i) => (i === index ? setRowParameterValue(r, param, val) : r));
+    persistRows(nextRows);
   };
 
   const handleToggleFeature = (index: number, featureKey: string, defaultSuppressed: boolean) => {
-    setRows((prev) =>
-      prev.map((r, i) => (i === index ? toggleRowFeatureSuppression(r, featureKey, defaultSuppressed) : r)),
+    const nextRows = rows.map((r, i) =>
+      i === index ? toggleRowFeatureSuppression(r, featureKey, defaultSuppressed) : r,
     );
+    persistRows(nextRows);
   };
 
   const handleOpenCsv = () => {
@@ -434,7 +465,7 @@ export function DesignTablePanel({
                         <span className="shrink-0 text-[10px] text-muted-foreground">
                           {isExpanded ? '▾' : '▸'}
                         </span>
-                        <span className="truncate">{row.name}</span>
+                        <span className="truncate">{row.name === 'Baseline' ? t('designTable.baselineName') : row.name}</span>
                       </Button>
                       {isApplied && (
                         <Badge variant="default" className="shrink-0 px-1 py-0 text-[9px]">

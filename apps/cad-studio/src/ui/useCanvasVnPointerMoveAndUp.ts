@@ -908,15 +908,78 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         parsed.declaredParam.rhsExpression,
       );
     }
-    // Stage 2.2: Driven Reference Dimension (`(40)` / `ref:40`) records a non-driving reference hint without over-constraining
+    // Stage 2.2: Driven Reference Dimension (`(40)` / `ref:40`) records a non-driving reference hint without over-constraining (#1463)
     if (parsed.driven) {
       if (inlineDim.kind === 'slot-length' || inlineDim.kind === 'slot-radius' || inlineDim.kind === 'circle-diameter') {
         const target = shapes[inlineDim.shapeIndex];
-        if (target) {
+        if (target && (target.kind === 'slot' || target.kind === 'circle')) {
           const hintKey = inlineDim.kind === 'circle-diameter' ? 'diameter' : inlineDim.kind === 'slot-length' ? 'length' : 'width';
-          const updated = { ...target, dimHints: { ...(target.dimHints ?? {}), [hintKey]: `(${parsed.value})` } };
+          const nextExprs: Record<string, string> | undefined = target.expressions
+            ? Object.fromEntries(Object.entries(target.expressions).filter(([k]) => k !== hintKey))
+            : undefined;
+          const updated: SketchShape = {
+            ...target,
+            dimHints: { ...(target.dimHints ?? {}), [hintKey]: `(${parsed.value})` },
+            ...(nextExprs && Object.keys(nextExprs).length > 0 ? { expressions: nextExprs } : { expressions: undefined }),
+          };
           const nextShapes = shapes.map((sh, i) => (i === inlineDim.shapeIndex ? updated : sh));
           applyShapesUpdate(nextShapes, { activeIndex: inlineDim.shapeIndex });
+        }
+      } else if (inlineDim.kind === 'segment' || inlineDim.kind === 'arc-radius') {
+        const seg = networkRef.current.segments.find(s => s.id === inlineDim.segmentId);
+        const shapeIdx = seg?.sourceShapeIndex;
+        const target = shapeIdx !== undefined ? shapes[shapeIdx] : undefined;
+        if (seg && target && shapeIdx !== undefined) {
+          const va = networkRef.current.vertices.find(v => v.id === seg.startVertexId);
+          const vb = networkRef.current.vertices.find(v => v.id === seg.endVertexId);
+          if (target.kind === 'rectangle' && va && vb) {
+            const isHorizontal = Math.abs(vb.y - va.y) <= Math.abs(vb.x - va.x);
+            const hintKey = isHorizontal ? 'width' : 'height';
+            const nextExprs = target.expressions ? Object.fromEntries(Object.entries(target.expressions).filter(([k]) => k !== hintKey)) : undefined;
+            const updated: SketchShape = {
+              ...target,
+              dimHints: { ...(target.dimHints ?? {}), [hintKey]: `(${parsed.value})` },
+              ...(nextExprs && Object.keys(nextExprs).length > 0 ? { expressions: nextExprs } : { expressions: undefined }),
+            };
+            const nextShapes = shapes.map((sh, i) => (i === shapeIdx ? updated : sh));
+            applyShapesUpdate(nextShapes, { activeIndex: shapeIdx });
+          } else if (target.kind === 'polygon' && va && vb) {
+            const pts = target.points;
+            const edgeCount = target.closed ? pts.length : pts.length - 1;
+            let edgeIdx = -1;
+            let bestErr = 0.05;
+            for (let i = 0; i < edgeCount; i++) {
+              const p0 = pts[i]!;
+              const p1 = pts[(i + 1) % pts.length]!;
+              const err = Math.min(
+                Math.max(Math.hypot(p0[0] - va.x, p0[1] - va.y), Math.hypot(p1[0] - vb.x, p1[1] - vb.y)),
+                Math.max(Math.hypot(p0[0] - vb.x, p0[1] - vb.y), Math.hypot(p1[0] - va.x, p1[1] - va.y)),
+              );
+              if (err <= bestErr) {
+                bestErr = err;
+                edgeIdx = i;
+              }
+            }
+            if (edgeIdx >= 0) {
+              const hintKey = inlineDim.kind === 'arc-radius' ? `rad${edgeIdx}` : `len${edgeIdx}`;
+              const nextExprs = target.expressions ? Object.fromEntries(Object.entries(target.expressions).filter(([k]) => k !== hintKey)) : undefined;
+              const nextLengths = inlineDim.kind === 'segment' && target.lengths
+                ? Object.fromEntries(Object.entries(target.lengths).filter(([k]) => Number(k) !== edgeIdx))
+                : target.lengths;
+              const nextRadii = inlineDim.kind === 'arc-radius' && target.radii
+                ? Object.fromEntries(Object.entries(target.radii).filter(([k]) => Number(k) !== edgeIdx))
+                : target.radii;
+              const updated: SketchShape = {
+                ...target,
+                dimHints: { ...(target.dimHints ?? {}), [hintKey]: `(${parsed.value})` },
+                ...(nextLengths && Object.keys(nextLengths).length > 0 ? { lengths: nextLengths } : { lengths: undefined }),
+                ...(nextRadii && Object.keys(nextRadii).length > 0 ? { radii: nextRadii } : { radii: undefined }),
+                ...(nextExprs && Object.keys(nextExprs).length > 0 ? { expressions: nextExprs } : { expressions: undefined }),
+              };
+              const nextShapes = shapes.map((sh, i) => (i === shapeIdx ? updated : sh));
+              applyShapesUpdate(nextShapes, { activeIndex: shapeIdx });
+            }
+          }
         }
       }
       setInlineDim(null);
@@ -934,9 +997,11 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
           ? applySlotLengthDimension(target, parsed.value)
           : applySlotRadiusDimension(target, parsed.value);
       const exprKey = inlineDim.kind === 'slot-length' ? 'length' : 'width';
-      const updated = parsed.expression
-        ? { ...resized, expressions: { ...(resized.expressions ?? {}), [exprKey]: parsed.expression } }
-        : resized;
+      const updated = {
+        ...resized,
+        dimHints: { ...(resized.dimHints ?? {}), [exprKey]: parsed.expression ?? String(parsed.value) },
+        ...(parsed.expression ? { expressions: { ...(resized.expressions ?? {}), [exprKey]: parsed.expression } } : {}),
+      };
       const nextShapes = shapes.map((sh, i) => (i === inlineDim.shapeIndex ? updated : sh));
       applyShapesUpdate(nextShapes, { activeIndex: inlineDim.shapeIndex });
       setInlineDim(null);
@@ -953,9 +1018,11 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         return;
       }
       const resized = applyCircleDiameterDimension(target, parsed.value);
-      const updated = parsed.expression
-        ? { ...resized, expressions: { ...(resized.expressions ?? {}), diameter: parsed.expression } }
-        : resized;
+      const updated = {
+        ...resized,
+        dimHints: { ...(resized.dimHints ?? {}), diameter: parsed.expression ?? String(parsed.value) },
+        ...(parsed.expression ? { expressions: { ...(resized.expressions ?? {}), diameter: parsed.expression } } : {}),
+      };
       const nextShapes = shapes.map((sh, i) => (i === inlineDim.shapeIndex ? updated : sh));
       applyShapesUpdate(nextShapes, { activeIndex: inlineDim.shapeIndex });
       setInlineDim(null);

@@ -57,6 +57,8 @@
   "drawing.meta.field.drawingNumber": "도면 번호",
   "drawing.meta.field.drawnBy": "작성자",
   "drawing.meta.field.material": "재질",
+  "drawing.sheetTitle.materialShort": "재질",
+  "drawing.sheetTitle.massShort": "질량",
   "drawing.meta.field.checkedBy": "검토자",
   "drawing.meta.field.approvedBy": "승인자",
   "drawing.meta.field.finish": "표면 처리",

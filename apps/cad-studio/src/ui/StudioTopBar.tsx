@@ -130,6 +130,11 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         if (!panels.parameters.open) panels.parameters.toggle();
         return;
       }
+      if (detail.subAction === 'open-design-table') {
+        if (!panels.parameters.open) panels.parameters.toggle();
+        window.dispatchEvent(new CustomEvent('barocss:open-design-table'));
+        return;
+      }
       if (detail.subAction === 'file-import') {
         fileOpenFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         fileInput.current?.click();

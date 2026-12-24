@@ -6,6 +6,7 @@ const OK = { ok: true } as const;
 export type WorkspacePaletteSubAction =
   | 'open-workspace'
   | 'open-parameters'
+  | 'open-design-table'
   | 'drawing-dimension'
   | 'drawing-bom'
   | 'manufacture-toolpath'
@@ -172,6 +173,15 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     available: () => OK,
   },
   {
+    id: 'open-design-table',
+    label: 'Configurations & Design Table',
+    icon: 'table_chart',
+    group: 'inspect',
+    keywords: 'configurations config design table variants family part configuration suppress 구성 파트 구성 설계 테이블 변형 패밀리 억제',
+    hint: 'Open Configurations & Design Table to manage part variants, parameter sets, and feature suppression',
+    available: () => OK,
+  },
+  {
     id: 'file-import',
     label: 'Import (STEP / STL / 3MF / DXF / SVG / .bcad)',
     icon: 'folder_open',
@@ -297,6 +307,7 @@ const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.fr
   'assembly-bom': { workspace: 'Assemble', subAction: 'assembly-bom' },
   'assembly-joints-motion': { workspace: 'Assemble', subAction: 'assembly-motion' },
   'open-parameters': { workspace: 'Design', subAction: 'open-parameters' },
+  'open-design-table': { workspace: 'Design', subAction: 'open-design-table' },
   'file-import': { workspace: 'Design', subAction: 'file-import' },
   'file-new-document': { workspace: 'Design', subAction: 'file-new-document' },
   'file-project-versions': { workspace: 'Design', subAction: 'file-project-versions' },

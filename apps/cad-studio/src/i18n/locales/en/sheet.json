@@ -57,6 +57,8 @@
   "drawing.meta.field.drawingNumber": "Drawing number",
   "drawing.meta.field.drawnBy": "Drawn by",
   "drawing.meta.field.material": "Material",
+  "drawing.sheetTitle.materialShort": "MAT",
+  "drawing.sheetTitle.massShort": "MASS",
   "drawing.meta.field.checkedBy": "Checked by",
   "drawing.meta.field.approvedBy": "Approved by",
   "drawing.meta.field.finish": "Finish",

@@ -121,6 +121,7 @@
   "cmd.openAssemble": "Open Assembly Workspace",
   "cmd.assemblyBom": "Assembly BOM & Parts List",
   "cmd.openParameters": "Parameters & Equations",
+  "cmd.openDesignTable": "Configurations & Design Table",
   "simulate.freshness.bucklingStale": "Geometry or FEA setup (material, supports, mesh, or load) changed since this buckling result was solved. Re-solve to refresh λ₁ and critical load.",
   "simulate.freshness.modalStale": "Geometry or FEA setup (material, supports, mesh, or loads) changed since these modal frequencies were solved. Re-solve to refresh.",
   "simulate.freshness.resolveBtn": "Re-solve",

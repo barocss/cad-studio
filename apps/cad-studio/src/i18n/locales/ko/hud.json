@@ -350,6 +350,8 @@
   "params.namePlaceholder": "이름",
   "params.add": "추가",
   "params.apply": "적용",
+  "params.exprPlaceholder": "예: width * 0.5 또는 width + 5",
+  "params.setFormula": "적용",
   "params.save": "저장",
   "params.saveAsPlaceholder": "현재 값을 구성으로 저장…",
   "params.nowSuffix": " · 현재",

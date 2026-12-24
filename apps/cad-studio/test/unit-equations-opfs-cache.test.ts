@@ -5,6 +5,7 @@ import {
   bindCsvRowToParameters,
   buildParameterDependencyDag,
   inferParameterDimension,
+  normalizeEquationForKernel,
   parseCsvLookupTable,
   typecheckDimensionalEquation,
 } from '../src/app/unitDimensionalEquations.ts';
@@ -39,6 +40,18 @@ test('unit-dimensional equation typechecker catches mm + deg mismatch before reb
   const okAreaSqrt = typecheckDimensionalEquation('sqrt(Width * Height)', dims);
   assert.equal(okAreaSqrt.ok, true);
   if (okAreaSqrt.ok) assert.equal(okAreaSqrt.dimension, 'length');
+
+  // #1463: additive offset expressions with bare numeric constants and inline unit suffixes must both succeed
+  for (const expr of ['Width + 5', 'Width - 5', 'Width + 5 mm', 'Width - 5mm', 'DraftAngle + 15', 'DraftAngle - 10 deg']) {
+    const check = typecheckDimensionalEquation(expr, dims);
+    assert.equal(check.ok, true, `Expected "${expr}" to pass dimensional check`);
+  }
+  assert.equal(normalizeEquationForKernel('width + 5 mm'), 'width + 5');
+  assert.equal(normalizeEquationForKernel('width - 1 in'), 'width - (1 * 25.4)');
+  assert.equal(normalizeEquationForKernel('angle + 15 deg'), 'angle + 15');
+  // Genuine physical mismatch with a dimensionless parameter (`Count`) or `mm + deg` is still rejected
+  assert.equal(typecheckDimensionalEquation('Width + Count', dims).ok, false);
+  assert.equal(typecheckDimensionalEquation('10 mm + 5 deg', dims).ok, false);
 });
 
 test('parameter dependency DAG pills track upstream/downstream links and detect cycles', () => {

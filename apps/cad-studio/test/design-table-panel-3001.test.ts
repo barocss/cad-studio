@@ -107,3 +107,29 @@ test('DesignTablePanel model supports parametric family scaling, manual edits, a
   assert.equal(formatSignedDelta(1.25, 'g', 4.5), '+1.25 g (+4.5%)');
   assert.equal(formatBboxMM([60, 40, 12]), '60.0 × 40.0 × 12.0 mm');
 });
+
+test('#1465 & #1464: Configurations and Design Table share a single source of truth and buildActivePartInstance inserts active part', async () => {
+  const { readUnifiedConfigurationRows, syncRowsToDocDesignTable } = await import('../src/ui/designTablePanelModel');
+  const { buildActivePartInstance } = await import('../src/ui/LibraryPanel');
+  const doc = { ...starterDoc(), parameters: { width: 80 } };
+  const rows = [
+    { name: 'Small', parameters: { width: 50 } },
+    { name: 'Large', parameters: { width: 120 } },
+  ];
+  const synced = syncRowsToDocDesignTable(doc, rows, 'Large');
+  assert.equal(synced.designTable?.rows.length, 2);
+  assert.deepEqual(Object.keys(synced.configurations ?? {}), ['Small', 'Large']);
+  const unified = readUnifiedConfigurationRows(synced);
+  assert.deepEqual(unified.map(r => r.name), ['Small', 'Large']);
+
+  const koFeatures = extractSuppressibleFeatures(synced, 'ko');
+  if (koFeatures.length > 0) {
+    assert.match(koFeatures[0].label, /[가-힣]/);
+  }
+
+  const inst = buildActivePartInstance(synced, '파트 1', 'Small');
+  assert.ok(inst);
+  assert.equal(inst.name, '파트 1 (Small)');
+  assert.equal(inst.doc.parameters.width, 50);
+  assert.equal(inst.doc.instances, undefined);
+});

@@ -350,6 +350,8 @@
   "params.namePlaceholder": "Name",
   "params.add": "Add",
   "params.apply": "Apply",
+  "params.exprPlaceholder": "e.g. W * 0.5",
+  "params.setFormula": "Set",
   "params.save": "Save",
   "params.saveAsPlaceholder": "Save these values as…",
   "params.nowSuffix": " · now",

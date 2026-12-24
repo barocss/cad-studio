@@ -33,12 +33,13 @@ interface MetadataFieldProps {
   label: string;
   ariaLabel?: string;
   value: string;
+  placeholder?: string;
   set(value: string): void;
 }
 
-function MetadataField({ label, ariaLabel, value, set }: MetadataFieldProps) {
+function MetadataField({ label, ariaLabel, value, placeholder, set }: MetadataFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
-  return <label className={FIELD}><span>{label}</span><Input className={CONTROL} aria-label={ariaLabel ?? label} maxLength={120} value={draft ?? value}
+  return <label className={FIELD}><span>{label}</span><Input className={CONTROL} aria-label={ariaLabel ?? label} maxLength={120} placeholder={placeholder} value={draft ?? value}
     onChange={e => setDraft(e.target.value)} onBlur={() => { if (draft !== null) set(draft.trim()); setDraft(null); }}
     onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></label>;
 }
@@ -71,6 +72,7 @@ export interface DrawingMetadataProps {
   settings: DrawingSettings;
   wholeSettings?: DrawingSettings;
   massGrams?: number;
+  defaultMaterial?: string;
   onChange(next: DrawingSettings): void;
   onRefused(message: string): void;
 }
@@ -91,7 +93,7 @@ export function applyInlineTitleBlockField(
   return value ? { ...next, [key]: value } : next;
 }
 
-export function DrawingMetadata({ settings, wholeSettings = settings, massGrams, onChange, onRefused }: DrawingMetadataProps) {
+export function DrawingMetadata({ settings, wholeSettings = settings, massGrams, defaultMaterial, onChange, onRefused }: DrawingMetadataProps) {
   const locale = useStudioLocale();
   const massDisplay = formatMassGrams(massGrams);
   const block = settings.titleBlock ?? { template: 'basic' }, rows = settings.revisions ?? [];
@@ -137,7 +139,14 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
         {massDisplay && <span className="mono font-medium normal-case text-foreground/80" data-title-block-mass>{translateDrawing(locale, 'meta.massPrefix')} {massDisplay}</span>}
       </div>
       {inlineFields.map(([key, label]) => (
-        <MetadataField key={key} label={fieldLabel(key, label)} ariaLabel={label} value={block[key] ?? ''} set={value => commitField(key, value)} />
+        <MetadataField
+          key={key}
+          label={fieldLabel(key, label)}
+          ariaLabel={label}
+          value={block[key] ?? (key === 'material' ? (defaultMaterial ?? '') : '')}
+          placeholder={key === 'material' ? defaultMaterial : undefined}
+          set={value => commitField(key, value)}
+        />
       ))}
       <Collapsible aria-label={t('drawWs.meta.ariaFields')}>
         <CollapsibleTrigger className="w-full cursor-pointer text-left text-[11px] text-muted-foreground">{translateDrawing(locale, 'meta.moreFields')}</CollapsibleTrigger>
