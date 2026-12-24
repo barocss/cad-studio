@@ -765,8 +765,11 @@ export function appendMoldToolingToDoc(
   cavityMesh: MeshPayload,
   coreMesh: MeshPayload,
   baseName: string,
+  labels?: { readonly cavity?: string; readonly core?: string },
 ): StudioDoc {
   const prefix = baseName.trim() || 'Mold';
-  const withCavity = appendMeshPayloadToDoc(doc, cavityMesh, `${prefix} Cavity`);
-  return appendMeshPayloadToDoc(withCavity, coreMesh, `${prefix} Core`);
+  const cavityName = labels?.cavity?.trim() ? `${prefix} · ${labels.cavity.trim()}` : `${prefix} Cavity`;
+  const coreName = labels?.core?.trim() ? `${prefix} · ${labels.core.trim()}` : `${prefix} Core`;
+  const withCavity = appendMeshPayloadToDoc(doc, cavityMesh, cavityName);
+  return appendMeshPayloadToDoc(withCavity, coreMesh, coreName);
 }

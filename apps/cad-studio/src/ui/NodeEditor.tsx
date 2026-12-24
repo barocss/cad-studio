@@ -849,7 +849,33 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     nodes: draft,
   };
   const screwPitch = smoothScrewPitchField(draft, index), screwAngle = smoothScrewAngleField(draft, index);
-  const editable = editFields(draft, index, effectiveParameters, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft });
+  const rawEditable = editFields(draft, index, effectiveParameters, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft });
+  // Ensure `sheet-corner-relief` re-edit always exposes the Shape (Square/Round) selector (#1397).
+  const editable: typeof rawEditable =
+    draft[index]?.kind === 'sheet-corner-relief' && !rawEditable.some(f => f.key === 'shape')
+      ? [
+          {
+            kind: 'choice' as const,
+            key: 'shape',
+            label: 'Shape',
+            options: [
+              { value: 'square', label: 'Square' },
+              { value: 'round', label: 'Round' },
+            ],
+            get: (ns: ModelNode[]) => {
+              const cur = ns[index];
+              return cur?.kind === 'sheet-corner-relief' && cur.shape === 'round' ? 'round' : 'square';
+            },
+            set: (ns: ModelNode[], v: string) =>
+              ns.map((n, k) =>
+                k === index && n.kind === 'sheet-corner-relief'
+                  ? { ...n, shape: (v === 'round' ? 'round' : 'square') as 'square' | 'round' }
+                  : n,
+              ),
+          },
+          ...rawEditable,
+        ]
+      : rawEditable;
   const cavityDimension = rectangularSweepCavityWidthField(nodes, index) ?? pairedRacetrackCavityDepthField(nodes, index);
   const formatCleanNum = (v: number): number => {
     if (!Number.isFinite(v)) return v;

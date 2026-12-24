@@ -25,12 +25,14 @@ import { commandNumberRule, featureNumberInvalid, featureNumberRange, filletSect
 import { isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../app/commandZeroNeutral';
 import {
   computeShellSafeMaxThicknessMm,
+  EXTEND_SURFACE_MAX_SAFE_MM,
   KNURL_MAX_SAFE_TEETH,
   KNURL_MIN_SAFE_TEETH,
   PATTERN_MAX_SAFE_COUNT,
   resolveDomeMaxSafeHeightMm,
   resolveRibMaxSafeHeightMm,
   resolveRibMaxSafeSpanMm,
+  resolveSheetHemMaxSafeLengthMm,
 } from '../app/gizmoSafeLimits';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
 import type { EngineClient, ProposalOverlay } from '../engine/client';
@@ -201,6 +203,111 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         return;
       }
       for (const field of fields) {
+        if (
+          (active.cmd.id === 'sheet-flange' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-sheet-flange'))
+          && field.key === 'angle'
+        ) {
+          const rawAngle = Number(active.values[field.key]);
+          if (!Number.isFinite(rawAngle) || rawAngle < 1 || rawAngle > 179) {
+            lifetime.current.retire();
+            previewRun.current.next = null;
+            previewFor.current = null;
+            setPreviewBodies(null);
+            const locale = loadStudioLocale();
+            const safeAngle = !Number.isFinite(rawAngle) ? 90 : rawAngle < 1 ? 1 : 179;
+            const hint = studioT(locale, 'hud.flange.angleRangeHint', { min: '1', max: '179' });
+            setActive(a => a === active ? {
+              ...a,
+              preview: 'error',
+              error: {
+                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                hint,
+                detail: '',
+                diagnostic: {
+                  diagnosticCode: 'FLANGE_ANGLE_RANGE',
+                  measured: Number.isFinite(rawAngle) ? rawAngle : 180,
+                  limit: safeAngle,
+                  unit: 'deg',
+                  recoveryHint: hint,
+                  context: { fieldKey: 'angle' },
+                },
+              },
+            } : a);
+            return;
+          }
+        }
+        if (
+          (active.cmd.id === 'sheet-hem' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-sheet-hem'))
+          && field.key === 'length'
+          && active.values.hemType !== 'rolled'
+        ) {
+          const rawLen = Number(active.values[field.key]);
+          const maxHemLen = resolveSheetHemMaxSafeLengthMm(active, active.ctx.bodies);
+          if (maxHemLen !== null && Number.isFinite(rawLen) && rawLen > maxHemLen + 1e-6) {
+            lifetime.current.retire();
+            previewRun.current.next = null;
+            previewFor.current = null;
+            setPreviewBodies(null);
+            const locale = loadStudioLocale();
+            const hint = studioT(locale, 'hud.hem.lengthLimitHint', {
+              value: String(Math.round(rawLen * 100) / 100),
+              max: String(maxHemLen),
+            });
+            setActive(a => a === active ? {
+              ...a,
+              preview: 'error',
+              error: {
+                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                hint,
+                detail: '',
+                diagnostic: {
+                  diagnosticCode: 'HEM_LENGTH_SELF_INTERSECT',
+                  measured: rawLen,
+                  limit: maxHemLen,
+                  unit: 'mm',
+                  recoveryHint: hint,
+                  context: { fieldKey: 'length' },
+                },
+              },
+            } : a);
+            return;
+          }
+        }
+        if (
+          (active.cmd.id === 'extend-surface' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-extend-surface'))
+          && field.key === 'distance'
+        ) {
+          const rawDist = Number(active.values[field.key]);
+          if (Number.isFinite(rawDist) && rawDist > EXTEND_SURFACE_MAX_SAFE_MM) {
+            lifetime.current.retire();
+            previewRun.current.next = null;
+            previewFor.current = null;
+            setPreviewBodies(null);
+            const locale = loadStudioLocale();
+            const hint = studioT(locale, 'surface.error.extendDistanceTooLarge', {
+              value: String(Math.round(rawDist * 100) / 100),
+              max: String(EXTEND_SURFACE_MAX_SAFE_MM),
+            });
+            setActive(a => a === active ? {
+              ...a,
+              preview: 'error',
+              error: {
+                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                hint,
+                detail: '',
+                diagnostic: {
+                  diagnosticCode: 'EXTEND_SURFACE_MAX_LIMIT',
+                  measured: rawDist,
+                  limit: EXTEND_SURFACE_MAX_SAFE_MM,
+                  unit: 'mm',
+                  recoveryHint: hint,
+                  context: { fieldKey: 'distance' },
+                },
+              },
+            } : a);
+            return;
+          }
+        }
         if (field.kind === 'count' && active.cmd.id === 'face-knurl' && field.key === 'count') {
           const rawCount = Number(active.values[field.key]);
           const minCount = Math.max(KNURL_MIN_SAFE_TEETH, field.min ?? KNURL_MIN_SAFE_TEETH);

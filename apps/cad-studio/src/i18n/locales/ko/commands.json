@@ -356,6 +356,7 @@
   "cmd.replaceFace": "면 교체",
   "cmd.transformFace": "면 변환",
   "cmd.deleteFace": "면 삭제",
+  "cmd.directMoveEdge": "모서리 이동",
   "cmd.pivotFace": "면 회전",
   "cmd.splitFace": "면 분할",
   "cmd.defeature": "피처 제거",

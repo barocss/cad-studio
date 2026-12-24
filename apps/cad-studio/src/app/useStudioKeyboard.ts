@@ -737,6 +737,23 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
         current.current.replayHistory(redoY ? true : event.shiftKey);
         return;
       }
+      // Capture-phase Undo/Redo for 3D modeling workspaces (including Sheet Metal / Labs)
+      // so focused toolbar/panel buttons calling stopPropagation() cannot swallow Ctrl+Shift+Z Redo (#1397).
+      if (
+        !current.current.sketch.current
+        && !current.current.dialog.blocked
+        && !current.current.dialog.paletteOpen
+        && isUndoRedoKeyEvent(event)
+        && classifyFocusedWidget(event.target) !== 'text-input'
+        && !(typeof document !== 'undefined' && [...document.querySelectorAll('[role="dialog"]:not(.hud)')].some(el => el.getClientRects().length > 0))
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const redoY = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+          && (event.key.toLowerCase() === 'y' || event.code === 'KeyY');
+        current.current.replayHistory(redoY ? true : event.shiftKey);
+        return;
+      }
       if (!event.isComposing && (event.code === 'Escape' || event.key === 'Escape')) {
         if (event.target instanceof Element && event.target.closest('.model-dim-editor')) return;
         if (typeof document !== 'undefined' && document.querySelector('[data-sketch-precision-hud="true"][data-sketch-precision-active="true"]')) return;

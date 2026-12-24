@@ -7,6 +7,7 @@ import type { Active } from '../src/app/commandState';
 import {
   computeSheetSafeMaxThicknessMm,
   computeShellSafeMaxThicknessMm,
+  EXTEND_SURFACE_MAX_SAFE_MM,
   KNURL_MAX_SAFE_TEETH,
   resolveDomeMaxSafeHeightMm,
   resolveDraftMaxSafeDeg,
@@ -15,15 +16,24 @@ import {
   resolveProactiveFieldMax,
   resolveRibMaxSafeHeightMm,
   resolveRibMaxSafeSpanMm,
+  resolveSheetHemMaxSafeLengthMm,
   resolveShellMaxSafeThicknessMm,
   sketchProfileMinHalfSpanMm,
 } from '../src/app/gizmoSafeLimits';
+import { commandNumberRule, historyNumberRule } from '../src/app/featureNumberInput';
+import { sanitizeSurfaceErrorMessage } from '../src/surface/surfaceUiAndErrors';
 import { resolveStudioCommand } from '../src/app/directFaceRevolve';
 import { resolveFeatureDiagnostic } from '../src/app/featureDiagnostic';
 import { shouldClearIncompatibleSelectionForPrereq } from '../src/app/studioCommandLaunch';
 import { translateHudFieldLabel, translateNodeChoiceLabel } from '../src/i18n/fieldsRibbonI18n';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../src/app/coilHistoryEdit';
-import { withSurfaceEmbossEditHandles } from '../src/viewport/gizmos/historyEditGizmo';
+import {
+  withExtendSurfaceEditHandles,
+  withSheetCornerReliefEditCommand,
+  withSheetFlangeEditHandles,
+  withSheetHemEditHandles,
+  withSurfaceEmbossEditHandles,
+} from '../src/viewport/gizmos/historyEditGizmo';
 import { evaluateHudDomainGuards } from '../src/ui/hudDomainGuards';
 import { commandApplyReadiness } from '../src/state/commandApply';
 import { describeHistoryAction } from '../src/state/studioHistoryControls';
@@ -878,4 +888,112 @@ test('#1390: Surface Emboss blocks depth=0 & excessive 1000mm depth, caps slider
   assert.equal(depthHandle!.dir[2], -1, 'deboss arrow on +Z top face must point inward (-Z)');
   assert.ok(depthHandle!.flipOnZero, 'depth handle must preserve flipOnZero for emboss/deboss');
   assert.ok(editHandles.some(h => h.key === 'textX' && h.pair?.key === 'textY'), 'text-sourced emboss re-edit must expose XY puck');
+});
+
+test('#1397 & #1405: Hem safe length limit, Flange 1..179° range, Extend Surface max limit, Corner Relief shape, and re-edit 3D gizmos', () => {
+  // 1. Flange angle number rules match 1..179° in both create and history re-edit
+  assert.deepEqual(commandNumberRule('sheet-flange', 'angle'), { rangeMin: 1, rangeMax: 179, unit: 'deg' });
+  const sheetNodes = [
+    { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [80, 50], id: 'n0' },
+    { kind: 'sheet-base', sketch: 0, thickness: 1.5, bendRadius: 1.5, kFactor: 0.5, id: 'n1' },
+    { kind: 'sheet-flange', parent: { node: 1, side: 'solid' }, edges: ['n1.side0|n1.top'], length: 20, angle: 90, id: 'n2' },
+    { kind: 'sheet-hem', parent: { node: 2, side: 'solid' }, edges: ['n2.tip|n2.outer'], hemType: 'closed', length: 8, id: 'n3' },
+    { kind: 'sheet-corner-relief', parent: { node: 1, side: 'solid' }, edges: ['n1.side0|n1.side1'], shape: 'square', size: 3, id: 'n4' },
+  ] as const;
+  assert.deepEqual(historyNumberRule(sheetNodes as never, 2, 'angle'), { rangeMin: 1, rangeMax: 179, unit: 'deg' });
+
+  // 2. Flange ±180° is immediately blocked by domain guard (no stuck 'evaluating')
+  const flangeCmd = commands.find(c => c.id === 'sheet-flange')!;
+  const flange180Active = {
+    cmd: flangeCmd,
+    ctx: { doc: { nodes: sheetNodes }, bodies: [], selection: { bodies: [], faces: [], edges: [] } },
+    values: { length: 20, angle: 180 },
+    preview: 'ok',
+  } as unknown as Active;
+  const flangeGuard = evaluateHudDomainGuards(flange180Active, 'ko');
+  assert.equal(flangeGuard.domainBlocked, true);
+  assert.match(flangeGuard.domainErrorSummary ?? '', /1°~179°/);
+  assert.equal(resolveProactiveFieldMax(flange180Active, 'angle', []), 179);
+
+  // 3. Hem 100 mm on a 20 mm flange is blocked by safe max limit (~16.2 mm)
+  const dummySheetBody = {
+    key: 'b2',
+    ref: { node: 2, side: 'solid' },
+    sheet: { thickness: 1.5, bendRadius: 1.5, kFactor: 0.5 },
+    mesh: {
+      bounds: { min: [0, 0, 0], max: [80, 50, 20] },
+      faces: [],
+      edges: [],
+      positions: new Float32Array(0),
+      normals: new Float32Array(0),
+      indices: new Uint32Array(0),
+      faceOfVertex: new Int32Array(0),
+      edgeLines: new Float32Array(0),
+      edgeOfSegment: new Int32Array(0),
+    },
+  } as unknown as BodyResult;
+  const hemCmd = commands.find(c => c.id === 'sheet-hem')!;
+  const hem100Active = {
+    cmd: hemCmd,
+    ctx: { doc: { nodes: sheetNodes }, bodies: [dummySheetBody], selection: { bodies: [], faces: [], edges: [] } },
+    values: { hemType: 'closed', length: 100 },
+    preview: 'ok',
+  } as unknown as Active;
+  const maxHem = resolveSheetHemMaxSafeLengthMm(hem100Active, [dummySheetBody]);
+  assert.ok(maxHem !== null && maxHem < 20 && maxHem >= 10, `expected safe hem max < 20 mm, got ${maxHem}`);
+  const hemGuard = evaluateHudDomainGuards(hem100Active, 'ko');
+  assert.equal(hemGuard.domainBlocked, true);
+  assert.match(hemGuard.domainErrorSummary ?? '', /자기교차|안전 한계/);
+
+  // 4. Extend Surface 100000 mm is blocked with distinct upper-limit Korean error (not 'positive dimension')
+  const extendCmd = commands.find(c => c.id === 'extend-surface')!;
+  const extendHugeActive = {
+    cmd: extendCmd,
+    ctx: { doc: { nodes: [] }, bodies: [], selection: { bodies: [], faces: [], edges: [] } },
+    values: { distance: 100000 },
+    preview: 'ok',
+  } as unknown as Active;
+  assert.equal(resolveProactiveFieldMax(extendHugeActive, 'distance', []), EXTEND_SURFACE_MAX_SAFE_MM);
+  const extendGuard = evaluateHudDomainGuards(extendHugeActive, 'ko');
+  assert.equal(extendGuard.domainBlocked, true);
+  assert.match(extendGuard.domainErrorSummary ?? '', /안전 상한/);
+  assert.match(
+    sanitizeSurfaceErrorMessage('Extend surface distance (100000 mm) exceeds the safe upper limit (5000 mm).', 'ko'),
+    /안전 상한/,
+  );
+
+  // 5. Re-edit 3D gizmos & Corner Relief Shape field
+  const baseEditStub = {
+    id: 'edit',
+    label: 'Edit',
+    icon: 'edit',
+    group: 'modify' as const,
+    available: () => ({ ok: true as const }),
+    defaults: () => ({ size: 3, length: 20, angle: 90, distance: 15 }),
+    fields: () => [{ key: 'size', label: 'Size', kind: 'mm' as const }],
+    build: (c: Ctx) => c.doc,
+  };
+  const stubCtx = { doc: { nodes: sheetNodes }, bodies: [dummySheetBody], selection: { bodies: [], faces: [], edges: [] } } as unknown as Ctx;
+
+  const flangeEdit = withSheetFlangeEditHandles(baseEditStub, 2, sheetNodes as never);
+  const flangeHandles = flangeEdit.handles!(stubCtx, { length: 20, angle: 90 });
+  assert.ok(flangeHandles.some(h => h.key === 'length'), 'flange re-edit must mount length gizmo');
+  assert.ok(flangeHandles.some(h => h.key === 'angle'), 'flange re-edit must mount angle gizmo');
+
+  const hemEdit = withSheetHemEditHandles(baseEditStub, 3, sheetNodes as never);
+  const hemHandles = hemEdit.handles!(stubCtx, { hemType: 'closed', length: 8 });
+  assert.ok(hemHandles.some(h => h.key === 'length'), 'hem re-edit must mount length gizmo');
+
+  const reliefEdit = withSheetCornerReliefEditCommand(baseEditStub, 4, sheetNodes as never);
+  const reliefFields = reliefEdit.fields!(stubCtx, { shape: 'square', size: 3 });
+  assert.ok(reliefFields.some(f => f.key === 'shape'), 'corner relief re-edit must include Shape selector');
+  const reliefHandles = reliefEdit.handles!(stubCtx, { shape: 'square', size: 3 });
+  assert.ok(reliefHandles.some(h => h.key === 'size'), 'corner relief re-edit must mount size gizmo');
+
+  const extendNodes = [
+    { kind: 'extend-surface', parent: { node: 0, side: 'sheet' }, edges: [], distance: 15 },
+  ] as const;
+  const extendEdit = withExtendSurfaceEditHandles(baseEditStub, 0, extendNodes as never);
+  const extendHandles = extendEdit.handles!(stubCtx, { distance: 15 });
+  assert.ok(extendHandles.some(h => h.key === 'distance'), 'extend-surface re-edit must mount distance gizmo');
 });

@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from './ui/atoms';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Profiler, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { commands } from '@barocss/cad-model/app';
+import { bodyName, commands } from '@barocss/cad-model/app';
 import { featureLabel, setBlobStore } from '@barocss/cad-model/doc';
 import { boundsOf } from '@barocss/cad-model/engine';
 import { fmt, prefixDoc } from '@barocss/cad-model/doc';
@@ -23,7 +23,8 @@ import { StudioInspectorColumn } from './app/controllers/StudioInspectorColumn';
 import { StudioLeftPanel } from './app/controllers/StudioLeftPanel';
 import { KeymapProvider } from './app/commands/useKeymapPreferences';
 import { StudioStageOverlays } from './app/controllers/StudioStageOverlays';
-import { StudioLocaleProvider, useStudioT } from './i18n/StudioLocaleContext';
+import { StudioLocaleProvider, useStudioLocale, useStudioT } from './i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from './i18n/fieldsRibbonI18n';
 import {
   loadQuadViewportState,
   saveQuadViewportState,
@@ -147,6 +148,7 @@ const PmiSheetBridge = lazy(() => import('./viewport/PmiSheetBridge').then(m => 
 function StudioShell() {
   countRender('App');
   const t = useStudioT();
+  const studioLocale = useStudioLocale();
   const [selectedSketchShapeIndices, setSelectedSketchShapeIndices] = useState<readonly number[]>([]);
   const handleActivateSketchShapeIndex = useCallback((shapeIndex: number) => {
     setSelectedSketchShapeIndices([shapeIndex]);
@@ -405,21 +407,19 @@ function StudioShell() {
   }, [discardRouteRef, dockDocked, layout, routePanelOpen, setRoutePanelOpen]);
 
   const handleOpenDesignPlugin = useCallback((tab: DesignPluginTab) => {
-    setDesignPluginTab(prev => {
-      const next = prev === tab ? null : tab;
-      if (next !== null) {
-        if (routePanelOpen) {
-          discardRouteRef.current();
-          setRoutePanelOpen(false);
-        }
-        setCarvePanelOpen(false);
-        setTpmsLatticePanelOpen(false);
-        layout.setDockCollapsed(false);
-        if (!dockDocked) layout.setDockSheet(true);
+    const next = designPluginTab === tab ? null : tab;
+    if (next !== null) {
+      if (routePanelOpen) {
+        discardRouteRef.current();
+        setRoutePanelOpen(false);
       }
-      return next;
-    });
-  }, [discardRouteRef, dockDocked, layout, routePanelOpen, setRoutePanelOpen]);
+      setCarvePanelOpen(false);
+      setTpmsLatticePanelOpen(false);
+      layout.setDockCollapsed(false);
+      if (!dockDocked) layout.setDockSheet(true);
+    }
+    setDesignPluginTab(next);
+  }, [designPluginTab, discardRouteRef, dockDocked, layout, routePanelOpen, setRoutePanelOpen]);
 
   const handleStartCarveSketchOnPlane = useCallback((slot: CarveViewSlotId) => {
     const meta = CARVE_SLOT_META[slot];
@@ -1554,6 +1554,7 @@ function StudioShell() {
   const dismissExclusiveInspectors = useCallback((opts?: { keepSelection?: boolean }) => {
     c.interference.close();
     setCarvePanelOpen(false);
+    setDesignPluginTab(null);
     setLibraryOpen(false);
     setBomOpen(false);
     setRebuildOpen(false);
@@ -1648,8 +1649,30 @@ function StudioShell() {
     || (c.selection.vertices?.length ?? 0) > 0
     || instanceSel.length > 0
     || directSel.length > 0;
+  // Auto-switch right drawer to the Analysis & Notes ('display') tab and expand it whenever a
+  // Kernel Design Plugin (Mold Split / Convergent / V-Carve) is opened from the ribbon (#1404).
+  const prevDesignPluginTabRef = useRef<DesignPluginTab | null>(null);
+  useEffect(() => {
+    const prev = prevDesignPluginTabRef.current;
+    prevDesignPluginTabRef.current = designPluginTab;
+    if (designPluginTab === null || designPluginTab === prev) return;
+    c.interference.close();
+    setCarvePanelOpen(false);
+    setTpmsLatticePanelOpen(false);
+    setLibraryOpen(false);
+    setBomOpen(false);
+    setRebuildOpen(false);
+    setVariantsOpen(false);
+    c.setMeasure(null);
+    c.setCutDraft(null);
+    if (chat && !proposalsForceChatSlot) setChat(false);
+    setDockTab('display');
+    layout.setDockCollapsed(false);
+    if (!dockDocked) layout.setDockSheet(true);
+  }, [c, chat, designPluginTab, dockDocked, layout, proposalsForceChatSlot, setBomOpen, setChat, setLibraryOpen, setRebuildOpen, setVariantsOpen]);
+
   const hasBlockingInspectorTask =
-    Boolean(active) || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || tpmsLatticePanelOpen || hasDedicatedInspectorSurface;
+    Boolean(active) || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || tpmsLatticePanelOpen || designPluginTab !== null || hasDedicatedInspectorSurface;
   const activeCommandOrCut = hudInInspector || Boolean(c.cutDraft);
   const activeInspectorTask = activeCommandOrCut || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || tpmsLatticePanelOpen || hasDedicatedInspectorSurface;
   const prevActiveCommandOrCutRef = useRef(false);
@@ -2276,7 +2299,7 @@ function StudioShell() {
         ) : showDockTabs ? (
           <div className="dock-head" data-inspector-drawer-header="true">
             <DockTabs aria-label="Inspector sections">
-              <DockTab active={activeDockTab === 'inspect'} cadTabId="inspect" onClick={() => setDockTab('inspect')}>
+              <DockTab active={activeDockTab === 'inspect'} cadTabId="inspect" onClick={() => { setDesignPluginTab(null); setDockTab('inspect'); }}>
                 {t('inspector.properties')}
               </DockTab>
               <DockTab
@@ -2288,7 +2311,7 @@ function StudioShell() {
                 {t('display.tabLabel')}
               </DockTab>
               {workspace === 'Design' && developerMode && (
-                <DockTab active={activeDockTab === 'labs'} cadTabId="labs" onClick={() => setDockTab('labs')}>
+                <DockTab active={activeDockTab === 'labs'} cadTabId="labs" onClick={() => { setDesignPluginTab(null); setDockTab('labs'); }}>
                   {t('display.labsTab')}
                 </DockTab>
               )}
@@ -2389,21 +2412,24 @@ function StudioShell() {
           </Suspense>
         ) : designPluginTab !== null && workspace === 'Design' && !sketch && !active && !hasDedicatedInspectorSurface ? (
           <Suspense fallback={null}>
-            <DesignPluginsPanel
-              doc={doc}
-              activeTab={designPluginTab}
-              onChangeTab={setDesignPluginTab}
-              selectedBody={selBodies[0] ?? null}
-              selectedBodyName={(() => {
-                const b = selBodies[0];
-                if (!b) return null;
-                const node = b.ref !== undefined ? doc.nodes[b.ref.node] : undefined;
-                return (node && 'name' in node && typeof node.name === 'string' && node.name.trim()) ? node.name : b.key;
-              })()}
-              onCommitDoc={nextDoc => commit(nextDoc)}
-              onNotify={notifyCanvasVectorNetwork}
-              onClose={() => setDesignPluginTab(null)}
-            />
+            {(() => {
+              const pluginBody = selBodies[0] ?? (bodies.length === 1 ? bodies[0] : null);
+              const pluginBodyName = pluginBody
+                ? formatTreeFeatureLabel(bodyName(doc, pluginBody), studioLocale)
+                : null;
+              return (
+                <DesignPluginsPanel
+                  doc={doc}
+                  activeTab={designPluginTab}
+                  onChangeTab={setDesignPluginTab}
+                  selectedBody={pluginBody}
+                  selectedBodyName={pluginBodyName}
+                  onCommitDoc={nextDoc => commit(nextDoc)}
+                  onNotify={notifyCanvasVectorNetwork}
+                  onClose={() => setDesignPluginTab(null)}
+                />
+              );
+            })()}
           </Suspense>
         ) : activeDockTab === 'inspect' ? (
           <StudioInspectorColumn

@@ -661,6 +661,83 @@ export function resolveSurfaceEmbossMaxSafeDepthMm(
   return { maxMm: safeEmboss, bodyThicknessMm: roundedThickness, isDeboss: false };
 }
 
+/** Maximum safe surface extension distance (mm) to prevent runaway geometry blowup (#1405). */
+export const EXTEND_SURFACE_MAX_SAFE_MM = 5000;
+
+/**
+ * Estimates the maximum safe hem length (mm) for `sheet-hem` along the selected flange edge
+ * so the folded hem leg cannot penetrate the adjacent base plate / wall (#1397).
+ */
+export function resolveSheetHemMaxSafeLengthMm(
+  active: Active | null | undefined,
+  bodies: readonly BodyResult[],
+): number | null {
+  if (!active) return null;
+  if (active.values.hemType === 'rolled') return null;
+  const edgePick = active.ctx.selection.edges[0];
+  const body = (edgePick ? bodies[edgePick.body] : undefined)
+    ?? bodies.find(b => b.sheet !== undefined)
+    ?? bodies[0];
+  if (!body) return null;
+  const thickness = body.sheet?.thickness ?? 1.5;
+  const bendRadius = body.sheet?.bendRadius ?? thickness;
+  const bendClearance = bendRadius + thickness * 1.5;
+
+  // Prefer the exact flange leg length from the face adjacent to the picked edge.
+  if (edgePick && body.mesh.edges[edgePick.edge]) {
+    const edge = body.mesh.edges[edgePick.edge]!;
+    const ex = edge.b[0] - edge.a[0];
+    const ey = edge.b[1] - edge.a[1];
+    const ez = edge.b[2] - edge.a[2];
+    const eLen = Math.hypot(ex, ey, ez);
+    if (eLen > 1e-6) {
+      const eDir = [ex / eLen, ey / eLen, ez / eLen] as const;
+      const mid = [
+        (edge.a[0] + edge.b[0]) * 0.5,
+        (edge.a[1] + edge.b[1]) * 0.5,
+        (edge.a[2] + edge.b[2]) * 0.5,
+      ] as const;
+      // Find planar skin faces adjacent to this edge whose span perpendicular to the edge is > 2 * thickness.
+      let bestLegSpan = Infinity;
+      const edgeNames = new Set(edge.names.flatMap(n => n.split('|')));
+      for (const f of body.mesh.faces) {
+        if (f.kind !== 'plane') continue;
+        const matchesName = edgeNames.has(f.name) || (f.nativePlaneName ? edgeNames.has(f.nativePlaneName) : false);
+        if (!matchesName) continue;
+        // Distance from edge midpoint to face centroid along direction perpendicular to edge.
+        const dx = f.centroid[0] - mid[0];
+        const dy = f.centroid[1] - mid[1];
+        const dz = f.centroid[2] - mid[2];
+        const proj = dx * eDir[0] + dy * eDir[1] + dz * eDir[2];
+        const perp = Math.hypot(dx - proj * eDir[0], dy - proj * eDir[1], dz - proj * eDir[2]);
+        const fullLeg = perp * 2;
+        if (fullLeg > thickness * 1.5 && fullLeg < bestLegSpan) {
+          bestLegSpan = fullLeg;
+        }
+      }
+      if (Number.isFinite(bestLegSpan) && bestLegSpan < Infinity) {
+        const safe = Math.max(1, Math.floor((bestLegSpan - bendClearance) * 10) / 10);
+        return safe;
+      }
+    }
+  }
+
+  // Fallback for re-edit or when native edge-face lookup didn't match: check parent flange node length in doc.
+  const docNodes = active.ctx.doc.nodes;
+  for (let i = docNodes.length - 1; i >= 0; i--) {
+    const n = docNodes[i];
+    if (n?.kind === 'sheet-flange' && typeof n.length === 'number' && Number.isFinite(n.length) && n.length > 0) {
+      return Math.max(1, Math.floor((n.length - bendClearance) * 10) / 10);
+    }
+  }
+  const { min, max } = body.mesh.bounds;
+  const spans = [Math.abs(max[0] - min[0]), Math.abs(max[1] - min[1]), Math.abs(max[2] - min[2])]
+    .filter(s => Number.isFinite(s) && s > thickness * 2);
+  if (spans.length === 0) return null;
+  const minFlangeSpan = Math.min(...spans);
+  return Math.max(1, Math.floor((minFlangeSpan - bendClearance) * 10) / 10);
+}
+
 /**
  * Unified proactive upper bound for 3D gizmos and HUD spinbuttons/sliders.
  * Returns `null` when no geometric upper bound applies.
@@ -676,6 +753,24 @@ export function resolveProactiveFieldMax(
     && fieldKey === 'depth'
   ) {
     return resolveSurfaceEmbossMaxSafeDepthMm(active, bodies)?.maxMm ?? null;
+  }
+  if (
+    (active.cmd.id === 'sheet-hem' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-sheet-hem'))
+    && fieldKey === 'length'
+  ) {
+    return resolveSheetHemMaxSafeLengthMm(active, bodies);
+  }
+  if (
+    (active.cmd.id === 'sheet-flange' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-sheet-flange'))
+    && fieldKey === 'angle'
+  ) {
+    return 179;
+  }
+  if (
+    (active.cmd.id === 'extend-surface' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-extend-surface'))
+    && fieldKey === 'distance'
+  ) {
+    return EXTEND_SURFACE_MAX_SAFE_MM;
   }
   if (active.cmd.id === 'extrude' && fieldKey === 'draft') {
     return resolveExtrudeMaxSafeDraftDeg(active);

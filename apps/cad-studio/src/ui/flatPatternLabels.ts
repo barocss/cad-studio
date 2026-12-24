@@ -35,12 +35,23 @@ function overlaps(a: Box, b: Box): boolean {
   return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 }
 
+export interface FlatPatternObstacleBox {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
 /**
  * Vertically separate overlapping bend/form SVG annotation labels in a Flat Pattern drawing
  * while keeping non-overlapping labels at their exact anchor coordinates.
+ * Also avoids optional inner cutout obstacle boxes (e.g. Flat Cut holes/slots, #1397).
  */
-export function layoutFlatPatternLabels(items: readonly FlatPatternLabelInput[]): Map<string, FlatPatternLabelPlacement> {
-  const placed: Box[] = [];
+export function layoutFlatPatternLabels(
+  items: readonly FlatPatternLabelInput[],
+  obstacles: readonly FlatPatternObstacleBox[] = [],
+): Map<string, FlatPatternLabelPlacement> {
+  const placed: Box[] = [...obstacles];
   const out = new Map<string, FlatPatternLabelPlacement>();
 
   for (const item of items) {
@@ -49,7 +60,7 @@ export function layoutFlatPatternLabels(items: readonly FlatPatternLabelInput[])
     let candidate = labelBox(item.x, chosenY, item.text, item.fontSize);
 
     if (placed.some(b => overlaps(b, candidate))) {
-      for (let k = 1; k <= 8; k++) {
+      for (let k = 1; k <= 12; k++) {
         const downY = item.y + k * step;
         const downBox = labelBox(item.x, downY, item.text, item.fontSize);
         if (!placed.some(b => overlaps(b, downBox))) {

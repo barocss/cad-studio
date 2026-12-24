@@ -1077,7 +1077,7 @@ export function SimulateWorkspacePanel({
           </div>
         )}
 
-        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+        <div className="mt-1.5 flex flex-col gap-1.5">
           <div className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
             <span>{t('simulate.bc.constraintKind')}</span>
             <Select
@@ -1096,13 +1096,13 @@ export function SimulateWorkspacePanel({
           </div>
           <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
             <span>{t('simulate.bc.pressureLabel')}</span>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1.5">
               <Input
                 type="number"
                 aria-label={t('simulate.bc.pressureLabel')}
                 min={0}
                 step={0.1}
-                className="h-7 text-xs"
+                className="h-7 min-w-[76px] flex-1 text-xs"
                 value={draftPressureText}
                 onChange={e => setDraftPressureText(e.target.value)}
                 onKeyDown={e => e.stopPropagation()}
@@ -1111,6 +1111,7 @@ export function SimulateWorkspacePanel({
                 type="button"
                 size="xs"
                 variant="outline"
+                className="h-auto shrink-0 whitespace-normal py-1 text-left leading-tight"
                 data-simulate-pressure-convert="true"
                 onClick={applyPressureAsForce}
               >
@@ -1257,8 +1258,8 @@ export function SimulateWorkspacePanel({
 
         {!outcome && invalidatedReason && (
           <StatusBanner tone="warn" className="mt-2" data-simulate-invalidated-notice={invalidatedReason}>
-            <div className="flex items-center justify-between gap-2">
-              <span>
+            <div className="flex flex-col items-start gap-1.5">
+              <span className="leading-snug">
                 {t(
                   invalidatedReason === 'load'
                     ? 'simulate.freshness.loadInvalidated'
@@ -1274,6 +1275,7 @@ export function SimulateWorkspacePanel({
                   type="button"
                   size="xs"
                   variant="outline"
+                  className="h-auto whitespace-normal py-1 text-left leading-tight"
                   onClick={() => {
                     setInvalidatedReason(null);
                     onSolve(study);

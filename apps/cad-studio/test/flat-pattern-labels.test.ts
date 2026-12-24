@@ -93,3 +93,21 @@ test('#1336 FlatPatternDialog safely renders sheet bodies with 90° flange, 180�
   const stylesCss = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
   assert.match(stylesCss, /\.toast\.flat-pattern\s*\{[^}]*position:\s*fixed[^}]*100vw/);
 });
+
+test('#1397 layoutFlatPatternLabels offsets bend notes clear of inner Flat Cut cutout obstacle boxes', () => {
+  const placed = layoutFlatPatternLabels(
+    [
+      { id: 'bend-0', x: 40, y: 25, text: 'UP 90° R1.5', fontSize: 1.6 },
+      { id: 'bend-1', x: 40, y: 27, text: 'DOWN 90° R1.5', fontSize: 1.6 },
+    ],
+    [{ x0: 33, y0: 18, x1: 47, y1: 32 }],
+  );
+  const b0 = placed.get('bend-0')!;
+  const b1 = placed.get('bend-1')!;
+  // Label box sits slightly above anchor y (dy="-0.4em"), so y1 = y - fontSize * 1.28 * 0.15
+  const topY = (y: number) => y - 1.6 * 1.28 * 1.15;
+  const botY = (y: number) => y - 1.6 * 1.28 * 0.15;
+  assert.ok(botY(b0.y) <= 18 || topY(b0.y) >= 32, `expected bend-0 label box [${topY(b0.y)}, ${botY(b0.y)}] to clear cutout [18, 32]`);
+  assert.ok(botY(b1.y) <= 18 || topY(b1.y) >= 32, `expected bend-1 label box [${topY(b1.y)}, ${botY(b1.y)}] to clear cutout [18, 32]`);
+  assert.ok(Math.abs(b0.y - b1.y) >= 2.0, `expected bend-0 and bend-1 not to overlap each other`);
+});

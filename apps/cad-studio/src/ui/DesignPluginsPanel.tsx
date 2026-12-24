@@ -239,7 +239,10 @@ export function DesignPluginsPanel({
   const handleAddMold = () => {
     if (!onCommitDoc || !moldResult?.valid || !moldResult.cavityMesh || !moldResult.coreMesh) return;
     const base = selectedBodyName?.trim() || selectedBody?.key || 'Mold';
-    const nextDoc = appendMoldToolingToDoc(doc, moldResult.cavityMesh, moldResult.coreMesh, base);
+    const nextDoc = appendMoldToolingToDoc(doc, moldResult.cavityMesh, moldResult.coreMesh, base, {
+      cavity: t('designPlugins.mold.cavitySuffix'),
+      core: t('designPlugins.mold.coreSuffix'),
+    });
     if (onCommitDoc(nextDoc)) {
       const totalTris = moldResult.cavityMesh.triangleCount + moldResult.coreMesh.triangleCount;
       const hint = t('designPlugins.mold.addedHint', {

@@ -195,14 +195,14 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
         // A finished sketch no feature uses yet: click picks it as a profile (Shift adds) and opens its editor.
         <button key={i} data-node-index={i} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} aria-label={summary.label} className={'hs sketch' + (i >= markerAt ? ' rolled' : '') + (selectedSketchSet.has(i) ? ' picked' : '') + (editNode === i ? ' edit' : '') + (isReader ? ' param-reader-highlight' : '')} title={summary.tooltip} data-tip={summary.label} data-tip-desc={summary.desc} {...hoverProps}
           onPointerDown={rememberFocus} onClick={e => { pickProfile(i, e.shiftKey); openHistorySketch(i, e.currentTarget); }} onDoubleClick={() => setMarker(i + 1 >= totalNodes ? null : i + 1)}
-          onContextMenu={e => { e.preventDefault(); setHistoryMenu({ at: { x: e.clientX, y: e.clientY }, index: i, focus: takeFocus(e), opener: e.currentTarget }); }}>
+          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setHistoryMenu({ at: { x: e.clientX, y: e.clientY }, index: i, focus: takeFocus(e), opener: e.currentTarget }); }}>
           <span className="hs-node-badge"><Icon name="cad-sketch" small /></span>{historyLabels && <span className="hs-label">{summary.label}</span>}</button>
       );
     }
     return (
       <button key={i} data-node-index={i} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} aria-label={summary.label} className={'hs' + (i >= markerAt ? ' rolled' : '') + (editNode === i ? ' edit' : '') + (isReader ? ' param-reader-highlight' : '') + (n.suppressed ? ' suppressed' : '') + (n.rematched || n.held ? ' rematched' : '')} title={summary.tooltip} data-tip={summary.label} data-tip-desc={summary.desc} {...hoverProps}
         onPointerDown={rememberFocus} onClick={openHistoryFeature} onDoubleClick={() => setMarker(i + 1 >= totalNodes ? null : i + 1)}
-        onContextMenu={e => { e.preventDefault(); setHistoryMenu({ at: { x: e.clientX, y: e.clientY }, index: i, focus: takeFocus(e), opener: e.currentTarget }); }}>
+        onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setHistoryMenu({ at: { x: e.clientX, y: e.clientY }, index: i, focus: takeFocus(e), opener: e.currentTarget }); }}>
         <span className={"hs-node-badge " + (n.held ? "is-failed" : n.suppressed || n.rematched ? "is-warn" : "is-ok")}><Icon name={iconFor(n)} small />{n.suppressed && <span className="hs-suppressed-mark" aria-hidden="true">⊘</span>}</span>{historyLabels && <span className="hs-label">{summary.label}</span>}</button>
     );
   };

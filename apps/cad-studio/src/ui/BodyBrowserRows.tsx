@@ -438,9 +438,10 @@ function renderPreservedBodyLabel(displayName: string, last: string | null, show
     if (split.dimension) {
       return (
         <span className="ol-label" style={OL_LABEL_FLEX_STYLE}>
-          <span style={OL_LABEL_TRUNCATE_STYLE}>
-            {displayName}<span className="muted"> · {split.prefix}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0, maxWidth: '64%' }}>
+            {displayName}
           </span>
+          <span className="muted" style={OL_LABEL_TRUNCATE_STYLE}> · {split.prefix}</span>
           <span className="muted" style={OL_LABEL_DIM_STYLE}>{split.dimension}</span>
         </span>
       );

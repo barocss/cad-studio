@@ -116,6 +116,7 @@
   "tooltip.replaceFace": "Replace a supported planar face with an angled or offset target plane.",
   "tooltip.transformFace": "Move, rotate, or resize selected faces directly on the solid.",
   "tooltip.deleteFace": "Delete and heal selected holes, bosses, fillets, or chamfers cleanly.",
+  "tooltip.directMoveEdge": "Move or offset a selected solid edge directly without re-sketching.",
   "tooltip.pivotFace": "Tilt a planar face by pivoting it about a selected edge.",
   "tooltip.splitFace": "Split a selected face along a projected curve or silhouette pull direction.",
   "tooltip.defeature": "Automatically detect and remove small holes, fillets, chamfers, and bosses.",
