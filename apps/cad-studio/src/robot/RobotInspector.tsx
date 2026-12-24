@@ -20,6 +20,7 @@ import {
 import { buildServoBracketInstance } from '../robotics/servoCatalog';
 import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { applyJointPoseToDoc } from '../viewport/instancePose';
 
 import type { RecordVideoOptions } from '../viewport/useRenderPlayback';
 import {
@@ -91,6 +92,19 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
         solverDof={solvedAssemblyState?.dof}
         onValue={(k, v) => { stopMotion(); setJointPlaying(null); setJointValues(x => ({ ...x, [k]: v })); }}
         onApplyPose={pose => { stopMotion(); setJointPlaying(null); setJointValues(pose); }}
+        onCommitJointPose={(k, v) => {
+          stopMotion();
+          setJointPlaying(null);
+          const nextValues = { ...poseStore.get(), [k]: v };
+          setJointValues(nextValues);
+          if (!canChangeDocument()) return;
+          const nextDoc = applyJointPoseToDoc(doc, jointTree, nextValues, bodies.length > 0);
+          if (!nextDoc) return;
+          pushUndo();
+          if (!setDoc(nextDoc)) return;
+          setDirty(true);
+          setJointValues({});
+        }}
         onHome={() => { stopMotion(); setJointPlaying(null); setJointValues({}); }} playing={jointPlaying} onPlay={k => { stopMotion(); setJointPlaying(k); }} links={linkInertias}
         motionState={{ time: motionTime, inputs: jointInputStore, context: loopMotionContext, motion, waypoints: jointWaypoints, playing: motionPlaying, loop: motionLoop, speed: motionSpeed,
           contact: contactShown && motionContact

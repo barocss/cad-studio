@@ -51,7 +51,9 @@ export interface RobotExportOptions {
  * so Assembly Joints do not warn about an empty base part (#1333).
  */
 export function resolveEffectiveRobotDoc(doc: StudioDoc, bodies: readonly BodyResult[]): StudioDoc {
-  if (doc.robot?.base || bodies.length > 0 || !doc.instances?.length) return doc;
+  if (bodies.length > 0 || !doc.instances?.length) return doc;
+  const currentBase = doc.robot?.base;
+  if (currentBase && doc.instances.some(i => i.id === currentBase)) return doc;
   const preferred = doc.instances.find(i => i.grounded && !i.hidden)
     ?? doc.instances.find(i => i.grounded)
     ?? doc.instances.find(i => !i.hidden)

@@ -173,3 +173,79 @@ test('#1426 Surface Loft re-edit exposes section selectors & order toggle, 3D ta
   );
   assert.equal(handles.length, 2, 'surface-loft must provide start & end 3D tangent handles');
 });
+
+test('#1488 Tab & Slot timeline chip dispatches re-edit, exposes context menu, and uncollapses Inspect dock from Labs', async () => {
+  const { computeImplicitlySuppressedNodes } = await import('../src/ui/FeatureHistoryBar');
+  const { buildHistoryChipSummary } = await import('../src/ui/historyChipSummary');
+  const { createHistoryFeatureNavigation } = await import('../src/state/useHistoryEditorSession');
+  const { editFields } = await import('@barocss/cad-model/app');
+
+  const plateA = { kind: 'sheet-base', id: 'plateA', width: 40, length: 25, thickness: 1.5 };
+  const plateB = { kind: 'sheet-base', id: 'plateB', width: 26, length: 18, thickness: 1.5 };
+  const tabSlot = {
+    kind: 'tab-and-slot',
+    id: 'ts1',
+    plateA: { node: 1, side: 'solid' },
+    edges: ['e0'],
+    plateB: { node: 0, side: 'solid' },
+    faces: ['f0'],
+    length: 4,
+    height: 4,
+    count: 3,
+    edgeOffset: 2,
+    clearance: 0.1,
+    through: true,
+  };
+  const nodes = [plateA, plateB, tabSlot] as unknown as import('@barocss/cad-model/doc').ModelNode[];
+  const doc = { format: 'barocss-cad-model', version: 1, parameters: {}, nodes, outputs: {} } as unknown as import('@barocss/cad-model/doc').StudioDoc;
+
+  // 1. Tab & Slot exposes editable fields for re-edit in NodeEditor.
+  const fields = editFields(nodes, 2, {});
+  const fieldKeys = fields.map(f => f.key);
+  assert.ok(fieldKeys.includes('length'), 'Tab & Slot must expose Tab length field');
+  assert.ok(fieldKeys.includes('height'), 'Tab & Slot must expose Tab height field');
+  assert.ok(fieldKeys.includes('count'), 'Tab & Slot must expose Tab count field');
+  assert.ok(fieldKeys.includes('clearance'), 'Tab & Slot must expose Slot clearance field');
+
+  // 2. Timeline chip summary resolves "Tab & Slot 4×4 × 3" and FeatureHistoryBar wires onClick + onContextMenu.
+  const summary = buildHistoryChipSummary(doc, 2, nodes.length, 'en');
+  assert.equal(summary.label, 'Tab & Slot 4×4 × 3');
+  const barSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/FeatureHistoryBar.tsx'), 'utf8');
+  assert.match(barSrc, /onClick=\{openHistoryFeature\}/);
+  assert.match(barSrc, /onContextMenu=\{e => \{ e\.preventDefault\(\); e\.stopPropagation\(\); setHistoryMenu\(/);
+
+  // 3. Left-clicking timeline chip dispatches prepare + openFromHistory for tab-and-slot.
+  const calls: string[] = [];
+  const nav = createHistoryFeatureNavigation({
+    doc,
+    editNode: null,
+    hasEditorDraft: () => false,
+    readFeatureTransitionDraft: () => null,
+    switchWhenReady: action => action(),
+    changes: {
+      prepare: (idx, node) => { calls.push(`prepare:${idx}:${node.kind}`); },
+      openCommand: () => { calls.push('openCommand'); },
+      openFromHistory: idx => { calls.push(`openFromHistory:${idx}`); },
+      setEditNode: idx => { calls.push(`setEditNode:${idx}`); },
+    },
+  });
+  nav.openHistoryFeature({
+    currentTarget: { dataset: { nodeIndex: '2' } } as unknown as HTMLButtonElement,
+  } as unknown as import('react').MouseEvent<HTMLButtonElement>);
+  assert.deepEqual(calls, ['prepare:2:tab-and-slot', 'openFromHistory:2']);
+
+  // 4. Implicit suppression tracks plateA / plateB dependencies of tab-and-slot.
+  const suppressedNodes = [
+    { ...plateA, suppressed: true },
+    plateB,
+    tabSlot,
+  ] as unknown as import('@barocss/cad-model/doc').ModelNode[];
+  const implicit = computeImplicitlySuppressedNodes(suppressedNodes);
+  assert.equal(implicit.has(2), true, 'Suppressing plateB must mark downstream tab-and-slot as implicitly suppressed');
+
+  // 5. App.tsx & useStudioSessionController.ts switch back to Inspect and expand dock on editNode !== null.
+  const appSrc = readFileSync(resolve(import.meta.dirname, '../src/App.tsx'), 'utf8');
+  assert.match(appSrc, /if \(editNode === null\) return;[\s\S]*setDesignPluginTab\(null\);[\s\S]*setDockTab\('inspect'\);[\s\S]*layout\.setDockCollapsed\(false\);/);
+  const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  assert.match(ctrlSrc, /createHistoryFeatureNavigation\(\{[\s\S]*if \(layout\.dockCollapsed\) layout\.setDockCollapsed\(false\);/);
+});

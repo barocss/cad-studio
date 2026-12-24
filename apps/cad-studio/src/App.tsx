@@ -1713,8 +1713,8 @@ function StudioShell() {
   }, [c, chat, designPluginTab, dockDocked, layout, proposalsForceChatSlot, setBomOpen, setChat, setLibraryOpen, setRebuildOpen, setVariantsOpen]);
 
   const hasBlockingInspectorTask =
-    Boolean(active) || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || tpmsLatticePanelOpen || designPluginTab !== null || hasDedicatedInspectorSurface;
-  const activeCommandOrCut = hudInInspector || Boolean(c.cutDraft);
+    Boolean(active) || Boolean(sketch) || editNode !== null || stepAsk || routePanelOpen || carvePanelOpen || tpmsLatticePanelOpen || designPluginTab !== null || hasDedicatedInspectorSurface;
+  const activeCommandOrCut = hudInInspector || Boolean(c.cutDraft) || editNode !== null;
   const activeInspectorTask = activeCommandOrCut || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || tpmsLatticePanelOpen || hasDedicatedInspectorSurface;
   const prevActiveCommandOrCutRef = useRef(false);
   useEffect(() => {
@@ -1728,6 +1728,18 @@ function StudioShell() {
     layout.setDockCollapsed(false);
     if (!dockDocked) layout.setDockSheet(true);
   }, [activeInspectorTask, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
+  // #1488: Opening any feature editor from the bottom timeline or browser must switch back to Inspect,
+  // dismiss Labs / Design Plugin drawers, and uncollapse the right dock so NodeEditor is immediately visible.
+  useEffect(() => {
+    if (editNode === null) return;
+    if (chat && !proposalsForceChatSlot) {
+      setChat(false);
+    }
+    setDesignPluginTab(null);
+    setDockTab('inspect');
+    layout.setDockCollapsed(false);
+    if (!dockDocked) layout.setDockSheet(true);
+  }, [editNode, chat, dockDocked, layout, proposalsForceChatSlot, setChat]);
   // #1480: Ensure Emboss right inspector panel opens/expands automatically when launching Emboss or picking a target face.
   const embossActiveFaceCount = active?.cmd.id === 'surface-emboss' ? active.ctx.selection.faces.length : -1;
   useEffect(() => {
@@ -2464,7 +2476,7 @@ function StudioShell() {
               onClose={() => setTpmsLatticePanelOpen(false)}
             />
           </Suspense>
-        ) : designPluginTab !== null && workspace === 'Design' && !sketch && !active && !hasDedicatedInspectorSurface ? (
+        ) : designPluginTab !== null && workspace === 'Design' && !sketch && !active && editNode === null && !hasDedicatedInspectorSurface ? (
           <Suspense fallback={null}>
             {(() => {
               const pluginBody = selBodies[0] ?? (bodies.length === 1 ? bodies[0] : null);

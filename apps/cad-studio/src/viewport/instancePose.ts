@@ -3,12 +3,137 @@
 // explode changes; the meshes stay as placed and are made once per geometry change.
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Vec3 } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { BASE } from '@barocss/cad-model/assembly';
+import { clean, eulerOf, matMul, placementOf } from '@barocss/cad-model/engine/placement';
 import { computeSafeExplodeOffsets } from './assemblyExplode';
-import type { FkResult } from '@barocss/cad-model/robot';
-import type { Motion } from '@barocss/cad-model/robot/fk';
-import { instanceMotions } from '@barocss/cad-model/robot';
+import { forwardKinematics, instanceMotions, type FkResult, type JointTree } from '@barocss/cad-model/robot';
+import { composeInto, invert, type Motion } from '@barocss/cad-model/robot/fk';
 
-type Placed = { id: string; bodies: readonly BodyResult[] };
+type Placed = { id: string; bodies: readonly BodyResult[]; grounded?: boolean };
+
+const MOTION_EPS = 1e-12;
+
+function isMotionMoved(m: Motion): boolean {
+  return Math.abs(m.t[0]) > MOTION_EPS
+    || Math.abs(m.t[1]) > MOTION_EPS
+    || Math.abs(m.t[2]) > MOTION_EPS
+    || Math.abs(m.R[0] - 1) > MOTION_EPS
+    || Math.abs(m.R[4] - 1) > MOTION_EPS
+    || Math.abs(m.R[8] - 1) > MOTION_EPS
+    || Math.abs(m.R[1]) > MOTION_EPS
+    || Math.abs(m.R[2]) > MOTION_EPS
+    || Math.abs(m.R[3]) > MOTION_EPS
+    || Math.abs(m.R[5]) > MOTION_EPS
+    || Math.abs(m.R[6]) > MOTION_EPS
+    || Math.abs(m.R[7]) > MOTION_EPS;
+}
+
+export interface AnchoredMotionOptions {
+  /** True when the base part itself owns solid bodies in the viewport (anchor stays `BASE`). */
+  readonly hasBaseBodies?: boolean;
+  /** Preferred kinematic base link id (e.g. `jointTree.base` or `doc.robot.base`). */
+  readonly baseLinkId?: string | null;
+  /** IDs of `(f)` grounded instances that must remain stationary in pure assemblies (#1489). */
+  readonly groundedIds?: readonly string[];
+}
+
+/**
+ * Computes per-instance FK motions anchored to the stationary world frame (#1489).
+ *
+ * - When the base part owns solid bodies (`hasBaseBodies: true`), anchors to `BASE` (matching `instanceMotions`).
+ * - In pure assemblies (`hasBaseBodies: false`), anchors to the `(f)` grounded base link (preferring `baseLinkId`
+ *   when grounded, then the first grounded instance in `fk.motions`, then `baseLinkId`, else `BASE`) so a grounded
+ *   base link strictly stays at identity (`0.000` delta) while free child links rotate/translate around the joint axis.
+ */
+export function resolveAnchoredInstanceMotions(
+  ids: readonly string[],
+  fk: FkResult,
+  options?: AnchoredMotionOptions,
+): Map<string, Motion> {
+  if (options?.hasBaseBodies) {
+    return instanceMotions(ids, fk);
+  }
+  const groundedSet = new Set(options?.groundedIds ?? []);
+  const preferredBase = options?.baseLinkId && options.baseLinkId !== BASE ? options.baseLinkId : null;
+  let anchorId: string | null = null;
+  if (preferredBase && groundedSet.has(preferredBase) && fk.motions.has(preferredBase)) {
+    anchorId = preferredBase;
+  } else {
+    for (const gid of groundedSet) {
+      if (fk.motions.has(gid)) {
+        anchorId = gid;
+        break;
+      }
+    }
+    if (!anchorId && preferredBase && fk.motions.has(preferredBase)) {
+      anchorId = preferredBase;
+    }
+  }
+  if (!anchorId) {
+    return instanceMotions(ids, fk);
+  }
+  const anchorMotion = fk.motions.get(anchorId);
+  const rel = anchorMotion && isMotionMoved(anchorMotion) ? invert(anchorMotion) : null;
+  const out = new Map<string, Motion>();
+  for (const id of ids) {
+    if (id === anchorId) continue;
+    const own = fk.motions.get(id);
+    if (!own) continue;
+    const m = rel ? composeInto({ R: new Float64Array(9), t: new Float64Array(3) }, rel, own) : own;
+    if (isMotionMoved(m)) out.set(id, m);
+  }
+  return out;
+}
+
+/**
+ * Bakes an anchored FK joint pose into `doc.instances` placements so clicking "Apply" in the
+ * Joints panel commits a real, undoable document change while keeping `(f)` grounded instances stationary (#1489).
+ */
+export function applyJointPoseToDoc(
+  doc: StudioDoc,
+  tree: JointTree,
+  values: Readonly<Record<string, number>>,
+  hasBaseBodies: boolean,
+): StudioDoc | null {
+  const instances = doc.instances;
+  if (!instances?.length) return null;
+  if (!Object.values(values).some(v => Number.isFinite(v) && Math.abs(v) > MOTION_EPS)) return null;
+  const fk = forwardKinematics(tree, values);
+  const groundedIds = instances.filter(i => i.grounded).map(i => i.id);
+  const motions = resolveAnchoredInstanceMotions(
+    instances.map(i => i.id),
+    fk,
+    { hasBaseBodies, baseLinkId: tree.base, groundedIds },
+  );
+  if (motions.size === 0) return null;
+  let changed = false;
+  const nextInstances = instances.map(inst => {
+    if (inst.grounded) return inst;
+    const delta = motions.get(inst.id);
+    if (!delta) return inst;
+    const old = placementOf(inst);
+    const R = delta.R;
+    const t = delta.t;
+    const nextR = matMul(
+      [R[0], R[1], R[2], R[3], R[4], R[5], R[6], R[7], R[8]],
+      [old.m[0], old.m[1], old.m[2], old.m[3], old.m[4], old.m[5], old.m[6], old.m[7], old.m[8]],
+    );
+    const nextT: [number, number, number] = [
+      clean(R[0] * old.t[0] + R[1] * old.t[1] + R[2] * old.t[2] + t[0]),
+      clean(R[3] * old.t[0] + R[4] * old.t[1] + R[5] * old.t[2] + t[1]),
+      clean(R[6] * old.t[0] + R[7] * old.t[1] + R[8] * old.t[2] + t[2]),
+    ];
+    const nextRot = eulerOf(nextR);
+    changed = true;
+    return {
+      ...inst,
+      position: nextT,
+      rotation: [nextRot[0], nextRot[1], nextRot[2]] as [number, number, number],
+    };
+  });
+  return changed ? { ...doc, instances: nextInstances } : null;
+}
 
 /** A motion (R row-major, then t) followed by a move by `d`, as a column-major 4 × 4. */
 export function poseMatrix(m: Motion | undefined, d: readonly number[] | undefined): Float64Array {
@@ -48,12 +173,27 @@ const posedBoxes = (i: Placed, m: Motion): Placed => {
 };
 
 /**
- * Each moved instance's matrix: its link's motion from the joint values (relative to the base part's), then its explode
- * offset, worked out from the boxes as posed (as the meshes moved by posedInstances and movedBody gave). Instances that
- * neither move nor spread are left out.
+ * Each moved instance's matrix: its link's motion from the joint values (anchored to the base part when it has
+ * solid bodies, or to the grounded/selected base link in pure assemblies), then its explode offset, worked out from
+ * the boxes as posed (as the meshes moved by posedInstances and movedBody gave). Instances that neither move nor
+ * spread are left out.
  */
-export function instancePoses(part: readonly BodyResult[], instances: readonly Placed[], fk: FkResult | null, explode: number): Map<string, Float64Array> {
-  const motions = fk ? instanceMotions(instances.map(i => i.id), fk) : new Map<string, Motion>(), out = new Map<string, Float64Array>();
+export function instancePoses(
+  part: readonly BodyResult[],
+  instances: readonly Placed[],
+  fk: FkResult | null,
+  explode: number,
+  baseLinkId?: string | null,
+): Map<string, Float64Array> {
+  const groundedIds = instances.filter(i => i.grounded).map(i => i.id);
+  const motions = fk
+    ? resolveAnchoredInstanceMotions(
+        instances.map(i => i.id),
+        fk,
+        { hasBaseBodies: part.length > 0, baseLinkId, groundedIds },
+      )
+    : new Map<string, Motion>();
+  const out = new Map<string, Float64Array>();
   const posedInstances = motions.size ? instances.map(i => { const m = motions.get(i.id); return m ? posedBoxes(i, m) : i; }) : instances;
   const offsets = explode ? computeSafeExplodeOffsets(part, posedInstances, explode) : null;
   for (const i of instances) {

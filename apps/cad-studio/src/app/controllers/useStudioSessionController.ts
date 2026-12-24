@@ -2046,6 +2046,7 @@ export function useStudioSessionController(options?: {
       && !rendering && !drawing && !sketch && !previewBodies && !active && !assembly.draft,
   };
   const readFeatureTransitionDraft = () => assembly.currentDraft() ?? commandDraft() ?? nodeEditorDraft.current;
+  const dockDockedRef = useRef(true);
   const { openHistoryFeature, openHistoryFeatureAt } = createHistoryFeatureNavigation({
     doc, editNode, hasEditorDraft: () => !!nodeEditorDraft.current, readFeatureTransitionDraft,
     switchWhenReady: workspaceModeExit.switchWhenReady,
@@ -2053,10 +2054,18 @@ export function useStudioSessionController(options?: {
       prepare: (index, node) => {
         projectionRequest.current++; cancelNativeReview();
         setInstanceSel([]); setDirectSel([]); assembly.cancel();
+        setBomOpen(false);
+        setLibraryOpen(false);
+        setParamsOpen(false);
+        setRebuildOpen(false);
+        setVariantsOpen(false);
+        setActive(null);
         if (workspace !== 'Design') {
           setWorkspace('Design');
           setPreviewMode(current => resolvePreviewModeForWorkspace(current, 'Design', manufactureTab));
         }
+        if (layout.dockCollapsed) layout.setDockCollapsed(false);
+        if (!dockDockedRef.current) layout.setDockSheet(true);
         let nextSelection = selection;
         if (node.kind !== 'sketch' && (selection.sketches?.length ?? 0) > 0) {
           nextSelection = { ...selection, sketches: [] };
@@ -2587,7 +2596,6 @@ export function useStudioSessionController(options?: {
 
   const startInPlaceRef = useRef<(owner: string) => void>(() => undefined);
   const startInPlace = useCallback((owner: string) => startInPlaceRef.current(owner), []);
-  const dockDockedRef = useRef(true);
   const doubleClickFaceEdit = (face: { body: number; face: number }) => {
     if (variants.showing || inPlace || notice?.inputPick) return;
     const resolved = resolveFaceSourceFeature(face, bodies, doc, marker ?? undefined);

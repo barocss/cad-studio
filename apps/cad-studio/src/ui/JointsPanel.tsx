@@ -85,9 +85,9 @@ export interface FrameReadout { name: string; link: string; kind?: 'tool' | 'sen
  * and (RM2) a slider a moving joint to pose it — degrees for a turn, mm for a slide — Home, and one joint played back
  * and forth. A follower moves with its leader (no slider of its own). The pose is a preview: nothing is saved.
  */
-export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onApplyPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof }: {
+export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onApplyPose, onCommitJointPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof }: {
   tree: JointTree; instances: PartInstance[]; doc?: StudioDoc; onBase(base: string): void;
-  values: Record<string, number>; onValue(key: string, v: number): void; onApplyPose?(pose: Record<string, number>): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
+  values: Record<string, number>; onValue(key: string, v: number): void; onApplyPose?(pose: Record<string, number>): void; onCommitJointPose?(key: string, v: number): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
   /** Each link's mass properties (RM3), in its link frame. */
   links?: LinkInertia[];
   /** Writes the robot as URDF (RM4), a zip of robot.urdf and its meshes. */
@@ -231,7 +231,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onA
               <span className="muted" style={{ minWidth: 64, textAlign: 'right' }}>{shown.toFixed(1)} {turn ? '°' : 'mm'}</span>
               <Button variant="ghost" aria-label={`Play joint ${j.key}`} onClick={() => onPlay(playing === j.key ? null : j.key)}>{playing === j.key ? '■' : '▶'}</Button>
             </div>}
-            {j.type !== 'fixed' && !j.mimic && <JointPoseInput joint={j} value={v} playing={playing === j.key || Boolean(motion?.playing)} resetKey={homeReset} onValue={onValue} />}
+            {j.type !== 'fixed' && !j.mimic && <JointPoseInput joint={j} value={v} playing={playing === j.key || Boolean(motion?.playing)} resetKey={homeReset} onValue={onValue} onCommitJointPose={onCommitJointPose} />}
             {j.mimic && <div className="kv muted">at {(turn ? (values[j.key] ?? 0) * DEG : values[j.key] ?? 0).toFixed(1)} {turn ? '°' : 'mm'}</div>}
           </div>
         );
@@ -483,7 +483,7 @@ export function formatJointPoseDraft(value: number): string {
 }
 
 /** Explicit numeric preview input. Values and bounds arrive in core radians/mm. */
-function JointPoseInput({ joint, value, playing = false, resetKey, onValue }: { joint: Joint; value: number; playing?: boolean; resetKey: number; onValue(key: string, value: number): void }) {
+function JointPoseInput({ joint, value, playing = false, resetKey, onValue, onCommitJointPose }: { joint: Joint; value: number; playing?: boolean; resetKey: number; onValue(key: string, value: number): void; onCommitJointPose?(key: string, value: number): void }) {
   const t = useStudioT();
   const turn = joint.type !== 'prismatic', shown = turn ? value * DEG : value, unit = turn ? 'degree' : 'mm';
   const shownDraft = playing
@@ -533,7 +533,8 @@ function JointPoseInput({ joint, value, playing = false, resetKey, onValue }: { 
     if (lower !== undefined && core < lower) { setError(`The value must be at least ${formatJointPoseDraft(turn ? lower * DEG : lower)} ${unit}.`); return; }
     if (upper !== undefined && core > upper) { setError(`The value must be at most ${formatJointPoseDraft(turn ? upper * DEG : upper)} ${unit}.`); return; }
     baselineRef.current = core;
-    onValue(joint.key, core);
+    if (onCommitJointPose) onCommitJointPose(joint.key, core);
+    else onValue(joint.key, core);
     setDraft(formatJointPoseDraft(turn ? core * DEG : core));
     setError(null);
   };
