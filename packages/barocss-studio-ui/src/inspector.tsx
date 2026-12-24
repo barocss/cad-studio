@@ -625,7 +625,14 @@ function SliderWithReadout({
 }: SliderWithReadoutProps) {
   const clamped = Math.min(max, Math.max(min, value));
   const outOfRange = Number.isFinite(value) && (value < min - 1e-9 || value > max + 1e-9);
-  const formatted = Number.isInteger(step) ? String(Math.round(value)) : value.toFixed(step < 0.5 ? 2 : 1);
+  const hasFraction = Number.isFinite(value) && Math.abs(value - Math.round(value)) > 1e-6;
+  const cleanDecimal = (v: number): string => {
+    const r = Math.round(v * 100) / 100;
+    return Object.is(r, -0) ? '0' : String(r);
+  };
+  const formatted = Number.isInteger(step)
+    ? (hasFraction ? cleanDecimal(value) : String(Math.round(value)))
+    : value.toFixed(step < 0.5 ? 2 : 1);
   return (
     <div data-slot="slider-with-readout" data-out-of-range={outOfRange ? 'true' : undefined} className={cn('flex items-center gap-2.5 pt-0.5', className)}>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -659,7 +666,7 @@ function SliderWithReadout({
             : 'border-border bg-[var(--studio-field)] text-foreground',
         )}
       >
-        {formatted}{unit ? ` ${unit}` : ''}
+        {formatted}{unit === '°' ? '°' : unit ? ` ${unit}` : ''}
       </span>
     </div>
   );

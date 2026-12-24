@@ -106,8 +106,9 @@ export function buildConstructionPlaneVisuals(
   editNode: number | null,
 ): ConstructionPlaneVisual[] {
   const visuals: ConstructionPlaneVisual[] = [];
+  const isEditingConstructionPlane = active !== null && active.cmd.id === 'edit' && active.values && 'offset' in active.values && active.cmd.build !== undefined;
   const needsBrep = doc.nodes.some(n => !n.suppressed && isConstructionPlaneNode(n) && (n.kind !== 'plane-along-path' || n.source.kind === 'edge'))
-    || (active !== null && CONSTRUCTION_PLANE_COMMAND_IDS.has(active.cmd.id));
+    || (active !== null && (CONSTRUCTION_PLANE_COMMAND_IDS.has(active.cmd.id) || isEditingConstructionPlane));
   const brepMap = needsBrep ? brepsForDoc(doc) : undefined;
   const drawnCurves = new Set<string>();
 
@@ -125,18 +126,25 @@ export function buildConstructionPlaneVisuals(
     }
   }
 
-  // Live preview when creating any construction plane command in Studio.
-  if (active && CONSTRUCTION_PLANE_COMMAND_IDS.has(active.cmd.id) && active.cmd.build) {
+  // Live preview when creating or re-editing any construction plane command in Studio (#1393).
+  if (active && (CONSTRUCTION_PLANE_COMMAND_IDS.has(active.cmd.id) || isEditingConstructionPlane) && active.cmd.build) {
     try {
       const previewDoc = active.cmd.build(active.ctx, active.values);
-      const idx = previewDoc.nodes.length - 1;
-      const res = evaluateConstructionPlaneNode(previewDoc, idx, undefined, brepMap);
-      visuals.push(toVisual(res, drawnCurves, {
-        idOverride: `__preview_${active.cmd.id}__`,
-        labelPrefix: 'Preview · ',
-        preview: true,
-        showPathForDirect: true,
-      }));
+      let idx = previewDoc.nodes.length - 1;
+      if (isEditingConstructionPlane) {
+        const changedIdx = previewDoc.nodes.findIndex((n, k) => isConstructionPlaneNode(n) && n !== doc.nodes[k]);
+        if (changedIdx >= 0) idx = changedIdx;
+      }
+      const target = previewDoc.nodes[idx];
+      if (target && isConstructionPlaneNode(target)) {
+        const res = evaluateConstructionPlaneNode(previewDoc, idx, undefined, brepMap);
+        visuals.push(toVisual(res, drawnCurves, {
+          idOverride: `__preview_${active.cmd.id}__`,
+          labelPrefix: 'Preview · ',
+          preview: true,
+          showPathForDirect: true,
+        }));
+      }
     } catch {
       // Preview unavailable until valid inputs are entered.
     }

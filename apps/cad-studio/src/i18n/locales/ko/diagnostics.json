@@ -388,5 +388,15 @@
   "prereq.reason.sheetStraightEdge": "판금 바디 표면의 직선 모서리 1개를 선택하세요.",
   "hud.flange.angleRangeHint": "굽힘 각도는 {min}°~{max}° 범위여야 합니다.",
   "hud.hem.lengthLimitHint": "헴 길이({value} mm)가 플랜지 유효 길이 안전 한계({max} mm)를 초과해 본체와 자기교차합니다.",
-  "surface.error.extendDistanceTooLarge": "곡면 연장 거리({value} mm)가 안전 상한({max} mm)을 초과했습니다."
+  "surface.error.extendDistanceTooLarge": "곡면 연장 거리({value} mm)가 안전 상한({max} mm)을 초과했습니다.",
+  "numberRange.integerRange": "{min}~{max} 사이의 정수",
+  "numberRange.mmRange": "{min}~{max} mm",
+  "hud.applyValidValue": "유효값 적용 ({value})",
+  "knurl.validation.outOfRange": "{min}~{max} 범위의 값을 입력하세요.",
+  "torus.validation.tubeLessThanRing": "튜브 반지름은 링 반지름보다 작아야 합니다.",
+  "primitive.invalidDimensionsTitle": "치수가 올바르지 않습니다",
+  "boss.validation.oversizedOuterDiameter": "외경(Ø{dia} mm)이 대상 평면 크기({span} mm)를 초과합니다.",
+  "boss.validation.applySafeDiameter": "적정 외경 적용 (Ø{max} mm)",
+  "prereq.reason.mountingBossFace": "마운팅 보스를 배치할 평면 면 1개를 선택하세요.",
+  "prereq.reason.snapFitFace": "스냅핏 후크를 배치할 평면 면 1개를 선택하세요."
 }

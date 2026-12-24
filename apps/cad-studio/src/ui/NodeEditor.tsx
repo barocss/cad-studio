@@ -26,7 +26,7 @@ import type { FaceEndDistanceReply } from '../engine/client';
 import { convertLinearPatternDistance, type LinearPatternDistanceMode } from '@barocss/cad-model/engine/linearSpanPattern';
 import { isJoinedBossPatternSource } from '@barocss/cad-model/engine/joinedBossPattern';
 import type { BearingAssemblyInput } from '@barocss/cad-model/engine/bearingContext';
-import { editFields, isSketchAnchoredCut, type BindableField, type EditField } from '@barocss/cad-model/app';
+import { commandById, editFields, isSketchAnchoredCut, type BindableField, type EditField } from '@barocss/cad-model/app';
 import { sweepFixedAxes } from '@barocss/cad-model/app';
 import { pairedRacetrackCavityDepthField, rectangularSweepCavityWidthField } from '@barocss/cad-model/app/rectangularSweepCavityEdit';
 import { smoothLoftHeightKey } from '@barocss/cad-model/app/smoothLoftHeight';
@@ -754,6 +754,112 @@ export function augmentNodeEditorFields(
         set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'draft' ? { ...item, angle2: v } : item)),
       });
     }
+  }
+  // #1393: Expose UV position fields on Snap-Fit and Mounting Boss history re-edit to match creation HUD.
+  if (node?.kind === 'snap-fit' && !out.some(f => f.key === 'x')) {
+    out.push(
+      {
+        kind: 'number',
+        key: 'x',
+        label: 'Position U',
+        unit: 'mm',
+        get: ns => (ns[index]?.kind === 'snap-fit' ? Number(ns[index].position?.[0] ?? 0) : NaN),
+        set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'snap-fit'
+          ? { ...item, position: [v, Number(item.position?.[1] ?? 0)] as [number, number] }
+          : item)),
+      },
+      {
+        kind: 'number',
+        key: 'y',
+        label: 'Position V',
+        unit: 'mm',
+        get: ns => (ns[index]?.kind === 'snap-fit' ? Number(ns[index].position?.[1] ?? 0) : NaN),
+        set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'snap-fit'
+          ? { ...item, position: [Number(item.position?.[0] ?? 0), v] as [number, number] }
+          : item)),
+      },
+    );
+  }
+  if (node?.kind === 'mounting-boss' && !out.some(f => f.key === 'x')) {
+    out.push(
+      {
+        kind: 'number',
+        key: 'x',
+        label: 'Centre U',
+        unit: 'mm',
+        get: ns => (ns[index]?.kind === 'mounting-boss' ? Number(ns[index].center?.[0] ?? 0) : NaN),
+        set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'mounting-boss'
+          ? { ...item, center: [v, Number(item.center?.[1] ?? 0)] as [number, number] }
+          : item)),
+      },
+      {
+        kind: 'number',
+        key: 'y',
+        label: 'Centre V',
+        unit: 'mm',
+        get: ns => (ns[index]?.kind === 'mounting-boss' ? Number(ns[index].center?.[1] ?? 0) : NaN),
+        set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'mounting-boss'
+          ? { ...item, center: [Number(item.center?.[0] ?? 0), v] as [number, number] }
+          : item)),
+      },
+    );
+  }
+  // #1395: Expose initial SubD Box dimensions and division count during history re-edit.
+  if (node?.kind === 'subd' && node.made?.command === 'subd-box' && node.made.values && !out.some(f => f.key === 'w')) {
+    const subdBoxCmd = commandById('subd-box');
+    const rebuildSubdBox = (ns: readonly ModelNode[], patch: Record<string, number>): ModelNode[] => {
+      const cur = ns[index];
+      if (!cur || cur.kind !== 'subd' || cur.made?.command !== 'subd-box' || !subdBoxCmd?.build) return [...ns];
+      const baseVals = (cur.made.values && typeof cur.made.values === 'object' ? cur.made.values : {}) as Record<string, unknown>;
+      const nextVals = {
+        w: Number(baseVals.w ?? 30),
+        d: Number(baseVals.d ?? 20),
+        h: Number(baseVals.h ?? 16),
+        n: Math.max(1, Math.min(8, Math.round(Number(baseVals.n ?? 3)))),
+        x: Number(baseVals.x ?? 0),
+        y: Number(baseVals.y ?? 0),
+        z: Number(baseVals.z ?? 0),
+        ...patch,
+      };
+      if (!(nextVals.w > 0 && nextVals.d > 0 && nextVals.h > 0 && nextVals.n >= 1)) return [...ns];
+      try {
+        const stubDoc: StudioDoc = {
+          format: 'barocss-cad-model',
+          schema: 3,
+          units: 'mm',
+          nodes: ns.slice(0, index),
+          parameters: {},
+          outputs: {},
+        };
+        const built = subdBoxCmd.build(
+          { doc: stubDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } },
+          nextVals,
+        );
+        const rebuilt = built.nodes[index];
+        if (!rebuilt || rebuilt.kind !== 'subd') return [...ns];
+        return ns.map((item, k) => (k === index
+          ? {
+              ...cur,
+              cage: rebuilt.cage,
+              made: { ...cur.made!, values: nextVals },
+            }
+          : item));
+      } catch {
+        return [...ns];
+      }
+    };
+    const readSubdBoxVal = (ns: readonly ModelNode[], key: string, fallback: number): number => {
+      const cur = ns[index];
+      if (!cur || cur.kind !== 'subd' || !cur.made?.values || typeof cur.made.values !== 'object') return fallback;
+      const raw = Number((cur.made.values as Record<string, unknown>)[key]);
+      return Number.isFinite(raw) ? raw : fallback;
+    };
+    out.push(
+      { kind: 'number', key: 'w', label: 'Width', unit: 'mm', get: ns => readSubdBoxVal(ns, 'w', 30), set: (ns, v) => rebuildSubdBox(ns, { w: v }) },
+      { kind: 'number', key: 'd', label: 'Depth', unit: 'mm', get: ns => readSubdBoxVal(ns, 'd', 20), set: (ns, v) => rebuildSubdBox(ns, { d: v }) },
+      { kind: 'number', key: 'h', label: 'Height', unit: 'mm', get: ns => readSubdBoxVal(ns, 'h', 16), set: (ns, v) => rebuildSubdBox(ns, { h: v }) },
+      { kind: 'number', key: 'n', label: 'Divisions', integerRange: { min: 1, max: 8 }, get: ns => readSubdBoxVal(ns, 'n', 3), set: (ns, v) => rebuildSubdBox(ns, { n: Math.round(v) }) },
+    );
   }
   return out;
 }
@@ -1632,6 +1738,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             const isSignedSurfaceOffset =
               (node?.kind === 'trim-surface' && f.key === 'offset')
               || (node?.kind === 'offset-surface' && f.key === 'distance');
+            const isKnurlDepth = node?.kind === 'face-knurl' && f.key === 'depth';
             const sliderMin = f.key === 'deg' || f.key === 'deg2'
               ? -44
               : f.key === 'angle' && node?.kind === 'rotate'
@@ -1640,9 +1747,11 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   ? (numberBounds.min ?? -45)
                   : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
                     ? 0.1
-                    : (isSignedSurfaceOffset || rule === 'nonzero')
-                      ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
-                      : (numberBounds.min ?? 0.1);
+                    : isKnurlDepth
+                      ? 0.15
+                      : (isSignedSurfaceOffset || rule === 'nonzero')
+                        ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
+                        : (numberBounds.min ?? 0.1);
             const sliderMax = f.key === 'deg' || f.key === 'deg2'
               ? 44
               : f.key === 'angle' && node?.kind === 'rotate'
@@ -1651,7 +1760,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   ? (numberBounds.max ?? 90)
                   : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
                     ? Math.max(5, Math.ceil(currentNumeric * 2))
-                    : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
+                    : isKnurlDepth
+                      ? 3
+                      : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
             const stepNumber = (delta: number) => {
               if (ordinaryLocked || !!boundParamName || !Number.isFinite(currentNumeric)) return;
               const rawNext = Math.round((currentNumeric + delta) * 1000) / 1000;
@@ -1795,7 +1906,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   max={sliderMax}
                   step={sliderStep}
                   value={Math.min(sliderMax, Math.max(sliderMin, currentNumeric))}
-                  unit={f.unit === '°' ? 'deg' : f.unit === 'mm' ? 'mm' : ''}
+                  unit={f.unit === '°' ? '°' : f.unit === 'mm' ? 'mm' : ''}
                   onValueChange={next => {
                     let rounded = Math.round(next * 100) / 100;
                     if (rule === 'draft-angle' && rounded === 0) rounded = next >= 0 ? 1 : -1;

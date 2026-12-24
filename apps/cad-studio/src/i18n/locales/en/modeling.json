@@ -557,5 +557,9 @@
   "sketch3d.hint.circle": "Click center then radius point to place a 3D circle on the active view/work plane · then click Extrude",
   "sketch3d.hint.slot": "Click two slot centers to place a 3D slot on the active view/work plane · then click Extrude",
   "sketch3d.hint.polygon": "Click center then vertex to place a 3D regular polygon on the active view/work plane · then click Extrude",
-  "sketch3d.hint.centerArc": "Click center, start point, then end point to draw a 3D center arc (supports >180° major arcs)"
+  "sketch3d.hint.centerArc": "Click center, start point, then end point to draw a 3D center arc (supports >180° major arcs)",
+  "split.surface.openSheetOnlyTitle": "Open surface sheet required",
+  "split.surface.openSheetOnly": "Select an open surface sheet (closed solids cannot be used as a cutting surface).",
+  "split.sketch.infiniteExtensionHint": "Open line is infinitely extended to split the body.",
+  "split.step.outputSideHint": "Negative and Positive follow the plane normal; reversing it swaps sides. Restore Both in History before adding later features if you need both sides."
 }

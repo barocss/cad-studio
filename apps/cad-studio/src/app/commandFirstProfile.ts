@@ -1,7 +1,9 @@
-import type { ModelNode } from '@barocss/cad-model/doc';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Selection, Values } from '@barocss/cad-model/app';
 import type { Active } from './commandState';
 import type { PrereqKind } from './commandPrereq';
+import { resolveSketchNodePlane } from './splitToolPicker';
 
 /**
  * Commands whose 3D HUD operates on 2D sketch profiles/regions and therefore must keep
@@ -21,6 +23,7 @@ export const PROFILE_VISIBLE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
   'pipe',
   'split',
   'curve-body-pattern',
+  'frame',
 ]);
 
 export const MULTI_PROFILE_ACTIVE_COMMANDS: ReadonlySet<string> = new Set([
@@ -204,11 +207,117 @@ export type ActiveProfilePickResolution =
  * - For multi-profile commands (`loft`, `surface-loft`), allow staging 1 profile in `active.ctx.selection`
  *   while awaiting the 2nd profile instead of rejecting the 1st click!
  */
+const FRAME_SKETCH_CARRIER_KEY = '__frame_sketch_edges__';
+
+/**
+ * Extracts straight 3D line segments from a 2D sketch node so `frame` (`skeleton === 'edges'`)
+ * can accept an open or closed straight-edge sketch clicked in the Browser Tree or 3D viewport (#1394).
+ */
+export function extractStraightSketchEdges3D(
+  doc: StudioDoc,
+  sketchIndex: number,
+): Array<{ readonly a: [number, number, number]; readonly b: [number, number, number] }> {
+  const node = doc.nodes[sketchIndex];
+  if (!node || node.kind !== 'sketch' || node.suppressed) return [];
+  const plane = resolveSketchNodePlane(doc, sketchIndex);
+  const ux = plane.xAxis;
+  const n = plane.normal;
+  const vy: [number, number, number] = [
+    n[1] * ux[2] - n[2] * ux[1],
+    n[2] * ux[0] - n[0] * ux[2],
+    n[0] * ux[1] - n[1] * ux[0],
+  ];
+  const to3D = (u: number, v: number): [number, number, number] => [
+    plane.origin[0] + ux[0] * u + vy[0] * v,
+    plane.origin[1] + ux[1] * u + vy[1] * v,
+    plane.origin[2] + ux[2] * u + vy[2] * v,
+  ];
+  const out: Array<{ readonly a: [number, number, number]; readonly b: [number, number, number] }> = [];
+  const pushSeg = (u0: unknown, v0: unknown, u1: unknown, v1: unknown) => {
+    const x0 = Number(u0), y0 = Number(v0), x1 = Number(u1), y1 = Number(v1);
+    if (![x0, y0, x1, y1].every(Number.isFinite)) return;
+    if (Math.hypot(x1 - x0, y1 - y0) <= 1e-6) return;
+    out.push({ a: to3D(x0, y0), b: to3D(x1, y1) });
+  };
+  if (node.profile === 'loop' && Array.isArray(node.segments)) {
+    for (const seg of node.segments) {
+      if (seg.kind === 'line' && seg.start && seg.end) {
+        pushSeg(seg.start[0], seg.start[1], seg.end[0], seg.end[1]);
+      }
+    }
+  } else if (node.profile === 'polygon' && Array.isArray(node.points) && node.points.length >= 2) {
+    for (let i = 0; i < node.points.length; i++) {
+      const a = node.points[i];
+      const b = node.points[(i + 1) % node.points.length];
+      if (a && b) pushSeg(a[0], a[1], b[0], b[1]);
+    }
+  } else if (node.profile === 'rectangle' && node.min && node.max) {
+    const [x0, y0] = node.min;
+    const [x1, y1] = node.max;
+    pushSeg(x0, y0, x1, y0);
+    pushSeg(x1, y0, x1, y1);
+    pushSeg(x1, y1, x0, y1);
+    pushSeg(x0, y1, x0, y0);
+  }
+  return out;
+}
+
 export function resolveActiveProfilePick(
   active: Active | null,
   computeNext: (prev: Selection) => Selection,
 ): ActiveProfilePickResolution {
   if (!active) return { kind: 'select' };
+  if (active.cmd.id === 'frame' && active.values.skeleton === 'edges') {
+    const picked = computeNext({ faces: [], edges: [], bodies: [] });
+    const sketchIdx = picked.sketches?.[0];
+    if (typeof sketchIdx === 'number' && Number.isInteger(sketchIdx)) {
+      const segs = extractStraightSketchEdges3D(active.ctx.doc, sketchIdx);
+      if (segs.length > 0) {
+        const baseBodies = active.ctx.bodies.filter(b => b.key !== FRAME_SKETCH_CARRIER_KEY);
+        const carrierIdx = baseBodies.length;
+        const syntheticEdges = segs.map((s, idx) => ({
+          name: `sketch_${sketchIdx}_edge_${idx}`,
+          a: s.a,
+          b: s.b,
+          straight: true,
+        }));
+        const carrierBody = {
+          key: FRAME_SKETCH_CARRIER_KEY,
+          mesh: {
+            positions: new Float32Array(0),
+            normals: new Float32Array(0),
+            indices: new Uint32Array(0),
+            faceOfVertex: new Int32Array(0),
+            faces: [],
+            edges: syntheticEdges,
+            bounds: { min: [0, 0, 0], max: [0, 0, 0] },
+          },
+        } as unknown as BodyResult;
+        const nextEdges = syntheticEdges.map((_, edge) => ({ body: carrierIdx, edge }));
+        const nextSelection: Selection = {
+          faces: [],
+          edges: nextEdges,
+          bodies: [],
+          sketches: [sketchIdx],
+        };
+        return {
+          kind: 'retarget',
+          selection: nextSelection,
+          active: {
+            ...active,
+            ctx: {
+              ...active.ctx,
+              bodies: [...baseBodies, carrierBody],
+              selection: nextSelection,
+            },
+            preview: 'busy',
+            error: undefined,
+          },
+        };
+      }
+    }
+    return { kind: 'reject' };
+  }
   if (active.cmd.id === 'split' && active.values.toolKind === 'sketch') {
     const picked = computeNext({ faces: [], edges: [], bodies: [] });
     const sketchIdx = picked.sketches?.[0];

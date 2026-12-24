@@ -72,6 +72,21 @@ function computeActiveHostBounds(active: Active): HostBounds3D | null {
   return { sizeX, sizeY, sizeZ };
 }
 
+export interface KnurlOutOfRangeRepair {
+  readonly fieldKey: 'count' | 'helixAngle' | 'depth';
+  readonly min: number;
+  readonly max: number;
+  readonly clamped: number;
+  readonly message: string;
+}
+
+export interface BossOversizeWarning {
+  readonly outerDiameter: number;
+  readonly faceSpanMm: number;
+  readonly suggestedMaxMm: number;
+  readonly message: string;
+}
+
 export interface HudDomainGuardSnapshot {
   readonly plasticKind: PlasticFeatureKind | null;
   readonly plasticUndoToast: string | null;
@@ -79,6 +94,8 @@ export interface HudDomainGuardSnapshot {
   readonly ribValidation: RibValidationResult | null;
   readonly bossAutoStart: BossAutoStartState | null;
   readonly boreOverlayClearRect: Rect2D | null;
+  readonly bossOversizeWarning: BossOversizeWarning | null;
+  readonly knurlOutOfRange: KnurlOutOfRangeRepair | null;
   readonly meshPlanarValidation: PlanarAngleValidationResult | null;
   readonly meshHollowValidation: HollowWallThicknessCheckResult | null;
   readonly embossMaxSafeDepthMm: number | null;
@@ -117,6 +134,7 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
 
   let bossAutoStart: BossAutoStartState | null = null;
   let boreOverlayClearRect: Rect2D | null = null;
+  let bossOversizeWarning: BossOversizeWarning | null = null;
   if (cmdId === 'mounting-boss' || cmdId === 'boss') {
     const selectedFace =
       typeof active.values.face === 'string' && active.values.face
@@ -129,6 +147,109 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
       { x: 980, y: 72, width: 220, height: 84 },
       { x: 1120, y: 56, width: 120, height: 120 },
     ).rect;
+    // #1394: Warn when boss outerDiameter exceeds the selected planar face bounding span.
+    const od = Number(active.values.outerDiameter);
+    if (Number.isFinite(od) && od > 0) {
+      let faceSpanMm: number | null = null;
+      const picked = active.ctx.selection.faces[0];
+      const body = picked ? active.ctx.bodies[picked.body] : active.ctx.bodies[0];
+      if (body?.mesh) {
+        const mesh = body.mesh;
+        const fIdx = picked?.face ?? -1;
+        if (fIdx >= 0 && mesh.faceOfVertex?.length) {
+          let lx = Infinity, hx = -Infinity, ly = Infinity, hy = -Infinity, lz = Infinity, hz = -Infinity;
+          let count = 0;
+          for (let vi = 0; vi < mesh.faceOfVertex.length; vi++) {
+            if (mesh.faceOfVertex[vi] !== fIdx) continue;
+            const px = mesh.positions[3 * vi];
+            const py = mesh.positions[3 * vi + 1];
+            const pz = mesh.positions[3 * vi + 2];
+            if (px < lx) lx = px;
+            if (px > hx) hx = px;
+            if (py < ly) ly = py;
+            if (py > hy) hy = py;
+            if (pz < lz) lz = pz;
+            if (pz > hz) hz = pz;
+            count++;
+          }
+          if (count >= 3) {
+            const spans = [hx - lx, hy - ly, hz - lz].filter(s => s > 1e-4).sort((a, b) => a - b);
+            if (spans.length >= 2) faceSpanMm = spans[0]!;
+            else if (spans.length === 1) faceSpanMm = spans[0]!;
+          }
+        }
+        if (faceSpanMm === null) {
+          const hb = computeActiveHostBounds(active);
+          if (hb) faceSpanMm = Math.min(hb.sizeX, hb.sizeY);
+        }
+      }
+      if (faceSpanMm !== null && faceSpanMm > 0 && od > faceSpanMm + 1e-4) {
+        const roundedSpan = Math.round(faceSpanMm * 10) / 10;
+        const suggestedMaxMm = Math.max(0.4, Math.floor(faceSpanMm * 0.8 * 10) / 10);
+        bossOversizeWarning = {
+          outerDiameter: Math.round(od * 100) / 100,
+          faceSpanMm: roundedSpan,
+          suggestedMaxMm,
+          message: studioT(locale, 'boss.validation.oversizedOuterDiameter', {
+            dia: Math.round(od * 100) / 100,
+            span: roundedSpan,
+          }),
+        };
+      }
+    }
+  }
+
+  let knurlOutOfRange: KnurlOutOfRangeRepair | null = null;
+  if (cmdId === 'face-knurl') {
+    const rawCount = active.values.count;
+    if (rawCount !== undefined && rawCount !== '') {
+      const c = Number(rawCount);
+      if (Number.isFinite(c) && (!Number.isInteger(c) || c < 8 || c > 64)) {
+        const clamped = Math.max(8, Math.min(64, Math.round(c)));
+        knurlOutOfRange = {
+          fieldKey: 'count',
+          min: 8,
+          max: 64,
+          clamped,
+          message: studioT(locale, 'knurl.validation.outOfRange', { min: 8, max: 64 }),
+        };
+      }
+    }
+    if (!knurlOutOfRange && active.values.pattern !== 'straight' && active.values.helixAngle !== undefined && active.values.helixAngle !== '') {
+      const a = Number(active.values.helixAngle);
+      if (Number.isFinite(a) && (a < 15 || a > 45)) {
+        const clamped = Math.max(15, Math.min(45, Math.round(a * 10) / 10));
+        knurlOutOfRange = {
+          fieldKey: 'helixAngle',
+          min: 15,
+          max: 45,
+          clamped,
+          message: studioT(locale, 'knurl.validation.outOfRange', { min: 15, max: 45 }),
+        };
+      }
+    }
+    if (!knurlOutOfRange && active.values.depth !== undefined && active.values.depth !== '') {
+      const d = Number(active.values.depth);
+      if (Number.isFinite(d) && (d < 0.15 || d > 3)) {
+        const clamped = Math.max(0.15, Math.min(3, Math.round(d * 100) / 100));
+        knurlOutOfRange = {
+          fieldKey: 'depth',
+          min: 0.15,
+          max: 3,
+          clamped,
+          message: studioT(locale, 'knurl.validation.outOfRange', { min: 0.15, max: 3 }),
+        };
+      }
+    }
+  }
+
+  let torusErrorSummary: string | null = null;
+  if (cmdId === 'torus') {
+    const R = Number(active.values.R);
+    const r = Number(active.values.r);
+    if (Number.isFinite(R) && Number.isFinite(r) && R > 0 && r > 0 && r >= R) {
+      torusErrorSummary = studioT(locale, 'torus.validation.tubeLessThanRing');
+    }
   }
 
   let meshPlanarValidation: PlanarAngleValidationResult | null = null;
@@ -208,6 +329,8 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     (ribValidation && !ribValidation.valid ? ribValidation.summary : null)
     ?? (meshPlanarValidation && !meshPlanarValidation.valid ? meshPlanarValidation.message : null)
     ?? (meshHollowValidation && !meshHollowValidation.valid ? meshHollowValidation.message : null)
+    ?? knurlOutOfRange?.message
+    ?? torusErrorSummary
     ?? embossErrorSummary
     ?? sheetHemErrorSummary
     ?? sheetFlangeErrorSummary
@@ -220,6 +343,8 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     ribValidation,
     bossAutoStart,
     boreOverlayClearRect,
+    bossOversizeWarning,
+    knurlOutOfRange,
     meshPlanarValidation,
     meshHollowValidation,
     embossMaxSafeDepthMm,

@@ -122,27 +122,72 @@ export function pickDefaultSplitSketchIndex(doc: StudioDoc): number | null {
 }
 
 /**
- * Lists all candidate cutting surface/body options distinct from the target split body.
- * Sheet/surface bodies are prioritized first.
+ * Lists candidate cutting surface sheet bodies distinct from the target split body (#1396).
+ * Only open surface sheets (`topology.kind === 'sheet'`) are valid cutting surfaces for Split.
  */
 export function listSplitSurfaceOptions(ctx: Ctx, locale: StudioLocale): readonly SplitSurfaceOption[] {
   const target = oneBody(ctx);
-  const items: Array<SplitSurfaceOption & { readonly isSheet: boolean }> = [];
+  const items: SplitSurfaceOption[] = [];
   for (let i = 0; i < ctx.bodies.length; i++) {
     const b = ctx.bodies[i]!;
     if (target && b.key === target.key) continue;
+    if (b.topology?.kind !== 'sheet') continue;
     const rawName = bodyName(ctx.doc, b);
     const label = translateNodeChoiceLabel(locale, rawName);
-    const isSheet = b.topology?.kind === 'sheet';
     items.push({
       key: b.key,
       value: b.key,
-      label: isSheet ? `${label} (${studioT(locale, 'inspector.body.surface')})` : label,
-      isSheet,
+      label: `${label} (${studioT(locale, 'inspector.body.surface')})`,
     });
   }
-  items.sort((a, b) => (a.isSheet === b.isSheet ? 0 : a.isSheet ? -1 : 1));
-  return items.map(({ key, value, label }) => ({ key, value, label }));
+  return items;
+}
+
+/**
+ * Returns `true` when the cutting sketch is an open curve (e.g. a short straight line)
+ * whose 3D extent does not reach across the target body's outer boundary, so the Split HUD
+ * can inform the user that the open line is infinitely extended for splitting (#1396).
+ */
+export function isSplitSketchInfinitelyExtended(
+  doc: StudioDoc,
+  sketchIndex: number,
+  targetBounds?: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] } | null,
+): boolean {
+  const node = doc.nodes[sketchIndex];
+  if (!node || node.kind !== 'sketch' || node.suppressed) return false;
+  if (node.profile !== 'loop' || !Array.isArray(node.segments) || node.segments.length === 0) return false;
+  // Open loop: last segment end does not close back to first segment start.
+  const first = node.segments[0];
+  const last = node.segments[node.segments.length - 1];
+  const firstStart = first?.start;
+  const lastEnd = last?.kind === 'nurbs' ? last.controlPoints[last.controlPoints.length - 1] : last?.end;
+  if (!firstStart || !lastEnd) return false;
+  const x0 = Number(firstStart[0]), y0 = Number(firstStart[1]);
+  const x1 = Number(lastEnd[0]), y1 = Number(lastEnd[1]);
+  if (![x0, y0, x1, y1].every(Number.isFinite)) return false;
+  const isOpen = Math.hypot(x1 - x0, y1 - y0) > 1e-4;
+  if (!isOpen) return false;
+  if (!targetBounds) return true;
+  const plane = resolveSketchNodePlane(doc, sketchIndex);
+  const ux = plane.xAxis;
+  const n = plane.normal;
+  const vy: [number, number, number] = [
+    n[1] * ux[2] - n[2] * ux[1],
+    n[2] * ux[0] - n[0] * ux[2],
+    n[0] * ux[1] - n[1] * ux[0],
+  ];
+  const to3D = (u: number, v: number): [number, number, number] => [
+    plane.origin[0] + ux[0] * u + vy[0] * v,
+    plane.origin[1] + ux[1] * u + vy[1] * v,
+    plane.origin[2] + ux[2] * u + vy[2] * v,
+  ];
+  const p0 = to3D(x0, y0);
+  const p1 = to3D(x1, y1);
+  const eps = 0.05;
+  const inside = (p: [number, number, number]) =>
+    p[0] > targetBounds.min[0] + eps && p[0] < targetBounds.max[0] - eps
+    && p[1] > targetBounds.min[1] + eps && p[1] < targetBounds.max[1] - eps;
+  return inside(p0) || inside(p1);
 }
 
 function presetAxes(preset: SketchPlanePreset): { readonly xAxis: [number, number, number]; readonly normal: [number, number, number] } {

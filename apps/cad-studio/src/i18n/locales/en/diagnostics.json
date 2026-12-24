@@ -388,5 +388,15 @@
   "prereq.reason.sheetStraightEdge": "Pick one straight edge on the skin of a sheet-metal body.",
   "hud.flange.angleRangeHint": "Bend angle must be between {min}° and {max}°.",
   "hud.hem.lengthLimitHint": "Hem length ({value} mm) exceeds the flange leg safe limit ({max} mm) and would self-intersect the body.",
-  "surface.error.extendDistanceTooLarge": "Extend surface distance ({value} mm) exceeds the safe upper limit ({max} mm)."
+  "surface.error.extendDistanceTooLarge": "Extend surface distance ({value} mm) exceeds the safe upper limit ({max} mm).",
+  "numberRange.integerRange": "Whole number from {min} to {max}",
+  "numberRange.mmRange": "{min} to {max} mm",
+  "hud.applyValidValue": "Apply valid value ({value})",
+  "knurl.validation.outOfRange": "Enter a value between {min} and {max}.",
+  "torus.validation.tubeLessThanRing": "The tube radius must be smaller than the ring radius.",
+  "primitive.invalidDimensionsTitle": "Invalid dimensions",
+  "boss.validation.oversizedOuterDiameter": "Outer diameter (Ø{dia} mm) exceeds the target planar face span ({span} mm).",
+  "boss.validation.applySafeDiameter": "Apply safe Ø ({max} mm)",
+  "prereq.reason.mountingBossFace": "Select one planar face to place the mounting boss on.",
+  "prereq.reason.snapFitFace": "Select one planar face to mount the snap-fit hook on."
 }

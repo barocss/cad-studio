@@ -8,6 +8,7 @@ import { closedFilletPerimeter } from './closedFilletPerimeter';
 import { DRAFT_EDIT } from '@barocss/cad-model/app';
 import { PIVOT_FACE } from '@barocss/cad-model/app';
 import { formatMeshSubdFramesError, sanitizeInternalBodyIds } from '../features/mesh/meshSubdFramesErrorSanitizer';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 /** Explicit, named rows that the existing Edit picked edges list can remove. */
 function removablePickedEdgeCount(ctx: Ctx): number | null {
@@ -152,10 +153,14 @@ export function commandBuildFailure(command: string, cause: unknown, ctx?: Ctx):
     };
   }
   if (isRefusal(cause, 'PRIMITIVE_SIZE')) {
-    const cleaned = sanitizeInternalBodyIds(cause.message.replace(/^\[[A-Z0-9_]+\]\s*/, ''), 'en');
+    const locale = loadStudioLocale();
+    const rawClean = cause.message.replace(/^\[[A-Z0-9_]+\]\s*/, '').trim();
+    const localizedHint = /^the tube radius must be smaller than the ring radius\b/i.test(rawClean)
+      ? studioT(locale, 'torus.validation.tubeLessThanRing')
+      : sanitizeInternalBodyIds(rawClean, locale) || formatMeshSubdFramesError('PRIMITIVE_SIZE', locale).message;
     return {
-      title: 'Invalid dimensions',
-      hint: cleaned || formatMeshSubdFramesError('PRIMITIVE_SIZE', 'en').message,
+      title: studioT(locale, 'primitive.invalidDimensionsTitle'),
+      hint: localizedHint,
       detail: cause.message,
       code: cause.code,
     };

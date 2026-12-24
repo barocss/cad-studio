@@ -322,6 +322,28 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Corner gap': '코너 간격',
   'Overlap ratio': '겹침 비율',
   Shape: '형상',
+  // Construction planes, Plastic Boss/Snap-Fit, Surface, SubD (#1395)
+  'Reference plane / face': '기준 평면 / 면',
+  'Pilot hole Ø': '파일럿 구멍 Ø',
+  'Hole depth': '구멍 깊이',
+  'Radial ribs': '방사형 리브',
+  'Rib height': '리브 높이',
+  'Rib length': '리브 길이',
+  'Rib angle': '리브 각도',
+  'Beam length': '빔 길이',
+  'Base thickness': '밑단 두께',
+  'Tip thickness': '끝단 두께',
+  'Hook undercut': '후크 언더컷',
+  'Entry angle': '진입 각도',
+  'Retention angle': '유지 각도',
+  'Hook direction': '후크 방향',
+  'Position U': '위치 U',
+  'Position V': '위치 V',
+  'Centre U': '중심 U',
+  'Centre V': '중심 V',
+  'Refinement steps': '세분화 단계',
+  Extent: '범위',
+  Divisions: '분할 수',
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -564,6 +586,15 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   Partial: '부분 겹침',
   'Trim at face boundary': '면 경계에서 자르기',
   'Require full face': '전체 면 포함 필수',
+  // Datum planes, Surface Extent, SubD refinement (#1395)
+  'XY (top datum)': 'XY (상단 기준면)',
+  'XZ (front datum)': 'XZ (정면 기준면)',
+  'YZ (right datum)': 'YZ (우측 기준면)',
+  'One side': '한쪽 방향',
+  'Two sides': '양쪽 방향',
+  '1 step (standard)': '1단계 (표준)',
+  '2 steps (finer)': '2단계 (정밀)',
+  '2 steps (smooth)': '2단계 (부드럽게)',
 });
 
 export const NODE_FIELD_HINT_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -780,6 +811,12 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
   }
   return out
     .replace(/^LOUVER\s+/i, '루버 ')
+    .replace(/\bSurface Extrude\b/gi, '곡면 돌출')
+    .replace(/\bOffset plane\b/gi, '오프셋 평면')
+    .replace(/\bby sketch\b/gi, '(스케치 기준)')
+    .replace(/\bby surface\b/gi, '(곡면 기준)')
+    .replace(/·\s*negative\b/gi, '· 음의 방향')
+    .replace(/·\s*positive\b/gi, '· 양의 방향')
     .replace(/\bRuled\b/g, '직선 보간')
     .replace(/\b(\d+)\s+sections\b/i, '$1단면')
     .replace(/\((\d+)\s+edges?\)/gi, '(모서리 $1개)')
