@@ -804,7 +804,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             onUpdateDraft={next => updateExprDraft(field.key, next)}
             onCommit={(raw, promos) => commitExpression(raw, promos)}
           />
-        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber && numberRule ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={nativeInputStep} min={numberRule === 'nonzero' ? undefined : domainFieldMeta.minOverride ?? bounds.min ?? field.min} max={domainFieldMeta.maxOverride ?? bounds.max ?? field.max} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
+        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber && numberRule ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={nativeInputStep} min={numberRule === 'nonzero' ? undefined : domainFieldMeta.minOverride ?? bounds.min ?? field.min} max={Number.isFinite(resolvedMaxB) ? resolvedMaxB : undefined} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
             onPaste={e => {
               const pasted = e.clipboardData.getData('text');
               if (!isExpressionText(pasted)) return;
@@ -896,7 +896,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         )}</span>;
       const isQuickSliderField =
         (field.kind === 'mm' || field.kind === 'deg')
-        && ['radius', 'r', 'distance', 't', 'wallThickness', 'spacing', 'angle', 'deg', 'offset', 'h'].includes(field.key);
+        && ['radius', 'r', 'distance', 'distance2', 'endRadius', 't', 'wallThickness', 'spacing', 'angle', 'deg', 'deg2', 'draft', 'offset', 'h', 'h2', 'd', 'depth', 'cd', 'ch'].includes(field.key);
       const showQuickSlider =
         !editingExpr
         && isQuickSliderField
@@ -980,7 +980,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {interiorProblem && <span className="hud-error col-span-2" id={interiorId} role="status">{interiorProblem}</span>}
       {shapeError && <span className="col-span-2"><FeatureFailureNotice error={shapeError} id={shapeErrorId} /></span>}
       {collapseError && (
-        active.cmd.id === 'extrude' && field.key === 'draft' && proactiveMax !== null ? (
+        active.cmd.id === 'extrude'
+        && field.key === 'draft'
+        && proactiveMax !== null
+        && proactiveMax >= 1
+        && Math.abs(Number(value)) > proactiveMax ? (
           <span className="col-span-2">
             <InspectorCallout tone="warning" data-hud-extrude-max-draft="true">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -991,7 +995,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                   variant="secondary"
                   className="h-6 px-2 text-[11px]"
                   data-hud-apply-max-draft="true"
-                  onClick={() => onChange('draft', proactiveMax, active)}
+                  onClick={() => onChange('draft', Number(value) < 0 ? -proactiveMax : proactiveMax, active)}
                 >
                   {t('hud.extrude.applyMaxDraft', { max: String(proactiveMax) })}
                 </Button>

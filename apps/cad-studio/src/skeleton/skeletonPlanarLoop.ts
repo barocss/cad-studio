@@ -298,3 +298,180 @@ export function append3DCircleToDraft(
     ...(draft.curves ? { curves: [...draft.curves, ...Array(n).fill(null)] } : {}),
   };
 }
+
+/**
+ * Appends a closed 3D stadium/slot loop between `centerA` and `centerB` in the 3D plane `(uAxis, vAxis)`.
+ */
+export function append3DSlotToDraft(
+  draft: SkeletonDraft,
+  centerA: V3,
+  centerB: V3,
+  uAxis: V3,
+  vAxis: V3,
+  halfWidthMm?: number,
+  arcSegments = 10,
+): SkeletonDraft | null {
+  const dx = centerB[0] - centerA[0];
+  const dy = centerB[1] - centerA[1];
+  const dz = centerB[2] - centerA[2];
+  const du = dx * uAxis[0] + dy * uAxis[1] + dz * uAxis[2];
+  const dv = dx * vAxis[0] + dy * vAxis[1] + dz * vAxis[2];
+  const span = Math.hypot(du, dv);
+  if (!Number.isFinite(span) || span < 0.2) return null;
+
+  const r = halfWidthMm !== undefined && Number.isFinite(halfWidthMm) && halfWidthMm > 0.1
+    ? halfWidthMm
+    : Math.max(1.5, span * 0.28);
+  const ux = du / span;
+  const uy = dv / span;
+  // Local 3D axes along the slot centerline (`aDir`) and perpendicular in-plane (`pDir`)
+  const aDir: V3 = [uAxis[0] * ux + vAxis[0] * uy, uAxis[1] * ux + vAxis[1] * uy, uAxis[2] * ux + vAxis[2] * uy];
+  const pDir: V3 = [-uAxis[0] * uy + vAxis[0] * ux, -uAxis[1] * uy + vAxis[1] * ux, -uAxis[2] * uy + vAxis[2] * ux];
+  const k = Math.max(6, Math.min(24, Math.round(arcSegments)));
+  const newPts: V3[] = [];
+  // Semicircle around centerB from -pi/2 to +pi/2
+  for (let i = 0; i <= k; i++) {
+    const ang = -Math.PI / 2 + (i / k) * Math.PI;
+    const ca = Math.cos(ang) * r;
+    const sa = Math.sin(ang) * r;
+    newPts.push([
+      round4(centerB[0] + aDir[0] * ca + pDir[0] * sa),
+      round4(centerB[1] + aDir[1] * ca + pDir[1] * sa),
+      round4(centerB[2] + aDir[2] * ca + pDir[2] * sa),
+    ]);
+  }
+  // Semicircle around centerA from +pi/2 to +3*pi/2
+  for (let i = 0; i <= k; i++) {
+    const ang = Math.PI / 2 + (i / k) * Math.PI;
+    const ca = Math.cos(ang) * r;
+    const sa = Math.sin(ang) * r;
+    newPts.push([
+      round4(centerA[0] + aDir[0] * ca + pDir[0] * sa),
+      round4(centerA[1] + aDir[1] * ca + pDir[1] * sa),
+      round4(centerA[2] + aDir[2] * ca + pDir[2] * sa),
+    ]);
+  }
+  const base = draft.points.length;
+  const total = newPts.length;
+  const newSegs: [number, number][] = Array.from({ length: total }, (_, i) => [base + i, base + ((i + 1) % total)]);
+  return {
+    ...draft,
+    points: [...draft.points, ...newPts],
+    segments: [...draft.segments, ...newSegs],
+    ...(draft.curves ? { curves: [...draft.curves, ...Array(total).fill(null)] } : {}),
+  };
+}
+
+/**
+ * Appends a closed regular N-gon centered at `center` with its first vertex at `cornerPoint`
+ * in the 3D plane `(uAxis, vAxis)`.
+ */
+export function append3DPolygonToDraft(
+  draft: SkeletonDraft,
+  center: V3,
+  cornerPoint: V3,
+  uAxis: V3,
+  vAxis: V3,
+  sides = 6,
+): SkeletonDraft | null {
+  const dx = cornerPoint[0] - center[0];
+  const dy = cornerPoint[1] - center[1];
+  const dz = cornerPoint[2] - center[2];
+  const du = dx * uAxis[0] + dy * uAxis[1] + dz * uAxis[2];
+  const dv = dx * vAxis[0] + dy * vAxis[1] + dz * vAxis[2];
+  const r = Math.hypot(du, dv);
+  if (!Number.isFinite(r) || r < 0.1) return null;
+  const n = Math.max(3, Math.min(24, Math.round(sides)));
+  const startAngle = Math.atan2(dv, du);
+  const base = draft.points.length;
+  const newPts: V3[] = [];
+  const newSegs: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const a = startAngle + (i / n) * Math.PI * 2;
+    const ca = Math.cos(a) * r;
+    const sa = Math.sin(a) * r;
+    newPts.push([
+      round4(center[0] + uAxis[0] * ca + vAxis[0] * sa),
+      round4(center[1] + uAxis[1] * ca + vAxis[1] * sa),
+      round4(center[2] + uAxis[2] * ca + vAxis[2] * sa),
+    ]);
+    newSegs.push([base + i, base + ((i + 1) % n)]);
+  }
+  return {
+    ...draft,
+    points: [...draft.points, ...newPts],
+    segments: [...draft.segments, ...newSegs],
+    ...(draft.curves ? { curves: [...draft.curves, ...Array(n).fill(null)] } : {}),
+  };
+}
+
+/**
+ * Appends an analytic 3D circular arc defined by `center`, `startPoint`, and `endDirPoint`
+ * in the 3D plane `(uAxis, vAxis)`. Supports both minor (`<= 180°`) and major (`> 180°`) arcs
+ * by placing the analytic 3D midpoint `mid` along the CCW (or CW) sweep from `startPoint` to `endPoint`.
+ */
+export function append3DCenterArcToDraft(
+  draft: SkeletonDraft,
+  center: V3,
+  startPoint: V3,
+  endDirPoint: V3,
+  uAxis: V3,
+  vAxis: V3,
+  ccw = true,
+): SkeletonDraft | null {
+  const sdx = startPoint[0] - center[0];
+  const sdy = startPoint[1] - center[1];
+  const sdz = startPoint[2] - center[2];
+  const su = sdx * uAxis[0] + sdy * uAxis[1] + sdz * uAxis[2];
+  const sv = sdx * vAxis[0] + sdy * vAxis[1] + sdz * vAxis[2];
+  const r = Math.hypot(su, sv);
+  if (!Number.isFinite(r) || r < 0.1) return null;
+
+  const edx = endDirPoint[0] - center[0];
+  const edy = endDirPoint[1] - center[1];
+  const edz = endDirPoint[2] - center[2];
+  const eu = edx * uAxis[0] + edy * uAxis[1] + edz * uAxis[2];
+  const ev = edx * vAxis[0] + edy * vAxis[1] + edz * vAxis[2];
+  if (Math.hypot(eu, ev) < 0.1) return null;
+
+  const a0 = Math.atan2(sv, su);
+  const a1 = Math.atan2(ev, eu);
+  let sweep = a1 - a0;
+  if (ccw) {
+    while (sweep <= 1e-4) sweep += Math.PI * 2;
+    if (sweep >= Math.PI * 2 - 1e-4) return null;
+  } else {
+    while (sweep >= -1e-4) sweep -= Math.PI * 2;
+    if (sweep <= -(Math.PI * 2 - 1e-4)) return null;
+  }
+
+  const endAngle = a0 + sweep;
+  const midAngle = a0 + sweep * 0.5;
+  const pStart: V3 = [
+    round4(center[0] + uAxis[0] * Math.cos(a0) * r + vAxis[0] * Math.sin(a0) * r),
+    round4(center[1] + uAxis[1] * Math.cos(a0) * r + vAxis[1] * Math.sin(a0) * r),
+    round4(center[2] + uAxis[2] * Math.cos(a0) * r + vAxis[2] * Math.sin(a0) * r),
+  ];
+  const pMid: [number, number, number] = [
+    round4(center[0] + uAxis[0] * Math.cos(midAngle) * r + vAxis[0] * Math.sin(midAngle) * r),
+    round4(center[1] + uAxis[1] * Math.cos(midAngle) * r + vAxis[1] * Math.sin(midAngle) * r),
+    round4(center[2] + uAxis[2] * Math.cos(midAngle) * r + vAxis[2] * Math.sin(midAngle) * r),
+  ];
+  const pEnd: V3 = [
+    round4(center[0] + uAxis[0] * Math.cos(endAngle) * r + vAxis[0] * Math.sin(endAngle) * r),
+    round4(center[1] + uAxis[1] * Math.cos(endAngle) * r + vAxis[1] * Math.sin(endAngle) * r),
+    round4(center[2] + uAxis[2] * Math.cos(endAngle) * r + vAxis[2] * Math.sin(endAngle) * r),
+  ];
+
+  const base = draft.points.length;
+  const nextSegs: [number, number][] = [...draft.segments, [base, base + 1]];
+  const nextCurves = Array.from({ length: nextSegs.length }, (_, idx) =>
+    idx === nextSegs.length - 1 ? ({ kind: 'arc' as const, mid: pMid }) : (draft.curves?.[idx] ?? null),
+  );
+  return {
+    ...draft,
+    points: [...draft.points, pStart, pEnd],
+    segments: nextSegs,
+    curves: nextCurves,
+  };
+}

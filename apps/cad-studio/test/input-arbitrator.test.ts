@@ -238,6 +238,27 @@ describe('5-Layer StudioInputArbitrator & data-focus-scope isolation', () => {
     assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('d', inspectorInput, { metaKey: true }), fusionCtx).action, 'block-native');
   });
 
+  it('Korean IME single-key shortcuts inside sketch number box dispatch to viewport identically to English (#1324)', () => {
+    const sketchNumBox = makeStubElement({ tagName: 'input', type: 'number', scope: 'viewport' });
+    (sketchNumBox as unknown as { dataset: Record<string, string> }).dataset = { sketchNumberBox: 'true' };
+    const origGetAttr = sketchNumBox.getAttribute;
+    (sketchNumBox as unknown as { getAttribute: (name: string) => string | null }).getAttribute = (name: string) =>
+      name === 'data-sketch-number-box' ? 'true' : origGetAttr?.call(sketchNumBox, name) ?? null;
+    const origClosest = sketchNumBox.closest;
+    (sketchNumBox as unknown as { closest: (sel: string) => unknown }).closest = (sel: string) =>
+      sel.includes('data-sketch-number-box') ? sketchNumBox : origClosest?.call(sketchNumBox, sel) ?? null;
+
+    const sketchCtx = { mode: 'sketch' as const, dialogBlocked: false, paletteOpen: false };
+    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('e', sketchNumBox, { code: 'KeyE' }), sketchCtx).action, 'dispatch-viewport');
+    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('ㄷ', sketchNumBox, { code: 'KeyE' }), sketchCtx).action, 'dispatch-viewport');
+    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('ㅊ', sketchNumBox, { code: 'KeyC' }), sketchCtx).action, 'dispatch-viewport');
+    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('ㅣ', sketchNumBox, { code: 'KeyL' }), sketchCtx).action, 'dispatch-viewport');
+    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('ㄱ', sketchNumBox, { code: 'KeyR' }), sketchCtx).action, 'dispatch-viewport');
+    // Digits and Backspace remain native inside the number box
+    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('5', sketchNumBox, { code: 'Digit5' }), sketchCtx).action, 'block-native');
+    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('Backspace', sketchNumBox, { code: 'Backspace' }), sketchCtx).action, 'block-native');
+  });
+
   it('End-to-end dispatchKey: protects selected 3D body while Inspector is focused, Escape blurs without cancelling, and viewport Delete deletes', () => {
     const doc = emptyDoc();
     let deletedCount = 0;

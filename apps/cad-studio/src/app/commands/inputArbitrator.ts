@@ -434,14 +434,15 @@ export function arbitrateStudioKeyEvent(
       return { action: 'dispatch-viewport', scope };
     }
     // Preserve Sketch single-letter tool switch out of a plain sketch number box
-    // (only for unmodified [a-z] letters; Delete/Backspace/Arrows/Cmd+* stay 100% native).
+    // (only for unmodified [a-z] letters or physical KeyA-KeyZ under Korean/non-Latin IME;
+    // Delete/Backspace/Arrows/Cmd+* stay 100% native).
     if (
       ctx.mode === 'sketch'
       && isSketchNumberBoxTarget(target)
       && !modifier
       && !event.altKey
       && !event.shiftKey
-      && /^[a-z]$/i.test(event.key)
+      && (/^[a-z]$/i.test(event.key) || /^Key[A-Z]$/.test(event.code ?? ''))
     ) {
       return { action: 'dispatch-viewport', scope };
     }

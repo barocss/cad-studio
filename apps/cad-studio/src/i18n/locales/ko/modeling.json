@@ -547,6 +547,12 @@
   "sketch3d.planeAutoTip": "45° 등 임의의 3D 카메라 각도 그대로 화면 기준 평면에 자유롭게 그립니다",
   "sketch3d.tool.rect": "사각형",
   "sketch3d.tool.circle": "원",
+  "sketch3d.tool.slot": "슬롯",
+  "sketch3d.tool.polygon": "다각형",
+  "sketch3d.tool.centerArc": "중심 호",
   "sketch3d.hint.rect": "대각선 두 점을 클릭해 현재 3D 뷰/작업 평면에 사각형을 그린 뒤 바로 돌출하세요",
-  "sketch3d.hint.circle": "중심과 반지름 점을 클릭해 현재 3D 뷰/작업 평면에 원을 그린 뒤 바로 돌출하세요"
+  "sketch3d.hint.circle": "중심과 반지름 점을 클릭해 현재 3D 뷰/작업 평면에 원을 그린 뒤 바로 돌출하세요",
+  "sketch3d.hint.slot": "두 중심점을 클릭해 현재 3D 뷰/작업 평면에 슬롯을 그린 뒤 바로 돌출하세요",
+  "sketch3d.hint.polygon": "중심과 꼭짓점을 클릭해 현재 3D 뷰/작업 평면에 정다각형을 그린 뒤 바로 돌출하세요",
+  "sketch3d.hint.centerArc": "중심, 시작점, 끝점을 순서대로 클릭해 3D 중심 호(>180° 우호 포함)를 그리세요"
 }

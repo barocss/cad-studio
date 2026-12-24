@@ -17,6 +17,7 @@ import {
   onPlane,
   PLANE_AXES,
   PLANE_NORMAL,
+  projectOntoActive3DPlane,
   removeFromDraft,
   type Diagnosis,
   type Selection3D,
@@ -25,8 +26,11 @@ import {
   type WorkPlane,
 } from './skeletonTool';
 import {
+  append3DCenterArcToDraft,
   append3DCircleToDraft,
+  append3DPolygonToDraft,
   append3DRectangleToDraft,
+  append3DSlotToDraft,
   orthonormalBasisFromNormal,
 } from './skeletonPlanarLoop';
 import {
@@ -98,7 +102,18 @@ export function skeletonSessionNode(session: SkeletonSession, previous?: Skeleto
   return node;
 }
 
-export type SkeletonMode = 'draw' | 'rect3d' | 'circle3d' | 'arc3d' | 'spline3d' | 'select' | 'bend' | 'fillet';
+export type SkeletonMode =
+  | 'draw'
+  | 'rect3d'
+  | 'circle3d'
+  | 'slot3d'
+  | 'polygon3d'
+  | 'arc3d'
+  | 'centerArc3d'
+  | 'spline3d'
+  | 'select'
+  | 'bend'
+  | 'fillet';
 
 /**
  * Computes smooth G1 3D Catmull-Rom cubic Bézier control points (`c1`, `c2`) across a 3D fit-point chain.
@@ -316,7 +331,8 @@ export function useSkeletonEditor(
   const [, redraw] = useState(0);
 
   const chain = useRef<number | null>(null);
-  const shape3dStart = useRef<{ readonly mode: 'rect3d' | 'circle3d'; readonly anchor: V3; readonly uAxis: V3; readonly vAxis: V3; readonly normal: V3 } | null>(null);
+  const shape3dStart = useRef<{ readonly mode: 'rect3d' | 'circle3d' | 'slot3d' | 'polygon3d'; readonly anchor: V3; readonly uAxis: V3; readonly vAxis: V3; readonly normal: V3 } | null>(null);
+  const centerArc3dPending = useRef<{ readonly center: V3; readonly startPt?: V3; readonly uAxis: V3; readonly vAxis: V3; readonly normal: V3 } | null>(null);
   const arc3dPendingMid = useRef<V3 | null>(null);
   const spline3dChain = useRef<{ pointIndices: number[]; segmentIndices: number[] }>({ pointIndices: [], segmentIndices: [] });
   const hover = useRef<{ at: V3 | null; snap: Snap | null }>({ at: null, snap: null });
@@ -353,7 +369,9 @@ export function useSkeletonEditor(
 
   const setMode = useCallback((m: SkeletonMode) => {
     setModeState(m);
-    if (m !== 'draw' && m !== 'arc3d' && m !== 'spline3d') chain.current = null;
+    if (m === 'select' || m === 'bend' || m === 'fillet') chain.current = null;
+    shape3dStart.current = null;
+    centerArc3dPending.current = null;
     arc3dPendingMid.current = null;
     if (m !== 'spline3d') spline3dChain.current = { pointIndices: [], segmentIndices: [] };
     else if (chain.current !== null) spline3dChain.current = { pointIndices: [chain.current], segmentIndices: [] };
@@ -887,8 +905,8 @@ export function useSkeletonEditor(
           return true;
         }
 
-        // 3D Rectangle & 3D Circle tools (2-click in active 3D view plane or XY/XZ/YZ work plane)
-        if (m === 'rect3d' || m === 'circle3d') {
+        // 3D Rectangle / Circle / Slot / Polygon tools (2-click in active 3D view plane or XY/XZ/YZ work plane)
+        if (m === 'rect3d' || m === 'circle3d' || m === 'slot3d' || m === 'polygon3d') {
           const pending = shape3dStart.current;
           if (!pending || pending.mode !== m) {
             const placed = snap?.kind === 'point' ? { at: snap.at, snap: snap as Snap } : placeAt(x, y, view, e.shiftKey);
@@ -913,10 +931,59 @@ export function useSkeletonEditor(
           if (!second) return true;
           const nextDraft = m === 'rect3d'
             ? append3DRectangleToDraft(s.draft, pending.anchor, second, pending.uAxis, pending.vAxis)
-            : append3DCircleToDraft(s.draft, pending.anchor, second, pending.uAxis, pending.vAxis, 24);
+            : m === 'circle3d'
+              ? append3DCircleToDraft(s.draft, pending.anchor, second, pending.uAxis, pending.vAxis, 24)
+              : m === 'slot3d'
+                ? append3DSlotToDraft(s.draft, pending.anchor, second, pending.uAxis, pending.vAxis)
+                : append3DPolygonToDraft(s.draft, pending.anchor, second, pending.uAxis, pending.vAxis, 6);
           if (nextDraft) {
             step(nextDraft);
-            chain.current = null;
+            // Keep the last placed vertex as the active chain anchor so consecutive 3D drawing never breaks (#1323).
+            chain.current = nextDraft.points.length > 0 ? nextDraft.points.length - 1 : null;
+          }
+          return true;
+        }
+
+        // 3D Center Arc tool (3-click: Center -> Start -> End; supports >180° major arcs)
+        if (m === 'centerArc3d') {
+          const pending = centerArc3dPending.current;
+          if (!pending) {
+            const placed = snap?.kind === 'point' ? { at: snap.at, snap: snap as Snap } : placeAt(x, y, view, e.shiftKey);
+            if (!placed) return true;
+            const planeNormal: V3 = ref.current.autoPlane
+              ? view.ray(view.w / 2, view.h / 2).dir
+              : PLANE_NORMAL[ref.current.plane];
+            const basis = orthonormalBasisFromNormal(planeNormal);
+            centerArc3dPending.current = {
+              center: placed.at,
+              uAxis: basis.uAxis,
+              vAxis: basis.vAxis,
+              normal: basis.normal,
+            };
+            hover.current = { at: placed.at, snap: placed.snap };
+            return true;
+          }
+          const { origin, dir } = view.ray(x, y);
+          const ptOnPlane = onArbitraryPlane(origin, dir, pending.normal, pending.center);
+          if (!ptOnPlane) return true;
+          if (!pending.startPt) {
+            centerArc3dPending.current = { ...pending, startPt: ptOnPlane };
+            hover.current = { at: ptOnPlane, snap: null };
+            return true;
+          }
+          centerArc3dPending.current = null;
+          const nextDraft = append3DCenterArcToDraft(
+            s.draft,
+            pending.center,
+            pending.startPt,
+            ptOnPlane,
+            pending.uAxis,
+            pending.vAxis,
+            !e.shiftKey,
+          );
+          if (nextDraft) {
+            step(nextDraft);
+            chain.current = nextDraft.points.length > 0 ? nextDraft.points.length - 1 : null;
           }
           return true;
         }
@@ -946,17 +1013,23 @@ export function useSkeletonEditor(
           const surfHit = ref.current.curveOnFace ? view.surfacePointAt?.(x, y) : null;
           const { origin, dir } = view.ray(x, y);
           const ax = ref.current.axis;
+          const viewNormal = ref.current.autoPlane ? view.ray(view.w / 2, view.h / 2).dir : null;
+          const projected = !surfHit && !ax
+            ? projectOntoActive3DPlane(origin, dir, hd.from, ref.current.autoPlane, ref.current.plane, viewNormal)
+            : null;
           const raw = surfHit
             ? surfHit.point
             : ax
               ? onAxisLine(origin, dir, hd.from, ax)
-              : onPlane(origin, dir, ref.current.plane, hd.from);
+              : projected?.point ?? null;
           if (!raw) return true;
           const target = surfHit
             ? ([raw[0], raw[1], raw[2]] as V3)
             : ax
               ? snapAlong(raw, hd.from, ax, ref.current.snapStep)
-              : onGrid(raw, ref.current.snapStep, ref.current.plane);
+              : ref.current.autoPlane
+                ? ([raw[0], raw[1], raw[2]] as V3)
+                : onGrid(raw, ref.current.snapStep, ref.current.plane);
           hd.liveDraft = updateBezierControlPoint3D(s.draft, hd.segment, hd.handle, target);
           hover.current = { at: target, snap: null };
           return true;
@@ -969,11 +1042,15 @@ export function useSkeletonEditor(
           const surfHit = ref.current.curveOnFace ? view.surfacePointAt?.(x, y) : null;
           const { origin, dir } = view.ray(x, y);
           const pl = ref.current.plane;
-          const raw = surfHit ? ([surfHit.point[0], surfHit.point[1], surfHit.point[2]] as V3) : onPlane(origin, dir, pl, bd.anchor);
+          const viewNormal = ref.current.autoPlane ? view.ray(view.w / 2, view.h / 2).dir : null;
+          const projected = !surfHit
+            ? projectOntoActive3DPlane(origin, dir, bd.anchor, ref.current.autoPlane, pl, viewNormal)
+            : null;
+          const raw = surfHit ? ([surfHit.point[0], surfHit.point[1], surfHit.point[2]] as V3) : projected?.point ?? null;
           if (!raw) return true;
           const res = bendDraftSegment3D(s.draft, bd.segment, raw, {
             targetKind: bd.targetKind,
-            planeNormal: surfHit ? ([surfHit.normal[0], surfHit.normal[1], surfHit.normal[2]] as V3) : PLANE_NORMAL[pl],
+            planeNormal: surfHit ? ([surfHit.normal[0], surfHit.normal[1], surfHit.normal[2]] as V3) : (projected?.normal ?? PLANE_NORMAL[pl]),
             planeOrigin: bd.anchor,
           });
           if (res.ok) bd.liveDraft = res.draft;
@@ -995,19 +1072,25 @@ export function useSkeletonEditor(
               return pt ? { kind: 'vertex' as const, at: [pt[0], pt[1], pt[2]] as V3 } : null;
             })();
           const surfHit = !snap && ref.current.curveOnFace ? view.surfacePointAt?.(x, y) : null;
+          const viewNormal = ref.current.autoPlane ? view.ray(view.w / 2, view.h / 2).dir : null;
+          const projected = !snap && !surfHit && !ax
+            ? projectOntoActive3DPlane(origin, dir, d.from, ref.current.autoPlane, ref.current.plane, viewNormal)
+            : null;
           const raw = snap
             ? snap.at
             : surfHit
               ? ([surfHit.point[0], surfHit.point[1], surfHit.point[2]] as V3)
               : ax
                 ? onAxisLine(origin, dir, d.from, ax)
-                : onPlane(origin, dir, ref.current.plane, d.from);
+                : projected?.point ?? null;
           if (!raw) return true;
           let target = snap || surfHit
             ? raw
             : ax
               ? snapAlong(raw, d.from, ax, ref.current.snapStep)
-              : onGrid(raw, ref.current.snapStep, ref.current.plane);
+              : ref.current.autoPlane
+                ? raw
+                : onGrid(raw, ref.current.snapStep, ref.current.plane);
           if (!snap && !surfHit && others.length > 0) {
             const aligned = computeAlignSnapAndGuides(target, others, Math.max(1.5, ref.current.snapStep * 0.6));
             target = aligned.snapped;
@@ -1035,7 +1118,8 @@ export function useSkeletonEditor(
             const p0 = s.draft.points[chain.current];
             const p3 = pp.at;
             const { origin, dir } = view.ray(x, y);
-            const handleOut = onPlane(origin, dir, ref.current.plane, p3);
+            const viewNormal = ref.current.autoPlane ? view.ray(view.w / 2, view.h / 2).dir : null;
+            const handleOut = projectOntoActive3DPlane(origin, dir, p3, ref.current.autoPlane, ref.current.plane, viewNormal)?.point ?? null;
             if (p0 && handleOut) {
               const hx = handleOut[0] - p3[0];
               const hy = handleOut[1] - p3[1];
@@ -1289,10 +1373,30 @@ export function useSkeletonEditor(
           if (dist > 0.25) {
             liveDraft = st.mode === 'rect3d'
               ? append3DRectangleToDraft(liveDraft, st.anchor, targetPt, st.uAxis, st.vAxis)
-              : append3DCircleToDraft(liveDraft, st.anchor, targetPt, st.uAxis, st.vAxis);
+              : st.mode === 'circle3d'
+                ? append3DCircleToDraft(liveDraft, st.anchor, targetPt, st.uAxis, st.vAxis)
+                : st.mode === 'slot3d'
+                  ? append3DSlotToDraft(liveDraft, st.anchor, targetPt, st.uAxis, st.vAxis)
+                  : append3DPolygonToDraft(liveDraft, st.anchor, targetPt, st.uAxis, st.vAxis, 6);
           }
         }
-        const marksMode = ref.current.mode === 'arc3d' || ref.current.mode === 'spline3d' || ref.current.mode === 'rect3d' || ref.current.mode === 'circle3d' ? 'draw' : ref.current.mode;
+        if (liveDraft && centerArc3dPending.current?.startPt && hover.current?.at) {
+          const ca = centerArc3dPending.current;
+          const startPt = ca.startPt;
+          if (startPt) {
+            liveDraft = append3DCenterArcToDraft(liveDraft, ca.center, startPt, hover.current.at, ca.uAxis, ca.vAxis, true) ?? liveDraft;
+          }
+        }
+        const marksMode =
+          ref.current.mode === 'arc3d'
+          || ref.current.mode === 'centerArc3d'
+          || ref.current.mode === 'spline3d'
+          || ref.current.mode === 'rect3d'
+          || ref.current.mode === 'circle3d'
+          || ref.current.mode === 'slot3d'
+          || ref.current.mode === 'polygon3d'
+            ? 'draw'
+            : ref.current.mode;
         const isChainMode = ref.current.mode === 'draw' || ref.current.mode === 'arc3d' || ref.current.mode === 'spline3d';
         return (
           <SkeletonMarks
@@ -1409,6 +1513,8 @@ export function useSkeletonEditor(
 
       if (e.key === 'Escape') {
         if (typedLengthRef.current) { setTypedLength(''); redraw(t => t + 1); return true; }
+        if (shape3dStart.current) { shape3dStart.current = null; redraw(t => t + 1); return true; }
+        if (centerArc3dPending.current) { centerArc3dPending.current = null; redraw(t => t + 1); return true; }
         if (arc3dPendingMid.current) { arc3dPendingMid.current = null; redraw(t => t + 1); return true; }
         if (chain.current !== null) {
           chain.current = null;
@@ -1489,6 +1595,31 @@ export function useSkeletonEditor(
       if (code === 'KeyP' || code === 'KeyL' || lower === 'p' || lower === 'l') {
         e.preventDefault();
         setMode('draw');
+        return true;
+      }
+      if (code === 'KeyR' || lower === 'r') {
+        e.preventDefault();
+        setMode('rect3d');
+        return true;
+      }
+      if (code === 'KeyC' || lower === 'c') {
+        e.preventDefault();
+        setMode('circle3d');
+        return true;
+      }
+      if (code === 'KeyT' || lower === 't') {
+        e.preventDefault();
+        setMode('slot3d');
+        return true;
+      }
+      if (code === 'KeyN' || lower === 'n') {
+        e.preventDefault();
+        setMode('polygon3d');
+        return true;
+      }
+      if (e.shiftKey && (code === 'KeyA' || lower === 'a')) {
+        e.preventDefault();
+        setMode('centerArc3d');
         return true;
       }
       if (code === 'KeyA' || lower === 'a') {

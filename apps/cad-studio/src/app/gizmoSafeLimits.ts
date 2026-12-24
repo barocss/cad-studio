@@ -24,6 +24,150 @@ function numericDim(val: unknown, params?: Readonly<Record<string, number>>): nu
   return null;
 }
 
+function parseSelectedRegionIndices(region: unknown): number[] | null {
+  if (region === undefined || region === null || region === '' || region === 'all') return null;
+  const raw = String(region).trim();
+  if (!raw || raw === 'all') return null;
+  const out: number[] = [];
+  for (const part of raw.split(',')) {
+    const cleaned = part.trim().replace(/^r/i, '');
+    const n = Number(cleaned);
+    if (Number.isSafeInteger(n) && n >= 0) out.push(n);
+  }
+  return out.length > 0 ? out : null;
+}
+
+/**
+ * Estimates the maximum safe inward offset (mm) for a 2D closed `loop` of line/arc segments
+ * before a bounding wall, convex arc radius, line-arc joint (`(r0 - v0) / 2`), or short mitered
+ * straight edge collapses (matching `drafted-extrusion.js` collapse conditions).
+ */
+function loopMinInwardOffsetMm(
+  segments: readonly Extract<SketchNode, { profile: 'loop' }>['segments'][number][],
+  params?: Readonly<Record<string, number>>,
+): number | null {
+  type ParsedSeg =
+    | { readonly kind: 'line'; readonly start: [number, number]; readonly end: [number, number]; readonly len: number; readonly tx: number; readonly ty: number }
+    | { readonly kind: 'arc'; readonly start: [number, number]; readonly end: [number, number]; readonly center: [number, number]; readonly radius: number; readonly ccw: boolean }
+    | { readonly kind: 'other'; readonly start: [number, number]; readonly end: [number, number] };
+
+  const parsed: ParsedSeg[] = [];
+  let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+  const expand = (u: number, v: number) => {
+    if (u < minU) minU = u;
+    if (u > maxU) maxU = u;
+    if (v < minV) minV = v;
+    if (v > maxV) maxV = v;
+  };
+
+  for (const seg of segments) {
+    const su = numericDim(seg.start[0], params);
+    const sv = numericDim(seg.start[1], params);
+    const endCoord = seg.kind === 'nurbs' ? seg.controlPoints[seg.controlPoints.length - 1] : seg.end;
+    const eu = endCoord ? numericDim(endCoord[0], params) : null;
+    const ev = endCoord ? numericDim(endCoord[1], params) : null;
+    if (su === null || sv === null || eu === null || ev === null) continue;
+    expand(su, sv);
+    expand(eu, ev);
+    if (seg.kind === 'line') {
+      const len = Math.hypot(eu - su, ev - sv);
+      if (len > 1e-9) {
+        parsed.push({ kind: 'line', start: [su, sv], end: [eu, ev], len, tx: (eu - su) / len, ty: (ev - sv) / len });
+      }
+    } else if (seg.kind === 'arc') {
+      const cu = numericDim(seg.center[0], params);
+      const cv = numericDim(seg.center[1], params);
+      if (cu !== null && cv !== null) {
+        const radius = Math.hypot(su - cu, sv - cv);
+        const ccw = seg.direction !== 'cw';
+        if (radius > 1e-9) {
+          // Include midpoint and axis extrema along the arc for accurate bounding box.
+          const a0 = Math.atan2(sv - cv, su - cu);
+          const a1 = Math.atan2(ev - cv, eu - cu);
+          let sweep = a1 - a0;
+          if (ccw) {
+            if (sweep <= 1e-9) sweep += Math.PI * 2;
+          } else {
+            if (sweep >= -1e-9) sweep -= Math.PI * 2;
+          }
+          for (let k = 1; k <= 3; k++) {
+            const ak = a0 + (sweep * k) / 4;
+            expand(cu + Math.cos(ak) * radius, cv + Math.sin(ak) * radius);
+          }
+          parsed.push({ kind: 'arc', start: [su, sv], end: [eu, ev], center: [cu, cv], radius, ccw });
+          continue;
+        }
+      }
+      parsed.push({ kind: 'other', start: [su, sv], end: [eu, ev] });
+    } else {
+      parsed.push({ kind: 'other', start: [su, sv], end: [eu, ev] });
+    }
+  }
+
+  if (parsed.length === 0) return null;
+  const minSpan = Math.min(maxU - minU, maxV - minV);
+  if (!Number.isFinite(minSpan) || minSpan <= 1e-6) return null;
+
+  let limit = minSpan / 2;
+  const n = parsed.length;
+
+  // Compute signed area orientation (positive = CCW) so inward normal is accurate even for CW loops.
+  let area2 = 0;
+  for (const s of parsed) {
+    area2 += s.start[0] * s.end[1] - s.end[0] * s.start[1];
+  }
+  const orient = area2 < -1e-9 ? -1 : 1;
+
+  for (let i = 0; i < n; i++) {
+    const a = parsed[i]!;
+    const b = parsed[(i + 1) % n]!;
+
+    // 1. Convex arc radius bound: r1 = r0 - d > 0 => d < r0.
+    if (a.kind === 'arc' && ((orient > 0 && a.ccw) || (orient < 0 && !a.ccw))) {
+      limit = Math.min(limit, a.radius);
+    }
+
+    // 2. Non-tangent line-arc joint bound (matches kernel drafted-extrusion.js:178-189):
+    //    r1 = r0 - sigma*d, v1 = v0 + d, disc = r1^2 - v1^2 > 0 => d < (r0 - v0) / 2 when convex.
+    if ((a.kind === 'line' && b.kind === 'arc') || (a.kind === 'arc' && b.kind === 'line')) {
+      const line = a.kind === 'line' ? a : (b as Extract<ParsedSeg, { kind: 'line' }>);
+      const arc = a.kind === 'arc' ? a : (b as Extract<ParsedSeg, { kind: 'arc' }>);
+      const isConvexArc = (orient > 0 && arc.ccw) || (orient < 0 && !arc.ccw);
+      if (isConvexArc) {
+        const lx = -line.ty * orient;
+        const ly = line.tx * orient;
+        const v = a.end;
+        const v0 = (v[0] - arc.center[0]) * lx + (v[1] - arc.center[1]) * ly;
+        const clearance = (arc.radius - v0) * 0.5;
+        if (Number.isFinite(clearance) && clearance > 1e-6) {
+          limit = Math.min(limit, clearance);
+        }
+      }
+    }
+
+    // 3. Short straight line segment miter collapse bound between adjacent line segments.
+    if (a.kind === 'line') {
+      const prev = parsed[(i - 1 + n) % n]!;
+      let shrinkRate = 0;
+      if (prev.kind === 'line') {
+        const cross = (prev.tx * a.ty - prev.ty * a.tx) * orient;
+        const dot = prev.tx * a.tx + prev.ty * a.ty;
+        if (cross > 1e-6) shrinkRate += (1 - dot) / cross;
+      }
+      if (b.kind === 'line') {
+        const cross = (a.tx * b.ty - a.ty * b.tx) * orient;
+        const dot = a.tx * b.tx + a.ty * b.ty;
+        if (cross > 1e-6) shrinkRate += (1 - dot) / cross;
+      }
+      if (shrinkRate > 1e-6) {
+        limit = Math.min(limit, a.len / shrinkRate);
+      }
+    }
+  }
+
+  return Number.isFinite(limit) && limit > 1e-6 ? limit : null;
+}
+
 /**
  * Estimates the minimum half-span (mm) of a 2D sketch profile so inward draft collapse
  * (`tan(deg) * height >= minHalfSpan`) can be bounded proactively in O(1) without kernel failure.
@@ -31,7 +175,26 @@ function numericDim(val: unknown, params?: Readonly<Record<string, number>>): nu
 export function sketchProfileMinHalfSpanMm(
   node: SketchNode,
   params?: Readonly<Record<string, number>>,
+  region?: unknown,
 ): number | null {
+  const regionIndices = parseSelectedRegionIndices(region);
+  if (regionIndices && Array.isArray(node.regions) && node.regions.length > 0) {
+    let minLimit = Infinity;
+    for (const idx of regionIndices) {
+      let span: number | null = null;
+      if (idx === 0) {
+        span = sketchProfileMinHalfSpanMm(node, params, 'all');
+      } else {
+        const regSegs = node.regions[idx - 1];
+        if (Array.isArray(regSegs) && regSegs.length > 0) {
+          span = loopMinInwardOffsetMm(regSegs, params);
+        }
+      }
+      if (span !== null && span < minLimit) minLimit = span;
+    }
+    if (Number.isFinite(minLimit) && minLimit > 1e-6) return minLimit;
+  }
+
   if (node.profile === 'rectangle') {
     const x0 = numericDim(node.min[0], params);
     const y0 = numericDim(node.min[1], params);
@@ -62,41 +225,47 @@ export function sketchProfileMinHalfSpanMm(
     }
     return r;
   }
-  const pts: [number, number][] = [];
+  if (node.profile === 'loop') {
+    return loopMinInwardOffsetMm(node.segments, params);
+  }
   if (node.profile === 'polygon') {
+    const pts: [number, number][] = [];
     for (const p of node.points) {
       const u = numericDim(p[0], params);
       const v = numericDim(p[1], params);
       if (u !== null && v !== null) pts.push([u, v]);
     }
-  } else if (node.profile === 'loop') {
-    for (const seg of node.segments) {
-      const u = numericDim(seg.start[0], params);
-      const v = numericDim(seg.start[1], params);
-      if (u !== null && v !== null) pts.push([u, v]);
+    if (pts.length < 2) return null;
+    if (pts.length >= 3) {
+      const segs = pts.map((p, i) => ({
+        kind: 'line' as const,
+        start: p,
+        end: pts[(i + 1) % pts.length]!,
+      }));
+      return loopMinInwardOffsetMm(segs, params);
     }
+    let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+    for (const [u, v] of pts) {
+      if (u < minU) minU = u;
+      if (u > maxU) maxU = u;
+      if (v < minV) minV = v;
+      if (v > maxV) maxV = v;
+    }
+    const minSpan = Math.min(maxU - minU, maxV - minV);
+    return Number.isFinite(minSpan) && minSpan > 1e-6 ? minSpan / 2 : null;
   }
-  if (pts.length < 2) return null;
-  let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
-  for (const [u, v] of pts) {
-    if (u < minU) minU = u;
-    if (u > maxU) maxU = u;
-    if (v < minV) minV = v;
-    if (v > maxV) maxV = v;
-  }
-  const minSpan = Math.min(maxU - minU, maxV - minV);
-  return Number.isFinite(minSpan) && minSpan > 1e-6 ? minSpan / 2 : null;
+  return null;
 }
 
 /**
- * Computes the maximum safe inward draft angle (degrees, in `[1, 44]`) for an active `extrude`
+ * Computes the maximum safe inward draft angle (degrees, in `[0, 44]`) for an active `extrude`
  * command so dragging the draft ring or clicking spinbuttons stops cleanly before walls cross.
  */
 export function resolveExtrudeMaxSafeDraftDeg(active: Active | null | undefined): number | null {
   if (!active || active.cmd.id !== 'extrude') return null;
   const profile = extrudeProfile(active.ctx);
   if (!profile) return null;
-  const halfSpan = sketchProfileMinHalfSpanMm(profile.node, active.ctx.doc.parameters);
+  const halfSpan = sketchProfileMinHalfSpanMm(profile.node, active.ctx.doc.parameters, active.values.region);
   if (!halfSpan) return null;
   const rawH = Math.abs(Number(active.values.h));
   if (!Number.isFinite(rawH) || rawH <= 1e-6) return null;
@@ -110,7 +279,7 @@ export function resolveExtrudeMaxSafeDraftDeg(active: Active | null | undefined)
   if (effH <= 1e-6) return null;
   const maxRad = Math.atan((halfSpan * 0.94) / effH);
   const maxDeg = Math.floor(maxRad * RAD_TO_DEG);
-  return Math.max(1, Math.min(44, maxDeg));
+  return Math.max(0, Math.min(44, maxDeg));
 }
 
 function resolveSelectedBody(active: Active, bodies: readonly BodyResult[]): BodyResult | null {
@@ -150,6 +319,7 @@ export function resolveShellMaxSafeThicknessMm(
 export function resolveDraftMaxSafeDeg(
   active: Active | null | undefined,
   bodies: readonly BodyResult[],
+  fieldKey?: string,
 ): number | null {
   if (!active || active.cmd.id !== 'draft') return null;
   const body = resolveSelectedBody(active, bodies);
@@ -170,7 +340,12 @@ export function resolveDraftMaxSafeDeg(
   if (hasNeutral) {
     const posSpan = Math.max(0, max[axis] - neutralRaw);
     const negSpan = Math.max(0, neutralRaw - min[axis]);
-    if (active.values.sides === 'symmetric' || active.values.sides === 'two') {
+    if (active.values.sides === 'two' && (fieldKey === 'deg' || fieldKey === 'deg2' || fieldKey === 'angle')) {
+      const sideSpan = fieldKey === 'deg2'
+        ? (isNegPull ? posSpan : negSpan)
+        : (isNegPull ? negSpan : posSpan);
+      pullSpan = Math.max(1e-3, sideSpan);
+    } else if (active.values.sides === 'symmetric' || active.values.sides === 'two') {
       pullSpan = Math.max(1e-3, Math.max(posSpan, negSpan));
     } else {
       pullSpan = Math.max(1e-3, isNegPull ? negSpan : posSpan);
@@ -241,7 +416,7 @@ export function resolveProactiveFieldMax(
     return resolveExtrudeMaxSafeDraftDeg(active);
   }
   if (active.cmd.id === 'draft' && (fieldKey === 'deg' || fieldKey === 'deg2' || fieldKey === 'angle')) {
-    return resolveDraftMaxSafeDeg(active, bodies);
+    return resolveDraftMaxSafeDeg(active, bodies, fieldKey);
   }
   if (active.cmd.id === 'shell' && (fieldKey === 't' || fieldKey === 'thickness')) {
     return resolveShellMaxSafeThicknessMm(active, bodies);
