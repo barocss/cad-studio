@@ -130,11 +130,14 @@ export function renderCycloidalProfileSvg(
   input: CycloidalDriveInput,
   result: CycloidalDriveResult,
 ): string {
-  const size = 140;
-  const cx = size / 2;
-  const cy = size / 2;
+  const width = 160;
+  const headerH = 18;
+  const plotSize = 140;
+  const height = headerH + plotSize;
+  const cx = width / 2;
+  const cy = headerH + plotSize / 2;
   const outerBound = input.pinCircleRadiusMm + input.pinRollerRadiusMm + 4;
-  const scale = (size * 0.44) / Math.max(1, outerBound);
+  const scale = (plotSize * 0.42) / Math.max(1, outerBound);
 
   const discPoly = result.profilePointsMm
     .map(([x, y]) => `${(cx + x * scale).toFixed(1)},${(cy - y * scale).toFixed(1)}`)
@@ -152,13 +155,15 @@ export function renderCycloidalProfileSvg(
   }
 
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="100%" height="132">`,
-    `<rect x="0" y="0" width="${size}" height="${size}" fill="#14171c" rx="4"/>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="100%" height="148">`,
+    `<rect x="0" y="0" width="${width}" height="${height}" fill="#14171c" rx="4"/>`,
+    `<rect x="0" y="0" width="${width}" height="${headerH}" fill="#0f1318" rx="4"/>`,
+    `<line x1="0" y1="${headerH}" x2="${width}" y2="${headerH}" stroke="#1e293b" stroke-width="0.75"/>`,
+    `<text x="8" y="12" fill="#cbd5e1" font-size="7.5" font-family="monospace">${result.reductionRatio}:1 · K1 ${result.shorteningRatioK1.toFixed(2)}</text>`,
     `<circle cx="${cx}" cy="${cy}" r="${(input.pinCircleRadiusMm * scale).toFixed(1)}" fill="none" stroke="#334155" stroke-width="0.7" stroke-dasharray="2,2"/>`,
     ...pins,
     `<polygon points="${discPoly}" fill="rgba(59,130,246,0.22)" stroke="#60a5fa" stroke-width="1.3"/>`,
     `<circle cx="${cx}" cy="${cy}" r="${Math.max(4, result.discRootRadiusMm * 0.25 * scale).toFixed(1)}" fill="#14171c" stroke="#475569" stroke-width="1"/>`,
-    `<text x="6" y="12" fill="#94a3b8" font-size="7.5" font-family="monospace">${result.reductionRatio}:1 · K1 ${result.shorteningRatioK1.toFixed(2)}</text>`,
     `</svg>`,
   ].join('');
 }

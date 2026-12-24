@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import type { ThermalMaterialId } from '@barocss/cad-cae/thermal';
-import { Badge } from '@barocss/studio-ui/badge';
+import { Badge } from './labInspectorUi';
 import { Button } from '@barocss/studio-ui/button';
-import { Input } from '@barocss/studio-ui/input';
+import { Input } from './LabNumericDraftInput';
 import {
   InspectorSection,
   MetricCard,
   MetricGrid,
-} from '@barocss/studio-ui/inspector';
-import { NativeSelect } from '@barocss/studio-ui/native-select';
+} from './labInspectorUi';
+import { NativeSelect } from './labInspectorUi';
 import {
   evaluateLbmCfd2D,
   evaluateThermal3D,

@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { Badge } from '@barocss/studio-ui/badge';
+import { Badge } from './labInspectorUi';
 import {
   InspectorSection,
   MetricCard,
   MetricGrid,
-} from '@barocss/studio-ui/inspector';
-import { NativeSelect } from '@barocss/studio-ui/native-select';
+} from './labInspectorUi';
+import { NativeSelect } from './labInspectorUi';
 import {
   BREP_INERTIA_DEFAULTS,
   evaluateBrepUrdfInertia,

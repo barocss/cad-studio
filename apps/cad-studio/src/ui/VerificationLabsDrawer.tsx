@@ -516,9 +516,9 @@ export function VerificationLabsDrawer({
   );
 
   const localizedLabLabel = (entry: VerificationLabEntry): string => {
-    if (entry.id === 'engineering-calculators') return t('labsWorkbench.label.engineering-calculators');
-    if (entry.id === 'sheet-metal-nesting') return t('labsWorkbench.label.sheet-metal-nesting');
-    return entry.label;
+    const key = `labsWorkbench.label.${entry.id}`;
+    const translated = (t as unknown as (k: string) => string)(key);
+    return translated && translated !== key ? translated : entry.label;
   };
 
   const renderActiveLabContent = () => (

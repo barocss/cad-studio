@@ -8,17 +8,17 @@ import type {
 } from '@barocss/cad-cae/mechanical';
 import type { HeatSinkMaterialId } from '@barocss/cad-cae/multiphysics';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { Badge } from '@barocss/studio-ui/badge';
+import { Badge } from './labInspectorUi';
 import { Button } from '@barocss/studio-ui/button';
-import { Input } from '@barocss/studio-ui/input';
+import { Input } from './LabNumericDraftInput';
 import {
   DockTab,
   DockTabs,
   InspectorSection,
   MetricCard,
   MetricGrid,
-} from '@barocss/studio-ui/inspector';
-import { NativeSelect } from '@barocss/studio-ui/native-select';
+} from './labInspectorUi';
+import { NativeSelect } from './labInspectorUi';
 import {
   AGMA_GEAR_MATERIAL_OPTIONS,
   BOLT_CLASS_OPTIONS,
@@ -30,6 +30,7 @@ import {
   ISO281_BEARING_TYPE_OPTIONS,
   ISO281_RELIABILITY_OPTIONS,
   buildHeatSinkSweepSvg,
+  checkHeatSinkFinOvercrowding,
   formatBearingHours,
   formatSafetyFactor,
   runAgmaGearCalculation,
@@ -245,13 +246,19 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
     ],
   );
 
+  const hsOvercrowding = useMemo(
+    () => checkHeatSinkFinOvercrowding(hsInput),
+    [hsInput],
+  );
+
   const hsResult = useMemo(() => {
+    if (hsOvercrowding.overcrowded) return null;
     try {
       return runHeatSinkCalculation(hsInput);
     } catch {
       return null;
     }
-  }, [hsInput]);
+  }, [hsInput, hsOvercrowding.overcrowded]);
 
   const hsOpt = useMemo(() => {
     try {
@@ -597,9 +604,14 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                 ) : (
                   <Input
                     type="number"
+                    min="-40"
+                    max="120"
                     step="5"
                     value={ambientTempC}
-                    onChange={(e) => setAmbientTempC(Number(e.target.value) || 25)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isFinite(v)) setAmbientTempC(v);
+                    }}
                     className="h-6 px-1.5 font-mono text-[11px]"
                   />
                 )}
@@ -622,7 +634,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
             )}
           </InspectorSection>
 
-          {hsResult && (
+          {hsResult ? (
             <InspectorSection
               title={tr('labsWorkbench.calc.thermalPerfTitle', 'Thermal Performance')}
               meta={
@@ -659,13 +671,43 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                 </div>
               )}
             </InspectorSection>
+          ) : (
+            <InspectorSection
+              title={tr('labsWorkbench.calc.thermalPerfTitle', 'Thermal Performance')}
+              meta={
+                <Badge variant="destructive" className="font-mono text-[10px]">
+                  {tr('labsWorkbench.calc.finBlockedBadge', 'AIRFLOW BLOCKED')}
+                </Badge>
+              }
+            >
+              <div
+                role="alert"
+                data-heatsink-overcrowded-warning="true"
+                className="rounded-md border border-destructive/60 bg-destructive/10 px-2.5 py-2 text-[11.5px] leading-snug text-destructive"
+              >
+                {hsOvercrowding.overcrowded
+                  ? tr(
+                      'labsWorkbench.calc.finOvercrowdedWarning',
+                      `Total fin thickness (${hsOvercrowding.totalFinThicknessMM.toFixed(1)} mm) exceeds heatsink width (${hsOvercrowding.baseWidthMM.toFixed(0)} mm) — airflow channel is blocked. Reduce fin count to ≤ ${hsOvercrowding.maxFeasibleFins} or apply optimization above.`,
+                      {
+                        totalThickness: hsOvercrowding.totalFinThicknessMM.toFixed(1),
+                        width: hsOvercrowding.baseWidthMM.toFixed(0),
+                        maxFins: hsOvercrowding.maxFeasibleFins,
+                      },
+                    )
+                  : tr(
+                      'labsWorkbench.calc.thermalInvalidGeometry',
+                      'Heatsink geometry parameters are invalid. Check width, fin thickness, and fin count.',
+                    )}
+              </div>
+            </InspectorSection>
           )}
         </div>
       ) : tab === 'agma-gear' ? (
         <div className="flex flex-col gap-2.5">
-          <InspectorSection title="AGMA 2001-D04 Gear Pair">
+          <InspectorSection title={tr('labsWorkbench.calc.gearTitle', 'AGMA 2001-D04 Gear Pair')}>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Gear Steel / Material</span>
+              <span>{tr('labsWorkbench.calc.gearMaterial', 'Gear Steel / Material')}</span>
               <NativeSelect
                 value={gearMaterial}
                 onChange={(e) => setGearMaterial(e.target.value as AgmaGearMaterialId)}
@@ -681,7 +723,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
 
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Module mn</span>
+                <span>{tr('labsWorkbench.calc.gearModule', 'Module mn')}</span>
                 <Input
                   type="number"
                   min="0.5"
@@ -692,7 +734,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Pinion z1</span>
+                <span>{tr('labsWorkbench.calc.pinionTeeth', 'Pinion z1')}</span>
                 <Input
                   type="number"
                   min="10"
@@ -703,7 +745,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Gear z2</span>
+                <span>{tr('labsWorkbench.calc.gearTeeth', 'Gear z2')}</span>
                 <Input
                   type="number"
                   min="12"
@@ -717,7 +759,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
 
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Face b (mm)</span>
+                <span>{tr('labsWorkbench.calc.faceWidth', 'Face b (mm)')}</span>
                 <Input
                   type="number"
                   min="4"
@@ -728,7 +770,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Helix β (°)</span>
+                <span>{tr('labsWorkbench.calc.helixAngle', 'Helix β (°)')}</span>
                 <Input
                   type="number"
                   min="0"
@@ -740,7 +782,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Power (W)</span>
+                <span>{tr('labsWorkbench.calc.powerW', 'Power (W)')}</span>
                 <Input
                   type="number"
                   min="50"
@@ -753,7 +795,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
             </div>
 
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Pinion Speed (RPM)</span>
+              <span>{tr('labsWorkbench.calc.pinionRpm', 'Pinion Speed (RPM)')}</span>
               <Input
                 type="number"
                 min="10"
@@ -767,7 +809,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
 
           {gearResult && (
             <InspectorSection
-              title="AGMA Bending &amp; Pitting Rating"
+              title={tr('labsWorkbench.calc.gearResultsTitle', 'AGMA Bending & Pitting Rating')}
               meta={
                 <Badge
                   variant={gearResult.passesTargetSafetyFactor ? 'secondary' : 'destructive'}
@@ -875,9 +917,9 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                 <SeatedBearingAsmSection onCommit={onCommit} />
               ) : (
                 <>
-          <InspectorSection title="ISO 281 Rolling-Element Bearing">
+          <InspectorSection title={tr('labsWorkbench.calc.bearingTitle', 'ISO 281 Rolling-Element Bearing')}>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Catalog Preset</span>
+              <span>{tr('labsWorkbench.calc.bearingPreset', 'Catalog Preset')}</span>
               <NativeSelect
                 value={bearingPresetId}
                 onChange={(e) => applyBearingPreset(e.target.value)}
@@ -893,7 +935,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
             </label>
 
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Bearing Type</span>
+              <span>{tr('labsWorkbench.calc.bearingType', 'Bearing Type')}</span>
               <NativeSelect
                 value={bearingType}
                 onChange={(e) => setBearingType(e.target.value as Iso281BearingType)}
@@ -909,7 +951,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Dynamic C (kN)</span>
+                <span>{tr('labsWorkbench.calc.dynamicC', 'Dynamic C (kN)')}</span>
                 <Input
                   type="number"
                   min="0.5"
@@ -920,7 +962,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Static C0 (kN)</span>
+                <span>{tr('labsWorkbench.calc.staticC0', 'Static C0 (kN)')}</span>
                 <Input
                   type="number"
                   min="0.5"
@@ -934,7 +976,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
 
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Radial Fr (N)</span>
+                <span>{tr('labsWorkbench.calc.radialFr', 'Radial Fr (N)')}</span>
                 <Input
                   type="number"
                   min="10"
@@ -945,7 +987,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Axial Fa (N)</span>
+                <span>{tr('labsWorkbench.calc.axialFa', 'Axial Fa (N)')}</span>
                 <Input
                   type="number"
                   min="0"
@@ -956,7 +998,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Speed (RPM)</span>
+                <span>{tr('labsWorkbench.calc.speedRpm', 'Speed (RPM)')}</span>
                 <Input
                   type="number"
                   min="10"
@@ -970,7 +1012,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Survival Reliability</span>
+                <span>{tr('labsWorkbench.calc.reliability', 'Survival Reliability')}</span>
                 <NativeSelect
                   value={String(bearingReliability)}
                   onChange={(e) => setBearingReliability(Number(e.target.value) || 0.9)}
@@ -984,7 +1026,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
                 </NativeSelect>
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Lube Factor a_ISO</span>
+                <span>{tr('labsWorkbench.calc.aIso', 'Lube Factor a_ISO')}</span>
                 <Input
                   type="number"
                   min="0.1"
@@ -1000,7 +1042,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalcu
 
           {bearingResult && (
             <InspectorSection
-              title="ISO 281 Life &amp; Static Rating"
+              title={tr('labsWorkbench.calc.bearingResultsTitle', 'ISO 281 Life & Static Rating')}
               meta={
                 <Badge
                   variant={
