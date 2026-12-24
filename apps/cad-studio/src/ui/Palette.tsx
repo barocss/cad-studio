@@ -83,8 +83,21 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
       onRun(c);
     }, () => input.current?.focus());
   };
+  const handlePaletteEnter = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Enter' && e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
+    e.stopPropagation();
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    const targetRow = list.find(row => row.c.id === activeValue) ?? list[0];
+    if (targetRow) {
+      e.preventDefault();
+      triggerPaletteRow(targetRow.c);
+    }
+  };
+  const localizedWorkspaceLabel = workspace
+    ? t(('workspace.' + workspace.toLowerCase()) as Parameters<typeof t>[0])
+    : null;
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="card palette top-[16vh] w-[min(560px,calc(100vw-24px))] max-w-[560px] translate-y-0" overlayClassName="palette-backdrop bg-black/25"
+    <DialogContent className="card palette z-[70] top-[16vh] w-[min(560px,calc(100vw-24px))] max-w-[560px] translate-y-0" overlayClassName="palette-backdrop z-[69] bg-black/25"
       aria-label={t('palette.title')} aria-describedby={undefined} onEscapeKeyDown={event => event.stopPropagation()}>
       <DialogTitle className="sr">{t('palette.title')}</DialogTitle>
       {/* (Enter is the palette's here: the window's — finish a sketch, apply — must not see it once the command starts.) */}
@@ -93,24 +106,14 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
         loop
         value={activeValue}
         onValueChange={setSelectedId}
-        onKeyDown={e => {
-          if (e.key === 'Enter') {
-            e.stopPropagation();
-            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            const targetRow = list.find(row => row.c.id === activeValue) ?? list[0];
-            if (targetRow) {
-              e.preventDefault();
-              triggerPaletteRow(targetRow.c);
-            }
-          }
-        }}
+        onKeyDown={handlePaletteEnter}
       >
         <label className="palette-input"><Icon name="search" small /><span className="sr">{t('palette.searchLabel')}</span>
-          <CommandInput ref={input} aria-describedby={reason ? reasonId : undefined} autoFocus value={q} onValueChange={nextQ => { setQ(nextQ); setSelectedId(''); }} placeholder={t('palette.placeholder')} /><ShortcutKeys keys="Esc" /></label>
+          <CommandInput ref={input} aria-describedby={reason ? reasonId : undefined} autoFocus value={q} onValueChange={nextQ => { setQ(nextQ); setSelectedId(''); }} onKeyDown={handlePaletteEnter} placeholder={t('palette.placeholder')} /><ShortcutKeys keys="Esc" /></label>
         <CommandList className="palette-list">
-          {workspace && (
+          {workspace && localizedWorkspaceLabel && (
             <div className="px-2 pt-1.5 pb-0.5 text-[10.5px] text-muted-foreground" data-palette-workspace-context={workspace}>
-              {translateUxPolish(locale, 'palette.workspaceContext', { workspace })}
+              {translateUxPolish(locale, 'palette.workspaceContext', { workspace: localizedWorkspaceLabel })}
             </div>
           )}
           {!q.trim() && list.length > 0 && (
@@ -143,12 +146,12 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
               aria-describedby={blocked ? reasonId : undefined}
               onMouseDown={event => { if (blocked || !executable) event.preventDefault(); }}
               onSelect={() => triggerPaletteRow(c)}>
-              <span className="palette-cat-tag">{c.id.includes('sketch') || c.id.startsWith('drawing-') ? (c.id.startsWith('drawing-') ? t('workspace.draw') : t('palette.cat.sketch')) : c.id.includes('assembly') || c.id.includes('mate') || c.id === 'bom' ? t('palette.cat.assembly') : c.group === 'inspect' || c.id === 'measure' || c.id === 'interference' ? t('palette.cat.inspect') : t('palette.cat.design')}</span><Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label">{displayLabel}</span>{filletType(c.id) && <span className="muted">{t(FILLET_TYPE_LABEL_KEYS[filletType(c.id)!])}</span>}
+              <span className="palette-cat-tag whitespace-nowrap shrink-0">{c.id.includes('sketch') || c.id.startsWith('drawing-') ? (c.id.startsWith('drawing-') ? t('workspace.draw') : t('palette.cat.sketch')) : c.id.startsWith('render-') || c.id === 'workspace-open-render' ? t('workspace.render') : c.id.includes('assembly') || /(?:^|-)mate(?:$|-)/.test(c.id) || c.id === 'bom' ? t('palette.cat.assembly') : c.group === 'inspect' || c.id === 'measure' || c.id === 'interference' ? t('palette.cat.inspect') : t('palette.cat.design')}</span><Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label whitespace-nowrap shrink-0">{displayLabel}</span>{filletType(c.id) && <span className="muted whitespace-nowrap shrink-0">{t(FILLET_TYPE_LABEL_KEYS[filletType(c.id)!])}</span>}
               {localizedDesc && a.ok && !blocked && (
                 <span className="hidden truncate text-[11px] text-muted-foreground sm:inline" data-palette-desc="true">{localizedDesc}</span>
               )}
               {jumpWorkspaceLabel && (
-                <span className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--studio-accent-text)]" data-palette-workspace-jump-badge="true">
+                <span className="shrink-0 whitespace-nowrap rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--studio-accent-text)]" data-palette-workspace-jump-badge="true">
                   {t('palette.jumpWorkspaceBadge', { workspace: jumpWorkspaceLabel })}
                 </span>
               )}

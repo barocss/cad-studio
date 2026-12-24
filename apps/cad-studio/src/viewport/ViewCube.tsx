@@ -5,6 +5,7 @@ import { memo, useRef, useState } from 'react';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ToolIconButton } from '@/components/ui/tool-button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from '../ui/atoms';
 
 const FACES: { n: Vec3; label: string }[] = [
@@ -36,16 +37,18 @@ function directionGroups() {
 const DIRECTION_GROUPS = directionGroups();
 
 function ViewCubeDirections({ onLook }: { onLook(from: Vec3): void }) {
+  const t = useStudioT();
+  const directionsAria = t('viewCube.directionsAria');
   return <DropdownMenu modal={false}>
     <DropdownMenuTrigger asChild>
-      <ToolIconButton size="tiny" className="vc-directions" aria-label="View cube directions" title="View cube directions"
+      <ToolIconButton size="tiny" className="vc-directions" aria-label={directionsAria} title={directionsAria}
         onKeyDown={event => {
           if (event.key === 'Enter' || event.key === ' ' || event.key.startsWith('Arrow')) event.stopPropagation();
         }}>
         <Icon name="expand_more" small />
       </ToolIconButton>
     </DropdownMenuTrigger>
-    <DropdownMenuContent portal={false} align="end" className="vc-directions-menu" aria-label="View cube directions" loop
+    <DropdownMenuContent portal={false} align="end" className="vc-directions-menu" aria-label={directionsAria} loop
       onKeyDown={event => event.stopPropagation()} onEscapeKeyDown={event => event.stopPropagation()}>
       {DIRECTION_GROUPS.map(({ label, directions }) => <DropdownMenuGroup key={label} aria-label={label}>
         <DropdownMenuLabel>{label}</DropdownMenuLabel>
@@ -114,7 +117,8 @@ function ViewCubeView({ right, up, forward, onLook, onOrbit }: ViewCubeProps) {
         {parts.filter(p => p.face).map(p => {
           const m = p.pts.reduce((s, q) => [s[0] + q[0] / 4, s[1] + q[1] / 4], [0, 0]);
           // Fade out labels on grazing foreshortened faces and clip to the face polygon so text never overflows.
-          const labelOpacity = p.depth <= 0.34 ? 0 : Math.min(1, (p.depth - 0.34) / 0.32);
+          // #1304: Reach full opacity on standard isometric faces (depth >= 0.54) so RIGHT/FRONT/TOP stay high-contrast.
+          const labelOpacity = p.depth <= 0.32 ? 0 : Math.min(1, (p.depth - 0.32) / 0.22);
           return <text key={'l' + p.face} x={m[0]} y={m[1] + 3} textAnchor="middle" className="vc-label"
             clipPath={`url(#vc-clip-${p.face})`} style={{ opacity: labelOpacity }}>{p.face}</text>;
         })}

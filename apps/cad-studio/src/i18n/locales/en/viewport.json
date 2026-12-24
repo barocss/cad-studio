@@ -1,5 +1,5 @@
 {
-  "display.tabLabel": "Display",
+  "display.tabLabel": "Inspect & Notes",
   "display.labsTab": "Labs",
   "display.previewTitle": "Preview & analysis",
   "display.previewModeAria": "Preview mode",
@@ -164,6 +164,7 @@
   "viewport.display.matcap.steel": "Steel",
   "viewport.display.matcap.ceramic": "Ceramic",
   "viewport.display.matcap.anodized": "Anodized",
+  "contactStop.label": "Contact Stop",
   "viewport.inspection.title": "Inspection Views",
   "viewport.inspection.placeholder": "Snapshot name…",
   "viewport.inspection.captureAll": "Capture",

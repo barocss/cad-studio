@@ -101,7 +101,13 @@ export function SavedBodySelections({
           onChange={event => { setName(event.target.value); setFeedback(''); }}
         />
       </label>
-      <button type="button" aria-label={t('tree.saveCurrent', { count: uniqueSelectedKeys.length })} disabled={!canSave} onClick={handleSave}>
+      <button
+        type="button"
+        aria-label={t('tree.saveCurrent', { count: uniqueSelectedKeys.length })}
+        title={!canSave ? (blocked || t('tree.saveCurrentDisabled')) : t('tree.saveCurrent', { count: uniqueSelectedKeys.length })}
+        disabled={!canSave}
+        onClick={handleSave}
+      >
         {t('tree.saveCurrent', { count: uniqueSelectedKeys.length })}
       </button>
       {saved.length === 0 ? (

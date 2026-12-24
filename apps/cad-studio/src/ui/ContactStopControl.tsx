@@ -71,12 +71,12 @@ export function ContactStopToolbarChip({
     syncDocClearance(clearanceMm);
   };
   return (
-    <div className={'contact-stop-group' + (enabled ? ' on' : '')} role="group" aria-label="Contact Stop">
+    <div className={'contact-stop-group' + (enabled ? ' on' : '')} role="group" aria-label={t('contactStop.label')}>
       <Button
         size="sm"
         variant={enabled ? 'default' : 'secondary'}
         className={'chip snap contact-stop-toggle' + (enabled ? ' on' : '')}
-        aria-label="Contact Stop"
+        aria-label={t('contactStop.label')}
         aria-pressed={enabled}
         data-contact-stop={enabled ? 'on' : 'off'}
         data-tip={t('contactStop.tip')}
@@ -85,7 +85,7 @@ export function ContactStopToolbarChip({
         onClick={toggle}
       >
         <Icon name="gesture" small />
-        Contact Stop
+        {t('contactStop.label')}
       </Button>
       {enabled && (
         <label className="contact-stop-clearance" title="Minimum clearance margin (mm)">

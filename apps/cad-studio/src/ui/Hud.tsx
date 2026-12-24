@@ -759,6 +759,32 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         onChange(field.key, next, active);
       };
       const onNumberKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (
+          (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter')
+          && !event.metaKey
+          && !event.ctrlKey
+          && !event.altKey
+          && !event.shiftKey
+          && !event.nativeEvent.isComposing
+          && event.keyCode !== 229
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!applyBlocked) {
+            onApply(active);
+          } else if (clampedPreview) {
+            if (onPatchValues) {
+              onPatchValues(clampedPreview.values, active);
+            } else {
+              for (const [k, v] of Object.entries(clampedPreview.values)) {
+                if (typeof v === 'string' || typeof v === 'number') onChange(k, v, active);
+              }
+            }
+            const patched = store.get();
+            if (patched) onApply(patched);
+          }
+          return;
+        }
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
           if (!event.metaKey && !event.ctrlKey && !event.altKey && Number.isFinite(Number(value))) {
             event.preventDefault();

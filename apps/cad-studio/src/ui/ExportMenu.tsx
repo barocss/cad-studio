@@ -309,7 +309,7 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
     ref={trigger}
     className={inOverflow ? 'export-trigger' : 'export-trigger tool-labeled'}
     state={open ? 'on' : 'idle'}
-    aria-label="Export"
+    aria-label={t('topbar.exportAria')}
     aria-haspopup="menu"
     aria-expanded={open}
     data-tip={t('export.tip')}
@@ -366,7 +366,7 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
           ref={panel}
           className="card export-menu"
           role="menu"
-          aria-label="Export"
+          aria-label={t('topbar.exportAria')}
           onKeyDown={handleMenuKeyDown}
         >
           <div className="card-title">{t('export.heading.cad')}</div>

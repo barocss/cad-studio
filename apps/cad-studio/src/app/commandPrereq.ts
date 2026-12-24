@@ -184,6 +184,45 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^one face must carry a hole's class/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.fitPairOpposite');
   }
+  if (/^pick a flat face or a finished sketch\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.extrudeFaceOrSketch');
+  }
+  if (/^select the flat face where the hole goes in\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.holeFace');
+  }
+  if (/^select edges, a face, or a single solid body to chamfer\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.chamferTarget');
+  }
+  if (/^select edges, a face, or a single solid body to round\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.filletTarget');
+  }
+  if (/^select a body, or pick a source vertex and shift-select a destination vertex\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.moveTarget');
+  }
+  if (/^pick two or more solid flat faces or finished sketches\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.loftProfiles');
+  }
+  if (/^select one original top or bottom face of a rectangular stock extrusion\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.ribFace');
+  }
+  if (/^pick a supported planar face, cylinder wall or through-bore wall\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.offsetFace');
+  }
+  if (/^pick side faces of one body to draft\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.draftFaces');
+  }
+  if (/^select one solid or mesh body to split\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.splitBody');
+  }
+  if (/^pick one round face: a shaft, or a hole\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.threadFace');
+  }
+  if (/^pick one flat face on a solid body to raise a dome or dish\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.domeFace');
+  }
+  if (/^pick one external cylindrical face \(shaft, knob, or grip ring\) to knurl\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.knurlFace');
+  }
   return cleaned;
 }
 

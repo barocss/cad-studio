@@ -256,6 +256,8 @@
   "tree.savedSelections": "Saved body selections ({count})",
   "tree.selectionName": "Selection name",
   "tree.saveCurrent": "Save current ({count})",
+  "tree.selectMatchesDisabled": "Enter a query that matches at least one body",
+  "tree.saveCurrentDisabled": "Select at least one body and enter a name to save",
   "tree.select": "Select",
   "tree.delete": "Delete",
   "tree.stale": "stale",

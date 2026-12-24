@@ -57,7 +57,7 @@ export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabe
   const resolvedTitle = !ok && disabledReason
     ? disabledReason
     : (showLabel && !stacked ? tipLabel : undefined);
-  return <ToolIconButton className={cls} state={on ? 'on' : ok ? 'idle' : 'off'} aria-label={c.label} data-cmd-id={c.id}
+  return <ToolIconButton className={cls} state={on ? 'on' : ok ? 'idle' : 'off'} aria-label={tipLabel} data-cmd-id={c.id}
     data-tip={tipLabel} data-tip-key={shortcutLabel ?? ''} data-tip-off={disabledReason} data-tip-desc={desc}
     data-tip-prereq={prereq ? prereq.pill : undefined} data-tip-ready={ok ? '1' : undefined} data-tip-cta={cta || undefined}
     data-tip-focus={focusHelp || undefined}

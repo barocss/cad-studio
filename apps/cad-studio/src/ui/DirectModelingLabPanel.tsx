@@ -18,7 +18,8 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   PUSH_PULL_STEP_PRESETS,
   findPromotableDirectNodes,
@@ -39,6 +40,7 @@ export interface DirectModelingLabPanelProps {
 type DirectLabTab = 'hybrid-bridge' | 'relief' | 'auto-reblend' | 'facet-csg';
 
 export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanelProps) {
+  const t = useStudioT();
   const [tab, setTab] = useState<DirectLabTab>('hybrid-bridge');
 
   // Hybrid Direct-to-History Bridge state
@@ -140,28 +142,28 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
           onClick={() => setTab('hybrid-bridge')}
           cadTabId="direct-hybrid-bridge"
         >
-          Hybrid
+          {t('labs.direct.tabHybrid')}
         </DockTab>
         <DockTab
           active={tab === 'relief'}
           onClick={() => setTab('relief')}
           cadTabId="direct-relief"
         >
-          Relief
+          {t('labs.direct.tabRelief')}
         </DockTab>
         <DockTab
           active={tab === 'auto-reblend'}
           onClick={() => setTab('auto-reblend')}
           cadTabId="direct-auto-reblend"
         >
-          Reblend
+          {t('labs.direct.tabReblend')}
         </DockTab>
         <DockTab
           active={tab === 'facet-csg'}
           onClick={() => setTab('facet-csg')}
           cadTabId="direct-facet-csg"
         >
-          Mesh CSG
+          {t('labs.direct.tabMeshCsg')}
         </DockTab>
       </DockTabs>
 
@@ -170,56 +172,62 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
       ) : tab === 'hybrid-bridge' ? (
         <div className="flex flex-col gap-2.5">
           <InspectorSection
-            title="Live Model History"
+            title={t('labs.direct.liveModelHistory')}
             meta={
               <Badge variant="outline" className="font-mono text-[10px]">
-                {doc.nodes.length} node{doc.nodes.length === 1 ? '' : 's'}
+                {t('labs.direct.nodesCount', { count: doc.nodes.length })}
               </Badge>
             }
           >
             <MetricGrid>
-              <MetricCard label="Outputs" value={outputKeys.length} />
-              <MetricCard label="Parameters" value={Object.keys(doc.parameters).length} />
+              <MetricCard label={t('labs.direct.outputs')} value={outputKeys.length} />
+              <MetricCard label={t('labs.direct.parameters')} value={Object.keys(doc.parameters).length} />
             </MetricGrid>
           </InspectorSection>
 
-          <InspectorSection title="Coalescing Push-Pull Face">
+          <InspectorSection title={t('labs.direct.pushPullTitle')}>
             {outputKeys.length > 1 && (
-              <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Output Body</span>
-                <NativeSelect
-                  value={outputKey}
-                  onChange={(e) => setOutputKey(e.target.value)}
-                  className="h-7 text-[11px]"
-                >
-                  {outputKeys.map((k) => (
-                    <option key={k} value={k}>
-                      {k}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </label>
+              <div className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+                <span>{t('labs.direct.outputBody')}</span>
+                <Select value={outputKey} onValueChange={setOutputKey}>
+                  <SelectTrigger size="sm" aria-label={t('labs.direct.outputBody')} className="h-7 text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {outputKeys.map((k) => (
+                      <SelectItem key={k} value={k}>
+                        {k}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             )}
 
-            <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Target Planar Face</span>
-              <NativeSelect
-                value={faceName}
-                onChange={(e) => setFaceName(e.target.value)}
-                className="h-7 text-[11px]"
-                data-cad-field="direct-bridge-face"
-              >
-                {faceOptions.map((f) => (
-                  <option key={f.nativeName} value={f.nativeName}>
-                    {f.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
+            <div className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+              <span>{t('labs.direct.targetPlanarFace')}</span>
+              <Select value={faceName} onValueChange={setFaceName} disabled={faceOptions.length === 0}>
+                <SelectTrigger
+                  size="sm"
+                  aria-label={t('labs.direct.targetPlanarFace')}
+                  data-cad-field="direct-bridge-face"
+                  className="h-7 text-[11px]"
+                >
+                  <SelectValue placeholder={t('labs.direct.selectFacePlaceholder')} />
+                </SelectTrigger>
+                <SelectContent>
+                  {faceOptions.map((f) => (
+                    <SelectItem key={f.nativeName} value={f.nativeName}>
+                      {f.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Offset (mm)</span>
+                <span>{t('labs.direct.offsetMm')}</span>
                 <Input
                   type="number"
                   step="0.5"
@@ -230,10 +238,10 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Bind Param (opt.)</span>
+                <span>{t('labs.direct.bindParamOpt')}</span>
                 <Input
                   type="text"
-                  placeholder="e.g. PULL_1"
+                  placeholder={t('labs.direct.bindParamPlaceholder')}
                   value={paramNameText}
                   onChange={(e) => setParamNameText(e.target.value)}
                   className="h-6 px-2 font-mono text-[11px]"
@@ -251,7 +259,7 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
                 onClick={() => handlePushPull()}
                 data-cad-action="direct-bridge-push-pull"
               >
-                Apply Push-Pull
+                {t('labs.direct.applyPushPull')}
               </Button>
               {PUSH_PULL_STEP_PRESETS.map((step) => (
                 <Button

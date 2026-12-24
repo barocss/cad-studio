@@ -322,6 +322,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
                   type="button"
                   role="tab"
                   aria-selected={active}
+                  aria-label={t(LEFT_TAB_I18N_KEY[item.id])}
                   title={t(LEFT_TAB_I18N_KEY[item.id])}
                   className={'left-nav-tab relative' + (active ? ' on' : '')}
                   onClick={() => onSelectTab(item.id)}
@@ -343,7 +344,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
           <ToolIconButton
             size="tiny"
             data-reference-return
-            aria-label="Collapse left panel"
+            aria-label={t('leftNav.collapsePanelAria')}
             data-tip={t('leftNav.collapsePanelTip')}
             onClick={() => {
               onCollapse?.();

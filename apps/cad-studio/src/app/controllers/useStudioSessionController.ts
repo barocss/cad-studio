@@ -753,8 +753,23 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   }, [doc, fileName, dirty, project.view.part, inPlace, embedConfig.embed, labsDemoOrigin, persistLocalRecovery]);
   useEffect(() => {
     if (embedConfig.embed || typeof document === 'undefined') return;
-    document.title = formatDocumentWindowTitle(effectiveTopBarFileName, dirty || Boolean(inPlace));
-  }, [dirty, effectiveTopBarFileName, embedConfig.embed, inPlace]);
+    const rawName = effectiveTopBarFileName.trim();
+    const partMatch = /^Part Studio\s+(\d+)$/.exec(rawName);
+    const asmMatch = /^Assembly\s+(\d+)$/.exec(rawName);
+    const dwgMatch = /^Drawing\s+(\d+)$/.exec(rawName);
+    const localizedName = partMatch
+      ? studioT(studioLocale, 'tabs.default.partStudio', { n: partMatch[1]! })
+      : asmMatch
+        ? studioT(studioLocale, 'tabs.default.assembly', { n: asmMatch[1]! })
+        : dwgMatch
+          ? studioT(studioLocale, 'tabs.default.drawing', { n: dwgMatch[1]! })
+          : rawName === 'Variables & BOM'
+            ? studioT(studioLocale, 'tabs.default.variablesBom')
+            : !rawName || rawName === 'Untitled'
+              ? studioT(studioLocale, 'file.untitled')
+              : rawName;
+    document.title = formatDocumentWindowTitle(localizedName, dirty || Boolean(inPlace));
+  }, [dirty, effectiveTopBarFileName, embedConfig.embed, inPlace, studioLocale]);
   useEffect(() => {
     if (embedConfig.embed) return;
     const warn = (e: BeforeUnloadEvent) => {

@@ -63,7 +63,8 @@ export function StudioNoticeStack({
   const locale = useStudioLocale();
   const t = useStudioT();
   const stackRef = useRef<HTMLDivElement | null>(null);
-  const recoveryDisplayName = recovery?.displayLabel || recovery?.fileName || '';
+  const rawRecoveryName = recovery?.displayLabel || recovery?.fileName || '';
+  const recoveryDisplayName = rawRecoveryName === 'Untitled' ? t('file.untitled') : rawRecoveryName;
   const recoveryKey = recovery ? `${recovery.savedAt}:${recoveryDisplayName}:${recovery.kind ?? 'unsaved'}` : null;
   const [deferredKey, setDeferredKey] = useState<string | null>(() =>
     initialRecoveryDeferred && recoveryKey ? recoveryKey : null,
