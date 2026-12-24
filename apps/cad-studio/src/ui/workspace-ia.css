@@ -2436,10 +2436,10 @@
   bottom: 84px;
 }
 
-/* Top-center Bend / Corner readout pill inside .viewport (never overlaps bottom Display / Iso views bar — #95) */
+/* Top-center Bend / Corner readout pill inside .viewport (never overlaps floating sketch toolbar or bottom bar — #95, #1380) */
 .studio.ia-3panel .viewport .canvas-vn-top-hud {
   position: absolute;
-  top: 50px;
+  top: 120px;
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--z-hud);

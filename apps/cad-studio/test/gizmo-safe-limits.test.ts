@@ -13,6 +13,7 @@ import {
   resolveEdgeBlendMaxSafeMm,
   resolveExtrudeMaxSafeDraftDeg,
   resolveProactiveFieldMax,
+  resolveRibMaxSafeHeightMm,
   resolveRibMaxSafeSpanMm,
   resolveShellMaxSafeThicknessMm,
   sketchProfileMinHalfSpanMm,
@@ -32,10 +33,16 @@ import { wrapHoleCommand } from '../src/app/mcadAxisUnconstrainedCommands';
 import {
   localizeHandleLabel,
   normalizeShellEditHandleSpec,
+  resolveClampedFilletHandleFrame,
+  resolveCylinderFaceLengthHandleSpec,
   resolveDraftEditFallbackHandle,
   resolveDraftTiltGizmoSpec,
   resolveExtrudeDraftGizmoSpec,
+  resolveRibWidthHandleSpec,
 } from '../src/viewport/useCommandGizmos';
+import { localizeExtraValidationHint, localizeExtraValidationTitle } from '../src/ui/FeatureFailureNotice';
+import { HUD_STEP_LABEL_I18N } from '../src/ui/hudLabelMaps';
+import { t as studioT } from '../src/i18n/studioI18n';
 
 test('resolveExtrudeMaxSafeDraftDeg bounds inward draft proactively before walls cross', () => {
   // 20x20 rectangle (halfSpan = 10 mm) extruded to h = 22 mm -> atan(9.4 / 22) = 23.1 deg -> floor 23 deg
@@ -570,4 +577,137 @@ test('#1372: Thicken computes curvature-safe max thickness, provides safeRepair,
   assert.ok(Math.abs(handles[0]!.at[0] - 7.6) < 1e-6, `expected clamped handle x=7.6, got ${handles[0]!.at[0]}`);
   const steps = thickenCmd.steps!(thickenCtx, { t: 2, side: 'normal' });
   assert.ok(!/\bb13\b/.test(steps[0]?.text ?? ''), `expected user-facing sheet name instead of b13, got ${steps[0]?.text}`);
+});
+
+test('Thread and Knurl length gizmo anchors on selected cylinder rim/generatrix instead of base block corner (#1378)', () => {
+  // Combined body: 64x32x8 base block at Z=[0,8] + Ø16 shaft centered at (12, 6), Z=[8, 28]
+  const radius = 8;
+  const cx = 12;
+  const cy = 6;
+  const z0 = 8;
+  const z1 = 28;
+  const segs = 12;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const faceOfVertex: number[] = [];
+  // Face 0: dummy base block corner vertices at (-32, -16, 0)
+  for (let k = 0; k < 4; k++) {
+    positions.push(-32, -16, 0);
+    normals.push(0, 0, -1);
+    faceOfVertex.push(0);
+  }
+  // Face 1: Ø16 cylinder shaft at (cx, cy), Z in [8, 28]
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const nx = Math.cos(a);
+    const ny = Math.sin(a);
+    positions.push(cx + nx * radius, cy + ny * radius, z0);
+    normals.push(nx, ny, 0);
+    faceOfVertex.push(1);
+    positions.push(cx + nx * radius, cy + ny * radius, z1);
+    normals.push(nx, ny, 0);
+    faceOfVertex.push(1);
+  }
+  const body = {
+    key: 'b0',
+    ref: { node: 0, side: 'solid' },
+    topology: { kind: 'solid', bodyCount: 1, openShells: 0 },
+    mesh: {
+      bounds: { min: [-32, -16, 0], max: [32, 16, 28] },
+      faces: [
+        { index: 0, name: 'n0.bottom', kind: 'plane', area: 2048, centroid: [0, 0, 0], normal: [0, 0, -1] },
+        { index: 1, name: 'n1.side', kind: 'curved', radius, area: 2 * Math.PI * radius * (z1 - z0), centroid: [cx, cy, 18], normal: [1, 0, 0] },
+      ],
+      edges: [],
+      positions: new Float32Array(positions),
+      normals: new Float32Array(normals),
+      indices: new Uint32Array(0),
+      faceOfVertex: new Int32Array(faceOfVertex),
+      edgeLines: new Float32Array(0),
+      edgeOfSegment: new Int32Array(0),
+    },
+  } as unknown as BodyResult;
+
+  for (const cmdId of ['face-thread', 'face-knurl'] as const) {
+    const spec = resolveCylinderFaceLengthHandleSpec(
+      {
+        cmd: { id: cmdId },
+        ctx: { selection: { bodies: [], edges: [], faces: [{ body: 0, face: 1 }] } },
+        values: { len: 0, end: '+', startOffset: cmdId === 'face-knurl' ? 1 : 0 },
+      },
+      [body],
+    );
+    assert.ok(spec, `expected cylinder length handle for ${cmdId}`);
+    // Radial distance from cylinder axis (cx, cy) must match radius = 8 mm (NOT base block corner -32, -16)
+    const radialDist = Math.hypot(spec!.at[0] - cx, spec!.at[1] - cy);
+    assert.ok(Math.abs(radialDist - radius) < 0.2, `expected radial distance ~8 mm for ${cmdId}, got ${radialDist}`);
+    // Z must sit at the + start rim (28 for thread, 27 for knurl with 1 mm startOffset), pointing -Z along shaft
+    const expectedZ = cmdId === 'face-knurl' ? 27 : 28;
+    assert.ok(Math.abs(spec!.at[2] - expectedZ) < 0.2, `expected start rim Z=${expectedZ} for ${cmdId}, got ${spec!.at[2]}`);
+    assert.ok(spec!.dir[2] < -0.99, `expected -Z inward drag dir for ${cmdId}, got ${spec!.dir}`);
+  }
+});
+
+test('Rib height Safe Limit blocks 200 mm on 64x32x8 mm block and clamps visual gizmo handles (#1378)', () => {
+  const doc = rectanglePart(64, 32, 8);
+  const ev = evaluateDoc(doc, 0);
+  assert.ok(ev.ok && ev.bodies.length === 1);
+  const ribCmd = resolveStudioCommand(commands.find(c => c.id === 'rib')!);
+  const topFaceIdx = ev.bodies[0].mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[2] > 0.99);
+  assert.ok(topFaceIdx >= 0);
+  const ctx: Ctx = {
+    doc,
+    bodies: ev.bodies,
+    selection: { bodies: [], edges: [], faces: [{ body: 0, face: topFaceIdx }] },
+  };
+  const active = {
+    cmd: ribCmd,
+    ctx,
+    values: { length: 20, width: 2, height: 200, x: 0, y: 0, flip: 'no' },
+    preview: 'ok',
+  } as unknown as Active;
+
+  const maxH = resolveRibMaxSafeHeightMm(active, ev.bodies);
+  assert.equal(maxH, 64, '64x32x8 block should bound rib height to 64 mm');
+  assert.equal(resolveProactiveFieldMax(active, 'height', ev.bodies), 64);
+
+  // Visual handles must clamp height to <= 64 mm so gizmo never flies behind ViewCube
+  const handles = ribCmd.handles!(ctx, active.values);
+  const heightHandle = handles.find(h => h.key === 'height');
+  assert.ok(heightHandle, 'expected height handle');
+  assert.ok(heightHandle!.at[2] <= 8 + 64 + 1e-6, `height handle Z must be clamped <= 72, got ${heightHandle!.at[2]}`);
+
+  const widthHandle = resolveRibWidthHandleSpec(active, ev.bodies, handles);
+  assert.ok(widthHandle, 'expected width handle');
+  assert.ok(widthHandle!.at[2] <= 8 + 32 + 1e-6, `width handle Z must be clamped <= 40, got ${widthHandle!.at[2]}`);
+});
+
+test('Fillet clamped gizmo handle frame and Korean diagnostics/STEP labels (#1380)', () => {
+  // Fillet 50 mm rejected with clamped preview 8 mm -> shifts back along -dir by 42 mm
+  const shifted = resolveClampedFilletHandleFrame(
+    { at: [50, 0, 10], dir: [1, 0, 0] },
+    50,
+    8,
+  );
+  assert.ok(Math.abs(shifted.at[0] - 8) < 1e-6, `expected clamped fillet handle X=8, got ${shifted.at[0]}`);
+  assert.equal(shifted.at[1], 0);
+  assert.equal(shifted.at[2], 10);
+
+  // Korean localization for Dome, Thicken, Rib Attachment, and STEP profile keys
+  assert.equal(HUD_STEP_LABEL_I18N.Attachment, 'hud.field.attachment');
+  assert.equal(translateNodeChoiceLabel('ko', 'Concave'), '오목');
+  assert.equal(
+    localizeExtraValidationTitle('Dome height must be a positive length.', 'ko'),
+    '돔 높이는 0보다 큰 양수 길이여야 합니다.',
+  );
+  assert.equal(
+    localizeExtraValidationTitle('Every width, depth, height and radius needs a positive value.', 'ko'),
+    '모든 폭, 깊이, 높이 및 반지름은 0보다 큰 양수여야 합니다.',
+  );
+  assert.equal(
+    localizeExtraValidationHint('The wall thickness folds across a tight curve', 'ko'),
+    '벽 두께가 곡면 곡률 반경을 초과해 자체 교차합니다',
+  );
+  assert.ok(studioT('ko', 'export.desc.step').includes('AP214/AP242'));
+  assert.ok(studioT('ko', 'stepExport.profile.ap242Mixed').includes('STEP AP242'));
 });

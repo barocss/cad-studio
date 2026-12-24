@@ -155,11 +155,43 @@ export function resolveIdleEditCommand({
         if (targetNode.kind === 'face-thread') {
           const fromPlus = v.end !== '-';
           const dir: Vec3 = fromPlus ? [0, 0, -1] : [0, 0, 1];
-          const span = Math.max(0.5, max[2] - min[2]);
+          // Prefer the threaded cylindrical face's own bounds over the full parent body bounds (#1378).
+          const mesh = ownerBody.mesh;
+          const targetFaceName = typeof targetNode.face === 'string' ? targetNode.face : '';
+          let faceIdx = targetFaceName
+            ? mesh.faces.findIndex(f => f.name === targetFaceName || f.name.startsWith(`${targetFaceName}+`) || f.name.startsWith(`${targetFaceName}#`))
+            : -1;
+          if (faceIdx < 0) {
+            faceIdx = mesh.faces.findIndex(f => f.kind === 'curved' && typeof f.radius === 'number' && f.radius > 0);
+          }
+          let fMinX = min[0], fMaxX = max[0], fMinY = min[1], fMaxY = max[1], fMinZ = min[2], fMaxZ = max[2];
+          if (faceIdx >= 0) {
+            let lx = Infinity, hx = -Infinity, ly = Infinity, hy = -Infinity, lz = Infinity, hz = -Infinity;
+            let count = 0;
+            for (let vi = 0; vi < mesh.faceOfVertex.length; vi++) {
+              if (mesh.faceOfVertex[vi] !== faceIdx) continue;
+              const px = mesh.positions[3 * vi];
+              const py = mesh.positions[3 * vi + 1];
+              const pz = mesh.positions[3 * vi + 2];
+              if (px < lx) lx = px;
+              if (px > hx) hx = px;
+              if (py < ly) ly = py;
+              if (py > hy) hy = py;
+              if (pz < lz) lz = pz;
+              if (pz > hz) hz = pz;
+              count++;
+            }
+            if (count >= 3) {
+              fMinX = lx; fMaxX = hx; fMinY = ly; fMaxY = hy; fMinZ = lz; fMaxZ = hz;
+            }
+          }
+          const fCy = (fMinY + fMaxY) / 2;
+          const span = Math.max(0.5, fMaxZ - fMinZ);
           const rawLen = Number(v.len ?? 0);
-          const shownLen = Number.isFinite(rawLen) && rawLen > 0 ? Math.min(rawLen, span) : span;
-          const zAt = fromPlus ? max[2] - shownLen : min[2] + shownLen;
-          return [{ key: 'len', at: [max[0], cy, zAt], dir, min: 0, max: span, step: 0.5 }];
+          const zAt = Number.isFinite(rawLen) && rawLen > 0
+            ? (fromPlus ? Math.max(fMinZ, fMaxZ - Math.min(rawLen, span)) : Math.min(fMaxZ, fMinZ + Math.min(rawLen, span)))
+            : (fromPlus ? fMaxZ : fMinZ);
+          return [{ key: 'len', at: [fMaxX, fCy, zAt], dir, min: 0, max: span, step: 0.5 }];
         }
         if (targetNode.kind === 'thicken') {
           const primaryFace = ownerBody.mesh.faces.reduce<typeof ownerBody.mesh.faces[number] | undefined>(

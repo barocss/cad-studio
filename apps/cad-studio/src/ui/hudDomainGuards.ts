@@ -171,7 +171,7 @@ export function resolveHudFieldDomainMeta(
 ): { floatingHint?: string; minOverride?: number; maxOverride?: number } {
   const floatingKey = cmdId in PLASTIC_COMMAND_KIND_MAP ? PLASTIC_FLOATING_FIELD_MAP[fieldKey] : undefined;
   const floatingHint = floatingKey ? getPlasticFloatingLabel(floatingKey, locale) : undefined;
-  if (cmdId === 'rib' && ribMaxAllowedMm !== null && (fieldKey === 'length' || fieldKey === 'width' || fieldKey === 'protrusion')) {
+  if (cmdId === 'rib' && ribMaxAllowedMm !== null && (fieldKey === 'length' || fieldKey === 'width' || fieldKey === 'height' || fieldKey === 'protrusion')) {
     return { floatingHint, maxOverride: ribMaxAllowedMm };
   }
   if ((cmdId === 'convert-mesh-to-cad' || cmdId === 'mesh-to-brep') && fieldKey === 'planarAngle') {

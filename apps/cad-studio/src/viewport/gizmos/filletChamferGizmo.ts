@@ -103,3 +103,30 @@ export function resolveFilletEndRadiusHandleSpec(
     step: 0.25,
   };
 }
+
+/**
+ * Synchronizes the Fillet/Chamfer gizmo handle offset with the clamped preview radius when an
+ * oversized value (e.g. 50 mm -> clamped 8 mm) is rejected, preventing the arrow and badge from
+ * floating out in empty space past the clamped geometry (#1380).
+ */
+export function resolveClampedFilletHandleFrame(
+  rawFrame: { readonly at: Vec3; readonly dir: Vec3 },
+  rawValue: number,
+  clampedLimit: number | null | undefined,
+): { readonly at: Vec3; readonly dir: Vec3 } {
+  if (!Number.isFinite(rawValue) || !clampedLimit || !Number.isFinite(clampedLimit) || clampedLimit <= 0) {
+    return rawFrame;
+  }
+  if (rawValue <= clampedLimit + 1e-6) return rawFrame;
+  const dir = normalizeVec3(rawFrame.dir);
+  if (!dir || !isFiniteVec3(rawFrame.at)) return rawFrame;
+  const excess = rawValue - clampedLimit;
+  return {
+    at: [
+      rawFrame.at[0] - dir[0] * excess,
+      rawFrame.at[1] - dir[1] * excess,
+      rawFrame.at[2] - dir[2] * excess,
+    ],
+    dir: rawFrame.dir,
+  };
+}

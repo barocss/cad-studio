@@ -243,6 +243,7 @@ export const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obje
   Move: 'hud.step.move',
   'Rotation axis': 'hud.step.rotationAxis',
   'Parting plane': 'hud.step.partingPlane',
+  Attachment: 'hud.field.attachment',
 });
 
 export const HUD_STEP_TEXT_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({

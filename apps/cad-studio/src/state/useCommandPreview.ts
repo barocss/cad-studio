@@ -29,6 +29,7 @@ import {
   KNURL_MIN_SAFE_TEETH,
   PATTERN_MAX_SAFE_COUNT,
   resolveDomeMaxSafeHeightMm,
+  resolveRibMaxSafeHeightMm,
   resolveRibMaxSafeSpanMm,
 } from '../app/gizmoSafeLimits';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
@@ -262,9 +263,11 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
             return;
           }
         }
-        if (active.cmd.id === 'rib' && (field.key === 'width' || field.key === 'length')) {
+        if (active.cmd.id === 'rib' && (field.key === 'width' || field.key === 'length' || field.key === 'height')) {
           const rawSpan = Number(active.values[field.key]);
-          const maxSpan = resolveRibMaxSafeSpanMm(active, active.ctx.bodies, field.key === 'length' ? 'x' : 'y');
+          const maxSpan = field.key === 'height'
+            ? resolveRibMaxSafeHeightMm(active, active.ctx.bodies)
+            : resolveRibMaxSafeSpanMm(active, active.ctx.bodies, field.key === 'length' ? 'x' : 'y');
           if (maxSpan !== null && Number.isFinite(rawSpan) && rawSpan > maxSpan) {
             lifetime.current.retire();
             previewRun.current.next = null;

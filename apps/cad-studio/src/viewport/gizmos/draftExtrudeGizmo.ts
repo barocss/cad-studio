@@ -231,7 +231,11 @@ export function resolveRibWidthHandleSpec(
   const bodyBounds = body?.mesh?.bounds;
   const maxVisualWidth = bodyBounds ? Math.max(0.5, bodyBounds.max[1] - bodyBounds.min[1]) : Infinity;
   const width = Math.min(rawWidth, maxVisualWidth);
-  const height = Math.max(0.1, parseOptionalNumber(values.height) ?? 5);
+  const maxVisualHeight = bodyBounds
+    ? Math.max(1, bodyBounds.max[0] - bodyBounds.min[0], bodyBounds.max[1] - bodyBounds.min[1], bodyBounds.max[2] - bodyBounds.min[2])
+    : Infinity;
+  const rawHeight = Math.max(0.1, parseOptionalNumber(values.height) ?? 5);
+  const height = Math.min(rawHeight, maxVisualHeight);
 
   const centerHandle = existingHandles?.find(h => h.key === 'x');
   const lengthHandle = existingHandles?.find(h => h.key === 'length');

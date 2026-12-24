@@ -1715,10 +1715,12 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 :root[data-theme='light'] .hs.sketch { color: #2f6fd6; }
 .hud-steps { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
 .hud-step { display: flex; align-items: center; min-height: 22px; gap: 8px; color: var(--muted); }
+.hud-step:not(.done) { align-items: flex-start; }
 .hud-step .ui-icon { flex-shrink: 0; }
 .hud-step b { font-weight: 600; color: var(--text-2); min-width: 60px; flex-shrink: 0; white-space: nowrap; }
 .hud-step > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.hud-step > span[role='status'] { white-space: normal; overflow: visible; text-overflow: clip; }
+.hud-step > span[role='status'],
+.hud-step:not(.done) > span { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
 .hud-step.done { color: var(--text-2); }
 .hud-step.done .ui-icon { color: var(--ok); }
 .hud-step:not(.done) .ui-icon { color: var(--accent); }

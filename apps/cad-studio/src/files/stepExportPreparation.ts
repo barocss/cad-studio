@@ -30,11 +30,16 @@ interface Options {
 }
 function sameOwner(a: StepOwner, b: StepOwner): boolean { return b.fresh && b.hasBody && a.doc === b.doc && a.evaluated === b.evaluated && a.shown === b.shown && a.name === b.name; }
 function profile(text: string): string {
+  const locale = loadStudioLocale();
   const schema = /FILE_SCHEMA\s*\(\s*\(\s*'([^']+)'/.exec(text)?.[1] ?? '';
   const assembly = text.includes('NEXT_ASSEMBLY_USAGE_OCCURRENCE');
-  if (schema.startsWith('AP242_')) return assembly ? 'STEP AP242 · assembly · mm' : 'STEP AP242 · tessellated or mixed geometry · mm';
-  if (schema.startsWith('AUTOMOTIVE_DESIGN')) return assembly ? 'STEP AP214 · B-rep assembly · mm' : 'STEP AP214 · B-rep geometry · mm';
-  return 'STEP geometry · mm';
+  if (schema.startsWith('AP242_')) {
+    return studioT(locale, assembly ? 'stepExport.profile.ap242Assembly' : 'stepExport.profile.ap242Mixed');
+  }
+  if (schema.startsWith('AUTOMOTIVE_DESIGN')) {
+    return studioT(locale, assembly ? 'stepExport.profile.ap214Assembly' : 'stepExport.profile.ap214Brep');
+  }
+  return studioT(locale, 'stepExport.profile.generic');
 }
 export function createStepPreparation(options: Options) {
   let generation = 0, captured: StepOwner | null = null, bytes: Uint8Array | null = null;
@@ -48,7 +53,7 @@ export function createStepPreparation(options: Options) {
     if (!owner.fresh || !owner.hasBody) { options.changed(null); options.notice(!owner.fresh ? 'Wait for the current design and its placed parts to finish evaluating.' : 'There is no exportable body in the current design.'); return; }
     captured = owner;
     const pending: StepPreview = { name: owner.name, meshes, rootScope, hasMeshes: rootScope === 'visible' ? owner.hasVisibleMeshes : owner.hasMeshes,
-      stage: 'preparing', profile: 'Preparing STEP geometry · mm', losses: [] };
+      stage: 'preparing', profile: studioT(loadStudioLocale(), 'stepExport.profile.preparing'), losses: [] };
     publish(pending);
     try {
       const exportDoc = stripGhostReferencesFromDoc({ ...owner.shown, nodes: owner.evaluated.nodes, outputs: owner.evaluated.outputs });

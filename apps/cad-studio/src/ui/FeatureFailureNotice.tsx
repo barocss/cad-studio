@@ -217,6 +217,15 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   if (/^Sizes must be greater than zero\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.sizesPositive.title');
   }
+  if (/^Dome height must be a positive length\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.dome.positiveHeight');
+  }
+  if (/^Every width, depth, height and radius needs a positive value\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.positiveDimensions');
+  }
+  if (/^The wall thickness folds across a tight curve\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.thicken.foldsTitle');
+  }
   return null;
 }
 
@@ -257,6 +266,15 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   }
   if (/grazes a face of the other at a zero-thickness contact/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.zeroThicknessTangent.hint');
+  }
+  if (/^Dome height must be a positive length\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.dome.positiveHeight');
+  }
+  if (/^Every width, depth, height and radius needs a positive value\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.positiveDimensions');
+  }
+  if (/^The wall thickness folds across a tight curve\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.thicken.foldsTitle');
   }
   if (/^It must fit on both faces meeting at the edge/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.radiusExceedsFace.hint');

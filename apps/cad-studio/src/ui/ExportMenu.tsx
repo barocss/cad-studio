@@ -127,7 +127,7 @@ export function buildExportMenuItems(exchange: ExportMenuExchange): ExportMenuIt
       id: 'step',
       group: 'cad',
       label: 'Export STEP',
-      description: 'Exact solids (AP214) · .step',
+      description: 'Exact solids (AP214/AP242) · .step',
       icon: 'deployed_code_update',
       disabled: false,
       run: () => void exchange.step(),

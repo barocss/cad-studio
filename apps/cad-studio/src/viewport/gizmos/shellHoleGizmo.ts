@@ -1,8 +1,9 @@
 import { cross, type BodyResult, type Vec3 } from '@barocss/cad-model/engine';
-import type { HandleSpec, Values } from '@barocss/cad-model/app';
+import { roundFaceAxis, type HandleSpec, type Values } from '@barocss/cad-model/app';
 import {
   isFiniteVec3,
   normalizeVec3,
+  orthonormalTangentAxes,
   parseOptionalNumber,
   targetBodyOf,
   type GizmoActiveInput,
@@ -212,4 +213,126 @@ export function resolveShellPerFaceHandleSpecs(
     }
   }
   return out;
+}
+
+/**
+ * Anchors the length drag arrow for `face-thread` and `face-knurl` directly on the selected
+ * cylindrical face's start rim / generatrix, canonicalizing the cylinder axis so `end: '+'`
+ * always starts at the + end and points inward along the shaft instead of plunging into a
+ * base block corner when `len === 0` (#1378).
+ */
+export function resolveCylinderFaceLengthHandleSpec(
+  active: GizmoActiveInput,
+  bodies: readonly BodyResult[],
+): HandleSpec | null {
+  if (!active || (active.cmd.id !== 'face-thread' && active.cmd.id !== 'face-knurl')) return null;
+  const pick = active.ctx?.selection?.faces?.[0];
+  if (!pick) return null;
+  const body = bodies[pick.body];
+  const mesh = body?.mesh;
+  const face = mesh?.faces[pick.face];
+  if (!mesh || !face) return null;
+
+  const P = mesh.positions;
+  const fv = mesh.faceOfVertex;
+  let vCount = 0;
+  let minX = Infinity, maxX = -Infinity;
+  let minY = Infinity, maxY = -Infinity;
+  let minZ = Infinity, maxZ = -Infinity;
+  let sumX = 0, sumY = 0, sumZ = 0;
+  for (let i = 0; i < fv.length; i++) {
+    if (fv[i] !== pick.face) continue;
+    const x = P[3 * i];
+    const y = P[3 * i + 1];
+    const z = P[3 * i + 2];
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+    sumX += x;
+    sumY += y;
+    sumZ += z;
+    vCount++;
+  }
+  if (vCount < 3) return null;
+
+  const ax = roundFaceAxis(mesh, pick.face);
+  let rawDir: Vec3 | null = ax ? normalizeVec3(ax.dir) : null;
+  let axisPoint: Vec3;
+  if (ax && rawDir && isFiniteVec3(ax.point)) {
+    axisPoint = [ax.point[0], ax.point[1], ax.point[2]];
+  } else {
+    const sx = maxX - minX;
+    const sy = maxY - minY;
+    const sz = maxZ - minZ;
+    rawDir = sz >= sx && sz >= sy ? [0, 0, 1] : sy >= sx ? [0, 1, 0] : [1, 0, 0];
+    axisPoint = [sumX / vCount, sumY / vCount, sumZ / vCount];
+  }
+
+  // Canonicalize axis direction so dominant coordinate is positive (+Z, then +Y, then +X).
+  const axAbs = [Math.abs(rawDir[0]), Math.abs(rawDir[1]), Math.abs(rawDir[2])];
+  const dom = axAbs[2] >= axAbs[1] && axAbs[2] >= axAbs[0] ? 2 : axAbs[1] >= axAbs[0] ? 1 : 0;
+  const axis: Vec3 = rawDir[dom] < 0 ? [-rawDir[0], -rawDir[1], -rawDir[2]] : rawDir;
+
+  let tMin = Infinity;
+  let tMax = -Infinity;
+  let maxRadial = 0;
+  for (let i = 0; i < fv.length; i++) {
+    if (fv[i] !== pick.face) continue;
+    const dx = P[3 * i] - axisPoint[0];
+    const dy = P[3 * i + 1] - axisPoint[1];
+    const dz = P[3 * i + 2] - axisPoint[2];
+    const s = dx * axis[0] + dy * axis[1] + dz * axis[2];
+    if (s < tMin) tMin = s;
+    if (s > tMax) tMax = s;
+    const rx = dx - s * axis[0];
+    const ry = dy - s * axis[1];
+    const rz = dz - s * axis[2];
+    const rad = Math.hypot(rx, ry, rz);
+    if (rad > maxRadial) maxRadial = rad;
+  }
+  if (!Number.isFinite(tMin) || !Number.isFinite(tMax)) return null;
+
+  const faceSpan = Math.max(0, tMax - tMin);
+  const fromPlus = active.values.end !== '-';
+  const defaultStartOff = active.cmd.id === 'face-knurl' ? 1 : 0;
+  const rawStartOff = Math.max(0, parseOptionalNumber(active.values.startOffset) ?? defaultStartOff);
+  const startOff = Math.min(rawStartOff, faceSpan * 0.45);
+  const rawLen = parseOptionalNumber(active.values.len) ?? 0;
+
+  let sAt: number;
+  if (rawLen > 0) {
+    const avail = Math.max(0, faceSpan - startOff);
+    const shownLen = Math.min(rawLen, avail);
+    sAt = fromPlus ? tMax - startOff - shownLen : tMin + startOff + shownLen;
+  } else {
+    // When len === 0 (whole face / auto), anchor at the start rim pointing along the cylinder.
+    sAt = fromPlus ? tMax - startOff : tMin + startOff;
+  }
+  sAt = Math.min(tMax, Math.max(tMin, sAt));
+
+  const dir: Vec3 = fromPlus ? [-axis[0], -axis[1], -axis[2]] : axis;
+  const ref: Vec3 = Math.abs(axis[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const radialRaw = cross(ref, axis);
+  const radialDir = normalizeVec3(radialRaw) ?? orthonormalTangentAxes(axis)[0];
+  const radius = typeof face.radius === 'number' && Number.isFinite(face.radius) && face.radius > 1e-4
+    ? face.radius
+    : maxRadial;
+
+  const at: Vec3 = [
+    axisPoint[0] + axis[0] * sAt + radialDir[0] * radius,
+    axisPoint[1] + axis[1] * sAt + radialDir[1] * radius,
+    axisPoint[2] + axis[2] * sAt + radialDir[2] * radius,
+  ];
+  return {
+    key: 'len',
+    at,
+    dir,
+    min: 0,
+    max: faceSpan > 0 ? Math.round(faceSpan * 10) / 10 : undefined,
+    step: 0.5,
+  };
 }

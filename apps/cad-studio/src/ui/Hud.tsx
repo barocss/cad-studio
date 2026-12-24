@@ -583,15 +583,29 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       const onVal = field.options[1]!.value;
       const offVal = field.options[0]!.value;
       const checked = String(value) === onVal;
+      const isCombineKeepTool = isCombineHudCommandId(active.cmd.id) && field.key === 'keepTool';
       control = (
         <span className="inline-flex w-full items-center justify-end gap-2">
-          <Switch
-            aria-label={localizedFieldLabel}
-            data-key={field.key}
-            data-kind="choice"
-            checked={checked}
-            onCheckedChange={next => onChange(field.key, next ? onVal : offVal, active)}
-          />
+          {isCombineKeepTool ? (
+            <input
+              type="checkbox"
+              aria-label={localizedFieldLabel}
+              data-key={field.key}
+              data-kind="choice"
+              data-combine-keep-tool="true"
+              className="h-4 w-4 cursor-pointer accent-primary"
+              checked={checked}
+              onChange={e => onChange(field.key, e.target.checked ? onVal : offVal, active)}
+            />
+          ) : (
+            <Switch
+              aria-label={localizedFieldLabel}
+              data-key={field.key}
+              data-kind="choice"
+              checked={checked}
+              onCheckedChange={next => onChange(field.key, next ? onVal : offVal, active)}
+            />
+          )}
         </span>
       );
     } else if (field.kind === 'choice') {
@@ -998,8 +1012,12 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             type="button"
             variant="outline"
             size="xs"
-            className="ml-1 h-7 shrink-0 px-1.5 text-[12px] font-medium"
+            className={
+              'ml-1 h-7 shrink-0 px-1.5 text-[12px] font-medium '
+              + (active.values.flip === 'yes' ? 'border-primary bg-primary/15 text-[var(--studio-accent-text)]' : '')
+            }
             data-rib-flip="true"
+            aria-pressed={active.values.flip === 'yes'}
             aria-label={t('hud.flipRibDirection')}
             title={t('hud.flipRibDirection')}
             onClick={() => {
@@ -1288,7 +1306,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               ? t(HUD_STEP_LABEL_I18N[step.label])
               : translateNodeFieldLabel(locale, step.label);
           return <div key={step.label} className={'hud-step' + (done ? ' done' : '')}>
-            <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{stepHeading}</b><span role={pathError ? 'status' : undefined} title={displayStepText !== rawStepText ? rawStepText : displayStepText}>{displayStepText}</span>
+            <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{stepHeading}</b><span role={pathError || !done ? 'status' : undefined} title={displayStepText !== rawStepText ? rawStepText : displayStepText}>{displayStepText}</span>
           </div>;
         })}
       </div>}

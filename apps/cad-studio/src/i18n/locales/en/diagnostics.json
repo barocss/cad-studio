@@ -370,5 +370,7 @@
   "diagnostic.notice.revolveAngleHint": "Enter an Angle greater than 0° and at most 360°.",
   "diagnostic.notice.curvePatternCountRange": "Curve pattern: count must be an integer from 1 to {max}.",
   "diagnostic.thicken.foldsTitle": "The wall thickness folds across a tight curve",
-  "diagnostic.thicken.foldsHint": "Reduce the thickness below the tightest curve radius (≤ {max} mm) or flip the thicken side."
+  "diagnostic.thicken.foldsHint": "Reduce the thickness below the tightest curve radius (≤ {max} mm) or flip the thicken side.",
+  "diagnostic.dome.positiveHeight": "Dome height must be a positive length.",
+  "diagnostic.validation.positiveDimensions": "Every width, depth, height, and radius must be greater than zero."
 }
