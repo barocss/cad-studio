@@ -22,6 +22,7 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
   const [presetId, setPresetId] = useState<KicadBoardPresetId>(initPreset.id);
   const [sourceText, setSourceText] = useState<string>(initPreset.source);
   const [showEditor, setShowEditor] = useState<boolean>(false);
+  const [heightOverrides, setHeightOverrides] = useState<Record<string, number>>({});
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -31,6 +32,7 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
     const p = getKicadBoardPreset(nextId);
     setPresetId(p.id);
     setSourceText(p.source);
+    setHeightOverrides({});
     setStatusMsg(null);
     setErrorMsg(null);
   };
@@ -39,10 +41,10 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
     setStatusMsg(null);
     setErrorMsg(null);
     try {
-      const built = buildKicadBoardStudioDoc(evalRes);
-      onCommit(built.doc, true);
+      const built = buildKicadBoardStudioDoc(evalRes, { componentHeightOverrides: heightOverrides });
+      onCommit(built.doc, false);
       setStatusMsg(
-        `Loaded 3D PCB "${built.boardName}" (${built.faceCount} faces · ${(built.volumeMM3 / 1000).toFixed(2)} cm³).`,
+        `Loaded 3D PCB "${built.boardName}" (${built.faceCount} faces · ${built.componentCount} cmp · ${(built.volumeMM3 / 1000).toFixed(2)} cm³).`,
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -137,6 +139,30 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
                 fill="var(--accent)"
               />
             ))}
+            {evalRes.diagram.cutouts.map((cut, i) =>
+              cut.kind === 'polygon' && cut.points ? (
+                <polygon
+                  key={`cut-${i}`}
+                  points={cut.points}
+                  fill="var(--panel-2)"
+                  stroke="var(--ink)"
+                  strokeWidth={1}
+                  data-kicad-cutout="polygon"
+                />
+              ) : (
+                <rect
+                  key={`cut-${i}`}
+                  x={cut.x}
+                  y={cut.y}
+                  width={cut.w}
+                  height={cut.h}
+                  fill="var(--panel-2)"
+                  stroke="var(--ink)"
+                  strokeWidth={1}
+                  data-kicad-cutout="rect"
+                />
+              ),
+            )}
             {evalRes.diagram.holes.map((h, i) => (
               <circle
                 key={`h-${i}`}
@@ -169,6 +195,44 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
             value={`${(evalRes.glbBytes / 1024).toFixed(1)} KB`}
           />
         </MetricGrid>
+
+        {evalRes.imported && evalRes.imported.components.length > 0 && (
+          <div className="rounded-md border border-[var(--line-soft)] bg-[var(--panel-2)] p-2">
+            <div className="mb-1 text-[10px] font-medium text-[var(--muted)]">
+              3D Components &amp; Height Override (mm)
+            </div>
+            <div className="flex flex-col gap-1">
+              {evalRes.imported.components.slice(0, 8).map((c) => {
+                const currentH = heightOverrides[c.refdes] ?? c.heightMM;
+                return (
+                  <label
+                    key={c.id}
+                    className="flex items-center justify-between gap-2 text-[10.5px] text-foreground"
+                  >
+                    <span className="truncate font-mono">
+                      {c.refdes} {c.value || c.footprint}
+                    </span>
+                    <input
+                      type="number"
+                      min="0.2"
+                      max="100"
+                      step="0.2"
+                      aria-label={`${c.refdes} height (mm)`}
+                      value={currentH}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v) && v > 0.1) {
+                          setHeightOverrides((prev) => ({ ...prev, [c.refdes]: v }));
+                        }
+                      }}
+                      className="h-5 w-16 rounded border border-border bg-background px-1 text-right font-mono text-[10.5px]"
+                    />
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap gap-1.5">
           <Button

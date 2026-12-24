@@ -165,3 +165,17 @@ test('#1481 Command Palette matches Korean/English aliases for offset-face and r
     );
   }
 });
+
+test('Wave 19B (#1500, #1502): Command Palette matches ECAD, IDF, PCB, KiCad, 기판, 인클로저, 스탠드오프, 킵아웃', async () => {
+  const { WORKSPACE_PALETTE_COMMANDS } = await import('../src/app/workspacePaletteCommands');
+  const ctx: Ctx = { doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [] } };
+  const allCmds = [...commands, ...WORKSPACE_PALETTE_COMMANDS];
+  for (const query of ['ECAD', 'IDF', '기판', '인클로저', '스탠드오프', '킵아웃', 'PCB', 'KiCad']) {
+    const res = paletteList(query, ctx, allCmds, undefined, 'ko');
+    assert.ok(res.length > 0, `expected Command Palette results for "${query}", got 0`);
+  }
+  const autoEnc = paletteList('자동 인클로저', ctx, allCmds, undefined, 'ko');
+  assert.ok(autoEnc.some(r => r.c.id === 'ecad-auto-enclosure'), 'expected ecad-auto-enclosure for "자동 인클로저"');
+  const fitCheck = paletteList('정합 검사', ctx, allCmds, undefined, 'ko');
+  assert.ok(fitCheck.some(r => r.c.id === 'ecad-fit-check'), 'expected ecad-fit-check for "정합 검사"');
+});

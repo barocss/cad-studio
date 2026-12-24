@@ -162,6 +162,60 @@ export interface EcadNailboardEvalResult {
   readonly nailboardSvg: string;
 }
 
+/**
+ * Post-processes the generated nailboard SVG so branch connector tag boxes
+ * (e.g. `J1_HV`) never overlap the top summary header strip (`y=20`, #1502).
+ */
+export function fixNailboardSvgHeaderClearance(svg: string): string {
+  if (!svg || !svg.includes('<svg')) return svg;
+  const vbMatch = /viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/.exec(svg);
+  if (!vbMatch) return svg;
+  const vbW = Number(vbMatch[1]);
+  const vbH = Number(vbMatch[2]);
+  if (!Number.isFinite(vbW) || !Number.isFinite(vbH)) return svg;
+
+  // Locate the header text (`<text x="14" y="20"...>...</text>`) and footer text at bottom.
+  // Any diagram elements after the header text that have y < 44 overlap the header strip.
+  const headerRe = /(<text\b[^>]*\by="20"[^>]*>[\s\S]*?<\/text>)/;
+  const headerMatch = headerRe.exec(svg);
+  if (!headerMatch) return svg;
+
+  const headerEnd = headerMatch.index + headerMatch[0].length;
+  const beforeBody = svg.slice(0, headerEnd);
+  const rest = svg.slice(headerEnd);
+
+  // Extract trailing footer text (e.g. `<text x="14" y="242" ...>...</text></svg>`)
+  const footerRe = /(<text\b[^>]*\by="(\d+(?:\.\d+)?)"[^>]*>[^<]*<\/text>)\s*<\/svg>\s*$/;
+  const footerMatch = footerRe.exec(rest);
+  const body = footerMatch ? rest.slice(0, footerMatch.index) : rest.replace(/<\/svg>\s*$/, '');
+  const footerText = footerMatch ? footerMatch[1] : '';
+  const footerY = footerMatch ? Number(footerMatch[2]) : vbH - 8;
+
+  // Scan minimum Y across lines, rects, circles, and texts inside the diagram body
+  let minBodyY = Infinity;
+  const attrRe = /\b(?:y|y1|y2|cy)="(-?\d+(?:\.\d+)?)"/g;
+  let m: RegExpExecArray | null;
+  while ((m = attrRe.exec(body)) !== null) {
+    const val = Number(m[1]);
+    if (Number.isFinite(val) && val < minBodyY) minBodyY = val;
+  }
+
+  // Require at least 24px separation below header baseline y=20 -> minBodyY >= 44
+  const targetMinY = 46;
+  const shiftY = minBodyY < targetMinY ? Math.ceil(targetMinY - minBodyY) : 0;
+  if (shiftY <= 0) return svg;
+
+  const nextH = vbH + shiftY;
+  const updatedBefore = beforeBody.replace(
+    /viewBox="0 0 \d+(?:\.\d+)? \d+(?:\.\d+)?"/,
+    `viewBox="0 0 ${vbW} ${nextH}"`,
+  );
+  const updatedFooter = footerText
+    ? footerText.replace(/\by="(\d+(?:\.\d+)?)"/, `y="${footerY + shiftY}"`)
+    : '';
+  return `${updatedBefore}<g transform="translate(0,${shiftY})">${body}</g>${updatedFooter}</svg>`;
+}
+
 export function evaluateEcadNailboard(
   input: EcadNailboardInput,
 ): EcadNailboardEvalResult {
@@ -202,10 +256,12 @@ export function evaluateEcadNailboard(
     );
     const allClear = clearance.every((f) => f.pass);
     const minObsClr = clearance[0]?.clearanceMM ?? 0;
-    const nailboardSvg = generateHarnessNailboardSvg(harness, {
-      clearanceSummary: `${allClear ? 'PASS' : 'CLASH'} (${minObsClr.toFixed(1)}mm)`,
-      thermalSummary: `${preset.hotComp.refDes} ${thermal.estimatedTempC.toFixed(0)}C`,
-    });
+    const nailboardSvg = fixNailboardSvgHeaderClearance(
+      generateHarnessNailboardSvg(harness, {
+        clearanceSummary: `${allClear ? 'PASS' : 'CLASH'} (${minObsClr.toFixed(1)}mm)`,
+        thermalSummary: `${preset.hotComp.refDes} ${thermal.estimatedTempC.toFixed(0)}C`,
+      }),
+    );
 
     return {
       valid: true,

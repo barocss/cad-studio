@@ -285,6 +285,7 @@
   "prereq.reason.convertToSheet": "Pick one planar skin face of a solid plate to convert to sheet metal.",
   "prereq.reason.sheetFaceAndPath": "Pick one planar skin face of a sheet-metal body (and optionally one sketch path).",
   "prereq.reason.sheetFace": "Pick one planar skin face of a sheet-metal body.",
+  "prereq.reason.cardGuidePlanarFace": "Pick one planar face on a solid enclosure or sheet-metal body.",
   "prereq.reason.sheetEdges": "Select one or more edges of a sheet-metal body.",
   "prereq.reason.sheetBody": "Select a sheet-metal body.",
   "prereq.reason.createSheetFirst": "Create a sheet-metal body first.",

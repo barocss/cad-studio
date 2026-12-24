@@ -375,7 +375,7 @@ export function VerificationLabsDrawer({
 
   const activeViewSpec = viewMap.get(activeLab) ?? null;
   const ActiveLabComponent = activeViewSpec ? getLazyLabComponent(activeViewSpec) : null;
-  const effectiveCommit = activeLab === 'step-named-ucs'
+  const effectiveCommit = activeLab === 'step-named-ucs' || activeLab === 'ecad-mcad-harness'
     ? (next: StudioDoc) => onCommit(next, false)
     : onCommit;
 

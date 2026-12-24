@@ -1,4 +1,5 @@
 import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { importKicadPcbDocument } from '@barocss/cad-model/assembly';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import {
   encodeKicadPcbGlb,
@@ -35,12 +36,22 @@ export interface KicadBoardSvgRect {
   readonly h: number;
 }
 
+export interface KicadBoardSvgCutout {
+  readonly kind: 'rect' | 'polygon';
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly points?: string;
+}
+
 export interface KicadBoardDiagram {
   readonly width: number;
   readonly height: number;
   readonly boardRect: KicadBoardSvgRect;
   readonly tracks: readonly KicadBoardSvgSegment[];
   readonly holes: readonly KicadBoardSvgCircle[];
+  readonly cutouts: readonly KicadBoardSvgCutout[];
   readonly vias: readonly KicadBoardSvgCircle[];
   readonly components: readonly KicadBoardSvgRect[];
 }
@@ -62,12 +73,14 @@ export interface KicadPcbEvalResult {
   readonly glbBytes: number;
   readonly diagram: KicadBoardDiagram;
   readonly imported: KicadPcbImportResult | null;
+  readonly sourceText?: string;
 }
 
 export interface KicadPcbBuildResult {
   readonly doc: StudioDoc;
   readonly volumeMM3: number;
   readonly faceCount: number;
+  readonly componentCount: number;
   readonly boardName: string;
 }
 
@@ -220,9 +233,25 @@ const EMPTY_DIAGRAM: KicadBoardDiagram = {
   boardRect: { x: 24, y: 16, w: 176, h: 80 },
   tracks: [],
   holes: [],
+  cutouts: [],
   vias: [],
   components: [],
 };
+
+/**
+ * Sanitizes a KiCad PCB board title for body/feature display names while preserving
+ * Unicode scripts (such as Hangul) instead of destroying them into underscores (#1501).
+ */
+export function sanitizePcbBoardName(rawTitle: string): string {
+  const cleaned = rawTitle
+    .trim()
+    .replace(/[^\p{L}\p{N}_\- ]+/gu, '_')
+    .replace(/\s+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48);
+  return cleaned || 'kicad_pcb';
+}
 
 export function getKicadBoardPreset(id: KicadBoardPresetId): KicadBoardPreset {
   return KICAD_BOARD_PRESETS.find((p) => p.id === id) ?? KICAD_BOARD_PRESETS[0];
@@ -257,10 +286,52 @@ function buildKicadDiagram(imported: KicadPcbImportResult): KicadBoardDiagram {
     return { x1, y1, x2, y2 };
   });
 
-  const holes: KicadBoardSvgCircle[] = imported.holes.slice(0, 40).map((h) => {
-    const [cx, cy] = mapCad(h.centerMM[0], h.centerMM[1]);
-    return { cx, cy, r: Math.max(1.8, (h.diameterMM / 2) * scale) };
-  });
+  const holes: KicadBoardSvgCircle[] = [];
+  const cutouts: KicadBoardSvgCutout[] = [];
+  for (const h of imported.holes.slice(0, 60)) {
+    const isCutout = h.kind === 'cutout' || h.shape === 'polygon';
+    if (isCutout) {
+      const loopPts: [number, number][] = [];
+      if (Array.isArray(h.loop) && h.loop.length >= 3) {
+        for (const seg of h.loop) {
+          if (seg?.start) loopPts.push(mapCad(seg.start[0], seg.start[1]));
+        }
+      }
+      if (loopPts.length >= 3) {
+        const xs = loopPts.map((p) => p[0]);
+        const ys = loopPts.map((p) => p[1]);
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+        const minY = Math.min(...ys);
+        const maxY = Math.max(...ys);
+        const isAxisRect =
+          loopPts.length === 4 &&
+          loopPts.every(
+            ([px, py]) =>
+              (Math.abs(px - minX) < 0.25 || Math.abs(px - maxX) < 0.25) &&
+              (Math.abs(py - minY) < 0.25 || Math.abs(py - maxY) < 0.25),
+          );
+        cutouts.push({
+          kind: isAxisRect ? 'rect' : 'polygon',
+          x: minX,
+          y: minY,
+          w: Math.max(2, maxX - minX),
+          h: Math.max(2, maxY - minY),
+          ...(isAxisRect ? {} : { points: loopPts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(' ') }),
+        });
+      } else {
+        const [cx, cy] = mapCad(h.centerMM[0], h.centerMM[1]);
+        const wMM = Array.isArray(h.sizeMM) ? h.sizeMM[0] : h.diameterMM;
+        const hMM = Array.isArray(h.sizeMM) ? h.sizeMM[1] : h.diameterMM;
+        const rw = Math.max(2, wMM * scale);
+        const rh = Math.max(2, hMM * scale);
+        cutouts.push({ kind: 'rect', x: cx - rw / 2, y: cy - rh / 2, w: rw, h: rh });
+      }
+    } else {
+      const [cx, cy] = mapCad(h.centerMM[0], h.centerMM[1]);
+      holes.push({ cx, cy, r: Math.max(1.8, (h.diameterMM / 2) * scale) });
+    }
+  }
 
   const vias: KicadBoardSvgCircle[] = imported.raw.vias.slice(0, 40).map((v) => {
     const [cx, cy] = mapRaw(v.at.x, v.at.y);
@@ -284,6 +355,7 @@ function buildKicadDiagram(imported: KicadPcbImportResult): KicadBoardDiagram {
     boardRect: { x: ox, y: oy, w: drawnW, h: drawnH },
     tracks,
     holes,
+    cutouts,
     vias,
     components,
   };
@@ -313,6 +385,7 @@ export function evaluateKicadPcbSource(sourceText: string): KicadPcbEvalResult {
       glbBytes: glb.byteLength,
       diagram: buildKicadDiagram(imported),
       imported,
+      sourceText,
     };
   } catch (err) {
     return {
@@ -336,17 +409,66 @@ export function evaluateKicadPcbSource(sourceText: string): KicadPcbEvalResult {
   }
 }
 
-export function buildKicadBoardStudioDoc(evalResult: KicadPcbEvalResult): KicadPcbBuildResult {
+export function buildKicadBoardStudioDoc(
+  evalResult: KicadPcbEvalResult,
+  options?: { readonly componentHeightOverrides?: Readonly<Record<string, number>> },
+): KicadPcbBuildResult {
   if (!evalResult.valid || !evalResult.imported) {
     throw new Error(evalResult.error || 'No valid KiCad board to build.');
   }
-  const boardName = evalResult.title.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 28) || 'kicad_pcb';
-  const doc = withNode(emptyDoc(), {
-    kind: 'base-feature',
-    name: boardName,
-    brep: evalResult.imported.boardBrep,
-    units: 'mm',
-  });
+  const boardName = sanitizePcbBoardName(evalResult.title);
+  let doc: StudioDoc;
+  if (evalResult.sourceText && evalResult.sourceText.trim().length > 0) {
+    const built = importKicadPcbDocument(evalResult.sourceText, {
+      fileName: `${boardName}.kicad_pcb`,
+      includeParametricComponents: true,
+    });
+    doc = built.doc;
+    // Preserve sanitized display name on primary board body & PCB title block
+    if (doc.pcb?.boardBodyKey && doc.bodies?.[doc.pcb.boardBodyKey]) {
+      doc = {
+        ...doc,
+        bodies: {
+          ...doc.bodies,
+          [doc.pcb.boardBodyKey]: {
+            ...doc.bodies[doc.pcb.boardBodyKey],
+            name: boardName,
+          },
+        },
+      };
+    }
+    const overrides = options?.componentHeightOverrides;
+    if (overrides && Object.keys(overrides).length > 0 && doc.instances?.length) {
+      const nextInstances = doc.instances.map((inst) => {
+        const comp = doc.pcb?.components.find((c) => c.instanceId === inst.id);
+        const overrideH = comp ? (overrides[comp.refdes] ?? overrides[comp.id]) : undefined;
+        if (overrideH === undefined || !Number.isFinite(overrideH) || overrideH <= 0.1) return inst;
+        const nextNodes = inst.doc.nodes.map((n) =>
+          n.kind === 'extrude' ? { ...n, height: overrideH } : n,
+        );
+        return { ...inst, doc: { ...inst.doc, nodes: nextNodes } };
+      });
+      const nextPcb = doc.pcb
+        ? {
+            ...doc.pcb,
+            components: doc.pcb.components.map((c) => {
+              const overrideH = overrides[c.refdes] ?? overrides[c.id];
+              return overrideH !== undefined && Number.isFinite(overrideH) && overrideH > 0.1
+                ? { ...c, heightMM: overrideH }
+                : c;
+            }),
+          }
+        : undefined;
+      doc = { ...doc, instances: nextInstances, ...(nextPcb ? { pcb: nextPcb } : {}) };
+    }
+  } else {
+    doc = withNode(emptyDoc(), {
+      kind: 'base-feature',
+      name: boardName,
+      brep: evalResult.imported.boardBrep,
+      units: 'mm',
+    });
+  }
   const ev = evaluateDoc(doc, 1, 4, false);
   if (!ev.ok || !ev.bodies[0]) {
     throw new Error(ev.ok ? 'KiCad board produced no solid body.' : ev.error.detail);
@@ -355,6 +477,7 @@ export function buildKicadBoardStudioDoc(evalResult: KicadPcbEvalResult): KicadP
     doc,
     volumeMM3: ev.bodies[0].volume ?? 0,
     faceCount: ev.bodies[0].mesh.faces.length,
+    componentCount: doc.instances?.length ?? evalResult.componentCount,
     boardName,
   };
 }

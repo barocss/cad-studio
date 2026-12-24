@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
 import { bomPanelData, purchaseCsv, type BomPanelData } from '@barocss/cad-model/app';
+import { resolveBomSpecFallback } from '../catalog/enclosureHardwareCatalog';
 import { partCutList } from '@barocss/cad-model/app/cutList';
 import { setBought } from '@barocss/cad-model/bom/bom';
 import { cutText } from './CutListDialog';
@@ -291,7 +292,7 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
           const fastener = l.kind === 'fastener', element = (l.kind !== undefined && !fastener) || !!l.plate;
           const firstPart = data.view.parts.find(p => p.id === l.parts[0]);
           const w = fastener ? (firstPart?.fastener?.why ?? []).join('; ') : l.kind !== undefined ? why(l.parts) : '';
-          const row = [l.row, l.catalogue].filter(Boolean).join(' · ') || '—';
+          const row = resolveBomSpecFallback(l);
           const mat = resolveBomMaterialLabel(
             l.material ?? firstPart?.material ?? doc.drawing?.titleBlock?.material,
             material,

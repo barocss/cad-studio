@@ -69,6 +69,18 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Top · +Z': '윗면 · +Z',
   'Bottom · −Z': '아랫면 · −Z',
   'Reflected body only': '대칭 바디만 유지',
+  'Double-D flats': '더블-D 플랫',
+  'Single D-flat': '싱글 D-플랫',
+  'Keyed round': '키홈 원형',
+  'Raised pad': '돌출 패드',
+  'Pocket recess': '오목 포켓',
+  'Stepped rim': '단차 테두리',
+  'USB-C receptacle': 'USB-C 리셉터클',
+  'RJ45 modular jack': 'RJ45 모듈러 잭',
+  'USB-C receptacle (estimate)': 'USB-C 리셉터클 (추정치)',
+  'RJ45 modular jack (estimate)': 'RJ45 모듈러 잭 (추정치)',
+  'Lanced bridge': '랜스 브리지',
+  Embossed: '엠보싱',
   Custom: '사용자 지정',
   Flip: '반전',
   'Flip normal': '법선 반전',
@@ -158,6 +170,24 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Inner radius': '내부 반지름',
   Sides: '측면',
   'Across flats': '이폭 거리',
+  'Across flats / D-span': '이폭 / D-폭',
+  'Mount holes Ø': '장착 구멍 Ø',
+  'Mount holes Ø (0: none)': '장착 구멍 Ø (0: 없음)',
+  'Mount hole spacing': '장착 구멍 간격',
+  'Cut depth': '절단 깊이',
+  'Cut depth (0 = through)': '절단 깊이 (0 = 관통)',
+  'Bore diameter': '내경 지름',
+  'Width / Ø': '너비 / 지름',
+  'Height / depth': '높이 / 깊이',
+  'Corner radius': '모서리 반지름',
+  'Rim width': '테두리 폭',
+  'Recess depth': '오목 깊이',
+  'Key width': '키 폭',
+  'Key depth': '키 깊이',
+  'Slot width': '슬롯 폭',
+  'Rail height': '레일 높이',
+  'Rail width': '레일 폭',
+  'Lead-in': '진입부 길이',
   'Polygon prism': '다각 기둥',
   'Step roll-over': '단차 롤오버',
   'Keep top edge': '상단 모서리 유지',
@@ -390,6 +420,18 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
+  'Double-D flats': '더블-D 플랫',
+  'Single D-flat': '싱글 D-플랫',
+  'Keyed round': '키홈 원형',
+  'Raised pad': '돌출 패드',
+  'Pocket recess': '오목 포켓',
+  'Stepped rim': '단차 테두리',
+  'USB-C receptacle': 'USB-C 리셉터클',
+  'RJ45 modular jack': 'RJ45 모듈러 잭',
+  'USB-C receptacle (estimate)': 'USB-C 리셉터클 (추정치)',
+  'RJ45 modular jack (estimate)': 'RJ45 모듈러 잭 (추정치)',
+  'Lanced bridge': '랜스 브리지',
+  Embossed: '엠보싱',
   Custom: '사용자 지정',
   'Right-hand': '오른나사',
   'Left-hand': '왼나사',
@@ -907,6 +949,20 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     }
   }
   return out
+    .replace(/^Panel cutout\s*\(([^)]+)\)/i, (_m, style) => {
+      const s = String(style).trim();
+      const sKo = /^double-d$/i.test(s) ? '더블-D' : /^d-flat$/i.test(s) ? 'D-플랫' : /^keyed$/i.test(s) ? '키홈' : /^round$/i.test(s) ? '원형' : s;
+      return `패널 컷아웃 (${sKo})`;
+    })
+    .replace(/^Panel cutout\b/i, '패널 컷아웃')
+    .replace(/^Rest\s*\(([^)]+)\)/i, (_m, mode) => {
+      const m = String(mode).trim();
+      const mKo = /^raised$/i.test(m) ? '돌출' : /^pocket$/i.test(m) ? '포켓' : /^rimmed$/i.test(m) ? '테두리' : m;
+      return `받침대 (${mKo})`;
+    })
+    .replace(/^Rest\b/i, '받침대')
+    .replace(/^Connector opening for\s+(.+)$/i, '커넥터 개구부 ($1)')
+    .replace(/^Connector body in\s+(.+)$/i, '커넥터 본체 ($1)')
     .replace(/^LOUVER\s+/i, '루버 ')
     .replace(/^Simplify mesh to (\d+(?:\.\d+)?)%$/i, '메시 단순화 ($1%)')
     .replace(/^Simplify mesh to ([\d,]+) triangles$/i, '메시 단순화 ($1개 삼각형)')

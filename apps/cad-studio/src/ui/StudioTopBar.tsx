@@ -191,8 +191,11 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         setTemplatesOpen(true);
         return;
       }
-      if (detail.subAction === 'labs-robotics') {
+      if (detail.subAction === 'labs-robotics' || detail.subAction === 'labs-ecad-harness') {
         panels.plugins?.toggle();
+        return;
+      }
+      if (detail.subAction === 'ecad-auto-enclosure' || detail.subAction === 'ecad-fit-check') {
         return;
       }
       if (
@@ -872,7 +875,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       if (selected) void file.insertPart(selected);
       event.target.value = '';
     }} />
-    <input ref={fileInput} data-studio-file-input="model" aria-label="Model file" type="file" accept=".bcad,.bcad-pkg.zip,.zip,.bcad-task,.bcad-run,.bcad-candidate,.json,.step,.stp,.stl,.3mf,.obj,.svg,.igs,.iges,.barocad,.dxf,.dwg,.ply,.xyz,.csv,.pts,.e57,.kicad_pcb,.urdf,.xml"
+    <input ref={fileInput} data-studio-file-input="model" aria-label="Model file" type="file" accept=".bcad,.bcad-pkg.zip,.zip,.bcad-task,.bcad-run,.bcad-candidate,.json,.step,.stp,.stl,.3mf,.obj,.svg,.igs,.iges,.barocad,.dxf,.dwg,.ply,.xyz,.csv,.pts,.e57,.kicad_pcb,.emn,.emp,.idf,.urdf,.xml"
       hidden onChange={event => {
         const selected = event.target.files?.[0], origin = fileOpenFocus.current;
         fileOpenFocus.current = null;
