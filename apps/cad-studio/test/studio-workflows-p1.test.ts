@@ -38,6 +38,8 @@ import { buildOpenPathSweepDocument, buildPathPreservingSweepDocument, finalizeO
 import {
   createPatternHistoryEditCommand,
   detect2DLinearPatternPair,
+  isPatternHistoryEditTarget,
+  resolveLinearPatternGroupIndices,
   parsePatternSkipIndices,
   wrapCircularPatternCommand,
   wrapLinearPatternCommand,
@@ -2247,4 +2249,82 @@ test('#1471: Sweep open-path finish accepts pending open line/arc, Loft surface 
   assert.equal(featureLabel(updatedDoc.nodes[1], 1, updatedDoc.nodes), 'Box 80×40×16', '#1471: parametric Box label must reflect latest W=80, H=40');
   assert.match(translateNoticeText('ko', 'parameter H expression "W / 0" did not evaluate to a finite number'), /유한한 숫자가 아닙니다/);
   assert.match(translateNoticeText('ko', 'Circular parameter dependency detected: A → B → A'), /순환 매개변수/);
+});
+
+test('#1509: 2D skipped linear pattern routes re-edit to pattern root (never Union) and deletes all member steps atomically', async () => {
+  const { deleteFeatures } = await import('@barocss/cad-model/chat/features');
+  const { augmentNodeEditorFields } = await import('../src/ui/NodeEditor');
+
+  // Build base plate + boss + 3x2 linear pattern with skipIndices='2'
+  let doc = emptyDoc();
+  doc = withNode(doc, { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 3 });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 10 });
+  const baseEval = evaluateDoc(doc, 0);
+  assert.ok(baseEval.ok && baseEval.bodies.length === 1);
+
+  const linearCmd = resolveStudioCommand(commands.find(c => c.id === 'linear-pattern')!);
+  const patDoc = linearCmd.build!(
+    { doc, bodies: baseEval.bodies, selection: { faces: [], edges: [], bodies: [0] } },
+    { axis: 'x', spacing: 14, count: 3, count2: 2, axis2: 'y', spacing2: 14, skipIndices: '2', result: 'one' },
+  );
+  const lastIdx = patDoc.nodes.length - 1;
+  assert.equal(patDoc.nodes[lastIdx]?.kind, 'union');
+  assert.equal(isPatternHistoryEditTarget(patDoc.nodes, lastIdx), true, '#1509: skipped linear pattern tail union must be recognized as pattern edit target');
+
+  const editCmd = createPatternHistoryEditCommand(lastIdx, patDoc);
+  assert.ok(editCmd, '#1509: createPatternHistoryEditCommand must open pattern editor for skipped 2D linear pattern');
+  assert.equal(editCmd.icon, 'cad-pattern-linear');
+  const editDefaults = editCmd.defaults?.({ doc: patDoc, bodies: baseEval.bodies, selection: { faces: [], edges: [], bodies: [] } }) ?? {};
+  assert.equal(editDefaults.count, 3);
+  assert.equal(editDefaults.count2, 2);
+  assert.equal(editDefaults.skipIndices, '2');
+  const editFields = editCmd.fields?.({ doc: patDoc, bodies: baseEval.bodies, selection: { faces: [], edges: [], bodies: [] } }, editDefaults) ?? [];
+  assert.ok(editFields.some(f => f.key === 'count2'), '#1509: re-edit panel must expose count2 (never Union target/tool fields)');
+  assert.ok(editFields.some(f => f.key === 'skipIndices'), '#1509: re-edit panel must expose skipIndices');
+  assert.ok(!editFields.some(f => f.key === 'left' || f.key === 'right'), '#1509: re-edit panel must never expose Union operands');
+
+  // Atomic delete of all internal pattern group steps leaves the base solid valid with zero kernel errors
+  const groupIndices = resolveLinearPatternGroupIndices(patDoc.nodes, lastIdx);
+  assert.ok(groupIndices.length > 1, `#1509: skipped 3x2 pattern must resolve >1 internal steps, got ${groupIndices.length}`);
+  assert.equal(groupIndices[0], 2, 'Group must start right after the base boss');
+  assert.equal(groupIndices[groupIndices.length - 1], lastIdx);
+  const deleted = deleteFeatures(patDoc, groupIndices);
+  assert.ok('doc' in deleted, `#1509: atomic deleteFeatures must succeed: ${'error' in deleted ? deleted.error : ''}`);
+  if ('doc' in deleted) {
+    assert.equal(deleted.doc.nodes.length, 2, 'Only base sketch + extrude should remain after deleting pattern');
+    const afterEval = evaluateDoc(deleted.doc, 0);
+    assert.ok(afterEval.ok, '#1509: base solid must build cleanly after deleting grouped linear pattern');
+    assert.equal(afterEval.bodies.length, 1);
+  }
+
+  // Surface loft re-edit panel labels localize in Korean
+  let loftDoc = emptyDoc();
+  loftDoc = withNode(loftDoc, { kind: 'sketch', profile: 'polygon', points: [[0, 0], [20, 0], [20, 20], [0, 20]] });
+  loftDoc = withNode(loftDoc, { kind: 'sketch', profile: 'polygon', points: [[2, 2], [18, 2], [18, 18], [2, 18]], plane: { origin: [0, 0, 25], normal: [0, 0, 1], xAxis: [1, 0, 0] } });
+  loftDoc = withNode(loftDoc, { kind: 'surface-loft', version: 1, sections: [0, 1] });
+  const prevStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  try {
+    (globalThis as { localStorage?: Storage }).localStorage = {
+      getItem: (k: string) => (k === STUDIO_LOCALE_STORAGE_KEY ? 'ko' : null),
+      setItem: () => {},
+      removeItem: () => {},
+      clear: () => {},
+      key: () => null,
+      length: 0,
+    };
+    const loftFields = augmentNodeEditorFields([], loftDoc.nodes, 2, null);
+    const sec0 = loftFields.find(f => f.key === 'surfaceLoftSection0');
+    const order = loftFields.find(f => f.key === 'surfaceLoftOrder');
+    assert.equal(sec0?.label, '단면 1', '#1509: surface-loft Section 1 must localize to Korean');
+    assert.equal(order?.label, '단면 순서', '#1509: surface-loft Section order must localize to Korean');
+    if (order?.kind === 'choice') {
+      assert.equal(order.options[0]?.label, '시작 → 끝');
+      assert.equal(order.options[1]?.label, '순서 뒤집기');
+    }
+    if (sec0?.kind === 'choice') {
+      assert.doesNotMatch(sec0.options[0]?.label ?? '', /Sketch · polygon/i);
+    }
+  } finally {
+    (globalThis as { localStorage?: Storage }).localStorage = prevStorage;
+  }
 });

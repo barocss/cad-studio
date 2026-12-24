@@ -9,8 +9,10 @@ import { refOf, type Selection } from '@barocss/cad-model/app';
 import { featureOfPick } from '@barocss/cad-model/app';
 import { bodyNodes, deleteFeature, deleteFeatures, featureDependents, moveFeature } from '@barocss/cad-model/chat/features';
 import { failedFeatureText } from '../app/failedFeature';
+import { resolveLinearPatternGroupIndices } from '../app/mcadAxisUnconstrainedCommands';
 import { emptySel } from '../app/studioConstants';
 import { findLockedSelectedBodies } from '../app/multiBodyActions';
+import { buildHistoryChipSummary } from '../ui/historyChipSummary';
 import type { EngineClient } from '../engine/client';
 let activeFeatureStepNode: number | null = null;
 
@@ -195,12 +197,25 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
   const deleteNode = (index: number, opener: HTMLElement | null = null) => {
     if (!canChangeDocument()) return;
     if (marker !== null) { setToast({ title: 'Roll forward to delete', hint: 'Features are deleted from the whole history: roll forward to the end first.', detail: '' }); return; }
-    const label = featureLabel(doc.nodes[index], index, doc.nodes), r = deleteFeature(doc, index);
+    const groupIndices = resolveLinearPatternGroupIndices(doc.nodes, index);
+    const isGrouped = groupIndices.length > 1;
+    const label = isGrouped
+      ? buildHistoryChipSummary(doc, index, doc.nodes.length, loadStudioLocale()).label
+      : featureLabel(doc.nodes[index], index, doc.nodes);
+    const r = isGrouped ? deleteFeatures(doc, groupIndices) : deleteFeature(doc, index);
     if ('error' in r) {
       // Others build on it: offer to delete them with it, after listing them.
-      const deps = featureDependents(doc, index);
-      const cascadeResult = deps.length ? deleteFeatures(doc, [index, ...deps]) : null;
-      if (cascadeResult && 'doc' in cascadeResult) { setCascade({ owner: doc, opener, label, deps: deps.map(k => featureLabel(doc.nodes[k], k, doc.nodes)), all: [index, ...deps] }); return; }
+      const groupSet = new Set(groupIndices);
+      const depSet = new Set<number>();
+      for (const memberIdx of groupIndices) {
+        for (const dep of featureDependents(doc, memberIdx)) {
+          if (!groupSet.has(dep)) depSet.add(dep);
+        }
+      }
+      const deps = [...depSet].sort((a, b) => a - b);
+      const allToDelete = [...groupIndices, ...deps];
+      const cascadeResult = deps.length ? deleteFeatures(doc, allToDelete) : null;
+      if (cascadeResult && 'doc' in cascadeResult) { setCascade({ owner: doc, opener, label, deps: deps.map(k => featureLabel(doc.nodes[k], k, doc.nodes)), all: allToDelete }); return; }
       setToast({ title: `Cannot delete ${label}`, hint: cascadeResult && 'error' in cascadeResult ? cascadeResult.error : r.error, detail: '' }); return;
     }
     const owns = captureOwner();

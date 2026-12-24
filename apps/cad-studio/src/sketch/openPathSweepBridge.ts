@@ -183,7 +183,21 @@ export function isOpenPathSketchNode(node: ModelNode | undefined): node is Sketc
   return false;
 }
 
-/** True when `node` is an active closed 2D profile sketch usable as a Sweep cross-section. */
+/** True when `node` is an active sketch containing unexploded non-construction text entities (#1508). */
+export function isUnexplodedTextSketchNode(
+  node: ModelNode | undefined,
+): node is Extract<SketchNode, { profile: 'text' }> {
+  return Boolean(
+    node
+    && node.kind === 'sketch'
+    && !node.suppressed
+    && node.profile === 'text'
+    && Array.isArray(node.texts)
+    && node.texts.some(item => !item.construction),
+  );
+}
+
+/** True when `node` is an active closed 2D profile sketch usable as a Sweep cross-section or Extrude/Revolve profile. */
 export function isClosedProfileSketchNode(node: ModelNode | undefined): node is SketchNode {
   if (!node || node.kind !== 'sketch' || node.suppressed) return false;
   if (node.profile === 'rectangle' || node.profile === 'circle' || node.profile === 'polygon') {
@@ -192,6 +206,7 @@ export function isClosedProfileSketchNode(node: ModelNode | undefined): node is 
   }
   if (node.profile === 'loop' && node.closed !== false && node.segments.length >= 1) return true;
   if (node.profile === 'equation-curve' && Boolean(node.close && node.close !== 'none')) return true;
+  if (isUnexplodedTextSketchNode(node)) return true;
   return false;
 }
 

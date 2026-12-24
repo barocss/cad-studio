@@ -8,6 +8,7 @@
 import {
   arcOf,
   isDefaultPlane,
+  sketchShapesToTexts,
   withIds,
   type P2,
   type SketchShape,
@@ -492,26 +493,36 @@ export function buildInSketchExtrudeDoc(
     };
   }
   const shapes = withIds(rawShapes);
-  const liveRegionIdSet = new Set(shadeEval.regions.map(r => r.id));
-  const validSelectedRegionIds = (sketch.selectedRegionIds ?? []).filter(id => liveRegionIdSet.has(id));
-  const reconciledRegionIds = validSelectedRegionIds.length > 0
-    ? reconcileSelectedRegionIds(rawShapes, shapes, validSelectedRegionIds)
-    : undefined;
-  const smart = resolveSmartAutoRegionProfile(shapes, doc.parameters, {
-    allowNested: true,
-    selectedRegionIds: reconciledRegionIds,
-  });
-  if (!smart.ok) {
-    return {
-      ok: false,
-      error: smart.error ?? 'Could not resolve closed profile from sketch.',
-      ...(smart.error ? {} : { errorKey: 'sketch.extrudePreview.errorResolveProfile' as const }),
-    };
+  const textItems = sketchShapesToTexts(shapes);
+  const hasGeometry = shapes.some(x => !x.construction && x.kind !== 'bezier' && x.kind !== 'text');
+  let baseProfileNode: SketchNode;
+  if (!hasGeometry && textItems.length > 0) {
+    baseProfileNode = { kind: 'sketch', profile: 'text', texts: textItems } as SketchNode;
+  } else {
+    const liveRegionIdSet = new Set(shadeEval.regions.map(r => r.id));
+    const validSelectedRegionIds = (sketch.selectedRegionIds ?? []).filter(id => liveRegionIdSet.has(id));
+    const reconciledRegionIds = validSelectedRegionIds.length > 0
+      ? reconcileSelectedRegionIds(rawShapes, shapes, validSelectedRegionIds)
+      : undefined;
+    const smart = resolveSmartAutoRegionProfile(shapes, doc.parameters, {
+      allowNested: true,
+      selectedRegionIds: reconciledRegionIds,
+    });
+    if (!smart.ok) {
+      return {
+        ok: false,
+        error: smart.error ?? 'Could not resolve closed profile from sketch.',
+        ...(smart.error ? {} : { errorKey: 'sketch.extrudePreview.errorResolveProfile' as const }),
+      };
+    }
+    baseProfileNode = textItems.length > 0
+      ? ({ ...smart.node, texts: textItems } as SketchNode)
+      : smart.node;
   }
 
   const plane = sketch.plane;
   const placedSketch: ModelNode = {
-    ...smart.node,
+    ...baseProfileNode,
     ...(isDefaultPlane(plane)
       ? {}
       : {

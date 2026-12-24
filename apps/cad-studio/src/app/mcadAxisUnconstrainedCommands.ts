@@ -1133,6 +1133,38 @@ export function wrapLinearPatternCommand(base: Command): Command {
   };
 }
 
+/** Returns true when `nodes[index]` is a linear/circular pattern or a skipped-instance linear pattern group root (#1509). */
+export function isPatternHistoryEditTarget(nodes: readonly ModelNode[], index: number): boolean {
+  const node = nodes[index];
+  if (!node) return false;
+  return (
+    node.kind === 'linear-pattern'
+    || node.kind === 'circular-pattern'
+    || (node.kind === 'union' && node.made?.command === 'linear-pattern')
+  );
+}
+
+/**
+ * Resolves all contiguous document node indices belonging to a grouped linear pattern feature
+ * (either a 2D `linear-pattern` pair or a skipped-instance `union` macro with `made.command === 'linear-pattern'`).
+ * Deleting the grouped timeline chip must remove every returned index atomically (#1509).
+ */
+export function resolveLinearPatternGroupIndices(nodes: readonly ModelNode[], index: number): number[] {
+  const node = nodes[index];
+  if (!node) return [];
+  const pair = detect2DLinearPatternPair(nodes, index);
+  if (pair) {
+    return [pair.primary, pair.secondary];
+  }
+  if (node.kind === 'union' && node.made?.command === 'linear-pattern' && typeof node.made.nodes === 'number' && node.made.nodes > 1) {
+    const startIdx = Math.max(0, index - (node.made.nodes - 1));
+    const indices: number[] = [];
+    for (let k = startIdx; k <= index; k++) indices.push(k);
+    return indices;
+  }
+  return [index];
+}
+
 /**
  * Wraps `linear-feature-pattern` so `Flip direction (⇄)` reverses the direction sign (`reverseDir`)
  * while keeping `spacing > 0` (preventing the self-contradictory `"Spacing must be positive"` error #1498).
@@ -1195,7 +1227,7 @@ export function wrapLinearFeaturePatternCommand(base: Command): Command {
 
 /**
  * Builds an interactive HUD + 3D Gizmo re-edit command for `linear-pattern` (1D, 2D pair, or
- * skipped-instance `union` with `made.command === 'linear-pattern'`) and `circular-pattern` (#1470).
+ * skipped-instance `union` with `made.command === 'linear-pattern'`) and `circular-pattern` (#1470, #1509).
  */
 export function createPatternHistoryEditCommand(index: number, doc: StudioDoc): Command | null {
   const node = doc.nodes[index];
@@ -1204,9 +1236,21 @@ export function createPatternHistoryEditCommand(index: number, doc: StudioDoc): 
   if (node.kind === 'circular-pattern') {
     const raw = editCommand(index, doc.nodes, doc);
     if (!raw) return null;
+    const pivot = node.pivot;
+    const px = pivot ? dimNumber(pivot[0], doc.parameters) : undefined;
+    const py = pivot ? dimNumber(pivot[1], doc.parameters) : undefined;
+    const pz = pivot ? dimNumber(pivot[2], doc.parameters) : undefined;
     return {
       ...raw,
       icon: 'cad-pattern-circular',
+      defaults: ctx => ({
+        ...(raw.defaults ? raw.defaults(ctx) : {}),
+        axis: node.axis,
+        ...(node.axisVector ? { axisVector: formatVec3Value(node.axisVector) } : {}),
+        ...(px !== undefined && Number.isFinite(px) ? { pivotX: px } : {}),
+        ...(py !== undefined && Number.isFinite(py) ? { pivotY: py } : {}),
+        ...(pz !== undefined && Number.isFinite(pz) ? { pivotZ: pz } : {}),
+      }),
     };
   }
 

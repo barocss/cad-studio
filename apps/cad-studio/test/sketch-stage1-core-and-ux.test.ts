@@ -159,6 +159,65 @@ describe('PR 1 — Core Sketch Engine, vcarve-text, Analytic Bézier/Fillet & So
       assert.ok(baroVol > 0, `Expected positive 3D volume for edited "BARO" text extrude, got ${baroVol}`);
       assert.ok(baroTris > 0, `Expected non-empty mesh for edited "BARO" text extrude, got ${baroTris} tris`);
       assert.notEqual(Math.round(cadVol * 10), Math.round(baroVol * 10), 'Editing text "CAD" -> "BARO" should regenerate 3D volume');
+
+      // #1508: Unexploded text sketch must be classified as a closed profile (not open path),
+      // allow 3D Extrude/Revolve directly (no "run Explode text first" block), support in-sketch
+      // finish+extrude with positive solid volume, and localize fallback prereq text in KO.
+      const { isClosedProfileSketchNode, isUnexplodedTextSketchNode } = await import('../src/sketch/openPathSweepBridge');
+      const { studioCommandAvailability } = await import('../src/app/starterCatalogs');
+      const { resolveStudioCommand } = await import('../src/app/directFaceRevolve');
+      const { localizePrereqReason } = await import('../src/app/commandPrereq');
+      const { buildInSketchExtrudeDoc } = await import('../src/sketch/sketchRegionShade');
+      const { commands } = await import('@barocss/cad-model/app');
+
+      const textShapeCad: SketchShape = { kind: 'text', text: 'CAD', font: fontSource, at: [0, 0], size: 12 } as SketchShape;
+      const finishedTextDoc = withNode(emptyDoc(), {
+        kind: 'sketch',
+        profile: 'text',
+        texts: sketchShapesToTexts([textShapeCad]),
+      } as StudioDoc['nodes'][number]);
+      assert.equal(isUnexplodedTextSketchNode(finishedTextDoc.nodes[0]), true);
+      assert.equal(isClosedProfileSketchNode(finishedTextDoc.nodes[0]), true, '#1508: unexploded text sketch must be closed profile, not open path');
+
+      const textCtx = {
+        doc: finishedTextDoc,
+        bodies: [],
+        selection: { bodies: [], faces: [], edges: [], sketches: [0] },
+      };
+      const rawExtrude = commands.find(c => c.id === 'extrude')!;
+      const rawRevolve = commands.find(c => c.id === 'revolve')!;
+      assert.equal(studioCommandAvailability(rawExtrude, textCtx).ok, true, '#1508: 3D Extrude (E) must be enabled on unexploded text sketch');
+      assert.equal(resolveStudioCommand(rawExtrude).available(textCtx).ok, true, '#1508: wrapped Extrude must be available on unexploded text sketch');
+      assert.equal(studioCommandAvailability(rawRevolve, textCtx).ok, true, '#1508: 3D Revolve must be enabled on unexploded text sketch');
+      assert.equal(resolveStudioCommand(rawRevolve).available(textCtx).ok, true, '#1508: wrapped Revolve must be available on unexploded text sketch');
+
+      const inSketchBuilt = buildInSketchExtrudeDoc(
+        emptyDoc(),
+        [],
+        {
+          plane: xyPlane(),
+          tool: 'text',
+          shape: textShapeCad,
+          done: [],
+          base: null,
+        } as Parameters<typeof buildInSketchExtrudeDoc>[2],
+        { depthMm: 8, op: 'new', symmetric: false },
+      );
+      assert.equal(inSketchBuilt.ok, true, `#1508: in-sketch Extrude on unexploded text must succeed: ${inSketchBuilt.ok ? '' : inSketchBuilt.error}`);
+      if (inSketchBuilt.ok) {
+        const inSketchEval = await port.evaluate(inSketchBuilt.doc, 3);
+        assert.ok(inSketchEval && inSketchEval.ok, '#1508: in-sketch text Extrude must evaluate cleanly');
+        assert.ok(inSketchEval.bodies.length >= 1, '#1508: in-sketch text Extrude must produce >= 1 solid body');
+        const vol = inSketchEval.bodies.reduce((sum, b) => sum + (b.volume ?? 0), 0);
+        assert.ok(vol > 0, `#1508: in-sketch text Extrude volume must be positive, got ${vol}`);
+      }
+
+      const koBlocked = localizePrereqReason(
+        'This sketch contains unexploded text: run Explode text first to turn it into profile curves.',
+        'ko',
+      );
+      assert.match(koBlocked, /미분해 텍스트/, '#1508: fallback unexploded text reason must be localized to Korean');
+      assert.doesNotMatch(koBlocked, /Explode text first/i);
     } finally {
       port.dispose();
     }

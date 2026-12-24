@@ -1,15 +1,14 @@
 import { analyzeRemoveHistory, findBodyForFeatureNode } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { featureLabel } from '@barocss/cad-model/doc';
 import { refOf, type Ctx, type Selection } from '@barocss/cad-model/app';
 import { emptySel } from '../app/studioConstants';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
-import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { overlayT } from '../i18n/overlayMenusI18n';
 import { exportCleanSketchNodeDxf } from '../sketch/cleanSketchDxf';
 import { ContextMenu } from './ContextMenu';
 import { downloadBytes } from './files';
 import type { HistoryMenuTarget } from './FeatureHistoryBar';
+import { buildHistoryChipSummary } from './historyChipSummary';
 import {
   canPromoteDirectNode,
   resolveOutputKeyForBody,
@@ -51,7 +50,8 @@ export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, befor
         const freezeOutputKey = commit && marker === null && resolvedBodyOutputKey && n.kind !== 'base-feature'
           ? resolvedBodyOutputKey
           : null;
-        return <ContextMenu at={historyMenu.at} title={formatTreeFeatureLabel(featureLabel(n, i, doc.nodes), locale).toUpperCase()} ctx={ctx} commands={false} onClose={() => close()} onRun={() => {}}
+        const menuTitle = buildHistoryChipSummary(doc, i, doc.nodes.length, locale).label.toUpperCase();
+        return <ContextMenu at={historyMenu.at} title={menuTitle} ctx={ctx} commands={false} onClose={() => close()} onRun={() => {}}
           actions={[
             { label: t('history.menu.edit'), icon: 'cad-edit', run: () => beforeEdit(() => { setEditNode(i); setInstanceSel([]); setDirectSel([]); }) },
             ...(promotableDirect ? [{

@@ -28,9 +28,12 @@ import {
 import { resolveSweepCurveGizmoSpecsFromNode } from '../src/viewport/gizmos/sweepLoftPatternGizmo';
 import {
   buildHistoryEditTransformGizmo,
+  resolveIdleEditCommand,
   withCurveBodyPatternEditHandles,
+  withSurfaceLoftEditHandles,
   withSweepCurveEditHandles,
 } from '../src/viewport/gizmos/historyEditGizmo';
+import { createPatternHistoryEditCommand } from '../src/app/mcadAxisUnconstrainedCommands';
 import { resolveCurvePatternGuideSpec } from '../src/viewport/curvePatternGuide';
 import { syncParametricBoxMadeValues } from '../src/app/directEditInverseBridge';
 import { shouldClearIncompatibleSelectionForPrereq } from '../src/app/studioCommandLaunch';
@@ -726,4 +729,100 @@ test('#1498 variable fillet timeline re-edit restores both Start (r) and End (r1
     viewportSrc.includes('if (body.mesh.loftDetail && !p.render && !p.sketch && !p.clip) return body.mesh.loftDetail;'),
     'Viewport syncDisplayedBodies smoothFor must keep smooth loftDetail active during live preview',
   );
+});
+
+test('#1509: timeline re-edit restores 3D gizmos for 2D Linear Pattern, Circular Pattern (with pivot), and Loft Surface', () => {
+  // 1. Circular pattern re-edit preserves pivot [50, 0, 0] and mounts 3D arc ring gizmo
+  let circDoc = emptyDoc();
+  circDoc = withNode(circDoc, { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 3 });
+  circDoc = withNode(circDoc, { kind: 'extrude', sketch: 0, height: 10 });
+  circDoc = withNode(circDoc, {
+    kind: 'circular-pattern',
+    parent: { node: 1, side: 'solid' },
+    axis: 'z',
+    pivot: [50, 0, 0],
+    angle: 60,
+    span: 180,
+    count: 4,
+  });
+  const circBodies = evalBodies(circDoc);
+  const circEdit = createPatternHistoryEditCommand(2, circDoc);
+  assert.ok(circEdit, 'circular-pattern history edit command must exist');
+  assert.equal(circEdit.icon, 'cad-pattern-circular');
+  const circDefaults = circEdit.defaults?.({ doc: circDoc, bodies: circBodies, selection: emptySelection() }) ?? {};
+  assert.equal(circDefaults.pivotX, 50);
+  assert.equal(circDefaults.pivotY, 0);
+  const circRing = resolveCircularPatternRingSpec(
+    { cmd: circEdit, ctx: { doc: circDoc, selection: emptySelection() }, values: circDefaults },
+    circBodies,
+  );
+  assert.ok(circRing, '#1509: circular-pattern timeline re-edit must mount 3D rotational arc gizmo');
+  assert.equal(circRing.origin[0], 50);
+  assert.equal(circRing.value, 180);
+  assert.equal(circRing.count, 4);
+
+  const circIdleGizmo = buildHistoryEditTransformGizmo({
+    targetNode: circDoc.nodes[2]!,
+    editBody: circBodies[0]!,
+    idleDefaults: circDefaults,
+    dragFrom: { current: null },
+    startHistoryEdit: () => {},
+    doc: circDoc,
+    bodies: circBodies,
+    locale: 'ko',
+  });
+  assert.ok(circIdleGizmo?.patternGuide && circIdleGizmo.turnRings?.length === 1, '#1509: idle circular-pattern history edit must mount patternGuide + turnRing');
+
+  // 2. 2D Linear pattern timeline re-edit mounts Direction 1 & Direction 2 handles + linearPatternGuide
+  let linDoc = emptyDoc();
+  linDoc = withNode(linDoc, { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 3 });
+  linDoc = withNode(linDoc, { kind: 'extrude', sketch: 0, height: 10 });
+  linDoc = withNode(linDoc, { kind: 'linear-pattern', parent: { node: 1, side: 'solid' }, axis: 'x', spacing: 14, count: 3 });
+  linDoc = withNode(linDoc, { kind: 'linear-pattern', parent: { node: 2, side: 'solid' }, axis: 'y', spacing: 14, count: 2 });
+  const linBodies = evalBodies(linDoc);
+  const linEdit = createPatternHistoryEditCommand(3, linDoc);
+  assert.ok(linEdit && linEdit.icon === 'cad-pattern-linear');
+  const linDefaults = linEdit.defaults?.({ doc: linDoc, bodies: linBodies, selection: emptySelection() }) ?? {};
+  const linHandles = linEdit.handles?.({ doc: linDoc, bodies: linBodies, selection: emptySelection() }, linDefaults) ?? [];
+  assert.deepEqual(linHandles.map(h => h.key), ['spacing', 'spacing2'], '#1509: 2D linear pattern re-edit must expose Direction 1 & Direction 2 3D arrow handles');
+  const linIdleGizmo = buildHistoryEditTransformGizmo({
+    targetNode: linDoc.nodes[3]!,
+    editBody: linBodies[0]!,
+    idleDefaults: linDefaults,
+    dragFrom: { current: null },
+    startHistoryEdit: () => {},
+    doc: linDoc,
+    bodies: linBodies,
+    locale: 'ko',
+  });
+  assert.ok(linIdleGizmo?.linearPatternGuide?.dir2, '#1509: 2D linear pattern re-edit must mount 2-direction linearPatternGuide');
+
+  // 3. Loft Surface timeline re-edit mounts start/end tangent orange 3D arrow gizmos (`1 ×`)
+  let loftDoc = emptyDoc();
+  loftDoc = withNode(loftDoc, { kind: 'sketch', profile: 'polygon', points: [[0, 0], [20, 0], [20, 20], [0, 20]] });
+  loftDoc = withNode(loftDoc, { kind: 'sketch', profile: 'polygon', points: [[2, 2], [18, 2], [18, 18], [2, 18]], plane: { origin: [0, 0, 25], normal: [0, 0, 1], xAxis: [1, 0, 0] } });
+  loftDoc = withNode(loftDoc, { kind: 'surface-loft', version: 1, sections: [0, 1] });
+  const loftBodies = evalBodies(loftDoc);
+
+  const loftIdleCmd = resolveIdleEditCommand({
+    active: null,
+    sketch: null,
+    rendering: false,
+    drawing: false,
+    measure: null,
+    assemblyDraft: null,
+    instanceCount: 0,
+    selection: emptySelection(),
+    editNode: 2,
+    bodies: loftBodies,
+    evaluated: loftDoc,
+    doc: loftDoc,
+    marker: null,
+  });
+  assert.ok(loftIdleCmd, '#1509: resolveIdleEditCommand must mount surface-loft edit command when editNode targets surface-loft');
+  const loftHandles = loftIdleCmd.handles?.({ doc: loftDoc, bodies: loftBodies, selection: emptySelection() }, loftIdleCmd.defaults?.({ doc: loftDoc, bodies: loftBodies, selection: emptySelection() }) ?? {}) ?? [];
+  assert.deepEqual(loftHandles.map(h => h.key), ['startMagnitude', 'endMagnitude'], '#1509: surface-loft re-edit must mount startMagnitude & endMagnitude 3D arrow handles');
+  assert.equal(loftHandles[0]?.unit, '×');
+  assert.equal(loftHandles[1]?.unit, '×');
+  assert.ok(withSurfaceLoftEditHandles(null, 2, loftDoc), 'withSurfaceLoftEditHandles helper must work standalone');
 });
