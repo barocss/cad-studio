@@ -115,11 +115,11 @@ export function awaitingSelectionGuidance(
   if (commandId === 'revolve') {
     return sketchCount === 0 && faceCount === 0 && !commandAvailable ? GUIDE_REVOLVE : null;
   }
-  if (commandId === 'subtract') {
-    return bodyCount < 2 ? GUIDE_SUBTRACT : null;
+  if (commandId === 'subtract' || commandId === 'difference') {
+    return bodyCount < 2 && !commandAvailable ? GUIDE_SUBTRACT : null;
   }
   if (commandId === 'union' || commandId === 'intersect' || commandId === 'boolean') {
-    return bodyCount < 2 ? GUIDE_COMBINE : null;
+    return bodyCount < 2 && !commandAvailable ? GUIDE_COMBINE : null;
   }
   if (commandId === 'mirror') {
     return bodyCount === 0 && faceCount === 0 && !commandAvailable ? GUIDE_MIRROR : null;

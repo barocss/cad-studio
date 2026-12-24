@@ -535,5 +535,7 @@
   "assemble.toolbar.placementDesc": "Place on face, align, snap-move, center between faces, distribute, and assembly cut.",
   "assemble.toolbar.placementSection": "PLACEMENT & ALIGNMENT",
   "assemble.palette.jointsMotion": "Joints & Motion",
-  "assemble.palette.jointsMotionHint": "Open Assemble workspace and activate the Joints & Motion simulation panel"
+  "assemble.palette.jointsMotionHint": "Open Assemble workspace and activate the Joints & Motion simulation panel",
+  "assemble.toast.draftDiscardedTitle": "Mate draft discarded",
+  "assemble.toast.draftDiscardedHint": "The unfinished mate draft from the previous tab was cleared when switching documents."
 }

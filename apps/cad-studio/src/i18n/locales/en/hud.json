@@ -448,5 +448,8 @@
   "nodeEditor.stepUp": "Increase {label}",
   "nodeEditor.stepDown": "Decrease {label}",
   "hud.field.endRadiusZeroSame": "End radius (0: same)",
-  "hud.field.radiusControls": "Radius controls"
+  "hud.field.radiusControls": "Radius controls",
+  "hud.chooseFile": "Choose file",
+  "hud.threadClearancePresetsAria": "3D-Print thread radial clearance presets",
+  "hud.commandLaunchFailedTitle": "Command could not open"
 }

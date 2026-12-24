@@ -2329,9 +2329,15 @@ export function resolveSelectedOpenPathSweepTarget(input: {
     return null;
   }
 
-  // 2. History Tree Sketch selection (linked Sweep path sketch even if closed, OR standalone open path)
+  // 2. History Tree Sketch selection (linked Sweep path sketch even if closed, OR standalone open path).
+  // Do NOT let a stale open-path sketch selection hijack the inspector when editing a different
+  // non-sweep feature (e.g. Extrude/Hole) in HistoryFeatureEditor (#1373).
   const singleSketchIdx = selection.sketches?.length === 1 ? selection.sketches[0] : undefined;
-  if (singleSketchIdx !== undefined) {
+  const editingOtherNonSweepFeature =
+    editNode !== null
+    && editNode !== singleSketchIdx
+    && doc.nodes[editNode]?.kind !== 'sweep-curve';
+  if (singleSketchIdx !== undefined && !editingOtherNonSweepFeature) {
     const linked = findDependentOpenPathSweeps(doc, singleSketchIdx)[0];
     if (linked) {
       return { kind: 'live-edit', sweepIndex: linked.sweepIndex, meta: linked.meta };

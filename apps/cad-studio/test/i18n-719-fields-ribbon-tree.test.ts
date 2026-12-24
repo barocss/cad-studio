@@ -7,6 +7,7 @@ import {
   NODE_CHOICE_LABEL_EXTRA_KO,
   NODE_FIELD_LABEL_EXTRA_KO,
   PREREQ_BADGE_KO,
+  translateHudFieldLabel,
   translateNodeChoiceLabel,
   translateNodeFieldHint,
   translateNodeFieldLabel,
@@ -14,6 +15,7 @@ import {
   translateOpenSheetBadge,
   translatePrereqBadge,
 } from '../src/i18n/fieldsRibbonI18n';
+import { classifyCommandPrereq } from '../src/app/commandPrereq';
 import { t as studioT } from '../src/i18n/studioI18n';
 
 describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbon badges i18n', () => {
@@ -96,5 +98,59 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
     assert.equal(studioT('en', 'hud.validation.wholeNumberRange', { min: 2, max: 64 }), 'Whole number from 2 to 64');
     assert.ok(studioT('ko', 'hud.validation.wholeNumberRange', { min: 2, max: 64 }).includes('정수'));
     assert.ok(studioT('ko', 'hud.holeHistory.editableEndsNote').includes('구멍'));
+  });
+
+  it('#1373: localizes Thread, Dome, Knurl, Surface Extrude, Trim, Stitch, and Emboss labels/choices/errors in Korean', () => {
+    const fieldPairs: readonly [string, string][] = [
+      ['Clearance on a bolt', '볼트 클리어런스'],
+      ['Hand', '나사 방향'],
+      ['From', '시작 위치'],
+      ['Lead-in offset', '진입 오프셋'],
+      ['Flank angle', '나사산 각도'],
+      ['ISO class (e.g. 6g, 6H)', 'ISO 공차 등급 (예: 6g, 6H)'],
+      ['Rim inset', '테두리 안쪽 여백'],
+      ['Style', '스타일'],
+      ['Extrude axis', '돌출 축'],
+      ['Plane normal (when 1 body)', '평면 법선 (단일 바디 시)'],
+      ['Plane offset', '평면 오프셋'],
+      ['Font file', '글꼴 파일'],
+      ['Text size', '글자 크기'],
+      ['Tracking', '자간'],
+      ['Origin X', '원점 X'],
+      ['Origin Y', '원점 Y'],
+      ['Curve tolerance', '곡선 공차'],
+      ['Projection', '투영 방식'],
+      ['Tangent chain', '접선 체인'],
+    ];
+    for (const [en, ko] of fieldPairs) {
+      assert.equal(translateHudFieldLabel('ko', en), ko, `Expected KO field label for "${en}"`);
+    }
+
+    const choicePairs: readonly [string, string][] = [
+      ['The + end', '+ 끝단'],
+      ['The − end', '− 끝단'],
+      ['Elliptical', '타원형'],
+      ['Convex (dome)', '볼록 (돔)'],
+      ['Diamond (RGE)', '다이아몬드 (RGE)'],
+      ['Raised (proud)', '양각 (돌출)'],
+      ['Auto (face normal)', '자동 (면 법선)'],
+      ['Along normal', '법선 방향'],
+      ['Positive (+normal)', '양의 방향 (+법선)'],
+      ['Positive (+ normal)', '양의 방향 (+법선)'],
+      ['Tangent chain', '접선 체인'],
+    ];
+    for (const [en, ko] of choicePairs) {
+      assert.equal(translateNodeChoiceLabel('ko', en), ko, `Expected KO choice label for "${en}"`);
+    }
+
+    assert.equal(
+      translateNoticeText('ko', 'Thread length exceeds the selected face'),
+      '나사산 길이가 선택한 면의 길이를 초과합니다',
+    );
+    const sewPrereq = classifyCommandPrereq(
+      'Select 2 to 256 open surface bodies (Shift-click to add) to sew into a closed solid.',
+      'ko',
+    );
+    assert.ok(sewPrereq.reason.includes('열린 곡면'), `Expected KO sew prereq, got: ${sewPrereq.reason}`);
   });
 });

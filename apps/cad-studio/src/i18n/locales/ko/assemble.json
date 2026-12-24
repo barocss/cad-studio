@@ -535,5 +535,7 @@
   "assemble.toolbar.placementDesc": "면에 배치, 정렬, 스냅 이동, 두 면 사이 중앙, 균등 배분 및 어셈블리 컷 도구.",
   "assemble.toolbar.placementSection": "배치 · 정렬 · 가공",
   "assemble.palette.jointsMotion": "조인트 및 모션",
-  "assemble.palette.jointsMotionHint": "어셈블리 작업공간으로 전환해 조인트 및 모션 시뮬레이션 패널을 엽니다"
+  "assemble.palette.jointsMotionHint": "어셈블리 작업공간으로 전환해 조인트 및 모션 시뮬레이션 패널을 엽니다",
+  "assemble.toast.draftDiscardedTitle": "메이트 초안이 취소되었습니다",
+  "assemble.toast.draftDiscardedHint": "문서 탭을 전환하여 이전 탭의 미완료 메이트 초안을 비웠습니다."
 }

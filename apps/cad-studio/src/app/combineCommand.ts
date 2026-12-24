@@ -82,10 +82,46 @@ function resolveDefaultPair(ctx: Ctx): [number, number] {
   return [target, tool >= 0 ? tool : target];
 }
 
+const TRANSFORM_ORIGIN_LABEL_KEYS: Readonly<Record<string, 'cmd.move' | 'cmd.rotate' | 'cmd.scale' | 'cmd.mirror' | 'cmd.linearPattern' | 'cmd.circularPattern' | 'cmd.curvePattern'>> = Object.freeze({
+  move: 'cmd.move',
+  rotate: 'cmd.rotate',
+  scale: 'cmd.scale',
+  mirror: 'cmd.mirror',
+  'linear-pattern': 'cmd.linearPattern',
+  'circular-pattern': 'cmd.circularPattern',
+  'curve-body-pattern': 'cmd.curvePattern',
+});
+
+/**
+ * Produces unique, human-readable labels for Combine Target/Tool dropdowns and steps so two
+ * bodies sharing the same base name (e.g. an extruded solid and its moved/mirrored copy) are
+ * never indistinguishable (#1373).
+ */
+export function disambiguateCombineBodyLabels(
+  doc: Ctx['doc'],
+  bodies: Ctx['bodies'],
+  locale = loadStudioLocale(),
+): string[] {
+  const baseLabels = bodies.map((body, index) => bodyName(doc, body) || `Body ${index + 1}`);
+  const counts = new Map<string, number>();
+  for (const label of baseLabels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  return bodies.map((body, index) => {
+    const base = baseLabels[index];
+    if ((counts.get(base) ?? 0) <= 1) return base;
+    const nodeIdx = body.ref?.node;
+    const node = nodeIdx !== undefined ? doc.nodes[nodeIdx] : undefined;
+    const kindKey = node ? TRANSFORM_ORIGIN_LABEL_KEYS[node.kind] : undefined;
+    const kindTag = kindKey ? studioT(locale, kindKey) : '';
+    const suffix = kindTag && !base.includes(kindTag) ? ` · ${kindTag} (#${index + 1})` : ` (#${index + 1})`;
+    return `${base}${suffix}`;
+  });
+}
+
 function bodyChoiceOptions(ctx: Ctx): { value: string; label: string }[] {
-  return ctx.bodies.map((body, index) => ({
+  const labels = disambiguateCombineBodyLabels(ctx.doc, ctx.bodies, loadStudioLocale());
+  return ctx.bodies.map((_, index) => ({
     value: String(index),
-    label: bodyName(ctx.doc, body) || `Body ${index + 1}`,
+    label: labels[index],
   }));
 }
 
@@ -163,8 +199,9 @@ export function wrapCombineCommand(base: Command): Command {
       const same = targetIdx >= 0 && targetIdx === toolIdx;
       const targetBody = targetIdx >= 0 ? ctx.bodies[targetIdx] : undefined;
       const toolBody = toolIdx >= 0 ? ctx.bodies[toolIdx] : undefined;
-      const targetName = targetBody ? bodyName(ctx.doc, targetBody) : studioT(locale, 'combine.field.target');
-      const toolName = toolBody ? bodyName(ctx.doc, toolBody) : studioT(locale, 'combine.field.tool');
+      const disambiguated = disambiguateCombineBodyLabels(ctx.doc, ctx.bodies, locale);
+      const targetName = targetIdx >= 0 ? disambiguated[targetIdx] : studioT(locale, 'combine.field.target');
+      const toolName = toolIdx >= 0 ? disambiguated[toolIdx] : studioT(locale, 'combine.field.tool');
       const op: CombineOperation = isCombineCommandId(String(values.op)) ? (values.op as CombineOperation) : defaultOp;
       const hasSheet = targetBody?.topology?.kind === 'sheet' || toolBody?.topology?.kind === 'sheet';
       const rawOffset = values.offset === undefined || values.offset === '' ? 0 : Number(values.offset);

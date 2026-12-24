@@ -30,7 +30,7 @@ const InterferenceInspector = lazyNamed(() => import('../../ui/MeasurementInspec
 const NamedSectionViews = lazyNamed(() => import('../../ui/NamedSectionViews'), 'NamedSectionViews');
 import { RebuildPanel } from '../../ui/RebuildPanel';
 import { SelectionInspector } from '../../ui/SelectionInspector';
-import type { ContextPrimaryActionId } from '../../ui/featureHeroModel';
+import { dispatchHeroContextAction, type ContextPrimaryActionId } from '../../ui/featureHeroModel';
 import {
   findDependentOpenPathSweeps,
   findDependentOpenPathSweepsBySkeleton,
@@ -1056,13 +1056,18 @@ export function StudioInspectorColumn({
           {(() => {
             const openPathSweepTarget = resolveSelectedOpenPathSweepTarget({ doc, bodies, editNode, selection });
             const handleHeroContextAction = (actionId: ContextPrimaryActionId) => {
-              if (actionId === 'edge-pipe') {
-                c.createSweepFromSelectedEdges({ profileKind: 'circle', diameterMm: 8, wallMm: 0 });
-                return;
-              }
-              const commandId = actionId === 'subtract' ? 'difference' : actionId;
-              const cmd = commands.find(item => item.id === commandId);
-              if (cmd) start(cmd);
+              dispatchHeroContextAction(actionId, {
+                commands,
+                start,
+                createSweepFromSelectedEdges: opts => c.createSweepFromSelectedEdges(opts),
+                onError: err => {
+                  setToast({
+                    title: t('hud.commandLaunchFailedTitle'),
+                    hint: err instanceof Error ? err.message : String(err),
+                    detail: '',
+                  });
+                },
+              });
             };
             return (
               <>

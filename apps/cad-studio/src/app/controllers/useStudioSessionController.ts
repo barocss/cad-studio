@@ -1130,7 +1130,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     const result = await engine.part(bearingFaceInput(doc, owner, input), revision.current++, 'read');
     return result.ok ? result.faceTable ?? null : null;
   }, [doc, engine]);
-  const assembly = useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc: setDocState, commit: commitAssembly, variantPreview: variants.showing !== null, readFaces: bomHasLinkedHousing(doc) ? readLinkedFaces : undefined });
+  const assembly = useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc: setDocState, commit: commitAssembly, variantPreview: variants.showing !== null, readFaces: bomHasLinkedHousing(doc) ? readLinkedFaces : undefined, documentKey: docGeneration });
   const poleEditor = useDirectPoleEditor({
     doc, generation: docGeneration, selectedObjects: directSel, tools: D, routePreview: routeVisualDoc,
     enabled: !routePanelOpen && !active && !sketch && !rendering && !drawing && !measure && !assembly.draft,
@@ -1956,7 +1956,11 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
           setPreviewMode(current => resolvePreviewModeForWorkspace(current, 'Design', manufactureTab));
         }
         let nextSelection = selection;
-        if (isFeaturePatternTargetKind(node.kind) && !selectedBodies(selection).length) {
+        if (node.kind !== 'sketch' && (selection.sketches?.length ?? 0) > 0) {
+          nextSelection = { ...selection, sketches: [] };
+          setSelection(nextSelection);
+        }
+        if (isFeaturePatternTargetKind(node.kind) && !selectedBodies(nextSelection).length) {
           const ownerIdx = bodiesRef.current.findIndex(b => {
             const ref = refOf(b);
             return ref.side === 'solid' && (ref.node === index || isEarlierFeaturePatternSource({ node: index, side: 'solid' }, ref, doc.nodes));
@@ -4579,6 +4583,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   const historyLeft = HISTORY_LEFT_RAIL;
   const historyLayout = useFeatureHistoryLayout({
     nodes: doc.nodes, marker, sketching: !!sketch, commandActive: !!active, rendering: rendering || drawing,
+    hidden: workspace === 'Assemble' || workspace === 'Draw',
     left: historyLeft, strip: dockEdge,
   });
   const midpointReview = midpointSketch.currentReview();
@@ -4644,11 +4649,14 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
           const ref = refOf(b);
           return ref.side === 'solid' && isEarlierFeaturePatternSource({ node: index, side: 'solid' }, ref, docNow.current.nodes);
         });
-    const restoredRegions = restoreMultiRegionSelectionForNode(docNow.current.nodes[index], ownerBodyIdx);
+    const targetNode = docNow.current.nodes[index];
+    const restoredRegions = restoreMultiRegionSelectionForNode(targetNode, ownerBodyIdx);
     if (restoredRegions) {
       setSelection(restoredRegions);
     } else if (ownerBodyIdx >= 0) {
-      setSelection(sel => (sel.bodies.length > 0 ? sel : { faces: [], edges: [], bodies: [ownerBodyIdx] }));
+      setSelection(sel => (sel.bodies.length > 0 ? { ...sel, sketches: targetNode?.kind === 'sketch' ? sel.sketches : [] } : { faces: [], edges: [], bodies: [ownerBodyIdx] }));
+    } else if (targetNode?.kind !== 'sketch') {
+      setSelection(sel => ((sel.sketches?.length ?? 0) > 0 ? { ...sel, sketches: [] } : sel));
     }
     setEditNode(index);
   }, [assembly, bodiesRef, cancelNativeReview, manufactureTab, setActive, setBomOpen, setDirectSel, setEditNode, setInstanceSel, setLibraryOpen, setParamsOpen, setPreviewMode, setRebuildOpen, setSelection, setVariantsOpen, setWorkspace, workspace]);
@@ -6064,8 +6072,9 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     const prevRedo = redoStackNowRef.current;
     const incoming = incomingMetaReader();
     undoFor.current = null;
-    // Issue #1187: Atomically clear stale tab-scoped selection, active command, measure, and BOM state
-    // before replacing the document so no component indexes stale body ordinals into the incoming tab's bodies.
+    // Issue #1187 / #1366: Atomically clear stale tab-scoped selection, active command, measure,
+    // BOM, and assembly draft/selection/solve-seed state before replacing the document so no
+    // component indexes stale body ordinals or edits same-named mates in the incoming tab.
     setSelection(prev => sanitizeSelectionForBodies(prev, []));
     setDirectSel([]);
     setInstanceSel([]);
@@ -6074,6 +6083,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     setActive(null);
     setBomOpen(false);
     hoverBodyStore?.set(null);
+    const { discardedDraft } = assembly.resetSession();
     project.restoreDocument(incoming.projectBinding);
     if (!replaceDoc(transition.nextDoc, 'in-place')) {
       project.restoreDocument(prevBinding);
@@ -6086,8 +6096,16 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     setDirty(incoming.dirty);
     setUndo([...(incoming.undoStack ?? [])]);
     setRedo([...(incoming.redoStack ?? [])]);
+    if (discardedDraft) {
+      const locale = loadStudioLocale();
+      setToast({
+        title: studioT(locale, 'assemble.toast.draftDiscardedTitle'),
+        hint: studioT(locale, 'assemble.toast.draftDiscardedHint'),
+        detail: '',
+      });
+    }
     return true;
-  }, [dirtyNow, project, replaceDoc]);
+  }, [assembly, dirtyNow, project, replaceDoc, setToast]);
 
   const commitFromLabs = useCallback((next: StudioDoc, reset = false): boolean => {
     if (!reset) return commit(next);

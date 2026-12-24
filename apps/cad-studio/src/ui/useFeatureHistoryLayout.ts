@@ -9,12 +9,14 @@ interface FeatureHistoryLayoutInput {
   sketching: boolean;
   commandActive: boolean;
   rendering: boolean;
+  /** Hides the Part Studio feature timeline on Assembly/Drawing tabs (#1373). */
+  hidden?: boolean;
   left: number;
   strip: number;
 }
 
 /** Keep the history and view bars fitted to the same stage. */
-export function useFeatureHistoryLayout({ nodes, marker, sketching, commandActive, rendering, left, strip }: FeatureHistoryLayoutInput) {
+export function useFeatureHistoryLayout({ nodes, marker, sketching, commandActive, rendering, hidden = false, left, strip }: FeatureHistoryLayoutInput) {
   const cornerRight = useRef<HTMLDivElement>(null);
   const historyBar = useRef<HTMLDivElement>(null);
   const [historyRows, setHistoryRows] = useState(false);
@@ -35,7 +37,7 @@ export function useFeatureHistoryLayout({ nodes, marker, sketching, commandActiv
 
   return {
     row, cornerRight, focusStep,
-    visible: !rendering,
+    visible: !rendering && !hidden,
     busy: sketching || commandActive,
     bar: { historyBar, historyRows, setHistoryRows, historyLabels, setHistoryLabels, historyHidden },
   };

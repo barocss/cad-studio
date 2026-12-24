@@ -448,5 +448,8 @@
   "nodeEditor.stepUp": "{label} 증가",
   "nodeEditor.stepDown": "{label} 감소",
   "hud.field.endRadiusZeroSame": "끝 반지름 (0: 동일)",
-  "hud.field.radiusControls": "반지름 제어"
+  "hud.field.radiusControls": "반지름 제어",
+  "hud.chooseFile": "파일 선택",
+  "hud.threadClearancePresetsAria": "3D 프린트 나사산 반경 클리어런스 프리셋",
+  "hud.commandLaunchFailedTitle": "명령을 열 수 없습니다"
 }

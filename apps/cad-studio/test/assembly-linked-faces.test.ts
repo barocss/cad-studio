@@ -27,12 +27,15 @@ try {
   const outfile = join(temporary, 'assembly.mjs');
   await build({ entryPoints: [resolve(studio, 'src/assembly/useAssembly.ts')], outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'silent', define: { 'import.meta.env.DEV': 'false' },
     plugins: [{ name: 'assembly-recorder', setup(builder) {
-      builder.onResolve({ filter: /^(react|\.\/faceClient|@barocss\/cad-model\/(?:assembly\/mates|engine\/flatten))$/ }, args => ({ path: args.path, namespace: 'recorder' }));
+      builder.onResolve({ filter: /^(react|\.\/faceClient|@barocss\/cad-model\/(?:assembly|engine))$/ }, args => {
+        if ((args.path === '@barocss/cad-model/assembly' || args.path === '@barocss/cad-model/engine') && !args.importer.endsWith('useAssembly.ts')) return null;
+        return { path: args.path, namespace: 'recorder' };
+      });
       builder.onLoad({ filter: /.*/, namespace: 'recorder' }, ({ path }) => ({ contents:
         path === 'react' ? 'export const useRef=(...a)=>globalThis.__facesHooks.useRef(...a),useState=(...a)=>globalThis.__facesHooks.useState(...a),useMemo=(...a)=>globalThis.__facesHooks.useMemo(...a),useCallback=(...a)=>globalThis.__facesHooks.useCallback(...a),useEffect=(...a)=>globalThis.__facesHooks.useEffect(...a);'
           : path === './faceClient' ? 'export class FaceClient { table(doc){return globalThis.__facesCalls.legacy(doc)} }'
-          : path.endsWith('/flatten') ? 'export const flattenAssembly=doc=>{globalThis.__facesCalls.flattened.push(doc);return {...doc,flattened:true}};'
-          : 'export const BASE="base", mateKindsOf=()=>["coincident"],lockRel=()=>({}),mateRefusal=(...a)=>{globalThis.__facesCalls.refusals.push(a);return null},solveAssembly=(...a)=>globalThis.__facesCalls.solve(...a),captureLinkHome=()=>undefined,prepareCouplingEdit=()=>({});',
+          : path === '@barocss/cad-model/engine' ? 'export const flattenAssembly=doc=>{globalThis.__facesCalls.flattened.push(doc);return {...doc,flattened:true}},hostOf=p=>p.split("/")[0],splitPart=p=>{const[host,...path]=p.split("/");return{host,path}},flatFaceOf=(_s,_p,f)=>f;'
+          : 'export const BASE="base",bodyDocOf=i=>i.doc,isFlexibleChildPart=()=>false,drivenRefusal=()=>null,seedMateRefusal=()=>null,unsettledRefusal=()=>null,resolved=(d,fn)=>{const last=fn(d);return{instances:undefined,problems:last?.problems??[],last}},mateKindsOf=()=>["coincident"],mateLabel=(m,i)=>m.id||`Mate ${i+1}`,lockRel=()=>({}),mateRefusal=(...a)=>{globalThis.__facesCalls.refusals.push(a);return null},solveAssembly=(...a)=>globalThis.__facesCalls.solve(...a),captureLinkHome=()=>undefined,prepareCouplingEdit=(ms)=>ms;',
       }));
     } }],
   });
@@ -59,18 +62,20 @@ function fixture() {
     if (fail) return fail(owner, input);
     return new Promise((resolve, reject) => jobs.push({ label, owner, input, resolve, reject }));
   };
+  let solveExtra: { problems?: Loose[]; freedom?: Loose; freedomAxes?: Loose } = {};
   shared.__facesCalls = {
     flattened, refusals,
     legacy(input: Loose) { return new Promise((resolve, reject) => legacy.push({ input, resolve, reject })); },
-    solve(instances: Loose[], mates: Loose[], faces: (id: string) => Loose) {
+    solve(instances: Loose[], mates: Loose[], faces: (id: string) => Loose, before?: Loose[]) {
       const observed = new Map(['base', ...instances.map(i => i.id)].map(id => [id, faces(id)]));
-      solves.push({ instances, mates, observed });
-      return { instances: [...instances], problems: [], freedom: {} };
+      solves.push({ instances, mates, observed, before });
+      return { instances: [...instances], problems: solveExtra.problems ?? [], freedom: solveExtra.freedom ?? {}, freedomAxes: solveExtra.freedomAxes ?? {} };
     },
   };
   const child = doc(), rootDoc = { ...doc(), instances: [{ id: 'a', name: 'A', doc: child, position: [0, 0, 0], rotation: [0, 0, 0] }, { id: 'b', name: 'B', doc: child, position: [10, 0, 0], rotation: [0, 0, 0] }], mates: [{ id: 'm1', kind: 'coincident', a: { part: 'base', face: 'face' }, b: { part: 'a', face: 'face' } }] };
   const args: Loose = { doc: rootDoc, evaluated: doc(), bodies: [], instanceBodies: new Map(), readFaces: makeReader(), setDoc(next: Loose) { args.doc = typeof next === 'function' ? next(args.doc) : next; }, commit: (...a: unknown[]) => commits.push(a) };
   return { args, jobs, legacy, solves, commits, flattened, refusals, makeReader,
+    setSolveExtra(next: typeof solveExtra) { solveExtra = next; },
     render() { cursor = 0; return useAssembly(args); },
     async flush() { const pending = [...effects.values()]; effects.clear(); for (const effect of pending) effect(); await ticks(); },
     async complete(group: Loose[], marker = 'current') { for (const job of group) job.resolve(table(marker + ':' + job.owner)); await ticks(); },
@@ -205,5 +210,69 @@ test('O24 b: current linked picks keep connector options through the undoable as
     assert.equal(f.commits.length, 1);
     const added = (f.commits[0][1] as Loose[]).at(-1);
     assert.deepEqual(added.a, a); assert.deepEqual(added.b, b);
+  } finally { f.cleanup(); }
+});
+
+test('#1366: switching documentKey clears assembly draft, selection, diagnostics, and lastSolved seed before first incoming solve', async () => {
+  const f = fixture();
+  try {
+    f.setSolveExtra({
+      problems: [{ mate: 'm1', reason: 'stale-problem' }],
+      freedom: { a: 'fixed' },
+      freedomAxes: { a: { slide: [], rotate: null } },
+    });
+    f.args.documentKey = 1;
+    const apiA = await seed(f);
+    // Select mate m1 and start an unfinished draft in document A
+    apiA.select('m1');
+    apiA.start();
+    const aRef = { part: 'base', face: 'face' };
+    f.render().stagePick(aRef);
+    const activeInA = f.render();
+    assert.ok(activeInA.draft, 'draft should exist in doc A');
+    assert.equal(activeInA.problems.length, 1, 'doc A solved diagnostics populated');
+    assert.equal(activeInA.freedom.a, 'fixed', 'doc A freedom populated');
+
+    // Switch to document B (which also has a mate named m1 and instances a, b)
+    const childB = doc();
+    f.args.documentKey = 2;
+    f.args.doc = {
+      ...doc(),
+      instances: [
+        { id: 'a', name: 'A-B', doc: childB, position: [50, 0, 0], rotation: [0, 0, 0] },
+        { id: 'b', name: 'B-B', doc: childB, position: [60, 0, 0], rotation: [0, 0, 0] },
+      ],
+      mates: [{ id: 'm1', kind: 'coincident', a: { part: 'base', face: 'face' }, b: { part: 'a', face: 'face' } }],
+    };
+    f.args.readFaces = f.makeReader('doc-B');
+
+    // On the VERY FIRST render after documentKey changes (before effects flush), zero stale state bleeds through
+    const firstRenderB = f.render();
+    assert.equal(firstRenderB.draft, null, 'doc A draft must not bleed into doc B');
+    assert.equal(firstRenderB.selected, null, 'doc A selected m1 must not bleed into doc B');
+    assert.deepEqual(firstRenderB.problems, [], 'doc A problems must not bleed into doc B');
+    assert.deepEqual(firstRenderB.freedom, {}, 'doc A freedom must not bleed into doc B');
+    assert.deepEqual(firstRenderB.freedomAxes, {}, 'doc A freedomAxes must not bleed into doc B');
+
+    // Stale doc A API callbacks cannot mutate doc B
+    assert.equal(activeInA.applyDraft(), false);
+    assert.match(activeInA.edit('m1', { flip: true }) ?? '', /faces.*unavailable/i);
+    assert.equal(f.commits.length, 0);
+
+    // Flush effects and resolve doc B faces -> first solve of doc B MUST receive before === undefined (never doc A placements)
+    await f.flush();
+    const solvesBeforeB = f.solves.length;
+    await f.complete(f.jobs.slice(-3), 'docB');
+    f.render();
+    await f.flush();
+    assert.equal(f.solves.length, solvesBeforeB + 1);
+    assert.equal(f.solves.at(-1).before, undefined, 'first solve of doc B must not reuse doc A lastSolved seed');
+
+    // Explicit resetSession reports whether an unfinished draft was discarded
+    const apiB = f.render();
+    assert.deepEqual(apiB.resetSession(), { discardedDraft: false });
+    apiB.start();
+    assert.deepEqual(f.render().resetSession(), { discardedDraft: true });
+    assert.equal(f.render().draft, null);
   } finally { f.cleanup(); }
 });

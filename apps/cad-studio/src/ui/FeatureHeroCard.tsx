@@ -303,7 +303,11 @@ export function FeatureHeroCard({
                 data-context-action={action.id}
                 data-primary-action={action.primary ? 'true' : undefined}
                 icon={<Icon name={commandIconName(resolveContextActionCommandId(action.id), 'cad-' + resolveContextActionCommandId(action.id))} small />}
-                onClick={() => onTriggerAction(action.id)}
+                onClick={event => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onTriggerAction(action.id);
+                }}
               >
                 {t(action.labelKey)}
               </ContextActionTile>

@@ -44,6 +44,7 @@ const EMPTY_TABLES = new Map<string, FaceTable>();
 const EMPTY_PROBLEMS: Problem[] = [];
 const EMPTY_FREEDOM: Record<string, Freedom> = {};
 const EMPTY_FREEDOM_AXES: Record<string, FreedomAxes> = {};
+const EMPTY_HIGHLIGHT: Assembly['highlight'] = { faces: [], instanceFaces: [], instances: [] };
 const FACES_PENDING = 'The current parts’ faces are unavailable. Wait for their evaluation or fix the current part error.';
 type Hit = { face: { body: number; face: number } | null; instance?: string; instanceFace?: { body: number; face: number } };
 
@@ -57,6 +58,8 @@ export interface Assembly {
   freedomAxes: Record<string, FreedomAxes>;
   draft: MateDraft | null; selected: string | null;
   currentDraft(): MateDraft | null;
+  /** Clears document-scoped assembly draft, selection, solve seed, and diagnostics on tab/document switch (#1366). */
+  resetSession(): { readonly discardedDraft: boolean };
   start(): void; cancel(): void; setDraft(patch: Partial<MateDraft>): void; select(id: string | null): void;
   /** Commits a two-pick previewed mate draft (#1028). Returns true if committed. */
   applyDraft(): boolean;
@@ -93,10 +96,12 @@ function patternMateRefusal(doc: StudioDoc, mate: Mate, mates: Mate[], instances
   return unsettledRefusal(out.problems, mate.id, doc, hostOf(mate.a.part), hostOf(mate.b.part))?.message ?? null;
 }
 
-export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, commit, readFaces, variantPreview = false }: {
+export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, commit, readFaces, variantPreview = false, documentKey }: {
   doc: StudioDoc; evaluated: StudioDoc; bodies: BodyResult[];
   instanceBodies: Map<string, { bodies: BodyResult[] }>;
   variantPreview?: boolean;
+  /** Document/tab identity token; changing it resets draft, selection, diagnostics, and solve seed (#1366). */
+  documentKey?: unknown;
   setDoc: Dispatch<SetStateAction<StudioDoc>>;
   /** Current-root linked evaluations, with exact immediate owner and local input; no flattening here. */
   readFaces?(owner: string, input: StudioDoc): Promise<FaceTable | null>;
@@ -106,8 +111,9 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
   const client = useMemo(() => new FaceClient(), []);
   const instances = useMemo(() => doc.instances ?? [], [doc.instances]);
   const mates = useMemo(() => doc.mates ?? [], [doc.mates]);
-  const sourceKey = useMemo(() => ({}), [readFaces, evaluated, instances]);
+  const sourceKey = useMemo(() => ({}), [readFaces, evaluated, instances, documentKey]);
   const currentSource = useRef(sourceKey); currentSource.current = sourceKey;
+  const currentDocumentKey = useRef(documentKey);
   const [faceResult, setFaceResult] = useState<{ key: object; linked: boolean; tables: Map<string, FaceTable> | null } | null>(null);
   const linkedScope = !!readFaces || !!faceResult?.linked;
   const currentTables = faceResult?.key === sourceKey && faceResult.tables !== null;
@@ -115,14 +121,64 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
   // A linked result can never bleed into another root/setup or back into the legacy reader.
   const tables = !instances.length || facesUnavailable ? EMPTY_TABLES : faceResult?.tables ?? EMPTY_TABLES;
   const facesPending = useCallback(() => facesUnavailable || currentSource.current !== sourceKey, [facesUnavailable, sourceKey]);
-  const [problems, setProblems] = useState<Problem[]>([]);
-  const [freedom, setFreedom] = useState<Record<string, Freedom>>({});
-  const [freedomAxes, setFreedomAxes] = useState<Record<string, FreedomAxes>>({});
-  const [draft, setDraftView] = useState<MateDraft | null>(null);
+  const [solvedState, setSolvedState] = useState<{ key: unknown; problems: Problem[]; freedom: Record<string, Freedom>; freedomAxes: Record<string, FreedomAxes> }>({
+    key: documentKey,
+    problems: EMPTY_PROBLEMS,
+    freedom: EMPTY_FREEDOM,
+    freedomAxes: EMPTY_FREEDOM_AXES,
+  });
+  const [draftState, setDraftStateView] = useState<{ key: unknown; draft: MateDraft | null }>({ key: documentKey, draft: null });
   // The draft as of the last pick, ahead of React's re-render (two picks can come before it).
-  const draftRef = useRef<MateDraft | null>(null);
-  const setDraftState = useCallback((next: MateDraft | null) => { draftRef.current = next; setDraftView(next); }, []);
-  const [selected, setSelected] = useState<string | null>(null);
+  const draftRef = useRef<{ key: unknown; draft: MateDraft | null }>({ key: documentKey, draft: null });
+  const setDraftState = useCallback((next: MateDraft | null) => {
+    const entry = { key: currentDocumentKey.current, draft: next };
+    draftRef.current = entry;
+    setDraftStateView(entry);
+  }, []);
+  const [selectedState, setSelectedState] = useState<{ key: unknown; id: string | null }>({ key: documentKey, id: null });
+  const setSelected = useCallback((id: string | null) => {
+    setSelectedState({ key: currentDocumentKey.current, id });
+  }, []);
+  const lastSolved = useRef<readonly PartInstance[] | undefined>(undefined);
+  // Synchronously clear mutable refs on document identity switch so neither first-render UI nor
+  // the incoming document's first assembly solve ever sees the outgoing document's state (#1366).
+  if (!Object.is(currentDocumentKey.current, documentKey)) {
+    currentDocumentKey.current = documentKey;
+    draftRef.current = { key: documentKey, draft: null };
+    lastSolved.current = undefined;
+  }
+  const activeDraft = Object.is(draftState.key, documentKey) ? draftState.draft : null;
+  const activeSelected = Object.is(selectedState.key, documentKey) ? selectedState.id : null;
+  const activeProblems = Object.is(solvedState.key, documentKey) ? solvedState.problems : EMPTY_PROBLEMS;
+  const activeFreedom = Object.is(solvedState.key, documentKey) ? solvedState.freedom : EMPTY_FREEDOM;
+  const activeFreedomAxes = Object.is(solvedState.key, documentKey) ? solvedState.freedomAxes : EMPTY_FREEDOM_AXES;
+  const currentDraftValue = () => (Object.is(draftRef.current.key, currentDocumentKey.current) ? draftRef.current.draft : null);
+  const resetSession = useCallback((): { readonly discardedDraft: boolean } => {
+    const hadDraft = draftRef.current.draft !== null;
+    draftRef.current = { key: currentDocumentKey.current, draft: null };
+    lastSolved.current = undefined;
+    setDraftStateView({ key: currentDocumentKey.current, draft: null });
+    setSelectedState({ key: currentDocumentKey.current, id: null });
+    setSolvedState({
+      key: currentDocumentKey.current,
+      problems: EMPTY_PROBLEMS,
+      freedom: EMPTY_FREEDOM,
+      freedomAxes: EMPTY_FREEDOM_AXES,
+    });
+    return { discardedDraft: hadDraft };
+  }, []);
+  useEffect(() => {
+    draftRef.current = { key: documentKey, draft: null };
+    lastSolved.current = undefined;
+    setDraftStateView({ key: documentKey, draft: null });
+    setSelectedState({ key: documentKey, id: null });
+    setSolvedState({
+      key: documentKey,
+      problems: EMPTY_PROBLEMS,
+      freedom: EMPTY_FREEDOM,
+      freedomAxes: EMPTY_FREEDOM_AXES,
+    });
+  }, [documentKey]);
 
   // Linked inputs stay local and keep their explicit occurrence context in the host callback.
   useEffect(() => {
@@ -164,19 +220,25 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
   // Re-solve after every change (a typed placement, a mate, an edited part): a mated instance follows, and
   // one whose part moved is carried along with it. The result replaces the document in place (it is the
   // same state, solved), so undo skips it.
-  const lastSolved = useRef<readonly PartInstance[] | undefined>(undefined);
   useEffect(() => {
     // Variant geometry has its own solved placements. Use only current master faces for authored writeback.
-    if (variantPreview || !currentTables || facesPending()) { setProblems(EMPTY_PROBLEMS); setFreedom(EMPTY_FREEDOM); setFreedomAxes(EMPTY_FREEDOM_AXES); return; }
-    if (!mates.length) { setProblems([]); setFreedom({}); setFreedomAxes({}); lastSolved.current = instances; return; }
+    if (variantPreview || !currentTables || facesPending()) {
+      setSolvedState({ key: documentKey, problems: EMPTY_PROBLEMS, freedom: EMPTY_FREEDOM, freedomAxes: EMPTY_FREEDOM_AXES });
+      return;
+    }
+    if (!mates.length) {
+      setSolvedState({ key: documentKey, problems: EMPTY_PROBLEMS, freedom: EMPTY_FREEDOM, freedomAxes: EMPTY_FREEDOM_AXES });
+      lastSolved.current = instances;
+      return;
+    }
     // (One settled solve through the patterns: written back only when it differs, never when a pattern does not settle —
     // that is shown as a problem — so the placements it writes are its own fixed point and the effect stops.)
     const out = resolved({ ...doc, instances, mates: [...mates] }, d => solveAssembly(d.instances!, d.mates!, tableFor, lastSolved.current));
     if (!out.last || out.last.pending) return;
     lastSolved.current = out.instances ?? instances;
-    setProblems(out.problems); setFreedom(out.last.freedom); setFreedomAxes(out.last.freedomAxes ?? EMPTY_FREEDOM_AXES);
+    setSolvedState({ key: documentKey, problems: out.problems, freedom: out.last.freedom, freedomAxes: out.last.freedomAxes ?? EMPTY_FREEDOM_AXES });
     if (out.instances) setDoc(d => d.instances === doc.instances ? { ...d, instances: out.instances! } : d);
-  }, [solve, instances, mates, facesPending, variantPreview, currentTables]);
+  }, [solve, instances, mates, facesPending, variantPreview, currentTables, documentKey]);
 
   const isFixed = useCallback((part: string) => {
     if (part === BASE) return true;
@@ -257,7 +319,8 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
   };
 
   const applyDraft = (): boolean => {
-    const current = draftRef.current;
+    if (!Object.is(currentDocumentKey.current, documentKey)) return false;
+    const current = currentDraftValue();
     if (!current || current.picks.length < 2) return false;
     const next = finish(current);
     setDraftState(next);
@@ -265,13 +328,15 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
   };
 
   const clearSecondPick = () => {
-    const current = draftRef.current;
+    if (!Object.is(currentDocumentKey.current, documentKey)) return;
+    const current = currentDraftValue();
     if (!current || current.picks.length < 1) return;
     setDraftState({ ...current, picks: [current.picks[0]], preview: undefined, error: undefined });
   };
 
   const pick = (hit: Hit): boolean => {
-    const draft = draftRef.current;
+    if (!Object.is(currentDocumentKey.current, documentKey)) return false;
+    const draft = currentDraftValue();
     if (!draft) return false;
     let p: MatePick | null = null;
     // A display face may join coplanar faces ("a+b"): the first that is a mateable face names it.
@@ -291,7 +356,8 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
     return true;
   };
   const addPick = (p: MatePick, previewOnly = false) => {
-    const draft = draftRef.current;
+    if (!Object.is(currentDocumentKey.current, documentKey)) return;
+    const draft = currentDraftValue();
     if (!draft) return;
     if (facesPending()) { setDraftState({ ...draft, error: FACES_PENDING }); return; }
     if (!tableFor(p.ref.part)?.[p.ref.face] && tables.has(hostOf(p.ref.part))) { setDraftState({ ...draft, error: 'This face cannot be mated: pick a flat face or a round (cylindrical) one.' }); return; }
@@ -318,7 +384,7 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
   }, [instanceBodies]);
 
   const edit = (id: string, patch: Partial<Mate>): string | null => {
-    if (facesPending()) return FACES_PENDING;
+    if (!Object.is(currentDocumentKey.current, documentKey) || facesPending()) return FACES_PENDING;
     const old = mates.find(m => m.id === id);
     if (!old) return 'This mate is no longer in the assembly.';
     let mate: Mate = { ...old, ...patch };
@@ -412,12 +478,23 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
   };
 
   return {
-    mates, problems: facesUnavailable ? EMPTY_PROBLEMS : problems, tables, tableFor, freedom: facesUnavailable ? EMPTY_FREEDOM : freedom, freedomAxes: facesUnavailable ? EMPTY_FREEDOM_AXES : freedomAxes, draft, selected, currentDraft: () => draftRef.current,
+    mates,
+    problems: facesUnavailable ? EMPTY_PROBLEMS : activeProblems,
+    tables,
+    tableFor,
+    freedom: facesUnavailable ? EMPTY_FREEDOM : activeFreedom,
+    freedomAxes: facesUnavailable ? EMPTY_FREEDOM_AXES : activeFreedomAxes,
+    draft: activeDraft,
+    selected: activeSelected,
+    currentDraft: currentDraftValue,
+    resetSession,
     start: () => { setDraftState({ kind: 'auto', distance: 10, angle: 90, flip: false, orientation: 'tangent', ratio: 1, reverse: false, pitchRadius: 20, pitchMmPerRev: 2, hand: 'right', picks: [] }); setSelected(null); },
     cancel: () => setDraftState(null),
     setDraft: patch => {
-      if (!draftRef.current) return;
-      const merged: MateDraft = { ...draftRef.current, ...patch };
+      if (!Object.is(currentDocumentKey.current, documentKey)) return;
+      const cur = currentDraftValue();
+      if (!cur) return;
+      const merged: MateDraft = { ...cur, ...patch };
       setDraftState(merged.picks.length === 2 ? previewDraft(merged) : merged);
     },
     select: setSelected,
@@ -427,7 +504,7 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
     pickFace: (ref, options) => addPick({ ref }, options?.preview === true),
     stagePick: ref => addPick({ ref }, true),
     lock: (part, to) => {
-      if (facesPending()) return FACES_PENDING;
+      if (!Object.is(currentDocumentKey.current, documentKey) || facesPending()) return FACES_PENDING;
       const b = instances.find(i => i.id === part), a = to === BASE ? null : instances.find(i => i.id === to);
       if (!b || (to !== BASE && !a)) return 'Pick the part to lock it to.';
       const driven = drivenRefusal(doc, part, 'it never moves for a lock; lock another part to it.') ?? seedMateRefusal(doc, part, to);
@@ -442,19 +519,20 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
       commit(r.instances, [...mates, mate]); setSelected(mate.id); return null;
     },
     remove: id => {
+      if (!Object.is(currentDocumentKey.current, documentKey)) return;
       const next = mates.filter(m => m.id !== id);
       const r = next.length && !facesPending() ? solve(instances, next) : null;
       commit(r && !r.pending ? r.instances : instances, next);
-      if (selected === id) setSelected(null);
+      if (activeSelected === id) setSelected(null);
     },
     ground: (id, on) => {
-      if (facesPending()) return FACES_PENDING;
+      if (!Object.is(currentDocumentKey.current, documentKey) || facesPending()) return FACES_PENDING;
       const by = mates.filter(m => hostOf(m.b.part) === id);
       if (on && by.length) return `${by.length} mate${by.length > 1 ? 's' : ''} move${by.length > 1 ? '' : 's'} this part. Delete ${by.length > 1 ? 'them' : 'it'} first, or fix the other part instead.`;
       commit(instances.map(i => i.id === id ? { ...i, grounded: on || undefined } : i), mates); return null;
     },
     groundMany: (ids, on) => {
-      if (facesPending()) return FACES_PENDING;
+      if (!Object.is(currentDocumentKey.current, documentKey) || facesPending()) return FACES_PENDING;
       const next = groundSelection(doc, ids, on);
       if (next.error !== undefined) return next.error;
       if (next.instances.some((i, index) => i !== instances[index])) commit(next.instances, mates);
@@ -462,7 +540,8 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
     },
     without: part => mates.filter(m => hostOf(m.a.part) !== part && hostOf(m.b.part) !== part),
     highlight: (() => {
-      const sel = mates.find(m => m.id === selected), refs = draft ? draft.picks.map(p => p.ref) : sel ? [sel.a, sel.b] : [];
+      if (!activeDraft && !activeSelected) return EMPTY_HIGHLIGHT;
+      const sel = mates.find(m => m.id === activeSelected), refs = activeDraft ? activeDraft.picks.map(p => p.ref) : sel ? [sel.a, sel.b] : [];
       // A face by name on the part's evaluated bodies (display faces may join coplanar faces: "a+b").
       const locate = (ref: MateRef) => {
         // (The display's names are the folded sub-assembly's: a path ref is read back through them.)
@@ -477,7 +556,7 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
       return {
         faces: refs.filter(r => r.part === BASE).flatMap(r => { const at = locate(r); return at ? [at] : []; }),
         instanceFaces: refs.filter(r => r.part !== BASE).flatMap(r => { const at = locate(r); return at ? [{ id: hostOf(r.part), ...at }] : []; }),
-        instances: (draft?.picks ?? []).filter(p => p.ref.part !== BASE).map(p => hostOf(p.ref.part)),
+        instances: (activeDraft?.picks ?? []).filter(p => p.ref.part !== BASE).map(p => hostOf(p.ref.part)),
       };
     })(),
   };
