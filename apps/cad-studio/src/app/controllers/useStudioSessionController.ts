@@ -160,7 +160,7 @@ import { useStudioWorkerRecovery } from '../../state/useStudioWorkerRecovery';
 import { useVariants } from '../../state/useVariants';
 import { useVertexExtrudeEntry } from '../../state/useVertexExtrudeEntry';
 import { useViewportBodyDetails } from '../../state/useViewportBodyDetails';
-import { finishWork, settleWorkReservation, workEditRefusal, type WorkHistory } from '../../state/workOwnership';
+import { finishWork, invalidateWork, settleWorkReservation, workEditRefusal, type WorkHistory } from '../../state/workOwnership';
 import { createValueStore } from '../../state/valueStore';
 import { useStudioDomainSlices } from '../../state/store/useStudioSliceAdapters';
 import { useProject } from '../../storage/useProject';
@@ -692,8 +692,16 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
       savedDoc: StudioDoc,
       projectBinding: ReturnType<typeof project.documentBinding>,
     ): { readonly fileName: string; readonly doc: StudioDoc; readonly meta?: RecoveryMeta } | null;
-    restoreFromRecovery(offer: Recovery, options?: { readonly preserveWorkspace?: boolean }): void;
+    restoreFromRecovery(
+      offer: Recovery,
+      options?: {
+        readonly preserveWorkspace?: boolean;
+        readonly undoStack?: readonly WorkHistory<StudioDoc>[];
+        readonly redoStack?: readonly WorkHistory<StudioDoc>[];
+      },
+    ): void;
   } | null>(null);
+  const seamlessChunkReloadInFlightRef = useRef(false);
 
   const persistLocalRecovery = useCallback((targetFileName: string, targetDoc: StudioDoc, wanted: () => boolean, explicitMeta?: RecoveryMeta) => {
     const meta = explicitMeta ?? tabSessionBridgeRef.current?.buildRecoveryMeta(targetFileName, targetDoc);
@@ -717,22 +725,36 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
       }
       persistLocalRecovery(fileNameNow.current, docNow.current, () => true);
     };
+    let reloadBypassResetTimer: ReturnType<typeof setTimeout> | null = null;
     const handleBeforeChunkReload = () => {
       if (!embedConfig.embed) {
         const meta = tabSessionBridgeRef.current?.buildRecoveryMeta(fileNameNow.current, docNow.current);
-        writeSeamlessReloadHandoff({
+        const handoffStatus = writeSeamlessReloadHandoff({
           fileName: fileNameNow.current,
           doc: docNow.current,
           dirty: dirtyNow.current || Boolean(inPlaceNow.current),
           workspace: workspaceNowRef.current,
           meta,
+          undoStack: undoStackNowRef.current,
+          redoStack: redoStackNowRef.current,
         });
+        // Bypass the browser's native `beforeunload` ("Reload site?") prompt ONLY when the active
+        // session was synchronously persisted to sessionStorage for seamless reload restoration (#1345).
+        if (handoffStatus === 'ok') {
+          seamlessChunkReloadInFlightRef.current = true;
+          if (reloadBypassResetTimer !== null) clearTimeout(reloadBypassResetTimer);
+          reloadBypassResetTimer = setTimeout(() => {
+            seamlessChunkReloadInFlightRef.current = false;
+            reloadBypassResetTimer = null;
+          }, 5_000);
+        }
       }
       flushSyncRecovery();
     };
     window.addEventListener('barocss:before-chunk-reload', handleBeforeChunkReload);
     window.addEventListener('pagehide', flushSyncRecovery);
     return () => {
+      if (reloadBypassResetTimer !== null) clearTimeout(reloadBypassResetTimer);
       window.removeEventListener('barocss:before-chunk-reload', handleBeforeChunkReload);
       window.removeEventListener('pagehide', flushSyncRecovery);
     };
@@ -774,6 +796,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   useEffect(() => {
     if (embedConfig.embed) return;
     const warn = (e: BeforeUnloadEvent) => {
+      if (seamlessChunkReloadInFlightRef.current) return;
       applyBeforeUnloadDirtyGuard(e, dirty || Boolean(inPlaceNow.current));
     };
     window.addEventListener('beforeunload', warn);
@@ -6041,6 +6064,8 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
       return false;
     }
     undoFor.current = null;
+    // Ensure workOwnership never retains a cross-tab reservation pointing back at the previous tab's doc (#1335).
+    workOwnership.current = invalidateWork(workOwnership.current);
     outgoingMetaSaver(prevDirty, prevBinding, prevUndo, prevRedo);
     setDirty(incoming.dirty);
     setUndo([...(incoming.undoStack ?? [])]);
@@ -6110,6 +6135,10 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     setFileName, fit: () => viewport.current?.fit(), notice: setToast,
   });
 
+  const replaceDocRef = useRef(replaceDoc);
+  replaceDocRef.current = replaceDoc;
+  const dismissRecoveryRef = useRef(dismissRecovery);
+  dismissRecoveryRef.current = dismissRecovery;
   const seamlessReloadHandledRef = useRef(false);
   useEffect(() => {
     if (seamlessReloadHandledRef.current || embedConfig.embed) return;
@@ -6117,19 +6146,25 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     const handoff = consumeSeamlessReloadHandoff();
     if (!handoff) return;
     settleRecovery();
-    dismissRecovery();
+    dismissRecoveryRef.current();
     let alive = true;
     void loadRecoveryBlobs(handoff.doc).catch(() => []).then(() => {
       if (!alive) return;
-      if (!(replaceDoc(handoff.doc, 'project') && docNow.current === handoff.doc)) return;
+      if (!(replaceDocRef.current(handoff.doc, 'project') && docNow.current === handoff.doc)) return;
+      const restoredUndo = [...(handoff.undoStack ?? [])];
+      const restoredRedo = [...(handoff.redoStack ?? [])];
       setFileName(handoff.fileName);
       setDirty(handoff.dirty);
       setWorkspace(handoff.workspace);
-      tabSessionBridgeRef.current?.restoreFromRecovery(handoff, { preserveWorkspace: true });
-      setUndo([]);
-      setRedo([]);
+      tabSessionBridgeRef.current?.restoreFromRecovery(handoff, {
+        preserveWorkspace: true,
+        undoStack: restoredUndo,
+        redoStack: restoredRedo,
+      });
+      setUndo(restoredUndo);
+      setRedo(restoredRedo);
       settleRecovery();
-      dismissRecovery();
+      dismissRecoveryRef.current();
       const locale = loadStudioLocale();
       setToast({
         title: studioT(locale, 'sessionToast.seamlessReloadTitle'),
@@ -6138,7 +6173,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
       });
     });
     return () => { alive = false; };
-  }, [embedConfig.embed, replaceDoc, docNow, setFileName, setDirty, setWorkspace, setUndo, setRedo, dismissRecovery, setToast]);
+  }, [embedConfig.embed, docNow, setFileName, setDirty, setWorkspace, setUndo, setRedo, setToast]);
   const canExportIges = !!doc.direct?.objects.some(object => !object.hidden);
   const exportIges = async () => {
     try {

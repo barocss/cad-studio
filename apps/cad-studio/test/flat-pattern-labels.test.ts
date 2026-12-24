@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
+import type { FlatPattern } from '@barocss/cad-sheet';
 import { layoutFlatPatternLabels } from '../src/ui/flatPatternLabels';
+import { FlatPatternDialog } from '../src/ui/FlatPatternDialog';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 
 test('#2164 layoutFlatPatternLabels separates overlapping bend and form SVG labels while preserving clear ones', () => {
   const placed = layoutFlatPatternLabels([
@@ -15,4 +20,67 @@ test('#2164 layoutFlatPatternLabels separates overlapping bend and form SVG labe
   assert.equal(b0.y, 20);
   assert.ok(Math.abs(f0.y - b0.y) >= 2.0, `expected colliding form label to nudge away from bend label, got dy=${Math.abs(f0.y - b0.y)}`);
   assert.equal(b1.y, 55, 'non-colliding label must stay at its exact anchor Y');
+});
+
+test('#1336 FlatPatternDialog safely renders sheet bodies with 90° flange, 180° open hem, and >180° rolled hem without throwing', () => {
+  const hemFlat: FlatPattern = {
+    fixedFace: 'face-0',
+    thickness: 1.5,
+    kFactor: 0.5,
+    box: { min: [0, 0], max: [39.63, 39.5] },
+    loops: [
+      {
+        outer: true,
+        segments: [
+          { kind: 'line', a: [0, 0], b: [39.63, 0] },
+          { kind: 'line', a: [39.63, 0], b: [39.63, 39.5] },
+          { kind: 'line', a: [39.63, 39.5], b: [0, 39.5] },
+          { kind: 'line', a: [0, 39.5], b: [0, 0] },
+        ],
+      },
+    ],
+    bends: [
+      {
+        name: 'bend-0',
+        direction: 'up',
+        angle: 90,
+        radius: 1.5,
+        kFactor: 0.5,
+        centre: [[8.6, 0], [8.6, 39.5]],
+      },
+      {
+        name: 'hem-1',
+        direction: 'up',
+        angle: 180,
+        radius: 1.0,
+        kFactor: 0.5,
+        centre: [[28.6, 0], [28.6, 39.5]],
+      },
+      {
+        name: 'rolled-2',
+        direction: 'down',
+        angle: 270,
+        radius: 1.2,
+        kFactor: 0.5,
+        centre: [[35.0, 0], [35.0, 39.5]],
+      },
+    ],
+  };
+
+  const html = renderToStaticMarkup(
+    React.createElement(
+      StudioLocaleProvider,
+      { locale: 'ko' },
+      React.createElement(FlatPatternDialog, {
+        flat: hemFlat,
+        name: 'Part_Studio_19-Sheet',
+        onClose: () => {},
+      }),
+    ),
+  );
+  assert.match(html, /role="dialog"/);
+  assert.match(html, /39\.63/);
+  assert.match(html, /180°/);
+  assert.match(html, /270°/);
+  assert.doesNotMatch(html, /NaN|Infinity|-90°/);
 });

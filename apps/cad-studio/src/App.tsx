@@ -112,6 +112,7 @@ import {
 } from './app/carveSolidModel';
 import { registerDefaultCadExtensions } from '@barocss/cad-worker';
 import { viewportRecoveryToast, type ViewportRecoveryNotice } from './viewport/viewportRecovery';
+import { SilentLazyBoundary, lazyNamed } from './app/resilientLazy';
 import { summarizeStudioInstancesBatching } from './viewport/assemblyInstanceBatcher';
 
 const EMPTY_PROFILES: never[] = [];
@@ -123,8 +124,10 @@ registerDefaultCadExtensions();
 setBlobStore(indexedDbBlobStore());
 
 const ChatPanel = lazy(() => import('./ui/ChatPanel').then(m => ({ default: m.ChatPanel })));
-const ModelExportDialogs = lazy(() => import('./files/ModelExportDialogs').then(m => ({ default: m.ModelExportDialogs })));
-const StepExportPanel = lazy(() => import('./files/StepExportPanel').then(m => ({ default: m.StepExportPanel })));
+const loadModelExportDialogs = () => import('./files/ModelExportDialogs');
+const loadStepExportPanel = () => import('./files/StepExportPanel');
+const ModelExportDialogs = lazyNamed(loadModelExportDialogs, 'ModelExportDialogs');
+const StepExportPanel = lazyNamed(loadStepExportPanel, 'StepExportPanel');
 const ProposalBrowser = lazy(() => import('./ui/ProposalBrowser').then(m => ({ default: m.ProposalBrowser })));
 const QuickFitModeView = lazy(() => import('./ui/QuickFitModeView').then(m => ({ default: m.QuickFitModeView })));
 const CarveViewsPanel = lazy(() => import('./ui/CarveViewsPanel').then(m => ({ default: m.CarveViewsPanel })));
@@ -146,6 +149,20 @@ function StudioShell() {
   const handleActivateSketchShapeIndex = useCallback((shapeIndex: number) => {
     setSelectedSketchShapeIndices([shapeIndex]);
   }, []);
+  useEffect(() => {
+    const preload = () => {
+      void loadStepExportPanel().catch(() => {});
+      void loadModelExportDialogs().catch(() => {});
+    };
+    const win = window as unknown as { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void };
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(preload);
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(preload, 800);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const c = useStudioSessionController({ onActivateSketchShapeIndex: handleActivateSketchShapeIndex });
   const {
     doc, evaluated, bodies, shownBodies, drawnBodies, viewBodies,
@@ -2272,7 +2289,22 @@ function StudioShell() {
         ) : undefined}
       >
         {stepAsk ? (
-          <Suspense fallback={null}><StepExportPanel controller={modelExports} /></Suspense>
+          <SilentLazyBoundary
+            key="step-export"
+            fallback={
+              <section className="card box-border min-w-0 max-w-full overflow-x-hidden" data-step-export-recovery-card="true">
+                <div className="card-title flex min-w-0 items-center justify-between gap-2">
+                  <span>{t('inspector.panelErrorTitle')}</span>
+                  <Button type="button" variant="outline" size="xs" onClick={modelExports.clearStepAsk}>
+                    {t('stepExport.close')}
+                  </Button>
+                </div>
+                <p className="text-[12px] leading-snug text-muted-foreground">{t('inspector.panelErrorDesc')}</p>
+              </section>
+            }
+          >
+            <Suspense fallback={null}><StepExportPanel controller={modelExports} /></Suspense>
+          </SilentLazyBoundary>
         ) : routePanelOpen ? (
           <Suspense fallback={null}>
             <RouteBundlePanel

@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { StudioErrorBoundary } from '../src/StudioErrorBoundary';
 import { ViewportErrorBoundary } from '../src/viewport/ViewportErrorBoundary';
 import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
+import {
+  consumeSeamlessReloadHandoff,
+  SEAMLESS_RELOAD_HANDOFF_KEY,
+  writeSeamlessReloadHandoff,
+} from '../src/app/seamlessReloadHandoff';
 
 test('StudioErrorBoundary renders children normally and captures thrown errors cleanly (#2877)', () => {
   const okHtml = renderToStaticMarkup(
@@ -72,4 +80,74 @@ test('#929: StudioErrorBoundary and ViewportErrorBoundary localize recovery UI i
     if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
     else (globalThis as Record<string, unknown>).window = prevWindow;
   }
+});
+
+test('#1335/#1336/#1342/#1345: seamless reload handoff preserves undo/redo, suppresses dirty beforeunload only on ok handoff, and isolates STEP/FlatPattern/Joint lazy panels', () => {
+  const store = new Map<string, string>();
+  const mockStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
+    getItem: key => store.get(key) ?? null,
+    setItem: (key, val) => { store.set(key, val); },
+    removeItem: key => { store.delete(key); },
+  };
+  const baseDoc: StudioDoc = emptyDoc();
+  const sketchDoc: StudioDoc = {
+    ...baseDoc,
+    nodes: [{ id: 'sk1', kind: 'sketch', plane: 'XY', profile: 'rectangle', width: 8.6, height: 39.5 }],
+  };
+  const sheetDoc: StudioDoc = {
+    ...sketchDoc,
+    nodes: [
+      ...sketchDoc.nodes,
+      { id: 'sh1', kind: 'sheet-base', sketch: 'sk1', thickness: 1.5, bendRadius: 1.5, kFactor: 0.5 },
+    ],
+  };
+
+  const status = writeSeamlessReloadHandoff({
+    fileName: 'Part Studio 19',
+    doc: sheetDoc,
+    dirty: true,
+    workspace: 'Design',
+    undoStack: [
+      { doc: baseDoc, marker: null, documentBoundary: true },
+      { doc: baseDoc, marker: null },
+      { doc: sketchDoc, marker: null },
+    ],
+    redoStack: [{ doc: sheetDoc, marker: null }],
+    now: 1_000_000,
+  }, mockStorage);
+  assert.equal(status, 'ok');
+  assert.ok(store.has(SEAMLESS_RELOAD_HANDOFF_KEY));
+
+  const consumed = consumeSeamlessReloadHandoff(mockStorage, 1_005_000);
+  assert.ok(consumed);
+  assert.equal(consumed.fileName, 'Part Studio 19');
+  assert.equal(consumed.dirty, true);
+  assert.equal(consumed.workspace, 'Design');
+  assert.equal(consumed.doc.nodes.length, 2);
+  // Boundary entries from cross-tab switches are stripped; intra-tab undo/redo survive reload.
+  assert.equal(consumed.undoStack?.length, 2);
+  assert.equal(consumed.undoStack?.[1]?.doc.nodes.length, 1);
+  assert.equal(consumed.redoStack?.length, 1);
+
+  const sessionSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  assert.match(sessionSrc, /seamlessChunkReloadInFlightRef\.current = true/, '#1345: suppress beforeunload only after seamless handoff succeeds');
+  assert.match(sessionSrc, /if \(seamlessChunkReloadInFlightRef\.current\) return;/, '#1345: beforeunload must yield to active seamless chunk reload');
+  assert.match(sessionSrc, /replaceDocRef\.current\(handoff\.doc, 'project'\)/, '#1336: seamless reload effect must use stable replaceDocRef so mount re-renders never abort restoration');
+  assert.doesNotMatch(
+    sessionSrc,
+    /consumeSeamlessReloadHandoff[\s\S]{0,1200}\[embedConfig\.embed,\s*replaceDoc,/,
+    '#1336: unmemoized replaceDoc must not be in seamless reload useEffect dependencies',
+  );
+
+  const appSrc = readFileSync(resolve(import.meta.dirname, '../src/App.tsx'), 'utf8');
+  assert.match(appSrc, /lazyNamed\(loadStepExportPanel,\s*'StepExportPanel'\)/, '#1342: StepExportPanel must use lazyNamed');
+  assert.match(appSrc, /data-step-export-recovery-card="true"/, '#1342: StepExportPanel must be isolated in SilentLazyBoundary');
+
+  const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  assert.match(overlaysSrc, /lazyNamed\(loadFlatPatternDialog,\s*'FlatPatternDialog'\)/, '#1336: FlatPatternDialog must use lazyNamed');
+  assert.match(overlaysSrc, /data-flat-pattern-recovery-card="true"/, '#1336: FlatPatternDialog must be isolated in SilentLazyBoundary');
+  assert.match(overlaysSrc, /studioT\(studioLocale,\s*'flatPattern\.loading'\)/, '#1336: FlatPatternDialog Suspense fallback must be localized');
+
+  const inspectorSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioInspectorColumn.tsx'), 'utf8');
+  assert.match(inspectorSrc, /void loadRobotInspector\(\)\.catch\(\(\) => \{\}\);/, '#1345: RobotInspector must idle-preload so Joint click never hits stale deploy chunks');
 });
