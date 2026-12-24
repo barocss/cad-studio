@@ -467,16 +467,20 @@ export function dragTurn(from: XY, to: XY, centre: Vec3, axis: Axis3, P: Project
   if (Math.abs(det) > 1e-6) return det >= 0 ? d : -d;
   return -P.forward[axis] >= 0 ? -d : d;
 }
+/** Pixels of screen drag along an axis (or center diagonal) that produce +1.0× scale change (#1333). */
+const SCALE_DRAG_PX = 120;
 /**
- * A scale factor for a screen drag on a scale cube: along an axis cube, the share of the cube's own distance
- * from the centre that the pointer moved out (or in) along it; at the centre, the drag up and right.
+ * A scale factor for a screen drag on a scale cube: along an axis cube, projected screen pixels
+ * along the axis divided by a consistent screen span (~120 px per +1.0×) so foreshortened axes
+ * never jump wildly; at the centre, the drag up and right over the same span.
  */
 export function dragScale(from: XY, to: XY, origin: Vec3, axis: Axis3 | null, P: Projector): number {
   const o = P.project(origin);
-  if (axis === null) return Math.max(0.01, 1 + ((to[0] - from[0]) - (to[1] - from[1])) / GIZMO_PX);
-  const c = P.project(at(origin, [[unitAxis(axis), 0.8 * P.size]])), dx = c[0] - o[0], dy = c[1] - o[1], l2 = dx * dx + dy * dy;
-  if (l2 < 64) return 1;
-  return Math.max(0.01, 1 + ((to[0] - from[0]) * dx + (to[1] - from[1]) * dy) / l2);
+  if (axis === null) return Math.max(0.01, 1 + ((to[0] - from[0]) - (to[1] - from[1])) / SCALE_DRAG_PX);
+  const c = P.project(at(origin, [[unitAxis(axis), 0.8 * P.size]])), dx = c[0] - o[0], dy = c[1] - o[1], l = Math.hypot(dx, dy);
+  if (l < 8) return 1;
+  const projPx = ((to[0] - from[0]) * dx + (to[1] - from[1]) * dy) / l;
+  return Math.max(0.01, 1 + projPx / Math.max(SCALE_DRAG_PX, l));
 }
 /** Degrees turned about any axis through `centre` for a screen drag (as dragTurn, for a direction not along X, Y or Z). */
 export function dragAbout(from: XY, to: XY, centre: Vec3, axis: Vec3, P: Projector): number {

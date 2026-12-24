@@ -31,7 +31,7 @@ export interface KernelDiagnostic {
   readonly context?: Readonly<Record<string, unknown>>;
 }
 
-export type DiagnosticFamily = 'shell' | 'fillet' | 'chamfer' | 'draft' | 'sew' | 'frame' | 'generic';
+export type DiagnosticFamily = 'shell' | 'fillet' | 'chamfer' | 'draft' | 'sew' | 'frame' | 'offset' | 'generic';
 
 export interface SafeLimitRepair {
   /** HUD value key or edited node field key (e.g. 't', 'r', 'd', 'deg', 'tolerance'). */
@@ -174,7 +174,9 @@ export function classifyDiagnosticFamily(
   if (code === 'SEW_UNMATCHED_EDGES' || code.startsWith('SEW')) return 'sew';
   if (code.startsWith('SHELL')) return 'shell';
   if (code.startsWith('CHAMFER')) return 'chamfer';
-  if (code.startsWith('FILLET') || code.includes('RADIUS_EXCEEDS')) return 'fillet';
+  if (code.startsWith('FILLET') || code.includes('RADIUS_EXCEEDS')) {
+    return cmd === 'chamfer' ? 'chamfer' : 'fillet';
+  }
   if (code.startsWith('DRAFT')) return 'draft';
   if (code.startsWith('BEAD') || code.startsWith('FRAME')) return 'frame';
 
@@ -186,6 +188,7 @@ export function classifyDiagnosticFamily(
     if (cmd.includes('fillet') || cmd === 'full-round') return 'fillet';
     if (cmd === 'draft' || cmd === 'pivot-face') return 'draft';
     if (cmd === 'sew') return 'sew';
+    if (cmd === 'offset-face' || cmd === 'offset' || cmd === 'offset-face-edit') return 'offset';
     if (cmd.startsWith('frame')) return 'frame';
     return 'generic';
   }
@@ -258,6 +261,12 @@ function parseNumericBoundsFromText(
     const n2 = typeof raw2 === 'number' || (typeof raw2 === 'string' && raw2 !== '') ? Number(raw2) : NaN;
     const picked = Number.isFinite(n2) && (!Number.isFinite(n1) || n2 > n1) ? n2 : n1;
     if (Number.isFinite(picked)) measured = picked;
+  } else if (family === 'offset') {
+    const raw = values?.d ?? values?.distance ?? (node?.kind === 'offset-face' ? (node as { distance?: unknown }).distance : undefined);
+    if (typeof raw === 'number' || (typeof raw === 'string' && raw !== '')) {
+      const n = Number(raw);
+      if (Number.isFinite(n)) measured = n;
+    }
   } else if (family === 'draft') {
     const raw = values?.deg ?? values?.angle ?? (node?.kind === 'draft' ? (node as { angle?: unknown }).angle : undefined);
     if (typeof raw === 'number' || (typeof raw === 'string' && raw !== '')) {
@@ -402,6 +411,20 @@ function estimateGeometrySafeLimit(
   const targetBody = bodies[entities[0]?.bodyIndex ?? 0];
   if (targetBody?.topology?.kind === 'sheet') return null;
 
+  if (family === 'offset') {
+    const body = targetBody;
+    if (!body || measured === undefined || !Number.isFinite(measured) || measured === 0) return null;
+    const { min, max } = body.mesh.bounds;
+    const spans = [max[0] - min[0], max[1] - min[1], max[2] - min[2]].filter(d => Number.isFinite(d) && d > 1e-6);
+    if (spans.length === 0) return null;
+    const minSpan = Math.min(...spans);
+    const safeMag = roundSafe(Math.max(0.1, minSpan * 0.9), 'mm');
+    if (safeMag > 0 && Math.abs(measured) > safeMag) {
+      return { limit: measured < 0 ? -safeMag : safeMag, unit: 'mm' };
+    }
+    return null;
+  }
+
   if (family === 'shell') {
     const body = targetBody;
     if (!body) return null;
@@ -529,6 +552,11 @@ function fieldKeyForFamily(family: DiagnosticFamily, values?: Values, node?: Mod
     if (values) return 'deg' in values ? 'deg' : 'angle' in values ? 'angle' : null;
     if (node) return node.kind === 'draft' ? 'angle' : null;
     return 'deg';
+  }
+  if (family === 'offset') {
+    if (values) return 'd' in values ? 'd' : 'distance' in values ? 'distance' : null;
+    if (node) return node.kind === 'offset-face' ? 'distance' : null;
+    return 'd';
   }
   if (family === 'sew') {
     if (values && 'tolerance' in values) return 'tolerance';
@@ -697,7 +725,7 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
   const fieldKey = fieldKeyForFamily(family, values, node);
   const unitMatchesFamily = family === 'draft'
     ? unit === 'deg'
-    : family === 'shell' || family === 'fillet' || family === 'chamfer' || family === 'sew'
+    : family === 'shell' || family === 'fillet' || family === 'chamfer' || family === 'sew' || family === 'offset'
       ? unit === 'mm'
       : false;
   if (fieldKey && limit !== undefined && Number.isFinite(limit) && unit && unitMatchesFamily && !isIndeterminateSewCorner(diagnostic) && !isSewUnmatchedCount(diagnostic)) {
@@ -721,7 +749,11 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
       candidate = Math.max(0.005, candidate - step);
     }
     const safeVal = roundSafe(candidate, unit);
-    const valid = unit === 'deg' ? safeVal !== 0 && Math.abs(safeVal) < 45 : safeVal > 0;
+    const valid = unit === 'deg'
+      ? safeVal !== 0 && Math.abs(safeVal) < 45
+      : family === 'offset'
+        ? safeVal !== 0
+        : safeVal > 0;
     const distinct = measured === undefined || Math.abs(safeVal - measured) > 1e-6;
     if (valid && distinct) {
       safeRepair = {

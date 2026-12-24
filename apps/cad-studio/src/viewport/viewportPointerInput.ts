@@ -1379,6 +1379,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
               bulges: [storedBulge, 0],
               closed: false,
               radii: { 0: constrained.radius },
+              dimHints: { arcTool: 'carc' },
             }, true, 'centre-arc-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('centre-arc-finish', event.shiftKey);
             requestRef.current();
@@ -3227,7 +3228,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
             carc.current = null;
             sketchDraft.current.alignment = null;
             clearPrecisionDraft();
-            emit({ kind: 'polygon', points: [arcStart, prec.endPoint], bulges: [prec.bulge, 0], closed: false, radii: { 0: prec.radius } }, true, 'centre-arc-finish');
+            emit({ kind: 'polygon', points: [arcStart, prec.endPoint], bulges: [prec.bulge, 0], closed: false, radii: { 0: prec.radius }, dimHints: { arcTool: 'carc' } }, true, 'centre-arc-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('centre-arc-finish', pointerShift);
           } else if (Math.abs(d.sweep) > 1e-3) {
             // The end where clicked (on the circle at its angle), turned the way the pointer went round.
@@ -3243,7 +3244,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
             // Keep the quarter-turn coefficient so Make curves can retain the exact circular arc.
             const bulge = Math.tan(d.sweep / 4);
             const storedBulge = sw === Math.PI / 2 ? bulge : Math.round(bulge * 1e9) / 1e9;
-            emit({ kind: 'polygon', points: [d.a, arcEnd], bulges: [storedBulge, 0], closed: false }, true, 'centre-arc-finish');
+            emit({ kind: 'polygon', points: [d.a, arcEnd], bulges: [storedBulge, 0], closed: false, dimHints: { arcTool: 'carc' } }, true, 'centre-arc-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('centre-arc-finish', pointerShift);
           }
         }

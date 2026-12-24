@@ -31,12 +31,28 @@ export interface RobotExportOptions {
   onNotice(notice: FriendlyError): void;
 }
 
+/**
+ * When the base part has no solid geometry and no explicit `doc.robot.base` is set,
+ * auto-bind the kinematic base link to the first `fixed` inserted part (falling back to the first instance)
+ * so Assembly Joints do not warn about an empty base part (#1333).
+ */
+export function resolveEffectiveRobotDoc(doc: StudioDoc, bodies: readonly BodyResult[]): StudioDoc {
+  if (doc.robot?.base || bodies.length > 0 || !doc.instances?.length) return doc;
+  const preferred = doc.instances.find(i => i.grounded && !i.hidden)
+    ?? doc.instances.find(i => i.grounded)
+    ?? doc.instances.find(i => !i.hidden)
+    ?? doc.instances[0];
+  if (!preferred) return doc;
+  return { ...doc, robot: { version: 1 as const, ...doc.robot, base: preferred.id } };
+}
+
 /** Robot calculations and file exports of the solved, currently evaluated assembly. */
 export function useRobotExports({ model, assembly, fileName, onNotice }: RobotExportOptions) {
   const { doc, bodies, instanceBodies, instanceSources, fresh, busy, massReady } = model;
+  const effectiveRobotDoc = useMemo(() => resolveEffectiveRobotDoc(doc, bodies), [doc, bodies]);
   // The assembly as a robot (RM1): its joint tree from the solved instances, the faces read, the parts' gears.
-  const jointTree = useMemo(() => !doc.mates?.length || !doc.instances?.length ? null : jointTreeOf(doc, { instances: doc.instances, problems: assembly.problems }, p => assembly.tables.get(p),
-    p => (p === BASE ? bodies : instanceBodies.get(p)?.bodies ?? []).flatMap(b => (b.gear ? [b.gear] : []))), [doc, assembly.problems, assembly.tables, bodies, instanceBodies]);
+  const jointTree = useMemo(() => !effectiveRobotDoc.mates?.length || !effectiveRobotDoc.instances?.length ? null : jointTreeOf(effectiveRobotDoc, { instances: effectiveRobotDoc.instances, problems: assembly.problems }, p => assembly.tables.get(p),
+    p => (p === BASE ? bodies : instanceBodies.get(p)?.bodies ?? []).flatMap(b => (b.gear ? [b.gear] : []))), [effectiveRobotDoc, assembly.problems, assembly.tables, bodies, instanceBodies]);
   // (Every placed part evaluated with its bodies: until then the robot's masses, exports and sweeps wait, RM6 — a part
   // not yet evaluated is not massless.)
   const robotReady = fresh && !busy && massReady && (doc.instances ?? []).every(i => instanceEvaluationCurrent(instanceBodies.get(i.id), i, instanceSources.get(i.id)));

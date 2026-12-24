@@ -124,7 +124,7 @@ const SKeyShortcutBar = lazy(() => import('../../ui/SKeyShortcutBar').then(m => 
 const GuidedTutorialOverlay = lazy(() => import('../../ui/GuidedTutorialOverlay').then(m => ({ default: m.GuidedTutorialOverlay })));
 const DocumentTabStrip = lazy(() => import('../../ui/DocumentTabStrip').then(m => ({ default: m.DocumentTabStrip })));
 const CollabRoomBar = lazy(() => import('../../ui/CollabRoomBar').then(m => ({ default: m.CollabRoomBar })));
-const SkeletonFloatingDock = lazy(() => import('../../ui/SkeletonFloatingDock').then(m => ({ default: m.SkeletonFloatingDock })));
+import { SkeletonFloatingDock } from '../../ui/SkeletonFloatingDock';
 const TnpReviewPopover = lazy(() => import('../../ui/TnpReviewPopover').then(m => ({ default: m.TnpReviewPopover })));
 const ModelessQuickDrawBar = lazy(() => import('../../ui/ModelessQuickDrawBar').then(m => ({ default: m.ModelessQuickDrawBar })));
 import { SketchPlanePickerOverlay } from '../../ui/SketchPlanePickerOverlay';
@@ -1053,7 +1053,20 @@ export function StudioStageOverlays({
       )}
 
       {drawing && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={(
+            <div
+              className="fixed inset-0 z-[18] flex items-center justify-center bg-background/95 text-sm text-muted-foreground"
+              role="status"
+              data-drawing-loading-skeleton="true"
+            >
+              <div className="flex flex-col items-center gap-3 rounded-xl border border-border/70 bg-card/90 px-6 py-5 shadow-lg">
+                <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-hidden="true" />
+                <span>{t('drawWs.loading')}</span>
+              </div>
+            </div>
+          )}
+        >
           <DrawingWorkspace
             key={docGeneration}
             engine={engine}
@@ -1979,16 +1992,14 @@ export function StudioStageOverlays({
         </Suspense>
       )}
       {skel.session && (
-        <Suspense fallback={null}>
-          <SkeletonFloatingDock
-            editor={skel}
-            onExtrudePlanarLoop={loop => {
-              const built = buildExtrudeFromPlanarSkeletonLoop(doc, loop, 10);
-              skel.cancel();
-              c.commit(built.doc);
-            }}
-          />
-        </Suspense>
+        <SkeletonFloatingDock
+          editor={skel}
+          onExtrudePlanarLoop={loop => {
+            const built = buildExtrudeFromPlanarSkeletonLoop(doc, loop, 10);
+            skel.cancel();
+            c.commit(built.doc);
+          }}
+        />
       )}
       {c.pendingSketchPlanePick && !sketch && !active && !drawing && (
         <SketchPlanePickerOverlay

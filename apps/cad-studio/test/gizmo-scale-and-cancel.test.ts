@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type React from 'react';
 import { computeScaleGizmoDrag, scalePreviewMatrix } from '../src/viewport/scaleGizmoTransform';
 import { gizmoMarks } from '../src/viewport/GizmoMarks';
-import type { Projector, TransformGizmo } from '../src/viewport/gizmo';
+import { dragScale, type Projector, type TransformGizmo } from '../src/viewport/gizmo';
 
 const isoProjector: Projector = {
   project: ([x, y, z]) => [400 + x * 1.8 - y * 1.1, 300 - z * 1.8 + (x + y) * 0.45],
@@ -134,4 +134,32 @@ test('gizmoMarks renders X/Y/Z scale cube labels and hover readout chips for tra
   assert.ok(
     collectText(gizmoMarks(moveGizmo, [], isoProjector, { kind: 'turn', axis: 1 }, null)).includes('Rotate Y'),
   );
+});
+
+test('combined Move+Rotate+Scale gizmo renders each X/Y/Z axis label exactly once without double overlap (#1332)', () => {
+  const combinedGizmo: TransformGizmo = {
+    origin: [0, 0, 0],
+    move: [0, 1, 2],
+    turn: [0, 1, 2],
+    scale: true,
+    scaleMode: 'non-uniform',
+  };
+  const texts = collectText(gizmoMarks(combinedGizmo, [], isoProjector, null, null));
+  assert.equal(texts.filter(t => t === 'X').length, 1, 'X axis label must render once, not doubly');
+  assert.equal(texts.filter(t => t === 'Y').length, 1, 'Y axis label must render once, not doubly');
+  assert.equal(texts.filter(t => t === 'Z').length, 1, 'Z axis label must render once, not doubly');
+});
+
+test('dragScale uses smooth ~120px per +1.0x sensitivity even on foreshortened axes (#1333)', () => {
+  const foreshortened: Projector = {
+    project: ([x, y, z]) => [400 + x * 0.4, 300 - z * 0.4 + y * 0.2],
+    forward: [-0.9, -0.3, -0.3],
+    size: 50,
+  };
+  // 45 px drag along +X on a foreshortened axis must NOT spike to ~2.85x; it stays around ~1.375x.
+  const k45 = dragScale([400, 300], [445, 300], [0, 0, 0], 0, foreshortened);
+  assert.ok(k45 > 1.25 && k45 < 1.5, `expected ~1.375x for 45px drag, got ${k45}`);
+  // 120 px drag along +X produces ~2.0x (+1.0x increment).
+  const k120 = dragScale([400, 300], [520, 300], [0, 0, 0], 0, foreshortened);
+  assert.ok(Math.abs(k120 - 2.0) < 0.05, `expected ~2.0x for 120px drag, got ${k120}`);
 });

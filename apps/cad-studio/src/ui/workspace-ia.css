@@ -993,9 +993,11 @@
   pointer-events: none;
 }
 
-/* Keep Sheet Flat Pattern & Cut List modals above viewport toolbars and centered cleanly below top chrome (#420). */
+/* Keep Sheet Flat Pattern & Cut List modals above viewport toolbars and centered cleanly between left/right panels (#420, #1333). */
 .studio.ia-3panel .toast.flat-pattern,
 .studio.ia-3panel .toast.cut-list {
+  left: calc(var(--strip-w, 0px) + (100% - var(--strip-w, 0px) - var(--dock-strip-w, 0px)) / 2);
+  width: min(760px, max(320px, calc(100% - var(--strip-w, 0px) - var(--dock-strip-w, 0px) - 32px)));
   top: calc(50% + var(--chrome-top, 166px) / 2);
   max-height: calc(100% - var(--chrome-top, 166px) - 76px);
   overflow-y: auto;

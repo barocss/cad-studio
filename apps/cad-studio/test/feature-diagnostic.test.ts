@@ -435,3 +435,55 @@ test('#1313 Shell safe max caps kernel thickness bound (8 mm on 64x32x8 box) to 
   assert.equal(localizeExtraValidationTitle('Sizes must be greater than zero', 'ko'), '크기는 0보다 커야 합니다');
   assert.equal(localizeExtraValidationHint('Use a thinner wall: it must leave room inside the body.', 'ko'), '바디 내부 공간이 남도록 벽 두께를 줄이세요.');
 });
+
+test('Chamfer RADIUS_EXCEEDS_FACE classifies as chamfer and produces deterministic 20mm safeRepair; Offset Face -45mm produces negative safeRepair (#1333)', () => {
+  const box = rectanglePart(40, 40, 30);
+  const ev = evaluateDoc(box, 1);
+  assert.ok(ev.ok);
+
+  const chamferError: FeatureFailure = {
+    title: 'The chamfer or fillet is too large',
+    hint: 'Use a smaller size.',
+    detail: '[RADIUS_EXCEEDS_FACE] chamfer 25 mm exceeds available face span (max distance 20 mm)',
+    code: 'RADIUS_EXCEEDS_FACE',
+    diagnostic: {
+      diagnosticCode: 'RADIUS_EXCEEDS_FACE',
+      entityIds: ['n1.top'],
+      measured: 25,
+      limit: 20,
+      unit: 'mm',
+      recoveryHint: 'Use a chamfer distance of at most 20 mm.',
+    },
+  };
+  const chamferDiag = resolveFeatureDiagnostic({
+    error: chamferError,
+    doc: box,
+    bodies: ev.bodies,
+    commandId: 'chamfer',
+    values: { profile: 'equal', distance: 25 },
+    origin: 'hud',
+  });
+  assert.equal(chamferDiag.family, 'chamfer');
+  assert.ok(chamferDiag.safeRepair, 'Chamfer must produce a deterministic safeRepair');
+  assert.equal(chamferDiag.safeRepair!.fieldKey, 'distance');
+  assert.equal(chamferDiag.safeRepair!.value, 20);
+
+  const offsetError: FeatureFailure = {
+    title: 'The kernel could not build this',
+    hint: 'Undo the last change, or adjust the values and try again.',
+    detail: 'B-rep: box cap offset: the offset would reach or cross the opposite cap',
+    code: 'GEOMETRY',
+  };
+  const offsetDiag = resolveFeatureDiagnostic({
+    error: offsetError,
+    doc: box,
+    bodies: ev.bodies,
+    commandId: 'offset-face',
+    values: { d: -45 },
+    origin: 'hud',
+  });
+  assert.equal(offsetDiag.family, 'offset');
+  assert.ok(offsetDiag.safeRepair, 'Offset Face must produce a deterministic negative safeRepair');
+  assert.equal(offsetDiag.safeRepair!.fieldKey, 'd');
+  assert.ok(offsetDiag.safeRepair!.value < 0 && offsetDiag.safeRepair!.value > -30, `expected negative safe value in (-30, 0), got ${offsetDiag.safeRepair!.value}`);
+});

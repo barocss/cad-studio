@@ -326,7 +326,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const multiRegionCount = resolveHudMultiRegionCount(active);
   const fields = shownFields(active.cmd.fields?.(extrudeJoinContext(active), active.values) ?? [], active.values).filter(f =>
     !(active.fillet?.type === 'edge' && active.fillet.radiusMode === 'constant' && (f.key === 'endRadius' || f.key.startsWith('station')))
-    && !(active.cmd.id === 'fillet' && f.key === 'tangentPropagation'));
+    && !((active.cmd.id === 'fillet' || active.cmd.id === 'chamfer') && f.key === 'tangentPropagation'));
   const revolveAngleInvalid = active.cmd.id === 'revolve' && fields.some(f => {
     if (f.key !== 'deg' && f.key !== 'deg2') return false;
     const rule = commandNumberRule('revolve', f.key, active.values.op, f);

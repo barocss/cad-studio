@@ -1,5 +1,6 @@
 {
   "export.tip": "내보내기",
+  "drawWs.loading": "도면 작업 공간을 불러오는 중…",
   "export.tipDesc": "STL, GLB, 3MF, STEP, IGES 또는 로봇 패키지로 내보냅니다",
   "export.glbNotReadyTitle": "모델을 계산하는 중입니다",
   "export.glbNotReadyHint": "형상 업데이트가 완료된 뒤 GLB로 내보내세요.",

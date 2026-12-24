@@ -94,6 +94,8 @@
   "sketch.booleans.extractOuterDoneGuides": "외곽선 {count}개 추출 · 원본 {guides}개 보조선 유지",
   "sketch.booleans.flatten": "병합",
   "sketch.booleans.confirmFlatten": "병합 확정",
+  "sketch.booleans.liveSummary": "실시간 {op} · {area} mm² (루프 {count}개)",
+  "sketch.booleans.flattenedDone": "벡터 네트워크로 병합 완료 (외곽선 {count}개)",
   "sketch.finish.profileFirstTitle": "프로파일을 먼저 완성하세요",
   "sketch.finish.selectedRegionsMissing": "선택한 스케치 영역이 현재 스케치와 일치하지 않습니다.",
   "sketch.finish.profileErrorFallback": "유효한 스케치 프로파일을 생성할 수 없습니다.",

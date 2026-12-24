@@ -1076,7 +1076,14 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     if (active || sketch || rendering || drawing || measure || assemblyDraft || instanceCount || idleEditDisabled) return null;
     // The feature open in the editor, else the one the picked face or edge comes from, else the body's last.
     const one = selectedBodies(selection), index = editNode ?? featureOfPick(selection, bodies, evaluated.nodes) ?? (one.length === 1 && bodies[one[0]] ? refOf(bodies[one[0]]).node : null);
-    return index === null || (marker !== null && index >= marker) ? null : editCommand(index, evaluated.nodes, doc);
+    if (index === null || (marker !== null && index >= marker)) return null;
+    // Sync idle handle placement immediately with committed `doc.nodes` for Hole re-edits so the
+    // selection gizmo never lags behind at the previous hole position (#1312).
+    const nodesForEdit =
+      doc.nodes[index]?.kind === 'hole' && evaluated.nodes[index]?.kind === 'hole'
+        ? doc.nodes
+        : evaluated.nodes;
+    return editCommand(index, nodesForEdit, doc);
   }, [active, sketch, rendering, drawing, measure, assemblyDraft, instanceCount, idleEditDisabled, selection, editNode, bodies, evaluated.nodes, doc, marker]);
   const idleCtx = splitSource?.evidence ? { ...ctx, splitSourceBounds: splitSource.evidence } : ctx;
   const handleCmd = active?.cmd ?? idleEdit, handleValues = active ? active.values : idleEdit?.defaults?.(idleCtx) ?? EMPTY_VALUES, handleCtx = active?.ctx ?? idleCtx;
@@ -1484,7 +1491,11 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     const effectiveMin = allowNegativeExtrudeH ? Math.min(h.min ?? -10000, -10000) : (h.min ?? -Infinity);
     const proactiveMax = active ? resolveProactiveFieldMax(active, h.key, bodies) : null;
     const effectiveMax = proactiveMax !== null ? Math.min(h.max ?? Infinity, proactiveMax) : (h.max ?? Infinity);
-    const snap = (start: number, mm: number) => snapHandleValue(start, mm, step, h.scale ?? 1, effectiveMin, effectiveMax);
+    // When Extrude is reversed to a negative distance (`h < 0`), flip the visual arrow direction AND
+    // drag sign together so the orange arrow points in the extrusion direction and dragging matches mouse motion (#1312).
+    const flipNegativeExtrudeArrow = allowNegativeExtrudeH && Number.isFinite(value) && value < 0;
+    const effectiveScale = flipNegativeExtrudeArrow ? -(h.scale ?? 1) : (h.scale ?? 1);
+    const snap = (start: number, mm: number) => snapHandleValue(start, mm, step, effectiveScale, effectiveMin, effectiveMax);
     const pair = h.pair, rawValue2 = pair ? handleValues[pair.key] : undefined;
     if (pair && isHandleValueSuppressed(rawValue2, Boolean(active?.exprDrafts?.[pair.key]))) return EMPTY_HANDLES;
     const value2 = pair ? Number(rawValue2) : NaN;
@@ -1514,7 +1525,10 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         restore: (current, next) => setActive(running => running === current ? next : running),
       });
     } : undefined;
-    return [{ id: pair ? `${h.key}+${pair.key}` : h.key, at: frame.at, dir: frame.dir, label: pair ? label.replace(/ \w$/, '') : label, value, screenOffset: h.screenOffset, ...(h.arc ? { arc: h.arc } : {}),
+    const effectiveDir: Vec3 = flipNegativeExtrudeArrow
+      ? [-frame.dir[0], -frame.dir[1], -frame.dir[2]]
+      : frame.dir;
+    return [{ id: pair ? `${h.key}+${pair.key}` : h.key, at: frame.at, dir: effectiveDir, label: pair ? label.replace(/ \w$/, '') : label, value, screenOffset: h.screenOffset, ...(h.arc ? { arc: h.arc } : {}),
       ...(pair ? { plane: { dir2: pair.dir, value2, toValue2: snap } } : {}),
       ...(history ? { scalarDragSession: history } :
         active && (savedOffset || newFilletRadius || worldAngle) ? { scalarDragSession: active.ctx } : {}),
