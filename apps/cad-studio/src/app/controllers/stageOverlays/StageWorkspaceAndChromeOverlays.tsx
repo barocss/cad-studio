@@ -192,7 +192,7 @@ export function StageWorkspaceAndChromeOverlays({
         <Suspense fallback={null}>
           <RenderShotsStrip
             controller={renderShots}
-            available={viewBackend === 'webgpu'}
+            available={Boolean(viewBackend)}
             geometryReady={renderGeometryReady}
             collapsed={shotsStripCollapsed}
             onCollapsedChange={setShotsStripCollapsed}

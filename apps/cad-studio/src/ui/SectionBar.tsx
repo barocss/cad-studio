@@ -114,12 +114,13 @@ export function isSectionAdvancedMode(
     || Boolean(options?.excluded);
 }
 
-export function SectionBar({ section, documentSession, setSection, hatch, setHatch, box, facePick, setFacePick, onSketch, eye, onProblem, sectionExclusion, vertexMove, initialAdvancedOpen = false, units }: {
+export function SectionBar({ section, documentSession, setSection, hatch, setHatch, box, facePick, setFacePick, onSketch, eye, onProblem, sectionExclusion, vertexMove, initialAdvancedOpen = false, units, onClose }: {
   sectionExclusion?: SectionExclusionControls;
   vertexMove?: SectionVertexMoveControls;
   documentSession: number;
   initialAdvancedOpen?: boolean;
   units?: string | null;
+  onClose?(): void;
   section: Section; setSection(f: (s: Section | null) => Section | null): void; hatch: boolean; setHatch(on: boolean): void; box: Box; facePick: number | null; setFacePick(i: number | null): void; onSketch(mode: SectionOutlineMode): void; eye(): Vec3 | null; onProblem(reason: string | null): void;
 }) {
   const locale = useStudioLocale();
@@ -138,7 +139,7 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
       const span = projectedSectionSpan(box, p.normal);
       return !span || !(p.offset > span[0] && p.offset < span[1]);
     })) {
-      onProblem(SECTION_SPAN_UNAVAILABLE);
+      onProblem(t('sectionBar.spanUnavailable'));
       return;
     }
     onProblem(null);
@@ -241,7 +242,8 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
       onClick={() => {
         onProblem(null);
         setFacePick(null);
-        setSection(() => null);
+        if (onClose) onClose();
+        else setSection(() => null);
       }}
     >
       <Icon name="close" small />
@@ -281,6 +283,6 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
       {section.mode !== 'plane' && <Button size="sm" variant="ghost" aria-label="Sketch the section" disabled data-tip={t('section.sketchTip')} data-tip-desc={t('section.sketchOnePlaneDesc')}><Icon name="cad-sketch" small /></Button>}
     </div>}
     {facePick !== null && <span className="muted small" role="status">{t('sectionBar.clickFlatFace')}</span>}
-    {facePick === null && section.planes.some(p => !handleRange(p, box)) && <span className="muted small" role="status">{SECTION_SPAN_UNAVAILABLE}</span>}
+    {facePick === null && section.planes.some(p => !handleRange(p, box)) && <span className="section-problem-inline" role="status">{t('sectionBar.spanUnavailable')}</span>}
   </div>;
 }

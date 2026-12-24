@@ -35,7 +35,7 @@ export interface RenderLookAndLightsTabProps {
   preset: string;
   activeSwatchId: string | null;
   lightingPresetStrip: import("react").JSX.Element;
-  slider: (label: string, value: number, set: (v: number) => void, min?: number, max?: number, step?: number, help?: { unit: string; text: string; }) => import("react").JSX.Element;
+  slider: (label: string, value: number, set: (v: number) => void, min?: number, max?: number, step?: number, help?: { unit: string; text: string; }, numericInput?: boolean) => import("react").JSX.Element;
   color: (label: string, value: Hex, set: (v: Hex) => void) => import("react").JSX.Element;
   check: (label: string, value: boolean, set: (v: boolean) => void, name?: string) => import("react").JSX.Element;
 }
@@ -70,9 +70,12 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
                     data-material-swatch={swatch.id}
                     aria-pressed={active}
                     title={t('render.swatch.applyTitle', { label: swatchLabel })}
-                    onClick={() => setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...swatch.appearance })}
+                    onClick={e => {
+                      e.currentTarget.blur();
+                      setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...swatch.appearance });
+                    }}
                     className={
-                      'flex h-7 items-center gap-1.5 rounded-md border px-2 text-left text-[11.5px] font-medium transition-colors cursor-pointer '
+                      'flex h-7 items-center gap-1.5 rounded-md border px-2 text-left text-[11.5px] font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 '
                       + (active
                         ? 'border-[var(--studio-accent-border)] bg-[var(--studio-accent-soft)] text-[var(--studio-accent-text)] font-semibold'
                         : 'border-border bg-[var(--studio-field)] text-foreground/85 hover:border-[var(--studio-border-strong)] hover:bg-muted/60 hover:text-foreground')
@@ -176,9 +179,9 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
                   {l.kind !== 'directional' && ['X', 'Y', 'Z'].map((a, k) => (
                     <label className={FIELD} key={a}><span>{a}</span><span className={NUM}><Input type="number" step="any" aria-label={`Light ${i + 1} ${a}`} value={l.position[k]}
                       onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) { const p = [...l.position] as [number, number, number]; p[k] = v; setLight(i, { ...l, position: p }); } }} /><em>mm</em></span></label>))}
-                  {l.kind === 'spot' && slider(t('render.light.cone'), l.angle, v => setLight(i, { ...l, angle: v }), 5, 80, 1)}
-                  {l.kind !== 'directional' && slider(t('render.light.range'), l.range, v => setLight(i, { ...l, range: v }), 0, 1000, 5, { unit: 'mm', text: renderRangeHint })}
-                  {slider(t('render.light.intensity'), l.intensity, v => setLight(i, { ...l, intensity: v }), 0, 5)}
+                  {l.kind === 'spot' && slider(t('render.light.cone'), l.angle, v => setLight(i, { ...l, angle: v }), 5, 80, 1, { unit: '°', text: '' }, true)}
+                  {l.kind !== 'directional' && slider(t('render.light.range'), l.range, v => setLight(i, { ...l, range: v }), 0, 1000, 5, { unit: 'mm', text: renderRangeHint }, true)}
+                  {slider(t('render.light.intensity'), l.intensity, v => setLight(i, { ...l, intensity: v }), 0, 5, 0.05, undefined, true)}
                   {color(t('render.colour'), l.color, v => setLight(i, { ...l, color: v }))}
                   <label className={FIELD}><span>{t('render.light.shadow')}</span><input type="checkbox" className={TICK} aria-label={`Light ${i + 1} shadow`} checked={!!l.castShadow}
                     aria-invalid={!!shadowErrors[i]} aria-describedby={shadowErrors[i] ? `light-shadow-error-${i}` : undefined}

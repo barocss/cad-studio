@@ -28,6 +28,7 @@ export function useSectionState(viewBackend: 'webgpu' | 'webgl2' | 'cpu' | null)
       const resolved = typeof next === 'function' ? next(base ?? prev) : next;
       return resolved !== null && !isValidSection(resolved) ? prev : resolved;
     });
+    if (preview === null) setSectionExact(null);
     sectionLive.set(null); setSectionDragFrom(null);
   }, [sectionLive]);
   /** A section handle dragged: its plane into the store at each step, the App told once as it starts; the release commits. */

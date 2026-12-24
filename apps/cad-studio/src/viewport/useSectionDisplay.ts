@@ -26,7 +26,7 @@ export function useSectionDisplay({ bodies, instancesPlaced, placedHandleBounds,
   // WebGL2's clipped caps and on the exact section's cut faces (either renderer).
   const [sectionHatchOn, setSectionHatchOn] = useState(true);
   const hatchStep = useMemo(() => hatchSpacing(sectionBox), [sectionBox]);
-  const sectionClip = useMemo(() => section && !sketch && gpuSection ? { planes: sectionPlanes(section), excludedInstances: section.planes.length === 1 ? excludedInstances : undefined, bodies: shownBodies === sectionBodies && !sectionExactShown, hatch: sectionHatchOn ? hatchStep : null, cutout: section.mode === 'cutout' } : null, [section, sketch, gpuSection, shownBodies, sectionBodies, sectionExactShown, sectionHatchOn, hatchStep, excludedInstances]);
+  const sectionClip = useMemo(() => section && !sketch ? { planes: sectionPlanes(section), excludedInstances: section.planes.length === 1 ? excludedInstances : undefined, bodies: gpuSection ? (shownBodies === sectionBodies && !sectionExactShown) : true, hatch: sectionHatchOn ? hatchStep : null, cutout: section.mode === 'cutout' } : null, [section, sketch, gpuSection, shownBodies, sectionBodies, sectionExactShown, sectionHatchOn, hatchStep, excludedInstances]);
   const handles = (s: Section) => {
     if (active || sketch) return [];
     const box = bodies.length ? sectionBox : placedSectionHandleBox(s, placedHandleBounds);

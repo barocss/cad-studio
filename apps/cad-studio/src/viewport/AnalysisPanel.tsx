@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { SurfaceAnalysisAxis, SurfaceAnalysisCurvatureMetric, SurfaceAnalysisPullAxis } from '@barocss/gpu/viewer';
@@ -125,7 +126,13 @@ export function AnalysisPanel({ analysis, onAnalysis, settings, onSettings, map,
       .then(res => setClassA(res))
       .finally(() => setClassABusy(false));
   };
-  const curvaturePeakDisplay = settings ? (0.2 / Math.max(0.2, settings.curvatureScale)).toFixed(2) : '0.20';
+  const isGaussianCurvature = settings?.curvatureMetric === 'gaussian';
+  const curvaturePeakDisplay = settings
+    ? (isGaussianCurvature
+        ? (0.04 / Math.max(0.2, settings.curvatureScale)).toFixed(2)
+        : (0.2 / Math.max(0.2, settings.curvatureScale)).toFixed(2))
+    : '0.20';
+  const curvatureUnit = isGaussianCurvature ? 'mm⁻²' : 'mm⁻¹';
 
   return <div className="card analysis-panel-card" aria-label={t('analysis.panelAria')} data-analysis-panel="true">
     <div className="analysis-row"><span className="muted">{t('analysis.surfaceLabel')}</span>
@@ -150,7 +157,21 @@ export function AnalysisPanel({ analysis, onAnalysis, settings, onSettings, map,
           aria-label={t('analysis.stripesLabel')}
           onValueChange={zebraStripes => onSettings({ zebraStripes })}
         />
-        <span className="mono">{settings.zebraStripes}</span></label>
+        <Input
+          type="number"
+          min={2}
+          max={36}
+          step={1}
+          data-analysis-zebra-input="true"
+          aria-label={`${t('analysis.stripesLabel')} value`}
+          value={settings.zebraStripes}
+          className="h-6! w-14 px-1.5! text-right font-mono text-[11px]!"
+          onChange={e => {
+            const v = Number(e.target.value);
+            if (Number.isFinite(v)) onSettings({ zebraStripes: Math.max(2, Math.min(36, Math.round(v))) });
+          }}
+          onKeyDown={e => e.stopPropagation()}
+        /></label>
     </>}
     {analysis === 'draft' && settings && onSettings && <>
       <div className="analysis-row"><span className="muted">{t('analysis.pullLabel')}</span>
@@ -160,13 +181,30 @@ export function AnalysisPanel({ analysis, onAnalysis, settings, onSettings, map,
       <label className="analysis-row"><span className="muted">{t('analysis.angleLabel')}</span>
         <Slider
           min={0}
-          max={15}
+          max={60}
           step={0.5}
-          value={settings.draftAngle}
+          value={Math.min(60, Math.max(0, settings.draftAngle))}
           aria-label={t('analysis.angleLabel')}
           onValueChange={draftAngle => onSettings({ draftAngle })}
         />
-        <span className="mono">{settings.draftAngle.toFixed(1)}°</span></label>
+        <span className="inline-flex shrink-0 items-center gap-0.5">
+          <Input
+            type="number"
+            min={0}
+            max={60}
+            step={0.05}
+            data-analysis-draft-angle-input="true"
+            aria-label={`${t('analysis.angleLabel')} value`}
+            value={settings.draftAngle}
+            className="h-6! w-16 px-1.5! text-right font-mono text-[11px]!"
+            onChange={e => {
+              const v = Number(e.target.value);
+              if (Number.isFinite(v)) onSettings({ draftAngle: Math.max(0, Math.min(60, v)) });
+            }}
+            onKeyDown={e => e.stopPropagation()}
+          />
+          <span className="mono text-[11px] text-muted-foreground">°</span>
+        </span></label>
       <div className="analysis-legend" data-draft-legend="true" aria-label={t('analysis.draft.legendAria')}>
         <div
           className="h-2 w-full rounded-sm"
@@ -202,13 +240,30 @@ export function AnalysisPanel({ analysis, onAnalysis, settings, onSettings, map,
           aria-label={t('analysis.scaleLabel')}
           onValueChange={curvatureScale => onSettings({ curvatureScale })}
         />
-        <span className="mono">{settings.curvatureScale.toFixed(1)}x</span></label>
+        <span className="inline-flex shrink-0 items-center gap-0.5">
+          <Input
+            type="number"
+            min={0.2}
+            max={5}
+            step={0.1}
+            data-analysis-curvature-scale-input="true"
+            aria-label={`${t('analysis.scaleLabel')} value`}
+            value={settings.curvatureScale}
+            className="h-6! w-14 px-1.5! text-right font-mono text-[11px]!"
+            onChange={e => {
+              const v = Number(e.target.value);
+              if (Number.isFinite(v)) onSettings({ curvatureScale: Math.max(0.2, Math.min(5, v)) });
+            }}
+            onKeyDown={e => e.stopPropagation()}
+          />
+          <span className="mono text-[11px] text-muted-foreground">×</span>
+        </span></label>
       <div className="analysis-legend" aria-label={t('analysis.curvature.legendAria')}>
         <div className="analysis-legend-bar" />
-        <div className="analysis-legend-scale mono">
+        <div className="analysis-legend-scale mono" data-curvature-legend-unit={curvatureUnit}>
           <span>{t('analysis.curvature.flat')}</span>
           <span>{t('analysis.curvature.moderate')}</span>
-          <span>≥ {curvaturePeakDisplay} mm⁻¹</span>
+          <span>≥ {curvaturePeakDisplay} {curvatureUnit}</span>
         </div>
       </div>
     </>}

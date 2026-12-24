@@ -681,3 +681,19 @@ test('QA Wave 15D (#569): Chamfer oversized diagnostic reports selected edge cou
     saveStudioLocale(prevLocale);
   }
 });
+
+test('Wave 21A localizes Replace Face solid-collapse and Sweep law bounds refusal notices in Korean', async () => {
+  const { localizeExtraValidationHint, localizeExtraValidationTitle } = await import('../src/ui/FeatureFailureNotice');
+  assert.equal(
+    localizeExtraValidationTitle('Replacement would collapse the solid', 'ko'),
+    '면 교체 시 솔리드가 붕괴됩니다',
+  );
+  assert.equal(
+    localizeExtraValidationHint('Pick a plane that leaves space to the opposite face at every corner.', 'ko'),
+    '모든 모서리에서 반대편 면과의 간격이 남는 평면을 선택하세요.',
+  );
+  assert.equal(
+    localizeExtraValidationHint('Use a fitted closed cubic rail, a midpoint twist between -180° and 180°, and a positive midpoint scale.', 'ko'),
+    '닫힌 3차 레일, -180°~180° 범위의 중앙 비틀림, 양수 중앙 배율을 입력하세요.',
+  );
+});

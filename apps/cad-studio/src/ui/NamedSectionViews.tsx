@@ -157,7 +157,9 @@ export function NamedSectionViews({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const activeLiveAxis = sectionViews.activeLiveAxis ?? getActiveLiveSectionAxis(sectionViews.liveSection);
+  const activeLiveAxis = sectionViews.hasLiveSection
+    ? (sectionViews.activeLiveAxis ?? getActiveLiveSectionAxis(sectionViews.liveSection))
+    : null;
 
   const handleSave = () => {
     const label = name.trim();
@@ -224,13 +226,16 @@ export function NamedSectionViews({
                   size="xs"
                   variant={isActive ? 'default' : 'outline'}
                   type="button"
-                  className="h-7 text-xs font-semibold"
+                  className="h-7 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                   disabled={!!sectionViews.disabledReason}
                   aria-pressed={isActive}
                   data-section-quick-axis={axis}
                   data-section-quick-active={isActive ? 'true' : 'false'}
                   aria-label={t('display.sectionQuickCutAria', { axis: axis.toUpperCase() })}
-                  onClick={() => handleQuickCut(axis)}
+                  onClick={e => {
+                    e.currentTarget.blur();
+                    handleQuickCut(axis);
+                  }}
                 >
                   {axis.toUpperCase()}
                 </Button>

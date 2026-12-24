@@ -3995,8 +3995,49 @@
   left: auto;
   transform: none;
   right: calc(var(--inspector-open-w, 16px) + 12px);
-  bottom: 58px;
+  bottom: 96px;
   z-index: var(--z-toast);
+}
+
+.studio.ia-3panel:has([data-measure-hero='true']) [data-recovery-reopen='true'] {
+  bottom: 132px;
+}
+
+/* Solid opaque card for Section View out-of-bounds notice, lifted clear above bottom timeline (#1516) */
+.studio.ia-3panel .section-problem-toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 112px;
+  z-index: var(--z-toast);
+  max-width: min(520px, calc(100vw - 380px));
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--studio-border-strong, var(--border));
+  background: var(--studio-surface-elevated, var(--card));
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+  pointer-events: auto;
+}
+
+.studio.ia-3panel .section-problem-inline {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--studio-border-strong, var(--border));
+  background: var(--studio-surface-elevated, var(--card));
+  color: var(--foreground);
+  font-size: 11.5px;
+}
+
+/* Keep right Render settings panel above bottom animation/turntable bar (#1516) */
+.studio.ia-3panel[data-cad-workspace='Render'] .dock .right-col > .card.props.render-panel,
+.studio.ia-3panel .dock .card.props.render-panel {
+  max-height: calc(100vh - 248px);
+  margin-bottom: 64px;
 }
 
 .studio.ia-3panel:has(.hud[role='dialog']) [data-recovery-reopen='true'],

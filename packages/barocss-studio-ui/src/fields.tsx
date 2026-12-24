@@ -122,10 +122,11 @@ export interface SliderFieldProps extends Omit<ComponentProps<'input'>, 'type' |
   tooltip?: string;
   tooltipDesc?: string;
   tooltipFocus?: boolean;
+  numericInput?: boolean;
 }
 
 /**
- * CAD range slider field with Cobalt thumb and tabular-nums readout.
+ * CAD range slider field with Cobalt thumb and tabular-nums readout (or direct numeric input).
  */
 function SliderField({
   label,
@@ -136,12 +137,18 @@ function SliderField({
   tooltip,
   tooltipDesc,
   tooltipFocus,
+  numericInput = false,
   className,
   'aria-label': ariaLabel,
+  min,
+  max,
+  step,
   ...props
 }: SliderFieldProps) {
   const display = formatValue ? formatValue(value) : String(Math.round(value * 100) / 100);
   const labelText = typeof label === 'string' ? label : undefined;
+  const minNum = typeof min === 'number' ? min : min !== undefined ? Number(min) : undefined;
+  const maxNum = typeof max === 'number' ? max : max !== undefined ? Number(max) : undefined;
   return (
     <label
       data-slot="slider-field"
@@ -156,15 +163,44 @@ function SliderField({
           data-tip={tooltip}
           data-tip-desc={tooltipDesc}
           data-tip-focus={tooltipFocus ? true : undefined}
+          min={min}
+          max={max}
+          step={step}
           value={value}
           onChange={e => onValueChange(Number(e.target.value))}
           className="h-4 w-full min-w-0 cursor-pointer accent-[var(--studio-accent)]"
           {...props}
         />
-        <em className="min-w-[36px] text-right font-mono text-[11px] not-italic text-muted-foreground tabular-nums">
-          {display}
-          {unit ? ` ${unit}` : ''}
-        </em>
+        {numericInput ? (
+          <span className="inline-flex shrink-0 items-center gap-0.5">
+            <input
+              type="number"
+              aria-label={`${ariaLabel ?? labelText ?? 'Value'} numeric`}
+              data-slider-numeric-input="true"
+              min={min}
+              max={max}
+              step={step ?? 'any'}
+              value={Math.round(value * 1000) / 1000}
+              onChange={e => {
+                const raw = Number(e.target.value);
+                if (!Number.isFinite(raw)) return;
+                const clamped = Math.min(
+                  maxNum !== undefined && Number.isFinite(maxNum) ? maxNum : Infinity,
+                  Math.max(minNum !== undefined && Number.isFinite(minNum) ? minNum : -Infinity, raw),
+                );
+                onValueChange(clamped);
+              }}
+              onKeyDown={e => e.stopPropagation()}
+              className="h-6 w-14 rounded border border-border bg-[var(--studio-field)] px-1 text-right font-mono text-[11px] text-foreground tabular-nums"
+            />
+            {unit && <em className="font-mono text-[10.5px] not-italic text-muted-foreground">{unit}</em>}
+          </span>
+        ) : (
+          <em className="min-w-[36px] text-right font-mono text-[11px] not-italic text-muted-foreground tabular-nums">
+            {display}
+            {unit ? ` ${unit}` : ''}
+          </em>
+        )}
       </span>
     </label>
   );

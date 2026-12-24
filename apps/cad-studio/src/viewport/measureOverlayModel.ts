@@ -20,8 +20,20 @@ import {
 } from '@barocss/cad-model/engine';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
+import { mmToDisplayUnit, normalizeLengthUnit } from '../app/lengthUnitFormat';
 import type { MeasureTarget } from '../app/measureTargets';
 import { measureQuantityText } from '../ui/quantityText';
+
+function formatOverlayLength(valueMm: number, units?: 'mm' | 'inch', prefix = ''): string {
+  const displayUnit = normalizeLengthUnit(units);
+  if (displayUnit === 'in') {
+    const inchVal = mmToDisplayUnit(valueMm, 'in');
+    const rounded = Math.round(inchVal * 1000) / 1000;
+    const text = Object.is(rounded, -0) ? '0' : String(rounded);
+    return `${prefix}${text} in`;
+  }
+  return `${prefix}${measureQuantityText(valueMm, 2)} mm`;
+}
 
 export interface PrimaryMeasuredDistance {
   readonly value: number;
@@ -122,6 +134,7 @@ export interface BuildMeasureOverlayInput {
   readonly approximate: boolean;
   readonly canDriveParallel?: boolean;
   readonly canDriveDistance?: boolean;
+  readonly units?: 'mm' | 'inch';
 }
 
 function addVec(a: Vec3, b: Vec3): Vec3 {
@@ -220,7 +233,7 @@ function cylinderRimCenter(
   return addVec(axisOrigin, scaleVec(axis, dot(toCentroid, axis)));
 }
 
-function buildDiameterOverlay(item: MeasureOverlayItem): MeasureDiameterOverlay | null {
+function buildDiameterOverlay(item: MeasureOverlayItem, units?: 'mm' | 'inch'): MeasureDiameterOverlay | null {
   if (item.pick.face !== undefined) {
     const face = item.mesh.faces[item.pick.face];
     if (!face) return null;
@@ -237,7 +250,7 @@ function buildDiameterOverlay(item: MeasureOverlayItem): MeasureDiameterOverlay 
         b: addVec(center, scaleVec(radial, r)),
         center,
         diameterMm,
-        label: `Ø ${measureQuantityText(diameterMm, 2)} mm`,
+        label: formatOverlayLength(diameterMm, units, 'Ø '),
       });
     }
     if (face.radius !== undefined && face.radius > 1e-6) {
@@ -261,7 +274,7 @@ function buildDiameterOverlay(item: MeasureOverlayItem): MeasureDiameterOverlay 
         b: addVec(center, scaleVec(radial, r)),
         center,
         diameterMm,
-        label: `Ø ${measureQuantityText(diameterMm, 2)} mm`,
+        label: formatOverlayLength(diameterMm, units, 'Ø '),
       });
     }
     return null;
@@ -282,7 +295,7 @@ function buildDiameterOverlay(item: MeasureOverlayItem): MeasureDiameterOverlay 
         b: addVec(circle.centre, scaleVec(radial, r)),
         center: circle.centre,
         diameterMm,
-        label: `Ø ${measureQuantityText(diameterMm, 2)} mm`,
+        label: formatOverlayLength(diameterMm, units, 'Ø '),
       });
     }
     // Fallback: curved cylinder rim edge without `nativeCircle` — inspect adjacent cylindrical faces.
@@ -304,7 +317,7 @@ function buildDiameterOverlay(item: MeasureOverlayItem): MeasureDiameterOverlay 
             b: addVec(center, scaleVec(radial, r)),
             center,
             diameterMm,
-            label: `Ø ${measureQuantityText(diameterMm, 2)} mm`,
+            label: formatOverlayLength(diameterMm, units, 'Ø '),
           });
         }
         if (face.radius !== undefined && face.radius > 1e-6) {
@@ -329,7 +342,7 @@ function buildDiameterOverlay(item: MeasureOverlayItem): MeasureDiameterOverlay 
             b: addVec(center, scaleVec(radial, r)),
             center,
             diameterMm,
-            label: `Ø ${measureQuantityText(diameterMm, 2)} mm`,
+            label: formatOverlayLength(diameterMm, units, 'Ø '),
           });
         }
       }
@@ -340,7 +353,7 @@ function buildDiameterOverlay(item: MeasureOverlayItem): MeasureDiameterOverlay 
   return null;
 }
 
-function buildEdgeLengthOverlay(item: MeasureOverlayItem): MeasureEdgeLengthOverlay | null {
+function buildEdgeLengthOverlay(item: MeasureOverlayItem, units?: 'mm' | 'inch'): MeasureEdgeLengthOverlay | null {
   if (item.pick.edge === undefined) return null;
   const edge = item.mesh.edges[item.pick.edge];
   if (!edge) return null;
@@ -367,15 +380,16 @@ function buildEdgeLengthOverlay(item: MeasureOverlayItem): MeasureEdgeLengthOver
     b: edge.b,
     offsetDir,
     lengthMm,
-    label: `L ${measureQuantityText(lengthMm, 2)} mm`,
+    label: formatOverlayLength(lengthMm, units, 'L '),
   });
 }
 
 /** Single-source-of-truth builder for single-entity 3D dimension overlays (`Ø` diameter or `L` edge length). */
 export function buildSingleEntityMeasureOverlay(
   item: MeasureOverlayItem,
+  units?: 'mm' | 'inch',
 ): MeasureDiameterOverlay | MeasureEdgeLengthOverlay | null {
-  return buildDiameterOverlay(item) ?? buildEdgeLengthOverlay(item);
+  return buildDiameterOverlay(item, units) ?? buildEdgeLengthOverlay(item, units);
 }
 
 function buildAngleOverlay(
@@ -460,10 +474,11 @@ export function buildMeasureOverlay({
   approximate,
   canDriveParallel = false,
   canDriveDistance = false,
+  units,
 }: BuildMeasureOverlayInput): MeasureOverlay | null {
   // Single-pick cylindrical/arc measurement -> diameter arrow (`Ø X mm`), or straight edge -> `L X mm`.
   if (items && items.length === 1 && items[0]) {
-    return buildSingleEntityMeasureOverlay(items[0]);
+    return buildSingleEntityMeasureOverlay(items[0], units);
   }
 
   if (!measured) return null;
@@ -492,7 +507,7 @@ export function buildMeasureOverlay({
       a: measured.a,
       b: measured.b,
       valueMm,
-      label: `${approximate ? '≈' : ''}${measureQuantityText(valueMm, 2)} mm`,
+      label: formatOverlayLength(valueMm, units, approximate ? '≈' : ''),
       ...(secondaryAngle ? { secondaryAngle } : {}),
       drivable,
     });
@@ -564,6 +579,170 @@ export function applyParallelFaceDriveOffset(
     }
   }
 
+  return { ok: false, error: lastError };
+}
+
+/**
+ * Drive a single cylindrical face (or circular rim edge) to a target diameter `targetDiameterMm`
+ * via Class 1 parametric inverse (`+0` nodes) with `offset-face` fallback.
+ */
+export function applyCircleDiameterDrive(
+  doc: StudioDoc,
+  bodies: readonly BodyResult[],
+  item: MeasureOverlayItem,
+  targetDiameterMm: number,
+): ParallelFaceDriveResult {
+  if (!Number.isFinite(targetDiameterMm) || targetDiameterMm <= 1e-3) {
+    return { ok: false, error: studioT(loadStudioLocale(), 'measure.driveErrorPositive') };
+  }
+  const bodyIndex = item.pick.body;
+  const body = bodies[bodyIndex];
+  if (!body) return { ok: false, error: studioT(loadStudioLocale(), 'measure.driveErrorFailed') };
+
+  let faceIndex: number | null = null;
+  if (item.pick.face !== undefined) {
+    const f = body.mesh.faces[item.pick.face];
+    if (f && (f.exact?.kind === 'cylinder' || (typeof f.radius === 'number' && f.radius > 1e-6))) {
+      faceIndex = item.pick.face;
+    }
+  } else if (item.pick.edge !== undefined) {
+    const edge = body.mesh.edges[item.pick.edge];
+    if (edge && Array.isArray(edge.faces)) {
+      for (const fi of edge.faces) {
+        const f = body.mesh.faces[fi];
+        if (f && (f.exact?.kind === 'cylinder' || (typeof f.radius === 'number' && f.radius > 1e-6))) {
+          faceIndex = fi;
+          break;
+        }
+      }
+    }
+  }
+  if (faceIndex === null) {
+    return { ok: false, error: studioT(loadStudioLocale(), 'measure.driveErrorFailed') };
+  }
+  const face = body.mesh.faces[faceIndex];
+  const currentRadius = face.exact?.kind === 'cylinder' ? face.exact.r : face.radius;
+  if (typeof currentRadius !== 'number' || !Number.isFinite(currentRadius) || currentRadius <= 1e-6) {
+    return { ok: false, error: studioT(loadStudioLocale(), 'measure.driveErrorFailed') };
+  }
+  const targetRadius = targetDiameterMm / 2;
+  const deltaR = targetRadius - currentRadius;
+  if (Math.abs(deltaR) < 1e-6) {
+    return { ok: true, doc, unchanged: true, delta: 0, mode: 'none' };
+  }
+
+  const isHole = face.exact?.kind === 'cylinder' && face.exact.out === -1;
+  const signedCandidates = isHole ? [-deltaR, deltaR] : [deltaR, -deltaR];
+  const offsetCmd = commands.find(c => c.id === 'offset-face');
+  let lastError = studioT(loadStudioLocale(), 'measure.driveErrorFailed');
+
+  for (const signedDelta of signedCandidates) {
+    const ctx: Ctx = {
+      doc,
+      bodies: [...bodies],
+      selection: { faces: [{ body: bodyIndex, face: faceIndex }], edges: [], bodies: [] },
+    };
+    try {
+      const inverse = resolveStudioDirectEditInverse('offset-face', ctx, { d: signedDelta });
+      if (inverse) {
+        const evalRes = evaluateDoc(inverse.doc, 1);
+        if (evalRes.ok) {
+          return { ok: true, doc: inverse.doc, delta: signedDelta, mode: inverse.activeMode };
+        }
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+    if (offsetCmd?.build) {
+      try {
+        const nextDoc = offsetCmd.build(ctx, { d: signedDelta });
+        const evalRes = evaluateDoc(nextDoc, 1);
+        if (evalRes.ok) {
+          return { ok: true, doc: nextDoc, delta: signedDelta, mode: 'direct-offset' };
+        }
+      } catch (err) {
+        lastError = err instanceof Error ? err.message.replace(/^\[\w+\] /, '') : String(err);
+      }
+    }
+  }
+  return { ok: false, error: lastError };
+}
+
+/**
+ * Drive a straight edge's length to `targetLengthMm` by offsetting a perpendicular planar end face
+ * via Class 1 parametric inverse (`+0` nodes) with `offset-face` fallback.
+ */
+export function applyEdgeLengthDrive(
+  doc: StudioDoc,
+  bodies: readonly BodyResult[],
+  item: MeasureOverlayItem,
+  targetLengthMm: number,
+): ParallelFaceDriveResult {
+  if (!Number.isFinite(targetLengthMm) || targetLengthMm <= 1e-3) {
+    return { ok: false, error: studioT(loadStudioLocale(), 'measure.driveErrorPositive') };
+  }
+  if (item.pick.edge === undefined) {
+    return { ok: false, error: studioT(loadStudioLocale(), 'measure.driveErrorFailed') };
+  }
+  const bodyIndex = item.pick.body;
+  const body = bodies[bodyIndex];
+  const edge = body?.mesh.edges[item.pick.edge];
+  if (!body || !edge) return { ok: false, error: studioT(loadStudioLocale(), 'measure.driveErrorFailed') };
+
+  const currentLen = len(sub(edge.b, edge.a));
+  if (!(currentLen > 1e-6)) return { ok: false, error: studioT(loadStudioLocale(), 'measure.driveErrorFailed') };
+  const delta = targetLengthMm - currentLen;
+  if (Math.abs(delta) < 1e-6) {
+    return { ok: true, doc, unchanged: true, delta: 0, mode: 'none' };
+  }
+  const edgeDir = safeUnit(sub(edge.b, edge.a));
+  if (!edgeDir) return { ok: false, error: studioT(loadStudioLocale(), 'measure.driveErrorFailed') };
+
+  const endFaces: number[] = [];
+  for (let fi = 0; fi < body.mesh.faces.length; fi++) {
+    const f = body.mesh.faces[fi];
+    if (!f || (f.kind !== 'plane' && f.exact?.kind !== 'plane')) continue;
+    const n = faceOutwardNormal(f);
+    if (!n || Math.abs(dot(n, edgeDir)) < 0.99) continue;
+    const dB = Math.abs(dot(sub(edge.b, f.centroid), n));
+    const dA = Math.abs(dot(sub(edge.a, f.centroid), n));
+    if (dB < 0.1 || dA < 0.1) endFaces.push(fi);
+  }
+  if (!endFaces.length) {
+    return { ok: false, error: studioT(loadStudioLocale(), 'measure.driveErrorFailed') };
+  }
+
+  const offsetCmd = commands.find(c => c.id === 'offset-face');
+  let lastError = studioT(loadStudioLocale(), 'measure.driveErrorFailed');
+  for (const faceIndex of endFaces) {
+    const ctx: Ctx = {
+      doc,
+      bodies: [...bodies],
+      selection: { faces: [{ body: bodyIndex, face: faceIndex }], edges: [], bodies: [] },
+    };
+    try {
+      const inverse = resolveStudioDirectEditInverse('offset-face', ctx, { d: delta });
+      if (inverse) {
+        const evalRes = evaluateDoc(inverse.doc, 1);
+        if (evalRes.ok) {
+          return { ok: true, doc: inverse.doc, delta, mode: inverse.activeMode };
+        }
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+    if (offsetCmd?.build) {
+      try {
+        const nextDoc = offsetCmd.build(ctx, { d: delta });
+        const evalRes = evaluateDoc(nextDoc, 1);
+        if (evalRes.ok) {
+          return { ok: true, doc: nextDoc, delta, mode: 'direct-offset' };
+        }
+      } catch (err) {
+        lastError = err instanceof Error ? err.message.replace(/^\[\w+\] /, '') : String(err);
+      }
+    }
+  }
   return { ok: false, error: lastError };
 }
 

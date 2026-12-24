@@ -249,6 +249,9 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   if (/^The wall thickness folds across a tight curve\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.thicken.foldsTitle');
   }
+  if (/^Replacement would collapse the solid\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.replaceFaceCollapse.title');
+  }
   return null;
 }
 
@@ -352,7 +355,34 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   if (/^A fillet or chamfer takes up to 64 edges at once/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.finishEdgesLimit.hint');
   }
+  if (/^Pick a plane that leaves space to the opposite face at every corner\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.replaceFaceCollapse.hint');
+  }
+  if (/^Use a fitted closed cubic rail, a midpoint twist between -180° and 180°, and a positive midpoint scale\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.sweepLawBounds.hint');
+  }
   return null;
+}
+
+function localizeDiagnosticEntityChip(label: string, locale: StudioLocale): string {
+  if (locale !== 'ko') return label;
+  return label
+    .replace(/\bBox\s+(\d+)\b/g, '박스 $1')
+    .replace(/\bCylinder\s+(\d+)\b/g, '원통 $1')
+    .replace(/\bSphere\s+(\d+)\b/g, '구 $1')
+    .replace(/\bTop face\b/gi, '윗면')
+    .replace(/\bBottom face\b/gi, '아랫면')
+    .replace(/\bFront face\b/gi, '앞면')
+    .replace(/\bBack face\b/gi, '뒷면')
+    .replace(/\bLeft face\b/gi, '왼쪽 면')
+    .replace(/\bRight face\b/gi, '오른쪽 면');
+}
+
+function localizeDiagnosticFeatureName(name: string, locale: StudioLocale): string {
+  if (locale !== 'ko') return name;
+  return name
+    .replace(/\balong\s+Custom\s+Sweep\b/gi, '· 사용자 경로')
+    .replace(/\balong\s+/gi, '· ');
 }
 
 export interface FeatureFailureNoticeProps {
@@ -591,10 +621,15 @@ export function FeatureFailureNotice({
   const rawDisplayFailedFeature = error.failedFeature && !/no matching history step/i.test(error.failedFeature)
     ? humanizeHudStepText(replaceInternalBodyIds(error.failedFeature, locale), doc)
     : undefined;
-  const displayFailedFeature = rawDisplayFailedFeature && isTextReliefRefusal
-    ? formatTextReliefTargetDisplay(rawDisplayFailedFeature, locale)
-    : rawDisplayFailedFeature;
-  const sanitizedDetail = sanitizeKernelDetailText(error.detail, doc, locale);
+  const displayFailedFeature = rawDisplayFailedFeature
+    ? (isTextReliefRefusal
+        ? formatTextReliefTargetDisplay(rawDisplayFailedFeature, locale)
+        : localizeDiagnosticFeatureName(rawDisplayFailedFeature, locale))
+    : undefined;
+  const rawSanitizedDetail = sanitizeKernelDetailText(error.detail, doc, locale);
+  const sanitizedDetail = rawSanitizedDetail
+    ? (localizeExtraValidationHint(rawSanitizedDetail, locale) ?? rawSanitizedDetail)
+    : rawSanitizedDetail;
   const viewportH = typeof window !== 'undefined' && window.innerHeight > 320 ? window.innerHeight : 760;
   const errorCardLayout = resolvePartsErrorCardLayout(viewportH, 52, 168);
   const showKernelDetails = Boolean(sanitizedDetail && (!textReliefRefusal || textReliefRefusal.requiresKernelDetails));
@@ -622,7 +657,7 @@ export function FeatureFailureNotice({
             <span>{metricLabels.limit}: {formatDiagnosticValue(kd.limit, unit)}</span>
           )}
           {entities.slice(0, 3).map(entity => {
-            const label = humanizeFaceName(entity.id, doc);
+            const label = localizeDiagnosticEntityChip(humanizeFaceName(entity.id, doc), locale);
             return (
               <button
                 key={entity.id}

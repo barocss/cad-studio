@@ -547,3 +547,39 @@ test('Wave 60B (6): 2D Sketch D tool resolves direct edge press -> pull-out acro
   assert.equal(doneRectEdge.key, 'done:0:width');
   assert.equal(doneRectEdge.target?.kind, 'linear');
 });
+
+test('buildSingleEntityMeasureOverlay formats Ø diameter badge in inches when units=inch', async () => {
+  const { buildSingleEntityMeasureOverlay } = await import('../src/viewport/measureOverlayModel');
+  const cylItem = {
+    pick: { body: 0, face: 0 },
+    mesh: {
+      positions: new Float32Array([4, 0, 0, -4, 0, 0, 0, 4, 8]),
+      indices: new Uint32Array([0, 1, 2]),
+      normals: new Float32Array([1, 0, 0, -1, 0, 0, 0, 1, 0]),
+      faceOfVertex: new Uint32Array([0, 0, 0]),
+      edgeLines: new Float32Array(0),
+      edgeOfSegment: new Uint32Array(0),
+      bounds: { min: [-4, -4, 0] as Vec3, max: [4, 4, 8] as Vec3 },
+      faces: [
+        {
+          index: 0,
+          name: 'bore',
+          kind: 'curved' as const,
+          normal: [1, 0, 0] as Vec3,
+          centroid: [4, 0, 4] as Vec3,
+          area: 201.06,
+          radius: 4,
+          exact: { kind: 'cylinder' as const, c: [0, 0, 0] as Vec3, a: [0, 0, 1] as Vec3, r: 4, out: -1 as const },
+        },
+      ],
+      edges: [],
+    },
+  };
+  const mmOverlay = buildSingleEntityMeasureOverlay(cylItem as never, 'mm');
+  assert.equal(mmOverlay?.kind, 'diameter');
+  assert.equal(mmOverlay?.label, 'Ø 8 mm');
+
+  const inOverlay = buildSingleEntityMeasureOverlay(cylItem as never, 'inch');
+  assert.equal(inOverlay?.kind, 'diameter');
+  assert.equal(inOverlay?.label, 'Ø 0.315 in');
+});

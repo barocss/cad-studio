@@ -118,3 +118,35 @@ test('RenderShotsStrip displays resolution and export filename tooltip for selec
   assert.match(html, /1440×900/);
   assert.match(html, /housing-shot-1\.png/);
 });
+
+test('matchEngineeringSwatch matches semantically regardless of key order or hex case after Undo, and CPU RenderPanel enables raster snapshot', () => {
+  // Reordered finish keys & uppercase hex color (e.g. after Undo/JSON round-trip) must still match Brushed Al.
+  const restored = {
+    opacity: 1,
+    roughness: 0.28,
+    metallic: 0.92,
+    color: '#CDD3DA' as const,
+    finish: { axis: [1, 0, 0] as [number, number, number], strength: 0.45, scale: 0.5, kind: 'brushed' as const },
+  };
+  assert.equal(matchEngineeringSwatch(restored), 'brushed-aluminum');
+
+  // When WebGPU is unavailable (`available: false`), raster snapshot export button in RenderPanel must remain enabled.
+  const html = renderToStaticMarkup(
+    createElement(RenderPanel, {
+      render: defaultRender(),
+      selectedKeys: [],
+      onChange: () => {},
+      onSaveCamera: () => {},
+      onUseCamera: () => {},
+      onExport: () => {},
+      available: false,
+      geometryReady: true,
+      fov: 40,
+      onFov: () => {},
+      onPickFocus: () => undefined,
+      onCreatePathTrace: async () => { throw new Error('unused'); },
+      imageName: 'cpu-preview.png',
+    }),
+  );
+  assert.doesNotMatch(html, /aria-label="[^"]*(?:Export|내보내기)[^"]*"[^>]*disabled/);
+});
