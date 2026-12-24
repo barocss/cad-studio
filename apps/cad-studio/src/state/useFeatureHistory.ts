@@ -19,6 +19,44 @@ export function syncActiveFeatureStepNode(index: number | null): void {
   activeFeatureStepNode = index;
 }
 
+/**
+ * When Remove History collapses a body whose upstream chain included `defeature` or `delete-face`,
+ * replace the stale primitive label on the new `base-feature` node with the body's current bounding
+ * dimensions unless the user explicitly gave the body a custom name (#1415).
+ */
+export function sanitizeRemovedHistoryBaseFeatureName(
+  prevDoc: StudioDoc,
+  nextDoc: StudioDoc,
+  targetBody: BodyResult | undefined,
+): StudioDoc {
+  if (!targetBody?.mesh?.bounds) return nextDoc;
+  const prevNodes = new Set(prevDoc.nodes);
+  const baseIdx = nextDoc.nodes.findIndex(n => n.kind === 'base-feature' && !prevNodes.has(n));
+  if (baseIdx < 0) return nextDoc;
+  const baseNode = nextDoc.nodes[baseIdx];
+  if (!baseNode || baseNode.kind !== 'base-feature') return nextDoc;
+
+  const customName = prevDoc.bodies?.[targetBody.key]?.name?.trim();
+  if (customName && baseNode.name === customName) return nextDoc;
+
+  const nextNodeSet = new Set(nextDoc.nodes);
+  const removedNodes = prevDoc.nodes.filter(n => !nextNodeSet.has(n));
+  const hadFeatureRemoval = removedNodes.some(n => n.kind === 'defeature' || n.kind === 'delete-face');
+  if (!hadFeatureRemoval) return nextDoc;
+
+  const { min, max } = targetBody.mesh.bounds;
+  const dx = Math.abs(max[0] - min[0]);
+  const dy = Math.abs(max[1] - min[1]);
+  const dz = Math.abs(max[2] - min[2]);
+  if (![dx, dy, dz].every(v => Number.isFinite(v) && v > 1e-4)) return nextDoc;
+  const fmt = (v: number) => String(+(Math.round(v * 10) / 10));
+  const dimLabel = `${fmt(dx)}×${fmt(dy)}×${fmt(dz)} mm`;
+
+  const nextNodes = nextDoc.nodes.slice();
+  nextNodes[baseIdx] = { ...baseNode, name: dimLabel };
+  return { ...nextDoc, nodes: nextNodes };
+}
+
 export type DeleteSelectionTarget =
   | { readonly kind: 'node'; readonly index: number }
   | { readonly kind: 'bodies'; readonly indices: readonly number[] }
@@ -380,7 +418,11 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
     const label = featureLabel(doc.nodes[index], index, doc.nodes);
     let next: StudioDoc;
     try {
-      next = applyRemoveHistory(doc, bodies, target.bodyIndex);
+      next = sanitizeRemovedHistoryBaseFeatureName(
+        doc,
+        applyRemoveHistory(doc, bodies, target.bodyIndex),
+        bodies[target.bodyIndex],
+      );
     } catch (error) {
       setToast({ title: `Cannot remove history for ${label}`, hint: error instanceof Error ? error.message : String(error), detail: '' });
       return;

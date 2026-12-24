@@ -355,6 +355,27 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   Voxel: '복셀 크기',
   'Drain Ø': '배출구 지름',
   'Convert mesh to B-Rep': '메시 → B-Rep 변환',
+  // Bed Split (#1416)
+  Printer: '프린터',
+  Connector: '연결 방식',
+  'Pin Ø': '핀 지름 (Ø)',
+  'Pin length': '핀 길이',
+  'Per cut': '절단면당 개수',
+  'Fit (radial)': '끼워맞춤 여유 (반경)',
+  'Wall round a bore': '보어 주변 벽 두께',
+  // Direct Face Edit: Split Face & Defeature (#1417)
+  'Split by': '분할 기준',
+  'Pull axis': '탈형 축',
+  'Pull X': '탈형 X',
+  'Pull Y': '탈형 Y',
+  'Pull Z': '탈형 Z',
+  'Max hole Ø (0: keep)': '최대 구멍 Ø (0: 유지)',
+  'Max fillet R (0: keep)': '최대 필렛 R (0: 유지)',
+  'Max chamfer W (0: keep)': '최대 모따기 W (0: 유지)',
+  'Max pocket depth (0: keep)': '최대 포켓 깊이 (0: 유지)',
+  'Max boss Ø (0: keep)': '최대 보스 Ø (0: 유지)',
+  'Keep selected faces': '선택한 면 유지',
+  'Move edge': '모서리 이동',
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -617,6 +638,17 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   Hat: '햇(Hat) 형상',
   'Keep %': '유지 비율 (%)',
   'Target triangles': '목표 삼각형 수',
+  // Bed Split (#1416)
+  'Dowel (a separate pin)': '다웰 (별도 핀)',
+  'Plug (a pin on one piece)': '플러그 (일체형 돌기 핀)',
+  // Direct Face Edit: Split Face & Defeature (#1417)
+  'Parting / pull direction': '파팅 / 탈형 방향',
+  'Projected curve': '투영 곡선',
+  'X axis': 'X축',
+  'Y axis': 'Y축',
+  'Z axis': 'Z축',
+  'No (simplify whole body)': '아니오 (전체 바디 단순화)',
+  'Yes (protect picked faces)': '예 (선택한 면 보호)',
 });
 
 export const NODE_FIELD_HINT_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -642,6 +674,9 @@ export const NODE_FIELD_HINT_EXTRA_KO: Readonly<Record<string, string>> = Object
  * while preserving numeric/code suffixes verbatim.
  */
 export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Object.freeze([
+  ['Delete face · Heal through hole', '면 삭제 · 관통 구멍 치유'],
+  ['Delete face · Heal fillet', '면 삭제 · 필렛 치유'],
+  ['Delete face', '면 삭제'],
   ['Base feature', '기본 피처'],
   ['Offset plane', '오프셋 평면'],
   ['Tangent plane', '접선 평면'],

@@ -1681,7 +1681,10 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
           setPalette(false); setRendering(false); setPlaying(false); setDrawing(false);
         },
         clearInputNotice: () => setToast(null),
-        clearActiveCommand: () => cancel(),
+        clearActiveCommand: () => {
+          cancel();
+          setEditNode(null);
+        },
         onStartSketch: resumeCommand => {
           pendingAfterSketchCommandRef.current = resumeCommand ?? null;
           setToast(null);

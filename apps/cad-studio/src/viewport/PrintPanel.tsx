@@ -11,7 +11,7 @@ import { PrintLayerHeight } from './PrintLayerHeight';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { humanizeBrepFaceLabel } from '../ui/brepFaceLabel';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import type { PrintOptions, PrintState } from './usePrintLayers';
 import type { PrintPreviewPatch } from './printSettings';
@@ -56,18 +56,69 @@ function formatDimsMm(bounds: readonly [number, number, number]): string {
   return `${bounds.map(v => +(Math.round(v * 100) / 100)).join(' × ')} mm`;
 }
 
-function placementStatusBadge(placement: PrintBedPlacementAssessment): { text: string; tone: 'partial' | 'warn' | 'muted' } {
-  if (placement.validity === 'pending') return { text: 'Pending', tone: 'muted' };
-  if (placement.facePlacement?.status === 'conflict') return { text: 'Face conflict', tone: 'warn' };
-  if (placement.facePlacement?.status === 'invalid') return { text: 'Face missing', tone: 'warn' };
-  if (placement.bedFitStatus === 'exceeds') return { text: 'Exceeds bed', tone: 'warn' };
+function placementStatusBadge(
+  placement: PrintBedPlacementAssessment,
+  t: StudioTranslateFn,
+): { text: string; tone: 'partial' | 'warn' | 'muted' } {
+  if (placement.validity === 'pending') return { text: t('mfg.print.status.pending'), tone: 'muted' };
+  if (placement.facePlacement?.status === 'conflict') return { text: t('mfg.print.status.faceConflict'), tone: 'warn' };
+  if (placement.facePlacement?.status === 'invalid') return { text: t('mfg.print.status.faceMissing'), tone: 'warn' };
+  if (placement.bedFitStatus === 'exceeds') return { text: t('mfg.print.status.exceedsBed'), tone: 'warn' };
   if (placement.bedFitStatus === 'fits') {
     return placement.facePlacement?.status === 'obstructed'
-      ? { text: 'Fits · face obstructed', tone: 'warn' }
-      : { text: 'Current · Fits', tone: 'partial' };
+      ? { text: t('mfg.print.status.fitsObstructed'), tone: 'warn' }
+      : { text: t('mfg.print.status.currentFits'), tone: 'partial' };
   }
-  if (placement.bedFitStatus === 'no-geometry') return { text: 'No solid body', tone: 'muted' };
-  return { text: 'No printer', tone: 'muted' };
+  if (placement.bedFitStatus === 'no-geometry') return { text: t('mfg.print.status.noSolidBody'), tone: 'muted' };
+  return { text: t('mfg.print.status.noPrinter'), tone: 'muted' };
+}
+
+/** Localizes well-known English bed-fit verdict strings returned by `@barocss/cad-model/mfg` (#1417). */
+export function localizePrintBedFitMessage(raw: string, t: StudioTranslateFn): string {
+  if (!raw) return raw;
+  const allFit = /^All (\d+) bodies fit\b(.*)$/i.exec(raw.trim());
+  if (allFit) {
+    return t('mfg.print.bedFit.allBodiesFit', { count: allFit[1]! });
+  }
+  if (/^Fits(?: on)?(?: the)?(?: printer)? bed\b/i.test(raw.trim()) || /^Body fits\b/i.test(raw.trim())) {
+    return t('mfg.print.bedFit.singleFits');
+  }
+  const exceedsCount = /^(\d+) of (\d+) bodies exceed\b/i.exec(raw.trim());
+  if (exceedsCount) {
+    return t('mfg.print.bedFit.someExceed', { exceeded: exceedsCount[1]!, total: exceedsCount[2]! });
+  }
+  const exceedsWithDetail = /^Exceeds\s+(.+)$/i.exec(raw.trim());
+  if (exceedsWithDetail) {
+    return t('mfg.print.bedFit.exceedsDetail', { detail: exceedsWithDetail[1]! });
+  }
+  if (/^Exceeds\b/i.test(raw.trim())) {
+    return t('mfg.print.bedFit.exceeds');
+  }
+  if (/^No printer\b|^Select a printer\b/i.test(raw.trim())) {
+    return t('mfg.print.bedFit.noPrinter');
+  }
+  if (/^No solid\b|^No visible solid\b/i.test(raw.trim())) {
+    return t('mfg.print.bedFit.noSolid');
+  }
+  return raw;
+}
+
+/** Localizes well-known English scope summary strings returned by `@barocss/cad-model/mfg` (#1417). */
+export function localizePrintScopeSummary(raw: string, t: StudioTranslateFn): string {
+  if (!raw) return raw;
+  const checked = /^(\d+) of (\d+) bodies checked\b/i.exec(raw.trim());
+  if (checked) {
+    return t('mfg.print.scope.checkedOfTotal', { checked: checked[1]!, total: checked[2]! });
+  }
+  const single = /^1 body checked\b/i.exec(raw.trim());
+  if (single) {
+    return t('mfg.print.scope.singleChecked');
+  }
+  const allChecked = /^(\d+) bodies checked\b/i.exec(raw.trim());
+  if (allChecked) {
+    return t('mfg.print.scope.manyChecked', { count: allChecked[1]! });
+  }
+  return raw;
 }
 
 export function PrintPanel({ options, onOptions, onDirection, state, reason, warnings = [], scopeHint, resetKey, printFace, placement, printerControls }: {
@@ -92,7 +143,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
   const d = !reason && state.stage === 'ready' ? state.display : null, max = Math.max(0, (state.count ?? d?.summary.count ?? 1) - 1), shown = Math.min(options.layer, max);
   const direction = options.direction ? directions.findIndex(x => x.value.every((v, i) => v === options.direction![i])) : -1;
   const estimatedHeight = +(d?.summary.layerHeight.value ?? 0.2).toFixed(4);
-  const statusBadge = placement ? placementStatusBadge(placement) : null;
+  const statusBadge = placement ? placementStatusBadge(placement, t) : null;
   const unknownSelectedPrinter = printerControls?.printerId && !printerControls.printers.some(p => p.id === printerControls.printerId);
 
   const handleSaveCustomPrinter = () => {
@@ -115,7 +166,13 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
   };
 
   return <div className="card" aria-label="Print layers" style={{ padding: '6px 10px', maxWidth: 420 }}>
-    <div role="status">{reason ?? state.error ?? (state.stage !== 'ready' ? 'Pending · current source layers are not ready' : `bed Z ${d!.layer.z.toFixed(3)} mm · ${d!.layer.contours.length} closed contours`)}{!reason && state.stage === 'ready' && warnings.length > 0 && <span className="warn" aria-label="Print contour warning"> {warnings.join(' ')}</span>}{scopeHint && <span aria-label="Print source scope"> {scopeHint}</span>}</div>
+    <div role="status">
+      {reason ?? state.error ?? (state.stage !== 'ready'
+        ? t('mfg.print.layersPending')
+        : t('mfg.print.bedZContours', { z: d!.layer.z.toFixed(3), count: d!.layer.contours.length }))}
+      {!reason && state.stage === 'ready' && warnings.length > 0 && <span className="warn" aria-label="Print contour warning"> {warnings.join(' ')}</span>}
+      {scopeHint && <span aria-label="Print source scope"> {scopeHint}</span>}
+    </div>
     {(printerControls || placement) && (
       <section className="print-placement-box" aria-label="Printer and bed placement">
         <div className="print-placement-header">
@@ -130,22 +187,22 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
           <>
             <div className="print-printer-row">
               <label>
-                <span>Printer</span>
+                <span>{t('mfg.print.printerLabel')}</span>
                 <NativeSelect
                   className="min-w-0 flex-1"
                   aria-label="Printer"
                   value={printerControls.printerId ?? ''}
                   onChange={e => printerControls.onSelectPrinter(e.target.value || null)}
                 >
-                  <option value="">Not chosen</option>
+                  <option value="">{t('mfg.print.notChosen')}</option>
                   {unknownSelectedPrinter && (
                     <option value={printerControls.printerId} disabled>
-                      Unavailable ({printerControls.printerId})
+                      {t('mfg.print.unavailablePrinter', { id: printerControls.printerId ?? '' })}
                     </option>
                   )}
                   {printerControls.printers.map(p => (
                     <option key={p.id} value={p.id}>
-                      {p.label} ({p.buildVolume.join('×')}){p.source === 'user' ? ' · Custom' : ''}
+                      {p.label} ({p.buildVolume.join('×')}){p.source === 'user' ? ` · ${t('mfg.print.customSuffix')}` : ''}
                     </option>
                   ))}
                 </NativeSelect>
@@ -163,14 +220,14 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                   setAddOpen(open => !open);
                 }}
               >
-                {addOpen ? 'Close' : '+ Add printer'}
+                {addOpen ? t('mfg.print.closeBtn') : t('mfg.print.addPrinterBtn')}
               </Button>
             </div>
             {addOpen && (
               <div className="print-printer-form" aria-label="New custom printer">
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                   <label style={{ flex: '1 1 120px', fontSize: 11, minWidth: 0 }}>
-                    Name
+                    {t('mfg.print.customName')}
                     <input
                       type="text"
                       aria-label="Printer name"
@@ -180,7 +237,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                     />
                   </label>
                   <label style={{ flex: '0 0 92px', fontSize: 11 }}>
-                    Process
+                    {t('mfg.print.customProcess')}
                     <NativeSelect
                       aria-label="Printer process"
                       value={newProcess}
@@ -208,15 +265,15 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
-                    Layer (mm)
+                    {t('mfg.print.customLayer')}
                     <input type="number" step="0.01" min="0.01" style={{ width: 64 }} aria-label="Custom printer layer height" value={newLayer} onChange={e => setNewLayer(e.target.value)} />
                   </label>
                   <div style={{ display: 'inline-flex', gap: 4 }}>
                     <Button type="button" size="xs" variant="secondary" aria-label="Save printer" onClick={handleSaveCustomPrinter}>
-                      Save printer
+                      {t('mfg.print.savePrinterBtn')}
                     </Button>
                     <Button type="button" size="xs" variant="outline" onClick={() => { setAddError(null); setAddOpen(false); }}>
-                      Cancel
+                      {t('mfg.print.cancelBtn')}
                     </Button>
                   </div>
                 </div>
@@ -229,15 +286,15 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
             )}
             <div className="print-printer-row">
               <label>
-                <span>Grouping</span>
+                <span>{t('mfg.print.groupingLabel')}</span>
                 <NativeSelect
                   className="min-w-0 flex-1"
                   aria-label="Placement grouping"
                   value={printerControls.objectsMode}
                   onChange={e => printerControls.onObjectsMode(e.target.value as ThreeMfObjectsMode)}
                 >
-                  <option value="body">Per body</option>
-                  <option value="component">Component group</option>
+                  <option value="body">{t('mfg.print.perBody')}</option>
+                  <option value="component">{t('mfg.print.componentGroup')}</option>
                 </NativeSelect>
               </label>
             </div>
@@ -249,10 +306,10 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
               className={`print-bed-verdict ${placement.bedFitStatus === 'exceeds' ? 'warn' : placement.bedFitStatus === 'fits' ? 'ok' : 'muted'}`}
               aria-label="Print bed fit result"
             >
-              {placement.bedFitMessage}
+              {localizePrintBedFitMessage(placement.bedFitMessage, t)}
             </div>
             <div className="muted" aria-label="Print part scope" style={{ fontSize: 11 }}>
-              {placement.scopeSummary}
+              {localizePrintScopeSummary(placement.scopeSummary, t)}
             </div>
             {placement.validity === 'valid' && placement.scopeBodies.length > 0 && (
               <ul className="print-scope-list" aria-label="Print checked bodies">
@@ -263,16 +320,16 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                   >
                     <span>
                       <strong>{body.name}</strong>
-                      {body.hasPrintFace && body.printFaceName ? ` · Print Face ${body.printFaceName}` : ''}
+                      {body.hasPrintFace && body.printFaceName ? ` · ${t('mfg.print.printFaceTag', { face: body.printFaceName })}` : ''}
                     </span>
                     <span className={body.fitsBed === false ? 'warn' : 'muted'}>
                       {body.status === 'hidden-excluded'
-                        ? 'hidden (excluded)'
+                        ? t('mfg.print.bodyStatus.hidden')
                         : body.status === 'bought-excluded'
-                          ? 'bought (excluded)'
+                          ? t('mfg.print.bodyStatus.bought')
                           : body.status === 'empty-mesh'
-                            ? 'empty mesh'
-                            : `${body.boundsMm ? formatDimsMm(body.boundsMm) : 'included'}${body.fitsBed === true ? ' · Fits' : body.fitsBed === false ? ` · Exceeds (+${+(Math.round((body.maxExcessMm ?? 0) * 100) / 100)} mm)` : ''}`}
+                            ? t('mfg.print.bodyStatus.emptyMesh')
+                            : `${body.boundsMm ? formatDimsMm(body.boundsMm) : t('mfg.print.bodyStatus.included')}${body.fitsBed === true ? ` · ${t('mfg.print.bodyStatus.fits')}` : body.fitsBed === false ? ` · ${t('mfg.print.bodyStatus.exceeds', { mm: +(Math.round((body.maxExcessMm ?? 0) * 100) / 100) })}` : ''}`}
                     </span>
                   </li>
                 ))}
@@ -284,29 +341,29 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
     )}
     <div className="print-layer-row">
       <label className="print-direction-field">
-        <span>Direction</span>
+        <span>{t('mfg.print.directionLabel')}</span>
         <NativeSelect className="min-w-0 flex-1" aria-label="Print direction" value={!options.direction ? 'default' : direction >= 0 ? String(direction) : 'custom'} onChange={e => onDirection(e.target.value === 'default' ? undefined : directions[Number(e.target.value)].value)}>
-          <option value="default">Default +Z</option>{directions.map((x, i) => <option key={x.label} value={i}>{x.label}</option>)}{direction < 0 && options.direction && <option value="custom" disabled>Given [{options.direction.join(', ')}]</option>}
+          <option value="default">{t('mfg.print.defaultDirZ')}</option>{directions.map((x, i) => <option key={x.label} value={i}>{x.label}</option>)}{direction < 0 && options.direction && <option value="custom" disabled>{t('mfg.print.givenDir', { vec: options.direction.join(', ') })}</option>}
         </NativeSelect>
       </label>
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-      <label><input type="checkbox" aria-label="Set layer height" checked={options.layerHeight !== undefined} onChange={e => onOptions({ layerHeight: e.target.checked ? estimatedHeight : undefined })} /> Set height</label>
+      <label><input type="checkbox" aria-label="Set layer height" checked={options.layerHeight !== undefined} onChange={e => onOptions({ layerHeight: e.target.checked ? estimatedHeight : undefined })} /> {t('mfg.print.setHeightLabel')}</label>
       {options.layerHeight !== undefined
         ? <PrintLayerHeight value={options.layerHeight} resetKey={resetKey} onCommit={layerHeight => onOptions({ layerHeight })} />
-        : <span className="muted" aria-label="Auto print layer height">auto {estimatedHeight} mm</span>}
+        : <span className="muted" aria-label="Auto print layer height">{t('mfg.print.autoHeight', { mm: estimatedHeight })}</span>}
     </div>
     <div className="print-layer-row">
       <label className="print-slider-field">
-        <span>Layer</span>
+        <span>{t('mfg.print.layerLabel')}</span>
         <input aria-label="Print layer" type="range" min={0} max={max} step={1} value={shown} disabled={!state.count || !!reason} onChange={e => onOptions({ layer: e.target.valueAsNumber })} />
       </label>
-      {d && <span className="print-layer-count mono" aria-label="Selected print layer">{d.layer.k + 1} of {d.summary.count}</span>}
+      {d && <span className="print-layer-count mono" aria-label="Selected print layer">{t('mfg.print.layerOfCount', { current: d.layer.k + 1, total: d.summary.count })}</span>}
     </div>
     {printFace && (
       <div className="print-face-controls" aria-label="Print Face" style={{ display: 'flex', flexDirection: 'column', gap: 5, padding: '8px 0 6px', borderTop: '1px solid var(--line-soft)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-          <span>Print Face (Z=0)</span>
+          <span>{t('mfg.print.printFaceHeader')}</span>
           <div style={{ display: 'inline-flex', gap: 4 }}>
             <Button
               type="button"
@@ -314,10 +371,12 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
               variant="outline"
               aria-label="Set Print Face"
               disabled={!printFace.canApplySelection}
-              title={printFace.canApplySelection ? 'Orient selected planar face onto the Z=0 build plate (Ctrl+B)' : 'Pick a planar face on a body first (Ctrl+B)'}
+              title={printFace.canApplySelection ? t('mfg.print.printFaceApplyTip') : t('mfg.print.printFacePickTip')}
               onClick={printFace.onApplySelection}
             >
-              {printFace.selectedFaceLabel ? `Use ${humanizeBrepFaceLabel(printFace.selectedFaceLabel)}` : 'Use selected face'}
+              {printFace.selectedFaceLabel
+                ? t('mfg.print.useFace', { face: humanizeBrepFaceLabel(printFace.selectedFaceLabel) })
+                : t('mfg.print.useSelectedFace')}
             </Button>
             {printFace.activeFaces.length > 0 && (
               <Button
@@ -327,7 +386,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
                 aria-label="Reset Print Face"
                 onClick={() => printFace.onReset()}
               >
-                Reset
+                {t('mfg.print.resetBtn')}
               </Button>
             )}
           </div>
@@ -337,21 +396,21 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
             <div className="muted" aria-label="Active Print Faces" style={{ fontSize: 12 }}>
               {printFace.activeFaces.map(f => {
                 if (printFace.placementStatus === 'pending') {
-                  return `${f.bodyName}: ${f.face} (pending recalculation)`;
+                  return t('mfg.print.faceState.pending', { body: f.bodyName, face: f.face });
                 }
                 if (printFace.placementStatus === 'conflict') {
-                  return `${f.bodyName}: ${f.face} (conflict — cannot orient together)`;
+                  return t('mfg.print.faceState.conflict', { body: f.bodyName, face: f.face });
                 }
                 if (printFace.placementStatus === 'invalid') {
-                  return `${f.bodyName}: ${f.face} (invalid — face unavailable)`;
+                  return t('mfg.print.faceState.invalid', { body: f.bodyName, face: f.face });
                 }
                 if (f.seated === false) {
                   const blocker = f.obstructedBy?.length
-                    ? `obstructed by ${f.obstructedBy.join(', ')}`
-                    : `+${Math.round((f.faceBedZ ?? 0) * 1000) / 1000} mm above Z=0`;
-                  return `${f.bodyName}: ${f.face} → group orientation only (${blocker})`;
+                    ? t('mfg.print.faceState.obstructedBy', { names: f.obstructedBy.join(', ') })
+                    : t('mfg.print.faceState.aboveBed', { mm: Math.round((f.faceBedZ ?? 0) * 1000) / 1000 });
+                  return t('mfg.print.faceState.groupOnly', { body: f.bodyName, face: f.face, blocker });
                 }
-                return `${f.bodyName}: ${f.face} → bed Z=0`;
+                return t('mfg.print.faceState.seated', { body: f.bodyName, face: f.face });
               }).join(' · ')}
             </div>
             {printFace.placementStatus && printFace.placementStatus !== 'none' && printFace.placementStatus !== 'seated' && printFace.placementMessage ? (
@@ -366,20 +425,20 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
             ) : null}
           </>
         ) : (
-          <div className="muted" style={{ fontSize: 12 }}>Select a planar face and press Ctrl+B to rest flat on Z=0.</div>
+          <div className="muted" style={{ fontSize: 12 }}>{t('mfg.print.printFaceHint')}</div>
         )}
       </div>
     )}
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--line-soft)' }}>
-      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><input type="checkbox" aria-label="Printed up to layer" checked={options.printed} onChange={e => onOptions({ printed: e.target.checked })} /> Printed up to layer</label>
-      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><input type="checkbox" aria-label="Print supports" checked={options.supports} onChange={e => onOptions({ supports: e.target.checked })} /> Supports</label>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><input type="checkbox" aria-label="Printed up to layer" checked={options.printed} onChange={e => onOptions({ printed: e.target.checked })} /> {t('mfg.print.printedUpToLayer')}</label>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><input type="checkbox" aria-label="Print supports" checked={options.supports} onChange={e => onOptions({ supports: e.target.checked })} /> {t('mfg.print.supportsLabel')}</label>
     </div>
-    {d && <div className="mt-1.5 text-[11.5px] leading-[1.45]">Top <span className="whitespace-nowrap">{d.top.toFixed(3)} mm</span> · <span className="whitespace-nowrap">{d.summary.supportColumns.length} support columns</span> · <span className="whitespace-nowrap">{d.summary.supportVolume.toFixed(3)} mm³</span>
-      <details style={{ marginTop: 4 }}><summary>Model → bed (mm)</summary><code>{[0, 1, 2, 3].map(row => [0, 1, 2, 3].map(col => d.summary.modelToBed[col * 4 + row].toFixed(3)).join(' ')).join('\n')}</code></details>
+    {d && <div className="mt-1.5 text-[11.5px] leading-[1.45]">{t('mfg.print.topHeight', { mm: d.top.toFixed(3) })} · <span className="whitespace-nowrap">{t('mfg.print.supportColumnsCount', { count: d.summary.supportColumns.length })}</span> · <span className="whitespace-nowrap">{d.summary.supportVolume.toFixed(3)} mm³</span>
+      <details style={{ marginTop: 4 }}><summary>{t('mfg.print.modelToBedMatrix')}</summary><code>{[0, 1, 2, 3].map(row => [0, 1, 2, 3].map(col => d.summary.modelToBed[col * 4 + row].toFixed(3)).join(' ')).join('\n')}</code></details>
     </div>}
     {/* (G12c / #63: state the layer position, auto height, and production limit once; keep non-redundant caveats in Details.) */}
-    {d && <div className="legend-chips" style={{ marginTop: 6 }}><span className="legend-chip"><i style={{ background: '#38bdf8' }} />contours</span><span className="legend-chip"><i style={{ background: '#f59e0b' }} />overhang</span><span className="legend-chip"><i style={{ background: '#34d399' }} />support</span></div>}
-    <div role="note" style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 11 }}><span className="nfp-chip">NOT FOR PRODUCTION</span> <span className="muted">Display mesh estimate</span></div>
-    <details className="panel-details"><summary>Details</summary>Preview caps select bodies, not original faces. Layer settings are included when you save the document.</details>
+    {d && <div className="legend-chips" style={{ marginTop: 6 }}><span className="legend-chip"><i style={{ background: '#38bdf8' }} />{t('mfg.print.legend.contours')}</span><span className="legend-chip"><i style={{ background: '#f59e0b' }} />{t('mfg.print.legend.overhang')}</span><span className="legend-chip"><i style={{ background: '#34d399' }} />{t('mfg.print.legend.support')}</span></div>}
+    <div role="note" style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 11 }}><span className="nfp-chip">{t('cam.notForProduction')}</span> <span className="muted">{t('mfg.print.displayMeshEstimate')}</span></div>
+    <details className="panel-details"><summary>{t('mfg.print.detailsSummary')}</summary>{t('mfg.print.detailsBody')}</details>
   </div>;
 }

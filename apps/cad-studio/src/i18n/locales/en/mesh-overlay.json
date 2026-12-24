@@ -60,6 +60,7 @@
   "mesh.splitBed.pinLength": "Pin length",
   "mesh.splitBed.perCut": "Per cut",
   "mesh.splitBed.alreadyFitsBed": "Part already fits the printer bed",
+  "mesh.splitBed.cannotSplitTitle": "Cannot split part for bed",
   "cage.details.summary": "Cage details",
   "cage.symmetry.hint": "Changes mirror across the active symmetry plane.",
   "mesh.error.notNeeded": "This body already fits within the printer bed, so no split is needed.",

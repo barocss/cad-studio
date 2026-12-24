@@ -37,6 +37,7 @@ import {
 } from './studioConstants';
 import type { StudioNotice } from './studioNotice';
 import { prepareStudioFeatureCommand } from './useStudioCommandEntry';
+import { sanitizeRemovedHistoryBaseFeatureName } from '../state/useFeatureHistory';
 import { loadStudioLocale, t as studioT, type StudioMessageKey } from '../i18n/studioI18n';
 import { localizedCommandTooltipLabel } from '../ui/commandI18n';
 
@@ -111,15 +112,29 @@ interface StudioCommandLaunch {
  * across both EN and KO locales — including plural `edges` and `loop` prerequisites like
  * Surface Patch (#702) so the pick filter never stays stuck on `'face'`.
  */
+export function isDualFaceAndEdgePrereq(rawReason: string): boolean {
+  return /\bselect a face\b.*\bedge\b|\bface\b.*\bstraight edge\b|\bwall\b.*\bcap edge\b|면.*모서리/i.test(rawReason);
+}
+
 export function preferredPickFilterForPrereq(
   prereq: Pick<CommandPrereq, 'kind' | 'action' | 'pill'>,
   rawReason: string,
+  selection?: Pick<Selection, 'faces' | 'edges' | 'bodies'>,
 ): 'all' | 'face' | 'edge' | 'body' | null {
   const needsSketchProfile = prereq.kind === 'sketch'
     || prereq.kind === 'sketch-or-face'
     || /\bsketch(?:es)?\b|\bprofile(?:s)?\b|스케치|프로파일/i.test(rawReason);
   if (needsSketchProfile) return 'all';
   if (prereq.action !== 'pick') return null;
+  // Dual face+edge prerequisites (e.g. Pivot/Rotate Face, #1415): if the user already
+  // picked a face, guide them to pick the hinge edge without clearing the face; otherwise
+  // keep the filter open ('all') so they can select a face first instead of deadlocking.
+  if (isDualFaceAndEdgePrereq(rawReason)) {
+    if (selection && selection.faces.length > 0 && selection.edges.length === 0) {
+      return 'edge';
+    }
+    return 'all';
+  }
   if (
     prereq.kind === 'edge'
     || prereq.kind === 'loop'
@@ -161,7 +176,11 @@ export function preferredPickFilterForPrereq(
 export function shouldClearIncompatibleSelectionForPrereq(
   selection: Pick<Selection, 'faces' | 'edges' | 'bodies'>,
   nextFilter: 'all' | 'face' | 'edge' | 'body' | null,
+  rawReason = '',
 ): boolean {
+  if (rawReason && isDualFaceAndEdgePrereq(rawReason)) {
+    return false;
+  }
   if (nextFilter === 'face') {
     return (selection.edges.length > 0 || selection.bodies.length > 0) && selection.faces.length === 0;
   }
@@ -381,11 +400,11 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
           : prereq.action === 'sketch'
             ? `${prereq.reason} ${studioT(locale, 'prereq.hint.sketch')}`
             : prereq.reason;
-    const nextFilter = preferredPickFilterForPrereq(prereq, avail.reason);
+    const nextFilter = preferredPickFilterForPrereq(prereq, avail.reason, selection);
     if (view.onSelectPickFilter && nextFilter) {
       view.onSelectPickFilter(nextFilter);
     }
-    if (shouldClearIncompatibleSelectionForPrereq(selection, nextFilter)) {
+    if (shouldClearIncompatibleSelectionForPrereq(selection, nextFilter, avail.reason)) {
       entry.select({ faces: [], edges: [], bodies: [] });
     }
     view.notice({
@@ -499,7 +518,12 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
       return false;
     }
     try {
-      entry.immediate(cmd.build!(ctx, {}));
+      const built = cmd.build!(ctx, {});
+      const targetBodyIdx = selection.bodies[0] ?? selection.faces[0]?.body ?? selection.edges[0]?.body ?? 0;
+      const sanitized = cmd.id === 'remove-history'
+        ? sanitizeRemovedHistoryBaseFeatureName(doc, built, bodies[targetBodyIdx])
+        : built;
+      entry.immediate(sanitized);
     } catch (error) {
       view.notice({ title: `${cmd.label} refused`, hint: error instanceof Error ? error.message : String(error), detail: '' });
       return false;

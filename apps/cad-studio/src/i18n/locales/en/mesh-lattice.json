@@ -58,5 +58,8 @@
   "tpmsLattice.emptyMeshError": "No valid lattice triangles were generated for these parameters. Try increasing wall density or grid resolution.",
   "tpmsLattice.mfgToggleLabel": "TPMS Lattice & 3MF Generator",
   "tpmsLattice.mfgToggleShow": "Open",
-  "tpmsLattice.mfgToggleHide": "Hide"
+  "tpmsLattice.mfgToggleHide": "Hide",
+  "tpmsLattice.validation.outOfRangeTitle": "Parameters out of safe range",
+  "tpmsLattice.validation.rangeItem": "{field}: enter a value between {min} and {max}.",
+  "tpmsLattice.validation.applySafeBtn": "Apply safe values"
 }

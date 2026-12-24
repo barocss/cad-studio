@@ -102,6 +102,55 @@ function clampFinite(value: number, min: number, max: number, fallback: number):
   return Math.min(max, Math.max(min, value));
 }
 
+export type TpmsValidationField =
+  | 'cellSizeMM'
+  | 'isoThreshold'
+  | 'resolution'
+  | 'maxOverhangDeg'
+  | 'fallbackBoxMM';
+
+export interface TpmsValidationIssue {
+  readonly field: TpmsValidationField;
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+}
+
+/**
+ * Validates raw TPMS lattice inputs against `TPMS_LATTICE_BOUNDS` before generation
+ * so out-of-range values (e.g. cellSize = 0.1 mm or isoThreshold = 0) are explicitly
+ * blocked instead of silently producing degenerate meshes (#1416).
+ */
+export function validateTpmsLatticeParams(
+  input: TpmsLatticeParams,
+  options: { readonly checkFallbackBox?: boolean } = {},
+): readonly TpmsValidationIssue[] {
+  const issues: TpmsValidationIssue[] = [];
+  const checkRange = (field: TpmsValidationField, value: number, bounds: { readonly min: number; readonly max: number }) => {
+    if (!Number.isFinite(value) || value < bounds.min - 1e-9 || value > bounds.max + 1e-9) {
+      issues.push({ field, value, min: bounds.min, max: bounds.max });
+    }
+  };
+  checkRange('cellSizeMM', input.cellSizeMM, TPMS_LATTICE_BOUNDS.cellSizeMM);
+  checkRange('isoThreshold', input.isoThreshold, TPMS_LATTICE_BOUNDS.isoThreshold);
+  checkRange('resolution', input.resolution, TPMS_LATTICE_BOUNDS.resolution);
+  checkRange('maxOverhangDeg', input.maxOverhangDeg, TPMS_LATTICE_BOUNDS.maxOverhangDeg);
+  if (options.checkFallbackBox) {
+    for (const dim of input.fallbackBoxMM) {
+      if (!Number.isFinite(dim) || dim < TPMS_LATTICE_BOUNDS.boxDimMM.min - 1e-9 || dim > TPMS_LATTICE_BOUNDS.boxDimMM.max + 1e-9) {
+        issues.push({
+          field: 'fallbackBoxMM',
+          value: dim,
+          min: TPMS_LATTICE_BOUNDS.boxDimMM.min,
+          max: TPMS_LATTICE_BOUNDS.boxDimMM.max,
+        });
+        break;
+      }
+    }
+  }
+  return issues;
+}
+
 export function clampTpmsLatticeParams(
   input: Partial<TpmsLatticeParams> = {},
 ): TpmsLatticeParams {

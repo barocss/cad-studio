@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
-import { rectanglePart, type SketchNode } from '@barocss/cad-model/doc';
+import { emptyDoc, rectanglePart, withNode, type SketchNode } from '@barocss/cad-model/doc';
 import { commands, DRAFT_EDIT, type Ctx } from '@barocss/cad-model/app';
 import type { Active } from '../src/app/commandState';
 import {
+  computeDisplayMeshSignedVolume,
   computeSheetSafeMaxThicknessMm,
   computeShellSafeMaxThicknessMm,
   EXTEND_SURFACE_MAX_SAFE_MM,
   KNURL_MAX_SAFE_TEETH,
+  resolveDirectMoveEdgeSafeLimit,
   resolveDomeMaxSafeHeightMm,
   resolveDraftMaxSafeDeg,
   resolveEdgeBlendMaxSafeMm,
@@ -18,6 +20,7 @@ import {
   resolveRibMaxSafeSpanMm,
   resolveSheetHemMaxSafeLengthMm,
   resolveShellMaxSafeThicknessMm,
+  resolveSplitBedMaxSafePinLengthMm,
   sketchProfileMinHalfSpanMm,
 } from '../src/app/gizmoSafeLimits';
 import { commandNumberRule, featureNumberBounds, featureNumberInvalid, featureNumberRange, historyNumberRule } from '../src/app/featureNumberInput';
@@ -1197,4 +1200,76 @@ test('#1396 & #1395: Split surface filters closed solids, open line infinite-ext
   };
   const undoAction = describeHistoryAction(boxDoc, afterPlane, 'ko');
   assert.ok(undoAction.includes('오프셋 평면'), `expected Korean Offset plane undo label, got "${undoAction}"`);
+});
+
+test('#1415 & #1416: Move edge 500mm & inverted mesh guard, and Bed Split 400mm dowel pin length guard', () => {
+  // 1. Move edge on 64x32x8 box: dx=500mm blocked, inward collapse dx=60mm from x=0 blocked, normal dx=5mm allowed
+  let boxDoc = withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [64, 32] });
+  boxDoc = withNode(boxDoc, { kind: 'extrude', sketch: 0, height: 8 });
+  const boxEv = evaluateDoc(boxDoc, 1);
+  assert.equal(boxEv.ok, true);
+  const boxBody = boxEv.bodies[0]!;
+  const leftEdgeIdx = boxBody.mesh.edges.findIndex(e => Math.abs(e.a[0]) < 1e-3 && Math.abs(e.b[0]) < 1e-3);
+  assert.ok(leftEdgeIdx >= 0, 'expected an edge on x=0');
+  const moveEdgeCmd = commands.find(c => c.id === 'direct-move-edge')!;
+
+  const move500Active = {
+    cmd: moveEdgeCmd,
+    ctx: { doc: boxDoc, bodies: [boxBody], selection: { bodies: [], faces: [], edges: [{ body: 0, edge: leftEdgeIdx }] } },
+    values: { mode: 'translate', dx: 500, dy: 0, dz: 0 },
+    preview: 'ok',
+  } as unknown as Active;
+  const move500Violation = resolveDirectMoveEdgeSafeLimit(move500Active, [boxBody]);
+  assert.ok(move500Violation !== null && move500Violation.fieldKey === 'dx', '500mm edge move must be rejected');
+  const move500Guard = evaluateHudDomainGuards(move500Active, 'ko');
+  assert.equal(move500Guard.domainBlocked, true);
+  assert.match(move500Guard.domainErrorSummary ?? '', /안전 한계/);
+
+  const moveInward60Active = { ...move500Active, values: { mode: 'translate', dx: 60, dy: 0, dz: 0 } } as unknown as Active;
+  assert.ok(resolveDirectMoveEdgeSafeLimit(moveInward60Active, [boxBody]) !== null, '60mm inward move across 64mm box must be rejected');
+
+  const moveNormal5Active = { ...move500Active, values: { mode: 'translate', dx: 5, dy: 0, dz: 0 } } as unknown as Active;
+  assert.equal(resolveDirectMoveEdgeSafeLimit(moveNormal5Active, [boxBody]), null, 'normal 5mm move must be allowed');
+  assert.equal(evaluateHudDomainGuards(moveNormal5Active, 'ko').domainBlocked, false);
+
+  // Inverted triangle winding produces negative signed volume
+  const invertedMesh = {
+    positions: new Float32Array([
+      0, 0, 0,
+      10, 0, 0,
+      0, 10, 0,
+      0, 0, 10,
+    ]),
+    indices: new Uint32Array([
+      0, 1, 2,
+      0, 3, 1,
+      0, 2, 3,
+      1, 3, 2,
+    ]),
+  } as unknown as BodyResult['mesh'];
+  const signedVol = computeDisplayMeshSignedVolume(invertedMesh);
+  assert.ok(signedVol !== null && signedVol < -100, `expected negative signed volume for inverted tetrahedron, got ${signedVol}`);
+
+  // 2. Bed Split on 300x40x20 mm body with Generic FDM (256^3): Pin length 400 mm blocked, 20 mm allowed
+  let longDoc = withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [300, 40] });
+  longDoc = withNode(longDoc, { kind: 'extrude', sketch: 0, height: 20 });
+  const longEv = evaluateDoc(longDoc, 1);
+  assert.equal(longEv.ok, true);
+  const longBody = longEv.bodies[0]!;
+  const splitBedCmd = commands.find(c => c.id === 'split-bed')!;
+  const splitBed400Active = {
+    cmd: splitBedCmd,
+    ctx: { doc: longDoc, bodies: [longBody], selection: { bodies: [0], faces: [], edges: [] } },
+    values: { printer: 'fdm-256', connector: 'dowel', d: 6, length: 400, count: 2, fit: 0.3, wall: 2 },
+    preview: 'ok',
+  } as unknown as Active;
+  const maxPinLen = resolveSplitBedMaxSafePinLengthMm(splitBed400Active, [longBody]);
+  assert.ok(maxPinLen !== null && maxPinLen < 300 && maxPinLen > 200, `expected safe max pin length ~295.4 mm, got ${maxPinLen}`);
+  assert.equal(resolveProactiveFieldMax(splitBed400Active, 'length', [longBody]), maxPinLen);
+  const splitBed400Guard = evaluateHudDomainGuards(splitBed400Active, 'ko');
+  assert.equal(splitBed400Guard.domainBlocked, true);
+  assert.match(splitBed400Guard.domainErrorSummary ?? '', /외벽을 관통/);
+
+  const splitBed20Active = { ...splitBed400Active, values: { ...splitBed400Active.values, length: 20 } } as unknown as Active;
+  assert.equal(evaluateHudDomainGuards(splitBed20Active, 'ko').domainBlocked, false);
 });

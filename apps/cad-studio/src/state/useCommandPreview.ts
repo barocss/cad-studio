@@ -21,18 +21,22 @@ import { flattenAssembly } from '@barocss/cad-model/engine';
 import { currentExtrudeJoin, prepareExtrudeJoin, resolveExtrudeJoin } from '@barocss/cad-model/app';
 import { awaitingBandSurfaceSides, awaitingMirrorPlane, awaitingStudioRevolveAxis, extrudeJoinContext, historyHandleIsCurrent, historyPreviewNeedsOwner, missingCommandField, selectedExtrudeJoin, type Active, type ExtrudeJoinReceipt } from '../app/commandState';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { translateHudFieldLabel } from '../i18n/fieldsRibbonI18n';
 import { commandNumberRule, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
 import { isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../app/commandZeroNeutral';
 import {
+  computeDisplayMeshSignedVolume,
   computeShellSafeMaxThicknessMm,
   EXTEND_SURFACE_MAX_SAFE_MM,
   KNURL_MAX_SAFE_TEETH,
   KNURL_MIN_SAFE_TEETH,
   PATTERN_MAX_SAFE_COUNT,
+  resolveDirectMoveEdgeSafeLimit,
   resolveDomeMaxSafeHeightMm,
   resolveRibMaxSafeHeightMm,
   resolveRibMaxSafeSpanMm,
   resolveSheetHemMaxSafeLengthMm,
+  resolveSplitBedMaxSafePinLengthMm,
 } from '../app/gizmoSafeLimits';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
 import type { EngineClient, ProposalOverlay } from '../engine/client';
@@ -248,7 +252,79 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         setActive(a => a === active ? { ...a, preview: 'error', error: { title: 'Enter a value', hint: `${missing.label} is empty.`, detail: '' } } : a);
         return;
       }
+      const moveEdgeViolation = resolveDirectMoveEdgeSafeLimit(active, active.ctx.bodies);
+      if (moveEdgeViolation) {
+        lifetime.current.retire();
+        previewRun.current.next = null;
+        previewFor.current = null;
+        setPreviewBodies(null);
+        const locale = loadStudioLocale();
+        const violatedField = fields.find(f => f.key === moveEdgeViolation.fieldKey);
+        const localizedField = translateHudFieldLabel(locale, violatedField?.label ?? moveEdgeViolation.fieldKey);
+        const hint = studioT(locale, 'hud.directMoveEdge.offsetLimitHint', {
+          value: String(moveEdgeViolation.value),
+          max: String(moveEdgeViolation.maxAbs),
+        });
+        setActive(a => a === active ? {
+          ...a,
+          preview: 'error',
+          error: {
+            title: studioT(locale, 'command.validation.invalidField', { field: localizedField }),
+            hint,
+            detail: '',
+            diagnostic: {
+              diagnosticCode: 'DIRECT_MOVE_EDGE_LIMIT',
+              measured: Math.abs(moveEdgeViolation.value),
+              limit: moveEdgeViolation.safeValue,
+              unit: moveEdgeViolation.unit,
+              recoveryHint: hint,
+              context: { fieldKey: moveEdgeViolation.fieldKey },
+            },
+          },
+        } : a);
+        return;
+      }
       for (const field of fields) {
+        if (
+          (active.cmd.id === 'split-bed' || (active.cmd.id === 'edit' && active.cmd.label === 'Split to fit the bed'))
+          && field.key === 'length'
+        ) {
+          const rawPinLen = Number(active.values[field.key]);
+          const maxPinLen = resolveSplitBedMaxSafePinLengthMm(active, active.ctx.bodies);
+          if (!Number.isFinite(rawPinLen) || rawPinLen <= 0 || (maxPinLen !== null && rawPinLen > maxPinLen + 1e-6)) {
+            lifetime.current.retire();
+            previewRun.current.next = null;
+            previewFor.current = null;
+            setPreviewBodies(null);
+            const locale = loadStudioLocale();
+            const localizedField = translateHudFieldLabel(locale, field.label);
+            const safeLimit = maxPinLen ?? 20;
+            const hint = !Number.isFinite(rawPinLen) || rawPinLen <= 0
+              ? studioT(locale, 'hud.splitBed.pinLengthPositiveHint')
+              : studioT(locale, 'hud.splitBed.pinLengthLimitHint', {
+                  value: String(Math.round(rawPinLen * 100) / 100),
+                  max: String(safeLimit),
+                });
+            setActive(a => a === active ? {
+              ...a,
+              preview: 'error',
+              error: {
+                title: studioT(locale, 'command.validation.invalidField', { field: localizedField }),
+                hint,
+                detail: '',
+                diagnostic: {
+                  diagnosticCode: 'SPLIT_BED_PIN_LENGTH_LIMIT',
+                  measured: Number.isFinite(rawPinLen) ? rawPinLen : 0,
+                  limit: safeLimit,
+                  unit: 'mm',
+                  recoveryHint: hint,
+                  context: { fieldKey: 'length' },
+                },
+              },
+            } : a);
+            return;
+          }
+        }
         if (
           (active.cmd.id === 'sheet-flange' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-sheet-flange'))
           && field.key === 'angle'
@@ -427,12 +503,13 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
             previewFor.current = null;
             setPreviewBodies(null);
             const locale = loadStudioLocale();
-            const hint = studioT(locale, 'hud.rib.boundsLimitHint', { field: field.label, max: String(maxSpan) });
+            const localizedField = translateHudFieldLabel(locale, field.label);
+            const hint = studioT(locale, 'hud.rib.boundsLimitHint', { field: localizedField, max: String(maxSpan) });
             setActive(a => a === active ? {
               ...a,
               preview: 'error',
               error: {
-                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                title: studioT(locale, 'command.validation.invalidField', { field: localizedField }),
                 hint,
                 detail: '',
                 diagnostic: {
@@ -677,6 +754,34 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           }
         }
         if (result.ok) {
+          if (cmd.id === 'direct-move-edge' || (cmd.id === 'edit' && cmd.label === 'Move edge')) {
+            const hasInvertedBody = result.bodies.some(b => {
+              if (b.family === 'sheet' || b.family === 'surface' || b.family === 'point-cloud') return false;
+              const signedVol = computeDisplayMeshSignedVolume(b.mesh);
+              return signedVol !== null && signedVol <= -1e-3;
+            });
+            if (hasInvertedBody) {
+              const locale = loadStudioLocale();
+              const hint = studioT(locale, 'hud.directMoveEdge.invertedHint');
+              previewFor.current = null;
+              setPreviewBodies(null);
+              setPreviewNodes?.(null);
+              setActive(a => (a && a.cmd === cmd && a.ctx === ctx ? {
+                ...a,
+                preview: 'error',
+                error: {
+                  title: studioT(locale, 'command.validation.invalidField', { field: translateHudFieldLabel(locale, 'Move edge') }),
+                  hint,
+                  detail: '',
+                  diagnostic: {
+                    diagnosticCode: 'DIRECT_MOVE_EDGE_INVERTED',
+                    recoveryHint: hint,
+                  },
+                },
+              } : a));
+              return;
+            }
+          }
           let extrudeResult: Active['extrudeResult'];
           let filletScope: Active['filletScope'];
           let chamferScope: Active['chamferScope'];

@@ -14,7 +14,12 @@ import {
 } from '../src/app/commandPrereq.ts';
 import { shouldRouteBrowserStepClickToSketchPick } from '../src/app/useBrowserActions.tsx';
 import { ribbonShortLabel } from '../src/app/designRibbonDomains.ts';
-import { launchStudioCommand } from '../src/app/studioCommandLaunch.ts';
+import {
+  launchStudioCommand,
+  preferredPickFilterForPrereq,
+  shouldClearIncompatibleSelectionForPrereq,
+} from '../src/app/studioCommandLaunch.ts';
+import { MULTI_TARGET_PICK_COMMANDS } from '../src/app/commandFirstProfile.ts';
 import type { StudioNotice } from '../src/app/studioNotice.ts';
 import { ModelTools } from '../src/ui/ModelTools.tsx';
 
@@ -247,4 +252,24 @@ test('#1404 & #1406: Delete Face classifies as single Face (not 2+ Targets) and 
   assert.match(plateKo, /스케치/);
   const flangeKo = localizePrereqReason('Pick one straight edge on the skin of a sheet-metal body.', 'ko');
   assert.match(flangeKo, /판금 바디/);
+});
+
+test('#1415: Pivot/Rotate Face preserves pre-selected face, avoids edge-lock deadlock, and is multi-target', () => {
+  const pivotReason =
+    'Select a face and Shift-select its straight edge on rectangular stock, or select an original convex polygon wall and its original cap edge.';
+  const prereqEn = classifyCommandPrereq(pivotReason, 'en');
+  assert.equal(prereqEn.badge, 'F+E');
+  assert.equal(prereqEn.pill, 'Requires: Face + Edge');
+  const prereqKo = classifyCommandPrereq(pivotReason, 'ko');
+  assert.equal(prereqKo.pill, '필수: 면 + 모서리');
+  assert.match(prereqKo.reason, /회전할 평면 면/);
+
+  const withFace = { faces: [{ body: 0, face: 0 }], edges: [], bodies: [] };
+  const filterWithFace = preferredPickFilterForPrereq(prereqKo, pivotReason, withFace);
+  assert.equal(filterWithFace, 'edge');
+  assert.equal(shouldClearIncompatibleSelectionForPrereq(withFace, filterWithFace, pivotReason), false);
+
+  const emptySel = { faces: [], edges: [], bodies: [] };
+  assert.equal(preferredPickFilterForPrereq(prereqKo, pivotReason, emptySel), 'all');
+  assert.equal(MULTI_TARGET_PICK_COMMANDS.has('pivot-face'), true);
 });
