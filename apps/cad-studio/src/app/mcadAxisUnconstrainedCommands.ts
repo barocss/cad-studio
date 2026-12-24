@@ -1011,6 +1011,43 @@ export function wrapMirrorCommand(base: Command): Command {
     build(ctx: Ctx, values: Values): StudioDoc {
       const p = String(values.plane ?? 'yz');
       if (p === 'yz' || p === 'xz' || p === 'xy') {
+        if (String(values.result ?? 'combined') === 'separate') {
+          const selected = oneSelectedBody(ctx);
+          if (!selected) throw refusal('VALUE', 'Select one body to mirror.');
+          if (selected.sheet) throw refusal('SHEET_PICK', 'Select a non-sheet body for Separate bodies.');
+          const atNum = Number(values.at ?? 0);
+          if (!Number.isFinite(atNum)) {
+            throw refusal('VALUE', 'Mirror requires an XY, XZ or YZ plane and a finite Plane at coordinate.');
+          }
+          const axis = p === 'yz' ? 0 : p === 'xz' ? 1 : 2;
+          const origin: Vec3 = [0, 0, 0];
+          const normal: Vec3 = [0, 0, 0];
+          origin[axis] = atNum;
+          normal[axis] = 1;
+          const startLen = ctx.doc.nodes.length;
+          const dup = duplicateBody(ctx.doc, refOf(selected), copy => ({
+            kind: 'mirror',
+            parent: copy,
+            plane: atNum === 0 ? p : { origin, normal },
+            keep: false,
+          })).doc;
+          const addedCount = dup.nodes.length - startLen;
+          return {
+            ...dup,
+            nodes: dup.nodes.map((node, i) =>
+              i === dup.nodes.length - 1
+                ? {
+                    ...node,
+                    made: {
+                      command: 'mirror',
+                      values: { plane: p, at: atNum, result: 'separate' },
+                      nodes: addedCount,
+                    },
+                  }
+                : node,
+            ),
+          };
+        }
         return base.build!(ctx, values);
       }
 

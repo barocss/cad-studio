@@ -892,9 +892,13 @@ export class CpuRenderer implements ViewRenderer {
         const seg = projectSegmentCss(p0, p1);
         if (!seg) continue;
         const [a, b] = seg;
+        const isOpenBoundary = edge >= 0 && Boolean(mesh.edges[edge]?.boundary);
         if (isSelected) this.strokeSegment(ctx, a, b, this.theme.selection, 1, undefined, 2.5, false, clipBounds);
         else if (isHover) this.strokeSegment(ctx, a, b, this.theme.selectionHover, 1, undefined, 2, false, clipBounds);
-        else this.strokeSegment(ctx, a, b, lineOnly ? this.theme.lineModeEdge : this.theme.edge, lineOnly ? 0.95 : isXRay ? 0.65 : 0.75, edgeDepthTest, 1, isHiddenDashed, clipBounds);
+        else if (isOpenBoundary) {
+          const openColor: RGB = this.themeName === 'dark' ? [0.18, 0.85, 0.78] : [0.05, 0.62, 0.58];
+          this.strokeSegment(ctx, a, b, openColor, 0.95, edgeDepthTest, 1.8, false, clipBounds);
+        } else this.strokeSegment(ctx, a, b, lineOnly ? this.theme.lineModeEdge : this.theme.edge, lineOnly ? 0.95 : isXRay ? 0.65 : 0.75, edgeDepthTest, 1, isHiddenDashed, clipBounds);
       }
       if (isFacetedDisplayBody(d.body, view.meshBodyKeys) && (view.showMeshWireframe !== false || isWireframe)) {
         let wire = this.meshWireCache.get(mesh.positions);

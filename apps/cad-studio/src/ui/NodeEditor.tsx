@@ -107,6 +107,7 @@ function invalidInteger(value: number, range: { min: number; max: number }): boo
 const NODE_EDITOR_SLIDER_KEYS = new Set([
   'r', 'r1', 'd', 'd2', 't', 'wallThickness', 'angle', 'deg', 'deg2', 'draft',
   'h', 'h2', 'depth', 'distance', 'offset', 'spacing', 'span', 'k', 'kx', 'ky', 'kz',
+  'length', 'width', 'height',
 ]);
 
 type MirrorPlaneKey = 'yz' | 'xz' | 'xy';
@@ -291,7 +292,12 @@ export function augmentNodeEditorFields(
       }),
     });
   }
-  const mirrorSpan = findMirrorRecipeSpan(draft, index);
+  const isCardinalMirrorSeparate =
+    node?.kind === 'mirror'
+    && 'made' in node
+    && node.made?.command === 'mirror'
+    && node.made.values?.result === 'separate';
+  const mirrorSpan = isCardinalMirrorSeparate ? null : findMirrorRecipeSpan(draft, index);
   if (mirrorSpan) {
     const planeOptions = [
       { value: 'yz', label: 'YZ (across X)' },
@@ -581,7 +587,142 @@ export function augmentNodeEditorFields(
       }
     }
   }
+  if (node?.kind === 'rib') {
+    const RIB_ENGAGEMENT = 1;
+    const readRib = (ns: readonly ModelNode[]) => {
+      const cur = ns[index];
+      if (!cur || cur.kind !== 'rib') return null;
+      const min = cur.min.map(Number) as [number, number, number];
+      const max = cur.max.map(Number) as [number, number, number];
+      if (![...min, ...max].every(Number.isFinite)) return null;
+      const sigEntry = 'sigs' in cur && cur.sigs && typeof cur.sigs === 'object'
+        ? Object.values(cur.sigs as Record<string, { p?: readonly number[]; d?: readonly number[] }>)[0]
+        : undefined;
+      const sigSign = sigEntry?.d && typeof sigEntry.d[2] === 'number' && sigEntry.d[2] < 0 ? -1 : 1;
+      const z = sigEntry?.p && typeof sigEntry.p[2] === 'number' && Number.isFinite(sigEntry.p[2])
+        ? sigEntry.p[2]
+        : (sigSign > 0 ? min[2] + RIB_ENGAGEMENT : max[2] - RIB_ENGAGEMENT);
+      const length = Math.max(0.1, Math.round((max[0] - min[0]) * 1e4) / 1e4);
+      const width = Math.max(0.1, Math.round((max[1] - min[1]) * 1e4) / 1e4);
+      const height = Math.max(0.1, Math.round((sigSign > 0 ? max[2] - z : z - min[2]) * 1e4) / 1e4);
+      const x = Math.round(((min[0] + max[0]) / 2) * 1e4) / 1e4;
+      const y = Math.round(((min[1] + max[1]) / 2) * 1e4) / 1e4;
+      return { length, width, height, x, y, z, sign: sigSign as 1 | -1 };
+    };
+    const updateRib = (
+      ns: readonly ModelNode[],
+      patch: Partial<{ length: number; width: number; height: number; x: number; y: number; sign: 1 | -1 }>,
+    ): ModelNode[] => {
+      const state = readRib(ns);
+      if (!state) return [...ns];
+      const length = Math.max(0.1, patch.length ?? state.length);
+      const width = Math.max(0.1, patch.width ?? state.width);
+      const height = Math.max(0.1, patch.height ?? state.height);
+      const x = patch.x ?? state.x;
+      const y = patch.y ?? state.y;
+      const s = patch.sign ?? state.sign;
+      const z = state.z;
+      const nextMin: [number, number, number] = [
+        Math.round((x - length / 2) * 1e4) / 1e4,
+        Math.round((y - width / 2) * 1e4) / 1e4,
+        Math.round((z - (s > 0 ? RIB_ENGAGEMENT : height)) * 1e4) / 1e4,
+      ];
+      const nextMax: [number, number, number] = [
+        Math.round((x + length / 2) * 1e4) / 1e4,
+        Math.round((y + width / 2) * 1e4) / 1e4,
+        Math.round((z + (s > 0 ? height : RIB_ENGAGEMENT)) * 1e4) / 1e4,
+      ];
+      return ns.map((item, k) => {
+        if (k !== index || item.kind !== 'rib') return item;
+        const next = { ...item, min: nextMin, max: nextMax } as Record<string, unknown>;
+        if (patch.sign !== undefined && patch.sign !== state.sign) {
+          delete next.sigs;
+        }
+        return next as unknown as ModelNode;
+      });
+    };
+    out.push(
+      { kind: 'number', key: 'length', label: 'Length', unit: 'mm', get: ns => readRib(ns)?.length ?? NaN, set: (ns, v) => updateRib(ns, { length: v }) },
+      { kind: 'number', key: 'width', label: 'Width', unit: 'mm', get: ns => readRib(ns)?.width ?? NaN, set: (ns, v) => updateRib(ns, { width: v }) },
+      { kind: 'number', key: 'height', label: 'Protrusion', unit: 'mm', get: ns => readRib(ns)?.height ?? NaN, set: (ns, v) => updateRib(ns, { height: v }) },
+      { kind: 'number', key: 'x', label: 'Centre X', unit: 'mm', get: ns => readRib(ns)?.x ?? NaN, set: (ns, v) => updateRib(ns, { x: v }) },
+      { kind: 'number', key: 'y', label: 'Centre Y', unit: 'mm', get: ns => readRib(ns)?.y ?? NaN, set: (ns, v) => updateRib(ns, { y: v }) },
+      {
+        kind: 'choice',
+        key: 'flip',
+        label: 'Direction',
+        options: [
+          { value: 'top', label: 'Top · +Z' },
+          { value: 'bottom', label: 'Bottom · −Z' },
+        ],
+        get: ns => (readRib(ns)?.sign === -1 ? 'bottom' : 'top'),
+        set: (ns, v) => updateRib(ns, { sign: v === 'bottom' ? -1 : 1 }),
+      },
+    );
+  }
+  const cardinalMirrorSeparate =
+    node?.kind === 'mirror'
+    && 'made' in node
+    && node.made?.command === 'mirror'
+    && node.made.values?.result === 'separate';
+  if (cardinalMirrorSeparate) {
+    const readMirrorSep = (ns: readonly ModelNode[]) => {
+      const cur = ns[index];
+      if (!cur || cur.kind !== 'mirror') return { plane: 'yz' as 'yz' | 'xz' | 'xy', at: 0 };
+      const madeVals = 'made' in cur ? cur.made?.values : undefined;
+      const pRaw = String(madeVals?.plane ?? (typeof cur.plane === 'string' ? cur.plane : 'yz'));
+      const plane = (pRaw === 'xz' || pRaw === 'xy' ? pRaw : 'yz') as 'yz' | 'xz' | 'xy';
+      const axis = plane === 'yz' ? 0 : plane === 'xz' ? 1 : 2;
+      const atFromPlane = cur.plane && typeof cur.plane === 'object' ? Number(cur.plane.origin?.[axis]) : 0;
+      const atRaw = Number(madeVals?.at ?? atFromPlane);
+      return { plane, at: Number.isFinite(atRaw) ? atRaw : 0 };
+    };
+    const writeMirrorSep = (ns: readonly ModelNode[], nextPlane: 'yz' | 'xz' | 'xy', nextAt: number): ModelNode[] => {
+      const axis = nextPlane === 'yz' ? 0 : nextPlane === 'xz' ? 1 : 2;
+      const origin: [number, number, number] = [0, 0, 0];
+      const normal: [number, number, number] = [0, 0, 0];
+      origin[axis] = nextAt;
+      normal[axis] = 1;
+      return ns.map((item, k) => {
+        if (k !== index || item.kind !== 'mirror') return item;
+        const prevMade = 'made' in item ? item.made : undefined;
+        return {
+          ...item,
+          plane: nextAt === 0 ? nextPlane : { origin, normal },
+          ...(prevMade ? { made: { ...prevMade, values: { ...prevMade.values, plane: nextPlane, at: nextAt, result: 'separate' } } } : {}),
+        };
+      });
+    };
+    out.push(
+      {
+        kind: 'choice',
+        key: 'plane',
+        label: 'Plane',
+        options: [
+          { value: 'yz', label: 'YZ' },
+          { value: 'xz', label: 'XZ' },
+          { value: 'xy', label: 'XY' },
+        ],
+        get: ns => readMirrorSep(ns).plane,
+        set: (ns, v) => {
+          const nextPlane = (v === 'xz' || v === 'xy' ? v : 'yz') as 'yz' | 'xz' | 'xy';
+          return writeMirrorSep(ns, nextPlane, readMirrorSep(ns).at);
+        },
+      },
+      {
+        kind: 'number',
+        key: 'at',
+        label: 'Plane at',
+        unit: 'mm',
+        get: ns => readMirrorSep(ns).at,
+        set: (ns, v) => writeMirrorSep(ns, readMirrorSep(ns).plane, v),
+      },
+    );
+  }
   for (const field of editable) {
+    if (cardinalMirrorSeparate && (field.key === 'plane' || field.key === 'n0' || field.key === 'n1' || field.key === 'n2')) {
+      continue;
+    }
     if (twoSidedExtrude && (field.key === 'h' || field.key === 'from')) {
       continue;
     }
@@ -1462,6 +1603,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 : (f.key === 'r' || f.key === 'r1' || f.key === 'd' || f.key === 'd2' || f.key === 't' || f.key === 'wallThickness')
                   ? 0.25
                   : 0.5;
+            const isSignedSurfaceOffset =
+              (node?.kind === 'trim-surface' && f.key === 'offset')
+              || (node?.kind === 'offset-surface' && f.key === 'distance');
             const sliderMin = f.key === 'deg' || f.key === 'deg2'
               ? -44
               : f.key === 'angle' && node?.kind === 'rotate'
@@ -1470,7 +1614,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   ? (numberBounds.min ?? -45)
                   : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
                     ? 0.1
-                    : rule === 'nonzero'
+                    : (isSignedSurfaceOffset || rule === 'nonzero')
                       ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
                       : (numberBounds.min ?? 0.1);
             const sliderMax = f.key === 'deg' || f.key === 'deg2'

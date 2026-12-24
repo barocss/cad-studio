@@ -993,6 +993,22 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             ⇄
           </Button>
         )}
+        {!editingExpr && active.cmd.id === 'rib' && field.key === 'height' && (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="ml-1 h-7 shrink-0 px-1.5 text-[12px] font-medium"
+            data-rib-flip="true"
+            aria-label={t('hud.flipRibDirection')}
+            title={t('hud.flipRibDirection')}
+            onClick={() => {
+              onChange('flip', active.values.flip === 'yes' ? 'no' : 'yes', active);
+            }}
+          >
+            ⇄
+          </Button>
+        )}
         {!editingExpr && committedBinding && (
           <Button
             type="button"
@@ -1033,7 +1049,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         )}</span>;
       if (!editingExpr && isThreadClearanceField(active.cmd.id, field.key)) {
         control = (
-          <span className="flex w-full flex-col gap-1" data-hud-num-stack={field.key}>
+          <span className="flex w-full flex-col gap-1" data-hud-num-stack={field.key} data-hud-thread-clearance-stack="true">
             {control}
             <HudThreadClearancePresets value={value} fieldKey={field.key} active={active} onChange={onChange} />
           </span>
@@ -1061,16 +1077,21 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             && errorDiagnostic.safeRepair.value > 0
               ? errorDiagnostic.safeRepair.value
               : null;
-          const sMax = Number.isFinite(rawMax) && Number(rawMax) <= 360
-            ? Number(rawMax)
-            : diagSafeMax !== null
-              ? diagSafeMax
-              : field.kind === 'deg'
-                ? 90
-                : preview === 'error'
-                  ? 25
-                  : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
-          const sMin = numberRule === 'nonzero'
+          const isSignedSurfaceOffset =
+            (active.cmd.id === 'trim-surface' && field.key === 'offset')
+            || (active.cmd.id === 'offset-surface' && field.key === 'distance');
+          const sMax = isSignedSurfaceOffset
+            ? Math.max(25, Math.ceil(Math.abs(curNum) * 2.5))
+            : Number.isFinite(rawMax) && Number(rawMax) <= 360
+              ? Number(rawMax)
+              : diagSafeMax !== null
+                ? diagSafeMax
+                : field.kind === 'deg'
+                  ? 90
+                  : preview === 'error'
+                    ? 25
+                    : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
+          const sMin = isSignedSurfaceOffset || numberRule === 'nonzero'
             ? -sMax
             : Number.isFinite(resolvedMinB)
               ? resolvedMinB

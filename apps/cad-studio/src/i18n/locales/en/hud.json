@@ -451,5 +451,9 @@
   "hud.field.radiusControls": "Radius controls",
   "hud.chooseFile": "Choose file",
   "hud.threadClearancePresetsAria": "3D-Print thread radial clearance presets",
-  "hud.commandLaunchFailedTitle": "Command could not open"
+  "hud.commandLaunchFailedTitle": "Command could not open",
+  "hud.flipRibDirection": "Flip rib direction",
+  "hud.rib.boundsLimitHint": "Rib {field} exceeds the target body bounds (safe max {max} mm).",
+  "hud.dome.heightLimitHint": "Dome height exceeds the safe aspect ratio for this face (safe max {max} mm).",
+  "hud.knurl.teethRangeHint": "Knurl teeth must be a whole number from {min} to {max}."
 }

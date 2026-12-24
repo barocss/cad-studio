@@ -1,4 +1,5 @@
 import {
+  bodyName,
   commands,
   extrudeProfile,
   revolveCommand,
@@ -8,6 +9,8 @@ import {
   type Field,
   type Values,
 } from '@barocss/cad-model/app';
+import { computeSheetSafeMaxThicknessMm } from './gizmoSafeLimits';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { CadNumericPolicy } from '@barocss/cad';
 import { ribAttachment } from '@barocss/cad-model/app/attachedRibCommand';
 import { refOf } from '@barocss/cad-model/app';
@@ -465,6 +468,14 @@ export function resolveStudioCommand(cmd: Command): Command {
     }
     return wrapped;
   }
+  if (cmd.id === 'thicken') {
+    let wrapped = THICKEN_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapThickenCommand(cmd);
+      THICKEN_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
   if (SOLID_FACE_ONLY_COMMAND_IDS.has(cmd.id)) {
     let wrapped = SOLID_FACE_WRAPPED.get(cmd);
     if (!wrapped) {
@@ -523,48 +534,70 @@ function wrapPlanarRibCommand(base: Command): Command {
       if (planarRibTarget(ctx)) return { ok: true };
       return base.available(ctx);
     },
-    defaults(ctx: Ctx) {
-      if (ribAttachment(ctx)) return base.defaults?.(ctx) ?? {};
+    defaults(ctx: Ctx): Values {
+      if (ribAttachment(ctx)) return { ...(base.defaults?.(ctx) ?? {}), flip: 'no' };
       const target = planarRibTarget(ctx);
-      if (!target) return base.defaults?.(ctx) ?? {};
+      if (!target) return { ...(base.defaults?.(ctx) ?? {}), flip: 'no' };
       return {
         length: 20,
         width: 2,
         height: 5,
         x: Math.round(target.center[0] * 2) / 2,
         y: Math.round(target.center[1] * 2) / 2,
+        flip: 'no',
       };
     },
     steps(ctx: Ctx, values: Values) {
-      if (ribAttachment(ctx)) return base.steps?.(ctx, values) ?? [];
+      const flipped = values.flip === 'yes';
+      const att = ribAttachment(ctx);
+      if (att) {
+        const s = flipped ? -att.sign : att.sign;
+        return [{
+          label: 'Attachment',
+          text: `${s > 0 ? 'Top · +Z' : 'Bottom · −Z'} · ${att.opening}`,
+          done: true,
+        }];
+      }
       const target = planarRibTarget(ctx);
       if (!target) return base.steps?.(ctx, values) ?? [];
+      const s = flipped ? -target.sign : target.sign;
       return [{
         label: 'Attachment',
-        text: `${target.sign > 0 ? 'Top · +Z' : 'Bottom · −Z'} · ${target.faceName}`,
+        text: `${s > 0 ? 'Top · +Z' : 'Bottom · −Z'} · ${target.faceName}`,
         done: true,
       }];
     },
     handles(ctx: Ctx, values: Values) {
-      if (ribAttachment(ctx)) return base.handles?.(ctx, values) ?? [];
-      const target = planarRibTarget(ctx);
-      if (!target) return [];
+      const flipped = values.flip === 'yes';
+      const att = ribAttachment(ctx);
+      const target = att ? null : planarRibTarget(ctx);
+      const z = att ? att.attachment.p[2] : target?.center[2];
+      const baseSign = att ? att.sign : target?.sign;
+      if (z === undefined || baseSign === undefined) return [];
       const [length, height, x, y] = [values.length, values.height, values.x, values.y].map(Number);
       if (![length, height, x, y].every(Number.isFinite)) return [];
-      const z = target.center[2];
-      const s = target.sign;
+      const s = flipped ? -baseSign : baseSign;
+      // Clamp visual length handle within target body bounds so oversized input never sends the gizmo into empty space (#1370).
+      const pickedBodyIdx = ctx.selection.faces[0]?.body ?? ctx.selection.bodies[0];
+      const bodyBounds = pickedBodyIdx !== undefined ? ctx.bodies[pickedBodyIdx]?.mesh.bounds : undefined;
+      const maxVisualLen = bodyBounds ? Math.max(0.5, bodyBounds.max[0] - bodyBounds.min[0]) : Infinity;
+      const visualLen = Math.min(Math.max(0.5, length), maxVisualLen);
       return [
         { key: 'x', at: [x, y, z], dir: [1, 0, 0], pair: { key: 'y', dir: [0, 1, 0] } },
         { key: 'height', at: [x, y, z + s * height], dir: [0, 0, s], min: 0.1 },
-        { key: 'length', at: [x + length / 2, y, z + s * (height / 2)], dir: [1, 0, 0], min: 0.5, scale: 2 },
+        { key: 'length', at: [x + visualLen / 2, y, z + s * (height / 2)], dir: [1, 0, 0], min: 0.5, scale: 2 },
       ];
     },
     build(ctx: Ctx, values: Values) {
       if (hasPickedOpenSheetFace(ctx)) {
         throw new Error(studioT(loadStudioLocale(), 'prereq.solidFaceRequired'));
       }
-      if (ribAttachment(ctx)) return base.build!(ctx, values);
-      const target = planarRibTarget(ctx);
+      const flipped = values.flip === 'yes';
+      const att = ribAttachment(ctx);
+      if (att && !flipped) return base.build!(ctx, values);
+      const target = att
+        ? { parent: att.parent, sign: (flipped ? -att.sign : att.sign) as 1 | -1, center: att.attachment.p as readonly [number, number, number] }
+        : planarRibTarget(ctx);
       if (!target) return base.build!(ctx, values);
       const [length, width, height, x, y] = [values.length, values.width, values.height, values.x, values.y].map(Number);
       if (
@@ -575,12 +608,72 @@ function wrapPlanarRibCommand(base: Command): Command {
         throw refusal('VALUE', 'Enter a positive length, width and protrusion, and a finite centre.');
       }
       const z = target.center[2];
-      const min: [number, number, number] = [x - length / 2, y - width / 2, z - (target.sign > 0 ? RIB_ENGAGEMENT : height)];
-      const max: [number, number, number] = [x + length / 2, y + width / 2, z + (target.sign > 0 ? height : RIB_ENGAGEMENT)];
+      const s = att ? target.sign : (flipped ? -target.sign : target.sign);
+      const min: [number, number, number] = [x - length / 2, y - width / 2, z - (s > 0 ? RIB_ENGAGEMENT : height)];
+      const max: [number, number, number] = [x + length / 2, y + width / 2, z + (s > 0 ? height : RIB_ENGAGEMENT)];
       if (![...min, ...max].every(v => Math.abs(v) <= CadNumericPolicy.coordinateAbs)) {
         throw refusal('VALUE', 'The rib must fit within the model coordinate range.');
       }
       return withNode(ctx.doc, { kind: 'rib', parent: target.parent, min, max });
+    },
+  };
+}
+
+const THICKEN_WRAPPED = new WeakMap<Command, Command>();
+
+function selectedSheetBodyForThicken(ctx: Ctx) {
+  const seen = new Set<number>();
+  const sheets: Ctx['bodies'][number][] = [];
+  const visit = (bi: number) => {
+    if (seen.has(bi)) return;
+    seen.add(bi);
+    const body = ctx.bodies[bi];
+    if (body?.topology?.kind === 'sheet') sheets.push(body);
+  };
+  for (const bi of ctx.selection.bodies) visit(bi);
+  for (const f of ctx.selection.faces) visit(f.body);
+  for (const e of ctx.selection.edges) visit(e.body);
+  return sheets.length === 1 ? sheets[0] : null;
+}
+
+function wrapThickenCommand(base: Command): Command {
+  return {
+    ...base,
+    steps(ctx: Ctx, values: Values) {
+      const sheet = selectedSheetBodyForThicken(ctx);
+      if (sheet) {
+        const displayName = formatTreeFeatureLabel(bodyName(ctx.doc, sheet), loadStudioLocale());
+        return [{ label: 'Target sheet', text: displayName, done: true }];
+      }
+      return base.steps?.(ctx, values) ?? [];
+    },
+    handles(ctx: Ctx, values: Values) {
+      const sheet = selectedSheetBodyForThicken(ctx);
+      if (sheet) {
+        const safeMax = computeSheetSafeMaxThicknessMm(sheet, values.side);
+        const rawT = Number(values.t);
+        if (safeMax !== null && Number.isFinite(rawT) && rawT > safeMax) {
+          // Clamp the visual arrow offset to the safe maximum so rejected oversized thickness never detaches the gizmo into empty space (#1372).
+          return base.handles?.(ctx, { ...values, t: safeMax }) ?? [];
+        }
+      }
+      return base.handles?.(ctx, values) ?? [];
+    },
+    build(ctx: Ctx, values: Values) {
+      const built = base.build!(ctx, values);
+      const sheet = selectedSheetBodyForThicken(ctx);
+      if (!sheet) return built;
+      const lastIdx = built.nodes.length - 1;
+      const last = built.nodes[lastIdx];
+      if (last?.kind === 'thicken' && typeof last.name === 'string' && /^b\d+$/.test(last.name)) {
+        const userLabel = bodyName(ctx.doc, sheet);
+        const nextNode = { ...last, name: userLabel && !/^b\d+$/.test(userLabel) ? userLabel : 'Surface' };
+        return {
+          ...built,
+          nodes: built.nodes.map((n, i) => (i === lastIdx ? nextNode : n)),
+        };
+      }
+      return built;
     },
   };
 }

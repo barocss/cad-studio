@@ -23,7 +23,14 @@ import { awaitingBandSurfaceSides, awaitingMirrorPlane, awaitingStudioRevolveAxi
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { commandNumberRule, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
 import { isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../app/commandZeroNeutral';
-import { computeShellSafeMaxThicknessMm, PATTERN_MAX_SAFE_COUNT } from '../app/gizmoSafeLimits';
+import {
+  computeShellSafeMaxThicknessMm,
+  KNURL_MAX_SAFE_TEETH,
+  KNURL_MIN_SAFE_TEETH,
+  PATTERN_MAX_SAFE_COUNT,
+  resolveDomeMaxSafeHeightMm,
+  resolveRibMaxSafeSpanMm,
+} from '../app/gizmoSafeLimits';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
 import type { EngineClient, ProposalOverlay } from '../engine/client';
 import { buildDragToolProposalOverlay, DRAG_OVERLAY_SETTLE_MS, extractDragToolPreviewSpec } from '../app/dragToolPreview';
@@ -193,6 +200,98 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         return;
       }
       for (const field of fields) {
+        if (field.kind === 'count' && active.cmd.id === 'face-knurl' && field.key === 'count') {
+          const rawCount = Number(active.values[field.key]);
+          const minCount = Math.max(KNURL_MIN_SAFE_TEETH, field.min ?? KNURL_MIN_SAFE_TEETH);
+          const maxCount = Math.min(KNURL_MAX_SAFE_TEETH, field.max ?? KNURL_MAX_SAFE_TEETH);
+          if (!Number.isInteger(rawCount) || rawCount < minCount || rawCount > maxCount) {
+            lifetime.current.retire();
+            previewRun.current.next = null;
+            previewFor.current = null;
+            setPreviewBodies(null);
+            const locale = loadStudioLocale();
+            const safeVal = Math.min(maxCount, Math.max(minCount, Number.isFinite(rawCount) ? Math.round(rawCount) : 24));
+            const hint = studioT(locale, 'hud.knurl.teethRangeHint', { min: String(minCount), max: String(maxCount) });
+            setActive(a => a === active ? {
+              ...a,
+              preview: 'error',
+              error: {
+                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                hint,
+                detail: '',
+                diagnostic: {
+                  diagnosticCode: 'KNURL_TEETH_RANGE',
+                  measured: Number.isFinite(rawCount) ? rawCount : maxCount + 1,
+                  limit: safeVal,
+                  unit: 'count',
+                  recoveryHint: hint,
+                  context: { fieldKey: 'count' },
+                },
+              },
+            } : a);
+            return;
+          }
+        }
+        if (active.cmd.id === 'face-dome' && field.key === 'height') {
+          const rawHeight = Number(active.values[field.key]);
+          const maxHeight = resolveDomeMaxSafeHeightMm(active, active.ctx.bodies);
+          if (maxHeight !== null && Number.isFinite(rawHeight) && rawHeight > maxHeight) {
+            lifetime.current.retire();
+            previewRun.current.next = null;
+            previewFor.current = null;
+            setPreviewBodies(null);
+            const locale = loadStudioLocale();
+            const hint = studioT(locale, 'hud.dome.heightLimitHint', { max: String(maxHeight) });
+            setActive(a => a === active ? {
+              ...a,
+              preview: 'error',
+              error: {
+                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                hint,
+                detail: '',
+                diagnostic: {
+                  diagnosticCode: 'DOME_HEIGHT_LIMIT',
+                  measured: rawHeight,
+                  limit: maxHeight,
+                  unit: 'mm',
+                  recoveryHint: hint,
+                  context: { fieldKey: 'height' },
+                },
+              },
+            } : a);
+            return;
+          }
+        }
+        if (active.cmd.id === 'rib' && (field.key === 'width' || field.key === 'length')) {
+          const rawSpan = Number(active.values[field.key]);
+          const maxSpan = resolveRibMaxSafeSpanMm(active, active.ctx.bodies, field.key === 'length' ? 'x' : 'y');
+          if (maxSpan !== null && Number.isFinite(rawSpan) && rawSpan > maxSpan) {
+            lifetime.current.retire();
+            previewRun.current.next = null;
+            previewFor.current = null;
+            setPreviewBodies(null);
+            const locale = loadStudioLocale();
+            const hint = studioT(locale, 'hud.rib.boundsLimitHint', { field: field.label, max: String(maxSpan) });
+            setActive(a => a === active ? {
+              ...a,
+              preview: 'error',
+              error: {
+                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                hint,
+                detail: '',
+                diagnostic: {
+                  diagnosticCode: 'RIB_BOUNDS_LIMIT',
+                  measured: rawSpan,
+                  limit: maxSpan,
+                  unit: 'mm',
+                  recoveryHint: hint,
+                  context: { fieldKey: field.key },
+                },
+              },
+            } : a);
+            return;
+          }
+        }
         if (
           field.kind === 'count'
           && (active.cmd.id === 'linear-pattern'

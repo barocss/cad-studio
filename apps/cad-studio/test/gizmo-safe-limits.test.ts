@@ -5,14 +5,23 @@ import { rectanglePart, type SketchNode } from '@barocss/cad-model/doc';
 import { commands, DRAFT_EDIT, type Ctx } from '@barocss/cad-model/app';
 import type { Active } from '../src/app/commandState';
 import {
+  computeSheetSafeMaxThicknessMm,
   computeShellSafeMaxThicknessMm,
+  KNURL_MAX_SAFE_TEETH,
+  resolveDomeMaxSafeHeightMm,
   resolveDraftMaxSafeDeg,
   resolveEdgeBlendMaxSafeMm,
   resolveExtrudeMaxSafeDraftDeg,
   resolveProactiveFieldMax,
+  resolveRibMaxSafeSpanMm,
   resolveShellMaxSafeThicknessMm,
   sketchProfileMinHalfSpanMm,
 } from '../src/app/gizmoSafeLimits';
+import { resolveStudioCommand } from '../src/app/directFaceRevolve';
+import { resolveFeatureDiagnostic } from '../src/app/featureDiagnostic';
+import { shouldClearIncompatibleSelectionForPrereq } from '../src/app/studioCommandLaunch';
+import { translateNodeChoiceLabel } from '../src/i18n/fieldsRibbonI18n';
+import { wrapMirrorCommand } from '../src/app/mcadAxisUnconstrainedCommands';
 import { buildStudioCommandDoc } from '../src/app/directEditInverseBridge';
 import { augmentNodeEditorFields } from '../src/ui/NodeEditor';
 import { preserveBoxMade } from '../src/state/historyFeatureApply';
@@ -385,4 +394,180 @@ test('#1355: Counterbore Hole refuses depth exceeding body thickness, Revolve 40
   assert.ok(hero);
   assert.equal(hero!.params[0]?.value, 0.001);
   assert.equal(formatHeroParamValue(hero!.params[0]!.value), '0.001');
+});
+
+test('#1370: Rib exposes timeline re-edit fields + safe bounds, and Mirror Separate bodies emits a parametric mirror node with KO label', () => {
+  const ribDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [64, 44], id: 'n0' },
+      { kind: 'extrude', sketch: 0, height: 8, id: 'n1' },
+      { kind: 'rib', parent: { node: 1, side: 'solid' }, min: [22, 20, 7], max: [42, 24, 13], id: 'n2' },
+    ],
+    outputs: { b1: { node: 2, side: 'solid' } },
+    nextId: 3,
+  } as const;
+  const ev = evaluateDoc(ribDoc as never);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+
+  // Rib re-edit exposes length, width, height, x, y, flip
+  const ribFields = augmentNodeEditorFields([], ribDoc.nodes as never, 2, null);
+  assert.deepEqual(ribFields.map(f => f.key), ['length', 'width', 'height', 'x', 'y', 'flip']);
+  const widthField = ribFields.find(f => f.key === 'width' && f.kind === 'number');
+  assert.ok(widthField && widthField.kind === 'number');
+  assert.equal(widthField.get(ribDoc.nodes as never), 4);
+  const updatedNodes = widthField.set(ribDoc.nodes as never, 6);
+  const updatedRib = updatedNodes[2];
+  assert.ok(updatedRib && updatedRib.kind === 'rib');
+  assert.equal(Number(updatedRib.max[1]) - Number(updatedRib.min[1]), 6);
+
+  // Rib safe width/length bounds reject 100 mm on a 64x44 mm body
+  const ribCmd = resolveStudioCommand(commands.find(c => c.id === 'rib')!);
+  const ribActive = {
+    cmd: ribCmd,
+    ctx: { doc: ribDoc, bodies: ev.bodies, selection: { bodies: [0], faces: [], edges: [] } },
+    values: { length: 20, width: 100, height: 5, x: 32, y: 22 },
+    preview: 'ok',
+  } as unknown as Active;
+  const maxWidth = resolveRibMaxSafeSpanMm(ribActive, ev.bodies, 'y');
+  const maxLen = resolveRibMaxSafeSpanMm(ribActive, ev.bodies, 'x');
+  assert.equal(maxWidth, 44);
+  assert.equal(maxLen, 64);
+
+  // Mirror Separate bodies creates a terminal parametric mirror node (not translate) with made.command === 'mirror'
+  const mirrorCmd = wrapMirrorCommand(commands.find(c => c.id === 'mirror')!);
+  const mirrored = mirrorCmd.build!(
+    { doc: ribDoc as never, bodies: ev.bodies, selection: { bodies: [0], faces: [], edges: [] } },
+    { plane: 'yz', at: 64, result: 'separate' },
+  );
+  const lastNode = mirrored.nodes[mirrored.nodes.length - 1];
+  assert.ok(lastNode && lastNode.kind === 'mirror', `expected terminal mirror node, got ${lastNode?.kind}`);
+  assert.equal((lastNode as { made?: { command?: string } }).made?.command, 'mirror');
+  assert.equal((lastNode as { made?: { values?: { result?: string } } }).made?.values?.result, 'separate');
+  const mirrorFields = augmentNodeEditorFields([], mirrored.nodes, mirrored.nodes.length - 1, null);
+  assert.deepEqual(mirrorFields.map(f => f.key), ['plane', 'at']);
+
+  // KO translation for Reflected body only
+  assert.equal(translateNodeChoiceLabel('ko', 'Reflected body only'), '대칭 바디만 유지');
+});
+
+test('#1371: Dome clears stale body selection on face prereq, bounds extreme height (500mm), and Knurl enforces safe teeth cap', () => {
+  // Stale selected body is cleared when a face-pick command (like Dome) awaits face selection
+  assert.equal(
+    shouldClearIncompatibleSelectionForPrereq({ bodies: [0], faces: [], edges: [] }, 'face'),
+    true,
+  );
+  assert.equal(
+    shouldClearIncompatibleSelectionForPrereq({ bodies: [0], faces: [], edges: [] }, 'edge'),
+    true,
+  );
+
+  // Ø16 x 24 mm cylinder top face -> Dome safe max height is 5 * 16 = 80 mm (blocks 500 mm distortion)
+  const cylDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 8, id: 'n0' },
+      { kind: 'extrude', sketch: 0, height: 24, id: 'n1' },
+    ],
+    outputs: { b1: { node: 1, side: 'solid' } },
+    nextId: 2,
+  } as const;
+  const ev = evaluateDoc(cylDoc as never);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const topFaceIdx = ev.bodies[0]!.mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  assert.ok(topFaceIdx >= 0);
+  const domeCmd = commands.find(c => c.id === 'face-dome')!;
+  const domeActive = {
+    cmd: domeCmd,
+    ctx: { doc: cylDoc, bodies: ev.bodies, selection: { bodies: [], faces: [{ body: 0, face: topFaceIdx }], edges: [] } },
+    values: { height: 500, shape: 'elliptical', direction: 'convex', inset: 0, style: 'continuous' },
+    preview: 'ok',
+  } as unknown as Active;
+  const maxDomeH = resolveDomeMaxSafeHeightMm(domeActive, ev.bodies);
+  assert.ok(maxDomeH !== null && maxDomeH <= 80.5 && maxDomeH >= 79, `expected ~80 mm dome height cap, got ${maxDomeH}`);
+
+  // Knurl proactive max teeth cap
+  const knurlCmd = commands.find(c => c.id === 'face-knurl')!;
+  const knurlActive = {
+    cmd: knurlCmd,
+    ctx: { doc: cylDoc, bodies: ev.bodies, selection: { bodies: [], faces: [], edges: [] } },
+    values: { count: 500 },
+    preview: 'ok',
+  } as unknown as Active;
+  assert.equal(resolveProactiveFieldMax(knurlActive, 'count', ev.bodies), KNURL_MAX_SAFE_TEETH);
+});
+
+test('#1372: Thicken computes curvature-safe max thickness, provides safeRepair, clamps gizmo handle, and hides internal bN IDs', () => {
+  const sheetBody = {
+    key: 'b13',
+    ref: { node: 1, side: 'sheet' },
+    topology: { kind: 'sheet', bodyCount: 1, openShells: 1, boundaryEdges: 2 },
+    mesh: {
+      bounds: { min: [-4, -4, 0], max: [4, 4, 20] },
+      faces: [
+        { index: 0, name: 'n1.side', kind: 'curved', radius: 4, area: 502.65, centroid: [4, 0, 10], normal: [1, 0, 0] },
+      ],
+      edges: [],
+      positions: new Float32Array(0),
+      normals: new Float32Array(0),
+      indices: new Uint32Array(0),
+      faceOfVertex: new Int32Array(0),
+      edgeLines: new Float32Array(0),
+      edgeOfSegment: new Int32Array(0),
+    },
+  } as unknown as BodyResult;
+
+  // R = 4 mm cylinder sheet -> safe max = floor(4 * 0.92 * 10) / 10 = 3.6 mm
+  assert.equal(computeSheetSafeMaxThicknessMm(sheetBody, 'normal'), 3.6);
+
+  // Diagnostic resolves family 'thicken' with 1-click safeRepair (3.6 mm)
+  const diag = resolveFeatureDiagnostic({
+    error: {
+      title: 'The wall thickness folds across a tight curve',
+      hint: '',
+      detail: 'b13 thickness 50 mm folds across a tight curve',
+      code: 'SELF_INTERSECTION',
+    },
+    bodies: [sheetBody],
+    commandId: 'thicken',
+    values: { t: 50, side: 'normal' },
+  });
+  assert.equal(diag.family, 'thicken');
+  assert.ok(diag.safeRepair, 'expected 1-click safeRepair for thicken refusal');
+  assert.equal(diag.safeRepair!.fieldKey, 't');
+  assert.equal(diag.safeRepair!.value, 3.6);
+
+  // Wrapped Thicken command clamps visual gizmo handle offset to 3.6 mm when t = 50 mm
+  const thickenCmd = resolveStudioCommand(commands.find(c => c.id === 'thicken')!);
+  const sheetDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 4, id: 'n0' },
+      { kind: 'surface-extrude', sketch: 0, distance: 20, id: 'n1' },
+    ],
+    outputs: { b13: { node: 1, side: 'sheet' } },
+    nextId: 2,
+  } as const;
+  const thickenCtx = {
+    doc: sheetDoc as never,
+    bodies: [sheetBody],
+    selection: { bodies: [0], faces: [], edges: [] },
+  } as unknown as Ctx;
+  const handles = thickenCmd.handles!(thickenCtx, { t: 50, side: 'normal' });
+  assert.equal(handles.length, 1);
+  // Centroid is [4, 0, 10], normal is [1, 0, 0], clamped offset is 3.6 -> x = 7.6 (NOT 54!)
+  assert.ok(Math.abs(handles[0]!.at[0] - 7.6) < 1e-6, `expected clamped handle x=7.6, got ${handles[0]!.at[0]}`);
+  const steps = thickenCmd.steps!(thickenCtx, { t: 2, side: 'normal' });
+  assert.ok(!/\bb13\b/.test(steps[0]?.text ?? ''), `expected user-facing sheet name instead of b13, got ${steps[0]?.text}`);
 });

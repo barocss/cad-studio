@@ -9,10 +9,10 @@ import { commandFieldLabel } from '../app/commandFieldLabel';
 import { computeScaleGizmoDrag } from './scaleGizmoTransform';
 import { captureScalarDraft as captureCommandScalarDraft } from './filletScalarDraft';
 import { useMemo, useRef, type Dispatch, type SetStateAction, type RefObject } from 'react';
-import { dimNumber, fmt, type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { dimNumber, fmt, type ModelNode, type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { cross, type Vec3 } from '@barocss/cad-model/engine';
-import { patchValues, refOf, selectedBodies, type Ctx, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
+import { patchValues, refOf, selectedBodies, type Command, type Ctx, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
 import { editCommand, featureOfPick, DRAFT_EDIT, OFFSET_FACE_EDIT } from '@barocss/cad-model/app';
 import { moveBodyIndex, moveVertexPair } from '@barocss/cad-model/app/moveCommand';
 import { rotateBodyIndex } from '@barocss/cad-model/app/rotateCommand';
@@ -1083,7 +1083,11 @@ export function resolveRibWidthHandleSpec(
     : values.thickness !== undefined
       ? 'thickness'
       : 'width';
-  const width = Math.max(0.1, parseOptionalNumber(values[key]) ?? 2);
+  const rawWidth = Math.max(0.1, parseOptionalNumber(values[key]) ?? 2);
+  const body = targetBodyOf(active, bodies);
+  const bodyBounds = body?.mesh?.bounds;
+  const maxVisualWidth = bodyBounds ? Math.max(0.5, bodyBounds.max[1] - bodyBounds.min[1]) : Infinity;
+  const width = Math.min(rawWidth, maxVisualWidth);
   const height = Math.max(0.1, parseOptionalNumber(values.height) ?? 5);
 
   const centerHandle = existingHandles?.find(h => h.key === 'x');
@@ -1107,7 +1111,6 @@ export function resolveRibWidthHandleSpec(
     };
   }
 
-  const body = targetBodyOf(active, bodies);
   const bounds = body?.mesh?.bounds;
   const center = bodyBoundsCenter(body);
   const rx = parseOptionalNumber(values.x) ?? center[0];
@@ -1675,7 +1678,120 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       doc.nodes[index]?.kind === 'hole' && evaluated.nodes[index]?.kind === 'hole'
         ? doc.nodes
         : evaluated.nodes;
-    return editCommand(index, nodesForEdit, doc);
+    const baseEdit = editCommand(index, nodesForEdit, doc);
+    const targetNode = nodesForEdit[index];
+    if (!baseEdit && targetNode?.kind === 'rib') {
+      const RIB_ENGAGEMENT = 1;
+      const min = targetNode.min.map(Number) as [number, number, number];
+      const max = targetNode.max.map(Number) as [number, number, number];
+      if (![...min, ...max].every(Number.isFinite)) return null;
+      const sigEntry = 'sigs' in targetNode && targetNode.sigs && typeof targetNode.sigs === 'object'
+        ? Object.values(targetNode.sigs as Record<string, { p?: readonly number[]; d?: readonly number[] }>)[0]
+        : undefined;
+      const sign: 1 | -1 = sigEntry?.d && typeof sigEntry.d[2] === 'number' && sigEntry.d[2] < 0 ? -1 : 1;
+      const z = sigEntry?.p && typeof sigEntry.p[2] === 'number' && Number.isFinite(sigEntry.p[2])
+        ? sigEntry.p[2]
+        : (sign > 0 ? min[2] + RIB_ENGAGEMENT : max[2] - RIB_ENGAGEMENT);
+      const length0 = Math.max(0.1, Math.round((max[0] - min[0]) * 1e4) / 1e4);
+      const width0 = Math.max(0.1, Math.round((max[1] - min[1]) * 1e4) / 1e4);
+      const height0 = Math.max(0.1, Math.round((sign > 0 ? max[2] - z : z - min[2]) * 1e4) / 1e4);
+      const x0 = Math.round(((min[0] + max[0]) / 2) * 1e4) / 1e4;
+      const y0 = Math.round(((min[1] + max[1]) / 2) * 1e4) / 1e4;
+      const ribEditCmd: Command = {
+        id: 'edit',
+        label: 'Edit Rib',
+        icon: 'cad-extrude',
+        group: 'modify',
+        available: () => ({ ok: true }),
+        defaults: () => ({ length: length0, width: width0, height: height0, x: x0, y: y0 }),
+        fields: () => [
+          { key: 'length', label: 'Length', kind: 'mm', min: 0.1 },
+          { key: 'width', label: 'Width', kind: 'mm', min: 0.1 },
+          { key: 'height', label: 'Protrusion', kind: 'mm', min: 0.1 },
+          { key: 'x', label: 'Centre X', kind: 'mm' },
+          { key: 'y', label: 'Centre Y', kind: 'mm' },
+        ],
+        handles: (_c, v) => {
+          const l = Math.max(0.1, Number(v.length ?? length0));
+          const w = Math.max(0.1, Number(v.width ?? width0));
+          const h = Math.max(0.1, Number(v.height ?? height0));
+          const rx = Number(v.x ?? x0);
+          const ry = Number(v.y ?? y0);
+          if (![l, w, h, rx, ry].every(Number.isFinite)) return [];
+          return [
+            { key: 'x', at: [rx, ry, z], dir: [1, 0, 0], pair: { key: 'y', dir: [0, 1, 0] } },
+            { key: 'height', at: [rx, ry, z + sign * h], dir: [0, 0, sign], min: 0.1 },
+            { key: 'length', at: [rx + l / 2, ry, z + sign * (h / 2)], dir: [1, 0, 0], min: 0.5, scale: 2 },
+            { key: 'width', at: [rx, ry + w / 2, z + sign * (h / 2)], dir: [0, 1, 0], min: 0.1, step: 0.25, scale: 2 },
+          ];
+        },
+        build: (c, v) => {
+          const l = Math.max(0.1, Number(v.length ?? length0));
+          const w = Math.max(0.1, Number(v.width ?? width0));
+          const h = Math.max(0.1, Number(v.height ?? height0));
+          const rx = Number(v.x ?? x0);
+          const ry = Number(v.y ?? y0);
+          const nextMin: [number, number, number] = [
+            Math.round((rx - l / 2) * 1e4) / 1e4,
+            Math.round((ry - w / 2) * 1e4) / 1e4,
+            Math.round((z - (sign > 0 ? RIB_ENGAGEMENT : h)) * 1e4) / 1e4,
+          ];
+          const nextMax: [number, number, number] = [
+            Math.round((rx + l / 2) * 1e4) / 1e4,
+            Math.round((ry + w / 2) * 1e4) / 1e4,
+            Math.round((z + (sign > 0 ? h : RIB_ENGAGEMENT)) * 1e4) / 1e4,
+          ];
+          return {
+            ...c.doc,
+            nodes: c.doc.nodes.map((item, k) => (k === index && item.kind === 'rib' ? { ...item, min: nextMin, max: nextMax } : item)),
+          };
+        },
+      };
+      return ribEditCmd;
+    }
+    if (baseEdit && (targetNode?.kind === 'face-dome' || targetNode?.kind === 'face-thread' || targetNode?.kind === 'thicken')) {
+      return {
+        ...baseEdit,
+        handles: (c, v) => {
+          const existing = baseEdit.handles?.(c, v) ?? [];
+          if (existing.length > 0) return existing;
+          const ownerBody = c.bodies.find(b => refOf(b).node === index) ?? c.bodies[0];
+          if (!ownerBody) return [];
+          const { min, max } = ownerBody.mesh.bounds;
+          const cx = (min[0] + max[0]) / 2;
+          const cy = (min[1] + max[1]) / 2;
+          const cz = (min[2] + max[2]) / 2;
+          if (targetNode.kind === 'face-dome') {
+            const sign = v.direction === 'concave' ? -1 : 1;
+            const at: Vec3 = sign > 0 ? [cx, cy, max[2]] : [cx, cy, min[2]];
+            return [{ key: 'height', at, dir: [0, 0, sign], min: 0.2, step: 0.5 }];
+          }
+          if (targetNode.kind === 'face-thread') {
+            const fromPlus = v.end !== '-';
+            const dir: Vec3 = fromPlus ? [0, 0, -1] : [0, 0, 1];
+            const span = Math.max(0.5, max[2] - min[2]);
+            const rawLen = Number(v.len ?? 0);
+            const shownLen = Number.isFinite(rawLen) && rawLen > 0 ? Math.min(rawLen, span) : span;
+            const zAt = fromPlus ? max[2] - shownLen : min[2] + shownLen;
+            return [{ key: 'len', at: [max[0], cy, zAt], dir, min: 0, max: span, step: 0.5 }];
+          }
+          if (targetNode.kind === 'thicken') {
+            const primaryFace = ownerBody.mesh.faces.reduce<typeof ownerBody.mesh.faces[number] | undefined>(
+              (best, f) => (!best || f.area > best.area ? f : best),
+              undefined,
+            );
+            const cPt: Vec3 = primaryFace ? [primaryFace.centroid[0], primaryFace.centroid[1], primaryFace.centroid[2]] : [cx, cy, cz];
+            const rawN = primaryFace?.normal ?? [0, 0, 1];
+            const nl = Math.hypot(rawN[0], rawN[1], rawN[2]) || 1;
+            const sign = v.side === 'reverse' ? -1 : 1;
+            const dir: Vec3 = [(rawN[0] / nl) * sign, (rawN[1] / nl) * sign, (rawN[2] / nl) * sign];
+            return [{ key: 't', at: cPt, dir, min: 0.1, step: 0.25 }];
+          }
+          return [];
+        },
+      };
+    }
+    return baseEdit;
   }, [active, sketch, rendering, drawing, measure, assemblyDraft, instanceCount, idleEditDisabled, selection, editNode, bodies, evaluated.nodes, doc, marker]);
   const idleCtx = splitSource?.evidence ? { ...ctx, splitSourceBounds: splitSource.evidence } : ctx;
   const handleCmd = active?.cmd ?? idleEdit, handleValues = active ? active.values : idleEdit?.defaults?.(idleCtx) ?? EMPTY_VALUES, handleCtx = active?.ctx ?? idleCtx;

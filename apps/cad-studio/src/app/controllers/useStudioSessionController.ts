@@ -3810,7 +3810,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
       assemblyDraft: assembly.draft,
       instanceCount: instanceSel.length,
       snapStep,
-      idleEditDisabled: workspace === 'Simulate' || workspace === 'Manufacture',
+      idleEditDisabled: workspace === 'Simulate' || workspace === 'Manufacture' || Boolean(toast?.inputPick),
     },
     enabled: {
       viewport: !cageEd.session && !skel.session && !section && previewMode === 'none',

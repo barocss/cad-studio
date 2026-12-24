@@ -177,6 +177,8 @@ function partitionEdgeLinesForDisplay(result: BodyResult): {
   readonly sharpIds: Uint32Array;
   readonly smoothPositions: Float32Array;
   readonly smoothIds: Uint32Array;
+  readonly openBoundaryPositions: Float32Array;
+  readonly openBoundaryIds: Uint32Array;
 } {
   const m = result.mesh;
   const lines = m.edgeLines;
@@ -188,22 +190,29 @@ function partitionEdgeLinesForDisplay(result: BodyResult): {
       sharpIds: new Uint32Array(0),
       smoothPositions: new Float32Array(0),
       smoothIds: new Uint32Array(0),
+      openBoundaryPositions: new Float32Array(0),
+      openBoundaryIds: new Uint32Array(0),
     };
   }
   const stride = edgeOf.length === segCount * 2 ? 2 : 1;
   const edgeCount = m.edges.length;
-  const sharpMask = new Int8Array(edgeCount);
+  // 0 = smooth, 1 = sharp manifold, 2 = open boundary (1-use sheet rim)
+  const edgeClass = new Int8Array(edgeCount);
   for (let ei = 0; ei < edgeCount; ei++) {
     const edgeObj = m.edges[ei];
-    sharpMask[ei] = !edgeObj || edgeObj.boundary || isSharpFilletableEdge(result, ei) ? 1 : 0;
+    if (edgeObj?.boundary) edgeClass[ei] = 2;
+    else edgeClass[ei] = !edgeObj || isSharpFilletableEdge(result, ei) ? 1 : 0;
   }
   let sharpCount = 0;
+  let openCount = 0;
   for (let s = 0; s < segCount; s++) {
     const ei = Math.round(edgeOf[s * stride] ?? -1);
-    if (ei < 0 || ei >= edgeCount || sharpMask[ei] === 1) sharpCount++;
+    const cls = ei < 0 || ei >= edgeCount ? 1 : edgeClass[ei];
+    if (cls === 2) openCount++;
+    else if (cls === 1) sharpCount++;
   }
-  const smoothCount = segCount - sharpCount;
-  if (smoothCount === 0) {
+  const smoothCount = segCount - sharpCount - openCount;
+  if (smoothCount === 0 && openCount === 0) {
     const sharpIds = new Uint32Array(segCount);
     for (let s = 0; s < segCount; s++) sharpIds[s] = edgeOf[s * stride] ?? 0;
     return {
@@ -211,18 +220,29 @@ function partitionEdgeLinesForDisplay(result: BodyResult): {
       sharpIds,
       smoothPositions: new Float32Array(0),
       smoothIds: new Uint32Array(0),
+      openBoundaryPositions: new Float32Array(0),
+      openBoundaryIds: new Uint32Array(0),
     };
   }
   const sharpPositions = new Float32Array(sharpCount * 6);
   const sharpIds = new Uint32Array(sharpCount);
   const smoothPositions = new Float32Array(smoothCount * 6);
   const smoothIds = new Uint32Array(smoothCount);
+  const openBoundaryPositions = new Float32Array(openCount * 6);
+  const openBoundaryIds = new Uint32Array(openCount);
   let si = 0;
   let sm = 0;
+  let ob = 0;
   for (let s = 0; s < segCount; s++) {
     const ei = Math.round(edgeOf[s * stride] ?? -1);
+    const cls = ei < 0 || ei >= edgeCount ? 1 : edgeClass[ei];
     const o = s * 6;
-    if (ei < 0 || ei >= edgeCount || sharpMask[ei] === 1) {
+    if (cls === 2) {
+      const dst = ob * 6;
+      openBoundaryPositions[dst] = lines[o]; openBoundaryPositions[dst + 1] = lines[o + 1]; openBoundaryPositions[dst + 2] = lines[o + 2];
+      openBoundaryPositions[dst + 3] = lines[o + 3]; openBoundaryPositions[dst + 4] = lines[o + 4]; openBoundaryPositions[dst + 5] = lines[o + 5];
+      openBoundaryIds[ob++] = edgeOf[s * stride] ?? 0;
+    } else if (cls === 1) {
       const dst = si * 6;
       sharpPositions[dst] = lines[o]; sharpPositions[dst + 1] = lines[o + 1]; sharpPositions[dst + 2] = lines[o + 2];
       sharpPositions[dst + 3] = lines[o + 3]; sharpPositions[dst + 4] = lines[o + 4]; sharpPositions[dst + 5] = lines[o + 5];
@@ -234,13 +254,13 @@ function partitionEdgeLinesForDisplay(result: BodyResult): {
       smoothIds[sm++] = edgeOf[s * stride] ?? 0;
     }
   }
-  return { sharpPositions, sharpIds, smoothPositions, smoothIds };
+  return { sharpPositions, sharpIds, smoothPositions, smoothIds, openBoundaryPositions, openBoundaryIds };
 }
 
 /** Copies' one tessellation (G10): a reference copy's display mesh, the inverse of its placement, the geometries made from it and the meshes drawing them. */
 interface Shape { key: string; ref: DisplayMesh; inverse: Float64Array; surface: Geometry; edges: Geometry | null; owners: number; colorKey: string | null }
 interface Body {
-  result: BodyResult; surface: Mesh; edges: Mesh | null; smoothEdges?: Mesh | null; points?: Mesh | null; highlights: Mesh[]; geometries: Geometry[];
+  result: BodyResult; surface: Mesh; edges: Mesh | null; smoothEdges?: Mesh | null; openBoundaryEdges?: Mesh | null; points?: Mesh | null; highlights: Mesh[]; geometries: Geometry[];
   meshWireLine?: Mesh | null; meshOpenBoundaryLine?: Mesh | null; meshWireBuilt?: boolean;
   sig: MeshSignature; state: BodyStateSnapshot | '' | null; tile?: number; runs: FaceRuns; painted: Painted | null;
   analysisSurface?: Mesh | null; surfaceVisible?: boolean; surfacePickable?: boolean;
@@ -423,6 +443,11 @@ export class GpuRenderer implements ViewRenderer {
     for (const b of this.bodies) {
       if (b.edges) { b.edges.material = { color: t.edge }; b.edges.visible = env ? env.edges : true; }
       if (b.smoothEdges) { b.smoothEdges.material = { color: t.edge }; b.smoothEdges.visible = this.displayMode.effective === 'wireframe' && (env ? env.edges : true); }
+      if (b.openBoundaryEdges) {
+        const openColor: Vec3 = this.themeName === 'dark' ? [0.18, 0.85, 0.78] : [0.05, 0.62, 0.58];
+        b.openBoundaryEdges.material = { color: openColor };
+        b.openBoundaryEdges.visible = env ? env.edges : true;
+      }
       this.paint(b, new Map()); b.state = '';
     }
     if (this.ground) { this.ground.material = { opacity: env ? 0.68 : t.shadow }; this.ground.visible = env ? env.ground : true; }
@@ -454,7 +479,7 @@ export class GpuRenderer implements ViewRenderer {
       b.surface.remove();
       b.points?.remove();
       if (b.analysisSurface) { this.mapShown.delete(b.analysisSurface); b.analysisSurface.remove(); b.analysisSurface.geometry.dispose(); b.analysisSurface = null; }
-      b.edges?.remove(); b.smoothEdges?.remove(); b.meshWireLine?.remove(); b.meshOpenBoundaryLine?.remove(); this.dropHighlights(b); b.geometries.forEach(g => g.dispose());
+      b.edges?.remove(); b.smoothEdges?.remove(); b.openBoundaryEdges?.remove(); b.meshWireLine?.remove(); b.meshOpenBoundaryLine?.remove(); this.dropHighlights(b); b.geometries.forEach(g => g.dispose());
     }
     this.placeGround();
     this.applyClip();
@@ -805,6 +830,7 @@ export class GpuRenderer implements ViewRenderer {
       if (b.analysisSurface) { b.analysisSurface.clipped = bodies; cut.add(b.analysisSurface); }
       if (b.edges) { b.edges.clipped = bodies; cut.add(b.edges); }
       if (b.smoothEdges) { b.smoothEdges.clipped = bodies; cut.add(b.smoothEdges); }
+      if (b.openBoundaryEdges) { b.openBoundaryEdges.clipped = bodies; cut.add(b.openBoundaryEdges); }
       if (b.meshWireLine) { b.meshWireLine.clipped = bodies; cut.add(b.meshWireLine); }
       if (b.meshOpenBoundaryLine) { b.meshOpenBoundaryLine.clipped = bodies; cut.add(b.meshOpenBoundaryLine); }
       if (b.points) { b.points.clipped = bodies; cut.add(b.points); }
@@ -870,6 +896,7 @@ export class GpuRenderer implements ViewRenderer {
     }
     let edges: Mesh | null = null;
     let smoothEdges: Mesh | null = null;
+    let openBoundaryEdges: Mesh | null = null;
     if (m.edgeLines.length) {
       const part = partitionEdgeLinesForDisplay(result);
       if (part.sharpPositions.length) {
@@ -882,8 +909,14 @@ export class GpuRenderer implements ViewRenderer {
         geometries.push(gs);
         smoothEdges = this.viewer.add(gs, { material: { color: this.theme.edge, unlit: true, lineWidth: 1.2 }, castShadow: false, pickable: false, visible: this.displayMode.effective === 'wireframe' && (this.settings ? this.settings.environment.edges : true) });
       }
+      if (part.openBoundaryPositions.length) {
+        const go = this.viewer.createGeometry({ positions: part.openBoundaryPositions, topology: 'lines', edges: part.openBoundaryIds });
+        geometries.push(go);
+        const openColor: Vec3 = this.themeName === 'dark' ? [0.18, 0.85, 0.78] : [0.05, 0.62, 0.58];
+        openBoundaryEdges = this.viewer.add(go, { material: { color: openColor, unlit: true, lineWidth: 2.0, opacity: 0.95 }, castShadow: false, visible: this.settings ? this.settings.environment.edges : true });
+      }
     }
-    const body: Body = { result, surface, edges, smoothEdges, points, highlights: [], geometries, sig, state: '', runs: faceRuns(m.faceOfVertex), painted: null };
+    const body: Body = { result, surface, edges, smoothEdges, openBoundaryEdges, points, highlights: [], geometries, sig, state: '', runs: faceRuns(m.faceOfVertex), painted: null };
     if (isFacetedDisplayBody(result)) this.ensureMeshWireframeLines(body);
     return body;
   }
@@ -1074,6 +1107,7 @@ export class GpuRenderer implements ViewRenderer {
       }
       if (b.edges) b.edges.transform = moved;
       if (b.smoothEdges) b.smoothEdges.transform = moved;
+      if (b.openBoundaryEdges) b.openBoundaryEdges.transform = moved;
       if (b.points) b.points.transform = moved;
       for (let i = 0; i < b.highlights.length; i++) b.highlights[i].transform = moved;
       // (Its hatch on the exact section's cut, G19.3/4: moved with it, faint when it is.)
@@ -1083,6 +1117,17 @@ export class GpuRenderer implements ViewRenderer {
       const baseEdgeColor = edgeColorForDisplayMode(this.theme, mode, wireContext);
       if (b.edges) { b.edges.material = { color: peeking || connBase ? ACCENT : bodyState === 2 ? this.theme.selection : bodyState === 1 ? this.theme.selectionHover : baseEdgeColor, lineWidth: peeking ? SELECTION_EDGE_WIDTH : bodyState === 2 ? SELECTION_EDGE_WIDTH : connBase ? 2.6 : bodyState === 1 ? 2.2 : lineOnly ? 1.45 : 1.2, opacity: peeking ? EDGE_OPACITY : bodyEdgeOpacity(ghost, isolated, isolationMode), ...edgeStyle }; b.edges.pickable = pickable; b.edges.visible = peeking || (!hidden && !hideContext && (wireContext || bodyState > 0 || connBase || (this.settings ? this.settings.environment.edges : true))); }
       if (b.smoothEdges) { b.smoothEdges.material = { color: peeking || connBase ? ACCENT : bodyState === 2 ? this.theme.selection : bodyState === 1 ? this.theme.selectionHover : baseEdgeColor, lineWidth: peeking ? SELECTION_EDGE_WIDTH : bodyState === 2 ? SELECTION_EDGE_WIDTH : connBase ? 2.6 : bodyState === 1 ? 2.2 : lineOnly ? 1.45 : 1.2, opacity: peeking ? EDGE_OPACITY : bodyEdgeOpacity(ghost, isolated, isolationMode), ...edgeStyle }; b.smoothEdges.pickable = pickable && mode === 'wireframe'; b.smoothEdges.visible = mode === 'wireframe' && !hidden && !hideContext && (this.settings ? this.settings.environment.edges : true); }
+      if (b.openBoundaryEdges) {
+        const openColor: Vec3 = this.themeName === 'dark' ? [0.18, 0.85, 0.78] : [0.05, 0.62, 0.58];
+        b.openBoundaryEdges.material = {
+          color: peeking || connBase ? ACCENT : bodyState === 2 ? this.theme.selection : bodyState === 1 ? this.theme.selectionHover : openColor,
+          lineWidth: peeking || bodyState === 2 ? SELECTION_EDGE_WIDTH : bodyState === 1 ? 2.4 : 2.0,
+          opacity: peeking ? EDGE_OPACITY : Math.min(0.95, bodyEdgeOpacity(ghost, isolated, isolationMode)),
+          ...edgeStyle,
+        };
+        b.openBoundaryEdges.pickable = pickable;
+        b.openBoundaryEdges.visible = !hidden && !hideContext && (this.settings ? this.settings.environment.edges : true);
+      }
       if (isMeshBody) {
         this.ensureMeshWireframeLines(b);
         const meshWireVisible = (showMeshWire || mode === 'wireframe') && !hidden && !hideContext && !this.settings;

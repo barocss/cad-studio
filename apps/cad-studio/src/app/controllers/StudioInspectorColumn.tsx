@@ -1240,7 +1240,7 @@ export function StudioInspectorColumn({
                   heroProps={{
                     editNode,
                     hasOpenPathSweepCard: Boolean(openPathSweepTarget),
-                    onOpenFeature: idx => { setEditNode(idx); },
+                    onOpenFeature: idx => { c.openFeatureEditor(idx); },
                     onEditSketch: skIdx => {
                       setToast(null);
                       sketchSession.sketchActions.editSketch(skIdx, doc, { enterPathEdit: false });
