@@ -239,6 +239,9 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
           mirrorRelationsRef.current = synced.activeRelations;
         }
         const ordered = synced ? synced.shapes : rawOrdered;
+        if (ordered.length === prevShapes.length && ordered.every((sh, i) => sh === prevShapes[i])) {
+          return prev;
+        }
 
         const prevActiveIdx =
           typeof prev.activeOutlineIndex === 'number' &&

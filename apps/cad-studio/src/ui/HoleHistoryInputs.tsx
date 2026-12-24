@@ -21,8 +21,8 @@ export function HoleHistoryInputs({ hole, doc, index, drillDiameter, editableEnd
     <div className="field"><span>{t('hud.holeHistory.entryFace')}</span><span>{entryLabel}</span></div>
     <div className="field"><span>{t('hud.holeHistory.drillDirection')}</span><span>{side === undefined ? t('hud.holeHistory.alongFromEntry', { axis }) : (side === 'min' ? '+' : '−') + axis}</span></div>
     {!editableEnds && <div className="field"><span>{t('hud.holeHistory.ends')}</span><span>{hole.depth === undefined ? t('hud.holeHistory.through') : t('hud.holeHistory.toDepth')}</span></div>}
-    {editableEnds && <p className="small" role="note">End changes are available for this final ordinary hole with numeric dimensions. Switching to a depth starts at 6 mm; check Depth before Apply.</p>}
-    {hole.thread && <p className="small">Selecting a different Thread also sets Diameter to its loaded tap drill. A bound Diameter must be unbound first. The thread remains cosmetic.</p>}
-    {hole.thread && <div className="field"><span>Thread</span><span>{hole.thread} · Cosmetic{thread && <><br /><span>{thread.drill}</span><br /><span>{thread.comparison}</span></>}</span></div>}
+    {editableEnds && <p className="small" role="note">{t('hud.holeHistory.editableEndsNote')}</p>}
+    {hole.thread && <p className="small">{t('hud.holeHistory.threadNote')}</p>}
+    {hole.thread && <div className="field"><span>{t('hud.holeHistory.threadLabel')}</span><span>{`${hole.thread} · ${t('hud.holeHistory.cosmetic')}`}{thread && <><br /><span>{thread.drill}</span><br /><span>{thread.comparison}</span></>}</span></div>}
   </div>;
 }

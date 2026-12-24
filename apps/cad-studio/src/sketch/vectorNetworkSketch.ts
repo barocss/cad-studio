@@ -1490,7 +1490,7 @@ export function applyLiveSketchBoolean(
         area: Math.round(area * 100) / 100,
         opId: activeBool.id,
         next: withSketchDerivedOps(
-          { ...applied, picked: [], editDim: null, selectedRegionIds: undefined },
+          { ...applied, tool: 'select', picked: [], editDim: null, selectedRegionIds: undefined },
           nextOps,
         ),
       };
@@ -1525,7 +1525,7 @@ export function applyLiveSketchBoolean(
   }
   return {
     ok: true,
-    next: res.next,
+    next: { ...res.next, tool: 'select' },
     flattenedCount: res.flattenedCount,
     area: Math.round(area * 100) / 100,
     opId: createdOp?.id ?? group.id,

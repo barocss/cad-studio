@@ -279,6 +279,8 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   'Neutral plane': '중립 평면',
   'Body end': '바디 끝단',
   'Picked edge': '선택된 모서리',
+  'Two-sided': '양방향',
+  'Far seat': '반대쪽 자리',
   'Blind with drill point': '드릴 끝단 포함 깊이',
   Counterbored: '카운터보어',
   Countersunk: '카운터싱크',
@@ -513,7 +515,8 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/·\s*polygon\b/gi, '· 다각형')
     .replace(/·\s*ellipse\b/gi, '· 타원')
     .replace(/·\s*line\b/gi, '· 선')
-    .replace(/·\s*arc\b/gi, '· 호');
+    .replace(/·\s*arc\b/gi, '· 호')
+    .replace(/·\s*Far seat\b/gi, '· 반대쪽 자리');
 }
 
 export const HUD_FACE_LABEL_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -624,6 +627,16 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   }
   if (/The path bends too tightly for this profile/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.notice.sweepPathTooTight');
+  }
+  if (/^Revolve angle must be between [01]° and 360°\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.revolveAngleRange');
+  }
+  if (/^Enter an Angle greater than 0° and at most 360°\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.revolveAngleHint');
+  }
+  const curvePatternCountMatch = /^(?:\[VALUE\]\s*)?Curve pattern:\s*count must be an integer from 1 to (\d+)\.?$/i.exec(trimmed);
+  if (curvePatternCountMatch) {
+    return studioT(locale, 'diagnostic.notice.curvePatternCountRange', { max: curvePatternCountMatch[1] });
   }
   if (!table) return text;
   if (table[trimmed]) return table[trimmed];

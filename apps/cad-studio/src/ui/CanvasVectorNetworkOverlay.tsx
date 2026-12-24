@@ -4,7 +4,7 @@ import { type P2, type SketchMirrorRelation, type SketchShape, type SketchState,
 import { clickCanvasPaintBucket, computePenSmartGuides, evaluateCanvasPaintBucketHover, penEndChain, penPlaceVertexWithSymmetry, resolveSelectedCornerVertexIndices, unifySketchVectorNetwork, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool, type SymmetryAxis, type TangentSymmetryMode, type VertexTapSample } from '../sketch/canvasVectorNetwork';
 import { altClickBucketDissolveWall, deleteAndHealNetworkVertices, findMidPathInsertTarget, healDeleteSegmentWithRegionRetention, joinVectorNetworkSelection, setVertexTangentSymmetry, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { outlineStrokeToClosedProfile } from '../sketch/sketchVectorWaveB';
-import { applySliceToSketchState, canSliceSketchShapes } from '../sketch/vectorNetworkSketch';
+import { applySliceToSketchState, canSliceSketchShapes, getSketchDerivedOps } from '../sketch/vectorNetworkSketch';
 import { activateSelectedShapeInSketch, classifyOffsetDirectionForPoint, computeSelectionBounds, deleteSelectedShapes, flipSelectedShapes, getSketchShapes, hitTestSketchShape, isShapeFixed, mirrorCopySelectedShapes, mirrorCopyShapesAcrossLine, offsetSelectedShapes, pickSketchShapeOrSegmentAtPoint, resolveMirrorLineForCanvasClick, snapPointToModelTargets, translateSelectedShapes, type ModelSnapTarget2D, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
 import { applyAssociativeMirror2D, applyCircularSketchPattern2D, applyLinearSketchPattern2D } from '../sketch/sketchPattern2d';
 import { executeProject3DToSketch, pick3DEntityOnSketchPlane, type Project3DMode, type Selected3DRefs } from '../sketch/project3dToSketch';
@@ -12,7 +12,7 @@ import { getSketchProjectedRefs, mergeProjectedRefs, withSketchProjectedRefs } f
 import { applyShapesToSketch } from '../sketch/sketch2dTransform';
 import type { SketchProjectedRef } from '@barocss/cad-model/doc';
 import { applySketch2DBlendSelection, type Sketch2DBlendConfig } from '../sketch/sketch2dBlend';
-import { closeActiveOpenSketchChain, finishActiveOpenSketchChain } from '../sketch/sketchUxV2';
+import { closeActiveOpenSketchChain, finishActiveOpenSketchChain, hasActiveOpenSketchChain } from '../sketch/sketchUxV2';
 import { downloadCleanSketchDxf, exportCleanSketchStateDxf } from '../sketch/cleanSketchDxf';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { resolvePreselectedParallelDimension, type TwoSegmentParallelDimInput } from '../viewport/crossShapeDimension';
@@ -317,9 +317,12 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     () => computeSelectionBounds(shapes, validSelectedIndices),
     [shapes, validSelectedIndices],
   );
+  const hasLiveDerivedOps = getSketchDerivedOps(sketch).length > 0;
   const isSelectDirect =
     !spacePanActive &&
-    (activeMode === 'select' || activeMode === 'scale');
+    (activeMode === 'select' ||
+      activeMode === 'scale' ||
+      (activeMode === null && sketch.tool === 'select' && hasLiveDerivedOps));
   const isScaleMode = activeMode === 'scale';
   const isPathEditing = isSelectDirect && pathEditTarget !== null && pathEditTarget >= 0 && pathEditTarget < shapes.length;
   const pathEditShape = isPathEditing ? shapes[pathEditTarget] : null;
@@ -750,7 +753,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.keyCode === 229) return;
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
         return;
@@ -811,6 +814,21 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         setHoverWorld(null);
         dragStateRef.current = null;
         setIsDragging(false);
+        return;
+      }
+
+      if (
+        !mod
+        && !event.altKey
+        && !event.shiftKey
+        && (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter')
+        && hasActiveOpenSketchChain(latestSketchRef.current)
+        && latestSketchRef.current.shape?.kind === 'polygon'
+        && latestSketchRef.current.shape.points.length >= 2
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        handleFinishOpenChain();
         return;
       }
 
@@ -1178,6 +1196,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     handleCopySelected,
     handleDeleteSelected,
     handleDuplicateSelected,
+    handleFinishOpenChain,
     handleFlipSelected,
     handleJoinSelection,
     handleOutlineStrokeSelected,

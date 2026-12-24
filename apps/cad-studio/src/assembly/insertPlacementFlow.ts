@@ -1,3 +1,5 @@
+import type { StudioDoc } from '@barocss/cad-model/doc';
+
 export type InsertFlowStep = 'place' | 'ground-prompt' | 'mate-prompt' | 'done';
 
 export interface InsertFlowState {
@@ -62,4 +64,20 @@ export function nextRepeatInsertPosition(
 ): [number, number, number] {
   const stepX = Math.max(10, Number.isFinite(partWidthMm) ? partWidthMm : 0) + Math.max(0, gapMm);
   return [previous[0] + stepX, previous[1], previous[2]];
+}
+
+/**
+ * Grounds the inserted first-part instance in `doc.instances` (`grounded: true`) when the user
+ * confirms "Keep grounded" (#1338), so both the assembly solver and browser DOF badge reflect 0 DOF.
+ */
+export function groundInsertedInstanceInDoc(doc: StudioDoc, instanceId: string): StudioDoc {
+  const instances = doc.instances;
+  if (!instances?.length) return doc;
+  if (!instances.some(inst => inst.id === instanceId && !inst.grounded)) return doc;
+  return {
+    ...doc,
+    instances: instances.map(inst =>
+      inst.id === instanceId ? { ...inst, grounded: true as const } : inst,
+    ),
+  };
 }

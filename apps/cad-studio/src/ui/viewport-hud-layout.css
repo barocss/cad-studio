@@ -1429,11 +1429,11 @@
   color: var(--studio-ink-secondary);
 }
 
-/* Clean Body Row: [▾] [🧊 Full Readable Name] ... [👁] on right; secondary actions on hover only */
+/* Clean Body Row: [▾] [🧊 Full Readable Name] ... [👁] on right; secondary actions compact so label never collapses (#1346) */
 .studio.ia-3panel .ol-row {
-  padding: 0 6px;
+  padding: 0 4px;
   min-height: 28px;
-  gap: 3px;
+  gap: 2px;
 }
 
 .studio.ia-3panel .ol-row .ol {
@@ -1442,8 +1442,15 @@
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-size: 12px;
+}
+
+.studio.ia-3panel .ol-row .ol-eye,
+.studio.ia-3panel .ol-row .ol-del {
+  width: 20px;
+  height: 20px;
+  padding: 0;
 }
 
 .ol-body-cube {

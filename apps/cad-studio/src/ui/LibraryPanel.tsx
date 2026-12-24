@@ -41,6 +41,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   advanceInsertFlow,
+  groundInsertedInstanceInDoc,
   nextRepeatInsertPosition,
   startInsertFlow,
   type InsertFlowState,
@@ -233,7 +234,11 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
                 type="button"
                 variant="secondary"
                 size="xs"
-                onClick={() => setInsertFlow(advanceInsertFlow(insertFlow, 'confirm-ground'))}
+                onClick={() => {
+                  const groundedDoc = groundInsertedInstanceInDoc(doc, insertFlow.insertedInstanceId);
+                  if (groundedDoc !== doc) onCommit(groundedDoc);
+                  setInsertFlow(advanceInsertFlow(insertFlow, 'confirm-ground'));
+                }}
               >
                 {t('library.insertFlow.confirmGround')}
               </Button>

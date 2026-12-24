@@ -5,6 +5,8 @@ import { xyPlane } from '@barocss/cad-model/sketch';
 import type { SketchState, SketchShape } from '@barocss/cad-model/sketch';
 import { createDraftHistory, draftHistoryState, restoreDraftHistory } from '../src/sketch/draftHistory';
 import { activateDraftOutline, sketchCutInputs, switchTool } from '../src/app/sketchControls';
+import { mergeExportedNetworkIntoCanonicalOrder, penPlaceVertexWithSymmetry, unifySketchVectorNetwork } from '../src/sketch/canvasVectorNetwork';
+import { applyShapesToSketch, getSketchShapes } from '../src/sketch/sketch2dTransform';
 const doc = rectanglePart(30, 20, 3), plane = xyPlane();
 const main: SketchShape = { kind: 'polygon', closed: true, points: [[0, 0], [30, 0], [30, 20], [0, 20]], ids: ['e0', 'e1', 'e2', 'e3'], hv: { h: [0, 2], v: [1, 3] } };
 const second = (closed: boolean): SketchShape => ({ kind: 'polygon', closed, points: closed ? [[45, 10], [60, 10], [60, 30], [45, 30]] : [[45, 10], [60, 10], [60, 30], [45, 30], [45, 15]], ids: closed ? ['e4', 'e5', 'e6', 'e7'] : ['e4', 'e5', 'e6', 'e7', 'e8'] });
@@ -67,4 +69,50 @@ test('repartition never reorders independent authored outlines or accepts a clon
   assert.equal(history.available(draftHistoryState(doc, { ...selected, activeOutlineIndex: 2 })).undo, false);
   assert.ok(selected.shape?.kind === 'polygon');
   assert.equal(history.available(draftHistoryState(doc, { ...selected, shape: { ...selected.shape, points: selected.shape.points.map(point => [...point]) } })).undo, false);
+});
+
+test('#1337: sequential Line -> Rect -> Circle -> Arc -> Slot -> Pen Bezier preserves 2nd Undo (Slot) and 1st Redo (Curve)', () => {
+  const line: SketchShape = { kind: 'polygon', closed: false, pending: false, points: [[-30, 0], [-10, 0]], bulges: [0, 0] };
+  const rect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [20, 15] };
+  const circle: SketchShape = { kind: 'circle', c: [35, 10], r: 8 };
+  const arc: SketchShape = { kind: 'polygon', closed: false, pending: false, points: [[50, 0], [65, 10]], bulges: [0.35, 0] };
+  const slot: SketchShape = { kind: 'slot', a: [0, 25], b: [20, 25], r: 5 };
+
+  const beforeSlot: SketchState = { tool: 'slot', shape: null, done: [line, rect, circle, arc], plane };
+  const afterSlot: SketchState = { tool: 'slot', shape: slot, done: [line, rect, circle, arc], plane };
+  const history = createDraftHistory();
+  history.push(draftHistoryState(doc, beforeSlot), draftHistoryState(doc, afterSlot));
+
+  // Pen tool builds vector network from [line, rect, circle, arc, slot], places 2 vertices (Curve 1),
+  // and merges back into canonical order without cloning unchanged Line / Arc references.
+  const prevShapes = getSketchShapes(afterSlot);
+  const net0 = unifySketchVectorNetwork(afterSlot).network;
+  const placed1 = penPlaceVertexWithSymmetry(net0, [-20, 35], 'off');
+  const mergedAfterPt1 = mergeExportedNetworkIntoCanonicalOrder(prevShapes, placed1.next);
+  assert.equal(mergedAfterPt1.length, prevShapes.length);
+  assert.equal(mergedAfterPt1[0], line, 'unchanged Line must keep exact reference identity');
+  assert.equal(mergedAfterPt1[3], arc, 'unchanged Arc must keep exact reference identity');
+
+  const placed2 = penPlaceVertexWithSymmetry(placed1.next, [-5, 45], 'off');
+  const mergedAfterPt2 = mergeExportedNetworkIntoCanonicalOrder(prevShapes, placed2.next);
+  assert.equal(mergedAfterPt2.length, 6);
+  assert.equal(mergedAfterPt2[0], line);
+  assert.equal(mergedAfterPt2[3], arc);
+  const afterCurve = applyShapesToSketch(afterSlot, mergedAfterPt2, 5, { preserveRegions: true });
+  history.push(draftHistoryState(doc, afterSlot), draftHistoryState(doc, afterCurve));
+
+  // 1st Undo removes Curve 1 (6 -> 5)
+  const afterUndo1 = replay(history, afterCurve, false);
+  assert.equal(getSketchShapes(afterUndo1).length, 5);
+
+  // 2nd Undo removes Slot 1 (5 -> 4) without clearing history
+  assert.equal(history.available(draftHistoryState(doc, afterUndo1)).undo, true);
+  const afterUndo2 = replay(history, afterUndo1, false);
+  assert.equal(getSketchShapes(afterUndo2).length, 4);
+
+  // 1st Redo restores Slot 1 (4 -> 5) and 2nd Redo restores Curve 1 (5 -> 6)
+  const afterRedo1 = replay(history, afterUndo2, true);
+  assert.equal(getSketchShapes(afterRedo1).length, 5);
+  const afterRedo2 = replay(history, afterRedo1, true);
+  assert.equal(getSketchShapes(afterRedo2).length, 6);
 });
