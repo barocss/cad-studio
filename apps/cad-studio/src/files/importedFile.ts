@@ -69,6 +69,42 @@ export async function openImportedFile(file: File, { doc, ownership, worker, mes
         dxf?.setDxfAsk({ name, source, hasExistingNodes: doc.nodes.length > 0 });
         return;
       }
+      // A URDF (.urdf) or MuJoCo MJCF (.xml) robot description imports into an editable assembly document (#1482).
+      if (/\.(urdf|xml)$/i.test(file.name)) {
+        const source = await file.text();
+        if (!ownership.isCurrent()) return;
+        const locale = loadStudioLocale();
+        const isMjcf = /<\s*mujoco\b/i.test(source);
+        const isUrdf = /\.urdf$/i.test(file.name) || /<\s*robot\b/i.test(source);
+        if (!isMjcf && !isUrdf) {
+          setToast({
+            title: studioT(locale, 'robot.import.failedTitle'),
+            hint: `${file.name}: expected a URDF (<robot>) or MuJoCo MJCF (<mujoco>) XML file.`,
+            detail: '',
+          });
+          return;
+        }
+        setStage(isMjcf ? 'importing MJCF robot' : 'importing URDF robot');
+        const { importMjcfToStudioDoc, importUrdfToStudioDoc } = await import('@barocss/cad-model/robot');
+        const imported = isMjcf ? importMjcfToStudioDoc(source) : importUrdfToStudioDoc(source);
+        if (!ownership.isCurrent()) return;
+        setStage(null);
+        const fallbackName = file.name.replace(/\.(urdf|xml)$/i, '').trim() || 'robot';
+        const displayName = imported.robotName || fallbackName;
+        onOpened(imported.doc, displayName, () => {
+          setToast({
+            title: studioT(locale, 'robot.import.title', { format: isMjcf ? 'MJCF' : 'URDF' }),
+            hint: studioT(locale, 'robot.import.hint', {
+              name: displayName,
+              links: imported.links.length,
+              joints: imported.joints.length,
+            }),
+            detail: '',
+            documentOpen: true,
+          });
+        });
+        return;
+      }
       // A KiCad PCB file builds a linked parametric board substrate with copper layers, castellations, and 3D components.
       if (/\.kicad_pcb$/i.test(file.name)) {
         const source = await file.text();

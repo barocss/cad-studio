@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { BarocssError, Robot } from '@barocss/cad-model/api';
 import { GravityExperimentRecord, type GravityExperimentMaterialPreview } from '@barocss/cad-model/api/experimentRecord';
@@ -16,23 +17,39 @@ type Options = Parameters<Robot['gravityExperiment']>[0];
 type Inputs = { joint: string; angle: string; x: string; y: string; z: string };
 type RecordEntry = { record: GravityExperimentRecord; historical: boolean; filename?: string };
 
-function optionsOf(input: Inputs): Options {
+/** Localizes common kernel static-gravity refusal messages (#1484). */
+export function localizeGravityErrorMessage(raw: string, locale: StudioLocale): string {
+  const cleaned = raw.replace(/^\[[A-Z_]+\]\s*/, '').trim();
+  if (/A static gravity experiment requires one connected open revolute or continuous joint without couplings/i.test(cleaned)) {
+    return studioT(locale, 'gravity.error.needsOpenRevolute');
+  }
+  return cleaned;
+}
+
+function optionsOf(input: Inputs, locale: StudioLocale): Options {
   const joint = input.joint.trim();
-  if (!joint) throw new BarocssError('VALUE', 'Choose the moving joint ID.');
+  if (!joint) throw new BarocssError('VALUE', studioT(locale, 'gravity.error.chooseJoint'));
   const number = (text: string, label: string) => {
     if (!text.trim() || !Number.isFinite(Number(text))) {
-      throw new BarocssError('VALUE', `${label} requires an explicit finite number.`);
+      throw new BarocssError('VALUE', studioT(locale, 'gravity.error.finiteNumber', { label }));
     }
     return Number(text);
   };
   return {
-    values: { [joint]: number(input.angle, 'Angle') },
-    gravity: [number(input.x, 'Gravity X'), number(input.y, 'Gravity Y'), number(input.z, 'Gravity Z')],
+    values: { [joint]: number(input.angle, studioT(locale, 'gravity.angle')) },
+    gravity: [
+      number(input.x, studioT(locale, 'gravity.gravityAxis', { axis: 'X' })),
+      number(input.y, studioT(locale, 'gravity.gravityAxis', { axis: 'Y' })),
+      number(input.z, studioT(locale, 'gravity.gravityAxis', { axis: 'Z' })),
+    ],
   };
 }
 
 /** A local, detached static calculation. It does not change the document or the viewport pose. */
 export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints: readonly { key: string; type: string }[] }) {
+  const locale = useStudioLocale();
+  const t = useStudioT();
+  const [panelOpen, setPanelOpen] = useState(false);
   const [input, setInput] = useState<Inputs>({ joint: '', angle: '', x: '', y: '', z: '' });
   const [entry, setEntry] = useState<RecordEntry | null>(null);
   const [pinned, setPinned] = useState<(RecordEntry & { preview: GravityExperimentRecord['preview'] }) | null>(null);
@@ -49,7 +66,7 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
   const [failure, setFailure] = useState<string | null>(null);
   const [failureKind, setFailureKind] = useState<'Refused' | 'Failed' | null>(null);
   let options: Options | null = null;
-  try { options = optionsOf(input); } catch { /* Incomplete fields remain explicit, without defaults. */ }
+  try { options = optionsOf(input, locale); } catch { /* Incomplete fields remain explicit, without defaults. */ }
   let current = false;
   if (entry && options) {
     try { current = entry.record.matches(doc, options); } catch { /* Unmatchable inputs leave the old result stale. */ }
@@ -88,7 +105,11 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
   const fail = (error: unknown) => {
     const refused = error instanceof BarocssError && (error.code === 'VALUE' || error.code === 'ROBOT');
     setFailureKind(refused ? 'Refused' : 'Failed');
-    setFailure(`${refused ? `Refused (${error.code})` : 'Operation failed'}: ${error instanceof Error ? error.message : String(error)}`);
+    const prefix = refused
+      ? t('gravity.error.refusedPrefix', { code: error.code })
+      : t('gravity.error.failedPrefix');
+    const msg = localizeGravityErrorMessage(error instanceof Error ? error.message : String(error), locale);
+    setFailure(`${prefix}: ${msg}`);
   };
   const change = (key: keyof Inputs, value: string) => {
     invalidateRead();
@@ -98,10 +119,10 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
     setFailure(null);
     setFailureKind(null);
   };
-  const calculate = () => {
+  const runCalculationWith = (candidate: Inputs) => {
     invalidateRead();
     try {
-      const next = new Robot(doc).gravityExperiment(optionsOf(input));
+      const next = new Robot(doc).gravityExperiment(optionsOf(candidate, locale));
       setEntry({ record: next.record(), historical: false });
       setFailure(null);
       setFailureKind(null);
@@ -109,6 +130,7 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
       fail(error);
     }
   };
+  const calculate = () => runCalculationWith(input);
   const open = async (file: File) => {
     const request = ++epoch.current;
     setReadKind('record');
@@ -152,7 +174,7 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
   const saveSetup = () => {
     invalidateRead();
     try {
-      const definition = GravityExperimentDefinition.create(doc, optionsOf(input));
+      const definition = GravityExperimentDefinition.create(doc, optionsOf(input, locale));
       downloadBytes(new TextEncoder().encode(JSON.stringify(definition.toJSON(), null, 2)), 'static-gravity-setup.json', 'application/json');
       setSetupFailure(null);
       setSetupNotice('Setup download requested from current inputs. No calculation was run.');
@@ -214,33 +236,70 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
       setSetupNotice('Setup explicitly rebound to the current design. No calculation was run.');
     } catch (error) { setupFail(error); }
   };
-  const status = failure ? `${failureKind === 'Refused' ? 'Operation refused.' : 'Operation failed.'}` : entry?.historical
-    ? `Historical record; not recalculated. ${current ? 'Document and inputs match.' : 'Stale: document or inputs differ.'}` : preview
-    ? (current ? 'Calculation complete. Inputs match this document.' : 'Stale result. The document or inputs changed. Calculate again.')
-    : 'No calculation result.';
-  const t = useStudioT();
-  const shortStatus = failureKind ?? (entry?.historical ? (current ? t('gravity.status.historicalMatch') : t('gravity.status.historicalStale')) : preview ? (current ? t('gravity.status.complete') : t('gravity.status.stale')) : t('gravity.status.notCalculated'));
+  const status = failure
+    ? (failureKind === 'Refused' ? t('gravity.statusLine.refused') : t('gravity.statusLine.failed'))
+    : entry?.historical
+      ? `Historical record; not recalculated. ${current ? 'Document and inputs match.' : 'Stale: document or inputs differ.'}`
+      : preview
+        ? (current ? t('gravity.statusLine.complete') : t('gravity.statusLine.stale'))
+        : t('gravity.statusLine.none');
+  const shortStatus = failureKind === 'Refused'
+    ? t('gravity.status.refused')
+    : failureKind === 'Failed'
+      ? t('gravity.status.failed')
+      : entry?.historical
+        ? (current ? t('gravity.status.historicalMatch') : t('gravity.status.historicalStale'))
+        : preview
+          ? (current ? t('gravity.status.complete') : t('gravity.status.stale'))
+          : t('gravity.status.notCalculated');
+  const handleSummaryToggle = () => {
+    const nextOpen = !panelOpen;
+    setPanelOpen(nextOpen);
+    if (nextOpen && !entry && !input.joint) {
+      const defaultJoint = joints.find(j => j.type === 'revolute' || j.type === 'continuous') ?? joints[0];
+      if (defaultJoint) {
+        const nextInputs: Inputs = {
+          joint: defaultJoint.key,
+          angle: input.angle || '0',
+          x: input.x || '0',
+          y: input.y || '0',
+          z: input.z || '-9806.65',
+        };
+        setInput(nextInputs);
+        runCalculationWith(nextInputs);
+      }
+    }
+  };
   return <aside className="card props min-w-0 break-words text-[11px]" aria-label="Static gravity experiment"
     onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()}>
-    <details>
-    <summary className="card-title">{t('gravity.title')} <span className="muted" aria-live="polite">{shortStatus}</span></summary>
-    <p className="muted">One open revolute or continuous joint. Enter a prescribed stationary pose and world XYZ gravity. Positive angles follow the joint axis by the right-hand rule. The entered pose is used; the viewport pose is unchanged.</p>
-    <label className={FIELD}><span>Joint ID</span>
+    <button
+      type="button"
+      className="card-title flex w-full cursor-pointer items-center justify-between gap-2 border-0 bg-transparent p-0 text-left"
+      aria-expanded={panelOpen}
+      data-gravity-panel-toggle="true"
+      onClick={handleSummaryToggle}
+    >
+      <span>{t('gravity.title')} <span className="muted" aria-live="polite">{shortStatus}</span></span>
+      <span className="muted text-[10px]" aria-hidden="true">{panelOpen ? '▾' : '▸'}</span>
+    </button>
+    {panelOpen && <div className="mt-1 space-y-1">
+    <p className="muted">{t('gravity.guide')}</p>
+    <label className={FIELD}><span>{t('gravity.jointId')}</span>
       <NativeSelect className={CONTROL} aria-label="Gravity experiment joint ID" value={input.joint} onChange={event => change('joint', event.target.value)}>
-        <option value="">Choose a joint</option>
-        {input.joint && !joints.some(joint => joint.key === input.joint) && <option value={input.joint}>Previous joint: {input.joint}</option>}
+        <option value="">{t('gravity.chooseJoint')}</option>
+        {input.joint && !joints.some(joint => joint.key === input.joint) && <option value={input.joint}>{t('gravity.previousJoint', { id: input.joint })}</option>}
         {joints.map(joint => <option key={joint.key} value={joint.key}>{joint.key} ({joint.type})</option>)}
       </NativeSelect></label>
-    <label className={FIELD}><span>Angle (degree)</span>
+    <label className={FIELD}><span>{t('gravity.angle')}</span>
       <Input className={CONTROL} type="number" step="any" aria-label="Gravity experiment angle (degree)" value={input.angle} onChange={event => change('angle', event.target.value)} /></label>
-    {(['x', 'y', 'z'] as const).map(axis => <label className={FIELD} key={axis}><span>Gravity {axis.toUpperCase()} (mm/s²)</span>
+    {(['x', 'y', 'z'] as const).map(axis => <label className={FIELD} key={axis}><span>{t('gravity.gravityAxis', { axis: axis.toUpperCase() })}</span>
       <Input className={CONTROL} type="number" step="any" aria-label={`Gravity ${axis.toUpperCase()} (mm/s²)`} value={input[axis]} onChange={event => change(axis, event.target.value)} /></label>)}
     <details>
-      <summary>Experiment setup</summary>
+      <summary>{t('gravity.setupSummary')}</summary>
       <p className="muted">Setup stores explicit inputs separately from results. Loaded setup is local and is lost when this panel is removed. Use Save setup to download the current form inputs.</p>
       <p className="muted">Run saved setup uses the loaded setup inputs, even when the form differs. Use inputs changes only the form. Binding changes only the loaded setup; it does not save or calculate.</p>
-      <Button type="button" variant="ghost" onClick={saveSetup}>Save setup</Button>
-      <Button type="button" variant="ghost" onClick={() => { invalidateRead(); setupFileInput.current?.click(); }}>Open setup</Button>
+      <Button type="button" variant="ghost" onClick={saveSetup}>{t('gravity.saveSetup')}</Button>
+      <Button type="button" variant="ghost" onClick={() => { invalidateRead(); setupFileInput.current?.click(); }}>{t('gravity.openSetup')}</Button>
       <input ref={setupFileInput} type="file" accept=".json,application/json" className="hidden" aria-label="Gravity setup file" onChange={event => {
         const file = event.target.files?.[0];
         event.target.value = '';
@@ -253,20 +312,20 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
         <div>Setup angle: {setupOptions.values[setupJoint]} degree</div>
         <div>Setup gravity XYZ: [{setupOptions.gravity.join(', ')}] mm/s²</div>
       </div>}
-      <Button type="button" variant="ghost" disabled={!loadedSetup} onClick={useSetupInputs}>Use inputs</Button>
-      <Button type="button" variant="ghost" disabled={!loadedSetup} onClick={runSetup}>Run saved setup</Button>
-      <Button type="button" variant="ghost" disabled={!loadedSetup} onClick={bindSetup}>Bind setup to current design</Button>
+      <Button type="button" variant="ghost" disabled={!loadedSetup} onClick={useSetupInputs}>{t('gravity.useInputs')}</Button>
+      <Button type="button" variant="ghost" disabled={!loadedSetup} onClick={runSetup}>{t('gravity.runSetup')}</Button>
+      <Button type="button" variant="ghost" disabled={!loadedSetup} onClick={bindSetup}>{t('gravity.bindSetup')}</Button>
       {setupFailure && <div className="hud-error" role="alert">{setupFailure}</div>}
       {setupNotice && <div className="muted" role="status">{setupNotice}</div>}
     </details>
-    <Button type="button" variant="ghost" onClick={calculate}>Calculate holding torque</Button>
-    <Button type="button" variant="ghost" disabled={!entry} onClick={download}>{entry?.historical ? 'Download historical record' : current && !failure ? 'Download calculation record' : 'Download previous calculation record'}</Button>
-    <Button type="button" variant="ghost" onClick={() => { invalidateRead(); fileInput.current?.click(); }}>Open gravity record</Button>
+    <Button type="button" variant="ghost" onClick={calculate}>{t('gravity.calculate')}</Button>
+    <Button type="button" variant="ghost" disabled={!entry} onClick={download}>{entry?.historical ? t('gravity.downloadHistorical') : current && !failure ? t('gravity.downloadCurrent') : t('gravity.downloadPrevious')}</Button>
+    <Button type="button" variant="ghost" onClick={() => { invalidateRead(); fileInput.current?.click(); }}>{t('gravity.openRecord')}</Button>
     <Button type="button" variant="ghost" disabled={!entry} onClick={() => {
       invalidateRead();
       if (entry) setPinned({ ...entry, preview: entry.record.preview });
-    }}>{pinned ? 'Replace pinned record' : 'Pin this record'}</Button>
-    <Button type="button" variant="ghost" disabled={!pinned} onClick={() => { invalidateRead(); setPinned(null); }}>Unpin record</Button>
+    }}>{pinned ? t('gravity.replacePinned') : t('gravity.pinRecord')}</Button>
+    <Button type="button" variant="ghost" disabled={!pinned} onClick={() => { invalidateRead(); setPinned(null); }}>{t('gravity.unpinRecord')}</Button>
     <input ref={fileInput} type="file" accept=".json,application/json" className="hidden" aria-label="Gravity record file" onChange={event => {
       const file = event.target.files?.[0];
       event.target.value = '';
@@ -306,8 +365,8 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
     {preview && <div aria-label="Static gravity calculation result">
       <div className="kv muted">{entry?.historical ? 'Historical record; not recalculated.' : failure || !current ? 'Previous calculation result.' : 'Current calculation result.'}</div>
       {entry?.historical && <div className="kv muted">Opened record: {entry.filename}</div>}
-      <div className="kv">Static holding torque <b>{preview.torque} N·mm</b></div>
-      <div className="kv muted">Recorded joint: {preview.joint}</div>
+      <div className="kv">{t('gravity.resultTorque')} <b>{preview.torque} N·mm</b></div>
+      <div className="kv muted">{t('gravity.resultJoint', { joint: preview.joint })}</div>
       <div className="kv muted">Recorded occurrence: {preview.occurrence}</div>
       <div className="kv muted">Axis origin XYZ: [{preview.axis.point.join(', ')}] mm</div>
       <div className="kv muted">Recorded angle: {preview.angle} degree</div>
@@ -350,6 +409,6 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
           </div>)}
       </AuditDisclosure>
     </div>}
-    </details>
+    </div>}
   </aside>;
 }

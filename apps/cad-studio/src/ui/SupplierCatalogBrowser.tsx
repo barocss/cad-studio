@@ -205,7 +205,7 @@ export const SupplierCatalogBrowser = memo(function SupplierCatalogBrowser({
             >
               <PartPreviewThumb kind={part.thumbnailKind} />
               <div className="min-w-0 flex-1">
-                <div className="truncate font-medium text-[var(--fg)]" title={part.title}>
+                <div className="line-clamp-2 break-words font-medium leading-snug text-[var(--fg)]" title={part.title}>
                   {part.title}
                 </div>
                 <div className="truncate font-mono text-[10px] text-[var(--muted)]">

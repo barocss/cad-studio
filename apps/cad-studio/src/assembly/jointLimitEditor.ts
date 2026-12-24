@@ -7,12 +7,29 @@ import {
   type JointType,
 } from '@barocss/cad-model/robot';
 
+/** Actuator control mode stored alongside per-joint limits for URDF/MJCF simulation (#1482). */
+export type JointControlMode = 'motor' | 'position' | 'velocity';
+
+/** Extended per-joint settings preserving core `JointSettings` plus actuator dynamics metadata (#1482). */
+export interface JointSettingsWithActuator extends JointSettings {
+  controlMode?: JointControlMode;
+  damping?: number;
+  friction?: number;
+  mechanicalReduction?: number;
+  estopLimit?: number;
+}
+
 /** Editable joint limit/dynamics form values in user units (deg / deg/s / N·mm or mm / mm/s / N). */
 export interface JointLimitDraft {
   readonly lower: string;
   readonly upper: string;
   readonly velocity: string;
   readonly effort: string;
+  readonly controlMode?: '' | JointControlMode;
+  readonly damping?: string;
+  readonly friction?: string;
+  readonly mechanicalReduction?: string;
+  readonly estopLimit?: string;
 }
 
 export type JointLimitValidationErrorCode =
@@ -20,10 +37,14 @@ export type JointLimitValidationErrorCode =
   | 'pair_required'
   | 'lower_gte_upper'
   | 'velocity_non_positive'
-  | 'effort_non_positive';
+  | 'effort_non_positive'
+  | 'damping_negative'
+  | 'friction_negative'
+  | 'gear_ratio_non_positive'
+  | 'estop_non_positive';
 
 export type JointLimitValidationResult =
-  | { readonly ok: true; readonly settings: JointSettings | null }
+  | { readonly ok: true; readonly settings: JointSettingsWithActuator | null }
   | {
       readonly ok: false;
       readonly code: JointLimitValidationErrorCode;
@@ -63,14 +84,19 @@ export function jointLimitDraftFromJoint(
   joint: Pick<Joint, 'key' | 'type' | 'limit'>,
   doc?: Pick<StudioDoc, 'robot'>,
 ): JointLimitDraft {
-  const stored = doc?.robot?.joints?.[joint.key];
-  const userValues: JointSettings | undefined = stored
+  const stored = doc?.robot?.joints?.[joint.key] as JointSettingsWithActuator | undefined;
+  const userValues: JointSettingsWithActuator | undefined = stored
     ?? (joint.limit ? jointSettingsOut(joint.type, joint.limit) : undefined);
   return {
     lower: formatDraftNumber(userValues?.lower),
     upper: formatDraftNumber(userValues?.upper),
     velocity: formatDraftNumber(userValues?.velocity),
     effort: formatDraftNumber(userValues?.effort),
+    controlMode: stored?.controlMode ?? '',
+    damping: formatDraftNumber(stored?.damping),
+    friction: formatDraftNumber(stored?.friction),
+    mechanicalReduction: formatDraftNumber(stored?.mechanicalReduction),
+    estopLimit: formatDraftNumber(stored?.estopLimit),
   };
 }
 
@@ -85,7 +111,16 @@ export function jointLimitEditorInitialDraft(
 ): JointLimitDraft {
   const existing = jointLimitDraftFromJoint(joint, doc);
   const isEmpty = !existing.lower && !existing.upper && !existing.velocity && !existing.effort;
-  return isEmpty ? defaultJointLimitDraftFor(joint.type) : existing;
+  if (!isEmpty) return existing;
+  const defaults = defaultJointLimitDraftFor(joint.type);
+  return {
+    ...defaults,
+    controlMode: existing.controlMode ?? '',
+    damping: existing.damping ?? '',
+    friction: existing.friction ?? '',
+    mechanicalReduction: existing.mechanicalReduction ?? '',
+    estopLimit: existing.estopLimit ?? '',
+  };
 }
 
 function parseOptionalFinite(raw: string): { ok: true; value: number | undefined } | { ok: false } {
@@ -113,6 +148,18 @@ export function validateJointLimitDraft(
   const effortRes = parseOptionalFinite(draft.effort);
   if (!effortRes.ok) return { ok: false, code: 'not_finite', field: 'effort' };
 
+  const dampingRes = parseOptionalFinite(draft.damping ?? '');
+  if (!dampingRes.ok) return { ok: false, code: 'not_finite', field: 'damping' };
+
+  const frictionRes = parseOptionalFinite(draft.friction ?? '');
+  if (!frictionRes.ok) return { ok: false, code: 'not_finite', field: 'friction' };
+
+  const gearRes = parseOptionalFinite(draft.mechanicalReduction ?? '');
+  if (!gearRes.ok) return { ok: false, code: 'not_finite', field: 'mechanicalReduction' };
+
+  const estopRes = parseOptionalFinite(draft.estopLimit ?? '');
+  if (!estopRes.ok) return { ok: false, code: 'not_finite', field: 'estopLimit' };
+
   const hasLower = lowerRes.value !== undefined;
   const hasUpper = upperRes.value !== undefined;
   if (hasLower !== hasUpper) {
@@ -127,14 +174,33 @@ export function validateJointLimitDraft(
   if (effortRes.value !== undefined && effortRes.value <= 0) {
     return { ok: false, code: 'effort_non_positive', field: 'effort' };
   }
+  if (dampingRes.value !== undefined && dampingRes.value < 0) {
+    return { ok: false, code: 'damping_negative', field: 'damping' };
+  }
+  if (frictionRes.value !== undefined && frictionRes.value < 0) {
+    return { ok: false, code: 'friction_negative', field: 'friction' };
+  }
+  if (gearRes.value !== undefined && gearRes.value <= 0) {
+    return { ok: false, code: 'gear_ratio_non_positive', field: 'mechanicalReduction' };
+  }
+  if (estopRes.value !== undefined && estopRes.value <= 0) {
+    return { ok: false, code: 'estop_non_positive', field: 'estopLimit' };
+  }
 
-  const next: JointSettings = {};
+  const next: JointSettingsWithActuator = {};
   if (hasLower && hasUpper) {
     next.lower = lowerRes.value;
     next.upper = upperRes.value;
   }
   if (velocityRes.value !== undefined) next.velocity = velocityRes.value;
   if (effortRes.value !== undefined) next.effort = effortRes.value;
+  if (draft.controlMode === 'motor' || draft.controlMode === 'position' || draft.controlMode === 'velocity') {
+    next.controlMode = draft.controlMode;
+  }
+  if (dampingRes.value !== undefined) next.damping = dampingRes.value;
+  if (frictionRes.value !== undefined) next.friction = frictionRes.value;
+  if (gearRes.value !== undefined) next.mechanicalReduction = gearRes.value;
+  if (estopRes.value !== undefined) next.estopLimit = estopRes.value;
 
   // Verify unit conversion succeeds cleanly for the target joint type.
   if (Object.keys(next).length > 0) {
@@ -154,10 +220,12 @@ export function validateJointLimitDraft(
 export function applyJointLimitToDoc(
   doc: StudioDoc,
   jointKey: string,
-  settings: JointSettings | null,
+  settings: JointSettingsWithActuator | null,
 ): StudioDoc {
   const existingRobot = doc.robot ?? { version: 1 as const };
-  const nextJoints: Record<string, JointSettings> = { ...(existingRobot.joints ?? {}) };
+  const nextJoints: Record<string, JointSettingsWithActuator> = {
+    ...((existingRobot.joints ?? {}) as Record<string, JointSettingsWithActuator>),
+  };
   if (settings && Object.keys(settings).length > 0) {
     nextJoints[jointKey] = { ...settings };
   } else {

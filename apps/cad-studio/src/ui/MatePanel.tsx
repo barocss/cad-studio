@@ -52,7 +52,7 @@ export function mateDraftGuide(
       step: 3,
       step1Done: true,
       step2Done: true,
-      headline: t ? t('mate.guide.ready', { kind: label.toLowerCase() }) : `Live ${label.toLowerCase()} preview active`,
+      headline: t ? t('mate.guide.ready', { kind: label }) : `Live ${label} preview active`,
       tone: 'ready',
     };
   }
@@ -114,7 +114,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
     for (const id of path) { at = at?.doc.instances?.find(i => i.id === id); names.push(at?.name ?? id); }
     return names.join(' › ');
   };
-  const refText = (r: MateRef) => r.face ? `${partName(r.part)} · ${faceLabel(r.face, tableFor(r.part))}` : partName(r.part);
+  const refText = (r: MateRef) => r.face ? `${partName(r.part)} · ${faceLabel(r.face, tableFor(r.part), t)}` : partName(r.part);
   const sel = mates.find(m => m.id === assembly.selected) ?? null;
   const problemOf = (id: string) => problems.find(p => p.mate === id);
   // What the selected part can still do: fixed, placed by typed numbers, or its mates' remaining freedom.
@@ -138,7 +138,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
     return undefined;
   };
   const rematchDiagnostics: BrokenMateDiagnostic[] = buildBrokenMateDiagnostics(mates, tableFor, {
-    labelOf: (faceId, table) => faceLabel(faceId, table as FaceTable),
+    labelOf: (faceId, table) => faceLabel(faceId, table as FaceTable, t),
     reasons: {
       sameName: t('mate.rematch.reasonSameName'),
       sideMatch: t('mate.rematch.reasonSideMatch'),
@@ -217,7 +217,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
           })}
         </div>
         <label className={FIELD}><span>{t('mate.field.type')}</span>
-          <NativeSelect className={CONTROL} aria-label="Mate type" value={draft.kind} onChange={e => {
+          <NativeSelect className="min-w-0 flex-1 max-w-full" title={draft.kind === 'auto' ? t('mate.quick.auto') : mateKindLabel(draft.kind, t)} aria-label="Mate type" value={draft.kind} onChange={e => {
             const nextKind = e.target.value as MateDraftKind;
             assembly.setDraft({
               kind: nextKind,

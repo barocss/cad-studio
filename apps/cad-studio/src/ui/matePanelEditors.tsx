@@ -23,42 +23,76 @@ export function mateKindLabel(kind: MateKind | 'revolute' | 'slider', t?: Studio
 }
 
 /** A face for people: its kind and where it came from ("Top face", "Hole Ø8", "Side face 2"). */
-export function faceLabel(name: string, table: FaceTable | undefined): string {
+export function faceLabel(name: string, table: FaceTable | undefined, t?: StudioTranslateFn): string {
   const f = table?.[name];
-  if (table && !f) return `missing face (${name})`;
-  if (f?.kind === 'cylinder') return `${f.outer ? 'Round face' : 'Hole'} Ø${fmt(Math.round(f.radius * 2000) / 1000)}`;
+  if (table && !f) return t ? t('mate.face.missing', { name }) : `missing face (${name})`;
+  if (f?.kind === 'cylinder') {
+    const dia = fmt(Math.round(f.radius * 2000) / 1000);
+    if (t) return t(f.outer ? 'mate.face.round' : 'mate.face.hole', { dia });
+    return `${f.outer ? 'Round face' : 'Hole'} Ø${dia}`;
+  }
   // (O24 c: spheres, cones and edges.)
-  if (f?.kind === 'sphere') return `${f.outer ? 'Sphere' : 'Socket'} Ø${fmt(Math.round(f.radius * 2000) / 1000)}`;
-  if (f?.kind === 'cone') return `${f.outer ? 'Cone' : 'Conical seat'} ${fmt(Math.round(f.half * 360000 / Math.PI) / 1000)}°`;
-  if (f?.kind === 'line') return `Edge ${fmt(Math.round(f.length * 1000) / 1000)} mm`;
-  if (f?.kind === 'circle') return `${f.ends ? 'Arc edge' : 'Circular edge'} Ø${fmt(Math.round(f.radius * 2000) / 1000)}`;
-  if (f?.kind === 'curve') return `${f.closed ? 'Closed curve' : 'Curve'} ${fmt(Math.round(f.length * 100) / 100)} mm`;
-  if (f?.kind === 'slot') return `${f.slotKind === 'arc' ? 'Arc slot' : 'Slot'} ${fmt(Math.round(f.length * 100) / 100)} mm`;
+  if (f?.kind === 'sphere') {
+    const dia = fmt(Math.round(f.radius * 2000) / 1000);
+    if (t) return t(f.outer ? 'mate.face.sphere' : 'mate.face.socket', { dia });
+    return `${f.outer ? 'Sphere' : 'Socket'} Ø${dia}`;
+  }
+  if (f?.kind === 'cone') {
+    const angle = fmt(Math.round(f.half * 360000 / Math.PI) / 1000);
+    if (t) return t(f.outer ? 'mate.face.cone' : 'mate.face.conicalSeat', { angle });
+    return `${f.outer ? 'Cone' : 'Conical seat'} ${angle}°`;
+  }
+  if (f?.kind === 'line') {
+    const len = fmt(Math.round(f.length * 1000) / 1000);
+    return t ? t('mate.face.edge', { len }) : `Edge ${len} mm`;
+  }
+  if (f?.kind === 'circle') {
+    const dia = fmt(Math.round(f.radius * 2000) / 1000);
+    if (t) return t(f.ends ? 'mate.face.arcEdge' : 'mate.face.circularEdge', { dia });
+    return `${f.ends ? 'Arc edge' : 'Circular edge'} Ø${dia}`;
+  }
+  if (f?.kind === 'curve') {
+    const len = fmt(Math.round(f.length * 100) / 100);
+    if (t) return t(f.closed ? 'mate.face.closedCurve' : 'mate.face.curve', { len });
+    return `${f.closed ? 'Closed curve' : 'Curve'} ${len} mm`;
+  }
+  if (f?.kind === 'slot') {
+    const len = fmt(Math.round(f.length * 100) / 100);
+    if (t) return t(f.slotKind === 'arc' ? 'mate.face.arcSlot' : 'mate.face.slot', { len });
+    return `${f.slotKind === 'arc' ? 'Arc slot' : 'Slot'} ${len} mm`;
+  }
   const origin = /^origin:(xy|xz|yz)$/.exec(name);
-  if (origin) return `${origin[1].toUpperCase()} plane`;
+  if (origin) {
+    const plane = origin[1].toUpperCase();
+    return t ? t('mate.face.plane', { plane }) : `${plane} plane`;
+  }
   const tail = name.split('|')[0].split('.').pop() ?? name;
   if (f?.kind === 'plane' && f.normal) {
     const [nx, ny, nz] = f.normal;
     if ((tail === 'top' || tail === 'bottom') && Math.abs(nz) < 0.5) {
       const axisTag = Math.abs(nx) >= Math.abs(ny) ? (nx >= 0 ? '+X' : '-X') : (ny >= 0 ? '+Y' : '-Y');
-      return `Side face (${axisTag})`;
+      return t ? t('mate.face.sideAxis', { axis: axisTag }) : `Side face (${axisTag})`;
     }
     if (/^side/.test(tail) && nz < -0.99) {
       const hasExplicitBottom = Object.entries(table ?? {}).some(
         ([k, entry]) => (k.split('|')[0].split('.').pop() === 'bottom') && entry?.kind === 'plane' && (entry.normal?.[2] ?? 0) < -0.9,
       );
-      if (!hasExplicitBottom) return 'Bottom face';
+      if (!hasExplicitBottom) return t ? t('mate.face.bottom') : 'Bottom face';
     }
     if (/^side/.test(tail) && nz > 0.99) {
       const hasExplicitTop = Object.entries(table ?? {}).some(
         ([k, entry]) => (k.split('|')[0].split('.').pop() === 'top') && entry?.kind === 'plane' && (entry.normal?.[2] ?? 0) > 0.9,
       );
-      if (!hasExplicitTop) return 'Top face';
+      if (!hasExplicitTop) return t ? t('mate.face.top') : 'Top face';
     }
   }
   // (A side by position, `side2`, or by its sketch edge's id, `side[e3]`: R10a.)
   const side = /^side(\d+)$/.exec(tail), tagged = /^side\[([A-Za-z0-9_-]+)\]$/.exec(tail);
-  return side ? `Side face ${Number(side[1]) + 1}` : tagged ? `Side face ${tagged[1]}` : tail === 'top' ? 'Top face' : tail === 'bottom' ? 'Bottom face' : tail;
+  if (side) return t ? t('mate.face.side', { n: Number(side[1]) + 1 }) : `Side face ${Number(side[1]) + 1}`;
+  if (tagged) return t ? t('mate.face.side', { n: tagged[1] }) : `Side face ${tagged[1]}`;
+  if (tail === 'top') return t ? t('mate.face.top') : 'Top face';
+  if (tail === 'bottom') return t ? t('mate.face.bottom') : 'Bottom face';
+  return tail;
 }
 
 
@@ -111,7 +145,7 @@ export function MateEditor({ mate, instances, problem, tableFor, refText, t, gro
       {!isPathOrSlot && <ConnectorEditor label={t('mate.slot.staysLabel')} face={fa} value={mate.a.at} onChange={at => onEdit({ a: withConnector(mate.a, at) })} />}
       <ConnectorEditor label={t('mate.slot.movesLabel')} face={fb} value={mate.b.at} onChange={at => onEdit({ b: withConnector(mate.b, at) })} />
       <label className={FIELD}><span>{t('mate.field.type')}</span>
-        <NativeSelect className={CONTROL} aria-label="Edit mate type" value={mate.kind} onChange={e => {
+        <NativeSelect className="min-w-0 flex-1 max-w-full" title={mateKindLabel(mate.kind, t)} aria-label="Edit mate type" value={mate.kind} onChange={e => {
           const kind = e.target.value as MateKind;
           if (kind === 'fastened' || kind === 'ball' || kind === 'universal' || kind === 'cylindrical') { onEdit({ kind }); return; }
           if (kind === 'path') { onEdit({ kind, orientation: mate.orientation ?? 'tangent', pathRatio: mate.pathRatio ?? 0.5 }); return; }
@@ -416,7 +450,7 @@ export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t
   const filtered = filterCompatibleFaceEntries(allEntries, table, kind);
   const entries = filtered.entries;
   const name = entries.includes(face) ? face : entries[0] ?? '';
-  const options = formatFaceOptionLabels(entries, table, faceLabel, showTechIds);
+  const options = formatFaceOptionLabels(entries, table, (id, tbl) => faceLabel(id, tbl, t), showTechIds);
   return <div className="grid gap-1" aria-label="Mate reference picker" data-mate-picker-step={step} data-mate-filtered-count={filtered.compatibleCount}>
     <label className={FIELD}><span>{step === 2 ? t('mate.picker.partStep2') : t('mate.picker.partStep1')}</span><NativeSelect className={CONTROL} aria-label="Reference part" value={part} onChange={e => { setPart(e.target.value); setFace(''); setAt(undefined); }}>
       <option value={BASE}>{t('mate.basePart')}</option>{instances.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}

@@ -1,4 +1,5 @@
 import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../app/workspacePaletteCommands';
+import { ROBOT_SAMPLES, robotSampleFile } from '../app/samples';
 import { useEffect, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
@@ -186,7 +187,23 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         }
         workspace.requestMode(targetWs, { currentTarget: null } as unknown as MouseEvent<HTMLButtonElement>);
       };
-      if (detail.subAction === 'assembly-bom' || detail.subAction === 'assembly-motion') {
+      if (detail.subAction === 'robot-open-samples') {
+        setTemplatesOpen(true);
+        return;
+      }
+      if (detail.subAction === 'labs-robotics') {
+        panels.plugins?.toggle();
+        return;
+      }
+      if (
+        detail.subAction === 'assembly-bom'
+        || detail.subAction === 'assembly-motion'
+        || detail.subAction === 'robot-tcp-ik'
+        || detail.subAction === 'robot-export-urdf'
+        || detail.subAction === 'robot-workspace'
+        || detail.subAction === 'robot-sensor-frames'
+        || detail.subAction === 'robot-actuator-inertia'
+      ) {
         if ((workspace.active ?? 'Design') !== detail.workspace) {
           activateWorkspace(detail.workspace);
         }
@@ -275,6 +292,22 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             <span className="flex-1">{t('file.save')}</span>
             <ShortcutKeys keys="⌘S" />
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            {t('robot.samples.menuTitle')}
+          </div>
+          {ROBOT_SAMPLES.map(sample => (
+            <DropdownMenuItem
+              key={sample.id}
+              data-projects-menu-robot-sample={sample.id}
+              onSelect={() => {
+                void robotSampleFile(sample).then(f => file.open(f, null));
+              }}
+            >
+              <Icon name="precision_manufacturing" small />
+              <span className="flex-1 truncate" title={sample.about}>{sample.title}</span>
+            </DropdownMenuItem>
+          ))}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             data-projects-menu-item="documents-versions"
@@ -839,7 +872,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       if (selected) void file.insertPart(selected);
       event.target.value = '';
     }} />
-    <input ref={fileInput} data-studio-file-input="model" aria-label="Model file" type="file" accept=".bcad,.bcad-pkg.zip,.zip,.bcad-task,.bcad-run,.bcad-candidate,.json,.step,.stp,.stl,.3mf,.obj,.svg,.igs,.iges,.barocad,.dxf,.dwg,.ply,.xyz,.csv,.pts,.e57,.kicad_pcb"
+    <input ref={fileInput} data-studio-file-input="model" aria-label="Model file" type="file" accept=".bcad,.bcad-pkg.zip,.zip,.bcad-task,.bcad-run,.bcad-candidate,.json,.step,.stp,.stl,.3mf,.obj,.svg,.igs,.iges,.barocad,.dxf,.dwg,.ply,.xyz,.csv,.pts,.e57,.kicad_pcb,.urdf,.xml"
       hidden onChange={event => {
         const selected = event.target.files?.[0], origin = fileOpenFocus.current;
         fileOpenFocus.current = null;

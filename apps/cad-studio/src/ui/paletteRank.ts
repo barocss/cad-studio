@@ -4,6 +4,16 @@
 // Within a rank, the commands that can run now first, then the toolbar's order.
 import type { Command } from '@barocss/cad-model/app';
 
+const WORD_SPLIT = /[\s\-–—/(),·_:.]+/;
+
+/**
+ * Short 1–2 char ASCII acronyms (e.g. "ik", "dh") must match at a word boundary
+ * rather than inside an unrelated word like "spike" (#1484).
+ */
+function isShortAsciiAcronym(s: string): boolean {
+  return s.length <= 2 && /^[a-z0-9]+$/.test(s);
+}
+
 /** How well a command's label (or localized label) (0 the best) or else its keywords and id (4) match `s` (lower case); null for no match. */
 export function rankOf(
   c: Pick<Command, 'label' | 'keywords' | 'id'>,
@@ -13,19 +23,25 @@ export function rankOf(
   if (!s) return 0;
   const canonical = c.label.toLowerCase();
   if (canonical === s) return 0;
+  const shortAcronym = isShortAsciiAcronym(s);
   const labels = extraLabels?.length ? [c.label, ...extraLabels] : [c.label];
   let best: number | null = null;
   for (let i = 0; i < labels.length; i++) {
     const label = labels[i]!.toLowerCase();
+    const words = label.split(WORD_SPLIT).filter(Boolean);
     let rank: number | null = null;
     if (label === s) rank = i === 0 ? 0 : 0.5;
-    else if (label.startsWith(s)) rank = 1;
-    else if (label.split(/[\s\-–—/(),·]+/).some(w => w.startsWith(s))) rank = 2;
-    else if (label.includes(s)) rank = 3;
+    else if (shortAcronym ? words[0] === s : label.startsWith(s)) rank = 1;
+    else if (shortAcronym ? words.includes(s) : words.some(w => w.startsWith(s))) rank = 2;
+    else if (!shortAcronym && label.includes(s)) rank = 3;
     if (rank !== null && (best === null || rank < best)) best = rank;
   }
   if (best !== null) return best;
-  return `${c.keywords ?? ''} ${c.id}`.toLowerCase().includes(s) ? 4 : null;
+  const meta = `${c.keywords ?? ''} ${c.id}`.toLowerCase();
+  if (shortAcronym) {
+    return meta.split(WORD_SPLIT).includes(s) ? 4 : null;
+  }
+  return meta.includes(s) ? 4 : null;
 }
 
 /** The commands matching `typed`, best first (indexing both English and optional localized labels, #470). */
