@@ -486,12 +486,23 @@ export function ChatPanel(props: ChatPanelProps) {
           />
         )}
         {developerMode && (
-          <NativeSelect className="chat-autonomy w-auto min-w-[136px] max-w-[168px]" aria-label="Autonomy" title={autonomyModeOf(autonomy).tooltip} value={autonomy} disabled={running}
+          <NativeSelect
+            className="chat-autonomy w-auto min-w-[136px] max-w-[168px]"
+            aria-label={t('chat.autonomy.aria')}
+            title={`${t(autonomyModeOf(autonomy).labelKey)} (${autonomyModeOf(autonomy).code}) · ${t(autonomyModeOf(autonomy).descriptionKey)}`}
+            value={autonomy}
+            disabled={running}
             onChange={e => {
               browserProposal?.revoke();
               chat.setAutonomy(Number(e.currentTarget.value));
-            }}>
-            {AUTONOMY_MODES.map(mode => <option key={mode.level} value={mode.level} title={mode.tooltip}>{mode.label}</option>)}</NativeSelect>
+            }}
+          >
+            {AUTONOMY_MODES.map(mode => (
+              <option key={mode.level} value={mode.level} title={`${t(mode.labelKey)} (${mode.code}) · ${t(mode.descriptionKey)}`}>
+                {t(mode.labelKey)}
+              </option>
+            ))}
+          </NativeSelect>
         )}
         {props.onExploreVariants && (
           <button
@@ -527,7 +538,7 @@ export function ChatPanel(props: ChatPanelProps) {
           data-instant-copilot-toggle="true"
           onClick={() => { userToggledMode.current = true; setCopilotMode(m => (m === 'instant' ? 'agent' : 'instant')); }}
         >
-          {activeMode === 'instant' ? 'Agent Chat' : 'Instant CAD'}
+          {activeMode === 'instant' ? t('chat.mode.agentChat') : t('chat.mode.instantCad')}
         </Button>
         {developerMode && (
           <AiRuntimePopover
@@ -611,6 +622,9 @@ export function ChatPanel(props: ChatPanelProps) {
       )}
       {activeMode === 'instant' ? (
         <LocalParametricCopilotPane
+          doc={props.browserSummary?.doc}
+          bodies={props.browserSummary?.bodies}
+          autonomy={autonomy}
           docParameters={props.browserSummary?.doc.parameters}
           developerMode={developerMode}
           onCommit={nextDoc => props.onCommit(nextDoc)}

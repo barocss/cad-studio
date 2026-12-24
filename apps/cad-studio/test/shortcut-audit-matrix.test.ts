@@ -315,4 +315,23 @@ describe('Exhaustive Shortcut Audit Matrix — All Commands × 4 Presets × 5 Mo
     assert.equal(arbitrateStudioKeyEvent({ ...eventFromChord('Delete'), target: handleInput as unknown as EventTarget }, activeCtx).action, 'block-native');
     assert.equal(arbitrateStudioKeyEvent({ ...eventFromChord('Escape'), target: handleInput as unknown as EventTarget }, activeCtx).action, 'dispatch-viewport');
   });
+
+  it('ShortcutHelp unifies modifier notation per OS (no mixed Ctrl/⌘, no tofu ⌥ on non-Mac) and localizes current workspaces without stale Simulate (#1459)', () => {
+    // Non-Mac (Windows/Linux): zero macOS glyphs (⌘, ⌥, ⇧, ⌃) anywhere in workspace or general rows
+    const winKo = buildShortcutHelpEntries('Shift+R', undefined, DEFAULT_KEYMAP_PREFERENCES, 'ko', false);
+    for (const [k] of [...winKo.workspaces, ...winKo.general]) {
+      assert.doesNotMatch(k, /[⌘⌥⇧⌃]/, `non-Mac help modal must not emit macOS glyphs: ${k}`);
+    }
+    // macOS: zero mixed Ctrl+ prefixes in general/workspace rows
+    const macKo = buildShortcutHelpEntries('Shift+R', undefined, DEFAULT_KEYMAP_PREFERENCES, 'ko', true);
+    for (const [k] of [...macKo.workspaces, ...macKo.general]) {
+      assert.doesNotMatch(k, /\bCtrl\+/i, `macOS help modal must not mix Ctrl+ with ⌘: ${k}`);
+    }
+    // Korean workspace rows are localized and do not reference nonexistent Simulate
+    assert.ok(winKo.workspaces.some(([k]) => k === '설계 · 조립 · 도면'));
+    assert.ok(winKo.workspaces.some(([k]) => k === '제조 · 검사 · 렌더'));
+    for (const [k, desc] of winKo.workspaces) {
+      assert.doesNotMatch(`${k} ${desc}`, /Simulate/i, 'stale Simulate workspace must not appear');
+    }
+  });
 });

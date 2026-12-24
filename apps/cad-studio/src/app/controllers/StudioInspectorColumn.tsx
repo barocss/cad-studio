@@ -506,11 +506,27 @@ export function StudioInspectorColumn({
 
         {surface === 'render' && (() => {
           const instanceRender = renderKeysOf(instanceSel, id => instanceBodies.get(id));
-          const baseKeys = selectedBodies(selection).map(i => {
-            const b = bodies[i];
-            if (!b) return undefined;
-            return render.appearances[b.key] ? b.key : ownLookKey(doc.nodes, b);
-          }).filter((k): k is string => !!k);
+          // Per-face material assignment in Render workspace (#1458):
+          // When individual faces are selected (without whole-body selection), target `face:<bodyKey>:<faceName>`
+          // instead of collapsing the face click to the parent body.
+          const faceKeys = selection.bodies.length === 0 && selection.faces.length > 0
+            ? selection.faces
+              .map(f => {
+                const b = bodies[f.body];
+                const face = b?.mesh.faces[f.face];
+                if (!b || !face?.name) return undefined;
+                const bKey = render.appearances[b.key] ? b.key : ownLookKey(doc.nodes, b);
+                return `face:${bKey}:${face.name}`;
+              })
+              .filter((k): k is string => !!k)
+            : [];
+          const baseKeys = faceKeys.length > 0
+            ? faceKeys
+            : selectedBodies(selection).map(i => {
+                const b = bodies[i];
+                if (!b) return undefined;
+                return render.appearances[b.key] ? b.key : ownLookKey(doc.nodes, b);
+              }).filter((k): k is string => !!k);
           const allSelectedKeys = [...baseKeys, ...instanceRender.keys];
           const firstKey = allSelectedKeys[0];
           let inheritedAppearance: Appearance | undefined;
@@ -541,14 +557,15 @@ export function StudioInspectorColumn({
                 }
               }
             } else {
-              const body = bodies.find(b => b.key === firstKey || ownLookKey(doc.nodes, b) === firstKey || lookKey(doc.nodes, b) === firstKey);
+              const parentKey = firstKey.startsWith('face:') ? firstKey.slice(5).split(':')[0] : firstKey;
+              const body = bodies.find(b => b.key === parentKey || ownLookKey(doc.nodes, b) === parentKey || lookKey(doc.nodes, b) === parentKey);
               const ancestorRender = body
                 ? lookKeyChain(doc.nodes, body).map(k => render.appearances[k]).find((a): a is Appearance => !!a)
                 : undefined;
               if (ancestorRender) {
                 inheritedAppearance = ancestorRender;
               } else {
-                const look = body ? lookOf(doc, body) : doc.bodies?.[firstKey];
+                const look = body ? lookOf(doc, body) : doc.bodies?.[parentKey];
                 const rawColor = look?.color;
                 const matPbr = defaultPbrForMaterial(look?.material);
                 if ((typeof rawColor === 'string' && rawColor.startsWith('#')) || matPbr) {
@@ -565,7 +582,7 @@ export function StudioInspectorColumn({
             <RenderPanel
               key={docGeneration}
               render={render}
-              lookDisabled={instanceRender.mode === 'disabled' && !selectedBodies(selection).length}
+              lookDisabled={instanceRender.mode === 'disabled' && !selectedBodies(selection).length && !faceKeys.length}
               note={instanceRender.nested ? 'A part inside a sub-assembly is styled through its sub-assembly: select the sub-assembly.' : undefined}
               onError={m => {
                 if (docNow.current === doc) setToast({ title: studioT(loadStudioLocale(), 'toast.cannotUseImage'), hint: m, detail: '', documentSource: { doc } });

@@ -350,7 +350,14 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
       <label><input type="checkbox" aria-label="Set layer height" checked={options.layerHeight !== undefined} onChange={e => onOptions({ layerHeight: e.target.checked ? estimatedHeight : undefined })} /> {t('mfg.print.setHeightLabel')}</label>
       {options.layerHeight !== undefined
-        ? <PrintLayerHeight value={options.layerHeight} resetKey={resetKey} onCommit={layerHeight => onOptions({ layerHeight })} />
+        ? (() => {
+            const includedHeights = (placement?.scopeBodies ?? [])
+              .filter(b => b.status === 'included' && b.boundsMm)
+              .map(b => b.boundsMm![2])
+              .filter(h => Number.isFinite(h) && h > 0);
+            const partHeightMm = includedHeights.length > 0 ? Math.max(...includedHeights) : undefined;
+            return <PrintLayerHeight value={options.layerHeight} resetKey={resetKey} partHeightMm={partHeightMm} onCommit={layerHeight => onOptions({ layerHeight })} />;
+          })()
         : <span className="muted" aria-label="Auto print layer height">{t('mfg.print.autoHeight', { mm: estimatedHeight })}</span>}
     </div>
     <div className="print-layer-row">

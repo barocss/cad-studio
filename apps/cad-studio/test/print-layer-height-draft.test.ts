@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isValidElement, type ReactElement } from 'react';
 
-type Props = { value?: number; resetKey?: unknown; onCommit(value: number): void };
+type Props = { value?: number; resetKey?: unknown; partHeightMm?: number; onCommit(value: number): void };
 type ElementProps = { children?: unknown; [key: string]: unknown };
 type View = ReactElement<ElementProps>;
 const shared = globalThis as typeof globalThis & { __printHeightState?: (initial: unknown) => [unknown, (next: unknown) => void] };
@@ -37,12 +37,12 @@ function text(node: unknown): string {
   return typeof node === 'string' || typeof node === 'number' ? String(node) : '';
 }
 function input(view: View) { return elements(view).find(element => element.props['aria-label'] === 'Print layer height (mm)')!.props; }
-function fixture(accept = true, value: number | undefined = 0.301) {
+function fixture(accept = true, value: number | undefined = 0.301, partHeightMm?: number) {
   const old = shared.__printHeightState, states: unknown[] = [], commits: number[] = [];
   let cursor = 0, dirty = false;
   shared.__printHeightState = initial => { const index = cursor++; if (!(index in states)) states[index] = initial;
     return [states[index], next => { if (!Object.is(next, states[index])) { states[index] = next; dirty = true; } }]; };
-  const props: Props = { value, resetKey: {}, onCommit: next => { commits.push(next); if (accept) { props.value = next; props.resetKey = {}; } } };
+  const props: Props = { value, resetKey: {}, partHeightMm, onCommit: next => { commits.push(next); if (accept) { props.value = next; props.resetKey = {}; } } };
   const render = () => { for (let i = 0; i < 10; i++) { cursor = 0; dirty = false; const view = PrintLayerHeight(props); if (!dirty) return view; } throw new Error('Draft did not settle'); };
   return { props, commits, render,
     type(value: string) { (input(render()).onChange as (event: unknown) => void)({ target: { value } }); },
@@ -100,10 +100,10 @@ test('history/document ownership and toggle changes reset drafts, not ordinary w
   } finally { h.cleanup(); }
 });
 
-test('exact positive values commit without rounding and rejected commits never masquerade as saved', () => {
+test('exact positive values within FDM limits commit without rounding and rejected commits never masquerade as saved', () => {
   const h = fixture();
   try {
-    for (const draft of ['0.0001', '0.12345678901234568', String(Number.MIN_VALUE), String(Number.MAX_VALUE)]) {
+    for (const draft of ['0.0001', '0.12345678901234568', String(Number.MIN_VALUE), '2']) {
       h.type(draft); h.key('Enter'); assert.equal(h.commits.at(-1), Number(draft)); assert.equal(h.props.value, Number(draft));
       assert.equal(input(h.render()).min, Number.MIN_VALUE); assert.equal(input(h.render()).step, 'any');
     }
@@ -114,6 +114,29 @@ test('exact positive values commit without rounding and rejected commits never m
     assert.equal(refused.props.value, 0.301); assert.match(text(refused.render()), /Not applied. Preview uses 0.301 mm/);
     refused.key('Escape'); refused.blur(); assert.deepEqual(refused.commits, [0.35]);
   } finally { refused.cleanup(); }
+});
+
+test('excessive layer heights (> 2.0 mm FDM limit or > active part Z height) are blocked with clear validation error (#1458)', () => {
+  const h = fixture(true, 0.2, 8);
+  try {
+    // 50 mm exceeds both 8 mm part height and 2.0 mm FDM limit
+    h.type('50'); h.key('Enter'); h.blur();
+    const view50 = h.render(), field50 = input(view50);
+    assert.equal(field50['aria-invalid'], true);
+    assert.deepEqual(h.commits, []);
+    assert.match(text(view50), /cannot exceed part height \(8 mm\)/);
+
+    // 2.5 mm exceeds 2.0 mm FDM limit even though < 8 mm part height
+    h.type('2.5'); h.key('Enter'); h.blur();
+    const view25 = h.render(), field25 = input(view25);
+    assert.equal(field25['aria-invalid'], true);
+    assert.deepEqual(h.commits, []);
+    assert.match(text(view25), /FDM limit/);
+
+    // 0.4 mm is valid and commits
+    h.type('0.4'); h.key('Enter');
+    assert.deepEqual(h.commits, [0.4]);
+  } finally { h.cleanup(); }
 });
 
 test('composing Enter does not apply, and unmount discards an unapplied draft', () => {

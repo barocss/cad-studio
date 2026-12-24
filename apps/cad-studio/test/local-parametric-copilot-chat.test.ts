@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { autoRepairGraphDfm, synthesizeParametricGraph } from '@barocss/cad';
 import { compileCopilotGraphToStudioDoc } from '@barocss/cad-model/app';
+import { emptyDoc, starterDoc, withNode } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
+import {
+  detectDestructiveNodeDeletions,
+  parseIncrementalModificationIntent,
+  tryApplyIncrementalDocModification,
+} from '../src/chat/localParametricTransport';
 
 test('Instant Local Parametric Copilot emits native parametric feature trees that dynamically rebuild on QuickParameterSliders edits & auto-repair DFM', () => {
   // 1. Korean flange + 608 bearing seat prompt -> native parametric StudioDoc (sketch + extrude + holes, NOT baked base-feature)
@@ -40,4 +46,46 @@ test('Instant Local Parametric Copilot emits native parametric feature trees tha
   assert.ok(fixedOut.doc.nodes.some(n => n.kind === 'shell'), 'enclosure must emit native shell feature');
   const evalFixed = evaluateDoc(fixedOut.doc, 3);
   assert.equal(evalFixed.ok, true);
+});
+
+test('AI Copilot incremental modification ("박스에 필렛 추가") preserves existing sketch + hole and appends fillet without destructive deletion (#1457)', () => {
+  // Intent parsing checks
+  assert.equal(parseIncrementalModificationIntent('박스에 필렛 추가')?.kind, 'fillet');
+  assert.equal(parseIncrementalModificationIntent('필렛 R2 추가')?.valueMm, 2);
+  assert.equal(parseIncrementalModificationIntent('모따기 1.5mm 추가')?.kind, 'chamfer');
+  assert.equal(parseIncrementalModificationIntent('구멍 Ø6 추가')?.kind, 'hole');
+  assert.equal(parseIncrementalModificationIntent('쉘 2mm')?.kind, 'shell');
+  assert.equal(parseIncrementalModificationIntent('새 파트 만들어줘'), null);
+  assert.equal(parseIncrementalModificationIntent('80x50x25 mm ABS enclosure with 4 M1 holes'), null);
+
+  // Real starter Bracket-01 solid (Sketch + Extrude 8mm + Hole Ø8)
+  const bracketDoc = starterDoc();
+  const initialCount = bracketDoc.nodes.length;
+  assert.ok(initialCount >= 3, 'starter Bracket-01 must have sketch + extrude + hole');
+  assert.ok(bracketDoc.nodes.some(n => n.kind === 'sketch'), 'starter Bracket-01 must have sketch');
+  assert.ok(bracketDoc.nodes.some(n => n.kind === 'hole'), 'starter Bracket-01 must have hole');
+  const baseEval = evaluateDoc(bracketDoc, 1);
+  assert.equal(baseEval.ok, true);
+  if (!baseEval.ok) return;
+
+  // Apply "박스에 필렛 추가" non-destructively
+  const mod = tryApplyIncrementalDocModification(bracketDoc, baseEval.bodies, '박스에 필렛 추가');
+  assert.ok(mod, '"박스에 필렛 추가" must route to non-destructive fillet modification');
+  assert.equal(mod.kind, 'fillet');
+  assert.equal(mod.doc.nodes.length, initialCount + 1, 'must append fillet node without deleting existing nodes');
+  for (let i = 0; i < initialCount; i++) {
+    assert.equal(mod.doc.nodes[i].kind, bracketDoc.nodes[i].kind, `existing node #${i} must be preserved`);
+  }
+  assert.equal(mod.doc.nodes[initialCount].kind, 'fillet');
+  assert.ok(mod.holeCount >= 1, 'existing Hole Ø8 must be preserved');
+  assert.equal(detectDestructiveNodeDeletions(bracketDoc, mod.doc).length, 0, 'non-destructive append has 0 deletions');
+
+  // Verify Auto-Build Safe destructive guard detects full-document replacement
+  const freshDoc = withNode(emptyDoc(), {
+    id: 'fresh-box-1',
+    kind: 'box',
+    size: [50, 50, 20],
+  });
+  const deletions = detectDestructiveNodeDeletions(bracketDoc, freshDoc);
+  assert.equal(deletions.length, initialCount, 'replacing existing solid must be flagged as destructive deletions');
 });

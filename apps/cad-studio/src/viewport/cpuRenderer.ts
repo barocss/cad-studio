@@ -13,7 +13,10 @@
 // `unsupportedFeatures` instead of silently pretending to work.
 import { isSharpFilletableEdge } from '../app/bodySharpEdges';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { rgbOf } from '@barocss/cad-model/app';
+import type { Appearance, RenderSettings } from '@barocss/cad-model/doc';
 import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
+import { resolveBaseBodyRenderAppearance, resolveInstanceBodyRenderAppearance } from './renderAppearanceResolve';
 import type { OrbitCamera } from './camera';
 import { ACCENT, PALETTE, showsRearEdges, type PaletteColors } from './displayPolicy';
 import type { FrameCost } from './frameCost';
@@ -171,6 +174,7 @@ export class CpuRenderer implements ViewRenderer {
   private camOverlay = new CamOverlayGeometry();
   private camDrawings: OverlayDrawing[] = [];
   private lastRender: { camera: OrbitCamera; view: ViewState } | null = null;
+  private renderSettings: RenderSettings | null = null;
   private displayMode: DisplayMode = 'shaded-with-edges';
   /** Depth (view-space distance) of the last raster, at raster resolution. */
   private depth: Float32Array | null = null;
@@ -316,7 +320,10 @@ export class CpuRenderer implements ViewRenderer {
   setAnnotationDrawings(drawings: readonly unknown[] | null): void { this.unsupported('annotation drawings', !!drawings?.length); }
   setPcbDrawings(drawings: readonly unknown[] | null): void { this.unsupported('PCB drawings', !!drawings?.length); }
   setIsoclines(lines: readonly unknown[] | null): void { this.unsupported('isoclines', !!lines?.length); }
-  setRender(settings: unknown): void { this.unsupported('render workspace look', !!settings); }
+  setRender(settings: RenderSettings | null): void {
+    this.renderSettings = settings;
+    this.unsupportedFeatures.delete('render workspace look');
+  }
 
   // ---- geometry helpers ----
 
@@ -386,8 +393,43 @@ export class CpuRenderer implements ViewRenderer {
     return true;
   }
 
-  private bodyAlpha(d: DrawBody, view: ViewState): number {
+  private resolveRenderAppearance(d: DrawBody, view: ViewState): Appearance | null {
+    if (!this.renderSettings) return null;
+    if (d.index >= 0) {
+      return resolveBaseBodyRenderAppearance(
+        this.renderSettings,
+        d.body.key,
+        view.bodyColors?.get(d.index) ?? null,
+        view.bodyMaterials?.get(d.index) ?? null,
+        view.bodyLookKeys?.get(d.index) ?? null,
+      );
+    }
+    if (d.instanceId) {
+      return resolveInstanceBodyRenderAppearance(this.renderSettings, d.instanceId, d.body.key, null, null, null);
+    }
+    return null;
+  }
+
+  private resolveFaceRenderAppearance(d: DrawBody, view: ViewState, faceName: string | undefined): Appearance | null {
+    if (!this.renderSettings || !faceName) return null;
+    const direct = this.renderSettings.appearances[`face:${d.body.key}:${faceName}`];
+    if (direct) return direct;
+    if (d.index >= 0) {
+      const lookKey = view.bodyLookKeys?.get(d.index);
+      if (lookKey) {
+        const byLook = this.renderSettings.appearances[`face:${lookKey}:${faceName}`];
+        if (byLook) return byLook;
+      }
+    }
+    return null;
+  }
+
+  private bodyAlpha(d: DrawBody, view: ViewState, renderApp?: Appearance | null): number {
     let a = d.index >= 0 ? (view.bodyOpacities?.get(d.index) ?? 1) : 1;
+    const app = renderApp !== undefined ? renderApp : this.resolveRenderAppearance(d, view);
+    if (app && typeof app.opacity === 'number' && Number.isFinite(app.opacity) && app.opacity < 1) {
+      a *= Math.max(0.05, Math.min(1, app.opacity));
+    }
     if (d.index >= 0 && view.ghostBodies.has(d.index)) a *= 0.35;
     if (d.index >= 0 && isBodyIsolatedOut(view, d.index)) a *= 0.15;
     if (view.displayMode === 'x-ray') a *= 0.3;
@@ -479,11 +521,14 @@ export class CpuRenderer implements ViewRenderer {
 
     for (const d of this.drawBodies(view)) {
       if (!this.bodyVisible(d, view)) continue;
-      const alpha = this.bodyAlpha(d, view);
+      const renderApp = this.resolveRenderAppearance(d, view);
+      const alpha = this.bodyAlpha(d, view, renderApp);
       const wireContext = d.index >= 0 && isBodyIsolatedOut(view, d.index) && view.isolationContextMode === 'wireframe';
       const mesh = d.body.mesh;
       const pos = mesh.positions, idx = mesh.indices, faceOf = mesh.faceOfVertex;
-      const base: RGB = (d.index >= 0 ? view.bodyColors?.get(d.index) : undefined) ?? this.theme.base;
+      const base: RGB = renderApp
+        ? rgbOf(renderApp.color)
+        : ((d.index >= 0 ? view.bodyColors?.get(d.index) : undefined) ?? this.theme.base);
       const zebra = this.zebraAnalysis;
       const sm = this.scalarMapByBody.get(d.body.key);
       if (!lineOnly && !wireContext) {
@@ -541,6 +586,14 @@ export class CpuRenderer implements ViewRenderer {
               ? [rawFaceCross[0] / rawFaceLen, rawFaceCross[1] / rawFaceLen, rawFaceCross[2] / rawFaceLen]
               : [0, 0, 1];
             const face = Math.round(faceOf[vs[0]]);
+            const mf = mesh.faces[face];
+            const faceApp = this.resolveFaceRenderAppearance(d, view, mf?.name);
+            const triAlpha = faceApp && typeof faceApp.opacity === 'number' && Number.isFinite(faceApp.opacity)
+              ? Math.max(0.05, Math.min(1, faceApp.opacity))
+              : alpha;
+            const resolvedFaceBase: RGB = faceApp
+              ? rgbOf(faceApp.color)
+              : (d.index >= 0 ? (view.faceColors?.get(d.index)?.get(face) ?? base) : base);
             let color: RGB;
             if (this.draftAnalysis) {
               const pa = this.draftAnalysis.pullAxis;
@@ -562,7 +615,6 @@ export class CpuRenderer implements ViewRenderer {
               const shade = 0.52 + 0.48 * Math.abs(dot(n, light));
               color = [color[0] * shade, color[1] * shade, color[2] * shade];
             } else if (this.curvatureAnalysis) {
-              const mf = mesh.faces[face];
               let curvNorm = 0;
               if (mf && 'radius' in mf && typeof mf.radius === 'number' && mf.radius > 1e-6) {
                 curvNorm = Math.min(1, (10 * this.curvatureAnalysis.scale) / mf.radius);
@@ -581,7 +633,7 @@ export class CpuRenderer implements ViewRenderer {
               const shade = 0.52 + 0.48 * Math.abs(dot(n, light));
               color = [color[0] * shade, color[1] * shade, color[2] * shade];
             } else {
-              color = d.index >= 0 ? (view.faceColors?.get(d.index)?.get(face) ?? base) : base;
+              color = resolvedFaceBase;
               const shade = 0.38 + 0.62 * Math.abs(dot(n, light));
               color = [color[0] * shade, color[1] * shade, color[2] * shade];
               if (d.selected) color = mix(color, this.theme.selection, 0.28);
@@ -590,9 +642,8 @@ export class CpuRenderer implements ViewRenderer {
               else if (d.index >= 0 && hoverFace === `${d.index}:${face}`) color = mix(color, this.theme.selectionHover, 0.3);
             }
             let smoothColors: [RGB, RGB, RGB] | null = null;
-            const mf = mesh.faces[face];
             if (mf && mf.kind !== 'plane' && mesh.normals && !this.draftAnalysis && !this.curvatureAnalysis) {
-              const baseColor = d.index >= 0 ? (view.faceColors?.get(d.index)?.get(face) ?? base) : base;
+              const baseColor = resolvedFaceBase;
               const vNorms: Vec3[] = [];
               let distinct = false;
               for (let k = 0; k < 3; k++) {
@@ -625,9 +676,9 @@ export class CpuRenderer implements ViewRenderer {
             }
             const scr = world.map(project);
             if (smoothColors) {
-              this.rasterTriangleSmooth(px, depth, w, h, scr, smoothColors, alpha);
+              this.rasterTriangleSmooth(px, depth, w, h, scr, smoothColors, triAlpha);
             } else {
-              this.rasterTriangle(px, depth, w, h, scr, color, alpha);
+              this.rasterTriangle(px, depth, w, h, scr, color, triAlpha);
             }
           }
         }
