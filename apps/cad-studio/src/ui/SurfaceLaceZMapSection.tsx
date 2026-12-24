@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react';
 import type { CamToolKind } from '@barocss/cad-cae/cam';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
   InspectorSection,
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { CAM_LACE_PARAM_LIMITS } from '../cam/camCutParamValidation';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import { CamBoundedNumberInput } from './CamBoundedNumberInput';
 import {
   evaluateSurfaceLaceZMap,
   SURFACE_LACE_DEFAULTS,
@@ -18,7 +21,16 @@ import {
 } from './surfaceLaceZMapPanelModel';
 import { StudioGcodeGateBar } from './StudioGcodeGateBar';
 
-export function SurfaceLaceZMapSection() {
+export interface SurfaceLaceZMapSectionProps {
+  readonly doc?: StudioDoc;
+  readonly externalBlockReasons?: readonly string[];
+}
+
+export function SurfaceLaceZMapSection({
+  doc,
+  externalBlockReasons = [],
+}: SurfaceLaceZMapSectionProps) {
+  const t = useStudioT();
   const [presetId, setPresetId] = useState<SurfaceLacePresetId>(
     SURFACE_LACE_DEFAULTS.presetId,
   );
@@ -35,19 +47,32 @@ export function SurfaceLaceZMapSection() {
   const [feedMMPerMin, setFeedMMPerMin] = useState(
     SURFACE_LACE_DEFAULTS.feedMMPerMin,
   );
-  const [showGCode, setShowGCode] = useState(false);
+  const [limitNotice, setLimitNotice] = useState<string | null>(null);
+
+  const handleLimitClamp = (fieldLabel: string, min: number, max: number, edge: 'min' | 'max' | null) => {
+    if (edge === 'min') {
+      setLimitNotice(t('cam.limit.clampedMin', { field: fieldLabel, min }));
+    } else if (edge === 'max') {
+      setLimitNotice(t('cam.limit.clampedMax', { field: fieldLabel, max }));
+    } else {
+      setLimitNotice(null);
+    }
+  };
 
   const res = useMemo(
     () =>
-      evaluateSurfaceLaceZMap({
-        presetId,
-        toolKind,
-        toolDiaMM,
-        stepoverPct,
-        direction,
-        feedMMPerMin,
-      }),
-    [presetId, toolKind, toolDiaMM, stepoverPct, direction, feedMMPerMin],
+      evaluateSurfaceLaceZMap(
+        {
+          presetId,
+          toolKind,
+          toolDiaMM,
+          stepoverPct,
+          direction,
+          feedMMPerMin,
+        },
+        doc,
+      ),
+    [doc, presetId, toolKind, toolDiaMM, stepoverPct, direction, feedMMPerMin],
   );
 
   const svgUri = useMemo(
@@ -64,51 +89,59 @@ export function SurfaceLaceZMapSection() {
     res.sim.rapidCollisionCount === 0 &&
     (res.clearance?.ok ?? true);
 
+  const toolLabel = (kind: CamToolKind): string => {
+    if (kind === 'ball-nose') return t('camLace.tool.ball-nose');
+    if (kind === 'bull-nose') return t('camLace.tool.bull-nose');
+    return t('camLace.tool.flat-endmill');
+  };
+
   return (
-    <div className="flex flex-col gap-2.5" data-surface-lace-zmap-section="true">
+    <div className="flex flex-col gap-2.5 break-keep" data-surface-lace-zmap-section="true">
       <InspectorSection
-        title="3-Axis Surface Lace &amp; Z-Map Cut Sim"
+        title={t('camLace.title')}
         meta={
           res.sim && (
             <Badge
               variant={isClean ? 'secondary' : 'destructive'}
-              className="font-mono text-[10px]"
+              className="shrink-0 font-mono text-[10px]"
             >
-              {isClean ? 'GOUGE FREE' : 'CHECK CUT'}
+              {isClean ? t('camLace.badge.clean') : t('camLace.badge.check')}
             </Badge>
           )
         }
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>3D Freeform Surface Target</span>
+            <span>{t('camLace.field.target')}</span>
             <NativeSelect
-              aria-label="3D Surface Lace Preset"
+              aria-label={t('camLace.aria.target')}
               value={presetId}
-              onChange={(e) =>
-                setPresetId(e.target.value as SurfaceLacePresetId)
-              }
+              onChange={(e) => {
+                setPresetId(e.target.value as SurfaceLacePresetId);
+                setLimitNotice(null);
+              }}
               className="h-7 text-[11px]"
+              data-cad-field="cam-lace-preset"
             >
               {SURFACE_LACE_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label}
+                  {p.id === 'active-doc-surface' ? t('camLace.preset.activeSolid') : p.label}
                 </option>
               ))}
             </NativeSelect>
           </label>
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Cutter Geometry</span>
+            <span>{t('camLace.field.cutter')}</span>
             <NativeSelect
-              aria-label="Surface Lace Tool Kind"
+              aria-label={t('camLace.aria.cutter')}
               value={toolKind}
               onChange={(e) => setToolKind(e.target.value as CamToolKind)}
               className="h-7 text-[11px]"
             >
-              {SURFACE_LACE_TOOL_OPTIONS.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
+              {SURFACE_LACE_TOOL_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {toolLabel(opt.value)}
                 </option>
               ))}
             </NativeSelect>
@@ -116,54 +149,76 @@ export function SurfaceLaceZMapSection() {
 
           <div className="grid grid-cols-3 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Ø (mm)</span>
-              <Input
-                type="number"
-                min="2"
-                max="20"
-                step="1"
+              <span>{t('camLace.field.dia')}</span>
+              <CamBoundedNumberInput
                 value={toolDiaMM}
-                onChange={(e) =>
-                  setToolDiaMM(
-                    Math.max(2, Math.min(20, Number(e.target.value) || 6)),
+                range={CAM_LACE_PARAM_LIMITS.toolDiaMM}
+                step={1}
+                fallback={6}
+                ariaLabel={t('camLace.field.dia')}
+                onValueChange={setToolDiaMM}
+                onClamped={(edge) =>
+                  handleLimitClamp(
+                    t('camLace.field.dia'),
+                    CAM_LACE_PARAM_LIMITS.toolDiaMM.min,
+                    CAM_LACE_PARAM_LIMITS.toolDiaMM.max,
+                    edge,
                   )
                 }
                 className="h-6 px-1.5 font-mono text-[11px]"
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Stepover %</span>
-              <Input
-                type="number"
-                min="10"
-                max="80"
-                step="5"
+              <span>{t('camLace.field.stepover')}</span>
+              <CamBoundedNumberInput
                 value={stepoverPct}
-                onChange={(e) =>
-                  setStepoverPct(
-                    Math.max(10, Math.min(80, Number(e.target.value) || 35)),
+                range={CAM_LACE_PARAM_LIMITS.stepoverPct}
+                step={5}
+                fallback={35}
+                ariaLabel={t('camLace.field.stepover')}
+                onValueChange={setStepoverPct}
+                onClamped={(edge) =>
+                  handleLimitClamp(
+                    t('camLace.field.stepover'),
+                    CAM_LACE_PARAM_LIMITS.stepoverPct.min,
+                    CAM_LACE_PARAM_LIMITS.stepoverPct.max,
+                    edge,
                   )
                 }
                 className="h-6 px-1.5 font-mono text-[11px]"
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Feed</span>
-              <Input
-                type="number"
-                min="100"
-                max="10000"
-                step="100"
+              <span>{t('camLace.field.feed')}</span>
+              <CamBoundedNumberInput
                 value={feedMMPerMin}
-                onChange={(e) =>
-                  setFeedMMPerMin(
-                    Math.max(100, Math.min(10000, Number(e.target.value) || 1200)),
+                range={CAM_LACE_PARAM_LIMITS.feedMMPerMin}
+                step={100}
+                fallback={1200}
+                ariaLabel={t('camLace.field.feed')}
+                onValueChange={setFeedMMPerMin}
+                onClamped={(edge) =>
+                  handleLimitClamp(
+                    t('camLace.field.feed'),
+                    CAM_LACE_PARAM_LIMITS.feedMMPerMin.min,
+                    CAM_LACE_PARAM_LIMITS.feedMMPerMin.max,
+                    edge,
                   )
                 }
                 className="h-6 px-1.5 font-mono text-[11px]"
               />
             </label>
           </div>
+
+          {limitNotice && (
+            <div
+              role="status"
+              data-cam-limit-notice="true"
+              className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10.5px] text-amber-300"
+            >
+              {limitNotice}
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-1">
             <Button
@@ -172,7 +227,7 @@ export function SurfaceLaceZMapSection() {
               variant={direction === 'x' ? 'secondary' : 'outline'}
               onClick={() => setDirection('x')}
             >
-              X-Axis Lace
+              {t('camLace.dir.x')}
             </Button>
             <Button
               type="button"
@@ -180,7 +235,7 @@ export function SurfaceLaceZMapSection() {
               variant={direction === 'y' ? 'secondary' : 'outline'}
               onClick={() => setDirection('y')}
             >
-              Y-Axis Lace
+              {t('camLace.dir.y')}
             </Button>
           </div>
 
@@ -188,19 +243,19 @@ export function SurfaceLaceZMapSection() {
             <>
               <MetricGrid>
                 <MetricCard
-                  label="Removed Vol"
+                  label={t('camLace.metric.removedVol')}
                   value={`${(res.sim.removedVolumeMM3 / 1000).toFixed(2)} cm³`}
                 />
                 <MetricCard
-                  label="Cycle Time"
+                  label={t('camLace.metric.cycleTime')}
                   value={`${res.toolpath.stats.estimatedTimeSec.toFixed(0)} s`}
                 />
                 <MetricCard
-                  label="Max Depth"
+                  label={t('camLace.metric.maxDepth')}
                   value={`${res.sim.maxCutDepthMM.toFixed(2)} mm`}
                 />
                 <MetricCard
-                  label="Gouges / Rapid"
+                  label={t('camLace.metric.gougesRapid')}
                   value={`${res.sim.gougeCount} / ${res.sim.rapidCollisionCount}`}
                 />
               </MetricGrid>
@@ -208,20 +263,10 @@ export function SurfaceLaceZMapSection() {
               {svgUri && (
                 <img
                   src={svgUri}
-                  alt="3-Axis Z-Map heightfield stock removal heatmap"
+                  alt={t('camLace.imgAlt')}
                   className="w-full rounded border border-border/60 bg-[#0f172a]"
                 />
               )}
-
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                onClick={() => setShowGCode((v) => !v)}
-                className="w-full"
-              >
-                {showGCode ? 'Hide G-Code' : `G-Code (${res.gcodeLines} L)`}
-              </Button>
 
               <StudioGcodeGateBar
                 inputSignature={`lace:${presetId}:${toolKind}:${toolDiaMM}:${stepoverPct}:${direction}:${feedMMPerMin}`}
@@ -230,17 +275,14 @@ export function SurfaceLaceZMapSection() {
                 buildReleaseArtifact={res.buildReleaseArtifact}
                 buildBypassArtifact={res.buildBypassArtifact}
                 downloadActionAttr="download-surface-lace-gcode"
+                externalBlockReasons={externalBlockReasons}
               />
-
-              {showGCode && (
-                <pre className="m-0 max-h-28 overflow-auto rounded border border-border/60 bg-[#0f172a] p-1.5 font-mono text-[9.5px] leading-snug text-[#cbd5e1]">
-                  {res.gcodePreview}
-                </pre>
-              )}
             </>
           ) : (
             <p className="m-0 text-[11px] text-destructive">
-              {res.error ?? '3D surface lace simulation failed.'}
+              {res.error === 'NO_ACTIVE_SOLID'
+                ? t('camLace.noSolidError')
+                : (res.error ?? t('camLace.failedFallback'))}
             </p>
           )}
         </div>

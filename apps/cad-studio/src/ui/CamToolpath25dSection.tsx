@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
   InspectorSection,
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { CAM_25D_PARAM_LIMITS } from '../cam/camCutParamValidation';
+import { CamBoundedNumberInput } from './CamBoundedNumberInput';
 import {
   CAM_DIALECT_OPTIONS,
   CAM_OP_PRESETS,
@@ -24,9 +25,16 @@ import { StudioGcodeGateBar } from './StudioGcodeGateBar';
 
 export interface CamToolpath25dSectionProps {
   readonly doc: StudioDoc;
+  readonly stockHeightMm?: number | null;
+  readonly externalBlockReasons?: readonly string[];
 }
 
-export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
+export function CamToolpath25dSection({
+  doc,
+  stockHeightMm = null,
+  externalBlockReasons = [],
+}: CamToolpath25dSectionProps) {
+  const locale = useStudioLocale();
   const t = useStudioT();
   const [camMode, setCamMode] = useState<'cam-25d' | 'lace-3d' | 'drill'>('cam-25d');
   const [presetId, setPresetId] = useState<CamOpPresetId>(
@@ -50,26 +58,43 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
   const [dialect, setDialect] = useState<'grbl' | 'fanuc'>(
     CAM_TOOLPATH_DEFAULTS.dialect,
   );
+  const [limitNotice, setLimitNotice] = useState<string | null>(null);
 
   const selectPreset = (nextId: CamOpPresetId) => {
     const p = getCamOpPreset(nextId);
     setPresetId(nextId);
     setToolDiaMM(p.defaultToolDiaMM);
+    setLimitNotice(null);
+  };
+
+  const handleLimitClamp = (fieldLabel: string, min: number, max: number, edge: 'min' | 'max' | null) => {
+    if (edge === 'min') {
+      setLimitNotice(t('cam.limit.clampedMin', { field: fieldLabel, min }));
+    } else if (edge === 'max') {
+      setLimitNotice(t('cam.limit.clampedMax', { field: fieldLabel, max }));
+    } else {
+      setLimitNotice(null);
+    }
   };
 
   const res = useMemo(
     () =>
-      evaluateCamToolpathPanel(doc, {
-        presetId,
-        toolDiaMM,
-        flutes: CAM_TOOLPATH_DEFAULTS.flutes,
-        spindleRpm,
-        feedMMPerMin,
-        stepdownMM,
-        stepoverPct,
-        dialect,
-      }),
-    [doc, presetId, toolDiaMM, spindleRpm, feedMMPerMin, stepdownMM, stepoverPct, dialect],
+      evaluateCamToolpathPanel(
+        doc,
+        {
+          presetId,
+          toolDiaMM,
+          flutes: CAM_TOOLPATH_DEFAULTS.flutes,
+          spindleRpm,
+          feedMMPerMin,
+          stepdownMM,
+          stepoverPct,
+          dialect,
+        },
+        locale,
+        stockHeightMm,
+      ),
+    [doc, presetId, toolDiaMM, spindleRpm, feedMMPerMin, stepdownMM, stepoverPct, dialect, locale, stockHeightMm],
   );
 
   const [minX, minY, maxX, maxY] = res.boundsMM;
@@ -88,7 +113,7 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
 
   return (
     <div
-      className="flex flex-col gap-2.5"
+      className="flex flex-col gap-2.5 break-keep"
       data-cam-toolpath-25d-section="true"
     >
       <div className="grid grid-cols-3 gap-1">
@@ -121,15 +146,22 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
         </Button>
       </div>
       {camMode === 'lace-3d' ? (
-        <SurfaceLaceZMapSection />
+        <SurfaceLaceZMapSection
+          doc={doc}
+          externalBlockReasons={externalBlockReasons}
+        />
       ) : camMode === 'drill' ? (
-        <CamDrillCycleSection />
+        <CamDrillCycleSection
+          doc={doc}
+          stockHeightMm={stockHeightMm}
+          externalBlockReasons={externalBlockReasons}
+        />
       ) : (
       <InspectorSection
         title={t('cam25d.title')}
         meta={
           stats && (
-            <Badge variant="secondary" className="font-mono text-[10px]">
+            <Badge variant="secondary" className="shrink-0 font-mono text-[10px]">
               {t('cam25d.metaBadge', { sec: stats.estimatedTimeSec.toFixed(0), lines: res.gcodeLines })}
             </Badge>
           )
@@ -147,52 +179,77 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
             >
               {CAM_OP_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label}
+                  {p.id === 'active-doc-contour' ? t('cam25d.preset.activeSolid') : p.label}
                 </option>
               ))}
             </NativeSelect>
           </label>
 
+          {presetId === 'active-doc-contour' && res.detectedHoles.length > 0 && (
+            <div
+              className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[10.5px] text-sky-300"
+              data-cam-25d-holes-detected={res.detectedHoles.length}
+            >
+              {t('cam25d.holesDetected', { count: res.detectedHoles.length })}
+            </div>
+          )}
+
           <div className="grid grid-cols-3 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('cam25d.field.toolDia')}</span>
-              <Input
-                type="number"
-                min="2"
-                max="16"
-                step="1"
+              <CamBoundedNumberInput
                 value={toolDiaMM}
-                onChange={(e) =>
-                  setToolDiaMM(Math.max(2, Number(e.target.value) || 6))
+                range={CAM_25D_PARAM_LIMITS.toolDiaMM}
+                step={1}
+                fallback={6}
+                ariaLabel={t('cam25d.field.toolDia')}
+                onValueChange={setToolDiaMM}
+                onClamped={(edge) =>
+                  handleLimitClamp(
+                    t('cam25d.field.toolDia'),
+                    CAM_25D_PARAM_LIMITS.toolDiaMM.min,
+                    CAM_25D_PARAM_LIMITS.toolDiaMM.max,
+                    edge,
+                  )
                 }
                 className="h-6 px-1.5 font-mono text-[11px]"
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>RPM</span>
-              <Input
-                type="number"
-                min="2000"
-                max="30000"
-                step="1000"
+              <CamBoundedNumberInput
                 value={spindleRpm}
-                onChange={(e) =>
-                  setSpindleRpm(Math.max(2000, Number(e.target.value) || 12000))
+                range={CAM_25D_PARAM_LIMITS.spindleRpm}
+                step={1000}
+                fallback={12000}
+                ariaLabel="RPM"
+                onValueChange={setSpindleRpm}
+                onClamped={(edge) =>
+                  handleLimitClamp(
+                    'RPM',
+                    CAM_25D_PARAM_LIMITS.spindleRpm.min,
+                    CAM_25D_PARAM_LIMITS.spindleRpm.max,
+                    edge,
+                  )
                 }
                 className="h-6 px-1.5 font-mono text-[11px]"
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('cam25d.field.feed')}</span>
-              <Input
-                type="number"
-                min="200"
-                max="6000"
-                step="100"
+              <CamBoundedNumberInput
                 value={feedMMPerMin}
-                onChange={(e) =>
-                  setFeedMMPerMin(
-                    Math.max(200, Number(e.target.value) || 1800),
+                range={CAM_25D_PARAM_LIMITS.feedMMPerMin}
+                step={100}
+                fallback={1800}
+                ariaLabel={t('cam25d.field.feed')}
+                onValueChange={setFeedMMPerMin}
+                onClamped={(edge) =>
+                  handleLimitClamp(
+                    t('cam25d.field.feed'),
+                    CAM_25D_PARAM_LIMITS.feedMMPerMin.min,
+                    CAM_25D_PARAM_LIMITS.feedMMPerMin.max,
+                    edge,
                   )
                 }
                 className="h-6 px-1.5 font-mono text-[11px]"
@@ -200,53 +257,77 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
             </label>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('cam25d.field.stepZ')}</span>
-              <Input
-                type="number"
-                min="0.5"
-                max="10"
-                step="0.5"
+              <CamBoundedNumberInput
                 value={stepdownMM}
-                onChange={(e) =>
-                  setStepdownMM(Math.max(0.5, Number(e.target.value) || 2.5))
+                range={CAM_25D_PARAM_LIMITS.stepdownMM}
+                step={0.5}
+                fallback={2.5}
+                ariaLabel={t('cam25d.field.stepZ')}
+                onValueChange={setStepdownMM}
+                onClamped={(edge) =>
+                  handleLimitClamp(
+                    t('cam25d.field.stepZ'),
+                    CAM_25D_PARAM_LIMITS.stepdownMM.min,
+                    CAM_25D_PARAM_LIMITS.stepdownMM.max,
+                    edge,
+                  )
                 }
                 className="h-6 px-1.5 font-mono text-[11px]"
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('cam25d.field.stepover')}</span>
-              <Input
-                type="number"
-                min="20"
-                max="80"
-                step="5"
+              <CamBoundedNumberInput
                 value={stepoverPct}
-                onChange={(e) =>
-                  setStepoverPct(Math.max(20, Number(e.target.value) || 45))
+                range={CAM_25D_PARAM_LIMITS.stepoverPct}
+                step={5}
+                fallback={45}
+                ariaLabel={t('cam25d.field.stepover')}
+                onValueChange={setStepoverPct}
+                onClamped={(edge) =>
+                  handleLimitClamp(
+                    t('cam25d.field.stepover'),
+                    CAM_25D_PARAM_LIMITS.stepoverPct.min,
+                    CAM_25D_PARAM_LIMITS.stepoverPct.max,
+                    edge,
+                  )
                 }
                 className="h-6 px-1.5 font-mono text-[11px]"
               />
             </label>
-            <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>{t('cam25d.field.post')}</span>
-              <NativeSelect
-                aria-label={t('cam25d.aria.postDialect')}
-                value={dialect}
-                onChange={(e) =>
-                  setDialect(e.target.value as 'grbl' | 'fanuc')
-                }
-                className="h-6 text-[10.5px]"
-              >
-                {CAM_DIALECT_OPTIONS.map((d) => (
-                  <option key={d.value} value={d.value}>
-                    {d.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
           </div>
+
+          <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+            <span>{t('cam25d.field.post')}</span>
+            <NativeSelect
+              aria-label={t('cam25d.aria.postDialect')}
+              value={dialect}
+              onChange={(e) =>
+                setDialect(e.target.value as 'grbl' | 'fanuc')
+              }
+              className="h-7 w-full min-w-[140px] text-[11px]"
+              data-cad-field="cam-25d-dialect"
+            >
+              {CAM_DIALECT_OPTIONS.map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+
+          {limitNotice && (
+            <div
+              role="status"
+              data-cam-limit-notice="true"
+              className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10.5px] text-amber-300"
+            >
+              {limitNotice}
+            </div>
+          )}
 
           <div className="rounded-md border border-[var(--line-soft)] bg-[var(--panel-2)] p-2">
             <div className="mb-1 flex items-center justify-between text-[10px] text-[var(--muted)]">
@@ -267,6 +348,17 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
                 stroke="#64748b"
                 strokeWidth={1}
               />
+              {res.detectedHoles.map((hole) => (
+                <circle
+                  key={hole.id}
+                  cx={mapX(hole.relX)}
+                  cy={mapY(hole.relY)}
+                  r={Math.max(2.5, (hole.diameterMM * 0.5) * scale)}
+                  fill="#0f172a"
+                  stroke="#f43f5e"
+                  strokeWidth={1.2}
+                />
+              ))}
               {res.svgSegments.map((seg, i) => (
                 <line
                   key={i}
@@ -312,6 +404,7 @@ export function CamToolpath25dSection({ doc }: CamToolpath25dSectionProps) {
             buildReleaseArtifact={res.buildReleaseArtifact}
             buildBypassArtifact={res.buildBypassArtifact}
             downloadActionAttr="download-cam-gcode"
+            externalBlockReasons={[...externalBlockReasons, ...res.limitViolations]}
           />
 
           {res.error && (

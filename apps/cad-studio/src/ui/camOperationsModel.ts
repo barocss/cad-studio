@@ -2,15 +2,19 @@ import {
   BUILTIN_CAM_TOOL_ENTRIES,
   buildCamJobFromFeatures,
   createDefaultToolLibrary,
+  createToolLibrary,
   generateDrillToolpath,
   generateFaceToolpath2D,
   generatePocketToolpath2D,
   generateProfileToolpath2D,
   recommendCuttingParameters,
+  removeLibraryTool,
   resolveLibraryTool,
   simulateCutZMap,
   toCamToolSpec,
+  upsertLibraryTool,
   type CamCutParams,
+  type CamLibraryToolKind,
   type CamPipelineFeatureInput,
   type CamPipelineJob,
   type CamToolLibrary,
@@ -20,6 +24,10 @@ import {
   type CamXY2D,
   type CamZMapSpec,
 } from '@barocss/cad-cae/cam';
+import {
+  detectStockThroughCutViolations,
+  type CamStockThroughCutViolation,
+} from '../cam/camCutParamValidation';
 
 export type CamOperationKind = 'roughing' | 'finishing' | 'pocket' | 'contour' | 'drill';
 
@@ -90,6 +98,21 @@ export interface CamOperationPipelineResult {
   readonly operations: readonly CamOperationEvaluation[];
   readonly segments: readonly CamOperationTimelineSegment[];
   readonly pipelineJob: CamPipelineJob | null;
+  readonly throughCutViolations: readonly CamStockThroughCutViolation[];
+}
+
+export interface CamCustomToolDraft {
+  readonly id?: string;
+  readonly name: string;
+  readonly number: number;
+  readonly kind: CamLibraryToolKind;
+  readonly diameterMM: number;
+  readonly flutes: number;
+  readonly fluteLengthMM: number;
+  readonly overhangMM: number;
+  readonly shankDiameterMM: number;
+  readonly holderOuterDiameterMM?: number;
+  readonly holderLengthMM?: number;
 }
 
 export const CAM_OPERATION_TOOL_LIBRARY: CamToolLibrary = createDefaultToolLibrary('Studio CAM Beta');
@@ -117,14 +140,41 @@ const DEFAULT_OP_PARAMS: Readonly<Record<CamOperationKind, { depthMm: number; st
     finishing: { depthMm: 6, stepoverMm: 1.2, stepdownMm: 1.5 },
   });
 
-export function getCamOperationTools(): readonly CamToolLibraryEntry[] {
-  return CAM_OPERATION_TOOL_LIBRARY.tools.length > 0
-    ? CAM_OPERATION_TOOL_LIBRARY.tools
-    : BUILTIN_CAM_TOOL_ENTRIES;
+export function buildCamToolLibrary(
+  customTools?: readonly CamToolLibraryEntry[],
+): CamToolLibrary {
+  let lib = createToolLibrary(BUILTIN_CAM_TOOL_ENTRIES, {
+    name: 'Studio CAM Beta',
+    owner: customTools && customTools.length > 0 ? 'user' : 'builtin',
+  });
+  if (customTools) {
+    for (const entry of customTools) {
+      try {
+        lib = upsertLibraryTool(lib, entry);
+      } catch {
+        // Ignore malformed persisted tool rows
+      }
+    }
+  }
+  return lib;
 }
 
-export function getDefaultToolIdForOpKind(kind: CamOperationKind): string {
-  const tools = getCamOperationTools();
+export function getCamOperationTools(
+  customTools?: readonly CamToolLibraryEntry[],
+): readonly CamToolLibraryEntry[] {
+  if (!customTools || customTools.length === 0) {
+    return CAM_OPERATION_TOOL_LIBRARY.tools.length > 0
+      ? CAM_OPERATION_TOOL_LIBRARY.tools
+      : BUILTIN_CAM_TOOL_ENTRIES;
+  }
+  return buildCamToolLibrary(customTools).tools;
+}
+
+export function getDefaultToolIdForOpKind(
+  kind: CamOperationKind,
+  customTools?: readonly CamToolLibraryEntry[],
+): string {
+  const tools = getCamOperationTools(customTools);
   if (kind === 'drill') {
     return tools.find((t) => t.kind === 'drill')?.id ?? tools[0].id;
   }
@@ -134,13 +184,101 @@ export function getDefaultToolIdForOpKind(kind: CamOperationKind): string {
   return tools.find((t) => t.kind === 'flat-endmill')?.id ?? tools[0].id;
 }
 
-export function resolveCamOperationTool(toolId: string): CamToolLibraryEntry {
+export function resolveCamOperationTool(
+  toolId: string,
+  customTools?: readonly CamToolLibraryEntry[],
+): CamToolLibraryEntry {
+  const lib = customTools && customTools.length > 0 ? buildCamToolLibrary(customTools) : CAM_OPERATION_TOOL_LIBRARY;
   try {
-    return resolveLibraryTool(CAM_OPERATION_TOOL_LIBRARY, toolId);
+    return resolveLibraryTool(lib, toolId);
   } catch {
-    const tools = getCamOperationTools();
+    const tools = lib.tools.length > 0 ? lib.tools : BUILTIN_CAM_TOOL_ENTRIES;
     return tools.find((t) => t.id === toolId) ?? tools[0];
   }
+}
+
+export function createCustomCamToolEntry(
+  draft: CamCustomToolDraft,
+  existingTools: readonly CamToolLibraryEntry[],
+): CamToolLibraryEntry {
+  const diameterMM = clampPositive(draft.diameterMM, 0.5, 50, 6);
+  const flutes = Math.max(1, Math.min(8, Math.round(Number.isFinite(draft.flutes) ? draft.flutes : 3)));
+  const fluteLengthMM = clampPositive(draft.fluteLengthMM, 2, 150, Math.max(12, diameterMM * 3));
+  const overhangMM = clampPositive(draft.overhangMM, fluteLengthMM + 2, 220, fluteLengthMM + 12);
+  const shankDiameterMM = clampPositive(draft.shankDiameterMM, 1, 50, diameterMM);
+  const maxNum = existingTools.reduce((acc, t) => Math.max(acc, t.number), 0);
+  const number = Math.max(1, Math.min(99, Math.round(Number.isFinite(draft.number) && draft.number > 0 ? draft.number : maxNum + 1)));
+  const id =
+    draft.id && draft.id.trim().length > 0
+      ? draft.id.trim()
+      : `custom-t${number}-${Date.now().toString(36)}`;
+  const name =
+    draft.name.trim().length > 0
+      ? draft.name.trim()
+      : `Ø${diameterMM} ${draft.kind}`;
+  const hasHolder =
+    draft.holderOuterDiameterMM !== undefined &&
+    Number.isFinite(draft.holderOuterDiameterMM) &&
+    draft.holderOuterDiameterMM > shankDiameterMM;
+  const holder = hasHolder
+    ? {
+        diameterMM: clampPositive(draft.holderOuterDiameterMM!, shankDiameterMM + 2, 120, Math.max(24, shankDiameterMM * 3)),
+        lengthMM: clampPositive(draft.holderLengthMM ?? 40, 10, 200, 40),
+        fluteLengthMM: overhangMM,
+      }
+    : undefined;
+
+  return {
+    id,
+    name,
+    number,
+    kind: draft.kind,
+    diameterMM,
+    ...(draft.kind === 'bull-nose' ? { cornerRadiusMM: +(diameterMM * 0.2).toFixed(2) } : {}),
+    flutes,
+    fluteLengthMM,
+    shankDiameterMM,
+    overhangMM,
+    substrate: 'carbide',
+    ...(holder ? { holder } : {}),
+  };
+}
+
+export function upsertCustomCamTool(
+  customTools: readonly CamToolLibraryEntry[],
+  entry: CamToolLibraryEntry,
+): CamToolLibraryEntry[] {
+  const lib = upsertLibraryTool(buildCamToolLibrary(customTools), entry);
+  const builtinIds = new Set(BUILTIN_CAM_TOOL_ENTRIES.map((t) => t.id));
+  return lib.tools.filter((t) => !builtinIds.has(t.id) || t.id === entry.id);
+}
+
+export function removeCustomCamTool(
+  customTools: readonly CamToolLibraryEntry[],
+  toolId: string,
+): CamToolLibraryEntry[] {
+  const builtinIds = new Set(BUILTIN_CAM_TOOL_ENTRIES.map((t) => t.id));
+  if (builtinIds.has(toolId)) return [...customTools];
+  try {
+    const lib = removeLibraryTool(buildCamToolLibrary(customTools), toolId);
+    return lib.tools.filter((t) => !builtinIds.has(t.id));
+  } catch {
+    return customTools.filter((t) => t.id !== toolId);
+  }
+}
+
+/**
+ * Checks whether an operation's name is an auto-generated default (e.g. "Roughing", "Pocket 2")
+ * so the UI can display localized short names ("황삭", "포켓 2") while preserving custom user renames (#1424).
+ */
+export function parseDefaultCamOperationName(
+  op: Pick<CamOperationConfig, 'kind' | 'name'>,
+): { readonly isDefault: boolean; readonly suffix: string } {
+  const base = DEFAULT_OP_NAMES[op.kind];
+  if (op.name === base) return { isDefault: true, suffix: '' };
+  const m = new RegExp(`^${base}\\s+(\\d+)$`).exec(op.name);
+  if (m) return { isDefault: true, suffix: ` ${m[1]}` };
+  return { isDefault: false, suffix: '' };
 }
 
 export function createDefaultCamOperations(): CamOperationConfig[] {
@@ -248,11 +386,12 @@ export function updateCamOperation(
   ops: readonly CamOperationConfig[],
   id: string,
   patch: Partial<Omit<CamOperationConfig, 'id'>>,
+  customTools?: readonly CamToolLibraryEntry[],
 ): CamOperationConfig[] {
   return ops.map((op) => {
     if (op.id !== id) return op;
     const nextKind = patch.kind ?? op.kind;
-    const nextToolId = patch.toolId !== undefined ? resolveCamOperationTool(patch.toolId).id : op.toolId;
+    const nextToolId = patch.toolId !== undefined ? resolveCamOperationTool(patch.toolId, customTools).id : op.toolId;
     return {
       ...op,
       kind: nextKind,
@@ -463,8 +602,10 @@ function generateOperationToolpath(
 export function runCamOperationPipeline(
   ops: readonly CamOperationConfig[],
   stockInput?: Partial<CamOperationsStockSpec>,
+  customTools?: readonly CamToolLibraryEntry[],
 ): CamOperationPipelineResult {
   const stock = normalizeStockSpec(stockInput);
+  const throughCutViolations = detectStockThroughCutViolations(ops, stock.heightMm);
   const nx = 32;
   const ny = 24;
   const stockTopZMM = 0;
@@ -508,7 +649,7 @@ export function runCamOperationPipeline(
   }[] = [];
 
   for (const op of ops) {
-    const tool = resolveCamOperationTool(op.toolId);
+    const tool = resolveCamOperationTool(op.toolId, customTools);
     const stockVolumeBeforeMm3 = currentStockVolumeMm3;
 
     if (!op.enabled) {
@@ -658,6 +799,71 @@ export function runCamOperationPipeline(
     operations,
     segments,
     pipelineJob,
+    throughCutViolations,
+  };
+}
+
+export interface CamPipelineProgressMetrics {
+  readonly removedVolumeMm3: number;
+  readonly remainingVolumeMm3: number;
+  readonly cutPct: number;
+  readonly remainingPct: number;
+  readonly elapsedTimeS: number;
+  readonly remainingTimeS: number;
+  readonly totalEstimatedTimeS: number;
+}
+
+/**
+ * Evaluates cumulative removed stock volume and cycle time at normalized playback progress `p ∈ [0, 1]`
+ * across the active operation pipeline so top setup summary, bottom live removal readout, and
+ * cutting telemetry bar share a single canonical source of truth (#1422).
+ */
+export function evaluateCamPipelineAtProgress(
+  pipeline: CamOperationPipelineResult,
+  progress01: number,
+): CamPipelineProgressMetrics {
+  const p = Math.max(0, Math.min(1, Number.isFinite(progress01) ? progress01 : 0));
+  const initialVol = Math.max(0, pipeline.initialStockVolumeMm3);
+  const totalTime = Math.max(0, pipeline.totalEstimatedTimeS);
+
+  if (pipeline.segments.length === 0 || initialVol <= 0) {
+    return {
+      removedVolumeMm3: 0,
+      remainingVolumeMm3: initialVol,
+      cutPct: 0,
+      remainingPct: 100,
+      elapsedTimeS: 0,
+      remainingTimeS: totalTime,
+      totalEstimatedTimeS: totalTime,
+    };
+  }
+
+  let removedVol = 0;
+  let elapsedTimeS = 0;
+  for (const entry of pipeline.operations) {
+    const seg = entry.segment;
+    if (!seg || !entry.op.enabled) continue;
+    if (p <= seg.startFraction) continue;
+    const span = Math.max(1e-9, seg.endFraction - seg.startFraction);
+    const localT = p >= seg.endFraction ? 1 : Math.max(0, Math.min(1, (p - seg.startFraction) / span));
+    removedVol += entry.removedVolumeMm3 * localT;
+    elapsedTimeS += entry.estimatedTimeS * localT;
+  }
+
+  const clampedRemoved = Math.max(0, Math.min(initialVol, removedVol));
+  const remainingVol = Math.max(0, initialVol - clampedRemoved);
+  const cutPct = Math.min(100, Math.max(0, (clampedRemoved / initialVol) * 100));
+  const remainingPct = Math.max(0, 100 - cutPct);
+  const clampedElapsed = Math.max(0, Math.min(totalTime, elapsedTimeS));
+
+  return {
+    removedVolumeMm3: clampedRemoved,
+    remainingVolumeMm3: remainingVol,
+    cutPct,
+    remainingPct,
+    elapsedTimeS: clampedElapsed,
+    remainingTimeS: Math.max(0, totalTime - clampedElapsed),
+    totalEstimatedTimeS: totalTime,
   };
 }
 

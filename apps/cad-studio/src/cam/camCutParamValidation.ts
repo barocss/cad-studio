@@ -162,3 +162,108 @@ export function validateVCarveInlineInputs(input: {
     feedRateError,
   };
 }
+
+export interface CamNumericRange {
+  readonly min: number;
+  readonly max: number;
+}
+
+export const CAM_25D_PARAM_LIMITS = Object.freeze({
+  toolDiaMM: Object.freeze({ min: 2, max: 16 }),
+  spindleRpm: Object.freeze({ min: 2000, max: 30000 }),
+  feedMMPerMin: Object.freeze({ min: 200, max: 6000 }),
+  stepdownMM: Object.freeze({ min: 0.5, max: 10 }),
+  stepoverPct: Object.freeze({ min: 20, max: 80 }),
+} as const);
+
+export const CAM_LACE_PARAM_LIMITS = Object.freeze({
+  toolDiaMM: Object.freeze({ min: 2, max: 20 }),
+  stepoverPct: Object.freeze({ min: 10, max: 80 }),
+  feedMMPerMin: Object.freeze({ min: 100, max: 10000 }),
+} as const);
+
+export const CAM_DRILL_PARAM_LIMITS = Object.freeze({
+  drillDiaMM: Object.freeze({ min: 1.5, max: 25 }),
+  holeDepthMM: Object.freeze({ min: 2, max: 80 }),
+  peckDepthMM: Object.freeze({ min: 0, max: 40 }),
+} as const);
+
+export const CAM_OP_PARAM_LIMITS = Object.freeze({
+  depthMm: Object.freeze({ min: 0.5, max: 200 }),
+  stepoverMm: Object.freeze({ min: 0.2, max: 50 }),
+  stepdownMm: Object.freeze({ min: 0.2, max: 50 }),
+} as const);
+
+export interface CamNumericClampResult {
+  readonly value: number;
+  readonly clamped: 'min' | 'max' | null;
+  readonly invalid: boolean;
+  readonly rawNumber: number | null;
+}
+
+/**
+ * Strictly parses and clamps a CAM numeric input string to `[min, max]`.
+ * Guarantees negative values ALWAYS clamp to `min` (never jumping to `max` or dropping `-` sign, #1422).
+ */
+export function clampCamNumericInput(
+  raw: string,
+  range: CamNumericRange,
+  fallback: number,
+): CamNumericClampResult {
+  const n = parseStrictFiniteNumber(raw);
+  if (n === null) {
+    return {
+      value: Math.max(range.min, Math.min(range.max, fallback)),
+      clamped: null,
+      invalid: true,
+      rawNumber: null,
+    };
+  }
+  if (n < range.min) {
+    return { value: range.min, clamped: 'min', invalid: false, rawNumber: n };
+  }
+  if (n > range.max) {
+    return { value: range.max, clamped: 'max', invalid: false, rawNumber: n };
+  }
+  return { value: n, clamped: null, invalid: false, rawNumber: n };
+}
+
+export interface CamStockThroughCutViolation {
+  readonly opId: string;
+  readonly opName: string;
+  readonly depthMm: number;
+  readonly stockHeightMm: number;
+  readonly excessMm: number;
+}
+
+/**
+ * Detects any enabled setup operation whose cut depth exceeds the machining stock Z thickness,
+ * which risks penetrating the machine bed or vise (#1422).
+ */
+export function detectStockThroughCutViolations(
+  operations: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly enabled: boolean;
+    readonly depthMm: number;
+  }[],
+  stockHeightMm: number | null | undefined,
+): readonly CamStockThroughCutViolation[] {
+  if (stockHeightMm === null || stockHeightMm === undefined || !Number.isFinite(stockHeightMm) || stockHeightMm <= 0) {
+    return [];
+  }
+  const violations: CamStockThroughCutViolation[] = [];
+  for (const op of operations) {
+    if (!op.enabled) continue;
+    if (Number.isFinite(op.depthMm) && op.depthMm > stockHeightMm + 1e-6) {
+      violations.push({
+        opId: op.id,
+        opName: op.name,
+        depthMm: op.depthMm,
+        stockHeightMm,
+        excessMm: +(op.depthMm - stockHeightMm).toFixed(2),
+      });
+    }
+  }
+  return violations;
+}

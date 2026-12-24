@@ -3,6 +3,12 @@ import { featureLabel, fmt } from '@barocss/cad-model/doc';
 import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
 import { lookKey, lookKeyChain, lookOf, ownLookKey, refOf } from '@barocss/cad-model/app';
+import {
+  readDocCamCustomTools,
+  readDocCamOperations,
+  withDocCamSetup,
+  withDocCamStock,
+} from '../../cam/camDocSetup';
 import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
 import { hasImportedStepAssembly } from '@barocss/cad-model/assembly';
 import {
@@ -619,6 +625,14 @@ export function StudioInspectorColumn({
               onOptions: patchCam,
               state: camState,
               reason: camReason,
+              operations: readDocCamOperations(doc),
+              onOperationsChange: (nextOps) => {
+                commit(withDocCamSetup(doc, { operations: nextOps }));
+              },
+              customTools: readDocCamCustomTools(doc),
+              onCustomToolsChange: (nextTools) => {
+                commit(withDocCamSetup(doc, { customTools: nextTools }));
+              },
               stock: (() => {
                 const visible = bodies.filter(b => b.mesh.indices.length > 0 && !lookOf(doc, b).hidden);
                 const partSize: [number, number, number] | null = visible.length > 0
@@ -652,29 +666,23 @@ export function StudioInspectorColumn({
                       Math.ceil(partSize[1] + xyPad),
                       Math.ceil(partSize[2] + zPad),
                     ];
-                    commit({
-                      ...doc,
-                      machining: {
-                        version: 1,
+                    commit(
+                      withDocCamStock(doc, {
                         allowance: 2,
                         stock: [{ id: 'studio-auto-block', kind: 'block', size, source: 'Studio Auto Stock' }],
-                      },
-                    });
+                      }),
+                    );
                   },
                   onSetBlock: (size, allowanceMm = 2) => {
-                    commit({
-                      ...doc,
-                      machining: {
-                        version: 1,
+                    commit(
+                      withDocCamStock(doc, {
                         allowance: allowanceMm,
                         stock: [{ id: 'studio-custom-block', kind: 'block', size, source: 'Studio Block Stock' }],
-                      },
-                    });
+                      }),
+                    );
                   },
                   onClear: () => {
-                    const next = { ...doc };
-                    delete next.machining;
-                    commit(next);
+                    commit(withDocCamStock(doc, null));
                   },
                 };
               })(),

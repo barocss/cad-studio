@@ -1,8 +1,7 @@
-import { cachedSnapshotOf } from './cachedDocSnapshot';
-import { tessellateBrep } from '@barocss/cad';
 import {
   computeChipLoadMM,
   computeSurfaceSpeedMPerMin,
+  generateDrillToolpath,
   generatePocketToolpath2D,
   generateProfileToolpath2D,
   type CamToolpath,
@@ -10,7 +9,12 @@ import {
 } from '@barocss/cad-cae/cam';
 import type { CamGCodeReleaseArtifact } from '@barocss/cad-cae';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { emitStudioGatedGCode } from '../cam/studioGcodeReleaseGate';
+import { CAM_25D_PARAM_LIMITS } from '../cam/camCutParamValidation';
+import { extractCamDocFeatures, type CamDocHoleFeature } from '../cam/camDocFeatures';
+import {
+  emitStudioGatedGCode,
+  StudioGcodeGateRefusalError,
+} from '../cam/studioGcodeReleaseGate';
 import type { StudioLocale } from '../i18n/studioI18n';
 import { formatWorkspaceError } from '../i18n/workspaceErrorI18n';
 
@@ -107,49 +111,10 @@ export interface CamToolpathEvalResult {
   readonly chipLoadMM: number;
   readonly surfaceSpeedMPerMin: number;
   readonly contourXY: readonly CamXY2D[];
+  readonly detectedHoles: readonly CamDocHoleFeature[];
   readonly svgSegments: readonly CamSvgSegment[];
   readonly boundsMM: readonly [number, number, number, number];
-}
-
-function readActiveXYBounds(doc: StudioDoc): {
-  readonly widthMM: number;
-  readonly heightMM: number;
-  readonly depthMM: number;
-} | null {
-  try {
-    const snap = cachedSnapshotOf(doc);
-    let minX = Infinity;
-    let minY = Infinity;
-    let minZ = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    let maxZ = -Infinity;
-    let found = false;
-    for (const out of Object.values(snap.outputs)) {
-      if (!out.brep || out.brep.faces.length === 0) continue;
-      found = true;
-      const tess = tessellateBrep(out.brep, { segmentsPerQuarter: 6 });
-      for (let i = 0; i < tess.positions.length; i += 3) {
-        const x = tess.positions[i];
-        const y = tess.positions[i + 1];
-        const z = tess.positions[i + 2];
-        if (x < minX) minX = x;
-        if (y < minY) minY = y;
-        if (z < minZ) minZ = z;
-        if (x > maxX) maxX = x;
-        if (y > maxY) maxY = y;
-        if (z > maxZ) maxZ = z;
-      }
-    }
-    if (!found || !Number.isFinite(minX)) return null;
-    return {
-      widthMM: Math.max(16, maxX - minX),
-      heightMM: Math.max(16, maxY - minY),
-      depthMM: Math.max(2, Math.min(30, maxZ - minZ)),
-    };
-  } catch {
-    return null;
-  }
+  readonly limitViolations: readonly string[];
 }
 
 export function getCamOpPreset(id: CamOpPresetId): CamOpPresetMeta {
@@ -160,20 +125,44 @@ export function evaluateCamToolpathPanel(
   doc: StudioDoc,
   input: CamToolpathInput,
   locale?: StudioLocale,
+  stockHeightMm?: number | null,
 ): CamToolpathEvalResult {
   const preset = getCamOpPreset(input.presetId);
   const programName =
     preset.opKind === 'pocket' ? 'MOLD_CAVITY_25D' : 'PART_CONTOUR_25D';
-  const live = input.presetId === 'active-doc-contour' ? readActiveXYBounds(doc) : null;
-  const w = live?.widthMM ?? preset.widthMM;
-  const h = live?.heightMM ?? preset.heightMM;
-  const depth = live?.depthMM ?? preset.depthMM;
-  const dia = Math.max(1, Math.min(20, input.toolDiaMM));
+  const docFeatures = input.presetId === 'active-doc-contour' ? extractCamDocFeatures(doc) : null;
+  const live = docFeatures?.bounds ?? null;
+  const detectedHoles = docFeatures?.holes ?? [];
+  const w = live ? Math.max(16, live.widthMM) : preset.widthMM;
+  const h = live ? Math.max(16, live.lengthMM) : preset.heightMM;
+  const depth = live ? Math.max(2, Math.min(80, live.heightMM)) : preset.depthMM;
+
+  const limitViolations: string[] = [];
+  if (!Number.isFinite(input.toolDiaMM) || input.toolDiaMM < CAM_25D_PARAM_LIMITS.toolDiaMM.min || input.toolDiaMM > CAM_25D_PARAM_LIMITS.toolDiaMM.max) {
+    limitViolations.push(`Tool Ø ${input.toolDiaMM} mm outside [${CAM_25D_PARAM_LIMITS.toolDiaMM.min}, ${CAM_25D_PARAM_LIMITS.toolDiaMM.max}] mm`);
+  }
+  if (!Number.isFinite(input.spindleRpm) || input.spindleRpm < CAM_25D_PARAM_LIMITS.spindleRpm.min || input.spindleRpm > CAM_25D_PARAM_LIMITS.spindleRpm.max) {
+    limitViolations.push(`Spindle ${input.spindleRpm} RPM outside [${CAM_25D_PARAM_LIMITS.spindleRpm.min}, ${CAM_25D_PARAM_LIMITS.spindleRpm.max}] RPM`);
+  }
+  if (!Number.isFinite(input.feedMMPerMin) || input.feedMMPerMin < CAM_25D_PARAM_LIMITS.feedMMPerMin.min || input.feedMMPerMin > CAM_25D_PARAM_LIMITS.feedMMPerMin.max) {
+    limitViolations.push(`Feed ${input.feedMMPerMin} mm/min outside [${CAM_25D_PARAM_LIMITS.feedMMPerMin.min}, ${CAM_25D_PARAM_LIMITS.feedMMPerMin.max}] mm/min`);
+  }
+  if (!Number.isFinite(input.stepdownMM) || input.stepdownMM < CAM_25D_PARAM_LIMITS.stepdownMM.min || input.stepdownMM > CAM_25D_PARAM_LIMITS.stepdownMM.max) {
+    limitViolations.push(`Step Z ${input.stepdownMM} mm outside [${CAM_25D_PARAM_LIMITS.stepdownMM.min}, ${CAM_25D_PARAM_LIMITS.stepdownMM.max}] mm`);
+  }
+  if (!Number.isFinite(input.stepoverPct) || input.stepoverPct < CAM_25D_PARAM_LIMITS.stepoverPct.min || input.stepoverPct > CAM_25D_PARAM_LIMITS.stepoverPct.max) {
+    limitViolations.push(`Stepover ${input.stepoverPct}% outside [${CAM_25D_PARAM_LIMITS.stepoverPct.min}, ${CAM_25D_PARAM_LIMITS.stepoverPct.max}]%`);
+  }
+  if (stockHeightMm !== null && stockHeightMm !== undefined && Number.isFinite(stockHeightMm) && stockHeightMm > 0 && depth > stockHeightMm + 1e-6) {
+    limitViolations.push(`Cut depth ${depth.toFixed(1)} mm exceeds stock thickness ${stockHeightMm.toFixed(1)} mm`);
+  }
+
+  const dia = Math.max(CAM_25D_PARAM_LIMITS.toolDiaMM.min, Math.min(CAM_25D_PARAM_LIMITS.toolDiaMM.max, Number.isFinite(input.toolDiaMM) ? input.toolDiaMM : 6));
   const flutes = Math.max(1, Math.min(8, Math.round(input.flutes)));
-  const rpm = Math.max(1000, Math.min(36000, Math.round(input.spindleRpm)));
-  const feed = Math.max(100, Math.min(10000, Math.round(input.feedMMPerMin)));
-  const stepdown = Math.max(0.5, Math.min(depth, input.stepdownMM));
-  const stepoverRatio = Math.max(0.15, Math.min(0.85, input.stepoverPct / 100));
+  const rpm = Math.max(CAM_25D_PARAM_LIMITS.spindleRpm.min, Math.min(CAM_25D_PARAM_LIMITS.spindleRpm.max, Math.round(Number.isFinite(input.spindleRpm) ? input.spindleRpm : 12000)));
+  const feed = Math.max(CAM_25D_PARAM_LIMITS.feedMMPerMin.min, Math.min(CAM_25D_PARAM_LIMITS.feedMMPerMin.max, Math.round(Number.isFinite(input.feedMMPerMin) ? input.feedMMPerMin : 1800)));
+  const stepdown = Math.max(CAM_25D_PARAM_LIMITS.stepdownMM.min, Math.min(depth, Number.isFinite(input.stepdownMM) ? input.stepdownMM : 2.5));
+  const stepoverRatio = Math.max(CAM_25D_PARAM_LIMITS.stepoverPct.min / 100, Math.min(CAM_25D_PARAM_LIMITS.stepoverPct.max / 100, (Number.isFinite(input.stepoverPct) ? input.stepoverPct : 45) / 100));
 
   const contour: readonly CamXY2D[] = [
     [0, 0],
@@ -216,6 +205,34 @@ export function evaluateCamToolpathPanel(
             cutDirection: 'climb',
           });
 
+    const toolpaths: CamToolpath[] = [toolpath];
+
+    // Include internal B-Rep holes when machining the active viewport solid (#1423)
+    if (input.presetId === 'active-doc-contour' && detectedHoles.length > 0) {
+      const holePoints: CamXY2D[] = detectedHoles.map((hole) => [hole.relX, hole.relY]);
+      const avgDia =
+        detectedHoles.reduce((acc, hole) => acc + hole.diameterMM, 0) / detectedHoles.length;
+      const maxHoleDepth = Math.max(
+        2,
+        Math.min(depth, ...detectedHoles.map((hole) => hole.depthMM)),
+      );
+      const drillTool = {
+        number: 2,
+        kind: 'drill' as const,
+        diameterMM: Math.max(1.5, Math.min(25, +avgDia.toFixed(2))),
+        flutes: 2,
+        fluteLengthMM: Math.max(20, maxHoleDepth + 8),
+      };
+      const drillPath = generateDrillToolpath(drillTool, cutParams, {
+        holes: holePoints,
+        topZMM: 0,
+        bottomZMM: -maxHoleDepth,
+        peckDepthMM: Math.max(1, Math.min(maxHoleDepth, stepdown)),
+        optimizeOrder: true,
+      });
+      toolpaths.push(drillPath);
+    }
+
     const stock = {
       minX: -dia,
       minY: -dia,
@@ -228,16 +245,23 @@ export function evaluateCamToolpathPanel(
     };
     const clearance = { clearanceMarginMM: 0.25, flagDiagonalRapidDescent: false };
     const previewArtifact = emitStudioGatedGCode({
-      toolpaths: [toolpath],
+      toolpaths,
       dialect: input.dialect,
       programName,
       includeComments: true,
       mode: 'preview',
     });
     const gcode = previewArtifact.gcode;
-    const buildReleaseArtifact = () =>
-      emitStudioGatedGCode({
-        toolpaths: [toolpath],
+    const buildReleaseArtifact = () => {
+      if (limitViolations.length > 0) {
+        throw new StudioGcodeGateRefusalError(
+          'CAM_GCODE_RELEASE_REFUSED',
+          limitViolations.join('; '),
+          limitViolations,
+        );
+      }
+      return emitStudioGatedGCode({
+        toolpaths,
         dialect: input.dialect,
         programName,
         includeComments: true,
@@ -245,9 +269,10 @@ export function evaluateCamToolpathPanel(
         stock,
         clearance,
       });
+    };
     const buildBypassArtifact = (bypass: { reason: string; actor?: string }) =>
       emitStudioGatedGCode({
-        toolpaths: [toolpath],
+        toolpaths,
         dialect: input.dialect,
         programName,
         includeComments: true,
@@ -291,8 +316,10 @@ export function evaluateCamToolpathPanel(
       chipLoadMM: computeChipLoadMM(feed, rpm, flutes),
       surfaceSpeedMPerMin: computeSurfaceSpeedMPerMin(dia, rpm),
       contourXY: contour,
+      detectedHoles,
       svgSegments: segments,
       boundsMM: [minX - 6, minY - 6, maxX + 6, maxY + 6],
+      limitViolations,
     };
   } catch (err) {
     return {
@@ -308,8 +335,10 @@ export function evaluateCamToolpathPanel(
       chipLoadMM: computeChipLoadMM(feed, rpm, flutes),
       surfaceSpeedMPerMin: computeSurfaceSpeedMPerMin(dia, rpm),
       contourXY: contour,
+      detectedHoles,
       svgSegments: [],
       boundsMM: [-6, -6, w + 6, h + 6],
+      limitViolations,
     };
   }
 }

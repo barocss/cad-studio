@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,6 +17,8 @@ export interface StudioGcodeGateBarProps {
   readonly buildReleaseArtifact: () => AnyStudioGatedGcodeArtifact;
   readonly buildBypassArtifact: (bypass: { reason: string; actor?: string }) => AnyStudioGatedGcodeArtifact;
   readonly downloadActionAttr?: string;
+  /** External safety blockers (e.g. setup operation depth > stock Z thickness) that forbid 3-way verification (#1422). */
+  readonly externalBlockReasons?: readonly string[];
 }
 
 export function StudioGcodeGateBar({
@@ -26,6 +28,7 @@ export function StudioGcodeGateBar({
   buildReleaseArtifact,
   buildBypassArtifact,
   downloadActionAttr = 'download-cam-gcode',
+  externalBlockReasons = [],
 }: StudioGcodeGateBarProps) {
   const locale = useStudioLocale();
   const t = useStudioT();
@@ -41,13 +44,19 @@ export function StudioGcodeGateBar({
   const [overrideReason, setOverrideReason] = useState('');
   const [overrideActor, setOverrideActor] = useState('');
   const [refusal, setRefusal] = useState<{ readonly code: string; readonly message: string } | null>(null);
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const [viewerSearch, setViewerSearch] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const hasExternalBlock = externalBlockReasons.length > 0;
+  const effectiveSig = `${inputSignature}|blk:${externalBlockReasons.join('|')}`;
 
   useEffect(() => {
     setRefusal(null);
-  }, [inputSignature]);
+  }, [effectiveSig]);
 
-  const activeVerified = verifiedState?.sig === inputSignature ? verifiedState.artifact : null;
-  const activeBypass = bypassState?.sig === inputSignature ? bypassState.artifact : null;
+  const activeVerified = !hasExternalBlock && verifiedState?.sig === effectiveSig ? verifiedState.artifact : null;
+  const activeBypass = bypassState?.sig === effectiveSig ? bypassState.artifact : null;
   const effectiveArtifact = activeVerified ?? activeBypass ?? previewArtifact;
 
   const statusKind: 'verified' | 'override' | 'preview' = activeVerified
@@ -58,11 +67,48 @@ export function StudioGcodeGateBar({
 
   const checks = effectiveArtifact?.verification;
 
+  const gcodeLines = useMemo(() => {
+    const raw = effectiveArtifact?.gcode ?? '';
+    return raw ? raw.split('\n') : [];
+  }, [effectiveArtifact?.gcode]);
+
+  const filteredGcodeLines = useMemo(() => {
+    const q = viewerSearch.trim().toLowerCase();
+    const indexed = gcodeLines.map((text, idx) => ({ lineNumber: idx + 1, text }));
+    if (!q) return indexed;
+    return indexed.filter((row) => row.text.toLowerCase().includes(q));
+  }, [gcodeLines, viewerSearch]);
+
+  const canSubmitBypass =
+    Boolean(previewArtifact) &&
+    overrideReason.trim().length > 0 &&
+    overrideActor.trim().length > 0;
+
+  const handleCopyGcode = async () => {
+    const text = effectiveArtifact?.gcode ?? '';
+    if (!text) return;
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard API unavailable in headless/non-secure context
+    }
+  };
+
   const handleVerify = () => {
     setRefusal(null);
+    if (hasExternalBlock) {
+      setVerifiedState(null);
+      setRefusal({
+        code: 'CAM_GCODE_RELEASE_REFUSED',
+        message: externalBlockReasons.join(' · '),
+      });
+      return;
+    }
     try {
       const verified = buildReleaseArtifact();
-      setVerifiedState({ sig: inputSignature, artifact: verified });
+      setVerifiedState({ sig: effectiveSig, artifact: verified });
       setBypassState(null);
     } catch (err) {
       if (err instanceof StudioGcodeGateRefusalError) {
@@ -88,9 +134,17 @@ export function StudioGcodeGateBar({
 
   const handleDownloadVerified = () => {
     setRefusal(null);
+    if (hasExternalBlock) {
+      setVerifiedState(null);
+      setRefusal({
+        code: 'CAM_GCODE_RELEASE_REFUSED',
+        message: externalBlockReasons.join(' · '),
+      });
+      return;
+    }
     try {
       const artifact = activeVerified ?? buildReleaseArtifact();
-      setVerifiedState({ sig: inputSignature, artifact });
+      setVerifiedState({ sig: effectiveSig, artifact });
       downloadStudioGatedGCode(artifact, filename, locale);
     } catch (err) {
       if (err instanceof StudioGcodeGateRefusalError) {
@@ -103,12 +157,19 @@ export function StudioGcodeGateBar({
 
   const handleBypassExport = () => {
     setRefusal(null);
+    if (!canSubmitBypass) {
+      setRefusal({
+        code: 'CAM_BYPASS_REASON_REQUIRED',
+        message: t('cam.gate.overrideRequiredHint'),
+      });
+      return;
+    }
     try {
       const bypassed = buildBypassArtifact({
-        reason: overrideReason,
-        actor: overrideActor,
+        reason: overrideReason.trim(),
+        actor: overrideActor.trim(),
       });
-      setBypassState({ sig: inputSignature, artifact: bypassed });
+      setBypassState({ sig: effectiveSig, artifact: bypassed });
       downloadStudioGatedGCode(bypassed, filename, locale);
     } catch (err) {
       if (err instanceof StudioGcodeGateRefusalError) {
@@ -121,7 +182,7 @@ export function StudioGcodeGateBar({
 
   return (
     <div
-      className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/50 p-2"
+      className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/50 p-2 break-keep"
       data-studio-gcode-gate="true"
       data-studio-gcode-policy-state={statusKind}
     >
@@ -154,25 +215,95 @@ export function StudioGcodeGateBar({
       </div>
 
       {checks && (
-        <div className="grid grid-cols-3 gap-1 text-[10.5px]" data-gcode-gate-checks="true">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10.5px] break-keep" data-gcode-gate-checks="true">
           <span
-            className={checks.zmap.passed ? 'text-emerald-400' : 'text-muted-foreground'}
-            data-gcode-check-zmap={checks.zmap.passed ? 'pass' : checks.zmap.executed ? 'fail' : 'pending'}
+            className={`whitespace-nowrap ${checks.zmap.passed && !hasExternalBlock ? 'text-emerald-400' : 'text-muted-foreground'}`}
+            data-gcode-check-zmap={checks.zmap.passed && !hasExternalBlock ? 'pass' : checks.zmap.executed ? 'fail' : 'pending'}
           >
-            {checks.zmap.passed ? '✓' : '○'} {t('cam.gate.check.zmap')}
+            {checks.zmap.passed && !hasExternalBlock ? '✓' : '○'} {t('cam.gate.check.zmap')}
           </span>
           <span
-            className={checks.clearance.passed ? 'text-emerald-400' : 'text-muted-foreground'}
-            data-gcode-check-clearance={checks.clearance.passed ? 'pass' : checks.clearance.executed ? 'fail' : 'pending'}
+            className={`whitespace-nowrap ${checks.clearance.passed && !hasExternalBlock ? 'text-emerald-400' : 'text-muted-foreground'}`}
+            data-gcode-check-clearance={checks.clearance.passed && !hasExternalBlock ? 'pass' : checks.clearance.executed ? 'fail' : 'pending'}
           >
-            {checks.clearance.passed ? '✓' : '○'} {t('cam.gate.check.clearance')}
+            {checks.clearance.passed && !hasExternalBlock ? '✓' : '○'} {t('cam.gate.check.clearance')}
           </span>
           <span
-            className={checks.replay.passed ? 'text-emerald-400' : 'text-muted-foreground'}
-            data-gcode-check-replay={checks.replay.passed ? 'pass' : checks.replay.executed ? 'fail' : 'pending'}
+            className={`whitespace-nowrap ${checks.replay.passed && !hasExternalBlock ? 'text-emerald-400' : 'text-muted-foreground'}`}
+            data-gcode-check-replay={checks.replay.passed && !hasExternalBlock ? 'pass' : checks.replay.executed ? 'fail' : 'pending'}
           >
-            {checks.replay.passed ? '✓' : '○'} {t('cam.gate.check.replay')}
+            {checks.replay.passed && !hasExternalBlock ? '✓' : '○'} {t('cam.gate.check.replay')}
           </span>
+        </div>
+      )}
+
+      {hasExternalBlock && (
+        <div
+          role="alert"
+          data-gcode-gate-external-block="true"
+          className="rounded-md border border-destructive/50 bg-destructive/10 px-2 py-1 text-[10.5px] leading-snug text-destructive break-keep"
+        >
+          {t('cam.limit.throughCutBlocked')}
+        </div>
+      )}
+
+      {effectiveArtifact && gcodeLines.length > 0 && (
+        <div className="flex flex-col gap-1" data-gcode-inline-viewer="true">
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              className="flex-1 text-[10.5px]"
+              data-gcode-viewer-toggle="true"
+              aria-expanded={viewerOpen}
+              onClick={() => setViewerOpen((v) => !v)}
+            >
+              {viewerOpen
+                ? t('cam.gate.viewerHide')
+                : t('cam.gate.viewerShow', { lines: gcodeLines.length })}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              className="shrink-0 text-[10.5px]"
+              data-gcode-viewer-copy="true"
+              onClick={() => void handleCopyGcode()}
+            >
+              {copied ? t('cam.gate.viewerCopied') : t('cam.gate.viewerCopy')}
+            </Button>
+          </div>
+          {viewerOpen && (
+            <div className="flex flex-col gap-1 rounded border border-border/60 bg-[#0f172a] p-1.5">
+              <div className="flex items-center gap-1.5">
+                <Input
+                  type="text"
+                  value={viewerSearch}
+                  onChange={(e) => setViewerSearch(e.target.value)}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  placeholder={t('cam.gate.viewerSearchPlaceholder')}
+                  aria-label={t('cam.gate.viewerSearchPlaceholder')}
+                  data-gcode-viewer-search="true"
+                  className="h-6 flex-1 bg-background/80 px-1.5 font-mono text-[10px]"
+                />
+                <span className="shrink-0 font-mono text-[9.5px] text-[#94a3b8]">
+                  {t('cam.gate.viewerMatchCount', {
+                    shown: filteredGcodeLines.length,
+                    total: gcodeLines.length,
+                  })}
+                </span>
+              </div>
+              <pre
+                className="m-0 max-h-44 overflow-auto font-mono text-[9.5px] leading-snug text-[#cbd5e1]"
+                data-gcode-viewer-body="true"
+              >
+                {filteredGcodeLines
+                  .map((row) => `${String(row.lineNumber).padStart(4, ' ')} | ${row.text}`)
+                  .join('\n')}
+              </pre>
+            </div>
+          )}
         </div>
       )}
 
@@ -256,13 +387,18 @@ export function StudioGcodeGateBar({
                   type="button"
                   size="xs"
                   variant="secondary"
-                  disabled={!previewArtifact}
+                  disabled={!canSubmitBypass}
                   onClick={handleBypassExport}
                   data-gcode-override-submit="true"
                 >
                   {t('cam.gate.exportOverrideBtn')}
                 </Button>
               </div>
+              {!canSubmitBypass && (
+                <span className="text-[10px] text-muted-foreground" data-gcode-override-hint="true">
+                  {t('cam.gate.overrideRequiredHint')}
+                </span>
+              )}
             </div>
           )}
         </div>

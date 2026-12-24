@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
   InspectorSection,
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { CAM_DRILL_PARAM_LIMITS } from '../cam/camCutParamValidation';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { CamBoundedNumberInput } from './CamBoundedNumberInput';
 import {
   CAM_DRILL_DEFAULTS,
   DRILL_PATTERN_PRESETS,
@@ -17,7 +19,18 @@ import {
 } from './camDrillCyclePanelModel';
 import { StudioGcodeGateBar } from './StudioGcodeGateBar';
 
-export function CamDrillCycleSection() {
+export interface CamDrillCycleSectionProps {
+  readonly doc?: StudioDoc;
+  readonly stockHeightMm?: number | null;
+  readonly externalBlockReasons?: readonly string[];
+}
+
+export function CamDrillCycleSection({
+  doc,
+  stockHeightMm = null,
+  externalBlockReasons = [],
+}: CamDrillCycleSectionProps) {
+  const locale = useStudioLocale();
   const t = useStudioT();
   const [presetId, setPresetId] = useState<DrillPatternPresetId>(
     CAM_DRILL_DEFAULTS.presetId,
@@ -32,10 +45,11 @@ export function CamDrillCycleSection() {
   const [optimizeOrder, setOptimizeOrder] = useState(
     CAM_DRILL_DEFAULTS.optimizeOrder,
   );
-  const [showGCode, setShowGCode] = useState(false);
+  const [limitNotice, setLimitNotice] = useState<string | null>(null);
 
   const selectPreset = (id: DrillPatternPresetId) => {
     setPresetId(id);
+    setLimitNotice(null);
     const p = DRILL_PATTERN_PRESETS.find((x) => x.id === id);
     if (p) {
       setDrillDiaMM(p.defaultDiaMM);
@@ -43,18 +57,33 @@ export function CamDrillCycleSection() {
     }
   };
 
+  const handleLimitClamp = (fieldLabel: string, min: number, max: number, edge: 'min' | 'max' | null) => {
+    if (edge === 'min') {
+      setLimitNotice(t('cam.limit.clampedMin', { field: fieldLabel, min }));
+    } else if (edge === 'max') {
+      setLimitNotice(t('cam.limit.clampedMax', { field: fieldLabel, max }));
+    } else {
+      setLimitNotice(null);
+    }
+  };
+
   const res = useMemo(
     () =>
-      evaluateCamDrillCycle({
-        presetId,
-        drillDiaMM,
-        holeDepthMM,
-        peckDepthMM,
-        optimizeOrder,
-        spindleRpm: CAM_DRILL_DEFAULTS.spindleRpm,
-        plungeFeedMMPerMin: CAM_DRILL_DEFAULTS.plungeFeedMMPerMin,
-      }),
-    [presetId, drillDiaMM, holeDepthMM, peckDepthMM, optimizeOrder],
+      evaluateCamDrillCycle(
+        {
+          presetId,
+          drillDiaMM,
+          holeDepthMM,
+          peckDepthMM,
+          optimizeOrder,
+          spindleRpm: CAM_DRILL_DEFAULTS.spindleRpm,
+          plungeFeedMMPerMin: CAM_DRILL_DEFAULTS.plungeFeedMMPerMin,
+        },
+        locale,
+        doc,
+        stockHeightMm,
+      ),
+    [doc, locale, presetId, drillDiaMM, holeDepthMM, peckDepthMM, optimizeOrder, stockHeightMm],
   );
 
   const svgUri = useMemo(
@@ -65,13 +94,34 @@ export function CamDrillCycleSection() {
     [res.pathSvg],
   );
 
+  const drillBlockReasons = useMemo(() => {
+    const reasons = [...externalBlockReasons];
+    if (
+      stockHeightMm !== null &&
+      stockHeightMm !== undefined &&
+      Number.isFinite(stockHeightMm) &&
+      stockHeightMm > 0 &&
+      holeDepthMM > stockHeightMm + 1e-6
+    ) {
+      reasons.push(
+        t('cam.limit.throughCutWarning', {
+          op: t('cam25d.tab.drill'),
+          depth: holeDepthMM.toFixed(1),
+          stock: stockHeightMm.toFixed(1),
+          excess: (holeDepthMM - stockHeightMm).toFixed(1),
+        }),
+      );
+    }
+    return reasons;
+  }, [externalBlockReasons, holeDepthMM, stockHeightMm, t]);
+
   return (
-    <div className="flex flex-col gap-2.5" data-cam-drill-cycle-section="true">
+    <div className="flex flex-col gap-2.5 break-keep" data-cam-drill-cycle-section="true">
       <InspectorSection
         title={t('camDrill.title')}
         meta={
           res.valid && (
-            <Badge variant="secondary" className="font-mono text-[10px]">
+            <Badge variant="secondary" className="shrink-0 font-mono text-[10px]">
               {res.cycleLabel}
             </Badge>
           )
@@ -87,10 +137,11 @@ export function CamDrillCycleSection() {
                 selectPreset(e.target.value as DrillPatternPresetId)
               }
               className="h-7 text-[11px]"
+              data-cad-field="cam-drill-preset"
             >
               {DRILL_PATTERN_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label}
+                  {p.id === 'active-doc-holes' ? t('camDrill.preset.activeHoles') : p.label}
                 </option>
               ))}
             </NativeSelect>
@@ -99,15 +150,19 @@ export function CamDrillCycleSection() {
           <div className="grid grid-cols-3 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('camDrill.field.drillDia')}</span>
-              <Input
-                type="number"
-                min="1.5"
-                max="25"
-                step="0.5"
+              <CamBoundedNumberInput
                 value={drillDiaMM}
-                onChange={(e) =>
-                  setDrillDiaMM(
-                    Math.max(1.5, Math.min(25, Number(e.target.value) || 6.5)),
+                range={CAM_DRILL_PARAM_LIMITS.drillDiaMM}
+                step={0.5}
+                fallback={6.5}
+                ariaLabel={t('camDrill.field.drillDia')}
+                onValueChange={setDrillDiaMM}
+                onClamped={(edge) =>
+                  handleLimitClamp(
+                    t('camDrill.field.drillDia'),
+                    CAM_DRILL_PARAM_LIMITS.drillDiaMM.min,
+                    CAM_DRILL_PARAM_LIMITS.drillDiaMM.max,
+                    edge,
                   )
                 }
                 className="h-6 px-1.5 font-mono text-[11px]"
@@ -115,15 +170,19 @@ export function CamDrillCycleSection() {
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('camDrill.field.depthZ')}</span>
-              <Input
-                type="number"
-                min="2"
-                max="80"
-                step="2"
+              <CamBoundedNumberInput
                 value={holeDepthMM}
-                onChange={(e) =>
-                  setHoleDepthMM(
-                    Math.max(2, Math.min(80, Number(e.target.value) || 18)),
+                range={CAM_DRILL_PARAM_LIMITS.holeDepthMM}
+                step={2}
+                fallback={18}
+                ariaLabel={t('camDrill.field.depthZ')}
+                onValueChange={setHoleDepthMM}
+                onClamped={(edge) =>
+                  handleLimitClamp(
+                    t('camDrill.field.depthZ'),
+                    CAM_DRILL_PARAM_LIMITS.holeDepthMM.min,
+                    CAM_DRILL_PARAM_LIMITS.holeDepthMM.max,
+                    edge,
                   )
                 }
                 className="h-6 px-1.5 font-mono text-[11px]"
@@ -131,21 +190,35 @@ export function CamDrillCycleSection() {
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>{t('camDrill.field.peckQ')}</span>
-              <Input
-                type="number"
-                min="0"
-                max="40"
-                step="1.5"
+              <CamBoundedNumberInput
                 value={peckDepthMM}
-                onChange={(e) =>
-                  setPeckDepthMM(
-                    Math.max(0, Math.min(40, Number(e.target.value) || 0)),
+                range={CAM_DRILL_PARAM_LIMITS.peckDepthMM}
+                step={1.5}
+                fallback={0}
+                ariaLabel={t('camDrill.field.peckQ')}
+                onValueChange={setPeckDepthMM}
+                onClamped={(edge) =>
+                  handleLimitClamp(
+                    t('camDrill.field.peckQ'),
+                    CAM_DRILL_PARAM_LIMITS.peckDepthMM.min,
+                    CAM_DRILL_PARAM_LIMITS.peckDepthMM.max,
+                    edge,
                   )
                 }
                 className="h-6 px-1.5 font-mono text-[11px]"
               />
             </label>
           </div>
+
+          {limitNotice && (
+            <div
+              role="status"
+              data-cam-limit-notice="true"
+              className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10.5px] text-amber-300"
+            >
+              {limitNotice}
+            </div>
+          )}
 
           <Button
             type="button"
@@ -186,18 +259,6 @@ export function CamDrillCycleSection() {
                 />
               )}
 
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                onClick={() => setShowGCode((v) => !v)}
-                className="w-full"
-              >
-                {showGCode
-                  ? t('camDrill.hideGcode')
-                  : t('camDrill.showGcode', { lines: res.gcodeLines })}
-              </Button>
-
               <StudioGcodeGateBar
                 inputSignature={`drill:${presetId}:${drillDiaMM}:${holeDepthMM}:${peckDepthMM}:${optimizeOrder}`}
                 filename={`drill-${presetId}.nc`}
@@ -205,17 +266,14 @@ export function CamDrillCycleSection() {
                 buildReleaseArtifact={res.buildReleaseArtifact}
                 buildBypassArtifact={res.buildBypassArtifact}
                 downloadActionAttr="download-drill-gcode"
+                externalBlockReasons={drillBlockReasons}
               />
-
-              {showGCode && (
-                <pre className="m-0 max-h-28 overflow-auto rounded border border-border/60 bg-[#0f172a] p-1.5 font-mono text-[9.5px] leading-snug text-[#cbd5e1]">
-                  {res.gcodePreview}
-                </pre>
-              )}
             </>
           ) : (
             <p className="m-0 text-[11px] text-destructive">
-              {res.error ?? t('camDrill.failedFallback')}
+              {res.error === 'NO_ACTIVE_HOLES'
+                ? t('camDrill.noHolesError')
+                : (res.error ?? t('camDrill.failedFallback'))}
             </p>
           )}
         </div>

@@ -8,9 +8,12 @@ import {
   type CamToolpath,
 } from '@barocss/cad-cae/cam';
 import type { CamGCodeReleaseArtifact } from '@barocss/cad-cae';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { extractCamDocFeatures } from '../cam/camDocFeatures';
 import { emitStudioGatedGCode } from '../cam/studioGcodeReleaseGate';
 
 export type SurfaceLacePresetId =
+  | 'active-doc-surface'
   | 'mold-dome-cavity'
   | 'freeform-saddle'
   | 'ribbed-lens-mold';
@@ -24,6 +27,13 @@ export interface SurfaceLacePresetSpec {
 }
 
 export const SURFACE_LACE_PRESETS: readonly SurfaceLacePresetSpec[] = [
+  {
+    id: 'active-doc-surface',
+    label: 'Active Viewport Solid (3D Surface)',
+    bounds: [0, 0, 60, 40],
+    stockTopZMM: 12,
+    stockBottomZMM: 0,
+  },
   {
     id: 'mold-dome-cavity',
     label: 'Mold Dome Cavity (60×40 mm)',
@@ -154,22 +164,53 @@ function renderZMapSvg(
 
 export function evaluateSurfaceLaceZMap(
   input: SurfaceLaceInput,
+  doc?: StudioDoc | null,
 ): SurfaceLaceEvalResult {
   const preset =
     SURFACE_LACE_PRESETS.find((p) => p.id === input.presetId) ??
     SURFACE_LACE_PRESETS[0];
-  const toolDiaMM = Math.max(2, Math.min(20, input.toolDiaMM));
-  const stepoverRatio = Math.max(0.1, Math.min(0.8, input.stepoverPct / 100));
-  const feed = Math.max(100, Math.min(10_000, input.feedMMPerMin));
+  const toolDiaMM = Math.max(2, Math.min(20, Number.isFinite(input.toolDiaMM) ? input.toolDiaMM : 6));
+  const stepoverRatio = Math.max(0.1, Math.min(0.8, (Number.isFinite(input.stepoverPct) ? input.stepoverPct : 35) / 100));
+  const feed = Math.max(100, Math.min(10_000, Number.isFinite(input.feedMMPerMin) ? input.feedMMPerMin : 1200));
 
   try {
-    const heightFn = (x: number, y: number) => surfaceHeight(preset.id, x, y);
+    let bounds: readonly [number, number, number, number] = preset.bounds;
+    let stockTopZMM = preset.stockTopZMM;
+    let stockBottomZMM = preset.stockBottomZMM;
+    let heightFn: (x: number, y: number) => number;
+
+    if (preset.id === 'active-doc-surface') {
+      const features = extractCamDocFeatures(doc);
+      if (!features.hasSolid || !features.bounds || !features.sampleSurfaceZ) {
+        return {
+          valid: false,
+          error: 'NO_ACTIVE_SOLID',
+          toolpath: null,
+          sim: null,
+          clearance: null,
+          zMapSvg: '',
+          gcodeLines: 0,
+          gcodePreview: '',
+          gcodeFull: '',
+          previewArtifact: null,
+          buildReleaseArtifact: () => emitStudioGatedGCode({ toolpaths: [], dialect: 'fanuc', programName: 'O3209', mode: 'release' }),
+          buildBypassArtifact: bypass => emitStudioGatedGCode({ toolpaths: [], dialect: 'fanuc', programName: 'O3209', mode: 'release', bypass }),
+        };
+      }
+      bounds = [0, 0, features.bounds.widthMM, features.bounds.lengthMM];
+      stockBottomZMM = 0;
+      stockTopZMM = Math.max(2, features.bounds.heightMM + 1);
+      heightFn = features.sampleSurfaceZ;
+    } else {
+      heightFn = (x: number, y: number) => surfaceHeight(preset.id, x, y);
+    }
+
     const tool = {
       number: 3,
       kind: input.toolKind,
       diameterMM: toolDiaMM,
       cornerRadiusMM: input.toolKind === 'bull-nose' ? toolDiaMM * 0.25 : undefined,
-      fluteLengthMM: 22,
+      fluteLengthMM: Math.max(22, stockTopZMM + 8),
       flutes: 2,
     } as const;
 
@@ -181,11 +222,11 @@ export function evaluateSurfaceLaceZMap(
         plungeRateMMPerMin: Math.round(feed * 0.35),
         stepdownMM: 1.5,
         stepoverRatio,
-        safeZMM: preset.stockTopZMM + 6,
+        safeZMM: stockTopZMM + 6,
         stockToLeaveMM: 0.05,
       },
       {
-        bounds: preset.bounds,
+        bounds,
         heightFn,
         direction: input.direction,
         sampleStepMM: Math.max(1.5, toolDiaMM * 0.35),
@@ -194,12 +235,12 @@ export function evaluateSurfaceLaceZMap(
     );
 
     const sim = simulateCutZMap(toolpath, {
-      minX: preset.bounds[0],
-      minY: preset.bounds[1],
-      maxX: preset.bounds[2],
-      maxY: preset.bounds[3],
-      stockTopZMM: preset.stockTopZMM,
-      stockBottomZMM: preset.stockBottomZMM,
+      minX: bounds[0],
+      minY: bounds[1],
+      maxX: bounds[2],
+      maxY: bounds[3],
+      stockTopZMM,
+      stockBottomZMM,
       nx: 42,
       ny: 28,
       referenceHeightFn: heightFn,
@@ -242,8 +283,8 @@ export function evaluateSurfaceLaceZMap(
       });
     const zMapSvg = renderZMapSvg(
       sim,
-      preset.stockTopZMM,
-      preset.stockBottomZMM,
+      stockTopZMM,
+      stockBottomZMM,
       `3-AXIS Z-MAP · Ø${toolDiaMM} ${input.toolKind.replace('-endmill', '').toUpperCase()} · ${input.direction.toUpperCase()}-LACE`,
     );
 

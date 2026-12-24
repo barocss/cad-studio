@@ -3,19 +3,40 @@ import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { BUILTIN_CAM_TOOL_ENTRIES } from '@barocss/cad-cae/cam';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import {
+  CAM_25D_PARAM_LIMITS,
+  CAM_DRILL_PARAM_LIMITS,
+  CAM_LACE_PARAM_LIMITS,
+  clampCamNumericInput,
+  detectStockThroughCutViolations,
+} from '../src/cam/camCutParamValidation';
+import {
+  readDocCamCustomTools,
+  readDocCamOperations,
+  readDocStockHeightMm,
+  withDocCamSetup,
+  withDocCamStock,
+} from '../src/cam/camDocSetup';
+import { describeHistoryAction } from '../src/state/studioHistoryControls';
 import {
   CAM_OPERATION_KINDS,
   addCamOperation,
+  createCustomCamToolEntry,
   createDefaultCamOperations,
+  evaluateCamPipelineAtProgress,
   findActiveOperationSegment,
   getCamOperationTools,
   moveCamOperation,
+  parseDefaultCamOperationName,
   removeCamOperation,
+  removeCustomCamTool,
   resolveCamOperationTool,
   resolveOperationJumpMoveIndex,
   runCamOperationPipeline,
   toggleCamOperation,
   updateCamOperation,
+  upsertCustomCamTool,
 } from '../src/ui/camOperationsModel';
 
 test('default CAM setup starts with Roughing + Drill + Finishing and supports add/reorder/toggle/remove', () => {
@@ -200,4 +221,130 @@ test('manufacture-cam i18n EN/KO shards maintain 100% key and placeholder parity
       `Placeholder mismatch for i18n key ${key}`,
     );
   }
+});
+
+test('CAM setup edits persist in StudioDoc.machining for Undo/Redo and preserve stock (#1422)', () => {
+  const base = emptyDoc();
+  const withStock = withDocCamStock(base, {
+    allowance: 2,
+    stock: [{ id: 'studio-auto-block', kind: 'block', size: [74, 42, 14], source: 'Studio Auto Stock' }],
+  });
+  assert.equal(readDocStockHeightMm(withStock), 14);
+
+  const ops0 = readDocCamOperations(withStock);
+  assert.equal(ops0.length, 3);
+
+  // 1. Tool switch
+  const tools = getCamOperationTools();
+  const ops1 = updateCamOperation(ops0, ops0[0].id, { toolId: tools[1].id });
+  const doc1 = withDocCamSetup(withStock, { operations: ops1 });
+  assert.equal(readDocCamOperations(doc1)[0].toolId, tools[1].id);
+  assert.equal(readDocStockHeightMm(doc1), 14, 'Stock must remain intact after CAM op edit');
+
+  // 2. Add Pocket
+  const ops2 = addCamOperation(ops1, 'pocket');
+  const doc2 = withDocCamSetup(doc1, { operations: ops2 });
+  assert.equal(readDocCamOperations(doc2).length, 4);
+
+  // 3. Edit depth
+  const ops3 = updateCamOperation(ops2, ops2[3].id, { depthMm: 12 });
+  const doc3 = withDocCamSetup(doc2, { operations: ops3 });
+  assert.equal(readDocCamOperations(doc3)[3].depthMm, 12);
+
+  // 4. Delete operation
+  const ops4 = removeCamOperation(ops3, ops3[3].id);
+  const doc4 = withDocCamSetup(doc3, { operations: ops4 });
+  assert.equal(readDocCamOperations(doc4).length, 3);
+
+  // History action label localizes cleanly in EN and KO
+  assert.equal(describeHistoryAction(doc1, doc2, 'en'), 'CAM Setup');
+  assert.equal(describeHistoryAction(doc1, doc2, 'ko'), 'CAM 셋업');
+
+  // Clearing stock preserves CAM operations
+  const clearedStock = withDocCamStock(doc2, null);
+  assert.equal(readDocStockHeightMm(clearedStock), null);
+  assert.equal(readDocCamOperations(clearedStock).length, 4);
+});
+
+test('CAM numeric clamping, through-cut detection, and unified progress metrics (#1422)', () => {
+  // Negative inputs ALWAYS clamp to min, never jumping to max or dropping '-'
+  const negLaceDia = clampCamNumericInput('-5', CAM_LACE_PARAM_LIMITS.toolDiaMM, 6);
+  assert.equal(negLaceDia.value, CAM_LACE_PARAM_LIMITS.toolDiaMM.min);
+  assert.equal(negLaceDia.clamped, 'min');
+
+  const negLaceStep = clampCamNumericInput('-5', CAM_LACE_PARAM_LIMITS.stepoverPct, 35);
+  assert.equal(negLaceStep.value, CAM_LACE_PARAM_LIMITS.stepoverPct.min);
+  assert.equal(negLaceStep.clamped, 'min');
+
+  const negPeck = clampCamNumericInput('-5', CAM_DRILL_PARAM_LIMITS.peckDepthMM, 4.5);
+  assert.equal(negPeck.value, 0);
+  assert.equal(negPeck.clamped, 'min');
+
+  // Over-max 2.5D inputs clamp cleanly to max
+  assert.equal(clampCamNumericInput('60', CAM_25D_PARAM_LIMITS.toolDiaMM, 6).value, 16);
+  assert.equal(clampCamNumericInput('120000', CAM_25D_PARAM_LIMITS.spindleRpm, 12000).value, 30000);
+  assert.equal(clampCamNumericInput('18000', CAM_25D_PARAM_LIMITS.feedMMPerMin, 1800).value, 6000);
+  assert.equal(clampCamNumericInput('450', CAM_25D_PARAM_LIMITS.stepoverPct, 45).value, 80);
+
+  // Stock through-cut detection catches 60 mm depth on 14 mm stock
+  const ops = updateCamOperation(createDefaultCamOperations(), 'op-1', { depthMm: 60 });
+  const violations = detectStockThroughCutViolations(ops, 14);
+  assert.equal(violations.length, 1);
+  assert.equal(violations[0].opId, 'op-1');
+  assert.equal(violations[0].excessMm, 46);
+
+  // Unified pipeline metrics at progress = 1.0 match pipeline totals identically (zero 50x mismatch)
+  const pipeline = runCamOperationPipeline(ops, { widthMm: 74, lengthMm: 42, heightMm: 14 });
+  assert.equal(pipeline.throughCutViolations.length, 1);
+  const atEnd = evaluateCamPipelineAtProgress(pipeline, 1);
+  assert.ok(Math.abs(atEnd.removedVolumeMm3 - pipeline.totalRemovedVolumeMm3) < 1e-6);
+  assert.ok(Math.abs(atEnd.cutPct - pipeline.totalRemovalRatio * 100) < 1e-6);
+  assert.ok(Math.abs(atEnd.elapsedTimeS - pipeline.totalEstimatedTimeS) < 1e-6);
+  assert.equal(atEnd.remainingTimeS, 0);
+});
+
+test('custom CAM tools with flute length & holder specs round-trip via StudioDoc (#1423, #1424)', () => {
+  const existing = getCamOperationTools();
+  const custom = createCustomCamToolEntry(
+    {
+      name: 'Ø10 Deep Carbide',
+      number: 9,
+      kind: 'flat-endmill',
+      diameterMM: 10,
+      flutes: 4,
+      fluteLengthMM: 32,
+      overhangMM: 52,
+      shankDiameterMM: 10,
+      holderOuterDiameterMM: 36,
+      holderLengthMM: 50,
+    },
+    existing,
+  );
+  assert.equal(custom.fluteLengthMM, 32);
+  assert.equal(custom.overhangMM, 52);
+  assert.equal(custom.holder?.diameterMM, 36);
+  assert.equal(custom.holder?.lengthMM, 50);
+
+  const nextCustomList = upsertCustomCamTool([], custom);
+  const doc = withDocCamSetup(emptyDoc(), { customTools: nextCustomList });
+  const restored = readDocCamCustomTools(doc);
+  assert.equal(restored.length, 1);
+  assert.equal(resolveCamOperationTool(custom.id, restored).name, 'Ø10 Deep Carbide');
+
+  const removed = removeCustomCamTool(restored, custom.id);
+  assert.equal(removed.length, 0);
+
+  // Default operation names localize cleanly while custom names stay untouched (#1424)
+  assert.deepEqual(parseDefaultCamOperationName({ kind: 'roughing', name: 'Roughing' }), {
+    isDefault: true,
+    suffix: '',
+  });
+  assert.deepEqual(parseDefaultCamOperationName({ kind: 'pocket', name: 'Pocket 2' }), {
+    isDefault: true,
+    suffix: ' 2',
+  });
+  assert.deepEqual(parseDefaultCamOperationName({ kind: 'contour', name: 'My Profile' }), {
+    isDefault: false,
+    suffix: '',
+  });
 });

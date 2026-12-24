@@ -3075,11 +3075,14 @@ export function useStudioSessionController(options?: {
         setBomOpen(false);
         activateDomainPack('robotics');
         setDomainPackOverrides(prev => ({ ...prev, robotics: true }));
+      } else if (detail.subAction === 'manufacture-toolpath') {
+        showWorkspace('Manufacture');
+        selectManufactureTab('cam');
       }
     };
     window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspacePaletteCmd);
     return () => window.removeEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspacePaletteCmd);
-  }, [activateDomainPack, setBomOpen, setDomainPackOverrides, showWorkspace]);
+  }, [activateDomainPack, selectManufactureTab, setBomOpen, setDomainPackOverrides, showWorkspace]);
 
   const historyPreviewEnabled = fresh && !busy && marker === null
     && !variants.showing && !active && !sketch && !section && !ghost && !compareOverlay && !rendering && !drawing
