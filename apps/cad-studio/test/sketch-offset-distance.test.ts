@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { offsetShape } from '@barocss/cad-model/sketch';
 import type { SketchShape } from '../src/viewport/Viewport';
-import { applyOffsetMagnitude, parseOffsetMagnitude, offsetRecoveryMessage, OFFSET_MAGNITUDE_ERROR } from '../src/app/sketchOffsetDistance';
+import { applyOffsetMagnitude, localizeSketchOffsetError, parseOffsetMagnitude, offsetRecoveryMessage, OFFSET_MAGNITUDE_ERROR, OFFSET_INSTANCES_ERROR } from '../src/app/sketchOffsetDistance';
+import { t as studioT } from '../src/i18n/studioI18n';
 
 test('positive magnitudes include small offsets; invalid text never reaches the application', () => {
   for (const raw of ['', ' ', '0', '-2', 'NaN', 'Infinity', '1e999']) {
@@ -38,4 +39,26 @@ test('small circle offsets remain supported; collapse preserves source and advic
   assert.ok('error' in offsetShape(circle, -5)); assert.deepEqual(circle, before);
   const message = 'That offset turns the outline inside out: use a smaller one.';
   assert.equal(offsetRecoveryMessage(message), message);
+});
+test('localizeSketchOffsetError translates offset validation and collapse errors to Korean & English (#1369)', () => {
+  const tKo = (key: Parameters<typeof studioT>[1], params?: Parameters<typeof studioT>[2]) => studioT('ko', key, params);
+  const tEn = (key: Parameters<typeof studioT>[1], params?: Parameters<typeof studioT>[2]) => studioT('en', key, params);
+
+  const rectKo = localizeSketchOffsetError('Offset inward collapses the rectangle. Reduce Offset distance and try again.', tKo);
+  assert.match(rectKo, /사각형/);
+  assert.doesNotMatch(rectKo, /Offset inward collapses/);
+
+  const posKo = localizeSketchOffsetError(OFFSET_MAGNITUDE_ERROR, tKo);
+  assert.match(posKo, /양수 거리/);
+  assert.doesNotMatch(posKo, /Enter a positive distance/);
+
+  const instKo = localizeSketchOffsetError(OFFSET_INSTANCES_ERROR, tKo);
+  assert.match(instKo, /1~64/);
+
+  const unknownKo = localizeSketchOffsetError('Unknown parameter “gap”. Define it in Parameters or enter a number.', tKo);
+  assert.match(unknownKo, /gap/);
+  assert.match(unknownKo, /매개변수/);
+
+  const rectEn = localizeSketchOffsetError('Offset inward collapses the rectangle. Reduce Offset distance and try again.', tEn);
+  assert.match(rectEn, /Offset inward collapses the rectangle/);
 });

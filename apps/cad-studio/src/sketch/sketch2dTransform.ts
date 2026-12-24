@@ -1,6 +1,7 @@
 import { arcOf, bulgeThrough, evaluateEquationCurveShape, textShapePreviewOutlines, type P2, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { ELLIPSE_MIN_RATIO, ellipseError, ellipseShape, normalAngle, reellipse, type EllipseDef } from '@barocss/cad-model/sketch/ellipse';
 import { respline, splineEditError, type SplineDef } from '@barocss/cad-model/sketch/spline';
+import { getSketchProjectedRefs, pruneProjectedRefsForShapes, withSketchProjectedRefs } from './associativeProjection';
 
 /**
  * Pure 2D Sketch Direct-Manipulation Engine for Sketch Mode (Issue #103).
@@ -336,14 +337,19 @@ export function applyShapesToSketch(
 ): SketchState {
   const regionPatch = opts?.preserveRegions ? {} : { selectedRegionIds: undefined };
   const validShapes = shapes.filter(s => !isDegenerateSketchShape(s));
+  const existingRefs = getSketchProjectedRefs(sketch);
+  const syncRefs = (next: SketchState): SketchState =>
+    existingRefs.length > 0
+      ? withSketchProjectedRefs(next, pruneProjectedRefsForShapes(existingRefs, validShapes))
+      : next;
   if (validShapes.length === 0) {
-    return { ...sketch, ...regionPatch, shape: null, done: [], activeOutlineIndex: undefined, picked: [], editDim: null };
+    return syncRefs({ ...sketch, ...regionPatch, shape: null, done: [], activeOutlineIndex: undefined, picked: [], editDim: null });
   }
   // #1145: When a creation tool (`rectangle`, `circle`, `polygon`, `arc`, `slot`, etc.) is active, or when
   // explicitly deleting a row, NEVER promote an unrelated finished shape from `done` into `sketch.shape`,
   // otherwise an active `drafting` pointer session can overwrite the existing shape's corner!
   if (opts?.keepAllInDone || (activeIndex === undefined && sketch.tool !== 'select')) {
-    return {
+    return syncRefs({
       ...sketch,
       ...regionPatch,
       done: [...validShapes],
@@ -351,7 +357,7 @@ export function applyShapesToSketch(
       activeOutlineIndex: undefined,
       picked: [],
       editDim: null,
-    };
+    });
   }
   const idx = activeIndex !== undefined
     ? Math.max(0, Math.min(validShapes.length - 1, activeIndex))
@@ -359,7 +365,7 @@ export function applyShapesToSketch(
       ? Math.max(0, Math.min(validShapes.length - 1, sketch.activeOutlineIndex))
       : validShapes.length - 1;
   const done = validShapes.filter((_, i) => i !== idx);
-  return {
+  return syncRefs({
     ...sketch,
     ...regionPatch,
     done,
@@ -367,7 +373,7 @@ export function applyShapesToSketch(
     activeOutlineIndex: idx === validShapes.length - 1 ? undefined : idx,
     picked: [],
     editDim: null,
-  };
+  });
 }
 
 /**

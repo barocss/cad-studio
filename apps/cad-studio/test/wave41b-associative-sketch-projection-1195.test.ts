@@ -19,9 +19,14 @@ import {
   inspectActiveSketchProjections,
   inspectCommittedSketchProjectionHealth,
   mergeProjectedRefs,
+  pruneProjectedRefsForShapes,
   reconcileProjectedRefsForSketchNode,
+  resolveSketchNodeWithProjectedRefs,
   withSketchProjectedRefs,
 } from '../src/sketch/associativeProjection';
+import { freeSketchProfile } from '../src/app/freeSketchProfile';
+import { applyShapesToSketch } from '../src/sketch/sketch2dTransform';
+import { deleteSketchSelection } from '../src/sketch/deleteSketchSelection';
 import { executeProject3DToSketch } from '../src/sketch/project3dToSketch';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { SketchPanel } from '../src/ui/SketchPanel';
@@ -357,4 +362,171 @@ test('3. inspectSketchProjections detects broken links, SketchPanel & sketchOver
     assert.ok(typeof koJson[key] === 'string' && koJson[key].length > 0, `missing KO key ${key}`);
   }
   assert.deepEqual(Object.keys(enJson).sort(), Object.keys(koJson).sort(), 'EN/KO sketch-tools.json keys must match 100%');
+});
+
+test('4. upstream solid resize (32 -> 44 mm) live-updates projected open edge via resolveSketchNodeWithProjectedRefs and freeSketchProfile (#1369)', () => {
+  const baseDoc = makeBaseBoxDoc(64, 32, 8);
+  const baseEval = evaluateDoc(baseDoc, 1);
+  assert.equal(baseEval.ok, true);
+  if (!baseEval.ok) return;
+
+  const topPlane = {
+    origin: [0, 0, 8] as [number, number, number],
+    normal: [0, 0, 1] as [number, number, number],
+    xAxis: [1, 0, 0] as [number, number, number],
+  };
+
+  // Find the top back edge at Y = 32, Z = 8
+  const boxBody = baseEval.bodies[0];
+  const backEdgeIdx = boxBody.mesh.edges.findIndex(
+    e =>
+      Math.abs(e.a[2] - 8) < 1e-3 &&
+      Math.abs(e.b[2] - 8) < 1e-3 &&
+      Math.abs(e.a[1] - 32) < 1e-3 &&
+      Math.abs(e.b[1] - 32) < 1e-3,
+  );
+  assert.ok(backEdgeIdx >= 0, 'top back edge at Y=32, Z=8 must exist on 64x32x8 box');
+
+  const projRes = executeProject3DToSketch({
+    existingShapes: [],
+    bodies: baseEval.bodies,
+    plane: topPlane,
+    mode: 'edges',
+    selection3D: { bodies: [], faces: [], edges: [{ body: 0, edge: backEdgeIdx }] },
+  });
+  assert.equal(projRes.ok, true);
+  assert.equal(projRes.shapes.length, 1);
+  assert.equal(projRes.projectedRefs.length, 1);
+  const projShape = projRes.shapes[0];
+  assert.equal(projShape.kind, 'polygon');
+  if (projShape.kind !== 'polygon') return;
+  assert.equal(projShape.closed, false);
+
+  const committedSketch: SketchNode = {
+    kind: 'sketch',
+    profile: 'polygon',
+    points: projShape.points.map(p => [p[0], p[1]] as [number, number]),
+    closed: false,
+    plane: topPlane,
+    projectedRefs: projRes.projectedRefs,
+  };
+
+  const docAfterResize: StudioDoc = {
+    ...baseDoc,
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [64, 44] },
+      { kind: 'extrude', sketch: 0, height: 8 },
+      committedSketch,
+    ],
+    outputs: { b0: { node: 1, side: 'only' } },
+  };
+
+  // 1) Reopen / live resolver must re-project to Y = 44 mm while keeping projectedRefs intact
+  const resolvedNode = resolveSketchNodeWithProjectedRefs(docAfterResize, 2, committedSketch);
+  assert.equal(resolvedNode.profile, 'polygon');
+  if (resolvedNode.profile === 'polygon') {
+    const ys = resolvedNode.points.map(p => Number(p[1]));
+    for (const y of ys) {
+      assert.ok(Math.abs(y - 44) < 0.05, `re-projected edge Y must update from 32 to 44 mm, got ${y}`);
+    }
+  }
+  assert.equal(resolvedNode.projectedRefs?.length, 1, 'projectedRefs binding must be preserved after live resolution');
+
+  // 2) 3D viewport committed sketch profile (`freeSketchProfile`) must immediately display Y = 44 mm
+  const profile = freeSketchProfile(docAfterResize, 2);
+  assert.equal(profile.rings.length, 1);
+  for (const pt3 of profile.rings[0]) {
+    assert.ok(Math.abs(pt3[1] - 44) < 0.05, `freeSketchProfile ring Y must be 44 mm, got ${pt3[1]}`);
+  }
+});
+
+test('5. deleting projected sketch entity prunes orphan projectedRefs and hides Projected Links badge (#1369)', () => {
+  const baseDoc = makeBaseBoxDoc(64, 32, 8);
+  const baseEval = evaluateDoc(baseDoc, 1);
+  assert.equal(baseEval.ok, true);
+  if (!baseEval.ok) return;
+
+  const topPlane = {
+    origin: [0, 0, 8] as [number, number, number],
+    normal: [0, 0, 1] as [number, number, number],
+    xAxis: [1, 0, 0] as [number, number, number],
+  };
+  const backEdgeIdx = baseEval.bodies[0].mesh.edges.findIndex(
+    e =>
+      Math.abs(e.a[2] - 8) < 1e-3 &&
+      Math.abs(e.b[2] - 8) < 1e-3 &&
+      Math.abs(e.a[1] - 32) < 1e-3 &&
+      Math.abs(e.b[1] - 32) < 1e-3,
+  );
+  const projRes = executeProject3DToSketch({
+    existingShapes: [],
+    bodies: baseEval.bodies,
+    plane: topPlane,
+    mode: 'edges',
+    selection3D: { bodies: [], faces: [], edges: [{ body: 0, edge: backEdgeIdx }] },
+  });
+  assert.equal(projRes.ok, true);
+
+  const committedSketch: SketchNode = {
+    kind: 'sketch',
+    profile: 'polygon',
+    points: [[0, 32], [64, 32]],
+    closed: false,
+    plane: topPlane,
+    projectedRefs: projRes.projectedRefs,
+  };
+  const docWithSketch: StudioDoc = {
+    ...baseDoc,
+    nodes: [...baseDoc.nodes, committedSketch],
+  };
+
+  const reopenedDraft = withSketchProjectedRefs(
+    {
+      plane: topPlane,
+      tool: 'select',
+      shape: projRes.shapes[0],
+      done: [],
+      editNode: 2,
+    },
+    projRes.projectedRefs,
+  );
+  assert.equal(inspectActiveSketchProjections(docWithSketch, reopenedDraft).length, 1);
+
+  // Path A: delete via applyShapesToSketch (CanvasVectorNetworkOverlay Delete key)
+  const afterApplyEmpty = applyShapesToSketch(reopenedDraft, []);
+  assert.equal(getSketchProjectedRefs(afterApplyEmpty).length, 0, 'applyShapesToSketch([]) must prune orphan projectedRefs');
+  assert.equal(
+    inspectActiveSketchProjections(docWithSketch, afterApplyEmpty).length,
+    0,
+    'inspectActiveSketchProjections must not fall back to stored.projectedRefs after entity deletion',
+  );
+
+  // Path B: delete via deleteSketchSelection
+  const delRes = deleteSketchSelection(reopenedDraft, { selectedShapeIndices: [0] });
+  assert.equal(delRes.changed, true);
+  assert.equal(getSketchProjectedRefs(delRes.next).length, 0, 'deleteSketchSelection must prune orphan projectedRefs');
+  assert.equal(inspectActiveSketchProjections(docWithSketch, delRes.next).length, 0);
+
+  // Path C: SketchPanel must not show orphan Projected Links section when 0 shapes remain
+  const html = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      null,
+      createElement(SketchPanel, {
+        sketch: afterApplyEmpty,
+        constraintInspection: createConstraintInspection(),
+        constraintDocument: docWithSketch,
+        toolLabel: 'Select',
+        error: null,
+        onShape: () => {},
+        onReplaceSketch: () => {},
+      }),
+    ),
+  );
+  assert.equal(html.includes('data-sketch-projected-links="true"'), false, 'SketchPanel must hide Projected Links when 0 entities remain');
+
+  // Path D: selective delete of tagged projected shape while keeping an unrelated rectangle
+  const rect: SketchState['shape'] = { kind: 'rectangle', a: [0, 0], b: [10, 10] };
+  const prunedSelective = pruneProjectedRefsForShapes(projRes.projectedRefs, [rect]);
+  assert.equal(prunedSelective, undefined, 'deleting the projected open edge while keeping a rectangle must prune the edge ref');
 });

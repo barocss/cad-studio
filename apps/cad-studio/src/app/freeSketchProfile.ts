@@ -3,6 +3,7 @@ import { evaluateConstructionPlaneNode, partBreps } from '@barocss/cad-model/eng
 import { currentPocketSketch, resolveAssociativeSketch, resolveFitMeshSectionSketch } from '@barocss/cad-model/engine';
 import { profileRings } from '@barocss/cad-model/app/profiles';
 import { isRefusal } from '@barocss/cad-model/engine';
+import { resolveSketchNodeWithProjectedRefs } from '../sketch/associativeProjection';
 
 type Profile = {
   rings: ReturnType<typeof profileRings>;
@@ -52,20 +53,27 @@ export function freeSketchProfile(doc: StudioDoc, index: number, parameters = do
   const stored = doc.nodes[index];
   if (stored?.kind !== 'sketch' && stored?.kind !== 'driven-sketch' && stored?.kind !== 'fit-mesh-section') return { rings: [], outerCount: 1, canPickRegion: false, ringClosed: [] };
   let node: SketchNode | Extract<StudioDoc['nodes'][number], { kind: 'driven-sketch' }> | undefined = stored.kind === 'fit-mesh-section' ? undefined : stored;
-  const linked = stored.kind === 'fit-mesh-section' || (stored.kind === 'sketch' && (stored.association !== undefined || !!stored.pocketFloor));
+  const linked = stored.kind === 'fit-mesh-section'
+    || (stored.kind === 'sketch' && (stored.association !== undefined || !!stored.pocketFloor || !!stored.projectedRefs?.length));
   if (linked) {
     let sources = resolved.get(doc);
     if (!sources) resolved.set(doc, sources = new Map());
     if (!sources.has(index)) {
       try {
-        sources.set(
-          index,
-          stored.kind === 'fit-mesh-section'
-            ? resolveFitMeshSectionSketch(doc, index)
-            : stored.association !== undefined
-              ? resolveAssociativeSketch(doc, index)
-              : currentPocketSketch(doc, index),
-        );
+        let nextResolved: SketchNode;
+        if (stored.kind === 'fit-mesh-section') {
+          nextResolved = resolveFitMeshSectionSketch(doc, index);
+        } else {
+          const base = stored.association !== undefined
+            ? resolveAssociativeSketch(doc, index)
+            : stored.pocketFloor
+              ? currentPocketSketch(doc, index)
+              : stored;
+          nextResolved = base.projectedRefs?.length
+            ? resolveSketchNodeWithProjectedRefs(doc, index, base)
+            : base;
+        }
+        sources.set(index, nextResolved);
       } catch { sources.set(index, null); }
     }
     const source = sources.get(index);

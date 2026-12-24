@@ -118,6 +118,13 @@ export type DragState =
       readonly baseShapes: readonly SketchShape[];
     }
   | {
+      readonly kind: 'pattern-pivot';
+      readonly startClient: readonly [number, number];
+      readonly startWorld: P2;
+      readonly startCenter: P2;
+      moved: boolean;
+    }
+  | {
       readonly kind: 'rect-corner';
       readonly shapeIndex: number;
       readonly cornerIndex: 0 | 1 | 2 | 3;

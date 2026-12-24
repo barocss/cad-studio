@@ -12,6 +12,104 @@ export type SketchStateWithProjectedRefs = SketchState & {
   projectedRefs?: readonly SketchProjectedRef[];
 };
 
+/** Optional runtime tag attached to a projected `SketchShape` so deleting it prunes its exact link (#1369). */
+export type SketchShapeWithProjectedRefId = SketchShape & {
+  projectedRefId?: string;
+};
+
+const PRESERVE_ALL_PROJECTED_REFS_SENTINEL = '__preserve_all_projected_refs__';
+
+export function tagShapeWithProjectedRefId<T extends SketchShape>(shape: T, refId: string): T {
+  return { ...(shape as SketchShapeWithProjectedRefId), projectedRefId: refId } as unknown as T;
+}
+
+export function getShapeProjectedRefId(shape: SketchShape | null | undefined): string | undefined {
+  if (!shape) return undefined;
+  const id = (shape as SketchShapeWithProjectedRefId).projectedRefId;
+  return typeof id === 'string' && id.length > 0 ? id : undefined;
+}
+
+function shapeCompatibleWithProjectedTarget(shape: SketchShape, target: SketchProjectedTarget): boolean {
+  if (target.kind === 'circle') {
+    return shape.kind === 'circle' || (shape.kind === 'polygon' && Boolean(shape.closed));
+  }
+  if (target.kind === 'rectangle') {
+    return shape.kind === 'rectangle' || (shape.kind === 'polygon' && Boolean(shape.closed));
+  }
+  if (target.kind === 'loop') {
+    return shape.kind === 'rectangle' || shape.kind === 'circle' || (shape.kind === 'polygon' && Boolean(shape.closed));
+  }
+  // target.kind === 'segment'
+  if (target.loop === 'open') {
+    return shape.kind === 'polygon' && !shape.closed;
+  }
+  return shape.kind === 'polygon' || shape.kind === 'rectangle';
+}
+
+/**
+ * Prunes orphan `projectedRefs` whenever projected sketch entities are deleted or cleared (#1369).
+ * - When `shapes` is empty, ALL projected refs are removed.
+ * - When a shape carries `projectedRefId`, its ref is kept iff a shape with that tag still exists.
+ * - For untagged shapes (e.g. reopened committed sketches), a ref is kept iff at least one
+ *   target-compatible shape remains in `shapes`.
+ */
+export function pruneProjectedRefsForShapes(
+  refs: readonly SketchProjectedRef[] | undefined,
+  shapes: readonly SketchShape[],
+): readonly SketchProjectedRef[] | undefined {
+  if (!refs?.length || shapes.length === 0) return undefined;
+  const taggedIds = new Set<string>();
+  for (const sh of shapes) {
+    const id = getShapeProjectedRefId(sh);
+    if (id) taggedIds.add(id);
+  }
+  const hasAnyTags = taggedIds.size > 0;
+  const remaining = refs.filter(ref => {
+    if (hasAnyTags) {
+      if (taggedIds.has(ref.id)) return true;
+      // Only fall back to compatibility when this ref was never tagged on any shape AND shapes still exist
+      return false;
+    }
+    return shapes.some(sh => shapeCompatibleWithProjectedTarget(sh, ref.target));
+  });
+  return remaining.length > 0 ? remaining : undefined;
+}
+
+/**
+ * Re-projects a committed `SketchNode`'s `projectedRefs` against live upstream B-Rep geometry
+ * while preserving all `projectedRefs` bindings (#1369).
+ * Used by both `freeSketchProfile` (3D viewport display) and `editSketch` (reopen into 2D sketcher)
+ * so upstream solid edits immediately update projected 2D curves.
+ */
+export function resolveSketchNodeWithProjectedRefs(
+  doc: StudioDoc,
+  sketchIndex: number,
+  baseNode: SketchNode,
+): SketchNode {
+  if (!baseNode.projectedRefs?.length) return baseNode;
+  const candidateDoc: StudioDoc =
+    doc.nodes[sketchIndex] === baseNode
+      ? doc
+      : {
+          ...doc,
+          nodes: doc.nodes.map((n, idx) => (idx === sketchIndex ? baseNode : n)),
+        };
+  try {
+    const resolvedDoc = breakSketchProjectionLink(
+      candidateDoc,
+      sketchIndex,
+      PRESERVE_ALL_PROJECTED_REFS_SENTINEL,
+    );
+    const resolvedNode = resolvedDoc.nodes[sketchIndex];
+    if (resolvedNode?.kind === 'sketch') {
+      return resolvedNode;
+    }
+  } catch {
+    // Keep last-known static coordinates when upstream prefix cannot be evaluated
+  }
+  return baseNode;
+}
+
 export interface CommittedSketchProjectionHealth {
   readonly total: number;
   readonly brokenCount: number;
@@ -209,14 +307,15 @@ export function inspectActiveSketchProjections(
   sketch: SketchState,
 ): readonly AssociativeProjectionStatus[] {
   const draftRefs = getSketchProjectedRefs(sketch);
+  if (draftRefs.length === 0) return [];
+  const hasAnyShapes = Boolean(sketch.shape) || (sketch.done?.length ?? 0) > 0;
+  if (!hasAnyShapes) return [];
   if (sketch.editNode !== undefined) {
     const stored = doc.nodes[sketch.editNode];
     if (stored?.kind !== 'sketch') return [];
-    const effectiveRefs = draftRefs.length > 0 ? draftRefs : (stored.projectedRefs ?? []);
-    if (effectiveRefs.length === 0) return [];
     const candidateNode: SketchNode = {
       ...stored,
-      projectedRefs: reconcileProjectedRefsForSketchNode(effectiveRefs, stored) ?? effectiveRefs,
+      projectedRefs: reconcileProjectedRefsForSketchNode(draftRefs, stored) ?? draftRefs,
     };
     const candidateDoc: StudioDoc = {
       ...doc,
@@ -224,7 +323,6 @@ export function inspectActiveSketchProjections(
     };
     return inspectSketchProjections(candidateDoc, sketch.editNode);
   }
-  if (draftRefs.length === 0) return [];
   const probeNode = buildProbeSketchNode(sketch, draftRefs);
   const probeDoc: StudioDoc = {
     ...doc,

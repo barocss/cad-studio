@@ -56,6 +56,7 @@ export interface UseCanvasVnPointerMoveAndUpContext {
   inkBeautifyEnabled?: boolean;
   onDeclareParameter?: (name: string, value: number, rawExpr: string | null) => void;
   patternDraft?: Pattern2DPillConfig;
+  setPatternDraft?: import("react").Dispatch<import("react").SetStateAction<Pattern2DPillConfig>>;
   blendDraft?: Sketch2DBlendConfig;
   project3DMode?: Project3DMode;
   project3DConstruction?: boolean;
@@ -109,7 +110,7 @@ export interface UseCanvasVnPointerMoveAndUpContext {
   smartGuidesResult: { snappedPoint: P2 | null; guides: readonly PenSmartGuide[]; modelGuides: readonly SmartAlignmentGuide[]; lockedPoints: readonly ModelSnapTarget2D[]; };
 }
 export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpContext) {
-  const { sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, inkBeautifyEnabled = true, onDeclareParameter, patternDraft, blendDraft, project3DMode = 'edges', project3DConstruction = false, bodies = [], hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult } = ctx;
+  const { sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, inkBeautifyEnabled = true, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode = 'edges', project3DConstruction = false, bodies = [], hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult } = ctx;
   const handleSvgPointerMove = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
       if (middlePanActiveRef.current && onPointerPassthrough) {
@@ -130,6 +131,55 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
 
       const drag = dragStateRef.current;
       if (!drag) return;
+
+      if (drag.kind === 'pattern-pivot') {
+        const distPx = Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]);
+        if (!drag.moved && distPx < 3.5) return;
+        drag.moved = true;
+        let nextX = drag.startCenter[0] + (pt[0] - drag.startWorld[0]);
+        let nextY = drag.startCenter[1] + (pt[1] - drag.startWorld[1]);
+        if (!isSnapSuppressedByModifier({ altKey: event.altKey, metaKey: event.metaKey })) {
+          const snapTol = Math.max(snapTolMm * 1.6, 2.5);
+          let snapped: P2 | null = null;
+          let bestDist = snapTol;
+          const originDist = Math.hypot(nextX, nextY);
+          if (originDist < bestDist) {
+            bestDist = originDist;
+            snapped = [0, 0];
+          }
+          for (const v of networkRef.current.vertices) {
+            const d = Math.hypot(v.x - nextX, v.y - nextY);
+            if (d < bestDist) {
+              bestDist = d;
+              snapped = [v.x, v.y];
+            }
+          }
+          for (const sh of shapes) {
+            if (sh.kind === 'circle') {
+              const d = Math.hypot(sh.c[0] - nextX, sh.c[1] - nextY);
+              if (d < bestDist) {
+                bestDist = d;
+                snapped = [sh.c[0], sh.c[1]];
+              }
+            }
+          }
+          if (snapped) {
+            nextX = snapped[0];
+            nextY = snapped[1];
+          } else if (snapStep > 0) {
+            nextX = Math.round(nextX / snapStep) * snapStep;
+            nextY = Math.round(nextY / snapStep) * snapStep;
+          }
+        }
+        const rx = Math.round(nextX * 100) / 100;
+        const ry = Math.round(nextY * 100) / 100;
+        setPatternDraft?.(prev => ({
+          ...prev,
+          centerX: Object.is(rx, -0) ? 0 : rx,
+          centerY: Object.is(ry, -0) ? 0 : ry,
+        }));
+        return;
+      }
 
       if (drag.kind === 'pencil-draw') {
         const last = drag.points[drag.points.length - 1];
@@ -1020,7 +1070,7 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
       return hasTargets ? 'sketch.modify.hint.mirrorStep2' : 'sketch.modify.hint.mirrorStep1';
     }
     if (activeModifyPill === 'pattern') {
-      return 'sketch.pattern.hint';
+      return patternDraft?.mode === 'circular' ? 'sketch.pattern.circularHint' : 'sketch.pattern.hint';
     }
     if (activeModifyPill === 'project-3d') {
       return 'sketch.project3d.hint';
@@ -1067,7 +1117,7 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
             })
           : applyCircularSketchPattern2D(shapes, {
               targetIndices: targets,
-              center: [0, 0],
+              center: [patternDraft.centerX ?? 0, patternDraft.centerY ?? 0],
               count: patternDraft.count,
               totalAngleDeg: patternDraft.totalAngleDeg,
             });

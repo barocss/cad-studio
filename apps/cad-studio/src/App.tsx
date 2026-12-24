@@ -664,17 +664,19 @@ function StudioShell() {
     }
   }, [c.pendingAutoPathEditTarget, sketch]);
 
-  // Clear `canvasVectorMode === 'select'` and stale shape selection whenever `sketch.tool`
-  // switches to a draw/modify tool (or Pen/Pencil mode) so construction draw mode & pointer input
-  // target new geometry immediately (#118, #366, Wave 74B).
+  // Clear any active `canvasVectorMode` and stale shape selection whenever `sketch.tool`
+  // switches to a draw/modify tool (like Line or Trim) so two tools are never active at once (#118, #366, #1369).
   const activeSketchTool = sketch?.tool ?? null;
+  const prevActiveSketchToolRef = useRef<typeof activeSketchTool>(activeSketchTool);
   useEffect(() => {
+    const toolChanged = prevActiveSketchToolRef.current !== activeSketchTool;
+    prevActiveSketchToolRef.current = activeSketchTool;
     if (activeSketchTool && activeSketchTool !== 'select') {
       setInstantSizingShapeIndex(null);
       if (activeSketchTool !== 'dimension') {
         setSelectedSketchShapeIndices([]);
       }
-      if (canvasVectorMode === 'select' || canvasVectorMode === 'scale') {
+      if (canvasVectorMode !== null && (toolChanged || canvasVectorMode === 'select' || canvasVectorMode === 'scale')) {
         setCanvasVectorMode(null);
       }
     } else if (canvasVectorMode === 'pen' || canvasVectorMode === 'pencil') {
