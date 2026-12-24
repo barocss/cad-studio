@@ -20,11 +20,16 @@ export function formatClearanceVolume(value: number): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: maxFractionDigits });
 }
 
-const pairName = (key: string, labels: ReadonlyMap<string, string>) => {
-  if (labels.has(key)) return labels.get(key);
+export function formatClearancePairPartName(key: string, labels: ReadonlyMap<string, string>): string {
+  if (labels.has(key)) return labels.get(key)!;
   const owner = [...labels.keys()].filter(id => id.endsWith('/') && key.startsWith(id)).sort((a, b) => b.length - a.length)[0];
-  return owner ? labels.get(owner) + ' · ' + key.slice(owner.length) : key;
-};
+  if (!owner) return key;
+  const ownerLabel = labels.get(owner) ?? owner;
+  const suffix = key.slice(owner.length);
+  // Hide raw default internal body ID (`b0`) for single-body parts (#1414).
+  if (!suffix || suffix === 'b0') return ownerLabel;
+  return `${ownerLabel} · ${suffix}`;
+}
 
 const defaultTranslate: StudioTranslateFn = (key, vars) => translateStudioKey('en', key, vars);
 
@@ -40,13 +45,15 @@ export function clearancePairLabel(pair: ClearancePair, t: StudioTranslateFn = d
   return t('clearance.state.near');
 }
 
-export function ClearancePanel({ near, onNear, display, reason, labels, resetKey, onPromoteClearance, doc, stampedResult, poseOverride }: {
+export function ClearancePanel({ near, onNear, display, reason, labels, resetKey, onPromoteClearance, doc, stampedResult, poseOverride, selectedPairKey, onSelectPair }: {
   near: number; onNear(value: number): void;
   display: ClearanceDisplay | null; reason?: string; labels: ReadonlyMap<string, string>; resetKey?: unknown;
   onPromoteClearance?(pair: ClearancePair, name: string): { ok: true } | { error: string };
   doc?: StudioDoc;
   stampedResult?: FreshnessStampedResult | null;
   poseOverride?: unknown;
+  selectedPairKey?: string | null;
+  onSelectPair?(pairKey: string | null): void;
 }) {
   const locale = useStudioLocale();
   const t = useStudioT();
@@ -113,8 +120,17 @@ export function ClearancePanel({ near, onNear, display, reason, labels, resetKey
       </div>
     )}
     <div role="status" aria-live="polite" className="text-xs font-medium">{statusText}</div>
-    {!!display?.pairs.length && <ul className="my-1 max-h-[190px] overflow-y-auto pl-4 text-xs">{display.pairs.map(pair => <li key={pair.a + '|' + pair.b} data-clearance-state={clearancePairState(pair)} className="py-0.5">
-      <span>{pairName(pair.a, labels)} / {pairName(pair.b, labels)}</span><br />
+    {!!display?.pairs.length && <ul className="my-1 max-h-[190px] overflow-y-auto pl-2 text-xs">{display.pairs.map((pair, idx) => {
+      const pairKey = pair.a + '|' + pair.b;
+      const activePair = selectedPairKey ? selectedPairKey === pairKey : idx === 0;
+      return <li
+        key={pairKey}
+        data-clearance-state={clearancePairState(pair)}
+        data-clearance-pair-selected={activePair ? 'true' : 'false'}
+        className={`cursor-pointer rounded border px-1.5 py-1 transition-colors ${activePair ? 'border-primary/60 bg-primary/10' : 'border-transparent hover:bg-muted/40'}`}
+        onClick={() => onSelectPair?.(pairKey)}
+      >
+      <span>{formatClearancePairPartName(pair.a, labels)} / {formatClearancePairPartName(pair.b, labels)}</span><br />
       <strong>{clearancePairLabel(pair, t)}</strong> · {t('clearance.meshGap', { gap: formatClearanceGap(pair.minGap) })}
       {pair.overlap && 'volume' in pair.overlap && <> · {t('clearance.overlapVolume', { volume: formatClearanceVolume(pair.overlap.volume) })}</>}
       {pair.designed && <div>{t('clearance.source', { source: pair.designed })}</div>}
@@ -153,7 +169,7 @@ export function ClearancePanel({ near, onNear, display, reason, labels, resetKey
           </div>
         );
       })()}
-    </li>)}</ul>}
+    </li>; })}</ul>}
     {/* (G12c: compact — the states' colours as chips; what the results are behind Details.) */}
     {!!display?.pairs.length && <div className="legend-chips"><span className="legend-chip"><i style={{ background: '#fa8a1f' }} />{t('clearance.legend.nearPending')}</span><span className="legend-chip"><i style={{ background: '#f02120' }} />{t('clearance.legend.overlap')}</span><span className="legend-chip"><i style={{ background: '#42a8f0' }} />{t('clearance.legend.touching')}</span><span className="legend-chip"><i style={{ background: '#21b88a' }} />{t('clearance.legend.designed')}</span><span className="legend-chip"><i style={{ background: 'repeating-linear-gradient(45deg, #ff2020 0 2px, transparent 2px 4px)' }} />{t('clearance.legend.refused')}</span></div>}
     <details className="panel-details"><summary>{t('clearance.detailsSummary')}</summary>{t('clearance.detailsBody')}</details>

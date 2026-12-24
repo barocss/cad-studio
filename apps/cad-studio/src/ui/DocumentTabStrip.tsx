@@ -40,10 +40,14 @@ export function formatDocumentTabTitle(tab: DocumentTab, locale: StudioLocale): 
   const partMatch = /^Part Studio\s+(\d+)$/.exec(tab.title);
   const asmMatch = /^Assembly\s+(\d+)$/.exec(tab.title);
   const dwgMatch = /^Drawing\s+(\d+)$/.exec(tab.title);
+  const bomMatch = /^Variables & BOM(?:\s+(\d+))?$/.exec(tab.title);
   if (partMatch) return t(locale, 'tabs.default.partStudio', { n: partMatch[1]! });
   if (asmMatch) return t(locale, 'tabs.default.assembly', { n: asmMatch[1]! });
   if (dwgMatch) return t(locale, 'tabs.default.drawing', { n: dwgMatch[1]! });
-  if (tab.title === 'Variables & BOM') return t(locale, 'tabs.default.variablesBom');
+  if (bomMatch) {
+    const base = t(locale, 'tabs.default.variablesBom');
+    return bomMatch[1] ? `${base} ${bomMatch[1]}` : base;
+  }
   return tab.title;
 }
 

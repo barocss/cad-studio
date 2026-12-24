@@ -527,8 +527,8 @@ export function ManufactureWorkspacePanel({
       {tab === 'cam' && (
         <div className="mfg-section" role="tabpanel" aria-label="CAM">
           <div className="mfg-beta-banner" role="note">
-            <span className="nfp-chip">Beta Preview · Not for Production</span>
-            <span className="muted">Display simulation only</span>
+            <span className="nfp-chip">{t('mfg.cam.betaPreviewChip')}</span>
+            <span className="muted">{t('mfg.cam.displaySimOnly')}</span>
           </div>
           <CamPanel {...cam} />
           <div className="mt-2">

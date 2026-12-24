@@ -90,7 +90,8 @@ const StudioSketchInspector = lazyNamed(loadStudioSketchInspector, 'StudioSketch
 const SketchTransformPanel = lazyNamed(() => import('../../ui/SketchTransformPanel'), 'SketchTransformPanel');
 const VariantsPanel = lazyNamed(() => import('../../ui/VariantsPanel'), 'VariantsPanel');
 const RenderPanel = lazyNamed(() => import('../../ui/RenderPanel'), 'RenderPanel');
-const AssemblySdkInspectorSection = lazyNamed(() => import('../../ui/AssemblySdkInspectorSection'), 'AssemblySdkInspectorSection');
+const loadAssemblySdkInspectorSection = () => import('../../ui/AssemblySdkInspectorSection');
+const AssemblySdkInspectorSection = lazyNamed(loadAssemblySdkInspectorSection, 'AssemblySdkInspectorSection');
 
 /**
  * Single-purpose Right Contextual Inspector (#934):
@@ -107,6 +108,8 @@ export function StudioInspectorColumn({
   onRequestSketchPathEdit,
   canvasVectorMode,
   onChangeCanvasVectorMode,
+  selectedClearancePairKey,
+  onSelectClearancePair,
 }: {
   c: StudioSessionController & { hud?: ReactNode; hudInInspector?: boolean };
   showSecondaryTools?: boolean;
@@ -117,6 +120,8 @@ export function StudioInspectorColumn({
   onRequestSketchPathEdit?: (index: number) => void;
   canvasVectorMode?: CanvasVectorTool | null;
   onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void;
+  selectedClearancePairKey?: string | null;
+  onSelectClearancePair?: (pairKey: string | null) => void;
 }) {
   const t = useStudioT();
   const {
@@ -238,6 +243,7 @@ export function StudioInspectorColumn({
       void loadReferenceCanvasPanel().catch(() => {});
       void loadStepAssemblyCheckPanel().catch(() => {});
       void loadCotsPhysicalOverrideControls().catch(() => {});
+      void loadAssemblySdkInspectorSection().catch(() => {});
     };
     const win = window as unknown as { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void };
     if (typeof win.requestIdleCallback === 'function') {
@@ -940,6 +946,8 @@ export function StudioInspectorColumn({
               doc={clearanceDoc}
               stampedResult={clearanceStampedResult}
               poseOverride={clearanceMotions}
+              selectedPairKey={selectedClearancePairKey}
+              onSelectPair={onSelectClearancePair}
             />
           </aside>
         )}

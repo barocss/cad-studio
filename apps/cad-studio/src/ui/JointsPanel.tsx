@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { PartInstance } from '@barocss/cad-model/doc';
 import { BASE } from '@barocss/cad-model/assembly';
 import type { Joint, JointTree, JointType } from '@barocss/cad-model/robot';
@@ -203,7 +203,7 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
               <span className="muted" style={{ minWidth: 64, textAlign: 'right' }}>{shown.toFixed(1)} {turn ? '°' : 'mm'}</span>
               <Button variant="ghost" aria-label={`Play joint ${j.key}`} onClick={() => onPlay(playing === j.key ? null : j.key)}>{playing === j.key ? '■' : '▶'}</Button>
             </div>}
-            {j.type !== 'fixed' && !j.mimic && <JointPoseInput joint={j} value={v} resetKey={homeReset} onValue={onValue} />}
+            {j.type !== 'fixed' && !j.mimic && <JointPoseInput joint={j} value={v} playing={playing === j.key} resetKey={homeReset} onValue={onValue} />}
             {j.mimic && <div className="kv muted">at {(turn ? (values[j.key] ?? 0) * DEG : values[j.key] ?? 0).toFixed(1)} {turn ? '°' : 'mm'}</div>}
           </div>
         );
@@ -334,14 +334,45 @@ export function formatJointPoseDraft(value: number): string {
 }
 
 /** Explicit numeric preview input. Values and bounds arrive in core radians/mm. */
-function JointPoseInput({ joint, value, resetKey, onValue }: { joint: Joint; value: number; resetKey: number; onValue(key: string, value: number): void }) {
+function JointPoseInput({ joint, value, playing = false, resetKey, onValue }: { joint: Joint; value: number; playing?: boolean; resetKey: number; onValue(key: string, value: number): void }) {
   const t = useStudioT();
   const turn = joint.type !== 'prismatic', shown = turn ? value * DEG : value, unit = turn ? 'degree' : 'mm';
-  const shownDraft = formatJointPoseDraft(shown);
+  const shownDraft = playing
+    ? (Object.is(Math.round(shown * 10) / 10, -0) ? '0.0' : (Math.round(shown * 10) / 10).toFixed(1))
+    : formatJointPoseDraft(shown);
   const [draft, setDraft] = useState(shownDraft), [error, setError] = useState<string | null>(null);
+  const baselineRef = useRef<number>(value);
+  const wasPlayingRef = useRef<boolean>(playing);
   const errorId = useId(), lower = joint.limit?.lower, upper = joint.limit?.upper;
-  useEffect(() => { setDraft(shownDraft); setError(null); }, [resetKey, shownDraft, value, joint.key, joint.type, lower, upper]);
-  const cancel = () => { setDraft(shownDraft); setError(null); };
+  useEffect(() => {
+    baselineRef.current = 0;
+  }, [resetKey, joint.key]);
+  useEffect(() => {
+    // When joint playback stops, snap the displayed pose to 0.1°/0.1mm so badge and input stay in 1:1 sync (#1411).
+    if (wasPlayingRef.current && !playing) {
+      const r = sliderRange(joint);
+      const snapped = snapJointSliderValue(value, turn, r.min, r.max);
+      if (Math.abs(snapped - value) > 1e-9) {
+        onValue(joint.key, snapped);
+      }
+    }
+    wasPlayingRef.current = playing;
+  }, [playing, joint, value, turn, onValue]);
+  useEffect(() => { setDraft(shownDraft); setError(null); }, [resetKey, shownDraft, value, playing, joint.key, joint.type, lower, upper]);
+  const cancel = () => {
+    setError(null);
+    if (draft !== shownDraft) {
+      setDraft(shownDraft);
+      return;
+    }
+    const target = Math.abs(value - baselineRef.current) > 1e-9 ? baselineRef.current : 0;
+    if (Math.abs(value - target) > 1e-9) {
+      onValue(joint.key, target);
+      setDraft(formatJointPoseDraft(turn ? target * DEG : target));
+    } else {
+      setDraft(shownDraft);
+    }
+  };
   const apply = () => {
     if (!draft.trim() || !Number.isFinite(Number(draft))) { setError(`Enter a finite value in ${unit}.`); return; }
     const entered = Number(draft);
@@ -352,6 +383,7 @@ function JointPoseInput({ joint, value, resetKey, onValue }: { joint: Joint; val
     if (!Number.isFinite(core)) { setError('The converted joint value must be finite.'); return; }
     if (lower !== undefined && core < lower) { setError(`The value must be at least ${formatJointPoseDraft(turn ? lower * DEG : lower)} ${unit}.`); return; }
     if (upper !== undefined && core > upper) { setError(`The value must be at most ${formatJointPoseDraft(turn ? upper * DEG : upper)} ${unit}.`); return; }
+    baselineRef.current = core;
     onValue(joint.key, core);
     setDraft(formatJointPoseDraft(turn ? core * DEG : core));
     setError(null);

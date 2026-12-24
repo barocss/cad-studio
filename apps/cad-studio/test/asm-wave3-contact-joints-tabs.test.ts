@@ -294,12 +294,13 @@ test('#747 documentTabDocs keeps independent StudioDocs for Assembly 1 vs Assemb
     instances: [makeInstance('arm-link-1', 'Arm Link 1', 10)],
   };
 
-  // Default Part Studio 1 <-> Assembly 1 share root slot seamlessly without wiping the opened file
+  // #1408: Part Studio 1 (root) and Assembly 1 (tab-assembly-1) own isolated StudioDoc slots
+  // so clicking Part 1 from Assembly 1 atomically switches viewport, tree, timeline, and ribbon.
   const rootSwitch = store.switchToTab(asm1, asm1Doc);
-  assert.equal(rootSwitch.changed, false);
-  assert.equal(store.activeSlotId, ROOT_DOC_SLOT_ID);
+  assert.equal(rootSwitch.changed, true);
+  assert.equal(store.activeSlotId, 'tab-assembly-1');
 
-  // Adding Assembly 2 creates an isolated empty StudioDoc and preserves Assembly 1 in root
+  // Adding Assembly 2 creates an isolated empty StudioDoc and preserves Assembly 1 in its own slot
   tabs = addDocumentTab(tabs, 'assembly', 'Assembly 2', '2026-12-16T00:01:00.000Z');
   const asm2 = tabs.tabs.find(t => t.id === tabs.activeTabId)!;
   const addRes = store.addTab(asm2, asm1Doc, emptyDoc());
@@ -316,7 +317,7 @@ test('#747 documentTabDocs keeps independent StudioDocs for Assembly 1 vs Assemb
   // Switching back to Assembly 1 restores arm-link-1 intact
   const backToAsm1 = store.switchToTab(asm1, asm2Edited);
   assert.equal(backToAsm1.changed, true);
-  assert.equal(backToAsm1.activeSlotId, ROOT_DOC_SLOT_ID);
+  assert.equal(backToAsm1.activeSlotId, 'tab-assembly-1');
   assert.deepEqual(backToAsm1.nextDoc?.instances?.map(i => i.id), ['arm-link-1']);
 
   // Switching back to Assembly 2 restores bracket-1 & pin-1 intact
@@ -341,11 +342,82 @@ test('#747 documentTabDocs keeps independent StudioDocs for Assembly 1 vs Assemb
   assert.equal(delRes.activeSlotId, asm2.id);
   assert.equal(delRes.nextDoc?.instances?.[0].name, 'Bracket 1');
 
-  // Deleting tab-part-1 while tab-assembly-1 still exists keeps root slot intact
+  // Deleting tab-part-1 while tab-assembly-1 still exists preserves Assembly 1's isolated slot
   const nextWithoutPart1 = deleteDocumentTab(nextAfterDelete, part1.id);
   const delPart1 = store.deleteTab(part1, nextWithoutPart1, delRes.nextDoc!);
   assert.equal(delPart1.changed, false);
   assert.deepEqual(store.getDocForTab(asm1, delRes.nextDoc!).instances?.map(i => i.id), ['arm-link-1']);
+});
+
+test('Wave 11A regressions: #1408/#1410/#1411/#1412/#1414 mate presets, clearance guide, step/tab/drawing localization', async () => {
+  const { mateKindAcceptsOriginPlane, filterCompatibleFaceEntries } = await import('../src/assembly/mateUx.ts');
+  const { computeClearancePairGuideLine } = await import('../src/viewport/clearanceDisplay.ts');
+  const { formatClearancePairPartName } = await import('../src/viewport/ClearancePanel.tsx');
+  const { formatDocumentTabTitle } = await import('../src/ui/DocumentTabStrip.tsx');
+  const { formatStepFaceLabel, formatStepMateKindLabel } = await import('../src/ui/AssemblyStepsPanel.tsx');
+  const { localizeMateConflictReason } = await import('../src/ui/MatePanel.tsx');
+  const { localizeDrawingIssueMessage } = await import('../src/ui/drawing/IssuesList.tsx');
+  const { arbitrateStudioKeyEvent } = await import('../src/app/commands/inputArbitrator.ts');
+  const { t: studioT } = await import('../src/i18n/studioI18n.ts');
+
+  // #1411: Slider preset rejects origin planes & planar-only face picks (no silent 3-DOF downgrade)
+  assert.equal(mateKindAcceptsOriginPlane('slider'), false);
+  assert.equal(mateKindAcceptsOriginPlane('revolute'), false);
+  const sliderFiltered = filterCompatibleFaceEntries(
+    ['origin:xy', 'face.top', 'hole.cyl1'],
+    {
+      'origin:xy': { kind: 'plane' } as never,
+      'face.top': { kind: 'plane' } as never,
+      'hole.cyl1': { kind: 'cylinder' } as never,
+    },
+    'slider',
+  );
+  assert.deepEqual(sliderFiltered.entries, ['hole.cyl1']);
+
+  // #1408: Delete key in model-tree scope during sketch mode dispatches to viewport/sketch handler
+  const fakeButton = {
+    tagName: 'BUTTON',
+    isContentEditable: false,
+    getAttribute: (attr: string) => (attr === 'data-focus-scope' ? 'model-tree' : null),
+    closest: (sel: string) => (sel === '[data-focus-scope]' ? { getAttribute: () => 'model-tree' } : null),
+  } as unknown as HTMLElement;
+  const arb = arbitrateStudioKeyEvent(
+    { key: 'Delete', code: 'Delete', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, target: fakeButton } as unknown as KeyboardEvent,
+    { mode: 'sketch', hasSelection: true, hasActiveCommand: false } as never,
+  );
+  assert.equal(arb.action, 'dispatch-viewport');
+
+  // #1412: Clearance 3D shortest-distance guide line computes world endpoints from near bands
+  const identity = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  const guide = computeClearancePairGuideLine({
+    version: 1 as never,
+    request: 1,
+    revision: 'r1',
+    near: 10,
+    stage: 'ready',
+    pairs: [{ a: 'p1/b0', b: 'p2/b0', state: 'near', minGap: 5 } as never],
+    overlays: [
+      { id: 'p1/b0|p2/b0|band-a', bodyKey: 'p1/b0', positions: new Float32Array([0, 0, 0]), normals: new Float32Array([0, 0, 1]), indices: new Uint32Array([0]), colors: new Float32Array([1, 0, 0]), field: new Float32Array([5]), model: identity, state: 'near', hatched: false, opacity: 0.65 },
+      { id: 'p1/b0|p2/b0|band-b', bodyKey: 'p2/b0', positions: new Float32Array([0, 0, 5]), normals: new Float32Array([0, 0, -1]), indices: new Uint32Array([0]), colors: new Float32Array([1, 0, 0]), field: new Float32Array([5]), model: identity, state: 'near', hatched: false, opacity: 0.65 },
+    ],
+  });
+  assert.ok(guide);
+  assert.deepEqual(guide.a, [0, 0, 0]);
+  assert.deepEqual(guide.b, [0, 0, 5]);
+  assert.equal(guide.label, '5 mm');
+
+  // #1414: Raw b0 body suffix stripped in ClearancePanel, dynamic Variables & BOM N localized, step/mate/drawing KO localized
+  const labels = new Map([['p1/', 'T-slot profile 20 20×20'], ['p2/', 'End cap 20×20']]);
+  assert.equal(formatClearancePairPartName('p1/b0', labels), 'T-slot profile 20 20×20');
+  assert.equal(formatClearancePairPartName('p2/b0', labels), 'End cap 20×20');
+  assert.equal(formatDocumentTabTitle({ id: 'tab-bom-2', kind: 'bom', title: 'Variables & BOM 2', workspaceTarget: 'Assemble', createdAt: '' }, 'ko'), '변수·BOM 2');
+  const koT = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as never;
+  assert.equal(formatStepFaceLabel('origin:xy', koT), '기준 XY 평면');
+  assert.equal(formatStepFaceLabel('lib1_bx1.side0', koT), '측면 1');
+  assert.equal(formatStepMateKindLabel('Concentric', koT), '동심');
+  assert.match(localizeMateConflictReason('Conflicts with Coincident 1: they hold End cap 20×20 999 mm from where this mate puts it.', koT), /Coincident 1.*999 mm/);
+  assert.match(localizeDrawingIssueMessage('The text of dimension Ø8 THRU lies over lines of the drawing.', koT), /Ø8 THRU/);
+  assert.equal(studioT('ko', 'measure.pickHintChangeFilter').includes('필터: 필터'), false);
 });
 
 test('Wave 3 EN/KO i18n keys exist and remain synchronized', () => {

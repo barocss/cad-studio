@@ -327,7 +327,7 @@ const EN_MESSAGES: Record<StudioMessageKey, string> = {
 };
 const KO_MESSAGE_OVERRIDES: Partial<Record<StudioMessageKey, string>> = {
   'viewport.pickAll': '필터: 전체',
-  'measure.pickHintChangeFilter': ' 면·모서리·정점을 모두 선택하려면 선택 필터를 필터: 전체로 바꾸세요.',
+  'measure.pickHintChangeFilter': ' 면·모서리·정점을 모두 선택하려면 선택 필터를 \'전체\'로 바꾸세요.',
 };
 
 const KO_MESSAGES: Record<StudioMessageKey, string> = {

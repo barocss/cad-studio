@@ -496,12 +496,12 @@ export function arbitrateStudioKeyEvent(
     ) {
       return { action: 'dispatch-viewport', scope };
     }
-    // Issue #154: When focus sits on a non-text row/button inside the Left Model Tree
+    // Issue #154 / #1408: When focus sits on a non-text row/button inside the Left Model Tree
     // (`data-focus-scope="model-tree"` — rename <input> is already isolated by Layer 0 above!),
-    // allow Delete / Backspace to dispatch `model.deleteSelection` cleanly with Cmd+Z Undo.
+    // allow Delete / Backspace to dispatch `model.deleteSelection` or `sketch.deleteSelection` cleanly with Cmd+Z Undo.
     if (
       scope === 'model-tree'
-      && ctx.mode === 'modeling'
+      && (ctx.mode === 'modeling' || ctx.mode === 'sketch')
       && !modifier
       && !event.altKey
       && !event.shiftKey

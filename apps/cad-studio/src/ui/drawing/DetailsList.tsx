@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { useStudioT } from '../../i18n/StudioLocaleContext';
+import { useStudioT, type StudioTranslateFn } from '../../i18n/StudioLocaleContext';
 import type { DrawingDetail } from '@barocss/cad-model/drawing';
 import { resetDetailPaperPosition } from './detailPaperPosition';
 import type { DetailCropFields } from './detailCropEdit';
@@ -21,14 +21,19 @@ const parentName = (view: string) => view.startsWith('section:') ? `section ${vi
 export function detailMissingMessage(
   detail: Pick<DrawingDetail, 'view' | 'at'>,
   missing: { readonly why: 'parent' | 'room' | 'empty' },
+  t?: StudioTranslateFn,
 ): string {
-  if (missing.why === 'parent') return `Its ${parentName(detail.view)} is not on the sheet.`;
+  if (missing.why === 'parent') {
+    const parent = parentName(detail.view);
+    return t ? t('drawing.details.missingParent', { parent }) : `Its ${parent} is not on the sheet.`;
+  }
   if (missing.why === 'room') {
+    if (t) return detail.at ? t('drawing.details.missingRoomAuto') : t('drawing.details.missingRoom');
     return detail.at
       ? 'No free room on the sheet for it at this scale. Reduce the detail scale (e.g. 1:1), switch to a larger sheet size, or click Auto-place.'
       : 'No free room on the sheet for it at this scale. Reduce the detail scale (e.g. 1:1) or switch to a larger sheet size.';
   }
-  return 'Its circle holds no line of the part.';
+  return t ? t('drawing.details.missingEmpty') : 'Its circle holds no line of the part.';
 }
 
 export function DetailsList({ settings, sheet, layout, onChange, onRemove, crop, detailShape, setDetailShape }: { settings: DrawingSettings; sheet: Sheet | null; layout: SheetLayout | null; onChange(next: DrawingSettings): void; onRemove(id: string): void; crop: { owner: object; ready: boolean; annotated: ReadonlySet<string>; apply(detail: DrawingDetail, fields: DetailCropFields, owner: object): string | null }; detailShape?: 'circle' | 'rect'; setDetailShape?(shape: 'circle' | 'rect'): void }) {
@@ -62,7 +67,7 @@ export function DetailsList({ settings, sheet, layout, onChange, onRemove, crop,
           title="Automatically place this detail on its assigned sheet. Preserves its crop, scale and annotations; does not shrink it if there is no room."
           onClick={() => onChange(resetDetailPaperPosition(settings, d))}>{t('drawing.details.autoPlace')}</Button>
         <DetailCropEditor detail={d} crop={crop} />
-        {!shown && missing && <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }}>{detailMissingMessage(d, missing)}</div>}
+        {!shown && missing && <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }}>{detailMissingMessage(d, missing, t)}</div>}
       </div>;
     })}
   </>;

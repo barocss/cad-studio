@@ -531,9 +531,9 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if (!sketch || !ownsSketch() || (!sketch.shape && !sketch.done?.length)) return;
     commitDraft(sketch, withSketchProjectedRefs(clearProfileIdentity(detachSketchLink(sketch)), undefined));
   };
-  const deleteSketchSelection = (inspectedConstraintId?: string | null): boolean => {
+  const deleteSketchSelection = (inspectedConstraintId?: string | null, selectedShapeIndices?: readonly number[]): boolean => {
     if (!sketch || !ownsSketch()) return false;
-    const result = applyDeleteSketchSelection(sketch, { inspectedConstraintId });
+    const result = applyDeleteSketchSelection(sketch, { inspectedConstraintId, selectedShapeIndices });
     if (!result.changed) return false;
     commitDraft(sketch, result.next);
     return true;

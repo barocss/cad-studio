@@ -1,3 +1,5 @@
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+
 export type DrivingDimension3dKind = 'parallel-face-distance' | 'circle-diameter' | 'edge-length';
 
 export interface DrivingDimension3dDraft {
@@ -30,7 +32,7 @@ export function createDrivingDimension3dDraft(input: DrivingDimension3dDraft): D
   if (targets.length !== required) {
     return {
       ok: false,
-      error: `${input.kind} requires exactly ${required} target(s)`,
+      error: studioT(loadStudioLocale(), 'measure.requiresTargets', { kind: input.kind, count: required }),
     };
   }
   const invalidValue = input.kind === 'parallel-face-distance'

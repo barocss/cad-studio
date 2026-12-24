@@ -357,7 +357,7 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
       </>}
     </div>}
     {setups.length > 0 && <label>{t('cam.setup')} <NativeSelect aria-label="CNC setup" value={Math.min(options.setup, setups.length - 1)} onChange={e => onOptions({ setup: Number(e.target.value), progress: 0 })}>
-      {setups.map((s, i) => <option key={s.setup} value={i}>{s.setup} · {s.moves.length} moves</option>)}</NativeSelect></label>}
+      {setups.map((s, i) => <option key={s.setup} value={i}>{t('mfg.cam.setupMoves', { setup: s.setup, count: s.moves.length })}</option>)}</NativeSelect></label>}
     <div className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2" data-cam-operations-list="true">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11.5px] font-semibold text-foreground">{t('cam.ops.title')}</span>

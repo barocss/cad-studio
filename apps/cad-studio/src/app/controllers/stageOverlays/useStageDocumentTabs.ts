@@ -251,7 +251,24 @@ export function useStageDocumentTabs(
       ?? prev.tabs.find((tab) => tab.workspaceTarget === workspace);
     if (!match || match.id === prev.activeTabId) return;
     if (isDocOwningTabKind(match.kind) && tabDocsRef.current) {
-      if (!applyTabDocTransitionRef.current(tabDocsRef.current.switchToTab(match, c.docNow.current))) {
+      const curDoc = c.docNow.current;
+      const targetDoc = tabDocsRef.current.getDocForTab(match, curDoc);
+      const isOpenedAssemblyOnly =
+        match.kind === 'assembly'
+        && current?.kind === 'part'
+        && (curDoc.instances?.length ?? 0) > 0
+        && curDoc.nodes.length === 0
+        && targetDoc.nodes.length === 0
+        && !(targetDoc.instances?.length);
+      if (isOpenedAssemblyOnly) {
+        const targetSlot = documentSlotForTab(match);
+        if (targetSlot) {
+          tabDocsRef.current.hydrateAllDocs(
+            { ...tabDocsRef.current.snapshotAllDocs(emptyDoc()), [ROOT_DOC_SLOT_ID]: emptyDoc(), [targetSlot]: curDoc },
+            targetSlot,
+          );
+        }
+      } else if (!applyTabDocTransitionRef.current(tabDocsRef.current.switchToTab(match, curDoc))) {
         return;
       }
     } else if (match.kind === 'drawing' && tabDocsRef.current) {

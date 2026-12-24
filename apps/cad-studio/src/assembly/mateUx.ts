@@ -388,6 +388,7 @@ export function mateKindAcceptsOriginPlane(kind: MateDraftKind): boolean {
   return (
     kind !== 'concentric'
     && kind !== 'revolute'
+    && kind !== 'slider'
     && kind !== 'gear'
     && kind !== 'screw'
     && kind !== 'slot'
@@ -422,7 +423,7 @@ export function filterCompatibleFaceEntries(
       case 'screw':
         return fk === 'cylinder' || fk === 'circle' || fk === 'cone' || fk === 'sphere';
       case 'slider':
-        return fk === 'cylinder' || fk === 'circle' || fk === 'cone' || fk === 'plane' || fk === 'line' || fk === 'slot';
+        return fk === 'cylinder' || fk === 'circle' || fk === 'cone' || fk === 'line' || fk === 'slot';
       case 'gear':
         return fk === 'cylinder' || fk === 'circle' || fk === 'cone';
       case 'slot':
