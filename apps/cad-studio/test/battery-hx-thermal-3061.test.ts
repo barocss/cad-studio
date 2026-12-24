@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   BATTERY_PACK_PRESETS,
   HX_PRESETS,
+  resolveBatteryThermalSafety,
   runBatteryPackThermalCalc,
   runHeatExchangerLmtdCalc,
 } from '@barocss/studio-plugin-labs-cae-showcase/ui/batteryHxThermalPanelModel';
@@ -25,4 +26,17 @@ test('ASME TEMA heat exchanger LMTD computes F-factor, required area & fouling m
 
   const counter = runHeatExchangerLmtdCalc(HX_PRESETS[1]);
   assert.equal(counter.correctionFactorF, 1.0);
+});
+
+test('resolveBatteryThermalSafety flags Over-Temp when steadyStateMaxCellTempC exceeds chemistry limit (#1511)', () => {
+  const ev = runBatteryPackThermalCalc(BATTERY_PACK_PRESETS[0]);
+  const safety = resolveBatteryThermalSafety('nmc811', ev);
+  // Default NMC811 preset reaches ~60.7 °C > 55 °C max operating limit; must NOT report Window Safe
+  assert.ok(safety.maxCellTempC > 55, `Expected steady-state temp > 55 °C, got ${safety.maxCellTempC}`);
+  assert.equal(safety.withinOperatingWindow, false);
+  assert.ok(
+    Math.abs(safety.runawayMarginC - (150 - safety.maxCellTempC)) < 1e-6,
+    `Runaway margin must equal 150 - maxCellTempC (${150 - safety.maxCellTempC}), got ${safety.runawayMarginC}`,
+  );
+  assert.ok(safety.runawayMarginC < 95, 'Runaway margin must reflect ~89.3 °C, not stale transient 108 °C');
 });

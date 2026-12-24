@@ -54,7 +54,7 @@ test('#1301: Ctrl+K capture intercept, Palette Enter + z-index above inspector, 
   const hudSrc = fs.readFileSync(path.join(srcRoot, 'ui/Hud.tsx'), 'utf8');
 
   assert.match(kbSrc, /event\.code === 'KeyK'/, 'capture listener must intercept Ctrl+K / Cmd+K including Korean IME');
-  assert.match(paletteSrc, /z-\[70\]/, 'Palette DialogContent must sit above right inspector drawer');
+  assert.match(paletteSrc, /z-\[(70|100)\]/, 'Palette DialogContent must sit above right inspector drawer');
   assert.match(paletteSrc, /onKeyDown=\{handlePaletteEnter\}/, 'Palette Command & CommandInput must execute highlighted command on Enter');
   assert.match(paletteSrc, /c\.id\.startsWith\('render-'\)/, 'render-material-lighting must not be misclassified as Assembly via .includes("mate")');
   assert.match(hudSrc, /event\.code === 'NumpadEnter'/, 'HUD numeric input must handle Enter/NumpadEnter directly to apply');

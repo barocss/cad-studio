@@ -193,6 +193,7 @@ import { useAnalysisMaps } from '../../viewport/useAnalysisMaps';
 import { inputFreshnessOf } from '@barocss/cad-model/app';
 import { stampStudioFeaResult } from '../resultFreshnessUi';
 import type { StudioSimulationOutcome } from '../../viewport/simulationFea';
+import { applyScalarMapDeformationAndLegend, type LegendRange } from '../../fea/resultProbe';
 import type { buildDigitalTwinReplaySession } from '../../viewport/simulationDigitalTwin';
 import type { ScalarMap } from '../../viewport/scalarMaps';
 type DigitalTwinReplaySession = ReturnType<typeof buildDigitalTwinReplaySession>;
@@ -3753,10 +3754,15 @@ export function useStudioSessionController(options?: {
   const [dynamicsTransforms, setDynamicsTransforms] = useState<Map<number, Float64Array> | null>(null);
   const [simulationOutcome, setSimulationOutcome] = useState<StudioSimulationOutcome | null>(null);
   const [simulationOverlayEnabled, setSimulationOverlayEnabled] = useState(true);
+  const [feaDeformScale, setFeaDeformScale] = useState<number>(10);
+  const [feaCustomLegendRange, setFeaCustomLegendRange] = useState<LegendRange | null>(null);
+  const [feaProbePoint, setFeaProbePoint] = useState<readonly [number, number, number] | null>(null);
   const [twinReplayIndex, setTwinReplayIndex] = useState(12);
   useEffect(() => {
     setSimulationOutcome(null);
     setDynamicsTransforms(null);
+    setFeaProbePoint(null);
+    setFeaCustomLegendRange(null);
     resetSimulateAdvancedResults(docGeneration);
   }, [docGeneration]);
   useEffect(() => {
@@ -3766,8 +3772,28 @@ export function useStudioSessionController(options?: {
   }, [workspace, simulationMode]);
   const commitSimulationStudy = useCallback((nextStudy: SimulationStudyDoc) => {
     const current = docNow.current;
+    const prevStudy = current.simulation;
+    // Display-field-only toggles (Von Mises / Displacement / Safety Factor) should not pollute the
+    // CAD geometry Undo/Redo stack (#1511).
+    const displayOnlyChange = Boolean(
+      prevStudy
+      && prevStudy.material === nextStudy.material
+      && prevStudy.gravity === nextStudy.gravity
+      && prevStudy.meshDivisions === nextStudy.meshDivisions
+      && prevStudy.targetSafetyFactor === nextStudy.targetSafetyFactor
+      && prevStudy.fixedFaces === nextStudy.fixedFaces
+      && prevStudy.loads === nextStudy.loads
+      && prevStudy.telemetryBindings === nextStudy.telemetryBindings
+      && prevStudy.displayField !== nextStudy.displayField,
+    );
+    if (displayOnlyChange) {
+      const updatedDoc: StudioDoc = { ...current, simulation: nextStudy };
+      docNow.current = updatedDoc;
+      setDocState(updatedDoc);
+      return;
+    }
     commit({ ...current, simulation: nextStudy });
-  }, [commit, docNow]);
+  }, [commit, docNow, setDocState]);
   const runSimulationSolve = useCallback((studyOverride?: SimulationStudyDoc) => {
     const currentDoc = docNow.current;
     const study = studyOverride ?? currentDoc.simulation;
@@ -3833,6 +3859,15 @@ export function useStudioSessionController(options?: {
     };
   }, [workspace, simulationMode, shownBodies, doc.simulation?.telemetryBindings, simulationOverlayEnabled, twinReplayIndex]);
 
+  const activeFeaScalarMaps = useMemo(() => {
+    if (!simulationOutcome?.ok) return null;
+    return applyScalarMapDeformationAndLegend(
+      simulationOutcome.scalarMaps,
+      simulationOutcome.refinedDisplacements,
+      feaDeformScale,
+      feaCustomLegendRange,
+    );
+  }, [simulationOutcome, feaDeformScale, feaCustomLegendRange]);
   const feaOutcomeFresh = simulationOutcome?.ok && simulationOutcome.stampedResult
     ? inputFreshnessOf(simulationOutcome.stampedResult, doc).state === 'current'
     : true;
@@ -3841,13 +3876,13 @@ export function useStudioSessionController(options?: {
   const simulationMapActive = feaMapActive || twinMapActive;
   const scalarMaps = twinMapActive && digitalTwinScalarMaps
     ? digitalTwinScalarMaps
-    : feaMapActive && simulationOutcome?.ok
-      ? simulationOutcome.scalarMaps
+    : feaMapActive && activeFeaScalarMaps
+      ? activeFeaScalarMaps
       : analysisScalarMaps;
   const mapLegend = twinMapActive && digitalTwinScalarMaps && (viewBackend === 'webgpu' || viewBackend === 'cpu')
     ? digitalTwinScalarMaps[0] ?? null
-    : feaMapActive && simulationOutcome?.ok && (viewBackend === 'webgpu' || viewBackend === 'cpu')
-      ? simulationOutcome.scalarMaps[0] ?? null
+    : feaMapActive && activeFeaScalarMaps && (viewBackend === 'webgpu' || viewBackend === 'cpu')
+      ? activeFeaScalarMaps[0] ?? null
       : analysisMapLegend;
   const mapScope = mapSourceScope({ shownBodies, sectionBodies, sectionExactShown, gpuSection });
   const instanceLooks = useInstanceLooks(doc, instanceBodies);
@@ -4500,9 +4535,12 @@ export function useStudioSessionController(options?: {
   }, [stepsDisp, instanceSel, viewportInstanceSel, instanceBodies]);
   const routeModelPick = useCallback<typeof onPick>((hit, additive) => {
     if (hit === null && !additive) setSkeletonSel([]);
+    if (feaMapActive && hit?.point) {
+      setFeaProbePoint([hit.point[0], hit.point[1], hit.point[2]]);
+    }
     bridge.rememberPick(hit, additive);
     onPick(hit, additive);
-  }, [setSkeletonSel, bridge, onPick]);
+  }, [setSkeletonSel, feaMapActive, bridge, onPick]);
   const modelSelection = useMemo(() => sceneSelection({
     display: {
       selection: cageInputActive ? emptySel : viewportSelection.selection,
@@ -6795,6 +6833,7 @@ export function useStudioSessionController(options?: {
     animatedOffsets, bodyColors, bodyMaterials, bodyLookKeys, hiddenBodies, faceColors, placeSkip,
     scalarMaps, isoclines, mouldShown, mapLegend, mapUnavailableReason, mapNote, dfmSummary, mapScope, mapHoverOwner, mapHoverStore, setMapHover,
     simulationMode, setSimulationMode, simulationOutcome, simulationOverlayEnabled, setSimulationOverlayEnabled,
+    feaDeformScale, setFeaDeformScale, feaCustomLegendRange, setFeaCustomLegendRange, feaProbePoint, setFeaProbePoint,
     dynamicsTransforms, setDynamicsTransforms,
     digitalTwinSession, twinReplayIndex, setTwinReplayIndex,
     commitSimulationStudy, runSimulationSolve, clearSimulationResults,

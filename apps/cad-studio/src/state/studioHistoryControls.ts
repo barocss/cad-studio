@@ -418,6 +418,9 @@ export function describeHistoryAction(
       : studioT(locale, 'history.action.manufacturingProcess');
   }
   if (before.direct !== after.direct) return studioT(locale, 'history.action.directEdit');
+  if (before.simulation !== after.simulation && stableJsonChanged(before.simulation, after.simulation)) {
+    return studioT(locale, 'history.action.simulationStudy');
+  }
   return studioT(locale, 'history.action.change');
 }
 

@@ -1179,12 +1179,12 @@
   box-shadow: var(--studio-shadow-lg);
   color: var(--studio-ink);
   word-break: keep-all;
-  z-index: 70;
+  z-index: 100;
 }
 
 .palette-backdrop {
   backdrop-filter: blur(4px);
-  z-index: 69;
+  z-index: 99;
 }
 
 .card.palette .palette-input {
@@ -4018,6 +4018,11 @@
 .studio.ia-3panel[data-cad-workspace='Render'] [data-recovery-reopen='true'] {
   right: calc(var(--inspector-open-w, 324px) + 12px);
   bottom: 112px;
+}
+
+/* Keep recovery pill strictly above the bottom-right FEA/analysis contour MapLegend bar (#1512) */
+.studio.ia-3panel:has(.map-legend) [data-recovery-reopen='true'] {
+  bottom: 132px;
 }
 
 .studio.ia-3panel [data-sketch-plane-picker='true'] {

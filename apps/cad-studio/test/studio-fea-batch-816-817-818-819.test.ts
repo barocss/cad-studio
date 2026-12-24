@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { starterDoc } from '@barocss/cad-model/doc';
+import { applyDirectEditToHistory, evaluateDoc } from '@barocss/cad-model/engine';
 import enMfgExport from '../src/i18n/locales/en/mfg-export.json';
 import koMfgExport from '../src/i18n/locales/ko/mfg-export.json';
 import {
@@ -9,6 +13,7 @@ import {
 } from '../src/fea/modalMassCheck';
 import { evaluateMeshConvergence } from '../src/fea/meshConvergenceHint';
 import {
+  dominantAxisFromNormal,
   MAX_LOAD_AREA_MM2,
   MAX_PRESSURE_MPA,
   pressureToTotalForceN,
@@ -17,12 +22,22 @@ import {
 } from '../src/fea/boundaryConditionSpecs';
 import {
   MAX_DEFORMATION_SCALE,
+  applyScalarMapDeformationAndLegend,
   clampLegendRange,
   findStressExtrema,
   probeNearestNode,
   scaleDeformedPosition,
+  validateLegendRangeInput,
   type FeaNodeSample,
 } from '../src/fea/resultProbe';
+import { describeHistoryAction } from '../src/state/studioHistoryControls';
+import {
+  detectFixedLoadFaceConflicts,
+  solveStudioSimulation,
+  type SimulationFaceTargetWithConstraint,
+} from '../src/viewport/simulationFea';
+import { resolveWorkspacePaletteTarget } from '../src/app/workspacePaletteCommands';
+import { humanizeBrepFaceLabel } from '../src/ui/SimulateWorkspacePanel';
 
 test('#816: evaluates modal mesh mass and surfaces bounding-box approximation', () => {
   const bboxVolume = 60 * 40 * 25;
@@ -172,4 +187,168 @@ test('i18n parity for simulate FEA batch error and UI keys', () => {
   const enKeys = Object.keys(enMfgExport).filter(k => k.startsWith('simulate.'));
   const koKeys = Object.keys(koMfgExport).filter(k => k.startsWith('simulate.'));
   assert.deepEqual(enKeys.sort(), koKeys.sort());
+});
+
+test('#1510: roller constraint fixes only normal DOF, catches rigid-body sliding, flags fixed+load conflict & large deformation', () => {
+  assert.equal(dominantAxisFromNormal([0, 0, 1]), 'z');
+  assert.equal(dominantAxisFromNormal([-1, 0, 0]), 'x');
+  assert.equal(dominantAxisFromNormal([0, -1, 0]), 'y');
+
+  const doc = starterDoc();
+  const ev = evaluateDoc(doc, 0);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const body = ev.bodies[0];
+  const topFace = body.mesh.faces.find(f => f.name.includes('top'))!;
+  const sideFace = body.mesh.faces.find(f => f.name.includes('side'))!;
+  assert.ok(topFace && sideFace);
+
+  // 1. Single roller on Top Face + tangential -X load on Side Face -> under-constrained rigid body must NOT falsely converge!
+  const rollerTarget: SimulationFaceTargetWithConstraint = {
+    bodyKey: body.key,
+    face: topFace.name,
+    centroid: [...topFace.centroid] as [number, number, number],
+    normal: [...topFace.normal] as [number, number, number],
+    constraintKind: 'roller',
+    normalAxis: 'z',
+  };
+  const rollerOutcome = solveStudioSimulation(ev.bodies, {
+    version: 1,
+    material: 'aluminum-6061',
+    fixedFaces: [rollerTarget],
+    loads: [{
+      id: 'l1',
+      target: {
+        bodyKey: body.key,
+        face: sideFace.name,
+        centroid: [...sideFace.centroid] as [number, number, number],
+        normal: [...sideFace.normal] as [number, number, number],
+      },
+      magnitudeN: 1024,
+      direction: '-x',
+    }],
+    gravity: false,
+    targetSafetyFactor: 2.0,
+    displayField: 'vonMises',
+    meshDivisions: 8,
+  });
+  assert.equal(rollerOutcome.ok, false, 'Unconstrained tangential sliding on a single roller must fail rigid-body check');
+  if (!rollerOutcome.ok) {
+    assert.equal(rollerOutcome.errorKey, 'simulate.error.rigidBodyInsufficient');
+  }
+
+  // 2. Same-face Fixed Support + Load conflict detection
+  const conflicts = detectFixedLoadFaceConflicts({
+    version: 1,
+    material: 'aluminum-6061',
+    fixedFaces: [{ bodyKey: body.key, face: topFace.name }],
+    loads: [{ id: 'l1', target: { bodyKey: body.key, face: topFace.name }, magnitudeN: 250, direction: '-z' }],
+    gravity: false,
+    targetSafetyFactor: 2.0,
+    displayField: 'vonMises',
+    meshDivisions: 8,
+  });
+  assert.deepEqual(conflicts, [topFace.name]);
+
+  // 3. Extreme load (1e9 N) triggers largeDeformationWarning (> 5% of characteristic part length)
+  const hugeLoadOutcome = solveStudioSimulation(ev.bodies, {
+    version: 1,
+    material: 'aluminum-6061',
+    fixedFaces: [{ bodyKey: body.key, face: sideFace.name }],
+    loads: [{ id: 'l1', target: { bodyKey: body.key, face: topFace.name }, magnitudeN: 1e9, direction: '-z' }],
+    gravity: false,
+    targetSafetyFactor: 2.0,
+    displayField: 'vonMises',
+    meshDivisions: 8,
+  });
+  assert.equal(hugeLoadOutcome.ok, true);
+  if (hugeLoadOutcome.ok) {
+    assert.equal(hugeLoadOutcome.largeDeformationWarning, true);
+    assert.ok(hugeLoadOutcome.largeDeformationRatio > 0.05);
+    assert.equal(hugeLoadOutcome.constrainedDofCount, hugeLoadOutcome.fixedNodeCount * 3);
+  }
+});
+
+test('#1511: 3D deformation scale displaces ScalarMap mesh, legend rejects min>=max, thermal3D palette & offset-face history', () => {
+  // 1. Inverted legend range rejected & clampLegendRange never returns inverted min > max
+  const inv = validateLegendRangeInput('100', '10', 0, 4.77);
+  assert.equal(inv.valid, false);
+  if (!inv.valid) assert.equal(inv.errorKey, 'simulate.error.invertedLegendRange');
+  const clamped = clampLegendRange({ min: 100, max: 10 }, 0, 4.77);
+  assert.ok(clamped.min <= clamped.max, `clamped.min (${clamped.min}) must be <= clamped.max (${clamped.max})`);
+
+  // 2. Deformation scale visibly displaces refined ScalarMap mesh vertices
+  const doc = starterDoc();
+  const ev = evaluateDoc(doc, 0);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const body = ev.bodies[0];
+  const sideFace = body.mesh.faces.find(f => f.name.includes('side'))!;
+  const topFace = body.mesh.faces.find(f => f.name.includes('top'))!;
+  const solved = solveStudioSimulation(ev.bodies, {
+    version: 1,
+    material: 'aluminum-6061',
+    fixedFaces: [{ bodyKey: body.key, face: sideFace.name }],
+    loads: [{ id: 'l1', target: { bodyKey: body.key, face: topFace.name }, magnitudeN: 500, direction: '-z' }],
+    gravity: false,
+    targetSafetyFactor: 2.0,
+    displayField: 'vonMises',
+    meshDivisions: 8,
+  });
+  assert.equal(solved.ok, true);
+  if (solved.ok) {
+    assert.ok(solved.refinedDisplacements && solved.refinedDisplacements.length === solved.scalarMaps[0].mesh!.positions.length);
+    const deformedMaps = applyScalarMapDeformationAndLegend(solved.scalarMaps, solved.refinedDisplacements, 100, { min: 1, max: 20 });
+    const basePos = solved.scalarMaps[0].mesh!.positions;
+    const defPos = deformedMaps[0].mesh!.positions;
+    let maxDelta = 0;
+    for (let i = 0; i < basePos.length; i++) {
+      const d = Math.abs(defPos[i] - basePos[i]);
+      if (d > maxDelta) maxDelta = d;
+    }
+    assert.ok(maxDelta > 1e-3, `Expected deformed 3D mesh vertices to move at 100x scale, maxDelta=${maxDelta}`);
+    assert.deepEqual(deformedMaps[0].range, [1, 20]);
+  }
+
+  // 3. 3D Thermal Conduction palette command resolves to Simulate thermal subAction
+  assert.deepEqual(resolveWorkspacePaletteTarget('simulate-thermal-conduction'), {
+    workspace: 'Simulate',
+    subAction: 'simulate-thermal',
+  });
+
+  // 4. Offset face push-pull history description & simulation study history description
+  const outKey = Object.keys(doc.outputs)[0];
+  const pushPull = applyDirectEditToHistory(doc, {
+    kind: 'push-pull-face',
+    outputKey: outKey,
+    faces: [topFace.nativePlaneName ?? topFace.name.split('+')[0]],
+    distance: 10,
+  });
+  assert.equal(pushPull.doc.nodes.length, doc.nodes.length + 1);
+  assert.equal(describeHistoryAction(doc, pushPull.doc, 'ko'), '면 오프셋');
+  const simDoc = { ...doc, simulation: { version: 1 as const, material: 'steel-a36' as const, fixedFaces: [], loads: [], gravity: false, targetSafetyFactor: 2, displayField: 'vonMises' as const, meshDivisions: 10 } };
+  assert.equal(describeHistoryAction(doc, simDoc, 'ko'), '해석 설정');
+});
+
+test('#1512: Left rail Simulate icon, Palette z-index, recovery-reopen above map-legend, & KO face/direction labels', () => {
+  const srcRoot = path.resolve(process.cwd(), 'src');
+  const leftNavSrc = fs.readFileSync(path.join(srcRoot, 'ui/LeftNavigationPanel.tsx'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(srcRoot, 'ui/viewport-hud-layout.css'), 'utf8');
+  const advSrc = fs.readFileSync(path.join(srcRoot, 'ui/SimulateAdvancedSolverSection.tsx'), 'utf8');
+
+  assert.match(leftNavSrc, /id: 'Simulate'/, 'Left workbench rail must include 1-click Simulate icon');
+  assert.match(cssSrc, /:has\(\.map-legend\)\s*\[data-recovery-reopen='true'\]/, 'Recovery pill must offset above .map-legend');
+  assert.match(advSrc, /writeZip/, 'OpenFOAM / Elmer multi-file export must bundle ZIP archive');
+  assert.match(advSrc, /hasSupportFaces/, 'Buckling must require at least one support face');
+
+  const koT = (key: string, vars?: Record<string, string | number>) => {
+    let raw = (koMfgExport as Record<string, string>)[key] ?? key;
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) raw = raw.replace(`{${k}}`, String(v));
+    }
+    return raw;
+  };
+  assert.equal(humanizeBrepFaceLabel('n1.top', koT as never), '상단 면');
+  assert.equal(humanizeBrepFaceLabel('n1.side0', koT as never), '측면 1');
+  assert.equal(humanizeBrepFaceLabel('n1.top'), 'Top Face');
 });

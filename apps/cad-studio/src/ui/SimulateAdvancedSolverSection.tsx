@@ -23,14 +23,21 @@ import {
 } from '../fea/solverClient';
 import type { FeaMaterialId } from '@barocss/cad-cae/fea';
 import type { ExternalSolverKind } from '@barocss/cad-cae/solver-bridge';
+import {
+  solveThermalConduction3D,
+  type ThermalConductionResult,
+  type ThermalMaterialId,
+} from '@barocss/cad-cae/thermal';
+import { writeZip, type ZipEntry } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PropertyRow } from '@/components/ui/fields';
 import { Input } from '@/components/ui/input';
 import { PanelCard, StatusBanner } from '@/components/ui/panel';
+import { parsePositiveForceInput } from './SimulateWorkspacePanel';
 
-export type AdvancedStudyKind = 'static' | 'modal' | 'buckling';
+export type AdvancedStudyKind = 'static' | 'modal' | 'buckling' | 'thermal';
 
 export interface SimulateAdvancedSolverSectionProps {
   readonly bodies: readonly BodyResult[];
@@ -82,10 +89,21 @@ export interface ImportedVtkSummary {
 }
 
 const STUDY_TABS = Object.freeze([
-  Object.freeze({ id: 'static' as AdvancedStudyKind, label: 'Static' }),
-  Object.freeze({ id: 'modal' as AdvancedStudyKind, label: 'Modal' }),
-  Object.freeze({ id: 'buckling' as AdvancedStudyKind, label: 'Buckling' }),
+  Object.freeze({ id: 'static' as AdvancedStudyKind, labelKey: 'simulate.advanced.tabStatic' as const }),
+  Object.freeze({ id: 'modal' as AdvancedStudyKind, labelKey: 'simulate.advanced.tabModal' as const }),
+  Object.freeze({ id: 'buckling' as AdvancedStudyKind, labelKey: 'simulate.advanced.tabBuckling' as const }),
+  Object.freeze({ id: 'thermal' as AdvancedStudyKind, labelKey: 'simulate.advanced.tabThermal' as const }),
 ] as const);
+
+function mapFeaToThermalMaterial(material: FeaMaterialId): ThermalMaterialId {
+  switch (material) {
+    case 'aluminum-6061': return 'aluminum-6061';
+    case 'steel-a36': return 'steel-a36';
+    case 'stainless-304': return 'stainless-304';
+    case 'abs': return 'abs';
+    default: return 'aluminum-6061';
+  }
+}
 
 function partDimensionsFromBodies(bodies: readonly BodyResult[]): readonly [number, number, number] {
   let minX = Infinity;
@@ -154,6 +172,13 @@ export function SimulateAdvancedSolverSection({
   const { modalResult, modalSolvedSig, bucklingResult, bucklingSolvedSig, vtkSummary } = scopedResults;
   const refLoadN = simulateSession.bucklingRefLoadN;
   const setRefLoadN = (next: number) => patchSimulateSession({ bucklingRefLoadN: next });
+  const [refLoadText, setRefLoadText] = useState<string>(() => String(refLoadN));
+  const parsedRefLoad = parsePositiveForceInput(refLoadText);
+  const hasSupportFaces = selectedFixedFaceIds.length > 0;
+  const [thermalPowerText, setThermalPowerText] = useState('25');
+  const [thermalAmbientText, setThermalAmbientText] = useState('25');
+  const [thermalConvText, setThermalConvText] = useState('15');
+  const [thermalResult, setThermalResult] = useState<ThermalConductionResult | null>(null);
   const [solverNotice, setSolverNotice] = useState<string | null>(null);
   const [solverError, setSolverError] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
@@ -254,22 +279,71 @@ export function SimulateAdvancedSolverSection({
   const handleRunBuckling = async () => {
     const client = solverClientRef.current;
     if (!client) return;
+    if (!hasSupportFaces) {
+      setSolverError(t('simulate.advanced.bucklingRequireSupport'));
+      return;
+    }
+    if (!parsedRefLoad.valid) {
+      setSolverError(t('simulate.error.invalidForce'));
+      return;
+    }
+    const effectiveLoadN = parsedRefLoad.value;
+    setRefLoadN(effectiveLoadN);
     const expectedDocGen = docGenerationRef.current;
     setSolverError(null);
     setBusy(true);
     try {
-      const result = await client.solveBuckling(partDims, material, refLoadN);
+      const result = await client.solveBuckling(partDims, material, effectiveLoadN);
       if (docGenerationRef.current !== expectedDocGen) return;
       patchSimulateSession({
         resultsDocGeneration: expectedDocGen,
         bucklingResult: result,
         bucklingSolvedSig: bucklingInputSig,
-        bucklingRefLoadN: refLoadN,
+        bucklingRefLoadN: effectiveLoadN,
       });
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleRunThermal = () => {
+    setSolverError(null);
+    const powerW = Number(thermalPowerText);
+    const ambientC = Number(thermalAmbientText);
+    const convH = Number(thermalConvText);
+    if (!Number.isFinite(powerW) || powerW <= 0 || !Number.isFinite(ambientC) || !Number.isFinite(convH) || convH <= 0) {
+      setSolverError(t('simulate.error.invalidForce'));
+      return;
+    }
+    try {
+      const [lx, ly, lz] = partDims;
+      const result = solveThermalConduction3D({
+        boundsMM: [[0, 0, 0], [lx, ly, lz]],
+        resolution: [12, 8, 6],
+        material: mapFeaToThermalMaterial(material),
+        boundaries: {
+          minZ: { kind: 'convection', hWPerM2K: convH * 0.6, ambientTempC: ambientC },
+          maxZ: { kind: 'convection', hWPerM2K: convH, ambientTempC: ambientC },
+          minX: { kind: 'convection', hWPerM2K: convH * 0.4, ambientTempC: ambientC },
+          maxX: { kind: 'convection', hWPerM2K: convH * 0.4, ambientTempC: ambientC },
+          minY: { kind: 'insulated' },
+          maxY: { kind: 'insulated' },
+        },
+        heatSources: [
+          {
+            boundsMM: [[lx * 0.3, ly * 0.3, lz * 0.5], [lx * 0.7, ly * 0.7, lz]],
+            powerW,
+          },
+        ],
+        mode: 'steady',
+        toleranceC: 1e-3,
+        maxIterations: 2000,
+      });
+      setThermalResult(result);
+    } catch (err) {
+      setSolverError(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -284,16 +358,40 @@ export function SimulateAdvancedSolverSection({
         ? { positions: first.positions, indices: first.indices }
         : undefined;
       const bundle = await client.exportBundle(solver, partDims, material, 'barocss_part', openfoamGeometry);
-      const primaryContent = bundle.files[bundle.entryFile] ?? Object.values(bundle.files)[0] ?? '';
-      const blob = new Blob([primaryContent], { type: 'text/plain;charset=utf-8' });
+      const fileEntries = Object.entries(bundle.files);
+      let blob: Blob;
+      let downloadName: string;
+      if (fileEntries.length > 1) {
+        const encoder = new TextEncoder();
+        const zipEntries: ZipEntry[] = fileEntries.map(([path, content]) => ({
+          name: path,
+          data: encoder.encode(content),
+          deflate: true,
+        }));
+        const zipBytes = await writeZip(zipEntries, new Date());
+        blob = new Blob([zipBytes as BlobPart], { type: 'application/zip' });
+        downloadName = `barocss-${solver}-case.zip`;
+      } else {
+        const primaryContent = bundle.files[bundle.entryFile] ?? Object.values(bundle.files)[0] ?? '';
+        blob = new Blob([primaryContent], { type: 'text/plain;charset=utf-8' });
+        downloadName = bundle.entryFile.split('/').pop() ?? `barocss-${solver}.txt`;
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = bundle.entryFile.split('/').pop() ?? `barocss-${solver}.txt`;
+      a.download = downloadName;
+      a.style.display = 'none';
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setSolverNotice(
-        `Exported ${solver.toUpperCase()} (${Object.keys(bundle.files).length} file${Object.keys(bundle.files).length > 1 ? 's' : ''}, ${bundle.meshStats.elementCount} elem · ${bundle.entryFile})`,
+        t('simulate.advanced.exportNotice', {
+          solver: solver.toUpperCase(),
+          count: fileEntries.length,
+          elements: bundle.meshStats.elementCount,
+          entry: downloadName,
+        }),
       );
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
@@ -329,13 +427,13 @@ export function SimulateAdvancedSolverSection({
       <PanelCard className="flex flex-col gap-2" aria-label="FEA Study Switcher">
         <div className="flex items-center justify-between gap-1">
           <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-foreground">
-            FEA Study Type
+            {t('simulate.advanced.studyTypeTitle')}
           </span>
           <Badge variant="outline" className="font-mono text-[9.5px]">
             {partDims[0].toFixed(0)}×{partDims[1].toFixed(0)}×{partDims[2].toFixed(0)} mm
           </Badge>
         </div>
-        <div className="grid grid-cols-3 gap-1" role="tablist" aria-label="Simulation study type">
+        <div className="grid grid-cols-4 gap-1" role="tablist" aria-label="Simulation study type">
           {STUDY_TABS.map(tab => (
             <Button
               key={tab.id}
@@ -345,9 +443,10 @@ export function SimulateAdvancedSolverSection({
               role="tab"
               aria-selected={activeStudy === tab.id}
               data-sim-study-tab={tab.id}
+              className="min-w-0 truncate px-1"
               onClick={() => onActiveStudy(tab.id)}
             >
-              {tab.label}
+              {t(tab.labelKey)}
             </Button>
           ))}
         </div>
@@ -355,7 +454,11 @@ export function SimulateAdvancedSolverSection({
         {activeStudy !== 'static' && staticOverlayActive && (
           <StatusBanner tone="info" data-sim-static-overlay-notice="true">
             {t('simulate.freshness.staticOverlayNotice', {
-              study: activeStudy === 'buckling' ? 'Buckling' : 'Modal',
+              study: activeStudy === 'buckling'
+                ? t('simulate.advanced.tabBuckling')
+                : activeStudy === 'thermal'
+                  ? t('simulate.advanced.tabThermal')
+                  : t('simulate.advanced.tabModal'),
             })}
           </StatusBanner>
         )}
@@ -364,29 +467,29 @@ export function SimulateAdvancedSolverSection({
           <div className="flex flex-col gap-1.5" data-sim-modal-panel="true">
             {modalResult && modalStale && (
               <StatusBanner tone="warn" data-sim-modal-stale="true">
-                <div className="flex items-center justify-between gap-2">
-                  <span>{t('simulate.freshness.modalStale')}</span>
-                  <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => void handleRunModal()}>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="min-w-0 flex-1">{t('simulate.freshness.modalStale')}</span>
+                  <Button type="button" size="xs" variant="outline" className="shrink-0 whitespace-nowrap" disabled={busy} onClick={() => void handleRunModal()}>
                     {t('simulate.freshness.resolveBtn')}
                   </Button>
                 </div>
               </StatusBanner>
             )}
             <Button type="button" size="sm" variant="default" disabled={busy} data-sim-run-modal="true" onClick={() => void handleRunModal()}>
-              Solve Modal Frequencies (f₁–f₄)
+              {t('simulate.advanced.solveModalBtn')}
             </Button>
             {modalResult && (
               <div className="flex flex-col gap-0.5 rounded border border-border/60 bg-background/60 p-2" data-sim-modal-freshness={modalStale ? 'stale' : 'fresh'}>
                 {modalResult.modes.map(mode => (
                   <PropertyRow
                     key={mode.modeIndex}
-                    label={`Mode ${mode.modeIndex}`}
+                    label={t('simulate.advanced.modeLabel', { index: mode.modeIndex })}
                     value={`${mode.frequencyHz.toFixed(1)} Hz`}
                   />
                 ))}
                 <PropertyRow
-                  label="Mass / Status"
-                  value={`${modalResult.totalMassGrams.toFixed(1)} g · ${modalResult.converged ? 'Converged' : 'Iter limit'}`}
+                  label={t('simulate.advanced.massStatusLabel')}
+                  value={`${modalResult.totalMassGrams.toFixed(1)} g · ${modalResult.converged ? t('simulate.advanced.convergedLabel') : t('simulate.advanced.iterLimitLabel')}`}
                 />
                 <PropertyRow
                   label={t('simulate.modal.massCheckLabel')}
@@ -425,25 +528,51 @@ export function SimulateAdvancedSolverSection({
         {activeStudy === 'buckling' && (
           <div className="flex flex-col gap-1.5" data-sim-buckling-panel="true">
             <label className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-muted-foreground">Compressive Ref Load (N)</span>
+              <span className="min-w-0 truncate text-muted-foreground">{t('simulate.advanced.bucklingRefLoad')}</span>
               <Input
-                type="number"
-                aria-label="Buckling reference load Newtons"
-                min={10}
-                step={100}
-                className="h-7 w-28 text-xs"
-                value={refLoadN}
-                onChange={e => setRefLoadN(Math.max(10, Number(e.target.value) || 1000))}
+                type="text"
+                inputMode="decimal"
+                aria-label={t('simulate.advanced.bucklingRefLoad')}
+                aria-invalid={!parsedRefLoad.valid || undefined}
+                className={`h-7 w-24 shrink-0 text-right font-mono text-xs ${!parsedRefLoad.valid ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
+                value={refLoadText}
+                onChange={e => {
+                  const raw = e.target.value;
+                  setRefLoadText(raw);
+                  const next = parsePositiveForceInput(raw);
+                  if (next.valid) setRefLoadN(next.value);
+                }}
+                onBlur={() => {
+                  if (parsedRefLoad.valid) setRefLoadText(String(parsedRefLoad.value));
+                }}
+                onKeyDown={e => e.stopPropagation()}
               />
             </label>
-            <Button type="button" size="sm" variant="default" disabled={busy} data-sim-run-buckling="true" onClick={() => void handleRunBuckling()}>
-              Solve Linear Buckling (λ_cr)
+            {!parsedRefLoad.valid && (
+              <div role="alert" data-sim-buckling-load-error="true" className="text-right text-[11px] font-medium text-destructive">
+                {t('simulate.error.invalidForce')}
+              </div>
+            )}
+            {!hasSupportFaces && (
+              <StatusBanner tone="warn" data-sim-buckling-no-support="true">
+                {t('simulate.advanced.bucklingRequireSupport')}
+              </StatusBanner>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="default"
+              disabled={busy || !hasSupportFaces || !parsedRefLoad.valid}
+              data-sim-run-buckling="true"
+              onClick={() => void handleRunBuckling()}
+            >
+              {t('simulate.advanced.solveBucklingBtn')}
             </Button>
             {bucklingResult && bucklingStale && (
               <StatusBanner tone="warn" data-sim-buckling-stale="true">
-                <div className="flex items-center justify-between gap-2">
-                  <span>{t('simulate.freshness.bucklingStale')}</span>
-                  <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => void handleRunBuckling()}>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="min-w-0 flex-1">{t('simulate.freshness.bucklingStale')}</span>
+                  <Button type="button" size="xs" variant="outline" className="shrink-0 whitespace-nowrap" disabled={busy || !hasSupportFaces || !parsedRefLoad.valid} onClick={() => void handleRunBuckling()}>
                     {t('simulate.freshness.resolveBtn')}
                   </Button>
                 </div>
@@ -452,17 +581,83 @@ export function SimulateAdvancedSolverSection({
             {bucklingResult && (
               <div className="flex flex-col gap-0.5 rounded border border-border/60 bg-background/60 p-2" data-sim-buckling-freshness={bucklingStale ? 'stale' : 'fresh'}>
                 <PropertyRow
-                  label="Critical Multiplier λ₁"
+                  label={t('simulate.advanced.bucklingCriticalFactor')}
                   tone={bucklingResult.criticalLoadFactor >= 2 ? 'ok' : 'danger'}
                   value={`${bucklingResult.criticalLoadFactor.toFixed(2)}×`}
                 />
                 <PropertyRow
-                  label="Critical Load P_cr"
+                  label={t('simulate.advanced.bucklingCriticalLoad')}
                   value={`${(bucklingResult.criticalLoadFactor * refLoadN).toFixed(0)} N`}
                 />
                 <PropertyRow
-                  label="Ref Static Stress"
+                  label={t('simulate.advanced.bucklingRefStress')}
                   value={`${bucklingResult.staticMaxVonMisesMPa.toFixed(1)} MPa`}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeStudy === 'thermal' && (
+          <div className="flex flex-col gap-1.5" data-sim-thermal-panel="true">
+            <div className="grid grid-cols-3 gap-1.5">
+              <label className="flex min-w-0 flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+                <span className="truncate">{t('simulate.advanced.thermalPowerLabel')}</span>
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label={t('simulate.advanced.thermalPowerLabel')}
+                  className="h-7 w-full min-w-0 px-1.5 font-mono text-xs"
+                  value={thermalPowerText}
+                  onChange={e => setThermalPowerText(e.target.value)}
+                  onKeyDown={e => e.stopPropagation()}
+                />
+              </label>
+              <label className="flex min-w-0 flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+                <span className="truncate">{t('simulate.advanced.thermalAmbientLabel')}</span>
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label={t('simulate.advanced.thermalAmbientLabel')}
+                  className="h-7 w-full min-w-0 px-1.5 font-mono text-xs"
+                  value={thermalAmbientText}
+                  onChange={e => setThermalAmbientText(e.target.value)}
+                  onKeyDown={e => e.stopPropagation()}
+                />
+              </label>
+              <label className="flex min-w-0 flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+                <span className="truncate">{t('simulate.advanced.thermalConvLabel')}</span>
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label={t('simulate.advanced.thermalConvLabel')}
+                  className="h-7 w-full min-w-0 px-1.5 font-mono text-xs"
+                  value={thermalConvText}
+                  onChange={e => setThermalConvText(e.target.value)}
+                  onKeyDown={e => e.stopPropagation()}
+                />
+              </label>
+            </div>
+            <Button type="button" size="sm" variant="default" disabled={busy} data-sim-run-thermal="true" onClick={handleRunThermal}>
+              {t('simulate.advanced.solveThermalBtn')}
+            </Button>
+            {thermalResult && (
+              <div className="flex flex-col gap-0.5 rounded border border-border/60 bg-background/60 p-2" data-sim-thermal-result="true">
+                <PropertyRow
+                  label={t('simulate.advanced.thermalMaxTemp')}
+                  value={`${thermalResult.maxTempC.toFixed(1)} °C`}
+                />
+                <PropertyRow
+                  label={t('simulate.advanced.thermalMinTemp')}
+                  value={`${thermalResult.minTempC.toFixed(1)} °C`}
+                />
+                <PropertyRow
+                  label={t('simulate.advanced.thermalDeltaT')}
+                  value={`${Math.max(0, thermalResult.maxTempC - (Number(thermalAmbientText) || 25)).toFixed(1)} °C`}
+                />
+                <PropertyRow
+                  label={t('simulate.advanced.thermalResistance')}
+                  value={`${(Math.max(0, thermalResult.maxTempC - (Number(thermalAmbientText) || 25)) / Math.max(1e-6, Number(thermalPowerText) || 1)).toFixed(2)} K/W`}
                 />
               </div>
             )}
@@ -471,10 +666,10 @@ export function SimulateAdvancedSolverSection({
       </PanelCard>
 
       {/* External Solver Bridge: CalculiX / OpenFOAM / Elmer + VTK Import */}
-      <PanelCard className="flex flex-col gap-1.5" data-sim-solver-bridge="true" aria-label="External Solver Bridge">
-        <div className="flex items-center justify-between gap-1">
+      <PanelCard className="flex flex-col gap-1.5" data-sim-solver-bridge="true" aria-label={t('simulate.advanced.bridgeTitle')}>
+        <div className="flex flex-wrap items-center justify-between gap-1">
           <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-foreground">
-            External Solver Bridge
+            {t('simulate.advanced.bridgeTitle')}
           </span>
           <Badge variant="secondary" className="font-mono text-[9.5px]">
             CalculiX · OpenFOAM · Elmer
@@ -491,12 +686,12 @@ export function SimulateAdvancedSolverSection({
             Elmer .sif
           </Button>
         </div>
-        <div className="flex items-center justify-between gap-2 pt-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <Input
             ref={vtkInputRef}
             type="file"
             accept=".vtk,.txt"
-            aria-label="Import VTK solver result"
+            aria-label={t('simulate.advanced.importVtkBtn')}
             className="sr-only"
             onChange={e => {
               const file = e.target.files?.[0];
@@ -512,7 +707,7 @@ export function SimulateAdvancedSolverSection({
             data-solver-import-vtk="true"
             onClick={() => vtkInputRef.current?.click()}
           >
-            Import VTK Result (.vtk)
+            {t('simulate.advanced.importVtkBtn')}
           </Button>
           {vtkSummary && (
             <Badge variant="outline" className="truncate font-mono text-[9.5px]" data-solver-vtk-summary="true">
