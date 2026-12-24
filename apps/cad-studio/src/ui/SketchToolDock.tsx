@@ -78,6 +78,8 @@ export interface SketchToolDockProps {
   readonly regionShadeEnabled?: boolean;
   readonly onToggleRegionShade?: () => void;
   readonly onSelectSketchTool: (tool: SketchTool) => void;
+  readonly regularPolygonSides?: number;
+  readonly onChangeRegularPolygonSides?: (sides: number) => void;
   readonly onInsertRegularPolygon?: (sides?: number) => void;
   readonly onChangeCanvasMode: (mode: CanvasVectorTool | null) => void;
   readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
@@ -348,6 +350,8 @@ export function SketchToolDock({
   regionShadeEnabled = true,
   onToggleRegionShade,
   onSelectSketchTool,
+  regularPolygonSides = 6,
+  onChangeRegularPolygonSides,
   onInsertRegularPolygon,
   onChangeCanvasMode,
   onChangeSymmetryAxis,
@@ -887,18 +891,30 @@ export function SketchToolDock({
           )}
         </div>
 
-        {/* 3. Rectangle & Slot Split Tool (R / ⇧O) — Corner Rectangle, Center Rectangle & Slot */}
+        {/* 3. Rectangle, Slot & Regular Polygon Split Tool (R / ⇧O) */}
         <div className="relative">
           <PillToolButton
-            icon={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'slot' ? <SketchFlyoutIcon id="slot" /> : <Icon name="cad-sk-rect" />}
-            label={
-              !activeCanvasMode && activeModifyPill === null && sketch.tool === 'slot'
-                ? t('sketch.shape.slot')
-                : centerRectangleMode
-                  ? t('sketch.tool.rectCenterShort')
-                  : t('sketch.tool.rectShort')
+            icon={
+              activeCanvasMode === 'regular-polygon'
+                ? <SketchFlyoutIcon id="polygon" />
+                : !activeCanvasMode && activeModifyPill === null && sketch.tool === 'slot'
+                  ? <SketchFlyoutIcon id="slot" />
+                  : <Icon name="cad-sk-rect" />
             }
-            active={!activeCanvasMode && activeModifyPill === null && (sketch.tool === 'rectangle' || sketch.tool === 'slot')}
+            label={
+              activeCanvasMode === 'regular-polygon'
+                ? t('sketch.shape.regularPolygonShort')
+                : !activeCanvasMode && activeModifyPill === null && sketch.tool === 'slot'
+                  ? t('sketch.shape.slot')
+                  : centerRectangleMode
+                    ? t('sketch.tool.rectCenterShort')
+                    : t('sketch.tool.rectShort')
+            }
+            active={
+              activeModifyPill === null
+              && (activeCanvasMode === 'regular-polygon'
+                || (!activeCanvasMode && (sketch.tool === 'rectangle' || sketch.tool === 'slot')))
+            }
             hasMenu
             menuOpen={openFlyout === 'rect'}
             menuAriaLabel={t('sketch.flyout.rectSlots')}
@@ -909,6 +925,9 @@ export function SketchToolDock({
             onClick={() => {
               setOpenFlyout(null);
               setActiveModifyPill(null);
+              if (activeCanvasMode === 'regular-polygon') {
+                return;
+              }
               onChangeCanvasMode(null);
               onSelectSketchTool(sketch.tool === 'slot' ? 'slot' : 'rectangle');
             }}
@@ -973,13 +992,15 @@ export function SketchToolDock({
                   <ToolbarPopoverDivider />
                   <ToolbarPopoverItem
                     icon={<SketchFlyoutIcon id="polygon" />}
+                    active={activeCanvasMode === 'regular-polygon'}
+                    checked={activeCanvasMode === 'regular-polygon'}
                     data-sketch-rect-mode="regular-polygon"
                     data-sketch-shape-item="regular-polygon"
                     onClick={() => {
                       setOpenFlyout(null);
                       setActiveModifyPill(null);
-                      onChangeCanvasMode(null);
-                      onInsertRegularPolygon(6);
+                      onSelectSketchTool('select');
+                      onChangeCanvasMode('regular-polygon');
                     }}
                   >
                     {t('sketch.shape.regularPolygon')}
@@ -1496,6 +1517,63 @@ export function SketchToolDock({
           </>
         )}
       </FloatingPillToolbar>
+
+      {/* Regular Polygon Inline Option Pill (Sides 3–64 + Click-Drag / Origin Insert — #639) */}
+      {activeCanvasMode === 'regular-polygon' && activeModifyPill === null && openFlyout === null && (
+        <div
+          className="pointer-events-auto mt-1 flex flex-wrap items-center gap-2 rounded-full border border-primary/50 bg-popover/96 px-3 py-1 text-[12px] shadow-lg backdrop-blur-md"
+          role="toolbar"
+          aria-label={t('sketch.shape.regularPolygon')}
+          data-sketch-regular-polygon-bar="true"
+          onPointerDown={e => e.stopPropagation()}
+        >
+          <label className="flex items-center gap-1.5 text-[12px] font-medium text-foreground">
+            <span>{t('sketch.regularPolygon.sides')}</span>
+            <Input
+              type="number"
+              min={3}
+              max={64}
+              step={1}
+              aria-label={t('sketch.regularPolygon.sidesAria')}
+              data-regular-polygon-sides-input="true"
+              value={regularPolygonSides}
+              className="h-6 w-14 px-1.5 font-mono text-[12px]"
+              onChange={e => {
+                const n = Number(e.target.value);
+                if (Number.isFinite(n)) {
+                  onChangeRegularPolygonSides?.(Math.max(3, Math.min(64, Math.round(n))));
+                }
+              }}
+              onKeyDown={e => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  onInsertRegularPolygon?.(regularPolygonSides);
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  onChangeCanvasMode(null);
+                }
+              }}
+            />
+          </label>
+          <span className="hidden text-[12px] text-muted-foreground sm:inline">
+            · {t('sketch.regularPolygon.hint', { sides: regularPolygonSides })}
+          </span>
+          {onInsertRegularPolygon && (
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              className="h-[26px] rounded-full border border-primary/55 px-2.5 text-[12px] font-medium text-foreground"
+              data-regular-polygon-insert="true"
+              onClick={() => onInsertRegularPolygon(regularPolygonSides)}
+            >
+              {t('sketch.regularPolygon.insertBtn')}
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Active Open-Chain Helper Pill (Line / Arc mid-draw: 1-click End Line / Close Loop + precision Tab hint) */}
       {!activeCanvasMode && activeModifyPill === null && openFlyout === null && hasActiveOpenSketchChain(sketch) && sketch.shape?.kind === 'polygon' && (

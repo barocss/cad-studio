@@ -31,7 +31,14 @@ import {
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { applyFloatingConstraintToSketch, computeAnalyticBulgeForRadius } from './canvasVectorNetwork';
 import { findSketchOpenEnds } from './openEnds';
-import { applyShapesToSketch, getSketchShapes, isShapeFixed, setShapeFixed } from './sketch2dTransform';
+import {
+  addSketchGeometricConstraint,
+  applyShapesToSketch,
+  getSketchShapes,
+  isShapeFixed,
+  setShapeFixed,
+  type PersistedGeometricConstraintKind,
+} from './sketch2dTransform';
 import { computeSketchDofReport, type SketchDofItem, type SketchDofReport, type SketchZoomBounds2D } from './sketchDofReport';
 import { expandSketchShapesForRegions, hasAutoExtrudableRegion } from './sketchUxV2';
 import { rectangleToPolygon } from './vectorNetworkSketch';
@@ -700,9 +707,16 @@ export function applyAdaptiveConstraintWithConflictCheck(
       (e): e is { idx: number; shape: Polygon } => e.shape.kind === 'polygon' && isOpenStraightLine(e.shape),
     );
     const round2 = (n: number) => Math.round(n * 100) / 100;
-    const commitMultiShapes = (updates: ReadonlyMap<number, SketchShape>, customSummary?: string): AdaptiveConstraintApplyResult => {
+    const commitMultiShapes = (
+      updates: ReadonlyMap<number, SketchShape>,
+      customSummary?: string,
+      persistConstraint?: { readonly kind: PersistedGeometricConstraintKind; readonly indices: readonly number[] },
+    ): AdaptiveConstraintApplyResult => {
       const nextShapes = allShapes.map((sh, i) => updates.get(i) ?? sh);
-      const next = applyShapesToSketch(sketch, nextShapes, validShapeIndices[0]!, { preserveRegions: true });
+      let next = applyShapesToSketch(sketch, nextShapes, validShapeIndices[0]!, { preserveRegions: true });
+      if (persistConstraint) {
+        next = addSketchGeometricConstraint(next, persistConstraint.kind, persistConstraint.indices);
+      }
       const dofAfter = computeSketchDofReport(next)?.dof ?? dofBefore;
       return {
         ok: true,
@@ -755,7 +769,10 @@ export function applyAdaptiveConstraintWithConflictCheck(
           });
         }
         if (updates.size > 0) {
-          return commitMultiShapes(updates);
+          return commitMultiShapes(updates, undefined, {
+            kind: constraintId,
+            indices: openLines.map(e => e.idx),
+          });
         }
       }
     }
@@ -791,7 +808,10 @@ export function applyAdaptiveConstraintWithConflictCheck(
               lengths: { ...(item.shape.lengths ?? {}), 0: targetRounded },
             });
           }
-          return commitMultiShapes(updates);
+          return commitMultiShapes(updates, undefined, {
+            kind: 'equal',
+            indices: openLines.map(e => e.idx),
+          });
         }
       }
       const circles = selectedEntries.filter(
@@ -803,7 +823,12 @@ export function applyAdaptiveConstraintWithConflictCheck(
         for (const item of circles.slice(1)) {
           updates.set(item.idx, { ...item.shape, r: targetR });
         }
-        if (updates.size > 0) return commitMultiShapes(updates);
+        if (updates.size > 0) {
+          return commitMultiShapes(updates, undefined, {
+            kind: 'equal',
+            indices: circles.map(e => e.idx),
+          });
+        }
       }
       const rects = selectedEntries.filter(
         (e): e is { idx: number; shape: Extract<SketchShape, { kind: 'rectangle' }> } => e.shape.kind === 'rectangle',
@@ -821,7 +846,12 @@ export function applyAdaptiveConstraintWithConflictCheck(
             b: [round2(cx + w0 * 0.5), round2(cy + h0 * 0.5)],
           });
         }
-        if (updates.size > 0) return commitMultiShapes(updates);
+        if (updates.size > 0) {
+          return commitMultiShapes(updates, undefined, {
+            kind: 'equal',
+            indices: rects.map(e => e.idx),
+          });
+        }
       }
       const openArcsEq = selectedEntries.filter(
         (e): e is { idx: number; shape: Polygon } => e.shape.kind === 'polygon' && isOpenArcSegment(e.shape),
@@ -846,7 +876,12 @@ export function applyAdaptiveConstraintWithConflictCheck(
               });
             }
           }
-          if (updates.size > 0) return commitMultiShapes(updates);
+          if (updates.size > 0) {
+            return commitMultiShapes(updates, undefined, {
+              kind: 'equal',
+              indices: openArcsEq.map(e => e.idx),
+            });
+          }
         }
       }
       const slotsEq = selectedEntries.filter(
@@ -868,7 +903,12 @@ export function applyAdaptiveConstraintWithConflictCheck(
             r: refSlot.r,
           });
         }
-        if (updates.size > 0) return commitMultiShapes(updates);
+        if (updates.size > 0) {
+          return commitMultiShapes(updates, undefined, {
+            kind: 'equal',
+            indices: slotsEq.map(e => e.idx),
+          });
+        }
       }
     }
 
@@ -892,7 +932,10 @@ export function applyAdaptiveConstraintWithConflictCheck(
       }
       const nextPts = movPts.map((p, i) => (i === bestMovIdx ? [bestRef[0], bestRef[1]] as [number, number] : p));
       const updates = new Map<number, SketchShape>([[moveItem.idx, { ...moveItem.shape, points: nextPts }]]);
-      return commitMultiShapes(updates);
+      return commitMultiShapes(updates, undefined, {
+        kind: 'coincident',
+        indices: [openLines[0]!.idx, moveItem.idx],
+      });
     }
 
     if ((constraintId === 'horizontal' || constraintId === 'vertical') && openLines.length >= 2) {

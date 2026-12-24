@@ -25,10 +25,11 @@ function toggleDrivenDraftString(raw: string): string {
 
 export interface CanvasVnInlinePopoversProps {
   onClearInstantSizing: (() => void) | undefined;
+  onNotify?: (title: string, hint?: string) => void;
   inlineDim: InlineDimEditorState | null;
   setInlineDim: import("react").Dispatch<import("react").SetStateAction<InlineDimEditorState | null>>;
-  instantSizeDraft: { readonly shapeIndex: number; readonly kind: "rectangle" | "circle"; readonly primary: string; readonly secondary: string; readonly activeField: "primary" | "secondary"; } | null;
-  setInstantSizeDraft: import("react").Dispatch<import("react").SetStateAction<{ readonly shapeIndex: number; readonly kind: "rectangle" | "circle"; readonly primary: string; readonly secondary: string; readonly activeField: "primary" | "secondary"; } | null>>;
+  instantSizeDraft: { readonly shapeIndex: number; readonly kind: "rectangle" | "circle" | "slot"; readonly primary: string; readonly secondary: string; readonly activeField: "primary" | "secondary"; } | null;
+  setInstantSizeDraft: import("react").Dispatch<import("react").SetStateAction<{ readonly shapeIndex: number; readonly kind: "rectangle" | "circle" | "slot"; readonly primary: string; readonly secondary: string; readonly activeField: "primary" | "secondary"; } | null>>;
   instantPrimaryRef: import("react").RefObject<HTMLInputElement | null>;
   instantSecondaryRef: import("react").RefObject<HTMLInputElement | null>;
   shapes: readonly SketchShape[];
@@ -37,7 +38,7 @@ export interface CanvasVnInlinePopoversProps {
   inlineDimScreen: readonly [number, number] | null;
 }
 export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
-  const { onClearInstantSizing, inlineDim, setInlineDim, instantSizeDraft, setInstantSizeDraft, instantPrimaryRef, instantSecondaryRef, shapes, applyShapesUpdate, handleCommitInlineDim, inlineDimScreen } = props;
+  const { onClearInstantSizing, onNotify, inlineDim, setInlineDim, instantSizeDraft, setInstantSizeDraft, instantPrimaryRef, instantSecondaryRef, shapes, applyShapesUpdate, handleCommitInlineDim, inlineDimScreen } = props;
   const t = useStudioT();
   const isDriven = inlineDim ? isWrappedDrivenDraft(inlineDim.value) : false;
   const inlineDimInputRef = useRef<HTMLInputElement | null>(null);
@@ -129,7 +130,7 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
         </div>
       )}
 
-      {/* Instant Post-Draw Numeric Size Entry HUD (`40 Tab 24 Enter` / `32 Enter` — #117) */}
+      {/* Instant Post-Draw Numeric Size Entry HUD (`60 Tab 40 Enter` / `32 Enter` — #117, #587) */}
       {instantSizeDraft && (
         <div
           className="pointer-events-auto absolute bottom-24 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-sky-400/75 bg-popover/95 px-3 py-1.5 text-xs shadow-2xl backdrop-blur-md"
@@ -137,21 +138,28 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
           onPointerDown={e => e.stopPropagation()}
         >
           <span className="font-mono text-[10.5px] font-medium text-muted-foreground">
-            {instantSizeDraft.kind === 'circle' ? 'Ø' : 'W'}
+            {instantSizeDraft.kind === 'circle' ? 'Ø' : instantSizeDraft.kind === 'slot' ? 'L' : 'W'}
           </span>
           <Input
             ref={instantPrimaryRef}
             autoFocus
             type="number"
             step="any"
-            aria-label={instantSizeDraft.kind === 'circle' ? 'Instant circle diameter mm' : 'Instant rectangle width mm'}
+            aria-label={
+              instantSizeDraft.kind === 'circle'
+                ? 'Instant circle diameter mm'
+                : instantSizeDraft.kind === 'slot'
+                  ? 'Instant slot length mm'
+                  : 'Instant rectangle width mm'
+            }
             className="h-6 w-16 px-1.5 font-mono text-xs"
             value={instantSizeDraft.primary}
             onChange={e => setInstantSizeDraft(prev => (prev ? { ...prev, primary: e.target.value } : null))}
             onKeyDown={e => {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               e.stopPropagation();
-              if (e.key === 'Tab' && instantSizeDraft.kind === 'rectangle') {
+              const hasSecondary = instantSizeDraft.kind === 'rectangle' || instantSizeDraft.kind === 'slot';
+              if (e.key === 'Tab' && hasSecondary) {
                 e.preventDefault();
                 setInstantSizeDraft(prev => (prev ? { ...prev, activeField: 'secondary' } : null));
                 instantSecondaryRef.current?.focus();
@@ -159,7 +167,11 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
               } else if (e.key === 'Enter') {
                 e.preventDefault();
                 const pVal = Number(instantSizeDraft.primary);
-                const sVal = instantSizeDraft.kind === 'rectangle' ? Number(instantSizeDraft.secondary) : undefined;
+                const sVal = hasSecondary ? Number(instantSizeDraft.secondary) : undefined;
+                if (!Number.isFinite(pVal) || pVal <= 0 || (hasSecondary && sVal !== undefined && (!Number.isFinite(sVal) || sVal <= 0))) {
+                  onNotify?.(t('sketch.validation.dimensionPositive'));
+                  return;
+                }
                 const target = shapes[instantSizeDraft.shapeIndex];
                 const resized = target ? applyInstantPostDrawSize(target, pVal, sVal) : null;
                 if (resized) {
@@ -175,14 +187,16 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
               }
             }}
           />
-          {instantSizeDraft.kind === 'rectangle' && (
+          {(instantSizeDraft.kind === 'rectangle' || instantSizeDraft.kind === 'slot') && (
             <>
-              <span className="font-mono text-[10.5px] text-muted-foreground">× H</span>
+              <span className="font-mono text-[10.5px] text-muted-foreground">
+                {instantSizeDraft.kind === 'slot' ? '× W' : '× H'}
+              </span>
               <Input
                 ref={instantSecondaryRef}
                 type="number"
                 step="any"
-                aria-label="Instant rectangle height mm"
+                aria-label={instantSizeDraft.kind === 'slot' ? 'Instant slot width mm' : 'Instant rectangle height mm'}
                 className="h-6 w-16 px-1.5 font-mono text-xs"
                 value={instantSizeDraft.secondary}
                 onChange={e => setInstantSizeDraft(prev => (prev ? { ...prev, secondary: e.target.value } : null))}
@@ -193,6 +207,10 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
                     e.preventDefault();
                     const pVal = Number(instantSizeDraft.primary);
                     const sVal = Number(instantSizeDraft.secondary);
+                    if (!Number.isFinite(pVal) || pVal <= 0 || !Number.isFinite(sVal) || sVal <= 0) {
+                      onNotify?.(t('sketch.validation.dimensionPositive'));
+                      return;
+                    }
                     const target = shapes[instantSizeDraft.shapeIndex];
                     const resized = target ? applyInstantPostDrawSize(target, pVal, sVal) : null;
                     if (resized) {

@@ -241,12 +241,29 @@ export function slotToEditablePolygon(
   };
 }
 
-/** Update a parametric `Slot`'s center-to-center length symmetrically along its axis (#127). */
+/**
+ * Validates that a user-entered sketch dimension (length, width, height, radius, diameter)
+ * is a finite strictly positive number (`> 0`). Used across sketch dimension transforms
+ * and UI editors so `0` or negative entries are rejected rather than silently clamped (#627).
+ */
+export function validatePositiveSketchDimension(
+  value: number,
+): { readonly ok: true; readonly value: number } | { readonly ok: false; readonly code: 'NON_POSITIVE_DIMENSION' } {
+  if (!Number.isFinite(value) || value <= 0) {
+    return { ok: false, code: 'NON_POSITIVE_DIMENSION' };
+  }
+  return { ok: true, value };
+}
+
+/** Update a parametric `Slot`'s center-to-center length symmetrically along its axis (#127, #627). */
 export function applySlotLengthDimension(
   slot: Extract<SketchShape, { kind: 'slot' }>,
   nextLengthMm: number,
 ): Extract<SketchShape, { kind: 'slot' }> {
-  const targetLen = Math.max(0.5, nextLengthMm);
+  if (!validatePositiveSketchDimension(nextLengthMm).ok) {
+    return slot;
+  }
+  const targetLen = Math.max(MIN_DIM_MM, nextLengthMm);
   const dx = slot.b[0] - slot.a[0];
   const dy = slot.b[1] - slot.a[1];
   const curLen = Math.hypot(dx, dy);
@@ -263,26 +280,32 @@ export function applySlotLengthDimension(
   };
 }
 
-/** Update a parametric `Slot`'s endcap radius `r` (#127). */
+/** Update a parametric `Slot`'s endcap radius `r` (#127, #627). */
 export function applySlotRadiusDimension(
   slot: Extract<SketchShape, { kind: 'slot' }>,
   nextRadiusMm: number,
 ): Extract<SketchShape, { kind: 'slot' }> {
+  if (!validatePositiveSketchDimension(nextRadiusMm).ok) {
+    return slot;
+  }
   return {
     ...slot,
-    r: Math.max(0.25, round2(nextRadiusMm)),
+    r: Math.max(MIN_DIM_MM, round2(nextRadiusMm)),
     expressions: undefined,
   };
 }
 
-/** Update a parametric `Circle`'s diameter (`r = diameter / 2`, #127). */
+/** Update a parametric `Circle`'s diameter (`r = diameter / 2`, #127, #627). */
 export function applyCircleDiameterDimension(
   circle: Extract<SketchShape, { kind: 'circle' }>,
   nextDiameterMm: number,
 ): Extract<SketchShape, { kind: 'circle' }> {
+  if (!validatePositiveSketchDimension(nextDiameterMm).ok) {
+    return circle;
+  }
   return {
     ...circle,
-    r: Math.max(0.25, round2(nextDiameterMm * 0.5)),
+    r: Math.max(MIN_DIM_MM, round2(nextDiameterMm * 0.5)),
     expressions: undefined,
   };
 }
@@ -328,6 +351,65 @@ export function isDegenerateSketchShape(shape: SketchShape | null | undefined): 
   return false;
 }
 
+export type PersistedGeometricConstraintKind = 'parallel' | 'perpendicular' | 'equal' | 'coincident';
+
+export interface PersistedGeometricConstraint {
+  readonly id: string;
+  readonly kind: PersistedGeometricConstraintKind;
+  readonly shapeIndices: readonly number[];
+}
+
+type SketchStateWithGeoConstraints = SketchState & {
+  readonly geometricConstraints?: readonly PersistedGeometricConstraint[];
+};
+
+/** Read persisted cross-shape geometric constraints from `SketchState` (#629). */
+export function getSketchGeometricConstraints(
+  sketch: SketchState | null | undefined,
+): readonly PersistedGeometricConstraint[] {
+  if (!sketch) return [];
+  const raw = (sketch as SketchStateWithGeoConstraints).geometricConstraints;
+  return Array.isArray(raw) ? raw : [];
+}
+
+/** Write persisted cross-shape geometric constraints onto `SketchState` (#629). */
+export function withSketchGeometricConstraints(
+  sketch: SketchState,
+  constraints: readonly PersistedGeometricConstraint[],
+): SketchState {
+  const next = { ...sketch } as SketchState & { geometricConstraints?: readonly PersistedGeometricConstraint[] };
+  if (constraints.length > 0) {
+    next.geometricConstraints = Object.freeze([...constraints]);
+  } else {
+    delete next.geometricConstraints;
+  }
+  return next;
+}
+
+/** Add a deduplicated cross-shape geometric constraint onto `SketchState` (#629). */
+export function addSketchGeometricConstraint(
+  sketch: SketchState,
+  kind: PersistedGeometricConstraintKind,
+  shapeIndices: readonly number[],
+): SketchState {
+  const normalized = [...new Set(shapeIndices.filter(i => Number.isInteger(i) && i >= 0))].sort((a, b) => a - b);
+  if (normalized.length < 2) return sketch;
+  const id = `geo:${kind}:${normalized.join(':')}`;
+  const existing = getSketchGeometricConstraints(sketch);
+  if (existing.some(c => c.id === id)) return sketch;
+  return withSketchGeometricConstraints(sketch, [
+    ...existing,
+    Object.freeze({ id, kind, shapeIndices: Object.freeze(normalized) }),
+  ]);
+}
+
+function pruneGeometricConstraintsForShapeCount(
+  constraints: readonly PersistedGeometricConstraint[],
+  shapeCount: number,
+): readonly PersistedGeometricConstraint[] {
+  return constraints.filter(c => c.shapeIndices.length >= 2 && c.shapeIndices.every(i => i >= 0 && i < shapeCount));
+}
+
 /** Write an updated ordered shape array cleanly back onto `SketchState`. */
 export function applyShapesToSketch(
   sketch: SketchState,
@@ -338,10 +420,16 @@ export function applyShapesToSketch(
   const regionPatch = opts?.preserveRegions ? {} : { selectedRegionIds: undefined };
   const validShapes = shapes.filter(s => !isDegenerateSketchShape(s));
   const existingRefs = getSketchProjectedRefs(sketch);
-  const syncRefs = (next: SketchState): SketchState =>
-    existingRefs.length > 0
+  const existingGeo = getSketchGeometricConstraints(sketch);
+  const syncRefs = (next: SketchState): SketchState => {
+    let out = existingRefs.length > 0
       ? withSketchProjectedRefs(next, pruneProjectedRefsForShapes(existingRefs, validShapes))
       : next;
+    if (existingGeo.length > 0) {
+      out = withSketchGeometricConstraints(out, pruneGeometricConstraintsForShapeCount(existingGeo, validShapes.length));
+    }
+    return out;
+  };
   if (validShapes.length === 0) {
     return syncRefs({ ...sketch, ...regionPatch, shape: null, done: [], activeOutlineIndex: undefined, picked: [], editDim: null });
   }
@@ -2305,6 +2393,12 @@ export function applyNumericBoxTransform(
   }
 
   if (patch.width !== undefined || patch.height !== undefined) {
+    if (
+      (patch.width !== undefined && !validatePositiveSketchDimension(patch.width).ok) ||
+      (patch.height !== undefined && !validatePositiveSketchDimension(patch.height).ok)
+    ) {
+      return next;
+    }
     const curBox = computeSelectionBounds(next, movableIndices) ?? baseBox;
     const w = patch.width !== undefined ? Math.max(MIN_DIM_MM, patch.width) : curBox.width;
     const h = patch.height !== undefined ? Math.max(MIN_DIM_MM, patch.height) : curBox.height;
@@ -2817,23 +2911,35 @@ export function formatSelectionDimensionLabel(
   return `${formatBadgeDimMm(box.width)} × ${formatBadgeDimMm(box.height)} mm`;
 }
 
+export const MIN_REGULAR_POLYGON_SIDES = 3;
+export const MAX_REGULAR_POLYGON_SIDES = 64;
+export const DEFAULT_REGULAR_POLYGON_SIDES = 6;
+
+/** Clamps a regular-polygon side count into `[3, 64]` (default `6`) (#639). */
+export function clampRegularPolygonSides(sides: number): number {
+  if (!Number.isFinite(sides)) return DEFAULT_REGULAR_POLYGON_SIDES;
+  return Math.max(MIN_REGULAR_POLYGON_SIDES, Math.min(MAX_REGULAR_POLYGON_SIDES, Math.round(sides)));
+}
+
 /**
- * Creates a closed CCW 2D regular N-gon (`sides >= 3`, default 6) centered at `center` with
- * circumradius `radiusMm` (#1356).
+ * Creates a closed CCW 2D regular N-gon (`sides` in `3..64`, default `6`) centered at `center` with
+ * circumradius `radiusMm` and optional starting vertex angle `startAngleRad` (#1356, #639).
  */
 export function createRegularPolygonShape(
   center: readonly [number, number] = [0, 0],
   radiusMm = 20,
-  sides = 6,
+  sides = DEFAULT_REGULAR_POLYGON_SIDES,
+  startAngleRad = 0,
 ): Extract<SketchShape, { kind: 'polygon' }> {
-  const n = Math.max(3, Math.min(24, Math.round(sides)));
+  const n = clampRegularPolygonSides(sides);
   const r = Number.isFinite(radiusMm) && radiusMm > 1e-3 ? radiusMm : 20;
   const cx = Number.isFinite(center[0]) ? center[0] : 0;
   const cy = Number.isFinite(center[1]) ? center[1] : 0;
+  const baseAngle = Number.isFinite(startAngleRad) ? startAngleRad : 0;
   const round4 = (v: number) => Math.round(v * 1e4) / 1e4;
   const points: P2[] = [];
   for (let i = 0; i < n; i++) {
-    const theta = (Math.PI * 2 * i) / n;
+    const theta = baseAngle + (Math.PI * 2 * i) / n;
     points.push([round4(cx + Math.cos(theta) * r), round4(cy + Math.sin(theta) * r)]);
   }
   return {

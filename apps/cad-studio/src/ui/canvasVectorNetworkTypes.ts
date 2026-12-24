@@ -139,6 +139,12 @@ export type DragState =
       readonly points: P2[];
     }
   | {
+      readonly kind: 'regular-polygon-draw';
+      readonly center: P2;
+      current: P2;
+      readonly sides: number;
+    }
+  | {
       readonly kind: 'smart-gap';
       readonly axis: 'horizontal' | 'vertical';
       readonly handleIndex: number;

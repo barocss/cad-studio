@@ -7,7 +7,7 @@ import { applyCanvasDirectBend, applyInlineArcRadiusDimension, applyInlineSegmen
 import { applyInlineArcRadiusDimensionToShapes, applyInlineSegmentDimensionToShapes } from '../sketch/inlineSegmentDimension';
 import { findExactClosestPointOnSegment, findMidPathInsertTarget, findOpenEndpointWeldTarget, insertMidPathVertexOnSegment, weldOpenEndpoints, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { applyUniformSmartGap, detectSmartGapHandles, fitFreehandStrokeToVectorNetwork, scaleShapesProportionally } from '../sketch/sketchVectorWaveB';
-import { applyCircleDiameterDimension, applySlotLengthDimension, applySlotRadiusDimension, classifyOffsetDirectionForPoint, cloneSelectedShapes, computeAltRedlineGuides, computeScaledBox, computeSelectionBounds, computeShapeBounds, computeSmartAlignmentSnap, hitTestSketchShape, mirrorCopyShapesAcrossLine, offsetSelectedShapes, promoteCircleToFourArcPolygon, resolveMirrorLineForCanvasClick, rotateSelectedShapes, scaleSelectedShapes, selectShapesInMarquee, snapPointToModelTargets, snapRotationAngleDeg, translateSelectedShapes, type Bounds2D, type ModelSnapTarget2D, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
+import { applyCircleDiameterDimension, applySlotLengthDimension, applySlotRadiusDimension, classifyOffsetDirectionForPoint, cloneSelectedShapes, computeAltRedlineGuides, computeScaledBox, computeSelectionBounds, computeShapeBounds, computeSmartAlignmentSnap, createRegularPolygonShape, hitTestSketchShape, mirrorCopyShapesAcrossLine, offsetSelectedShapes, promoteCircleToFourArcPolygon, resolveMirrorLineForCanvasClick, rotateSelectedShapes, scaleSelectedShapes, selectShapesInMarquee, snapPointToModelTargets, snapRotationAngleDeg, translateSelectedShapes, type Bounds2D, type ModelSnapTarget2D, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
 import { applyRectCornerRadius, resolveZoomAdaptiveSnapStep } from '../sketch/sketchUxV2';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { computeTouchLoupeState, TOUCH_ERGONOMICS_CONSTANTS, type TouchLoupeState } from '../sketch/sketchErgonomics';
@@ -81,6 +81,9 @@ export interface UseCanvasVnPointerMoveAndUpContext {
   setLockedModelSnaps: import("react").Dispatch<import("react").SetStateAction<readonly ModelSnapTarget2D[]>>;
   setWeldPreview: import("react").Dispatch<import("react").SetStateAction<OpenEndpointWeldTarget | null>>;
   setPencilPreviewPoints: import("react").Dispatch<import("react").SetStateAction<readonly P2[] | null>>;
+  setRegularPolygonPreview: import("react").Dispatch<import("react").SetStateAction<{ readonly center: P2; readonly radiusMm: number; readonly startAngleRad: number; readonly sides: number } | null>>;
+  toolLocked?: boolean;
+  onChangeMode?: (mode: CanvasVectorTool | null) => void;
   activeGapReadout: string | null;
   setActiveGapReadout: import("react").Dispatch<import("react").SetStateAction<string | null>>;
   activeScaleFactor: number | null;
@@ -110,7 +113,7 @@ export interface UseCanvasVnPointerMoveAndUpContext {
   smartGuidesResult: { snappedPoint: P2 | null; guides: readonly PenSmartGuide[]; modelGuides: readonly SmartAlignmentGuide[]; lockedPoints: readonly ModelSnapTarget2D[]; };
 }
 export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpContext) {
-  const { sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, inkBeautifyEnabled = true, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode = 'edges', project3DConstruction = false, bodies = [], hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult } = ctx;
+  const { sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, inkBeautifyEnabled = true, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode = 'edges', project3DConstruction = false, bodies = [], hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, setRegularPolygonPreview, toolLocked = true, onChangeMode, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult } = ctx;
   const handleSvgPointerMove = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
       if (middlePanActiveRef.current && onPointerPassthrough) {
@@ -187,6 +190,16 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
           drag.points.push([pt[0], pt[1]]);
           setPencilPreviewPoints([...drag.points]);
         }
+        return;
+      }
+
+      if (drag.kind === 'regular-polygon-draw') {
+        drag.current = [pt[0], pt[1]];
+        const dx = pt[0] - drag.center[0];
+        const dy = pt[1] - drag.center[1];
+        const radiusMm = Math.hypot(dx, dy);
+        const startAngleRad = radiusMm > 1e-6 ? Math.atan2(dy, dx) : 0;
+        setRegularPolygonPreview({ center: drag.center, radiusMm, startAngleRad, sides: drag.sides });
         return;
       }
 
@@ -797,6 +810,26 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
               );
             }
           }
+        } else if (drag.kind === 'regular-polygon-draw') {
+          setRegularPolygonPreview(null);
+          const dx = drag.current[0] - drag.center[0];
+          const dy = drag.current[1] - drag.center[1];
+          const draggedR = Math.hypot(dx, dy);
+          const effectiveRadius = draggedR >= 1 ? Math.round(draggedR * 100) / 100 : 20;
+          const effectiveAngle = draggedR >= 1 ? Math.atan2(dy, dx) : 0;
+          const basePoly = createRegularPolygonShape(drag.center, effectiveRadius, drag.sides, effectiveAngle);
+          const poly = latestSketchRef.current.construct ? { ...basePoly, construction: true as const } : basePoly;
+          const nextIndex = shapes.length;
+          const appended = [...shapes, poly];
+          applyShapesUpdate(appended, { activeIndex: nextIndex });
+          onChangeSelectedShapes([nextIndex]);
+          onNotify?.(
+            t('sketch.regularPolygon.createdTitle', { sides: drag.sides }),
+            t('sketch.regularPolygon.createdHint', { radius: Math.round(effectiveRadius * 10) / 10 }),
+          );
+          if (!toolLocked) {
+            onChangeMode?.('select');
+          }
         } else if (drag.kind === 'smart-gap') {
           setActiveGapReadout(null);
           if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
@@ -898,7 +931,13 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
     if (!inlineDim) return;
     const parsed = parseInlineDimensionFormula(inlineDim.value, parameters);
     if (!parsed.ok) {
-      setInlineDim(prev => (prev ? { ...prev, error: parsed.reason } : null));
+      const displayError = /positive/i.test(parsed.reason)
+        ? t('sketch.validation.dimensionPositive')
+        : parsed.reason;
+      setInlineDim(prev => (prev ? { ...prev, error: displayError } : null));
+      if (/positive/i.test(parsed.reason)) {
+        onNotify?.(displayError);
+      }
       return;
     }
     if (parsed.declaredParam) {
@@ -1059,7 +1098,7 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
     window.addEventListener('pointermove', onMove, { passive: true });
     return () => window.removeEventListener('pointermove', onMove);
   }, [activeMode, hasAlwaysOnRegionShade, isSelectDirect, spacePanActive, unproject]);
-  const svgCapturesBackground = !spacePanActive && (activeMode === 'pen' || activeMode === 'pencil' || activeMode === 'paint-bucket' || activeMode === 'fillet' || activeModifyPill !== null || isSelectDirect || isDragging);
+  const svgCapturesBackground = !spacePanActive && (activeMode === 'pen' || activeMode === 'pencil' || activeMode === 'regular-polygon' || activeMode === 'paint-bucket' || activeMode === 'fillet' || activeModifyPill !== null || isSelectDirect || isDragging);
   const modifyStepHintKey: StudioMessageKey | null = useMemo(() => {
     if (activeModifyPill === 'offset') {
       const hasTargets = (modifyTargetIndices ?? []).some(i => i >= 0 && i < shapes.length);

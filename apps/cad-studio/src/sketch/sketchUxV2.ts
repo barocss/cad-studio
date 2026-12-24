@@ -72,7 +72,7 @@ export function resolvePostDrawSketchTransition(input: PostDrawTransitionInput):
       allowInstantSizing: false,
     };
   }
-  const allowInstantSizing = origin === 'rectangle-finish' || origin === 'circle-finish';
+  const allowInstantSizing = origin === 'rectangle-finish' || origin === 'circle-finish' || origin === 'slot-finish';
   if (shiftKey || toolLocked) {
     return {
       shouldReturnToSelect: false,
@@ -807,19 +807,42 @@ export function formatLiveDrawSizeLabel(shape: SketchShape | null | undefined): 
   return null;
 }
 
-/** Apply instant post-draw numeric sizing (`W` / `H` for Rect, `Ø D` for Circle) preserving anchor/center. */
+/**
+ * Whether instant post-draw numeric sizing (`60 Tab 40 Enter`) should be active for the current
+ * sketch tool and target shape (#587). Works both when tool-locked (e.g. `sketch.tool === 'rectangle'`)
+ * and when auto-returned to `select`, as long as no new pending shape drag is in progress.
+ */
+export function canCaptureInstantPostDrawSizing(
+  tool: SketchTool,
+  instantSizingIndex: number | null,
+  shapes: readonly SketchShape[],
+  hasPendingShape = false,
+): boolean {
+  if (instantSizingIndex === null || hasPendingShape) return false;
+  if (tool !== 'select' && tool !== 'rectangle' && tool !== 'circle' && tool !== 'slot') {
+    return false;
+  }
+  const target = shapes[instantSizingIndex];
+  if (!target) return false;
+  return target.kind === 'rectangle' || target.kind === 'circle' || target.kind === 'slot';
+}
+
+/** Apply instant post-draw numeric sizing (`W` / `H` for Rect, `Ø D` for Circle, `L` / `W` for Slot) preserving anchor/center (#117, #587). */
 export function applyInstantPostDrawSize(
   shape: SketchShape,
   primaryMm: number,
   secondaryMm?: number | null,
 ): SketchShape | null {
-  if (!Number.isFinite(primaryMm)) return null;
+  if (!Number.isFinite(primaryMm) || primaryMm <= 0) return null;
   if (shape.kind === 'circle') {
     if (primaryMm < 0.02) return null;
     return { ...shape, r: Math.round((primaryMm / 2) * 10000) / 10000 };
   }
   if (shape.kind === 'rectangle') {
     if (primaryMm < 0.01) return null;
+    if (secondaryMm !== undefined && secondaryMm !== null && (!Number.isFinite(secondaryMm) || secondaryMm <= 0)) {
+      return null;
+    }
     const w = Math.round(primaryMm * 10000) / 10000;
     const curH = Math.abs(shape.b[1] - shape.a[1]);
     const h = secondaryMm !== undefined && secondaryMm !== null && Number.isFinite(secondaryMm) && secondaryMm >= 0.01
@@ -828,6 +851,30 @@ export function applyInstantPostDrawSize(
     const x0 = Math.min(shape.a[0], shape.b[0]);
     const y0 = Math.min(shape.a[1], shape.b[1]);
     return { ...shape, a: [x0, y0], b: [x0 + w, y0 + h] };
+  }
+  if (shape.kind === 'slot') {
+    if (primaryMm < 0.01) return null;
+    if (secondaryMm !== undefined && secondaryMm !== null && (!Number.isFinite(secondaryMm) || secondaryMm <= 0)) {
+      return null;
+    }
+    const dx = shape.b[0] - shape.a[0];
+    const dy = shape.b[1] - shape.a[1];
+    const curLen = Math.hypot(dx, dy);
+    const ux = curLen > 1e-6 ? dx / curLen : 1;
+    const uy = curLen > 1e-6 ? dy / curLen : 0;
+    const mx = (shape.a[0] + shape.b[0]) * 0.5;
+    const my = (shape.a[1] + shape.b[1]) * 0.5;
+    const half = (Math.round(primaryMm * 10000) / 10000) * 0.5;
+    const nextR = secondaryMm !== undefined && secondaryMm !== null && Number.isFinite(secondaryMm) && secondaryMm >= 0.02
+      ? Math.round((secondaryMm / 2) * 10000) / 10000
+      : shape.r;
+    const round4 = (v: number) => Math.round(v * 10000) / 10000;
+    return {
+      ...shape,
+      a: [round4(mx - ux * half), round4(my - uy * half)],
+      b: [round4(mx + ux * half), round4(my + uy * half)],
+      r: nextR,
+    };
   }
   return null;
 }

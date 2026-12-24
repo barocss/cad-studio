@@ -280,6 +280,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
   const [outlineCap, setOutlineCap] = useState<StrokeCapStyle>('round');
   const [outlineJoin, setOutlineJoin] = useState<StrokeJoinStyle>('round');
   const [slotValidationError, setSlotValidationError] = useState<{ readonly owner: string; readonly message: string } | null>(null);
+  const [boxDimValidationError, setBoxDimValidationError] = useState<string | null>(null);
 
   if (validIndices.length === 0 || !box) return null;
 
@@ -809,31 +810,60 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
           );
         })()
       ) : (
-        <div className="grid grid-cols-2 gap-1.5">
-          <NumCell
-            label="X"
-            ariaLabel="Selection center X mm"
-            value={box.cx}
-            onCommit={cx => applyTransform({ cx })}
-          />
-          <NumCell
-            label="Y"
-            ariaLabel="Selection center Y mm"
-            value={box.cy}
-            onCommit={cy => applyTransform({ cy })}
-          />
-          <NumCell
-            label={isSingleCircle ? 'Ø' : 'W'}
-            ariaLabel={isSingleCircle ? 'Circle diameter mm' : 'Selection width mm'}
-            value={box.width}
-            onCommit={width => applyTransform(isSingleCircle ? { width, height: width } : { width })}
-          />
-          <NumCell
-            label="H"
-            ariaLabel="Selection height mm"
-            value={box.height}
-            onCommit={height => applyTransform(isSingleCircle ? { width: height, height } : { height })}
-          />
+        <div className="flex flex-col gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
+            <NumCell
+              label="X"
+              ariaLabel="Selection center X mm"
+              value={box.cx}
+              onCommit={cx => { setBoxDimValidationError(null); applyTransform({ cx }); }}
+            />
+            <NumCell
+              label="Y"
+              ariaLabel="Selection center Y mm"
+              value={box.cy}
+              onCommit={cy => { setBoxDimValidationError(null); applyTransform({ cy }); }}
+            />
+            <NumCell
+              label={isSingleCircle ? 'Ø' : 'W'}
+              ariaLabel={isSingleCircle ? 'Circle diameter mm' : 'Selection width mm'}
+              value={box.width}
+              onCommit={width => {
+                if (!Number.isFinite(width) || width <= 0) {
+                  const msg = t('sketch.validation.dimensionPositive');
+                  setBoxDimValidationError(msg);
+                  onNotify?.(msg);
+                  return;
+                }
+                setBoxDimValidationError(null);
+                applyTransform(isSingleCircle ? { width, height: width } : { width });
+              }}
+            />
+            <NumCell
+              label="H"
+              ariaLabel="Selection height mm"
+              value={box.height}
+              onCommit={height => {
+                if (!Number.isFinite(height) || height <= 0) {
+                  const msg = t('sketch.validation.dimensionPositive');
+                  setBoxDimValidationError(msg);
+                  onNotify?.(msg);
+                  return;
+                }
+                setBoxDimValidationError(null);
+                applyTransform(isSingleCircle ? { width: height, height } : { height });
+              }}
+            />
+          </div>
+          {boxDimValidationError && (
+            <div
+              role="alert"
+              data-sketch-dim-validation-error="true"
+              className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-[12px] text-destructive"
+            >
+              {boxDimValidationError}
+            </div>
+          )}
         </div>
       )}
 
