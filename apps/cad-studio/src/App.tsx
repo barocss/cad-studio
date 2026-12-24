@@ -76,7 +76,7 @@ import { useMcpLiveBridge } from './app/useMcpLiveBridge';
 import { useDesktopNativeIntegration } from './desktop/useDesktopNativeIntegration';
 import { shouldShowCompactPreview } from './app/workspaceIa';
 import { appendSymmetryMirrorShape, getSketchShapes } from './sketch/sketch2dTransform';
-import { getSketchDerivedOps, syncSketchDerivedOps } from './sketch/vectorNetworkSketch';
+import { getSketchDerivedOps, MIN_REGION_AREA_MM2, syncSketchDerivedOps } from './sketch/vectorNetworkSketch';
 import {
   DEFAULT_SKETCH_TOOL_LOCKED,
   resolvePostDrawSketchTransition,
@@ -745,7 +745,9 @@ function StudioShell() {
     const shapes = getSketchShapes(geometrySketch);
     const dofReport = shapes.length > 0 ? computeSketchDofReport(geometrySketch) : null;
     const eligible = shapes.filter(s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve');
-    const regions = eligible.length > 0 ? detectSketchRegions(eligible) : [];
+    const regions = eligible.length > 0
+      ? detectSketchRegions(eligible).filter(r => Math.abs(r.area) >= MIN_REGION_AREA_MM2)
+      : [];
     const shared = { dofReport, regions };
     void t;
     return {

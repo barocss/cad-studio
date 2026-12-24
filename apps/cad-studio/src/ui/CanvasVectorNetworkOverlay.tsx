@@ -211,6 +211,10 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       setFilletFirstSegment(null);
     }
   }, [activeMode, filletFirstSegment]);
+  // Invalidate pending two-segment fillet pick whenever sketch geometry changes externally (e.g. Undo/Redo, #1310)
+  useEffect(() => {
+    setFilletFirstSegment(null);
+  }, [sketch.shape, sketch.done]);
   useEffect(() => {
     if (activeMode !== null && activeMode !== 'select' && activeModifyPill !== null) {
       setActiveModifyPillState(null);
@@ -1444,6 +1448,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             onNotify?.(t('sketch.modify.fillet'), res.readout);
           } else {
             onNotify?.(t('sketch.modify.fillet'), res.reason);
+            flashNudgeReadout(res.reason, true);
           }
           return;
         }
@@ -1459,6 +1464,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                 onNotify?.(t('sketch.modify.fillet'), res.readout);
               } else {
                 onNotify?.(t('sketch.modify.fillet'), res.reason);
+                flashNudgeReadout(res.reason, true);
               }
               return;
             }

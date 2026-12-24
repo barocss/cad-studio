@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShortcutKeys } from '@/components/ui/kbd';
 import {
+  applyLiveSketchBoolean,
   applySliceToSketchState,
   applyVertexCornerRadius,
+  bakeLiveSketchBoolean,
   bendSegmentToCircularArc,
   bendSegmentToCubicBezier,
   canSliceSketchShapes,
@@ -15,14 +17,14 @@ import {
   createDirectRegionShape,
   evaluateSketchBoolean2D,
   extractSketchOuterBoundary,
-  flattenSketchBooleanGroup,
+  getActiveLiveSketchBooleanOp,
   healDeleteVertex,
   rectangleToPolygon,
+  releaseLiveSketchBoolean,
   resolveBooleanTargetIndices,
   resolveOuterBoundaryTargetIndices,
   splitSegmentAtMidEdge,
   togglePaintBucketRegion,
-  type SketchBooleanGroup,
   type SketchBooleanOp,
 } from '../sketch/vectorNetworkSketch';
 import { applyShapesToSketch, getSketchShapes } from '../sketch/sketch2dTransform';
@@ -155,10 +157,20 @@ export function VectorNetworkSketchBar({
       setLocalPaintBucketActive(prev => !prev);
     }
   }, [canvasVectorMode, onChangeCanvasVectorMode]);
-  const [liveBooleanGroup, setLiveBooleanGroup] = useState<SketchBooleanGroup | null>(null);
+  const activeLiveBooleanOp = useMemo(() => getActiveLiveSketchBooleanOp(sketch), [sketch]);
   const [cornerRadiusText, setCornerRadiusText] = useState('3');
   const [offsetDistText, setOffsetDistText] = useState('2');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const selfStatusCommitRef = useRef(false);
+
+  // Clear stale action status message (e.g. slice / extract-outer / boolean) on external sketch changes like Undo/Redo (#1309)
+  useEffect(() => {
+    if (selfStatusCommitRef.current) {
+      selfStatusCommitRef.current = false;
+      return;
+    }
+    setStatusMessage(null);
+  }, [sketch.shape, sketch.done]);
 
   const allShapes = useMemo(() => getSketchShapes(sketch), [sketch]);
   const canSliceAll = useMemo(() => canSliceSketchShapes(allShapes), [allShapes]);
@@ -214,13 +226,14 @@ export function VectorNetworkSketchBar({
   );
 
   const liveBooleanPreview = useMemo(() => {
-    if (!liveBooleanGroup || !liveBooleanGroup.active) return null;
-    const sources = liveBooleanGroup.sourceIndices
-      .map(i => allShapes[i])
-      .filter((sh): sh is SketchShape => Boolean(sh));
+    if (!activeLiveBooleanOp || activeLiveBooleanOp.kind === 'outer-boundary') return null;
+    const sources = activeLiveBooleanOp.sourceIds
+      .map(sid => allShapes.find(sh => sh.ids?.[0] === sid))
+      .filter((sh): sh is SketchShape => Boolean(sh))
+      .map(sh => (sh.construction ? (({ construction: _c, ...rest }) => rest as SketchShape)(sh) : sh));
     if (sources.length < 2) return null;
-    return evaluateSketchBoolean2D(liveBooleanGroup.op, sources);
-  }, [liveBooleanGroup, allShapes]);
+    return evaluateSketchBoolean2D(activeLiveBooleanOp.kind, sources);
+  }, [activeLiveBooleanOp, allShapes]);
 
   const handleToggleRegion = useCallback(
     (regionId: string, shiftKey: boolean) => {
@@ -293,30 +306,22 @@ export function VectorNetworkSketchBar({
 
   const handleStartBoolean = useCallback(
     (op: SketchBooleanOp) => {
-      if (booleanTargetIndices.length < 2) {
-        setStatusMessage(
-          closedNonConstIndices.length >= 2
-            ? t('sketch.reason.booleanNeedTwoShapes')
-            : 'Draw at least 2 closed shapes for 2D Booleans.',
-        );
-        return;
-      }
-      const group: SketchBooleanGroup = {
-        id: `bool-${op}-${booleanTargetIndices.join('-')}`,
-        op,
-        sourceIndices: booleanTargetIndices,
-        active: true,
-      };
-      setLiveBooleanGroup(group);
-      const sources = booleanTargetIndices.map(i => allShapes[i]!);
-      const res = evaluateSketchBoolean2D(op, sources);
+      const res = applyLiveSketchBoolean(sketch, op, { selectedShapeIndices });
       if (!res.ok) {
         setStatusMessage(res.reason);
-      } else {
-        setStatusMessage(`Live ${op.toUpperCase()} group · ${Math.round(res.area)} mm² (${res.loops.length} loop${res.loops.length === 1 ? '' : 's'})`);
+        return;
       }
+      selfStatusCommitRef.current = true;
+      if (onReplaceSketch) {
+        onReplaceSketch(res.next);
+      } else {
+        onShape(res.next.shape);
+      }
+      setStatusMessage(
+        `Live ${op.toUpperCase()} · ${Math.round(res.area)} mm² (${res.flattenedCount} loop${res.flattenedCount === 1 ? '' : 's'})`,
+      );
     },
-    [booleanTargetIndices, closedNonConstIndices.length, allShapes, t],
+    [sketch, selectedShapeIndices, onReplaceSketch, onShape],
   );
 
   const handleSliceAll = useCallback(() => {
@@ -327,7 +332,7 @@ export function VectorNetworkSketchBar({
       );
       return;
     }
-    setLiveBooleanGroup(null);
+    selfStatusCommitRef.current = true;
     if (onReplaceSketch) {
       onReplaceSketch(res.next);
     } else {
@@ -342,7 +347,7 @@ export function VectorNetworkSketchBar({
       setStatusMessage(res.reason);
       return;
     }
-    setLiveBooleanGroup(null);
+    selfStatusCommitRef.current = true;
     if (onReplaceSketch) {
       onReplaceSketch(res.next);
     } else {
@@ -359,20 +364,28 @@ export function VectorNetworkSketchBar({
   }, [sketch, selectedShapeIndices, onReplaceSketch, onShape, t]);
 
   const handleFlattenBoolean = useCallback(() => {
-    if (!liveBooleanGroup) return;
-    const res = flattenSketchBooleanGroup(sketch, liveBooleanGroup, { preserveSourcesAsConstruction: true });
-    if (!res.ok) {
-      setStatusMessage(res.reason);
-      return;
-    }
-    setLiveBooleanGroup(null);
+    if (!activeLiveBooleanOp) return;
+    const next = bakeLiveSketchBoolean(sketch, activeLiveBooleanOp.id);
+    selfStatusCommitRef.current = true;
     if (onReplaceSketch) {
-      onReplaceSketch(res.next);
+      onReplaceSketch(next);
     } else {
-      onShape(res.next.shape);
+      onShape(next.shape);
     }
-    setStatusMessage(`Flattened to Vector Network (${res.flattenedCount} contour${res.flattenedCount === 1 ? '' : 's'})`);
-  }, [liveBooleanGroup, sketch, onReplaceSketch, onShape]);
+    const count = activeLiveBooleanOp.resultIds.length;
+    setStatusMessage(`Flattened to Vector Network (${count} contour${count === 1 ? '' : 's'})`);
+  }, [activeLiveBooleanOp, sketch, onReplaceSketch, onShape]);
+
+  const handleCancelLiveBoolean = useCallback(() => {
+    if (!activeLiveBooleanOp) return;
+    const next = releaseLiveSketchBoolean(sketch, activeLiveBooleanOp.id);
+    if (onReplaceSketch) {
+      onReplaceSketch(next);
+    } else {
+      onShape(next.shape);
+    }
+    setStatusMessage(null);
+  }, [activeLiveBooleanOp, sketch, onReplaceSketch, onShape]);
 
   const handleApplyCornerRadius = useCallback(() => {
     if (!activePoly || pickedVertexIndices.length === 0) return;
@@ -650,22 +663,22 @@ export function VectorNetworkSketchBar({
         <div className="flex flex-col gap-1.5 border-t border-border/50 pt-2" data-sketch-boolean-toolbar role="group" aria-label="2D Sketch Booleans">
           <div className="flex items-center justify-between text-[12px]">
             <span className="font-semibold text-foreground">{t('sketch.booleans.title')}</span>
-            {liveBooleanGroup && (
-              <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium text-primary" data-live-boolean-op={liveBooleanGroup.op}>
-                Live · {liveBooleanGroup.op}
+            {activeLiveBooleanOp && (
+              <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium text-primary" data-live-boolean-op={activeLiveBooleanOp.kind}>
+                Live · {activeLiveBooleanOp.kind}
               </span>
             )}
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             {BOOLEAN_OPS.map(({ op, labelKey, titleKey }) => {
-              const isActive = liveBooleanGroup?.op === op;
+              const isActive = activeLiveBooleanOp?.kind === op;
               return (
                 <Button
                   key={op}
                   type="button"
                   variant={isActive ? 'default' : 'outline'}
                   size="xs"
-                  disabled={booleanTargetIndices.length < 2}
+                  disabled={!activeLiveBooleanOp && booleanTargetIndices.length < 2}
                   className={`h-[36px] justify-start gap-2 rounded-md px-2.5 text-[13px] font-medium ${isActive ? 'shadow-sm' : 'bg-background/60 hover:bg-accent/70'}`}
                   aria-pressed={isActive}
                   data-sketch-boolean={op}
@@ -707,7 +720,7 @@ export function VectorNetworkSketchBar({
               <span>{t('sketch.booleans.extractOuter')}</span>
             </Button>
           </div>
-          {liveBooleanGroup && (
+          {activeLiveBooleanOp && (
             <div className="grid grid-cols-3 gap-1.5 pt-0.5">
               <Button
                 type="button"
@@ -726,7 +739,7 @@ export function VectorNetworkSketchBar({
                 size="xs"
                 className="h-8 rounded-md text-xs"
                 data-sketch-boolean-cancel="true"
-                onClick={() => { setLiveBooleanGroup(null); setStatusMessage(null); }}
+                onClick={handleCancelLiveBoolean}
               >
                 {t('common.cancel')}
               </Button>

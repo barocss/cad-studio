@@ -181,6 +181,10 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
       }
       networkRef.current = nextNet;
       setNetwork(nextNet);
+      // External sketch updates (such as Undo/Redo) must invalidate stale hover/fillet/bend overlays (#1310)
+      setHoverWorld(null);
+      setBendFeedback(null);
+      setCornerReadout(null);
     }
   }, [activeMode, isPathEditing, sketch]);
 

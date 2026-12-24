@@ -857,19 +857,26 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       const selectedRegionIds = sketch.selectedRegionIds?.length
         ? reconcileSelectedRegionIds(getSketchShapes(sketch), shapes, sketch.selectedRegionIds)
         : undefined;
-      // Normal Finish Sketch (`완료`) MUST preserve ALL drawn sketch shapes instead of discarding
-      // unselected shapes when Paint Bucket `selectedRegionIds` was active (#2D-3).
-      // Only filter `profileOf` down to `selectedRegionIds` when explicitly targeting regions for Extrude/Revolve.
+      // Honor explicit Paint Bucket region selection/exclusion on BOTH Finish (`완료`) and Extrude
+      // so excluded holes/regions stay excluded after finishing the sketch (#1307), while sketches
+      // without explicit `selectedRegionIds` continue preserving all closed shapes (#2D-3).
       const profile = banded ?? (allowOpenFinish
         ? openProfileOf(shapes, sketch.plane, docWithParams.parameters)
         : (() => {
             const smart = resolveSmartAutoRegionProfile(shapes, docWithParams.parameters, {
               allowNested,
-              ...(options?.filterToSelectedRegions ? { selectedRegionIds } : {}),
+              ...(selectedRegionIds?.length ? { selectedRegionIds } : {}),
             });
-            return smart.ok ? { node: smart.node } : { error: smart.error ?? 'Could not build sketch profile.' };
+            return smart.ok ? { node: smart.node } : { error: smart.error ?? studioT(loadStudioLocale(), 'sketch.finish.profileErrorFallback') };
           })());
-      if ('error' in profile) { publishRefusal({ title: 'Finish the profile first', hint: profile.error, detail: '' }); return; }
+      if ('error' in profile) {
+        const locale = loadStudioLocale();
+        const localizedHint = /None of the selected sketch regions exist/i.test(profile.error)
+          ? studioT(locale, 'sketch.finish.selectedRegionsMissing')
+          : profile.error;
+        publishRefusal({ title: studioT(locale, 'sketch.finish.profileFirstTitle'), hint: localizedHint, detail: '' });
+        return;
+      }
       profileKindForBezier = profile.node.profile;
       joinedEquationCurveUsed = profile.node.profile === 'loop' && profile.node.closed !== false && shapes.some(s => s.kind === 'polygon' && !s.construction && !s.closed);
       baseProfileNode = textItems.length > 0 ? { ...profile.node, texts: textItems } as SketchNode : profile.node;

@@ -1,7 +1,7 @@
 import type { SketchNode } from '@barocss/cad-model/doc';
 import { arcOf, detectSketchRegions, profileOf, type P2, type Polygon, type SketchShape, type SketchState, type SketchTool } from '@barocss/cad-model/sketch';
 import type { CanvasVectorTool } from './canvasVectorNetwork';
-import { applyVertexCornerRadius, rectangleToPolygon } from './vectorNetworkSketch';
+import { applyVertexCornerRadius, collectSketchRegions, rectangleToPolygon } from './vectorNetworkSketch';
 import { t, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
 import { srT } from './sketchReasonI18n';
 
@@ -643,7 +643,16 @@ export function reconcileSelectedRegionIds(
 
   const rawEligible = filterEligible(rawShapes);
   const rawRegions = detectSketchRegions(rawEligible);
-  const rawById = new Map(rawRegions.map(r => [r.id, r]));
+  const rawById = new Map<string, { readonly area: number; readonly centroid: readonly [number, number]; readonly interiorPoint?: readonly [number, number] }>(
+    rawRegions.map(r => [r.id, r]),
+  );
+  // Also include fallback region IDs from collectSketchRegions (e.g. region-1, region-2) so Paint Bucket
+  // picks reconcile cleanly to finRegions (#1307).
+  for (const fb of collectSketchRegions(rawEligible)) {
+    if (!rawById.has(fb.id)) {
+      rawById.set(fb.id, { area: fb.area, centroid: fb.centroid, interiorPoint: fb.centroid });
+    }
+  }
 
   const mapped: string[] = [];
   const seen = new Set<string>();
@@ -661,7 +670,8 @@ export function reconcileSelectedRegionIds(
           const areaErr = Math.abs(cand.area - raw.area) / Math.max(cand.area, raw.area, 1);
           if (areaErr >= 0.05) continue;
           const cDist = Math.hypot(cand.centroid[0] - raw.centroid[0], cand.centroid[1] - raw.centroid[1]);
-          const iDist = Math.hypot(cand.interiorPoint[0] - raw.interiorPoint[0], cand.interiorPoint[1] - raw.interiorPoint[1]);
+          const rawIp = raw.interiorPoint ?? raw.centroid;
+          const iDist = Math.hypot(cand.interiorPoint[0] - rawIp[0], cand.interiorPoint[1] - rawIp[1]);
           const dist = Math.min(cDist, iDist);
           if (dist > 0.5) continue;
           if (dist < bestDist - 1e-6 || (Math.abs(dist - bestDist) <= 1e-6 && areaErr < bestAreaErr)) {
@@ -678,7 +688,8 @@ export function reconcileSelectedRegionIds(
       mapped.push(resolvedId);
     }
   }
-  return mapped.length > 0 ? mapped : selectedRegionIds;
+  // Never return stale unmapped IDs that do not exist in finRegions (#1307)
+  return mapped.length > 0 ? mapped : undefined;
 }
 
 /**
