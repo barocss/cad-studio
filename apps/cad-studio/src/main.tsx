@@ -3,11 +3,25 @@ import { createRoot } from 'react-dom/client';
 import { registerDefaultCadExtensions } from '@barocss/cad-worker';
 import { App } from './App';
 import { registerOfflinePwa } from './app/registerOfflinePwa';
-import { onBlockRender } from './devRenders';
+import { installDevPerfTelemetry, onBlockRender } from './devRenders';
 import { registerVitePreloadErrorRecovery, StudioErrorBoundary } from './StudioErrorBoundary';
 import './styles.css';
 import './tailwind.css';
 import './ui/viewport-hud-layout.css';
+
+if (import.meta.env.DEV) {
+  installDevPerfTelemetry();
+  const params = new URLSearchParams(window.location.search);
+  const scanEnabled = params.get('scan') === '1' || window.localStorage.getItem('barocss.reactScan') === '1';
+  if (scanEnabled) {
+    const { scan } = await import('react-scan');
+    scan({
+      enabled: true,
+      showToolbar: true,
+      trackUnnecessaryRenders: true,
+    });
+  }
+}
 
 registerDefaultCadExtensions();
 registerVitePreloadErrorRecovery();
