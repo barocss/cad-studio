@@ -38,6 +38,7 @@ import { resolveTelemetryDisplayState } from '../fea/telemetrySourceState';
 import type { FaceRef } from '../viewport/renderer';
 import {
   buildAutoCantileverStudy,
+  formatFeaSafetyFactor,
   type StudioSimulationOutcome,
 } from '../viewport/simulationFea';
 import {
@@ -140,10 +141,11 @@ export interface SimulateDisabledTooltips {
     | 'simulate.tooltip.solveNeedBoth'
     | 'simulate.tooltip.solveNeedFixed'
     | 'simulate.tooltip.solveNeedLoad'
+    | 'simulate.error.invalidForce'
     | null;
 }
 
-/** Resolves localized disabled-reason tooltip keys for Simulate action buttons (#977). */
+/** Resolves localized disabled-reason tooltip keys for Simulate action buttons (#977, #1448). */
 export function resolveSimulateDisabledTooltips(input: {
   readonly hasMesh: boolean;
   readonly hasPickedFace: boolean;
@@ -151,6 +153,7 @@ export function resolveSimulateDisabledTooltips(input: {
   readonly fixedCount: number;
   readonly loadCount: number;
   readonly gravity: boolean;
+  readonly hasInvalidLoad?: boolean;
 }): SimulateDisabledTooltips {
   const addFixedKey = input.hasPickedFace ? null : 'simulate.tooltip.pickFaceForFixed';
   const addLoadKey = !input.hasPickedFace
@@ -161,13 +164,15 @@ export function resolveSimulateDisabledTooltips(input: {
   const hasLoadOrGravity = input.loadCount > 0 || input.gravity;
   const solveKey = !input.hasMesh
     ? 'simulate.tooltip.solveNeedBody'
-    : input.fixedCount === 0 && !hasLoadOrGravity
-      ? 'simulate.tooltip.solveNeedBoth'
-      : input.fixedCount === 0
-        ? 'simulate.tooltip.solveNeedFixed'
-        : !hasLoadOrGravity
-          ? 'simulate.tooltip.solveNeedLoad'
-          : null;
+    : input.hasInvalidLoad
+      ? 'simulate.error.invalidForce'
+      : input.fixedCount === 0 && !hasLoadOrGravity
+        ? 'simulate.tooltip.solveNeedBoth'
+        : input.fixedCount === 0
+          ? 'simulate.tooltip.solveNeedFixed'
+          : !hasLoadOrGravity
+            ? 'simulate.tooltip.solveNeedLoad'
+            : null;
   return { addFixedKey, addLoadKey, solveKey };
 }
 
@@ -393,9 +398,15 @@ export function SimulateWorkspacePanel({
   });
   const activeField: SimulationDisplayField = study.displayField ?? 'vonMises';
   const hasMeshBody = bodies.some(b => b.mesh.indices.length > 0);
+  const hasInvalidLoadDraft = study.loads.some(load => {
+    const raw = loadDrafts[load.id];
+    if (raw !== undefined) return !parsePositiveForceInput(raw).valid;
+    return !Number.isFinite(load.magnitudeN) || load.magnitudeN <= 0;
+  });
   const canSolve = hasMeshBody
     && study.fixedFaces.length > 0
-    && (study.loads.length > 0 || !!study.gravity);
+    && (study.loads.length > 0 || !!study.gravity)
+    && !hasInvalidLoadDraft;
   const disabledTooltips = resolveSimulateDisabledTooltips({
     hasMesh: hasMeshBody,
     hasPickedFace: Boolean(picked),
@@ -403,6 +414,7 @@ export function SimulateWorkspacePanel({
     fixedCount: study.fixedFaces.length,
     loadCount: study.loads.length,
     gravity: !!study.gravity,
+    hasInvalidLoad: hasInvalidLoadDraft,
   });
   const telemetryBindings = study.telemetryBindings ?? [];
   const activeTwinFrame = digitalTwinSession
@@ -596,19 +608,29 @@ export function SimulateWorkspacePanel({
     ? evaluateResultFreshnessUi(outcome.stampedResult, doc, 'freshness.feaStaleBanner', locale)
     : null;
   const feaStatus = resolveSimulationFeaStatus(canSolve, outcome, feaFreshness?.status ?? 'current');
+  const localizedFeaBadge = (badge: typeof feaStatus.badge): string => {
+    switch (badge) {
+      case 'SETUP': return t('simulate.badge.setup');
+      case 'READY': return t('simulate.badge.ready');
+      case 'STALE': return t('simulate.badge.stale');
+      case 'UNCONVERGED': return t('simulate.badge.unconverged');
+      case 'PASS': return t('simulate.badge.pass');
+      case 'BELOW TARGET': return t('simulate.badge.belowTarget');
+    }
+  };
   const statusBadge = mode === 'twin'
     ? telemetryState.mode === 'demo'
       ? t(telemetryState.badgeKey)
       : activeTwinFrame
-        ? activeTwinFrame.hasAnomaly ? 'ALERT' : t(telemetryState.badgeKey)
-        : 'SETUP'
+        ? activeTwinFrame.hasAnomaly ? t('simulate.badge.alert') : t(telemetryState.badgeKey)
+        : t('simulate.badge.setup')
     : mode === 'dynamics'
       ? dynamicsStatus.badge
       : mode === 'forming'
         ? formingStatus.badge
         : feaStatus.badge === 'STALE' && feaFreshness?.badgeText
           ? feaFreshness.badgeText
-          : feaStatus.badge;
+          : localizedFeaBadge(feaStatus.badge);
 
   const badgeGood = mode === 'twin'
     ? telemetryState.showLiveHealthVerdict && !!activeTwinFrame && !activeTwinFrame.hasAnomaly
@@ -1171,7 +1193,13 @@ export function SimulateWorkspacePanel({
                       const raw = e.target.value;
                       setLoadDrafts(prev => ({ ...prev, [load.id]: raw }));
                       const next = parsePositiveForceInput(raw);
-                      if (next.valid) updateLoadMagnitude(load.id, next.value);
+                      if (next.valid) {
+                        updateLoadMagnitude(load.id, next.value);
+                      } else if (outcome) {
+                        // Immediately invalidate stale FEA results when load becomes <= 0 / empty / NaN (#1448).
+                        setInvalidatedReason('load');
+                        onClearResults();
+                      }
                     }}
                     onBlur={() => {
                       const next = parsePositiveForceInput(draftStr);
@@ -1215,7 +1243,7 @@ export function SimulateWorkspacePanel({
               disabled={!canSolve}
               title={disabledTooltips.solveKey ? t(disabledTooltips.solveKey) : undefined}
               aria-label={disabledTooltips.solveKey ? `${t('simulate.solveFea')} — ${t(disabledTooltips.solveKey)}` : t('simulate.solveFea')}
-              onClick={() => { onOverlayEnabled(true); onSolve(); }}
+              onClick={() => { if (!canSolve) return; onOverlayEnabled(true); onSolve(); }}
             >
               {t('simulate.solveFea')}
             </Button>
@@ -1253,7 +1281,9 @@ export function SimulateWorkspacePanel({
         </div>
 
         {outcome && !outcome.ok && (
-          <StatusBanner tone="danger" className="mt-2">{outcome.message}</StatusBanner>
+          <StatusBanner tone="danger" className="mt-2">
+            {outcome.errorKey ? t(outcome.errorKey) : outcome.message}
+          </StatusBanner>
         )}
 
         {!outcome && invalidatedReason && (
@@ -1335,9 +1365,13 @@ export function SimulateWorkspacePanel({
                 {
                   id: 'safety-factor',
                   label: t('simulate.kpi.safety'),
-                  value: `${outcome.fea.minSafetyFactor.toFixed(2)}×`,
+                  value: formatFeaSafetyFactor(outcome.fea.minSafetyFactor),
                   sub: t('simulate.kpi.targetSub', { sf: outcome.targetSafetyFactor.toFixed(1) }),
-                  badge: !outcome.fea.converged ? 'WARN' : outcome.passesTargetSf ? 'PASS' : 'LOW',
+                  badge: !outcome.fea.converged
+                    ? t('simulate.badge.warn')
+                    : outcome.passesTargetSf
+                      ? t('simulate.badge.pass')
+                      : t('simulate.badge.low'),
                   tone: outcome.fea.converged && outcome.passesTargetSf ? 'ok' : 'error',
                 },
                 {
@@ -1423,7 +1457,7 @@ export function SimulateWorkspacePanel({
                 {probedNode && (
                   <PropertyRow
                     label={t('simulate.probe.nodeLabel', { id: probedNode.nodeId })}
-                    value={`${probedNode.vonMisesMpa.toFixed(2)} MPa · SF ${probedNode.safetyFactor.toFixed(2)}×`}
+                    value={`${probedNode.vonMisesMpa.toFixed(2)} MPa · SF ${formatFeaSafetyFactor(probedNode.safetyFactor)}`}
                   />
                 )}
                 <div className="flex items-center justify-between gap-2 pt-0.5">

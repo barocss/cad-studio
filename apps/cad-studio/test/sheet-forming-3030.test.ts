@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  SHEET_ENCLOSURE_PRESETS,
+  buildSheetEnclosureStudioDoc,
+} from '@barocss/cad-model/app';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import { validateNumericDraft } from '../src/ui/NumericDraftInput';
+import {
   SHEET_FORMING_MATERIAL_OPTIONS,
+  evaluateDeepDrawValidated,
+  evaluateSpringbackValidated,
+  extractActiveSheetMetalParams,
   runSheetDeepDrawCalculation,
   runSheetSpringbackCalculation,
 } from '../src/ui/sheetFormingPanelModel';
@@ -46,4 +55,75 @@ test('Deep-Drawing Cup computes exact blank diameter D0 and schedules multi-stag
   assert.equal(deep.feasibleInSingleDraw, false);
   assert.ok(deep.stages.length >= 2, 'deep cup must schedule redraw stages');
   assert.ok(deep.totalPressTonnageMetricTonnes > 0);
+});
+
+test('#1449 Numeric draft parser handles empty, minus, and negative drafts without digit concatenation', () => {
+  assert.equal(validateNumericDraft(''), null);
+  assert.equal(validateNumericDraft('-'), null);
+  assert.equal(validateNumericDraft('.'), null);
+  assert.equal(validateNumericDraft('-100'), -100);
+  assert.equal(validateNumericDraft('10'), 10);
+  assert.equal(validateNumericDraft('12.5'), 12.5);
+});
+
+test('#1449 Deep Drawing & Springback block geometrically impossible dimensions', () => {
+  // Deep Drawing: rc >= d/2 must be blocked
+  const badRc = evaluateDeepDrawValidated({
+    material: 'dc04-mild-steel',
+    cupDiameterMM: 60,
+    cupHeightMM: 55,
+    thicknessMM: 1.2,
+    bottomCornerRadiusMM: 35,
+    flangeDiameterMM: 72,
+  });
+  assert.equal(badRc.ok, false);
+  assert.equal(badRc.result, null);
+  assert.ok(badRc.errors.some(e => e.key === 'sheetLab.deepDraw.errCornerExceedsRadius'));
+
+  // Deep Drawing: df < d must be blocked
+  const badFlange = evaluateDeepDrawValidated({
+    material: 'dc04-mild-steel',
+    cupDiameterMM: 60,
+    cupHeightMM: 55,
+    thicknessMM: 1.2,
+    bottomCornerRadiusMM: 5,
+    flangeDiameterMM: 50,
+  });
+  assert.equal(badFlange.ok, false);
+  assert.ok(badFlange.errors.some(e => e.key === 'sheetLab.deepDraw.errFlangeBelowCup'));
+
+  // Springback: targetAngle >= 180 or <= 0 must be blocked
+  const badAngle = evaluateSpringbackValidated({
+    material: 'ss304-stainless',
+    thicknessMM: 2,
+    insideRadiusMM: 3,
+    targetBendAngleDeg: 180,
+    bendLengthMM: 250,
+    vDieFactor: 8,
+  });
+  assert.equal(badAngle.ok, false);
+  assert.ok(badAngle.errors.some(e => e.key === 'sheetLab.springback.errAngleRange'));
+
+  // Springback: overbendAngle >= 180° (die interference) must be blocked
+  const overbendClash = evaluateSpringbackValidated({
+    material: 'ti6al4v-annealed',
+    thicknessMM: 2,
+    insideRadiusMM: 6,
+    targetBendAngleDeg: 178,
+    bendLengthMM: 250,
+    vDieFactor: 8,
+  });
+  assert.equal(overbendClash.ok, false);
+  assert.ok(overbendClash.errors.some(e => e.key === 'sheetLab.springback.errOverbendInterference'));
+});
+
+test('#1449 extractActiveSheetMetalParams reads active sheet metal body dimensions and returns null on empty doc', () => {
+  assert.equal(extractActiveSheetMetalParams(emptyDoc()), null);
+
+  const sheetDoc = buildSheetEnclosureStudioDoc(SHEET_ENCLOSURE_PRESETS[0]);
+  const extracted = extractActiveSheetMetalParams(sheetDoc);
+  assert.ok(extracted, 'expected extracted sheet metal params from enclosure doc');
+  assert.ok(extracted.widthMM >= 10 && extracted.heightMM >= 10);
+  assert.ok(extracted.thicknessMM > 0 && extracted.bendRadiusMM > 0);
+  assert.ok(extracted.kFactor > 0 && extracted.kFactor <= 1);
 });

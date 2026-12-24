@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { BendProcessKind, SheetMaterialGrade } from '@barocss/cad-sheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { InspectorSection, MetricCard, MetricGrid } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import { NumericDraftInput } from './NumericDraftInput';
 import {
   BEND_ORDER_OPTIONS,
   BEND_PROCESS_OPTIONS,
@@ -16,18 +17,50 @@ import {
   type BrakePresetId,
 } from './pressBrakeSeqPanelModel';
 
-export function PressBrakeSeqSection() {
+export interface PressBrakeSeqSectionProps {
+  readonly syncedThicknessMM?: number;
+  readonly syncedBendRadiusMM?: number;
+}
+
+export function PressBrakeSeqSection({
+  syncedThicknessMM,
+  syncedBendRadiusMM,
+}: PressBrakeSeqSectionProps = {}) {
+  const t = useStudioT();
   const init = BRAKE_ENCLOSURE_PRESETS[0];
   const [presetId, setPresetId] = useState<BrakePresetId>(init.id);
   const [orderId, setOrderId] = useState<BendOrderPresetId>('short-first');
   const [material, setMaterial] = useState<SheetMaterialGrade>(init.material);
   const [process, setProcess] = useState<BendProcessKind>(init.process);
-  const [thicknessMM, setThicknessMM] = useState<number>(init.thicknessMM);
-  const [bendRadiusMM, setBendRadiusMM] = useState<number>(init.bendRadiusMM);
+  const [thicknessMM, setThicknessMM] = useState<number>(syncedThicknessMM ?? init.thicknessMM);
+  const [bendRadiusMM, setBendRadiusMM] = useState<number>(syncedBendRadiusMM ?? init.bendRadiusMM);
   const [bendAngleDeg, setBendAngleDeg] = useState<number>(init.bendAngleDeg);
   const [punchHeightMM, setPunchHeightMM] = useState<number>(init.tooling.punchHeightMM);
   const [punchBodyWidthMM, setPunchBodyWidthMM] = useState<number>(init.tooling.punchBodyWidthMM);
   const [gooseneckReliefMM, setGooseneckReliefMM] = useState<number>(init.tooling.gooseneckReliefMM);
+
+  useEffect(() => {
+    if (typeof syncedThicknessMM === 'number' && Number.isFinite(syncedThicknessMM) && syncedThicknessMM > 0) {
+      setThicknessMM(syncedThicknessMM);
+    }
+    if (typeof syncedBendRadiusMM === 'number' && Number.isFinite(syncedBendRadiusMM) && syncedBendRadiusMM > 0) {
+      setBendRadiusMM(syncedBendRadiusMM);
+    }
+  }, [syncedThicknessMM, syncedBendRadiusMM]);
+
+  const localizedOrderLabel = (value: BendOrderPresetId, fallback: string): string => {
+    if (value === 'short-first') return t('sheetLab.brake.orderShortFirst');
+    if (value === 'long-first') return t('sheetLab.brake.orderLongFirst');
+    if (value === 'auto-recommended') return t('sheetLab.brake.orderAuto');
+    return fallback;
+  };
+
+  const localizedProcessLabel = (value: BendProcessKind, fallback: string): string => {
+    if (value === 'air-bending') return t('sheetLab.brake.procAirBending');
+    if (value === 'bottoming') return t('sheetLab.brake.procBottoming');
+    if (value === 'coining') return t('sheetLab.brake.procCoining');
+    return fallback;
+  };
 
   const selectPreset = (nextId: BrakePresetId) => {
     const p = getBrakePreset(nextId);
@@ -79,22 +112,22 @@ export function PressBrakeSeqSection() {
   return (
     <div className="flex flex-col gap-2.5" data-press-brake-seq-panel="true">
       <InspectorSection
-        title="Press Brake Bend Sequence &amp; K-Factor"
+        title={t('sheetLab.brake.title')}
         meta={
           evalRes && (
             <Badge
               variant={evalRes.simulation.collisionFree ? 'secondary' : 'destructive'}
-              className="font-mono text-[10px]"
+              className="shrink-0 font-mono text-[10px]"
             >
               {evalRes.simulation.collisionFree
-                ? `CLEAR +${evalRes.simulation.minClearanceMM.toFixed(1)} mm`
-                : `CLASH STEP ${(evalRes.simulation.collidingStepIndex ?? 0) + 1}`}
+                ? t('sheetLab.brake.badgeClear', { mm: evalRes.simulation.minClearanceMM.toFixed(1) })
+                : t('sheetLab.brake.badgeClash', { step: (evalRes.simulation.collidingStepIndex ?? 0) + 1 })}
             </Badge>
           )
         }
       >
         <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-          <span>Enclosure &amp; Tooling Preset</span>
+          <span>{t('sheetLab.brake.presetLabel')}</span>
           <NativeSelect
             value={presetId}
             onChange={(e) => selectPreset(e.target.value as BrakePresetId)}
@@ -109,9 +142,9 @@ export function PressBrakeSeqSection() {
           </NativeSelect>
         </label>
 
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Bend Order</span>
+            <span>{t('sheetLab.brake.bendOrder')}</span>
             <NativeSelect
               value={orderId}
               onChange={(e) => setOrderId(e.target.value as BendOrderPresetId)}
@@ -120,14 +153,14 @@ export function PressBrakeSeqSection() {
             >
               {BEND_ORDER_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.label}
+                  {localizedOrderLabel(o.value, o.label)}
                 </option>
               ))}
             </NativeSelect>
           </label>
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Sheet Alloy</span>
+            <span>{t('sheetLab.brake.sheetAlloy')}</span>
             <NativeSelect
               value={material}
               onChange={(e) => setMaterial(e.target.value as SheetMaterialGrade)}
@@ -144,79 +177,81 @@ export function PressBrakeSeqSection() {
 
         <div className="grid grid-cols-3 gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Thick t (mm)</span>
-            <Input
-              type="number"
-              min="0.4"
-              step="0.2"
+            <span>{t('sheetLab.field.thickT')}</span>
+            <NumericDraftInput
+              commitOnChange
+              ariaLabel={t('sheetLab.field.thickT')}
+              rule={{ min: 0.4, step: 0.2 }}
               value={thicknessMM}
-              onChange={(e) => setThicknessMM(Math.max(0.4, Number(e.target.value) || 1.5))}
+              onCommit={setThicknessMM}
               className="h-6 px-1.5 font-mono text-[11px]"
+              dataAttr={{ 'data-cad-field': 'brake-thickness' }}
             />
           </label>
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Inside R</span>
-            <Input
-              type="number"
-              min="0.2"
-              step="0.5"
+            <span>{t('sheetLab.brake.insideR')}</span>
+            <NumericDraftInput
+              commitOnChange
+              ariaLabel={t('sheetLab.brake.insideR')}
+              rule={{ min: 0.2, step: 0.5 }}
               value={bendRadiusMM}
-              onChange={(e) => setBendRadiusMM(Math.max(0.2, Number(e.target.value) || 2))}
+              onCommit={setBendRadiusMM}
               className="h-6 px-1.5 font-mono text-[11px]"
+              dataAttr={{ 'data-cad-field': 'brake-radius' }}
             />
           </label>
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Angle (°)</span>
-            <Input
-              type="number"
-              min="15"
-              max="165"
-              step="5"
+            <span>{t('sheetLab.brake.angleDeg')}</span>
+            <NumericDraftInput
+              commitOnChange
+              ariaLabel={t('sheetLab.brake.angleDeg')}
+              rule={{ min: 15, max: 165, step: 5 }}
               value={bendAngleDeg}
-              onChange={(e) => setBendAngleDeg(Math.max(15, Math.min(165, Number(e.target.value) || 90)))}
+              onCommit={setBendAngleDeg}
               className="h-6 px-1.5 font-mono text-[11px]"
+              dataAttr={{ 'data-cad-field': 'brake-angle' }}
             />
           </label>
         </div>
 
         <div className="grid grid-cols-3 gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Punch H</span>
-            <Input
-              type="number"
-              min="40"
-              step="5"
+            <span>{t('sheetLab.brake.punchH')}</span>
+            <NumericDraftInput
+              commitOnChange
+              ariaLabel={t('sheetLab.brake.punchH')}
+              rule={{ min: 40, step: 5 }}
               value={punchHeightMM}
-              onChange={(e) => setPunchHeightMM(Math.max(40, Number(e.target.value) || 100))}
+              onCommit={setPunchHeightMM}
               className="h-6 px-1.5 font-mono text-[11px]"
             />
           </label>
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Punch W</span>
-            <Input
-              type="number"
-              min="15"
-              step="5"
+            <span>{t('sheetLab.brake.punchW')}</span>
+            <NumericDraftInput
+              commitOnChange
+              ariaLabel={t('sheetLab.brake.punchW')}
+              rule={{ min: 15, step: 5 }}
               value={punchBodyWidthMM}
-              onChange={(e) => setPunchBodyWidthMM(Math.max(15, Number(e.target.value) || 50))}
+              onCommit={setPunchBodyWidthMM}
               className="h-6 px-1.5 font-mono text-[11px]"
             />
           </label>
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Relief</span>
-            <Input
-              type="number"
-              min="0"
-              step="4"
+            <span>{t('sheetLab.brake.relief')}</span>
+            <NumericDraftInput
+              commitOnChange
+              ariaLabel={t('sheetLab.brake.relief')}
+              rule={{ min: 0, step: 4 }}
               value={gooseneckReliefMM}
-              onChange={(e) => setGooseneckReliefMM(Math.max(0, Number(e.target.value) || 0))}
+              onCommit={setGooseneckReliefMM}
               className="h-6 px-1.5 font-mono text-[11px]"
             />
           </label>
         </div>
 
         <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-          <span>Bending Process</span>
+          <span>{t('sheetLab.brake.processLabel')}</span>
           <NativeSelect
             value={process}
             onChange={(e) => setProcess(e.target.value as BendProcessKind)}
@@ -224,7 +259,7 @@ export function PressBrakeSeqSection() {
           >
             {BEND_PROCESS_OPTIONS.map((p) => (
               <option key={p.value} value={p.value}>
-                {p.label}
+                {localizedProcessLabel(p.value, p.label)}
               </option>
             ))}
           </NativeSelect>
@@ -234,9 +269,9 @@ export function PressBrakeSeqSection() {
           <>
             <div className="rounded-md border border-[var(--line-soft)] bg-[var(--panel-2)] p-2">
               <div className="mb-1 flex items-center justify-between text-[10px] text-[var(--muted)]">
-                <span>Gooseneck Clearance</span>
+                <span>{t('sheetLab.brake.gooseneckClearance')}</span>
                 <span className="font-mono text-foreground">
-                  Min {evalRes.simulation.minClearanceMM.toFixed(1)} mm
+                  {t('sheetLab.brake.minClearance', { mm: evalRes.simulation.minClearanceMM.toFixed(1) })}
                 </span>
               </div>
               <svg
@@ -296,25 +331,27 @@ export function PressBrakeSeqSection() {
                 className="w-full"
                 data-cad-action="apply-recommended-bend-order"
               >
-                Apply Safe Order ({evalRes.simulation.recommendedOrder.map((s) => s[0].toUpperCase()).join('→')})
+                {t('sheetLab.brake.applySafeOrder', {
+                  order: evalRes.simulation.recommendedOrder.map((s) => s[0].toUpperCase()).join('→'),
+                })}
               </Button>
             )}
 
             <MetricGrid>
               <MetricCard
-                label="K-Factor (R/t)"
+                label={t('sheetLab.brake.kFactor')}
                 value={`${evalRes.kLookup.kFactor.toFixed(3)} (${evalRes.kLookup.rOverT.toFixed(1)})`}
               />
               <MetricCard
-                label="Bend Allowance"
+                label={t('sheetLab.brake.bendAllowance')}
                 value={`${evalRes.kLookup.bendAllowanceMM.toFixed(2)} mm`}
               />
               <MetricCard
-                label="Outside Setback"
+                label={t('sheetLab.brake.outsideSetback')}
                 value={`${evalRes.kLookup.outsideSetbackMM.toFixed(2)} mm`}
               />
               <MetricCard
-                label="Bend Deduction"
+                label={t('sheetLab.brake.bendDeduction')}
                 value={`${evalRes.kLookup.bendDeductionMM.toFixed(2)} mm`}
               />
             </MetricGrid>

@@ -55,13 +55,19 @@ import { SeatedBearingAsmSection } from './SeatedBearingAsmSection';
 export interface EngineeringCalculatorsLabPanelProps {
   readonly doc: StudioDoc;
   readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean;
+  readonly t?: (key: string, vars?: Record<string, string | number>) => string;
 }
 
 type CalcTab = 'bolted-joint' | 'heatsink' | 'agma-gear' | 'iso-bearing';
 type BearingSubMode = 'rolling' | 'journal' | 'flywheel' | 'tapered-belt';
 type RollingViewMode = 'life-l10h' | 'seat-3d';
 
-export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculatorsLabPanelProps) {
+export function EngineeringCalculatorsLabPanel({ onCommit, t }: EngineeringCalculatorsLabPanelProps) {
+  const tr = (key: string, fallback: string, vars?: Record<string, string | number>) => {
+    if (!t) return fallback;
+    const translated = t(key, vars);
+    return translated === key ? fallback : translated;
+  };
   const [tab, setTab] = useState<CalcTab>('bolted-joint');
   const [rollingView, setRollingView] = useState<RollingViewMode>('life-l10h');
 
@@ -302,53 +308,53 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
           onClick={() => setTab('bolted-joint')}
           cadTabId="calc-bolted-joint"
         >
-          Bolt
+          {tr('labsWorkbench.calc.tabBolt', 'Bolt')}
         </DockTab>
         <DockTab
           active={tab === 'heatsink'}
           onClick={() => setTab('heatsink')}
           cadTabId="calc-heatsink"
         >
-          Heatsink
+          {tr('labsWorkbench.calc.tabHeatsink', 'Heatsink')}
         </DockTab>
         <DockTab
           active={tab === 'agma-gear'}
           onClick={() => setTab('agma-gear')}
           cadTabId="calc-agma-gear"
         >
-          Gear
+          {tr('labsWorkbench.calc.tabGear', 'Gear')}
         </DockTab>
         <DockTab
           active={tab === 'iso-bearing'}
           onClick={() => setTab('iso-bearing')}
           cadTabId="calc-iso-bearing"
         >
-          Bearing
+          {tr('labsWorkbench.calc.tabBearing', 'Bearing')}
         </DockTab>
       </DockTabs>
 
       {tab === 'bolted-joint' ? (
         <div className="flex flex-col gap-2.5">
-          <InspectorSection title="ISO Metric Joint Specification">
+          <InspectorSection title={tr('labsWorkbench.calc.boltSpecTitle', 'ISO Metric Joint Specification')}>
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Thread Size</span>
+                <span>{tr('labsWorkbench.calc.threadSize', 'Thread Size')}</span>
                 <NativeSelect
                   value={thread}
                   onChange={(e) => setThread(e.target.value as IsoMetricThreadSize)}
                   className="h-7 text-[11px]"
                   data-cad-field="bolt-thread"
                 >
-                  {BOLT_THREAD_OPTIONS.map((t) => (
-                    <option key={t} value={t}>
-                      {t} Coarse
+                  {BOLT_THREAD_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt} {tr('labsWorkbench.calc.coarse', 'Coarse')}
                     </option>
                   ))}
                 </NativeSelect>
               </label>
 
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Property Class</span>
+                <span>{tr('labsWorkbench.calc.propertyClass', 'Property Class')}</span>
                 <NativeSelect
                   value={propertyClass}
                   onChange={(e) => setPropertyClass(e.target.value as IsoBoltPropertyClass)}
@@ -357,7 +363,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
                 >
                   {BOLT_CLASS_OPTIONS.map((c) => (
                     <option key={c} value={c}>
-                      Class {c}
+                      {tr('labsWorkbench.calc.classPrefix', 'Class')} {c}
                     </option>
                   ))}
                 </NativeSelect>
@@ -365,7 +371,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
             </div>
 
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Clamped Plates Material</span>
+              <span>{tr('labsWorkbench.calc.clampedMaterial', 'Clamped Plates Material')}</span>
               <NativeSelect
                 value={materialPresetId}
                 onChange={(e) => setMaterialPresetId(e.target.value)}
@@ -381,7 +387,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
 
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Grip (mm)</span>
+                <span>{tr('labsWorkbench.calc.gripMm', 'Grip (mm)')}</span>
                 <Input
                   type="number"
                   min="2"
@@ -392,7 +398,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Axial (N)</span>
+                <span>{tr('labsWorkbench.calc.axialN', 'Axial (N)')}</span>
                 <Input
                   type="number"
                   min="0"
@@ -404,7 +410,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Shear (N)</span>
+                <span>{tr('labsWorkbench.calc.shearN', 'Shear (N)')}</span>
                 <Input
                   type="number"
                   min="0"
@@ -423,7 +429,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
                 variant={jointType === 'reusable' ? 'secondary' : 'outline'}
                 onClick={() => setJointType('reusable')}
               >
-                Reusable (75% Fp)
+                {tr('labsWorkbench.calc.reusable', 'Reusable (75% Fp)')}
               </Button>
               <Button
                 type="button"
@@ -431,50 +437,52 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
                 variant={jointType === 'permanent' ? 'secondary' : 'outline'}
                 onClick={() => setJointType('permanent')}
               >
-                Permanent (90% Fp)
+                {tr('labsWorkbench.calc.permanent', 'Permanent (90% Fp)')}
               </Button>
             </div>
           </InspectorSection>
 
           {boltResult && (
             <InspectorSection
-              title="VDI 2230 / Shigley Results"
+              title={tr('labsWorkbench.calc.boltResultsTitle', 'VDI 2230 / Shigley Results')}
               meta={
                 <Badge
                   variant={boltResult.passesAllChecks ? 'secondary' : 'destructive'}
                   className="font-mono text-[10px]"
                 >
-                  {boltResult.passesAllChecks ? 'JOINT PASS' : 'CHECK FAIL'}
+                  {boltResult.passesAllChecks
+                    ? tr('labsWorkbench.calc.jointPass', 'JOINT PASS')
+                    : tr('labsWorkbench.calc.checkFail', 'CHECK FAIL')}
                 </Badge>
               }
             >
               <MetricGrid>
                 <MetricCard
-                  label="Tightening Torque"
+                  label={tr('labsWorkbench.calc.tighteningTorque', 'Tightening Torque')}
                   value={`${boltResult.tighteningTorqueNm.toFixed(1)} N·m`}
                 />
                 <MetricCard
-                  label="Preload Fi"
+                  label={tr('labsWorkbench.calc.preloadFi', 'Preload Fi')}
                   value={`${(boltResult.preloadN / 1000).toFixed(2)} kN`}
                 />
                 <MetricCard
-                  label="Proof SF"
+                  label={tr('labsWorkbench.calc.proofSf', 'Proof SF')}
                   value={formatSafetyFactor(boltResult.proofSafetyFactor)}
                 />
                 <MetricCard
-                  label="Separation SF"
+                  label={tr('labsWorkbench.calc.separationSf', 'Separation SF')}
                   value={formatSafetyFactor(boltResult.separationSafetyFactor)}
                 />
                 <MetricCard
-                  label="Goodman Fatigue"
+                  label={tr('labsWorkbench.calc.goodmanFatigue', 'Goodman Fatigue')}
                   value={formatSafetyFactor(boltResult.fatigueSafetyFactorGoodman)}
                 />
                 <MetricCard
-                  label="Friction Slip SF"
+                  label={tr('labsWorkbench.calc.frictionSlipSf', 'Friction Slip SF')}
                   value={formatSafetyFactor(boltResult.slipSafetyFactor)}
                 />
                 <MetricCard
-                  label="Joint Stiffness Constant C"
+                  label={tr('labsWorkbench.calc.jointStiffnessC', 'Joint Stiffness Constant C')}
                   value={`${boltResult.jointStiffnessConstantC.toFixed(3)} · σ_brg ${boltResult.underHeadBearingStressMPa.toFixed(0)} MPa`}
                   wide
                 />
@@ -484,9 +492,9 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
         </div>
       ) : tab === 'heatsink' ? (
         <div className="flex flex-col gap-2.5">
-          <InspectorSection title="Plate-Fin Heatsink Geometry &amp; Load">
+          <InspectorSection title={tr('labsWorkbench.calc.heatsinkTitle', 'Plate-Fin Heatsink Geometry & Load')}>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Material</span>
+              <span>{tr('labsWorkbench.calc.material', 'Material')}</span>
               <NativeSelect
                 value={hsMaterial}
                 onChange={(e) => setHsMaterial(e.target.value as HeatSinkMaterialId)}
@@ -501,7 +509,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
             </label>
 
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Convection</span>
+              <span>{tr('labsWorkbench.calc.convection', 'Convection')}</span>
               <NativeSelect
                 value={convectionMode}
                 onChange={(e) => setConvectionMode(e.target.value as 'natural' | 'forced')}
@@ -517,7 +525,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
 
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Width (mm)</span>
+                <span>{tr('labsWorkbench.calc.widthMm', 'Width (mm)')}</span>
                 <Input
                   type="number"
                   min="20"
@@ -528,7 +536,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Length (mm)</span>
+                <span>{tr('labsWorkbench.calc.lengthMm', 'Length (mm)')}</span>
                 <Input
                   type="number"
                   min="20"
@@ -539,7 +547,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Fin H (mm)</span>
+                <span>{tr('labsWorkbench.calc.finHeightMm', 'Fin H (mm)')}</span>
                 <Input
                   type="number"
                   min="5"
@@ -553,7 +561,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
 
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Fins (N)</span>
+                <span>{tr('labsWorkbench.calc.finCount', 'Fins (N)')}</span>
                 <Input
                   type="number"
                   min="2"
@@ -565,7 +573,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>Heat Q (W)</span>
+                <span>{tr('labsWorkbench.calc.heatLoadW', 'Heat Q (W)')}</span>
                 <Input
                   type="number"
                   min="1"
@@ -576,7 +584,7 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-                <span>{convectionMode === 'forced' ? 'Air (m/s)' : 'T_amb (°C)'}</span>
+                <span>{convectionMode === 'forced' ? tr('labsWorkbench.calc.airSpeed', 'Air (m/s)') : tr('labsWorkbench.calc.ambientTemp', 'T_amb (°C)')}</span>
                 {convectionMode === 'forced' ? (
                   <Input
                     type="number"
@@ -606,14 +614,17 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
                 onClick={() => setFinCount(hsOpt.optimalFinCount)}
                 data-cad-action="heatsink-apply-optimal"
               >
-                Optimize Fin Count → {hsOpt.optimalFinCount} fins ({hsOpt.optimalResult.baseTempC.toFixed(1)} °C)
+                {tr('labsWorkbench.calc.optimizeFins', `Optimize Fin Count → ${hsOpt.optimalFinCount} fins (${hsOpt.optimalResult.baseTempC.toFixed(1)} °C)`, {
+                  count: hsOpt.optimalFinCount,
+                  temp: hsOpt.optimalResult.baseTempC.toFixed(1),
+                })}
               </Button>
             )}
           </InspectorSection>
 
           {hsResult && (
             <InspectorSection
-              title="Thermal Performance"
+              title={tr('labsWorkbench.calc.thermalPerfTitle', 'Thermal Performance')}
               meta={
                 <Badge
                   variant={hsResult.baseTempC <= 85 ? 'secondary' : 'destructive'}
@@ -625,15 +636,15 @@ export function EngineeringCalculatorsLabPanel({ onCommit }: EngineeringCalculat
             >
               <MetricGrid>
                 <MetricCard
-                  label="Thermal Res. R_th"
+                  label={tr('labsWorkbench.calc.thermalRes', 'Thermal Res. R_th')}
                   value={`${hsResult.thermalResistanceSA_CPerW.toFixed(2)} K/W`}
                 />
                 <MetricCard
-                  label="Fin Efficiency"
+                  label={tr('labsWorkbench.calc.finEfficiency', 'Fin Efficiency')}
                   value={`${(hsResult.finEfficiency * 100).toFixed(1)}%`}
                 />
                 <MetricCard
-                  label="Fin Gap / Mass"
+                  label={tr('labsWorkbench.calc.finGapMass', 'Fin Gap / Mass')}
                   value={`${hsResult.finSpacingMM.toFixed(1)} mm · ${(hsResult.massKg * 1000).toFixed(0)} g`}
                   wide
                 />

@@ -35,6 +35,7 @@ export type LabCommitIntent = 'edit' | 'replace-demo';
 export interface StudioLabViewComponentProps {
   readonly doc: StudioDoc;
   readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean;
+  readonly t?: (key: string, vars?: Record<string, string | number>) => string;
 }
 
 export type StudioLabViewModule = {

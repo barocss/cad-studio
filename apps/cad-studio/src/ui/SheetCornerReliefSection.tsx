@@ -10,13 +10,13 @@ import {
 } from '../sheet/sheetOverlayLayering';
 import type { CornerReliefStyle } from '@barocss/cad-sheet';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
 import {
   InspectorSection,
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { NumericDraftInput } from './NumericDraftInput';
 import {
   CONTOUR_PROFILE_PRESETS,
   CORNER_RELIEF_STYLE_OPTIONS,
@@ -135,29 +135,23 @@ export function SheetCornerReliefSection() {
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>Thickness t (mm)</span>
-              <Input
-                type="number"
-                min="0.5"
-                max="6"
-                step="0.5"
+              <NumericDraftInput
+                commitOnChange
+                ariaLabel="Thickness t (mm)"
+                rule={{ min: 0.5, max: 6, step: 0.5 }}
                 value={thicknessMM}
-                onChange={(e) =>
-                  setThicknessMM(Math.max(0.5, Number(e.target.value) || 2.0))
-                }
+                onCommit={setThicknessMM}
                 className="h-6 px-1.5 font-mono text-[11px]"
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
               <span>Bend R (mm)</span>
-              <Input
-                type="number"
-                min="0.5"
-                max="10"
-                step="0.5"
+              <NumericDraftInput
+                commitOnChange
+                ariaLabel="Bend R (mm)"
+                rule={{ min: 0.5, max: 10, step: 0.5 }}
                 value={bendRadiusMM}
-                onChange={(e) =>
-                  setBendRadiusMM(Math.max(0.5, Number(e.target.value) || 2.5))
-                }
+                onCommit={setBendRadiusMM}
                 className="h-6 px-1.5 font-mono text-[11px]"
               />
             </label>

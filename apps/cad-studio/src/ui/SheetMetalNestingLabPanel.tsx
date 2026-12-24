@@ -12,7 +12,6 @@ import {
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
   DockTab,
   DockTabs,
@@ -21,10 +20,14 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { StatusBanner } from '@/components/ui/panel';
+import { NumericDraftInput } from './NumericDraftInput';
 import {
   SHEET_FORMING_MATERIAL_OPTIONS,
-  runSheetDeepDrawCalculation,
-  runSheetSpringbackCalculation,
+  evaluateDeepDrawValidated,
+  evaluateSpringbackValidated,
+  extractActiveSheetMetalParams,
+  type ActiveSheetMetalSyncParams,
 } from './sheetFormingPanelModel';
 import { LiveSheetNestSection } from './LiveSheetNestSection';
 import { PressBrakeSeqSection } from './PressBrakeSeqSection';
@@ -39,13 +42,19 @@ export interface SheetMetalNestingLabPanelProps {
 type SheetLabTab = 'nesting' | 'springback' | 'deep-draw' | 'press-brake';
 type NestSubMode = 'enclosure' | 'live-nest' | 'corner-relief';
 
-export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPanelProps) {
+export function SheetMetalNestingLabPanel({ doc, onCommit }: SheetMetalNestingLabPanelProps) {
   const t = useStudioT();
   const [tab, setTab] = useState<SheetLabTab>('nesting');
   const [nestSubMode, setNestSubMode] = useState<NestSubMode>('enclosure');
   const [brakeSubMode, setBrakeSubMode] = useState<'press-brake' | 'bend-tree'>('press-brake');
   const [preset, setPreset] = useState<SheetEnclosurePreset>(SHEET_ENCLOSURE_PRESETS[0]);
   const [report, setReport] = useState<SheetMetalNestingStressReport | null>(null);
+  const [syncedModel, setSyncedModel] = useState<ActiveSheetMetalSyncParams | null>(null);
+  const [syncNotice, setSyncNotice] = useState<'synced' | 'none' | null>(null);
+  const [nestSheetW, setNestSheetW] = useState<number>(600);
+  const [nestSheetH, setNestSheetH] = useState<number>(400);
+  const [nestPartW, setNestPartW] = useState<number>(180);
+  const [nestPartH, setNestPartH] = useState<number>(130);
 
   // Bend Springback & V-Die Press Brake inputs
   const [sbMaterial, setSbMaterial] = useState<SheetFormingMaterialId>('ss304-stainless');
@@ -69,35 +78,48 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
     [live.nestSvg],
   );
 
-  const springbackResult = useMemo(() => {
-    try {
-      return runSheetSpringbackCalculation({
+  const springbackOutcome = useMemo(
+    () =>
+      evaluateSpringbackValidated({
         material: sbMaterial,
         thicknessMM: sbThicknessMM,
         insideRadiusMM: sbRadiusMM,
         targetBendAngleDeg: sbAngleDeg,
         bendLengthMM: sbLengthMM,
         vDieFactor: sbVDieFactor,
-      });
-    } catch {
-      return null;
-    }
-  }, [sbMaterial, sbThicknessMM, sbRadiusMM, sbAngleDeg, sbLengthMM, sbVDieFactor]);
+      }),
+    [sbMaterial, sbThicknessMM, sbRadiusMM, sbAngleDeg, sbLengthMM, sbVDieFactor],
+  );
+  const springbackResult = springbackOutcome.ok ? springbackOutcome.result : null;
 
-  const deepDrawResult = useMemo(() => {
-    try {
-      return runSheetDeepDrawCalculation({
+  const deepDrawOutcome = useMemo(
+    () =>
+      evaluateDeepDrawValidated({
         material: ddMaterial,
         cupDiameterMM: ddCupDiaMM,
         cupHeightMM: ddCupHeightMM,
         thicknessMM: ddThicknessMM,
         bottomCornerRadiusMM: ddCornerRMM,
         flangeDiameterMM: ddFlangeDiaMM,
-      });
-    } catch {
-      return null;
+      }),
+    [ddMaterial, ddCupDiaMM, ddCupHeightMM, ddThicknessMM, ddCornerRMM, ddFlangeDiaMM],
+  );
+  const deepDrawResult = deepDrawOutcome.ok ? deepDrawOutcome.result : null;
+
+  const syncFromActiveSheetBody = () => {
+    const extracted = extractActiveSheetMetalParams(doc);
+    if (!extracted) {
+      setSyncNotice('none');
+      return;
     }
-  }, [ddMaterial, ddCupDiaMM, ddCupHeightMM, ddThicknessMM, ddCornerRMM, ddFlangeDiaMM]);
+    setSyncedModel(extracted);
+    setSyncNotice('synced');
+    setNestPartW(extracted.widthMM);
+    setNestPartH(extracted.heightMM);
+    setSbThicknessMM(extracted.thicknessMM);
+    setSbRadiusMM(extracted.bendRadiusMM);
+    setSbLengthMM(extracted.widthMM);
+  };
 
   const loadPreset = (next: SheetEnclosurePreset) => {
     setPreset(next);
@@ -174,12 +196,104 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
             </Button>
           </div>
           {nestSubMode === 'live-nest' ? (
-            <LiveSheetNestSection />
+            <LiveSheetNestSection
+              sheetWidthMM={nestSheetW}
+              sheetHeightMM={nestSheetH}
+              partWidthMM={nestPartW}
+              partHeightMM={nestPartH}
+              thicknessMM={syncedModel?.thicknessMM}
+              bendRadiusMM={syncedModel?.bendRadiusMM}
+              onSheetWidthChange={setNestSheetW}
+              onSheetHeightChange={setNestSheetH}
+              onPartWidthChange={setNestPartW}
+              onPartHeightChange={setNestPartH}
+              onSyncFromModel={syncFromActiveSheetBody}
+              syncNotice={syncNotice}
+              syncedModel={syncedModel}
+            />
           ) : nestSubMode === 'corner-relief' ? (
             <SheetCornerReliefSection />
           ) : (
         <div className="flex flex-col gap-2">
-          <div className="block-title">{t('sheetLab.enclosure.heading')}</div>
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="block-title">{t('sheetLab.enclosure.heading')}</div>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={syncFromActiveSheetBody}
+              data-cad-action="sheet-sync-active-body"
+            >
+              {t('sheetLab.syncFromModelBtn')}
+            </Button>
+          </div>
+          {syncNotice === 'synced' && syncedModel && (
+            <StatusBanner tone="ok" className="text-[11px]" data-sheet-sync-status="synced">
+              {t('sheetLab.syncSuccess', {
+                name: syncedModel.sourceName,
+                w: syncedModel.widthMM,
+                h: syncedModel.heightMM,
+                t: syncedModel.thicknessMM,
+                r: syncedModel.bendRadiusMM,
+                k: syncedModel.kFactor.toFixed(3),
+              })}
+            </StatusBanner>
+          )}
+          {syncNotice === 'none' && (
+            <StatusBanner tone="warn" className="text-[11px]" data-sheet-sync-status="none">
+              {t('sheetLab.syncNoSheetBody')}
+            </StatusBanner>
+          )}
+          <div className="grid grid-cols-2 gap-1.5">
+            <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+              <span>{t('sheetLab.nest.sheetWidth')}</span>
+              <NumericDraftInput
+                commitOnChange
+                ariaLabel={t('sheetLab.nest.sheetWidth')}
+                rule={{ min: 50 }}
+                value={nestSheetW}
+                onCommit={setNestSheetW}
+                className="h-6 px-1.5 font-mono text-[11px]"
+                dataAttr={{ 'data-cad-field': 'enclosure-sheet-w' }}
+              />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+              <span>{t('sheetLab.nest.sheetHeight')}</span>
+              <NumericDraftInput
+                commitOnChange
+                ariaLabel={t('sheetLab.nest.sheetHeight')}
+                rule={{ min: 50 }}
+                value={nestSheetH}
+                onCommit={setNestSheetH}
+                className="h-6 px-1.5 font-mono text-[11px]"
+                dataAttr={{ 'data-cad-field': 'enclosure-sheet-h' }}
+              />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+              <span>{t('sheetLab.nest.partWidth')}</span>
+              <NumericDraftInput
+                commitOnChange
+                ariaLabel={t('sheetLab.nest.partWidth')}
+                rule={{ min: 10 }}
+                value={nestPartW}
+                onCommit={setNestPartW}
+                className="h-6 px-1.5 font-mono text-[11px]"
+                dataAttr={{ 'data-cad-field': 'enclosure-part-w' }}
+              />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+              <span>{t('sheetLab.nest.partHeight')}</span>
+              <NumericDraftInput
+                commitOnChange
+                ariaLabel={t('sheetLab.nest.partHeight')}
+                rule={{ min: 10 }}
+                value={nestPartH}
+                onCommit={setNestPartH}
+                className="h-6 px-1.5 font-mono text-[11px]"
+                dataAttr={{ 'data-cad-field': 'enclosure-part-h' }}
+              />
+            </label>
+          </div>
           <div className="kv">
             <span>{t('sheetLab.enclosure.alloyKFactor')}</span>
             <span className="mono">
@@ -284,36 +398,35 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('sheetLab.field.thickT')}</span>
-                <Input
-                  type="number"
-                  min="0.3"
-                  step="0.5"
+                <NumericDraftInput
+                  commitOnChange
+                  ariaLabel={t('sheetLab.field.thickT')}
                   value={sbThicknessMM}
-                  onChange={e => setSbThicknessMM(Math.max(0.3, Number(e.target.value) || 1))}
-                  className="h-6 px-1.5 font-mono text-[11px]"
+                  onCommit={setSbThicknessMM}
+                  className={`h-6 px-1.5 font-mono text-[11px] ${sbThicknessMM <= 0 ? 'border-destructive' : ''}`}
+                  dataAttr={{ 'data-cad-field': 'springback-thickness' }}
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('sheetLab.springback.insideRi')}</span>
-                <Input
-                  type="number"
-                  min="0.2"
-                  step="0.5"
+                <NumericDraftInput
+                  commitOnChange
+                  ariaLabel={t('sheetLab.springback.insideRi')}
                   value={sbRadiusMM}
-                  onChange={e => setSbRadiusMM(Math.max(0.2, Number(e.target.value) || 1))}
-                  className="h-6 px-1.5 font-mono text-[11px]"
+                  onCommit={setSbRadiusMM}
+                  className={`h-6 px-1.5 font-mono text-[11px] ${sbRadiusMM <= 0 ? 'border-destructive' : ''}`}
+                  dataAttr={{ 'data-cad-field': 'springback-radius' }}
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('sheetLab.springback.targetAngle')}</span>
-                <Input
-                  type="number"
-                  min="10"
-                  max="180"
-                  step="5"
+                <NumericDraftInput
+                  commitOnChange
+                  ariaLabel={t('sheetLab.springback.targetAngle')}
                   value={sbAngleDeg}
-                  onChange={e => setSbAngleDeg(Math.min(180, Math.max(10, Number(e.target.value) || 90)))}
-                  className="h-6 px-1.5 font-mono text-[11px]"
+                  onCommit={setSbAngleDeg}
+                  className={`h-6 px-1.5 font-mono text-[11px] ${sbAngleDeg <= 0 || sbAngleDeg >= 180 ? 'border-destructive' : ''}`}
+                  dataAttr={{ 'data-cad-field': 'springback-angle' }}
                 />
               </label>
             </div>
@@ -321,29 +434,34 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('sheetLab.springback.bendLength')}</span>
-                <Input
-                  type="number"
-                  min="10"
-                  step="25"
+                <NumericDraftInput
+                  commitOnChange
+                  ariaLabel={t('sheetLab.springback.bendLength')}
                   value={sbLengthMM}
-                  onChange={e => setSbLengthMM(Math.max(10, Number(e.target.value) || 100))}
-                  className="h-6 px-1.5 font-mono text-[11px]"
+                  onCommit={setSbLengthMM}
+                  className={`h-6 px-1.5 font-mono text-[11px] ${sbLengthMM <= 0 ? 'border-destructive' : ''}`}
+                  dataAttr={{ 'data-cad-field': 'springback-length' }}
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('sheetLab.springback.vDieOpening')}</span>
-                <Input
-                  type="number"
-                  min="5"
-                  max="16"
-                  step="1"
+                <NumericDraftInput
+                  commitOnChange
+                  ariaLabel={t('sheetLab.springback.vDieOpening')}
                   value={sbVDieFactor}
-                  onChange={e => setSbVDieFactor(Math.max(5, Number(e.target.value) || 8))}
-                  className="h-6 px-1.5 font-mono text-[11px]"
+                  onCommit={setSbVDieFactor}
+                  className={`h-6 px-1.5 font-mono text-[11px] ${sbVDieFactor < 4 ? 'border-destructive' : ''}`}
+                  dataAttr={{ 'data-cad-field': 'springback-vdie' }}
                 />
               </label>
             </div>
           </InspectorSection>
+
+          {!springbackOutcome.ok && springbackOutcome.errors.length > 0 && (
+            <StatusBanner tone="danger" className="text-[11px]" data-sheet-springback-error="true">
+              {springbackOutcome.errors.map((err) => t(err.key as Parameters<typeof t>[0], err.vars)).join(' ')}
+            </StatusBanner>
+          )}
 
           {springbackResult && (
             <InspectorSection
@@ -415,35 +533,35 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
             <div className="grid grid-cols-3 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('sheetLab.deepDraw.cupDia')}</span>
-                <Input
-                  type="number"
-                  min="10"
-                  step="5"
+                <NumericDraftInput
+                  commitOnChange
+                  ariaLabel={t('sheetLab.deepDraw.cupDia')}
                   value={ddCupDiaMM}
-                  onChange={e => setDdCupDiaMM(Math.max(10, Number(e.target.value) || 40))}
-                  className="h-6 px-1.5 font-mono text-[11px]"
+                  onCommit={setDdCupDiaMM}
+                  className={`h-6 px-1.5 font-mono text-[11px] ${ddCupDiaMM <= 0 ? 'border-destructive' : ''}`}
+                  dataAttr={{ 'data-cad-field': 'deep-draw-dia' }}
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('sheetLab.deepDraw.heightH')}</span>
-                <Input
-                  type="number"
-                  min="5"
-                  step="5"
+                <NumericDraftInput
+                  commitOnChange
+                  ariaLabel={t('sheetLab.deepDraw.heightH')}
                   value={ddCupHeightMM}
-                  onChange={e => setDdCupHeightMM(Math.max(5, Number(e.target.value) || 30))}
-                  className="h-6 px-1.5 font-mono text-[11px]"
+                  onCommit={setDdCupHeightMM}
+                  className={`h-6 px-1.5 font-mono text-[11px] ${ddCupHeightMM <= 0 ? 'border-destructive' : ''}`}
+                  dataAttr={{ 'data-cad-field': 'deep-draw-height' }}
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('sheetLab.field.thickT')}</span>
-                <Input
-                  type="number"
-                  min="0.3"
-                  step="0.2"
+                <NumericDraftInput
+                  commitOnChange
+                  ariaLabel={t('sheetLab.field.thickT')}
                   value={ddThicknessMM}
-                  onChange={e => setDdThicknessMM(Math.max(0.3, Number(e.target.value) || 1))}
-                  className="h-6 px-1.5 font-mono text-[11px]"
+                  onCommit={setDdThicknessMM}
+                  className={`h-6 px-1.5 font-mono text-[11px] ${ddThicknessMM <= 0 ? 'border-destructive' : ''}`}
+                  dataAttr={{ 'data-cad-field': 'deep-draw-thick' }}
                 />
               </label>
             </div>
@@ -451,28 +569,34 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('sheetLab.deepDraw.bottomCorner')}</span>
-                <Input
-                  type="number"
-                  min="1"
-                  step="1"
+                <NumericDraftInput
+                  commitOnChange
+                  ariaLabel={t('sheetLab.deepDraw.bottomCorner')}
                   value={ddCornerRMM}
-                  onChange={e => setDdCornerRMM(Math.max(1, Number(e.target.value) || 4))}
-                  className="h-6 px-1.5 font-mono text-[11px]"
+                  onCommit={setDdCornerRMM}
+                  className={`h-6 px-1.5 font-mono text-[11px] ${ddCornerRMM < 0 || (ddCupDiaMM > 0 && ddCornerRMM >= ddCupDiaMM / 2) ? 'border-destructive' : ''}`}
+                  dataAttr={{ 'data-cad-field': 'deep-draw-corner-r' }}
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
                 <span>{t('sheetLab.deepDraw.flangeDia')}</span>
-                <Input
-                  type="number"
-                  min={ddCupDiaMM}
-                  step="4"
+                <NumericDraftInput
+                  commitOnChange
+                  ariaLabel={t('sheetLab.deepDraw.flangeDia')}
                   value={ddFlangeDiaMM}
-                  onChange={e => setDdFlangeDiaMM(Math.max(ddCupDiaMM, Number(e.target.value) || ddCupDiaMM))}
-                  className="h-6 px-1.5 font-mono text-[11px]"
+                  onCommit={setDdFlangeDiaMM}
+                  className={`h-6 px-1.5 font-mono text-[11px] ${ddCupDiaMM > 0 && ddFlangeDiaMM < ddCupDiaMM ? 'border-destructive' : ''}`}
+                  dataAttr={{ 'data-cad-field': 'deep-draw-flange-dia' }}
                 />
               </label>
             </div>
           </InspectorSection>
+
+          {!deepDrawOutcome.ok && deepDrawOutcome.errors.length > 0 && (
+            <StatusBanner tone="danger" className="text-[11px]" data-sheet-deep-draw-error="true">
+              {deepDrawOutcome.errors.map((err) => t(err.key as Parameters<typeof t>[0], err.vars)).join(' ')}
+            </StatusBanner>
+          )}
 
           {deepDrawResult && (
             <InspectorSection
@@ -568,7 +692,10 @@ export function SheetMetalNestingLabPanel({ onCommit }: SheetMetalNestingLabPane
           {brakeSubMode === 'bend-tree' ? (
             <SheetBendTreeSection />
           ) : (
-            <PressBrakeSeqSection />
+            <PressBrakeSeqSection
+              syncedThicknessMM={syncedModel?.thicknessMM}
+              syncedBendRadiusMM={syncedModel?.bendRadiusMM}
+            />
           )}
         </div>
       )}

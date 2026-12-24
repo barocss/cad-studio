@@ -46,6 +46,7 @@ import {
 import { LiveCollabRoomSection } from '../ui/LiveCollabRoomSection';
 import { PlmVaultPanel } from '../ui/PlmVaultPanel';
 import { CloudWorkspaceSection } from './CloudWorkspaceSection';
+import { LocalVersionSnapshotsCard } from './LocalVersionSnapshotsCard';
 
 const isCloudStore = (store: ProjectActions['view']['store']): store is CloudProjectStore =>
   Boolean(store && store.kind === 'cloud' && 'createShareUrl' in store && 'teamLibraries' in store);
@@ -338,6 +339,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
   if (!view.store) return <aside className="card props" aria-label="Versions panel"><DockSection id="versions" title={t('versions.panelTitle')} summary={t('versions.noProjectSummary')} onCollapse={onCollapse} expandOn={candidate?.review.localRun ?? checkpointReview?.localRun}>
     {candidateSection}
     {checkpoint}
+    <LocalVersionSnapshotsCard doc={doc} scopeKey={fileName || 'local-session'} onOpen={onOpen} />
     <div className="empty cad-scope-row" role="status" {...cadContractAttrs({ status: 'empty' })}>
       <span>{t('versions.openFolderHint')}</span>
       <InfoTip title={t('versions.projectFolderTipTitle')} desc={t('versions.projectFolderTipDesc')} auditId="versions-project-help" />

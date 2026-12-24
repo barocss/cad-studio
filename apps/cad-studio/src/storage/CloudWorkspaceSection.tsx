@@ -13,6 +13,7 @@ import {
 } from '@barocss/studio-ui/cloud-client';
 import { Button } from '@/components/ui/button';
 import { Input as TextInput } from '@/components/ui/input';
+import { withVersionsLoadTimeout } from './localVersionSnapshots';
 
 const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
 
@@ -119,7 +120,7 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
         baseUrl: activeSettings.baseUrl,
         apiKey: activeSettings.apiKey,
       });
-      const res = await api.listProjects();
+      const res = await withVersionsLoadTimeout(api.listProjects(), 4000);
       setProjects(res.projects);
       setProjectsLoaded(true);
       setStatusMessage(`Connected (${res.projects.length} cloud project${res.projects.length === 1 ? '' : 's'})`);

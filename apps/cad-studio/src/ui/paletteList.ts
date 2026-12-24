@@ -102,6 +102,16 @@ export function paletteList(
           if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (c.id === 'split-line' || c.id === 'split-face') {
+        for (const kw of ['파팅', '파팅 라인', '금형', '금형 분할', 'parting', 'parting line', 'mold']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'draft' || c.id === 'split' || c.id === 'subtract-keep-tool' || c.id === 'workspace-open-manufacture') {
+        for (const kw of ['금형', '금형 분할', '파팅', '파팅 라인', 'mold', 'mould']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       if (c.id === ELLIPSE_TOOL_ENTRY.id || c.id === 'sketch-ellipse') {
         for (const kw of ELLIPSE_TOOL_ENTRY.searchKeywords) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);

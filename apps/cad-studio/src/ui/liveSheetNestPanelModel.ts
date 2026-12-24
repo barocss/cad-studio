@@ -35,6 +35,10 @@ export const CORNER_RELIEF_STYLE_OPTIONS: readonly {
 
 export interface LiveSheetNestInput {
   readonly stockId: SheetStockPresetId;
+  readonly sheetWidthMM?: number;
+  readonly sheetHeightMM?: number;
+  readonly partWidthMM?: number;
+  readonly partHeightMM?: number;
   readonly batchMultiplier: number;
   readonly kerfMM: number;
   readonly partGapMM: number;
@@ -136,6 +140,14 @@ export function evaluateLiveSheetNest(
   input: LiveSheetNestInput,
 ): LiveSheetNestEvalResult {
   const stock = getSheetStockPreset(input.stockId);
+  const sheetWidthMM =
+    typeof input.sheetWidthMM === 'number' && Number.isFinite(input.sheetWidthMM) && input.sheetWidthMM >= 50
+      ? input.sheetWidthMM
+      : stock.widthMM;
+  const sheetHeightMM =
+    typeof input.sheetHeightMM === 'number' && Number.isFinite(input.sheetHeightMM) && input.sheetHeightMM >= 50
+      ? input.sheetHeightMM
+      : stock.heightMM;
   const mult = Math.max(1, Math.min(8, Math.round(input.batchMultiplier)));
   const kerf = Math.max(0.05, Math.min(2, input.kerfMM));
   const gap = Math.max(1, Math.min(20, input.partGapMM));
@@ -143,15 +155,42 @@ export function evaluateLiveSheetNest(
   const r = Math.max(0.5, input.bendRadiusMM);
 
   try {
-    const parts: NestPart2D[] = BASE_NEST_KIT.map((p, idx) => ({
-      ...p,
-      quantity: idx === 2 ? mult * 2 : mult,
-      grainLocked: input.grainLocked,
-    }));
+    const hasCustomPart =
+      typeof input.partWidthMM === 'number' &&
+      Number.isFinite(input.partWidthMM) &&
+      input.partWidthMM > 0 &&
+      typeof input.partHeightMM === 'number' &&
+      Number.isFinite(input.partHeightMM) &&
+      input.partHeightMM > 0;
+
+    const parts: NestPart2D[] = hasCustomPart
+      ? [
+          {
+            id: 'ACTIVE_PART',
+            outer: [
+              [0, 0],
+              [input.partWidthMM!, 0],
+              [input.partWidthMM!, input.partHeightMM!],
+              [0, input.partHeightMM!],
+            ],
+            quantity: mult,
+            grainLocked: input.grainLocked,
+          },
+          ...BASE_NEST_KIT.map((p, idx) => ({
+            ...p,
+            quantity: idx === 2 ? mult : Math.max(1, Math.floor(mult / 2)),
+            grainLocked: input.grainLocked,
+          })),
+        ]
+      : BASE_NEST_KIT.map((p, idx) => ({
+          ...p,
+          quantity: idx === 2 ? mult * 2 : mult,
+          grainLocked: input.grainLocked,
+        }));
 
     const nestResult = nestSheetParts2D(parts, {
-      widthMM: stock.widthMM,
-      heightMM: stock.heightMM,
+      widthMM: sheetWidthMM,
+      heightMM: sheetHeightMM,
       marginMM: 8,
       partGapMM: gap,
       kerfMM: kerf,

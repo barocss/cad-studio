@@ -16,6 +16,7 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 export interface CaeShowcaseLabViewProps {
   readonly doc: StudioDoc;
   readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean;
+  readonly t?: (key: string, vars?: Record<string, string | number>) => string;
 }
 
 export type CaeShowcaseLabViewModule = {

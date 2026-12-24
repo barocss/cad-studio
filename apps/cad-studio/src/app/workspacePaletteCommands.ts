@@ -59,7 +59,7 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     label: 'Open Manufacture (CAM)',
     icon: 'precision_manufacturing',
     group: 'inspect',
-    keywords: 'manufacture cam cnc machining 3d print milling turning 제조 가공 제조 작업공간',
+    keywords: 'manufacture cam cnc machining 3d print milling turning mold mould parting parting line 제조 가공 제조 작업공간 금형 파팅 파팅 라인 금형 분할',
     hint: 'Switch to Manufacture workspace for CNC toolpaths, 3D printing, and DFM cost estimation',
     available: () => OK,
   },

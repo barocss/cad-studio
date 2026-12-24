@@ -1795,7 +1795,7 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 .nav-mod-check input { accent-color: var(--accent); }
 
 /* The section view's axis and side, above the views bar. */
-.map-legend { position: absolute; right: 0; bottom: calc(100% + 44px); width: 224px; padding: 7px 10px; font: 500 12px var(--sans); color: var(--text-2); }
+.map-legend { position: absolute; right: 0; bottom: calc(100% + 56px); width: 224px; padding: 7px 10px; font: 500 12px var(--sans); color: var(--text-2); }
 .map-legend-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; color: var(--text); }
 .map-legend-bar { position: relative; display: flex; height: 8px; gap: 2px; }
 .map-legend-ramp { flex: 1; border-radius: 2px; }
