@@ -4,6 +4,7 @@ export type NodeEditorApplyDisabledReason =
   | 'unchanged'
   | 'locked'
   | 'preview-pending'
+  | 'preview-error'
   | 'incomplete'
   | 'invalid'
   | 'draft-error';
@@ -98,6 +99,7 @@ const NODE_EDITOR_APPLY_REASON_LABELS: Readonly<Record<StudioLocale, Readonly<Re
     unchanged: 'No changes to apply yet.',
     locked: 'Finish the active operation before applying.',
     'preview-pending': 'Waiting for preview verification.',
+    'preview-error': 'Fix the feature error before applying.',
     incomplete: 'Complete all required numeric inputs.',
     invalid: 'Fix invalid values before applying.',
     'draft-error': 'Adjust the draft value to resolve the error.',
@@ -106,6 +108,7 @@ const NODE_EDITOR_APPLY_REASON_LABELS: Readonly<Record<StudioLocale, Readonly<Re
     unchanged: '변경된 값이 없어 적용할 수 없습니다.',
     locked: '진행 중인 작업이 완료된 뒤 적용할 수 있습니다.',
     'preview-pending': '미리보기 검증이 완료될 때까지 기다려 주세요.',
+    'preview-error': '피처 생성 오류를 수정한 뒤 적용해 주세요.',
     incomplete: '필수 치수 값을 모두 입력해 주세요.',
     invalid: '유효하지 않은 입력값을 수정해 주세요.',
     'draft-error': '기울기 오류를 수정한 뒤 다시 적용해 주세요.',

@@ -221,10 +221,13 @@ export function resolveNodeEditorApplyDisabledReason(state: {
   readonly hasLengthProblem: boolean;
   readonly hasActiveEvaluationPending: boolean;
   readonly hasExtrudeDraftError: boolean;
+  readonly hasLivePreviewError?: boolean;
+  readonly hasEvaluationError?: boolean;
 }): NodeEditorApplyDisabledReason | null {
   if (state.ordinaryLocked) return 'locked';
   if (state.hasActiveEvaluationPending || state.blockOppositeRadiusApply) return 'preview-pending';
   if (state.hasExtrudeDraftError) return 'draft-error';
+  if (state.hasLivePreviewError || state.hasEvaluationError) return 'preview-error';
   if (state.incompleteInset) return 'incomplete';
   if (state.hasInvalidNumber || state.hasLengthProblem) return 'invalid';
   if (!state.changed) return 'unchanged';
@@ -542,10 +545,14 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     ? oppositeRadiusPreview.result.result : null;
   const blockOppositeRadiusApply = oppositeRadiusChanged && oppositeRadiusResult?.kind !== 'ready';
 
+  const hasLivePreviewError = Boolean(!current && liveNodePreviewResult?.kind === 'error');
+  const hasEvaluationError = Boolean(current?.error);
+
   const apply = (opener?: HTMLElement, overrideDraft?: ModelNode[]) => {
     const nextNodes = overrideDraft ?? draft;
     const hasChanges = overrideDraft ? nextNodes !== nodes : changed;
     if (!hasChanges || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || lengthProblem || request.current
+      || (!overrideDraft && (hasLivePreviewError || hasEvaluationError))
       || node?.kind === 'extrude' && current?.error?.historyField === 'draft') return;
     setModeProblem(null);
     const ticket = {};
@@ -583,6 +590,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     hasLengthProblem: Boolean(lengthProblem),
     hasActiveEvaluationPending: current !== null && !current.error,
     hasExtrudeDraftError: Boolean(current !== null && node?.kind === 'extrude' && current.error?.historyField === 'draft'),
+    hasLivePreviewError,
+    hasEvaluationError,
   });
   const applyDisabled = applyDisabledReason !== null;
   const applyDisabledReasonText = applyDisabledReason

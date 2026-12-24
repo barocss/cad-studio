@@ -686,7 +686,16 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     || error.code === 'NO_TARGET'
     || error.code === 'SELECTION';
 
-  if (limit === undefined && !nonNumericRefusal) {
+  const isPositiveOnlyFamily = family === 'shell' || family === 'fillet' || family === 'chamfer';
+  const isLowerBoundViolation = isPositiveOnlyFamily && measured !== undefined && Number.isFinite(measured) && measured <= 0;
+
+  if (isLowerBoundViolation) {
+    // Lower-bound violation (e.g. Shell -2 mm <= 0): suggest minimum valid positive value (0.1 mm),
+    // never an upper safe max like 8 mm (#1344).
+    limit = 0.1;
+    unit = 'mm';
+    repairSource = 'geometry-bound';
+  } else if (limit === undefined && !nonNumericRefusal) {
     const estimated = estimateGeometrySafeLimit(family, measured, entities, bodies);
     if (estimated) {
       limit = estimated.limit;

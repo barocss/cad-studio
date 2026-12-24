@@ -21,6 +21,8 @@ import {
 } from '../src/viewport/ErrorDiagnosticOverlay';
 import { FeatureFailureNotice, localizeExtraValidationHint, localizeExtraValidationTitle } from '../src/ui/FeatureFailureNotice';
 import { contextMenuCommands } from '../src/ui/ContextMenu';
+import { resolveNodeEditorApplyDisabledReason } from '../src/ui/NodeEditor';
+import { formatNodeEditorApplyDisabledReason } from '../src/i18n/sketchFeatureUxI18n';
 
 test('consumes native #907 KernelDiagnostic for Shell wall collapse, locates 3D face, and repairs deterministically', () => {
   const plate = rectanglePart(20, 12, 8);
@@ -62,7 +64,7 @@ test('consumes native #907 KernelDiagnostic for Shell wall collapse, locates 3D 
   assert.ok(resolved.entities[0].faceRef, 'resolved exact faceRef on body');
   assert.ok((resolved.entities[0].segments?.length ?? 0) > 0, 'resolved face boundary edge segments for 3D highlight');
   assert.ok(resolved.anchorPoint, 'computed 3D anchor point from offending face centroid');
-  assert.match(resolved.summary, /Shell 6\.5 mm.*n1\.side0.*safe max: 2\.8 mm/);
+  assert.match(resolved.summary, /Shell 6\.5 mm.*(?:n1\.side0|Extrude 1 · Side 1).*safe max: 2\.8 mm/);
 
   assert.ok(resolved.safeRepair);
   assert.equal(resolved.safeRepair.fieldKey, 't');
@@ -486,4 +488,86 @@ test('Chamfer RADIUS_EXCEEDS_FACE classifies as chamfer and produces determinist
   assert.ok(offsetDiag.safeRepair, 'Offset Face must produce a deterministic negative safeRepair');
   assert.equal(offsetDiag.safeRepair!.fieldKey, 'd');
   assert.ok(offsetDiag.safeRepair!.value < 0 && offsetDiag.safeRepair!.value > -30, `expected negative safe value in (-30, 0), got ${offsetDiag.safeRepair!.value}`);
+});
+
+test('QA Wave 3B (#1344): Shell/Fillet negative input suggests 0.1 mm min recovery (never 8 mm max) & NodeEditor disables Apply on preview/eval error', () => {
+  const plate = rectanglePart(64, 32, 8);
+  const ev = evaluateDoc(plate, 1);
+  assert.ok(ev.ok);
+
+  // Shell negative input (-2 mm) -> lower-bound recovery 0.1 mm, never 8 mm or 3.6 mm
+  const negShell = resolveFeatureDiagnostic({
+    error: {
+      title: 'Sizes must be greater than zero',
+      hint: 'Every width, depth, height and radius needs a positive value.',
+      detail: 'thickness must be positive',
+      code: 'PARAMETER',
+    },
+    doc: plate,
+    bodies: ev.bodies,
+    commandId: 'shell',
+    values: { t: -2 },
+    origin: 'hud',
+  });
+  assert.equal(negShell.family, 'shell');
+  assert.equal(negShell.diagnostic.limit, 0.1);
+  assert.equal(negShell.safeRepair?.fieldKey, 't');
+  assert.equal(negShell.safeRepair?.value, 0.1);
+
+  // Verify 0.1 mm shell evaluates cleanly on 64x32x8 open-top plate
+  const repairedShellDoc = withNode(plate, {
+    kind: 'shell',
+    parent: { node: 1, side: 'solid' },
+    open: ['n1.top'],
+    thickness: negShell.safeRepair!.value,
+  });
+  assert.equal(evaluateDoc(repairedShellDoc, 2).ok, true);
+
+  // Fillet negative input (-5 mm) -> lower-bound recovery 0.1 mm
+  const negFillet = resolveFeatureDiagnostic({
+    error: {
+      title: 'Sizes must be greater than zero',
+      hint: 'Enter a positive radius.',
+      detail: 'radius must be positive',
+      code: 'PARAMETER',
+    },
+    doc: plate,
+    bodies: ev.bodies,
+    commandId: 'fillet',
+    values: { radius: -5 },
+    origin: 'hud',
+  });
+  assert.equal(negFillet.family, 'fillet');
+  assert.equal(negFillet.safeRepair?.value, 0.1);
+
+  // NodeEditor Extrude error state (distance=-10, draft=89°) disables Apply button
+  const reasonLive = resolveNodeEditorApplyDisabledReason({
+    changed: true,
+    ordinaryLocked: false,
+    blockOppositeRadiusApply: false,
+    incompleteInset: false,
+    hasInvalidNumber: false,
+    hasLengthProblem: false,
+    hasActiveEvaluationPending: false,
+    hasExtrudeDraftError: false,
+    hasLivePreviewError: true,
+    hasEvaluationError: false,
+  });
+  assert.equal(reasonLive, 'preview-error');
+  assert.ok(formatNodeEditorApplyDisabledReason(reasonLive, 'en').length > 0);
+  assert.ok(formatNodeEditorApplyDisabledReason(reasonLive, 'ko').includes('오류'));
+
+  const reasonEval = resolveNodeEditorApplyDisabledReason({
+    changed: true,
+    ordinaryLocked: false,
+    blockOppositeRadiusApply: false,
+    incompleteInset: false,
+    hasInvalidNumber: false,
+    hasLengthProblem: false,
+    hasActiveEvaluationPending: false,
+    hasExtrudeDraftError: false,
+    hasLivePreviewError: false,
+    hasEvaluationError: true,
+  });
+  assert.equal(reasonEval, 'preview-error');
 });

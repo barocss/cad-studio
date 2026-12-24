@@ -10,11 +10,13 @@ import {
   resolveChamferSecondaryHandleSpec,
   resolveCircularPatternRingSpec,
   resolveCurvePatternHandleSpecs,
+  resolveDraftPullArrowSpec,
   resolveFilletEndRadiusHandleSpec,
   resolveLoftHandleSpecs,
   resolveMirrorOffsetHandleSpec,
   resolvePipeWallHandleSpec,
   resolveRibWidthHandleSpec,
+  resolveSelectedEdgeAnchorFrame,
   resolveShellPerFaceHandleSpecs,
   resolveShellThicknessHandleSpec,
   resolveSweepCurveGizmoSpecs,
@@ -22,6 +24,7 @@ import {
 } from '../src/viewport/useCommandGizmos';
 import { resolveCurvePatternGuideSpec } from '../src/viewport/curvePatternGuide';
 import { syncParametricBoxMadeValues } from '../src/app/directEditInverseBridge';
+import { shouldClearIncompatibleSelectionForPrereq } from '../src/app/studioCommandLaunch';
 import { formatTreeFeatureLabel, translateNoticeText } from '../src/i18n/fieldsRibbonI18n';
 
 const SRC_ROOT = path.resolve(import.meta.dirname, '../src');
@@ -433,4 +436,78 @@ test('QA Wave 2B (#1318, #1317): Pipe wall handle, KO localization, pattern inva
     assert.equal(extNode.made?.values?.w, 64);
     assert.equal(extNode.made?.values?.d, 32);
   }
+});
+
+test('QA Wave 3B (#1344, #1343): Fillet/Chamfer edge midpoint anchor, Draft pull flip arrow, stale edge clear & HUD i18n', () => {
+  const boxBodies = makeBoxBody([-32, -16], [32, 16], 8);
+  const mesh = boxBodies[0].mesh;
+  const backEdgeIdx = mesh.edges.findIndex(e => e.names.some(n => n.includes('bottom') && n.includes('side2')));
+  assert.ok(backEdgeIdx >= 0, 'back bottom edge must exist on 64x32x8 bracket');
+  const backEdge = mesh.edges[backEdgeIdx];
+  const expectedMid: Vec3 = [
+    (backEdge.a[0] + backEdge.b[0]) * 0.5,
+    (backEdge.a[1] + backEdge.b[1]) * 0.5,
+    (backEdge.a[2] + backEdge.b[2]) * 0.5,
+  ];
+
+  // Even when rawFrame.at is pushed 50 mm out into empty space, resolveSelectedEdgeAnchorFrame anchors on the selected edge midpoint
+  const anchoredFillet = resolveSelectedEdgeAnchorFrame(
+    {
+      cmd: { id: 'fillet' },
+      ctx: { selection: { ...emptySelection(), edges: [{ body: 0, edge: backEdgeIdx }] } },
+      values: { radius: 50 },
+    },
+    boxBodies,
+    { at: [0, -50, -50], dir: [0, -1, 0] },
+  );
+  assert.ok(Math.hypot(anchoredFillet.at[0] - expectedMid[0], anchoredFillet.at[1] - expectedMid[1], anchoredFillet.at[2] - expectedMid[2]) < 1e-3);
+  assert.ok(anchoredFillet.dir[1] > 0.5 && anchoredFillet.dir[2] < -0.5, 'bisector must point outward along (+Y, -Z) for back bottom edge');
+
+  const anchoredChamfer = resolveSelectedEdgeAnchorFrame(
+    {
+      cmd: { id: 'chamfer' },
+      ctx: { selection: { ...emptySelection(), edges: [{ body: 0, edge: backEdgeIdx }] } },
+      values: { distance: 2 },
+    },
+    boxBodies,
+    { at: [0, -20, -20], dir: [0, -1, 0] },
+  );
+  assert.ok(Math.hypot(anchoredChamfer.at[0] - expectedMid[0], anchoredChamfer.at[1] - expectedMid[1], anchoredChamfer.at[2] - expectedMid[2]) < 1e-3);
+
+  // Draft pull direction arrow flips immediately when pull toggles +Z <-> -Z, +X <-> -X, +Y <-> -Y
+  const posZ = resolveDraftPullArrowSpec({ pull: 'z' });
+  const negZ = resolveDraftPullArrowSpec({ pull: '-z' });
+  assert.deepEqual(posZ.direction, [0, 0, 1]);
+  assert.equal(posZ.label, '+Z');
+  assert.deepEqual(negZ.direction, [0, 0, -1]);
+  assert.equal(negZ.label, '-Z');
+  assert.deepEqual(resolveDraftPullArrowSpec({ pull: '-x' }), { direction: [-1, 0, 0], label: '-X' });
+  assert.deepEqual(resolveDraftPullArrowSpec({ pull: 'y' }), { direction: [0, 1, 0], label: '+Y' });
+
+  // Stale edge selection is auto-cleared when a face-requiring command (Draft/Shell) arms 'face' pick filter
+  assert.equal(
+    shouldClearIncompatibleSelectionForPrereq({ faces: [], edges: [{ body: 0, edge: 0 }], bodies: [] }, 'face'),
+    true,
+  );
+  assert.equal(
+    shouldClearIncompatibleSelectionForPrereq({ faces: [{ body: 0, face: 0 }], edges: [], bodies: [] }, 'edge'),
+    true,
+  );
+  assert.equal(
+    shouldClearIncompatibleSelectionForPrereq({ faces: [{ body: 0, face: 0 }], edges: [], bodies: [] }, 'face'),
+    false,
+  );
+
+  // Verify smartDirectSpecs suppresses itself when notice?.inputPick is active (no Smart Edge Fillet hijack)
+  const ctrlSrc = fs.readFileSync(path.join(SRC_ROOT, 'app/controllers/useStudioSessionController.ts'), 'utf8');
+  assert.ok(ctrlSrc.includes('|| Boolean(notice?.inputPick)'), 'smartDirectSpecs must suppress when notice.inputPick is active');
+
+  // Verify HUD EN/KO i18n keys for End radius (0: same) and Radius controls
+  const enHud = JSON.parse(fs.readFileSync(path.join(SRC_ROOT, 'i18n/locales/en/hud.json'), 'utf8')) as Record<string, string>;
+  const koHud = JSON.parse(fs.readFileSync(path.join(SRC_ROOT, 'i18n/locales/ko/hud.json'), 'utf8')) as Record<string, string>;
+  assert.equal(enHud['hud.field.endRadiusZeroSame'], 'End radius (0: same)');
+  assert.equal(koHud['hud.field.endRadiusZeroSame'], '끝 반지름 (0: 동일)');
+  assert.equal(enHud['hud.field.radiusControls'], 'Radius controls');
+  assert.equal(koHud['hud.field.radiusControls'], '반지름 제어');
+  assert.deepEqual(Object.keys(enHud).sort(), Object.keys(koHud).sort());
 });
