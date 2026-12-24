@@ -43,7 +43,7 @@ export function ConnectorCutoutSection({ onCommit }: ConnectorCutoutSectionProps
     setErrorMsg(null);
     try {
       const built = buildConnectorCutoutStudioDoc(input);
-      onCommit(built.doc, true);
+      onCommit(built.doc, false);
       setStatusMsg(
         `Built ${built.bodyCount}-body I/O panel + mating plug (${built.totalFaces} faces · 0 overlap).`,
       );

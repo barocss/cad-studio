@@ -88,3 +88,68 @@ test('KicadPcbPanel renders title, revision badge, X-Ray, layer toggles, drill t
   assert.match(html, /pcb-layer-In1\.Cu/);
   assert.match(html, /pcb-drill-cast/);
 });
+
+test('Wave 19B (#1500): IDF (.emn/.emp/.idf) import + Auto-Enclosure (generatePcbEnclosureDraft) + PCB–Enclosure Fit Check + height override', async () => {
+  const { isImportedFile } = await import('../src/files/importedFilePredicates');
+  const { importIdfPcbDocument } = await import('../src/files/idfPcbImport');
+  const {
+    buildAutoEnclosureFromPcb,
+    runPcbEnclosureFitCheckForDoc,
+    updatePcbComponentHeight,
+  } = await import('../src/app/pcbEnclosureActions');
+
+  assert.equal(isImportedFile('carrier.emn'), true);
+  assert.equal(isImportedFile('carrier.emp'), true);
+  assert.equal(isImportedFile('carrier.idf'), true);
+
+  const idfSource = [
+    '.HEADER',
+    'BOARD_FILE 3.0 "TestCAD" 2026/01/01.00:00:00 1',
+    'IDF_Carrier_v1 MM',
+    '.END_HEADER',
+    '.BOARD_OUTLINE',
+    '1.6',
+    '0 0 0 0',
+    '0 60 0 0',
+    '0 60 40 0',
+    '0 0 40 0',
+    '.END_BOARD_OUTLINE',
+    '.DRILLED_HOLES',
+    '3.2 4 4 NPTH BOARD PIN',
+    '3.2 56 4 NPTH BOARD PIN',
+    '3.2 4 36 NPTH BOARD PIN',
+    '3.2 56 36 NPTH BOARD PIN',
+    '.END_DRILLED_HOLES',
+    '.PLACEMENT',
+    'QFP32 STM32F4 U1',
+    '30 20 0 0 TOP PLACED',
+    'USB_C USB_C_CONN J1',
+    '18 4 0 0 TOP PLACED',
+    '.END_PLACEMENT',
+    '.PLACE_KEEPOUT',
+    'TOP 8.0',
+    '0 10 10 0',
+    '0 20 10 0',
+    '0 20 20 0',
+    '0 10 20 0',
+    '.END_PLACE_KEEPOUT',
+  ].join('\n');
+
+  const idf = importIdfPcbDocument(idfSource, { fileName: 'IDF_Carrier_v1.emn' });
+  assert.equal(idf.widthMM, 60);
+  assert.equal(idf.heightMM, 40);
+  assert.equal(idf.thicknessMM, 1.6);
+  assert.equal(idf.holes.length, 4);
+  assert.equal(idf.components.length, 2);
+  assert.equal(idf.keepouts.length, 1);
+  assert.ok(idf.doc.pcb);
+
+  const updated = updatePcbComponentHeight(idf.doc, 'U1', 7.5);
+  assert.equal(updated.pcb?.components.find(c => c.refdes === 'U1')?.heightMM, 7.5);
+
+  const draft = buildAutoEnclosureFromPcb(updated.pcb!);
+  assert.ok(draft.standoffs.length >= 4, 'auto-enclosure must generate mounting standoffs');
+  assert.ok(draft.cutouts.length >= 1, 'auto-enclosure must generate connector cutouts for J1');
+  const fit = runPcbEnclosureFitCheckForDoc(draft.doc, draft.fitSpec);
+  assert.ok(fit.fitStatus === 'pass' || fit.fitStatus === 'fail' || fit.fitStatus === 'untested');
+});

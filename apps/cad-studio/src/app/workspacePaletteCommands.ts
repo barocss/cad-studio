@@ -23,6 +23,9 @@ export type WorkspacePaletteSubAction =
   | 'robot-actuator-inertia'
   | 'robot-open-samples'
   | 'labs-robotics'
+  | 'labs-ecad-harness'
+  | 'ecad-auto-enclosure'
+  | 'ecad-fit-check'
   | 'file-import'
   | 'file-new-document'
   | 'file-project-versions'
@@ -234,6 +237,33 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     available: () => OK,
   },
   {
+    id: 'labs-ecad-harness',
+    label: 'Validation Labs: ECAD & Wire Harness',
+    icon: 'analytics',
+    group: 'inspect',
+    keywords: 'ecad pcb kicad idf emn emp harness nailboard standoff keepout enclosure 기판 인클로저 하네스 스탠드오프 킵아웃 검증 랩',
+    hint: 'Open Validation Labs for KiCad PCB, IDF, panel connector cutouts, and wire harness nailboards',
+    available: () => OK,
+  },
+  {
+    id: 'ecad-auto-enclosure',
+    label: 'Auto-Generate PCB Enclosure (Standoffs & Cutouts)',
+    icon: 'cad-shell',
+    group: 'inspect',
+    keywords: 'ecad pcb kicad idf auto enclosure tray standoff mounting cutout keepout 기판 인클로저 자동 인클로저 스탠드오프 컷아웃 킵아웃',
+    hint: 'Generate a parametric enclosure tray with mounting standoffs and connector cutouts from the loaded PCB',
+    available: () => OK,
+  },
+  {
+    id: 'ecad-fit-check',
+    label: 'PCB–Enclosure Fit Check',
+    icon: 'analytics',
+    group: 'inspect',
+    keywords: 'ecad pcb kicad idf enclosure fit check clearance interference keepout mounting hole 기판 인클로저 정합 검사 간섭 클리어런스 킵아웃',
+    hint: 'Run mechanical fit check between the loaded PCB, mounting standoffs, lid clearance, and connector cutouts',
+    available: () => OK,
+  },
+  {
     id: 'open-parameters',
     label: 'Parameters & Equations',
     icon: 'tune',
@@ -253,11 +283,11 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
   },
   {
     id: 'file-import',
-    label: 'Import (STEP / STL / 3MF / DXF / SVG / .bcad)',
+    label: 'Import (STEP / STL / DXF / KiCad PCB / IDF / .bcad)',
     icon: 'folder_open',
     group: 'inspect',
-    keywords: 'import open file step stp stl 3mf obj svg iges igs dxf dwg ply xyz csv pts e57 kicad pcb bcad urdf mjcf xml robot 가져오기 임포트 파일 열기 불러오기 스텝 로봇',
-    hint: 'Open or import STEP, STL, 3MF, OBJ, SVG, IGES, DXF, DWG, KiCad PCB, or .bcad files',
+    keywords: 'import open file step stp stl 3mf obj svg iges igs dxf dwg ply xyz csv pts e57 kicad pcb ecad idf emn emp bcad urdf mjcf xml robot 기판 가져오기 임포트 파일 열기 불러오기 스텝 로봇',
+    hint: 'Open STEP, STL, 3MF, DXF, KiCad PCB (.kicad_pcb), IDF (.emn/.idf), or .bcad files',
     available: () => OK,
   },
   {
@@ -383,6 +413,9 @@ const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.fr
   'robot-actuator-inertia': { workspace: 'Assemble', subAction: 'robot-actuator-inertia' },
   'robot-open-samples': { workspace: 'Assemble', subAction: 'robot-open-samples' },
   'labs-robotics-urdf-ik': { workspace: 'Assemble', subAction: 'labs-robotics' },
+  'labs-ecad-harness': { workspace: 'Design', subAction: 'labs-ecad-harness' },
+  'ecad-auto-enclosure': { workspace: 'Design', subAction: 'ecad-auto-enclosure' },
+  'ecad-fit-check': { workspace: 'Design', subAction: 'ecad-fit-check' },
   'open-parameters': { workspace: 'Design', subAction: 'open-parameters' },
   'open-design-table': { workspace: 'Design', subAction: 'open-design-table' },
   'file-import': { workspace: 'Design', subAction: 'file-import' },

@@ -1117,7 +1117,7 @@ export function resolvePlasticFaceBoundViolation(
 ): PlasticFaceBoundViolation | null {
   if (!active) return null;
   const id = active.cmd.id;
-  if (id !== 'snap-fit' && id !== 'vent' && id !== 'panel-cutout') return null;
+  if (id !== 'snap-fit' && id !== 'vent' && id !== 'panel-cutout' && id !== 'plastic-rest') return null;
   const uv = resolvePlanarFaceUVBounds(active, bodies);
   const fSel = active.ctx.selection.faces[0];
   const hostBounds = (fSel ? bodies[fSel.body]?.mesh?.bounds : bodies[0]?.mesh?.bounds) ?? null;
@@ -1294,6 +1294,69 @@ export function resolvePlasticFaceBoundViolation(
         return {
           kind: 'position',
           diagnosticCode: 'PANEL_CUTOUT_BOUNDS_LIMIT',
+          fieldKey: 'y',
+          fieldLabel: 'Centre V',
+          measured: r2(v),
+          limit: r1(clampSafe(v, lo, hi)),
+          faceSpanMm: r1(uv.spanV),
+        };
+      }
+    }
+  }
+
+  if (id === 'plastic-rest' && uv) {
+    const isCircle = active.values.shape === 'circle';
+    const w = Number(active.values.width);
+    const l = isCircle ? w : Number(active.values.length);
+    const u = Number(active.values.x);
+    const v = Number(active.values.y);
+    const spanForW = isCircle ? Math.min(uv.spanU, uv.spanV) : uv.spanU;
+    if (Number.isFinite(w) && w > spanForW - 1e-3) {
+      return {
+        kind: 'size',
+        diagnosticCode: 'REST_BOUNDS_LIMIT',
+        fieldKey: 'width',
+        fieldLabel: isCircle ? 'Diameter' : 'Width / Ø',
+        measured: r2(w),
+        limit: Math.max(2, Math.floor(spanForW * 0.85 * 10) / 10),
+        faceSpanMm: r1(spanForW),
+      };
+    }
+    if (!isCircle && Number.isFinite(l) && l > uv.spanV - 1e-3) {
+      return {
+        kind: 'size',
+        diagnosticCode: 'REST_BOUNDS_LIMIT',
+        fieldKey: 'length',
+        fieldLabel: 'Length',
+        measured: r2(l),
+        limit: Math.max(2, Math.floor(uv.spanV * 0.85 * 10) / 10),
+        faceSpanMm: r1(uv.spanV),
+      };
+    }
+    if (Number.isFinite(u) && Number.isFinite(w)) {
+      const halfW = w / 2;
+      if (u - halfW < uv.minU - 1e-3 || u + halfW > uv.maxU + 1e-3) {
+        const lo = Math.min(uv.centerU, uv.minU + halfW + 0.5);
+        const hi = Math.max(uv.centerU, uv.maxU - halfW - 0.5);
+        return {
+          kind: 'position',
+          diagnosticCode: 'REST_BOUNDS_LIMIT',
+          fieldKey: 'x',
+          fieldLabel: 'Centre U',
+          measured: r2(u),
+          limit: r1(clampSafe(u, lo, hi)),
+          faceSpanMm: r1(uv.spanU),
+        };
+      }
+    }
+    if (Number.isFinite(v) && Number.isFinite(l)) {
+      const halfL = l / 2;
+      if (v - halfL < uv.minV - 1e-3 || v + halfL > uv.maxV + 1e-3) {
+        const lo = Math.min(uv.centerV, uv.minV + halfL + 0.5);
+        const hi = Math.max(uv.centerV, uv.maxV - halfL - 0.5);
+        return {
+          kind: 'position',
+          diagnosticCode: 'REST_BOUNDS_LIMIT',
           fieldKey: 'y',
           fieldLabel: 'Centre V',
           measured: r2(v),

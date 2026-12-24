@@ -123,6 +123,24 @@ export function paletteList(
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (
+        c.id === 'panel-cutout'
+        || c.id === 'plastic-rest'
+        || c.id === 'connector'
+        || c.id === 'mounting-boss'
+        || c.id === 'sheet-card-guide'
+        || c.id === 'vent'
+        || c.id === 'snap-fit'
+      ) {
+        for (const kw of ['인클로저', 'enclosure', '기판', 'pcb', 'ecad', '스탠드오프', 'standoff', '킵아웃', 'keepout']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'file-import') {
+        for (const kw of ['ECAD', 'IDF', 'KiCad', 'PCB', '기판', '.kicad_pcb', '.emn', '.idf']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       if (c.id === ELLIPSE_TOOL_ENTRY.id || c.id === 'sketch-ellipse') {
         for (const kw of ELLIPSE_TOOL_ENTRY.searchKeywords) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);

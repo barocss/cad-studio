@@ -8,6 +8,7 @@
 import type { Command, Ctx, Selection } from '@barocss/cad-model/app';
 import { usesOf, type StudioDoc } from '@barocss/cad-model/doc';
 import { resolveBodyWideEdgeSelection } from './bodySharpEdges';
+import { resolveSolidPlanarFaceForCardGuide } from './solidCardGuideCommand';
 import { probeClass1ParametricInverse } from './directEditInverseBridge';
 import { isOpenPathSketchNode } from '../sketch/openPathSweepBridge';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
@@ -278,6 +279,15 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
   }
   if (cmd.id === 'offset-face' && probeClass1ParametricInverse(ctx)) {
     return { ok: true };
+  }
+  if (cmd.id === 'sheet-card-guide') {
+    const native = cmd.available(ctx);
+    if (native.ok) return native;
+    if (resolveSolidPlanarFaceForCardGuide(ctx)) return { ok: true };
+    return {
+      ok: false,
+      reason: studioT(loadStudioLocale(), 'prereq.reason.cardGuidePlanarFace'),
+    };
   }
   return cmd.available(ctx);
 }

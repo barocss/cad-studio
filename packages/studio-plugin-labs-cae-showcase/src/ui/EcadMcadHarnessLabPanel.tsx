@@ -47,6 +47,7 @@ import { FdtdAntennaSection } from './FdtdAntennaSection';
 import { KicadPcbSection } from './KicadPcbSection';
 import { ConnectorCutoutSection } from './ConnectorCutoutSection';
 import { EcadClearanceNailboardSection } from './EcadClearanceNailboardSection';
+import { fixNailboardSvgHeaderClearance } from './ecadClearanceNailboardPanelModel';
 
 export interface EcadMcadHarnessLabPanelProps {
   doc: StudioDoc;
@@ -132,7 +133,7 @@ export function EcadMcadHarnessLabPanel({ onCommit }: EcadMcadHarnessLabPanelPro
 
   const live = useMemo(() => evaluateEcadMcadLive(scenario), [scenario]);
   const svgDataUri = useMemo(
-    () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(live.nailboardSvg)}`,
+    () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(fixNailboardSvgHeaderClearance(live.nailboardSvg))}`,
     [live.nailboardSvg],
   );
 
@@ -214,11 +215,11 @@ export function EcadMcadHarnessLabPanel({ onCommit }: EcadMcadHarnessLabPanelPro
 
   const loadScenario = (next: EcadScenarioSpec) => {
     setScenario(next);
-    onCommit(buildEcadMcadStudioDoc(next), true);
+    onCommit(buildEcadMcadStudioDoc(next), false);
   };
 
   const runSuite = () => {
-    onCommit(buildEcadMcadStudioDoc(scenario), true);
+    onCommit(buildEcadMcadStudioDoc(scenario), false);
     setReport(runEcadMcadHarnessStressSuite());
   };
 

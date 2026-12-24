@@ -34,6 +34,10 @@ import {
 } from '../catalog/supplierPartCatalogBridge';
 import { isLocalTaskRunHost } from '../chat/taskRunOffer';
 import { loadAllStarterCatalogs, missingStarterCatalogKinds } from '../app/starterCatalogs';
+import {
+  ensureEnclosureHardwareCatalogRegistered,
+  matchesLibraryPartQuery,
+} from '../catalog/enclosureHardwareCatalog';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD, ROW } from './panelStyles';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -142,7 +146,11 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
   const fileReader = useMemo(() => createLibraryFileReader(), [documentSession]);
   useLayoutEffect(() => () => fileReader.cancel(), [fileReader]);
   // The document's own libraries, and the team's from the chat server's folder when it has one.
-  useEffect(() => { registerDocLibraries(doc); refresh(); }, [doc.libraries]);
+  useEffect(() => {
+    ensureEnclosureHardwareCatalogRegistered();
+    registerDocLibraries(doc);
+    refresh();
+  }, [doc.libraries]);
   useEffect(() => {
     if (!hasTeamLibraryEndpoint()) return;
     let live = true;
@@ -501,12 +509,7 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], worksp
         {list.map(e => {
           const m = e.library.manifest, agent = e.authoredBy === 'agent';
           const visibleParts = normalizedQuery
-            ? m.parts.filter(p =>
-                p.name.toLowerCase().includes(normalizedQuery)
-                || p.id.toLowerCase().includes(normalizedQuery)
-                || (p.description ?? '').toLowerCase().includes(normalizedQuery)
-                || m.name.toLowerCase().includes(normalizedQuery),
-              )
+            ? m.parts.filter(p => matchesLibraryPartQuery(p, m.name, normalizedQuery))
             : m.parts;
           if (normalizedQuery && visibleParts.length === 0) return null;
           return <div key={m.id} className="library" aria-label={`Library ${m.id}`}>

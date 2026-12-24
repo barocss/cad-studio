@@ -262,4 +262,47 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
       /돌출 1 · 윗면/,
     );
   });
+
+  it('Wave 19B (#1501, #1502): localizes enclosure fields/choices/timeline/kernel errors and resolves Hex Standoff catalog + BOM spec', async () => {
+    const { localizeKernelOrEquationError } = await import('../src/ui/parametersPanelHelpers');
+    const {
+      ENCLOSURE_HARDWARE_MANIFEST,
+      ensureEnclosureHardwareCatalogRegistered,
+      matchesLibraryPartQuery,
+      resolveBomSpecFallback,
+    } = await import('../src/catalog/enclosureHardwareCatalog');
+
+    assert.equal(translateNodeChoiceLabel('ko', 'Double-D flats'), '더블-D 플랫');
+    assert.equal(translateNodeFieldLabel('ko', 'Across flats / D-span'), '이폭 / D-폭');
+    assert.equal(translateNodeFieldLabel('ko', 'Mount holes Ø (0: none)'), '장착 구멍 Ø (0: 없음)');
+    assert.equal(translateNodeFieldLabel('ko', 'Mount hole spacing'), '장착 구멍 간격');
+    assert.equal(translateNodeFieldLabel('ko', 'Cut depth (0 = through)'), '절단 깊이 (0 = 관통)');
+    assert.equal(translateNodeChoiceLabel('ko', 'Raised pad'), '돌출 패드');
+    assert.equal(translateNodeFieldLabel('ko', 'Width / Ø'), '너비 / 지름');
+    assert.equal(translateNodeFieldLabel('ko', 'Height / depth'), '높이 / 깊이');
+    assert.equal(translateNodeFieldLabel('ko', 'Corner radius'), '모서리 반지름');
+    assert.equal(translateNodeChoiceLabel('ko', 'USB-C receptacle (estimate)'), 'USB-C 리셉터클 (추정치)');
+    assert.equal(translateNodeChoiceLabel('ko', 'RJ45 modular jack (estimate)'), 'RJ45 모듈러 잭 (추정치)');
+
+    assert.equal(formatTreeFeatureLabel('Panel cutout (Double-D) Ø16 mm', 'ko'), '패널 컷아웃 (더블-D) Ø16 mm');
+    assert.equal(formatTreeFeatureLabel('Rest (raised) 21 x 14 x 3.5 mm', 'ko'), '받침대 (돌출) 21 x 14 x 3.5 mm');
+    assert.equal(formatTreeFeatureLabel('Connector opening for usb-c-stadium', 'ko'), '커넥터 개구부 (usb-c-stadium)');
+    assert.equal(formatTreeFeatureLabel('Connector body in n2', 'ko'), '커넥터 본체 (n2)');
+
+    const kernelErr = localizeKernelOrEquationError(
+      'the opening runs off the face (it took 39.887971 mm³ of the 123.65271 its full section and depth would): move it onto the face, or the panel is thinner than its depth',
+      'ko',
+    );
+    assert.match(kernelErr, /39\.9 mm³/);
+    assert.match(kernelErr, /123\.7 mm³/);
+    assert.match(kernelErr, /판 두께/);
+
+    ensureEnclosureHardwareCatalogRegistered();
+    const hexPart = ENCLOSURE_HARDWARE_MANIFEST.parts[0];
+    for (const q of ['스탠드오프', 'spacer', 'hex standoff', '육각 스탠드오프']) {
+      assert.equal(matchesLibraryPartQuery(hexPart, ENCLOSURE_HARDWARE_MANIFEST.name, q), true, `expected match for ${q}`);
+    }
+    assert.equal(resolveBomSpecFallback({ item: 'PCB standoff M3' }), 'M3 × L6');
+    assert.equal(resolveBomSpecFallback({ item: 'Hex Standoff M3 (육각 스탠드오프) M3-L8' }), 'M3 Hex × L8');
+  });
 });

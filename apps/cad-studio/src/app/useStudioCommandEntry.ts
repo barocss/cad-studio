@@ -16,6 +16,7 @@ import { DEFAULT_HUD_TEXT } from './defaultSketchFont';
 import { CHAMFER_ALL_LAUNCHER, FILLET_ALL_LAUNCHER, newFilletActive, type FilletType } from './filletFamily';
 import { computeSafeBodyEdgeRadius, resolveBodyWideEdgeSelection } from './bodySharpEdges';
 import { LINKED_INSET_EXTRUDE } from './roundedInsetCommand';
+import { wrapCardGuideCommandForSolid } from './solidCardGuideCommand';
 
 export function useStudioCommandEntry(openIntent: RefObject<OpenScope>, readActive: () => Active | null,
   restoreEditorFocusAfterClose: (button: HTMLElement | null) => void) {
@@ -74,7 +75,8 @@ const PICKED_FACE_NORMAL_COMMAND_IDS: ReadonlySet<string> = new Set([
 /** Prepare a field command after the dispatcher admits its source and workspace. */
 export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initial, rememberOpener, family,
   prepareFillet, join }: StudioFeatureEntry): Active {
-  const { command: cmd, ctx, doc, selection } = launch;
+  const { command: rawCmd, ctx, doc, selection } = launch;
+  const cmd = rawCmd.id === 'sheet-card-guide' ? wrapCardGuideCommandForSolid(rawCmd) : rawCmd;
   // Turn a head-on profile to show the direction of the pull.
   if (cmd.id === 'rib' || cmd === LINKED_INSET_EXTRUDE || AUTO_ISO_PULL_COMMAND_IDS.has(cmd.id)) {
     const [i] = pickedSketches(evaluated.nodes, selection.sketches), face = cmd.id === 'extrude' || cmd.id === 'thin-extrude' ? extrudeProfile(ctx) : null;

@@ -6,9 +6,18 @@ import {
   setKicadPcbLayerVisibility,
   setKicadPcbXRay,
   updateKicadPcbDrills,
+  type PcbEnclosureFitReport,
+  type PcbEnclosureFitSpec,
 } from '@barocss/cad-model/assembly';
 import type { KicadPcbDocState, StudioDoc } from '@barocss/cad-model/doc';
+import {
+  DEFAULT_AUTO_ENCLOSURE_PARAMS,
+  buildAutoEnclosureFromPcb,
+  runPcbEnclosureFitCheckForDoc,
+  updatePcbComponentHeight,
+} from '../app/pcbEnclosureActions';
 import type { StudioNotice } from '../app/studioNotice';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 import { Button } from '@/components/ui/button';
 interface Props {
@@ -28,9 +37,15 @@ function rgbCss(rgb: readonly [number, number, number]): string {
  * layer stackup visibility, Inner Copper X-Ray, selective drills, and linked `.kicad_pcb` reload.
  */
 export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onModelCommit, onNotice }: Props) {
+  const t = useStudioT();
   const fileInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [reloadSummary, setReloadSummary] = useState<string | null>(null);
+  const [wallMM, setWallMM] = useState(DEFAULT_AUTO_ENCLOSURE_PARAMS.wallThicknessMM);
+  const [standoffMM, setStandoffMM] = useState(DEFAULT_AUTO_ENCLOSURE_PARAMS.standoffHeightMM);
+  const [lidClearanceMM, setLidClearanceMM] = useState(DEFAULT_AUTO_ENCLOSURE_PARAMS.lidClearanceMM);
+  const [generatedFitSpec, setGeneratedFitSpec] = useState<PcbEnclosureFitSpec | null>(null);
+  const [fitReport, setFitReport] = useState<PcbEnclosureFitReport | null>(null);
 
   const selectedPcbInst = (doc.instances ?? []).find(
     inst => inst.doc.pcb && (!selectedInstanceIds?.length || selectedInstanceIds.includes(inst.id)),
@@ -122,6 +137,69 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
 
   const copperLayers = pcb.layers.filter(l => l.kind === 'copper');
   const otherLayers = pcb.layers.filter(l => l.kind !== 'copper');
+
+  const handleGenerateAutoEnclosure = () => {
+    try {
+      const draft = buildAutoEnclosureFromPcb(pcb, {
+        wallThicknessMM: wallMM,
+        standoffHeightMM: standoffMM,
+        lidClearanceMM,
+      });
+      setGeneratedFitSpec(draft.fitSpec);
+      const report = runPcbEnclosureFitCheckForDoc(draft.doc, draft.fitSpec);
+      setFitReport(report);
+      onModelCommit(draft.doc);
+      onNotice({
+        title: t('ecad.enclosure.generatedTitle'),
+        hint: t('ecad.enclosure.generatedHint', {
+          standoffs: draft.standoffs.length,
+          cutouts: draft.cutouts.length,
+          status: report.fitStatus.toUpperCase(),
+        }),
+        detail: '',
+      });
+    } catch (err) {
+      onNotice({
+        title: t('ecad.enclosure.failedTitle'),
+        hint: err instanceof Error ? err.message : String(err),
+        detail: '',
+      });
+    }
+  };
+
+  const handleRunFitCheck = () => {
+    try {
+      const spec = generatedFitSpec ?? buildAutoEnclosureFromPcb(pcb, {
+        wallThicknessMM: wallMM,
+        standoffHeightMM: standoffMM,
+        lidClearanceMM,
+      }).fitSpec;
+      setGeneratedFitSpec(spec);
+      const report = runPcbEnclosureFitCheckForDoc(targetDoc, spec);
+      setFitReport(report);
+      onNotice({
+        title: t('ecad.fitCheck.title'),
+        hint: t('ecad.fitCheck.summaryHint', {
+          status: report.fitStatus.toUpperCase(),
+          holes: report.mountingHoles.length,
+          ports: report.connectorPorts.length,
+        }),
+        detail: '',
+      });
+    } catch (err) {
+      onNotice({
+        title: t('ecad.fitCheck.failedTitle'),
+        hint: err instanceof Error ? err.message : String(err),
+        detail: '',
+      });
+    }
+  };
+
+  const handleComponentHeightChange = (refdes: string, nextH: number) => {
+    if (!Number.isFinite(nextH) || nextH <= 0.1) return;
+    const updated = updatePcbComponentHeight(targetDoc, refdes, nextH);
+    applyTargetUpdate(updated, true);
+  };
 
   return (
     <section className="card" data-testid="kicad-pcb-panel" style={{ display: 'grid', gap: 8 }}>
@@ -274,6 +352,108 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
           />
           <span>Stitching Vias</span>
         </label>
+      </div>
+
+      {pcb.components.length > 0 && (
+        <div style={{ display: 'grid', gap: 4 }} data-testid="pcb-components-height-section">
+          <div className="muted" style={{ fontSize: 11, fontWeight: 600 }}>{t('ecad.pcb.componentsHeightTitle')}</div>
+          {pcb.components.slice(0, 12).map(comp => (
+            <label
+              key={comp.id}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 12 }}
+            >
+              <span className="truncate font-mono" title={`${comp.refdes} ${comp.value || comp.footprint}`}>
+                {comp.refdes} {comp.value || comp.footprint}
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <input
+                  type="number"
+                  min={0.2}
+                  max={200}
+                  step={0.2}
+                  aria-label={`${comp.refdes} ${t('ecad.pcb.heightMm')}`}
+                  data-testid={`pcb-comp-height-${comp.refdes}`}
+                  value={comp.heightMM}
+                  onChange={e => handleComponentHeightChange(comp.refdes, Number(e.target.value))}
+                  style={{ width: 58, fontSize: 11, textAlign: 'right' }}
+                />
+                <span className="muted" style={{ fontSize: 11 }}>mm</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
+
+      <div style={{ display: 'grid', gap: 6, borderTop: '1px solid var(--line-soft, rgba(255,255,255,0.1))', paddingTop: 8 }} data-testid="pcb-auto-enclosure-section">
+        <div className="muted" style={{ fontSize: 11, fontWeight: 600 }}>{t('ecad.enclosure.sectionTitle')}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+          <label style={{ display: 'grid', gap: 2, fontSize: 11 }}>
+            <span className="muted">{t('ecad.enclosure.wallMm')}</span>
+            <input
+              type="number"
+              min={1}
+              max={10}
+              step={0.2}
+              value={wallMM}
+              onChange={e => setWallMM(Math.max(1, Number(e.target.value) || 2.4))}
+              style={{ width: '100%', fontSize: 11 }}
+            />
+          </label>
+          <label style={{ display: 'grid', gap: 2, fontSize: 11 }}>
+            <span className="muted">{t('ecad.enclosure.standoffMm')}</span>
+            <input
+              type="number"
+              min={1}
+              max={30}
+              step={0.5}
+              value={standoffMM}
+              onChange={e => setStandoffMM(Math.max(1, Number(e.target.value) || 5))}
+              style={{ width: '100%', fontSize: 11 }}
+            />
+          </label>
+          <label style={{ display: 'grid', gap: 2, fontSize: 11 }}>
+            <span className="muted">{t('ecad.enclosure.lidClearanceMm')}</span>
+            <input
+              type="number"
+              min={0.5}
+              max={30}
+              step={0.5}
+              value={lidClearanceMM}
+              onChange={e => setLidClearanceMM(Math.max(0.5, Number(e.target.value) || 3))}
+              style={{ width: '100%', fontSize: 11 }}
+            />
+          </label>
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <Button
+            type="button"
+            variant="default"
+            size="xs"
+            data-testid="pcb-auto-enclosure-btn"
+            onClick={handleGenerateAutoEnclosure}
+          >
+            {t('ecad.enclosure.generateCta')}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            data-testid="pcb-fit-check-btn"
+            onClick={handleRunFitCheck}
+          >
+            {t('ecad.fitCheck.runCta')}
+          </Button>
+        </div>
+        {fitReport && (
+          <div className="muted" data-testid="pcb-fit-check-summary" style={{ fontSize: 11 }}>
+            {t('ecad.fitCheck.resultBadge', {
+              status: fitReport.fitStatus.toUpperCase(),
+              holes: fitReport.mountingHoles.length,
+              ports: fitReport.connectorPorts.length,
+              interferences: fitReport.summary.clashes,
+            })}
+          </div>
+        )}
       </div>
     </section>
   );

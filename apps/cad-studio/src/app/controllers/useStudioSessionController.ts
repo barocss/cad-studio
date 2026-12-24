@@ -6,6 +6,7 @@ import { editCommand } from '@barocss/cad-model/app';
 import { withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles } from '../../viewport/gizmos/historyEditGizmo';
 import { resetSimulateAdvancedResults } from '../workspacePanelSession';
 import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../workspacePaletteCommands';
+import { buildAutoEnclosureFromPcb, runPcbEnclosureFitCheckForDoc } from '../pcbEnclosureActions';
 import { classifyCommandPrereq } from '../commandPrereq';
 import { shouldAutoFitLoadedDocument } from '../projectOpenFit';
 import {
@@ -3155,6 +3156,52 @@ export function useStudioSessionController(options?: {
       } else if (detail.subAction === 'manufacture-toolpath') {
         showWorkspace('Manufacture');
         selectManufactureTab('cam');
+      } else if (detail.subAction === 'ecad-auto-enclosure' || detail.subAction === 'ecad-fit-check') {
+        const curDoc = docNow.current;
+        const pcbInst = !curDoc.pcb ? (curDoc.instances ?? []).find(i => !!i.doc.pcb) : undefined;
+        const targetPcb = curDoc.pcb ?? pcbInst?.doc.pcb;
+        const locale = loadStudioLocale();
+        if (!targetPcb) {
+          setToast({
+            title: studioT(locale, detail.subAction === 'ecad-auto-enclosure' ? 'ecad.enclosure.noPcbTitle' : 'ecad.fitCheck.noPcbTitle'),
+            hint: studioT(locale, 'ecad.noPcbHint'),
+            detail: '',
+          });
+          return;
+        }
+        try {
+          const draft = buildAutoEnclosureFromPcb(targetPcb);
+          if (detail.subAction === 'ecad-auto-enclosure') {
+            const report = runPcbEnclosureFitCheckForDoc(draft.doc, draft.fitSpec);
+            commit(draft.doc, true, false, true);
+            setToast({
+              title: studioT(locale, 'ecad.enclosure.generatedTitle'),
+              hint: studioT(locale, 'ecad.enclosure.generatedHint', {
+                standoffs: draft.standoffs.length,
+                cutouts: draft.cutouts.length,
+                status: report.fitStatus.toUpperCase(),
+              }),
+              detail: '',
+            });
+          } else {
+            const report = runPcbEnclosureFitCheckForDoc(pcbInst ? pcbInst.doc : curDoc, draft.fitSpec);
+            setToast({
+              title: studioT(locale, 'ecad.fitCheck.title'),
+              hint: studioT(locale, 'ecad.fitCheck.summaryHint', {
+                status: report.fitStatus.toUpperCase(),
+                holes: report.mountingHoles.length,
+                ports: report.connectorPorts.length,
+              }),
+              detail: '',
+            });
+          }
+        } catch (err) {
+          setToast({
+            title: studioT(locale, detail.subAction === 'ecad-auto-enclosure' ? 'ecad.enclosure.failedTitle' : 'ecad.fitCheck.failedTitle'),
+            hint: err instanceof Error ? err.message : String(err),
+            detail: '',
+          });
+        }
       }
     };
     window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspacePaletteCmd);

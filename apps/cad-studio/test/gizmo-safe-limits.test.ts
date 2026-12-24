@@ -1527,3 +1527,52 @@ test('#1480: Emboss 9999mm safe-limit preview block, idle ghost gizmo cleanup, i
   assert.match(cpuSrc, /this\.directCurves\.push\(/);
   assert.match(cpuSrc, /pickDirect\(/);
 });
+
+test('Wave 19B (#1501): plastic-rest enforces parent-face Safe Limit (500mm blocked) and Card Guide works on regular solid planar faces', async () => {
+  const { resolvePlasticFaceBoundViolation } = await import('../src/app/gizmoSafeLimits');
+  const { wrapCardGuideCommandForSolid } = await import('../src/app/solidCardGuideCommand');
+  const { studioCommandAvailability } = await import('../src/app/starterCatalogs');
+  const { emptyDoc, withNode } = await import('@barocss/cad-model/doc');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+
+  // 60x40x2 mm plate
+  let doc = emptyDoc();
+  doc = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [-30, -20], max: [30, 20] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 2 });
+  const ev = evaluateDoc(doc, 1, 4, false);
+  assert.equal(ev.ok, true);
+  const topFaceIdx = ev.bodies[0].mesh.faces.findIndex((f) => f.normal[2] > 0.9);
+  assert.ok(topFaceIdx >= 0);
+
+  const restActive = {
+    cmd: { id: 'plastic-rest' },
+    values: { shape: 'rect', width: 500, length: 14, x: 0, y: 0 },
+    ctx: { selection: { faces: [{ body: 0, face: topFaceIdx }], edges: [], bodies: [] } },
+  } as unknown as Active;
+  const violation = resolvePlasticFaceBoundViolation(restActive, ev.bodies);
+  assert.ok(violation, '500 mm Rest width on 60x40 plate must trigger Safe Limit violation');
+  assert.equal(violation!.diagnosticCode, 'REST_BOUNDS_LIMIT');
+  assert.equal(violation!.fieldKey, 'width');
+  assert.ok(violation!.limit < 60 && violation!.limit >= 10);
+
+  const okRestActive = {
+    ...restActive,
+    values: { shape: 'rect', width: 20, length: 14, x: 0, y: 0 },
+  } as unknown as Active;
+  assert.equal(resolvePlasticFaceBoundViolation(okRestActive, ev.bodies), null);
+
+  // Card Guide on regular solid enclosure planar face (not sheet-metal)
+  const nativeCardGuide = commands.find((c) => c.id === 'sheet-card-guide')!;
+  const solidCtx = {
+    doc,
+    bodies: ev.bodies,
+    selection: { faces: [{ body: 0, face: topFaceIdx }], edges: [], bodies: [] },
+  } as unknown as Ctx;
+  assert.equal(studioCommandAvailability(nativeCardGuide, solidCtx).ok, true, 'Card Guide must be available on regular solid planar faces');
+  const wrapped = wrapCardGuideCommandForSolid(nativeCardGuide);
+  const defaults = wrapped.defaults!(solidCtx);
+  const builtDoc = wrapped.build!(solidCtx, defaults);
+  const evBuilt = evaluateDoc(builtDoc, 1, 4, false);
+  assert.equal(evBuilt.ok, true, 'Solid Card Guide build must evaluate cleanly');
+  assert.ok((evBuilt.bodies[0].volume ?? 0) > (ev.bodies[0].volume ?? 0), 'Solid Card Guide must add twin guide rails volume');
+});

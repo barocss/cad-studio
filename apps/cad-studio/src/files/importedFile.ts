@@ -1,5 +1,6 @@
 import { BarocssError, DEFAULT_REPAIR, inspectStepFlatnessPmi, isAbortError, meshBrepError, type StepPmiInspectionReport, type StepPresentationLossSummary } from '@barocss/cad';
 import { importKicadPcbDocumentAsync } from '@barocss/cad-model/assembly';
+import { importIdfPcbDocument } from './idfPcbImport';
 import { emptyDoc, withNode, type Side, type StudioDoc } from '@barocss/cad-model/doc';
 import type { DirectGeometry } from '@barocss/cad-model/engine';
 import type { StudioNotice } from '../app/studioNotice';
@@ -111,7 +112,7 @@ export async function openImportedFile(file: File, { doc, ownership, worker, mes
         if (!ownership.isCurrent()) return;
         const name = file.name.replace(/\.kicad_pcb$/i, '');
         setStage('importing KiCad PCB');
-        const built = await importKicadPcbDocumentAsync(source, { fileName: file.name });
+        const built = await importKicadPcbDocumentAsync(source, { fileName: file.name, includeParametricComponents: true });
         if (!ownership.isCurrent()) return;
         setStage(null);
         const pcb = built.doc.pcb!;
@@ -120,6 +121,40 @@ export async function openImportedFile(file: File, { doc, ownership, worker, mes
           setToast({
             title: 'KiCad PCB imported',
             hint: `${pcb.thicknessMM} mm board · ${pcb.layers.length} layers · ${pcb.holes.filter(h => h.selected).length} drills (${castCount} castellated) · ${pcb.components.length} components`,
+            detail: '',
+            documentOpen: true,
+          });
+        });
+        return;
+      }
+      // An IDF (.emn / .idf / .emp) ECAD PCB exchange file builds a parametric PCB board with holes & components (#1500).
+      if (/\.(emn|emp|idf)$/i.test(file.name)) {
+        if (/\.emp$/i.test(file.name)) {
+          const locale = loadStudioLocale();
+          setToast({
+            title: studioT(locale, 'ecad.idf.empNoticeTitle'),
+            hint: studioT(locale, 'ecad.idf.empNoticeHint', { name: file.name }),
+            detail: '',
+          });
+          return;
+        }
+        const source = await file.text();
+        if (!ownership.isCurrent()) return;
+        setStage('importing IDF PCB');
+        const built = importIdfPcbDocument(source, { fileName: file.name });
+        if (!ownership.isCurrent()) return;
+        setStage(null);
+        const locale = loadStudioLocale();
+        onOpened(built.doc, built.boardName, () => {
+          setToast({
+            title: studioT(locale, 'ecad.idf.importedTitle'),
+            hint: studioT(locale, 'ecad.idf.importedHint', {
+              w: built.widthMM.toFixed(1),
+              h: built.heightMM.toFixed(1),
+              t: built.thicknessMM.toFixed(1),
+              holes: built.holes.length,
+              comps: built.components.length,
+            }),
             detail: '',
             documentOpen: true,
           });

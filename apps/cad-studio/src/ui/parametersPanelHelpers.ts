@@ -66,6 +66,17 @@ export function localizeKernelOrEquationError(message: string, locale: 'en' | 'k
   if (/the hole removes the entire solid body/i.test(cleaned)) {
     return '구멍이 솔리드 바디 전체를 제거하여 형상을 유지할 수 없습니다.';
   }
+  const connOpeningOffFace = /the opening runs off the face\s*\(it took\s*([0-9.]+)\s*mm[³3]\s*of the\s*([0-9.]+)\s*its full section and depth would\)/i.exec(cleaned);
+  if (connOpeningOffFace) {
+    const took = Number(connOpeningOffFace[1]);
+    const full = Number(connOpeningOffFace[2]);
+    const tookStr = Number.isFinite(took) ? took.toFixed(1) : connOpeningOffFace[1];
+    const fullStr = Number.isFinite(full) ? full.toFixed(1) : connOpeningOffFace[2];
+    return `커넥터 개구부가 면 경계를 벗어나거나 판 두께가 커넥터 깊이보다 얇습니다 (제거 체적 ${tookStr} mm³ / 전체 ${fullStr} mm³). 개구부를 면 안쪽으로 이동하거나 판 두께를 늘려 주세요.`;
+  }
+  if (/the opening runs off the face/i.test(cleaned)) {
+    return '커넥터 개구부가 면 경계를 벗어나거나 판 두께가 커넥터 깊이보다 얇습니다. 개구부를 면 안쪽으로 이동하거나 판 두께를 늘려 주세요.';
+  }
   return translateNoticeText(locale, cleaned);
 }
 

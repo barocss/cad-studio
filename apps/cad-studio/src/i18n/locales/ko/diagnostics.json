@@ -286,6 +286,7 @@
   "prereq.reason.convertToSheet": "판금으로 변환할 솔리드 플레이트의 평면 시트 면을 1개 선택하세요.",
   "prereq.reason.sheetFaceAndPath": "판금 바디의 평면 시트 면을 1개 선택하세요(필요 시 스케치 경로 1개 포함).",
   "prereq.reason.sheetFace": "판금 바디의 평면 시트 면을 1개 선택하세요.",
+  "prereq.reason.cardGuidePlanarFace": "솔리드 인클로저 또는 판금 바디의 평면 면을 1개 선택하세요.",
   "prereq.reason.sheetEdges": "판금 바디의 모서리를 1개 이상 선택하세요.",
   "prereq.reason.sheetBody": "판금 바디를 선택하세요.",
   "prereq.reason.createSheetFirst": "먼저 판금 바디를 생성하세요.",
