@@ -1,6 +1,8 @@
-import { withNode, type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
-import type { SketchPlane } from '@barocss/cad-model/sketch';
+import type { Command } from '@barocss/cad-model/app';
+import { withNode, type ModelNode, type SkeletonSegmentCurve, type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { skeletonPathToSweepCurve, type SketchPlane } from '@barocss/cad-model/sketch';
 import type { V3 } from '@barocss/cad-model/frames/sketch3d';
+import { resolveSkeletonPoint } from './skeletonBounds';
 import type { SkeletonDraft } from './skeletonTool';
 
 export interface PlanarSkeletonLoop {
@@ -473,5 +475,152 @@ export function append3DCenterArcToDraft(
     points: [...draft.points, pStart, pEnd],
     segments: nextSegs,
     curves: nextCurves,
+  };
+}
+
+type SkeletonNode = Extract<ModelNode, { kind: 'skeleton' }>;
+type SurfacePatchCurve = NonNullable<Extract<ModelNode, { kind: 'surface-patch' }>['curves']>[number];
+
+function reverseSegmentCurve(curve: SkeletonSegmentCurve | null | undefined): SkeletonSegmentCurve | null {
+  if (!curve || curve.kind === 'line') return null;
+  if (curve.kind === 'arc') {
+    return {
+      ...curve,
+      ...(curve.sweep !== undefined ? { sweep: -curve.sweep } : {}),
+    };
+  }
+  return {
+    kind: 'cubic-bezier',
+    c1: [curve.c2[0], curve.c2[1], curve.c2[2]],
+    c2: [curve.c1[0], curve.c1[1], curve.c1[2]],
+    ...(curve.tangentSymmetry ? { tangentSymmetry: curve.tangentSymmetry } : {}),
+  };
+}
+
+/**
+ * Extracts an ordered closed 3D boundary loop of NURBS `Curve[]` from a `skeleton` node
+ * (supporting BOTH planar AND non-planar 3D saddle/Coons loops with straight, arc, or Bézier
+ * segments, #1477) so `Surface Patch (곡면 패치)` can directly patch closed 3D sketch loops!
+ */
+export function extractClosed3DSkeletonLoopCurves(
+  node: ModelNode | undefined | null,
+  parameters?: Readonly<Record<string, number>>,
+): SurfacePatchCurve[] | null {
+  if (!node || node.kind !== 'skeleton' || node.suppressed) return null;
+  const rawPts = node.points.map(pt => resolveSkeletonPoint(pt, parameters));
+  if (rawPts.length < 3 || node.segments.length < 3) return null;
+
+  // Weld coincident 3D vertices (< 1e-2 mm)
+  const weldTolSq = 1e-4;
+  const canonPts: V3[] = [];
+  const remap = new Map<number, number>();
+  for (let i = 0; i < rawPts.length; i++) {
+    const p = rawPts[i];
+    if (!p || !p.every(Number.isFinite)) continue;
+    let found = -1;
+    for (let j = 0; j < canonPts.length; j++) {
+      const q = canonPts[j]!;
+      const dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2];
+      if (dx * dx + dy * dy + dz * dz <= weldTolSq) {
+        found = j;
+        break;
+      }
+    }
+    if (found < 0) {
+      found = canonPts.length;
+      canonPts.push([p[0], p[1], p[2]]);
+    }
+    remap.set(i, found);
+  }
+  if (canonPts.length < 3) return null;
+
+  type AdjEdge = { readonly to: number; readonly segIdx: number; readonly reversed: boolean };
+  const adj = new Map<number, AdjEdge[]>();
+  for (let k = 0; k < node.segments.length; k++) {
+    const [rawA, rawB] = node.segments[k]!;
+    const a = remap.get(rawA);
+    const b = remap.get(rawB);
+    if (a === undefined || b === undefined || a === b) continue;
+    const la = adj.get(a) ?? [];
+    if (!la.some(e => e.to === b)) la.push({ to: b, segIdx: k, reversed: false });
+    adj.set(a, la);
+    const lb = adj.get(b) ?? [];
+    if (!lb.some(e => e.to === a)) lb.push({ to: a, segIdx: k, reversed: true });
+    adj.set(b, lb);
+  }
+
+  // Find a simple closed cycle of >= 3 edges
+  const visited = new Set<number>();
+  let cycleEdges: Array<{ readonly from: number; readonly to: number; readonly segIdx: number; readonly reversed: boolean }> | null = null;
+  for (const [start, neighbors] of adj) {
+    if (visited.has(start) || neighbors.length !== 2) continue;
+    const edges: Array<{ readonly from: number; readonly to: number; readonly segIdx: number; readonly reversed: boolean }> = [];
+    const seenInWalk = new Set<number>([start]);
+    let prev = start;
+    let curEdge = neighbors[0]!;
+    let closed = false;
+    while (edges.length <= canonPts.length) {
+      edges.push({ from: prev, to: curEdge.to, segIdx: curEdge.segIdx, reversed: curEdge.reversed });
+      if (curEdge.to === start) {
+        closed = true;
+        break;
+      }
+      if (seenInWalk.has(curEdge.to)) break;
+      seenInWalk.add(curEdge.to);
+      const nbs = adj.get(curEdge.to);
+      if (!nbs || nbs.length !== 2) break;
+      const nextEdge = nbs[0]!.to === prev ? nbs[1]! : nbs[0]!;
+      prev = curEdge.to;
+      curEdge = nextEdge;
+    }
+    for (const v of seenInWalk) visited.add(v);
+    if (closed && edges.length >= 3) {
+      cycleEdges = edges;
+      break;
+    }
+  }
+  if (!cycleEdges) return null;
+
+  const curves: SurfacePatchCurve[] = [];
+  for (const edge of cycleEdges) {
+    const p0 = canonPts[edge.from]!;
+    const p1 = canonPts[edge.to]!;
+    const rawCurve = (node as SkeletonNode).curves?.[edge.segIdx] ?? null;
+    const orientedCurve = edge.reversed ? reverseSegmentCurve(rawCurve) : rawCurve;
+    const res = skeletonPathToSweepCurve({
+      points: [p0, p1],
+      segments: [[0, 1]],
+      ...(orientedCurve ? { curves: [orientedCurve] } : {}),
+    });
+    if (!res.ok || !res.curve) return null;
+    curves.push(res.curve as SurfacePatchCurve);
+  }
+  return curves.length >= 3 ? curves : null;
+}
+
+/**
+ * Wraps the standard `surface-patch` command so it builds a `surface-patch` node directly from
+ * a closed 3D `skeleton` boundary loop (`curves: Curve[]`), preserving Continuity (`C0`/`G1`)
+ * and `bulge` controls, live preview, and 1-step Undo (#1477).
+ */
+export function createSkeletonSurfacePatchCommand(
+  baseCmd: Command,
+  curves: readonly SurfacePatchCurve[],
+): Command {
+  return {
+    ...baseCmd,
+    available: () => ({ ok: true }),
+    build: (ctx, values) => {
+      const continuity = values.continuity === 'C0' ? 'C0' : 'G1';
+      const bulge = Number(values.bulge ?? 0);
+      const node: ModelNode = {
+        kind: 'surface-patch',
+        version: 1,
+        curves: structuredClone(curves) as SurfacePatchCurve[],
+        continuity,
+        ...(Number.isFinite(bulge) && bulge !== 0 ? { bulge } : {}),
+      };
+      return withNode(ctx.doc, node);
+    },
   };
 }

@@ -5,7 +5,7 @@ import { clickCanvasPaintBucket, computePenSmartGuides, evaluateCanvasPaintBucke
 import { altClickBucketDissolveWall, deleteAndHealNetworkVertices, findMidPathInsertTarget, healDeleteSegmentWithRegionRetention, joinVectorNetworkSelection, setVertexTangentSymmetry, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { outlineStrokeToClosedProfile } from '../sketch/sketchVectorWaveB';
 import { applySliceToSketchState, canSliceSketchShapes, getSketchDerivedOps } from '../sketch/vectorNetworkSketch';
-import { activateSelectedShapeInSketch, classifyOffsetDirectionForPoint, computeSelectionBounds, deleteSelectedShapes, flipSelectedShapes, getSketchShapes, hitTestSketchShape, isShapeFixed, mirrorCopySelectedShapes, mirrorCopyShapesAcrossLine, offsetSelectedShapes, pickSketchShapeOrSegmentAtPoint, resolveMirrorLineForCanvasClick, snapPointToModelTargets, translateSelectedShapes, type ModelSnapTarget2D, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
+import { activateSelectedShapeInSketch, classifyOffsetDirectionForPoint, computeSelectionBounds, deleteSelectedShapes, flipSelectedShapes, getSketchShapes, hitTestSketchShape, isShapeFixed, mirrorCopySelectedShapes, mirrorCopyShapesAcrossLine, offsetSelectedShapes, pickSketchShapeOrSegmentAtPoint, resolveMirrorAxisForMode, resolveMirrorLineForCanvasClick, snapPointToModelTargets, translateSelectedShapes, type ModelSnapTarget2D, type SketchMirrorAxisMode, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
 import { applyAssociativeMirror2D, applyCircularSketchPattern2D, applyLinearSketchPattern2D } from '../sketch/sketchPattern2d';
 import { executeProject3DToSketch, pick3DEntityOnSketchPlane, type Project3DMode, type Selected3DRefs } from '../sketch/project3dToSketch';
 import { getSketchProjectedRefs, mergeProjectedRefs, withSketchProjectedRefs } from '../sketch/associativeProjection';
@@ -177,6 +177,8 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   const [offsetDistInput, setOffsetDistInput] = useState('2');
   const [offsetDir, setOffsetDir] = useState<'outward' | 'inward'>('outward');
   const [mirrorAssociative, setMirrorAssociative] = useState(true);
+  const [mirrorAxisMode, setMirrorAxisMode] = useState<SketchMirrorAxisMode>('bounds');
+  const [pickedMirrorAxisLine, setPickedMirrorAxisLine] = useState<readonly [P2, P2] | null>(null);
   const mirrorRelationsRef = useRef<readonly SketchMirrorRelation[]>([]);
   const [inkBeautifyEnabled, setInkBeautifyEnabled] = useState(true);
   const [patternDraft, setPatternDraft] = useState<Pattern2DPillConfig>({
@@ -424,33 +426,47 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         onNotify?.(t('sketch.modify.toast.mirrorApplied'), t('sketch.modify.toast.mirrorAppliedDesc', { action: label }));
         return;
       }
+      if (mirrorAxisMode === 'pick-line' && !pickedMirrorAxisLine) {
+        setModifyTargetIndices(targets);
+        onNotify?.(t('sketch.modify.mirror'), t('sketch.modify.pill.mirrorPickLineHint'));
+        return;
+      }
+      const axisPair = resolveMirrorAxisForMode(shapes, targets, mirrorAxisMode, action, pickedMirrorAxisLine);
+      const axisLabel =
+        mirrorAxisMode === 'origin-y'
+          ? t('sketch.modify.pill.mirrorAxisOriginY')
+          : mirrorAxisMode === 'origin-x'
+            ? t('sketch.modify.pill.mirrorAxisOriginX')
+            : mirrorAxisMode === 'pick-line'
+              ? t('sketch.modify.pill.mirrorAxisPickLine')
+              : action === 'mirror-h'
+                ? t('sketch.modify.pill.mirrorH')
+                : t('sketch.modify.pill.mirrorV');
       if (mirrorAssociative) {
-        const box = computeSelectionBounds(shapes, targets);
-        if (box) {
-          const axisA: P2 = action === 'mirror-h' ? [box.maxX + 4, box.minY - 10] : [box.minX - 10, box.minY - 4];
-          const axisB: P2 = action === 'mirror-h' ? [box.maxX + 4, box.maxY + 10] : [box.maxX + 10, box.minY - 4];
-          const assoc = applyAssociativeMirror2D(shapes, targets, { a: axisA, b: axisB });
+        if (axisPair) {
+          const assoc = applyAssociativeMirror2D(shapes, targets, { a: axisPair[0], b: axisPair[1] });
           if (assoc.ok) {
             mirrorRelationsRef.current = [...mirrorRelationsRef.current, ...assoc.relations];
             applyShapesUpdate(assoc.shapes);
             onChangeSelectedShapes(assoc.addedIndices);
-            const label = action === 'mirror-h' ? t('sketch.modify.pill.mirrorH') : t('sketch.modify.pill.mirrorV');
-            onNotify?.(t('sketch.modify.toast.mirrorApplied'), `${label} · ${t('sketch.modify.pill.associative')}`);
+            onNotify?.(t('sketch.modify.toast.mirrorApplied'), `${axisLabel} · ${t('sketch.modify.pill.associative')}`);
             return;
           }
         }
       }
-      const res = mirrorCopySelectedShapes(shapes, targets, action === 'mirror-h' ? 'horizontal' : 'vertical');
+      const res =
+        mirrorAxisMode !== 'bounds' && axisPair
+          ? mirrorCopyShapesAcrossLine(shapes, targets, axisPair[0], axisPair[1])
+          : mirrorCopySelectedShapes(shapes, targets, action === 'mirror-h' ? 'horizontal' : 'vertical');
       if (!res.ok) {
         onNotify?.(t('sketch.modify.toast.mirrorNeedShape'), t('sketch.modify.toast.mirrorNeedShapeDesc'));
         return;
       }
       applyShapesUpdate(res.shapes);
       onChangeSelectedShapes(res.addedIndices);
-      const label = action === 'mirror-h' ? t('sketch.modify.pill.mirrorH') : t('sketch.modify.pill.mirrorV');
-      onNotify?.(t('sketch.modify.toast.mirrorApplied'), t('sketch.modify.toast.mirrorAppliedDesc', { action: label }));
+      onNotify?.(t('sketch.modify.toast.mirrorApplied'), t('sketch.modify.toast.mirrorAppliedDesc', { action: axisLabel }));
     },
-    [applyShapesUpdate, mirrorAssociative, onChangeSelectedShapes, onNotify, shapes, t, validSelectedIndices],
+    [applyShapesUpdate, mirrorAssociative, mirrorAxisMode, onChangeSelectedShapes, onNotify, pickedMirrorAxisLine, shapes, t, validSelectedIndices],
   );
 
   const handleApplyPattern2D = useCallback(
@@ -1418,6 +1434,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           onNotify?.(t('sketch.modify.toast.mirrorNeedShape'), t('sketch.modify.toast.mirrorNeedShapeDesc'));
           return;
         }
+        setPickedMirrorAxisLine(axisLine);
         if (mirrorAssociative) {
           const assoc = applyAssociativeMirror2D(currentShapes, activeTargets, { a: axisLine[0], b: axisLine[1] });
           if (assoc.ok) {
@@ -2663,6 +2680,18 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         onApplyModifyMirror={handleApplyModifyMirror}
         mirrorAssociative={mirrorAssociative}
         onToggleMirrorAssociative={() => setMirrorAssociative(v => !v)}
+        mirrorAxisMode={mirrorAxisMode}
+        onChangeMirrorAxisMode={mode => {
+          setMirrorAxisMode(mode);
+          if (mode === 'pick-line') {
+            const targets = validSelectedIndices.length > 0
+              ? validSelectedIndices
+              : shapes.length > 0 ? [shapes.length - 1] : [];
+            if (targets.length > 0) setModifyTargetIndices(targets);
+            onNotify?.(t('sketch.modify.mirror'), t('sketch.modify.pill.mirrorPickLineHint'));
+          }
+        }}
+        hasPickedMirrorAxisLine={Boolean(pickedMirrorAxisLine)}
         inkBeautifyEnabled={inkBeautifyEnabled}
         onToggleInkBeautify={() => setInkBeautifyEnabled(v => !v)}
         patternDraft={patternDraft}

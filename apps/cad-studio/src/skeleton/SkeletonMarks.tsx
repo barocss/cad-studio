@@ -4,6 +4,7 @@
 // axis lock guide, free/defined/selected points, snap ring, and constraint marks. Other skeletons drawn faint.
 import type { ModelNode, SkeletonSegmentCurve } from '@barocss/cad-model/doc';
 import type { Axis3, V3 } from '@barocss/cad-model/frames/sketch3d';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { ToolView } from '../viewport/Viewport';
 import { resolveSkeletonPoint } from './skeletonBounds';
 import {
@@ -60,6 +61,7 @@ export interface SkeletonPenBezierPreview {
 export function SkeletonMarks({
   view,
   skeletons,
+  skeletonNodeIndices,
   parameters,
   selectedSkeletons,
   draft,
@@ -79,9 +81,11 @@ export function SkeletonMarks({
   onInsertMidpoint,
   onPickFilletCorner,
   onSelectPlane,
+  onPickSkeleton,
 }: {
   view: ToolView;
   skeletons: readonly Extract<ModelNode, { kind: 'skeleton' }>[];
+  skeletonNodeIndices?: readonly number[];
   parameters?: Readonly<Record<string, number>>;
   selectedSkeletons?: ReadonlySet<number>;
   draft: SkeletonDraft | null;
@@ -101,11 +105,24 @@ export function SkeletonMarks({
   onInsertMidpoint?(segmentIndex: number, t: number): void;
   onPickFilletCorner?(vertexIndex: number): void;
   onSelectPlane?(plane: WorkPlane): void;
+  onPickSkeleton?(nodeIndex: number, additive: boolean): void;
 }) {
   const P = (p: readonly number[]) => view.project(p as V3);
   const faint = skeletons.flatMap((n, s) => {
     const resolved = n.points.map(pt => resolveSkeletonPoint(pt, parameters));
     const isSelected = !!selectedSkeletons?.has(s);
+    const nodeIndex = skeletonNodeIndices?.[s];
+    const interactiveHitProps = !draft && onPickSkeleton && nodeIndex !== undefined
+      ? {
+          style: { cursor: 'pointer', pointerEvents: 'stroke' as const },
+          onPointerDown: (e: React.PointerEvent) => {
+            if (e.button !== 0 || e.altKey) return;
+            e.stopPropagation();
+            e.preventDefault();
+            onPickSkeleton(nodeIndex, e.shiftKey || e.metaKey || e.ctrlKey);
+          },
+        }
+      : null;
     const lines = n.segments.flatMap(([i, j], k) => {
       const p = resolved[i];
       const q = resolved[j];
@@ -115,12 +132,22 @@ export function SkeletonMarks({
         const sampled = sampleSkeletonSegment3D(p, q, curve, 24);
         const d = buildProjectedPathD(sampled, P);
         if (!d) return [];
-        return [<path key={`f${s}.${k}`} d={d} fill="none" className={isSelected ? 'skel-faint sel' : 'skel-faint'} />];
+        return [
+          <path key={`f${s}.${k}`} d={d} fill="none" className={isSelected ? 'skel-faint sel' : 'skel-faint'} />,
+          ...(interactiveHitProps
+            ? [<path key={`fh${s}.${k}`} d={d} fill="none" stroke="transparent" strokeWidth={12} data-skel-pick-node={nodeIndex} {...interactiveHitProps} />]
+            : []),
+        ];
       }
       const a = P(p);
       const b = P(q);
       if (!Number.isFinite(a[0]) || !Number.isFinite(a[1]) || !Number.isFinite(b[0]) || !Number.isFinite(b[1])) return [];
-      return [<line key={`f${s}.${k}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className={isSelected ? 'skel-faint sel' : 'skel-faint'} />];
+      return [
+        <line key={`f${s}.${k}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className={isSelected ? 'skel-faint sel' : 'skel-faint'} />,
+        ...(interactiveHitProps
+          ? [<line key={`fh${s}.${k}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="transparent" strokeWidth={12} data-skel-pick-node={nodeIndex} {...interactiveHitProps} />]
+          : []),
+      ];
     });
     if (!draft && isSelected) {
       const dots = resolved.flatMap((pt, vi) => {
@@ -491,12 +518,52 @@ export function SkeletonMarks({
 
   if (hover?.snap) {
     const q = P(hover.snap.at);
+    const locale = loadStudioLocale();
+    const fmtCoord = (v: number) => (Math.abs(v) < 1e-4 ? '0' : Number(v.toFixed(1)).toString());
+    const snapLabel =
+      hover.snap.kind === 'midpoint'
+        ? studioT(locale, 'sketch3d.snap.midpoint')
+        : hover.snap.kind === 'vertex'
+          ? studioT(locale, 'sketch3d.snap.endpoint')
+          : studioT(locale, 'sketch3d.snap.point');
+    const coordText = `${snapLabel} (${fmtCoord(hover.snap.at[0])}, ${fmtCoord(hover.snap.at[1])}, ${fmtCoord(hover.snap.at[2])})`;
+    const badgeW = Math.max(82, coordText.length * 6.8 + 14);
     items.push(
       hover.snap.kind === 'point' ? (
         <circle key="snap" cx={q[0]} cy={q[1]} r={8} className="skel-snap" />
+      ) : hover.snap.kind === 'midpoint' ? (
+        <polygon
+          key="snap"
+          points={`${q[0]},${q[1] - 7} ${q[0] + 7},${q[1] + 5} ${q[0] - 7},${q[1] + 5}`}
+          className="skel-snap"
+          data-skel-snap-kind="midpoint"
+        />
       ) : (
-        <rect key="snap" x={q[0] - 6} y={q[1] - 6} width={12} height={12} className="skel-snap" />
+        <rect key="snap" x={q[0] - 6} y={q[1] - 6} width={12} height={12} className="skel-snap" data-skel-snap-kind="vertex" />
       ),
+      <g key="snap-badge" data-skel-snap-badge={hover.snap.kind} style={{ pointerEvents: 'none' }}>
+        <rect
+          x={q[0] + 12}
+          y={q[1] - 24}
+          width={badgeW}
+          height={20}
+          rx={5}
+          fill="#111827"
+          fillOpacity={0.92}
+          stroke="#38bdf8"
+          strokeWidth={1.1}
+        />
+        <text
+          x={q[0] + 12 + badgeW / 2}
+          y={q[1] - 10.5}
+          textAnchor="middle"
+          fill="#f8fafc"
+          fontSize={11}
+          fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+        >
+          {coordText}
+        </text>
+      </g>,
     );
   } else if (hover?.at) {
     const q = P(hover.at);

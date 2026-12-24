@@ -5,7 +5,7 @@ import type { Axis3, BoundConstraint3D, V3 } from '@barocss/cad-model/frames/ske
 import { checkSkeletonEdit, SKELETON_CODES, solvedSkeleton } from '@barocss/cad-model/frames/skeleton';
 import { firstProblem, isRefusal } from '@barocss/cad-model/engine';
 import type { ToolView, ViewportTool } from '../viewport/Viewport';
-import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import {
   diagnoseDraft,
   dragSolve,
@@ -209,6 +209,7 @@ export interface SkeletonEditor {
   setConstraintInput(c: BoundConstraint3D, raw: string): void;
   commitConstraintInput(c: BoundConstraint3D): void;
   commitDeltaPoint(dx: number, dy: number, dz: number): void;
+  setPointPosition(index: number, nextPos: V3): void;
   insertMidpoint(segmentIndex: number, t?: number): void;
   filletCorner(vertexIndex: number, radiusMm?: number): void;
   filletSelectedCorners(radiusMm?: number): void;
@@ -300,7 +301,7 @@ export function useSkeletonEditor(
   fail: (title: string, hint: string) => void,
   snapStep: number,
   inputActive: boolean,
-  display?: { hiddenKeys?: ReadonlySet<string>; selectedIndices?: readonly number[] },
+  display?: { hiddenKeys?: ReadonlySet<string>; selectedIndices?: readonly number[]; onPickSkeleton?: (index: number, additive: boolean) => void },
 ): SkeletonEditor {
   const [session, setSession] = useState<SkeletonSession | null>(null);
   const [selection, select] = useState<Selection3D>(NO_SELECTION);
@@ -660,6 +661,29 @@ export function useSkeletonEditor(
     [fail, step],
   );
 
+  const setPointPosition = useCallback(
+    (index: number, nextPos: V3) => {
+      const s = ref.current.session;
+      if (!s || index < 0 || index >= s.draft.points.length) return;
+      if (!nextPos.every(Number.isFinite)) return;
+      const prev = s.draft.points[index];
+      if (!prev) return;
+      if (Math.hypot(nextPos[0] - prev[0], nextPos[1] - prev[1], nextPos[2] - prev[2]) < 1e-6) return;
+      const solved = s.draft.constraints.length > 0
+        ? dragSolve(s.draft, index, nextPos, ref.current.params)
+        : null;
+      if (solved && !('error' in solved)) {
+        step({ ...s.draft, points: solved.points });
+        setLastDrag({ index, reached: solved.reached });
+      } else {
+        const nextPoints = s.draft.points.map((p, i) => (i === index ? ([nextPos[0], nextPos[1], nextPos[2]] as V3) : p));
+        step({ ...s.draft, points: nextPoints });
+        setLastDrag({ index, reached: true });
+      }
+    },
+    [step],
+  );
+
   const filletCorner = useCallback(
     (vertexIndex: number, radiusMm?: number) => {
       const s = ref.current.session;
@@ -672,6 +696,14 @@ export function useSkeletonEditor(
       }
       step(res.draft);
       select({ ...NO_SELECTION, segments: [res.arcSegmentIndex] });
+      if (res.appliedRadiusMm < r - 1e-3) {
+        const locale = loadStudioLocale();
+        const clampedStr = Number(res.appliedRadiusMm.toFixed(2)).toString();
+        fail(
+          studioT(locale, 'sketch3d.filletClampedTitle'),
+          studioT(locale, 'sketch3d.filletClampedHint', { radius: clampedStr }),
+        );
+      }
     },
     [fail, step],
   );
@@ -686,6 +718,7 @@ export function useSkeletonEditor(
       let working = s.draft;
       let applied = 0;
       let lastArc = -1;
+      let minClamped: number | null = null;
       for (const vi of targets) {
         if (!canFilletVertex3D(working, vi)) continue;
         const res = filletDraftCorner3D(working, vi, r);
@@ -693,6 +726,9 @@ export function useSkeletonEditor(
           working = res.draft;
           lastArc = res.arcSegmentIndex;
           applied++;
+          if (res.appliedRadiusMm < r - 1e-3) {
+            minClamped = minClamped === null ? res.appliedRadiusMm : Math.min(minClamped, res.appliedRadiusMm);
+          }
         }
       }
       if (applied === 0) {
@@ -701,6 +737,14 @@ export function useSkeletonEditor(
       }
       step(working);
       select(lastArc >= 0 ? { ...NO_SELECTION, segments: [lastArc] } : NO_SELECTION);
+      if (minClamped !== null) {
+        const locale = loadStudioLocale();
+        const clampedStr = Number(minClamped.toFixed(2)).toString();
+        fail(
+          studioT(locale, 'sketch3d.filletClampedTitle'),
+          studioT(locale, 'sketch3d.filletClampedHint', { radius: clampedStr }),
+        );
+      }
     },
     [fail, step],
   );
@@ -773,7 +817,7 @@ export function useSkeletonEditor(
     const { session: s, plane: pl, axis: ax, snapStep: grid, curveOnFace: onFace } = ref.current;
     if (!s) return null;
     const snap =
-      nearestSnap(x, y, view.project, s.draft.points, view.vertices()) ??
+      nearestSnap(x, y, view.project, s.draft.points, view.vertices(), 14, view.edgeMidpoints?.() ?? []) ??
       (() => {
         const pt = view.scanPointAt?.(x, y, 10);
         return pt ? { kind: 'vertex' as const, at: [pt[0], pt[1], pt[2]] as V3 } : null;
@@ -1066,7 +1110,7 @@ export function useSkeletonEditor(
           const ax = ref.current.axis;
           const others = s.draft.points.filter((_, i) => i !== d.index);
           const snap =
-            nearestSnap(x, y, view.project, others, view.vertices()) ??
+            nearestSnap(x, y, view.project, others, view.vertices(), 14, view.edgeMidpoints?.() ?? []) ??
             (() => {
               const pt = view.scanPointAt?.(x, y, 10);
               return pt ? { kind: 'vertex' as const, at: [pt[0], pt[1], pt[2]] as V3 } : null;
@@ -1402,8 +1446,10 @@ export function useSkeletonEditor(
           <SkeletonMarks
             view={view}
             skeletons={visible.map(k => ({ ...k.node, points: k.points }))}
+            skeletonNodeIndices={visible.map(k => k.index)}
             parameters={ref.current.params}
             selectedSkeletons={selectedSet}
+            onPickSkeleton={display?.onPickSkeleton}
             draft={liveDraft}
             diagnosis={liveDraft ? (drag.current?.live ? diagnoseDraft(liveDraft, ref.current.params) : diagnosis) : null}
             selection={ref.current.selection}
@@ -1710,6 +1756,7 @@ export function useSkeletonEditor(
     setConstraintInput,
     commitConstraintInput,
     commitDeltaPoint,
+    setPointPosition,
     insertMidpoint,
     filletCorner,
     filletSelectedCorners,

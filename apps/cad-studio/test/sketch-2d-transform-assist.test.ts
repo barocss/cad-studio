@@ -21,6 +21,8 @@ import {
   formatSelectionDimensionLabel,
   getSketchGeometricConstraints,
   hitTestSketchShape,
+  mirrorCopyShapesAcrossLine,
+  resolveMirrorAxisForMode,
   rotateSelectedShapes,
   scaleSelectedShapes,
   selectShapesInMarquee,
@@ -443,4 +445,57 @@ test('#627 non-positive sketch dimensions (0 or negative) are rejected and prese
   assert.equal(zeroSlotW.r, 0);
   const preservedSlot = applyPrecisionCommitToSlot(slot, 2, [20, 0], null);
   assert.equal(preservedSlot.r, 8, '0-width slot commit must preserve prior slot radius');
+});
+
+test('#1476 2D Sketch Mirror supports Origin Y (X=0), Origin X (Y=0), Picked Line, and Bounds axis modes', () => {
+  const shapes: SketchShape[] = [rectShape(20, 10, 40, 30)];
+
+  // Origin Y-axis (X = 0): mirrors X=[20, 40] -> X=[-40, -20]
+  const axisY = resolveMirrorAxisForMode(shapes, [0], 'origin-y', 'mirror-h');
+  assert.ok(axisY);
+  const mirY = mirrorCopyShapesAcrossLine(shapes, [0], axisY[0], axisY[1]);
+  assert.equal(mirY.ok, true);
+  if (mirY.ok) {
+    const added = mirY.shapes[mirY.addedIndices[0]!];
+    assert.equal(added?.kind, 'rectangle');
+    if (added?.kind === 'rectangle') {
+      assert.equal(Math.min(added.a[0], added.b[0]), -40);
+      assert.equal(Math.max(added.a[0], added.b[0]), -20);
+      assert.equal(Math.min(added.a[1], added.b[1]), 10);
+      assert.equal(Math.max(added.a[1], added.b[1]), 30);
+    }
+  }
+
+  // Origin X-axis (Y = 0): mirrors Y=[10, 30] -> Y=[-30, -10]
+  const axisX = resolveMirrorAxisForMode(shapes, [0], 'origin-x', 'mirror-v');
+  assert.ok(axisX);
+  const mirX = mirrorCopyShapesAcrossLine(shapes, [0], axisX[0], axisX[1]);
+  assert.equal(mirX.ok, true);
+  if (mirX.ok) {
+    const added = mirX.shapes[mirX.addedIndices[0]!];
+    assert.equal(added?.kind, 'rectangle');
+    if (added?.kind === 'rectangle') {
+      assert.equal(Math.min(added.a[0], added.b[0]), 20);
+      assert.equal(Math.max(added.a[0], added.b[0]), 40);
+      assert.equal(Math.min(added.a[1], added.b[1]), -30);
+      assert.equal(Math.max(added.a[1], added.b[1]), -10);
+    }
+  }
+
+  // Picked construction/reference line (X = 10): mirrors X=[20, 40] -> X=[-20, 0]
+  const pickedAxis = resolveMirrorAxisForMode(shapes, [0], 'pick-line', 'mirror-h', [[10, -50], [10, 50]]);
+  assert.ok(pickedAxis);
+  const mirPicked = mirrorCopyShapesAcrossLine(shapes, [0], pickedAxis[0], pickedAxis[1]);
+  assert.equal(mirPicked.ok, true);
+  if (mirPicked.ok) {
+    const added = mirPicked.shapes[mirPicked.addedIndices[0]!];
+    assert.equal(added?.kind, 'rectangle');
+    if (added?.kind === 'rectangle') {
+      assert.equal(Math.min(added.a[0], added.b[0]), -20);
+      assert.equal(Math.max(added.a[0], added.b[0]), 0);
+    }
+  }
+
+  // Pick-line mode without a picked line returns null (prompts user to pick a line)
+  assert.equal(resolveMirrorAxisForMode(shapes, [0], 'pick-line', 'mirror-h', null), null);
 });

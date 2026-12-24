@@ -118,6 +118,7 @@ import {
   useLayout,
 } from '../../layout/useLayout';
 import { useSkeletonEditor } from '../../skeleton/useSkeletonEditor';
+import { createSkeletonSurfacePatchCommand, extractClosed3DSkeletonLoopCurves } from '../../skeleton/skeletonPlanarLoop';
 import { build3DSkeletonSweepDocument, lift2DSweepPathTo3D } from '../../skeleton/skeletonCurveBridge';
 import { buildSweepFromSelectedEdges, resolveEdgeSourceSketch } from '../selectionFirstEdgeActions';
 import {
@@ -866,7 +867,11 @@ export function useStudioSessionController(options?: {
     () => skeletonSel.filter(i => { const n = doc.nodes[i]; return n?.kind === 'skeleton' && !n.suppressed; }),
     [skeletonSel, doc.nodes],
   );
-  const skel = useSkeletonEditor(doc, useCallback((next: StudioDoc) => commitRef.current(next), []), useCallback((title: string, hint: string) => setToast({ title, hint, detail: '' }), [setToast]), snapStep, sketch3dInputActive, { hiddenKeys: hiddenSkeletonKeySet, selectedIndices: validSkeletonSel });
+  const pickSkeletonRef = useRef<(index: number, additive: boolean) => void>(() => {});
+  const onPickSkeletonStable = useCallback((index: number, additive: boolean) => {
+    pickSkeletonRef.current(index, additive);
+  }, []);
+  const skel = useSkeletonEditor(doc, useCallback((next: StudioDoc) => commitRef.current(next), []), useCallback((title: string, hint: string) => setToast({ title, hint, detail: '' }), [setToast]), snapStep, sketch3dInputActive, { hiddenKeys: hiddenSkeletonKeySet, selectedIndices: validSkeletonSel, onPickSkeleton: onPickSkeletonStable });
 
   const { compareBase, setCompareBase, workingComparison, compareOverlay } = useWorkingVersionComparison(doc, project.view, engine, lanes, revision);
   const editChangeDiff = useEditChangeDiff({
@@ -1669,7 +1674,15 @@ export function useStudioSessionController(options?: {
         return startStandaloneSweepPathEditorRef.current?.(cmd.id === 'pipe' ? 'circle' : 'rectangle') ?? false;
       }
     }
-    const launched = launchStudioCommand(cmd, initial, {
+    let effectiveCmd = cmd;
+    if (cmd.id === 'surface-patch' && validSkeletonSel.length > 0 && activeSelection.edges.length === 0) {
+      const skelIdx = validSkeletonSel[0]!;
+      const loopCurves = extractClosed3DSkeletonLoopCurves(doc.nodes[skelIdx], doc.parameters);
+      if (loopCurves) {
+        effectiveCmd = createSkeletonSurfacePatchCommand(cmd, loopCurves);
+      }
+    }
+    const launched = launchStudioCommand(effectiveCmd, initial, {
       model: {
         doc, evaluated, ctx: activeCtx, selection: activeSelection, bodies, unavailable: modelUnavailable, fresh, busy, nativeVertexReady,
         hasPlacedSelection: instanceSel.length > 0, activeConstructionPlane: editNode, variant: variants.showing,
@@ -2707,6 +2720,7 @@ export function useStudioSessionController(options?: {
       ? (prev.includes(index) ? prev.filter(i => i !== index) : [...prev, index])
       : [index]);
   }, [setDirectSel, setInstanceSel, setSelection, setSkeletonSel]);
+  pickSkeletonRef.current = pickSkeleton;
   const toggleSkeletonHidden = useCallback((key: string) => {
     setHiddenSkeletonKeys(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
   }, [setHiddenSkeletonKeys]);
@@ -3000,7 +3014,23 @@ export function useStudioSessionController(options?: {
       armedPickNoticeRef.current = { notice, selection };
       return;
     }
-    if (selection === armedPickNoticeRef.current.selection) return;
+    if (selection === armedPickNoticeRef.current.selection) {
+      // Allow picking a closed 3D Skeleton loop (in tree or viewport) to satisfy pending Surface Patch (#1477).
+      if (
+        pending.id === 'surface-patch'
+        && evaluatedSkeletonSel.length > 0
+        && !active && !sketch && !busy && fresh && !modelUnavailable && !variants.showing
+        && extractClosed3DSkeletonLoopCurves(doc.nodes[evaluatedSkeletonSel[0]!], doc.parameters)
+      ) {
+        armedPickNoticeRef.current = null;
+        if (autoBodyPickFilterRef.current) {
+          autoBodyPickFilterRef.current = false;
+          setPickFilter('all');
+        }
+        startRef.current(pending);
+      }
+      return;
+    }
     if (active || sketch || busy || !fresh || modelUnavailable || variants.showing) return;
     const family = filletType(pending.id);
     const avail = family ? filletLaunchAvailability(ctx, family) : studioCommandAvailability(pending, ctx);
@@ -3025,7 +3055,7 @@ export function useStudioSessionController(options?: {
       setPickFilter('all');
     }
     startRef.current(pending);
-  }, [notice, selection, ctx, active, sketch, busy, fresh, modelUnavailable, variants.showing, setToast]);
+  }, [notice, selection, evaluatedSkeletonSel, doc, ctx, active, sketch, busy, fresh, modelUnavailable, variants.showing, setToast]);
   const selectManufactureTab = useCallback((nextTab: ManufactureTab) => {
     setManufactureTab(nextTab);
     if (nextTab === 'print') setPreviewMode('print');

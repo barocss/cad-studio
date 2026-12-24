@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { xyPlane, type SketchState } from '@barocss/cad-model/sketch';
 import { emptyDoc } from '@barocss/cad-model/doc';
-import { evaluatePart } from '@barocss/cad-model/engine';
+import { evaluateDoc, evaluatePart } from '@barocss/cad-model/engine';
 import {
   buildInSketchExtrudeDoc,
   classifySketchRegionsForShade,
@@ -185,4 +185,43 @@ test('#98 EN/KO i18n parity, dark-mode token safety (zero fill-accent), and zero
   const src = readFileSync(resolve(process.cwd(), 'src/sketch/sketchRegionShade.ts'), 'utf8');
   assert.equal(/figma|solidworks|fusion360|shapr|plasticity/i.test(src), false);
   assert.equal(/fill-accent|stroke-accent|text-accent|border-accent/.test(src), false);
+});
+
+test('#1476 Figure-8 self-intersecting loop extrudes cleanly via decomposed planar regions (no "The outline crosses itself")', () => {
+  const fig8Sketch = makeSketch({
+    done: [{ kind: 'polygon', points: [[0, 0], [40, 0], [0, 40], [40, 40]], closed: true }],
+  });
+  const shade = classifySketchRegionsForShade(fig8Sketch, null);
+  assert.equal(shade.regions.length, 2, 'Figure-8 must decompose into 2 simple planar regions (R1, R2)');
+
+  // Extrude without explicit region pick -> automatically passes decomposed simple regions R1 & R2
+  const builtAll = buildInSketchExtrudeDoc(emptyDoc(), [], fig8Sketch, {
+    depthMm: 8,
+    op: 'new',
+    symmetric: false,
+  });
+  assert.equal(builtAll.ok, true, `Expected Figure-8 extrude doc to succeed, got: ${builtAll.ok ? '' : builtAll.error}`);
+  if (builtAll.ok) {
+    const evalRes = evaluateDoc(builtAll.doc, 1);
+    assert.equal(evalRes.ok, true, `Expected kernel to extrude decomposed Figure-8 cleanly, got: ${evalRes.ok ? '' : evalRes.error.detail}`);
+    if (evalRes.ok) {
+      assert.ok(evalRes.bodies.length >= 1, 'Expected at least 1 extruded solid body');
+    }
+  }
+
+  // Extrude with single region selected (R1 only)
+  const fig8Single = makeSketch({
+    done: [{ kind: 'polygon', points: [[0, 0], [40, 0], [0, 40], [40, 40]], closed: true }],
+    selectedRegionIds: [shade.regions[0]!.id],
+  });
+  const builtOne = buildInSketchExtrudeDoc(emptyDoc(), [], fig8Single, {
+    depthMm: 8,
+    op: 'new',
+    symmetric: false,
+  });
+  assert.equal(builtOne.ok, true);
+  if (builtOne.ok) {
+    const evalOne = evaluateDoc(builtOne.doc, 1);
+    assert.equal(evalOne.ok, true, 'Expected single-region Figure-8 extrude to succeed');
+  }
 });

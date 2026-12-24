@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extendAt, extendPreview, trimAt, trimPreview } from '@barocss/cad-model/sketch';
+import { detectSketchRegions, extendAt, extendPreview, trimAt, trimPreview } from '@barocss/cad-model/sketch';
 import { profileOf } from '@barocss/cad-model/sketch';
 import { sampleOutline } from '@barocss/cad-model/sketch';
+import { weldAndJoinTrimmedShapes } from '../src/sketch/sketchTrimFallback';
 import type { SketchShape } from '../src/viewport/Viewport';
 
 const area = (pts: [number, number][]) => Math.abs(pts.reduce((t, p, i) => { const q = pts[(i + 1) % pts.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
@@ -185,4 +186,42 @@ test('exact occurrence trim refuses an ambiguous midpoint crossing', () => {
   const ids = result.shapes.flatMap(shape => shape.ids ?? []);
   assert.equal(new Set(ids).size, ids.length);
   assert.ok('error' in trimAt([left, right, crossing], [10, 5], 1e-6, undefined, selected));
+});
+
+test('#1476 circle-line trim endpoint welding snaps micro-gapped arc/line junctions into a closed 1-region link loop', () => {
+  // Simulate Ø60 (c=(-40,0), r=30) + Ø30 (c=(40,0), r=15) connected by top/bottom lines
+  // after trimming inner arcs, with a ~0.005 mm precision mismatch on the large circle (R=30) junctions.
+  const y = 12;
+  const x1Exact = -40 + Math.sqrt(30 * 30 - y * y); // ~ -12.504546
+  const x2Exact = 40 - Math.sqrt(15 * 15 - y * y);  // 31
+  const bigArcAngle = Math.atan2(y, x1Exact - (-40));
+  const bigSweep = 2 * Math.PI - 2 * bigArcAngle;
+  const bigBulge = Math.tan(bigSweep / 4);
+  const smallArcAngle = Math.atan2(y, x2Exact - 40);
+  const smallSweep = 2 * smallArcAngle;
+  const smallBulge = Math.tan(smallSweep / 4);
+
+  const microGappedShapes: SketchShape[] = [
+    // Large circle outer arc with 0.004 mm drift at endpoints
+    { kind: 'polygon', points: [[x1Exact + 0.004, y + 0.002], [x1Exact - 0.003, -y - 0.002]], bulges: [bigBulge, 0], closed: false },
+    // Small circle outer arc
+    { kind: 'polygon', points: [[x2Exact, -y], [x2Exact, y]], bulges: [smallBulge, 0], closed: false },
+    // Top and bottom connecting lines
+    openLine([x1Exact, y], [x2Exact, y]),
+    openLine([x1Exact, -y], [x2Exact, -y]),
+  ];
+
+  // Before welding: micro-gap prevents region closure
+  assert.equal(detectSketchRegions(microGappedShapes).length, 0);
+
+  // After welding: arc & line endpoints weld to exact intersection and close into 1 clean region
+  const welded = weldAndJoinTrimmedShapes(microGappedShapes);
+  assert.equal(welded.length, 1, 'Expected 4 open pieces to weld and join into 1 closed link loop');
+  const loop = welded[0]!;
+  assert.equal(loop.kind, 'polygon');
+  if (loop.kind === 'polygon') {
+    assert.equal(loop.closed, true, 'Welded link loop must be closed');
+  }
+  assert.equal(detectSketchRegions(welded).length, 1, 'Welded link loop must yield exactly 1 closed region');
+  assert.ok('node' in profileOf(welded), 'Welded link loop must produce a valid extrudable profile');
 });

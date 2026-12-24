@@ -716,12 +716,54 @@ export function reconcileSelectedRegionIds(
   return mapped.length > 0 ? mapped : undefined;
 }
 
+function properSegmentsCross(a: readonly [number, number], b: readonly [number, number], c: readonly [number, number], d: readonly [number, number]): boolean {
+  const rx = b[0] - a[0];
+  const ry = b[1] - a[1];
+  const sx = d[0] - c[0];
+  const sy = d[1] - c[1];
+  const denom = rx * sy - ry * sx;
+  if (Math.abs(denom) <= 1e-10) return false;
+  const qpx = c[0] - a[0];
+  const qpy = c[1] - a[1];
+  const t = (qpx * sy - qpy * sx) / denom;
+  const u = (qpx * ry - qpy * rx) / denom;
+  const eps = 1e-5;
+  return t > eps && t < 1 - eps && u > eps && u < 1 - eps;
+}
+
 /**
- * One-Click Smart Auto-Region Profile Resolution (#117):
- * When overlapping closed shapes exist (`Rect + Circle`, etc.) and the user clicks `Extrude (E)` or
- * `Finish` without manually picking `Bucket (B)` regions first, automatically retry `profileOf` with
- * `{ autoRegions: true }` so clean overlapping regions resolve seamlessly instead of refusing with
- * `"Shapes 1 and 2 overlap"`.
+ * Returns true when any non-construction closed polygon in `shapes` has non-adjacent
+ * straight edges that properly cross each other (e.g. a Figure-8 / hourglass loop, #1476).
+ */
+export function hasSelfIntersectingClosedPolygon(shapes: readonly SketchShape[]): boolean {
+  for (const s of shapes) {
+    if (s.construction || s.kind !== 'polygon' || !s.closed || s.points.length < 4) continue;
+    const pts = s.points;
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const a0 = pts[i]!;
+      const a1 = pts[(i + 1) % n]!;
+      for (let j = i + 2; j < n; j++) {
+        if (i === 0 && j === n - 1) continue;
+        const b0 = pts[j]!;
+        const b1 = pts[(j + 1) % n]!;
+        if (properSegmentsCross(a0, a1, b0, b1)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * One-Click Smart Auto-Region Profile Resolution (#117, #1476):
+ * - When a self-intersecting closed polygon (e.g. Figure-8 loop) has already been decomposed into
+ *   valid simple planar regions (`R1`, `R2`, …) by `detectSketchRegions`, pass those decomposed
+ *   region IDs to `profileOf` instead of the raw self-intersecting outline so Extrude builds clean
+ *   solids instead of failing with `"The outline crosses itself"` (#1476).
+ * - When overlapping closed shapes exist (`Rect + Circle`, etc.) and the user clicks `Extrude (E)` or
+ *   `Finish` without manually picking `Bucket (B)` regions first, automatically retry `profileOf` with
+ *   `{ autoRegions: true }` so clean overlapping regions resolve seamlessly instead of refusing with
+ *   `"Shapes 1 and 2 overlap"`.
  */
 export function resolveSmartAutoRegionProfile(
   shapes: readonly SketchShape[],
@@ -734,6 +776,26 @@ export function resolveSmartAutoRegionProfile(
   const { allowNested = true, selectedRegionIds } = opts;
   const explicitRegions = selectedRegionIds && selectedRegionIds.length > 0 ? [...selectedRegionIds] : undefined;
   const mutableShapes = [...shapes];
+
+  // If no explicit Paint Bucket selection is present AND a closed polygon self-intersects
+  // (e.g. Figure-8 hourglass loop), decompose via `detectSketchRegions` first so the kernel
+  // receives the clean simple region polygons (`R1`, `R2`, …) rather than the raw crossing wire (#1476).
+  if (!explicitRegions && hasSelfIntersectingClosedPolygon(shapes)) {
+    const eligible = expandSketchShapesForRegions(shapes);
+    const detected = detectSketchRegions(eligible);
+    if (detected.length > 0) {
+      const decomposedIds = detected.map(r => r.id);
+      const decomposed = profileOf(mutableShapes, parameters, {
+        allowNested,
+        autoRegions: true,
+        selectedRegionIds: decomposedIds,
+      });
+      if (!('error' in decomposed)) {
+        return { ok: true, node: decomposed.node, autoResolvedOverlap: true };
+      }
+    }
+  }
+
   const initial = profileOf(mutableShapes, parameters, {
     allowNested,
     ...(explicitRegions ? { autoRegions: true, selectedRegionIds: explicitRegions } : {}),
@@ -745,6 +807,20 @@ export function resolveSmartAutoRegionProfile(
     const auto = profileOf(mutableShapes, parameters, { allowNested, autoRegions: true });
     if (!('error' in auto)) {
       return { ok: true, node: auto.node, autoResolvedOverlap: true };
+    }
+    // Final fallback: if `profileOf` still failed (e.g. curved self-intersection) but
+    // `detectSketchRegions` found valid simple regions, resolve using those region IDs (#1476).
+    const eligible = expandSketchShapesForRegions(shapes);
+    const detected = detectSketchRegions(eligible);
+    if (detected.length > 0) {
+      const decomposed = profileOf(mutableShapes, parameters, {
+        allowNested,
+        autoRegions: true,
+        selectedRegionIds: detected.map(r => r.id),
+      });
+      if (!('error' in decomposed)) {
+        return { ok: true, node: decomposed.node, autoResolvedOverlap: true };
+      }
     }
   }
   return { ok: false, error: initial.error };

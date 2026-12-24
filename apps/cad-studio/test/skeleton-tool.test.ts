@@ -7,9 +7,15 @@ import {
   append3DCenterArcToDraft,
   append3DPolygonToDraft,
   append3DSlotToDraft,
+  createSkeletonSurfacePatchCommand,
+  extractClosed3DSkeletonLoopCurves,
   extractClosedPlanarLoopFromSkeleton,
   orthonormalBasisFromNormal,
 } from '../src/skeleton/skeletonPlanarLoop';
+import { filletDraftCorner3D } from '../src/skeleton/skeletonCurveBridge';
+import { commands } from '@barocss/cad-model/app';
+import { emptyDoc, type ModelNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import type { V3 } from '@barocss/cad-model/frames/sketch3d';
 
 const close = (a: readonly number[], b: readonly number[], tol = 1e-6) => a.every((v, k) => Math.abs(v - b[k]) < tol);
@@ -137,4 +143,59 @@ test('projectOntoActive3DPlane respects autoPlane at 45-deg camera angles and 3D
   const mu = (mid[0] - anchor[0]) * basis.uAxis[0] + (mid[1] - anchor[1]) * basis.uAxis[1] + (mid[2] - anchor[2]) * basis.uAxis[2];
   const mv = (mid[0] - anchor[0]) * basis.vAxis[0] + (mid[1] - anchor[1]) * basis.vAxis[1] + (mid[2] - anchor[2]) * basis.vAxis[2];
   assert.ok(mu < -6 && mv > 6, `expected >180-deg major arc midpoint in (-u, +v) quadrant, got (${mu}, ${mv})`);
+});
+
+test('#1477 3D sketch snaps to solid B-Rep vertices (Z=8) and edge midpoints with exact 3D coordinates', () => {
+  const project = (p: V3) => [p[0] * 4, p[1] * 4];
+  const solidVertices: V3[] = [[0, 0, 8], [40, 0, 8], [40, 30, 8], [0, 30, 8]];
+  const solidMidpoints: V3[] = [[20, 0, 8], [40, 15, 8], [20, 30, 8], [0, 15, 8]];
+
+  // Hovering near top-face corner (40, 0, 8) snaps to exact Z=8 vertex
+  const cornerSnap = nearestSnap(162, 2, project, [], solidVertices, 14, solidMidpoints);
+  assert.deepEqual(cornerSnap, { kind: 'vertex', at: [40, 0, 8] });
+
+  // Hovering near top-face edge midpoint (20, 0, 8) snaps to exact Z=8 midpoint
+  const midSnap = nearestSnap(81, 3, project, [], solidVertices, 14, solidMidpoints);
+  assert.deepEqual(midSnap, { kind: 'midpoint', at: [20, 0, 8] });
+});
+
+test('#1477 closed non-planar 3D skeleton saddle loop converts to Surface Patch curves and builds a valid surface sheet', () => {
+  const saddleNode: ModelNode = {
+    kind: 'skeleton',
+    points: [[0, 0, 0], [40, 0, 10], [40, 40, 0], [0, 40, 10]],
+    segments: [[0, 1], [1, 2], [2, 3], [3, 0]],
+  };
+  const curves = extractClosed3DSkeletonLoopCurves(saddleNode);
+  assert.ok(curves, 'Closed non-planar 4-vertex saddle loop must extract boundary curves');
+  assert.equal(curves.length, 4);
+
+  const basePatch = commands.find(c => c.id === 'surface-patch');
+  assert.ok(basePatch);
+  const wrapped = createSkeletonSurfacePatchCommand(basePatch, curves);
+  assert.equal(wrapped.available({ doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [] } }).ok, true);
+
+  const nextDoc = wrapped.build!(
+    { doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [] } },
+    { continuity: 'C0', bulge: 0 },
+  );
+  const evalRes = evaluateDoc(nextDoc, 1);
+  assert.equal(evalRes.ok, true, `Expected non-planar saddle Surface Patch to evaluate cleanly: ${evalRes.ok ? '' : evalRes.error.detail}`);
+  if (evalRes.ok) {
+    assert.equal(evalRes.bodies.length, 1);
+    assert.ok((evalRes.bodies[0]?.mesh.indices.length ?? 0) > 0, 'Patched saddle sheet must have triangles');
+    assert.ok(Math.abs((evalRes.bodies[0]?.mesh.bounds.max[2] ?? 0) - 10) < 0.5, 'Patched saddle sheet must preserve Z=10 non-planar height');
+  }
+});
+
+test('#1477 oversized 3D corner fillet radius clamps safely and reports appliedRadiusMm < requested', () => {
+  const cornerDraft: SkeletonDraft = {
+    points: [[0, 0, 0], [20, 0, 0], [20, 20, 0]],
+    segments: [[0, 1], [1, 2]],
+    constraints: [],
+  };
+  const res = filletDraftCorner3D(cornerDraft, 1, 100);
+  assert.equal(res.ok, true);
+  if (res.ok) {
+    assert.ok(res.appliedRadiusMm > 0 && res.appliedRadiusMm < 100 - 1e-3, `Expected clamped radius < 100 mm, got ${res.appliedRadiusMm}`);
+  }
 });
