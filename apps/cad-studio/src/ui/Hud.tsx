@@ -1119,10 +1119,10 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {suggestion && <span className="muted small col-span-2" id={suggestionId}>{t('hud.suggestedPrefix', { text: suggestion })}</span>}
     </label>;
   };
-  const statusClass = hasVisibleExprError ? 'error' : hasExprDraft ? 'busy' : selectionGuidance ? 'input' : preview;
-  const statusContract = hasVisibleExprError ? 'invalid' : hasExprDraft ? 'stale'
+  const statusClass = hasVisibleExprError || revolveAngleInvalid || draftAngleInvalid ? 'error' : hasExprDraft ? 'busy' : selectionGuidance ? 'input' : preview;
+  const statusContract = hasVisibleExprError || revolveAngleInvalid || draftAngleInvalid ? 'invalid' : hasExprDraft ? 'stale'
     : selectionGuidance ? 'empty' : preview === 'ok' ? 'ready' : preview === 'error' ? 'invalid' : preview === 'busy' ? 'busy' : 'empty';
-  const statusLabel = hasVisibleExprError ? t('hud.status.invalid') : hasExprDraft ? t('hud.status.formula')
+  const statusLabel = hasVisibleExprError || revolveAngleInvalid || draftAngleInvalid ? t('hud.status.invalid') : hasExprDraft ? t('hud.status.formula')
     : selectionGuidance ? (HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge] ? t(HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge]) : selectionGuidance.badge)
     : preview === 'busy' ? t('hud.status.evaluating') : preview === 'ok' ? t('hud.status.preview') : preview === 'input' ? (replacingAxis || pickingRevolveAxis ? t('hud.status.pickEdge') : active.cmd.id === 'snap-move' ? t('hud.status.pickPointEdge') : zeroNeutral ? t('hud.status.unchanged') : t('hud.status.pickFace')) : t('hud.status.refused');
   const combineTitleKey = resolveCombineOperationTitleKey(active.cmd.id, active.values.op);
@@ -1330,7 +1330,10 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           <InspectorCallout tone="warning" data-hud-bottleneck-hint="true" data-bottleneck-max-radius={String(bottleneck.maxSafeRadiusMm)}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[12px]">
-                {t('hud.fillet.bottleneckHint', { edge: readableEdgeName, max: String(bottleneck.maxSafeRadiusMm) })}
+                {t(
+                  active.cmd.id === 'chamfer' ? 'hud.chamfer.bottleneckHint' : 'hud.fillet.bottleneckHint',
+                  { edge: readableEdgeName, max: String(bottleneck.maxSafeRadiusMm) },
+                )}
               </span>
               <Button
                 type="button"
@@ -1340,7 +1343,10 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                 data-hud-apply-bottleneck-radius="true"
                 onClick={() => onChange(fieldKey, bottleneck.maxSafeRadiusMm, active)}
               >
-                {t('hud.fillet.applyMaxRadius', { max: String(bottleneck.maxSafeRadiusMm) })}
+                {t(
+                  active.cmd.id === 'chamfer' ? 'hud.chamfer.applyMaxDistance' : 'hud.fillet.applyMaxRadius',
+                  { max: String(bottleneck.maxSafeRadiusMm) },
+                )}
               </Button>
             </div>
           </InspectorCallout>
@@ -1374,32 +1380,36 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onApplyOverflowRepair={onApplyOverflowRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />
         ) : applyShownBlocked && !extrudeFeedback && !clampedPreview && !domainGuards.domainErrorSummary && !(preview === 'busy' && !pickingRevolveAxis && !replacingAxis && !pickingMirrorPlane && !zeroNeutral && !hasVisibleExprError && !hasExprDraft) ? (
           <InspectorCallout
-            tone={preview === 'error' ? 'warning' : 'info'}
+            tone={preview === 'error' || revolveAngleInvalid || draftAngleInvalid ? 'warning' : 'info'}
             data-hud-apply-blocked-reason={
-              pickingRevolveAxis || replacingAxis
-                ? 'pick-axis'
-                : pickingMirrorPlane
-                  ? 'pick-plane'
-                  : zeroNeutral
-                    ? 'zero-delta'
-                    : hasVisibleExprError || hasExprDraft
-                      ? 'expr-draft'
-                      : preview === 'input'
-                        ? 'awaiting-input'
-                        : 'blocked'
+              revolveAngleInvalid
+                ? 'revolve-angle-range'
+                : pickingRevolveAxis || replacingAxis
+                  ? 'pick-axis'
+                  : pickingMirrorPlane
+                    ? 'pick-plane'
+                    : zeroNeutral
+                      ? 'zero-delta'
+                      : hasVisibleExprError || hasExprDraft
+                        ? 'expr-draft'
+                        : preview === 'input'
+                          ? 'awaiting-input'
+                          : 'blocked'
             }
           >
-            {pickingRevolveAxis || replacingAxis
-              ? t('hud.revolve.pickingHint')
-              : pickingMirrorPlane
-                ? t('hud.mirror.pickPlane')
-                : zeroNeutral
-                  ? t('hud.applyBlockedZeroDelta')
-                  : hasVisibleExprError || hasExprDraft
-                    ? t('hud.applyBlockedExprDraft')
-                    : preview === 'input'
-                      ? t('hud.applyBlockedAwaitingInput')
-                      : (view.error?.hint || t('hud.applyBlockedCheckInputs'))}
+            {revolveAngleInvalid
+              ? `${featureNumberRange({ rangeMin: 1, rangeMax: 360, unit: 'deg' }, locale)}.`
+              : pickingRevolveAxis || replacingAxis
+                ? t('hud.revolve.pickingHint')
+                : pickingMirrorPlane
+                  ? t('hud.mirror.pickPlane')
+                  : zeroNeutral
+                    ? t('hud.applyBlockedZeroDelta')
+                    : hasVisibleExprError || hasExprDraft
+                      ? t('hud.applyBlockedExprDraft')
+                      : preview === 'input'
+                        ? t('hud.applyBlockedAwaitingInput')
+                        : (view.error?.hint || t('hud.applyBlockedCheckInputs'))}
           </InspectorCallout>
         ) : null
       )}

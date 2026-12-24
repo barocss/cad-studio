@@ -58,6 +58,17 @@ export function preserveBoxMade(
   let changed = false;
   const out = afterNodes.map((node, index) => {
     const prev = beforeNodes[index];
+    // Preserve two-sided Extrude metadata across dropStaleMade / sketch edits (#1355).
+    if (
+      prev?.kind === 'extrude'
+      && prev.made?.command === 'extrude'
+      && prev.made.values?.direction === 'two-sided'
+      && node.kind === 'extrude'
+      && !node.made
+    ) {
+      changed = true;
+      return { ...node, made: prev.made };
+    }
     if (
       prev?.kind !== 'extrude'
       || prev.made?.command !== 'box'

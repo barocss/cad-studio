@@ -900,7 +900,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       });
     const storedSketch = sketch.editNode === undefined ? undefined : doc.nodes[sketch.editNode];
     if (!banded && storedSketch?.kind === 'sketch') refs = preserveConstruction((storedSketch.construction ?? []) as SketchShape[], authored, refs);
-    if (!banded) {
+    if (!banded && !allowOpenFinish) {
       const openArcShapes = shapes.filter(
         (x): x is Extract<SketchShape, { kind: 'polygon' }> =>
           x.kind === 'polygon' && !x.closed && !x.construction && x.points.length >= 2 && (x.bulges?.some(b => Math.abs(b) > 1e-6) ?? false),

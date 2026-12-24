@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { xyPlane, solveOutline, profileOf, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
-import { getSketchShapes } from '../src/sketch/sketch2dTransform';
+import { getSketchShapes, createRegularPolygonShape } from '../src/sketch/sketch2dTransform';
 import { createDraftHistory, draftHistoryState, restoreDraftHistory } from '../src/sketch/draftHistory';
 import { resolveSmartAutoRegionProfile } from '../src/sketch/sketchUxV2';
 import {
@@ -244,4 +244,31 @@ test('#1346: applyLiveSketchBoolean switches to select tool so construction sour
   const shapes = getSketchShapes(live.next);
   const constructionSources = shapes.filter(s => s.construction);
   assert.equal(constructionSources.length, 2);
+});
+
+test('#1356: createRegularPolygonShape builds a valid closed CCW 2D N-gon and disjoint live intersect yields 0 area / 0 loops', () => {
+  const hex = createRegularPolygonShape([10, 20], 15, 6);
+  assert.equal(hex.kind, 'polygon');
+  assert.equal(hex.closed, true);
+  assert.equal(hex.points.length, 6);
+  const prof = profileOf([hex]);
+  assert.equal('error' in prof, false, '6-gon must produce a valid closed sketch profile');
+
+  // Disjoint Live Intersect updates to 0 mm² (0 loops) without staying stuck on prior area
+  const overlapping = makeSketch([makeRect(0, 0, 20, 20), makeRect(10, 0, 30, 20)]);
+  const live = applyLiveSketchBoolean(overlapping, 'intersect');
+  assert.equal(live.ok, true);
+  if (!live.ok) return;
+  assert.ok(live.area > 0);
+  const shapes1 = getSketchShapes(live.next);
+  const separatedB: SketchShape = { ...shapes1[1]!, kind: 'rectangle', a: [50, 0], b: [70, 20] };
+  const sepRes = evaluateSketchBoolean2D('intersect', [
+    (({ construction: _c, ...rest }) => rest as SketchShape)(shapes1[0]!),
+    (({ construction: _c, ...rest }) => rest as SketchShape)(separatedB),
+  ]);
+  assert.equal(sepRes.ok, true);
+  if (sepRes.ok) {
+    assert.equal(sepRes.area, 0);
+    assert.equal(sepRes.loops.length, 0);
+  }
 });

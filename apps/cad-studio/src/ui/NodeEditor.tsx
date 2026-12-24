@@ -124,6 +124,93 @@ export function augmentNodeEditorFields(
 ): EditField[] {
   const node = draft[index];
   const out: EditField[] = [];
+  const twoSidedExtrude =
+    node?.kind === 'extrude'
+    && node.made?.command === 'extrude'
+    && node.made.values?.direction === 'two-sided';
+  if (twoSidedExtrude) {
+    const readTwoSided = (ns: readonly ModelNode[]) => {
+      const cur = ns[index];
+      if (!cur || cur.kind !== 'extrude') return { h1: NaN, h2: NaN, baseFrom: 0 };
+      const vals = cur.made?.command === 'extrude' ? cur.made.values : undefined;
+      const savedH2 = Number(vals?.h2);
+      const savedFrom = Number(vals?.from);
+      const totalH = typeof cur.height === 'number' ? cur.height : Number(cur.height);
+      const rawFrom = typeof cur.from === 'number' ? cur.from : Number(cur.from ?? 0);
+      const h2 = Number.isFinite(savedH2) && savedH2 > 0
+        ? savedH2
+        : Number.isFinite(rawFrom) && rawFrom < 0 ? Math.abs(rawFrom) : 4;
+      const baseFrom = Number.isFinite(savedFrom) ? savedFrom : (Number.isFinite(rawFrom) ? rawFrom + h2 : 0);
+      const h1 = Number.isFinite(totalH) ? Math.max(0.1, Math.round((totalH - h2) * 1e6) / 1e6) : Number(vals?.h ?? 10);
+      return { h1, h2, baseFrom };
+    };
+    out.push({
+      kind: 'choice',
+      key: 'direction',
+      label: 'Direction',
+      options: [
+        { value: 'one-side', label: 'One side' },
+        { value: 'two-sided', label: 'Two-sided' },
+      ],
+      get: ns => {
+        const cur = ns[index];
+        return cur?.kind === 'extrude' && cur.made?.command === 'extrude' && cur.made.values?.direction === 'two-sided'
+          ? 'two-sided'
+          : 'one-side';
+      },
+      set: (ns, value) => ns.map((item, k) => {
+        if (k !== index || item.kind !== 'extrude') return item;
+        if (value === 'one-side') {
+          const next = { ...item };
+          delete next.made;
+          return next;
+        }
+        const { h1, h2, baseFrom } = readTwoSided(ns);
+        return {
+          ...item,
+          height: Math.round((h1 + h2) * 1e6) / 1e6,
+          from: Math.round((baseFrom - h2) * 1e6) / 1e6,
+          made: { command: 'extrude', values: { direction: 'two-sided', h: h1, h2, from: baseFrom } },
+        };
+      }),
+    });
+    out.push({
+      kind: 'number',
+      key: 'h1',
+      label: 'Distance 1',
+      unit: 'mm',
+      get: ns => readTwoSided(ns).h1,
+      set: (ns, v) => ns.map((item, k) => {
+        if (k !== index || item.kind !== 'extrude') return item;
+        const { h2, baseFrom } = readTwoSided(ns);
+        const nextH1 = Math.max(0.1, v);
+        return {
+          ...item,
+          height: Math.round((nextH1 + h2) * 1e6) / 1e6,
+          from: Math.round((baseFrom - h2) * 1e6) / 1e6,
+          made: { command: 'extrude', values: { direction: 'two-sided', h: nextH1, h2, from: baseFrom } },
+        };
+      }),
+    });
+    out.push({
+      kind: 'number',
+      key: 'h2',
+      label: 'Distance 2',
+      unit: 'mm',
+      get: ns => readTwoSided(ns).h2,
+      set: (ns, v) => ns.map((item, k) => {
+        if (k !== index || item.kind !== 'extrude') return item;
+        const { h1, baseFrom } = readTwoSided(ns);
+        const nextH2 = Math.max(0.1, v);
+        return {
+          ...item,
+          height: Math.round((h1 + nextH2) * 1e6) / 1e6,
+          from: Math.round((baseFrom - nextH2) * 1e6) / 1e6,
+          made: { command: 'extrude', values: { direction: 'two-sided', h: h1, h2: nextH2, from: baseFrom } },
+        };
+      }),
+    });
+  }
   if (node?.kind === 'scale') {
     const isNonUniform = node.scaleX !== undefined || node.scaleY !== undefined || node.scaleZ !== undefined;
     out.push({
@@ -180,6 +267,9 @@ export function augmentNodeEditorFields(
     }
   }
   for (const field of editable) {
+    if (twoSidedExtrude && (field.key === 'h' || field.key === 'from')) {
+      continue;
+    }
     if (node?.kind === 'scale') {
       const isNonUniform = node.scaleX !== undefined || node.scaleY !== undefined || node.scaleZ !== undefined;
       if (isNonUniform && field.key === 'k') continue;

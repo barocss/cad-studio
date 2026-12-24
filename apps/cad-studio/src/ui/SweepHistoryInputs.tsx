@@ -2,6 +2,7 @@ import { fmt, type ModelNode } from '@barocss/cad-model/doc';
 import { sweepRepresentationLabel, sweepPathGeometryLabel } from '@barocss/cad-model/app';
 import { resolveSketchDims } from '@barocss/cad-model/sketch';
 import { sweepPathEndpoints } from '../utils/sweepPathEndpoints';
+import { readOpenPathSweepMeta } from '../sketch/openPathSweepBridge';
 
 interface Props {
   sweep: Extract<ModelNode, { kind: 'sweep-curve' }>;
@@ -42,7 +43,7 @@ export function SweepHistoryInputs(props: Props) {
   return <div role="group" aria-label="Sweep inputs">
     <div className="field"><span>Profile</span><span>{profileLabel(props)}</span></div>
     <div className="field"><span>Path</span><span className="min-w-0 break-all" tabIndex={0} title={sweep.name} aria-label={`Path: ${sweep.name}`}
-      onKeyDown={event => { if (event.key === 'Enter' || event.key === 'Delete') event.stopPropagation(); }}>{sweep.name} · {sweepPathGeometryLabel(sweep.path)} · {sweep.routeBundleMember ? 'Linked route' : 'Copied'}</span></div>
+      onKeyDown={event => { if (event.key === 'Enter' || event.key === 'Delete') event.stopPropagation(); }}>{sweep.name} · {sweepPathGeometryLabel(sweep.path)} · {sweep.routeBundleMember ? 'Linked route' : readOpenPathSweepMeta(sweep)?.pathSketch !== null && readOpenPathSweepMeta(sweep)?.pathSketch !== undefined ? 'Linked sketch' : 'Copied'}</span></div>
     <div className="field"><span>Solid representation</span><span>{sweepRepresentationLabel(sweep.mode, sweep.path)}</span></div>
     {ends && <>
       <div className="field"><span>Start</span><span>{ends[0]}</span></div>

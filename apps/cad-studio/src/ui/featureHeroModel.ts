@@ -356,11 +356,11 @@ export function resolveSelectedFeatureHero({
         params.push({
           key: 'factor',
           labelKey: 'inspector.hero.scale',
-          value: round3(node.factor),
+          value: Math.round(node.factor * 1e6) / 1e6,
           unit: '×',
-          min: 0.01,
-          max: 100,
-          step: 0.1,
+          min: 0.0001,
+          max: 1000,
+          step: 0.01,
           editable: true,
         });
       }

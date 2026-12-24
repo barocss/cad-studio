@@ -551,6 +551,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   const valueBox = useRef<{ id: string; owner: unknown; focus?: boolean } | null>(null);
   const drafting = useRef(false);
   const slotStage = useRef(0);
+  const slotPendingAnchor = useRef<[number, number] | null>(null);
   const rectCenterAnchor = useRef<[number, number] | null>(null);
   const rectPendingAnchor = useRef<{ at: [number, number]; center: boolean } | null>(null);
   /** The Spline tool's points so far (the curve through them is drawn as tangent arcs). */
@@ -579,6 +580,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (promotedExisting || deletedWhilePending) {
       drafting.current = false;
       slotStage.current = 0;
+      slotPendingAnchor.current = null;
       rectCenterAnchor.current = null;
       rectPendingAnchor.current = null;
     }
@@ -589,6 +591,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (!sketch?.shape) {
       drafting.current = false;
       slotStage.current = 0;
+      slotPendingAnchor.current = null;
       rectCenterAnchor.current = null;
       rectPendingAnchor.current = null;
     }
@@ -651,7 +654,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const s = liveShape.current;
     if (sk.tool === 'rectangle' && drafting.current && (rectPendingAnchor.current || s?.kind === 'rectangle')) return 'rectangle';
     if (sk.tool === 'circle' && drafting.current && s?.kind === 'circle') return 'circle';
-    if (sk.tool === 'slot' && drafting.current && s?.kind === 'slot') return slotStage.current === 2 ? 'slot-width' : 'slot-length';
+    if (sk.tool === 'slot' && drafting.current && (slotPendingAnchor.current || s?.kind === 'slot')) return slotStage.current === 2 ? 'slot-width' : 'slot-length';
     if (sk.tool === 'carc' && carc.current) return carc.current.a ? 'arc-sweep' : 'arc-radius';
     if ((sk.tool === 'polygon' || sk.tool === 'arc') && s?.kind === 'polygon' && !s.closed && !s.pending && s.points.length >= 1) {
       return 'line';
@@ -1036,7 +1039,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       emit({ kind: 'circle', c: at, r: initR }, true, 'circle-start');
     } else if (tool === 'slot') {
       slotStage.current = 1;
-      emit({ kind: 'slot', a: at, b: at, r: 0 }, true, 'slot-start');
+      slotPendingAnchor.current = [at[0], at[1]];
     } else {
       const isCenter = Boolean(propsRef.current.canvasVectorNetwork?.centerRectangleMode);
       rectCenterAnchor.current = isCenter ? [at[0], at[1]] : null;
@@ -1100,6 +1103,24 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       if (e.key !== 'Escape') return;
       if (ellipseDraft.current) {
         e.stopImmediatePropagation(); e.preventDefault(); ellipseDraft.current = null; requestRef.current(); return;
+      }
+      if (carc.current) {
+        if (hasActivePrecisionInput(precisionDraft.current)) return;
+        e.stopImmediatePropagation(); e.preventDefault();
+        carc.current = null;
+        sketchDraft.current.cursor = null;
+        sketchDraft.current.alignment = null;
+        clearPrecisionDraft();
+        requestRef.current();
+        return;
+      }
+      if (slotPendingAnchor.current) {
+        if (hasActivePrecisionInput(precisionDraft.current)) return;
+        e.stopImmediatePropagation(); e.preventDefault();
+        slotPendingAnchor.current = null; slotStage.current = 0; drafting.current = false;
+        sketchDraft.current.alignment = null;
+        clearPrecisionDraft(); requestRef.current();
+        return;
       }
       if (rectPendingAnchor.current) {
         if (hasActivePrecisionInput(precisionDraft.current)) return;
@@ -2663,14 +2684,25 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           : kind === 'extend' ? extendPreview(shapes, q, tol, protectedShapes) : (pt => pt ? [pt] : null)(splitPreview(shapes, q, tol, protectedShapes));
         sketchDraft.current.trim = points ? { kind, points, owner: sk } : null;
       }
-      else if ((s || rectPendingAnchor.current) && c) {
+      else if ((s || rectPendingAnchor.current || slotPendingAnchor.current) && c) {
         if (sk.tool === 'rectangle' && drafting.current && !hasActivePrecisionInput(precisionDraft.current)) {
           updateOrStartRectanglePreview(c);
         }
         if (s?.kind === 'circle' && drafting.current && !hasActivePrecisionInput(precisionDraft.current)) emit({ ...s, r: circleRadiusAt(s.c, c, !!(at?.snap || at?.alignment), effectiveSnapStep(sk.plane)) }, false, 'circle-preview');
-        if (s?.kind === 'slot' && drafting.current) {
-          if (slotStage.current === 1) emit({ ...s, b: c, r: resolveSlotPreviewRadius(s.a, c, s.r) }, false, 'slot-preview');
-          else emit({ ...s, r: slotRadiusAt(s.a, s.b, c, !!(at?.snap || at?.alignment), effectiveSnapStep(sk.plane)) }, false, 'slot-preview');
+        if (sk.tool === 'slot' && drafting.current) {
+          if (slotStage.current === 1) {
+            const pendingA = slotPendingAnchor.current;
+            if (pendingA) {
+              if (Math.hypot(c[0] - pendingA[0], c[1] - pendingA[1]) > 1e-4) {
+                slotPendingAnchor.current = null;
+                emit({ kind: 'slot', a: pendingA, b: c, r: defaultSlotRadius(pendingA, c) }, true, 'slot-start');
+              }
+            } else if (s?.kind === 'slot') {
+              emit({ ...s, b: c, r: resolveSlotPreviewRadius(s.a, c, s.r) }, false, 'slot-preview');
+            }
+          } else if (s?.kind === 'slot') {
+            emit({ ...s, r: slotRadiusAt(s.a, s.b, c, !!(at?.snap || at?.alignment), effectiveSnapStep(sk.plane)) }, false, 'slot-preview');
+          }
         }
         if (s?.kind === 'polygon' && s.pending && p) {
           const n = s.points.length, i = s.closed ? n - 1 : n - 2;
@@ -2958,16 +2990,27 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
             : null;
           emit(prec?.kind === 'circle' ? prec.shape : { ...s, r: circleRadiusAt(s.c, c, !!(target?.snap || target?.alignment), effectiveSnapStep(sk.plane)) }, false, 'circle-finish');
           propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('circle-finish', e.shiftKey);
-        } else if (sk.tool === 'slot' && s?.kind === 'slot') {
-          const prec = precisionLocked
-            ? resolvePrecisionClickCommit({ mode: 'slot-length', state: precisionState, rawCursor: c, shape: s, parameters: params })
+        } else if (sk.tool === 'slot' && (slotPendingAnchor.current || s?.kind === 'slot')) {
+          const pendingA = slotPendingAnchor.current;
+          const baseSlot: Extract<SketchShape, { kind: 'slot' }> | null =
+            !pendingA && s?.kind === 'slot'
+              ? s
+              : pendingA
+                ? { kind: 'slot', a: pendingA, b: pendingA, r: 0 }
+                : null;
+          const prec = precisionLocked && baseSlot
+            ? resolvePrecisionClickCommit({ mode: 'slot-length', state: precisionState, rawCursor: c, shape: baseSlot, parameters: params })
             : null;
           slotStage.current = 0;
+          slotPendingAnchor.current = null;
           if (prec?.kind === 'slot-length') {
+            if (pendingA) emit(prec.shape, true, 'slot-start');
             emit(prec.shape, false, 'slot-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('slot-finish', e.shiftKey);
-          } else if (c[0] !== s.a[0] || c[1] !== s.a[1]) {
-            emit({ ...s, b: c, r: defaultSlotRadius(s.a, c) }, false, 'slot-finish');
+          } else if (baseSlot && Math.hypot(c[0] - baseSlot.a[0], c[1] - baseSlot.a[1]) > 1e-4) {
+            const committedSlot: Extract<SketchShape, { kind: 'slot' }> = { ...baseSlot, b: c, r: defaultSlotRadius(baseSlot.a, c) };
+            if (pendingA) emit(committedSlot, true, 'slot-start');
+            emit(committedSlot, false, 'slot-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('slot-finish', e.shiftKey);
           }
         }
@@ -3332,18 +3375,27 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       } else if (sk.tool === 'slot') {
         if (!drafting.current) { clearPrecisionDraft(); startSketchPrimitiveAt(sk, c); }
         else if (slotStage.current === 1) {
-          const prec = precisionLocked
-            ? resolvePrecisionClickCommit({ mode: 'slot-length', state: precisionState, rawCursor: c, shape: s, parameters: params })
+          const pendingA = slotPendingAnchor.current;
+          const baseSlot: Extract<SketchShape, { kind: 'slot' }> | null =
+            !pendingA && s?.kind === 'slot'
+              ? s
+              : pendingA
+                ? { kind: 'slot', a: pendingA, b: pendingA, r: 0 }
+                : null;
+          const prec = precisionLocked && baseSlot
+            ? resolvePrecisionClickCommit({ mode: 'slot-length', state: precisionState, rawCursor: c, shape: baseSlot, parameters: params })
             : null;
           clearPrecisionDraft();
           if (prec?.kind === 'slot-length') {
+            slotPendingAnchor.current = null;
             slotStage.current = 2;
             clearSketchSnap();
-            emit(prec.shape, false, 'slot-preview');
-          } else if (s?.kind === 'slot' && (c[0] !== s.a[0] || c[1] !== s.a[1])) {
+            emit(prec.shape, Boolean(pendingA), pendingA ? 'slot-start' : 'slot-preview');
+          } else if (baseSlot && Math.hypot(c[0] - baseSlot.a[0], c[1] - baseSlot.a[1]) > 1e-4) {
+            slotPendingAnchor.current = null;
             slotStage.current = 2;
             clearSketchSnap();
-            emit({ ...s, b: c, r: defaultSlotRadius(s.a, c) }, false, 'slot-preview');
+            emit({ ...baseSlot, b: c, r: defaultSlotRadius(baseSlot.a, c) }, Boolean(pendingA), pendingA ? 'slot-start' : 'slot-preview');
           }
         } else {
           const prec = precisionLocked

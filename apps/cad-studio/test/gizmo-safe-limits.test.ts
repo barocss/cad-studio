@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
-import { rectanglePart } from '@barocss/cad-model/doc';
+import { rectanglePart, type SketchNode } from '@barocss/cad-model/doc';
 import { commands, DRAFT_EDIT, type Ctx } from '@barocss/cad-model/app';
 import type { Active } from '../src/app/commandState';
 import {
+  computeShellSafeMaxThicknessMm,
   resolveDraftMaxSafeDeg,
   resolveEdgeBlendMaxSafeMm,
   resolveExtrudeMaxSafeDraftDeg,
@@ -12,6 +13,13 @@ import {
   resolveShellMaxSafeThicknessMm,
   sketchProfileMinHalfSpanMm,
 } from '../src/app/gizmoSafeLimits';
+import { buildStudioCommandDoc } from '../src/app/directEditInverseBridge';
+import { augmentNodeEditorFields } from '../src/ui/NodeEditor';
+import { preserveBoxMade } from '../src/state/historyFeatureApply';
+import { shouldShowSelectionGuidanceOverError } from '../src/app/useFeatureDiagnostic';
+import { formatHeroParamValue } from '../src/ui/FeatureHeroCard';
+import { resolveSelectedFeatureHero } from '../src/ui/featureHeroModel';
+import { wrapHoleCommand } from '../src/app/mcadAxisUnconstrainedCommands';
 import {
   localizeHandleLabel,
   normalizeShellEditHandleSpec,
@@ -243,4 +251,138 @@ test('#1314 & #1330: shell re-edit handle points inward, handle labels localize 
   assert.ok(tiltSpec, 'expected valid rotational arc gizmo spec for DRAFT_EDIT');
   assert.equal(tiltSpec.min, -44);
   assert.equal(tiltSpec.max, 44);
+});
+
+test('#1355: Extrude two-sided uses total height h+h2 for max draft and preserves Two-sided mode on History re-edit', () => {
+  const sketch: SketchNode = {
+    kind: 'sketch',
+    profile: 'rectangle',
+    min: [0, 0],
+    max: [60, 40],
+    id: 'n0',
+  };
+  const doc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [sketch],
+    outputs: {},
+    nextId: 1,
+  } as const;
+  const extrudeCmd = commands.find(c => c.id === 'extrude')!;
+  const ctx = {
+    doc,
+    bodies: [],
+    selection: { bodies: [], faces: [], edges: [], sketches: [0] },
+  };
+  const values = { direction: 'two-sided', h: 18.8, h2: 4, from: 0, draft: 85, op: 'new' };
+  const active = { cmd: extrudeCmd, ctx, values, preview: 'error' } as unknown as Active;
+
+  // Total height is 18.8 + 4 = 22.8 mm, halfSpan = 20 mm => atan(20 * 0.94 / 22.8) = 39.5° => 39° (NOT 44°!)
+  const maxDraft = resolveExtrudeMaxSafeDraftDeg(active);
+  assert.ok(maxDraft !== null && maxDraft <= 40, `expected two-sided max draft <= 40°, got ${maxDraft}`);
+
+  // Build doc via buildStudioCommandDoc and verify Two-sided metadata is stamped and preserved
+  const built = buildStudioCommandDoc(
+    { cmd: extrudeCmd, ctx, values: { ...values, draft: 10 } } as unknown as Active,
+  );
+  const extNode = built.doc.nodes[1];
+  assert.ok(extNode && extNode.kind === 'extrude');
+  assert.equal(extNode.made?.command, 'extrude');
+  assert.equal(extNode.made?.values?.direction, 'two-sided');
+  assert.equal(extNode.made?.values?.h, 18.8);
+  assert.equal(extNode.made?.values?.h2, 4);
+
+  // preserveBoxMade keeps two-sided extrude metadata when dropStaleMade strips it
+  const stripped = built.doc.nodes.map(n => (n.kind === 'extrude' ? (({ made: _m, ...rest }) => rest)(n) : n));
+  const preserved = preserveBoxMade(built.doc.nodes, stripped);
+  assert.equal((preserved[1] as Extract<typeof extNode, { kind: 'extrude' }>).made?.values?.direction, 'two-sided');
+
+  // augmentNodeEditorFields restores Direction + Distance 1 + Distance 2 (instead of single Distance + Start offset)
+  const fields = augmentNodeEditorFields(
+    [
+      { kind: 'number', key: 'h', label: 'Distance', unit: 'mm', get: () => 22.8, set: ns => [...ns] },
+      { kind: 'number', key: 'from', label: 'Start offset', unit: 'mm', get: () => -4, set: ns => [...ns] },
+    ],
+    built.doc.nodes,
+    1,
+    null,
+  );
+  assert.deepEqual(fields.map(f => f.key), ['direction', 'h1', 'h2']);
+  const h1Field = fields.find(f => f.key === 'h1' && f.kind === 'number');
+  const h2Field = fields.find(f => f.key === 'h2' && f.kind === 'number');
+  assert.ok(h1Field && h1Field.kind === 'number' && Math.abs(h1Field.get(built.doc.nodes) - 18.8) < 1e-6);
+  assert.ok(h2Field && h2Field.kind === 'number' && Math.abs(h2Field.get(built.doc.nodes) - 4) < 1e-6);
+});
+
+test('#1355: Shell safe max accounts for open top face (18.0 mm on 60x40x25 box) while keeping closed-box 45% bound', () => {
+  const bounds = { min: [0, 0, 0] as [number, number, number], max: [60, 40, 25] as [number, number, number] };
+  assert.equal(computeShellSafeMaxThicknessMm(bounds), 11.2);
+  assert.equal(computeShellSafeMaxThicknessMm(bounds, [[0, 0, 1]]), 18);
+  assert.equal(computeShellSafeMaxThicknessMm(bounds, [[0, 0, 1], [0, 0, -1]]), 18);
+});
+
+test('#1355: Counterbore Hole refuses depth exceeding body thickness, Revolve 400° suppresses selectionGuidance, Scale 0.001 keeps precision', () => {
+  const boxDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [60, 40], id: 'n0' },
+      { kind: 'extrude', sketch: 0, height: 25, id: 'n1' },
+    ],
+    outputs: { b1: { node: 1, side: 'solid' } },
+    nextId: 2,
+  } as const;
+  const ev = evaluateDoc(boxDoc);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const topFaceIdx = ev.bodies[0]!.mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  assert.ok(topFaceIdx >= 0);
+  const baseHole = commands.find(c => c.id === 'hole')!;
+  const wrappedHole = wrapHoleCommand(baseHole);
+  const holeCtx = {
+    doc: boxDoc,
+    bodies: ev.bodies,
+    selection: { bodies: [], faces: [{ body: 0, face: topFaceIdx }], edges: [] },
+  };
+  assert.throws(
+    () => wrappedHole.build!(holeCtx, { type: 'counterbore', tend: 'through', d: 8, cd: 14, ch: 30, a: 30, b: 20, pat: 'one' }),
+    /exceeds the body thickness/i,
+  );
+
+  assert.equal(
+    shouldShowSelectionGuidanceOverError({
+      selectionGuidance: { badge: 'pick profile', hint: 'Select profile' },
+      commandId: 'revolve',
+      values: { deg: 400 },
+    }),
+    false,
+  );
+
+  assert.equal(formatHeroParamValue(0.001), '0.001');
+  assert.equal(formatHeroParamValue(0.0005), '0.0005');
+  const scaleDoc = {
+    ...boxDoc,
+    nodes: [
+      ...boxDoc.nodes,
+      { kind: 'scale', parent: { node: 1, side: 'solid' }, factor: 0.001, id: 'n2' },
+    ],
+    outputs: { b2: { node: 2, side: 'solid' } },
+    nextId: 3,
+  };
+  const evScale = evaluateDoc(scaleDoc as never);
+  assert.equal(evScale.ok, true);
+  if (!evScale.ok) return;
+  const hero = resolveSelectedFeatureHero({
+    doc: scaleDoc as never,
+    bodies: evScale.bodies,
+    selection: { bodies: [0], faces: [], edges: [] },
+    editNode: null,
+  });
+  assert.ok(hero);
+  assert.equal(hero!.params[0]?.value, 0.001);
+  assert.equal(formatHeroParamValue(hero!.params[0]!.value), '0.001');
 });

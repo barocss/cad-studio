@@ -150,6 +150,16 @@ export function shouldShowSelectionGuidanceOverError(params: {
       return false;
     }
   }
+  if (commandId === 'revolve') {
+    const rawDeg = Number(values.deg);
+    const rawDeg2 = values.direction === 'two-sided' ? Number(values.deg2) : NaN;
+    if (
+      (values.deg !== undefined && values.deg !== '' && (!Number.isFinite(rawDeg) || rawDeg <= 0 || rawDeg > 360))
+      || (values.direction === 'two-sided' && values.deg2 !== undefined && values.deg2 !== '' && (!Number.isFinite(rawDeg2) || rawDeg2 <= 0 || rawDeg2 > 360))
+    ) {
+      return false;
+    }
+  }
   return true;
 }
 

@@ -53,7 +53,7 @@ export const SKEY_CONTEXT_LABELS: Record<SKeyContextMode, string> = {
 
 export const SKEY_CONTEXT_PALETTES: Record<SKeyContextMode, readonly SKeyActionItem[]> = {
   sketch: [
-    { id: 'sk-line', label: 'Line', sketchTool: 'polygon', studioCommandId: 'sketch.tool.line', shortcut: 'L', group: 'sketch', keywords: ['segment', 'polyline', 'draw'] },
+    { id: 'sk-line', label: 'Line / Polygon', sketchTool: 'polygon', studioCommandId: 'sketch.tool.line', shortcut: 'L', group: 'sketch', keywords: ['segment', 'polyline', 'polygon', 'draw', '다각형'] },
     { id: 'sk-rect', label: 'Rectangle', sketchTool: 'rectangle', studioCommandId: 'sketch.tool.rectangle', shortcut: 'R', group: 'sketch', keywords: ['box', 'square', 'profile'] },
     { id: 'sk-circle', label: 'Circle', sketchTool: 'circle', studioCommandId: 'sketch.tool.circle', shortcut: 'C', group: 'sketch', keywords: ['round', 'diameter', 'arc'] },
     { id: 'sk-arc', label: 'Arc', sketchTool: 'arc', studioCommandId: 'sketch.tool.arc', shortcut: 'A', group: 'sketch', keywords: ['curve', 'radius', 'tangent'] },

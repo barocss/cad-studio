@@ -528,7 +528,12 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           // (e.g. 8 mm on an 8 mm tall open-top body where the floor collapses to 0 mm, #1344).
           if (fallback && cmd.id === 'shell') {
             const shellBody = ctx.bodies[ctx.selection.bodies[0] ?? ctx.selection.faces[0]?.body ?? 0];
-            const shellSafeMax = computeShellSafeMaxThicknessMm(shellBody?.mesh.bounds);
+            const openNormals: (readonly [number, number, number])[] = [];
+            for (const fSel of ctx.selection.faces) {
+              const face = ctx.bodies[fSel.body]?.mesh.faces[fSel.face];
+              if (face?.normal) openNormals.push(face.normal);
+            }
+            const shellSafeMax = computeShellSafeMaxThicknessMm(shellBody?.mesh.bounds, openNormals);
             const fallbackT = Number(fallback.values.t ?? fallback.values.thickness);
             if (shellSafeMax !== null && Number.isFinite(fallbackT) && fallbackT > shellSafeMax + 1e-6) {
               fallback = null;

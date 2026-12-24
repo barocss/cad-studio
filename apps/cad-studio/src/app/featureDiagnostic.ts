@@ -428,9 +428,16 @@ function estimateGeometrySafeLimit(
   if (family === 'shell') {
     const body = targetBody;
     if (!body) return null;
-    // Single Source of Truth with slider max (`gizmoSafeLimits.computeShellSafeMaxThicknessMm`):
-    // 45% of thinnest span so the interior cavity stays open and never collapses to a closed solid.
-    const safe = computeShellSafeMaxThicknessMm(body.mesh.bounds);
+    // Single Source of Truth with slider max (`gizmoSafeLimits.computeShellSafeMaxThicknessMm`),
+    // accounting for open face normals when present so open-top boxes are not falsely capped (#1355).
+    const openNormals: (readonly [number, number, number])[] = [];
+    for (const ent of entities) {
+      if (ent.faceRef) {
+        const face = bodies[ent.faceRef.body]?.mesh.faces[ent.faceRef.face];
+        if (face?.normal) openNormals.push(face.normal);
+      }
+    }
+    const safe = computeShellSafeMaxThicknessMm(body.mesh.bounds, openNormals);
     if (safe !== null && safe > 0 && (measured === undefined || safe < measured)) {
       return { limit: safe, unit: 'mm' };
     }
@@ -708,8 +715,13 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     // Cap to the single-source safe cavity limit (45% of minDim, matching the HUD slider max)
     // whenever the reported limit exceeds it, while preserving already-safe limits (e.g. 2.8 mm <= 3.6 mm).
     const targetBody = bodies[entities[0]?.bodyIndex ?? 0];
+    const openNormals: (readonly [number, number, number])[] = [];
+    for (const fSel of selection?.faces ?? []) {
+      const face = bodies[fSel.body]?.mesh.faces[fSel.face];
+      if (face?.normal) openNormals.push(face.normal);
+    }
     const geomSafe = targetBody?.topology?.kind !== 'sheet'
-      ? computeShellSafeMaxThicknessMm(targetBody?.mesh.bounds)
+      ? computeShellSafeMaxThicknessMm(targetBody?.mesh.bounds, openNormals)
       : null;
     if (geomSafe !== null && geomSafe > 0 && limit > geomSafe) {
       limit = geomSafe;

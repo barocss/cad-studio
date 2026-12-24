@@ -16,6 +16,7 @@ export function useHistoryFilletRadius(options:{
   useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   useLayoutEffect(()=>{latest.current={options,source};});
   const [receipt,setReceipt]=useState<HistoryFilletReceipt>();
+  const [settledSource,setSettledSource]=useState<object|null>(null);
   const reads=useMemo(()=>createHistoryFilletReads<{result:EvalResult;revision:number}>(),[]);
   const ordinary=ordinaryHistoryFillet(doc,index,bodies);
   useEffect(()=>{
@@ -29,16 +30,20 @@ export function useHistoryFilletRadius(options:{
       if(!stillReading||!current()||!latest.current.options.idle()) return;
       const next=historyFilletReceipt(doc,commandDoc,index,bodies,result,revision,current);
       if(next) setReceipt(previous=>previous?.isCurrent()?previous:next);
-    }).catch(()=>{/* History still accepts a typed radius when source proof is unavailable. */});
+      setSettledSource(source);
+    }).catch(()=>{
+      if(stillReading&&current()) setSettledSource(source);
+    });
     return ()=>{stillReading=false;};
   },[source,enabled,readIdle,ordinary,reads,doc,index,engine,commandDoc,bodies]);
   const ready=enabled&&receipt?.document===doc&&receipt.commandDoc===commandDoc&&receipt.bodies===bodies&&receipt.index===index&&receipt.isCurrent()
     ?receipt:undefined;
+  const proofExhausted = settledSource === source && !ready;
   const sketch = doc.nodes[0];
   const verifiedTop = ordinary && sketch.kind === 'sketch' && sketch.profile === 'rectangle' &&
     (ordinary.edges.length === 4 || sketch.plane !== undefined);
   const pending = ordinary?.edges.length === 3 || verifiedTop ? 'group'
     : ordinary && ordinary.edges.length > 1 ? 'pair'
     : ordinary && sketch.kind === 'sketch' && sketch.profile === 'loop' ? 'circular' : undefined;
-  return { receipt:ready, eligible:!!ordinary, pending } as const;
+  return { receipt:ready, eligible:!!ordinary && !proofExhausted, pending } as const;
 }

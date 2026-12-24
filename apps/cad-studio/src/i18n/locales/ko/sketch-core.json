@@ -62,6 +62,7 @@
   "sketch.shape.carc": "중심 호",
   "sketch.shape.carcShort": "중심 호",
   "sketch.shape.slot": "슬롯",
+  "sketch.shape.regularPolygon": "정다각형 (6각형)",
   "sketch.shape.polygon": "다각형 · 선",
   "sketch.shape.polygonShort": "다각형",
   "sketch.shape.text": "텍스트",

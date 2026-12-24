@@ -61,6 +61,8 @@
   "hud.fillet.tangentPropagationHint": "Expand clicked edge along G1 tangent chain (Shift+Click for single edge)",
   "hud.fillet.bottleneckHint": "Bottleneck edge ({edge}) — Max safe radius ≈ {max} mm",
   "hud.fillet.applyMaxRadius": "Use {max} mm",
+  "hud.chamfer.bottleneckHint": "Bottleneck edge ({edge}) — Max safe distance ≈ {max} mm",
+  "hud.chamfer.applyMaxDistance": "Use {max} mm",
   "hud.field.variableRadius": "Variable radius",
   "hud.field.count": "Count",
   "hud.field.spacing": "Spacing",

@@ -62,6 +62,7 @@
   "sketch.shape.carc": "Center Arc",
   "sketch.shape.carcShort": "Ctr Arc",
   "sketch.shape.slot": "Slot",
+  "sketch.shape.regularPolygon": "Regular Polygon (6-gon)",
   "sketch.shape.polygon": "Polygon / Line",
   "sketch.shape.polygonShort": "Polygon",
   "sketch.shape.text": "Text",
