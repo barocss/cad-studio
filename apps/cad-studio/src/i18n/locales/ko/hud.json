@@ -431,5 +431,14 @@
   "hud.flipDraftPull": "기울기 방향 반전",
   "hud.flipLinearPatternDirection": "패턴 방향 반전",
   "hud.flipRevolveDirection": "회전 방향 반전",
-  "hud.pattern.countMaxHint": "개수는 {min}~{max} 사이여야 합니다."
+  "hud.pattern.countMaxHint": "개수는 {min}~{max} 사이여야 합니다.",
+  "hud.validation.wholeNumberRange": "{min}~{max} 사이의 정수",
+  "hud.validation.mustBeWholeNumberRange": "{label}은(는) {min}~{max} 사이의 정수여야 합니다.",
+  "hud.choice.nonUniform": "비균일",
+  "nodeEditor.editDraft": "기울기 편집",
+  "nodeEditor.editPivotFace": "피벗 면 편집",
+  "nodeEditor.targetEdges": "대상 모서리",
+  "nodeEditor.edgeCount": "{count}개 모서리",
+  "nodeEditor.stepUp": "{label} 증가",
+  "nodeEditor.stepDown": "{label} 감소"
 }

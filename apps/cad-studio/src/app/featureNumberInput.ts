@@ -149,7 +149,8 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'sheet-flange' && key === 'ownBendRadius') return 'positive';
   if (node?.kind === 'keyway') return commandNumberRule('keyway', key);
   if (node?.kind === 'face-thread') return commandNumberRule('face-thread', key);
-  if (node?.kind === 'scale' && key === 'k') return 'scale-factor';
+  if (node?.kind === 'scale' && (key === 'k' || key === 'kx' || key === 'ky' || key === 'kz')) return 'scale-factor';
+  if (node?.kind === 'draft' && (key === 'deg' || key === 'deg2')) return 'draft-angle';
   if (node?.kind === 'fillet' && ((node.section?.kind === 'conic' && key === 'rho') || (node.section?.kind === 'g2' && key === 'tension'))) return 'open-unit';
   if (node?.kind === 'chamfer' && (key === 'd' || key === 'd2')) return 'positive';
   if (node?.kind === 'chamfer' && key === 'angle') return 'chamfer-angle';

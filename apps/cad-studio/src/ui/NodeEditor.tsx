@@ -26,7 +26,7 @@ import type { FaceEndDistanceReply } from '../engine/client';
 import { convertLinearPatternDistance, type LinearPatternDistanceMode } from '@barocss/cad-model/engine/linearSpanPattern';
 import { isJoinedBossPatternSource } from '@barocss/cad-model/engine/joinedBossPattern';
 import type { BearingAssemblyInput } from '@barocss/cad-model/engine/bearingContext';
-import { editFields, isSketchAnchoredCut, type BindableField } from '@barocss/cad-model/app';
+import { editFields, isSketchAnchoredCut, type BindableField, type EditField } from '@barocss/cad-model/app';
 import { sweepFixedAxes } from '@barocss/cad-model/app';
 import { pairedRacetrackCavityDepthField, rectangularSweepCavityWidthField } from '@barocss/cad-model/app/rectangularSweepCavityEdit';
 import { smoothLoftHeightKey } from '@barocss/cad-model/app/smoothLoftHeight';
@@ -74,6 +74,7 @@ import { detachNodeToFixedPlane, inspectPlaneAttachment } from '@barocss/cad-mod
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 import { Button } from '@/components/ui/button';
+import { SliderWithReadout } from '@/components/ui/inspector';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatTreeFeatureLabel, translateNodeChoiceLabel, translateNodeFieldHint, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
 import {
@@ -101,6 +102,114 @@ export interface InlineParameterBatchItem {
 }
 function invalidInteger(value: number, range: { min: number; max: number }): boolean {
   return !Number.isInteger(value) || value < range.min || value > range.max;
+}
+
+const NODE_EDITOR_SLIDER_KEYS = new Set([
+  'r', 'r1', 'd', 'd2', 't', 'wallThickness', 'angle', 'deg', 'deg2', 'draft',
+  'h', 'h2', 'depth', 'distance', 'offset', 'spacing', 'span', 'k', 'kx', 'ky', 'kz',
+]);
+
+/**
+ * Pure helper unifying History `NodeEditor` field schemas with creation HUD parity (#1314, #1330):
+ * - Two-sided Draft exposes `deg2` (`Angle 2`) alongside `deg`
+ * - Circular Pattern `count` uses `{ min: 2, max: 64 }` (matching creation)
+ * - Linear Pattern `count` enforces `{ min: 2, max: 24 }`
+ * - Scale exposes `Scale type` (`Uniform` / `Non-uniform`) with `k` vs `kx/ky/kz` fields
+ */
+export function augmentNodeEditorFields(
+  editable: readonly EditField[],
+  draft: readonly ModelNode[],
+  index: number,
+  screwPitch: EditField | null | undefined,
+): EditField[] {
+  const node = draft[index];
+  const out: EditField[] = [];
+  if (node?.kind === 'scale') {
+    const isNonUniform = node.scaleX !== undefined || node.scaleY !== undefined || node.scaleZ !== undefined;
+    out.push({
+      kind: 'choice',
+      key: 'scaleMode',
+      label: 'Scale type',
+      options: [
+        { value: 'uniform', label: 'Uniform' },
+        { value: 'non-uniform', label: 'Non-uniform' },
+      ],
+      get: ns => {
+        const cur = ns[index];
+        if (cur?.kind !== 'scale') return 'uniform';
+        return cur.scaleX !== undefined || cur.scaleY !== undefined || cur.scaleZ !== undefined ? 'non-uniform' : 'uniform';
+      },
+      set: (ns, value) => ns.map((item, k) => {
+        if (k !== index || item.kind !== 'scale') return item;
+        if (value === 'non-uniform') {
+          const base = Number.isFinite(item.factor) && item.factor > 0 ? item.factor : 1;
+          return {
+            ...item,
+            scaleX: item.scaleX ?? base,
+            scaleY: item.scaleY ?? base,
+            scaleZ: item.scaleZ ?? base,
+          };
+        }
+        const next = { ...item, factor: item.scaleX ?? item.factor ?? 1 };
+        delete next.scaleX;
+        delete next.scaleY;
+        delete next.scaleZ;
+        return next;
+      }),
+    });
+    if (isNonUniform) {
+      const axisDefs: readonly { key: 'kx' | 'ky' | 'kz'; label: string; prop: 'scaleX' | 'scaleY' | 'scaleZ' }[] = [
+        { key: 'kx', label: 'Scale X', prop: 'scaleX' },
+        { key: 'ky', label: 'Scale Y', prop: 'scaleY' },
+        { key: 'kz', label: 'Scale Z', prop: 'scaleZ' },
+      ];
+      for (const axisDef of axisDefs) {
+        if (!editable.some(f => f.key === axisDef.key)) {
+          out.push({
+            kind: 'number',
+            key: axisDef.key,
+            label: axisDef.label,
+            get: ns => {
+              const cur = ns[index];
+              return cur?.kind === 'scale' ? (cur[axisDef.prop] ?? cur.factor ?? 1) : NaN;
+            },
+            set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'scale' ? { ...item, [axisDef.prop]: v } : item)),
+          });
+        }
+      }
+    }
+  }
+  for (const field of editable) {
+    if (node?.kind === 'scale') {
+      const isNonUniform = node.scaleX !== undefined || node.scaleY !== undefined || node.scaleZ !== undefined;
+      if (isNonUniform && field.key === 'k') continue;
+      if (!isNonUniform && (field.key === 'kx' || field.key === 'ky' || field.key === 'kz')) continue;
+    }
+    if (node?.kind === 'carve-views' && field.kind === 'number' && field.key === 'softFilletRadius') {
+      out.push({ ...field, integerRange: undefined });
+      continue;
+    }
+    if (node?.kind === 'circular-pattern' && field.kind === 'number' && field.key === 'count') {
+      out.push({ ...field, integerRange: { min: 2, max: 64 } });
+      continue;
+    }
+    if ((node?.kind === 'linear-pattern' || node?.kind === 'linear-span-pattern') && field.kind === 'number' && field.key === 'count') {
+      out.push({ ...field, integerRange: { min: 2, max: 24 } });
+      continue;
+    }
+    out.push(screwPitch && field.key === smoothLoftHeightKey ? screwPitch : field);
+    if (node?.kind === 'draft' && node.angle2 !== undefined && field.key === 'deg' && !editable.some(f => f.key === 'deg2')) {
+      out.push({
+        kind: 'number',
+        key: 'deg2',
+        label: 'Angle 2',
+        unit: '°',
+        get: ns => (ns[index]?.kind === 'draft' ? (ns[index].angle2 ?? 0) : NaN),
+        set: (ns, v) => ns.map((item, k) => (k === index && item.kind === 'draft' ? { ...item, angle2: v } : item)),
+      });
+    }
+  }
+  return out;
 }
 
 export function resolveNodeEditorApplyDisabledReason(state: {
@@ -237,12 +346,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         }]
     : [];
   const fields = [
-    ...editable.map(field => {
-      if (draft[index]?.kind === 'carve-views' && field.kind === 'number' && field.key === 'softFilletRadius') {
-        return { ...field, integerRange: undefined, step: 0.1 };
-      }
-      return screwPitch && field.key === smoothLoftHeightKey ? screwPitch : field;
-    }),
+    ...augmentNodeEditorFields(editable, draft, index, screwPitch),
     ...pairedCounterboreFields,
     ...(screwAngle ? [screwAngle] : []),
     ...(ownRadiusField ? [ownRadiusField] : []),
@@ -650,7 +754,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       {savedReliefShapeEdit && <Button variant="outline" size="sm" type="button" disabled={pending || changed}
         onClick={() => { retireEvaluation(); savedReliefShapeEdit.start(); }}>{savedReliefShapeEdit.label}</Button>}
       {onEditDraft && <Button variant="outline" size="sm" type="button" disabled={pending || changed}
-        onClick={() => { retireEvaluation(); onEditDraft(); }}>{node?.kind === 'draft' && node.hingeEdge !== undefined ? 'Edit pivot face' : 'Edit draft'}</Button>}
+        onClick={() => { retireEvaluation(); onEditDraft(); }}>{node?.kind === 'draft' && node.hingeEdge !== undefined ? t('nodeEditor.editPivotFace') : t('nodeEditor.editDraft')}</Button>}
       {onEditOffset && <Button variant="outline" size="sm" type="button" disabled={pending || changed}
         onClick={() => { retireEvaluation(); onEditOffset(); }}>{t('nodeEditor.editOffset')}</Button>}
       {onReplaceAxis && <Button variant="outline" size="sm" type="button" disabled={pending || changed}
@@ -713,7 +817,22 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       {readingEnd && <div className="empty" role="status">Reading exact distance…</div>}
       {node?.kind === 'shaft' && node.steps.some(step => (step.grooves?.length ?? 0) > 1) && <p className="empty" role="status">Groove positions are editable only on steps with one groove. Moving multiple grooves past one another can change named references.</p>}
       {hasMissingNumber && <div className="hud-error" role="status">Enter a number for {missingNumbers.map(field => field.label).join(', ')}.</div>}
-      {invalidCounts.map(field => <div key={field.key} className="hud-error" role="status">{field.label} must be a whole number from {field.integerRange!.min} to {field.integerRange!.max}.</div>)}
+      {invalidCounts.map(field => {
+        const parsedCountLabel = splitFieldLabel(field.label);
+        const countLabelKey = NODE_FIELD_LABEL_I18N[parsedCountLabel.displayLabel];
+        const localizedCountLabel = countLabelKey
+          ? t(countLabelKey)
+          : (translateNodeEditorFieldLabel(parsedCountLabel.displayLabel, locale) ?? translateNodeFieldLabel(locale, parsedCountLabel.displayLabel));
+        return (
+          <div key={field.key} className="hud-error" role="status">
+            {t('hud.validation.mustBeWholeNumberRange', {
+              label: localizedCountLabel,
+              min: field.integerRange!.min,
+              max: field.integerRange!.max,
+            })}
+          </div>
+        );
+      })}
       {invalidDimensions.filter(({ rule }) => rule !== 'open-unit').map(({ field, rule }) => <div key={field.key} id={`history-invalid-${field.key}`} className="hud-error" role="status">{field.label} · {featureNumberRange(rule)}.</div>)}
       {lengthProblem && <div className="hud-error" role="status">{lengthProblem}</div>}
       {modeProblem && <div className="hud-error" role="status">{modeProblem}</div>}
@@ -727,12 +846,25 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       </>}
       {drillTotalDepth !== null && Number.isFinite(drillTotalDepth) && <div className="field"><span>{t('nodeEditor.totalDepth')}</span><span>{drillTotalDepth.toFixed(3)} mm · 118° point</span></div>}
       {cutSource && <div className="field"><span>{t(cutSourceFieldKey)}</span><span>{cutSource}</span></div>}
+      {(node?.kind === 'fillet' || node?.kind === 'chamfer') && node.edges.length > 0 && (
+        <div className="field" data-node-editor-target-edges={node.edges.length}>
+          <span>{t('nodeEditor.targetEdges')}</span>
+          <span className="truncate text-[12px] text-muted-foreground" title={node.edges.join(', ')}>
+            {t('nodeEditor.edgeCount', { count: node.edges.length })}
+          </span>
+        </div>
+      )}
       {fields.length ? fields.map(f => {
         const rule = f.kind === 'number' ? historyNumberRule(draft, index, f.key) : undefined;
         const numberBounds = featureNumberBounds(rule);
         const invalidDimension = invalidDimensions.some(item => item.field === f);
-        const range = rule === 'open-unit' ? featureNumberRange(rule) : f.kind === 'number' && f.integerRange
-          ? `Whole number from ${f.integerRange.min} to ${f.integerRange.max}` : rule && !invalidDimension ? featureNumberRange(rule) : null;
+        const range = rule === 'open-unit'
+          ? featureNumberRange(rule)
+          : f.kind === 'number' && f.integerRange
+            ? t('hud.validation.wholeNumberRange', { min: f.integerRange.min, max: f.integerRange.max })
+            : rule && invalidDimension
+              ? featureNumberRange(rule)
+              : null;
         const rangeId = invalidDimension && rule !== 'open-unit' ? `history-invalid-${f.key}` : range ? `history-range-${f.key}` : undefined;
         const guideField = loftGuides && /^loftGuideControl([01])([01])$/.exec(f.key);
         const guide = guideField && loftGuides?.[guideField[1] === '0' ? 0 : 1];
@@ -902,6 +1034,50 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               }
               changeNumber(f, String(numVal));
             };
+            const showQuickSlider =
+              !fieldExpr
+              && !ordinaryLocked
+              && !boundParamName
+              && !f.integerRange
+              && NODE_EDITOR_SLIDER_KEYS.has(f.key)
+              && Number.isFinite(currentNumeric);
+            const sliderStep = f.unit === '°'
+              ? 1
+              : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
+                ? 0.1
+                : (f.key === 'r' || f.key === 'r1' || f.key === 'd' || f.key === 'd2' || f.key === 't' || f.key === 'wallThickness')
+                  ? 0.25
+                  : 0.5;
+            const sliderMin = f.key === 'deg' || f.key === 'deg2'
+              ? -44
+              : f.key === 'angle' && node?.kind === 'rotate'
+                ? -360
+                : f.unit === '°'
+                  ? (numberBounds.min ?? -45)
+                  : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
+                    ? 0.1
+                    : rule === 'nonzero'
+                      ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
+                      : (numberBounds.min ?? 0.1);
+            const sliderMax = f.key === 'deg' || f.key === 'deg2'
+              ? 44
+              : f.key === 'angle' && node?.kind === 'rotate'
+                ? 360
+                : f.unit === '°'
+                  ? (numberBounds.max ?? 90)
+                  : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
+                    ? Math.max(5, Math.ceil(currentNumeric * 2))
+                    : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
+            const stepNumber = (delta: number) => {
+              if (ordinaryLocked || !!boundParamName || !Number.isFinite(currentNumeric)) return;
+              const rawNext = Math.round((currentNumeric + delta) * 1000) / 1000;
+              const minBound = f.integerRange?.min ?? (rule === 'positive' ? sliderStep : numberBounds.min ?? -Infinity);
+              const maxBound = f.integerRange?.max ?? (numberBounds.max ?? Infinity);
+              let clamped = Math.min(maxBound, Math.max(minBound, rawNext));
+              if (rule === 'draft-angle' && clamped === 0) clamped = delta >= 0 ? 1 : -1;
+              if (rule === 'nonzero' && Math.abs(clamped) < 1e-6) clamped = delta >= 0 ? sliderStep : -sliderStep;
+              changeNumber(f, String(clamped));
+            };
             return <><span className="num" data-cad-zero-mode={parsedLabel.zeroMeaning ? (isZeroAuto ? 'auto' : 'explicit') : undefined}><span className="num-box">{fieldExpr
             ? <HistoryExprInput
                 fieldKey={f.key}
@@ -937,6 +1113,26 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   commitFieldExpr(pasted);
                 }} />}
             {f.unit && <em>{f.unit}</em>}</span>
+            {!fieldExpr && !ordinaryLocked && !boundParamName && (
+              <span className="inline-flex flex-col ml-0.5 shrink-0" data-node-editor-spinbox={f.key}>
+                <button
+                  type="button"
+                  className="h-3.5 w-4 flex items-center justify-center rounded-t border border-border/60 bg-muted/40 text-[8px] leading-none text-muted-foreground hover:bg-muted hover:text-foreground"
+                  aria-label={t('nodeEditor.stepUp', { label: localizedDisplayLabel })}
+                  onClick={() => stepNumber(f.integerRange ? 1 : sliderStep)}
+                >
+                  ▲
+                </button>
+                <button
+                  type="button"
+                  className="h-3.5 w-4 flex items-center justify-center rounded-b border border-t-0 border-border/60 bg-muted/40 text-[8px] leading-none text-muted-foreground hover:bg-muted hover:text-foreground"
+                  aria-label={t('nodeEditor.stepDown', { label: localizedDisplayLabel })}
+                  onClick={() => stepNumber(-(f.integerRange ? 1 : sliderStep))}
+                >
+                  ▼
+                </button>
+              </span>
+            )}
             {!fieldExpr && boundExprText && !ordinaryLocked && (
               <button
                 type="button"
@@ -994,6 +1190,24 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 {names.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}
               </SelectContent>
             </Select>}</span>
+            {showQuickSlider && sliderMax > sliderMin && (
+              <span className="hud-slider-row col-span-2" data-node-editor-slider={f.key}>
+                <SliderWithReadout
+                  ariaLabel={t('hud.sliderQuickAdjust', { label: localizedDisplayLabel })}
+                  min={sliderMin}
+                  max={sliderMax}
+                  step={sliderStep}
+                  value={Math.min(sliderMax, Math.max(sliderMin, currentNumeric))}
+                  unit={f.unit === '°' ? 'deg' : f.unit === 'mm' ? 'mm' : ''}
+                  onValueChange={next => {
+                    let rounded = Math.round(next * 100) / 100;
+                    if (rule === 'draft-angle' && rounded === 0) rounded = next >= 0 ? 1 : -1;
+                    if (rule === 'nonzero' && Math.abs(rounded) < 1e-6) rounded = next >= 0 ? sliderStep : -sliderStep;
+                    changeNumber(f, String(rounded));
+                  }}
+                />
+              </span>
+            )}
             {exprError && <div id={exprErrorId} role="status" className="col-span-2 hud-error">{exprError}</div>}
             {!exprError && exprHint && <span id={exprHintId} className="muted small col-span-2">{exprHint}</span>}
             </>;

@@ -178,7 +178,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
   const renderChip = (i: number) => {
     const n = doc.nodes[i];
     const isReader = readerNodeSet.has(i);
-    const summary = buildHistoryChipSummary(doc, i, markerAt);
+    const summary = buildHistoryChipSummary(doc, i, markerAt, locale);
     const hoverProps = onHoverNode
       ? { onMouseEnter: () => onHoverNode(i), onMouseLeave: () => onHoverNode(null) }
       : {};

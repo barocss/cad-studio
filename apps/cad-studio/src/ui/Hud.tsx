@@ -332,11 +332,22 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     const rule = commandNumberRule('revolve', f.key, active.values.op, f);
     return Boolean(rule && !isZeroDeltaNeutralField('revolve', f.key, active.values, active.ctx, active.fillet) && featureNumberInvalid(active.values[f.key], rule));
   });
+  const hasInvalidPatternCount = fields.some(f => {
+    if (f.kind !== 'count') return false;
+    const isRangeCount =
+      ((active.cmd.id === 'circular-pattern' || active.cmd.id === 'circular-feature-pattern' || active.cmd.id === 'linear-pattern' || active.cmd.id === 'linear-feature-pattern' || active.cmd.id === 'curve-body-pattern') && (f.key === 'count' || f.key === 'count2'))
+      || (active.cmd.id === 'hole' && f.key === 'pn');
+    if (!isRangeCount) return false;
+    const num = Number(active.values[f.key]);
+    const minVal = f.min ?? (f.key === 'count2' ? 1 : 2);
+    const maxVal = Math.min(f.max ?? 64, 64);
+    return !Number.isInteger(num) || num < minVal || num > maxVal;
+  });
   const domainGuards = evaluateHudDomainGuards(active, locale);
   const cmdCurrentlyAvailable = active.cmd.available(active.ctx).ok;
   const selectionGuidance = awaitingSelectionGuidance(active.cmd.id, active.ctx.selection, active.ctx.direct?.length, cmdCurrentlyAvailable);
   const shellMissingSelection = active.cmd.id === 'shell' && Boolean(selectionGuidance);
-  const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || revolveAngleInvalid || hasExprDraft || domainGuards.domainBlocked || shellMissingSelection;
+  const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || revolveAngleInvalid || hasExprDraft || hasInvalidPatternCount || domainGuards.domainBlocked || shellMissingSelection;
   const independent = !!active.independentExtrude || selectedExtrudeJoin(active);
   const applyBlocked = active.preview !== 'ok' || applyFieldsBlocked || (independent && !currentIndependentExtrudePreview(active));
   // (What the button shows; its click still checks applyBlocked. While a busy is held, the independent Extrude preview is
@@ -405,7 +416,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     const bounds = featureNumberBounds(numberRule);
     const radiusField = active.cmd.id === 'fillet' && field.key === 'radius';
     const invalidNumber = Boolean(numberRule && !fieldZeroNeutral && featureNumberInvalid(value, numberRule));
-    const range = showCountRange ? `Whole number from ${field.min} to ${field.max}` : invalidNumber && numberRule ? featureNumberRange(numberRule) : null;
+    const range = showCountRange
+      ? t('hud.validation.wholeNumberRange', { min: field.min ?? '', max: field.max ?? '' })
+      : invalidNumber && numberRule ? featureNumberRange(numberRule) : null;
     const rangeId = range ? `hud-number-range-${field.key}` : undefined;
     const collapseError = field.key === 'd' ? collapseFeedback : field.key === 'neutral' ? neutralFeedback : field.key === 'draft' ? extrudeFeedback : undefined;
     const proactiveMax = resolveProactiveFieldMax(active, field.key, active.ctx.bodies);

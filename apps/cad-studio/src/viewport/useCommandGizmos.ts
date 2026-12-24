@@ -12,12 +12,13 @@ import { dimNumber, fmt, type SketchNode, type StudioDoc } from '@barocss/cad-mo
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { cross, type Vec3 } from '@barocss/cad-model/engine';
 import { patchValues, refOf, selectedBodies, type Ctx, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
-import { editCommand, featureOfPick } from '@barocss/cad-model/app';
-import { OFFSET_FACE_EDIT } from '@barocss/cad-model/app';
+import { editCommand, featureOfPick, DRAFT_EDIT, OFFSET_FACE_EDIT } from '@barocss/cad-model/app';
 import { moveBodyIndex, moveVertexPair } from '@barocss/cad-model/app/moveCommand';
 import { rotateBodyIndex } from '@barocss/cad-model/app/rotateCommand';
 import type { Active } from '../app/commandState';
-import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
+import { translateHudFieldLabel } from '../i18n/fieldsRibbonI18n';
+import { HUD_FIELD_LABEL_I18N } from '../ui/hudLabelMaps';
 import type { FeatureHandle, MirrorGizmoPlane, ScalarHandleDraft, SplitGizmoAxis, TransformGizmo } from './gizmo';
 import type { ContactStopController } from './useContactStopController';
 import { alignMove, previewMatrix } from '@barocss/cad-model/assembly';
@@ -500,6 +501,82 @@ export function resolveHoleAngleGizmoSpec(
     };
   }
   return null;
+}
+
+/**
+ * Translates a 3D handle field label (`Radius`, `Distance`, `Wall`, etc.) using the shared
+ * HUD i18n dictionary so creation and history re-edit dim-chips stay localized identically (#1314).
+ */
+export function localizeHandleLabel(rawLabel: string, locale: StudioLocale = loadStudioLocale()): string {
+  const key = HUD_FIELD_LABEL_I18N[rawLabel];
+  return key ? studioT(locale, key) : translateHudFieldLabel(locale, rawLabel);
+}
+
+/**
+ * Aligns a history-edit `shell` thickness handle with creation mode (`resolveShellThicknessHandleSpec`):
+ * pointing inward into the cavity (e.g. `-Z` from the open top face) rather than outward from the
+ * inner floor (`+Z`), while keeping positive drag direction = thicker wall (#1314).
+ */
+export function normalizeShellEditHandleSpec(
+  handle: HandleSpec,
+  body: BodyResult | undefined,
+  thickness: number,
+): HandleSpec {
+  const m = normalizeVec3(handle.dir);
+  if (!m) return handle;
+  const inward: Vec3 = [-m[0] || 0, -m[1] || 0, -m[2] || 0];
+  const bounds = body?.mesh?.bounds;
+  if (bounds && isFiniteVec3(bounds.min) && isFiniteVec3(bounds.max)) {
+    const cx = (bounds.min[0] + bounds.max[0]) / 2;
+    const cy = (bounds.min[1] + bounds.max[1]) / 2;
+    const cz = (bounds.min[2] + bounds.max[2]) / 2;
+    const halfX = Math.max(0, (bounds.max[0] - bounds.min[0]) / 2);
+    const halfY = Math.max(0, (bounds.max[1] - bounds.min[1]) / 2);
+    const halfZ = Math.max(0, (bounds.max[2] - bounds.min[2]) / 2);
+    const extentAlongM = Math.abs(m[0]) * halfX + Math.abs(m[1]) * halfY + Math.abs(m[2]) * halfZ;
+    const inset = Math.min(Math.max(0, Number.isFinite(thickness) ? thickness : 0), extentAlongM * 0.9);
+    return {
+      ...handle,
+      at: [
+        cx + m[0] * (extentAlongM - inset),
+        cy + m[1] * (extentAlongM - inset),
+        cz + m[2] * (extentAlongM - inset),
+      ],
+      dir: inward,
+    };
+  }
+  return { ...handle, dir: inward };
+}
+
+/**
+ * Synthesizes a side-face handle anchor for `DRAFT_EDIT` (history re-edit) when the saved command
+ * does not emit a face handle, restoring the 3D draft tilt arc(s) and neutral arrow (#1330).
+ */
+export function resolveDraftEditFallbackHandle(
+  active: GizmoActiveInput,
+  bodies: readonly BodyResult[],
+): { readonly at: Vec3; readonly dir: Vec3 } | null {
+  if (!active) return null;
+  const body = targetBodyOf(active, bodies) ?? bodies.find(b => b?.mesh?.bounds && isFiniteVec3(b.mesh.bounds.min) && isFiniteVec3(b.mesh.bounds.max));
+  const bounds = body?.mesh?.bounds;
+  if (!bounds || !isFiniteVec3(bounds.min) || !isFiniteVec3(bounds.max)) return null;
+  const pullDir = parseDraftPullDirection(active.values.pull);
+  const [tangentU] = splitPlaneTangentAxes(pullDir);
+  const cx = (bounds.min[0] + bounds.max[0]) / 2;
+  const cy = (bounds.min[1] + bounds.max[1]) / 2;
+  const cz = (bounds.min[2] + bounds.max[2]) / 2;
+  const halfX = Math.max(0, (bounds.max[0] - bounds.min[0]) / 2);
+  const halfY = Math.max(0, (bounds.max[1] - bounds.min[1]) / 2);
+  const halfZ = Math.max(0, (bounds.max[2] - bounds.min[2]) / 2);
+  const sideOffset = Math.abs(tangentU[0]) * halfX + Math.abs(tangentU[1]) * halfY + Math.abs(tangentU[2]) * halfZ;
+  return {
+    at: [
+      cx + tangentU[0] * sideOffset,
+      cy + tangentU[1] * sideOffset,
+      cz + tangentU[2] * sideOffset,
+    ],
+    dir: tangentU,
+  };
 }
 
 /**
@@ -1504,8 +1581,10 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     };
   })() : null;
 
-  const draftTiltGizmo: TransformGizmo | null = active?.cmd.id === 'draft' && !active.placing && !sketch ? (() => {
-    const spec = resolveDraftTiltGizmoSpec(primaryCmdHandle, active.values);
+  const isDraftCmd = active?.cmd.id === 'draft' || active?.cmd.id === DRAFT_EDIT;
+  const draftTiltGizmo: TransformGizmo | null = isDraftCmd && !active?.placing && !sketch ? (() => {
+    const faceHandle = primaryCmdHandle ?? (active.cmd.id === DRAFT_EDIT ? resolveDraftEditFallbackHandle(active, bodies) : null);
+    const spec = resolveDraftTiltGizmoSpec(faceHandle, active.values);
     if (!spec) return null;
     const safeMaxDeg = Math.min(spec.max, resolveDraftMaxSafeDeg(active, bodies, 'deg') ?? spec.max);
     const safeMaxDeg2 = Math.min(spec.max, resolveDraftMaxSafeDeg(active, bodies, 'deg2') ?? spec.max);
@@ -1762,11 +1841,141 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       })()
     : null;
 
+  // History re-edit 3D gizmos for split, translate (move), rotate, and scale (#1314)
+  const historyEditGizmo: TransformGizmo | null = (() => {
+    if (active || !idleEdit || editNode === null || sketch || rendering || drawing || measure || assemblyDraft || instanceCount || idleEditDisabled) {
+      return null;
+    }
+    const targetNode = evaluated.nodes[editNode];
+    if (!targetNode) return null;
+    const editBody = bodies.find(b => refOf(b).node === editNode) ?? (bodies.length === 1 ? bodies[0] : undefined);
+    if (!editBody?.mesh?.bounds || !isFiniteVec3(editBody.mesh.bounds.min) || !isFiniteVec3(editBody.mesh.bounds.max)) return null;
+    const { min, max } = editBody.mesh.bounds;
+    const idleDefaults = idleEdit.defaults?.(idleCtx) ?? EMPTY_VALUES;
+    const startHistoryEdit = (patch: Values) => {
+      setActive(a => {
+        if (a) return { ...a, values: patchValues(a.cmd, a.ctx, a.values, patch), preview: 'busy' };
+        return {
+          cmd: idleEdit,
+          ctx: { ...idleCtx },
+          values: patchValues(idleEdit, idleCtx, idleDefaults, patch),
+          preview: 'busy',
+          ...(evidence ? { ownsSource: evidence.isCurrent } : {}),
+        };
+      });
+    };
+
+    if (targetNode.kind === 'split') {
+      const splitValues: Values = {
+        ...idleDefaults,
+        axis: targetNode.normal ? 'n' : (targetNode.axis ?? 'x'),
+        ...(targetNode.normal ? { nx: targetNode.normal[0], ny: targetNode.normal[1], nz: targetNode.normal[2] } : {}),
+      };
+      const spec = resolveSplitPlaneGizmoSpec({ min, max }, splitValues);
+      if (!spec) return null;
+      const planeTangents = splitPlaneTangentAxes(spec.normal);
+      const bx = Math.max(1, (max[0] - min[0]) / 2);
+      const by = Math.max(1, (max[1] - min[1]) / 2);
+      const bz = Math.max(1, (max[2] - min[2]) / 2);
+      const halfU = (Math.abs(planeTangents[0][0]) * bx + Math.abs(planeTangents[0][1]) * by + Math.abs(planeTangents[0][2]) * bz) * 1.15;
+      const halfV = (Math.abs(planeTangents[1][0]) * bx + Math.abs(planeTangents[1][1]) * by + Math.abs(planeTangents[1][2]) * bz) * 1.15;
+      const activeAxis: SplitGizmoAxis =
+        splitValues.axis === 'y' || splitValues.axis === 'z' || splitValues.axis === 'n'
+          ? splitValues.axis
+          : 'x';
+      return {
+        origin: spec.origin,
+        previewPlane: { u: planeTangents[0], v: planeTangents[1], halfU, halfV, color: '#38bdf8' },
+        ...(spec.axisIndex !== null
+          ? { move: [spec.axisIndex] as const }
+          : { moveAlong: { direction: spec.normal, label: 'N' } }),
+        axisBar: {
+          activeAxis,
+          onSelectAxis: (nextAxis: SplitGizmoAxis) => {
+            const patch = switchSplitPlaneAxis({ min, max }, splitValues, nextAxis);
+            startHistoryEdit(patch);
+          },
+        },
+        onMove: (delta, done) => {
+          const from = dragFrom.current ?? (dragFrom.current = idleDefaults);
+          const startAt = Number.isFinite(Number(from.at)) ? Number(from.at) : spec.at;
+          const deltaAlong = delta[0] * spec.normal[0] + delta[1] * spec.normal[1] + delta[2] * spec.normal[2];
+          const nextAt = clampSplitPlaneOffset(startAt + deltaAlong, spec.minProj, spec.maxProj);
+          startHistoryEdit({ at: nextAt });
+          if (done) dragFrom.current = null;
+          const applied = nextAt - startAt;
+          return [spec.normal[0] * applied, spec.normal[1] * applied, spec.normal[2] * applied];
+        },
+      };
+    }
+
+    if (targetNode.kind === 'translate') {
+      const origin = bodyBoundsCenter(editBody);
+      return {
+        origin,
+        move: ALL_GIZMO_AXES,
+        onMove: (delta, done) => {
+          const from = dragFrom.current ?? (dragFrom.current = idleDefaults);
+          const next: Vec3 = [
+            (Number(from.x) || 0) + delta[0],
+            (Number(from.y) || 0) + delta[1],
+            (Number(from.z) || 0) + delta[2],
+          ];
+          startHistoryEdit({ x: Math.round(next[0] * 1000) / 1000, y: Math.round(next[1] * 1000) / 1000, z: Math.round(next[2] * 1000) / 1000 });
+          if (done) dragFrom.current = null;
+          return delta;
+        },
+      };
+    }
+
+    if (targetNode.kind === 'rotate') {
+      const pivot = resolveBodyPivotOrigin({ min, max }, [idleDefaults.px, idleDefaults.py, idleDefaults.pz]);
+      return {
+        origin: pivot,
+        turn: ALL_GIZMO_AXES,
+        turnSnap: () => 5,
+        onTurn: (axis, degrees, done) => {
+          const from = dragFrom.current ?? (dragFrom.current = idleDefaults);
+          const name = 'xyz'[axis];
+          const angle = from.axis === name ? (Number(from.angle) || 0) + degrees : degrees;
+          startHistoryEdit({ axis: name, angle: Math.round(angle * 100) / 100 });
+          if (done) dragFrom.current = null;
+        },
+      };
+    }
+
+    if (targetNode.kind === 'scale') {
+      const pivot = resolveBodyPivotOrigin({ min, max }, [idleDefaults.px, idleDefaults.py, idleDefaults.pz]);
+      const isNonUniform = targetNode.scaleX !== undefined || targetNode.scaleY !== undefined || targetNode.scaleZ !== undefined;
+      return {
+        origin: pivot,
+        scale: true,
+        scaleMode: isNonUniform ? 'non-uniform' : 'uniform',
+        onScale: (factor, done, _pointerId, axis = null) => {
+          const from = dragFrom.current ?? (dragFrom.current = idleDefaults);
+          if (isNonUniform && axis !== null) {
+            const key = axis === 0 ? 'kx' : axis === 1 ? 'ky' : 'kz';
+            const baseVal = Number(from[key] ?? from.k ?? 1) || 1;
+            const nextVal = Math.max(0.01, Math.round(baseVal * factor * 1000) / 1000);
+            startHistoryEdit({ [key]: nextVal });
+          } else {
+            const baseK = Number(from.k ?? 1) || 1;
+            const nextK = Math.max(0.01, Math.round(baseK * factor * 1000) / 1000);
+            startHistoryEdit({ k: nextK });
+          }
+          if (done) dragFrom.current = null;
+        },
+      };
+    }
+
+    return null;
+  })();
+
   const effectiveGizmo: TransformGizmo | null =
-    gizmo ?? extrudeDraftGizmo ?? chamferAngleGizmo ?? draftTiltGizmo ?? holeAngleGizmo ?? circularPatternGizmo ?? linearPatternGizmo ?? curvePatternGizmo ?? sweepTwistGizmo ?? mirrorGizmo;
+    gizmo ?? historyEditGizmo ?? extrudeDraftGizmo ?? chamferAngleGizmo ?? draftTiltGizmo ?? holeAngleGizmo ?? circularPatternGizmo ?? linearPatternGizmo ?? curvePatternGizmo ?? sweepTwistGizmo ?? mirrorGizmo;
 
   const augmentedHandles: HandleSpec[] = (() => {
-    if (draftTiltGizmo && active?.cmd.id === 'draft') {
+    if (draftTiltGizmo && isDraftCmd && active) {
       const nonDeg = rawCommandHandles.filter(h => h.key !== 'deg');
       const hasNeutralField =
         active.values.neutralMode === 'fixed'
@@ -1774,7 +1983,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         || active.values.sides === 'two';
       if (hasNeutralField && !nonDeg.some(h => h.key === 'neutral')) {
         const neutralVal = Number(active.values.neutral);
-        const body = targetBodyOf(active, bodies);
+        const body = targetBodyOf(active, bodies) ?? bodies.find(b => b?.mesh?.bounds);
         if (Number.isFinite(neutralVal) && body) {
           const pullDir = parseDraftPullDirection(active.values.pull);
           const center = bodyBoundsCenter(body);
@@ -1799,6 +2008,14 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       return nonDeg;
     }
     if (draftTiltGizmo) return [];
+    if (handleCmd?.id === 'edit' && rawCommandHandles.length > 0) {
+      const editedNode = editNode !== null ? evaluated.nodes[editNode] : undefined;
+      if (editedNode?.kind === 'shell' || editedNode?.kind === 'shell-corner') {
+        const shellBody = bodies.find(b => refOf(b).node === editNode) ?? (bodies.length === 1 ? bodies[0] : undefined);
+        const thickness = Number(handleValues.t ?? editedNode.thickness ?? 2);
+        return rawCommandHandles.map(h => (h.key === 't' ? normalizeShellEditHandleSpec(h, shellBody, thickness) : h));
+      }
+    }
     if (circularPatternGizmo) {
       return rawCommandHandles.filter(h => h.key !== 'span');
     }
@@ -1887,8 +2104,8 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     }
   };
 
-  // (None while a new shape is still being placed, or when the 3D Scale cube gizmo already owns X/Y/Z axis scaling.)
-  const handles: FeatureHandle[] = augmentedHandles.length > 0 && handleCmd && !(active?.cmd.id === 'scale' && effectiveGizmo?.scale) && !(active?.cmd.id === 'split' && effectiveGizmo) ? augmentedHandles.flatMap(h => {
+  // (None while a new shape is still being placed, or when a 3D TransformGizmo already owns split/scale.)
+  const handles: FeatureHandle[] = augmentedHandles.length > 0 && handleCmd && !((active?.cmd.id === 'scale' || (editNode !== null && evaluated.nodes[editNode]?.kind === 'scale')) && effectiveGizmo?.scale) && !((active?.cmd.id === 'split' || (editNode !== null && evaluated.nodes[editNode]?.kind === 'split')) && effectiveGizmo) ? augmentedHandles.flatMap(h => {
     const fields = handleCmd.fields?.(handleCtx, handleValues) ?? EMPTY_FIELDS, field = fields.find(f => f.key === h.key);
     const fallbackMeta = !field ? fallbackHandleMeta(h.key) : null;
     const rawValue = handleValues[h.key] !== undefined ? handleValues[h.key] : fallbackMeta?.defaultValue;
@@ -1923,7 +2140,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     if (pair && isHandleValueSuppressed(rawValue2, Boolean(active?.exprDrafts?.[pair.key]))) return EMPTY_HANDLES;
     const value2 = pair ? Number(rawValue2) : NaN;
     const label = field
-      ? commandFieldLabel(handleCmd.id, active?.fillet, field.key, field.label)
+      ? localizeHandleLabel(commandFieldLabel(handleCmd.id, active?.fillet, field.key, field.label), activeLocale)
       : fallbackMeta!.label;
     const savedOffset = handleCmd.id === OFFSET_FACE_EDIT;
     if (savedOffset && (!active?.historyOffsetDistance || !readActive)) return EMPTY_HANDLES;

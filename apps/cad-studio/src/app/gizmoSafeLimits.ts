@@ -1,4 +1,4 @@
-import { extrudeProfile } from '@barocss/cad-model/app';
+import { DRAFT_EDIT, extrudeProfile } from '@barocss/cad-model/app';
 import type { SketchNode } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Active } from './commandState';
@@ -333,8 +333,8 @@ export function resolveDraftMaxSafeDeg(
   bodies: readonly BodyResult[],
   fieldKey?: string,
 ): number | null {
-  if (!active || active.cmd.id !== 'draft') return null;
-  const body = resolveSelectedBody(active, bodies);
+  if (!active || (active.cmd.id !== 'draft' && active.cmd.id !== DRAFT_EDIT)) return null;
+  const body = resolveSelectedBody(active, bodies) ?? (bodies.length === 1 ? bodies[0] : bodies.find(b => b?.mesh?.bounds));
   if (!body) return null;
   const { min, max } = body.mesh.bounds;
   const spans = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
@@ -430,7 +430,7 @@ export function resolveProactiveFieldMax(
   if (active.cmd.id === 'extrude' && fieldKey === 'draft') {
     return resolveExtrudeMaxSafeDraftDeg(active);
   }
-  if (active.cmd.id === 'draft' && (fieldKey === 'deg' || fieldKey === 'deg2' || fieldKey === 'angle')) {
+  if ((active.cmd.id === 'draft' || active.cmd.id === DRAFT_EDIT) && (fieldKey === 'deg' || fieldKey === 'deg2' || fieldKey === 'angle')) {
     return resolveDraftMaxSafeDeg(active, bodies, fieldKey);
   }
   if (active.cmd.id === 'shell' && (fieldKey === 't' || fieldKey === 'thickness')) {
