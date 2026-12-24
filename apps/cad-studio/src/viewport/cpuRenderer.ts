@@ -680,7 +680,9 @@ export class CpuRenderer implements ViewRenderer {
       if (rx < 0 || ry < 0 || rx >= w || ry >= h) return Infinity;
       return depth[ry * w + rx];
     };
-    this.drawGrid(ctx, camera, projectSegmentCss, depthAt, clipBounds);
+    if (view.showGrid !== false) {
+      this.drawGrid(ctx, camera, projectSegmentCss, depthAt, clipBounds);
+    }
     this.drawEdges(ctx, view, projectSegmentCss, depthAt, lineOnly, clipBounds);
     this.drawOverlays(ctx, toCss, projectSegmentCss);
   }

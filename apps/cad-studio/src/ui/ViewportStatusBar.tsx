@@ -79,6 +79,14 @@ export interface ViewportStatusBarProps {
   readonly viewBackend?: 'webgpu' | 'webgl2' | 'cpu' | null;
   /** Collapse navigation controls behind a compact single-row `Nav ▾` popover to maximize 3D canvas area. */
   readonly compactNav?: boolean;
+  /** Toggle Perspective <-> Orthographic projection from the status bar badge or Nav popover (#1385). */
+  readonly onToggleOrtho?: () => void;
+  /** Frame all visible geometry from the Nav popover (#1385). */
+  readonly onFitView?: () => void;
+  /** Global 3D viewport ground grid visibility (#1385). */
+  readonly showGrid?: boolean;
+  /** Toggle global 3D viewport ground grid visibility (#1385). */
+  readonly onToggleGrid?: () => void;
 }
 
 /** Bottom-left viewport status bar showing live Quick Measurement above projection/body/timing readout. */
@@ -106,6 +114,10 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
   repeatCommand,
   viewBackend = null,
   compactNav = false,
+  onToggleOrtho,
+  onFitView,
+  showGrid = true,
+  onToggleGrid,
 }: ViewportStatusBarProps) {
   const t = useStudioT();
   const repeatLabel = repeatCommand?.target
@@ -183,6 +195,25 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
         ` · ${t('statusBar.placedBodiesCount', { count: mixedPlacedBodyCount })} · $1`,
       )
     : baseLocalizedStatusText;
+  const projectionLabel = ortho ? t('statusBar.orthoShort') : t('statusBar.perspShort');
+  const statusRestText = localizedStatusText.startsWith(projectionLabel)
+    ? localizedStatusText.slice(projectionLabel.length)
+    : ` · ${localizedStatusText}`;
+  const projectionBadge = onToggleOrtho ? (
+    <button
+      type="button"
+      className="cursor-pointer rounded px-1 py-0 font-mono text-inherit underline-offset-2 transition-colors hover:bg-primary/15 hover:text-[var(--studio-accent-text)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+      data-projection-toggle="true"
+      aria-pressed={ortho}
+      aria-label={t('viewport.display.projectionTip')}
+      title={t('viewport.display.projectionTip')}
+      onClick={onToggleOrtho}
+    >
+      {projectionLabel}
+    </button>
+  ) : (
+    projectionLabel
+  );
 
   const nav = navigationControls?.navigation;
   const navPrefs = nav?.preferences;
@@ -229,6 +260,45 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
       >
         {t('statusBar.nav.pivotValue', { target: t(ORBIT_PIVOT_I18N_KEY[navPrefs.orbitAround]) })}
       </button>
+      {onToggleOrtho && (
+        <button
+          type="button"
+          className={ortho ? 'nav-status-btn on' : 'nav-status-btn'}
+          data-nav-projection-toggle="true"
+          aria-pressed={ortho}
+          title={t('viewport.display.projectionTip')}
+          onClick={onToggleOrtho}
+        >
+          {projectionLabel}
+        </button>
+      )}
+      {onFitView && (
+        <button
+          type="button"
+          className="nav-status-btn"
+          data-nav-fit-view="true"
+          title={t('viewport.frameAllTip')}
+          onClick={() => {
+            setNavOpen(false);
+            onFitView();
+          }}
+        >
+          <Icon name="fit_screen" small />
+          <span>{t('viewport.display.fitToView')}</span>
+        </button>
+      )}
+      {onToggleGrid && (
+        <button
+          type="button"
+          className={showGrid ? 'nav-status-btn on' : 'nav-status-btn'}
+          data-nav-grid-toggle="true"
+          aria-pressed={showGrid}
+          title={t('viewport.display.globalGridTip')}
+          onClick={onToggleGrid}
+        >
+          {t('viewport.display.globalGrid')}
+        </button>
+      )}
       {navigationControls?.onOpenGesturePreferences && (
         <button
           type="button"
@@ -340,11 +410,12 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
               </span>
             )}
             <span
-              className="mono muted corner-status-text rounded-full border border-border/50 bg-background/80 px-2 py-0.5 backdrop-blur-sm"
+              className="mono muted corner-status-text inline-flex items-center rounded-full border border-border/50 bg-background/80 px-2 py-0.5 backdrop-blur-sm"
               data-viewport-status-pill="true"
               title={localizedStatusText}
             >
-              {localizedStatusText}
+              {projectionBadge}
+              {statusRestText}
             </span>
           {nav && navPrefs && (
             <div className="nav-popover-anchor">
@@ -397,11 +468,12 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
       ) : (
         <>
           <span
-            className="mono muted corner-status-text rounded-full border border-border/50 bg-background/80 px-2 py-0.5 backdrop-blur-sm"
+            className="mono muted corner-status-text inline-flex items-center rounded-full border border-border/50 bg-background/80 px-2 py-0.5 backdrop-blur-sm"
             data-viewport-status-pill="true"
             title={localizedStatusText}
           >
-            {localizedStatusText}
+            {projectionBadge}
+            {statusRestText}
             {!modelUnavailable && <CursorReadout sink={cursorSink} />}
           </span>
           {nav && navPrefs && (

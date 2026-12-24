@@ -63,3 +63,29 @@ test('#988 Sketch plane bar clearance, Cancel+Esc label, dark-mode shaded region
   assert.match(statusSrc, /data-viewport-status-pill="true"/);
   assert.match(statusSrc, /bg-background\/80[^\n]*backdrop-blur-sm/);
 });
+
+test('#1385 Status bar projection badge toggles Perspective<->Ortho and Display/Nav expose Fit to View & Global Grid across all renderers', () => {
+  assert.equal(translate('en', 'viewport.display.fitToView'), 'Fit to View');
+  assert.equal(translate('ko', 'viewport.display.fitToView'), '전체 보기');
+  assert.equal(translate('en', 'viewport.display.globalGrid'), 'Global Grid');
+  assert.equal(translate('ko', 'viewport.display.globalGrid'), '전역 격자');
+  assert.equal(translate('ko', 'viewport.display.projectionTip'), '원근 / 직교 투영 전환');
+
+  const statusSrc = readFileSync(path.join(STUDIO_ROOT, 'src/ui/ViewportStatusBar.tsx'), 'utf8');
+  assert.match(statusSrc, /data-projection-toggle="true"/, 'Bottom-left projection badge must be a clickable toggle button');
+  assert.match(statusSrc, /data-nav-projection-toggle="true"/, 'Nav popover must expose Perspective/Ortho toggle');
+  assert.match(statusSrc, /data-nav-fit-view="true"/, 'Nav popover must expose Fit to View');
+  assert.match(statusSrc, /data-nav-grid-toggle="true"/, 'Nav popover must expose Global Grid toggle');
+
+  const displaySrc = readFileSync(path.join(STUDIO_ROOT, 'src/ui/ViewDisplayControls.tsx'), 'utf8');
+  assert.match(displaySrc, /data-display-projection-toggle="true"/, 'Display popover must expose Perspective/Ortho toggle');
+  assert.match(displaySrc, /data-display-fit-view="true"/, 'Display popover must expose Fit to View');
+  assert.match(displaySrc, /data-display-grid-toggle="true"/, 'Display popover must expose Global Grid toggle');
+
+  const cpuSrc = readFileSync(path.join(STUDIO_ROOT, 'src/viewport/cpuRenderer.ts'), 'utf8');
+  const glSrc = readFileSync(path.join(STUDIO_ROOT, 'src/viewport/renderer.ts'), 'utf8');
+  const gpuSrc = readFileSync(path.join(STUDIO_ROOT, 'src/viewport/gpuRenderer.ts'), 'utf8');
+  assert.match(cpuSrc, /view\.showGrid !== false/, 'CPU renderer must honor showGrid toggle');
+  assert.match(glSrc, /this\.view\.showGrid !== false/, 'WebGL2 renderer must honor showGrid toggle');
+  assert.match(gpuSrc, /view\.showGrid !== false/, 'WebGPU renderer must honor showGrid toggle');
+});

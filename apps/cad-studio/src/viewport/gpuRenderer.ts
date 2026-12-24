@@ -438,7 +438,7 @@ export class GpuRenderer implements ViewRenderer {
   private applyLook(): void {
     const t = this.theme, r = this.settings, env = r?.environment;
     this.viewer.setBackground(env ? { top: env.top, bottom: env.bottom } : { top: t.bgTop, bottom: t.bgBottom });
-    this.desiredGridVisible = env ? env.grid : true;
+    this.desiredGridVisible = this.userGridVisible && (env ? env.grid : true);
     this.viewer.grid = { visible: this.desiredGridVisible && !this.tiltedUpActive, cell: 10, major: 5, color: t.grid, opacity: t.gridOpacity };
     for (const b of this.bodies) {
       if (b.edges) { b.edges.material = { color: t.edge }; b.edges.visible = env ? env.edges : true; }
@@ -1006,6 +1006,18 @@ export class GpuRenderer implements ViewRenderer {
 
   setState(view: ViewState): void {
     this.view = view;
+    const nextGridVisible = view.showGrid !== false;
+    if (this.userGridVisible !== nextGridVisible) {
+      this.userGridVisible = nextGridVisible;
+      const t = this.theme, env = this.settings?.environment;
+      this.desiredGridVisible = this.userGridVisible && (env ? env.grid : true);
+      this.viewer.grid = { visible: this.desiredGridVisible && !this.tiltedUpActive, cell: 10, major: 5, color: t.grid, opacity: t.gridOpacity };
+      if (this.tiltedGroundGrid) {
+        const showTilted = this.desiredGridVisible && this.tiltedUpActive;
+        for (const m of this.tiltedGroundGrid) if (m.visible !== showTilted) m.visible = showTilted;
+      }
+      this.viewer.requestRender();
+    }
     this.displayMode = this.resolveDisplayMode(view);
     const mode = this.displayMode.effective, lineOnly = lineDisplayMode(mode), hlrFill = !this.analysis && usesHlrOcclusionFill(mode);
     const isolationMode: IsolationContextMode = view.isolationContextMode ?? 'ghost';
@@ -1566,6 +1578,7 @@ export class GpuRenderer implements ViewRenderer {
   }
 
   /** The viewer's camera as the studio camera stands (picks may come between frames). */
+  private userGridVisible = true;
   private desiredGridVisible = true;
   private tiltedUpActive = false;
   private tiltedGroundGrid: Mesh[] | null = null;

@@ -12,7 +12,7 @@ export interface RibbonSketchDofSummary {
 }
 
 export interface SketchConstraintPreset {
-  readonly id: 'coincident' | 'parallel' | 'perpendicular' | 'tangent' | 'equal' | 'symmetric' | 'fix';
+  readonly id: 'coincident' | 'midpoint' | 'parallel' | 'perpendicular' | 'tangent' | 'equal' | 'symmetric' | 'fix';
   readonly label: string;
   readonly shortLabel: string;
   readonly glyph: string;
@@ -21,6 +21,7 @@ export interface SketchConstraintPreset {
 
 export const SKETCH_CONSTRAINT_PRESETS: readonly SketchConstraintPreset[] = Object.freeze([
   Object.freeze({ id: 'coincident', label: 'Coincident', shortLabel: 'Coinc', glyph: '⊙', hint: 'Lock two endpoints or point-on-curve together' }),
+  Object.freeze({ id: 'midpoint', label: 'Midpoint', shortLabel: 'Mid', glyph: '△', hint: 'Snap a point or circle center to the exact midpoint of a line segment' }),
   Object.freeze({ id: 'parallel', label: 'Parallel', shortLabel: 'Paral', glyph: '∥', hint: 'Keep two line segments parallel' }),
   Object.freeze({ id: 'perpendicular', label: 'Perpendicular', shortLabel: 'Perp', glyph: '⊥', hint: 'Lock two segments at 90°' }),
   Object.freeze({ id: 'tangent', label: 'Tangent', shortLabel: 'Tang', glyph: '⏣', hint: 'Make an arc or circle smooth tangent to a line or arc' }),

@@ -4,7 +4,7 @@ import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import type { DisplayMode, DisplayModeStatus } from './renderer';
 import type { ViewportProps } from './Viewport';
 
-export type SceneDisplayMode = Pick<ViewportProps, 'displayMode' | 'requestedDisplayMode' | 'displayModeReason' | 'onDisplayModeStatus' | 'showMeshWireframe'>;
+export type SceneDisplayMode = Pick<ViewportProps, 'displayMode' | 'requestedDisplayMode' | 'displayModeReason' | 'onDisplayModeStatus' | 'showMeshWireframe' | 'showGrid'>;
 
 export interface SceneDisplayScope {
   draggingInstance: boolean;
@@ -44,6 +44,7 @@ export function useSceneDisplayMode(scope: SceneDisplayScope) {
   const [displayMode, setDisplayMode] = useState<DisplayMode>('shaded-with-edges');
   const [displayOpen, setDisplayOpen] = useState(false);
   const [showMeshWireframe, setShowMeshWireframe] = useState(true);
+  const [showGrid, setShowGrid] = useState(true);
   const [failure, setFailure] = useState<{ requested: DisplayMode; reason: string; context: string } | null>(null);
   const displayScopeReason = scopeReason(scope, locale);
   const onlyAnalysisOverlayBlocked = isOnlyAnalysisOverlayBlocked(scope);
@@ -59,7 +60,7 @@ export function useSceneDisplayMode(scope: SceneDisplayScope) {
     ?? (failure?.requested === displayMode && failure.context === context ? failure.reason : undefined);
   const effectiveDisplayMode: DisplayMode = displayModeReason ? 'shaded-with-edges' : displayMode;
   const viewport: SceneDisplayMode = {
-    displayMode: effectiveDisplayMode, requestedDisplayMode: displayMode, displayModeReason, onDisplayModeStatus, showMeshWireframe,
+    displayMode: effectiveDisplayMode, requestedDisplayMode: displayMode, displayModeReason, onDisplayModeStatus, showMeshWireframe, showGrid,
   };
   return {
     viewport,
@@ -70,6 +71,8 @@ export function useSceneDisplayMode(scope: SceneDisplayScope) {
       clearDisplayModeFailure: () => setFailure(null),
       showMeshWireframe,
       setShowMeshWireframe,
+      showGrid,
+      setShowGrid,
     },
   };
 }

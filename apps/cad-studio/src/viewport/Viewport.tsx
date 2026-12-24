@@ -231,6 +231,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   displayModeReason?: string;
   /** Overlay triangle wireframe + open boundary rims on faceted mesh bodies (default true). */
   showMeshWireframe?: boolean;
+  /** Show the 3D ground reference grid (default true). */
+  showGrid?: boolean;
   /** Deterministic set of body keys known to be faceted/imported mesh bodies. */
   meshBodyKeys?: ReadonlySet<string>;
   /** Session snapshot of placed instance IDs to keep opaque; undefined restores the ordinary view. */
@@ -815,6 +817,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       displayMode: p.displayMode,
       displayModeUnsupported: displayModeScope(p),
       showMeshWireframe: p.showMeshWireframe ?? true,
+      showGrid: p.showGrid ?? true,
       meshBodyKeys: p.meshBodyKeys,
       isolatedInstances: displayModeScope(p) ? undefined : p.isolatedInstances,
       isolatedBodies: displayModeScope(p) ? undefined : p.isolatedBodies,
@@ -1373,7 +1376,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
 
   const displayScope = displayModeScope(props), hasInstances = !!props.instances?.length;
   useEffect(() => { if (backend) props.onBackend?.(backend); }, [backend, props.onBackend]);
-  useEffect(() => { renderer.current?.setState(viewState()); request(); }, [props.modelUnavailable, props.selection, props.ghost, props.bodyOpacities, props.offsets, props.transforms, props.bodyColors, props.bodyMaterials, props.bodyLookKeys, props.faceColors, props.hiddenBodies, props.hoverBody, props.displayMode, props.showMeshWireframe, props.meshBodyKeys, props.isolatedInstances, props.isolatedBodies, props.isolationContextMode, props.peekTarget, props.selectOtherPreview, displayScope, hasInstances, backend]);
+  useEffect(() => { renderer.current?.setState(viewState()); request(); }, [props.modelUnavailable, props.selection, props.ghost, props.bodyOpacities, props.offsets, props.transforms, props.bodyColors, props.bodyMaterials, props.bodyLookKeys, props.faceColors, props.hiddenBodies, props.hoverBody, props.displayMode, props.showMeshWireframe, props.showGrid, props.meshBodyKeys, props.isolatedInstances, props.isolatedBodies, props.isolationContextMode, props.peekTarget, props.selectOtherPreview, displayScope, hasInstances, backend]);
   // (Handles and gizmos are new objects on every render of the app: drawn again only when they move.)
   const shapeOf = (v: unknown) => JSON.stringify(v, (_k, x) => typeof x === 'function' ? undefined : x);
   const overlayKey = shapeOf([props.gizmo, props.handles]);
@@ -2021,7 +2024,11 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       width: (workArea.right - workArea.left) * w, height: (workArea.bottom - workArea.top) * h,
     } : { x: 4, y: 4, width: w - 8, height: h - 8 } : undefined;
     const pointDrag = input.pointDragPreview(sk);
-    const inspection = constraintInspection?.owner === sk && drag.current.mode !== 'spline' && !pointDrag ? constraintInspection : null;
+    const pointDragDone = input.pointDragDonePreview(sk);
+    const skForOverlay = sk && pointDragDone && sk.done
+      ? { ...sk, done: sk.done.map((item, idx) => (idx === pointDragDone.doneIndex ? pointDragDone.shape : item)) }
+      : sk;
+    const inspection = constraintInspection?.owner === sk && drag.current.mode !== 'spline' && !pointDrag && !pointDragDone ? constraintInspection : null;
     const cornerHandle = sk?.tool === 'select' && !sk.editDim && sk.shape?.kind === 'polygon' &&
       inspection?.target === 'corner' && props.constraintInspection
       ? <SketchCornerSizeHandle draft={inspection} source={sk.shape} store={props.constraintInspection}
@@ -2034,8 +2041,8 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     const extension = props.sketchSnaps?.extension.read(sk);
     const referenceHit = reference?.preview ? { at: reference.preview, kind: 'calculated' as const }
       : reference?.picking && twoPointHover.current?.points === reference.points ? twoPointHover.current.hit : null;
-    const editor = sk && sketchOverlayMod.current ? sketchOverlayMod.current.drawSketchOverlay({
-      sk, shape: pointDrag ?? (drag.current.mode === 'spline' ? liveShape.current : sk.shape), cam, w, h, rail: sketchRail.current, dimensionArea,
+    const editor = sk && skForOverlay && sketchOverlayMod.current ? sketchOverlayMod.current.drawSketchOverlay({
+      sk: skForOverlay, shape: pointDrag ?? (drag.current.mode === 'spline' ? liveShape.current : skForOverlay.shape), cam, w, h, rail: sketchRail.current, dimensionArea,
       draft: reference ? { cursor: referenceHit?.at ?? null, snap: referenceHit } : sketchDraft.current, bezierPoles: bezierDraft.current.poles, ellipse: ellipseDraft.current, centreArc: carc.current,
       extensionGuide: extension?.stage === 'guide' ? extension.guide : undefined,
       pathGap: props.pathGap?.read(sk) ?? undefined,
@@ -2050,7 +2057,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         corners: inspection.corners, shape: 'display' in inspection.result && inspection.result.display !== sk.shape
           ? inspection.result.display : undefined,
       } : undefined,
-      bandCache, picking: picking(sk), cutting: cutting(sk), banding: banding(sk), pointDragging: !!pointDrag, parameters: props.sketchParameters,
+      bandCache, picking: picking(sk), cutting: cutting(sk), banding: banding(sk), pointDragging: Boolean(pointDrag || pointDragDone), parameters: props.sketchParameters,
       doc: props.modelDimDoc,
       ...(() => {
         const extraParameters: Record<string, number> = {};

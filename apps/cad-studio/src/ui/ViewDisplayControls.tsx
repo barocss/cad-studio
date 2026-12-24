@@ -167,6 +167,8 @@ export interface ViewDisplayState {
   onTogglePeekHidden?(): void;
   showMeshWireframe?: boolean;
   setShowMeshWireframe?: StateSetter<boolean>;
+  showGrid?: boolean;
+  setShowGrid?: StateSetter<boolean>;
 }
 
 export interface ViewCameraControls {
@@ -263,7 +265,8 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
   const { displayOpen, setDisplayOpen, displayMode, setDisplayMode, effectiveDisplayMode, displayScopeReason,
     displayModeReason, onlyAnalysisOverlayBlocked, onClearAnalysisOverlay, displayModeNotice, clearDisplayModeFailure, isolatedInstances, setIsolatedInstances, isolationReason, isolationSelection,
     isolatedBodyKeys, setIsolatedBodyKeys, isolationBodySelection, isolationContextMode = 'ghost', setIsolationContextMode, peekHiddenActive, onTogglePeekHidden,
-    showMeshWireframe = true, setShowMeshWireframe } = display;
+    showMeshWireframe = true, setShowMeshWireframe,
+    showGrid = true, setShowGrid } = display;
   const canAutoClearOverlay = Boolean(onlyAnalysisOverlayBlocked && onClearAnalysisOverlay);
   const shadingControlsDisabled = Boolean(displayScopeReason) && !canAutoClearOverlay;
   const selectDisplayMode = (
@@ -611,6 +614,48 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                         onClick={() => setShowMeshWireframe(prev => !prev)}
                       >
                         {t('mesh.overlay.displayToggle')}
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={ortho ? 'default' : 'outline'}
+                      aria-label={t('viewport.display.projectionTip')}
+                      aria-pressed={ortho}
+                      data-display-projection-toggle="true"
+                      className={`display-action-btn${ortho ? ' on' : ''}`}
+                      title={t('viewport.display.projectionTip')}
+                      onKeyDown={keepViewToggleKeys}
+                      onClick={() => viewport.current?.toggleOrtho()}
+                    >
+                      {ortho ? t('viewport.ortho') : t('viewport.persp')}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      aria-label={t('viewport.display.fitToView')}
+                      data-display-fit-view="true"
+                      className="display-action-btn"
+                      title={frameAllTitle}
+                      onClick={() => viewport.current?.fit()}
+                    >
+                      <Icon name="fit_screen" small />
+                      <span>{t('viewport.display.fitToView')}</span>
+                    </Button>
+                    {setShowGrid && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={showGrid ? 'default' : 'outline'}
+                        aria-label={t('viewport.display.globalGrid')}
+                        aria-pressed={showGrid}
+                        data-display-grid-toggle="true"
+                        className={`display-action-btn${showGrid ? ' on' : ''}`}
+                        title={t('viewport.display.globalGridTip')}
+                        onClick={() => setShowGrid(prev => !prev)}
+                      >
+                        {t('viewport.display.globalGrid')}
                       </Button>
                     )}
                   </div>
