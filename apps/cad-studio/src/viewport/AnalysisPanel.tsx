@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { SurfaceAnalysisAxis, SurfaceAnalysisCurvatureMetric, SurfaceAnalysisPullAxis } from '@barocss/gpu/viewer';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 import type { SurfaceAnalysisSettings } from './analysis';
 import type { StudioInstancingSummary } from './assemblyInstanceBatcher';
 import type { MapKind } from './scalarMaps';
@@ -21,16 +23,16 @@ interface ClassACheckSnapshot {
 export type SurfaceAnalysis = 'zebra' | 'draft' | 'curvature' | 'overhang';
 export type AnalysisMap = MapKind | 'parting' | 'halves';
 
-const ZEBRA_AXES: readonly (readonly [SurfaceAnalysisAxis, string])[] = Object.freeze([
-  ['horizontal', 'Horiz'],
-  ['vertical', 'Vert'],
-  ['diagonal', 'Diag'],
+const ZEBRA_AXES: readonly (readonly [SurfaceAnalysisAxis, StudioMessageKey])[] = Object.freeze([
+  ['horizontal', 'analysis.zebra.horiz'],
+  ['vertical', 'analysis.zebra.vert'],
+  ['diagonal', 'analysis.zebra.diag'],
 ]);
 
-const ZEBRA_DENSITY_PRESETS: readonly (readonly [number, string])[] = Object.freeze([
-  [6, 'Wide'],
-  [12, 'Std'],
-  [24, 'Fine'],
+const ZEBRA_DENSITY_PRESETS: readonly (readonly [number, StudioMessageKey])[] = Object.freeze([
+  [6, 'analysis.zebra.wide'],
+  [12, 'analysis.zebra.std'],
+  [24, 'analysis.zebra.fine'],
 ]);
 
 const PULL_AXES: readonly (readonly [SurfaceAnalysisPullAxis, string])[] = Object.freeze([
@@ -42,11 +44,11 @@ const PULL_AXES: readonly (readonly [SurfaceAnalysisPullAxis, string])[] = Objec
   ['-x', '-X'],
 ]);
 
-const CURVATURE_METRICS: readonly (readonly [SurfaceAnalysisCurvatureMetric, string])[] = Object.freeze([
-  ['mean', 'Mean H'],
-  ['gaussian', 'Gauss K'],
-  ['max', 'Max κ₁'],
-  ['min', 'Min κ₂'],
+const CURVATURE_METRICS: readonly (readonly [SurfaceAnalysisCurvatureMetric, StudioMessageKey])[] = Object.freeze([
+  ['mean', 'analysis.curvature.mean'],
+  ['gaussian', 'analysis.curvature.gaussian'],
+  ['max', 'analysis.curvature.max'],
+  ['min', 'analysis.curvature.min'],
 ]);
 
 async function runQuickClassACheck(): Promise<ClassACheckSnapshot> {
@@ -102,16 +104,21 @@ export function AnalysisPanel({ analysis, onAnalysis, settings, onSettings, map,
   dfmSummary?: GpuDfmSummary | null;
   instancingSummary?: StudioInstancingSummary | null;
 }) {
+  const t = useStudioT();
   const [classA, setClassA] = useState<ClassACheckSnapshot | null>(null);
   const [classABusy, setClassABusy] = useState(false);
   const surfaces: [SurfaceAnalysis, string][] = [
-    ['zebra', 'Zebra'],
-    ['draft', 'Draft'],
-    ['curvature', 'Curvature'],
-    ...(printing ? [['overhang', 'Overhang'] as [SurfaceAnalysis, string]] : []),
+    ['zebra', t('analysis.surface.zebra')],
+    ['draft', t('analysis.surface.draft')],
+    ['curvature', t('analysis.surface.curvature')],
+    ...(printing ? [['overhang', t('analysis.surface.overhang')] as [SurfaceAnalysis, string]] : []),
   ];
-  const maps: [AnalysisMap, string][] = [['thickness', 'Thickness'], ...(pull ? [['draft', 'Draft'] as [AnalysisMap, string]] : []), ['access', 'Access'],
-    ...(pull ? [['parting', 'Parting'], ['halves', 'Halves']] as [AnalysisMap, string][] : [])];
+  const maps: [AnalysisMap, string][] = [
+    ['thickness', t('analysis.map.thickness')],
+    ...(pull ? [['draft', t('analysis.surface.draft')] as [AnalysisMap, string]] : []),
+    ['access', t('analysis.map.access')],
+    ...(pull ? [['parting', t('analysis.map.parting')], ['halves', t('analysis.map.halves')]] as [AnalysisMap, string][] : []),
+  ];
   const triggerClassA = () => {
     setClassABusy(true);
     void runQuickClassACheck()
@@ -120,84 +127,104 @@ export function AnalysisPanel({ analysis, onAnalysis, settings, onSettings, map,
   };
   const curvaturePeakDisplay = settings ? (0.2 / Math.max(0.2, settings.curvatureScale)).toFixed(2) : '0.20';
 
-  return <div className="card analysis-panel-card" aria-label="Analysis" data-analysis-panel="true">
-    <div className="analysis-row"><span className="muted">Surface</span>
-      <ToggleGroup type="single" value={analysis ?? ''} onValueChange={v => onAnalysis((v || null) as SurfaceAnalysis | null)} aria-label="Surface analysis kind">
-        {surfaces.map(([id, label]) => <ToggleGroupItem key={id} value={id} aria-label={'Surface: ' + label}>{label}</ToggleGroupItem>)}
+  return <div className="card analysis-panel-card" aria-label={t('analysis.panelAria')} data-analysis-panel="true">
+    <div className="analysis-row"><span className="muted">{t('analysis.surfaceLabel')}</span>
+      <ToggleGroup type="single" value={analysis ?? ''} onValueChange={v => onAnalysis((v || null) as SurfaceAnalysis | null)} aria-label={t('analysis.surfaceLabel')}>
+        {surfaces.map(([id, label]) => <ToggleGroupItem key={id} value={id} aria-label={`${t('analysis.surfaceLabel')}: ${label}`}>{label}</ToggleGroupItem>)}
       </ToggleGroup></div>
     {analysis === 'zebra' && settings && onSettings && <>
-      <div className="analysis-row"><span className="muted">Axis</span>
-        <ToggleGroup type="single" value={settings.zebraAxis} onValueChange={v => { if (v) onSettings({ zebraAxis: v as SurfaceAnalysisAxis }); }} aria-label="Zebra stripe axis">
-          {ZEBRA_AXES.map(([id, label]) => <ToggleGroupItem key={id} value={id} aria-label={'Zebra axis: ' + label}>{label}</ToggleGroupItem>)}
+      <div className="analysis-row"><span className="muted">{t('analysis.axisLabel')}</span>
+        <ToggleGroup type="single" value={settings.zebraAxis} onValueChange={v => { if (v) onSettings({ zebraAxis: v as SurfaceAnalysisAxis }); }} aria-label={t('analysis.axisLabel')}>
+          {ZEBRA_AXES.map(([id, key]) => <ToggleGroupItem key={id} value={id} aria-label={`${t('analysis.axisLabel')}: ${t(key)}`}>{t(key)}</ToggleGroupItem>)}
         </ToggleGroup></div>
-      <div className="analysis-row"><span className="muted">Density</span>
-        <ToggleGroup type="single" value={String(settings.zebraStripes)} onValueChange={v => { if (v) onSettings({ zebraStripes: Number(v) }); }} aria-label="Zebra density preset">
-          {ZEBRA_DENSITY_PRESETS.map(([count, label]) => <ToggleGroupItem key={count} value={String(count)} aria-label={'Zebra density: ' + label}>{label}</ToggleGroupItem>)}
+      <div className="analysis-row"><span className="muted">{t('analysis.densityLabel')}</span>
+        <ToggleGroup type="single" value={String(settings.zebraStripes)} onValueChange={v => { if (v) onSettings({ zebraStripes: Number(v) }); }} aria-label={t('analysis.densityLabel')}>
+          {ZEBRA_DENSITY_PRESETS.map(([count, key]) => <ToggleGroupItem key={count} value={String(count)} aria-label={`${t('analysis.densityLabel')}: ${t(key)}`}>{t(key)}</ToggleGroupItem>)}
         </ToggleGroup></div>
-      <label className="analysis-row"><span className="muted">Stripes</span>
+      <label className="analysis-row"><span className="muted">{t('analysis.stripesLabel')}</span>
         <Slider
           min={2}
           max={36}
           step={1}
           value={settings.zebraStripes}
-          aria-label="Zebra stripe count"
+          aria-label={t('analysis.stripesLabel')}
           onValueChange={zebraStripes => onSettings({ zebraStripes })}
         />
         <span className="mono">{settings.zebraStripes}</span></label>
     </>}
     {analysis === 'draft' && settings && onSettings && <>
-      <div className="analysis-row"><span className="muted">Pull</span>
-        <ToggleGroup type="single" value={settings.draftPullAxis} onValueChange={v => { if (v) onSettings({ draftPullAxis: v as SurfaceAnalysisPullAxis }); }} aria-label="Draft pull axis">
-          {PULL_AXES.map(([id, label]) => <ToggleGroupItem key={id} value={id} aria-label={'Pull axis: ' + label}>{label}</ToggleGroupItem>)}
+      <div className="analysis-row"><span className="muted">{t('analysis.pullLabel')}</span>
+        <ToggleGroup type="single" value={settings.draftPullAxis} onValueChange={v => { if (v) onSettings({ draftPullAxis: v as SurfaceAnalysisPullAxis }); }} aria-label={t('analysis.pullLabel')}>
+          {PULL_AXES.map(([id, label]) => <ToggleGroupItem key={id} value={id} aria-label={`${t('analysis.pullLabel')}: ${label}`}>{label}</ToggleGroupItem>)}
         </ToggleGroup></div>
-      <label className="analysis-row"><span className="muted">Angle</span>
+      <label className="analysis-row"><span className="muted">{t('analysis.angleLabel')}</span>
         <Slider
           min={0}
           max={15}
           step={0.5}
           value={settings.draftAngle}
-          aria-label="Draft angle degrees"
+          aria-label={t('analysis.angleLabel')}
           onValueChange={draftAngle => onSettings({ draftAngle })}
         />
         <span className="mono">{settings.draftAngle.toFixed(1)}°</span></label>
+      <div className="analysis-legend" data-draft-legend="true" aria-label={t('analysis.draft.legendAria')}>
+        <div
+          className="h-2 w-full rounded-sm"
+          style={{ background: 'linear-gradient(90deg, #22c55e 0%, #22c55e 33%, #eab308 33%, #eab308 66%, #ef4444 66%, #ef4444 100%)' }}
+        />
+        <div className="analysis-legend-scale">
+          <span className="inline-flex items-center gap-1">
+            <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+            {t('analysis.draft.positive', { angle: settings.draftAngle.toFixed(1) })}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="inline-block h-2 w-2 rounded-full bg-amber-400" aria-hidden="true" />
+            {t('analysis.draft.vertical')}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="inline-block h-2 w-2 rounded-full bg-red-500" aria-hidden="true" />
+            {t('analysis.draft.undercut')}
+          </span>
+        </div>
+      </div>
     </>}
     {analysis === 'curvature' && settings && onSettings && <>
-      <div className="analysis-row"><span className="muted">Metric</span>
-        <ToggleGroup type="single" value={settings.curvatureMetric} onValueChange={v => { if (v) onSettings({ curvatureMetric: v as SurfaceAnalysisCurvatureMetric }); }} aria-label="Curvature metric">
-          {CURVATURE_METRICS.map(([id, label]) => <ToggleGroupItem key={id} value={id} aria-label={'Curvature metric: ' + label}>{label}</ToggleGroupItem>)}
+      <div className="analysis-row"><span className="muted">{t('analysis.metricLabel')}</span>
+        <ToggleGroup type="single" value={settings.curvatureMetric} onValueChange={v => { if (v) onSettings({ curvatureMetric: v as SurfaceAnalysisCurvatureMetric }); }} aria-label={t('analysis.metricLabel')}>
+          {CURVATURE_METRICS.map(([id, key]) => <ToggleGroupItem key={id} value={id} aria-label={`${t('analysis.metricLabel')}: ${t(key)}`}>{t(key)}</ToggleGroupItem>)}
         </ToggleGroup></div>
-      <label className="analysis-row"><span className="muted">Scale</span>
+      <label className="analysis-row"><span className="muted">{t('analysis.scaleLabel')}</span>
         <Slider
           min={0.2}
           max={5}
           step={0.1}
           value={settings.curvatureScale}
-          aria-label="Curvature scale"
+          aria-label={t('analysis.scaleLabel')}
           onValueChange={curvatureScale => onSettings({ curvatureScale })}
         />
         <span className="mono">{settings.curvatureScale.toFixed(1)}x</span></label>
-      <div className="analysis-legend" aria-label="Curvature color scale">
+      <div className="analysis-legend" aria-label={t('analysis.curvature.legendAria')}>
         <div className="analysis-legend-bar" />
         <div className="analysis-legend-scale mono">
-          <span>0 (Flat)</span>
-          <span>Moderate</span>
+          <span>{t('analysis.curvature.flat')}</span>
+          <span>{t('analysis.curvature.moderate')}</span>
           <span>≥ {curvaturePeakDisplay} mm⁻¹</span>
         </div>
       </div>
     </>}
     {(analysis === 'zebra' || analysis === 'curvature') && (
       <div className="analysis-row analysis-class-a-row">
-        <span className="muted">Class-A</span>
+        <span className="muted">{t('analysis.classA.label')}</span>
         <Button
           type="button"
           size="xs"
           variant="secondary"
           className="analysis-class-a-btn"
-          aria-label="Run Class-A G2 continuity and comb check"
+          aria-label={t('analysis.classA.checkAria')}
           disabled={classABusy}
           onClick={triggerClassA}
         >
-          {classABusy ? 'Checking…' : classA ? 'Re-check G2 & Comb' : 'Check G2 & Comb'}
+          {classABusy ? t('analysis.classA.checking') : classA ? t('analysis.classA.recheck') : t('analysis.classA.check')}
         </Button>
         {classA && (
           <div className="analysis-class-a-result" data-class-a-result="true">
@@ -218,9 +245,9 @@ export function AnalysisPanel({ analysis, onAnalysis, settings, onSettings, map,
         )}
       </div>
     )}
-    <div className="analysis-row"><span className="muted">Map</span>
-      <ToggleGroup type="single" value={map ?? ''} disabled={!!mapsReason} onValueChange={v => onMap((v || null) as AnalysisMap | null)} aria-label="Analysis map kind">
-        {maps.map(([id, label]) => <ToggleGroupItem key={id} value={id} aria-label={'Map: ' + label}>{label}</ToggleGroupItem>)}
+    <div className="analysis-row"><span className="muted">{t('analysis.mapLabel')}</span>
+      <ToggleGroup type="single" value={map ?? ''} disabled={!!mapsReason} onValueChange={v => onMap((v || null) as AnalysisMap | null)} aria-label={t('analysis.mapLabel')}>
+        {maps.map(([id, label]) => <ToggleGroupItem key={id} value={id} aria-label={`${t('analysis.mapLabel')}: ${label}`}>{label}</ToggleGroupItem>)}
       </ToggleGroup></div>
     {dfmSummary && dfmSummary.state === 'ready' && (
       <div className="analysis-row analysis-dfm-row" data-gpu-dfm-summary="true">

@@ -673,6 +673,7 @@
   "cmd.cylindricalWrap": "원통 래핑",
   "cmd.frame": "프레임",
   "cmd.frameMember": "부재",
+  "cmd.frameMiter": "마이터 / 코너 트림",
   "cmd.gusset": "거셋",
   "cmd.endCap": "엔드 캡",
   "cmd.frameCornerBracket": "코너 브래킷",

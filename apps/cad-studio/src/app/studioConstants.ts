@@ -4,6 +4,7 @@ import { withStudioCommands } from './directFaceRevolve';
 import { commands, type Command, type Selection } from '@barocss/cad-model/app';
 import type { PartInstance } from '@barocss/cad-model/doc';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
+import { FRAME_MITER_COMMAND } from './frameStudioCommands';
 import type { DisplayMode } from '../viewport/renderer';
 import { STEPS_COMMAND } from './assemblySteps';
 import { SKETCH_AT_MIDPOINT } from './midpointSketch';
@@ -198,6 +199,7 @@ export const PALETTE_EXTRA = [
   TOGGLE_SECTION_VIEW_COMMAND,
   SHEET_FLAT_PATTERN_COMMAND,
   FRAME_CUT_LIST_COMMAND,
+  FRAME_MITER_COMMAND,
   SOLID_TO_MESH_COMMAND,
   MESH_REPAIR_COMMAND,
   CONVERGENT_MESH_COMMAND,

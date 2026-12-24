@@ -511,5 +511,8 @@
   "sketch.dim.label.lengthEdge": "모서리 {edge} 길이",
   "sketch.dim.label.radiusArc": "원호 {edge} 반지름",
   "sketch.dim.label.diameterArc": "원호 {edge} 지름",
-  "sketch.dim.label.diameterCircle": "원 {circle} 지름"
+  "sketch.dim.label.diameterCircle": "원 {circle} 지름",
+  "sketch.modify.hint.trim": "자를 선분을 클릭하거나 최대 3개 선분을 가로질러 드래그하세요.",
+  "sketch.modify.hint.extend": "열린 끝점 근처를 클릭하면 다음 모서리까지 연장됩니다.",
+  "sketch.modify.hint.split": "선분, 호 또는 원을 클릭해 둘로 분할하세요."
 }

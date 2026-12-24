@@ -89,7 +89,7 @@ export const DOMAIN_PACKS: readonly DomainPackMeta[] = [
     label: 'Structural Frames & Welds',
     shortLabel: 'Frames',
     icon: 'architecture',
-    commandIds: ['frame', 'frame-member', 'gusset', 'end-cap', 'weld-bead', 'sketch3d'],
+    commandIds: ['frame', 'frame-member', 'frame-miter', 'gusset', 'end-cap', 'weld-bead', 'sketch3d'],
   },
   {
     id: 'mould',

@@ -315,6 +315,7 @@
   "prereq.reason.domeFace": "돔 또는 오목면을 만들 솔리드 바디의 평면 면을 1개 선택하세요.",
   "prereq.reason.knurlFace": "널링을 적용할 외부 원통 면(축, 노브, 그립 링)을 1개 선택하세요.",
   "prereq.reason.pivotFace": "회전할 평면 면을 선택한 뒤 회전축 직선 모서리를 클릭하세요.",
+  "prereq.reason.tabAndSlot": "판재 A의 직선 모서리 1개와 판재 B의 평면 면 1개를 선택하세요.",
   "prereq.catalog.fastener-sizes": "샘플 파스너 규격",
   "prereq.catalog.mounts": "샘플 마운트",
   "prereq.catalog.bearings": "샘플 베어링",

@@ -2624,7 +2624,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       }
       else if (sk.tool === 'carc') {
         const d = carc.current;
-        if (d && c) {
+        if (d && c && !hasActivePrecisionInput(precisionDraft.current)) {
           d.cursor = c;
           if (d.a) {
             // How far it has turned: the pointer's angle about the centre, followed step by step (either way round).

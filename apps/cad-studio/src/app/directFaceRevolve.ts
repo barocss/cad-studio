@@ -23,6 +23,12 @@ import {
   wrapLinearPatternCommand,
   wrapMirrorCommand,
 } from './mcadAxisUnconstrainedCommands';
+import {
+  FRAME_MITER_COMMAND,
+  wrapFrameCommand,
+  wrapFrameMemberCommand,
+  wrapGussetCommand,
+} from './frameStudioCommands';
 import type { SketchNode } from '@barocss/cad-model/doc';
 import { toLocal, xyPlane } from '@barocss/cad-model/sketch';
 import { humanizeFaceName } from './humanizeEntityIds';
@@ -420,8 +426,23 @@ function wrapSolidFaceOnlyCommand(base: Command): Command {
 const MCAD_AXIS_WRAPPED = new WeakMap<Command, Command>();
 
 /** Resolve Studio command wrappers (`revolve` direct face, `union`/`difference`/`intersect` Combine HUD, `#1173` axis-unconstrained Hole/Pattern/Mirror, and solid-face open-sheet guards). */
+const FRAME_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+
 export function resolveStudioCommand(cmd: Command): Command {
   if (cmd.id === 'revolve') return STUDIO_REVOLVE_COMMAND;
+  if (cmd.id === 'frame-miter') return FRAME_MITER_COMMAND;
+  if (cmd.id === 'frame' || cmd.id === 'frame-member' || cmd.id === 'gusset') {
+    let wrapped = FRAME_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = cmd.id === 'frame'
+        ? wrapFrameCommand(cmd)
+        : cmd.id === 'frame-member'
+          ? wrapFrameMemberCommand(cmd)
+          : wrapGussetCommand(cmd);
+      FRAME_STUDIO_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
   if (cmd.id === 'hole' || cmd.id === 'circular-pattern' || cmd.id === 'linear-pattern' || cmd.id === 'mirror') {
     let wrapped = MCAD_AXIS_WRAPPED.get(cmd);
     if (!wrapped) {

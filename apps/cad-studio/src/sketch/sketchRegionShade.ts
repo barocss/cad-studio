@@ -17,7 +17,7 @@ import { commands, type Ctx } from '@barocss/cad-model/app';
 import { withNode, type ModelNode, type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { getSketchShapes } from './sketch2dTransform';
-import { reconcileSelectedRegionIds, resolveSmartAutoRegionProfile } from './sketchUxV2';
+import { expandSketchShapesForRegions, reconcileSelectedRegionIds, resolveSmartAutoRegionProfile } from './sketchUxV2';
 import { analyzeSketchDiagnostics, type SketchDiagnosticsReport } from './sketchDiagnostics';
 import { collectSketchRegions, type VectorNetworkRegion } from './vectorNetworkSketch';
 
@@ -315,7 +315,7 @@ export function classifySketchRegionsForShade(
     return { regions: [], hoveredRegion: null, activeSolidIds: [], totalActiveAreaMm2: 0, hasSelfIntersection: false };
   }
   const allShapes = getSketchShapes(sketch);
-  const eligible = allShapes.filter(s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve');
+  const eligible = expandSketchShapesForRegions(allShapes);
   if (eligible.length === 0) {
     return { regions: [], hoveredRegion: null, activeSolidIds: [], totalActiveAreaMm2: 0, hasSelfIntersection: false };
   }

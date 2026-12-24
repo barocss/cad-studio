@@ -113,7 +113,7 @@ interface StudioCommandLaunch {
  * Surface Patch (#702) so the pick filter never stays stuck on `'face'`.
  */
 export function isDualFaceAndEdgePrereq(rawReason: string): boolean {
-  return /\bselect a face\b.*\bedge\b|\bface\b.*\bstraight edge\b|\bwall\b.*\bcap edge\b|면.*모서리/i.test(rawReason);
+  return /\bselect a face\b.*\bedge\b|\bface\b.*\bstraight edge\b|\bstraight edge\b.*\b(?:planar )?(?:mating )?face\b|\bedge\b.*\bmating face\b|\bwall\b.*\bcap edge\b|면.*모서리|모서리.*면/i.test(rawReason);
 }
 
 export function preferredPickFilterForPrereq(
@@ -126,12 +126,16 @@ export function preferredPickFilterForPrereq(
     || /\bsketch(?:es)?\b|\bprofile(?:s)?\b|스케치|프로파일/i.test(rawReason);
   if (needsSketchProfile) return 'all';
   if (prereq.action !== 'pick') return null;
-  // Dual face+edge prerequisites (e.g. Pivot/Rotate Face, #1415): if the user already
-  // picked a face, guide them to pick the hinge edge without clearing the face; otherwise
-  // keep the filter open ('all') so they can select a face first instead of deadlocking.
+  // Dual face+edge prerequisites (e.g. Pivot/Rotate Face #1415, Tab & Slot #1428):
+  // - If the user already picked a face, guide them to pick the edge without clearing the face.
+  // - If the user already picked an edge, guide them to pick the mating face without clearing the edge.
+  // - Otherwise keep the filter open ('all') so either the edge or the face can be picked first.
   if (isDualFaceAndEdgePrereq(rawReason)) {
     if (selection && selection.faces.length > 0 && selection.edges.length === 0) {
       return 'edge';
+    }
+    if (selection && selection.edges.length > 0 && selection.faces.length === 0) {
+      return 'face';
     }
     return 'all';
   }

@@ -87,8 +87,8 @@ function CopyMeasureButton({
   );
 }
 
-interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onPin?(): void; canPinCanvasDim?: boolean; pinnedCanvasDimCount?: number; onPinCanvasDim?(): void; onClearPinnedCanvasDims?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string }; onApplyDrivingDistance?(targetInput: number | string): { ok: true } | { error: string }; drivingDistanceSameBody?: boolean; parameters?: Readonly<Record<string, number>> }
-export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, canPinCanvasDim, pinnedCanvasDimCount = 0, onPinCanvasDim, onClearPinnedCanvasDims, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable, onApplyDrivingDistance, drivingDistanceSameBody, parameters }: MeasurementInspectorProps) {
+interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onClearTargets?(): void; onPin?(): void; canPinCanvasDim?: boolean; pinnedCanvasDimCount?: number; onPinCanvasDim?(): void; onClearPinnedCanvasDims?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string }; onApplyDrivingDistance?(targetInput: number | string): { ok: true } | { error: string }; drivingDistanceSameBody?: boolean; parameters?: Readonly<Record<string, number>> }
+export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onClearTargets, onPin, canPinCanvasDim, pinnedCanvasDimCount = 0, onPinCanvasDim, onClearPinnedCanvasDims, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable, onApplyDrivingDistance, drivingDistanceSameBody, parameters }: MeasurementInspectorProps) {
   const [drivenName, setDrivenName] = useState('');
   const [drivenError, setDrivenError] = useState<string | null>(null);
   const [promoteName, setPromoteName] = useState('');
@@ -279,9 +279,32 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
                 <span>{t('measure.pinCanvasDim')}</span>
               </Button>
             )}
+            {targets.length > 0 && onClearTargets && (
+              <Button
+                size="sm"
+                variant="ghost"
+                type="button"
+                data-measure-clear-targets="true"
+                aria-label={t('measure.clearSelection')}
+                className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+                onClick={onClearTargets}
+              >
+                {t('measure.clearSelection')}
+              </Button>
+            )}
             <ToolIconButton size="tiny" aria-label={t('measure.doneAria')} data-tip={t('measure.doneAria')} data-tip-key="Esc" data-tip-focus="" onClick={onClose}><Icon name="close" small /></ToolIconButton>
           </div>
         </div>
+        {targets.length === 0 && (
+          <div
+            className="mt-1 flex flex-col gap-1.5 rounded-md border border-border/60 bg-background/40 px-3 py-3 text-xs text-muted-foreground"
+            data-measure-empty-state="true"
+            role="status"
+          >
+            <div className="font-medium text-foreground">{t('measure.emptyTitle')}</div>
+            <div>{localizedPickHint('from')}</div>
+          </div>
+        )}
         {pinnedCanvasDimCount > 0 && onClearPinnedCanvasDims && (
           <div className="flex items-center justify-end pb-1">
             <Button
@@ -327,7 +350,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
             {onPin && <Button size="sm" variant="ghost" data-measure-focus onClick={onPin}>{t('measure.pinMeasurement')}</Button>}
           </div>
         )}
-        <details className="measure-details" data-measure-details="true">
+        {targets.length > 0 && <details className="measure-details" data-measure-details="true">
           <summary className="measure-details-summary">{t('measure.detailsToggle')}</summary>
           <div className="measure-details-body">
             <div className="muted small">{t('measure.focusHint')}</div>
@@ -439,8 +462,8 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
               <div className="kv">ΔZ <b>{measureQuantityText(deltas.dz, 3)} mm{extra(deltas.dz)}</b><CopyMeasureButton id="delta-z" label="ΔZ" value={formatCopyableScalar(deltas.dz, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
             </>}
           </div>
-        </details>
-        <div className="mt-2 flex flex-col gap-1.5 rounded-md border border-border/60 bg-background/40 p-2" data-dim3d-draft-card="true">
+        </details>}
+        {targets.length > 0 && <div className="mt-2 flex flex-col gap-1.5 rounded-md border border-border/60 bg-background/40 p-2" data-dim3d-draft-card="true">
           <div className="text-[10.5px] font-semibold uppercase tracking-[0.04em]">{t('dim3d.title')}</div>
           <div className="text-[10px] text-muted-foreground">{t('dim3d.roleHint')}</div>
           <div className={FIELD}>
@@ -534,10 +557,15 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
                   targets: dim3dValidation.draft.targetIds.length,
                   value: dim3dValidation.draft.valueMm,
                 })
-              : dim3dValidation.error}
+              : !parsedDim3dInput.ok || !Number.isFinite(parsedDim3dValue)
+              ? t('dim3d.err.invalidValue')
+              : t('dim3d.err.requiresTargets', {
+                  kind: t(`dim3d.kind.${dim3dKind}`),
+                  count: dim3dKind === 'parallel-face-distance' ? 2 : 1,
+                })}
           </div>
-        </div>
-        {!items.some(item => !item) && <div className="empty">{targets.length < 2 ? localizedPickHint(targets.length ? 'to' : 'from') : t('measure.clickAgainStartOver')}</div>}
+        </div>}
+        {targets.length > 0 && !items.some(item => !item) && <div className="empty">{targets.length < 2 ? localizedPickHint('to') : t('measure.clickAgainStartOver')}</div>}
       </aside>;
 }
 

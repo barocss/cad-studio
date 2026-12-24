@@ -18,6 +18,7 @@ import { Icon } from './atoms';
 
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { translateUxPolish } from '../i18n/uxPolishI18n';
 import { displayUnitToMm, formatLengthInUnit, mmToDisplayUnit, normalizeLengthUnit } from '../app/lengthUnitFormat';
 
@@ -64,7 +65,7 @@ export function sectionHandles(
       : p.face ? `face ${p.face}` : `plane ${i + 1}`;
     return [{
       id: i ? `section${i}` : 'section',
-      at, dir, label: `Section ${name}`, value: a?.at ?? p.offset,
+      at, dir, label: studioT(loadStudioLocale(), 'display.sectionDefaultName', { axis: name }), value: a?.at ?? p.offset,
       toValue: (start, mm) => sectionDragValue(range, start, a ? mm * dir[a.k] : -mm),
       format: v => formatLengthInUnit(v, units),
       // The drag stores a live plane. Release commits only while the same plane still owns the handle.

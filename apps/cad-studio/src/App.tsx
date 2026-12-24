@@ -81,6 +81,7 @@ import { appendSymmetryMirrorShape, getSketchShapes } from './sketch/sketch2dTra
 import { getSketchDerivedOps, MIN_REGION_AREA_MM2, syncSketchDerivedOps } from './sketch/vectorNetworkSketch';
 import {
   DEFAULT_SKETCH_TOOL_LOCKED,
+  expandSketchShapesForRegions,
   resolvePostDrawSketchTransition,
 } from './sketch/sketchUxV2';
 import {
@@ -530,7 +531,9 @@ function StudioShell() {
   const prevSketchToolRef = useRef(sketch?.tool ?? null);
   useEffect(() => {
     const nextTool = sketch?.tool ?? null;
-    if (prevSketchToolRef.current !== null && nextTool !== null && prevSketchToolRef.current !== nextTool) {
+    // Never clear canvasVectorMode when transitioning sketch.tool to 'select' — modes like
+    // 'fillet', 'scale', 'pen', 'pencil', 'paint-bucket' rely on sketch.tool === 'select' (#1425, #1436).
+    if (prevSketchToolRef.current !== null && nextTool !== null && nextTool !== 'select' && prevSketchToolRef.current !== nextTool) {
       setCanvasVectorMode(null);
     }
     prevSketchToolRef.current = nextTool;
@@ -782,7 +785,7 @@ function StudioShell() {
     };
     const shapes = getSketchShapes(geometrySketch);
     const dofReport = shapes.length > 0 ? computeSketchDofReport(geometrySketch) : null;
-    const eligible = shapes.filter(s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve');
+    const eligible = expandSketchShapesForRegions(shapes);
     const regions = eligible.length > 0
       ? detectSketchRegions(eligible).filter(r => Math.abs(r.area) >= MIN_REGION_AREA_MM2)
       : [];

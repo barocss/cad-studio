@@ -953,7 +953,16 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
         <div className={'sk-status' + (status.warn ? ' open' : '')} role="status"><i />{status.text}</div>
       )}
       {!finishError && !error && !splineError && SKETCH_MODIFY_TOOL_HINTS[sketch.tool] && (
-        <div className="sk-status" role="status" data-sketch-tool-hint={sketch.tool}><i />{SKETCH_MODIFY_TOOL_HINTS[sketch.tool]}</div>
+        <div className="sk-status" role="status" data-sketch-tool-hint={sketch.tool}>
+          <i />
+          {sketch.tool === 'trim'
+            ? t('sketch.modify.hint.trim')
+            : sketch.tool === 'extend'
+              ? t('sketch.modify.hint.extend')
+              : sketch.tool === 'split'
+                ? t('sketch.modify.hint.split')
+                : SKETCH_MODIFY_TOOL_HINTS[sketch.tool]}
+        </div>
       )}
       {!finishError && !error && !splineError && coordinateFeedback && <div className="sk-status open" role="status" aria-label="Coordinate input result">{coordinateFeedback}</div>}
       {(finishError ?? error ?? splineError) && (() => {

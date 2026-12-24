@@ -62,3 +62,41 @@ test('localizeSketchOffsetError translates offset validation and collapse errors
   const rectEn = localizeSketchOffsetError('Offset inward collapses the rectangle. Reduce Offset distance and try again.', tEn);
   assert.match(rectEn, /Offset inward collapses the rectangle/);
 });
+
+test('Unexploded sketch text exposes extrudable glyph regions (#1425) & Center Arc precision Enter commits 270° (#1436)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { fontFromBytes } = await import('@barocss/cad-model/api');
+  const { pinBlobs } = await import('@barocss/cad-model/doc');
+  const { createSketchTextShape, detectSketchRegions } = await import('@barocss/cad-model/sketch');
+  const { registerDefaultCadExtensions } = await import('@barocss/cad-worker');
+  const { expandSketchShapesForRegions, hasAutoExtrudableRegion } = await import('../src/sketch/sketchUxV2');
+  const { applyPrecisionKey, constrainCentreArcByPrecision, createPrecisionDrawState } = await import('../src/sketch/precisionDrawInput');
+
+  registerDefaultCadExtensions();
+  const fontBytes = readFileSync(resolve(process.cwd(), 'public/fonts/ABeeZee-Regular.ttf'));
+  const font = await fontFromBytes(new Uint8Array(fontBytes), { filename: 'ABeeZee-Regular.ttf' });
+  const release = pinBlobs([font.blob]);
+  try {
+    const textShape: SketchShape = createSketchTextShape({ at: [0, 0], text: 'CAD', size: 12, font });
+    const expanded = expandSketchShapesForRegions([textShape]);
+    assert.ok(expanded.length >= 3, 'Unexploded "CAD" text should expand into closed glyph polygons');
+    assert.ok(detectSketchRegions(expanded).length >= 3, 'Expanded text glyphs should produce extrudable regions');
+    assert.equal(hasAutoExtrudableRegion([textShape]), true);
+  } finally {
+    release();
+  }
+
+  // Center Arc 270° precision typing + Enter commit
+  let st = createPrecisionDrawState('arc-sweep');
+  for (const ch of ['2', '7', '0']) {
+    const step = applyPrecisionKey(st, ch, `Digit${ch}`, {}, false);
+    assert.equal(step.handled, true);
+    st = step.state;
+  }
+  const commit = applyPrecisionKey(st, 'Enter', 'Enter', {}, false);
+  assert.equal(commit.handled, true);
+  assert.equal(commit.action, 'commit');
+  const constrained = constrainCentreArcByPrecision([0, 0], [10, 0], 1, [10, 0], commit.state);
+  assert.ok(Math.abs((constrained.sweepRad * 180) / Math.PI - 270) < 1e-4, 'Center arc should commit exact 270° major arc');
+});
