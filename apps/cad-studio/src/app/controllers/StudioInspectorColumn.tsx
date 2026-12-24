@@ -752,6 +752,8 @@ export function StudioInspectorColumn({
             <BomPanel
               doc={doc}
               name={fileName}
+              bodies={bodies}
+              material={c.material}
               evaluate={d => (
                 d === doc && bodies.length > 0 && fresh && !busy && bodies.every(b => b.mass !== null)
                   ? Promise.resolve({ ok: true as const, revision: revision.current++, wallTime: 0, bodies })
@@ -759,6 +761,7 @@ export function StudioInspectorColumn({
               )}
               onCommit={next => commit(next, false)}
               onClose={() => setBomOpen(false)}
+              onOpenCutList={() => setCutListView(true)}
               onError={(title, hint) => setToast({ title, hint, detail: '', documentSource: { doc, name: fileName } })}
             />
             <Suspense fallback={null}>
@@ -1326,9 +1329,19 @@ export function StudioInspectorColumn({
               deleteSelection,
               exportSelectedStep: indices => { void modelExports.exportSelectedBodiesStep(indices); },
               exportSelectedStl: () => modelExports.askSelectedStlExport(),
-              onRunMeshCommand: cmdId => {
+              onRunMeshCommand: (cmdId, targetBody) => {
                 const cmd = commands.find(item => item.id === cmdId) ?? PALETTE_EXTRA.find(item => item.id === cmdId);
-                if (cmd) start(cmd);
+                if (!cmd) return;
+                if (targetBody) {
+                  const bodyIdx = bodies.findIndex(item => item.key === targetBody.key);
+                  if (bodyIdx >= 0) {
+                    const nextSel = { faces: [], edges: [], bodies: [bodyIdx] };
+                    setSelection(nextSel);
+                    start(cmd, undefined, nextSel);
+                    return;
+                  }
+                }
+                start(cmd);
               },
             }}
           >

@@ -421,6 +421,21 @@ function StudioShell() {
     setDesignPluginTab(next);
   }, [designPluginTab, discardRouteRef, dockDocked, layout, routePanelOpen, setRoutePanelOpen]);
 
+  useEffect(() => {
+    const onOpenPlugin = (event: Event) => {
+      const tab = (event as CustomEvent<{ tab?: DesignPluginTab }>).detail?.tab;
+      if (tab === 'convergent' || tab === 'mold' || tab === 'vcarve') {
+        setDesignPluginTab(tab);
+        setCarvePanelOpen(false);
+        setTpmsLatticePanelOpen(false);
+        layout.setDockCollapsed(false);
+        if (!dockDocked) layout.setDockSheet(true);
+      }
+    };
+    window.addEventListener('barocss:open-design-plugin', onOpenPlugin);
+    return () => window.removeEventListener('barocss:open-design-plugin', onOpenPlugin);
+  }, [dockDocked, layout]);
+
   const handleStartCarveSketchOnPlane = useCallback((slot: CarveViewSlotId) => {
     const meta = CARVE_SLOT_META[slot];
     const plane = sketchPlaneFromNode({

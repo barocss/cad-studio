@@ -165,4 +165,39 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
     assert.equal(formatTreeFeatureLabel('Split by surface', 'ko'), '분할 (곡면 기준)');
     assert.equal(formatTreeFeatureLabel('Thicken Surface Extrude 1 5', 'ko'), '두께 주기 곡면 돌출 1 5');
   });
+
+  it('localizes Sheet Metal Labs and Mesh Labs labels, choices, tooltips, and refusals in KO (#1401)', () => {
+    // Sheet Metal Hem 4 types & Profile 4 shapes
+    assert.equal(translateNodeChoiceLabel('ko', 'Open (180° + gap)'), '열림 (180° + 간격)');
+    assert.equal(translateNodeChoiceLabel('ko', 'Closed (flat 180°)'), '닫힘 (평면 180°)');
+    assert.equal(translateNodeChoiceLabel('ko', 'Teardrop'), '물방울형');
+    assert.equal(translateNodeChoiceLabel('ko', 'Rolled'), '말림형');
+    assert.equal(translateNodeChoiceLabel('ko', 'L bracket'), 'L 브래킷');
+    assert.equal(translateNodeChoiceLabel('ko', 'U channel'), 'U 채널');
+    assert.equal(translateNodeChoiceLabel('ko', 'Z'), 'Z 형상');
+    assert.equal(translateNodeChoiceLabel('ko', 'Hat'), '햇(Hat) 형상');
+
+    // Sheet Metal & Mesh Labs tree/field headers
+    assert.equal(formatTreeFeatureLabel('SHEET PLATE T1.5', 'ko'), '판금 플레이트 T1.5');
+    assert.equal(formatTreeFeatureLabel('JOG 10 × 15', 'ko'), '조그 10 × 15');
+    assert.equal(translateNodeFieldLabel('ko', 'Keep %'), '유지 비율 (%)');
+    assert.equal(translateNodeFieldLabel('ko', 'Max error (0: none)'), '최대 오차 (0: 없음)');
+    assert.equal(translateNodeFieldLabel('ko', 'Crease angle (0: regions only)'), '주름 각도 (0: 영역만)');
+    assert.equal(translateNodeFieldLabel('ko', 'Voxel'), '복셀 크기');
+    assert.equal(translateNodeFieldLabel('ko', 'Drain Ø'), '배출구 지름');
+
+    // Sheet Metal & Mesh Labs ribbon tooltips via classifyCommandPrereq
+    for (const raw of [
+      'Pick one straight edge on the skin of a sheet-metal body.',
+      'Select one mesh or solid body to slice.',
+      'There is no body to hollow.',
+      'There is no body to fill.',
+      'There is no body to split.',
+      'Select one planar, cylindrical, or smooth curved face on a solid body for Cell Grid.',
+    ]) {
+      const classified = classifyCommandPrereq(raw, 'ko');
+      assert.notEqual(classified.reason, raw, `Expected KO translation for tooltip: ${raw}`);
+      assert.match(classified.reason, /[가-힣]/, `Expected Korean text for tooltip: ${raw}`);
+    }
+  });
 });

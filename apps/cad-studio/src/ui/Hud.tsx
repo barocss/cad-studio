@@ -1114,7 +1114,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               : null;
           const isSignedSurfaceOffset =
             (active.cmd.id === 'trim-surface' && field.key === 'offset')
-            || (active.cmd.id === 'offset-surface' && field.key === 'distance');
+            || (active.cmd.id === 'offset-surface' && field.key === 'distance')
+            || (active.cmd.id === 'gusset' && field.key === 'offset')
+            || (active.cmd.id === 'fit-mesh-section' && field.key === 'offset');
           const sMax = isSignedSurfaceOffset
             ? Math.max(25, Math.ceil(Math.abs(curNum) * 2.5))
             : Number.isFinite(rawMax) && Number(rawMax) <= 360

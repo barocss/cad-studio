@@ -161,6 +161,30 @@ export const TOGGLE_SECTION_VIEW_COMMAND: Command = {
   ),
 };
 
+export const CONVERGENT_MESH_COMMAND: Command = {
+  id: 'convergent-mesh',
+  label: 'Convergent Mesh',
+  icon: 'cad-solid',
+  group: 'modify',
+  keywords: 'convergent mesh brep scan reverse engineer hole boss datum cut 컨버전트 메시 역설계 솔리드 변환',
+  hint: 'Open the Convergent Mesh panel to reverse-engineer scan meshes to B-Rep or apply analytic holes, bosses, and datum cuts',
+  available: () => OK,
+};
+
+export const SUBD_TO_NURBS_COMMAND: Command = {
+  id: 'subd-to-nurbs',
+  label: 'Convert SubD to NURBS / B-Rep',
+  icon: 'cad-solid',
+  group: 'modify',
+  keywords: 'subd nurbs brep convert solid freeze subdivision 서브디비전 변환 솔리드 넙스',
+  hint: 'Switch a SubD body into the Solid workbench as an exact B-Rep solid ready for Hole, Fillet, Shell, and Boolean operations',
+  available: ctx => (
+    ctx.doc.nodes.some(n => n.kind === 'subd' && !n.suppressed)
+      ? OK
+      : { ok: false, reason: 'Create a SubD body first to convert it to NURBS / B-Rep.' }
+  ),
+};
+
 /** The studio's own commands in the palette, after the model's (G17's 3D sketch). */
 export const PALETTE_EXTRA = [
   SKETCH3D_COMMAND,
@@ -176,6 +200,8 @@ export const PALETTE_EXTRA = [
   FRAME_CUT_LIST_COMMAND,
   SOLID_TO_MESH_COMMAND,
   MESH_REPAIR_COMMAND,
+  CONVERGENT_MESH_COMMAND,
+  SUBD_TO_NURBS_COMMAND,
   TOGGLE_DOC_UNITS_COMMAND,
   ADD_ASSEMBLY_MATE_COMMAND,
   OPEN_VERIFICATION_LABS_COMMAND,

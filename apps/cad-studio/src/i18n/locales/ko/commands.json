@@ -742,5 +742,9 @@
   "tooltip.frameCutList": "프레임 부재별 길이·연귀 절단각 요약표(컷리스트)를 열고 CSV 및 네스팅 내보내기를 실행합니다.",
   "ribbon.group.output": "출력",
   "ribbon.splitSection.meshReverse": "메시 역설계",
-  "ribbon.splitSection.meshLattice": "래티스 및 격자"
+  "ribbon.splitSection.meshLattice": "래티스 및 격자",
+  "cmd.convergentMesh": "컨버전트",
+  "tooltip.convergentMesh": "컨버전트 메시 패널을 열어 스캔 메시를 B-Rep으로 역설계하거나 해석적 구멍·보스·절단을 적용합니다.",
+  "cmd.subdToNurbs": "SubD → NURBS / B-Rep 변환",
+  "tooltip.subdToNurbs": "SubD 극한 곡면을 편집 가능한 NURBS/B-Rep 솔리드로 확정하고 솔리드 도구(구멍·필렛·쉘·결합)로 전환합니다."
 }

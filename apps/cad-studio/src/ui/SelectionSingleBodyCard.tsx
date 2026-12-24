@@ -49,7 +49,7 @@ export interface SelectionSingleBodyCardProps {
     setCutListView(open: boolean): void;
     separate(body: BodyResult): void;
     printFace?: { apply(body: BodyResult, faceIndex: number): void; reset(body: BodyResult): void };
-    onRunMeshCommand?(commandId: MeshQuickActionId): void;
+    onRunMeshCommand?(commandId: MeshQuickActionId, body?: BodyResult): void;
   };
   showMeshWireframe?: boolean;
   onToggleMeshWireframe?: () => void;

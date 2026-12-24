@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOMAIN_RIBBON_GROUPS, resolveCommandsById, ribbonShortLabel } from '../src/app/designRibbonDomains';
 import { SKETCH3D_COMMAND } from '../src/skeleton/useSkeletonEditor';
+import { CONVERGENT_MESH_COMMAND, PALETTE_EXTRA, SUBD_TO_NURBS_COMMAND } from '../src/app/studioConstants';
+import { nextUniqueMeshBodyName } from '../src/ui/meshToBrepFlowModel';
+import { evaluateHudDomainGuards } from '../src/ui/hudDomainGuards';
+import { replaceInternalBodyIds } from '../src/ui/FeatureFailureNotice';
+import { formatTreeBodyDisplayName } from '../src/ui/BodyBrowserRows';
+import { isTrackableModelCommandId } from '../src/app/repeatCommand';
 
 test('Frames ribbon exposes 3D Sketch and Surface ribbon exposes Boundary Fill', () => {
   const framesIds = DOMAIN_RIBBON_GROUPS.frames.flatMap(g => g.ids);
@@ -74,4 +80,45 @@ test('#1391: Frames ribbon exposes Cut List, Mesh ribbon compacts into split ite
   assert.equal(formatTreeFeatureLabel('Surface patch · G1', 'ko'), '곡면 패치 · G1');
   assert.equal(formatTreeFeatureLabel('Surface deboss · BAROCSS', 'ko'), '곡면 디보스 · BAROCSS');
   assert.equal(formatTreeFeatureLabel('Sweep along coil', 'ko'), '코일 스윕');
+});
+
+test('Mesh Labs & Frame Labs Wave 10B guards: unique mesh naming, decimate keep bounds, palette commands, internal ID cleanup & repeat filter (#1398, #1399, #1400)', () => {
+  // 1. Convergent Mesh & SubD->NURBS commands registered in Ctrl+K palette
+  assert.ok(PALETTE_EXTRA.some(c => c.id === CONVERGENT_MESH_COMMAND.id && /컨버전트/.test(c.keywords ?? '')));
+  assert.ok(PALETTE_EXTRA.some(c => c.id === SUBD_TO_NURBS_COMMAND.id && /nurbs/i.test(c.keywords ?? '')));
+
+  // 2. Unique numbered mesh body names avoid duplicate `Mesh Box Mesh`
+  const emptyDoc = { version: 1 as const, parameters: {}, nodes: [] };
+  const first = nextUniqueMeshBodyName(emptyDoc, 'Box');
+  assert.equal(first, 'Box Mesh 1');
+  const second = nextUniqueMeshBodyName(
+    { ...emptyDoc, nodes: [{ kind: 'mesh', name: first, unit: 'mm', positions: [], indices: [] } as never] },
+    'Mesh Box Mesh',
+  );
+  assert.equal(second, 'Box Mesh 2');
+
+  // 3. Decimate Keep % client-side validation blocks 0, -10, and 100 immediately
+  const makeDecimateActive = (keep: number) => ({
+    cmd: { id: 'decimate', label: 'Simplify mesh', icon: 'cad-decimate', group: 'modify' as const, available: () => ({ ok: true as const }) },
+    ctx: { doc: emptyDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } },
+    values: { target: 'ratio', keep },
+    preview: 'ok' as const,
+  });
+  for (const badKeep of [0, -10, 100]) {
+    const guard = evaluateHudDomainGuards(makeDecimateActive(badKeep), 'ko');
+    assert.equal(guard.domainBlocked, true, `Keep % = ${badKeep} must be immediately blocked`);
+    assert.match(guard.domainErrorSummary ?? '', /1%.*99%/);
+  }
+  assert.equal(evaluateHudDomainGuards(makeDecimateActive(50), 'ko').domainBlocked, false);
+
+  // 4. Internal body ID `b0_part7` replaced with readable member label
+  const cleanedKo = replaceInternalBodyIds('Cannot cap b0_part7 (butted end)', 'ko');
+  assert.ok(!cleanedKo.includes('b0_part7'), `expected no raw b0_part7, got: ${cleanedKo}`);
+  assert.ok(cleanedKo.includes('부재 #8'), `expected readable member label, got: ${cleanedKo}`);
+
+  // 5. Browser tree compacts frame member names while preserving member index `#3`
+  assert.equal(formatTreeBodyDisplayName('Frame RHS 40×40×3 · 8 members · member 3'), 'Frame RHS 40×40×3 #3');
+
+  // 6. Flat pattern modal command does not linger as Repeat Last Command (`전개도 ⇧R`) across domain switches
+  assert.equal(isTrackableModelCommandId('sheet-flat-pattern'), false);
 });

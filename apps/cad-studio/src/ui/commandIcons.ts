@@ -131,6 +131,8 @@ const COMMAND_ICONS: Readonly<Record<string, string>> = {
   'cell-grid': 'cad-cell-grid',
   'solid-to-mesh': 'cad-decimate',
   'mesh-repair': 'build',
+  'convergent-mesh': 'cad-solid',
+  'subd-to-nurbs': 'cad-solid',
   'convert-mesh-to-cad': 'cad-box',
   solid: 'cad-box',
 };

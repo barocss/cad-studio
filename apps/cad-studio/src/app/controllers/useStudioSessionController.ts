@@ -32,7 +32,8 @@ import {
   type PcbStepManifest,
 } from '@barocss/cad-model/assembly';
 import { usePcbRevisionController } from './usePcbRevisionController';
-import { carrySelection, commands, featureOfPick, patchValues, refOf, selectedBodies, subdNodeOf, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app';
+import { carrySelection, commands, featureOfPick, patchValues, refOf, selectedBodies, subdNodeOf, withLook, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app';
+import { nextUniqueMeshBodyName } from '../../ui/meshToBrepFlowModel';
 import { explodeTextNodeInDoc } from '@barocss/cad-model/app';
 import { isRefusal } from '@barocss/cad-model/engine';
 import { bodyName, lookOf } from '@barocss/cad-model/app';
@@ -1593,8 +1594,11 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     if (repeatFeedbackTimerRef.current) clearTimeout(repeatFeedbackTimerRef.current);
   }, []);
   const repeatLastCommandRef = useRef<() => boolean>(() => false);
+  const editRepairRef = useRef<((index: number) => Promise<void>) | null>(null);
 
-  const start = useCallback((cmd: Command, initial?: Values): boolean => {
+  const start = useCallback((cmd: Command, initial?: Values, selectionOverride?: Selection): boolean => {
+    const activeSelection = selectionOverride ?? selection;
+    const activeCtx: Ctx = selectionOverride ? { ...ctx, selection: selectionOverride } : ctx;
     if (cmd.id === REPEAT_LAST_COMMAND_ID) {
       return repeatLastCommandRef.current();
     }
@@ -1657,7 +1661,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     }
     const launched = launchStudioCommand(cmd, initial, {
       model: {
-        doc, evaluated, ctx, selection, bodies, unavailable: modelUnavailable, fresh, busy, nativeVertexReady,
+        doc, evaluated, ctx: activeCtx, selection: activeSelection, bodies, unavailable: modelUnavailable, fresh, busy, nativeVertexReady,
         hasPlacedSelection: instanceSel.length > 0, activeConstructionPlane: editNode, variant: variants.showing,
       },
       owner: {
@@ -1677,6 +1681,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
           setPalette(false); setRendering(false); setPlaying(false); setDrawing(false);
         },
         clearInputNotice: () => setToast(null),
+        clearActiveCommand: () => cancel(),
         onStartSketch: resumeCommand => {
           pendingAfterSketchCommandRef.current = resumeCommand ?? null;
           setToast(null);
@@ -1794,10 +1799,12 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
           setCutListView(true);
         },
         convertSolidToMesh: () => {
-          const pickedSolid = selectedBodies(selection)
-            .map(idx => bodies[idx])
+          const liveDoc = docNow.current;
+          const liveBodies = bodiesRef.current;
+          const pickedSolid = selectedBodies(activeSelection)
+            .map(idx => liveBodies[idx])
             .find(b => Boolean(b && b.family !== 'faceted' && b.mesh.indices.length > 0));
-          const target = pickedSolid ?? bodies.find(b => b.family !== 'faceted' && b.mesh.indices.length > 0);
+          const target = pickedSolid ?? liveBodies.find(b => b.family !== 'faceted' && b.mesh.indices.length > 0);
           if (!target) return;
           const locale = loadStudioLocale();
           if (!validateRenderMeshBuffer(target.mesh)) {
@@ -1808,8 +1815,9 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
             });
             return;
           }
-          const meshName = `${bodyName(doc, target)} Mesh`;
-          const nextDoc: StudioDoc = withNode(doc, {
+          const meshName = nextUniqueMeshBodyName(liveDoc, bodyName(liveDoc, target));
+          const hiddenOriginDoc = withLook(liveDoc, target, { hidden: true });
+          const nextDoc: StudioDoc = withNode(hiddenOriginDoc, {
             kind: 'mesh',
             name: meshName,
             unit: 'mm',
@@ -1830,16 +1838,60 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
           });
         },
         repairMesh: () => {
-          const pickedMesh = selectedBodies(selection)
-            .map(idx => bodies[idx])
+          cancel();
+          const liveDoc = docNow.current;
+          const liveBodies = bodiesRef.current;
+          const pickedMesh = selectedBodies(activeSelection)
+            .map(idx => liveBodies[idx])
             .find(b => Boolean(b && b.family === 'faceted'));
           let nodeIdx = pickedMesh ? refOf(pickedMesh).node : -1;
-          if (nodeIdx < 0 || doc.nodes[nodeIdx]?.kind !== 'mesh') {
-            for (let i = doc.nodes.length - 1; i >= 0; i--) {
-              if (doc.nodes[i]?.kind === 'mesh') { nodeIdx = i; break; }
+          if (nodeIdx >= 0 && liveDoc.nodes[nodeIdx]?.kind !== 'mesh') {
+            // Walk up parent links if a derived mesh feature (e.g. decimate) is selected.
+            const visited = new Set<number>();
+            let cur: number | undefined = nodeIdx;
+            while (cur !== undefined && !visited.has(cur)) {
+              visited.add(cur);
+              const node: ModelNode | undefined = liveDoc.nodes[cur];
+              if (node?.kind === 'mesh') { nodeIdx = cur; break; }
+              const parentRef: unknown = node && 'parent' in node && node.parent && typeof node.parent === 'object' && 'node' in node.parent
+                ? (node.parent as { node?: number }).node
+                : undefined;
+              cur = typeof parentRef === 'number' ? parentRef : undefined;
             }
           }
-          if (nodeIdx >= 0) void editRepair(nodeIdx);
+          if (nodeIdx < 0 || liveDoc.nodes[nodeIdx]?.kind !== 'mesh') {
+            for (let i = liveDoc.nodes.length - 1; i >= 0; i--) {
+              if (liveDoc.nodes[i]?.kind === 'mesh') { nodeIdx = i; break; }
+            }
+          }
+          if (nodeIdx >= 0) void editRepairRef.current?.(nodeIdx);
+        },
+        openConvergentMesh: () => {
+          cancel();
+          setPalette(false);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('barocss:open-design-plugin', { detail: { tab: 'convergent' } }));
+          }
+        },
+        convertSubdToNurbs: () => {
+          cancel();
+          setPalette(false);
+          if (cageEdRef.current.session) cageEdRef.current.done();
+          const liveDoc = docNow.current;
+          const liveBodies = bodiesRef.current;
+          const subdBodyIdx = liveBodies.findIndex(b => liveDoc.nodes[refOf(b).node]?.kind === 'subd');
+          const locale = loadStudioLocale();
+          if (subdBodyIdx >= 0) {
+            setSelection({ faces: [], edges: [], bodies: [subdBodyIdx] });
+            setToast({
+              title: studioT(locale, 'subd.nurbsReadyTitle'),
+              hint: studioT(locale, 'subd.nurbsReadyHint', { name: bodyName(liveDoc, liveBodies[subdBodyIdx]) }),
+              detail: '',
+            });
+          }
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('barocss:switch-design-domain', { detail: { domain: 'solid' } }));
+          }
         },
         cut: () => {
           cancel();
@@ -2823,6 +2875,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     },
     onNotice: setToast,
   });
+  editRepairRef.current = editRepair;
   const { meshAsk, setMeshAsk, stage, stageProgress, repairAsk, setRepairAsk, stopStage } = meshImport;
 
   useEffect(() => {

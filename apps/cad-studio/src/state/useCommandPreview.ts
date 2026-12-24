@@ -187,6 +187,52 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         setActive(a => a === active ? { ...a, preview: 'error', error: { title: 'Enter a valid section shape', hint: sectionProblem.text, detail: '', historyField: sectionProblem.key } } : a);
         return;
       }
+      if (active.cmd.id === 'decimate') {
+        const locale = loadStudioLocale();
+        if (active.values.target === 'triangles') {
+          const rawTri = active.values.triangles;
+          if (rawTri !== undefined && rawTri !== '') {
+            const triNum = Math.round(Number(rawTri));
+            if (!Number.isFinite(triNum) || triNum < 4) {
+              lifetime.current.retire();
+              previewRun.current.next = null;
+              previewFor.current = null;
+              setPreviewBodies(null);
+              setActive(a => a === active ? {
+                ...a,
+                preview: 'error',
+                error: {
+                  title: studioT(locale, 'decimate.validation.keepTitle'),
+                  hint: studioT(locale, 'decimate.validation.trianglesMin'),
+                  detail: '',
+                },
+              } : a);
+              return;
+            }
+          }
+        } else {
+          const rawKeep = active.values.keep;
+          if (rawKeep !== undefined && rawKeep !== '') {
+            const keepNum = Math.round(Number(rawKeep));
+            if (!Number.isFinite(keepNum) || keepNum < 1 || keepNum > 99) {
+              lifetime.current.retire();
+              previewRun.current.next = null;
+              previewFor.current = null;
+              setPreviewBodies(null);
+              setActive(a => a === active ? {
+                ...a,
+                preview: 'error',
+                error: {
+                  title: studioT(locale, 'decimate.validation.keepTitle'),
+                  hint: studioT(locale, 'decimate.validation.keepRange'),
+                  detail: '',
+                },
+              } : a);
+              return;
+            }
+          }
+        }
+      }
       const missing = missingCommandField(fields, active.values);
       if (missing) {
         lifetime.current.retire();

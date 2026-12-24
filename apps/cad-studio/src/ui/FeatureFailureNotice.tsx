@@ -90,6 +90,19 @@ export function localizeFailureBadge(code: string | undefined, locale: StudioLoc
  * removes bracketed raw codes like `[EDGE_NOT_SHEET]`, replaces internal topology IDs
  * (`n3.leg0.a|n3.start`, `(b4)`, `b1`), and translates known sheet/surface refusal details.
  */
+const MEMBER_LABEL_PREFIX: Readonly<Record<StudioLocale, string>> = Object.freeze({
+  en: 'Member #',
+  ko: '부재 #',
+});
+
+/** Replaces raw internal body/part keys such as `b0_part7` or `(b0_part7)` with readable member labels (#1398). */
+export function replaceInternalBodyIds(text: string, locale: StudioLocale): string {
+  const prefix = MEMBER_LABEL_PREFIX[locale] ?? MEMBER_LABEL_PREFIX.en;
+  return text
+    .replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, '')
+    .replace(/\bb\d+_part(\d+)\b/g, (_match, partIdx: string) => `${prefix}${Number(partIdx) + 1}`);
+}
+
 export function sanitizeKernelDetailText(
   detail: string | undefined,
   doc: StudioDoc | undefined,
@@ -123,7 +136,7 @@ export function sanitizeKernelDetailText(
     return studioT(locale, 'diagnostic.edgeNotSheet.skinPlanarDetail');
   }
 
-  const withoutParenBodyKey = stripped.replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, '');
+  const withoutParenBodyKey = replaceInternalBodyIds(stripped, locale);
   const humanized = humanizeHudStepText(withoutParenBodyKey, doc);
   return translateNoticeText(locale, humanized);
 }
@@ -542,7 +555,7 @@ export function FeatureFailureNotice({
               ? t(mappedCode.titleKey)
             : isGenericBuildFailure
               ? t('diagnostic.genericBuildFailed.title')
-              : localizeValidationTitle(rawTitle) ?? translateNoticeText(locale, humanizeHudStepText(error.title.replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, ''), doc));
+              : localizeValidationTitle(rawTitle) ?? translateNoticeText(locale, humanizeHudStepText(replaceInternalBodyIds(error.title, locale), doc));
   const displayHint = textReliefRefusal && textReliefRefusal.code !== 'GENERIC_REFUSAL'
     ? textReliefRefusal.message
     : isOpeningShellLimit
@@ -559,14 +572,14 @@ export function FeatureFailureNotice({
                 ? t(mappedCode.hintKey)
                 : isGenericHint
                   ? (localizeFeatureSpecificGenericHint(error.failedFeature, codeUpper, locale) ?? t('diagnostic.genericBuildFailed.hint'))
-                  : localizeValidationHint(rawHint) ?? translateNoticeText(locale, humanizeHudStepText(error.hint.replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, ''), doc));
+                  : localizeValidationHint(rawHint) ?? translateNoticeText(locale, humanizeHudStepText(replaceInternalBodyIds(error.hint, locale), doc));
   const displayBadge = isEdgeNotSheetFailure
     ? t('diagnostic.edgeNotSheet.badge')
     : mappedCode
       ? t(mappedCode.badgeKey)
       : localizeFailureBadge(kd.diagnosticCode, locale);
   const rawDisplayFailedFeature = error.failedFeature && !/no matching history step/i.test(error.failedFeature)
-    ? humanizeHudStepText(error.failedFeature.replace(/\s*\(b\d+(?:_part\d+|_neg|_pos)?\)/g, ''), doc)
+    ? humanizeHudStepText(replaceInternalBodyIds(error.failedFeature, locale), doc)
     : undefined;
   const displayFailedFeature = rawDisplayFailedFeature && isTextReliefRefusal
     ? formatTextReliefTargetDisplay(rawDisplayFailedFeature, locale)

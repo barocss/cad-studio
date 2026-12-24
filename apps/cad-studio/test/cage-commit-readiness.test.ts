@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cageDoneReadiness, type CageBuildReceipt } from '../src/subd/cageCommitReadiness';
+import { cageDoneReadiness, detectCageSelfIntersections, type CageBuildReceipt } from '../src/subd/cageCommitReadiness';
+import { commands } from '@barocss/cad-model/app';
 
 const checking = 'Checking this cage before applying. Wait for evaluation to finish.';
 const session = Object.freeze({ node: 0, undo: 0 });
@@ -43,4 +44,40 @@ test('dragging and a cancelled session cannot use even a successful receipt', ()
   assert.deepEqual(success, { session, doc, status: 'success' });
   assert.deepEqual(session, { node: 0, undo: 0 });
   assert.deepEqual(doc, { revision: 1 });
+});
+
+test('cageDoneReadiness localizes pending evaluation notice in Korean (#1399)', () => {
+  const res = cageDoneReadiness(session, doc, false, receipt('pending'), 'ko');
+  assert.equal(res.ok, false);
+  assert.match(res.reason, /케이지를 검사 중입니다/);
+});
+
+test('detectCageSelfIntersections flags Z=-30mm face penetration while accepting clean SubD box (#1399)', () => {
+  const subdBoxCmd = commands.find(c => c.id === 'subd-box');
+  assert.ok(subdBoxCmd, 'subd-box command should exist');
+  const ctx = {
+    doc: { version: 1 as const, parameters: {}, nodes: [] },
+    bodies: [],
+    selection: { faces: [], edges: [], bodies: [] },
+  };
+  const built = subdBoxCmd.build!(ctx, { ...subdBoxCmd.defaults!(ctx), w: 30, d: 20, h: 16 });
+  const node = built.nodes[0];
+  assert.equal(node.kind, 'subd');
+  if (node.kind !== 'subd') return;
+
+  assert.equal(detectCageSelfIntersections(node.cage), 0, 'clean SubD box cage must have 0 self-intersections');
+
+  // Drag an interior top-face vertex deep through the bottom Z=0 face to Z=-30 mm.
+  const pos = [...node.cage.positions];
+  let topInterior = -1;
+  for (let i = 0; i < pos.length; i += 3) {
+    if (pos[i + 2] > 15 && pos[i] > 1 && pos[i] < 29 && pos[i + 1] > 1 && pos[i + 1] < 19) {
+      topInterior = i;
+      break;
+    }
+  }
+  assert.ok(topInterior >= 0, 'expected an interior top vertex on SubD box');
+  pos[topInterior + 2] = -30;
+  const crossings = detectCageSelfIntersections({ ...node.cage, positions: pos });
+  assert.ok(crossings > 0, `expected self-intersection crossings > 0 for Z=-30mm penetration, got ${crossings}`);
 });
