@@ -1,9 +1,8 @@
 import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { commands, lookKey } from '@barocss/cad-model/app';
+import { lookKey } from '@barocss/cad-model/app';
 import type { PartInstance } from '@barocss/cad-model/doc';
 import type { SketchState } from '@barocss/cad-model/sketch';
-import { Button } from '@/components/ui/button';
 import { linkSource } from '../../storage/linked';
 import { getSketchShapes } from '../../sketch/sketch2dTransform';
 import { shouldKeepProfilesVisibleForActiveCommand } from '../commandFirstProfile';
@@ -12,7 +11,8 @@ import { NARROW_VIEWPORT_BREAKPOINT } from '../../layout/useLayout';
 import { LeftNavigationPanel, type WorkbenchRailProps } from '../../ui/LeftNavigationPanel';
 import { findDependentOpenPathSweepsBySkeleton } from '../../sketch/openPathSweepBridge';
 import { ModelBrowser } from '../../ui/ModelBrowser';
-import { lazyNamed } from '../resilientLazy';
+import { lazyNamed, SilentLazyBoundary } from '../resilientLazy';
+import { LocalVersionSnapshotsCard } from '../../storage/LocalVersionSnapshotsCard';
 const loadSketchLayersPanel = () => import('../../ui/SketchLayersPanel');
 const SketchLayersPanel = lazyNamed(loadSketchLayersPanel, 'SketchLayersPanel');
 import { useStudioT } from '../../i18n/StudioLocaleContext';
@@ -25,6 +25,40 @@ const DesignTablePanel = lazyNamed(() => import('../../ui/DesignTablePanel'), 'D
 const DerivedPartPanel = lazyNamed(() => import('../../ui/DerivedPartPanel'), 'DerivedPartPanel');
 const StudioBrowserPanels = lazyNamed(() => import('../../ui/StudioBrowserPanels'), 'StudioBrowserPanels');
 const VersionsPanel = lazyNamed(() => import('../../storage/VersionsPanel'), 'VersionsPanel');
+
+const VERSIONS_SUSPENSE_TIMEOUT_MS = 4000;
+
+function VersionsSuspenseFallback({
+  doc,
+  scopeKey,
+  onOpen,
+}: {
+  readonly doc: StudioSessionController['doc'];
+  readonly scopeKey: string;
+  readonly onOpen: (next: StudioSessionController['doc']) => void;
+}) {
+  const t = useStudioT();
+  const [timedOut, setTimedOut] = useState(false);
+
+  useEffect(() => {
+    const id = setTimeout(() => setTimedOut(true), VERSIONS_SUSPENSE_TIMEOUT_MS);
+    return () => clearTimeout(id);
+  }, []);
+
+  if (timedOut) {
+    return (
+      <div style={{ padding: 8 }}>
+        <LocalVersionSnapshotsCard doc={doc} scopeKey={scopeKey} onOpen={onOpen} fallbackNotice />
+      </div>
+    );
+  }
+
+  return (
+    <div className="muted small" style={{ padding: 12 }} data-versions-loading="true">
+      {t('versions.loading')}
+    </div>
+  );
+}
 
 export interface StudioLeftPanelSketchLayersProps {
   readonly selectedShapeIndices: readonly number[];
@@ -451,7 +485,7 @@ export function StudioLeftPanel({
         </div>
       ) : null}
       specsContent={panelVisible && leftPanelTab === 'specs' && browserPanelsProps ? (
-        <Suspense fallback={<div className="muted small" style={{ padding: 12 }}>Loading specs…</div>}>
+        <Suspense fallback={<div className="muted small" style={{ padding: 12 }}>{t('specs.loading')}</div>}>
           <ParametersPanel
             doc={doc}
             activeSketch={sketch}
@@ -491,7 +525,27 @@ export function StudioLeftPanel({
         </Suspense>
       ) : null}
       versionsContent={panelVisible && leftPanelTab === 'versions' && browserPanelsProps ? (
-        <Suspense fallback={<div className="muted small" style={{ padding: 12 }}>Loading versions…</div>}>
+        <SilentLazyBoundary
+          fallback={
+            <div style={{ padding: 8 }}>
+              <LocalVersionSnapshotsCard
+                doc={doc}
+                scopeKey={c.fileName || 'local-session'}
+                onOpen={versionActions.openVersion}
+                fallbackNotice
+              />
+            </div>
+          }
+        >
+        <Suspense
+          fallback={
+            <VersionsSuspenseFallback
+              doc={doc}
+              scopeKey={c.fileName || 'local-session'}
+              onOpen={versionActions.openVersion}
+            />
+          }
+        >
           {versionsVisible && (
             <VersionsPanel
               project={project}
@@ -519,6 +573,7 @@ export function StudioLeftPanel({
           )}
           <StudioBrowserPanels section="history" {...browserPanelsProps} />
         </Suspense>
+        </SilentLazyBoundary>
       ) : null}
     />
   );

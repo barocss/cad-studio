@@ -75,3 +75,18 @@ test('#1364 Command Palette exposes Import, New Document, and Project Documents 
   assert.equal(resolveWorkspacePaletteTarget('file-new-document')?.subAction, 'file-new-document');
   assert.equal(resolveWorkspacePaletteTarget('file-project-versions')?.subAction, 'file-project-versions');
 });
+
+test('#1449 Command Palette matches Korean mold & parting aliases (금형, 파팅, 파팅 라인, 금형 분할)', async () => {
+  const { WORKSPACE_PALETTE_COMMANDS } = await import('../src/app/workspacePaletteCommands');
+  const all = [...commands, ...WORKSPACE_PALETTE_COMMANDS];
+  const ctx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+
+  for (const query of ['금형', '파팅', '파팅 라인', '금형 분할'] as const) {
+    const rows = paletteList(query, ctx, all, undefined, 'ko');
+    assert.ok(rows.length > 0, `Expected non-empty matches for KO query "${query}"`);
+    assert.ok(
+      rows.some(r => r.c.id === 'split-line' || r.c.id === 'split-face' || r.c.id === 'draft' || r.c.id === 'workspace-open-manufacture'),
+      `Expected mold/parting command for "${query}", got: ${rows.slice(0, 5).map(r => r.c.id).join(', ')}`,
+    );
+  }
+});

@@ -515,10 +515,20 @@ export function VerificationLabsDrawer({
     </div>
   );
 
+  const localizedLabLabel = (entry: VerificationLabEntry): string => {
+    if (entry.id === 'engineering-calculators') return t('labsWorkbench.label.engineering-calculators');
+    if (entry.id === 'sheet-metal-nesting') return t('labsWorkbench.label.sheet-metal-nesting');
+    return entry.label;
+  };
+
   const renderActiveLabContent = () => (
     <Suspense fallback={<div className="labs-workbench-loading">{t('labsWorkbench.loadingLab')}</div>}>
       {ActiveLabComponent ? (
-        <ActiveLabComponent doc={doc} onCommit={effectiveCommit} />
+        <ActiveLabComponent
+          doc={doc}
+          onCommit={effectiveCommit}
+          t={t as unknown as (key: string, vars?: Record<string, string | number>) => string}
+        />
       ) : (
         <div className="labs-workbench-loading">{t('labsWorkbench.unavailableLab')}</div>
       )}
@@ -720,7 +730,7 @@ export function VerificationLabsDrawer({
                         >
                           <div className="flex w-full items-center justify-between gap-2">
                             <span className="truncate text-[13px] font-semibold text-foreground">
-                              {entry.label}
+                              {localizedLabLabel(entry)}
                             </span>
                             {renderScopeBadge(entry.scope, true)}
                           </div>
@@ -764,7 +774,7 @@ export function VerificationLabsDrawer({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="m-0 text-[16px] font-semibold text-foreground">
-                        {activeEntry.label}
+                        {localizedLabLabel(activeEntry)}
                       </h3>
                       {renderScopeBadge(activeEntry.scope)}
                       <Badge variant="outline" className="h-5 px-2 font-mono text-[11px] text-muted-foreground">
@@ -1006,7 +1016,7 @@ export function VerificationLabsDrawer({
               >
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
                   <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="truncate">{activeEntry.label}</span>
+                  <span className="truncate">{localizedLabLabel(activeEntry)}</span>
                 </span>
                 <ChevronDown
                   className={`size-4 shrink-0 text-muted-foreground transition-transform ${comboOpen ? 'rotate-180' : ''}`}
@@ -1138,7 +1148,7 @@ export function VerificationLabsDrawer({
                                   className={`size-3.5 shrink-0 text-primary ${selected ? 'opacity-100' : 'opacity-0'}`}
                                   aria-hidden="true"
                                 />
-                                <span className="truncate text-[13px] font-medium">{entry.label}</span>
+                                <span className="truncate text-[13px] font-medium">{localizedLabLabel(entry)}</span>
                               </span>
                               <span className="flex shrink-0 items-center gap-1">
                                 {renderScopeBadge(entry.scope, true)}

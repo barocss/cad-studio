@@ -438,5 +438,15 @@
   "render.post.contrast": "Contrast",
   "render.post.saturation": "Saturation",
   "render.post.vignette": "Vignette",
-  "render.post.bloom": "Bloom"
+  "render.post.bloom": "Bloom",
+  "specs.loading": "Loading specs…",
+  "versions.loading": "Loading versions…",
+  "versions.localSnapshotsTitle": "Local Snapshots",
+  "versions.localEmpty": "No saved versions yet.",
+  "versions.saveSnapshotBtn": "Save Current Snapshot",
+  "versions.localFallbackNotice": "Using local browser snapshot storage (offline / unauthenticated session).",
+  "versions.deleteSnapshotAria": "Delete snapshot {name}",
+  "versions.workingDocLabel": "Working document",
+  "versions.compareNoChanges": "No changes from working document.",
+  "versions.compareChangeSummary": "{features} feature · {params} parameter · {fields} field changes"
 }

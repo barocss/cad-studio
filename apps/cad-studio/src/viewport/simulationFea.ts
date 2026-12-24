@@ -52,9 +52,27 @@ export interface StudioSimulationResult {
   };
 }
 
+export type StudioSimulationErrorKey =
+  | 'simulate.error.noSolidBody'
+  | 'simulate.error.noFixedSupport'
+  | 'simulate.error.noLoadOrGravity'
+  | 'simulate.error.invalidForce'
+  | 'simulate.error.noClosedMesh'
+  | 'simulate.error.hex8MeshFailed'
+  | 'simulate.error.insufficientFixedNodes'
+  | 'simulate.error.noFreeLoadNodes'
+  | 'simulate.error.configureFirst';
+
 export interface StudioSimulationError {
   readonly ok: false;
   readonly message: string;
+  readonly errorKey?: StudioSimulationErrorKey;
+}
+
+/** Formats FEA safety factor consistently across KPI cards and nodal probes without artificial 10× clamping (#1448). */
+export function formatFeaSafetyFactor(sf: number): string {
+  if (!Number.isFinite(sf) || sf > 999.9) return '> 999×';
+  return `${Math.max(0, sf).toFixed(2)}×`;
 }
 
 export type StudioSimulationOutcome = StudioSimulationResult | StudioSimulationError;
@@ -78,13 +96,14 @@ const VOXEL_SUB_OFFSETS: readonly [number, number, number][] = [
 ];
 const GRAVITY_Z_M_PER_S2: [number, number, number] = [0, 0, -9.80665];
 
-const ERR_NO_SOLID_BODY: StudioSimulationError = { ok: false, message: 'No solid body is available to simulate.' };
-const ERR_NO_FIXED_SUPPORT: StudioSimulationError = { ok: false, message: 'Select at least one B-Rep face as a Fixed Support.' };
-const ERR_NO_LOAD_OR_GRAVITY: StudioSimulationError = { ok: false, message: 'Add at least one Force Load or enable Gravity.' };
-const ERR_NO_CLOSED_MESH: StudioSimulationError = { ok: false, message: 'Target body has no closed mesh geometry.' };
-const ERR_HEX8_MESH_FAILED: StudioSimulationError = { ok: false, message: 'Failed to generate 3D Hex8 FEA mesh from body.' };
-const ERR_INSUFFICIENT_FIXED_NODES: StudioSimulationError = { ok: false, message: 'Fixed support faces did not match enough FEA boundary nodes.' };
-const ERR_NO_FREE_LOAD_NODES: StudioSimulationError = { ok: false, message: 'Load faces overlap fixed supports or did not match any free FEA nodes.' };
+const ERR_NO_SOLID_BODY: StudioSimulationError = { ok: false, message: 'No solid body is available to simulate.', errorKey: 'simulate.error.noSolidBody' };
+const ERR_NO_FIXED_SUPPORT: StudioSimulationError = { ok: false, message: 'Select at least one B-Rep face as a Fixed Support.', errorKey: 'simulate.error.noFixedSupport' };
+const ERR_NO_LOAD_OR_GRAVITY: StudioSimulationError = { ok: false, message: 'Add at least one Force Load or enable Gravity.', errorKey: 'simulate.error.noLoadOrGravity' };
+const ERR_INVALID_LOAD_MAGNITUDE: StudioSimulationError = { ok: false, message: 'Force magnitude must be a positive number (> 0 N).', errorKey: 'simulate.error.invalidForce' };
+const ERR_NO_CLOSED_MESH: StudioSimulationError = { ok: false, message: 'Target body has no closed mesh geometry.', errorKey: 'simulate.error.noClosedMesh' };
+const ERR_HEX8_MESH_FAILED: StudioSimulationError = { ok: false, message: 'Failed to generate 3D Hex8 FEA mesh from body.', errorKey: 'simulate.error.hex8MeshFailed' };
+const ERR_INSUFFICIENT_FIXED_NODES: StudioSimulationError = { ok: false, message: 'Fixed support faces did not match enough FEA boundary nodes.', errorKey: 'simulate.error.insufficientFixedNodes' };
+const ERR_NO_FREE_LOAD_NODES: StudioSimulationError = { ok: false, message: 'Load faces overlap fixed supports or did not match any free FEA nodes.', errorKey: 'simulate.error.noFreeLoadNodes' };
 
 function isPointInsideClosedMesh(bvh: TriangleBvh, x: number, y: number, z: number): boolean {
   let ox = x, oy = y, oz = z;
@@ -654,6 +673,9 @@ export function solveStudioSimulation(
   if (!bodies.length) return ERR_NO_SOLID_BODY;
   if (!study.fixedFaces.length) return ERR_NO_FIXED_SUPPORT;
   if (!study.loads.length && !study.gravity) return ERR_NO_LOAD_OR_GRAVITY;
+  if (study.loads.some(l => !Number.isFinite(l.magnitudeN) || l.magnitudeN <= 0)) {
+    return ERR_INVALID_LOAD_MAGNITUDE;
+  }
 
   const targetBodyKey = study.fixedFaces[0].bodyKey;
   const body = bodies.find(b => b.key === targetBodyKey) ?? bodies.find(b => b.mesh.indices.length > 0);
@@ -731,7 +753,7 @@ export function solveStudioSimulation(
   const nodeSamples: FeaNodeSample[] = [];
   for (let ni = 0; ni < grid.mesh.nodeCount; ni++) {
     const vm = fea.nodalVonMisesMPa[ni];
-    const sf = vm > 1e-6 ? Math.min(10, material.yieldStrengthMPa / vm) : 10;
+    const sf = vm > 1e-6 ? material.yieldStrengthMPa / vm : Number.POSITIVE_INFINITY;
     nodeSamples.push({
       nodeId: ni,
       position: [grid.mesh.nodes[ni * 3], grid.mesh.nodes[ni * 3 + 1], grid.mesh.nodes[ni * 3 + 2]],

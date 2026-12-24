@@ -438,5 +438,15 @@
   "render.post.contrast": "대비",
   "render.post.saturation": "채도",
   "render.post.vignette": "비네트",
-  "render.post.bloom": "블룸"
+  "render.post.bloom": "블룸",
+  "specs.loading": "사양 불러오는 중…",
+  "versions.loading": "버전 기록 불러오는 중…",
+  "versions.localSnapshotsTitle": "로컬 스냅샷",
+  "versions.localEmpty": "저장된 버전이 없습니다.",
+  "versions.saveSnapshotBtn": "현재 상태 스냅샷 저장",
+  "versions.localFallbackNotice": "로컬 브라우저 스냅샷 저장소를 사용합니다(오프라인 / 비로그인 세션).",
+  "versions.deleteSnapshotAria": "스냅샷 {name} 삭제",
+  "versions.workingDocLabel": "현재 작업 문서",
+  "versions.compareNoChanges": "현재 작업 문서와 변경 사항이 없습니다.",
+  "versions.compareChangeSummary": "피처 {features}건 · 파라미터 {params}건 · 필드 {fields}건 변경"
 }

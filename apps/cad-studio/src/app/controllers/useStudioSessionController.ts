@@ -3641,7 +3641,19 @@ export function useStudioSessionController(options?: {
     const currentDoc = docNow.current;
     const study = studyOverride ?? currentDoc.simulation;
     if (!study) {
-      setSimulationOutcome({ ok: false, message: 'Configure at least one Fixed Support and Force Load first.' });
+      setSimulationOutcome({
+        ok: false,
+        message: 'Configure at least one Fixed Support and Force Load first.',
+        errorKey: 'simulate.error.configureFirst',
+      });
+      return;
+    }
+    if (study.loads.some(l => !Number.isFinite(l.magnitudeN) || l.magnitudeN <= 0)) {
+      setSimulationOutcome({
+        ok: false,
+        message: 'Force magnitude must be a positive number (> 0 N).',
+        errorKey: 'simulate.error.invalidForce',
+      });
       return;
     }
     const solvedDoc = studyOverride ? { ...currentDoc, simulation: studyOverride } : currentDoc;

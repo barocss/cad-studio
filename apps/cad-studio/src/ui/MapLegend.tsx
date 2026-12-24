@@ -5,6 +5,7 @@ import { memo } from 'react';
 import type { MapSourceScope } from '../viewport/mapSourceScope';
 import type { ScalarMap } from '../viewport/scalarMaps';
 import { createValueStore, useStoreValue, type ValueStore } from '../state/valueStore';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Button } from '@/components/ui/button';
 
 const NO_MAP_HOVER = createValueStore<number | null>(null);
@@ -23,24 +24,45 @@ const fmt = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1
 
 const MAP_LEGEND_SAFE_STYLE = {
   maxWidth: 'min(236px, calc(100vw - 380px))',
-  marginBottom: 8,
+  marginBottom: 44,
   zIndex: 18,
 } as const;
 
+function localizeLegendTitle(rawTitle: string, t: ReturnType<typeof useStudioT>): string {
+  if (rawTitle === 'Safety Factor (Yield / Von Mises)') {
+    return t('simulate.legend.safetyFactor');
+  }
+  if (rawTitle === 'Total Displacement Magnitude') {
+    return t('simulate.legend.displacement');
+  }
+  if (rawTitle.startsWith('Von Mises Stress · ')) {
+    const mat = rawTitle.slice('Von Mises Stress · '.length);
+    return t('simulate.legend.vonMisesWithMaterial', { material: mat });
+  }
+  if (rawTitle === 'Von Mises Stress') {
+    return t('simulate.legend.vonMises');
+  }
+  return rawTitle;
+}
+
 export const MapLegend = memo(function MapLegend({ map, hover, hoverStore, scope = 'Body mesh', note }: { map: ScalarMap; hover: number | null; hoverStore?: ValueStore<number | null>; scope?: MapSourceScope; note?: string | null }) {
+  const t = useStudioT();
   const liveHover = useStoreValue(hoverStore ?? NO_MAP_HOVER, !!hoverStore);
   const shownHover = hoverStore ? liveHover : hover;
   const [lo, hi] = map.range, span = Math.max(1e-12, hi - lo), at = (v: number) => `${(((v - lo) / span) * 100).toFixed(2)}%`;
   const gradient = `linear-gradient(to right, ${map.legend.stops.map(([v, c]) => `${c} ${at(v)}`).join(', ')})`;
+  const displayTitle = localizeLegendTitle(map.legend.title, t);
+  const displayScope = scope === 'Body mesh' ? t('simulate.legend.scopeBodyMesh') : scope;
+  const hiLabel = map.unit === 'SF' && map.above ? `≥ ${fmt(hi)} ${map.unit}` : `${fmt(hi)} ${map.unit}`;
   return (
-    <div className="card map-legend" data-map-legend="true" style={MAP_LEGEND_SAFE_STYLE} role="group" aria-label="Map legend">
-      <div className="map-legend-head"><span>{map.legend.title}<span className="muted small block" aria-label="Map source scope">{scope}</span></span><span className="mono" aria-label="Map value">{shownHover === null ? '—' : `${fmt(shownHover)} ${map.unit}`}</span></div>
+    <div className="card map-legend" data-map-legend="true" style={MAP_LEGEND_SAFE_STYLE} role="group" aria-label={t('simulate.legend.ariaLabel')}>
+      <div className="map-legend-head"><span>{displayTitle}<span className="muted small block" aria-label="Map source scope">{displayScope}</span></span><span className="mono" aria-label="Map value">{shownHover === null ? '—' : `${fmt(shownHover)} ${map.unit}`}</span></div>
       <div className="map-legend-bar">
         <div className="map-legend-ramp" style={{ background: gradient }} />
         {map.above && <div className="map-legend-past" style={{ background: map.above }} title="past the range" />}
         {map.thresholds.map(t => <div key={t.label} className="map-legend-mark" style={{ left: at(t.value) }} title={`${t.label}: ${fmt(t.value)} ${map.unit}`} />)}
       </div>
-      <div className="map-legend-scale mono"><span>{fmt(lo)}</span>{labelled(map, lo, span).map(t => <span key={t.label} style={{ left: at(t.value) }}>{fmt(t.value)}</span>)}<span>{fmt(hi)} {map.unit}</span></div>
+      <div className="map-legend-scale mono"><span>{fmt(lo)}</span>{labelled(map, lo, span).map(t => <span key={t.label} style={{ left: at(t.value) }}>{fmt(t.value)}</span>)}<span>{hiLabel}</span></div>
       {note && <div className="muted small" aria-label="Map unmeasured note">{note}</div>}
     </div>
   );

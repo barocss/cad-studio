@@ -10,6 +10,13 @@ import { createRouteBundle, routeBundleDocumentIdentity } from '@barocss/cad-mod
 import { defaultDrawing } from '@barocss/cad-model/drawing';
 import { memoryStore } from '../src/storage/memoryStore';
 import { readVersions, writeVersions, snapshotPath, versionsPath, writePart, readPart, writeAutosave, readAutosave } from '../src/storage/project';
+import {
+  compareLocalSnapshot,
+  deleteLocalSnapshot,
+  loadLocalSnapshots,
+  saveLocalSnapshot,
+  withVersionsLoadTimeout,
+} from '../src/storage/localVersionSnapshots';
 
 test('project versions preserve an admitted snapshot with omitted nextId under its original canonical key', async () => {
   const doc = emptyDoc(); delete doc.nextId;
@@ -130,4 +137,38 @@ test('ordinary part and autosave Open still normalize omitted nextId while versi
   const autosave = await readAutosave(store, 'part.bcad'); assert.ok(autosave && 'doc' in autosave);
   assert.equal(autosave.doc.nextId, 0);
   assert.equal(Object.hasOwn(doc, 'nextId'), false);
+});
+
+test('#1445 local snapshot fallback supports save/list/compare/delete and bounded load timeout', async () => {
+  const backing = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => backing.get(k) ?? null,
+    setItem: (k: string, v: string) => { backing.set(k, v); },
+  };
+  const scope = 'local-test-doc.bcad';
+  assert.deepEqual(loadLocalSnapshots(scope, storage), []);
+
+  const docV1 = { ...emptyDoc(), parameters: { W: 40 } };
+  const afterSave = saveLocalSnapshot(scope, docV1, 'Initial Snapshot', storage);
+  assert.equal(afterSave.length, 1);
+  assert.equal(afterSave[0].name, 'Initial Snapshot');
+
+  const reloaded = loadLocalSnapshots(scope, storage);
+  assert.equal(reloaded.length, 1);
+  assert.equal(reloaded[0].doc.parameters.W, 40);
+
+  const docV2 = { ...emptyDoc(), parameters: { W: 65 } };
+  const diff = compareLocalSnapshot(reloaded[0].doc, docV2);
+  assert.equal(diff.same, false);
+  assert.equal(diff.parameters.length, 1);
+
+  const afterDelete = deleteLocalSnapshot(scope, reloaded[0].id, storage);
+  assert.equal(afterDelete.length, 0);
+
+  await assert.rejects(
+    withVersionsLoadTimeout(new Promise(() => {}), 30),
+    /timed out after 30ms/,
+  );
+  const fast = await withVersionsLoadTimeout(Promise.resolve('ok'), 200);
+  assert.equal(fast, 'ok');
 });
