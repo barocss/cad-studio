@@ -45,7 +45,12 @@ export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, befor
           removeAnalysis = null;
         }
         const canOfferRemoveHistory = Boolean(removeHistory && bodyTarget?.ok && removeAnalysis && (removeAnalysis.ok || removeAnalysis.code !== 'REMOVE_HISTORY_ALREADY_BASE'));
-        const promotableDirect = commit && marker === null ? canPromoteDirectNode(doc, i) : null;
+        let promotableDirect: ReturnType<typeof canPromoteDirectNode> = null;
+        try {
+          promotableDirect = commit && marker === null ? canPromoteDirectNode(doc, i) : null;
+        } catch {
+          promotableDirect = null;
+        }
         const resolvedBodyOutputKey = bodyTarget?.ok ? resolveOutputKeyForBody(doc, bodyTarget.body) : null;
         const freezeOutputKey = commit && marker === null && resolvedBodyOutputKey && n.kind !== 'base-feature'
           ? resolvedBodyOutputKey

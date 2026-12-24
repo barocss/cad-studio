@@ -174,4 +174,37 @@ test('#1479: document tab closable guard, close-other-tabs, per-tab active comma
   assert.match(stripSrc, /tabs\.closeOtherTabs/);
   assert.equal(t('ko', 'tabs.closeTab'), '탭 닫기');
   assert.equal(t('ko', 'tabs.closeOtherTabs'), '다른 탭 모두 닫기');
+
+  // #1521: Per-tab savedActiveDoc matches transition.nextDoc even when active.ctx.doc is a distinct evaluated commandDoc object.
+  const doc23 = emptyDoc();
+  const evaluatedCommandDoc23 = { ...doc23 };
+  assert.notEqual(evaluatedCommandDoc23, doc23);
+  const boxActive = {
+    cmd: { id: 'box', label: 'Box' },
+    values: { w: 40, d: 30, h: 20 },
+    preview: 'ok',
+    ctx: { doc: evaluatedCommandDoc23, bodies: [], selection: { faces: [], edges: [], bodies: [] } },
+  } as never;
+  const t24 = addDocumentTab(tabs1, 'part');
+  const part23 = tabs1.tabs.find(t => t.id === tabs1.activeTabId)!;
+  const part24 = t24.tabs.find(t => t.id === t24.activeTabId)!;
+  const tabStore = createDocumentTabDocStore(tabs1);
+  const leave = tabStore.switchToTab(part24, doc23);
+  assert.equal(leave.changed, true);
+  tabStore.setSlotMeta(leave.previousSlotId, {
+    savedActive: boxActive,
+    savedActiveDoc: doc23,
+    savedSelection: { faces: [], edges: [], bodies: [] },
+  });
+  const back = tabStore.switchToTab(part23, emptyDoc());
+  assert.equal(back.changed, true);
+  assert.equal(back.nextDoc, doc23);
+  const restoredMeta = tabStore.getSlotMeta(back.activeSlotId);
+  assert.equal(restoredMeta.savedActive, boxActive);
+  assert.equal(restoredMeta.savedActiveDoc, back.nextDoc, 'savedActiveDoc must match transition.nextDoc on return');
+
+  // Verify switchDocumentTabSlot uses savedActiveDoc and re-binds commandDoc after tab re-evaluation.
+  const ctrlSrc = readFileSync(resolve(process.cwd(), 'src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  assert.match(ctrlSrc, /incoming\.savedActiveDoc === transition\.nextDoc/);
+  assert.match(ctrlSrc, /restoredTabActiveRef\.current = \{ doc: transition\.nextDoc, cmd: restoredActive\.cmd \}/);
 });

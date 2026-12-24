@@ -48,6 +48,7 @@ export interface DocumentTabSlotMeta<TBinding = unknown> {
   readonly undoStack?: readonly DocumentTabHistoryEntry[];
   readonly redoStack?: readonly DocumentTabHistoryEntry[];
   readonly savedActive?: Active | null;
+  readonly savedActiveDoc?: StudioDoc | null;
   readonly savedSelection?: Selection | null;
 }
 
@@ -156,6 +157,7 @@ const DEFAULT_SLOT_META: DocumentTabSlotMeta<never> = Object.freeze({
   undoStack: Object.freeze([]),
   redoStack: Object.freeze([]),
   savedActive: null,
+  savedActiveDoc: null,
   savedSelection: null,
 });
 
@@ -206,6 +208,7 @@ export function createDocumentTabDocStore<TBinding = unknown>(
       undoStack: patch.undoStack !== undefined ? patch.undoStack : prev.undoStack,
       redoStack: patch.redoStack !== undefined ? patch.redoStack : prev.redoStack,
       savedActive: patch.savedActive !== undefined ? patch.savedActive : prev.savedActive,
+      savedActiveDoc: patch.savedActiveDoc !== undefined ? patch.savedActiveDoc : prev.savedActiveDoc,
       savedSelection: patch.savedSelection !== undefined ? patch.savedSelection : prev.savedSelection,
     });
   };

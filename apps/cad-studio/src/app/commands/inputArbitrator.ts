@@ -345,15 +345,30 @@ export function isModelingClipboardOrDuplicateKeyEvent(
   );
 }
 
-/** True when `event` is a standard Undo/Redo shortcut (`Mod+Z`, `Shift+Mod+Z`, or `Ctrl+Y`), including Korean IME (`code: 'KeyZ'`/`'KeyY'`, #127). */
+/**
+ * Resolves a standard Undo/Redo shortcut (`Mod+Z`, `Shift+Mod+Z`, or `Ctrl+Y`),
+ * handling Caps Lock uppercase `event.key === 'Z'` with `shiftKey === false` as `'undo'`
+ * and Korean/non-Latin IME via physical `event.code === 'KeyZ' | 'KeyY'` (#127, #1520).
+ */
+export function resolveUndoRedoDirection(
+  event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'> & { readonly code?: string },
+): 'undo' | 'redo' | null {
+  const lower = event.key.toLowerCase();
+  const modifier = Boolean(event.metaKey || event.ctrlKey);
+  if (modifier && !event.altKey && (event.code === 'KeyZ' || lower === 'z')) {
+    return event.shiftKey ? 'redo' : 'undo';
+  }
+  if (event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && (event.code === 'KeyY' || lower === 'y')) {
+    return 'redo';
+  }
+  return null;
+}
+
+/** True when `event` is a standard Undo/Redo shortcut (`Mod+Z`, `Shift+Mod+Z`, or `Ctrl+Y`), including Korean IME (`code: 'KeyZ'`/`'KeyY'`, #127) and Caps Lock uppercase `'Z'` (#1520). */
 export function isUndoRedoKeyEvent(
   event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'> & { readonly code?: string },
 ): boolean {
-  const lower = event.key.toLowerCase();
-  const modifier = Boolean(event.metaKey || event.ctrlKey);
-  if (modifier && !event.altKey && (lower === 'z' || event.code === 'KeyZ')) return true;
-  if (event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && (lower === 'y' || event.code === 'KeyY')) return true;
-  return false;
+  return resolveUndoRedoDirection(event) !== null;
 }
 
 /** True when `event` invokes the global Keyboard & Mouse Help shortcut (`?` or `Shift+/`). */

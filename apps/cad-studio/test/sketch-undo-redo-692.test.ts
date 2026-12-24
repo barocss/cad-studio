@@ -89,3 +89,100 @@ test('#692 no-op setSketch update must not advance sketchGeneration without noti
   assert.equal(renders, 0);
   assert.equal(sketchGeneration, 0, 'no-op setSketch must keep sketchGeneration in sync with rendered generation');
 });
+
+test('#1520 Caps Lock uppercase Control+Z (shiftKey: false) triggers Undo in both 2D Sketch and 3D Modeling', async () => {
+  const { resolveUndoRedoDirection, isUndoRedoKeyEvent } = await import('../src/app/commands/inputArbitrator');
+  const { dispatchKey } = await import('../src/app/useStudioKeyboard');
+  const { isSketchNumberBoxTarget } = await import('../src/sketch/sketchInputGuards');
+
+  // Uppercase 'Z' with Caps Lock (shiftKey: false) must resolve to 'undo', NOT 'redo' or null.
+  const capsCtrlZ = { key: 'Z', code: 'KeyZ', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false };
+  assert.equal(resolveUndoRedoDirection(capsCtrlZ), 'undo');
+  assert.equal(isUndoRedoKeyEvent(capsCtrlZ), true);
+
+  // Synthetic uppercase 'Z' without physical code must also resolve to 'undo'.
+  const syntheticCapsCtrlZ = { key: 'Z', code: '', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false };
+  assert.equal(resolveUndoRedoDirection(syntheticCapsCtrlZ), 'undo');
+
+  // Caps Lock Meta+Z on macOS must resolve to 'undo'.
+  const capsMetaZ = { key: 'Z', code: 'KeyZ', ctrlKey: false, metaKey: true, shiftKey: false, altKey: false };
+  assert.equal(resolveUndoRedoDirection(capsMetaZ), 'undo');
+
+  // Shift+Ctrl+Z and Ctrl+Y must resolve to 'redo'.
+  assert.equal(
+    resolveUndoRedoDirection({ key: 'Z', code: 'KeyZ', ctrlKey: true, metaKey: false, shiftKey: true, altKey: false }),
+    'redo',
+  );
+  assert.equal(
+    resolveUndoRedoDirection({ key: 'Y', code: 'KeyY', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false }),
+    'redo',
+  );
+
+  // Sketch decimal text input (e.g. fillet radius box) is recognized as a sketch number box.
+  assert.equal(
+    isSketchNumberBoxTarget({ tagName: 'INPUT', type: 'text', inputMode: 'decimal' } as unknown as EventTarget),
+    true,
+  );
+
+  // Dispatch uppercase Control+Z in 2D Sketch mode and verify replayHistory(false) fires.
+  const replayed: boolean[] = [];
+  let prevented = false;
+  const mockBindings = {
+    dialog: { blocked: false, paletteOpen: false, openPalette: () => {}, closePalette: () => {}, dismissInspection: () => false },
+    model: {
+      doc: emptyDoc(),
+      evaluated: emptyDoc(),
+      bodiesFor: null,
+      bodies: [],
+      marker: null,
+      clipboard: { current: null },
+      chatSelection: { current: null },
+      selection: { faces: [], edges: [], bodies: [] },
+      commitDirect: () => {},
+      notice: () => {},
+    },
+    drawing: false,
+    command: { active: null, start: () => {}, cancel: () => {} },
+    sketch: {
+      current: { plane, tool: 'select', shape: null, done: [] },
+      update: () => {},
+      finish: () => {},
+      cancel: () => {},
+    },
+    measurement: { canFocus: false, focus: () => {} },
+    escape: { cancelAction: () => false },
+    viewport: { current: null },
+    save: () => {},
+    replayHistory: (forward: boolean) => { replayed.push(forward); },
+    deleteSelection: () => {},
+  } as unknown as Parameters<typeof dispatchKey>[1];
+
+  dispatchKey(
+    {
+      ...capsCtrlZ,
+      target: null,
+      defaultPrevented: false,
+      isComposing: false,
+      repeat: false,
+      preventDefault: () => { prevented = true; },
+    } as unknown as KeyboardEvent,
+    mockBindings,
+  );
+  assert.equal(prevented, true);
+  assert.deepEqual(replayed, [false], 'Caps Lock Control+Z must trigger Undo (forward=false) in 2D Sketch');
+
+  // Verify 3D Modeling mode also triggers Undo on uppercase Control+Z.
+  const modelingBindings = { ...mockBindings, sketch: { ...mockBindings.sketch, current: null } };
+  dispatchKey(
+    {
+      ...capsCtrlZ,
+      target: null,
+      defaultPrevented: false,
+      isComposing: false,
+      repeat: false,
+      preventDefault: () => {},
+    } as unknown as KeyboardEvent,
+    modelingBindings,
+  );
+  assert.deepEqual(replayed, [false, false], 'Caps Lock Control+Z must trigger Undo (forward=false) in 3D Modeling');
+});

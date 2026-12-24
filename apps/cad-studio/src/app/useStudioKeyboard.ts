@@ -38,7 +38,7 @@ import {
   isInlineDimensionEditorTarget,
   isSketchFinishKeyEvent,
   isSketchNumberBoxTarget,
-  isUndoRedoKeyEvent,
+  resolveUndoRedoDirection,
 } from './commands/inputArbitrator';
 import type { StudioNotice } from './studioNotice';
 import type { ViewportHandle } from '../viewport/Viewport';
@@ -304,10 +304,9 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     bindings.spatialPin.openPrompt();
     return;
   }
-  const undoKey = modifier && !event.altKey && (lower === 'z' || event.code === 'KeyZ');
-  const redoYKey = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && (lower === 'y' || event.code === 'KeyY');
-  const sketchNumberBoxUndo = Boolean(draft && (numberBox || isInlineDimensionEditorTarget(target)) && (undoKey || redoYKey));
-  if ((undoKey || redoYKey) && typing && !sketchNumberBoxUndo) return;
+  const undoRedoDir = resolveUndoRedoDirection(event);
+  const sketchNumberBoxUndo = Boolean(draft && (numberBox || isInlineDimensionEditorTarget(target)) && undoRedoDir !== null);
+  if (undoRedoDir !== null && typing && !sketchNumberBoxUndo) return;
   if (!typing && event.altKey && !modifier && !event.shiftKey && (event.code === 'KeyM' || lower === 'm') && measurement.canFocus) {
     event.preventDefault(); measurement.focus(); return;
   }
@@ -333,20 +332,12 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
   // #1164: Never hijack bare modeling shortcuts (R=Rotate, C=Chamfer, A=Align) when a 3D face is selected.
   // Require Shift+R/C/L/A/Q (or the contextual action chip) to enter Modeless Quick Draw from 3D face selection.
   if (!typing && !modifier && !event.altKey && event.shiftKey && !active && !draft && bindings.quickDrawKey?.(event)) return;
-  if (undoKey) {
+  if (undoRedoDir !== null) {
     event.preventDefault();
     if (sketchNumberBoxUndo && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) {
       target.blur();
     }
-    bindings.replayHistory(event.shiftKey);
-    return;
-  }
-  if (redoYKey) {
-    event.preventDefault();
-    if (sketchNumberBoxUndo && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) {
-      target.blur();
-    }
-    bindings.replayHistory(true);
+    bindings.replayHistory(undoRedoDir === 'redo');
     return;
   }
   if (modifier && !event.altKey && !event.shiftKey && (lower === 'a' || event.code === 'KeyA') && !active && !draft && !typing && !drawing) {
@@ -719,10 +710,11 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
         }
         return;
       }
+      const captureUndoRedoDir = resolveUndoRedoDirection(event);
       if (
         !current.current.dialog.blocked
         && !current.current.dialog.paletteOpen
-        && isUndoRedoKeyEvent(event)
+        && captureUndoRedoDir !== null
         && (
           current.current.sketch.current
             ? (
@@ -748,26 +740,23 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
         ) {
           event.target.blur();
         }
-        const redoY = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
-          && (event.key.toLowerCase() === 'y' || event.code === 'KeyY');
-        current.current.replayHistory(redoY ? true : event.shiftKey);
+        current.current.replayHistory(captureUndoRedoDir === 'redo');
         return;
       }
       // Capture-phase Undo/Redo for 3D modeling workspaces (including Sheet Metal / Labs)
-      // so focused toolbar/panel buttons calling stopPropagation() cannot swallow Ctrl+Shift+Z Redo (#1397).
+      // so focused toolbar/panel buttons calling stopPropagation() cannot swallow Ctrl+Shift+Z Redo (#1397)
+      // or Caps Lock uppercase Ctrl+Z Undo (#1520).
       if (
         !current.current.sketch.current
         && !current.current.dialog.blocked
         && !current.current.dialog.paletteOpen
-        && isUndoRedoKeyEvent(event)
+        && captureUndoRedoDir !== null
         && classifyFocusedWidget(event.target) !== 'text-input'
         && !(typeof document !== 'undefined' && [...document.querySelectorAll('[role="dialog"]:not(.hud)')].some(el => el.getClientRects().length > 0))
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        const redoY = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
-          && (event.key.toLowerCase() === 'y' || event.code === 'KeyY');
-        current.current.replayHistory(redoY ? true : event.shiftKey);
+        current.current.replayHistory(captureUndoRedoDir === 'redo');
         return;
       }
       if (!event.isComposing && (event.code === 'Escape' || event.key === 'Escape')) {

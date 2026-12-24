@@ -161,3 +161,34 @@ test('#201 EN/KO i18n parity and zero third-party trademarks in precision drawin
   const src = readFileSync(resolve(APP_ROOT, 'src/sketch/precisionDrawInput.ts'), 'utf8');
   assert.equal(/figma|solidworks|fusion360|shapr|plasticity|onshape/i.test(src), false, 'Zero third-party trademarks allowed');
 });
+
+test('#1520 Center Arc (carc) 270° angle lock + Enter commits major arc immediately without extra canvas click', async () => {
+  const { buildCentreArcCommitFromPrecision } = await import('../src/sketch/precisionDrawInput');
+
+  // 1. Typing '270' then pressing Enter commits on the very first Enter.
+  const typed = typeSequence(createPrecisionDrawState('arc-sweep'), ['2', '7', '0', 'Enter']);
+  assert.equal(typed.lastAction, 'commit');
+  assert.equal(typed.state.locks.sweep?.value, 270);
+
+  const arc = buildCentreArcCommitFromPrecision([0, 0], [10, 0], 0, [10, 0], typed.state);
+  assert.ok(arc, '270° Center Arc Enter commit must produce a valid open arc polygon');
+  assert.equal(arc.kind, 'polygon');
+  assert.equal(arc.closed, false);
+  assert.equal(arc.points.length, 2);
+  assert.deepEqual(arc.points[0], [10, 0]);
+  assert.ok(Math.abs(arc.points[1][0] - 0) < 1e-4 && Math.abs(arc.points[1][1] - (-10)) < 1e-4, `Expected endpoint [0, -10], got ${JSON.stringify(arc.points[1])}`);
+  assert.ok(Math.abs((arc.bulges?.[0] ?? 0) - Math.tan((3 * Math.PI) / 8)) < 1e-6, '270° major arc bulge must equal tan(67.5°)');
+  assert.equal(arc.radii?.[0], 10);
+  assert.equal(arc.dimHints?.arcTool, 'carc');
+
+  // 2. Locking '270' via Tab (badge shown: 🔒 호 각도: 270°) then pressing Enter also commits immediately.
+  const locked = typeSequence(createPrecisionDrawState('arc-sweep'), ['2', '7', '0', 'Tab']);
+  assert.equal(locked.lastAction, 'update');
+  assert.equal(locked.state.locks.sweep?.value, 270);
+  const enterAfterLock = applyPrecisionKey(locked.state, 'Enter', 'Enter');
+  assert.equal(enterAfterLock.handled, true);
+  assert.equal(enterAfterLock.action, 'commit');
+  const arcAfterLock = buildCentreArcCommitFromPrecision([0, 0], [10, 0], 0, [10, 0], enterAfterLock.state);
+  assert.ok(arcAfterLock);
+  assert.equal(arcAfterLock.dimHints?.arcTool, 'carc');
+});
