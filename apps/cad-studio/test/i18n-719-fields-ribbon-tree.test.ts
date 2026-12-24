@@ -164,6 +164,22 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
     assert.equal(formatTreeFeatureLabel('Split by sketch', 'ko'), '분할 (스케치 기준)');
     assert.equal(formatTreeFeatureLabel('Split by surface', 'ko'), '분할 (곡면 기준)');
     assert.equal(formatTreeFeatureLabel('Thicken Surface Extrude 1 5', 'ko'), '두께 주기 곡면 돌출 1 5');
+
+    // #1416 & #1417: Bed Split, Split Face, Defeature, and Delete Face KO labels
+    assert.equal(translateNodeFieldLabel('ko', 'Printer'), '프린터');
+    assert.equal(translateNodeFieldLabel('ko', 'Connector'), '연결 방식');
+    assert.equal(translateNodeFieldLabel('ko', 'Pin Ø'), '핀 지름 (Ø)');
+    assert.equal(translateNodeFieldLabel('ko', 'Pin length'), '핀 길이');
+    assert.equal(translateNodeFieldLabel('ko', 'Per cut'), '절단면당 개수');
+    assert.equal(translateNodeFieldLabel('ko', 'Fit (radial)'), '끼워맞춤 여유 (반경)');
+    assert.equal(translateNodeFieldLabel('ko', 'Wall round a bore'), '보어 주변 벽 두께');
+    assert.equal(translateNodeChoiceLabel('ko', 'Dowel (a separate pin)'), '다웰 (별도 핀)');
+    assert.equal(translateNodeFieldLabel('ko', 'Split by'), '분할 기준');
+    assert.equal(translateNodeFieldLabel('ko', 'Pull axis'), '탈형 축');
+    assert.equal(translateNodeFieldLabel('ko', 'Max boss Ø (0: keep)'), '최대 보스 Ø (0: 유지)');
+    assert.equal(translateNodeChoiceLabel('ko', 'Parting / pull direction'), '파팅 / 탈형 방향');
+    assert.equal(translateNodeChoiceLabel('ko', 'Z axis'), 'Z축');
+    assert.equal(formatTreeFeatureLabel('Delete face · Heal through hole', 'ko'), '면 삭제 · 관통 구멍 치유');
   });
 
   it('localizes Sheet Metal Labs and Mesh Labs labels, choices, tooltips, and refusals in KO (#1401)', () => {

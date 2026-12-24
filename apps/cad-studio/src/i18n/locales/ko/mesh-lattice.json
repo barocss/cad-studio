@@ -58,5 +58,8 @@
   "tpmsLattice.emptyMeshError": "현재 매개변수로 유효한 래티스 삼각형이 생성되지 않았습니다. 벽 밀도나 격자 해상도를 높여 보세요.",
   "tpmsLattice.mfgToggleLabel": "TPMS 래티스 및 3MF 생성기",
   "tpmsLattice.mfgToggleShow": "열기",
-  "tpmsLattice.mfgToggleHide": "접기"
+  "tpmsLattice.mfgToggleHide": "접기",
+  "tpmsLattice.validation.outOfRangeTitle": "입력값이 허용 범위를 벗어났습니다",
+  "tpmsLattice.validation.rangeItem": "{field}: {min}~{max} 범위 내 값을 입력하세요.",
+  "tpmsLattice.validation.applySafeBtn": "안전값 적용"
 }

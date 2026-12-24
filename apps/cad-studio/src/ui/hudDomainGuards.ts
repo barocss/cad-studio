@@ -1,7 +1,13 @@
 import { resolvePlasticSplitSectionTitle } from './modelToolsRibbonPortal';
 import type { Active } from '../app/commandState';
 import { resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
-import { EXTEND_SURFACE_MAX_SAFE_MM, resolveSheetHemMaxSafeLengthMm, resolveSurfaceEmbossMaxSafeDepthMm } from '../app/gizmoSafeLimits';
+import {
+  EXTEND_SURFACE_MAX_SAFE_MM,
+  resolveDirectMoveEdgeSafeLimit,
+  resolveSheetHemMaxSafeLengthMm,
+  resolveSplitBedMaxSafePinLengthMm,
+  resolveSurfaceEmbossMaxSafeDepthMm,
+} from '../app/gizmoSafeLimits';
 import {
   computeRibMaxAllowedMm,
   validateRibInput,
@@ -346,6 +352,32 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     }
   }
 
+  let directMoveEdgeErrorSummary: string | null = null;
+  const moveEdgeViolation = resolveDirectMoveEdgeSafeLimit(active, active.ctx.bodies);
+  if (moveEdgeViolation) {
+    directMoveEdgeErrorSummary = studioT(locale, 'hud.directMoveEdge.offsetLimitHint', {
+      value: String(moveEdgeViolation.value),
+      max: String(moveEdgeViolation.maxAbs),
+    });
+  }
+
+  let splitBedErrorSummary: string | null = null;
+  const isSplitBed = cmdId === 'split-bed' || (cmdId === 'edit' && active.cmd.label === 'Split to fit the bed');
+  if (isSplitBed && active.values.length !== undefined && active.values.length !== '') {
+    const rawPinLen = Number(active.values.length);
+    if (!Number.isFinite(rawPinLen) || rawPinLen <= 0) {
+      splitBedErrorSummary = studioT(locale, 'hud.splitBed.pinLengthPositiveHint');
+    } else {
+      const maxPinLen = resolveSplitBedMaxSafePinLengthMm(active, active.ctx.bodies);
+      if (maxPinLen !== null && rawPinLen > maxPinLen + 1e-6) {
+        splitBedErrorSummary = studioT(locale, 'hud.splitBed.pinLengthLimitHint', {
+          value: String(Math.round(rawPinLen * 100) / 100),
+          max: String(maxPinLen),
+        });
+      }
+    }
+  }
+
   const domainErrorSummary =
     (ribValidation && !ribValidation.valid ? ribValidation.summary : null)
     ?? (meshPlanarValidation && !meshPlanarValidation.valid ? meshPlanarValidation.message : null)
@@ -356,7 +388,9 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     ?? embossErrorSummary
     ?? sheetHemErrorSummary
     ?? sheetFlangeErrorSummary
-    ?? extendSurfaceErrorSummary;
+    ?? extendSurfaceErrorSummary
+    ?? directMoveEdgeErrorSummary
+    ?? splitBedErrorSummary;
 
   return {
     plasticKind,

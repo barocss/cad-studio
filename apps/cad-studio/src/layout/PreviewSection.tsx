@@ -3,7 +3,7 @@ import { annotationCounts, printPreviewSummary } from '../app/previewStatus';
 import type { AnalysisPanel as AnalysisPanelType } from '../viewport/AnalysisPanel';
 import type { CamPanel as CamPanelType } from '../viewport/CamPanel';
 import type { ClearancePanel as ClearancePanelType } from '../viewport/ClearancePanel';
-import type { PrintPanel as PrintPanelType } from '../viewport/PrintPanel';
+import { PrintPanel } from '../viewport/PrintPanel';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
@@ -12,7 +12,6 @@ import { DockSection } from './DockSection';
 const AnalysisPanel = lazy(() => import('../viewport/AnalysisPanel').then(m => ({ default: m.AnalysisPanel })));
 const CamPanel = lazy(() => import('../viewport/CamPanel').then(m => ({ default: m.CamPanel })));
 const ClearancePanel = lazy(() => import('../viewport/ClearancePanel').then(m => ({ default: m.ClearancePanel })));
-const PrintPanel = lazy(() => import('../viewport/PrintPanel').then(m => ({ default: m.PrintPanel })));
 
 /** The viewport's previews: one at a time (G12c). */
 export type PreviewMode = 'none' | 'cnc' | 'print' | 'clearance' | 'analysis';
@@ -38,7 +37,7 @@ interface AnnotationPreview {
 interface PreviewSectionProps {
   mode: PreviewMode;
   onMode(mode: PreviewMode): void;
-  print: ComponentProps<typeof PrintPanelType>;
+  print: ComponentProps<typeof PrintPanel>;
   cam: ComponentProps<typeof CamPanelType>;
   clearance: ComponentProps<typeof ClearancePanelType>;
   analysis: ComponentProps<typeof AnalysisPanelType>;

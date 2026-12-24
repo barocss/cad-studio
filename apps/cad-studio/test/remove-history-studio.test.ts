@@ -16,6 +16,7 @@ import { evaluateDoc } from '@barocss/cad-model/engine';
 import { analyzeRemoveHistory, applyRemoveHistory, commands, describeChange, findBodyForFeatureNode, removeHistoryCommand, type Ctx } from '@barocss/cad-model/app';
 import { checkSpec, isCurrentRequirement, requirementEvidenceOf, runTool } from '@barocss/cad-model/chat';
 import { launchStudioCommand } from '../src/app/studioCommandLaunch';
+import { sanitizeRemovedHistoryBaseFeatureName } from '../src/state/useFeatureHistory';
 import type { StudioNotice } from '../src/app/studioNotice';
 import { CAD_ICONS } from '../src/ui/cadIcons';
 import { commandIconName } from '../src/ui/commandIcons';
@@ -261,4 +262,34 @@ test('Studio workflow preserves body-scoped Hard Spec, requirement evidence, und
   assert.equal(blockedTool.changed, false);
   assert.equal(blockedTool.state.doc, unsafeDoc);
   assert.match(JSON.parse(blockedTool.content).error, /UNSAFE_HOLE_REF/);
+});
+
+test('#1415: sanitizeRemovedHistoryBaseFeatureName replaces stale primitive name with final body dimensions after defeature', () => {
+  const prevDoc: StudioDoc = {
+    nodes: [
+      { id: 'n1', kind: 'box', width: 64, depth: 32, height: 8 } as unknown as StudioDoc['nodes'][number],
+      { id: 'n2', kind: 'defeature', parent: { node: 0, side: 'solid' } } as unknown as StudioDoc['nodes'][number],
+    ],
+  };
+  const nextDoc: StudioDoc = {
+    nodes: [
+      { id: 'n3', kind: 'base-feature', name: 'Cylinder Ø16×24', brep: {} } as unknown as StudioDoc['nodes'][number],
+    ],
+  };
+  const fakeBody = {
+    key: 'b2',
+    mesh: { bounds: { min: [0, 0, 0], max: [64, 32, 8] } },
+  } as unknown as Parameters<typeof sanitizeRemovedHistoryBaseFeatureName>[2];
+
+  const sanitized = sanitizeRemovedHistoryBaseFeatureName(prevDoc, nextDoc, fakeBody);
+  assert.equal((sanitized.nodes[0] as { name?: string }).name, '64×32×8 mm');
+
+  const namedPrevDoc: StudioDoc = { ...prevDoc, bodies: { b2: { name: 'Main Housing' } } };
+  const namedNextDoc: StudioDoc = {
+    nodes: [{ id: 'n3', kind: 'base-feature', name: 'Main Housing', brep: {} } as unknown as StudioDoc['nodes'][number]],
+  };
+  assert.equal(
+    (sanitizeRemovedHistoryBaseFeatureName(namedPrevDoc, namedNextDoc, fakeBody).nodes[0] as { name?: string }).name,
+    'Main Housing',
+  );
 });

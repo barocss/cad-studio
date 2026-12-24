@@ -21,6 +21,7 @@ import {
   formatByteSizeCompact,
   resolveTpmsBoundsFromBody,
   runTpmsLatticeWorkflow,
+  validateTpmsLatticeParams,
 } from '../src/ui/tpmsLatticeModel';
 
 const LOCALES_ROOT = path.resolve(process.cwd(), 'src/i18n/locales');
@@ -278,4 +279,24 @@ test('mesh-lattice.json EN/KO shards have 100% key and placeholder parity and st
       `placeholder mismatch for ${key}`,
     );
   }
+});
+
+test('#1416: validateTpmsLatticeParams flags out-of-range cellSize=0.1mm and isoThreshold=0 instead of silent degenerate generation', () => {
+  assert.equal(validateTpmsLatticeParams(TPMS_LATTICE_DEFAULTS).length, 0);
+  const bad = validateTpmsLatticeParams({
+    ...TPMS_LATTICE_DEFAULTS,
+    cellSizeMM: 0.1,
+    isoThreshold: 0,
+  });
+  assert.equal(bad.length, 2);
+  assert.deepEqual(bad.map(i => i.field), ['cellSizeMM', 'isoThreshold']);
+  assert.equal(bad[0]!.min, 2);
+  assert.equal(bad[1]!.min, 0.05);
+
+  const badRes = validateTpmsLatticeParams({
+    ...TPMS_LATTICE_DEFAULTS,
+    resolution: 2,
+  });
+  assert.equal(badRes.length, 1);
+  assert.equal(badRes[0]!.field, 'resolution');
 });

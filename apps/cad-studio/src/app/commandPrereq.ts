@@ -48,6 +48,7 @@ interface PrereqRule {
 const PREREQ_RULES: readonly PrereqRule[] = [
   { pattern: /\blibrary panel\b|\bload (?:a |your )?.*(?:table|rows|sizes)\b|라이브러리\s*(?:패널|표)/, meta: { kind: 'library', badge: 'Lib', pillKey: 'prereq.pill.library', action: 'library' } },
   { pattern: /\bflat face or a finished sketch\b|\bsketch or .*face\b|\bface or .*sketch\b|평면\s*면\s*또는\s*완성된\s*스케치|스케치.*(?:또는|및).*면|면.*(?:또는|및).*스케치/, meta: { kind: 'sketch-or-face', badge: 'Sk/F', pillKey: 'prereq.pill.sketchOrFace', action: 'sketch' } },
+  { pattern: /\bselect a face\b.*\bedge\b|\bface\b.*\bstraight edge\b|회전할.*면.*모서리/, meta: { kind: 'multi', badge: 'F+E', pillKey: 'prereq.pill.faceAndEdge', action: 'pick' } },
   { pattern: /\bclosed loop\b|\b2 or more edges\b|닫힌\s*루프|모서리\s*루프/, meta: { kind: 'loop', badge: 'Loop', pillKey: 'prereq.pill.loop', action: 'pick' } },
   { pattern: /\bthree or more\b|3개\s*이상/, meta: { kind: 'multi', badge: '3+', pillKey: 'prereq.pill.multi3', action: 'pick' } },
   { pattern: /\bplaced parts?\b|배치된\s*파트/, meta: { kind: 'body', badge: 'Part', pillKey: 'prereq.pill.placedPart', action: 'pick' } },
@@ -90,6 +91,9 @@ const KO_LIBRARY_CATALOG_NOUNS: Readonly<Record<string, string>> = {
 
 /** Localize well-known English kernel prerequisite reasons so KO tooltips/notices never mix EN + KO (#546, #695). */
 export function localizePrereqReason(cleaned: string, locale: StudioLocale): string {
+  if (/^select a face and shift-select its straight edge\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.pivotFace');
+  }
   if (/^select the cylindrical wall of a supported through hole\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.deleteFace');
   }

@@ -1,10 +1,9 @@
-import { stepContinuityNotice } from '../ui/continuityRecovery';
 import { AuditDisclosure } from '../ui/AuditDisclosure';
 import { InfoTip } from '../ui/InfoTip';
 import { cadContractAttrs } from '../ui/cadContract';
 import type { StepFaceAssociation } from '@barocss/cad-model/engine/editableStepEvidence';
 import type { ModelExportController } from './useModelExports';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
@@ -51,6 +50,15 @@ function EditableStepCopyPanel({ controller, preview }: { controller: ModelExpor
   </section>;
 }
 
+/** Localizes known kernel STEP loss messages while keeping unknown messages intact (#1417). */
+export function localizeStepLoss(loss: string, t: StudioTranslateFn): string {
+  const trimmed = loss.trim();
+  if (/^Native feature history is not included;\s*STEP contains the resulting geometry\.?$/i.test(trimmed)) {
+    return t('stepExport.loss.noNativeHistory');
+  }
+  return loss;
+}
+
 /** One preparation panel in the existing right dock; only Export downloads. */
 export function StepExportPanel({ controller }: { controller: ModelExportController }) {
   const t = useStudioT();
@@ -80,12 +88,20 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
     ...(step.hasMeshes ? ['mesh-bodies'] : []),
   ];
   return <section className="card box-border min-w-0 max-w-full overflow-x-hidden" aria-label="STEP export" {...cadContractAttrs({ status: step.stage === 'ready' ? 'ready' : step.stage === 'error' ? 'invalid' : 'busy', scope: step.rootScope, compatIds })} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
-    <div className="card-title flex min-w-0 items-center justify-between gap-2">
-      <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden [word-break:keep-all]">
-        <span className="shrink-0 whitespace-nowrap">{t('stepExport.panelTitle')}</span>
-        {step.stage === 'ready' && <span className="muted min-w-0 truncate font-normal" title={step.profile}>{step.profile}</span>}
-      </span>
-      <Button variant="outline" size="xs" className="shrink-0 whitespace-nowrap" aria-label="Close STEP export" onClick={clearStepAsk}>{t('stepExport.close')}</Button>
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <div className="card-title flex min-w-0 items-center justify-between gap-2">
+        <span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.panelTitle')}</span>
+        <Button variant="outline" size="xs" className="shrink-0 whitespace-nowrap" aria-label="Close STEP export" onClick={clearStepAsk}>{t('stepExport.close')}</Button>
+      </div>
+      {step.stage === 'ready' && (
+        <div
+          className="muted min-w-0 text-[11.5px] leading-snug font-normal break-words [word-break:keep-all]"
+          data-step-profile-subtitle="true"
+          title={step.profile}
+        >
+          {step.profile}
+        </div>
+      )}
     </div>
     <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.file')}</span><b className="min-w-0 break-all text-right" title={`${step.name}.step`}>{step.name}.step</b></div>
     <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.units')}</span><b className="min-w-0 break-words text-right">{t('stepExport.unitsValue')}</b></div>
@@ -139,7 +155,7 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
       {summary && <div className="muted small break-words" aria-label="STEP included bodies">{summary}</div>}
       {step.losses.length > 0 && <>
         <div className="ol-head">{t('stepExport.caveats', { count: step.losses.length })}</div>
-        <ul aria-label="STEP loss report">{step.losses.map(loss => <li key={loss}>{loss}</li>)}</ul>
+        <ul aria-label="STEP loss report">{step.losses.map(loss => <li key={loss}>{localizeStepLoss(loss, t)}</li>)}</ul>
       </>}
       <AuditDisclosure
         auditId="step-export-notes"
@@ -154,9 +170,10 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
             {step.omittedRootDatums!.map(datum => <li key={datum.id}>{datum.name} · {datum.id} · {datum.kind}</li>)}
           </ul>
         </div>}
-        {step.source && <p className="cad-audit-item" aria-label="STEP source revision">Source revision: {step.source} (embedded in FILE_DESCRIPTION).</p>}
+        {step.source && <p className="cad-audit-item" aria-label="STEP source revision">{t('stepExport.sourceRevisionNote', { source: step.source })}</p>}
+        <p className="cad-audit-item">{t('stepExport.schemaAutoNote')}</p>
         <p className="cad-audit-item">{t('stepExport.geometryProfileNote')}</p>
-        <p className="cad-audit-item" aria-label="STEP continuity inspection">{stepContinuityNotice}</p>
+        <p className="cad-audit-item" aria-label="STEP continuity inspection">{t('stepExport.continuityNotice')}</p>
       </AuditDisclosure>
     </>}
     <div className="row-actions min-w-0 flex-wrap"><Button variant="default" size="sm" className="primary whitespace-nowrap [word-break:keep-all]" disabled={step.stage !== 'ready'} onClick={downloadStep}>{t('stepExport.exportBtn')}</Button><Button variant="outline" size="sm" className="whitespace-nowrap [word-break:keep-all]" onClick={clearStepAsk}>{t('stepExport.cancelBtn')}</Button></div>

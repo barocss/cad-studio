@@ -1,6 +1,7 @@
 import { DRAFT_EDIT, extrudeProfile } from '@barocss/cad-model/app';
+import { allPrinterProfiles } from '@barocss/cad-model/mfg';
 import type { SketchNode } from '@barocss/cad-model/doc';
-import type { BodyResult } from '@barocss/cad-model/engine';
+import type { BodyResult, DisplayMesh } from '@barocss/cad-model/engine';
 import type { Active } from './commandState';
 import { diagnoseFilletBottleneck, type FilletEdgeRef } from './filletTangentAndBottleneck';
 
@@ -738,6 +739,210 @@ export function resolveSheetHemMaxSafeLengthMm(
   return Math.max(1, Math.floor((minFlangeSpan - bendClearance) * 10) / 10);
 }
 
+export interface DirectMoveEdgeSafeLimitViolation {
+  readonly fieldKey: 'dx' | 'dy' | 'dz' | 'distance' | 'angle';
+  readonly value: number;
+  readonly maxAbs: number;
+  readonly safeValue: number;
+  readonly unit: 'mm' | 'deg';
+}
+
+/**
+ * Computes the signed volume of a closed triangle mesh (mm³).
+ * Negative signed volume indicates inverted winding / inside-out solid deformation.
+ */
+export function computeDisplayMeshSignedVolume(mesh: DisplayMesh | null | undefined): number | null {
+  const pos = mesh?.positions;
+  const idx = mesh?.indices;
+  if (!pos || !idx || pos.length < 9 || idx.length < 3) return null;
+  let vol6 = 0;
+  for (let i = 0; i + 2 < idx.length; i += 3) {
+    const ia = idx[i]! * 3;
+    const ib = idx[i + 1]! * 3;
+    const ic = idx[i + 2]! * 3;
+    if (ia + 2 >= pos.length || ib + 2 >= pos.length || ic + 2 >= pos.length) continue;
+    const ax = pos[ia]!, ay = pos[ia + 1]!, az = pos[ia + 2]!;
+    const bx = pos[ib]!, by = pos[ib + 1]!, bz = pos[ib + 2]!;
+    const cx = pos[ic]!, cy = pos[ic + 1]!, cz = pos[ic + 2]!;
+    vol6 += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+  }
+  return Number.isFinite(vol6) ? vol6 / 6 : null;
+}
+
+/**
+ * Checks whether a `direct-move-edge` offset/slide/tilt exceeds safe geometric bounds
+ * for the target solid body (preventing adjacent-face collapse, self-intersection, or
+ * inside-out solid inversion, #1415).
+ */
+export function resolveDirectMoveEdgeSafeLimit(
+  active: Active | null | undefined,
+  bodies: readonly BodyResult[],
+): DirectMoveEdgeSafeLimitViolation | null {
+  if (!active) return null;
+  const isMoveEdge = active.cmd.id === 'direct-move-edge'
+    || (active.cmd.id === 'edit' && active.cmd.label === 'Move edge');
+  if (!isMoveEdge) return null;
+
+  const pickedEdges = active.ctx.selection.edges;
+  const bodyIdx = pickedEdges.length > 0 ? pickedEdges[0]!.body : (active.ctx.selection.bodies[0] ?? 0);
+  const body = bodies[bodyIdx] ?? active.ctx.bodies[bodyIdx] ?? bodies[0] ?? active.ctx.bodies[0];
+  if (!body?.mesh?.bounds) return null;
+  const { min, max } = body.mesh.bounds;
+  const spans: [number, number, number] = [
+    Math.abs(max[0] - min[0]),
+    Math.abs(max[1] - min[1]),
+    Math.abs(max[2] - min[2]),
+  ];
+  const maxSpan = Math.max(spans[0], spans[1], spans[2]);
+  if (!Number.isFinite(maxSpan) || maxSpan <= 1e-4) return null;
+
+  const mode = String(active.values.mode ?? 'translate');
+  if (mode === 'tilt') {
+    const rawAngle = Number(active.values.angle);
+    if (Number.isFinite(rawAngle) && Math.abs(rawAngle) > 85) {
+      return {
+        fieldKey: 'angle',
+        value: Math.round(rawAngle * 100) / 100,
+        maxAbs: 85,
+        safeValue: Math.sign(rawAngle) * 85,
+        unit: 'deg',
+      };
+    }
+    return null;
+  }
+
+  if (mode === 'slide') {
+    const rawDist = Number(active.values.distance);
+    const maxSlide = Math.max(0.5, Math.floor(maxSpan * 0.85 * 10) / 10);
+    if (Number.isFinite(rawDist) && Math.abs(rawDist) > maxSlide + 1e-6) {
+      return {
+        fieldKey: 'distance',
+        value: Math.round(rawDist * 100) / 100,
+        maxAbs: maxSlide,
+        safeValue: Math.sign(rawDist) * maxSlide,
+        unit: 'mm',
+      };
+    }
+    return null;
+  }
+
+  // Translate mode: compute average midpoint of selected edges to distinguish inward vs outward motion.
+  let midX = 0, midY = 0, midZ = 0, edgeCount = 0;
+  for (const pick of pickedEdges) {
+    const edge = body.mesh.edges[pick.edge];
+    if (!edge) continue;
+    midX += 0.5 * (edge.a[0] + edge.b[0]);
+    midY += 0.5 * (edge.a[1] + edge.b[1]);
+    midZ += 0.5 * (edge.a[2] + edge.b[2]);
+    edgeCount++;
+  }
+  const mid: [number, number, number] | null = edgeCount > 0
+    ? [midX / edgeCount, midY / edgeCount, midZ / edgeCount]
+    : null;
+
+  const axisSpecs: readonly { key: 'dx' | 'dy' | 'dz'; idx: 0 | 1 | 2 }[] = [
+    { key: 'dx', idx: 0 },
+    { key: 'dy', idx: 1 },
+    { key: 'dz', idx: 2 },
+  ];
+
+  for (const { key, idx } of axisSpecs) {
+    const raw = active.values[key];
+    if (raw === undefined || raw === '') continue;
+    const delta = Number(raw);
+    if (!Number.isFinite(delta) || Math.abs(delta) <= 1e-6) continue;
+    const span = spans[idx] > 1e-4 ? spans[idx] : maxSpan;
+    const inwardMax = Math.max(0.5, Math.floor(span * 0.85 * 10) / 10);
+    const outwardMax = Math.max(inwardMax, Math.floor(Math.max(span * 1.5, maxSpan * 1.5) * 10) / 10);
+
+    let limitMm = outwardMax;
+    if (mid) {
+      const distToMin = mid[idx] - min[idx];
+      const distToMax = max[idx] - mid[idx];
+      const nearMin = distToMin <= span * 0.25;
+      const nearMax = distToMax <= span * 0.25;
+      if ((nearMin && delta > 0) || (nearMax && delta < 0)) {
+        limitMm = inwardMax;
+      }
+    } else if (Math.abs(delta) > inwardMax && Math.abs(delta) > outwardMax) {
+      limitMm = outwardMax;
+    }
+
+    if (Math.abs(delta) > limitMm + 1e-6) {
+      return {
+        fieldKey: key,
+        value: Math.round(delta * 100) / 100,
+        maxAbs: limitMm,
+        safeValue: Math.sign(delta) * limitMm,
+        unit: 'mm',
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Computes the maximum safe dowel/plug pin length (mm) for `split-bed` so the pin bores
+ * never punch through the outer end walls of the split pieces (#1416).
+ */
+export function resolveSplitBedMaxSafePinLengthMm(
+  active: Active | null | undefined,
+  bodies: readonly BodyResult[],
+): number | null {
+  if (!active) return null;
+  const isSplitBed = active.cmd.id === 'split-bed'
+    || (active.cmd.id === 'edit' && active.cmd.label === 'Split to fit the bed');
+  if (!isSplitBed) return null;
+
+  const bodyIdx = active.ctx.selection.bodies[0]
+    ?? active.ctx.selection.faces[0]?.body
+    ?? active.ctx.selection.edges[0]?.body
+    ?? 0;
+  const body = bodies[bodyIdx] ?? active.ctx.bodies[bodyIdx] ?? bodies[0] ?? active.ctx.bodies[0];
+  if (!body?.mesh?.bounds) return null;
+  const { min, max } = body.mesh.bounds;
+  const ext: [number, number, number] = [
+    Math.abs(max[0] - min[0]),
+    Math.abs(max[1] - min[1]),
+    Math.abs(max[2] - min[2]),
+  ];
+  if (ext.some(v => !Number.isFinite(v) || v <= 1e-4)) return null;
+
+  const printers = allPrinterProfiles(active.ctx.printers);
+  const printerId = typeof active.values.printer === 'string' ? active.values.printer : '';
+  const printer = printers.find(p => p.id === printerId) ?? printers[0];
+  const buildVolume: readonly [number, number, number] = printer?.buildVolume ?? [256, 256, 256];
+
+  const wallRaw = Number(active.values.wall);
+  const endWall = Number.isFinite(wallRaw) && wallRaw > 0 ? wallRaw : 2;
+  const fitRaw = Number(active.values.fit);
+  const axialClearance = Number.isFinite(fitRaw) && fitRaw >= 0 ? fitRaw : 0.3;
+
+  // Identify the axis (or axes) exceeding the printer build volume; compute the tightest piece depth along cut normal.
+  let minMaxPinLength = Infinity;
+  for (let axis = 0; axis < 3; axis++) {
+    if (ext[axis]! > buildVolume[axis]! + 1e-6) {
+      const pieces = Math.max(2, Math.ceil(ext[axis]! / buildVolume[axis]!));
+      const pieceDepth = ext[axis]! / pieces;
+      // For 2 pieces, each piece receives one half-pin from one cut face; for 3+ pieces, an interior piece
+      // receives half-pins from both cut faces so each half-pin must stay within (pieceDepth - endWall) / 2.
+      const maxHalfDepth = pieces >= 3
+        ? (pieceDepth - endWall) / 2 - axialClearance
+        : pieceDepth - endWall - axialClearance;
+      const candidateMax = Math.max(2, Math.floor(maxHalfDepth * 2 * 10) / 10);
+      if (candidateMax < minMaxPinLength) {
+        minMaxPinLength = candidateMax;
+      }
+    }
+  }
+  if (!Number.isFinite(minMaxPinLength)) {
+    // Fallback if body already fits bed: bound to longest axis minus end walls.
+    const maxExt = Math.max(ext[0], ext[1], ext[2]);
+    return Math.max(2, Math.floor((maxExt - 2 * (endWall + axialClearance)) * 10) / 10);
+  }
+  return minMaxPinLength;
+}
+
 /**
  * Unified proactive upper bound for 3D gizmos and HUD spinbuttons/sliders.
  * Returns `null` when no geometric upper bound applies.
@@ -748,6 +953,12 @@ export function resolveProactiveFieldMax(
   bodies: readonly BodyResult[],
 ): number | null {
   if (!active) return null;
+  if (
+    (active.cmd.id === 'split-bed' || (active.cmd.id === 'edit' && active.cmd.label === 'Split to fit the bed'))
+    && fieldKey === 'length'
+  ) {
+    return resolveSplitBedMaxSafePinLengthMm(active, bodies);
+  }
   if (
     (active.cmd.id === 'surface-emboss' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-surface-emboss'))
     && fieldKey === 'depth'

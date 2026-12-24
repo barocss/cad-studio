@@ -26,12 +26,15 @@ import {
   TPMS_SOLID_MODES,
   appendTpmsLatticeToDoc,
   buildThreeMfZipArchive,
+  clampTpmsLatticeParams,
   formatByteSizeCompact,
   runTpmsLatticeWorkflow,
+  validateTpmsLatticeParams,
   type BodyMeshBoundsLike,
   type TpmsLatticeParams,
   type TpmsPrintabilityGuidanceKey,
   type TpmsPrintabilitySeverity,
+  type TpmsValidationField,
 } from './tpmsLatticeModel';
 
 export interface TpmsLatticePanelProps {
@@ -120,9 +123,30 @@ export function TpmsLatticePanel({
     +(result.bounds[5] - result.bounds[2]).toFixed(1),
   ] as const;
 
+  const validationIssues = useMemo(
+    () => validateTpmsLatticeParams(draft, { checkFallbackBox: !result.usedSelectedBody }),
+    [draft, result.usedSelectedBody],
+  );
+  const hasValidationError = validationIssues.length > 0;
+
+  const formatValidationField = (field: TpmsValidationField): string => {
+    if (field === 'cellSizeMM') return t('tpmsLattice.cellSizeLabel');
+    if (field === 'isoThreshold') return t('tpmsLattice.isoThresholdLabel');
+    if (field === 'resolution') return t('tpmsLattice.resolutionLabel');
+    if (field === 'maxOverhangDeg') return t('tpmsLattice.overhangLimitLabel');
+    return t('tpmsLattice.boxDimsLabel');
+  };
+
   const handleGenerate = () => {
+    if (hasValidationError) return;
     setStatusMessage(null);
     setCommittedParams({ ...draft });
+  };
+
+  const handleApplySafeValues = () => {
+    const safe = clampTpmsLatticeParams(draft);
+    setDraft(safe);
+    setStatusMessage(null);
   };
 
   const handleAddToScene = () => {
@@ -168,8 +192,7 @@ export function TpmsLatticePanel({
   };
 
   const updateBoxDim = (axis: 0 | 1 | 2, raw: string) => {
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed)) return;
+    const parsed = raw.trim() === '' ? Number.NaN : Number(raw);
     const next: [number, number, number] = [
       draft.fallbackBoxMM[0],
       draft.fallbackBoxMM[1],
@@ -283,11 +306,11 @@ export function TpmsLatticePanel({
                 min={TPMS_LATTICE_BOUNDS.cellSizeMM.min}
                 max={TPMS_LATTICE_BOUNDS.cellSizeMM.max}
                 step={1}
-                value={draft.cellSizeMM}
+                value={Number.isFinite(draft.cellSizeMM) ? draft.cellSizeMM : ''}
                 onChange={e =>
                   setDraft(prev => ({
                     ...prev,
-                    cellSizeMM: Number(e.target.value) || prev.cellSizeMM,
+                    cellSizeMM: e.target.value.trim() === '' ? Number.NaN : Number(e.target.value),
                   }))
                 }
                 className="h-7 px-2 font-mono text-[12px]"
@@ -302,11 +325,11 @@ export function TpmsLatticePanel({
                 min={TPMS_LATTICE_BOUNDS.isoThreshold.min}
                 max={TPMS_LATTICE_BOUNDS.isoThreshold.max}
                 step={0.05}
-                value={draft.isoThreshold}
+                value={Number.isFinite(draft.isoThreshold) ? draft.isoThreshold : ''}
                 onChange={e =>
                   setDraft(prev => ({
                     ...prev,
-                    isoThreshold: Number(e.target.value) || prev.isoThreshold,
+                    isoThreshold: e.target.value.trim() === '' ? Number.NaN : Number(e.target.value),
                   }))
                 }
                 className="h-7 px-2 font-mono text-[12px]"
@@ -323,11 +346,11 @@ export function TpmsLatticePanel({
                 min={TPMS_LATTICE_BOUNDS.resolution.min}
                 max={TPMS_LATTICE_BOUNDS.resolution.max}
                 step={2}
-                value={draft.resolution}
+                value={Number.isFinite(draft.resolution) ? draft.resolution : ''}
                 onChange={e =>
                   setDraft(prev => ({
                     ...prev,
-                    resolution: Number(e.target.value) || prev.resolution,
+                    resolution: e.target.value.trim() === '' ? Number.NaN : Number(e.target.value),
                   }))
                 }
                 className="h-7 px-2 font-mono text-[12px]"
@@ -342,11 +365,11 @@ export function TpmsLatticePanel({
                 min={TPMS_LATTICE_BOUNDS.maxOverhangDeg.min}
                 max={TPMS_LATTICE_BOUNDS.maxOverhangDeg.max}
                 step={5}
-                value={draft.maxOverhangDeg}
+                value={Number.isFinite(draft.maxOverhangDeg) ? draft.maxOverhangDeg : ''}
                 onChange={e =>
                   setDraft(prev => ({
                     ...prev,
-                    maxOverhangDeg: Number(e.target.value) || prev.maxOverhangDeg,
+                    maxOverhangDeg: e.target.value.trim() === '' ? Number.NaN : Number(e.target.value),
                   }))
                 }
                 className="h-7 px-2 font-mono text-[12px]"
@@ -375,7 +398,7 @@ export function TpmsLatticePanel({
                       min={TPMS_LATTICE_BOUNDS.boxDimMM.min}
                       max={TPMS_LATTICE_BOUNDS.boxDimMM.max}
                       step={5}
-                      value={draft.fallbackBoxMM[axis]}
+                      value={Number.isFinite(draft.fallbackBoxMM[axis]) ? draft.fallbackBoxMM[axis] : ''}
                       onChange={e => updateBoxDim(axis, e.target.value)}
                       className="h-7 px-1.5 font-mono text-[12px]"
                       data-tpms-field={`box-${axis}`}
@@ -386,11 +409,46 @@ export function TpmsLatticePanel({
             </div>
           )}
 
+          {hasValidationError && (
+            <div
+              role="alert"
+              data-tpms-validation-error="true"
+              className="flex flex-col gap-1.5 rounded-md border border-destructive/50 bg-destructive/10 px-2.5 py-2 text-[12px] text-foreground"
+            >
+              <div className="font-semibold text-destructive">
+                {t('tpmsLattice.validation.outOfRangeTitle')}
+              </div>
+              <ul className="list-disc space-y-0.5 pl-4 text-[11.5px] leading-snug text-muted-foreground">
+                {validationIssues.map(issue => (
+                  <li key={issue.field}>
+                    {t('tpmsLattice.validation.rangeItem', {
+                      field: formatValidationField(issue.field),
+                      min: issue.min,
+                      max: issue.max,
+                    })}
+                  </li>
+                ))}
+              </ul>
+              <div>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  data-tpms-action="apply-safe"
+                  onClick={handleApplySafeValues}
+                >
+                  {t('tpmsLattice.validation.applySafeBtn')}
+                </Button>
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             <Button
               type="button"
               size="sm"
               variant="default"
+              disabled={hasValidationError}
               data-tpms-action="generate"
               onClick={handleGenerate}
             >
