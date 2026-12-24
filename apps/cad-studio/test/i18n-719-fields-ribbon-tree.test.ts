@@ -227,4 +227,39 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
     assert.equal(resolveBomMaterialLabel(undefined, undefined, 'ko'), '알루미늄 6061');
     assert.equal(resolveBomMaterialLabel('—', undefined, 'ko'), '알루미늄 6061');
   });
+
+  it('#1481: localizes Emboss prompts/diagnostics, Project curve labels, Delete face Undo toast, Replace face, and Offset face detail chips in KO', async () => {
+    const { translateNoticeText } = await import('../src/i18n/fieldsRibbonI18n');
+    const { localizedCommandTooltipLabel } = await import('../src/ui/commandI18n');
+    const { t } = await import('../src/i18n/studioI18n');
+    const trKo = ((key: Parameters<typeof t>[1], vars?: Record<string, string | number>) => t('ko', key, vars)) as Parameters<typeof localizedCommandTooltipLabel>[1];
+
+    assert.equal(translateNodeFieldLabel('ko', 'Reference plane'), '참조 평면');
+    assert.equal(formatTreeFeatureLabel('Project curve · Sketch 1', 'ko'), '곡면 투영 · Sketch 1');
+    assert.equal(formatTreeFeatureLabel('Edit Project curve', 'ko'), '곡면 투영 편집');
+    assert.equal(
+      localizedCommandTooltipLabel({ id: 'edit', label: 'Edit Project curve' } as never, trKo),
+      '곡면 투영 편집',
+    );
+    assert.equal(
+      localizedCommandTooltipLabel({ id: 'replace-face-edit', label: 'Edit Replace face' } as never, trKo),
+      '면 교체 편집',
+    );
+    assert.match(
+      translateNoticeText('ko', 'Surface emboss profile extends past the target face boundary.'),
+      /경계를 벗어납니다/,
+    );
+    assert.match(
+      translateNoticeText('ko', 'Surface emboss geometry folds or self-intersects at high curvature.'),
+      /자기교차/,
+    );
+    assert.match(
+      translateNoticeText('ko', 'Undid Heal through hole'),
+      /관통 구멍 치유/,
+    );
+    assert.match(
+      translateNoticeText('ko', 'Offset failed on Extrude 1 · Top face'),
+      /돌출 1 · 윗면/,
+    );
+  });
 });

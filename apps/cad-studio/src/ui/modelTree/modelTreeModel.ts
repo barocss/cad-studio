@@ -19,7 +19,7 @@ export const MODEL_TREE_ROW_PX = 26;
 export const MODEL_TREE_HEAD_PX = 22;
 export const MODEL_TREE_HEAD_ACTION_PX = 32;
 
-export type ModelTreeSection = 'bodies' | 'planes' | 'sketches' | 'skeletons' | 'instances' | 'cuts' | 'direct' | 'sections' | 'canvases';
+export type ModelTreeSection = 'bodies' | 'planes' | 'sketches' | 'curves' | 'skeletons' | 'instances' | 'cuts' | 'direct' | 'sections' | 'canvases';
 
 export type ModelTreeRowData =
   | { kind: 'head'; section: ModelTreeSection; count: number }
@@ -28,6 +28,7 @@ export type ModelTreeRowData =
   | { kind: 'body-step'; bodyIndex: number; bodyKey: string; node: number }
   | { kind: 'plane'; node: number }
   | { kind: 'sketch'; node: number }
+  | { kind: 'projected-curve'; node: number }
   | { kind: 'skeleton'; itemIndex: number }
   | { kind: 'instance'; instIndex: number; path: string }
   | { kind: 'instance-nested'; instIndex: number; path: string; nested: NestedRow }
@@ -69,6 +70,7 @@ export interface ModelTreeInput {
   collapsedBodyGroups?: ReadonlySet<string>;
   planes: readonly number[];
   sketches: readonly number[];
+  projectedCurves?: readonly number[];
   skeletons: readonly { key: string }[];
   instances: readonly PartInstance[];
   openPaths: ReadonlySet<string>;
@@ -149,6 +151,10 @@ export function flattenModelTree(input: ModelTreeInput): ModelTreeRow[] {
   if (input.sketches.length) {
     const parent = head('sketches', input.sketches.length);
     for (const node of input.sketches) push(`sketch:${node}`, 2, parent, MODEL_TREE_ROW_PX, { kind: 'sketch', node });
+  }
+  if (input.projectedCurves?.length) {
+    const parent = head('curves', input.projectedCurves.length);
+    for (const node of input.projectedCurves) push(`curve:${node}`, 2, parent, MODEL_TREE_ROW_PX, { kind: 'projected-curve', node });
   }
   if (input.skeletons.length) {
     const parent = head('skeletons', input.skeletons.length);

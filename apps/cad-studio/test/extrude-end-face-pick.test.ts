@@ -41,3 +41,54 @@ test('an Extrude end face maps through reordered previews and refuses generated 
   const merged = { ...retained, mesh: { ...retained.mesh, faces: retained.mesh.faces.map((value, index) => index === face ? mergedFace : value) } };
   assert.equal(sourceExtrudeEndFace(active, [generated, merged], hit), null);
 });
+
+test('#1478: Replace face accepts tilted planar face on another solid and enforces facePick + localized reference-plane hints', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { commands } = await import('@barocss/cad-model/app');
+  const replaceFaceCommand = commands.find(c => c.id === 'replace-face')!;
+  const { emptyDoc } = await import('@barocss/cad-model/doc');
+  const { HUD_STEP_LABEL_I18N, HUD_STEP_TEXT_I18N } = await import('../src/ui/hudLabelMaps');
+  const { t } = await import('../src/i18n/studioI18n');
+
+  const boxCmd = commands.find(c => c.id === 'box')!;
+  const rotCmd = commands.find(c => c.id === 'rotate')!;
+  let doc = emptyDoc();
+  const c0 = { doc, bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  doc = boxCmd.build!(c0, { ...boxCmd.defaults!(c0), w: 40, d: 30, h: 20 });
+  let ev = evaluateDoc(doc);
+  assert.ok(ev.ok);
+  const c1 = { doc, bodies: ev.bodies, selection: { faces: [], edges: [], bodies: [] } };
+  doc = boxCmd.build!(c1, { ...boxCmd.defaults!(c1), w: 40, d: 30, h: 20, x: 60 });
+  ev = evaluateDoc(doc);
+  assert.ok(ev.ok);
+  const c2 = { doc, bodies: ev.bodies, selection: { faces: [], edges: [], bodies: [1], vertices: [] } };
+  doc = rotCmd.build!(c2, { ...rotCmd.defaults!(c2), axis: 'y', angle: 25 });
+  ev = evaluateDoc(doc);
+  assert.ok(ev.ok);
+
+  const topFaceIdx = ev.bodies[0]!.mesh.faces.findIndex(f => f.name.endsWith('top'));
+  const tiltedFaceIdx = ev.bodies[1]!.mesh.faces.findIndex(f => f.name.endsWith('top'));
+  const ctx = { doc, bodies: ev.bodies, selection: { faces: [{ body: 0, face: topFaceIdx }], edges: [], bodies: [] } };
+  assert.deepEqual(replaceFaceCommand.available(ctx), { ok: true });
+
+  const active: Active = { cmd: replaceFaceCommand, values: {}, preview: 'input', ctx };
+  const mappedFace = sourceExtrudeEndFace(active, ev.bodies, { face: { body: 1, face: tiltedFaceIdx }, edge: null });
+  assert.deepEqual(mappedFace, { body: 1, face: tiltedFaceIdx });
+  const picked = replaceFaceCommand.onPick!(ctx, {}, { face: mappedFace, edge: null });
+  assert.ok(picked && !('error' in picked), 'tilted face on another solid must be accepted');
+  const built = replaceFaceCommand.build!(ctx, picked);
+  const result = evaluateDoc(built);
+  assert.equal(result.ok, true, 'replace-face with tilted face on Box 2 must evaluate cleanly');
+
+  // Verify session controller forces facePick during reference plane edits so edges/vertices cannot hijack clicks.
+  const sessionSrc = readFileSync(resolve(process.cwd(), 'src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  assert.match(sessionSrc, /facePick:[\s\S]*isReferencePlaneEdit\(/);
+
+  // Verify Reference plane label & guidance are localized in KO.
+  assert.equal(HUD_STEP_LABEL_I18N['Reference plane'], 'hud.step.referencePlane');
+  assert.equal(HUD_STEP_TEXT_I18N['Pick a tilted face on another solid.'], 'hud.stepText.pickTiltedFaceOtherSolid');
+  assert.equal(t('ko', 'hud.step.referencePlane'), '참조 평면');
+  assert.equal(t('ko', 'hud.stepText.pickTiltedFaceOtherSolid'), '다른 솔리드의 기울어진 면을 선택하세요.');
+  assert.equal(t('ko', 'refPick.replaceFaceHint'), '다른 솔리드의 기울어진 평면 면 하나를 선택하세요.');
+});

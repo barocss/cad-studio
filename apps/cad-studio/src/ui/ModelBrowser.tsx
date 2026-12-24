@@ -28,7 +28,8 @@ import type { NamedSectionViewsController } from '../state/useNamedSectionViews'
 import type { ReferenceCanvasesController } from '../state/useReferenceCanvases';
 import type { PinnedMeasureDimension } from '../app/pinnedMeasureDimensions';
 import { iconFor } from './featureIcon';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { Icon } from './atoms';
 import { resolveBrowserBodyReadout } from './studioBodyReadout';
@@ -340,6 +341,7 @@ const HEAD_LABEL_KEYS: Record<Exclude<ModelTreeSection, 'sections' | 'canvases' 
   bodies: 'tree.bodiesSection',
   planes: 'tree.planes',
   sketches: 'tree.sketches',
+  curves: 'tree.curves',
   skeletons: 'tree.skeletons',
   direct: 'tree.direct',
 };
@@ -352,6 +354,7 @@ function sectionOfTreeRow(row: ModelTreeRow): ModelTreeSection | null {
     case 'body-step': return 'bodies';
     case 'plane': return 'planes';
     case 'sketch': return 'sketches';
+    case 'projected-curve': return 'curves';
     case 'skeleton': return 'skeletons';
     case 'instance':
     case 'instance-nested':
@@ -372,6 +375,7 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
   filterQuery?: string;
 }) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const { doc, bodies, fresh } = model;
   const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<ModelTreeSection>>(() => new Set());
   const toggleSection = useCallback((sec: ModelTreeSection) => {
@@ -389,6 +393,10 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
   const instanceState = useInstanceRowState(instanceSelection);
   const sectionUi = useSectionViewsUi(sectionViews);
   const planes = useMemo(() => constructionPlaneIndices(doc.nodes), [doc.nodes]);
+  const projectedCurves = useMemo(
+    () => doc.nodes.flatMap((n, idx) => (n.kind === 'project-curve' ? [idx] : [])),
+    [doc.nodes],
+  );
   const skeletons = geometry.skeletons?.items ?? NO_SKELETONS;
   const direct = doc.direct?.objects ?? NO_DIRECT;
   const sketchReaders = useMemo(() => new Set(geometry.sketches.highlightedIndices ?? []), [geometry.sketches.highlightedIndices]);
@@ -396,10 +404,10 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
   const rows = useMemo(() => flattenModelTree({
     bodies, fresh, expandedBodies: body.expandedSet, bodySteps: body.stepsOf,
     bodyGroupOf: body.groupOf, collapsedBodyGroups: body.collapsedGroups,
-    planes, sketches: geometry.sketches.indices, skeletons,
+    planes, sketches: geometry.sketches.indices, projectedCurves, skeletons,
     instances, openPaths: reveal.openPaths, singleSelectedInstance: instanceState.singleSelectedId,
     cuts, direct, sectionViews: views && { views, adding: sectionUi.adding }, canvases: referenceCanvases?.canvases,
-  }), [bodies, fresh, body.expandedSet, body.stepsOf, body.groupOf, body.collapsedGroups, planes, geometry.sketches.indices, skeletons, instances, reveal.openPaths,
+  }), [bodies, fresh, body.expandedSet, body.stepsOf, body.groupOf, body.collapsedGroups, planes, geometry.sketches.indices, projectedCurves, skeletons, instances, reveal.openPaths,
     instanceState.singleSelectedId, cuts, direct, views, sectionUi.adding, referenceCanvases?.canvases]);
 
   const sectionCountOf = (sec: ModelTreeSection): number | undefined => {
@@ -407,6 +415,7 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
       case 'bodies': return bodies.length;
       case 'planes': return planes.length;
       case 'sketches': return geometry.sketches.indices.length;
+      case 'curves': return projectedCurves.length;
       case 'skeletons': return skeletons.length;
       case 'direct': return direct.length;
       case 'instances': return instances.length;
@@ -471,6 +480,40 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
       case 'plane': return <ConstructionPlaneRow doc={doc} index={data.node} editNode={geometry.bodies.rows.editNode} locked={geometry.locked}
         onEdit={(index, event) => geometry.bodies.changes.editFeature(index, -1, event)} onContextMenu={geometry.bodies.changes.openStepMenu} />;
       case 'sketch': return <SketchRow doc={doc} index={data.node} selected={geometry.sketches.selected} readers={sketchReaders} onPick={geometry.sketches.onPick} onEdit={geometry.sketches.onEdit} onContextMenu={geometry.sketches.onContextMenu} onDelete={geometry.sketches.onDelete} />;
+      case 'projected-curve': {
+        const curveNode = doc.nodes[data.node];
+        if (!curveNode) return null;
+        const rawLabel = featureLabel(curveNode, data.node, doc.nodes);
+        const curveLabel = formatTreeFeatureLabel(rawLabel, locale);
+        const projId = `proj:${curveNode.id}`;
+        const isSelected = geometry.bodies.rows.editNode === data.node || geometry.direct.selected.includes(projId);
+        return (
+          <div
+            className={'ol-row' + (isSelected ? ' sel' : '') + (curveNode.suppressed ? ' suppressed' : '')}
+            data-projected-curve-node={data.node}
+            onContextMenu={event => {
+              if (!geometry.bodies.changes.openStepMenu) return;
+              event.preventDefault();
+              event.stopPropagation();
+              geometry.bodies.changes.openStepMenu(event, data.node);
+            }}
+          >
+            <button
+              type="button"
+              className="ol-main"
+              onClick={event => {
+                if (!geometry.locked) {
+                  geometry.direct.actions.selectGeometry([projId]);
+                }
+                geometry.bodies.changes.editFeature(data.node, -1, event);
+              }}
+            >
+              <Icon name="cad-project-curve" small />
+              <span className="ol-label">{curveLabel}</span>
+            </button>
+          </div>
+        );
+      }
       case 'skeleton': return geometry.skeletons ? <SkeletonRow item={skeletons[data.itemIndex]} selected={geometry.skeletons.selected} onPick={geometry.skeletons.onPick}
         onToggleHidden={geometry.skeletons.onToggleHidden} onEdit={geometry.skeletons.onEdit} onContextMenu={geometry.skeletons.onContextMenu ?? geometry.bodies.changes.openStepMenu} onDelete={geometry.skeletons.onDelete} /> : null;
       case 'instance': case 'instance-nested': case 'instance-bearing': return renderInstanceTreeRow(instanceProps, instanceState, row);
@@ -536,7 +579,8 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
           return lbl.toLowerCase().includes(trimmedQuery);
         }
         case 'plane':
-        case 'sketch': {
+        case 'sketch':
+        case 'projected-curve': {
           const node = doc.nodes[data.node];
           const lbl = node ? featureLabel(node, data.node, doc.nodes) : '';
           return lbl.toLowerCase().includes(trimmedQuery);

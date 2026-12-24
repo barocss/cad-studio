@@ -244,6 +244,7 @@ export const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obje
   Move: 'hud.step.move',
   'Rotation axis': 'hud.step.rotationAxis',
   'Parting plane': 'hud.step.partingPlane',
+  'Reference plane': 'hud.step.referencePlane',
   Attachment: 'hud.field.attachment',
 });
 
@@ -255,6 +256,9 @@ export const HUD_STEP_TEXT_I18N: Readonly<Record<string, StudioI18nKey>> = Objec
   'pick faces': 'hud.guidance.badge.pickFaces',
   'the picked face': 'hud.stepText.pickedFace',
   'Select the faces to open (Shift-click for more), or a body to hollow closed.': 'hud.stepText.shellOpenFaces',
+  'Pick a tilted face on another solid.': 'hud.stepText.pickTiltedFaceOtherSolid',
+  'Pick a parallel face on another solid': 'hud.stepText.pickParallelFaceOtherSolid',
+  'Pick one or more target faces on a solid body.': 'hud.guidance.hint.surfaceEmboss',
 });
 
 export const HUD_GUIDANCE_BADGE_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -286,4 +290,5 @@ export const HUD_GUIDANCE_HINT_I18N: Readonly<Record<string, StudioI18nKey>> = O
   'Select the target body first, then Shift-click the cutting body.': 'hud.guidance.hint.subtract',
   'Shift-click two overlapping solid bodies to combine.': 'hud.guidance.hint.combine',
   'Select a solid body in the viewport or Browser tree to mirror.': 'hud.guidance.hint.mirror',
+  'Pick one or more target faces on a solid body.': 'hud.guidance.hint.surfaceEmboss',
 });

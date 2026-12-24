@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { emptyDoc } from '@barocss/cad-model/doc';
 import {
   addDocumentTab,
+  closeOtherDocumentTabs,
   deleteDocumentTab,
   duplicateDocumentTab,
   loadDocumentTabs,
@@ -32,6 +33,7 @@ export interface StageDocumentTabsController {
   readonly handleDuplicateDocumentTab: (tabId: string) => void;
   readonly handleReorderDocumentTab: (fromIndex: number, toIndex: number) => void;
   readonly handleDeleteDocumentTab: (tabId: string) => void;
+  readonly handleCloseOtherDocumentTabs: (keepTabId: string) => void;
   readonly getDrawingRecoveryTargets: () => { tabId: string; slotId: string; title: string }[];
   readonly selectDrawingRecoveryTarget: (tabId: string) => void;
 }
@@ -161,12 +163,14 @@ export function useStageDocumentTabs(
     if (!transition.changed || !transition.nextDoc || !store) return true;
     const accepted = c.switchDocumentTabSlot(
       transition,
-      (dirty, binding, undoStack, redoStack) =>
+      (dirty, binding, undoStack, redoStack, savedActive, savedSelection) =>
         store.setSlotMeta(transition.previousSlotId, {
           dirty,
           projectBinding: binding,
           undoStack,
           redoStack,
+          savedActive,
+          savedSelection,
         }),
       () => store.getSlotMeta(transition.activeSlotId),
     );
@@ -432,6 +436,28 @@ export function useStageDocumentTabs(
     }
   }, [applyTabDocTransition, c, docTabKey, documentTabs, workspace]);
 
+  const handleCloseOtherDocumentTabs = useCallback((keepTabId: string) => {
+    const prev = documentTabsRef.current;
+    const next = closeOtherDocumentTabs(prev, keepTabId);
+    if (next === prev) return;
+    const removedTabs = prev.tabs.filter((t) => !next.tabs.some((n) => n.id === t.id));
+    documentTabsRef.current = next;
+    setDocumentTabs(next);
+    saveDocumentTabs(docTabKey, next);
+    if (tabDocsRef.current) {
+      for (const removed of removedTabs) {
+        const transition = tabDocsRef.current.deleteTab(removed, next, c.docNow.current);
+        if (transition.changed) {
+          applyTabDocTransition(transition);
+        }
+      }
+      const nextActive = next.tabs.find((t) => t.id === next.activeTabId);
+      if (nextActive && isDocOwningTabKind(nextActive.kind) && nextActive.workspaceTarget !== workspace) {
+        c.requestWorkspace(nextActive.workspaceTarget);
+      }
+    }
+  }, [applyTabDocTransition, c, docTabKey, workspace]);
+
   const getDrawingRecoveryTargets = useCallback(() => {
     return (tabDocsRef.current?.findDrawingCapableSlots(
       documentTabs.tabs,
@@ -460,6 +486,7 @@ export function useStageDocumentTabs(
     handleDuplicateDocumentTab,
     handleReorderDocumentTab,
     handleDeleteDocumentTab,
+    handleCloseOtherDocumentTabs,
     getDrawingRecoveryTargets,
     selectDrawingRecoveryTarget,
   };

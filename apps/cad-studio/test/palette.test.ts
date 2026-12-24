@@ -140,3 +140,28 @@ test('#1465 Command Palette exposes Configurations & Design Table for 구성 / �
   }
   assert.equal(resolveWorkspacePaletteTarget('open-design-table')?.subAction, 'open-design-table');
 });
+
+test('#1481 Command Palette matches Korean/English aliases for offset-face and replace-face', () => {
+  const ctx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  for (const [query, locale] of [
+    ['면 이동', 'ko'],
+    ['move face', 'en'],
+    ['push pull', 'en'],
+  ] as const) {
+    const rows = paletteList(query, ctx, commands, undefined, locale);
+    assert.ok(
+      rows.some(r => r.c.id === 'offset-face'),
+      `Expected offset-face for "${query}" (${locale}), got: ${rows.slice(0, 6).map(r => r.c.id).join(', ')}`,
+    );
+  }
+  for (const [query, locale] of [
+    ['면 대체', 'ko'],
+    ['replace face', 'en'],
+  ] as const) {
+    const rows = paletteList(query, ctx, commands, undefined, locale);
+    assert.ok(
+      rows.some(r => r.c.id === 'replace-face'),
+      `Expected replace-face for "${query}" (${locale}), got: ${rows.slice(0, 6).map(r => r.c.id).join(', ')}`,
+    );
+  }
+});

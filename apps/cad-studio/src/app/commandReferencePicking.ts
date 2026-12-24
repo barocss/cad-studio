@@ -46,7 +46,13 @@ export function createCommandReferencePicking({ model, command, selection, onNot
     const picked = face && current.cmd.onPick?.(current.ctx, current.values, { face, edge: null });
     if (!picked || typeof picked.error === 'string') {
       const locale = loadStudioLocale();
-      const hint = typeof picked?.error === 'string' ? picked.error : studioT(locale, 'refPick.endFaceHint');
+      const isReplaceFace = current.cmd.id === 'replace-face' || current.cmd.id === 'replace-face-edit';
+      const rawErr = typeof picked?.error === 'string' ? picked.error : '';
+      const hint = rawErr
+        ? (rawErr === 'Pick one original planar face of another earlier solid.'
+            ? studioT(locale, isReplaceFace ? 'refPick.replaceFaceHint' : 'refPick.otherSolidFaceHint')
+            : rawErr)
+        : studioT(locale, isReplaceFace ? 'refPick.replaceFaceHint' : planeEdit ? 'refPick.otherSolidFaceHint' : 'refPick.endFaceHint');
       if (planeEdit) {
         retire();
         setActive(active => active === current ? refuseOffsetPlanePick(active, hint) : active);

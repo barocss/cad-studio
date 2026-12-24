@@ -203,3 +203,11 @@ test('reveal index for a body at 9,500 of 10,000 and the window that contains it
   assert.ok(win.endIndex - win.startIndex < 60, 'bounded rows');
   assert.ok(offsets[index] >= scrollTop && offsets[index + 1] <= scrollTop + viewport);
 });
+
+test('#1480: flattenModelTree includes projectedCurves under the curves section', () => {
+  const rows = flattenModelTree(input({ sketches: [0], projectedCurves: [3, 5] }));
+  assert.deepEqual(rows.map(r => r.key), ['head:sketches', 'sketch:0', 'head:curves', 'curve:3', 'curve:5']);
+  assert.deepEqual(rows[2].data, { kind: 'head', section: 'curves', count: 2 });
+  assert.deepEqual(rows[3].data, { kind: 'projected-curve', node: 3 });
+  assert.deepEqual(rows[4].data, { kind: 'projected-curve', node: 5 });
+});

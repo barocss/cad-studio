@@ -240,6 +240,8 @@
   "alignPreview.failedHint": "정렬 설정을 변경하거나 이 편집을 초기화하세요.",
   "refPick.endFaceNotSelected": "끝 면이 선택되지 않았습니다",
   "refPick.endFaceHint": "현재 솔리드의 원본 평면 면 하나를 선택하세요.",
+  "refPick.replaceFaceHint": "다른 솔리드의 기울어진 평면 면 하나를 선택하세요.",
+  "refPick.otherSolidFaceHint": "다른 솔리드의 원본 평면 면 하나를 선택하세요.",
   "refPick.planeNotSelected": "{label} 평면이 선택되지 않았습니다",
   "refPick.targetNotSelected": "{label} 대상이 선택되지 않았습니다",
   "refPick.mirrorPickPlaneHint": "모서리나 꼭짓점이 아닌 X, Y, Z 축에 수직인 원본 평면 면을 클릭하세요. 평면 선택을 취소하면 이전 미리보기로 복원됩니다.",

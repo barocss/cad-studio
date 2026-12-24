@@ -132,3 +132,46 @@ test('#1335: new Part Studio tab isolates undo/redo stacks and invalidates cross
     '#1335: switchDocumentTabSlot must invalidate cross-tab workOwnership reservations',
   );
 });
+
+test('#1479: document tab closable guard, close-other-tabs, per-tab active command preservation, and close/context menu UI', async () => {
+  const { isDocumentTabClosable, closeOtherDocumentTabs } = await import('../src/app/documentTabs');
+  const tabs0 = createDefaultDocumentTabs('2026-12-24T00:00:00.000Z');
+  const part1 = tabs0.tabs.find(tab => tab.kind === 'part')!;
+  const asm1 = tabs0.tabs.find(tab => tab.kind === 'assembly')!;
+
+  // Single remaining Part tab cannot be closed via inline close button; Assembly/Drawing/BOM can.
+  assert.equal(isDocumentTabClosable(tabs0, part1.id), false);
+  assert.equal(isDocumentTabClosable(tabs0, asm1.id), true);
+
+  // Adding a second Part tab makes both Part tabs closable.
+  const tabs1 = addDocumentTab(tabs0, 'part', 'Part Studio 2');
+  const part2 = tabs1.tabs.find(tab => tab.id === tabs1.activeTabId)!;
+  assert.equal(isDocumentTabClosable(tabs1, part1.id), true);
+  assert.equal(isDocumentTabClosable(tabs1, part2.id), true);
+
+  // Close other tabs from Part 2 keeps only Part 2.
+  const onlyPart2 = closeOtherDocumentTabs(tabs1, part2.id);
+  assert.deepEqual(onlyPart2.tabs.map(t => t.id), [part2.id]);
+  assert.equal(onlyPart2.activeTabId, part2.id);
+
+  // Close other tabs from Assembly 1 keeps Assembly 1 + preserves first Part tab.
+  const keepAsm = closeOtherDocumentTabs(tabs1, asm1.id);
+  assert.equal(keepAsm.tabs.some(t => t.id === asm1.id), true);
+  assert.equal(keepAsm.tabs.some(t => t.kind === 'part'), true);
+
+  // Per-slot active command snapshot is preserved in DocumentTabDocStore across tab switches.
+  const store = createDocumentTabDocStore(tabs1);
+  const fakeActive = { cmd: { id: 'offset-face', label: 'Offset face' }, values: { d: 5 }, preview: 'ok', ctx: { doc: emptyDoc(), bodies: [], selection: { faces: [{ body: 0, face: 2 }], edges: [], bodies: [] } } } as never;
+  store.setSlotMeta('root', { savedActive: fakeActive, savedSelection: { faces: [{ body: 0, face: 2 }], edges: [], bodies: [] } });
+  assert.equal(store.getSlotMeta('root').savedActive, fakeActive);
+  assert.equal(store.getSlotMeta(part2.id).savedActive, null);
+
+  // Verify DocumentTabStrip exposes inline close buttons, overflow close buttons, and right-click context menu.
+  const stripSrc = readFileSync(resolve(process.cwd(), 'src/ui/DocumentTabStrip.tsx'), 'utf8');
+  assert.match(stripSrc, /data-doc-tab-close=/);
+  assert.match(stripSrc, /data-doc-tab-overflow-close=/);
+  assert.match(stripSrc, /data-testid="document-tab-context-menu"/);
+  assert.match(stripSrc, /tabs\.closeOtherTabs/);
+  assert.equal(t('ko', 'tabs.closeTab'), '탭 닫기');
+  assert.equal(t('ko', 'tabs.closeOtherTabs'), '다른 탭 모두 닫기');
+});

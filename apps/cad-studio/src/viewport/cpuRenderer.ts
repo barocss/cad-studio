@@ -15,6 +15,7 @@ import { isSharpFilletableEdge } from '../app/bodySharpEdges';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { rgbOf } from '@barocss/cad-model/app';
 import type { Appearance, RenderSettings } from '@barocss/cad-model/doc';
+import type { DirectDisplay } from '@barocss/cad-model/engine/direct';
 import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
 import { resolveBaseBodyRenderAppearance, resolveInstanceBodyRenderAppearance } from './renderAppearanceResolve';
 import type { OrbitCamera } from './camera';
@@ -165,6 +166,7 @@ export class CpuRenderer implements ViewRenderer {
   private overlayPointMap = new Map<string, OverlayPoints>();
   private overlayLabelMap = new Map<string, OverlayLabels>();
   private sectionHatchLines: SectionHatch | null = null;
+  private directCurves: { id: string; segments: Float32Array; selected: boolean; preview: boolean }[] = [];
   private scalarMapByBody = new Map<string, ScalarMap>();
   private zebraAnalysis: CpuZebraState | null = null;
   private draftAnalysis: { pullAxis: 'x' | 'y' | 'z' | '-x' | '-y' | '-z'; draftAngleDeg: number } | null = null;
@@ -198,6 +200,7 @@ export class CpuRenderer implements ViewRenderer {
     this.instances = [];
     this.depth = null;
     this.sectionHatchLines = null;
+    this.directCurves = [];
     this.zebraAnalysis = null;
     this.printDrawings = [];
     this.camDrawings = [];
@@ -252,7 +255,52 @@ export class CpuRenderer implements ViewRenderer {
     // eslint-disable-next-line no-console -- one diagnostic per missing CPU surface, by design (#388)
     console.warn(`[cpu-renderer] ${name} is not drawn by the CPU backend yet`);
   }
-  setDirect(items: unknown[]): void { this.unsupported('direct objects', items.length > 0); }
+  setDirect(items: DirectDisplay[], selected: readonly string[] = []): void {
+    this.directCurves = [];
+    let hasUnsupported = false;
+    for (const it of items) {
+      const positions = it?.positions;
+      if (it?.preview) {
+        if (positions && positions.length >= 6) {
+          this.directCurves.push({ id: it.id, segments: positions, selected: false, preview: true });
+        }
+        continue;
+      }
+      const isSurface = it?.kind === 'surface' && !!it.indices?.length;
+      if (isSurface || !positions || positions.length < 6) {
+        hasUnsupported = true;
+        continue;
+      }
+      this.directCurves.push({ id: it.id, segments: positions, selected: selected.includes(it.id), preview: false });
+    }
+    if (hasUnsupported) this.unsupported('direct objects', true);
+  }
+  pickDirect(x: number, y: number, cam: OrbitCamera): string | null {
+    if (this.directCurves.length === 0) return null;
+    const w = this.canvas.clientWidth || 1;
+    const h = this.canvas.clientHeight || 1;
+    let bestId: string | null = null;
+    let bestD2 = 64; // 8px tolerance
+    for (const curve of this.directCurves) {
+      if (curve.preview) continue;
+      const seg = curve.segments;
+      for (let s = 0; s + 5 < seg.length; s += 6) {
+        const a = cam.project([seg[s], seg[s + 1], seg[s + 2]], w, h);
+        const b = cam.project([seg[s + 3], seg[s + 4], seg[s + 5]], w, h);
+        if (!Number.isFinite(a[0]) || !Number.isFinite(b[0]) || a[2] <= 0 || b[2] <= 0) continue;
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const len2 = dx * dx + dy * dy;
+        const t = len2 > 1e-6 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len2)) : 0;
+        const px = a[0] + t * dx - x, py = a[1] + t * dy - y;
+        const d2 = px * px + py * py;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestId = curve.id;
+        }
+      }
+    }
+    return bestId;
+  }
   setCanvases(canvases: readonly unknown[] | null): void { this.unsupported('reference canvases', !!canvases?.length); }
   setClip(clip: unknown): void { this.unsupported('section clip', !!clip); }
   setSectionHatch(hatch: SectionHatch | null): void {
@@ -1201,6 +1249,26 @@ export class CpuRenderer implements ViewRenderer {
         }
       }
       ctx.stroke();
+    }
+    if (this.directCurves.length > 0) {
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([]);
+      for (const curve of this.directCurves) {
+        ctx.strokeStyle = curve.selected
+          ? '#f59e0b'
+          : curve.preview
+            ? (this.theme === PALETTE.light ? '#0284c7' : '#38bdf8')
+            : (this.theme === PALETTE.light ? '#0369a1' : '#38bdf8');
+        ctx.lineWidth = curve.selected ? 2.6 : 2.0;
+        ctx.beginPath();
+        const seg = curve.segments;
+        for (let s = 0; s + 5 < seg.length; s += 6) {
+          const clipped = projectSegmentCss([seg[s], seg[s + 1], seg[s + 2]], [seg[s + 3], seg[s + 4], seg[s + 5]]);
+          if (!clipped) continue;
+          ctx.moveTo(clipped[0][0], clipped[0][1]); ctx.lineTo(clipped[1][0], clipped[1][1]);
+        }
+        ctx.stroke();
+      }
     }
     if (this.printDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, projectSegmentCss, this.printDrawings);
     if (this.camDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, projectSegmentCss, this.camDrawings);

@@ -33,7 +33,7 @@ import {
   type PcbStepManifest,
 } from '@barocss/cad-model/assembly';
 import { usePcbRevisionController } from './usePcbRevisionController';
-import { carrySelection, commands, DRAFT_EDIT, featureOfPick, patchValues, refOf, selectedBodies, subdNodeOf, withLook, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app';
+import { carrySelection, commands, DRAFT_EDIT, featureOfPick, isExtrudeToFace, isReferencePlaneEdit, patchValues, refOf, selectedBodies, subdNodeOf, withLook, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app';
 import { nextUniqueMeshBodyName } from '../../ui/meshToBrepFlowModel';
 import { explodeTextNodeInDoc } from '@barocss/cad-model/app';
 import { isRefusal } from '@barocss/cad-model/engine';
@@ -4418,7 +4418,7 @@ export function useStudioSessionController(options?: {
     draftFace: !heldDraftFace.view ? null : heldDraftFace.view.kind === 'ready' ? { kind: 'ready' } : { kind: 'picking', pick: heldDraftFace.pick },
     shellFace: shellFaceEditor.current ? shellFaceEditor.pick : undefined,
     finishEdge: finishEdgePick, proposedInstances: placedProposal,
-    filter: assembly.draft ? 'face' : pickFilter, command: { active: !!active, edgeFillet: active?.fillet?.type === 'edge', chamfer: active?.cmd.id === 'chamfer', facePick: active?.cmd.id === 'draft' || active?.cmd.id === DRAFT_EDIT },
+    filter: assembly.draft ? 'face' : pickFilter, command: { active: !!active, edgeFillet: active?.fillet?.type === 'edge', chamfer: active?.cmd.id === 'chamfer', facePick: active?.cmd.id === 'draft' || active?.cmd.id === DRAFT_EDIT || (active ? (isReferencePlaneEdit(active.cmd.id, active.values) || isExtrudeToFace(active.cmd.id, active.values)) : false) },
     bandRailsAvailable: !section && !measure && !assembly.draft, meshBoxCrossing,
   }), [
     cageInputActive, viewportSelection.selection, modelUnavailable, historyPreviewBodies, selection.vertices,
@@ -6260,12 +6260,16 @@ export function useStudioSessionController(options?: {
       binding: ReturnType<typeof project.documentBinding>,
       undoStack: readonly (typeof undo)[number][],
       redoStack: readonly (typeof redo)[number][],
+      savedActive: Active | null,
+      savedSelection: Selection | null,
     ) => void,
     incomingMetaReader: () => {
       readonly dirty: boolean;
       readonly projectBinding: ReturnType<typeof project.documentBinding>;
       readonly undoStack?: readonly (typeof undo)[number][];
       readonly redoStack?: readonly (typeof redo)[number][];
+      readonly savedActive?: Active | null;
+      readonly savedSelection?: Selection | null;
     },
   ) => {
     if (!transition.changed || !transition.nextDoc) return true;
@@ -6273,6 +6277,8 @@ export function useStudioSessionController(options?: {
     const prevDirty = dirtyNow.current;
     const prevUndo = undoStackNowRef.current;
     const prevRedo = redoStackNowRef.current;
+    const prevActive = activeStore.get();
+    const prevSavedSelection = prevActive ? prevActive.ctx.selection : null;
     const incoming = incomingMetaReader();
     undoFor.current = null;
     // Issue #1187 / #1366: Atomically clear stale tab-scoped selection, active command, measure,
@@ -6295,10 +6301,18 @@ export function useStudioSessionController(options?: {
     undoFor.current = null;
     // Ensure workOwnership never retains a cross-tab reservation pointing back at the previous tab's doc (#1335).
     workOwnership.current = invalidateWork(workOwnership.current);
-    outgoingMetaSaver(prevDirty, prevBinding, prevUndo, prevRedo);
+    outgoingMetaSaver(prevDirty, prevBinding, prevUndo, prevRedo, prevActive, prevSavedSelection);
     setDirty(incoming.dirty);
     setUndo([...(incoming.undoStack ?? [])]);
     setRedo([...(incoming.redoStack ?? [])]);
+    // #1479: Restore in-progress command draft state when returning to a tab whose doc matches the snapshot.
+    const restoredActive = incoming.savedActive && incoming.savedActive.ctx.doc === transition.nextDoc
+      ? incoming.savedActive
+      : null;
+    if (restoredActive) {
+      setSelection(incoming.savedSelection ?? restoredActive.ctx.selection);
+      setActive({ ...restoredActive, preview: 'busy' });
+    }
     if (discardedDraft) {
       const locale = loadStudioLocale();
       setToast({
@@ -6308,7 +6322,7 @@ export function useStudioSessionController(options?: {
       });
     }
     return true;
-  }, [assembly, dirtyNow, project, replaceDoc, setToast]);
+  }, [activeStore, assembly, dirtyNow, project, replaceDoc, setActive, setToast]);
 
   const commitFromLabs = useCallback((next: StudioDoc, reset = false): boolean => {
     if (!reset) return commit(next);

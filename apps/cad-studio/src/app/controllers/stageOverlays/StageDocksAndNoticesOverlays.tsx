@@ -194,6 +194,7 @@ export function StageDocksAndNoticesOverlays({
             onDuplicateTab={docTabs.handleDuplicateDocumentTab}
             onReorderTab={docTabs.handleReorderDocumentTab}
             onDeleteTab={docTabs.handleDeleteDocumentTab}
+            onCloseOtherTabs={docTabs.handleCloseOtherDocumentTabs}
             onChangeLocale={onChangeStudioLocale}
           />
         </Suspense>

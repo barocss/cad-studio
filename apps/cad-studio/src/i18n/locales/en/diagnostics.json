@@ -405,5 +405,8 @@
   "boss.validation.oversizedOuterDiameter": "Outer diameter (Ø{dia} mm) exceeds the target planar face span ({span} mm).",
   "boss.validation.applySafeDiameter": "Apply safe Ø ({max} mm)",
   "prereq.reason.mountingBossFace": "Select one planar face to place the mounting boss on.",
-  "prereq.reason.snapFitFace": "Select one planar face to mount the snap-fit hook on."
+  "prereq.reason.snapFitFace": "Select one planar face to mount the snap-fit hook on.",
+  "emboss.error.profilePastBoundary": "Surface emboss profile extends past the target face boundary. Reduce the profile size or pick a larger target face.",
+  "emboss.error.selfIntersects": "Surface emboss geometry folds or self-intersects at high curvature. Reduce the depth or adjust the profile position.",
+  "deleteFace.healThroughHole": "Heal through hole"
 }

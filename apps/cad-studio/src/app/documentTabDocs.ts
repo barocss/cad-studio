@@ -1,5 +1,7 @@
 import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import type { Selection } from '@barocss/cad-model/app';
 import type { WorkHistory } from '../state/workOwnership';
+import type { Active } from './commandState';
 import type { DocumentTab, DocumentTabKind, DocumentTabWorkspaceState } from './documentTabs';
 
 /**
@@ -45,6 +47,8 @@ export interface DocumentTabSlotMeta<TBinding = unknown> {
   readonly savedFileName: string | null;
   readonly undoStack?: readonly DocumentTabHistoryEntry[];
   readonly redoStack?: readonly DocumentTabHistoryEntry[];
+  readonly savedActive?: Active | null;
+  readonly savedSelection?: Selection | null;
 }
 
 export interface TabSlotSaveIdentity {
@@ -151,6 +155,8 @@ const DEFAULT_SLOT_META: DocumentTabSlotMeta<never> = Object.freeze({
   savedFileName: null,
   undoStack: Object.freeze([]),
   redoStack: Object.freeze([]),
+  savedActive: null,
+  savedSelection: null,
 });
 
 function docHasDrawableGeometry(doc: StudioDoc | null | undefined): boolean {
@@ -199,6 +205,8 @@ export function createDocumentTabDocStore<TBinding = unknown>(
       savedFileName: patch.savedFileName !== undefined ? patch.savedFileName : prev.savedFileName,
       undoStack: patch.undoStack !== undefined ? patch.undoStack : prev.undoStack,
       redoStack: patch.redoStack !== undefined ? patch.redoStack : prev.redoStack,
+      savedActive: patch.savedActive !== undefined ? patch.savedActive : prev.savedActive,
+      savedSelection: patch.savedSelection !== undefined ? patch.savedSelection : prev.savedSelection,
     });
   };
 

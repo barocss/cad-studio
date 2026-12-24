@@ -749,5 +749,8 @@
   "cmd.convergentMesh": "Convergent Mesh",
   "tooltip.convergentMesh": "Open the Convergent Mesh workbench to reverse-engineer scan meshes to B-Rep or add analytic features.",
   "cmd.subdToNurbs": "Convert SubD to NURBS / B-Rep",
-  "tooltip.subdToNurbs": "Confirm SubD limit-surface conversion into an editable B-Rep solid ready for Solid modeling (Hole, Fillet, Shell, Boolean)."
+  "tooltip.subdToNurbs": "Confirm SubD limit-surface conversion into an editable B-Rep solid ready for Solid modeling (Hole, Fillet, Shell, Boolean).",
+  "cmd.editProjectCurve": "Edit Project curve",
+  "cmd.editReplaceFace": "Edit Replace face",
+  "cmd.editSurfaceEmboss": "Edit Surface emboss"
 }

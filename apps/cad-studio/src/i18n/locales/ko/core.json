@@ -15,6 +15,8 @@
   "tabs.moveLeft": "왼쪽으로 이동",
   "tabs.moveRight": "오른쪽으로 이동",
   "tabs.delete": "탭 삭제",
+  "tabs.closeTab": "탭 닫기",
+  "tabs.closeOtherTabs": "다른 탭 모두 닫기",
   "nav.tree": "트리",
   "nav.specs": "스펙",
   "nav.versions": "버전",

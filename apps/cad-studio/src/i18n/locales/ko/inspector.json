@@ -242,6 +242,7 @@
   "tree.bodiesSection": "바디",
   "tree.planes": "기준 평면",
   "tree.sketches": "스케치",
+  "tree.curves": "곡선",
   "tree.skeletons": "3D 패스",
   "tree.direct": "곡선 및 서피스",
   "tree.instances": "인스턴스",

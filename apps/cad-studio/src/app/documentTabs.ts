@@ -175,6 +175,37 @@ export function reorderDocumentTab(
   };
 }
 
+export function isDocumentTabClosable(
+  state: DocumentTabWorkspaceState,
+  tabId: string,
+): boolean {
+  if (state.tabs.length <= 1) return false;
+  const tab = state.tabs.find((t) => t.id === tabId);
+  if (!tab) return false;
+  if (tab.kind === 'part') {
+    const partCount = state.tabs.filter((t) => t.kind === 'part').length;
+    if (partCount <= 1) return false;
+  }
+  return true;
+}
+
+export function closeOtherDocumentTabs(
+  state: DocumentTabWorkspaceState,
+  keepTabId: string,
+): DocumentTabWorkspaceState {
+  const keep = state.tabs.find((t) => t.id === keepTabId);
+  if (!keep) return state;
+  const firstPartId = state.tabs.find((t) => t.kind === 'part')?.id;
+  const nextTabs = state.tabs.filter((t) => {
+    if (t.id === keepTabId) return true;
+    if (keep.kind !== 'part' && t.id === firstPartId) return true;
+    return false;
+  });
+  if (nextTabs.length === state.tabs.length) return state;
+  const activeTabId = nextTabs.some((t) => t.id === state.activeTabId) ? state.activeTabId : keepTabId;
+  return { activeTabId, tabs: nextTabs };
+}
+
 export function deleteDocumentTab(
   state: DocumentTabWorkspaceState,
   tabId: string,

@@ -15,6 +15,8 @@
   "tabs.moveLeft": "Move Left",
   "tabs.moveRight": "Move Right",
   "tabs.delete": "Delete Tab",
+  "tabs.closeTab": "Close tab",
+  "tabs.closeOtherTabs": "Close other tabs",
   "nav.tree": "Tree",
   "nav.specs": "Specs",
   "nav.versions": "Versions",
