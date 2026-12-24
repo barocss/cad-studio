@@ -50,10 +50,7 @@ import { createStudioStore, StudioStoreProvider } from './state/store';
 import { useVariantExplorer } from './state/useVariantExplorer';
 import { indexedDbBlobStore } from './ui/blobStore';
 import { parseDevPluginQueryParam, parseInstallPluginQueryParam } from './plugins/studioPluginHost';
-const loadHud = () => import('./ui/Hud');
-const Hud = lazyNamed(loadHud, 'Hud');
 import { ModelTools } from './ui/ModelTools';
-const NamedSectionViews = lazy(() => import('./ui/NamedSectionViews').then(m => ({ default: m.NamedSectionViews })));
 import { StudioNoticeStack } from './ui/StudioNoticeStack';
 import { ViewportNoticeSlot } from './ui/ViewportNoticeSlot';
 import { applyUnfoldedSheet3DOverride } from './sheet/sheetUnfold3d';
@@ -128,32 +125,41 @@ import { SilentLazyBoundary, lazyNamed } from './app/resilientLazy';
 import { loadExportRuntime } from './files/exportRuntimeLoader';
 import { summarizeStudioInstancesBatching } from './viewport/assemblyInstanceBatcher';
 
-const EMPTY_PROFILES: never[] = [];
-const EMPTY_MODEL_DIMS: never[] = [];
+import type { DesignPluginTab } from './ui/designPluginsModel';
+import { applySketchWorkPlanePreset } from './app/sketchWorkPlane';
+import { useAppCarveWorkflow } from './app/useAppCarveWorkflow';
+import { useAppQuadAndReviewPins } from './app/useAppQuadAndReviewPins';
+import { useAppSketchTransformGizmo } from './app/useAppSketchTransformGizmo';
+import { useAppEmbedBridge } from './app/useAppEmbedBridge';
+import {
+  AgentMcpSetupDialog,
+  CarveViewsPanel,
+  ChatPanel,
+  DesignPluginsPanel,
+  EMPTY_MODEL_DIMS,
+  EMPTY_PROFILES,
+  Hud,
+  loadHud,
+  loadModelExportDialogs,
+  loadStepExportPanel,
+  ModelExportDialogs,
+  NamedSectionViews,
+  PluginMarketplaceDialog,
+  PmiSheetBridge,
+  ProposalBrowser,
+  QuickFitModeView,
+  RouteBundlePanel,
+  StepExportPanel,
+  TpmsLatticePanel,
+  VariantExplorerOverlay,
+  VariantParameterScrubber,
+  VerificationLabsDrawer,
+} from './app/appLazyViews';
 
 registerDefaultCadExtensions();
 
 // (The recovery copy's blobs kept in this browser's IndexedDB: the store set before the studio reads or writes one — PKG-g2.)
 setBlobStore(indexedDbBlobStore());
-
-const ChatPanel = lazy(() => import('./ui/ChatPanel').then(m => ({ default: m.ChatPanel })));
-const loadModelExportDialogs = () => import('./files/ModelExportDialogs');
-const loadStepExportPanel = () => import('./files/StepExportPanel');
-const ModelExportDialogs = lazyNamed(loadModelExportDialogs, 'ModelExportDialogs');
-const StepExportPanel = lazyNamed(loadStepExportPanel, 'StepExportPanel');
-const ProposalBrowser = lazy(() => import('./ui/ProposalBrowser').then(m => ({ default: m.ProposalBrowser })));
-const QuickFitModeView = lazy(() => import('./ui/QuickFitModeView').then(m => ({ default: m.QuickFitModeView })));
-const CarveViewsPanel = lazy(() => import('./ui/CarveViewsPanel').then(m => ({ default: m.CarveViewsPanel })));
-import type { DesignPluginTab } from './ui/designPluginsModel';
-const TpmsLatticePanel = lazy(() => import('./ui/TpmsLatticePanel').then(m => ({ default: m.TpmsLatticePanel })));
-const DesignPluginsPanel = lazy(() => import('./ui/DesignPluginsPanel').then(m => ({ default: m.DesignPluginsPanel })));
-const RouteBundlePanel = lazy(() => import('./ui/RouteBundlePanel').then(m => ({ default: m.RouteBundlePanel })));
-const VariantExplorerOverlay = lazy(() => import('./ui/VariantExplorerOverlay').then(m => ({ default: m.VariantExplorerOverlay })));
-const VariantParameterScrubber = lazy(() => import('./ui/VariantParameterScrubber').then(m => ({ default: m.VariantParameterScrubber })));
-const VerificationLabsDrawer = lazy(() => import('./ui/VerificationLabsDrawer').then(m => ({ default: m.VerificationLabsDrawer })));
-const PluginMarketplaceDialog = lazy(() => import('./ui/PluginMarketplaceDialog').then(m => ({ default: m.PluginMarketplaceDialog })));
-const AgentMcpSetupDialog = lazy(() => import('./ui/AgentMcpSetupDialog').then(m => ({ default: m.AgentMcpSetupDialog })));
-const PmiSheetBridge = lazy(() => import('./viewport/PmiSheetBridge').then(m => ({ default: m.PmiSheetBridge })));
 
 function StudioShell() {
   countRender('App');
@@ -369,136 +375,35 @@ function StudioShell() {
     if (nextIdx < 0 || nextIdx >= allShapes.length) return;
     setSelectedSketchShapeIndices(prev => (prev.length <= 1 && prev[0] !== nextIdx ? [nextIdx] : prev));
   }, [sketch]);
-  const [carvePanelOpen, setCarvePanelOpen] = useState(false);
-  const [tpmsLatticePanelOpen, setTpmsLatticePanelOpen] = useState(false);
-  const [designPluginTab, setDesignPluginTab] = useState<DesignPluginTab | null>(null);
-  const [carveSlots, setCarveSlots] = useState<CarveSlotConfig>(() => autoMatchCarveSlots(doc));
-  const pendingCarveSlotRef = useRef<{ readonly slot: CarveViewSlotId; readonly prevNodeCount: number } | null>(null);
-  const prevSketchForCarveRef = useRef<SketchState | null>(sketch);
-
-  // Auto-attach newly finished directional sketch to its pending Carve Solid slot (#115)
-  useEffect(() => {
-    const wasSketching = prevSketchForCarveRef.current !== null;
-    prevSketchForCarveRef.current = sketch;
-    if (!wasSketching || sketch !== null) return;
-    const pending = pendingCarveSlotRef.current;
-    if (!pending) return;
-    pendingCarveSlotRef.current = null;
-    let newSketchIdx: number | null = null;
-    for (let i = doc.nodes.length - 1; i >= pending.prevNodeCount; i--) {
-      if (doc.nodes[i]?.kind === 'sketch') {
-        newSketchIdx = i;
-        break;
-      }
-    }
-    if (newSketchIdx !== null) {
-      setCarveSlots(prev => {
-        if (pending.slot === 'front-xz') return { ...prev, frontSketchIndex: newSketchIdx };
-        if (pending.slot === 'side-yz') return { ...prev, sideSketchIndex: newSketchIdx };
-        return { ...prev, topSketchIndex: newSketchIdx };
-      });
-    }
-    setCarvePanelOpen(true);
-    layout.setDockCollapsed(false);
-  }, [doc.nodes, layout, sketch]);
-
-  const handleOpenCarveSolid = useCallback(() => {
-    setCarvePanelOpen(open => {
-      const next = !open;
-      if (next) {
-        if (routePanelOpen) {
-          discardRouteRef.current();
-          setRoutePanelOpen(false);
-        }
-        setTpmsLatticePanelOpen(false);
-        setDesignPluginTab(null);
-        setCarveSlots(prev => reconcileCarveSlots(doc, prev));
-        layout.setDockCollapsed(false);
-        if (!dockDocked) layout.setDockSheet(true);
-      }
-      return next;
-    });
-  }, [discardRouteRef, doc, dockDocked, layout, routePanelOpen, setRoutePanelOpen]);
-
-  const handleOpenTpmsLattice = useCallback(() => {
-    setTpmsLatticePanelOpen(open => {
-      const next = !open;
-      if (next) {
-        if (routePanelOpen) {
-          discardRouteRef.current();
-          setRoutePanelOpen(false);
-        }
-        setCarvePanelOpen(false);
-        setDesignPluginTab(null);
-        layout.setDockCollapsed(false);
-        if (!dockDocked) layout.setDockSheet(true);
-      }
-      return next;
-    });
-  }, [discardRouteRef, dockDocked, layout, routePanelOpen, setRoutePanelOpen]);
-
-  const handleOpenDesignPlugin = useCallback((tab: DesignPluginTab) => {
-    const next = designPluginTab === tab ? null : tab;
-    if (next !== null) {
-      if (routePanelOpen) {
-        discardRouteRef.current();
-        setRoutePanelOpen(false);
-      }
-      // Clear any active command, pending input pick, or history editor before opening a
-      // Design Plugin (e.g. V-Carve) so subsequent viewport face clicks cannot hijack the panel (#1444).
-      cancel();
-      c.setEditNode(null);
-      setCarvePanelOpen(false);
-      setTpmsLatticePanelOpen(false);
-      layout.setDockCollapsed(false);
-      if (!dockDocked) layout.setDockSheet(true);
-    }
-    setDesignPluginTab(next);
-  }, [c, cancel, designPluginTab, discardRouteRef, dockDocked, layout, routePanelOpen, setRoutePanelOpen]);
-
-  useEffect(() => {
-    const onOpenPlugin = (event: Event) => {
-      const tab = (event as CustomEvent<{ tab?: DesignPluginTab }>).detail?.tab;
-      if (tab === 'convergent' || tab === 'mold' || tab === 'vcarve') {
-        setDesignPluginTab(tab);
-        setCarvePanelOpen(false);
-        setTpmsLatticePanelOpen(false);
-        layout.setDockCollapsed(false);
-        if (!dockDocked) layout.setDockSheet(true);
-      }
-    };
-    window.addEventListener('barocss:open-design-plugin', onOpenPlugin);
-    return () => window.removeEventListener('barocss:open-design-plugin', onOpenPlugin);
-  }, [dockDocked, layout]);
-
-  const handleStartCarveSketchOnPlane = useCallback((slot: CarveViewSlotId) => {
-    const meta = CARVE_SLOT_META[slot];
-    const plane = sketchPlaneFromNode({
-      kind: 'sketch',
-      profile: 'rectangle',
-      min: [0, 0],
-      max: [1, 1],
-      plane: meta.docPlane,
-    });
-    pendingCarveSlotRef.current = { slot, prevNodeCount: doc.nodes.length };
-    setCarvePanelOpen(false);
-    setSketch({
-      plane,
-      anchor: { kind: meta.anchorKind, offset: 0 },
-      tool: 'rectangle',
-      shape: null,
-      done: [],
-      picked: [],
-      editDim: null,
-    });
-    viewport.current?.frameSketch([-55, -40], [55, 55], plane);
-  }, [doc.nodes.length, setSketch, viewport]);
-
-  const handleEditCarveSketch = useCallback((nodeIndex: number) => {
-    if (doc.nodes[nodeIndex]?.kind !== 'sketch') return;
-    setCarvePanelOpen(false);
-    sketchSession.sketchActions.editSketch(nodeIndex);
-  }, [doc.nodes, sketchSession.sketchActions]);
+  const {
+    carvePanelOpen,
+    setCarvePanelOpen,
+    tpmsLatticePanelOpen,
+    setTpmsLatticePanelOpen,
+    designPluginTab,
+    setDesignPluginTab,
+    carveSlots,
+    setCarveSlots,
+    handleOpenCarveSolid,
+    handleOpenTpmsLattice,
+    handleOpenDesignPlugin,
+    handleStartCarveSketchOnPlane,
+    handleEditCarveSketch,
+  } = useAppCarveWorkflow({
+    doc,
+    sketch,
+    setSketch,
+    routePanelOpen,
+    setRoutePanelOpen,
+    discardRouteRef,
+    dockDocked,
+    setDockCollapsed: layout.setDockCollapsed,
+    setDockSheet: layout.setDockSheet,
+    cancel,
+    setEditNode: c.setEditNode,
+    editSketch: sketchSession.sketchActions.editSketch,
+    viewport,
+  });
   const vnToastTimerRef = useRef<number | null>(null);
   const clearCanvasVnToast = useCallback(() => {
     if (vnToastTimerRef.current !== null && typeof window !== 'undefined') {
@@ -1127,91 +1032,21 @@ function StudioShell() {
     fileName,
   }), [c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, extrudePreview, fileName, focusedSketchDiagnosticId, handleApplyExtrudePreview, handleApplySketchDiagnosticRepair, handleChangeExtrudePreview, handleCloseExtrudePreview, handleConsumeAutoPathEdit, handleDeclareInlineParameter, handleFinishAndExtrude, handleToggleExtrudePreview, handleToggleRegionShade, hoveredSketchShapeIndex, regionShadeEnabled, requestedPathEditTarget, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchCenterRectangleMode, sketchDiagnostics, sketchSession.finishSketch, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
 
-  const docStorageKey = fileName || 'untitled';
-  const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>
-    loadQuadViewportState(docStorageKey),
-  );
-  useEffect(() => {
-    setQuadViewportState(loadQuadViewportState(docStorageKey));
-  }, [docStorageKey]);
-  const handleQuadViewportChange = useCallback((next: QuadViewportState) => {
-    setQuadViewportState(next);
-    saveQuadViewportState(docStorageKey, next);
-  }, [docStorageKey]);
-  const quadViewportProp = useMemo(
-    () =>
-      !sketch && !drawing && !rendering
-        ? {
-            state: quadViewportState,
-            geometryBufferCount: bodies.length,
-            onChangeState: handleQuadViewportChange,
-          }
-        : null,
-    [bodies.length, drawing, handleQuadViewportChange, quadViewportState, rendering, sketch],
-  );
-
-  const reviewPinStorageKey = useMemo(() => {
-    if (typeof window !== 'undefined') {
-      const room = parseCollabRoomFromUrl(window.location.search)?.roomId;
-      if (room) return room;
-    }
-    return docStorageKey;
-  }, [docStorageKey]);
-  const [reviewPins, setReviewPins] = useState<SpatialReviewPin[]>(() =>
-    loadSpatialReviewPins(reviewPinStorageKey),
-  );
-  useEffect(() => {
-    setReviewPins(loadSpatialReviewPins(reviewPinStorageKey));
-  }, [reviewPinStorageKey]);
-  const handleChangeReviewPins = useCallback(
-    (updater: (prev: SpatialReviewPin[]) => SpatialReviewPin[]) => {
-      setReviewPins((prev) => {
-        const next = updater(prev);
-        saveSpatialReviewPins(reviewPinStorageKey, next);
-        return next;
-      });
-    },
-    [reviewPinStorageKey],
-  );
-  const handleJumpToPinCamera = useCallback(
-    (cam: CollaboratorCameraState) => {
-      const dx = cam.eye[0] - cam.target[0];
-      const dy = cam.eye[1] - cam.target[1];
-      const dz = cam.eye[2] - cam.target[2];
-      const distance = Math.max(10, Math.hypot(dx, dy, dz));
-      const yaw = Math.atan2(dy, dx);
-      const pitch = Math.asin(Math.max(-0.999, Math.min(0.999, dz / distance)));
-      const cur = viewport.current?.getCamera();
-      viewport.current?.setCamera({
-        target: [cam.target[0], cam.target[1], cam.target[2]],
-        distance,
-        yaw,
-        pitch,
-        fovY: cur?.fovY ?? (32 * Math.PI) / 180,
-        ortho: cam.ortho ?? false,
-      });
-      setToast({
-        title: 'Restored review pin camera view',
-        hint: `Eye (${cam.eye.map((v: number) => v.toFixed(1)).join(', ')})`,
-        detail: '',
-      });
-    },
-    [setToast, viewport],
-  );
-  const handleSelectViewportReviewPin = useCallback(
-    (pin: SpatialReviewPin) => {
-      if (pin.cameraView) {
-        handleJumpToPinCamera(pin.cameraView);
-      } else {
-        setToast({
-          title: `Review Pin #${pin.number} (${pin.status})`,
-          hint: pin.body,
-          detail: '',
-        });
-      }
-    },
-    [handleJumpToPinCamera, setToast],
-  );
+  const {
+    quadViewportProp,
+    reviewPins,
+    handleChangeReviewPins,
+    handleJumpToPinCamera,
+    handleSelectViewportReviewPin,
+  } = useAppQuadAndReviewPins({
+    fileName,
+    sketchActive: Boolean(sketch),
+    drawingActive: Boolean(drawing),
+    renderingActive: Boolean(rendering),
+    bodiesCount: bodies.length,
+    viewport,
+    setToast,
+  });
 
   const boundsBox = useMemo(() => {
     if (!fresh || !showBox) return null;
@@ -1226,86 +1061,22 @@ function StudioShell() {
     }
     return keys;
   }, [doc, viewportBodies]);
-  const sketchGizmoBaseRef = useRef<{ readonly doc: typeof doc; readonly origin: [number, number, number] } | null>(null);
-  const [sketchDragPreview, setSketchDragPreview] = useState<{ readonly index: number; readonly doc: typeof doc } | null>(null);
-  const displayedProfiles = useMemo(() => {
-    if (!sketchDragPreview) return profiles;
-    const { index, doc: previewDoc } = sketchDragPreview;
-    return profiles.map(p => {
-      if (p.id !== index) return p;
-      const { rings, outerCount, canPickRegion, ringClosed } = freeSketchProfile(previewDoc, index, shownDoc.parameters);
-      return { ...p, rings, outerCount, canPickRegion, ringClosed };
-    });
-  }, [profiles, sketchDragPreview, shownDoc.parameters]);
-  const sketchTransformGizmo: TransformGizmo | null = useMemo(() => {
-    if (
-      active || sketch || gizmo || routeGizmo || cageInputActive || rendering || drawing || editNode !== null
-      || c.selection.sketches?.length !== 1
-      || c.selection.bodies.length > 0 || c.selection.faces.length > 0 || c.selection.edges.length > 0
-    ) {
-      return null;
-    }
-    const skIdx = c.selection.sketches[0]!;
-    const skNode = doc.nodes[skIdx];
-    if (!skNode || skNode.kind !== 'sketch' || skNode.suppressed) return null;
-    // Keep drag origin anchored to drag-start snapshot while dragging so gizmo never fights pointer delta.
-    const origin = sketchGizmoBaseRef.current?.origin ?? computeSketchWorldCenter(doc, skIdx);
-    const begin = () => {
-      if (!sketchGizmoBaseRef.current) {
-        sketchGizmoBaseRef.current = { doc, origin: computeSketchWorldCenter(doc, skIdx) };
-      }
-      return sketchGizmoBaseRef.current;
-    };
-    return {
-      origin,
-      move: [0, 1, 2],
-      planes: true,
-      turn: [0, 1, 2],
-      scale: true,
-      cancelOnEscape: true,
-      onStart: () => {
-        if (!c.canChangeDocument()) return;
-        sketchGizmoBaseRef.current = { doc, origin: computeSketchWorldCenter(doc, skIdx) };
-      },
-      onCancel: () => {
-        sketchGizmoBaseRef.current = null;
-        setSketchDragPreview(null);
-      },
-      onMove: (delta, done) => {
-        const base = begin();
-        const nextDoc = translateSketchInDoc(base.doc, skIdx, delta);
-        if (done) {
-          sketchGizmoBaseRef.current = null;
-          setSketchDragPreview(null);
-          if (nextDoc !== base.doc) commit(nextDoc);
-        } else {
-          setSketchDragPreview({ index: skIdx, doc: nextDoc });
-        }
-      },
-      onTurn: (axis, degrees, done) => {
-        const base = begin();
-        const nextDoc = rotateSketchInDoc(base.doc, skIdx, axis, degrees, base.origin);
-        if (done) {
-          sketchGizmoBaseRef.current = null;
-          setSketchDragPreview(null);
-          if (nextDoc !== base.doc) commit(nextDoc);
-        } else {
-          setSketchDragPreview({ index: skIdx, doc: nextDoc });
-        }
-      },
-      onScale: (factor, done) => {
-        const base = begin();
-        const nextDoc = scaleSketchInDoc(base.doc, skIdx, factor);
-        if (done) {
-          sketchGizmoBaseRef.current = null;
-          setSketchDragPreview(null);
-          if (nextDoc !== base.doc) commit(nextDoc);
-        } else {
-          setSketchDragPreview({ index: skIdx, doc: nextDoc });
-        }
-      },
-    };
-  }, [active, sketch, gizmo, routeGizmo, cageInputActive, rendering, drawing, editNode, c.selection, doc, c.canChangeDocument, commit]);
+  const { displayedProfiles, sketchTransformGizmo } = useAppSketchTransformGizmo({
+    active: Boolean(active),
+    sketch,
+    gizmo,
+    routeGizmo,
+    cageInputActive,
+    rendering,
+    drawing,
+    editNode,
+    selection: c.selection,
+    doc,
+    shownDoc,
+    profiles,
+    canChangeDocument: c.canChangeDocument,
+    commit,
+  });
 
   const viewportElement = (
     <ViewportErrorBoundary>
@@ -1473,59 +1244,18 @@ function StudioShell() {
     </ViewportErrorBoundary>
   );
 
-  useEffect(() => {
-    if (!embedConfig.embed || typeof window === 'undefined' || window.parent === window) return;
-    const post = (msg: EmbedChildToHost) => {
-      try { window.parent.postMessage(msg, '*'); } catch { /* detached */ }
-    };
-    post({
-      channel: EMBED_CHANNEL,
-      type: 'ready',
-      renderer: embedConfig.renderer === 'webgl2' || !('gpu' in navigator) ? 'webgl2' : 'webgpu',
-      preset: quickFitPreset ?? 'nema17',
-    });
-    const onMessage = (event: MessageEvent) => {
-      if (!isAllowedEmbedOrigin(event.origin, window.location.origin)) return;
-      const msg = parseHostMessage(event.data);
-      if (!msg) return;
-      if (msg.type === 'setParam') handleQuickParameterChange(msg.name, msg.value);
-      else if (msg.type === 'setPreset') selectQuickFitPreset(msg.preset);
-      else if (msg.type === 'fitCamera') viewport.current?.fit();
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [embedConfig.embed, embedConfig.renderer, handleQuickParameterChange, quickFitPreset, selectQuickFitPreset, viewport]);
-
-  useEffect(() => {
-    if (!embedConfig.embed || !fresh || typeof window === 'undefined' || window.parent === window) return;
-    let vol = 0, mass = 0, hasVol = false, hasMass = false;
-    for (const b of bodies) {
-      if (typeof b.volume === 'number' && Number.isFinite(b.volume)) { vol += b.volume; hasVol = true; }
-      if (typeof b.mass === 'number' && Number.isFinite(b.mass)) { mass += b.mass; hasMass = true; }
-    }
-    const box = bodies.length ? boundsOf([...bodies]) : null;
-    const boundsMm: [number, number, number] | null = box
-      ? [
-          Number((box.max[0] - box.min[0]).toFixed(2)),
-          Number((box.max[1] - box.min[1]).toFixed(2)),
-          Number((box.max[2] - box.min[2]).toFixed(2)),
-        ]
-      : null;
-    const numericParams: Record<string, number> = {};
-    for (const [k, v] of Object.entries(doc.parameters)) {
-      if (typeof v === 'number' && Number.isFinite(v)) numericParams[k] = v;
-    }
-    const payload: EmbedChildToHost = {
-      channel: EMBED_CHANNEL,
-      type: 'metrics',
-      volumeMm3: hasVol ? Number(vol.toFixed(2)) : null,
-      massG: hasMass ? Number(mass.toFixed(2)) : null,
-      boundsMm,
-      health: modelUnavailable ? 'error' : 'healthy',
-      parameters: numericParams,
-    };
-    try { window.parent.postMessage(payload, '*'); } catch { /* detached */ }
-  }, [bodies, doc.parameters, embedConfig.embed, fresh, modelUnavailable]);
+  useAppEmbedBridge({
+    embed: embedConfig.embed,
+    renderer: embedConfig.renderer,
+    quickFitPreset,
+    doc,
+    bodies,
+    fresh,
+    modelUnavailable,
+    viewport,
+    handleQuickParameterChange,
+    selectQuickFitPreset,
+  });
 
   const proposalsForceChatSlot = openProposals > 0 || (decidedProposals > 0 && decidedShown);
   const hudInInspector = Boolean(active) && !dockHidden && !stepAsk && !routePanelOpen && !proposalsForceChatSlot;
@@ -2033,18 +1763,7 @@ function StudioShell() {
             lookAtSketch: c.lookAtSketchPlane,
             sketchWorkPlane: sketch ? classifySketchPlanePreset(sketch.plane) : undefined,
             onChangeSketchWorkPlane: sketch ? preset => {
-              const axes = preset === 'xz'
-                ? { xAxis: [1, 0, 0] as [number, number, number], normal: [0, -1, 0] as [number, number, number] }
-                : preset === 'yz'
-                  ? { xAxis: [0, 1, 0] as [number, number, number], normal: [1, 0, 0] as [number, number, number] }
-                  : { xAxis: [1, 0, 0] as [number, number, number], normal: [0, 0, 1] as [number, number, number] };
-              updateSketchWithHistory(prev => {
-                if (!prev) return prev;
-                return {
-                  ...prev,
-                  plane: { origin: [...prev.plane.origin] as [number, number, number], ...axes },
-                };
-              });
+              updateSketchWithHistory(prev => (prev ? applySketchWorkPlanePreset(prev, preset) : prev));
             } : undefined,
             finishSketch: sketchSession.finishSketch,
             extrudePreviewOpen: extrudePreview.open,
