@@ -90,6 +90,9 @@ const NODE_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.fr
   Depth: 'nodeEditor.field.depth',
   'Corner X': 'nodeEditor.field.cornerX',
   'Corner Y': 'nodeEditor.field.cornerY',
+  'Midpoint twist': 'nodeEditor.field.midpointTwist',
+  'Midpoint scale': 'nodeEditor.field.midpointScale',
+  'End scale': 'nodeEditor.field.endScale',
   Height: 'nodeEditor.field.height',
   Radius: 'nodeEditor.field.radius',
   Diameter: 'nodeEditor.field.diameter',
@@ -1659,13 +1662,14 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             )}
           </span>
           {f.kind === 'number' ? (() => {
+            const displayUnit = (node?.kind === 'sweep-curve' && /scale/i.test(`${f.key} ${f.label}`)) ? '×' : f.unit;
             const fieldExpr = visibleExprDrafts[f.key];
             const exprError = fieldExpr?.error ?? null;
             const exprErrorId = exprError ? `history-expr-error-${f.key}` : undefined;
             const exprHint = fieldExpr && fieldExpr.ok && fieldExpr.value !== null
               ? fieldExpr.assignment
-                ? `${fieldExpr.assignment.name} = ${f.integerRange ? Math.round(fieldExpr.value) : fieldExpr.value}${f.unit ? ` ${f.unit}` : ''} · press Enter`
-                : `= ${f.integerRange ? Math.round(fieldExpr.value) : fieldExpr.value}${f.unit ? ` ${f.unit}` : ''} · press Enter`
+                ? `${fieldExpr.assignment.name} = ${f.integerRange ? Math.round(fieldExpr.value) : fieldExpr.value}${displayUnit ? ` ${displayUnit}` : ''} · press Enter`
+                : `= ${f.integerRange ? Math.round(fieldExpr.value) : fieldExpr.value}${displayUnit ? ` ${displayUnit}` : ''} · press Enter`
               : null;
             const exprHintId = exprHint ? `history-expr-hint-${f.key}` : undefined;
             const unitKind = unitKindForFieldMeta({ key: f.key, kind: f.kind, unit: f.unit, integerRange: f.integerRange });
@@ -1884,7 +1888,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   e.preventDefault();
                   commitFieldExpr(pasted);
                 }} />}
-            {f.unit && <em>{f.unit}</em>}</span>
+            {displayUnit && <em>{displayUnit}</em>}</span>
             {!fieldExpr && !ordinaryLocked && !boundParamName && (
               <span className="inline-flex flex-col ml-0.5 shrink-0" data-node-editor-spinbox={f.key}>
                 <button

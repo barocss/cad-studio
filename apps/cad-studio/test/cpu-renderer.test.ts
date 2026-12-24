@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OrbitCamera } from '../src/viewport/camera';
-import { CpuRenderer } from '../src/viewport/cpuRenderer';
+import { CpuRenderer, computeCpuCurvatureNorm, isPointClippedBySection } from '../src/viewport/cpuRenderer';
 import { isSharpFilletableEdge } from '../src/app/bodySharpEdges';
 import { meshCrossesBox } from '../src/viewport/boxSelectionCrossing';
 import { commandById } from '@barocss/cad-model/app';
@@ -677,4 +677,40 @@ test('cpu renderer (#1458): setRender applies material baseColor, opacity transl
   } finally {
     (globalThis as { document?: unknown }).document = origCreateElement;
   }
+});
+
+test('CPU Curvature Analysis differentiates Mean H, Gaussian K, Max κ₁, and Min κ₂ for cylinders vs spheres', () => {
+  const world: [[number, number, number], [number, number, number], [number, number, number]] = [
+    [0, 0, 0],
+    [1, 0, 0],
+    [0, 1, 0],
+  ];
+  const cylFace = { kind: 'curved', radius: 4, exact: { kind: 'cylinder', r: 4 } };
+  const sphereFace = { kind: 'curved', radius: 10, exact: { kind: 'sphere', r: 10 } };
+  const planeFace = { kind: 'plane', exact: { kind: 'plane' } };
+
+  // Cylinder Ø8 (R=4): κ₁ = 0.25, κ₂ = 0 => Gaussian K = 0 and Min κ₂ = 0 (blue), Mean H = 0.125, Max κ₁ = 0.25.
+  assert.equal(computeCpuCurvatureNorm(cylFace, undefined, [0, 1, 2], world, [0, 0, 1], 'gaussian', 1), 0);
+  assert.equal(computeCpuCurvatureNorm(cylFace, undefined, [0, 1, 2], world, [0, 0, 1], 'min', 1), 0);
+  assert.ok(computeCpuCurvatureNorm(cylFace, undefined, [0, 1, 2], world, [0, 0, 1], 'mean', 1) > 0.5);
+  assert.equal(computeCpuCurvatureNorm(cylFace, undefined, [0, 1, 2], world, [0, 0, 1], 'max', 1), 1);
+
+  // Sphere Ø20 (R=10): κ₁ = κ₂ = 0.1 => Gaussian K = 0.01 > 0, Min κ₂ = 0.1 > 0.
+  assert.ok(computeCpuCurvatureNorm(sphereFace, undefined, [0, 1, 2], world, [0, 0, 1], 'gaussian', 1) > 0.2);
+  assert.ok(computeCpuCurvatureNorm(sphereFace, undefined, [0, 1, 2], world, [0, 0, 1], 'min', 1) >= 0.49);
+
+  // Plane: all 4 modes = 0.
+  for (const metric of ['mean', 'gaussian', 'max', 'min']) {
+    assert.equal(computeCpuCurvatureNorm(planeFace, undefined, [0, 1, 2], world, [0, 0, 1], metric, 1), 0);
+  }
+});
+
+test('isPointClippedBySection clips points on the cut-away side of section planes and respects cutout/exclusions', () => {
+  const yClip = { planes: [{ normal: [0, 1, 0] as [number, number, number], offset: 16 }], bodies: true, hatch: null, cutout: false };
+  assert.equal(isPointClippedBySection(yClip, 32, 10, 8, false), true, 'point at Y=10 (<16) must be clipped away');
+  assert.equal(isPointClippedBySection(yClip, 32, 18, 4, false), false, 'interior hole wall point at Y=18 (>=16) must remain pickable');
+
+  const excludedInstClip = { ...yClip, excludedInstances: ['inst-1'] };
+  assert.equal(isPointClippedBySection(excludedInstClip, 32, 10, 8, true, 'inst-1'), false, 'excluded instance must not be clipped');
+  assert.equal(isPointClippedBySection(excludedInstClip, 32, 10, 8, true, 'inst-2'), true, 'non-excluded instance must be clipped');
 });

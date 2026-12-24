@@ -172,10 +172,35 @@ export const STUDIO_LIGHTING_PRESETS: readonly StudioLightingPreset[] = [
   },
 ];
 
+function appearanceNumberMatches(a: number | undefined, b: number | undefined, fallback = 0): boolean {
+  return Math.abs((a ?? fallback) - (b ?? fallback)) < 1e-3;
+}
+
+function appearanceFinishMatches(a: AppearanceFinish | undefined, b: AppearanceFinish | undefined): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  if (a.kind !== b.kind) return false;
+  if (!appearanceNumberMatches(a.scale, b.scale)) return false;
+  if (!appearanceNumberMatches(a.strength, b.strength)) return false;
+  if (!a.axis && !b.axis) return true;
+  if (!a.axis || !b.axis) return false;
+  return Math.abs(a.axis[0] - b.axis[0]) < 1e-3
+    && Math.abs(a.axis[1] - b.axis[1]) < 1e-3
+    && Math.abs(a.axis[2] - b.axis[2]) < 1e-3;
+}
+
 export function matchEngineeringSwatch(appearance: Appearance): string | null {
-  const matched = ENGINEERING_MATERIAL_SWATCHES.find(swatch =>
-    PRESET_KEYS.every(k => JSON.stringify(swatch.appearance[k]) === JSON.stringify(appearance[k])),
-  );
+  const normColor = full(appearance.color).toLowerCase();
+  const matched = ENGINEERING_MATERIAL_SWATCHES.find(swatch => {
+    const target = swatch.appearance;
+    return full(target.color).toLowerCase() === normColor
+      && appearanceNumberMatches(target.metallic, appearance.metallic, 0)
+      && appearanceNumberMatches(target.roughness, appearance.roughness, 0.5)
+      && appearanceNumberMatches(target.opacity, appearance.opacity, 1)
+      && appearanceNumberMatches(target.clearcoat, appearance.clearcoat, 0)
+      && appearanceNumberMatches(target.film, appearance.film, 0)
+      && appearanceFinishMatches(target.finish, appearance.finish);
+  });
   return matched?.id ?? null;
 }
 

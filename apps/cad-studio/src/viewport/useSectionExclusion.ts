@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { Section } from './sectionView';
 
 export interface SectionExclusionControls {
@@ -35,12 +36,12 @@ export function useSectionExclusion(doc: StudioDoc, section: Section | null, {
   return {
     ids,
     labels: ids.map(id => ({ id, name: doc.instances?.find(i => i.id === id)?.name ?? id })),
-    selectionReason: ready ? sectionExclusionReason(doc, selected) : 'Wait for a current model before excluding instances.',
+    selectionReason: ready ? sectionExclusionReason(doc, selected) : studioT(loadStudioLocale(), 'sectionBar.excludeWaitModel'),
     excludeSelected: () => {
       if (!isCurrent() || section?.mode !== 'plane' || !ready) return;
       const reason = sectionExclusionReason(doc, selected);
       if (reason) {
-        onNotice({ title: 'Cannot exclude this selection', hint: reason, detail: '' });
+        onNotice({ title: studioT(loadStudioLocale(), 'sectionBar.excludeRefusedTitle'), hint: reason, detail: '' });
         return;
       }
       set([...ids, ...selected]);
@@ -55,9 +56,10 @@ export function useSectionExclusion(doc: StudioDoc, section: Section | null, {
 }
 
 export function sectionExclusionReason(doc: StudioDoc, selected: readonly string[]): string | null {
-  if (!selected.length) return 'Select one or more top-level instances to leave uncut.';
+  const locale = loadStudioLocale();
+  if (!selected.length) return studioT(locale, 'sectionBar.excludeSelectTopLevel');
   if (selected.some(id => id.includes('/') || (doc.instances ?? []).filter(i => i.id === id).length !== 1)) {
-    return 'Select unambiguous top-level instances; nested paths cannot be excluded individually.';
+    return studioT(locale, 'sectionBar.excludeUnambiguousTopLevel');
   }
   return null;
 }

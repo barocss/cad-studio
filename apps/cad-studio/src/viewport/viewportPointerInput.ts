@@ -1605,6 +1605,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   const pickThrough = (x: number, y: number, w: number, h: number, skip: ReadonlySet<string>): FaceRef | null => {
     const { origin: o, dir: d } = camera.current.ray((x / w) * 2 - 1, 1 - (y / h) * 2);
     const skipBodies = excludedBodies();
+    const activeClip = propsRef.current.clip;
     let best: FaceRef | null = null, tBest = Infinity;
     bodiesForMeshPicking().forEach((b, bi) => {
       if (skip.has(b.key) || skipBodies?.has(bi)) return;
@@ -1619,7 +1620,16 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         const sv = [o[0] - P[i0], o[1] - P[i0 + 1], o[2] - P[i0 + 2]], u = (sv[0] * q[0] + sv[1] * q[1] + sv[2] * q[2]) / det; if (u < 0 || u > 1) continue;
         const r2 = [sv[1] * e1[2] - sv[2] * e1[1], sv[2] * e1[0] - sv[0] * e1[2], sv[0] * e1[1] - sv[1] * e1[0]], v = (d[0] * r2[0] + d[1] * r2[1] + d[2] * r2[2]) / det; if (v < 0 || u + v > 1) continue;
         const tt = (e2[0] * r2[0] + e2[1] * r2[1] + e2[2] * r2[2]) / det;
-        if (tt > 1e-6 && tt < tBest) { tBest = tt; best = { body: bi, face: b.mesh.faceOfVertex[I[t]] }; }
+        if (tt > 1e-6 && tt < tBest) {
+          if (activeClip && activeClip.bodies !== false && activeClip.planes.length > 0) {
+            const hx = o[0] + d[0] * tt, hy = o[1] + d[1] * tt, hz = o[2] + d[2] * tt;
+            const clipped = activeClip.cutout
+              ? activeClip.planes.every(pl => pl.normal[0] * hx + pl.normal[1] * hy + pl.normal[2] * hz < pl.offset - 1e-4)
+              : activeClip.planes.some(pl => pl.normal[0] * hx + pl.normal[1] * hy + pl.normal[2] * hz < pl.offset - 1e-4);
+            if (clipped) continue;
+          }
+          tBest = tt; best = { body: bi, face: b.mesh.faceOfVertex[I[t]] };
+        }
       }
     });
     return best;

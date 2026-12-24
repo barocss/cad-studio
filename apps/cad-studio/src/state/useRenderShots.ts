@@ -196,8 +196,8 @@ export function useRenderShots({
 
   const captureLiveShot = useCallback(async (): Promise<RenderShot | null> => {
     const vp = viewport.current;
-    if (!vp || vp.backend !== 'webgpu') {
-      onNotice({ title: 'Could not capture render shot', hint: 'Capturing render shots needs WebGPU.', detail: '' });
+    if (!vp || !vp.backend) {
+      onNotice({ title: 'Could not capture render shot', hint: 'Viewport is not ready to capture a snapshot.', detail: '' });
       return null;
     }
     if (capturingRef.current) return null;

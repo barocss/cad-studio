@@ -331,7 +331,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
     </div>
   );
 
-  const slider = (label: string, value: number, set: (v: number) => void, min = 0, max = 1, step = 0.01, help?: { unit: string; text: string }) => (
+  const slider = (label: string, value: number, set: (v: number) => void, min = 0, max = 1, step = 0.01, help?: { unit: string; text: string }, numericInput = false) => (
     <SliderField
       key={label}
       label={label}
@@ -344,6 +344,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
       tooltip={help ? `${label} (${help.unit})` : undefined}
       tooltipDesc={help?.text}
       tooltipFocus={Boolean(help)}
+      numericInput={numericInput}
     />
   );
   const color = (label: string, value: Hex, set: (v: Hex) => void) => (
@@ -358,10 +359,10 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
       <div className="card-title">{t('render.panel.title')}
         <span className="flex items-center gap-1">
           {shots && <>
-            <ToolIconButton type="button" size="tiny" aria-label={t('render.saveShot')} title={t('render.saveShot')} disabled={!available || !geometryReady || shots.capturing || (method === 'path-tracing' && !traceSamples)} onClick={() => { if (method === 'path-tracing') void saveTraceShot(false); else shots.onCapture(); }}><Icon name="add_to_photos" small /></ToolIconButton>
+            <ToolIconButton type="button" size="tiny" aria-label={t('render.saveShot')} title={t('render.saveShot')} disabled={!geometryReady || shots.capturing || (method === 'path-tracing' && (!available || !traceSamples))} onClick={() => { if (method === 'path-tracing') void saveTraceShot(false); else shots.onCapture(); }}><Icon name="add_to_photos" small /></ToolIconButton>
             <button type="button" className={'tool tiny' + (shots.compareActive ? ' on' : '')} aria-label={t('render.toggleCompare')} aria-pressed={shots.compareActive} title={t('render.toggleCompare')} disabled={shots.count === 0 && !shots.compareActive} onClick={shots.onToggleCompare}><Icon name="compare" small /></button>
           </>}
-          <ToolIconButton size="tiny" aria-label={t('render.exportImage')} title={t('render.exportImage')} aria-describedby={!available ? unavailableId : undefined} disabled={!available || !geometryReady || (method === 'path-tracing' && !traceSamples)} onClick={() => { if (method === 'path-tracing') void exportStill(); else { onExport(); showExportNotice(t('render.trace.savedNotice', { name: imageName })); } }}><Icon name="photo_camera" small /></ToolIconButton>
+          <ToolIconButton size="tiny" aria-label={t('render.exportImage')} title={t('render.exportImage')} aria-describedby={!available ? unavailableId : undefined} disabled={!geometryReady || (method === 'path-tracing' && (!available || !traceSamples))} onClick={() => { if (method === 'path-tracing') void exportStill(); else { onExport(); showExportNotice(t('render.trace.savedNotice', { name: imageName })); } }}><Icon name="photo_camera" small /></ToolIconButton>
         </span>
       </div>
       {exportNotice && <StatusBanner tone="ok" data-render-export-status>{exportNotice}</StatusBanner>}

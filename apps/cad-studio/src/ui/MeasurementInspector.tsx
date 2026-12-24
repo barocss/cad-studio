@@ -15,8 +15,18 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from './atoms';
 import { type MeasurePickFilter } from './measurePickHint';
 import { measureQuantityText, quantityText } from './quantityText';
-import { mmToDisplayUnit, normalizeLengthUnit } from '../app/lengthUnitFormat';
-import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { displayUnitToMm, mmToDisplayUnit, normalizeLengthUnit } from '../app/lengthUnitFormat';
+import { useStudioLocale, useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
+
+function localizeMeasureEntityLabel(raw: string, t: StudioTranslateFn): string {
+  const trimmed = raw.trim();
+  if (trimmed === 'Planar face') return t('measure.entity.planarFace');
+  if (trimmed === 'Curved face') return t('measure.entity.curvedFace');
+  if (trimmed === 'Line') return t('measure.entity.line');
+  if (trimmed === 'Point') return t('measure.entity.point');
+  if (trimmed.startsWith('Point ')) return `${t('measure.entity.point')} ${trimmed.slice('Point '.length)}`;
+  return raw;
+}
 import { translateStudioCompanion } from '../i18n/interferenceI18n';
 import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
 import { measureSecondaryText, useMeasureSecondaryUnit } from './measureSecondaryUnits';
@@ -88,8 +98,8 @@ function CopyMeasureButton({
   );
 }
 
-interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; units?: 'mm' | 'inch'; onClose(): void; onClearTargets?(): void; onPin?(): void; canPinCanvasDim?: boolean; pinnedCanvasDimCount?: number; onPinCanvasDim?(): void; onClearPinnedCanvasDims?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string }; onApplyDrivingDistance?(targetInput: number | string): { ok: true } | { error: string }; drivingDistanceSameBody?: boolean; parameters?: Readonly<Record<string, number>> }
-export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, units, onClose, onClearTargets, onPin, canPinCanvasDim, pinnedCanvasDimCount = 0, onPinCanvasDim, onClearPinnedCanvasDims, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable, onApplyDrivingDistance, drivingDistanceSameBody, parameters }: MeasurementInspectorProps) {
+interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; units?: 'mm' | 'inch'; onClose(): void; onClearTargets?(): void; onPin?(): void; canPinCanvasDim?: boolean; pinnedCanvasDimCount?: number; onPinCanvasDim?(): void; onClearPinnedCanvasDims?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string }; onApplyDrivingDistance?(targetInput: number | string): { ok: true } | { error: string }; onApplyDrivingSingle?(kind: 'circle-diameter' | 'edge-length', targetInput: number | string): { ok: true } | { error: string }; drivingDistanceSameBody?: boolean; parameters?: Readonly<Record<string, number>> }
+export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, units, onClose, onClearTargets, onPin, canPinCanvasDim, pinnedCanvasDimCount = 0, onPinCanvasDim, onClearPinnedCanvasDims, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable, onApplyDrivingDistance, onApplyDrivingSingle, drivingDistanceSameBody, parameters }: MeasurementInspectorProps) {
   const displayUnit = normalizeLengthUnit(units);
   const isInch = displayUnit === 'in';
   const lenUnit = isInch ? 'in' : 'mm';
@@ -104,25 +114,53 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
   const [dim3dValueText, setDim3dValueText] = useState('25');
   const [dim3dApplyError, setDim3dApplyError] = useState<string | null>(null);
   const lastMeasuredDistRef = useRef<number | null>(null);
+  const measuredItems = targets.map((target, k) => {
+    const item = items[k];
+    return item ? { target, item, info: measureItem(item.mesh, item.pick) } : { target, item: null, info: null };
+  });
+  const firstMeasuredInfo = measuredItems[0]?.info ?? null;
+  const singleTargetSig = targets.length === 1
+    ? `${targets[0]?.body ?? ''}:${firstMeasuredInfo?.radius ?? ''}:${firstMeasuredInfo?.length ?? ''}:${firstMeasuredInfo?.label ?? ''}`
+    : '';
+  useEffect(() => {
+    if (targets.length === 2) {
+      setDim3dKind('parallel-face-distance');
+      return;
+    }
+    if (targets.length === 1 && firstMeasuredInfo) {
+      if (firstMeasuredInfo.radius !== undefined) {
+        setDim3dKind('circle-diameter');
+        setDim3dValueText(formatCopyableScalar(mmToDisplayUnit(firstMeasuredInfo.radius * 2, displayUnit), 3));
+        setDim3dApplyError(null);
+      } else if (firstMeasuredInfo.length !== undefined) {
+        setDim3dKind('edge-length');
+        setDim3dValueText(formatCopyableScalar(mmToDisplayUnit(firstMeasuredInfo.length, displayUnit), 3));
+        setDim3dApplyError(null);
+      }
+    }
+  }, [targets.length, singleTargetSig, displayUnit]);
   const primaryMeasured = measured ? resolvePrimaryMeasuredDistance(measured) : null;
   useEffect(() => {
     if (!primaryMeasured) {
       lastMeasuredDistRef.current = null;
       return;
     }
-    if (lastMeasuredDistRef.current === null || Math.abs(lastMeasuredDistRef.current - primaryMeasured.value) > 1e-6) {
-      lastMeasuredDistRef.current = primaryMeasured.value;
-      setDim3dValueText(formatCopyableScalar(primaryMeasured.value, 3));
+    const displayedVal = mmToDisplayUnit(primaryMeasured.value, displayUnit);
+    if (lastMeasuredDistRef.current === null || Math.abs(lastMeasuredDistRef.current - displayedVal) > 1e-6) {
+      lastMeasuredDistRef.current = displayedVal;
+      setDim3dValueText(formatCopyableScalar(displayedVal, 3));
       setDim3dApplyError(null);
     }
-  }, [primaryMeasured?.value]);
+  }, [primaryMeasured?.value, displayUnit]);
   const parsedDim3dInput = parseMeasureDistanceExpression(dim3dValueText, parameters ?? {}, { allowZero: true });
-  const parsedDim3dValue = parsedDim3dInput.ok ? parsedDim3dInput.valueMm : NaN;
+  const parsedDim3dValueMm = parsedDim3dInput.ok
+    ? (parsedDim3dInput.expression ? parsedDim3dInput.valueMm : displayUnitToMm(parsedDim3dInput.valueMm, displayUnit))
+    : NaN;
   const dim3dValidation = createDrivingDimension3dDraft({
     id: 'dim3d_draft',
     kind: dim3dKind,
     targetIds: targets.map((_, idx) => `target_${idx + 1}`),
-    valueMm: parsedDim3dValue,
+    valueMm: parsedDim3dValueMm,
   });
   const isSameBodyTargets = Boolean(
     drivingDistanceSameBody ||
@@ -132,7 +170,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
         targets[0].body === targets[1].body &&
         (targets[0].occurrence?.id ?? '') === (targets[1].occurrence?.id ?? '')),
   );
-  const canApplyDrivingDistance = Boolean(
+  const canApplyTwoTarget = Boolean(
     onApplyDrivingDistance &&
       dim3dKind === 'parallel-face-distance' &&
       parsedDim3dInput.ok &&
@@ -141,11 +179,24 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
       measured &&
       targets.length === 2,
   );
+  const canApplySingleTarget = Boolean(
+    onApplyDrivingSingle &&
+      (dim3dKind === 'circle-diameter' || dim3dKind === 'edge-length') &&
+      parsedDim3dInput.ok &&
+      dim3dValidation.ok &&
+      targets.length === 1 &&
+      ((dim3dKind === 'circle-diameter' && firstMeasuredInfo?.radius !== undefined) ||
+        (dim3dKind === 'edge-length' && firstMeasuredInfo?.length !== undefined)),
+  );
+  const canApplyDrivingDistance = canApplyTwoTarget || canApplySingleTarget;
   const submitDrivingDistance = () => {
-    if (!canApplyDrivingDistance || !onApplyDrivingDistance) return;
-    const res = onApplyDrivingDistance(parsedDim3dInput.ok && parsedDim3dInput.expression ? dim3dValueText.trim() : parsedDim3dValue);
-    if (!('ok' in res) || !res.ok) {
-      setDim3dApplyError('error' in res ? res.error : '');
+    if (!canApplyDrivingDistance) return;
+    const payload = parsedDim3dInput.ok && parsedDim3dInput.expression ? dim3dValueText.trim() : parsedDim3dValueMm;
+    const res = canApplySingleTarget && onApplyDrivingSingle && (dim3dKind === 'circle-diameter' || dim3dKind === 'edge-length')
+      ? onApplyDrivingSingle(dim3dKind, payload)
+      : onApplyDrivingDistance?.(payload);
+    if (!res || !('ok' in res) || !res.ok) {
+      setDim3dApplyError(res && 'error' in res ? res.error : '');
       return;
     }
     setDim3dApplyError(null);
@@ -172,10 +223,6 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
   const deltas = measured ? computeWorldDeltas(measured) : null;
   const boreCenter = measured ? computeBoreCenterInfo(items, measured) : null;
   const dihedral = measured ? computeDihedralAngleInfo(measured) : null;
-  const measuredItems = targets.map((target, k) => {
-    const item = items[k];
-    return item ? { target, item, info: measureItem(item.mesh, item.pick) } : { target, item: null, info: null };
-  });
 
   // Single primary hero metric so users see the key dimension immediately without hunting through 15 rows.
   const hero = (() => {
@@ -230,7 +277,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
         valueText: `${fmtLen(first.length, 2)}${extra(first.length)}`,
         copyId: 'hero-length',
         copyValue: formatCopyableScalar(first.length, 3),
-        subtitle: first.label,
+        subtitle: localizeMeasureEntityLabel(first.label, t),
       };
     }
     if (first.area !== undefined) {
@@ -240,7 +287,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
         valueText: `${fmtArea(first.area, 2)}${extra(first.area, 'area')}`,
         copyId: 'hero-area',
         copyValue: formatCopyableScalar(first.area, 3),
-        subtitle: first.label,
+        subtitle: localizeMeasureEntityLabel(first.label, t),
       };
     }
     return null;
@@ -420,7 +467,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
               if (!item || !it) return null;
               const slotKey = k ? 'to' : 'from';
               return <div key={k} className="measure-item">
-                <div className="kv">{slot} <b>{it.label}</b></div>
+                <div className="kv">{slot} <b>{localizeMeasureEntityLabel(it.label, t)}</b></div>
                 <div className="kv">{t('measure.body')} <b>{target.label} ({target.occurrence ? target.occurrence.id + '/' : ''}{target.body})</b></div>
                 {it.length !== undefined && (
                   <div className="kv">{t('measure.length')} <b>{fmtLen(it.length, 2)}{it.lengthBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}{extra(it.length)}</b><CopyMeasureButton id={`${slotKey}-length`} label={`${slot} ${t('measure.length')}`} value={formatCopyableScalar(it.length, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
@@ -463,10 +510,10 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
               {measured.axes && (
                 <div className="kv" aria-label={t('measure.axes')}>{t('measure.axes')} <b>{measured.axes.coaxial ? t('measure.coaxial') : `${t('measure.axesApartOff', { angle: measureQuantityText(measured.axes.angle, 3), offset: measureQuantityText(measured.axes.offset, 3) })}${extra(measured.axes.offset)}`} <span className="muted">({measureAxesBasis})</span></b>{!measured.axes.coaxial && <CopyMeasureButton id="axes-offset" label={t('measure.axes')} value={formatCopyableScalar(measured.axes.offset, 3)} copiedKey={copiedKey} onCopy={copy} />}</div>
               )}
-              <div className="kv">ΔX ΔY ΔZ <b>{[deltas.dx, deltas.dy, deltas.dz].map((d) => measureQuantityText(d, 2)).join(', ')} mm{secondary.unit === 'inch' && ` (${[deltas.dx, deltas.dy, deltas.dz].map((d) => measureSecondaryText(d) ?? t('measure.valueUnavailable')).join(', ')})`}</b><CopyMeasureButton id="delta-xyz" label="ΔX ΔY ΔZ" value={`${formatCopyableScalar(deltas.dx, 3)}, ${formatCopyableScalar(deltas.dy, 3)}, ${formatCopyableScalar(deltas.dz, 3)}`} copiedKey={copiedKey} onCopy={copy} /></div>
-              <div className="kv">ΔX <b>{measureQuantityText(deltas.dx, 3)} mm{extra(deltas.dx)}</b><CopyMeasureButton id="delta-x" label="ΔX" value={formatCopyableScalar(deltas.dx, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-              <div className="kv">ΔY <b>{measureQuantityText(deltas.dy, 3)} mm{extra(deltas.dy)}</b><CopyMeasureButton id="delta-y" label="ΔY" value={formatCopyableScalar(deltas.dy, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-              <div className="kv">ΔZ <b>{measureQuantityText(deltas.dz, 3)} mm{extra(deltas.dz)}</b><CopyMeasureButton id="delta-z" label="ΔZ" value={formatCopyableScalar(deltas.dz, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+              <div className="kv">ΔX ΔY ΔZ <b>{[deltas.dx, deltas.dy, deltas.dz].map((d) => measureQuantityText(mmToDisplayUnit(d, displayUnit), isInch ? 3 : 2)).join(', ')} {lenUnit}{secondary.unit === 'inch' && ` (${[deltas.dx, deltas.dy, deltas.dz].map((d) => measureSecondaryText(d) ?? t('measure.valueUnavailable')).join(', ')})`}</b><CopyMeasureButton id="delta-xyz" label="ΔX ΔY ΔZ" value={`${formatCopyableScalar(deltas.dx, 3)}, ${formatCopyableScalar(deltas.dy, 3)}, ${formatCopyableScalar(deltas.dz, 3)}`} copiedKey={copiedKey} onCopy={copy} /></div>
+              <div className="kv">ΔX <b>{fmtLen(deltas.dx, 3)}{extra(deltas.dx)}</b><CopyMeasureButton id="delta-x" label="ΔX" value={formatCopyableScalar(deltas.dx, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+              <div className="kv">ΔY <b>{fmtLen(deltas.dy, 3)}{extra(deltas.dy)}</b><CopyMeasureButton id="delta-y" label="ΔY" value={formatCopyableScalar(deltas.dy, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+              <div className="kv">ΔZ <b>{fmtLen(deltas.dz, 3)}{extra(deltas.dz)}</b><CopyMeasureButton id="delta-z" label="ΔZ" value={formatCopyableScalar(deltas.dz, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
             </>}
           </div>
         </details>}
@@ -487,12 +534,12 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
             </Select>
           </div>
           <label className={FIELD}>
-            <span>{t('dim3d.valueLabel')}</span>
+            <span>{t('dim3d.valueLabelUnit', { unit: lenUnit })}</span>
             <div className="flex items-center gap-1">
               <Input
                 type="text"
                 inputMode="text"
-                aria-label={t('dim3d.valueLabel')}
+                aria-label={t('dim3d.valueLabelUnit', { unit: lenUnit })}
                 placeholder={t('measure.expressionPlaceholder')}
                 data-dim3d-value-input="true"
                 value={dim3dValueText}
@@ -560,11 +607,12 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
               : isSameBodyTargets && dim3dKind === 'parallel-face-distance'
               ? t('dim3d.sameBodyDisabled')
               : dim3dValidation.ok && dim3dValidation.draft
-              ? t('dim3d.statusReady', {
+              ? t('dim3d.statusReadyUnit', {
                   targets: dim3dValidation.draft.targetIds.length,
-                  value: dim3dValidation.draft.valueMm,
+                  value: measureQuantityText(mmToDisplayUnit(dim3dValidation.draft.valueMm, displayUnit), isInch ? 3 : 2),
+                  unit: lenUnit,
                 })
-              : !parsedDim3dInput.ok || !Number.isFinite(parsedDim3dValue)
+              : !parsedDim3dInput.ok || !Number.isFinite(parsedDim3dValueMm)
               ? t('dim3d.err.invalidValue')
               : t('dim3d.err.requiresTargets', {
                   kind: t(`dim3d.kind.${dim3dKind}`),

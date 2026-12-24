@@ -355,7 +355,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
     reportSectionProblem(null);
     if (section) { setSectionFacePick(null); setSection(null); return; }
     const plane = middlePlane('y', sectionBox);
-    if (!plane) { reportSectionProblem(SECTION_SPAN_UNAVAILABLE); return; }
+    if (!plane) { reportSectionProblem(t('sectionBar.spanUnavailable')); return; }
     setDisplayOpen(false);
     setSelectOpen(false);
     setToolsOpen(false);
@@ -948,7 +948,11 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
       </div>
     )}
     {sketchCameraProblem?.doc === doc && <span className="muted small" role="status" aria-label="Sketch camera input">{sketchCameraProblem.message}</span>}
-    {sectionProblem?.doc === doc && <span className="muted small" role="status">{sectionProblem.reason}</span>}
+    {sectionProblem?.doc === doc && (
+      <div className="card section-problem-toast" data-section-problem-toast="true" role="status">
+        {sectionProblem.reason === SECTION_SPAN_UNAVAILABLE ? t('sectionBar.spanUnavailable') : sectionProblem.reason}
+      </div>
+    )}
         </div>
         <div className="corner-right-strip" data-corner-right-strip="true">
         <div className="card views [&>button]:h-[32px] [&>button]:text-[12.5px] [&>button]:px-2" role="group" aria-label={t('viewport.viewsGroup')}>

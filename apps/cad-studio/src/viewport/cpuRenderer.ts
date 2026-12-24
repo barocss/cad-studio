@@ -38,9 +38,158 @@ import { extractMeshWireframeLines, isFacetedDisplayBody, type MeshWireframeData
 import {
   displayModeStatus, isBodyIsolatedOut, isCpuDisplayModeSupported, lineDisplayMode, viewportPixelRatio,
   type DisplayMode, type DisplayModeStatus, type EdgeRef, type FaceRef, type InstanceItem,
-  type OverlayLabels, type OverlayLines, type OverlayPoints, type SectionHatch, type ThemeName, type ViewRenderer,
+  type OverlayLabels, type OverlayLines, type OverlayPoints, type SectionClip, type SectionHatch, type ThemeName, type ViewRenderer,
   type ViewState,
 } from './viewportSceneShared';
+import { isValidSectionClip } from './sectionView';
+
+type ExactCurvatureSurface = {
+  kind?: string;
+  r?: number;
+  R?: number;
+  half?: number;
+  halfAngle?: number;
+};
+
+/**
+ * Computes normalized curvature intensity in `[0, 1]` for CPU Curvature Analysis across
+ * all 4 metrics (`mean`, `gaussian`, `max`, `min`), using exact analytic principal curvatures
+ * `(k1, k2)` when available (cylinders/linear fillets have `k2 = 0` so Gaussian `K = 0` and
+ * Min `κ₂ = 0`, while spheres have `k1 = k2 = 1/R` so `K = 1/R² > 0`) and a 2×2 Weingarten
+ * shape-operator estimate from triangle vertex normals as fallback.
+ */
+export function computeCpuCurvatureNorm(
+  face: { kind?: string; radius?: number; exact?: unknown } | undefined,
+  normals: Float32Array | undefined,
+  verts: readonly [number, number, number],
+  world: readonly [Vec3, Vec3, Vec3],
+  faceNormal: Vec3,
+  metric: string,
+  scale: number,
+): number {
+  const safeScale = Math.max(0.05, Number.isFinite(scale) ? scale : 1);
+  let k1 = 0;
+  let k2 = 0;
+  const exact = face?.exact as ExactCurvatureSurface | undefined;
+  const faceRadius = face && typeof face.radius === 'number' && Number.isFinite(face.radius) && face.radius > 1e-6
+    ? face.radius
+    : undefined;
+
+  if (!face || exact?.kind === 'plane' || face.kind === 'plane') {
+    k1 = 0;
+    k2 = 0;
+  } else if (exact?.kind === 'sphere') {
+    const r = typeof exact.r === 'number' && Number.isFinite(exact.r) && exact.r > 1e-6 ? exact.r : faceRadius;
+    if (r) {
+      k1 = 1 / r;
+      k2 = 1 / r;
+    }
+  } else if (exact?.kind === 'cylinder') {
+    const r = typeof exact.r === 'number' && Number.isFinite(exact.r) && exact.r > 1e-6 ? exact.r : faceRadius;
+    if (r) {
+      k1 = 1 / r;
+      k2 = 0;
+    }
+  } else if (exact?.kind === 'cone') {
+    const r = typeof exact.r === 'number' && Number.isFinite(exact.r) && exact.r > 1e-6 ? exact.r : faceRadius;
+    const half = typeof exact.half === 'number' ? exact.half : typeof exact.halfAngle === 'number' ? exact.halfAngle : 0;
+    if (r) {
+      k1 = Math.abs(Math.cos(half)) / r;
+      k2 = 0;
+    }
+  } else if (exact?.kind === 'torus') {
+    const minor = typeof exact.r === 'number' && Number.isFinite(exact.r) && exact.r > 1e-6 ? exact.r : faceRadius;
+    const major = typeof exact.R === 'number' && Number.isFinite(exact.R) && exact.R > 1e-6 ? exact.R : undefined;
+    if (minor) {
+      k1 = 1 / minor;
+      k2 = major ? 1 / (major + minor) : 0;
+    }
+  } else if (normals) {
+    // 2×2 Weingarten shape operator on the triangle tangent plane so tessellated cylinders/fillets
+    // without `face.exact` still yield `k2 ≈ 0` (and thus Gaussian K ≈ 0, Min κ₂ ≈ 0).
+    const readN = (vi: number): Vec3 => {
+      const nx = normals[vi * 3], ny = normals[vi * 3 + 1], nz = normals[vi * 3 + 2];
+      const mag = Number.isFinite(nx) && Number.isFinite(ny) && Number.isFinite(nz) ? Math.hypot(nx, ny, nz) : 0;
+      return mag > 1e-6 ? [nx / mag, ny / mag, nz / mag] : faceNormal;
+    };
+    const n0 = readN(verts[0]);
+    const n1 = readN(verts[1]);
+    const n2 = readN(verts[2]);
+    const e1 = sub(world[1], world[0]);
+    const e2 = sub(world[2], world[0]);
+    const e1Len = Math.hypot(e1[0], e1[1], e1[2]);
+    if (e1Len > 1e-6) {
+      const u: Vec3 = [e1[0] / e1Len, e1[1] / e1Len, e1[2] / e1Len];
+      const e2DotU = dot(e2, u);
+      const vRaw: Vec3 = [e2[0] - e2DotU * u[0], e2[1] - e2DotU * u[1], e2[2] - e2DotU * u[2]];
+      const vLen = Math.hypot(vRaw[0], vRaw[1], vRaw[2]);
+      if (vLen > 1e-6) {
+        const v: Vec3 = [vRaw[0] / vLen, vRaw[1] / vLen, vRaw[2] / vLen];
+        const dn1 = sub(n1, n0);
+        const dn2 = sub(n2, n0);
+        const s11 = dot(dn1, u) / e1Len;
+        const s21 = dot(dn1, v) / e1Len;
+        const s12Raw = (dot(dn2, u) - e2DotU * s11) / vLen;
+        const s22 = (dot(dn2, v) - e2DotU * s21) / vLen;
+        const s12 = 0.5 * (s21 + s12Raw);
+        const tr = s11 + s22;
+        const disc = Math.sqrt(Math.max(0, (s11 - s22) * (s11 - s22) + 4 * s12 * s12));
+        const p1 = Math.abs(0.5 * (tr + disc));
+        const p2 = Math.abs(0.5 * (tr - disc));
+        k1 = Math.max(p1, p2);
+        k2 = Math.min(p1, p2);
+        // Suppress tiny tessellation noise along the zero-curvature generator of ruled surfaces.
+        if (k1 > 1e-4 && k2 < k1 * 0.05) k2 = 0;
+      } else if (faceRadius) {
+        k1 = 1 / faceRadius;
+        k2 = 0;
+      }
+    } else if (faceRadius) {
+      k1 = 1 / faceRadius;
+      k2 = 0;
+    }
+  } else if (faceRadius) {
+    // Fallback for curved faces with a single analytic radius (cylinders, linear fillets): k2 = 0.
+    k1 = 1 / faceRadius;
+    k2 = 0;
+  }
+
+  if (metric === 'gaussian') {
+    const gaussianK = Math.abs(k1 * k2);
+    return Math.min(1, (gaussianK * safeScale) / 0.04);
+  }
+  if (metric === 'max') {
+    const kMax = Math.max(Math.abs(k1), Math.abs(k2));
+    return Math.min(1, (kMax * safeScale) / 0.2);
+  }
+  if (metric === 'min') {
+    const kMin = Math.min(Math.abs(k1), Math.abs(k2));
+    return Math.min(1, (kMin * safeScale) / 0.2);
+  }
+  const meanH = 0.5 * (Math.abs(k1) + Math.abs(k2));
+  return Math.min(1, (meanH * safeScale) / 0.2);
+}
+
+/** Returns true when a world-space point lies on the cut-away side of an active section clip. */
+export function isPointClippedBySection(
+  clip: SectionClip | null,
+  px: number,
+  py: number,
+  pz: number,
+  instancesOnly: boolean,
+  instanceId?: string,
+): boolean {
+  if (!clip || clip.planes.length === 0) return false;
+  if (!instancesOnly && clip.bodies === false) return false;
+  if (instancesOnly && instanceId && clip.planes.length === 1 && clip.excludedInstances?.includes(instanceId)) {
+    return false;
+  }
+  const eps = 1e-4;
+  if (clip.cutout) {
+    return clip.planes.every(p => p.normal[0] * px + p.normal[1] * py + p.normal[2] * pz < p.offset - eps);
+  }
+  return clip.planes.some(p => p.normal[0] * px + p.normal[1] * py + p.normal[2] * pz < p.offset - eps);
+}
 
 type RGB = [number, number, number];
 
@@ -165,6 +314,7 @@ export class CpuRenderer implements ViewRenderer {
   private overlayLineMap = new Map<string, OverlayLines>();
   private overlayPointMap = new Map<string, OverlayPoints>();
   private overlayLabelMap = new Map<string, OverlayLabels>();
+  private clip: SectionClip | null = null;
   private sectionHatchLines: SectionHatch | null = null;
   private directCurves: { id: string; segments: Float32Array; selected: boolean; preview: boolean }[] = [];
   private scalarMapByBody = new Map<string, ScalarMap>();
@@ -199,6 +349,7 @@ export class CpuRenderer implements ViewRenderer {
     this.bodies = [];
     this.instances = [];
     this.depth = null;
+    this.clip = null;
     this.sectionHatchLines = null;
     this.directCurves = [];
     this.zebraAnalysis = null;
@@ -302,7 +453,17 @@ export class CpuRenderer implements ViewRenderer {
     return bestId;
   }
   setCanvases(canvases: readonly unknown[] | null): void { this.unsupported('reference canvases', !!canvases?.length); }
-  setClip(clip: unknown): void { this.unsupported('section clip', !!clip); }
+  setClip(clip: SectionClip | null): void {
+    if (!clip || !Array.isArray(clip.planes) || clip.planes.length === 0) {
+      this.clip = null;
+      return;
+    }
+    if (!isValidSectionClip(clip)) {
+      this.clip = null;
+      return;
+    }
+    this.clip = clip;
+  }
   setSectionHatch(hatch: SectionHatch | null): void {
     this.sectionHatchLines = hatch && hatch.length > 0 ? hatch : null;
   }
@@ -672,16 +833,15 @@ export class CpuRenderer implements ViewRenderer {
               const shade = 0.52 + 0.48 * Math.abs(dot(n, light));
               color = [color[0] * shade, color[1] * shade, color[2] * shade];
             } else if (this.curvatureAnalysis) {
-              let curvNorm = 0;
-              if (mf && 'radius' in mf && typeof mf.radius === 'number' && mf.radius > 1e-6) {
-                curvNorm = Math.min(1, (10 * this.curvatureAnalysis.scale) / mf.radius);
-              } else if (mf && mf.kind !== 'plane' && mesh.normals) {
-                const n0 = unit([mesh.normals[vs[0] * 3] ?? n[0], mesh.normals[vs[0] * 3 + 1] ?? n[1], mesh.normals[vs[0] * 3 + 2] ?? n[2]]);
-                const n1 = unit([mesh.normals[vs[1] * 3] ?? n[0], mesh.normals[vs[1] * 3 + 1] ?? n[1], mesh.normals[vs[1] * 3 + 2] ?? n[2]]);
-                const eLen = Math.max(1e-3, Math.hypot(world[1][0] - world[0][0], world[1][1] - world[0][1], world[1][2] - world[0][2]));
-                const dTheta = Math.acos(Math.max(-1, Math.min(1, dot(n0, n1))));
-                curvNorm = Math.min(1, (dTheta / eLen) * 10 * this.curvatureAnalysis.scale);
-              }
+              const curvNorm = computeCpuCurvatureNorm(
+                mf,
+                mesh.normals,
+                [vs[0], vs[1], vs[2]],
+                [world[0], world[1], world[2]],
+                n,
+                this.curvatureAnalysis.metric,
+                this.curvatureAnalysis.scale,
+              );
               color = curvNorm <= 0.02
                 ? [0.22, 0.45, 0.88] // planar / zero curvature (cobalt blue)
                 : curvNorm < 0.5
@@ -1408,6 +1568,9 @@ export class CpuRenderer implements ViewRenderer {
         if (v < -1e-9 || u + v > 1 + 1e-9) continue;
         const dist = (e2x * qx + e2y * qy + e2z * qz) * inv;
         if (dist <= 0 || dist >= bestDist) continue;
+        if (this.clip && isPointClippedBySection(this.clip, ox + dx * dist, oy + dy * dist, oz + dz * dist, instancesOnly, d.instanceId)) {
+          continue;
+        }
         bestD = d;
         bestFace = Math.round(faceOf[i0] ?? 0);
         bestDist = dist;
@@ -1506,6 +1669,9 @@ export class CpuRenderer implements ViewRenderer {
         }
         ax += offX; ay += offY; az += offZ;
         bx += offX; by += offY; bz += offZ;
+        if (this.clip && isPointClippedBySection(this.clip, (ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5, instancesOnly, d.instanceId)) {
+          continue;
+        }
 
         const za = (ax - eyeX) * fwdX + (ay - eyeY) * fwdY + (az - eyeZ) * fwdZ;
         const zb = (bx - eyeX) * fwdX + (by - eyeY) * fwdY + (bz - eyeZ) * fwdZ;
