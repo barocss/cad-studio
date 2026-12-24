@@ -14,6 +14,7 @@ import { canRecordOpenArcRadiusDraft, isOpenArcRadiusChange } from './openArcRad
 import { canEditOpenPolylineTerminalDraft, isOpenPolylineTerminalLengthChange } from './openPolylineTerminalLength';
 import { isOpenLineLengthChange } from './openLineLength';
 import { createDraftHistory, draftHistoryState, outlineHistoryState, restoreDraftHistory } from './draftHistory';
+import { getSketchDerivedOps, syncSketchDerivedOps } from './vectorNetworkSketch';
 
 interface SketchDraftHistoryOptions {
   doc: StudioDoc;
@@ -222,7 +223,7 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
     const geometryChanged = prev !== r.shape && JSON.stringify(prev) !== JSON.stringify(r.shape);
     const panelShapeEdit = fromPanel && !keep && (resizedRectangle || changedCircle || changedSlot || changedBezier || changedEquation);
     const confirmedPlacement = origin === 'open-spline-fit-point' || origin === 'open-arc-radius' || origin === 'open-line-length' || origin === 'line-point' || origin === 'chord-circle' || origin === 'ellipse-finish' || origin === 'centre-arc-finish';
-    if (draft && (confirmedPlacement || panelShapeEdit || (recordEdit && (draft.association || draft.associationDetached || draft.offsets?.length))) && (geometryChanged || keep)) {
+    if (draft && (confirmedPlacement || panelShapeEdit || (recordEdit && (draft.association || draft.associationDetached || draft.offsets?.length || getSketchDerivedOps(draft).length > 0))) && (geometryChanged || keep)) {
       const nextDone = keep ? joinOpen(draftShapeOrder({ ...draft, shape: keep })) : draft.done;
       const nextActiveIndex = keep ? undefined : draft.activeOutlineIndex;
       const synced = syncActiveDraftOffsets(draft, r.shape, nextDone, nextActiveIndex, draftDoc.parameters);
@@ -230,14 +231,14 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
         setSketchError(synced.error, 'invalid');
         return;
       }
-      const next = {
+      const next = syncSketchDerivedOps({
         ...detachSketchLink(draft),
         editDim: null,
         shape: synced.shape,
         done: synced.done,
         activeOutlineIndex: nextActiveIndex,
         offsets: synced.offsets,
-      };
+      }, draft);
       sketchHistory.push(draftHistoryState(draftDoc, draft, prev), draftHistoryState(draftDoc, next));
       setSketch(next);
       queuedSketchHistory.current = { doc: draftDoc, generation: sketchGeneration.current, draft: next };
@@ -254,12 +255,13 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
       const nextDone = keep ? joinOpen(draftShapeOrder({ ...s, shape: keep })) : s.done;
       const nextActiveIndex = keep ? undefined : s.activeOutlineIndex;
       const synced = changed ? syncActiveDraftOffsets(s, r.shape, nextDone, nextActiveIndex, docNow.current.parameters) : null;
-      return {
+      const baseNext: SketchState = {
         ...(changed ? { ...detachSketchLink(s), editDim: null } : s),
         shape: synced?.ok ? synced.shape : r.shape,
         ...(synced?.ok ? { done: synced.done, offsets: synced.offsets } : keep ? { done: nextDone } : {}),
         ...(keep ? { activeOutlineIndex: undefined } : {}),
       };
+      return changed ? syncSketchDerivedOps(baseNext, s) : baseNext;
     });
   }, [docNow, setSketchError, setSketch, sketchGeneration, sketchHistory]);
   useEffect(() => { if (!sketch) { setSketchError(null); sketchHistory.clear(); queuedSketchHistory.current = null; shapePlacement.current = null; setHistoryVersion(v => v + 1); } }, [sketch, sketchHistory, setSketchError]);

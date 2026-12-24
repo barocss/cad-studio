@@ -360,7 +360,7 @@ export function VectorNetworkSketchBar({
 
   const handleFlattenBoolean = useCallback(() => {
     if (!liveBooleanGroup) return;
-    const res = flattenSketchBooleanGroup(sketch, liveBooleanGroup);
+    const res = flattenSketchBooleanGroup(sketch, liveBooleanGroup, { preserveSourcesAsConstruction: true });
     if (!res.ok) {
       setStatusMessage(res.reason);
       return;

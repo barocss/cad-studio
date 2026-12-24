@@ -162,7 +162,7 @@ export function useCanvasVnGuidesAndConstraints(ctx: UseCanvasVnGuidesAndConstra
       op: 'union',
       sourceIndices: closedShapeIndices,
       active: true,
-    });
+    }, { preserveSourcesAsConstruction: true });
     if (!res.ok) {
       onNotify?.('Flatten unavailable', res.reason);
       return;
