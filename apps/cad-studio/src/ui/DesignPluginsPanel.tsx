@@ -187,7 +187,7 @@ export function DesignPluginsPanel({
   const [moldDraft, setMoldDraft] = useState<MoldSplitParams>(MOLD_SPLIT_DEFAULTS);
   const [moldCommitted, setMoldCommitted] = useState<MoldSplitParams>(MOLD_SPLIT_DEFAULTS);
 
-  const selectedTopZ = selectedBody?.mesh.bounds.max[2] ?? 0;
+  const selectedTopZ = selectedBody?.mesh?.bounds?.max[2] ?? 0;
   const [vcarveDraft, setVcarveDraft] = useState<VCarveParams>(() => ({
     ...VCARVE_DEFAULTS,
     zOffsetMM: Number.isFinite(selectedTopZ) ? +selectedTopZ.toFixed(2) : 0,
@@ -198,8 +198,9 @@ export function DesignPluginsPanel({
   }));
 
   useEffect(() => {
-    if (selectedBody && Number.isFinite(selectedBody.mesh.bounds.max[2])) {
-      const z = +selectedBody.mesh.bounds.max[2].toFixed(2);
+    const maxZ = selectedBody?.mesh?.bounds?.max[2];
+    if (typeof maxZ === 'number' && Number.isFinite(maxZ)) {
+      const z = +maxZ.toFixed(2);
       setVcarveDraft(prev => (prev.zOffsetMM === z ? prev : { ...prev, zOffsetMM: z }));
     }
   }, [selectedBody]);

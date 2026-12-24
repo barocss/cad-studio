@@ -3,7 +3,7 @@ import { editCommand } from '@barocss/cad-model/app';
 import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../app/coilHistoryEdit';
 import type { Active } from '../app/commandState';
-import { withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles } from '../viewport/gizmos/historyEditGizmo';
+import { withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles } from '../viewport/gizmos/historyEditGizmo';
 import { returnEditorFocus } from '../ui/editorReturnFocus';
 import type { useWorkspaceModeExit } from '../ui/useWorkspaceModeExit';
 import type { OpenScope } from './openOwnership';
@@ -82,13 +82,15 @@ export function createHistoryFeatureNavigation({ doc, editNode, hasEditorDraft, 
           return;
         }
       }
-      if (node.kind === 'text' || node.kind === 'text-relief' || node.kind === 'cylindrical-wrap' || node.kind === 'band-surface' || node.kind === 'blend-surface' || node.kind === 'project-curve' || node.kind === 'surface-emboss' || node.kind === 'offset-plane') {
+      if (node.kind === 'text' || node.kind === 'text-relief' || node.kind === 'cylindrical-wrap' || node.kind === 'band-surface' || node.kind === 'blend-surface' || node.kind === 'project-curve' || node.kind === 'surface-emboss' || node.kind === 'offset-plane' || node.kind === 'surface-extrude') {
         const rawCommand = editCommand(index, doc.nodes, doc);
         const command = rawCommand && node.kind === 'surface-emboss'
           ? withSurfaceEmbossEditHandles(rawCommand, index, doc.nodes)
           : rawCommand && node.kind === 'offset-plane'
             ? withOffsetPlaneEditHandles(rawCommand, index, doc.nodes)
-            : rawCommand;
+            : rawCommand && node.kind === 'surface-extrude'
+              ? withSurfaceExtrudeEditHandles(rawCommand, index, doc.nodes)
+              : rawCommand;
         if (command) {
           changes.openCommand(command);
           return;

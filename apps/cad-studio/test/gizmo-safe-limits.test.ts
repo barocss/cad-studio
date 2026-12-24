@@ -15,6 +15,7 @@ import {
   resolveDraftMaxSafeDeg,
   resolveEdgeBlendMaxSafeMm,
   resolveExtrudeMaxSafeDraftDeg,
+  resolvePlasticFaceBoundViolation,
   resolveProactiveFieldMax,
   resolveRibMaxSafeHeightMm,
   resolveRibMaxSafeSpanMm,
@@ -31,6 +32,7 @@ import { shouldClearIncompatibleSelectionForPrereq } from '../src/app/studioComm
 import { translateHudFieldLabel, translateNodeChoiceLabel } from '../src/i18n/fieldsRibbonI18n';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../src/app/coilHistoryEdit';
 import {
+  resolveIdleEditCommand,
   withExtendSurfaceEditHandles,
   withMountingBossEditHandles,
   withOffsetPlaneEditHandles,
@@ -40,7 +42,9 @@ import {
   withSnapFitEditHandles,
   withSurfaceEmbossEditHandles,
   withSurfaceExtrudeEditHandles,
+  withVentEditHandles,
 } from '../src/viewport/gizmos/historyEditGizmo';
+import { sanitizeSelectionForBodies } from '../src/app/tabSwitchSafety';
 import { isSplitSketchInfinitelyExtended, listSplitSurfaceOptions } from '../src/app/splitToolPicker';
 import { extractStraightSketchEdges3D, resolveActiveProfilePick } from '../src/app/commandFirstProfile';
 import { shouldRouteBrowserStepClickToSketchPick } from '../src/app/useBrowserActions';
@@ -1161,7 +1165,8 @@ test('#1394: Knurl 999T guard + depth range parity, Torus r==R guard, Boss overs
   const picked = resolveActiveProfilePick(frameActive, () => ({ faces: [], edges: [], bodies: [], sketches: [2] }));
   assert.equal(picked.kind, 'retarget');
   if (picked.kind === 'retarget') {
-    assert.equal(picked.selection.edges.length, 1, 'frame sketch pick must map to 1 straight skeleton edge');
+    assert.equal(picked.active.ctx.selection.edges.length, 1, 'frame sketch pick must map to 1 straight skeleton edge inside frame ctx');
+    assert.equal(picked.selection.edges.length, 0, 'global studio selection must not contain synthetic carrier edge indices (#1451)');
   }
 });
 
@@ -1272,4 +1277,182 @@ test('#1415 & #1416: Move edge 500mm & inverted mesh guard, and Bed Split 400mm 
 
   const splitBed20Active = { ...splitBed400Active, values: { ...splitBed400Active.values, length: 20 } } as unknown as Active;
   assert.equal(evaluateHudDomainGuards(splitBed20Active, 'ko').domainBlocked, false);
+});
+
+test('#1451: Frame tree open-line sketch extracts 1 edge, isolates carrier index from global selection, and never crashes on Cancel -> Solid', () => {
+  // Open 2-point straight-line sketch saved as polygon with closed: false
+  const openPolySketch = {
+    kind: 'sketch' as const,
+    profile: 'polygon' as const,
+    points: [[0, 0], [100, 0]] as [number, number][],
+    closed: false,
+  };
+  const doc = withNode(emptyDoc(), openPolySketch as unknown as SketchNode);
+  const segs = extractStraightSketchEdges3D(doc, 0);
+  assert.equal(segs.length, 1, '2-point open polygon sketch must emit exactly 1 segment (not 2 duplicate opposite edges)');
+
+  const frameCmd = commands.find(c => c.id === 'frame')!;
+  const frameActive = {
+    cmd: frameCmd,
+    ctx: { doc, bodies: [], selection: { faces: [], edges: [], bodies: [] } },
+    values: { ...frameCmd.defaults!({ doc, bodies: [], selection: { faces: [], edges: [], bodies: [] } } as unknown as Ctx), skeleton: 'edges' },
+    preview: 'input',
+  } as unknown as Active;
+
+  const picked = resolveActiveProfilePick(frameActive, () => ({ faces: [], edges: [], bodies: [], sketches: [0] }));
+  assert.equal(picked.kind, 'retarget');
+  if (picked.kind === 'retarget') {
+    assert.equal(picked.selection.edges.length, 0, 'global selection must not hold out-of-bounds synthetic edge refs');
+    assert.equal(picked.active.ctx.selection.edges.length, 1, 'frame active ctx holds 1 synthetic carrier edge');
+    // Build frame doc and verify it evaluates cleanly
+    const built = frameCmd.build!(picked.active.ctx, picked.active.values);
+    const ev = evaluateDoc(built, 1);
+    assert.equal(ev.ok, true, 'frame on open 2-point sketch must evaluate cleanly');
+    assert.ok(ev.bodies.length >= 1, 'frame must produce >= 1 structural member body');
+    // Simulate Cancel + switch to Solid ribbon with empty real bodies
+    const cleanedSel = sanitizeSelectionForBodies(picked.selection, []);
+    assert.equal(cleanedSel.edges.length, 0);
+    for (const solidId of ['fillet', 'chamfer', 'extrude', 'revolve', 'shell']) {
+      const cmd = commands.find(c => c.id === solidId);
+      assert.ok(cmd);
+      assert.doesNotThrow(() => cmd.available({ doc, bodies: [], selection: cleanedSel } as unknown as Ctx));
+    }
+  }
+});
+
+test('#1452: Snap-fit re-edit gizmo anchors at exact world (U,V), unmounts cleanly when editNode=null, and KO Base radius translates', () => {
+  // 40x40x20 box with snap-fit on top face at U=34, V=19.5
+  let doc = rectanglePart(40, 40, 20);
+  const baseEv = evaluateDoc(doc, 1);
+  assert.equal(baseEv.ok, true);
+  const topFaceIdx = baseEv.bodies[0]!.mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[2] > 0.9);
+  assert.ok(topFaceIdx >= 0);
+  const topFaceName = baseEv.bodies[0]!.mesh.faces[topFaceIdx]!.name.split('+')[0]!;
+  doc = withNode(doc, {
+    kind: 'snap-fit',
+    parent: { node: 1, side: 'solid' },
+    face: topFaceName,
+    position: [34, 19.5],
+    direction: 0,
+    baseThickness: 2.2,
+    tipThickness: 1.3,
+    beamLength: 10,
+    width: 8,
+    hookUndercut: 1.4,
+    entryAngle: 30,
+    retentionAngle: 85,
+  } as unknown as SketchNode);
+  const ev = evaluateDoc(doc, 1);
+  assert.equal(ev.ok, true);
+  const snapIdx = doc.nodes.length - 1;
+  const baseEdit = editCommand(snapIdx, doc.nodes, doc);
+  assert.ok(baseEdit);
+  const wrapped = withSnapFitEditHandles(baseEdit, snapIdx, doc.nodes);
+  const ctx = { doc, bodies: ev.bodies, selection: { faces: [], edges: [], bodies: [0] } } as unknown as Ctx;
+  const defaults = wrapped.defaults!(ctx);
+  const handles = wrapped.handles!(ctx, defaults);
+  const puck = handles.find(h => h.key === 'x');
+  assert.ok(puck, 'snap-fit re-edit must expose UV puck handle');
+  assert.ok(Math.abs(puck.at[0] - 34) < 1e-3, `expected world X=34, got ${puck.at[0]}`);
+  assert.ok(Math.abs(puck.at[1] - 19.5) < 1e-3, `expected world Y=19.5, got ${puck.at[1]}`);
+  assert.ok(Math.abs(puck.at[2] - 20) < 1e-3, `expected world Z=20, got ${puck.at[2]}`);
+
+  // When editNode === snapIdx, idle edit command mounts handles; when editNode === null, it unmounts cleanly (zero ghost gizmo)
+  const mounted = resolveIdleEditCommand({
+    active: null, sketch: null, rendering: false, drawing: false, measure: null,
+    assemblyDraft: null, instanceCount: 0, selection: { faces: [], edges: [], bodies: [0] },
+    editNode: snapIdx, bodies: ev.bodies, evaluated: doc, doc, marker: null,
+  });
+  assert.ok(mounted !== null, 'snap-fit handles must mount while editNode === snapIdx');
+  const unmounted = resolveIdleEditCommand({
+    active: null, sketch: null, rendering: false, drawing: false, measure: null,
+    assemblyDraft: null, instanceCount: 0, selection: { faces: [], edges: [], bodies: [0] },
+    editNode: null, bodies: ev.bodies, evaluated: doc, doc, marker: null,
+  });
+  assert.equal(unmounted, null, 'snap-fit handles must unmount cleanly when editNode === null');
+
+  // KO localization for Base radius
+  assert.equal(translateHudFieldLabel('ko', 'Base radius'), '하단 반지름');
+});
+
+test('#1444 & #1429: Plastic face-bound Safe Limits (snap-fit, vent, panel-cutout) and non-occluding Vent re-edit gizmo', () => {
+  // 80x60x24 housing box -> front wall face is 80x24 mm (normal=[0,-1,0], uAxis=[1,0,0], vAxis=[0,0,1])
+  let doc = withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [80, 60] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 24 });
+  const ev = evaluateDoc(doc, 1);
+  assert.equal(ev.ok, true);
+  const body = ev.bodies[0]!;
+  const frontFaceIdx = body.mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[1] < -0.9);
+  assert.ok(frontFaceIdx >= 0, 'expected front planar face (normal -Y)');
+  const frontFaceName = body.mesh.faces[frontFaceIdx]!.name.split('+')[0]!;
+  const faceSel = { faces: [{ body: 0, face: frontFaceIdx }], edges: [], bodies: [] };
+
+  // 1. Snap-fit beamLength 200mm on 80x60x24 box -> blocked with safe max <= 80mm; 10mm -> allowed
+  const snapCmd = commands.find(c => c.id === 'snap-fit')!;
+  const snap200 = resolvePlasticFaceBoundViolation({
+    cmd: snapCmd, ctx: { doc, bodies: [body], selection: faceSel },
+    values: { beamLength: 200, width: 8, x: 40, y: 12 }, preview: 'ok',
+  } as unknown as Active, [body]);
+  assert.ok(snap200 !== null && snap200.fieldKey === 'beamLength' && snap200.limit <= 80, 'snap-fit 200mm beam must be blocked');
+  assert.equal(resolvePlasticFaceBoundViolation({
+    cmd: snapCmd, ctx: { doc, bodies: [body], selection: faceSel },
+    values: { beamLength: 10, width: 8, x: 40, y: 12 }, preview: 'ok',
+  } as unknown as Active, [body]), null);
+
+  // 2. Vent 200x100 on 80x24 wall -> blocked; 30x14 centered at (40,12) -> allowed
+  const ventCmd = commands.find(c => c.id === 'vent')!;
+  const vent200 = resolvePlasticFaceBoundViolation({
+    cmd: ventCmd, ctx: { doc, bodies: [body], selection: faceSel },
+    values: { boundary: 'rectangle', width: 200, height: 100, x: 40, y: 12 }, preview: 'ok',
+  } as unknown as Active, [body]);
+  assert.ok(vent200 !== null && vent200.fieldKey === 'width' && vent200.limit < 80, 'vent 200x100 must be blocked');
+  assert.equal(resolvePlasticFaceBoundViolation({
+    cmd: ventCmd, ctx: { doc, bodies: [body], selection: faceSel },
+    values: { boundary: 'rectangle', width: 30, height: 14, x: 40, y: 12 }, preview: 'ok',
+  } as unknown as Active, [body]), null);
+
+  // 3. Panel Cutout Ø100 and U=200 on 80x24 wall -> both blocked; Ø12 centered at (40,12) -> allowed
+  const cutoutCmd = commands.find(c => c.id === 'panel-cutout')!;
+  const cutoutDia100 = resolvePlasticFaceBoundViolation({
+    cmd: cutoutCmd, ctx: { doc, bodies: [body], selection: faceSel },
+    values: { diameter: 100, x: 40, y: 12 }, preview: 'ok',
+  } as unknown as Active, [body]);
+  assert.ok(cutoutDia100 !== null && cutoutDia100.fieldKey === 'diameter' && cutoutDia100.limit < 24, 'cutout Ø100 must be blocked');
+  const cutoutU200 = resolvePlasticFaceBoundViolation({
+    cmd: cutoutCmd, ctx: { doc, bodies: [body], selection: faceSel },
+    values: { diameter: 12, x: 200, y: 12 }, preview: 'ok',
+  } as unknown as Active, [body]);
+  assert.ok(cutoutU200 !== null && cutoutU200.fieldKey === 'x', 'cutout U=200 must be blocked');
+  assert.equal(resolvePlasticFaceBoundViolation({
+    cmd: cutoutCmd, ctx: { doc, bodies: [body], selection: faceSel },
+    values: { diameter: 12, x: 40, y: 12 }, preview: 'ok',
+  } as unknown as Active, [body]), null);
+
+  // 4. Vent timeline re-edit mounts move-cross + width + height gizmos with non-occluding puck offset (#1444, #1429)
+  const docWithVent = withNode(doc, {
+    kind: 'vent',
+    parent: { node: 1, side: 'solid' },
+    face: frontFaceName,
+    boundary: 'rectangle',
+    center: [40, 12],
+    width: 36,
+    height: 8,
+    pattern: 'linear',
+    rimWidth: 2,
+    sparWidth: 2,
+    slotWidth: 3,
+  } as unknown as SketchNode);
+  const ventIdx = docWithVent.nodes.length - 1;
+  const ventEditBase = editCommand(ventIdx, docWithVent.nodes, docWithVent);
+  assert.ok(ventEditBase);
+  const ventWrapped = withVentEditHandles(ventEditBase, ventIdx, docWithVent.nodes);
+  const ventCtx = { doc: docWithVent, bodies: [body], selection: { faces: [], edges: [], bodies: [0] } } as unknown as Ctx;
+  const ventHandles = ventWrapped.handles!(ventCtx, ventWrapped.defaults!(ventCtx));
+  const movePuck = ventHandles.find(h => h.key === 'x' && h.pair?.key === 'y');
+  const widthArrow = ventHandles.find(h => h.key === 'width');
+  const heightArrow = ventHandles.find(h => h.key === 'height');
+  assert.ok(movePuck && widthArrow && heightArrow, 'vent re-edit must expose move-cross + width + height handles');
+  // Puck must be offset below the central spar (Z = 12 - (8/2 + 3.5) = 4.5) so the 2mm central spar at Z=12 is unobstructed
+  assert.ok(Math.abs(movePuck.at[0] - 40) < 1e-3, `expected puck X=40, got ${movePuck.at[0]}`);
+  assert.ok(Math.abs(movePuck.at[2] - 4.5) < 1e-3, `expected puck Z=4.5 (offset below central spar), got ${movePuck.at[2]}`);
 });

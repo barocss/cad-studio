@@ -78,7 +78,7 @@ export function HudAllEdgesScopeBar({
     );
     if (faceSet.size > 0) {
       for (const se of sharpEdges) {
-        const meshEdge = body.mesh.edges[se.edge];
+        const meshEdge = body.mesh?.edges[se.edge];
         if (meshEdge && (faceSet.has(meshEdge.faces[0]) || faceSet.has(meshEdge.faces[1]))) {
           pickedSet.add(se.edge);
         }

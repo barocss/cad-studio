@@ -415,7 +415,7 @@ export function StageWorkspaceAndChromeOverlays({
           canCopyEdgeCurve={Boolean(
             selection.edges.length > 0 &&
             selection.edges.every(e => {
-              const ed = bodies[e.body]?.mesh.edges[e.edge];
+              const ed = bodies[e.body]?.mesh?.edges[e.edge];
               return Boolean(ed && (ed.nativeJoint || ed.straight || ed.nativeCircle));
             }),
           )}

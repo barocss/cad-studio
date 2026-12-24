@@ -38,12 +38,12 @@ export function ConstructionPlaneRow({ doc, index, editNode, locked, onEdit, onC
   </div>;
 }
 
-export function ConstructionPlaneBrowserRows({ doc, editNode, locked, onEdit }: ConstructionPlaneBrowserRowsProps) {
+export function ConstructionPlaneBrowserRows({ doc, editNode, locked, onEdit, onContextMenu }: ConstructionPlaneBrowserRowsProps) {
   const indices = constructionPlaneIndices(doc.nodes);
   if (!indices.length) return null;
   return <>
     <div className="ol-head">Construction planes</div>
-    {indices.map(index => <ConstructionPlaneRow key={'cp' + index} doc={doc} index={index} editNode={editNode} locked={locked} onEdit={onEdit} />)}
+    {indices.map(index => <ConstructionPlaneRow key={'cp' + index} doc={doc} index={index} editNode={editNode} locked={locked} onEdit={onEdit} onContextMenu={onContextMenu} />)}
   </>;
 }
 

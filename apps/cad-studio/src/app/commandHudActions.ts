@@ -104,6 +104,11 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
       clearRepeat();
     }
     if ((current.cmd.id === 'mirror' && key === 'pickPlane') || (current.cmd.id === 'revolve' && key === 'pickAxis') || (current.cmd.id === 'split' && ['axis', 'nx', 'ny', 'nz', 'at'].includes(key))) setToast(notice => notice?.inputPick === current.cmd ? null : notice);
+    if (current.preview === 'error') {
+      clearApply();
+      clearRepeat();
+      retire();
+    }
     if (key === 'offsetMode' || key === DIRECT_INVERSE_MODE_KEY || current.cmd.id === 'split' || current.cmd.id === 'distribute' || (current.cmd.id === 'mirror' && key === 'pickPlane') || (current.cmd.id === 'revolve' && key === 'pickAxis')
       || (current.cmd.id === 'draft' && key === 'pull')
       || (current.cmd.id === 'place-on-face' && (key === 'clampToFace' || key === 'flip'))
@@ -204,7 +209,7 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
       setActive({ ...cleared, values, preview: 'error', error: { title: 'Enter a value', hint: `${clearedNumeric.label} is empty.`, detail: '' } });
       return;
     }
-    setActive({ ...cleared, values, preview: current.upload === 'error' ? 'error' : 'busy', ...(current.upload === 'error' ? {} : { error: undefined }) });
+    setActive({ ...cleared, values, preview: current.upload === 'error' ? 'error' : 'busy', ...(current.upload === 'error' ? {} : { error: undefined, clampedPreview: undefined }) });
   };
   const patchHudValues = (patch: Values, owner?: Active) => {
     const current = activeStore.get();
@@ -236,7 +241,7 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
     const values = patchValues(current.cmd, current.ctx, current.values, { [key]: clampedValue });
     if (values[key] === current.values[key]) return;
     publishValues(values);
-    setActive({ ...cleared, values, preview: current.upload === 'error' ? 'error' : 'busy', ...(current.upload === 'error' ? {} : { error: undefined }) });
+    setActive({ ...cleared, values, preview: current.upload === 'error' ? 'error' : 'busy', ...(current.upload === 'error' ? {} : { error: undefined, clampedPreview: undefined }) });
   };
   const applyHud = (owner: Active) => {
     const current = activeStore.get();

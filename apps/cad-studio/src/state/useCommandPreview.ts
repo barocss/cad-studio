@@ -33,6 +33,7 @@ import {
   PATTERN_MAX_SAFE_COUNT,
   resolveDirectMoveEdgeSafeLimit,
   resolveDomeMaxSafeHeightMm,
+  resolvePlasticFaceBoundViolation,
   resolveRibMaxSafeHeightMm,
   resolveRibMaxSafeSpanMm,
   resolveSheetHemMaxSafeLengthMm,
@@ -342,7 +343,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               ...a,
               preview: 'error',
               error: {
-                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                title: studioT(locale, 'command.validation.invalidField', { field: translateHudFieldLabel(locale, field.label) }),
                 hint,
                 detail: '',
                 diagnostic: {
@@ -379,7 +380,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               ...a,
               preview: 'error',
               error: {
-                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                title: studioT(locale, 'command.validation.invalidField', { field: translateHudFieldLabel(locale, field.label) }),
                 hint,
                 detail: '',
                 diagnostic: {
@@ -414,7 +415,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               ...a,
               preview: 'error',
               error: {
-                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                title: studioT(locale, 'command.validation.invalidField', { field: translateHudFieldLabel(locale, field.label) }),
                 hint,
                 detail: '',
                 diagnostic: {
@@ -436,6 +437,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           const maxCount = Math.min(KNURL_MAX_SAFE_TEETH, field.max ?? KNURL_MAX_SAFE_TEETH);
           if (!Number.isInteger(rawCount) || rawCount < minCount || rawCount > maxCount) {
             lifetime.current.retire();
+            abortInFlightPreview();
             previewRun.current.next = null;
             previewFor.current = null;
             setPreviewBodies(null);
@@ -446,7 +448,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               ...a,
               preview: 'error',
               error: {
-                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                title: studioT(locale, 'command.validation.invalidField', { field: translateHudFieldLabel(locale, field.label) }),
                 hint,
                 detail: '',
                 diagnostic: {
@@ -476,7 +478,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               ...a,
               preview: 'error',
               error: {
-                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                title: studioT(locale, 'command.validation.invalidField', { field: translateHudFieldLabel(locale, field.label) }),
                 hint,
                 detail: '',
                 diagnostic: {
@@ -544,7 +546,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               ...a,
               preview: 'error',
               error: {
-                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                title: studioT(locale, 'command.validation.invalidField', { field: translateHudFieldLabel(locale, field.label) }),
                 hint: studioT(locale, 'hud.pattern.countMaxHint', { min: String(minCount), max: String(maxCount) }),
                 detail: '',
               },
@@ -565,7 +567,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         const isSphereRadius = (active.cmd.id === 'sphere' || active.cmd.id === 'subd-sphere') && field.key === 'r';
         const title = isSphereRadius
           ? studioT(locale, 'sphere.validation.positiveRadiusTitle')
-          : studioT(locale, 'command.validation.invalidField', { field: field.label });
+          : studioT(locale, 'command.validation.invalidField', { field: translateHudFieldLabel(locale, field.label) });
         const hint = isSphereRadius
           ? studioT(locale, 'sphere.validation.positiveRadiusHint')
           : rule === 'align-gap'
@@ -582,6 +584,52 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
             }
           : undefined;
         setActive(a => a === active ? { ...a, preview: 'error', clampedPreview: undefined, error: { title, hint, detail: '', ...(rangeDiag ? { diagnostic: rangeDiag } : {}) } } : a);
+        return;
+      }
+      const plasticBoundViolation = resolvePlasticFaceBoundViolation(active, active.ctx.bodies);
+      if (plasticBoundViolation) {
+        lifetime.current.retire();
+        abortInFlightPreview();
+        previewRun.current.next = null;
+        previewFor.current = null;
+        setPreviewBodies(null);
+        const locale = loadStudioLocale();
+        const localizedField = translateHudFieldLabel(locale, plasticBoundViolation.fieldLabel);
+        const hint = plasticBoundViolation.kind === 'snap-fit-length'
+          ? studioT(locale, 'hud.plastic.snapFitLengthLimit', {
+              value: String(plasticBoundViolation.measured),
+              max: String(plasticBoundViolation.limit),
+            })
+          : plasticBoundViolation.kind === 'size'
+            ? studioT(locale, 'hud.plastic.faceBoundsSizeLimit', {
+                field: localizedField,
+                value: String(plasticBoundViolation.measured),
+                span: String(plasticBoundViolation.faceSpanMm ?? plasticBoundViolation.limit),
+                max: String(plasticBoundViolation.limit),
+              })
+            : studioT(locale, 'hud.plastic.faceBoundsPositionLimit', {
+                field: localizedField,
+                value: String(plasticBoundViolation.measured),
+                safe: String(plasticBoundViolation.limit),
+              });
+        setActive(a => a === active ? {
+          ...a,
+          preview: 'error',
+          clampedPreview: undefined,
+          error: {
+            title: studioT(locale, 'command.validation.invalidField', { field: localizedField }),
+            hint,
+            detail: '',
+            diagnostic: {
+              diagnosticCode: plasticBoundViolation.diagnosticCode,
+              measured: plasticBoundViolation.measured,
+              limit: plasticBoundViolation.limit,
+              unit: 'mm',
+              recoveryHint: hint,
+              context: { fieldKey: plasticBoundViolation.fieldKey },
+            },
+          },
+        } : a);
         return;
       }
       if (isZeroDeltaCommandNeutral(active)) {

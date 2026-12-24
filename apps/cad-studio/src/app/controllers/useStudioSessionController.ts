@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../documentDirtyGuard';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../coilHistoryEdit';
 import { editCommand } from '@barocss/cad-model/app';
-import { withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles } from '../../viewport/gizmos/historyEditGizmo';
+import { withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles } from '../../viewport/gizmos/historyEditGizmo';
 import { resetSimulateAdvancedResults } from '../workspacePanelSession';
 import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../workspacePaletteCommands';
 import { classifyCommandPrereq } from '../commandPrereq';
@@ -834,7 +834,7 @@ export function useStudioSessionController(options?: {
   const rebuildStore = useMemo(rebuildStoreOf, []);
   const printing = processProfile(doc.process)?.additive ? processProfile(doc.process)! : null;
   const viewAnalysis: Analysis | null = analysis === 'overhang'
-    ? (printing ? { kind: 'overhang', sinLimit: Math.sin(printing.thresholds.maxOverhangDeg.value * Math.PI / 180), bedZ: bodies.reduce((m, b) => Math.min(m, b.mesh.bounds.min[2]), Infinity) } : null)
+    ? (printing ? { kind: 'overhang', sinLimit: Math.sin(printing.thresholds.maxOverhangDeg.value * Math.PI / 180), bedZ: bodies.reduce((m, b) => (b?.mesh?.bounds ? Math.min(m, b.mesh.bounds.min[2]) : m), Infinity) } : null)
     : analysis === 'zebra'
     ? { kind: 'zebra', axis: surfaceAnalysisSettings.zebraAxis, stripeCount: surfaceAnalysisSettings.zebraStripes }
     : analysis === 'draft'
@@ -1305,8 +1305,9 @@ export function useStudioSessionController(options?: {
     if (running?.independentExtrude) commandApply.clear();
     restoreOpener(running);
     if (command) setToast(current => (current?.inputPick ? null : current));
-    discardDirectCandidateRef.current(); discardRouteRef.current(); setActive(null); setPreviewBodies(null); setPreviewInstances(null); setSketch(null);
-  }, [activeStore, commandApply, restoreOpener, setActive, setPreviewBodies, setSketch, setToast]);
+    discardDirectCandidateRef.current(); discardRouteRef.current(); setActive(null); setPreviewBodies(null); setPreviewNodes(null); setPreviewProjectedCurves(null); setPreviewInstances(null); setSketch(null);
+    setSelection(prev => sanitizeSelectionForBodies(prev, bodiesRef.current));
+  }, [activeStore, bodiesRef, commandApply, restoreOpener, setActive, setPreviewBodies, setPreviewInstances, setPreviewNodes, setPreviewProjectedCurves, setSelection, setSketch, setToast]);
   const openRoute = () => { cancel(); poleEditor.clear(); routeEditor.open(directSel); };
   useEffect(() => routeEditor.cancelIfChanged(doc), [doc]);
   useEffect(() => () => routeEditor.dispose(), []);
@@ -4217,8 +4218,8 @@ export function useStudioSessionController(options?: {
     if (framedPatternSession.current === active.ctx || !previewBodies?.length) return;
     const box = patternAutoFrameBounds(
       active.cmd.id,
-      bodies.map(b => b.mesh.bounds),
-      previewBodies.map(b => b.mesh.bounds),
+      bodies.flatMap(b => (b?.mesh?.bounds ? [b.mesh.bounds] : [])),
+      previewBodies.flatMap(b => (b?.mesh?.bounds ? [b.mesh.bounds] : [])),
       handles.map(h => h.at),
     );
     if (!box) return;
@@ -4738,7 +4739,7 @@ export function useStudioSessionController(options?: {
         return;
       }
     }
-    if (targetNode?.kind === 'surface-emboss' || targetNode?.kind === 'offset-plane') {
+    if (targetNode?.kind === 'surface-emboss' || targetNode?.kind === 'offset-plane' || targetNode?.kind === 'surface-extrude') {
       const rawCmd = editCommand(index, docNow.current.nodes, docNow.current);
       if (rawCmd) {
         setMarker(null);
@@ -4747,7 +4748,11 @@ export function useStudioSessionController(options?: {
         setPreviewBodies(null);
         const wrapped = targetNode.kind === 'surface-emboss'
           ? withSurfaceEmbossEditHandles(rawCmd, index, docNow.current.nodes)
-          : withOffsetPlaneEditHandles(rawCmd, index, docNow.current.nodes);
+          : targetNode.kind === 'offset-plane'
+            ? withOffsetPlaneEditHandles(rawCmd, index, docNow.current.nodes)
+            : withSurfaceExtrudeEditHandles(rawCmd, index, docNow.current.nodes);
+        if (layout.dockCollapsed) layout.setDockCollapsed(false);
+        if (!dockDocked) layout.setDockSheet(true);
         setRestart(wrapped);
         return;
       }
