@@ -342,7 +342,11 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
           onBlur={commit}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            if (e.code === 'Enter' || e.code === 'NumpadEnter') commit();
+            if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+              e.preventDefault();
+              e.stopPropagation();
+              commit();
+            }
             if (e.code === 'Escape') cancelDraft();
           }}
         />

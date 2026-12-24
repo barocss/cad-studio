@@ -236,6 +236,7 @@
   "tooltip.wedge": "Create a tapered wedge solid",
   "tooltip.prism": "Create a regular polygon prism solid",
   "tooltip.coil": "Create a helical spring coil solid",
+  "tooltip.smoothScrew": "Create a smooth helical screw loft solid",
   "tooltip.capsule": "Create a rounded capsule solid",
   "tooltip.ellipsoid": "Create a triaxial ellipsoid solid",
   "tooltip.solidToMesh": "Convert the active solid body into an editable faceted mesh body for Simplify, Repair, or B-Rep reverse engineering.",

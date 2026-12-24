@@ -1,6 +1,6 @@
 import { useMemo, useRef, type Dispatch, type MouseEvent, type RefObject, type SetStateAction } from 'react';
 import type { Selection } from '@barocss/cad-model/app';
-import { isFeaturePatternTargetKind, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { isFeaturePatternTargetKind, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { useWorkspaceModeExit } from '../ui/useWorkspaceModeExit';
 import type { InstanceEvaluationSource } from '../viewport/instanceEvaluation';
@@ -13,7 +13,14 @@ import { useBodyBrowserReveal } from './useBodyBrowserReveal';
 interface BrowserActionsOptions {
   model: { doc: StudioDoc; evaluated: StudioDoc; bodies: readonly BodyResult[]; generation: number; workerSession: number; openIntent: object };
   instances: { entries: ReadonlyMap<string, { inst: PartInstance; sourceKey: string; bodies: readonly BodyResult[] }>; sources: ReadonlyMap<string, InstanceEvaluationSource> };
-  selection: { model: Selection; instances: readonly string[]; direct: readonly string[]; selectBodies(indices: number[]): void };
+  selection: {
+    model: Selection;
+    instances: readonly string[];
+    direct: readonly string[];
+    selectBodies(indices: number[]): void;
+    pendingInputPickIdRef?: RefObject<string | null>;
+    onPickProfile?(index: number, additive: boolean): void;
+  };
   browser: { open: boolean; setOpen(open: boolean): void };
   history: {
     switchWhenReady: ReturnType<typeof useWorkspaceModeExit>['switchWhenReady'];
@@ -32,13 +39,42 @@ interface BrowserActionsOptions {
   isCurrent(): boolean;
 }
 
+const SKETCH_PREREQ_PICK_COMMANDS = new Set([
+  'project-curve',
+  'surface-emboss',
+  'extrude',
+  'thin-extrude',
+  'revolve',
+  'sweep',
+  'sweep-curve',
+  'loft',
+  'surface-extrude',
+  'surface-revolve',
+  'surface-loft',
+  'surface-sweep',
+]);
+
+/**
+ * Returns `true` when clicking a sketch step row in the left Browser Tree (including hidden
+ * consumed sketches nested under a body) should satisfy an armed sketch-picking command such as
+ * `project-curve` instead of opening the feature editor (#1390).
+ */
+export function shouldRouteBrowserStepClickToSketchPick(
+  pendingInputPickId: string | null | undefined,
+  node: ModelNode | undefined,
+): boolean {
+  if (!pendingInputPickId || !SKETCH_PREREQ_PICK_COMMANDS.has(pendingInputPickId)) return false;
+  if (!node || node.suppressed) return false;
+  return node.kind === 'sketch' || node.kind === 'driven-sketch' || node.kind === 'rounded-rectangle-inset';
+}
+
 const hasFocusedInput = () => document.activeElement?.matches('input, textarea, select, [contenteditable="true"]');
 
 /** Keep each Browser action bound to the model state that displayed it. */
 export function useBrowserActions({ model, instances, selection, browser, history, conditions, isolation, isCurrent }: BrowserActionsOptions) {
   const { doc, evaluated, bodies, generation, workerSession, openIntent } = model;
   const { entries, sources } = instances;
-  const { model: picked, instances: pickedInstances, direct, selectBodies } = selection;
+  const { model: picked, instances: pickedInstances, direct, selectBodies, pendingInputPickIdRef, onPickProfile } = selection;
   const { open, setOpen } = browser;
   const { ids, setIds, hasActiveMode, onInputBlocked } = isolation;
   const { reveal: revealBlocked, isolation: isolationBlocked } = browserActionAvailability(conditions);
@@ -79,6 +115,10 @@ export function useBrowserActions({ model, instances, selection, browser, histor
   return {
     reveal, revealBlocked, isolationAction, queryOwner,
     editFeature(index: number, body: number, event: MouseEvent<HTMLButtonElement>) {
+      if (onPickProfile && shouldRouteBrowserStepClickToSketchPick(pendingInputPickIdRef?.current, doc.nodes[index])) {
+        onPickProfile(index, event.shiftKey || event.metaKey || event.ctrlKey);
+        return;
+      }
       history.switchWhenReady(() => {
         const selected: Selection = { faces: [], edges: [], bodies: body >= 0 ? [body] : [] };
         const targetKind = doc.nodes[index]?.kind;

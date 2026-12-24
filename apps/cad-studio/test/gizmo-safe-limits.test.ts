@@ -21,7 +21,13 @@ import {
 import { resolveStudioCommand } from '../src/app/directFaceRevolve';
 import { resolveFeatureDiagnostic } from '../src/app/featureDiagnostic';
 import { shouldClearIncompatibleSelectionForPrereq } from '../src/app/studioCommandLaunch';
-import { translateNodeChoiceLabel } from '../src/i18n/fieldsRibbonI18n';
+import { translateHudFieldLabel, translateNodeChoiceLabel } from '../src/i18n/fieldsRibbonI18n';
+import { coilHistoryEditCommand, isParametricCoilNode } from '../src/app/coilHistoryEdit';
+import { withSurfaceEmbossEditHandles } from '../src/viewport/gizmos/historyEditGizmo';
+import { evaluateHudDomainGuards } from '../src/ui/hudDomainGuards';
+import { commandApplyReadiness } from '../src/state/commandApply';
+import { describeHistoryAction } from '../src/state/studioHistoryControls';
+import { editCommand } from '@barocss/cad-model/app';
 import { wrapMirrorCommand } from '../src/app/mcadAxisUnconstrainedCommands';
 import { buildStudioCommandDoc } from '../src/app/directEditInverseBridge';
 import { augmentNodeEditorFields } from '../src/ui/NodeEditor';
@@ -710,4 +716,166 @@ test('Fillet clamped gizmo handle frame and Korean diagnostics/STEP labels (#138
   );
   assert.ok(studioT('ko', 'export.desc.step').includes('AP214/AP242'));
   assert.ok(studioT('ko', 'stepExport.profile.ap242Mixed').includes('STEP AP242'));
+});
+
+test('#1389: Coil stays parametric across commit & repeated re-edits with all 6 params, 3D gizmos, and KO i18n', () => {
+  const coilCmd = commands.find(c => c.id === 'coil');
+  assert.ok(coilCmd?.build && coilCmd.handles && coilCmd.fields, 'coil command must exist');
+  const baseDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [],
+    outputs: {},
+    nextId: 0,
+  } as const;
+  const ctx = {
+    doc: baseDoc,
+    bodies: [],
+    selection: { bodies: [], edges: [], faces: [] },
+  } as unknown as Ctx;
+  const initialValues = {
+    section: 'circular',
+    d: 24,
+    revs: 3,
+    h: 36,
+    s: 4,
+    taper: 0,
+    hand: 'right',
+    x: 0,
+    y: 0,
+    z: 0,
+  };
+
+  // 1. Commit via buildStudioCommandDoc stamps parametric `made.command === 'coil'`
+  const built = buildStudioCommandDoc({ cmd: coilCmd, ctx, values: initialValues } as unknown as Active);
+  assert.equal(built.doc.nodes.length, 2);
+  const coilNode = built.doc.nodes[1];
+  assert.ok(isParametricCoilNode(coilNode), 'committed coil sweep-curve must carry parametric made metadata');
+  assert.equal(coilNode.made?.values?.d, 24);
+  assert.equal(coilNode.made?.values?.revs, 3);
+  assert.equal(coilNode.made?.values?.h, 36);
+  assert.equal(coilNode.made?.values?.s, 4);
+  assert.equal(coilNode.made?.values?.taper, 0);
+  assert.equal(coilNode.made?.values?.hand, 'right');
+
+  // 2. Re-edit command restores all coil fields, defaults, and 3D gizmo handles (puck + d + h)
+  const editCmd = coilHistoryEditCommand(1, built.doc.nodes);
+  assert.ok(editCmd?.build && editCmd.handles && editCmd.fields, 'coilHistoryEditCommand must be available');
+  assert.equal(editCmd.id, 'edit');
+  const editDefaults = editCmd.defaults!(ctx);
+  assert.equal(editDefaults.d, 24);
+  assert.equal(editDefaults.revs, 3);
+  assert.equal(editDefaults.h, 36);
+  assert.equal(editDefaults.taper, 0);
+  assert.equal(editDefaults.hand, 'right');
+
+  const fieldKeys = editCmd.fields(ctx, editDefaults).map(f => f.key);
+  for (const key of ['section', 'd', 'revs', 'h', 's', 'taper', 'hand']) {
+    assert.ok(fieldKeys.includes(key), `expected coil re-edit field '${key}'`);
+  }
+  const handles = editCmd.handles(ctx, editDefaults);
+  assert.equal(handles.length, 3, 'coil re-edit must restore center puck + diameter arrow + height arrow');
+  assert.ok(handles.some(h => h.key === 'd'), 'expected diameter gizmo handle');
+  assert.ok(handles.some(h => h.key === 'h'), 'expected height gizmo handle');
+  assert.ok(handles.some(h => Boolean(h.pair)), 'expected center XY puck handle');
+
+  // 3. Apply Edit #1 -> preserves parametric coil metadata for Edit #2 & Undo/Redo labeling
+  const editedValues = { ...editDefaults, d: 30, revs: 4, h: 48, taper: 5, hand: 'left' };
+  const afterEdit1 = editCmd.build({ ...ctx, doc: built.doc }, editedValues);
+  assert.equal(afterEdit1.nodes.length, 2);
+  assert.ok(isParametricCoilNode(afterEdit1.nodes[1]), 'coil must remain parametric after Edit #1');
+  assert.equal((afterEdit1.nodes[1] as { made?: { values?: Record<string, unknown> } }).made?.values?.d, 30);
+  assert.equal((afterEdit1.nodes[1] as { made?: { values?: Record<string, unknown> } }).made?.values?.hand, 'left');
+
+  const actionLabelKo = describeHistoryAction(built.doc, afterEdit1, 'ko');
+  assert.match(actionLabelKo, /코일/, `expected KO undo/redo label to mention 코일, got '${actionLabelKo}'`);
+
+  // 4. preserveBoxMade keeps coil metadata if dropStaleMade strips it
+  const stripped = afterEdit1.nodes.map(n => (n.kind === 'sweep-curve' ? (({ made: _m, ...rest }) => rest)(n as never) : n));
+  const preserved = preserveBoxMade(afterEdit1.nodes, stripped);
+  assert.ok(isParametricCoilNode(preserved[1]), 'preserveBoxMade must preserve parametric coil metadata');
+
+  // 5. Korean translations for Coil parameters & Smooth Screw
+  assert.equal(translateHudFieldLabel('ko', 'Coil diameter'), '코일 지름');
+  assert.equal(translateHudFieldLabel('ko', 'Revolutions'), '회전수');
+  assert.equal(translateHudFieldLabel('ko', 'Section size'), '단면 크기');
+  assert.equal(translateHudFieldLabel('ko', 'Taper angle'), '테이퍼 각도');
+  assert.equal(translateHudFieldLabel('ko', 'Handedness'), '감김 방향');
+  assert.equal(translateNodeChoiceLabel('ko', 'Right-hand'), '오른나사');
+  assert.equal(translateNodeChoiceLabel('ko', 'Left-hand'), '왼나사');
+  assert.equal(studioT('ko', 'cmd.smoothScrew'), '매끈한 나사');
+});
+
+test('#1390: Surface Emboss blocks depth=0 & excessive 1000mm depth, caps slider max, and restores re-edit 3D gizmos', () => {
+  const plateDoc = rectanglePart(64, 32, 8);
+  const ev = evaluateDoc(plateDoc);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const topFaceIdx = ev.bodies[0]!.mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  assert.ok(topFaceIdx >= 0);
+
+  const embossCmd = commands.find(c => c.id === 'surface-emboss')!;
+  const ctx: Ctx = {
+    doc: plateDoc,
+    bodies: ev.bodies,
+    selection: { bodies: [], edges: [], faces: [{ body: 0, face: topFaceIdx }] },
+  };
+  const baseValues = { ...embossCmd.defaults!(ctx), mode: 'deboss', depth: 5 };
+  const scope = {
+    commandDoc: plateDoc,
+    modelCurrent: true,
+    bearingRootCurrent: true,
+    canChangeDocument: () => true,
+  };
+
+  // 1. depth = 0 must be blocked with Korean/English positive depth error & blocked apply readiness
+  const zeroActive = { cmd: embossCmd, ctx, values: { ...baseValues, depth: 0 }, preview: 'ok' } as unknown as Active;
+  const zeroGuardKo = evaluateHudDomainGuards(zeroActive, 'ko');
+  assert.equal(zeroGuardKo.domainBlocked, true);
+  assert.match(zeroGuardKo.domainErrorSummary ?? '', /0보다 큰 깊이/);
+  assert.equal(commandApplyReadiness(zeroActive, scope).kind, 'blocked');
+
+  // 2. deboss depth = 1000 mm on 8 mm thick plate must be blocked and slider max capped to 7.2 mm (never 2500!)
+  const deboss1000Active = { cmd: embossCmd, ctx, values: { ...baseValues, mode: 'deboss', depth: 1000 }, preview: 'ok' } as unknown as Active;
+  const debossMax = resolveProactiveFieldMax(deboss1000Active, 'depth', ev.bodies);
+  assert.equal(debossMax, 7.2, 'deboss slider/safe max on 8 mm plate must be 7.2 mm');
+  const debossGuardKo = evaluateHudDomainGuards(deboss1000Active, 'ko');
+  assert.equal(debossGuardKo.domainBlocked, true);
+  assert.match(debossGuardKo.domainErrorSummary ?? '', /8 mm/);
+  assert.equal(commandApplyReadiness(deboss1000Active, scope).kind, 'blocked');
+
+  // 3. emboss depth = 1000 mm must be blocked by safe cap (<= 200 mm)
+  const emboss1000Active = { cmd: embossCmd, ctx, values: { ...baseValues, mode: 'emboss', depth: 1000 }, preview: 'ok' } as unknown as Active;
+  const embossMax = resolveProactiveFieldMax(emboss1000Active, 'depth', ev.bodies);
+  assert.ok(embossMax !== null && embossMax <= 200, `emboss safe max must be <= 200 mm, got ${embossMax}`);
+  assert.equal(evaluateHudDomainGuards(emboss1000Active, 'ko').domainBlocked, true);
+  assert.equal(commandApplyReadiness(emboss1000Active, scope).kind, 'blocked');
+
+  // 4. Valid deboss depth = 5 mm on 8 mm plate passes
+  const validActive = { cmd: embossCmd, ctx, values: { ...baseValues, mode: 'deboss', depth: 5 }, preview: 'ok' } as unknown as Active;
+  assert.equal(evaluateHudDomainGuards(validActive, 'ko').domainBlocked, false);
+  assert.equal(commandApplyReadiness(validActive, scope).kind, 'ready');
+
+  // 5. Timeline re-edit of surface-emboss mounts depth arrow + text origin puck handles
+  const embossNode = {
+    kind: 'surface-emboss' as const,
+    parent: { node: 1, side: 'solid' as const },
+    faces: [ev.bodies[0]!.mesh.faces[topFaceIdx]!.name],
+    text: { text: 'BAROCSS', font: '', size: 6, at: [10, 10] as [number, number], tolerance: 0.05 },
+    mode: 'deboss' as const,
+    depth: 5,
+    projection: 'along-direction' as const,
+  };
+  const docWithEmboss = { ...plateDoc, nodes: [...plateDoc.nodes, embossNode] };
+  const rawEdit = editCommand(2, docWithEmboss.nodes, docWithEmboss);
+  assert.ok(rawEdit, 'surface-emboss editCommand must exist');
+  const wrappedEdit = withSurfaceEmbossEditHandles(rawEdit!, 2, docWithEmboss.nodes);
+  const editHandles = wrappedEdit.handles!({ ...ctx, doc: docWithEmboss }, { mode: 'deboss', depth: 5, textX: 10, textY: 10 });
+  const depthHandle = editHandles.find(h => h.key === 'depth');
+  assert.ok(depthHandle, 'surface-emboss re-edit must expose depth arrow gizmo');
+  assert.equal(depthHandle!.dir[2], -1, 'deboss arrow on +Z top face must point inward (-Z)');
+  assert.ok(depthHandle!.flipOnZero, 'depth handle must preserve flipOnZero for emboss/deboss');
+  assert.ok(editHandles.some(h => h.key === 'textX' && h.pair?.key === 'textY'), 'text-sourced emboss re-edit must expose XY puck');
 });

@@ -125,6 +125,7 @@ export function commandNumberRule(
   if (command === 'thicken' && (key === 't' || key === 'thickness')) return 'positive';
   if (command === 'rib' && (key === 'length' || key === 'width' || key === 'height')) return 'positive';
   if (command === 'face-dome' && key === 'height') return 'positive';
+  if (command === 'surface-emboss' && key === 'depth') return 'positive';
   if (command === 'cell-grid' && key === 'margin') return 'nonnegative-mm';
   if (command === 'frame-member') {
     if (key === 'w' || key === 'h' || key === 't' || key === 'd' || key === 'a' || key === 'b' || key === 'th' || key === 'tw' || key === 'tf' || key === 'radius') return 'positive';
@@ -155,6 +156,7 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'rib') return commandNumberRule('rib', key);
   if (node?.kind === 'thicken') return commandNumberRule('thicken', key);
   if (node?.kind === 'face-dome') return commandNumberRule('face-dome', key);
+  if (node?.kind === 'surface-emboss' && node.mode !== 'split-face') return commandNumberRule('surface-emboss', key);
   if (node?.kind === 'scale' && (key === 'k' || key === 'kx' || key === 'ky' || key === 'kz')) return 'scale-factor';
   if (node?.kind === 'draft' && (key === 'deg' || key === 'deg2')) return 'draft-angle';
   if (node?.kind === 'fillet' && ((node.section?.kind === 'conic' && key === 'rho') || (node.section?.kind === 'g2' && key === 'tension'))) return 'open-unit';

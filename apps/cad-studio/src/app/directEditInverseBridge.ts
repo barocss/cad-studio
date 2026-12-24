@@ -9,6 +9,7 @@ import {
   type Values,
 } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import { stampCoilMade } from './coilHistoryEdit';
 import type { Active } from './commandState';
 
 export const DIRECT_INVERSE_MODE_KEY = '__directInverseMode' as const;
@@ -311,6 +312,11 @@ export function buildStudioCommandDoc(
     return { doc: inverse.doc, inverse };
   }
   const builtDoc = active.cmd.build!(ctx, values);
+  // Preserve parametric Coil metadata on the created sweep-curve so re-edit restores all
+  // coil parameters and 3D gizmos instead of flattening to static Sweep along coil (#1389).
+  if (active.cmd.id === 'coil') {
+    return { doc: stampCoilMade(builtDoc, ctx.doc.nodes.length, values), inverse: null };
+  }
   // Preserve two-sided Extrude mode metadata so History re-edit restores `Two-sided` with
   // `Distance 1` & `Distance 2` instead of collapsing into single `Distance + Start offset` (#1355).
   if (active.cmd.id === 'extrude' && values.direction === 'two-sided') {

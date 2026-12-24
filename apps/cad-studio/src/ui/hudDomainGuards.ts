@@ -1,6 +1,7 @@
 import { resolvePlasticSplitSectionTitle } from './modelToolsRibbonPortal';
 import type { Active } from '../app/commandState';
 import { resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
+import { resolveSurfaceEmbossMaxSafeDepthMm } from '../app/gizmoSafeLimits';
 import {
   computeRibMaxAllowedMm,
   validateRibInput,
@@ -26,7 +27,7 @@ import {
   type HollowWallThicknessCheckResult,
   type PlanarAngleValidationResult,
 } from '../features/mesh/meshConversionAndHollowGuards';
-import type { StudioLocale } from '../i18n/studioI18n';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 const PLASTIC_COMMAND_KIND_MAP: Readonly<Record<string, PlasticFeatureKind>> = Object.freeze({
   rib: 'rib',
@@ -80,6 +81,7 @@ export interface HudDomainGuardSnapshot {
   readonly boreOverlayClearRect: Rect2D | null;
   readonly meshPlanarValidation: PlanarAngleValidationResult | null;
   readonly meshHollowValidation: HollowWallThicknessCheckResult | null;
+  readonly embossMaxSafeDepthMm: number | null;
   readonly domainBlocked: boolean;
   readonly domainErrorSummary: string | null;
 }
@@ -139,10 +141,39 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     meshHollowValidation = evaluateHollowWallThicknessInput(String(active.values.wallThickness), locale);
   }
 
+  let embossMaxSafeDepthMm: number | null = null;
+  let embossErrorSummary: string | null = null;
+  const isSurfaceEmboss = (cmdId === 'surface-emboss' || (cmdId === 'edit' && active.cmd.icon === 'cad-surface-emboss'))
+    && active.values.mode !== 'split-face';
+  if (isSurfaceEmboss) {
+    const safeLimit = resolveSurfaceEmbossMaxSafeDepthMm(active, active.ctx.bodies);
+    embossMaxSafeDepthMm = safeLimit?.maxMm ?? null;
+    const rawDepth = active.values.depth;
+    if (rawDepth !== undefined && rawDepth !== '') {
+      const depthNum = Number(rawDepth);
+      if (!Number.isFinite(depthNum) || depthNum <= 0) {
+        embossErrorSummary = studioT(locale, 'emboss.validation.positiveDepth');
+      } else if (safeLimit && depthNum > safeLimit.maxMm + 1e-6) {
+        const roundedDepth = Math.round(depthNum * 100) / 100;
+        embossErrorSummary = safeLimit.isDeboss && safeLimit.bodyThicknessMm !== null
+          ? studioT(locale, 'emboss.validation.debossExceedsThickness', {
+              depth: roundedDepth,
+              thickness: safeLimit.bodyThicknessMm,
+              limit: safeLimit.maxMm,
+            })
+          : studioT(locale, 'emboss.validation.depthExceedsSafeLimit', {
+              depth: roundedDepth,
+              limit: safeLimit.maxMm,
+            });
+      }
+    }
+  }
+
   const domainErrorSummary =
     (ribValidation && !ribValidation.valid ? ribValidation.summary : null)
     ?? (meshPlanarValidation && !meshPlanarValidation.valid ? meshPlanarValidation.message : null)
-    ?? (meshHollowValidation && !meshHollowValidation.valid ? meshHollowValidation.message : null);
+    ?? (meshHollowValidation && !meshHollowValidation.valid ? meshHollowValidation.message : null)
+    ?? embossErrorSummary;
 
   return {
     plasticKind,
@@ -153,6 +184,7 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     boreOverlayClearRect,
     meshPlanarValidation,
     meshHollowValidation,
+    embossMaxSafeDepthMm,
     domainBlocked: Boolean(domainErrorSummary),
     domainErrorSummary,
   };

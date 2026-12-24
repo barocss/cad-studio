@@ -1,7 +1,9 @@
 import { useCallback, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { editCommand } from '@barocss/cad-model/app';
 import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import { coilHistoryEditCommand, isParametricCoilNode } from '../app/coilHistoryEdit';
 import type { Active } from '../app/commandState';
+import { withSurfaceEmbossEditHandles } from '../viewport/gizmos/historyEditGizmo';
 import { returnEditorFocus } from '../ui/editorReturnFocus';
 import type { useWorkspaceModeExit } from '../ui/useWorkspaceModeExit';
 import type { OpenScope } from './openOwnership';
@@ -73,8 +75,18 @@ export function createHistoryFeatureNavigation({ doc, editNode, hasEditorDraft, 
       if (owns && !owns()) return;
       onOpened?.();
       changes.prepare(index, node);
+      if (isParametricCoilNode(node)) {
+        const coilCmd = coilHistoryEditCommand(index, doc.nodes);
+        if (coilCmd) {
+          changes.openCommand(coilCmd);
+          return;
+        }
+      }
       if (node.kind === 'text' || node.kind === 'text-relief' || node.kind === 'cylindrical-wrap' || node.kind === 'band-surface' || node.kind === 'blend-surface' || node.kind === 'project-curve' || node.kind === 'surface-emboss') {
-        const command = editCommand(index, doc.nodes, doc);
+        const rawCommand = editCommand(index, doc.nodes, doc);
+        const command = rawCommand && node.kind === 'surface-emboss'
+          ? withSurfaceEmbossEditHandles(rawCommand, index, doc.nodes)
+          : rawCommand;
         if (command) {
           changes.openCommand(command);
           return;

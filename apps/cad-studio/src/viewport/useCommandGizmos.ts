@@ -1041,7 +1041,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       onType: (v: number) => { if (!canWrite()) return; handleDrag.current = null; flipStart.current = null;
         const patch = h.flipOnZero && v < 0
           ? { [h.key]: Math.max(h.flipOnZero.minAbs ?? 0.1, Math.abs(v)), [h.flipOnZero.key]: h.flipOnZero.flipped }
-          : { [h.key]: h.flipOnZero ? Math.max(h.flipOnZero.minAbs ?? 0.1, v) : v };
+          : { [h.key]: v };
         setActive(a => a && canPatch(a)
           ? { ...a, values: patchValues(a.cmd, a.ctx, a.values, patch), preview: 'busy' } : a);
       },
