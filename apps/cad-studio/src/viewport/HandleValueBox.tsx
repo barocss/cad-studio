@@ -26,6 +26,8 @@ interface Props {
   /** True while the pointer is actively dragging the 3D gizmo handle. */
   dragging?: boolean;
   onType(value: number): void;
+  /** Optional callback fired after Enter commits the inline value and blurs the input. */
+  onConfirm?(): void;
 }
 
 const BOX_W = 224;
@@ -142,6 +144,21 @@ export function clampHandleValueBoxPosition(
   return { left, top, sideX, sideY };
 }
 
+/**
+ * Pure helper: returns whether a keydown event should confirm the inline handle value box
+ * (`Enter` / `NumpadEnter` via `key` or `code`) while safely ignoring active IME composition.
+ */
+export function shouldHandleValueBoxConfirmKey(e: {
+  readonly key?: string;
+  readonly code?: string;
+  readonly keyCode?: number;
+  readonly isComposing?: boolean;
+  readonly nativeEvent?: { readonly isComposing?: boolean };
+}): boolean {
+  if (e.nativeEvent?.isComposing || e.isComposing || e.keyCode === 229) return false;
+  return e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter';
+}
+
 /** Pure helper: returns whether a keystroke starts an inline numeric entry while dragging a gizmo. */
 export function isInlineNumericTriggerKey(key: string): boolean {
   return key.length === 1 && ((key >= '0' && key <= '9') || key === '-' || key === '.');
@@ -192,7 +209,7 @@ export function shouldAutoFocusHandleValueBox(
   return true;
 }
 
-export function HandleValueBox({ label, value, unit, at, width, height, bounds, avoidRect, topLeftToolbarRect, autoFocus = false, dragging = false, onType }: Props) {
+export function HandleValueBox({ label, value, unit, at, width, height, bounds, avoidRect, topLeftToolbarRect, autoFocus = false, dragging = false, onType, onConfirm }: Props) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const labelKey = HUD_FIELD_LABEL_I18N[label];
@@ -202,6 +219,7 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
   const inputRef = useRef<HTMLInputElement>(null);
   const lastQuadrantRef = useRef<HandleValueBoxQuadrant | null>(null);
   const lockedQuadrantRef = useRef<HandleValueBoxQuadrant | null>(null);
+  const suppressNextBlurCommitRef = useRef(false);
 
   useEffect(() => {
     const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
@@ -335,17 +353,28 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
           data-gizmo-value-field="true"
           value={shown}
           onFocus={e => {
+            suppressNextBlurCommitRef.current = false;
             editOriginValueRef.current = value;
             e.currentTarget.select();
           }}
           onChange={e => handleDraftChange(e.target.value)}
-          onBlur={commit}
+          onBlur={() => {
+            if (suppressNextBlurCommitRef.current) {
+              suppressNextBlurCommitRef.current = false;
+              return;
+            }
+            commit();
+          }}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+            if (shouldHandleValueBoxConfirmKey(e)) {
               e.preventDefault();
               e.stopPropagation();
               commit();
+              suppressNextBlurCommitRef.current = true;
+              e.currentTarget.blur();
+              onConfirm?.();
+              return;
             }
             if (e.code === 'Escape') cancelDraft();
           }}
