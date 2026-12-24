@@ -551,5 +551,10 @@
   "ghostRef.unpinAction": "Unpin reference",
   "ghostRef.guard.moveBlocked": "Locked ghost reference cannot be moved. Unpin it first to edit placement.",
   "ghostRef.guard.deleteBlocked": "Locked ghost reference cannot be deleted. Unpin it first to remove it.",
-  "ghostRef.guard.mateBlocked": "Locked ghost reference cannot be modified by mates. Unpin it first."
+  "ghostRef.guard.mateBlocked": "Locked ghost reference cannot be modified by mates. Unpin it first.",
+  "modeExit.discardSketchAndFeature": "Discard sketch and feature changes?",
+  "modeExit.discardFeature": "Discard feature changes?",
+  "modeExit.discardSketch": "Discard sketch changes?",
+  "modeExit.keepEditing": "Keep editing",
+  "modeExit.discardChanges": "Discard changes"
 }

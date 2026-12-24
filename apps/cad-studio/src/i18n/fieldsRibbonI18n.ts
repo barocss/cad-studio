@@ -254,6 +254,69 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Taper angle': '테이퍼 각도',
   Handedness: '감김 방향',
   'Edit Coil': '코일 편집',
+  // Frames, Frame Members, End Cap, Gusset, Weld Bead (#1391)
+  Skeleton: '골격',
+  Section: '단면',
+  'Width (X)': '너비 (X)',
+  'Depth (Y)': '깊이 (Y)',
+  'Height (Z)': '높이 (Z)',
+  'At X': '위치 X',
+  'At Y': '위치 Y',
+  'At Z': '위치 Z',
+  'Branch endpoint Z offset': '분기 끝점 Z 오프셋',
+  'Outer corner radius (estimate)': '외부 모서리 반지름 (추정)',
+  'Outer corner radius': '외부 모서리 반지름',
+  'Bore corner radius': '내부 모서리 반지름',
+  'Root radius (estimate)': '루트 반지름 (추정)',
+  'Toe radius (estimate)': '토우 반지름 (추정)',
+  'Leg along x': 'X 방향 다리 길이',
+  'Leg along y': 'Y 방향 다리 길이',
+  Web: '웨브 두께',
+  'Flange thickness at overhang midpoint': '플랜지 두께 (돌출 중앙)',
+  'Flange slope (rise/run)': '플랜지 기울기 (높이/밑변)',
+  Size: '규격',
+  'Lines through': '기준선 통과 위치',
+  'Line through': '기준선 통과 위치',
+  Roll: '회전 (롤)',
+  'Corners (two members)': '코너 접합 (2부재)',
+  'Three or more members': '다중 부재 접합 (3부재 이상)',
+  'T-joints': 'T자 접합',
+  'Weld end gap': '용접 끝단 간격',
+  'Joint notch': '접합부 노치',
+  'Notch joint point (0: automatic; 1: first point)': '노치 접합점 (0: 자동, 1: 첫 번째 점)',
+  'Hole saw diameter': '홀쏘 지름',
+  'Hole saw offset (through axis × branch inward)': '홀쏘 오프셋 (관통축 × 분기 내측)',
+  'V notch depth': 'V 노치 깊이',
+  'V included angle': 'V 노치 끼인각',
+  'Member path': '부재 경로',
+  'Start X': '시작 X',
+  'Start Y': '시작 Y',
+  'Start Z': '시작 Z',
+  'End X': '끝 X',
+  'End Y': '끝 Y',
+  'End Z': '끝 Z',
+  'Arc center X': '호 중심 X',
+  'Arc center Y': '호 중심 Y',
+  'Arc center Z': '호 중심 Z',
+  'Through point X': '통과점 X',
+  'Through point Y': '통과점 Y',
+  'Through point Z': '통과점 Z',
+  'Bend corner X': '굽힘 모서리 X',
+  'Bend corner Y': '굽힘 모서리 Y',
+  'Bend corner Z': '굽힘 모서리 Z',
+  Fit: '결합 방식',
+  'Leg along the first member': '첫 번째 부재 다리 길이',
+  'Leg along the second member': '두 번째 부재 다리 길이',
+  'Corner clip (0: none)': '모서리 절단 (0: 없음)',
+  "Off the members' plane": '부재 평면 오프셋',
+  'Leg size': '용접 각장',
+  'Inner bore fillet': '내부 보어 필렛',
+  // Project Curve (#1391)
+  'Projection mode': '투영 모드',
+  'Direction X': '방향 X',
+  'Direction Y': '방향 Y',
+  'Direction Z': '방향 Z',
+  'Boundary handling': '경계 처리',
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -446,6 +509,52 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   'Oak Wood': '참나무 목재',
   Glass: '유리',
   'Carbon Fibre (CFRP)': '탄소섬유 (CFRP)',
+  // Frames, Frame Members, End Cap, Weld Bead, Project Curve, Coil (#1391)
+  'Table (top and legs)': '테이블 (상판 + 다리)',
+  'Box (12 edges)': '박스 (12개 모서리)',
+  Rectangle: '직사각형',
+  'Picked edges': '선택한 모서리',
+  'L (two members)': 'L자형 (2부재)',
+  'T (through and branch)': 'T자형 (관통 + 분기)',
+  'Rectangular tube': '사각 강관',
+  'Round tube': '원형 강관',
+  Angle: 'ㄱ자 형강 (앵글)',
+  Channel: 'ㄷ자 형강 (채널)',
+  'I/H beam': 'I/H 형강',
+  'T-slot (20 class)': 'T-슬롯 (20 시리즈)',
+  centroid: '도심 (중심)',
+  origin: '원점',
+  'bottom-left': '하단 왼쪽',
+  bottom: '하단',
+  'bottom-right': '하단 오른쪽',
+  left: '왼쪽',
+  center: '중앙',
+  right: '오른쪽',
+  'top-left': '상단 왼쪽',
+  top: '상단',
+  'top-right': '상단 오른쪽',
+  Mitre: '연귀 이음 (마이터)',
+  Butt: '맞대기 이음 (버트)',
+  Cope: '코프 절단 (곡면 맞춤)',
+  'None (overlap)': '없음 (겹침)',
+  'Ordered trim': '순서별 절단',
+  'Hole saw': '홀쏘 노치',
+  'V notch': 'V 노치',
+  'As the frame': '프레임 기본값 따름',
+  Straight: '직선',
+  'Arc by center': '중심점 호',
+  'Arc through point': '통과점 호',
+  'Tangent bend': '접선 굽힘',
+  'Its end': '끝단',
+  'Its start': '시작단',
+  'Over the end': '끝단 덮개형',
+  'In the bore (a plug)': '내경 삽입형 (플러그)',
+  'Outer only': '외측만',
+  'Include inner bore': '내부 보어 포함',
+  'Along direction': '지정 방향 투영',
+  'Closest point': '최근접 점 투영',
+  'Trim at face boundary': '면 경계에서 자르기',
+  'Require full face': '전체 면 포함 필수',
 });
 
 export const NODE_FIELD_HINT_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -458,6 +567,9 @@ export const NODE_FIELD_HINT_EXTRA_KO: Readonly<Record<string, string>> = Object
   'through all': '전체 관통',
   flush: '동일 면',
   sharp: '날카로운 모서리',
+  estimate: '추정값',
+  centroid: '도심',
+  'As the frame': '프레임 기본값 따름',
   'Whole number from 2 to 36': '2~36 사이의 정수',
 });
 
@@ -485,6 +597,9 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Trim surface', '곡면 자르기'],
   ['Sew surface', '곡면 봉합'],
   ['Surface emboss', '곡면 엠보스'],
+  ['Surface deboss', '곡면 디보스'],
+  ['Surface patch', '곡면 패치'],
+  ['Sweep along coil', '코일 스윕'],
   ['Mounting boss', '마운팅 보스'],
   ['Sheet plate', '판금 플레이트'],
   ['Sheet metal', '판금'],
@@ -611,7 +726,17 @@ export const ISSUE719_BATCH3_TABLES = Object.freeze({
 });
 
 export function translateNodeFieldLabel(locale: StudioLocale, label: string): string {
-  return ISSUE719_BATCH3_TABLES.field[locale][label] ?? label;
+  const direct = ISSUE719_BATCH3_TABLES.field[locale][label];
+  if (direct) return direct;
+  if (HUD_FACE_TABLES[locale]) {
+    const cornerAtMatch = /^Corner at point (\d+)$/.exec(label);
+    if (cornerAtMatch) return `점 ${cornerAtMatch[1]} 코너 접합`;
+    const gapAtMatch = /^Point (\d+) weld gap$/.exec(label);
+    if (gapAtMatch) return `점 ${gapAtMatch[1]} 용접 간격`;
+    const notchAtMatch = /^Point (\d+) notch$/.exec(label);
+    if (notchAtMatch) return `점 ${notchAtMatch[1]} 노치`;
+  }
+  return label;
 }
 
 export function translateNodeChoiceLabel(locale: StudioLocale, label: string): string {
@@ -693,6 +818,8 @@ export function translateHudFieldLabel(locale: StudioLocale, rawLabel: string): 
   if (!HUD_FACE_TABLES[locale]) return rawLabel;
   const direct = ISSUE719_BATCH3_TABLES.field[locale][rawLabel];
   if (direct) return direct;
+  const dynamicNode = translateNodeFieldLabel(locale, rawLabel);
+  if (dynamicNode !== rawLabel) return dynamicNode;
   const zeroMatch = /^(.*?)\s*\(0:\s*([^)]+)\)\s*$/.exec(rawLabel);
   if (zeroMatch && zeroMatch[1].trim()) {
     const base = translateNodeFieldLabel(locale, zeroMatch[1].trim());
@@ -754,6 +881,14 @@ const NOTICE_TEXT_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
     '나사산 길이가 선택한 면의 길이를 초과합니다',
   'Shorten Length to fit the cylindrical face, or use 0 for the whole face. Reset restores the accepted thread.':
     '원통 면에 맞도록 길이를 줄이거나 전체 면에 적용하려면 0을 입력하세요. 초기화를 누르면 이전 나사산으로 복원됩니다.',
+  'Pick one frame member for the cap.':
+    '엔드 캡을 적용할 프레임 부재를 하나 선택하세요.',
+  'Pick one frame member or gusset to weld.':
+    '용접 비드를 적용할 프레임 부재나 거셋을 하나 선택하세요.',
+  'Pick one finished sketch (or one curve) to project onto faces.':
+    '면에 투영할 완료된 스케치 또는 곡선을 하나 선택하세요.',
+  'Create a structural frame or frame member first to inspect its cut list.':
+    '절단 목록을 확인하려면 먼저 구조 프레임 또는 프레임 부재를 생성하세요.',
 });
 
 const NOTICE_TABLES: Readonly<Record<StudioLocale, Readonly<Record<string, string>> | null>> = Object.freeze({

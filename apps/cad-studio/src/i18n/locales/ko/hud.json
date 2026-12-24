@@ -218,7 +218,7 @@
   "hud.field.patternAngle": "패턴 각도",
   "hud.choice.outwardNormal": "바깥쪽 법선",
   "hud.choice.flippedInward": "안쪽 (반전)",
-  "hud.choice.c0Position": "C0 위치 연속",
+  "hud.choice.c0Position": "G0 위치 연속",
   "hud.choice.g1Tangent": "G1 접선 연속",
   "hud.choice.naturalG2": "자연 연장 (G2 곡률)",
   "hud.choice.linearG1": "직선 연장 (G1 접선)",

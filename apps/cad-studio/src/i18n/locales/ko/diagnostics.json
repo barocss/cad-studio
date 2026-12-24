@@ -374,5 +374,12 @@
   "diagnostic.thicken.foldsTitle": "벽 두께가 곡면 곡률 반경을 초과해 자체 교차합니다",
   "diagnostic.thicken.foldsHint": "두께를 가장 작은 곡률 반경 이하(≤ {max} mm)로 줄이거나 두께 방향을 반전해 보세요.",
   "diagnostic.dome.positiveHeight": "돔 높이는 0보다 큰 양수 길이여야 합니다.",
-  "diagnostic.validation.positiveDimensions": "모든 폭, 깊이, 높이 및 반지름은 0보다 큰 양수여야 합니다."
+  "diagnostic.validation.positiveDimensions": "모든 폭, 깊이, 높이 및 반지름은 0보다 큰 양수여야 합니다.",
+  "paramsNotChanged.title": "파라미터가 변경되지 않았습니다",
+  "paramsNotChanged.unresolvedRefs": "먼저 미해결 참조를 선택해 주세요.",
+  "paramsNotChanged.waitMass": "파라미터를 변경하기 전에 현재 파트의 질량 계산이 완료될 때까지 잠시 기다려 주세요.",
+  "paramsNotChanged.waitEval": "현재 파트의 형상 계산이 완료될 때까지 잠시 기다려 주세요.",
+  "paramsNotChanged.skeletonRefusedTitle": "해당 값을 적용할 수 없습니다",
+  "paramsNotChanged.skeletonRefusedDetail": "파라미터가 이전 값으로 유지됩니다.",
+  "paramsNotChanged.invalidTitle": "파라미터"
 }

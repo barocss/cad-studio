@@ -208,7 +208,7 @@ test('#1093: Creation HUD keeps invalid formula visible with aria-invalid, inlin
 
   // Committed `6 mm` with ready preview -> Apply re-enabled, status preview
   const recoveredHtml = renderHud(extrudeActive({ values: { h: 6, op: 'new', depth: 'distance', draft: 0 }, preview: 'ok' }));
-  assert.match(recoveredHtml, /type="number"[^>]*value="6"/);
+  assert.match(recoveredHtml, /inputMode="decimal"[^>]*value="6"/);
   assert.match(recoveredHtml, /data-cad-status="ready">preview<\/span>/);
   assert.doesNotMatch(recoveredHtml, /<button[^>]*disabled=""[^>]*>Apply<\/button>/);
 
@@ -217,4 +217,70 @@ test('#1093: Creation HUD keeps invalid formula visible with aria-invalid, inlin
   assert.match(baselineHtml, validShape);
   const clearedHtml = renderHud(extrudeActive({ values: { h: '', op: 'new', depth: 'distance', draft: 0 }, preview: 'error' }));
   assert.match(clearedHtml, validShape);
+});
+
+test('#1388: Dimension fields route direct formula text ("width / 2") into expression mode without stripping, show high-contrast binding chip, and localize parameter waits', async () => {
+  const { shouldPromoteNumericInputToExpression } = await import('../src/app/mathExpression');
+  const { createStudioParameterActions } = await import('../src/app/studioParameterActions');
+  const { saveStudioLocale } = await import('../src/i18n/studioI18n');
+
+  // Direct parametric expressions must promote instead of being sanitized to "2"
+  assert.equal(shouldPromoteNumericInputToExpression('width / 2'), true);
+  assert.equal(shouldPromoteNumericInputToExpression('=width / 2'), true);
+  assert.equal(shouldPromoteNumericInputToExpression('width - thickness * 2'), true);
+  assert.equal(shouldPromoteNumericInputToExpression('w'), true);
+
+  // Plain numbers and in-progress decimal/sign/scientific typing stay numeric
+  for (const plain of ['', '-', '+', '.', '-.', '12.', '-10.5', '80', '1e-5', '1e-']) {
+    assert.equal(shouldPromoteNumericInputToExpression(plain), false, `expected numeric for ${JSON.stringify(plain)}`);
+  }
+
+  // Bound expression chip uses WCAG AA high-contrast accent text token
+  const boundHtml = renderToStaticMarkup(createElement(Hud, {
+    store: createValueStore<Active | null>(extrudeActive({ fieldExprBindings: { h: 'width / 2' } })),
+    onChange: () => {},
+    onApply: () => {},
+    onCancel: () => {},
+    onHoleOptions: () => true,
+  }));
+  assert.match(boundHtml, /data-bound-expr-chip="true"/);
+  assert.match(boundHtml, /text-\[var\(--studio-accent-text\)\]/);
+  assert.match(boundHtml, /=width \/ 2/);
+
+  // Mass-pending parameter change notice localizes cleanly in KO and preserves EN copy
+  const storage = new Map<string, string>();
+  const prevStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => { storage.set(k, v); },
+    removeItem: (k: string) => { storage.delete(k); },
+  };
+  try {
+    const notices: { title: string; hint: string }[] = [];
+    const doc = extrudeActive().ctx.doc;
+    const runBlocked = () => {
+      const actions = createStudioParameterActions({
+        model: { doc, evaluated: doc, bodies: [], fresh: true, massReady: false, hasReferenceProblems: false },
+        owner: { scope: {}, document: () => doc, work: () => ({ scope: {}, run: null } as never), showingVariant: () => false },
+        edit: { current: null, nextRequest: () => 1, stage: () => {} },
+        evidence: { restoreAccepted: () => {}, retainAcceptedBodies: () => {}, discardUninstalled: () => {} },
+        canChangeDocument: () => true,
+        commit: () => {},
+        notice: n => notices.push({ title: n.title, hint: n.hint }),
+      });
+      actions.submit({ parameters: { width: 0 }, nodes: doc.nodes });
+    };
+    saveStudioLocale('ko');
+    runBlocked();
+    assert.equal(notices[0]?.title, '파라미터가 변경되지 않았습니다');
+    assert.match(notices[0]?.hint ?? '', /질량 계산/);
+
+    saveStudioLocale('en');
+    runBlocked();
+    assert.equal(notices[1]?.title, 'Parameters not changed');
+    assert.match(notices[1]?.hint ?? '', /mass results/);
+  } finally {
+    if (prevStorage === undefined) delete (globalThis as { localStorage?: Storage }).localStorage;
+    else (globalThis as { localStorage?: Storage }).localStorage = prevStorage;
+  }
 });

@@ -307,7 +307,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
               onExportSelectedStl={changes.exportSelectedStl}
             />
           ) : selBodies.slice(0, 1).map(b => {
-            const bb = bodyBounds(b), { min, max } = bb, look = lookOf(doc, b), locked = isBodyLocked(doc, b), area = b.area ?? b.mesh.faces.reduce((t, f) => t + f.area, 0);
+            const bb = bodyBounds(b), { min, max } = bb, look = lookOf(doc, b), locked = isBodyLocked(doc, b), area = b.area ?? (b.mesh?.faces ?? []).reduce((t, f) => t + f.area, 0);
             if (b.family === 'point-cloud') {
               const opacityPct = Math.round((look.opacity ?? 1) * 100);
               const pcUnits = bodyUnitProvenance(doc, b), pcRef = b.ref ? `n${b.ref.node}.${b.ref.side}` : b.key;
@@ -348,7 +348,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             const comVal = b.centroid
               ? b.centroid.map(v => fmt(Math.round(v * 100) / 100)).join(', ')
               : b.massRef !== undefined ? '…' : '—';
-            const topNode = evaluated.nodes[refOf(b).node];
+            const topNode = evaluated?.nodes?.[refOf(b).node];
             const made = topNode && 'made' in topNode ? topNode.made : undefined;
             const fastenerSizes = fastenerSizesOf(doc);
             const threadInfo = made?.command === 'fastener' ? fastenerThread(made.values, fastenerSizes) : null;

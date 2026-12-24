@@ -3,6 +3,7 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { SketchState } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 type Request = {
   owner: StudioDoc;
@@ -22,6 +23,7 @@ const activeElement = () => document.activeElement instanceof HTMLElement ? docu
 
 export function useWorkspaceModeExit(sketch: SketchState | null, sketchGeneration: RefObject<number>,
   doc: RefObject<StudioDoc>, featureDraft: () => object | null) {
+  const t = useStudioT();
   const [request, setRequest] = useState<Request | null>(null);
   const pointer = useRef<{ trigger: HTMLButtonElement; focus: HTMLElement | null } | null>(null);
   const focusAfterClose = useRef<HTMLElement | null>(null);
@@ -75,8 +77,8 @@ export function useWorkspaceModeExit(sketch: SketchState | null, sketchGeneratio
   };
 
   const title = current?.title ?? (current?.feature
-    ? current.sketch ? 'Discard sketch and feature changes?' : 'Discard feature changes?'
-    : 'Discard sketch changes?');
+    ? current.sketch ? t('modeExit.discardSketchAndFeature') : t('modeExit.discardFeature')
+    : t('modeExit.discardSketch'));
   const dialog = <Dialog open={!!current} onOpenChange={open => { if (!open) settle(false); }}>
     <DialogContent className="w-[360px] max-w-[90vw] p-4" aria-describedby={undefined}
       onOpenAutoFocus={event => { event.preventDefault(); keepButton.current?.focus(); }}
@@ -88,8 +90,8 @@ export function useWorkspaceModeExit(sketch: SketchState | null, sketchGeneratio
       }}>
       <DialogTitle className="m-0 text-sm font-semibold">{title}</DialogTitle>
       <div className="mt-4 flex justify-end gap-2">
-        <Button ref={keepButton} variant="outline" size="sm" onClick={() => settle(false)}>Keep editing</Button>
-        <Button variant="destructive" size="sm" onClick={() => settle(true)}>Discard changes</Button>
+        <Button ref={keepButton} variant="outline" size="sm" onClick={() => settle(false)}>{t('modeExit.keepEditing')}</Button>
+        <Button variant="destructive" size="sm" onClick={() => settle(true)}>{t('modeExit.discardChanges')}</Button>
       </div>
     </DialogContent>
   </Dialog>;

@@ -74,6 +74,21 @@ export const SHEET_FLAT_PATTERN_COMMAND: Command = {
     : { ok: false, reason: 'Create a sheet-metal plate, profile, or converted sheet body first to unfold its flat pattern.' },
 };
 
+export const FRAME_CUT_LIST_COMMAND: Command = {
+  id: 'frame-cut-list',
+  label: 'Cut list',
+  icon: 'list',
+  group: 'inspect',
+  keywords: 'frame cut list weldment members length miter csv nesting 프레임 절단 목록 컷리스트 부재 길이',
+  hint: 'Open the grouped frame cut list with member lengths, miter cuts, and CSV / nesting export',
+  available: (ctx) => (
+    ctx.bodies.some(b => Boolean(b.cutPiece))
+    || ctx.doc.nodes.some(n => (n.kind === 'frame' || n.kind === 'frame-member') && !n.suppressed)
+  )
+    ? OK
+    : { ok: false, reason: 'Create a structural frame or frame member first to inspect its cut list.' },
+};
+
 export const OPEN_VERIFICATION_LABS_COMMAND: Command = {
   id: 'open-verification-labs',
   label: 'Open Verification & CAE Labs (59)',
@@ -158,6 +173,7 @@ export const PALETTE_EXTRA = [
   ISOLATE_SELECTION_COMMAND,
   TOGGLE_SECTION_VIEW_COMMAND,
   SHEET_FLAT_PATTERN_COMMAND,
+  FRAME_CUT_LIST_COMMAND,
   SOLID_TO_MESH_COMMAND,
   MESH_REPAIR_COMMAND,
   TOGGLE_DOC_UNITS_COMMAND,

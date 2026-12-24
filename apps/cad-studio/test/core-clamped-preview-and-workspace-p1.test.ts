@@ -469,3 +469,74 @@ test('#1024: Manufacture, Simulate, and Assemble command rails stay context-sync
   assert.equal(parityEnKo.ok, true, JSON.stringify(parityEnKo));
   assert.equal(parityKoEn.ok, true, JSON.stringify(parityKoEn));
 });
+
+test('#1387: Frame Apply 8-body inspector transition stays isolated from secondary lazy chunks and preserves focused input scroll', async () => {
+  const { commands } = await import('@barocss/cad-model/app');
+  const { evaluatePart } = await import('@barocss/cad-model/engine');
+  const frameCmd = commands.find(c => c.id === 'frame');
+  assert.ok(frameCmd && frameCmd.defaults && frameCmd.build);
+
+  const baseDoc = emptyDoc();
+  const baseCtx = { doc: baseDoc, bodies: [], selection: EMPTY_SEL };
+  const nextDoc = frameCmd.build(baseCtx, frameCmd.defaults(baseCtx));
+  const evaluated = evaluatePart(nextDoc);
+  assert.equal(evaluated.ok, true);
+  assert.equal(evaluated.bodies.length, 8);
+
+  // Render SelectionInspector immediately post-Apply (both intermediate stale transition & settled fresh state)
+  for (const state of [
+    { evaluated: baseDoc, fresh: false, busy: true, massReady: false, selection: { faces: [], edges: [], bodies: [7] } },
+    { evaluated: nextDoc, fresh: true, busy: false, massReady: true, selection: { faces: [], edges: [], bodies: [7] } },
+    { evaluated: nextDoc, fresh: true, busy: false, massReady: true, selection: { faces: [], edges: [], bodies: [0, 1, 2, 3] } },
+    { evaluated: nextDoc, fresh: true, busy: false, massReady: true, selection: EMPTY_SEL },
+  ]) {
+    const html = withLocale('ko', () =>
+      renderToStaticMarkup(
+        createElement(
+          StudioLocaleProvider,
+          { initialLocale: 'ko' },
+          createElement(
+            SelectionInspector,
+            {
+              model: {
+                doc: nextDoc,
+                evaluated: state.evaluated,
+                bodies: evaluated.bodies,
+                fresh: state.fresh,
+                busy: state.busy,
+                massReady: state.massReady,
+              },
+              selection: state.selection,
+              materialSettings: { material: 'al6061', setMaterial: () => {} },
+              display: { showBox: false, setShowBox: () => {}, inertiaAt: 'centre', setInertiaAt: () => {} },
+              changes: {
+                commit: () => true,
+                setSelection: () => {},
+                edgesToCurves: () => {},
+                loadBendTable: async () => {},
+                setFlatView: () => {},
+                setCutListView: () => {},
+                separate: () => {},
+              },
+            },
+            null,
+          ),
+        ),
+      ),
+    );
+    assert.ok(html.length > 0);
+    assert.doesNotMatch(html, /작업공간 패널을 불러올 수 없습니다/);
+  }
+
+  // Secondary lazy panels in StudioInspectorColumn are conditionally mounted, preloaded, and individually isolated.
+  const inspectorColSrc = readSrc('src/app/controllers/StudioInspectorColumn.tsx');
+  assert.match(inspectorColSrc, /loadCotsPhysicalOverrideControls\(\)\.catch/);
+  assert.match(inspectorColSrc, /key="step-assembly-check-panel"/);
+  assert.match(inspectorColSrc, /key="reference-canvas-panel"/);
+  assert.match(inspectorColSrc, /key="named-section-views"/);
+
+  // Validation error notice preserves active input scroll inside inspector drawer instead of jumping to bottom.
+  const failureNoticeSrc = readSrc('src/ui/FeatureFailureNotice.tsx');
+  assert.match(failureNoticeSrc, /drawer\.contains\(activeEl\)/);
+  assert.match(failureNoticeSrc, /activeEl\.scrollIntoView\(\{\s*block:\s*'nearest'\s*\}\)/);
+});

@@ -3,7 +3,7 @@ import { resolveStudioCommand } from './directFaceRevolve';
 import { PROJECT_TO_SKETCH } from './materialFootprint';
 import { SKETCH_AT_MIDPOINT } from './midpointSketch';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
-import { MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND } from './studioConstants';
+import { FRAME_CUT_LIST_COMMAND, MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND } from './studioConstants';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { detectDocumentDomainPacks, type DomainPackId } from './workspaceIa';
 
@@ -321,6 +321,30 @@ const PLASTIC_DETAIL_ITEMS: readonly DomainRibbonItem[] = [
   'cylindrical-wrap',
 ];
 
+const MESH_REVERSE_ITEMS: readonly DomainRibbonItem[] = [
+  'solid-to-mesh',
+  'mesh-repair',
+  {
+    id: 'mesh-convert-split',
+    primaryId: 'convert-mesh-to-cad',
+    label: 'To B-Rep',
+    sectionTitle: 'Mesh Reverse',
+    menuIds: ['convert-mesh-to-cad', 'fit-mesh-section', 'decimate'],
+  },
+];
+
+const MESH_PRINT_PREP_ITEMS: readonly DomainRibbonItem[] = [
+  'hollow',
+  {
+    id: 'mesh-lattice-split',
+    primaryId: 'lattice',
+    label: 'Lattice',
+    sectionTitle: 'Lattice & Grid',
+    menuIds: ['lattice', 'cell-grid'],
+  },
+  'split-bed',
+];
+
 export const DOMAIN_RIBBON_GROUPS: Record<Exclude<DesignRibbonDomainId, 'solid' | 'parts'>, readonly DomainRibbonGroup[]> = {
   surface: [
     { label: 'Create', ids: collectRibbonItemIds(SURFACE_CREATE_ITEMS), items: SURFACE_CREATE_ITEMS },
@@ -340,13 +364,14 @@ export const DOMAIN_RIBBON_GROUPS: Record<Exclude<DesignRibbonDomainId, 'solid' 
     { label: 'Detail', ids: collectRibbonItemIds(PLASTIC_DETAIL_ITEMS), items: PLASTIC_DETAIL_ITEMS },
   ],
   mesh: [
-    { label: 'Reverse', ids: ['solid-to-mesh', 'mesh-repair', 'convert-mesh-to-cad', 'fit-mesh-section', 'decimate'] },
-    { label: 'Print Prep', ids: ['hollow', 'lattice', 'split-bed', 'cell-grid'] },
+    { label: 'Reverse', ids: collectRibbonItemIds(MESH_REVERSE_ITEMS), items: MESH_REVERSE_ITEMS },
+    { label: 'Print Prep', ids: collectRibbonItemIds(MESH_PRINT_PREP_ITEMS), items: MESH_PRINT_PREP_ITEMS },
   ],
   frames: [
     { label: 'Sketch', ids: ['sketch3d'] },
     { label: 'Members', ids: ['frame', 'frame-member'] },
     { label: 'Connections', ids: ['gusset', 'end-cap', 'frame-base-plate', 'frame-lug', 'frame-clamp', 'frame-splice', 'frame-corner-bracket', 'weld-bead'] },
+    { label: 'Output', ids: ['frame-cut-list'] },
   ],
   subd: [
     { label: 'Primitives', ids: ['subd-box', 'subd-sphere', 'subd-cylinder', 'subd-cone', 'subd-torus', 'subd-tube', 'subd-plane', 'subd-from-body'] },
@@ -555,6 +580,7 @@ export const RIBBON_SHORT_LABELS: Readonly<Record<string, string>> = {
   'split-bed': 'Split Bed',
   'cell-grid': 'Cell Grid',
   'frame-member': 'Member',
+  'frame-cut-list': 'Cut List',
   'end-cap': 'End Cap',
   'weld-bead': 'Weld Bead',
   'subd-box': 'Box',
@@ -577,6 +603,7 @@ const STUDIO_EXTRA_COMMANDS: readonly Command[] = [
   PROJECT_TO_SKETCH,
   SKETCH_AT_MIDPOINT,
   SHEET_FLAT_PATTERN_COMMAND,
+  FRAME_CUT_LIST_COMMAND,
   SOLID_TO_MESH_COMMAND,
   MESH_REPAIR_COMMAND,
 ];

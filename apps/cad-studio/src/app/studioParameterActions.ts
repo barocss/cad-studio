@@ -7,6 +7,7 @@ import type { createEvaluationEvidence } from '../state/evaluationEvidence';
 import type { StudioParameterEdit } from '../state/useStudioModelEvaluation';
 import type { WorkOwnership } from '../state/workOwnership';
 import type { StudioNotice } from './studioNotice';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 type ParameterPatch = Pick<StudioDoc, 'parameters' | 'nodes' | 'configurations'> &
   Partial<Pick<StudioDoc, 'parameterExpressions' | 'instances' | 'mates' | 'assemblyCuts' | 'instancePatterns' | 'robot'>>;
@@ -45,15 +46,24 @@ export function createStudioParameterActions({ model, owner, edit, evidence, can
       } catch (error) {
         cancelCandidate();
         if (!isRefusal(error, ...SKELETON_CODES)) throw error;
-        notice({ title: 'That value does not hold', hint: error.message.replace(/^\[\w+\] /, ''), detail: 'The parameters are as they were.', documentSource: { doc } });
+        const locale = loadStudioLocale();
+        notice({
+          title: studioT(locale, 'paramsNotChanged.skeletonRefusedTitle'),
+          hint: error.message.replace(/^\[\w+\] /, ''),
+          detail: studioT(locale, 'paramsNotChanged.skeletonRefusedDetail'),
+          documentSource: { doc },
+        });
         return;
       }
       if (!fresh || !massReady || owner.showingVariant() || hasReferenceProblems) {
         cancelCandidate();
-        const hint = hasReferenceProblems ? 'Choose the unresolved references first.'
-          : !massReady ? 'Wait for the accepted part’s mass results before changing parameters.'
-            : 'Wait for the accepted part to finish evaluating.';
-        notice({ title: 'Parameters not changed', hint, detail: '', documentSource: { doc } });
+        const locale = loadStudioLocale();
+        const hint = hasReferenceProblems
+          ? studioT(locale, 'paramsNotChanged.unresolvedRefs')
+          : !massReady
+            ? studioT(locale, 'paramsNotChanged.waitMass')
+            : studioT(locale, 'paramsNotChanged.waitEval');
+        notice({ title: studioT(locale, 'paramsNotChanged.title'), hint, detail: '', documentSource: { doc } });
         return;
       }
       // The accepted result still owns deferred mass updates if the candidate is refused.
@@ -62,7 +72,8 @@ export function createStudioParameterActions({ model, owner, edit, evidence, can
       edit.stage({ request, base: doc, baseInput: evaluated, input: prefixDoc(resolved, resolved.nodes.length), next: resolved, accept: commit });
     },
     invalidInput(hint: string) {
-      notice({ title: 'Parameters', hint, detail: '', documentSource: { doc } });
+      const locale = loadStudioLocale();
+      notice({ title: studioT(locale, 'paramsNotChanged.invalidTitle'), hint, detail: '', documentSource: { doc } });
     },
   };
 }

@@ -6,7 +6,7 @@ import { type DesignRibbonDomainId } from '../app/designRibbonDomains';
 import { PROJECT_TO_SKETCH } from '../app/materialFootprint';
 import { SKETCH_AT_MIDPOINT } from '../app/midpointSketch';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
-import { MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND } from '../app/studioConstants';
+import { FRAME_CUT_LIST_COMMAND, MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND } from '../app/studioConstants';
 import type { SketchTool } from '../viewport/Viewport';
 import type { StudioI18nKey, StudioLocale } from '../i18n/studioI18n';
 import {
@@ -60,6 +60,7 @@ export const RIBBON_GROUP_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Ob
   Sketch: 'ribbon.group.sketch',
   Members: 'ribbon.group.members',
   Connections: 'ribbon.group.connections',
+  Output: 'ribbon.group.output',
   Primitives: 'ribbon.group.primitives',
 });
 
@@ -84,6 +85,8 @@ export const SPLIT_SECTION_TITLE_I18N_KEY: Readonly<Record<string, StudioI18nKey
   'sheet-stamp-split': 'ribbon.splitSection.sheetStamp',
   'sheet-punch-split': 'ribbon.splitSection.sheetPunch',
   'sheet-joinery-split': 'ribbon.splitSection.sheetJoinery',
+  'mesh-convert-split': 'ribbon.splitSection.meshReverse',
+  'mesh-lattice-split': 'ribbon.splitSection.meshLattice',
   'solid-rib': 'ribbon.section.ribWeb',
 });
 
@@ -110,6 +113,7 @@ export const RIBBON_EXTRA_COMMANDS: readonly Command[] = [
   PROJECT_TO_SKETCH,
   SKETCH_AT_MIDPOINT,
   SHEET_FLAT_PATTERN_COMMAND,
+  FRAME_CUT_LIST_COMMAND,
   SOLID_TO_MESH_COMMAND,
   MESH_REPAIR_COMMAND,
 ];
