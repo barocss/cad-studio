@@ -3,7 +3,7 @@ import { resolveStudioCommand } from './directFaceRevolve';
 import { PROJECT_TO_SKETCH } from './materialFootprint';
 import { SKETCH_AT_MIDPOINT } from './midpointSketch';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
-import { FRAME_CUT_LIST_COMMAND, MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND } from './studioConstants';
+import { FRAME_CUT_LIST_COMMAND, MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SHEET_UNFOLD_3D_COMMAND, SOLID_TO_MESH_COMMAND } from './studioConstants';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { detectDocumentDomainPacks, type DomainPackId } from './workspaceIa';
 
@@ -356,7 +356,7 @@ export const DOMAIN_RIBBON_GROUPS: Record<Exclude<DesignRibbonDomainId, 'solid' 
     { label: 'Bend', ids: collectRibbonItemIds(SHEET_BEND_ITEMS), items: SHEET_BEND_ITEMS },
     { label: 'Form', ids: collectRibbonItemIds(SHEET_FORM_ITEMS), items: SHEET_FORM_ITEMS },
     { label: 'Joinery', ids: collectRibbonItemIds(SHEET_JOINERY_ITEMS), items: SHEET_JOINERY_ITEMS },
-    { label: 'Unfold', ids: ['sheet-flat-pattern'] },
+    { label: 'Unfold', ids: ['sheet-unfold-3d', 'sheet-flat-pattern'] },
   ],
   plastic: [
     { label: 'Enclosure', ids: collectRibbonItemIds(PLASTIC_ENCLOSURE_ITEMS), items: PLASTIC_ENCLOSURE_ITEMS },
@@ -524,7 +524,8 @@ export const RIBBON_SHORT_LABELS: Readonly<Record<string, string>> = {
   'sheet-half-shear': 'Half-Shear',
   'sheet-lance-tab': 'Lance Tab',
   'sheet-flat-cut': 'Flat Cut',
-  'sheet-flat-pattern': 'Flat Pattern',
+  'sheet-unfold-3d': '3D Unfold',
+  'sheet-flat-pattern': '2D Flat',
   'sheet-dimple': 'Dimple',
   'sheet-perforate': 'Perforate',
   'tab-and-slot': 'Tab & Slot',
@@ -603,6 +604,7 @@ const STUDIO_EXTRA_COMMANDS: readonly Command[] = [
   SKETCH3D_COMMAND,
   PROJECT_TO_SKETCH,
   SKETCH_AT_MIDPOINT,
+  SHEET_UNFOLD_3D_COMMAND,
   SHEET_FLAT_PATTERN_COMMAND,
   FRAME_CUT_LIST_COMMAND,
   SOLID_TO_MESH_COMMAND,

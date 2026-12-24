@@ -154,7 +154,7 @@ export function StudioInspectorColumn({
     interference, cageInputActive, cageEd, sketch3dInputActive, skel,
     skeletonItems, skeletonSel, toggleSkeletonHidden, openSkeletonEditor,
     material, setMaterial, showBox, setShowBox, inertiaAt, setInertiaAt,
-    sketchSession, loadBendTable, setFlatView, setCutListView, separate,
+    sketchSession, loadBendTable, setFlatView, unfoldedSheetKeys, toggleSheetUnfold3D, setCutListView, separate,
     vertexExtrude, matchBoxDimensions, edgeInspection,
     commandDoc, ctx, effectiveParameters, discardFeatureDraft, replaceRevolveAxis, startRevolveAxisReplacement,
     editPivotFace, parameterEdit, applyRoundedInsetEdit, insetSource, insetRelink,
@@ -1358,6 +1358,8 @@ export function StudioInspectorColumn({
               },
               loadBendTable,
               setFlatView,
+              unfoldedSheetKeys,
+              toggleSheetUnfold3D,
               setCutListView,
               separate,
               printFace: {

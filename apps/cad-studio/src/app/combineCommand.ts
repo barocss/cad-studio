@@ -10,6 +10,7 @@ import {
 } from '@barocss/cad-model/app';
 import { withNode, type ModelNode } from '@barocss/cad-model/doc';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { formatStudioBodyName } from './humanizeEntityIds';
 
 export type CombineOperation = 'union' | 'difference' | 'intersect';
 
@@ -102,7 +103,7 @@ export function disambiguateCombineBodyLabels(
   bodies: Ctx['bodies'],
   locale = loadStudioLocale(),
 ): string[] {
-  const baseLabels = bodies.map((body, index) => bodyName(doc, body) || `Body ${index + 1}`);
+  const baseLabels = bodies.map((body, index) => formatStudioBodyName(doc, body, bodies, locale) || `Body ${index + 1}`);
   const counts = new Map<string, number>();
   for (const label of baseLabels) counts.set(label, (counts.get(label) ?? 0) + 1);
   return bodies.map((body, index) => {

@@ -31,6 +31,7 @@ import {
   PEEK_HIDDEN_UNDER_CURSOR_COMMAND,
   FRAME_CUT_LIST_COMMAND,
   SHEET_FLAT_PATTERN_COMMAND,
+  SHEET_UNFOLD_3D_COMMAND,
   SHOW_HIDDEN_UNDER_CURSOR_COMMAND,
   SOLID_TO_MESH_COMMAND,
   SUBD_TO_NURBS_COMMAND,
@@ -90,6 +91,7 @@ interface StudioCommandLaunch {
     peekHiddenUnderCursor?(): void;
     isolateSelection?(): void;
     openFlatPattern?(): void;
+    toggleSheetUnfold3D?(): void;
     openCutList?(): void;
     convertSolidToMesh?(): void;
     repairMesh?(): void;
@@ -434,6 +436,7 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
   if (cmd.id === PEEK_HIDDEN_UNDER_CURSOR_COMMAND.id) { entry.peekHiddenUnderCursor?.(); return true; }
   if (cmd.id === ISOLATE_SELECTION_COMMAND.id) { entry.isolateSelection?.(); return true; }
   if (cmd.id === SHEET_FLAT_PATTERN_COMMAND.id) { entry.openFlatPattern?.(); return true; }
+  if (cmd.id === SHEET_UNFOLD_3D_COMMAND.id) { entry.toggleSheetUnfold3D?.(); return true; }
   if (cmd.id === FRAME_CUT_LIST_COMMAND.id) { entry.openCutList?.(); return true; }
   if (cmd.id === SOLID_TO_MESH_COMMAND.id) { entry.convertSolidToMesh?.(); return true; }
   if (cmd.id === MESH_REPAIR_COMMAND.id) { entry.repairMesh?.(); return true; }

@@ -149,6 +149,14 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
   return (
     <aside className="card props" aria-label="Mates">
       <div className="card-title">{t('mate.panelTitle')} <span className="muted">{mates.length || ''}</span>
+        {mates.length === 0 && instances.length > 0 && (
+          <span
+            className="muted font-mono text-[10px]"
+            data-mate-unmated-dof={instances.filter(i => !i.grounded).length * 6}
+          >
+            {t('jointsPanel.dofReadout', { dof: instances.filter(i => !i.grounded).length * 6 })}
+          </span>
+        )}
         {!draft && <Button variant="ghost" style={{ marginLeft: 'auto' }} onClick={assembly.start}>{t('mate.addMate')}</Button>}</div>
       {instance && !draft && !instances.find(i => i.id === instance)?.pattern && <LockRow instance={instance} instances={instances} t={t} onLock={to => { const why = assembly.lock(instance, to); if (why) onRefused(why); }} />}
       {instance && !draft && <div className="kv" aria-label="Freedom">{instances.find(i => i.id === instance)?.name ?? instance} <b>{freedomText(instance)}</b></div>}

@@ -12,6 +12,7 @@ import type { EngineClient } from '../../engine/client';
 import { today, type useDrawingSheet } from '../useDrawingSheet';
 import { committedSheetSettings } from './commitSettings';
 import { sameJsonValue, type Pending, type Tool } from './workspaceTypes';
+import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 
 type SheetPipeline = ReturnType<typeof useDrawingSheet>;
 
@@ -139,10 +140,15 @@ export function useDrawingIssuesController({
   };
 
   const reportAutoFixOutcome = (appliedCount: number, left: readonly DrawingIssue[], retained: readonly string[]) => {
-    const preservation = retained.length ? `Detail annotations preserved for ${retained.join(', ')}. ` : '';
-    const remaining = left.length ? `${left.length} issue${left.length === 1 ? '' : 's'} left: ${left[0].message}` : 'The drawing has no issues.';
+    const locale = loadStudioLocale();
+    const preservation = retained.length
+      ? studioT(locale, 'drawWs.autoFix.detailsPreserved', { details: retained.join(', ') })
+      : '';
+    const remaining = left.length
+      ? studioT(locale, 'drawWs.autoFix.issuesLeft', { count: left.length, message: left[0].message })
+      : studioT(locale, 'drawWs.autoFix.noIssues');
     onToast({
-      title: `${appliedCount} fix${appliedCount === 1 ? '' : 'es'} applied`,
+      title: studioT(locale, 'drawWs.autoFix.appliedTitle', { count: appliedCount }),
       hint: preservation + remaining,
       detail: left.slice(1).map(x => x.message).join('\n'),
     });

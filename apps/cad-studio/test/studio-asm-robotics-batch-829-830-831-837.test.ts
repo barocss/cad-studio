@@ -4,6 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyInterferencePair, evaluateSampleHomePose } from '../src/assembly/interferenceTriage';
 import { checkDofParity, preflightDraftMotionLimits } from '../src/robotics/motionPreflight';
+import { formatJointPoseLive, formatMissingLimitJoints } from '../src/ui/JointsPanel';
+import { evaluateStudioSdkAssemblyFast } from '../src/assembly/sdkAssemblyBridge';
+import type { Joint } from '@barocss/cad-model/robot';
 import { resolveMechanismSolverDisplay } from '../src/robotics/solverStatusDisplay';
 import {
   advanceInsertFlow,
@@ -12,7 +15,7 @@ import {
   startInsertFlow,
 } from '../src/assembly/insertPlacementFlow';
 import { computeInstanceDofBadge } from '../src/assembly/mateUx';
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import { rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
 
 test('#829: distinguishes real penetration from flush zero-volume contact in home poses', () => {
   const penetration = classifyInterferencePair({
@@ -185,4 +188,53 @@ test('#1338: confirming Keep grounded sets grounded=true on the first part and u
 
   // Idempotent when already grounded
   assert.equal(groundInsertedInstanceInDoc(groundedDoc, 'p1'), groundedDoc);
+});
+
+test('#1440: Keep grounded syncs solver DOF to 6 x ungrounded parts (6 DOF for 2 parts, 1 grounded, 0 mates)', () => {
+  const boxDoc = rectanglePart(20, 20, 12);
+  const doc: StudioDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    nodes: [],
+    parameters: {},
+    outputs: {},
+    instances: [
+      { id: 'p1', name: 'T-slot profile 20×20', doc: boxDoc, position: [0, 0, 0], rotation: [0, 0, 0] },
+      { id: 'p2', name: 'End cap 20×20', doc: boxDoc, position: [40, 0, 0], rotation: [0, 0, 0] },
+    ],
+  };
+
+  const beforeEval = evaluateStudioSdkAssemblyFast(doc, []);
+  assert.ok(beforeEval, 'assembly should evaluate');
+  assert.equal(beforeEval.solvedState.dof, 12, '2 ungrounded parts should have 12 DOF');
+
+  const groundedDoc = groundInsertedInstanceInDoc(doc, 'p1');
+  const afterEval = evaluateStudioSdkAssemblyFast(groundedDoc, []);
+  assert.ok(afterEval, 'grounded assembly should evaluate');
+  assert.equal(afterEval.solvedState.dof, 6, '1 grounded + 1 ungrounded part must immediately report 6 DOF');
+});
+
+test('#1440: LIMITS_MISSING formats human-readable part names and DOF axis labels, and live pose rounds to 2 decimals', () => {
+  const joints: Joint[] = [
+    { key: 'p1~p2#0', parent: 'p1', child: 'p2', type: 'prismatic', axis: [0, 1, 0], origin: [0, 0, 0], mates: ['m1'] } as unknown as Joint,
+    { key: 'p1~p2#1', parent: 'p1', child: 'p2', type: 'continuous', axis: [0, 0, 1], origin: [0, 0, 0], mates: ['m1'] } as unknown as Joint,
+  ];
+  const names: Record<string, string> = { p1: 'T-slot', p2: 'End cap' };
+  const koTypes: Record<string, string> = {
+    'jointsPanel.type.prismatic': '직선 이동',
+    'jointsPanel.type.continuous': '연속 회전',
+  };
+  const formatted = formatMissingLimitJoints(
+    ['p1~p2#0', 'p1~p2#1'],
+    joints,
+    id => names[id] ?? id,
+    key => koTypes[key] ?? key,
+  );
+  assert.equal(formatted, 'T-slot ↔ End cap (직선 이동 +Y, 연속 회전 +Z)');
+  assert.ok(!formatted.includes('p1~p2#'), 'must not leak raw internal joint IDs');
+
+  assert.equal(formatJointPoseLive(17.82299), '17.82');
+  assert.equal(formatJointPoseLive(-0.001), '0.00');
+  assert.equal(formatJointPoseLive(45), '45.00');
 });

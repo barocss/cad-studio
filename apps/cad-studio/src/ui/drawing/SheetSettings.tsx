@@ -19,7 +19,7 @@ import {
 } from './projectionSheetBridge';
 import { drawingRevisionPrint } from './revisionPrint';
 import { applySheetScaleChange, SheetScaleControl } from './SheetScaleControl';
-import { fitDrawingScaleChange } from './drawingAutoDimFit';
+import { fitDrawingScaleChange, placeSectionAvoidingDimensionOverlap } from './drawingAutoDimFit';
 import { SectionKind } from './SectionKind';
 import type { SectionPresentationEntry, SectionPresentationMap } from './sectionPresentation';
 import { DrawingBodyScopeControls } from './DrawingBodyScopeControls';
@@ -229,7 +229,11 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
         <Button variant="outline" size="xs" className="self-start" aria-label={translateDrawing(locale, 'sheet.addSection')} disabled={!views} title={t('drawWs.sheet.addSectionTitle')} onClick={() => {
           const view: SectionViewId = sectionList.some(x => x.view === 'top') ? 'right' : 'top', at = defaultSectionCutAt(views, bodies, view, settings.orientation);
           // (A is the front's, by its checkbox above: added sections take B on.)
-          if (at !== null) onChange(withSections(settings, [...sectionList, { id: nextSectionId([{ id: 'A', view: 'front', at: 0 }, ...sectionList], [...(wholeSettings.details ?? []).map(d => d.id), ...reserved]), view, at }]));
+          if (at !== null && views) {
+            const id = nextSectionId([{ id: 'A', view: 'front', at: 0 }, ...sectionList], [...(wholeSettings.details ?? []).map(d => d.id), ...reserved]);
+            const nextList = [...sectionList, { id, view, at }];
+            onChange(placeSectionAvoidingDimensionOverlap(settings, views, nextList, id));
+          }
         }}>{translateDrawing(locale, 'sheet.addSection')}</Button>
         <Collapsible className="mt-1 border-t border-[var(--line-soft)] pt-1" data-sheet-section="views-and-tables">
           <CollapsibleTrigger className="w-full cursor-pointer py-0.5 text-left text-[12px] font-medium text-[color:var(--studio-ink-secondary)] hover:text-foreground">{t('drawing.sheet.viewsAndTablesSummary')}</CollapsibleTrigger>

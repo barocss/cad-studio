@@ -65,14 +65,26 @@ export const ISOLATE_SELECTION_COMMAND: Command = {
 
 export const SHEET_FLAT_PATTERN_COMMAND: Command = {
   id: 'sheet-flat-pattern',
-  label: 'Flat pattern (Unfold)',
+  label: '2D Flat pattern / DXF',
   icon: 'cad-sheet-plate',
   group: 'inspect',
-  keywords: 'unfold flat pattern flatten sheet metal develop 전개 전개도 펼치기 판금',
-  hint: 'Unfold a sheet-metal body into its 2D flat pattern with bend lines and DXF export',
+  keywords: 'unfold flat pattern flatten sheet metal develop dxf 2d 전개 전개도 펼치기 판금',
+  hint: 'Open the 2D flat pattern modal with bend lines, bend allowance/deduction, and DXF export',
   available: (ctx) => ctx.bodies.some(b => Boolean(b.flat))
     ? OK
     : { ok: false, reason: 'Create a sheet-metal plate, profile, or converted sheet body first to unfold its flat pattern.' },
+};
+
+export const SHEET_UNFOLD_3D_COMMAND: Command = {
+  id: 'sheet-unfold-3d',
+  label: '3D Unfold / Refold',
+  icon: 'cad-sheet-bend',
+  group: 'inspect',
+  keywords: 'unfold refold 3d flatten sheet metal bend viewport 3d 펼치기 다시 접기 전개 판금',
+  hint: 'Toggle in-place 3D unfolded preview directly in the 3D viewport',
+  available: (ctx) => ctx.bodies.some(b => Boolean(b.flat))
+    ? OK
+    : { ok: false, reason: 'Create a sheet-metal plate, profile, or converted sheet body first to unfold in 3D.' },
 };
 
 export const FRAME_CUT_LIST_COMMAND: Command = {
@@ -197,6 +209,7 @@ export const PALETTE_EXTRA = [
   PEEK_HIDDEN_UNDER_CURSOR_COMMAND,
   ISOLATE_SELECTION_COMMAND,
   TOGGLE_SECTION_VIEW_COMMAND,
+  SHEET_UNFOLD_3D_COMMAND,
   SHEET_FLAT_PATTERN_COMMAND,
   FRAME_CUT_LIST_COMMAND,
   FRAME_MITER_COMMAND,

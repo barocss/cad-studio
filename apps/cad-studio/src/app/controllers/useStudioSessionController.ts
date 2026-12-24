@@ -1603,7 +1603,7 @@ export function useStudioSessionController(options?: {
     if (repeatFeedbackTimerRef.current) clearTimeout(repeatFeedbackTimerRef.current);
   }, []);
   const repeatLastCommandRef = useRef<() => boolean>(() => false);
-  const editRepairRef = useRef<((index: number) => Promise<void>) | null>(null);
+  const editRepairRef = useRef<((index: number, evaluatedMesh?: { positions: ArrayLike<number>; indices: ArrayLike<number>; sourceNodeIndex?: number }) => Promise<void>) | null>(null);
 
   const start = useCallback((cmd: Command, initial?: Values, selectionOverride?: Selection): boolean => {
     const activeSelection = selectionOverride ?? selection;
@@ -1807,6 +1807,13 @@ export function useStudioSessionController(options?: {
           const target = pickedSheet ?? bodies.find(isVisible) ?? bodies.find(b => Boolean(b.flat));
           if (target) setFlatView(target.key);
         },
+        toggleSheetUnfold3D: () => {
+          const isVisible = (b: BodyResult | undefined): b is BodyResult => Boolean(b?.flat && !doc.bodies?.[b.key]?.hidden);
+          const pickedSheet = selectedBodies(selection).map(idx => bodies[idx]).find(isVisible)
+            ?? selectedBodies(selection).map(idx => bodies[idx]).find(b => Boolean(b?.flat));
+          const target = pickedSheet ?? bodies.find(isVisible) ?? bodies.find(b => Boolean(b.flat));
+          if (target) toggleSheetUnfold3D(target.key);
+        },
         openCutList: () => {
           setCutListView(true);
         },
@@ -1855,8 +1862,10 @@ export function useStudioSessionController(options?: {
           const liveBodies = bodiesRef.current;
           const pickedMesh = selectedBodies(activeSelection)
             .map(idx => liveBodies[idx])
-            .find(b => Boolean(b && b.family === 'faceted'));
-          let nodeIdx = pickedMesh ? refOf(pickedMesh).node : -1;
+            .find(b => Boolean(b && b.family === 'faceted'))
+            ?? liveBodies.find(b => b.family === 'faceted');
+          const selectedNodeIdx = pickedMesh ? refOf(pickedMesh).node : -1;
+          let nodeIdx = selectedNodeIdx;
           if (nodeIdx >= 0 && liveDoc.nodes[nodeIdx]?.kind !== 'mesh') {
             // Walk up parent links if a derived mesh feature (e.g. decimate) is selected.
             const visited = new Set<number>();
@@ -1876,7 +1885,16 @@ export function useStudioSessionController(options?: {
               if (liveDoc.nodes[i]?.kind === 'mesh') { nodeIdx = i; break; }
             }
           }
-          if (nodeIdx >= 0) void editRepairRef.current?.(nodeIdx);
+          if (nodeIdx >= 0) {
+            const evaluatedMesh = pickedMesh && pickedMesh.mesh.positions.length > 0 && pickedMesh.mesh.indices.length > 0
+              ? {
+                  positions: pickedMesh.mesh.positions,
+                  indices: pickedMesh.mesh.indices,
+                  sourceNodeIndex: selectedNodeIdx >= 0 ? selectedNodeIdx : undefined,
+                }
+              : undefined;
+            void editRepairRef.current?.(nodeIdx, evaluatedMesh);
+          }
         },
         openConvergentMesh: () => {
           cancel();
@@ -2814,6 +2832,18 @@ export function useStudioSessionController(options?: {
     },
   });
   startInPlaceRef.current = startInPlaceNow;
+  const [unfoldedSheetKeys, setUnfoldedSheetKeys] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    setUnfoldedSheetKeys(prev => (prev.size === 0 ? prev : new Set()));
+  }, [docGeneration]);
+  const toggleSheetUnfold3D = useCallback((bodyKey: string) => {
+    setUnfoldedSheetKeys(prev => {
+      const next = new Set(prev);
+      if (next.has(bodyKey)) next.delete(bodyKey);
+      else next.add(bodyKey);
+      return next;
+    });
+  }, []);
   const { flatPatternOpen, setFlatView, loadBendTable, dialog: flatPattern } = useStudioSheetPatterns({
     source: sheetRuleSource,
     readCurrent: source => ({
@@ -6545,7 +6575,7 @@ export function useStudioSessionController(options?: {
     labsDemoOrigin, commitFromLabs, restoreFromLabsDemo,
     activeSlotTitleOverride, setActiveSlotTitleOverride, effectiveTopBarFileName,
     startInPlace, finishInPlaceSession, cancelInPlaceSession,
-    flatPattern, loadBendTable, setFlatView,
+    flatPattern, loadBendTable, setFlatView, unfoldedSheetKeys, toggleSheetUnfold3D,
     variants, rebuildStore, parameterActions, drivenState, promotedVariables, effectiveParameters, highlightedUsage, highlightedReaders, selectParameterUsage, selectAllParameterUsages, submitDriven,
     assembly, instanceBodies, sceneInstanceBodies, placedBusy, bearingEditor, instanceEdit, setInstanceEdit, cutEditor, deleteCut, patternEdit,
     insertPart, pickInstanceRow, editInstanceRow, stepsShown, openSteps, stepsPanel, stepsDisp, stepConnVisuals, onStepCameraInteract: handleStepCameraInteract,

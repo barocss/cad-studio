@@ -1727,7 +1727,7 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 .hud-step b { font-weight: 600; color: var(--text-2); min-width: 60px; flex-shrink: 0; white-space: nowrap; }
 .hud-step > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .hud-step > span[role='status'],
-.hud-step:not(.done) > span { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
+.hud-step:not(.done) > span { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; word-break: keep-all; line-height: 1.35; }
 .hud-step.done { color: var(--text-2); }
 .hud-step.done .ui-icon { color: var(--ok); }
 .hud-step:not(.done) .ui-icon { color: var(--accent); }

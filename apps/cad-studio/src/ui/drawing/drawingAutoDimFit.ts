@@ -5,7 +5,9 @@ import {
   relayoutAutoDimensionsForScale,
   sectionExtents,
   toSheet,
+  withSections,
   type DrawingDimension,
+  type DrawingSection,
   type DrawingSettings,
   type DrawingViews,
   type SheetLayout,
@@ -407,4 +409,135 @@ export function fitDrawingScaleChange(
     appliedScale,
     autoFittedFrom,
   };
+}
+
+/** Paper-space AABB `[x0, y0, x1, y1]` for a view's attached dimensions (extension lines + text label margin, #1441). */
+export function computeDimensionPaperAabbs(
+  dimensions: readonly DrawingDimension[],
+  layout: SheetLayout,
+  marginMm = 8,
+): ReadonlyArray<readonly [number, number, number, number]> {
+  const placed = new Map<string, ViewPlacement>();
+  for (const vp of visiblePlacements(layout)) {
+    placed.set(vp.id, vp);
+  }
+  const boxes: [number, number, number, number][] = [];
+  for (const dim of dimensions) {
+    const vp = placed.get(dim.view);
+    if (!vp) continue;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const addPt = (pt: readonly [number, number]) => {
+      const [px, py] = toSheet(vp, [pt[0], pt[1]]);
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+    };
+    const addDimPoint = (pt: unknown) => {
+      if (Array.isArray(pt) && pt.length >= 2 && typeof pt[0] === 'number' && typeof pt[1] === 'number') {
+        addPt([pt[0], pt[1]]);
+      } else if (pt && typeof pt === 'object' && 'at' in pt) {
+        const at = (pt as { at?: unknown }).at;
+        if (Array.isArray(at) && at.length >= 2 && typeof at[0] === 'number' && typeof at[1] === 'number') {
+          addPt([at[0], at[1]]);
+        }
+      }
+    };
+    if ('place' in dim) addDimPoint((dim as { place?: unknown }).place);
+    if (dim.kind === 'linear') {
+      addDimPoint(dim.a);
+      addDimPoint(dim.b);
+    } else if ('center' in dim) {
+      addDimPoint((dim as { center?: unknown }).center);
+    }
+    if (Number.isFinite(minX)) {
+      boxes.push([minX - marginMm, minY - marginMm, maxX + marginMm, maxY + marginMm]);
+    }
+  }
+  return boxes;
+}
+
+function aabbOverlaps(
+  a: readonly [number, number, number, number],
+  b: readonly [number, number, number, number],
+): boolean {
+  return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+}
+
+/**
+ * Adds a new section view (e.g. `SECTION B-B`) while accounting for existing views'
+ * attached dimension extension lines & text label AABBs so the new section never overlaps
+ * existing dimensions and re-triggers layout issues (#1441).
+ */
+export function placeSectionAvoidingDimensionOverlap(
+  settings: DrawingSettings,
+  views: DrawingViews,
+  nextSections: readonly DrawingSection[],
+  addedSectionId: string,
+  sections: readonly SheetSection[] = [],
+): DrawingSettings {
+  const baseSettings = withSections(settings, [...nextSections]);
+  const fitted = capAndClampAutoDimensions(baseSettings, views, sections);
+  const afterSettings = fitted.settings;
+  const dims = afterSettings.dimensions ?? [];
+  if (!dims.length) return afterSettings;
+
+  const layout = layoutSheet(views, afterSettings, sectionExtents(afterSettings, sections));
+  const addedViewKey = `section:${addedSectionId}`;
+  const placedViews = visiblePlacements(layout);
+  const addedPlacement = placedViews.find(vp => vp.id === addedViewKey || vp.id === addedSectionId);
+  if (!addedPlacement) return afterSettings;
+
+  const secBox = addedPlacement.box;
+  const dimBoxes = computeDimensionPaperAabbs(dims, layout, 6);
+  const hasOverlap = dimBoxes.some(db => aabbOverlaps(secBox, db));
+  if (!hasOverlap) return afterSettings;
+
+  const [fx0, fy0, fx1, fy1] = layout.frame;
+  const [tx0, ty0, tx1, ty1] = layout.title;
+  const secW = Math.max(10, secBox[2] - secBox[0]);
+  const secH = Math.max(10, secBox[3] - secBox[1]);
+  const pad = 8;
+  const obstacles: (readonly [number, number, number, number])[] = [
+    ...placedViews.filter(vp => vp !== addedPlacement).map(vp => [
+      vp.box[0] - pad,
+      vp.box[1] - pad,
+      vp.box[2] + pad,
+      vp.box[3] + pad,
+    ] as const),
+    ...dimBoxes,
+    [tx0 - pad, ty0 - pad, tx1 + pad, ty1 + pad] as const,
+  ];
+
+  const minCx = fx0 + secW / 2 + pad;
+  const maxCx = fx1 - secW / 2 - pad;
+  const minCy = fy0 + secH / 2 + pad;
+  const maxCy = fy1 - secH / 2 - pad;
+  let chosenCenter: [number, number] | null = null;
+  if (minCx <= maxCx && minCy <= maxCy) {
+    const stepX = Math.max(8, (maxCx - minCx) / 10);
+    const stepY = Math.max(8, (maxCy - minCy) / 8);
+    outer: for (let cy = maxCy; cy >= minCy - 1e-6; cy -= stepY) {
+      for (let cx = maxCx; cx >= minCx - 1e-6; cx -= stepX) {
+        const cand: readonly [number, number, number, number] = [
+          cx - secW / 2,
+          cy - secH / 2,
+          cx + secW / 2,
+          cy + secH / 2,
+        ];
+        if (!obstacles.some(obs => aabbOverlaps(cand, obs))) {
+          chosenCenter = [Math.round(cx * 10) / 10, Math.round(cy * 10) / 10];
+          break outer;
+        }
+      }
+    }
+  }
+  if (!chosenCenter) return afterSettings;
+
+  const relocatedSections = nextSections.map(s =>
+    s.id === addedSectionId
+      ? { ...s, removed: { ...(s.removed ?? {}), at: chosenCenter } }
+      : s,
+  );
+  return withSections(afterSettings, relocatedSections);
 }

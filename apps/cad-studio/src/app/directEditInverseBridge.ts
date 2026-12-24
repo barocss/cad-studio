@@ -349,5 +349,35 @@ export function buildStudioCommandDoc(
       }
     }
   }
+  // Preserve Cosmetic/Modeled mode and ISO designation chosen in initial Thread creation HUD (#1442).
+  if (active.cmd.id === 'face-thread') {
+    const mode: 'cosmetic' | 'modeled' | undefined =
+      values.threadMode === 'cosmetic'
+        ? 'cosmetic'
+        : values.threadMode === 'modeled'
+          ? 'modeled'
+          : undefined;
+    const designation = typeof values.threadDesignation === 'string' && values.threadDesignation.trim()
+      ? values.threadDesignation.trim()
+      : undefined;
+    if (mode || designation) {
+      const startIndex = ctx.doc.nodes.length;
+      let patched = false;
+      const nextNodes = builtDoc.nodes.map((node, idx) => {
+        if (idx >= startIndex && node.kind === 'face-thread') {
+          patched = true;
+          return {
+            ...node,
+            ...(mode ? { mode } : {}),
+            ...(designation ? { designation } : {}),
+          };
+        }
+        return node;
+      });
+      if (patched) {
+        return { doc: { ...builtDoc, nodes: nextNodes }, inverse: null };
+      }
+    }
+  }
   return { doc: builtDoc, inverse: null };
 }

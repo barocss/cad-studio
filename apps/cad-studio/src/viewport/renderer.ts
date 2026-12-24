@@ -1038,6 +1038,8 @@ export class Renderer implements ViewRenderer {
         if (translucent !== (pass === 1)) continue;
         const b = this.bodies[bi];
         if (b.count === 0) continue;
+        const isSheet = b.result.family === 'surface' || b.result.topology?.kind === 'sheet';
+        gl.polygonOffset(isSheet ? -1.5 : 1, isSheet ? -1.5 : 1);
         gl.depthMask(hasIso ? false : lineOnly || !translucent);
         this.place(this.mesh, view, bi);
         gl.uniform1f(this.u(this.mesh, 'uBodySel'), peeking ? 0.55 : ghost || isolated ? 0 : view.selectedBodies.includes(bi) ? 1 : view.hoverBody === bi ? 0.55 : 0);
@@ -1046,8 +1048,14 @@ export class Renderer implements ViewRenderer {
         gl.uniform1f(this.u(this.mesh, 'uGhost'), useShaderGhost ? 1 : 0);
         const baseOpacity = peeking ? 0.42 : customOpacity ?? 1;
         gl.uniform1f(this.u(this.mesh, 'uOpacity'), peeking ? 0.42 : hlrFill ? 1 : bodySurfaceOpacity(baseOpacity, mode, ghost, fadeContext));
-        gl.uniform3fv(this.u(this.mesh, 'uBase'), hlrFill ? t.lineModeFill : view.bodyColors?.get(bi) ?? t.base);
+        const sheetTint: [number, number, number] = [
+          t.base[0] * 0.72 + 0.56 * 0.28,
+          t.base[1] * 0.72 + 0.76 * 0.28,
+          t.base[2] * 0.72 + 0.94 * 0.28,
+        ];
+        gl.uniform3fv(this.u(this.mesh, 'uBase'), hlrFill ? t.lineModeFill : view.bodyColors?.get(bi) ?? (isSheet ? sheetTint : t.base));
         gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_INT, 0);
+        if (isSheet) gl.polygonOffset(1, 1);
         if (T) T.add(this.costOf(b, b.result.key), pass === 1 || mode === 'x-ray' ? 'transparent' : 'surface', b.count / 3, 0, 0);
       }
       if (pass === 0 && this.direct.length) {

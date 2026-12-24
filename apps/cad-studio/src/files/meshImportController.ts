@@ -34,6 +34,8 @@ export interface RepairQuestion {
   owner?: ImportOwner;
   mode: 'import' | 'edit';
   node?: number;
+  /** Latest evaluated derived mesh node index (e.g. decimate) when repairing a simplified mesh (#1439). */
+  sourceNodeIndex?: number;
   name: string;
   format?: string;
   unit: string;
@@ -42,6 +44,12 @@ export interface RepairQuestion {
   diagnosis: MeshDiagnosis;
   steps: MeshRepairSteps;
   result: MeshRepairResult | null;
+}
+
+export interface EvaluatedRepairMeshSource {
+  positions: ArrayLike<number>;
+  indices: ArrayLike<number>;
+  sourceNodeIndex?: number;
 }
 
 export interface MeshImportOptions {
@@ -246,21 +254,52 @@ export function createMeshImportController(options: () => MeshImportOptions, onC
     setStage(null);
     const rest = { ...n }; delete rest.crossings;
     setRepairAsk(null);
-    onCommit({ ...doc, nodes: doc.nodes.map((x, i) => i === a.node ? { ...rest, repair, ...(crossings ? { crossings: { count: crossings, at: a.diagnosis.selfIntersectionAt.map(p => [...p] as [number, number, number]) } } : {}) } : x) }, false);
+    const derivedNodeIdx = a.sourceNodeIndex !== undefined && a.sourceNodeIndex !== a.node ? a.sourceNodeIndex : -1;
+    onCommit({
+      ...doc,
+      nodes: doc.nodes.map((x, i) => {
+        if (i === a.node) {
+          return {
+            ...rest,
+            repair,
+            ...(crossings ? { crossings: { count: crossings, at: a.diagnosis.selfIntersectionAt.map(p => [...p] as [number, number, number]) } } : {}),
+          };
+        }
+        // When repairing a post-decimate evaluated mesh, suppress the already-baked decimate node so it is not re-applied (#1439).
+        if (i === derivedNodeIdx && x.kind === 'decimate') {
+          return { ...x, suppressed: true };
+        }
+        return x;
+      }),
+    }, false);
   };
-  /** A mesh node's repair opened again: its import checked anew, its steps as they were. */
-  const editRepair = async (index: number) => {
+  /** A mesh node's repair opened again: diagnoses the latest evaluated mesh when present (e.g. post-Simplify), else the node's own blobs (#1439). */
+  const editRepair = async (index: number, evaluatedMesh?: EvaluatedRepairMeshSource) => {
     const { doc, engine, captureOwner } = options();
     const owner = captureOwner(), valid = begin(owner);
     const n = doc.nodes[index]; if (n?.kind !== 'mesh') return;
-    const positions = n.blob ? getBlob(n.blob.positions) : n.positions, indices = n.blob ? getBlob(n.blob.indices) : n.indices;
+    const hasEvaluated = Boolean(evaluatedMesh && evaluatedMesh.positions.length > 0 && evaluatedMesh.indices.length > 0);
+    const positions = hasEvaluated ? evaluatedMesh!.positions : (n.blob ? getBlob(n.blob.positions) : n.positions);
+    const indices = hasEvaluated ? evaluatedMesh!.indices : (n.blob ? getBlob(n.blob.indices) : n.indices);
     if (!positions || !indices) return;
     setStage('checking the mesh');
     const d = await wait(engine.diagnose(positions, indices), valid);
     if (!d || !valid()) return;
     setStage(null);
     if ('error' in d) return;
-    setRepairAsk({ owner, mode: 'edit', node: index, name: n.name, unit: n.unit, positions, indices, diagnosis: d, steps: n.repair?.steps ?? DEFAULT_REPAIR, result: null });
+    setRepairAsk({
+      owner,
+      mode: 'edit',
+      node: index,
+      ...(hasEvaluated && evaluatedMesh?.sourceNodeIndex !== undefined ? { sourceNodeIndex: evaluatedMesh.sourceNodeIndex } : {}),
+      name: n.name,
+      unit: n.unit,
+      positions,
+      indices,
+      diagnosis: d,
+      steps: n.repair?.steps ?? DEFAULT_REPAIR,
+      result: null,
+    });
   };
   const removeRepair = () => {
     const a = repairQuestionNow(); if (!a || a.mode !== 'edit') return;

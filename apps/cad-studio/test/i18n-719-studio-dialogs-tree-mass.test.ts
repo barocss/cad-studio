@@ -11,8 +11,12 @@ import {
   translateNodeChoiceLabel,
   translateNodeFieldHint,
   translateNodeFieldLabel,
+  translateNoticeText,
   translatePrereqBadge,
 } from '../src/i18n/fieldsRibbonI18n';
+import { formatStudioBodyName, humanizePlaneAttachmentLabel } from '../src/app/humanizeEntityIds';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import {
   checkMassSewI18nParity,
   translateHudExtraGuidanceHint,
@@ -126,5 +130,58 @@ describe('Issue #719: Studio dialogs (Boss/Gear/Trim/Sew), tree labels, ribbon t
     assert.match(byName['historyChipSummary.ts'], /formatTreeFeatureLabel\(featureLabel\(node, nodeIndex, doc\.nodes\), locale\)/);
     assert.match(byName['FeatureHistoryBar.tsx'], /formatTreeFeatureLabel\(featureLabel\(doc\.nodes\[idx\], idx, doc\.nodes\), locale\)/);
     assert.match(byName['BrowserGeometryRows.tsx'], /formatTreeFeatureLabel\(featureLabel\(doc\.nodes\[index\], index, doc\.nodes\), locale\)/);
+  });
+
+  it('#1443: names Loft bodies after Loft, numbers duplicate Box bodies uniquely, strips Rib topology IDs, and translates remaining EN notices/labels', () => {
+    const doc = {
+      format: 'barocss-cad-model',
+      schema: 3,
+      units: 'mm',
+      parameters: {},
+      outputs: {},
+      nodes: [
+        { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [10, 10] },
+        { kind: 'extrude', sketch: 0, height: 8, made: { command: 'box', values: {} } },
+        { kind: 'sketch', profile: 'rectangle', min: [20, 0], max: [30, 10] },
+        { kind: 'extrude', sketch: 2, height: 8, made: { command: 'box', values: {} } },
+        { kind: 'loft', sections: [0, 2] },
+      ],
+    } as unknown as StudioDoc;
+    const bodies: BodyResult[] = [
+      { key: 'b1', ref: { node: 1, side: 'solid' } } as unknown as BodyResult,
+      { key: 'b3', ref: { node: 3, side: 'solid' } } as unknown as BodyResult,
+      { key: 'b4', ref: { node: 4, side: 'solid' } } as unknown as BodyResult,
+    ];
+    assert.equal(formatStudioBodyName(doc, bodies[0]!, bodies, 'en'), 'Box 1');
+    assert.equal(formatStudioBodyName(doc, bodies[1]!, bodies, 'en'), 'Box 2');
+    assert.equal(formatStudioBodyName(doc, bodies[2]!, bodies, 'en'), 'Loft 1');
+    assert.equal(formatStudioBodyName(doc, bodies[2]!, bodies, 'ko'), '로프트 1');
+
+    // Internal topology ID stripped from Rib/Plane attachment label
+    const ribAttachKo = humanizePlaneAttachmentLabel('Attachment Top · +Z · n3.top@m', 'ko');
+    assert.doesNotMatch(ribAttachKo, /n3\.top@m/);
+    assert.match(ribAttachKo, /윗면/);
+
+    // Remaining EN feature labels and parameter/rib/sketch notices localized in KO
+    assert.equal(formatTreeFeatureLabel('Simplify mesh to 25%', 'ko'), '메시 단순화 (25%)');
+    assert.equal(formatTreeFeatureLabel('Convert mesh to B-Rep', 'ko'), '메시 → B-Rep 변환');
+    assert.equal(formatTreeFeatureLabel('CURVE PATTERN ×5', 'ko'), '곡선 패턴 ×5');
+    assert.equal(formatTreeFeatureLabel('분할 by sketch', 'ko'), '분할 (스케치 기준)');
+    assert.equal(formatTreeFeatureLabel('돌출 8 · pos', 'ko'), '돌출 8 · 양의 방향');
+
+    assert.match(translateNoticeText('ko', 'Circular parameter dependency detected: H → W → H'), /순환 매개변수/);
+    assert.match(translateNoticeText('ko', 'parameter W expression "1 / 0" did not evaluate to a finite number'), /유한한 숫자가 아닙니다/);
+    assert.match(translateNoticeText('ko', 'Enter a positive length, width and protrusion, and a finite centre.'), /양수의 길이/);
+    assert.match(translateNoticeText('ko', 'Dimension must evaluate to a positive number.'), /0보다 큰 양수/);
+
+    // Layout & 2D Boolean confirm button wiring
+    const hudCss = readStudioSrc('ui/viewport-hud-layout.css');
+    assert.match(hudCss, /padding:\s*14px 14px 64px/);
+    const vnBar = readStudioSrc('ui/VectorNetworkSketchBar.tsx');
+    assert.match(vnBar, /sketch\.booleans\.confirmSubtract/);
+    assert.match(vnBar, /sketch\.booleans\.confirmIntersect/);
+    assert.match(vnBar, /sketch\.booleans\.confirmExclude/);
+    const modelTools = readStudioSrc('ui/ModelTools.tsx');
+    assert.match(modelTools, /inline-flex items-center gap-0\.5 whitespace-nowrap/);
   });
 });

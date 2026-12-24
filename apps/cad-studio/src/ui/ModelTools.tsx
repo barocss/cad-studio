@@ -670,8 +670,10 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
             onClick={() => setPlacementOpen(v => !v)}
           >
             <Icon name={activePlacementCmd ? commandIconName(activePlacementCmd.id, activePlacementCmd.icon) : 'open_with'} small />
-            <span className="whitespace-nowrap">{activePlacementCmd ? localizedCommandTooltipLabel(activePlacementCmd, t) : t('assemble.toolbar.placement')}</span>
-            <Icon name="expand_more" small />
+            <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
+              <span className="whitespace-nowrap">{activePlacementCmd ? localizedCommandTooltipLabel(activePlacementCmd, t) : t('assemble.toolbar.placement')}</span>
+              <Icon name="expand_more" small />
+            </span>
           </ToolIconButton>
           <RibbonFlyoutPortal
             open={placementOpen && placementCommands.length > 0}

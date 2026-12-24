@@ -1,6 +1,7 @@
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { bodyMaterialOf, bodyName, lookOf } from '@barocss/cad-model/app';
+import { formatStudioBodyName } from '../app/humanizeEntityIds';
 import { bodyMass, combined } from '@barocss/cad-model/app';
 import { bodyTopologyLabel } from './bodyTopologyLabel';
 
@@ -106,10 +107,11 @@ export function classifyBodyMass(
   doc: StudioDoc,
   body: BodyResult,
   defaultDensity: number,
+  allBodies?: readonly BodyResult[],
 ): BodyMassClassification {
   const entry: MassSummaryEntry = {
     key: body.key,
-    name: bodyName(doc, body),
+    name: allBodies ? formatStudioBodyName(doc, body, allBodies) : formatStudioBodyName(doc, body),
     topology: bodyTopologyLabel(body),
     hidden: !!lookOf(doc, body).hidden,
   };
@@ -182,7 +184,7 @@ export function summarizeGroupMass(
   const parts: { mass: number; centroid: [number, number, number] }[] = [];
 
   for (const body of list) {
-    const classified = classifyBodyMass(doc, body, defaultDensity);
+    const classified = classifyBodyMass(doc, body, defaultDensity, list);
     if (classified.status === 'pending') {
       pending.push({ ...classified.entry, status: 'pending', reasonLabel: classified.reasonLabel });
     } else if (classified.status === 'excluded') {

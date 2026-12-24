@@ -892,12 +892,18 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
   }
   return out
     .replace(/^LOUVER\s+/i, '루버 ')
+    .replace(/^Simplify mesh to (\d+(?:\.\d+)?)%$/i, '메시 단순화 ($1%)')
+    .replace(/^Simplify mesh to ([\d,]+) triangles$/i, '메시 단순화 ($1개 삼각형)')
+    .replace(/^Convert mesh to B-Rep$/i, '메시 → B-Rep 변환')
+    .replace(/^CURVE PATTERN\b/i, '곡선 패턴')
     .replace(/\bSurface Extrude\b/gi, '곡면 돌출')
     .replace(/\bOffset plane\b/gi, '오프셋 평면')
     .replace(/\bby sketch\b/gi, '(스케치 기준)')
     .replace(/\bby surface\b/gi, '(곡면 기준)')
     .replace(/·\s*negative\b/gi, '· 음의 방향')
     .replace(/·\s*positive\b/gi, '· 양의 방향')
+    .replace(/·\s*neg\b/gi, '· 음의 방향')
+    .replace(/·\s*pos\b/gi, '· 양의 방향')
     .replace(/\bRuled\b/g, '직선 보간')
     .replace(/\b(\d+)\s+sections\b/i, '$1단면')
     .replace(/\((\d+)\s+edges?\)/gi, '(모서리 $1개)')
@@ -1056,6 +1062,26 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   const table = NOTICE_TABLES[locale];
   if (!text) return text;
   const trimmed = text.trim();
+  if (/^Thread nominal diameter does not fit this face\.?$/i.test(trimmed)) {
+    return studioT(locale, 'thread.error.nominalDiameterTitle');
+  }
+  if (/^Nominal Ø must exceed hole bore Ø or match shaft Ø\.?$/i.test(trimmed)) {
+    return studioT(locale, 'thread.error.nominalDiameterHint');
+  }
+  const circularParamMatch = /^Circular parameter dependency detected:\s*(.+)$/i.exec(trimmed);
+  if (circularParamMatch) {
+    return studioT(locale, 'param.error.circularDependency', { chain: circularParamMatch[1].trim() });
+  }
+  const nonFiniteParamMatch = /^parameter\s+([A-Za-z_][A-Za-z0-9_]*)\s+expression\s+"([^"]*)"\s+did not evaluate to a finite number\.?$/i.exec(trimmed);
+  if (nonFiniteParamMatch) {
+    return studioT(locale, 'param.error.nonFiniteExpression', { name: nonFiniteParamMatch[1], expr: nonFiniteParamMatch[2] });
+  }
+  if (/^Enter a positive length,\s*width and protrusion,\s*and a finite cent(?:re|er)\.?$/i.test(trimmed)) {
+    return studioT(locale, 'rib.error.positiveDimensions');
+  }
+  if (/^Dimension must evaluate to a positive number\.?$/i.test(trimmed)) {
+    return studioT(locale, 'sketch.error.positiveDimension');
+  }
   if (/^Already horizontal\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.notice.alreadyHorizontal');
   }

@@ -489,5 +489,9 @@
   "drawWs.issues.dimTextOverlap": "The text of dimension {dim} overlaps lines of the drawing.",
   "drawWs.issues.holesUnlocated": "{count} hole(s) are not located (a horizontal or vertical position is missing).",
   "drawWs.issues.overallMissing": "The part's overall {dims} dimension(s) are not given.",
-  "drawWs.issues.generalTolerance": "A general tolerance note is missing on the sheet."
+  "drawWs.issues.generalTolerance": "A general tolerance note is missing on the sheet.",
+  "drawWs.autoFix.appliedTitle": "{count} fix(es) applied",
+  "drawWs.autoFix.noIssues": "The drawing has no issues.",
+  "drawWs.autoFix.issuesLeft": "{count} issue(s) left: {message}",
+  "drawWs.autoFix.detailsPreserved": "Detail annotations preserved for {details}. "
 }

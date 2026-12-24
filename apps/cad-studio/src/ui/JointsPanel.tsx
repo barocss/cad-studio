@@ -203,7 +203,7 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
               <span className="muted" style={{ minWidth: 64, textAlign: 'right' }}>{shown.toFixed(1)} {turn ? '°' : 'mm'}</span>
               <Button variant="ghost" aria-label={`Play joint ${j.key}`} onClick={() => onPlay(playing === j.key ? null : j.key)}>{playing === j.key ? '■' : '▶'}</Button>
             </div>}
-            {j.type !== 'fixed' && !j.mimic && <JointPoseInput joint={j} value={v} playing={playing === j.key} resetKey={homeReset} onValue={onValue} />}
+            {j.type !== 'fixed' && !j.mimic && <JointPoseInput joint={j} value={v} playing={playing === j.key || Boolean(motion?.playing)} resetKey={homeReset} onValue={onValue} />}
             {j.mimic && <div className="kv muted">at {(turn ? (values[j.key] ?? 0) * DEG : values[j.key] ?? 0).toFixed(1)} {turn ? '°' : 'mm'}</div>}
           </div>
         );
@@ -266,7 +266,9 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
             data-motion-preflight-warning={draftLimitPreflight.code}
           >
             <span className="text-amber-700 dark:text-amber-300">
-              {t('jointsPanel.preflight.limitsMissing', { joints: draftLimitPreflight.missingJointIds.join(', ') })}
+              {t('jointsPanel.preflight.limitsMissing', {
+                joints: formatMissingLimitJoints(draftLimitPreflight.missingJointIds, tree.joints, name, key => t(key as Parameters<typeof t>[0])),
+              })}
             </span>
             {onEditLimit && draftLimitPreflight.missingJointIds[0] && (
               <Button
@@ -325,6 +327,51 @@ export function snapJointSliderValue(raw: number, turn: boolean, min: number, ma
   return Object.is(bounded, -0) ? 0 : bounded;
 }
 
+/** Format missing-limit joint IDs into human-readable part pair + DOF axis labels (#1440). */
+export function formatMissingLimitJoints(
+  missingJointIds: readonly string[],
+  joints: readonly Joint[],
+  nameOf: (linkId: string) => string,
+  t: (key: string) => string,
+): string {
+  const byKey = new Map<string, Joint>();
+  for (const joint of joints) byKey.set(joint.key, joint);
+  const grouped = new Map<string, { label: string; axes: string[] }>();
+  const fallback: string[] = [];
+  for (const id of missingJointIds) {
+    const joint = byKey.get(id);
+    if (!joint) {
+      fallback.push(id);
+      continue;
+    }
+    const pairKey = `${joint.parent}\0${joint.child}`;
+    const typeLabel = t(`jointsPanel.type.${joint.type}`);
+    const axisLabel = joint.type !== 'fixed' ? `${typeLabel} ${axisText(joint.axis)}` : typeLabel;
+    const existing = grouped.get(pairKey);
+    if (existing) {
+      existing.axes.push(axisLabel);
+    } else {
+      grouped.set(pairKey, {
+        label: `${nameOf(joint.parent)} ↔ ${nameOf(joint.child)}`,
+        axes: [axisLabel],
+      });
+    }
+  }
+  const parts: string[] = [];
+  for (const entry of grouped.values()) {
+    parts.push(`${entry.label} (${entry.axes.join(', ')})`);
+  }
+  for (const id of fallback) parts.push(id);
+  return parts.join(', ');
+}
+
+/** Format live motion/joint playback pose values rounded to 2 decimal places (#1440). */
+export function formatJointPoseLive(value: number): string {
+  if (!Number.isFinite(value)) return '0.00';
+  const rounded = Math.round(value * 100) / 100;
+  return (Object.is(rounded, -0) ? 0 : rounded).toFixed(2);
+}
+
 /** Format displayed pose values without IEEE-754 radian↔degree round-trip noise (e.g. -59.99999999999999 → "-60"). */
 export function formatJointPoseDraft(value: number): string {
   if (!Number.isFinite(value)) return '0';
@@ -338,7 +385,7 @@ function JointPoseInput({ joint, value, playing = false, resetKey, onValue }: { 
   const t = useStudioT();
   const turn = joint.type !== 'prismatic', shown = turn ? value * DEG : value, unit = turn ? 'degree' : 'mm';
   const shownDraft = playing
-    ? (Object.is(Math.round(shown * 10) / 10, -0) ? '0.0' : (Math.round(shown * 10) / 10).toFixed(1))
+    ? formatJointPoseLive(shown)
     : formatJointPoseDraft(shown);
   const [draft, setDraft] = useState(shownDraft), [error, setError] = useState<string | null>(null);
   const baselineRef = useRef<number>(value);
