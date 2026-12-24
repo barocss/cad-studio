@@ -54,6 +54,7 @@ import {
 } from '@barocss/cad-model/mfg';
 import type { PrintPrinterControls } from '../../viewport/PrintPanel';
 import { planHiddenTargetRestore } from '../hiddenTargetRestore';
+import { createMirrorHistoryEditCommand, isMirrorHistoryNode } from '../mirrorHistoryEditEnhance';
 import type { HiddenCursorCandidateInstance, HiddenCursorHit } from '../../viewport/hiddenUnderCursor';
 import type { SelectOtherCandidate } from '../../viewport/selectOther';
 import type { SelectOtherMenuState } from '../../ui/SelectOtherMenu';
@@ -4957,6 +4958,19 @@ export function useStudioSessionController(options?: {
         return;
       }
     }
+    if (isMirrorHistoryNode(docNow.current, index)) {
+      const mirrorCmd = createMirrorHistoryEditCommand(docNow.current, index);
+      if (mirrorCmd) {
+        setMarker(null);
+        setEditNode(null);
+        setActive(null);
+        setPreviewBodies(null);
+        if (layout.dockCollapsed) layout.setDockCollapsed(false);
+        if (!dockDocked) layout.setDockSheet(true);
+        setRestart(mirrorCmd);
+        return;
+      }
+    }
     const restoredRegions = restoreMultiRegionSelectionForNode(targetNode, ownerBodyIdx);
     if (restoredRegions) {
       setSelection(restoredRegions);
@@ -6398,6 +6412,26 @@ export function useStudioSessionController(options?: {
       configurations: doc.configurations,
     });
   };
+  const restoredTabActiveRef = useRef<{ readonly doc: StudioDoc; readonly cmd: Active['cmd'] } | null>(null);
+  useEffect(() => {
+    const pending = restoredTabActiveRef.current;
+    if (!pending) return;
+    if (doc !== pending.doc || !fresh) return;
+    restoredTabActiveRef.current = null;
+    const cur = activeStore.get();
+    if (!cur || cur.cmd !== pending.cmd) return;
+    if (cur.ctx.doc === commandDoc && cur.ctx.bodies === bodies) return;
+    setActive({
+      ...cur,
+      ctx: {
+        ...cur.ctx,
+        doc: commandDoc,
+        bodies,
+      },
+      preview: 'busy',
+    });
+  }, [activeStore, bodies, commandDoc, doc, fresh, setActive]);
+
   const switchDocumentTabSlot = useCallback((
     transition: DocumentTabDocTransition,
     outgoingMetaSaver: (
@@ -6407,6 +6441,7 @@ export function useStudioSessionController(options?: {
       redoStack: readonly (typeof redo)[number][],
       savedActive: Active | null,
       savedSelection: Selection | null,
+      savedActiveDoc?: StudioDoc | null,
     ) => void,
     incomingMetaReader: () => {
       readonly dirty: boolean;
@@ -6414,10 +6449,12 @@ export function useStudioSessionController(options?: {
       readonly undoStack?: readonly (typeof undo)[number][];
       readonly redoStack?: readonly (typeof redo)[number][];
       readonly savedActive?: Active | null;
+      readonly savedActiveDoc?: StudioDoc | null;
       readonly savedSelection?: Selection | null;
     },
   ) => {
     if (!transition.changed || !transition.nextDoc) return true;
+    const prevDoc = docNow.current;
     const prevBinding = project.documentBinding();
     const prevDirty = dirtyNow.current;
     const prevUndo = undoStackNowRef.current;
@@ -6426,6 +6463,7 @@ export function useStudioSessionController(options?: {
     const prevSavedSelection = prevActive ? prevActive.ctx.selection : null;
     const incoming = incomingMetaReader();
     undoFor.current = null;
+    restoredTabActiveRef.current = null;
     // Issue #1187 / #1366: Atomically clear stale tab-scoped selection, active command, measure,
     // BOM, and assembly draft/selection/solve-seed state before replacing the document so no
     // component indexes stale body ordinals or edits same-named mates in the incoming tab.
@@ -6446,15 +6484,18 @@ export function useStudioSessionController(options?: {
     undoFor.current = null;
     // Ensure workOwnership never retains a cross-tab reservation pointing back at the previous tab's doc (#1335).
     workOwnership.current = invalidateWork(workOwnership.current);
-    outgoingMetaSaver(prevDirty, prevBinding, prevUndo, prevRedo, prevActive, prevSavedSelection);
+    outgoingMetaSaver(prevDirty, prevBinding, prevUndo, prevRedo, prevActive, prevSavedSelection, prevDoc);
     setDirty(incoming.dirty);
     setUndo([...(incoming.undoStack ?? [])]);
     setRedo([...(incoming.redoStack ?? [])]);
-    // #1479: Restore in-progress command draft state when returning to a tab whose doc matches the snapshot.
-    const restoredActive = incoming.savedActive && incoming.savedActive.ctx.doc === transition.nextDoc
+    // #1479 / #1521: Restore in-progress command draft state when returning to a tab whose doc matches
+    // the saved tab doc (`savedActiveDoc` handles `ctx.doc === evaluated !== docNow.current`).
+    const restoredActive = incoming.savedActive
+      && (incoming.savedActiveDoc === transition.nextDoc || incoming.savedActive.ctx.doc === transition.nextDoc)
       ? incoming.savedActive
       : null;
     if (restoredActive) {
+      restoredTabActiveRef.current = { doc: transition.nextDoc, cmd: restoredActive.cmd };
       setSelection(incoming.savedSelection ?? restoredActive.ctx.selection);
       setActive({ ...restoredActive, preview: 'busy' });
     }
@@ -6467,7 +6508,7 @@ export function useStudioSessionController(options?: {
       });
     }
     return true;
-  }, [activeStore, assembly, dirtyNow, project, replaceDoc, setActive, setToast]);
+  }, [activeStore, assembly, dirtyNow, docNow, project, replaceDoc, setActive, setToast]);
 
   const commitFromLabs = useCallback((next: StudioDoc, reset = false): boolean => {
     if (!reset) return commit(next);

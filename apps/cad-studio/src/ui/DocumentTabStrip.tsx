@@ -406,7 +406,7 @@ export function DocumentTabStrip({
                 type="button"
                 variant="ghost"
                 size="xs"
-                className={`h-6 min-w-fit gap-1 text-[12px] whitespace-nowrap shrink-0 hover:bg-transparent ${closable ? 'pl-1.5 pr-0.5' : 'px-1.5'}`}
+                className={`h-6 min-w-fit gap-1 text-[12px] whitespace-nowrap shrink-0 hover:bg-transparent ${closable ? 'pl-2 pr-1.5' : 'px-2'}`}
                 onClick={() => onSelectTab(tab)}
                 onDoubleClick={() => beginRename(tab)}
               >
@@ -421,7 +421,7 @@ export function DocumentTabStrip({
                   data-doc-tab-close={tab.id}
                   aria-label={`${t(locale, 'tabs.closeTab')}: ${displayTitle}`}
                   title={t(locale, 'tabs.closeTab')}
-                  className="inline-flex h-4 w-4 mr-0.5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
+                  className="inline-flex h-4 w-4 ml-0.5 mr-1 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
                   onClick={(e) => {
                     e.stopPropagation();
                     onDeleteTab(tab.id);

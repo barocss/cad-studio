@@ -62,7 +62,11 @@ export function isSketchNumberBoxTarget(target: EventTarget | null | undefined):
   const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
   if (tag !== 'INPUT') return false;
   const inputType = typeof el.type === 'string' ? el.type.toLowerCase() : '';
-  if (inputType !== 'number') return false;
+  const inputMode = typeof (el as { inputMode?: string }).inputMode === 'string'
+    ? (el as { inputMode?: string }).inputMode!.toLowerCase()
+    : (typeof el.getAttribute === 'function' ? (el.getAttribute('inputmode') ?? '').toLowerCase() : '');
+  const isNumericInput = inputType === 'number' || (inputType === 'text' && (inputMode === 'decimal' || inputMode === 'numeric'));
+  if (!isNumericInput) return false;
   if (el.classList?.contains?.('dim-edit')) return false;
   if (el.getAttribute?.('data-expression-input') === 'true') return false;
   if (

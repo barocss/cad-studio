@@ -448,6 +448,32 @@ export function constrainCentreArcByPrecision(
   };
 }
 
+/**
+ * Builds the committed open-arc polygon shape for a Center Arc (`carc`) when center + start point
+ * are set and the sweep angle is committed via `Enter` (typed buffer or locked badge, #1520).
+ */
+export function buildCentreArcCommitFromPrecision(
+  center: P2,
+  startPoint: P2,
+  currentSweepRad: number,
+  rawCursor: P2,
+  state: PrecisionDrawState | null | undefined,
+): Extract<SketchShape, { kind: 'polygon' }> | null {
+  const constrained = constrainCentreArcByPrecision(center, startPoint, currentSweepRad || 1, rawCursor, state);
+  const sw = Math.abs(constrained.sweepRad);
+  if (!(sw > 1e-3 && sw < 2 * Math.PI - 1e-3)) return null;
+  const bulge = Math.tan(constrained.sweepRad / 4);
+  const storedBulge = sw === Math.PI / 2 ? bulge : Math.round(bulge * 1e9) / 1e9;
+  return {
+    kind: 'polygon',
+    points: [startPoint, constrained.endPoint],
+    bulges: [storedBulge, 0],
+    closed: false,
+    radii: { 0: constrained.radius },
+    dimHints: { arcTool: 'carc' },
+  };
+}
+
 function normalizeCardinalAngle(deg: number): 'h' | 'v' | null {
   const mod = ((deg % 180) + 180) % 180;
   if (mod < 1e-4 || Math.abs(mod - 180) < 1e-4) return 'h';

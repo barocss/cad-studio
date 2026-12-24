@@ -79,6 +79,7 @@ import {
   applyPrecisionCommitToRectangle,
   applyPrecisionCommitToSlot,
   applyPrecisionKey,
+  buildCentreArcCommitFromPrecision,
   buildPrecisionOverlayState,
   constrainCentreArcByPrecision,
   constrainCircleByPrecision,
@@ -1389,22 +1390,12 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         if (mode === 'arc-sweep' && carc.current?.a) {
           const d = carc.current;
           const arcStart = d.a!;
-          const constrained = constrainCentreArcByPrecision(d.c, arcStart, d.sweep || 1, fallbackCursor, committedState);
-          const sw = Math.abs(constrained.sweepRad);
-          if (sw > 1e-3 && sw < 2 * Math.PI - 1e-3) {
-            const bulge = Math.tan(constrained.sweepRad / 4);
-            const storedBulge = sw === Math.PI / 2 ? bulge : Math.round(bulge * 1e9) / 1e9;
+          const committedArc = buildCentreArcCommitFromPrecision(d.c, arcStart, d.sweep || 1, fallbackCursor, committedState);
+          if (committedArc) {
             carc.current = null;
             sketchDraft.current.alignment = null;
             clearPrecisionDraft();
-            emit({
-              kind: 'polygon',
-              points: [arcStart, constrained.endPoint],
-              bulges: [storedBulge, 0],
-              closed: false,
-              radii: { 0: constrained.radius },
-              dimHints: { arcTool: 'carc' },
-            }, true, 'centre-arc-finish');
+            emit(committedArc, true, 'centre-arc-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('centre-arc-finish', event.shiftKey);
             requestRef.current();
           }

@@ -249,3 +249,93 @@ test('#1488 Tab & Slot timeline chip dispatches re-edit, exposes context menu, a
   const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
   assert.match(ctrlSrc, /createHistoryFeatureNavigation\(\{[\s\S]*if \(layout\.dockCollapsed\) layout\.setDockCollapsed\(false\);/);
 });
+
+test('#1521 Rib timeline chip exposes right-click context menu & Mirror timeline edit opens dedicated Mirror editor with all 3 Result modes', async () => {
+  const { createMirrorHistoryEditCommand, isMirrorHistoryNode } = await import('../src/app/mirrorHistoryEditEnhance');
+  const { buildHistoryChipSummary } = await import('../src/ui/historyChipSummary');
+
+  // 1. Rib timeline chip renders with data-node-kind and onContextMenu identically to other feature chips.
+  const barSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/FeatureHistoryBar.tsx'), 'utf8');
+  assert.match(barSrc, /data-node-kind=\{n\.kind\}/);
+  const menuSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/FeatureHistoryMenu.tsx'), 'utf8');
+  assert.match(menuSrc, /canPromoteDirectNode\(doc, i\)/);
+
+  const base = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [{ kind: 'box', id: 'b0', size: [32, 32, 16] }],
+    outputs: { solid: { node: 0, side: 'solid' } },
+    nextId: 1,
+  } as unknown as import('@barocss/cad-model/doc').StudioDoc;
+  const ribDoc = {
+    ...base,
+    nodes: [
+      ...base.nodes,
+      { kind: 'rib', id: 'rib1', parent: { node: 0, side: 'solid' }, min: [-10, -1, 15], max: [10, 1, 21] },
+    ],
+  } as unknown as import('@barocss/cad-model/doc').StudioDoc;
+  const ribSummary = buildHistoryChipSummary(ribDoc, 1, ribDoc.nodes.length, 'ko');
+  assert.ok(ribSummary.label.length > 0, 'Rib timeline chip must produce a non-empty localized label');
+
+  // 2. Mirror timeline edit routes to dedicated Mirror Feature Editor with Plane, Plane at, Result (combined/separate/reflected) + 3D handle.
+  const mirrorDoc = {
+    ...base,
+    nodes: [
+      ...base.nodes,
+      {
+        kind: 'mirror',
+        id: 'mir1',
+        parent: { node: 0, side: 'solid' },
+        plane: 'yz',
+        made: { command: 'mirror', values: { plane: 'yz', at: 0 }, nodes: 1 },
+      },
+    ],
+    outputs: { solid: { node: 1, side: 'solid' } },
+  } as unknown as import('@barocss/cad-model/doc').StudioDoc;
+
+  assert.equal(isMirrorHistoryNode(mirrorDoc, 1), true);
+  const cmd = createMirrorHistoryEditCommand(mirrorDoc, 1);
+  assert.ok(cmd, 'createMirrorHistoryEditCommand must return a dedicated Mirror editor command');
+  const ctx = { doc: mirrorDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } } as unknown as import('@barocss/cad-model/app').Ctx;
+  assert.equal(cmd.available(ctx).ok, true);
+  const defaults = cmd.defaults!(ctx);
+  assert.equal(defaults.plane, 'yz');
+  assert.equal(defaults.at, 0);
+  assert.equal(defaults.result, 'combined');
+
+  const fields = cmd.fields!(ctx, defaults);
+  const resultField = fields.find(f => f.key === 'result');
+  assert.ok(resultField && resultField.kind === 'choice', 'Mirror editor must expose Result dropdown');
+  const resultValues = resultField.options.map(o => o.value);
+  assert.deepEqual(resultValues, ['combined', 'separate', 'reflected']);
+
+  const handles = cmd.handles!(ctx, defaults);
+  assert.equal(handles.length, 1, 'Mirror editor must expose 3D mirror plane gizmo handle');
+  assert.equal(handles[0]?.key, 'at');
+
+  // Switching Result -> separate preserves original parent in outputs and sets keep: false + made.values.result: 'separate'.
+  const separateDoc = cmd.build!(ctx, { plane: 'xz', at: 5, result: 'separate' });
+  const sepMirror = separateDoc.nodes[1];
+  assert.equal(sepMirror?.kind, 'mirror');
+  if (sepMirror?.kind === 'mirror') {
+    assert.equal(sepMirror.keep, false);
+    assert.equal(sepMirror.made?.values?.result, 'separate');
+  }
+  assert.equal(Object.keys(separateDoc.outputs).length, 2, 'Result=separate must output both original and reflected bodies');
+
+  // Re-opening the separate Mirror node reads result === 'separate' and allows switching back to 'reflected' or 'combined'.
+  const sepCmd = createMirrorHistoryEditCommand(separateDoc, 1)!;
+  const sepCtx = { ...ctx, doc: separateDoc };
+  assert.equal(sepCmd.defaults!(sepCtx).result, 'separate');
+  const combinedAgain = sepCmd.build!(sepCtx, { plane: 'yz', at: 0, result: 'combined' });
+  const combMirror = combinedAgain.nodes[1];
+  assert.equal(combMirror?.kind === 'mirror' ? combMirror.keep : 'wrong', undefined);
+  assert.equal(Object.keys(combinedAgain.outputs).length, 1, 'Result=combined must collapse back to single merged output');
+
+  // Verify openFeatureEditor routes mirror nodes to createMirrorHistoryEditCommand.
+  const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  assert.match(ctrlSrc, /isMirrorHistoryNode\(docNow\.current, index\)/);
+  assert.match(ctrlSrc, /createMirrorHistoryEditCommand\(docNow\.current, index\)/);
+});

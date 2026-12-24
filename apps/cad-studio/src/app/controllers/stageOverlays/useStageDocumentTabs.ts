@@ -183,13 +183,14 @@ export function useStageDocumentTabs(
     if (!transition.changed || !transition.nextDoc || !store) return true;
     const accepted = c.switchDocumentTabSlot(
       transition,
-      (dirty, binding, undoStack, redoStack, savedActive, savedSelection) =>
+      (dirty, binding, undoStack, redoStack, savedActive, savedSelection, savedActiveDoc) =>
         store.setSlotMeta(transition.previousSlotId, {
           dirty,
           projectBinding: binding,
           undoStack,
           redoStack,
           savedActive,
+          savedActiveDoc: savedActiveDoc ?? null,
           savedSelection,
         }),
       () => store.getSlotMeta(transition.activeSlotId),

@@ -265,8 +265,10 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
       : {};
     if (n.kind === 'rounded-rectangle-inset') {
       return (
-        <button key={i} data-node-index={i} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} type="button" aria-label={summary.label} className={'hs sketch' + (i >= markerAt ? ' rolled' : '') + (isReader ? ' param-reader-highlight' : '')}
-          title={summary.tooltip} data-tip={summary.label} data-tip-desc={summary.desc} {...hoverProps} onDoubleClick={() => setMarker(i + 1 >= totalNodes ? null : i + 1)}>
+        <button key={i} data-node-index={i} data-node-kind={n.kind} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} type="button" aria-label={summary.label} className={'hs sketch' + (i >= markerAt ? ' rolled' : '') + (isReader ? ' param-reader-highlight' : '')}
+          title={summary.tooltip} data-tip={summary.label} data-tip-desc={summary.desc} {...hoverProps}
+          onPointerDown={rememberFocus} onDoubleClick={() => setMarker(i + 1 >= totalNodes ? null : i + 1)}
+          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setHistoryMenu({ at: { x: e.clientX, y: e.clientY }, index: i, focus: takeFocus(e), opener: e.currentTarget }); }}>
           <span className="hs-node-badge"><Icon name="cad-sketch" small /></span>{historyLabels && <span className="hs-label">{summary.label}</span>}
         </button>
       );
@@ -274,7 +276,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
     if (n.kind === 'sketch' || n.kind === 'driven-sketch') {
       return (
         // A finished sketch no feature uses yet: click picks it as a profile (Shift adds) and opens its editor.
-        <button key={i} data-node-index={i} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} aria-label={summary.label} className={'hs sketch' + (i >= markerAt ? ' rolled' : '') + (selectedSketchSet.has(i) ? ' picked' : '') + (editNode === i ? ' edit' : '') + (isReader ? ' param-reader-highlight' : '')} title={summary.tooltip} data-tip={summary.label} data-tip-desc={summary.desc} {...hoverProps}
+        <button key={i} data-node-index={i} data-node-kind={n.kind} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} aria-label={summary.label} className={'hs sketch' + (i >= markerAt ? ' rolled' : '') + (selectedSketchSet.has(i) ? ' picked' : '') + (editNode === i ? ' edit' : '') + (isReader ? ' param-reader-highlight' : '')} title={summary.tooltip} data-tip={summary.label} data-tip-desc={summary.desc} {...hoverProps}
           onPointerDown={rememberFocus} onClick={e => { pickProfile(i, e.shiftKey); openHistorySketch(i, e.currentTarget); }} onDoubleClick={() => setMarker(i + 1 >= totalNodes ? null : i + 1)}
           onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setHistoryMenu({ at: { x: e.clientX, y: e.clientY }, index: i, focus: takeFocus(e), opener: e.currentTarget }); }}>
           <span className="hs-node-badge"><Icon name="cad-sketch" small /></span>{historyLabels && <span className="hs-label">{summary.label}</span>}</button>
@@ -288,7 +290,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
       ? `${summary.desc ? `${summary.desc} · ` : ''}${t('historyBar.implicitlySuppressed')}`
       : summary.desc;
     return (
-      <button key={i} data-node-index={i} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} data-implicitly-suppressed={isImplicitlySuppressed ? 'true' : undefined} aria-label={summary.label} className={'hs' + (i >= markerAt ? ' rolled' : '') + (editNode === i ? ' edit' : '') + (isReader ? ' param-reader-highlight' : '') + (n.suppressed ? ' suppressed' : '') + (isImplicitlySuppressed ? ' implicitly-suppressed' : '') + (n.rematched || n.held ? ' rematched' : '')} title={chipTooltip} data-tip={summary.label} data-tip-desc={chipDesc} {...hoverProps}
+      <button key={i} type="button" data-node-index={i} data-node-kind={n.kind} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} data-implicitly-suppressed={isImplicitlySuppressed ? 'true' : undefined} aria-label={summary.label} className={'hs' + (i >= markerAt ? ' rolled' : '') + (editNode === i ? ' edit' : '') + (isReader ? ' param-reader-highlight' : '') + (n.suppressed ? ' suppressed' : '') + (isImplicitlySuppressed ? ' implicitly-suppressed' : '') + (n.rematched || n.held ? ' rematched' : '')} title={chipTooltip} data-tip={summary.label} data-tip-desc={chipDesc} {...hoverProps}
         onPointerDown={rememberFocus} onClick={openHistoryFeature} onDoubleClick={() => setMarker(i + 1 >= totalNodes ? null : i + 1)}
         onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setHistoryMenu({ at: { x: e.clientX, y: e.clientY }, index: i, focus: takeFocus(e), opener: e.currentTarget }); }}>
         <span className={"hs-node-badge " + (n.held ? "is-failed" : n.suppressed || isImplicitlySuppressed ? "is-suppressed" : n.rematched ? "is-warn" : "is-ok")} data-suppressed-badge={(n.suppressed || isImplicitlySuppressed) ? "true" : undefined}><Icon name={iconFor(n)} small />{(n.suppressed || isImplicitlySuppressed) && <span className="hs-suppressed-mark" aria-hidden="true">⊘</span>}</span>{historyLabels && <span className="hs-label">{summary.label}</span>}</button>
