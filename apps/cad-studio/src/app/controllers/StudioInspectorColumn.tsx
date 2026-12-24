@@ -174,6 +174,7 @@ export function StudioInspectorColumn({
     camOptions, patchCam, camState, camReason,
     askStlExport, exportThreeMf, mapKind, setMapKind, setMapHover, setMouldSpread,
     simulationMode, setSimulationMode, simulationOutcome, simulationOverlayEnabled, setSimulationOverlayEnabled,
+    feaDeformScale, setFeaDeformScale, setFeaCustomLegendRange, feaProbePoint, setFeaProbePoint,
     setDynamicsTransforms,
     digitalTwinSession, twinReplayIndex, setTwinReplayIndex,
     commitSimulationStudy, runSimulationSolve, clearSimulationResults,
@@ -770,6 +771,11 @@ export function StudioInspectorColumn({
             onClearResults={clearSimulationResults}
             onDynamicsTransformsChange={setDynamicsTransforms}
             onCommitDoc={next => commit(next)}
+            deformScale={feaDeformScale}
+            onDeformScaleChange={setFeaDeformScale}
+            onCustomLegendRangeChange={setFeaCustomLegendRange}
+            probePoint={feaProbePoint}
+            onProbePointChange={setFeaProbePoint}
             onFocusBody={bodyIndex => {
               setSelection({ faces: [], edges: [], bodies: [bodyIndex] });
               const bounds = bodies[bodyIndex]?.mesh?.bounds;

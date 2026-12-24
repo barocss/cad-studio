@@ -243,8 +243,8 @@ export function DynamicsPlaybackSection({
         </div>
 
         <div className="grid grid-cols-3 gap-1.5">
-          <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-            <span>{t('simulate.dynamics.durationLabel')}</span>
+          <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground">
+            <span className="truncate">{t('simulate.dynamics.durationLabel')}</span>
             <Input
               type="number"
               step="0.1"
@@ -252,13 +252,13 @@ export function DynamicsPlaybackSection({
               max="10"
               aria-label={t('simulate.dynamics.durationAria')}
               data-dynamics-duration="true"
-              className={`${FIELD} ${NUM} h-7 text-[12px]`}
+              className={`${NUM} h-7 w-full min-w-0 px-1.5 text-[12px]`}
               value={durationText}
               onChange={e => setDurationText(e.target.value)}
             />
           </label>
-          <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-            <span>{t('simulate.dynamics.gravityLabel')}</span>
+          <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground">
+            <span className="truncate">{t('simulate.dynamics.gravityLabel')}</span>
             <Input
               type="number"
               step="0.1"
@@ -266,13 +266,13 @@ export function DynamicsPlaybackSection({
               max="50"
               aria-label={t('simulate.dynamics.gravityAria')}
               data-dynamics-gravity="true"
-              className={`${FIELD} ${NUM} h-7 text-[12px]`}
+              className={`${NUM} h-7 w-full min-w-0 px-1.5 text-[12px]`}
               value={gravityText}
               onChange={e => setGravityText(e.target.value)}
             />
           </label>
-          <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-            <span>{t('simulate.dynamics.torqueLimitLabel')}</span>
+          <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted-foreground">
+            <span className="truncate">{t('simulate.dynamics.torqueLimitLabel')}</span>
             <Input
               type="number"
               step="1"
@@ -280,7 +280,7 @@ export function DynamicsPlaybackSection({
               max="500"
               aria-label={t('simulate.dynamics.torqueLimitAria')}
               data-dynamics-torque-limit="true"
-              className={`${FIELD} ${NUM} h-7 text-[12px]`}
+              className={`${NUM} h-7 w-full min-w-0 px-1.5 text-[12px]`}
               value={torqueLimitText}
               onChange={e => setTorqueLimitText(e.target.value)}
             />

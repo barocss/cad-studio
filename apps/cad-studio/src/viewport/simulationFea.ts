@@ -22,11 +22,44 @@ import type {
 } from '@barocss/cad-model/doc';
 import type { BodyResult, DisplayFace, DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 import type { ScalarMap } from './scalarMaps';
-import { resolveConstraintAxisLocks } from '../fea/boundaryConditionSpecs';
+import {
+  dominantAxisFromNormal,
+  resolveConstraintAxisLocks,
+  type AxisName,
+  type ExtendedConstraintKind,
+} from '../fea/boundaryConditionSpecs';
 import type { MeshRefinementTier } from '../fea/meshConvergenceHint';
 import type { FeaNodeSample } from '../fea/resultProbe';
 import type { AnalysisTriangleMesh } from './thicknessAnalysis';
 import type { FreshnessStampedResult } from '../app/resultFreshnessUi';
+
+/** Optional constraint metadata persisted alongside a B-Rep support face target (#1510). */
+export type SimulationFaceTargetWithConstraint = SimulationFaceTarget & {
+  readonly constraintKind?: ExtendedConstraintKind;
+  readonly normalAxis?: AxisName;
+};
+
+/** Detects B-Rep faces that have both a rigid (`fixed`/`pin`) support and a force load assigned (#1510). */
+export function detectFixedLoadFaceConflicts(study: SimulationStudyDoc): readonly string[] {
+  const rigidKeys = new Set<string>();
+  for (const raw of study.fixedFaces) {
+    const target = raw as SimulationFaceTargetWithConstraint;
+    const kind = target.constraintKind ?? 'fixed';
+    if (kind === 'fixed' || kind === 'pin') {
+      rigidKeys.add(`${target.bodyKey}:${target.face}`);
+    }
+  }
+  const conflicts: string[] = [];
+  const seen = new Set<string>();
+  for (const load of study.loads) {
+    const key = `${load.target.bodyKey}:${load.target.face}`;
+    if (rigidKeys.has(key) && !seen.has(key)) {
+      seen.add(key);
+      conflicts.push(load.target.face);
+    }
+  }
+  return conflicts;
+}
 
 export interface StudioSimulationResult {
   readonly ok: true;
@@ -41,10 +74,20 @@ export interface StudioSimulationResult {
   readonly targetSafetyFactor: number;
   readonly passesTargetSf: boolean;
   readonly fixedNodeCount: number;
+  /** Total constrained translational DOFs across all support nodes (e.g. 44 for roller vs 132 for fixed). */
+  readonly constrainedDofCount: number;
   readonly loadedNodeCount: number;
+  /** Bounding-box diagonal length of the simulated solid in mm. */
+  readonly partCharacteristicLengthMm: number;
+  /** Ratio `maxDisplacementMM / partCharacteristicLengthMm` for small-strain validity check (#1510). */
+  readonly largeDeformationRatio: number;
+  /** True when max displacement exceeds 5% of characteristic part length (linear small-strain assumption violated). */
+  readonly largeDeformationWarning: boolean;
   readonly meshTier?: MeshRefinementTier;
   readonly minAspectRatio?: number;
   readonly nodeSamples?: readonly FeaNodeSample[];
+  /** Per-vertex unscaled displacement vectors `[ux, uy, uz, ...]` (mm) matching `scalarMaps[0].mesh.positions` (#1511). */
+  readonly refinedDisplacements?: Float32Array;
   readonly scalarMaps: ScalarMap[];
   readonly resolvedFaces: {
     readonly fixed: readonly { readonly target: SimulationFaceTarget; readonly face: DisplayFace }[];
@@ -61,6 +104,7 @@ export type StudioSimulationErrorKey =
   | 'simulate.error.hex8MeshFailed'
   | 'simulate.error.insufficientFixedNodes'
   | 'simulate.error.noFreeLoadNodes'
+  | 'simulate.error.rigidBodyInsufficient'
   | 'simulate.error.configureFirst';
 
 export interface StudioSimulationError {
@@ -686,23 +730,42 @@ export function solveStudioSimulation(
   const grid = buildVoxelHexMeshFromDisplay(body.mesh, study.meshDivisions ?? 10);
   if (!grid || grid.mesh.elementCount < 1) return ERR_HEX8_MESH_FAILED;
 
-  const fixedNodeSet = new Set<number>();
+  const nodeLockMap = new Map<number, { fixX: boolean; fixY: boolean; fixZ: boolean }>();
   const resolvedFixed: { target: SimulationFaceTarget; face: DisplayFace }[] = [];
-  for (const target of study.fixedFaces) {
+  for (const rawTarget of study.fixedFaces) {
+    const target = rawTarget as SimulationFaceTargetWithConstraint;
     const face = resolveSimulationFace(body, target);
     if (!face) continue;
     resolvedFixed.push({ target, face });
-    for (const ni of selectFeaNodesForFace(grid, body.mesh, face.index)) fixedNodeSet.add(ni);
+    const kind = target.constraintKind ?? 'fixed';
+    const normalAxis = target.normalAxis ?? dominantAxisFromNormal(face.normal ?? target.normal);
+    const locks = resolveConstraintAxisLocks({ kind, normalAxis });
+    for (const ni of selectFeaNodesForFace(grid, body.mesh, face.index)) {
+      const prev = nodeLockMap.get(ni);
+      if (prev) {
+        prev.fixX = prev.fixX || locks.fixX;
+        prev.fixY = prev.fixY || locks.fixY;
+        prev.fixZ = prev.fixZ || locks.fixZ;
+      } else {
+        nodeLockMap.set(ni, { fixX: locks.fixX, fixY: locks.fixY, fixZ: locks.fixZ });
+      }
+    }
   }
-  if (fixedNodeSet.size < 3) return ERR_INSUFFICIENT_FIXED_NODES;
+  if (nodeLockMap.size < 3) return ERR_INSUFFICIENT_FIXED_NODES;
 
-  const fixedLocks = resolveConstraintAxisLocks({ kind: 'fixed' });
-  const constraints: FeaFixedConstraint[] = [...fixedNodeSet].map(nodeIndex => ({
-    nodeIndex,
-    fixX: fixedLocks.fixX,
-    fixY: fixedLocks.fixY,
-    fixZ: fixedLocks.fixZ,
-  }));
+  let constrainedDofCount = 0;
+  const constraints: FeaFixedConstraint[] = [];
+  for (const [nodeIndex, locks] of nodeLockMap.entries()) {
+    if (locks.fixX) constrainedDofCount++;
+    if (locks.fixY) constrainedDofCount++;
+    if (locks.fixZ) constrainedDofCount++;
+    constraints.push({
+      nodeIndex,
+      fixX: locks.fixX,
+      fixY: locks.fixY,
+      fixZ: locks.fixZ,
+    });
+  }
 
   const loads: FeaNodalLoad[] = [];
   const resolvedLoads: { load: SimulationForceLoad; face: DisplayFace; vectorN: Vec3 }[] = [];
@@ -713,7 +776,12 @@ export function solveStudioSimulation(
     const dir = loadDirectionVector(load.direction, face.normal);
     const totalVec: Vec3 = [dir[0] * load.magnitudeN, dir[1] * load.magnitudeN, dir[2] * load.magnitudeN];
     resolvedLoads.push({ load, face, vectorN: totalVec });
-    const faceNodes = selectFeaNodesForFace(grid, body.mesh, face.index).filter(ni => !fixedNodeSet.has(ni));
+    const faceNodes = selectFeaNodesForFace(grid, body.mesh, face.index).filter(ni => {
+      const lock = nodeLockMap.get(ni);
+      if (!lock) return true;
+      // Exclude nodes that are rigidly fixed in all 3 axes; roller nodes remain free tangentially (#1510).
+      return !(lock.fixX && lock.fixY && lock.fixZ);
+    });
     if (!faceNodes.length) continue;
     loadedNodeCount += faceNodes.length;
     const perNode: Vec3 = [totalVec[0] / faceNodes.length, totalVec[1] / faceNodes.length, totalVec[2] / faceNodes.length];
@@ -722,22 +790,57 @@ export function solveStudioSimulation(
 
   if (!loads.length && !study.gravity) return ERR_NO_FREE_LOAD_NODES;
 
-  const fea = solveStructuralFea3D({
-    mesh: grid.mesh,
-    material,
-    constraints,
-    loads,
-    gravityMPerS2: study.gravity ? GRAVITY_Z_M_PER_S2 : undefined,
-    formulation: 'sri',
-    tolerance: 1e-6,
-    maxIterations: 2500,
-  });
+  let fea: FeaSolveResult;
+  try {
+    fea = solveStructuralFea3D({
+      mesh: grid.mesh,
+      material,
+      constraints,
+      loads,
+      gravityMPerS2: study.gravity ? GRAVITY_Z_M_PER_S2 : undefined,
+      formulation: 'sri',
+      tolerance: 1e-6,
+      maxIterations: 2500,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const isRigidBody = /rigid[- ]?body|insufficient|singular|rank|unconstrained/i.test(msg);
+    return {
+      ok: false,
+      message: msg,
+      ...(isRigidBody ? { errorKey: 'simulate.error.rigidBodyInsufficient' as const } : {}),
+    };
+  }
 
   const diag = Math.hypot(grid.max[0] - grid.min[0], grid.max[1] - grid.min[1], grid.max[2] - grid.min[2]);
   const refined = buildRefinedDisplayMesh(body.mesh, Math.max(1.5, diag / 14));
   const targetSafetyFactor = study.targetSafetyFactor ?? 2.0;
   const displayField = study.displayField ?? 'vonMises';
   const map = buildSimulationScalarMap(body.key, refined, grid, fea, material, displayField, targetSafetyFactor);
+
+  // Sample per-vertex unscaled displacement vectors (mm) onto the refined display mesh so changing
+  // deformation scale (0 -> 100x) updates 3D CPU & WebGPU viewport geometry in O(V) without re-solving (#1511).
+  const vertCount = refined.positions.length / 3;
+  const dispX = new Float64Array(grid.mesh.nodeCount);
+  const dispY = new Float64Array(grid.mesh.nodeCount);
+  const dispZ = new Float64Array(grid.mesh.nodeCount);
+  for (let ni = 0; ni < grid.mesh.nodeCount; ni++) {
+    dispX[ni] = fea.displacementsMM[ni * 3];
+    dispY[ni] = fea.displacementsMM[ni * 3 + 1];
+    dispZ[ni] = fea.displacementsMM[ni * 3 + 2];
+  }
+  const refinedDisplacements = new Float32Array(refined.positions.length);
+  for (let vi = 0; vi < vertCount; vi++) {
+    const vx = refined.positions[vi * 3];
+    const vy = refined.positions[vi * 3 + 1];
+    const vz = refined.positions[vi * 3 + 2];
+    refinedDisplacements[vi * 3] = sampleNodalFieldTrilinear(grid, dispX, vx, vy, vz);
+    refinedDisplacements[vi * 3 + 1] = sampleNodalFieldTrilinear(grid, dispY, vx, vy, vz);
+    refinedDisplacements[vi * 3 + 2] = sampleNodalFieldTrilinear(grid, dispZ, vx, vy, vz);
+  }
+
+  const largeDeformationRatio = diag > 1e-6 ? fea.maxDisplacementMM / diag : 0;
+  const largeDeformationWarning = Number.isFinite(largeDeformationRatio) && largeDeformationRatio > 0.05;
 
   const rx = fea.totalAppliedForceN[0] + fea.totalReactionForceN[0];
   const ry = fea.totalAppliedForceN[1] + fea.totalReactionForceN[1];
@@ -774,12 +877,90 @@ export function solveStudioSimulation(
     reactionBalanceErrN,
     targetSafetyFactor,
     passesTargetSf: fea.minSafetyFactor >= targetSafetyFactor,
-    fixedNodeCount: fixedNodeSet.size,
+    fixedNodeCount: nodeLockMap.size,
+    constrainedDofCount,
     loadedNodeCount,
+    partCharacteristicLengthMm: diag,
+    largeDeformationRatio,
+    largeDeformationWarning,
     meshTier,
     minAspectRatio,
     nodeSamples,
+    refinedDisplacements,
     scalarMaps: [map],
     resolvedFaces: { fixed: resolvedFixed, loads: resolvedLoads },
   };
+}
+
+/**
+ * Produces deformed + custom-legend-remapped `ScalarMap[]` for live 3D CPU & WebGPU viewport display (#1511).
+ * When `deformScale > 0`, displaces each refined mesh vertex by `u * deformScale` and recomputes triangle normals.
+ */
+export function applyFeaDeformationAndLegend(
+  outcome: StudioSimulationResult,
+  deformScale: number,
+  customLegendRange?: { readonly min: number; readonly max: number } | null,
+): ScalarMap[] {
+  const safeScale = Number.isFinite(deformScale) && deformScale >= 0 && deformScale <= 10_000 ? deformScale : 0;
+  const hasCustomRange = Boolean(
+    customLegendRange
+    && Number.isFinite(customLegendRange.min)
+    && Number.isFinite(customLegendRange.max)
+    && customLegendRange.min < customLegendRange.max,
+  );
+  if (safeScale === 0 && !hasCustomRange) return outcome.scalarMaps;
+
+  return outcome.scalarMaps.map(map => {
+    let nextMesh = map.mesh;
+    if (safeScale > 0 && map.mesh && outcome.refinedDisplacements && outcome.refinedDisplacements.length === map.mesh.positions.length) {
+      const basePos = map.mesh.positions;
+      const disp = outcome.refinedDisplacements;
+      const nextPos = new Float32Array(basePos.length);
+      for (let i = 0; i < basePos.length; i++) {
+        nextPos[i] = basePos[i] + disp[i] * safeScale;
+      }
+      const nextNrm = new Float32Array(map.mesh.normals.length);
+      const idx = map.mesh.indices;
+      for (let t = 0; t + 2 < idx.length; t += 3) {
+        const i0 = idx[t] * 3, i1 = idx[t + 1] * 3, i2 = idx[t + 2] * 3;
+        const ax = nextPos[i1] - nextPos[i0], ay = nextPos[i1 + 1] - nextPos[i0 + 1], az = nextPos[i1 + 2] - nextPos[i0 + 2];
+        const bx = nextPos[i2] - nextPos[i0], by = nextPos[i2 + 1] - nextPos[i0 + 1], bz = nextPos[i2 + 2] - nextPos[i0 + 2];
+        const nx = ay * bz - az * by;
+        const ny = az * bx - ax * bz;
+        const nz = ax * by - ay * bx;
+        const len = Math.hypot(nx, ny, nz);
+        const ux = len > 1e-12 ? nx / len : map.mesh.normals[i0];
+        const uy = len > 1e-12 ? ny / len : map.mesh.normals[i0 + 1];
+        const uz = len > 1e-12 ? nz / len : map.mesh.normals[i0 + 2];
+        nextNrm[i0] = ux; nextNrm[i0 + 1] = uy; nextNrm[i0 + 2] = uz;
+        nextNrm[i1] = ux; nextNrm[i1 + 1] = uy; nextNrm[i1 + 2] = uz;
+        nextNrm[i2] = ux; nextNrm[i2 + 1] = uy; nextNrm[i2 + 2] = uz;
+      }
+      nextMesh = {
+        ...map.mesh,
+        positions: nextPos,
+        normals: nextNrm,
+      };
+    }
+
+    let nextRange = map.range;
+    let nextStops = map.legend.stops;
+    if (hasCustomRange && customLegendRange) {
+      const lo = customLegendRange.min;
+      const hi = customLegendRange.max;
+      nextRange = [lo, hi];
+      const oldStops = map.legend.stops;
+      if (oldStops.length >= 2) {
+        const denom = Math.max(1, oldStops.length - 1);
+        nextStops = oldStops.map(([, color], i) => [lo + ((hi - lo) * i) / denom, color] as [number, string]);
+      }
+    }
+
+    return {
+      ...map,
+      ...(nextMesh ? { mesh: nextMesh } : {}),
+      range: nextRange,
+      legend: { ...map.legend, stops: nextStops },
+    };
+  });
 }

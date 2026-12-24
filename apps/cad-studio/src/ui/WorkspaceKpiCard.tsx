@@ -7,6 +7,7 @@ import {
   type KpiTone,
 } from '@/components/ui/kpi';
 import { Icon } from './atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export type { KpiTone };
 export type WorkspaceKpiMetric = KpiMetric;
@@ -54,6 +55,7 @@ export function WorkspaceReportExportBar({
   buildJson(): unknown;
   buildCsv(): string;
 }) {
+  const t = useStudioT();
   return (
     <ReportExportBar
       scopeLabel={workspace}
@@ -63,6 +65,9 @@ export function WorkspaceReportExportBar({
       buildJson={buildJson}
       buildCsv={buildCsv}
       icon={<Icon name="download" small />}
+      jsonLabel={t('simulate.report.exportJson')}
+      csvLabel={t('simulate.report.exportCsv')}
+      formatSavedNotice={filename => t('simulate.report.savedFile', { filename })}
     />
   );
 }

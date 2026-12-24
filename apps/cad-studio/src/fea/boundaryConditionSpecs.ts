@@ -36,6 +36,23 @@ export const MAX_PRESSURE_MPA = 1_000_000;
 export const MAX_LOAD_AREA_MM2 = 1_000_000_000;
 
 /**
+ * Resolves the dominant Cartesian axis (`x` | `y` | `z`) aligned with a B-Rep face normal.
+ * Defaults to `'z'` when no valid non-zero normal is supplied.
+ */
+export function dominantAxisFromNormal(normal?: readonly [number, number, number]): AxisName {
+  if (!normal || !Number.isFinite(normal[0]) || !Number.isFinite(normal[1]) || !Number.isFinite(normal[2])) {
+    return 'z';
+  }
+  const ax = Math.abs(normal[0]);
+  const ay = Math.abs(normal[1]);
+  const az = Math.abs(normal[2]);
+  if (ax <= 1e-9 && ay <= 1e-9 && az <= 1e-9) return 'z';
+  if (ax >= ay && ax >= az) return 'x';
+  if (ay >= ax && ay >= az) return 'y';
+  return 'z';
+}
+
+/**
  * Maps high-level constraint kinds (fixed, roller, pin, prescribed displacement)
  * to per-axis translational lock flags consumed by the FEA solver.
  */

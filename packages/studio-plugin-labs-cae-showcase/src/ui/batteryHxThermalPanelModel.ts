@@ -41,6 +41,48 @@ export interface HeatExchangerPreset {
   readonly foulingFactorM2KPerW: number;
 }
 
+export interface BatteryChemistryLimits {
+  readonly maxOperatingTempC: number;
+  readonly runawayTempC: number;
+}
+
+export const BATTERY_CHEMISTRY_LIMITS: Readonly<Record<BatteryCellChemistry, BatteryChemistryLimits>> = Object.freeze({
+  nmc811: { maxOperatingTempC: 55, runawayTempC: 150 },
+  lfp: { maxOperatingTempC: 60, runawayTempC: 230 },
+  nca: { maxOperatingTempC: 55, runawayTempC: 145 },
+  lto: { maxOperatingTempC: 65, runawayTempC: 260 },
+});
+
+export interface BatteryThermalSafetySummary {
+  readonly maxCellTempC: number;
+  readonly maxOperatingTempC: number;
+  readonly runawayTempC: number;
+  readonly withinOperatingWindow: boolean;
+  readonly runawayMarginC: number;
+}
+
+/**
+ * Evaluates battery pack thermal safety consistently against the displayed worst-case cell
+ * temperature (steady-state vs transient peak) so over-temp cells never show "Window Safe" (#1511).
+ */
+export function resolveBatteryThermalSafety(
+  chemistry: BatteryCellChemistry,
+  result: BatteryPackThermalResult,
+): BatteryThermalSafetySummary {
+  const limits = BATTERY_CHEMISTRY_LIMITS[chemistry] ?? BATTERY_CHEMISTRY_LIMITS.nmc811;
+  const transientTempC = (result as { readonly peakCellTempC?: number }).peakCellTempC;
+  const maxCellTempC = Number.isFinite(transientTempC)
+    ? Math.max(result.steadyStateMaxCellTempC, transientTempC as number)
+    : result.steadyStateMaxCellTempC;
+  return {
+    maxCellTempC,
+    maxOperatingTempC: limits.maxOperatingTempC,
+    runawayTempC: limits.runawayTempC,
+    withinOperatingWindow: maxCellTempC <= limits.maxOperatingTempC,
+    runawayMarginC: limits.runawayTempC - maxCellTempC,
+  };
+}
+
 export const BATTERY_CHEMISTRY_OPTIONS: readonly SelectOption<BatteryCellChemistry>[] = [
   { value: 'nmc811', label: 'NMC 811 (3.65V · Max 55°C · Runaway 150°C)' },
   { value: 'lfp', label: 'LFP LiFePO4 (3.20V · Max 60°C · Runaway 230°C)' },

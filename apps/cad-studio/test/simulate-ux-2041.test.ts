@@ -66,7 +66,7 @@ test('#2041 SimulateWorkspacePanel renders non-wrapping Digital Twin protocol an
   }));
 
   assert.match(twinHtml, /whitespace-nowrap shrink-0[^>]*>exact-id/);
-  assert.match(twinHtml, /grid-template-columns:1fr 96px/);
+  assert.match(twinHtml, /grid-cols-2/);
   assert.match(twinHtml, /aria-label="Telemetry protocol"/);
 });
 

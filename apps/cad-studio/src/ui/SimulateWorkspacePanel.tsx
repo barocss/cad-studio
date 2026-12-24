@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSimulatePanelSession } from '../app/workspacePanelSession';
 import {
+  dominantAxisFromNormal,
   pressureToTotalForceN,
   resolveConstraintAxisLocks,
   validateCustomMaterialProperties,
@@ -12,10 +13,10 @@ import {
   type MeshRunSnapshot,
 } from '../fea/meshConvergenceHint';
 import {
-  clampLegendRange,
   findStressExtrema,
   probeNearestNode,
   scaleDeformedPosition,
+  validateLegendRangeInput,
 } from '../fea/resultProbe';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { STATIC_FEA_MATERIALS } from '../fea/feaMaterialsStatic';
@@ -38,7 +39,9 @@ import { resolveTelemetryDisplayState } from '../fea/telemetrySourceState';
 import type { FaceRef } from '../viewport/renderer';
 import {
   buildAutoCantileverStudy,
+  detectFixedLoadFaceConflicts,
   formatFeaSafetyFactor,
+  type SimulationFaceTargetWithConstraint,
   type StudioSimulationOutcome,
 } from '../viewport/simulationFea';
 import {
@@ -90,6 +93,14 @@ export interface SimulateWorkspacePanelProps {
   onDynamicsTransformsChange?: (transforms: Map<number, Float64Array> | null) => void;
   onCommitDoc?: (nextDoc: StudioDoc) => void;
   onFocusBody?: (bodyIndex: number, bodyKey: string) => void;
+  /** Controlled 3D deformation scale factor mirrored into the viewport mesh renderer (#1511). */
+  deformScale?: number;
+  onDeformScaleChange?: (scale: number) => void;
+  /** Controlled custom legend range mirrored into the viewport contour colormap (#1511). */
+  onCustomLegendRangeChange?: (range: { readonly min: number; readonly max: number } | null) => void;
+  /** 3D viewport click world point for interactive nearest-node probing (#1511). */
+  probePoint?: readonly [number, number, number] | null;
+  onProbePointChange?: (point: readonly [number, number, number] | null) => void;
 }
 
 const MATERIAL_OPTIONS: readonly { id: SimulationMaterialId; label: string }[] = [
@@ -100,14 +111,14 @@ const MATERIAL_OPTIONS: readonly { id: SimulationMaterialId; label: string }[] =
   { id: 'abs', label: 'ABS Thermoplastic' },
 ];
 
-const DIRECTION_OPTIONS: readonly { id: SimulationLoadDirection; label: string }[] = [
-  { id: 'normal', label: 'Face Normal (Inward)' },
-  { id: '-z', label: '-Z (Down)' },
-  { id: '+z', label: '+Z (Up)' },
-  { id: '-y', label: '-Y' },
-  { id: '+y', label: '+Y' },
-  { id: '-x', label: '-X' },
-  { id: '+x', label: '+X' },
+const DIRECTION_OPTIONS: readonly { id: SimulationLoadDirection; labelKey: 'simulate.dir.normal' | 'simulate.dir.negZ' | 'simulate.dir.posZ' | 'simulate.dir.negY' | 'simulate.dir.posY' | 'simulate.dir.negX' | 'simulate.dir.posX' }[] = [
+  { id: 'normal', labelKey: 'simulate.dir.normal' },
+  { id: '-z', labelKey: 'simulate.dir.negZ' },
+  { id: '+z', labelKey: 'simulate.dir.posZ' },
+  { id: '-y', labelKey: 'simulate.dir.negY' },
+  { id: '+y', labelKey: 'simulate.dir.posY' },
+  { id: '-x', labelKey: 'simulate.dir.negX' },
+  { id: '+x', labelKey: 'simulate.dir.posX' },
 ];
 
 const DISPLAY_FIELDS: readonly { id: SimulationDisplayField; label: string }[] = [
@@ -249,26 +260,32 @@ export function resolveSimulateTwinVisibility(input: SimulateTwinVisibilityInput
   };
 }
 
-/** Humanizes raw kernel B-Rep face identifiers (e.g. `n1.side3` -> `Side Face 4`, `n1.top` -> `Top Face`) for UI display. */
-export function humanizeBrepFaceLabel(raw: string): string {
+/** Humanizes raw kernel B-Rep face identifiers (e.g. `n1.side3` -> `Side Face 4` / `측면 4`, `n1.top` -> `Top Face` / `상단 면`) for UI display. */
+export function humanizeBrepFaceLabel(
+  raw: string,
+  t?: (key: Parameters<ReturnType<typeof useStudioT>>[0], vars?: Record<string, string | number>) => string,
+): string {
   const cleaned = raw.replace(/#\d+/g, '').trim();
   const suffix = cleaned.includes('.') ? cleaned.slice(cleaned.lastIndexOf('.') + 1) : cleaned;
   const low = suffix.toLowerCase();
-  if (low === 'top') return 'Top Face';
-  if (low === 'bottom') return 'Bottom Face';
-  if (low === 'front') return 'Front Face';
-  if (low === 'back') return 'Back Face';
-  if (low === 'left') return 'Left Face';
-  if (low === 'right') return 'Right Face';
+  if (low === 'top') return t ? t('simulate.face.top') : 'Top Face';
+  if (low === 'bottom') return t ? t('simulate.face.bottom') : 'Bottom Face';
+  if (low === 'front') return t ? t('simulate.face.front') : 'Front Face';
+  if (low === 'back') return t ? t('simulate.face.back') : 'Back Face';
+  if (low === 'left') return t ? t('simulate.face.left') : 'Left Face';
+  if (low === 'right') return t ? t('simulate.face.right') : 'Right Face';
   const sideMatch = /^side(\d+)$/i.exec(low);
-  if (sideMatch) return `Side Face ${Number(sideMatch[1]) + 1}`;
-  if (low === 'face' || low === 'cap') return 'Feature Face';
-  if (low.includes('hole') || low.includes('bore') || low.includes('cyl')) return 'Cylindrical Face';
-  if (low.includes('fillet')) return 'Fillet Face';
-  if (low.includes('chamfer')) return 'Chamfer Face';
+  if (sideMatch) {
+    const idx = Number(sideMatch[1]) + 1;
+    return t ? t('simulate.face.side', { index: idx }) : `Side Face ${idx}`;
+  }
+  if (low === 'face' || low === 'cap') return t ? t('simulate.face.feature') : 'Feature Face';
+  if (low.includes('hole') || low.includes('bore') || low.includes('cyl')) return t ? t('simulate.face.cylindrical') : 'Cylindrical Face';
+  if (low.includes('fillet')) return t ? t('simulate.face.fillet') : 'Fillet Face';
+  if (low.includes('chamfer')) return t ? t('simulate.face.chamfer') : 'Chamfer Face';
   return suffix
     .replace(/[_-]+/g, ' ')
-    .replace(/\b\w/g, ch => ch.toUpperCase()) || 'Selected Face';
+    .replace(/\b\w/g, ch => ch.toUpperCase()) || (t ? t('simulate.face.selected') : 'Selected Face');
 }
 
 function faceTargetFromPick(bodies: readonly BodyResult[], ref: FaceRef | undefined): {
@@ -317,6 +334,11 @@ export function SimulateWorkspacePanel({
   onDynamicsTransformsChange,
   onCommitDoc,
   onFocusBody,
+  deformScale,
+  onDeformScaleChange,
+  onCustomLegendRangeChange,
+  probePoint,
+  onProbePointChange,
 }: SimulateWorkspacePanelProps) {
   const locale = useStudioLocale();
   const t = useStudioT();
@@ -348,8 +370,8 @@ export function SimulateWorkspacePanel({
   const draftPressureText = simulateSession.draftPressureText;
   const setDraftPressureText = (next: string) => patchSimulateSession({ draftPressureText: next });
   const [bcValidationError, setBcValidationError] = useState<'simulate.error.invalidPressure' | 'simulate.error.invalidArea' | null>(null);
-  const [deformScaleText, setDeformScaleText] = useState('10');
-  const [legendMinText, setLegendMinText] = useState('0');
+  const [deformScaleText, setDeformScaleText] = useState(() => String(deformScale ?? 10));
+  const [legendMinText, setLegendMinText] = useState('');
   const [legendMaxText, setLegendMaxText] = useState('');
   const [probeCoords, setProbeCoords] = useState<readonly [number, number, number] | null>(null);
   const prevRunRef = useRef<MeshRunSnapshot | null>(null);
@@ -371,6 +393,7 @@ export function SimulateWorkspacePanel({
       if (detail.subAction === 'simulate-static') setAdvancedStudy('static');
       else if (detail.subAction === 'simulate-modal') setAdvancedStudy('modal');
       else if (detail.subAction === 'simulate-buckling') setAdvancedStudy('buckling');
+      else if (detail.subAction === 'simulate-thermal') setAdvancedStudy('thermal');
     };
     window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
     return () => window.removeEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
@@ -421,10 +444,32 @@ export function SimulateWorkspacePanel({
     ? digitalTwinSession.frames[Math.max(0, Math.min(digitalTwinSession.frames.length - 1, twinReplayIndex))]
     : null;
 
+  const pickedNormalAxis = dominantAxisFromNormal(picked?.target.normal);
   const constraintAxisLocks = useMemo(
-    () => resolveConstraintAxisLocks({ kind: constraintKind, normalAxis: 'z' }),
-    [constraintKind],
+    () => resolveConstraintAxisLocks({ kind: constraintKind, normalAxis: pickedNormalAxis }),
+    [constraintKind, pickedNormalAxis],
   );
+  const fixedLoadConflicts = useMemo(() => detectFixedLoadFaceConflicts(study), [study]);
+  const convergenceBaselineKey = useMemo(() => {
+    const fixedKey = study.fixedFaces
+      .map(raw => {
+        const f = raw as SimulationFaceTargetWithConstraint;
+        return `${f.bodyKey}:${f.face}:${f.constraintKind ?? 'fixed'}:${f.normalAxis ?? ''}`;
+      })
+      .sort()
+      .join(',');
+    const loadKey = study.loads
+      .map(l => `${l.target.bodyKey}:${l.target.face}:${l.direction}:${l.magnitudeN}`)
+      .sort()
+      .join(',');
+    return `${docGeneration ?? 0}|${study.material}|${study.gravity ? 1 : 0}|${fixedKey}|${loadKey}`;
+  }, [docGeneration, study.material, study.gravity, study.fixedFaces, study.loads]);
+
+  // Immediately invalidate mesh-convergence baseline snapshot whenever loads, supports, or material change (#1510).
+  useEffect(() => {
+    prevRunRef.current = null;
+    setPreviousSnapshot(null);
+  }, [convergenceBaselineKey]);
   const customMaterialValidation = useMemo(
     () => validateCustomMaterialProperties({
       youngsModulusMpa: matSpec.youngsModulusMPa,
@@ -469,9 +514,28 @@ export function SimulateWorkspacePanel({
 
   const probedNode = useMemo(() => {
     if (!outcome?.ok || !outcome.nodeSamples || !outcome.nodeSamples.length) return null;
-    const target = probeCoords ?? stressExtrema?.max.position ?? outcome.nodeSamples[0].position;
+    const target = probePoint ?? probeCoords ?? stressExtrema?.max.position ?? outcome.nodeSamples[0].position;
     return probeNearestNode(outcome.nodeSamples, target);
-  }, [outcome, probeCoords, stressExtrema]);
+  }, [outcome, probePoint, probeCoords, stressExtrema]);
+
+  const activeFieldUnit = activeField === 'displacement' ? 'mm' : activeField === 'safetyFactor' ? 'SF' : 'MPa';
+  const activeFieldBounds = useMemo<[number, number]>(() => {
+    if (!outcome?.ok) return [0, 1];
+    const mapRange = outcome.scalarMaps[0]?.range;
+    if (mapRange && Number.isFinite(mapRange[0]) && Number.isFinite(mapRange[1]) && mapRange[1] > mapRange[0]) {
+      return [mapRange[0], mapRange[1]];
+    }
+    if (activeField === 'displacement') return [0, Math.max(1e-4, outcome.fea.maxDisplacementMM)];
+    if (activeField === 'safetyFactor') return [0, Math.max(4, Math.min(10, outcome.targetSafetyFactor * 3))];
+    return [stressExtrema?.min.vonMisesMpa ?? 0, Math.max(1e-2, stressExtrema?.max.vonMisesMpa ?? outcome.fea.maxVonMisesMPa)];
+  }, [outcome, activeField, stressExtrema]);
+
+  // Reset custom legend inputs when switching contour field so old MPa bounds never linger in mm/SF mode (#1511).
+  useEffect(() => {
+    setLegendMinText('');
+    setLegendMaxText('');
+    onCustomLegendRangeChange?.(null);
+  }, [activeField, onCustomLegendRangeChange]);
 
   const deformedPeakOutcome = useMemo(() => {
     if (!stressExtrema) return null;
@@ -482,7 +546,7 @@ export function SimulateWorkspacePanel({
         stressExtrema.max.displacement,
         scaleNum,
       );
-      return { ok: true as const, position: pos };
+      return { ok: true as const, position: pos, scaleNum };
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       const errorKey: 'simulate.error.invalidDeformationScale' | 'simulate.error.invalidProbeVector' =
@@ -491,16 +555,30 @@ export function SimulateWorkspacePanel({
     }
   }, [stressExtrema, deformScaleText]);
 
-  const clampedLegend = useMemo(() => {
-    if (!stressExtrema) return null;
-    const parsedMin = legendMinText.trim() === '' ? stressExtrema.min.vonMisesMpa : Number(legendMinText);
-    const parsedMax = legendMaxText.trim() === '' ? stressExtrema.max.vonMisesMpa : Number(legendMaxText);
-    return clampLegendRange(
-      { min: parsedMin, max: parsedMax },
-      stressExtrema.min.vonMisesMpa,
-      stressExtrema.max.vonMisesMpa,
-    );
-  }, [stressExtrema, legendMinText, legendMaxText]);
+  useEffect(() => {
+    if (!onDeformScaleChange) return;
+    if (deformedPeakOutcome?.ok) {
+      onDeformScaleChange(deformedPeakOutcome.scaleNum);
+    }
+  }, [deformedPeakOutcome, onDeformScaleChange]);
+
+  const legendRangeValidation = useMemo(() => {
+    if (!outcome?.ok) return null;
+    return validateLegendRangeInput(legendMinText, legendMaxText, activeFieldBounds[0], activeFieldBounds[1]);
+  }, [outcome, legendMinText, legendMaxText, activeFieldBounds]);
+
+  useEffect(() => {
+    if (!onCustomLegendRangeChange) return;
+    if (legendMinText.trim() === '' && legendMaxText.trim() === '') {
+      onCustomLegendRangeChange(null);
+      return;
+    }
+    if (legendRangeValidation?.valid) {
+      onCustomLegendRangeChange(legendRangeValidation.range);
+    } else {
+      onCustomLegendRangeChange(null);
+    }
+  }, [legendMinText, legendMaxText, legendRangeValidation, onCustomLegendRangeChange]);
 
   const applyPressureAsForce = () => {
     setBcValidationError(null);
@@ -560,7 +638,12 @@ export function SimulateWorkspacePanel({
   const addFixedFace = () => {
     if (!picked) return;
     if (study.fixedFaces.some(f => f.bodyKey === picked.target.bodyKey && f.face === picked.target.face)) return;
-    updateStudy({ fixedFaces: [...study.fixedFaces, picked.target] });
+    const targetWithConstraint: SimulationFaceTargetWithConstraint = {
+      ...picked.target,
+      constraintKind,
+      normalAxis: dominantAxisFromNormal(picked.target.normal),
+    };
+    updateStudy({ fixedFaces: [...study.fixedFaces, targetWithConstraint] });
   };
 
   const removeFixedFace = (index: number) => {
@@ -765,31 +848,32 @@ export function SimulateWorkspacePanel({
             >
               {picked ? (
                 <>
-                  {t('simulate.pickedFace')} <span className="font-medium">{humanizeBrepFaceLabel(picked.target.face)}</span> ({picked.areaMM2.toFixed(1)} mm²)
+                  {t('simulate.pickedFace')} <span className="font-medium">{humanizeBrepFaceLabel(picked.target.face, t)}</span> ({picked.areaMM2.toFixed(1)} mm²)
                 </>
               ) : (
                 t('simulate.twinPickHint')
               )}
             </StatusBanner>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 96px', gap: 6, marginTop: 6 }}>
-              <label className="muted small" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <span>{t('simulate.twinSensorLabel')}</span>
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+              <label className="muted small flex min-w-0 flex-col gap-0.5">
+                <span className="truncate">{t('simulate.twinSensorLabel')}</span>
                 <Input
                   type="text"
                   aria-label="Telemetry sensor label"
+                  className="w-full min-w-0"
                   value={draftSensorLabel}
                   onChange={e => setDraftSensorLabel(e.target.value)}
                   onKeyDown={e => e.stopPropagation()}
                 />
               </label>
-              <label className="muted small" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <span>{t('simulate.twinProtocol')}</span>
+              <label className="muted small flex min-w-0 flex-col gap-0.5">
+                <span className="truncate">{t('simulate.twinProtocol')}</span>
                 <Select
                   value={draftSensorProtocol}
                   onValueChange={value => setDraftSensorProtocol(value as SimulationTelemetryProtocol)}
                 >
-                  <SelectTrigger className="w-full" aria-label="Telemetry protocol">
+                  <SelectTrigger className="w-full min-w-0" aria-label="Telemetry protocol">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -985,6 +1069,7 @@ export function SimulateWorkspacePanel({
               <SelectItem value="8">{t('simulate.meshCoarse')}</SelectItem>
               <SelectItem value="10">{t('simulate.meshMedium')}</SelectItem>
               <SelectItem value="14">{t('simulate.meshFine')}</SelectItem>
+              <SelectItem value="20">{t('simulate.meshUltraFine')}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -1023,7 +1108,7 @@ export function SimulateWorkspacePanel({
         >
           {picked ? (
             <>
-              {t('simulate.pickedFace')} <span className="mono">{humanizeBrepFaceLabel(picked.target.face)}</span> ({picked.areaMM2.toFixed(1)} mm²)
+              {t('simulate.pickedFace')} <span className="mono">{humanizeBrepFaceLabel(picked.target.face, t)}</span> ({picked.areaMM2.toFixed(1)} mm²)
             </>
           ) : (
             t('simulate.pickFaceHint')
@@ -1087,7 +1172,7 @@ export function SimulateWorkspacePanel({
               </SelectTrigger>
               <SelectContent>
                 {DIRECTION_OPTIONS.map(d => (
-                  <SelectItem key={d.id} value={d.id}>{d.label}</SelectItem>
+                  <SelectItem key={d.id} value={d.id}>{t(d.labelKey)}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -1156,17 +1241,37 @@ export function SimulateWorkspacePanel({
           </StatusBanner>
         )}
 
+        {fixedLoadConflicts.length > 0 && (
+          <StatusBanner tone="warn" className="mt-1.5 text-[11px]" data-simulate-bc-conflict="true">
+            {t('simulate.warn.fixedLoadConflict', {
+              faces: fixedLoadConflicts.map(f => humanizeBrepFaceLabel(f, t)).join(', '),
+            })}
+          </StatusBanner>
+        )}
+
         <div style={{ marginTop: 8 }}>
           <div className="muted small" style={{ fontWeight: 600 }}>{t('simulate.fixedSupports', { count: study.fixedFaces.length })}</div>
           {study.fixedFaces.length === 0 && <div className="muted small">{t('simulate.noneAssigned')}</div>}
-          {study.fixedFaces.map((f, idx) => (
-            <div key={`${f.bodyKey}:${f.face}`} className="kv" style={{ alignItems: 'center', marginTop: 2 }}>
-              <span className="text-[11px] font-medium" title={f.face}>{humanizeBrepFaceLabel(f.face)}</span>
-              <Button type="button" size="xs" variant="ghost" aria-label={`Remove fixed support ${humanizeBrepFaceLabel(f.face)}`} onClick={() => removeFixedFace(idx)}>
-                {t('simulate.remove')}
-              </Button>
-            </div>
-          ))}
+          {study.fixedFaces.map((rawFace, idx) => {
+            const f = rawFace as SimulationFaceTargetWithConstraint;
+            const kind = f.constraintKind ?? 'fixed';
+            const kindLabel = kind === 'roller'
+              ? `${t('simulate.bc.kindRoller')} ${(f.normalAxis ?? dominantAxisFromNormal(f.normal)).toUpperCase()}`
+              : kind === 'pin'
+                ? t('simulate.bc.kindPin')
+                : t('simulate.bc.kindFixed');
+            return (
+              <div key={`${f.bodyKey}:${f.face}`} className="kv" style={{ alignItems: 'center', marginTop: 2 }}>
+                <span className="text-[11px] font-medium" title={f.face}>
+                  {humanizeBrepFaceLabel(f.face, t)}{' '}
+                  <span className="text-[10px] text-muted-foreground">({kindLabel})</span>
+                </span>
+                <Button type="button" size="xs" variant="ghost" aria-label={`Remove fixed support ${humanizeBrepFaceLabel(f.face, t)}`} onClick={() => removeFixedFace(idx)}>
+                  {t('simulate.remove')}
+                </Button>
+              </div>
+            );
+          })}
         </div>
 
         <div style={{ marginTop: 8 }}>
@@ -1179,7 +1284,7 @@ export function SimulateWorkspacePanel({
             <div key={load.id} className="mt-1 flex flex-col gap-0.5">
               <div className="kv" style={{ alignItems: 'center', gap: 4 }}>
                 <span className="text-[11px] font-medium" title={load.target.face}>
-                  {humanizeBrepFaceLabel(load.target.face)} · {load.direction}
+                  {humanizeBrepFaceLabel(load.target.face, t)} · {load.direction}
                 </span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <Input
@@ -1352,6 +1457,16 @@ export function SimulateWorkspacePanel({
                 PCG solver reached max iterations — try a finer Mesh Grid or assign larger planar faces for Fixed Support and Force Load.
               </StatusBanner>
             )}
+            {outcome.largeDeformationWarning && (
+              <StatusBanner tone="warn" className="mb-1.5" data-simulate-large-deformation-warning="true">
+                {t('simulate.warn.largeDeformation', {
+                  dispMm: outcome.fea.maxDisplacementMM >= 1000
+                    ? outcome.fea.maxDisplacementMM.toExponential(1)
+                    : outcome.fea.maxDisplacementMM.toFixed(2),
+                  pct: (outcome.largeDeformationRatio * 100).toFixed(1),
+                })}
+              </StatusBanner>
+            )}
             <WorkspaceKpiGrid
               workspace="simulate"
               metrics={[
@@ -1394,7 +1509,7 @@ export function SimulateWorkspacePanel({
                 />
                 <PropertyRow
                   label={t('simulate.row.equilibrium')}
-                  value={`${outcome.fea.converged ? 'CONVERGED' : 'MAX ITER'} · |ΣF| ${outcome.reactionBalanceErrN} N · ${outcome.fixedNodeCount} fix / ${outcome.loadedNodeCount} load`}
+                  value={`${outcome.fea.converged ? t('simulate.solver.converged') : t('simulate.solver.maxIter')} · |ΣF| ${outcome.reactionBalanceErrN} N · ${t('simulate.solver.fixLoadCount', { fix: outcome.constrainedDofCount ?? outcome.fixedNodeCount * 3, load: outcome.loadedNodeCount })}`}
                 />
               </div>
             </details>
@@ -1457,9 +1572,12 @@ export function SimulateWorkspacePanel({
                 {probedNode && (
                   <PropertyRow
                     label={t('simulate.probe.nodeLabel', { id: probedNode.nodeId })}
-                    value={`${probedNode.vonMisesMpa.toFixed(2)} MPa · SF ${formatFeaSafetyFactor(probedNode.safetyFactor)}`}
+                    value={`${probedNode.vonMisesMpa.toFixed(2)} MPa · ${Math.hypot(probedNode.displacement[0], probedNode.displacement[1], probedNode.displacement[2]).toFixed(3)} mm · SF ${formatFeaSafetyFactor(probedNode.safetyFactor)}`}
                   />
                 )}
+                <span className="text-[10px] text-muted-foreground" data-simulate-probe-click-hint="true">
+                  {t('simulate.probe.clickViewportHint')}
+                </span>
                 <div className="flex items-center justify-between gap-2 pt-0.5">
                   <span className="text-[11px] text-muted-foreground">{t('simulate.probe.deformScale')}</span>
                   <Input
@@ -1487,33 +1605,42 @@ export function SimulateWorkspacePanel({
                 <div className="grid grid-cols-2 gap-1.5 pt-0.5">
                   <Input
                     type="number"
-                    aria-label={`${t('simulate.probe.legendRange')} min`}
-                    className="h-7 text-xs"
+                    aria-label={`${t('simulate.probe.legendRangeUnit', { unit: activeFieldUnit })} min`}
+                    placeholder={activeFieldBounds[0].toFixed(2)}
+                    className={`h-7 text-xs ${legendRangeValidation && !legendRangeValidation.valid ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
                     value={legendMinText}
                     onChange={e => setLegendMinText(e.target.value)}
                     onKeyDown={e => e.stopPropagation()}
                   />
                   <Input
                     type="number"
-                    aria-label={`${t('simulate.probe.legendRange')} max`}
-                    className="h-7 text-xs"
+                    aria-label={`${t('simulate.probe.legendRangeUnit', { unit: activeFieldUnit })} max`}
+                    placeholder={activeFieldBounds[1].toFixed(2)}
+                    className={`h-7 text-xs ${legendRangeValidation && !legendRangeValidation.valid ? 'border-destructive focus-visible:ring-destructive/40' : ''}`}
                     value={legendMaxText}
                     onChange={e => setLegendMaxText(e.target.value)}
                     onKeyDown={e => e.stopPropagation()}
                   />
                 </div>
-                {clampedLegend && (
+                {legendRangeValidation && !legendRangeValidation.valid ? (
+                  <StatusBanner tone="danger" data-simulate-legend-error="true">
+                    {t(legendRangeValidation.errorKey)}
+                  </StatusBanner>
+                ) : legendRangeValidation?.valid ? (
                   <PropertyRow
-                    label={t('simulate.probe.legendRange')}
-                    value={`${clampedLegend.min.toFixed(2)} – ${clampedLegend.max.toFixed(2)} MPa`}
+                    label={t('simulate.probe.legendRangeUnit', { unit: activeFieldUnit })}
+                    value={`${legendRangeValidation.range.min.toFixed(2)} – ${legendRangeValidation.range.max.toFixed(2)} ${activeFieldUnit}`}
                   />
-                )}
+                ) : null}
                 <div className="flex gap-1">
                   <Button
                     type="button"
                     size="xs"
                     variant="outline"
-                    onClick={() => setProbeCoords(stressExtrema.max.position)}
+                    onClick={() => {
+                      setProbeCoords(stressExtrema.max.position);
+                      onProbePointChange?.(stressExtrema.max.position);
+                    }}
                   >
                     {t('simulate.probe.maxStress')}
                   </Button>
@@ -1521,7 +1648,10 @@ export function SimulateWorkspacePanel({
                     type="button"
                     size="xs"
                     variant="outline"
-                    onClick={() => setProbeCoords(stressExtrema.min.position)}
+                    onClick={() => {
+                      setProbeCoords(stressExtrema.min.position);
+                      onProbePointChange?.(stressExtrema.min.position);
+                    }}
                   >
                     {t('simulate.probe.minStress')}
                   </Button>

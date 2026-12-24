@@ -13,6 +13,7 @@ export type WorkspacePaletteSubAction =
   | 'simulate-static'
   | 'simulate-modal'
   | 'simulate-buckling'
+  | 'simulate-thermal'
   | 'render-lighting'
   | 'assembly-bom'
   | 'assembly-motion'
@@ -126,6 +127,15 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     group: 'inspect',
     keywords: 'buckling critical load lambda stability fea simulation 좌굴 선형 좌굴 임계 하중 좌굴 계수 해석',
     hint: 'Open Simulate workspace in Linear Buckling (λ_cr) analysis mode',
+    available: () => OK,
+  },
+  {
+    id: 'simulate-thermal-conduction',
+    label: '3D Thermal Conduction Analysis',
+    icon: 'analytics',
+    group: 'inspect',
+    keywords: 'thermal heat conduction temperature steady convection fea simulation 열 열전달 온도 전도 대류 열해석 해석',
+    hint: 'Open Simulate workspace in 3D Thermal Conduction analysis mode',
     available: () => OK,
   },
   {
@@ -401,6 +411,7 @@ const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.fr
   'simulate-static-stress': { workspace: 'Simulate', subAction: 'simulate-static' },
   'simulate-modal-analysis': { workspace: 'Simulate', subAction: 'simulate-modal' },
   'simulate-buckling-analysis': { workspace: 'Simulate', subAction: 'simulate-buckling' },
+  'simulate-thermal-conduction': { workspace: 'Simulate', subAction: 'simulate-thermal' },
   'workspace-open-render': { workspace: 'Render', subAction: 'open-workspace' },
   'render-material-lighting': { workspace: 'Render', subAction: 'render-lighting' },
   'workspace-open-assemble': { workspace: 'Assemble', subAction: 'open-workspace' },

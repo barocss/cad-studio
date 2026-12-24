@@ -82,6 +82,7 @@ const RAIL_ITEMS: readonly RailItemDef[] = Object.freeze([
   { id: 'Assemble', icon: 'widgets', labelKey: 'rail.assemble', tipKey: 'workspace.assemble' },
   { id: 'Draw', icon: 'architecture', labelKey: 'workspace.draw', tipKey: 'workspace.tip.draw' },
   { id: 'Manufacture', icon: 'precision_manufacturing', labelKey: 'workspace.manufacture', tipKey: 'workspace.tip.manufacture' },
+  { id: 'Simulate', icon: 'analytics', labelKey: 'workspace.simulate', tipKey: 'workspace.tip.simulate' },
   { id: 'Inspect', icon: 'cad-measure', labelKey: 'rail.inspect', tipKey: 'rail.inspectTip' },
   { id: 'Render', icon: 'photo_camera', labelKey: 'workspace.render', tipKey: 'workspace.render' },
 ]);
@@ -146,7 +147,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
               data-rail-mode={item.id}
               data-rail-active={active ? 'true' : undefined}
               data-workspace-btn={
-                item.id === 'Design' || item.id === 'Assemble' || item.id === 'Draw' || item.id === 'Render'
+                item.id === 'Design' || item.id === 'Assemble' || item.id === 'Draw' || item.id === 'Simulate' || item.id === 'Render'
                   ? item.id
                   : undefined
               }

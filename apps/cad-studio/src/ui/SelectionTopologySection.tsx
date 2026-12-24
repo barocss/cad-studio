@@ -1,5 +1,5 @@
 import { humanizeFaceName } from '../app/humanizeEntityIds';
-import { useState, type Dispatch, type SetStateAction, type MouseEventHandler } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction, type MouseEventHandler } from 'react';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import { bodyPrintFace, isPlanarPrintFaceCandidate, type PrintFaceGroupAssessment } from '@barocss/cad-model/mfg';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -87,6 +87,7 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
   const [pushPullDist, setPushPullDist] = useState('2');
   const [directStatus, setDirectStatus] = useState<string | null>(null);
   const [directError, setDirectError] = useState<string | null>(null);
+  const lastDirectAppliedNodesLenRef = useRef<number | null>(null);
   const {
     selection,
     changes,
@@ -113,6 +114,14 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
     selBodies,
     scanCloudBody,
   } = props;
+  useEffect(() => {
+    if (lastDirectAppliedNodesLenRef.current !== null && doc.nodes.length === lastDirectAppliedNodesLenRef.current) {
+      lastDirectAppliedNodesLenRef.current = null;
+      return;
+    }
+    setDirectStatus(null);
+    setDirectError(null);
+  }, [doc]);
 
   if (selection.vertices?.length) {
     return (
@@ -344,6 +353,7 @@ export function SelectionTopologySection(props: SelectionTopologySectionProps) {
                 distance: dist,
               });
               if (commit(res.doc)) {
+                lastDirectAppliedNodesLenRef.current = res.doc.nodes.length;
                 setDirectStatus(
                   res.outcome === 'coalesced'
                     ? t('directMain.statusCoalesced', { value: fmt(dist) })

@@ -22,6 +22,7 @@ import {
   BATTERY_PACK_PRESETS,
   HX_ARRANGEMENT_OPTIONS,
   HX_PRESETS,
+  resolveBatteryThermalSafety,
   runBatteryPackThermalCalc,
   runHeatExchangerLmtdCalc,
 } from './batteryHxThermalPanelModel';
@@ -268,17 +269,20 @@ export function BatteryHxThermalLabPanel(_props: BatteryHxThermalLabPanelProps) 
         </DockTab>
       </DockTabs>
 
-      {tab === 'battery-pack' ? (
+      {tab === 'battery-pack' ? (() => {
+        const batSafety = batRes ? resolveBatteryThermalSafety(chemistry, batRes) : null;
+        return (
         <div className="flex flex-col gap-2.5" data-battery-thermal-panel="true">
           <InspectorSection
             title="EV Pack Electro-Thermal &amp; Cold Plate"
             meta={
-              batRes ? (
+              batSafety ? (
                 <Badge
-                  variant={batRes.withinOperatingWindow ? 'secondary' : 'destructive'}
+                  variant={batSafety.withinOperatingWindow ? 'secondary' : 'destructive'}
                   className="font-mono text-[10px]"
+                  data-battery-safety-badge={batSafety.withinOperatingWindow ? 'safe' : 'over-temp'}
                 >
-                  {batRes.withinOperatingWindow ? 'Window Safe' : 'Over-Temp'}
+                  {batSafety.withinOperatingWindow ? 'Window Safe' : 'Over-Temp'}
                 </Badge>
               ) : null
             }
@@ -400,11 +404,11 @@ export function BatteryHxThermalLabPanel(_props: BatteryHxThermalLabPanelProps) 
                 />
                 <MetricCard
                   label="Max Cell Temp"
-                  value={`${batRes.steadyStateMaxCellTempC.toFixed(1)} °C`}
+                  value={`${(batSafety?.maxCellTempC ?? batRes.steadyStateMaxCellTempC).toFixed(1)} °C`}
                 />
                 <MetricCard
                   label="Runaway Margin"
-                  value={`${batRes.thermalRunawayMarginC.toFixed(0)} °C`}
+                  value={`${(batSafety?.runawayMarginC ?? batRes.thermalRunawayMarginC).toFixed(1)} °C`}
                 />
                 <MetricCard
                   label="Elec. Efficiency / Current"
@@ -415,7 +419,8 @@ export function BatteryHxThermalLabPanel(_props: BatteryHxThermalLabPanelProps) 
             )}
           </InspectorSection>
         </div>
-      ) : tab === 'heat-exchanger' ? (
+        );
+      })() : tab === 'heat-exchanger' ? (
         <div className="flex flex-col gap-2.5" data-hx-lmtd-panel="true">
           <div className="grid grid-cols-3 gap-1">
             <Button

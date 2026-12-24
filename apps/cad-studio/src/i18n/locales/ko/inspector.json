@@ -460,6 +460,7 @@
   "history.action.processNamed": "제조 공정 ({process})",
   "history.action.manufacturingProcess": "제조 공정",
   "history.action.directEdit": "직접 편집",
+  "history.action.simulationStudy": "해석 설정",
   "history.action.change": "변경",
   "history.feature.extrude": "돌출",
   "history.feature.revolve": "회전",

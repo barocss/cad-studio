@@ -460,6 +460,7 @@
   "history.action.processNamed": "process {process}",
   "history.action.manufacturingProcess": "manufacturing process",
   "history.action.directEdit": "direct edit",
+  "history.action.simulationStudy": "simulation study",
   "history.action.change": "change",
   "history.feature.extrude": "Extrude",
   "history.feature.revolve": "Revolve",

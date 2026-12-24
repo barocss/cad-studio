@@ -64,7 +64,7 @@ function KpiGrid({ metrics, columns = 3, className, ...props }: KpiGridProps) {
             <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-1 gap-y-0.5">
               <span
                 title={item.value}
-                className="min-w-0 max-w-full truncate font-mono text-[11.5px] font-bold text-foreground tabular-nums"
+                className="min-w-0 max-w-full break-words font-mono text-[10.5px] font-bold leading-tight text-foreground tabular-nums"
               >
                 {item.value}
               </span>
@@ -118,6 +118,9 @@ export interface ReportExportBarProps extends ComponentProps<'div'> {
   buildJson(): unknown;
   buildCsv(): string;
   icon?: ReactNode;
+  jsonLabel?: string;
+  csvLabel?: string;
+  formatSavedNotice?: (filename: string) => string;
 }
 
 /**
@@ -131,6 +134,9 @@ function ReportExportBar({
   buildJson,
   buildCsv,
   icon,
+  jsonLabel = 'Export JSON',
+  csvLabel = 'Export CSV',
+  formatSavedNotice = filename => `Saved ${filename}`,
   className,
   ...props
 }: ReportExportBarProps) {
@@ -163,10 +169,10 @@ function ReportExportBar({
           aria-label={`Export ${scopeLabel} report JSON`}
           onClick={() => {
             downloadTextReport(jsonFilename, JSON.stringify(buildJson(), null, 2), 'application/json;charset=utf-8');
-            flash(`Saved ${jsonFilename}`);
+            flash(formatSavedNotice(jsonFilename));
           }}
         >
-          {icon} Export JSON
+          {icon} {jsonLabel}
         </Button>
         <Button
           type="button"
@@ -176,10 +182,10 @@ function ReportExportBar({
           aria-label={`Export ${scopeLabel} report CSV`}
           onClick={() => {
             downloadTextReport(csvFilename, buildCsv(), 'text/csv;charset=utf-8');
-            flash(`Saved ${csvFilename}`);
+            flash(formatSavedNotice(csvFilename));
           }}
         >
-          {icon} Export CSV
+          {icon} {csvLabel}
         </Button>
       </div>
       {notice && (
