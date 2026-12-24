@@ -117,7 +117,7 @@ describe('Hybrid 2+3 Phase 2: 300px Right Fixed Inspector Drawer & Single-Slot C
 
     const appSrc = srcFile('App.tsx');
     const inspectorColSrc = srcFile('app/controllers/StudioInspectorColumn.tsx');
-    const stageOverlaysSrc = srcFile('app/controllers/StudioStageOverlays.tsx');
+    const stageOverlaysSrc = srcFile('app/controllers/stageOverlays/StageWorkspaceAndChromeOverlays.tsx');
     const hudSrc = srcFile('ui/Hud.tsx');
 
     assert.match(appSrc, /const hudInInspector = Boolean\(active\)/);

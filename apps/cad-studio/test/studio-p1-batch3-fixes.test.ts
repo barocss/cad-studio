@@ -51,8 +51,8 @@ test('#438 & #443: SketchPlanePickerOverlay renders synchronously (no lazy gap),
     false,
     'Hovering over YZ on the way to Apply must never mutate highlighted plane',
   );
-  const overlaysSrc = readFileSync(resolve(STUDIO_ROOT, 'src/app/controllers/StudioStageOverlays.tsx'), 'utf8');
-  assert.match(overlaysSrc, /import\s+\{\s*SketchPlanePickerOverlay\s*\}\s+from\s+'\.\.\/\.\.\/ui\/SketchPlanePickerOverlay'/);
+  const overlaysSrc = readFileSync(resolve(STUDIO_ROOT, 'src/app/controllers/stageOverlays/StageDocksAndNoticesOverlays.tsx'), 'utf8');
+  assert.match(overlaysSrc, /import\s+\{\s*SketchPlanePickerOverlay\s*\}\s+from\s+'(?:\.\.\/)+ui\/SketchPlanePickerOverlay'/);
   const sessionSrc = readFileSync(resolve(STUDIO_ROOT, 'src/app/controllers/useStudioSessionController.ts'), 'utf8');
   assert.match(sessionSrc, /onStartSketch:\s*\(\)\s*=>\s*\{[\s\S]*?setEditNode\(null\);[\s\S]*?setWorkspace\('Design'\);[\s\S]*?startRef\.current\(sketchCmd\);/);
   const doc = emptyDoc();

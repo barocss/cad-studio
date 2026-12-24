@@ -1795,7 +1795,11 @@ test('i18n guard [20]: #432 anti-flicker stable dock + floating HUD + inspector 
 
   // 4. #432-1, #432-2, #432-3, #420, #429 Part A static contract guards
   const appSrc = fs.readFileSync(path.join(SRC_ROOT, 'App.tsx'), 'utf8');
-  const stageSrc = fs.readFileSync(path.join(SRC_ROOT, 'app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  const stageSrc = [
+    'app/controllers/StudioStageOverlays.tsx',
+    'app/controllers/stageOverlays/StageWorkspaceAndChromeOverlays.tsx',
+    'app/controllers/stageOverlays/SmartDirectBanner.tsx',
+  ].map(rel => fs.readFileSync(path.join(SRC_ROOT, rel), 'utf8')).join('\n');
   const vpSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/Viewport.tsx'), 'utf8');
   const iaCss = fs.readFileSync(path.join(SRC_ROOT, 'ui/workspace-ia.css'), 'utf8');
 

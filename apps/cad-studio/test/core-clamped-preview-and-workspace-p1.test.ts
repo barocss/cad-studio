@@ -119,7 +119,7 @@ test('Clamped Preview (#1122): Hud holds last valid 3D preview on boundary limit
 });
 
 test('#996: Entering Manufacture on a 2-instance + 2-mate Assembly renders cleanly without ejecting to empty Part Studio', () => {
-  const overlaysSrc = readSrc('src/app/controllers/StudioStageOverlays.tsx');
+  const overlaysSrc = readSrc('src/app/controllers/stageOverlays/useStageDocumentTabs.ts');
   assert.match(
     overlaysSrc,
     /current\?\.kind === 'assembly'[\s\S]{0,160}workspace === 'Manufacture'/,
@@ -242,7 +242,7 @@ test('#1021: Empty Assemble workspace shows Empty Assembly onboarding & CTAs ins
 });
 
 test('#1022: Workspace round-trip preserves per-kind active tab, isolates Design face selection, and persists Simulate/Render session state', () => {
-  const overlaysSrc = readSrc('src/app/controllers/StudioStageOverlays.tsx');
+  const overlaysSrc = readSrc('src/app/controllers/stageOverlays/useStageDocumentTabs.ts');
   assert.match(overlaysSrc, /lastTabIdByKindRef\.current\[targetKind\]/);
   const ctrlSrc = readSrc('src/app/controllers/useStudioSessionController.ts');
   assert.match(ctrlSrc, /stashedDesignSelectionRef/);

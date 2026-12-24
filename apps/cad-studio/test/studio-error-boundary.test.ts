@@ -144,7 +144,7 @@ test('#1335/#1336/#1342/#1345: seamless reload handoff preserves undo/redo, supp
   assert.match(appSrc, /lazyNamed\(loadStepExportPanel,\s*'StepExportPanel'\)/, '#1342: StepExportPanel must use lazyNamed');
   assert.match(appSrc, /data-step-export-recovery-card="true"/, '#1342: StepExportPanel must be isolated in SilentLazyBoundary');
 
-  const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/stageOverlays/StageModalPortals.tsx'), 'utf8');
   assert.match(overlaysSrc, /lazyNamed\(loadFlatPatternDialog,\s*'FlatPatternDialog'\)/, '#1336: FlatPatternDialog must use lazyNamed');
   assert.match(overlaysSrc, /data-flat-pattern-recovery-card="true"/, '#1336: FlatPatternDialog must be isolated in SilentLazyBoundary');
   assert.match(overlaysSrc, /studioT\(studioLocale,\s*'flatPattern\.loading'\)/, '#1336: FlatPatternDialog Suspense fallback must be localized');
