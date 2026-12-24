@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { emptyDoc, withNode } from '@barocss/cad-model/doc';
 import type { RenderCamera } from '@barocss/cad-model/doc';
 import {
   cameraEyeDirection,
@@ -7,7 +8,9 @@ import {
   isCameraAlignedToPlaneNormal,
   planSketchExitCamera,
   shouldAutoAlignSketchPlane,
+  shouldFitFinishedSketchOnExit,
 } from '../src/sketch/sketchCameraLifecycle';
+import { classifyPartEmptyInspectorState } from '../src/ui/SelectionInspector';
 import {
   DEFAULT_NAVIGATION_PREFERENCES,
   sanitizeNavigationPreferences,
@@ -191,6 +194,32 @@ describe('Sketch Camera Auto-Align & Look At (cadrs #680)', () => {
     assert.deepEqual(planSketchExitCamera(captured, true), captured);
     assert.equal(planSketchExitCamera(captured, false), null);
     assert.equal(planSketchExitCamera(null, true), null);
+
+    // #1357: In 3D-space sketching (autoLookAtSketch = false), finishing a sketch must NOT reset/fit camera
+    assert.equal(shouldFitFinishedSketchOnExit({ bodyCount: 0, isEmpty: false, autoLookAtSketch: false }), false);
+    assert.equal(shouldFitFinishedSketchOnExit({ bodyCount: 0, isEmpty: false, autoLookAtSketch: true }), true);
+  });
+
+  it('classifies Part Studio inspector as sketch-only (not empty) after undoing Extrude when Sketch remains (#1357)', () => {
+    const empty = emptyDoc();
+    assert.deepEqual(classifyPartEmptyInspectorState(empty, 0), { kind: 'empty', sketchCount: 0, datumCount: 0 });
+
+    const withSketch = withNode(empty, {
+      kind: 'sketch',
+      profile: 'rectangle',
+      plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+      a: [0, 0],
+      b: [60, 40],
+    });
+    assert.deepEqual(classifyPartEmptyInspectorState(withSketch, 0), { kind: 'sketches-only', sketchCount: 1, datumCount: 0 });
+    assert.deepEqual(classifyPartEmptyInspectorState(withSketch, 1), { kind: 'has-bodies', sketchCount: 1, datumCount: 0 });
+
+    const withDatum = withNode(empty, {
+      kind: 'offset-plane',
+      plane: 'xy',
+      offset: 20,
+    });
+    assert.deepEqual(classifyPartEmptyInspectorState(withDatum, 0), { kind: 'sketches-only', sketchCount: 0, datumCount: 1 });
   });
 
   it('decides auto-align accurately for new and reopened sketches', () => {

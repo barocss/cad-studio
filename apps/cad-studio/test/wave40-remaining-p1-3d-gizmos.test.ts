@@ -14,6 +14,8 @@ import {
   resolveFilletEndRadiusHandleSpec,
   resolveLoftHandleSpecs,
   resolveMirrorOffsetHandleSpec,
+  resolveOffsetFaceHandleSpec,
+  resolvePatternCountHandleSpec,
   resolvePipeWallHandleSpec,
   resolveRibWidthHandleSpec,
   resolveSelectedEdgeAnchorFrame,
@@ -26,6 +28,7 @@ import { resolveCurvePatternGuideSpec } from '../src/viewport/curvePatternGuide'
 import { syncParametricBoxMadeValues } from '../src/app/directEditInverseBridge';
 import { shouldClearIncompatibleSelectionForPrereq } from '../src/app/studioCommandLaunch';
 import { formatTreeFeatureLabel, translateNoticeText } from '../src/i18n/fieldsRibbonI18n';
+import { formatAutoDimensionToast } from '../src/ui/drawing/useDrawingExports';
 
 const SRC_ROOT = path.resolve(import.meta.dirname, '../src');
 
@@ -510,4 +513,79 @@ test('QA Wave 3B (#1344, #1343): Fillet/Chamfer edge midpoint anchor, Draft pull
   assert.equal(enHud['hud.field.radiusControls'], 'Radius controls');
   assert.equal(koHud['hud.field.radiusControls'], '반지름 제어');
   assert.deepEqual(Object.keys(enHud).sort(), Object.keys(koHud).sort());
+});
+
+test('QA Wave 5A (#1358): Offset Face fallback arrow, Pattern count 3D handle, Auto-Dim active scale toast & 46px ribbon split parity', () => {
+  const boxBodies = makeBoxBody([0, 0], [60, 40], 20);
+
+  // 1. Offset Face fallback arrow stays anchored on selected face when panel opens
+  const offsetSpec = resolveOffsetFaceHandleSpec(
+    { cmd: { id: 'offset-face' }, ctx: { selection: { ...emptySelection(), faces: [{ body: 0, face: 0 }] } }, values: { d: 0 } },
+    boxBodies,
+  );
+  assert.ok(offsetSpec, 'offset-face must resolve fallback normal arrow on selected face');
+  assert.equal(offsetSpec.key, 'd');
+  assert.equal(
+    resolveOffsetFaceHandleSpec(
+      { cmd: { id: 'offset-face' }, ctx: { selection: { ...emptySelection(), faces: [{ body: 0, face: 0 }] } }, values: { offsetMode: 'to-plane' } },
+      boxBodies,
+    ),
+    null,
+    'to-plane offsetMode suppresses scalar distance arrow',
+  );
+
+  // 2. Linear & Circular Pattern 3D count handles
+  const linCount = resolvePatternCountHandleSpec(
+    { cmd: { id: 'linear-pattern' }, ctx: { selection: { ...emptySelection(), bodies: [0] } }, values: { axis: 'x', step: 25, count: 4 } },
+    boxBodies,
+  );
+  assert.ok(linCount && linCount.key === 'count' && linCount.step === 1 && linCount.min === 2);
+  const circCount = resolvePatternCountHandleSpec(
+    { cmd: { id: 'circular-pattern' }, ctx: { selection: { ...emptySelection(), bodies: [0] } }, values: { axis: 'z', count: 6 } },
+    boxBodies,
+  );
+  assert.ok(circCount && circCount.key === 'count' && circCount.step === 1);
+
+  // 3. Auto-Dimension completion toast uses actual applied scale (1:5, not stale 1:20) and localizes KO/EN
+  const koToast = formatAutoDimensionToast({
+    locale: 'ko',
+    placedCount: 29,
+    sheet: 'A4',
+    scale: 0.2,
+    overall: 3,
+    levels: 17,
+    holePositions: 6,
+    callouts: 3,
+    keptCount: 0,
+    issuesLeft: 0,
+    detail: '',
+  });
+  assert.ok(koToast.title.includes('A4 1:5'), `expected applied 1:5 scale in KO toast, got: ${koToast.title}`);
+  assert.ok(!koToast.title.includes('1:20'), 'must not report stale 1:20 scale');
+  assert.ok(koToast.title.includes('치수 29개'), `expected Korean placed count, got: ${koToast.title}`);
+  assert.ok(koToast.hint.includes('전체 3') && koToast.hint.includes('구멍 위치 6'), `expected Korean breakdown, got: ${koToast.hint}`);
+
+  const enToast = formatAutoDimensionToast({
+    locale: 'en',
+    placedCount: 29,
+    sheet: 'A4',
+    scale: 0.2,
+    overall: 3,
+    levels: 17,
+    holePositions: 6,
+    callouts: 3,
+    keptCount: 2,
+    issuesLeft: 1,
+    detail: '',
+  });
+  assert.ok(enToast.title.includes('A4 1:5'));
+  assert.ok(enToast.hint.includes('2 of yours kept') && enToast.hint.includes('1 issues left'));
+
+  // 4. Ribbon split tile inner button & caret match standalone 46px height
+  const hudCss = fs.readFileSync(path.join(SRC_ROOT, 'ui/viewport-hud-layout.css'), 'utf8');
+  assert.match(
+    hudCss,
+    /\.ribbon-split-group\.ribbon-split-tile > \.tool\.ribbon-tile[\s\S]{0,160}height:\s*46px;/,
+    'split tile inner button must match standalone 46px ribbon tile height',
+  );
 });

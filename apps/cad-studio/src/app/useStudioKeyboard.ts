@@ -420,7 +420,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     else model.clearSelection();
     return;
   }
-  const isEnterKey = key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter';
+  const isEnterKey = !event.isComposing && event.keyCode !== 229 && (key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter');
   if (isEnterKey && !modifier && sketch.applyAction()) { event.preventDefault(); return; }
   if (isEnterKey && !modifier && typeof HTMLButtonElement !== 'undefined' && target instanceof HTMLButtonElement && target.closest('[data-workspace-mode]')) return;
   if (isEnterKey && !dialog.paletteOpen && !(typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement && target.type === 'file')) {
@@ -448,6 +448,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       }
     } else if (active) {
       event.preventDefault();
+      if (event.repeat) return;
       if (event.shiftKey) command.repeat(active.cmd);
       command.apply();
     }

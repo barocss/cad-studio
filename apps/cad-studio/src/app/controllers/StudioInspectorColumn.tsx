@@ -1,4 +1,4 @@
-import { Profiler, Suspense, useEffect, type ReactNode } from 'react';
+import { Profiler, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { featureLabel, fmt } from '@barocss/cad-model/doc';
 import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
@@ -239,11 +239,13 @@ export function StudioInspectorColumn({
     return () => window.clearTimeout(timer);
   }, []);
 
+  const [recoveryResetCount, setRecoveryResetCount] = useState(0);
+
   return (
     <Profiler id="right-col" onRender={onBlockRender}>
       <div className="right-col" data-inspector-surface={surface}>
         <SilentLazyBoundary
-          key={surface}
+          key={`${surface}:${recoveryResetCount}`}
           fallback={
             <div className="insp-body part-summary" data-inspector-recovery-card="true">
               <div className="insp-row-head">
@@ -256,7 +258,10 @@ export function StudioInspectorColumn({
                   size="sm"
                   variant="default"
                   className="w-full"
-                  onClick={() => c.requestWorkspace('Design')}
+                  onClick={() => {
+                    setRecoveryResetCount(count => count + 1);
+                    c.requestWorkspace('Design');
+                  }}
                 >
                   {t('inspector.returnToDesignCta')}
                 </Button>

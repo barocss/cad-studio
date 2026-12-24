@@ -93,6 +93,47 @@ export interface UseDrawingExportsParams {
   onToast: (error: FriendlyError) => void;
 }
 
+export interface AutoDimensionToastInput {
+  readonly locale: ReturnType<typeof loadStudioLocale>;
+  readonly placedCount: number;
+  readonly sheet: string;
+  readonly scale: number;
+  readonly overall: number;
+  readonly levels: number;
+  readonly holePositions: number;
+  readonly callouts: number;
+  readonly keptCount: number;
+  readonly issuesLeft: number;
+  readonly sideNote?: string;
+  readonly viewNote?: string;
+  readonly detail: string;
+}
+
+/**
+ * Formats the Drawing Auto-Dimension completion toast using the actual applied sheet & scale
+ * (after `capAndClampAutoDimensions` auto-fit) and localized EN/KO labels (#1358).
+ */
+export function formatAutoDimensionToast(input: AutoDimensionToastInput): FriendlyError {
+  const { locale, placedCount, sheet, scale, overall, levels, holePositions, callouts, keptCount, issuesLeft, sideNote = '', viewNote = '', detail } = input;
+  const where = `${sheet} ${scaleLabel(scale)}${sideNote}${viewNote}`;
+  const title = studioT(locale, 'drawing.autoDim.placedTitle', { count: placedCount, where });
+  const parts: string[] = [
+    studioT(locale, 'drawing.autoDim.breakdown', {
+      overall,
+      steps: levels,
+      holes: holePositions,
+      callouts,
+    }),
+  ];
+  if (keptCount > 0) {
+    parts.push(studioT(locale, 'drawing.autoDim.kept', { count: keptCount }));
+  }
+  if (issuesLeft > 0) {
+    parts.push(studioT(locale, 'drawing.autoDim.issuesLeft', { count: issuesLeft }));
+  }
+  return { title, hint: parts.join(' · '), detail };
+}
+
 /** Pure export, auto-dimension, and reorientation hook slice extracted from `DrawingWorkspace.tsx` (#915). */
 export function useDrawingExports({
   engine,
@@ -216,8 +257,6 @@ export function useDrawingExports({
     });
   };
 
-  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-
   const autoDimension = async () => {
     if (!views || !sourceCurrent) return;
     const owner = projectionActionOwner;
@@ -245,21 +284,38 @@ export function useDrawingExports({
     if (!onChange(next)) return;
     const a = report.dimensions.added, n = a.overall + a.levels + a.holePositions + a.pitches + a.callouts + report.dimensions.keys;
     const renderedCount = next.dimensions?.length ?? 0;
+    const locale = loadStudioLocale();
     const verdict = getAutoDimToastVerdict(n, renderedCount);
     if (verdict === 'warning-not-rendered') {
-      const locale = loadStudioLocale();
       onToast({ title: studioT(locale, 'drawing.autoDim.notRenderedTitle'), hint: studioT(locale, 'drawing.autoDim.notRenderedHint'), detail: '' });
       return;
     }
-    const side = base.views !== views && pick ? `, the front seen from ${SIDE_NAMES[pick.orientation]} (${pick.why})` : '';
+    const side = base.views !== views && pick ? `, ${SIDE_NAMES[pick.orientation]} (${pick.why})` : '';
     const viewNote = kept.preserved.length
-      ? `, kept the ${kept.preserved.join(' and ')} view (may duplicate another view)`
+      ? `, kept ${kept.preserved.join(' & ')}`
       : report.dropped.length
-        ? `, without the ${report.dropped.join(' and ')} view (it shows nothing the others do)`
+        ? `, without ${report.dropped.join(' & ')}`
         : '';
-    const where = `${report.sheet} at ${scaleLabel(report.scale)}${side}${viewNote}`;
+    const appliedSheet = next.sheet ?? report.sheet;
+    const appliedScale = typeof next.scale === 'number' && Number.isFinite(next.scale) && next.scale > 0
+      ? next.scale
+      : report.scale;
     const notes = [...report.dimensions.skipped.map(x => `${x.what} (${x.view}): ${x.why}`), ...report.left.map(x => x.message), ...(report.readable ? [] : [`The smallest hole is under ${MIN_HOLE_ON_PAPER_MM} mm on paper at this scale: a larger sheet reads better.`])];
-    onToast({ title: `${n} dimension${n === 1 ? '' : 's'} placed · ${where}`, hint: `${a.overall} overall, ${plural(a.levels, 'step')}, ${plural(a.holePositions + a.pitches, 'hole position')}, ${plural(a.callouts, 'callout')}${report.dimensions.kept ? `; ${report.dimensions.kept} of yours kept` : ''}${report.left.length ? `; ${plural(report.left.length, 'issue')} left` : ''}.`, detail: notes.join('\n') });
+    onToast(formatAutoDimensionToast({
+      locale,
+      placedCount: n,
+      sheet: appliedSheet,
+      scale: appliedScale,
+      overall: a.overall,
+      levels: a.levels,
+      holePositions: a.holePositions + a.pitches,
+      callouts: a.callouts,
+      keptCount: report.dimensions.kept,
+      issuesLeft: report.left.length,
+      sideNote: side,
+      viewNote,
+      detail: notes.join('\n'),
+    }));
   };
 
   const turnTo = async (o: Orientation) => {

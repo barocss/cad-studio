@@ -4115,10 +4115,10 @@
   padding: 0;
   gap: 0;
   border-radius: 10px;
-  border: 1px solid transparent;
+  border: 0;
   background: transparent;
   overflow: hidden;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background-color 120ms ease, box-shadow 120ms ease, color 120ms ease;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool:not(.ribbon-split-caret) {
@@ -4208,7 +4208,7 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']),
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret.on) {
   background: #eef4ff;
-  border-color: #c7d9fe;
+  box-shadow: inset 0 0 0 1px #c7d9fe;
   color: #1d4ed8;
 }
 
@@ -4231,7 +4231,7 @@
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret[aria-expanded='true']),
 :root[data-theme='dark'] .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile:has(> .ribbon-split-caret.on) {
   background: rgba(45, 212, 191, 0.15);
-  border-color: rgba(45, 212, 191, 0.40);
+  box-shadow: inset 0 0 0 1px rgba(45, 212, 191, 0.40);
   color: #2dd4bf;
 }
 
@@ -4362,10 +4362,10 @@
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.ribbon-tile,
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.ribbon-tile[data-state='on'] {
-  height: 44px;
-  min-height: 44px;
-  max-height: 44px;
-  padding: 3px 4px 3px 8px;
+  height: 46px;
+  min-height: 46px;
+  max-height: 46px;
+  padding: 4px 4px 4px 8px;
   background: transparent;
   border-color: transparent;
   color: inherit;
@@ -4374,7 +4374,7 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .ribbon-split-caret {
   width: 16px;
   min-width: 16px;
-  height: 44px;
+  height: 46px;
   padding: 0 3px 0 1px;
   gap: 0;
 }

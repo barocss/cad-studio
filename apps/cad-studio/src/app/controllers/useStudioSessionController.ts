@@ -3383,6 +3383,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   }, [applyPrintFaceSelection, bodies, busy, doc, fresh, printPlacement, resetBodyPrintFace, selection.faces]);
 
   const finishAndExtrudeRef = useRef<(() => void) | null>(null);
+  const applyHudRef = useRef<((owner: Active) => void) | null>(null);
 
   useStudioKeyboard({
     dialog: {
@@ -3416,7 +3417,20 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
       fit: bounds => viewport.current?.fit(bounds), notice: setToast,
     },
     drawing, save, replayHistory: historyControls.replay,
-    command: { active, start, apply, cancel, repeat: commandApply.requestRepeat },
+    command: {
+      active,
+      start,
+      apply: () => {
+        const cur = activeStore.get();
+        if (cur && applyHudRef.current) {
+          applyHudRef.current(cur);
+          return;
+        }
+        apply();
+      },
+      cancel,
+      repeat: commandApply.requestRepeat,
+    },
     repeatCommand: { shortcut: repeatShortcutPref.shortcut, run: repeatLastCommand },
     sketch: {
       current: sketch, update: setSketch, switchTool: selectSketchTool, toggleConstruct: toggleSketchConstruction, lookAtPlane: lookAtSketchPlane, deleteSelection: sketchSession.deleteSketchSelection, hasInspectedConstraint: sketchSession.hasInspectedConstraint, finish: sketchSession.finishSketch,
@@ -5715,6 +5729,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     },
     pending: commandApply, onNotice: setToast,
   });
+  applyHudRef.current = applyHud;
   const changeHudValue: typeof rawChangeHudValue = (...args) => {
     smartAutoCommitRef.current = null;
     rawChangeHudValue(...args);

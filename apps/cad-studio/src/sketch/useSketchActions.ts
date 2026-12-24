@@ -1017,7 +1017,11 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const base = sketch.base ?? null, next = withNode(docWithParams, { ...placedNode, ...(base ? { on: base } : {}) } as SketchNode);
     const sketchIndex = next.nodes.length - 1;
     const nextSelection: Selection = { ...emptySel, sketches: [sketchIndex] };
-    const finishedFitBox = shouldFitFinishedSketchOnExit({ bodyCount: bodies.length, isEmpty: false })
+    const finishedFitBox = shouldFitFinishedSketchOnExit({
+      bodyCount: bodies.length,
+      isEmpty: false,
+      autoLookAtSketch,
+    })
       ? (() => {
           const [min2d, max2d] = manualSketchRegion(bodies, sketch, doc.parameters);
           return computeFinishedSketchFitBox(min2d, max2d, sketch.plane);

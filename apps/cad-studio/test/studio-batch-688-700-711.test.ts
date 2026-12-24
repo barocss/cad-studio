@@ -43,11 +43,13 @@ describe('Studio batch #688, #700, #711 regressions', () => {
     });
   });
 
-  describe('#700 Finished sketch camera fit on empty part', () => {
-    it('triggers camera fit only when finishing a non-empty sketch with zero bodies', () => {
-      expect(shouldFitFinishedSketchOnExit({ bodyCount: 0, isEmpty: false })).toBe(true);
-      expect(shouldFitFinishedSketchOnExit({ bodyCount: 1, isEmpty: false })).toBe(false);
-      expect(shouldFitFinishedSketchOnExit({ bodyCount: 0, isEmpty: true })).toBe(false);
+  describe('#700 / #1357 Finished sketch camera fit on empty part', () => {
+    it('triggers camera fit only when autoLookAtSketch is enabled and finishing a non-empty sketch with zero bodies', () => {
+      expect(shouldFitFinishedSketchOnExit({ bodyCount: 0, isEmpty: false, autoLookAtSketch: true })).toBe(true);
+      expect(shouldFitFinishedSketchOnExit({ bodyCount: 0, isEmpty: false, autoLookAtSketch: false })).toBe(false);
+      expect(shouldFitFinishedSketchOnExit({ bodyCount: 0, isEmpty: false })).toBe(false);
+      expect(shouldFitFinishedSketchOnExit({ bodyCount: 1, isEmpty: false, autoLookAtSketch: true })).toBe(false);
+      expect(shouldFitFinishedSketchOnExit({ bodyCount: 0, isEmpty: true, autoLookAtSketch: true })).toBe(false);
     });
 
     it('computes a non-degenerate 3D fit box for a 48x24 XY sketch profile', () => {

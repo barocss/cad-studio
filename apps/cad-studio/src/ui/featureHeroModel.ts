@@ -47,6 +47,7 @@ export interface FeatureHeroSummary {
 export type ContextPrimaryActionId =
   | 'sketch'
   | 'extrude'
+  | 'revolve'
   | 'hole'
   | 'shell'
   | 'offset-face'

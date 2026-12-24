@@ -925,6 +925,92 @@ export function resolveShellThicknessHandleSpec(
 }
 
 /**
+ * Fallback 3D drag arrow for `offset-face` so the orange normal distance handle stays visible
+ * in the viewport whenever the Offset Face property panel is open (#1358).
+ */
+export function resolveOffsetFaceHandleSpec(
+  active: GizmoActiveInput,
+  bodies: readonly BodyResult[],
+): HandleSpec | null {
+  if (!active || active.cmd.id !== 'offset-face') return null;
+  if (active.values.offsetMode === 'to-plane') return null;
+  const facePick = active.ctx?.selection?.faces?.[0];
+  const pickedFace = facePick ? bodies[facePick.body]?.mesh.faces[facePick.face] : undefined;
+  if (!pickedFace || !isFiniteVec3(pickedFace.centroid)) return null;
+  const dir = normalizeVec3(pickedFace.normal) ?? [0, 0, 1];
+  return {
+    key: 'd',
+    at: [pickedFace.centroid[0], pickedFace.centroid[1], pickedFace.centroid[2]],
+    dir,
+    min: -10000,
+    max: 10000,
+    step: 0.5,
+  };
+}
+
+/**
+ * Interactive 3D viewport instance count handle for Linear and Circular Pattern commands (#1358).
+ */
+export function resolvePatternCountHandleSpec(
+  active: GizmoActiveInput,
+  bodies: readonly BodyResult[],
+): HandleSpec | null {
+  if (!active) return null;
+  const id = active.cmd.id;
+  const isLinear = id === 'linear-pattern' || id === 'linear-feature-pattern';
+  const isCircular = id === 'circular-pattern' || id === 'circular-feature-pattern';
+  if (!isLinear && !isCircular) return null;
+  const body = targetBodyOf(active, bodies);
+  const bounds = body?.mesh?.bounds;
+  if (!bounds || !isFiniteVec3(bounds.min) || !isFiniteVec3(bounds.max)) return null;
+  const center = bodyBoundsCenter(body);
+  const spanX = Math.max(10, bounds.max[0] - bounds.min[0]);
+  const spanY = Math.max(10, bounds.max[1] - bounds.min[1]);
+  const spanZ = Math.max(10, bounds.max[2] - bounds.min[2]);
+  if (isLinear) {
+    const axisRaw = String(active.values.axis ?? 'x');
+    const dir: Vec3 = axisRaw === 'y' ? [0, 1, 0] : axisRaw === 'z' ? [0, 0, 1] : [1, 0, 0];
+    const spacing = parseOptionalNumber(active.values.step ?? active.values.spacing) ?? 20;
+    const rawCount = parseOptionalNumber(active.values.count);
+    const count = Math.max(2, Math.min(PATTERN_MAX_SAFE_COUNT, Math.round(rawCount ?? 3)));
+    const tipDist = Number.isFinite(spacing) ? spacing * (count - 1) : spanX;
+    const perp: Vec3 = axisRaw === 'z' ? [1, 0, 0] : [0, 0, 1];
+    const perpOffset = (axisRaw === 'z' ? spanX : spanZ) * 0.55 + 8;
+    return {
+      key: 'count',
+      at: [
+        center[0] + dir[0] * tipDist + perp[0] * perpOffset,
+        center[1] + dir[1] * tipDist + perp[1] * perpOffset,
+        center[2] + dir[2] * tipDist + perp[2] * perpOffset,
+      ],
+      dir,
+      scale: 0.1,
+      min: 2,
+      max: PATTERN_MAX_SAFE_COUNT,
+      step: 1,
+      unit: '',
+    };
+  }
+  const axisRaw = String(active.values.axis ?? 'z');
+  const dir: Vec3 = axisRaw === 'x' ? [1, 0, 0] : axisRaw === 'y' ? [0, 1, 0] : [0, 0, 1];
+  const radius = Math.max(spanX, spanY, spanZ) * 0.6 + 8;
+  return {
+    key: 'count',
+    at: [
+      center[0] + dir[0] * radius,
+      center[1] + dir[1] * radius,
+      center[2] + dir[2] * radius,
+    ],
+    dir,
+    scale: 0.1,
+    min: 2,
+    max: PATTERN_MAX_SAFE_COUNT,
+    step: 1,
+    unit: '',
+  };
+}
+
+/**
  * Computes the secondary wall-thickness drag arrow perpendicular to the extrusion direction for `thin-extrude`.
  */
 export function resolveThinExtrudeThicknessHandleSpec(
@@ -2135,7 +2221,23 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       }
     }
     if (circularPatternGizmo) {
-      return rawCommandHandles.filter(h => h.key !== 'span');
+      const filtered = rawCommandHandles.filter(h => h.key !== 'span');
+      const countSpec = active ? resolvePatternCountHandleSpec(active, bodies) : null;
+      if (countSpec && !filtered.some(h => h.key === 'count')) {
+        return [...filtered, countSpec];
+      }
+      return filtered;
+    }
+    if (linearPatternGizmo && active) {
+      const countSpec = resolvePatternCountHandleSpec(active, bodies);
+      if (countSpec && !rawCommandHandles.some(h => h.key === 'count')) {
+        return [...rawCommandHandles, countSpec];
+      }
+      return rawCommandHandles;
+    }
+    if (active?.cmd.id === 'offset-face' && rawCommandHandles.length === 0) {
+      const offsetSpec = resolveOffsetFaceHandleSpec(active, bodies);
+      return offsetSpec ? [offsetSpec] : rawCommandHandles;
     }
     if (active?.cmd.id === 'loft') {
       const loftSpecs = resolveLoftHandleSpecs(active, bodies);
