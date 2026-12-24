@@ -488,6 +488,10 @@ export function StageWorkspaceAndChromeOverlays({
         compactNav
         viewBackend={viewBackend}
         ortho={ortho}
+        onToggleOrtho={() => { viewport.current?.toggleOrtho(); }}
+        onFitView={() => { viewport.current?.fit(); }}
+        showGrid={viewDisplay.controls.showGrid}
+        onToggleGrid={() => viewDisplay.controls.setShowGrid(prev => !prev)}
         busy={busy}
         slow={slow}
         modelUnavailable={modelUnavailable}

@@ -7,7 +7,9 @@ import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import type { CoordinateIntent } from '../sketch/coordinateFeedback';
 import type { SketchAlignmentResult } from '../sketch/sketchAlignmentGuides';
 import { dragPolygonEdge, dragRectangleEdge, hitRectangleEdge, sketchEdgeMidpoint } from '../sketch/sketchEdgeDrag';
+import { isShapeFixed } from '../sketch/sketch2dTransform';
 import { snapTo } from './gizmo';
+import type { SketchViewportPick } from './sketchOutlinePick';
 
 export { hitRectangleEdge };
 
@@ -15,18 +17,35 @@ export type SketchRectangle = Extract<SketchShape, { kind: 'rectangle' }>;
 export type SketchCircle = Extract<SketchShape, { kind: 'circle' }>;
 export type DraggableSketchOutline = Polygon | SketchRectangle | SketchCircle;
 
+export function isOpenDraggablePolygon(shape: SketchShape | null | undefined): shape is Polygon {
+  return Boolean(
+    shape &&
+    shape.kind === 'polygon' &&
+    !shape.pending &&
+    !shape.closed &&
+    shape.points.length >= 2 &&
+    shape.points.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)),
+  );
+}
+
+export function isDraggableOutlineShape(shape: SketchShape | null | undefined): shape is DraggableSketchOutline {
+  if (!shape) return false;
+  if (shape.kind === 'rectangle') {
+    const [x0, y0] = shape.a, [x1, y1] = shape.b;
+    return Number.isFinite(x0) && Number.isFinite(y0) && Number.isFinite(x1) && Number.isFinite(y1)
+      && Math.abs(x1 - x0) > 1e-6 && Math.abs(y1 - y0) > 1e-6;
+  }
+  if (shape.kind === 'circle') {
+    const [cx, cy] = shape.c, r = shape.r;
+    return Number.isFinite(cx) && Number.isFinite(cy) && Number.isFinite(r) && r > 1e-6;
+  }
+  if (isOpenDraggablePolygon(shape)) return true;
+  return canDragOutlinePoint(shape);
+}
+
 export function pointDragOutline(sketch: SketchState | null): DraggableSketchOutline | null {
   if (sketch?.tool !== 'select' || sketch.editDim || sketch.association || sketch.band) return null;
-  if (sketch.shape?.kind === 'rectangle') {
-    const [x0, y0] = sketch.shape.a, [x1, y1] = sketch.shape.b;
-    return Number.isFinite(x0) && Number.isFinite(y0) && Number.isFinite(x1) && Number.isFinite(y1)
-      && Math.abs(x1 - x0) > 1e-6 && Math.abs(y1 - y0) > 1e-6 ? sketch.shape : null;
-  }
-  if (sketch.shape?.kind === 'circle') {
-    const [cx, cy] = sketch.shape.c, r = sketch.shape.r;
-    return Number.isFinite(cx) && Number.isFinite(cy) && Number.isFinite(r) && r > 1e-6 ? sketch.shape : null;
-  }
-  return canDragOutlinePoint(sketch.shape) ? sketch.shape : null;
+  return isDraggableOutlineShape(sketch.shape) ? sketch.shape : null;
 }
 
 /** Return the active sketch outline eligible for direct edge/rim dragging in Select mode. */
@@ -109,7 +128,168 @@ export function hitCircleHandle(
   return minRim <= pointPx ? 1 : null;
 }
 
+export function hitPolygonVertex(
+  poly: Polygon,
+  project: (u: number, v: number) => readonly number[],
+  x: number,
+  y: number,
+  pointPx = 10,
+): number | null {
+  let best: number | null = null;
+  let bestD = pointPx;
+  for (let i = 0; i < poly.points.length; i++) {
+    const q = project(poly.points[i][0], poly.points[i][1]);
+    const d = Math.hypot(q[0] - x, q[1] - y);
+    if (d <= bestD) { bestD = d; best = i; }
+  }
+  return best;
+}
+
+export function hitPolygonEdge(
+  poly: Polygon,
+  project: (u: number, v: number) => readonly number[],
+  x: number,
+  y: number,
+  edgePx = 8,
+): number | null {
+  const n = poly.points.length;
+  if (n < 2) return null;
+  const segCount = poly.closed ? n : n - 1;
+  let best: number | null = null;
+  let bestD = edgePx;
+  for (let i = 0; i < segCount; i++) {
+    const a = project(poly.points[i][0], poly.points[i][1]);
+    const b = project(poly.points[(i + 1) % n][0], poly.points[(i + 1) % n][1]);
+    const d = pointToSegmentDist(x, y, a[0], a[1], b[0], b[1]);
+    if (d <= bestD) { bestD = d; best = i; }
+  }
+  return best;
+}
+
+function isPolygonVertexFixed(poly: Polygon, index: number): boolean {
+  if (isShapeFixed(poly)) return true;
+  return Boolean(poly.rules?.some(r => r.kind === 'fix' && r.point === index));
+}
+
+export function dragOpenPolygonPoint(poly: Polygon, index: number, target: P2): Polygon | null {
+  if (!isOpenDraggablePolygon(poly) || !Number.isInteger(index) || index < 0 || index >= poly.points.length || !target.every(Number.isFinite)) {
+    return null;
+  }
+  if (isPolygonVertexFixed(poly, index)) return null;
+  const nextPts: P2[] = poly.points.map(p => [p[0], p[1]]);
+  let tx = target[0];
+  let ty = target[1];
+
+  const incidentSegs: { segIdx: number; otherIdx: number }[] = [];
+  if (index > 0) incidentSegs.push({ segIdx: index - 1, otherIdx: index - 1 });
+  if (index < poly.points.length - 1) incidentSegs.push({ segIdx: index, otherIdx: index + 1 });
+
+  for (const { segIdx, otherIdx } of incidentSegs) {
+    const otherFixed = isPolygonVertexFixed(poly, otherIdx);
+    const otherPt = nextPts[otherIdx]!;
+    const isH = Boolean(poly.hv?.h?.includes(segIdx));
+    const isV = Boolean(poly.hv?.v?.includes(segIdx));
+    if (isH) {
+      if (otherFixed) ty = otherPt[1];
+      else nextPts[otherIdx] = [otherPt[0], ty];
+    }
+    if (isV) {
+      if (otherFixed) tx = otherPt[0];
+      else nextPts[otherIdx] = [tx, otherPt[1]];
+    }
+    const lockedLen = poly.lengths?.[segIdx];
+    if (Number.isFinite(lockedLen) && (lockedLen as number) > 1e-4) {
+      const anchor = nextPts[otherIdx]!;
+      const dx = tx - anchor[0];
+      const dy = ty - anchor[1];
+      const d = Math.hypot(dx, dy);
+      if (d > 1e-6) {
+        tx = anchor[0] + (dx / d) * (lockedLen as number);
+        ty = anchor[1] + (dy / d) * (lockedLen as number);
+      }
+    }
+  }
+
+  // Reject degenerate zero-length collapse against an adjacent vertex
+  for (const { otherIdx } of incidentSegs) {
+    const otherPt = nextPts[otherIdx]!;
+    if (Math.hypot(tx - otherPt[0], ty - otherPt[1]) < 0.005) return null;
+  }
+
+  nextPts[index] = [tx, ty];
+  if (nextPts.every((p, i) => p[0] === poly.points[i]![0] && p[1] === poly.points[i]![1])) return poly;
+  return { ...poly, points: nextPts };
+}
+
+export interface SketchDragHitTarget {
+  readonly outline: DraggableSketchOutline;
+  readonly point: number;
+  readonly dragKind: 'point' | 'edge';
+  /** Undefined when targeting `sketch.shape`; 0-based index into `sketch.done` when targeting a parked shape. */
+  readonly doneIndex?: number;
+}
+
+/**
+ * Hit-test any draggable vertex, circle center/rim, rectangle corner, or edge in Select mode,
+ * across both `sketch.shape` and `sketch.done` (prioritizing vertex/center handles over edges
+ * and skipping fixed shapes/vertices, #1384).
+ */
+export function findSketchDragTarget(
+  sketch: SketchState | null,
+  project: (u: number, v: number) => readonly number[],
+  x: number,
+  y: number,
+  activeHit?: SketchViewportPick | null,
+): SketchDragHitTarget | null {
+  if (!sketch || sketch.tool !== 'select' || sketch.editDim || sketch.association || sketch.band) return null;
+  const candidates: { shape: SketchShape; doneIndex?: number }[] = [];
+  if (sketch.shape) candidates.push({ shape: sketch.shape, doneIndex: undefined });
+  if (sketch.done?.length) {
+    for (let i = sketch.done.length - 1; i >= 0; i--) {
+      const sh = sketch.done[i];
+      if (sh) candidates.push({ shape: sh, doneIndex: i });
+    }
+  }
+
+  // Pass 1: Vertex / corner / circle center & rim handles across active and done shapes
+  for (const { shape, doneIndex } of candidates) {
+    if (!isDraggableOutlineShape(shape)) continue;
+    if (isShapeFixed(shape)) continue;
+    if (shape.kind === 'rectangle') {
+      const idx = hitRectangleCorner(shape, project, x, y);
+      if (idx !== null) return { outline: shape, point: idx, dragKind: 'point', doneIndex };
+    } else if (shape.kind === 'circle') {
+      const idx = hitCircleHandle(shape, project, x, y, 10);
+      if (idx !== null) return { outline: shape, point: idx, dragKind: 'point', doneIndex };
+    } else if (shape.kind === 'polygon') {
+      const idx = doneIndex === undefined && activeHit?.kind === 'point' && !activeHit.done
+        ? activeHit.i
+        : hitPolygonVertex(shape, project, x, y, 10);
+      if (idx !== null && !isPolygonVertexFixed(shape, idx)) {
+        return { outline: shape, point: idx, dragKind: 'point', doneIndex };
+      }
+    }
+  }
+
+  // Pass 2: Edge dragging across active and done non-construction shapes
+  for (const { shape, doneIndex } of candidates) {
+    if (shape.construction || isShapeFixed(shape)) continue;
+    if (shape.kind === 'rectangle' && isDraggableOutlineShape(shape)) {
+      const idx = hitRectangleEdge(shape, project, x, y);
+      if (idx !== null) return { outline: shape, point: idx, dragKind: 'edge', doneIndex };
+    } else if (shape.kind === 'polygon' && !shape.pending && shape.points.length >= 2) {
+      const idx = doneIndex === undefined && activeHit?.kind === 'edge' && !activeHit.done
+        ? activeHit.i
+        : hitPolygonEdge(shape, project, x, y, 8);
+      if (idx !== null) return { outline: shape, point: idx, dragKind: 'edge', doneIndex };
+    }
+  }
+
+  return null;
+}
+
 export function dragCircleHandle(circle: SketchCircle, index: number, target: P2): SketchCircle | null {
+  if (isShapeFixed(circle)) return null;
   if ((index !== 0 && index !== 1) || !target.every(Number.isFinite)) return null;
   if (index === 0) {
     if (target[0] === circle.c[0] && target[1] === circle.c[1]) return circle;
@@ -122,6 +302,7 @@ export function dragCircleHandle(circle: SketchCircle, index: number, target: P2
 }
 
 export function dragRectangleCorner(rect: SketchRectangle, index: number, target: P2): SketchRectangle | null {
+  if (isShapeFixed(rect)) return null;
   if (!Number.isInteger(index) || index < 0 || index > 3 || !target.every(Number.isFinite)) return null;
   let [x0, y0] = rect.a, [x1, y1] = rect.b;
   if (index === 0) { x0 = target[0]; y0 = target[1]; }
@@ -153,6 +334,8 @@ export interface SketchPointPress {
   outline: DraggableSketchOutline;
   point: number;
   dragKind?: 'point' | 'edge';
+  /** Index in `owner.done` when dragging a parked shape directly in Select mode (#1384). */
+  doneIndex?: number;
   pointer: number;
   frame: string;
   pixel: P2;
@@ -179,6 +362,10 @@ export function advanceSketchPointPress(
   const grid = fine ? Math.max(0.001, step / 10) : Math.max(0.001, step);
 
   if (press.dragKind === 'edge') {
+    if (isShapeFixed(press.outline)) {
+      press.blockedReason = 'Fixed';
+      return;
+    }
     const rawTarget: P2 = [
       alignment?.vertical ? alignment.point[0] : press.at[0] + snapTo(at[0] - press.at[0], grid),
       alignment?.horizontal ? alignment.point[1] : press.at[1] + snapTo(at[1] - press.at[1], grid),
@@ -249,7 +436,9 @@ export function advanceSketchPointPress(
     ? dragRectangleCorner(press.outline, press.point, target)
     : press.outline.kind === 'circle'
       ? dragCircleHandle(press.outline, press.point, target)
-      : dragOutlinePoint(press.outline, press.point, target);
+      : !press.outline.closed
+        ? dragOpenPolygonPoint(press.outline, press.point, target)
+        : dragOutlinePoint(press.outline, press.point, target);
   if (next) {
     press.last = next === press.outline ? undefined : next;
     press.blockedReason = undefined;

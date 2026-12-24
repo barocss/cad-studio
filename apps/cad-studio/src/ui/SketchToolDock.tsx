@@ -257,6 +257,7 @@ const GEOMETRIC_CONSTRAINT_IDS: readonly AdaptiveConstraintId[] = Object.freeze(
   'symmetric',
   'equal',
   'coincident',
+  'midpoint',
   'fix',
 ]);
 
@@ -265,6 +266,7 @@ const DEFAULT_CONSTRAINT_REASON_KEYS: Readonly<Record<AdaptiveConstraintId, Stud
   vertical: 'sketch.constraint.reason.needSingleLineOrTwoPoints',
   dimension: 'sketch.constraint.reason.needDimensionable',
   coincident: 'sketch.constraint.reason.needTwoPointsOrCurve',
+  midpoint: 'sketch.constraint.reason.needPointAndLine',
   parallel: 'sketch.constraint.reason.needTwoStraightLines',
   perpendicular: 'sketch.constraint.reason.needTwoStraightLines',
   tangent: 'sketch.constraint.reason.needArcOrCircle',

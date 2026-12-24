@@ -97,6 +97,8 @@ export interface ViewState {
   displayModeUnsupported?: string;
   /** Overlay triangle wireframe + open boundary rims on faceted mesh bodies (default true). */
   showMeshWireframe?: boolean;
+  /** Render the 3D ground reference grid in the viewport (default true). */
+  showGrid?: boolean;
   /** Deterministic set of body keys known to be faceted/imported mesh bodies. */
   meshBodyKeys?: ReadonlySet<string>;
   hoverFace: FaceRef | null; hoverEdge: EdgeRef | null;

@@ -116,7 +116,7 @@ import {
 import type { Direct3dPullOutHit, Direct3dPullOutSession } from '../app/useStudioMeasurementReadouts';
 import type { PinnedMeasureDimension } from '../app/pinnedMeasureDimensions';
 import { getSketchShapes } from '../sketch/sketch2dTransform';
-import { advanceSketchPointPress, edgeDragOutline, hitCircleHandle, hitRectangleCorner, hitRectangleEdge, outlineCornerPoint, pointDragOutline, type SketchPointPress } from './sketchPointDrag';
+import { advanceSketchPointPress, findSketchDragTarget, outlineCornerPoint, type SketchPointPress } from './sketchPointDrag';
 import { computeSlotRadiusFromPoint, defaultSlotRadius, isSketchDragDrawTool, resolveSlotPreviewRadius, shouldBeginSketchDragDraw, type SketchDragDrawState } from './sketchDragDraw';
 import { closedSplineOf, draggedSpline, sameSplineDef, splineDragStarted, splineHandleHit, type SplineHandleHit } from './splineHandles';
 import { arcExtensionPoint, uniqueArcTerminal } from '../sketch/arcExtension';
@@ -210,6 +210,8 @@ export interface ViewportPointerProps {
   onPick(hit: { face: FaceRef | null; edge: EdgeRef | null; edgeMesh?: BodyResult['mesh']; faceMesh?: BodyResult['mesh']; point: Vec3 | null; endpointHint?: Vec3; direct?: string; instance?: string; instanceFace?: FaceRef; instanceCap?: { body: number }; vertex?: { body: number; at: Vec3 } }, additive: boolean): void;
   /** `fresh`: a new shape starts (the current one, if closed, is kept beside it). */
   onSketchShape(shape: SketchShape | null, fresh?: boolean, origin?: 'line-point' | 'rectangle-start' | 'rectangle-preview' | 'rectangle-finish' | 'circle-start' | 'circle-preview' | 'circle-finish' | 'slot-start' | 'slot-preview' | 'slot-finish' | 'ellipse-finish' | 'centre-arc-finish' | 'arc-start' | 'arc-preview' | 'arc-finish' | 'placement-cancel'): void;
+  /** Commit a Select-mode direct drag of a parked `sketch.done[doneIndex]` shape with draft undo history (#1384). */
+  onSketchDoneShape?(doneIndex: number, shape: SketchShape): void;
   onDegenerateSketchAttempt?(kind: 'rectangle'): void;
   onSketchDragChange?(active: boolean): void;
   onAutoSnapSketchPlane?(plane: SketchPlane): void;
@@ -2104,48 +2106,27 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       propsRef.current.onSketchDragChange?.(true);
       return;
     }
-    const outline = e.button === 0 && !e.altKey && !e.shiftKey && !propsRef.current.sketchSnaps?.twoPoint.read()
-      ? pointDragOutline(sk1) : null;
-    const edgeOutline = e.button === 0 && !e.altKey && !e.shiftKey && !propsRef.current.sketchSnaps?.twoPoint.read()
-      ? edgeDragOutline(sk1) : null;
-    if ((outline || edgeOutline) && sk1) {
+    if (e.button === 0 && !e.altKey && !e.shiftKey && !propsRef.current.sketchSnaps?.twoPoint.read() && sk1?.tool === 'select') {
       const proj = sketchProject(sk1.plane);
-      const pointIndex = outline
-        ? (outline.kind === 'rectangle'
-          ? hitRectangleCorner(outline, proj, x, y)
-          : outline.kind === 'circle'
-            ? hitCircleHandle(outline, proj, x, y)
-            : (() => {
-                const hit = sketchHit(sk1, outline, x, y);
-                return hit?.kind === 'point' && !hit.done ? hit.i : null;
-              })())
-        : null;
-      if (outline && pointIndex !== null) {
+      const activeHit = sk1.shape ? sketchHit(sk1, sk1.shape, x, y) : null;
+      const target = findSketchDragTarget(sk1, proj, x, y, activeHit);
+      if (target) {
         const at = sketchPoint(x, y, w, h, sk1.plane);
         if (at) {
-          pointPress.current = { owner: sk1, outline, point: pointIndex, dragKind: 'point', pointer: e.pointerId,
-            frame: pointerFrame(), pixel: [x, y], at, active: false };
+          pointPress.current = {
+            owner: sk1,
+            outline: target.outline,
+            point: target.point,
+            dragKind: target.dragKind,
+            doneIndex: target.doneIndex,
+            pointer: e.pointerId,
+            frame: pointerFrame(),
+            pixel: [x, y],
+            at,
+            active: false,
+          };
           drag.current = { mode: null, x, y, moved: false };
           return;
-        }
-      }
-      if (edgeOutline) {
-        const edgeIndex = edgeOutline.kind === 'rectangle'
-          ? hitRectangleEdge(edgeOutline, proj, x, y)
-          : edgeOutline.kind === 'polygon'
-            ? (() => {
-                const hit = sketchHit(sk1, edgeOutline, x, y);
-                return hit?.kind === 'edge' && !hit.done ? hit.i : null;
-              })()
-            : null;
-        if (edgeIndex !== null) {
-          const at = sketchPoint(x, y, w, h, sk1.plane);
-          if (at) {
-            pointPress.current = { owner: sk1, outline: edgeOutline, point: edgeIndex, dragKind: 'edge', pointer: e.pointerId,
-              frame: pointerFrame(), pixel: [x, y], at, active: false };
-            drag.current = { mode: null, x, y, moved: false };
-            return;
-          }
         }
       }
     }
@@ -2637,24 +2618,8 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         if (!d.mode && sk.tool === 'select' && e.buttons === 0) {
           const spline = closedSplineOf(s);
           const handle = spline && splineHandleHit(spline, sketchProject(sk.plane), x, y);
-          const dragOutline = pointDragOutline(sk);
-          const dragEdgeOutline = edgeDragOutline(sk);
-          const proj = sketchProject(sk.plane);
-          const vertex = dragOutline
-            ? (dragOutline.kind === 'rectangle'
-              ? hitRectangleCorner(dragOutline, proj, x, y) !== null
-              : dragOutline.kind === 'circle'
-                ? hitCircleHandle(dragOutline, proj, x, y) !== null
-                : hit?.kind === 'point' && !hit.done)
-            : false;
-          const draggableEdge = !vertex && dragEdgeOutline
-            ? (dragEdgeOutline.kind === 'rectangle'
-              ? hitRectangleEdge(dragEdgeOutline, proj, x, y) !== null
-              : dragEdgeOutline.kind === 'polygon'
-                ? hit?.kind === 'edge' && !hit.done
-                : false)
-            : false;
-          canvas.current!.style.cursor = handle || vertex || draggableEdge ? 'grab' : '';
+          const dragTarget = findSketchDragTarget(sk, sketchProject(sk.plane), x, y, hit);
+          canvas.current!.style.cursor = handle || dragTarget ? 'grab' : '';
         }
       }
       else if (sk.tool === 'carc') {
@@ -2778,7 +2743,10 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       if (!pointPress.current) return;
       endPointPress(false);
       if (press.active) {
-        if (press.last) emit(press.last);
+        if (press.last) {
+          if (press.doneIndex !== undefined) propsRef.current.onSketchDoneShape?.(press.doneIndex, press.last);
+          else emit(press.last);
+        }
         return;
       }
     }
@@ -3793,7 +3761,13 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     },
     pointDragPreview: (sketch: SketchState | null) => {
       const press = pointPress.current;
-      return press?.active && press.owner === sketch ? press.last ?? press.outline : null;
+      return press?.active && press.owner === sketch && press.doneIndex === undefined ? press.last ?? press.outline : null;
+    },
+    pointDragDonePreview: (sketch: SketchState | null) => {
+      const press = pointPress.current;
+      return press?.active && press.owner === sketch && press.doneIndex !== undefined
+        ? { doneIndex: press.doneIndex, shape: press.last ?? press.outline }
+        : null;
     },
     dragTrimPreview: () => canvas.current ? trimStroke.preview(trimOwner(), pointerFrame) : null,
     findHiddenUnderCursor: () => {

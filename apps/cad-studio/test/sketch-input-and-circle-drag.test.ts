@@ -6,11 +6,15 @@ import { dispatchKey, type KeyboardBindings } from '../src/app/useStudioKeyboard
 import {
   advanceSketchPointPress,
   dragCircleHandle,
+  dragOpenPolygonPoint,
+  findSketchDragTarget,
   hitCircleHandle,
   pointDragOutline,
   type SketchCircle,
   type SketchPointPress,
 } from '../src/viewport/sketchPointDrag';
+import { setShapeFixed } from '../src/sketch/sketch2dTransform';
+import type { Polygon } from '@barocss/cad-model/sketch';
 
 const XY_PLANE: SketchState['plane'] = {
   origin: [0, 0, 0],
@@ -193,4 +197,81 @@ test('Select-mode Circle dragging moves center and resizes radius cleanly', () =
     assert.deepEqual(rimPress.last.c, [10, 10]);
     assert.equal(rimPress.last.r, 13);
   }
+});
+
+test('#1384 Select-mode drag moves unconstrained parked done circle centers and open line endpoints while respecting Fix', () => {
+  const circle: SketchCircle = { kind: 'circle', c: [10, 10], r: 7 };
+  const openLine: Polygon = { kind: 'polygon', points: [[0, 0], [20, 0]], closed: false };
+  const fixedLine: Polygon = setShapeFixed({ kind: 'polygon', points: [[0, 30], [20, 30]], closed: false, hv: { h: [0], v: [] } }, true);
+  const activeLine: Polygon = { kind: 'polygon', points: [[40, 0], [60, 10]], closed: false };
+  const sketch: SketchState = {
+    tool: 'select',
+    plane: XY_PLANE,
+    shape: activeLine,
+    done: [circle, openLine, fixedLine],
+  };
+
+  const project = (u: number, v: number) => [100 + u * 5, 200 - v * 5] as const;
+
+  // 1. Parked circle center in `sketch.done[0]` is hittable and draggable directly in Select mode
+  const [cxPx, cyPx] = project(10, 10);
+  const circleHit = findSketchDragTarget(sketch, project, cxPx, cyPx);
+  assert.ok(circleHit, 'parked circle center must be hit in Select mode');
+  assert.equal(circleHit.doneIndex, 0);
+  assert.equal(circleHit.point, 0);
+  assert.equal(circleHit.dragKind, 'point');
+
+  const circlePress: SketchPointPress = {
+    owner: sketch,
+    outline: circleHit.outline,
+    point: circleHit.point,
+    dragKind: circleHit.dragKind,
+    doneIndex: circleHit.doneIndex,
+    pointer: 1,
+    frame: 'f0',
+    pixel: [cxPx, cyPx],
+    at: [10, 10],
+    active: false,
+  };
+  advanceSketchPointPress(circlePress, [cxPx + 30, cyPx - 20], [16, 14], 1, false, null);
+  assert.equal(circlePress.active, true);
+  assert.equal(circlePress.last?.kind, 'circle');
+  if (circlePress.last?.kind === 'circle') {
+    assert.deepEqual(circlePress.last.c, [16, 14]);
+    assert.equal(circlePress.last.r, 7);
+  }
+
+  // 2. Parked unconstrained open line endpoint in `sketch.done[1]` is hittable and draggable
+  const [lxPx, lyPx] = project(20, 0);
+  const lineHit = findSketchDragTarget(sketch, project, lxPx, lyPx);
+  assert.ok(lineHit, 'open line endpoint in sketch.done must be hit in Select mode');
+  assert.equal(lineHit.doneIndex, 1);
+  assert.equal(lineHit.point, 1);
+  assert.equal(lineHit.dragKind, 'point');
+
+  const linePress: SketchPointPress = {
+    owner: sketch,
+    outline: lineHit.outline,
+    point: lineHit.point,
+    dragKind: lineHit.dragKind,
+    doneIndex: lineHit.doneIndex,
+    pointer: 2,
+    frame: 'f0',
+    pixel: [lxPx, lyPx],
+    at: [20, 0],
+    active: false,
+  };
+  advanceSketchPointPress(linePress, [lxPx + 25, lyPx - 25], [25, 5], 1, false, null);
+  assert.equal(linePress.active, true);
+  assert.equal(linePress.last?.kind, 'polygon');
+  if (linePress.last?.kind === 'polygon') {
+    assert.deepEqual(linePress.last.points[0], [0, 0]);
+    assert.deepEqual(linePress.last.points[1], [25, 5]);
+  }
+
+  // 3. Fixed line and fixed circle cannot be dragged
+  const [fxPx, fyPx] = project(20, 30);
+  assert.equal(findSketchDragTarget(sketch, project, fxPx, fyPx), null);
+  assert.equal(dragOpenPolygonPoint(fixedLine, 1, [25, 35]), null);
+  assert.equal(dragCircleHandle(setShapeFixed(circle, true), 0, [15, 15]), null);
 });

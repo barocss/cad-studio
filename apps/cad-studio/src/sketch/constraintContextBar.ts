@@ -42,6 +42,7 @@ export type AdaptiveConstraintId =
   | 'vertical'
   | 'dimension'
   | 'coincident'
+  | 'midpoint'
   | 'parallel'
   | 'perpendicular'
   | 'tangent'
@@ -70,6 +71,7 @@ export const ADAPTIVE_CONSTRAINT_CATALOG: readonly AdaptiveConstraintSpec[] = Ob
   Object.freeze({ id: 'vertical', glyph: '│', labelKey: 'sketch.constraint.vertical', shortLabelKey: 'sketch.constraint.short.vertical' }),
   Object.freeze({ id: 'dimension', glyph: '↦', labelKey: 'sketch.constraint.dimension', shortLabelKey: 'sketch.constraint.short.dimension' }),
   Object.freeze({ id: 'coincident', glyph: '⊙', labelKey: 'sketch.constraint.coincident', shortLabelKey: 'sketch.constraint.short.coincident' }),
+  Object.freeze({ id: 'midpoint', glyph: '△', labelKey: 'sketch.constraint.midpoint', shortLabelKey: 'sketch.constraint.short.midpoint' }),
   Object.freeze({ id: 'parallel', glyph: '∥', labelKey: 'sketch.constraint.parallel', shortLabelKey: 'sketch.constraint.short.parallel' }),
   Object.freeze({ id: 'perpendicular', glyph: '⊥', labelKey: 'sketch.constraint.perpendicular', shortLabelKey: 'sketch.constraint.short.perpendicular' }),
   Object.freeze({ id: 'tangent', glyph: '⌒', labelKey: 'sketch.constraint.tangent', shortLabelKey: 'sketch.constraint.short.tangent' }),
@@ -383,6 +385,21 @@ export function evaluateAdaptiveConstraintsForSelection(
           disabledReasonKey: 'sketch.constraint.reason.needTwoPointsOrCurve',
         };
       }
+      case 'midpoint': {
+        if (
+          (pointsCount === 1 && straightEdgesCount === 1 && circlesCount === 0 && closedShapesCount === 0) ||
+          (circlesCount === 1 && straightEdgesCount === 1 && pointsCount === 0 && closedShapesCount === 0) ||
+          (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0 && closedShapesCount === 0) ||
+          ((circlesCount === 1 || straightEdgesCount === 1) && closedShapesCount === 1 && pointsCount === 0)
+        ) {
+          return { ...spec, enabled: true };
+        }
+        return {
+          ...spec,
+          enabled: false,
+          disabledReasonKey: 'sketch.constraint.reason.needPointAndLine',
+        };
+      }
       case 'parallel': {
         if (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0 && closedShapesCount === 0) {
           const already = pairEdgeA !== null && pairEdgeB !== null && Boolean(
@@ -505,6 +522,7 @@ function mapAdaptiveToKernelKind(id: AdaptiveConstraintId): ConstraintKind | nul
     case 'symmetric': return 'symmetric';
     case 'tangent': return 'tangent';
     case 'coincident': return 'coincident';
+    case 'midpoint': return null;
     case 'equal': return 'equal';
     case 'distance': return null;
     case 'dimension': return null;
@@ -899,6 +917,90 @@ export function applyAdaptiveConstraintWithConflictCheck(
     const openArcs = selectedEntries.filter(
       (e): e is { idx: number; shape: Polygon } => e.shape.kind === 'polygon' && isOpenArcSegment(e.shape),
     );
+
+    // Midpoint on Circle+Line, Line+Line, Circle+Polygon/Rect, or Line+Polygon/Rect (#1384)
+    if (constraintId === 'midpoint') {
+      const closedHostEntries = selectedEntries
+        .map(entry => ({ idx: entry.idx, poly: entry.shape.kind === 'rectangle' || (entry.shape.kind === 'polygon' && entry.shape.closed) ? toPolygonIfSupported(entry.shape) : null }))
+        .filter((e): e is { idx: number; poly: Polygon } => Boolean(e.poly && e.poly.points.length >= 2));
+
+      const nearestEdgeMidpoint = (host: Polygon, refPt: readonly [number, number]): [number, number] | null => {
+        const n = host.points.length;
+        const segCount = host.closed ? n : n - 1;
+        let bestD = Infinity;
+        let bestMid: [number, number] | null = null;
+        for (let i = 0; i < segCount; i++) {
+          if (Math.abs(host.bulges?.[i] ?? 0) > 1e-4) continue;
+          const a = host.points[i]!;
+          const b = host.points[(i + 1) % n]!;
+          const mid: [number, number] = [
+          Math.round(((a[0] + b[0]) * 0.5) * 100) / 100,
+          Math.round(((a[1] + b[1]) * 0.5) * 100) / 100,
+        ];
+          const d = Math.hypot(refPt[0] - mid[0], refPt[1] - mid[1]);
+          if (d < bestD) { bestD = d; bestMid = mid; }
+        }
+        return bestMid;
+      };
+
+      if (circles.length === 1 && openLines.length === 1) {
+        const circ = circles[0]!;
+        const ln = openLines[0]!;
+        const [a, b] = ln.shape.points;
+        const mid: [number, number] = [round2((a![0] + b![0]) * 0.5), round2((a![1] + b![1]) * 0.5)];
+        if (!isShapeFixed(circ.shape)) {
+          return commitMultiShapes(new Map([[circ.idx, { ...circ.shape, c: mid }]]));
+        }
+        if (!isShapeFixed(ln.shape)) {
+          const dx = circ.shape.c[0] - mid[0];
+          const dy = circ.shape.c[1] - mid[1];
+          const movedPts = ln.shape.points.map(p => [round2(p[0] + dx), round2(p[1] + dy)] as [number, number]);
+          return commitMultiShapes(new Map([[ln.idx, { ...ln.shape, points: movedPts }]]));
+        }
+      }
+
+      if (openLines.length >= 2) {
+        const anchor = isShapeFixed(openLines[1]!.shape) && !isShapeFixed(openLines[0]!.shape) ? openLines[1]! : openLines[0]!;
+        const moveItem = anchor === openLines[0] ? openLines[1]! : openLines[0]!;
+        if (!isShapeFixed(moveItem.shape)) {
+          const [a, b] = anchor.shape.points;
+          const mid: [number, number] = [round2((a![0] + b![0]) * 0.5), round2((a![1] + b![1]) * 0.5)];
+          const movPts = moveItem.shape.points;
+          let bestIdx = 0;
+          let bestDist = Infinity;
+          for (let i = 0; i < movPts.length; i++) {
+            const d = Math.hypot(movPts[i]![0] - mid[0], movPts[i]![1] - mid[1]);
+            if (d < bestDist) { bestDist = d; bestIdx = i; }
+          }
+          const nextPts = movPts.map((p, i) => (i === bestIdx ? mid : [p[0], p[1]] as [number, number]));
+          return commitMultiShapes(new Map([[moveItem.idx, { ...moveItem.shape, points: nextPts }]]));
+        }
+      }
+
+      if (circles.length === 1 && closedHostEntries.length >= 1 && !isShapeFixed(circles[0]!.shape)) {
+        const circ = circles[0]!;
+        const mid = nearestEdgeMidpoint(closedHostEntries[0]!.poly, circ.shape.c);
+        if (mid) return commitMultiShapes(new Map([[circ.idx, { ...circ.shape, c: mid }]]));
+      }
+
+      if (openLines.length === 1 && closedHostEntries.length >= 1 && !isShapeFixed(openLines[0]!.shape)) {
+        const ln = openLines[0]!;
+        const host = closedHostEntries[0]!.poly;
+        let bestEndIdx = 0;
+        let bestMid: [number, number] | null = null;
+        let bestDist = Infinity;
+        for (let i = 0; i < ln.shape.points.length; i++) {
+          const m = nearestEdgeMidpoint(host, ln.shape.points[i]!);
+          if (!m) continue;
+          const d = Math.hypot(ln.shape.points[i]![0] - m[0], ln.shape.points[i]![1] - m[1]);
+          if (d < bestDist) { bestDist = d; bestEndIdx = i; bestMid = m; }
+        }
+        if (bestMid) {
+          const nextPts = ln.shape.points.map((p, i) => (i === bestEndIdx ? bestMid! : [p[0], p[1]] as [number, number]));
+          return commitMultiShapes(new Map([[ln.idx, { ...ln.shape, points: nextPts }]]));
+        }
+      }
+    }
 
     // Coincident on Circle+Circle (concentric), Circle+Arc (concentric), Arc+Arc (concentric), or Circle+Line (snap endpoint to rim)
     if (constraintId === 'coincident') {
@@ -1466,6 +1568,61 @@ export function applyAdaptiveConstraintWithConflictCheck(
     };
   }
 
+  // 2b. Single-shape sub-entity Midpoint (1 vertex + 1 straight edge on the same outline, #1384)
+  if (constraintId === 'midpoint') {
+    const ptPick = picked.find(p => p.kind === 'point');
+    const edgePick = picked.find(p => p.kind === 'edge');
+    if (ptPick && edgePick && !isArcEdge(poly, edgePick.i)) {
+      const n = poly.points.length;
+      const a = poly.points[edgePick.i];
+      const b = poly.points[(edgePick.i + 1) % n];
+      if (a && b && ptPick.i >= 0 && ptPick.i < n) {
+        const isPtFixed = isShapeFixed(poly) || Boolean(poly.rules?.some(r => r.kind === 'fix' && r.point === ptPick.i));
+        if (isPtFixed) {
+          return {
+            ok: false,
+            rejected: true,
+            reason: cT('sketch.constraint.solverFailed'),
+            conflictIds: [],
+            conflictLabels: [],
+            alternative: { kind: 'add-driven-dimension', labelKey: 'sketch.constraint.altAddDrivenDim' },
+          };
+        }
+        const mid: [number, number] = [
+          Math.round(((a[0] + b[0]) * 0.5) * 100) / 100,
+          Math.round(((a[1] + b[1]) * 0.5) * 100) / 100,
+        ];
+        const nextPoly: Polygon = {
+          ...poly,
+          points: poly.points.map((p, i) => (i === ptPick.i ? mid : [p[0], p[1]] as [number, number])),
+        };
+        const resolvedIdx =
+          targetShapeIndex !== undefined && targetShapeIndex >= 0 && targetShapeIndex < allShapes.length
+            ? targetShapeIndex
+            : targetShape
+              ? allShapes.indexOf(targetShape)
+              : -1;
+        const next =
+          resolvedIdx >= 0
+            ? applyShapesToSketch(
+                sketch,
+                allShapes.map((sh, i) => (i === resolvedIdx ? nextPoly : sh)),
+                resolvedIdx,
+                { preserveRegions: true },
+              )
+            : { ...sketch, shape: nextPoly };
+        const dofAfter = computeSketchDofReport(next)?.dof ?? dofBefore;
+        return {
+          ok: true,
+          next,
+          summary: cT('sketch.constraint.appliedSummary', { name: localizedConstraintName(constraintId), before: dofBefore, after: dofAfter }),
+          dofBefore,
+          dofAfter,
+        };
+      }
+    }
+  }
+
   // 3. Fallback to geometric floating constraint helper (e.g. mixed distance / edge pair)
   const fallback = applyFloatingConstraintToSketch(sketch, constraintId);
   if (!fallback.ok) {
@@ -1767,7 +1924,7 @@ export function pickSubEntityForArmedConstraint(
   tolMm: number,
   constraintId: AdaptiveConstraintId,
 ): ArmedConstraintSubEntityHit | null {
-  const preferVertex = constraintId === 'fix' || constraintId === 'coincident' || constraintId === 'symmetric';
+  const preferVertex = constraintId === 'fix' || constraintId === 'coincident' || constraintId === 'midpoint' || constraintId === 'symmetric';
   let bestVertex: { readonly shapeIndex: number; readonly i: number; readonly dist: number } | null = null;
   let bestEdge: { readonly shapeIndex: number; readonly i: number; readonly dist: number } | null = null;
 

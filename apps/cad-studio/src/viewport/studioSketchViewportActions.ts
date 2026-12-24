@@ -312,6 +312,15 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
       return false;
     },
     onSketchShape: updateShape,
+    onSketchDoneShape(doneIndex, nextShape) {
+      setSketch(current => {
+        if (!current || !current.done || doneIndex < 0 || doneIndex >= current.done.length) return current;
+        const nextDone = current.done.map((item, idx) => (idx === doneIndex ? nextShape : item));
+        const next: SketchState = { ...current, done: nextDone };
+        recordSketchDraft?.(current, next);
+        return next;
+      });
+    },
     onSketchTrim: trimSketch,
     onSketchPick(hit, additive) {
       const source = liveShape.current;

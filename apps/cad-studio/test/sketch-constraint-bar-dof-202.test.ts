@@ -12,6 +12,7 @@ import {
   removeConstraintGlyphFromSketch,
 } from '../src/sketch/constraintContextBar';
 import { findMissingI18nKeys, t as translate } from '../src/i18n/studioI18n';
+import { getSketchShapes } from '../src/sketch/sketch2dTransform';
 
 const STUDIO_SRC = path.resolve(import.meta.dirname, '../src');
 
@@ -266,5 +267,53 @@ test('#202 EN/KO i18n parity, collapsed expert list, and zero third-party tradem
   for (const rel of ['sketch/constraintContextBar.ts', 'ui/SketchToolDock.tsx', 'ui/StudioTopBar.tsx']) {
     const src = readFileSync(path.join(STUDIO_SRC, rel), 'utf8');
     assert.doesNotMatch(src, /figma|solidworks|fusion360|shapr|plasticity/i, `${rel} must contain zero third-party trademarks`);
+  }
+});
+
+test('#1384 Midpoint geometric constraint is exposed in catalog/dock and snaps circle center, open line endpoint, and polygon vertex to exact midpoint', () => {
+  assert.equal(translate('en', 'sketch.constraint.midpoint'), 'Midpoint');
+  assert.equal(translate('ko', 'sketch.constraint.midpoint'), '중간점');
+  assert.equal(translate('ko', 'sketch.constraint.short.midpoint'), '중간');
+
+  const dockSrc = readFileSync(path.join(STUDIO_SRC, 'ui/SketchToolDock.tsx'), 'utf8');
+  assert.match(dockSrc, /'midpoint'/, 'SketchToolDock geometric constraint menu must include midpoint');
+
+  // 1. Circle + open line -> circle center snaps to line midpoint
+  const line = { kind: 'polygon' as const, points: [[0, 0], [40, 20]] as [number, number][], closed: false };
+  const circle = { kind: 'circle' as const, c: [5, 5] as [number, number], r: 6 };
+  const sketchCircleLine: SketchState = {
+    tool: 'select',
+    plane: XY_PLANE,
+    shape: circle,
+    done: [line],
+  };
+  const evalCL = evaluateAdaptiveConstraintsForSelection(sketchCircleLine, { selectedShapeIndices: [0, 1] });
+  const midCL = evalCL.items.find(i => i.id === 'midpoint');
+  assert.equal(midCL?.enabled, true, 'midpoint must be enabled for Circle + straight line');
+
+  const appliedCL = applyAdaptiveConstraintWithConflictCheck(sketchCircleLine, 'midpoint', { selectedShapeIndices: [0, 1] });
+  assert.equal(appliedCL.ok, true);
+  if (appliedCL.ok) {
+    const updatedCircle = getSketchShapes(appliedCL.next).find(s => s.kind === 'circle');
+    assert.ok(updatedCircle && updatedCircle.kind === 'circle');
+    assert.deepEqual(updatedCircle.c, [20, 10]);
+  }
+
+  // 2. Two open lines (anchor + free) -> free line's nearest endpoint snaps to anchor midpoint
+  const anchorLine = { kind: 'polygon' as const, points: [[0, 0], [30, 0]] as [number, number][], closed: false, fixed: true } as unknown as SketchState['shape'];
+  const freeLine = { kind: 'polygon' as const, points: [[12, 8], [12, 24]] as [number, number][], closed: false };
+  const sketchTwoLines: SketchState = {
+    tool: 'select',
+    plane: XY_PLANE,
+    shape: freeLine,
+    done: [anchorLine!],
+  };
+  const appliedLines = applyAdaptiveConstraintWithConflictCheck(sketchTwoLines, 'midpoint', { selectedShapeIndices: [0, 1] });
+  assert.equal(appliedLines.ok, true);
+  if (appliedLines.ok) {
+    const movedLine = getSketchShapes(appliedLines.next)[1];
+    assert.ok(movedLine && movedLine.kind === 'polygon');
+    assert.deepEqual(movedLine.points[0], [15, 0]);
+    assert.deepEqual(movedLine.points[1], [12, 24]);
   }
 });
