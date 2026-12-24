@@ -121,6 +121,7 @@
   "cmd.openAssemble": "어셈블리 작업공간 열기",
   "cmd.assemblyBom": "어셈블리 BOM · 부품표",
   "cmd.openParameters": "파라미터 및 수식",
+  "cmd.openDesignTable": "파트 구성 및 설계 테이블",
   "simulate.freshness.bucklingStale": "좌굴 해석 이후 형상 또는 FEA 설정(재질·구속·메시·하중)이 변경되어 결과가 최신 상태가 아닙니다. 다시 해석해 λ₁ 및 임계 하중을 갱신하세요.",
   "simulate.freshness.modalStale": "모달 해석 이후 형상 또는 FEA 설정(재질·구속·메시·하중)이 변경되어 결과가 최신 상태가 아닙니다. 다시 해석해 고유진동수를 갱신하세요.",
   "simulate.freshness.resolveBtn": "다시 해석",

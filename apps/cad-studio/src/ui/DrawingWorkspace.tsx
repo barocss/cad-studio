@@ -41,7 +41,7 @@ import { occurrenceLosses, occurrenceLossText } from './drawing/occurrenceLoss';
 import { drawingOccurrencePath } from '@barocss/cad-model/drawing/dimensionReferences';
 import { diameterRims } from './drawing/diameterRims';
 import { Button } from '@/components/ui/button';
-import { applyDimensionTextHeightToSheetMarkup, DEFAULT_PROJECTION_BOM_CONFIG, DEFAULT_PROJECTION_DETAIL_VIEW, exportProjectionSheetSvg, hasActiveProductionSheetFeatures, renderProjectionBreakViewSvg, shouldShowStaticDrawingPreview, totalDrawingMassGrams } from './drawing/projectionSheetBridge';
+import { applyDimensionTextHeightToSheetMarkup, DEFAULT_PROJECTION_BOM_CONFIG, DEFAULT_PROJECTION_DETAIL_VIEW, exportProjectionSheetSvg, formatMassGrams, hasActiveProductionSheetFeatures, renderProjectionBreakViewSvg, resolveDrawingEffectiveMaterialLabel, shouldShowStaticDrawingPreview, totalDrawingMassGrams } from './drawing/projectionSheetBridge';
 import { ALL_VIEW_IDS, VIEW_IDS, annotatedDetailLetters, isDetailRef, isPictorialView, isViewId, sectionsOf, withSections, type CircleSeparationMode, type DetailShape, type DimView, type DrawingNote, type DrawingDimension, type DrawingSettings, type DrawingViews, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing';
 import { resolveInitialDrawingSettings, translateDrawingCanvasMessage } from './drawing/initialDrawingScope';
 import { ShortcutHelp } from './ShortcutHelp';
@@ -805,6 +805,16 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   const hasProductionExtras = hasActiveProductionSheetFeatures(projectionConfig);
   const showProductionPreview = canShowStaticPreview && hasProductionExtras && (projectionConfig.previewTab ?? 'production') === 'production';
 
+  const sheetEffectiveMassGrams = useMemo(
+    () => totalDrawingMassGrams(sheetPipeline.bodies, model),
+    [sheetPipeline.bodies, model],
+  );
+  const sheetEffectiveMaterial = useMemo(
+    () => settings.titleBlock?.material?.trim() || resolveDrawingEffectiveMaterialLabel(model, sheetPipeline.bodies, locale),
+    [settings.titleBlock?.material, model, sheetPipeline.bodies, locale],
+  );
+  const sheetMassDisplay = formatMassGrams(sheetEffectiveMassGrams);
+
   const productionSheetSvgPreview = useMemo(() => {
     if (!views || projectionConfig.breakView.enabled || !showProductionPreview) {
       return null;
@@ -818,7 +828,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
         date: today(),
         resolvedScale: layout?.scale,
         scaleLabel: layout ? (layout.scale >= 1 ? `${Math.round(layout.scale * 10) / 10}:1` : `1:${Math.round((1 / layout.scale) * 10) / 10}`) : undefined,
-        massGrams: totalDrawingMassGrams(sheetPipeline.bodies),
+        massGrams: sheetEffectiveMassGrams,
         sheetLabel: `${current + 1} of ${sheetTotal}`,
         doc: model,
         bodies: sheetPipeline.bodies,
@@ -826,7 +836,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     } catch {
       return null;
     }
-  }, [views, settings, projectionConfig, showProductionPreview, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model]);
+  }, [views, settings, projectionConfig, showProductionPreview, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model, sheetEffectiveMassGrams]);
 
   return (
     <div className="dw" aria-label={t('drawWs.ws.ariaWorkspace')}>
@@ -968,6 +978,45 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
             onBlur={() => { cancelDimensionGroupDrag(); setJogDrag(null); }} onPointerLeave={() => setHover(null)} onWheel={onWheel}>
             <rect className="dw-sheet" x={0} y={0} width={W} height={H} fill="#fff" />
             <g fill="none" stroke="#000" strokeLinecap="round" strokeLinejoin="round" fontFamily="Helvetica, Arial, sans-serif" dangerouslySetInnerHTML={{ __html: applyDimensionTextHeightToSheetMarkup(shownMarkup, projectionConfig.dimensionTextHeightMm) }} />
+            {(sheetEffectiveMaterial || sheetMassDisplay) && (
+              <g data-sheet-title-block-properties="true" pointerEvents="none" fontFamily="Helvetica, Arial, sans-serif">
+                <rect
+                  x={W - 10 - 110}
+                  y={H - 10 - (settings.titleBlock?.template === 'extended' ? 40 : 28) - 8}
+                  width={110}
+                  height={8}
+                  fill="#ffffff"
+                  stroke="#000000"
+                  strokeWidth="0.3"
+                />
+                <line
+                  x1={W - 10 - 38}
+                  y1={H - 10 - (settings.titleBlock?.template === 'extended' ? 40 : 28) - 8}
+                  x2={W - 10 - 38}
+                  y2={H - 10 - (settings.titleBlock?.template === 'extended' ? 40 : 28)}
+                  stroke="#000000"
+                  strokeWidth="0.25"
+                />
+                <text
+                  x={W - 10 - 108}
+                  y={H - 10 - (settings.titleBlock?.template === 'extended' ? 40 : 28) - 2.6}
+                  fontSize="2.6"
+                  fill="#111111"
+                  data-sheet-title-material={sheetEffectiveMaterial ?? ''}
+                >
+                  {`${t('drawing.sheetTitle.materialShort')}: ${sheetEffectiveMaterial ?? '—'}`}
+                </text>
+                <text
+                  x={W - 10 - 36}
+                  y={H - 10 - (settings.titleBlock?.template === 'extended' ? 40 : 28) - 2.6}
+                  fontSize="2.6"
+                  fill="#111111"
+                  data-sheet-title-mass={sheetMassDisplay ?? ''}
+                >
+                  {`${t('drawing.sheetTitle.massShort')}: ${sheetMassDisplay ?? '—'}`}
+                </text>
+              </g>
+            )}
             <g dangerouslySetInnerHTML={{ __html: overlay }} />
             {radiusPreview?.ok && <g className="dw-hover" pointerEvents="none" aria-label={t('drawWs.ws.ariaForeshortenedPreview')} dangerouslySetInnerHTML={{ __html: marksSvg([{ kind: 'polyline', points: [...radiusPreview.geometry.polyline], pen: 'thin' }]) }} />}
             {!!extensionMarkers.length && <g pointerEvents="none" aria-label={t('drawWs.ws.ariaDimEndpointRoles')} fill="#075985" stroke="#fff" strokeWidth="0.25">

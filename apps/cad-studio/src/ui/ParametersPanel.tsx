@@ -3,7 +3,7 @@ import type { PromotedMeasuredVariable } from '../app/measuredVariablePromotion'
 // expression-aware filter, optional batch Apply mode, and saved configurations.
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
-import { newParameterInput, type NewParameterInput } from './newParameterInput';
+import { isPositiveLengthParameterName, newParameterInput, type NewParameterInput } from './newParameterInput';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { getActiveExpressionEditorId, subscribeActiveExpressionEditor } from '../app/expressionReferenceBridge';
 import { evaluateDrivenDimensionsFromBodies, type DrivenBodyInput, type DrivenDimensionEntry } from '@barocss/cad-model/engine';
@@ -17,7 +17,7 @@ import { InfoTip } from './InfoTip';
 import { cadContractAttrs } from './cadContract';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
-import { inferParameterDimension, typecheckDimensionalEquation, type PhysicalDimension } from '../app/unitDimensionalEquations';
+import { inferParameterDimension, normalizeEquationForKernel, typecheckDimensionalEquation, type PhysicalDimension } from '../app/unitDimensionalEquations';
 import { without, cleanErrorMessage, normalizeFormulaInput, exprSyncFields, readerKindTagKey, shouldConfirmParameterDelete, formatParameterDeleteConfirmCopy, type HighlightedParameterReaders, type ParameterChangePatch } from './parametersPanelHelpers';
 import { ParametersDrivenAndConfigsSection } from './ParametersDrivenAndConfigsSection';
 import { ParametersEntryList } from './ParametersEntryList';
@@ -271,7 +271,11 @@ export function ParametersPanel({
   const commitSingleValue = (name: string, text: string) => {
     const v = Number(text);
     if (text.trim() === '' || !Number.isFinite(v)) {
-      onError(`${name} takes a number.`);
+      onError(t('paramsNotChanged.takesNumber', { name }));
+      return;
+    }
+    if (v < 0 && isPositiveLengthParameterName(name)) {
+      onError(t('paramsNotChanged.lengthNegative', { name }));
       return;
     }
     if (v !== params[name] || exprs[name]) {
@@ -279,7 +283,7 @@ export function ParametersPanel({
         const next = withParameters(doc, { [name]: v }, { drivenValues: evaluatedDriven.values });
         set(exprSyncFields(next));
       } catch (error) {
-        onError(cleanErrorMessage(error));
+        onError(cleanErrorMessage(error, locale));
       }
     }
   };
@@ -447,25 +451,28 @@ export function ParametersPanel({
       setFormulaErrors(errs => without(errs, name));
       return;
     }
+    let kernelFormula: string | null = normalized;
     if (normalized) {
       const dimMap: Record<string, PhysicalDimension> = {};
       for (const k of Object.keys(params)) dimMap[k] = inferParameterDimension(k);
       const dimCheck = typecheckDimensionalEquation(normalized, dimMap);
       if (!dimCheck.ok) {
-        setFormulaErrors(errs => ({ ...errs, [name]: dimCheck.error }));
-        onError(dimCheck.error);
+        const msg = cleanErrorMessage(dimCheck.error, locale);
+        setFormulaErrors(errs => ({ ...errs, [name]: msg }));
+        onError(msg);
         return;
       }
+      kernelFormula = normalizeEquationForKernel(normalized);
     }
     try {
-      const next = setParameterExpression(doc, name, normalized, { drivenValues: evaluatedDriven.values });
+      const next = setParameterExpression(doc, name, kernelFormula, { drivenValues: evaluatedDriven.values });
       set(exprSyncFields(next));
       setEditingExpr(s => without(s, name));
       setExprDraft(d => without(d, name));
       setDraft(d => without(d, name));
       setFormulaErrors(errs => without(errs, name));
     } catch (error) {
-      const msg = cleanErrorMessage(error);
+      const msg = cleanErrorMessage(error, locale);
       setFormulaErrors(errs => ({ ...errs, [name]: msg }));
       onError(msg);
     }
@@ -499,7 +506,20 @@ export function ParametersPanel({
       const normalized = raw === null ? null : normalizeFormulaInput(raw);
       const prev = exprs[k] ?? null;
       if (normalized === prev) continue;
-      expressions[k] = normalized;
+      if (normalized) {
+        const dimMap: Record<string, PhysicalDimension> = {};
+        for (const pKey of Object.keys(params)) dimMap[pKey] = inferParameterDimension(pKey);
+        const dimCheck = typecheckDimensionalEquation(normalized, dimMap);
+        if (!dimCheck.ok) {
+          const msg = cleanErrorMessage(dimCheck.error, locale);
+          setBatchError(msg);
+          onError(msg);
+          return;
+        }
+        expressions[k] = normalizeEquationForKernel(normalized);
+      } else {
+        expressions[k] = null;
+      }
     }
     if (!Object.keys(values).length && !Object.keys(expressions).length) return;
 
@@ -575,19 +595,22 @@ export function ParametersPanel({
   };
 
   const add = () => {
-    const checked = newParameterInput(adding.name, adding.value, params);
+    const checked = newParameterInput(adding.name, adding.value, params, locale);
     if (!checked.ok) {
       setAddError(checked);
       (checked.field === 'name' ? nameInput : valueInput).current?.focus();
       return;
     }
     try {
-      const nextParams = addParameters(doc, { [checked.name]: checked.value }).parameters;
+      let nextDoc = addParameters(doc, { [checked.name]: checked.value });
+      if (checked.expression) {
+        nextDoc = setParameterExpression(nextDoc, checked.name, checked.expression, { drivenValues: evaluatedDriven.values });
+      }
       setAddError(null);
-      set({ parameters: nextParams });
+      set(exprSyncFields(nextDoc));
       setAdding({ name: '', value: '10' });
     } catch (error) {
-      setAddError({ ok: false, field: 'name', message: cleanErrorMessage(error) });
+      setAddError({ ok: false, field: 'name', message: cleanErrorMessage(error, locale) });
       nameInput.current?.focus();
     }
   };

@@ -740,6 +740,7 @@
   "tooltip.openAssemble": "Switch to the multi-part assembly, mate solver, interference, and BOM workspace.",
   "tooltip.assemblyBom": "Inspect indented or flat assembly Bill of Materials quantities and mass rollup.",
   "tooltip.openParameters": "Open the Parameters & Equations panel to edit named variables, formulas, and live sliders.",
+  "tooltip.openDesignTable": "Open Configurations & Design Table to switch part variants, edit parameter matrices, and toggle feature suppression.",
   "cmd.frameCutList": "Cut list",
   "tooltip.frameCutList": "Open the grouped frame cut list with member lengths, miter angles, and CSV / nesting export.",
   "ribbon.group.output": "Output",

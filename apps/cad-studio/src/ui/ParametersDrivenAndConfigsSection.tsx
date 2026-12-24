@@ -5,6 +5,7 @@ import { Icon } from './atoms';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ParametersEquationExtras } from './ParametersEquationExtras';
+import { materializeDesignRow, readUnifiedConfigurationRows, syncRowsToDocDesignTable } from './designTablePanelModel';
 import { without, cleanErrorMessage, exprSyncFields, type ParameterChangePatch } from './parametersPanelHelpers';
 export interface ParametersDrivenAndConfigsSectionProps {
   doc: StudioDoc;
@@ -141,13 +142,14 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
           onKeyDown={e => { if (e.key === 'Enter') add(); e.stopPropagation(); }}
         />
         <Input
-          type="number"
-          step="any"
-          className="w-20 text-right"
+          type="text"
+          inputMode="decimal"
+          className="w-24 text-right font-mono"
           ref={valueInput}
           aria-invalid={addError?.field === 'value'}
           aria-describedby={addError?.field === 'value' ? addErrorId : undefined}
           aria-label="New parameter value"
+          placeholder="10, w / 2"
           value={adding.value}
           onChange={e => { setAddError(null); setAdding(a => ({ ...a, value: e.target.value })); }}
           onKeyDown={e => { if (e.key === 'Enter') add(); e.stopPropagation(); }}
@@ -156,34 +158,90 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
       </div>
       {addError && <p id={addErrorId} role="status" className="warn small">{addError.message}</p>}
 
-      {Object.keys(params).length > 0 && (
+      {Object.keys(params).length > 0 && (() => {
+        const hasPersistedConfigs = Boolean(doc.designTable?.rows?.length || Object.keys(configs).length > 0);
+        const unifiedRows = hasPersistedConfigs ? readUnifiedConfigurationRows(doc) : [];
+        const activeConfigId = doc.designTable?.activeConfigurationId;
+        const activeRowById = activeConfigId
+          ? doc.designTable?.rows?.find(r => r.rowId === activeConfigId || r.id === activeConfigId)?.name
+          : undefined;
+        const activeName = activeRowById ?? current;
+        return (
         <>
           <div className="card-title" style={{ marginTop: 10 }}>{t('params.configurations')}</div>
-          {Object.keys(configs).map(c => (
+          {unifiedRows.map(cfgRow => {
+            const c = cfgRow.name;
+            const isCurrent = c === activeName;
+            return (
             <div key={c} className={row}>
-              <span className={'min-w-0 flex-1 truncate' + (c === current ? ' accent' : '')} title={c}>
-                {c}{c === current ? t('params.nowSuffix') : ''}
+              <span className={'min-w-0 flex-1 truncate' + (isCurrent ? ' accent' : '')} title={c}>
+                {c === 'Baseline' ? t('designTable.baselineName') : c}{isCurrent ? t('params.nowSuffix') : ''}
               </span>
               <Button
                 variant="ghost"
                 aria-label={`Apply ${c}`}
-                onClick={() => set({ parameters: { ...params, ...Object.fromEntries(Object.entries(configs[c]).filter(([k]) => k in params)) } })}
+                onClick={() => {
+                  try {
+                    const materialized = materializeDesignRow(doc, cfgRow);
+                    const synced = syncRowsToDocDesignTable(materialized, unifiedRows, c);
+                    set({
+                      parameters: synced.parameters,
+                      nodes: synced.nodes,
+                      configurations: synced.configurations,
+                      designTable: synced.designTable,
+                    });
+                  } catch (error) {
+                    onError(cleanErrorMessage(error));
+                  }
+                }}
               >
                 {t('params.apply')}
               </Button>
-              <Button variant="ghost" size="xs" aria-label={`Delete configuration ${c}`} onClick={() => { set({ configurations: without(configs, c) }); }}>
+              <Button
+                variant="ghost"
+                size="xs"
+                aria-label={`Delete configuration ${c}`}
+                onClick={() => {
+                  const remaining = unifiedRows.filter(r => r.name !== c);
+                  const synced = syncRowsToDocDesignTable(doc, remaining, activeName === c ? undefined : activeName);
+                  set({
+                    configurations: synced.configurations,
+                    designTable: synced.designTable,
+                  });
+                }}
+              >
                 <Icon name="close" small />
               </Button>
             </div>
-          ))}
+            );
+          })}
           <div className={row}>
             <Input className="min-w-0 flex-1" aria-label="Configuration name" placeholder={t('params.saveAsPlaceholder')} value={configName} onChange={e => setConfigName(e.target.value)} onKeyDown={e => e.stopPropagation()} />
-            <Button aria-label="Save configuration" disabled={!configName.trim()} onClick={() => { set({ configurations: { ...configs, [configName.trim()]: { ...params } } }); setConfigName(''); }}>
+            <Button
+              aria-label="Save configuration"
+              disabled={!configName.trim()}
+              onClick={() => {
+                const trimmed = configName.trim();
+                const baseRows = hasPersistedConfigs ? readUnifiedConfigurationRows(doc) : [];
+                const nextRow = { name: trimmed, parameters: { ...params } };
+                const idx = baseRows.findIndex(r => r.name === trimmed);
+                const nextRows = idx >= 0
+                  ? baseRows.map((r, i) => (i === idx ? { ...r, parameters: { ...params } } : r))
+                  : [...baseRows, nextRow];
+                const synced = syncRowsToDocDesignTable(doc, nextRows, trimmed);
+                set({
+                  configurations: synced.configurations,
+                  designTable: synced.designTable,
+                });
+                setConfigName('');
+              }}
+            >
               {t('params.save')}
             </Button>
           </div>
         </>
-      )}
+        );
+      })()}
       <ParametersEquationExtras
         params={params}
         exprs={exprs}

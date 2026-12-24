@@ -9,7 +9,11 @@
 import type { DxfUnits, DxfVersion } from '@barocss/cad';
 import type { AssemblyBomMode } from '@barocss/cad/assembly';
 import type { DrawingSettings, DrawingViews, SheetViewId } from '@barocss/cad-model/drawing';
+import { bodyMaterialOf, lookOf } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import { effectiveBodyDensity, readCustomBodyDensity } from '../massSummary';
+import { translateNodeChoiceLabel } from '../../i18n/fieldsRibbonI18n';
+import { t as studioT, type StudioLocale } from '../../i18n/studioI18n';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { clipProjectionToRegion, renderDrawingSheetSvg, renderSvg } from '@barocss/cad-projection';
 import {
@@ -439,14 +443,16 @@ export function buildProjectionBomAndBalloons(
   }
   if (bom.length === 0) {
     const count = Math.max(1, bodies?.length ?? 1);
-    const totalMass = totalDrawingMassGrams(bodies);
+    const totalMass = totalDrawingMassGrams(bodies, doc);
+    const effectiveMat = resolveDrawingEffectiveMaterialLabel(doc, bodies, 'en');
+    const bomRowMaterial = doc?.drawing?.titleBlock?.material?.trim() || effectiveMat || 'Aluminium 6061';
     bom = Array.from({ length: count }, (_, i) => ({
       item: String(i + 1),
       itemNumber: String(i + 1),
       partNumber: `PART-${String(i + 1).padStart(2, '0')}`,
       description: count > 1 ? `${fallbackTitle} #${i + 1}` : fallbackTitle,
       name: count > 1 ? `${fallbackTitle} #${i + 1}` : fallbackTitle,
-      material: doc?.drawing?.titleBlock?.material || 'Aluminum 6061',
+      material: bomRowMaterial,
       quantity: 1,
       perParentQuantity: 1,
       ...(totalMass !== undefined ? { massGrams: Math.round((totalMass / count) * 10) / 10 } : {}),
@@ -532,18 +538,73 @@ const ORDERED_VIEW_KEYS: readonly SheetViewId[] = Object.freeze([
   'trimetric',
 ]);
 
-/** Sums valid body masses (grams) for title-block display and PDF/DXF metadata. */
-export function totalDrawingMassGrams(bodies: readonly BodyResult[] | null | undefined): number | undefined {
+/**
+ * Sums valid body masses (grams) for title-block display and PDF/DXF metadata (#1464).
+ * When `doc` is provided, computes mass from each body's effective assigned material density
+ * (including custom density and physical mass overrides) rather than stale default Aluminum mass.
+ */
+export function totalDrawingMassGrams(
+  bodies: readonly BodyResult[] | null | undefined,
+  doc?: StudioDoc | null,
+  defaultDensity = 2.7,
+): number | undefined {
   if (!bodies?.length) return undefined;
   let total = 0;
   let hasAny = false;
   for (const body of bodies) {
+    if (doc) {
+      if (lookOf(doc, body).hidden) continue;
+      if (body.topology?.kind === 'sheet') continue;
+      const overrideMassKg = doc.bodies?.[body.key]?.physicalOverride?.massKg;
+      if (typeof overrideMassKg === 'number' && Number.isFinite(overrideMassKg) && overrideMassKg > 0) {
+        total += overrideMassKg * 1000;
+        hasAny = true;
+        continue;
+      }
+      if (typeof body.volume === 'number' && Number.isFinite(body.volume) && body.volume > 0) {
+        const density = effectiveBodyDensity(doc, body, defaultDensity);
+        if (density !== null && Number.isFinite(density) && density > 0) {
+          total += (body.volume / 1000) * density;
+          hasAny = true;
+          continue;
+        }
+      }
+    }
     if (typeof body.mass === 'number' && Number.isFinite(body.mass) && body.mass > 0) {
       total += body.mass;
       hasAny = true;
     }
   }
   return hasAny ? Math.round(total * 10) / 10 : undefined;
+}
+
+/**
+ * Resolves the effective human-readable material label for the drawing's target solid body(ies) (#1464).
+ */
+export function resolveDrawingEffectiveMaterialLabel(
+  doc: StudioDoc | null | undefined,
+  bodies: readonly BodyResult[] | null | undefined,
+  locale: StudioLocale = 'en',
+): string | undefined {
+  if (!doc || !bodies?.length) return undefined;
+  const labels = new Set<string>();
+  for (const body of bodies) {
+    if (lookOf(doc, body).hidden || body.topology?.kind === 'sheet') continue;
+    const customDensity = readCustomBodyDensity(doc, body);
+    const mat = bodyMaterialOf(doc, body);
+    const baseLabel = !mat.invalid && mat.unresolved === undefined
+      ? translateNodeChoiceLabel(locale, mat.material.label)
+      : undefined;
+    if (customDensity !== undefined) {
+      const customText = `${baseLabel ?? studioT(locale, 'inspector.material.customLabel')} (${customDensity} g/cm³)`;
+      labels.add(customText);
+    } else if (baseLabel) {
+      labels.add(baseLabel);
+    }
+  }
+  if (labels.size === 0) return undefined;
+  if (labels.size === 1) return [...labels][0];
+  return studioT(locale, 'inspector.material.mixedMaterials');
 }
 
 /** Formats grams cleanly for title-block UI and metadata cells. */

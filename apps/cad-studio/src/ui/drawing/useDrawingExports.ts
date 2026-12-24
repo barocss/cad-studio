@@ -396,7 +396,7 @@ export function useDrawingExports({
     } catch (e) { dxfFailed(e); }
   };
 
-  const massGrams = useMemo(() => totalDrawingMassGrams(bodies), [bodies]);
+  const massGrams = useMemo(() => totalDrawingMassGrams(bodies, model), [bodies, model]);
   const sheetLabelText = sheetTotal > 1 ? `${current + 1} / ${sheetTotal}` : '1 / 1';
 
   const exportProjectionPdf = () => {

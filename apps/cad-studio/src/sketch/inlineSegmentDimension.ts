@@ -58,17 +58,21 @@ export function applyInlineSegmentDimensionToShapes(
     return { handled: false };
   }
   // Native rectangle width/height dimension: preserve `kind: 'rectangle'` directly without converting to polygon (Wave 24 P0.4).
+  // Also record a driving `dimHints` entry so `buildSketchDofReport` reduces DOF even for plain numeric dimensions (#1463).
   if (target.kind === 'rectangle') {
     const x0 = Math.min(target.a[0], target.b[0]);
     const x1 = Math.max(target.a[0], target.b[0]);
     const y0 = Math.min(target.a[1], target.b[1]);
     const y1 = Math.max(target.a[1], target.b[1]);
     const isHorizontal = Math.abs(vb.y - va.y) <= Math.abs(vb.x - va.x);
+    const dimKey = isHorizontal ? 'width' : 'height';
+    const nextDimHints = { ...(target.dimHints ?? {}), [dimKey]: options?.expression ?? String(targetLengthMm) };
     const updated: Extract<SketchShape, { kind: 'rectangle' }> = isHorizontal
       ? {
           ...target,
           a: [x0, y0],
           b: [x0 + targetLengthMm, y1],
+          dimHints: nextDimHints,
           ...(options?.expression
             ? { expressions: { ...(target.expressions ?? {}), width: options.expression } }
             : {}),
@@ -77,6 +81,7 @@ export function applyInlineSegmentDimensionToShapes(
           ...target,
           a: [x0, y0],
           b: [x1, y0 + targetLengthMm],
+          dimHints: nextDimHints,
           ...(options?.expression
             ? { expressions: { ...(target.expressions ?? {}), height: options.expression } }
             : {}),

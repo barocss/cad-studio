@@ -240,3 +240,17 @@ test('buildSelectedBodiesStepDoc isolates only selected root bodies as visible w
   assert.equal(lookOf(docWithHiddenSelected, bodies[2]).hidden, true);
   assert.equal(docWithHiddenSelected.instances?.[0].hidden, undefined);
 });
+
+test('#1463: rectangle driving numeric dimHints reduce DOF while driven reference (60) keeps DOF intact', () => {
+  const baseRect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [60, 40] };
+  assert.equal(buildSketchDofReport({ shape: baseRect, solved: null })?.dof, 4);
+
+  const widthDriving: SketchShape = { ...baseRect, dimHints: { width: '60' } };
+  assert.equal(buildSketchDofReport({ shape: widthDriving, solved: null })?.dof, 3);
+
+  const bothDriving: SketchShape = { ...baseRect, dimHints: { width: '60', height: '40' } };
+  assert.equal(buildSketchDofReport({ shape: bothDriving, solved: null })?.dof, 2);
+
+  const drivenRef: SketchShape = { ...baseRect, dimHints: { width: '(60)' } };
+  assert.equal(buildSketchDofReport({ shape: drivenRef, solved: null })?.dof, 4);
+});

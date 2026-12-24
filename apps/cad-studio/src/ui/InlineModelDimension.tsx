@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import './constraints.css';
 import { isImeSafeShortcutEvent } from './floatingOverlaySafety';
 import { inlineDimensionLayout } from './inlineDimensionLayout';
 import type { ScreenBox } from './sketchConstraintMarkLayout';
@@ -194,7 +195,16 @@ export function InlineModelDimension({
     <div
       className="dim-editor model-dim-editor"
       data-model-dim-editor={callout.key}
-      style={{ left: layout.left, top: layout.top, flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}
+      style={{
+        position: 'absolute',
+        zIndex: 'var(--z-panel, 40)',
+        left: layout.left,
+        top: layout.top,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        gap: 3,
+      }}
       onPointerDown={e => e.stopPropagation()}
       onMouseDown={e => e.stopPropagation()}
       onClick={e => e.stopPropagation()}

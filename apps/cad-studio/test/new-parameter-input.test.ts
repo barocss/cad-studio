@@ -38,3 +38,33 @@ test('empty panel stays concise and retains binding guidance in InfoTip', () => 
   assert.match(html, /ƒ/);
   assert.match(html, /aria-label="New parameter value"/);
 });
+
+test('#1463 & #1466: newParameterInput accepts formulas, blocks negative length sizes, and localizes errors in KO', async () => {
+  const { localizeKernelOrEquationError } = await import('../src/ui/parametersPanelHelpers');
+  const eq = newParameterInput('depth', 'width / 2', { width: 80 });
+  assert.equal(eq.ok, true);
+  if (eq.ok) {
+    assert.equal(eq.value, 40);
+    assert.equal(eq.expression, 'width / 2');
+  }
+  const eqUnit = newParameterInput('outer_width', 'width + 5 mm', { width: 80 });
+  assert.equal(eqUnit.ok, true);
+  if (eqUnit.ok) {
+    assert.equal(eqUnit.value, 85);
+    assert.equal(eqUnit.expression, 'width + 5');
+  }
+  const negLen = newParameterInput('width', '-20', {}, 'ko');
+  assert.equal(negLen.ok, false);
+  if (!negLen.ok) {
+    assert.equal(negLen.field, 'value');
+    assert.match(negLen.message, /음수/);
+  }
+  const koName = newParameterInput('두께', '10', {}, 'ko');
+  assert.equal(koName.ok, false);
+  if (!koName.ok) {
+    assert.equal(koName.field, 'name');
+    assert.match(koName.message, /영문자/);
+  }
+  assert.match(localizeKernelOrEquationError('Invalid token in equation.', 'ko'), /토큰/);
+  assert.match(localizeKernelOrEquationError('the hole removes the entire solid body', 'ko'), /구멍/);
+});

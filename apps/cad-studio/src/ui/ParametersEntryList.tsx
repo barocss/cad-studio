@@ -342,7 +342,7 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
                   ref={el => { exprInputs.current[name] = el; }}
                   className="min-w-0 flex-1 mono param-expr-input"
                   aria-label={`Expression for ${name}`}
-                  placeholder="e.g. W * 0.5"
+                  placeholder={t('params.exprPlaceholder')}
                   value={stagedExpr !== undefined ? (stagedExpr ?? '') : (storedExpr ?? '')}
                   aria-invalid={formulaErrors[name] ? true : undefined}
                   onChange={e => {
@@ -369,7 +369,7 @@ export function ParametersEntryList(props: ParametersEntryListProps) {
                     aria-label={`Save formula for ${name}`}
                     onClick={() => commitSingleFormula(name, exprDraft[name] ?? storedExpr ?? '')}
                   >
-                    Set
+                    {t('params.setFormula')}
                   </Button>
                 )}
                 {(storedExpr || stagedExpr) && (

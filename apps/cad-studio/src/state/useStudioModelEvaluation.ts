@@ -18,6 +18,8 @@ import {
 } from '../files/opfsBinaryGeometryCache';
 import { prepareParameterHeightFinish } from './parameterHeightFinish';
 import { prepareParameterPatternHoleSpacing } from './parameterPatternHoleSpacing';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { localizeKernelOrEquationError } from '../ui/parametersPanelHelpers';
 import { beginWork, finishWork, settleWorkReservation, type WorkOwnership } from './workOwnership';
 import { resolveAddedBodyIndex, type PendingAddedBodyPostApply } from './useStudioCommandApply';
 
@@ -131,13 +133,19 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
     const evalAbort = new AbortController();
     if (abortRef) abortRef.current = evalAbort;
     const current = () => live && workOwnership.current.run?.token === work.token && (!edit || (parameterRequest.current === edit.request && docNow.current === edit.base && readEvaluated() === evaluated && !shownVariant.current));
-    const refuse = (detail: string, hint = 'The accepted part and its references are unchanged.') => {
+    const refuse = (detail: string, hint?: string) => {
       if (!edit || !current()) return;
+      const locale = loadStudioLocale();
+      const resolvedHint = hint ?? studioT(locale, 'paramsNotChanged.unchangedHint');
+      const resolvedDetail = localizeKernelOrEquationError(detail, locale);
       evaluationEvidence.restoreAccepted(edit.base, readBodies());
       evaluationEvidence.discardUninstalled(edit.request);
       if (edit.kind === 'direct') parameterEditNow.current = null;
       setParameterEdit(null); setBusy(false); onProgress?.(null);
-      setToast({ title: edit.failureTitle ?? (edit.kind === 'direct' ? 'Direct geometry not changed' : 'Parameters not changed'), hint, detail,
+      const defaultTitle = edit.kind === 'direct'
+        ? studioT(locale, 'paramsNotChanged.directTitle')
+        : studioT(locale, 'paramsNotChanged.title');
+      setToast({ title: edit.failureTitle ?? defaultTitle, hint: resolvedHint, detail: resolvedDetail,
         ...(!edit.kind && !edit.roundedInset ? { documentSource: { doc: edit.base } } : {}) });
     };
     // Issue #157 & Wave 50B: When an exact pre-evaluated handoff or bounded LRU cache hit is already

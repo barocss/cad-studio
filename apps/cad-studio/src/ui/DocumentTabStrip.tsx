@@ -354,7 +354,7 @@ export function DocumentTabStrip({
               data-doc-tab-id={tab.id}
               variant={isActive ? 'secondary' : 'ghost'}
               size="xs"
-              className="h-6 gap-1 px-1.5 text-[12px] whitespace-nowrap shrink-0"
+              className="h-6 min-w-fit gap-1 px-1.5 text-[12px] whitespace-nowrap shrink-0"
               onClick={() => onSelectTab(tab)}
               onDoubleClick={() => beginRename(tab)}
             >

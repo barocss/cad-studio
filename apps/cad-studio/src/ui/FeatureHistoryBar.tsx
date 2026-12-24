@@ -276,17 +276,18 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
       <button key={i} data-node-index={i} data-history-focus-key={`step:${i}`} data-param-reader={isReader ? 'true' : undefined} data-implicitly-suppressed={isImplicitlySuppressed ? 'true' : undefined} aria-label={summary.label} className={'hs' + (i >= markerAt ? ' rolled' : '') + (editNode === i ? ' edit' : '') + (isReader ? ' param-reader-highlight' : '') + (n.suppressed ? ' suppressed' : '') + (isImplicitlySuppressed ? ' implicitly-suppressed' : '') + (n.rematched || n.held ? ' rematched' : '')} title={chipTooltip} data-tip={summary.label} data-tip-desc={chipDesc} {...hoverProps}
         onPointerDown={rememberFocus} onClick={openHistoryFeature} onDoubleClick={() => setMarker(i + 1 >= totalNodes ? null : i + 1)}
         onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setHistoryMenu({ at: { x: e.clientX, y: e.clientY }, index: i, focus: takeFocus(e), opener: e.currentTarget }); }}>
-        <span className={"hs-node-badge " + (n.held ? "is-failed" : n.suppressed || isImplicitlySuppressed || n.rematched ? "is-warn" : "is-ok")}><Icon name={iconFor(n)} small />{(n.suppressed || isImplicitlySuppressed) && <span className="hs-suppressed-mark" aria-hidden="true">⊘</span>}</span>{historyLabels && <span className="hs-label">{summary.label}</span>}</button>
+        <span className={"hs-node-badge " + (n.held ? "is-failed" : n.suppressed || isImplicitlySuppressed ? "is-suppressed" : n.rematched ? "is-warn" : "is-ok")} data-suppressed-badge={(n.suppressed || isImplicitlySuppressed) ? "true" : undefined}><Icon name={iconFor(n)} small />{(n.suppressed || isImplicitlySuppressed) && <span className="hs-suppressed-mark" aria-hidden="true">⊘</span>}</span>{historyLabels && <span className="hs-label">{summary.label}</span>}</button>
     );
   };
 
   const renderGroupItem = (item: HistoryDisplayGroupItem) => {
     const { group, memberIndices, issueIndices } = item;
+    const warningIndices = issueIndices.filter(idx => !doc.nodes[idx]?.suppressed);
     const isRenaming = renamingGroupId === group.id;
     return (
       <div
         key={`grp_${group.id}`}
-        className={'hs-group' + (group.collapsed ? ' collapsed' : ' expanded') + (issueIndices.length > 0 ? ' has-issue' : '')}
+        className={'hs-group' + (group.collapsed ? ' collapsed' : ' expanded') + (warningIndices.length > 0 ? ' has-issue' : '')}
         data-history-group-id={group.id}
         data-history-group-collapsed={group.collapsed ? 'true' : 'false'}
       >
@@ -322,8 +323,8 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
             <span className="hs-group-caret" aria-hidden="true">{group.collapsed ? '▸' : '▾'}</span>
             <span className="hs-group-name">{group.name}</span>
             <span className="hs-group-count">{memberIndices.length}</span>
-            {issueIndices.length > 0 && (
-              <span className="hs-group-issue-dot" title={`${issueIndices.length} held or suppressed step(s) inside`} />
+            {warningIndices.length > 0 && (
+              <span className="hs-group-issue-dot" title={`${warningIndices.length} held step(s) inside`} />
             )}
           </button>
         )}
@@ -619,17 +620,22 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
         >
           <span>{t('historyBar.groups')}{projected.activeGroupCount > 0 ? ` (${projected.activeGroupCount})` : ''}</span>
         </button>
-        {projected.issueTargets.length > 0 && (
-          <button
-            type="button"
-            className="history-jump-issue-btn"
-            aria-label={t('historyBar.jumpToIssue', { label: projected.issueTargets[0].label, reason: projected.issueTargets[0].reason })}
-            title={t('historyBar.jumpToIssue', { label: projected.issueTargets[0].label, reason: projected.issueTargets[0].reason })}
-            onClick={() => jumpToFeature(projected.issueTargets[0].index)}
-          >
-            {`⚠ ${projected.issueTargets.length}`}
-          </button>
-        )}
+        {(() => {
+          // Intentionally suppressed features (e.g. via Configurations / Design Table) are NOT errors/warnings (#1465).
+          const warningIssueTargets = projected.issueTargets.filter(target => target.reason !== 'suppressed');
+          if (warningIssueTargets.length === 0) return null;
+          return (
+            <button
+              type="button"
+              className="history-jump-issue-btn"
+              aria-label={t('historyBar.jumpToIssue', { label: warningIssueTargets[0].label, reason: warningIssueTargets[0].reason })}
+              title={t('historyBar.jumpToIssue', { label: warningIssueTargets[0].label, reason: warningIssueTargets[0].reason })}
+              onClick={() => jumpToFeature(warningIssueTargets[0].index)}
+            >
+              {`⚠ ${warningIssueTargets.length}`}
+            </button>
+          );
+        })()}
         {chipElements}
         {(displayedHidden > 0 || historyRows) && <button className="hs-more" aria-label={historyRows ? t('historyBar.fewerSteps') : t('historyBar.moreSteps', { count: displayedHidden })} aria-expanded={historyRows}
           title={historyRows ? t('historyBar.showFewerSteps') : t('historyBar.showEveryStep')} onClick={() => setHistoryRows(o => !o)}>{historyRows ? t('historyBar.less') : '+' + displayedHidden}</button>}

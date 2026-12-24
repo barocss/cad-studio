@@ -223,11 +223,17 @@ export function buildSketchDofReport({
   ]));
 
   if (!solved) {
+    // A dimHint like `"60"` or `"width"` represents a driving dimension; `"(60)"` is a read-only driven reference (#1463).
+    const hasDrivingDimHint = (hint: string | undefined): boolean => {
+      if (typeof hint !== 'string') return false;
+      const trimmed = hint.trim();
+      return trimmed.length > 0 && !(trimmed.startsWith('(') && trimmed.endsWith(')'));
+    };
     // Non-settled primitive shapes (rectangle / circle / slot) still expose clickable geometry bounds for framing.
     if (shape.kind === 'rectangle') {
       const fixed = isShapeFixed(shape);
-      const hasW = Boolean(shape.expressions?.width);
-      const hasH = Boolean(shape.expressions?.height);
+      const hasW = Boolean(shape.expressions?.width) || hasDrivingDimHint(shape.dimHints?.width);
+      const hasH = Boolean(shape.expressions?.height) || hasDrivingDimHint(shape.dimHints?.height);
       const rectDof = Math.max(0, 4 - (fixed ? 2 : 0) - (hasW ? 1 : 0) - (hasH ? 1 : 0));
       const items: SketchDofItem[] = [];
       if (!fixed) {
@@ -272,7 +278,7 @@ export function buildSketchDofReport({
     if (shape.kind === 'circle') {
       const locale = loadStudioLocale();
       const fixed = isShapeFixed(shape);
-      const hasDiam = Boolean(shape.expressions?.diameter);
+      const hasDiam = Boolean(shape.expressions?.diameter) || hasDrivingDimHint(shape.dimHints?.diameter);
       const circleDof = Math.max(0, 3 - (fixed ? 2 : 0) - (hasDiam ? 1 : 0));
       const bounds = sketchEntityZoomBounds(shape, { kind: 'circle', i: 0 }) ?? undefined;
       return Object.freeze({
@@ -298,8 +304,8 @@ export function buildSketchDofReport({
     if (shape.kind === 'slot') {
       const locale = loadStudioLocale();
       const fixed = isShapeFixed(shape);
-      const hasLen = Boolean(shape.expressions?.length);
-      const hasWidth = Boolean(shape.expressions?.width);
+      const hasLen = Boolean(shape.expressions?.length) || hasDrivingDimHint(shape.dimHints?.length);
+      const hasWidth = Boolean(shape.expressions?.width) || hasDrivingDimHint(shape.dimHints?.width);
       const slotDof = Math.max(0, 4 - (fixed ? 2 : 0) - (hasLen ? 1 : 0) - (hasWidth ? 1 : 0));
       const bounds = sketchEntityZoomBounds(shape, { kind: 'edge', i: 0 }) ?? undefined;
       return Object.freeze({

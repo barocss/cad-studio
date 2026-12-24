@@ -216,4 +216,15 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
       assert.match(classified.reason, /[가-힣]/, `Expected Korean text for tooltip: ${raw}`);
     }
   });
+
+  it('#1466: localizes Steel (mild), Stainless 304, Nylon PA12 and BOM raw material IDs in KO', async () => {
+    const { resolveBomMaterialLabel } = await import('../src/ui/BomPanel');
+    assert.equal(translateNodeChoiceLabel('ko', 'Steel (mild)'), '연강 (Steel)');
+    assert.equal(translateNodeChoiceLabel('ko', 'Stainless 304'), '스테인리스 304');
+    assert.equal(translateNodeChoiceLabel('ko', 'Nylon PA12'), '나일론 PA12');
+    assert.equal(resolveBomMaterialLabel('steel', undefined, 'ko'), '연강 (Steel)');
+    assert.equal(resolveBomMaterialLabel('abs', undefined, 'ko'), 'ABS 수지');
+    assert.equal(resolveBomMaterialLabel(undefined, undefined, 'ko'), '알루미늄 6061');
+    assert.equal(resolveBomMaterialLabel('—', undefined, 'ko'), '알루미늄 6061');
+  });
 });

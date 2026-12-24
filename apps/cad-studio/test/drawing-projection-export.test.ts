@@ -180,4 +180,27 @@ describe('Drawing Workspace <-> @barocss/cad-projection/{pdf,dxf} SDK Absorption
     assert.equal(csvNote.label, '치수 CSV');
     assert.match(csvNote.detail, /기준 파트 시트/);
   });
+
+  it('#1464: totalDrawingMassGrams & resolveDrawingEffectiveMaterialLabel sync with assigned material and custom density', async () => {
+    const { totalDrawingMassGrams, resolveDrawingEffectiveMaterialLabel } = await import('../src/ui/drawing/projectionSheetBridge');
+    const { emptyDoc } = await import('@barocss/cad-model/doc');
+    const mockBody = {
+      key: 'b0',
+      volume: 15360,
+      mass: 41.5, // stale default Aluminum 2.7 g/cm³
+      mesh: { positions: new Float32Array(), normals: new Float32Array(), indices: new Uint32Array(), faces: [], edges: [], bounds: { min: [0, 0, 0], max: [10, 10, 10] } },
+    } as unknown as Parameters<typeof totalDrawingMassGrams>[0][number];
+
+    const steelDoc = { ...emptyDoc(), bodies: { b0: { material: 'steel' } } };
+    assert.equal(totalDrawingMassGrams([mockBody], steelDoc), 120.6);
+    assert.equal(resolveDrawingEffectiveMaterialLabel(steelDoc, [mockBody], 'ko'), '연강 (Steel)');
+
+    const absDoc = { ...emptyDoc(), bodies: { b0: { material: 'abs' } } };
+    assert.equal(totalDrawingMassGrams([mockBody], absDoc), 16.0);
+    assert.equal(resolveDrawingEffectiveMaterialLabel(absDoc, [mockBody], 'ko'), 'ABS 수지');
+
+    const customDoc = { ...emptyDoc(), bodies: { b0: { material: 'al6061', customDensityGCm3: 4.5 } as Record<string, unknown> } };
+    assert.equal(totalDrawingMassGrams([mockBody], customDoc), 69.1);
+    assert.match(resolveDrawingEffectiveMaterialLabel(customDoc, [mockBody], 'ko') ?? '', /4\.5 g\/cm³/);
+  });
 });

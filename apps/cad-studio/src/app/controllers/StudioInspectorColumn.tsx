@@ -773,6 +773,7 @@ export function StudioInspectorColumn({
             documentSession={docGeneration}
             customPrinters={customPrinters}
             workspace={c.workspace}
+            activePartName={fileName}
             onCommit={next => commit(next)}
             onFitTableCommit={next => { void commitFitTables(next); }}
             onClose={() => setLibraryOpen(false)}

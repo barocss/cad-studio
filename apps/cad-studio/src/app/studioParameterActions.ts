@@ -10,7 +10,7 @@ import type { StudioNotice } from './studioNotice';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 type ParameterPatch = Pick<StudioDoc, 'parameters' | 'nodes' | 'configurations'> &
-  Partial<Pick<StudioDoc, 'parameterExpressions' | 'instances' | 'mates' | 'assemblyCuts' | 'instancePatterns' | 'robot'>>;
+  Partial<Pick<StudioDoc, 'parameterExpressions' | 'designTable' | 'instances' | 'mates' | 'assemblyCuts' | 'instancePatterns' | 'robot'>>;
 
 interface StudioParameterOptions {
   model: { doc: StudioDoc; evaluated: StudioDoc; bodies: BodyResult[]; fresh: boolean; massReady: boolean; hasReferenceProblems: boolean };

@@ -15,6 +15,7 @@ import { resolveDrawingSheetLayers } from '../../drawing/drawingSheetLayersState
 import { DrawingMetadata } from './DrawingMetadata';
 import {
   DIMENSION_TEXT_HEIGHT_BOUNDS,
+  resolveDrawingEffectiveMaterialLabel,
   totalDrawingMassGrams,
 } from './projectionSheetBridge';
 import { drawingRevisionPrint } from './revisionPrint';
@@ -286,7 +287,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
             {stale && <div className="empty" style={{ color: 'var(--warn)' }} aria-label={t('drawWs.sheet.ariaRevisionStale')}>{t('drawWs.sheet.revisionStaleText', { rev: settings.revision ?? '' })}</div>}
           </>; })()}
         {!later && <FitListControls settings={settings} sourceDoc={sourceDoc} onChange={onChange} />}
-        {later ? <div className="empty" aria-label={t('drawWs.sheet.ariaFirstSheetItems')}>{translateDrawing(locale, 'sheet.laterNotice')}</div> : <DrawingMetadata settings={settings} wholeSettings={wholeSettings} massGrams={totalDrawingMassGrams(bodies)} onChange={onChange} onRefused={hint => onToast({ title: t('drawWs.sheet.metadataUnchanged'), hint, detail: '' })} />}
+        {later ? <div className="empty" aria-label={t('drawWs.sheet.ariaFirstSheetItems')}>{translateDrawing(locale, 'sheet.laterNotice')}</div> : <DrawingMetadata settings={settings} wholeSettings={wholeSettings} massGrams={totalDrawingMassGrams(bodies, doc)} defaultMaterial={resolveDrawingEffectiveMaterialLabel(doc, bodies, locale)} onChange={onChange} onRefused={hint => onToast({ title: t('drawWs.sheet.metadataUnchanged'), hint, detail: '' })} />}
         {layout && !layout.fits && <div className="empty" style={{ color: 'var(--warn)' }}>{t('drawWs.sheet.viewsDoNotFit', { scale: scaleLabel(layout.scale) })}</div>}
         <Collapsible className="mt-2 border-t border-[var(--line-soft)] pt-2" data-sheet-section="surface-roughness">
           <CollapsibleTrigger className="muted w-full cursor-pointer py-0.5 text-left text-[11px] font-medium">{t('surfaceRoughness.heading')}</CollapsibleTrigger>

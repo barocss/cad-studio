@@ -73,6 +73,43 @@ type Token =
   | { kind: 'id'; name: string }
   | { kind: 'op'; op: '+' | '-' | '*' | '/' | '(' | ')' | ',' };
 
+interface ExprDimInfo {
+  readonly dim: PhysicalDimension;
+  /** True when this sub-expression is composed purely of un-suffixed numeric literals (e.g. `5`, `-2.5`, `5 * 2`). */
+  readonly bareLiteral: boolean;
+}
+
+const UNIT_SCALE_TO_BASE: Readonly<Record<string, number>> = {
+  mm: 1,
+  cm: 10,
+  m: 1000,
+  in: 25.4,
+  inch: 25.4,
+  ft: 304.8,
+  deg: 1,
+  '°': 1,
+  rad: 180 / Math.PI,
+};
+
+/**
+ * Strips/normalizes inline length and angle unit suffixes (e.g. `width + 5 mm` -> `width + 5`,
+ * `width + 1 in` -> `width + (1 * 25.4)`) so `@barocss/cad-model`'s numeric expression parser
+ * evaluates unit-annotated equations cleanly without syntax errors (#1463).
+ */
+export function normalizeEquationForKernel(expr: string): string {
+  const trimmed = expr.trim().replace(/^=/, '').trim();
+  if (!trimmed) return trimmed;
+  return trimmed.replace(
+    /(\d+(?:\.\d+)?|\.\d+)\s*(mm²|mm2|cm2|in2|inch|mm|cm|m|in|ft|deg|rad|°)(?![a-zA-Z0-9_$])/gi,
+    (_full, numStr: string, rawUnit: string) => {
+      const key = rawUnit.toLowerCase();
+      const scale = UNIT_SCALE_TO_BASE[key];
+      if (scale === undefined || scale === 1) return numStr;
+      return `(${numStr} * ${Number(scale.toFixed(6))})`;
+    },
+  );
+}
+
 function unitSuffixToDimension(suffix: string): PhysicalDimension | null {
   switch (suffix.toLowerCase()) {
     case 'mm':
@@ -177,29 +214,38 @@ export function typecheckDimensionalEquation(
   const peek = (): Token | undefined => tokens[pos];
   const consume = (): Token | undefined => tokens[pos++];
 
-  const combineAddSub = (left: PhysicalDimension, right: PhysicalDimension, op: '+' | '-'): PhysicalDimension => {
-    if (left === right) return left;
-    // Allow plain dimensionless numeric literal offsets only if both are dimensionless
+  const combineAddSub = (left: ExprDimInfo, right: ExprDimInfo, op: '+' | '-'): ExprDimInfo => {
+    if (left.dim === right.dim) {
+      return { dim: left.dim, bareLiteral: left.bareLiteral && right.bareLiteral };
+    }
+    // Promote bare numeric constants (e.g. `width + 5`, `angle - 15`) to the companion length/angle unit (#1463)
+    if (left.bareLiteral && (right.dim === 'length' || right.dim === 'angle')) {
+      return { dim: right.dim, bareLiteral: false };
+    }
+    if (right.bareLiteral && (left.dim === 'length' || left.dim === 'angle')) {
+      return { dim: left.dim, bareLiteral: false };
+    }
     throw new Error(
-      `Dimensional mismatch: cannot ${op === '+' ? 'add' : 'subtract'} ${left} (${unitLabelForDimension(left)}) and ${right} (${unitLabelForDimension(right)}).`,
+      `Dimensional mismatch: cannot ${op === '+' ? 'add' : 'subtract'} ${left.dim} (${unitLabelForDimension(left.dim)}) and ${right.dim} (${unitLabelForDimension(right.dim)}).`,
     );
   };
 
-  const combineMulDiv = (left: PhysicalDimension, right: PhysicalDimension, op: '*' | '/'): PhysicalDimension => {
+  const combineMulDiv = (left: ExprDimInfo, right: ExprDimInfo, op: '*' | '/'): ExprDimInfo => {
+    const bareLiteral = left.bareLiteral && right.bareLiteral;
     if (op === '*') {
-      if (left === 'dimensionless') return right;
-      if (right === 'dimensionless') return left;
-      if (left === 'length' && right === 'length') return 'area';
-      throw new Error(`Unsupported unit product: ${left} * ${right}.`);
+      if (left.dim === 'dimensionless') return { dim: right.dim, bareLiteral };
+      if (right.dim === 'dimensionless') return { dim: left.dim, bareLiteral };
+      if (left.dim === 'length' && right.dim === 'length') return { dim: 'area', bareLiteral: false };
+      throw new Error(`Unsupported unit product: ${left.dim} * ${right.dim}.`);
     }
     // Division
-    if (right === 'dimensionless') return left;
-    if (left === right) return 'dimensionless';
-    if (left === 'area' && right === 'length') return 'length';
-    throw new Error(`Unsupported unit quotient: ${left} / ${right}.`);
+    if (right.dim === 'dimensionless') return { dim: left.dim, bareLiteral };
+    if (left.dim === right.dim) return { dim: 'dimensionless', bareLiteral: false };
+    if (left.dim === 'area' && right.dim === 'length') return { dim: 'length', bareLiteral: false };
+    throw new Error(`Unsupported unit quotient: ${left.dim} / ${right.dim}.`);
   };
 
-  const parseExpr = (): PhysicalDimension => {
+  const parseExpr = (): ExprDimInfo => {
     let left = parseTerm();
     while (true) {
       const next = peek();
@@ -214,7 +260,7 @@ export function typecheckDimensionalEquation(
     return left;
   };
 
-  const parseTerm = (): PhysicalDimension => {
+  const parseTerm = (): ExprDimInfo => {
     let left = parseUnary();
     while (true) {
       const next = peek();
@@ -229,7 +275,7 @@ export function typecheckDimensionalEquation(
     return left;
   };
 
-  const parseUnary = (): PhysicalDimension => {
+  const parseUnary = (): ExprDimInfo => {
     const next = peek();
     if (next && next.kind === 'op' && (next.op === '+' || next.op === '-')) {
       consume();
@@ -238,11 +284,11 @@ export function typecheckDimensionalEquation(
     return parsePrimary();
   };
 
-  const parsePrimary = (): PhysicalDimension => {
+  const parsePrimary = (): ExprDimInfo => {
     const tok = consume();
     if (!tok) throw new Error('Unexpected end of equation.');
     if (tok.kind === 'num') {
-      return tok.unit ?? 'dimensionless';
+      return { dim: tok.unit ?? 'dimensionless', bareLiteral: tok.unit === null };
     }
     if (tok.kind === 'op' && tok.op === '(') {
       const inner = parseExpr();
@@ -256,7 +302,7 @@ export function typecheckDimensionalEquation(
       const next = peek();
       if (next && next.kind === 'op' && next.op === '(') {
         consume(); // '('
-        const args: PhysicalDimension[] = [];
+        const args: ExprDimInfo[] = [];
         while (peek() && !(peek()!.kind === 'op' && (peek() as { kind: 'op'; op: string }).op === ')')) {
           args.push(parseExpr());
           if (peek() && peek()!.kind === 'op' && (peek() as { kind: 'op'; op: string }).op === ',') {
@@ -269,37 +315,42 @@ export function typecheckDimensionalEquation(
         }
         const fn = tok.name.toLowerCase();
         if (fn === 'sin' || fn === 'cos' || fn === 'tan') {
-          if (args[0] && args[0] !== 'angle' && args[0] !== 'dimensionless') {
-            throw new Error(`${tok.name}() expects an angle (deg/rad), got ${args[0]}.`);
+          if (args[0] && args[0].dim !== 'angle' && args[0].dim !== 'dimensionless') {
+            throw new Error(`${tok.name}() expects an angle (deg/rad), got ${args[0].dim}.`);
           }
-          return 'dimensionless';
+          return { dim: 'dimensionless', bareLiteral: false };
         }
         if (fn === 'sqrt') {
-          if (args[0] === 'area') return 'length';
-          if (args[0] === 'dimensionless') return 'dimensionless';
-          throw new Error(`sqrt() expects area (mm²) or dimensionless, got ${args[0] ?? 'none'}.`);
+          if (args[0]?.dim === 'area') return { dim: 'length', bareLiteral: false };
+          if (args[0]?.dim === 'dimensionless') return { dim: 'dimensionless', bareLiteral: false };
+          throw new Error(`sqrt() expects area (mm²) or dimensionless, got ${args[0]?.dim ?? 'none'}.`);
         }
         if (fn === 'min' || fn === 'max' || fn === 'abs' || fn === 'round') {
-          const first = args[0] ?? 'dimensionless';
+          let resolved = args[0] ?? { dim: 'dimensionless' as PhysicalDimension, bareLiteral: false };
           for (let i = 1; i < args.length; i++) {
-            if (args[i] !== first) {
-              throw new Error(`${tok.name}() arguments must share the same unit (${first} vs ${args[i]}).`);
+            const cur = args[i]!;
+            if (cur.dim === resolved.dim) continue;
+            if (cur.bareLiteral && (resolved.dim === 'length' || resolved.dim === 'angle')) continue;
+            if (resolved.bareLiteral && (cur.dim === 'length' || cur.dim === 'angle')) {
+              resolved = { dim: cur.dim, bareLiteral: false };
+              continue;
             }
+            throw new Error(`${tok.name}() arguments must share the same unit (${resolved.dim} vs ${cur.dim}).`);
           }
-          return first;
+          return { dim: resolved.dim, bareLiteral: false };
         }
-        return args[0] ?? 'dimensionless';
+        return args[0] ?? { dim: 'dimensionless', bareLiteral: false };
       }
 
-      if (tok.name.toUpperCase() === 'PI') return 'dimensionless';
+      if (tok.name.toUpperCase() === 'PI') return { dim: 'dimensionless', bareLiteral: true };
       referenced.add(tok.name);
-      return paramDimensions[tok.name] ?? inferParameterDimension(tok.name);
+      return { dim: paramDimensions[tok.name] ?? inferParameterDimension(tok.name), bareLiteral: false };
     }
     throw new Error('Invalid token in equation.');
   };
 
   try {
-    const dim = parseExpr();
+    const result = parseExpr();
     if (pos < tokens.length) {
       return {
         ok: false,
@@ -309,8 +360,8 @@ export function typecheckDimensionalEquation(
     }
     return {
       ok: true,
-      dimension: dim,
-      unitLabel: unitLabelForDimension(dim),
+      dimension: result.dim,
+      unitLabel: unitLabelForDimension(result.dim),
       referencedParams: [...referenced],
     };
   } catch (err) {
