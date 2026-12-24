@@ -157,15 +157,15 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
           if (!canChangeDocument()) return false;
           const joint = jointTree.joints.find(j => j.key === key);
           if (!joint) return false;
+          stopMotion();
+          setJointPlaying(null);
           const nextDoc = applyJointLimitToDoc(doc, key, settings);
           pushUndo();
           if (!setDoc(nextDoc)) return false;
           setDirty(true);
-          stopMotion();
-          setJointPlaying(null);
           setJointValues(prev => {
             const current = prev[key];
-            if (current === undefined) return prev;
+            if (current === undefined || !Number.isFinite(current)) return prev;
             const clamped = clampJointPoseToSettings(joint.type, current, settings);
             return clamped === current ? prev : { ...prev, [key]: clamped };
           });

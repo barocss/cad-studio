@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { PartInstance } from '@barocss/cad-model/doc';
 import { fmt } from '@barocss/cad-model/doc';
 import { BASE, KIND_LABEL, mateKindsOf, pathLengthOf, projectInstanceOnPathOrSlot, type FaceTable, type Mate, type MateKind, type MateRef, type PathOrientation, type ScrewHand, type Vec3 } from '@barocss/cad-model/assembly';
-import { canFlipMateForRecovery, defaultPartForMateStep, filterCompatibleFaceEntries, formatFaceOptionLabels, resolveUnifiedMateKinds } from '../assembly/mateUx';
+import { canFlipMateForRecovery, defaultPartForMateStep, filterCompatibleFaceEntries, formatFaceOptionLabels, resolveUnifiedMateKinds, type MateDraftKind } from '../assembly/mateUx';
 import { type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,9 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Slider } from '@/components/ui/slider';
 
-export function mateKindLabel(kind: MateKind, t?: StudioTranslateFn): string {
+export function mateKindLabel(kind: MateKind | 'revolute' | 'slider', t?: StudioTranslateFn): string {
+  if (kind === 'revolute') return t ? t('mate.preset.revolute') : 'Revolute (Hinge · 1-DOF)';
+  if (kind === 'slider') return t ? t('mate.preset.slider') : 'Slider (Prismatic · 1-DOF)';
   if (!t) return KIND_LABEL[kind];
   const key = `mate.kind.${kind}` as Parameters<StudioTranslateFn>[0];
   const translated = t(key);
@@ -396,7 +398,7 @@ export function PlanePicker({ instances, step, pickedPart, t, onPick }: {
 
 /** Persistent geometry choices also expose edges until the GPU lane supplies viewport edge picking. */
 export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t, onPick }: {
-  instances: PartInstance[]; tableFor(part: string): FaceTable | undefined; kind: MateKind | 'auto'; step: 1 | 2 | 3; pickedPart?: string; t: StudioTranslateFn; onPick(ref: MateRef): void;
+  instances: PartInstance[]; tableFor(part: string): FaceTable | undefined; kind: MateDraftKind; step: 1 | 2 | 3; pickedPart?: string; t: StudioTranslateFn; onPick(ref: MateRef): void;
 }) {
   const [part, setPart] = useState(() => defaultPartForMateStep(instances, step, pickedPart));
   const [face, setFace] = useState('');

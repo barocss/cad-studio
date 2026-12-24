@@ -426,7 +426,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     setBodies, setBodiesFor, setBusy, setLastMs, setWorkerSession, setImportWorkerRecovery,
     setWorkerFailure, setInPlace, setAskDiscard, setParameterEdit, setCandidateReview,
     setCheckpointReview, setInstanceBodies, bumpWorkCompletionVersion,
-    refs: { docNow, fileNameNow, dirtyNow, markerNow, bodiesRef, inPlaceNow, workerSessionNow, parameterEditNow },
+    refs: { docNow, fileNameNow, dirtyNow, markerNow, undoNow: undoStackNow, redoNow: redoStackNow, bodiesRef, inPlaceNow, workerSessionNow, parameterEditNow },
     setSelection, setPick, setInstanceSel, setDirectSel, setSkeletonSel, setRenaming, setExpanded,
     setWorkspace, setLeftPanelTab, setManufactureTab, setDomainPackOverrides, setInvokedDomainPacks,
     setQuickFitMode, setQuickFitPreset,
@@ -676,10 +676,8 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   } | null>(null);
   const labsDemoOriginNow = useRef(labsDemoOrigin);
   labsDemoOriginNow.current = labsDemoOrigin;
-  const undoStackNowRef = useRef(undo);
-  undoStackNowRef.current = undo;
-  const redoStackNowRef = useRef(redo);
-  redoStackNowRef.current = redo;
+  const undoStackNowRef = undoStackNow;
+  const redoStackNowRef = redoStackNow;
   const effectiveTopBarFileName = activeSlotTitleOverride ? activeSlotTitleOverride.title : fileName;
 
   const tabSessionBridgeRef = useRef<{
@@ -2651,7 +2649,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     setCompareBase(null); setDocGeneration(generation => generation + 1); setFileName(identity.fileName); setDirty(identity.dirty);
   }, [setCompareBase, setDirty, setDocGeneration, setFileName]);
   const { doUndo, doRedo, cancelWork } = useDocumentHistoryActions({
-    history: { undo, redo, setUndo, setRedo },
+    history: { undo, redo, currentUndo: undoStackNow, currentRedo: redoStackNow, setUndo, setRedo },
     document: { doc, current: docNow, marker, currentMarker: markerNow, setDoc: setDocState, setMarker, setSelection },
     boundary: { clearDraft: clearHistoryBoundaryDraft, resetView: resetHistoryBoundaryView, identity: currentDocumentIdentity,
       captureBinding: project.documentBinding, restoreBinding: project.restoreDocument, restoreIdentity: restoreHistoryIdentity },
@@ -3121,7 +3119,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   }, [layout.setChatOpen, layout.setChatWidth, layout.setDockSheet, dismissRecovery, clearStepAsk, setCascade, setMeshAsk, setRepairAsk, setToast]);
 
   const historyControls = createStudioHistoryControls({
-    document: { current: doc, undo, redo, replay: (forward, event) => workspaceModeExit.switchWhenReady(() => { setEditNode(null); if (forward) doRedo(); else doUndo(); }, { event }) },
+    document: { current: doc, undo, redo, currentUndo: undoStackNow, currentRedo: redoStackNow, replay: (forward, event) => workspaceModeExit.switchWhenReady(() => { setEditNode(null); if (forward) doRedo(); else doUndo(); }, { event }) },
     sketch: {
       editing: !!sketch, availability: sketchSession.sketchHistoryAvailable, replay: forward => sketchSession.replaySketchHistory(forward, () => {
         setToast(null);

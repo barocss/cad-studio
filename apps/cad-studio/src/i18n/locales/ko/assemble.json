@@ -261,6 +261,8 @@
   "mate.quick.coincident": "일치",
   "mate.quick.concentric": "동심",
   "mate.quick.distance": "거리",
+  "mate.preset.revolute": "회전 (힌지 · 1-DOF)",
+  "mate.preset.slider": "슬라이더 (직선 · 1-DOF)",
   "mate.field.type": "유형",
   "mate.field.distance": "거리",
   "mate.field.angle": "각도",

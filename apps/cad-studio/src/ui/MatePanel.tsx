@@ -4,7 +4,7 @@ import { fmt } from '@barocss/cad-model/doc';
 import { hostOf } from '@barocss/cad-model/engine';
 import { BASE, KIND_LABEL, mateLabel, type FaceTable, type Mate, type MateKind, type MateRef, type PathOrientation, type ScrewHand } from '@barocss/cad-model/assembly';
 import type { Assembly } from '../assembly/useAssembly';
-import { canFlipMateForRecovery, evaluateMatePrerequisites, mateKindAcceptsOriginPlane } from '../assembly/mateUx';
+import { canFlipMateForRecovery, evaluateMatePrerequisites, mateKindAcceptsOriginPlane, type MateDraftKind } from '../assembly/mateUx';
 import { applyMateRematch, buildBrokenMateDiagnostics, selectTopThreeMateRematchCandidates, type BrokenMateDiagnostic } from '../assembly/mateRematchFlow';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
@@ -202,13 +202,15 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
         </div>
         <label className={FIELD}><span>{t('mate.field.type')}</span>
           <NativeSelect className={CONTROL} aria-label="Mate type" value={draft.kind} onChange={e => {
-            const nextKind = e.target.value as MateKind | 'auto';
+            const nextKind = e.target.value as MateDraftKind;
             assembly.setDraft({
               kind: nextKind,
               ...(nextKind === 'ball' || nextKind === 'universal' || nextKind === 'cylindrical' || nextKind === 'gear' || nextKind === 'rack-pinion' ? { flip: false } : {}),
             });
           }}>
             <option value="auto">{t('mate.quick.auto')}</option>
+            <option value="revolute">{t('mate.preset.revolute')}</option>
+            <option value="slider">{t('mate.preset.slider')}</option>
             {(Object.keys(KIND_LABEL) as MateKind[]).filter(k => k !== 'lock').map(k => <option key={k} value={k}>{mateKindLabel(k, t)}</option>)}
           </NativeSelect></label>
         {prereq && (
@@ -277,7 +279,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             <option value="tangent">{t('mate.field.orientTangent')}</option>
             <option value="up-locked">{t('mate.field.orientUpLocked')}</option>
           </NativeSelect></label>}
-        {draft.kind !== 'concentric' && draft.kind !== 'slot' && draft.kind !== 'ball' && draft.kind !== 'universal' && draft.kind !== 'cylindrical' && draft.kind !== 'gear' && draft.kind !== 'rack-pinion' && <label className="field check-row"><span>{t('mate.field.flip')}</span>
+        {draft.kind !== 'concentric' && draft.kind !== 'revolute' && draft.kind !== 'slider' && draft.kind !== 'slot' && draft.kind !== 'ball' && draft.kind !== 'universal' && draft.kind !== 'cylindrical' && draft.kind !== 'gear' && draft.kind !== 'rack-pinion' && <label className="field check-row"><span>{t('mate.field.flip')}</span>
           <Checkbox className={TICK} aria-label="Mate flip" checked={draft.flip} onChange={e => assembly.setDraft({ flip: e.target.checked })} /></label>}
         <div className="kv">{t('mate.slot.stays')} <b>{draft.picks[0] ? refText(draft.picks[0].ref) : t('mate.slot.clickFace')}</b></div>
         <div className="kv">{t('mate.slot.moves')} <b>{draft.picks[1] ? refText(draft.picks[1].ref) : draft.picks[0] ? t('mate.slot.clickOtherFace') : '—'}</b></div>

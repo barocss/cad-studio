@@ -119,6 +119,8 @@ export function useStudioDomainSlices(overrideStore?: StudioStore) {
         fileNameNow: fieldRef(d, 'fileName'),
         dirtyNow: fieldRef(d, 'dirty'),
         markerNow: fieldRef(d, 'marker'),
+        undoNow: fieldRef(d, 'undo'),
+        redoNow: fieldRef(d, 'redo'),
         bodiesRef: fieldRef(d, 'bodies'),
         inPlaceNow: fieldRef(d, 'inPlace'),
         workerSessionNow: fieldRef(d, 'workerSession'),

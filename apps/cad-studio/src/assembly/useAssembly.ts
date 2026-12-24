@@ -15,16 +15,18 @@ import { isFlexibleChildPart } from '@barocss/cad-model/assembly';
 import { drivenRefusal, seedMateRefusal, unsettledRefusal } from '@barocss/cad-model/assembly';
 import { resolved } from '@barocss/cad-model/assembly';
 import { BASE, captureLinkHome, mateKindsOf, mateLabel, lockRel, mateRefusal, prepareCouplingEdit, solveAssembly, type FaceTable, type Freedom, type FreedomAxes, type Mate, type MateKind, type MateRef, type PathOrientation, type Problem, type ScrewHand } from '@barocss/cad-model/assembly';
+import { buildJointPresetCompanionMate, type MateDraftKind } from './mateUx';
 
 /** A face clicked while adding a mate: on the base part (a body and face to highlight) or on an instance. */
 export interface MatePick { ref: MateRef; body?: number; face?: number }
 export interface MateDraftPreview {
   readonly resolvedKind: MateKind;
   readonly mate: Mate;
+  readonly extraMates?: readonly Mate[];
   readonly instances: PartInstance[];
 }
 export interface MateDraft {
-  kind: MateKind | 'auto';
+  kind: MateDraftKind;
   distance: number;
   angle: number;
   flip: boolean;
@@ -267,7 +269,18 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
     if (!fa || !fb) return fail('This part’s faces are still being read. Click the face again in a moment.');
     let kinds: MateKind[];
     try { kinds = mateKindsOf({ a: first.ref, b: second.ref }, { a: fa, b: fb }); } catch (e) { return fail(String(e instanceof Error ? e.message : e)); }
-    const kind = d.kind === 'auto' ? kinds[0] ?? 'coincident' : d.kind;
+    const kind: MateKind =
+      d.kind === 'auto'
+        ? (kinds[0] ?? 'coincident')
+        : d.kind === 'revolute'
+          ? 'concentric'
+          : d.kind === 'slider'
+            ? (kinds.includes('concentric')
+                ? 'concentric'
+                : kinds.includes('path')
+                  ? 'path'
+                  : (kinds[0] ?? 'concentric'))
+            : d.kind;
     const gearRatio = kind === 'gear'
       ? (d.teethA !== undefined && d.teethB !== undefined ? d.teethA / d.teethB : (d.ratio ?? 1))
       : undefined;
@@ -298,6 +311,42 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
     if (problem) return fail(problem.reason);
     const patternWhy = patternMateRefusal(doc, mate, [...mates, mate], r.instances, tableFor);
     if (patternWhy) return fail(patternWhy);
+    if ((d.kind === 'revolute' || d.kind === 'slider') && mate.kind === 'concentric') {
+      const companionId = nextMateId({ ...doc, mates: [...mates, mate] }, mates.length + 2);
+      const companion = buildJointPresetCompanionMate({
+        preset: d.kind,
+        companionId,
+        primary: mate,
+        solvedInstances: r.instances,
+        tableFor,
+      });
+      if (companion) {
+        const solvedWithCompanion = solve(r.instances, [...mates, mate, companion]);
+        const companionProblem = solvedWithCompanion.problems.find(
+          p => p.mate === companion.id || !beforeProblems.has(p.mate),
+        );
+        if (!solvedWithCompanion.pending && !companionProblem) {
+          const companionPatternWhy = patternMateRefusal(
+            doc,
+            companion,
+            [...mates, mate, companion],
+            solvedWithCompanion.instances,
+            tableFor,
+          );
+          if (!companionPatternWhy) {
+            return {
+              ok: true,
+              preview: {
+                resolvedKind: kind,
+                mate,
+                extraMates: [companion],
+                instances: solvedWithCompanion.instances,
+              },
+            };
+          }
+        }
+      }
+    }
     return { ok: true, preview: { resolvedKind: kind, mate, instances: r.instances } };
   };
 
@@ -313,7 +362,8 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
   const finish = (d: MateDraft): MateDraft | null => {
     const evaluatedDraft = evaluateDraft(d);
     if (!evaluatedDraft.ok) return evaluatedDraft.draft;
-    commit(evaluatedDraft.preview.instances, [...mates, evaluatedDraft.preview.mate]);
+    const appended = [evaluatedDraft.preview.mate, ...(evaluatedDraft.preview.extraMates ?? [])];
+    commit(evaluatedDraft.preview.instances, [...mates, ...appended]);
     setSelected(evaluatedDraft.preview.mate.id);
     return null;
   };

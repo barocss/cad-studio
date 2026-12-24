@@ -23,6 +23,8 @@ interface HistoryControlsOptions {
     current: StudioDoc;
     undo: readonly { doc: StudioDoc }[];
     redo: readonly { doc: StudioDoc }[];
+    currentUndo?: { readonly current: readonly { doc: StudioDoc }[] };
+    currentRedo?: { readonly current: readonly { doc: StudioDoc }[] };
     replay(forward: boolean, event?: MouseEvent<HTMLButtonElement>): void;
   };
   sketch: { editing: boolean; availability: HistoryAvailability | null; replay(forward: boolean): void };
@@ -428,11 +430,14 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton }
     },
     replay(forward: boolean, event?: MouseEvent<HTMLButtonElement>) {
       const draft = cage ?? skeleton;
+      const liveEntry = forward
+        ? (document.currentRedo?.current.at(-1) ?? redo)
+        : (document.currentUndo?.current.at(-1) ?? undo);
       if (draft) {
         if (forward) draft.redo(); else draft.undo();
       } else if (sketch.editing) {
         sketch.replay(forward);
-      } else if (forward ? redo : undo) {
+      } else if (liveEntry) {
         document.replay(forward, event);
       }
     },
