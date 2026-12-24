@@ -628,3 +628,56 @@ test('#1437 Shell failure highlights only target split body (never unrelated sib
   assert.equal(updated.values.h, 30, 'Negative extrude distance must auto-normalize to +30 mm on Two-sided switch');
   assert.ok(Number(updated.values.h2) > 0, 'Distance 2 must be positive on Two-sided switch');
 });
+
+test('QA Wave 15D (#569): Chamfer oversized diagnostic reports selected edge count and caps safeMax to selected face geometry', async () => {
+  const { commandBuildFailure } = await import('../src/state/commandBuildFailure');
+  const { loadStudioLocale, saveStudioLocale } = await import('../src/i18n/studioI18n');
+  const { refusal } = await import('@barocss/cad-model/engine');
+
+  // 45x30x9 block (front face height = 9 mm). Select the front face (4 sharp edges) and request chamfer distance 50 mm.
+  const block = rectanglePart(45, 30, 9);
+  const ev = evaluateDoc(block);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const body = ev.bodies[0]!;
+  // Find the front vertical face (normal [0, -1, 0], height 9 mm)
+  const frontFaceIdx = body.mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[1] < -0.9);
+  assert.ok(frontFaceIdx >= 0, 'Expected front planar face on 45x30x9 block');
+  const frontSelection = { bodies: [], edges: [], faces: [{ body: 0, face: frontFaceIdx }] };
+
+  // Kernel emits body-wide 0/13 and oversized Safe maximum ≈ 45 mm; Studio must scope to selected face edges & <= 9 mm.
+  const prevLocale = loadStudioLocale();
+  try {
+    saveStudioLocale('ko');
+    const cause = refusal(
+      'VALUE',
+      '[VALUE] 0/13 edges chamferable at 50 mm. Safe maximum ≈ 45 mm. Reduce distance or deselect the failing edge(s).',
+    );
+    const friendly = commandBuildFailure('chamfer', cause, {
+      doc: block,
+      bodies: ev.bodies,
+      selection: frontSelection,
+    });
+    assert.match(friendly.hint, /4개 중 0개/, 'Diagnostic must report selected face edge count (4), not body-wide 13');
+    const safeMatch = friendly.hint.match(/안전 최대값\s*≈\s*([\d.]+)\s*mm/);
+    assert.ok(safeMatch, `Expected localized safe maximum in hint, got: ${friendly.hint}`);
+    assert.ok(Number(safeMatch[1]) < 9, `Safe maximum (${safeMatch[1]} mm) must be strictly below 9 mm face height, never 45 mm`);
+
+    // resolveFeatureDiagnostic must also cap safeRepair.value strictly below 9 mm (never 45 mm).
+    const resolved = resolveFeatureDiagnostic({
+      error: friendly,
+      bodies: ev.bodies,
+      doc: block,
+      selection: frontSelection,
+      commandId: 'chamfer',
+      values: { d: 50 },
+    });
+    assert.ok(resolved.safeRepair, 'Expected deterministic safeRepair for oversized chamfer');
+    assert.ok(
+      resolved.safeRepair!.value < 9,
+      `safeRepair.value (${resolved.safeRepair!.value} mm) must be < 9 mm face height, never 45 mm`,
+    );
+  } finally {
+    saveStudioLocale(prevLocale);
+  }
+});

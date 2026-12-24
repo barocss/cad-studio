@@ -1416,12 +1416,24 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           <p className="cad-audit-item">{t('hud.tangentScopeNote')}</p>
         </AuditDisclosure>
       )}
-      {edgeScope && <div className="hud-steps" role="group" aria-label={view.filletScope ? 'Fillet scope' : 'Chamfer scope'}>
-        <div className="field"><span title={t('hud.pickedNativeEdgesHint')}>{t('hud.pickedNativeEdges')}</span><span title={edgeScope.picked.join('\n')}>{edgeScope.picked.length}</span></div>
-        {edgeScope.added
-          ? <div className="field"><span>{t('hud.tangentEdgesAdded')}</span><span title={edgeScope.added.join('\n')}>{edgeScope.added.length}</span></div>
-          : <p className="small muted">{t('hud.exactTangentUnavailable')}</p>}
-      </div>}
+      {edgeScope && (() => {
+        const hasPrimaryEdgeCounter = active.fillet?.type === 'edge' || active.cmd.id === 'chamfer';
+        const showPickedNativeRow = !hasPrimaryEdgeCounter;
+        const showTangentRow = Boolean(edgeScope.added ? edgeScope.added.length > 0 || showPickedNativeRow : true);
+        if (!showPickedNativeRow && !showTangentRow) return null;
+        return (
+          <div className="hud-steps" role="group" aria-label={view.filletScope ? 'Fillet scope' : 'Chamfer scope'}>
+            {showPickedNativeRow && (
+              <div className="field"><span title={t('hud.pickedNativeEdgesHint')}>{t('hud.pickedNativeEdges')}</span><span title={edgeScope.picked.join('\n')}>{edgeScope.picked.length}</span></div>
+            )}
+            {edgeScope.added
+              ? (edgeScope.added.length > 0 || showPickedNativeRow) && (
+                <div className="field"><span>{t('hud.tangentEdgesAdded')}</span><span title={edgeScope.added.join('\n')}>{edgeScope.added.length}</span></div>
+              )
+              : <p className="small muted">{t('hud.exactTangentUnavailable')}</p>}
+          </div>
+        );
+      })()}
       {shownExtrudeResult && <div className="hud-steps" aria-label="Extrude result">
         <div className="field"><span>{t('hud.extrudeTarget')}</span><span>{shownExtrudeResult.target}</span></div>
         <div className="field"><span>{t('hud.extrudeResult')}</span><span>{t(shownExtrudeResult.solid ? 'hud.extrudePiecesSolid' : 'hud.extrudePiecesSurface', { count: shownExtrudeResult.pieces })}</span></div>

@@ -165,6 +165,9 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^select an open surface\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.openSurface');
   }
+  if (/^select a closed loop of 2 or more edges\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.surfacePatchClosedLoop');
+  }
   if (/^select a closed loop of edges\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.closedEdgeLoop');
   }

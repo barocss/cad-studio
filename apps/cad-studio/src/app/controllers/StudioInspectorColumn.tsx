@@ -732,6 +732,15 @@ export function StudioInspectorColumn({
             mould={{
               mapKind,
               hasPull: !!doc.mould?.pull,
+              pull: doc.mould?.pull ?? null,
+              onSetPull: pull => {
+                const nextMould = { version: 1 as const, ...doc.mould, ...(pull ? { pull } : {}) };
+                if (!pull) delete nextMould.pull;
+                const nextDoc = { ...doc };
+                if (nextMould.pull || nextMould.finish) nextDoc.mould = nextMould;
+                else delete nextDoc.mould;
+                commit(nextDoc);
+              },
               onMapKind: kind => { setMapHover(null); setMouldSpread(0); setMapKind(kind); },
             }}
             onFocusFinding={(sel, bounds) => {

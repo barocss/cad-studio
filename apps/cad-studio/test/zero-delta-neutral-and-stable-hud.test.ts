@@ -269,4 +269,107 @@ test('compactHudSteps strips parenthetical explanatory prose and Hud keeps .hud-
   const scopeIdx = hudSrc.indexOf("aria-label={view.filletScope ? 'Fillet scope' : 'Chamfer scope'}");
   const extrudeResIdx = hudSrc.indexOf('aria-label="Extrude result"');
   assert.ok(fieldsIdx > 0 && scopeIdx > fieldsIdx && extrudeResIdx > fieldsIdx, '.hud-fields must precede dynamic Fillet scope and Extrude result blocks to prevent vertical layout jitter');
+
+  // #575: Fillet/Chamfer HUD must omit redundant hud.pickedNativeEdges row when HudAllEdgesScopeBar already displays the edge count
+  assert.match(hudSrc, /const hasPrimaryEdgeCounter = active\.fillet\?\.type === 'edge' \|\| active\.cmd\.id === 'chamfer'/);
+  assert.match(hudSrc, /const showPickedNativeRow = !hasPrimaryEdgeCounter/);
+});
+
+test('QA Wave 15D (#586): Escape dismisses active surface prerequisite/guidance notices from both viewport and control focus', async () => {
+  const { dispatchKey } = await import('../src/app/useStudioKeyboard');
+
+  let dismissed = 0;
+  let clearedSelection = 0;
+  const makeBindings = () => ({
+    dialog: {
+      blocked: false,
+      paletteOpen: false,
+      openPalette: () => {},
+      closePalette: () => {},
+      openHelp: () => {},
+      dismissInspection: () => false,
+    },
+    model: {
+      doc: { version: 1 as const, units: 'mm' as const, nodes: [] },
+      evaluated: { version: 1 as const, units: 'mm' as const, nodes: [] },
+      bodiesFor: null,
+      bodies: [],
+      marker: null,
+      clipboard: { current: null },
+      chatSelection: { current: null },
+      selection: { faces: [], edges: [], bodies: [] },
+      directSelection: [],
+      canChange: () => true,
+      commit: () => true,
+      commitDirect: () => {},
+      deleteSelection: () => {},
+      clearSelection: () => { clearedSelection++; },
+      fit: () => {},
+      notice: () => {},
+    },
+    drawing: false,
+    save: () => {},
+    replayHistory: () => {},
+    command: { active: null, start: () => {}, apply: () => {}, cancel: () => {}, repeat: () => {} },
+    sketch: { current: null, update: () => {}, finish: () => {}, cancelAction: () => false, applyAction: () => false },
+    measurement: { active: false, canFocus: false, focus: () => {}, clear: () => {} },
+    escape: {
+      hasDirectCandidate: () => false,
+      discardDirectCandidate: () => {},
+      invalidateProjection: () => {},
+      cancelSectionFacePick: () => false,
+      cancelArmedCommand: () => false,
+      dismissNotice: () => { dismissed++; return true; },
+    },
+  });
+
+  // 1. Escape on viewport dismisses non-inputPick guidance notice (e.g. Sew / Patch notice) before clearing selection
+  let prevented = false;
+  dispatchKey(
+    {
+      key: 'Escape',
+      code: 'Escape',
+      defaultPrevented: false,
+      isComposing: false,
+      metaKey: false,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      repeat: false,
+      target: null,
+      preventDefault: () => { prevented = true; },
+    } as unknown as KeyboardEvent,
+    makeBindings(),
+  );
+  assert.equal(dismissed, 1, 'Escape must dismiss active guidance notice');
+  assert.equal(clearedSelection, 0, 'Escape must not fall through to clearSelection when dismissing a notice');
+  assert.equal(prevented, true);
+
+  // 2. Escape when focus sits on an inspector/panel control button also dismisses the guidance notice while blurring
+  let blurred = false;
+  const fakeButton = {
+    tagName: 'BUTTON',
+    getAttribute: () => null,
+    closest: (sel: string) => (sel === '[data-focus-scope]' ? { getAttribute: () => 'inspector' } : null),
+    blur: () => { blurred = true; },
+    ownerDocument: { querySelector: () => null },
+  };
+  dispatchKey(
+    {
+      key: 'Escape',
+      code: 'Escape',
+      defaultPrevented: false,
+      isComposing: false,
+      metaKey: false,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      repeat: false,
+      target: fakeButton,
+      preventDefault: () => {},
+    } as unknown as KeyboardEvent,
+    makeBindings(),
+  );
+  assert.equal(blurred, true, 'Focused control button must blur to viewport on Escape');
+  assert.equal(dismissed, 2, 'Escape from focused ribbon/panel button must also dismiss active guidance notice');
 });

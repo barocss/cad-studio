@@ -78,6 +78,8 @@ export interface ManufactureWorkspacePanelProps {
     mapKind: MapKind | 'parting' | 'halves' | null;
     onMapKind(kind: MapKind | 'parting' | 'halves' | null): void;
     hasPull: boolean;
+    pull?: readonly [number, number, number] | null;
+    onSetPull?: (pull: [number, number, number] | null) => void;
   };
   onFocusFinding?: (
     selection: Selection,
@@ -610,11 +612,74 @@ export function ManufactureWorkspacePanel({
 
       {tab === 'mould' && (
         <div className="mfg-section" role="tabpanel" aria-label="Mould & Casting">
+          {!mould.hasPull && (
+            <div
+              className="mb-2 flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-2 text-[12px] text-foreground"
+              role="status"
+              data-mfg-mould-pull-hint="true"
+            >
+              <span>{t('mfg.mould.pullRequiredHint')}</span>
+              {mould.onSetPull && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    size="xs"
+                    variant="default"
+                    data-mfg-mould-auto-pull="true"
+                    onClick={() => mould.onSetPull!([0, 0, 1])}
+                  >
+                    {t('mfg.mould.autoSetPullZ')}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+          {mould.hasPull && mould.onSetPull && (
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 rounded-md border border-border/70 bg-muted/30 px-2 py-1.5 text-[12px]" data-mfg-mould-pull-bar="true">
+              <span className="text-muted-foreground">{t('mfg.mould.pullDirectionLabel')}</span>
+              <div className="flex flex-wrap items-center gap-1">
+                {([
+                  ['+Z', [0, 0, 1]],
+                  ['-Z', [0, 0, -1]],
+                  ['+Y', [0, 1, 0]],
+                  ['-Y', [0, -1, 0]],
+                  ['+X', [1, 0, 0]],
+                  ['-X', [-1, 0, 0]],
+                ] as readonly [string, [number, number, number]][]).map(([label, vec]) => {
+                  const isActive = Boolean(mould.pull && mould.pull[0] === vec[0] && mould.pull[1] === vec[1] && mould.pull[2] === vec[2]);
+                  return (
+                    <Button
+                      key={label}
+                      size="xs"
+                      variant={isActive ? 'default' : 'outline'}
+                      className={isActive ? 'h-6 px-1.5 text-[11px] border-primary' : 'h-6 px-1.5 text-[11px]'}
+                      onClick={() => mould.onSetPull!(vec)}
+                    >
+                      {label}
+                    </Button>
+                  );
+                })}
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  className="h-6 px-1.5 text-[11px]"
+                  onClick={() => {
+                    if (mould.mapKind === 'draft' || mould.mapKind === 'parting' || mould.mapKind === 'halves') {
+                      mould.onMapKind(null);
+                    }
+                    mould.onSetPull!(null);
+                  }}
+                >
+                  {t('mfg.mould.clearPull')}
+                </Button>
+              </div>
+            </div>
+          )}
           <div className="mfg-actions-row">
             <Button
               size="sm"
               variant={mould.mapKind === 'draft' ? 'default' : 'outline'}
               disabled={!mould.hasPull}
+              title={!mould.hasPull ? t('mfg.mould.pullRequiredHint') : undefined}
               onClick={() => mould.onMapKind(mould.mapKind === 'draft' ? null : 'draft')}
             >
               {t('mfg.mould.draftMap')}
@@ -623,6 +688,7 @@ export function ManufactureWorkspacePanel({
               size="sm"
               variant={mould.mapKind === 'parting' ? 'default' : 'outline'}
               disabled={!mould.hasPull}
+              title={!mould.hasPull ? t('mfg.mould.pullRequiredHint') : undefined}
               onClick={() => mould.onMapKind(mould.mapKind === 'parting' ? null : 'parting')}
             >
               {t('mfg.mould.parting')}
@@ -631,6 +697,7 @@ export function ManufactureWorkspacePanel({
               size="sm"
               variant={mould.mapKind === 'halves' ? 'default' : 'outline'}
               disabled={!mould.hasPull}
+              title={!mould.hasPull ? t('mfg.mould.pullRequiredHint') : undefined}
               onClick={() => mould.onMapKind(mould.mapKind === 'halves' ? null : 'halves')}
             >
               {t('mfg.mould.halves')}

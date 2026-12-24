@@ -144,6 +144,12 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
     return indices;
   }, [doc.nodes, innerSteps, freeSketchSet]);
 
+  const visiblePosByNodeIndex = useMemo(() => {
+    const map = new Map<number, number>();
+    visibleNodeIndices.forEach((nodeIdx, pos) => map.set(nodeIdx, pos));
+    return map;
+  }, [visibleNodeIndices]);
+
   // Session-only named display groups (#764): pure display metadata keyed by stable featureId,
   // never mutating doc.nodes, geometry, references, or document Undo/Redo history.
   const [groups, setGroups] = useState<readonly HistoryDisplayGroup[]>([]);
@@ -244,7 +250,14 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
   const renderChip = (i: number) => {
     const n = doc.nodes[i];
     const isReader = readerNodeSet.has(i);
-    const summary = buildHistoryChipSummary(doc, i, markerAt, locale);
+    const visiblePos = visiblePosByNodeIndex.get(i);
+    const summary = buildHistoryChipSummary(
+      doc,
+      i,
+      markerAt,
+      locale,
+      visiblePos !== undefined ? { index: visiblePos, total: visibleNodeIndices.length } : undefined,
+    );
     const hoverProps = onHoverNode
       ? { onMouseEnter: () => onHoverNode(i), onMouseLeave: () => onHoverNode(null) }
       : {};

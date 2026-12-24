@@ -69,12 +69,13 @@ export function extractNodeDimSummary(node: ModelNode, doc: StudioDoc): string |
   return parts.length ? parts.join(' · ') : null;
 }
 
-/** Builds a rich, human-readable hover summary for a feature chip in FeatureHistoryBar (#1801). */
+/** Builds a rich, human-readable hover summary for a feature chip in FeatureHistoryBar (#1801, #635). */
 export function buildHistoryChipSummary(
   doc: StudioDoc,
   nodeIndex: number,
   markerAt: number,
   locale: StudioLocale = loadStudioLocale(),
+  visiblePosition?: { readonly index: number; readonly total: number },
 ): HistoryChipSummary {
   const node = doc.nodes[nodeIndex];
   const pair2d = detect2DLinearPatternPair(doc.nodes, nodeIndex);
@@ -95,7 +96,9 @@ export function buildHistoryChipSummary(
         ? studioT(locale, 'pattern.label.linear2d', { c1, c2 })
         : formatTreeFeatureLabel(`Linear pattern ${c1}×`, locale);
   }
-  const stepTag = `Step ${nodeIndex + 1} / ${doc.nodes.length}`;
+  const stepTag = visiblePosition && visiblePosition.total > 0
+    ? `Step ${visiblePosition.index + 1} / ${visiblePosition.total}`
+    : `Step ${nodeIndex + 1} / ${doc.nodes.length}`;
   const dims = extractNodeDimSummary(node, doc);
 
   const statuses: string[] = [];

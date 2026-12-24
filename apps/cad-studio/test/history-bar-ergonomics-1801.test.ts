@@ -70,3 +70,49 @@ test('#1801 FeatureHistoryBar renders rollback banner with Restore End CTA and s
   assert.match(html, /hs-suppressed-mark/);
   assert.match(html, /hub_height \(26 mm\)/);
 });
+
+test('QA Wave 15D (#635): FeatureHistoryBar displays contiguous visible step numbering without gaps when consumed sketches are hidden', () => {
+  const doc = emptyDoc();
+  doc.nodes = [
+    { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 20 }, // free sketch -> visible (Step 1 / 4)
+    { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [10, 10] }, // consumed by extrude -> hidden
+    { kind: 'extrude', sketch: 1, height: 15 }, // visible (Step 2 / 4, NOT Step 3 / 5!)
+    { kind: 'hole', parent: { node: 2, side: 'solid' }, center: [5, 5], radius: 2 }, // visible (Step 3 / 4)
+    { kind: 'hole', parent: { node: 3, side: 'solid' }, center: [2, 2], radius: 1 }, // visible (Step 4 / 4)
+  ];
+  const noop = () => {};
+  const html = renderToStaticMarkup(
+    createElement(FeatureHistoryBar, {
+      doc,
+      selection: { faces: [], edges: [], bodies: [] },
+      editNode: null,
+      marker: null,
+      source: { innerSteps: new Set(), freeSketches: [0] },
+      layout: {
+        historyBar: { current: null },
+        historyRows: false,
+        setHistoryRows: noop,
+        historyLabels: true,
+        setHistoryLabels: noop,
+        historyHidden: 0,
+      },
+      actions: {
+        pickProfile: noop,
+        openHistorySketch: noop,
+        setMarker: noop,
+        setHistoryMenu: noop,
+        openHistoryFeature: noop,
+        rememberFocus: noop,
+        takeFocus: () => null,
+        onHoverNode: noop,
+      },
+    }),
+  );
+
+  assert.match(html, /Step 1 \/ 4/);
+  assert.match(html, /Step 2 \/ 4/);
+  assert.match(html, /Step 3 \/ 4/);
+  assert.match(html, /Step 4 \/ 4/);
+  assert.doesNotMatch(html, /Step 3 \/ 5/);
+  assert.doesNotMatch(html, /Step 5 \/ 5/);
+});
