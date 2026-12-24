@@ -20,6 +20,8 @@ import {
   type SlicerId,
   type SlicerHandoffFormat,
 } from '../files/slicerHandoff';
+import { detectStockThroughCutViolations } from '../cam/camCutParamValidation';
+import { readDocCamOperations, readDocStockHeightMm } from '../cam/camDocSetup';
 import { CamPanel } from '../viewport/CamPanel';
 import { PrintPanel } from '../viewport/PrintPanel';
 import { TpmsLatticePanel } from './TpmsLatticePanel';
@@ -524,34 +526,50 @@ export function ManufactureWorkspacePanel({
         </div>
       )}
 
-      {tab === 'cam' && (
-        <div className="mfg-section" role="tabpanel" aria-label="CAM">
-          <div className="mfg-beta-banner" role="note">
-            <span className="nfp-chip">{t('mfg.cam.betaPreviewChip')}</span>
-            <span className="muted">{t('mfg.cam.displaySimOnly')}</span>
+      {tab === 'cam' && (() => {
+        const stockHeightMm = readDocStockHeightMm(doc);
+        const camOps = cam.operations ?? readDocCamOperations(doc);
+        const throughCutBlocks = detectStockThroughCutViolations(camOps, stockHeightMm).map((v) =>
+          t('cam.limit.throughCutWarning', {
+            op: v.opName,
+            depth: v.depthMm.toFixed(1),
+            stock: v.stockHeightMm.toFixed(1),
+            excess: v.excessMm.toFixed(1),
+          }),
+        );
+        return (
+          <div className="mfg-section break-keep" role="tabpanel" aria-label="CAM">
+            <div className="mfg-beta-banner" role="note">
+              <span className="nfp-chip">{t('mfg.cam.betaPreviewChip')}</span>
+              <span className="muted">{t('mfg.cam.displaySimOnly')}</span>
+            </div>
+            <CamPanel {...cam} />
+            <div className="mt-2">
+              <CamToolpath25dSection
+                doc={doc}
+                stockHeightMm={stockHeightMm}
+                externalBlockReasons={throughCutBlocks}
+              />
+            </div>
+            <VCarvePlannerCard doc={doc} />
+            <div className="mt-2.5 flex flex-col gap-2">
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                className="w-full justify-between border border-border/60 text-[10.5px] text-muted-foreground"
+                data-mfg-cam-advanced-toggle="true"
+                aria-expanded={showAdvancedCam}
+                onClick={() => setShowAdvancedCam(prev => !prev)}
+              >
+                <span>{t('mfg.cam.advanced.toggle')}</span>
+                <span>{showAdvancedCam ? t('mfg.cam.advanced.hide') : t('mfg.cam.advanced.show')}</span>
+              </Button>
+              {showAdvancedCam && <ManufactureCamAdvancedPanel bodies={bodies} />}
+            </div>
           </div>
-          <CamPanel {...cam} />
-          <div className="mt-2">
-            <CamToolpath25dSection doc={doc} />
-          </div>
-          <VCarvePlannerCard doc={doc} />
-          <div className="mt-2.5 flex flex-col gap-2">
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              className="w-full justify-between border border-border/60 text-[10.5px] text-muted-foreground"
-              data-mfg-cam-advanced-toggle="true"
-              aria-expanded={showAdvancedCam}
-              onClick={() => setShowAdvancedCam(prev => !prev)}
-            >
-              <span>{t('mfg.cam.advanced.toggle')}</span>
-              <span>{showAdvancedCam ? t('mfg.cam.advanced.hide') : t('mfg.cam.advanced.show')}</span>
-            </Button>
-            {showAdvancedCam && <ManufactureCamAdvancedPanel bodies={bodies} />}
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {tab === 'cost' && (
         <ManufactureCostDfmPanel

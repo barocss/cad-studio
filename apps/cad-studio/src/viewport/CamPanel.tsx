@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CamLibraryToolKind, CamToolLibraryEntry } from '@barocss/cad-cae/cam';
 import type { ToolShape } from '@barocss/cad-model/mfg';
 import type { StockRow } from '@barocss/cad-model/doc';
+import { CAM_OP_PARAM_LIMITS } from '../cam/camCutParamValidation';
 import {
   CAM_PLAYBACK_SPEEDS,
   createCamPlaybackSnapshot,
@@ -14,6 +16,7 @@ import {
   evaluateCamTelemetryAtProgress,
 } from '../cam/camPlaybackTelemetry';
 import { CamPlaybackTelemetryBar } from './CamPlaybackTelemetryBar';
+import { CamBoundedNumberInput } from '../ui/CamBoundedNumberInput';
 import type { CamOptions } from './camDisplay';
 import { camOmissionsOf, camStatusOmissionSuffix, formatCamRefusal } from './camOmissions';
 import type { CamState } from './camPreview';
@@ -41,18 +44,31 @@ import {
 import {
   CAM_OPERATION_KINDS,
   addCamOperation,
+  createCustomCamToolEntry,
   createDefaultCamOperations,
+  evaluateCamPipelineAtProgress,
   findActiveOperationSegment,
   getCamOperationTools,
   moveCamOperation,
+  parseDefaultCamOperationName,
   removeCamOperation,
   resolveOperationJumpMoveIndex,
   runCamOperationPipeline,
   toggleCamOperation,
   updateCamOperation,
+  upsertCustomCamTool,
   type CamOperationConfig,
   type CamOperationKind,
 } from '../ui/camOperationsModel';
+
+const CUSTOM_TOOL_KINDS: readonly CamLibraryToolKind[] = [
+  'flat-endmill',
+  'ball-nose',
+  'bull-nose',
+  'drill',
+  'chamfer',
+  'v-bit',
+];
 
 const OP_KIND_COLOR: Readonly<Record<CamOperationKind, { dot: string; segment: string }>> = {
   roughing: { dot: 'bg-amber-400', segment: 'bg-amber-500/80 hover:bg-amber-400' },
@@ -97,8 +113,26 @@ export function isCamPlaybackBlocked(state: CamState, reason?: string): boolean 
   return count <= 0 || Boolean(reason) || Boolean(state.error) || !hasValidStock;
 }
 
-export function CamPanel({ options, onOptions, state, reason, stock }: {
-  options: CamOptions; onOptions(patch: Partial<CamOptions>): void; state: CamState; reason?: string; stock?: CamStockControls;
+export function CamPanel({
+  options,
+  onOptions,
+  state,
+  reason,
+  stock,
+  operations: controlledOperations,
+  onOperationsChange,
+  customTools: controlledCustomTools,
+  onCustomToolsChange,
+}: {
+  options: CamOptions;
+  onOptions(patch: Partial<CamOptions>): void;
+  state: CamState;
+  reason?: string;
+  stock?: CamStockControls;
+  operations?: readonly CamOperationConfig[];
+  onOperationsChange?(next: CamOperationConfig[]): void;
+  customTools?: readonly CamToolLibraryEntry[];
+  onCustomToolsChange?(next: CamToolLibraryEntry[]): void;
 }) {
   const t = useStudioT();
   const pkg = reason ? undefined : state.package, d = reason ? null : state.display, count = state.count ?? 0, setups = pkg?.setups ?? [];
@@ -123,9 +157,38 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
       ? [Math.ceil(stock.partSize[0] + 10), Math.ceil(stock.partSize[1] + 10), Math.ceil(stock.partSize[2] + 6)]
       : [80, 48, 16];
   const [blockDims, setBlockDims] = useState<[number, number, number]>(defaultBlock);
-  const [operations, setOperations] = useState<CamOperationConfig[]>(() => createDefaultCamOperations());
+  const [localOperations, setLocalOperations] = useState<CamOperationConfig[]>(() => createDefaultCamOperations());
+  const [localCustomTools, setLocalCustomTools] = useState<CamToolLibraryEntry[]>([]);
+  const operations = controlledOperations ?? localOperations;
+  const customTools = controlledCustomTools ?? localCustomTools;
+  const commitOperations = (updater: CamOperationConfig[] | ((prev: readonly CamOperationConfig[]) => CamOperationConfig[])) => {
+    const next = typeof updater === 'function' ? updater(operations) : updater;
+    if (onOperationsChange) {
+      onOperationsChange(next);
+    } else {
+      setLocalOperations(next);
+    }
+  };
+  const commitCustomTools = (next: CamToolLibraryEntry[]) => {
+    if (onCustomToolsChange) {
+      onCustomToolsChange(next);
+    } else {
+      setLocalCustomTools(next);
+    }
+  };
   const [newOpKind, setNewOpKind] = useState<CamOperationKind>('pocket');
   const [selectedOpId, setSelectedOpId] = useState<string | null>('op-1');
+  const [toolEditorOpen, setToolEditorOpen] = useState(false);
+  const [toolDraftName, setToolDraftName] = useState('Ø8 Custom Endmill');
+  const [toolDraftNumber, setToolDraftNumber] = useState(5);
+  const [toolDraftKind, setToolDraftKind] = useState<CamLibraryToolKind>('flat-endmill');
+  const [toolDraftDia, setToolDraftDia] = useState(8);
+  const [toolDraftFlutes, setToolDraftFlutes] = useState(3);
+  const [toolDraftFluteLen, setToolDraftFluteLen] = useState(24);
+  const [toolDraftOverhang, setToolDraftOverhang] = useState(42);
+  const [toolDraftShankDia, setToolDraftShankDia] = useState(8);
+  const [toolDraftHolderDia, setToolDraftHolderDia] = useState(32);
+  const [toolDraftHolderLen, setToolDraftHolderLen] = useState(45);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<CamPlaybackSpeed>(1);
   const [loop, setLoop] = useState(false);
@@ -190,10 +253,6 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
 
   const playbackState = { totalMoves: count, currentIndex: options.progress, playing: playing && !playbackBlocked, speed, loop };
   const playbackSnapshot = createCamPlaybackSnapshot(playbackState);
-  const totalStockVolume = d?.removal.totalStockVolume ?? 0;
-  const removedVolume = d?.removal.removedVolume ?? 0;
-  const cutPct = totalStockVolume > 0 ? Math.min(100, Math.max(0, (removedVolume / totalStockVolume) * 100)) : 0;
-  const remainingPct = Math.max(0, 100 - cutPct);
   const pkgForReadout = !d && pkg && activeSetup && pkg.setups[0] !== activeSetup
     ? { ...pkg, setups: [activeSetup] }
     : pkg;
@@ -205,19 +264,51 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
   const telemetryProgress01 = count > 0
     ? Math.max(0, Math.min(1, (d ? d.progress : options.progress) / count))
     : 0;
-  const telemetry = telemetrySchedule
+  const rawTelemetry = telemetrySchedule
     ? evaluateCamTelemetryAtProgress(telemetrySchedule, telemetryProgress01)
     : null;
-  const libraryTools = useMemo(() => getCamOperationTools(), []);
+  const libraryTools = useMemo(() => getCamOperationTools(customTools), [customTools]);
   const opPipeline = useMemo(
     () =>
-      runCamOperationPipeline(operations, {
-        widthMm: blockDims[0],
-        lengthMm: blockDims[1],
-        heightMm: blockDims[2],
-      }),
-    [operations, blockDims[0], blockDims[1], blockDims[2]],
+      runCamOperationPipeline(
+        operations,
+        {
+          widthMm: blockDims[0],
+          lengthMm: blockDims[1],
+          heightMm: blockDims[2],
+        },
+        customTools,
+      ),
+    [operations, blockDims[0], blockDims[1], blockDims[2], customTools],
   );
+  const pipelineMetrics = useMemo(
+    () => evaluateCamPipelineAtProgress(opPipeline, telemetryProgress01),
+    [opPipeline, telemetryProgress01],
+  );
+  const removedVolume = opPipeline.enabledCount > 0
+    ? pipelineMetrics.removedVolumeMm3
+    : (d?.removal.removedVolume ?? 0);
+  const cutPct = opPipeline.enabledCount > 0
+    ? pipelineMetrics.cutPct
+    : ((d?.removal.totalStockVolume ?? 0) > 0
+      ? Math.min(100, Math.max(0, ((d?.removal.removedVolume ?? 0) / (d?.removal.totalStockVolume ?? 1)) * 100))
+      : 0);
+  const remainingPct = Math.max(0, 100 - cutPct);
+  const telemetry = useMemo(() => {
+    if (!rawTelemetry) return null;
+    if (opPipeline.enabledCount === 0) return rawTelemetry;
+    return {
+      ...rawTelemetry,
+      elapsedTimeS: pipelineMetrics.elapsedTimeS,
+      remainingTimeS: pipelineMetrics.remainingTimeS,
+      totalEstimatedTimeS: pipelineMetrics.totalEstimatedTimeS,
+    };
+  }, [rawTelemetry, opPipeline.enabledCount, pipelineMetrics]);
+  const displayOpName = (op: Pick<CamOperationConfig, 'kind' | 'name'>): string => {
+    const parsed = parseDefaultCamOperationName(op);
+    if (!parsed.isDefault) return op.name;
+    return `${t(`cam.ops.kind.${op.kind}`)}${parsed.suffix}`;
+  };
   const activeOpSegment = useMemo(
     () => findActiveOperationSegment(opPipeline.segments, telemetryProgress01),
     [opPipeline.segments, telemetryProgress01],
@@ -255,7 +346,7 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
     }
   }, [firstBlock?.size[0], firstBlock?.size[1], firstBlock?.size[2], stock?.partSize?.[0], stock?.partSize?.[1], stock?.partSize?.[2]]);
 
-  return <div className="card flex flex-col gap-2" aria-label="CNC preview" style={{ padding: '8px 10px', maxWidth: 420 }}>
+  return <div className="card flex flex-col gap-2 break-keep" aria-label="CNC preview" style={{ padding: '8px 10px', maxWidth: 420 }}>
     {/* (G12d / #63: state the production limit and material legend once; keep metrics, path colors, omissions, and additional limits in Details.) */}
     <div role="note"><span className="nfp-chip">{t('cam.notForProduction')}</span> {t('cam.displayEstimate')}</div>
     <div role="status" className="text-[12px] leading-snug" data-cam-status-stage={statusMessage ? 'blocked' : state.stage}>{statusMessage ?? (state.stage !== 'ready' || !d ? t('cam.pending') : t('cam.status.moveProgress', { current: Math.min(count, Math.floor(d.progress) + 1), total: count, kind: move?.kind ?? '', suffix: statusSuffix }))}</div>
@@ -394,7 +485,7 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
           data-cam-op-add-btn="true"
           onClick={() => {
             const next = addCamOperation(operations, newOpKind);
-            setOperations(next);
+            commitOperations(next);
             const added = next[next.length - 1];
             if (added) setSelectedOpId(added.id);
           }}
@@ -402,6 +493,27 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
           + {t('cam.ops.addButton')}
         </Button>
       </div>
+      {opPipeline.throughCutViolations.length > 0 && (
+        <div
+          role="alert"
+          data-cam-through-cut-warning="true"
+          className="flex flex-col gap-0.5 rounded border border-destructive/50 bg-destructive/10 px-2 py-1.5 text-[10.5px] leading-snug text-destructive"
+        >
+          {opPipeline.throughCutViolations.map((v) => {
+            const matched = operations.find((o) => o.id === v.opId);
+            return (
+              <span key={v.opId}>
+                {t('cam.limit.throughCutWarning', {
+                  op: matched ? displayOpName(matched) : v.opName,
+                  depth: v.depthMm.toFixed(1),
+                  stock: v.stockHeightMm.toFixed(1),
+                  excess: v.excessMm.toFixed(1),
+                })}
+              </span>
+            );
+          })}
+        </div>
+      )}
       {opPipeline.operations.length === 0 ? (
         <div className="rounded border border-dashed border-border/60 px-2 py-2 text-[11px] text-muted-foreground">
           {t('cam.ops.empty')}
@@ -412,6 +524,8 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
             const isSelected = inspectedOpEval?.op.id === entry.op.id;
             const isActiveAtPlayhead = activeOpSegment?.opId === entry.op.id;
             const color = OP_KIND_COLOR[entry.op.kind];
+            const opLabel = displayOpName(entry.op);
+            const hasDepthViolation = entry.op.enabled && entry.op.depthMm > blockDims[2] + 1e-6;
             return (
               <div
                 key={entry.op.id}
@@ -419,73 +533,77 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
                 data-cam-op-kind={entry.op.kind}
                 data-cam-op-enabled={entry.op.enabled ? 'true' : 'false'}
                 className={`flex flex-col gap-1.5 rounded border px-1.5 py-1 text-[11px] transition-colors ${
-                  isSelected
-                    ? 'border-primary/70 bg-primary/10'
-                    : isActiveAtPlayhead
-                      ? 'border-border bg-background/80'
-                      : 'border-border/50 bg-background/40'
+                  hasDepthViolation
+                    ? 'border-destructive/70 bg-destructive/10'
+                    : isSelected
+                      ? 'border-primary/70 bg-primary/10'
+                      : isActiveAtPlayhead
+                        ? 'border-border bg-background/80'
+                        : 'border-border/50 bg-background/40'
                 }`}
               >
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1">
                   <Checkbox
                     checked={entry.op.enabled}
-                    aria-label={t('cam.ops.toggleAria', { name: entry.op.name })}
+                    aria-label={t('cam.ops.toggleAria', { name: opLabel })}
                     data-cam-op-toggle={entry.op.id}
-                    onCheckedChange={() => setOperations((prev) => toggleCamOperation(prev, entry.op.id))}
+                    onCheckedChange={() => commitOperations((prev) => toggleCamOperation(prev, entry.op.id))}
                   />
                   <Button
                     type="button"
                     variant="ghost"
                     size="xs"
-                    className="h-6 flex-1 justify-start gap-1.5 px-1 text-left text-[11px] font-medium"
+                    className="h-6 min-w-[72px] flex-1 justify-start gap-1.5 px-1 text-left text-[11px] font-medium"
                     data-cam-op-select={entry.op.id}
                     onClick={() => jumpToOperation(entry.op.id)}
                   >
                     <span className={`size-2 shrink-0 rounded-full ${color.dot} ${entry.op.enabled ? '' : 'opacity-35'}`} aria-hidden="true" />
-                    <span className={entry.op.enabled ? 'truncate text-foreground' : 'truncate text-muted-foreground line-through'}>
-                      {entry.op.name}
+                    <span className={entry.op.enabled ? 'whitespace-nowrap text-foreground' : 'whitespace-nowrap text-muted-foreground line-through'}>
+                      {opLabel}
                     </span>
-                    <span className="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">
+                  </Button>
+                  <div className="ml-auto flex shrink-0 items-center gap-0.5">
+                    <span className="mr-1 font-mono text-[10px] text-muted-foreground">
                       {entry.op.enabled
                         ? `−${entry.removedVolumeMm3.toFixed(0)} mm³`
                         : t('cam.ops.disabled')}
                     </span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    className="h-5 w-5 px-0 text-[10px]"
-                    aria-label={t('cam.ops.moveUpAria', { name: entry.op.name })}
-                    disabled={idx === 0}
-                    data-cam-op-up={entry.op.id}
-                    onClick={() => setOperations((prev) => moveCamOperation(prev, entry.op.id, 'up'))}
-                  >
-                    ↑
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    className="h-5 w-5 px-0 text-[10px]"
-                    aria-label={t('cam.ops.moveDownAria', { name: entry.op.name })}
-                    disabled={idx === opPipeline.operations.length - 1}
-                    data-cam-op-down={entry.op.id}
-                    onClick={() => setOperations((prev) => moveCamOperation(prev, entry.op.id, 'down'))}
-                  >
-                    ↓
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    className="h-5 w-5 px-0 text-[10px] text-muted-foreground hover:text-destructive"
-                    aria-label={t('cam.ops.deleteAria', { name: entry.op.name })}
-                    data-cam-op-delete={entry.op.id}
-                    onClick={() => setOperations((prev) => removeCamOperation(prev, entry.op.id))}
-                  >
-                    ×
-                  </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="h-5 w-5 px-0 text-[10px]"
+                      aria-label={t('cam.ops.moveUpAria', { name: opLabel })}
+                      disabled={idx === 0}
+                      data-cam-op-up={entry.op.id}
+                      onClick={() => commitOperations((prev) => moveCamOperation(prev, entry.op.id, 'up'))}
+                    >
+                      ↑
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="h-5 w-5 px-0 text-[10px]"
+                      aria-label={t('cam.ops.moveDownAria', { name: opLabel })}
+                      disabled={idx === opPipeline.operations.length - 1}
+                      data-cam-op-down={entry.op.id}
+                      onClick={() => commitOperations((prev) => moveCamOperation(prev, entry.op.id, 'down'))}
+                    >
+                      ↓
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="h-5 w-5 px-0 text-[10px] text-muted-foreground hover:text-destructive"
+                      aria-label={t('cam.ops.deleteAria', { name: opLabel })}
+                      data-cam-op-delete={entry.op.id}
+                      onClick={() => commitOperations((prev) => removeCamOperation(prev, entry.op.id))}
+                    >
+                      ×
+                    </Button>
+                  </div>
                 </div>
                 {isSelected && (
                   <div className="flex flex-col gap-1.5 border-t border-border/50 pt-1.5" data-cam-op-editor={entry.op.id}>
@@ -494,12 +612,12 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
                       <Select
                         value={entry.op.toolId}
                         onValueChange={(toolId) =>
-                          setOperations((prev) => updateCamOperation(prev, entry.op.id, { toolId }))
+                          commitOperations((prev) => updateCamOperation(prev, entry.op.id, { toolId }, customTools))
                         }
                       >
                         <SelectTrigger
                           size="sm"
-                          aria-label={t('cam.ops.toolAria', { name: entry.op.name })}
+                          aria-label={t('cam.ops.toolAria', { name: opLabel })}
                           className="h-6 flex-1 text-[10.5px]"
                           data-cam-op-tool-select={entry.op.id}
                         >
@@ -514,56 +632,265 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
                         </SelectContent>
                       </Select>
                     </div>
+                    <div className="flex items-center justify-end">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        className="h-5 px-1.5 text-[10px] text-primary"
+                        data-cam-custom-tool-toggle="true"
+                        onClick={() => setToolEditorOpen((v) => !v)}
+                      >
+                        {toolEditorOpen ? t('cam.tools.closeToggle') : t('cam.tools.addToggle')}
+                      </Button>
+                    </div>
+                    {toolEditorOpen && (
+                      <div
+                        className="flex flex-col gap-1.5 rounded border border-border/60 bg-background/70 p-1.5"
+                        data-cam-custom-tool-editor="true"
+                      >
+                        <div className="grid grid-cols-3 gap-1">
+                          <label className="col-span-2 flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                            <span>{t('cam.tools.name')}</span>
+                            <Input
+                              type="text"
+                              value={toolDraftName}
+                              onChange={(e) => setToolDraftName(e.target.value)}
+                              onKeyDown={(e) => e.stopPropagation()}
+                              className="h-6 px-1.5 text-[10.5px]"
+                              data-cam-tool-draft-name="true"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                            <span>{t('cam.tools.number')}</span>
+                            <Input
+                              type="number"
+                              min={1}
+                              max={99}
+                              step={1}
+                              value={toolDraftNumber}
+                              onChange={(e) => {
+                                const n = e.target.valueAsNumber;
+                                if (Number.isFinite(n) && n >= 1) setToolDraftNumber(Math.min(99, Math.round(n)));
+                              }}
+                              className="h-6 px-1.5 font-mono text-[10.5px]"
+                              data-cam-tool-draft-number="true"
+                            />
+                          </label>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1">
+                          <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                            <span>{t('cam.tools.kind')}</span>
+                            <NativeSelect
+                              aria-label={t('cam.tools.kind')}
+                              value={toolDraftKind}
+                              onChange={(e) => setToolDraftKind(e.target.value as CamLibraryToolKind)}
+                              className="h-6 text-[10px]"
+                              data-cam-tool-draft-kind="true"
+                            >
+                              {CUSTOM_TOOL_KINDS.map((k) => (
+                                <option key={k} value={k}>
+                                  {t(`cam.tools.kind.${k}`)}
+                                </option>
+                              ))}
+                            </NativeSelect>
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                            <span>{t('cam.tools.diameter')}</span>
+                            <Input
+                              type="number"
+                              min={0.5}
+                              max={50}
+                              step={0.5}
+                              value={toolDraftDia}
+                              onChange={(e) => {
+                                const n = e.target.valueAsNumber;
+                                if (Number.isFinite(n) && n > 0) setToolDraftDia(Math.min(50, n));
+                              }}
+                              className="h-6 px-1.5 font-mono text-[10.5px]"
+                              data-cam-tool-draft-dia="true"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                            <span>{t('cam.tools.flutes')}</span>
+                            <Input
+                              type="number"
+                              min={1}
+                              max={8}
+                              step={1}
+                              value={toolDraftFlutes}
+                              onChange={(e) => {
+                                const n = e.target.valueAsNumber;
+                                if (Number.isFinite(n) && n >= 1) setToolDraftFlutes(Math.min(8, Math.round(n)));
+                              }}
+                              className="h-6 px-1.5 font-mono text-[10.5px]"
+                              data-cam-tool-draft-flutes="true"
+                            />
+                          </label>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1">
+                          <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                            <span>{t('cam.tools.fluteLength')}</span>
+                            <Input
+                              type="number"
+                              min={2}
+                              max={150}
+                              step={1}
+                              value={toolDraftFluteLen}
+                              onChange={(e) => {
+                                const n = e.target.valueAsNumber;
+                                if (Number.isFinite(n) && n > 0) setToolDraftFluteLen(Math.min(150, n));
+                              }}
+                              className="h-6 px-1.5 font-mono text-[10.5px]"
+                              data-cam-tool-draft-flute-len="true"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                            <span>{t('cam.tools.overhang')}</span>
+                            <Input
+                              type="number"
+                              min={6}
+                              max={220}
+                              step={1}
+                              value={toolDraftOverhang}
+                              onChange={(e) => {
+                                const n = e.target.valueAsNumber;
+                                if (Number.isFinite(n) && n > 0) setToolDraftOverhang(Math.min(220, n));
+                              }}
+                              className="h-6 px-1.5 font-mono text-[10.5px]"
+                              data-cam-tool-draft-overhang="true"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                            <span>{t('cam.tools.shankDia')}</span>
+                            <Input
+                              type="number"
+                              min={1}
+                              max={50}
+                              step={0.5}
+                              value={toolDraftShankDia}
+                              onChange={(e) => {
+                                const n = e.target.valueAsNumber;
+                                if (Number.isFinite(n) && n > 0) setToolDraftShankDia(Math.min(50, n));
+                              }}
+                              className="h-6 px-1.5 font-mono text-[10.5px]"
+                              data-cam-tool-draft-shank="true"
+                            />
+                          </label>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1">
+                          <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                            <span>{t('cam.tools.holderDia')}</span>
+                            <Input
+                              type="number"
+                              min={10}
+                              max={120}
+                              step={1}
+                              value={toolDraftHolderDia}
+                              onChange={(e) => {
+                                const n = e.target.valueAsNumber;
+                                if (Number.isFinite(n) && n > 0) setToolDraftHolderDia(Math.min(120, n));
+                              }}
+                              className="h-6 px-1.5 font-mono text-[10.5px]"
+                              data-cam-tool-draft-holder-dia="true"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                            <span>{t('cam.tools.holderLen')}</span>
+                            <Input
+                              type="number"
+                              min={10}
+                              max={200}
+                              step={1}
+                              value={toolDraftHolderLen}
+                              onChange={(e) => {
+                                const n = e.target.valueAsNumber;
+                                if (Number.isFinite(n) && n > 0) setToolDraftHolderLen(Math.min(200, n));
+                              }}
+                              className="h-6 px-1.5 font-mono text-[10.5px]"
+                              data-cam-tool-draft-holder-len="true"
+                            />
+                          </label>
+                        </div>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="secondary"
+                          className="w-full text-[10.5px]"
+                          data-cam-tool-draft-save="true"
+                          onClick={() => {
+                            const created = createCustomCamToolEntry(
+                              {
+                                name: toolDraftName,
+                                number: toolDraftNumber,
+                                kind: toolDraftKind,
+                                diameterMM: toolDraftDia,
+                                flutes: toolDraftFlutes,
+                                fluteLengthMM: toolDraftFluteLen,
+                                overhangMM: toolDraftOverhang,
+                                shankDiameterMM: toolDraftShankDia,
+                                holderOuterDiameterMM: toolDraftHolderDia,
+                                holderLengthMM: toolDraftHolderLen,
+                              },
+                              libraryTools,
+                            );
+                            const nextTools = upsertCustomCamTool(customTools, created);
+                            commitCustomTools(nextTools);
+                            commitOperations((prev) =>
+                              updateCamOperation(prev, entry.op.id, { toolId: created.id }, nextTools),
+                            );
+                            setToolDraftNumber(Math.min(99, created.number + 1));
+                            setToolEditorOpen(false);
+                          }}
+                        >
+                          {t('cam.tools.saveBtn')}
+                        </Button>
+                      </div>
+                    )}
                     <div className="grid grid-cols-3 gap-1">
                       <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                         <span>{t('cam.ops.depthLabel')}</span>
-                        <Input
-                          type="number"
-                          min={0.5}
-                          max={200}
-                          step={0.5}
+                        <CamBoundedNumberInput
                           value={entry.op.depthMm}
-                          onChange={(e) => {
-                            const n = e.target.valueAsNumber;
-                            if (!Number.isFinite(n) || n <= 0) return;
-                            setOperations((prev) => updateCamOperation(prev, entry.op.id, { depthMm: n }));
-                          }}
+                          range={CAM_OP_PARAM_LIMITS.depthMm}
+                          step={0.5}
+                          fallback={entry.op.depthMm}
+                          ariaLabel={t('cam.ops.depthLabel')}
+                          dataAttr={{ 'data-cam-op-depth': entry.op.id }}
+                          onValueChange={(n) =>
+                            commitOperations((prev) => updateCamOperation(prev, entry.op.id, { depthMm: n }, customTools))
+                          }
                           className="h-6 px-1.5 font-mono text-[10.5px]"
-                          data-cam-op-depth={entry.op.id}
                         />
                       </label>
                       <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                         <span>{t('cam.ops.stepoverLabel')}</span>
-                        <Input
-                          type="number"
-                          min={0.2}
-                          max={50}
-                          step={0.2}
+                        <CamBoundedNumberInput
                           value={entry.op.stepoverMm}
-                          onChange={(e) => {
-                            const n = e.target.valueAsNumber;
-                            if (!Number.isFinite(n) || n <= 0) return;
-                            setOperations((prev) => updateCamOperation(prev, entry.op.id, { stepoverMm: n }));
-                          }}
+                          range={CAM_OP_PARAM_LIMITS.stepoverMm}
+                          step={0.2}
+                          fallback={entry.op.stepoverMm}
+                          ariaLabel={t('cam.ops.stepoverLabel')}
+                          dataAttr={{ 'data-cam-op-stepover': entry.op.id }}
+                          onValueChange={(n) =>
+                            commitOperations((prev) => updateCamOperation(prev, entry.op.id, { stepoverMm: n }, customTools))
+                          }
                           className="h-6 px-1.5 font-mono text-[10.5px]"
-                          data-cam-op-stepover={entry.op.id}
                         />
                       </label>
                       <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
                         <span>{t('cam.ops.stepdownLabel')}</span>
-                        <Input
-                          type="number"
-                          min={0.2}
-                          max={50}
-                          step={0.2}
+                        <CamBoundedNumberInput
                           value={entry.op.stepdownMm}
-                          onChange={(e) => {
-                            const n = e.target.valueAsNumber;
-                            if (!Number.isFinite(n) || n <= 0) return;
-                            setOperations((prev) => updateCamOperation(prev, entry.op.id, { stepdownMm: n }));
-                          }}
+                          range={CAM_OP_PARAM_LIMITS.stepdownMm}
+                          step={0.2}
+                          fallback={entry.op.stepdownMm}
+                          ariaLabel={t('cam.ops.stepdownLabel')}
+                          dataAttr={{ 'data-cam-op-stepdown': entry.op.id }}
+                          onValueChange={(n) =>
+                            commitOperations((prev) => updateCamOperation(prev, entry.op.id, { stepdownMm: n }, customTools))
+                          }
                           className="h-6 px-1.5 font-mono text-[10.5px]"
-                          data-cam-op-stepdown={entry.op.id}
                         />
                       </label>
                     </div>
@@ -836,10 +1163,10 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
       </div>}
     </div>
     {d && <div role={d.removal.overcutCells ? 'alert' : undefined}>{d.removal.overcutCells
-      ? `Overcut on computed paths: ${d.removal.overcutCells} cells, ${d.removal.overcutVolume.toFixed(1)} mm³ cut from the part (red)`
+      ? t('cam.overcut.alert', { cells: d.removal.overcutCells, vol: d.removal.overcutVolume.toFixed(1) })
       : omissions.hasActiveOmissions
-        ? 'No overcut on computed paths (skipped operations not machined; to the field\'s resolution)'
-        : 'No overcut on computed paths (to the field\'s resolution)'}</div>}
+        ? t('cam.overcut.noneSkipped')
+        : t('cam.overcut.none')}</div>}
     {d && (d.removal.buriedCells ?? 0) > 0 && (
       <div
         role="alert"

@@ -4,11 +4,17 @@ import {
   type CamXY2D,
 } from '@barocss/cad-cae/cam';
 import type { CamGCodeReleaseArtifact } from '@barocss/cad-cae';
-import { emitStudioGatedGCode } from '../cam/studioGcodeReleaseGate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { extractCamDocFeatures } from '../cam/camDocFeatures';
+import {
+  emitStudioGatedGCode,
+  StudioGcodeGateRefusalError,
+} from '../cam/studioGcodeReleaseGate';
 import type { StudioLocale } from '../i18n/studioI18n';
 import { formatWorkspaceError } from '../i18n/workspaceErrorI18n';
 
 export type DrillPatternPresetId =
+  | 'active-doc-holes'
   | 'flange-bcd-6'
   | 'plate-grid-2x3'
   | 'manifold-8';
@@ -36,6 +42,13 @@ function makeBoltCircle(
 }
 
 export const DRILL_PATTERN_PRESETS: readonly DrillPatternPresetSpec[] = [
+  {
+    id: 'active-doc-holes',
+    label: 'Active Viewport Solid (Detected Holes)',
+    holes: [],
+    defaultDiaMM: 8.0,
+    defaultDepthMM: 10,
+  },
   {
     id: 'flange-bcd-6',
     label: '6-Bolt Flange PCD Ø48 mm',
@@ -106,15 +119,41 @@ export interface CamDrillEvalResult {
 export function evaluateCamDrillCycle(
   input: CamDrillInput,
   locale?: StudioLocale,
+  doc?: StudioDoc | null,
+  stockHeightMm?: number | null,
 ): CamDrillEvalResult {
   const preset =
     DRILL_PATTERN_PRESETS.find((p) => p.id === input.presetId) ??
     DRILL_PATTERN_PRESETS[0];
-  const dia = Math.max(1.5, Math.min(25, input.drillDiaMM));
-  const depth = Math.max(2, Math.min(80, input.holeDepthMM));
-  const peck = Math.max(0, Math.min(depth, input.peckDepthMM));
+  const dia = Math.max(1.5, Math.min(25, Number.isFinite(input.drillDiaMM) ? input.drillDiaMM : 6.5));
+  const depth = Math.max(2, Math.min(80, Number.isFinite(input.holeDepthMM) ? input.holeDepthMM : 18));
+  const peck = Math.max(0, Math.min(depth, Number.isFinite(input.peckDepthMM) ? input.peckDepthMM : 0));
   const rpm = Math.max(400, Math.min(18_000, Math.round(input.spindleRpm)));
   const plunge = Math.max(30, Math.min(2000, input.plungeFeedMMPerMin));
+
+  let holes: readonly CamXY2D[] = preset.holes;
+  if (preset.id === 'active-doc-holes') {
+    const features = extractCamDocFeatures(doc);
+    if (!features.hasSolid || features.holes.length === 0) {
+      return {
+        valid: false,
+        error: 'NO_ACTIVE_HOLES',
+        holeCount: 0,
+        pecksPerHole: 0,
+        cycleLabel: 'G81 DRILL',
+        rapidSavedPct: 0,
+        toolpath: null,
+        pathSvg: '',
+        gcodeLines: 0,
+        gcodePreview: '',
+        gcodeFull: '',
+        previewArtifact: null,
+        buildReleaseArtifact: () => emitStudioGatedGCode({ toolpaths: [], dialect: 'fanuc', programName: 'O3218', mode: 'release' }),
+        buildBypassArtifact: bypass => emitStudioGatedGCode({ toolpaths: [], dialect: 'fanuc', programName: 'O3218', mode: 'release', bypass }),
+      };
+    }
+    holes = features.holes.map((h) => [h.relX, h.relY] as const);
+  }
 
   try {
     const tool = {
@@ -134,7 +173,7 @@ export function evaluateCamDrillCycle(
     };
 
     const rawPath = generateDrillToolpath(tool, cutParams, {
-      holes: preset.holes,
+      holes,
       topZMM: 0,
       bottomZMM: -depth,
       peckDepthMM: peck > 0 ? peck : undefined,
@@ -142,7 +181,7 @@ export function evaluateCamDrillCycle(
     });
     const activePath = input.optimizeOrder
       ? generateDrillToolpath(tool, cutParams, {
-          holes: preset.holes,
+          holes,
           topZMM: 0,
           bottomZMM: -depth,
           peckDepthMM: peck > 0 ? peck : undefined,
@@ -233,8 +272,12 @@ export function evaluateCamDrillCycle(
       nx: 28,
       ny: 28,
     };
-    const buildReleaseArtifact = () =>
-      emitStudioGatedGCode({
+    const buildReleaseArtifact = () => {
+      if (stockHeightMm !== null && stockHeightMm !== undefined && Number.isFinite(stockHeightMm) && stockHeightMm > 0 && depth > stockHeightMm + 1e-6) {
+        const msg = `Drill depth ${depth.toFixed(1)} mm exceeds stock thickness ${stockHeightMm.toFixed(1)} mm`;
+        throw new StudioGcodeGateRefusalError('CAM_GCODE_RELEASE_REFUSED', msg, [msg]);
+      }
+      return emitStudioGatedGCode({
         toolpaths: [activePath],
         dialect: 'fanuc',
         programName: 'O3218',
@@ -242,6 +285,7 @@ export function evaluateCamDrillCycle(
         stock,
         clearance: { clearanceMarginMM: 0.25, flagDiagonalRapidDescent: false },
       });
+    };
     const buildBypassArtifact = (bypass: { reason: string; actor?: string }) =>
       emitStudioGatedGCode({
         toolpaths: [activePath],

@@ -41,8 +41,8 @@ export function CamPlaybackTelemetryBar({ telemetry }: CamPlaybackTelemetryBarPr
     <div
       className={
         hasWarning
-          ? 'flex flex-col gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/10 p-2 text-[11px]'
-          : 'flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2 text-[11px]'
+          ? 'flex flex-col gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/10 p-2 text-[11px] break-keep'
+          : 'flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2 text-[11px] break-keep'
       }
       data-cam-telemetry-bar="true"
       data-cam-telemetry-kind={telemetry.currentMoveKind}
@@ -122,12 +122,12 @@ export function CamPlaybackTelemetryBar({ telemetry }: CamPlaybackTelemetryBarPr
       </div>
 
       <div className="grid grid-cols-2 gap-1">
-        <div className="flex items-center justify-between gap-1 rounded border border-border/40 bg-background/40 px-1.5 py-0.5" data-cam-telemetry-metric="feed">
-          <span className="text-[9.5px] text-muted-foreground">{t('cam.telemetry.feed')}</span>
+        <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5 rounded border border-border/40 bg-background/40 px-1.5 py-0.5" data-cam-telemetry-metric="feed">
+          <span className="whitespace-nowrap text-[9.5px] text-muted-foreground">{t('cam.telemetry.feed')}</span>
           <span className="font-mono text-[11px] text-foreground">{Math.round(telemetry.feedMmPerMin)} mm/min</span>
         </div>
-        <div className="flex items-center justify-between gap-1 rounded border border-border/40 bg-background/40 px-1.5 py-0.5" data-cam-telemetry-metric="spindle">
-          <span className="text-[9.5px] text-muted-foreground">{t('cam.telemetry.spindle')}</span>
+        <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5 rounded border border-border/40 bg-background/40 px-1.5 py-0.5" data-cam-telemetry-metric="spindle">
+          <span className="whitespace-nowrap text-[9.5px] text-muted-foreground">{t('cam.telemetry.spindle')}</span>
           <span className="font-mono text-[11px] text-foreground">{Math.round(telemetry.spindleRpm)} RPM</span>
         </div>
       </div>

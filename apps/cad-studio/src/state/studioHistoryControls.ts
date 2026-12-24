@@ -404,6 +404,9 @@ export function describeHistoryAction(
     }
     return studioT(locale, 'history.action.renderSettings');
   }
+  if (before.machining !== after.machining && stableJsonChanged(before.machining, after.machining)) {
+    return studioT(locale, 'cam.history.editSetup');
+  }
   if (before.process !== after.process) {
     return after.process
       ? studioT(locale, 'history.action.processNamed', { process: after.process })
