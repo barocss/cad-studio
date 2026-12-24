@@ -216,6 +216,8 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
   const { doc, evaluated, bodies, selection, clipboard, chatSelection } = model;
   const { target, key } = event;
   const lower = key.toLowerCase(), modifier = event.metaKey || event.ctrlKey;
+  const codeLetter = /^Key([A-Z])$/.exec(event.code ?? '')?.[1]?.toLowerCase() ?? null;
+  const shortcutLetter = /^[a-z]$/.test(lower) ? lower : (codeLetter ?? lower);
   const activeKeymap = bindings.keymap ?? DEFAULT_KEYMAP_PREFERENCES;
   const currentMode = draft ? 'sketch' : drawing ? 'drawing' : 'modeling';
   const widgetKind = classifyFocusedWidget(target);
@@ -451,7 +453,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     }
     return;
   }
-  if (dialog.paletteOpen || (typing && !(draft && numberBox && !modifier && !event.altKey && /^[a-z]$/i.test(key)))) return;
+  if (dialog.paletteOpen || (typing && !(draft && numberBox && !modifier && !event.altKey && (/^[a-z]$/i.test(key) || /^Key[A-Z]$/.test(event.code ?? ''))))) return;
   if ((key === ' ' || event.code === 'Space') && !modifier && !event.altKey && !event.shiftKey && bindings.spacePan?.enabled) {
     if (dialog.blocked) return;
     event.preventDefault();
@@ -633,7 +635,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
 
   if (draft) {
     if (!event.shiftKey && !modifier && !event.altKey) {
-      const tool = (TOOLS.find(x => x.key.toLowerCase() === lower) ?? TOOLS.find(x => x.tool === 'polygon' && lower === 'p'))?.tool;
+      const tool = (TOOLS.find(x => x.key.toLowerCase() === shortcutLetter) ?? TOOLS.find(x => x.tool === 'polygon' && shortcutLetter === 'p'))?.tool;
       if (tool && activeKeymap.preset === 'barocss' && !Object.keys(activeKeymap.overrides).length) {
         if (typing) { event.preventDefault(); (target as HTMLElement).blur(); }
         if (sketch.switchTool) sketch.switchTool(tool);
@@ -646,7 +648,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     const cmd = commands.find(
       candidate => !studioCommandIdForModelCommand(candidate.id)
         && candidate.shortcut
-        && candidate.shortcut.toLowerCase() === (event.shiftKey ? 'shift ' : '') + lower,
+        && candidate.shortcut.toLowerCase() === (event.shiftKey ? 'shift ' : '') + shortcutLetter,
     );
     if (cmd && !active) { event.preventDefault(); command.start(cmd); }
   }

@@ -2,7 +2,14 @@
 // point as its target, the constraints a selection offers, removing with the constraints renumbered.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { constraintMarks, dragSolve, diagnoseDraft, nearestSnap, offers, onAxisLine, onGrid, onPlane, removeFromDraft, type SkeletonDraft } from '../src/skeleton/skeletonTool';
+import { constraintMarks, dragSolve, diagnoseDraft, nearestSnap, offers, onAxisLine, onGrid, onPlane, projectOntoActive3DPlane, removeFromDraft, type SkeletonDraft } from '../src/skeleton/skeletonTool';
+import {
+  append3DCenterArcToDraft,
+  append3DPolygonToDraft,
+  append3DSlotToDraft,
+  extractClosedPlanarLoopFromSkeleton,
+  orthonormalBasisFromNormal,
+} from '../src/skeleton/skeletonPlanarLoop';
 import type { V3 } from '@barocss/cad-model/frames/sketch3d';
 
 const close = (a: readonly number[], b: readonly number[], tol = 1e-6) => a.every((v, k) => Math.abs(v - b[k]) < tol);
@@ -80,4 +87,54 @@ test('G17 offers by selection, and removing renumbers the constraints left', () 
   assert.deepEqual(left.points, [[10, 0, 0], [10, 5, 0]]);
   assert.deepEqual(left.segments, [[0, 1]]);
   assert.deepEqual(left.constraints, [{ kind: 'length', segment: 0, value: 5 }]);
+});
+
+test('projectOntoActive3DPlane respects autoPlane at 45-deg camera angles and 3D slot/polygon/centerArc work on oblique planes (#1323)', () => {
+  // 45-degree camera normal
+  const viewNormal: V3 = [0.57735027, -0.57735027, 0.57735027];
+  const anchor: V3 = [10, 10, 10];
+  const rayOrigin: V3 = [60, -40, 65];
+  const rayDir: V3 = [-0.57735027, 0.57735027, -0.57735027];
+
+  const autoHit = projectOntoActive3DPlane(rayOrigin, rayDir, anchor, true, 'xy', viewNormal);
+  assert.ok(autoHit !== null);
+  // Point must lie on the camera plane through anchor (dot(p - anchor, viewNormal) === 0), NOT forced to z = 10 (XY)
+  const planeResidual =
+    (autoHit.point[0] - anchor[0]) * viewNormal[0] +
+    (autoHit.point[1] - anchor[1]) * viewNormal[1] +
+    (autoHit.point[2] - anchor[2]) * viewNormal[2];
+  assert.ok(Math.abs(planeResidual) < 0.05, `expected point on 45-deg camera plane, residual=${planeResidual}`);
+  assert.ok(Math.abs(autoHit.point[2] - anchor[2]) > 0.5, 'autoPlane must not force XY z=anchor.z');
+
+  // With autoPlane=false, it projects onto fixed XY plane (z = anchor[2])
+  const fixedHit = projectOntoActive3DPlane(rayOrigin, rayDir, anchor, false, 'xy', viewNormal);
+  assert.ok(fixedHit !== null);
+  assert.ok(Math.abs(fixedHit.point[2] - anchor[2]) < 1e-6);
+
+  // 3D Slot, Polygon, and Center Arc (>180 deg major arc) on an oblique 45-deg 3D plane
+  const basis = orthonormalBasisFromNormal(viewNormal);
+  const empty: SkeletonDraft = { points: [], segments: [], constraints: [] };
+  const cB: V3 = [anchor[0] + basis.uAxis[0] * 20, anchor[1] + basis.uAxis[1] * 20, anchor[2] + basis.uAxis[2] * 20];
+
+  const slotDraft = append3DSlotToDraft(empty, anchor, cB, basis.uAxis, basis.vAxis, 4, 8);
+  assert.ok(slotDraft !== null && slotDraft.points.length >= 16);
+  const slotLoop = extractClosedPlanarLoopFromSkeleton(slotDraft);
+  assert.ok(slotLoop !== null && slotLoop.areaMm2 > 100, `expected extrudable 3D slot loop, got ${slotLoop?.areaMm2}`);
+
+  const polyDraft = append3DPolygonToDraft(empty, anchor, cB, basis.uAxis, basis.vAxis, 6);
+  assert.ok(polyDraft !== null && polyDraft.points.length === 6 && polyDraft.segments.length === 6);
+  const polyLoop = extractClosedPlanarLoopFromSkeleton(polyDraft);
+  assert.ok(polyLoop !== null && polyLoop.areaMm2 > 500, `expected extrudable 3D hexagon loop, got ${polyLoop?.areaMm2}`);
+
+  // 270-degree major center arc (start at +uAxis, end at -vAxis CCW => 270 deg sweep, mid at (-u+v)/sqrt(2))
+  const startArc: V3 = [anchor[0] + basis.uAxis[0] * 10, anchor[1] + basis.uAxis[1] * 10, anchor[2] + basis.uAxis[2] * 10];
+  const endArcDir: V3 = [anchor[0] - basis.vAxis[0] * 10, anchor[1] - basis.vAxis[1] * 10, anchor[2] - basis.vAxis[2] * 10];
+  const arcDraft = append3DCenterArcToDraft(empty, anchor, startArc, endArcDir, basis.uAxis, basis.vAxis, true);
+  assert.ok(arcDraft !== null && arcDraft.segments.length === 1 && arcDraft.curves?.[0]?.kind === 'arc');
+  const mid = arcDraft.curves![0]!.kind === 'arc' ? arcDraft.curves![0]!.mid : null;
+  assert.ok(mid !== null);
+  // For 270-deg CCW arc from 0 to 3pi/2, midpoint is at 3pi/4: (-cos45*10, +sin45*10) in (uAxis, vAxis)
+  const mu = (mid[0] - anchor[0]) * basis.uAxis[0] + (mid[1] - anchor[1]) * basis.uAxis[1] + (mid[2] - anchor[2]) * basis.uAxis[2];
+  const mv = (mid[0] - anchor[0]) * basis.vAxis[0] + (mid[1] - anchor[1]) * basis.vAxis[1] + (mid[2] - anchor[2]) * basis.vAxis[2];
+  assert.ok(mu < -6 && mv > 6, `expected >180-deg major arc midpoint in (-u, +v) quadrant, got (${mu}, ${mv})`);
 });

@@ -568,7 +568,6 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             >
               <Icon name="close" small />
               <span>{t('common.cancel')}</span>
-              <ShortcutKeys keys="Esc" className="sketch-aux-shortcut" />
             </Button>
             {exitConfirmOpen && (
               <div

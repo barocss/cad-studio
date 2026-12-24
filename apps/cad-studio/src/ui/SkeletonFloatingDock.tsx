@@ -108,6 +108,33 @@ function Pipe3DIcon() {
   );
 }
 
+function Slot3DIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <rect x="3" y="6.2" width="14" height="7.6" rx="3.8" stroke="currentColor" strokeWidth="1.6" />
+      <circle cx="6.8" cy="10" r="1.2" fill="currentColor" />
+      <circle cx="13.2" cy="10" r="1.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function Polygon3DIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <polygon points="10,2.8 16.2,6.4 16.2,13.6 10,17.2 3.8,13.6 3.8,6.4" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function CenterArc3DIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <path d="M15.8 10A5.8 5.8 0 1 0 10 15.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="10" cy="10" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
 const PLANES: readonly WorkPlane[] = Object.freeze(['xy', 'xz', 'yz']);
 
 export function preventDockPointerFocus(e: { preventDefault: () => void }): void {
@@ -142,7 +169,10 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
     { id: 'draw', label: t('sketch3d.tool.pen'), shortcut: 'P', icon: <Pen3DIcon /> },
     { id: 'rect3d', label: t('sketch3d.tool.rect'), shortcut: 'R', icon: <Rect3DIcon /> },
     { id: 'circle3d', label: t('sketch3d.tool.circle'), shortcut: 'C', icon: <Circle3DIcon /> },
+    { id: 'slot3d', label: t('sketch3d.tool.slot'), shortcut: 'T', icon: <Slot3DIcon /> },
+    { id: 'polygon3d', label: t('sketch3d.tool.polygon'), shortcut: 'N', icon: <Polygon3DIcon /> },
     { id: 'arc3d', label: t('sketch3d.tool.arc'), shortcut: 'A', icon: <Arc3DIcon /> },
+    { id: 'centerArc3d', label: t('sketch3d.tool.centerArc'), shortcut: '⇧A', icon: <CenterArc3DIcon /> },
     { id: 'spline3d', label: t('sketch3d.tool.spline'), shortcut: 'G', icon: <Spline3DIcon /> },
     { id: 'bend', label: t('sketch3d.tool.bend'), shortcut: 'B', icon: <Bend3DIcon /> },
     { id: 'fillet', label: t('sketch3d.tool.fillet'), shortcut: 'F', icon: <Fillet3DIcon /> },
@@ -155,15 +185,21 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
         ? 'sketch3d.hint.rect'
         : editor.mode === 'circle3d'
           ? 'sketch3d.hint.circle'
-          : editor.mode === 'arc3d'
-        ? 'sketch3d.hint.arc'
-        : editor.mode === 'spline3d'
-          ? 'sketch3d.hint.spline'
-          : editor.mode === 'bend'
-            ? 'sketch3d.hint.bend'
-            : editor.mode === 'fillet'
-              ? 'sketch3d.hint.fillet'
-              : 'sketch3d.hint.select';
+          : editor.mode === 'slot3d'
+            ? 'sketch3d.hint.slot'
+            : editor.mode === 'polygon3d'
+              ? 'sketch3d.hint.polygon'
+              : editor.mode === 'arc3d'
+                ? 'sketch3d.hint.arc'
+                : editor.mode === 'centerArc3d'
+                  ? 'sketch3d.hint.centerArc'
+                  : editor.mode === 'spline3d'
+                    ? 'sketch3d.hint.spline'
+                    : editor.mode === 'bend'
+                      ? 'sketch3d.hint.bend'
+                      : editor.mode === 'fillet'
+                        ? 'sketch3d.hint.fillet'
+                        : 'sketch3d.hint.select';
 
   const nextPlane = (): WorkPlane =>
     editor.plane === 'xy' ? 'xz' : editor.plane === 'xz' ? 'yz' : 'xy';

@@ -23,7 +23,7 @@ export function commandNumberRule(command: string, key: string, operation?: unkn
   if (command === 'pipe' && key === 'bendAngle') return 'pipe-angle';
   if (command === 'keyway' && (key === 'b' || key === 't2')) return 'positive';
   if (command === 'scale' && key === 'factor') return 'scale-factor';
-  if ((command === 'draft' || command === DRAFT_EDIT || command === PIVOT_FACE) && key === 'deg') return 'draft-angle';
+  if ((command === 'draft' || command === DRAFT_EDIT || command === PIVOT_FACE) && (key === 'deg' || key === 'deg2')) return 'draft-angle';
   if (command === 'align' && key === 'gap') return 'align-gap';
   if (command === 'align' && key === 'spinDeg') return 'align-spin';
   if (command === 'box' && (key === 'w' || key === 'd')) return 'positive';

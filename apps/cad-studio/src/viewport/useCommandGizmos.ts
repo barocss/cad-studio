@@ -374,7 +374,6 @@ export function resolveExtrudeDraftGizmoSpec(
 ): RotationalArcGizmoSpec | null {
   if (!primaryHandle || !isFiniteVec3(primaryHandle.at)) return null;
   if (values.depth === 'to-face') return null;
-  if (values.region !== undefined && values.region !== '' && values.region !== 'all') return null;
   if (values.draft === undefined || values.draft === '') return null;
   const draft = Number(values.draft);
   if (!Number.isFinite(draft)) return null;
@@ -1169,7 +1168,8 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   const draftTiltGizmo: TransformGizmo | null = active?.cmd.id === 'draft' && !active.placing && !sketch ? (() => {
     const spec = resolveDraftTiltGizmoSpec(primaryCmdHandle, active.values);
     if (!spec) return null;
-    const safeMax = Math.min(spec.max, resolveDraftMaxSafeDeg(active, bodies) ?? spec.max);
+    const safeMaxDeg = Math.min(spec.max, resolveDraftMaxSafeDeg(active, bodies, 'deg') ?? spec.max);
+    const safeMaxDeg2 = Math.min(spec.max, resolveDraftMaxSafeDeg(active, bodies, 'deg2') ?? spec.max);
     const begin = () => dragFrom.current ?? (dragFrom.current = active.values);
     const isTwoSided = active.values.sides === 'two';
     const deg2Val = Number.isFinite(Number(active.values.deg2)) ? Number(active.values.deg2) : 5;
@@ -1181,7 +1181,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       color: '#f59e0b',
       snapDeg: 1,
       valueDeg: spec.value,
-      rangeDeg: [spec.min, safeMax],
+      rangeDeg: [spec.min, safeMaxDeg],
     }];
     if (isTwoSided) {
       turnRings.push({
@@ -1193,7 +1193,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         snapDeg: 1,
         radiusScale: 1.35,
         valueDeg: deg2Val,
-        rangeDeg: [spec.min, safeMax],
+        rangeDeg: [spec.min, safeMaxDeg2],
       });
     }
     return {
@@ -1208,9 +1208,10 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       onTurnRing: (ringIndex, degrees, done) => {
         const from = begin();
         const key = ringIndex === 1 && isTwoSided ? 'deg2' : 'deg';
+        const ringSafeMax = key === 'deg2' ? safeMaxDeg2 : safeMaxDeg;
         const fallbackVal = key === 'deg2' ? deg2Val : spec.value;
         const startDeg = Number.isFinite(Number(from[key])) ? Number(from[key]) : fallbackVal;
-        let nextDeg = clampGizmoAngle(startDeg + degrees, spec.min, safeMax, 1);
+        let nextDeg = clampGizmoAngle(startDeg + degrees, spec.min, ringSafeMax, 1);
         if (nextDeg === 0) nextDeg = degrees >= 0 ? 1 : -1;
         setActive(a => {
           if (!a) return a;

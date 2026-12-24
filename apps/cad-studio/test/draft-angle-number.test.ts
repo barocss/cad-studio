@@ -6,6 +6,7 @@ import { commandNumberRule, featureNumberInvalid, featureNumberBounds, featureNu
 test('Draft and Edit Draft share the native open signed angle range', () => {
   for (const command of ['draft', DRAFT_EDIT]) {
     assert.equal(commandNumberRule(command, 'deg'), 'draft-angle');
+    assert.equal(commandNumberRule(command, 'deg2'), 'draft-angle');
     assert.equal(commandNumberRule(command, 'neutral'), undefined);
   }
   for (const value of ['', 0, -0, -45, 45, -46, 46, NaN, Infinity, -Infinity]) assert.equal(featureNumberInvalid(value, 'draft-angle'), true);

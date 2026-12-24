@@ -29,9 +29,14 @@ export function scalarHandleDragValue(frame: ScalarHandleDrag | null, handle: Fe
   if (!Number.isFinite(distance)) return null;
   const along = dx * frame.unit[0] + dy * frame.unit[1];
   const alignment = distance > 0 ? Math.min(1, (along / distance) ** 2) : 0;
-  // Keep more screen-up response for transverse motion. A fixed vector blend can cancel at every direction.
+  // Keep more screen-up response for transverse motion. When the projected arrow points downward
+  // (`unit[1] > 0`) and is visible (`blend > 0`), smoothly rotate the screen-up fallback toward
+  // screen-down so dragging along a foreshortened downward arrow never inverts (#1324).
   const weight = frame.blend ** 2 + (frame.blend - frame.blend ** 2) * alignment;
-  const mm = (1 - weight) * -dy * frame.screenScale + weight * along * frame.projectedScale;
+  const downBias = Math.max(0, frame.unit[1]);
+  const fallbackPhi = Math.PI * (1 - Math.exp(-frame.blend * 24)) * downBias;
+  const fallbackDelta = dx * Math.sin(fallbackPhi) - dy * Math.cos(fallbackPhi);
+  const mm = (1 - weight) * fallbackDelta * frame.screenScale + weight * along * frame.projectedScale;
   if (!Number.isFinite(mm)) return null;
   const value = frame.toValue(frame.start, mm);
   return Number.isFinite(value) ? value : null;

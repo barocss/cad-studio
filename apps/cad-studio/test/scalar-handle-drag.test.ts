@@ -91,13 +91,26 @@ function projectedFrame(length: number, angle: number) {
 }
 
 test('Transition uses t along the guide and t squared across it, with the captured scale and converter', () => {
-  const { h, frame } = projectedFrame(16, 45), diagonal = Math.SQRT1_2;
-  near(scalarHandleDragValue(frame, h, [0, 0], [diagonal, diagonal]), h.value - 0.5 * diagonal / 84 + 0.5 / 16);
-  near(scalarHandleDragValue(frame, h, [0, 0], [-diagonal, diagonal]), h.value - 0.75 * diagonal / 84);
+  // Upward-pointing 45° arrow (unit[1] < 0): screen-up fallback is unchanged and aligns with arrow.
+  const { h, frame } = projectedFrame(16, -45), diagonal = Math.SQRT1_2;
+  near(scalarHandleDragValue(frame, h, [0, 0], [diagonal, -diagonal]), h.value + 0.5 * diagonal / 84 + 0.5 / 16);
+  near(scalarHandleDragValue(frame, h, [0, 0], [-diagonal, -diagonal]), h.value + 0.75 * diagonal / 84);
   const pointer: [number, number] = [8, -8], expected = scalarHandleDragValue(frame, h, [0, 0], pointer);
   const preview = { ...h, at: [100, 200, 300] as [number, number, number], dir: [0, 1, 0] as [number, number, number], value: 1000, toValue: () => 999 };
   assert.equal(scalarHandleDragValue(frame, preview, [0, 0], pointer), expected);
   near(scalarHandleDragValue(frame, preview, [0, 0], [0, 0]), h.value);
+});
+
+test('Foreshortened downward-pointing scalar gizmo increases when dragged along the arrow (#1324)', () => {
+  const h = handle({ at: [0, 0, 0], dir: [1, 0, 0], value: 5 });
+  const P: Projector = { size: 5.6, forward: [0, 0, -1], project: p => [0, (p[0] / 5.6) * 10.92] };
+  const frame = captureScalarHandleDrag(h, P);
+  assert.ok(frame);
+  assert.ok(frame.unit[1] > 0.99, 'arrow points downward on screen (+Y)');
+  const dragAlongArrow = scalarHandleDragValue(frame, h, [0, 0], [0, 80]);
+  const dragOppositeArrow = scalarHandleDragValue(frame, h, [0, 0], [0, -80]);
+  assert.ok(dragAlongArrow !== null && dragAlongArrow > h.value, `expected drag along downward arrow to increase (> 5), got ${dragAlongArrow}`);
+  assert.ok(dragOppositeArrow !== null && dragOppositeArrow < h.value, `expected drag opposite downward arrow to decrease (< 5), got ${dragOppositeArrow}`);
 });
 
 test('The full transition retains an available directional response and bounds gain at every camera angle', () => {

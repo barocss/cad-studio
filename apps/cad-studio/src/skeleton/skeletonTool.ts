@@ -61,6 +61,31 @@ export function onArbitraryPlane(origin: V3, dir: V3, normal: V3, through: V3): 
   ];
 }
 
+/**
+ * Projects a 3D cursor ray `(origin, dir)` onto either the camera-facing plane through `anchor`
+ * (when `autoPlane` is true and `viewNormal` is valid) or the fixed work plane `plane` through `anchor`.
+ * Single source of truth for placement, Bézier handle drag, bend drag, vertex drag, and pen drag (#1323).
+ */
+export function projectOntoActive3DPlane(
+  origin: V3,
+  dir: V3,
+  anchor: V3,
+  autoPlane: boolean,
+  plane: WorkPlane,
+  viewNormal?: V3 | null,
+): { readonly point: V3; readonly normal: V3 } | null {
+  if (autoPlane && viewNormal) {
+    const nLen = Math.hypot(viewNormal[0], viewNormal[1], viewNormal[2]);
+    if (Number.isFinite(nLen) && nLen > 1e-9) {
+      const normal: V3 = [viewNormal[0] / nLen, viewNormal[1] / nLen, viewNormal[2] / nLen];
+      const point = onArbitraryPlane(origin, dir, normal, anchor);
+      return point ? { point, normal } : null;
+    }
+  }
+  const point = onPlane(origin, dir, plane, anchor);
+  return point ? { point, normal: PLANE_NORMAL[plane] } : null;
+}
+
 /** The point on the line through `from` along `axis` nearest the ray (the closest points of two lines); null when they run alike. */
 export function onAxisLine(origin: V3, dir: V3, from: V3, axis: Axis3): V3 | null {
   const a = AXIS_DIR[axis], w = sub(from, origin), b = dot(a, dir), d = dot(a, w), e = dot(dir, w), den = 1 - b * b;
