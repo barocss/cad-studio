@@ -592,5 +592,8 @@
   "inspector.partBodyBreakdown": "Bodies ({count})",
   "inspector.note.meshConverted": "Converted {triangles} triangles → {analytic}/{total} analytic faces ({breakdown})",
   "inspector.note.meshFitDeviation": "Max fit deviation {err} mm · watertight: {watertight}",
-  "inspector.note.meshFitDeviationStrict": "Max fit deviation {err} mm · watertight: {watertight} · strict B-Rep: {strict}"
+  "inspector.note.meshFitDeviationStrict": "Max fit deviation {err} mm · watertight: {watertight} · strict B-Rep: {strict}",
+  "measure.requiresTargets": "{kind} requires exactly {count} target(s)",
+  "measure.planarFace": "Planar face",
+  "measure.curvedFace": "Curved face"
 }

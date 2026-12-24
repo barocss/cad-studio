@@ -86,6 +86,14 @@ export const QUICK_MATE_TYPES: readonly {
 ];
 
 /** Mates: the list (pick one to edit or delete it), and "Add mate": a face that stays, then a face on the part to move. */
+export function localizeMateConflictReason(raw: string, t: StudioTranslateFn): string {
+  const m = /^Conflicts with ([^:]+): they hold (.+?) ([\d.]+) mm from where this mate puts it\.?$/i.exec(raw.trim());
+  if (m) {
+    return t('mate.conflict.holdsAway', { mate: m[1]!, part: m[2]!, dist: m[3]! });
+  }
+  return raw;
+}
+
 export function MatePanel({ assembly, instances, instance, onRefused }: { assembly: Assembly; instances: PartInstance[]; instance?: string; onRefused(reason: string): void }) {
   const t = useStudioT();
   const { mates, problems, draft, tableFor } = assembly;
@@ -291,7 +299,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
                 <span>{t('mate.refusedTitle')}</span>
               </div>
             </div>
-            <div className="hud-error-hint">{draft.error}</div>
+            <div className="hud-error-hint">{localizeMateConflictReason(draft.error, t)}</div>
           </div>
         )}
         {draft.kind === 'universal' && <div className="empty" aria-label="Universal axes">{t('mate.draftHelp.universal')}</div>}
@@ -309,7 +317,14 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             <div className="font-semibold text-emerald-700 dark:text-emerald-300">{t('mate.preview.readyTitle')}</div>
             {draft.preview && (
               <div className="mt-0.5 text-[10px] text-muted-foreground">
-                {t('mate.preview.kindLabel', { kind: mateKindLabel(draft.preview.resolvedKind, t) })}
+                {t('mate.preview.kindLabel', {
+                  kind:
+                    draft.kind === 'revolute'
+                      ? t('mate.preset.revolute')
+                      : draft.kind === 'slider'
+                        ? t('mate.preset.slider')
+                        : mateKindLabel(draft.preview.resolvedKind, t),
+                })}
               </div>
             )}
             <div className="mt-2 flex flex-wrap gap-1">

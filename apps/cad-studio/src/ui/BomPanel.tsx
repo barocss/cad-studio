@@ -255,16 +255,19 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
     {!data && <div className="row-actions"><Button variant="ghost" aria-label={t('bom.exportPurchaseList')} disabled>{t('bom.exportPurchaseList')}</Button></div>}
     {data && <>
       <Table className="bom-table" aria-label="BOM lines">
-        <colgroup><col className="w-6" /><col /><col className="w-10" /><col className="w-[11%]" /><col className="w-[22%]" /><col className="w-[5.25rem]" /></colgroup>
-        <TableHeader><TableRow><TableHead>#</TableHead><TableHead>{t('bom.col.item')}</TableHead><TableHead>{t('bom.col.qty')}</TableHead><TableHead>{t('bom.col.row')}</TableHead><TableHead>{t('bom.col.source')}</TableHead><TableHead /></TableRow></TableHeader>
+        <colgroup><col className="w-6" /><col /><col className="w-10" /><col className="w-[14%]" /><col className="w-[11%]" /><col className="w-[14%]" /><col className="w-[18%]" /><col className="w-[5.25rem]" /></colgroup>
+        <TableHeader><TableRow><TableHead>#</TableHead><TableHead>{t('bom.col.item')}</TableHead><TableHead>{t('bom.col.qty')}</TableHead><TableHead>{t('bom.col.material')}</TableHead><TableHead>{t('bom.col.row')}</TableHead><TableHead className="text-right">{t('bom.col.mass')}</TableHead><TableHead>{t('bom.col.source')}</TableHead><TableHead /></TableRow></TableHeader>
         <TableBody>{(() => {
           const seenPerKey = new Map<string, number>();
           return data.bom.lines.map((l, k) => {
           // (A plate — a gusset, an end cap — may be set bought too: a laser-cut plate ordered in, FRk1.)
           // (F9: a placed fastener is bought as a part of its own — no element to mark made; its estimate's reason from its part.)
           const fastener = l.kind === 'fastener', element = (l.kind !== undefined && !fastener) || !!l.plate;
-          const w = fastener ? (data.view.parts.find(p => p.id === l.parts[0])?.fastener?.why ?? []).join('; ') : l.kind !== undefined ? why(l.parts) : '';
+          const firstPart = data.view.parts.find(p => p.id === l.parts[0]);
+          const w = fastener ? (firstPart?.fastener?.why ?? []).join('; ') : l.kind !== undefined ? why(l.parts) : '';
           const row = [l.row, l.catalogue].filter(Boolean).join(' · ') || '—';
+          const mat = (l.material ?? firstPart?.material ?? doc.drawing?.titleBlock?.material ?? '').trim() || '—';
+          const lineMass = typeof l.mass === 'number' && Number.isFinite(l.mass) ? fmt(l.mass) : '—';
           const baseResolved = resolveBomDisplayItemName(l, {
             doc,
             viewParts: data.view.parts,
@@ -292,7 +295,9 @@ export function BomPanel({ doc, name, bodies, material, evaluate, onCommit, onEr
             <TableCell className="mono">{k + 1}</TableCell>
             <TableCell title={cellTitle} style={l.level ? { paddingLeft: `${0.5 + 0.75 * l.level}rem` } : undefined}>{l.parent ? <span className="muted small" aria-label={`In ${parentName(l.parent)}`}>{parentName(l.parent)} › </span> : null}{displayItem}{l.assembly ? <span className="muted small" aria-label="Sub-assembly"> · {t('bom.assembly')}</span> : null}{l.lumps ? <span className="muted small" aria-label="Lumps"> · {t('bom.lumps', { count: l.lumps })}</span> : null}</TableCell>
             <TableCell className="mono">{l.qty}</TableCell>
+            <TableCell title={mat}>{mat}</TableCell>
             <TableCell title={row}>{row}</TableCell>
+            <TableCell className="mono text-right">{lineMass}</TableCell>
             <TableCell title={[l.source, w].filter(Boolean).join(' — ')}>{l.source}{l.source && l.estimate ? ' · ' : ''}{l.estimate ? <span className="warn">{t('bom.estimate')}</span> : (!l.source ? '—' : null)}</TableCell>
             <TableCell>{element ? toggle(l.parts, l.override ? 'bought' : 'default', l.item) : <span className="muted small">{fastener ? t('bom.boughtPart') : l.source ? t('bom.cataloguePart') : t('bom.made')}</span>}</TableCell>
           </TableRow>;

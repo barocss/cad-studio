@@ -5,7 +5,18 @@ import { Icon } from '../atoms';
 import { InfoTip } from '../InfoTip';
 import { cadContractAttrs } from '../cadContract';
 import { Button } from '@/components/ui/button';
-import { useStudioT } from '../../i18n/StudioLocaleContext';
+import { useStudioT, type StudioTranslateFn } from '../../i18n/StudioLocaleContext';
+
+export function localizeDrawingIssueMessage(raw: string, t: StudioTranslateFn): string {
+  const overlap = /^The text of dimension (.+?) lies over lines of the drawing\.?$/i.exec(raw.trim());
+  if (overlap) return t('drawWs.issues.dimTextOverlap', { dim: overlap[1]! });
+  const hole = /^(\d+) holes? (?:is|are) not located \(a position across or up is missing\)\.?$/i.exec(raw.trim());
+  if (hole) return t('drawWs.issues.holesUnlocated', { count: Number(hole[1]) });
+  const overall = /^The part's overall (.+?) (?:is|are) not given\.?$/i.exec(raw.trim());
+  if (overall) return t('drawWs.issues.overallMissing', { dims: overall[1]! });
+  if (/^A general tolerance note\b/i.test(raw.trim())) return t('drawWs.issues.generalTolerance');
+  return raw;
+}
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
 export function IssuesList({ issues, scope, views, fixIssue, fixEvery, onSelectDimension, onSelectTarget, sheetLabel }: {
@@ -22,7 +33,7 @@ export function IssuesList({ issues, scope, views, fixIssue, fixEvery, onSelectD
             onClick={() => { const targetId = x.datumTargets?.[0], d = x.dims?.[0]; if (targetId) onSelectTarget(targetId); else if (d) onSelectDimension(d); }}
             onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }}>
             <Icon name={x.severity === 'error' ? 'error' : 'warning'} small className="flex-none" />
-            <span className="min-w-0 flex-1">{x.message}</span>
+            <span className="min-w-0 flex-1">{localizeDrawingIssueMessage(x.message, t)}</span>
             {x.code === 'DATUM_TARGET_OUTSIDE' && (
               <InfoTip
                 title={t('drawWs.issues.repositionTargetTitle')}

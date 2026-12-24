@@ -5,7 +5,22 @@ import type { DimView, DrawingSettings } from '@barocss/cad-model/drawing';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { useStudioT } from '../../i18n/StudioLocaleContext';
+import { useStudioT, type StudioTranslateFn } from '../../i18n/StudioLocaleContext';
+
+const STANDALONE_VIEW_KEY: Readonly<Record<string, Parameters<StudioTranslateFn>[0]>> = Object.freeze({
+  front: 'drawWs.viewName.front',
+  back: 'drawWs.viewName.back',
+  top: 'drawWs.viewName.top',
+  bottom: 'drawWs.viewName.bottom',
+  left: 'drawWs.viewName.left',
+  right: 'drawWs.viewName.right',
+  iso: 'drawWs.viewName.iso',
+});
+
+function localizeDimViewName(id: string, t: StudioTranslateFn): string {
+  const key = STANDALONE_VIEW_KEY[id.toLowerCase()];
+  return key ? t(key) : id;
+}
 
 const WRAP: CSSProperties = { minWidth: 0, maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', boxSizing: 'border-box' };
 
@@ -25,12 +40,12 @@ export function StandaloneFramesEditor({ settings, availableViews, selected, rea
     </Collapsible>
     <label style={{ ...WRAP, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>{t('drawWs.standalone.viewLabel')}
       <NativeSelect aria-label={t('drawWs.standalone.ariaView')} value={view} style={{ minWidth: 0, maxWidth: '100%' }} onChange={e => setView(e.target.value as DimView)}>
-        {Array.from(new Set([view, ...availableViews])).map(id => <option key={id} value={id}>{id}{availableViews.includes(id) ? '' : t('drawWs.standalone.notShown')}</option>)}
+        {Array.from(new Set([view, ...availableViews])).map(id => <option key={id} value={id}>{localizeDimViewName(id, t)}{availableViews.includes(id) ? '' : t('drawWs.standalone.notShown')}</option>)}
       </NativeSelect>
     </label>
     <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto' }} disabled={!ready || !availableViews.includes(view) || (settings.frames?.length ?? 0) >= 200} onClick={() => onAdd(view)}>{t('drawWs.standalone.add')}</Button>
     {frames.map((frame, index) => <div key={frame.id} className={selected === frame.id ? 'dw-dim sel' : 'dw-dim'} style={{ ...WRAP, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', width: '100%', alignItems: 'stretch' }}>
-      <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto', justifyContent: 'flex-start', textAlign: 'left' }} aria-pressed={selected === frame.id} onClick={() => onSelect(frame.id)}>{t('drawWs.standalone.rowLabel', { index: index + 1, characteristic: frame.characteristic.replaceAll('-', ' '), view: frame.view })}</Button>
+      <Button variant="ghost" size="xs" style={{ ...WRAP, height: 'auto', justifyContent: 'flex-start', textAlign: 'left' }} aria-pressed={selected === frame.id} onClick={() => onSelect(frame.id)}>{t('drawWs.standalone.rowLabel', { index: index + 1, characteristic: frame.characteristic.replaceAll('-', ' '), view: localizeDimViewName(frame.view, t) })}</Button>
       {!availableViews.includes(frame.view) && <div role="status" className="text-[11px]">{t('drawWs.standalone.viewNotShown')}</div>}
       <Collapsible className="text-[11px]" style={WRAP}>
         <CollapsibleTrigger className="cursor-pointer text-left text-muted-foreground">{t('drawWs.standalone.details')}</CollapsibleTrigger>

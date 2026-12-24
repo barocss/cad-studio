@@ -52,8 +52,8 @@ test('#1117: Multi-tab document slots maintain distinct save identities, project
   const idAssy1 = resolveTabSlotSaveIdentity('Bracket-01.bcad', assy1);
   assert.equal(idPart1.isRootSlot, true);
   assert.equal(idPart1.effectiveSaveName, 'Bracket-01');
-  assert.equal(idAssy1.isRootSlot, true);
-  assert.equal(idAssy1.effectiveSaveName, 'Bracket-01');
+  assert.equal(idAssy1.isRootSlot, false);
+  assert.equal(idAssy1.effectiveSaveName, 'Bracket-01 - Assembly 1');
 
   tabState = addDocumentTab(tabState, 'assembly', undefined, '2026-12-20T00:01:00.000Z');
   const assy2 = tabState.tabs.find(t => t.id === tabState.activeTabId)!;

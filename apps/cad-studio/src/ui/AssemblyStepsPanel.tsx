@@ -106,6 +106,60 @@ function CommitText({ value, onCommit, required, multiline, owner, onDraftChange
   return <Input {...rest} type="text" value={draft} onChange={e => change(e.target.value)} onBlur={done} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />;
 }
 
+function localizeStepName(name: string, t: StudioTranslateFn): string {
+  const m = /^Step\s+(\d+)$/i.exec(name.trim());
+  if (m) return t('steps.stepNum', { num: Number(m[1]) });
+  return name;
+}
+
+const STEP_MATE_KIND_KEY: Readonly<Record<string, Parameters<StudioTranslateFn>[0]>> = Object.freeze({
+  coincident: 'mate.kind.coincident',
+  concentric: 'mate.kind.concentric',
+  distance: 'mate.kind.distance',
+  parallel: 'mate.kind.parallel',
+  perpendicular: 'mate.kind.perpendicular',
+  tangent: 'mate.kind.tangent',
+  angle: 'mate.kind.angle',
+  fastened: 'mate.kind.fastened',
+  cylindrical: 'mate.kind.cylindrical',
+  ball: 'mate.kind.ball',
+  universal: 'mate.kind.universal',
+  slot: 'mate.kind.slot',
+  path: 'mate.kind.path',
+  gear: 'mate.kind.gear',
+  'rack-pinion': 'mate.kind.rack-pinion',
+  screw: 'mate.kind.screw',
+  cam: 'mate.kind.cam',
+  revolute: 'mate.preset.revolute',
+  slider: 'mate.preset.slider',
+});
+
+export function formatStepMateKindLabel(raw: string, t: StudioTranslateFn): string {
+  const key = STEP_MATE_KIND_KEY[raw.trim().toLowerCase()];
+  return key ? t(key) : raw;
+}
+
+export function formatStepFaceLabel(raw: string | undefined, t: StudioTranslateFn): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const lower = trimmed.toLowerCase();
+  if (lower === 'origin:xy') return t('steps.face.originXy');
+  if (lower === 'origin:xz') return t('steps.face.originXz');
+  if (lower === 'origin:yz') return t('steps.face.originYz');
+  const dotIdx = lower.lastIndexOf('.');
+  const tail = dotIdx >= 0 ? lower.slice(dotIdx + 1) : lower;
+  if (tail === 'top') return t('steps.face.top');
+  if (tail === 'bottom') return t('steps.face.bottom');
+  const sideMatch = /^side(\d+)$/.exec(tail);
+  if (sideMatch) return t('steps.face.sideN', { n: Number(sideMatch[1]) + 1 });
+  if (tail.includes('cyl') || tail.includes('hole') || tail.includes('bore') || tail.includes('shaft')) {
+    return t('steps.face.cylinder');
+  }
+  if (/^[a-z0-9_]+\.[a-z0-9_]+$/i.test(trimmed)) return t('steps.face.planar');
+  return trimmed;
+}
+
 function localizeStepProblem(raw: string, t: StudioTranslateFn): string {
   const unassigned = /^(\d+) placed parts? (?:is|are) in no step \((.+)\): the steps show (?:it|them) only at the last step\.$/i.exec(raw);
   if (unassigned) {
@@ -321,7 +375,7 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
         </div>
         <ul className="m-0 flex list-none flex-col gap-px p-0" role="list" aria-label="Steps">
           {steps.map((s, k) => <li key={s.id}><button className={'ol' + (k === index ? ' sel' : '')} aria-label={`Go to step ${k + 1}: ${s.name}`} aria-current={k === index ? 'step' : undefined} data-step={s.id} onClick={() => onGo(k)}>
-            <span className="min-w-0 flex-1 truncate">{k + 1}. {s.name}</span><span className="muted">{s.add.length}</span></button></li>)}
+            <span className="min-w-0 flex-1 truncate">{k + 1}. {localizeStepName(s.name, t)}</span><span className="muted">{s.add.length}</span></button></li>)}
         </ul>
         {offer?.kind === 'go' && <Button size="xs" variant="secondary" aria-label="Go to its step" title={offer.via ? `${nameOf(offer.part)} is shown as part of ${nameOf(offer.via)} in step ${offer.index + 1}` : `${nameOf(offer.part)} is introduced in step ${offer.index + 1}`} onClick={() => onGo(offer.index)}>{t('steps.goToStep', { name: offer.name })}</Button>}
         {offer?.kind === 'go' && !offer.via && <Button size="xs" variant="ghost" aria-label="Move selected part to this step" title={`Move ${nameOf(offer.part)} from ${offer.name} to ${step.name} in one undoable edit. Only its instruction-step membership changes.`} onClick={() => onTransfer(step.id, offer.part)}>{t('steps.moveHere', { name: nameOf(offer.part) })}</Button>}
@@ -365,11 +419,11 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
               return <li key={conn.mateId} data-step-connection={conn.mateId} data-partner-state={conn.partnerState} data-mate-status={conn.mateStatus}
                 className={'flex flex-col gap-0.5 rounded border px-1.5 py-1 text-[10px] ' + (healthyMate ? 'border-border' : 'border-[var(--warn,#d19a3b)]')}>
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-medium truncate">{conn.kindLabel} ({conn.mateId})</span>
+                  <span className="font-medium truncate">{formatStepMateKindLabel(conn.kindLabel, t)}</span>
                   <span className={healthyMate ? 'text-muted-foreground' : 'text-[var(--warn,#d19a3b)] font-medium'} title={conn.mateReason}>{t(`steps.mate.${conn.mateStatus}` as const)}</span>
                 </div>
                 <div className="text-muted-foreground truncate" title={`${conn.from.part}${conn.from.face ? ` · ${conn.from.face}` : ''} ↔ ${conn.to.part}${conn.to.face ? ` · ${conn.to.face}` : ''}`}>
-                  {nameOf(conn.from.part)}{conn.from.face ? ` · ${conn.from.face}` : ''} → {nameOf(conn.to.part)}{conn.to.face ? ` · ${conn.to.face}` : ''}
+                  {nameOf(conn.from.part)}{conn.from.face ? ` · ${formatStepFaceLabel(conn.from.face, t)}` : ''} → {nameOf(conn.to.part)}{conn.to.face ? ` · ${formatStepFaceLabel(conn.to.face, t)}` : ''}
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-1">
                   <span className="muted">{partnerText}</span>

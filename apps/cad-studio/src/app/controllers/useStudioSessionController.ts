@@ -396,7 +396,11 @@ import { useStudioSketchSession } from './useStudioSketchSession';
  * Primary CAD Studio orchestration hook backed by the unified 5-slice `StudioStore` (#915).
  * Replaces the 2,200-line `App.tsx` hook/ref monolith while keeping every invariant intact.
  */
-export function useStudioSessionController(options?: { readonly onActivateSketchShapeIndex?: (shapeIndex: number) => void }) {
+export function useStudioSessionController(options?: {
+  readonly onActivateSketchShapeIndex?: (shapeIndex: number) => void;
+  readonly selectedSketchShapeIndices?: readonly number[];
+  readonly onClearSelectedSketchShapes?: () => void;
+}) {
   const studioLocale = useStudioLocale();
   const { store, docState, selState, viewState, cmdState, aiState, actions, setSketch: setSketchRaw } = useStudioDomainSlices();
   const tokens = store.document.tokens;
@@ -1919,6 +1923,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
           setLibraryOpen(false);
           setMeasure(null);
           setCutDraft(null);
+          if (chat) setChat(false);
           if (assembly.draft) assembly.cancel();
           if (stepsShown) stepsPanel.onClose();
           if (previewMode === 'clearance') choosePreview('none');
@@ -1948,6 +1953,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
           if (stepsShown) stepsPanel.onClose();
           if (previewMode === 'clearance') choosePreview('none');
           setToast(null);
+          if (pickFilterRef.current !== 'all') setPickFilter('all');
           setMeasure(targets);
           setSelection(prev => sanitizeSelectionForBodies(prev, []));
           setEditNode(null);
@@ -2093,6 +2099,8 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     canChangeDocument, commit, commitDirect, setSelection, setEditNode, setActive, setPreviewBodies, setToast,
     onAutoEnterPathEdit: setPendingAutoPathEditTarget,
     onActivateShapeIndex: options?.onActivateSketchShapeIndex,
+    selectedShapeIndices: options?.selectedSketchShapeIndices,
+    onClearSelectedShapes: options?.onClearSelectedSketchShapes,
     onFinishEmbeddedSweep: activeSketch => finishEmbeddedSweepRef.current?.(activeSketch) ?? false,
     transformFinishOptions: options => {
       if (options?.onFinished) {
@@ -3747,7 +3755,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
     doc, bodies, targets: measure, current: fresh && !busy,
     placed: {
       available: (measure !== null || placedMeasureContext) && fresh && !busy && shownDoc === doc
-        && !section && !exploded && !jointTree && !instDrag && !cutDraft && !stepsDisp && !isolatedInstances
+        && !section && !exploded && !jointFk && !instDrag && !cutDraft && !stepsDisp && !isolatedInstances
         && !ghost && !candidateReview?.shown && !workingComparison && !previewBodies && !routePreviewBodies,
       evaluated: instanceBodies, sources: instanceSources, looks: instanceLooks,
     },

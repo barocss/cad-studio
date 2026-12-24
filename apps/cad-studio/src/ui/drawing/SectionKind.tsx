@@ -101,7 +101,7 @@ export function SectionKind({ section: x, views, onSet, hatchPartScope = false, 
         updatePresentation({ brokenOut: { ...presentation.brokenOut, enabled: false } });
       }
       onSet(k === 'half' ? { ...plain(), half: { line: 'vertical', at: mid(0), cut: 'after' } } : k === 'offset' ? { ...plain(), steps: [{ past: mid(0), at: x.at }] } : k === 'removed' ? { ...plain(), removed: {} } : k === 'revolved' ? { ...plain(), revolved: true } : plain());
-    }}><option value="full">Full</option>{!x.dir && <><option value="half">Half</option><option value="offset">Offset (stepped)</option><option value="broken-out">{t('drawWs.section.kindBrokenOut')}</option></>}<option value="removed">Removed</option>{!x.dir && <option value="revolved">Revolved</option>}</NativeSelect></label>
+    }}><option value="full">{t('drawing.section.kindFull')}</option>{!x.dir && <><option value="half">{t('drawing.section.kindHalf')}</option><option value="offset">{t('drawing.section.kindOffset')}</option><option value="broken-out">{t('drawWs.section.kindBrokenOut')}</option></>}<option value="removed">{t('drawing.section.kindRemoved')}</option>{!x.dir && <option value="revolved">{t('drawing.section.kindRevolved')}</option>}</NativeSelect></label>
     {brokenOutActive && presentation?.brokenOut && onPresentationChange && (
       <div className={WRAP} aria-label={`Section ${x.id} broken-out boundary`}>
         <span>{t('drawWs.section.brokenOutCenterX')}</span>
@@ -121,23 +121,23 @@ export function SectionKind({ section: x, views, onSet, hatchPartScope = false, 
       }} />}
     {x.removed && <Button variant="ghost" size="xs" aria-label={`Reset section ${x.id} paper position`} disabled={!x.removed.at || hatchPending}
       title={hatchPending ? 'Finish or cancel the section input before moving it.' : 'Automatically place this removed section on its assigned sheet. Keeps its cut, scale and annotations; does not shrink it if there is no room.'}
-      onClick={() => onSet(resetRemovedSectionPaperPosition(x))}>Auto-place section</Button>}
+      onClick={() => onSet(resetRemovedSectionPaperPosition(x))}>{t('drawing.section.autoPlace')}</Button>}
     {x.half && <div className={WRAP} aria-label={`Section ${x.id} centreline`}>
       <NativeSelect className={CONTROL} aria-label={`Section ${x.id} centreline direction`} value={x.half.line} onChange={e => { const line = e.target.value as 'vertical'; onSet({ ...x, half: { ...x.half!, line, at: mid(line === 'vertical' ? 0 : 1) } }); }}>
-        <option value="vertical">Vertical at</option><option value="horizontal">Horizontal at</option></NativeSelect>
+        <option value="vertical">{t('drawing.section.verticalAt')}</option><option value="horizontal">{t('drawing.section.horizontalAt')}</option></NativeSelect>
       {num(`h${x.id}`, x.half.at, `Section ${x.id} centreline at`, v => onSet({ ...x, half: { ...x.half!, at: v } }))}
       <NativeSelect className={CONTROL} aria-label={`Section ${x.id} cut side`} value={x.half.cut} onChange={e => onSet({ ...x, half: { ...x.half!, cut: e.target.value as 'after' } })}>
-        <option value="after">{x.half.line === 'vertical' ? 'cut right' : 'cut above'}</option><option value="before">{x.half.line === 'vertical' ? 'cut left' : 'cut below'}</option></NativeSelect>
+        <option value="after">{x.half.line === 'vertical' ? t('drawing.section.cutRight') : t('drawing.section.cutAbove')}</option><option value="before">{x.half.line === 'vertical' ? t('drawing.section.cutLeft') : t('drawing.section.cutBelow')}</option></NativeSelect>
     </div>}
     {x.steps && <>
-      <label className={FIELD}><span>Steps along</span><NativeSelect className={CONTROL} aria-label={`Section ${x.id} steps along`} value={x.along ?? 'horizontal'} onChange={e => { const along = e.target.value as 'vertical'; const rest = { ...x }; delete rest.along; onSet(along === 'vertical' ? { ...rest, along, steps: x.steps!.map(s => ({ ...s, past: mid(1) })).slice(0, 1) } : { ...rest, steps: x.steps!.map(s => ({ ...s, past: mid(0) })).slice(0, 1) }); }}>
-        <option value="horizontal">across</option><option value="vertical">up</option></NativeSelect></label>
+      <label className={FIELD}><span>{t('drawing.section.stepsAlong')}</span><NativeSelect className={CONTROL} aria-label={`Section ${x.id} steps along`} value={x.along ?? 'horizontal'} onChange={e => { const along = e.target.value as 'vertical'; const rest = { ...x }; delete rest.along; onSet(along === 'vertical' ? { ...rest, along, steps: x.steps!.map(s => ({ ...s, past: mid(1) })).slice(0, 1) } : { ...rest, steps: x.steps!.map(s => ({ ...s, past: mid(0) })).slice(0, 1) }); }}>
+        <option value="horizontal">{t('drawing.section.stepsAcross')}</option><option value="vertical">{t('drawing.section.stepsUp')}</option></NativeSelect></label>
       {x.steps.map((st, k) => <div key={k} className={WRAP} aria-label={`Section ${x.id} step ${k + 1}`}>
-        <span>from</span>{num(`p${x.id}${k}`, st.past, `Section ${x.id} step ${k + 1} from`, v => setSteps(x.steps!.map((s, i) => i === k ? { ...s, past: v } : s)))}
-        <span>depth</span>{num(`a${x.id}${k}`, st.at, `Section ${x.id} step ${k + 1} depth`, v => setSteps(x.steps!.map((s, i) => i === k ? { ...s, at: v } : s)))}
+        <span>{t('drawing.section.stepFrom')}</span>{num(`p${x.id}${k}`, st.past, `Section ${x.id} step ${k + 1} from`, v => setSteps(x.steps!.map((s, i) => i === k ? { ...s, past: v } : s)))}
+        <span>{t('drawing.section.stepDepth')}</span>{num(`a${x.id}${k}`, st.at, `Section ${x.id} step ${k + 1} depth`, v => setSteps(x.steps!.map((s, i) => i === k ? { ...s, at: v } : s)))}
         <Button variant="ghost" size="xs" aria-label={`Remove section ${x.id} step ${k + 1}`} disabled={x.steps!.length === 1} onClick={() => setSteps(x.steps!.filter((_, i) => i !== k))}><Icon name="close" small /></Button>
       </div>)}
-      <Button variant="ghost" className="self-start" aria-label={`Add section ${x.id} step`} onClick={() => { const last = x.steps!.at(-1)!, end = pr ? pr.max[x.along === 'vertical' ? 1 : 0] : last.past + 10; setSteps([...x.steps!, { past: round((last.past + end) / 2), at: last.at }]); }}>Add step</Button>
+      <Button variant="ghost" className="self-start" aria-label={`Add section ${x.id} step`} onClick={() => { const last = x.steps!.at(-1)!, end = pr ? pr.max[x.along === 'vertical' ? 1 : 0] : last.past + 10; setSteps([...x.steps!, { past: round((last.past + end) / 2), at: last.at }]); }}>{t('drawing.section.addStep')}</Button>
     </>}
   </>;
 }

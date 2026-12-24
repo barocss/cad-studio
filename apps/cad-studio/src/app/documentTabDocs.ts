@@ -3,9 +3,9 @@ import type { WorkHistory } from '../state/workOwnership';
 import type { DocumentTab, DocumentTabKind, DocumentTabWorkspaceState } from './documentTabs';
 
 /**
- * Shared root slot used by the default `Part Studio 1` (`tab-part-1`) and `Assembly 1` (`tab-assembly-1`)
- * pair of an opened `.bcad` file so switching between Design and Assemble on the primary file
- * keeps the single-file model intact while additional Part/Assembly tabs maintain fully isolated StudioDocs.
+ * Root slot owned by the default `Part Studio 1` (`tab-part-1`) tab.
+ * `Assembly 1` (`tab-assembly-1`) and all additional Part/Assembly tabs maintain isolated `StudioDoc`
+ * slots so switching `Assembly 1 -> Part 1` atomically switches viewport, browser tree, timeline, and ribbon (#1408).
  */
 export const ROOT_DOC_SLOT_ID = 'root';
 
@@ -15,7 +15,7 @@ export function isDocOwningTabKind(kind: DocumentTabKind): boolean {
 
 export function documentSlotForTab(tab: Pick<DocumentTab, 'id' | 'kind'> | null | undefined): string | null {
   if (!tab || !isDocOwningTabKind(tab.kind)) return null;
-  if (tab.id === 'tab-part-1' || tab.id === 'tab-assembly-1') return ROOT_DOC_SLOT_ID;
+  if (tab.id === 'tab-part-1') return ROOT_DOC_SLOT_ID;
   return tab.id;
 }
 

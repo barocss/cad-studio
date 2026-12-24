@@ -60,6 +60,19 @@ export interface AssemblySdkInspectorSectionProps {
 
 const FALLBACK_EXPLODE_STORE = createValueStore(0);
 
+/**
+ * Module-level cache of the latest worker-computed clash/clearance result keyed by
+ * `(doc, workerWorldMatrices, inferPressFit)` so switching panels (Library -> Interference,
+ * Measure -> Esc) preserves `minClearanceMm` and interference results immediately (#1408, #1412).
+ */
+let lastCachedSdkClash: {
+  readonly docRef: StudioDoc | null;
+  readonly matricesRef: Readonly<Record<string, Matrix4>> | null;
+  readonly inferPressFit: boolean;
+  readonly result: StudioSdkAssemblyClashEvaluation | null;
+  readonly stampedResult: FreshnessStampedResult | null;
+} = { docRef: null, matricesRef: null, inferPressFit: true, result: null, stampedResult: null };
+
 export function AssemblySdkInspectorSection({
   doc,
   bodies,
@@ -146,10 +159,26 @@ export function AssemblySdkInspectorSection({
     readonly inferPressFit: boolean;
     readonly result: StudioSdkAssemblyClashEvaluation | null;
     readonly stampedResult: FreshnessStampedResult | null;
-  }>({ docRef: null, matricesRef: null, inferPressFit: true, result: null, stampedResult: null });
+  }>(() => (
+    lastCachedSdkClash.docRef === doc
+    && lastCachedSdkClash.matricesRef === workerWorldMatrices
+    && lastCachedSdkClash.inferPressFit === inferPressFit
+    && lastCachedSdkClash.result
+      ? lastCachedSdkClash
+      : { docRef: null, matricesRef: null, inferPressFit: true, result: null, stampedResult: null }
+  ));
 
   useEffect(() => {
     if (typeof Worker === 'undefined' || !baseFastReport) return;
+    if (
+      lastCachedSdkClash.docRef === doc
+      && lastCachedSdkClash.matricesRef === workerWorldMatrices
+      && lastCachedSdkClash.inferPressFit === inferPressFit
+      && lastCachedSdkClash.result
+    ) {
+      setAsyncClash(lastCachedSdkClash);
+      return;
+    }
     let cancelled = false;
     const worker = new Worker(
       new URL('../workers/analysis.worker.ts', import.meta.url),
@@ -158,54 +187,37 @@ export function AssemblySdkInspectorSection({
     const reqId = 1;
     const stampFor = (res: StudioSdkAssemblyClashEvaluation) =>
       stampStudioInterferenceResult(doc, res.interference, workerWorldMatrices);
-    const watchdog = globalThis.setTimeout(() => {
-      if (cancelled) return;
-      cancelled = true;
-      const fallback = { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE };
-      setAsyncClash({
+    const commitClash = (res: StudioSdkAssemblyClashEvaluation) => {
+      const next = {
         docRef: doc,
         matricesRef: workerWorldMatrices,
         inferPressFit,
-        result: fallback,
-        stampedResult: stampFor(fallback),
-      });
+        result: res,
+        stampedResult: stampFor(res),
+      };
+      lastCachedSdkClash = next;
+      setAsyncClash(next);
+    };
+    const watchdog = globalThis.setTimeout(() => {
+      if (cancelled) return;
+      cancelled = true;
+      commitClash({ interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE });
       worker.terminate();
     }, 8000);
     worker.onmessage = (event: MessageEvent<SdkClashWorkerReply>) => {
       if (cancelled || event.data.id !== reqId) return;
       globalThis.clearTimeout(watchdog);
       if ('error' in event.data) {
-        const fallback = { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE };
-        setAsyncClash({
-          docRef: doc,
-          matricesRef: workerWorldMatrices,
-          inferPressFit,
-          result: fallback,
-          stampedResult: stampFor(fallback),
-        });
+        commitClash({ interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE });
       } else {
-        const okRes = { interference: event.data.interference, clearance: event.data.clearance };
-        setAsyncClash({
-          docRef: doc,
-          matricesRef: workerWorldMatrices,
-          inferPressFit,
-          result: okRes,
-          stampedResult: stampFor(okRes),
-        });
+        commitClash({ interference: event.data.interference, clearance: event.data.clearance });
       }
       worker.terminate();
     };
     worker.onerror = () => {
       if (cancelled) return;
       globalThis.clearTimeout(watchdog);
-      const fallback = { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE };
-      setAsyncClash({
-        docRef: doc,
-        matricesRef: workerWorldMatrices,
-        inferPressFit,
-        result: fallback,
-        stampedResult: stampFor(fallback),
-      });
+      commitClash({ interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE });
       worker.terminate();
     };
     const payload: SdkClashWorkerRequest = {
@@ -554,12 +566,15 @@ export function AssemblySdkInspectorSection({
               <TableRow>
                 <TableHead className="w-7">#</TableHead>
                 <TableHead>{t('assemble.panel.colPart')}</TableHead>
+                <TableHead className="w-16">{t('assemble.panel.colMaterial')}</TableHead>
                 <TableHead className="w-10 text-right">{t('assemble.panel.colQty')}</TableHead>
                 <TableHead className="w-14 text-right">{t('assemble.panel.colMass')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {bom.rows.map(row => (
+              {bom.rows.map(row => {
+                const matLabel = (row.material ?? '').trim() || '—';
+                return (
                 <TableRow
                   key={`${row.itemNumber}-${row.path}`}
                   className="cursor-pointer hover:bg-muted/30"
@@ -573,14 +588,18 @@ export function AssemblySdkInspectorSection({
                   >
                     {row.name}
                   </TableCell>
+                  <TableCell className="truncate text-[10px] text-muted-foreground" title={matLabel}>
+                    {matLabel}
+                  </TableCell>
                   <TableCell className="mono text-right text-[10px]">
                     {bomMode === 'per-parent' ? row.perParentQuantity : row.quantity}
                   </TableCell>
                   <TableCell className="mono text-right text-[10px]">
-                    {(row.totalMassKg * 1000).toFixed(0)}g
+                    {(row.totalMassKg * 1000).toFixed(1)} g
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         </div>

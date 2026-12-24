@@ -46,7 +46,7 @@ export function InstanceBriefNotes({ doc, id, blocked, commit, onError }: {
       <NoteBaselineStatus doc={doc} />
     </Suspense>
   )}
-  {!scope.ok ? <p role="status" className="muted small">{scope.error}</p> : <>
+  {!scope.ok ? <p role="status" className="muted small">{scope.error.startsWith('Only ordinary made parts are supported') ? t('briefNotes.excludedElement') : scope.error}</p> : <>
    <p className="muted small">{scope.owner.part
      ? t('instancePanel.brief.appliesShared', { partId: scope.owner.part.id, rev: scope.owner.part.rev, members: scope.members.map(i => `${i.name} (${i.id})`).join(', ') })
      : t('instancePanel.brief.appliesIndependent', { members: scope.members.map(i => `${i.name} (${i.id})`).join(', ') })}</p>

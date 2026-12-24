@@ -30,6 +30,81 @@ export interface ClearanceDisplay {
   error?: string;
 }
 
+export interface ClearanceGuideLine {
+  readonly a: Vec3;
+  readonly b: Vec3;
+  readonly label: string;
+}
+
+function transformLocalPoint(model: Float64Array, x: number, y: number, z: number): Vec3 {
+  return [
+    model[0] * x + model[4] * y + model[8] * z + model[12],
+    model[1] * x + model[5] * y + model[9] * z + model[13],
+    model[2] * x + model[6] * y + model[10] * z + model[14],
+  ];
+}
+
+/**
+ * Computes a world-space 3D shortest-distance guide line between a clearance pair's near bands
+ * so WebGL, WebGPU, and CPU viewports can render a visible 3D leader line + distance pill (#1412).
+ */
+export function computeClearancePairGuideLine(
+  display: ClearanceDisplay | null | undefined,
+  pairKey?: string | null,
+): ClearanceGuideLine | null {
+  if (!display || !display.pairs.length || !display.overlays.length) return null;
+  const pair = (pairKey
+    ? display.pairs.find(p => `${p.a}|${p.b}` === pairKey)
+    : undefined) ?? display.pairs[0];
+  if (!pair || !Number.isFinite(pair.minGap)) return null;
+  const ovA = display.overlays.find(o => o.id === `${pair.a}|${pair.b}|band-a`);
+  const ovB = display.overlays.find(o => o.id === `${pair.a}|${pair.b}|band-b`);
+  if (!ovA || !ovB || ovA.positions.length < 3 || ovB.positions.length < 3) return null;
+
+  const countA = Math.floor(ovA.positions.length / 3);
+  const countB = Math.floor(ovB.positions.length / 3);
+  let bestAIdx = 0;
+  let bestAField = Infinity;
+  if (ovA.field && ovA.field.length >= countA) {
+    for (let i = 0; i < countA; i++) {
+      const f = ovA.field[i]!;
+      if (f < bestAField) {
+        bestAField = f;
+        bestAIdx = i;
+      }
+    }
+  }
+  const worldA = transformLocalPoint(
+    ovA.model,
+    ovA.positions[bestAIdx * 3]!,
+    ovA.positions[bestAIdx * 3 + 1]!,
+    ovA.positions[bestAIdx * 3 + 2]!,
+  );
+
+  let bestB = transformLocalPoint(ovB.model, ovB.positions[0]!, ovB.positions[1]!, ovB.positions[2]!);
+  let bestDist2 = Infinity;
+  const strideB = countB > 1200 ? Math.ceil(countB / 1200) : 1;
+  for (let i = 0; i < countB; i += strideB) {
+    const p = transformLocalPoint(
+      ovB.model,
+      ovB.positions[i * 3]!,
+      ovB.positions[i * 3 + 1]!,
+      ovB.positions[i * 3 + 2]!,
+    );
+    const dx = p[0] - worldA[0];
+    const dy = p[1] - worldA[1];
+    const dz = p[2] - worldA[2];
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 < bestDist2) {
+      bestDist2 = d2;
+      bestB = p;
+    }
+  }
+
+  const gapText = pair.minGap.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return { a: worldA, b: bestB, label: `${gapText} mm` };
+}
+
 export type ClearanceDrawGeometry = Pick<ClearanceOverlay, 'positions' | 'normals' | 'indices' | 'colors'>;
 /** Clip drawing triangles without caps. The exact Model field on the original overlay is never rewritten. */
 export function clipClearanceGeometry(overlay: ClearanceOverlay, clip: ClearanceDisplay['clip']): ClearanceDrawGeometry {

@@ -13,6 +13,7 @@ import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildT
 import { filletType } from './app/filletFamily';
 import { emptySel } from './app/studioConstants';
 import { middlePlane } from './viewport/sectionView';
+import { computeClearancePairGuideLine } from './viewport/clearanceDisplay';
 import { shouldKeepProfilesVisibleForActiveCommand } from './app/commandFirstProfile';
 import { PALETTE_EXTRA } from './app/studioConstants';
 import { computeSketchWorldCenter, rotateSketchInDoc, scaleSketchInDoc, translateSketchInDoc } from './app/sketchSpatialTransform';
@@ -150,6 +151,7 @@ function StudioShell() {
   const t = useStudioT();
   const studioLocale = useStudioLocale();
   const [selectedSketchShapeIndices, setSelectedSketchShapeIndices] = useState<readonly number[]>([]);
+  const [selectedClearancePairKey, setSelectedClearancePairKey] = useState<string | null>(null);
   const handleActivateSketchShapeIndex = useCallback((shapeIndex: number) => {
     setSelectedSketchShapeIndices([shapeIndex]);
   }, []);
@@ -169,7 +171,14 @@ function StudioShell() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const c = useStudioSessionController({ onActivateSketchShapeIndex: handleActivateSketchShapeIndex });
+  const handleClearSelectedSketchShapes = useCallback(() => {
+    setSelectedSketchShapeIndices([]);
+  }, []);
+  const c = useStudioSessionController({
+    onActivateSketchShapeIndex: handleActivateSketchShapeIndex,
+    selectedSketchShapeIndices,
+    onClearSelectedSketchShapes: handleClearSelectedSketchShapes,
+  });
   const {
     doc, evaluated, bodies, shownBodies, drawnBodies, viewBodies,
     fresh, busy, massReady, modelUnavailable, fileName, setFileName, dirty,
@@ -1412,7 +1421,12 @@ function StudioShell() {
       boundsBox={boundsBox}
       centreOfMass={measurementReadouts.centreOfMass}
       measureActive={measurementReadouts.hasActiveMeasurement}
-      measureLine={measurementReadouts.measurementLine}
+      measureLine={
+        measurementReadouts.measurementLine
+        ?? (previewMode === 'clearance'
+          ? computeClearancePairGuideLine(clearanceDisplay, selectedClearancePairKey)
+          : null)
+      }
       measureOverlay={measurementReadouts.measureOverlay}
       onDriveMeasureDistance={measurementReadouts.driveMeasureDistance}
       pinnedMeasureDimensions={measurementReadouts.pinnedMeasureDimensions}
@@ -2457,6 +2471,8 @@ function StudioShell() {
             onRequestSketchPathEdit={handleRequestSketchPathEdit}
             canvasVectorMode={canvasVectorMode}
             onChangeCanvasVectorMode={setCanvasVectorMode}
+            selectedClearancePairKey={selectedClearancePairKey}
+            onSelectClearancePair={setSelectedClearancePairKey}
           />
         ) : activeDockTab === 'display' ? (
           <>

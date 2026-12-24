@@ -16,6 +16,7 @@ import { drivenRefusal, seedMateRefusal, unsettledRefusal } from '@barocss/cad-m
 import { resolved } from '@barocss/cad-model/assembly';
 import { BASE, captureLinkHome, mateKindsOf, mateLabel, lockRel, mateRefusal, prepareCouplingEdit, solveAssembly, type FaceTable, type Freedom, type FreedomAxes, type Mate, type MateKind, type MateRef, type PathOrientation, type Problem, type ScrewHand } from '@barocss/cad-model/assembly';
 import { buildJointPresetCompanionMate, type MateDraftKind } from './mateUx';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 /** A face clicked while adding a mate: on the base part (a body and face to highlight) or on an instance. */
 export interface MatePick { ref: MateRef; body?: number; face?: number }
@@ -269,17 +270,16 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
     if (!fa || !fb) return fail('This part’s faces are still being read. Click the face again in a moment.');
     let kinds: MateKind[];
     try { kinds = mateKindsOf({ a: first.ref, b: second.ref }, { a: fa, b: fb }); } catch (e) { return fail(String(e instanceof Error ? e.message : e)); }
+    if (d.kind === 'slider' && !kinds.includes('concentric') && !kinds.includes('path')) {
+      return fail(studioT(loadStudioLocale(), 'mate.refusal.sliderNeedsAxis'));
+    }
     const kind: MateKind =
       d.kind === 'auto'
         ? (kinds[0] ?? 'coincident')
         : d.kind === 'revolute'
           ? 'concentric'
           : d.kind === 'slider'
-            ? (kinds.includes('concentric')
-                ? 'concentric'
-                : kinds.includes('path')
-                  ? 'path'
-                  : (kinds[0] ?? 'concentric'))
+            ? (kinds.includes('concentric') ? 'concentric' : 'path')
             : d.kind;
     const gearRatio = kind === 'gear'
       ? (d.teethA !== undefined && d.teethB !== undefined ? d.teethA / d.teethB : (d.ratio ?? 1))

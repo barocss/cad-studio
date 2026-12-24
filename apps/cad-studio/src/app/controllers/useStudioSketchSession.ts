@@ -57,6 +57,8 @@ export interface UseStudioSketchSessionParams {
   setToast: Dispatch<SetStateAction<StudioNotice | null>>;
   onAutoEnterPathEdit?: (shapeIndex: number) => void;
   onActivateShapeIndex?: (shapeIndex: number) => void;
+  selectedShapeIndices?: readonly number[];
+  onClearSelectedShapes?: () => void;
   onFinishEmbeddedSweep?: (sketch: SketchState) => boolean;
   transformFinishOptions?: (
     options: Parameters<ReturnType<typeof useSketchActions>['finishSketch']>[0],
@@ -72,7 +74,7 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
     doc, docNow, evaluated, fresh, busy, bodies, selection, marker,
     sketch, setSketch, sketchGeneration, acceptanceScope, constraintInspection, referenceProblems,
     engine, nextRevision, viewport, autoLookAtSketch = false, canChangeDocument, commit, commitDirect,
-    setSelection, setEditNode, setActive, setPreviewBodies, setToast, onAutoEnterPathEdit, onActivateShapeIndex, onFinishEmbeddedSweep,
+    setSelection, setEditNode, setActive, setPreviewBodies, setToast, onAutoEnterPathEdit, onActivateShapeIndex, selectedShapeIndices, onClearSelectedShapes, onFinishEmbeddedSweep,
     transformFinishOptions,
   } = params;
 
@@ -147,14 +149,15 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
 
   const hasInspectedConstraint = (): boolean => Boolean(activeInspectedConstraintId());
 
-  const canDeleteSelection = (): boolean => canDeleteSketchSelection(sketch, activeInspectedConstraintId());
+  const canDeleteSelection = (): boolean => canDeleteSketchSelection(sketch, activeInspectedConstraintId(), selectedShapeIndices);
 
   const deleteSketchSelection = (): boolean => {
     if (!sketch) return false;
-    const deleted = sketchActions.deleteSketchSelection(activeInspectedConstraintId());
+    const deleted = sketchActions.deleteSketchSelection(activeInspectedConstraintId(), selectedShapeIndices);
     if (deleted) {
       clearConstraintInspection(constraintInspection, sketch);
       setSketchIssue(null);
+      onClearSelectedShapes?.();
     }
     return deleted;
   };
