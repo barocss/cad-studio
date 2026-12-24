@@ -183,12 +183,12 @@ export function TemplateGalleryModal({
   const allItems = useMemo<readonly GalleryActionItem[]>(() => {
     void savedRevision;
     const parametric: GalleryActionItem[] = PARAMETRIC_TEMPLATES.map(entry => ({
-      ...templateMetaForEntry(entry.name, entry.description, 'parametric'),
+      ...templateMetaForEntry(entry.name, entry.description, 'parametric', locale),
       kind: 'lazy',
       entry,
     }));
     const assemblies: GalleryActionItem[] = ASSEMBLY_TEMPLATES.map(entry => ({
-      ...templateMetaForEntry(entry.name, entry.description, 'assemblies'),
+      ...templateMetaForEntry(entry.name, entry.description, 'assemblies', locale),
       kind: 'lazy',
       entry,
     }));
@@ -198,18 +198,18 @@ export function TemplateGalleryModal({
       sample,
     }));
     const builtIn: GalleryActionItem[] = BUILT_IN.map(entry => ({
-      ...templateMetaForEntry(entry.name, entry.description, 'starters'),
+      ...templateMetaForEntry(entry.name, entry.description, 'starters', locale),
       kind: 'lazy',
       entry,
     }));
     const saved: GalleryActionItem[] = savedTemplates().map(entry => ({
-      ...templateMetaForEntry(entry.name, t('templates.savedLocally'), 'starters'),
+      ...templateMetaForEntry(entry.name, t('templates.savedLocally'), 'starters', locale),
       id: `saved:${entry.name}`,
       kind: 'saved',
       savedDoc: entry.doc,
     }));
     return [...parametric, ...assemblies, ...robots, ...builtIn, ...saved];
-  }, [savedRevision, t]);
+  }, [savedRevision, locale, t]);
 
   const categoryCounts = useMemo(() => countTemplateCategories(allItems), [allItems]);
   const filteredItems = useMemo(

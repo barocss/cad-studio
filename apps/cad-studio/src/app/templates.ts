@@ -39,7 +39,7 @@ export const PARAMETRIC_TEMPLATES: readonly StudioTemplateEntry[] = PARAMETRIC_S
 export const ASSEMBLY_TEMPLATES: readonly StudioTemplateEntry[] = [
   {
     name: '6-DOF Industrial Robot Arm',
-    description: 'UR5e-style 7-solid articulated arm with coaxial wrist & tool flange',
+    description: '6-axis 7-solid articulated arm with coaxial wrist & tool flange',
     doc: () => buildRoboticsArmStudioDoc(ROBOT_POSE_PRESETS[0]),
   },
   {

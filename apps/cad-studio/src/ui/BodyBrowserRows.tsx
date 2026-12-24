@@ -15,6 +15,7 @@ import {
 import { emptySel } from '../app/studioConstants';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatTreeFeatureLabel, translateOpenSheetBadge } from '../i18n/fieldsRibbonI18n';
+import { resolveHollowFeatureLabel } from '../features/mesh/meshConversionAndHollowGuards';
 import { useOptionalSelectionSelector } from '../state/store';
 import { iconFor } from './featureIcon';
 import { Icon } from './atoms';
@@ -187,8 +188,9 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
       const rawStaleName = formatBodyTopologyName(bodyName(liveDoc, b), b, t('common.surface'));
       const staleName = formatTreeFeatureLabel(rawStaleName, locale);
       const staleDisplay = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawStaleName), locale);
-      const rawStaleLast = lastFeature(liveDoc, b);
-      const staleLast = rawStaleLast ? formatTreeFeatureLabel(rawStaleLast, locale) : null;
+      const staleHollowLast = resolveHollowFeatureLabel(liveDoc.nodes, refOf(b).node, locale);
+      const rawStaleLast = staleHollowLast ?? lastFeature(liveDoc, b);
+      const staleLast = staleHollowLast ?? (rawStaleLast ? formatTreeFeatureLabel(rawStaleLast, locale) : null);
       const showStaleLast = Boolean(staleLast && staleLast !== staleName && staleLast !== staleDisplay && formatTreeBodyDisplayName(staleLast) !== staleDisplay);
       return <div key={b.key} className="ol-row stale" aria-busy="true" title={busy ? `${staleName} — Evaluating the part: this is the body before the change` : `${staleName} — The part did not evaluate: this is the last good body`}>
         <span className="ol-eye" /><span className="ol-swatch" /><span className="ol">{renderPreservedBodyLabel(staleDisplay, staleLast, showStaleLast)}</span></div>;
@@ -211,11 +213,13 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
     const bodyRef = refOf(b);
     const steps = resolveBodyTreeSteps(evaluated.nodes, bodyRef.node, bodyRef.side), open = expandedSet.has(b.key);
     const hasHighlightedStep = steps.some(k => highlightedNodeSet.has(k));
-    const rawLast = lastFeature(doc, b);
+    const hollowLast = resolveHollowFeatureLabel(doc.nodes, refOf(b).node, locale);
+    const rawLast = hollowLast ?? lastFeature(doc, b);
     const terminalNode = doc.nodes[refOf(b).node];
-    const last = rawLast
-      ? formatTreeFeatureLabel(rawLast, locale)
-      : (terminalNode && 'made' in terminalNode && terminalNode.made?.command === 'mirror' ? t('cmd.mirror') : null);
+    const last = hollowLast
+      ?? (rawLast
+        ? formatTreeFeatureLabel(rawLast, locale)
+        : (terminalNode && 'made' in terminalNode && terminalNode.made?.command === 'mirror' ? t('cmd.mirror') : null));
     const rawName = formatBodyTopologyName(bodyName(doc, b), b, t('common.surface'));
     const name = formatTreeFeatureLabel(rawName, locale);
     const displayName = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawName), locale);
@@ -298,7 +302,8 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   const renderStep = (i: number, k: number) => {
     const stepNodes = doc.nodes.length ? doc.nodes : evaluated.nodes;
     const stepNode = stepNodes[k] ?? evaluated.nodes[k];
-    const stepLabel = formatTreeFeatureLabel(featureLabel(stepNode, k, stepNodes), locale);
+    const stepLabel = resolveHollowFeatureLabel(stepNodes, k, locale)
+      ?? formatTreeFeatureLabel(featureLabel(stepNode, k, stepNodes), locale);
     const isReader = highlightedNodeSet.has(k);
     const canSuppressStep = Boolean(
       toggleSuppress

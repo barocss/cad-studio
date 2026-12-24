@@ -588,7 +588,7 @@ export function ManufactureWorkspacePanel({
       )}
 
       {tab === 'frame' && (
-        <div className="mfg-section" role="tabpanel" aria-label="Structural Frames">
+        <div className="mfg-section" role="tabpanel" aria-label={t('mfg.frame.panelAria')}>
           <div className="mfg-actions-row">
             <Button size="sm" variant="default" disabled={!frame.hasFrameBody} onClick={frame.openCutList}>
               <Icon name="list" small /> {t('mfg.frame.cutList')}
@@ -611,7 +611,7 @@ export function ManufactureWorkspacePanel({
       )}
 
       {tab === 'mould' && (
-        <div className="mfg-section" role="tabpanel" aria-label="Mould & Casting">
+        <div className="mfg-section" role="tabpanel" aria-label={t('mfg.mould.panelAria')}>
           {!mould.hasPull && (
             <div
               className="mb-2 flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-2 text-[12px] text-foreground"

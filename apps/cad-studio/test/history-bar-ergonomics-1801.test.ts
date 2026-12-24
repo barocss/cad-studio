@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { FeatureHistoryBar } from '../src/ui/FeatureHistoryBar.tsx';
 import { buildHistoryChipSummary } from '../src/ui/historyChipSummary.ts';
+import { describeHistoryAction } from '../src/state/studioHistoryControls.ts';
+import { resolveHollowFeatureLabel } from '../src/features/mesh/meshConversionAndHollowGuards.ts';
 
 function sampleDoc(): StudioDoc {
   const doc = emptyDoc();
@@ -115,4 +117,25 @@ test('QA Wave 15D (#635): FeatureHistoryBar displays contiguous visible step num
   assert.match(html, /Step 4 \/ 4/);
   assert.doesNotMatch(html, /Step 3 \/ 5/);
   assert.doesNotMatch(html, /Step 5 \/ 5/);
+});
+
+test('#602 Hollow drain-hole nodes label as Hollow / 속 비우기 in history chips and Undo/Redo toasts', () => {
+  const before = emptyDoc();
+  before.nodes = [
+    { kind: 'sketch', profile: 'rect', width: 60, height: 40 },
+    { kind: 'extrude', sketch: 0, height: 8 },
+  ];
+  const after = emptyDoc();
+  after.nodes = [
+    ...before.nodes,
+    { kind: 'shell', parent: { node: 1, side: 'solid' }, thickness: 2, open: [] },
+    { kind: 'hole', parent: { node: 2, side: 'solid' }, center: [0, 0], radius: 2, axis: 'z', side: 'min', depth: 2 },
+  ];
+
+  assert.equal(resolveHollowFeatureLabel(after.nodes, 3, 'ko'), '속 비우기 2 mm');
+  assert.equal(resolveHollowFeatureLabel(after.nodes, 3, 'en'), 'Hollow 2 mm');
+  assert.equal(describeHistoryAction(before, after, 'ko'), '속 비우기 2 mm');
+  assert.equal(describeHistoryAction(before, after, 'en'), 'Hollow 2 mm');
+  assert.equal(buildHistoryChipSummary(after, 3, after.nodes.length, 'ko').label, '속 비우기 2 mm');
+  assert.equal(buildHistoryChipSummary(after, 3, after.nodes.length, 'en').label, 'Hollow 2 mm');
 });

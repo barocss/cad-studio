@@ -161,24 +161,44 @@ const ROBOT_PREVIEW_BY_ID: Readonly<Record<string, { previewKind: TemplatePrevie
   'gear-joint': { previewKind: 'robot-gear', badge: '20:30 Gear' },
 };
 
+const NAMED_I18N_KEYS: Readonly<Record<string, { readonly nameKey: StudioMessageKey; readonly descKey: StudioMessageKey }>> = {
+  'Empty part': { nameKey: 'templates.item.emptyPart.name', descKey: 'templates.item.emptyPart.desc' },
+  'Plate with a hole': { nameKey: 'templates.item.plateHole.name', descKey: 'templates.item.plateHole.desc' },
+  'CNC Bearing Flange Hub': { nameKey: 'templates.item.flangeHub.name', descKey: 'templates.item.flangeHub.desc' },
+  'Aerospace Ribbed Bulkhead': { nameKey: 'templates.item.bulkhead.name', descKey: 'templates.item.bulkhead.desc' },
+  'Finned Thermal Heatsink': { nameKey: 'templates.item.heatsink.name', descKey: 'templates.item.heatsink.desc' },
+  '3D Swept Curved Manifold': { nameKey: 'templates.item.manifold.name', descKey: 'templates.item.manifold.desc' },
+  '6-DOF Industrial Robot Arm': { nameKey: 'templates.item.robotArm.name', descKey: 'templates.item.robotArm.desc' },
+  'Process Plant Piping & HVAC Skid': { nameKey: 'templates.item.pipingSkid.name', descKey: 'templates.item.pipingSkid.desc' },
+  'CFRP Aerospace Nose Fairing': { nameKey: 'templates.item.fairing.name', descKey: 'templates.item.fairing.desc' },
+  '4-Body Injection Mold Tooling': { nameKey: 'templates.item.mold.name', descKey: 'templates.item.mold.desc' },
+  'QRD Skyline Acoustic Diffuser': { nameKey: 'templates.item.diffuser.name', descKey: 'templates.item.diffuser.desc' },
+  'Coaxial Shaft–Bearing Stack': { nameKey: 'templates.item.shaftBearing.name', descKey: 'templates.item.shaftBearing.desc' },
+};
+
 export function templateMetaForEntry(
   name: string,
   description: string | undefined,
   fallbackCategory: Exclude<TemplateGalleryCategory, 'all'>,
+  locale?: StudioLocale,
 ): TemplateGalleryCardMeta {
   const known = NAMED_METADATA[name];
+  const i18nKeys = locale ? NAMED_I18N_KEYS[name] : undefined;
+  const localizedName = i18nKeys && locale ? studioT(locale, i18nKeys.nameKey) : name;
+  const localizedDesc = i18nKeys && locale ? studioT(locale, i18nKeys.descKey) : description;
   if (known) {
     return {
       id: `${known.category}:${name}`,
-      name,
-      description: description ?? '',
+      name: localizedName,
+      description: localizedDesc ?? '',
       ...known,
+      keywords: [...(known.keywords ?? []), name],
     };
   }
   return {
     id: `${fallbackCategory}:${name}`,
-    name,
-    description: description ?? (fallbackCategory === 'starters' ? 'Saved locally in this browser' : 'Parametric CAD template'),
+    name: localizedName,
+    description: localizedDesc ?? (fallbackCategory === 'starters' ? 'Saved locally in this browser' : 'Parametric CAD template'),
     category: fallbackCategory,
     primaryBadge: fallbackCategory === 'starters' ? 'Saved' : fallbackCategory === 'parametric' ? 'Parametric' : 'Assembly',
     previewKind: fallbackCategory === 'starters' ? 'saved' : fallbackCategory === 'parametric' ? 'flange-hub' : 'robot-arm',

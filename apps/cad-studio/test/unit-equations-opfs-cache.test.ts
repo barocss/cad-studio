@@ -52,6 +52,15 @@ test('unit-dimensional equation typechecker catches mm + deg mismatch before reb
   // Genuine physical mismatch with a dimensionless parameter (`Count`) or `mm + deg` is still rejected
   assert.equal(typecheckDimensionalEquation('Width + Count', dims).ok, false);
   assert.equal(typecheckDimensionalEquation('10 mm + 5 deg', dims).ok, false);
+
+  // #571: CNC Flange radial/linear parameters (`flange_radius`, `bore_radius`, `hub_radius`,
+  // `bolt_radius`, `thread_pitch`) must infer `length` (`mm`), never `angle` (`deg`) via `rad`.
+  for (const name of ['flange_radius', 'bore_radius', 'hub_radius', 'bolt_radius', 'fillet_radius', 'thread_pitch']) {
+    assert.equal(inferParameterDimension(name), 'length', `Expected ${name} to infer length, not angle`);
+  }
+  for (const name of ['draft_angle', 'bend_deg', 'twist_rad', 'taper']) {
+    assert.equal(inferParameterDimension(name), 'angle', `Expected ${name} to infer angle`);
+  }
 });
 
 test('parameter dependency DAG pills track upstream/downstream links and detect cycles', () => {

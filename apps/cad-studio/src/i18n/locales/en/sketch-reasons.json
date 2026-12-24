@@ -22,6 +22,8 @@
   "sketch.reason.cornerRadiusTooLarge": "R{r} does not fit there: the edges are too short (at most R{max}).",
   "sketch.reason.cornerAlreadySmooth": "Corner is already tangent-smooth or collinear.",
   "sketch.reason.cornerNonFinite": "Corner radius produced non-finite geometry.",
+  "sketch.reason.cornerReadoutOne": "Corner R {r} mm (1 vertex)",
+  "sketch.reason.cornerReadoutMany": "Corner R {r} mm ({count} vertices)",
   "sketch.reason.splitInvalidSegment": "Invalid segment index for mid-edge split.",
   "sketch.reason.splitStraightOnly": "Mid-edge split currently supports straight segments.",
   "sketch.reason.splitZeroLength": "Cannot split a zero-length segment.",

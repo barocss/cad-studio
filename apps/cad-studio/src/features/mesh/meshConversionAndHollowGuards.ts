@@ -1,3 +1,4 @@
+import { fmt, type ModelNode } from '@barocss/cad-model/doc';
 import { t as studioT, type StudioLocale } from '../../i18n/studioI18n';
 
 export type MeshGuardLocale = StudioLocale;
@@ -87,4 +88,64 @@ export function evaluateHollowWallThicknessInput(
     retainedRawValue: rawInput,
     message: null,
   };
+}
+
+export interface HollowDrainHoleMatch {
+  readonly wallThicknessMm: number | null;
+}
+
+/**
+ * Detects a drain `hole` node appended by `planHollow` (immediately following either a closed
+ * `shell` with `open: []` or a voxel `cavity` mesh `difference`), walking back through chained
+ * multi-cavity drain holes (#602).
+ */
+export function detectHollowDrainHole(
+  nodes: readonly ModelNode[],
+  nodeIndex: number,
+): HollowDrainHoleMatch | null {
+  const node = nodes[nodeIndex];
+  if (!node || node.kind !== 'hole') return null;
+  let cursor: number | undefined = node.parent?.node;
+  const seen = new Set<number>([nodeIndex]);
+  while (typeof cursor === 'number' && cursor >= 0 && cursor < nodes.length && !seen.has(cursor)) {
+    seen.add(cursor);
+    const parent: ModelNode | undefined = nodes[cursor];
+    if (!parent) return null;
+    if (parent.kind === 'hole') {
+      cursor = parent.parent?.node;
+      continue;
+    }
+    if (parent.kind === 'shell' && Array.isArray(parent.open) && parent.open.length === 0) {
+      const rawT = parent.thickness;
+      const wallThicknessMm = typeof rawT === 'number' && Number.isFinite(rawT) && rawT > 0 ? rawT : null;
+      return { wallThicknessMm };
+    }
+    if (parent.kind === 'difference' && parent.tool && typeof parent.tool.node === 'number') {
+      const toolNode = nodes[parent.tool.node];
+      const cavityNode =
+        toolNode?.kind === 'decimate' && toolNode.parent && typeof toolNode.parent.node === 'number'
+          ? nodes[toolNode.parent.node]
+          : toolNode;
+      if (cavityNode?.kind === 'mesh' && cavityNode.name === 'cavity') {
+        return { wallThicknessMm: null };
+      }
+    }
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Returns a localized Hollow feature label (`Hollow 2 mm` / `속 비우기 2 mm`) when `nodeIndex` is a
+ * Hollow drain-hole node, so trees, history chips, and Undo/Redo toasts never mislabel it as `Hole Ø4` (#602).
+ */
+export function resolveHollowFeatureLabel(
+  nodes: readonly ModelNode[],
+  nodeIndex: number,
+  locale: StudioLocale,
+): string | null {
+  const match = detectHollowDrainHole(nodes, nodeIndex);
+  if (!match) return null;
+  const base = studioT(locale, 'mesh.overlay.action.hollow');
+  return match.wallThicknessMm !== null ? `${base} ${fmt(match.wallThicknessMm)} mm` : base;
 }

@@ -2,6 +2,7 @@ import { featureLabel, fmt, type ModelNode, type StudioDoc } from '@barocss/cad-
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { detect2DLinearPatternPair, parsePatternSkipIndices } from '../app/mcadAxisUnconstrainedCommands';
+import { resolveHollowFeatureLabel } from '../features/mesh/meshConversionAndHollowGuards';
 
 export interface HistoryChipSummary {
   /** Short feature title (e.g. "Extrude 26 mm" or "Hole"). */
@@ -80,7 +81,8 @@ export function buildHistoryChipSummary(
   const node = doc.nodes[nodeIndex];
   const pair2d = detect2DLinearPatternPair(doc.nodes, nodeIndex);
   const madeLinear = node?.kind === 'union' && node.made?.command === 'linear-pattern' ? node.made : null;
-  let label = formatTreeFeatureLabel(featureLabel(node, nodeIndex, doc.nodes), locale);
+  let label = resolveHollowFeatureLabel(doc.nodes, nodeIndex, locale)
+    ?? formatTreeFeatureLabel(featureLabel(node, nodeIndex, doc.nodes), locale);
   if (pair2d && pair2d.secondary === nodeIndex) {
     const p1 = doc.nodes[pair2d.primary] as Extract<ModelNode, { kind: 'linear-pattern' }>;
     const p2 = doc.nodes[pair2d.secondary] as Extract<ModelNode, { kind: 'linear-pattern' }>;

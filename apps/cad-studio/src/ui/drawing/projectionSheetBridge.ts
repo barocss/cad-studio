@@ -468,10 +468,12 @@ export function buildProjectionBomAndBalloons(
   const spanY = Math.max(1, maxY - minY);
   const balloons: DrawingBalloon[] = bom.slice(0, 8).map((row, idx) => {
     const t = bom.length <= 1 ? 0.5 : (idx + 0.5) / Math.min(bom.length, 8);
+    // Keep anchors in the upper half of the front view so balloon leaders route upward/outward
+    // and never collide with the bottom `FRONT` view title label (#573).
     return {
       item: row.item ?? row.itemNumber ?? String(idx + 1),
       viewId: 'front',
-      anchor: [minX + spanX * (0.2 + 0.6 * t), minY + spanY * (idx % 2 === 0 ? 0.72 : 0.35)],
+      anchor: [minX + spanX * (0.2 + 0.6 * t), minY + spanY * (idx % 2 === 0 ? 0.82 : 0.64)],
       terminator: 'dot',
     };
   });

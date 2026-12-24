@@ -485,9 +485,9 @@ export function AssemblySdkInspectorSection({
                     {localizePairLabel(pair, cls.label)}
                   </Badge>
                 </div>
-                <div className="flex items-center justify-between text-[9.5px] text-muted-foreground">
-                  <span>{t('assemble.panel.depthLabel', { depth: pair.interferenceDepthMm.toFixed(3) })}</span>
-                  <span>{pair.interferenceVolumeMm3.toFixed(2)} mm³</span>
+                <div className="flex items-center justify-between gap-2 text-[9.5px] text-muted-foreground">
+                  <span className="truncate">{t('assemble.panel.depthLabel', { depth: pair.interferenceDepthMm.toFixed(3) })}</span>
+                  <span className="shrink-0 whitespace-nowrap">{pair.interferenceVolumeMm3.toFixed(2)} mm³</span>
                 </div>
               </Button>
             );
