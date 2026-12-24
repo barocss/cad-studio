@@ -50,7 +50,7 @@ import {
   type StagedDimensionPromotion,
 } from '../app/expressionReferenceBridge';
 import { evaluateExpressionDraft, activeHudExpressionDrafts, withHudExpressionDraft } from '../app/hudExpressionDraft';
-import { isExpressionText, isFeatureExpressionTriggerKey } from '../app/mathExpression';
+import { isExpressionText, isFeatureExpressionTriggerKey, shouldPromoteNumericInputToExpression } from '../app/mathExpression';
 import { useStoreValue, type ValueStore } from '../state/valueStore';
 import { heldAnswer, heldPreviewOf, markHudInteraction, pointerHeldOutsideHud, presentedActive } from '../state/heldPreview';
 import type { Field, Values } from '@barocss/cad-model/app';
@@ -379,10 +379,22 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       onChange(key, '', active);
       return;
     }
+    if (shouldPromoteNumericInputToExpression(raw)) {
+      setNumDraft(null);
+      updateExprDraft(key, { text: raw });
+      return;
+    }
     const parsed = Number(raw);
     if (Number.isFinite(parsed)) {
       setNumDraft({ cmd: active.cmd, key, raw, num: parsed });
       onChange(key, parsed, active);
+    } else {
+      setNumDraft({
+        cmd: active.cmd,
+        key,
+        raw,
+        num: typeof active.values[key] === 'number' ? active.values[key] : Number.NaN,
+      });
     }
   };
   const chooseFile = (event: ChangeEvent<HTMLInputElement>) => {
@@ -896,8 +908,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         numDraft &&
         numDraft.cmd === active.cmd &&
         numDraft.key === field.key &&
-        typeof value === 'number' &&
-        Object.is(numDraft.num, value)
+        ((typeof value === 'number' && Object.is(numDraft.num, value)) || Number.isNaN(numDraft.num))
           ? numDraft.raw
           : formatHudNumberValue(value);
       const nativeInputStep =
@@ -922,7 +933,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             onUpdateDraft={next => updateExprDraft(field.key, next)}
             onCommit={(raw, promos) => commitExpression(raw, promos)}
           />
-        : <Input className={FIELD + ' pr-11!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber && numberRule ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={nativeInputStep} min={numberRule === 'nonzero' ? undefined : Number.isFinite(resolvedMinB) ? resolvedMinB : undefined} max={Number.isFinite(resolvedMaxB) ? resolvedMaxB : undefined} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
+        : <Input className={FIELD + ' pr-11!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber && numberRule ? featureNumberRange(numberRule) + '.' : '')); }} type="text" inputMode="decimal" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
             onPaste={e => {
               const pasted = e.clipboardData.getData('text');
               if (!isExpressionText(pasted)) return;
@@ -1032,7 +1043,8 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             type="button"
             variant="ghost"
             size="xs"
-            className="ml-0.5 h-5 shrink-0 px-1 font-mono text-[10px] text-primary hover:underline"
+            data-bound-expr-chip="true"
+            className="ml-0.5 h-6 shrink-0 rounded border border-primary/50 bg-primary/15 px-1.5 font-mono text-[11px] font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25"
             title={t('hud.editExprBindingTip', { expr: committedBinding })}
             onClick={() => updateExprDraft(field.key, { text: committedBinding })}
           >

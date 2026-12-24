@@ -1790,6 +1790,9 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
           const target = pickedSheet ?? bodies.find(isVisible) ?? bodies.find(b => Boolean(b.flat));
           if (target) setFlatView(target.key);
         },
+        openCutList: () => {
+          setCutListView(true);
+        },
         convertSolidToMesh: () => {
           const pickedSolid = selectedBodies(selection)
             .map(idx => bodies[idx])

@@ -370,9 +370,22 @@ export function FeatureFailureNotice({
   useEffect(() => {
     const el = rootRef.current;
     if (!el || typeof el.scrollIntoView !== 'function') return;
-    if (el.closest?.('[data-inspector-drawer="true"]')) {
-      el.scrollIntoView({ block: 'nearest' });
+    const drawer = el.closest?.('[data-inspector-drawer="true"]');
+    if (!drawer) return;
+    // Keep the actively edited input visible instead of jumping the inspector drawer
+    // to the bottom when a validation error appears mid-typing (#1387).
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    if (
+      activeEl instanceof HTMLElement
+      && drawer.contains(activeEl)
+      && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')
+    ) {
+      if (typeof activeEl.scrollIntoView === 'function') {
+        activeEl.scrollIntoView({ block: 'nearest' });
+      }
+      return;
     }
+    el.scrollIntoView({ block: 'nearest' });
   }, [kd.diagnosticCode, kd.measured, kd.limit, error.title, error.detail]);
   const hasActions = Boolean((safeRepair && onApplySafeRepair) || (overflowRepair && onApplyOverflowRepair) || onAskAi);
 

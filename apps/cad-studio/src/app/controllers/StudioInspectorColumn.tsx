@@ -4,6 +4,7 @@ import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
 import { lookKey, lookKeyChain, lookOf, ownLookKey, refOf } from '@barocss/cad-model/app';
 import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
+import { hasImportedStepAssembly } from '@barocss/cad-model/assembly';
 import {
   classifySketchPlanePreset,
   repositionSketchPlaneInDoc,
@@ -26,8 +27,12 @@ import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from '../../ui/atoms';
 import { SilentLazyBoundary, lazyNamed } from '../resilientLazy';
+const loadNamedSectionViews = () => import('../../ui/NamedSectionViews');
+const loadReferenceCanvasPanel = () => import('../../ui/ReferenceCanvasPanel');
+const loadStepAssemblyCheckPanel = () => import('../../ui/StepAssemblyCheckPanel');
+const loadCotsPhysicalOverrideControls = () => import('../../ui/CotsPhysicalOverrideControls');
 const InterferenceInspector = lazyNamed(() => import('../../ui/MeasurementInspector'), 'InterferenceInspector');
-const NamedSectionViews = lazyNamed(() => import('../../ui/NamedSectionViews'), 'NamedSectionViews');
+const NamedSectionViews = lazyNamed(loadNamedSectionViews, 'NamedSectionViews');
 import { RebuildPanel } from '../../ui/RebuildPanel';
 import { SelectionInspector } from '../../ui/SelectionInspector';
 import { dispatchHeroContextAction, type ContextPrimaryActionId } from '../../ui/featureHeroModel';
@@ -78,8 +83,8 @@ const ManufactureWorkspacePanel = lazyNamed(loadManufactureWorkspacePanel, 'Manu
 const SimulateWorkspacePanel = lazyNamed(() => import('../../ui/SimulateWorkspacePanel'), 'SimulateWorkspacePanel');
 const MatePanel = lazyNamed(() => import('../../ui/MatePanel'), 'MatePanel');
 const MidpointSketchReview = lazyNamed(() => import('../../ui/MidpointSketchReview'), 'MidpointSketchReview');
-const ReferenceCanvasPanel = lazyNamed(() => import('../../ui/ReferenceCanvasPanel'), 'ReferenceCanvasPanel');
-const StepAssemblyCheckPanel = lazyNamed(() => import('../../ui/StepAssemblyCheckPanel'), 'StepAssemblyCheckPanel');
+const ReferenceCanvasPanel = lazyNamed(loadReferenceCanvasPanel, 'ReferenceCanvasPanel');
+const StepAssemblyCheckPanel = lazyNamed(loadStepAssemblyCheckPanel, 'StepAssemblyCheckPanel');
 const SkeletonPanel = lazyNamed(() => import('../../ui/SkeletonPanel'), 'SkeletonPanel');
 const StudioSketchInspector = lazyNamed(loadStudioSketchInspector, 'StudioSketchInspector');
 const SketchTransformPanel = lazyNamed(() => import('../../ui/SketchTransformPanel'), 'SketchTransformPanel');
@@ -229,6 +234,10 @@ export function StudioInspectorColumn({
       void loadLibraryPanel().catch(() => {});
       void loadRobotInspector().catch(() => {});
       void loadGravityExperimentPanel().catch(() => {});
+      void loadNamedSectionViews().catch(() => {});
+      void loadReferenceCanvasPanel().catch(() => {});
+      void loadStepAssemblyCheckPanel().catch(() => {});
+      void loadCotsPhysicalOverrideControls().catch(() => {});
     };
     const win = window as unknown as { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void };
     if (typeof win.requestIdleCallback === 'function') {
@@ -246,6 +255,13 @@ export function StudioInspectorColumn({
       <div className="right-col" data-inspector-surface={surface}>
         <SilentLazyBoundary
           key={`${surface}:${recoveryResetCount}`}
+          onError={(error, info) => {
+            try {
+              console.error('[StudioInspectorColumn] panel render error:', error, info);
+            } catch {
+              // Ignore console failures in restricted environments.
+            }
+          }}
           fallback={
             <div className="insp-body part-summary" data-inspector-recovery-card="true">
               <div className="insp-row-head">
@@ -995,63 +1011,87 @@ export function StudioInspectorColumn({
         {surface === 'selection' && (
           <>
           {workspace === 'Assemble' && (
-            <Suspense fallback={null}>
-              <AssemblySdkInspectorSection
-                doc={doc}
-                bodies={bodies}
-                name={fileName}
-                explodeStore={robotMotion.explodeStore}
-                jointFk={robotMotion.jointFk}
-                onSelectBodies={setSelection}
-                onSelectInstance={id => pickInstanceRow(id, false)}
-              />
-            </Suspense>
+            <SilentLazyBoundary key="assembly-sdk-inspector">
+              <Suspense fallback={null}>
+                <AssemblySdkInspectorSection
+                  doc={doc}
+                  bodies={bodies}
+                  name={fileName}
+                  explodeStore={robotMotion.explodeStore}
+                  jointFk={robotMotion.jointFk}
+                  onSelectBodies={setSelection}
+                  onSelectInstance={id => pickInstanceRow(id, false)}
+                />
+              </Suspense>
+            </SilentLazyBoundary>
           )}
-          <ReferenceCanvasPanel controller={referenceCanvases} />
+          {referenceCanvases.selected && (
+            <SilentLazyBoundary key="reference-canvas-panel">
+              <Suspense fallback={null}>
+                <ReferenceCanvasPanel controller={referenceCanvases} />
+              </Suspense>
+            </SilentLazyBoundary>
+          )}
           {(doc.pcb || doc.instances?.some(i => !!i.doc.pcb)) && (
-            <KicadPcbPanel
-              doc={doc}
-              selectedInstanceIds={instanceSel}
-              onVisualChange={next => {
-                if (!canChangeDocument()) return;
-                pushUndo();
-                if (setDoc(next)) setDirty(true);
-              }}
-              onModelCommit={next => { commit(next, true, false, true); }}
-              onNotice={setToast}
-            />
+            <SilentLazyBoundary key="kicad-pcb-panel">
+              <Suspense fallback={null}>
+                <KicadPcbPanel
+                  doc={doc}
+                  selectedInstanceIds={instanceSel}
+                  onVisualChange={next => {
+                    if (!canChangeDocument()) return;
+                    pushUndo();
+                    if (setDoc(next)) setDirty(true);
+                  }}
+                  onModelCommit={next => { commit(next, true, false, true); }}
+                  onNotice={setToast}
+                />
+              </Suspense>
+            </SilentLazyBoundary>
           )}
-          {!doc.pcb && !doc.instances?.some(i => !!i.doc.pcb) && (
-            <StepAssemblyCheckPanel
-              doc={doc}
-              rootBodies={bodies}
-              instanceBodies={instanceBodies}
-              placedBusy={placedBusy}
-              manifest={pcbStepManifest}
-              onManifestChange={setPcbStepManifest}
-              fitSpec={pcbFitSpec}
-              onFitSpecChange={setPcbFitSpec}
-              fitReport={pcbEnclosureFitReport}
-              fitValidity={pcbFitValidity}
-              onRerunFitCheck={rerunPcbFitInspection}
-              fitOverlayEnabled={pcbFitOverlayEnabled}
-              onFitOverlayToggle={setPcbFitOverlayEnabled}
-              revisionCandidate={pcbRevisionCandidate}
-              revisionBusy={pcbRevisionBusy}
-              revisionError={pcbRevisionError}
-              revisionResolution={pcbRevisionResolution}
-              revisionDiff={pcbRevisionDiff}
-              onLoadRevisionFile={loadPcbRevisionFile}
-              onLoadRevisionManifest={loadPcbRevisionManifest}
-              onClearRevision={clearPcbRevisionCandidate}
-              onSelectRevisionTarget={setPcbRevisionTarget}
-              onConfirmRevisionOriginOffset={confirmPcbRevisionOriginOffset}
-              onSetRevisionComponentIdentity={setPcbRevisionComponentIdentity}
-              onClearRevisionResolution={clearPcbRevisionResolution}
-              onApplyRevision={applyPcbRevision}
-              onSelectInstance={id => pickInstanceRow(id, false)}
-              onNotice={setToast}
-            />
+          {!doc.pcb
+            && !doc.instances?.some(i => !!i.doc.pcb)
+            && (hasImportedStepAssembly(doc)
+              || pcbStepManifest !== null
+              || pcbFitSpec !== null
+              || pcbRevisionCandidate !== null
+              || pcbRevisionDiff !== null
+              || pcbRevisionBusy
+              || pcbRevisionError !== null) && (
+            <SilentLazyBoundary key="step-assembly-check-panel">
+              <Suspense fallback={null}>
+                <StepAssemblyCheckPanel
+                  doc={doc}
+                  rootBodies={bodies}
+                  instanceBodies={instanceBodies}
+                  placedBusy={placedBusy}
+                  manifest={pcbStepManifest}
+                  onManifestChange={setPcbStepManifest}
+                  fitSpec={pcbFitSpec}
+                  onFitSpecChange={setPcbFitSpec}
+                  fitReport={pcbEnclosureFitReport}
+                  fitValidity={pcbFitValidity}
+                  onRerunFitCheck={rerunPcbFitInspection}
+                  fitOverlayEnabled={pcbFitOverlayEnabled}
+                  onFitOverlayToggle={setPcbFitOverlayEnabled}
+                  revisionCandidate={pcbRevisionCandidate}
+                  revisionBusy={pcbRevisionBusy}
+                  revisionError={pcbRevisionError}
+                  revisionResolution={pcbRevisionResolution}
+                  revisionDiff={pcbRevisionDiff}
+                  onLoadRevisionFile={loadPcbRevisionFile}
+                  onLoadRevisionManifest={loadPcbRevisionManifest}
+                  onClearRevision={clearPcbRevisionCandidate}
+                  onSelectRevisionTarget={setPcbRevisionTarget}
+                  onConfirmRevisionOriginOffset={confirmPcbRevisionOriginOffset}
+                  onSetRevisionComponentIdentity={setPcbRevisionComponentIdentity}
+                  onClearRevisionResolution={clearPcbRevisionResolution}
+                  onApplyRevision={applyPcbRevision}
+                  onSelectInstance={id => pickInstanceRow(id, false)}
+                  onNotice={setToast}
+                />
+              </Suspense>
+            </SilentLazyBoundary>
           )}
           {(() => {
             const openPathSweepTarget = resolveSelectedOpenPathSweepTarget({ doc, bodies, editNode, selection });
@@ -1646,7 +1686,13 @@ export function StudioInspectorColumn({
             );
           })()}
           {showSecondaryTools && measurementReadouts.pinnedPanel}
-          {showSecondaryTools && <NamedSectionViews sectionViews={sectionViews} />}
+          {showSecondaryTools && (
+            <SilentLazyBoundary key="named-section-views">
+              <Suspense fallback={null}>
+                <NamedSectionViews sectionViews={sectionViews} />
+              </Suspense>
+            </SilentLazyBoundary>
+          )}
           </>
         )}
         </Suspense>

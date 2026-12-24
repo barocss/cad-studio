@@ -147,3 +147,20 @@ export function isExpressionText(raw: string): boolean {
   if (!trimmed) return false;
   return !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed);
 }
+
+/**
+ * Whether raw text entered into a numeric-or-expression dimension field should immediately
+ * promote into inline expression mode (preserving identifiers like `width / 2` and `=width / 2`
+ * while letting in-progress decimal/sign/scientific typing like `"-"`, `"."`, `"12."`, `"1e-"` stay numeric).
+ */
+export function shouldPromoteNumericInputToExpression(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed === '+' || trimmed === '-' || trimmed === '.' || trimmed === '+.' || trimmed === '-.') {
+    return false;
+  }
+  if (/^[+-]?(?:\d+\.?|\.\d+|\d+\.\d+)(?:[eE][+-]?\d*)?$/.test(trimmed)) {
+    return false;
+  }
+  return true;
+}

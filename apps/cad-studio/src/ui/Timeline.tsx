@@ -218,11 +218,11 @@ export function Timeline({
           onChange={setOffset}
           className="w-[186px]"
         />
-        <Button variant="outline" size="xs" onClick={setKey}>Set key</Button>
+        <Button variant="outline" size="xs" onClick={setKey}>{t('render.timeline.setKey')}</Button>
         {keys.map(k => <span key={k.t} className="key-chip"><button className="link" title="Go to this key" onClick={() => onTime(k.t)}>{k.t}s</button>
           <button className="link" aria-label={`Remove key at ${k.t}s`} onClick={() => removeKey(k.t)}>×</button></span>)}
       </> : animated > 0 ? <span className="muted small">{animated} animated bod{animated > 1 ? 'ies' : 'y'}</span> : null}
-      <ToolIconButton aria-label="Collapse timeline" title="Hide timeline for an unobstructed render view" onClick={() => setCollapsed(true)}>
+      <ToolIconButton aria-label={t('render.timeline.collapseAria')} title={t('render.timeline.collapseTitle')} onClick={() => setCollapsed(true)}>
         <Icon name="expand_more" />
       </ToolIconButton>
     </FloatingBar>

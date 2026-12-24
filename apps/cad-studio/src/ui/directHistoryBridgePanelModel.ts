@@ -110,7 +110,7 @@ export function listOutputFaceOptions(doc: StudioDoc, outputKey: string): readon
 /** Find numeric direct-edit nodes in `doc.nodes` eligible for 1-click promotion to a named parameter. */
 export function findPromotableDirectNodes(doc: StudioDoc): readonly PromotableDirectNode[] {
   const out: PromotableDirectNode[] = [];
-  const existingParams = new Set(Object.keys(doc.parameters));
+  const existingParams = new Set(Object.keys(doc.parameters ?? {}));
 
   for (let i = 0; i < doc.nodes.length; i++) {
     const node = doc.nodes[i] as ModelNode & { readonly name?: string };
@@ -143,7 +143,7 @@ export function findPromotableDirectNodes(doc: StudioDoc): readonly PromotableDi
  */
 export function findAllPromotableDirectNodes(doc: StudioDoc): readonly MainWorkspacePromotableNode[] {
   const out: MainWorkspacePromotableNode[] = [];
-  const existingParams = new Set(Object.keys(doc.parameters));
+  const existingParams = new Set(Object.keys(doc.parameters ?? {}));
 
   for (let i = 0; i < doc.nodes.length; i++) {
     const node = doc.nodes[i] as ModelNode & { readonly name?: string };

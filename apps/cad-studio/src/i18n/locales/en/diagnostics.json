@@ -374,5 +374,12 @@
   "diagnostic.thicken.foldsTitle": "The wall thickness folds across a tight curve",
   "diagnostic.thicken.foldsHint": "Reduce the thickness below the tightest curve radius (≤ {max} mm) or flip the thicken side.",
   "diagnostic.dome.positiveHeight": "Dome height must be a positive length.",
-  "diagnostic.validation.positiveDimensions": "Every width, depth, height, and radius must be greater than zero."
+  "diagnostic.validation.positiveDimensions": "Every width, depth, height, and radius must be greater than zero.",
+  "paramsNotChanged.title": "Parameters not changed",
+  "paramsNotChanged.unresolvedRefs": "Choose the unresolved references first.",
+  "paramsNotChanged.waitMass": "Wait for the accepted part’s mass results before changing parameters.",
+  "paramsNotChanged.waitEval": "Wait for the accepted part to finish evaluating.",
+  "paramsNotChanged.skeletonRefusedTitle": "That value does not hold",
+  "paramsNotChanged.skeletonRefusedDetail": "The parameters are as they were.",
+  "paramsNotChanged.invalidTitle": "Parameters"
 }

@@ -51,7 +51,7 @@ import { editExtrudeTriangleLength, type FeatureTriangleRecoveries } from '../sk
 import { inspectHistoryOpposingLength } from '../sketch/historyOpposingLength';
 import type { FeatureFailure } from '../app/failedFeature';
 import { featureNumberBounds, featureNumberInvalid, featureNumberRange, historyNumberRule } from '../app/featureNumberInput';
-import { isExpressionText, isFeatureExpressionTriggerKey } from '../app/mathExpression';
+import { isExpressionText, isFeatureExpressionTriggerKey, shouldPromoteNumericInputToExpression } from '../app/mathExpression';
 import { evaluateExpressionDraft } from '../app/hudExpressionDraft';
 import type { HudExpressionDraft } from '../app/commandState';
 import {
@@ -822,7 +822,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     const focused = document.activeElement;
     if (focused !== opener && !(focused === document.body && opener === applyButton.current)) return;
     if (opener === applyButton.current) resetButton.current?.focus({ preventScroll: true });
-    failureArea.current?.scrollIntoView({ block: 'end', inline: 'nearest' });
+    failureArea.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [current]);
   const retireEvaluation = () => {
     onRelinkInset?.cancel();
@@ -1650,10 +1650,22 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 onUpdateDraft={setFieldExpr}
                 onCommit={(raw, promos) => commitFieldExpr(raw, promos)}
               />
-            : <input ref={element => element?.setCustomValidity(interiorProblem ?? ((rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? featureNumberRange(rule) + '.' : ''))} type="number" step={f.integerRange ? 1 : "any"} min={f.integerRange?.min ?? numberBounds.min} max={f.integerRange?.max ?? numberBounds.max} aria-label={f.label} aria-describedby={extrudeFailure ? historyErrorId : description} aria-invalid={!!extrudeFailure || !!opposedLength || typed[f.key]?.trim() === '' || invalidCounts.includes(f) || invalidDimension || !!interiorProblem || failedGuideX || countersinkFieldInvalid || (f.key === 'olen2' && !!lengthProblem) || undefined} data-loft-guide-gap={failedGuideX || undefined} value={typed[f.key] ?? formatCleanNum(f.get(draft))} disabled={ordinaryLocked || !!boundParamName} onChange={e => changeNumber(f, e.target.value)}
+            : <input ref={element => element?.setCustomValidity(interiorProblem ?? ((rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? featureNumberRange(rule) + '.' : ''))} type="text" inputMode="decimal" aria-label={f.label} aria-describedby={extrudeFailure ? historyErrorId : description} aria-invalid={!!extrudeFailure || !!opposedLength || typed[f.key]?.trim() === '' || invalidCounts.includes(f) || invalidDimension || !!interiorProblem || failedGuideX || countersinkFieldInvalid || (f.key === 'olen2' && !!lengthProblem) || undefined} data-loft-guide-gap={failedGuideX || undefined} value={typed[f.key] ?? formatCleanNum(f.get(draft))} disabled={ordinaryLocked || !!boundParamName} onChange={e => {
+                const nextText = e.target.value;
+                if (shouldPromoteNumericInputToExpression(nextText)) {
+                  setFieldExpr({ text: nextText });
+                  return;
+                }
+                changeNumber(f, nextText);
+              }}
                 onKeyDown={e => {
                   if (e.key === 'Backspace' || e.key === 'Delete') {
                     e.stopPropagation();
+                    return;
+                  }
+                  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+                    e.preventDefault();
+                    stepNumber((e.key === 'ArrowUp' ? 1 : -1) * (f.integerRange ? 1 : sliderStep));
                     return;
                   }
                   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1694,7 +1706,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             {!fieldExpr && boundExprText && !ordinaryLocked && (
               <button
                 type="button"
-                className="text-[10px] font-mono text-primary hover:underline ml-0.5 shrink-0"
+                data-bound-expr-chip="true"
+                className="ml-0.5 shrink-0 rounded border border-primary/50 bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25"
                 title={`Edit formula or parameter (${boundExprText})`}
                 onClick={() => setFieldExpr({ text: boundExprText })}
               >

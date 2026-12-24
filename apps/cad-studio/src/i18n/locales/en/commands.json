@@ -736,5 +736,10 @@
   "tooltip.renderMaterialLighting": "Configure PBR materials, HDRI studio lighting, and camera framing.",
   "tooltip.openAssemble": "Switch to the multi-part assembly, mate solver, interference, and BOM workspace.",
   "tooltip.assemblyBom": "Inspect indented or flat assembly Bill of Materials quantities and mass rollup.",
-  "tooltip.openParameters": "Open the Parameters & Equations panel to edit named variables, formulas, and live sliders."
+  "tooltip.openParameters": "Open the Parameters & Equations panel to edit named variables, formulas, and live sliders.",
+  "cmd.frameCutList": "Cut list",
+  "tooltip.frameCutList": "Open the grouped frame cut list with member lengths, miter angles, and CSV / nesting export.",
+  "ribbon.group.output": "Output",
+  "ribbon.splitSection.meshReverse": "Mesh Reverse",
+  "ribbon.splitSection.meshLattice": "Lattice & Grid"
 }

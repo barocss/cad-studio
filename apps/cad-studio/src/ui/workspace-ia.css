@@ -404,12 +404,14 @@
   align-items: center;
 }
 
-.studio.ia-3panel .toolbar.command-ribbon .workspace-ribbon-viewport[data-overflow-right="1"] .model-commands {
-  padding-right: 32px;
+.studio.ia-3panel .toolbar.command-ribbon .workspace-ribbon-viewport[data-overflow-right="1"] .model-commands,
+.studio.ia-3panel .toolbar.command-ribbon .ribbon-command-viewport[data-overflow-right="1"] .ribbon-command-row {
+  padding-right: 36px;
 }
 
-.studio.ia-3panel .toolbar.command-ribbon .workspace-ribbon-viewport[data-overflow-left="1"] .model-commands {
-  padding-left: 32px;
+.studio.ia-3panel .toolbar.command-ribbon .workspace-ribbon-viewport[data-overflow-left="1"] .model-commands,
+.studio.ia-3panel .toolbar.command-ribbon .ribbon-command-viewport[data-overflow-left="1"] .ribbon-command-row {
+  padding-left: 36px;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon .ribbon-command-row {
@@ -420,6 +422,7 @@
   flex: 1 1 auto;
   height: 94px;
   padding: 5px 12px 3px;
+  scroll-padding-inline: 36px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -459,7 +462,7 @@
 }
 
 .studio.ia-3panel .toolbar.command-ribbon .ribbon-scroll-btn:hover {
-  color: var(--accent);
+  color: var(--studio-accent-text, #7db4ff);
 }
 
 .studio.ia-3panel .toolbar.command-ribbon .ribbon-scroll-left:hover {
