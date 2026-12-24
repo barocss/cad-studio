@@ -6,8 +6,6 @@ import { flangeWidthHistoryEdit } from '@barocss/cad-model/app/flangeWidthHistor
 import { sheetReliefShapeHistoryEdit } from '@barocss/cad-model/app/sheetReliefShapeHistoryEdit';
 import { sheetReliefCornerHistoryEdit } from '@barocss/cad-model/app/sheetReliefCornerHistoryEdit';
 import { sweepPathHistoryEdit } from '@barocss/cad-model/app/sweepPathHistoryEdit';
-import { booleanHistoryEdit } from '@barocss/cad-model/app/booleanHistoryEdit';
-import { subtractHistoryEdit } from '@barocss/cad-model/app/subtractHistoryEdit';
 import { loftSectionHistoryEdit } from '@barocss/cad-model/app/loftSectionHistoryEdit';
 import { sweepHistoryEdit } from '@barocss/cad-model/app/sweepHistoryEdit';
 import { mirrorHistoryEdit } from '@barocss/cad-model/app/mirrorEdit';
@@ -52,9 +50,16 @@ export function HistoryFeatureEditor({ model, owner, commands, inset, editor, wo
   const { ctx, discardFeatureDraft, closeForCommand, setActive, editSketch, replaceAxis, editPivotFace } = commands;
   const { ownsEvaluatedSource } = owner;
   const { canChangeDocument } = changes;
-  const savedCommand = () => fastenerHistoryEdit(editNode, commandDoc.nodes, commandDoc)?.command ?? mountHistoryEdit(commandDoc, editNode) ?? connectorHistoryEdit(commandDoc, editNode) ?? subdPrimitiveHistoryEdit(commandDoc, editNode) ?? mirrorHistoryEdit(commandDoc, editNode) ?? sweepHistoryEdit(commandDoc, editNode) ?? loftSectionHistoryEdit(commandDoc, editNode) ?? subtractHistoryEdit(commandDoc, editNode) ?? booleanHistoryEdit(commandDoc, editNode) ?? sheetReliefCornerHistoryEdit(commandDoc, editNode) ?? editSavedReplaceFaceCommand(commandDoc, editNode);
+  const savedCommand = () => fastenerHistoryEdit(editNode, commandDoc.nodes, commandDoc)?.command ?? mountHistoryEdit(commandDoc, editNode) ?? connectorHistoryEdit(commandDoc, editNode) ?? subdPrimitiveHistoryEdit(commandDoc, editNode) ?? mirrorHistoryEdit(commandDoc, editNode) ?? sweepHistoryEdit(commandDoc, editNode) ?? loftSectionHistoryEdit(commandDoc, editNode) ?? sheetReliefCornerHistoryEdit(commandDoc, editNode) ?? editSavedReplaceFaceCommand(commandDoc, editNode);
   const savedWidth = flangeWidthHistoryEdit(commandDoc, editNode) ?? flangeReliefDimensionsHistoryEdit(commandDoc, editNode) ?? partialFlangeRadiusHistoryEdit(commandDoc, editNode);
   const savedFeature = savedWidth ?? savedCommand();
+  const localizeSavedFeatureLabel = (raw: string): string => {
+    const locale = loadStudioLocale();
+    if (raw === 'Edit Mirror') return studioT(locale, 'nodeEditor.editMirror');
+    if (raw === 'Edit Boolean operation') return studioT(locale, 'nodeEditor.editBoolean');
+    if (raw === 'Edit Subtract operands') return studioT(locale, 'nodeEditor.editSubtract');
+    return raw;
+  };
   const savedPath = sweepPathHistoryEdit(commandDoc, editNode);
   const savedPartialRadiusSource = partialFlangeRadiusSourceHistoryEdit(commandDoc, editNode);
   const savedReliefShape = sheetReliefShapeHistoryEdit(commandDoc, editNode);
@@ -91,7 +96,7 @@ export function HistoryFeatureEditor({ model, owner, commands, inset, editor, wo
         editSketch(s);
       };
     })()} onReplaceAxis={replaceAxis}
-    savedFeatureEdit={savedFeature ? { label: savedFeature.label, start: () => startSavedFeature(savedWidth ? () => savedWidth : savedCommand) } : undefined}
+    savedFeatureEdit={savedFeature ? { label: localizeSavedFeatureLabel(savedFeature.label), start: () => startSavedFeature(savedWidth ? () => savedWidth : savedCommand) } : undefined}
     savedPathEdit={savedPath ? { label: savedPath.label, start: () => startSavedFeature(() => sweepPathHistoryEdit(commandDoc, editNode)) } : undefined}
     savedPartialRadiusSourceEdit={savedPartialRadiusSource ? { label: savedPartialRadiusSource.label, start: () => startSavedFeature(() => savedPartialRadiusSource) } : undefined}
     savedReliefShapeEdit={savedReliefShape ? { label: savedReliefShape.label, start: () => startSavedFeature(() => savedReliefShape) } : undefined}

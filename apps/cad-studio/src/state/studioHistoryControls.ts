@@ -256,6 +256,7 @@ const MADE_COMMAND_FEATURE_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   sweep: 'history.feature.sweep',
   'sweep-curve': 'history.feature.sweep',
   loft: 'history.feature.loft',
+  mirror: 'history.feature.mirror',
 });
 
 function classifyEditedOwningFeature(

@@ -19,6 +19,11 @@ export function isCombineCommandId(id: string | null | undefined): id is Combine
   return typeof id === 'string' && COMBINE_IDS.has(id);
 }
 
+/** True for all Combine/Boolean HUD commands, including `subtract-keep-tool` (#1362). */
+export function isCombineHudCommandId(id: string | null | undefined): id is CombineOperation | 'subtract-keep-tool' {
+  return isCombineCommandId(id) || id === 'subtract-keep-tool';
+}
+
 export type CombineTitleKey = 'hud.choice.union' | 'hud.choice.subtract' | 'hud.choice.intersect';
 
 /**
@@ -29,11 +34,15 @@ export function resolveCombineOperationTitleKey(
   cmdId: string | null | undefined,
   opValue: unknown,
 ): CombineTitleKey | null {
-  if (!isCombineCommandId(cmdId)) return null;
+  if (!isCombineHudCommandId(cmdId)) return null;
   if (opValue === 'difference') return 'hud.choice.subtract';
   if (opValue === 'intersect') return 'hud.choice.intersect';
   if (opValue === 'union') return 'hud.choice.union';
-  return cmdId === 'difference' ? 'hud.choice.subtract' : cmdId === 'intersect' ? 'hud.choice.intersect' : 'hud.choice.union';
+  return cmdId === 'difference' || cmdId === 'subtract-keep-tool'
+    ? 'hud.choice.subtract'
+    : cmdId === 'intersect'
+      ? 'hud.choice.intersect'
+      : 'hud.choice.union';
 }
 
 function boundsOverlapOrTouch3D(
@@ -97,7 +106,12 @@ export function swapCombineTargetAndTool(values: Values): Values {
  *   viewport click-to-pick, and 1-click Target/Tool swap before committing with full ⌘Z Undo/Redo.
  */
 export function wrapCombineCommand(base: Command): Command {
-  const defaultOp: CombineOperation = isCombineCommandId(base.id) ? base.id : 'union';
+  const defaultOp: CombineOperation = base.id === 'subtract-keep-tool'
+    ? 'difference'
+    : isCombineCommandId(base.id)
+      ? base.id
+      : 'union';
+  const defaultKeepTool = base.id === 'subtract-keep-tool' ? 'yes' : 'no';
   return {
     ...base,
     available(ctx: Ctx) {
@@ -112,6 +126,16 @@ export function wrapCombineCommand(base: Command): Command {
         { key: 'op', label: studioT(locale, 'combine.field.op'), kind: 'choice', options: combineOpOptions() },
         { key: 'target', label: studioT(locale, 'combine.field.target'), kind: 'choice', options: choices },
         { key: 'tool', label: studioT(locale, 'combine.field.tool'), kind: 'choice', options: choices },
+        {
+          key: 'keepTool',
+          label: studioT(locale, 'combine.field.keepTool'),
+          kind: 'choice',
+          options: [
+            { value: 'no', label: studioT(locale, 'combine.keepTool.no') },
+            { value: 'yes', label: studioT(locale, 'combine.keepTool.yes') },
+          ],
+          when: v => v.op === 'difference',
+        },
         {
           key: 'offset',
           label: studioT(locale, 'combine.field.clearanceOffset'),
@@ -128,6 +152,7 @@ export function wrapCombineCommand(base: Command): Command {
         op: defaultOp,
         target: String(target),
         tool: String(tool),
+        keepTool: defaultKeepTool,
         offset: 0,
       };
     },
@@ -204,6 +229,7 @@ export function wrapCombineCommand(base: Command): Command {
         throw new Error(studioT(locale, 'combine.err.sheetNotSupported'));
       }
       const op: CombineOperation = isCombineCommandId(String(values.op)) ? (values.op as CombineOperation) : defaultOp;
+      const keepTool = String(values.keepTool ?? '') === 'yes';
       const rawOffset = values.offset === undefined || values.offset === '' ? 0 : Number(values.offset);
       const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? rawOffset : 0;
       // Enforce @barocss/cad-model's disjoint-union (#523 / cad#4163), empty/disjoint-intersect (#518 / cad#4169),
@@ -218,7 +244,7 @@ export function wrapCombineCommand(base: Command): Command {
         if (!boundsOverlapOrTouch3D(targetBody.mesh.bounds, paddedTool, true)) {
           throw new Error(studioT(locale, 'combine.err.disjointDifference'));
         }
-        if (offset === 0) {
+        if (offset === 0 && !keepTool) {
           const canonical = commandById('difference');
           if (canonical?.build) {
             const pairCtx: Ctx = {
@@ -248,7 +274,7 @@ export function wrapCombineCommand(base: Command): Command {
       const a = refOf(targetBody);
       const b = refOf(toolBody);
       const node: ModelNode = op === 'difference'
-        ? { kind: 'difference', parent: a, tool: b, ...(offset > 0 ? { offset } : {}) }
+        ? { kind: 'difference', parent: a, tool: b, ...(keepTool ? { keepTool: true } : {}), ...(offset > 0 ? { offset } : {}) }
         : { kind: op, left: a, right: b };
       return withNode(ctx.doc, node);
     },

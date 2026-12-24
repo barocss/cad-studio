@@ -247,6 +247,9 @@ export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Objec
   'assembly-bom': 'cmd.assemblyBom',
   'assembly-joints-motion': 'assemble.palette.jointsMotion',
   'open-parameters': 'cmd.openParameters',
+  'file-import': 'cmd.fileImport',
+  'file-new-document': 'cmd.fileNewDocument',
+  'file-project-versions': 'cmd.fileProjectVersions',
 });
 
 /** Tooltip-specific label override where the tile shows a shorter label than the full command name. */
@@ -494,6 +497,9 @@ export const CMD_HINT_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   'assembly-bom': 'tooltip.assemblyBom',
   'assembly-joints-motion': 'assemble.palette.jointsMotionHint',
   'open-parameters': 'tooltip.openParameters',
+  'file-import': 'cmd.fileImportDesc',
+  'file-new-document': 'cmd.fileNewDocumentDesc',
+  'file-project-versions': 'cmd.fileProjectVersionsDesc',
 });
 
 /** Concise ribbon-tile-only i18n keys for commands whose full labels are too long for stacked tiles (#921). */

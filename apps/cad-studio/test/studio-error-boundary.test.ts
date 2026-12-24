@@ -212,3 +212,41 @@ test('dark-mode contrast tokens and ViewCube full-face clipPath stay enforced (#
   const viewCubeSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/ViewCube.tsx'), 'utf8');
   assert.match(viewCubeSrc, /p\.fullPts\s*\?\?\s*p\.pts/, '#1352: ViewCube clipPath must use fullPts so RIGHT never clips to IGH');
 });
+
+test('#1363 Hud mounts Box creation panel cleanly on an empty Part Studio tab (0 bodies, 0 nodes)', async () => {
+  const { commands } = await import('@barocss/cad-model/app');
+  const { StudioLocaleProvider } = await import('../src/i18n/StudioLocaleContext');
+  const { Hud } = await import('../src/ui/Hud');
+  const { createValueStore } = await import('../src/state/valueStore');
+
+  const doc = emptyDoc();
+  const boxCmd = commands.find(c => c.id === 'box')!;
+  const ctx = { doc, bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  const store = createValueStore({
+    cmd: boxCmd,
+    ctx,
+    values: boxCmd.defaults!(ctx),
+    preview: 'ok' as const,
+  });
+
+  const html = renderToStaticMarkup(
+    React.createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      React.createElement(Hud, {
+        store,
+        onChange: () => {},
+        onApply: () => {},
+        onCancel: () => {},
+        onFile: () => {},
+        onBoxPreset: () => true,
+        onHoleOptions: () => true,
+        onLoadFastenerSizes: () => {},
+      }),
+    ),
+  );
+  assert.match(html, /data-cmd-id="box"/, 'Box HUD must mount cleanly on empty Part Studio');
+  assert.match(html, /data-key="w"/, 'Box width input must render');
+  assert.match(html, /data-key="d"/, 'Box depth input must render');
+  assert.match(html, /data-key="h"/, 'Box height input must render');
+});

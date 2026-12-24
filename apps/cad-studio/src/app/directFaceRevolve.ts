@@ -13,7 +13,7 @@ import { ribAttachment } from '@barocss/cad-model/app/attachedRibCommand';
 import { refOf } from '@barocss/cad-model/app';
 import { withNode } from '@barocss/cad-model/doc';
 import { refusal } from '@barocss/cad-model/engine';
-import { isCombineCommandId, wrapCombineCommand } from './combineCommand';
+import { isCombineHudCommandId, wrapCombineCommand } from './combineCommand';
 import {
   wrapCircularPatternCommand,
   wrapHoleCommand,
@@ -441,7 +441,7 @@ export function resolveStudioCommand(cmd: Command): Command {
     }
     return wrapped;
   }
-  if (isCombineCommandId(cmd.id)) {
+  if (isCombineHudCommandId(cmd.id)) {
     let wrapped = COMBINE_WRAPPED.get(cmd);
     if (!wrapped) {
       wrapped = wrapCombineCommand(cmd);

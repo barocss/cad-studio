@@ -3,6 +3,13 @@ import { useEffect, useRef, useState, type ComponentProps, type MouseEvent, type
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { type LegacyWorkspaceMode, type StudioWorkspace } from '../app/workspaceIa';
 import { useExclusivePopover } from '../app/popoverBus';
@@ -123,6 +130,19 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         if (!panels.parameters.open) panels.parameters.toggle();
         return;
       }
+      if (detail.subAction === 'file-import') {
+        fileOpenFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        fileInput.current?.click();
+        return;
+      }
+      if (detail.subAction === 'file-new-document') {
+        file.newPart({ currentTarget: null } as unknown as MouseEvent<HTMLButtonElement>);
+        return;
+      }
+      if (detail.subAction === 'file-project-versions') {
+        if (!panels.versions.open) panels.versions.toggle();
+        return;
+      }
       const activateWorkspace = (targetWs: StudioWorkspace) => {
         const railBtn = document.querySelector<HTMLButtonElement>(`[data-rail-mode="${targetWs}"]`);
         if (railBtn) {
@@ -141,8 +161,9 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
     };
     window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
     return () => window.removeEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
-  }, [workspace, panels.parameters]);
+  }, [workspace, panels.parameters, panels.versions, file]);
   // The template picker and export menu can remount when ToolsTray moves them into or out of the overflow menu.
+  const [projectsMenuOpen, setProjectsMenuOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [templateName, setTemplateName] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
@@ -161,8 +182,76 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
   const { chat, inspector, library, plugins, parameters, versions, quickFit, route } = panels;
 
   return <header className={sketching ? 'topbar is-sketching' : 'topbar'}>
-    <span className="brand"><Icon name="deployed_code" className="accent" />barocss</span>
-    <span className="topbar-crumb-prefix" aria-hidden="true"><span className="topbar-brand-sep" /><span>{t('topbar.projectsCrumb')}</span><span className="topbar-crumb-arrow">›</span></span>
+    <button
+      type="button"
+      className="brand cursor-pointer border-0 bg-transparent p-0 text-inherit"
+      aria-label={t('topbar.projectsMenuAria')}
+      data-topbar-brand-btn="true"
+      onClick={() => setProjectsMenuOpen(open => !open)}
+    >
+      <Icon name="deployed_code" className="accent" />barocss
+    </button>
+    <span className="topbar-crumb-prefix">
+      <span className="topbar-brand-sep" aria-hidden="true" />
+      <DropdownMenu open={projectsMenuOpen} onOpenChange={setProjectsMenuOpen}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex h-6 cursor-pointer items-center gap-0.5 rounded px-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+            aria-label={t('topbar.projectsMenuAria')}
+            aria-haspopup="menu"
+            aria-expanded={projectsMenuOpen}
+            data-topbar-projects-menu="true"
+          >
+            <span>{t('topbar.projectsCrumb')}</span>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" sideOffset={6} className="w-64">
+          <DropdownMenuItem
+            data-projects-menu-item="new-document"
+            onSelect={() => file.newPart({ currentTarget: null } as unknown as MouseEvent<HTMLButtonElement>)}
+          >
+            <Icon name="add_box" small />
+            <span className="flex-1">{t('topbar.newDocument')}</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            data-projects-menu-item="import-file"
+            onSelect={() => {
+              fileOpenFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+              fileInput.current?.click();
+            }}
+          >
+            <Icon name="folder_open" small />
+            <span className="flex-1">{t('topbar.importFile')}</span>
+            <ShortcutKeys keys="⌘O" />
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            data-projects-menu-item="insert-part"
+            onSelect={() => partInput.current?.click()}
+          >
+            <Icon name="add_to_photos" small />
+            <span className="flex-1">{t('topbar.insertPart')}</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            data-projects-menu-item="save-file"
+            onSelect={() => file.save()}
+          >
+            <Icon name="save" small />
+            <span className="flex-1">{t('file.save')}</span>
+            <ShortcutKeys keys="⌘S" />
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            data-projects-menu-item="documents-versions"
+            onSelect={() => versions.toggle()}
+          >
+            <Icon name="history" small />
+            <span className="flex-1">{t('topbar.documentsAndVersions')}</span>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <span className="topbar-crumb-arrow" aria-hidden="true">›</span>
+    </span>
     <div className="doc-tab" data-dirty={file.dirty ? 'true' : 'false'}>
       <label className="doc-tab-label"><span className="sr">{t('topbar.fileNameSr')}</span>
         <input value={file.name} onChange={event => file.rename(event.target.value)} size={Math.max(8, file.name.length)} />
@@ -640,7 +729,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         onPointerDown={focus.remember} onClick={event => history.replay(false, event)}><Icon name="undo" /></ToolIconButton>,
       <ToolIconButton key="tool2" aria-label={t('topbar.redo')} title={history.redo.text} data-tip={history.redo.text} data-tip-key="⇧⌘Z" disabled={history.redo.disabled}
         onPointerDown={focus.remember} onClick={event => history.replay(true, event)}><Icon name="redo" /></ToolIconButton>,
-      <ToolIconButton key="tool3" className="tool-group-start" aria-label={t('topbar.new')} data-tip={t('topbar.new')} onPointerDown={focus.remember}
+      <ToolIconButton key="tool3" className="tool-group-start" aria-label={t('topbar.newDocument')} data-tip={t('topbar.newDocument')} data-tip-desc={t('topbar.newDocumentDesc')} onPointerDown={focus.remember}
         onClick={file.newPart}><Icon name="add_box" /></ToolIconButton>,
       <TemplatePicker key="tool4" {...template} state={{ templatesOpen, setTemplatesOpen, templateName, setTemplateName }} open={file.open} />,
       quickFit && <ToolIconButton key="tool-quickfit" state={quickFit.active ? 'on' : 'idle'} aria-label="Quick-Fit Configure" data-tip={t('topbar.quickFitTip')}
@@ -655,7 +744,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       <ToolIconButton key="tool6" state={parameters.open ? 'on' : 'idle'} aria-label="Parameters" data-tip={t('topbar.parameters')}
         data-tip-desc={t('topbar.parametersDesc')}
         onClick={parameters.toggle} hidden={hideModelTools}><Icon name="function" /></ToolIconButton>,
-      <ToolIconButton key="tool7" className="tool-group-start" aria-label="Open" data-studio-action="open-file" data-tip={t('file.open')} data-tip-key="⌘O" data-tip-desc={t('topbar.openDesc')}
+      <ToolIconButton key="tool7" className="tool-group-start" aria-label={t('topbar.importFile')} data-studio-action="open-file" data-tip={t('topbar.importFile')} data-tip-key="⌘O" data-tip-desc={t('topbar.importFileDesc')}
         onPointerDown={focus.remember} onClick={event => { fileOpenFocus.current = focus.take(event); fileInput.current?.click(); }}>
         <Icon name="folder_open" />
       </ToolIconButton>,

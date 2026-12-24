@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyDoc, rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
-import { commandById } from '@barocss/cad-model/app';
+import { commandById, commands } from '@barocss/cad-model/app';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import { smoothScrewAngleField } from '@barocss/cad-model/app/smoothLoftTurn';
 import type { EngineClient } from '../src/engine/client';
 import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';
+import { augmentNodeEditorFields } from '../src/ui/NodeEditor';
+import { wrapCombineCommand } from '../src/app/combineCommand';
+import { describeHistoryAction } from '../src/state/studioHistoryControls';
 
 function fixture() {
   const doc = rectanglePart(30, 20, 10);
@@ -94,4 +98,97 @@ test('Screw winding apply requests native validation and commits only an owned s
   await apply(nodes, () => true);
   assert.equal(commits.length, 1);
   assert.equal(angle.get(commits[0].nodes), 360);
+});
+
+test('#1361 Mirror 3-node recipe edits Plane/Plane at/Result atomically in-place without shifting original body', () => {
+  const base = rectanglePart(20, 16, 10);
+  const evalBase = evaluateDoc(base, 0);
+  assert.ok(evalBase.ok);
+  const ctx = { doc: base, bodies: evalBase.bodies, selection: { bodies: [0], edges: [], faces: [] } };
+  const mirrorCmd = commands.find(c => c.id === 'mirror')!;
+  const mirroredDoc = mirrorCmd.build!(ctx, { plane: 'xz', at: 24 });
+  assert.equal(mirroredDoc.nodes.length, 5); // sketch, extrude, translate(-24), mirror(xz), translate(+24)
+
+  const postIdx = 4;
+  const fields = augmentNodeEditorFields([], mirroredDoc.nodes, postIdx, null);
+  assert.deepEqual(fields.map(field => field.key), ['mirrorPlane', 'mirrorAt', 'mirrorKeep']);
+
+  const atField = fields.find(field => field.key === 'mirrorAt');
+  assert.ok(atField && atField.kind === 'number');
+  assert.equal(atField.get(mirroredDoc.nodes), 24);
+  const nextNodes = atField.set(mirroredDoc.nodes, 30);
+  assert.equal(nextNodes.length, mirroredDoc.nodes.length, 'must update in-place without appending Move nodes');
+  const preNode = nextNodes[2];
+  const postNode = nextNodes[4];
+  assert.equal(preNode.kind, 'translate');
+  assert.equal(postNode.kind, 'translate');
+  if (preNode.kind === 'translate' && postNode.kind === 'translate') {
+    assert.deepEqual(preNode.offset, [0, -30, 0]);
+    assert.deepEqual(postNode.offset, [0, 30, 0]);
+    assert.equal((postNode.made?.values as { at?: number })?.at, 30);
+  }
+
+  // Evaluate before and after: original side min Y stays 0.00 mm (0 drift), while mirrored max Y moves 48 -> 60 mm.
+  const beforeEval = evaluateDoc(mirroredDoc, 0);
+  const afterDoc: StudioDoc = { ...mirroredDoc, nodes: nextNodes };
+  const afterEval = evaluateDoc(afterDoc, 0);
+  assert.ok(beforeEval.ok && afterEval.ok);
+  const minYBefore = Math.min(...beforeEval.bodies.map(b => b.mesh.bounds.min[1]));
+  const maxYBefore = Math.max(...beforeEval.bodies.map(b => b.mesh.bounds.max[1]));
+  const minYAfter = Math.min(...afterEval.bodies.map(b => b.mesh.bounds.min[1]));
+  const maxYAfter = Math.max(...afterEval.bodies.map(b => b.mesh.bounds.max[1]));
+  assert.ok(Math.abs(minYBefore - 0) < 1e-4 && Math.abs(minYAfter - 0) < 1e-4, `original side minY must stay at 0 (got ${minYBefore} -> ${minYAfter})`);
+  assert.ok(Math.abs(maxYBefore - 48) < 1e-3 && Math.abs(maxYAfter - 60) < 1e-3, `mirrored maxY must move 48 -> 60 (got ${maxYBefore} -> ${maxYAfter})`);
+
+  // Undo label classifies the atomic 3-node Mirror edit as Mirror, not Move.
+  const koLabel = describeHistoryAction(mirroredDoc, afterDoc, 'ko');
+  assert.match(koLabel, /대칭/);
+});
+
+test('#1362 Combine/Boolean features support universal in-place re-editing and Keep Tool on subtract-keep-tool', () => {
+  const base = rectanglePart(32, 32, 16);
+  const cylCmd = commands.find(c => c.id === 'cylinder')!;
+  const eval1 = evaluateDoc(base, 0);
+  assert.ok(eval1.ok);
+  const ctx1 = { doc: base, bodies: eval1.bodies, selection: { bodies: [], edges: [], faces: [] } };
+  const doc2 = cylCmd.build!(ctx1, { ...cylCmd.defaults!(ctx1), x: 10, y: 10, z: 0 });
+  const eval2 = evaluateDoc(doc2, 0);
+  assert.ok(eval2.ok && eval2.bodies.length === 2);
+
+  // Wrap subtract-keep-tool: defaults keepTool='yes' and builds keepTool: true
+  const subKeepBase = commands.find(c => c.id === 'subtract-keep-tool')!;
+  const wrappedSubKeep = wrapCombineCommand(subKeepBase);
+  const singleBodyAvail = wrappedSubKeep.available({ doc: base, bodies: eval1.bodies, selection: { bodies: [], edges: [], faces: [] } });
+  assert.equal(singleBodyAvail.ok, false);
+  const ctx2 = { doc: doc2, bodies: eval2.bodies, selection: { bodies: [], edges: [], faces: [] } };
+  assert.equal(wrappedSubKeep.available(ctx2).ok, true);
+  const defaults = wrappedSubKeep.defaults!(ctx2);
+  assert.equal(defaults.op, 'difference');
+  assert.equal(defaults.keepTool, 'yes');
+  const diffDoc = wrappedSubKeep.build!(ctx2, defaults);
+  const diffNode = diffDoc.nodes[diffDoc.nodes.length - 1];
+  assert.equal(diffNode.kind, 'difference');
+  if (diffNode.kind === 'difference') {
+    assert.equal(diffNode.keepTool, true);
+  }
+
+  // Re-edit Combine node in-place via augmentNodeEditorFields (works on any doc length & any solid types)
+  const editIdx = diffDoc.nodes.length - 1;
+  const fields = augmentNodeEditorFields([], diffDoc.nodes, editIdx, null);
+  assert.ok(fields.some(f => f.key === 'combineOp'));
+  assert.ok(fields.some(f => f.key === 'combineTarget'));
+  assert.ok(fields.some(f => f.key === 'combineTool'));
+  assert.ok(fields.some(f => f.key === 'combineKeepTool'));
+
+  const opField = fields.find(f => f.key === 'combineOp');
+  assert.ok(opField && opField.kind === 'choice');
+  const unionNodes = opField.set(diffDoc.nodes, 'union');
+  assert.equal(unionNodes[editIdx]?.kind, 'union');
+  const unionEval = evaluateDoc({ ...diffDoc, nodes: unionNodes }, 0);
+  assert.ok(unionEval.ok);
+
+  const intersectNodes = opField.set(unionNodes, 'intersect');
+  assert.equal(intersectNodes[editIdx]?.kind, 'intersect');
+  const intersectEval = evaluateDoc({ ...diffDoc, nodes: intersectNodes }, 0);
+  assert.ok(intersectEval.ok);
 });

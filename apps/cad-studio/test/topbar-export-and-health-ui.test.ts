@@ -381,4 +381,11 @@ test('StudioTopBar consolidates export actions into Export menu and renders Desi
   // Design health pill is rendered in topbar.
   assert.match(html, /aria-label="Design health: ✓ Spec 2\/2"/);
   assert.match(html, /data-health-status="ok"/);
+
+  // #1364: Topbar Projects breadcrumb & brand button are interactive menu triggers, and hidden model file input accepts STEP/STL/DXF.
+  assert.match(html, /data-topbar-projects-menu="true"/);
+  assert.match(html, /aria-haspopup="menu"/);
+  assert.match(html, /data-topbar-brand-btn="true"/);
+  assert.match(html, /data-studio-file-input="model"/);
+  assert.match(html, /\.step,\.stp,\.stl/);
 });
