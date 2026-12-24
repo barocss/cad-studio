@@ -25,7 +25,7 @@ import type {
 import { PlaybackMetricBindingsPopover } from './PlaybackMetricBindingsPopover';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
-  jointLimitDraftFromJoint,
+  jointLimitEditorInitialDraft,
   jointLimitUnitsFor,
   validateJointLimitDraft,
   type JointLimitDraft,
@@ -407,11 +407,11 @@ function JointLimitEditor({
   const t = useStudioT();
   const units = jointLimitUnitsFor(joint.type);
   const errorId = useId();
-  const [draft, setDraft] = useState<JointLimitDraft>(() => jointLimitDraftFromJoint(joint));
+  const [draft, setDraft] = useState<JointLimitDraft>(() => jointLimitEditorInitialDraft(joint));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setDraft(jointLimitDraftFromJoint(joint));
+    setDraft(jointLimitEditorInitialDraft(joint));
     setError(null);
   }, [joint.key, joint.type, joint.limit?.lower, joint.limit?.upper, joint.limit?.velocity, joint.limit?.effort]);
 
@@ -528,7 +528,11 @@ function JointLimitEditor({
           className="h-6 px-2 text-[11px]"
           data-joint-limit-save={joint.key}
           aria-label={`Save limits for joint ${joint.key}`}
-          onClick={commit}
+          onClick={event => {
+            event.preventDefault();
+            event.stopPropagation();
+            commit();
+          }}
         >
           {t('jointsPanel.saveLimits')}
         </Button>
@@ -540,7 +544,11 @@ function JointLimitEditor({
             className="h-6 px-2 text-[11px]"
             data-joint-limit-clear={joint.key}
             aria-label={`Clear limits for joint ${joint.key}`}
-            onClick={() => onSave(null)}
+            onClick={event => {
+              event.preventDefault();
+              event.stopPropagation();
+              onSave(null);
+            }}
           >
             {t('jointsPanel.clearLimits')}
           </Button>
@@ -552,7 +560,11 @@ function JointLimitEditor({
           className="h-6 px-2 text-[11px]"
           data-joint-limit-cancel={joint.key}
           aria-label={`Cancel limit edit for joint ${joint.key}`}
-          onClick={onCancel}
+          onClick={event => {
+            event.preventDefault();
+            event.stopPropagation();
+            onCancel();
+          }}
         >
           {t('jointsPanel.cancel')}
         </Button>

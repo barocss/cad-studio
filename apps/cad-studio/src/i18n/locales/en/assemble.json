@@ -261,6 +261,8 @@
   "mate.quick.coincident": "Coincident",
   "mate.quick.concentric": "Concentric",
   "mate.quick.distance": "Offset",
+  "mate.preset.revolute": "Revolute (Hinge · 1-DOF)",
+  "mate.preset.slider": "Slider (Prismatic · 1-DOF)",
   "mate.field.type": "Type",
   "mate.field.distance": "Distance",
   "mate.field.angle": "Angle",

@@ -564,7 +564,7 @@ export const RIBBON_SHORT_LABELS: Readonly<Record<string, string>> = {
   'subd-torus': 'Torus',
   'subd-tube': 'Tube',
   'subd-plane': 'Plane',
-  'subd-from-body': 'To SubD',
+  'subd-from-body': 'Solid → SubD',
   'subd-edit': 'Edit Cage',
 };
 

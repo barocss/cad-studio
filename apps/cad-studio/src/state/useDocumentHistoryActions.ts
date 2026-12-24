@@ -14,7 +14,14 @@ type Identity = NonNullable<Entry['documentIdentity']>;
 type Setter<T> = Dispatch<SetStateAction<T>>;
 
 interface DocumentHistoryOptions {
-  history: { undo: Entry[]; redo: Entry[]; setUndo: Setter<Entry[]>; setRedo: Setter<Entry[]> };
+  history: {
+    undo: Entry[];
+    redo: Entry[];
+    currentUndo?: RefObject<Entry[]>;
+    currentRedo?: RefObject<Entry[]>;
+    setUndo: Setter<Entry[]>;
+    setRedo: Setter<Entry[]>;
+  };
   document: {
     doc: StudioDoc; current: RefObject<StudioDoc>; marker: number | null; currentMarker: RefObject<number | null>;
     setDoc: Setter<StudioDoc>; setMarker: Setter<number | null>; setSelection: Setter<Selection>;
@@ -40,7 +47,7 @@ interface DocumentHistoryOptions {
 }
 
 export function useDocumentHistoryActions({history, document, boundary, stop, invalidateWork, cancelReview, cancel, onReplayNotice}: DocumentHistoryOptions) {
-  const {undo, redo, setUndo, setRedo} = history;
+  const {undo, redo, currentUndo, currentRedo, setUndo, setRedo} = history;
   const {current, currentMarker, setDoc, setMarker, setSelection} = document;
   const {clearDraft, resetView, identity, captureBinding, restoreBinding, restoreIdentity} = boundary;
 
@@ -79,7 +86,7 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
 
   const doUndo = useCallback(() => {
     cancelReview();
-    const entry = undo.at(-1);
+    const entry = (currentUndo?.current ?? undo).at(-1);
     if (!entry) return;
     const sourceDoc = current.current;
     const sourceMarker = currentMarker.current;
@@ -97,11 +104,11 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
         documentSource: { doc: entry.doc },
       });
     }
-  }, [undo, current, currentMarker, undoEntry, cancelReview, invalidateWork, onReplayNotice]);
+  }, [undo, currentUndo, current, currentMarker, undoEntry, cancelReview, invalidateWork, onReplayNotice]);
 
   const doRedo = useCallback(() => {
     cancelReview();
-    const entry = redo.at(-1);
+    const entry = (currentRedo?.current ?? redo).at(-1);
     if (!entry) return;
     const sourceDoc = current.current;
     const sourceMarker = currentMarker.current;
@@ -129,10 +136,10 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
         documentSource: { doc: entry.doc },
       });
     }
-  }, [redo, current, currentMarker, restoreHistoryEntry, reverseHistoryEntry, cancelReview, invalidateWork, setUndo, setRedo, onReplayNotice]);
+  }, [redo, currentRedo, current, currentMarker, restoreHistoryEntry, reverseHistoryEntry, cancelReview, invalidateWork, setUndo, setRedo, onReplayNotice]);
 
   const cancelWork = () => {
-    const entry = stop.take(current.current, stop.evaluated.current, undo.at(-1));
+    const entry = stop.take(current.current, stop.evaluated.current, (currentUndo?.current ?? undo).at(-1));
     if (entry === undefined) return;
     const locale = loadStudioLocale();
     if (entry) {

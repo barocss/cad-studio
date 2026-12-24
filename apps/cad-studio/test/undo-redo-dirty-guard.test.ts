@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { commands } from '@barocss/cad-model/app';
 import { arbitrateStudioKeyEvent, isUndoRedoKeyEvent } from '../src/app/commands/inputArbitrator';
+import { localizePrereqReason } from '../src/app/commandPrereq';
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../src/app/documentDirtyGuard';
 import { setDocumentDirtyViaTauri } from '../src/desktop/tauriBridge';
-import { describeHistoryAction } from '../src/state/studioHistoryControls';
+import { t as studioT } from '../src/i18n/studioI18n';
+import { createStudioHistoryControls, describeHistoryAction } from '../src/state/studioHistoryControls';
+import { localizedRibbonLabel } from '../src/ui/commandI18n';
 
 function baseDoc(): StudioDoc {
   return {
@@ -201,4 +205,65 @@ test('setDocumentDirtyViaTauri invokes set_document_dirty command when running i
   } finally {
     g.window = prevWindow;
   }
+});
+
+test('#1379 SubD primitive Undo -> immediate Redo restores SubD box via live redo ref and Solid -> SubD label/tooltip are localized', () => {
+  const doc0 = emptyDoc();
+  const subdBoxCmd = commands.find(c => c.id === 'subd-box')!;
+  const ctx = { doc: doc0, bodies: [], curves: [], selection: { bodies: [], faces: [], edges: [] } } as never;
+  const docWithSubd = subdBoxCmd.build!(ctx, subdBoxCmd.defaults!(ctx));
+  assert.equal(docWithSubd.nodes.at(-1)?.kind, 'subd');
+
+  // Simulate synchronous store mutation where Ctrl+Z pushes onto live redo ref and Ctrl+Shift+Z fires
+  // before React re-renders the `redo` prop (stale `redo: []`).
+  const liveUndo = { current: [{ doc: doc0 }] };
+  const liveRedo = { current: [] as { doc: StudioDoc }[] };
+  let activeDoc: StudioDoc = docWithSubd;
+
+  const controls = createStudioHistoryControls({
+    document: {
+      current: activeDoc,
+      undo: [{ doc: doc0 }],
+      redo: [], // Stale React render prop before re-render
+      currentUndo: liveUndo,
+      currentRedo: liveRedo,
+      replay(forward: boolean) {
+        if (!forward) {
+          const prev = liveUndo.current.pop();
+          if (prev) {
+            liveRedo.current.push({ doc: activeDoc });
+            activeDoc = prev.doc;
+          }
+        } else {
+          const next = liveRedo.current.pop();
+          if (next) {
+            liveUndo.current.push({ doc: activeDoc });
+            activeDoc = next.doc;
+          }
+        }
+      },
+    },
+    sketch: { editing: false, availability: null, replay: () => {} },
+    cage: null,
+    skeleton: null,
+  });
+
+  // Ctrl+Z -> removes SubD box
+  controls.replay(false);
+  assert.equal(activeDoc.nodes.length, 0);
+  assert.equal(liveRedo.current.length, 1);
+
+  // Immediate Ctrl+Shift+Z (even with stale `redo: []` prop) -> restores SubD box completely
+  controls.replay(true);
+  assert.equal(activeDoc, docWithSubd);
+  assert.equal(activeDoc.nodes.at(-1)?.kind, 'subd');
+  assert.equal(liveRedo.current.length, 0);
+
+  // Solid -> SubD label clarity & KO prerequisite tooltip localization
+  const toSubdCmd = commands.find(c => c.id === 'subd-from-body')!;
+  assert.equal(localizedRibbonLabel(toSubdCmd, (k, v) => studioT('en', k, v)), 'Solid → SubD');
+  assert.equal(localizedRibbonLabel(toSubdCmd, (k, v) => studioT('ko', k, v)), '솔리드 → SubD');
+  const koReason = localizePrereqReason('Select one B-Rep body to convert to SubD.', 'ko');
+  assert.match(koReason, /B-Rep/);
+  assert.doesNotMatch(koReason, /^Select one B-Rep body/i);
 });

@@ -22,10 +22,15 @@ import { contactStopMarks } from '../src/viewport/ContactStopMarks';
 import {
   applyJointLimitToDoc,
   clampJointPoseToSettings,
+  defaultJointLimitDraftFor,
   jointLimitDraftFromJoint,
+  jointLimitEditorInitialDraft,
   validateJointLimitDraft,
 } from '../src/assembly/jointLimitEditor';
+import { buildJointPresetCompanionMate } from '../src/assembly/mateUx';
+import { preflightDraftMotionLimits } from '../src/robotics/motionPreflight';
 import { JointsPanel } from '../src/ui/JointsPanel';
+import { MatePanel } from '../src/ui/MatePanel';
 import {
   addDocumentTab,
   createDefaultDocumentTabs,
@@ -361,9 +366,135 @@ test('Wave 3 EN/KO i18n keys exist and remain synchronized', () => {
     'jointsPanel.limitError.lowerGteUpper',
     'jointsPanel.limitError.velocityPositive',
     'jointsPanel.limitError.effortPositive',
+    'mate.preset.revolute',
+    'mate.preset.slider',
   ];
   for (const key of requiredKeys) {
     assert.ok(en[key] && en[key].trim().length > 0, `Missing EN key: ${key}`);
     assert.ok(ko[key] && ko[key].trim().length > 0, `Missing KO key: ${key}`);
   }
+});
+
+test('#1377 JointLimitEditor pre-fills defaults for unset joints so Save limits clears LIMITS_MISSING for revolute & prismatic joints, and MatePanel exposes 1-DOF Revolute & Slider presets', () => {
+  // 1. Unset continuous (+Z) & prismatic (+Y) joints pre-fill finite default drafts matching UI placeholders
+  const unsetRotDraft = jointLimitEditorInitialDraft({ key: 'p1~p2#2', type: 'continuous' });
+  assert.deepEqual(unsetRotDraft, defaultJointLimitDraftFor('continuous'));
+  assert.deepEqual(unsetRotDraft, { lower: '-90', upper: '90', velocity: '90', effort: '5000' });
+
+  const unsetSlideDraft = jointLimitEditorInitialDraft({ key: 'p1~p2#0', type: 'prismatic' });
+  assert.deepEqual(unsetSlideDraft, defaultJointLimitDraftFor('prismatic'));
+  assert.deepEqual(unsetSlideDraft, { lower: '-50', upper: '50', velocity: '100', effort: '50' });
+
+  // 2. Saving default drafts produces valid JointSettings (never null) and clears LIMITS_MISSING incrementally
+  const rotValidated = validateJointLimitDraft('continuous', unsetRotDraft);
+  assert.equal(rotValidated.ok, true);
+  if (!rotValidated.ok || !rotValidated.settings) assert.fail('Expected finite default revolute settings');
+  const slideValidated = validateJointLimitDraft('prismatic', unsetSlideDraft);
+  assert.equal(slideValidated.ok, true);
+  if (!slideValidated.ok || !slideValidated.settings) assert.fail('Expected finite default prismatic settings');
+
+  const doc0 = emptyDoc();
+  const doc1 = applyJointLimitToDoc(doc0, 'p1~p2#2', rotValidated.settings);
+  const doc2 = applyJointLimitToDoc(doc1, 'p1~p2#0', slideValidated.settings);
+  assert.deepEqual(doc2.robot?.joints?.['p1~p2#2'], { lower: -90, upper: 90, velocity: 90, effort: 5000 });
+  assert.deepEqual(doc2.robot?.joints?.['p1~p2#0'], { lower: -50, upper: 50, velocity: 100, effort: 50 });
+
+  // Before saving p1~p2#2, all 3 DOFs are missing; after saving p1~p2#2, p1~p2#2 is removed immediately
+  const pre0 = preflightDraftMotionLimits([
+    { jointId: 'p1~p2#0' },
+    { jointId: 'p1~p2#1' },
+    { jointId: 'p1~p2#2' },
+  ]);
+  assert.equal(pre0.ok, false);
+  assert.deepEqual(pre0.missingJointIds, ['p1~p2#0', 'p1~p2#1', 'p1~p2#2']);
+
+  const pre1 = preflightDraftMotionLimits([
+    { jointId: 'p1~p2#0' },
+    { jointId: 'p1~p2#1' },
+    { jointId: 'p1~p2#2', min: doc1.robot?.joints?.['p1~p2#2']?.lower, max: doc1.robot?.joints?.['p1~p2#2']?.upper },
+  ]);
+  assert.equal(pre1.ok, false);
+  assert.deepEqual(pre1.missingJointIds, ['p1~p2#0', 'p1~p2#1']);
+
+  // Prismatic pose clamping stays finite and safe
+  assert.equal(clampJointPoseToSettings('prismatic', 75, slideValidated.settings), 50);
+  assert.equal(clampJointPoseToSettings('prismatic', -80, slideValidated.settings), -50);
+  assert.equal(clampJointPoseToSettings('prismatic', 12, slideValidated.settings), 12);
+
+  // 3. 1-DOF Revolute & Slider preset companion mate builders
+  const instA: PartInstance = { id: 'p1', name: 'Bracket 1', doc: emptyDoc(), position: [0, 0, 0], rotation: [0, 0, 0], grounded: true };
+  const instB: PartInstance = { id: 'p2', name: 'Bracket 2', doc: emptyDoc(), position: [0, 10, 0], rotation: [0, 0, 0] };
+  const tables = new Map([
+    ['p1', {
+      hole: { kind: 'cylinder' as const, point: [0, 0, 0] as [number, number, number], axis: [0, 1, 0] as [number, number, number], radius: 2.75, outer: false },
+      end: { kind: 'plane' as const, point: [0, 0, 0] as [number, number, number], normal: [0, 1, 0] as [number, number, number] },
+      side: { kind: 'plane' as const, point: [0, 0, 0] as [number, number, number], normal: [1, 0, 0] as [number, number, number] },
+    }],
+    ['p2', {
+      hole: { kind: 'cylinder' as const, point: [0, 0, 0] as [number, number, number], axis: [0, 1, 0] as [number, number, number], radius: 2.75, outer: false },
+      end: { kind: 'plane' as const, point: [0, 0, 0] as [number, number, number], normal: [0, 1, 0] as [number, number, number] },
+      side: { kind: 'plane' as const, point: [0, 0, 0] as [number, number, number], normal: [1, 0, 0] as [number, number, number] },
+    }],
+  ]);
+  const primary = { id: 'm1', kind: 'concentric' as const, a: { part: 'p1', face: 'hole' }, b: { part: 'p2', face: 'hole' } };
+
+  const revCompanion = buildJointPresetCompanionMate({
+    preset: 'revolute',
+    companionId: 'm2',
+    primary,
+    solvedInstances: [instA, instB],
+    tableFor: part => tables.get(part),
+  });
+  assert.ok(revCompanion, 'Revolute preset must generate an axial-lock companion mate');
+  assert.equal(revCompanion?.kind, 'distance');
+  assert.equal(revCompanion?.distance, 10);
+
+  const sliderCompanion = buildJointPresetCompanionMate({
+    preset: 'slider',
+    companionId: 'm2',
+    primary,
+    solvedInstances: [instA, instB],
+    tableFor: part => tables.get(part),
+  });
+  assert.ok(sliderCompanion, 'Slider preset must generate an anti-rotation angle companion mate');
+  assert.equal(sliderCompanion?.kind, 'angle');
+  assert.equal(sliderCompanion?.angle, 0);
+
+  // 4. MatePanel dropdown renders both 1-DOF Revolute and Slider presets
+  const mateHtml = renderToStaticMarkup(
+    React.createElement(MatePanel, {
+      assembly: {
+        mates: [],
+        problems: [],
+        tables: new Map(),
+        tableFor: () => undefined,
+        freedom: {},
+        freedomAxes: {},
+        draft: { kind: 'auto', distance: 0, angle: 0, flip: false, picks: [] },
+        selected: null,
+        currentDraft: () => null,
+        resetSession: () => ({ discardedDraft: false }),
+        start: () => {},
+        cancel: () => {},
+        setDraft: () => {},
+        select: () => {},
+        applyDraft: () => false,
+        clearSecondPick: () => {},
+        pick: () => false,
+        lock: () => null,
+        pickFace: () => {},
+        stagePick: () => {},
+        edit: () => null,
+        remove: () => {},
+        ground: () => null,
+        groundMany: () => null,
+        without: () => [],
+        highlight: { faces: [], instanceFaces: [], instances: [] },
+      },
+      instances: [instA, instB],
+      onRefused: () => {},
+    }),
+  );
+  assert.match(mateHtml, /value="revolute"/);
+  assert.match(mateHtml, /value="slider"/);
 });

@@ -1314,7 +1314,7 @@ test('Solo Wave 9 (#504, #505, #506, #507, #508, #509): SubD cage point cleanup,
   // #509 [P2]: Mesh/SubD/Select commands, Viewport split, SectionBar, CAM & FEA localized in KO
   const toSubdCmd = commands.find(c => c.id === 'subd-from-body')!;
   const toBrepCmd = commands.find(c => c.id === 'convert-mesh-to-cad')!;
-  assert.equal(localizedRibbonLabel(toSubdCmd, (k, v) => studioT('ko', k, v)), 'SubD 변환');
+  assert.equal(localizedRibbonLabel(toSubdCmd, (k, v) => studioT('ko', k, v)), '솔리드 → SubD');
   assert.equal(localizedRibbonLabel(toBrepCmd, (k, v) => studioT('ko', k, v)), 'B-Rep 변환');
   assert.equal(studioT('ko', 'viewport.layout.fourUp'), '4분할');
   assert.equal(studioT('ko', 'sectionBar.excludeSelected'), '선택한 인스턴스 제외');

@@ -43,6 +43,14 @@ export function jointLimitUnitsFor(type: JointType): JointLimitUnits {
   return { range: '°', velocity: '°/s', effort: 'N·mm' };
 }
 
+/** Sensible default limit values (in user units) shown & pre-filled when a joint has no saved limits yet (#1377). */
+export function defaultJointLimitDraftFor(type: JointType): JointLimitDraft {
+  if (type === 'prismatic') {
+    return { lower: '-50', upper: '50', velocity: '100', effort: '50' };
+  }
+  return { lower: '-90', upper: '90', velocity: '90', effort: '5000' };
+}
+
 function formatDraftNumber(value: number | undefined): string {
   if (value === undefined || !Number.isFinite(value)) return '';
   const rounded = Math.round(value * 1e6) / 1e6;
@@ -64,6 +72,20 @@ export function jointLimitDraftFromJoint(
     velocity: formatDraftNumber(userValues?.velocity),
     effort: formatDraftNumber(userValues?.effort),
   };
+}
+
+/**
+ * Initial form draft for `JointLimitEditor`: preserves existing saved/solved limits,
+ * and pre-fills sensible defaults when a joint has no limits yet so clicking "Save limits"
+ * persists real finite limits and clears `LIMITS_MISSING` immediately (#1377).
+ */
+export function jointLimitEditorInitialDraft(
+  joint: Pick<Joint, 'key' | 'type' | 'limit'>,
+  doc?: Pick<StudioDoc, 'robot'>,
+): JointLimitDraft {
+  const existing = jointLimitDraftFromJoint(joint, doc);
+  const isEmpty = !existing.lower && !existing.upper && !existing.velocity && !existing.effort;
+  return isEmpty ? defaultJointLimitDraftFor(joint.type) : existing;
 }
 
 function parseOptionalFinite(raw: string): { ok: true; value: number | undefined } | { ok: false } {

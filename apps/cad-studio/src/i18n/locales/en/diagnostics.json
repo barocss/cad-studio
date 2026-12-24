@@ -292,6 +292,7 @@
   "prereq.reason.edges": "Select one or more edges.",
   "prereq.reason.createShaftFirst": "Create or select a shaft first.",
   "prereq.reason.createSubdFirst": "Create a SubD body first.",
+  "prereq.reason.selectBrepForSubd": "Select one B-Rep solid or surface body to convert to a SubD control cage.",
   "prereq.reason.hollowFirst": "Hollow a solid body first.",
   "prereq.reason.fitTableFirst": "Load a fit table first (Library panel, FITS): none is built in.",
   "prereq.reason.fitClassFace": "Pick one cylindrical face (a bore or a shaft), or a side of a key, its keyseat or its keyway.",

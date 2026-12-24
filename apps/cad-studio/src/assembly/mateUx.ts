@@ -1,6 +1,9 @@
 import type { PartInstance } from '@barocss/cad-model/doc';
 import { hostOf } from '@barocss/cad-model/engine';
-import { BASE, type FaceTable, type Freedom, type Mate, type MateKind, type Problem } from '@barocss/cad-model/assembly';
+import { BASE, type FaceTable, type Freedom, type Mate, type MateKind, type MateRef, type Problem } from '@barocss/cad-model/assembly';
+
+/** Mate kind selectable in the Add Mate dropdown, including 1-DOF Revolute & Slider presets (#1377). */
+export type MateDraftKind = MateKind | 'auto' | 'revolute' | 'slider';
 
 export interface FaceOptionLabel {
   readonly id: string;
@@ -68,7 +71,7 @@ export interface MatePrereqReport {
  * before clicking faces blindly.
  */
 export function evaluateMatePrerequisites(
-  kind: MateKind | 'auto',
+  kind: MateDraftKind,
   tableFor: (part: string) => FaceTable | undefined,
   instances: readonly PartInstance[],
   mates: readonly Mate[],
@@ -381,9 +384,10 @@ export interface FilteredFaceEntries {
 const ORIGIN_PLANE_RE = /^origin:(xy|xz|yz)$/;
 
 /** Returns whether an origin plane (XY/XZ/YZ) is a valid reference for the given mate kind (#1028). */
-export function mateKindAcceptsOriginPlane(kind: MateKind | 'auto'): boolean {
+export function mateKindAcceptsOriginPlane(kind: MateDraftKind): boolean {
   return (
     kind !== 'concentric'
+    && kind !== 'revolute'
     && kind !== 'gear'
     && kind !== 'screw'
     && kind !== 'slot'
@@ -400,7 +404,7 @@ export function mateKindAcceptsOriginPlane(kind: MateKind | 'auto'): boolean {
 export function filterCompatibleFaceEntries(
   entries: readonly string[],
   table: FaceTable | undefined,
-  kind: MateKind | 'auto',
+  kind: MateDraftKind,
 ): FilteredFaceEntries {
   const totalCount = entries.length;
   if (kind === 'auto' || !table || totalCount === 0) {
@@ -413,9 +417,12 @@ export function filterCompatibleFaceEntries(
     if (!fk) return true;
     switch (kind) {
       case 'concentric':
+      case 'revolute':
       case 'cylindrical':
       case 'screw':
         return fk === 'cylinder' || fk === 'circle' || fk === 'cone' || fk === 'sphere';
+      case 'slider':
+        return fk === 'cylinder' || fk === 'circle' || fk === 'cone' || fk === 'plane' || fk === 'line' || fk === 'slot';
       case 'gear':
         return fk === 'cylinder' || fk === 'circle' || fk === 'cone';
       case 'slot':
@@ -512,4 +519,154 @@ export function localizeLinkMassIssueMessage(
       : t('jointsPanel.problem.massless', { part: linkLabel });
   }
   return `${linkLabel}: ${issue.message}`;
+}
+
+function applyMat3(R: readonly number[], v: readonly number[]): [number, number, number] {
+  return [
+    R[0]! * v[0]! + R[1]! * v[1]! + R[2]! * v[2]!,
+    R[3]! * v[0]! + R[4]! * v[1]! + R[5]! * v[2]!,
+    R[6]! * v[0]! + R[7]! * v[1]! + R[8]! * v[2]!,
+  ];
+}
+
+function dot3(a: readonly number[], b: readonly number[]): number {
+  return a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+}
+
+function norm3(v: readonly number[]): [number, number, number] | null {
+  const l = Math.hypot(v[0]!, v[1]!, v[2]!);
+  if (!(l > 1e-9)) return null;
+  return [v[0]! / l, v[1]! / l, v[2]! / l];
+}
+
+function eulerRotationMatrixDeg(rotation: readonly [number, number, number]): readonly number[] {
+  const deg = Math.PI / 180;
+  const cx = Math.cos((rotation[0] ?? 0) * deg), sx = Math.sin((rotation[0] ?? 0) * deg);
+  const cy = Math.cos((rotation[1] ?? 0) * deg), sy = Math.sin((rotation[1] ?? 0) * deg);
+  const cz = Math.cos((rotation[2] ?? 0) * deg), sz = Math.sin((rotation[2] ?? 0) * deg);
+  // R = Rz * Ry * Rx (matches @barocss/cad-model placement rotationMatrix)
+  return [
+    cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx,
+    sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx,
+    -sy, cy * sx, cy * cx,
+  ];
+}
+
+function partWorldTransform(
+  part: string,
+  instances: readonly PartInstance[],
+): { readonly R: readonly number[]; readonly t: readonly [number, number, number] } {
+  if (part === BASE) return { R: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] };
+  const host = part.split('/')[0]!;
+  const inst = instances.find(i => i.id === host);
+  if (!inst) return { R: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] };
+  return {
+    R: eulerRotationMatrixDeg(inst.rotation),
+    t: [inst.position[0] ?? 0, inst.position[1] ?? 0, inst.position[2] ?? 0],
+  };
+}
+
+interface WorldPlaneCandidate {
+  readonly faceId: string;
+  readonly normal: [number, number, number];
+  readonly point: [number, number, number];
+}
+
+function collectWorldPlanes(
+  part: string,
+  table: FaceTable | undefined,
+  instances: readonly PartInstance[],
+): WorldPlaneCandidate[] {
+  const out: WorldPlaneCandidate[] = [];
+  const { R, t } = partWorldTransform(part, instances);
+  if (table) {
+    for (const [faceId, face] of Object.entries(table)) {
+      if (face?.kind !== 'plane') continue;
+      const n = norm3(applyMat3(R, face.normal));
+      if (!n) continue;
+      const p = applyMat3(R, face.point);
+      out.push({ faceId, normal: n, point: [p[0] + t[0], p[1] + t[1], p[2] + t[2]] });
+    }
+  }
+  const originPlanes: readonly [string, readonly [number, number, number]][] = [
+    ['origin:xy', [0, 0, 1]],
+    ['origin:xz', [0, 1, 0]],
+    ['origin:yz', [1, 0, 0]],
+  ];
+  for (const [faceId, localN] of originPlanes) {
+    const n = norm3(applyMat3(R, localN));
+    if (!n) continue;
+    out.push({ faceId, normal: n, point: [t[0], t[1], t[2]] });
+  }
+  return out;
+}
+
+/**
+ * Builds the companion mate needed to turn a 2-DOF coaxial `concentric` mate into a true
+ * 1-DOF `revolute` (hinge: axial lock) or `slider` (prismatic: rotation lock) joint (#1377).
+ */
+export function buildJointPresetCompanionMate(options: {
+  readonly preset: 'revolute' | 'slider';
+  readonly companionId: string;
+  readonly primary: Mate;
+  readonly solvedInstances: readonly PartInstance[];
+  readonly tableFor: (part: string) => FaceTable | undefined;
+}): Mate | null {
+  const { preset, companionId, primary, solvedInstances, tableFor } = options;
+  if (primary.kind !== 'concentric') return null;
+  const tableA = tableFor(primary.a.part);
+  const tableB = tableFor(primary.b.part);
+  const faceA = tableA?.[primary.a.face];
+  if (!faceA || !('axis' in faceA) || !faceA.axis) return null;
+  const { R: rA } = partWorldTransform(primary.a.part, solvedInstances);
+  const worldAxis = norm3(applyMat3(rA, faceA.axis));
+  if (!worldAxis) return null;
+
+  const planesA = collectWorldPlanes(primary.a.part, tableA, solvedInstances);
+  const planesB = collectWorldPlanes(primary.b.part, tableB, solvedInstances);
+
+  if (preset === 'revolute') {
+    const perpA = planesA.find(p => Math.abs(dot3(p.normal, worldAxis)) > 0.99);
+    const perpB = planesB.find(p => Math.abs(dot3(p.normal, worldAxis)) > 0.99);
+    if (!perpA || !perpB) return null;
+    const sameDir = dot3(perpA.normal, perpB.normal) >= 0;
+    const signedDist = dot3(
+      [perpB.point[0] - perpA.point[0], perpB.point[1] - perpA.point[1], perpB.point[2] - perpA.point[2]],
+      perpA.normal,
+    );
+    const roundedDist = Math.round(signedDist * 1e6) / 1e6;
+    const refA: MateRef = { part: primary.a.part, face: perpA.faceId };
+    const refB: MateRef = { part: primary.b.part, face: perpB.faceId };
+    if (Math.abs(roundedDist) < 1e-3) {
+      return {
+        id: companionId,
+        kind: 'coincident',
+        a: refA,
+        b: refB,
+        ...(sameDir ? { flip: true } : {}),
+      };
+    }
+    return {
+      id: companionId,
+      kind: 'distance',
+      a: refA,
+      b: refB,
+      distance: roundedDist,
+      ...(sameDir ? { flip: true } : {}),
+    };
+  }
+
+  // preset === 'slider': lock rotation about worldAxis with an Angle mate between two planes perpendicular to worldAxis.
+  const sideA = planesA.find(p => Math.abs(dot3(p.normal, worldAxis)) < 0.05);
+  const sideB = planesB.find(p => Math.abs(dot3(p.normal, worldAxis)) < 0.05);
+  if (!sideA || !sideB) return null;
+  const cos = Math.max(-1, Math.min(1, dot3(sideA.normal, sideB.normal)));
+  const angleDeg = Math.round((Math.acos(cos) * 180 / Math.PI) * 1e4) / 1e4;
+  return {
+    id: companionId,
+    kind: 'angle',
+    a: { part: primary.a.part, face: sideA.faceId },
+    b: { part: primary.b.part, face: sideB.faceId },
+    angle: angleDeg,
+  };
 }
