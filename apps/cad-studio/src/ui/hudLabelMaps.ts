@@ -5,6 +5,8 @@ export const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obj
   Type: 'hud.field.type',
   Radius: 'hud.field.radius',
   'Radius (mm)': 'hud.field.radiusMm',
+  'End radius (0: same)': 'hud.field.endRadiusZeroSame',
+  'Radius controls': 'hud.field.radiusControls',
   Angle: 'hud.field.angle',
   Thickness: 'hud.field.thickness',
   Depth: 'hud.field.depth',

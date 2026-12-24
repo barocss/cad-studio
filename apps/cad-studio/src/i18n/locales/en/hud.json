@@ -444,5 +444,7 @@
   "nodeEditor.targetEdges": "Target edges",
   "nodeEditor.edgeCount": "{count} edge(s)",
   "nodeEditor.stepUp": "Increase {label}",
-  "nodeEditor.stepDown": "Decrease {label}"
+  "nodeEditor.stepDown": "Decrease {label}",
+  "hud.field.endRadiusZeroSame": "End radius (0: same)",
+  "hud.field.radiusControls": "Radius controls"
 }

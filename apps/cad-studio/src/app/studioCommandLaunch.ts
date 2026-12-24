@@ -147,6 +147,24 @@ export function preferredPickFilterForPrereq(
   return null;
 }
 
+/**
+ * Returns true when an unavailable command's required pick filter conflicts with stale selection
+ * (e.g. clicking Draft or Shell while an edge is selected), so stale edges/faces are auto-cleared
+ * instead of letting Smart Edge Fillet hijack the next viewport click (#1343).
+ */
+export function shouldClearIncompatibleSelectionForPrereq(
+  selection: Pick<Selection, 'faces' | 'edges' | 'bodies'>,
+  nextFilter: 'all' | 'face' | 'edge' | 'body' | null,
+): boolean {
+  if (nextFilter === 'face') {
+    return selection.edges.length > 0 && selection.faces.length === 0;
+  }
+  if (nextFilter === 'edge') {
+    return selection.faces.length > 0 && selection.edges.length === 0;
+  }
+  return false;
+}
+
 /** Hide a stale active command HUD when a prerequisite notice is shown for a different command (#695). */
 export function shouldHideActiveHudForNotice(
   activeCmdId: string | null | undefined,
@@ -357,11 +375,12 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
           : prereq.action === 'sketch'
             ? `${prereq.reason} ${studioT(locale, 'prereq.hint.sketch')}`
             : prereq.reason;
-    if (view.onSelectPickFilter) {
-      const nextFilter = preferredPickFilterForPrereq(prereq, avail.reason);
-      if (nextFilter) {
-        view.onSelectPickFilter(nextFilter);
-      }
+    const nextFilter = preferredPickFilterForPrereq(prereq, avail.reason);
+    if (view.onSelectPickFilter && nextFilter) {
+      view.onSelectPickFilter(nextFilter);
+    }
+    if (shouldClearIncompatibleSelectionForPrereq(selection, nextFilter)) {
+      entry.select({ faces: [], edges: [], bodies: [] });
     }
     view.notice({
       title: `${cmdDisplayLabel} — ${prereq.pill}`,

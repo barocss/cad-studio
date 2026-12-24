@@ -2800,6 +2800,11 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const shiftPick = (d.mode === 'gizmo' && !!d.shiftPickHandle && !d.moved) || smartDirectShiftClick;
     if (d.mode === 'gizmo') setGizmoInteracting?.(false);
     if (d.mode === 'gizmo' && !shiftPick) {
+      if (d.hit?.kind === 'move-along' && !d.moved && d.gizmo?.moveAlong?.onClick) {
+        d.gizmo.moveAlong.onClick();
+        request();
+        return;
+      }
       if (!(d.handleFromFaceSurface && !d.moved)) {
         gizmoDrag(x, y, e.shiftKey, true, d);
         request();

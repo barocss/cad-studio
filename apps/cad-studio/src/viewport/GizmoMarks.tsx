@@ -315,7 +315,7 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
         <text x={label[0]} y={label[1]} className="gizmo-axis-label" fill={color} textAnchor="middle" dominantBaseline="central">{axisLabel}</text></g>);
     };
     for (const a of L.arrows) moveArrow(a, { kind: 'move', axis: a.axis }, 'move' + 'XYZ'[a.axis], 'XYZ'[a.axis], AXIS_COLORS[a.axis]);
-    if (L.along) moveArrow(L.along, { kind: 'move-along' }, 'moveAlong', L.along.label, 'var(--gizmo-neutral, #e8e9eb)');
+    if (L.along) moveArrow(L.along, { kind: 'move-along' }, 'moveAlong', L.along.label, L.along.color ?? 'var(--gizmo-neutral, #e8e9eb)');
     for (const c of L.cubes) {
       const active = same(drag?.hit ?? null, { kind: 'scale', axis: c.axis }), on = active || same(hot, { kind: 'scale', axis: c.axis }), half = c.axis === null ? 6.5 : 4.8, color = on ? HOT : c.axis === null ? 'var(--gizmo-neutral, #e8e9eb)' : AXIS_COLORS[c.axis];
       if (c.axis !== null) {

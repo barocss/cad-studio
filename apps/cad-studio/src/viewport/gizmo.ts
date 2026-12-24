@@ -49,8 +49,8 @@ export interface TransformGizmo {
   sessionKey?: string | number | object;
   /** Axes it moves along (with a plane square for each pair of them) and turns about (world X, Y, Z). */
   move?: readonly Axis3[];
-  /** One signed translation along a unit direction in world coordinates. */
-  moveAlong?: { direction: Vec3; label: string };
+  /** One signed translation along a unit direction in world coordinates (with optional accent color & click handler, e.g. Draft pull flip). */
+  moveAlong?: { direction: Vec3; label: string; color?: string; onClick?: () => void };
   turn?: readonly Axis3[];
   /** One rotation about a unit world direction, with an in-plane unit radial to draw its arc. */
   turnAlong?: { direction: Vec3; radial: Vec3; label: string };
@@ -164,7 +164,7 @@ export function layout(g: TransformGizmo, P: Projector) {
   const arrow = (direction: Vec3) => ({ from: P.project(at(g.origin, [[direction, 0.2 * s]])), to: P.project(at(g.origin, [[direction, s]])) });
   const dragVisible = ({ to }: { to: XY }) => Math.hypot(to[0] - o[0], to[1] - o[1]) >= 0.3 * GIZMO_PX;
   const arrows = move.map(axis => ({ axis, ...arrow(unitAxis(axis)) })).filter(dragVisible);
-  const directionArrow = g.moveAlong ? { ...arrow(g.moveAlong.direction), label: g.moveAlong.label } : null;
+  const directionArrow = g.moveAlong ? { ...arrow(g.moveAlong.direction), label: g.moveAlong.label, color: g.moveAlong.color } : null;
   const along = directionArrow && dragVisible(directionArrow) ? directionArrow : null;
   const planes = PAIRS.filter(([a, b]) => move.includes(a) && move.includes(b)).map(axes => {
     // Between the two arrows (positive axes), as CAD tools place them.

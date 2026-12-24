@@ -1,5 +1,6 @@
 import { avoidHoleTangentWallOnDrag, avoidPlanarCutCylinderTangencyOnDrag } from './holeDragTangentGuard';
 import { PATTERN_MAX_SAFE_COUNT, resolveDraftMaxSafeDeg, resolveExtrudeMaxSafeDraftDeg, resolveProactiveFieldMax } from '../app/gizmoSafeLimits';
+import { collectEdgeSegments3D } from '../app/filletTangentAndBottleneck';
 import { resolveCurvePatternGuideSpec, type CurvePatternGuideSpec } from './curvePatternGuide';
 import { resolveSketchNodePlane } from '../app/splitToolPicker';
 import { toWorld } from '@barocss/cad-model/sketch';
@@ -501,6 +502,102 @@ export function resolveHoleAngleGizmoSpec(
     };
   }
   return null;
+}
+
+export interface DraftPullArrowSpec {
+  readonly direction: Vec3;
+  readonly label: string;
+}
+
+/**
+ * Computes the live 3D pull-direction arrow vector and label (`+Z` / `-Z` / `+X` / `-X` / `+Y` / `-Y`)
+ * for an active `draft` command so clicking `⇄` (or clicking the arrow in-canvas) flips the visual
+ * arrow immediately in sync with the 3D draft preview (#1343).
+ */
+export function resolveDraftPullArrowSpec(values: Values): DraftPullArrowSpec {
+  const direction = parseDraftPullDirection(values.pull);
+  const raw = String(values.pull ?? 'z').trim();
+  let label = '+Z';
+  if (/^-?[xyz]$/i.test(raw)) {
+    const upper = raw.toUpperCase();
+    label = upper.startsWith('-') ? upper : `+${upper}`;
+  } else {
+    label = 'Pull';
+  }
+  return { direction, label };
+}
+
+/**
+ * Anchors the primary Fillet/Chamfer gizmo handle directly at the true 3D midpoint of the active
+ * selected edge (using polyline arc-length midpoint from `collectEdgeSegments3D`, falling back to
+ * `(edge.a + edge.b) / 2`) so the gizmo arrow and inline value badge never drift into empty space
+ * on back edges or oversized radii (#1344).
+ */
+export function resolveSelectedEdgeAnchorFrame(
+  active: GizmoActiveInput,
+  bodies: readonly BodyResult[],
+  rawFrame: { readonly at: Vec3; readonly dir: Vec3 },
+): { readonly at: Vec3; readonly dir: Vec3 } {
+  if (!active || (active.cmd.id !== 'fillet' && active.cmd.id !== 'chamfer')) return rawFrame;
+  const edges = active.ctx?.selection?.edges;
+  if (!edges || edges.length === 0) return rawFrame;
+  const pick = edges[edges.length - 1]!;
+  const mesh = bodies[pick.body]?.mesh;
+  const edge = mesh?.edges[pick.edge];
+  if (!mesh || !edge) return rawFrame;
+
+  let mid: Vec3 | null = null;
+  const segs = collectEdgeSegments3D(mesh, pick.edge);
+  if (segs.length > 0) {
+    let totalLen = 0;
+    const lengths: number[] = [];
+    for (const [a, b] of segs) {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      lengths.push(len);
+      totalLen += len;
+    }
+    if (totalLen > 1e-9) {
+      let acc = 0;
+      const half = totalLen * 0.5;
+      for (let i = 0; i < segs.length; i++) {
+        const len = lengths[i]!;
+        if (acc + len >= half || i === segs.length - 1) {
+          const t = len > 1e-9 ? Math.max(0, Math.min(1, (half - acc) / len)) : 0.5;
+          const [a, b] = segs[i]!;
+          mid = [
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            a[2] + (b[2] - a[2]) * t,
+          ];
+          break;
+        }
+        acc += len;
+      }
+    }
+  }
+  if (!mid && edge.a && edge.b) {
+    const candidate: Vec3 = [
+      (edge.a[0] + edge.b[0]) * 0.5,
+      (edge.a[1] + edge.b[1]) * 0.5,
+      (edge.a[2] + edge.b[2]) * 0.5,
+    ];
+    if (isFiniteVec3(candidate)) mid = candidate;
+  }
+  if (!mid || !isFiniteVec3(mid)) return rawFrame;
+
+  let dir: Vec3 = rawFrame.dir;
+  const normals = edge.faces
+    .map(fi => mesh.faces[fi]?.normal)
+    .filter((n): n is Vec3 => Boolean(n && isFiniteVec3(n)));
+  if (normals.length === 2) {
+    const bisector = normalizeVec3([
+      normals[0]![0] + normals[1]![0],
+      normals[0]![1] + normals[1]![1],
+      normals[0]![2] + normals[1]![2],
+    ]);
+    if (bisector) dir = bisector;
+  }
+  return { at: mid, dir };
 }
 
 /**
@@ -1614,8 +1711,29 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         rangeDeg: [spec.min, safeMaxDeg2],
       });
     }
+    const pullArrow = resolveDraftPullArrowSpec(active.values);
+    const flipDraftPull = () => {
+      setActive(a => {
+        if (!a || a.cmd.id !== 'draft') return a;
+        const cur = String(a.values.pull ?? 'z');
+        if (!/^-?[xyz]$/i.test(cur)) return a;
+        const nextPull = cur.startsWith('-') ? cur.slice(1) : `-${cur}`;
+        return { ...a, values: patchValues(a.cmd, a.ctx, a.values, { pull: nextPull }), preview: 'busy' };
+      });
+    };
     return {
       origin: spec.origin,
+      moveAlong: {
+        direction: pullArrow.direction,
+        label: pullArrow.label,
+        color: '#f59e0b',
+        onClick: flipDraftPull,
+      },
+      onMove: (delta, done) => {
+        if (!done) return;
+        const proj = delta[0] * pullArrow.direction[0] + delta[1] * pullArrow.direction[1] + delta[2] * pullArrow.direction[2];
+        if (proj < -2) flipDraftPull();
+      },
       turnRings,
       cancelOnEscape: true,
       onCancel: () => {
@@ -1992,13 +2110,13 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
           const isNegPull = pullRaw.startsWith('-');
           const at: Vec3 = [center[0], center[1], center[2]];
           at[axisIdx] = neutralVal;
-          const posAxisDir: Vec3 = axisIdx === 0 ? [1, 0, 0] : axisIdx === 1 ? [0, 1, 0] : [0, 0, 1];
           const minCoord = body.mesh.bounds.min[axisIdx];
           const maxCoord = body.mesh.bounds.max[axisIdx];
           nonDeg.push({
             key: 'neutral',
             at,
-            dir: isNegPull ? posAxisDir : pullDir,
+            dir: pullDir,
+            scale: isNegPull ? -1 : 1,
             min: Number.isFinite(minCoord) ? minCoord : -10000,
             max: Number.isFinite(maxCoord) ? maxCoord : 10000,
             step: 0.5,
@@ -2159,31 +2277,24 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     const canWrite = () => canUseHandle() && (!(history || savedOffset || worldAngle) || (!!readActive && canPatch(readActive())));
     if (pair && !Number.isFinite(value2)) return EMPTY_HANDLES;
     const rawFrame = history?.frame ?? h;
-    // Adjust visual handle anchor & orientation for boundary/negative states (#1317):
+    // Adjust visual handle anchor & orientation for boundary/negative states (#1317, #1344):
     // 1. Extrude negative distance: flip arrow direction along -normal so it points outward along the extrusion.
     // 2. Offset Face: translate anchor by `dir * d` so the arrow stays attached to the offset face (e.g. +500 mm).
-    // 3. Fillet/Chamfer oversized refusal (e.g. 50 mm on 10 mm box): clamp display offset to effectiveMax so the arrow stays on-screen.
+    // 3. Fillet/Chamfer: anchor directly on the active selected edge's 3D midpoint so the arrow and inline
+    //    badge never float in empty space on back edges or oversized radii (#1344).
+    const anchoredEdgeFrame =
+      !history && active && (handleCmd.id === 'fillet' || handleCmd.id === 'chamfer') && (h.key === 'radius' || h.key === 'distance')
+        ? resolveSelectedEdgeAnchorFrame(active, bodies, rawFrame)
+        : rawFrame;
     const frameDir: Vec3 = flipNegativeExtrudeArrow
-      ? [-rawFrame.dir[0], -rawFrame.dir[1], -rawFrame.dir[2]]
-      : rawFrame.dir;
-    let frameAt: Vec3 = rawFrame.at;
+      ? [-anchoredEdgeFrame.dir[0], -anchoredEdgeFrame.dir[1], -anchoredEdgeFrame.dir[2]]
+      : anchoredEdgeFrame.dir;
+    let frameAt: Vec3 = anchoredEdgeFrame.at;
     if (handleCmd.id === 'offset-face' && h.key === 'd' && Number.isFinite(value) && active?.preview !== 'error') {
       frameAt = [
         rawFrame.at[0] + rawFrame.dir[0] * value,
         rawFrame.at[1] + rawFrame.dir[1] * value,
         rawFrame.at[2] + rawFrame.dir[2] * value,
-      ];
-    } else if (
-      (handleCmd.id === 'fillet' || handleCmd.id === 'chamfer')
-      && (h.key === 'radius' || h.key === 'distance')
-      && Number.isFinite(effectiveMax)
-      && value > effectiveMax
-    ) {
-      const pullBack = value - effectiveMax;
-      frameAt = [
-        rawFrame.at[0] - rawFrame.dir[0] * pullBack,
-        rawFrame.at[1] - rawFrame.dir[1] * pullBack,
-        rawFrame.at[2] - rawFrame.dir[2] * pullBack,
       ];
     }
     const frame = { at: frameAt, dir: frameDir };

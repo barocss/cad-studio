@@ -758,7 +758,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         );
         if (store.get()?.exprDrafts?.[field.key]) updateExprDraft(field.key, null);
       };
-      const resolvedMinB =
+      const baseMinB =
         numberRule === 'open-unit'
           ? 0.05
           : numberRule === 'nonzero'
@@ -769,6 +769,10 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           ? 0.95
           : Number(domainFieldMeta.maxOverride ?? bounds.max ?? field.max ?? Infinity);
       const resolvedMaxB = proactiveMax !== null ? Math.min(baseMaxB, proactiveMax) : baseMaxB;
+      const resolvedMinB =
+        numberRule === 'draft-angle' && proactiveMax !== null && Number.isFinite(proactiveMax)
+          ? Math.max(baseMinB, -proactiveMax)
+          : baseMinB;
       const applySteppedDelta = (dir: 1 | -1, shiftKey = false) => {
         const cur = Number(value);
         if (!Number.isFinite(cur)) return;
@@ -864,7 +868,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             onUpdateDraft={next => updateExprDraft(field.key, next)}
             onCommit={(raw, promos) => commitExpression(raw, promos)}
           />
-        : <Input className={FIELD + ' pr-11!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber && numberRule ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={nativeInputStep} min={numberRule === 'nonzero' ? undefined : domainFieldMeta.minOverride ?? bounds.min ?? field.min} max={Number.isFinite(resolvedMaxB) ? resolvedMaxB : undefined} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
+        : <Input className={FIELD + ' pr-11!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber && numberRule ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={nativeInputStep} min={numberRule === 'nonzero' ? undefined : Number.isFinite(resolvedMinB) ? resolvedMinB : undefined} max={Number.isFinite(resolvedMaxB) ? resolvedMaxB : undefined} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
             onPaste={e => {
               const pasted = e.clipboardData.getData('text');
               if (!isExpressionText(pasted)) return;
@@ -1004,16 +1008,26 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           const rawMax = proactiveMax !== null
             ? Math.min(Number(domainFieldMeta.maxOverride ?? bounds.max ?? field.max ?? Infinity), proactiveMax)
             : (domainFieldMeta.maxOverride ?? bounds.max ?? field.max);
+          const diagSafeMax =
+            errorDiagnostic?.safeRepair?.fieldKey === field.key
+            && Number.isFinite(errorDiagnostic.safeRepair.value)
+            && errorDiagnostic.safeRepair.value > 0
+              ? errorDiagnostic.safeRepair.value
+              : null;
           const sMax = Number.isFinite(rawMax) && Number(rawMax) <= 360
             ? Number(rawMax)
-            : field.kind === 'deg'
-              ? 90
-              : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
+            : diagSafeMax !== null
+              ? diagSafeMax
+              : field.kind === 'deg'
+                ? 90
+                : preview === 'error'
+                  ? 25
+                  : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
           const sMin = numberRule === 'nonzero'
             ? -sMax
-            : Number.isFinite(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
-              ? Number(domainFieldMeta.minOverride ?? bounds.min ?? field.min)
-              : field.kind === 'deg' ? -45 : 0.1;
+            : Number.isFinite(resolvedMinB)
+              ? resolvedMinB
+              : field.kind === 'deg' ? -44 : 0.1;
           const rawStep = resolveHudNumericStep({
             cmdId: active.cmd.id,
             field,
@@ -1301,15 +1315,22 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         if (!isEdgeRound || preview !== 'error' || !active.ctx.selection.edges.length) return null;
         if (!shouldDiagnoseFilletBottleneck(view.error, Boolean(missingCommandField(fields, active.values)))) return null;
         const fieldKey = active.cmd.id === 'chamfer' ? 'distance' : 'radius';
+        // Single Source of Truth (#1344): when FeatureFailureNotice already presents a unified
+        // safeRepair for this exact field, do not render a second duplicate/conflicting limit card.
+        if (errorDiagnostic?.safeRepair && errorDiagnostic.safeRepair.fieldKey === fieldKey) return null;
         const requested = Number(active.values[fieldKey]);
         if (!Number.isFinite(requested) || requested <= 0) return null;
         const bottleneck = diagnoseFilletBottleneck(active.ctx.bodies, active.ctx.selection.edges, requested);
         if (!bottleneck) return null;
+        const readableEdgeName = bottleneck.edgeName
+          .split('|')
+          .map(part => translateHudStepText(locale, humanizeFaceName(part.trim(), active.ctx.doc)))
+          .join(' / ');
         return (
           <InspectorCallout tone="warning" data-hud-bottleneck-hint="true" data-bottleneck-max-radius={String(bottleneck.maxSafeRadiusMm)}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[12px]">
-                {t('hud.fillet.bottleneckHint', { edge: bottleneck.edgeName, max: String(bottleneck.maxSafeRadiusMm) })}
+                {t('hud.fillet.bottleneckHint', { edge: readableEdgeName, max: String(bottleneck.maxSafeRadiusMm) })}
               </span>
               <Button
                 type="button"

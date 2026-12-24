@@ -3949,6 +3949,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
       || previewMode !== 'none' || cageEd.session || skel.session || inPlace
       || !fresh || busy || editNode !== null || workspace !== 'Design'
       || marker !== null || variants.showing || measure
+      || Boolean(notice?.inputPick)
     ) {
       return [];
     }
@@ -3964,7 +3965,7 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   }, [
     active, sketch, section, rendering, drawing, assembly.draft, instDrag,
     previewMode, cageEd.session, skel.session, inPlace, fresh, busy, editNode,
-    workspace, marker, variants.showing, measure, ctx, smartEdgeMode, smartFaceMode, studioLocale,
+    workspace, marker, variants.showing, measure, notice?.inputPick, ctx, smartEdgeMode, smartFaceMode, studioLocale,
   ]);
 
   const smartDirectHandles: FeatureHandle[] = useMemo(() => {

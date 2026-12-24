@@ -23,7 +23,7 @@ import { awaitingBandSurfaceSides, awaitingMirrorPlane, awaitingStudioRevolveAxi
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { commandNumberRule, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
 import { isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../app/commandZeroNeutral';
-import { PATTERN_MAX_SAFE_COUNT } from '../app/gizmoSafeLimits';
+import { computeShellSafeMaxThicknessMm, PATTERN_MAX_SAFE_COUNT } from '../app/gizmoSafeLimits';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
 import type { EngineClient, ProposalOverlay } from '../engine/client';
 import { buildDragToolProposalOverlay, DRAG_OVERLAY_SETTLE_MS, extractDragToolPreviewSpec } from '../app/dragToolPreview';
@@ -249,7 +249,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
               recoveryHint: hint,
             }
           : undefined;
-        setActive(a => a === active ? { ...a, preview: 'error', error: { title, hint, detail: '', ...(rangeDiag ? { diagnostic: rangeDiag } : {}) } } : a);
+        setActive(a => a === active ? { ...a, preview: 'error', clampedPreview: undefined, error: { title, hint, detail: '', ...(rangeDiag ? { diagnostic: rangeDiag } : {}) } } : a);
         return;
       }
       if (isZeroDeltaCommandNeutral(active)) {
@@ -524,6 +524,16 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
             origin: 'hud',
           });
           const safeRepair = resolvedDiag?.safeRepair ?? null;
+          // Discard a stale Shell fallback whose thickness exceeds the single-source safe cavity max
+          // (e.g. 8 mm on an 8 mm tall open-top body where the floor collapses to 0 mm, #1344).
+          if (fallback && cmd.id === 'shell') {
+            const shellBody = ctx.bodies[ctx.selection.bodies[0] ?? ctx.selection.faces[0]?.body ?? 0];
+            const shellSafeMax = computeShellSafeMaxThicknessMm(shellBody?.mesh.bounds);
+            const fallbackT = Number(fallback.values.t ?? fallback.values.thickness);
+            if (shellSafeMax !== null && Number.isFinite(fallbackT) && fallbackT > shellSafeMax + 1e-6) {
+              fallback = null;
+            }
+          }
           if (
             safeRepair &&
             safeRepair.fieldKey in values &&
@@ -532,7 +542,12 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           ) {
             const wantNum = Number(values[safeRepair.fieldKey]);
             const fallbackNum = fallback ? Number(fallback.values[safeRepair.fieldKey]) : NaN;
+            const isLowerBoundViolation =
+              (cmd.id === 'shell' || cmd.id === 'fillet' || cmd.id === 'chamfer')
+              && Number.isFinite(wantNum)
+              && wantNum <= 0;
             const repairIsCloser =
+              isLowerBoundViolation ||
               !fallback ||
               !Number.isFinite(fallbackNum) ||
               (Number.isFinite(wantNum) && Math.abs(safeRepair.value - wantNum) < Math.abs(fallbackNum - wantNum) - 1e-6);
