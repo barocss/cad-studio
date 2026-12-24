@@ -423,5 +423,7 @@
   "prereq.reason.snapFitFace": "스냅핏 후크를 배치할 평면 면 1개를 선택하세요.",
   "emboss.error.profilePastBoundary": "곡면 엠보스 프로파일이 대상 면의 경계를 벗어납니다. 프로파일 크기를 줄이거나 더 넓은 대상 면을 선택하세요.",
   "emboss.error.selfIntersects": "곡률이 큰 구간에서 곡면 엠보스 형상이 접히거나 자기교차됩니다. 깊이를 줄이거나 프로파일 위치를 조정하세요.",
-  "deleteFace.healThroughHole": "관통 구멍 치유"
+  "deleteFace.healThroughHole": "관통 구멍 치유",
+  "prereq.reason.unexplodedTextSketch": "이 스케치에 미분해 텍스트가 포함되어 있습니다. 먼저 '텍스트 경로로 분해'를 실행해 프로파일 곡선으로 변환하세요.",
+  "prereq.reason.unexplodedTextSketchIndexed": "스케치 {index}에 미분해 텍스트가 포함되어 있습니다. 먼저 '텍스트 경로로 분해'를 실행하세요."
 }

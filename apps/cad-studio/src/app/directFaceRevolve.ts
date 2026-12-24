@@ -33,6 +33,7 @@ import {
 import type { SketchNode } from '@barocss/cad-model/doc';
 import { toLocal, xyPlane } from '@barocss/cad-model/sketch';
 import { humanizeFaceName } from './humanizeEntityIds';
+import { isUnexplodedTextSketchNode } from '../sketch/openPathSweepBridge';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 const EPS = 1e-4;
@@ -273,6 +274,10 @@ export const STUDIO_REVOLVE_COMMAND: Command = {
       if (!faceProfile) return { ok: false, reason: curvedFaceRefusal() };
       return { ok: true };
     }
+    const textProfile = extrudeProfile(ctx);
+    if (textProfile && isUnexplodedTextSketchNode(textProfile.node)) {
+      return { ok: true };
+    }
     const base = BASE_REVOLVE.available(ctx);
     if (base.ok) return base;
     if (/sketch|profile/i.test(base.reason) && !/open|text/i.test(base.reason)) {
@@ -424,12 +429,35 @@ function wrapSolidFaceOnlyCommand(base: Command): Command {
   };
 }
 
+const EXTRUDE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+
+function wrapStudioExtrudeCommand(base: Command): Command {
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      const profile = extrudeProfile(ctx);
+      if (profile && isUnexplodedTextSketchNode(profile.node)) {
+        return { ok: true };
+      }
+      return base.available(ctx);
+    },
+  };
+}
+
 const MCAD_AXIS_WRAPPED = new WeakMap<Command, Command>();
 
-/** Resolve Studio command wrappers (`revolve` direct face, `union`/`difference`/`intersect` Combine HUD, `#1173` axis-unconstrained Hole/Pattern/Mirror, and solid-face open-sheet guards). */
+/** Resolve Studio command wrappers (`revolve` direct face, `extrude` unexploded text, `union`/`difference`/`intersect` Combine HUD, `#1173` axis-unconstrained Hole/Pattern/Mirror, and solid-face open-sheet guards). */
 const FRAME_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 
 export function resolveStudioCommand(cmd: Command): Command {
+  if (cmd.id === 'extrude') {
+    let wrapped = EXTRUDE_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioExtrudeCommand(cmd);
+      EXTRUDE_STUDIO_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
   if (cmd.id === 'revolve') return STUDIO_REVOLVE_COMMAND;
   if (cmd.id === 'frame-miter') return FRAME_MITER_COMMAND;
   if (cmd.id === 'frame' || cmd.id === 'frame-member' || cmd.id === 'gusset') {

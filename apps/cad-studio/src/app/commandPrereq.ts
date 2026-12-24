@@ -92,6 +92,13 @@ const KO_LIBRARY_CATALOG_NOUNS: Readonly<Record<string, string>> = {
 
 /** Localize well-known English kernel prerequisite reasons so KO tooltips/notices never mix EN + KO (#546, #695). */
 export function localizePrereqReason(cleaned: string, locale: StudioLocale): string {
+  if (/^this sketch contains unexploded text\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.unexplodedTextSketch');
+  }
+  const unexplodedIndexed = cleaned.match(/^sketch\s+(\d+)\s+contains unexploded text\b/i);
+  if (unexplodedIndexed) {
+    return studioT(locale, 'prereq.reason.unexplodedTextSketchIndexed', { index: unexplodedIndexed[1] });
+  }
   if (/^select a face and shift-select its straight edge\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.pivotFace');
   }

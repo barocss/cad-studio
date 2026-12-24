@@ -2,7 +2,7 @@ import { PATTERN_MAX_SAFE_COUNT } from '../../app/gizmoSafeLimits';
 import type { CurvePatternGuideSpec } from '../curvePatternGuide';
 import { resolveSketchNodePlane } from '../../app/splitToolPicker';
 import { sketchShapes, toWorld } from '@barocss/cad-model/sketch';
-import { dimNumber, type ModelNode } from '@barocss/cad-model/doc';
+import { dimNumber, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
 import type { HandleSpec, Values } from '@barocss/cad-model/app';
 import {
@@ -44,10 +44,19 @@ export function resolveCircularPatternRingSpec(
   const body = targetBodyOf(active, bodies);
   const center = bodyBoundsCenter(body);
   const customOrigin = values.axis === 'picked' || values.axis === 'custom' ? parseOptionalVec3(values.axisOrigin) : null;
+  const axisAt0 = parseOptionalNumber(values.axisAt0);
+  const axisAt1 = parseOptionalNumber(values.axisAt1);
+  const axisAtOrigin: Vec3 | null = axisAt0 !== null && axisAt1 !== null
+    ? (values.axis === 'x'
+        ? [center[0], axisAt0, axisAt1]
+        : values.axis === 'y'
+          ? [axisAt0, center[1], axisAt1]
+          : [axisAt0, axisAt1, center[2]])
+    : null;
   const origin: Vec3 = customOrigin ?? [
-    parseOptionalNumber(values.pivotX) ?? parseOptionalNumber(values.px) ?? center[0],
-    parseOptionalNumber(values.pivotY) ?? parseOptionalNumber(values.py) ?? center[1],
-    parseOptionalNumber(values.pivotZ) ?? parseOptionalNumber(values.pz) ?? center[2],
+    parseOptionalNumber(values.pivotX) ?? parseOptionalNumber(values.px) ?? axisAtOrigin?.[0] ?? center[0],
+    parseOptionalNumber(values.pivotY) ?? parseOptionalNumber(values.py) ?? axisAtOrigin?.[1] ?? center[1],
+    parseOptionalNumber(values.pivotZ) ?? parseOptionalNumber(values.pz) ?? axisAtOrigin?.[2] ?? center[2],
   ];
 
   // Project body center relative to pivot onto the plane orthogonal to axis for a natural radial reference.
@@ -225,6 +234,31 @@ export function resolveLoftHandleSpecs(
     { key: 'startMagnitude', at: start.centroid, dir: startDir, min: 0, max: 5, step: 0.1, unit: '×', scale: 0.05 },
     { key: 'endMagnitude', at: end.centroid, dir: endDir, min: 0, max: 5, step: 0.1, unit: '×', scale: 0.05 },
   ];
+}
+
+/**
+ * Computes start & end tangent magnitude 3D drag handles directly from a committed `surface-loft`
+ * (or `loft`) node's section sketch indices for timeline re-edit (#1509).
+ */
+export function resolveLoftHandleSpecsFromNode(
+  node: ModelNode | undefined,
+  doc: StudioDoc | undefined,
+  bodies: readonly BodyResult[],
+): HandleSpec[] {
+  if (!node || !doc || node.kind !== 'surface-loft' || !Array.isArray(node.sections) || node.sections.length < 2) {
+    return [];
+  }
+  return resolveLoftHandleSpecs(
+    {
+      cmd: { id: 'surface-loft' },
+      ctx: {
+        doc,
+        selection: { bodies: [], faces: [], edges: [], sketches: [...node.sections] },
+      },
+      values: {},
+    },
+    bodies,
+  );
 }
 
 export interface SweepCurveGizmoSpecs {

@@ -3,6 +3,10 @@ import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateConstructionPlaneNode, type BodyResult, type Vec3 } from '@barocss/cad-model/engine';
 import { editCommand, featureOfPick, refOf, selectedBodies, type Command, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../../app/coilHistoryEdit';
+import {
+  createPatternHistoryEditCommand,
+  isPatternHistoryEditTarget,
+} from '../../app/mcadAxisUnconstrainedCommands';
 import { resolveSketchNodePlane } from '../../app/splitToolPicker';
 import { brepsForDoc } from '../constructionPlaneGeometry';
 import type { SplitGizmoAxis, TransformGizmo } from '../gizmo';
@@ -19,8 +23,14 @@ import {
   switchSplitPlaneAxis,
 } from './splitGizmo';
 import { resolveCurvePatternGuideSpec } from '../curvePatternGuide';
-import { resolveCurvePatternHandleSpecs, resolveSweepCurveGizmoSpecsFromNode } from './sweepLoftPatternGizmo';
-import { clampGizmoAngle } from './shared';
+import {
+  resolveCircularPatternRingSpec,
+  resolveCurvePatternHandleSpecs,
+  resolveLoftHandleSpecsFromNode,
+  resolveSweepCurveGizmoSpecsFromNode,
+} from './sweepLoftPatternGizmo';
+import { clampGizmoAngle, parseOptionalNumber } from './shared';
+import { PATTERN_MAX_SAFE_COUNT } from '../../app/gizmoSafeLimits';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../../i18n/studioI18n';
 import { readOpenPathSweepMeta, updateOpenPathSweepSection } from '../../sketch/openPathSweepBridge';
 
@@ -990,6 +1000,12 @@ export function resolveIdleEditCommand({
   if (targetNode?.kind === 'sweep-curve') {
     return isEditingThisNode ? withSweepCurveEditHandles(baseEdit, index, doc) : null;
   }
+  if (targetNode?.kind === 'surface-loft') {
+    return isEditingThisNode ? withSurfaceLoftEditHandles(baseEdit, index, doc) : null;
+  }
+  if (isPatternHistoryEditTarget(nodesForEdit, index)) {
+    return isEditingThisNode ? createPatternHistoryEditCommand(index, doc) : null;
+  }
   if (!baseEdit && targetNode?.kind === 'rib') {
     const RIB_ENGAGEMENT = 1;
     const min = targetNode.min.map(Number) as [number, number, number];
@@ -1148,8 +1164,49 @@ export interface BuildHistoryEditGizmoInput {
 }
 
 /**
+ * Attaches start & end tangent 3D arrow handles (`startMagnitude`, `endMagnitude`) to a
+ * `surface-loft` timeline re-edit session so the viewport restores the loft tangent gizmos (#1509).
+ */
+export function withSurfaceLoftEditHandles(
+  baseEdit: Command | null,
+  index: number,
+  doc: StudioDoc,
+): Command | null {
+  const targetNode = doc.nodes[index];
+  if (!targetNode || targetNode.kind !== 'surface-loft' || !Array.isArray(targetNode.sections) || targetNode.sections.length < 2) {
+    return baseEdit;
+  }
+  return {
+    id: 'edit',
+    label: baseEdit?.label ?? 'Loft surface',
+    icon: 'cad-surface-loft',
+    group: 'create',
+    hint: baseEdit?.hint ?? 'Adjust start and end loft surface tangent weights',
+    available: () => ({ ok: true }),
+    fields: (c, v) => {
+      const existing = baseEdit?.fields?.(c, v) ?? [];
+      const extra = [
+        { key: 'startMagnitude', label: 'Start tangent', kind: 'number' as const, min: 0, max: 5, step: 0.1 },
+        { key: 'endMagnitude', label: 'End tangent', kind: 'number' as const, min: 0, max: 5, step: 0.1 },
+      ];
+      return [...existing, ...extra.filter(e => !existing.some(f => f.key === e.key))];
+    },
+    defaults: c => ({
+      ...(baseEdit?.defaults?.(c) ?? {}),
+      startMagnitude: 1,
+      endMagnitude: 1,
+    }),
+    handles: c => resolveLoftHandleSpecsFromNode(c.doc.nodes[index] ?? targetNode, c.doc, c.bodies),
+    build: (c, v) => {
+      if (baseEdit?.build) return baseEdit.build(c, v);
+      return c.doc;
+    },
+  };
+}
+
+/**
  * Builds the 3D `TransformGizmo` for history re-edit of `split`, `translate`, `rotate`, `scale`,
- * `curve-body-pattern`, and `sweep-curve` nodes (#1314, #1494, #1495).
+ * `curve-body-pattern`, `sweep-curve`, `circular-pattern`, and `linear-pattern` nodes (#1314, #1494, #1495, #1509).
  */
 export function buildHistoryEditTransformGizmo({
   targetNode,
@@ -1161,6 +1218,76 @@ export function buildHistoryEditTransformGizmo({
   bodies,
   locale,
 }: BuildHistoryEditGizmoInput): TransformGizmo | null {
+  if (targetNode.kind === 'circular-pattern') {
+    const activeLike = {
+      cmd: { id: 'circular-pattern', icon: 'cad-pattern-circular' },
+      ctx: { doc, selection: { bodies: [], faces: [], edges: [], sketches: [] } },
+      values: idleDefaults,
+    };
+    const spec = resolveCircularPatternRingSpec(activeLike, bodies ?? [editBody]);
+    if (spec) {
+      const activeLocale = locale ?? loadStudioLocale();
+      return {
+        origin: spec.origin,
+        patternGuide: {
+          axis: spec.axis,
+          radial: spec.radial,
+          radius: spec.orbitRadius,
+          spanDeg: spec.value,
+          count: spec.count,
+          color: '#38bdf8',
+        },
+        turnRings: [{
+          id: 'circular-pattern-span',
+          axis: spec.axis,
+          radial: spec.radial,
+          label: studioT(activeLocale, 'viewport.gizmo.circularSpan'),
+          color: '#38bdf8',
+          snapDeg: 5,
+          radiusScale: 1.25,
+          valueDeg: spec.value,
+          rangeDeg: [spec.min, spec.max],
+        }],
+        onTurnRing: (_ringIndex, degrees, done) => {
+          const from = dragFrom.current ?? (dragFrom.current = idleDefaults);
+          const startSpan = Number.isFinite(Number(from.span)) ? Number(from.span) : spec.value;
+          const nextSpan = clampGizmoAngle(startSpan + degrees, spec.min, spec.max, 1);
+          startHistoryEdit({ span: nextSpan });
+          if (done) dragFrom.current = null;
+        },
+      };
+    }
+  }
+
+  if (
+    targetNode.kind === 'linear-pattern'
+    || (targetNode.kind === 'union' && targetNode.made?.command === 'linear-pattern')
+  ) {
+    const origin = bodyBoundsCenter(editBody);
+    const axisRaw = String(idleDefaults.axis ?? (targetNode.kind === 'linear-pattern' ? targetNode.axis : 'x'));
+    const dir: Vec3 = axisRaw === 'y' ? [0, 1, 0] : axisRaw === 'z' ? [0, 0, 1] : [1, 0, 0];
+    const spacing = parseOptionalNumber(idleDefaults.step ?? idleDefaults.spacing) ?? 20;
+    const rawCount = parseOptionalNumber(idleDefaults.count);
+    const count = Math.max(2, Math.min(PATTERN_MAX_SAFE_COUNT, Math.round(rawCount ?? 3)));
+    if (Number.isFinite(spacing) && Math.abs(spacing) >= 1e-4) {
+      const rawCount2 = parseOptionalNumber(idleDefaults.count2);
+      const count2 = rawCount2 !== null && Number.isInteger(rawCount2) && rawCount2 >= 2 && rawCount2 <= PATTERN_MAX_SAFE_COUNT ? rawCount2 : undefined;
+      const axis2Raw = String(idleDefaults.axis2 ?? (axisRaw === 'y' ? 'x' : 'y'));
+      const dir2: Vec3 | undefined = count2 ? (axis2Raw === 'x' ? [1, 0, 0] : axis2Raw === 'z' ? [0, 0, 1] : [0, 1, 0]) : undefined;
+      const spacing2 = count2 ? (parseOptionalNumber(idleDefaults.spacing2) ?? spacing) : undefined;
+      return {
+        origin,
+        linearPatternGuide: {
+          dir,
+          spacing,
+          count,
+          ...(dir2 && count2 && spacing2 && Math.abs(spacing2) >= 1e-4 ? { dir2, spacing2, count2 } : {}),
+          color: '#38bdf8',
+        },
+      };
+    }
+  }
+
   if (targetNode.kind === 'curve-body-pattern' && doc) {
     const guideSpec = resolveCurvePatternGuideSpec(doc, bodies ?? [editBody], idleDefaults, targetNode);
     if (guideSpec) {

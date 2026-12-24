@@ -5,12 +5,12 @@
  * so documents stay honest and never claim vendor-certified dimensions without user review.
  * Loading happens only on an explicit user click (in the Library panel or a prerequisite notice).
  */
-import type { Command, Ctx, Selection } from '@barocss/cad-model/app';
+import { extrudeProfile, type Command, type Ctx, type Selection } from '@barocss/cad-model/app';
 import { usesOf, type StudioDoc } from '@barocss/cad-model/doc';
 import { resolveBodyWideEdgeSelection } from './bodySharpEdges';
 import { resolveSolidPlanarFaceForCardGuide } from './solidCardGuideCommand';
 import { probeClass1ParametricInverse } from './directEditInverseBridge';
-import { isOpenPathSketchNode } from '../sketch/openPathSweepBridge';
+import { isOpenPathSketchNode, isUnexplodedTextSketchNode } from '../sketch/openPathSweepBridge';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { editBearingRows } from '@barocss/cad-model/engine';
 import { editConnectorRows } from '@barocss/cad-model/engine';
@@ -232,6 +232,12 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
       ok: false,
       reason: studioT(loadStudioLocale(), 'prereq.extrudePickFaceOrSketch'),
     };
+  }
+  if (cmd.id === 'extrude' || cmd.id === 'revolve') {
+    const profile = extrudeProfile(ctx);
+    if (profile && isUnexplodedTextSketchNode(profile.node)) {
+      return { ok: true };
+    }
   }
   if (cmd.id === 'mount' && !(ctx.doc.mounts?.rows?.length)) {
     return MOUNT_ROWS_REQUIRED;

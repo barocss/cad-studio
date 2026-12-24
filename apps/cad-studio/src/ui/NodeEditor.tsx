@@ -83,7 +83,7 @@ import {
   translateNodeEditorFieldLabel,
   type NodeEditorApplyDisabledReason,
 } from '../i18n/sketchFeatureUxI18n';
-import type { StudioI18nKey } from '../i18n/studioI18n';
+import { loadStudioLocale, t as studioT, type StudioI18nKey } from '../i18n/studioI18n';
 
 const NODE_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
   Width: 'nodeEditor.field.width',
@@ -589,20 +589,21 @@ export function augmentNodeEditorFields(
     }
   }
   if (node?.kind === 'surface-loft' && Array.isArray(node.sections) && node.sections.length >= 2) {
+    const locale = loadStudioLocale();
     const sketchOptions: { value: string; label: string }[] = [];
     for (let i = 0; i < index; i++) {
       const cand = draft[i];
       if (cand?.kind !== 'sketch' && cand?.kind !== 'driven-sketch') continue;
       let lbl = `Sketch ${i + 1}`;
       try { lbl = featureLabel(cand, i, draft); } catch { /* fallback */ }
-      sketchOptions.push({ value: String(i), label: `#${i + 1} ${lbl}` });
+      sketchOptions.push({ value: String(i), label: `#${i + 1} ${formatTreeFeatureLabel(lbl, locale)}` });
     }
     if (sketchOptions.length >= 2) {
       node.sections.forEach((_, secPos) => {
         out.push({
           kind: 'choice',
           key: `surfaceLoftSection${secPos}`,
-          label: `Section ${secPos + 1}`,
+          label: studioT(locale, 'nodeEditor.surfaceLoftSection', { index: secPos + 1 }),
           options: sketchOptions,
           get: ns => {
             const cur = ns[index];
@@ -632,10 +633,10 @@ export function augmentNodeEditorFields(
     out.push({
       kind: 'choice',
       key: 'surfaceLoftOrder',
-      label: 'Section order',
+      label: studioT(locale, 'nodeEditor.surfaceLoftOrder'),
       options: [
-        { value: 'forward', label: 'Start → End' },
-        { value: 'reverse', label: 'Reverse order' },
+        { value: 'forward', label: studioT(locale, 'nodeEditor.surfaceLoftOrderForward') },
+        { value: 'reverse', label: studioT(locale, 'nodeEditor.surfaceLoftOrderReverse') },
       ],
       get: () => 'forward',
       set: (ns, val) => {
