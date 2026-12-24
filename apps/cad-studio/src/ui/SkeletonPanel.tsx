@@ -81,10 +81,22 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
   const [dx, setDx] = useState('40');
   const [dy, setDy] = useState('0');
   const [dz, setDz] = useState('0');
+  const [absX, setAbsX] = useState('0');
+  const [absY, setAbsY] = useState('0');
+  const [absZ, setAbsZ] = useState('0');
   const [filletDraft, setFilletDraft] = useState(String(editor.filletRadiusMm));
   useEffect(() => {
     setFilletDraft(String(editor.filletRadiusMm));
   }, [editor.filletRadiusMm]);
+  const singleSelectedPtIdx = s && editor.selection.points.length === 1 ? editor.selection.points[0] : null;
+  const singleSelectedPt = singleSelectedPtIdx !== null ? s?.draft.points[singleSelectedPtIdx] ?? null : null;
+  useEffect(() => {
+    if (!singleSelectedPt) return;
+    const fmtCoord = (v: number) => (Math.abs(v) < 1e-6 ? '0' : Number(v.toFixed(3)).toString());
+    setAbsX(fmtCoord(singleSelectedPt[0]));
+    setAbsY(fmtCoord(singleSelectedPt[1]));
+    setAbsZ(fmtCoord(singleSelectedPt[2]));
+  }, [singleSelectedPtIdx, singleSelectedPt?.[0], singleSelectedPt?.[1], singleSelectedPt?.[2]]);
   if (!s) return null;
 
   const d = editor.diagnosis;
@@ -220,6 +232,80 @@ export function SkeletonPanel({ editor, name }: { editor: SkeletonEditor; name: 
           ))}
         </div>
       </div>
+
+      {/* Selected 3D point absolute world (X, Y, Z) editor (#1477) */}
+      {singleSelectedPtIdx !== null && singleSelectedPt && (
+        <div
+          className="flex flex-col gap-1.5 rounded-lg border border-primary/40 bg-primary/5 p-2"
+          data-sketch3d-abs-editor="true"
+        >
+          <span className="text-[12px] font-semibold text-foreground">
+            {t('sketch3d.selectedPointCoords', { index: singleSelectedPtIdx + 1 })}
+          </span>
+          <div className="grid grid-cols-4 gap-1">
+            {([
+              { axis: 'X', val: absX, set: setAbsX, attr: 'data-sketch3d-abs-x' },
+              { axis: 'Y', val: absY, set: setAbsY, attr: 'data-sketch3d-abs-y' },
+              { axis: 'Z', val: absZ, set: setAbsZ, attr: 'data-sketch3d-abs-z' },
+            ] as const).map(item => (
+              <label key={item.axis} className="flex flex-col gap-0.5">
+                <span className="text-[10.5px] font-medium text-muted-foreground">{item.axis}</span>
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label={`Point ${singleSelectedPtIdx + 1} ${item.axis} mm`}
+                  {...{ [item.attr]: 'true' }}
+                  value={item.val}
+                  onChange={e => item.set(e.target.value)}
+                  onBlur={() => {
+                    const nx = Number(absX);
+                    const ny = Number(absY);
+                    const nz = Number(absZ);
+                    if (Number.isFinite(nx) && Number.isFinite(ny) && Number.isFinite(nz)) {
+                      editor.setPointPosition(singleSelectedPtIdx, [nx, ny, nz]);
+                    }
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const nx = Number(absX);
+                      const ny = Number(absY);
+                      const nz = Number(absZ);
+                      if (Number.isFinite(nx) && Number.isFinite(ny) && Number.isFinite(nz)) {
+                        editor.setPointPosition(singleSelectedPtIdx, [nx, ny, nz]);
+                      }
+                      return;
+                    }
+                    e.stopPropagation();
+                  }}
+                  className="h-7 px-1.5 text-right font-mono text-[12px]"
+                />
+              </label>
+            ))}
+            <div className="flex items-end">
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                data-sketch3d-abs-apply="true"
+                className="h-7 w-full text-[12px] font-medium"
+                onMouseDown={preventDockPointerFocus}
+                onClick={() => {
+                  const nx = Number(absX);
+                  const ny = Number(absY);
+                  const nz = Number(absZ);
+                  if (Number.isFinite(nx) && Number.isFinite(ny) && Number.isFinite(nz)) {
+                    editor.setPointPosition(singleSelectedPtIdx, [nx, ny, nz]);
+                  }
+                }}
+              >
+                {t('sketch3d.applyCoords')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Precision ΔX/ΔY/ΔZ point entry */}
       <div className="flex flex-col gap-1.5 rounded-lg border border-border/70 bg-background/50 p-2">

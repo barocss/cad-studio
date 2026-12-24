@@ -1515,7 +1515,40 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const skipBodies = excludedBodies();
     return {
       w, h, camera: cam, project: p => cam.project(p, w, h), ray: (x, y) => cam.ray((x / w) * 2 - 1, 1 - (y / h) * 2), request,
-      vertices: () => { const out: Vec3[] = []; propsRef.current.bodies.forEach((b, i) => { if (skipBodies?.has(i)) return; for (const e of b.mesh.edges) out.push(e.a as Vec3, e.b as Vec3); }); return out; },
+      vertices: () => {
+        const out: Vec3[] = [];
+        propsRef.current.bodies.forEach((b, i) => {
+          if (skipBodies?.has(i)) return;
+          for (const e of b.mesh.edges) {
+            if (e.a) out.push(e.a as Vec3);
+            if (e.b) out.push(e.b as Vec3);
+          }
+        });
+        return out;
+      },
+      edgeMidpoints: () => {
+        const out: Vec3[] = [];
+        propsRef.current.bodies.forEach((b, i) => {
+          if (skipBodies?.has(i)) return;
+          for (const e of b.mesh.edges) {
+            const pts = (e as { points?: readonly Vec3[] }).points;
+            if (pts && pts.length >= 3) {
+              const m = pts[Math.floor(pts.length / 2)];
+              if (m) {
+                out.push([m[0], m[1], m[2]]);
+                continue;
+              }
+            }
+            if (e.a && e.b) {
+              const d = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]);
+              if (d > 1e-4) {
+                out.push([(e.a[0] + e.b[0]) * 0.5, (e.a[1] + e.b[1]) * 0.5, (e.a[2] + e.b[2]) * 0.5]);
+              }
+            }
+          }
+        });
+        return out;
+      },
       scanPointAt: (x, y, px = 10) => findScanPoint(x, y, w, h, px)?.at ?? null,
       surfacePointAt: (x, y) => {
         const { origin: o, dir: d } = cam.ray((x / w) * 2 - 1, 1 - (y / h) * 2);

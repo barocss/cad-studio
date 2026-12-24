@@ -307,7 +307,271 @@ export function trimClickFallback(
   }
   if (replacements.length === 0 && low === undefined && high === undefined) return null;
   const next = [...shapes.slice(0, hitIdx), ...replacements, ...shapes.slice(hitIdx + 1)];
-  return { shapes: next };
+  return { shapes: weldAndJoinTrimmedShapes(next) };
+}
+
+/**
+ * Computes exact analytic intersection between infinite line `(l0, l1)` and circle `(center, radius)`
+ * nearest to `nearPt`, or `null` if no real intersection exists.
+ */
+function nearestLineCircleIntersection(
+  l0: P2,
+  l1: P2,
+  center: readonly [number, number],
+  radius: number,
+  nearPt: P2,
+): P2 | null {
+  if (!(radius > EPS)) return null;
+  const dx = l1[0] - l0[0];
+  const dy = l1[1] - l0[1];
+  const A = dx * dx + dy * dy;
+  if (A <= 1e-12) return null;
+  const fx = l0[0] - center[0];
+  const fy = l0[1] - center[1];
+  const B = 2 * (fx * dx + fy * dy);
+  const C = fx * fx + fy * fy - radius * radius;
+  const disc = B * B - 4 * A * C;
+  if (disc < -1e-7) return null;
+  const sqrtD = Math.sqrt(Math.max(0, disc));
+  const candidates: P2[] = [
+    [l0[0] + dx * ((-B - sqrtD) / (2 * A)), l0[1] + dy * ((-B - sqrtD) / (2 * A))],
+    [l0[0] + dx * ((-B + sqrtD) / (2 * A)), l0[1] + dy * ((-B + sqrtD) / (2 * A))],
+  ];
+  return dist(candidates[0], nearPt) <= dist(candidates[1], nearPt) ? candidates[0] : candidates[1];
+}
+
+/** Recompute circular arc bulge (`tan(sweep / 4)`) preserving the original circle center & direction after a tiny endpoint weld. */
+function recomputeArcBulgeForWeldedEndpoints(
+  oldA: P2,
+  oldB: P2,
+  oldBulge: number,
+  newA: P2,
+  newB: P2,
+): number {
+  if (Math.abs(oldBulge) <= 1e-9) return 0;
+  const arc = arcOf(oldA, oldB, oldBulge);
+  if (!Number.isFinite(arc.radius) || arc.radius <= EPS) return oldBulge;
+  const angA = Math.atan2(newA[1] - arc.center[1], newA[0] - arc.center[0]);
+  const angB = Math.atan2(newB[1] - arc.center[1], newB[0] - arc.center[0]);
+  const twoPi = Math.PI * 2;
+  let sweep = angB - angA;
+  if (oldBulge > 0) {
+    while (sweep <= 0) sweep += twoPi;
+    while (sweep > twoPi) sweep -= twoPi;
+  } else {
+    while (sweep >= 0) sweep -= twoPi;
+    while (sweep < -twoPi) sweep += twoPi;
+  }
+  const nextBulge = Math.tan(sweep / 4);
+  return Number.isFinite(nextBulge) ? Math.round(nextBulge * 1e9) / 1e9 : oldBulge;
+}
+
+function reverseOpenPolygon(poly: OpenPolygon): OpenPolygon {
+  const n = poly.points.length;
+  const revPts: P2[] = [...poly.points].reverse().map(p => [p[0], p[1]]);
+  const hasBulges = Boolean(poly.bulges?.some(b => Math.abs(b) > 1e-9));
+  if (!hasBulges) {
+    return { ...poly, points: revPts, ...(poly.bulges ? { bulges: revPts.map(() => 0) } : {}) };
+  }
+  const revBulges: number[] = [];
+  for (let k = 0; k < n - 1; k++) {
+    const origEdge = n - 2 - k;
+    const b = poly.bulges?.[origEdge] ?? 0;
+    revBulges.push(Math.abs(b) > 1e-9 ? -b : 0);
+  }
+  revBulges.push(0);
+  return { ...poly, points: revPts, bulges: revBulges };
+}
+
+function concatOpenPolygons(first: OpenPolygon, second: OpenPolygon): OpenPolygon {
+  const pts1 = first.points;
+  const pts2 = second.points;
+  const mergedPts: P2[] = [...pts1.map(p => [p[0], p[1]] as P2), ...pts2.slice(1).map(p => [p[0], p[1]] as P2)];
+  const anyBulge = Boolean(first.bulges?.some(b => Math.abs(b) > 1e-9) || second.bulges?.some(b => Math.abs(b) > 1e-9));
+  const mergedBulges: number[] = [];
+  for (let i = 0; i < pts1.length - 1; i++) mergedBulges.push(first.bulges?.[i] ?? 0);
+  for (let i = 0; i < pts2.length - 1; i++) mergedBulges.push(second.bulges?.[i] ?? 0);
+  mergedBulges.push(0);
+  return {
+    kind: 'polygon',
+    points: mergedPts,
+    closed: false,
+    ...(anyBulge || first.bulges || second.bulges ? { bulges: mergedBulges } : {}),
+  };
+}
+
+/**
+ * Post-trim endpoint welding & open-chain joining (#1476):
+ * 1) Welds open polygon/arc endpoints within `weldTolMm` (default `1e-2 mm`) to their exact shared
+ *    analytic circle–line intersection (when an arc meets a line) or shared midpoint, preserving
+ *    exact analytic circular arc geometry via `arcOf` + `Math.tan(sweep / 4)`.
+ * 2) Joins open polygon/arc chains whose endpoints coincide within `1e-4 mm` (reversing chains and
+ *    negating arc bulges as needed) and closes single chains into `closed: true` loops (including
+ *    2-vertex curved loops) so trimmed profiles resolve cleanly to `0 open endpoints · 1 closed region`.
+ */
+export function weldAndJoinTrimmedShapes(shapes: SketchShape[], weldTolMm = 1e-2): SketchShape[] {
+  const work: SketchShape[] = shapes.map(s =>
+    s.kind === 'polygon' && !s.closed && !s.construction && s.points.length >= 2
+      ? {
+          ...s,
+          points: s.points.map(p => [p[0], p[1]] as P2),
+          ...(s.bulges ? { bulges: [...s.bulges] } : {}),
+        }
+      : s,
+  );
+
+  // Step 1: Collect open endpoints of non-construction open polygons and weld near-coincident pairs.
+  type EndRef = { readonly shapeIdx: number; readonly end: 'start' | 'end' };
+  const openRefs: EndRef[] = [];
+  for (let i = 0; i < work.length; i++) {
+    const s = work[i];
+    if (s.kind === 'polygon' && !s.closed && !s.construction && s.points.length >= 2) {
+      openRefs.push({ shapeIdx: i, end: 'start' }, { shapeIdx: i, end: 'end' });
+    }
+  }
+
+  const getPt = (r: EndRef): P2 => {
+    const poly = work[r.shapeIdx] as OpenPolygon;
+    return r.end === 'start' ? poly.points[0] : poly.points[poly.points.length - 1];
+  };
+  const getAdjSeg = (r: EndRef): { edgeIdx: number; a: P2; b: P2; bulge: number } => {
+    const poly = work[r.shapeIdx] as OpenPolygon;
+    const edgeIdx = r.end === 'start' ? 0 : poly.points.length - 2;
+    return {
+      edgeIdx,
+      a: poly.points[edgeIdx],
+      b: poly.points[edgeIdx + 1],
+      bulge: poly.bulges?.[edgeIdx] ?? 0,
+    };
+  };
+  const setPt = (r: EndRef, nextPt: P2) => {
+    const poly = work[r.shapeIdx] as OpenPolygon;
+    const seg = getAdjSeg(r);
+    const oldA = seg.a;
+    const oldB = seg.b;
+    const ptIdx = r.end === 'start' ? 0 : poly.points.length - 1;
+    poly.points[ptIdx] = [nextPt[0], nextPt[1]];
+    if (Math.abs(seg.bulge) > 1e-9 && poly.bulges) {
+      const newA = r.end === 'start' ? nextPt : oldA;
+      const newB = r.end === 'start' ? oldB : nextPt;
+      poly.bulges[seg.edgeIdx] = recomputeArcBulgeForWeldedEndpoints(oldA, oldB, seg.bulge, newA, newB);
+    }
+  };
+
+  for (let i = 0; i < openRefs.length; i++) {
+    const ra = openRefs[i];
+    const pa = getPt(ra);
+    let bestJ = -1;
+    let bestD = weldTolMm + 1e-12;
+    for (let j = i + 1; j < openRefs.length; j++) {
+      const rb = openRefs[j];
+      if (ra.shapeIdx === rb.shapeIdx) {
+        const poly = work[ra.shapeIdx] as OpenPolygon;
+        const hasBulge = Boolean(poly.bulges?.some(b => Math.abs(b) > 1e-9));
+        if (poly.points.length < 3 && !hasBulge) continue;
+      }
+      const d = dist(pa, getPt(rb));
+      if (d > 1e-7 && d <= bestD) {
+        bestD = d;
+        bestJ = j;
+      }
+    }
+    if (bestJ < 0) continue;
+    const rb = openRefs[bestJ];
+    const pb = getPt(rb);
+    const segA = getAdjSeg(ra);
+    const segB = getAdjSeg(rb);
+    const mid: P2 = [(pa[0] + pb[0]) * 0.5, (pa[1] + pb[1]) * 0.5];
+    let target: P2 = round6(mid);
+
+    // If an arc endpoint meets a straight line endpoint, snap both to the exact analytic circle–line intersection!
+    const aIsArc = Math.abs(segA.bulge) > 1e-6;
+    const bIsArc = Math.abs(segB.bulge) > 1e-6;
+    if (aIsArc !== bIsArc) {
+      const arcSeg = aIsArc ? segA : segB;
+      const lineSeg = aIsArc ? segB : segA;
+      const arc = arcOf(arcSeg.a, arcSeg.b, arcSeg.bulge);
+      const exact = nearestLineCircleIntersection(lineSeg.a, lineSeg.b, arc.center, arc.radius, mid);
+      if (exact && dist(exact, mid) <= weldTolMm * 2) {
+        target = round6(exact);
+      }
+    }
+
+    setPt(ra, target);
+    setPt(rb, target);
+  }
+
+  // Step 2: Join open non-construction polygon chains whose endpoints match within END_TOL (1e-4 mm).
+  const fixed: SketchShape[] = [];
+  const openPolys: OpenPolygon[] = [];
+  for (const s of work) {
+    if (
+      s.kind === 'polygon' &&
+      !s.closed &&
+      !s.construction &&
+      s.points.length >= 2 &&
+      !s.fromSpline &&
+      !s.spline &&
+      !s.fromEllipse &&
+      !s.ellipse
+    ) {
+      openPolys.push(s);
+    } else {
+      fixed.push(s);
+    }
+  }
+
+  let merged = true;
+  while (merged) {
+    merged = false;
+    outer: for (let i = 0; i < openPolys.length; i++) {
+      const a = openPolys[i];
+      const aStart = a.points[0];
+      const aEnd = a.points[a.points.length - 1];
+      for (let j = i + 1; j < openPolys.length; j++) {
+        const b = openPolys[j];
+        const bStart = b.points[0];
+        const bEnd = b.points[b.points.length - 1];
+        let combined: OpenPolygon | null = null;
+        if (dist(aEnd, bStart) <= END_TOL) {
+          combined = concatOpenPolygons(a, b);
+        } else if (dist(aEnd, bEnd) <= END_TOL) {
+          combined = concatOpenPolygons(a, reverseOpenPolygon(b));
+        } else if (dist(aStart, bEnd) <= END_TOL) {
+          combined = concatOpenPolygons(b, a);
+        } else if (dist(aStart, bStart) <= END_TOL) {
+          combined = concatOpenPolygons(reverseOpenPolygon(b), a);
+        }
+        if (combined) {
+          openPolys.splice(j, 1);
+          openPolys[i] = combined;
+          merged = true;
+          break outer;
+        }
+      }
+    }
+  }
+
+  // Step 3: Close any open chain whose start & end now coincide within END_TOL (including 2-vertex curved loops!).
+  const finalizedOpen: SketchShape[] = openPolys.map(poly => {
+    const firstPt = poly.points[0];
+    const lastPt = poly.points[poly.points.length - 1];
+    const hasBulge = Boolean(poly.bulges?.some(b => Math.abs(b) > 1e-9));
+    if (dist(firstPt, lastPt) <= END_TOL) {
+      const closedPts = poly.points.slice(0, -1);
+      if (closedPts.length >= 3 || (closedPts.length === 2 && hasBulge)) {
+        return {
+          ...poly,
+          points: closedPts,
+          closed: true,
+          ...(poly.bulges ? { bulges: poly.bulges.slice(0, closedPts.length) } : {}),
+        };
+      }
+    }
+    return poly;
+  });
+
+  return [...fixed, ...finalizedOpen];
 }
 
 /**
@@ -386,5 +650,5 @@ export function planDragTrimFallback(
     draft = [...draft.slice(0, idx), ...replacements, ...draft.slice(idx + 1)];
   }
 
-  return intervals.length > 0 ? { shapes: draft, intervals } : null;
+  return intervals.length > 0 ? { shapes: weldAndJoinTrimmedShapes(draft), intervals } : null;
 }

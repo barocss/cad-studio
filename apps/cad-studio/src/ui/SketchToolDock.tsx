@@ -108,6 +108,9 @@ export interface SketchToolDockProps {
   readonly onApplyModifyMirror?: (action: 'mirror-h' | 'mirror-v' | 'flip-h' | 'flip-v') => void;
   readonly mirrorAssociative?: boolean;
   readonly onToggleMirrorAssociative?: () => void;
+  readonly mirrorAxisMode?: 'bounds' | 'origin-y' | 'origin-x' | 'pick-line';
+  readonly onChangeMirrorAxisMode?: (mode: 'bounds' | 'origin-y' | 'origin-x' | 'pick-line') => void;
+  readonly hasPickedMirrorAxisLine?: boolean;
   readonly inkBeautifyEnabled?: boolean;
   readonly onToggleInkBeautify?: () => void;
   readonly patternDraft?: Pattern2DPillConfig;
@@ -380,6 +383,9 @@ export function SketchToolDock({
   onApplyModifyMirror,
   mirrorAssociative = true,
   onToggleMirrorAssociative,
+  mirrorAxisMode = 'bounds',
+  onChangeMirrorAxisMode,
+  hasPickedMirrorAxisLine = false,
   inkBeautifyEnabled = true,
   onToggleInkBeautify,
   patternDraft: controlledPatternDraft,
@@ -1951,6 +1957,29 @@ export function SketchToolDock({
           >
             ⫰ {t('sketch.modify.pill.associative')}
           </Button>
+          <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+          <div className="flex items-center gap-0.5 rounded-full border border-border/70 bg-background/60 p-0.5" role="group" aria-label={t('sketch.modify.pill.mirrorAxisGroup')}>
+            {([
+              { id: 'bounds', labelKey: 'sketch.modify.pill.mirrorAxisBounds' },
+              { id: 'origin-y', labelKey: 'sketch.modify.pill.mirrorAxisOriginY' },
+              { id: 'origin-x', labelKey: 'sketch.modify.pill.mirrorAxisOriginX' },
+              { id: 'pick-line', labelKey: 'sketch.modify.pill.mirrorAxisPickLine' },
+            ] as const).map(opt => (
+              <Button
+                key={opt.id}
+                type="button"
+                size="xs"
+                variant="ghost"
+                aria-pressed={mirrorAxisMode === opt.id}
+                data-sketch-mirror-axis={opt.id}
+                className={`h-[24px] rounded-full px-2 text-[12px] ${mirrorAxisMode === opt.id ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
+                onClick={() => onChangeMirrorAxisMode?.(opt.id)}
+              >
+                {t(opt.labelKey)}
+                {opt.id === 'pick-line' && hasPickedMirrorAxisLine ? ' ✓' : ''}
+              </Button>
+            ))}
+          </div>
           <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
           <Button
             type="button"

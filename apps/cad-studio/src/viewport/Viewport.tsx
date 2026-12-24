@@ -536,6 +536,8 @@ export interface ToolView {
   ray(x: number, y: number): { origin: Vec3; dir: Vec3 };
   /** The shown bodies' corners (the ends of their edges). */
   vertices(): Vec3[];
+  /** Midpoints of visible B-Rep solid edges for 3D sketch snapping (#1477). */
+  edgeMidpoints?(): Vec3[];
   /** Nearest visible scan point on an imported point cloud within `px` CSS pixels. */
   scanPointAt?(x: number, y: number, px?: number): Vec3 | null;
   /** Exact 3D triangle surface hit point & outward normal on visible bodies for 3D Curve-on-Face sketching. */

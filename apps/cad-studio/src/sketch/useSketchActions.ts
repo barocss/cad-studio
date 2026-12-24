@@ -18,7 +18,7 @@ import { resolveReopenedFaceOutline } from './sketchLaunch';
 import { readOwnedNativeEdges, ownsNativeEdgeCopy } from '../app/ownedNativeEdgeCopy';
 import { nativeEdgeCurveSource } from '../app/nativeEdgeCurveSource';
 import { directTrimRestriction } from './directTrimReadiness';
-import { trimClickFallback } from './sketchTrimFallback';
+import { trimClickFallback, weldAndJoinTrimmedShapes } from './sketchTrimFallback';
 import { openChainFinishGuidance, unfinishedMaterialChains } from '../app/sketchOpenGuidance';
 import {
   localizeSketchOffsetError,
@@ -543,7 +543,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if ('error' in plan) { setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotTrimStroke'), hint: plan.error, detail: '', autoDismissMs: 3600 }); return; }
     if (plan.intervals.length) {
       setToast(null);
-      replaceDraftShapes(source.sketch, plan.shapes);
+      replaceDraftShapes(source.sketch, weldAndJoinTrimmedShapes(plan.shapes));
     }
   };
   /** Trims, extends or splits the piece of the sketch at `at` (plane mm); open pieces meeting end to end join. */
@@ -574,7 +574,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       return;
     }
     setToast(null);
-    replaceDraftShapes(sketch, r.shapes);
+    replaceDraftShapes(sketch, op === 'trim' ? weldAndJoinTrimmedShapes(r.shapes) : r.shapes);
   };
   const trimSelectedEdge = (active: SketchState) => {
     if (!sketch || !ownsSketch() || active.tool !== 'select' || active.shape?.kind !== 'polygon') return false;
@@ -597,7 +597,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       return false;
     }
     setToast(null);
-    replaceDraftShapes(sketch, result.shapes);
+    replaceDraftShapes(sketch, weldAndJoinTrimmedShapes(result.shapes));
     return true;
   };
   /** B1: Make band from the Band tool's picks (they become construction); refused with the reason, the sketch left as it is. */

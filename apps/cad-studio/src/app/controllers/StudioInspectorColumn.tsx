@@ -1,6 +1,7 @@
 import { Profiler, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { featureLabel, fmt } from '@barocss/cad-model/doc';
 import { pointsBounds } from '../../skeleton/skeletonBounds';
+import { extractClosed3DSkeletonLoopCurves } from '../../skeleton/skeletonPlanarLoop';
 import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
 import { lookKey, lookKeyChain, lookOf, ownLookKey, refOf } from '@barocss/cad-model/app';
 import {
@@ -1627,6 +1628,7 @@ export function StudioInspectorColumn({
               const picked = skeletonItems.filter(item => skeletonSel.includes(item.index));
               if (!picked.length) return null;
               const single = picked.length === 1 ? picked[0] : null;
+              const singleHasClosedLoop = single ? extractClosed3DSkeletonLoopCurves(doc.nodes[single.index], doc.parameters) !== null : false;
               const box = pointsBounds(picked.flatMap(item => item.points));
               const ownedSweeps = single ? findDependentOpenPathSweepsBySkeleton(doc, single.index) : [];
               const primaryOwnerSweep = ownedSweeps[0]?.sweepIndex;
@@ -1700,6 +1702,20 @@ export function StudioInspectorColumn({
                         onClick={() => openSkeletonEditor(single.index)}
                       >
                         {t('inspector.skeleton.edit3DSketch')}
+                      </Button>
+                    )}
+                    {single && singleHasClosedLoop && (
+                      <Button
+                        type="button"
+                        variant="default"
+                        size="xs"
+                        data-skeleton-surface-patch="true"
+                        onClick={() => {
+                          const patchCmd = commands.find(c => c.id === 'surface-patch');
+                          if (patchCmd) start(patchCmd);
+                        }}
+                      >
+                        {t('cmd.surfacePatch')}
                       </Button>
                     )}
                     <Button type="button" variant="outline" size="xs" onClick={() => viewport.current?.fit(box ?? undefined)}>

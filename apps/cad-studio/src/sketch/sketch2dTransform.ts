@@ -1926,6 +1926,38 @@ export function classifyOffsetDirectionForPoint(
   return 'outward';
 }
 
+export type SketchMirrorAxisMode = 'bounds' | 'origin-y' | 'origin-x' | 'pick-line';
+
+/**
+ * Resolves the 2D mirror axis line `(a, b)` for the active Mirror pill axis mode (#1476):
+ * - `'origin-y'`: Origin Y-axis (`X = 0`)
+ * - `'origin-x'`: Origin X-axis (`Y = 0`)
+ * - `'pick-line'`: User-picked construction/reference line (or `null` if not picked yet)
+ * - `'bounds'`: Bounding-box right edge (`mirror-h`) or bottom edge (`mirror-v`)
+ */
+export function resolveMirrorAxisForMode(
+  shapes: readonly SketchShape[],
+  targets: readonly number[],
+  axisMode: SketchMirrorAxisMode,
+  action: 'mirror-h' | 'mirror-v',
+  pickedLine?: readonly [P2, P2] | null,
+): readonly [P2, P2] | null {
+  if (axisMode === 'origin-y') {
+    return [[0, -100], [0, 100]];
+  }
+  if (axisMode === 'origin-x') {
+    return [[-100, 0], [100, 0]];
+  }
+  if (axisMode === 'pick-line') {
+    return pickedLine ?? null;
+  }
+  const box = computeSelectionBounds(shapes, targets);
+  if (!box) return null;
+  const axisA: P2 = action === 'mirror-h' ? [box.maxX + 4, box.minY - 10] : [box.minX - 10, box.minY - 4];
+  const axisB: P2 = action === 'mirror-h' ? [box.maxX + 4, box.maxY + 10] : [box.maxX + 10, box.minY - 4];
+  return [axisA, axisB];
+}
+
 /**
  * Exact analytic 2D reflection of selected sketch shape(s) across an arbitrary axis line
  * through `lineA -> lineB` (#419). Preserves exact rectangles for axis-aligned mirrors,

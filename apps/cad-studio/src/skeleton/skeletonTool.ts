@@ -102,13 +102,51 @@ export function onGrid(p: V3, step: number, plane: WorkPlane): V3 {
   return p.map((v, k) => k === keep ? v : Math.round(v / step) * step || 0) as V3;
 }
 
-export type Snap = { kind: 'point'; index: number; at: V3 } | { kind: 'vertex'; at: V3 };
-/** The sketch's point within `px` of the pointer, else a body vertex within it (the nearest of each); or null. */
-export function nearestSnap(x: number, y: number, project: (p: V3) => readonly number[], points: readonly V3[], vertices: readonly V3[], px = 10): Snap | null {
-  let best: Snap | null = null, d0 = px;
-  points.forEach((p, index) => { const q = project(p), d = Math.hypot(q[0] - x, q[1] - y); if (d < d0) { d0 = d; best = { kind: 'point', index, at: p }; } });
+export type Snap =
+  | { kind: 'point'; index: number; at: V3 }
+  | { kind: 'vertex'; at: V3 }
+  | { kind: 'midpoint'; at: V3 };
+/** The sketch's point within `px` of the pointer, else the nearest body vertex or edge midpoint within `px`; or null (#1477). */
+export function nearestSnap(
+  x: number,
+  y: number,
+  project: (p: V3) => readonly number[],
+  points: readonly V3[],
+  vertices: readonly V3[],
+  px = 14,
+  midpoints: readonly V3[] = [],
+): Snap | null {
+  let best: Snap | null = null;
+  let d0 = px;
+  points.forEach((p, index) => {
+    const q = project(p);
+    if (!Number.isFinite(q[0]) || !Number.isFinite(q[1])) return;
+    const d = Math.hypot(q[0] - x, q[1] - y);
+    if (d < d0) {
+      d0 = d;
+      best = { kind: 'point', index, at: p };
+    }
+  });
   if (best) return best;
-  for (const v of vertices) { const q = project(v), d = Math.hypot(q[0] - x, q[1] - y); if (d < d0) { d0 = d; best = { kind: 'vertex', at: [v[0], v[1], v[2]] }; } }
+  for (const v of vertices) {
+    const q = project(v);
+    if (!Number.isFinite(q[0]) || !Number.isFinite(q[1])) continue;
+    const d = Math.hypot(q[0] - x, q[1] - y);
+    if (d < d0) {
+      d0 = d;
+      best = { kind: 'vertex', at: [v[0], v[1], v[2]] };
+    }
+  }
+  for (const m of midpoints) {
+    const q = project(m);
+    if (!Number.isFinite(q[0]) || !Number.isFinite(q[1])) continue;
+    const d = Math.hypot(q[0] - x, q[1] - y);
+    // Prefer exact solid vertex on near-ties (within 1.5 px).
+    if (d < d0 - (best ? 1.5 : 0)) {
+      d0 = d;
+      best = { kind: 'midpoint', at: [m[0], m[1], m[2]] };
+    }
+  }
   return best;
 }
 
