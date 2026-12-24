@@ -1,4 +1,5 @@
 import { memo, Profiler, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { bodyName, commands, lookOf, withLook } from '@barocss/cad-model/app';
 import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { constructionPlaneIndices } from '@barocss/cad-model/engine';
@@ -1901,26 +1902,31 @@ export function StudioStageOverlays({
           <CutListModal doc={doc} bodies={bodies} material={material} name={fileName.replace(/[^\w.-]+/g, '_')} onClose={() => setCutListView(false)} />
         </Suspense>
       )}
-      {flatPattern && (
-        <SilentLazyBoundary
-          key={flatPattern.name}
-          fallback={
-            <div className="toast card recovery flat-pattern" role="alert" data-flat-pattern-recovery-card="true">
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="toast-title">{studioT(studioLocale, 'inspector.panelErrorTitle')}</div>
-                <div className="toast-hint">{studioT(studioLocale, 'inspector.panelErrorDesc')}</div>
+      {flatPattern && (() => {
+        const flatPatternOverlay = (
+          <SilentLazyBoundary
+            key={flatPattern.name}
+            fallback={
+              <div className="toast card recovery flat-pattern" role="alert" data-flat-pattern-recovery-card="true">
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="toast-title">{studioT(studioLocale, 'inspector.panelErrorTitle')}</div>
+                  <div className="toast-hint">{studioT(studioLocale, 'inspector.panelErrorDesc')}</div>
+                </div>
+                <Button type="button" variant="outline" size="sm" onClick={flatPattern.onClose}>
+                  {studioT(studioLocale, 'stepExport.close')}
+                </Button>
               </div>
-              <Button type="button" variant="outline" size="sm" onClick={flatPattern.onClose}>
-                {studioT(studioLocale, 'stepExport.close')}
-              </Button>
-            </div>
-          }
-        >
-          <Suspense fallback={<div className="toast card recovery flat-pattern muted small" role="status">{studioT(studioLocale, 'flatPattern.loading')}</div>}>
-            <FlatPatternDialog {...flatPattern} />
-          </Suspense>
-        </SilentLazyBoundary>
-      )}
+            }
+          >
+            <Suspense fallback={<div className="toast card recovery flat-pattern muted small" role="status">{studioT(studioLocale, 'flatPattern.loading')}</div>}>
+              <FlatPatternDialog {...flatPattern} />
+            </Suspense>
+          </SilentLazyBoundary>
+        );
+        return typeof document !== 'undefined' && document.body
+          ? createPortal(flatPatternOverlay, document.body)
+          : flatPatternOverlay;
+      })()}
       {!workerFailure && dxfAsk && (
         <Suspense fallback={null}>
           <DxfImportDialog

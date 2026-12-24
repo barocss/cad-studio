@@ -113,6 +113,7 @@ import {
 import { registerDefaultCadExtensions } from '@barocss/cad-worker';
 import { viewportRecoveryToast, type ViewportRecoveryNotice } from './viewport/viewportRecovery';
 import { SilentLazyBoundary, lazyNamed } from './app/resilientLazy';
+import { loadExportRuntime } from './files/exportRuntimeLoader';
 import { summarizeStudioInstancesBatching } from './viewport/assemblyInstanceBatcher';
 
 const EMPTY_PROFILES: never[] = [];
@@ -153,6 +154,7 @@ function StudioShell() {
     const preload = () => {
       void loadStepExportPanel().catch(() => {});
       void loadModelExportDialogs().catch(() => {});
+      void loadExportRuntime().catch(() => {});
     };
     const win = window as unknown as { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void };
     if (typeof win.requestIdleCallback === 'function') {

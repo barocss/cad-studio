@@ -3312,12 +3312,17 @@
 }
 
 .studio.ia-3panel .ol-row .ol-eye-vis {
-  opacity: 0.48;
+  opacity: 0.78;
+}
+
+:root:not([data-theme='light']) .studio.ia-3panel .ol-row .ol-eye-vis {
+  color: var(--studio-ink-secondary);
+  opacity: 0.82;
 }
 
 .studio.ia-3panel .ol-row:hover .ol-eye-vis,
 .studio.ia-3panel .ol-row.sel .ol-eye-vis {
-  opacity: 0.86;
+  opacity: 1;
 }
 
 /* Seamless Full-Row Hover State */

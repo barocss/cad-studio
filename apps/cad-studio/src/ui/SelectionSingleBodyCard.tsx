@@ -442,7 +442,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
           <span>
             K <b>{b.sheet.bendTable ? `bend table ${b.sheet.bendTable}` : b.sheet.kFactor}</b>
           </span>
-          <label className="ghost small" data-tip={t('inspector.body.bendTable')} data-tip-desc={t('inspector.body.bendTableDesc')}>
+          <label className="ghost small inline-flex shrink-0 cursor-pointer items-center" data-tip={t('inspector.body.bendTable')} data-tip-desc={t('inspector.body.bendTableDesc')}>
             {t('inspector.body.bendTableBtn')}
             <input
               type="file"
@@ -470,7 +470,11 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
             aria-label="Show the flat pattern"
             data-tip={t('inspector.body.flatPattern')}
             data-tip-desc={t('inspector.body.flatPatternDesc')}
-            onClick={() => setFlatView(b.key)}
+            onClick={e => {
+              e.preventDefault();
+              e.stopPropagation();
+              setFlatView(b.key);
+            }}
           >
             {t('inspector.body.flatPatternBtn')}
           </Button>
