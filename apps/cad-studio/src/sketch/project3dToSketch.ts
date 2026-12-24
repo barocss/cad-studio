@@ -131,6 +131,69 @@ function extractEdgePolyline3D(mesh: DisplayMesh, edgeIndex: number, fallbackEdg
   return { kind: 'polyline', points: chain, closed };
 }
 
+function shapeCornersIfRect(shape: SketchShape): P2[] | null {
+  if (shape.kind === 'rectangle') {
+    const x0 = Math.min(shape.a[0], shape.b[0]);
+    const x1 = Math.max(shape.a[0], shape.b[0]);
+    const y0 = Math.min(shape.a[1], shape.b[1]);
+    const y1 = Math.max(shape.a[1], shape.b[1]);
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  }
+  if (shape.kind === 'polygon' && shape.closed && shape.points.length === 4) {
+    const hasArc = Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-4));
+    if (!hasArc) return shape.points.map(p => [p[0], p[1]] as P2);
+  }
+  return null;
+}
+
+function areProjectedShapesEquivalent(a: SketchShape, b: SketchShape, tolMm = DEDUP_TOL_MM): boolean {
+  if (a.kind === 'circle' && b.kind === 'circle') {
+    return dist2(a.c, b.c) <= tolMm && Math.abs(a.r - b.r) <= tolMm;
+  }
+  const rectA = shapeCornersIfRect(a);
+  const rectB = shapeCornersIfRect(b);
+  if (rectA && rectB) {
+    return rectA.every(p => rectB.some(q => dist2(p, q) <= tolMm))
+      && rectB.every(q => rectA.some(p => dist2(p, q) <= tolMm));
+  }
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'polygon' && b.kind === 'polygon') {
+    if (Boolean(a.closed) !== Boolean(b.closed)) return false;
+    if (a.points.length !== b.points.length || a.points.length === 0) return false;
+    const ptsA = a.points;
+    const ptsB = b.points;
+    const n = ptsA.length;
+    if (!a.closed) {
+      const fwd = ptsA.every((p, i) => dist2(p, ptsB[i]) <= tolMm);
+      const rev = ptsA.every((p, i) => dist2(p, ptsB[n - 1 - i]) <= tolMm);
+      return fwd || rev;
+    }
+    // Closed polygon: match any cyclic shift forward or backward
+    for (let shift = 0; shift < n; shift++) {
+      let fwd = true;
+      let rev = true;
+      for (let i = 0; i < n; i++) {
+        if (fwd && dist2(ptsA[i], ptsB[(i + shift) % n]) > tolMm) fwd = false;
+        if (rev && dist2(ptsA[i], ptsB[(shift - i + n) % n]) > tolMm) rev = false;
+        if (!fwd && !rev) break;
+      }
+      if (fwd || rev) return true;
+    }
+    return false;
+  }
+  return false;
+}
+
+function planeDistanceOfLoop(loop3d: ProjectableFace3D, plane: SketchPlane): number {
+  const sample = loop3d.outerLoop[0];
+  if (!sample) return Infinity;
+  return Math.abs(
+    (sample[0] - plane.origin[0]) * plane.normal[0] +
+    (sample[1] - plane.origin[1]) * plane.normal[1] +
+    (sample[2] - plane.origin[2]) * plane.normal[2],
+  );
+}
+
 function quantKey3(p: Vec3): string {
   return `${Math.round(p[0] * 1000)},${Math.round(p[1] * 1000)},${Math.round(p[2] * 1000)}`;
 }
@@ -564,7 +627,7 @@ export function executeProject3DToSketch(input: {
         if (targetBodies && !targetBodies.has(bi)) return;
         body.mesh.edges.forEach((edge, ei) => {
           const sh = project3DEdgeToSketch(extractEdgePolyline3D(body.mesh, ei, edge), plane, { construction });
-          if (sh) {
+          if (sh && !projected.some(existing => areProjectedShapesEquivalent(existing, sh))) {
             projected.push(sh);
             const entityName = edge.names?.[0];
             if (body.ref && entityName) {
@@ -592,7 +655,14 @@ export function executeProject3DToSketch(input: {
         }
       }
     } else {
-      // Project faces parallel to `sketch.plane` (`|dot(face.normal, plane.normal)| >= 0.98`) so 1-click Apply works intuitively!
+      // Project faces parallel to `sketch.plane` (`|dot(face.normal, plane.normal)| >= 0.98`),
+      // preferring faces closest to the sketch plane and deduplicating identical 2D loops
+      // so opposite parallel faces (e.g. box top & bottom) never emit duplicate rectangles.
+      const candidates: {
+        readonly planeDist: number;
+        readonly shapes: SketchShape[];
+        readonly ref: SketchProjectedRef | null;
+      }[] = [];
       bodies.forEach((body, bi) => {
         if (hiddenBodies?.has(bi)) return;
         body.mesh.faces.forEach((face, fi) => {
@@ -603,13 +673,30 @@ export function executeProject3DToSketch(input: {
           const loop3d = extractFaceBoundaryLoops3D(body.mesh, face.index ?? fi);
           if (!loop3d) return;
           const res = project3DFaceToSketch(loop3d, plane, { construction });
-          projected.push(...res.shapes);
+          if (res.shapes.length === 0) return;
           const entityName = face.name || face.nativePlaneName;
-          if (body.ref && entityName && res.shapes[0]) {
-            projectedRefs.push(buildSketchProjectedRef({ mode: 'project', sourceBody: body.ref, entityName, entityKind: 'face', shape: res.shapes[0] }));
-          }
+          const ref = body.ref && entityName && res.shapes[0]
+            ? buildSketchProjectedRef({ mode: 'project', sourceBody: body.ref, entityName, entityKind: 'face', shape: res.shapes[0] })
+            : null;
+          candidates.push({
+            planeDist: planeDistanceOfLoop(loop3d, plane),
+            shapes: res.shapes,
+            ref,
+          });
         });
       });
+      candidates.sort((a, b) => a.planeDist - b.planeDist);
+      for (const cand of candidates) {
+        let addedAny = false;
+        for (const sh of cand.shapes) {
+          if (projected.some(existing => areProjectedShapesEquivalent(existing, sh))) continue;
+          projected.push(sh);
+          addedAny = true;
+        }
+        if (addedAny && cand.ref) {
+          projectedRefs.push(cand.ref);
+        }
+      }
     }
   }
 
