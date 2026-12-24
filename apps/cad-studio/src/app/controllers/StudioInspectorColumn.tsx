@@ -122,6 +122,7 @@ export function StudioInspectorColumn({
   onChangeCanvasVectorMode,
   selectedClearancePairKey,
   onSelectClearancePair,
+  robotComOverlay,
 }: {
   c: StudioSessionController & { hud?: ReactNode; hudInInspector?: boolean };
   showSecondaryTools?: boolean;
@@ -134,6 +135,7 @@ export function StudioInspectorColumn({
   onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void;
   selectedClearancePairKey?: string | null;
   onSelectClearancePair?: (pairKey: string | null) => void;
+  robotComOverlay?: { enabled: boolean; onToggle(): void };
 }) {
   const t = useStudioT();
   const {
@@ -1021,8 +1023,9 @@ export function StudioInspectorColumn({
                 parameters: effectiveParameters,
                 measurements: playbackMetricMeasurements,
               }}
+              comOverlay={robotComOverlay}
             />
-            <GravityExperimentPanel doc={doc} joints={robotMotion.jointTree.joints} />
+            <GravityExperimentPanel doc={robotMotion.robotExports.effectiveRobotDoc} joints={robotMotion.jointTree.joints} />
           </>
         ) : (
           <aside className="card props" aria-label={t('joints.title')}>

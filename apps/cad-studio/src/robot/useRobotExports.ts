@@ -46,16 +46,27 @@ export interface RobotExportOptions {
 }
 
 /**
- * When the base part has no solid geometry and no explicit `doc.robot.base` is set,
- * auto-bind the kinematic base link to the first `fixed` inserted part (falling back to the first instance)
- * so Assembly Joints do not warn about an empty base part (#1333).
+ * When the base part has no solid geometry (or is not referenced by any assembly mate)
+ * and no explicit `doc.robot.base` is set, auto-bind the kinematic base link to the first
+ * `grounded` mated instance (falling back to grounded / visible / first instance)
+ * so Assembly Joints & Static Gravity Analysis do not falsely treat an empty/unmated
+ * root Part Studio as a disconnected base link (#1333, #1526).
  */
 export function resolveEffectiveRobotDoc(doc: StudioDoc, bodies: readonly BodyResult[]): StudioDoc {
-  if (bodies.length > 0 || !doc.instances?.length) return doc;
+  if (!doc.instances?.length) return doc;
   const currentBase = doc.robot?.base;
   if (currentBase && doc.instances.some(i => i.id === currentBase)) return doc;
-  const preferred = doc.instances.find(i => i.grounded && !i.hidden)
+  const baseUsedInMates = (doc.mates ?? []).some(m => m.a.part === BASE || m.b.part === BASE);
+  if (bodies.length > 0 && (baseUsedInMates || !doc.mates?.length)) return doc;
+  const matedIds = new Set<string>();
+  for (const m of doc.mates ?? []) {
+    if (m.a.part !== BASE) matedIds.add(m.a.part);
+    if (m.b.part !== BASE) matedIds.add(m.b.part);
+  }
+  const preferred = doc.instances.find(i => i.grounded && !i.hidden && matedIds.has(i.id))
+    ?? doc.instances.find(i => i.grounded && !i.hidden)
     ?? doc.instances.find(i => i.grounded)
+    ?? doc.instances.find(i => !i.hidden && matedIds.has(i.id))
     ?? doc.instances.find(i => !i.hidden)
     ?? doc.instances[0];
   if (!preferred) return doc;
@@ -221,7 +232,7 @@ export function useRobotExports({ model, assembly, fileName, onNotice }: RobotEx
       }
     });
   };
-  return { model, fileName, onNotice, jointTree, robotReady, linkInertias, jointMasses,
+  return { model, effectiveRobotDoc, fileName, onNotice, jointTree, robotReady, linkInertias, jointMasses,
     reportMotionError, exportUrdfFile, exportMjcfFile, exportSdfFile, exportUsdFile };
 }
 

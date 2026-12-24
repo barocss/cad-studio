@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import { BASE } from '@barocss/cad-model/assembly';
+import { MATERIALS } from '@barocss/cad-model/library/materials';
 import { BarocssError, Robot } from '@barocss/cad-model/api';
 import { GravityExperimentRecord, type GravityExperimentMaterialPreview } from '@barocss/cad-model/api/experimentRecord';
 import { GravityExperimentDefinition } from '@barocss/cad-model/api/experimentDefinition';
@@ -26,8 +28,136 @@ export function localizeGravityErrorMessage(raw: string, locale: StudioLocale): 
   return cleaned;
 }
 
-function optionsOf(input: Inputs, locale: StudioLocale): Options {
-  const joint = input.joint.trim();
+/**
+ * Prepares a detached `StudioDoc` for single-joint static gravity holding-torque analysis (#1526):
+ * - Auto-binds `robot.base` to the grounded mated instance when no mate touches root `BASE`.
+ * - Promotes that grounded base instance into root `BASE` on the detached clone (remapping
+ *   mate refs & joint keys `baseInst~child` -> `base~child`) so `treeOf(doc)` has strictly
+ *   the 2 connected links and 1 revolute/continuous joint without a synthetic `base~i1` fixed joint.
+ * - Supplies the default catalogue material (`MATERIALS[0].id`) on detached clones of instances with
+ *   no explicit material set (matching `JointsPanel` assumed-material mass calculations).
+ */
+export function prepareStaticGravityDoc(doc: StudioDoc): {
+  readonly doc: StudioDoc;
+  readonly assumedDefaultMaterial: boolean;
+  readonly promotedBaseId: string | null;
+  readonly mapJointKey: (key: string) => string;
+} {
+  const instances = doc.instances ?? [];
+  const mates = doc.mates ?? [];
+  const baseUsedInMates = mates.some(m => m.a.part === BASE || m.b.part === BASE);
+
+  let effectiveBase = doc.robot?.base;
+  if ((!effectiveBase || !instances.some(i => i.id === effectiveBase)) && instances.length > 0 && !baseUsedInMates && mates.length > 0) {
+    const matedIds = new Set<string>();
+    for (const m of mates) {
+      if (m.a.part !== BASE) matedIds.add(m.a.part);
+      if (m.b.part !== BASE) matedIds.add(m.b.part);
+    }
+    const preferred = instances.find(i => i.grounded && !i.hidden && matedIds.has(i.id))
+      ?? instances.find(i => i.grounded && !i.hidden)
+      ?? instances.find(i => i.grounded)
+      ?? instances.find(i => !i.hidden && matedIds.has(i.id))
+      ?? instances[0];
+    if (preferred) effectiveBase = preferred.id;
+  }
+
+  const defaultMaterialId = MATERIALS[0]?.id ?? 'al6061';
+  let assumedDefaultMaterial = false;
+  const ensureMaterial = (subDoc: StudioDoc): StudioDoc => {
+    const hasExplicitMaterial = Boolean(subDoc.brief?.material?.value)
+      || Object.values(subDoc.bodies ?? {}).some(b => Boolean(b?.material));
+    if (hasExplicitMaterial) return subDoc;
+    assumedDefaultMaterial = true;
+    return {
+      ...subDoc,
+      brief: {
+        version: 1 as const,
+        ...subDoc.brief,
+        material: { value: defaultMaterialId, basis: 'stated' as const },
+      },
+    };
+  };
+
+  const baseInst = effectiveBase && effectiveBase !== BASE && !baseUsedInMates
+    ? instances.find(i => i.id === effectiveBase)
+    : undefined;
+
+  if (baseInst) {
+    const promotedBaseId = baseInst.id;
+    const rewritePart = (part: string) => (part === promotedBaseId ? BASE : part);
+    const mapJointKey = (key: string): string => {
+      if (!key) return key;
+      const [lhs, rhs] = key.split('~');
+      if (rhs === undefined) return key;
+      const a = lhs === promotedBaseId ? BASE : lhs;
+      const b = rhs === promotedBaseId ? BASE : rhs;
+      return a < b ? `${a}~${b}` : `${b}~${a}`;
+    };
+    const [bx, by, bz] = baseInst.position ?? [0, 0, 0];
+    const remainingInstances = instances
+      .filter(i => i.id !== promotedBaseId)
+      .map(inst => ({
+        ...inst,
+        grounded: false,
+        position: [
+          (inst.position?.[0] ?? 0) - bx,
+          (inst.position?.[1] ?? 0) - by,
+          (inst.position?.[2] ?? 0) - bz,
+        ] as [number, number, number],
+        doc: ensureMaterial(inst.doc),
+      }));
+    const remappedMates = mates.map(m => ({
+      ...m,
+      a: { ...m.a, part: rewritePart(m.a.part) },
+      b: { ...m.b, part: rewritePart(m.b.part) },
+    }));
+    const remappedRobotJoints = doc.robot?.joints
+      ? Object.fromEntries(
+          Object.entries(doc.robot.joints).map(([k, v]) => [mapJointKey(k), v]),
+        )
+      : undefined;
+    const promotedBaseDoc = ensureMaterial(baseInst.doc);
+    const nextDoc: StudioDoc = {
+      ...doc,
+      nodes: promotedBaseDoc.nodes,
+      bodies: promotedBaseDoc.bodies,
+      brief: promotedBaseDoc.brief,
+      instances: remainingInstances,
+      mates: remappedMates,
+      robot: doc.robot
+        ? {
+            ...doc.robot,
+            base: BASE,
+            ...(remappedRobotJoints ? { joints: remappedRobotJoints } : {}),
+          }
+        : undefined,
+    };
+    return { doc: nextDoc, assumedDefaultMaterial, promotedBaseId, mapJointKey };
+  }
+
+  const nextInstances = instances.map(inst => ({
+    ...inst,
+    doc: ensureMaterial(inst.doc),
+  }));
+  const nextDoc: StudioDoc = {
+    ...doc,
+    ...(instances.length ? { instances: nextInstances } : {}),
+    ...(effectiveBase
+      ? { robot: { version: 1 as const, ...doc.robot, base: effectiveBase } }
+      : {}),
+  };
+
+  return {
+    doc: nextDoc,
+    assumedDefaultMaterial,
+    promotedBaseId: null,
+    mapJointKey: (key: string) => key,
+  };
+}
+
+function optionsOf(input: Inputs, locale: StudioLocale, mapJointKey: (key: string) => string = k => k): Options {
+  const joint = mapJointKey(input.joint.trim());
   if (!joint) throw new BarocssError('VALUE', studioT(locale, 'gravity.error.chooseJoint'));
   const number = (text: string, label: string) => {
     if (!text.trim() || !Number.isFinite(Number(text))) {
@@ -49,6 +179,8 @@ function optionsOf(input: Inputs, locale: StudioLocale): Options {
 export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints: readonly { key: string; type: string }[] }) {
   const locale = useStudioLocale();
   const t = useStudioT();
+  const prepared = useMemo(() => prepareStaticGravityDoc(doc), [doc]);
+  const gravityDoc = prepared.doc;
   const [panelOpen, setPanelOpen] = useState(false);
   const [input, setInput] = useState<Inputs>({ joint: '', angle: '', x: '', y: '', z: '' });
   const [entry, setEntry] = useState<RecordEntry | null>(null);
@@ -66,10 +198,10 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
   const [failure, setFailure] = useState<string | null>(null);
   const [failureKind, setFailureKind] = useState<'Refused' | 'Failed' | null>(null);
   let options: Options | null = null;
-  try { options = optionsOf(input, locale); } catch { /* Incomplete fields remain explicit, without defaults. */ }
+  try { options = optionsOf(input, locale, prepared.mapJointKey); } catch { /* Incomplete fields remain explicit, without defaults. */ }
   let current = false;
   if (entry && options) {
-    try { current = entry.record.matches(doc, options); } catch { /* Unmatchable inputs leave the old result stale. */ }
+    try { current = entry.record.matches(gravityDoc, options); } catch { /* Unmatchable inputs leave the old result stale. */ }
   }
   const preview = entry?.record.preview;
   let setupOptions: Options | null = null;
@@ -77,13 +209,13 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
   if (loadedSetup) {
     try {
       setupOptions = loadedSetup.definition.options;
-      setupMatch = loadedSetup.definition.matches(doc) ? 'Setup matches current design. Execution readiness is not established.' : 'Setup differs from current design. Bind explicitly before running.';
+      setupMatch = loadedSetup.definition.matches(gravityDoc) ? 'Setup matches current design. Execution readiness is not established.' : 'Setup differs from current design. Bind explicitly before running.';
     } catch { setupMatch = 'Setup document match unavailable.'; }
   }
   const setupJoint = setupOptions ? Object.keys(setupOptions.values)[0] : null;
   const recordedDocumentMatch = (record: GravityExperimentRecord, value: GravityExperimentRecord['preview']) => {
     try {
-      return record.matches(doc, { values: { [value.joint]: value.angle }, gravity: value.gravity })
+      return record.matches(gravityDoc, { values: { [value.joint]: value.angle }, gravity: value.gravity })
         ? 'Matches current document at its recorded inputs.' : 'Different current document.';
     } catch { return 'Document match unavailable.'; }
   };
@@ -122,7 +254,7 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
   const runCalculationWith = (candidate: Inputs) => {
     invalidateRead();
     try {
-      const next = new Robot(doc).gravityExperiment(optionsOf(candidate, locale));
+      const next = new Robot(gravityDoc).gravityExperiment(optionsOf(candidate, locale, prepared.mapJointKey));
       setEntry({ record: next.record(), historical: false });
       setFailure(null);
       setFailureKind(null);
@@ -174,7 +306,7 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
   const saveSetup = () => {
     invalidateRead();
     try {
-      const definition = GravityExperimentDefinition.create(doc, optionsOf(input, locale));
+      const definition = GravityExperimentDefinition.create(gravityDoc, optionsOf(input, locale, prepared.mapJointKey));
       downloadBytes(new TextEncoder().encode(JSON.stringify(definition.toJSON(), null, 2)), 'static-gravity-setup.json', 'application/json');
       setSetupFailure(null);
       setSetupNotice('Setup download requested from current inputs. No calculation was run.');
@@ -215,7 +347,7 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
     if (!loadedSetup) return;
     try {
       const value = loadedSetup.definition.options;
-      const next = loadedSetup.definition.run(doc), record = next.record(), nextInput = inputFromSetup(value);
+      const next = loadedSetup.definition.run(gravityDoc), record = next.record(), nextInput = inputFromSetup(value);
       setEntry({ record, historical: false });
       setInput(nextInput);
       setPrefilled(null);
@@ -230,7 +362,7 @@ export function GravityExperimentPanel({ doc, joints }: { doc: StudioDoc; joints
     invalidateRead();
     if (!loadedSetup) return;
     try {
-      const definition = loadedSetup.definition.rebind(doc);
+      const definition = loadedSetup.definition.rebind(gravityDoc);
       setLoadedSetup({ ...loadedSetup, definition, rebound: true });
       setSetupFailure(null);
       setSetupNotice('Setup explicitly rebound to the current design. No calculation was run.');

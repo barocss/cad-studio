@@ -107,14 +107,63 @@ export function removeRobotFrameFromDoc(doc: StudioDoc, name: string): StudioDoc
   return { ...doc, robot: nextRobot };
 }
 
-/** Pick the default end-effector link (deepest link in the kinematic tree). */
+/** Returns true when `linkId` is reachable from the kinematic base through at least one non-fixed joint. */
+export function isMovableRobotLink(tree: JointTree, linkId: string): boolean {
+  if (!linkId || linkId === tree.base) return false;
+  let current = linkId;
+  const visited = new Set<string>();
+  while (current && current !== tree.base && !visited.has(current)) {
+    visited.add(current);
+    const joint = tree.joints.find(j => j.child === current);
+    if (!joint) return false;
+    if (joint.type !== 'fixed') return true;
+    current = joint.parent;
+  }
+  return false;
+}
+
+/** Pick the default end-effector link (deepest movable non-dummy link in the kinematic tree, #1526). */
 export function deepestRobotLink(tree: JointTree): string {
   const depth = (linkId: string): number => {
-    const joint = tree.joints.find(j => j.child === linkId);
-    return joint ? 1 + depth(joint.parent) : 0;
+    const visited = new Set<string>();
+    let cur = linkId;
+    let d = 0;
+    while (cur && !visited.has(cur)) {
+      visited.add(cur);
+      const joint = tree.joints.find(j => j.child === cur);
+      if (!joint) break;
+      d += 1;
+      cur = joint.parent;
+    }
+    return d;
   };
   if (!tree.links.length) return BASE;
-  return tree.links.reduce((best, l) => (depth(l.id) > depth(best.id) ? l : best), tree.links[0]!).id;
+  const realLinks = tree.links.filter(l => l.part !== null);
+  const movableLinks = realLinks.filter(l => isMovableRobotLink(tree, l.id));
+  const pool = movableLinks.length > 0 ? movableLinks : realLinks.length > 0 ? realLinks : tree.links;
+  return pool.reduce((best, l) => (depth(l.id) > depth(best.id) ? l : best), pool[0]!).id;
+}
+
+/**
+ * Picks the default IK target key (`frame:<name>` or `link:<id>`):
+ * prefers a tool/sensor frame attached to a movable link; otherwise selects the distal movable link (#1526).
+ */
+export function defaultMovableIkTarget(tree: JointTree): string {
+  const movableFrame = (tree.frames ?? []).find(f => isMovableRobotLink(tree, f.link));
+  if (movableFrame) return `frame:${movableFrame.name}`;
+  return `link:${deepestRobotLink(tree)}`;
+}
+
+/** Localizes common kernel IK refusal messages such as `"nothing moves base"` (#1526). */
+export function localizeIkErrorMessage(
+  raw: string,
+  t: (key: 'jointsPanel.ik.errorFixedBase') => string,
+): string {
+  const cleaned = raw.replace(/^\[[A-Z_]+\]\s*/, '').trim();
+  if (/nothing moves\b/i.test(cleaned)) {
+    return t('jointsPanel.ik.errorFixedBase');
+  }
+  return cleaned;
 }
 
 const IDENTITY_ROT_F64 = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);

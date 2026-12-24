@@ -102,6 +102,8 @@ export interface VerificationLabsDrawerProps {
   sandboxOriginName?: string | null;
   onRestoreFromSandbox?: () => void;
   defaultOpen?: boolean;
+  /** Optional external request to open the drawer and focus a specific lab section (#1525). */
+  requestedLab?: { readonly id: VerificationLabId; readonly seq: number } | null;
 }
 
 /**
@@ -117,6 +119,7 @@ export function VerificationLabsDrawer({
   sandboxOriginName = null,
   onRestoreFromSandbox,
   defaultOpen = false,
+  requestedLab = null,
 }: VerificationLabsDrawerProps) {
   const t = useStudioT();
   const [open, setOpen] = useState(defaultOpen);
@@ -137,6 +140,26 @@ export function VerificationLabsDrawer({
   const workbenchSearchRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => subscribeStudioPluginHostV3(() => setHostTick(v => v + 1)), []);
+
+  useEffect(() => {
+    if (!requestedLab) return;
+    const entry = VERIFICATION_LAB_ENTRIES.find(e => e.id === requestedLab.id);
+    if (!entry) return;
+    setOpen(true);
+    setSearchQuery('');
+    setScopeFilter('all');
+    setComboOpen(false);
+    setMobileDirectoryOpen(false);
+    const packId = getLabPackId(entry.id);
+    setEnabledPacks(prev => {
+      if (prev.includes(packId)) return prev;
+      const nextPacks = toggleOptionalLabPack(prev, packId);
+      saveEnabledLabPacks(nextPacks);
+      return nextPacks;
+    });
+    setActiveLab(entry.id);
+    setCategory(entry.category);
+  }, [requestedLab]);
 
   const enabledInspectorViews = useMemo(() => {
     void hostTick;

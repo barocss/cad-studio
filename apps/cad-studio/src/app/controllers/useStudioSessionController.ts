@@ -6,7 +6,11 @@ import { editCommand } from '@barocss/cad-model/app';
 import { withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles } from '../../viewport/gizmos/historyEditGizmo';
 import { resetSimulateAdvancedResults } from '../workspacePanelSession';
 import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../workspacePaletteCommands';
-import { buildAutoEnclosureFromPcb, runPcbEnclosureFitCheckForDoc } from '../pcbEnclosureActions';
+import {
+  buildAutoEnclosureDocForPcb,
+  runPcbEnclosureFitCheckForDoc,
+  summarizeFitReportClearanceMM,
+} from '../pcbEnclosureActions';
 import { classifyCommandPrereq } from '../commandPrereq';
 import { shouldAutoFitLoadedDocument } from '../projectOpenFit';
 import {
@@ -3164,7 +3168,8 @@ export function useStudioSessionController(options?: {
       } else if (detail.subAction === 'ecad-auto-enclosure' || detail.subAction === 'ecad-fit-check') {
         const curDoc = docNow.current;
         const pcbInst = !curDoc.pcb ? (curDoc.instances ?? []).find(i => !!i.doc.pcb) : undefined;
-        const targetPcb = curDoc.pcb ?? pcbInst?.doc.pcb;
+        const targetDoc = pcbInst ? pcbInst.doc : curDoc;
+        const targetPcb = targetDoc.pcb;
         const locale = loadStudioLocale();
         if (!targetPcb) {
           setToast({
@@ -3175,25 +3180,38 @@ export function useStudioSessionController(options?: {
           return;
         }
         try {
-          const draft = buildAutoEnclosureFromPcb(targetPcb);
+          const draft = buildAutoEnclosureDocForPcb(targetDoc);
           if (detail.subAction === 'ecad-auto-enclosure') {
             const report = runPcbEnclosureFitCheckForDoc(draft.doc, draft.fitSpec);
-            commit(draft.doc, true, false, true);
+            const minClr = summarizeFitReportClearanceMM(report);
+            const nextDoc: StudioDoc = pcbInst
+              ? {
+                  ...curDoc,
+                  instances: (curDoc.instances ?? []).map(i =>
+                    i.id === pcbInst.id ? { ...i, doc: draft.doc } : i,
+                  ),
+                }
+              : draft.doc;
+            // Use live commitRef.current (never stale closure) so Undo reverts ONLY this enclosure step back to the loaded 3D PCB (#1525).
+            commitRef.current(nextDoc, true, false, false);
+            const clrText = minClr !== null ? ` · min ${minClr.toFixed(2)} mm` : '';
             setToast({
               title: studioT(locale, 'ecad.enclosure.generatedTitle'),
               hint: studioT(locale, 'ecad.enclosure.generatedHint', {
                 standoffs: draft.standoffs.length,
                 cutouts: draft.cutouts.length,
-                status: report.fitStatus.toUpperCase(),
+                status: `${report.fitStatus.toUpperCase()}${clrText}`,
               }),
               detail: '',
             });
           } else {
-            const report = runPcbEnclosureFitCheckForDoc(pcbInst ? pcbInst.doc : curDoc, draft.fitSpec);
+            const report = runPcbEnclosureFitCheckForDoc(targetDoc, draft.fitSpec);
+            const minClr = summarizeFitReportClearanceMM(report);
+            const clrText = minClr !== null ? ` · min ${minClr.toFixed(2)} mm` : '';
             setToast({
               title: studioT(locale, 'ecad.fitCheck.title'),
               hint: studioT(locale, 'ecad.fitCheck.summaryHint', {
-                status: report.fitStatus.toUpperCase(),
+                status: `${report.fitStatus.toUpperCase()}${clrText}`,
                 holes: report.mountingHoles.length,
                 ports: report.connectorPorts.length,
               }),
