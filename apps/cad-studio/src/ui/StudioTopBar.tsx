@@ -192,7 +192,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         return;
       }
       if (detail.subAction === 'labs-robotics' || detail.subAction === 'labs-ecad-harness') {
-        panels.plugins?.toggle();
+        // Handled in App.tsx: opens the right Verification Labs Drawer and focuses the target lab (#1525).
         return;
       }
       if (detail.subAction === 'ecad-auto-enclosure' || detail.subAction === 'ecad-fit-check') {

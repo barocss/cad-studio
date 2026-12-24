@@ -325,6 +325,7 @@ export class CpuRenderer implements ViewRenderer {
   private printDrawings: OverlayDrawing[] = [];
   private camOverlay = new CamOverlayGeometry();
   private camDrawings: OverlayDrawing[] = [];
+  private pcbDrawings: OverlayDrawing[] = [];
   private lastRender: { camera: OrbitCamera; view: ViewState } | null = null;
   private renderSettings: RenderSettings | null = null;
   private displayMode: DisplayMode = 'shaded-with-edges';
@@ -527,7 +528,9 @@ export class CpuRenderer implements ViewRenderer {
     this.camDrawings = this.camOverlay.update(display);
   }
   setAnnotationDrawings(drawings: readonly unknown[] | null): void { this.unsupported('annotation drawings', !!drawings?.length); }
-  setPcbDrawings(drawings: readonly unknown[] | null): void { this.unsupported('PCB drawings', !!drawings?.length); }
+  setPcbDrawings(drawings: readonly OverlayDrawing[] | null): void {
+    this.pcbDrawings = drawings?.length ? [...drawings] : [];
+  }
   setIsoclines(lines: readonly unknown[] | null): void { this.unsupported('isoclines', !!lines?.length); }
   setRender(settings: RenderSettings | null): void {
     this.renderSettings = settings;
@@ -1432,6 +1435,7 @@ export class CpuRenderer implements ViewRenderer {
     }
     if (this.printDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, projectSegmentCss, this.printDrawings);
     if (this.camDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, projectSegmentCss, this.camDrawings);
+    if (this.pcbDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, projectSegmentCss, this.pcbDrawings);
     for (const lines of this.overlayLineMap.values()) {
       ctx.strokeStyle = lines.color; ctx.lineWidth = lines.width;
       ctx.globalAlpha = lines.opacity ?? 1;

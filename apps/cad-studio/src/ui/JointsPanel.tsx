@@ -34,7 +34,10 @@ import {
 } from '../assembly/jointLimitEditor';
 import {
   deepestRobotLink,
+  defaultMovableIkTarget,
   extractInertiaTensor6,
+  isMovableRobotLink,
+  localizeIkErrorMessage,
   readCurrentTcpWorldMm,
   ROBOT_FRAME_PRESETS,
   solveAssemblyTcpIk,
@@ -85,7 +88,7 @@ export interface FrameReadout { name: string; link: string; kind?: 'tool' | 'sen
  * and (RM2) a slider a moving joint to pose it — degrees for a turn, mm for a slide — Home, and one joint played back
  * and forth. A follower moves with its leader (no slider of its own). The pose is a preview: nothing is saved.
  */
-export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onApplyPose, onCommitJointPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof }: {
+export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onApplyPose, onCommitJointPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof, comOverlayEnabled = false, onToggleComOverlay }: {
   tree: JointTree; instances: PartInstance[]; doc?: StudioDoc; onBase(base: string): void;
   values: Record<string, number>; onValue(key: string, v: number): void; onApplyPose?(pose: Record<string, number>): void; onCommitJointPose?(key: string, v: number): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
   /** Each link's mass properties (RM3), in its link frame. */
@@ -121,6 +124,10 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onA
   onOverrideLinkInertia?: (instanceId: string, override: PhysicalOverride | null) => boolean | void;
   /** Optional solver DOF count for parity display alongside movable joints. */
   solverDof?: number;
+  /** Whether the 3D viewport Center-of-Mass (CoM) marker overlay is enabled (#1526). */
+  comOverlayEnabled?: boolean;
+  /** Toggles the 3D viewport Center-of-Mass (CoM) marker overlay (#1526). */
+  onToggleComOverlay?: () => void;
 }) {
   const t = useStudioT();
   const [massesOpen, setMassesOpen] = useState(false);
@@ -363,6 +370,21 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onA
       {/* (O75: the links' masses as one line, the list on demand — a 6-link arm's ran past the viewport; a link's problem stays shown.) */}
       {massLinks.length > 0 && <div className="kv flex-wrap gap-x-1.5 gap-y-0.5 break-keep" aria-label="Link masses"><span className="whitespace-nowrap">{t('jointsPanel.links')}</span> <b className="whitespace-nowrap">{massLinks.length} · {mm1(massLinks.reduce((s, l) => s + l.massKg, 0) * 1000)} g</b>
         {massLinks.some(l => l.issues.some(i => i.code === 'MATERIAL_ASSUMED')) && <span className="muted whitespace-nowrap">{t('jointsPanel.materialAssumed')}</span>}
+        {onToggleComOverlay && (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className={comOverlayEnabled
+              ? 'h-6 border-primary bg-primary/15 px-1.5 text-[11px] font-medium text-[var(--studio-accent-text)]'
+              : 'h-6 px-1.5 text-[11px]'}
+            data-robot-com-overlay-toggle="true"
+            aria-pressed={comOverlayEnabled}
+            onClick={onToggleComOverlay}
+          >
+            {comOverlayEnabled ? t('jointsPanel.inertia.hideCom3d') : t('jointsPanel.inertia.showCom3d')}
+          </Button>
+        )}
         <Button variant="ghost" aria-label={massesOpen ? 'Hide link masses' : 'Show link masses'} aria-expanded={massesOpen} onClick={() => setMassesOpen(!massesOpen)}>{massesOpen ? t('jointsPanel.hide') : t('jointsPanel.show')}</Button></div>}
       {massLinks.map(l => {
         const bad = l.issues.filter(i => i.code !== 'MATERIAL_ASSUMED'), assumed = l.issues.some(i => i.code === 'MATERIAL_ASSUMED');
@@ -973,9 +995,7 @@ function RobotTcpIkEditor({
   onApplyPose(pose: Record<string, number>): void;
 }) {
   const t = useStudioT();
-  const defaultTarget = tree.frames?.[0]
-    ? `frame:${tree.frames[0].name}`
-    : `link:${deepestRobotLink(tree)}`;
+  const defaultTarget = defaultMovableIkTarget(tree);
   const [targetKey, setTargetKey] = useState(defaultTarget);
   const [x, setX] = useState('0');
   const [y, setY] = useState('0');
@@ -986,6 +1006,35 @@ function RobotTcpIkEditor({
 
   const parseRef = (key: string): { kind: 'frame'; name: string } | { kind: 'link'; id: string } =>
     key.startsWith('frame:') ? { kind: 'frame', name: key.slice(6) } : { kind: 'link', id: key.slice(5) };
+
+  // When the kinematic tree updates (e.g. a new frame is saved or base link changes) and the
+  // currently selected target no longer exists or is stuck on a fixed link while a movable target exists,
+  // auto-select the distal movable target (#1526).
+  useEffect(() => {
+    const parsed = parseRef(targetKey);
+    const exists = parsed.kind === 'frame'
+      ? (tree.frames ?? []).some(f => f.name === parsed.name)
+      : tree.links.some(l => l.id === parsed.id);
+    if (!exists) {
+      setTargetKey(defaultMovableIkTarget(tree));
+      return;
+    }
+    const attachedLink = parsed.kind === 'frame'
+      ? tree.frames?.find(f => f.name === parsed.name)?.link
+      : parsed.id;
+    if (attachedLink && !isMovableRobotLink(tree, attachedLink)) {
+      const next = defaultMovableIkTarget(tree);
+      if (next !== targetKey) {
+        const nextParsed = parseRef(next);
+        const nextLink = nextParsed.kind === 'frame'
+          ? tree.frames?.find(f => f.name === nextParsed.name)?.link
+          : nextParsed.id;
+        if (nextLink && isMovableRobotLink(tree, nextLink)) {
+          setTargetKey(next);
+        }
+      }
+    }
+  }, [tree]);
 
   const readCurrent = () => {
     const pos = readCurrentTcpWorldMm(tree, parseRef(targetKey), currentPose);
@@ -1015,7 +1064,7 @@ function RobotTcpIkEditor({
       currentPose,
     });
     if (!outcome.ok) {
-      setError(outcome.message);
+      setError(localizeIkErrorMessage(outcome.message, t));
       setStatus(null);
       return;
     }

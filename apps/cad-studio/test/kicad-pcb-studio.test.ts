@@ -153,3 +153,79 @@ test('Wave 19B (#1500): IDF (.emn/.emp/.idf) import + Auto-Enclosure (generatePc
   const fit = runPcbEnclosureFitCheckForDoc(draft.doc, draft.fitSpec);
   assert.ok(fit.fitStatus === 'pass' || fit.fitStatus === 'fail' || fit.fitStatus === 'untested');
 });
+
+test('Wave 23A (#1525): Auto-Enclosure preserves existing 3D PCB + components, avoids duplicates, and Fit Check evaluates real PASS + clearance', async () => {
+  const { importIdfPcbDocument } = await import('../src/files/idfPcbImport');
+  const {
+    AUTO_ENCLOSURE_INSTANCE_ID,
+    AUTO_ENCLOSURE_INSTANCE_NAME,
+    buildAutoEnclosureDocForPcb,
+    runPcbEnclosureFitCheckForDoc,
+    summarizeFitReportClearanceMM,
+  } = await import('../src/app/pcbEnclosureActions');
+
+  const idfSource = [
+    '.HEADER',
+    'BOARD_FILE 3.0 "TestCAD" 2026/01/01.00:00:00 1',
+    'Sensor_Carrier_4L MM',
+    '.END_HEADER',
+    '.BOARD_OUTLINE',
+    '1.6',
+    '0 0 0 0',
+    '0 60 0 0',
+    '0 60 40 0',
+    '0 0 40 0',
+    '.END_BOARD_OUTLINE',
+    '.DRILLED_HOLES',
+    '3.2 4 4 NPTH BOARD PIN',
+    '3.2 56 4 NPTH BOARD PIN',
+    '3.2 4 36 NPTH BOARD PIN',
+    '.END_DRILLED_HOLES',
+    '.PLACEMENT',
+    'QFP32 STM32F4 U1',
+    '30 20 0 0 TOP PLACED',
+    'USB_C USB_C_CONN J1',
+    '18 4 0 0 TOP PLACED',
+    '.END_PLACEMENT',
+  ].join('\n');
+
+  const idf = importIdfPcbDocument(idfSource, { fileName: 'Sensor_Carrier_4L.emn' });
+  const beforeNodeCount = idf.doc.nodes.length;
+  const beforeInstIds = (idf.doc.instances ?? []).map(i => i.id);
+  assert.ok(beforeNodeCount > 0, 'loaded PCB must have board nodes');
+  assert.equal(beforeInstIds.length, 2, 'loaded PCB must have U1 and J1 component instances');
+
+  // Fit check BEFORE enclosure generation remains UNTESTED (no enclosure solid exists yet)
+  const merged = buildAutoEnclosureDocForPcb(idf.doc);
+  const fitBefore = runPcbEnclosureFitCheckForDoc(idf.doc, merged.fitSpec);
+  assert.equal(fitBefore.fitStatus, 'untested', 'PCB-only doc without enclosure must report untested');
+
+  // Auto-enclosure MUST preserve existing PCB board nodes and U1/J1 instances alongside Enclosure_Base
+  assert.equal(merged.doc.nodes.length, beforeNodeCount, 'PCB board nodes must be preserved');
+  assert.ok(merged.doc.pcb, 'doc.pcb metadata must be preserved');
+  const mergedIds = (merged.doc.instances ?? []).map(i => i.id);
+  for (const prevId of beforeInstIds) {
+    assert.ok(mergedIds.includes(prevId), `existing PCB component ${prevId} must be preserved`);
+  }
+  const encInst = (merged.doc.instances ?? []).find(i => i.id === AUTO_ENCLOSURE_INSTANCE_ID);
+  assert.ok(encInst, 'Enclosure_Base instance must be appended');
+  assert.equal(encInst.name, AUTO_ENCLOSURE_INSTANCE_NAME);
+  assert.equal(encInst.position[2], -merged.trayDimensionsMM.standoffTopZMM, 'enclosure standoffs must seat flush at PCB z=0');
+
+  // Re-running auto-enclosure must replace only Enclosure_Base without duplicating it
+  const merged2 = buildAutoEnclosureDocForPcb(merged.doc, { wallThicknessMM: 3.0 });
+  assert.equal(
+    (merged2.doc.instances ?? []).filter(i => i.id === AUTO_ENCLOSURE_INSTANCE_ID).length,
+    1,
+    're-running auto-enclosure must not duplicate Enclosure_Base',
+  );
+  assert.equal(merged2.doc.instances?.length, beforeInstIds.length + 1);
+
+  // Fit check WITH both PCB and Enclosure_Base evaluates actual clearance & returns PASS (not UNTESTED)
+  const fitAfter = runPcbEnclosureFitCheckForDoc(merged.doc, merged.fitSpec);
+  assert.equal(fitAfter.fitStatus, 'pass', `expected PASS fit status, got ${fitAfter.fitStatus}`);
+  assert.equal(fitAfter.summary.clashes, 0);
+  assert.ok(fitAfter.assemblyPairs.length >= 3, 'must evaluate board + U1 + J1 against Enclosure_Base');
+  const minClr = summarizeFitReportClearanceMM(fitAfter);
+  assert.ok(minClr !== null && Number.isFinite(minClr) && minClr >= 0, `expected finite min clearance mm, got ${minClr}`);
+});

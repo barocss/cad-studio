@@ -12,8 +12,9 @@ import {
 import type { KicadPcbDocState, StudioDoc } from '@barocss/cad-model/doc';
 import {
   DEFAULT_AUTO_ENCLOSURE_PARAMS,
-  buildAutoEnclosureFromPcb,
+  buildAutoEnclosureDocForPcb,
   runPcbEnclosureFitCheckForDoc,
+  summarizeFitReportClearanceMM,
   updatePcbComponentHeight,
 } from '../app/pcbEnclosureActions';
 import type { StudioNotice } from '../app/studioNotice';
@@ -140,7 +141,7 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
 
   const handleGenerateAutoEnclosure = () => {
     try {
-      const draft = buildAutoEnclosureFromPcb(pcb, {
+      const draft = buildAutoEnclosureDocForPcb(targetDoc, {
         wallThicknessMM: wallMM,
         standoffHeightMM: standoffMM,
         lidClearanceMM,
@@ -148,13 +149,15 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
       setGeneratedFitSpec(draft.fitSpec);
       const report = runPcbEnclosureFitCheckForDoc(draft.doc, draft.fitSpec);
       setFitReport(report);
-      onModelCommit(draft.doc);
+      applyTargetUpdate(draft.doc, true);
+      const minClr = summarizeFitReportClearanceMM(report);
+      const clrText = minClr !== null ? ` · min ${minClr.toFixed(2)} mm` : '';
       onNotice({
         title: t('ecad.enclosure.generatedTitle'),
         hint: t('ecad.enclosure.generatedHint', {
           standoffs: draft.standoffs.length,
           cutouts: draft.cutouts.length,
-          status: report.fitStatus.toUpperCase(),
+          status: `${report.fitStatus.toUpperCase()}${clrText}`,
         }),
         detail: '',
       });
@@ -169,7 +172,7 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
 
   const handleRunFitCheck = () => {
     try {
-      const spec = generatedFitSpec ?? buildAutoEnclosureFromPcb(pcb, {
+      const spec = generatedFitSpec ?? buildAutoEnclosureDocForPcb(targetDoc, {
         wallThicknessMM: wallMM,
         standoffHeightMM: standoffMM,
         lidClearanceMM,
@@ -177,10 +180,12 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
       setGeneratedFitSpec(spec);
       const report = runPcbEnclosureFitCheckForDoc(targetDoc, spec);
       setFitReport(report);
+      const minClr = summarizeFitReportClearanceMM(report);
+      const clrText = minClr !== null ? ` · min ${minClr.toFixed(2)} mm` : '';
       onNotice({
         title: t('ecad.fitCheck.title'),
         hint: t('ecad.fitCheck.summaryHint', {
-          status: report.fitStatus.toUpperCase(),
+          status: `${report.fitStatus.toUpperCase()}${clrText}`,
           holes: report.mountingHoles.length,
           ports: report.connectorPorts.length,
         }),

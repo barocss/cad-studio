@@ -54,10 +54,11 @@ export interface RobotInspectorProps {
   changes: RobotInspectorChanges;
   engine?: EngineClient;
   metricOverlays?: RobotInspectorMetricOverlays;
+  comOverlay?: { enabled: boolean; onToggle(): void };
 }
 
 /** Existing joints/motion inspector, using the assembly's robot export controller. */
-export function RobotInspector({ controller, motion: joints, loopMotionContext, chosenMotion, video, changes, engine, metricOverlays }: RobotInspectorProps) {
+export function RobotInspector({ controller, motion: joints, loopMotionContext, chosenMotion, video, changes, engine, metricOverlays, comOverlay }: RobotInspectorProps) {
   const pathCheckReq = useRef(0);
   const { model: { doc, bodies, instanceBodies }, fileName, onNotice: setToast, jointTree, robotReady, linkInertias, jointMasses,
     reportMotionError, exportUrdfFile, exportMjcfFile, exportSdfFile, exportUsdFile } = controller;
@@ -90,6 +91,8 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
   const locale = loadStudioLocale();
   return <JointsPanelLive poseStore={poseStore} tree={jointTree} masses={jointMasses} instances={doc.instances ?? []} doc={doc}
         solverDof={solvedAssemblyState?.dof}
+        comOverlayEnabled={comOverlay?.enabled}
+        onToggleComOverlay={comOverlay?.onToggle}
         onValue={(k, v) => { stopMotion(); setJointPlaying(null); setJointValues(x => ({ ...x, [k]: v })); }}
         onApplyPose={pose => { stopMotion(); setJointPlaying(null); setJointValues(pose); }}
         onCommitJointPose={(k, v) => {

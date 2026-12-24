@@ -389,3 +389,139 @@ test('#1484: faceLabel localizes in KO, mateDraftGuide preserves 1-DOF casing, a
   assert.ok(localizeRobotExportMessage('UsdPhysics has no attribute for a gear coupling or a joint\'s effort and velocity limits: they are kept as barocss: custom attributes.', 'ko').includes('사용자 지정 속성'));
   assert.ok(localizeGravityErrorMessage('[ROBOT] A static gravity experiment requires one connected open revolute or continuous joint without couplings.', 'ko').includes('정적 중력 해석'));
 });
+
+test('Wave 23A (#1526): Static gravity accepts 1-DOF revolute assembly, IK defaults to movable link & localizes fixed-base error, and 3D CoM overlay builds markers', async () => {
+  const { Robot } = await import('@barocss/cad-model/api');
+  const { emptyDoc, withIds } = await import('@barocss/cad-model/doc');
+  const { resolveEffectiveRobotDoc } = await import('../src/robot/useRobotExports');
+  const { prepareStaticGravityDoc } = await import('../src/ui/GravityExperimentPanel');
+  const {
+    deepestRobotLink,
+    defaultMovableIkTarget,
+    isMovableRobotLink,
+    localizeIkErrorMessage,
+  } = await import('../src/assembly/robotPanelModel');
+  const {
+    buildRobotComOverlayDrawings,
+    buildRobotComOverlayLabels,
+  } = await import('../src/viewport/robotComOverlay');
+  const { t } = await import('../src/i18n/studioI18n');
+
+  // 1. Build a 2-part 1-DOF Revolute assembly (grounded base part + revolute child with NO explicit material)
+  // plus an unconnected startup root solid in doc.nodes (reproducing the Studio Assemble workspace state).
+  const makeBoxDoc = (w: number, d: number, h: number) => withIds({
+    ...emptyDoc(),
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [w, d] },
+      { kind: 'extrude', sketch: 0, height: h },
+    ],
+  });
+  const makeCylinderBarDoc = (r: number, h: number) => withIds({
+    ...emptyDoc(),
+    nodes: [
+      { kind: 'sketch', profile: 'circle', center: [0, 0], radius: r },
+      { kind: 'extrude', sketch: 0, height: h },
+    ],
+  });
+  const makeArmDoc = () => withIds({
+    ...emptyDoc(),
+    nodes: [
+      { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 6 },
+      { kind: 'extrude', sketch: 0, height: 8 },
+    ],
+  });
+
+  const assemblyDoc = {
+    ...makeBoxDoc(10, 10, 10), // unconnected root solid
+    instances: [
+      { id: 'i1', name: 'T-slot profile 20', doc: makeCylinderBarDoc(6, 40), position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], grounded: true },
+      { id: 'i2', name: 'Angle bracket 20', doc: makeArmDoc(), position: [0, 0, 40] as [number, number, number], rotation: [0, 0, 0] as [number, number, number] },
+    ],
+    mates: [
+      {
+        id: 'm1',
+        kind: 'concentric' as const,
+        a: { part: 'i1', face: 'n1.side0' },
+        b: { part: 'i2', face: 'n1.side0' },
+      },
+      {
+        id: 'm2',
+        kind: 'coincident' as const,
+        a: { part: 'i1', face: 'n1.top' },
+        b: { part: 'i2', face: 'n1.bottom' },
+      },
+    ],
+  };
+
+  // resolveEffectiveRobotDoc must auto-bind robot.base = 'i1' even when root has an unconnected body
+  const effective = resolveEffectiveRobotDoc(assemblyDoc as never, [{ key: 'b1' } as never]);
+  assert.equal(effective.robot?.base, 'i1');
+
+  // prepareStaticGravityDoc must promote grounded i1 to base and produce a 2-link, 1-revolute/continuous-joint doc
+  const prepared = prepareStaticGravityDoc(effective);
+  assert.equal(prepared.promotedBaseId, 'i1');
+  assert.equal(prepared.mapJointKey('i1~i2'), 'base~i2');
+  assert.equal(prepared.assumedDefaultMaterial, true);
+  const robot = new Robot(prepared.doc);
+  const tree = robot.joints();
+  assert.equal(tree.joints.length, 1);
+  assert.ok(
+    tree.joints[0]?.type === 'revolute' || tree.joints[0]?.type === 'continuous',
+    `expected revolute or continuous joint, got ${tree.joints[0]?.type}`,
+  );
+  const exp = robot.gravityExperiment({
+    values: { [tree.joints[0]!.key]: 0 },
+    gravity: [0, -9806.65, 0],
+  });
+  const rec = exp.record();
+  assert.ok(Number.isFinite(rec.preview.torque), `expected finite static holding torque, got ${rec.preview.torque}`);
+
+  // 2. IK default target must prefer movable link/frame over a frame attached to the fixed base
+  const mockTree = {
+    base: 'i1',
+    links: [
+      { id: 'i1', name: 'T-slot', part: 'i1' },
+      { id: 'i2', name: 'Angle bracket 20', part: 'i2' },
+    ],
+    joints: [
+      { key: 'j1', type: 'revolute', parent: 'i1', child: 'i2', origin: [0, 0, 0], axis: [0, 0, 1] },
+    ],
+    frames: [
+      { name: 'tcp_base', link: 'i1', kind: 'tool', o: [0, 0, 0], R: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
+    ],
+    loops: [],
+    couplings: [],
+    problems: [],
+  } as never;
+
+  assert.equal(isMovableRobotLink(mockTree, 'i1'), false);
+  assert.equal(isMovableRobotLink(mockTree, 'i2'), true);
+  assert.equal(deepestRobotLink(mockTree), 'i2');
+  assert.equal(defaultMovableIkTarget(mockTree), 'link:i2', 'must skip frame on fixed base and pick movable link i2');
+
+  const trKo = (key: string) => t('ko', key as Parameters<typeof t>[1]);
+  const trEn = (key: string) => t('en', key as Parameters<typeof t>[1]);
+  assert.equal(
+    localizeIkErrorMessage('[ROBOT] nothing moves base', trKo),
+    '고정된 기준 링크는 IK로 이동할 수 없습니다. 가동 링크를 선택하세요.',
+  );
+  assert.equal(
+    localizeIkErrorMessage('nothing moves base', trEn),
+    'Fixed base link cannot be moved by IK. Select a movable link.',
+  );
+
+  // 3. 3D CoM Viewport Overlay drawings & labels
+  const sampleInertias = [
+    { link: 'i1', part: 'i1', massKg: 0.12, comM: [0.01, 0.01, 0.02] as [number, number, number], inertia: [1, 0, 0, 0, 1, 0, 0, 0, 1], issues: [] },
+    { link: 'i2', part: 'i2', massKg: 0.045, comM: [0.015, 0.009, 0.043] as [number, number, number], inertia: [1, 0, 0, 0, 1, 0, 0, 0, 1], issues: [] },
+  ] as never;
+  assert.equal(buildRobotComOverlayDrawings(sampleInertias, false).length, 0);
+  assert.equal(buildRobotComOverlayLabels(sampleInertias, false, id => id).length, 0);
+  const drawings = buildRobotComOverlayDrawings(sampleInertias, true);
+  assert.equal(drawings.length, 2, 'must emit crosshair and ring overlay drawings');
+  assert.ok(drawings[0]!.positions.length > 0 && drawings[1]!.positions.length > 0);
+  const labels = buildRobotComOverlayLabels(sampleInertias, true, id => (id === 'i1' ? 'T-slot' : 'Angle bracket 20'));
+  assert.equal(labels.length, 2);
+  assert.ok(labels[0]!.text.includes('CoM · T-slot'));
+  assert.ok(labels[1]!.text.includes('CoM · Angle bracket 20'));
+});

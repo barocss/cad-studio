@@ -75,6 +75,12 @@ import {
   buildPcbRevisionDiffOverlayLabels,
 } from './viewport/pcbFitOverlay';
 import { buildKicadPcbOverlayDrawings } from './viewport/pcbOverlay';
+import {
+  buildRobotComOverlayDrawings,
+  buildRobotComOverlayLabels,
+} from './viewport/robotComOverlay';
+import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from './app/workspacePaletteCommands';
+import type { VerificationLabId } from './ui/verificationLabsSearchModel';
 import { ViewportErrorBoundary } from './viewport/ViewportErrorBoundary';
 import { buildConstructionPlaneVisuals } from './viewport/constructionPlanes';
 import { useMcpLiveBridge } from './app/useMcpLiveBridge';
@@ -260,6 +266,14 @@ function StudioShell() {
     [evaluated, active, editNode],
   );
 
+  const [robotComOverlayEnabled, setRobotComOverlayEnabled] = useState(false);
+  const toggleRobotComOverlay = useCallback(() => setRobotComOverlayEnabled(v => !v), []);
+  const robotLinkInertias = c.robotMotion.robotExports.linkInertias;
+  const robotLinkNameOf = useCallback((linkId: string) => {
+    if (linkId === 'base') return t('jointsPanel.basePart');
+    return doc.instances?.find(i => i.id === linkId)?.name ?? linkId;
+  }, [doc.instances, t]);
+
   const activeFitReport = c.pcbFitOverlayEnabled && !c.pcbFitValidity?.stale ? c.pcbEnclosureFitReport : null;
   const activeRevisionDiff = c.pcbFitOverlayEnabled ? c.pcbRevisionDiff : null;
   const pcbDrawings = useMemo(
@@ -267,15 +281,17 @@ function StudioShell() {
       ...buildKicadPcbOverlayDrawings(doc),
       ...buildPcbEnclosureFitOverlayDrawings(activeFitReport),
       ...buildPcbRevisionDiffOverlayDrawings(activeRevisionDiff),
+      ...buildRobotComOverlayDrawings(robotLinkInertias, robotComOverlayEnabled),
     ],
-    [doc, activeFitReport, activeRevisionDiff],
+    [doc, activeFitReport, activeRevisionDiff, robotLinkInertias, robotComOverlayEnabled],
   );
   const pcbFitLabels = useMemo(
     () => [
       ...buildPcbEnclosureFitOverlayLabels(activeFitReport),
       ...buildPcbRevisionDiffOverlayLabels(activeRevisionDiff),
+      ...buildRobotComOverlayLabels(robotLinkInertias, robotComOverlayEnabled, robotLinkNameOf),
     ],
-    [activeFitReport, activeRevisionDiff],
+    [activeFitReport, activeRevisionDiff, robotLinkInertias, robotComOverlayEnabled, robotLinkNameOf],
   );
   const handleRecoveryNotice = useCallback(
     (next: ViewportRecoveryNotice) => setToast(current => viewportRecoveryToast(current, next)),
@@ -1562,7 +1578,8 @@ function StudioShell() {
       }
     }
   }, []);
-  const openVerificationLabs = useCallback(() => {
+  const [requestedLab, setRequestedLab] = useState<{ readonly id: VerificationLabId; readonly seq: number } | null>(null);
+  const openVerificationLabs = useCallback((labId?: VerificationLabId | unknown) => {
     c.setShowDeveloperLabs(true);
     if (workspace !== 'Design') {
       requestWorkspace('Design');
@@ -1574,6 +1591,9 @@ function StudioShell() {
     setDockTab('labs');
     setPluginsOpen(false);
     setPalette(false);
+    if (typeof labId === 'string' && labId.length > 0) {
+      setRequestedLab(prev => ({ id: labId as VerificationLabId, seq: (prev?.seq ?? 0) + 1 }));
+    }
     void import('./plugins/studioPluginHostV3').then(({ getStudioPluginChannels, setStudioPluginChannels }) => {
       const current = getStudioPluginChannels();
       if (!current.includes('lab')) {
@@ -1581,6 +1601,20 @@ function StudioShell() {
       }
     });
   }, [c, dockDocked, layout, requestWorkspace, setPalette, workspace]);
+
+  useEffect(() => {
+    const onWorkspaceLabCmd = (event: Event) => {
+      const detail = (event as CustomEvent<WorkspacePaletteTarget>).detail;
+      if (!detail) return;
+      if (detail.subAction === 'labs-ecad-harness') {
+        openVerificationLabs('ecad-mcad-harness');
+      } else if (detail.subAction === 'labs-robotics') {
+        openVerificationLabs('robotics-urdf-ik');
+      }
+    };
+    window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceLabCmd);
+    return () => window.removeEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceLabCmd);
+  }, [openVerificationLabs]);
   const prevPreviewMode = useRef(previewMode);
   useEffect(() => {
     if (prevPreviewMode.current === 'none' && previewMode !== 'none' && showCompactPreview) {
@@ -2511,6 +2545,7 @@ function StudioShell() {
             onChangeCanvasVectorMode={setCanvasVectorMode}
             selectedClearancePairKey={selectedClearancePairKey}
             onSelectClearancePair={setSelectedClearancePairKey}
+            robotComOverlay={{ enabled: robotComOverlayEnabled, onToggle: toggleRobotComOverlay }}
           />
         ) : activeDockTab === 'display' ? (
           <>
@@ -2554,6 +2589,7 @@ function StudioShell() {
               sandboxOriginName={c.labsDemoOrigin?.fileName ?? null}
               onRestoreFromSandbox={c.restoreFromLabsDemo}
               defaultOpen
+              requestedLab={requestedLab}
             />
           </Suspense>
         )}
