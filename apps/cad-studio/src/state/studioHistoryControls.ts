@@ -287,7 +287,7 @@ function classifyEditedOwningFeature(
           changed?.kind === 'sketch' &&
           'sketch' in owner &&
           owner.sketch === idx &&
-          (made.command === 'pipe' || made.command === 'box' || made.command === 'cylinder' || made.command === 'tube' || made.command === 'cone' || made.command === 'prism' || made.command === 'wedge' || made.command === 'capsule');
+          (made.command === 'pipe' || made.command === 'box' || made.command === 'cylinder' || made.command === 'tube' || made.command === 'cone' || made.command === 'prism' || made.command === 'wedge' || made.command === 'capsule' || made.command === 'coil');
         return inSpan || isOwnedSketch;
       });
       if (allOwned) {

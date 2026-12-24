@@ -597,6 +597,7 @@
   "cmd.wedge": "Wedge",
   "cmd.prism": "Prism",
   "cmd.coil": "Coil",
+  "cmd.smoothScrew": "Smooth Screw",
   "cmd.capsule": "Capsule",
   "cmd.ellipsoid": "Ellipsoid",
   "ribbon.splitSection.sketchCurves": "Sketch & Curves",

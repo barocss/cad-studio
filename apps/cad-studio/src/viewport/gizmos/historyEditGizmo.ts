@@ -1,7 +1,8 @@
 import type { MutableRefObject } from 'react';
 import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
-import { editCommand, featureOfPick, refOf, selectedBodies, type Command, type Selection, type Values } from '@barocss/cad-model/app';
+import { editCommand, featureOfPick, refOf, selectedBodies, type Command, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
+import { coilHistoryEditCommand, isParametricCoilNode } from '../../app/coilHistoryEdit';
 import type { SplitGizmoAxis, TransformGizmo } from '../gizmo';
 import {
   ALL_GIZMO_AXES,
@@ -34,8 +35,135 @@ export interface ResolveIdleEditCommandInput {
 }
 
 /**
+ * Attaches the target-face-normal depth arrow handle (and text origin puck when text-sourced)
+ * to a `surface-emboss` history edit command so timeline/tree re-edit mounts the exact same
+ * in-canvas 3D gizmos and floating input chip as creation (#1390).
+ */
+export function withSurfaceEmbossEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'surface-emboss') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const out: HandleSpec[] = [];
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? c.bodies.find(b => refOf(b).node === targetNode.parent.node)
+        ?? c.bodies[0];
+      if (!ownerBody) return out;
+      const meshFaces = ownerBody.mesh.faces;
+      const targetNames = targetNode.faces ?? [];
+      let face = targetNames.length > 0
+        ? meshFaces.find(f => targetNames.some(tn => f.name === tn || f.name.startsWith(`${tn}+`) || f.name.startsWith(`${tn}#`)))
+        : undefined;
+      if (!face && targetNode.text?.plane?.normal) {
+        const pn = targetNode.text.plane.normal;
+        let bestDot = -Infinity;
+        for (const f of meshFaces) {
+          const d = f.normal[0] * pn[0] + f.normal[1] * pn[1] + f.normal[2] * pn[2];
+          if (d > bestDot) {
+            bestDot = d;
+            face = f;
+          }
+        }
+      }
+      if (!face) {
+        face = meshFaces.reduce<typeof meshFaces[number] | undefined>(
+          (best, f) => (!best || f.area > best.area ? f : best),
+          undefined,
+        );
+      }
+      const { min, max } = ownerBody.mesh.bounds;
+      const fallbackCentroid: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, max[2]];
+      const centroid: Vec3 = face
+        ? [face.centroid[0], face.centroid[1], face.centroid[2]]
+        : targetNode.text?.plane?.origin
+          ? [targetNode.text.plane.origin[0], targetNode.text.plane.origin[1], targetNode.text.plane.origin[2]]
+          : fallbackCentroid;
+      const baseNormal: Vec3 = face
+        ? [face.normal[0], face.normal[1], face.normal[2]]
+        : targetNode.text?.plane?.normal
+          ? [targetNode.text.plane.normal[0], targetNode.text.plane.normal[1], targetNode.text.plane.normal[2]]
+          : [0, 0, 1];
+
+      if (v.mode !== 'split-face') {
+        const depth = Number(v.depth ?? 2);
+        if (Number.isFinite(depth)) {
+          const dx = Number(v.dx ?? 0), dy = Number(v.dy ?? 0), dz = Number(v.dz ?? 0);
+          const customLen = Number.isFinite(dx) && Number.isFinite(dy) && Number.isFinite(dz) ? Math.hypot(dx, dy, dz) : 0;
+          const rawDir: Vec3 = customLen > 1e-6
+            ? [dx / customLen, dy / customLen, dz / customLen]
+            : baseNormal;
+          const nLen = Math.hypot(rawDir[0], rawDir[1], rawDir[2]);
+          if (nLen >= 1e-6) {
+            const sign = v.mode === 'deboss' ? -1 : 1;
+            const dir: Vec3 = [
+              (rawDir[0] / nLen) * sign,
+              (rawDir[1] / nLen) * sign,
+              (rawDir[2] / nLen) * sign,
+            ];
+            out.push({
+              key: 'depth',
+              at: [
+                centroid[0] + dir[0] * depth,
+                centroid[1] + dir[1] * depth,
+                centroid[2] + dir[2] * depth,
+              ],
+              dir,
+              min: 0.05,
+              step: 0.5,
+              flipOnZero: { key: 'mode', normal: 'emboss', flipped: 'deboss', minAbs: 0.05 },
+            });
+          }
+        }
+      }
+
+      if (targetNode.text) {
+        const tx = Number(v.textX ?? targetNode.text.at?.[0] ?? 0);
+        const ty = Number(v.textY ?? targetNode.text.at?.[1] ?? 0);
+        if (Number.isFinite(tx) && Number.isFinite(ty)) {
+          const plane = targetNode.text.plane;
+          if (plane) {
+            const xAx: Vec3 = [plane.xAxis[0], plane.xAxis[1], plane.xAxis[2]];
+            const n: Vec3 = [plane.normal[0], plane.normal[1], plane.normal[2]];
+            const yAx: Vec3 = [
+              n[1] * xAx[2] - n[2] * xAx[1],
+              n[2] * xAx[0] - n[0] * xAx[2],
+              n[0] * xAx[1] - n[1] * xAx[0],
+            ];
+            out.push({
+              key: 'textX',
+              at: [
+                plane.origin[0] + xAx[0] * tx + yAx[0] * ty,
+                plane.origin[1] + xAx[1] * tx + yAx[1] * ty,
+                plane.origin[2] + xAx[2] * tx + yAx[2] * ty,
+              ],
+              dir: xAx,
+              pair: { key: 'textY', dir: yAx },
+            });
+          } else {
+            out.push({
+              key: 'textX',
+              at: [tx, ty, centroid[2]],
+              dir: [1, 0, 0],
+              pair: { key: 'textY', dir: [0, 1, 0] },
+            });
+          }
+        }
+      }
+      return out;
+    },
+  };
+}
+
+/**
  * Resolves the idle-mode feature edit command for the currently selected body/feature,
- * including custom 3D handle builders for `rib`, `face-dome`, `face-thread`, and `thicken`.
+ * including custom 3D handle builders for `coil`, `surface-emboss`, `rib`, `face-dome`, `face-thread`, and `thicken`.
  */
 export function resolveIdleEditCommand({
   active,
@@ -66,6 +194,13 @@ export function resolveIdleEditCommand({
       : evaluated.nodes;
   const baseEdit = editCommand(index, nodesForEdit, doc);
   const targetNode = nodesForEdit[index];
+  if (isParametricCoilNode(targetNode)) {
+    const coilEdit = coilHistoryEditCommand(index, nodesForEdit);
+    if (coilEdit) return coilEdit;
+  }
+  if (baseEdit && targetNode?.kind === 'surface-emboss') {
+    return withSurfaceEmbossEditHandles(baseEdit, index, nodesForEdit);
+  }
   if (!baseEdit && targetNode?.kind === 'rib') {
     const RIB_ENGAGEMENT = 1;
     const min = targetNode.min.map(Number) as [number, number, number];

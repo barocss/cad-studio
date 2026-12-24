@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../documentDirtyGuard';
+import { coilHistoryEditCommand, isParametricCoilNode } from '../coilHistoryEdit';
+import { editCommand } from '@barocss/cad-model/app';
+import { withSurfaceEmbossEditHandles } from '../../viewport/gizmos/historyEditGizmo';
 import { resetSimulateAdvancedResults } from '../workspacePanelSession';
 import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../workspacePaletteCommands';
 import { classifyCommandPrereq } from '../commandPrereq';
@@ -4648,6 +4651,28 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
           return ref.side === 'solid' && isEarlierFeaturePatternSource({ node: index, side: 'solid' }, ref, docNow.current.nodes);
         });
     const targetNode = docNow.current.nodes[index];
+    if (isParametricCoilNode(targetNode)) {
+      const coilCmd = coilHistoryEditCommand(index, docNow.current.nodes);
+      if (coilCmd) {
+        setMarker(null);
+        setEditNode(null);
+        setActive(null);
+        setPreviewBodies(null);
+        setRestart(coilCmd);
+        return;
+      }
+    }
+    if (targetNode?.kind === 'surface-emboss') {
+      const rawCmd = editCommand(index, docNow.current.nodes, docNow.current);
+      if (rawCmd) {
+        setMarker(null);
+        setEditNode(null);
+        setActive(null);
+        setPreviewBodies(null);
+        setRestart(withSurfaceEmbossEditHandles(rawCmd, index, docNow.current.nodes));
+        return;
+      }
+    }
     const restoredRegions = restoreMultiRegionSelectionForNode(targetNode, ownerBodyIdx);
     if (restoredRegions) {
       setSelection(restoredRegions);
@@ -4663,7 +4688,14 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
   const browserActions = useBrowserActions({
     model: { doc, evaluated, bodies, generation: docGeneration, workerSession, openIntent: bodyRevealOpenIntent },
     instances: { entries: instanceBodies, sources: instanceSources },
-    selection: { model: selection, instances: instanceSel, direct: directSel, selectBodies: indices => { setDirectSel([]); setInstanceSel([]); setSelection({ faces: [], edges: [], bodies: indices }); } },
+    selection: {
+      model: selection,
+      instances: instanceSel,
+      direct: directSel,
+      selectBodies: indices => { setDirectSel([]); setInstanceSel([]); setSelection({ faces: [], edges: [], bodies: indices }); },
+      pendingInputPickIdRef,
+      onPickProfile: pickProfile,
+    },
     browser: { open: browserOpen, setOpen: setBrowserOpen },
     history: {
       switchWhenReady: workspaceModeExit.switchWhenReady,

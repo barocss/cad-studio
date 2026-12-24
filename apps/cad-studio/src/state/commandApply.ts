@@ -22,6 +22,7 @@ import {
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { awaitingMirrorPlane, awaitingStudioRevolveAxis, currentIndependentExtrudePreview, selectedExtrudeJoin, type Active } from '../app/commandState';
 import { filletSectionNumberProblem } from '../app/featureNumberInput';
+import { resolveSurfaceEmbossMaxSafeDepthMm } from '../app/gizmoSafeLimits';
 import { hasFilletInteriorProblem } from '../app/filletInteriorInput';
 import { hasActiveHudExpressionDraft } from '../app/hudExpressionDraft';
 import { SHARED_HOLE_LAYOUT_EDIT } from '../app/sharedHoleLayout';
@@ -93,6 +94,12 @@ export function commandApplyReadiness(active: Active, scope: ModelScope): ApplyR
     || (id === 'center-between-faces' && awaitingCenterTarget(values))
     || (id === 'snap-move' && awaitingSnapTarget(values))
     || hasFilletInteriorProblem(active) || filletSectionNumberProblem(active) || hasActiveHudExpressionDraft(active)) return BLOCKED_CLEAR_READINESS;
+  if ((id === 'surface-emboss' || (id === 'edit' && cmd.icon === 'cad-surface-emboss')) && values.mode !== 'split-face') {
+    const depthNum = Number(values.depth);
+    if (!Number.isFinite(depthNum) || depthNum <= 0) return BLOCKED_CLEAR_READINESS;
+    const safeLimit = resolveSurfaceEmbossMaxSafeDepthMm(active, ctx.bodies);
+    if (safeLimit && depthNum > safeLimit.maxMm + 1e-6) return BLOCKED_CLEAR_READINESS;
+  }
   if (active.preview === 'busy') return WAIT_READINESS;
   const preview = currentIndependentExtrudePreview(active);
   if (active.preview !== 'ok' || ((independentExtrude || joining) && !preview)) {

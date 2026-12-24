@@ -19,6 +19,7 @@ import { holeResultPieces } from '../app/holeResultPieces';
 import type { StudioNotice } from '../app/studioNotice';
 import type { ComponentProps } from 'react';
 import { dropStaleMade, prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { isParametricCoilNode } from '../app/coilHistoryEdit';
 import { preserveOpenPathSweepMade } from '../sketch/openPathSweepBridge';
 import { holePatternEditProblem } from '@barocss/cad-model/app/holePatternInput';
 import type { NodeEditor } from '../ui/NodeEditor';
@@ -58,6 +59,15 @@ export function preserveBoxMade(
   let changed = false;
   const out = afterNodes.map((node, index) => {
     const prev = beforeNodes[index];
+    // Preserve parametric Coil metadata across dropStaleMade (#1389).
+    if (
+      isParametricCoilNode(prev)
+      && node.kind === 'sweep-curve'
+      && !isParametricCoilNode(node)
+    ) {
+      changed = true;
+      return { ...node, made: prev.made } as unknown as ModelNode;
+    }
     // Preserve two-sided Extrude metadata across dropStaleMade / sketch edits (#1355).
     if (
       prev?.kind === 'extrude'

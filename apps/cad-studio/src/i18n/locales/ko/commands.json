@@ -597,6 +597,7 @@
   "cmd.wedge": "쐐기",
   "cmd.prism": "프리즘",
   "cmd.coil": "코일",
+  "cmd.smoothScrew": "매끈한 나사",
   "cmd.capsule": "캡슐",
   "cmd.ellipsoid": "타원체",
   "ribbon.splitSection.sketchCurves": "스케치 및 커브",

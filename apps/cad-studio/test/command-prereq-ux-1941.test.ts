@@ -9,8 +9,10 @@ import {
   classifyCommandPrereq,
   cleanPrereqReason,
   formatSelectionContext,
+  localizePrereqReason,
   summarizeCommandHint,
 } from '../src/app/commandPrereq.ts';
+import { shouldRouteBrowserStepClickToSketchPick } from '../src/app/useBrowserActions.tsx';
 import { ribbonShortLabel } from '../src/app/designRibbonDomains.ts';
 import { launchStudioCommand } from '../src/app/studioCommandLaunch.ts';
 import type { StudioNotice } from '../src/app/studioNotice.ts';
@@ -212,4 +214,19 @@ test('#1941 launchStudioCommand attaches 1-click Start Sketch / Open Library act
   assert.match(shellNotice.hint, /Select it in the viewport to start automatically\./);
   assert.equal(shellNotice.inputPick?.id, 'shell');
   assert.equal(shellNotice.action, undefined);
+});
+
+test('#1390 Project (project-curve) accepts browser-tree sketch clicks (including consumed sketches) and localizes prereq reason', () => {
+  const sketchNode = { kind: 'sketch' as const, profile: 'rectangle' as const, min: [0, 0] as [number, number], max: [10, 10] as [number, number] };
+  const suppressedSketch = { ...sketchNode, suppressed: true };
+  const extrudeNode = { kind: 'extrude' as const, sketch: 0, height: 10 };
+
+  assert.equal(shouldRouteBrowserStepClickToSketchPick('project-curve', sketchNode), true);
+  assert.equal(shouldRouteBrowserStepClickToSketchPick('project-curve', suppressedSketch), false);
+  assert.equal(shouldRouteBrowserStepClickToSketchPick('project-curve', extrudeNode), false);
+  assert.equal(shouldRouteBrowserStepClickToSketchPick(null, sketchNode), false);
+  assert.equal(shouldRouteBrowserStepClickToSketchPick('shell', sketchNode), false);
+
+  const koReason = localizePrereqReason('Pick one finished sketch (or one curve) to project onto faces.', 'ko');
+  assert.match(koReason, /브라우저 트리|스케치/);
 });

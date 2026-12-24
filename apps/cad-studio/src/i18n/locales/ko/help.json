@@ -236,6 +236,7 @@
   "tooltip.wedge": "경사진 쐐기 솔리드를 생성합니다",
   "tooltip.prism": "정다각형 프리즘 솔리드를 생성합니다",
   "tooltip.coil": "나선형 코일 스프링 솔리드를 생성합니다",
+  "tooltip.smoothScrew": "매끈한 나선형 나사 로프트 솔리드를 생성합니다",
   "tooltip.capsule": "양 끝이 둥근 캡슐 솔리드를 생성합니다",
   "tooltip.ellipsoid": "삼축 타원체 솔리드를 생성합니다",
   "tooltip.solidToMesh": "선택한 솔리드 바디를 편집 가능한 메시 바디로 변환해 단순화·복구·B-Rep 역변환을 바로 실행합니다.",

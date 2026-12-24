@@ -603,6 +603,64 @@ export function resolveThickenMaxSafeThicknessMm(
   return computeSheetSafeMaxThicknessMm(body, active.values.side);
 }
 
+export const SURFACE_EMBOSS_MAX_CAP_MM = 200;
+
+/**
+ * Computes the safe upper bound (mm) for `surface-emboss` / `deboss` depth from the target
+ * body's bounding box along the target face normal (#1390):
+ * - For `deboss`, caps strictly below target body thickness (`0.9 × thickness`, min `0.5 mm`)
+ *   so an engraving cannot silently punch through the body or blow up the slider to `2500 mm`.
+ * - For `emboss`, caps at a realistic body-proportional ceiling (`min(200, max(25, ceil(maxSpan * 2)))`).
+ */
+export function resolveSurfaceEmbossMaxSafeDepthMm(
+  active: Active | null | undefined,
+  bodies: readonly BodyResult[],
+): { readonly maxMm: number; readonly bodyThicknessMm: number | null; readonly isDeboss: boolean } | null {
+  if (!active) return null;
+  const isEmboss = active.cmd.id === 'surface-emboss'
+    || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-surface-emboss');
+  if (!isEmboss || active.values.mode === 'split-face') return null;
+  const isDeboss = active.values.mode === 'deboss';
+  const pick = active.ctx.selection.faces[0];
+  const body = (pick ? bodies[pick.body] : undefined) ?? resolveSelectedBody(active, bodies) ?? bodies[0];
+  if (!body?.mesh?.bounds) {
+    return { maxMm: isDeboss ? 25 : 50, bodyThicknessMm: null, isDeboss };
+  }
+  const { min, max } = body.mesh.bounds;
+  const spans = [
+    Math.abs(max[0] - min[0]),
+    Math.abs(max[1] - min[1]),
+    Math.abs(max[2] - min[2]),
+  ];
+  const finiteSpans = spans.filter(s => Number.isFinite(s) && s > 1e-4);
+  if (finiteSpans.length === 0) {
+    return { maxMm: isDeboss ? 25 : 50, bodyThicknessMm: null, isDeboss };
+  }
+  const minSpan = Math.min(...finiteSpans);
+  const maxSpan = Math.max(...finiteSpans);
+  let thicknessAlongNormal = minSpan;
+  const face = pick ? body.mesh.faces[pick.face] : undefined;
+  if (face?.normal) {
+    const nx = Math.abs(face.normal[0]);
+    const ny = Math.abs(face.normal[1]);
+    const nz = Math.abs(face.normal[2]);
+    const nLen = Math.hypot(nx, ny, nz);
+    if (nLen > 1e-6) {
+      const projected = (nx * spans[0] + ny * spans[1] + nz * spans[2]) / nLen;
+      if (Number.isFinite(projected) && projected > 1e-4) {
+        thicknessAlongNormal = projected;
+      }
+    }
+  }
+  const roundedThickness = Math.round(thicknessAlongNormal * 100) / 100;
+  if (isDeboss) {
+    const safeDeboss = Math.max(0.5, Math.min(SURFACE_EMBOSS_MAX_CAP_MM, Math.floor(thicknessAlongNormal * 0.9 * 10) / 10));
+    return { maxMm: safeDeboss, bodyThicknessMm: roundedThickness, isDeboss: true };
+  }
+  const safeEmboss = Math.min(SURFACE_EMBOSS_MAX_CAP_MM, Math.max(25, Math.ceil(maxSpan * 2)));
+  return { maxMm: safeEmboss, bodyThicknessMm: roundedThickness, isDeboss: false };
+}
+
 /**
  * Unified proactive upper bound for 3D gizmos and HUD spinbuttons/sliders.
  * Returns `null` when no geometric upper bound applies.
@@ -613,6 +671,12 @@ export function resolveProactiveFieldMax(
   bodies: readonly BodyResult[],
 ): number | null {
   if (!active) return null;
+  if (
+    (active.cmd.id === 'surface-emboss' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-surface-emboss'))
+    && fieldKey === 'depth'
+  ) {
+    return resolveSurfaceEmbossMaxSafeDepthMm(active, bodies)?.maxMm ?? null;
+  }
   if (active.cmd.id === 'extrude' && fieldKey === 'draft') {
     return resolveExtrudeMaxSafeDraftDeg(active);
   }

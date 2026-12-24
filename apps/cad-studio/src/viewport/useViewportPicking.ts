@@ -377,7 +377,7 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
     };
     const resolution = resolveActiveProfilePick(activeNow, computeNext);
     if (resolution.kind === 'reject') return;
-    if (region !== undefined || (typeof sweepPath(doc, directSel) === 'string' && !directSel.every(id => id.startsWith('proj:')))) setDirectSel([]);
+    if (activeCmdId === 'project-curve' || region !== undefined || (typeof sweepPath(doc, directSel) === 'string' && !directSel.every(id => id.startsWith('proj:')))) setDirectSel([]);
     setInstanceSel([]);
     if (resolution.kind === 'retarget') {
       setSelection(resolution.selection);
