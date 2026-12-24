@@ -359,6 +359,7 @@
   "emboss.validation.depthExceedsSafeLimit": "Emboss depth ({depth} mm) exceeds the safe limit ({limit} mm).",
   "sketch.validation.slotWidthPositive": "Slot width must be greater than 0 mm.",
   "sketch.validation.slotLengthPositive": "Slot length must be greater than 0 mm.",
+  "sketch.validation.dimensionPositive": "Dimension must be a positive number.",
   "render.lighting.studio-soft.label": "Studio Soft",
   "render.lighting.studio-soft.short": "Studio Soft",
   "render.lighting.studio-soft.desc": "Balanced 3-point softbox lighting with neutral filmic highlights",

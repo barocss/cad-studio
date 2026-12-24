@@ -13,7 +13,11 @@ import { ellipseMatches } from '@barocss/cad-model/sketch/ellipse';
 
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { computeLargePolygonDecomposedDof } from './flipSafeDimension';
-import { isShapeFixed } from './sketch2dTransform';
+import {
+  getSketchGeometricConstraints,
+  getSketchShapes,
+  isShapeFixed,
+} from './sketch2dTransform';
 
 export type SketchDofStatus = 'fully-constrained' | 'under-constrained' | 'over-constrained';
 
@@ -551,11 +555,47 @@ export function computeSketchDofReport(
       gcsDiagnostics = null;
     }
   }
-  return buildSketchDofReport({
+  const baseReport = buildSketchDofReport({
     shape: activeShape,
     solved,
     gcsDiagnostics,
     mobility: mobility ?? null,
     conflictIds,
+  });
+  if (!baseReport || baseReport.status === 'over-constrained' || baseReport.dof <= 0) {
+    return baseReport;
+  }
+  const geoConstraints = getSketchGeometricConstraints(sketch);
+  if (geoConstraints.length === 0) return baseReport;
+  const allShapes = getSketchShapes(sketch);
+  const activeIdx = allShapes.indexOf(activeShape);
+  if (activeIdx < 0) return baseReport;
+  const relevant = geoConstraints.filter(c => c.shapeIndices.includes(activeIdx));
+  if (relevant.length === 0) return baseReport;
+
+  const isOpenPoly = activeShape.kind === 'polygon' && (!activeShape.closed || Boolean(activeShape.pending));
+  const openHasHv = isOpenPoly && ((activeShape.hv?.h?.length ?? 0) + (activeShape.hv?.v?.length ?? 0) > 0);
+  const openHasLenOrRad = isOpenPoly && (Object.keys(activeShape.lengths ?? {}).length > 0 || Object.keys(activeShape.radii ?? {}).length > 0);
+  let extraReduction = 0;
+  for (const c of relevant) {
+    if (c.kind === 'parallel' || c.kind === 'perpendicular') {
+      if (!openHasHv) extraReduction += 1;
+    } else if (c.kind === 'equal') {
+      if (!openHasLenOrRad) extraReduction += 1;
+    } else if (c.kind === 'coincident') {
+      extraReduction += 2;
+    }
+  }
+  if (extraReduction <= 0) return baseReport;
+  const adjustedDof = Math.max(0, baseReport.dof - extraReduction);
+  const adjustedStatus: SketchDofStatus = adjustedDof === 0 ? 'fully-constrained' : 'under-constrained';
+  const adjustedSummary = adjustedStatus === 'fully-constrained'
+    ? 'Fully constrained · 0 DOF'
+    : `Under-constrained · ${adjustedDof} DOF`;
+  return Object.freeze({
+    ...baseReport,
+    status: adjustedStatus,
+    dof: adjustedDof,
+    summaryLabel: adjustedSummary,
   });
 }

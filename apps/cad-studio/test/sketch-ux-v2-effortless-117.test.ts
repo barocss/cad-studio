@@ -9,6 +9,7 @@ import {
   applyInstantPostDrawSize,
   applyPolygonAllCornerRadius,
   applyRectCornerRadius,
+  canCaptureInstantPostDrawSizing,
   computeRectObjectCornerHandles,
   formatLiveDrawSizeLabel,
   readShapeCornerRadius,
@@ -236,4 +237,53 @@ test('#117 Carve 3-View Solid replaces prior carved body cleanly instead of appe
   if (ev3.ok) {
     assert.equal(ev3.bodies.length, 1, 'Re-carving with Soft-Carve Fillet must still yield strictly 1 solid body');
   }
+});
+
+test('#587 instant post-draw numeric sizing captures digits even when draw tool stays locked (rectangle/circle/slot)', () => {
+  const rect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [25, 15] };
+  const circ: SketchShape = { kind: 'circle', c: [10, 10], r: 12 };
+  const slot: SketchShape = { kind: 'slot', a: [0, 0], b: [30, 0], r: 6 };
+  const shapes: SketchShape[] = [rect, circ, slot];
+
+  // Tool-locked right after dragging a rectangle: sketch.tool remains 'rectangle', NOT 'select'
+  assert.equal(canCaptureInstantPostDrawSizing('rectangle', 0, shapes, false), true);
+  assert.equal(canCaptureInstantPostDrawSizing('select', 0, shapes, false), true);
+  assert.equal(canCaptureInstantPostDrawSizing('circle', 1, shapes, false), true);
+  assert.equal(canCaptureInstantPostDrawSizing('slot', 2, shapes, false), true);
+  // Blocked when a new drag is actively pending or when instantSizingIndex is null
+  assert.equal(canCaptureInstantPostDrawSizing('rectangle', 0, shapes, true), false);
+  assert.equal(canCaptureInstantPostDrawSizing('rectangle', null, shapes, false), false);
+  assert.equal(canCaptureInstantPostDrawSizing('polygon', 0, shapes, false), false);
+
+  // Slot finish also enables allowInstantSizing
+  const slotFinish = resolvePostDrawSketchTransition({
+    origin: 'slot-finish',
+    tool: 'slot',
+    canvasVectorMode: null,
+    toolLocked: true,
+  });
+  assert.equal(slotFinish.allowInstantSizing, true);
+
+  // Typing 60 -> Tab -> 40 -> Enter updates newly drawn rectangle to 60 x 40 mm
+  const resizedRect = applyInstantPostDrawSize(rect, 60, 40);
+  assert.ok(resizedRect && resizedRect.kind === 'rectangle');
+  if (resizedRect?.kind === 'rectangle') {
+    assert.equal(resizedRect.b[0] - resizedRect.a[0], 60);
+    assert.equal(resizedRect.b[1] - resizedRect.a[1], 40);
+  }
+
+  // Slot instant sizing updates length and width symmetrically
+  const resizedSlot = applyInstantPostDrawSize(slot, 50, 16);
+  assert.ok(resizedSlot && resizedSlot.kind === 'slot');
+  if (resizedSlot?.kind === 'slot') {
+    const len = Math.hypot(resizedSlot.b[0] - resizedSlot.a[0], resizedSlot.b[1] - resizedSlot.a[1]);
+    assert.equal(len, 50);
+    assert.equal(resizedSlot.r, 8);
+  }
+
+  // Non-positive instant sizing values are rejected (#627)
+  assert.equal(applyInstantPostDrawSize(rect, 0, 40), null);
+  assert.equal(applyInstantPostDrawSize(rect, 60, -10), null);
+  assert.equal(applyInstantPostDrawSize(circ, 0), null);
+  assert.equal(applyInstantPostDrawSize(slot, -5, 10), null);
 });

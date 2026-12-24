@@ -359,6 +359,7 @@
   "emboss.validation.depthExceedsSafeLimit": "엠보스 깊이({depth} mm)가 안전 상한({limit} mm)을 초과합니다.",
   "sketch.validation.slotWidthPositive": "슬롯 너비는 0 mm보다 커야 합니다.",
   "sketch.validation.slotLengthPositive": "슬롯 길이는 0 mm보다 커야 합니다.",
+  "sketch.validation.dimensionPositive": "치수는 0보다 큰 양수여야 합니다.",
   "render.lighting.studio-soft.label": "스튜디오 소프트",
   "render.lighting.studio-soft.short": "소프트",
   "render.lighting.studio-soft.desc": "중립적인 필름 하이라이트의 균형 잡힌 3점 소프트박스 조명",

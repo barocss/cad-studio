@@ -126,7 +126,8 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
         curDrag.kind === 'segment-move' ||
         curDrag.kind === 'bend' ||
         curDrag.kind === 'cmd-segment' ||
-        curDrag.kind === 'pencil-draw');
+        curDrag.kind === 'pencil-draw' ||
+        curDrag.kind === 'regular-polygon-draw');
     if (!isNetworkDirectDrag) {
       const prevNet = networkRef.current;
       const unified = unifySketchVectorNetwork(sketch);
@@ -227,7 +228,7 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
         // Preserve canonical shape index order across construction, native parametric, and network shapes (Wave 24 P0.1).
         const mergedOrdered = mergeExportedNetworkIntoCanonicalOrder(prevShapes, nextNet);
         if (mergedOrdered.length === 0) return prev;
-        const isFreehandDrawMode = activeMode === 'pen' || activeMode === 'pencil';
+        const isFreehandDrawMode = activeMode === 'pen' || activeMode === 'pencil' || activeMode === 'regular-polygon';
         const rawOrdered =
           isFreehandDrawMode && prev.construct && mergedOrdered.length > prevShapes.length
             ? mergedOrdered.map((sh, i) => (i >= prevShapes.length ? { ...sh, construction: true as const } : sh))
@@ -415,7 +416,7 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
 
   const handleToggleSelectedConstruction = useCallback(() => {
     const isDrawTool = sketch.tool !== 'select' && sketch.tool !== 'dimension';
-    if (isDrawTool || activeMode === 'pen' || activeMode === 'pencil' || validSelectedIndices.length === 0) {
+    if (isDrawTool || activeMode === 'pen' || activeMode === 'pencil' || activeMode === 'regular-polygon' || validSelectedIndices.length === 0) {
       onToggleConstruction();
       return;
     }

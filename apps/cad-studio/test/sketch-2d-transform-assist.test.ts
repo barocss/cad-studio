@@ -1,26 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { SketchShape } from '@barocss/cad-model/sketch';
+import { xyPlane, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import {
   alignSelectedShapes,
+  applyCircleDiameterDimension,
   applyNumericBoxTransform,
+  applySlotLengthDimension,
+  applySlotRadiusDimension,
+  clampRegularPolygonSides,
   cloneSelectedShapes,
   computeAltRedlineGuides,
   computeScaledBox,
   computeSelectionBounds,
   computeShapeBounds,
+  createRegularPolygonShape,
   deleteSelectedShapes,
   distributeSelectedShapes,
   duplicateStepRepeatShapes,
   flipSelectedShapes,
   formatSelectionDimensionLabel,
+  getSketchGeometricConstraints,
   hitTestSketchShape,
   rotateSelectedShapes,
   scaleSelectedShapes,
   selectShapesInMarquee,
   snapRotationAngleDeg,
   translateSelectedShapes,
+  validatePositiveSketchDimension,
 } from '../src/sketch/sketch2dTransform';
+import {
+  applyPrecisionCommitToSlot,
+  constrainSlotWidthByPrecision,
+  createPrecisionDrawState,
+  parsePrecisionExpression,
+} from '../src/sketch/precisionDrawInput';
+import { applyAdaptiveConstraintWithConflictCheck } from '../src/sketch/constraintContextBar';
+import { computeSketchDofReport } from '../src/sketch/sketchDofReport';
 import {
   createEmptyCanvasVectorNetwork,
   penEndChain,
@@ -296,4 +311,136 @@ test('#103 Tiger polish: double-click vertex Smooth <-> Sharp toggle works bidir
   if (s2After.kind === 'cubic-bezier') {
     assert.deepEqual(s2After.tangentStart, [0, 0]);
   }
+});
+
+test('#639 regular polygon supports 3..64 sides, center/radius/angle placement, and clamping', () => {
+  assert.equal(clampRegularPolygonSides(2), 3);
+  assert.equal(clampRegularPolygonSides(6), 6);
+  assert.equal(clampRegularPolygonSides(64), 64);
+  assert.equal(clampRegularPolygonSides(99), 64);
+  assert.equal(clampRegularPolygonSides(Number.NaN), 6);
+
+  const oct = createRegularPolygonShape([10, 20], 30, 8, Math.PI / 4);
+  assert.equal(oct.kind, 'polygon');
+  assert.equal(oct.closed, true);
+  assert.equal(oct.points.length, 8);
+  assert.equal(oct.bulges?.length, 8);
+  // First vertex sits at angle pi/4 on circle of radius 30 centered at (10, 20)
+  const expectedX = 10 + Math.cos(Math.PI / 4) * 30;
+  const expectedY = 20 + Math.sin(Math.PI / 4) * 30;
+  assert.ok(Math.abs(oct.points[0]![0] - expectedX) < 1e-3);
+  assert.ok(Math.abs(oct.points[0]![1] - expectedY) < 1e-3);
+
+  const poly64 = createRegularPolygonShape([0, 0], 15, 64);
+  assert.equal(poly64.points.length, 64);
+  assert.equal(poly64.closed, true);
+});
+
+test('#629 cross-shape parallel and equal constraints persist and decrement DOF truthfully', () => {
+  const lineA: SketchShape = {
+    kind: 'polygon',
+    points: [[0, 0], [30, 15]],
+    closed: false,
+    bulges: [0, 0],
+  };
+  const lineB: SketchShape = {
+    kind: 'polygon',
+    points: [[10, 40], [45, 50]],
+    closed: false,
+    bulges: [0, 0],
+  };
+  const baseSketch: SketchState = {
+    plane: xyPlane,
+    tool: 'select',
+    done: [lineA],
+    shape: lineB,
+  };
+
+  assert.equal(computeSketchDofReport(baseSketch)?.dof, 4);
+
+  // Parallel on 2 non-H/V open lines: 4 -> 3 (persisted, never 4 -> 4)
+  const parRes = applyAdaptiveConstraintWithConflictCheck(baseSketch, 'parallel', { selectedShapeIndices: [0, 1] });
+  assert.equal(parRes.ok, true);
+  if (!parRes.ok) return;
+  assert.equal(parRes.dofBefore, 4);
+  assert.equal(parRes.dofAfter, 3);
+  assert.equal(computeSketchDofReport(parRes.next)?.dof, 3);
+  assert.equal(getSketchGeometricConstraints(parRes.next).length, 1);
+  assert.equal(getSketchGeometricConstraints(parRes.next)[0]?.kind, 'parallel');
+
+  // Applying Equal after Parallel further reduces DOF: 3 -> 2
+  const eqAfterPar = applyAdaptiveConstraintWithConflictCheck(parRes.next, 'equal', { selectedShapeIndices: [0, 1] });
+  assert.equal(eqAfterPar.ok, true);
+  if (!eqAfterPar.ok) return;
+  assert.equal(eqAfterPar.dofBefore, 3);
+  assert.equal(eqAfterPar.dofAfter, 2);
+  assert.equal(getSketchGeometricConstraints(eqAfterPar.next).length, 2);
+
+  // Applying Parallel again on the same pair is deduplicated (no bogus extra DOF drop)
+  const parDup = applyAdaptiveConstraintWithConflictCheck(parRes.next, 'parallel', { selectedShapeIndices: [0, 1] });
+  assert.equal(parDup.ok, true);
+  if (parDup.ok) {
+    assert.equal(getSketchGeometricConstraints(parDup.next).length, 1);
+    assert.equal(parDup.dofAfter, 3);
+  }
+
+  // Equal on 2 circles: 3 -> 2
+  const circleSketch: SketchState = {
+    plane: xyPlane,
+    tool: 'select',
+    done: [{ kind: 'circle', c: [0, 0], r: 10 }],
+    shape: { kind: 'circle', c: [40, 0], r: 18 },
+  };
+  const eqCirc = applyAdaptiveConstraintWithConflictCheck(circleSketch, 'equal', { selectedShapeIndices: [0, 1] });
+  assert.equal(eqCirc.ok, true);
+  if (eqCirc.ok) {
+    assert.equal(eqCirc.dofBefore, 3);
+    assert.equal(eqCirc.dofAfter, 2);
+  }
+
+  // Equal on 2 rectangles: 4 -> 3
+  const rectSketch: SketchState = {
+    plane: xyPlane,
+    tool: 'select',
+    done: [{ kind: 'rectangle', a: [0, 0], b: [20, 10] }],
+    shape: { kind: 'rectangle', a: [40, 0], b: [70, 25] },
+  };
+  const eqRect = applyAdaptiveConstraintWithConflictCheck(rectSketch, 'equal', { selectedShapeIndices: [0, 1] });
+  assert.equal(eqRect.ok, true);
+  if (eqRect.ok) {
+    assert.equal(eqRect.dofBefore, 4);
+    assert.equal(eqRect.dofAfter, 3);
+  }
+});
+
+test('#627 non-positive sketch dimensions (0 or negative) are rejected and preserve prior geometry', () => {
+  assert.equal(validatePositiveSketchDimension(0).ok, false);
+  assert.equal(validatePositiveSketchDimension(-5).ok, false);
+  assert.equal(validatePositiveSketchDimension(Number.NaN).ok, false);
+  assert.equal(validatePositiveSketchDimension(12.5).ok, true);
+
+  const slot: Extract<SketchShape, { kind: 'slot' }> = { kind: 'slot', a: [0, 0], b: [40, 0], r: 8 };
+  assert.deepEqual(applySlotLengthDimension(slot, 0), slot, '0 slot length must preserve prior geometry');
+  assert.deepEqual(applySlotLengthDimension(slot, -10), slot, 'negative slot length must preserve prior geometry');
+  assert.deepEqual(applySlotRadiusDimension(slot, 0), slot, '0 slot radius must preserve prior geometry');
+  assert.deepEqual(applySlotRadiusDimension(slot, -3), slot, 'negative slot radius must preserve prior geometry');
+
+  const circle: Extract<SketchShape, { kind: 'circle' }> = { kind: 'circle', c: [10, 10], r: 12 };
+  assert.deepEqual(applyCircleDiameterDimension(circle, 0), circle, '0 circle diameter must preserve prior geometry');
+  assert.deepEqual(applyCircleDiameterDimension(circle, -20), circle, 'negative circle diameter must preserve prior geometry');
+
+  const rects: SketchShape[] = [rectShape(0, 0, 40, 20)];
+  assert.deepEqual(applyNumericBoxTransform(rects, [0], { width: 0 }), rects, '0 width must preserve prior rect');
+  assert.deepEqual(applyNumericBoxTransform(rects, [0], { height: -15 }), rects, 'negative height must preserve prior rect');
+
+  // Precision input rejects <= 0 with clear error and does not clamp slot width to 0.5
+  const fieldSpec = createPrecisionDrawState('slot-width').fields[0]!;
+  const zeroParse = parsePrecisionExpression('0', {}, fieldSpec);
+  assert.equal(zeroParse.ok, false);
+  const negParse = parsePrecisionExpression('-12', {}, fieldSpec);
+  assert.equal(negParse.ok, false);
+  const zeroSlotW = constrainSlotWidthByPrecision([0, 0], [40, 0], [20, 0], null);
+  assert.equal(zeroSlotW.r, 0);
+  const preservedSlot = applyPrecisionCommitToSlot(slot, 2, [20, 0], null);
+  assert.equal(preservedSlot.r, 8, '0-width slot commit must preserve prior slot radius');
 });

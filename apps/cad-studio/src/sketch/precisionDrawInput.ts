@@ -13,6 +13,7 @@
  */
 import type { P2, SketchShape } from '@barocss/cad-model/sketch';
 import { evaluateNumericExpressionDetailed } from '../app/mathExpression';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 type SketchRule = NonNullable<Extract<SketchShape, { kind: 'polygon' }>['rules']>[number];
 
@@ -155,7 +156,7 @@ export function parsePrecisionExpression(
     return { ok: false, error: 'Value must be finite.' };
   }
   if (field.positiveOnly && value <= 1e-6) {
-    return { ok: false, error: 'Value must be greater than 0.' };
+    return { ok: false, error: studioT(loadStudioLocale(), 'sketch.validation.dimensionPositive') };
   }
   const isPlainNumber = PLAIN_NUMBER_RE.test(exprBody) && scale === 1;
   return {
@@ -611,6 +612,9 @@ export function constrainSlotWidthByPrecision(
 ): { readonly r: number; readonly width: number } {
   const wLock = state?.mode === 'slot-width' ? state.locks.width : undefined;
   if (wLock) {
+    if (!Number.isFinite(wLock.value) || wLock.value <= 0) {
+      return { r: 0, width: 0 };
+    }
     return { r: round6(wLock.value / 2), width: round6(wLock.value) };
   }
   const dx = b[0] - a[0];
@@ -619,11 +623,11 @@ export function constrainSlotWidthByPrecision(
   const perp = len > 1e-9
     ? Math.abs((rawCursor[0] - a[0]) * dy - (rawCursor[1] - a[1]) * dx) / len
     : Math.hypot(rawCursor[0] - a[0], rawCursor[1] - a[1]);
-  const r = Math.max(0.5, perp);
+  const r = Number.isFinite(perp) && perp > 1e-6 ? perp : 0;
   return { r: round6(r), width: round6(r * 2) };
 }
 
-/** Commits a slot stage (`1` = centerline length/angle, `2` = full width) with optional expressions (#1170). */
+/** Commits a slot stage (`1` = centerline length/angle, `2` = full width) with optional expressions (#1170, #627). */
 export function applyPrecisionCommitToSlot(
   slot: Extract<SketchShape, { kind: 'slot' }>,
   stage: 1 | 2,
@@ -644,6 +648,9 @@ export function applyPrecisionCommitToSlot(
     };
   }
   const constrained = constrainSlotWidthByPrecision(slot.a, slot.b, rawCursor, state);
+  if (!Number.isFinite(constrained.r) || constrained.r <= 1e-6) {
+    return slot;
+  }
   const wLock = state?.mode === 'slot-width' ? state.locks.width : undefined;
   if (wLock?.expression) nextExprs.width = wLock.expression;
   return {

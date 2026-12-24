@@ -133,6 +133,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
   textTools?: { anchorHint: readonly [number, number]; onAddAnother(current: Extract<SketchShape, { kind: 'text' }>): void; onExplodeText(): void } }) {
   const [splineError, setSplineError] = useState<string | null>(null);
   const [slotInputError, setSlotInputError] = useState<{ owner: SketchShape; message: string } | null>(null);
+  const [edgeDimError, setEdgeDimError] = useState<{ owner: SketchShape; message: string } | null>(null);
   const s = sketch.shape;
   const [blankField, setBlankField] = useState<{ id: string; owner: SketchShape | SketchState } | null>(null);
   const [edgeDraft, setEdgeDraft] = useState<{ owner: SketchShape; index: number; text: string } | null>(null);
@@ -1198,22 +1199,38 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
                           e.preventDefault(); e.stopPropagation();
                           const raw = e.currentTarget.value.trim();
                           setEdgeDraft(null);
-                          if (raw === '') { lock(s, b ? 'radii' : 'lengths', i, null); return; }
+                          if (raw === '') { setEdgeDimError(null); lock(s, b ? 'radii' : 'lengths', i, null); return; }
                           const nVal = Number(raw);
-                          if (Number.isFinite(nVal) && nVal > 0) lock(s, b ? 'radii' : 'lengths', i, nVal);
+                          if (!Number.isFinite(nVal) || nVal <= 0) {
+                            setEdgeDimError({ owner: s, message: t('sketch.validation.dimensionPositive') });
+                            return;
+                          }
+                          setEdgeDimError(null);
+                          lock(s, b ? 'radii' : 'lengths', i, nVal);
                         }}
                         onBlur={() => {
                           if (edgeDraft?.owner === s && edgeDraft.index === i) {
                             const empty = edgeDraft.text.trim() === '';
+                            const parsedBlur = Number(edgeDraft.text.trim());
                             setEdgeDraft(null);
-                            if (empty && s.closed) lock(s, b ? 'radii' : 'lengths', i, null);
+                            if (empty && s.closed) {
+                              setEdgeDimError(null);
+                              lock(s, b ? 'radii' : 'lengths', i, null);
+                            } else if (!empty && (!Number.isFinite(parsedBlur) || parsedBlur <= 0)) {
+                              setEdgeDimError({ owner: s, message: t('sketch.validation.dimensionPositive') });
+                            }
                           }
                         }}
                         onChange={e => {
                           const text = e.target.value;
                           setEdgeDraft({ owner: s, index: i, text });
-                          if (text === '') return;
-                          const v = Number(text); if (!Number.isFinite(v) || v <= 0) return;
+                          if (text === '') { setEdgeDimError(null); return; }
+                          const v = Number(text);
+                          if (!Number.isFinite(v) || v <= 0) {
+                            setEdgeDimError({ owner: s, message: t('sketch.validation.dimensionPositive') });
+                            return;
+                          }
+                          setEdgeDimError(null);
                           if (s.closed) lock(s, b ? 'radii' : 'lengths', i, v); else if (b) bendOpenArc(s, i, v); else if (openLineEditable) { const next = openLineLength(s, v); if (next && next !== s) onShape(next, undefined, { kind: 'open-line-length', source: s, doc: constraintDocument }); } else if (terminalLineEditable && i === s.points.length - 2) { const next = openPolylineTerminalLength(s, v); if (next && next !== s) onShape(next, undefined, { kind: 'open-line-length', source: s, doc: constraintDocument }); }
                         }} />
                     )}</span> : <span key={'e' + i} />,
@@ -1226,6 +1243,11 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
           return (
             <>
               {pointsTable}
+              {edgeDimError?.owner === s && (
+                <div role="alert" data-sketch-edge-dim-error="true" className="mt-1 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-[12px] text-destructive">
+                  {edgeDimError.message}
+                </div>
+              )}
               {hiddenCount > 0 && (
                 <Button
                   type="button"

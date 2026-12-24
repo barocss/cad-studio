@@ -9,10 +9,10 @@ import { activateSelectedShapeInSketch, classifyOffsetDirectionForPoint, compute
 import { applyAssociativeMirror2D, applyCircularSketchPattern2D, applyLinearSketchPattern2D } from '../sketch/sketchPattern2d';
 import { executeProject3DToSketch, pick3DEntityOnSketchPlane, type Project3DMode, type Selected3DRefs } from '../sketch/project3dToSketch';
 import { getSketchProjectedRefs, mergeProjectedRefs, withSketchProjectedRefs } from '../sketch/associativeProjection';
-import { applyShapesToSketch, computeShapeBounds, createRegularPolygonShape } from '../sketch/sketch2dTransform';
+import { applyShapesToSketch, clampRegularPolygonSides, computeShapeBounds, createRegularPolygonShape, DEFAULT_REGULAR_POLYGON_SIDES } from '../sketch/sketch2dTransform';
 import type { SketchProjectedRef } from '@barocss/cad-model/doc';
 import { applySketch2DBlendSelection, type Sketch2DBlendConfig } from '../sketch/sketch2dBlend';
-import { closeActiveOpenSketchChain, finishActiveOpenSketchChain, hasActiveOpenSketchChain } from '../sketch/sketchUxV2';
+import { canCaptureInstantPostDrawSizing, closeActiveOpenSketchChain, finishActiveOpenSketchChain, hasActiveOpenSketchChain } from '../sketch/sketchUxV2';
 import { downloadCleanSketchDxf, exportCleanSketchStateDxf } from '../sketch/cleanSketchDxf';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { resolvePreselectedParallelDimension, type TwoSegmentParallelDimInput } from '../viewport/crossShapeDimension';
@@ -236,7 +236,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   }, [sketch.tool]);
   const [instantSizeDraft, setInstantSizeDraft] = useState<{
     readonly shapeIndex: number;
-    readonly kind: 'rectangle' | 'circle';
+    readonly kind: 'rectangle' | 'circle' | 'slot';
     readonly primary: string;
     readonly secondary: string;
     readonly activeField: 'primary' | 'secondary';
@@ -281,6 +281,13 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   const [lockedModelSnaps, setLockedModelSnaps] = useState<readonly ModelSnapTarget2D[]>([]);
   const [weldPreview, setWeldPreview] = useState<OpenEndpointWeldTarget | null>(null);
   const [pencilPreviewPoints, setPencilPreviewPoints] = useState<readonly P2[] | null>(null);
+  const [regularPolygonSides, setRegularPolygonSides] = useState<number>(DEFAULT_REGULAR_POLYGON_SIDES);
+  const [regularPolygonPreview, setRegularPolygonPreview] = useState<{
+    readonly center: P2;
+    readonly radiusMm: number;
+    readonly startAngleRad: number;
+    readonly sides: number;
+  } | null>(null);
   const [activeGapReadout, setActiveGapReadout] = useState<string | null>(null);
   const [activeScaleFactor, setActiveScaleFactor] = useState<number | null>(null);
   const weldPreviewRef = useRef<OpenEndpointWeldTarget | null>(null);
@@ -739,8 +746,11 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     );
   }, [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes, t, validSelectedIndices]);
 
+  const hasPendingSketchShape = Boolean(sketch.shape && 'pending' in sketch.shape && sketch.shape.pending);
+  const canInstantSize = canCaptureInstantPostDrawSizing(sketch.tool, instantSizingIndex, shapes, hasPendingSketchShape);
+
   useEffect(() => {
-    if (sketch.tool !== 'select' || instantSizingIndex === null) {
+    if (!canInstantSize) {
       if (instantSizeDraft !== null) {
         setInstantSizeDraft(null);
       }
@@ -751,7 +761,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         instantSecondaryRef.current?.blur();
       }
     }
-  }, [instantSizeDraft, instantSizingIndex, sketch.tool]);
+  }, [canInstantSize, instantSizeDraft]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -768,15 +778,17 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       }
       const mod = event.metaKey || event.ctrlKey;
 
-      if (!mod && !event.altKey && sketch.tool === 'select' && instantSizingIndex !== null && instantSizeDraft === null && /^[0-9]$/.test(event.key)) {
+      if (!mod && !event.altKey && canInstantSize && instantSizingIndex !== null && instantSizeDraft === null && /^[0-9]$/.test(event.key)) {
         const targetShape = shapes[instantSizingIndex];
-        if (targetShape && (targetShape.kind === 'rectangle' || targetShape.kind === 'circle')) {
+        if (targetShape && (targetShape.kind === 'rectangle' || targetShape.kind === 'circle' || targetShape.kind === 'slot')) {
           event.preventDefault();
           event.stopImmediatePropagation();
           const secondaryVal =
             targetShape.kind === 'rectangle'
               ? String(Math.round(Math.abs(targetShape.b[1] - targetShape.a[1]) * 10) / 10)
-              : '';
+              : targetShape.kind === 'slot'
+                ? String(Math.round(targetShape.r * 2 * 10) / 10)
+                : '';
           setInstantSizeDraft({
             shapeIndex: instantSizingIndex,
             kind: targetShape.kind,
@@ -1591,6 +1603,16 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         return;
       }
 
+      if (activeMode === 'regular-polygon') {
+        event.stopPropagation();
+        const center: P2 = [pt[0], pt[1]];
+        const sides = clampRegularPolygonSides(regularPolygonSides);
+        dragStateRef.current = { kind: 'regular-polygon-draw', center, current: center, sides };
+        setRegularPolygonPreview({ center, radiusMm: 0, startAngleRad: 0, sides });
+        beginCapture(event);
+        return;
+      }
+
       if (activeMode === 'pen') {
         event.stopPropagation();
         const snapOff = isSnapSuppressedByModifier({ altKey: event.altKey, metaKey: event.metaKey });
@@ -1859,7 +1881,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     ],
   );
 
-  const { handleSvgPointerMove, handleSvgPointerUp, handleCommitInlineDim, topologySummary, isDimensionMode, showInteractiveSvg, svgCapturesBackground, modifyStepHintKey, modifyHoverPreview, filletCorners, filletHoverPreview, smartGapGroup, redlineGuides, topHudReadout, liveCursorHudText, liveCursorScreen, inlineDimScreen, midPathInsertPreview, cursorInferenceSummary, activePathVertex } = useCanvasVnPointerMoveAndUp({ sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, inkBeautifyEnabled, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode, project3DConstruction, bodies, hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult });
+  const { handleSvgPointerMove, handleSvgPointerUp, handleCommitInlineDim, topologySummary, isDimensionMode, showInteractiveSvg, svgCapturesBackground, modifyStepHintKey, modifyHoverPreview, filletCorners, filletHoverPreview, smartGapGroup, redlineGuides, topHudReadout, liveCursorHudText, liveCursorScreen, inlineDimScreen, midPathInsertPreview, cursorInferenceSummary, activePathVertex } = useCanvasVnPointerMoveAndUp({ sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, inkBeautifyEnabled, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode, project3DConstruction, bodies, hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, setRegularPolygonPreview, toolLocked, onChangeMode, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult });
   return (
     <div
       className="canvas-vn-viewport-layer pointer-events-none absolute inset-0 overflow-hidden"
@@ -2217,6 +2239,42 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           })()}
 
           <CanvasVnSegmentsAndVerticesSvg sketch={sketch} activeMode={activeMode} spacePanActive={spacePanActive} hoveredShapeIndex={hoveredShapeIndex} onChangeSelectedShapes={onChangeSelectedShapes} onUpdateSketch={onUpdateSketch} onPointerPassthrough={onPointerPassthrough} dimFirstPickArmedRef={dimFirstPickArmedRef} dimFirstSegmentRef={dimFirstSegmentRef} onNotify={onNotify} project={project} unproject={unproject} t={t} network={network} setNetwork={setNetwork} inlineDim={inlineDim} setInlineDim={setInlineDim} weldPreview={weldPreview} pencilPreviewPoints={pencilPreviewPoints} networkRef={networkRef} dragStateRef={dragStateRef} lastVertexTapRef={lastVertexTapRef} lastVertexToggleAtRef={lastVertexToggleAtRef} selfCommitRef={selfCommitRef} shapes={shapes} isPathEditing={isPathEditing} pathEditCircle={pathEditCircle} pathEditSlot={pathEditSlot} commitNetworkToSketch={commitNetworkToSketch} paintHover={paintHover} pathEditVisibleSegments={pathEditVisibleSegments} pathEditVisibleVertices={pathEditVisibleVertices} tangentHandles={tangentHandles} penPreview={penPreview} beginCapture={beginCapture} isDimensionMode={isDimensionMode} midPathInsertPreview={midPathInsertPreview} />
+          {regularPolygonPreview && (() => {
+            const previewR = regularPolygonPreview.radiusMm >= 1 ? regularPolygonPreview.radiusMm : 20;
+            const previewPoly = createRegularPolygonShape(
+              regularPolygonPreview.center,
+              previewR,
+              regularPolygonPreview.sides,
+              regularPolygonPreview.radiusMm >= 1 ? regularPolygonPreview.startAngleRad : 0,
+            );
+            const screenPts = previewPoly.points.map(p => project(p));
+            const pointsAttr = screenPts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+            const cScreen = project(regularPolygonPreview.center);
+            const v0Screen = screenPts[0];
+            return (
+              <g data-regular-polygon-preview="true" pointerEvents="none">
+                <polygon
+                  points={pointsAttr}
+                  fill="rgba(59, 130, 246, 0.12)"
+                  stroke="#3b82f6"
+                  strokeWidth="1.75"
+                  strokeDasharray="5 3"
+                />
+                {v0Screen && (
+                  <line
+                    x1={cScreen[0]}
+                    y1={cScreen[1]}
+                    x2={v0Screen[0]}
+                    y2={v0Screen[1]}
+                    stroke="#60a5fa"
+                    strokeWidth="1.25"
+                    strokeDasharray="3 3"
+                  />
+                )}
+                <circle cx={cScreen[0]} cy={cScreen[1]} r="3.5" fill="#3b82f6" stroke="#ffffff" strokeWidth="1.25" />
+              </g>
+            );
+          })()}
           {isPathEditing && pathEditCircle && pathEditTarget !== null && (() => {
             const [cx, cy] = pathEditCircle.c;
             const r = pathEditCircle.r;
@@ -2530,7 +2588,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         </svg>
       )}
 
-      <CanvasVnInlinePopovers onClearInstantSizing={onClearInstantSizing} inlineDim={inlineDim} setInlineDim={setInlineDim} instantSizeDraft={instantSizeDraft} setInstantSizeDraft={setInstantSizeDraft} instantPrimaryRef={instantPrimaryRef} instantSecondaryRef={instantSecondaryRef} shapes={shapes} applyShapesUpdate={applyShapesUpdate} handleCommitInlineDim={handleCommitInlineDim} inlineDimScreen={inlineDimScreen} />
+      <CanvasVnInlinePopovers onClearInstantSizing={onClearInstantSizing} onNotify={onNotify} inlineDim={inlineDim} setInlineDim={setInlineDim} instantSizeDraft={instantSizeDraft} setInstantSizeDraft={setInstantSizeDraft} instantPrimaryRef={instantPrimaryRef} instantSecondaryRef={instantSecondaryRef} shapes={shapes} applyShapesUpdate={applyShapesUpdate} handleCommitInlineDim={handleCommitInlineDim} inlineDimScreen={inlineDimScreen} />
       {contextMenu && (
         <div
           role="menu"
@@ -2564,18 +2622,21 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         regionShadeEnabled={regionShadeEnabled}
         onToggleRegionShade={onToggleRegionShade}
         onSelectSketchTool={onSelectSketchTool}
+        regularPolygonSides={regularPolygonSides}
+        onChangeRegularPolygonSides={sides => setRegularPolygonSides(clampRegularPolygonSides(sides))}
         onInsertRegularPolygon={sides => {
+          const effectiveSides = clampRegularPolygonSides(sides ?? regularPolygonSides);
           const existing = getSketchShapes(sketch);
-          const poly = createRegularPolygonShape([0, 0], 20, sides ?? 6);
+          const basePoly = createRegularPolygonShape([0, 0], 20, effectiveSides);
+          const poly = sketch.construct ? { ...basePoly, construction: true as const } : basePoly;
           const nextShapes = [...existing, poly];
           const nextIndex = nextShapes.length - 1;
-          onUpdateSketch(prev => {
-            if (!prev) return prev;
-            const next = applyShapesToSketch({ ...prev, tool: 'select', picked: [], editDim: null }, nextShapes, nextIndex);
-            latestSketchRef.current = next;
-            return next;
-          });
+          applyShapesUpdate(nextShapes, { activeIndex: nextIndex });
           onChangeSelectedShapes([nextIndex]);
+          onNotify?.(
+            t('sketch.regularPolygon.createdTitle', { sides: effectiveSides }),
+            t('sketch.regularPolygon.createdHint', { radius: 20 }),
+          );
         }}
         onChangeCanvasMode={onChangeMode}
         onChangeSymmetryAxis={onChangeSymmetryAxis}

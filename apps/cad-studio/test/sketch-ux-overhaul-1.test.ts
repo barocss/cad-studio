@@ -260,7 +260,7 @@ test('Overhaul #1 (2): active 2D draw tools stay armed by default while explicit
     assert.equal(res.nextTool, tool);
     assert.equal(
       res.allowInstantSizing,
-      origin === 'rectangle-finish' || origin === 'circle-finish',
+      origin === 'rectangle-finish' || origin === 'circle-finish' || origin === 'slot-finish',
     );
   }
 
