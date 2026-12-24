@@ -85,8 +85,8 @@ export function useStudioChatAndHealth(params: UseStudioChatAndHealthParams) {
   } = params;
 
   const chatContext = useMemo(() => [
-    ...selection.faces.flatMap(f => { const n = bodies[f.body]?.mesh.faces[f.face]?.name.split('+')[0]; return n ? [{ kind: 'face' as const, name: n }] : []; }),
-    ...selection.edges.flatMap(e => { const n = bodies[e.body]?.mesh.edges[e.edge]?.names[0]; return n ? [{ kind: 'edge' as const, name: n }] : []; }),
+    ...selection.faces.flatMap(f => { const n = bodies[f.body]?.mesh?.faces[f.face]?.name.split('+')[0]; return n ? [{ kind: 'face' as const, name: n }] : []; }),
+    ...selection.edges.flatMap(e => { const n = bodies[e.body]?.mesh?.edges[e.edge]?.names[0]; return n ? [{ kind: 'edge' as const, name: n }] : []; }),
     ...selection.bodies.flatMap(b => bodies[b] ? [{ kind: 'body' as const, name: bodies[b].key }] : []),
   ].slice(0, 12).filter(() => fresh), [selection, bodies, fresh]);
 

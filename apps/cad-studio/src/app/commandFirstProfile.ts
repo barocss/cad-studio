@@ -235,10 +235,16 @@ export function extractStraightSketchEdges3D(
     plane.origin[2] + ux[2] * u + vy[2] * v,
   ];
   const out: Array<{ readonly a: [number, number, number]; readonly b: [number, number, number] }> = [];
+  const seen = new Set<string>();
   const pushSeg = (u0: unknown, v0: unknown, u1: unknown, v1: unknown) => {
     const x0 = Number(u0), y0 = Number(v0), x1 = Number(u1), y1 = Number(v1);
     if (![x0, y0, x1, y1].every(Number.isFinite)) return;
     if (Math.hypot(x1 - x0, y1 - y0) <= 1e-6) return;
+    const k0 = `${Math.round(x0 * 1e4)},${Math.round(y0 * 1e4)}`;
+    const k1 = `${Math.round(x1 * 1e4)},${Math.round(y1 * 1e4)}`;
+    const edgeKey = k0 < k1 ? `${k0}|${k1}` : `${k1}|${k0}`;
+    if (seen.has(edgeKey)) return;
+    seen.add(edgeKey);
     out.push({ a: to3D(x0, y0), b: to3D(x1, y1) });
   };
   if (node.profile === 'loop' && Array.isArray(node.segments)) {
@@ -248,7 +254,9 @@ export function extractStraightSketchEdges3D(
       }
     }
   } else if (node.profile === 'polygon' && Array.isArray(node.points) && node.points.length >= 2) {
-    for (let i = 0; i < node.points.length; i++) {
+    const isClosed = (node as { closed?: boolean }).closed !== false && node.points.length >= 3;
+    const segCount = isClosed ? node.points.length : node.points.length - 1;
+    for (let i = 0; i < segCount; i++) {
       const a = node.points[i];
       const b = node.points[(i + 1) % node.points.length];
       if (a && b) pushSeg(a[0], a[1], b[0], b[1]);
@@ -296,21 +304,29 @@ export function resolveActiveProfilePick(
           },
         } as unknown as BodyResult;
         const nextEdges = syntheticEdges.map((_, edge) => ({ body: carrierIdx, edge }));
-        const nextSelection: Selection = {
+        const frameCtxSelection: Selection = {
           faces: [],
           edges: nextEdges,
           bodies: [],
           sketches: [sketchIdx],
         };
+        // Keep synthetic carrier edge indices strictly inside `active.ctx.selection` so global
+        // studio `selection.edges` never references an out-of-bounds body index in real `bodies` (#1451).
+        const studioSelection: Selection = {
+          faces: [],
+          edges: [],
+          bodies: [],
+          sketches: [sketchIdx],
+        };
         return {
           kind: 'retarget',
-          selection: nextSelection,
+          selection: studioSelection,
           active: {
             ...active,
             ctx: {
               ...active.ctx,
               bodies: [...baseBodies, carrierBody],
-              selection: nextSelection,
+              selection: frameCtxSelection,
             },
             preview: 'busy',
             error: undefined,

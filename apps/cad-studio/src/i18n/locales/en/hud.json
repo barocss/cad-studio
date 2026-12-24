@@ -459,5 +459,8 @@
   "hud.directMoveEdge.offsetLimitHint": "Edge offset ({value} mm) exceeds the safe limit ({max} mm) for this body and would invert or self-intersect adjacent faces.",
   "hud.directMoveEdge.invertedHint": "Edge move produced an inverted or degenerate solid. Reduce the offset distance.",
   "hud.splitBed.pinLengthLimitHint": "Pin length ({value} mm) punches through the outer wall of split pieces (safe max {max} mm).",
-  "hud.splitBed.pinLengthPositiveHint": "Pin length must be greater than 0 mm."
+  "hud.splitBed.pinLengthPositiveHint": "Pin length must be greater than 0 mm.",
+  "hud.plastic.snapFitLengthLimit": "Snap-fit beam length ({value} mm) exceeds the host body bounds (safe max {max} mm).",
+  "hud.plastic.faceBoundsSizeLimit": "{field} ({value} mm) exceeds the selected face bounds ({span} mm, safe max {max} mm).",
+  "hud.plastic.faceBoundsPositionLimit": "{field} ({value} mm) places the feature outside the selected face bounds (safe position {safe} mm)."
 }

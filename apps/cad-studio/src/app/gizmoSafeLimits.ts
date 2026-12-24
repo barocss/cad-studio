@@ -1020,3 +1020,288 @@ export function resolveProactiveFieldMax(
   }
   return null;
 }
+
+export interface PlanarFaceUVBounds {
+  readonly minU: number;
+  readonly maxU: number;
+  readonly minV: number;
+  readonly maxV: number;
+  readonly spanU: number;
+  readonly spanV: number;
+  readonly centerU: number;
+  readonly centerV: number;
+}
+
+export interface PlasticFaceBoundViolation {
+  readonly kind: 'snap-fit-length' | 'size' | 'position';
+  readonly diagnosticCode: string;
+  readonly fieldKey: string;
+  readonly fieldLabel: string;
+  readonly measured: number;
+  readonly limit: number;
+  readonly faceSpanMm?: number;
+}
+
+function plasticFaceUVBasis(normal: readonly [number, number, number]): {
+  uAxis: [number, number, number];
+  vAxis: [number, number, number];
+} {
+  const nl = Math.hypot(normal[0], normal[1], normal[2]) || 1;
+  const nx = normal[0] / nl, ny = normal[1] / nl, nz = normal[2] / nl;
+  const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+  if (az >= 1 - 1e-6) return { uAxis: [1, 0, 0], vAxis: [0, 1, 0] };
+  if (ax >= 1 - 1e-6) return { uAxis: [0, 1, 0], vAxis: [0, 0, 1] };
+  if (ay >= 1 - 1e-6) return { uAxis: [1, 0, 0], vAxis: [0, 0, 1] };
+  const h = Math.hypot(nx, ny);
+  const uAxis: [number, number, number] = h > 1e-9 ? [-ny / h, nx / h, 0] : [1, 0, 0];
+  const vAxis: [number, number, number] = [
+    ny * uAxis[2] - nz * uAxis[1],
+    nz * uAxis[0] - nx * uAxis[2],
+    nx * uAxis[1] - ny * uAxis[0],
+  ];
+  return { uAxis, vAxis };
+}
+
+/**
+ * Computes the local `(U, V)` bounding box of the selected planar face using the exact same
+ * `faceUVBasis` convention as `@barocss/cad-model`'s enclosure commands (`snap-fit`, `vent`, `panel-cutout`) (#1444).
+ */
+export function resolvePlanarFaceUVBounds(
+  active: Active | null | undefined,
+  bodies: readonly BodyResult[],
+): PlanarFaceUVBounds | null {
+  const fSel = active?.ctx.selection.faces[0];
+  if (!fSel) return null;
+  const body = bodies[fSel.body];
+  const face = body?.mesh?.faces[fSel.face];
+  if (!body?.mesh || !face || face.kind !== 'plane') return null;
+  const { positions, faceOfVertex } = body.mesh;
+  const { uAxis, vAxis } = plasticFaceUVBasis(face.normal);
+  let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+  let count = 0;
+  for (let i = 0; i < faceOfVertex.length; i++) {
+    if (faceOfVertex[i] !== fSel.face) continue;
+    const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
+    const u = x * uAxis[0] + y * uAxis[1] + z * uAxis[2];
+    const v = x * vAxis[0] + y * vAxis[1] + z * vAxis[2];
+    if (u < minU) minU = u;
+    if (u > maxU) maxU = u;
+    if (v < minV) minV = v;
+    if (v > maxV) maxV = v;
+    count++;
+  }
+  if (count < 3 || ![minU, maxU, minV, maxV].every(Number.isFinite)) return null;
+  const spanU = maxU - minU;
+  const spanV = maxV - minV;
+  if (!(spanU > 1e-4) || !(spanV > 1e-4)) return null;
+  return {
+    minU,
+    maxU,
+    minV,
+    maxV,
+    spanU,
+    spanV,
+    centerU: (minU + maxU) / 2,
+    centerV: (minV + maxV) / 2,
+  };
+}
+
+/**
+ * Checks parent-face UV bounding-box Safe Limits for Plastic Labs commands
+ * (`snap-fit`, `vent`, `panel-cutout`) so oversized dimensions or out-of-face offsets
+ * trigger a clear Safe Limit warning + 1-click recovery instead of silent commit (#1444).
+ */
+export function resolvePlasticFaceBoundViolation(
+  active: Active | null | undefined,
+  bodies: readonly BodyResult[],
+): PlasticFaceBoundViolation | null {
+  if (!active) return null;
+  const id = active.cmd.id;
+  if (id !== 'snap-fit' && id !== 'vent' && id !== 'panel-cutout') return null;
+  const uv = resolvePlanarFaceUVBounds(active, bodies);
+  const fSel = active.ctx.selection.faces[0];
+  const hostBounds = (fSel ? bodies[fSel.body]?.mesh?.bounds : bodies[0]?.mesh?.bounds) ?? null;
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const clampSafe = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+  if (id === 'snap-fit') {
+    const beamLen = Number(active.values.beamLength);
+    if (hostBounds && Number.isFinite(beamLen)) {
+      const dx = Math.abs(hostBounds.max[0] - hostBounds.min[0]);
+      const dy = Math.abs(hostBounds.max[1] - hostBounds.min[1]);
+      const dz = Math.abs(hostBounds.max[2] - hostBounds.min[2]);
+      const maxSpan = Math.max(dx, dy, dz);
+      if (Number.isFinite(maxSpan) && maxSpan > 1) {
+        const safeMax = Math.max(1, Math.floor(maxSpan * 10) / 10);
+        if (beamLen > safeMax + 1e-4) {
+          return {
+            kind: 'snap-fit-length',
+            diagnosticCode: 'SNAP_FIT_BOUNDS_LIMIT',
+            fieldKey: 'beamLength',
+            fieldLabel: 'Beam length',
+            measured: r2(beamLen),
+            limit: safeMax,
+          };
+        }
+      }
+    }
+    if (uv) {
+      const width = Number(active.values.width);
+      const maxFaceSpan = Math.max(uv.spanU, uv.spanV);
+      if (Number.isFinite(width) && width > maxFaceSpan + 1e-4) {
+        return {
+          kind: 'size',
+          diagnosticCode: 'SNAP_FIT_BOUNDS_LIMIT',
+          fieldKey: 'width',
+          fieldLabel: 'Width',
+          measured: r2(width),
+          limit: Math.max(1, Math.floor(maxFaceSpan * 0.85 * 10) / 10),
+          faceSpanMm: r1(maxFaceSpan),
+        };
+      }
+      const x = Number(active.values.x);
+      if (Number.isFinite(x) && (x < uv.minU - 1e-4 || x > uv.maxU + 1e-4)) {
+        return {
+          kind: 'position',
+          diagnosticCode: 'SNAP_FIT_BOUNDS_LIMIT',
+          fieldKey: 'x',
+          fieldLabel: 'Position U',
+          measured: r2(x),
+          limit: r1(clampSafe(x, uv.minU + Math.min(2, uv.spanU * 0.25), uv.maxU - Math.min(2, uv.spanU * 0.25))),
+          faceSpanMm: r1(uv.spanU),
+        };
+      }
+      const y = Number(active.values.y);
+      if (Number.isFinite(y) && (y < uv.minV - 1e-4 || y > uv.maxV + 1e-4)) {
+        return {
+          kind: 'position',
+          diagnosticCode: 'SNAP_FIT_BOUNDS_LIMIT',
+          fieldKey: 'y',
+          fieldLabel: 'Position V',
+          measured: r2(y),
+          limit: r1(clampSafe(y, uv.minV + Math.min(2, uv.spanV * 0.25), uv.maxV - Math.min(2, uv.spanV * 0.25))),
+          faceSpanMm: r1(uv.spanV),
+        };
+      }
+    }
+    return null;
+  }
+
+  if (id === 'vent' && uv) {
+    const isCircle = active.values.boundary === 'circle';
+    const w = Number(active.values.width);
+    const h = isCircle ? w : Number(active.values.height);
+    const u = Number(active.values.x);
+    const v = Number(active.values.y);
+    const maxW = Math.max(2, Math.floor((uv.spanU - 1) * 10) / 10);
+    const maxH = Math.max(2, Math.floor((uv.spanV - 1) * 10) / 10);
+    const effectiveMaxW = isCircle ? Math.min(maxW, maxH) : maxW;
+    if (Number.isFinite(w) && w > (isCircle ? Math.min(uv.spanU, uv.spanV) : uv.spanU) - 1e-3) {
+      return {
+        kind: 'size',
+        diagnosticCode: 'VENT_BOUNDS_LIMIT',
+        fieldKey: 'width',
+        fieldLabel: isCircle ? 'Diameter' : 'Width',
+        measured: r2(w),
+        limit: Math.max(2, Math.floor(effectiveMaxW * 0.85 * 10) / 10),
+        faceSpanMm: r1(isCircle ? Math.min(uv.spanU, uv.spanV) : uv.spanU),
+      };
+    }
+    if (!isCircle && Number.isFinite(h) && h > uv.spanV - 1e-3) {
+      return {
+        kind: 'size',
+        diagnosticCode: 'VENT_BOUNDS_LIMIT',
+        fieldKey: 'height',
+        fieldLabel: 'Height',
+        measured: r2(h),
+        limit: Math.max(2, Math.floor(maxH * 0.85 * 10) / 10),
+        faceSpanMm: r1(uv.spanV),
+      };
+    }
+    if (Number.isFinite(u) && Number.isFinite(w)) {
+      const halfW = w / 2;
+      if (u - halfW < uv.minU - 1e-3 || u + halfW > uv.maxU + 1e-3) {
+        const lo = Math.min(uv.centerU, uv.minU + halfW + 0.5);
+        const hi = Math.max(uv.centerU, uv.maxU - halfW - 0.5);
+        return {
+          kind: 'position',
+          diagnosticCode: 'VENT_BOUNDS_LIMIT',
+          fieldKey: 'x',
+          fieldLabel: 'Centre U',
+          measured: r2(u),
+          limit: r1(clampSafe(u, lo, hi)),
+          faceSpanMm: r1(uv.spanU),
+        };
+      }
+    }
+    if (Number.isFinite(v) && Number.isFinite(h)) {
+      const halfH = h / 2;
+      if (v - halfH < uv.minV - 1e-3 || v + halfH > uv.maxV + 1e-3) {
+        const lo = Math.min(uv.centerV, uv.minV + halfH + 0.5);
+        const hi = Math.max(uv.centerV, uv.maxV - halfH - 0.5);
+        return {
+          kind: 'position',
+          diagnosticCode: 'VENT_BOUNDS_LIMIT',
+          fieldKey: 'y',
+          fieldLabel: 'Centre V',
+          measured: r2(v),
+          limit: r1(clampSafe(v, lo, hi)),
+          faceSpanMm: r1(uv.spanV),
+        };
+      }
+    }
+    return null;
+  }
+
+  if (id === 'panel-cutout' && uv) {
+    const dia = Number(active.values.diameter);
+    const u = Number(active.values.x);
+    const v = Number(active.values.y);
+    const minSpan = Math.min(uv.spanU, uv.spanV);
+    if (Number.isFinite(dia) && dia >= minSpan - 1e-3) {
+      return {
+        kind: 'size',
+        diagnosticCode: 'PANEL_CUTOUT_BOUNDS_LIMIT',
+        fieldKey: 'diameter',
+        fieldLabel: 'Bore diameter',
+        measured: r2(dia),
+        limit: Math.max(4, Math.floor(minSpan * 0.8 * 10) / 10),
+        faceSpanMm: r1(minSpan),
+      };
+    }
+    if (Number.isFinite(u) && Number.isFinite(dia)) {
+      const r = dia / 2;
+      if (u - r < uv.minU - 1e-3 || u + r > uv.maxU + 1e-3) {
+        const lo = Math.min(uv.centerU, uv.minU + r + 0.5);
+        const hi = Math.max(uv.centerU, uv.maxU - r - 0.5);
+        return {
+          kind: 'position',
+          diagnosticCode: 'PANEL_CUTOUT_BOUNDS_LIMIT',
+          fieldKey: 'x',
+          fieldLabel: 'Centre U',
+          measured: r2(u),
+          limit: r1(clampSafe(u, lo, hi)),
+          faceSpanMm: r1(uv.spanU),
+        };
+      }
+    }
+    if (Number.isFinite(v) && Number.isFinite(dia)) {
+      const r = dia / 2;
+      if (v - r < uv.minV - 1e-3 || v + r > uv.maxV + 1e-3) {
+        const lo = Math.min(uv.centerV, uv.minV + r + 0.5);
+        const hi = Math.max(uv.centerV, uv.maxV - r - 0.5);
+        return {
+          kind: 'position',
+          diagnosticCode: 'PANEL_CUTOUT_BOUNDS_LIMIT',
+          fieldKey: 'y',
+          fieldLabel: 'Centre V',
+          measured: r2(v),
+          limit: r1(clampSafe(v, lo, hi)),
+          faceSpanMm: r1(uv.spanV),
+        };
+      }
+    }
+  }
+  return null;
+}

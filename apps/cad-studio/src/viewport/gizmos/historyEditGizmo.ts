@@ -166,12 +166,14 @@ export function withSurfaceEmbossEditHandles(
 function faceUVBasisForGizmo(normal: readonly [number, number, number]): { uAxis: Vec3; vAxis: Vec3; nAxis: Vec3 } {
   const nl = Math.hypot(normal[0], normal[1], normal[2]) || 1;
   const nAxis: Vec3 = [normal[0] / nl, normal[1] / nl, normal[2] / nl];
-  const ref: Vec3 = Math.abs(nAxis[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
-  const ux = ref[1] * nAxis[2] - ref[2] * nAxis[1];
-  const uy = ref[2] * nAxis[0] - ref[0] * nAxis[2];
-  const uz = ref[0] * nAxis[1] - ref[1] * nAxis[0];
-  const ul = Math.hypot(ux, uy, uz) || 1;
-  const uAxis: Vec3 = [ux / ul, uy / ul, uz / ul];
+  // Match `@barocss/cad-model`'s `faceUVBasis` convention identically so re-edit gizmos
+  // land on the exact world `(U, V)` geometry position on every cardinal & tilted face (#1452).
+  const ax = Math.abs(nAxis[0]), ay = Math.abs(nAxis[1]), az = Math.abs(nAxis[2]);
+  if (az >= 1 - 1e-6) return { uAxis: [1, 0, 0], vAxis: [0, 1, 0], nAxis };
+  if (ax >= 1 - 1e-6) return { uAxis: [0, 1, 0], vAxis: [0, 0, 1], nAxis };
+  if (ay >= 1 - 1e-6) return { uAxis: [1, 0, 0], vAxis: [0, 0, 1], nAxis };
+  const h = Math.hypot(nAxis[0], nAxis[1]);
+  const uAxis: Vec3 = h > 1e-9 ? [-nAxis[1] / h, nAxis[0] / h, 0] : [1, 0, 0];
   const vAxis: Vec3 = [
     nAxis[1] * uAxis[2] - nAxis[2] * uAxis[1],
     nAxis[2] * uAxis[0] - nAxis[0] * uAxis[2],
@@ -444,6 +446,90 @@ export function withSnapFitEditHandles(
         { key: 'x', at: base, dir: uAxis, pair: { key: 'y', dir: vAxis } },
         { key: 'beamLength', at: [base[0] + nAxis[0] * len, base[1] + nAxis[1] * len, base[2] + nAxis[2] * len], dir: nAxis, min: 0.5 },
       ];
+    },
+  };
+}
+
+/**
+ * Attaches the UV move-cross and width/height size arrow handles to a `vent` history edit command (#1444, #1429).
+ * Offsets the 2D move-cross puck just outside the lower vent rim so it never occludes the central spar.
+ */
+export function withVentEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'vent') return baseEdit;
+  const baseDefaults = baseEdit.defaults;
+  const baseFields = baseEdit.fields;
+  const baseBuild = baseEdit.build;
+  return {
+    ...baseEdit,
+    defaults: (c) => {
+      const d = baseDefaults?.(c) ?? {};
+      const cur = c.doc.nodes[index];
+      const center = cur?.kind === 'vent' && Array.isArray(cur.center) ? cur.center : targetNode.center;
+      const xNum = Array.isArray(center) ? Number(center[0]) : 0;
+      const yNum = Array.isArray(center) ? Number(center[1]) : 0;
+      return { ...d, x: Number.isFinite(xNum) ? xNum : 0, y: Number.isFinite(yNum) ? yNum : 0 };
+    },
+    fields: (c, v) => {
+      const f = baseFields?.(c, v) ?? [];
+      if (f.some(item => item.key === 'x')) return f;
+      return [...f, { key: 'x', label: 'Centre U', kind: 'mm' }, { key: 'y', label: 'Centre V', kind: 'mm' }];
+    },
+    build: (c, v) => {
+      const next = baseBuild ? baseBuild(c, v) : c.doc;
+      const x = Number(v.x), y = Number(v.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return next;
+      return {
+        ...next,
+        nodes: next.nodes.map((item, k) => (k === index && item.kind === 'vent' ? { ...item, center: [x, y] as [number, number] } : item)),
+      };
+    },
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const face = resolveTargetPlanarFace(c.bodies, index, targetNode.parent?.node, targetNode.face);
+      if (!face) return [];
+      const { uAxis, vAxis, nAxis } = faceUVBasisForGizmo(face.normal);
+      const fallbackCenter = Array.isArray(targetNode.center) ? targetNode.center : [0, 0];
+      const u = Number(v.x ?? fallbackCenter[0]);
+      const w = Number(v.y ?? fallbackCenter[1]);
+      const width = Number(v.width ?? targetNode.width ?? 20);
+      const height = Number(v.height ?? targetNode.height ?? width);
+      if (![u, w, width].every(Number.isFinite)) return [];
+      const planeDist = face.centroid[0] * nAxis[0] + face.centroid[1] * nAxis[1] + face.centroid[2] * nAxis[2];
+      const base: Vec3 = [
+        u * uAxis[0] + w * vAxis[0] + planeDist * nAxis[0],
+        u * uAxis[1] + w * vAxis[1] + planeDist * nAxis[1],
+        u * uAxis[2] + w * vAxis[2] + planeDist * nAxis[2],
+      ];
+      const halfW = width / 2;
+      const isCircle = (v.boundary ?? targetNode.boundary) === 'circle';
+      const halfH = isCircle ? halfW : (Number.isFinite(height) ? height / 2 : halfW);
+      // Place the 2D move-cross puck just below the vent opening so the central spar remains unobstructed (#1429).
+      const puckOffset = halfH + 3.5;
+      const puckAt: Vec3 = [
+        base[0] - vAxis[0] * puckOffset,
+        base[1] - vAxis[1] * puckOffset,
+        base[2] - vAxis[2] * puckOffset,
+      ];
+      const out: HandleSpec[] = [
+        { key: 'x', at: puckAt, dir: uAxis, pair: { key: 'y', dir: vAxis } },
+        { key: 'width', at: [base[0] + uAxis[0] * halfW, base[1] + uAxis[1] * halfW, base[2] + uAxis[2] * halfW], dir: uAxis, scale: 2, min: 2 },
+      ];
+      if (!isCircle && Number.isFinite(height)) {
+        out.push({
+          key: 'height',
+          at: [base[0] + vAxis[0] * halfH, base[1] + vAxis[1] * halfH, base[2] + vAxis[2] * halfH],
+          dir: vAxis,
+          scale: 2,
+          min: 2,
+        });
+      }
+      return out;
     },
   };
 }
@@ -775,14 +861,20 @@ export function resolveIdleEditCommand({
   if (baseEdit && targetNode?.kind === 'offset-plane') {
     return withOffsetPlaneEditHandles(baseEdit, index, nodesForEdit);
   }
+  // Only mount enclosure/surface re-edit handles while the feature editor is actively open (`editNode === index`)
+  // so closing/canceling/applying the edit panel cleanly unmounts the 3D gizmo with zero ghost handles (#1452, #1444).
+  const isEditingThisNode = editNode !== null && editNode === index;
   if (baseEdit && targetNode?.kind === 'surface-extrude') {
-    return withSurfaceExtrudeEditHandles(baseEdit, index, nodesForEdit);
+    return isEditingThisNode ? withSurfaceExtrudeEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'mounting-boss') {
-    return withMountingBossEditHandles(baseEdit, index, nodesForEdit);
+    return isEditingThisNode ? withMountingBossEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'snap-fit') {
-    return withSnapFitEditHandles(baseEdit, index, nodesForEdit);
+    return isEditingThisNode ? withSnapFitEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'vent') {
+    return isEditingThisNode ? withVentEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (!baseEdit && targetNode?.kind === 'rib') {
     const RIB_ENGAGEMENT = 1;

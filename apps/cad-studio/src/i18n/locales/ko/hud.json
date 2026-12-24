@@ -459,5 +459,8 @@
   "hud.directMoveEdge.offsetLimitHint": "모서리 이동 거리({value} mm)가 바디 안전 한계({max} mm)를 초과하여 인접 면이 반전되거나 자기교차됩니다.",
   "hud.directMoveEdge.invertedHint": "모서리 이동 결과 솔리드가 반전되거나 퇴화되었습니다. 이동 거리를 줄이세요.",
   "hud.splitBed.pinLengthLimitHint": "다웰 핀 길이({value} mm)가 분할 조각 외벽을 관통합니다 (안전 최대값 {max} mm).",
-  "hud.splitBed.pinLengthPositiveHint": "다웰 핀 길이는 0 mm보다 커야 합니다."
+  "hud.splitBed.pinLengthPositiveHint": "다웰 핀 길이는 0 mm보다 커야 합니다.",
+  "hud.plastic.snapFitLengthLimit": "스냅핏 빔 길이({value} mm)가 모체 바디 경계를 초과합니다 (안전 최대값 {max} mm).",
+  "hud.plastic.faceBoundsSizeLimit": "{field}({value} mm)이(가) 선택한 면 경계({span} mm)를 초과합니다 (안전 최대값 {max} mm).",
+  "hud.plastic.faceBoundsPositionLimit": "{field}({value} mm) 위치가 선택한 면 경계를 벗어납니다 (안전 위치 {safe} mm)."
 }

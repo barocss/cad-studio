@@ -634,7 +634,7 @@ export function StudioInspectorColumn({
                 commit(withDocCamSetup(doc, { customTools: nextTools }));
               },
               stock: (() => {
-                const visible = bodies.filter(b => b.mesh.indices.length > 0 && !lookOf(doc, b).hidden);
+                const visible = bodies.filter(b => (b?.mesh?.indices?.length ?? 0) > 0 && !lookOf(doc, b).hidden);
                 const partSize: [number, number, number] | null = visible.length > 0
                   ? (() => {
                     let minX = Infinity, minY = Infinity, minZ = Infinity;
@@ -744,7 +744,7 @@ export function StudioInspectorColumn({
             onCommitDoc={next => commit(next)}
             onFocusBody={bodyIndex => {
               setSelection({ faces: [], edges: [], bodies: [bodyIndex] });
-              const bounds = bodies[bodyIndex]?.mesh.bounds;
+              const bounds = bodies[bodyIndex]?.mesh?.bounds;
               if (bounds) viewport.current?.fit(bounds);
             }}
           />

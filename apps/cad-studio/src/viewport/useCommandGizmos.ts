@@ -1062,6 +1062,18 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         rawFrame.at[1] + rawFrame.dir[1] * value,
         rawFrame.at[2] + rawFrame.dir[2] * value,
       ];
+    } else if (handleCmd.id === 'vent' && h.key === 'x' && pair?.key === 'y') {
+      // Offset the Vent 2D move-cross puck just outside the lower vent rim so it never
+      // occludes the 2 mm central spar between linear/honeycomb slots during preview (#1429).
+      const wVal = Number(handleValues.width);
+      const hVal = handleValues.boundary === 'circle' ? wVal : Number(handleValues.height);
+      const halfSpanV = Number.isFinite(hVal) && hVal > 0 ? hVal / 2 : 4;
+      const offsetMm = halfSpanV + 3.5;
+      frameAt = [
+        rawFrame.at[0] - pair.dir[0] * offsetMm,
+        rawFrame.at[1] - pair.dir[1] * offsetMm,
+        rawFrame.at[2] - pair.dir[2] * offsetMm,
+      ];
     }
     const frame = { at: frameAt, dir: frameDir };
     const captureScalarDraft = (history || newFilletRadius || worldAngle) && readActive ? () => {

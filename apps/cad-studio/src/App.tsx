@@ -423,13 +423,17 @@ function StudioShell() {
         discardRouteRef.current();
         setRoutePanelOpen(false);
       }
+      // Clear any active command, pending input pick, or history editor before opening a
+      // Design Plugin (e.g. V-Carve) so subsequent viewport face clicks cannot hijack the panel (#1444).
+      cancel();
+      c.setEditNode(null);
       setCarvePanelOpen(false);
       setTpmsLatticePanelOpen(false);
       layout.setDockCollapsed(false);
       if (!dockDocked) layout.setDockSheet(true);
     }
     setDesignPluginTab(next);
-  }, [designPluginTab, discardRouteRef, dockDocked, layout, routePanelOpen, setRoutePanelOpen]);
+  }, [c, cancel, designPluginTab, discardRouteRef, dockDocked, layout, routePanelOpen, setRoutePanelOpen]);
 
   useEffect(() => {
     const onOpenPlugin = (event: Event) => {
@@ -2430,7 +2434,7 @@ function StudioShell() {
           <Suspense fallback={null}>
             <TpmsLatticePanel
               doc={doc}
-              selectedBodyBounds={selBodies[0]?.mesh.bounds ?? null}
+              selectedBodyBounds={selBodies[0]?.mesh?.bounds ?? null}
               selectedBodyName={(() => {
                 const b = selBodies[0];
                 if (!b) return null;
