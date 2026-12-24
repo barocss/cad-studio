@@ -1,0 +1,310 @@
+import type { MutableRefObject } from 'react';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
+import { editCommand, featureOfPick, refOf, selectedBodies, type Command, type Selection, type Values } from '@barocss/cad-model/app';
+import type { SplitGizmoAxis, TransformGizmo } from '../gizmo';
+import {
+  ALL_GIZMO_AXES,
+  bodyBoundsCenter,
+  isFiniteVec3,
+  resolveBodyPivotOrigin,
+} from './shared';
+import {
+  clampSplitPlaneOffset,
+  resolveSplitPlaneGizmoSpec,
+  splitPlaneTangentAxes,
+  switchSplitPlaneAxis,
+} from './splitGizmo';
+
+export interface ResolveIdleEditCommandInput {
+  readonly active: unknown;
+  readonly sketch: object | null;
+  readonly rendering: boolean;
+  readonly drawing: boolean;
+  readonly measure: readonly unknown[] | null;
+  readonly assemblyDraft: object | null;
+  readonly instanceCount: number;
+  readonly idleEditDisabled?: boolean;
+  readonly selection: Selection;
+  readonly editNode: number | null;
+  readonly bodies: readonly BodyResult[];
+  readonly evaluated: StudioDoc;
+  readonly doc: StudioDoc;
+  readonly marker: number | null;
+}
+
+/**
+ * Resolves the idle-mode feature edit command for the currently selected body/feature,
+ * including custom 3D handle builders for `rib`, `face-dome`, `face-thread`, and `thicken`.
+ */
+export function resolveIdleEditCommand({
+  active,
+  sketch,
+  rendering,
+  drawing,
+  measure,
+  assemblyDraft,
+  instanceCount,
+  idleEditDisabled,
+  selection,
+  editNode,
+  bodies,
+  evaluated,
+  doc,
+  marker,
+}: ResolveIdleEditCommandInput): Command | null {
+  if (active || sketch || rendering || drawing || measure || assemblyDraft || instanceCount || idleEditDisabled) return null;
+  // The feature open in the editor, else the one the picked face or edge comes from, else the body's last.
+  const one = selectedBodies(selection);
+  const index = editNode ?? featureOfPick(selection, bodies as BodyResult[], evaluated.nodes) ?? (one.length === 1 && bodies[one[0]] ? refOf(bodies[one[0]]).node : null);
+  if (index === null || (marker !== null && index >= marker)) return null;
+  // Sync idle handle placement immediately with committed `doc.nodes` for Hole re-edits so the
+  // selection gizmo never lags behind at the previous hole position (#1312).
+  const nodesForEdit =
+    doc.nodes[index]?.kind === 'hole' && evaluated.nodes[index]?.kind === 'hole'
+      ? doc.nodes
+      : evaluated.nodes;
+  const baseEdit = editCommand(index, nodesForEdit, doc);
+  const targetNode = nodesForEdit[index];
+  if (!baseEdit && targetNode?.kind === 'rib') {
+    const RIB_ENGAGEMENT = 1;
+    const min = targetNode.min.map(Number) as [number, number, number];
+    const max = targetNode.max.map(Number) as [number, number, number];
+    if (![...min, ...max].every(Number.isFinite)) return null;
+    const sigEntry = 'sigs' in targetNode && targetNode.sigs && typeof targetNode.sigs === 'object'
+      ? Object.values(targetNode.sigs as Record<string, { p?: readonly number[]; d?: readonly number[] }>)[0]
+      : undefined;
+    const sign: 1 | -1 = sigEntry?.d && typeof sigEntry.d[2] === 'number' && sigEntry.d[2] < 0 ? -1 : 1;
+    const z = sigEntry?.p && typeof sigEntry.p[2] === 'number' && Number.isFinite(sigEntry.p[2])
+      ? sigEntry.p[2]
+      : (sign > 0 ? min[2] + RIB_ENGAGEMENT : max[2] - RIB_ENGAGEMENT);
+    const length0 = Math.max(0.1, Math.round((max[0] - min[0]) * 1e4) / 1e4);
+    const width0 = Math.max(0.1, Math.round((max[1] - min[1]) * 1e4) / 1e4);
+    const height0 = Math.max(0.1, Math.round((sign > 0 ? max[2] - z : z - min[2]) * 1e4) / 1e4);
+    const x0 = Math.round(((min[0] + max[0]) / 2) * 1e4) / 1e4;
+    const y0 = Math.round(((min[1] + max[1]) / 2) * 1e4) / 1e4;
+    const ribEditCmd: Command = {
+      id: 'edit',
+      label: 'Edit Rib',
+      icon: 'cad-extrude',
+      group: 'modify',
+      available: () => ({ ok: true }),
+      defaults: () => ({ length: length0, width: width0, height: height0, x: x0, y: y0 }),
+      fields: () => [
+        { key: 'length', label: 'Length', kind: 'mm', min: 0.1 },
+        { key: 'width', label: 'Width', kind: 'mm', min: 0.1 },
+        { key: 'height', label: 'Protrusion', kind: 'mm', min: 0.1 },
+        { key: 'x', label: 'Centre X', kind: 'mm' },
+        { key: 'y', label: 'Centre Y', kind: 'mm' },
+      ],
+      handles: (_c, v) => {
+        const l = Math.max(0.1, Number(v.length ?? length0));
+        const w = Math.max(0.1, Number(v.width ?? width0));
+        const h = Math.max(0.1, Number(v.height ?? height0));
+        const rx = Number(v.x ?? x0);
+        const ry = Number(v.y ?? y0);
+        if (![l, w, h, rx, ry].every(Number.isFinite)) return [];
+        return [
+          { key: 'x', at: [rx, ry, z], dir: [1, 0, 0], pair: { key: 'y', dir: [0, 1, 0] } },
+          { key: 'height', at: [rx, ry, z + sign * h], dir: [0, 0, sign], min: 0.1 },
+          { key: 'length', at: [rx + l / 2, ry, z + sign * (h / 2)], dir: [1, 0, 0], min: 0.5, scale: 2 },
+          { key: 'width', at: [rx, ry + w / 2, z + sign * (h / 2)], dir: [0, 1, 0], min: 0.1, step: 0.25, scale: 2 },
+        ];
+      },
+      build: (c, v) => {
+        const l = Math.max(0.1, Number(v.length ?? length0));
+        const w = Math.max(0.1, Number(v.width ?? width0));
+        const h = Math.max(0.1, Number(v.height ?? height0));
+        const rx = Number(v.x ?? x0);
+        const ry = Number(v.y ?? y0);
+        const nextMin: [number, number, number] = [
+          Math.round((rx - l / 2) * 1e4) / 1e4,
+          Math.round((ry - w / 2) * 1e4) / 1e4,
+          Math.round((z - (sign > 0 ? RIB_ENGAGEMENT : h)) * 1e4) / 1e4,
+        ];
+        const nextMax: [number, number, number] = [
+          Math.round((rx + l / 2) * 1e4) / 1e4,
+          Math.round((ry + w / 2) * 1e4) / 1e4,
+          Math.round((z + (sign > 0 ? h : RIB_ENGAGEMENT)) * 1e4) / 1e4,
+        ];
+        return {
+          ...c.doc,
+          nodes: c.doc.nodes.map((item, k) => (k === index && item.kind === 'rib' ? { ...item, min: nextMin, max: nextMax } : item)),
+        };
+      },
+    };
+    return ribEditCmd;
+  }
+  if (baseEdit && (targetNode?.kind === 'face-dome' || targetNode?.kind === 'face-thread' || targetNode?.kind === 'thicken')) {
+    return {
+      ...baseEdit,
+      handles: (c, v) => {
+        const existing = baseEdit.handles?.(c, v) ?? [];
+        if (existing.length > 0) return existing;
+        const ownerBody = c.bodies.find(b => refOf(b).node === index) ?? c.bodies[0];
+        if (!ownerBody) return [];
+        const { min, max } = ownerBody.mesh.bounds;
+        const cx = (min[0] + max[0]) / 2;
+        const cy = (min[1] + max[1]) / 2;
+        const cz = (min[2] + max[2]) / 2;
+        if (targetNode.kind === 'face-dome') {
+          const sign = v.direction === 'concave' ? -1 : 1;
+          const at: Vec3 = sign > 0 ? [cx, cy, max[2]] : [cx, cy, min[2]];
+          return [{ key: 'height', at, dir: [0, 0, sign], min: 0.2, step: 0.5 }];
+        }
+        if (targetNode.kind === 'face-thread') {
+          const fromPlus = v.end !== '-';
+          const dir: Vec3 = fromPlus ? [0, 0, -1] : [0, 0, 1];
+          const span = Math.max(0.5, max[2] - min[2]);
+          const rawLen = Number(v.len ?? 0);
+          const shownLen = Number.isFinite(rawLen) && rawLen > 0 ? Math.min(rawLen, span) : span;
+          const zAt = fromPlus ? max[2] - shownLen : min[2] + shownLen;
+          return [{ key: 'len', at: [max[0], cy, zAt], dir, min: 0, max: span, step: 0.5 }];
+        }
+        if (targetNode.kind === 'thicken') {
+          const primaryFace = ownerBody.mesh.faces.reduce<typeof ownerBody.mesh.faces[number] | undefined>(
+            (best, f) => (!best || f.area > best.area ? f : best),
+            undefined,
+          );
+          const cPt: Vec3 = primaryFace ? [primaryFace.centroid[0], primaryFace.centroid[1], primaryFace.centroid[2]] : [cx, cy, cz];
+          const rawN = primaryFace?.normal ?? [0, 0, 1];
+          const nl = Math.hypot(rawN[0], rawN[1], rawN[2]) || 1;
+          const sign = v.side === 'reverse' ? -1 : 1;
+          const dir: Vec3 = [(rawN[0] / nl) * sign, (rawN[1] / nl) * sign, (rawN[2] / nl) * sign];
+          return [{ key: 't', at: cPt, dir, min: 0.1, step: 0.25 }];
+        }
+        return [];
+      },
+    };
+  }
+  return baseEdit;
+}
+
+export interface BuildHistoryEditGizmoInput {
+  readonly targetNode: ModelNode;
+  readonly editBody: BodyResult;
+  readonly idleDefaults: Values;
+  readonly dragFrom: MutableRefObject<Values | null>;
+  readonly startHistoryEdit: (patch: Values) => void;
+}
+
+/**
+ * Builds the 3D `TransformGizmo` for history re-edit of `split`, `translate`, `rotate`, and `scale` nodes (#1314).
+ */
+export function buildHistoryEditTransformGizmo({
+  targetNode,
+  editBody,
+  idleDefaults,
+  dragFrom,
+  startHistoryEdit,
+}: BuildHistoryEditGizmoInput): TransformGizmo | null {
+  if (!editBody?.mesh?.bounds || !isFiniteVec3(editBody.mesh.bounds.min) || !isFiniteVec3(editBody.mesh.bounds.max)) {
+    return null;
+  }
+  const { min, max } = editBody.mesh.bounds;
+
+  if (targetNode.kind === 'split') {
+    const splitValues: Values = {
+      ...idleDefaults,
+      axis: targetNode.normal ? 'n' : (targetNode.axis ?? 'x'),
+      ...(targetNode.normal ? { nx: targetNode.normal[0], ny: targetNode.normal[1], nz: targetNode.normal[2] } : {}),
+    };
+    const spec = resolveSplitPlaneGizmoSpec({ min, max }, splitValues);
+    if (!spec) return null;
+    const planeTangents = splitPlaneTangentAxes(spec.normal);
+    const bx = Math.max(1, (max[0] - min[0]) / 2);
+    const by = Math.max(1, (max[1] - min[1]) / 2);
+    const bz = Math.max(1, (max[2] - min[2]) / 2);
+    const halfU = (Math.abs(planeTangents[0][0]) * bx + Math.abs(planeTangents[0][1]) * by + Math.abs(planeTangents[0][2]) * bz) * 1.15;
+    const halfV = (Math.abs(planeTangents[1][0]) * bx + Math.abs(planeTangents[1][1]) * by + Math.abs(planeTangents[1][2]) * bz) * 1.15;
+    const activeAxis: SplitGizmoAxis =
+      splitValues.axis === 'y' || splitValues.axis === 'z' || splitValues.axis === 'n'
+        ? splitValues.axis
+        : 'x';
+    return {
+      origin: spec.origin,
+      previewPlane: { u: planeTangents[0], v: planeTangents[1], halfU, halfV, color: '#38bdf8' },
+      ...(spec.axisIndex !== null
+        ? { move: [spec.axisIndex] as const }
+        : { moveAlong: { direction: spec.normal, label: 'N' } }),
+      axisBar: {
+        activeAxis,
+        onSelectAxis: (nextAxis: SplitGizmoAxis) => {
+          const patch = switchSplitPlaneAxis({ min, max }, splitValues, nextAxis);
+          startHistoryEdit(patch);
+        },
+      },
+      onMove: (delta, done) => {
+        const from = dragFrom.current ?? (dragFrom.current = idleDefaults);
+        const startAt = Number.isFinite(Number(from.at)) ? Number(from.at) : spec.at;
+        const deltaAlong = delta[0] * spec.normal[0] + delta[1] * spec.normal[1] + delta[2] * spec.normal[2];
+        const nextAt = clampSplitPlaneOffset(startAt + deltaAlong, spec.minProj, spec.maxProj);
+        startHistoryEdit({ at: nextAt });
+        if (done) dragFrom.current = null;
+        const applied = nextAt - startAt;
+        return [spec.normal[0] * applied, spec.normal[1] * applied, spec.normal[2] * applied];
+      },
+    };
+  }
+
+  if (targetNode.kind === 'translate') {
+    const origin = bodyBoundsCenter(editBody);
+    return {
+      origin,
+      move: ALL_GIZMO_AXES,
+      onMove: (delta, done) => {
+        const from = dragFrom.current ?? (dragFrom.current = idleDefaults);
+        const next: Vec3 = [
+          (Number(from.x) || 0) + delta[0],
+          (Number(from.y) || 0) + delta[1],
+          (Number(from.z) || 0) + delta[2],
+        ];
+        startHistoryEdit({ x: Math.round(next[0] * 1000) / 1000, y: Math.round(next[1] * 1000) / 1000, z: Math.round(next[2] * 1000) / 1000 });
+        if (done) dragFrom.current = null;
+        return delta;
+      },
+    };
+  }
+
+  if (targetNode.kind === 'rotate') {
+    const pivot = resolveBodyPivotOrigin({ min, max }, [idleDefaults.px, idleDefaults.py, idleDefaults.pz]);
+    return {
+      origin: pivot,
+      turn: ALL_GIZMO_AXES,
+      turnSnap: () => 5,
+      onTurn: (axis, degrees, done) => {
+        const from = dragFrom.current ?? (dragFrom.current = idleDefaults);
+        const name = 'xyz'[axis];
+        const angle = from.axis === name ? (Number(from.angle) || 0) + degrees : degrees;
+        startHistoryEdit({ axis: name, angle: Math.round(angle * 100) / 100 });
+        if (done) dragFrom.current = null;
+      },
+    };
+  }
+
+  if (targetNode.kind === 'scale') {
+    const pivot = resolveBodyPivotOrigin({ min, max }, [idleDefaults.px, idleDefaults.py, idleDefaults.pz]);
+    const isNonUniform = targetNode.scaleX !== undefined || targetNode.scaleY !== undefined || targetNode.scaleZ !== undefined;
+    return {
+      origin: pivot,
+      scale: true,
+      scaleMode: isNonUniform ? 'non-uniform' : 'uniform',
+      onScale: (factor, done, _pointerId, axis = null) => {
+        const from = dragFrom.current ?? (dragFrom.current = idleDefaults);
+        if (isNonUniform && axis !== null) {
+          const key = axis === 0 ? 'kx' : axis === 1 ? 'ky' : 'kz';
+          const baseVal = Number(from[key] ?? from.k ?? 1) || 1;
+          const nextVal = Math.max(0.01, Math.round(baseVal * factor * 1000) / 1000);
+          startHistoryEdit({ [key]: nextVal });
+        } else {
+          const baseK = Number(from.k ?? 1) || 1;
+          const nextK = Math.max(0.01, Math.round(baseK * factor * 1000) / 1000);
+          startHistoryEdit({ k: nextK });
+        }
+        if (done) dragFrom.current = null;
+      },
+    };
+  }
+
+  return null;
+}
