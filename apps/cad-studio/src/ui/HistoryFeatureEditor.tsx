@@ -9,6 +9,7 @@ import { sweepPathHistoryEdit } from '@barocss/cad-model/app/sweepPathHistoryEdi
 import { loftSectionHistoryEdit } from '@barocss/cad-model/app/loftSectionHistoryEdit';
 import { sweepHistoryEdit } from '@barocss/cad-model/app/sweepHistoryEdit';
 import { mirrorHistoryEdit } from '@barocss/cad-model/app/mirrorEdit';
+import { enhanceMirrorHistoryEditCommand } from '../app/mirrorHistoryEditEnhance';
 import { subdPrimitiveHistoryEdit } from '@barocss/cad-model/app/subdPrimitiveEdit';
 import { connectorHistoryEdit } from '@barocss/cad-model/app/connectorEdit';
 import { mountHistoryEdit } from '@barocss/cad-model/app/mountEdit';
@@ -50,7 +51,7 @@ export function HistoryFeatureEditor({ model, owner, commands, inset, editor, wo
   const { ctx, discardFeatureDraft, closeForCommand, setActive, editSketch, replaceAxis, editPivotFace } = commands;
   const { ownsEvaluatedSource } = owner;
   const { canChangeDocument } = changes;
-  const savedCommand = () => fastenerHistoryEdit(editNode, commandDoc.nodes, commandDoc)?.command ?? mountHistoryEdit(commandDoc, editNode) ?? connectorHistoryEdit(commandDoc, editNode) ?? subdPrimitiveHistoryEdit(commandDoc, editNode) ?? mirrorHistoryEdit(commandDoc, editNode) ?? sweepHistoryEdit(commandDoc, editNode) ?? loftSectionHistoryEdit(commandDoc, editNode) ?? sheetReliefCornerHistoryEdit(commandDoc, editNode) ?? editSavedReplaceFaceCommand(commandDoc, editNode);
+  const savedCommand = () => fastenerHistoryEdit(editNode, commandDoc.nodes, commandDoc)?.command ?? mountHistoryEdit(commandDoc, editNode) ?? connectorHistoryEdit(commandDoc, editNode) ?? subdPrimitiveHistoryEdit(commandDoc, editNode) ?? enhanceMirrorHistoryEditCommand(mirrorHistoryEdit(commandDoc, editNode), commandDoc, editNode) ?? sweepHistoryEdit(commandDoc, editNode) ?? loftSectionHistoryEdit(commandDoc, editNode) ?? sheetReliefCornerHistoryEdit(commandDoc, editNode) ?? editSavedReplaceFaceCommand(commandDoc, editNode);
   const savedWidth = flangeWidthHistoryEdit(commandDoc, editNode) ?? flangeReliefDimensionsHistoryEdit(commandDoc, editNode) ?? partialFlangeRadiusHistoryEdit(commandDoc, editNode);
   const savedFeature = savedWidth ?? savedCommand();
   const localizeSavedFeatureLabel = (raw: string): string => {

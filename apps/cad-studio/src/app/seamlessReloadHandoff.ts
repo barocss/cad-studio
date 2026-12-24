@@ -100,9 +100,10 @@ export function writeSeamlessReloadHandoff(
 }
 
 /**
- * Consumes and removes a fresh (`<= 60s`) seamless reload handoff on Studio startup (#985).
+ * Reads a fresh (`<= 60s`) seamless reload handoff without deleting it yet so the caller can
+ * remove it only after the document and Undo stack are safely restored (#1433).
  */
-export function consumeSeamlessReloadHandoff(
+export function peekSeamlessReloadHandoff(
   storage: Pick<Storage, 'getItem' | 'removeItem'> | null =
     typeof sessionStorage !== 'undefined' ? sessionStorage : null,
   now = Date.now(),
@@ -111,9 +112,6 @@ export function consumeSeamlessReloadHandoff(
   let raw: string | null = null;
   try {
     raw = storage.getItem(SEAMLESS_RELOAD_HANDOFF_KEY);
-    if (raw !== null) {
-      storage.removeItem(SEAMLESS_RELOAD_HANDOFF_KEY);
-    }
   } catch {
     return null;
   }
@@ -130,6 +128,7 @@ export function consumeSeamlessReloadHandoff(
       parsed.doc?.format !== 'barocss-cad-model' ||
       !Array.isArray(parsed.doc.nodes)
     ) {
+      try { storage.removeItem(SEAMLESS_RELOAD_HANDOFF_KEY); } catch { /* ignore */ }
       return null;
     }
     const workspace: StudioWorkspace =
@@ -146,6 +145,33 @@ export function consumeSeamlessReloadHandoff(
       ...(redoStack ? { redoStack } : {}),
     };
   } catch {
+    try { storage.removeItem(SEAMLESS_RELOAD_HANDOFF_KEY); } catch { /* ignore */ }
     return null;
   }
+}
+
+/** Clears the seamless reload handoff entry after restoration succeeds (#1433). */
+export function clearSeamlessReloadHandoff(
+  storage: Pick<Storage, 'removeItem'> | null =
+    typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(SEAMLESS_RELOAD_HANDOFF_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+/**
+ * Consumes and removes a fresh (`<= 60s`) seamless reload handoff on Studio startup (#985).
+ */
+export function consumeSeamlessReloadHandoff(
+  storage: Pick<Storage, 'getItem' | 'removeItem'> | null =
+    typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+  now = Date.now(),
+): SeamlessReloadHandoff | null {
+  const handoff = peekSeamlessReloadHandoff(storage, now);
+  clearSeamlessReloadHandoff(storage);
+  return handoff;
 }

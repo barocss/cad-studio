@@ -571,3 +571,60 @@ test('QA Wave 3B (#1344): Shell/Fillet negative input suggests 0.1 mm min recove
   });
   assert.equal(reasonEval, 'preview-error');
 });
+
+test('#1437 Shell failure highlights only target split body (never unrelated sibling body) and Extrude negative->Two-sided normalizes', async () => {
+  const plate = rectanglePart(30, 20, 10);
+  const ev = evaluateDoc(plate, 1);
+  assert.ok(ev.ok && ev.bodies.length === 1);
+  // Simulate two split sibling bodies sharing identical face name "n1.top".
+  const siblingBodies = [ev.bodies[0], { ...ev.bodies[0], key: 'b2' }];
+  const topFaceIdx = ev.bodies[0].mesh.faces.findIndex(f => f.name === 'n1.top');
+  assert.ok(topFaceIdx >= 0);
+
+  const resolved = resolveFeatureDiagnostic({
+    error: {
+      title: 'Shell could not form a closed wall',
+      hint: 'Reduce thickness.',
+      detail: '[SHELL_WALL_COLLAPSE] Shell 2 mm failed on n1.top',
+      code: 'SHELL_WALL_COLLAPSE',
+      diagnostic: {
+        diagnosticCode: 'SHELL_WALL_COLLAPSE',
+        entityIds: ['n1.top'],
+        measured: 2,
+        limit: 1,
+        unit: 'mm',
+      },
+    } as FeatureFailure,
+    bodies: siblingBodies,
+    selection: { bodies: [], edges: [], faces: [{ body: 1, face: topFaceIdx }] },
+    commandId: 'shell',
+    values: { t: 2 },
+  });
+  assert.equal(resolved.entities[0]?.bodyIndex, 1, 'Shell diagnostic highlight must bind to selected body index 1, never sibling body 0');
+
+  // Verify Extrude negative distance (-30 mm) -> Two-sided normalizes h to +30 mm.
+  const { createCommandHudActions } = await import('../src/app/commandHudActions');
+  const { createValueStore } = await import('../src/state/valueStore');
+  const { commands } = await import('@barocss/cad-model/app');
+  const extrudeCmd = commands.find(c => c.id === 'extrude')!;
+  const activeStore = createValueStore({
+    cmd: extrudeCmd,
+    ctx: { doc: plate, bodies: ev.bodies, selection: { bodies: [], edges: [], faces: [], sketches: [0] } },
+    values: { h: -30, direction: 'one-side', op: 'new' },
+    preview: 'ok' as const,
+  });
+  const actions = createCommandHudActions({
+    commandDoc: plate,
+    activeStore,
+    preview: { retire: () => {}, typed: () => {}, publishValues: () => {} },
+    pending: { clearApply: () => {}, clearRepeat: () => {} },
+    canChangeDocument: () => true,
+    apply: () => {},
+    onNotice: () => {},
+  });
+  actions.changeHudValue('direction', 'two-sided');
+  const updated = activeStore.get()!;
+  assert.equal(updated.values.direction, 'two-sided');
+  assert.equal(updated.values.h, 30, 'Negative extrude distance must auto-normalize to +30 mm on Two-sided switch');
+  assert.ok(Number(updated.values.h2) > 0, 'Distance 2 must be positive on Two-sided switch');
+});

@@ -239,6 +239,8 @@
   "nodeEditor.filletEndpointsUnavailable": "현재 편집 컨텍스트에서 끝점 위치를 확인할 수 없습니다.",
   "nodeEditor.editSketch": "스케치 편집",
   "nodeEditor.editMirror": "대칭 편집",
+  "mirror.edit.fixedPlaneLabel": "고정 평면",
+  "mirror.edit.fixedPlaneText": "저장된 수치 평면은 선택한 면에 연결되어 있지 않습니다. 이동과 대칭이 함께 업데이트됩니다.",
   "nodeEditor.editBoolean": "결합 편집",
   "nodeEditor.editSubtract": "빼기 편집",
   "nodeEditor.reopenSketchTip": "원본 스케치 다시 열기",

@@ -73,10 +73,17 @@ export function DfmUnifiedSection({
   const scoreTone = report ? dfmScoreTone(report.manufacturabilityScore) : 'warn';
   const activeProcLabel = t(`mfg.dfm.proc.${process}` as 'mfg.dfm.proc.cnc-3axis');
   const activeTierUnit = report
-    ? (report.quote.tiers.find(tier => tier.quantity === quantity)?.unitPriceUsd
-        ?? report.quote.tiers[report.quote.tiers.length - 1]?.unitPriceUsd
-        ?? 0)
+    ? (Number.isFinite(report.quote.unitPriceUsd)
+        ? report.quote.unitPriceUsd
+        : report.quote.tiers.find(tier => tier.quantity === quantity)?.unitPriceUsd
+          ?? report.quote.tiers[report.quote.tiers.length - 1]?.unitPriceUsd
+          ?? 0)
     : 0;
+  const activeTierQty = report
+    ? (Number.isFinite(report.quote.quantity) && report.quote.quantity > 0
+        ? report.quote.quantity
+        : quantity)
+    : quantity;
   const warningCount = report ? report.findings.filter(f => f.severity === 'warning' || f.severity === 'error').length : 0;
 
   return (
@@ -139,7 +146,7 @@ export function DfmUnifiedSection({
               score: report.manufacturabilityScore,
               warnings: warningCount,
               unitPrice: activeTierUnit.toFixed(2),
-              qty: quantity,
+              qty: activeTierQty,
             })}
           </div>
 

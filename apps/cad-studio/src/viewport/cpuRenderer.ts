@@ -700,28 +700,41 @@ export class CpuRenderer implements ViewRenderer {
     if (minX > maxX || minY > maxY) return;
     const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if (Math.abs(area) < 1e-9) return;
+    const invArea = 1 / area;
+    const invZa = 1 / a[2], invZb = 1 / b[2], invZc = 1 / c[2];
+    const dw0dx = (b[1] - c[1]) * invArea;
+    const dw0dy = (c[0] - b[0]) * invArea;
+    const dw1dx = (c[1] - a[1]) * invArea;
+    const dw1dy = (a[0] - c[0]) * invArea;
     const r = Math.round(color[0] * 255), g = Math.round(color[1] * 255), bl = Math.round(color[2] * 255);
+    const opaque = alpha >= 0.999;
+    const oneMinusAlpha = 1 - alpha;
+    const rAlpha = r * alpha, gAlpha = g * alpha, bAlpha = bl * alpha;
+    let w0Row = ((b[0] - minX) * (c[1] - minY) - (b[1] - minY) * (c[0] - minX)) * invArea;
+    let w1Row = ((c[0] - minX) * (a[1] - minY) - (c[1] - minY) * (a[0] - minX)) * invArea;
     for (let y = minY; y <= maxY; y++) {
-      for (let x = minX; x <= maxX; x++) {
-        const w0 = ((b[0] - x) * (c[1] - y) - (b[1] - y) * (c[0] - x)) / area;
-        const w1 = ((c[0] - x) * (a[1] - y) - (c[1] - y) * (a[0] - x)) / area;
+      let w0 = w0Row;
+      let w1 = w1Row;
+      let i = y * w + minX;
+      for (let x = minX; x <= maxX; x++, w0 += dw0dx, w1 += dw1dx, i++) {
+        if (w0 < -1e-6 || w1 < -1e-6) continue;
         const w2 = 1 - w0 - w1;
-        if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
-        // Perspective-correct-ish depth via reciprocal interpolation.
-        const z = 1 / (w0 / a[2] + w1 / b[2] + w2 / c[2]);
-        const i = y * w + x;
+        if (w2 < -1e-6) continue;
+        const z = 1 / (w0 * invZa + w1 * invZb + w2 * invZc);
         if (z >= depth[i]) continue;
         const o = i * 4;
-        if (alpha >= 0.999) {
+        if (opaque) {
           depth[i] = z; px[o] = r; px[o + 1] = g; px[o + 2] = bl; px[o + 3] = 255;
         } else {
-          px[o] = Math.round(r * alpha + px[o] * (1 - alpha));
-          px[o + 1] = Math.round(g * alpha + px[o + 1] * (1 - alpha));
-          px[o + 2] = Math.round(bl * alpha + px[o + 2] * (1 - alpha));
+          px[o] = (rAlpha + px[o] * oneMinusAlpha + 0.5) | 0;
+          px[o + 1] = (gAlpha + px[o + 1] * oneMinusAlpha + 0.5) | 0;
+          px[o + 2] = (bAlpha + px[o + 2] * oneMinusAlpha + 0.5) | 0;
           px[o + 3] = 255;
           if (alpha > 0.5) depth[i] = z;
         }
       }
+      w0Row += dw0dy;
+      w1Row += dw1dy;
     }
   }
 
@@ -739,15 +752,24 @@ export class CpuRenderer implements ViewRenderer {
     if (minX > maxX || minY > maxY) return;
     const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if (Math.abs(area) < 1e-9) return;
+    const invArea = 1 / area;
+    const invZa = 1 / a[2], invZb = 1 / b[2], invZc = 1 / c[2];
+    const dw0dx = (b[1] - c[1]) * invArea;
+    const dw0dy = (c[0] - b[0]) * invArea;
+    const dw1dx = (c[1] - a[1]) * invArea;
+    const dw1dy = (a[0] - c[0]) * invArea;
     const [c0, c1, c2] = colors;
+    let w0Row = ((b[0] - minX) * (c[1] - minY) - (b[1] - minY) * (c[0] - minX)) * invArea;
+    let w1Row = ((c[0] - minX) * (a[1] - minY) - (c[1] - minY) * (a[0] - minX)) * invArea;
     for (let y = minY; y <= maxY; y++) {
-      for (let x = minX; x <= maxX; x++) {
-        const w0 = ((b[0] - x) * (c[1] - y) - (b[1] - y) * (c[0] - x)) / area;
-        const w1 = ((c[0] - x) * (a[1] - y) - (c[1] - y) * (a[0] - x)) / area;
+      let w0 = w0Row;
+      let w1 = w1Row;
+      let i = y * w + minX;
+      for (let x = minX; x <= maxX; x++, w0 += dw0dx, w1 += dw1dx, i++) {
+        if (w0 < -1e-6 || w1 < -1e-6) continue;
         const w2 = 1 - w0 - w1;
-        if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
-        const z = 1 / (w0 / a[2] + w1 / b[2] + w2 / c[2]);
-        const i = y * w + x;
+        if (w2 < -1e-6) continue;
+        const z = 1 / (w0 * invZa + w1 * invZb + w2 * invZc);
         if (z >= depth[i]) continue;
         const r = Math.round(Math.max(0, Math.min(1, w0 * c0[0] + w1 * c1[0] + w2 * c2[0])) * 255);
         const g = Math.round(Math.max(0, Math.min(1, w0 * c0[1] + w1 * c1[1] + w2 * c2[1])) * 255);
@@ -763,6 +785,8 @@ export class CpuRenderer implements ViewRenderer {
           if (alpha > 0.5) depth[i] = z;
         }
       }
+      w0Row += dw0dy;
+      w1Row += dw1dy;
     }
   }
 

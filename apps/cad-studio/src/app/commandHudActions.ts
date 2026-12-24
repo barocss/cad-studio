@@ -146,6 +146,24 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
       cleared = { ...cleared, fieldExprBindings: Object.keys(nextExprs).length ? nextExprs : undefined };
     }
     const extraPatch: Values = { [key]: value };
+    if (
+      current.cmd.id === 'extrude'
+      && key === 'direction'
+      && (value === 'two-sided' || value === 'symmetric')
+    ) {
+      const curH = Number(current.values.h);
+      if (Number.isFinite(curH) && curH < 0) {
+        extraPatch.h = Math.abs(curH);
+      }
+      if (value === 'two-sided') {
+        const curH2 = Number(current.values.h2);
+        if (!Number.isFinite(curH2) || curH2 <= 0) {
+          extraPatch.h2 = Number.isFinite(curH) && Math.abs(curH) > 0
+            ? Math.max(1, Math.round(Math.abs(curH) * 0.5 * 100) / 100)
+            : 8;
+        }
+      }
+    }
     let splitAwaitingPick = false;
     if (current.cmd.id === 'split' && key === 'toolKind') {
       if (value === 'sketch') {

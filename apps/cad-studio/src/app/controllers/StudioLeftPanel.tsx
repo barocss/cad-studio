@@ -1,5 +1,5 @@
 import { DockTab, DockTabs } from '@/components/ui/inspector';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { commands, lookKey } from '@barocss/cad-model/app';
 import type { PartInstance } from '@barocss/cad-model/doc';
 import type { SketchState } from '@barocss/cad-model/sketch';
@@ -12,17 +12,19 @@ import { NARROW_VIEWPORT_BREAKPOINT } from '../../layout/useLayout';
 import { LeftNavigationPanel, type WorkbenchRailProps } from '../../ui/LeftNavigationPanel';
 import { findDependentOpenPathSweepsBySkeleton } from '../../sketch/openPathSweepBridge';
 import { ModelBrowser } from '../../ui/ModelBrowser';
-const SketchLayersPanel = lazy(() => import('../../ui/SketchLayersPanel').then(m => ({ default: m.SketchLayersPanel })));
+import { lazyNamed } from '../resilientLazy';
+const loadSketchLayersPanel = () => import('../../ui/SketchLayersPanel');
+const SketchLayersPanel = lazyNamed(loadSketchLayersPanel, 'SketchLayersPanel');
 import { useStudioT } from '../../i18n/StudioLocaleContext';
 import { countRenderedInstanceBodies, resolveBrowserBodyReadout } from '../../ui/studioBodyReadout';
 import { syncActiveFeatureStepNode } from '../../state/useFeatureHistory';
 import type { StudioSessionController } from './useStudioSessionController';
 
-const ParametersPanel = lazy(() => import('../../ui/ParametersPanel').then(m => ({ default: m.ParametersPanel })));
-const DesignTablePanel = lazy(() => import('../../ui/DesignTablePanel').then(m => ({ default: m.DesignTablePanel })));
-const DerivedPartPanel = lazy(() => import('../../ui/DerivedPartPanel').then(m => ({ default: m.DerivedPartPanel })));
-const StudioBrowserPanels = lazy(() => import('../../ui/StudioBrowserPanels').then(m => ({ default: m.StudioBrowserPanels })));
-const VersionsPanel = lazy(() => import('../../storage/VersionsPanel').then(m => ({ default: m.VersionsPanel })));
+const ParametersPanel = lazyNamed(() => import('../../ui/ParametersPanel'), 'ParametersPanel');
+const DesignTablePanel = lazyNamed(() => import('../../ui/DesignTablePanel'), 'DesignTablePanel');
+const DerivedPartPanel = lazyNamed(() => import('../../ui/DerivedPartPanel'), 'DerivedPartPanel');
+const StudioBrowserPanels = lazyNamed(() => import('../../ui/StudioBrowserPanels'), 'StudioBrowserPanels');
+const VersionsPanel = lazyNamed(() => import('../../storage/VersionsPanel'), 'VersionsPanel');
 
 export interface StudioLeftPanelSketchLayersProps {
   readonly selectedShapeIndices: readonly number[];
@@ -126,6 +128,20 @@ export function StudioLeftPanel({
     syncActiveFeatureStepNode(editNode);
     return () => syncActiveFeatureStepNode(null);
   }, [editNode]);
+
+  // Preload SketchLayersPanel on idle so clicking the left Sketch tab after a live deploy never hits a stale chunk (#1433).
+  useEffect(() => {
+    const preload = () => {
+      void loadSketchLayersPanel().catch(() => {});
+    };
+    const win = window as unknown as { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void };
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(preload);
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(preload, 700);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Hybrid 2+3 Phase 3 (<1280px responsive mini-pill): auto-collapse when viewport enters <1280px
   // and auto-expand when returning >=1280px, while respecting manual user expand/collapse within each band.
