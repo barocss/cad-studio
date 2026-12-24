@@ -153,19 +153,44 @@ export function analyzeFeatureDependencies(doc: StudioDoc, nodeIndex: number): F
     .filter(idx => idx >= 0 && idx < doc.nodes.length && idx !== nodeIndex)
     .sort((a, b) => a - b);
 
-  const children: FeatureDependencyEntry[] = downstreamIndices.map(idx => {
-    const n = doc.nodes[idx];
-    const isDirect = directParentIndicesOf(doc, idx).includes(nodeIndex);
-    return {
-      index: idx,
-      featureId: featureId(doc.nodes, idx),
-      label: safeFeatureLabel(n, idx, doc.nodes),
-      kind: n.kind,
-      direct: isDirect,
-      suppressed: Boolean(n.suppressed),
-      relation: classifyRelation(n, targetNode, nodeIndex),
-    };
-  });
+  // Collapse internal helper nodes of a 3-node Mirror recipe (`translate(-at) -> mirror -> translate(+at, made: mirror)`)
+  // in the user-facing children list while preserving all indices in `affectedNodeIndices` (#1361).
+  const downstreamSet = new Set(downstreamIndices);
+  const hiddenMirrorHelpers = new Set<number>();
+  const mirrorOwnerLabelOverride = new Map<number, string>();
+  for (const idx of downstreamIndices) {
+    const post = doc.nodes[idx];
+    const mid = doc.nodes[idx - 1];
+    const pre = doc.nodes[idx - 2];
+    if (
+      post?.kind === 'translate'
+      && post.made?.command === 'mirror'
+      && post.made.nodes === 3
+      && mid?.kind === 'mirror'
+      && pre?.kind === 'translate'
+    ) {
+      if (downstreamSet.has(idx - 1)) hiddenMirrorHelpers.add(idx - 1);
+      if (downstreamSet.has(idx - 2)) hiddenMirrorHelpers.add(idx - 2);
+      mirrorOwnerLabelOverride.set(idx, safeFeatureLabel(mid, idx - 1, doc.nodes));
+    }
+  }
+
+  const children: FeatureDependencyEntry[] = downstreamIndices
+    .filter(idx => !hiddenMirrorHelpers.has(idx))
+    .map(idx => {
+      const n = doc.nodes[idx];
+      const isDirect = directParentIndicesOf(doc, idx).includes(nodeIndex)
+        || (mirrorOwnerLabelOverride.has(idx) && directParentIndicesOf(doc, idx - 2).includes(nodeIndex));
+      return {
+        index: idx,
+        featureId: featureId(doc.nodes, idx),
+        label: mirrorOwnerLabelOverride.get(idx) ?? safeFeatureLabel(n, idx, doc.nodes),
+        kind: mirrorOwnerLabelOverride.has(idx) ? 'mirror' : n.kind,
+        direct: isDirect,
+        suppressed: Boolean(n.suppressed),
+        relation: classifyRelation(n, targetNode, nodeIndex),
+      };
+    });
 
   // 3. Cross-workspace impact: assembly mates & drawing annotations
   const affectedIndices = new Set<number>([nodeIndex, ...downstreamIndices]);

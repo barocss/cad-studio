@@ -1,7 +1,7 @@
 import type { ContactStopController } from '../viewport/useContactStopController';
 import { avoidPlanarCutCylinderTangencyOnDrag } from '../viewport/holeDragTangentGuard';
 import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
-import { isCombineCommandId, resolveCombineOperationTitleKey } from '../app/combineCommand';
+import { isCombineHudCommandId, resolveCombineOperationTitleKey } from '../app/combineCommand';
 import { DirectInverseHudChip } from './DirectInverseHudChip';
 import { commandFieldLabel } from '../app/commandFieldLabel';
 import { isThreadClearanceField } from './threadClearancePresets';
@@ -1420,7 +1420,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         {active.cmd.id === 'mirror' && <Button variant="ghost" aria-pressed={pickingMirrorPlane}
           onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
           onClick={() => onChange('pickPlane', pickingMirrorPlane ? '' : 'yes')}>{pickingMirrorPlane ? t('hud.mirror.cancelPlanePick') : t('hud.mirror.pickPlane')}</Button>}
-        {isCombineCommandId(active.cmd.id) && onSwapCombineBodies && active.ctx.bodies.length >= 2 && (
+        {isCombineHudCommandId(active.cmd.id) && onSwapCombineBodies && active.ctx.bodies.length >= 2 && (
           <Button
             type="button"
             variant="ghost"

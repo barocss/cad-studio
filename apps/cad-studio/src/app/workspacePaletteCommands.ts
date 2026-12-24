@@ -14,7 +14,10 @@ export type WorkspacePaletteSubAction =
   | 'simulate-buckling'
   | 'render-lighting'
   | 'assembly-bom'
-  | 'assembly-motion';
+  | 'assembly-motion'
+  | 'file-import'
+  | 'file-new-document'
+  | 'file-project-versions';
 
 export interface WorkspacePaletteTarget {
   readonly workspace: StudioWorkspace;
@@ -159,6 +162,33 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     hint: 'Open the Parameters & Equations panel to edit named variables, formulas, and sliders',
     available: () => OK,
   },
+  {
+    id: 'file-import',
+    label: 'Import (STEP / STL / DXF / .bcad)',
+    icon: 'folder_open',
+    group: 'inspect',
+    keywords: 'import open file step stp stl obj iges igs dxf dwg ply xyz csv pts e57 kicad pcb bcad 가져오기 임포트 파일 열기 불러오기 스텝',
+    hint: 'Open or import STEP, STL, OBJ, IGES, DXF, DWG, KiCad PCB, or .bcad files',
+    available: () => OK,
+  },
+  {
+    id: 'file-new-document',
+    label: 'New Document / Part',
+    icon: 'add_box',
+    group: 'inspect',
+    keywords: 'new document part blank empty file create 새 문서 새 파트 빈 문서 새로 만들기',
+    hint: 'Create a new blank Part Studio document',
+    available: () => OK,
+  },
+  {
+    id: 'file-project-versions',
+    label: 'Project Documents & Versions',
+    icon: 'history',
+    group: 'inspect',
+    keywords: 'project documents list versions history switcher 프로젝트 문서 목록 버전 문서 전환',
+    hint: 'Browse saved documents, switch projects, and restore versions',
+    available: () => OK,
+  },
 ]);
 
 const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.freeze({
@@ -177,6 +207,9 @@ const TARGET_BY_ID: Readonly<Record<string, WorkspacePaletteTarget>> = Object.fr
   'assembly-bom': { workspace: 'Assemble', subAction: 'assembly-bom' },
   'assembly-joints-motion': { workspace: 'Assemble', subAction: 'assembly-motion' },
   'open-parameters': { workspace: 'Design', subAction: 'open-parameters' },
+  'file-import': { workspace: 'Design', subAction: 'file-import' },
+  'file-new-document': { workspace: 'Design', subAction: 'file-new-document' },
+  'file-project-versions': { workspace: 'Design', subAction: 'file-project-versions' },
 });
 
 export function resolveWorkspacePaletteTarget(commandId: string): WorkspacePaletteTarget | null {

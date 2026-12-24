@@ -109,8 +109,88 @@ const NODE_EDITOR_SLIDER_KEYS = new Set([
   'h', 'h2', 'depth', 'distance', 'offset', 'spacing', 'span', 'k', 'kx', 'ky', 'kz',
 ]);
 
+type MirrorPlaneKey = 'yz' | 'xz' | 'xy';
+
+interface MirrorRecipeSpan {
+  readonly kind: 'group3' | 'single';
+  readonly preIdx: number | null;
+  readonly mirrorIdx: number;
+  readonly postIdx: number | null;
+}
+
+const MIRROR_PLANE_AXIS: Readonly<Record<MirrorPlaneKey, 0 | 1 | 2>> = { yz: 0, xz: 1, xy: 2 };
+
+function mirrorShiftVector(plane: MirrorPlaneKey, distance: number): [number, number, number] {
+  const vec: [number, number, number] = [0, 0, 0];
+  vec[MIRROR_PLANE_AXIS[plane]] = distance;
+  return vec;
+}
+
 /**
- * Pure helper unifying History `NodeEditor` field schemas with creation HUD parity (#1314, #1330):
+ * Locates the 3-node Mirror recipe (`translate(-at) → mirror → translate(+at, made: mirror)`)
+ * or standalone 1-node `mirror` containing `index` (#1361).
+ */
+export function findMirrorRecipeSpan(nodes: readonly ModelNode[], index: number): MirrorRecipeSpan | null {
+  if (!Number.isInteger(index) || index < 0 || index >= nodes.length) return null;
+  for (let postIdx = Math.max(2, index); postIdx <= Math.min(nodes.length - 1, index + 2); postIdx++) {
+    const post = nodes[postIdx];
+    const mirror = nodes[postIdx - 1];
+    const pre = nodes[postIdx - 2];
+    if (
+      post?.kind === 'translate'
+      && post.made?.command === 'mirror'
+      && post.made.nodes === 3
+      && mirror?.kind === 'mirror'
+      && pre?.kind === 'translate'
+      && index >= postIdx - 2
+      && index <= postIdx
+    ) {
+      return { kind: 'group3', preIdx: postIdx - 2, mirrorIdx: postIdx - 1, postIdx };
+    }
+  }
+  if (nodes[index]?.kind === 'mirror') {
+    return { kind: 'single', preIdx: null, mirrorIdx: index, postIdx: null };
+  }
+  return null;
+}
+
+function resolveMirrorPlaneKey(plane: unknown): MirrorPlaneKey {
+  return plane === 'yz' || plane === 'xy' || plane === 'xz' ? plane : 'xz';
+}
+
+function readMirrorPlaneAt(nodes: readonly ModelNode[], span: MirrorRecipeSpan): number {
+  if (span.kind !== 'group3' || span.postIdx === null) return 0;
+  const post = nodes[span.postIdx];
+  const mirror = nodes[span.mirrorIdx];
+  if (post?.kind === 'translate') {
+    const madeAt = (post.made?.values as { at?: unknown } | undefined)?.at;
+    if (typeof madeAt === 'number' && Number.isFinite(madeAt)) return madeAt;
+    const plane = resolveMirrorPlaneKey(mirror?.kind === 'mirror' ? mirror.plane : undefined);
+    const raw = post.offset[MIRROR_PLANE_AXIS[plane]];
+    if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  }
+  return 0;
+}
+
+function isUpstreamBodyCandidate(node: ModelNode | undefined): boolean {
+  if (!node || node.suppressed) return false;
+  const kind: string = node.kind;
+  return (
+    kind !== 'sketch'
+    && kind !== 'driven-sketch'
+    && kind !== 'skeleton'
+    && !kind.includes('plane')
+    && !kind.includes('axis')
+    && !kind.includes('point')
+    && !kind.includes('csys')
+    && !kind.includes('datum')
+  );
+}
+
+/**
+ * Pure helper unifying History `NodeEditor` field schemas with creation HUD parity (#1314, #1330, #1361, #1362):
+ * - Mirror (3-node recipe & 1-node) edits Plane, Plane at (both paired translates atomically), and Keep original in-place
+ * - Combine/Boolean (`union` / `difference` / `intersect`) edits Operation, Target/Tool bodies, Keep tool, and Clearance offset in-place
  * - Two-sided Draft exposes `deg2` (`Angle 2`) alongside `deg`
  * - Circular Pattern `count` uses `{ min: 2, max: 64 }` (matching creation)
  * - Linear Pattern `count` enforces `{ min: 2, max: 24 }`
@@ -210,6 +290,241 @@ export function augmentNodeEditorFields(
         };
       }),
     });
+  }
+  const mirrorSpan = findMirrorRecipeSpan(draft, index);
+  if (mirrorSpan) {
+    const planeOptions = [
+      { value: 'yz', label: 'YZ (across X)' },
+      { value: 'xz', label: 'XZ (across Y)' },
+      { value: 'xy', label: 'XY (across Z)' },
+    ];
+    out.push({
+      kind: 'choice',
+      key: 'mirrorPlane',
+      label: 'Plane',
+      options: planeOptions,
+      get: ns => {
+        const m = ns[mirrorSpan.mirrorIdx];
+        return resolveMirrorPlaneKey(m?.kind === 'mirror' ? m.plane : undefined);
+      },
+      set: (ns, value) => {
+        const nextPlane: MirrorPlaneKey = value === 'yz' || value === 'xy' ? value : 'xz';
+        const at = readMirrorPlaneAt(ns, mirrorSpan);
+        return ns.map((item, k) => {
+          if (k === mirrorSpan.mirrorIdx && item.kind === 'mirror') {
+            return { ...item, plane: nextPlane };
+          }
+          if (mirrorSpan.kind === 'group3' && k === mirrorSpan.preIdx && item.kind === 'translate') {
+            return { ...item, offset: mirrorShiftVector(nextPlane, -at) };
+          }
+          if (mirrorSpan.kind === 'group3' && k === mirrorSpan.postIdx && item.kind === 'translate') {
+            return {
+              ...item,
+              offset: mirrorShiftVector(nextPlane, at),
+              ...(item.made ? { made: { ...item.made, values: { ...(item.made.values ?? {}), plane: nextPlane, at } } } : {}),
+            };
+          }
+          return item;
+        });
+      },
+    });
+    if (mirrorSpan.kind === 'group3' && mirrorSpan.preIdx !== null && mirrorSpan.postIdx !== null) {
+      out.push({
+        kind: 'number',
+        key: 'mirrorAt',
+        label: 'Plane at',
+        unit: 'mm',
+        get: ns => readMirrorPlaneAt(ns, mirrorSpan),
+        set: (ns, nextAt) => {
+          const m = ns[mirrorSpan.mirrorIdx];
+          const plane = resolveMirrorPlaneKey(m?.kind === 'mirror' ? m.plane : undefined);
+          return ns.map((item, k) => {
+            if (k === mirrorSpan.preIdx && item.kind === 'translate') {
+              return { ...item, offset: mirrorShiftVector(plane, -nextAt) };
+            }
+            if (k === mirrorSpan.postIdx && item.kind === 'translate') {
+              return {
+                ...item,
+                offset: mirrorShiftVector(plane, nextAt),
+                ...(item.made ? { made: { ...item.made, values: { ...(item.made.values ?? {}), plane, at: nextAt } } } : {}),
+              };
+            }
+            return item;
+          });
+        },
+      });
+    }
+    out.push({
+      kind: 'choice',
+      key: 'mirrorKeep',
+      label: 'Result',
+      options: [
+        { value: 'yes', label: 'Original and reflection' },
+        { value: 'no', label: 'Reflection only' },
+      ],
+      get: ns => {
+        const m = ns[mirrorSpan.mirrorIdx];
+        return m?.kind === 'mirror' && m.keep === false ? 'no' : 'yes';
+      },
+      set: (ns, value) => ns.map((item, k) => {
+        if (k !== mirrorSpan.mirrorIdx || item.kind !== 'mirror') return item;
+        if (value === 'no') return { ...item, keep: false };
+        const next = { ...item };
+        delete next.keep;
+        return next;
+      }),
+    });
+    return out;
+  }
+  if (node?.kind === 'union' || node?.kind === 'intersect' || node?.kind === 'difference') {
+    const readPair = (cur: ModelNode | undefined) => {
+      if (cur?.kind === 'difference') return { target: cur.parent, tool: cur.tool };
+      if (cur?.kind === 'union' || cur?.kind === 'intersect') return { target: cur.left, tool: cur.right };
+      return null;
+    };
+    const buildCandidateOptions = (ns: readonly ModelNode[], currentNodeIdx: number) => {
+      const pair = readPair(ns[currentNodeIdx]);
+      const mustInclude = new Set<number>();
+      if (pair) {
+        mustInclude.add(pair.target.node);
+        mustInclude.add(pair.tool.node);
+      }
+      const opts: { value: string; label: string }[] = [];
+      for (let i = 0; i < currentNodeIdx; i++) {
+        const cand = ns[i];
+        if (!cand) continue;
+        if (!mustInclude.has(i) && !isUpstreamBodyCandidate(cand)) continue;
+        let lbl: string = cand.kind;
+        try { lbl = featureLabel(cand, i, ns); } catch { /* fallback to kind */ }
+        opts.push({ value: String(i), label: `#${i + 1} ${lbl}` });
+      }
+      return opts;
+    };
+    const bodyOptions = buildCandidateOptions(draft, index);
+    out.push({
+      kind: 'choice',
+      key: 'combineOp',
+      label: 'Operation',
+      options: [
+        { value: 'union', label: 'Union (Join)' },
+        { value: 'difference', label: 'Subtract (Cut)' },
+        { value: 'intersect', label: 'Intersect (Overlap)' },
+      ],
+      get: ns => {
+        const cur = ns[index];
+        return cur?.kind === 'difference' || cur?.kind === 'intersect' || cur?.kind === 'union' ? cur.kind : 'union';
+      },
+      set: (ns, nextOp) => ns.map((item, k) => {
+        if (k !== index) return item;
+        const pair = readPair(item);
+        if (!pair) return item;
+        const base: Record<string, unknown> = { ...item };
+        delete base.left;
+        delete base.right;
+        delete base.parent;
+        delete base.tool;
+        delete base.keepTool;
+        delete base.offset;
+        if (nextOp === 'difference') {
+          const prevKeep = item.kind === 'difference' && item.keepTool ? { keepTool: true as const } : {};
+          const prevOffset = item.kind === 'difference' && item.offset !== undefined ? { offset: item.offset } : {};
+          return { ...base, kind: 'difference', parent: pair.target, tool: pair.tool, ...prevKeep, ...prevOffset } as ModelNode;
+        }
+        const kind = nextOp === 'intersect' ? 'intersect' : 'union';
+        return { ...base, kind, left: pair.target, right: pair.tool } as ModelNode;
+      }),
+    });
+    if (bodyOptions.length >= 2) {
+      out.push({
+        kind: 'choice',
+        key: 'combineTarget',
+        label: 'Target body',
+        options: bodyOptions,
+        get: ns => {
+          const pair = readPair(ns[index]);
+          return pair ? String(pair.target.node) : '';
+        },
+        set: (ns, rawVal) => {
+          const nextIdx = Number(rawVal);
+          if (!Number.isInteger(nextIdx) || nextIdx < 0 || nextIdx >= index) return [...ns];
+          return ns.map((item, k) => {
+            if (k !== index) return item;
+            const pair = readPair(item);
+            if (!pair || pair.target.node === nextIdx) return item;
+            const swapped = pair.tool.node === nextIdx;
+            const nextTarget = swapped ? pair.tool : { ...pair.target, node: nextIdx };
+            const nextTool = swapped ? pair.target : pair.tool;
+            if (item.kind === 'difference') return { ...item, parent: nextTarget, tool: nextTool };
+            if (item.kind === 'union' || item.kind === 'intersect') return { ...item, left: nextTarget, right: nextTool };
+            return item;
+          });
+        },
+      });
+      out.push({
+        kind: 'choice',
+        key: 'combineTool',
+        label: 'Tool body',
+        options: bodyOptions,
+        get: ns => {
+          const pair = readPair(ns[index]);
+          return pair ? String(pair.tool.node) : '';
+        },
+        set: (ns, rawVal) => {
+          const nextIdx = Number(rawVal);
+          if (!Number.isInteger(nextIdx) || nextIdx < 0 || nextIdx >= index) return [...ns];
+          return ns.map((item, k) => {
+            if (k !== index) return item;
+            const pair = readPair(item);
+            if (!pair || pair.tool.node === nextIdx) return item;
+            const swapped = pair.target.node === nextIdx;
+            const nextTarget = swapped ? pair.tool : pair.target;
+            const nextTool = swapped ? pair.target : { ...pair.tool, node: nextIdx };
+            if (item.kind === 'difference') return { ...item, parent: nextTarget, tool: nextTool };
+            if (item.kind === 'union' || item.kind === 'intersect') return { ...item, left: nextTarget, right: nextTool };
+            return item;
+          });
+        },
+      });
+    }
+    if (node.kind === 'difference') {
+      out.push({
+        kind: 'choice',
+        key: 'combineKeepTool',
+        label: 'Keep tool body',
+        options: [
+          { value: 'no', label: 'Consume tool' },
+          { value: 'yes', label: 'Keep tool' },
+        ],
+        get: ns => (ns[index]?.kind === 'difference' && ns[index].keepTool ? 'yes' : 'no'),
+        set: (ns, value) => ns.map((item, k) => {
+          if (k !== index || item.kind !== 'difference') return item;
+          if (value === 'yes') return { ...item, keepTool: true };
+          const next = { ...item };
+          delete next.keepTool;
+          return next;
+        }),
+      });
+      if (!editable.some(f => f.key === 'offset')) {
+        out.push({
+          kind: 'number',
+          key: 'offset',
+          label: 'Clearance offset',
+          unit: 'mm',
+          get: ns => {
+            const cur = ns[index];
+            if (cur?.kind !== 'difference') return NaN;
+            return cur.offset !== undefined ? dimNumber(cur.offset, undefined) : 0;
+          },
+          set: (ns, v) => ns.map((item, k) => {
+            if (k !== index || item.kind !== 'difference') return item;
+            if (Number.isFinite(v) && v > 0) return { ...item, offset: v };
+            const next = { ...item };
+            delete next.offset;
+            return next;
+          }),
+        });
+      }
+    }
   }
   if (node?.kind === 'scale') {
     const isNonUniform = node.scaleX !== undefined || node.scaleY !== undefined || node.scaleZ !== undefined;

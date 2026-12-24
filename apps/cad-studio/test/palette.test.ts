@@ -51,3 +51,27 @@ test('#982 Command Palette empty query returns curated recommended commands firs
   assert.ok(RECOMMENDED_PALETTE_COMMAND_IDS.includes('workspace-open-assemble'));
   assert.ok(RECOMMENDED_PALETTE_COMMAND_IDS.includes('workspace-open-drawing'));
 });
+
+test('#1364 Command Palette exposes Import, New Document, and Project Documents & Versions in EN and KO', async () => {
+  const { WORKSPACE_PALETTE_COMMANDS, resolveWorkspacePaletteTarget } = await import('../src/app/workspacePaletteCommands');
+  const all = [...commands, ...WORKSPACE_PALETTE_COMMANDS];
+  const ctx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+
+  for (const [query, expectedId, locale] of [
+    ['import', 'file-import', 'en'],
+    ['가져오기', 'file-import', 'ko'],
+    ['step', 'file-import', 'en'],
+    ['new document', 'file-new-document', 'en'],
+    ['새 문서', 'file-new-document', 'ko'],
+    ['문서 목록', 'file-project-versions', 'ko'],
+  ] as const) {
+    const rows = paletteList(query, ctx, all, undefined, locale);
+    assert.ok(
+      rows.some(r => r.c.id === expectedId),
+      `Expected "${expectedId}" for query "${query}" (${locale}), got: ${rows.slice(0, 5).map(r => r.c.id).join(', ')}`,
+    );
+  }
+  assert.equal(resolveWorkspacePaletteTarget('file-import')?.subAction, 'file-import');
+  assert.equal(resolveWorkspacePaletteTarget('file-new-document')?.subAction, 'file-new-document');
+  assert.equal(resolveWorkspacePaletteTarget('file-project-versions')?.subAction, 'file-project-versions');
+});

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { analyzeFeatureDependencies } from '../src/app/featureDependencyGraph';
 
 function sampleParametricDoc(): StudioDoc {
@@ -89,4 +89,26 @@ test('analyzeFeatureDependencies returns null for out-of-bounds node index', () 
   const doc = sampleParametricDoc();
   assert.equal(analyzeFeatureDependencies(doc, -1), null);
   assert.equal(analyzeFeatureDependencies(doc, 99), null);
+});
+
+test('#1361 analyzeFeatureDependencies collapses internal 3-node Mirror helper translates in children while preserving full cascade', () => {
+  const doc: StudioDoc = {
+    ...emptyDoc(),
+    nextId: 5,
+    nodes: [
+      { id: 'n0', kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20] },
+      { id: 'n1', kind: 'extrude', sketch: 0, height: 10 },
+      { id: 'n2', kind: 'translate', parent: { node: 1, side: 'solid' }, offset: [0, -24, 0] },
+      { id: 'n3', kind: 'mirror', parent: { node: 2, side: 'solid' }, plane: 'xz' },
+      { id: 'n4', kind: 'translate', parent: { node: 3, side: 'solid' }, offset: [0, 24, 0], made: { command: 'mirror', values: { plane: 'xz', at: 24 }, nodes: 3 } },
+    ],
+    outputs: { b0: { node: 4, side: 'solid' } },
+  };
+  const report = analyzeFeatureDependencies(doc, 1);
+  assert.ok(report);
+  assert.equal(report.children.length, 1, '3-node Mirror recipe should appear as a single Mirror dependent');
+  assert.equal(report.children[0]?.index, 4);
+  assert.equal(report.children[0]?.kind, 'mirror');
+  assert.equal(report.children[0]?.direct, true);
+  assert.deepEqual(report.affectedNodeIndices, [1, 2, 3, 4], 'cascade deletion still includes all 3 mirror recipe nodes');
 });
