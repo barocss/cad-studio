@@ -143,6 +143,36 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         if (!panels.versions.open) panels.versions.toggle();
         return;
       }
+      if (detail.subAction === 'export-step') {
+        void exchange.step();
+        return;
+      }
+      if (detail.subAction === 'export-stl') {
+        exchange.stl();
+        return;
+      }
+      if (detail.subAction === 'export-3mf') {
+        void exchange.threeMf();
+        return;
+      }
+      if (detail.subAction === 'export-dxf') {
+        void exchange.dxf?.();
+        return;
+      }
+      if (detail.subAction === 'export-obj') {
+        void exchange.obj?.();
+        return;
+      }
+      if (detail.subAction === 'export-glb') {
+        void exchange.glb?.();
+        return;
+      }
+      if (detail.subAction === 'export-send-to-slicer') {
+        if (exchange.sendToSlicer && !exchange.sendToSlicer.disabled) {
+          void exchange.sendToSlicer.run();
+        }
+        return;
+      }
       const activateWorkspace = (targetWs: StudioWorkspace) => {
         const railBtn = document.querySelector<HTMLButtonElement>(`[data-rail-mode="${targetWs}"]`);
         if (railBtn) {
@@ -161,7 +191,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
     };
     window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
     return () => window.removeEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
-  }, [workspace, panels.parameters, panels.versions, file]);
+  }, [workspace, panels.parameters, panels.versions, file, exchange]);
   // The template picker and export menu can remount when ToolsTray moves them into or out of the overflow menu.
   const [projectsMenuOpen, setProjectsMenuOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -804,7 +834,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       if (selected) void file.insertPart(selected);
       event.target.value = '';
     }} />
-    <input ref={fileInput} data-studio-file-input="model" aria-label="Model file" type="file" accept=".bcad,.bcad-pkg.zip,.zip,.bcad-task,.bcad-run,.bcad-candidate,.json,.step,.stp,.stl,.obj,.igs,.iges,.barocad,.dxf,.dwg,.ply,.xyz,.csv,.pts,.e57,.kicad_pcb"
+    <input ref={fileInput} data-studio-file-input="model" aria-label="Model file" type="file" accept=".bcad,.bcad-pkg.zip,.zip,.bcad-task,.bcad-run,.bcad-candidate,.json,.step,.stp,.stl,.3mf,.obj,.svg,.igs,.iges,.barocad,.dxf,.dwg,.ply,.xyz,.csv,.pts,.e57,.kicad_pcb"
       hidden onChange={event => {
         const selected = event.target.files?.[0], origin = fileOpenFocus.current;
         fileOpenFocus.current = null;

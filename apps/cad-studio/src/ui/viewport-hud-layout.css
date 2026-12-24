@@ -1675,9 +1675,11 @@
   display: none;
 }
 
-/* Clean Topbar Document Tab Strip: no duplicate .doc-tab, no ugly scrollbar thumb, no reorder clutter */
+/* Keep topbar document title input visible and compact alongside the document tab strip (#1455) */
 .studio.ia-3panel .topbar:has(#studio-topbar-doctabs-slot:not(:empty)) > .doc-tab {
-  display: none;
+  display: flex;
+  min-width: 96px;
+  max-width: 180px;
 }
 
 .studio.ia-3panel .topbar-doctabs-slot {

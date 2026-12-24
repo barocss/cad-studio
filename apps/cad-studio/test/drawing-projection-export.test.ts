@@ -151,4 +151,33 @@ describe('Drawing Workspace <-> @barocss/cad-projection/{pdf,dxf} SDK Absorption
     assert.equal(modelDxf.layerCounts.BORDER, 0, '1:1 CNC model mode must omit border/title block');
     assert.match(formatProjectionDxfSummary(modelDxf, 'model', 'in'), /DXF R12 \(1:1 model, in\)/);
   });
+
+  it('#1455/#1456 sheetsPdfWithUnicodeOutlines renders Korean outline text with zero unresolved characters and localized export notes', async () => {
+    const { sheetsPdfWithUnicodeOutlines } = await import('../src/ui/drawing/unicodeOutlinePdf');
+    const { collectDrawingExportNotes } = await import('../src/ui/drawing/exportNotes');
+    const koreanSheet = {
+      size: [297, 210] as [number, number],
+      groups: [
+        {
+          id: 'note-1',
+          marks: [
+            { kind: 'line' as const, pen: 'visible' as const, a: [20, 20] as [number, number], b: [100, 20] as [number, number] },
+            { kind: 'text' as const, text: '한글 공차 주석 ±0.05', at: [40, 50] as [number, number], size: 4, anchor: 'start' as const },
+          ],
+        },
+      ],
+      dimensions: [],
+    };
+    const pdfRes = sheetsPdfWithUnicodeOutlines([koreanSheet as never], '복합솔리드_한글_01');
+    const header = new TextDecoder('latin1').decode(pdfRes.bytes.slice(0, 8));
+    assert.equal(header, '%PDF-1.4');
+    assert.equal(pdfRes.unresolvedChars.length, 0, 'Korean Hangul characters must not remain unresolved');
+    assert.ok(pdfRes.rasterizedTextCount + pdfRes.vectorHangulCount >= 1, 'Korean text mark must be rendered');
+
+    const koNotes = collectDrawingExportNotes(koreanSheet as never, 'ko');
+    const csvNote = koNotes.allNotes.find(n => n.id === 'dimension-csv');
+    assert.ok(csvNote, 'Expected dimension-csv export note');
+    assert.equal(csvNote.label, '치수 CSV');
+    assert.match(csvNote.detail, /기준 파트 시트/);
+  });
 });

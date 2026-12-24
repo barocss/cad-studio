@@ -2041,6 +2041,8 @@ function StudioShell() {
             onNotice: setToast,
           }}
           exchange={{
+            fileStem: modelExports.exportFileStem,
+            onFileStemChange: modelExports.changeExportFileStem,
             stl: askStlExport,
             obj: modelExports.exportObj,
             glb: modelExports.exportGlb,
@@ -2050,7 +2052,7 @@ function StudioShell() {
               disabled: modelExports.slicerBusy,
             },
             step: exportStepFile,
-            dxf: modelExports.exportDxf,
+            dxf: modelExports.askDxfExport,
             packAndGo: { run: () => modelExports.exportPackAndGo(), disabled: modelExports.packAndGoBusy },
             releaseBundle: { run: () => modelExports.exportReleaseBundle(), disabled: modelExports.releaseBundleBusy },
             editableCopy: modelExports.editableCopy,

@@ -50,6 +50,8 @@ import { writeDocumentFile } from './documentFile';
 import { formatByteSize, formatStepExportToast } from './exportToastFormat';
 import { loadExportRuntime } from './exportRuntimeLoader';
 import { buildSelectedBodiesStepDoc } from '../app/multiBodyActions';
+import { buildUniqueBodyFileStems, sanitizeExportFileStem } from './exportFilename';
+import type { DxfProjectionPlane } from '../sketch/cleanSketchDxf';
 
 export interface ModelExportContext {
   doc: StudioDoc;
@@ -87,8 +89,9 @@ function currentStepOwner(s: { model: ModelExportContext; fileName: string; curr
   const placed = visible.flatMap(i => s.model.instanceBodies.get(i.id)?.bodies ?? []);
   const all = [...s.model.bodies, ...placed];
   const mesh = (body: BodyResult) => body.family === 'faceted' && body.role !== 'infill';
+  const rootReady = s.model.fresh || (s.model.evaluated.nodes.length === 0 && visible.length > 0 && s.model.bodies.length === 0);
   return { doc: s.current.doc.current, shown: s.current.shown.current, evaluated: s.current.evaluated.current, name: s.current.name?.current ?? s.fileName,
-    fresh: s.model.fresh && s.model.instancesFresh && !s.model.busy && s.current.doc.current === s.model.doc && s.current.evaluated.current === s.model.evaluated && s.current.shown.current === s.model.shown,
+    fresh: rootReady && s.model.instancesFresh && !s.model.busy && s.current.doc.current === s.model.doc && s.current.evaluated.current === s.model.evaluated && s.current.shown.current === s.model.shown,
     hasBody: all.some(b => b.role !== 'infill' && !b.band), hasMeshes: all.some(mesh),
     hasVisibleMeshes: placed.some(mesh) || s.model.bodies.some(b => mesh(b) && !lookOf(s.model.shown, b).hidden) };
 }
@@ -130,20 +133,37 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   const [stepPreview, setStepPreview] = useState<StepPreview | null>(null);
   const stepLatest = useRef<ModelExportOptions>({ model, engine, fileName, current, onNotice, captureThumbnail, slicerUriLauncher });
   stepLatest.current = { model, engine, fileName, current, onNotice, captureThumbnail, slicerUriLauncher };
+  const [exportFileStem, setExportFileStem] = useState<string>(() => sanitizeExportFileStem(fileName));
+  const exportFileStemRef = useRef(exportFileStem);
+  exportFileStemRef.current = exportFileStem;
+  useEffect(() => {
+    const nextStem = sanitizeExportFileStem(fileName);
+    setExportFileStem(nextStem);
+    exportFileStemRef.current = nextStem;
+  }, [fileName]);
+  const changeExportFileStem = (value: string) => {
+    setExportFileStem(value);
+    exportFileStemRef.current = value;
+  };
+  const resolvedExportStem = (override?: string) =>
+    sanitizeExportFileStem(override ?? exportFileStemRef.current, sanitizeExportFileStem(fileName));
+
   const stepControl = useRef<ReturnType<typeof createStepPreparation> | null>(null);
   if (!stepControl.current) stepControl.current = createStepPreparation({
     current: () => currentStepOwner(stepLatest.current),
     step: (d, name, meshes, rootScope) => stepLatest.current.engine.step(d, name, meshes, rootScope), changed: setStepPreview,
     notice: hint => stepLatest.current.onNotice({ title: studioT(loadStudioLocale(), 'stepExport.notPreparedTitle'), hint, detail: '' }),
     download: (bytes, name, captured, verification) => {
-      downloadBytes(bytes, name, 'model/step');
       const latest = stepLatest.current;
+      const customStem = sanitizeExportFileStem(exportFileStemRef.current, sanitizeExportFileStem(name));
+      const downloadName = `${customStem}.step`;
+      downloadBytes(bytes, downloadName, 'model/step');
       const placedSolids = (latest.model.shown.instances ?? [])
         .filter(i => !i.hidden)
         .reduce((sum, i) => sum + (latest.model.instanceBodies.get(i.id)?.bodies.length ?? 0), 0);
       const solidCount = Math.max(latest.model.bodies.length + placedSolids, Object.keys(captured.outputs ?? {}).length);
       latest.onNotice(formatStepExportToast({
-        fileName: name,
+        fileName: downloadName,
         bytes: bytes.byteLength,
         solidCount,
         draftWarning: draftWarning(captured),
@@ -176,6 +196,9 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   const [stlTarget, setStlTarget] = useState<StlExportTargetScope>('all');
   const [stlFormat, setStlFormat] = useState<StlExportFormat>('binary');
   const [stlUnit, setStlUnit] = useState<StlExportUnit>('mm');
+  const [stlIncludeSourceSidecar, setStlIncludeSourceSidecar] = useState<boolean>(false);
+  const [dxfAsk, setDxfAsk] = useState(false);
+  const [dxfPlane, setDxfPlane] = useState<DxfProjectionPlane>('XY');
   const stlHasBedOrientation = Boolean(doc.print || bodies.some(b => !!lookOf(doc, b).printFace));
   const [stlOrientToBed, setStlOrientToBed] = useState<boolean>(() => stlHasBedOrientation);
   const [threeMfObjectsMode, setThreeMfObjectsMode] = useState<ThreeMfObjectsMode>('body');
@@ -202,13 +225,16 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   const visibleRootStlBodies = bodies.filter(body => !lookOf(doc, body).hidden);
   const stlAssemblyBodies = [...visibleRootStlBodies, ...visiblePlacedStlBodies];
   const stlHasPlacedParts = model.shown.instances?.some(i => !i.hidden) ?? false;
+  const effectiveFresh = fresh || (evaluated.nodes.length === 0 && visiblePlacedStlBodies.length > 0 && model.instancesFresh && bodies.length === 0);
   const effectiveStlTarget: StlExportTargetScope = stlTarget === 'selected' && selectedBodiesList.length === 0
-    ? 'all'
+    ? (bodies.length === 0 && stlHasPlacedParts && stlAssemblyBodies.length > 0 ? 'assembly' : 'all')
     : stlTarget === 'assembly' && !stlHasPlacedParts
       ? 'all'
       : stlTarget.startsWith('body:') && !bodies.some(b => `body:${b.key}` === stlTarget)
-        ? 'all'
-        : stlTarget;
+        ? (bodies.length === 0 && stlHasPlacedParts && stlAssemblyBodies.length > 0 ? 'assembly' : 'all')
+        : (bodies.length === 0 && stlHasPlacedParts && stlAssemblyBodies.length > 0 && (stlTarget === 'all' || stlTarget === 'visible'))
+          ? 'assembly'
+          : stlTarget;
   const stlLocale = loadStudioLocale();
   const stlTargetOptions: readonly { readonly value: StlExportTargetScope; readonly label: string }[] = [
     ...(selectedBodiesList.length > 0
@@ -258,18 +284,32 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   const cancelStlExport = () => { stlGeneration.current++; stlPending.current = false; setStlBusy(false); setStlAsk(false); };
   const openStlExport = (initialTarget: StlExportTargetScope = 'all') => {
     clearStepAsk();
+    setDxfAsk(false);
     stlGeneration.current++;
     stlPending.current = false;
     setStlBusy(false);
     setStlQuality('automatic');
     setStlFormat('binary');
-    setStlTarget(initialTarget);
+    const resolvedTarget: StlExportTargetScope = initialTarget === 'all' && stlHasPlacedParts && stlAssemblyBodies.length > 0
+      ? 'assembly'
+      : initialTarget;
+    setStlTarget(resolvedTarget);
     setStlUnit('mm');
+    setStlIncludeSourceSidecar(false);
     setStlOrientToBed(Boolean(doc.print || bodies.some(b => !!lookOf(doc, b).printFace)));
     setStlAsk(true);
   };
   const askStlExport = () => openStlExport('all');
   const askSelectedStlExport = () => openStlExport('selected');
+  const askDxfExport = () => {
+    clearStepAsk();
+    cancelStlExport();
+    setDxfAsk(true);
+  };
+  const cancelDxfExport = () => setDxfAsk(false);
+  const changeDxfPlane = (plane: string) => {
+    if (plane === 'XY' || plane === 'XZ' || plane === 'YZ') setDxfPlane(plane);
+  };
   const exportSelectedBodiesStep = async (indices: readonly number[]) => {
     const valid = indices.filter(i => Number.isInteger(i) && i >= 0 && i < bodies.length);
     if (!valid.length) return;
@@ -358,7 +398,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
 
   const exportStl = async () => {
     if (stlPending.current) return;
-    if (!fresh) { setStlAsk(false); onNotice({ title: 'Not written yet', hint: busy ? 'The part is still evaluating: export once it is up to date.' : 'The part did not evaluate: fix it first.', detail: '' }); return; }
+    if (!effectiveFresh) { setStlAsk(false); onNotice({ title: 'Not written yet', hint: busy ? 'The part is still evaluating: export once it is up to date.' : 'The part did not evaluate: fix it first.', detail: '' }); return; }
     const captured = {
       doc,
       shown: model.shown,
@@ -367,9 +407,10 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       quality: stlQuality,
       format: stlFormat,
       orientToBed: stlOrientToBed,
+      includeSourceSidecar: stlIncludeSourceSidecar,
       target: effectiveStlTarget,
       unit: stlUnit,
-      name: fileName,
+      name: resolvedExportStem(),
     }, explicit = captured.quality !== 'automatic';
     const refuse = (hint: string, detail = '') => { setStlAsk(false); onNotice({ title: 'Could not write STL', hint, detail }); };
     if (!captured.bodies.length) {
@@ -405,31 +446,36 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
           bytes = mergeBodiesToBinaryStl(captured.bodies, unitScale, `barocss studio assembly ${captured.name}`);
         }
         prepared.push({ name: `${captured.name}-assembly.stl`, bytes });
-      } else for (const body of captured.bodies) {
-        // Automatic keeps the existing display-mesh split for touching pieces in binary mode.
-        const lumps = !explicit && captured.format === 'binary' && body.lumpTouch?.length ? lumpStls(body.mesh, body.key) : null;
-        if (lumps) {
-          if (!lumps.length || lumps.some(f => !hasStlTriangles(f.bytes))) { refuse(emptyBodyExportHint(captured.doc, body)); return; }
-          split++;
-          for (const f of lumps) {
-            const bytes = scaleForUnit(f.bytes, `${body.key} lump ${f.lump + 1}`);
-            prepared.push({ name: `${captured.name}-${body.key}-lump${f.lump + 1}.stl`, bytes });
+      } else {
+        const bodyStems = buildUniqueBodyFileStems(captured.bodies.map(b => bodyName(captured.doc, b)));
+        for (let bi = 0; bi < captured.bodies.length; bi++) {
+          const body = captured.bodies[bi];
+          const bodyStem = bodyStems[bi];
+          // Automatic keeps the existing display-mesh split for touching pieces in binary mode.
+          const lumps = !explicit && captured.format === 'binary' && body.lumpTouch?.length ? lumpStls(body.mesh, body.key) : null;
+          if (lumps) {
+            if (!lumps.length || lumps.some(f => !hasStlTriangles(f.bytes))) { refuse(emptyBodyExportHint(captured.doc, body)); return; }
+            split++;
+            for (const f of lumps) {
+              const bytes = scaleForUnit(f.bytes, `${bodyStem} lump ${f.lump + 1}`);
+              prepared.push({ name: `${captured.name}-${bodyStem}-lump${f.lump + 1}.stl`, bytes });
+            }
+            continue;
           }
-          continue;
+          const built = await buildSingleBodyStl(captured, body, current);
+          if ('stopped' in built) return;
+          if ('error' in built) { refuse(built.error, built.detail ?? ''); return; }
+          if (built.fallback) fallback.push(bodyName(captured.doc, body));
+          prepared.push({ name: `${captured.name}-${bodyStem}.stl`, bytes: built.bytes });
         }
-        const built = await buildSingleBodyStl(captured, body, current);
-        if ('stopped' in built) return;
-        if ('error' in built) { refuse(built.error, built.detail ?? ''); return; }
-        if (built.fallback) fallback.push(bodyName(captured.doc, body));
-        prepared.push({ name: `${captured.name}-${body.key}.stl`, bytes: built.bytes });
       }
-      // Prepare the sidecar before any download: a failed body or stale request writes no files.
+      // Prepare the optional sidecar before any download: a failed body or stale request writes no files.
       const names = prepared.map(f => f.name);
       const source = { ...captured.shown, nodes: captured.evaluated.nodes, outputs: captured.evaluated.outputs };
-      const sidecar = sourceBytes(sourceRecord(source, names));
+      const sidecar = captured.includeSourceSidecar ? sourceBytes(sourceRecord(source, names)) : null;
       if (!current()) return;
       for (const file of prepared) downloadBytes(file.bytes, file.name, 'model/stl');
-      downloadBytes(sidecar, `${captured.name}.source.json`, 'application/json');
+      if (sidecar) downloadBytes(sidecar, `${captured.name}.source.json`, 'application/json');
       setStlAsk(false);
       const hiddenIncluded = captured.bodies.filter(body => lookOf(captured.doc, body).hidden).length;
       const scopeHint = captured.target === 'assembly'
@@ -513,10 +559,12 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       return next.fresh && complete(stepLatest.current.model) && owner.doc === next.doc && owner.shown === next.shown && owner.evaluated === next.evaluated && owner.name === next.name;
     };
     const captured = { ...latest.model.shown, nodes: latest.model.evaluated.nodes, outputs: latest.model.evaluated.outputs };
-    const parts = [{ doc: captured, bodies: latest.model.bodies }, ...visible.map(i => {
-      const bodies = latest.model.instanceBodies.get(i.id)!.bodies;
-      return { doc: withCutNodes(i.doc, i, captured), bodies, name: i.name, looks: looksOnFold(i, placedLooksOf(i, captured, bodies).targets) };
-    })];
+    const rootBodiesFor3mf = latest.model.bodies.filter(b => b.role !== 'infill');
+    const placedParts = visible.map(i => {
+      const instBodies = (latest.model.instanceBodies.get(i.id)?.bodies ?? []).filter(b => b.role !== 'infill');
+      return { doc: withCutNodes(i.doc, i, captured), bodies: instBodies, name: i.name, looks: looksOnFold(i, placedLooksOf(i, captured, instBodies).targets) };
+    });
+    const parts = [{ doc: captured, bodies: rootBodiesFor3mf }, ...placedParts];
     const exportRuntime = await loadExportRuntime();
     const {
       assessPartBodiesPrintFacePlacement,
@@ -532,8 +580,9 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         const capturedPng = await stepLatest.current.captureThumbnail?.().catch(() => null);
         if (capturedPng && isPngBytes(capturedPng)) thumbnail = capturedPng;
         else {
-          const colors = latest.model.bodies.map(b => lookOf(captured, b).color).filter((c): c is string => typeof c === 'string' && c.length > 0);
-          thumbnail = await renderFallbackThreeMfThumbnail(colors);
+          const rootColors = rootBodiesFor3mf.map(b => lookOf(captured, b).color).filter((c): c is string => typeof c === 'string' && c.length > 0);
+          const instColors = placedParts.flatMap(p => p.looks.map(l => l.color).filter((c): c is string => typeof c === 'string' && c.length > 0));
+          thumbnail = await renderFallbackThreeMfThumbnail(rootColors.length ? rootColors : instColors);
         }
       } catch (e) {
         if (!current()) return THREE_MF_CANCELLED;
@@ -599,7 +648,10 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         return;
       }
       const { owner, captured, parts, model, result: r, unit, objectsMode, hasThumbnail, bedOrientationMode } = built;
-      downloadBytes(r.bytes, `${owner.name}.3mf`, 'model/3mf');
+      const locale = loadStudioLocale();
+      const threeMfStem = sanitizeExportFileStem(exportFileStemRef.current, sanitizeExportFileStem(owner.name));
+      const threeMfName = `${threeMfStem}.3mf`;
+      downloadBytes(r.bytes, threeMfName, 'model/3mf');
       const s = r.stats, open = s.openEdges + s.repeatedEdges;
       const grouped = model.groupedSolids;
       const purchasedRoots = printSourceScope(captured, parts[0].bodies).excludedBought;
@@ -608,9 +660,10 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         : grouped
           ? `${s.objects} object${s.objects === 1 ? '' : 's'}`
           : `${s.objects} bod${s.objects === 1 ? 'y' : 'ies'}`;
-      const assemblyLoss = captured.instances?.length && objectsMode !== 'component' ? 'Assembly hierarchy, mates and variant definitions are omitted.' : null;
-      const unitLabel = unit === 'm' ? 'metres' : unit === 'in' ? 'inches' : 'millimetres';
-      const threeMfName = `${owner.name}.3mf`;
+      const assemblyLoss = captured.instances?.length && objectsMode !== 'component'
+        ? studioT(locale, 'threeMf.toast.assemblyOmitted')
+        : null;
+      const unitLabel = unit === 'm' ? studioT(locale, 'stlExport.unit.m') : unit === 'in' ? studioT(locale, 'stlExport.unit.in') : studioT(locale, 'stlExport.unit.mm');
       const threeMfSize = formatByteSize(r.bytes.byteLength);
       const hints = [
         `${threeMfName} (${threeMfSize}).`,
@@ -618,19 +671,18 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         grouped ? `${grouped.objects} 3MF ${grouped.objects === 1 ? 'object contains' : 'objects contain'} ${grouped.pieces} separate solid pieces.` : null,
         draftWarning(captured),
         bedOrientationMode === 'print-face'
-          ? 'Turned so the Print Face contacts the Z=0 bed.'
+          ? studioT(locale, 'slicer.toast.bedPrintFace')
           : bedOrientationMode === 'group-direction'
-            ? 'Group-oriented by print direction (group bounds on Z=0; no Print Face contact claimed).'
-            : 'As modelled (choose a Print Face (Ctrl+B) or print direction to orient onto Z=0).',
+            ? studioT(locale, 'slicer.toast.bedGroupDir')
+            : studioT(locale, 'slicer.toast.bedAsModelled'),
         hasThumbnail ? 'Embedded PNG thumbnail (`/Metadata/thumbnail.png`).' : null,
         `The on-screen mesh, in ${unitLabel} (embedded), with materials and colours.`,
         model.source ? `Source revision ${model.source} embedded.` : null,
-        'Editable features, parameters and history are omitted.',
+        studioT(locale, 'threeMf.toast.editableOmitted'),
         assemblyLoss,
-        !assemblyLoss && captured.variability ? 'Variant definitions are omitted.' : null,
+        !assemblyLoss && captured.variability ? studioT(locale, 'threeMf.toast.variantsOmitted') : null,
         open ? `${open} edges are not closed: the slicer may repair it.` : null,
       ];
-      const locale = loadStudioLocale();
       latest.onNotice({
         title: studioT(locale, 'toast.threeMfExportWritten', {
           count,
@@ -658,7 +710,8 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     }
     setSlicerBusy(true);
     try {
-      let downloadName = `${owner.name}.${cfg.format}`;
+      const slicerStem = sanitizeExportFileStem(exportFileStemRef.current, sanitizeExportFileStem(owner.name));
+      let downloadName = `${slicerStem}.${cfg.format}`;
       let objectCount = 0;
       let orientedToBed = Boolean(owner.doc.print || latest.model.bodies.some(b => !lookOf(owner.shown, b).hidden && !!lookOf(owner.shown, b).printFace));
       let bedOrientationMode: 'print-face' | 'group-direction' | 'none' = owner.doc.print ? 'group-direction' : 'none';
@@ -687,7 +740,9 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         const stlAssessment = assessDocumentPrintFacePlacement(owner.shown, targets, { objects: 'body' });
         bedOrientationMode = stlAssessment.status === 'seated' ? 'print-face' : owner.doc.print ? 'group-direction' : 'none';
         orientedToBed = bedOrientationMode !== 'none';
-        for (const body of targets) {
+        const bodyStems = buildUniqueBodyFileStems(targets.map(b => bodyName(owner.shown, b)));
+        for (let bi = 0; bi < targets.length; bi++) {
+          const body = targets[bi];
           const single = await buildSingleBodyStl(
             { doc: owner.shown, evaluated: owner.evaluated, unit: 'mm', quality: 'automatic', format: 'binary', orientToBed: true },
             body,
@@ -698,7 +753,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
             latest.onNotice({ title: 'Could not prepare slicer STL', hint: single.error, detail: single.detail ?? '' });
             return null;
           }
-          const name = targets.length === 1 ? downloadName : `${owner.name}-${body.key}.stl`;
+          const name = targets.length === 1 ? downloadName : `${slicerStem}-${bodyStems[bi]}.stl`;
           if (targets.length === 1) downloadName = name;
           downloadBytes(single.bytes, name, 'model/stl');
         }
@@ -720,16 +775,19 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         timestamp: Date.now(),
       };
       setLastSlicerHandoff(record);
+      const locale = loadStudioLocale();
       latest.onNotice({
-        title: `Sent to ${preset.label}: ${downloadName}`,
+        title: studioT(locale, 'slicer.toast.sentTitle', { slicer: preset.label, fileName: downloadName }),
         hint: [
-          cfg.format === '3mf' ? 'Multi-material component 3MF with embedded thumbnail.' : 'Oriented binary STL mesh.',
+          cfg.format === '3mf' ? studioT(locale, 'slicer.toast.hint3mf') : studioT(locale, 'slicer.toast.hintStl'),
           bedOrientationMode === 'print-face'
-            ? 'Print Face seated onto Z=0 bed.'
+            ? studioT(locale, 'slicer.toast.bedPrintFace')
             : bedOrientationMode === 'group-direction'
-              ? 'Group-oriented by print direction (group bounds on Z=0; no Print Face contact claimed).'
-              : 'As modelled (select a face and press Ctrl+B to set Print Face).',
-          launchedUri ? `Dispatched handler URI ${uri}.` : `Downloaded ${downloadName}. Slicer URI: ${uri}`,
+              ? studioT(locale, 'slicer.toast.bedGroupDir')
+              : studioT(locale, 'slicer.toast.bedAsModelled'),
+          launchedUri
+            ? studioT(locale, 'slicer.toast.dispatchedUri', { uri })
+            : studioT(locale, 'slicer.toast.downloadedUri', { fileName: downloadName, uri }),
         ].join(' '),
         detail: '',
       });
@@ -817,7 +875,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
 
   const exportGlb = async () => {
     const locale = loadStudioLocale();
-    if (!fresh || busy) {
+    if (!effectiveFresh || busy) {
       onNotice({ title: studioT(locale, 'export.glbNotReadyTitle'), hint: studioT(locale, 'export.glbNotReadyHint'), detail: '' });
       return;
     }
@@ -833,7 +891,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     try {
       const { encodeBodiesToGlb } = await loadExportRuntime();
       const { bytes, triangles, bodyCount } = encodeBodiesToGlb(targets, 1);
-      const outName = `${fileName.replace(/\.[^.]+$/, '') || 'model'}.glb`;
+      const outName = `${resolvedExportStem()}.glb`;
       downloadBytes(bytes, outName, 'model/gltf-binary');
       onNotice({
         title: studioT(locale, 'export.glbWrittenTitle', { fileName: outName }),
@@ -855,7 +913,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
 
   const exportObj = async () => {
     const locale = loadStudioLocale();
-    if (!fresh || busy) {
+    if (!effectiveFresh || busy) {
       onNotice({ title: studioT(locale, 'export.glbNotReadyTitle'), hint: studioT(locale, 'export.objNotReadyHint'), detail: '' });
       return;
     }
@@ -871,7 +929,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     try {
       const { encodeBodiesToObj } = await loadExportRuntime();
       const { bytes, triangles, bodyCount } = encodeBodiesToObj(targets);
-      const outName = `${fileName.replace(/\.[^.]+$/, '') || 'model'}.obj`;
+      const outName = `${resolvedExportStem()}.obj`;
       downloadBytes(bytes, outName, 'model/obj');
       onNotice({
         title: studioT(locale, 'export.glbWrittenTitle', { fileName: outName }),
@@ -891,14 +949,15 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     }
   };
 
-  const exportDxf = async () => {
+  const exportDxf = async (options?: { plane?: DxfProjectionPlane; fileStem?: string }) => {
     const locale = loadStudioLocale();
-    if (!fresh || busy) {
+    if (!effectiveFresh || busy) {
       onNotice({ title: studioT(locale, 'export.glbNotReadyTitle'), hint: studioT(locale, 'export.dxfNotReadyHint'), detail: '' });
       return;
     }
     try {
       const { exportDocumentOrBodiesDxf } = await import('../sketch/cleanSketchDxf');
+      const plane: DxfProjectionPlane = options?.plane ?? dxfPlane;
       const visibleRoots = bodies.filter(b => b.role !== 'infill' && !lookOf(model.shown, b).hidden);
       const visibleInst = (model.shown.instances ?? [])
         .filter(i => !i.hidden)
@@ -906,14 +965,15 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       const edgeLinesList = [...visibleRoots, ...visibleInst]
         .map(b => b.mesh.edgeLines)
         .filter((arr): arr is Float32Array => Boolean(arr && arr.length >= 6));
-      const res = exportDocumentOrBodiesDxf(evaluated.nodes, evaluated.parameters ?? {}, edgeLinesList);
+      const res = exportDocumentOrBodiesDxf(evaluated.nodes, evaluated.parameters ?? {}, edgeLinesList, { plane });
       if (!res.ok) {
         onNotice({ title: studioT(locale, 'export.dxfEmptyTitle'), hint: studioT(locale, 'export.dxfEmptyHint'), detail: '' });
         return;
       }
       const bytes = new TextEncoder().encode(res.dxf);
-      const outName = `${fileName.replace(/\.[^.]+$/, '') || 'model'}.dxf`;
+      const outName = `${resolvedExportStem(options?.fileStem)}.dxf`;
       downloadBytes(bytes, outName, 'application/dxf');
+      setDxfAsk(false);
       onNotice({
         title: studioT(locale, 'export.glbWrittenTitle', { fileName: outName }),
         hint: studioT(locale, 'export.dxfWrittenHint', {
@@ -947,7 +1007,8 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   const changeStlUnit = (value: string) => {
     if (value === 'mm' || value === 'm' || value === 'in') { stlGeneration.current++; setStlUnit(value); }
   };
-  return { stepAsk: !!stepPreview || !!editablePreview, stepPreview, downloadStep, stlAsk, stlQuality, stlFormat, stlOrientToBed, stlHasBedOrientation, stlTarget: effectiveStlTarget, stlTargetOptions, stlUnit, stlBusy, stlLossHint, stlApproximation, stlTargets, stlCancelButton, clearStepAsk, changeStlQuality, changeStlFormat, changeStlOrientToBed, changeStlTarget, changeStlUnit,
+  return { stepAsk: !!stepPreview || !!editablePreview, stepPreview, downloadStep, exportFileStem, changeExportFileStem, stlAsk, stlQuality, stlFormat, stlOrientToBed, stlHasBedOrientation, stlIncludeSourceSidecar, changeStlIncludeSourceSidecar: setStlIncludeSourceSidecar, stlTarget: effectiveStlTarget, stlTargetOptions, stlUnit, stlBusy, stlLossHint, stlApproximation, stlTargets, stlCancelButton, clearStepAsk, changeStlQuality, changeStlFormat, changeStlOrientToBed, changeStlTarget, changeStlUnit,
+    dxfAsk, dxfPlane, askDxfExport, cancelDxfExport, changeDxfPlane,
     askStlExport, askSelectedStlExport, cancelStlExport, exportStepFile, exportSelectedBodiesStep, exportStl, exportObj, exportGlb, exportDxf, exportQuote, exportThreeMf, threeMfObjectsMode, setThreeMfObjectsMode, threeMfEmbedThumbnail, setThreeMfEmbedThumbnail, slicerConfig, updateSlicerConfig, slicerBusy, lastSlicerHandoff, sendToSlicer, exportReleaseBundle, releaseBundleBusy, exportPackAndGo, packAndGoBusy,
     editablePreview, saveEditableCopy: copyControl.current.save,
     editableCopy: (doc.nodes.length === 1 && doc.nodes[0].kind === 'import') || hasEditableStepSourceShape(doc)

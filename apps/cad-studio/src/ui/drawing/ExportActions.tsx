@@ -52,7 +52,7 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
     if (id === 'front' || id === 'top') return true;
     return settings.views ? settings.views.includes(id) : (VIEW_IDS as readonly string[]).includes(id);
   });
-  const { compatNotes, allNotes, compatIds } = collectDrawingExportNotes(sheet);
+  const { compatNotes, allNotes, compatIds } = collectDrawingExportNotes(sheet, locale);
   const confirmPanel = useRef<HTMLDivElement>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const noticeTimer = useRef<number | null>(null);

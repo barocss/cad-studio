@@ -16,6 +16,9 @@ import { quantityText } from '../ui/quantityText';
 import type { EngineClient } from '../engine/client';
 import type { MeshImportController } from './useMeshImport';
 import { isImportedFile, isPointCloudFile } from './importedFilePredicates';
+import { readThreeMfMeshFile } from './threeMfImport';
+import { importSvgToSketchNode } from './svgSketchImport';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 export { isImportedFile, isPointCloudFile };
 export interface ImportOwner { isCurrent(): boolean }
 interface ImportedFileOptions {
@@ -160,6 +163,57 @@ export async function openImportedFile(file: File, { doc, ownership, worker, mes
           const vol = read.bodies.reduce((t, b) => t + (b.volume ?? 0), 0) * unit.to ** 3;
           setToast({ title: 'STEP opened', hint: `${bodyTopologyCounts(read.bodies)}, ${unit.declared ? `in ${unit.name}` : 'no length unit declared (read as millimetres)'}${unit.to !== 1 ? `, scaled ×${unit.to} to millimetres` : ''}; ${quantityText(vol, Math.round(vol).toLocaleString('en-US'))} mm³ in all. ${hasColours ? 'Surface colours restored. Product and body labels and assembly structure are omitted.' : 'Product and body labels, colours and assembly structure are omitted.'}${flatnessNotice}${presentationNotice}`, detail: '', documentOpen: true });
         });
+        return;
+      }
+      // A 3MF archive extracts its 3D/3dmodel.model triangles and enters the mesh import flow (#1454).
+      if (/\.3mf$/i.test(file.name)) {
+        const name = file.name.replace(/\.3mf$/i, '').trim() || '3mf-import';
+        try {
+          const bytes = await file.arrayBuffer();
+          if (!ownership.isCurrent()) return;
+          const parsed = await readThreeMfMeshFile(new Uint8Array(bytes));
+          if (!ownership.isCurrent()) return;
+          setMeshAsk({
+            owner: ownership,
+            name,
+            format: '3MF',
+            mesh: { positions: parsed.positions, indices: parsed.indices },
+            unit: parsed.unit,
+          });
+        } catch (e) {
+          if (!ownership.isCurrent()) return;
+          const raw = e instanceof Error ? e.message : String(e);
+          const clean = raw.replace(/^\[[A-Z_]+\] /, '');
+          const detail = e instanceof BarocssError && e.code ? `[${e.code}] ${clean}` : raw;
+          setToast({ title: 'Could not open this file', hint: `${clean}. Your part is unchanged.`, detail });
+        }
+        return;
+      }
+      // A vector SVG file imports its curves and loops directly into a 2D Sketch node (#1454).
+      if (/\.svg$/i.test(file.name)) {
+        const name = file.name.replace(/\.svg$/i, '').trim() || 'svg-sketch';
+        const svgText = await file.text();
+        if (!ownership.isCurrent()) return;
+        const imported = importSvgToSketchNode(svgText, name);
+        const locale = loadStudioLocale();
+        const notify = () => {
+          setToast({
+            title: studioT(locale, 'import.svgOpenedTitle'),
+            hint: studioT(locale, 'import.svgOpenedHint', {
+              profiles: imported.profileCount,
+              holes: imported.holeCount,
+              curves: imported.curveCount,
+            }),
+            detail: '',
+            documentOpen: true,
+          });
+        };
+        if (doc.nodes.length === 0 || !commitDoc) {
+          onOpened(withNode(emptyDoc(), imported.node), name, () => { notify(); fitLater(); });
+        } else if (commitDoc(withNode(doc, imported.node))) {
+          notify();
+          fitLater();
+        }
         return;
       }
       // An STL or OBJ file starts a new part from its closed mesh, once its unit is chosen (the files say none).

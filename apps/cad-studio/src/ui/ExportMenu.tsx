@@ -49,6 +49,8 @@ const SEG_IDLE =
   'border border-transparent bg-transparent text-muted-foreground hover:bg-secondary/70 hover:text-foreground font-medium';
 
 export interface ExportMenuExchange {
+  fileStem?: string;
+  onFileStemChange?: (stem: string) => void;
   stl(): void;
   obj?: () => Promise<void> | void;
   glb?: () => Promise<void> | void;
@@ -370,6 +372,19 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
           onKeyDown={handleMenuKeyDown}
         >
           <div className="card-title">{t('export.heading.cad')}</div>
+          {exchange.onFileStemChange && (
+            <div className="flex items-center gap-1.5 px-2.5 pb-1.5" onKeyDown={e => e.stopPropagation()}>
+              <span className="shrink-0 text-[11px] font-medium text-muted-foreground">{t('export.fileNameLabel')}</span>
+              <input
+                type="text"
+                aria-label={t('export.fileNameAria')}
+                data-export-filename-input="menu"
+                className="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 text-[12px] text-foreground outline-none focus:border-primary"
+                value={exchange.fileStem ?? ''}
+                onChange={e => exchange.onFileStemChange?.(e.target.value)}
+              />
+            </div>
+          )}
           <div className="export-group" role="group" aria-label="CAD and mesh formats">
             {cadItems.map(renderItem)}
           </div>

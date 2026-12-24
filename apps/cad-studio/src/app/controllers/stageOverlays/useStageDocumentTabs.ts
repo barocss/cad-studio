@@ -384,8 +384,21 @@ export function useStageDocumentTabs(
   }, [applyTabDocTransition, c, docTabKey, documentTabs, openBomTabSurface, workspace]);
 
   const handleRenameDocumentTab = useCallback((tabId: string, nextTitle: string) => {
-    updateDocumentTabs((prev) => renameDocumentTab(prev, tabId, nextTitle));
-  }, [updateDocumentTabs]);
+    const trimmed = nextTitle.trim();
+    if (!trimmed) return;
+    const targetTab = documentTabsRef.current.tabs.find((t) => t.id === tabId);
+    updateDocumentTabs((prev) => renameDocumentTab(prev, tabId, trimmed));
+    if (!targetTab) return;
+    const slotId = documentSlotForTab(targetTab) ?? ROOT_DOC_SLOT_ID;
+    tabDocsRef.current?.setSlotMeta(slotId, { savedFileName: trimmed });
+    if (tabId === documentTabsRef.current.activeTabId) {
+      if (slotId === ROOT_DOC_SLOT_ID) {
+        c.setFileName(trimmed);
+      } else {
+        c.setActiveSlotTitleOverride({ slotId, title: trimmed });
+      }
+    }
+  }, [c, updateDocumentTabs]);
 
   const handleDuplicateDocumentTab = useCallback((tabId: string) => {
     const sourceTab = documentTabs.tabs.find((t) => t.id === tabId);
