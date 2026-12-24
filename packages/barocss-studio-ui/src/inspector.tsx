@@ -76,9 +76,9 @@ function InspectorSection({ title, meta, className, children, ...props }: Inspec
       {...props}
     >
       {(title || meta) && (
-        <div className="flex min-h-[22px] items-center justify-between gap-2">
+        <div className="flex min-h-[22px] flex-wrap items-center justify-between gap-x-2 gap-y-1">
           {title && (
-            <span className="min-w-0 truncate text-[10.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+            <span className="min-w-0 flex-1 basis-[140px] whitespace-normal break-words text-[10.5px] leading-snug font-semibold tracking-[0.06em] text-muted-foreground uppercase">
               {title}
             </span>
           )}
@@ -189,7 +189,12 @@ function MetricCard({ label, value, wide = false, action, className, ...props }:
     >
       <div className="min-w-0">
         <span className="block text-[10.5px] leading-tight font-medium text-muted-foreground">{label}</span>
-        <b className="block truncate text-[12px] leading-snug font-semibold text-foreground tabular-nums">
+        <b
+          className={cn(
+            'block text-[12px] leading-snug font-semibold text-foreground tabular-nums',
+            wide ? 'whitespace-normal break-words' : 'truncate',
+          )}
+        >
           {value}
         </b>
       </div>

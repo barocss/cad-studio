@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Badge } from '@barocss/studio-ui/badge';
-import { Input } from '@barocss/studio-ui/input';
+import { Badge } from './labInspectorUi';
+import { Input } from './LabNumericDraftInput';
 import {
   InspectorSection,
   MetricCard,
   MetricGrid,
-} from '@barocss/studio-ui/inspector';
+} from './labInspectorUi';
 import {
   evaluateRadTecCurve,
   RAD_TEC_CURVE_DEFAULTS,

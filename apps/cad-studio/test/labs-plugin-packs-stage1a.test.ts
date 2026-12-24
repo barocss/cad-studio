@@ -11,6 +11,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
+import { InspectorSection } from '@barocss/studio-ui/inspector';
 import { PLUGIN_SPI_V3_VERSION } from '@barocss/cad/plugin';
 import {
   CAE_SHOWCASE_LAB_IDS,
@@ -346,4 +349,25 @@ test('#265: Workbench Kernel (+16) auto-enable under live-model/solver resets sc
   assert.equal(translate('ko', 'labsWorkbench.hideLabs'), '랩 숨기기');
   assert.equal(translate('en', 'labsWorkbench.openCount', { count: 17 }), 'Open (17)');
   assert.equal(translate('ko', 'labsWorkbench.openCount', { count: 17 }), '열기 (17)');
+
+  // All 26 CAE Showcase labs have localized EN & KO catalog titles in labs.json
+  for (const id of CAE_SHOWCASE_LAB_IDS) {
+    const key = `labsWorkbench.label.${id}` as Parameters<typeof translate>[1];
+    const enLabel = translate('en', key);
+    const koLabel = translate('ko', key);
+    assert.notEqual(enLabel, key, `Missing EN label key for ${id}`);
+    assert.notEqual(koLabel, key, `Missing KO label key for ${id}`);
+    assert.match(koLabel, /[\uAC00-\uD7A3]/, `KO label for ${id} should contain Korean text: ${koLabel}`);
+  }
+
+  // InspectorSection header wraps cleanly instead of clipping solver titles with ellipsis
+  const sectionHtml = renderToStaticMarkup(
+    createElement(InspectorSection, {
+      title: 'Contact Pressure, Torque & Oven Temp',
+      meta: createElement('span', null, 'SAFE'),
+    }),
+  );
+  assert.match(sectionHtml, /flex-wrap/);
+  assert.match(sectionHtml, /whitespace-normal/);
+  assert.equal(sectionHtml.includes('truncate'), false, 'InspectorSection title must not clip with truncate');
 });

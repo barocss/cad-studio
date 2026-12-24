@@ -235,6 +235,39 @@ export function runBoltedJointCalculation(input: BoltedJointCalcInput): BoltedJo
   });
 }
 
+export interface HeatSinkOvercrowdingCheck {
+  readonly overcrowded: boolean;
+  readonly finCount: number;
+  readonly finThicknessMM: number;
+  readonly totalFinThicknessMM: number;
+  readonly baseWidthMM: number;
+  readonly finSpacingMM: number;
+  readonly maxFeasibleFins: number;
+}
+
+/**
+ * Checks whether plate-fin thickness × fin count leaves non-positive airflow gap
+ * (`finSpacingMM <= 0`) so the UI can render an explicit blocked-airflow warning
+ * instead of silently vanishing the Thermal Performance section.
+ */
+export function checkHeatSinkFinOvercrowding(input: HeatSinkCalcInput): HeatSinkOvercrowdingCheck {
+  const baseWidthMM = Math.max(10, input.baseWidthMM);
+  const finThicknessMM = Math.max(0.5, input.finThicknessMM);
+  const finCount = Math.max(2, Math.round(input.finCount));
+  const totalFinThicknessMM = finCount * finThicknessMM;
+  const finSpacingMM = (baseWidthMM - totalFinThicknessMM) / Math.max(1, finCount - 1);
+  const maxFeasibleFins = Math.max(2, Math.floor((baseWidthMM - 0.5) / finThicknessMM));
+  return {
+    overcrowded: finSpacingMM <= 0 || totalFinThicknessMM >= baseWidthMM,
+    finCount,
+    finThicknessMM,
+    totalFinThicknessMM,
+    baseWidthMM,
+    finSpacingMM,
+    maxFeasibleFins,
+  };
+}
+
 /** Analyze a plate-fin heatsink array at the specified fin count. */
 export function runHeatSinkCalculation(input: HeatSinkCalcInput): HeatSinkFinArrayResult {
   return analyzeHeatSinkFinArray({

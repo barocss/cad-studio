@@ -4,7 +4,7 @@
  * Hosts all 26 opt-in specialty domain, multiphysics, mechanical calculator, and GPU showcase
  * workbenches strictly via dynamic `import()` factories so cold-boot impact stays 0 KB.
  */
-import type { ComponentType } from 'react';
+import { createElement, type ComponentType } from 'react';
 import {
   defineCadPluginV3,
   PLUGIN_SPI_V3_VERSION,
@@ -68,7 +68,15 @@ function caeShowcaseLabView(
     label,
     order,
     channel: 'lab' as const,
-    load,
+    load: async () => {
+      const [{ default: Panel }, { LabLocaleProvider }] = await Promise.all([
+        load(),
+        import('./ui/labI18n'),
+      ]);
+      const LocalizedLabPanel: ComponentType<CaeShowcaseLabViewProps> = (props) =>
+        createElement(LabLocaleProvider, { t: props.t, children: createElement(Panel, props) });
+      return { default: LocalizedLabPanel };
+    },
   });
 }
 

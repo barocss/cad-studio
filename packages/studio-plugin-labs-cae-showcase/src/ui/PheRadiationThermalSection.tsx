@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import type { ChevronAngleDeg } from '@barocss/cad-cae/multiphysics';
-import { Badge } from '@barocss/studio-ui/badge';
-import { Input } from '@barocss/studio-ui/input';
-import { InspectorSection, MetricCard, MetricGrid } from '@barocss/studio-ui/inspector';
-import { NativeSelect } from '@barocss/studio-ui/native-select';
+import { Badge } from './labInspectorUi';
+import { Input } from './LabNumericDraftInput';
+import { InspectorSection, MetricCard, MetricGrid } from './labInspectorUi';
+import { NativeSelect } from './labInspectorUi';
 import {
   PHE_CHEVRON_OPTIONS,
   PHE_PRESETS,

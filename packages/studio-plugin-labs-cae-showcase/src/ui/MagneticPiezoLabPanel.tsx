@@ -1,16 +1,16 @@
 import { useMemo, useState } from 'react';
 import type { ContainmentShroudMaterial } from '@barocss/cad-cae/mechanical';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { Badge } from '@barocss/studio-ui/badge';
-import { Input } from '@barocss/studio-ui/input';
+import { Badge } from './labInspectorUi';
+import { Input } from './LabNumericDraftInput';
 import {
   DockTab,
   DockTabs,
   InspectorSection,
   MetricCard,
   MetricGrid,
-} from '@barocss/studio-ui/inspector';
-import { NativeSelect } from '@barocss/studio-ui/native-select';
+} from './labInspectorUi';
+import { NativeSelect } from './labInspectorUi';
 import {
   AMB_PRESETS,
   FACE_SEAL_PRESETS,
