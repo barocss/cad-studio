@@ -499,6 +499,27 @@ export function resolveRibMaxSafeSpanMm(
 }
 
 /**
+ * Computes the maximum safe Rib `height` (protrusion along ±Z) in mm proportional to the
+ * supporting target solid body's bounding box (`<= max(sizeX, sizeY, sizeZ)`), preventing
+ * extreme oversized protrusions (e.g. 200 mm on a 64×32×8 mm block) from bypassing Safe Limits (#1378).
+ */
+export function resolveRibMaxSafeHeightMm(
+  active: Active | null | undefined,
+  bodies: readonly BodyResult[],
+): number | null {
+  if (!active || active.cmd.id !== 'rib') return null;
+  const body = resolveSelectedBody(active, bodies);
+  const bounds = body?.mesh?.bounds;
+  if (!bounds) return null;
+  const dx = Math.abs(bounds.max[0] - bounds.min[0]);
+  const dy = Math.abs(bounds.max[1] - bounds.min[1]);
+  const dz = Math.abs(bounds.max[2] - bounds.min[2]);
+  const maxSpan = Math.max(dx, dy, dz);
+  if (!Number.isFinite(maxSpan) || maxSpan <= 0.5) return null;
+  return Math.max(1, Math.floor(maxSpan * 10) / 10);
+}
+
+/**
  * Computes the maximum safe Dome height (mm) proportional to the picked planar face's
  * characteristic diameter (`<= 5 × faceDiameter`), preventing extreme aspect-ratio distortion (#1371).
  */
@@ -609,6 +630,9 @@ export function resolveProactiveFieldMax(
   }
   if (active.cmd.id === 'rib' && fieldKey === 'length') {
     return resolveRibMaxSafeSpanMm(active, bodies, 'x');
+  }
+  if (active.cmd.id === 'rib' && fieldKey === 'height') {
+    return resolveRibMaxSafeHeightMm(active, bodies);
   }
   if (active.cmd.id === 'face-dome' && fieldKey === 'height') {
     return resolveDomeMaxSafeHeightMm(active, bodies);

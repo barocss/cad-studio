@@ -191,4 +191,17 @@ test('#1362 Combine/Boolean features support universal in-place re-editing and K
   assert.equal(intersectNodes[editIdx]?.kind, 'intersect');
   const intersectEval = evaluateDoc({ ...diffDoc, nodes: intersectNodes }, 0);
   assert.ok(intersectEval.ok);
+
+  // Combine keepTool field is exposed for both difference and intersect and propagates keepTool: true (#1380)
+  const combineFields = wrappedSubKeep.fields!(ctx2, { ...defaults, op: 'intersect' });
+  const keepToolField = combineFields.find(f => f.key === 'keepTool');
+  assert.ok(keepToolField, 'expected keepTool field in Combine');
+  assert.equal(keepToolField!.when?.({ ...defaults, op: 'difference' }), true);
+  assert.equal(keepToolField!.when?.({ ...defaults, op: 'intersect' }), true);
+  const intersectKeepDoc = wrappedSubKeep.build!(ctx2, { ...defaults, op: 'intersect', keepTool: 'yes' });
+  const intersectKeepNode = intersectKeepDoc.nodes[intersectKeepDoc.nodes.length - 1];
+  assert.equal(intersectKeepNode.kind, 'intersect');
+  if (intersectKeepNode.kind === 'intersect') {
+    assert.equal(intersectKeepNode.keepTool, true);
+  }
 });

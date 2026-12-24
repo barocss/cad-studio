@@ -170,7 +170,7 @@ export function wrapCombineCommand(base: Command): Command {
             { value: 'no', label: studioT(locale, 'combine.keepTool.no') },
             { value: 'yes', label: studioT(locale, 'combine.keepTool.yes') },
           ],
-          when: v => v.op === 'difference',
+          when: v => v.op === 'difference' || v.op === 'intersect',
         },
         {
           key: 'offset',
@@ -312,7 +312,9 @@ export function wrapCombineCommand(base: Command): Command {
       const b = refOf(toolBody);
       const node: ModelNode = op === 'difference'
         ? { kind: 'difference', parent: a, tool: b, ...(keepTool ? { keepTool: true } : {}), ...(offset > 0 ? { offset } : {}) }
-        : { kind: op, left: a, right: b };
+        : op === 'intersect'
+          ? { kind: 'intersect', left: a, right: b, ...(keepTool ? { keepTool: true } : {}) }
+          : { kind: op, left: a, right: b };
       return withNode(ctx.doc, node);
     },
   };

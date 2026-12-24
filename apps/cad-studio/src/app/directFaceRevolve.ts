@@ -577,15 +577,19 @@ function wrapPlanarRibCommand(base: Command): Command {
       const [length, height, x, y] = [values.length, values.height, values.x, values.y].map(Number);
       if (![length, height, x, y].every(Number.isFinite)) return [];
       const s = flipped ? -baseSign : baseSign;
-      // Clamp visual length handle within target body bounds so oversized input never sends the gizmo into empty space (#1370).
+      // Clamp visual length & height handles within target body bounds so oversized input never sends the gizmo behind ViewCube (#1370, #1378).
       const pickedBodyIdx = ctx.selection.faces[0]?.body ?? ctx.selection.bodies[0];
       const bodyBounds = pickedBodyIdx !== undefined ? ctx.bodies[pickedBodyIdx]?.mesh.bounds : undefined;
       const maxVisualLen = bodyBounds ? Math.max(0.5, bodyBounds.max[0] - bodyBounds.min[0]) : Infinity;
+      const maxVisualHeight = bodyBounds
+        ? Math.max(1, bodyBounds.max[0] - bodyBounds.min[0], bodyBounds.max[1] - bodyBounds.min[1], bodyBounds.max[2] - bodyBounds.min[2])
+        : Infinity;
       const visualLen = Math.min(Math.max(0.5, length), maxVisualLen);
+      const visualHeight = Math.min(Math.max(0.1, height), maxVisualHeight);
       return [
         { key: 'x', at: [x, y, z], dir: [1, 0, 0], pair: { key: 'y', dir: [0, 1, 0] } },
-        { key: 'height', at: [x, y, z + s * height], dir: [0, 0, s], min: 0.1 },
-        { key: 'length', at: [x + visualLen / 2, y, z + s * (height / 2)], dir: [1, 0, 0], min: 0.5, scale: 2 },
+        { key: 'height', at: [x, y, z + s * visualHeight], dir: [0, 0, s], min: 0.1 },
+        { key: 'length', at: [x + visualLen / 2, y, z + s * (visualHeight / 2)], dir: [1, 0, 0], min: 0.5, scale: 2 },
       ];
     },
     build(ctx: Ctx, values: Values) {

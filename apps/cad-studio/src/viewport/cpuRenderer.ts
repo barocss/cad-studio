@@ -581,8 +581,42 @@ export class CpuRenderer implements ViewRenderer {
               if (d.index >= 0 && selectedFaces.has(`${d.index}:${face}`)) color = mix(color, this.theme.selection, 0.64);
               else if (d.index >= 0 && hoverFace === `${d.index}:${face}`) color = mix(color, this.theme.selectionHover, 0.3);
             }
+            let smoothColors: [RGB, RGB, RGB] | null = null;
+            const mf = mesh.faces[face];
+            if (mf && mf.kind !== 'plane' && mesh.normals && !this.draftAnalysis && !this.curvatureAnalysis) {
+              const baseColor = d.index >= 0 ? (view.faceColors?.get(d.index)?.get(face) ?? base) : base;
+              const vNorms: Vec3[] = [];
+              let distinct = false;
+              for (let k = 0; k < 3; k++) {
+                const vi = vs[k];
+                const rawN: Vec3 = [
+                  mesh.normals[vi * 3] ?? n[0],
+                  mesh.normals[vi * 3 + 1] ?? n[1],
+                  mesh.normals[vi * 3 + 2] ?? n[2],
+                ];
+                const vn = unit(this.placeNormal(rawN, d, view));
+                vNorms.push(vn);
+                if (k > 0 && dot(vn, vNorms[0]) < 0.9999) distinct = true;
+              }
+              if (distinct) {
+                const shadeVertex = (vn: Vec3): RGB => {
+                  const s = 0.38 + 0.62 * Math.abs(dot(vn, light));
+                  let c: RGB = [baseColor[0] * s, baseColor[1] * s, baseColor[2] * s];
+                  if (d.selected) c = mix(c, this.theme.selection, 0.28);
+                  if (d.index >= 0 && view.hoverBody === d.index) c = mix(c, this.theme.selectionHover, 0.12);
+                  if (d.index >= 0 && selectedFaces.has(`${d.index}:${face}`)) c = mix(c, this.theme.selection, 0.64);
+                  else if (d.index >= 0 && hoverFace === `${d.index}:${face}`) c = mix(c, this.theme.selectionHover, 0.3);
+                  return c;
+                };
+                smoothColors = [shadeVertex(vNorms[0]), shadeVertex(vNorms[1]), shadeVertex(vNorms[2])];
+              }
+            }
             const scr = world.map(project);
-            this.rasterTriangle(px, depth, w, h, scr, color, alpha);
+            if (smoothColors) {
+              this.rasterTriangleSmooth(px, depth, w, h, scr, smoothColors, alpha);
+            } else {
+              this.rasterTriangle(px, depth, w, h, scr, color, alpha);
+            }
           }
         }
       } else if (lineOnly && this.displayMode !== 'wireframe') {
@@ -663,6 +697,47 @@ export class CpuRenderer implements ViewRenderer {
         const z = 1 / (w0 / a[2] + w1 / b[2] + w2 / c[2]);
         const i = y * w + x;
         if (z >= depth[i]) continue;
+        const o = i * 4;
+        if (alpha >= 0.999) {
+          depth[i] = z; px[o] = r; px[o + 1] = g; px[o + 2] = bl; px[o + 3] = 255;
+        } else {
+          px[o] = Math.round(r * alpha + px[o] * (1 - alpha));
+          px[o + 1] = Math.round(g * alpha + px[o + 1] * (1 - alpha));
+          px[o + 2] = Math.round(bl * alpha + px[o + 2] * (1 - alpha));
+          px[o + 3] = 255;
+          if (alpha > 0.5) depth[i] = z;
+        }
+      }
+    }
+  }
+
+  /** Gouraud smooth-shaded triangle rasterizer for curved B-Rep surfaces (e.g. smooth Dome, fillets, cylinders; #1380). */
+  private rasterTriangleSmooth(
+    px: Uint8ClampedArray, depth: Float32Array, w: number, h: number,
+    scr: [number, number, number][], colors: [RGB, RGB, RGB], alpha: number,
+  ): void {
+    const [a, b, c] = scr;
+    if (a[2] <= 0 || b[2] <= 0 || c[2] <= 0) return;
+    const minX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])));
+    const maxX = Math.min(w - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
+    const minY = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])));
+    const maxY = Math.min(h - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+    if (minX > maxX || minY > maxY) return;
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (Math.abs(area) < 1e-9) return;
+    const [c0, c1, c2] = colors;
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const w0 = ((b[0] - x) * (c[1] - y) - (b[1] - y) * (c[0] - x)) / area;
+        const w1 = ((c[0] - x) * (a[1] - y) - (c[1] - y) * (a[0] - x)) / area;
+        const w2 = 1 - w0 - w1;
+        if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
+        const z = 1 / (w0 / a[2] + w1 / b[2] + w2 / c[2]);
+        const i = y * w + x;
+        if (z >= depth[i]) continue;
+        const r = Math.round(Math.max(0, Math.min(1, w0 * c0[0] + w1 * c1[0] + w2 * c2[0])) * 255);
+        const g = Math.round(Math.max(0, Math.min(1, w0 * c0[1] + w1 * c1[1] + w2 * c2[1])) * 255);
+        const bl = Math.round(Math.max(0, Math.min(1, w0 * c0[2] + w1 * c1[2] + w2 * c2[2])) * 255);
         const o = i * 4;
         if (alpha >= 0.999) {
           depth[i] = z; px[o] = r; px[o + 1] = g; px[o + 2] = bl; px[o + 3] = 255;

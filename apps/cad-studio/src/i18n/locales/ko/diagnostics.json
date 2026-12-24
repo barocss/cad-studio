@@ -370,5 +370,7 @@
   "diagnostic.notice.revolveAngleHint": "0°보다 크고 360° 이하인 각도를 입력하세요.",
   "diagnostic.notice.curvePatternCountRange": "곡선 패턴: 개수는 1~{max} 사이의 정수여야 합니다.",
   "diagnostic.thicken.foldsTitle": "벽 두께가 곡면 곡률 반경을 초과해 자체 교차합니다",
-  "diagnostic.thicken.foldsHint": "두께를 가장 작은 곡률 반경 이하(≤ {max} mm)로 줄이거나 두께 방향을 반전해 보세요."
+  "diagnostic.thicken.foldsHint": "두께를 가장 작은 곡률 반경 이하(≤ {max} mm)로 줄이거나 두께 방향을 반전해 보세요.",
+  "diagnostic.dome.positiveHeight": "돔 높이는 0보다 큰 양수 길이여야 합니다.",
+  "diagnostic.validation.positiveDimensions": "모든 폭, 깊이, 높이 및 반지름은 0보다 큰 양수여야 합니다."
 }

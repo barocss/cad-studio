@@ -56,10 +56,12 @@ import {
 import {
   resolveChamferAngleGizmoSpec,
   resolveChamferSecondaryHandleSpec,
+  resolveClampedFilletHandleFrame,
   resolveFilletEndRadiusHandleSpec,
 } from './gizmos/filletChamferGizmo';
 import {
   normalizeShellEditHandleSpec,
+  resolveCylinderFaceLengthHandleSpec,
   resolveHoleAngleGizmoSpec,
   resolveShellPerFaceHandleSpecs,
   resolveShellThicknessHandleSpec,
@@ -112,12 +114,14 @@ export {
   resolveFilletEndRadiusHandleSpec,
   resolveChamferSecondaryHandleSpec,
   resolveChamferAngleGizmoSpec,
+  resolveClampedFilletHandleFrame,
 } from './gizmos/filletChamferGizmo';
 export {
   resolveShellThicknessHandleSpec,
   resolveShellPerFaceHandleSpecs,
   normalizeShellEditHandleSpec,
   resolveHoleAngleGizmoSpec,
+  resolveCylinderFaceLengthHandleSpec,
 } from './gizmos/shellHoleGizmo';
 export {
   resolveLoftHandleSpecs,
@@ -859,6 +863,14 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       }
       return rawCommandHandles;
     }
+    if (active?.cmd.id === 'face-thread' || active?.cmd.id === 'face-knurl') {
+      const cylLenSpec = resolveCylinderFaceLengthHandleSpec(active, bodies);
+      if (cylLenSpec) {
+        const others = rawCommandHandles.filter(h => h.key !== 'len');
+        return [cylLenSpec, ...others];
+      }
+      return rawCommandHandles;
+    }
     if (active?.cmd.id === 'rib') {
       const ribSpec = resolveRibWidthHandleSpec(active, bodies, rawCommandHandles);
       if (ribSpec && !rawCommandHandles.some(h => h.key === ribSpec.key)) {
@@ -967,10 +979,28 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       !history && active && (handleCmd.id === 'fillet' || handleCmd.id === 'chamfer') && (h.key === 'radius' || h.key === 'distance')
         ? resolveSelectedEdgeAnchorFrame(active, bodies, rawFrame)
         : rawFrame;
+    const clampedPreviewNum =
+      active?.preview === 'error' && active.clampedPreview?.value !== undefined
+        ? Number(active.clampedPreview.value)
+        : null;
+    const filletClampedLimit =
+      clampedPreviewNum !== null && Number.isFinite(clampedPreviewNum) && clampedPreviewNum > 0
+        ? clampedPreviewNum
+        : Number.isFinite(effectiveMax) && effectiveMax > 0
+          ? effectiveMax
+          : null;
+    const finalEdgeFrame =
+      !history
+      && active
+      && (handleCmd.id === 'fillet' || handleCmd.id === 'chamfer')
+      && (h.key === 'radius' || h.key === 'distance')
+      && anchoredEdgeFrame === rawFrame
+        ? resolveClampedFilletHandleFrame(rawFrame, value, filletClampedLimit)
+        : anchoredEdgeFrame;
     const frameDir: Vec3 = flipNegativeExtrudeArrow
-      ? [-anchoredEdgeFrame.dir[0], -anchoredEdgeFrame.dir[1], -anchoredEdgeFrame.dir[2]]
-      : anchoredEdgeFrame.dir;
-    let frameAt: Vec3 = anchoredEdgeFrame.at;
+      ? [-finalEdgeFrame.dir[0], -finalEdgeFrame.dir[1], -finalEdgeFrame.dir[2]]
+      : finalEdgeFrame.dir;
+    let frameAt: Vec3 = finalEdgeFrame.at;
     if (handleCmd.id === 'offset-face' && h.key === 'd' && Number.isFinite(value) && active?.preview !== 'error') {
       frameAt = [
         rawFrame.at[0] + rawFrame.dir[0] * value,

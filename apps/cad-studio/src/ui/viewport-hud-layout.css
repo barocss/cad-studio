@@ -4552,12 +4552,16 @@
 
 .studio.ia-3panel .viewport .canvas-vn-top-hud {
   position: fixed;
-  top: 116px;
+  top: 120px;
   left: calc((var(--left-floating-end, 324px) + (100vw - var(--inspector-open-w, 324px))) / 2);
   right: auto;
   transform: translateX(-50%);
   max-width: calc(100vw - var(--left-floating-end, 324px) - var(--inspector-open-w, 324px) - 24px);
   z-index: var(--z-hud);
+}
+
+.studio.ia-3panel:has([data-sketch-modify-pill]) .viewport .canvas-vn-top-hud {
+  top: 168px;
 }
 
 /* Drawing Workspace: hide 3D ViewCube, clear 52px Workbench Rail on left & 300px Drawing Inspector on right */
