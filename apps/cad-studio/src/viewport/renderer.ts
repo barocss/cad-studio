@@ -360,7 +360,7 @@ export class Renderer implements ViewRenderer {
   private cam: { geometry: CamOverlayGeometry; overlay: OverlayGL } | null = null;
   private pmi: OverlayGL | null = null;
   private pcbOverlay: OverlayGL | null = null;
-  private gridVao!: WebGLVertexArrayObject; private gridCount = 0;
+  private gridVao!: WebGLVertexArrayObject; private gridCount = 0; private gridUnit: 'mm' | 'inch' = 'mm';
   private quadVao!: WebGLVertexArrayObject; private corner!: WebGLBuffer; private emptyVao!: WebGLVertexArrayObject;
   private pickFbo: WebGLFramebuffer | null = null; private pickTex: WebGLTexture | null = null; private pickDepthTex: WebGLTexture | null = null; private pickDepth: WebGLRenderbuffer | null = null;
   private pickSize = [0, 0];
@@ -583,10 +583,15 @@ export class Renderer implements ViewRenderer {
     gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride, offset); gl.vertexAttribDivisor(location, divisor);
   }
 
-  private buildGrid() {
-    const gl = this.gl; const p: number[] = [], m: number[] = []; const R = 500;
-    for (let v = -R; v <= R; v += 10) {
-      const major = v === 0 ? 0 : v % 50 === 0 ? 1 : 0.6;
+  private buildGrid(unit: 'mm' | 'inch' = 'mm') {
+    const gl = this.gl; const p: number[] = [], m: number[] = [];
+    const step = unit === 'inch' ? 12.7 : 10;
+    const majorEvery = unit === 'inch' ? 2 : 5;
+    const steps = Math.round(500 / step);
+    const R = steps * step;
+    for (let i = -steps; i <= steps; i++) {
+      const v = i * step;
+      const major = i === 0 ? 0 : i % majorEvery === 0 ? 1 : 0.6;
       p.push(v, -R, 0, v, R, 0, -R, v, 0, R, v, 0); m.push(major, major, major, major);
     }
     p.push(0, 0, 0, R, 0, 0, 0, 0, 0, 0, R, 0); m.push(2, 2, 3, 3);
@@ -996,6 +1001,12 @@ export class Renderer implements ViewRenderer {
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(false);
     if (this.view.showGrid !== false) {
+      const nextGridUnit: 'mm' | 'inch' = this.view.gridUnit === 'inch' ? 'inch' : 'mm';
+      if (nextGridUnit !== this.gridUnit) {
+        this.gridUnit = nextGridUnit;
+        gl.deleteVertexArray(this.gridVao);
+        this.gridVao = this.buildGrid(nextGridUnit);
+      }
       gl.useProgram(this.grid); gl.uniformMatrix4fv(this.u(this.grid, 'uVP'), false, vp);
       gl.uniform3fv(this.u(this.grid, 'uCenter'), camera.target); gl.uniform1f(this.u(this.grid, 'uFade'), Math.max(120, camera.distance * 1.6));
       gl.uniform3fv(this.u(this.grid, 'uGrid'), t.grid); gl.uniform2fv(this.u(this.grid, 'uGridAlpha'), t.gridAlpha);

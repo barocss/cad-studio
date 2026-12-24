@@ -559,5 +559,8 @@
   "analysis.map.thickness": "Thickness",
   "analysis.map.access": "Access",
   "analysis.map.parting": "Parting",
-  "analysis.map.halves": "Halves"
+  "analysis.map.halves": "Halves",
+  "viewport.marquee.window": "L→R Window (Enclosed)",
+  "viewport.marquee.crossing": "R→L Crossing (Touching)",
+  "viewport.gridScaleBadge": "Grid {step}"
 }

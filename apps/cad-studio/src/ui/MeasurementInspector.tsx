@@ -15,6 +15,7 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from './atoms';
 import { type MeasurePickFilter } from './measurePickHint';
 import { measureQuantityText, quantityText } from './quantityText';
+import { mmToDisplayUnit, normalizeLengthUnit } from '../app/lengthUnitFormat';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateStudioCompanion } from '../i18n/interferenceI18n';
 import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
@@ -87,8 +88,14 @@ function CopyMeasureButton({
   );
 }
 
-interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onClearTargets?(): void; onPin?(): void; canPinCanvasDim?: boolean; pinnedCanvasDimCount?: number; onPinCanvasDim?(): void; onClearPinnedCanvasDims?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string }; onApplyDrivingDistance?(targetInput: number | string): { ok: true } | { error: string }; drivingDistanceSameBody?: boolean; parameters?: Readonly<Record<string, number>> }
-export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onClearTargets, onPin, canPinCanvasDim, pinnedCanvasDimCount = 0, onPinCanvasDim, onClearPinnedCanvasDims, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable, onApplyDrivingDistance, drivingDistanceSameBody, parameters }: MeasurementInspectorProps) {
+interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; units?: 'mm' | 'inch'; onClose(): void; onClearTargets?(): void; onPin?(): void; canPinCanvasDim?: boolean; pinnedCanvasDimCount?: number; onPinCanvasDim?(): void; onClearPinnedCanvasDims?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string }; onApplyDrivingDistance?(targetInput: number | string): { ok: true } | { error: string }; drivingDistanceSameBody?: boolean; parameters?: Readonly<Record<string, number>> }
+export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, units, onClose, onClearTargets, onPin, canPinCanvasDim, pinnedCanvasDimCount = 0, onPinCanvasDim, onClearPinnedCanvasDims, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable, onApplyDrivingDistance, drivingDistanceSameBody, parameters }: MeasurementInspectorProps) {
+  const displayUnit = normalizeLengthUnit(units);
+  const isInch = displayUnit === 'in';
+  const lenUnit = isInch ? 'in' : 'mm';
+  const areaUnit = isInch ? 'in²' : 'mm²';
+  const fmtLen = (mm: number, digits: 2 | 3) => `${measureQuantityText(mmToDisplayUnit(mm, displayUnit), digits)} ${lenUnit}`;
+  const fmtArea = (mm2: number, digits: 2 | 3) => `${measureQuantityText(isInch ? mm2 / (25.4 * 25.4) : mm2, digits)} ${areaUnit}`;
   const [drivenName, setDrivenName] = useState('');
   const [drivenError, setDrivenError] = useState<string | null>(null);
   const [promoteName, setPromoteName] = useState('');
@@ -192,13 +199,13 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
       return {
         kind: 'distance' as const,
         label: primary.kind === 'normal' ? t('measure.normalDistance') : t('measure.distance'),
-        valueText: `${approximateDistance ? '≈' : ''}${measureQuantityText(primaryDist, 3)} mm${extra(primaryDist)}`,
+        valueText: `${approximateDistance ? '≈' : ''}${fmtLen(primaryDist, 3)}${extra(primaryDist)}`,
         copyId: 'hero-distance',
         copyValue: formatCopyableScalar(primaryDist, 3),
         subtitle: measured.angle !== undefined && measured.angle <= 0.25 && primary.kind === 'normal'
           ? t('measure.parallelZero')
           : measured.angle !== undefined && measured.angle <= 0.25 && measured.normalDistance !== undefined
-          ? `${t('measure.normalDistance')} ${measureQuantityText(measured.normalDistance, 3)} mm · ${t('measure.parallelZero')}`
+          ? `${t('measure.normalDistance')} ${fmtLen(measured.normalDistance, 3)} · ${t('measure.parallelZero')}`
           : measured.angle !== undefined && measured.angle > 0.25
           ? `${t('measure.angle')} ${measureQuantityText(measured.angle, 2)}°`
           : undefined,
@@ -210,17 +217,17 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
       return {
         kind: 'diameter' as const,
         label: t('measure.diameter'),
-        valueText: `Ø ${measureQuantityText(first.radius * 2, 3)} mm${extra(first.radius * 2)}`,
+        valueText: `Ø ${fmtLen(first.radius * 2, 3)}${extra(first.radius * 2)}`,
         copyId: 'hero-diameter',
         copyValue: formatCopyableScalar(first.radius * 2, 3),
-        subtitle: `${t('measure.radius')} ${measureQuantityText(first.radius, 3)} mm`,
+        subtitle: `${t('measure.radius')} ${fmtLen(first.radius, 3)}`,
       };
     }
     if (first.length !== undefined) {
       return {
         kind: 'length' as const,
         label: t('measure.length'),
-        valueText: `${measureQuantityText(first.length, 2)} mm${extra(first.length)}`,
+        valueText: `${fmtLen(first.length, 2)}${extra(first.length)}`,
         copyId: 'hero-length',
         copyValue: formatCopyableScalar(first.length, 3),
         subtitle: first.label,
@@ -230,7 +237,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
       return {
         kind: 'area' as const,
         label: t('measure.area'),
-        valueText: `${measureQuantityText(first.area, 2)} mm²${extra(first.area, 'area')}`,
+        valueText: `${fmtArea(first.area, 2)}${extra(first.area, 'area')}`,
         copyId: 'hero-area',
         copyValue: formatCopyableScalar(first.area, 3),
         subtitle: first.label,
@@ -416,30 +423,30 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
                 <div className="kv">{slot} <b>{it.label}</b></div>
                 <div className="kv">{t('measure.body')} <b>{target.label} ({target.occurrence ? target.occurrence.id + '/' : ''}{target.body})</b></div>
                 {it.length !== undefined && (
-                  <div className="kv">{t('measure.length')} <b>{measureQuantityText(it.length, 2)} mm{it.lengthBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}{extra(it.length)}</b><CopyMeasureButton id={`${slotKey}-length`} label={`${slot} ${t('measure.length')}`} value={formatCopyableScalar(it.length, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+                  <div className="kv">{t('measure.length')} <b>{fmtLen(it.length, 2)}{it.lengthBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}{extra(it.length)}</b><CopyMeasureButton id={`${slotKey}-length`} label={`${slot} ${t('measure.length')}`} value={formatCopyableScalar(it.length, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
                 )}
                 {it.area !== undefined && (
-                  <div className="kv">{t('measure.area')} <b>{measureQuantityText(it.area, 2)} mm²{it.areaBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}{extra(it.area, 'area')}</b><CopyMeasureButton id={`${slotKey}-area`} label={`${slot} ${t('measure.area')}`} value={formatCopyableScalar(it.area, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+                  <div className="kv">{t('measure.area')} <b>{fmtArea(it.area, 2)}{it.areaBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}{extra(it.area, 'area')}</b><CopyMeasureButton id={`${slotKey}-area`} label={`${slot} ${t('measure.area')}`} value={formatCopyableScalar(it.area, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
                 )}
                 {it.radius !== undefined && <>
-                  <div className="kv">{t('measure.radius')} <b>{measureQuantityText(it.radius, 3)} mm{extra(it.radius)}</b><CopyMeasureButton id={`${slotKey}-radius`} label={`${slot} ${t('measure.radius')}`} value={formatCopyableScalar(it.radius, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-                  <div className="kv">{t('measure.diameter')} <b>Ø {measureQuantityText(it.radius * 2, 3)} mm{extra(it.radius * 2)}</b><CopyMeasureButton id={`${slotKey}-diameter`} label={`${slot} ${t('measure.diameter')}`} value={formatCopyableScalar(it.radius * 2, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+                  <div className="kv">{t('measure.radius')} <b>{fmtLen(it.radius, 3)}{extra(it.radius)}</b><CopyMeasureButton id={`${slotKey}-radius`} label={`${slot} ${t('measure.radius')}`} value={formatCopyableScalar(it.radius, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+                  <div className="kv">{t('measure.diameter')} <b>Ø {fmtLen(it.radius * 2, 3)}{extra(it.radius * 2)}</b><CopyMeasureButton id={`${slotKey}-diameter`} label={`${slot} ${t('measure.diameter')}`} value={formatCopyableScalar(it.radius * 2, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
                 </>}
               </div>;
             })}
             {measured && deltas && <>
               <div className="card-title mt-2.5">{t('measure.between')}</div>
-              <div className="kv">{t('measure.distance')} <b>{measureQuantityText(measured.distance, 3)} mm{approximateDistance ? ` ${t('measure.meshApproxSuffix')}` : ''}{extra(measured.distance)}</b><CopyMeasureButton id="distance" label={t('measure.distance')} value={formatCopyableScalar(measured.distance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-              <div className="kv">{t('measure.minClearance')} <b>{measureQuantityText(measured.distance, 3)} mm{extra(measured.distance)}</b><CopyMeasureButton id="min-clearance" label={t('measure.minClearance')} value={formatCopyableScalar(measured.distance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+              <div className="kv">{t('measure.distance')} <b>{fmtLen(measured.distance, 3)}{approximateDistance ? ` ${t('measure.meshApproxSuffix')}` : ''}{extra(measured.distance)}</b><CopyMeasureButton id="distance" label={t('measure.distance')} value={formatCopyableScalar(measured.distance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+              <div className="kv">{t('measure.minClearance')} <b>{fmtLen(measured.distance, 3)}{extra(measured.distance)}</b><CopyMeasureButton id="min-clearance" label={t('measure.minClearance')} value={formatCopyableScalar(measured.distance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
               {boreCenter && (
                 <div className="kv">
                   {boreCenter.kind === 'bore-to-bore' ? t('measure.centerToCenter') : t('measure.centerToTarget')}{' '}
-                  <b>{measureQuantityText(boreCenter.centerDistance, 3)} mm{boreCenter.coaxial ? ` (${t('measure.coaxial')})` : ''}{extra(boreCenter.centerDistance)}</b>
+                  <b>{fmtLen(boreCenter.centerDistance, 3)}{boreCenter.coaxial ? ` (${t('measure.coaxial')})` : ''}{extra(boreCenter.centerDistance)}</b>
                   <CopyMeasureButton id="center-to-center" label={t('measure.centerToCenter')} value={formatCopyableScalar(boreCenter.centerDistance, 3)} copiedKey={copiedKey} onCopy={copy} />
                 </div>
               )}
               {measured.normalDistance !== undefined && (
-                <div className="kv">{t('measure.normalDistance')} <b>{measureQuantityText(measured.normalDistance, 3)} mm{extra(measured.normalDistance)}</b><CopyMeasureButton id="normal-distance" label={t('measure.normalDistance')} value={formatCopyableScalar(measured.normalDistance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+                <div className="kv">{t('measure.normalDistance')} <b>{fmtLen(measured.normalDistance, 3)}{extra(measured.normalDistance)}</b><CopyMeasureButton id="normal-distance" label={t('measure.normalDistance')} value={formatCopyableScalar(measured.normalDistance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
               )}
               {measured.angle !== undefined && (
                 <div className="kv">{t('measure.angle')} <b>{measureQuantityText(measured.angle, 2)}°</b><CopyMeasureButton id="angle" label={t('measure.angle')} value={formatCopyableScalar(measured.angle, 3)} copiedKey={copiedKey} onCopy={copy} /></div>

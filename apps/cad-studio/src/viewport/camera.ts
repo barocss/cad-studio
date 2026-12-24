@@ -396,6 +396,54 @@ export class OrbitCamera {
     this.yaw = Math.PI * y; this.pitch = Math.PI * p; this.roll = 0;
   }
 
+  /**
+   * Computes axis-aligned target yaw/pitch for ViewCube `lookFrom` directions (#630).
+   * Pure TOP/BOTTOM (`from = [0, 0, ±1]`) snap yaw to `-Math.PI / 2` (matching `setView('top' | 'bottom')`)
+   * instead of retaining an arbitrary prior ISO yaw.
+   */
+  static resolveLookFromAngles(from: Vec3): { yaw: number; pitch: number } {
+    const lim = Math.PI / 2 - 0.0002;
+    const pitch = Math.max(-lim, Math.min(lim, Math.asin(Math.max(-1, Math.min(1, from[2])))));
+    const flat = Math.hypot(from[0], from[1]);
+    const yaw = flat > 1e-6 ? Math.atan2(from[1], from[0]) : -Math.PI / 2;
+    return { yaw, pitch };
+  }
+
+  /**
+   * Returns true if at least one corner or the centre of `bounds` projects inside the viewport
+   * and in front of the camera (#574).
+   */
+  isBoundsInView(bounds: { min: Vec3; max: Vec3 }, width: number, height: number, marginPx = 8): boolean {
+    if (!(width > 0 && height > 0)) return true;
+    const { min, max } = bounds;
+    const cx = (min[0] + max[0]) * 0.5;
+    const cy = (min[1] + max[1]) * 0.5;
+    const cz = (min[2] + max[2]) * 0.5;
+    const pts: Vec3[] = [
+      [cx, cy, cz],
+      [min[0], min[1], min[2]], [max[0], min[1], min[2]],
+      [min[0], max[1], min[2]], [max[0], max[1], min[2]],
+      [min[0], min[1], max[2]], [max[0], min[1], max[2]],
+      [min[0], max[1], max[2]], [max[0], max[1], max[2]],
+    ];
+    const basis = !this.ortho ? this.basis() : null;
+    for (const pt of pts) {
+      if (basis) {
+        const depth = (pt[0] - basis.eye[0]) * basis.forward[0]
+          + (pt[1] - basis.eye[1]) * basis.forward[1]
+          + (pt[2] - basis.eye[2]) * basis.forward[2];
+        if (depth <= 1e-4) continue;
+      }
+      const q = this.project(pt, width, height);
+      if (Number.isFinite(q[0]) && Number.isFinite(q[1])
+        && q[0] >= -marginPx && q[0] <= width + marginPx
+        && q[1] >= -marginPx && q[1] <= height + marginPx) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** World-space ray through a pixel. */
   ray(ndcX: number, ndcY: number): { origin: Vec3; dir: Vec3 } {
     const { eye, forward, right, up } = this.basis();

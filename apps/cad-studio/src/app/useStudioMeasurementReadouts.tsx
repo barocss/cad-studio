@@ -562,7 +562,7 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
               onReset={meshCircle.reset} onBack={() => changeCircle(null, [])} onClose={() => changeCircle(null, null)} />
           : <MeasurementInspector onMeshCircle={() => changeCircle('evaluated', [])}
               pickFilter={view.pickFilter} targets={measure} items={live.items ?? []} measured={live.result}
-              approximateDistance={live.approximateDistance} onClose={close}
+              approximateDistance={live.approximateDistance} units={doc.drawing?.units} onClose={close}
               onClearTargets={measure.length > 0 ? () => setMeasure([]) : undefined}
               onPin={pinnedReadout.pin}
               canPinCanvasDim={canPinActiveMeasure}

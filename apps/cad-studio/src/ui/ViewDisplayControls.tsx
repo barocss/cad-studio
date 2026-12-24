@@ -356,6 +356,9 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
     if (section) { setSectionFacePick(null); setSection(null); return; }
     const plane = middlePlane('y', sectionBox);
     if (!plane) { reportSectionProblem(SECTION_SPAN_UNAVAILABLE); return; }
+    setDisplayOpen(false);
+    setSelectOpen(false);
+    setToolsOpen(false);
     setSelection(emptySel);
     setSectionFacePick(null);
     setSection({ mode: 'plane', planes: [plane] });

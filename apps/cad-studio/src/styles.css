@@ -779,7 +779,7 @@ select.param-bind { width: 44px; margin-left: 4px; font-size: 11px; padding: 2px
 .topbar { position: absolute; top: 0; left: var(--chat-col-w, 0px); right: 0; height: 38px; overflow-x: clip; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel-solid); border-bottom: 1px solid var(--line-soft); z-index: var(--z-panel); }
 .topbar:has(.export-menu),
 .topbar:has(.tools-more),
-.topbar:has(.templates) { z-index: var(--z-popover); }
+.topbar:has(.templates) { z-index: calc(var(--z-popover) + 10); overflow: visible; }
 .topbar.is-sketching { gap: 6px; padding: 0 8px; }
 .topbar.is-sketching .doc-tab { min-width: 72px; padding: 0 5px 0 7px; }
 .topbar.is-sketching .doc-tab input { width: 9ch; }
@@ -1455,6 +1455,15 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 
 .marquee { fill: rgba(79, 143, 247, 0.10); stroke: #4f8ff7; stroke-width: 1; }
 .marquee.crossing { fill: rgba(87, 178, 107, 0.10); stroke: #57b26b; stroke-dasharray: 5 4; }
+.marquee-hint { pointer-events: none; }
+.marquee-hint-bg { fill: rgba(20, 32, 54, 0.88); stroke: rgba(79, 143, 247, 0.75); stroke-width: 1; }
+.marquee-hint.crossing .marquee-hint-bg { fill: rgba(18, 42, 28, 0.88); stroke: rgba(87, 178, 107, 0.8); }
+.marquee-hint-text { fill: #e6f0ff; font: 600 10.5px var(--sans); }
+.marquee-hint.crossing .marquee-hint-text { fill: #dff7e6; }
+:root[data-theme='light'] .marquee-hint-bg { fill: rgba(240, 246, 255, 0.94); stroke: #2563eb; }
+:root[data-theme='light'] .marquee-hint.crossing .marquee-hint-bg { fill: rgba(236, 253, 245, 0.94); stroke: #16a34a; }
+:root[data-theme='light'] .marquee-hint-text { fill: #1e3a8a; }
+:root[data-theme='light'] .marquee-hint.crossing .marquee-hint-text { fill: #14532d; }
 .lasso { fill: rgba(79, 143, 247, 0.12); stroke: #4f8ff7; stroke-width: 1.5; stroke-dasharray: 4 3; stroke-linejoin: round; }
 .lasso.add { fill: rgba(87, 178, 107, 0.14); stroke: #57b26b; }
 .lasso.remove { fill: rgba(229, 83, 75, 0.14); stroke: #e5534b; }
@@ -2106,7 +2115,7 @@ button.chip.snap:hover { background: #3a3c41; }
 .export-anchor { position: relative; display: inline-flex; }
 .export-trigger { gap: 1px; }
 .export-caret { font-size: var(--fs-caption); line-height: 1; opacity: 0.8; margin-left: -2px; }
-.export-menu { position: absolute; top: 40px; right: 0; width: 280px; padding: 8px; z-index: var(--z-popover); display: flex; flex-direction: column; gap: 2px; }
+.export-menu { position: absolute; top: calc(100% + 6px); right: 0; width: 280px; padding: 8px; z-index: calc(var(--z-popover) + 10); display: flex; flex-direction: column; gap: 2px; }
 .export-group { display: flex; flex-direction: column; gap: 2px; }
 .export-sep { height: 1px; background: var(--line-soft); margin: 6px 0; }
 .export-item { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }

@@ -139,7 +139,10 @@ export { DRAG_TYPE, instancePickFields } from './viewportPointerInput';
 
 export interface ViewportHandle {
   /** Frames everything, or the box given (the picked bodies). */
-  fit(box?: { min: Vec3; max: Vec3 }): void; setView(name: Parameters<OrbitCamera['setView']>[0]): void; toggleOrtho(): boolean; camera: OrbitCamera;
+  fit(box?: { min: Vec3; max: Vec3 }): void;
+  /** Frames the scene only if `box` (or current scene bounds) lies completely outside the viewport (#574). */
+  fitIfOffscreen?(box?: { min: Vec3; max: Vec3 }): boolean;
+  setView(name: Parameters<OrbitCamera['setView']>[0]): void; toggleOrtho(): boolean; camera: OrbitCamera;
   startSketchPrimitiveAt(owner: SketchState, at: [number, number]): boolean;
   /** A straight view onto the sketch plane, framing its rectangle (plane coordinates) in the area not covered by `insets` (CSS px). */
   frameSketch(min: [number, number], max: [number, number], plane: SketchPlane): void;
@@ -233,6 +236,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   showMeshWireframe?: boolean;
   /** Show the 3D ground reference grid (default true). */
   showGrid?: boolean;
+  /** Active document display length unit ('mm' | 'inch') for 3D ground grid spacing (#580). */
+  units?: 'mm' | 'inch';
   /** Deterministic set of body keys known to be faceted/imported mesh bodies. */
   meshBodyKeys?: ReadonlySet<string>;
   /** Session snapshot of placed instance IDs to keep opaque; undefined restores the ordinary view. */
@@ -818,6 +823,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       displayModeUnsupported: displayModeScope(p),
       showMeshWireframe: p.showMeshWireframe ?? true,
       showGrid: p.showGrid ?? true,
+      gridUnit: p.units === 'inch' ? 'inch' : 'mm',
       meshBodyKeys: p.meshBodyKeys,
       isolatedInstances: displayModeScope(p) ? undefined : p.isolatedInstances,
       isolatedBodies: displayModeScope(p) ? undefined : p.isolatedBodies,
@@ -919,9 +925,9 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   const turning = useRef(0);
   const lookFrom = (from: Vec3) => {
     propsRef.current.onUserCameraInteract?.();
-    const c = camera.current, y0 = c.yaw, p0 = c.pitch, lim = Math.PI / 2 - 0.0002;
-    const pitch = Math.max(-lim, Math.min(lim, Math.asin(Math.max(-1, Math.min(1, from[2]))))), flat = Math.hypot(from[0], from[1]);
-    let dy = (flat > 1e-6 ? Math.atan2(from[1], from[0]) : y0) - y0; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    const c = camera.current, y0 = c.yaw, p0 = c.pitch;
+    const { yaw: targetYaw, pitch } = OrbitCamera.resolveLookFromAngles(from);
+    let dy = targetYaw - y0; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     const t0 = performance.now(), id = ++turning.current, r0 = c.roll;
     const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
     if (reducedMotion()) {
@@ -1376,7 +1382,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
 
   const displayScope = displayModeScope(props), hasInstances = !!props.instances?.length;
   useEffect(() => { if (backend) props.onBackend?.(backend); }, [backend, props.onBackend]);
-  useEffect(() => { renderer.current?.setState(viewState()); request(); }, [props.modelUnavailable, props.selection, props.ghost, props.bodyOpacities, props.offsets, props.transforms, props.bodyColors, props.bodyMaterials, props.bodyLookKeys, props.faceColors, props.hiddenBodies, props.hoverBody, props.displayMode, props.showMeshWireframe, props.showGrid, props.meshBodyKeys, props.isolatedInstances, props.isolatedBodies, props.isolationContextMode, props.peekTarget, props.selectOtherPreview, displayScope, hasInstances, backend]);
+  useEffect(() => { renderer.current?.setState(viewState()); request(); }, [props.modelUnavailable, props.selection, props.ghost, props.bodyOpacities, props.offsets, props.transforms, props.bodyColors, props.bodyMaterials, props.bodyLookKeys, props.faceColors, props.hiddenBodies, props.hoverBody, props.displayMode, props.showMeshWireframe, props.showGrid, props.units, props.meshBodyKeys, props.isolatedInstances, props.isolatedBodies, props.isolationContextMode, props.peekTarget, props.selectOtherPreview, displayScope, hasInstances, backend]);
   // (Handles and gizmos are new objects on every render of the app: drawn again only when they move.)
   const shapeOf = (v: unknown) => JSON.stringify(v, (_k, x) => typeof x === 'function' ? undefined : x);
   const overlayKey = shapeOf([props.gizmo, props.handles]);
@@ -1695,6 +1701,20 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       const b = sourceProps.printActive ? boundsForFit() : box ?? boundsForFit();
       if (b) fitBounds(b);
       request();
+    },
+    fitIfOffscreen(box) {
+      const el = canvas.current;
+      const checkBox = box ?? boundsForFit();
+      if (!el || !checkBox) return false;
+      const w = el.clientWidth, h = el.clientHeight;
+      if (!(w > 0 && h > 0)) return false;
+      camera.current.aspect = w / Math.max(1, h);
+      if (camera.current.isBoundsInView(checkBox, w, h)) return false;
+      const targetBounds = boundsForFit() ?? checkBox;
+      propsRef.current.onUserCameraInteract?.();
+      fitBounds(targetBounds);
+      request();
+      return true;
     },
     setView(name) {
       ++turning.current;
@@ -3176,7 +3196,25 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     const dr = drag.current;
     if (dr.mode === 'box' && dr.x0 !== undefined) {
       const crossing = dr.x < dr.x0;
-      items.push(<rect key="box" x={Math.min(dr.x0, dr.x)} y={Math.min(dr.y0!, dr.y)} width={Math.abs(dr.x - dr.x0)} height={Math.abs(dr.y - dr.y0!)} className={crossing ? 'marquee crossing' : 'marquee'} />);
+      const bx = Math.min(dr.x0, dr.x);
+      const by = Math.min(dr.y0!, dr.y);
+      const bw = Math.abs(dr.x - dr.x0);
+      const bh = Math.abs(dr.y - dr.y0!);
+      const hintLabel = crossing ? studioT('viewport.marquee.crossing') : studioT('viewport.marquee.window');
+      const badgeW = Math.max(88, Math.round(hintLabel.length * 7.6 + 14));
+      const badgeX = Math.max(6, Math.min(w - badgeW - 6, bx));
+      const badgeY = by >= 24 ? by - 22 : by + 6;
+      items.push(
+        <g key="box" className="marquee-group" data-marquee-mode={crossing ? 'crossing' : 'window'}>
+          <rect x={bx} y={by} width={bw} height={bh} className={crossing ? 'marquee crossing' : 'marquee'} />
+          {(bw >= 12 || bh >= 12) && (
+            <g className={crossing ? 'marquee-hint crossing' : 'marquee-hint'} transform={`translate(${badgeX}, ${badgeY})`}>
+              <rect x={0} y={0} width={badgeW} height={18} rx={4} className="marquee-hint-bg" />
+              <text x={7} y={12.5} className="marquee-hint-text">{hintLabel}</text>
+            </g>
+          )}
+        </g>,
+      );
     }
     if (dr.mode === 'lasso' && dr.lassoPoints && dr.lassoPoints.length >= 2) {
       const pts = [...dr.lassoPoints, [dr.x, dr.y] as const];

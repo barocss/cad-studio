@@ -25,7 +25,7 @@ interface SceneSelectionInputs {
   finishEdge: PickAction | undefined;
   proposedInstances: ReadonlyMap<string, unknown> | undefined;
   filter: PickFilter;
-  command: { active: boolean; edgeFillet: boolean; chamfer?: boolean };
+  command: { active: boolean; edgeFillet: boolean; chamfer?: boolean; facePick?: boolean };
   bandRailsAvailable: boolean;
   meshBoxCrossing: boolean;
 }
@@ -56,7 +56,7 @@ export function sceneSelection({
   return {
     ...display,
     actions: routed,
-    pickFilter: draftPick || shellFace ? 'face' : finishEdge || command.edgeFillet || command.chamfer ? 'edge' : command.active ? 'all' : filter,
+    pickFilter: draftPick || shellFace || command.facePick ? 'face' : finishEdge || command.edgeFillet || command.chamfer ? 'edge' : command.active ? 'all' : filter,
     edgePickPriority: Boolean(finishEdge || command.edgeFillet || command.chamfer),
     bandRailPicking: bandRailsAvailable && !command.active && !finishEdge && !draftFace && !shellFace,
     meshBoxCrossing,

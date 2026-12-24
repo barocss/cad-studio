@@ -439,7 +439,8 @@ export class GpuRenderer implements ViewRenderer {
     const t = this.theme, r = this.settings, env = r?.environment;
     this.viewer.setBackground(env ? { top: env.top, bottom: env.bottom } : { top: t.bgTop, bottom: t.bgBottom });
     this.desiredGridVisible = this.userGridVisible && (env ? env.grid : true);
-    this.viewer.grid = { visible: this.desiredGridVisible && !this.tiltedUpActive, cell: 10, major: 5, color: t.grid, opacity: t.gridOpacity };
+    const isInch = this.gridUnit === 'inch';
+    this.viewer.grid = { visible: this.desiredGridVisible && !this.tiltedUpActive, cell: isInch ? 12.7 : 10, major: isInch ? 2 : 5, color: t.grid, opacity: t.gridOpacity };
     for (const b of this.bodies) {
       if (b.edges) { b.edges.material = { color: t.edge }; b.edges.visible = env ? env.edges : true; }
       if (b.smoothEdges) { b.smoothEdges.material = { color: t.edge }; b.smoothEdges.visible = this.displayMode.effective === 'wireframe' && (env ? env.edges : true); }
@@ -1007,11 +1008,14 @@ export class GpuRenderer implements ViewRenderer {
   setState(view: ViewState): void {
     this.view = view;
     const nextGridVisible = view.showGrid !== false;
-    if (this.userGridVisible !== nextGridVisible) {
+    const nextGridUnit: 'mm' | 'inch' = view.gridUnit === 'inch' ? 'inch' : 'mm';
+    if (this.userGridVisible !== nextGridVisible || this.gridUnit !== nextGridUnit) {
       this.userGridVisible = nextGridVisible;
+      this.gridUnit = nextGridUnit;
       const t = this.theme, env = this.settings?.environment;
       this.desiredGridVisible = this.userGridVisible && (env ? env.grid : true);
-      this.viewer.grid = { visible: this.desiredGridVisible && !this.tiltedUpActive, cell: 10, major: 5, color: t.grid, opacity: t.gridOpacity };
+      const isInch = this.gridUnit === 'inch';
+      this.viewer.grid = { visible: this.desiredGridVisible && !this.tiltedUpActive, cell: isInch ? 12.7 : 10, major: isInch ? 2 : 5, color: t.grid, opacity: t.gridOpacity };
       if (this.tiltedGroundGrid) {
         const showTilted = this.desiredGridVisible && this.tiltedUpActive;
         for (const m of this.tiltedGroundGrid) if (m.visible !== showTilted) m.visible = showTilted;
@@ -1579,6 +1583,7 @@ export class GpuRenderer implements ViewRenderer {
 
   /** The viewer's camera as the studio camera stands (picks may come between frames). */
   private userGridVisible = true;
+  private gridUnit: 'mm' | 'inch' = 'mm';
   private desiredGridVisible = true;
   private tiltedUpActive = false;
   private tiltedGroundGrid: Mesh[] | null = null;

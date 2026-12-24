@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { meshCrossesBox, type ScreenBox } from '../src/viewport/boxSelectionCrossing';
+import { sceneSelection } from '../src/viewport/sceneSelection';
 
 const screen = (p: Vec3) => p;
 const box = (left: number, right: number, top: number, bottom: number): ScreenBox => ({ left, right, top, bottom });
@@ -55,4 +58,40 @@ test('crossing ignores incomplete or nonfinite triangles and preserves screen tr
   const malformed = mesh([[5, 5, 0], [NaN, 5, 0], [6, 6, 0]], [0, 1, 2, 0, 2, 9, 0]);
   assert.equal(touches(malformed, box(4, 7, 4, 7)), false);
   assert.equal(meshCrossesBox(triangle, box(-5, -4, 25, 26), ([x, y, z]) => [-x, y + 20, z]), true);
+});
+
+test('face-picking commands (draft) set pickFilter=face and prioritize body faces over sketch/direct curves (#690)', () => {
+  const noop = () => {};
+  const routed = sceneSelection({
+    display: { selection: { faces: [], edges: [], bodies: [] } },
+    actions: {
+      onPick: noop, onDoubleClickInstance: noop, onPickBody: noop, onDoubleClickFace: noop,
+      onPickChain: noop, onBoxSelect: noop, onLassoSelect: noop, onSelectOther: noop,
+      onContextMenu: noop, onPickProfile: noop,
+    },
+    historyPreview: false,
+    draftFace: null,
+    finishEdge: undefined,
+    proposedInstances: undefined,
+    filter: 'all',
+    command: { active: true, edgeFillet: false, facePick: true },
+    bandRailsAvailable: false,
+    meshBoxCrossing: false,
+  });
+  assert.equal(routed.pickFilter, 'face');
+
+  const pointerSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/viewportPointerInput.ts'), 'utf8');
+  assert.match(pointerSrc, /if \(prof && !prof\.retained && filter !== 'face'\)/);
+  assert.match(pointerSrc, /if \(filter === 'face' && directItem\?\.kind === 'curve'\)/);
+});
+
+test('box selection includes open direct sheet surfaces and marquee renders direction hint (#585)', () => {
+  const pointerSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/viewportPointerInput.ts'), 'utf8');
+  assert.match(pointerSrc, /const pickedDirect: string\[\] = \[\];/);
+  assert.match(pointerSrc, /p\.onBoxSelect\(picked, additive, pickedSketches, pickedDirect\);/);
+
+  const viewportSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
+  assert.match(viewportSrc, /viewport\.marquee\.crossing/);
+  assert.match(viewportSrc, /viewport\.marquee\.window/);
+  assert.match(viewportSrc, /data-marquee-mode=\{crossing \? 'crossing' : 'window'\}/);
 });

@@ -99,6 +99,8 @@ export interface ViewState {
   showMeshWireframe?: boolean;
   /** Render the 3D ground reference grid in the viewport (default true). */
   showGrid?: boolean;
+  /** Document display length unit for 3D ground grid spacing ('mm' = 10 mm cell, 'inch' = 0.5 in / 12.7 mm cell). */
+  gridUnit?: 'mm' | 'inch';
   /** Deterministic set of body keys known to be faceted/imported mesh bodies. */
   meshBodyKeys?: ReadonlySet<string>;
   hoverFace: FaceRef | null; hoverEdge: EdgeRef | null;

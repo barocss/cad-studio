@@ -433,7 +433,7 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
         faces: [], edges: edgeChain(targetMesh, edge).map(edge => ({ body, edge })), bodies: [],
       });
     },
-    onBoxSelect(picked, additive, pickedSketches = []) {
+    onBoxSelect(picked, additive, pickedSketches = [], pickedDirect = []) {
       if (meshCirclePick?.current?.({})) return;
       if (modelUnavailable) return;
       const activeNow = activeStore.get();
@@ -455,6 +455,10 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
         }
         return;
       }
+      setDirectSel(prev => {
+        const baseDirect = additive ? prev : [];
+        return [...new Set([...baseDirect, ...pickedDirect])];
+      });
       setSelection(prev => {
         const baseBodies = additive ? selectedBodies(prev) : [];
         const baseSketches = additive ? (prev.sketches ?? []) : [];

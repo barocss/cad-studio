@@ -92,6 +92,7 @@ interface ModelEvaluationOptions {
     chatSelection: RefObject<NameSelection | null>;
     pendingAddedBodyRef?: RefObject<PendingAddedBodyPostApply | null>;
     onFitAddedBody?(): void;
+    onFitAddedBodyIfOffscreen?(box?: { min: [number, number, number]; max: [number, number, number] }): void;
     setSelection: Dispatch<SetStateAction<Selection>>;
     repeatCommand(): void;
     clearFailedInspection(): void;
@@ -107,7 +108,7 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
   const { parameterEdit, parameterEditNow, parameterRequest, setParameterEdit } = params;
   const { engine, revision, importWorkerRecovery, abortRef } = worker;
   const { evaluationEvidence, routeAcceptedHandoff, claimBodies } = evidence;
-  const { setBusy, onProgress, reportDuration, rebuildStore, setBodies, setProjectedCurves, setBodiesFor, chatSelection, pendingAddedBodyRef, onFitAddedBody, setSelection, repeatCommand, clearFailedInspection, setToast } = install;
+  const { setBusy, onProgress, reportDuration, rebuildStore, setBodies, setProjectedCurves, setBodiesFor, chatSelection, pendingAddedBodyRef, onFitAddedBody, onFitAddedBodyIfOffscreen, setSelection, repeatCommand, clearFailedInspection, setToast } = install;
 
   // A display-only commit does not rerun the main effect: release its reservation on the same exact input.
   useEffect(() => { workOwnership.current = settleWorkReservation(workOwnership.current, doc, evaluated); }, [doc, evaluated, acceptanceScope]);
@@ -177,6 +178,9 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
             }
             if (pendingAdded.fitAdded && onFitAddedBody) {
               requestAnimationFrame(() => requestAnimationFrame(() => onFitAddedBody()));
+            } else if (pendingAdded.fitIfOffscreen && onFitAddedBodyIfOffscreen) {
+              const addedBounds = result.bodies[addedIdx]?.mesh.bounds;
+              requestAnimationFrame(() => requestAnimationFrame(() => onFitAddedBodyIfOffscreen(addedBounds)));
             }
           } else if (prev !== result.bodies) {
             setSelection(sel => {
@@ -291,6 +295,9 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
             }
             if (pendingAdded.fitAdded && onFitAddedBody) {
               requestAnimationFrame(() => requestAnimationFrame(() => onFitAddedBody()));
+            } else if (pendingAdded.fitIfOffscreen && onFitAddedBodyIfOffscreen) {
+              const addedBounds = result.bodies[addedIdx]?.mesh.bounds;
+              requestAnimationFrame(() => requestAnimationFrame(() => onFitAddedBodyIfOffscreen(addedBounds)));
             }
           } else {
             setSelection(sel => {
