@@ -32,7 +32,7 @@ import {
   type PcbStepManifest,
 } from '@barocss/cad-model/assembly';
 import { usePcbRevisionController } from './usePcbRevisionController';
-import { carrySelection, commands, featureOfPick, patchValues, refOf, selectedBodies, subdNodeOf, withLook, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app';
+import { carrySelection, commands, DRAFT_EDIT, featureOfPick, patchValues, refOf, selectedBodies, subdNodeOf, withLook, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app';
 import { nextUniqueMeshBodyName } from '../../ui/meshToBrepFlowModel';
 import { explodeTextNodeInDoc } from '@barocss/cad-model/app';
 import { isRefusal } from '@barocss/cad-model/engine';
@@ -940,7 +940,7 @@ export function useStudioSessionController(options?: {
     worker: { engine, revision, importWorkerRecovery, abortRef: evalAbortRef },
     evidence: { evaluationEvidence, routeAcceptedHandoff, claimBodies },
     install: {
-      setBusy, onProgress: setEvalProgress, reportDuration: ms => setLastMs(lastEvalMs.current = ms), rebuildStore, setBodies, setProjectedCurves, setBodiesFor, chatSelection, pendingAddedBodyRef, onFitAddedBody: () => viewport.current?.fit(), setSelection,
+      setBusy, onProgress: setEvalProgress, reportDuration: ms => setLastMs(lastEvalMs.current = ms), rebuildStore, setBodies, setProjectedCurves, setBodiesFor, chatSelection, pendingAddedBodyRef, onFitAddedBody: () => viewport.current?.fit(), onFitAddedBodyIfOffscreen: box => { viewport.current?.fitIfOffscreen?.(box); }, setSelection,
       repeatCommand: () => { const repeat = commandApply.takeRepeat(); if (repeat) setRestart(repeat); },
       clearFailedInspection: () => { setSelection(emptySel); setPick(null); setMeasure(null); setMenu(null); },
       setToast,
@@ -1567,7 +1567,7 @@ export function useStudioSessionController(options?: {
   const { discardFeatureDraft, apply, uploadFont } = useStudioCommandApply({
     command: { activeStore, activeCommand: active?.cmd, commandApply, bearingRootCurrent, commandDoc },
     model: { doc, evaluated, docNow, evaluatedRef, markerNow, acceptanceScope, fresh, busy, massReady, canChangeDocument, commitApply, onDirectInverseApplied, stageFeatureCandidate },
-    view: { commandPreview, bodies, previewBodies, claimBodies, setBodies, setPreviewBodies, setPreviewInstances, setSelection, setDirectSel, setSketch, setToast, holeCloseFocus, onFirstBodyCreated: () => viewport.current?.fit(), pendingAddedBodyRef },
+    view: { commandPreview, bodies, previewBodies, claimBodies, setBodies, setPreviewBodies, setPreviewInstances, setSelection, setDirectSel, setSketch, setToast, holeCloseFocus, onFirstBodyCreated: () => viewport.current?.fit(), onFitBodyIfOffscreen: box => { viewport.current?.fitIfOffscreen?.(box); }, pendingAddedBodyRef },
     draft: { fontUpload, hudValues, setRestart },
   });
 
@@ -4387,7 +4387,7 @@ export function useStudioSessionController(options?: {
     draftFace: !heldDraftFace.view ? null : heldDraftFace.view.kind === 'ready' ? { kind: 'ready' } : { kind: 'picking', pick: heldDraftFace.pick },
     shellFace: shellFaceEditor.current ? shellFaceEditor.pick : undefined,
     finishEdge: finishEdgePick, proposedInstances: placedProposal,
-    filter: assembly.draft ? 'face' : pickFilter, command: { active: !!active, edgeFillet: active?.fillet?.type === 'edge', chamfer: active?.cmd.id === 'chamfer' },
+    filter: assembly.draft ? 'face' : pickFilter, command: { active: !!active, edgeFillet: active?.fillet?.type === 'edge', chamfer: active?.cmd.id === 'chamfer', facePick: active?.cmd.id === 'draft' || active?.cmd.id === DRAFT_EDIT },
     bandRailsAvailable: !section && !measure && !assembly.draft, meshBoxCrossing,
   }), [
     cageInputActive, viewportSelection.selection, modelUnavailable, historyPreviewBodies, selection.vertices,

@@ -559,5 +559,8 @@
   "analysis.map.thickness": "두께",
   "analysis.map.access": "접근성",
   "analysis.map.parting": "파팅",
-  "analysis.map.halves": "금형 분할"
+  "analysis.map.halves": "금형 분할",
+  "viewport.marquee.window": "좌→우 포함 선택",
+  "viewport.marquee.crossing": "우→좌 교차 선택",
+  "viewport.gridScaleBadge": "격자 {step}"
 }

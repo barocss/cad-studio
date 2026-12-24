@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OrbitCamera } from '../src/viewport/camera';
+import { SUBD_PRIMITIVE_CREATE_IDS } from '../src/state/useStudioCommandApply';
 import type { Vec3 } from '@barocss/cad-model/engine';
 
 // The projector keeps its camera basis and optics until the camera moves. Each value it depends on, changed in place
@@ -47,4 +48,38 @@ test('camera.project centers its actual target while raster matrices stay unchan
   const m = c.viewProjection(), q = c.project(c.target, 800, 600);
   assert.ok(Math.abs(q[0] - 400) < 1e-10 && Math.abs(q[1] - 300) < 1e-10);
   assert.deepEqual(c.viewProjection(), m);
+});
+
+test('ViewCube resolveLookFromAngles snaps pure TOP/BOTTOM to axis-aligned -PI/2 yaw (#630)', () => {
+  const top = OrbitCamera.resolveLookFromAngles([0, 0, 1]);
+  const bottom = OrbitCamera.resolveLookFromAngles([0, 0, -1]);
+  assert.ok(Math.abs(top.yaw - (-Math.PI / 2)) < 1e-12, `TOP yaw should be -PI/2, got ${top.yaw}`);
+  assert.ok(top.pitch > Math.PI / 2 - 0.001, `TOP pitch should be near +PI/2, got ${top.pitch}`);
+  assert.ok(Math.abs(bottom.yaw - (-Math.PI / 2)) < 1e-12, `BOTTOM yaw should be -PI/2, got ${bottom.yaw}`);
+  assert.ok(bottom.pitch < -Math.PI / 2 + 0.001, `BOTTOM pitch should be near -PI/2, got ${bottom.pitch}`);
+
+  // Diagonal / front / right directions preserve exact atan2(y, x).
+  const right = OrbitCamera.resolveLookFromAngles([1, 0, 0]);
+  assert.ok(Math.abs(right.yaw) < 1e-12);
+  assert.ok(Math.abs(right.pitch) < 1e-12);
+
+  // Verify world +X maps to screen right when using TOP target angles.
+  const cam = new OrbitCamera();
+  cam.yaw = top.yaw; cam.pitch = top.pitch; cam.roll = 0;
+  const basis = cam.basis();
+  assert.ok(basis.right[0] > 0.999 && Math.abs(basis.right[1]) < 1e-3, `TOP view +X must align right, got ${basis.right}`);
+});
+
+test('OrbitCamera.isBoundsInView detects off-screen SubD primitives and SUBD_PRIMITIVE_CREATE_IDS covers box/sphere (#574)', () => {
+  assert.equal(SUBD_PRIMITIVE_CREATE_IDS.has('subd-box'), true);
+  assert.equal(SUBD_PRIMITIVE_CREATE_IDS.has('subd-sphere'), true);
+
+  const cam = new OrbitCamera();
+  cam.aspect = 16 / 9;
+  cam.setView('iso');
+  cam.target = [0, 0, 0];
+  cam.distance = 80;
+
+  assert.equal(cam.isBoundsInView({ min: [-10, -10, -10], max: [10, 10, 10] }, 1280, 720), true);
+  assert.equal(cam.isBoundsInView({ min: [5000, 5000, 0], max: [5020, 5020, 20] }, 1280, 720), false);
 });

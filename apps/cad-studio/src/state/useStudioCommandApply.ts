@@ -18,11 +18,17 @@ import { isBodyLocked } from '../app/multiBodyActions';
 import { checkBodyMutationAllowed, type BodyMutationCommand } from '../modeling/lockedBodyEditGuard';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
+export const SUBD_PRIMITIVE_CREATE_IDS: ReadonlySet<string> = new Set([
+  'subd-box', 'subd-sphere', 'subd-cylinder', 'subd-cone', 'subd-torus', 'subd-tube', 'subd-plane',
+]);
+
 export interface PendingAddedBodyPostApply {
   readonly doc: StudioDoc;
   readonly prevKeys: ReadonlySet<string>;
   readonly selectAdded: boolean;
   readonly fitAdded: boolean;
+  /** Fit camera if the newly created body lies outside the current camera frustum (#574). */
+  readonly fitIfOffscreen?: boolean;
 }
 
 /**
@@ -77,6 +83,7 @@ interface StudioCommandApplyOptions {
     setToast: Dispatch<SetStateAction<StudioNotice | null>>;
     holeCloseFocus(active: Active): void;
     onFirstBodyCreated?(): void;
+    onFitBodyIfOffscreen?(box?: { min: [number, number, number]; max: [number, number, number] }): void;
     pendingAddedBodyRef?: RefObject<PendingAddedBodyPostApply | null>;
   };
   draft: {
@@ -107,7 +114,7 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
   const { doc, evaluated, docNow, evaluatedRef, acceptanceScope, markerNow, fresh, busy, massReady,
     canChangeDocument, commitApply, onDirectInverseApplied, stageFeatureCandidate } = model;
   const { commandPreview, bodies, previewBodies, claimBodies, setBodies, setPreviewBodies, setPreviewInstances, setSelection,
-    setDirectSel, setSketch, setToast, holeCloseFocus, onFirstBodyCreated, pendingAddedBodyRef } = view;
+    setDirectSel, setSketch, setToast, holeCloseFocus, onFirstBodyCreated, onFitBodyIfOffscreen, pendingAddedBodyRef } = view;
   const { fontUpload, hudValues, setRestart } = draft;
   const { lastTyped, handleDrag } = commandPreview;
   const setActive = activeStore.set;
@@ -313,20 +320,29 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
         return { ...b, massRef: -1 };
       });
       setBodies(seededPreview); claimBodies.current = true;
-      // Only auto-fit the camera when creating the very first body in an empty document; never hijack the user's camera during ongoing edits.
+      // Only auto-fit the camera when creating the very first body in an empty document,
+      // or when a newly created SubD primitive lies outside the current camera frustum (#574).
+      const isSubdCreate = SUBD_PRIMITIVE_CREATE_IDS.has(active.cmd.id);
       if (wasEmpty && onFirstBodyCreated) {
         fittedNewBody = true;
         requestAnimationFrame(() => requestAnimationFrame(() => onFirstBodyCreated()));
+      } else if (isSubdCreate && addedBodyCreated && onFitBodyIfOffscreen) {
+        const addedBody = seededPreview.find(b => !existingBodyKeys.has(b.key));
+        const addedBounds = addedBody?.mesh.bounds;
+        fittedNewBody = true;
+        requestAnimationFrame(() => requestAnimationFrame(() => onFitBodyIfOffscreen(addedBounds)));
       }
     }
     if (!fittedNewBody && addedOutputBody) {
       const docWasEmpty = bodies.length === 0;
+      const isSubdCreate = SUBD_PRIMITIVE_CREATE_IDS.has(active.cmd.id);
       if (pendingAddedBodyRef) {
         pendingAddedBodyRef.current = {
           doc: next,
           prevKeys: new Set(bodies.map(b => b.key)),
           selectAdded: !clearSelection,
           fitAdded: docWasEmpty,
+          ...(isSubdCreate ? { fitIfOffscreen: true } : {}),
         };
       }
       if (docWasEmpty && onFirstBodyCreated) {
@@ -335,7 +351,7 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
     }
     holeCloseFocus(active);
     setActive(null); setPreviewBodies(null); setPreviewInstances?.(null); setSketch(null);
-  }, [activeStore, commandApply, holeCloseFocus, onFirstBodyCreated, pendingAddedBodyRef, commitApply, previewBodies, bodies, bearingRootCurrent, commandDoc, setSketch, acceptanceScope, doc, evaluated, commandPreview.retire, stageFeatureCandidate, fresh, busy, massReady]);
+  }, [activeStore, commandApply, holeCloseFocus, onFirstBodyCreated, onFitBodyIfOffscreen, pendingAddedBodyRef, commitApply, previewBodies, bodies, bearingRootCurrent, commandDoc, setSketch, acceptanceScope, doc, evaluated, commandPreview.retire, stageFeatureCandidate, fresh, busy, massReady]);
   const uploadFont = useCallback(async (key: string, file: File) => {
     const captured = activeStore.get();
     if (!captured || key !== 'font') return;

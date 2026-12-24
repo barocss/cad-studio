@@ -6,6 +6,7 @@ import type { Vec3 } from '@barocss/cad-model/engine';
 import type { MeshAssemblyGpuDrivenStats } from '../viewport/meshAssembly';
 import { GPU_DRIVEN_INSTANCE_THRESHOLD } from '../viewport/meshAssembly';
 import { computeQuickMeasurement } from '../app/quickMeasurement';
+import { formatGridStepInUnit, normalizeLengthUnit } from '../app/lengthUnitFormat';
 import { useExclusivePopover } from '../app/popoverBus';
 import { VIEWPORT_LAYER_Z_INDEX } from '../app/viewportLayerZIndex';
 import { formatShortcutBinding, formatShortcutKbd, type RepeatableTarget } from '../app/repeatCommand';
@@ -395,10 +396,20 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
         <>
           {!modelUnavailable && (
             <span className="mono muted corner-cursor-line">
-              <CursorReadout sink={cursorSink} />
+              <CursorReadout sink={cursorSink} units={doc.drawing?.units} />
             </span>
           )}
           <div className="corner-left-row" ref={navAnchorRef}>
+            {showGrid && (
+              <span
+                className="mono muted inline-flex shrink-0 items-center rounded border border-border/50 bg-background/80 px-1.5 py-0.5 text-[11px] leading-none backdrop-blur-sm"
+                data-viewport-grid-scale="true"
+                data-grid-unit={normalizeLengthUnit(doc.drawing?.units)}
+                title={t('viewport.gridScaleBadge', { step: formatGridStepInUnit(doc.drawing?.units === 'inch' ? 12.7 : 10, doc.drawing?.units) })}
+              >
+                {t('viewport.gridScaleBadge', { step: formatGridStepInUnit(doc.drawing?.units === 'inch' ? 12.7 : 10, doc.drawing?.units) })}
+              </span>
+            )}
             {viewBackend === 'cpu' && (
               <span
                 className="inline-flex shrink-0 items-center rounded border border-primary/50 bg-primary/15 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold leading-none text-[var(--studio-accent-text)]"
@@ -474,7 +485,7 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
           >
             {projectionBadge}
             {statusRestText}
-            {!modelUnavailable && <CursorReadout sink={cursorSink} />}
+            {!modelUnavailable && <CursorReadout sink={cursorSink} units={doc.drawing?.units} />}
           </span>
           {nav && navPrefs && (
             <div className="nav-status-bar" role="group" aria-label="Viewport navigation controls">

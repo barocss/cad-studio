@@ -226,7 +226,7 @@ export interface ViewportPointerProps {
   selectOtherPreview?: SelectOtherCandidate | null;
   /** Use projected triangle overlap for crossing boxes in the idle native Model view. */
   meshBoxCrossing?: boolean;
-  onBoxSelect(bodies: number[], additive: boolean, sketches?: number[]): void;
+  onBoxSelect(bodies: number[], additive: boolean, sketches?: number[], directIds?: string[]): void;
   onLassoSelect?(result: LassoEnclosedResult, mode: LassoSelectionMode, subHits: { faces: FaceRef[]; edges: EdgeRef[]; vertices?: { body: number; at: Vec3 }[] }): void;
   onSelectOther?(at: { x: number; y: number }, candidates: SelectOtherCandidate[], additive: boolean): void;
   onContextMenu(at: { x: number; y: number }, hit: { face: FaceRef | null; edge: EdgeRef | null; point: Vec3 | null; instance?: string; instanceFace?: FaceRef; instanceMesh?: BodyResult['mesh']; instanceCap?: { body: number }; selectOtherCandidates?: SelectOtherCandidate[] }): void;
@@ -3420,7 +3420,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const allowSketchProfiles = filter === 'all' || (filter === 'face' && propsRef.current.bodies.length === 0);
     const prof = allowSketchProfiles && !propsRef.current.sectionVertexPicking ? profileAt(x, y, w, h) : null;
     const profileAdditivePick = e.shiftKey || e.metaKey || e.ctrlKey || !!shiftPick || !!d.shiftDown;
-    if (prof && !prof.retained) { propsRef.current.onPickProfile?.(prof.id, profileAdditivePick, prof.region); return; }
+    if (prof && !prof.retained && filter !== 'face') { propsRef.current.onPickProfile?.(prof.id, profileAdditivePick, prof.region); return; }
     const poles = propsRef.current.poles;
     if (poles?.length) {
       let best: string | null = null, d0 = 8;
@@ -3444,16 +3444,24 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     }
     syncDirect(r);
     const direct = r.pickDirect?.(x, y, camera.current) ?? null;
+    let prefetchedFrontFace: FaceRef | null | undefined;
     if (direct) {
-      const points = propsRef.current.direct?.find(item => item.id === direct && item.kind === 'curve')?.positions;
-      const n = points?.length ?? 0;
-      const endpointHint = points && n >= 6 ? nearEnd([points[0], points[1], points[2]], [points[n - 3], points[n - 2], points[n - 1]]) : undefined;
-      propsRef.current.onPick({ face: null, edge: null, point: null, direct, endpointHint }, additivePick);
-      return;
+      const directItem = propsRef.current.direct?.find(item => item.id === direct);
+      // #690: In face-picking modes (e.g. Draft / Shell / Face filter), prioritize solid body faces over sketch/direct curves.
+      if (filter === 'face' && directItem?.kind === 'curve') {
+        prefetchedFrontFace = r.pickFace(x, y, camera.current, viewState());
+      }
+      if (!prefetchedFrontFace) {
+        const points = directItem?.kind === 'curve' ? directItem.positions : undefined;
+        const n = points?.length ?? 0;
+        const endpointHint = points && n >= 6 ? nearEnd([points[0], points[1], points[2]], [points[n - 3], points[n - 2], points[n - 1]]) : undefined;
+        propsRef.current.onPick({ face: null, edge: null, point: null, direct, endpointHint }, additivePick);
+        return;
+      }
     }
     const instance = (filter === 'edge' || filter === 'vertex') ? null : (r.pickInstanceFace?.(x, y, camera.current) ?? null);
     if (instance) { propsRef.current.onPick({ face: null, edge: null, point: null, ...instancePickFields(instance) }, additivePick); return; }
-    const frontFace = prof ? r.pickFace(x, y, camera.current, viewState()) : undefined;
+    const frontFace = prefetchedFrontFace !== undefined ? prefetchedFrontFace : (prof ? r.pickFace(x, y, camera.current, viewState()) : undefined);
     if (prof && !frontFace) { propsRef.current.onPickProfile?.(prof.id, profileAdditivePick, prof.region); return; }
     const hit = pickAt(r, x, y, frontFace), { face, edge } = hit, vertex = vertexAt(x, y, w, h, hit.front ?? hit);
     if (selectBandRail(edge)) return;
@@ -3594,7 +3602,76 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         }
       }
     }
-    p.onBoxSelect(picked, additive, pickedSketches);
+    const pickedDirect: string[] = [];
+    if (ordinaryModel && p.direct?.length) {
+      const segTouchesBoxDirect = (ax: number, ay: number, bx: number, by: number): boolean => {
+        if ((ax < lx && bx < lx) || (ax > hx && bx > hx) || (ay < ly && by < ly) || (ay > hy && by > hy)) return false;
+        if ((ax >= lx && ax <= hx && ay >= ly && ay <= hy) || (bx >= lx && bx <= hx && by >= ly && by <= hy)) return true;
+        const dx = bx - ax, dy = by - ay;
+        let t0 = 0, t1 = 1;
+        for (const [pVal, qVal] of [[-dx, ax - lx], [dx, hx - ax], [-dy, ay - ly], [dy, hy - ay]] as const) {
+          if (Math.abs(pVal) < 1e-9) { if (qVal < 0) return false; }
+          else {
+            const r = qVal / pVal;
+            if (pVal < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
+          }
+        }
+        return t0 <= t1;
+      };
+      const projectDirectPt = (world: Vec3): Vec3 => {
+        if (basis) {
+          const depth = (world[0] - basis.eye[0]) * basis.forward[0]
+            + (world[1] - basis.eye[1]) * basis.forward[1]
+            + (world[2] - basis.eye[2]) * basis.forward[2];
+          if (depth <= 1e-4) return [Number.NaN, Number.NaN, -1];
+        }
+        return cam.project(world, w, h);
+      };
+      for (const item of p.direct) {
+        const P = item.positions;
+        if (!P || P.length < 3) continue;
+        let total = 0, inside = 0, touched = false;
+        if (item.kind === 'surface' && item.indices && item.indices.length >= 3 && P.length / 3 <= 400) {
+          const uniqueIdx = new Set(item.indices);
+          for (const idx of uniqueIdx) {
+            const k = idx * 3;
+            if (k + 2 >= P.length) continue;
+            const q = projectDirectPt([P[k], P[k + 1], P[k + 2]]);
+            total++;
+            if (q[0] >= lx && q[0] <= hx && q[1] >= ly && q[1] <= hy) { inside++; touched = true; }
+          }
+          if (crossing && !touched) {
+            for (let t = 0; t + 2 < item.indices.length && !touched; t += 3) {
+              const i0 = item.indices[t] * 3, i1 = item.indices[t + 1] * 3, i2 = item.indices[t + 2] * 3;
+              if (i0 + 2 >= P.length || i1 + 2 >= P.length || i2 + 2 >= P.length) continue;
+              const q0 = projectDirectPt([P[i0], P[i0 + 1], P[i0 + 2]]);
+              const q1 = projectDirectPt([P[i1], P[i1 + 1], P[i1 + 2]]);
+              const q2 = projectDirectPt([P[i2], P[i2 + 1], P[i2 + 2]]);
+              if (Number.isFinite(q0[0]) && Number.isFinite(q1[0]) && segTouchesBoxDirect(q0[0], q0[1], q1[0], q1[1])) touched = true;
+              else if (Number.isFinite(q1[0]) && Number.isFinite(q2[0]) && segTouchesBoxDirect(q1[0], q1[1], q2[0], q2[1])) touched = true;
+              else if (Number.isFinite(q2[0]) && Number.isFinite(q0[0]) && segTouchesBoxDirect(q2[0], q2[1], q0[0], q0[1])) touched = true;
+            }
+          }
+        } else {
+          const step = Math.max(3, Math.floor(P.length / 3 / 400) * 3);
+          let prevQ: Vec3 | null = null;
+          for (let k = 0; k + 2 < P.length; k += step) {
+            const q = projectDirectPt([P[k], P[k + 1], P[k + 2]]);
+            total++;
+            if (q[0] >= lx && q[0] <= hx && q[1] >= ly && q[1] <= hy) { inside++; touched = true; }
+            if (crossing && item.kind === 'curve' && prevQ && Number.isFinite(prevQ[0]) && Number.isFinite(q[0]) && segTouchesBoxDirect(prevQ[0], prevQ[1], q[0], q[1])) {
+              touched = true;
+            }
+            prevQ = q;
+          }
+        }
+        if (crossing ? (touched || inside > 0) : (inside === total && total > 0)) {
+          pickedDirect.push(item.id);
+        }
+      }
+    }
+    p.onBoxSelect(picked, additive, pickedSketches, pickedDirect);
   };
 
   /** Freehand polygon lasso selection (replace / Shift-add / Alt-remove). */

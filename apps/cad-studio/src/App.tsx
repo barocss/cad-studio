@@ -1306,6 +1306,7 @@ function StudioShell() {
       poses={scenePoses}
       liveSection={sectionLiveView}
       display={viewDisplay.viewport}
+      units={doc.drawing?.units}
       meshBodyKeys={meshBodyKeys}
       onBackend={setViewBackend}
       modelUnavailable={modelUnavailable}
