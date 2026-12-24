@@ -195,6 +195,22 @@ export function sketchProfileMinHalfSpanMm(
     if (Number.isFinite(minLimit) && minLimit > 1e-6) return minLimit;
   }
 
+  // When extruding all regions of a compound sketch (`node.regions` present), any single
+  // sub-region collapsing causes the kernel extrusion to refuse; bound by the tightest region (#1355).
+  let regionMinLimit = Infinity;
+  if (!regionIndices && Array.isArray(node.regions) && node.regions.length > 0) {
+    for (const regSegs of node.regions) {
+      if (Array.isArray(regSegs) && regSegs.length > 0) {
+        const span = loopMinInwardOffsetMm(regSegs, params);
+        if (span !== null && span < regionMinLimit) regionMinLimit = span;
+      }
+    }
+  }
+  const clampWithRegions = (base: number | null): number | null => {
+    if (base === null) return Number.isFinite(regionMinLimit) && regionMinLimit > 1e-6 ? regionMinLimit : null;
+    return Number.isFinite(regionMinLimit) && regionMinLimit > 1e-6 ? Math.min(base, regionMinLimit) : base;
+  };
+
   if (node.profile === 'rectangle') {
     const x0 = numericDim(node.min[0], params);
     const y0 = numericDim(node.min[1], params);
@@ -202,7 +218,7 @@ export function sketchProfileMinHalfSpanMm(
     const y1 = numericDim(node.max[1], params);
     if (x0 === null || y0 === null || x1 === null || y1 === null) return null;
     const minSpan = Math.min(Math.abs(x1 - x0), Math.abs(y1 - y0));
-    return minSpan > 1e-6 ? minSpan / 2 : null;
+    return clampWithRegions(minSpan > 1e-6 ? minSpan / 2 : null);
   }
   if (node.profile === 'circle') {
     const r = numericDim(node.radius, params);
@@ -221,12 +237,12 @@ export function sketchProfileMinHalfSpanMm(
           }
         }
       }
-      return minWall > 1e-6 ? minWall : null;
+      return clampWithRegions(minWall > 1e-6 ? minWall : null);
     }
-    return r;
+    return clampWithRegions(r);
   }
   if (node.profile === 'loop') {
-    return loopMinInwardOffsetMm(node.segments, params);
+    return clampWithRegions(loopMinInwardOffsetMm(node.segments, params));
   }
   if (node.profile === 'polygon') {
     const pts: [number, number][] = [];
@@ -242,7 +258,7 @@ export function sketchProfileMinHalfSpanMm(
         start: p,
         end: pts[(i + 1) % pts.length]!,
       }));
-      return loopMinInwardOffsetMm(segs, params);
+      return clampWithRegions(loopMinInwardOffsetMm(segs, params));
     }
     let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
     for (const [u, v] of pts) {
@@ -252,7 +268,7 @@ export function sketchProfileMinHalfSpanMm(
       if (v > maxV) maxV = v;
     }
     const minSpan = Math.min(maxU - minU, maxV - minV);
-    return Number.isFinite(minSpan) && minSpan > 1e-6 ? minSpan / 2 : null;
+    return clampWithRegions(Number.isFinite(minSpan) && minSpan > 1e-6 ? minSpan / 2 : null);
   }
   return null;
 }
@@ -273,8 +289,9 @@ export function resolveExtrudeMaxSafeDraftDeg(active: Active | null | undefined)
   if (active.values.direction === 'symmetric') {
     effH = rawH / 2;
   } else if (active.values.direction === 'two-sided') {
+    // Kernel builds two-sided extrude as a single extrusion of total height `h + h2` from `from - h2` (#1355).
     const rawH2 = Math.abs(Number(active.values.h2 ?? 0));
-    if (Number.isFinite(rawH2) && rawH2 > effH) effH = rawH2;
+    if (Number.isFinite(rawH2) && rawH2 > 0) effH = rawH + rawH2;
   }
   if (effH <= 1e-6) return null;
   const maxRad = Math.atan((halfSpan * 0.94) / effH);
@@ -293,25 +310,53 @@ function resolveSelectedBody(active: Active, bodies: readonly BodyResult[]): Bod
 
 /**
  * Single Source of Truth for the maximum safe inward Shell wall thickness (mm) of a solid body:
- * `45%` of the smallest bounding-box dimension, floored to 0.1 mm (`>= 0.2 mm`) so opposite
- * walls never touch or close the interior cavity (e.g. `3.6 mm` for a `64 × 32 × 8 mm` box).
+ * - Closed axis (0 open faces along axis): `45%` of span so opposite walls never touch.
+ * - Single-open axis (1 open face along axis, e.g. open-top box): `90%` of span so the single
+ *   remaining floor/wall stays intact without falsely capping a `60×40×25 mm` open-top box at `11.2 mm` (#1355).
+ * - Through-open axis (both `+` and `-` faces open): unbounded along that axis.
+ * When `openFaceNormals` is omitted/empty, falls back to `45%` of the smallest bounding-box dimension.
  */
 export function computeShellSafeMaxThicknessMm(
   bounds: BodyResult['mesh']['bounds'] | undefined,
+  openFaceNormals?: readonly (readonly [number, number, number])[],
 ): number | null {
   if (!bounds) return null;
   const { min, max } = bounds;
-  const dx = max[0] - min[0];
-  const dy = max[1] - min[1];
-  const dz = max[2] - min[2];
-  const minDim = Math.min(dx, dy, dz);
-  if (!Number.isFinite(minDim) || minDim <= 0.4) return null;
-  return Math.max(0.2, Math.floor(minDim * 0.45 * 10) / 10);
+  const spans = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+  if (!spans.every(s => Number.isFinite(s) && s > 0.4)) return null;
+
+  const openPos = [false, false, false];
+  const openNeg = [false, false, false];
+  if (openFaceNormals?.length) {
+    for (const n of openFaceNormals) {
+      const len = Math.hypot(n[0], n[1], n[2]);
+      if (!Number.isFinite(len) || len <= 1e-6) continue;
+      for (let k = 0; k < 3; k++) {
+        const comp = n[k] / len;
+        if (comp > 0.85) openPos[k] = true;
+        else if (comp < -0.85) openNeg[k] = true;
+      }
+    }
+  }
+
+  let limit = Infinity;
+  for (let k = 0; k < 3; k++) {
+    const openCount = (openPos[k] ? 1 : 0) + (openNeg[k] ? 1 : 0);
+    if (openCount === 0) {
+      limit = Math.min(limit, spans[k] * 0.45);
+    } else if (openCount === 1) {
+      limit = Math.min(limit, spans[k] * 0.9);
+    }
+  }
+  if (!Number.isFinite(limit)) {
+    limit = Math.min(spans[0], spans[1], spans[2]) * 0.45;
+  }
+  return Math.max(0.2, Math.floor(limit * 10) / 10);
 }
 
 /**
- * Computes the maximum safe inward wall thickness (mm) for an active `shell` command
- * (`45%` of the smallest bounding-box dimension, preventing opposite walls from inverting).
+ * Computes the maximum safe inward wall thickness (mm) for an active `shell` command,
+ * accounting for any selected open faces so open-top boxes allow up to `min(span_closed*0.45, span_open*0.9)`.
  */
 export function resolveShellMaxSafeThicknessMm(
   active: Active | null | undefined,
@@ -320,7 +365,12 @@ export function resolveShellMaxSafeThicknessMm(
   if (!active || active.cmd.id !== 'shell') return null;
   const body = resolveSelectedBody(active, bodies);
   if (!body) return null;
-  return computeShellSafeMaxThicknessMm(body.mesh.bounds);
+  const openNormals: (readonly [number, number, number])[] = [];
+  for (const fSel of active.ctx.selection.faces) {
+    const face = bodies[fSel.body]?.mesh.faces[fSel.face];
+    if (face?.normal) openNormals.push(face.normal);
+  }
+  return computeShellSafeMaxThicknessMm(body.mesh.bounds, openNormals);
 }
 
 /**

@@ -61,6 +61,8 @@
   "hud.fillet.tangentPropagationHint": "클릭한 모서리의 G1 탄젠트 연속 체인 자동 확장 (Shift+클릭으로 단일 모서리 선택)",
   "hud.fillet.bottleneckHint": "병목 모서리 ({edge}) — 최대 가능 반경 ≈ {max} mm",
   "hud.fillet.applyMaxRadius": "{max} mm 적용",
+  "hud.chamfer.bottleneckHint": "병목 모서리 ({edge}) — 최대 가능 거리 ≈ {max} mm",
+  "hud.chamfer.applyMaxDistance": "{max} mm 적용",
   "hud.field.variableRadius": "가변 반지름",
   "hud.field.count": "개수",
   "hud.field.spacing": "간격",

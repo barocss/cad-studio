@@ -922,7 +922,8 @@ export function drawSketchOverlay({
         );
       }
     }
-    if (isSettled(s)) {
+    const openInlineDimEditable = !s.closed && !s.pending && n >= 2 && Boolean(sk.editDim);
+    if (isSettled(s) || openInlineDimEditable) {
       const marks = sketchMarks({ shape: s, view: { width: w, height: h }, dimensionArea, outlineLabels, referenceAnchors, rail, done: sk.done,
         project: P, outlinePath: index => paths[index], picked: sk.picked ?? [], inspected,
         hover: picking && draft.hover?.kind !== 'parked-outline-point' && draft.hover?.kind !== 'parked-shape' && draft.hover?.kind !== 'active-circle' ? draft.hover ?? null : null,

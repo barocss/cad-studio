@@ -290,7 +290,7 @@ export const STUDIO_COMMANDS: readonly StudioCommandDefinition[] = Object.freeze
   Object.freeze({ id: 'sketch.finishAndExtrude', label: 'Finish Sketch & Extrude', category: 'sketch', when: WHEN_SKETCH_TOOL, rebindable: true }),
   Object.freeze({ id: 'sketch.tool.rectangle', label: 'Sketch Rectangle', category: 'sketch', when: WHEN_SKETCH_TOOL, sketchTool: 'rectangle', rebindable: true }),
   Object.freeze({ id: 'sketch.tool.circle', label: 'Sketch Circle', category: 'sketch', when: WHEN_SKETCH_TOOL, sketchTool: 'circle', rebindable: true }),
-  Object.freeze({ id: 'sketch.tool.line', label: 'Sketch Line / Polyline', category: 'sketch', when: WHEN_SKETCH_TOOL, sketchTool: 'polygon', rebindable: true }),
+  Object.freeze({ id: 'sketch.tool.line', label: 'Sketch Line / Polygon', category: 'sketch', when: WHEN_SKETCH_TOOL, sketchTool: 'polygon', rebindable: true }),
   Object.freeze({ id: 'sketch.tool.arc', label: 'Sketch Arc', category: 'sketch', when: WHEN_SKETCH_TOOL, sketchTool: 'arc', rebindable: true }),
   Object.freeze({ id: 'sketch.tool.centreArc', label: 'Sketch Centre Arc', category: 'sketch', when: WHEN_SKETCH_TOOL, sketchTool: 'carc', rebindable: true }),
   Object.freeze({ id: 'sketch.tool.ellipse', label: 'Sketch Ellipse', category: 'sketch', when: WHEN_SKETCH_TOOL, sketchTool: 'ellipse', rebindable: true }),

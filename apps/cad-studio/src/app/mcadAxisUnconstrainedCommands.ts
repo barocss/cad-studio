@@ -447,6 +447,46 @@ export function wrapHoleCommand(base: Command): Command {
       const frame = resolveHolePlaneFrame(face);
       if (!frame) throw refusal('VALUE', 'Select a planar face for the hole.');
 
+      // Guard counterbore depth against body thickness and blind hole depth on ALL planar faces
+      // (both cardinal ±X/±Y/±Z and tilted faces) so oversized depths never pass silently (#1355).
+      if (values.type === 'counterbore') {
+        const dCheck = Number(values.d);
+        const cbDia = Number(values.cd);
+        const cbDepth = Number(values.ch);
+        if (!Number.isFinite(cbDia) || (Number.isFinite(dCheck) && cbDia <= dCheck + 1e-6)) {
+          throw refusal('VALUE', 'Counterbore diameter must be greater than the hole diameter.');
+        }
+        if (!Number.isFinite(cbDepth) || cbDepth <= 0) {
+          throw refusal('VALUE', 'Counterbore depth must be positive.');
+        }
+        if (values.tend === 'blind') {
+          const blindDepth = Number(values.depth);
+          if (Number.isFinite(blindDepth) && blindDepth > 0 && cbDepth >= blindDepth - 1e-6) {
+            const safeMax = Math.max(0.5, Math.floor((blindDepth - 0.5) * 10) / 10);
+            throw refusal(
+              'VALUE',
+              `Counterbore depth (${cbDepth} mm) must be less than the hole depth (${blindDepth} mm). Safe max: ${safeMax} mm.`,
+            );
+          }
+        }
+        const bounds = body.mesh.bounds;
+        if (bounds) {
+          const spanX = bounds.max[0] - bounds.min[0];
+          const spanY = bounds.max[1] - bounds.min[1];
+          const spanZ = bounds.max[2] - bounds.min[2];
+          const n = frame.normal;
+          const bodyThickness =
+            Math.abs(n[0]) * spanX + Math.abs(n[1]) * spanY + Math.abs(n[2]) * spanZ;
+          if (Number.isFinite(bodyThickness) && bodyThickness > 1e-3 && cbDepth >= bodyThickness - 1e-6) {
+            const safeMax = Math.max(0.5, Math.floor((bodyThickness - 0.5) * 10) / 10);
+            throw refusal(
+              'VALUE',
+              `Counterbore depth (${cbDepth} mm) exceeds the body thickness (${Math.round(bodyThickness * 100) / 100} mm). Safe max: ${safeMax} mm.`,
+            );
+          }
+        }
+      }
+
       const isLegacyTopDrill = frame.cardinal?.axis === 'z' && frame.cardinal.side === 'max';
       if (frame.cardinal && (values.type !== 'blind-drill' || isLegacyTopDrill) && base.build) {
         return base.build(ctx, values);
@@ -490,9 +530,41 @@ export function wrapHoleCommand(base: Command): Command {
         depth = r6(drillDepth + drillPointHeight(radius, pointAngle));
       }
 
-      const counterbore = values.type === 'counterbore'
-        ? { diameter: Number(values.cd), depth: Number(values.ch) }
-        : undefined;
+      let counterbore: { diameter: number; depth: number } | undefined;
+      if (values.type === 'counterbore') {
+        const cbDia = Number(values.cd);
+        const cbDepth = Number(values.ch);
+        if (!Number.isFinite(cbDia) || cbDia <= radius * 2 + 1e-6) {
+          throw refusal('VALUE', 'Counterbore diameter must be greater than the hole diameter.');
+        }
+        if (!Number.isFinite(cbDepth) || cbDepth <= 0) {
+          throw refusal('VALUE', 'Counterbore depth must be positive.');
+        }
+        if (depth !== undefined && cbDepth >= depth - 1e-6) {
+          const safeMax = Math.max(0.5, Math.floor((depth - 0.5) * 10) / 10);
+          throw refusal(
+            'VALUE',
+            `Counterbore depth (${cbDepth} mm) must be less than the hole depth (${depth} mm). Safe max: ${safeMax} mm.`,
+          );
+        }
+        const bounds = body.mesh.bounds;
+        if (bounds) {
+          const spanX = bounds.max[0] - bounds.min[0];
+          const spanY = bounds.max[1] - bounds.min[1];
+          const spanZ = bounds.max[2] - bounds.min[2];
+          const n = plane.normal;
+          const bodyThickness =
+            Math.abs(n[0]) * spanX + Math.abs(n[1]) * spanY + Math.abs(n[2]) * spanZ;
+          if (Number.isFinite(bodyThickness) && bodyThickness > 1e-3 && cbDepth >= bodyThickness - 1e-6) {
+            const safeMax = Math.max(0.5, Math.floor((bodyThickness - 0.5) * 10) / 10);
+            throw refusal(
+              'VALUE',
+              `Counterbore depth (${cbDepth} mm) exceeds the body thickness (${Math.round(bodyThickness * 100) / 100} mm). Safe max: ${safeMax} mm.`,
+            );
+          }
+        }
+        counterbore = { diameter: cbDia, depth: cbDepth };
+      }
       const countersink = values.type === 'countersink' ? Number(values.csd) : undefined;
       const countersinkAngle = values.type === 'countersink'
         ? (values.csa === undefined ? 90 : Number(values.csa))

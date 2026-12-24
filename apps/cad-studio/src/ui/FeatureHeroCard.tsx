@@ -85,6 +85,19 @@ export interface FeatureHeroCardProps {
   readonly onNotify?: (notice: { title: string; hint?: string }) => void;
 }
 
+/**
+ * Preserves at least 1e-4 precision for small positive values (e.g. `Scale ×0.001`) so the
+ * Inspector input field never rounds `0.001` down to invalid `0` (#1355).
+ */
+export function formatHeroParamValue(value: number): string {
+  if (!Number.isFinite(value)) return '';
+  if (value !== 0 && Math.abs(value) < 0.01) {
+    const cleaned = Number(value.toPrecision(4));
+    return String(Object.is(cleaned, -0) ? 0 : cleaned);
+  }
+  return fmt(value);
+}
+
 function HeroParamInput({
   doc,
   hero,
@@ -103,7 +116,7 @@ function HeroParamInput({
   readonly onNotify?: (notice: { title: string; hint?: string }) => void;
 }) {
   const t = useStudioT();
-  const formatted = fmt(param.value);
+  const formatted = formatHeroParamValue(param.value);
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const skipNextBlurRef = useRef(false);
@@ -134,7 +147,7 @@ function HeroParamInput({
         title: t('inspector.hero.updatedToast', {
           feature: hero.label,
           label,
-          value: fmt(parsed),
+          value: formatHeroParamValue(parsed),
           unit: param.unit === '°' || param.unit === '×' ? param.unit : ` ${param.unit}`,
         }),
         hint: t('inspector.hero.updatedHint'),

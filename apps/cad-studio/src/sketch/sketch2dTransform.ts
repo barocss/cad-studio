@@ -2810,3 +2810,30 @@ export function formatSelectionDimensionLabel(
   }
   return `${formatBadgeDimMm(box.width)} × ${formatBadgeDimMm(box.height)} mm`;
 }
+
+/**
+ * Creates a closed CCW 2D regular N-gon (`sides >= 3`, default 6) centered at `center` with
+ * circumradius `radiusMm` (#1356).
+ */
+export function createRegularPolygonShape(
+  center: readonly [number, number] = [0, 0],
+  radiusMm = 20,
+  sides = 6,
+): Extract<SketchShape, { kind: 'polygon' }> {
+  const n = Math.max(3, Math.min(24, Math.round(sides)));
+  const r = Number.isFinite(radiusMm) && radiusMm > 1e-3 ? radiusMm : 20;
+  const cx = Number.isFinite(center[0]) ? center[0] : 0;
+  const cy = Number.isFinite(center[1]) ? center[1] : 0;
+  const round4 = (v: number) => Math.round(v * 1e4) / 1e4;
+  const points: P2[] = [];
+  for (let i = 0; i < n; i++) {
+    const theta = (Math.PI * 2 * i) / n;
+    points.push([round4(cx + Math.cos(theta) * r), round4(cy + Math.sin(theta) * r)]);
+  }
+  return {
+    kind: 'polygon',
+    points,
+    closed: true,
+    bulges: new Array(n).fill(0),
+  };
+}

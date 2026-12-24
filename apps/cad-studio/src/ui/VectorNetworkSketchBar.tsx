@@ -745,11 +745,14 @@ export function VectorNetworkSketchBar({
               </Button>
             </div>
           )}
-          {liveBooleanPreview && liveBooleanPreview.ok && (
-            <div className="text-[11px] text-muted-foreground" data-boolean-preview-area={String(Math.round(liveBooleanPreview.area))}>
+          {activeLiveBooleanOp && activeLiveBooleanOp.kind !== 'outer-boundary' && liveBooleanPreview && (
+            <div
+              className="text-[11px] text-muted-foreground"
+              data-boolean-preview-area={String(liveBooleanPreview.ok ? Math.round(liveBooleanPreview.area) : 0)}
+            >
               {t('sketch.booleans.previewSummary', {
-                area: Math.round(liveBooleanPreview.area),
-                loops: liveBooleanPreview.loops.length,
+                area: liveBooleanPreview.ok ? Math.round(liveBooleanPreview.area) : 0,
+                loops: liveBooleanPreview.ok ? liveBooleanPreview.loops.length : 0,
               })}
             </div>
           )}
@@ -834,11 +837,11 @@ export function VectorNetworkSketchBar({
 
       {(() => {
         const liveSummary =
-          activeLiveBooleanOp && activeLiveBooleanOp.kind !== 'outer-boundary' && liveBooleanPreview?.ok
+          activeLiveBooleanOp && activeLiveBooleanOp.kind !== 'outer-boundary' && liveBooleanPreview
             ? t('sketch.booleans.liveSummary', {
                 op: t(`sketch.booleans.${activeLiveBooleanOp.kind}` as 'sketch.booleans.union'),
-                area: Math.round(liveBooleanPreview.area),
-                count: liveBooleanPreview.loops.length,
+                area: liveBooleanPreview.ok ? Math.round(liveBooleanPreview.area) : 0,
+                count: liveBooleanPreview.ok ? liveBooleanPreview.loops.length : 0,
               })
             : null;
         const displayedStatus = liveSummary ?? statusMessage;

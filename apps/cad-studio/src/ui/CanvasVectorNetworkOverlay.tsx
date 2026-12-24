@@ -9,7 +9,7 @@ import { activateSelectedShapeInSketch, classifyOffsetDirectionForPoint, compute
 import { applyAssociativeMirror2D, applyCircularSketchPattern2D, applyLinearSketchPattern2D } from '../sketch/sketchPattern2d';
 import { executeProject3DToSketch, pick3DEntityOnSketchPlane, type Project3DMode, type Selected3DRefs } from '../sketch/project3dToSketch';
 import { getSketchProjectedRefs, mergeProjectedRefs, withSketchProjectedRefs } from '../sketch/associativeProjection';
-import { applyShapesToSketch } from '../sketch/sketch2dTransform';
+import { applyShapesToSketch, createRegularPolygonShape } from '../sketch/sketch2dTransform';
 import type { SketchProjectedRef } from '@barocss/cad-model/doc';
 import { applySketch2DBlendSelection, type Sketch2DBlendConfig } from '../sketch/sketch2dBlend';
 import { closeActiveOpenSketchChain, finishActiveOpenSketchChain, hasActiveOpenSketchChain } from '../sketch/sketchUxV2';
@@ -2448,6 +2448,19 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         regionShadeEnabled={regionShadeEnabled}
         onToggleRegionShade={onToggleRegionShade}
         onSelectSketchTool={onSelectSketchTool}
+        onInsertRegularPolygon={sides => {
+          const existing = getSketchShapes(sketch);
+          const poly = createRegularPolygonShape([0, 0], 20, sides ?? 6);
+          const nextShapes = [...existing, poly];
+          const nextIndex = nextShapes.length - 1;
+          onUpdateSketch(prev => {
+            if (!prev) return prev;
+            const next = applyShapesToSketch({ ...prev, tool: 'select', picked: [], editDim: null }, nextShapes, nextIndex);
+            latestSketchRef.current = next;
+            return next;
+          });
+          onChangeSelectedShapes([nextIndex]);
+        }}
         onChangeCanvasMode={onChangeMode}
         onChangeSymmetryAxis={onChangeSymmetryAxis}
         onTriggerTraceImage={onTriggerTraceImage}

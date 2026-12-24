@@ -76,6 +76,7 @@ export interface SketchToolDockProps {
   readonly regionShadeEnabled?: boolean;
   readonly onToggleRegionShade?: () => void;
   readonly onSelectSketchTool: (tool: SketchTool) => void;
+  readonly onInsertRegularPolygon?: (sides?: number) => void;
   readonly onChangeCanvasMode: (mode: CanvasVectorTool | null) => void;
   readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
   readonly onTriggerTraceImage: () => void;
@@ -341,6 +342,7 @@ export function SketchToolDock({
   regionShadeEnabled = true,
   onToggleRegionShade,
   onSelectSketchTool,
+  onInsertRegularPolygon,
   onChangeCanvasMode,
   onChangeSymmetryAxis,
   onTriggerTraceImage,
@@ -948,6 +950,24 @@ export function SketchToolDock({
               >
                 {t('sketch.shape.slot')}
               </ToolbarPopoverItem>
+              {onInsertRegularPolygon && (
+                <>
+                  <ToolbarPopoverDivider />
+                  <ToolbarPopoverItem
+                    icon={<SketchFlyoutIcon id="polygon" />}
+                    data-sketch-rect-mode="regular-polygon"
+                    data-sketch-shape-item="regular-polygon"
+                    onClick={() => {
+                      setOpenFlyout(null);
+                      setActiveModifyPill(null);
+                      onChangeCanvasMode(null);
+                      onInsertRegularPolygon(6);
+                    }}
+                  >
+                    {t('sketch.shape.regularPolygon')}
+                  </ToolbarPopoverItem>
+                </>
+              )}
             </ToolbarPopoverMenu>
           )}
         </div>

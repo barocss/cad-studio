@@ -310,5 +310,38 @@ export function buildStudioCommandDoc(
   if (inverse) {
     return { doc: inverse.doc, inverse };
   }
-  return { doc: active.cmd.build!(ctx, values), inverse: null };
+  const builtDoc = active.cmd.build!(ctx, values);
+  // Preserve two-sided Extrude mode metadata so History re-edit restores `Two-sided` with
+  // `Distance 1` & `Distance 2` instead of collapsing into single `Distance + Start offset` (#1355).
+  if (active.cmd.id === 'extrude' && values.direction === 'two-sided') {
+    const h = Number(values.h);
+    const h2 = Number(values.h2 ?? 4);
+    const from = Number(values.from ?? 0);
+    if (Number.isFinite(h) && h > 0 && Number.isFinite(h2) && h2 > 0) {
+      const startIndex = ctx.doc.nodes.length;
+      let patched = false;
+      const nextNodes = builtDoc.nodes.map((node, idx) => {
+        if (idx >= startIndex && node.kind === 'extrude' && !node.made) {
+          patched = true;
+          return {
+            ...node,
+            made: {
+              command: 'extrude',
+              values: {
+                direction: 'two-sided',
+                h,
+                h2,
+                from: Number.isFinite(from) ? from : 0,
+              },
+            },
+          };
+        }
+        return node;
+      });
+      if (patched) {
+        return { doc: { ...builtDoc, nodes: nextNodes }, inverse: null };
+      }
+    }
+  }
+  return { doc: builtDoc, inverse: null };
 }
