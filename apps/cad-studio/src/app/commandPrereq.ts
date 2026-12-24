@@ -239,6 +239,12 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^pick one external cylindrical face \(shaft, knob, or grip ring\) to knurl\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.knurlFace');
   }
+  if (/^select one planar face to place the mounting boss on\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.mountingBossFace');
+  }
+  if (/^select one planar face to mount the snap-fit hook on\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.snapFitFace');
+  }
   return cleaned;
 }
 

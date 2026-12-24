@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import { describeChange } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { parseShortcutTokens } from '@barocss/studio-ui/kbd';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { loadStudioLocale, t as studioT, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
 
 /** Format a keyboard shortcut string OS-aware (`⇧⌘Z`/`⌘Z` on macOS, `Ctrl+Shift+Z`/`Ctrl+Z` on Windows/Linux — #458). */
@@ -104,10 +105,11 @@ function localizeFeatureLabel(label: string, locale: StudioLocale): string {
   const withUnit = label.replace(/\b(Extrude|Shell|Chamfer|Depth)\s+(-?\d+(?:\.\d+)?)$/, '$1 $2 mm');
   for (const [pattern, key] of FEATURE_PREFIX_KEYS) {
     if (pattern.test(withUnit)) {
-      return withUnit.replace(pattern, studioT(locale, key));
+      const replaced = withUnit.replace(pattern, studioT(locale, key));
+      return formatTreeFeatureLabel(replaced, locale);
     }
   }
-  return withUnit;
+  return formatTreeFeatureLabel(withUnit, locale);
 }
 
 function isBodyRenameOnly(

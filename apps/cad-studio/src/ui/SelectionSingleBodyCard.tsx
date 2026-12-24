@@ -523,7 +523,15 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
   const latestPromotable = promotableList.length > 0 ? promotableList[promotableList.length - 1] : null;
   const resolvedOutputKey = resolveOutputKeyForBody(doc, b);
   const outRef = resolvedOutputKey ? doc.outputs[resolvedOutputKey] : undefined;
-  const canFreezeBodyHistory = Boolean(resolvedOutputKey && outRef && doc.nodes[outRef.node]?.kind !== 'base-feature' && !isMeshFacetedBody(doc, b));
+  // Only offer top-of-inspector Freeze History alongside active Direct Modeling promotable edits (#1396);
+  // parametric solid/boolean bodies remain live-regenerated and expose Freeze History via context menu.
+  const canFreezeBodyHistory = Boolean(
+    latestPromotable
+    && resolvedOutputKey
+    && outRef
+    && doc.nodes[outRef.node]?.kind !== 'base-feature'
+    && !isMeshFacetedBody(doc, b),
+  );
 
   return (
     <div key={b.key} className="insp-single-body flex flex-col">

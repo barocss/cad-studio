@@ -13,7 +13,8 @@ import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studi
 export type FeatureNumberRule = 'pipe-angle' | 'nonzero' | 'thread-length' | 'nonnegative-mm' | 'nonnegative' | 'positive'
   | 'align-gap' | 'align-spin' | 'open-unit' | 'smooth-turn-width' | 'draft-angle' | 'chamfer-angle' | 'scale-factor'
   | { signedAngleLimit: number; nonzero?: boolean }
-  | { rangeMin: number; rangeMax: number; unit: 'deg' }
+  | { rangeMin: number; rangeMax: number; unit: 'deg' | 'mm' }
+  | { intMin: number; intMax: number }
   | { screwTurns: number }
   | { screwWinding: NonNullable<ReturnType<typeof smoothScrewWindingRule>> };
 
@@ -28,6 +29,12 @@ export function commandNumberRule(
     if (key === 'pitch' || key === 'd' || key === 'diameter') return 'positive';
     if (key === 'len') return 'thread-length';
     if (key === 'relief' || key === 'clear') return 'nonnegative-mm';
+  }
+  if (command === 'face-knurl') {
+    if (key === 'count') return { intMin: 8, intMax: 64 };
+    if (key === 'helixAngle') return { rangeMin: 15, rangeMax: 45, unit: 'deg' };
+    if (key === 'depth') return { rangeMin: 0.15, rangeMax: 3, unit: 'mm' };
+    if (key === 'len' || key === 'startOffset') return 'nonnegative-mm';
   }
   if (command === 'hole' && key === 'drillDepth') return 'positive';
   if (command === 'pipe' && key === 'bendAngle') return 'pipe-angle';
@@ -161,6 +168,7 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'extend-surface' && key === 'distance') return 'positive';
   if (node?.kind === 'keyway') return commandNumberRule('keyway', key);
   if (node?.kind === 'face-thread') return commandNumberRule('face-thread', key);
+  if (node?.kind === 'face-knurl') return commandNumberRule('face-knurl', key);
   if (node?.kind === 'rib') return commandNumberRule('rib', key);
   if (node?.kind === 'thicken') return commandNumberRule('thicken', key);
   if (node?.kind === 'face-dome') return commandNumberRule('face-dome', key);
@@ -198,6 +206,7 @@ export function featureNumberInvalid(value: string | number, rule: FeatureNumber
   if (typeof rule === 'object') {
     if ('screwTurns' in rule) return smoothScrewPitchAdvance(number, rule.screwTurns) === undefined;
     if ('screwWinding' in rule) return !rule.screwWinding.accepts(number);
+    if ('intMin' in rule) return !Number.isInteger(number) || number < rule.intMin || number > rule.intMax;
     if ('rangeMin' in rule) return number < rule.rangeMin || number > rule.rangeMax;
     return Math.abs(number) > rule.signedAngleLimit || (rule.nonzero === true && number === 0);
   }
@@ -221,8 +230,15 @@ export function featureNumberRange(rule: FeatureNumberRule, locale: StudioLocale
     if ('screwTurns' in rule) {
       return studioT(locale, 'numberRange.screwTurns', { tolerance: CadNumericPolicy.linearTolerance });
     }
+    if ('intMin' in rule) {
+      return studioT(locale, 'numberRange.integerRange', { min: rule.intMin, max: rule.intMax });
+    }
     if ('rangeMin' in rule) {
-      return studioT(locale, 'numberRange.degreeRange', { min: rule.rangeMin, max: rule.rangeMax });
+      return studioT(
+        locale,
+        rule.unit === 'mm' ? 'numberRange.mmRange' : 'numberRange.degreeRange',
+        { min: rule.rangeMin, max: rule.rangeMax },
+      );
     }
     return studioT(
       locale,
@@ -255,6 +271,7 @@ export function featureNumberBounds(rule: FeatureNumberRule | undefined): { min?
       min: CadNumericPolicy.linearTolerance / rule.screwTurns,
       max: CadNumericPolicy.coordinateAbs / Math.max(1, rule.screwTurns),
     };
+    if ('intMin' in rule) return { min: rule.intMin, max: rule.intMax };
     if ('rangeMin' in rule) return { min: rule.rangeMin, max: rule.rangeMax };
     const limit = 'screwWinding' in rule ? rule.screwWinding.limit : rule.signedAngleLimit;
     return { min: -limit, max: limit };

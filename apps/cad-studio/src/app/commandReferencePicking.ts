@@ -77,6 +77,15 @@ export function createCommandReferencePicking({ model, command, selection, onNot
       const targetBodyIdx = current.ctx.selection.bodies[0];
       const targetBodyKey = targetBodyIdx !== undefined ? current.ctx.bodies[targetBodyIdx]?.key : undefined;
       if (clickedBody && clickedBody.key !== targetBodyKey) {
+        if (clickedBody.topology?.kind !== 'sheet') {
+          const locale = loadStudioLocale();
+          setToast({
+            title: studioT(locale, 'split.surface.openSheetOnlyTitle'),
+            hint: studioT(locale, 'split.surface.openSheetOnly'),
+            detail: '',
+          });
+          return true;
+        }
         setToast(notice => notice?.inputPick === current.cmd ? null : notice);
         retire();
         setActive({

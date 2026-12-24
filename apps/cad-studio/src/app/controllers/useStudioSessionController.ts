@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../documentDirtyGuard';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../coilHistoryEdit';
 import { editCommand } from '@barocss/cad-model/app';
-import { withSurfaceEmbossEditHandles } from '../../viewport/gizmos/historyEditGizmo';
+import { withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles } from '../../viewport/gizmos/historyEditGizmo';
 import { resetSimulateAdvancedResults } from '../workspacePanelSession';
 import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../workspacePaletteCommands';
 import { classifyCommandPrereq } from '../commandPrereq';
@@ -4667,14 +4667,17 @@ export function useStudioSessionController(options?: { readonly onActivateSketch
         return;
       }
     }
-    if (targetNode?.kind === 'surface-emboss') {
+    if (targetNode?.kind === 'surface-emboss' || targetNode?.kind === 'offset-plane') {
       const rawCmd = editCommand(index, docNow.current.nodes, docNow.current);
       if (rawCmd) {
         setMarker(null);
         setEditNode(null);
         setActive(null);
         setPreviewBodies(null);
-        setRestart(withSurfaceEmbossEditHandles(rawCmd, index, docNow.current.nodes));
+        const wrapped = targetNode.kind === 'surface-emboss'
+          ? withSurfaceEmbossEditHandles(rawCmd, index, docNow.current.nodes)
+          : withOffsetPlaneEditHandles(rawCmd, index, docNow.current.nodes);
+        setRestart(wrapped);
         return;
       }
     }

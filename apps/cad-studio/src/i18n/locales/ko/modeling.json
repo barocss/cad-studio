@@ -557,5 +557,9 @@
   "sketch3d.hint.circle": "중심과 반지름 점을 클릭해 현재 3D 뷰/작업 평면에 원을 그린 뒤 바로 돌출하세요",
   "sketch3d.hint.slot": "두 중심점을 클릭해 현재 3D 뷰/작업 평면에 슬롯을 그린 뒤 바로 돌출하세요",
   "sketch3d.hint.polygon": "중심과 꼭짓점을 클릭해 현재 3D 뷰/작업 평면에 정다각형을 그린 뒤 바로 돌출하세요",
-  "sketch3d.hint.centerArc": "중심, 시작점, 끝점을 순서대로 클릭해 3D 중심 호(>180° 우호 포함)를 그리세요"
+  "sketch3d.hint.centerArc": "중심, 시작점, 끝점을 순서대로 클릭해 3D 중심 호(>180° 우호 포함)를 그리세요",
+  "split.surface.openSheetOnlyTitle": "열린 곡면 시트 필요",
+  "split.surface.openSheetOnly": "열린 곡면 시트를 선택하세요(닫힌 솔리드는 사용할 수 없습니다).",
+  "split.sketch.infiniteExtensionHint": "직선 무한 연장 분할 적용됨",
+  "split.step.outputSideHint": "음의 방향과 양의 방향은 평면 법선을 따르며, 방향 반전 시 양쪽이 바뀝니다. 두 바디가 모두 필요하면 후속 피처 추가 전 히스토리에서 양쪽을 복원하세요."
 }

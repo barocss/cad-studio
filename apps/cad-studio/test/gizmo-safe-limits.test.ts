@@ -20,7 +20,7 @@ import {
   resolveShellMaxSafeThicknessMm,
   sketchProfileMinHalfSpanMm,
 } from '../src/app/gizmoSafeLimits';
-import { commandNumberRule, historyNumberRule } from '../src/app/featureNumberInput';
+import { commandNumberRule, featureNumberBounds, featureNumberInvalid, featureNumberRange, historyNumberRule } from '../src/app/featureNumberInput';
 import { sanitizeSurfaceErrorMessage } from '../src/surface/surfaceUiAndErrors';
 import { resolveStudioCommand } from '../src/app/directFaceRevolve';
 import { resolveFeatureDiagnostic } from '../src/app/featureDiagnostic';
@@ -29,11 +29,19 @@ import { translateHudFieldLabel, translateNodeChoiceLabel } from '../src/i18n/fi
 import { coilHistoryEditCommand, isParametricCoilNode } from '../src/app/coilHistoryEdit';
 import {
   withExtendSurfaceEditHandles,
+  withMountingBossEditHandles,
+  withOffsetPlaneEditHandles,
   withSheetCornerReliefEditCommand,
   withSheetFlangeEditHandles,
   withSheetHemEditHandles,
+  withSnapFitEditHandles,
   withSurfaceEmbossEditHandles,
+  withSurfaceExtrudeEditHandles,
 } from '../src/viewport/gizmos/historyEditGizmo';
+import { isSplitSketchInfinitelyExtended, listSplitSurfaceOptions } from '../src/app/splitToolPicker';
+import { extractStraightSketchEdges3D, resolveActiveProfilePick } from '../src/app/commandFirstProfile';
+import { shouldRouteBrowserStepClickToSketchPick } from '../src/app/useBrowserActions';
+import { classifyCommandPrereq } from '../src/app/commandPrereq';
 import { evaluateHudDomainGuards } from '../src/ui/hudDomainGuards';
 import { commandApplyReadiness } from '../src/state/commandApply';
 import { describeHistoryAction } from '../src/state/studioHistoryControls';
@@ -996,4 +1004,197 @@ test('#1397 & #1405: Hem safe length limit, Flange 1..179° range, Extend Surfac
   const extendEdit = withExtendSurfaceEditHandles(baseEditStub, 0, extendNodes as never);
   const extendHandles = extendEdit.handles!(stubCtx, { distance: 15 });
   assert.ok(extendHandles.some(h => h.key === 'distance'), 'extend-surface re-edit must mount distance gizmo');
+});
+
+test('#1393: Offset Plane, Surface Extrude, Mounting Boss, and Snap-Fit re-edit restore 3D gizmos and UV fields', async () => {
+  const plateDoc = rectanglePart(40, 40, 20);
+  const ev = await evaluateDoc(plateDoc);
+  const topFace = ev.bodies[0]!.mesh.faces.find(f => f.kind === 'plane' && f.normal[2] > 0.9)!;
+  assert.ok(topFace, 'expected top planar face on 40x40x20 box');
+
+  // 1. Offset plane re-edit exposes normal drag handle
+  const docPlane = {
+    ...plateDoc,
+    nodes: [
+      ...plateDoc.nodes,
+      { kind: 'offset-plane' as const, source: { kind: 'datum' as const, plane: 'xy' as const }, offset: 29.6 },
+    ],
+  };
+  const rawPlaneEdit = editCommand(2, docPlane.nodes, docPlane);
+  assert.ok(rawPlaneEdit, 'offset-plane editCommand must exist');
+  const wrappedPlane = withOffsetPlaneEditHandles(rawPlaneEdit!, 2, docPlane.nodes);
+  const planeHandles = wrappedPlane.handles!({ doc: docPlane, bodies: ev.bodies, selection: { faces: [], edges: [], bodies: [] } } as unknown as Ctx, { offset: 29.6, flip: 'forward' });
+  assert.equal(planeHandles.length, 1);
+  assert.equal(planeHandles[0]!.key, 'offset');
+  assert.equal(planeHandles[0]!.dir[2], 1);
+
+  // 2. Surface extrude re-edit exposes distance handle
+  const openLineSketch = {
+    kind: 'sketch' as const,
+    profile: 'loop' as const,
+    segments: [{ kind: 'line' as const, start: [10, 20] as [number, number], end: [30, 20] as [number, number] }],
+  };
+  const docSurf = {
+    ...plateDoc,
+    nodes: [
+      ...plateDoc.nodes,
+      openLineSketch,
+      { kind: 'surface-extrude' as const, sketch: 2, distance: 30 },
+    ],
+  };
+  const rawSurfEdit = editCommand(3, docSurf.nodes, docSurf);
+  assert.ok(rawSurfEdit, 'surface-extrude editCommand must exist');
+  const wrappedSurf = withSurfaceExtrudeEditHandles(rawSurfEdit!, 3, docSurf.nodes);
+  const surfHandles = wrappedSurf.handles!({ doc: docSurf, bodies: ev.bodies, selection: { faces: [], edges: [], bodies: [] } } as unknown as Ctx, { distance: 30, direction: 'one', flip: 'normal' });
+  assert.ok(surfHandles.some(h => h.key === 'distance'), 'surface-extrude re-edit must expose distance arrow');
+
+  // 3. Mounting boss re-edit exposes height, outerDiameter, and UV puck handles + NodeEditor UV fields
+  const bossNode = {
+    kind: 'mounting-boss' as const,
+    parent: { node: 1, side: 'solid' as const },
+    face: topFace.name,
+    center: [20, 20] as [number, number],
+    outerDiameter: 10,
+    height: 19.2,
+    ribCount: 4,
+  };
+  const docBoss = { ...plateDoc, nodes: [...plateDoc.nodes, bossNode] };
+  const rawBossEdit = editCommand(2, docBoss.nodes, docBoss);
+  assert.ok(rawBossEdit, 'mounting-boss editCommand must exist');
+  const wrappedBoss = withMountingBossEditHandles(rawBossEdit!, 2, docBoss.nodes);
+  const bossHandles = wrappedBoss.handles!({ doc: docBoss, bodies: ev.bodies, selection: { faces: [], edges: [], bodies: [] } } as unknown as Ctx, { x: 20, y: 20, height: 19.2, outerDiameter: 10 });
+  assert.ok(bossHandles.some(h => h.key === 'height'), 'mounting-boss re-edit must expose height arrow');
+  assert.ok(bossHandles.some(h => h.key === 'outerDiameter'), 'mounting-boss re-edit must expose outerDiameter arrow');
+  assert.ok(bossHandles.some(h => h.key === 'x' && h.pair?.key === 'y'), 'mounting-boss re-edit must expose UV puck');
+
+  // 4. Snap-fit re-edit exposes beamLength + UV puck handles AND Position U/V fields in NodeEditor
+  const snapNode = {
+    kind: 'snap-fit' as const,
+    parent: { node: 1, side: 'solid' as const },
+    face: topFace.name,
+    position: [15, 18] as [number, number],
+    direction: 0,
+    baseThickness: 1.4,
+    tipThickness: 0.8,
+    beamLength: 15.8,
+    width: 8,
+    hookUndercut: 1.2,
+    entryAngle: 30,
+    retentionAngle: 85,
+  };
+  const docSnap = { ...plateDoc, nodes: [...plateDoc.nodes, snapNode] };
+  const rawSnapEdit = editCommand(2, docSnap.nodes, docSnap);
+  assert.ok(rawSnapEdit, 'snap-fit editCommand must exist');
+  const wrappedSnap = withSnapFitEditHandles(rawSnapEdit!, 2, docSnap.nodes);
+  const snapHandles = wrappedSnap.handles!({ doc: docSnap, bodies: ev.bodies, selection: { faces: [], edges: [], bodies: [] } } as unknown as Ctx, { x: 15, y: 18, beamLength: 15.8 });
+  assert.ok(snapHandles.some(h => h.key === 'beamLength'), 'snap-fit re-edit must expose beamLength arrow');
+  assert.ok(snapHandles.some(h => h.key === 'x' && h.pair?.key === 'y'), 'snap-fit re-edit must expose UV puck');
+  const augmentedSnapFields = augmentNodeEditorFields([], docSnap.nodes, 2, undefined);
+  assert.ok(augmentedSnapFields.some(f => f.key === 'x' && f.label === 'Position U'), 'NodeEditor must expose Position U for snap-fit');
+  assert.ok(augmentedSnapFields.some(f => f.key === 'y' && f.label === 'Position V'), 'NodeEditor must expose Position V for snap-fit');
+});
+
+test('#1394: Knurl 999T guard + depth range parity, Torus r==R guard, Boss oversize warning, and Frame tree sketch pick', async () => {
+  // 1. Knurl count=999 blocked with valid value repair=64, integer hint, and unified depth bounds [0.15, 3]
+  const countRule = commandNumberRule('face-knurl', 'count');
+  assert.ok(countRule, 'face-knurl count rule must exist');
+  assert.equal(featureNumberInvalid(999, countRule!), true);
+  assert.equal(featureNumberInvalid(24, countRule!), false);
+  assert.equal(featureNumberRange(countRule!, 'ko'), '8~64 사이의 정수');
+  const depthRuleCreate = commandNumberRule('face-knurl', 'depth');
+  const depthRuleHistory = historyNumberRule([{ kind: 'face-knurl' } as never], 0, 'depth');
+  assert.deepEqual(featureNumberBounds(depthRuleCreate), { min: 0.15, max: 3 });
+  assert.deepEqual(featureNumberBounds(depthRuleHistory), { min: 0.15, max: 3 });
+
+  const knurlActive = {
+    cmd: { id: 'face-knurl' },
+    ctx: { doc: rectanglePart(20, 20, 20), bodies: [], selection: { faces: [], edges: [], bodies: [] } },
+    values: { pattern: 'diamond', count: 999, depth: 0.6, helixAngle: 30 },
+  } as unknown as Active;
+  const knurlGuard = evaluateHudDomainGuards(knurlActive, 'ko');
+  assert.equal(knurlGuard.domainBlocked, true);
+  assert.equal(knurlGuard.knurlOutOfRange?.fieldKey, 'count');
+  assert.equal(knurlGuard.knurlOutOfRange?.clamped, 64);
+
+  // 2. Torus r == R (20 == 20) immediately blocked in Korean without worker delay
+  const torusEqActive = {
+    cmd: { id: 'torus' },
+    ctx: { doc: rectanglePart(20, 20, 20), bodies: [], selection: { faces: [], edges: [], bodies: [] } },
+    values: { R: 20, r: 20 },
+  } as unknown as Active;
+  const torusGuard = evaluateHudDomainGuards(torusEqActive, 'ko');
+  assert.equal(torusGuard.domainBlocked, true);
+  assert.equal(torusGuard.domainErrorSummary, '튜브 반지름은 링 반지름보다 작아야 합니다.');
+
+  // 3. Boss outerDiameter=100 mm on 40x40x20 box triggers oversize warning
+  const boxDoc = rectanglePart(40, 40, 20);
+  const ev = await evaluateDoc(boxDoc);
+  const topIdx = ev.bodies[0]!.mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[2] > 0.9);
+  const bossActive = {
+    cmd: { id: 'mounting-boss' },
+    ctx: { doc: boxDoc, bodies: ev.bodies, selection: { faces: [{ body: 0, face: topIdx }], edges: [], bodies: [] } },
+    values: { outerDiameter: 100, height: 14 },
+  } as unknown as Active;
+  const bossGuard = evaluateHudDomainGuards(bossActive, 'ko');
+  assert.ok(bossGuard.bossOversizeWarning, 'Ø100 mm boss on 40x40 face must emit oversize warning');
+  assert.equal(bossGuard.bossOversizeWarning!.faceSpanMm, 40);
+  assert.ok(bossGuard.bossOversizeWarning!.suggestedMaxMm <= 40);
+
+  // 4. Frame picked-edges mode accepts open straight-line sketch clicked from Browser Tree
+  const openSketch = {
+    kind: 'sketch' as const,
+    profile: 'loop' as const,
+    segments: [{ kind: 'line' as const, start: [12.5, 20] as [number, number], end: [27.5, 20] as [number, number] }],
+  };
+  const docWithSketch = { ...boxDoc, nodes: [...boxDoc.nodes, openSketch] };
+  assert.equal(shouldRouteBrowserStepClickToSketchPick('frame', openSketch), true);
+  const segs = extractStraightSketchEdges3D(docWithSketch, 2);
+  assert.equal(segs.length, 1);
+  const frameActive = {
+    cmd: commands.find(c => c.id === 'frame')!,
+    ctx: { doc: docWithSketch, bodies: ev.bodies, selection: { faces: [], edges: [], bodies: [] } },
+    values: { skeleton: 'edges' },
+  } as unknown as Active;
+  const picked = resolveActiveProfilePick(frameActive, () => ({ faces: [], edges: [], bodies: [], sketches: [2] }));
+  assert.equal(picked.kind, 'retarget');
+  if (picked.kind === 'retarget') {
+    assert.equal(picked.selection.edges.length, 1, 'frame sketch pick must map to 1 straight skeleton edge');
+  }
+});
+
+test('#1396 & #1395: Split surface filters closed solids, open line infinite-extension hint, and KO Undo/prereq labels', async () => {
+  const boxDoc = rectanglePart(40, 40, 20);
+  const ev = await evaluateDoc(boxDoc);
+  const solidA = { ...ev.bodies[0]!, key: 'b1', topology: { kind: 'solid' as const } } as unknown as BodyResult;
+  const solidB = { ...ev.bodies[0]!, key: 'b4', topology: { kind: 'solid' as const } } as unknown as BodyResult;
+  const sheetS = { ...ev.bodies[0]!, key: 's1', topology: { kind: 'sheet' as const } } as unknown as BodyResult;
+
+  // 1. listSplitSurfaceOptions must exclude closed solid 'b4' and only include open surface sheet 's1'
+  const surfOpts = listSplitSurfaceOptions(
+    { doc: boxDoc, bodies: [solidA, solidB, sheetS], selection: { faces: [], edges: [], bodies: [0] } } as unknown as Ctx,
+    'ko',
+  );
+  assert.equal(surfOpts.length, 1);
+  assert.equal(surfOpts[0]!.key, 's1');
+
+  // 2. Short open line inside 40x40 box triggers infinite-extension hint
+  const shortLine = {
+    kind: 'sketch' as const,
+    profile: 'loop' as const,
+    segments: [{ kind: 'line' as const, start: [12.5, 20] as [number, number], end: [27.5, 20] as [number, number] }],
+  };
+  const docWithShort = { ...boxDoc, nodes: [...boxDoc.nodes, shortLine] };
+  assert.equal(isSplitSketchInfinitelyExtended(docWithShort, 2, ev.bodies[0]!.mesh.bounds), true);
+
+  // 3. #1395: KO prereq & Undo toast localization for Offset plane and Mounting Boss
+  assert.equal(
+    classifyCommandPrereq('Select one planar face to place the mounting boss on.', 'ko').reason,
+    '마운팅 보스를 배치할 평면 면 1개를 선택하세요.',
+  );
+  const afterPlane = {
+    ...boxDoc,
+    nodes: [...boxDoc.nodes, { kind: 'offset-plane' as const, source: { kind: 'datum' as const, plane: 'xy' as const }, offset: 29.6 }],
+  };
+  const undoAction = describeHistoryAction(boxDoc, afterPlane, 'ko');
+  assert.ok(undoAction.includes('오프셋 평면'), `expected Korean Offset plane undo label, got "${undoAction}"`);
 });

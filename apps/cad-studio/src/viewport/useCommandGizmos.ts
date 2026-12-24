@@ -364,7 +364,16 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   const evidence = handleCtx.splitSourceBounds;
   const canUseHandle = () => evidence ? evidence.isCurrent() && !!splitSource?.canStart(evidence)
     : active ? active.ownsSource?.() !== false : true;
-  const baseCommandHandles: HandleSpec[] = handleCmd?.handles && canUseHandle() && !sketch && !active?.placing
+  const PRIMITIVE_ERROR_HIDE_IDS = new Set([
+    'cone', 'torus', 'cylinder', 'sphere', 'box', 'prism', 'tube', 'wedge', 'capsule', 'ellipsoid',
+  ]);
+  const suppressPrimitiveErrorHandles = Boolean(
+    active
+    && PRIMITIVE_ERROR_HIDE_IDS.has(active.cmd.id)
+    && (active.preview === 'error'
+      || (active.cmd.id === 'cone' && (Number(active.values.r) <= 0 && Number(active.values.rt) <= 0 || Number(active.values.h) <= 0))),
+  );
+  const baseCommandHandles: HandleSpec[] = handleCmd?.handles && canUseHandle() && !sketch && !active?.placing && !suppressPrimitiveErrorHandles
     ? handleCmd.handles(handleCtx, handleValues)
     : [];
   // For `sheet-flat-cut`, cad-model computes the gizmo anchor on the unfolded 2D flat plane,
@@ -921,6 +930,20 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
       const secondary = resolveChamferSecondaryHandleSpec(primaryCmdHandle, chamferEdgeDir, active.values);
       if (secondary && !rawCommandHandles.some(h => h.key === 'distance2')) {
         return [...rawCommandHandles, secondary];
+      }
+    }
+    // #1395: Expose an in-canvas side-count step badge/handle for Polygon Prism.
+    if (active?.cmd.id === 'prism' && rawCommandHandles.length > 0 && !rawCommandHandles.some(h => h.key === 'n')) {
+      const s = Number(active.values.s ?? 16);
+      const h = Number(active.values.h ?? 10);
+      const x = Number(active.values.x ?? 0);
+      const y = Number(active.values.y ?? 0);
+      const z = Number(active.values.z ?? 0);
+      if ([s, h, x, y, z].every(Number.isFinite)) {
+        return [
+          ...rawCommandHandles,
+          { key: 'n', at: [x - s / 2, y, z + h / 2], dir: [-1, 0, 0], min: 3, max: 36, step: 1, unit: '' },
+        ];
       }
     }
     return rawCommandHandles;

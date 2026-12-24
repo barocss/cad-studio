@@ -27,8 +27,9 @@ import type { FilletType, RadiusMode } from '../app/filletFamily';
 import { commandIconName } from './commandIcons';
 import { localizedCommandTooltipLabel } from './commandI18n';
 import { shownFields } from '@barocss/cad-model/app';
-import { listSplitSketchOptions, listSplitSurfaceOptions } from '../app/splitToolPicker';
-import { bodyName, extrudeProfile } from '@barocss/cad-model/app';
+import { isSplitSketchInfinitelyExtended, listSplitSketchOptions, listSplitSurfaceOptions } from '../app/splitToolPicker';
+import { bodyName, extrudeProfile, oneBody } from '@barocss/cad-model/app';
+import { featureLabel, type StudioDoc } from '@barocss/cad-model/doc';
 import { toLocal, xyPlane } from '@barocss/cad-model/sketch';
 import { isReferencePlaneEdit } from '@barocss/cad-model/app';
 import { isExtrudeToFace } from '@barocss/cad-model/app';
@@ -36,7 +37,6 @@ import { REVOLVE_AXIS_EDIT } from '@barocss/cad-model/app';
 import { PLACE_ON_FACE } from '@barocss/cad-model/app';
 import type { PlaceOnFaceHudActions } from '../app/usePlaceOnFaceController';
 import { memo, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { DimensionUnitKind } from '@barocss/cad-model/engine';
 import {
   allocateNextDimensionSymbol,
@@ -546,6 +546,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           <span className="text-[11px] leading-tight text-muted-foreground">
             {t('split.picker.sketchClickHint')}
           </span>
+          {matched && isSplitSketchInfinitelyExtended(active.ctx.doc, matched.index, oneBody(active.ctx)?.mesh?.bounds) && (
+            <span className="text-[11px] font-medium leading-tight text-[var(--studio-accent-text)]" data-split-infinite-extension-hint="true">
+              {t('split.sketch.infiniteExtensionHint')}
+            </span>
+          )}
         </div>
       );
     } else if (active.cmd.id === 'split' && field.key === 'toolSurface') {
@@ -1118,9 +1123,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                 ? diagSafeMax
                 : field.kind === 'deg'
                   ? 90
-                  : preview === 'error'
-                    ? 25
-                    : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
+                  : active.cmd.id === 'frame'
+                    ? Math.max(200, Math.ceil(Math.abs(curNum) * 2.5))
+                    : preview === 'error'
+                      ? Math.max(25, Math.ceil(Math.abs(curNum) * 2.5))
+                      : Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
           const sMin = isSignedSurfaceOffset || numberRule === 'nonzero'
             ? -sMax
             : Number.isFinite(resolvedMinB)
@@ -1145,7 +1152,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                   max={sMax}
                   step={sStep}
                   value={curNum}
-                  unit={field.kind === 'deg' ? 'deg' : 'mm'}
+                  unit={field.kind === 'deg' ? '°' : 'mm'}
                   onValueChange={next => {
                     let rounded = Math.round(next * 100) / 100;
                     if (numberRule === 'nonzero' && Math.abs(rounded) < 1e-6) {
@@ -1308,10 +1315,34 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           const pathError = step.label === 'Faces' ? faceSelectionFeedback?.text : step.label === 'Path' ? pathFeedback : step.label === 'Reference plane' ? planePickFeedback : undefined;
           const done = step.done && !(pathError && step.label !== 'Faces') && (!requiresPreview || preview === 'ok');
           const rawStepText = pathError ?? (guideStep && step.done && preview !== 'ok' ? preview === 'error' ? 'Guide geometry was not accepted. Review the error below.' : 'Validating guide geometry…' : step.text);
-          const humanizedStepText = pathError ? rawStepText : resolveHudStepPlasticLabel(active.cmd.id, humanizeHudStepText(rawStepText, active.ctx.doc), locale);
-          const displayStepText = HUD_STEP_TEXT_I18N[humanizedStepText]
-            ? t(HUD_STEP_TEXT_I18N[humanizedStepText])
-            : translateHudStepText(locale, humanizedStepText);
+          const resolvedStepText = (() => {
+            if (pathError) return rawStepText;
+            if (active.cmd.id === 'split' && step.label === 'Sketch curve') {
+              const skIdx = Number(active.values.toolSketch);
+              const skNode = Number.isInteger(skIdx) ? active.ctx.doc.nodes[skIdx] : undefined;
+              if (skNode) {
+                return translateNodeChoiceLabel(locale, featureLabel(skNode, skIdx, active.ctx.doc.nodes));
+              }
+            }
+            if (active.cmd.id === 'split' && step.label === 'Surface') {
+              const surfKey = typeof active.values.toolSurface === 'string' ? active.values.toolSurface.trim() : '';
+              if (surfKey) {
+                const surfBody = active.ctx.bodies.find(b => b.key === surfKey);
+                if (surfBody) {
+                  return surfBody.topology?.kind === 'sheet'
+                    ? translateNodeChoiceLabel(locale, bodyName(active.ctx.doc, surfBody))
+                    : t('split.surface.openSheetOnly');
+                }
+              }
+            }
+            if (active.cmd.id === 'split' && step.label === 'Output side' && /^Negative and Positive follow/i.test(rawStepText)) {
+              return t('split.step.outputSideHint');
+            }
+            return resolveHudStepPlasticLabel(active.cmd.id, humanizeHudStepText(rawStepText, active.ctx.doc), locale);
+          })();
+          const displayStepText = HUD_STEP_TEXT_I18N[resolvedStepText]
+            ? t(HUD_STEP_TEXT_I18N[resolvedStepText])
+            : translateHudStepText(locale, resolvedStepText);
           const stepHeading = shapedSourceScope && step.label === 'Edges'
             ? t('hud.selectedSourceEdges')
             : HUD_STEP_LABEL_I18N[step.label]
@@ -1407,7 +1438,42 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {active.cmd.id === 'fill-feature-pattern' && <FillPatternHints />}
       {active.cmd.id === PLACE_ON_FACE && placeOnFaceActions && <HudPlaceOnFaceControls active={active} actions={placeOnFaceActions} />}
       {domainGuards.bossAutoStart && <div className="small muted" data-hud-boss-guidance={domainGuards.bossAutoStart.phase} data-bore-clear-x={domainGuards.boreOverlayClearRect?.x}>{domainGuards.bossAutoStart.guidance}</div>}
-      {domainGuards.domainErrorSummary && <div className="hud-error" role="status" data-hud-domain-guard-error="true">{domainGuards.domainErrorSummary}</div>}
+      {domainGuards.bossOversizeWarning && (
+        <InspectorCallout tone="warning" data-hud-boss-oversize-warning="true">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[12px]">{domainGuards.bossOversizeWarning.message}</span>
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              className="h-6 px-2 text-[11px]"
+              data-hud-apply-safe-boss-diameter="true"
+              onClick={() => onChange('outerDiameter', domainGuards.bossOversizeWarning!.suggestedMaxMm, active)}
+            >
+              {t('boss.validation.applySafeDiameter', { max: String(domainGuards.bossOversizeWarning.suggestedMaxMm) })}
+            </Button>
+          </div>
+        </InspectorCallout>
+      )}
+      {domainGuards.knurlOutOfRange ? (
+        <InspectorCallout tone="error" data-hud-domain-guard-error="true" data-hud-knurl-out-of-range={domainGuards.knurlOutOfRange.fieldKey}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[12px]">{domainGuards.knurlOutOfRange.message}</span>
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              className="h-6 px-2 text-[11px]"
+              data-hud-apply-valid-value="true"
+              onClick={() => onChange(domainGuards.knurlOutOfRange!.fieldKey, domainGuards.knurlOutOfRange!.clamped, active)}
+            >
+              {t('hud.applyValidValue', { value: String(domainGuards.knurlOutOfRange.clamped) })}
+            </Button>
+          </div>
+        </InspectorCallout>
+      ) : (
+        domainGuards.domainErrorSummary && <div className="hud-error" role="status" data-hud-domain-guard-error="true">{domainGuards.domainErrorSummary}</div>
+      )}
       {(() => {
         const isEdgeRound = active.fillet?.type === 'edge' || active.cmd.id === 'chamfer';
         if (!isEdgeRound || preview !== 'error' || !active.ctx.selection.edges.length) return null;

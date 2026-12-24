@@ -52,6 +52,7 @@ const SKETCH_PREREQ_PICK_COMMANDS = new Set([
   'surface-revolve',
   'surface-loft',
   'surface-sweep',
+  'frame',
 ]);
 
 /**

@@ -1,8 +1,10 @@
 import type { MutableRefObject } from 'react';
 import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
-import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
+import { evaluateConstructionPlaneNode, type BodyResult, type Vec3 } from '@barocss/cad-model/engine';
 import { editCommand, featureOfPick, refOf, selectedBodies, type Command, type HandleSpec, type Selection, type Values } from '@barocss/cad-model/app';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../../app/coilHistoryEdit';
+import { resolveSketchNodePlane } from '../../app/splitToolPicker';
+import { brepsForDoc } from '../constructionPlaneGeometry';
 import type { SplitGizmoAxis, TransformGizmo } from '../gizmo';
 import {
   ALL_GIZMO_AXES,
@@ -157,6 +159,291 @@ export function withSurfaceEmbossEditHandles(
         }
       }
       return out;
+    },
+  };
+}
+
+function faceUVBasisForGizmo(normal: readonly [number, number, number]): { uAxis: Vec3; vAxis: Vec3; nAxis: Vec3 } {
+  const nl = Math.hypot(normal[0], normal[1], normal[2]) || 1;
+  const nAxis: Vec3 = [normal[0] / nl, normal[1] / nl, normal[2] / nl];
+  const ref: Vec3 = Math.abs(nAxis[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const ux = ref[1] * nAxis[2] - ref[2] * nAxis[1];
+  const uy = ref[2] * nAxis[0] - ref[0] * nAxis[2];
+  const uz = ref[0] * nAxis[1] - ref[1] * nAxis[0];
+  const ul = Math.hypot(ux, uy, uz) || 1;
+  const uAxis: Vec3 = [ux / ul, uy / ul, uz / ul];
+  const vAxis: Vec3 = [
+    nAxis[1] * uAxis[2] - nAxis[2] * uAxis[1],
+    nAxis[2] * uAxis[0] - nAxis[0] * uAxis[2],
+    nAxis[0] * uAxis[1] - nAxis[1] * uAxis[0],
+  ];
+  return { uAxis, vAxis, nAxis };
+}
+
+function resolveTargetPlanarFace(
+  bodies: readonly BodyResult[],
+  index: number,
+  parentNode: number | undefined,
+  faceName: string | undefined,
+): { centroid: Vec3; normal: Vec3 } | null {
+  const ownerBody = bodies.find(b => refOf(b).node === index)
+    ?? (parentNode !== undefined ? bodies.find(b => refOf(b).node === parentNode) : undefined)
+    ?? bodies[0];
+  if (!ownerBody) return null;
+  const faces = ownerBody.mesh.faces;
+  let face = faceName
+    ? faces.find(f => f.name === faceName || f.name.startsWith(`${faceName}+`) || f.name.startsWith(`${faceName}#`))
+    : undefined;
+  if (!face) {
+    face = faces.find(f => f.kind === 'plane' && Math.abs(f.normal[2]) > 0.9)
+      ?? faces.reduce<typeof faces[number] | undefined>((best, f) => (!best || f.area > best.area ? f : best), undefined);
+  }
+  if (face) {
+    return {
+      centroid: [face.centroid[0], face.centroid[1], face.centroid[2]],
+      normal: [face.normal[0], face.normal[1], face.normal[2]],
+    };
+  }
+  const { min, max } = ownerBody.mesh.bounds;
+  return {
+    centroid: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, max[2]],
+    normal: [0, 0, 1],
+  };
+}
+
+/**
+ * Attaches the normal offset drag handle to an `offset-plane` history edit command (#1393).
+ */
+export function withOffsetPlaneEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'offset-plane') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const offsetVal = Number(v.offset ?? targetNode.offset ?? 0);
+      if (!Number.isFinite(offsetVal)) return [];
+      const flipped = v.flip === 'flipped';
+      try {
+        const previewNodes = c.doc.nodes.map((n, k) => {
+          if (k !== index || n.kind !== 'offset-plane') return n;
+          const next = { ...n, offset: offsetVal };
+          if (flipped) next.flip = true;
+          else delete next.flip;
+          return next;
+        });
+        const previewDoc = { ...c.doc, nodes: previewNodes };
+        const brepMap = brepsForDoc(previewDoc);
+        const res = evaluateConstructionPlaneNode(previewDoc, index, undefined, brepMap);
+        const dir: Vec3 = [res.plane.normal[0], res.plane.normal[1], res.plane.normal[2]];
+        return [{ key: 'offset', at: [res.plane.origin[0], res.plane.origin[1], res.plane.origin[2]], dir, min: -500, max: 500, step: 1 }];
+      } catch {
+        return [{ key: 'offset', at: [0, 0, offsetVal], dir: flipped ? [0, 0, -1] : [0, 0, 1], min: -500, max: 500, step: 1 }];
+      }
+    },
+  };
+}
+
+/**
+ * Attaches the extrusion distance drag handle(s) to a `surface-extrude` history edit command (#1393).
+ */
+export function withSurfaceExtrudeEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'surface-extrude') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index) ?? c.bodies[0];
+      const sketchIdx = 'sketch' in targetNode && typeof targetNode.sketch === 'number' ? targetNode.sketch : -1;
+      const plane = sketchIdx >= 0 ? resolveSketchNodePlane(c.doc, sketchIdx) : null;
+      let origin: Vec3;
+      let baseNormal: Vec3;
+      if (ownerBody) {
+        const { min, max } = ownerBody.mesh.bounds;
+        origin = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+        baseNormal = plane ? [plane.normal[0], plane.normal[1], plane.normal[2]] : [0, 0, 1];
+      } else if (plane) {
+        origin = [plane.origin[0], plane.origin[1], plane.origin[2]];
+        baseNormal = [plane.normal[0], plane.normal[1], plane.normal[2]];
+      } else {
+        return [];
+      }
+      const nLen = Math.hypot(baseNormal[0], baseNormal[1], baseNormal[2]) || 1;
+      const sign = v.flip === 'flip' && (!v.direction || v.direction === 'one') ? -1 : 1;
+      const dir: Vec3 = [(baseNormal[0] / nLen) * sign, (baseNormal[1] / nLen) * sign, (baseNormal[2] / nLen) * sign];
+      const dist = Number(v.distance ?? targetNode.distance ?? 10);
+      if (!Number.isFinite(dist)) return [];
+      const halfSpan = ownerBody
+        ? Math.max(
+            0,
+            ((ownerBody.mesh.bounds.max[0] - ownerBody.mesh.bounds.min[0]) * Math.abs(dir[0])
+              + (ownerBody.mesh.bounds.max[1] - ownerBody.mesh.bounds.min[1]) * Math.abs(dir[1])
+              + (ownerBody.mesh.bounds.max[2] - ownerBody.mesh.bounds.min[2]) * Math.abs(dir[2])) / 2,
+          )
+        : dist / 2;
+      const out: HandleSpec[] = [{
+        key: 'distance',
+        at: [origin[0] + dir[0] * halfSpan, origin[1] + dir[1] * halfSpan, origin[2] + dir[2] * halfSpan],
+        dir,
+        min: 0.1,
+        step: 0.5,
+      }];
+      if (v.direction === 'two') {
+        const negDir: Vec3 = [-dir[0], -dir[1], -dir[2]];
+        out.push({
+          key: 'distance2',
+          at: [origin[0] + negDir[0] * halfSpan, origin[1] + negDir[1] * halfSpan, origin[2] + negDir[2] * halfSpan],
+          dir: negDir,
+          min: 0.1,
+          step: 0.5,
+        });
+      }
+      return out;
+    },
+  };
+}
+
+/**
+ * Attaches the height, outer diameter, and UV position handles to a `mounting-boss` history edit command (#1393).
+ */
+export function withMountingBossEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'mounting-boss') return baseEdit;
+  const baseDefaults = baseEdit.defaults;
+  const baseFields = baseEdit.fields;
+  const baseBuild = baseEdit.build;
+  return {
+    ...baseEdit,
+    defaults: (c) => {
+      const d = baseDefaults?.(c) ?? {};
+      const cur = c.doc.nodes[index];
+      const center = cur?.kind === 'mounting-boss' ? cur.center : targetNode.center;
+      const xNum = Number(center[0]);
+      const yNum = Number(center[1]);
+      return { ...d, x: Number.isFinite(xNum) ? xNum : 0, y: Number.isFinite(yNum) ? yNum : 0 };
+    },
+    fields: (c, v) => {
+      const f = baseFields?.(c, v) ?? [];
+      if (f.some(item => item.key === 'x')) return f;
+      return [...f, { key: 'x', label: 'Centre U', kind: 'mm' }, { key: 'y', label: 'Centre V', kind: 'mm' }];
+    },
+    build: (c, v) => {
+      const next = baseBuild ? baseBuild(c, v) : c.doc;
+      const x = Number(v.x), y = Number(v.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return next;
+      return {
+        ...next,
+        nodes: next.nodes.map((item, k) => (k === index && item.kind === 'mounting-boss' ? { ...item, center: [x, y] as [number, number] } : item)),
+      };
+    },
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const face = resolveTargetPlanarFace(c.bodies, index, targetNode.parent?.node, targetNode.face);
+      if (!face) return [];
+      const { uAxis, vAxis, nAxis } = faceUVBasisForGizmo(face.normal);
+      const u = Number(v.x ?? targetNode.center[0]);
+      const w = Number(v.y ?? targetNode.center[1]);
+      const h = Number(v.height ?? targetNode.height);
+      const od = Number(v.outerDiameter ?? targetNode.outerDiameter);
+      if (![u, w, h, od].every(Number.isFinite)) return [];
+      const planeDist = face.centroid[0] * nAxis[0] + face.centroid[1] * nAxis[1] + face.centroid[2] * nAxis[2];
+      const base: Vec3 = [
+        u * uAxis[0] + w * vAxis[0] + planeDist * nAxis[0],
+        u * uAxis[1] + w * vAxis[1] + planeDist * nAxis[1],
+        u * uAxis[2] + w * vAxis[2] + planeDist * nAxis[2],
+      ];
+      return [
+        { key: 'x', at: base, dir: uAxis, pair: { key: 'y', dir: vAxis } },
+        { key: 'height', at: [base[0] + nAxis[0] * h, base[1] + nAxis[1] * h, base[2] + nAxis[2] * h], dir: nAxis, min: 0.1 },
+        {
+          key: 'outerDiameter',
+          at: [
+            base[0] + uAxis[0] * (od / 2) + nAxis[0] * (h / 2),
+            base[1] + uAxis[1] * (od / 2) + nAxis[1] * (h / 2),
+            base[2] + uAxis[2] * (od / 2) + nAxis[2] * (h / 2),
+          ],
+          dir: uAxis,
+          min: 0.4,
+          scale: 2,
+        },
+      ];
+    },
+  };
+}
+
+/**
+ * Attaches the beam length and UV position handles to a `snap-fit` history edit command (#1393).
+ */
+export function withSnapFitEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'snap-fit') return baseEdit;
+  const baseDefaults = baseEdit.defaults;
+  const baseFields = baseEdit.fields;
+  const baseBuild = baseEdit.build;
+  return {
+    ...baseEdit,
+    defaults: (c) => {
+      const d = baseDefaults?.(c) ?? {};
+      const cur = c.doc.nodes[index];
+      const pos = cur?.kind === 'snap-fit' ? cur.position : targetNode.position;
+      const xNum = Number(pos[0]);
+      const yNum = Number(pos[1]);
+      return { ...d, x: Number.isFinite(xNum) ? xNum : 0, y: Number.isFinite(yNum) ? yNum : 0 };
+    },
+    fields: (c, v) => {
+      const f = baseFields?.(c, v) ?? [];
+      if (f.some(item => item.key === 'x')) return f;
+      return [...f, { key: 'x', label: 'Position U', kind: 'mm' }, { key: 'y', label: 'Position V', kind: 'mm' }];
+    },
+    build: (c, v) => {
+      const next = baseBuild ? baseBuild(c, v) : c.doc;
+      const x = Number(v.x), y = Number(v.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return next;
+      return {
+        ...next,
+        nodes: next.nodes.map((item, k) => (k === index && item.kind === 'snap-fit' ? { ...item, position: [x, y] as [number, number] } : item)),
+      };
+    },
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const face = resolveTargetPlanarFace(c.bodies, index, targetNode.parent?.node, targetNode.face);
+      if (!face) return [];
+      const { uAxis, vAxis, nAxis } = faceUVBasisForGizmo(face.normal);
+      const u = Number(v.x ?? targetNode.position[0]);
+      const w = Number(v.y ?? targetNode.position[1]);
+      const len = Number(v.beamLength ?? targetNode.beamLength);
+      if (![u, w, len].every(Number.isFinite)) return [];
+      const planeDist = face.centroid[0] * nAxis[0] + face.centroid[1] * nAxis[1] + face.centroid[2] * nAxis[2];
+      const base: Vec3 = [
+        u * uAxis[0] + w * vAxis[0] + planeDist * nAxis[0],
+        u * uAxis[1] + w * vAxis[1] + planeDist * nAxis[1],
+        u * uAxis[2] + w * vAxis[2] + planeDist * nAxis[2],
+      ];
+      return [
+        { key: 'x', at: base, dir: uAxis, pair: { key: 'y', dir: vAxis } },
+        { key: 'beamLength', at: [base[0] + nAxis[0] * len, base[1] + nAxis[1] * len, base[2] + nAxis[2] * len], dir: nAxis, min: 0.5 },
+      ];
     },
   };
 }
@@ -434,7 +721,8 @@ export function withExtendSurfaceEditHandles(
 
 /**
  * Resolves the idle-mode feature edit command for the currently selected body/feature,
- * including custom 3D handle builders for `coil`, `surface-emboss`, `rib`, `face-dome`, `face-thread`, and `thicken`.
+ * including custom 3D handle builders for `coil`, `surface-emboss`, `offset-plane`,
+ * `surface-extrude`, `mounting-boss`, `snap-fit`, `rib`, `face-dome`, `face-thread`, and `thicken`.
  */
 export function resolveIdleEditCommand({
   active,
@@ -483,6 +771,18 @@ export function resolveIdleEditCommand({
   }
   if (baseEdit && targetNode?.kind === 'extend-surface') {
     return withExtendSurfaceEditHandles(baseEdit, index, nodesForEdit);
+  }
+  if (baseEdit && targetNode?.kind === 'offset-plane') {
+    return withOffsetPlaneEditHandles(baseEdit, index, nodesForEdit);
+  }
+  if (baseEdit && targetNode?.kind === 'surface-extrude') {
+    return withSurfaceExtrudeEditHandles(baseEdit, index, nodesForEdit);
+  }
+  if (baseEdit && targetNode?.kind === 'mounting-boss') {
+    return withMountingBossEditHandles(baseEdit, index, nodesForEdit);
+  }
+  if (baseEdit && targetNode?.kind === 'snap-fit') {
+    return withSnapFitEditHandles(baseEdit, index, nodesForEdit);
   }
   if (!baseEdit && targetNode?.kind === 'rib') {
     const RIB_ENGAGEMENT = 1;

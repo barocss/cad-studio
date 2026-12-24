@@ -152,5 +152,17 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
       'ko',
     );
     assert.ok(sewPrereq.reason.includes('열린 곡면'), `Expected KO sew prereq, got: ${sewPrereq.reason}`);
+
+    // #1395: Datum plane, Plastic Boss/Snap-Fit, Surface, Split, and SubD KO coverage
+    assert.equal(translateNodeChoiceLabel('ko', 'XY (top datum)'), 'XY (상단 기준면)');
+    assert.equal(translateNodeChoiceLabel('ko', 'One side'), '한쪽 방향');
+    assert.equal(translateNodeChoiceLabel('ko', '1 step (standard)'), '1단계 (표준)');
+    assert.equal(translateNodeFieldLabel('ko', 'Reference plane / face'), '기준 평면 / 면');
+    assert.equal(translateNodeFieldLabel('ko', 'Pilot hole Ø'), '파일럿 구멍 Ø');
+    assert.equal(translateNodeFieldLabel('ko', 'Beam length'), '빔 길이');
+    assert.equal(translateNodeFieldLabel('ko', 'Refinement steps'), '세분화 단계');
+    assert.equal(formatTreeFeatureLabel('Split by sketch', 'ko'), '분할 (스케치 기준)');
+    assert.equal(formatTreeFeatureLabel('Split by surface', 'ko'), '분할 (곡면 기준)');
+    assert.equal(formatTreeFeatureLabel('Thicken Surface Extrude 1 5', 'ko'), '두께 주기 곡면 돌출 1 5');
   });
 });
