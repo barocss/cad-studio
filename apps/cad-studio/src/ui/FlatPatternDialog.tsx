@@ -2,6 +2,7 @@
 // drawn to scale — outer/inner cut contours, optional dashed bend centerlines and notes — and exported
 // as DXF (2000 or R12) through the kernel's flat document and writer without mutating document state or Undo.
 import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { DxfDocument, DxfVersion } from '@barocss/cad';
 import {
   bendAllowance, bendDeduction, flatPatternDxf, includedBendAngle,
@@ -140,7 +141,10 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
   }
   const placedLabels = layoutFlatPatternLabels(labelInputs);
 
-  return <div className="toast card recovery flat-pattern" role="dialog" aria-modal="true" aria-label={t('flatPattern.dialogAria')}>
+  const modal = (
+    <>
+      <div className="flat-pattern-backdrop" aria-hidden="true" onClick={onClose} />
+      <div className="toast card recovery flat-pattern" role="dialog" aria-modal="true" aria-label={t('flatPattern.dialogAria')}>
     <Icon name="straighten" className="accent" />
     <div style={{ flex: 1, minWidth: 0 }}>
       <div className="toast-title">{t('flatPattern.title', { name })}</div>
@@ -269,5 +273,8 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
         <Button variant="ghost" aria-label={t('common.close')} onClick={onClose}>{t('common.close')}</Button>
       </div>
     </div>
-  </div>;
+  </div>
+    </>
+  );
+  return typeof document !== 'undefined' && document.body ? createPortal(modal, document.body) : modal;
 }

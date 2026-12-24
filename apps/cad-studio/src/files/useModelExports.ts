@@ -48,6 +48,7 @@ import {
 } from './slicerHandoff';
 import { writeDocumentFile } from './documentFile';
 import { formatByteSize, formatStepExportToast } from './exportToastFormat';
+import { loadExportRuntime } from './exportRuntimeLoader';
 import { buildSelectedBodiesStepDoc } from '../app/multiBodyActions';
 
 export interface ModelExportContext {
@@ -335,7 +336,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     if (captured.format === 'ascii-named-faces') {
       const bytes: Uint8Array = kernel
         ? kernel
-        : (await import('./exportRuntime')).meshToNamedFaceAsciiStl(body.mesh, { unitScale, ...(transform ? { transform } : {}) });
+        : (await loadExportRuntime()).meshToNamedFaceAsciiStl(body.mesh, { unitScale, ...(transform ? { transform } : {}) });
       if (!asciiHasFacets(bytes)) return { error: emptyBodyExportHint(captured.doc, body) };
       return { bytes, fallback: !kernel };
     }
@@ -343,7 +344,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     if (kernel) {
       rawBytes = kernel;
     } else if (transform) {
-      const { encodeBinaryStl, transformStlPositions } = await import('./exportRuntime');
+      const { encodeBinaryStl, transformStlPositions } = await loadExportRuntime();
       rawBytes = encodeBinaryStl(transformStlPositions(body.mesh.positions, transform, 1), body.mesh.indices, `barocss studio mesh ${body.key}`);
     } else {
       rawBytes = meshToStl(body.mesh, body.key);
@@ -394,7 +395,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       const scaleForUnit = (rawBytes: Uint8Array, label: string) =>
         captured.unit === 'mm' ? rawBytes : rescaleBinaryStl(rawBytes, captured.unit, `barocss studio ${label} (${captured.unit})`);
       if (captured.target === 'assembly') {
-        const { mergeBodiesToBinaryStl, meshToNamedFaceAsciiStl } = await import('./exportRuntime');
+        const { mergeBodiesToBinaryStl, meshToNamedFaceAsciiStl } = await loadExportRuntime();
         const unitScale = stlUnitScale(captured.unit);
         let bytes: Uint8Array;
         if (captured.format === 'ascii-named-faces') {
@@ -484,7 +485,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     // Match the shown decoration and evaluated feature prefix that own these bodies.
     const captured = { ...model.shown, nodes: evaluated.nodes, outputs: evaluated.outputs };
     try {
-      const { quotePackage, evaluateDoc } = await import('./exportRuntime');
+      const { quotePackage, evaluateDoc } = await loadExportRuntime();
       if (!owns()) return;
       const q = await quotePackage(captured, bodies, async d => evaluateDoc(d, 0), { name: owner.name });
       if (!owns()) return;
@@ -516,13 +517,14 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       const bodies = latest.model.instanceBodies.get(i.id)!.bodies;
       return { doc: withCutNodes(i.doc, i, captured), bodies, name: i.name, looks: looksOnFold(i, placedLooksOf(i, captured, bodies).targets) };
     })];
+    const exportRuntime = await loadExportRuntime();
     const {
       assessPartBodiesPrintFacePlacement,
       isPngBytes,
       renderFallbackThreeMfThumbnail,
       threeMfModelOf,
       write3mf,
-    } = await import('./exportRuntime');
+    } = exportRuntime;
     if (!current()) return THREE_MF_CANCELLED;
     let thumbnail: Uint8Array | undefined;
     if (includeThumb) {
@@ -575,7 +577,9 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     }
     if (!current()) return THREE_MF_CANCELLED;
     if ('error' in r) return { kind: 'error' as const, errorTitle: 'Could not write 3MF', errorHint: r.error, current };
-    const placement = assessPartBodiesPrintFacePlacement(captured, parts, { objects: objectsMode });
+    const placement = typeof assessPartBodiesPrintFacePlacement === 'function'
+      ? assessPartBodiesPrintFacePlacement(captured, parts, { objects: objectsMode })
+      : { status: 'none' as const };
     const bedOrientationMode: 'print-face' | 'group-direction' | 'none' = placement.status === 'seated'
       ? 'print-face'
       : captured.print
@@ -827,7 +831,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       return;
     }
     try {
-      const { encodeBodiesToGlb } = await import('./exportRuntime');
+      const { encodeBodiesToGlb } = await loadExportRuntime();
       const { bytes, triangles, bodyCount } = encodeBodiesToGlb(targets, 1);
       const outName = `${fileName.replace(/\.[^.]+$/, '') || 'model'}.glb`;
       downloadBytes(bytes, outName, 'model/gltf-binary');
@@ -865,7 +869,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       return;
     }
     try {
-      const { encodeBodiesToObj } = await import('./exportRuntime');
+      const { encodeBodiesToObj } = await loadExportRuntime();
       const { bytes, triangles, bodyCount } = encodeBodiesToObj(targets);
       const outName = `${fileName.replace(/\.[^.]+$/, '') || 'model'}.obj`;
       downloadBytes(bytes, outName, 'model/obj');

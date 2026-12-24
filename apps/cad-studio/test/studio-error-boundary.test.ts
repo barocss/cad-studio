@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { loadExportRuntime, type ExportRuntimeModule } from '../src/files/exportRuntimeLoader';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
@@ -150,4 +151,53 @@ test('#1335/#1336/#1342/#1345: seamless reload handoff preserves undo/redo, supp
 
   const inspectorSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioInspectorColumn.tsx'), 'utf8');
   assert.match(inspectorSrc, /void loadRobotInspector\(\)\.catch\(\(\) => \{\}\);/, '#1345: RobotInspector must idle-preload so Joint click never hits stale deploy chunks');
+});
+
+test('loadExportRuntime retries once when dynamic import resolves to undefined and guards missing exports (#1349)', async () => {
+  const stubRuntime = {
+    assessPartBodiesPrintFacePlacement: () => ({ status: 'none' }),
+    isPngBytes: () => false,
+    renderFallbackThreeMfThumbnail: async () => new Uint8Array(),
+    threeMfModelOf: () => '',
+    write3mf: async () => ({ error: 'stub' }),
+  } as unknown as ExportRuntimeModule;
+
+  // First call returns undefined (simulating vite:preloadError + preventDefault()), second call succeeds.
+  let attempts = 0;
+  const recovered = await loadExportRuntime(async () => {
+    attempts++;
+    return attempts === 1 ? undefined : stubRuntime;
+  }, 0);
+  assert.equal(attempts, 2);
+  assert.equal(recovered, stubRuntime);
+
+  // Persistent undefined or partial module throws a clean ChunkLoadError (never raw destructure TypeError).
+  await assert.rejects(
+    () => loadExportRuntime(async () => undefined, 0),
+    /ChunkLoadError: export runtime module was unavailable/,
+  );
+  await assert.rejects(
+    () => loadExportRuntime(async () => ({} as ExportRuntimeModule), 0),
+    /ChunkLoadError: export runtime module was unavailable/,
+  );
+
+  // Verify useModelExports uses loadExportRuntime() and App.tsx idle-preloads it.
+  const exportsSrc = readFileSync(resolve(import.meta.dirname, '../src/files/useModelExports.ts'), 'utf8');
+  assert.doesNotMatch(exportsSrc, /import\('\.\/exportRuntime'\)/, '#1349: useModelExports must route all exportRuntime loads through loadExportRuntime()');
+  assert.match(exportsSrc, /await loadExportRuntime\(\)/);
+  const appSrc = readFileSync(resolve(import.meta.dirname, '../src/App.tsx'), 'utf8');
+  assert.match(appSrc, /void loadExportRuntime\(\)\.catch\(\(\) => \{\}\);/, '#1349: App.tsx must idle-preload exportRuntime');
+});
+
+test('dark-mode contrast tokens and ViewCube full-face clipPath stay enforced (#1352)', () => {
+  const stylesCss = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+  assert.match(stylesCss, /:root:not\(\[data-theme='light'\]\)\s+\.topbar\s+\.tool:not\(:disabled\)\s*\{\s*color:\s*var\(--studio-ink\)/);
+  assert.match(stylesCss, /\.palette-list\s+\.pl-item\.off\s*\{\s*opacity:\s*0\.86/);
+  assert.match(stylesCss, /\.pl-reason\s*\{[^}]*font-size:\s*12px/);
+
+  const hudCss = readFileSync(resolve(import.meta.dirname, '../src/ui/viewport-hud-layout.css'), 'utf8');
+  assert.match(hudCss, /\.studio\.ia-3panel\s+\.ol-row\s+\.ol-eye-vis\s*\{\s*opacity:\s*0\.78/);
+
+  const viewCubeSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/ViewCube.tsx'), 'utf8');
+  assert.match(viewCubeSrc, /p\.fullPts\s*\?\?\s*p\.pts/, '#1352: ViewCube clipPath must use fullPts so RIGHT never clips to IGH');
 });

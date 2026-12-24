@@ -59,7 +59,47 @@ test('describeHistoryAction covers Drawing, Assembly mates, Materials, and Param
       scale: '1:2',
     },
   } as unknown as StudioDoc;
-  assert.equal(describeHistoryAction(movedDim, scaledSheet), 'drawing sheet');
+  assert.equal(describeHistoryAction(movedDim, scaledSheet, 'en'), 'drawing scale');
+  assert.equal(describeHistoryAction(movedDim, scaledSheet, 'ko'), '도면 축척 변경');
+
+  // #1351: Scale change that also relayouts/clamps existing dimensions must report drawing scale, not drawing dimension.
+  const scaledWithRelayout = {
+    ...movedDim,
+    drawing: {
+      ...(movedDim.drawing as Record<string, unknown>),
+      scale: 0.5,
+      dimensions: [{ id: 'd1', offset: 22 }],
+    },
+  } as unknown as StudioDoc;
+  assert.equal(describeHistoryAction(movedDim, scaledWithRelayout, 'en'), 'drawing scale');
+  assert.equal(describeHistoryAction(movedDim, scaledWithRelayout, 'ko'), '도면 축척 변경');
+
+  // #1351: Auto-Dimension placing multiple dimensions alongside view/scale adjustments must report auto-dimension, not drawing view move.
+  const autoDimmed = {
+    ...doc,
+    drawing: {
+      views: [{ id: 'front', x: 100, y: 90 }],
+      viewOffsets: { front: [5, -4] },
+      scale: 1,
+      dimensions: [
+        { id: 'ad1' }, { id: 'ad2' }, { id: 'ad3' }, { id: 'ad4' }, { id: 'ad5' }, { id: 'ad6' },
+      ],
+    },
+  } as unknown as StudioDoc;
+  assert.equal(describeHistoryAction(doc, autoDimmed, 'en'), 'auto-dimension');
+  assert.equal(describeHistoryAction(doc, autoDimmed, 'ko'), '자동 치수');
+
+  // #1351: Body rename only must report body rename, not body look.
+  const namedBodyBefore = {
+    ...doc,
+    bodies: { b1: { name: 'Sheet plate T1.5', material: 'aluminum-6061', color: '#c4cdd6' } },
+  } as unknown as StudioDoc;
+  const namedBodyAfter = {
+    ...doc,
+    bodies: { b1: { name: '테스트판금', material: 'aluminum-6061', color: '#c4cdd6' } },
+  } as unknown as StudioDoc;
+  assert.equal(describeHistoryAction(namedBodyBefore, namedBodyAfter, 'en'), 'body rename');
+  assert.equal(describeHistoryAction(namedBodyBefore, namedBodyAfter, 'ko'), '바디 이름 변경');
 
   // Assembly mate add & edit
   const withMate = {

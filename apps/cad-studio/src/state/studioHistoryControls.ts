@@ -101,6 +101,66 @@ function localizeFeatureLabel(label: string, locale: StudioLocale): string {
   return withUnit;
 }
 
+function isBodyRenameOnly(
+  beforeBodies: StudioDoc['bodies'],
+  afterBodies: StudioDoc['bodies'],
+): boolean {
+  const prev = (beforeBodies ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  const next = (afterBodies ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+  let renamed = false;
+  for (const key of keys) {
+    const a = prev[key];
+    const b = next[key];
+    if (!stableJsonChanged(a, b)) continue;
+    const { name: prevName, ...prevRest } = a ?? {};
+    const { name: nextName, ...nextRest } = b ?? {};
+    if (stableJsonChanged(prevRest, nextRest)) return false;
+    if (prevName !== nextName) renamed = true;
+  }
+  return renamed;
+}
+
+function sheetDimCount(entry: Record<string, unknown> | undefined): number {
+  return Array.isArray(entry?.dimensions) ? entry.dimensions.length : 0;
+}
+
+function describeDrawingEntryChange(
+  prev: Record<string, unknown> | undefined,
+  next: Record<string, unknown> | undefined,
+  locale: StudioLocale,
+): string | null {
+  const viewsChanged = stableJsonChanged(prev?.views, next?.views)
+    || stableJsonChanged(prev?.viewOffsets, next?.viewOffsets);
+  const dimsChanged = stableJsonChanged(prev?.dimensions, next?.dimensions);
+  const otherAnnotChanged = stableJsonChanged(prev?.annotations, next?.annotations)
+    || stableJsonChanged(prev?.frames, next?.frames)
+    || stableJsonChanged(prev?.datumTargets, next?.datumTargets);
+  const scaleChanged = stableJsonChanged(prev?.scale, next?.scale);
+  const sheetMetaChanged = stableJsonChanged(prev?.sheet, next?.sheet)
+    || stableJsonChanged(prev?.titleBlock, next?.titleBlock);
+
+  const addedDims = sheetDimCount(next) - sheetDimCount(prev);
+  // Auto-Dimension (`autoLayout`) places dimensions in bulk and may also adjust views/offsets/scale (#1351).
+  if (dimsChanged && (addedDims >= 2 || (addedDims >= 1 && (viewsChanged || scaleChanged)))) {
+    return studioT(locale, 'history.action.drawingAutoDimension');
+  }
+  // Scale change (`fitDrawingScaleChange`) updates `scale` and relayouts existing dimensions (#1351).
+  if (scaleChanged) {
+    return studioT(locale, 'history.action.drawingScale');
+  }
+  if (viewsChanged) {
+    return studioT(locale, 'history.action.drawingViewMove');
+  }
+  if (dimsChanged || otherAnnotChanged) {
+    return studioT(locale, 'history.action.drawingDimension');
+  }
+  if (sheetMetaChanged) {
+    return studioT(locale, 'history.action.drawingSheet');
+  }
+  return null;
+}
+
 function describeDrawingAction(
   before: StudioDoc['drawing'],
   after: StudioDoc['drawing'],
@@ -108,23 +168,20 @@ function describeDrawingAction(
 ): string {
   const prev = before as Record<string, unknown> | undefined;
   const next = after as Record<string, unknown> | undefined;
-  if (stableJsonChanged(prev?.views, next?.views) || stableJsonChanged(prev?.viewOffsets, next?.viewOffsets)) {
-    return studioT(locale, 'history.action.drawingViewMove');
-  }
-  if (
-    stableJsonChanged(prev?.dimensions, next?.dimensions)
-    || stableJsonChanged(prev?.annotations, next?.annotations)
-    || stableJsonChanged(prev?.frames, next?.frames)
-    || stableJsonChanged(prev?.datumTargets, next?.datumTargets)
-  ) {
-    return studioT(locale, 'history.action.drawingDimension');
-  }
-  if (
-    stableJsonChanged(prev?.sheets, next?.sheets)
-    || stableJsonChanged(prev?.sheet, next?.sheet)
-    || stableJsonChanged(prev?.scale, next?.scale)
-    || stableJsonChanged(prev?.titleBlock, next?.titleBlock)
-  ) {
+  const topLevel = describeDrawingEntryChange(prev, next, locale);
+  if (topLevel) return topLevel;
+
+  // Multi-sheet drawings store per-sheet `scale`, `views`, `viewOffsets`, and `dimensions` inside `sheets[]`.
+  if (stableJsonChanged(prev?.sheets, next?.sheets)) {
+    const prevSheets = Array.isArray(prev?.sheets) ? (prev.sheets as Record<string, unknown>[]) : [];
+    const nextSheets = Array.isArray(next?.sheets) ? (next.sheets as Record<string, unknown>[]) : [];
+    if (prevSheets.length === nextSheets.length && prevSheets.length > 0) {
+      for (let i = 0; i < nextSheets.length; i++) {
+        if (!stableJsonChanged(prevSheets[i], nextSheets[i])) continue;
+        const sheetChange = describeDrawingEntryChange(prevSheets[i], nextSheets[i], locale);
+        if (sheetChange) return sheetChange;
+      }
+    }
     return studioT(locale, 'history.action.drawingSheet');
   }
   return studioT(locale, 'history.action.drawingEdit');
@@ -267,7 +324,11 @@ export function describeHistoryAction(
   const base = describeChange(before, after);
   if (base !== 'change') {
     if (base === 'Remove History') return studioT(locale, 'history.action.removeHistory');
-    if (base === 'body look') return studioT(locale, 'history.action.bodyLook');
+    if (base === 'body look') {
+      return isBodyRenameOnly(before.bodies, after.bodies)
+        ? studioT(locale, 'history.action.bodyRename')
+        : studioT(locale, 'history.action.bodyLook');
+    }
     if (base.startsWith('delete ')) {
       return studioT(locale, 'history.action.deleteFeature', {
         feature: localizeFeatureLabel(base.slice('delete '.length), locale),
@@ -317,7 +378,9 @@ export function describeHistoryAction(
     return studioT(locale, 'history.action.editAssemblyPart');
   }
   if (before.bodies !== after.bodies && stableJsonChanged(before.bodies, after.bodies)) {
-    return studioT(locale, 'history.action.materialAssignment');
+    return isBodyRenameOnly(before.bodies, after.bodies)
+      ? studioT(locale, 'history.action.bodyRename')
+      : studioT(locale, 'history.action.materialAssignment');
   }
   if (before.render !== after.render) {
     if (stableJsonChanged(before.render?.appearances, after.render?.appearances)) {

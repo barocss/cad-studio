@@ -460,11 +460,13 @@ test('i18n guard [8]: KO Undo/Redo history actions & tooltips localize every act
     nodes: [...base.nodes, { kind: 'base-feature', id: 'bf1', body: {} }],
   } as unknown as typeof base;
   const bodyLookDoc = { ...base, bodies: { b0: { color: '#ff0000' } } } as unknown as typeof base;
+  const bodyRenameDoc = { ...bodyLookDoc, bodies: { b0: { color: '#ff0000', name: '테스트판금' } } } as unknown as typeof base;
   const paramOne = { ...base, parameters: { ...base.parameters, wall: 3 } };
   const paramTwo = { ...base, parameters: { ...base.parameters, wall: 3, height: 20 } };
   const drawView = { ...base, drawing: { views: [{ id: 'v1', x: 10, y: 20 }] } } as unknown as typeof base;
   const drawDim = { ...drawView, drawing: { ...drawView.drawing, dimensions: [{ id: 'd1' }] } } as unknown as typeof base;
-  const drawSheet = { ...drawDim, drawing: { ...drawDim.drawing, scale: '1:2' } } as unknown as typeof base;
+  const drawScale = { ...drawDim, drawing: { ...drawDim.drawing, scale: '1:2' } } as unknown as typeof base;
+  const drawSheet = { ...drawScale, drawing: { ...drawScale.drawing, sheet: 'A3' } } as unknown as typeof base;
   const drawOther = { ...drawSheet, drawing: { ...drawSheet.drawing, note: 'hi' } } as unknown as typeof base;
   const mateAdd = { ...base, mates: [{ id: 'm1', kind: 'fixed' }] } as unknown as typeof base;
   const mateEdit = { ...base, mates: [{ id: 'm1', kind: 'revolute' }] } as unknown as typeof base;
@@ -482,11 +484,13 @@ test('i18n guard [8]: KO Undo/Redo history actions & tooltips localize every act
     assert.equal(describeHistoryAction(extrudeAdded, base), '돌출 15 mm 삭제');
     assert.equal(describeHistoryAction(base, frozenBase), '이력 제거');
     assert.equal(describeHistoryAction(base, bodyLookDoc), '바디 외관');
+    assert.equal(describeHistoryAction(bodyLookDoc, bodyRenameDoc), '바디 이름 변경');
     assert.equal(describeHistoryAction(base, paramOne), '파라미터 wall = 3');
     assert.equal(describeHistoryAction(base, paramTwo), '파라미터 2개');
     assert.equal(describeHistoryAction(base, drawView), '도면 뷰 이동');
     assert.equal(describeHistoryAction(drawView, drawDim), '도면 치수');
-    assert.equal(describeHistoryAction(drawDim, drawSheet), '도면 시트');
+    assert.equal(describeHistoryAction(drawDim, drawScale), '도면 축척 변경');
+    assert.equal(describeHistoryAction(drawScale, drawSheet), '도면 시트');
     assert.equal(describeHistoryAction(drawSheet, drawOther), '도면 편집');
     assert.equal(describeHistoryAction(base, mateAdd), '메이트 추가');
     assert.equal(describeHistoryAction(mateAdd, mateEdit), '메이트 편집');

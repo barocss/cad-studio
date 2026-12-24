@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import type { FlatPattern } from '@barocss/cad-sheet';
@@ -79,8 +81,15 @@ test('#1336 FlatPatternDialog safely renders sheet bodies with 90° flange, 180�
     ),
   );
   assert.match(html, /role="dialog"/);
+  assert.match(html, /flat-pattern-backdrop/);
   assert.match(html, /39\.63/);
   assert.match(html, /180°/);
   assert.match(html, /270°/);
   assert.doesNotMatch(html, /NaN|Infinity|-90°/);
+
+  // #1350: FlatPatternDialog must portal above left/right panels with fixed viewport sizing so edges never clip.
+  const dialogSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/FlatPatternDialog.tsx'), 'utf8');
+  assert.match(dialogSrc, /createPortal\(modal,\s*document\.body\)/);
+  const stylesCss = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+  assert.match(stylesCss, /\.toast\.flat-pattern\s*\{[^}]*position:\s*fixed[^}]*100vw/);
 });
