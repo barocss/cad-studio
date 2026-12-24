@@ -66,6 +66,9 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Through all': '전체 관통',
   'Top face': '윗면',
   'Bottom face': '아랫면',
+  'Top · +Z': '윗면 · +Z',
+  'Bottom · −Z': '아랫면 · −Z',
+  'Reflected body only': '대칭 바디만 유지',
   Custom: '사용자 지정',
   Flip: '반전',
   'Flip normal': '법선 반전',
@@ -243,12 +246,16 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Dir Y (0 = auto)': '방향 Y (0 = 자동)',
   'Dir Z (0 = auto)': '방향 Z (0 = 자동)',
   'Name (optional)': '이름 (선택)',
+  'Target sheet': '대상 곡면',
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
   Custom: '사용자 지정',
   'Top face': '윗면',
   'Bottom face': '아랫면',
+  'Top · +Z': '윗면 · +Z',
+  'Bottom · −Z': '아랫면 · −Z',
+  'Reflected body only': '대칭 바디만 유지',
   'Trim away': '잘라내기',
   Keep: '유지',
   'Keep both': '둘 다 유지',
@@ -641,6 +648,9 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
 export const HUD_FACE_LABEL_KO: Readonly<Record<string, string>> = Object.freeze({
   'Top face': '윗면',
   'Bottom face': '아랫면',
+  'Top · +Z': '윗면 · +Z',
+  'Bottom · −Z': '아랫면 · −Z',
+  'Reflected body only': '대칭 바디만 유지',
   'Front face': '앞면',
   'Back face': '뒷면',
   'Left face': '왼쪽 면',

@@ -157,10 +157,10 @@ export function shouldClearIncompatibleSelectionForPrereq(
   nextFilter: 'all' | 'face' | 'edge' | 'body' | null,
 ): boolean {
   if (nextFilter === 'face') {
-    return selection.edges.length > 0 && selection.faces.length === 0;
+    return (selection.edges.length > 0 || selection.bodies.length > 0) && selection.faces.length === 0;
   }
   if (nextFilter === 'edge') {
-    return selection.faces.length > 0 && selection.edges.length === 0;
+    return (selection.faces.length > 0 || selection.bodies.length > 0) && selection.edges.length === 0;
   }
   return false;
 }

@@ -11,7 +11,8 @@ import { isShellNode, type BodyResult, type Vec3 } from '@barocss/cad-model/engi
 import type { FeatureFailure } from './failedFeature';
 import type { ChatOutboxMessage } from '../ui/ChatPanel';
 import { humanizeFaceName } from './humanizeEntityIds';
-import { computeShellSafeMaxThicknessMm } from './gizmoSafeLimits';
+import { computeSheetSafeMaxThicknessMm, computeShellSafeMaxThicknessMm } from './gizmoSafeLimits';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 /** Unit for numeric bounds carried by a structured `KernelDiagnostic` (compatible with #907). */
@@ -31,7 +32,7 @@ export interface KernelDiagnostic {
   readonly context?: Readonly<Record<string, unknown>>;
 }
 
-export type DiagnosticFamily = 'shell' | 'fillet' | 'chamfer' | 'draft' | 'sew' | 'frame' | 'offset' | 'generic';
+export type DiagnosticFamily = 'shell' | 'thicken' | 'fillet' | 'chamfer' | 'draft' | 'sew' | 'frame' | 'offset' | 'generic';
 
 export interface SafeLimitRepair {
   /** HUD value key or edited node field key (e.g. 't', 'r', 'd', 'deg', 'tolerance'). */
@@ -184,6 +185,7 @@ export function classifyDiagnosticFamily(
   //    (e.g. a Split/Draft/Boolean error mentioning "closed shell" must not be misclassified as 'shell').
   if (cmd) {
     if (cmd === 'shell') return 'shell';
+    if (cmd === 'thicken') return 'thicken';
     if (cmd === 'chamfer') return 'chamfer';
     if (cmd.includes('fillet') || cmd === 'full-round') return 'fillet';
     if (cmd === 'draft' || cmd === 'pivot-face') return 'draft';
@@ -238,8 +240,8 @@ function parseNumericBoundsFromText(
 
   // Extract currently requested value from HUD values or edited feature node.
   let measured: number | undefined;
-  if (family === 'shell') {
-    const raw = values?.t ?? (isShellNode(node) ? node.thickness : undefined);
+  if (family === 'shell' || family === 'thicken') {
+    const raw = values?.t ?? (isShellNode(node) ? node.thickness : node?.kind === 'thicken' ? node.thickness : undefined);
     if (typeof raw === 'number' || (typeof raw === 'string' && raw !== '')) {
       const n = Number(raw);
       if (Number.isFinite(n)) measured = n;
@@ -381,7 +383,8 @@ export function resolveDiagnosticEntities(
       // 3. Body key match (e.g. "b1")
       if (body.key === id) {
         const { min, max } = mesh.bounds;
-        const readableBody = doc ? bodyName(doc, body) : undefined;
+        const rawBodyName = doc ? bodyName(doc, body) : undefined;
+        const readableBody = rawBodyName ? formatTreeFeatureLabel(rawBodyName, loadStudioLocale()) : undefined;
         out.push({
           id,
           ...(readableBody && readableBody !== id ? { label: readableBody } : {}),
@@ -407,8 +410,19 @@ function estimateGeometrySafeLimit(
   measured: number | undefined,
   entities: readonly ResolvedDiagnosticEntity[],
   bodies: readonly BodyResult[],
+  values?: Values,
 ): { limit: number; unit: KernelDiagnosticUnit } | null {
   const targetBody = bodies[entities[0]?.bodyIndex ?? 0];
+  if (family === 'thicken') {
+    const sheet = targetBody?.topology?.kind === 'sheet'
+      ? targetBody
+      : bodies.find(b => b?.topology?.kind === 'sheet');
+    const safe = computeSheetSafeMaxThicknessMm(sheet, values?.side);
+    if (safe !== null && safe > 0 && (measured === undefined || safe < measured)) {
+      return { limit: safe, unit: 'mm' };
+    }
+    return null;
+  }
   if (targetBody?.topology?.kind === 'sheet') return null;
 
   if (family === 'offset') {
@@ -545,6 +559,11 @@ function fieldKeyForFamily(family: DiagnosticFamily, values?: Values, node?: Mod
     if (node) return isShellNode(node) ? 'thickness' : null;
     return 't';
   }
+  if (family === 'thicken') {
+    if (values) return 't' in values ? 't' : 'thickness' in values ? 'thickness' : null;
+    if (node) return node.kind === 'thicken' ? 'thickness' : null;
+    return 't';
+  }
   if (family === 'fillet') {
     if (values) return 'r' in values ? 'r' : 'radius' in values ? 'radius' : null;
     if (node) return node.kind === 'fillet' ? 'radius' : null;
@@ -610,6 +629,9 @@ function buildDiagnosticSummary(
         safe: formatDiagnosticValue(safeRepair.value, safeRepair.unit),
       },
     );
+  }
+  if (family === 'thicken' && /folds across a tight curve/i.test(detailText)) {
+    return studioT(locale, 'diagnostic.thicken.foldsTitle');
   }
   if (family === 'fillet' && diagnostic.diagnosticCode === 'RADIUS_EXCEEDS_FACE') {
     return formatFilletErrorMessage(diagnostic.diagnosticCode, locale);
@@ -693,7 +715,7 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     || error.code === 'NO_TARGET'
     || error.code === 'SELECTION';
 
-  const isPositiveOnlyFamily = family === 'shell' || family === 'fillet' || family === 'chamfer';
+  const isPositiveOnlyFamily = family === 'shell' || family === 'thicken' || family === 'fillet' || family === 'chamfer';
   const isLowerBoundViolation = isPositiveOnlyFamily && measured !== undefined && Number.isFinite(measured) && measured <= 0;
 
   if (isLowerBoundViolation) {
@@ -703,7 +725,7 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     unit = 'mm';
     repairSource = 'geometry-bound';
   } else if (limit === undefined && !nonNumericRefusal) {
-    const estimated = estimateGeometrySafeLimit(family, measured, entities, bodies);
+    const estimated = estimateGeometrySafeLimit(family, measured, entities, bodies, values);
     if (estimated) {
       limit = estimated.limit;
       unit = estimated.unit;
@@ -743,12 +765,13 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
 
   // Compute 1-click deterministic safe-limit repair when a finite safe numeric bound exists.
   let safeRepair: SafeLimitRepair | null = null;
-  const fieldKey = fieldKeyForFamily(family, values, node);
+  const contextFieldKey = typeof diagnostic.context?.fieldKey === 'string' ? diagnostic.context.fieldKey : null;
+  const fieldKey = fieldKeyForFamily(family, values, node) ?? contextFieldKey;
   const unitMatchesFamily = family === 'draft'
     ? unit === 'deg'
-    : family === 'shell' || family === 'fillet' || family === 'chamfer' || family === 'sew' || family === 'offset'
+    : family === 'shell' || family === 'thicken' || family === 'fillet' || family === 'chamfer' || family === 'sew' || family === 'offset'
       ? unit === 'mm'
-      : false;
+      : Boolean(contextFieldKey && (unit === 'mm' || unit === 'count' || unit === 'deg'));
   if (fieldKey && limit !== undefined && Number.isFinite(limit) && unit && unitMatchesFamily && !isIndeterminateSewCorner(diagnostic) && !isSewUnmatchedCount(diagnostic)) {
     let candidate = limit;
     if (unit === 'deg' && family === 'draft') {

@@ -451,5 +451,9 @@
   "hud.field.radiusControls": "반지름 제어",
   "hud.chooseFile": "파일 선택",
   "hud.threadClearancePresetsAria": "3D 프린트 나사산 반경 클리어런스 프리셋",
-  "hud.commandLaunchFailedTitle": "명령을 열 수 없습니다"
+  "hud.commandLaunchFailedTitle": "명령을 열 수 없습니다",
+  "hud.flipRibDirection": "리브 방향 반전",
+  "hud.rib.boundsLimitHint": "리브 {field}이(가) 대상 바디 경계를 초과합니다 (안전 최대값 {max} mm).",
+  "hud.dome.heightLimitHint": "돔 높이가 대상 면 대비 안전 비율을 초과합니다 (안전 최대값 {max} mm).",
+  "hud.knurl.teethRangeHint": "널링 잇수는 {min}~{max} 사이의 정수여야 합니다."
 }

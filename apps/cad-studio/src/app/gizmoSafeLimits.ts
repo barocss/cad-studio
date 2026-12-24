@@ -467,6 +467,121 @@ export function resolveEdgeBlendMaxSafeMm(
 /** Maximum safe instance count for linear and curve patterns (matching circular pattern's 64-copy cap). */
 export const PATTERN_MAX_SAFE_COUNT = 64;
 
+/** Safe interactive tooth-count bounds for cylindrical knurling (#1371). */
+export const KNURL_MIN_SAFE_TEETH = 8;
+export const KNURL_MAX_SAFE_TEETH = 64;
+
+/**
+ * Computes the maximum safe Rib `length` (along X) or `width` (along Y) in mm so the rib
+ * stays within the target solid body's XY bounding box around its center `(x, y)` (#1370).
+ */
+export function resolveRibMaxSafeSpanMm(
+  active: Active | null | undefined,
+  bodies: readonly BodyResult[],
+  axis: 'x' | 'y',
+): number | null {
+  if (!active || active.cmd.id !== 'rib') return null;
+  const body = resolveSelectedBody(active, bodies);
+  const bounds = body?.mesh?.bounds;
+  if (!bounds) return null;
+  const k = axis === 'x' ? 0 : 1;
+  const minK = bounds.min[k];
+  const maxK = bounds.max[k];
+  const totalSpan = maxK - minK;
+  if (!Number.isFinite(totalSpan) || totalSpan <= 0.5) return null;
+  const centerRaw = Number(active.values[axis]);
+  const center = Number.isFinite(centerRaw) ? centerRaw : (minK + maxK) / 2;
+  const marginNeg = Math.max(0, center - minK);
+  const marginPos = Math.max(0, maxK - center);
+  const symmetricMax = Math.min(marginNeg, marginPos) * 2;
+  const safe = symmetricMax > 0.5 ? Math.min(totalSpan, symmetricMax) : totalSpan;
+  return Math.max(0.5, Math.floor(safe * 10) / 10);
+}
+
+/**
+ * Computes the maximum safe Dome height (mm) proportional to the picked planar face's
+ * characteristic diameter (`<= 5 × faceDiameter`), preventing extreme aspect-ratio distortion (#1371).
+ */
+export function resolveDomeMaxSafeHeightMm(
+  active: Active | null | undefined,
+  bodies: readonly BodyResult[],
+): number | null {
+  if (!active || active.cmd.id !== 'face-dome') return null;
+  const fSel = active.ctx.selection.faces[0];
+  if (!fSel) return null;
+  const body = bodies[fSel.body];
+  const face = body?.mesh.faces[fSel.face];
+  if (!body || !face) return null;
+  const { positions, faceOfVertex } = body.mesh;
+  let minX = Infinity, maxX = -Infinity;
+  let minY = Infinity, maxY = -Infinity;
+  let minZ = Infinity, maxZ = -Infinity;
+  let count = 0;
+  for (let i = 0; i < faceOfVertex.length; i++) {
+    if (faceOfVertex[i] !== fSel.face) continue;
+    const x = positions[3 * i];
+    const y = positions[3 * i + 1];
+    const z = positions[3 * i + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+    count++;
+  }
+  let diameter = 0;
+  if (count >= 3 && Number.isFinite(minX) && Number.isFinite(maxX)) {
+    diameter = Math.max(maxX - minX, maxY - minY, maxZ - minZ);
+  }
+  if (!(diameter > 1e-3) && Number.isFinite(face.area) && face.area > 1e-6) {
+    diameter = 2 * Math.sqrt(face.area / Math.PI);
+  }
+  if (!(diameter > 1e-3)) return null;
+  return Math.max(1, Math.floor(diameter * 5 * 10) / 10);
+}
+
+/**
+ * Computes the maximum safe Thicken wall thickness (mm) for an open curved/cylindrical sheet body
+ * so thickening inward/both does not self-fold across a tight curvature radius (#1372).
+ */
+export function computeSheetSafeMaxThicknessMm(
+  body: BodyResult | null | undefined,
+  side?: unknown,
+): number | null {
+  if (!body || body.topology?.kind !== 'sheet') return null;
+  let minRadius = Infinity;
+  for (const face of body.mesh.faces) {
+    const r = (face as { radius?: unknown }).radius;
+    if (typeof r === 'number' && Number.isFinite(r) && r > 1e-4) {
+      minRadius = Math.min(minRadius, r);
+    }
+  }
+  if (!Number.isFinite(minRadius)) {
+    // Fallback: inspect cylindrical/curved sheet bounds when analytic radius metadata isn't populated.
+    const hasCurved = body.mesh.faces.some(f => f.kind !== 'plane');
+    if (!hasCurved) return null;
+    const { min, max } = body.mesh.bounds;
+    const spans = [max[0] - min[0], max[1] - min[1], max[2] - min[2]].filter(s => Number.isFinite(s) && s > 1e-4);
+    if (spans.length >= 2) {
+      spans.sort((a, b) => a - b);
+      minRadius = spans[0] / 2;
+    }
+  }
+  if (!Number.isFinite(minRadius) || minRadius <= 1e-4) return null;
+  const factor = side === 'both' ? 1.84 : 0.92;
+  return Math.max(0.2, Math.floor(minRadius * factor * 10) / 10);
+}
+
+export function resolveThickenMaxSafeThicknessMm(
+  active: Active | null | undefined,
+  bodies: readonly BodyResult[],
+): number | null {
+  if (!active || active.cmd.id !== 'thicken') return null;
+  const body = resolveSelectedBody(active, bodies);
+  return computeSheetSafeMaxThicknessMm(body, active.values.side);
+}
+
 /**
  * Unified proactive upper bound for 3D gizmos and HUD spinbuttons/sliders.
  * Returns `null` when no geometric upper bound applies.
@@ -485,6 +600,21 @@ export function resolveProactiveFieldMax(
   }
   if (active.cmd.id === 'shell' && (fieldKey === 't' || fieldKey === 'thickness')) {
     return resolveShellMaxSafeThicknessMm(active, bodies);
+  }
+  if (active.cmd.id === 'thicken' && (fieldKey === 't' || fieldKey === 'thickness')) {
+    return resolveThickenMaxSafeThicknessMm(active, bodies);
+  }
+  if (active.cmd.id === 'rib' && fieldKey === 'width') {
+    return resolveRibMaxSafeSpanMm(active, bodies, 'y');
+  }
+  if (active.cmd.id === 'rib' && fieldKey === 'length') {
+    return resolveRibMaxSafeSpanMm(active, bodies, 'x');
+  }
+  if (active.cmd.id === 'face-dome' && fieldKey === 'height') {
+    return resolveDomeMaxSafeHeightMm(active, bodies);
+  }
+  if (active.cmd.id === 'face-knurl' && fieldKey === 'count') {
+    return KNURL_MAX_SAFE_TEETH;
   }
   if (
     (active.cmd.id === 'linear-pattern'
