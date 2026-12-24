@@ -102,13 +102,15 @@ import {
 import type { DisplayMode } from '../../viewport/viewportSceneShared';
 import type { StudioSessionController } from './useStudioSessionController';
 
+import { SilentLazyBoundary, lazyNamed } from '../resilientLazy';
 import { Button } from '@/components/ui/button';
 const DrawingWorkspace = lazy(() => import('../../ui/DrawingWorkspace').then(m => ({ default: m.DrawingWorkspace })));
 const CutListModal = lazy(() => import('../../ui/CutListDialog').then(m => ({ default: m.CutListModal })));
 const DeleteDependentsDialog = lazy(() => import('../../ui/DeleteDependentsDialog').then(m => ({ default: m.DeleteDependentsDialog })));
 const FeatureDependencyInspector = lazy(() => import('../../ui/FeatureDependencyInspector').then(m => ({ default: m.FeatureDependencyInspector })));
 const FeatureHistoryMenu = lazy(() => import('../../ui/FeatureHistoryMenu').then(m => ({ default: m.FeatureHistoryMenu })));
-const FlatPatternDialog = lazy(() => import('../../ui/FlatPatternDialog').then(m => ({ default: m.FlatPatternDialog })));
+const loadFlatPatternDialog = () => import('../../ui/FlatPatternDialog');
+const FlatPatternDialog = lazyNamed(loadFlatPatternDialog, 'FlatPatternDialog');
 const MeshFileDialogs = lazy(() => import('../../files/MeshFileDialogs').then(m => ({ default: m.MeshFileDialogs })));
 const DxfImportDialog = lazy(() => import('../../files/DxfImportDialog').then(m => ({ default: m.DxfImportDialog })));
 const ModelExportDialogs = lazy(() => import('../../files/ModelExportDialogs').then(m => ({ default: m.ModelExportDialogs })));
@@ -667,7 +669,12 @@ export function StudioStageOverlays({
         store.reset(nextTabs);
         store.hydrateAllDocs({ [activeSlot]: offer.doc }, activeSlot);
       }
-      store.setSlotMeta(activeSlot, { dirty: offer.kind !== 'saved', projectBinding: null, undoStack: [], redoStack: [] });
+      store.setSlotMeta(activeSlot, {
+        dirty: offer.kind !== 'saved',
+        projectBinding: null,
+        undoStack: [...(options?.undoStack ?? [])],
+        redoStack: [...(options?.redoStack ?? [])],
+      });
       if (!options?.preserveWorkspace && activeTab && activeTab.workspaceTarget !== workspace) {
         c.requestWorkspace(activeTab.workspaceTarget);
       }
@@ -789,6 +796,12 @@ export function StudioStageOverlays({
     saveDocumentTabs(docTabKey, next);
     setDocumentTabs(next);
   }, [c.docNow, docTabKey, workspace]);
+
+  const hasSheetFlatBody = bodies.some(b => Boolean(b.flat));
+  useEffect(() => {
+    if (!hasSheetFlatBody) return;
+    void loadFlatPatternDialog().catch(() => {});
+  }, [hasSheetFlatBody]);
 
   useEffect(() => subscribeStudioLocale(setStudioLocale), []);
 
@@ -1888,7 +1901,26 @@ export function StudioStageOverlays({
           <CutListModal doc={doc} bodies={bodies} material={material} name={fileName.replace(/[^\w.-]+/g, '_')} onClose={() => setCutListView(false)} />
         </Suspense>
       )}
-      {flatPattern && <Suspense fallback={<div className="toast card recovery flat-pattern muted small" role="status">Loading flat pattern…</div>}><FlatPatternDialog {...flatPattern} /></Suspense>}
+      {flatPattern && (
+        <SilentLazyBoundary
+          key={flatPattern.name}
+          fallback={
+            <div className="toast card recovery flat-pattern" role="alert" data-flat-pattern-recovery-card="true">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="toast-title">{studioT(studioLocale, 'inspector.panelErrorTitle')}</div>
+                <div className="toast-hint">{studioT(studioLocale, 'inspector.panelErrorDesc')}</div>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={flatPattern.onClose}>
+                {studioT(studioLocale, 'stepExport.close')}
+              </Button>
+            </div>
+          }
+        >
+          <Suspense fallback={<div className="toast card recovery flat-pattern muted small" role="status">{studioT(studioLocale, 'flatPattern.loading')}</div>}>
+            <FlatPatternDialog {...flatPattern} />
+          </Suspense>
+        </SilentLazyBoundary>
+      )}
       {!workerFailure && dxfAsk && (
         <Suspense fallback={null}>
           <DxfImportDialog

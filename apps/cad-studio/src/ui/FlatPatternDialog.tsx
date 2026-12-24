@@ -123,10 +123,14 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
       const mid = b.arc
         ? [(b.arc.start[0] + b.arc.end[0]) / 2, (b.arc.start[1] + b.arc.end[1]) / 2]
         : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-      const incl = typeof b.includedAngle === 'number' ? b.includedAngle : includedBendAngle(b.angle);
-      const noteText = includeIncludedAngle
-        ? `${owner ? owner.featureId + ' · ' : ''}${b.direction.toUpperCase()} BEND ${fDeg(b.angle)}° (INCL ${fDeg(incl)}°) R${f2(b.radius)}`
-        : `${owner ? owner.featureId + ' · ' : ''}${b.direction.toUpperCase()} ${fDeg(b.angle)}° R${f2(b.radius)}`;
+      const angleDeg = Number.isFinite(b.angle) ? b.angle : 0;
+      const radiusMm = Number.isFinite(b.radius) ? b.radius : 0;
+      const dirText = String(b.direction ?? 'up').toUpperCase();
+      const hasIncluded = angleDeg <= 180 + 1e-6;
+      const incl = hasIncluded ? (typeof b.includedAngle === 'number' ? b.includedAngle : includedBendAngle(angleDeg)) : null;
+      const noteText = includeIncludedAngle && incl !== null
+        ? `${owner ? owner.featureId + ' · ' : ''}${dirText} BEND ${fDeg(angleDeg)}° (INCL ${fDeg(incl)}°) R${f2(radiusMm)}`
+        : `${owner ? owner.featureId + ' · ' : ''}${dirText} ${fDeg(angleDeg)}° R${f2(radiusMm)}`;
       labelInputs.push({ id: `bend-${k}`, x: mid[0], y: h - mid[1], text: noteText, fontSize: bendFontSize });
     });
     (flat.forms ?? []).forEach((fm, k) => {
@@ -140,7 +144,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
     <Icon name="straighten" className="accent" />
     <div style={{ flex: 1, minWidth: 0 }}>
       <div className="toast-title">{t('flatPattern.title', { name })}</div>
-      <div className="toast-hint">{t('flatPattern.blankSummary', { w: f2(w), h: f2(h), bends: flat.bends.length, t: f2(flat.thickness), k: flat.kFactor ?? '—' })} · {formatFlatPatternPartLabel(String(flat.fixedFace ?? ''), 0, locale)}</div>
+      <div className="toast-hint">{t('flatPattern.blankSummary', { w: f2(w), h: f2(h), bends: flatBends.length, t: f2(Number.isFinite(flat.thickness) ? flat.thickness : 0), k: flat.kFactor ?? '—' })} · {formatFlatPatternPartLabel(String(flat.fixedFace ?? ''), 0, locale)}</div>
       {onEditSharedRules && <div className="toast-hint">{t('flatPattern.sharedRulesHint')}
         <Button variant="ghost" onClick={onEditSharedRules}>{t('flatPattern.editSharedRules')}</Button>
       </div>}
@@ -158,10 +162,14 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
           const [p, q] = b.centre ?? [[0, 0], [0, 0]], up = b.direction === 'up', mid = b.arc
             ? [(b.arc.start[0] + b.arc.end[0]) / 2, (b.arc.start[1] + b.arc.end[1]) / 2]
             : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-          const incl = typeof b.includedAngle === 'number' ? b.includedAngle : includedBendAngle(b.angle);
-          const noteText = includeIncludedAngle
-            ? `${owner ? owner.featureId + ' · ' : ''}${b.direction.toUpperCase()} BEND ${fDeg(b.angle)}° (INCL ${fDeg(incl)}°) R${f2(b.radius)}`
-            : `${owner ? owner.featureId + ' · ' : ''}${b.direction.toUpperCase()} ${fDeg(b.angle)}° R${f2(b.radius)}`;
+          const angleDeg = Number.isFinite(b.angle) ? b.angle : 0;
+          const radiusMm = Number.isFinite(b.radius) ? b.radius : 0;
+          const dirText = String(b.direction ?? 'up').toUpperCase();
+          const hasIncluded = angleDeg <= 180 + 1e-6;
+          const incl = hasIncluded ? (typeof b.includedAngle === 'number' ? b.includedAngle : includedBendAngle(angleDeg)) : null;
+          const noteText = includeIncludedAngle && incl !== null
+            ? `${owner ? owner.featureId + ' · ' : ''}${dirText} BEND ${fDeg(angleDeg)}° (INCL ${fDeg(incl)}°) R${f2(radiusMm)}`
+            : `${owner ? owner.featureId + ' · ' : ''}${dirText} ${fDeg(angleDeg)}° R${f2(radiusMm)}`;
           let bendGeom: ReactNode = null;
           if (showBendLines) {
             if (b.arc) {
@@ -195,17 +203,21 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
           </g>;
         })}
       </svg>
-      {flat.bends.length > 0 && (
+      {flatBends.length > 0 && (
         <div role="list" aria-label="Flat bend angles" style={{ marginBottom: 6, fontSize: 11, opacity: 0.9 }}>
-          {flat.bends.map((b, k) => {
-            const th = b.angle * Math.PI / 180;
-            const hasIncluded = b.angle <= 180 + 1e-6;
-            const incl = hasIncluded ? (typeof b.includedAngle === 'number' ? b.includedAngle : includedBendAngle(b.angle)) : null;
-            const ba = bendAllowance(th, b.radius, flat.thickness, b.kFactor);
-            const bd = bendDeduction(th, b.radius, flat.thickness, b.kFactor);
+          {flatBends.map((b, k) => {
+            const angleDeg = Number.isFinite(b.angle) ? b.angle : 0;
+            const radiusMm = Number.isFinite(b.radius) ? b.radius : 0;
+            const kFactorVal = Number.isFinite(b.kFactor) ? b.kFactor : (Number.isFinite(flat.kFactor) ? flat.kFactor! : 0.5);
+            const thickMm = Number.isFinite(flat.thickness) ? flat.thickness : 0;
+            const th = angleDeg * Math.PI / 180;
+            const hasIncluded = angleDeg <= 180 + 1e-6;
+            const incl = hasIncluded ? (typeof b.includedAngle === 'number' ? b.includedAngle : includedBendAngle(angleDeg)) : null;
+            const ba = bendAllowance(th, radiusMm, thickMm, kFactorVal);
+            const bd = bendDeduction(th, radiusMm, thickMm, kFactorVal);
             return (
-              <div key={k} role="listitem" data-bend-row={b.name}>
-                <b>{formatFlatPatternPartLabel(b.name, k, locale)}</b> · {formatBendDetailSummary({ direction: b.direction.toUpperCase() === 'UP' ? 'UP' : 'DOWN', bendAngleDeg: b.angle, includedAngleDeg: incl, locale })} · R{f2(b.radius)} · K {f2(b.kFactor)} · BA {f2(ba)}{Number.isFinite(bd) ? ` · BD ${f2(bd)}` : ''}
+              <div key={k} role="listitem" data-bend-row={b.name ?? `bend-${k}`}>
+                <b>{formatFlatPatternPartLabel(String(b.name ?? ''), k, locale)}</b> · {formatBendDetailSummary({ direction: String(b.direction ?? 'up').toUpperCase() === 'UP' ? 'UP' : 'DOWN', bendAngleDeg: angleDeg, includedAngleDeg: incl, locale })} · R{f2(radiusMm)} · K {f2(kFactorVal)} · BA {f2(ba)}{Number.isFinite(bd) ? ` · BD ${f2(bd)}` : ''}
                 {b.table ? ` · ${b.table.table} row ${b.table.rows.join(', ')}${b.table.estimate ? ' (estimate)' : ''}` : ''}
               </div>
             );

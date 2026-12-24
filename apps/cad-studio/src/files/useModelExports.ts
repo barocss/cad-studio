@@ -298,11 +298,19 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     }
   };
   const exportStepFile = async (choice?: StepMeshes, rootScope: StudioStepRootScope = 'all') => {
-    cancelStlExport();
-    copyControl.current?.cancel();
-    const meshes = choice ?? lastStepMeshes();
-    try { localStorage.setItem('studio.stepMeshes', meshes); } catch { /* private mode */ }
-    await stepControl.current!.prepare(meshes, rootScope);
+    try {
+      cancelStlExport();
+      copyControl.current?.cancel();
+      const meshes = choice ?? lastStepMeshes();
+      try { localStorage.setItem('studio.stepMeshes', meshes); } catch { /* private mode */ }
+      await stepControl.current!.prepare(meshes, rootScope);
+    } catch (error) {
+      onNotice({
+        title: studioT(loadStudioLocale(), 'stepExport.writeFailedTitle'),
+        hint: error instanceof Error ? error.message : String(error),
+        detail: '',
+      });
+    }
   };
   const downloadStep = stepControl.current.download;
   const buildSingleBodyStl = async (

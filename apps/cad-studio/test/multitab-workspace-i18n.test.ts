@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   addDocumentTab,
   createDefaultDocumentTabs,
@@ -10,6 +13,7 @@ import {
   selectDocumentTab,
   workspaceTargetForTabKind,
 } from '../src/app/documentTabs';
+import { createDocumentTabDocStore } from '../src/app/documentTabDocs';
 import {
   findMissingI18nKeys,
   formatKernelDiagnostic,
@@ -89,5 +93,42 @@ test('i18n translation helper and KernelDiagnostic localization format EN/KO acc
   assert.equal(
     formatKernelDiagnostic('ko', 'UNKNOWN_CODE'),
     '피처 재생성에 실패했습니다: UNKNOWN_CODE',
+  );
+});
+
+test('#1335: new Part Studio tab isolates undo/redo stacks and invalidates cross-tab workOwnership reservation', () => {
+  const tabs0 = createDefaultDocumentTabs('2026-12-24T00:00:00.000Z');
+  const store = createDocumentTabDocStore(tabs0);
+  const bracketDoc: StudioDoc = {
+    ...emptyDoc(),
+    nodes: [{ id: 'sk0', kind: 'sketch', plane: 'XY', profile: 'rectangle', width: 64, height: 32 }],
+  };
+  store.setSlotMeta('root', {
+    dirty: true,
+    undoStack: [{ doc: emptyDoc(), marker: null }],
+    redoStack: [{ doc: bracketDoc, marker: null }],
+  });
+
+  const tabs1 = addDocumentTab(tabs0, 'part', 'Part Studio 18');
+  const part18Tab = tabs1.tabs.find(tab => tab.id === tabs1.activeTabId)!;
+  const transition = store.addTab(part18Tab, bracketDoc, emptyDoc());
+  assert.equal(transition.changed, true);
+  assert.equal(transition.nextDoc?.nodes.length, 0);
+
+  const part18Meta = store.getSlotMeta(transition.activeSlotId);
+  assert.equal(part18Meta.dirty, false);
+  assert.deepEqual(part18Meta.undoStack, []);
+  assert.deepEqual(part18Meta.redoStack, []);
+
+  // Root slot's undo/redo remain intact and never leak into Part Studio 18.
+  const rootMeta = store.getSlotMeta('root');
+  assert.equal(rootMeta.undoStack?.length, 1);
+  assert.equal(rootMeta.redoStack?.length, 1);
+
+  const sessionSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  assert.match(
+    sessionSrc,
+    /workOwnership\.current = invalidateWork\(workOwnership\.current\);/,
+    '#1335: switchDocumentTabSlot must invalidate cross-tab workOwnership reservations',
   );
 });

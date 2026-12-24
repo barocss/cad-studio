@@ -310,7 +310,7 @@ export function createDocumentTabDocStore<TBinding = unknown>(
     addTab(newTab, currentDoc, initialDoc) {
       const targetSlot = documentSlotForTab(newTab);
       if (!targetSlot) return { changed: false, previousSlotId: activeSlotId, activeSlotId };
-      writeMeta(targetSlot, { dirty: false, projectBinding: null, savedFileName: null });
+      writeMeta(targetSlot, { dirty: false, projectBinding: null, savedFileName: null, undoStack: [], redoStack: [] });
       return switchToTab(newTab, currentDoc, initialDoc ?? emptyDoc());
     },
 
@@ -319,7 +319,7 @@ export function createDocumentTabDocStore<TBinding = unknown>(
       const copySlot = documentSlotForTab(copyTab);
       if (!sourceSlot || !copySlot) return { changed: false, previousSlotId: activeSlotId, activeSlotId };
       const sourceDoc = sourceSlot === activeSlotId ? currentDoc : (docs.get(sourceSlot) ?? emptyDoc());
-      writeMeta(copySlot, { dirty: true, projectBinding: null, savedFileName: null });
+      writeMeta(copySlot, { dirty: true, projectBinding: null, savedFileName: null, undoStack: [], redoStack: [] });
       return switchToTab(copyTab, currentDoc, cloneStudioDoc(sourceDoc));
     },
 

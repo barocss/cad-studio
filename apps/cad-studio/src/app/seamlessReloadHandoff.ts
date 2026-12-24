@@ -1,13 +1,17 @@
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { WorkHistory } from '../state/workOwnership';
 import { RECOVERY_LIMIT, recoveryText, type Recovery, type RecoveryMeta } from './recovery';
 import type { StudioWorkspace } from './workspaceIa';
 
 export const SEAMLESS_RELOAD_HANDOFF_KEY = 'barocss:seamless-reload-handoff';
 export const SEAMLESS_RELOAD_TTL_MS = 60_000;
+const MAX_HANDOFF_HISTORY_ENTRIES = 12;
 
 export interface SeamlessReloadHandoff extends Recovery {
   readonly dirty: boolean;
   readonly workspace: StudioWorkspace;
+  readonly undoStack?: readonly WorkHistory<StudioDoc>[];
+  readonly redoStack?: readonly WorkHistory<StudioDoc>[];
 }
 
 const VALID_WORKSPACES = new Set<StudioWorkspace>([
@@ -19,11 +23,26 @@ const VALID_WORKSPACES = new Set<StudioWorkspace>([
   'Render',
 ]);
 
+function sanitizeHandoffHistory(
+  entries: readonly WorkHistory<StudioDoc>[] | undefined,
+): WorkHistory<StudioDoc>[] | undefined {
+  if (!Array.isArray(entries) || entries.length === 0) return undefined;
+  const out: WorkHistory<StudioDoc>[] = [];
+  for (const item of entries.slice(-MAX_HANDOFF_HISTORY_ENTRIES)) {
+    if (!item || item.documentBoundary) continue;
+    if (item.doc?.format !== 'barocss-cad-model' || !Array.isArray(item.doc.nodes)) continue;
+    const marker = typeof item.marker === 'number' && Number.isFinite(item.marker) ? item.marker : null;
+    out.push({ doc: item.doc, marker });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 /**
  * Synchronously persists the active document, dirty state, workspace, and multi-tab state into
  * `sessionStorage` right before a live deployment stale-chunk reload (`barocss:before-chunk-reload`, #985).
  * Unlike crash recovery, this preserves clean/empty new documents, opened templates, multi-tab slots,
- * and the active workspace so the reload never silently reverts the user to `Bracket-01`.
+ * active Undo/Redo stacks (when within budget), and the active workspace so the reload never silently
+ * reverts the user to `Bracket-01`.
  */
 export function writeSeamlessReloadHandoff(
   input: {
@@ -32,6 +51,8 @@ export function writeSeamlessReloadHandoff(
     readonly dirty: boolean;
     readonly workspace: StudioWorkspace;
     readonly meta?: RecoveryMeta;
+    readonly undoStack?: readonly WorkHistory<StudioDoc>[];
+    readonly redoStack?: readonly WorkHistory<StudioDoc>[];
     readonly now?: number;
   },
   storage: Pick<Storage, 'setItem' | 'removeItem'> | null =
@@ -50,12 +71,23 @@ export function writeSeamlessReloadHandoff(
   }
   try {
     const parsed = JSON.parse(baseText) as Recovery;
-    const payload: SeamlessReloadHandoff = {
+    const basePayload: SeamlessReloadHandoff = {
       ...parsed,
       dirty: Boolean(input.dirty),
       workspace: VALID_WORKSPACES.has(input.workspace) ? input.workspace : 'Design',
     };
-    storage.setItem(SEAMLESS_RELOAD_HANDOFF_KEY, JSON.stringify(payload));
+    const undoStack = sanitizeHandoffHistory(input.undoStack);
+    const redoStack = sanitizeHandoffHistory(input.redoStack);
+    const withHistory: SeamlessReloadHandoff = {
+      ...basePayload,
+      ...(undoStack ? { undoStack } : {}),
+      ...(redoStack ? { redoStack } : {}),
+    };
+    const withHistoryJson = JSON.stringify(withHistory);
+    const serialized = withHistoryJson.length <= RECOVERY_LIMIT
+      ? withHistoryJson
+      : JSON.stringify(basePayload);
+    storage.setItem(SEAMLESS_RELOAD_HANDOFF_KEY, serialized);
     return 'ok';
   } catch {
     try {
@@ -104,10 +136,14 @@ export function consumeSeamlessReloadHandoff(
       typeof parsed.workspace === 'string' && VALID_WORKSPACES.has(parsed.workspace as StudioWorkspace)
         ? (parsed.workspace as StudioWorkspace)
         : 'Design';
+    const undoStack = sanitizeHandoffHistory(parsed.undoStack);
+    const redoStack = sanitizeHandoffHistory(parsed.redoStack);
     return {
       ...(parsed as Recovery),
       dirty: Boolean(parsed.dirty),
       workspace,
+      ...(undoStack ? { undoStack } : {}),
+      ...(redoStack ? { redoStack } : {}),
     };
   } catch {
     return null;

@@ -59,14 +59,16 @@ const InstanceInspector = lazyNamed(() => import('../../ui/InstanceInspector'), 
 const SelectedInstancesPanel = lazyNamed(() => import('../../ui/SelectedInstancesPanel'), 'SelectedInstancesPanel');
 const OpenPathSweepCard = lazyNamed(loadOpenPathSweepCard, 'OpenPathSweepCard');
 const ClearancePanel = lazyNamed(() => import('../../viewport/ClearancePanel'), 'ClearancePanel');
-const RobotInspector = lazyNamed(() => import('../../robot/RobotInspector'), 'RobotInspector');
+const loadRobotInspector = () => import('../../robot/RobotInspector');
+const loadGravityExperimentPanel = () => import('../../ui/GravityExperimentPanel');
+const RobotInspector = lazyNamed(loadRobotInspector, 'RobotInspector');
 const AssemblyCutHud = lazyNamed(() => import('../../ui/AssemblyCutHud'), 'AssemblyCutHud');
 const AssemblyStepsPanel = lazyNamed(() => import('../../ui/AssemblyStepsPanel'), 'AssemblyStepsPanel');
 const BridgeCurvePanel = lazyNamed(() => import('../../ui/BridgeCurvePanel'), 'BridgeCurvePanel');
 const CagePanel = lazyNamed(() => import('../../ui/CagePanel'), 'CagePanel');
 const DirectFillPanel = lazyNamed(() => import('../../ui/DirectFillPanel'), 'DirectFillPanel');
 const DirectInspector = lazyNamed(() => import('../../ui/DirectInspector'), 'DirectInspector');
-const GravityExperimentPanel = lazyNamed(() => import('../../ui/GravityExperimentPanel'), 'GravityExperimentPanel');
+const GravityExperimentPanel = lazyNamed(loadGravityExperimentPanel, 'GravityExperimentPanel');
 const InsetSourceReview = lazyNamed(() => import('../../ui/InsetSourceReview'), 'InsetSourceReview');
 const KicadPcbPanel = lazyNamed(() => import('../../ui/KicadPcbPanel'), 'KicadPcbPanel');
 const loadLibraryPanel = () => import('../../ui/LibraryPanel');
@@ -225,6 +227,8 @@ export function StudioInspectorColumn({
       void loadHistoryFeatureEditor().catch(() => {});
       void loadManufactureWorkspacePanel().catch(() => {});
       void loadLibraryPanel().catch(() => {});
+      void loadRobotInspector().catch(() => {});
+      void loadGravityExperimentPanel().catch(() => {});
     };
     const win = window as unknown as { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void };
     if (typeof win.requestIdleCallback === 'function') {
