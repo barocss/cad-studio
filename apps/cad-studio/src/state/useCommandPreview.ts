@@ -23,6 +23,7 @@ import { awaitingBandSurfaceSides, awaitingMirrorPlane, awaitingStudioRevolveAxi
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { commandNumberRule, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
 import { isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../app/commandZeroNeutral';
+import { PATTERN_MAX_SAFE_COUNT } from '../app/gizmoSafeLimits';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
 import type { EngineClient, ProposalOverlay } from '../engine/client';
 import { buildDragToolProposalOverlay, DRAG_OVERLAY_SETTLE_MS, extractDragToolPreviewSpec } from '../app/dragToolPreview';
@@ -192,6 +193,33 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         return;
       }
       for (const field of fields) {
+        if (
+          field.kind === 'count'
+          && (active.cmd.id === 'linear-pattern'
+            || active.cmd.id === 'linear-feature-pattern'
+            || active.cmd.id === 'curve-body-pattern')
+        ) {
+          const rawCount = Number(active.values[field.key]);
+          const minCount = field.min ?? (field.key === 'count2' ? 1 : 2);
+          const maxCount = Math.min(field.max ?? PATTERN_MAX_SAFE_COUNT, PATTERN_MAX_SAFE_COUNT);
+          if (!Number.isInteger(rawCount) || rawCount < minCount || rawCount > maxCount) {
+            lifetime.current.retire();
+            previewRun.current.next = null;
+            previewFor.current = null;
+            setPreviewBodies(null);
+            const locale = loadStudioLocale();
+            setActive(a => a === active ? {
+              ...a,
+              preview: 'error',
+              error: {
+                title: studioT(locale, 'command.validation.invalidField', { field: field.label }),
+                hint: studioT(locale, 'hud.pattern.countMaxHint', { min: String(minCount), max: String(maxCount) }),
+                detail: '',
+              },
+            } : a);
+            return;
+          }
+        }
         const rule = commandNumberRule(active.cmd.id, field.key, active.values.op, field);
         if (!rule || !featureNumberInvalid(active.values[field.key], rule)) continue;
         if (isZeroDeltaNeutralField(active.cmd.id, field.key, active.values, active.ctx, active.fillet)) {
@@ -426,7 +454,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
             const outputs = result.bodies.filter(body => body.ref?.node === candidate.nodes.length - 1);
             const pieces = outputs.reduce((total, body) => total + (body.pieces ?? 1), 0);
             if (target) extrudeResult = { target: joining && ctx.extrudeJoinLooks?.nameOf ? ctx.extrudeJoinLooks.nameOf(target) : bodyName(ctx.doc, target), pieces,
-              solid: outputs.length > 0 && outputs.every(body => body.family === 'upright') };
+              solid: outputs.length > 0 && outputs.every(body => body.ref?.side === 'solid' && body.family !== 'surface' && body.family !== 'point-cloud') };
           }
           if (joining && (!joinReceipt || result.revision !== revision || !extrudeResult?.solid || extrudeResult.pieces !== 1)) {
             refuseJoin('Join target unavailable', 'Choose New body or change the distance.');

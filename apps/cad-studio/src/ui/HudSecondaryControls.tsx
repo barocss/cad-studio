@@ -69,6 +69,21 @@ export function HudAllEdgesScopeBar({
       ? active.ctx.selection.edges.filter(e => e.body === targetBodyIdx).map(e => e.edge)
       : [],
   );
+  // When Fillet/Chamfer targets selected face(s) directly (selection.edges empty), derive sharp
+  // boundary edges of those faces so zero-neutral preview (radius = 0) never drops to "0 / N" (#1317).
+  if (pickedSet.size === 0 && targetBodyIdx !== null && body?.mesh) {
+    const faceSet = new Set(
+      active.ctx.selection.faces.filter(f => f.body === targetBodyIdx).map(f => f.face),
+    );
+    if (faceSet.size > 0) {
+      for (const se of sharpEdges) {
+        const meshEdge = body.mesh.edges[se.edge];
+        if (meshEdge && (faceSet.has(meshEdge.faces[0]) || faceSet.has(meshEdge.faces[1]))) {
+          pickedSet.add(se.edge);
+        }
+      }
+    }
+  }
   const totalNativeNames = new Set(
     body ? sharpEdges.flatMap(e => body.mesh?.edges[e.edge]?.names ?? []) : [],
   );

@@ -6,13 +6,23 @@ import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult, type Vec3 } from '@barocss/cad-model/engine';
 import type { Selection } from '@barocss/cad-model/app';
 import {
+  resolveChamferAngleGizmoSpec,
+  resolveChamferSecondaryHandleSpec,
   resolveCircularPatternRingSpec,
+  resolveCurvePatternHandleSpecs,
   resolveFilletEndRadiusHandleSpec,
+  resolveLoftHandleSpecs,
   resolveMirrorOffsetHandleSpec,
+  resolvePipeWallHandleSpec,
   resolveRibWidthHandleSpec,
+  resolveShellPerFaceHandleSpecs,
   resolveShellThicknessHandleSpec,
+  resolveSweepCurveGizmoSpecs,
   resolveThinExtrudeThicknessHandleSpec,
 } from '../src/viewport/useCommandGizmos';
+import { resolveCurvePatternGuideSpec } from '../src/viewport/curvePatternGuide';
+import { syncParametricBoxMadeValues } from '../src/app/directEditInverseBridge';
+import { formatTreeFeatureLabel, translateNoticeText } from '../src/i18n/fieldsRibbonI18n';
 
 const SRC_ROOT = path.resolve(import.meta.dirname, '../src');
 
@@ -288,8 +298,139 @@ test('Wave 40 i18n: strict EN/KO key parity in viewport.json including new Wave 
   const en = JSON.parse(fs.readFileSync(path.join(SRC_ROOT, 'i18n/locales/en/viewport.json'), 'utf8')) as Record<string, string>;
   const ko = JSON.parse(fs.readFileSync(path.join(SRC_ROOT, 'i18n/locales/ko/viewport.json'), 'utf8')) as Record<string, string>;
   assert.deepEqual(Object.keys(en).sort(), Object.keys(ko).sort());
-  for (const key of ['viewport.gizmo.circularSpan', 'viewport.mirrorGizmo.planeGroup']) {
+  for (const key of [
+    'viewport.gizmo.circularSpan',
+    'viewport.mirrorGizmo.planeGroup',
+    'viewport.gizmo.loftStartTangent',
+    'viewport.gizmo.loftEndTangent',
+    'viewport.gizmo.sweepTwist',
+    'viewport.gizmo.sweepScale',
+    'viewport.gizmo.pipeWall',
+    'viewport.gizmo.curveSpacing',
+    'viewport.gizmo.curveCount',
+    'viewport.gizmo.curveStartOffset',
+  ]) {
     assert.ok(en[key] && en[key].trim().length > 0, `EN missing ${key}`);
     assert.ok(ko[key] && ko[key].trim().length > 0, `KO missing ${key}`);
+  }
+});
+
+test('QA Wave 2B (#1322): Loft, Sweep-curve, Curve Pattern, per-face Shell, variable Fillet & asymmetric Chamfer 3D gizmos', () => {
+  // 1. Loft: parallel sketches at Z=0 and Z=25 produce startMagnitude & endMagnitude handles
+  let loftDoc = emptyDoc();
+  loftDoc = withNode(loftDoc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20] });
+  loftDoc = withNode(loftDoc, {
+    kind: 'sketch',
+    plane: { origin: [0, 0, 25], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+    profile: 'circle',
+    center: [10, 10],
+    radius: 8,
+  });
+  const loftHandles = resolveLoftHandleSpecs(
+    { cmd: { id: 'loft' }, ctx: { doc: loftDoc, selection: { ...emptySelection(), sketches: [0, 1] } }, values: {} },
+    [],
+  );
+  assert.equal(loftHandles.length, 2, 'loft must expose startMagnitude and endMagnitude handles');
+  assert.deepEqual(loftHandles.map(h => h.key), ['startMagnitude', 'endMagnitude']);
+  assert.ok(Math.abs(loftHandles[0]!.at[2] - 0) < 1e-6);
+  assert.ok(Math.abs(loftHandles[1]!.at[2] - 25) < 1e-6);
+  assert.ok(dot(loftHandles[0]!.dir, [0, 0, 1]) > 0.99);
+  assert.ok(dot(loftHandles[1]!.dir, [0, 0, -1]) > 0.99);
+
+  // 2. Sweep-curve: end twist arc + radial end scale handle
+  const boxBodies = makeBoxBody([0, 0], [20, 10], 10);
+  const sweepSpecs = resolveSweepCurveGizmoSpecs(
+    {
+      cmd: { id: 'sweep-curve' },
+      ctx: { doc: emptyDoc(), selection: { ...emptySelection(), edges: [{ body: 0, edge: 0 }] } },
+      values: { sweepTwist: 30, sweepScale: 1.5 },
+    },
+    boxBodies,
+  );
+  assert.ok(sweepSpecs, 'sweep-curve must resolve end twist ring and scale handle');
+  assert.equal(sweepSpecs.twistRing.value, 30);
+  assert.equal(sweepSpecs.twistRing.min, -180);
+  assert.equal(sweepSpecs.twistRing.max, 180);
+  assert.equal(sweepSpecs.scaleHandle.key, 'sweepScale');
+  assert.ok(Math.abs(dot(sweepSpecs.twistRing.axis, sweepSpecs.scaleHandle.dir)) < 1e-6);
+
+  // 3. Curve Pattern: draggable spacing / count / startOffset handles along guide curve
+  let curveDoc = emptyDoc();
+  curveDoc = withNode(curveDoc, { kind: 'sketch', profile: 'polygon', closed: false, points: [[0, 0], [50, 0], [50, 50]] });
+  const guideSpacing = resolveCurvePatternGuideSpec(curveDoc, boxBodies, { guide: 'sketch:0', spacingMode: 'spacing', spacing: 15, startOffset: 0, endOffset: 0 });
+  assert.ok(guideSpacing);
+  const spacingHandles = resolveCurvePatternHandleSpecs(
+    { cmd: { id: 'curve-body-pattern' }, values: { guide: 'sketch:0', spacingMode: 'spacing', spacing: 15, startOffset: 0 } },
+    guideSpacing,
+  );
+  assert.deepEqual(spacingHandles.map(h => h.key), ['spacing', 'startOffset']);
+  const countHandles = resolveCurvePatternHandleSpecs(
+    { cmd: { id: 'curve-body-pattern' }, values: { guide: 'sketch:0', spacingMode: 'count', count: 5, startOffset: 0 } },
+    guideSpacing,
+  );
+  assert.deepEqual(countHandles.map(h => h.key), ['count', 'startOffset']);
+
+  // 4. Shell per-face mode: individual inward thickness handles for all 6 box walls
+  const perFaceHandles = resolveShellPerFaceHandleSpecs(
+    {
+      cmd: { id: 'shell' },
+      ctx: { selection: { ...emptySelection(), bodies: [0] } },
+      values: { wallMode: 'per-face', bottomWall: 2, topWall: 2, frontWall: 1.5, backWall: 1.5, leftWall: 3, rightWall: 3 },
+    },
+    boxBodies,
+  );
+  assert.equal(perFaceHandles.length, 6, 'per-face box shell must expose 6 wall thickness handles');
+  assert.deepEqual(perFaceHandles.find(h => h.key === 'topWall')?.dir, [0, 0, -1]);
+  assert.deepEqual(perFaceHandles.find(h => h.key === 'bottomWall')?.dir, [0, 0, 1]);
+
+  // 5. Variable Fillet with fillet.radiusMode === 'varying' & face-only selection
+  const varFaceEndR = resolveFilletEndRadiusHandleSpec(
+    { cmd: { id: 'fillet' }, ctx: { selection: { ...emptySelection(), faces: [{ body: 0, face: 0 }] } }, values: { radius: 2, endRadius: 0 }, fillet: { radiusMode: 'varying' } },
+    boxBodies,
+    { at: [0, 0, 10], dir: [0, 0, 1] },
+  );
+  assert.ok(varFaceEndR && varFaceEndR.key === 'endRadius');
+
+  // 6. Asymmetric Chamfer (two-distance / two-distances & distance-angle)
+  const cham2 = resolveChamferSecondaryHandleSpec({ at: [10, 0, 10], dir: [0, 0, 1] }, [1, 0, 0], { profile: 'two-distances', distance: 2, distance2: 4 });
+  assert.ok(cham2 && cham2.key === 'distance2');
+  const chamAng = resolveChamferAngleGizmoSpec({ at: [10, 0, 10], dir: [0, 0, 1] }, [1, 0, 0], { profile: 'distance-angle', distance: 2, angle: 30 });
+  assert.ok(chamAng && chamAng.value === 30);
+});
+
+test('QA Wave 2B (#1318, #1317): Pipe wall handle, KO localization, pattern invalid count suppression & box made.values sync', () => {
+  const boxBodies = makeBoxBody([0, 0], [64, 32], 8);
+
+  // Pipe wall 3D handle
+  const wallHandle = resolvePipeWallHandleSpec(
+    { cmd: { id: 'pipe' }, ctx: { selection: emptySelection() }, values: { wall: 1.5 } },
+    boxBodies,
+    [{ key: 'h', at: [0, 0, 10], dir: [0, 0, 1] }],
+  );
+  assert.ok(wallHandle && wallHandle.key === 'wall');
+  assert.ok(Math.abs(dot(wallHandle.dir, [0, 0, 1])) < 1e-6);
+
+  // KO localization of tight-bend sweep toast & timeline open-path-sweep / Pipe Ø8 labels
+  const koToast = translateNoticeText('ko', 'The path bends too tightly for this profile');
+  assert.ok(!/The path bends too tightly/i.test(koToast) && koToast.includes('경로'));
+  assert.equal(formatTreeFeatureLabel('open-path-sweep', 'ko'), '파이프');
+  assert.equal(formatTreeFeatureLabel('Pipe Ø8', 'ko'), '파이프 Ø8');
+
+  // Circular pattern suppresses canvas ring/pill when count is invalid (< 2 or > 64)
+  const sel: Selection = { ...emptySelection(), bodies: [0] };
+  assert.equal(resolveCircularPatternRingSpec({ cmd: { id: 'circular-pattern' }, ctx: { selection: sel }, values: { axis: 'z', span: 360, count: 1 } }, boxBodies), null);
+  assert.equal(resolveCircularPatternRingSpec({ cmd: { id: 'circular-pattern' }, ctx: { selection: sel }, values: { axis: 'z', span: 360, count: 500 } }, boxBodies), null);
+
+  // syncParametricBoxMadeValues updates Box 64×32×8 -> 64×32×18 on direct-edit inverse (+0)
+  let boxDoc = emptyDoc();
+  boxDoc = withNode(boxDoc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [64, 32] });
+  boxDoc = withNode(boxDoc, { kind: 'extrude', sketch: 0, height: 18, made: { command: 'box', nodes: 2, values: { w: 64, d: 32, h: 8 } } });
+  const synced = syncParametricBoxMadeValues(boxDoc, 1);
+  const extNode = synced.nodes[1];
+  assert.equal(extNode?.kind, 'extrude');
+  if (extNode?.kind === 'extrude') {
+    assert.equal(extNode.made?.values?.h, 18);
+    assert.equal(extNode.made?.values?.w, 64);
+    assert.equal(extNode.made?.values?.d, 32);
   }
 });

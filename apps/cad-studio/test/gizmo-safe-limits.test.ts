@@ -168,3 +168,16 @@ test('multi-region Extrude keeps 3D draft arc gizmo and tight line-arc loops bou
   assert.equal(evaluateDoc({ version: 1, parameters: {}, nodes: [narrowTabSketch, { kind: 'extrude', sketch: 0, height: 12, draft: maxSafe! }] }).ok, true);
   assert.equal(evaluateDoc({ version: 1, parameters: {}, nodes: [narrowTabSketch, { kind: 'extrude', sketch: 0, height: 12, draft: 5 }] }).ok, false);
 });
+
+test('linear & curve pattern count proactively caps at 64 so count=500 is blocked before evaluation (#1317)', () => {
+  for (const cmdId of ['linear-pattern', 'linear-feature-pattern', 'curve-body-pattern'] as const) {
+    const active = {
+      cmd: { id: cmdId },
+      ctx: { doc: { version: 1, parameters: {}, nodes: [] }, bodies: [], selection: { bodies: [0], faces: [], edges: [], sketches: [] } },
+      values: { count: 500, count2: 1 },
+      preview: 'ok',
+    } as unknown as Active;
+    assert.equal(resolveProactiveFieldMax(active, 'count', []), 64);
+    assert.equal(resolveProactiveFieldMax(active, 'count2', []), 64);
+  }
+});

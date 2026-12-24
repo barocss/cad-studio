@@ -91,6 +91,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
   const [scaleDraft, setScaleDraft] = useState(String(initialMeta?.scaleFactor ?? 1));
   const [frameLawMode, setFrameLawMode] = useState<SweepFrameLawMode>(initialMeta?.frameLawMode ?? 'auto');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<'diameter' | 'wall' | 'width' | 'height' | null>(null);
   const [pickedSketchIdx, setPickedSketchIdx] = useState<number | null>(
     initialMeta?.profileKind === 'existing-sketch'
       ? initialMeta.sectionSketch
@@ -163,9 +164,8 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
   const parsedTwist = parseTwist(twistDraft);
   const parsedScale = parseScale(scaleDraft);
 
-  const showSweepLaws = mode === 'live-edit';
-  const lawCompat = showSweepLaws
-    ? assessSweepLawCompatibility({
+  const showSweepLaws = true;
+  const lawCompat = assessSweepLawCompatibility({
         isClosedPath: isPathClosed,
         profileKind: activeKind,
         widthMm: parsedWidth,
@@ -174,8 +174,16 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
         twistDeg: parsedTwist,
         scaleFactor: parsedScale,
         frameLawMode,
-      })
-    : { ok: true, usesExactCubic: false };
+      });
+
+  const handleRestoreSafeValues = () => {
+    setDiameterDraft(String(initialMeta?.diameterMm ?? 8));
+    setWallDraft(String(initialMeta?.wallMm ?? 0));
+    setWidthDraft(String(initialMeta?.widthMm ?? 8));
+    setHeightDraft(String(initialMeta?.heightMm ?? 6));
+    setValidationError(null);
+    setInvalidField(null);
+  };
 
   const handleSubmit = () => {
     const fallbackDiameter = initialMeta?.diameterMm ?? 8;
@@ -184,15 +192,39 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
       const requestedDiameter = cleanNumeric(diameterDraft);
       try {
         diameterMm = assertValidPipeDiameterMm(requestedDiameter);
-        setValidationError(null);
       } catch {
         setValidationError(t('pipe.validation.invalidDiameter'));
-        setDiameterDraft(String(fallbackDiameter));
+        setInvalidField('diameter');
         return;
       }
-    } else {
-      setValidationError(null);
+      const rawWall = cleanNumeric(wallDraft);
+      if (wallDraft.trim() !== '' && (!Number.isFinite(rawWall) || rawWall < 0)) {
+        setValidationError(t('sketch.sweepBridge.wallExceedsHalfSpan', { wall: wallDraft.trim(), max: String(Math.round((diameterMm / 2) * 100) / 100) }));
+        setInvalidField('wall');
+        return;
+      }
+      const radiusMm = diameterMm / 2;
+      if (Number.isFinite(rawWall) && rawWall >= radiusMm) {
+        setValidationError(t('sketch.sweepBridge.wallExceedsHalfSpan', { wall: String(rawWall), max: String(Math.round(radiusMm * 100) / 100) }));
+        setInvalidField('wall');
+        return;
+      }
+    } else if (activeKind === 'rectangle') {
+      const rawW = cleanNumeric(widthDraft);
+      const rawH = cleanNumeric(heightDraft);
+      if (!Number.isFinite(rawW) || rawW <= 0) {
+        setValidationError(t('pipe.validation.invalidDiameter'));
+        setInvalidField('width');
+        return;
+      }
+      if (!Number.isFinite(rawH) || rawH <= 0) {
+        setValidationError(t('pipe.validation.invalidDiameter'));
+        setInvalidField('height');
+        return;
+      }
     }
+    setValidationError(null);
+    setInvalidField(null);
     const wallMm = parseNonNegative(wallDraft);
     const widthMm = parsePositive(widthDraft, 8);
     const heightMm = parsePositive(heightDraft, 6);
@@ -221,9 +253,9 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
       widthMm,
       heightMm,
       existingProfileSketchIndex: pickedSketchIdx ?? closedProfileOptions[0]?.index,
-      twistDeg: 0,
-      scaleFactor: 1,
-      frameLawMode: 'auto',
+      twistDeg,
+      scaleFactor,
+      frameLawMode,
     });
   };
 
@@ -347,10 +379,11 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
                 type="text"
                 inputMode="decimal"
                 aria-label={t('sketch.sweepBridge.diameter')}
+                aria-invalid={invalidField === 'diameter' || undefined}
                 value={diameterDraft}
                 data-open-path-sweep-diameter="true"
                 className="h-6 w-12 border-0 bg-transparent px-0 text-right font-mono text-[13px] shadow-none focus-visible:ring-0"
-                onChange={e => { setDiameterDraft(e.target.value); if (validationError) setValidationError(null); }}
+                onChange={e => { setDiameterDraft(e.target.value); if (validationError) { setValidationError(null); setInvalidField(null); } }}
                 onKeyDown={stopKeys}
               />
               <span className="text-[11px] text-muted-foreground">mm</span>
@@ -363,11 +396,12 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
                 type="text"
                 inputMode="decimal"
                 aria-label={t('sketch.sweepBridge.wall')}
+                aria-invalid={invalidField === 'wall' || undefined}
                 placeholder="0"
                 value={wallDraft}
                 data-open-path-sweep-wall="true"
                 className="h-6 w-10 border-0 bg-transparent px-0 text-right font-mono text-[13px] shadow-none focus-visible:ring-0"
-                onChange={e => setWallDraft(e.target.value)}
+                onChange={e => { setWallDraft(e.target.value); if (validationError) { setValidationError(null); setInvalidField(null); } }}
                 onKeyDown={stopKeys}
               />
               <span className="text-[11px] text-muted-foreground">mm</span>
@@ -539,9 +573,19 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
         <div
           role="alert"
           data-open-path-sweep-error="true"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[12px] text-destructive"
+          className="flex flex-col gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[12px] text-destructive"
         >
-          {validationError}
+          <span>{validationError}</span>
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            className="h-[26px] w-full text-[12px]"
+            data-open-path-sweep-restore-safe="true"
+            onClick={handleRestoreSafeValues}
+          >
+            {t('sketch.sweepBridge.restoreSafeValue')}
+          </Button>
         </div>
       )}
 

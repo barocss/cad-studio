@@ -381,11 +381,23 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   };
   const renderField = (input: Field, index: number) => {
     const fieldBase = { ...input, label: commandFieldLabel(active.cmd.id, active.fillet, input.key, input.label) };
+    const isBoundedPatternCount =
+      fieldBase.kind === 'count'
+      && (active.cmd.id === 'linear-pattern'
+        || active.cmd.id === 'linear-feature-pattern'
+        || active.cmd.id === 'curve-body-pattern')
+      && (fieldBase.key === 'count' || fieldBase.key === 'count2');
     const field = active.cmd.id === 'prism' && fieldBase.key === 'n' && fieldBase.kind === 'count'
       ? { ...fieldBase, max: 64 }
-      : fieldBase;
+      : isBoundedPatternCount
+        ? { ...fieldBase, min: fieldBase.min ?? (fieldBase.key === 'count2' ? 1 : 2), max: Math.min(fieldBase.max ?? 64, 64) }
+        : fieldBase;
     const value = active.values[field.key], ref = index === 0 ? captureFirst : undefined;
-    const showCountRange = field.kind === 'count' && (((active.cmd.id === 'circular-pattern' || active.cmd.id === 'circular-feature-pattern') && field.key === 'count') || (active.cmd.id === 'hole' && field.key === 'pn'));
+    const showCountRange = field.kind === 'count' && (
+      ((active.cmd.id === 'circular-pattern' || active.cmd.id === 'circular-feature-pattern') && field.key === 'count')
+      || isBoundedPatternCount
+      || (active.cmd.id === 'hole' && field.key === 'pn')
+    );
     const invalidCount = showCountRange && (!Number.isInteger(Number(value)) || Number(value) < (field.min ?? -Infinity) || Number(value) > (field.max ?? Infinity));
     const numberRule = commandNumberRule(active.cmd.id, field.key, active.values.op, field);
     const fieldZeroNeutral = isZeroDeltaNeutralField(active.cmd.id, field.key, active.values, active.ctx, active.fillet);
@@ -839,7 +851,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             onUpdateDraft={next => updateExprDraft(field.key, next)}
             onCommit={(raw, promos) => commitExpression(raw, promos)}
           />
-        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber && numberRule ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={nativeInputStep} min={numberRule === 'nonzero' ? undefined : domainFieldMeta.minOverride ?? bounds.min ?? field.min} max={Number.isFinite(resolvedMaxB) ? resolvedMaxB : undefined} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
+        : <Input className={FIELD + ' pr-11!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber && numberRule ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={nativeInputStep} min={numberRule === 'nonzero' ? undefined : domainFieldMeta.minOverride ?? bounds.min ?? field.min} max={Number.isFinite(resolvedMaxB) ? resolvedMaxB : undefined} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
             onPaste={e => {
               const pasted = e.clipboardData.getData('text');
               if (!isExpressionText(pasted)) return;
@@ -890,6 +902,40 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             ⇄
           </Button>
         )}
+        {!editingExpr && (active.cmd.id === 'linear-pattern' || active.cmd.id === 'linear-feature-pattern') && field.key === 'spacing' && (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="ml-1 h-7 shrink-0 px-1.5 text-[12px] font-medium"
+            data-linear-pattern-flip="true"
+            aria-label={t('hud.flipLinearPatternDirection')}
+            title={t('hud.flipLinearPatternDirection')}
+            onClick={() => {
+              const cur = Number(value);
+              onChange('spacing', Number.isFinite(cur) && Math.abs(cur) > 1e-6 ? -cur : -20, active);
+            }}
+          >
+            ⇄
+          </Button>
+        )}
+        {!editingExpr && active.cmd.id === 'revolve' && (field.key === 'deg' || field.key === 'angle') && (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="ml-1 h-7 shrink-0 px-1.5 text-[12px] font-medium"
+            data-revolve-flip="true"
+            aria-label={t('hud.flipRevolveDirection')}
+            title={t('hud.flipRevolveDirection')}
+            onClick={() => {
+              const cur = Number(value);
+              onChange(field.key, Number.isFinite(cur) && Math.abs(cur) > 1e-6 ? -cur : -90, active);
+            }}
+          >
+            ⇄
+          </Button>
+        )}
         {!editingExpr && committedBinding && (
           <Button
             type="button"
@@ -931,10 +977,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         )}</span>;
       const isQuickSliderField =
         (field.kind === 'mm' || field.kind === 'deg')
-        && ['radius', 'r', 'distance', 'distance2', 'endRadius', 't', 'wallThickness', 'spacing', 'angle', 'deg', 'deg2', 'draft', 'offset', 'h', 'h2', 'd', 'depth', 'cd', 'ch'].includes(field.key);
+        && ['radius', 'r', 'distance', 'distance2', 'endRadius', 't', 'wallThickness', 'spacing', 'span', 'angle', 'deg', 'deg2', 'draft', 'offset', 'h', 'h2', 'd', 'depth', 'cd', 'ch'].includes(field.key);
       const showQuickSlider =
         !editingExpr
         && isQuickSliderField
+        && !invalidNumber
         && value !== ''
         && Number.isFinite(Number(value));
       if (isQuickSliderField) {

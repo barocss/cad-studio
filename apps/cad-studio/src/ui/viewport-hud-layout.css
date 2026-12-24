@@ -3684,15 +3684,20 @@
   box-shadow: none;
   background: transparent;
   height: 100%;
-  padding-right: 42px;
+  padding-right: 44px;
   font-size: 12px;
   font-weight: 500;
 }
 
 .studio.ia-3panel .dock .hud .num-box > em {
+  position: absolute;
   right: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
   font-style: normal;
   font-size: 11px;
+  line-height: 1;
   color: var(--muted, #64748b);
 }
 

@@ -364,5 +364,6 @@
   "diagnostic.notice.alreadyHorizontal": "Already horizontal.",
   "diagnostic.notice.openPathSweep": "Open-path sweep",
   "diagnostic.notice.thinExtrude": "Thin extrude",
-  "diagnostic.notice.measuredValue": "Measured: {value}"
+  "diagnostic.notice.measuredValue": "Measured: {value}",
+  "diagnostic.notice.sweepPathTooTight": "The path bends too tightly for this profile. Reduce the diameter or increase the bend radius."
 }

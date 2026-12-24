@@ -500,5 +500,13 @@
   "playback.assemblyTimeline.readoutExplode": "Explode {pct}%",
   "playback.assemblyTimeline.readoutCamera": "Cam {az}° / {el}°",
   "playback.assemblyTimeline.readoutSection": "Section {offset} mm",
-  "playback.assemblyTimeline.readoutMates": "{count} mate(s)"
+  "playback.assemblyTimeline.readoutMates": "{count} mate(s)",
+  "viewport.gizmo.loftStartTangent": "Start tangent",
+  "viewport.gizmo.loftEndTangent": "End tangent",
+  "viewport.gizmo.sweepTwist": "Twist",
+  "viewport.gizmo.sweepScale": "End scale",
+  "viewport.gizmo.pipeWall": "Wall",
+  "viewport.gizmo.curveSpacing": "Spacing",
+  "viewport.gizmo.curveCount": "Count",
+  "viewport.gizmo.curveStartOffset": "Start offset"
 }
