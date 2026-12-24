@@ -29,8 +29,16 @@ function collectShape2DPoints(shape: SketchShape): [number, number][] {
         [shape.a[0], shape.a[1]],
         [shape.b[0], shape.b[1]],
       ];
-    case 'polygon':
-      return shape.points.map(p => [p[0], p[1]] as [number, number]);
+    case 'polygon': {
+      const pts: [number, number][] = shape.points.map(p => [p[0], p[1]] as [number, number]);
+      if (shape.beziers) {
+        for (const seg of shape.beziers) {
+          if (!seg) continue;
+          pts.push([seg.cp1[0], seg.cp1[1]], [seg.cp2[0], seg.cp2[1]]);
+        }
+      }
+      return pts;
+    }
     case 'bezier':
       return shape.poles.map(p => [p[0], p[1]] as [number, number]);
     default:

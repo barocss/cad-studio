@@ -30,6 +30,11 @@ function shapeBounds(bounds: Bounds, shape: SketchShape, parameters: Readonly<Re
       for (const attached of shape.circles ?? []) circle(bounds, attached.c, attached.r);
       const n = shape.points.length;
       for (let i = 0; i < (shape.closed ? n : n - 1); i++) {
+        const bez = shape.beziers?.[i] ?? null;
+        if (bez && bez.cp1.every(Number.isFinite) && bez.cp2.every(Number.isFinite)) {
+          include(bounds, bez.cp1);
+          include(bounds, bez.cp2);
+        }
         const bulge = shape.bulges?.[i] ?? 0, a = shape.points[i], b = shape.points[(i + 1) % n];
         if (!bulge || !Number.isFinite(bulge) || !a.every(Number.isFinite) || !b.every(Number.isFinite) || (a[0] === b[0] && a[1] === b[1])) continue;
         const arc = arcOf(a, b, bulge);
