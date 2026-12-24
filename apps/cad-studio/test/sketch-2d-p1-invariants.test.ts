@@ -1,12 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { xyPlane, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { withIds, xyPlane, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import {
   flattenSketchBooleanGroup,
   resolveBooleanTargetIndices,
 } from '../src/sketch/vectorNetworkSketch';
 import { getSketchShapes, hitTestSketchShape } from '../src/sketch/sketch2dTransform';
-import { resolveSmartAutoRegionProfile } from '../src/sketch/sketchUxV2';
+import { reconcileSelectedRegionIds, resolveSmartAutoRegionProfile } from '../src/sketch/sketchUxV2';
 import {
   resolvePreselectedParallelDimension,
   resolveTwoSegmentParallelDimension,
@@ -17,7 +17,8 @@ import {
   evaluateAdaptiveConstraintsForSelection,
 } from '../src/sketch/constraintContextBar';
 import { trimClickFallback } from '../src/sketch/sketchTrimFallback';
-import { collectFilletableSketchCorners } from '../src/sketch/sketchCornerFillet';
+import { collectFilletableSketchCorners, evaluateInteractiveCornerFillet, findFilletCornerTarget } from '../src/sketch/sketchCornerFillet';
+import { classifySketchRegionsForShade, toggleSketchRegionBossHole } from '../src/sketch/sketchRegionShade';
 
 function makeSketch(shapes: SketchShape[], activeIndex = shapes.length - 1, extra: Partial<SketchState> = {}): SketchState {
   const shape = activeIndex >= 0 && activeIndex < shapes.length ? shapes[activeIndex]! : null;
@@ -235,6 +236,42 @@ describe('Wave 43B: 2D Sketch P1 invariants', () => {
           : `fc-v-${c.shapeIndex}-${c.vertexIndex}`,
       );
       assert.equal(new Set(keys).size, keys.length, 'Every fillet corner key must be unique');
+    });
+  });
+
+  describe('2D-11 (#1307): Paint Bucket region reconciliation never leaks stale IDs and preserves exclusions', () => {
+    it('returns undefined instead of stale unmapped IDs and reconciles fallback region IDs cleanly', () => {
+      const rect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [30, 20] };
+      const slot: SketchShape = { kind: 'slot', a: [6, 10], b: [18, 10], r: 3 };
+      const rawShapes = [rect, slot];
+      const finShapes = withIds(rawShapes);
+
+      // Stale ID that no longer exists in the sketch must reconcile to undefined (never throw 'None of the selected sketch regions exist')
+      const staleRecon = reconcileSelectedRegionIds(rawShapes, finShapes, ['stale-id-xyz']);
+      assert.equal(staleRecon, undefined);
+
+      // Excluding a region via Paint Bucket persists cleanly through resolveSmartAutoRegionProfile
+      const sketch = makeSketch([rect, slot], 1);
+      const shade = classifySketchRegionsForShade(sketch, null);
+      assert.equal(shade.regions.length, 2);
+      const toggled = toggleSketchRegionBossHole(sketch, shade.regions[1]!.id);
+      assert.ok(toggled);
+      const reconciled = reconcileSelectedRegionIds(rawShapes, finShapes, toggled.next.selectedRegionIds);
+      const profile = resolveSmartAutoRegionProfile(finShapes, undefined, { allowNested: true, selectedRegionIds: reconciled });
+      assert.equal(profile.ok, true, `Expected Paint Bucket finish profile to succeed, got: ${profile.ok ? '' : profile.error}`);
+    });
+  });
+
+  describe('2D-12 (#1310): Oversized sketch corner fillet returns explicit refusal with max fitting radius', () => {
+    it('reports maximum fitting radius instead of silent failure on thin 30.5 x 1.7 mm rectangle with R4', () => {
+      const thinRect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [30.5, 1.7] };
+      const sketch = makeSketch([thinRect], 0);
+      const corner = findFilletCornerTarget(sketch, [0, 0], 2.5);
+      assert.ok(corner !== null);
+      const res = evaluateInteractiveCornerFillet(sketch, corner, 4);
+      assert.equal(res.ok, false);
+      if (res.ok) return;
+      assert.match(res.reason, /1\.6/, `Expected max fitting radius ~1.6 mm in refusal, got: ${res.reason}`);
     });
   });
 });

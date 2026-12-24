@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { xyPlane, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { xyPlane, solveOutline, profileOf, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { getSketchShapes } from '../src/sketch/sketch2dTransform';
+import { createDraftHistory, draftHistoryState, restoreDraftHistory } from '../src/sketch/draftHistory';
+import { resolveSmartAutoRegionProfile } from '../src/sketch/sketchUxV2';
 import {
+  applyLiveSketchBoolean,
+  bakeLiveSketchBoolean,
+  evaluateSketchBoolean2D,
   extractSketchOuterBoundary,
   flattenSketchBooleanGroup,
+  getActiveLiveSketchBooleanOp,
   getSketchDerivedOps,
+  releaseLiveSketchBoolean,
   syncSketchDerivedOps,
 } from '../src/sketch/vectorNetworkSketch';
 
@@ -137,4 +144,90 @@ test('live intersect boolean clears result when sources separate and restores re
   const shapesBack = getSketchShapes(syncedBack);
   assert.equal(shapesBack.length, 3, 'intersection polygon should reappear when sources overlap again');
   assert.ok(Math.abs(shapeMaxX(shapesBack[2]) - 20) < 1e-3);
+});
+
+test('#1319: applyLiveSketchBoolean persists in SketchState for Finish/Extrude, supports Undo/Redo, mode switching, and release', () => {
+  const initial = makeSketch([makeRect(0, 0, 20, 20), { kind: 'circle', c: [20, 10], r: 8 }]);
+  const history = createDraftHistory();
+  const doc = { nodes: [], parameters: {} } as never;
+
+  const applied = applyLiveSketchBoolean(initial, 'union', { selectedShapeIndices: [0, 1] });
+  assert.equal(applied.ok, true);
+  if (!applied.ok) return;
+
+  // 1. Persisted directly in SketchState derivedOps (not React-only state)
+  const activeOp = getActiveLiveSketchBooleanOp(applied.next);
+  assert.ok(activeOp && activeOp.kind === 'union');
+  assert.equal(applied.flattenedCount, 1);
+
+  // 2. Finish / Extrude immediately compiles the union profile without separate Flatten
+  const prof = resolveSmartAutoRegionProfile(getSketchShapes(applied.next), undefined, { allowNested: true });
+  assert.equal(prof.ok, true, `Expected union profile to resolve, got: ${prof.ok ? '' : prof.error}`);
+
+  // 3. ⌘Z Undo restores original unmerged shapes instead of deleting the circle
+  history.push(draftHistoryState(doc, initial), draftHistoryState(doc, applied.next));
+  const undoneStep = history.undo(draftHistoryState(doc, applied.next));
+  assert.ok(undoneStep && undoneStep.kind === 'draft');
+  if (!undoneStep || undoneStep.kind !== 'draft') return;
+  const restored = restoreDraftHistory(applied.next, undoneStep);
+  assert.equal(getActiveLiveSketchBooleanOp(restored), null);
+  assert.equal(getSketchShapes(restored).filter(s => !s.construction).length, 2);
+
+  // 4. Live mode switch union -> subtract updates derivedOp in place
+  const switched = applyLiveSketchBoolean(applied.next, 'subtract');
+  assert.equal(switched.ok, true);
+  if (!switched.ok) return;
+  assert.equal(getActiveLiveSketchBooleanOp(switched.next)?.kind, 'subtract');
+  assert.ok(switched.area < applied.area);
+
+  // 5. Release restores sources to solid; Bake removes derivedOp link while keeping contours
+  const released = releaseLiveSketchBoolean(switched.next, switched.opId);
+  assert.equal(getActiveLiveSketchBooleanOp(released), null);
+  assert.equal(getSketchShapes(released).filter(s => !s.construction).length, 2);
+
+  const baked = bakeLiveSketchBoolean(switched.next, switched.opId);
+  assert.equal(getActiveLiveSketchBooleanOp(baked), null);
+  assert.equal(getSketchShapes(baked).filter(s => !s.construction).length, 1);
+});
+
+test('#1319 Scenario C: disjoint intersect succeeds with 0 loops and restores automatically when sources overlap again', () => {
+  const a = makeRect(0, 0, 10, 10);
+  const b = makeRect(30, 0, 40, 10);
+  const evalRes = evaluateSketchBoolean2D('intersect', [a, b]);
+  assert.equal(evalRes.ok, true);
+  if (!evalRes.ok) return;
+  assert.equal(evalRes.loops.length, 0);
+  assert.equal(evalRes.area, 0);
+
+  const initial = makeSketch([a, b]);
+  const live = applyLiveSketchBoolean(initial, 'intersect', { selectedShapeIndices: [0, 1] });
+  assert.equal(live.ok, true);
+  if (!live.ok) return;
+  assert.equal(live.flattenedCount, 0);
+  assert.equal(getActiveLiveSketchBooleanOp(live.next)?.kind, 'intersect');
+
+  // Move B into overlap [5..15] -> intersection contour appears automatically
+  const shapes1 = getSketchShapes(live.next);
+  const movedB: SketchShape = { ...shapes1[1]!, kind: 'rectangle', a: [5, 0], b: [15, 10] };
+  const movedState: SketchState = { ...live.next, done: [shapes1[0]!], shape: movedB };
+  const synced = syncSketchDerivedOps(movedState, live.next);
+  const solids = getSketchShapes(synced).filter(s => !s.construction);
+  assert.equal(solids.length, 1);
+});
+
+test('#1309: extractSketchOuterBoundary on overlapping rect+circle produces 1 clean loop without collapsed edges', () => {
+  const sketch = makeSketch([
+    makeRect(0, 0, 38.1, 13.8),
+    { kind: 'circle', c: [19, 6.9], r: 12.9 },
+  ]);
+  const res = extractSketchOuterBoundary(sketch, { selectedShapeIndices: [0, 1] });
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+  assert.equal(res.extractedCount, 1);
+  const poly = res.next.shape;
+  assert.ok(poly && poly.kind === 'polygon' && poly.closed);
+  const solved = solveOutline(poly.points, {}, poly.bulges);
+  assert.equal(solved.ok, true, 'extracted outer boundary must not collapse an edge in solveOutline');
+  const prof = profileOf([poly]);
+  assert.equal('error' in prof, false, 'extracted outer boundary must produce a valid extrudable profile');
 });

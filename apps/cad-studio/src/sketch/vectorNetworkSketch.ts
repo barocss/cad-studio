@@ -128,7 +128,7 @@ export interface SketchBooleanResult {
 }
 
 const EPS = 1e-6;
-const MIN_REGION_AREA_MM2 = 0.05;
+export const MIN_REGION_AREA_MM2 = 0.05;
 const MIN_RADIUS_MM = 0.25;
 const CIRCLE_SAMPLES = 48;
 
@@ -613,6 +613,9 @@ export function evaluateSketchBoolean2D(
   const sdkRes = sdkEvaluateSketchBoolean2D(operands, op);
   const validRegions = sdkRes.regions.filter(r => Math.abs(r.area) >= MIN_REGION_AREA_MM2);
   if (validRegions.length === 0) {
+    if (op === 'intersect') {
+      return { ok: true, op, loops: [], area: 0, dissolvedWalls: [] };
+    }
     return {
       ok: false,
       reason: srT('sketch.reason.booleanEmptyRegion', { op }),
@@ -633,6 +636,9 @@ export function evaluateSketchBoolean2D(
     }
   }
   if (loops.length === 0) {
+    if (op === 'intersect') {
+      return { ok: true, op, loops: [], area: 0, dissolvedWalls: [] };
+    }
     return {
       ok: false,
       reason: srT('sketch.reason.booleanEmptyRegion', { op }),
@@ -889,19 +895,22 @@ function loopSegmentsToSolidPolygon(loop: readonly LoopSegmentLike[]): Polygon |
   const pts: [number, number][] = [];
   const bulges: number[] = [];
   const n = loop.length;
+  const SEG_MIN_LEN = 1e-4;
   for (let i = 0; i < n; i++) {
     const seg = loop[i];
     const next = loop[(i + 1) % n];
-    const a: P2 = [Number(seg.start[0]), Number(seg.start[1])];
-    const b: P2 = [Number(next.start[0]), Number(next.start[1])];
+    const a: P2 = [round6(Number(seg.start[0])), round6(Number(seg.start[1]))];
+    const b: P2 = [round6(Number(next.start[0])), round6(Number(next.start[1]))];
     if (!Number.isFinite(a[0]) || !Number.isFinite(a[1]) || !Number.isFinite(b[0]) || !Number.isFinite(b[1])) {
       return null;
     }
+    const chordLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (seg.kind === 'arc' && 'center' in seg) {
       const c: P2 = [Number(seg.center[0]), Number(seg.center[1])];
       const r = Math.hypot(a[0] - c[0], a[1] - c[1]);
       if (!Number.isFinite(r) || r < EPS) {
-        pts.push([round2(a[0]), round2(a[1])]);
+        if (chordLen <= SEG_MIN_LEN) continue;
+        pts.push([a[0], a[1]]);
         bulges.push(0);
         continue;
       }
@@ -915,17 +924,30 @@ function loopSegmentsToSolidPolygon(loop: readonly LoopSegmentLike[]): Polygon |
       if (Math.abs(sweep) >= 2 * Math.PI - 1e-5) {
         // Full 360° circle -> split into two exact 180° semicircular arcs (2-vertex curved loop)
         const midAngle = a0 + sweep * 0.5;
-        const midPt: [number, number] = [round2(c[0] + r * Math.cos(midAngle)), round2(c[1] + r * Math.sin(midAngle))];
+        const midPt: [number, number] = [round6(c[0] + r * Math.cos(midAngle)), round6(c[1] + r * Math.sin(midAngle))];
         const semiBulge = seg.direction === 'ccw' ? 1 : -1;
-        pts.push([round2(a[0]), round2(a[1])], midPt);
+        pts.push([a[0], a[1]], midPt);
         bulges.push(semiBulge, semiBulge);
       } else {
-        pts.push([round2(a[0]), round2(a[1])]);
+        if (chordLen <= SEG_MIN_LEN) continue;
+        pts.push([a[0], a[1]]);
         bulges.push(Math.tan(sweep / 4));
       }
     } else {
-      pts.push([round2(a[0]), round2(a[1])]);
+      if (chordLen <= SEG_MIN_LEN) continue;
+      pts.push([a[0], a[1]]);
       bulges.push(0);
+    }
+  }
+  // Remove any wrap-around duplicate vertex so solver/engine never sees a collapsed zero-length edge
+  while (pts.length >= 2) {
+    const first = pts[0]!;
+    const last = pts[pts.length - 1]!;
+    if (Math.hypot(last[0] - first[0], last[1] - first[1]) <= SEG_MIN_LEN) {
+      pts.pop();
+      bulges.pop();
+    } else {
+      break;
     }
   }
   const hasArc = bulges.some(b => Math.abs(b) > EPS);
@@ -1305,33 +1327,37 @@ export function flattenSketchBooleanGroup(
   const sdkGroup = createSketchBooleanGroup(group.id, group.op, operands);
   const { network, evaluated } = sdkFlattenSketchBooleanGroup(sdkGroup);
   const validRegions = evaluated.regions.filter(r => Math.abs(r.area) >= MIN_REGION_AREA_MM2);
-  if (validRegions.length === 0) {
+  const allowEmptyLiveIntersect = Boolean(options?.preserveSourcesAsConstruction && group.op === 'intersect');
+  if (validRegions.length === 0 && !allowEmptyLiveIntersect) {
     return { ok: false, reason: srT('sketch.reason.booleanFlattenNoRegions') };
   }
 
-  let flattenedPolygons = sdkNetworkToPolygons(network).filter(poly => {
-    const ring = closedShapeToRing(poly);
-    return ring !== null && Math.abs(signedArea(ring)) >= MIN_REGION_AREA_MM2;
-  });
-  if (flattenedPolygons.length === 0) {
-    // Fallback to exact evaluated region boundaries when pinch/degree-4 vertices prevent greedy edge walking
-    const fallbackPolys: Polygon[] = [];
-    for (const region of validRegions) {
-      const outerRing = sampleLoop(region.outer).map(p => [p[0], p[1]] as P2);
-      if (outerRing.length >= 3 && Math.abs(signedArea(outerRing)) >= MIN_REGION_AREA_MM2) {
-        fallbackPolys.push(simplifyAndFitArcLoop(outerRing));
-      }
-      for (const hole of region.holes ?? []) {
-        const holeRing = sampleLoop(hole).map(p => [p[0], p[1]] as P2);
-        if (holeRing.length >= 3 && Math.abs(signedArea(holeRing)) >= MIN_REGION_AREA_MM2) {
-          fallbackPolys.push(simplifyAndFitArcLoop(holeRing));
+  let flattenedPolygons: SketchShape[] = [];
+  if (validRegions.length > 0) {
+    flattenedPolygons = sdkNetworkToPolygons(network).filter(poly => {
+      const ring = closedShapeToRing(poly);
+      return ring !== null && Math.abs(signedArea(ring)) >= MIN_REGION_AREA_MM2;
+    });
+    if (flattenedPolygons.length === 0) {
+      // Fallback to exact evaluated region boundaries when pinch/degree-4 vertices prevent greedy edge walking
+      const fallbackPolys: Polygon[] = [];
+      for (const region of validRegions) {
+        const outerRing = sampleLoop(region.outer).map(p => [p[0], p[1]] as P2);
+        if (outerRing.length >= 3 && Math.abs(signedArea(outerRing)) >= MIN_REGION_AREA_MM2) {
+          fallbackPolys.push(loopSegmentsToSolidPolygon(region.outer) ?? simplifyAndFitArcLoop(outerRing));
+        }
+        for (const hole of region.holes ?? []) {
+          const holeRing = sampleLoop(hole).map(p => [p[0], p[1]] as P2);
+          if (holeRing.length >= 3 && Math.abs(signedArea(holeRing)) >= MIN_REGION_AREA_MM2) {
+            fallbackPolys.push(loopSegmentsToSolidPolygon(hole) ?? simplifyAndFitArcLoop(holeRing));
+          }
         }
       }
+      flattenedPolygons = fallbackPolys;
     }
-    flattenedPolygons = fallbackPolys;
-  }
-  if (flattenedPolygons.length === 0) {
-    return { ok: false, reason: srT('sketch.reason.booleanFlattenNoRegions') };
+    if (flattenedPolygons.length === 0 && !allowEmptyLiveIntersect) {
+      return { ok: false, reason: srT('sketch.reason.booleanFlattenNoRegions') };
+    }
   }
 
   if (options?.preserveSourcesAsConstruction) {
@@ -1355,7 +1381,7 @@ export function flattenSketchBooleanGroup(
       return tagged.shape;
     });
     const nextShapes: SketchShape[] = [...keptShapes, ...taggedResults];
-    const nextActiveIndex = keptShapes.length;
+    const nextActiveIndex = taggedResults.length > 0 ? keptShapes.length : Math.max(0, keptShapes.length - 1);
     const applied = applyShapesToSketch(sketch, nextShapes, nextActiveIndex);
     const prevOps = getSketchDerivedOps(sketch);
     return {
@@ -1387,6 +1413,156 @@ export function flattenSketchBooleanGroup(
       selectedRegionIds: undefined,
     },
   };
+}
+
+/** Returns the most recent active live 2D boolean derived op on `sketch`, if any (#1319). */
+export function getActiveLiveSketchBooleanOp(sketch: SketchState): SketchDerivedOp | null {
+  const ops = getSketchDerivedOps(sketch);
+  for (let i = ops.length - 1; i >= 0; i--) {
+    const op = ops[i]!;
+    if (op.kind !== 'outer-boundary') return op;
+  }
+  return null;
+}
+
+/**
+ * Applies or switches a live-associative 2D Boolean (`union | subtract | intersect | exclude`)
+ * directly in `SketchState` (`derivedOps`) so it participates in ⌘Z/⌘⇧Z Undo/Redo, survives
+ * Finish Sketch / Extrude without needing a separate Flatten click, and handles empty disjoint
+ * `intersect` cleanly with 0 contours until sources re-overlap (#1319).
+ */
+export function applyLiveSketchBoolean(
+  sketch: SketchState,
+  op: SketchBooleanOp,
+  options?: { readonly selectedShapeIndices?: readonly number[] },
+): { ok: true; next: SketchState; flattenedCount: number; area: number; opId: string } | VectorNetworkRefusal {
+  const allShapes = getSketchShapes(sketch);
+  const existingOps = getSketchDerivedOps(sketch);
+  const activeBool = getActiveLiveSketchBooleanOp(sketch);
+
+  if (activeBool) {
+    const sources = activeBool.sourceIds
+      .map(sid => allShapes.find(sh => sh.ids?.[0] === sid))
+      .filter((sh): sh is SketchShape => Boolean(sh));
+    if (sources.length >= 2) {
+      const recomputed = computeBooleanPolygonsFromSources(op, sources, activeBool.id);
+      if (recomputed.length === 0 && op !== 'intersect') {
+        return { ok: false, reason: srT('sketch.reason.booleanEmptyRegion', { op }) };
+      }
+      const resIdSet = new Set(activeBool.resultIds);
+      const resIndices: number[] = [];
+      allShapes.forEach((sh, idx) => {
+        if (sh.ids?.[0] && resIdSet.has(sh.ids[0])) resIndices.push(idx);
+      });
+      const insertAt = resIndices.length > 0 ? Math.min(...resIndices) : allShapes.length;
+      const nextResultIds: string[] = [];
+      const taggedResults = recomputed.map((sh, k) => {
+        const rid = activeBool.resultIds[k] ?? `${activeBool.id}_res_${derivedTagCounter++}`;
+        nextResultIds.push(rid);
+        return { ...sh, ids: [rid] };
+      });
+      const resIdxSet = new Set(resIndices);
+      const rebuilt: SketchShape[] = [];
+      let inserted = false;
+      for (let i = 0; i < allShapes.length; i++) {
+        if (i === insertAt && !inserted) {
+          rebuilt.push(...taggedResults);
+          inserted = true;
+        }
+        if (!resIdxSet.has(i)) rebuilt.push(allShapes[i]!);
+      }
+      if (!inserted) rebuilt.push(...taggedResults);
+      const nextActiveIdx = taggedResults.length > 0
+        ? rebuilt.findIndex(sh => sh.ids?.[0] === nextResultIds[0])
+        : Math.max(0, rebuilt.length - 1);
+      const applied = applyShapesToSketch(sketch, rebuilt, nextActiveIdx >= 0 ? nextActiveIdx : 0);
+      const nextOps = existingOps.map(item =>
+        item.id === activeBool.id ? { ...item, kind: op, resultIds: nextResultIds } : item,
+      );
+      let area = 0;
+      for (const sh of taggedResults) {
+        const ring = closedShapeToRing(sh);
+        if (ring) area += Math.abs(signedArea(ring));
+      }
+      return {
+        ok: true,
+        flattenedCount: taggedResults.length,
+        area: Math.round(area * 100) / 100,
+        opId: activeBool.id,
+        next: withSketchDerivedOps(
+          { ...applied, picked: [], editDim: null, selectedRegionIds: undefined },
+          nextOps,
+        ),
+      };
+    }
+  }
+
+  const activeShapeIndex = sketch.shape ? allShapes.indexOf(sketch.shape) : -1;
+  const targetIndices = resolveBooleanTargetIndices(
+    allShapes,
+    options?.selectedShapeIndices,
+    activeShapeIndex >= 0 ? activeShapeIndex : undefined,
+  );
+  if (targetIndices.length < 2) {
+    return { ok: false, reason: srT('sketch.reason.booleanNeedTwoShapes') };
+  }
+  const group: SketchBooleanGroup = {
+    id: `bool-${op}-${targetIndices.join('-')}`,
+    op,
+    sourceIndices: targetIndices,
+    active: true,
+  };
+  const res = flattenSketchBooleanGroup(sketch, group, { preserveSourcesAsConstruction: true });
+  if (!res.ok) return res;
+  const createdOp = getActiveLiveSketchBooleanOp(res.next);
+  const resultIdSet = new Set(createdOp?.resultIds ?? []);
+  let area = 0;
+  for (const sh of getSketchShapes(res.next)) {
+    if (sh.ids?.[0] && resultIdSet.has(sh.ids[0])) {
+      const ring = closedShapeToRing(sh);
+      if (ring) area += Math.abs(signedArea(ring));
+    }
+  }
+  return {
+    ok: true,
+    next: res.next,
+    flattenedCount: res.flattenedCount,
+    area: Math.round(area * 100) / 100,
+    opId: createdOp?.id ?? group.id,
+  };
+}
+
+/** Bakes an active live 2D Boolean op so its contours become independent non-associative geometry. */
+export function bakeLiveSketchBoolean(sketch: SketchState, opId: string): SketchState {
+  const ops = getSketchDerivedOps(sketch);
+  const nextOps = ops.filter(item => item.id !== opId);
+  return withSketchDerivedOps(sketch, nextOps);
+}
+
+/** Releases an active live 2D Boolean op, restoring its construction sources back to solid shapes. */
+export function releaseLiveSketchBoolean(sketch: SketchState, opId: string): SketchState {
+  const ops = getSketchDerivedOps(sketch);
+  const target = ops.find(item => item.id === opId);
+  if (!target) return sketch;
+  const sourceIdSet = new Set(target.sourceIds);
+  const resultIdSet = new Set(target.resultIds);
+  const allShapes = getSketchShapes(sketch);
+  const nextShapes: SketchShape[] = [];
+  for (const sh of allShapes) {
+    const id0 = sh.ids?.[0];
+    if (id0 && resultIdSet.has(id0)) continue;
+    if (id0 && sourceIdSet.has(id0)) {
+      nextShapes.push(stripConstructionFlag(sh));
+    } else {
+      nextShapes.push(sh);
+    }
+  }
+  const nextOps = ops.filter(item => item.id !== opId);
+  const applied = applyShapesToSketch(sketch, nextShapes, Math.max(0, nextShapes.length - 1));
+  return withSketchDerivedOps(
+    { ...applied, picked: [], editDim: null, selectedRegionIds: undefined },
+    nextOps,
+  );
 }
 
 // ---------------------------------------------------------------------------
