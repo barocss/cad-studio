@@ -1740,8 +1740,19 @@ function StudioShell() {
   }
 
   const hud = active && (
-    <Suspense fallback={null}>
-      <Hud
+    <SilentLazyBoundary
+      key={`hud-boundary-${active.cmd.id}`}
+      onError={err => {
+        cancel();
+        setToast({
+          title: t('hud.commandLaunchFailedTitle'),
+          hint: err.message,
+          detail: '',
+        });
+      }}
+    >
+      <Suspense fallback={null}>
+        <Hud
         filletEndpoints={filletEndpointLocations}
         extraParameters={drivenState.values}
         store={activeStore}
@@ -1792,7 +1803,8 @@ function StudioShell() {
         contactStop={contactStop}
         onHelp={() => c.setHelp(true)}
       />
-    </Suspense>
+      </Suspense>
+    </SilentLazyBoundary>
   );
 
   const stageController = useMemo(() => ({ ...c, hud, hudInInspector }), [c, hud, hudInInspector]);

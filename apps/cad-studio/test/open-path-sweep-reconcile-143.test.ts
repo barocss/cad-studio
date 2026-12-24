@@ -8,8 +8,12 @@ import {
   type SketchShape,
   type SketchState,
 } from '@barocss/cad-model/sketch';
-import { evaluateDoc } from '@barocss/cad-model/engine';
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import { commands } from '@barocss/cad-model/app';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
+import { dispatchHeroContextAction } from '../src/ui/featureHeroModel';
+import { disambiguateCombineBodyLabels } from '../src/app/combineCommand';
+import { awaitingSelectionGuidance } from '../src/app/useFeatureDiagnostic';
 import { sketchFinishInputs } from '../src/app/sketchControls';
 import { collectSketchRegions } from '../src/sketch/vectorNetworkSketch';
 import { reconcileSelectedRegionIds, resolveSmartAutoRegionProfile } from '../src/sketch/sketchUxV2';
@@ -22,6 +26,7 @@ import {
   buildOpenPathSweepDocument,
   isOpenPathSketchNode,
   readOpenPathSweepMeta,
+  resolveSelectedOpenPathSweepTarget,
   shouldAllowOpenSketchForCommand,
   syncDependentOpenPathSweeps,
   updateOpenPathSweepSection,
@@ -288,4 +293,70 @@ test('#147 P0: Bend (굽히기) never drops 2-vertex closed curved shapes or spl
     const exportedBez = exportVectorNetworkToSketchShapes(bentBez.next);
     assert.ok(exportedBez.length >= 1, `${tc.label}: bezier bend must not vanish`);
   }
+});
+
+test('#1373: resolveSelectedOpenPathSweepTarget suppresses stale open-sketch sweep card while editing a different solid feature', () => {
+  const doc: Pick<StudioDoc, 'nodes'> = {
+    nodes: [
+      { kind: 'sketch', plane: xyPlane(), profile: 'rectangle', width: 20, height: 20 } as never,
+      { kind: 'extrude', sketch: 0, height: 10 } as never,
+      { kind: 'sketch', plane: xyPlane(), profile: 'polygon', points: [[0, 0], [20, 0]], closed: false } as never,
+    ],
+  };
+  const selWithOpenSketch = { bodies: [], faces: [], edges: [], sketches: [2] };
+  assert.deepEqual(
+    resolveSelectedOpenPathSweepTarget({ doc, bodies: [], editNode: null, selection: selWithOpenSketch }),
+    { kind: 'sketch-node', sketchIndex: 2 },
+  );
+  assert.equal(
+    resolveSelectedOpenPathSweepTarget({ doc, bodies: [], editNode: 1, selection: selWithOpenSketch }),
+    null,
+    'editing Extrude (node 1) must not keep 3D Sweep/Pipe card above HistoryFeatureEditor',
+  );
+});
+
+test('#1368: dispatchHeroContextAction launches offset-face safely and isolates command launch errors', () => {
+  const started: string[] = [];
+  const ok = dispatchHeroContextAction('offset-face', {
+    commands,
+    start: cmd => { started.push(cmd.id); return true; },
+  });
+  assert.equal(ok, true);
+  assert.deepEqual(started, ['offset-face']);
+
+  let caught: unknown = null;
+  const guarded = dispatchHeroContextAction('offset-face', {
+    commands,
+    start: () => { throw new Error('simulated offset launch error'); },
+    onError: err => { caught = err; },
+  });
+  assert.equal(guarded, false);
+  assert.ok(caught instanceof Error && caught.message.includes('simulated offset launch error'));
+});
+
+test('#1373: disambiguateCombineBodyLabels distinguishes same-named bodies and clears combine Shift-click hint when available', () => {
+  const doc: StudioDoc = {
+    ...emptyDoc(),
+    nodes: [
+      { kind: 'box', width: 20, depth: 20, height: 20, name: 'Extrude 8' } as never,
+      { kind: 'move', parent: { node: 0, side: 'solid' }, dx: 20, dy: 0, dz: 0 } as never,
+    ],
+  };
+  const bodies = [
+    { key: 'b0', ref: { node: 0, side: 'solid' }, name: 'Extrude 8' },
+    { key: 'b1', ref: { node: 1, side: 'solid' }, name: 'Extrude 8' },
+  ] as unknown as BodyResult[];
+  const koLabels = disambiguateCombineBodyLabels(doc, bodies, 'ko');
+  assert.equal(new Set(koLabels).size, 2);
+  assert.ok(koLabels[0].includes('#1'));
+  assert.ok(koLabels[1].includes('#2') && koLabels[1].includes('이동'));
+
+  const enLabels = disambiguateCombineBodyLabels(doc, bodies, 'en');
+  assert.equal(new Set(enLabels).size, 2);
+  assert.ok(enLabels[1].includes('Move') && enLabels[1].includes('#2'));
+
+  const emptySel = { faces: [], edges: [], bodies: [] };
+  assert.ok(awaitingSelectionGuidance('union', emptySel, 0, false), 'shows combine hint when unavailable');
+  assert.equal(awaitingSelectionGuidance('union', emptySel, 0, true), null, 'clears combine hint once target/tool available');
+  assert.equal(awaitingSelectionGuidance('difference', emptySel, 0, true), null, 'clears subtract hint once target/tool available');
 });

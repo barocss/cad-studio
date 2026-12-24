@@ -35,7 +35,7 @@ import { isExtrudeToFace } from '@barocss/cad-model/app';
 import { REVOLVE_AXIS_EDIT } from '@barocss/cad-model/app';
 import { PLACE_ON_FACE } from '@barocss/cad-model/app';
 import type { PlaceOnFaceHudActions } from '../app/usePlaceOnFaceController';
-import { memo, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { DimensionUnitKind } from '@barocss/cad-model/engine';
 import {
@@ -724,7 +724,47 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       ) : selectEl;
     }
     else if (field.kind === 'text') control = <Input className={FIELD} ref={ref} type="text" aria-label={localizedFieldLabel} data-key={field.key} data-kind="text" maxLength={field.maxLength} value={String(value ?? '')} onChange={changeValue} />;
-    else if (field.kind === 'file') control = <span className="min-w-0"><Input className={FIELD} ref={ref} type="file" aria-label={localizedFieldLabel} data-key={field.key} accept={field.accept} disabled={!onFile} onChange={chooseFile} /><span className="muted small">{field.filename(value ?? '') ?? (active.upload === 'busy' ? t('hud.loadingFont') : t('hud.noFilePrepared'))}</span></span>;
+    else if (field.kind === 'file') {
+      const fileInputId = `hud-file-${active.cmd.id}-${field.key}`;
+      const chosenName = field.filename(value ?? '');
+      control = (
+        <span className="flex min-w-0 w-full items-center gap-1.5" data-hud-file-control={field.key}>
+          <input
+            id={fileInputId}
+            className="sr-only"
+            ref={ref as Ref<HTMLInputElement>}
+            type="file"
+            aria-label={localizedFieldLabel}
+            data-key={field.key}
+            accept={field.accept}
+            disabled={!onFile}
+            onChange={chooseFile}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="h-7 shrink-0 px-2 text-[12px]"
+            disabled={!onFile}
+            data-hud-file-trigger={field.key}
+            onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
+            onClick={() => {
+              const el = document.getElementById(fileInputId) as HTMLInputElement | null;
+              el?.click();
+            }}
+          >
+            {t('hud.chooseFile')}
+          </Button>
+          <span
+            className="muted small min-w-0 flex-1 truncate"
+            title={chosenName ?? (active.upload === 'busy' ? t('hud.loadingFont') : t('hud.noFilePrepared'))}
+            data-hud-file-status={field.key}
+          >
+            {chosenName ?? (active.upload === 'busy' ? t('hud.loadingFont') : t('hud.noFilePrepared'))}
+          </span>
+        </span>
+      );
+    }
     else {
       const docParams = mergedExtraParams ? { ...active.ctx.doc.parameters, ...mergedExtraParams } : active.ctx.doc.parameters;
       const paramNames = Object.keys(docParams);
@@ -965,7 +1005,6 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             ={committedBinding}
           </Button>
         )}
-        {!editingExpr && isThreadClearanceField(active.cmd.id, field.key) && <HudThreadClearancePresets value={value} fieldKey={field.key} active={active} onChange={onChange} />}
         {paramNames.length > 0 && (
           <Select
             value=""
@@ -992,6 +1031,14 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             </SelectContent>
           </Select>
         )}</span>;
+      if (!editingExpr && isThreadClearanceField(active.cmd.id, field.key)) {
+        control = (
+          <span className="flex w-full flex-col gap-1" data-hud-num-stack={field.key}>
+            {control}
+            <HudThreadClearancePresets value={value} fieldKey={field.key} active={active} onChange={onChange} />
+          </span>
+        );
+      }
       const isQuickSliderField =
         (field.kind === 'mm' || field.kind === 'deg')
         && ['radius', 'r', 'distance', 'distance2', 'endRadius', 't', 'wallThickness', 'spacing', 'span', 'angle', 'deg', 'deg2', 'draft', 'offset', 'h', 'h2', 'd', 'depth', 'cd', 'ch'].includes(field.key);

@@ -497,7 +497,18 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
     }
     return true;
   }
-  const next = prepareStudioFeatureCommand({ ...entry.feature({ command: cmd, cutSource: cut.source }), initial, family });
+  let next: Active;
+  try {
+    next = prepareStudioFeatureCommand({ ...entry.feature({ command: cmd, cutSource: cut.source }), initial, family });
+  } catch (error) {
+    view.clearActiveCommand?.();
+    view.notice({
+      title: studioT(locale, 'hud.commandLaunchFailedTitle'),
+      hint: error instanceof Error ? error.message : String(error),
+      detail: '',
+    });
+    return false;
+  }
   if (family || cmd.id === 'chamfer') entry.select(next.ctx.selection);
   entry.activate(next);
   return true;

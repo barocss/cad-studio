@@ -570,3 +570,40 @@ export function resolveContextPrimaryActions(
   }
   return EMPTY_ACTIONS;
 }
+
+export interface HeroContextActionCommandLike {
+  readonly id: string;
+}
+
+/**
+ * Resolves and dispatches a right-inspector FeatureHero context action (e.g. `offset-face`,
+ * `hole`, `shell`, `edge-pipe`) inside an error guard so an unexpected command failure never
+ * escapes to reset the active document or workspace (#1368).
+ */
+export function dispatchHeroContextAction<TCmd extends HeroContextActionCommandLike>(
+  actionId: ContextPrimaryActionId,
+  deps: {
+    readonly commands: readonly TCmd[];
+    readonly start: (cmd: TCmd) => boolean | void;
+    readonly createSweepFromSelectedEdges?: (opts: {
+      readonly profileKind: 'circle';
+      readonly diameterMm: number;
+      readonly wallMm: number;
+    }) => boolean | void;
+    readonly onError?: (error: unknown, actionId: ContextPrimaryActionId) => void;
+  },
+): boolean {
+  try {
+    if (actionId === 'edge-pipe') {
+      if (!deps.createSweepFromSelectedEdges) return false;
+      return deps.createSweepFromSelectedEdges({ profileKind: 'circle', diameterMm: 8, wallMm: 0 }) !== false;
+    }
+    const commandId = actionId === 'subtract' ? 'difference' : actionId;
+    const cmd = deps.commands.find(item => item.id === commandId);
+    if (!cmd) return false;
+    return deps.start(cmd) !== false;
+  } catch (error) {
+    deps.onError?.(error, actionId);
+    return false;
+  }
+}

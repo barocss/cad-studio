@@ -17,11 +17,12 @@ export function HudThreadClearancePresets({
   active: Active;
   onChange: (key: string, nextValue: number, owner: Active) => void;
 }) {
+  const t = useStudioT();
   return (
     <div
       className="mt-1 flex flex-wrap items-center gap-1"
       role="group"
-      aria-label="3D-Print thread radial clearance presets"
+      aria-label={t('hud.threadClearancePresetsAria')}
       data-thread-clearance-presets="true"
     >
       {THREAD_CLEARANCE_PRESETS.map(preset => {

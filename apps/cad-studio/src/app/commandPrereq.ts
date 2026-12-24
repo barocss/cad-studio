@@ -139,7 +139,7 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^select a frame member\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.frameMember');
   }
-  if (/^select two or more open surfaces\b/i.test(cleaned)) {
+  if (/^select (?:two or more|2 to \d+) open surface(?:s|\s+bodies)\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.twoOpenSurfaces');
   }
   if (/^select an open surface\b/i.test(cleaned)) {
