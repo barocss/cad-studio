@@ -596,5 +596,13 @@
   "attachment.face.back": "Back",
   "attachment.face.left": "Left",
   "attachment.face.right": "Right",
-  "attachment.label": "Attachment"
+  "attachment.label": "Attachment",
+  "pattern.axis.circularEdge": "Circular edge axis (Ø{dia})",
+  "pattern.axis.pickedEdge": "Picked edge axis ({dir})",
+  "pattern.axis.cylinderFace": "Cylinder face axis (Ø{dia})",
+  "pattern.axis.pickedFace": "Picked face axis ({dir})",
+  "pattern.dir.pickedEdge": "Picked edge ({dir})",
+  "pattern.label.linear2d": "Linear pattern {c1}×{c2}",
+  "pattern.label.linearSkipped": "Linear pattern {grid} (skip {skipped})",
+  "surfaceLoft.pickTwoSketches": "Click two or more open or closed sketches in the viewport or tree for Loft surface."
 }

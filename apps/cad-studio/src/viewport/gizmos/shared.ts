@@ -13,7 +13,7 @@ export const EMPTY_FIELDS: readonly never[] = [];
 export const EMPTY_VALUES: Values = {};
 
 export type GizmoActiveInput = {
-  readonly cmd: { readonly id: string };
+  readonly cmd: { readonly id: string; readonly icon?: string };
   readonly ctx?: { readonly selection?: Selection; readonly doc?: StudioDoc };
   readonly values: Readonly<Record<string, unknown>>;
   readonly fillet?: { readonly radiusMode?: string };

@@ -72,6 +72,7 @@
   "hud.field.count2": "Count 2 (1: single row)",
   "hud.field.direction2": "Direction 2",
   "hud.field.spacing2": "Spacing 2",
+  "hud.field.skipIndices": "Skip instances",
   "hud.choice.spacing": "Spacing",
   "hud.choice.totalSpan": "Total span",
   "hud.choice.oneBody": "One body",

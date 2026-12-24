@@ -34,7 +34,17 @@ import { computeSketchDofReport } from '../src/sketch/sketchDofReport';
 import { SHAPE_FLYOUT_TOOLS } from '../src/sketch/sketchToolDockModel';
 import { ellipseShape } from '@barocss/cad-model/sketch/ellipse';
 import { filterSKeyActions } from '../src/app/sKeyShortcutBar';
-import { buildOpenPathSweepDocument, buildPathPreservingSweepDocument, updateOpenPathSweepSection } from '../src/sketch/openPathSweepBridge';
+import { buildOpenPathSweepDocument, buildPathPreservingSweepDocument, finalizeOpenSweepShapes, updateOpenPathSweepSection } from '../src/sketch/openPathSweepBridge';
+import {
+  createPatternHistoryEditCommand,
+  detect2DLinearPatternPair,
+  parsePatternSkipIndices,
+  wrapCircularPatternCommand,
+  wrapLinearPatternCommand,
+} from '../src/app/mcadAxisUnconstrainedCommands';
+import { buildHistoryChipSummary } from '../src/ui/historyChipSummary';
+import { syncParametricMadeValues } from '../src/app/studioParameterActions';
+import { translateNoticeText } from '../src/i18n/fieldsRibbonI18n';
 import {
   appendSymmetryMirrorShape,
   classifyOffsetDirectionForPoint,
@@ -2083,4 +2093,158 @@ test('Wave 19 regressions (#576/#581 convertSolidToMesh crash, #560 template .bc
 
   // #570 [P2]: 3D Fillet launcher advertises Alt+F (not F, which is Fit-to-View)
   assert.equal(FILLET_LAUNCHER.shortcut, 'Alt+F', '#570: FILLET_LAUNCHER shortcut must be Alt+F');
+});
+
+test('#1470: Circular pattern outer-edge axis serializes as single re-editable node; 2D linear pattern collapses & supports skipIndices + re-edit gizmos', () => {
+  // Base 50×50×10 plate + Ø6×10 cylinder boss at (15, 15, 10)
+  let baseDoc = emptyDoc();
+  baseDoc = withNode(baseDoc, { kind: 'sketch', profile: 'rectangle', min: [-25, -25], max: [25, 25] });
+  baseDoc = withNode(baseDoc, { kind: 'extrude', sketch: 0, height: 10 });
+  baseDoc = withNode(baseDoc, {
+    kind: 'sketch',
+    profile: 'circle',
+    radius: 3,
+    center: [15, 15],
+    plane: { origin: [0, 0, 10], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+  });
+  baseDoc = withNode(baseDoc, { kind: 'extrude', sketch: 2, height: 10 });
+  const baseEval = evaluateDoc(baseDoc, 1, 8, false);
+  assert.ok(baseEval.ok, 'Base plate + boss doc must evaluate');
+  const bossIdx = baseEval.bodies.findIndex(b => b.ref.node === 3);
+  assert.ok(bossIdx >= 0, 'Boss body must exist');
+  const singleBossVol = baseEval.bodies[bossIdx]!.volume;
+  assert.ok(singleBossVol > 200, `Expected positive single boss volume, got ${singleBossVol}`);
+
+  const baseCirc = commands.find(c => c.id === 'circular-pattern')!;
+  const circCmd = wrapCircularPatternCommand(baseCirc);
+  const ctx = {
+    doc: baseDoc,
+    bodies: baseEval.bodies,
+    selection: { faces: [], edges: [], bodies: [bossIdx] },
+  };
+  // Pick outer vertical edge of base plate: must produce single circular-pattern node (+1, NOT +13!)
+  const circBuilt = circCmd.build!(ctx, {
+    axis: 'picked',
+    axisOrigin: '25,-25,0',
+    axisDir: '0,0,1',
+    count: 4,
+    span: 180,
+    result: 'one',
+  });
+  assert.equal(circBuilt.nodes.length, baseDoc.nodes.length + 1, '#1470: picked-edge circular pattern must serialize as 1 node, not +13');
+  const circNode = circBuilt.nodes[circBuilt.nodes.length - 1]!;
+  assert.equal(circNode.kind, 'circular-pattern');
+  const circEval = evaluateDoc(circBuilt, 2, 8, false);
+  assert.ok(circEval.ok, 'Single-node picked-edge circular pattern must evaluate');
+  const circEdit = createPatternHistoryEditCommand(circBuilt.nodes.length - 1, circBuilt);
+  assert.ok(circEdit && circEdit.icon === 'cad-pattern-circular', '#1470: circular pattern must reopen interactive gizmo edit command');
+
+  // 2-direction Linear Pattern (3×2): unified pair + Korean chip label + re-edit Direction 1 & 2 handles
+  const baseLin = commands.find(c => c.id === 'linear-pattern')!;
+  const linCmd = wrapLinearPatternCommand(baseLin);
+  const lin2dDoc = linCmd.build!(ctx, {
+    axis: 'x',
+    distanceMode: 'spacing',
+    spacing: 12,
+    count: 3,
+    count2: 2,
+    axis2: 'y',
+    spacing2: 12,
+    skipIndices: '',
+    result: 'one',
+  });
+  const pair = detect2DLinearPatternPair(lin2dDoc.nodes, lin2dDoc.nodes.length - 1);
+  assert.ok(pair && pair.secondary === lin2dDoc.nodes.length - 1, '#1470: 2D linear pattern pair must be detected');
+  const koSummary = buildHistoryChipSummary(lin2dDoc, pair.secondary, lin2dDoc.nodes.length, 'ko');
+  assert.equal(koSummary.label, '선형 패턴 3×2', '#1470: 2D linear pattern chip must show unified 3×2 Korean label');
+  const linEdit = createPatternHistoryEditCommand(pair.secondary, lin2dDoc);
+  assert.ok(linEdit && linEdit.icon === 'cad-pattern-linear', '#1470: 2D linear pattern re-edit must restore linear pattern gizmo icon');
+  const lin2dEval = evaluateDoc(lin2dDoc, 3, 8, false);
+  assert.ok(lin2dEval.ok);
+  const editHandles = linEdit.handles!({ doc: lin2dDoc, bodies: lin2dEval.bodies, selection: { faces: [], edges: [], bodies: [] } }, linEdit.defaults!({ doc: lin2dDoc, bodies: lin2dEval.bodies, selection: { faces: [], edges: [], bodies: [] } }));
+  assert.ok(editHandles.some(h => h.key === 'spacing') && editHandles.some(h => h.key === 'spacing2'), '#1470: 2D re-edit must expose Direction 1 and Direction 2 3D arrow handles');
+
+  // Optional instance skipping (`skipIndices: "2, 5"` drops 2 of 6 instances -> 4× boss volume)
+  assert.deepEqual(parsePatternSkipIndices('1, 2, 5, 99', 6), [2, 5]);
+  const skippedDoc = linCmd.build!(ctx, {
+    axis: 'x',
+    distanceMode: 'spacing',
+    spacing: 12,
+    count: 3,
+    count2: 2,
+    axis2: 'y',
+    spacing2: 12,
+    skipIndices: '2, 5',
+    result: 'one',
+  });
+  const skippedEval = evaluateDoc(skippedDoc, 4, 8, false);
+  assert.ok(skippedEval.ok, '#1470: skipped-instance linear pattern must evaluate');
+  const skippedBody = skippedEval.bodies.find(b => b.ref.node === skippedDoc.nodes.length - 1);
+  assert.ok(skippedBody, 'Skipped pattern solid must exist');
+  assert.ok(
+    Math.abs(skippedBody.volume - singleBossVol * 4) < singleBossVol * 0.05,
+    `#1470: skipping 2 of 6 instances must yield ~4× volume (${(singleBossVol * 4).toFixed(1)}), got ${skippedBody.volume.toFixed(1)}`,
+  );
+  const skippedSummary = buildHistoryChipSummary(skippedDoc, skippedDoc.nodes.length - 1, skippedDoc.nodes.length, 'ko');
+  assert.match(skippedSummary.label, /선형 패턴 3×2 \(2개 제외\)/);
+});
+
+test('#1471: Sweep open-path finish accepts pending open line/arc, Loft surface launches without Shift+click, and parametric Box label + errors sync/localize', () => {
+  // 1. Existing closed 8×8 rectangle sketch + finishing a pending open polyline path in 'Draw sweep path' mode
+  let sweepBase = emptyDoc();
+  sweepBase = withNode(sweepBase, { kind: 'sketch', profile: 'rectangle', min: [-4, -4], max: [4, 4] });
+  const pendingOpenPath: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    pending: true,
+    points: [[0, 0], [0, 30], [20, 40]],
+    bulges: [0, 0, 0],
+  };
+  const finalized = finalizeOpenSweepShapes([pendingOpenPath]);
+  assert.equal((finalized[0] as { pending?: boolean }).pending, undefined, '#1471: finalizeOpenSweepShapes must clear pending on 2+ pt open path');
+  const sweepBuilt = buildPathPreservingSweepDocument(
+    sweepBase,
+    { origin: [0, 0, 0], normal: [1, 0, 0], xAxis: [0, 1, 0] },
+    [pendingOpenPath],
+    { profileKind: 'existing-sketch', existingProfileSketchIndex: 0 },
+  );
+  assert.equal(sweepBuilt.ok, true, `#1471: open sweep path must not be rejected by closed-profile check: ${sweepBuilt.ok ? '' : sweepBuilt.reason}`);
+  if (sweepBuilt.ok) {
+    const ev = evaluateDoc(sweepBuilt.nextDoc, 1, 8, false);
+    assert.ok(ev.ok && ev.bodies.some(b => b.volume > 0), '#1471: swept 3D solid along open path must evaluate with positive volume');
+  }
+
+  // 2. Loft surface launches without pre-Shift+click when >=2 sketches exist, and KO translates Shift-click notice
+  let loftDoc = emptyDoc();
+  loftDoc = withNode(loftDoc, { kind: 'sketch', profile: 'polygon', closed: false, points: [[0, 0], [30, 0]] });
+  loftDoc = withNode(loftDoc, { kind: 'sketch', profile: 'polygon', closed: false, points: [[0, 20], [30, 20]], plane: { origin: [0, 0, 15], normal: [0, 0, 1], xAxis: [1, 0, 0] } });
+  const surfaceLoftCmd = commands.find(c => c.id === 'surface-loft')!;
+  const loftAvail = studioCommandAvailability(surfaceLoftCmd, {
+    doc: loftDoc,
+    bodies: [],
+    selection: { faces: [], edges: [], bodies: [] },
+  });
+  assert.equal(loftAvail.ok, true, '#1471: surface-loft must allow command-first entry when >=2 sketches exist');
+  const loftKoNotice = translateNoticeText('ko', 'Select two or more open or closed sketches (Shift-click) for Loft surface.');
+  assert.match(loftKoNotice, /곡면 로프트/, '#1471: surface-loft prereq prompt must translate to Korean');
+
+  // 3. Parametric Box timeline/header display name syncs W=60->80, H=W/2 -> Box 80×40×16 + KO equation errors
+  let paramDoc = { ...emptyDoc(), parameters: { W: 60, H: 30 }, parameterExpressions: { H: 'W / 2' } };
+  paramDoc = withNode(paramDoc, {
+    kind: 'sketch',
+    profile: 'rectangle',
+    min: [{ parameter: 'W', scale: -0.5 }, { parameter: 'H', scale: -0.5 }],
+    max: [{ parameter: 'W', scale: 0.5 }, { parameter: 'H', scale: 0.5 }],
+  });
+  paramDoc = withNode(paramDoc, {
+    kind: 'extrude',
+    sketch: 0,
+    height: 16,
+    made: { command: 'box', nodes: 2, values: { w: 60, d: 30, h: 16 } },
+  });
+  assert.equal(featureLabel(paramDoc.nodes[1], 1, paramDoc.nodes), 'Box 60×30×16');
+  const updatedDoc = syncParametricMadeValues({ ...paramDoc, parameters: { W: 80, H: 40 } });
+  assert.equal(featureLabel(updatedDoc.nodes[1], 1, updatedDoc.nodes), 'Box 80×40×16', '#1471: parametric Box label must reflect latest W=80, H=40');
+  assert.match(translateNoticeText('ko', 'parameter H expression "W / 0" did not evaluate to a finite number'), /유한한 숫자가 아닙니다/);
+  assert.match(translateNoticeText('ko', 'Circular parameter dependency detected: A → B → A'), /순환 매개변수/);
 });

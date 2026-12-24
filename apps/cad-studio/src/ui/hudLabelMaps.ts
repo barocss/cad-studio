@@ -23,6 +23,7 @@ export const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obj
   'Total span': 'hud.field.totalSpan',
   Result: 'hud.field.result',
   'Count 2 (1: single row)': 'hud.field.count2',
+  'Skip instances': 'hud.field.skipIndices',
   'Direction 2': 'hud.field.direction2',
   'Spacing 2': 'hud.field.spacing2',
   Side: 'hud.field.side',

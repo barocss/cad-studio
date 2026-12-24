@@ -258,6 +258,10 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
   if (cmd.id === 'sweep-curve' || cmd.id === 'pipe') {
     return { ok: true };
   }
+  if (cmd.id === 'surface-loft') {
+    const sketchCount = ctx.doc.nodes.filter(n => n.kind === 'sketch' && !n.suppressed).length;
+    if (sketchCount >= 2) return { ok: true };
+  }
   if ((cmd.id === 'fillet' || cmd.id === 'chamfer') && resolveBodyWideEdgeSelection(ctx)) {
     return { ok: true };
   }

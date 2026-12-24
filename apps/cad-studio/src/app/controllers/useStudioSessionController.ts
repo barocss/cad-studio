@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../documentDirtyGuard';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../coilHistoryEdit';
+import { createPatternHistoryEditCommand } from '../mcadAxisUnconstrainedCommands';
 import { editCommand } from '@barocss/cad-model/app';
 import { withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles } from '../../viewport/gizmos/historyEditGizmo';
 import { resetSimulateAdvancedResults } from '../workspacePanelSession';
@@ -2104,7 +2105,7 @@ export function useStudioSessionController(options?: {
   const [pendingAutoPathEditTarget, setPendingAutoPathEditTarget] = useState<number | null>(null);
   const consumeAutoPathEditTarget = useCallback(() => setPendingAutoPathEditTarget(null), []);
   const [embeddedSweepSession, setEmbeddedSweepSession] = useState<
-    | { readonly kind: 'create'; readonly defaultProfileKind: 'circle' | 'rectangle' }
+    | { readonly kind: 'create'; readonly defaultProfileKind: 'circle' | 'rectangle'; readonly existingProfileSketchIndex?: number }
     | { readonly kind: 'edit'; readonly sweepIndex: number }
     | null
   >(null);
@@ -4781,6 +4782,23 @@ export function useStudioSessionController(options?: {
         return;
       }
     }
+    if (
+      targetNode?.kind === 'linear-pattern'
+      || targetNode?.kind === 'circular-pattern'
+      || (targetNode?.kind === 'union' && targetNode.made?.command === 'linear-pattern')
+    ) {
+      const patternCmd = createPatternHistoryEditCommand(index, docNow.current);
+      if (patternCmd) {
+        setMarker(null);
+        setEditNode(null);
+        setActive(null);
+        setPreviewBodies(null);
+        if (layout.dockCollapsed) layout.setDockCollapsed(false);
+        if (!dockDocked) layout.setDockSheet(true);
+        setRestart(patternCmd);
+        return;
+      }
+    }
     if (targetNode?.kind === 'surface-emboss' || targetNode?.kind === 'offset-plane' || targetNode?.kind === 'surface-extrude') {
       const rawCmd = editCommand(index, docNow.current.nodes, docNow.current);
       if (rawCmd) {
@@ -5384,11 +5402,25 @@ export function useStudioSessionController(options?: {
         constructionPlaneRef: editNode,
       });
       const plane = launch.ok ? launch.sketch.plane : xyPlane();
+      const existingProfileSketchIndex = (() => {
+        const pickedSk = selection.sketches?.length === 1 ? selection.sketches[0] : undefined;
+        if (pickedSk !== undefined && docNow.current.nodes[pickedSk]?.kind === 'sketch' && !isOpenPathSketchNode(docNow.current.nodes[pickedSk])) {
+          return pickedSk;
+        }
+        const freeClosed = docNow.current.nodes.flatMap((node, idx) =>
+          node.kind === 'sketch' && !node.suppressed && !isOpenPathSketchNode(node) ? [idx] : [],
+        );
+        return freeClosed.length === 1 ? freeClosed[0] : undefined;
+      })();
       setEditNode(null);
       setActive(null);
       setPreviewBodies(null);
       setSelection(prev => sanitizeSelectionForBodies(prev, []));
-      setEmbeddedSweepSession({ kind: 'create', defaultProfileKind });
+      setEmbeddedSweepSession({
+        kind: 'create',
+        defaultProfileKind,
+        ...(existingProfileSketchIndex !== undefined ? { existingProfileSketchIndex } : {}),
+      });
       setSketch({
         plane,
         ...(launch.ok && launch.sketch.anchor
@@ -5430,13 +5462,24 @@ export function useStudioSessionController(options?: {
         | { readonly ok: true; readonly pathDoc: StudioDoc | null; readonly nextDoc: StudioDoc; readonly sweepIndex: number }
         | { readonly ok: false; readonly reason: string };
       if (session.kind === 'create') {
-        const opts: OpenPathSweepOptions = optsOverride ?? {
-          profileKind: session.defaultProfileKind,
-          diameterMm: 8,
-          wallMm: 0,
-          widthMm: 8,
-          heightMm: 6,
-        };
+        const opts: OpenPathSweepOptions = optsOverride ?? (
+          session.existingProfileSketchIndex !== undefined
+            ? {
+                profileKind: 'existing-sketch',
+                existingProfileSketchIndex: session.existingProfileSketchIndex,
+                diameterMm: 8,
+                wallMm: 0,
+                widthMm: 8,
+                heightMm: 6,
+              }
+            : {
+                profileKind: session.defaultProfileKind,
+                diameterMm: 8,
+                wallMm: 0,
+                widthMm: 8,
+                heightMm: 6,
+              }
+        );
         const res = buildPathPreservingSweepDocument(currentDoc, activeSketch.plane, shapes, opts);
         built = res.ok ? { ok: true, pathDoc: res.pathDoc, nextDoc: res.nextDoc, sweepIndex: res.sweepNodeIndex } : res;
       } else {
@@ -5495,7 +5538,9 @@ export function useStudioSessionController(options?: {
           setSketch(null);
           const createdBodyIdx = reply.bodies.findIndex(b => refOf(b).node === targetSweepIndex);
           setSelection(createdBodyIdx >= 0 ? { faces: [], edges: [], bodies: [createdBodyIdx] } : emptySel);
-          setEditNode(null);
+          if (layout.dockCollapsed) layout.setDockCollapsed(false);
+          if (!dockDocked) layout.setDockSheet(true);
+          setEditNode(targetSweepIndex);
           const locale = loadStudioLocale();
           setToast({
             title: studioT(locale, session.kind === 'create' ? 'sessionToast.sweep3DCreated' : 'sessionToast.sweep3DRebuilt'),

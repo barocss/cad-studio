@@ -72,6 +72,7 @@
   "hud.field.count2": "개수 2 (1: 단일 행)",
   "hud.field.direction2": "방향 2",
   "hud.field.spacing2": "간격 2",
+  "hud.field.skipIndices": "인스턴스 건너뛰기",
   "hud.choice.spacing": "간격",
   "hud.choice.totalSpan": "전체 범위",
   "hud.choice.oneBody": "단일 바디",
