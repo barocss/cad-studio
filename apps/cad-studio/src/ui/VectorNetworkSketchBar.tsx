@@ -731,7 +731,15 @@ export function VectorNetworkSketchBar({
                 title={t('sketch.booleans.flattenTip')}
                 onClick={handleFlattenBoolean}
               >
-                {t('sketch.booleans.confirmFlatten')}
+                {activeLiveBooleanOp.kind === 'union'
+                  ? t('sketch.booleans.confirmUnion')
+                  : activeLiveBooleanOp.kind === 'subtract'
+                    ? t('sketch.booleans.confirmSubtract')
+                    : activeLiveBooleanOp.kind === 'intersect'
+                      ? t('sketch.booleans.confirmIntersect')
+                      : activeLiveBooleanOp.kind === 'exclude'
+                        ? t('sketch.booleans.confirmExclude')
+                        : t('sketch.booleans.confirmFlatten')}
               </Button>
               <Button
                 type="button"

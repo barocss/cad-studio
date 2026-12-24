@@ -1,9 +1,11 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   formatThreadCallout,
   listThreadCatalog,
   lookupThreadCatalog,
+  type ThreadCatalogEntry,
 } from '@barocss/cad-model/app';
+import type { Ctx, Values } from '@barocss/cad-model/app';
 import { dimNumber, type ModelNode } from '@barocss/cad-model/doc';
 import {
   bendAllowance,
@@ -204,6 +206,220 @@ export const FaceThreadControls = memo(function FaceThreadControls({
           onChange={e => {
             if (e.target.value) onPatch(applyFaceThreadPreset(node, e.target.value));
           }}
+        >
+          <option value="">{t('v0523.thread.custom')}</option>
+          {THREAD_SERIES_GROUPS.map(([series, labelKey]) => {
+            const items = catalog.filter(entry => entry.series === series);
+            if (!items.length) return null;
+            return (
+              <optgroup key={series} label={t(labelKey)}>
+                {items.map(entry => (
+                  <option key={entry.designation} value={entry.designation}>
+                    {entry.designation}
+                  </option>
+                ))}
+              </optgroup>
+            );
+          })}
+        </NativeSelect>
+      </label>
+
+      {callout && (
+        <div className="flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
+          <span>{t('v0523.thread.callout')}</span>
+          <span className="font-mono font-semibold text-foreground" data-thread-callout="true">{callout}</span>
+        </div>
+      )}
+    </div>
+  );
+});
+
+/**
+ * Recommends the closest ISO metric thread catalog preset for a picked cylindrical face diameter (#1442):
+ * - Internal bore (`isExternal === false`): smallest ISO metric preset with `majorDiameterMM > faceDiameterMm + 0.1`
+ *   whose nominal tap-drill diameter (`majorDiameterMM - pitchMM`) is closest to `faceDiameterMm`.
+ * - External shaft (`isExternal === true`): ISO metric preset whose `majorDiameterMM` is closest to `faceDiameterMm`.
+ */
+export function recommendIsoThreadPreset(
+  faceDiameterMm: number,
+  isExternal: boolean,
+  catalog: readonly ThreadCatalogEntry[] = listThreadCatalog(),
+): ThreadCatalogEntry | null {
+  if (!Number.isFinite(faceDiameterMm) || faceDiameterMm <= 0) return null;
+  const iso = catalog.filter(entry => entry.designation.startsWith('M'));
+  if (!iso.length) return null;
+  if (!isExternal) {
+    const candidates = iso.filter(entry => entry.majorDiameterMM > faceDiameterMm + 0.1);
+    if (!candidates.length) return iso[iso.length - 1] ?? null;
+    return [...candidates].sort((a, b) => {
+      const da = Math.abs((a.majorDiameterMM - a.pitchMM) - faceDiameterMm);
+      const db = Math.abs((b.majorDiameterMM - b.pitchMM) - faceDiameterMm);
+      if (Math.abs(da - db) > 1e-6) return da - db;
+      return a.majorDiameterMM - b.majorDiameterMM;
+    })[0] ?? null;
+  }
+  return [...iso].sort((a, b) => {
+    const da = Math.abs(a.majorDiameterMM - faceDiameterMm);
+    const db = Math.abs(b.majorDiameterMM - faceDiameterMm);
+    if (Math.abs(da - db) > 1e-6) return da - db;
+    return a.majorDiameterMM - b.majorDiameterMM;
+  })[0] ?? null;
+}
+
+/** Detect cylindrical face diameter & internal/external orientation from the current command context (#1442). */
+function detectPickedThreadFace(ctx: Ctx): { diameterMm: number; isExternal: boolean } | null {
+  const pick = ctx.selection.faces[0];
+  if (!pick) return null;
+  const body = ctx.bodies[pick.body];
+  const face = body?.mesh.faces[pick.face];
+  if (!body || !face || face.kind !== 'curved' || !face.radius || !Number.isFinite(face.radius)) return null;
+  const m = body.mesh;
+  const P = m.positions;
+  const N = m.normals;
+  let cx = 0, cy = 0, cz = 0, count = 0;
+  for (let v = 0; v < m.faceOfVertex.length; v++) {
+    if (m.faceOfVertex[v] !== pick.face) continue;
+    cx += P[3 * v]; cy += P[3 * v + 1]; cz += P[3 * v + 2]; count++;
+  }
+  if (count === 0) return null;
+  cx /= count; cy /= count; cz /= count;
+  let out = 0;
+  for (let v = 0; v < m.faceOfVertex.length; v++) {
+    if (m.faceOfVertex[v] !== pick.face) continue;
+    out += (P[3 * v] - cx) * N[3 * v] + (P[3 * v + 1] - cy) * N[3 * v + 1] + (P[3 * v + 2] - cz) * N[3 * v + 2];
+  }
+  return { diameterMm: face.radius * 2, isExternal: out > 0 };
+}
+
+/**
+ * Initial Thread creation controls in HUD exposing the same ISO standard presets (M1.6 ~ M30)
+ * and Cosmetic / Modeled toggle as timeline re-edit (`#1442`).
+ */
+export const HudFaceThreadControls = memo(function HudFaceThreadControls({
+  ctx,
+  values,
+  onChange,
+  onPatchValues,
+}: {
+  readonly ctx: Ctx;
+  readonly values: Values;
+  readonly onChange: (key: string, value: string | number) => void;
+  readonly onPatchValues?: (patch: Values) => void;
+}) {
+  const t = useStudioT();
+  const catalog = useMemo(() => listThreadCatalog(), []);
+  const mode = values.threadMode === 'cosmetic' ? 'cosmetic' : 'modeled';
+  const currentDesignation = typeof values.threadDesignation === 'string' ? values.threadDesignation : '';
+  const pickedFace = useMemo(() => detectPickedThreadFace(ctx), [ctx]);
+  const recommended = useMemo(
+    () => (pickedFace ? recommendIsoThreadPreset(pickedFace.diameterMm, pickedFace.isExternal, catalog) : null),
+    [pickedFace, catalog],
+  );
+  const autoAppliedRef = useRef(false);
+
+  useEffect(() => {
+    if (autoAppliedRef.current || currentDesignation || !recommended) return;
+    autoAppliedRef.current = true;
+    const patch: Values = {
+      d: recommended.majorDiameterMM,
+      pitch: recommended.pitchMM,
+      threadDesignation: recommended.designation,
+    };
+    if (onPatchValues) {
+      onPatchValues(patch);
+    } else {
+      onChange('d', recommended.majorDiameterMM);
+      onChange('pitch', recommended.pitchMM);
+      onChange('threadDesignation', recommended.designation);
+    }
+  }, [currentDesignation, recommended, onPatchValues, onChange]);
+
+  const matched = useMemo(() => {
+    if (currentDesignation) return lookupThreadCatalog(currentDesignation);
+    const d = Number(values.d);
+    const p = Number(values.pitch);
+    if (Number.isFinite(d) && Number.isFinite(p)) {
+      return catalog.find(e => Math.abs(e.majorDiameterMM - d) < 1e-4 && Math.abs(e.pitchMM - p) < 1e-4);
+    }
+    return undefined;
+  }, [currentDesignation, values.d, values.pitch, catalog]);
+
+  const callout = useMemo(() => {
+    const d = Number(values.d) || matched?.majorDiameterMM;
+    const p = Number(values.pitch) || matched?.pitchMM;
+    if (d && p) {
+      return formatThreadCallout({
+        designation: matched?.designation ?? `M${d}x${p}`,
+        hand: values.hand === 'left' ? 'left' : 'right',
+        series: matched?.series,
+        effectiveDepthMM: Number(values.len) > 0 ? Number(values.len) : undefined,
+        fullLength: !(Number(values.len) > 0),
+      });
+    }
+    return '';
+  }, [values.d, values.pitch, values.hand, values.len, matched]);
+
+  const applyPreset = (designation: string) => {
+    if (!designation) {
+      onChange('threadDesignation', '');
+      return;
+    }
+    const entry = lookupThreadCatalog(designation);
+    if (!entry) return;
+    const patch: Values = {
+      d: entry.majorDiameterMM,
+      pitch: entry.pitchMM,
+      threadDesignation: entry.designation,
+    };
+    if (onPatchValues) onPatchValues(patch);
+    else {
+      onChange('d', entry.majorDiameterMM);
+      onChange('pitch', entry.pitchMM);
+      onChange('threadDesignation', entry.designation);
+    }
+  };
+
+  return (
+    <div className="mb-1 flex flex-col gap-2 rounded-lg border border-border/70 bg-background/40 p-2" data-hud-face-thread-controls="true">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[12px] font-medium text-muted-foreground">{t('v0523.thread.mode')}</span>
+        <div className="grid grid-cols-2 gap-0.5 rounded-md border border-border/70 bg-background/80 p-0.5" role="group" aria-label={t('v0523.thread.mode')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-pressed={mode === 'cosmetic'}
+            data-thread-mode="cosmetic"
+            className={`h-6 rounded px-2 text-[11.5px] ${mode === 'cosmetic' ? SEG_ACTIVE : SEG_IDLE}`}
+            onClick={() => onChange('threadMode', 'cosmetic')}
+          >
+            {t('v0523.thread.cosmetic')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-pressed={mode === 'modeled'}
+            data-thread-mode="modeled"
+            className={`h-6 rounded px-2 text-[11.5px] ${mode === 'modeled' ? SEG_ACTIVE : SEG_IDLE}`}
+            onClick={() => onChange('threadMode', 'modeled')}
+          >
+            {t('v0523.thread.modeled')}
+          </Button>
+        </div>
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        {mode === 'cosmetic' ? t('v0523.thread.cosmeticHint') : t('v0523.thread.modeledHint')}
+      </p>
+
+      <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
+        <span>{t('v0523.thread.preset')}</span>
+        <NativeSelect
+          aria-label={t('v0523.thread.preset')}
+          data-thread-preset="face-thread"
+          value={matched?.designation ?? ''}
+          className="h-7 w-36 font-mono text-[12px]"
+          onChange={e => applyPreset(e.target.value)}
         >
           <option value="">{t('v0523.thread.custom')}</option>
           {THREAD_SERIES_GROUPS.map(([series, labelKey]) => {

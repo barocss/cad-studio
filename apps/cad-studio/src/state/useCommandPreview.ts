@@ -75,6 +75,62 @@ function bisectValue(hd: { lastOk: number; bad: number | null; want: number; wal
   return Math.abs(half) < Math.abs(gap) ? Math.round((hd.lastOk + half) * 1e6) / 1e6 : null;
 }
 /** The HUD preview queue and drag limits retain their original per-command subscription. */
+/** Compute total surface area of a tessellated mesh for trim-surface delta detection (#1439). */
+function meshSurfaceArea(positions: ArrayLike<number>, indices: ArrayLike<number>): number {
+  let area = 0;
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const i0 = indices[i] * 3;
+    const i1 = indices[i + 1] * 3;
+    const i2 = indices[i + 2] * 3;
+    const ax = positions[i1] - positions[i0];
+    const ay = positions[i1 + 1] - positions[i0 + 1];
+    const az = positions[i1 + 2] - positions[i0 + 2];
+    const bx = positions[i2] - positions[i0];
+    const by = positions[i2 + 1] - positions[i0 + 1];
+    const bz = positions[i2 + 2] - positions[i0 + 2];
+    const cx = ay * bz - az * by;
+    const cy = az * bx - ax * bz;
+    const cz = ax * by - ay * bx;
+    area += 0.5 * Math.hypot(cx, cy, cz);
+  }
+  return area;
+}
+
+/**
+ * Returns true when a `trim-surface` evaluation produced zero geometric change
+ * (surface area, vertex/triangle counts, and bounding box are all unchanged within epsilon),
+ * meaning the cutting tool did not intersect the target sheet (#1439).
+ */
+export function isTrimSurfaceGeometryUnchanged(
+  beforeBodies: readonly BodyResult[],
+  afterBodies: readonly BodyResult[],
+  parentNodeIndex: number,
+  trimNodeIndex: number,
+): boolean {
+  const before = beforeBodies.find(b => b.ref?.node === parentNodeIndex);
+  const after = afterBodies.find(b => b.ref?.node === trimNodeIndex);
+  if (!before || !after) return false;
+  if (
+    before.mesh.positions.length !== after.mesh.positions.length
+    || before.mesh.indices.length !== after.mesh.indices.length
+  ) {
+    return false;
+  }
+  const bMin = before.mesh.bounds.min;
+  const bMax = before.mesh.bounds.max;
+  const aMin = after.mesh.bounds.min;
+  const aMax = after.mesh.bounds.max;
+  const eps = 1e-3;
+  for (let k = 0; k < 3; k++) {
+    if (Math.abs(bMin[k] - aMin[k]) > eps || Math.abs(bMax[k] - aMax[k]) > eps) {
+      return false;
+    }
+  }
+  const beforeArea = meshSurfaceArea(before.mesh.positions, before.mesh.indices);
+  const afterArea = meshSurfaceArea(after.mesh.positions, after.mesh.indices);
+  return Math.abs(beforeArea - afterArea) <= eps;
+}
+
 export function useCommandPreview({ command, worker, result }: CommandPreviewOptions) {
   const { activeStore, bearingRootCurrent } = command, setActive = activeStore.set;
   const { engine, nextRevision, currentBearingDoc, wholeMs } = worker;
@@ -867,6 +923,28 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           if (joining && (!joinReceipt || result.revision !== revision || !extrudeResult?.solid || extrudeResult.pieces !== 1)) {
             refuseJoin('Join target unavailable', 'Choose New body or change the distance.');
             return;
+          }
+          if (cmd.id === 'trim-surface' && !rolled && result.revision === revision) {
+            const trimNodeIdx = candidate.nodes.length - 1;
+            const trimNode = candidate.nodes[trimNodeIdx];
+            const parentNodeIdx = trimNode && trimNode.kind === 'trim-surface' ? trimNode.parent.node : -1;
+            if (parentNodeIdx >= 0 && isTrimSurfaceGeometryUnchanged(ctx.bodies, result.bodies, parentNodeIdx, trimNodeIdx)) {
+              const locale = loadStudioLocale();
+              previewFor.current = null;
+              setPreviewBodies(null);
+              setPreviewNodes?.(null);
+              setDragOverlay?.(null);
+              setActive(a => (a && a.cmd === cmd && a.ctx === ctx ? {
+                ...a,
+                preview: 'error',
+                error: {
+                  title: studioT(locale, 'trimSurface.noIntersectionTitle'),
+                  hint: studioT(locale, 'trimSurface.noIntersectionHint'),
+                  detail: '',
+                },
+              } : a));
+              return;
+            }
           }
           const flangeBodies = live && flangeFeature && result.revision === revision
             ? result.bodies.filter(body => body.ref?.node === candidate.nodes.length - 1) : [];

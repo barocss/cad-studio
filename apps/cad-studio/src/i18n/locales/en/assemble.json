@@ -318,7 +318,7 @@
   "mate.help.body": "Choose two flat faces (coincident, distance, angle), two round faces (concentric, tangent), or a flat and a round one (tangent). Flat faces end up flush and facing each other. Fastened aligns connector origins, Z and X with no free motion.",
   "mate.empty.none": "Place an instance by its faces: Add mate, then click a face that stays and a face on the part to move.",
   "mate.empty.footer": "The base part and fixed instances stay; mated parts follow when a part or a mate changes.",
-  "mate.freedom.fixed": "fixed in place",
+  "mate.freedom.fixed": "fixed in place (0 DOF)",
   "mate.freedom.conflict": "unsolved (mate conflict)",
   "mate.freedom.unmated": "free (6 DOF, unmated)",
   "mate.freedom.full": "fully constrained (0 DOF)",

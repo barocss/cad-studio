@@ -33,8 +33,12 @@ export interface HighlightedParameterReaders {
 export type ParameterChangePatch = Pick<StudioDoc, 'parameters' | 'nodes' | 'configurations'> &
   Partial<Pick<StudioDoc, 'parameterExpressions' | 'instances' | 'mates' | 'assemblyCuts' | 'instancePatterns' | 'robot'>>;
 
+import { loadStudioLocale } from '../i18n/studioI18n';
+import { translateNoticeText } from '../i18n/fieldsRibbonI18n';
+
 export function cleanErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message.replace(/^\[\w+\] /, '') : String(error);
+  const raw = error instanceof Error ? error.message.replace(/^\[\w+\] /, '') : String(error);
+  return translateNoticeText(loadStudioLocale(), raw);
 }
 
 export function normalizeFormulaInput(raw: string): string | null {

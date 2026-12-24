@@ -7,6 +7,7 @@ import { commandFieldLabel } from '../app/commandFieldLabel';
 import { isThreadClearanceField } from './threadClearancePresets';
 import { evaluateHudDomainGuards, resolveHudFieldDomainMeta, resolveHudStepPlasticLabel } from './hudDomainGuards';
 import { HudAlignSpinControls, HudAllEdgesScopeBar, HudPlaceOnFaceControls, HudThreadClearancePresets } from './HudSecondaryControls';
+import { HudFaceThreadControls } from './sheetAndThreadControls';
 import { humanizeFaceName, humanizeHudStepText } from '../app/humanizeEntityIds';
 import { formatHudNumberValue } from './hudNumberFormat';
 import type { FilletEndpoints } from '../app/filletEndpoints';
@@ -324,9 +325,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     ? resolveStudioDirectEditInverse(active.cmd.id, active.ctx, active.values, { allowZeroProbe: true })
     : null;
   const multiRegionCount = resolveHudMultiRegionCount(active);
+  const trimSurfaceBodyTool = active.cmd.id === 'trim-surface' && active.ctx.selection.bodies.length >= 2;
   const fields = shownFields(active.cmd.fields?.(extrudeJoinContext(active), active.values) ?? [], active.values).filter(f =>
     !(active.fillet?.type === 'edge' && active.fillet.radiusMode === 'constant' && (f.key === 'endRadius' || f.key.startsWith('station')))
-    && !((active.cmd.id === 'fillet' || active.cmd.id === 'chamfer') && f.key === 'tangentPropagation'));
+    && !((active.cmd.id === 'fillet' || active.cmd.id === 'chamfer') && f.key === 'tangentPropagation')
+    && !(trimSurfaceBodyTool && (f.key === 'axis' || f.key === 'offset' || f.key === 'nx' || f.key === 'ny' || f.key === 'nz')));
   const revolveAngleInvalid = active.cmd.id === 'revolve' && fields.some(f => {
     if (f.key !== 'deg' && f.key !== 'deg2') return false;
     const rule = commandNumberRule('revolve', f.key, active.values.op, f);
@@ -1351,7 +1354,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               ? t(HUD_STEP_LABEL_I18N[step.label])
               : translateNodeFieldLabel(locale, step.label);
           return <div key={step.label} className={'hud-step' + (done ? ' done' : '')}>
-            <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{stepHeading}</b><span role={pathError || !done ? 'status' : undefined} title={displayStepText !== rawStepText ? rawStepText : displayStepText}>{displayStepText}</span>
+            <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{stepHeading}</b><span role={pathError || !done ? 'status' : undefined} className={!done ? 'whitespace-normal break-words overflow-visible' : undefined} title={displayStepText !== rawStepText ? rawStepText : displayStepText}>{displayStepText}</span>
           </div>;
         })}
       </div>}
@@ -1386,6 +1389,19 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             onChange={onChange}
             onPatchValues={onPatchValues}
           />
+        )}
+        {active.cmd.id === 'face-thread' && (
+          <HudFaceThreadControls
+            ctx={active.ctx}
+            values={active.values}
+            onChange={onChange}
+            onPatchValues={onPatchValues}
+          />
+        )}
+        {trimSurfaceBodyTool && (
+          <div className="rounded-md border border-border/70 bg-muted/30 px-2 py-1 text-[11.5px] text-muted-foreground" data-trim-surface-mode="sheet-to-sheet">
+            {t('trimSurface.sheetToSheetHint')}
+          </div>
         )}
         {fields.map(renderField)}
         {((active.cmd.id === 'linear-pattern' && active.values.result !== 'separate' && active.values.distanceMode === 'span')

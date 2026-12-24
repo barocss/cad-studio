@@ -447,7 +447,13 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
       });
     }
   };
-  const editRepair = (index: number) => { beginOpenIntent(); setMeshAsk(null); setRepairAsk(null); setDxfAsk(null); return meshImport.editRepair(index); };
+  const editRepair = (index: number, evaluatedMesh?: { positions: ArrayLike<number>; indices: ArrayLike<number>; sourceNodeIndex?: number }) => {
+    beginOpenIntent();
+    setMeshAsk(null);
+    setRepairAsk(null);
+    setDxfAsk(null);
+    return meshImport.editRepair(index, evaluatedMesh);
+  };
 
   // The opened file's stored references checked against their signatures (no prior document: a newer kernel may
   // number faces otherwise, engine/references.ts); what moved is substituted, marked, and said.

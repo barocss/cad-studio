@@ -1,4 +1,7 @@
 import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import { bodyName, lookOf, refOf } from '@barocss/cad-model/app';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 const FACE_TOKEN_RE = /\b(?:Face\s+)?(n\d+\.[A-Za-z0-9_.[\]#+.|-]+)(?=$|[\s,;:)"'\]→·—])/g;
 const INTERNAL_NODE_ID_RE = /\b(extrude|sketch|fillet|chamfer|shell|revolve|loft|sweep|hole|box|cylinder|sphere|sheet|surface|body)_\d+\b/gi;
@@ -172,4 +175,81 @@ export function humanizeHudStepText(text: string, doc?: StudioDoc): string {
     return base;
   });
   return out;
+}
+
+/**
+ * Strips raw internal topology IDs (e.g. ` · n3.top@m`) from plane/rib attachment labels (#1443).
+ */
+export function humanizePlaneAttachmentLabel(
+  sourceLabel: string,
+  locale: StudioLocale = loadStudioLocale(),
+): string {
+  if (!sourceLabel) return sourceLabel;
+  return sourceLabel
+    .replace(/\s*·\s*n\d+\.[A-Za-z0-9_@.-]+/g, '')
+    .replace(/\bn\d+\.[A-Za-z0-9_@.-]+\b/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .replace(/\bTop\b/g, studioT(locale, 'attachment.face.top'))
+    .replace(/\bBottom\b/g, studioT(locale, 'attachment.face.bottom'))
+    .replace(/\bFront\b/g, studioT(locale, 'attachment.face.front'))
+    .replace(/\bBack\b/g, studioT(locale, 'attachment.face.back'))
+    .replace(/\bLeft\b/g, studioT(locale, 'attachment.face.left'))
+    .replace(/\bRight\b/g, studioT(locale, 'attachment.face.right'))
+    .replace(/\bAttachment\b/g, studioT(locale, 'attachment.label'));
+}
+
+/**
+ * Resolves a human-readable, disambiguated body display name across the document (#1443):
+ * - Respects explicit user-authored names (`doc.bodies[key].name`).
+ * - Names Loft-created bodies after Loft (`로프트 1` / `Loft 1`) instead of an ancestor seed (`Extrude 8`).
+ * - Uniquely numbers duplicate primitive/feature bodies (`Box 1`, `Box 2`, etc.) across `allBodies`.
+ * - Localizes split side suffixes (`· pos` / `· neg`) in Korean.
+ */
+export function formatStudioBodyName(
+  doc: StudioDoc,
+  body: BodyResult,
+  allBodies?: readonly BodyResult[],
+  locale: StudioLocale = loadStudioLocale(),
+): string {
+  const custom = lookOf(doc, body).name?.trim();
+  if (custom) return custom;
+
+  const baseNameFor = (b: BodyResult): string => {
+    const own = lookOf(doc, b).name?.trim();
+    if (own) return own;
+    const ref = refOf(b);
+    const top = doc.nodes[ref.node];
+    let raw: string;
+    if (top && (top.kind === 'loft' || top.kind === 'surface-loft')) {
+      raw = studioT(locale, 'body.name.loft');
+    } else {
+      raw = bodyName(doc, b);
+    }
+    return raw
+      .replace(/·\s*pos\b/gi, studioT(locale, 'body.side.pos'))
+      .replace(/·\s*neg\b/gi, studioT(locale, 'body.side.neg'));
+  };
+
+  const base = baseNameFor(body);
+  const top = doc.nodes[refOf(body).node];
+  const isLoft = Boolean(top && (top.kind === 'loft' || top.kind === 'surface-loft'));
+  if (!allBodies || allBodies.length === 0) {
+    return isLoft ? `${base} 1` : base;
+  }
+
+  let totalSame = 0;
+  let ordinal = 0;
+  for (const candidate of allBodies) {
+    if (baseNameFor(candidate) === base) {
+      totalSame++;
+      if (candidate.key === body.key && ordinal === 0) {
+        ordinal = totalSame;
+      }
+    }
+  }
+  if (totalSame > 1 || isLoft) {
+    return `${base} ${ordinal || 1}`;
+  }
+  return base;
 }

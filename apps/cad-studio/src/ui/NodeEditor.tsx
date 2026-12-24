@@ -13,6 +13,7 @@ import { sharedHoleLayoutPair } from '../app/sharedHoleLayout';
 import { extrudeDraftFailure, extrudeDraftDependentFilletFailure } from '../app/extrudeDraftFailure';
 import { varyingFilletFailure } from '../app/varyingFilletFailure';
 import { historyFilletInteriorProblems, type FilletInteriorKey } from '../app/filletInteriorInput';
+import { humanizePlaneAttachmentLabel } from '../app/humanizeEntityIds';
 import { countersinkHistoryProblem } from '../app/countersinkHistoryInput';
 import { nodeFilletType } from '../app/filletFamily';
 import { FilletTypeFields } from './FilletTypeFields';
@@ -1487,7 +1488,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       {node?.kind === 'face-end-extrude' && readFaceEndDistance && <Button variant="outline" size="sm" type="button" disabled={pending || readingEnd || !!node.suppressed}
         onClick={() => void detach()}>{t('nodeEditor.detachToDistance')}</Button>}
       {planeAttachment && <div role="group" aria-label={t('nodeEditor.planeAttachmentAria')} data-plane-attachment-status={planeAttachment.status}>
-        <div className="field"><span>{t('nodeEditor.plane')}</span><span>{planeAttachment.sourceLabel}</span></div>
+        <div className="field"><span>{t('nodeEditor.plane')}</span><span>{humanizePlaneAttachmentLabel(planeAttachment.sourceLabel, locale)}</span></div>
         {planeAttachment.status !== 'ok' && <div className="hud-error" role="status">{planeAttachment.reason}</div>}
         <div className="row-actions">
           {planeAttachment.canFreezeFixedPlane && <Button variant="outline" size="sm" type="button" data-action="use-fixed-plane" disabled={ordinaryLocked || changed}

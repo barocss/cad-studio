@@ -526,9 +526,18 @@ export class CpuRenderer implements ViewRenderer {
       const wireContext = d.index >= 0 && isBodyIsolatedOut(view, d.index) && view.isolationContextMode === 'wireframe';
       const mesh = d.body.mesh;
       const pos = mesh.positions, idx = mesh.indices, faceOf = mesh.faceOfVertex;
+      const isSheet = d.body.family === 'surface' || d.body.topology?.kind === 'sheet';
+      // Bias open sheet/surface bodies slightly closer in view-space depth so 0 mm Copy Surface never Z-fights its parent solid face (#1439).
+      const projectBody = isSheet
+        ? (p: Vec3): [number, number, number] => {
+            const s = project(p);
+            return [s[0], s[1], s[2] * 0.9985];
+          }
+        : project;
+      const customBodyColor = d.index >= 0 ? view.bodyColors?.get(d.index) : undefined;
       const base: RGB = renderApp
         ? rgbOf(renderApp.color)
-        : ((d.index >= 0 ? view.bodyColors?.get(d.index) : undefined) ?? this.theme.base);
+        : (customBodyColor ?? (isSheet ? mix(this.theme.base, [0.56, 0.76, 0.94], 0.28) : this.theme.base));
       const zebra = this.zebraAnalysis;
       const sm = this.scalarMapByBody.get(d.body.key);
       if (!lineOnly && !wireContext) {
@@ -549,7 +558,7 @@ export class CpuRenderer implements ViewRenderer {
             };
             this.rasterTriangleZebra(
               px, depth, w, h,
-              [project(w0), project(w1), project(w2)],
+              [projectBody(w0), projectBody(w1), projectBody(w2)],
               [w0, w1, w2],
               [vertN(i0), vertN(i1), vertN(i2)],
               eye, forward, right, up, camera.ortho, zebra, alpha,
@@ -574,7 +583,7 @@ export class CpuRenderer implements ViewRenderer {
             const raw = sampleScalarMapColor(sm, scalar);
             const shade = 0.52 + 0.48 * Math.abs(dot(n, light));
             const color: RGB = [raw[0] * shade, raw[1] * shade, raw[2] * shade];
-            this.rasterTriangle(px, depth, w, h, world.map(project), color, alpha);
+            this.rasterTriangle(px, depth, w, h, world.map(projectBody), color, alpha);
           }
         } else {
           for (let t = 0; t < idx.length; t += 3) {
@@ -674,7 +683,7 @@ export class CpuRenderer implements ViewRenderer {
                 smoothColors = [shadeVertex(vNorms[0]), shadeVertex(vNorms[1]), shadeVertex(vNorms[2])];
               }
             }
-            const scr = world.map(project);
+            const scr = world.map(projectBody);
             if (smoothColors) {
               this.rasterTriangleSmooth(px, depth, w, h, scr, smoothColors, triAlpha);
             } else {
@@ -687,7 +696,7 @@ export class CpuRenderer implements ViewRenderer {
         for (let t = 0; t < idx.length; t += 3) {
           const world = [idx[t], idx[t + 1], idx[t + 2]].map(v =>
             this.place([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], d, view));
-          this.rasterTriangle(px, depth, w, h, world.map(project), this.theme.lineModeFill, 1);
+          this.rasterTriangle(px, depth, w, h, world.map(projectBody), this.theme.lineModeFill, 1);
         }
       }
     }

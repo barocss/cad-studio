@@ -1057,7 +1057,7 @@ export class GpuRenderer implements ViewRenderer {
       const baseOpacity = customOpacity !== undefined
         ? Math.max(0.1, Math.min(1, lookOpacity * customOpacity))
         : ghost ? Math.min(GHOST_OPACITY, lookOpacity) : lookOpacity;
-      const isSheet = b.result.topology?.kind === 'sheet';
+      const isSheet = b.result.topology?.kind === 'sheet' || b.result.family === 'surface';
       const matCapPreset = !this.analysis ? matCapPresetOfDisplayMode(mode) : null;
       const needsModeShader = !this.analysis && (mode === 'technical' || !!matCapPreset);
       const extras = needsModeShader ? requestGpuComputeExtras(() => this.onGpuExtrasReady()) : gpuComputeExtrasCache;
@@ -1070,7 +1070,7 @@ export class GpuRenderer implements ViewRenderer {
           ? { color: '#ffffff', metallic: 0, roughness: 0.85, opacity: baseOpacity, shader: modeShader, unlit: true, doubleSided: isSheet, map: null, alphaCutoff: 0, ...finishOf(null, null) }
           : look
             ? { color: look.color, metallic: look.metallic, roughness: look.roughness, opacity: baseOpacity, shader: null, doubleSided: !!look.twoSided || isSheet, map: this.mapFor(b.surface.geometry, b.result.mesh, look, b), alphaCutoff: look.cutout ?? 0, ...finishOf(look, b.result.mesh.positions) }
-            : { color: '#ffffff', metallic: 0, roughness: 0.62, opacity: baseOpacity, shader: this.analysis, unlit: !!this.analysis, doubleSided: isSheet, map: this.mapFor(b.surface.geometry, b.result.mesh, null, b), alphaCutoff: 0, ...finishOf(null, null) };
+            : { color: isSheet && !this.analysis ? '#cfe2f5' : '#ffffff', metallic: 0, roughness: 0.62, opacity: baseOpacity, shader: this.analysis, unlit: !!this.analysis, doubleSided: isSheet, map: this.mapFor(b.surface.geometry, b.result.mesh, null, b), alphaCutoff: 0, ...finishOf(null, null) };
       // Keep the original pick opacity while x-ray changes only its appearance.
       b.surface.pickTransparent = fadeContext || ghost || baseOpacity < 1;
       b.surface.material = { colorWrite: hlrFill || !lineOnly, opacity: peeking ? 0.42 : hlrFill ? 1 : bodySurfaceOpacity(baseOpacity, mode, ghost, fadeContext, customOpacity === undefined) };

@@ -2312,7 +2312,7 @@
 
 .hud-body,
 .inspector-drawer-body {
-  padding: 14px;
+  padding: 14px 14px 64px;
   gap: 10px;
 }
 
@@ -4363,6 +4363,12 @@
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .tool.ribbon-tile .ribbon-tile-caret {
   width: 10px;
   height: 10px;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile {
+  height: 46px;
+  min-height: 46px;
+  max-height: 46px;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-split-group.ribbon-split-tile > .tool.ribbon-tile,

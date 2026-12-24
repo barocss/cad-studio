@@ -55,6 +55,7 @@ import { ModelTools } from './ui/ModelTools';
 const NamedSectionViews = lazy(() => import('./ui/NamedSectionViews').then(m => ({ default: m.NamedSectionViews })));
 import { StudioNoticeStack } from './ui/StudioNoticeStack';
 import { ViewportNoticeSlot } from './ui/ViewportNoticeSlot';
+import { applyUnfoldedSheet3DOverride } from './sheet/sheetUnfold3d';
 import { extractMeshDefectMarkers } from './ui/meshRepairDefectModel';
 import { isMeshFacetedBody } from './ui/meshToBrepFlowModel';
 import { StudioTopBar } from './ui/StudioTopBar';
@@ -294,8 +295,11 @@ function StudioShell() {
     extraInstanceTransforms,
   }), [robotMotion.poseStore, robotMotion.explodeStore, robotMotion.jointTree, drawnBodies, viewportPlacements, c.cpuInstanceSection, extraInstanceTransforms]);
   const viewportBodies = useMemo(
-    () => (cageInputActive ? cageEd.shown(shownBodies) : viewBodies),
-    [cageInputActive, cageEd, shownBodies, viewBodies],
+    () => {
+      const base = cageInputActive ? cageEd.shown(shownBodies) : viewBodies;
+      return applyUnfoldedSheet3DOverride(base, c.unfoldedSheetKeys);
+    },
+    [cageInputActive, cageEd, shownBodies, viewBodies, c.unfoldedSheetKeys],
   );
   const connectionHighlights = useMemo(
     () => (stepConnVisuals && !displayScopeReason ? { instances: stepConnVisuals.partnerInstances, base: stepConnVisuals.partnerBase } : null),

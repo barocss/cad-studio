@@ -7,7 +7,7 @@ import { type DesignRibbonDomainId } from '../app/designRibbonDomains';
 import { PROJECT_TO_SKETCH } from '../app/materialFootprint';
 import { SKETCH_AT_MIDPOINT } from '../app/midpointSketch';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
-import { FRAME_CUT_LIST_COMMAND, MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND } from '../app/studioConstants';
+import { FRAME_CUT_LIST_COMMAND, MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SHEET_UNFOLD_3D_COMMAND, SOLID_TO_MESH_COMMAND } from '../app/studioConstants';
 import type { SketchTool } from '../viewport/Viewport';
 import type { StudioI18nKey, StudioLocale } from '../i18n/studioI18n';
 import {
@@ -113,6 +113,7 @@ export const RIBBON_EXTRA_COMMANDS: readonly Command[] = [
   SKETCH3D_COMMAND,
   PROJECT_TO_SKETCH,
   SKETCH_AT_MIDPOINT,
+  SHEET_UNFOLD_3D_COMMAND,
   SHEET_FLAT_PATTERN_COMMAND,
   FRAME_CUT_LIST_COMMAND,
   FRAME_MITER_COMMAND,

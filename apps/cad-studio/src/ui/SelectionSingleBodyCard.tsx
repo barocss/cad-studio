@@ -46,6 +46,8 @@ export interface SelectionSingleBodyCardProps {
     edgesToCurves(): void;
     loadBendTable(body: BodyResult, file?: File): Promise<void>;
     setFlatView(key: string): void;
+    unfoldedSheetKeys?: ReadonlySet<string>;
+    toggleSheetUnfold3D?(key: string): void;
     setCutListView(open: boolean): void;
     separate(body: BodyResult): void;
     printFace?: { apply(body: BodyResult, faceIndex: number): void; reset(body: BodyResult): void };
@@ -459,25 +461,49 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
         </div>
       )}
       {b.flat && (
-        <div className="kv">
+        <div className="kv flex-wrap gap-1.5">
           <span>
             {t('inspector.body.flatPattern')} <b>{fmt(Math.round(b.flat.box.max[0] * 100) / 100)} × {fmt(Math.round(b.flat.box.max[1] * 100) / 100)}</b>
           </span>
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            aria-label="Show the flat pattern"
-            data-tip={t('inspector.body.flatPattern')}
-            data-tip-desc={t('inspector.body.flatPatternDesc')}
-            onClick={e => {
-              e.preventDefault();
-              e.stopPropagation();
-              setFlatView(b.key);
-            }}
-          >
-            {t('inspector.body.flatPatternBtn')}
-          </Button>
+          <div className="flex items-center gap-1">
+            {changes.toggleSheetUnfold3D && (() => {
+              const isUnfolded3D = Boolean(changes.unfoldedSheetKeys?.has(b.key));
+              return (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  aria-pressed={isUnfolded3D}
+                  data-sheet-unfold-3d-toggle={b.key}
+                  data-tip={isUnfolded3D ? t('inspector.body.refold3dBtn') : t('inspector.body.unfold3dBtn')}
+                  data-tip-desc={t('inspector.body.unfold3dDesc')}
+                  className={isUnfolded3D ? 'border-primary bg-primary/15 text-primary' : ''}
+                  onClick={e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    changes.toggleSheetUnfold3D?.(b.key);
+                  }}
+                >
+                  {isUnfolded3D ? t('inspector.body.refold3dBtn') : t('inspector.body.unfold3dBtn')}
+                </Button>
+              );
+            })()}
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              aria-label="Show the flat pattern"
+              data-tip={t('inspector.body.flatPattern')}
+              data-tip-desc={t('inspector.body.flatPatternDesc')}
+              onClick={e => {
+                e.preventDefault();
+                e.stopPropagation();
+                setFlatView(b.key);
+              }}
+            >
+              {t('inspector.body.flatPatternBtn')}
+            </Button>
+          </div>
         </div>
       )}
       {b.cutPiece && (
