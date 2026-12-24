@@ -135,6 +135,7 @@ export interface KeyboardBindings {
     cancelAssembly?: () => void;
     cancelSectionFacePick: (repeat: boolean) => boolean;
     cancelArmedCommand?: () => boolean;
+    dismissNotice?: () => boolean;
     cancelInPlaceEdit?: () => void;
   };
   spacePan?: {
@@ -276,6 +277,12 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       arbitration.target.blur();
     }
     focusViewportScope(arbitration.target.ownerDocument);
+    // Issue #586: When Esc is pressed while focus sits on a non-text ribbon/panel control
+    // (not a text input) and a prerequisite/guidance popover (e.g. Sew / Patch) is open,
+    // dismiss that guidance popover immediately alongside returning focus to the viewport.
+    if (key === 'Escape' && widgetKind === 'control') {
+      if (!escape.cancelArmedCommand?.()) escape.dismissNotice?.();
+    }
     return;
   }
 
@@ -417,6 +424,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     else if (measurement.active) measurement.clear();
     else if (escape.cancelSectionFacePick(event.repeat)) event.preventDefault();
     else if (escape.cancelArmedCommand?.()) event.preventDefault();
+    else if (escape.dismissNotice?.()) event.preventDefault();
     else model.clearSelection();
     return;
   }

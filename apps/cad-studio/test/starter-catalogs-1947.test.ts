@@ -124,3 +124,70 @@ test('#1947 launchStudioCommand offers 1-click starter catalog load and cross-do
   // 5. Gusset with no frame -> 1-click "Create Frame first"
   assert.equal(starterCommandForPrereq('gusset', 'Pick the two members of a frame the gusset joins.')?.commandId, 'frame');
 });
+
+test('QA Wave 15D (#676, #622, #667): surface-patch sheet-face guidance, sheet-plate multi-region KO/EN error, and mould pull CTA', async () => {
+  const { studioCommandAvailability } = await import('../src/app/starterCatalogs');
+  const { commandBuildFailure } = await import('../src/state/commandBuildFailure');
+  const { loadStudioLocale, saveStudioLocale } = await import('../src/i18n/studioI18n');
+  const { commands } = await import('@barocss/cad-model/app');
+  const { refusal } = await import('@barocss/cad-model/engine');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  const prevLocale = loadStudioLocale();
+  try {
+    // #676: surface-patch on a sheet face must return explicit sheet-face edge guidance (never promise face-click works on sheet faces)
+    saveStudioLocale('ko');
+    const patchCmd = commands.find(c => c.id === 'surface-patch')!;
+    const sheetBody = {
+      key: 'b0',
+      topology: { kind: 'sheet' as const },
+      mesh: { faces: [{ kind: 'plane' as const, index: 0, normal: [0, 0, 1], centroid: [0, 0, 0] }], edges: [] },
+    };
+    const patchAvail = studioCommandAvailability(patchCmd, {
+      doc: emptyDoc(),
+      bodies: [sheetBody as never],
+      selection: { bodies: [], edges: [], faces: [{ body: 0, face: 0 }] },
+    });
+    assert.equal(patchAvail.ok, false);
+    if (!patchAvail.ok) {
+      assert.match(patchAvail.reason, /열린 곡면|경계 모서리/);
+    }
+
+    // #622: sheet-plate on a multi-region sketch blocks with clear localized KO guidance AND translates kernel CAPABILITY refusal
+    const sheetPlateCmd = commands.find(c => c.id === 'sheet-plate')!;
+    const multiRegionDoc = emptyDoc();
+    multiRegionDoc.nodes = [
+      {
+        kind: 'sketch',
+        profile: 'rectangle',
+        min: [0, 0],
+        max: [60, 20],
+        regions: [[{ kind: 'line', start: [70, 0], end: [90, 0] }, { kind: 'line', start: [90, 0], end: [80, 15] }, { kind: 'line', start: [80, 15], end: [70, 0] }]],
+      } as never,
+    ];
+    const plateAvail = studioCommandAvailability(sheetPlateCmd, {
+      doc: multiRegionDoc,
+      bodies: [],
+      selection: { bodies: [], edges: [], faces: [], sketches: [0] },
+    });
+    assert.equal(plateAvail.ok, false);
+    if (!plateAvail.ok) {
+      assert.match(plateAvail.reason, /단일 닫힌 영역/);
+    }
+
+    const plateErr = commandBuildFailure('sheet-plate', refusal('CAPABILITY', 'n1 · no matching history step'));
+    assert.match(plateErr.title, /단일 닫힌 영역/);
+    assert.match(plateErr.hint, /단일 닫힌 영역/);
+    assert.doesNotMatch(plateErr.title, /The kernel could not build this/i);
+
+    // #667: ManufactureWorkspacePanel mould tab explains pull-direction prerequisite and renders 1-click auto-set +Z CTA
+    const mfgSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/ManufactureWorkspacePanel.tsx'), 'utf8');
+    assert.match(mfgSrc, /data-mfg-mould-pull-hint="true"/);
+    assert.match(mfgSrc, /data-mfg-mould-auto-pull="true"/);
+    assert.match(mfgSrc, /mfg\.mould\.pullRequiredHint/);
+    assert.match(mfgSrc, /mfg\.mould\.autoSetPullZ/);
+  } finally {
+    saveStudioLocale(prevLocale);
+  }
+});

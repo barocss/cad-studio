@@ -9,6 +9,35 @@ import { DRAFT_EDIT } from '@barocss/cad-model/app';
 import { PIVOT_FACE } from '@barocss/cad-model/app';
 import { formatMeshSubdFramesError, sanitizeInternalBodyIds } from '../features/mesh/meshSubdFramesErrorSanitizer';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { diagnoseFilletBottleneck, type FilletEdgeRef } from '../app/filletTangentAndBottleneck';
+
+function collectSelectedEdgeRefsForDiagnostics(ctx?: Ctx): FilletEdgeRef[] {
+  if (!ctx) return [];
+  if (ctx.selection.edges.length > 0) {
+    return ctx.selection.edges.map(e => ({ body: e.body, edge: e.edge }));
+  }
+  if (ctx.selection.faces.length > 0) {
+    const refs: FilletEdgeRef[] = [];
+    const seen = new Set<string>();
+    for (const fSel of ctx.selection.faces) {
+      const mesh = ctx.bodies[fSel.body]?.mesh;
+      if (!mesh) continue;
+      for (let ei = 0; ei < mesh.edges.length; ei++) {
+        const edge = mesh.edges[ei];
+        if (!edge || edge.boundary) continue;
+        if (edge.faces[0] === fSel.face || edge.faces[1] === fSel.face) {
+          const key = `${fSel.body}:${ei}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            refs.push({ body: fSel.body, edge: ei });
+          }
+        }
+      }
+    }
+    return refs;
+  }
+  return [];
+}
 
 /** Explicit, named rows that the existing Edit picked edges list can remove. */
 function removablePickedEdgeCount(ctx: Ctx): number | null {
@@ -93,6 +122,55 @@ export function commandBuildFailure(command: string, cause: unknown, ctx?: Ctx):
   }
   if (command === 'curve-feature-pattern' && isRefusal(cause, 'VALUE')) {
     return friendlyCause(cause);
+  }
+  if (command === 'chamfer' && isRefusal(cause, 'VALUE', 'BAD_REFERENCE')) {
+    const rawMsg = cause.message.replace(/^\[[A-Z0-9_]+\]\s*/, '');
+    const chamferMatch = rawMsg.match(/(\d+)\s*\/\s*(\d+)\s+edges?\s+chamferable\s+at\s+([\d.]+)\s*mm/i);
+    if (chamferMatch && ctx) {
+      const locale = loadStudioLocale();
+      const kernelChamferable = Number(chamferMatch[1]);
+      const kernelTotal = Number(chamferMatch[2]);
+      const requested = Number(chamferMatch[3]);
+      const parsedSafeMatch = rawMsg.match(/safe\s+maximum\s*[≈~:=]?\s*([\d.]+)\s*mm/i);
+      const parsedSafe = parsedSafeMatch ? Number(parsedSafeMatch[1]) : Infinity;
+      const selectedRefs = collectSelectedEdgeRefsForDiagnostics(ctx);
+      const effectiveTotal = selectedRefs.length > 0 ? selectedRefs.length : kernelTotal;
+      const effectiveChamferable = Math.min(kernelChamferable, effectiveTotal);
+      const bottleneck = selectedRefs.length > 0 && Number.isFinite(requested) && requested > 0
+        ? diagnoseFilletBottleneck(ctx.bodies, selectedRefs, requested)
+        : null;
+      const geomSafe = bottleneck?.maxSafeRadiusMm ?? Infinity;
+      const safeMaxRaw = Math.min(parsedSafe, geomSafe);
+      const safeMax = Number.isFinite(safeMaxRaw) && safeMaxRaw > 0
+        ? Math.round(safeMaxRaw * 100) / 100
+        : (Number.isFinite(parsedSafe) ? parsedSafe : 0.1);
+      return {
+        title: studioT(locale, 'chamfer.error.oversizedDistanceTitle'),
+        hint: studioT(locale, 'chamfer.error.oversizedDistanceHint', {
+          chamferable: effectiveChamferable,
+          total: effectiveTotal,
+          requested: Number.isFinite(requested) ? requested : chamferMatch[3],
+          safeMax,
+        }),
+        detail: cause.message,
+        code: cause.code,
+      };
+    }
+  }
+  if (command === 'sheet-plate') {
+    const rawSheet = cause instanceof Error ? cause.message : String(cause);
+    if (
+      (isRefusal(cause) && (String(cause.code) === 'CAPABILITY' || isRefusal(cause, 'VALUE', 'BAD_REFERENCE')))
+      || /\b(?:CAPABILITY|no matching history step|multiple.*region|single.*loop|single.*profile)\b/i.test(rawSheet)
+    ) {
+      const locale = loadStudioLocale();
+      return {
+        title: studioT(locale, 'sheetPlate.error.singleRegionTitle'),
+        hint: studioT(locale, 'sheetPlate.error.singleRegionHint'),
+        detail: rawSheet,
+        code: isRefusal(cause) ? cause.code : 'CAPABILITY',
+      };
+    }
   }
   if ((command === 'surface-emboss' || command === 'sew' || command === 'project-curve'
     || command === 'surface-extrude' || command === 'surface-revolve' || command === 'surface-loft' || command === 'surface-sweep' || command === 'offset-surface' || command === 'ruled-surface' || command === 'extend-surface' || command === 'cap-surface' || command === 'reverse-surface' || command === 'unstitch-surface' || command === 'untrim-surface' || command === 'trim-surface'

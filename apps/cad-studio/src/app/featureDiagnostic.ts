@@ -12,6 +12,7 @@ import type { FeatureFailure } from './failedFeature';
 import type { ChatOutboxMessage } from '../ui/ChatPanel';
 import { humanizeFaceName } from './humanizeEntityIds';
 import { computeSheetSafeMaxThicknessMm, computeShellSafeMaxThicknessMm } from './gizmoSafeLimits';
+import { diagnoseFilletBottleneck, type FilletEdgeRef } from './filletTangentAndBottleneck';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
@@ -775,6 +776,37 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     if (geomSafe !== null && geomSafe > 0 && limit > geomSafe) {
       limit = geomSafe;
       repairSource = 'geometry-bound';
+    }
+  }
+  if ((family === 'chamfer' || family === 'fillet') && !isLowerBoundViolation && limit !== undefined && Number.isFinite(limit) && unit === 'mm' && selection) {
+    // Cap oversized kernel chamfer/fillet bounds (e.g. body-wide 45 mm fallback on a 9 mm face, #569)
+    // against the tightest geometric bottleneck of the actually selected edges or face boundary edges.
+    const selectedRefs: FilletEdgeRef[] = selection.edges.map(e => ({ body: e.body, edge: e.edge }));
+    if (selectedRefs.length === 0 && selection.faces.length > 0) {
+      const seen = new Set<string>();
+      for (const fSel of selection.faces) {
+        const mesh = bodies[fSel.body]?.mesh;
+        if (!mesh) continue;
+        for (let ei = 0; ei < mesh.edges.length; ei++) {
+          const edge = mesh.edges[ei];
+          if (!edge || edge.boundary) continue;
+          if (edge.faces[0] === fSel.face || edge.faces[1] === fSel.face) {
+            const key = `${fSel.body}:${ei}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              selectedRefs.push({ body: fSel.body, edge: ei });
+            }
+          }
+        }
+      }
+    }
+    if (selectedRefs.length > 0) {
+      const bottleneck = diagnoseFilletBottleneck(bodies, selectedRefs, measured ?? limit);
+      const geomSafe = bottleneck?.maxSafeRadiusMm ?? null;
+      if (geomSafe !== null && geomSafe > 0 && limit > geomSafe) {
+        limit = geomSafe;
+        repairSource = 'geometry-bound';
+      }
     }
   }
 

@@ -219,7 +219,12 @@ export function isBodySelectedExtrudeGuard(cmdId: string, selection: Selection):
   );
 }
 
-/** Studio-level command availability, adding library gating for Mount, open-path guard for Sheet plate (#473), body-selected Extrude stale-sketch guard, and direct standalone entry for Sweep/Pipe (#153). */
+function isMultiRegionSketchNode(node: ReturnType<typeof targetSketchForSheetPlate>): boolean {
+  if (!node || node.kind !== 'sketch') return false;
+  return Array.isArray(node.regions) && node.regions.length > 0;
+}
+
+/** Studio-level command availability, adding library gating for Mount, open-path & multi-region guards for Sheet plate (#473, #622), body-selected Extrude stale-sketch guard, and direct standalone entry for Sweep/Pipe (#153). */
 export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } | { ok: false; reason: string } {
   if (isBodySelectedExtrudeGuard(cmd.id, ctx.selection)) {
     return {
@@ -238,9 +243,15 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
         reason: studioT(loadStudioLocale(), 'prereq.sheetPlateClosedProfile'),
       };
     }
+    if (targetSketch && isMultiRegionSketchNode(targetSketch)) {
+      return {
+        ok: false,
+        reason: studioT(loadStudioLocale(), 'prereq.sheetPlateSingleRegion'),
+      };
+    }
   }
   if (cmd.id === 'surface-patch' && ctx.selection.edges.length === 0 && ctx.selection.faces.length > 0) {
-    // Selecting an existing open/sheet face (instead of boundary edges of a hole/loop) fails in the kernel (#480).
+    // Selecting an existing open/sheet face (instead of boundary edges of a hole/loop) fails in the kernel (#480, #676).
     const hasUnsuitableFace = ctx.selection.faces.some(f => {
       const body = ctx.bodies[f.body];
       if (!body) return true;
@@ -251,7 +262,7 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
     if (hasUnsuitableFace) {
       return {
         ok: false,
-        reason: studioT(loadStudioLocale(), 'prereq.surfacePatchClosedLoop'),
+        reason: studioT(loadStudioLocale(), 'prereq.surfacePatchSheetFace'),
       };
     }
   }

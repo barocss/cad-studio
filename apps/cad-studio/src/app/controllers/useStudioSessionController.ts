@@ -3659,6 +3659,13 @@ export function useStudioSessionController(options?: {
         setPickFilter('all');
         return true;
       },
+      dismissNotice: () => {
+        if (!notice) return false;
+        armedPickNoticeRef.current = null;
+        setToast(null);
+        setPickFilter('all');
+        return true;
+      },
     },
   });
 
