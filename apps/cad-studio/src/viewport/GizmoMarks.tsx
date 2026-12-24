@@ -323,7 +323,7 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
       }
       items.push(<rect key={'gs' + c.axis} x={c.at[0] - half} y={c.at[1] - half} width={half * 2} height={half * 2} rx={2.5} fill={color} stroke={active ? DRAG_EDGE : 'rgba(255, 255, 255, 0.72)'} strokeWidth={active ? 2 : 1.1}
         className="gizmo-scale" opacity={emphasis(active)} data-active={on} data-dragging={active} data-gizmo={'scale' + (c.axis === null ? '' : 'XYZ'[c.axis])} />);
-      if (c.axis !== null) {
+      if (c.axis !== null && !L.arrows.some(a => a.axis === c.axis)) {
         const dx = c.at[0] - L.origin[0], dy = c.at[1] - L.origin[1], len = Math.hypot(dx, dy);
         if (len >= 12) {
           const lx = c.at[0] + (dx / len) * 13, ly = c.at[1] + (dy / len) * 13;

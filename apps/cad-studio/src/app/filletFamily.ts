@@ -134,7 +134,16 @@ function sourceBody(active: Active, shown: BodyResult): number | null {
   return matches.length === 1 ? matches[0] : null;
 }
 function sameNames(a: readonly string[], b: readonly string[]): boolean { if (a.length !== b.length) return false; const left = [...a].sort(), right = [...b].sort(); return left.every((name, i) => name === right[i]); }
-/** Preview indices never become source indices. Generated, merged and ambiguous names are refused. */
+const GEOM_MATCH_TOL_MM = 1e-3;
+function nearVec3(a: readonly [number, number, number] | undefined, b: readonly [number, number, number] | undefined, tol = GEOM_MATCH_TOL_MM): boolean {
+  if (!a || !b) return false;
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) <= tol;
+}
+function sameNormal(a: readonly [number, number, number] | undefined, b: readonly [number, number, number] | undefined): boolean {
+  if (!a || !b) return true;
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] >= 0.999;
+}
+/** Preview indices never become source indices. Generated, merged and truly ambiguous names are refused. */
 export function sourceFilletPick(active: Active, shown: readonly BodyResult[], hit: { face: { body: number; face: number } | null; edge: { body: number; edge: number } | null }) {
   let face: typeof hit.face = null, edge: typeof hit.edge = null;
   if (hit.face) {
@@ -142,7 +151,21 @@ export function sourceFilletPick(active: Active, shown: readonly BodyResult[], h
     if (surface && source !== null && source !== undefined) {
       const matches: number[] = [], faces = active.ctx.bodies[source]?.mesh.faces ?? [];
       for (let i = 0; i < faces.length; i++) if (faces[i].name === surface.name) matches.push(i);
-      if (matches.length === 1) face = { body: source, face: matches[0] };
+      if (matches.length === 1) {
+        face = { body: source, face: matches[0] };
+      } else if (matches.length > 1) {
+        // Split-through-hole cut planes legitimately produce multiple coplanar patches sharing a base face name
+        // (e.g. `n3.cut.side1#1` & `n3.cut.side1#2`). Disambiguate by unique `nativePlaneName`, then unique centroid+normal (#1329).
+        const byPlaneName = surface.nativePlaneName
+          ? matches.filter(i => faces[i].nativePlaneName === surface.nativePlaneName)
+          : [];
+        if (byPlaneName.length === 1) {
+          face = { body: source, face: byPlaneName[0] };
+        } else {
+          const byGeom = matches.filter(i => nearVec3(faces[i].centroid, surface.centroid) && sameNormal(faces[i].normal, surface.normal));
+          if (byGeom.length === 1) face = { body: source, face: byGeom[0] };
+        }
+      }
     }
   }
   if (hit.edge) {
@@ -150,7 +173,14 @@ export function sourceFilletPick(active: Active, shown: readonly BodyResult[], h
     if (boundary && source !== null && source !== undefined) {
       const matches: number[] = [], edges = active.ctx.bodies[source]?.mesh.edges ?? [];
       for (let i = 0; i < edges.length; i++) if (sameNames(edges[i].names, boundary.names)) matches.push(i);
-      if (matches.length === 1) edge = { body: source, edge: matches[0] };
+      if (matches.length === 1) {
+        edge = { body: source, edge: matches[0] };
+      } else if (matches.length > 1) {
+        const byEndpoints = matches.filter(i =>
+          (nearVec3(edges[i].a, boundary.a) && nearVec3(edges[i].b, boundary.b))
+          || (nearVec3(edges[i].a, boundary.b) && nearVec3(edges[i].b, boundary.a)));
+        if (byEndpoints.length === 1) edge = { body: source, edge: byEndpoints[0] };
+      }
     }
   }
   return { face, edge };

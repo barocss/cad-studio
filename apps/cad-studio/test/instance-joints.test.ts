@@ -7,6 +7,7 @@ import { solveDoc } from '@barocss/cad-model/assembly';
 import { jointsOfInstance, setInstanceJoints, type InstanceJoint } from '@barocss/cad-model/assembly';
 import type { Mate } from '@barocss/cad-model/assembly';
 import { InstancePanel } from '../src/ui/InstancePanel';
+import { resolveEffectiveRobotDoc } from '../src/robot/useRobotExports';
 import { InstanceJointsControls, jointsEdit, limitsText } from '../src/ui/InstanceJoints';
 
 // Roadmap 10 4 (RS7.4): the Instance panel's JOINTS (this occurrence) section for a sub-assembly occurrence: a row per
@@ -68,4 +69,19 @@ test('#1342: explicitly Rigid occurrence locks joint inputs while Flexible unloc
   const flexHtml = html({ ...door, rigidity: 'flexible', flexible: true, joints: { 'base~lid': Math.PI / 4 } });
   assert.doesNotMatch(flexHtml, /Rigid mode freezes internal joints/);
   assert.match(flexHtml, /value="45"/);
+});
+
+test('resolveEffectiveRobotDoc auto-binds grounded inserted part when base part has no solids (#1333)', () => {
+  const baseDoc: StudioDoc = {
+    ...emptyDoc(),
+    instances: [
+      { ...door, id: 'p1', grounded: true },
+      { ...door, id: 'p2', grounded: false },
+    ],
+  };
+  const resolved = resolveEffectiveRobotDoc(baseDoc, []);
+  assert.equal(resolved.robot?.base, 'p1');
+  // Explicit base link is preserved untouched.
+  const explicit = resolveEffectiveRobotDoc({ ...baseDoc, robot: { version: 1, base: 'p2' } }, []);
+  assert.equal(explicit.robot?.base, 'p2');
 });

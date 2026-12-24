@@ -138,3 +138,13 @@ test('#126 / #375 JSON locale parity (en.json / ko.json), localized Path Edit hi
   const layersFile = fs.readFileSync(path.resolve(process.cwd(), 'src/ui/SketchLayersPanel.tsx'), 'utf8');
   assert.equal(new RegExp('fig' + 'ma', 'i').test(layersFile), false);
 });
+
+test('SketchLayersPanel distinguishes Center Arc (carc) from 3-Pt Arc in tree labels (#1312)', () => {
+  const shapes: SketchShape[] = [
+    { kind: 'polygon', points: [[0, 0], [10, 0]], bulges: [0.5, 0], closed: false, pending: false },
+    { kind: 'polygon', points: [[0, 10], [10, 10]], bulges: [0.5, 0], closed: false, pending: false, dimHints: { arcTool: 'carc' } },
+  ];
+  const items = classifySketchLayerItems(shapes);
+  assert.equal(items[0].labelKey, 'sketch.layers.itemArc');
+  assert.equal(items[1].labelKey, 'sketch.shape.carc');
+});

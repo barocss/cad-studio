@@ -479,9 +479,9 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     <span className="insp-metric-label">{t('inspector.volume')}</span>
                     <b className="insp-metric-val">{partVolumeStr}</b>
                   </div>
-                  <div className="insp-metric insp-metric-wide">
+                  <div className="insp-metric insp-metric-wide !flex-col !items-stretch gap-0.5" data-part-com-card="true">
                     <span className="insp-metric-label">{t('inspector.comMm')}</span>
-                    <b className="insp-metric-val">{partMass.properties.centroid.map(v => fmt(Math.round(v * 100) / 100)).join(', ')}</b>
+                    <b className="insp-metric-val block whitespace-normal break-words">{partMass.properties.centroid.map(v => fmt(Math.round(v * 100) / 100)).join(', ')}</b>
                   </div>
                   <div className="insp-metric insp-metric-wide !flex-col !items-stretch gap-1.5" data-part-bounds-card="true" title={box.basis === 'native' ? t('inspector.bounds.basisNative') : t('inspector.bounds.basisMesh')}>
                     <div className="flex items-center justify-between gap-2">

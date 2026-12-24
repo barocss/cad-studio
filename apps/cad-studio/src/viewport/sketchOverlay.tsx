@@ -782,7 +782,7 @@ export function drawSketchOverlay({
     const ring = paths.flatMap(path => path.slice(0, -1));
     const last = pts.at(-1);
     if (!s.closed && last) ring.push([last[0], last[1]]);
-    const drawCursorRubberband = !s.closed && !s.pending && (sk.tool === 'polygon' || sk.tool === 'arc' || sk.tool === 'carc');
+    const drawCursorRubberband = !s.closed && !s.pending && (sk.tool === 'polygon' || sk.tool === 'arc');
     const line = drawCursorRubberband && cur ? [...ring, P(cur[0], cur[1])] : ring;
     const shapeClass = 'sk-shape' + (s.construction ? ' construction' : '') + (cornerPreview?.shape ? ' sk-corner-source' : '');
     const polyStyle = projectedCurveStyle ?? (s.construction ? undefined : stabilityStyle);
@@ -835,6 +835,19 @@ export function drawSketchOverlay({
         if (isCurveSubEdge) continue;
         const arc = arcOf(a, b, bulge), t = arc.start + arc.sweep / 2, m = P(arc.center[0] + arc.radius * Math.cos(t), arc.center[1] + arc.radius * Math.sin(t));
         const cc = P(arc.center[0], arc.center[1]); if (!ell && !dense && !directSelectMode) items.push(<circle key={'ac' + i} cx={cc[0]} cy={cc[1]} r={2} className="sk-point" />);
+        // Live 3-point arc radius & true 0°..360° sweep angle pill while bending the 3rd point (including >180° major arcs, #1332).
+        const isPendingArc = Boolean(s.pending) && i === (s.closed ? n - 1 : n - 2);
+        if (isPendingArc && Number.isFinite(arc.radius) && Math.abs(arc.sweep) > 1e-3) {
+          const sweepDeg = Math.round((Math.abs(arc.sweep) * 1800) / Math.PI) / 10;
+          const arcText = `R${fmtLen(arc.radius)} · ${sweepDeg}°`;
+          const wChip = Math.max(86, arcText.length * 7.2 + 12);
+          items.push(
+            <g key={'dlive-arc3-' + i} className="dim live" data-dim="live-arc-3pt" data-sketch-live-dim="arc">
+              <rect x={m[0] - wChip / 2} y={m[1] - 28} width={wChip} height={22} rx={4} className="dim-chip" />
+              <text x={m[0]} y={m[1] - 13} textAnchor="middle" className="dim-text">{arcText}</text>
+            </g>,
+          );
+        }
         const radKey = 'rad' + i;
         const isEditingRad = normalizedEditDim === radKey;
         const forceRad = hoveredEdgeIdx === i || isEditingRad;
@@ -889,7 +902,7 @@ export function drawSketchOverlay({
         }
       }
     }
-    if (!s.closed && !s.pending && cur && n) {
+    if (drawCursorRubberband && cur && n) {
       const last = s.points[n - 1];
       if (!draft.precision?.hasTypingOrLock && (cur[0] === last[0] || cur[1] === last[1])) glyph(last, cur, 'live');
       const dx = cur[0] - last[0];

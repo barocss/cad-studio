@@ -163,14 +163,14 @@ export function VectorNetworkSketchBar({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const selfStatusCommitRef = useRef(false);
 
-  // Clear stale action status message (e.g. slice / extract-outer / boolean) on external sketch changes like Undo/Redo (#1309)
+  // Clear stale action status message (e.g. slice / extract-outer / boolean) on external sketch changes like Undo/Redo (#1309, #1331)
   useEffect(() => {
     if (selfStatusCommitRef.current) {
       selfStatusCommitRef.current = false;
       return;
     }
     setStatusMessage(null);
-  }, [sketch.shape, sketch.done]);
+  }, [sketch.shape, sketch.done, activeLiveBooleanOp]);
 
   const allShapes = useMemo(() => getSketchShapes(sketch), [sketch]);
   const canSliceAll = useMemo(() => canSliceSketchShapes(allShapes), [allShapes]);
@@ -317,9 +317,9 @@ export function VectorNetworkSketchBar({
       } else {
         onShape(res.next.shape);
       }
-      setStatusMessage(
-        `Live ${op.toUpperCase()} · ${Math.round(res.area)} mm² (${res.flattenedCount} loop${res.flattenedCount === 1 ? '' : 's'})`,
-      );
+      // Live boolean status is derived dynamically from `liveBooleanPreview` below (#1331),
+      // so clear any stale one-shot status string rather than caching initial snapshot area.
+      setStatusMessage(null);
     },
     [sketch, selectedShapeIndices, onReplaceSketch, onShape],
   );
@@ -373,8 +373,8 @@ export function VectorNetworkSketchBar({
       onShape(next.shape);
     }
     const count = activeLiveBooleanOp.resultIds.length;
-    setStatusMessage(`Flattened to Vector Network (${count} contour${count === 1 ? '' : 's'})`);
-  }, [activeLiveBooleanOp, sketch, onReplaceSketch, onShape]);
+    setStatusMessage(t('sketch.booleans.flattenedDone', { count }));
+  }, [activeLiveBooleanOp, sketch, onReplaceSketch, onShape, t]);
 
   const handleCancelLiveBoolean = useCallback(() => {
     if (!activeLiveBooleanOp) return;
@@ -832,11 +832,22 @@ export function VectorNetworkSketchBar({
         </div>
       )}
 
-      {statusMessage && (
-        <div className="text-[10px] text-muted-foreground" role="status" data-vector-network-status>
-          {statusMessage}
-        </div>
-      )}
+      {(() => {
+        const liveSummary =
+          activeLiveBooleanOp && activeLiveBooleanOp.kind !== 'outer-boundary' && liveBooleanPreview?.ok
+            ? t('sketch.booleans.liveSummary', {
+                op: t(`sketch.booleans.${activeLiveBooleanOp.kind}` as 'sketch.booleans.union'),
+                area: Math.round(liveBooleanPreview.area),
+                count: liveBooleanPreview.loops.length,
+              })
+            : null;
+        const displayedStatus = liveSummary ?? statusMessage;
+        return displayedStatus ? (
+          <div className="text-[10px] text-muted-foreground" role="status" data-vector-network-status>
+            {displayedStatus}
+          </div>
+        ) : null;
+      })()}
     </div>
   );
 }

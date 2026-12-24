@@ -181,3 +181,43 @@ test('first Varying uses current shared radius; Constant edits do not overwrite 
  replaceFillet(options,'edge','constant');current.values={...current.values,radius:1};
  replaceFillet(options,'edge','varying');assert.equal(current.values.radius,1);assert.equal(current.values.endRadius,3);
 });
+
+test('split through-hole cut-cap faces with shared base name are disambiguated and accepted by Fillet (#1329)', () => {
+ const boxCmd = commands.find(c => c.id === 'box')!;
+ const holeCmd = commands.find(c => c.id === 'hole')!;
+ const splitCmd = commands.find(c => c.id === 'split')!;
+ const empty: Ctx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+ let doc = boxCmd.build!(empty, { ...boxCmd.defaults!(empty), w: 64, d: 32, h: 8 });
+ let res = evaluateDoc(doc, 0);
+ assert.ok(res.ok);
+ const topIdx = res.bodies[0].mesh.faces.findIndex(f => f.name.endsWith('top'));
+ const ctxHole: Ctx = { doc, bodies: res.bodies, selection: { faces: [{ body: 0, face: topIdx }], edges: [], bodies: [] } };
+ doc = holeCmd.build!(ctxHole, { ...holeCmd.defaults!(ctxHole), diameter: 8, depth: 8, through: true, x: 32, y: 16 });
+ res = evaluateDoc(doc, 0);
+ assert.ok(res.ok);
+ const ctxSplit: Ctx = { doc, bodies: res.bodies, selection: { faces: [], edges: [], bodies: [0] } };
+ doc = splitCmd.build!(ctxSplit, { ...splitCmd.defaults!(ctxSplit), axis: 'x', at: 32 });
+ res = evaluateDoc(doc, 0);
+ assert.ok(res.ok);
+ assert.equal(res.bodies.length, 2);
+
+ const splitBody = res.bodies[0];
+ const cutFaces = splitBody.mesh.faces
+  .map((f, i) => ({ i, f }))
+  .filter(({ f }) => f.name.includes('.cut.'));
+ assert.equal(cutFaces.length, 2, 'through-hole splits cut plane into 2 coplanar patches sharing base name');
+ assert.equal(cutFaces[0].f.name, cutFaces[1].f.name);
+
+ const filletCtx: Ctx = { doc, bodies: res.bodies, selection: { faces: [], edges: [], bodies: [] } };
+ const active = newFilletActive('edge', filletCtx, { radius: 1 });
+ for (const { i } of cutFaces) {
+  const resolved = sourceFilletPick(active, res.bodies, { face: { body: 0, face: i }, edge: null });
+  assert.deepEqual(resolved.face, { body: 0, face: i }, `cut-cap face ${i} must resolve unambiguously`);
+  const nextSel = prepareFilletPick(active, res.bodies, { face: { body: 0, face: i }, edge: null }, false, () => {});
+  assert.ok(nextSel, `prepareFilletPick must accept cut-cap face ${i}`);
+  assert.deepEqual(nextSel!.faces, [{ body: 0, face: i }]);
+  const built = active.cmd.build!({ ...active.ctx, selection: nextSel! }, active.values);
+  const ev = evaluateDoc(built, 0);
+  assert.ok(ev.ok, `fillet on cut-cap face ${i} must evaluate cleanly`);
+ }
+});

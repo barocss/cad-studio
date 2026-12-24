@@ -661,7 +661,7 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
             state={placementOpen || Boolean(activePlacementCmd) ? 'on' : 'idle'}
             aria-expanded={placementOpen}
             aria-haspopup="menu"
-            className="model-command justify-start"
+            className="model-command justify-start whitespace-nowrap flex-nowrap"
             data-assemble-flyout="placement"
             aria-label={t('assemble.toolbar.placement')}
             title={t('assemble.toolbar.placementTip')}
@@ -670,7 +670,7 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
             onClick={() => setPlacementOpen(v => !v)}
           >
             <Icon name={activePlacementCmd ? commandIconName(activePlacementCmd.id, activePlacementCmd.icon) : 'open_with'} small />
-            <span>{activePlacementCmd ? localizedCommandTooltipLabel(activePlacementCmd, t) : t('assemble.toolbar.placement')}</span>
+            <span className="whitespace-nowrap">{activePlacementCmd ? localizedCommandTooltipLabel(activePlacementCmd, t) : t('assemble.toolbar.placement')}</span>
             <Icon name="expand_more" small />
           </ToolIconButton>
           <RibbonFlyoutPortal

@@ -198,6 +198,7 @@ export function classifySketchLayerItems(shapes: readonly SketchShape[]): readon
           }
         }
         const kindKey = hasBezier ? 'bezier' : isSingleArc || hasArcBulge ? 'arc' : 'path';
+        const isCenterArc = isSingleArc && shape.dimHints?.arcTool === 'carc';
         return {
           index,
           shape,
@@ -207,9 +208,9 @@ export function classifySketchLayerItems(shapes: readonly SketchShape[]): readon
             kindKey === 'bezier'
               ? 'sketch.layers.itemCurve'
               : kindKey === 'arc'
-                ? 'sketch.layers.itemArc'
+                ? (isCenterArc ? 'sketch.shape.carc' : 'sketch.layers.itemArc')
                 : 'sketch.layers.itemPath',
-          ordinal: nextOrd(kindKey),
+          ordinal: nextOrd(isCenterArc ? 'carc' : kindKey),
           summaryText,
           ptsCount: summaryText ? undefined : shape.points.length,
           isConstruction,

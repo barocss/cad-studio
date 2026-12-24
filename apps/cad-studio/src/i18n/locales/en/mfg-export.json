@@ -1,5 +1,6 @@
 {
   "export.tip": "Export",
+  "drawWs.loading": "Loading drawing workspace…",
   "export.tipDesc": "Export STL, GLB, 3MF, STEP, IGES or robot packages",
   "export.glbNotReadyTitle": "Model is still evaluating",
   "export.glbNotReadyHint": "Wait for the geometry to finish updating before exporting GLB.",
