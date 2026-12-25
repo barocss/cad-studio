@@ -30,6 +30,7 @@ import {
   wrapFrameCommand,
   wrapFrameMemberCommand,
   wrapGussetCommand,
+  wrapWeldBeadCommand,
 } from './frameStudioCommands';
 import { wrapStudioLoftCommand } from './loftGuideCurves';
 import type { SketchNode } from '@barocss/cad-model/doc';
@@ -501,14 +502,16 @@ export function resolveStudioCommand(cmd: Command): Command {
   }
   if (cmd.id === 'revolve') return STUDIO_REVOLVE_COMMAND;
   if (cmd.id === 'frame-miter') return FRAME_MITER_COMMAND;
-  if (cmd.id === 'frame' || cmd.id === 'frame-member' || cmd.id === 'gusset') {
+  if (cmd.id === 'frame' || cmd.id === 'frame-member' || cmd.id === 'gusset' || cmd.id === 'weld-bead') {
     let wrapped = FRAME_STUDIO_WRAPPED.get(cmd);
     if (!wrapped) {
       wrapped = cmd.id === 'frame'
         ? wrapFrameCommand(cmd)
         : cmd.id === 'frame-member'
           ? wrapFrameMemberCommand(cmd)
-          : wrapGussetCommand(cmd);
+          : cmd.id === 'gusset'
+            ? wrapGussetCommand(cmd)
+            : wrapWeldBeadCommand(cmd);
       FRAME_STUDIO_WRAPPED.set(cmd, wrapped);
       FRAME_STUDIO_WRAPPED.set(wrapped, wrapped);
     }

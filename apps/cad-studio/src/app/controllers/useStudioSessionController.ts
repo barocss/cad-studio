@@ -3,7 +3,7 @@ import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../docum
 import { coilHistoryEditCommand, isParametricCoilNode } from '../coilHistoryEdit';
 import { createPatternHistoryEditCommand } from '../mcadAxisUnconstrainedCommands';
 import { editCommand } from '@barocss/cad-model/app';
-import { withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles } from '../../viewport/gizmos/historyEditGizmo';
+import { withOffsetPlaneEditHandles, withSurfaceEmbossEditHandles, withSurfaceExtrudeEditHandles, withTrimSurfaceEditCommand } from '../../viewport/gizmos/historyEditGizmo';
 import { resetSimulateAdvancedResults } from '../workspacePanelSession';
 import { WORKSPACE_PALETTE_COMMAND_EVENT, type WorkspacePaletteTarget } from '../workspacePaletteCommands';
 import {
@@ -1001,8 +1001,9 @@ export function useStudioSessionController(options?: {
     });
   const baseCtx: Ctx = { doc: commandDoc, placedPartCount: doc.instances?.length ?? 0, bodies, projectedCurves, selection, instanceSelection: instanceSel, instanceBodies: ctxInstanceBodies, pick: pick ?? undefined, direct: directSel, printers: customPrinters,
     rotateVertex: solidVertex, moveVertices: solidVertexPair, bearingAssembly: { root: doc, owner: 'base' },
+    ...(skeletonSel.length ? { skeletonSelection: skeletonSel } : {}),
     ...(selectedPlaceInstance ? { selectedInstance: selectedPlaceInstance } : {}),
-    ...(placedInstanceTargets.length ? { placedInstances: placedInstanceTargets } : {}) };
+    ...(placedInstanceTargets.length ? { placedInstances: placedInstanceTargets } : {}) } as Ctx;
   const activeCutIntent = cutSourceIntent.current;
   const intentFeatureSource = activeCutIntent
     && activeCutIntent.doc === doc
@@ -4958,7 +4959,7 @@ export function useStudioSessionController(options?: {
         return;
       }
     }
-    if (targetNode?.kind === 'surface-emboss' || targetNode?.kind === 'offset-plane' || targetNode?.kind === 'surface-extrude') {
+    if (targetNode?.kind === 'surface-emboss' || targetNode?.kind === 'offset-plane' || targetNode?.kind === 'surface-extrude' || targetNode?.kind === 'trim-surface') {
       const rawCmd = editCommand(index, docNow.current.nodes, docNow.current);
       if (rawCmd) {
         setMarker(null);
@@ -4969,7 +4970,9 @@ export function useStudioSessionController(options?: {
           ? withSurfaceEmbossEditHandles(rawCmd, index, docNow.current.nodes)
           : targetNode.kind === 'offset-plane'
             ? withOffsetPlaneEditHandles(rawCmd, index, docNow.current.nodes)
-            : withSurfaceExtrudeEditHandles(rawCmd, index, docNow.current.nodes);
+            : targetNode.kind === 'surface-extrude'
+              ? withSurfaceExtrudeEditHandles(rawCmd, index, docNow.current.nodes)
+              : withTrimSurfaceEditCommand(rawCmd, index, docNow.current.nodes);
         if (layout.dockCollapsed) layout.setDockCollapsed(false);
         if (!dockDocked) layout.setDockSheet(true);
         setRestart(wrapped);

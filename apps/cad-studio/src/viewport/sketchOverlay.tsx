@@ -19,6 +19,7 @@ import { isReservedParameterIdentifier, PARAMETER_NAME } from '@barocss/cad-mode
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { hasActiveExpressionEditor } from '../app/expressionReferenceBridge';
+import { SKETCH_TEXT_FALLBACK_FONT_FAMILY } from '../app/defaultSketchFont';
 import { drivingKeys, sketchMarks, type MarkHandlers } from '../ui/SketchMarks';
 import { isDenseSketchOutline } from '../ui/sketchPresentation';
 import { InlineSketchDimension } from '../ui/InlineSketchDimension';
@@ -299,16 +300,62 @@ export function drawSketchOverlay({
     const out: ReactNode[] = [];
     const preview = textShapePreviewOutlines(shapeText);
     const anchorPt = P(shapeText.at[0], shapeText.at[1]);
+    let hasVectorGlyphs = false;
     if (preview) {
       const pathD = [...preview.outer, ...preview.holes]
         .filter(ring => ring.length >= 2)
         .map(ring => 'M' + ring.map(q => { const pt = P(q[0], q[1]); return `${pt[0]},${pt[1]}`; }).join('L') + 'Z')
         .join('');
-      if (pathD) out.push(<path key={key} d={pathD} fillRule="evenodd" className={cls} data-sketch-text={shapeText.text} />);
-      if (activeBox) {
+      if (pathD) {
+        hasVectorGlyphs = true;
+        out.push(<path key={key} d={pathD} fillRule="evenodd" className={cls} data-sketch-text={shapeText.text} />);
+      }
+      if (activeBox && hasVectorGlyphs) {
         const minP = P(preview.bounds.min[0], preview.bounds.min[1]);
         const maxP = P(preview.bounds.max[0], preview.bounds.max[1]);
         out.push(<rect key={key + '-box'} x={Math.min(minP[0], maxP[0])} y={Math.min(minP[1], maxP[1])} width={Math.max(4, Math.abs(maxP[0] - minP[0]))} height={Math.max(4, Math.abs(maxP[1] - minP[1]))} className="sk-guide" fill="none" />);
+      }
+    }
+    if (!hasVectorGlyphs && shapeText.text.trim().length > 0) {
+      // Fallback SVG text rendering when the active TrueType font lacks glyphs (e.g. Korean/CJK on Latin-only ABeeZee, #1571).
+      const topPt = P(shapeText.at[0], shapeText.at[1] + Math.max(1, shapeText.size));
+      const rightPt = P(shapeText.at[0] + 1, shapeText.at[1]);
+      const fontSizePx = Math.max(10, Math.hypot(topPt[0] - anchorPt[0], topPt[1] - anchorPt[1]));
+      const axisDeg = Math.atan2(rightPt[1] - anchorPt[1], rightPt[0] - anchorPt[0]) * (180 / Math.PI);
+      const rotDeg = axisDeg - (shapeText.angle ?? 0);
+      const transform = Math.abs(rotDeg) > 1e-3 ? `rotate(${rotDeg} ${anchorPt[0]} ${anchorPt[1]})` : undefined;
+      out.push(
+        <text
+          key={key + '-fallback'}
+          x={anchorPt[0]}
+          y={anchorPt[1]}
+          fontSize={fontSizePx}
+          fontFamily={SKETCH_TEXT_FALLBACK_FONT_FAMILY}
+          transform={transform}
+          className={cls}
+          fill="currentColor"
+          stroke="currentColor"
+          strokeWidth={0.35}
+          data-sketch-text={shapeText.text}
+          data-sketch-text-fallback="canvas"
+        >
+          {shapeText.text}
+        </text>,
+      );
+      if (activeBox) {
+        const approxW = Math.max(fontSizePx * 0.8, shapeText.text.length * fontSizePx * 0.85);
+        out.push(
+          <rect
+            key={key + '-fallback-box'}
+            x={anchorPt[0]}
+            y={anchorPt[1] - fontSizePx}
+            width={approxW}
+            height={fontSizePx * 1.15}
+            transform={transform}
+            className="sk-guide"
+            fill="none"
+          />,
+        );
       }
     }
     out.push(<circle key={key + '-anchor'} cx={anchorPt[0]} cy={anchorPt[1]} r={3.5} className="sk-point" />);

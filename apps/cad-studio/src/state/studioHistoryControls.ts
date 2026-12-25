@@ -1,7 +1,8 @@
 import type { MouseEvent } from 'react';
 import { describeChange } from '@barocss/cad-model/app';
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import { featureLabel, type StudioDoc } from '@barocss/cad-model/doc';
 import { parseShortcutTokens } from '@barocss/studio-ui/kbd';
+import { isFrozenHistoryBaseNode } from '../app/historyReorderAndFreeze';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { loadStudioLocale, t as studioT, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
 import { resolveHollowFeatureLabel } from '../features/mesh/meshConversionAndHollowGuards';
@@ -62,6 +63,7 @@ const FEATURE_PREFIX_KEYS: readonly (readonly [RegExp, StudioI18nKey])[] = Objec
   [/^Revolve\s+surface\b/i, 'cmd.surfaceRevolve'],
   [/^Sweep\s+surface\b/i, 'cmd.surfaceSweep'],
   [/^Loft\s+surface\b/i, 'cmd.surfaceLoft'],
+  [/^Thicken\b/i, 'cmd.thicken'],
   [/^Extrude\b/i, 'history.feature.extrude'],
   [/^Revolve\b/i, 'history.feature.revolve'],
   [/^Sweep\b/i, 'history.feature.sweep'],
@@ -107,7 +109,9 @@ const FEATURE_PREFIX_KEYS: readonly (readonly [RegExp, StudioI18nKey])[] = Objec
 
 function localizeFeatureLabel(label: string, locale: StudioLocale): string {
   // Append unit `mm` for bare numeric Extrude / Shell / Chamfer / Depth dimensions like `Extrude 15`.
-  const withUnit = label.replace(/\b(Extrude|Shell|Chamfer|Depth)\s+(-?\d+(?:\.\d+)?)$/, '$1 $2 mm');
+  const withUnit = label
+    .replace(/\b(Extrude|Shell|Chamfer|Depth)\s+(-?\d+(?:\.\d+)?)$/, '$1 $2 mm')
+    .replace(/\bExtrude\s+surface\b/gi, studioT(locale, 'cmd.surfaceExtrude'));
   for (const [pattern, key] of FEATURE_PREFIX_KEYS) {
     if (pattern.test(withUnit)) {
       const replaced = withUnit.replace(pattern, studioT(locale, key));
@@ -327,18 +331,56 @@ function classifyEditedOwningFeature(
  * for Undo/Redo tooltips and confirmation toasts (e.g. `Extrude 15 mm` / `돌출 15 mm`,
  * `parameter wall = 3` / `파라미터 wall = 3`, `drawing view move` / `도면 뷰 이동`).
  */
+function findFirstDivergentNodeIndex(
+  shorter: readonly StudioDoc['nodes'][number][],
+  longer: readonly StudioDoc['nodes'][number][],
+): number {
+  for (let i = 0; i < shorter.length; i++) {
+    if (shorter[i]?.kind !== longer[i]?.kind || stableJsonChanged(shorter[i], longer[i])) {
+      return i;
+    }
+  }
+  return shorter.length;
+}
+
 export function describeHistoryAction(
   before: StudioDoc,
   after: StudioDoc,
   locale: StudioLocale = loadStudioLocale(),
 ): string {
+  const beforeHasFrozen = before.nodes.some(isFrozenHistoryBaseNode);
+  const afterHasFrozen = after.nodes.some(isFrozenHistoryBaseNode);
+  if (!beforeHasFrozen && afterHasFrozen) {
+    return studioT(locale, 'directMain.freezeBtn');
+  }
+  if (beforeHasFrozen && !afterHasFrozen && after.nodes.length >= before.nodes.length) {
+    return studioT(locale, 'history.action.unfreezeHistory');
+  }
   if (after.nodes.length > before.nodes.length) {
-    const batch = classifyNodeBatch(after.nodes.slice(before.nodes.length), locale, after.nodes);
+    const diffCount = after.nodes.length - before.nodes.length;
+    const insertIdx = findFirstDivergentNodeIndex(before.nodes, after.nodes);
+    const insertedSlice = after.nodes.slice(insertIdx, insertIdx + diffCount);
+    const batch = classifyNodeBatch(insertedSlice, locale, after.nodes);
     if (batch) return batch;
+    // When inserting in the middle during Rollback (`insertIdx < before.nodes.length`),
+    // describe the newly inserted feature rather than letting `describeChange` read the tail (#1574).
+    if (insertIdx < before.nodes.length && insertedSlice.length > 0) {
+      const inserted = insertedSlice[insertedSlice.length - 1]!;
+      return localizeFeatureLabel(featureLabel(inserted, insertIdx + insertedSlice.length - 1, after.nodes), locale);
+    }
   }
   if (after.nodes.length < before.nodes.length) {
-    const removed = classifyNodeBatch(before.nodes.slice(after.nodes.length), locale, before.nodes);
+    const diffCount = before.nodes.length - after.nodes.length;
+    const removeIdx = findFirstDivergentNodeIndex(after.nodes, before.nodes);
+    const removedSlice = before.nodes.slice(removeIdx, removeIdx + diffCount);
+    const removed = classifyNodeBatch(removedSlice, locale, before.nodes);
     if (removed) return studioT(locale, 'history.action.deleteFeature', { feature: removed });
+    if (removeIdx < after.nodes.length && removedSlice.length > 0) {
+      const removedNode = removedSlice[removedSlice.length - 1]!;
+      return studioT(locale, 'history.action.deleteFeature', {
+        feature: localizeFeatureLabel(featureLabel(removedNode, removeIdx + removedSlice.length - 1, before.nodes), locale),
+      });
+    }
   }
   if (after.nodes.length === before.nodes.length) {
     const editedOwner = classifyEditedOwningFeature(before.nodes, after.nodes, locale);

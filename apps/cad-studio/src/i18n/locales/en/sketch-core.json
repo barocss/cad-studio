@@ -54,6 +54,7 @@
   "sketch.text.place": "Place text",
   "sketch.text.addAnother": "Add another",
   "sketch.text.explode": "Explode text",
+  "sketch.text.missingGlyphWarning": "Current font ({font}) lacks Korean/CJK glyphs — showing canvas preview fallback. Upload a CJK-capable .ttf font to explode or extrude curves.",
   "sketch.shape.rectangle": "Rectangle",
   "sketch.shape.rectShort": "Rect",
   "sketch.shape.circle": "Circle",

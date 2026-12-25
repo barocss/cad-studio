@@ -60,6 +60,7 @@ export const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obj
   Bulge: 'hud.field.bulge',
   Mode: 'hud.field.mode',
   'Boundary side (if no edges)': 'hud.field.boundarySide',
+  'Boundary side': 'hud.field.boundarySide',
   'Bend radius (inner)': 'hud.field.bendRadiusInner',
   'K-factor (0.5: estimate)': 'hud.field.kFactorEstimate',
   Length: 'hud.field.length',

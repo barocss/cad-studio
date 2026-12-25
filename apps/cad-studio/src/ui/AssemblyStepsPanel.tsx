@@ -209,6 +209,7 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
   const t = useStudioT();
   const locale = useStudioLocale();
   const [exportStatus, setExportStatus] = useState<{ tone: 'ok' | 'error'; message: string } | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const steps = stepsOf(doc), n = steps.length, step = steps[index];
   const nameOf = (id: string) => {
     if (id === BASE) return t('steps.base');
@@ -456,13 +457,15 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
           <Button size="xs" variant="ghost" aria-label="Move step down" title="Later in the order" disabled={index >= n - 1} onClick={() => onMove(step.id, index + 1)}><Icon name="expand_more" small /></Button>
           <Button size="xs" variant="ghost" aria-label="Delete step" title="Delete this step: its parts are in no step, nothing is moved" onClick={() => onDelete(step.id)}><Icon name="delete" small /></Button>
         </div>
-        <Collapsible>
+        <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
           <CollapsibleTrigger
-            // Blurring the Note removes the pending-edit notice above this trigger.
-            // Keep it in place through mouseup, then commit by focusing the activated trigger.
-            onMouseDown={event => { if (event.button === 0 && drafts.current.note) event.preventDefault(); }}
-            onClick={event => { if (drafts.current.note) event.currentTarget.focus(); }}
-            className="flex w-full cursor-pointer items-center gap-1 bg-transparent p-0 text-left text-[11px] text-foreground hover:text-[var(--accent)] [&[data-state=open]_.ui-icon]:rotate-90" aria-label={problems.length ? `Details: ${problems.length} notice${problems.length === 1 ? '' : 's'}` : 'Details'}><Icon name="chevron_right" small />{t('steps.details')}{problems.length ? ` · ${problems.length}` : ''}</CollapsibleTrigger>
+            type="button"
+            onClick={event => {
+              if (drafts.current.note) event.currentTarget.focus();
+            }}
+            className="flex w-full cursor-pointer items-center gap-1 bg-transparent p-0 text-left text-[11px] text-foreground hover:text-primary [&[data-state=open]_.ui-icon]:rotate-90"
+            aria-label={problems.length ? `Details: ${problems.length} notice${problems.length === 1 ? '' : 's'}` : 'Details'}
+          ><Icon name="chevron_right" small />{t('steps.details')}{problems.length ? ` · ${problems.length}` : ''}</CollapsibleTrigger>
           <CollapsibleContent className="flex flex-col gap-1 pt-1">
             <label className={FIELD}><span>{t('steps.noteLabel')}</span><CommitText key={step.id} owner={textDraftScope} onDraftChange={pending => draftChange('note', pending)} multiline aria-label="Step note" className="h-12 w-40 min-w-0" maxLength={500} value={step.note ?? ''} onCommit={v => onNote(step.id, v)} /></label>
             <label className={FIELD}><span>{t('steps.showWaitingFaded')}</span><input type="checkbox" className={TICK} aria-label="Show waiting parts faded" checked={faded} onChange={e => onFaded(e.target.checked)} /></label>

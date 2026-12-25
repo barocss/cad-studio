@@ -88,6 +88,20 @@ export function paletteList(
           if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (c.id === 'end-cap') {
+        for (const kw of ['엔드캡', 'endcap', 'cap', 'plug']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'sketch3d') {
+        for (const kw of ['폴리라인', '3D 폴리라인', 'polyline', '3d polyline', '3D 펜']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      const compactTip = tipLabel.replace(/\s+/g, '');
+      if (compactTip && compactTip !== tipLabel && !extraLabels.includes(compactTip)) {
+        extraLabels.push(compactTip);
+      }
       if (c.id.startsWith('subd-') || c.id === 'edit-cage' || c.id === 'brep-to-subd') {
         for (const kw of [tr('ribbon.subd'), trKo ? trKo('ribbon.subd') : '', 'subd', 'subdivision', '서브디비전', '섭디']) {
           if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);

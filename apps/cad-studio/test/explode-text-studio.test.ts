@@ -132,3 +132,24 @@ test('Studio DraftHistory and preview treat Korean NFD identically to NFC and re
     assert.equal(undone.shape.text, nfd);
   }
 });
+
+
+test('#1571 Sketch Text detects Korean/CJK characters, renders canvas fallback when font lacks glyphs, and exits on Escape', async () => {
+  const { containsCjkOrKorean, SKETCH_TEXT_FALLBACK_FONT_FAMILY } = await import('../src/app/defaultSketchFont');
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+
+  assert.equal(containsCjkOrKorean('한글 테스트'), true);
+  assert.equal(containsCjkOrKorean('ㄱㄴㄷ'), true);
+  assert.equal(containsCjkOrKorean('漢字'), true);
+  assert.equal(containsCjkOrKorean('CAD 2026'), false);
+  assert.match(SKETCH_TEXT_FALLBACK_FONT_FAMILY, /Noto Sans KR|Pretendard/);
+
+  const overlaySrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/sketchOverlay.tsx'), 'utf8');
+  assert.match(overlaySrc, /data-sketch-text-fallback="canvas"/, 'sketchOverlay must render SVG canvas text fallback when vector glyph path is empty');
+
+  const sectionSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchTextSection.tsx'), 'utf8');
+  assert.match(sectionSrc, /event\.key === 'Escape' && !event\.nativeEvent\.isComposing/, 'SketchTextSection must handle Escape when not IME composing');
+  assert.match(sectionSrc, /onExitTextTool\?\.\(\)/, 'Escape must exit the text tool cleanly');
+  assert.match(sectionSrc, /data-sketch-text-glyph-warning="true"/, 'SketchTextSection must show missing-glyph warning for CJK on default font');
+});

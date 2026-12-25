@@ -6,17 +6,66 @@ import type { FontFile, FontUpload } from './fontUpload';
 import type { ValueStore } from '../state/valueStore';
 
 export const DEFAULT_SKETCH_FONT_NAME = 'ABeeZee-Regular.ttf';
+export const CJK_FALLBACK_FONT_NAME = 'NotoSansKR-Regular.ttf';
 export const DEFAULT_HUD_TEXT = 'CAD';
+export const SKETCH_TEXT_FALLBACK_FONT_FAMILY =
+  "'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
+
+const CJK_OR_KOREAN_RE = /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7A3\u3040-\u30FF\u4E00-\u9FFF]/;
+
+/** Returns true when `text` contains Korean (Hangul) or CJK characters not covered by Latin-only ABeeZee (#1571). */
+export function containsCjkOrKorean(text: string): boolean {
+  return CJK_OR_KOREAN_RE.test(text);
+}
 
 export type DefaultFontLoadResult =
   | { status: 'loaded'; source: SketchTextShape['font'] }
   | { status: 'superseded' | 'unavailable' };
 
 let cachedFontBytes: Promise<ArrayBuffer | null> | null = null;
+let cachedCjkFontBytes: Promise<ArrayBuffer | null> | null = null;
+
+function fontAssetUrl(filename: string): string {
+  const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+  return `${base.endsWith('/') ? base : `${base}/`}fonts/${filename}`;
+}
 
 function defaultFontUrl(): string {
-  const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
-  return `${base.endsWith('/') ? base : `${base}/`}fonts/${DEFAULT_SKETCH_FONT_NAME}`;
+  return fontAssetUrl(DEFAULT_SKETCH_FONT_NAME);
+}
+
+function fetchCjkFallbackFontBytes(): Promise<ArrayBuffer | null> {
+  if (typeof fetch !== 'function') return Promise.resolve(null);
+  if (!cachedCjkFontBytes) {
+    cachedCjkFontBytes = fetch(fontAssetUrl(CJK_FALLBACK_FONT_NAME))
+      .then(res => {
+        const ct = res.headers?.get?.('content-type') ?? '';
+        if (!res.ok || ct.includes('text/html')) return null;
+        return res.arrayBuffer();
+      })
+      .catch(() => null);
+  }
+  return cachedCjkFontBytes;
+}
+
+/** Attempt to load an optional bundled CJK TrueType font (`/fonts/NotoSansKR-Regular.ttf`) on demand (#1571). */
+export async function loadCjkFallbackSketchFont(
+  uploader: FontUpload,
+  session: object,
+): Promise<SketchTextShape['font'] | null> {
+  const buffer = await fetchCjkFallbackFontBytes();
+  if (!buffer || buffer.byteLength < 1024) return null;
+  const bytes = buffer.slice(0);
+  const file: FontFile = {
+    name: CJK_FALLBACK_FONT_NAME,
+    size: bytes.byteLength,
+    arrayBuffer: async () => bytes,
+  };
+  try {
+    return await uploader.load(session, file);
+  } catch {
+    return null;
+  }
 }
 
 function fetchDefaultFontBytes(): Promise<ArrayBuffer | null> {

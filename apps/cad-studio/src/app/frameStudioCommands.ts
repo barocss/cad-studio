@@ -161,6 +161,10 @@ export function listSketchPathChoices(doc: StudioDoc): { value: string; label: s
 }
 
 function selectedSketchPathIndex(ctx: Ctx): number | null {
+  const skeletonPicked = (ctx as Ctx & { readonly skeletonSelection?: readonly number[] }).skeletonSelection ?? [];
+  for (const idx of skeletonPicked) {
+    if (Number.isInteger(idx) && extractSketchPathSkeleton(ctx.doc, idx)) return idx;
+  }
   const picked = ctx.selection.sketches ?? [];
   for (const token of picked) {
     const match = /^(\d+)/.exec(String(token));
@@ -373,7 +377,35 @@ export function wrapFrameCommand(base: Command): Command {
       return out;
     },
     handles(ctx: Ctx, values: Values) {
-      if (values.skeleton === 'sketch') return [];
+      if (values.skeleton === 'sketch') {
+        const idx = Number(values.sketchRef);
+        const sk = Number.isInteger(idx) ? extractSketchPathSkeleton(ctx.doc, idx) : null;
+        if (!sk || sk.segments.length === 0) return [];
+        const [i0, i1] = sk.segments[0]!;
+        const p0 = sk.points[i0];
+        const p1 = sk.points[i1];
+        if (!p0 || !p1) return [];
+        const mid: Vec3 = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2];
+        const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+        const len = Math.hypot(dx, dy, dz);
+        if (len < 1e-6) return [];
+        const ux = dx / len, uy = dy / len, uz = dz / len;
+        const refAxis: Vec3 = Math.abs(uz) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+        const nx = uy * refAxis[2] - uz * refAxis[1];
+        const ny = uz * refAxis[0] - ux * refAxis[2];
+        const nz = ux * refAxis[1] - uy * refAxis[0];
+        const nLen = Math.hypot(nx, ny, nz);
+        const dir: Vec3 = nLen > 1e-6 ? [nx / nLen, ny / nLen, nz / nLen] : [0, 0, 1];
+        const reach = Math.max(15, Math.min(40, len * 0.2));
+        return [{
+          key: 'roll',
+          at: [mid[0] + dir[0] * reach, mid[1] + dir[1] * reach, mid[2] + dir[2] * reach],
+          dir,
+          min: -180,
+          max: 180,
+          step: 15,
+        }];
+      }
       return base.handles?.(ctx, values) ?? [];
     },
     build(ctx: Ctx, v: Values) {
@@ -492,7 +524,68 @@ export function wrapFrameMemberCommand(base: Command): Command {
   };
 }
 
-/** Wraps SDK `gusset` command so 2 meeting standalone `frame-member` bodies are accepted (#1438). */
+function sectionNominalWidthMm(section: FrameNode['section'] | undefined): number {
+  if (!section) return 30;
+  switch (section.kind) {
+    case 'rect-tube':
+      return Math.max(Number(section.width) || 0, Number(section.height) || 0) || 30;
+    case 'round-tube':
+      return Number(section.diameter) || 30;
+    case 'angle':
+      return Math.max(Number(section.legX) || 0, Number(section.legY) || 0) || 30;
+    case 'channel':
+    case 'i-beam':
+      return Math.max(Number(section.width) || 0, Number(section.height) || 0) || 30;
+    case 'tslot':
+      return Number(section.size) || 20;
+    default:
+      return 30;
+  }
+}
+
+/**
+ * Computes adaptive initial Gusset dimensions clamped to the target joint's member lengths
+ * and section width instead of hardcoded 100×100 mm that immediately refuses on compact frames (#1569).
+ */
+export function computeAdaptiveGussetDefaults(ctx: Ctx, baseDefaults: Values): Values {
+  const pickedBodyIndices = [...new Set([
+    ...ctx.selection.bodies,
+    ...ctx.selection.faces.map(f => f.body),
+  ])];
+  if (pickedBodyIndices.length !== 2) return baseDefaults;
+
+  let minMemberSpan = Infinity;
+  let sectionWidth = 30;
+  for (const bi of pickedBodyIndices) {
+    const body = ctx.bodies[bi];
+    if (!body) continue;
+    const { min, max } = body.mesh.bounds;
+    const span = Math.max(Math.abs(max[0] - min[0]), Math.abs(max[1] - min[1]), Math.abs(max[2] - min[2]));
+    if (Number.isFinite(span) && span > 1) {
+      minMemberSpan = Math.min(minMemberSpan, span);
+    }
+    const refNode = body.ref ? ctx.doc.nodes[body.ref.node] : undefined;
+    if (refNode?.kind === 'frame' || refNode?.kind === 'frame-member') {
+      sectionWidth = sectionNominalWidthMm(refNode.section);
+    }
+  }
+  if (!Number.isFinite(minMemberSpan)) return baseDefaults;
+
+  // Inner clear face length is roughly member span minus section width at the corner.
+  const clearSpan = Math.max(12, minMemberSpan - sectionWidth);
+  const safeLeg = Math.max(15, Math.min(80, Math.round(Math.min(clearSpan * 0.45, sectionWidth * 1.5))));
+  const safeClip = Math.min(10, Math.max(0, Math.round(safeLeg * 0.2)));
+  const safeT = Math.min(5, Math.max(2, Math.round(sectionWidth * 0.2)));
+  return {
+    ...baseDefaults,
+    l1: safeLeg,
+    l2: safeLeg,
+    t: safeT,
+    clip: safeClip,
+  };
+}
+
+/** Wraps SDK `gusset` command so 2 meeting standalone `frame-member` bodies are accepted (#1438) and initial dimensions adapt to joint size (#1569). */
 export function wrapGussetCommand(base: Command): Command {
   return {
     ...base,
@@ -501,6 +594,10 @@ export function wrapGussetCommand(base: Command): Command {
       if (res.ok) return res;
       if (resolveStandaloneFrameMemberPair(ctx)) return { ok: true };
       return res;
+    },
+    defaults(ctx: Ctx) {
+      const baseDefaults = base.defaults?.(ctx) ?? { l1: 40, l2: 40, t: 5, clip: 8, offset: 0, along: '1' };
+      return computeAdaptiveGussetDefaults(ctx, baseDefaults);
     },
     fields(ctx: Ctx, values: Values) {
       if (base.available(ctx).ok) {
@@ -635,3 +732,124 @@ export const FRAME_MITER_COMMAND: Command = {
     return doc;
   },
 };
+
+const WELD_BEAD_TYPE_FIELD: Field = {
+  key: 'beadType',
+  label: 'Bead type',
+  kind: 'choice',
+  options: [
+    { value: 'fillet', label: 'Fillet (square / gusset)' },
+    { value: 'groove', label: 'Groove (mitre)' },
+    { value: 'corner', label: 'Corner (end cap)' },
+  ],
+};
+
+function detectPickedWeldJoint(ctx: Ctx, endChoice?: string): {
+  readonly bodyKey: string;
+  readonly isEndCap: boolean;
+  readonly isMitre: boolean;
+  readonly jointId: string;
+} | null {
+  const pickedBodies = [...new Set([
+    ...ctx.selection.bodies,
+    ...ctx.selection.faces.map(f => f.body),
+  ])];
+  if (pickedBodies.length !== 1) return null;
+  const body = ctx.bodies[pickedBodies[0]];
+  if (!body) return null;
+  const refNode = body.ref ? ctx.doc.nodes[body.ref.node] : undefined;
+  if (refNode?.kind === 'end-cap') {
+    return { bodyKey: body.key, isEndCap: true, isMitre: false, jointId: `${body.key}.cap` };
+  }
+  const cutPiece = (body as unknown as {
+    cutPiece?: {
+      id: string;
+      ends?: readonly { end: 'start' | 'end'; kind: string; with?: number; point?: number }[];
+    };
+  }).cutPiece;
+  const targetEnd = endChoice === 'start' ? 'start' : 'end';
+  const matchedEnd = cutPiece?.ends?.find(e => e.end === targetEnd) ?? cutPiece?.ends?.[0];
+  if (matchedEnd?.kind === 'mitre') {
+    const mine = `${body.key}.${matchedEnd.end}`;
+    let jointId = mine;
+    if (cutPiece && matchedEnd.with !== undefined && cutPiece.id.includes('/')) {
+      const framePrefix = cutPiece.id.slice(0, cutPiece.id.lastIndexOf('/'));
+      const partnerId = `${framePrefix}/${matchedEnd.with}`;
+      const partner = ctx.bodies.find(b => (b as unknown as { cutPiece?: { id: string } }).cutPiece?.id === partnerId);
+      const partnerEnds = (partner as unknown as {
+        cutPiece?: { ends?: readonly { end: 'start' | 'end'; kind: string; with?: number; point?: number }[] };
+      })?.cutPiece?.ends;
+      const back = partnerEnds?.find(x =>
+        x.kind === 'mitre' && x.with !== undefined && `${framePrefix}/${x.with}` === cutPiece.id && x.point === matchedEnd.point,
+      );
+      if (partner && back) {
+        const theirs = `${partner.key}.${back.end}`;
+        jointId = mine < theirs ? mine : theirs;
+      }
+    }
+    return { bodyKey: body.key, isEndCap: false, isMitre: true, jointId };
+  }
+  return { bodyKey: body.key, isEndCap: false, isMitre: false, jointId: `${body.key}.${targetEnd}` };
+}
+
+/**
+ * Wraps SDK `weld-bead` command so mitre joints auto-switch to Groove weld (and flush end caps to Corner weld)
+ * instead of refusing with BEAD_KIND, while preserving 3D fillet beads on square/gusset joints (#1569).
+ */
+export function wrapWeldBeadCommand(base: Command): Command {
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      const res = base.available(ctx);
+      if (res.ok) return res;
+      const info = detectPickedWeldJoint(ctx);
+      if (info?.isEndCap) return { ok: true };
+      return res;
+    },
+    defaults(ctx: Ctx) {
+      const baseDefaults = base.defaults?.(ctx) ?? { end: 'end', leg: 3, inner: 'no' };
+      const info = detectPickedWeldJoint(ctx, String(baseDefaults.end ?? 'end'));
+      const defaultBeadType = info?.isEndCap ? 'corner' : info?.isMitre ? 'groove' : 'fillet';
+      return { ...baseDefaults, beadType: defaultBeadType };
+    },
+    fields(ctx: Ctx, values: Values) {
+      const baseFields = base.fields?.(ctx, values) ?? [{ key: 'leg', label: 'Leg size', kind: 'mm', min: 0.1 }];
+      const info = detectPickedWeldJoint(ctx, String(values.end ?? 'end'));
+      if (info?.isEndCap) {
+        return [WELD_BEAD_TYPE_FIELD, { key: 'leg', label: 'Leg size', kind: 'mm', min: 0.1 }];
+      }
+      return [WELD_BEAD_TYPE_FIELD, ...baseFields];
+    },
+    build(ctx: Ctx, v: Values) {
+      const beadType = String(v.beadType ?? 'fillet');
+      const leg = Number(v.leg ?? 3);
+      if (!Number.isFinite(leg) || leg <= 0) {
+        throw refusal('VALUE', 'Weld bead leg size must be a positive number.');
+      }
+      const info = detectPickedWeldJoint(ctx, String(v.end ?? 'end'));
+      if (beadType === 'groove' || beadType === 'corner' || info?.isEndCap || (beadType === 'fillet' && info?.isMitre)) {
+        const jointId = info?.jointId ?? 'joint.0';
+        const existingWelds = ctx.doc.frames?.welds ?? [];
+        const nextRecord = {
+          joint: jointId,
+          kind: 'butt' as const,
+          size: leg,
+          notes: beadType === 'corner' || info?.isEndCap ? 'corner' : 'groove',
+        };
+        const nextWelds = [
+          ...existingWelds.filter(w => w.joint !== jointId),
+          nextRecord,
+        ];
+        return {
+          ...ctx.doc,
+          frames: {
+            ...(ctx.doc.frames ?? { version: 1 as const }),
+            version: 1 as const,
+            welds: nextWelds,
+          },
+        };
+      }
+      return base.build!(ctx, v);
+    },
+  };
+}

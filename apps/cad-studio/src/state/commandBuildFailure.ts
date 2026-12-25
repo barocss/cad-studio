@@ -178,10 +178,37 @@ export function commandBuildFailure(command: string, cause: unknown, ctx?: Ctx):
       };
     }
   }
+  if (command === 'fillet' && isRefusal(cause, 'VALUE') && cause.message.includes('open surface')) {
+    const locale = loadStudioLocale();
+    return {
+      title: studioT(locale, 'surface.error.openSurfaceFilletTitle'),
+      hint: studioT(locale, 'surface.error.openSurfaceFilletHint'),
+      detail: cause.message,
+      code: cause.code,
+    };
+  }
+  if ((command === 'thicken' || command === 'edit') && isRefusal(cause) && /folds across a tight curve|tighter than this wall thickness/i.test(cause.message)) {
+    const locale = loadStudioLocale();
+    return {
+      title: studioT(locale, 'surface.error.thickenFoldTitle'),
+      hint: studioT(locale, 'surface.error.thickenFoldHint'),
+      detail: cause.message,
+      code: cause.code,
+    };
+  }
+  if (command === 'sew' && isRefusal(cause) && /unmatched edges|could not be matched/i.test(cause.message)) {
+    const locale = loadStudioLocale();
+    const countMatch = /(\d+)\s+edges?\s+could\s+not\s+be\s+matched/i.exec(cause.message);
+    return {
+      title: studioT(locale, 'surface.error.sewUnmatchedTitle'),
+      hint: studioT(locale, 'surface.error.sewUnmatchedHint', { count: countMatch?.[1] ?? '?' }),
+      detail: cause.message,
+      code: cause.code,
+    };
+  }
   if ((command === 'surface-emboss' || command === 'sew' || command === 'project-curve'
     || command === 'surface-extrude' || command === 'surface-revolve' || command === 'surface-loft' || command === 'surface-sweep' || command === 'offset-surface' || command === 'ruled-surface' || command === 'extend-surface' || command === 'cap-surface' || command === 'reverse-surface' || command === 'unstitch-surface' || command === 'untrim-surface' || command === 'trim-surface'
-    || command === 'surface-patch' || command === 'chamfer'
-    || (command === 'fillet' && isRefusal(cause, 'VALUE') && cause.message.includes('open surface')))
+    || command === 'surface-patch' || command === 'chamfer')
     && isRefusal(cause, 'VALUE', 'BAD_REFERENCE')) {
     const mapped = friendlyCause(cause);
     if (mapped.title !== 'The kernel could not build this') return mapped;
@@ -204,10 +231,11 @@ export function commandBuildFailure(command: string, cause: unknown, ctx?: Ctx):
   }
   if ((command === 'weld-bead' || command === 'gusset' || command === 'end-cap')
     && isRefusal(cause)
-    && (String(cause.code) === 'CAP_END' || String(cause.code) === 'BEAD_SEAM_NOT_PLANAR')) {
-    const sanitized = formatMeshSubdFramesError(cause.code, 'en');
+    && (String(cause.code) === 'CAP_END' || String(cause.code) === 'BEAD_SEAM_NOT_PLANAR' || String(cause.code) === 'GUSSET_FIT' || String(cause.code) === 'BEAD_KIND')) {
+    const locale = loadStudioLocale();
+    const sanitized = formatMeshSubdFramesError(cause.code, locale);
     return {
-      title: 'Invalid input',
+      title: studioT(locale, 'hud.invalidInputTitle'),
       hint: sanitized.message,
       detail: cause.message,
       code: cause.code,
@@ -215,9 +243,10 @@ export function commandBuildFailure(command: string, cause: unknown, ctx?: Ctx):
   }
   if ((command === 'weld-bead' || command === 'gusset' || command === 'end-cap')
     && isRefusal(cause, 'VALUE', 'GUSSET_PICK', 'CAP_PICK', 'BAD_REFERENCE')) {
+    const locale = loadStudioLocale();
     return {
-      title: 'Invalid input',
-      hint: sanitizeInternalBodyIds(cause.message.replace(/^\[[A-Z0-9_]+\]\s*/, ''), 'en'),
+      title: studioT(locale, 'hud.invalidInputTitle'),
+      hint: sanitizeInternalBodyIds(cause.message.replace(/^\[[A-Z0-9_]+\]\s*/, ''), locale),
       detail: cause.message,
       code: cause.code,
     };
