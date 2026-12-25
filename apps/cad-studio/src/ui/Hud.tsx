@@ -121,6 +121,7 @@ interface Props {
   onExpressionDraft?(key: string, draft: HudExpressionDraft | null, owner: Active): void;
   onFilletType?(type: FilletType): void; onRadiusMode?(mode: RadiusMode): void;
   onRemoveFilletEdge?(owner: Active, edge: Active['ctx']['selection']['edges'][number]): void;
+  onRepickStepEdge?(owner: Active): void;
   onSelectAllBodyEdges?(owner: Active): void;
   onToggleTangentPropagation?(owner: Active, enabled: boolean): void;
   onLocateFilletEdge?(owner: Active, edge: Active['ctx']['selection']['edges'][number] | null): void;
@@ -244,7 +245,7 @@ export function resolveHudMultiRegionCount(active: Pick<Active, 'cmd' | 'ctx' | 
 
 /** The floating command HUD: few fields, keyboard-first, with the kernel’s answer inline. (G12f: its fields, choices and
  * actions studio-ui's Input, Select and Button, at the HUD's 26 px in the studio's mono type.) */
-export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onPatchValues, onSliderDrag, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onToggleTangentPropagation, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onApplyOverflowRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, onRemoveShellOpenFace, onSwitchTransformMode, onEditGuideSketch, onEditGuideSkeleton, onCreateGuideSketch, onCreate3DGuideSketch, contactStop, onHelp }: Props) {
+export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onPatchValues, onSliderDrag, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onRepickStepEdge, onSelectAllBodyEdges, onToggleTangentPropagation, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onApplyOverflowRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, onRemoveShellOpenFace, onSwitchTransformMode, onEditGuideSketch, onEditGuideSkeleton, onCreateGuideSketch, onCreate3DGuideSketch, contactStop, onHelp }: Props) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const active = useStoreValue(store);
@@ -1432,6 +1433,21 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             : HUD_STEP_LABEL_I18N[step.label]
               ? t(HUD_STEP_LABEL_I18N[step.label])
               : translateNodeFieldLabel(locale, step.label);
+          const canRepickCorner = active.cmd.id === 'sheet-corner-relief' && step.label === 'Corner' && Boolean(onRepickStepEdge) && active.ctx.selection.edges.length > 0;
+          if (canRepickCorner) {
+            return <Button
+              key={step.label}
+              type="button"
+              variant="ghost"
+              size="xs"
+              data-hud-step-repick="sheet-corner-relief"
+              className={'hud-step h-auto w-full justify-start px-1.5 py-1 text-left font-normal hover:bg-muted/60' + (done ? ' done' : '')}
+              title={t('hud.repickCornerEdge')}
+              onClick={() => onRepickStepEdge?.(active)}
+            >
+              <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{stepHeading}</b><span role={pathError || !done ? 'status' : undefined} className={!done ? 'whitespace-normal break-words overflow-visible' : undefined}>{displayStepText}</span>
+            </Button>;
+          }
           return <div key={step.label} className={'hud-step' + (done ? ' done' : '')}>
             <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{stepHeading}</b><span role={pathError || !done ? 'status' : undefined} className={!done ? 'whitespace-normal break-words overflow-visible' : undefined} title={displayStepText !== rawStepText ? rawStepText : displayStepText}>{displayStepText}</span>
           </div>;

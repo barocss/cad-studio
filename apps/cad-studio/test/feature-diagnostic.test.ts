@@ -853,3 +853,28 @@ test('Surface Offset / Thicken / Blend limits, safeMin labels, re-edit gizmos & 
   assert.equal(bulge1Field?.kind, 'number');
   assert.equal(bulge2Field?.kind, 'number');
 });
+
+test('Wave 28B (#1550): sheet-bead depth=0 refusal never misattributes trailing "draft angle under 85°" as safe max', () => {
+  const block = rectanglePart(40, 40, 4);
+  const ev = evaluateDoc(block, 1);
+  assert.ok(ev.ok && ev.bodies.length === 1);
+  const topFaceIdx = ev.bodies[0].mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  assert.ok(topFaceIdx >= 0);
+
+  const resolved = resolveFeatureDiagnostic({
+    error: {
+      title: 'Bead value invalid',
+      hint: 'Give positive bead width and depth, nonnegative fillet radius, and draft angle under 85°.',
+      detail: '[SHEET_VALUE] Give positive bead width and depth, nonnegative fillet radius, and draft angle under 85°.',
+      code: 'SHEET_VALUE',
+    },
+    bodies: ev.bodies,
+    doc: block,
+    selection: { bodies: [], edges: [], faces: [{ body: 0, face: topFaceIdx }] },
+    commandId: 'sheet-bead',
+    values: { width: 8, depth: 0, draftAngle: 0, filletRadius: 0 },
+  });
+  assert.notEqual(resolved.diagnostic.unit, 'deg', 'depth=0 refusal must not emit degree unit');
+  assert.equal(resolved.diagnostic.limit, undefined, 'depth=0 refusal must not fabricate 85° safe max');
+  assert.equal(resolved.diagnostic.measured, 0);
+});

@@ -107,6 +107,8 @@ const NODE_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.fr
   Diameter: 'nodeEditor.field.diameter',
   Angle: 'nodeEditor.field.angle',
   Thickness: 'nodeEditor.field.thickness',
+  Louvers: 'hud.field.louvers',
+  Gussets: 'hud.field.gussets',
 });
 export interface InlineParameterBatchItem {
   assignments: { name: string; value: number; expr: string | null }[];
@@ -2038,6 +2040,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               ? computeThickenHistorySafeMaxMm(draft, index, 'side' in node ? node.side : undefined)
               : null;
             const isKnurlDepth = node?.kind === 'face-knurl' && f.key === 'depth';
+            const isSheetBeadDepth = node?.kind === 'sheet-bead' && f.key === 'depth';
+            const isZeroAllowedMm = Boolean(parsedLabel.zeroMeaning) || rule === 'nonnegative-mm' || rule === 'nonnegative';
             const isDraftAngleField =
               rule === 'draft-angle'
               || node?.kind === 'draft'
@@ -2061,9 +2065,13 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                       ? 0.1
                       : isKnurlDepth
                         ? 0.15
-                        : (isSignedSurfaceOffset || rule === 'nonzero')
-                          ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
-                          : (specBounds?.min ?? numberBounds.min ?? 0.1);
+                        : isSheetBeadDepth
+                          ? 0.2
+                          : isZeroAllowedMm
+                            ? 0
+                            : (isSignedSurfaceOffset || rule === 'nonzero')
+                              ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
+                              : (specBounds?.min ?? numberBounds.min ?? 0.1);
             const sliderMax = specBounds?.max !== undefined && displayUnit === '°'
               ? specBounds.max
               : isDraftAngleField

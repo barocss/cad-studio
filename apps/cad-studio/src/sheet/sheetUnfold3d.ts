@@ -141,12 +141,14 @@ export function buildUnfoldedSheet3DBody(body: BodyResult): BodyResult | null {
       faceOfVertex,
       edgeLines: new Float32Array(edgeSegs),
       edgeOfSegment: edgeOfVertex,
-      // Clear folded detail overrides (cylinderDetail / smoothDetail / loftDetail / bandDetail)
-      // so Viewport renders the unfolded flat plate instead of re-substituting the bent mesh (#1603).
+      // Clear folded detail overrides (cylinderDetail / smoothDetail / loftDetail / bandDetail / arcSweepDetail)
+      // so Viewport renders the unfolded flat plate instead of re-substituting the bent mesh (#1603, #1550).
       smoothDetail: undefined,
       loftDetail: undefined,
       cylinderDetail: undefined,
       bandDetail: undefined,
+      arcSweepDetail: undefined,
+      arcSweepExteriorDetail: undefined,
       bounds: unfoldedBounds,
       faces: faces as unknown as BodyResult['mesh']['faces'],
       edges: edges as unknown as BodyResult['mesh']['edges'],

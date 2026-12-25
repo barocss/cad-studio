@@ -414,6 +414,7 @@
   "prereq.reason.sheetStraightEdge": "Pick one straight edge on the skin of a sheet-metal body.",
   "hud.flange.angleRangeHint": "Bend angle must be between {min}° and {max}°.",
   "hud.hem.lengthLimitHint": "Hem length ({value} mm) exceeds the flange leg safe limit ({max} mm) and would self-intersect the body.",
+  "hud.hem.rollRadiusLimitHint": "Roll radius ({value} mm) exceeds the flange/thickness safe limit ({max} mm).",
   "surface.error.extendDistanceTooLarge": "Extend surface distance ({value} mm) exceeds the safe upper limit ({max} mm).",
   "surface.error.thickenFoldTitle": "The wall thickness folds across a tight curve",
   "surface.error.thickenFoldHint": "A curved face bends tighter than this wall thickness. Reduce Wall thickness so the offset surface does not fold.",

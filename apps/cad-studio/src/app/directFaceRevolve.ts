@@ -436,6 +436,173 @@ function wrapSolidFaceOnlyCommand(base: Command): Command {
 const EXTRUDE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const PIVOT_FACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const TRIM_SURFACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+const PANEL_CUTOUT_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+const SHEET_CORNER_RELIEF_WRAPPED = new WeakMap<Command, Command>();
+
+/**
+ * Computes the world-projected UV lower-left origin `(minU, minV)` for the first selected
+ * planar face using the same `faceUVBasis` convention as `@barocss/cad-model` (#1551).
+ */
+export function resolveSelectedPlanarFaceLocalUVOrigin(ctx: Ctx): { minU: number; minV: number; spanU: number; spanV: number } | null {
+  const fSel = ctx.selection.faces[0];
+  if (!fSel) return null;
+  const body = ctx.bodies[fSel.body];
+  const face = body?.mesh?.faces[fSel.face];
+  if (!body?.mesh || !face || face.kind !== 'plane') return null;
+  const [nxRaw, nyRaw, nzRaw] = face.normal;
+  const nLen = Math.hypot(nxRaw, nyRaw, nzRaw);
+  if (!(nLen > 1e-9)) return null;
+  const nx = nxRaw / nLen, ny = nyRaw / nLen, nz = nzRaw / nLen;
+  const seed: [number, number, number] = Math.abs(nz) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const d = seed[0] * nx + seed[1] * ny + seed[2] * nz;
+  const vx = seed[0] - d * nx, vy = seed[1] - d * ny, vz = seed[2] - d * nz;
+  const vLen = Math.hypot(vx, vy, vz);
+  if (!(vLen > 1e-9)) return null;
+  const vAxis: [number, number, number] = [vx / vLen, vy / vLen, vz / vLen];
+  const uAxis: [number, number, number] = [
+    vAxis[1] * nz - vAxis[2] * ny,
+    vAxis[2] * nx - vAxis[0] * nz,
+    vAxis[0] * ny - vAxis[1] * nx,
+  ];
+  const { positions, faceOfVertex } = body.mesh;
+  let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+  let count = 0;
+  for (let i = 0; i < faceOfVertex.length; i++) {
+    if (faceOfVertex[i] !== fSel.face) continue;
+    const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
+    const u = x * uAxis[0] + y * uAxis[1] + z * uAxis[2];
+    const v = x * vAxis[0] + y * vAxis[1] + z * vAxis[2];
+    if (u < minU) minU = u;
+    if (u > maxU) maxU = u;
+    if (v < minV) minV = v;
+    if (v > maxV) maxV = v;
+    count++;
+  }
+  if (count < 3 || ![minU, maxU, minV, maxV].every(Number.isFinite)) return null;
+  return { minU, minV, spanU: maxU - minU, spanV: maxV - minV };
+}
+
+/**
+ * Normalizes `panel-cutout` `(x, y)` UI coordinates to the selected planar face's local
+ * `[0, spanU] x [0, spanV]` frame (lower-left `(0, 0)`, center `(spanU / 2, spanV / 2)`)
+ * while converting back to `@barocss/cad-model`'s world-projected UV for handles and build (#1551).
+ */
+function wrapPanelCutoutCommand(base: Command): Command {
+  const solidGuarded = wrapSolidFaceOnlyCommand(base);
+  const toWorldValues = (ctx: Ctx, values: Values): Values => {
+    const origin = resolveSelectedPlanarFaceLocalUVOrigin(ctx);
+    if (!origin) return values;
+    const lx = Number(values.x);
+    const ly = Number(values.y);
+    return {
+      ...values,
+      ...(Number.isFinite(lx) ? { x: Math.round((lx + origin.minU) * 10000) / 10000 } : {}),
+      ...(Number.isFinite(ly) ? { y: Math.round((ly + origin.minV) * 10000) / 10000 } : {}),
+    };
+  };
+  return {
+    ...solidGuarded,
+    defaults(ctx: Ctx) {
+      const defs = solidGuarded.defaults?.(ctx) ?? {};
+      const origin = resolveSelectedPlanarFaceLocalUVOrigin(ctx);
+      if (!origin) return defs;
+      const wx = Number(defs.x);
+      const wy = Number(defs.y);
+      const localX = Number.isFinite(wx) ? Math.round((wx - origin.minU) * 2) / 2 : Math.round((origin.spanU / 2) * 2) / 2;
+      const localY = Number.isFinite(wy) ? Math.round((wy - origin.minV) * 2) / 2 : Math.round((origin.spanV / 2) * 2) / 2;
+      return { ...defs, x: localX, y: localY };
+    },
+    handles(ctx: Ctx, values: Values) {
+      return solidGuarded.handles?.(ctx, toWorldValues(ctx, values)) ?? [];
+    },
+    ...(solidGuarded.build ? {
+      build(ctx: Ctx, values: Values) {
+        return solidGuarded.build!(ctx, toWorldValues(ctx, values));
+      },
+    } : {}),
+  };
+}
+
+/**
+ * When a user picks a long vertical intersection edge between two adjacent 90° flanges for
+ * `sheet-corner-relief`, snaps to the nearest adjacent thickness-length straight corner edge
+ * sharing an endpoint so the corner relief resolves cleanly instead of refusing the edge (#1550).
+ */
+export function resolveSheetCornerReliefSnappedCtx(ctx: Ctx): Ctx {
+  const sel = ctx.selection.edges;
+  if (sel.length !== 1) return ctx;
+  const pickRef = sel[0]!;
+  const body = ctx.bodies[pickRef.body];
+  const edge = body?.mesh?.edges[pickRef.edge];
+  if (!body?.sheet || !edge) return ctx;
+  const T = body.sheet.thickness;
+  if (!(Number.isFinite(T) && T > 0)) return ctx;
+  const edgeLen = Math.hypot(edge.b[0] - edge.a[0], edge.b[1] - edge.a[1], edge.b[2] - edge.a[2]);
+  const tol = Math.max(0.25, T * 0.25);
+  if (edge.straight && Math.abs(edgeLen - T) <= tol) return ctx;
+
+  const dist3 = (p: readonly [number, number, number], q: readonly [number, number, number]) =>
+    Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  const snapTol = Math.max(0.5, T * 0.35);
+  let bestIdx = -1;
+  let bestScore = Infinity;
+  for (let i = 0; i < body.mesh.edges.length; i++) {
+    if (i === pickRef.edge) continue;
+    const cand = body.mesh.edges[i];
+    if (!cand?.straight) continue;
+    const candLen = dist3(cand.a, cand.b);
+    if (Math.abs(candLen - T) > tol) continue;
+    const endpointDist = Math.min(
+      dist3(cand.a, edge.a),
+      dist3(cand.a, edge.b),
+      dist3(cand.b, edge.a),
+      dist3(cand.b, edge.b),
+    );
+    if (endpointDist > snapTol) continue;
+    const candMid: [number, number, number] = [
+      (cand.a[0] + cand.b[0]) * 0.5,
+      (cand.a[1] + cand.b[1]) * 0.5,
+      (cand.a[2] + cand.b[2]) * 0.5,
+    ];
+    const pickBias = ctx.pick ? dist3(candMid, ctx.pick) * 0.01 : 0;
+    const score = endpointDist + pickBias;
+    if (score < bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+  if (bestIdx < 0) return ctx;
+  return {
+    ...ctx,
+    selection: {
+      ...ctx.selection,
+      edges: [{ body: pickRef.body, edge: bestIdx }],
+    },
+  };
+}
+
+function wrapSheetCornerReliefCommand(base: Command): Command {
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      return base.available(resolveSheetCornerReliefSnappedCtx(ctx));
+    },
+    defaults(ctx: Ctx) {
+      return base.defaults?.(resolveSheetCornerReliefSnappedCtx(ctx)) ?? {};
+    },
+    steps(ctx: Ctx, values: Values) {
+      return base.steps?.(resolveSheetCornerReliefSnappedCtx(ctx), values) ?? [];
+    },
+    handles(ctx: Ctx, values: Values) {
+      return base.handles?.(resolveSheetCornerReliefSnappedCtx(ctx), values) ?? [];
+    },
+    ...(base.build ? {
+      build(ctx: Ctx, values: Values) {
+        return base.build!(resolveSheetCornerReliefSnappedCtx(ctx), values);
+      },
+    } : {}),
+  };
+}
 
 const TILTED_FACE_JOIN_OVERLAP_MM = 1e-4;
 
@@ -856,6 +1023,22 @@ export function resolveStudioCommand(cmd: Command): Command {
     if (!wrapped) {
       wrapped = wrapStudioFitMeshSectionCommand(cmd);
       FIT_MESH_SECTION_STUDIO_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'panel-cutout') {
+    let wrapped = PANEL_CUTOUT_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapPanelCutoutCommand(cmd);
+      PANEL_CUTOUT_STUDIO_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'sheet-corner-relief') {
+    let wrapped = SHEET_CORNER_RELIEF_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapSheetCornerReliefCommand(cmd);
+      SHEET_CORNER_RELIEF_WRAPPED.set(cmd, wrapped);
     }
     return wrapped;
   }

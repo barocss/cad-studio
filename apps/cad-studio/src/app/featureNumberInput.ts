@@ -99,7 +99,7 @@ export function commandNumberRule(
   if (command === 'cable-grommet' && (key === 'boreDiameter' || key === 'span' || key === 'flangeDiameter' || key === 'collarWall')) return 'positive';
   if (command === 'cable-grommet' && (key === 'flangeDepth' || key === 'collarHeight' || key === 'depth')) return 'nonnegative-mm';
   if (command === 'vent' && (key === 'width' || key === 'height' || key === 'sparWidth' || key === 'slotWidth')) return 'positive';
-  if (command === 'vent' && key === 'rimWidth') return 'nonnegative-mm';
+  if (command === 'vent' && (key === 'rimWidth' || key === 'depth')) return 'nonnegative-mm';
   if (command === 'web' && (key === 'ribThickness' || key === 'height')) return 'positive';
   if (command === 'web' && key === 'margin') return 'nonnegative-mm';
   if (command === 'plastic-rest' && (key === 'width' || key === 'length' || key === 'height' || key === 'rimWidth' || key === 'recessDepth')) return 'positive';
@@ -150,6 +150,12 @@ export function commandNumberRule(
   if (command === 'sheet-flange' && key === 'angle') return { rangeMin: 1, rangeMax: 179, unit: 'deg' };
   if (command === 'sheet-flange' && key === 'length') return 'positive';
   if (command === 'sheet-hem' && key === 'length') return 'positive';
+  if (command === 'sheet-louver' && key === 'angle') return { rangeMin: -180, rangeMax: 180, unit: 'deg' };
+  if (command === 'sheet-louver' && (key === 'length' || key === 'width' || key === 'height' || key === 'spacing')) return 'positive';
+  if (command === 'sheet-bead' && (key === 'width' || key === 'depth')) return 'positive';
+  if (command === 'sheet-bead' && key === 'filletRadius') return 'nonnegative-mm';
+  if (command === 'sheet-bead' && key === 'draftAngle') return { rangeMin: 0, rangeMax: 84.9, unit: 'deg' };
+  if (command === 'sheet-gusset' && (key === 'width' || key === 'leg1' || key === 'leg2' || key === 'spacing')) return 'positive';
   if (command === 'extend-surface' && key === 'distance') return 'positive';
   if (command === 'cell-grid' && key === 'margin') return 'nonnegative-mm';
   if (command === 'frame-member') {
@@ -179,6 +185,9 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'sheet-flange' && key === 'angle') return { rangeMin: 1, rangeMax: 179, unit: 'deg' };
   if (node?.kind === 'sheet-flange' && key === 'length') return 'positive';
   if (node?.kind === 'sheet-hem' && key === 'length') return 'positive';
+  if (node?.kind === 'sheet-louver') return commandNumberRule('sheet-louver', key);
+  if (node?.kind === 'sheet-bead') return commandNumberRule('sheet-bead', key);
+  if (node?.kind === 'sheet-gusset') return commandNumberRule('sheet-gusset', key);
   if (node?.kind === 'extend-surface' && key === 'distance') return 'positive';
   if (node?.kind === 'keyway') return commandNumberRule('keyway', key);
   if (node?.kind === 'face-thread') return commandNumberRule('face-thread', key);

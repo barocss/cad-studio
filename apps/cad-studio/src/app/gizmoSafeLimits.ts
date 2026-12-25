@@ -815,6 +815,73 @@ export function resolveSheetHemMaxSafeLengthMm(
   return Math.max(1, Math.floor((minFlangeSpan - bendClearance) * 10) / 10);
 }
 
+/**
+ * Estimates the maximum safe roll radius (mm) for `sheet-hem` (`rolled` / `teardrop`)
+ * from the parent flange leg span and sheet thickness so oversized radii (e.g. R30 on a 20 mm
+ * flange / 2 mm sheet) trigger a clear Safe Limit warning instead of runaway slider growth (#1550).
+ */
+export function resolveSheetHemMaxSafeRollRadiusMm(
+  active: Active | null | undefined,
+  bodies: readonly BodyResult[],
+): number | null {
+  if (!active) return null;
+  if (active.values.hemType !== 'rolled' && active.values.hemType !== 'teardrop') return null;
+  const edgePick = active.ctx.selection.edges[0];
+  const body = (edgePick ? bodies[edgePick.body] : undefined)
+    ?? bodies.find(b => b.sheet !== undefined)
+    ?? bodies[0];
+  if (!body) return null;
+  const thickness = body.sheet?.thickness ?? 1.5;
+  let flangeSpan: number | null = null;
+  if (edgePick && body.mesh.edges[edgePick.edge]) {
+    const edge = body.mesh.edges[edgePick.edge]!;
+    const ex = edge.b[0] - edge.a[0];
+    const ey = edge.b[1] - edge.a[1];
+    const ez = edge.b[2] - edge.a[2];
+    const eLen = Math.hypot(ex, ey, ez);
+    if (eLen > 1e-6) {
+      const eDir = [ex / eLen, ey / eLen, ez / eLen] as const;
+      const mid = [
+        (edge.a[0] + edge.b[0]) * 0.5,
+        (edge.a[1] + edge.b[1]) * 0.5,
+        (edge.a[2] + edge.b[2]) * 0.5,
+      ] as const;
+      let bestLegSpan = Infinity;
+      const edgeNames = new Set(edge.names.flatMap(n => n.split('|')));
+      for (const f of body.mesh.faces) {
+        if (f.kind !== 'plane') continue;
+        const matchesName = edgeNames.has(f.name) || (f.nativePlaneName ? edgeNames.has(f.nativePlaneName) : false);
+        if (!matchesName) continue;
+        const dx = f.centroid[0] - mid[0];
+        const dy = f.centroid[1] - mid[1];
+        const dz = f.centroid[2] - mid[2];
+        const proj = dx * eDir[0] + dy * eDir[1] + dz * eDir[2];
+        const perp = Math.hypot(dx - proj * eDir[0], dy - proj * eDir[1], dz - proj * eDir[2]);
+        const fullLeg = perp * 2;
+        if (fullLeg > thickness * 1.5 && fullLeg < bestLegSpan) {
+          bestLegSpan = fullLeg;
+        }
+      }
+      if (Number.isFinite(bestLegSpan) && bestLegSpan < Infinity) {
+        flangeSpan = bestLegSpan;
+      }
+    }
+  }
+  if (flangeSpan === null) {
+    const docNodes = active.ctx.doc.nodes;
+    for (let i = docNodes.length - 1; i >= 0; i--) {
+      const n = docNodes[i];
+      if (n?.kind === 'sheet-flange' && typeof n.length === 'number' && Number.isFinite(n.length) && n.length > 0) {
+        flangeSpan = n.length;
+        break;
+      }
+    }
+  }
+  const thicknessCap = thickness * 8;
+  const legCap = flangeSpan !== null ? flangeSpan * 0.5 : thicknessCap;
+  return Math.max(1, Math.floor(Math.min(legCap, thicknessCap) * 10) / 10);
+}
+
 export interface DirectMoveEdgeSafeLimitViolation {
   readonly fieldKey: 'dx' | 'dy' | 'dz' | 'distance' | 'angle';
   readonly value: number;
@@ -1046,6 +1113,12 @@ export function resolveProactiveFieldMax(
     && fieldKey === 'length'
   ) {
     return resolveSheetHemMaxSafeLengthMm(active, bodies);
+  }
+  if (
+    (active.cmd.id === 'sheet-hem' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-sheet-hem'))
+    && fieldKey === 'radius'
+  ) {
+    return resolveSheetHemMaxSafeRollRadiusMm(active, bodies);
   }
   if (
     (active.cmd.id === 'sheet-flange' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-sheet-flange'))
@@ -1335,6 +1408,10 @@ export function resolvePlasticFaceBoundViolation(
     const u = Number(active.values.x);
     const v = Number(active.values.y);
     const minSpan = Math.min(uv.spanU, uv.spanV);
+    // `panel-cutout` UI (x, y) is normalized to face-local [0, spanU] x [0, spanV]
+    // with geometric center at (spanU / 2, spanV / 2) regardless of world offset (#1551).
+    const localCenterU = uv.spanU / 2;
+    const localCenterV = uv.spanV / 2;
     if (Number.isFinite(dia) && dia >= minSpan - 1e-3) {
       return {
         kind: 'size',
@@ -1348,9 +1425,9 @@ export function resolvePlasticFaceBoundViolation(
     }
     if (Number.isFinite(u) && Number.isFinite(dia)) {
       const r = dia / 2;
-      if (u - r < uv.minU - 1e-3 || u + r > uv.maxU + 1e-3) {
-        const lo = Math.min(uv.centerU, uv.minU + r + 0.5);
-        const hi = Math.max(uv.centerU, uv.maxU - r - 0.5);
+      if (u - r < -1e-3 || u + r > uv.spanU + 1e-3) {
+        const lo = Math.min(localCenterU, r + 0.5);
+        const hi = Math.max(localCenterU, uv.spanU - r - 0.5);
         return {
           kind: 'position',
           diagnosticCode: 'PANEL_CUTOUT_BOUNDS_LIMIT',
@@ -1364,9 +1441,9 @@ export function resolvePlasticFaceBoundViolation(
     }
     if (Number.isFinite(v) && Number.isFinite(dia)) {
       const r = dia / 2;
-      if (v - r < uv.minV - 1e-3 || v + r > uv.maxV + 1e-3) {
-        const lo = Math.min(uv.centerV, uv.minV + r + 0.5);
-        const hi = Math.max(uv.centerV, uv.maxV - r - 0.5);
+      if (v - r < -1e-3 || v + r > uv.spanV + 1e-3) {
+        const lo = Math.min(localCenterV, r + 0.5);
+        const hi = Math.max(localCenterV, uv.spanV - r - 0.5);
         return {
           kind: 'position',
           diagnosticCode: 'PANEL_CUTOUT_BOUNDS_LIMIT',

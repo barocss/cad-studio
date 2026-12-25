@@ -38,6 +38,7 @@ import {
   resolveRibMaxSafeHeightMm,
   resolveRibMaxSafeSpanMm,
   resolveSheetHemMaxSafeLengthMm,
+  resolveSheetHemMaxSafeRollRadiusMm,
   resolveSplitBedMaxSafePinLengthMm,
   resolveSurfaceEmbossMaxSafeDepthMm,
 } from '../app/gizmoSafeLimits';
@@ -173,6 +174,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
     nodes: readonly ModelNode[];
     projectedCurves: ProjectedCurveResult[] | null;
   } | null>(null);
+  const hemAutoFlippedEdgeRef = useRef<string | null>(null);
   const lastGoodValue = useCallback((cmd: Active['cmd'], ctx: Active['ctx'], key: string): number | null => {
     const good = lastGoodPreviewRef.current;
     if (!good || good.cmd !== cmd || good.ctx !== ctx) return null;
@@ -459,6 +461,43 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
                   unit: 'deg',
                   recoveryHint: hint,
                   context: { fieldKey: 'angle' },
+                },
+              },
+            } : a);
+            return;
+          }
+        }
+        if (
+          (active.cmd.id === 'sheet-hem' || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-sheet-hem'))
+          && field.key === 'radius'
+          && (active.values.hemType === 'rolled' || active.values.hemType === 'teardrop')
+        ) {
+          const rawRadius = Number(active.values[field.key]);
+          const maxRollRadius = resolveSheetHemMaxSafeRollRadiusMm(active, active.ctx.bodies);
+          if (maxRollRadius !== null && Number.isFinite(rawRadius) && rawRadius > maxRollRadius + 1e-6) {
+            lifetime.current.retire();
+            previewRun.current.next = null;
+            previewFor.current = null;
+            setPreviewBodies(null);
+            const locale = loadStudioLocale();
+            const hint = studioT(locale, 'hud.hem.rollRadiusLimitHint', {
+              value: String(Math.round(rawRadius * 100) / 100),
+              max: String(maxRollRadius),
+            });
+            setActive(a => a === active ? {
+              ...a,
+              preview: 'error',
+              error: {
+                title: studioT(locale, 'command.validation.invalidField', { field: translateHudFieldLabel(locale, field.label) }),
+                hint,
+                detail: '',
+                diagnostic: {
+                  diagnosticCode: 'HEM_ROLL_RADIUS_LIMIT',
+                  measured: rawRadius,
+                  limit: maxRollRadius,
+                  unit: 'mm',
+                  recoveryHint: hint,
+                  context: { fieldKey: 'radius' },
                 },
               },
             } : a);
@@ -1042,6 +1081,59 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           const recovery = shown === candidate && result.revision === revision
             ? offsetCollapseFailure(cmd.id, ctx.doc, candidate, { ...error, failedFeature }) : undefined;
           let finalError: FeatureFailure = recovery ?? { ...error, failedFeature };
+
+          // Auto-flip initial `sheet-hem` direction from `up` to `down` when the default normal
+          // side immediately overlaps the parent sheet body (#1550).
+          const hemEdgePick = cmd.id === 'sheet-hem' ? ctx.selection.edges[0] : undefined;
+          const hemEdgeKey = hemEdgePick ? `${hemEdgePick.body}:${hemEdgePick.edge}` : null;
+          const hemErrText = `${finalError.title} ${finalError.detail} ${finalError.hint}`;
+          if (
+            cmd.id === 'sheet-hem'
+            && hemEdgeKey
+            && hemAutoFlippedEdgeRef.current !== hemEdgeKey
+            && (values.direction === undefined || values.direction === 'up')
+            && /overlaps?\s+the\s+sheet|self[- ]?intersect|interfer/i.test(hemErrText)
+          ) {
+            const flippedValues = patchValues(cmd, ctx, values, { direction: 'down' });
+            try {
+              const flippedCandidate = buildStudioCommandDoc(active, buildContext, flippedValues).doc;
+              const flipController = new AbortController();
+              previewAbortRef.current = flipController;
+              let flipReply: Awaited<ReturnType<typeof ownedPreview<EvalResult>>>;
+              try {
+                flipReply = await ownedPreview(lifetime.current, ticket, () =>
+                  engine.preview(flippedCandidate, nextRevision(), cutFeature, flangeFeature, { signal: flipController.signal }),
+                );
+              } finally {
+                if (previewAbortRef.current === flipController) previewAbortRef.current = null;
+              }
+              if (!flipReply.stale && !flipController.signal.aborted && flipReply.result.ok) {
+                hemAutoFlippedEdgeRef.current = hemEdgeKey;
+                lastGoodPreviewRef.current = {
+                  cmd,
+                  ctx,
+                  values: flippedValues,
+                  bodies: flipReply.result.bodies,
+                  nodes: flippedCandidate.nodes,
+                  projectedCurves: flipReply.result.projectedCurves ?? null,
+                };
+                setDragOverlay?.(null);
+                setPreviewBodies(flipReply.result.bodies);
+                setPreviewNodes?.(flippedCandidate.nodes);
+                setPreviewProjectedCurves?.(flipReply.result.projectedCurves ?? null);
+                setActive(a => a && a.cmd === cmd && a.ctx === ctx && a.values === values ? {
+                  ...a,
+                  values: flippedValues,
+                  preview: 'ok',
+                  error: undefined,
+                  clampedPreview: undefined,
+                } : a);
+                return;
+              }
+            } catch {
+              // Fall through to normal error reporting when flipped direction also fails.
+            }
+          }
 
           let fallback =
             lastGoodPreviewRef.current &&
