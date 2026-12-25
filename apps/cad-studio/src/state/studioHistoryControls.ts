@@ -297,6 +297,22 @@ function classifyEditedOwningFeature(
     }
   }
   if (changedIndices.length === 0) return null;
+  // 3D Skeleton / 3D Pipe Path edit (#1572): editing a 3D path also updates the owned circle
+  // section sketch plane and sweep-curve node. Prioritize the 3D path edit label so Undo/Redo
+  // toasts never mislabel 3D pipe path edits as "Edit Sketch · Circle".
+  const changedSkelIdx = changedIndices.find(idx => afterNodes[idx]?.kind === 'skeleton');
+  if (changedSkelIdx !== undefined) {
+    const beforeSkel = beforeNodes[changedSkelIdx];
+    const afterSkel = afterNodes[changedSkelIdx];
+    if (
+      beforeSkel?.kind === 'skeleton'
+      && afterSkel?.kind === 'skeleton'
+      && afterSkel.points.length < beforeSkel.points.length
+    ) {
+      return studioT(locale, 'history.feature.skeleton3dPathDeleteVertex');
+    }
+    return studioT(locale, 'history.feature.skeleton3dPathEdit');
+  }
   const maxChangedIdx = changedIndices[changedIndices.length - 1];
   for (let j = maxChangedIdx; j < afterNodes.length; j++) {
     const owner = afterNodes[j];

@@ -521,5 +521,13 @@
   "sketch.dim.label.diameterCircle": "Diameter of circle {circle}",
   "sketch.modify.hint.trim": "Click a segment to trim, or drag across up to 3 lines.",
   "sketch.modify.hint.extend": "Click near an open end to extend it to the next edge.",
-  "sketch.modify.hint.split": "Click a line, arc, or circle to split it in two."
+  "sketch.modify.hint.split": "Click a line, arc, or circle to split it in two.",
+  "sketch.modify.chamfer": "2D Chamfer",
+  "sketch.modify.desc.chamfer": "Bevel a sharp 2D corner with a straight chamfer.",
+  "sketch.modify.filletShort": "Fillet",
+  "sketch.modify.chamferShort": "Chamfer",
+  "sketch.modify.chamferDistance": "Distance",
+  "sketch3d.constraints.group": "3D Dimension & Constraints",
+  "sketch3d.constraints.lengthDim": "Dim",
+  "sketch3d.constraints.alignAxis": "Align segment along {axis} axis"
 }

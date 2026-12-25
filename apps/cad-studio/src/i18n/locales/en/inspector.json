@@ -628,5 +628,8 @@
   "inspector.bulk.ghostAll": "Ghost All",
   "inspector.bulk.physicalMaterial": "Physical Material",
   "inspector.bulk.mixed": "Mixed",
-  "inspector.bulk.allCount": "All {count}"
+  "inspector.bulk.allCount": "All {count}",
+  "history.feature.skeleton3dPathEdit": "3D Path Edit",
+  "history.feature.skeleton3dPathDeleteVertex": "3D Path Vertex Delete",
+  "tree.row.editSketch3d": "Edit in 3D Sketch"
 }

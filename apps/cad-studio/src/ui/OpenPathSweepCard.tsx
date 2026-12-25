@@ -314,13 +314,27 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
           <PipeSweepIcon />
           <span>{mode === 'live-edit' || initialMeta ? t('sketch.sweepBridge.liveTitle') : t('sketch.sweepBridge.title')}</span>
         </span>
-        <Badge
-          variant="secondary"
-          className="text-[11px]"
-          data-open-path-sweep-ownership={is3DPath ? 'skeleton-3d' : isLinkedSketch ? 'linked' : 'embedded'}
-        >
-          {badgeText}
-        </Badge>
+        {mode === 'live-edit' && !is3DPath && onLiftTo3DPath ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-6 px-2 text-[11px] font-medium"
+            onClick={onLiftTo3DPath}
+            data-open-path-sweep-ownership={isLinkedSketch ? 'linked' : 'embedded'}
+            title={t('sketch.sweepBridge.liftTo3d')}
+          >
+            {t('sketch.sweepBridge.liftTo3d')}
+          </Button>
+        ) : (
+          <Badge
+            variant="secondary"
+            className="text-[11px] pointer-events-none select-none"
+            data-open-path-sweep-ownership={is3DPath ? 'skeleton-3d' : isLinkedSketch ? 'linked' : 'embedded'}
+          >
+            {badgeText}
+          </Badge>
+        )}
       </div>
 
       {/* Segmented cross-section selector */}

@@ -132,6 +132,20 @@ export type DragState =
       moved: boolean;
     }
   | {
+      readonly kind: 'offset-drag';
+      readonly startClient: readonly [number, number];
+      readonly startWorld: P2;
+      readonly startDistance: number;
+      moved: boolean;
+    }
+  | {
+      readonly kind: 'pattern-dx' | 'pattern-dy';
+      readonly startClient: readonly [number, number];
+      readonly startWorld: P2;
+      readonly startSpacing: number;
+      moved: boolean;
+    }
+  | {
       readonly kind: 'rect-corner';
       readonly shapeIndex: number;
       readonly cornerIndex: 0 | 1 | 2 | 3;

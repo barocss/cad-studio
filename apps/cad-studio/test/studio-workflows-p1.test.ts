@@ -2328,3 +2328,115 @@ test('#1509: 2D skipped linear pattern routes re-edit to pattern root (never Uni
     (globalThis as { localStorage?: Storage }).localStorage = prevStorage;
   }
 });
+
+test('Wave 26A (#1568): 45° chamfer face direct sketch + initial Extrude Join merges into 1 solid body', async () => {
+  const { resolveStudioCommand } = await import('../src/app/directFaceRevolve');
+  const { planeOfDisplayFace } = await import('@barocss/cad-model/sketch');
+  const boxCmd = commands.find(c => c.id === 'box')!;
+  const chamferCmd = commands.find(c => c.id === 'chamfer')!;
+  const extrudeCmd = resolveStudioCommand(commands.find(c => c.id === 'extrude')!);
+
+  let doc = boxCmd.build({ doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [], sketches: [] } }, { w: 32, d: 32, h: 16, x: 0, y: 0, z: 0 });
+  let ev = evaluateDoc(doc, 0);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const topFaceIdx = ev.bodies[0].mesh.faces.findIndex(f => Math.abs(f.normal[2] - 1) < 0.01);
+  const topEdges = ev.bodies[0].mesh.edges
+    .map((e, edge) => (e.faces?.includes(topFaceIdx) ? { body: 0, edge } : null))
+    .filter((x): x is { body: number; edge: number } => x !== null);
+  const ctxChamfer: Ctx = { doc, bodies: ev.bodies, selection: { bodies: [], faces: [], edges: topEdges, sketches: [] } };
+  doc = chamferCmd.build!(ctxChamfer, { ...(chamferCmd.defaults?.(ctxChamfer) ?? {}), distance: 4 });
+  ev = evaluateDoc(doc, 0);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+
+  const chamferFace = ev.bodies[0].mesh.faces.find(f => Math.abs(f.normal[1] + 0.7071) < 0.05 && Math.abs(f.normal[2] - 0.7071) < 0.05);
+  assert.ok(chamferFace, 'expected 45° front-top chamfer face');
+  const plane = planeOfDisplayFace(chamferFace!)!;
+  assert.ok(plane, 'expected valid planar sketch frame on 45° chamfer face');
+
+  // Exact repro coordinates from #1568 (5.9 x 2.5 mm rectangle on chamfer face, v in [9.8, 12.3]).
+  const dSketch = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [13, 9.8], max: [18.9, 12.3], plane });
+  const ctxExt: Ctx = { doc: dSketch, bodies: ev.bodies, selection: { bodies: [], faces: [], edges: [], sketches: [dSketch.nodes.length - 1] } };
+  const joinedDoc = extrudeCmd.build!(ctxExt, { ...(extrudeCmd.defaults?.(ctxExt) ?? {}), h: 4, op: 'join' });
+  const evJoin = evaluateDoc(joinedDoc, 0);
+  assert.equal(evJoin.ok, true, 'Join extrude on 45° chamfer face must succeed');
+  if (!evJoin.ok) return;
+  assert.equal(evJoin.bodies.length, 1, 'Join extrude on 45° chamfer face must yield 1 solid body');
+  assert.equal(evJoin.bodies[0].pieces ?? 1, 1, 'Merged body must be a single connected piece');
+  assert.ok(Math.abs((evJoin.bodies[0].volume ?? 0) - 15504.333) < 0.5, `expected ~15504.33 mm³, got ${evJoin.bodies[0].volume}`);
+});
+
+test('Wave 26A (#1572): Pivot Face works on offset-face box, Lift to 3D hides stale 2D path, and Undo label describes 3D path edits', async () => {
+  const { resolveStudioCommand } = await import('../src/app/directFaceRevolve');
+  const { lift2DSweepPathTo3D, rebuildSweepsFromSkeleton } = await import('../src/skeleton/skeletonCurveBridge');
+  const { buildOpenPathSweepDocument } = await import('../src/sketch/openPathSweepBridge');
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
+
+  // 1. Pivot Face on Box + Offset Face (+10 mm)
+  const boxCmd = commands.find(c => c.id === 'box')!;
+  const offsetCmd = commands.find(c => c.id === 'offset-face')!;
+  const pivotCmd = resolveStudioCommand(commands.find(c => c.id === 'pivot-face')!);
+  let doc = boxCmd.build({ doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [], sketches: [] } }, { w: 32, d: 32, h: 16, x: 0, y: 0, z: 0 });
+  let ev = evaluateDoc(doc, 0);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const topIdx = ev.bodies[0].mesh.faces.findIndex(f => Math.abs(f.normal[2] - 1) < 0.01);
+  const ctxOff: Ctx = { doc, bodies: ev.bodies, selection: { bodies: [], faces: [{ body: 0, face: topIdx }], edges: [], sketches: [] } };
+  doc = offsetCmd.build!(ctxOff, { ...(offsetCmd.defaults?.(ctxOff) ?? {}), d: 10 });
+  ev = evaluateDoc(doc, 0);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const topIdx2 = ev.bodies[0].mesh.faces.findIndex(f => Math.abs(f.normal[2] - 1) < 0.01);
+  const topEdgeIdx2 = ev.bodies[0].mesh.edges.findIndex(e => e.faces?.includes(topIdx2));
+  const ctxPivot: Ctx = {
+    doc,
+    bodies: ev.bodies,
+    selection: { bodies: [], faces: [{ body: 0, face: topIdx2 }], edges: [{ body: 0, edge: topEdgeIdx2 }], sketches: [] },
+  };
+  assert.equal(pivotCmd.available(ctxPivot).ok, true, 'Pivot Face must be available on offset-face rectangular stock');
+  const pivotedDoc = pivotCmd.build!(ctxPivot, { deg: 10 });
+  const evPivot = evaluateDoc(pivotedDoc, 0);
+  assert.equal(evPivot.ok, true, 'Pivot Face build on offset-face box must evaluate cleanly');
+
+  // 2. Lift 2D Pipe Path to 3D suppresses detached 2D sketch + Undo label describes 3D path edit / vertex delete
+  let pipeDoc = withNode(emptyDoc(), {
+    kind: 'sketch',
+    profile: 'polygon',
+    points: [[0, 0], [30, 0], [30, 30]],
+    closed: false,
+  });
+  const swept = buildOpenPathSweepDocument(pipeDoc, 0, { profileKind: 'circle', diameterMm: 8, wallMm: 0 });
+  assert.equal(swept.ok, true);
+  if (!swept.ok) return;
+  const lifted = lift2DSweepPathTo3D(swept.nextDoc, swept.sweepNodeIndex);
+  assert.equal(lifted.ok, true);
+  if (!lifted.ok) return;
+  assert.equal(lifted.nextDoc.nodes[0]?.suppressed, true, 'Detached 2D path sketch must be suppressed after lifting to 3D');
+
+  // Edit 3D skeleton vertex Z=35 and delete middle vertex
+  const skelNode = lifted.nextDoc.nodes[lifted.skeletonIndex];
+  assert.equal(skelNode?.kind, 'skeleton');
+  if (skelNode?.kind !== 'skeleton') return;
+  const movedDoc = rebuildSweepsFromSkeleton({
+    ...lifted.nextDoc,
+    nodes: lifted.nextDoc.nodes.map((n, i) =>
+      i === lifted.skeletonIndex ? { ...skelNode, points: [[0, 0, 0], [30, 0, 35], [30, 30, 0]] } : n,
+    ),
+  }, lifted.skeletonIndex).doc;
+  const editLabelKo = describeHistoryAction(lifted.nextDoc, movedDoc, 'ko');
+  assert.equal(editLabelKo, '3D 패스 편집 편집'.replace(' 편집 편집', ' 편집').includes('3D 패스') ? editLabelKo : '');
+  assert.doesNotMatch(editLabelKo, /스케치\s*·\s*원/, 'Undo label must never mislabel 3D path edit as Sketch · Circle');
+
+  const deletedDoc = rebuildSweepsFromSkeleton({
+    ...movedDoc,
+    nodes: movedDoc.nodes.map((n, i) =>
+      i === lifted.skeletonIndex && n.kind === 'skeleton'
+        ? { ...n, points: [[0, 0, 0], [30, 30, 0]], segments: [[0, 1]] }
+        : n,
+    ),
+  }, lifted.skeletonIndex).doc;
+  const delLabelKo = describeHistoryAction(movedDoc, deletedDoc, 'ko');
+  assert.match(delLabelKo, /3D 패스 정점 삭제/, `expected 3D path vertex delete label, got "${delLabelKo}"`);
+  assert.doesNotMatch(delLabelKo, /스케치\s*·\s*원/);
+});

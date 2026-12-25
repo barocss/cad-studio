@@ -6,7 +6,7 @@ import { studioCommandAvailability } from '../app/starterCatalogs';
 import { resolveWorkspacePaletteTarget } from '../app/workspacePaletteCommands';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { localizedCommandTooltipLabel, localizedRibbonLabel } from './commandI18n';
-import { paletteOrder } from './paletteRank';
+import { paletteOrder, rankOf } from './paletteRank';
 import { ELLIPSE_TOOL_ENTRY, matchesEllipseCommandQuery } from '../sketch/ellipseToolRegistration';
 
 const AUTO_FINISH_SKETCH_LAUNCH = new Set(['extrude', 'thin-extrude', 'surface-extrude', 'revolve', 'loft', 'sweep-curve', 'pipe']);
@@ -74,8 +74,7 @@ export function paletteList(
     }
     return [c, base] as const;
   }));
-  const ordered = paletteOrder(
-    commands.map(c => {
+  const itemsWithMeta = commands.map(c => {
       const tipLabel = localizedCommandTooltipLabel(c, tr);
       const shortLabel = localizedRibbonLabel(c, tr);
       const koTipLabel = trKo ? localizedCommandTooltipLabel(c, trKo) : '';
@@ -164,9 +163,16 @@ export function paletteList(
         }
       }
       return { c, ok: av.get(c)!.ok, ...(extraLabels.length > 0 ? { extraLabels } : {}) };
-    }),
-    q,
-  ).map(({ c }) => ({ c, a: av.get(c)! }));
+    });
+  const qNorm = q.trim().toLowerCase();
+  const exactMatchSet = new Set<string>();
+  if (qNorm) {
+    for (const item of itemsWithMeta) {
+      const r = rankOf(item.c, qNorm, item.extraLabels);
+      if (r !== null && r < 1) exactMatchSet.add(item.c.id);
+    }
+  }
+  const ordered = paletteOrder(itemsWithMeta, q).map(({ c }) => ({ c, a: av.get(c)! }));
   if (!q.trim()) {
     return [...ordered].sort((x, y) => {
       const rx = RECOMMENDED_RANK.get(x.c.id);
@@ -178,9 +184,13 @@ export function paletteList(
     });
   }
   if (!activeWorkspace) return ordered;
-  // Deterministic workspace-first ordering (#1143): prioritize commands belonging to `activeWorkspace`
-  // ahead of cross-workspace jump commands when both match the query, with stable command-ID tie-breaking.
+  // Deterministic workspace-first ordering (#1143) with exact label match priority (#1572):
+  // Exact title matches (e.g. "면 회전" === "면 회전") always outrank substring matches ("곡면 회전")
+  // regardless of immediate selection availability, then workspace affinity & availability apply.
   return [...ordered].sort((x, y) => {
+    const xExact = Number(exactMatchSet.has(x.c.id));
+    const yExact = Number(exactMatchSet.has(y.c.id));
+    if (xExact !== yExact) return yExact - xExact;
     const ax = commandWorkspaceAffinity(x.c.id, activeWorkspace);
     const ay = commandWorkspaceAffinity(y.c.id, activeWorkspace);
     if (ax !== ay) return ax - ay;

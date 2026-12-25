@@ -884,6 +884,29 @@ export function lift2DSweepPathTo3D(
     made: buildSweepMadeRecord(nextMeta),
   } as unknown as ModelNode;
 
+  // Hide the detached 2D path sketch when no other active feature still references it
+  // so lifting a 2D pipe path to 3D never leaves a stale Z=0 blue reference line ghost (#1572).
+  if (meta.pathSketch !== null && meta.pathSketch >= 0 && meta.pathSketch < nextNodes.length) {
+    const oldSketchIdx = meta.pathSketch;
+    const oldSketchNode = nextNodes[oldSketchIdx];
+    if (oldSketchNode?.kind === 'sketch' && !oldSketchNode.suppressed) {
+      const stillReferenced = nextNodes.some((n, idx) => {
+        if (idx === oldSketchIdx || idx === sweepIndex || n.suppressed) return false;
+        const rec = n as unknown as Record<string, unknown>;
+        if (rec.sketch === oldSketchIdx) return true;
+        if (Array.isArray(rec.sketches) && rec.sketches.includes(oldSketchIdx)) return true;
+        if (Array.isArray(rec.profiles) && rec.profiles.includes(oldSketchIdx)) return true;
+        if (rec.pathSketch === oldSketchIdx) return true;
+        const otherMeta = readOpenPathSweepMeta(n);
+        if (otherMeta && (otherMeta.pathSketch === oldSketchIdx || otherMeta.sectionSketch === oldSketchIdx)) return true;
+        return false;
+      });
+      if (!stillReferenced) {
+        nextNodes[oldSketchIdx] = { ...oldSketchNode, suppressed: true };
+      }
+    }
+  }
+
   const linkedDoc: StudioDoc = { ...withSkel, nodes: nextNodes };
   const rebuilt = rebuildSweepsFromSkeleton(linkedDoc, skeletonIndex);
   return {

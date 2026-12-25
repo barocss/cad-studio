@@ -433,6 +433,56 @@ function wrapSolidFaceOnlyCommand(base: Command): Command {
 }
 
 const EXTRUDE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+const PIVOT_FACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+const TRIM_SURFACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
+
+const TILTED_FACE_JOIN_OVERLAP_MM = 1e-4;
+
+/**
+ * Detects a direct sketch on a tilted (non-axis-aligned) planar solid face such as a 45° chamfer face
+ * where one-sided Join extrude starting at `from = 0` can suffer ~1e-15 mm IEEE-754 plane separation
+ * and be rejected as `2 separate pieces` (#1568).
+ */
+export function shouldApplyTiltedFaceJoinOverlap(ctx: Ctx, values: Values): boolean {
+  const op = String(values.op ?? '');
+  if (op !== 'join' && !op.startsWith('join:')) return false;
+  const direction = values.direction !== undefined ? String(values.direction) : 'one-side';
+  if (direction !== 'one-side') return false;
+  const from = values.from === undefined ? 0 : Number(values.from);
+  if (!Number.isFinite(from) || Math.abs(from) > 1e-6) return false;
+  const h = Number(values.h);
+  if (!Number.isFinite(h) || h <= 0) return false;
+  const profile = extrudeProfile(ctx);
+  if (!profile) return false;
+  const plane = profile.node.plane;
+  if (!plane) return false;
+  const [nx, ny, nz] = plane.normal;
+  const nLen = Math.hypot(nx, ny, nz);
+  if (nLen <= 1e-9) return false;
+  const unx = nx / nLen, uny = ny / nLen, unz = nz / nLen;
+  // Axis-aligned planes already align cleanly; only tilted planes (e.g. 45° chamfers) need micro-overlap.
+  if (Math.max(Math.abs(unx), Math.abs(uny), Math.abs(unz)) >= 1 - 1e-4) return false;
+  const [ox, oy, oz] = plane.origin;
+  for (const body of ctx.bodies) {
+    if (!body?.mesh?.faces?.length) continue;
+    if (body.topology?.kind === 'sheet' || (body.topology?.openShells ?? 0) > 0) continue;
+    for (const face of body.mesh.faces) {
+      if (face.kind !== 'plane' && face.exact?.kind !== 'plane') continue;
+      const fn = face.exact?.kind === 'plane' ? face.exact.n : face.normal;
+      const dot = Math.abs(fn[0] * unx + fn[1] * uny + fn[2] * unz);
+      if (dot < 1 - 1e-3) continue;
+      const signedDist = Math.abs(
+        (face.centroid[0] - ox) * unx
+        + (face.centroid[1] - oy) * uny
+        + (face.centroid[2] - oz) * unz,
+      );
+      if (signedDist <= 1e-2) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 function wrapStudioExtrudeCommand(base: Command): Command {
   return {
@@ -444,6 +494,200 @@ function wrapStudioExtrudeCommand(base: Command): Command {
       }
       return base.available(ctx);
     },
+    ...(base.build ? {
+      build(ctx: Ctx, values: Values) {
+        if (shouldApplyTiltedFaceJoinOverlap(ctx, values)) {
+          const h = Number(values.h);
+          return base.build!(ctx, {
+            ...values,
+            from: -TILTED_FACE_JOIN_OVERLAP_MM,
+            h: h + TILTED_FACE_JOIN_OVERLAP_MM,
+          });
+        }
+        return base.build!(ctx, values);
+      },
+    } : {}),
+  };
+}
+
+interface FallbackPivotFaceTarget {
+  readonly parent: ReturnType<typeof refOf>;
+  readonly faceName: string;
+  readonly pull: 'x' | '-x' | 'y' | '-y' | 'z' | '-z';
+  readonly neutral: number;
+}
+
+function axisDirectionFromNormal(n: readonly [number, number, number]): { axis: 'x' | 'y' | 'z'; sign: 1 | -1; coordIdx: 0 | 1 | 2 } | null {
+  const ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
+  if (ax >= 1 - 1e-4 && ay <= 1e-4 && az <= 1e-4) return { axis: 'x', sign: n[0] >= 0 ? 1 : -1, coordIdx: 0 };
+  if (ay >= 1 - 1e-4 && ax <= 1e-4 && az <= 1e-4) return { axis: 'y', sign: n[1] >= 0 ? 1 : -1, coordIdx: 1 };
+  if (az >= 1 - 1e-4 && ax <= 1e-4 && ay <= 1e-4) return { axis: 'z', sign: n[2] >= 0 ? 1 : -1, coordIdx: 2 };
+  return null;
+}
+
+/**
+ * Fallback resolver for `pivot-face` (`면 회전`) on solid bodies modified by direct edits such as
+ * `offset-face` (`Push/Pull`, #1572), where the base stock validator only walks `translate`/`rotate`.
+ */
+export function resolveDirectPivotFaceFallback(ctx: Ctx): FallbackPivotFaceTarget | null {
+  const { faces, edges, bodies, sketches, vertices, profileRegions } = ctx.selection;
+  if (
+    faces.length !== 1
+    || edges.length !== 1
+    || bodies.length > 0
+    || (sketches?.length ?? 0) > 0
+    || (vertices?.length ?? 0) > 0
+    || profileRegions
+    || ctx.direct?.length
+    || faces[0].body !== edges[0].body
+  ) {
+    return null;
+  }
+  const body = ctx.bodies[faces[0].body];
+  if (!body || body.topology?.kind !== 'solid' || body.topology.bodyCount !== 1) return null;
+  const face = body.mesh.faces[faces[0].face];
+  const edge = body.mesh.edges[edges[0].edge];
+  if (!face || !edge || !edge.straight || edge.faces.length !== 2 || !edge.faces.includes(faces[0].face)) {
+    return null;
+  }
+  if (face.kind !== 'plane' && face.exact?.kind !== 'plane') return null;
+  const otherIndex = edge.faces.find(idx => idx !== faces[0].face);
+  const other = otherIndex !== undefined ? body.mesh.faces[otherIndex] : undefined;
+  if (!other || (other.kind !== 'plane' && other.exact?.kind !== 'plane')) return null;
+  const faceDir = axisDirectionFromNormal(face.exact?.kind === 'plane' ? face.exact.n : face.normal);
+  const otherDir = axisDirectionFromNormal(other.exact?.kind === 'plane' ? other.exact.n : other.normal);
+  if (!faceDir || !otherDir || faceDir.axis === otherDir.axis) return null;
+  const pull: FallbackPivotFaceTarget['pull'] = otherDir.sign === -1 ? otherDir.axis : (`-${otherDir.axis}` as FallbackPivotFaceTarget['pull']);
+  const neutral = other.centroid[otherDir.coordIdx];
+  if (!Number.isFinite(neutral)) return null;
+  return {
+    parent: refOf(body),
+    faceName: face.nativePlaneName ?? face.name,
+    pull,
+    neutral,
+  };
+}
+
+function wrapStudioPivotFaceCommand(base: Command): Command {
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      const baseAvail = base.available(ctx);
+      if (baseAvail.ok) return baseAvail;
+      if (resolveDirectPivotFaceFallback(ctx)) return { ok: true };
+      return baseAvail;
+    },
+    ...(base.build ? {
+      build(ctx: Ctx, values: Values) {
+        if (base.available(ctx).ok) {
+          return base.build!(ctx, values);
+        }
+        const fallback = resolveDirectPivotFaceFallback(ctx);
+        if (!fallback) return base.build!(ctx, values);
+        const angle = Number(values.deg ?? 5);
+        if (!Number.isFinite(angle) || angle === 0 || Math.abs(angle) >= 45) {
+          throw refusal('DRAFT_ANGLE', 'Enter a nonzero angle between −45° and 45°.');
+        }
+        return withNode(ctx.doc, {
+          kind: 'draft',
+          parent: fallback.parent,
+          faces: [fallback.faceName],
+          pull: fallback.pull,
+          neutral: fallback.neutral,
+          angle,
+        });
+      },
+    } : {}),
+  };
+}
+
+function wrapStudioTrimSurfaceCommand(base: Command): Command {
+  const isSheet = (b: Ctx['bodies'][number] | undefined) =>
+    Boolean(b && (b.topology?.kind === 'sheet' || (b.topology?.openShells ?? 0) > 0));
+  return {
+    ...base,
+    defaults(ctx: Ctx): Values {
+      const baseDefaults = base.defaults ? base.defaults(ctx) : {};
+      const selBodies = selectedBodies(ctx.selection).map(i => ctx.bodies[i]).filter(Boolean);
+      const sheet = selBodies.find(isSheet);
+      const preselectedTool = sheet ? selBodies.find(b => b.key !== sheet.key) : undefined;
+      const otherBody = sheet ? ctx.bodies.find(b => b.key !== sheet.key) : undefined;
+      return {
+        ...baseDefaults,
+        toolMode: preselectedTool ? 'body' : 'plane',
+        toolBody: preselectedTool?.key ?? otherBody?.key ?? '',
+      };
+    },
+    fields(ctx: Ctx, values: Values): readonly Field[] {
+      const baseFields = base.fields ? [...base.fields(ctx, values)] : [];
+      const selBodies = selectedBodies(ctx.selection).map(i => ctx.bodies[i]).filter(Boolean);
+      const sheet = selBodies.find(isSheet);
+      const otherBodies = sheet ? ctx.bodies.filter(b => b.key !== sheet.key) : [];
+      const locale = loadStudioLocale();
+      const enhancedFields: Field[] = [];
+      if (otherBodies.length > 0) {
+        enhancedFields.push({
+          key: 'toolMode',
+          label: studioT(locale, 'trimSurface.toolMode'),
+          kind: 'choice',
+          options: [
+            { value: 'plane', label: studioT(locale, 'trimSurface.toolMode.plane') },
+            { value: 'body', label: studioT(locale, 'trimSurface.toolMode.body') },
+          ],
+        });
+        if (values.toolMode === 'body') {
+          enhancedFields.push({
+            key: 'toolBody',
+            label: studioT(locale, 'trimSurface.toolBody'),
+            kind: 'choice',
+            options: otherBodies.map(b => ({ value: b.key, label: bodyName(ctx.doc, b) })),
+          });
+        }
+      }
+      for (const field of baseFields) {
+        if (field.key === 'keep' && field.kind === 'choice') {
+          const opts = [...field.options];
+          if (!opts.some(o => o.value === 'both')) {
+            opts.push({ value: 'both', label: studioT(locale, 'trimSurface.keep.both') });
+          }
+          enhancedFields.push({ ...field, options: opts });
+        } else if (values.toolMode === 'body' && (field.key === 'axis' || field.key === 'offset' || field.key === 'nx' || field.key === 'ny' || field.key === 'nz')) {
+          continue;
+        } else {
+          enhancedFields.push(field);
+        }
+      }
+      return enhancedFields;
+    },
+    ...(base.build ? {
+      build(ctx: Ctx, values: Values) {
+        const selIndices = selectedBodies(ctx.selection);
+        const selBodies = selIndices.map(i => ctx.bodies[i]).filter(Boolean);
+        const sheet = selBodies.find(isSheet);
+        if (!sheet) return base.build!(ctx, values);
+        const sheetIdx = ctx.bodies.findIndex(b => b.key === sheet.key);
+        const wantsBodyTool = values.toolMode === 'body' && typeof values.toolBody === 'string' && values.toolBody.length > 0;
+        const toolIdx = wantsBodyTool ? ctx.bodies.findIndex(b => b.key === values.toolBody && b.key !== sheet.key) : -1;
+        const effectiveCtx: Ctx = wantsBodyTool && toolIdx >= 0 && sheetIdx >= 0
+          ? {
+              ...ctx,
+              selection: { faces: [], edges: [], bodies: [sheetIdx, toolIdx] },
+            }
+          : values.toolMode === 'plane' && sheetIdx >= 0
+            ? {
+                ...ctx,
+                selection: { faces: [], edges: [], bodies: [sheetIdx] },
+              }
+            : ctx;
+        if (values.keep === 'both') {
+          const docPos = base.build!(effectiveCtx, { ...values, keep: 'positive' });
+          const docNeg = base.build!(effectiveCtx, { ...values, keep: 'negative' });
+          const negNode = docNeg.nodes[docNeg.nodes.length - 1];
+          return negNode ? withNode(docPos, negNode) : docPos;
+        }
+        return base.build!(effectiveCtx, values);
+      },
+    } : {}),
   };
 }
 
@@ -579,6 +823,22 @@ export function resolveStudioCommand(cmd: Command): Command {
     if (!wrapped) {
       wrapped = wrapThickenCommand(cmd);
       THICKEN_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'pivot-face') {
+    let wrapped = PIVOT_FACE_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioPivotFaceCommand(cmd);
+      PIVOT_FACE_STUDIO_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'trim-surface') {
+    let wrapped = TRIM_SURFACE_STUDIO_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapStudioTrimSurfaceCommand(cmd);
+      TRIM_SURFACE_STUDIO_WRAPPED.set(cmd, wrapped);
     }
     return wrapped;
   }

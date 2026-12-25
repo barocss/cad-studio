@@ -81,6 +81,7 @@ export function SkeletonMarks({
   onInsertMidpoint,
   onPickFilletCorner,
   onSelectPlane,
+  onSelectAxis,
   onPickSkeleton,
 }: {
   view: ToolView;
@@ -105,6 +106,7 @@ export function SkeletonMarks({
   onInsertMidpoint?(segmentIndex: number, t: number): void;
   onPickFilletCorner?(vertexIndex: number): void;
   onSelectPlane?(plane: WorkPlane): void;
+  onSelectAxis?(axis: Axis3): void;
   onPickSkeleton?(nodeIndex: number, additive: boolean): void;
 }) {
   const P = (p: readonly number[]) => view.project(p as V3);
@@ -200,12 +202,22 @@ export function SkeletonMarks({
     );
   }
 
-  // RGB 3D Axis Triad + 3 clickable plane flaps (XY/XZ/YZ) at the active anchor (Overhaul #7).
-  const triadAnchor: V3 = (chainFrom !== null ? draft.points[chainFrom] : null) ?? hover?.at ?? [0, 0, 0];
+  // RGB 3D Axis Triad + 3 clickable plane flaps (XY/XZ/YZ) attached directly to the selected vertex
+  // (or active pen chain endpoint / hover anchor, #1590).
+  const selectedVertexAnchor: V3 | null =
+    selection.points.length > 0 && draft.points[selection.points[0]]
+      ? draft.points[selection.points[0]]
+      : null;
+  const triadAnchor: V3 = selectedVertexAnchor ?? (chainFrom !== null ? draft.points[chainFrom] : null) ?? hover?.at ?? [0, 0, 0];
   const triad = computeTriadOverlay2D(triadAnchor, P, plane);
   if (triad) {
     items.push(
-      <g key="triad" data-skel-triad="true" data-plane={plane}>
+      <g
+        key="triad"
+        data-skel-triad="true"
+        data-skel-triad-vertex={selectedVertexAnchor ? selection.points[0] : undefined}
+        data-plane={plane}
+      >
         {triad.flaps.map(flap => (
           <polygon
             key={`flap-${flap.plane}`}
@@ -225,19 +237,49 @@ export function SkeletonMarks({
             }}
           />
         ))}
-        {triad.arms.map(arm => (
-          <g key={`arm-${arm.axis}`} pointerEvents="none">
-            <line
-              x1={triad.origin[0]}
-              y1={triad.origin[1]}
-              x2={arm.x2}
-              y2={arm.y2}
-              stroke={arm.color}
-              strokeWidth={axis === arm.axis ? 2.4 : 1.6}
-              strokeLinecap="round"
-            />
-            <text
-              x={arm.labelX}
+        {triad.arms.map(arm => {
+          const dx = arm.x2 - triad.origin[0];
+          const dy = arm.y2 - triad.origin[1];
+          const len = Math.hypot(dx, dy) || 1;
+          const ux = dx / len;
+          const uy = dy / len;
+          const px = -uy;
+          const py = ux;
+          const headLen = 7;
+          const headW = 3.5;
+          const arrowPts = `${arm.x2.toFixed(1)},${arm.y2.toFixed(1)} ${(arm.x2 - ux * headLen + px * headW).toFixed(1)},${(arm.y2 - uy * headLen + py * headW).toFixed(1)} ${(arm.x2 - ux * headLen - px * headW).toFixed(1)},${(arm.y2 - uy * headLen - py * headW).toFixed(1)}`;
+          return (
+            <g
+              key={`arm-${arm.axis}`}
+              data-skel-triad-axis={arm.axis}
+              style={{ cursor: onSelectAxis ? 'pointer' : 'default', pointerEvents: onSelectAxis ? 'auto' : 'none' }}
+              onPointerDown={e => {
+                if (!onSelectAxis) return;
+                e.stopPropagation();
+                e.preventDefault();
+                onSelectAxis(arm.axis);
+              }}
+            >
+              <line
+                x1={triad.origin[0]}
+                y1={triad.origin[1]}
+                x2={arm.x2}
+                y2={arm.y2}
+                stroke="transparent"
+                strokeWidth={10}
+              />
+              <line
+                x1={triad.origin[0]}
+                y1={triad.origin[1]}
+                x2={arm.x2}
+                y2={arm.y2}
+                stroke={arm.color}
+                strokeWidth={axis === arm.axis ? 2.8 : 1.8}
+                strokeLinecap="round"
+              />
+              <polygon points={arrowPts} fill={arm.color} />
+              <text
+                x={arm.labelX}
               y={arm.labelY + 3.5}
               textAnchor="middle"
               fill={arm.color}
@@ -246,9 +288,10 @@ export function SkeletonMarks({
               fontFamily="var(--font-mono, monospace)"
             >
               {arm.axis.toUpperCase()}
-            </text>
-          </g>
-        ))}
+              </text>
+            </g>
+          );
+        })}
       </g>,
     );
   }

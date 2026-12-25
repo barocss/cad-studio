@@ -59,7 +59,8 @@ import type { HiddenCursorHit } from './hiddenUnderCursor';
 import type { ScalarMap } from './scalarMaps';
 import { analysisKeyOf } from './analysis';
 import { GpuRenderer } from './gpuRenderer';
-import type { RenderCamera } from '@barocss/cad-model/doc';
+import type { RenderCamera, SimulationStudyDoc } from '@barocss/cad-model/doc';
+import { FeaBoundaryOverlay } from './FeaBoundaryOverlay';
 import type { DirectDisplay } from '@barocss/cad-model/engine';
 import { directBezierDisplay } from './directBezierDisplay';
 import { regionMesh, type ToolRegion } from '@barocss/cad-model/app/holeRegion';
@@ -387,6 +388,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   sectionHatch?: SectionHatch | null;
   /** Analysis maps on the bodies (G6), and the value under the pointer as it moves over them (null off them). */
   scalarMaps?: readonly ScalarMap[] | null;
+  /** Active FEA study for 3D load arrows & fixed support markers across CPU & WebGPU viewports (#1570). */
+  feaBoundaryStudy?: SimulationStudyDoc | null;
   /** The mould's parting loops and halves (G6), or none. */
   mould?: MouldShown | null;
   /** Isoclines drawn with the draft map (G6), or none. */
@@ -1392,7 +1395,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   // (Handles and gizmos are new objects on every render of the app: drawn again only when they move.)
   const shapeOf = (v: unknown) => JSON.stringify(v, (_k, x) => typeof x === 'function' ? undefined : x);
   const overlayKey = shapeOf([props.gizmo, props.handles]);
-  useEffect(() => { request(); }, [props.sketch, overlayKey, props.tool, props.tracePreview, props.skeletonBounds, props.quadViewport?.state, props.reviewPins]);
+  useEffect(() => { request(); }, [props.sketch, overlayKey, props.tool, props.tracePreview, props.skeletonBounds, props.quadViewport?.state, props.reviewPins, props.feaBoundaryStudy]);
   useEffect(() => { renderer.current?.setRender?.(props.render ?? null); request(); }, [props.render, backend]);
   useEffect(() => { renderer.current?.setAnalysis?.(props.analysis ?? null); request(); }, [analysisKeyOf(props.analysis ?? null), backend]);
   useEffect(() => { renderer.current?.setThreads?.(props.threads ?? new Float32Array()); request(); }, [props.threads, backend]);
@@ -1856,6 +1859,17 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
 
     if (props.curvatureComb && !props.modelUnavailable)
       items.push(<CurvatureComb key="curvature-comb" overlay={props.curvatureComb} projectSegment={(a, b) => projectOverlaySegment(cam, a, b, w, h)} />);
+    if (props.feaBoundaryStudy && !props.sketch && !props.render && !props.modelUnavailable) {
+      items.push(
+        <FeaBoundaryOverlay
+          key="fea-boundary-overlay"
+          bodies={props.bodies}
+          study={props.feaBoundaryStudy}
+          cameraDistance={cam.distance}
+          projectSegment={(a, b) => projectOverlaySegment(cam, a, b, w, h)}
+        />,
+      );
+    }
     if (props.constructionPlanes?.length && !props.sketch && !props.modelUnavailable)
       items.push(<ConstructionPlanesOverlay key="construction-planes" planes={props.constructionPlanes} cam={cam} w={w} h={h} />);
     if (props.filletEndpoints && 'start' in props.filletEndpoints && !props.modelUnavailable) {

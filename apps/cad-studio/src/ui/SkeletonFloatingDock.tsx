@@ -342,6 +342,40 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
           })}
         </div>
 
+        {/* 3D Dimension (D) & 3D Axis Constraints (#1590) */}
+        <div className="flex items-center gap-0.5 rounded-lg border border-border/70 bg-background/70 p-0.5" role="group" aria-label={t('sketch3d.constraints.group')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={!canSweep}
+            data-sketch3d-dim="true"
+            title={`${t('sketch3d.constraints.lengthDim')} (D)`}
+            className={`h-7 gap-1 rounded-md px-2 text-[12px] ${IDLE_PILL}`}
+            onMouseDown={preventDockPointerFocus}
+            onClick={() => editor.addQuickDimension3D()}
+          >
+            <span>{t('sketch3d.constraints.lengthDim')}</span>
+            <ShortcutKeys keys="D" />
+          </Button>
+          {(['x', 'y', 'z'] as const).map(ax => (
+            <Button
+              key={`align-${ax}`}
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={!canSweep}
+              data-sketch3d-align-axis={ax}
+              title={t('sketch3d.constraints.alignAxis', { axis: ax.toUpperCase() })}
+              className={`h-7 rounded-md px-1.5 text-[11px] font-medium ${IDLE_PILL}`}
+              onMouseDown={preventDockPointerFocus}
+              onClick={() => editor.addQuickAxisConstraint3D(ax)}
+            >
+              ∥{ax.toUpperCase()}
+            </Button>
+          ))}
+        </div>
+
         {editor.mode === 'bend' && (
           <>
             <span className="mx-1 h-5 w-px bg-border/80" aria-hidden="true" />

@@ -40,7 +40,9 @@ import type { FaceRef } from '../viewport/renderer';
 import {
   buildAutoCantileverStudy,
   detectFixedLoadFaceConflicts,
+  detectStaleSimulationBoundaryConditions,
   formatFeaSafetyFactor,
+  pruneStaleSimulationBoundaryConditions,
   type SimulationFaceTargetWithConstraint,
   type StudioSimulationOutcome,
 } from '../viewport/simulationFea';
@@ -450,6 +452,9 @@ export function SimulateWorkspacePanel({
     [constraintKind, pickedNormalAxis],
   );
   const fixedLoadConflicts = useMemo(() => detectFixedLoadFaceConflicts(study), [study]);
+  const staleBcStatus = useMemo(() => detectStaleSimulationBoundaryConditions(bodies, study), [bodies, study]);
+  const staleFixedSet = useMemo(() => new Set(staleBcStatus.staleFixedIndices), [staleBcStatus.staleFixedIndices]);
+  const staleLoadSet = useMemo(() => new Set(staleBcStatus.staleLoadIds), [staleBcStatus.staleLoadIds]);
   const convergenceBaselineKey = useMemo(() => {
     const fixedKey = study.fixedFaces
       .map(raw => {
@@ -1249,11 +1254,32 @@ export function SimulateWorkspacePanel({
           </StatusBanner>
         )}
 
+        {staleBcStatus.hasStale && (
+          <StatusBanner tone="warn" className="mt-1.5 text-[11px]" data-simulate-bc-stale="true">
+            <div className="flex items-center justify-between gap-2">
+              <span>{t('simulate.warn.staleFaces')}</span>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => {
+                  const cleaned = pruneStaleSimulationBoundaryConditions(bodies, study);
+                  updateStudy({ fixedFaces: cleaned.fixedFaces, loads: cleaned.loads });
+                }}
+                data-simulate-clear-stale="true"
+              >
+                {t('simulate.action.clearStale')}
+              </Button>
+            </div>
+          </StatusBanner>
+        )}
+
         <div style={{ marginTop: 8 }}>
           <div className="muted small" style={{ fontWeight: 600 }}>{t('simulate.fixedSupports', { count: study.fixedFaces.length })}</div>
           {study.fixedFaces.length === 0 && <div className="muted small">{t('simulate.noneAssigned')}</div>}
           {study.fixedFaces.map((rawFace, idx) => {
             const f = rawFace as SimulationFaceTargetWithConstraint;
+            const isStale = staleFixedSet.has(idx);
             const kind = f.constraintKind ?? 'fixed';
             const kindLabel = kind === 'roller'
               ? `${t('simulate.bc.kindRoller')} ${(f.normalAxis ?? dominantAxisFromNormal(f.normal)).toUpperCase()}`
@@ -1265,6 +1291,11 @@ export function SimulateWorkspacePanel({
                 <span className="text-[11px] font-medium" title={f.face}>
                   {humanizeBrepFaceLabel(f.face, t)}{' '}
                   <span className="text-[10px] text-muted-foreground">({kindLabel})</span>
+                  {isStale && (
+                    <span className="ml-1 rounded bg-amber-500/20 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300" data-stale-bc-badge="true">
+                      {t('simulate.badge.staleFace')}
+                    </span>
+                  )}
                 </span>
                 <Button type="button" size="xs" variant="ghost" aria-label={`Remove fixed support ${humanizeBrepFaceLabel(f.face, t)}`} onClick={() => removeFixedFace(idx)}>
                   {t('simulate.remove')}
@@ -1280,11 +1311,17 @@ export function SimulateWorkspacePanel({
           {study.loads.map(load => {
             const draftStr = loadDrafts[load.id] ?? String(load.magnitudeN);
             const parsedLoad = parsePositiveForceInput(draftStr);
+            const isStale = staleLoadSet.has(load.id);
             return (
             <div key={load.id} className="mt-1 flex flex-col gap-0.5">
               <div className="kv" style={{ alignItems: 'center', gap: 4 }}>
                 <span className="text-[11px] font-medium" title={load.target.face}>
                   {humanizeBrepFaceLabel(load.target.face, t)} · {load.direction}
+                  {isStale && (
+                    <span className="ml-1 rounded bg-amber-500/20 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300" data-stale-bc-badge="true">
+                      {t('simulate.badge.staleFace')}
+                    </span>
+                  )}
                 </span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <Input
