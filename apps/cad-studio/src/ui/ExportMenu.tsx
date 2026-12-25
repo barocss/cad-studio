@@ -7,6 +7,7 @@ import { useExclusivePopover } from '../app/popoverBus';
 import { readCacheSaveMode, writeCacheSaveMode } from '../app/v0524DocumentStates';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
+import { validateExportFileStem } from '../files/exportFilename';
 import { Icon } from './atoms';
 
 const EXPORT_ITEM_LABEL_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -255,6 +256,12 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
   const items = buildExportMenuItems(exchange);
   const cadItems = items.filter(item => item.group === 'cad');
   const robotItems = items.filter(item => item.group === 'robot');
+  const hasFileStemInput = Boolean(exchange.onFileStemChange);
+  const fileStemValidation = hasFileStemInput ? validateExportFileStem(exchange.fileStem) : ({ ok: true as const, stem: '' });
+  const fileStemInvalid = !fileStemValidation.ok;
+  const fileStemErrorMessage = !fileStemValidation.ok
+    ? t(fileStemValidation.reason === 'empty' ? 'export.fileNameErrorEmpty' : 'export.fileNameErrorReserved')
+    : null;
 
   useEffect(() => {
     if (inOverflow) return () => setOpen(false);
@@ -301,7 +308,7 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
   };
 
   const choose = (item: ExportMenuItemDef) => {
-    if (item.disabled) return;
+    if (item.disabled || fileStemInvalid) return;
     setOpen(false);
     onCloseOverflow?.();
     item.run();
@@ -338,6 +345,7 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
     const descKey = EXPORT_ITEM_DESC_KEYS[item.id];
     const displayLabel = labelKey ? t(labelKey) : item.label;
     const displayDesc = descKey ? t(descKey) : item.description;
+    const isDisabled = item.disabled || fileStemInvalid;
     return (
       <button
         key={item.id}
@@ -345,8 +353,8 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
         role="menuitem"
         className="export-item"
         aria-label={item.label}
-        disabled={item.disabled}
-        title={item.title}
+        disabled={isDisabled}
+        title={fileStemInvalid ? (fileStemErrorMessage ?? undefined) : item.title}
         onClick={() => choose(item)}
       >
         <Icon name={item.icon} small />
@@ -373,16 +381,30 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
         >
           <div className="card-title">{t('export.heading.cad')}</div>
           {exchange.onFileStemChange && (
-            <div className="flex items-center gap-1.5 px-2.5 pb-1.5" onKeyDown={e => e.stopPropagation()}>
-              <span className="shrink-0 text-[11px] font-medium text-muted-foreground">{t('export.fileNameLabel')}</span>
-              <input
-                type="text"
-                aria-label={t('export.fileNameAria')}
-                data-export-filename-input="menu"
-                className="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 text-[12px] text-foreground outline-none focus:border-primary"
-                value={exchange.fileStem ?? ''}
-                onChange={e => exchange.onFileStemChange?.(e.target.value)}
-              />
+            <div className="flex flex-col gap-1 px-2.5 pb-1.5" onKeyDown={e => e.stopPropagation()}>
+              <div className="flex items-center gap-1.5">
+                <span className="shrink-0 text-[11px] font-medium text-muted-foreground">{t('export.fileNameLabel')}</span>
+                <input
+                  type="text"
+                  aria-label={t('export.fileNameAria')}
+                  aria-invalid={fileStemInvalid || undefined}
+                  data-export-filename-input="menu"
+                  className={`h-6 min-w-0 flex-1 rounded border bg-background px-1.5 text-[12px] text-foreground outline-none ${
+                    fileStemInvalid ? 'border-destructive focus:border-destructive' : 'border-border focus:border-primary'
+                  }`}
+                  value={exchange.fileStem ?? ''}
+                  onChange={e => exchange.onFileStemChange?.(e.target.value)}
+                />
+              </div>
+              {fileStemErrorMessage && (
+                <p
+                  role="alert"
+                  data-export-filename-error={!fileStemValidation.ok ? fileStemValidation.reason : undefined}
+                  className="text-[11px] leading-snug text-destructive"
+                >
+                  {fileStemErrorMessage}
+                </p>
+              )}
             </div>
           )}
           <div className="export-group" role="group" aria-label="CAD and mesh formats">
@@ -404,16 +426,17 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
             </span>
             <div
               className="grid grid-cols-3 gap-0.5 rounded-md border border-border/70 bg-background/80 p-0.5"
-              role="group"
+              role="radiogroup"
               aria-label={t('v0524.cache.title')}
             >
               {CACHE_MODES.map(([mode, labelKey]) => (
                 <Button
                   key={mode}
                   type="button"
+                  role="radio"
                   variant="ghost"
                   size="xs"
-                  aria-pressed={cacheMode === mode}
+                  aria-checked={cacheMode === mode}
                   data-cache-save-mode={mode}
                   className={`h-6 rounded px-1.5 text-[11.5px] ${cacheMode === mode ? SEG_ACTIVE : SEG_IDLE}`}
                   onClick={() => selectCacheMode(mode)}

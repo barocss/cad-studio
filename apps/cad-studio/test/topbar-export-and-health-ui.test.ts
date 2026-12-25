@@ -11,6 +11,9 @@ import { emptyDoc } from '@barocss/cad-model/doc';
 import { computeDesignHealth, type HealthCheckItem } from '../src/app/designHealth';
 import { buildExportMenuItems, ExportMenu, type ExportMenuExchange } from '../src/ui/ExportMenu';
 import { DesignHealthPill } from '../src/ui/DesignHealthPill';
+import { validateExportFileStem } from '../src/files/exportFilename';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Loose = any;
@@ -388,4 +391,231 @@ test('StudioTopBar consolidates export actions into Export menu and renders Desi
   assert.match(html, /data-topbar-brand-btn="true"/);
   assert.match(html, /data-studio-file-input="model"/);
   assert.match(html, /\.step,\.stp,\.stl/);
+});
+
+test('validateExportFileStem and ExportMenu block empty and OS reserved-character filenames (#1889)', () => {
+  assert.deepEqual(validateExportFileStem(''), { ok: false, reason: 'empty', invalidChars: '' });
+  assert.deepEqual(validateExportFileStem('   '), { ok: false, reason: 'empty', invalidChars: '' });
+  assert.deepEqual(validateExportFileStem('...'), { ok: false, reason: 'empty', invalidChars: '' });
+  const reserved = validateExportFileStem('test<>:"/\\|?*');
+  assert.equal(reserved.ok, false);
+  if (!reserved.ok) {
+    assert.equal(reserved.reason, 'reserved-chars');
+    assert.equal(reserved.invalidChars, '<>:"/\\|?*');
+  }
+  assert.deepEqual(validateExportFileStem('브래킷_01'), { ok: true, stem: '브래킷_01' });
+
+  const makeExchange = (fileStem: string, calls: string[]): ExportMenuExchange => ({
+    fileStem,
+    onFileStemChange() {},
+    stl() { calls.push('stl'); },
+    async threeMf() { calls.push('3mf'); },
+    async step() { calls.push('step'); },
+  });
+
+  // Empty filename: renders inline alert, marks input invalid, and disables all export menuitem buttons.
+  const emptyHtml = renderToStaticMarkup(createElement(ExportMenu, { exchange: makeExchange('   ', []), defaultOpen: true }));
+  assert.match(emptyHtml, /data-export-filename-error="empty"/);
+  assert.match(emptyHtml, /aria-invalid="true"/);
+  assert.match(emptyHtml, /aria-label="Export STL"[^>]*disabled=""/);
+  assert.match(emptyHtml, /aria-label="Export STEP"[^>]*disabled=""/);
+  assert.match(emptyHtml, /role="radiogroup"/);
+  assert.match(emptyHtml, /role="radio"/);
+
+  // OS reserved chars in KO: renders localized inline alert and disables all export menuitem buttons.
+  const prevWindow = (globalThis as Loose).window;
+  const prevStorage = globalThis.localStorage;
+  try {
+    const mockStorage = {
+      getItem: (k: string) => (k === STUDIO_LOCALE_STORAGE_KEY ? 'ko' : null),
+      setItem() {},
+      removeItem() {},
+    };
+    (globalThis as Loose).localStorage = mockStorage;
+    (globalThis as Loose).window = { ...(prevWindow ?? {}), localStorage: mockStorage, addEventListener() {}, removeEventListener() {} };
+    const reservedHtml = renderToStaticMarkup(
+      createElement(StudioLocaleProvider, null, createElement(ExportMenu, { exchange: makeExchange('test<>:"/\\|?*', []), defaultOpen: true })),
+    );
+    assert.match(reservedHtml, /data-export-filename-error="reserved-chars"/);
+    assert.ok(reservedHtml.includes('문자를 사용할 수 없습니다'), `Expected KO reserved char error, got: ${reservedHtml}`);
+    assert.match(reservedHtml, /aria-label="Export STEP"[^>]*disabled=""/);
+  } finally {
+    (globalThis as Loose).localStorage = prevStorage;
+    (globalThis as Loose).window = prevWindow;
+  }
+
+  // Interactive guard: clicking menuitem while filename is invalid does not invoke export callback.
+  const blockedCalls: string[] = [];
+  shared.__ux931Hooks = { state: true };
+  const blockedTree = InteractiveExportMenu({ exchange: makeExchange('', blockedCalls) });
+  byLabel(blockedTree, 'Export STEP').props.onClick();
+  assert.deepEqual(blockedCalls, []);
+});
+
+test('StudioTopBar title rename Escape cancels edit and restores previous tab title (#1889)', async () => {
+  const temp = await mkdtemp(join(tmpdir(), 'cad-topbar-escape-'));
+  try {
+    const outfile = join(temp, 'topbar-interactive.mjs');
+    await build({
+      entryPoints: [resolve('src/ui/StudioTopBar.tsx')],
+      outfile,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      jsx: 'automatic',
+      logLevel: 'silent',
+      plugins: [{
+        name: 'stub-topbar-interactive',
+        setup(b) {
+          b.onResolve({ filter: /^(react(?:\/jsx-runtime)?|react-dom|@\/components\/ui\/.+|\.\.\/app\/samples|\.\/atoms)$/ }, args => ({ path: args.path, namespace: 'stub' }));
+          b.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path }) => {
+            if (path === 'react') {
+              return {
+                contents: `
+                  export const useState = (init) => {
+                    const h = globalThis.__topbarTestHooks;
+                    const idx = h.stateCursor++;
+                    if (!(idx in h.states)) h.states[idx] = typeof init === 'function' ? init() : init;
+                    return [h.states[idx], (next) => { h.states[idx] = typeof next === 'function' ? next(h.states[idx]) : next; }];
+                  };
+                  export const useRef = (init) => {
+                    const h = globalThis.__topbarTestHooks;
+                    const idx = h.refCursor++;
+                    if (!(idx in h.refs)) h.refs[idx] = { current: init };
+                    return h.refs[idx];
+                  };
+                  export const useEffect = () => {};
+                  export const useLayoutEffect = () => {};
+                  export const useContext = (ctx) => ctx?._defaultValue ?? null;
+                  export const createContext = (v) => ({ Provider: 'provider', _defaultValue: v });
+                  export const useCallback = (fn) => fn;
+                  export const useMemo = (fn) => fn();
+                  export const Suspense = ({ children }) => children;
+                  export const lazy = (fn) => fn;
+                  export const cloneElement = (el) => el;
+                  export const isValidElement = () => false;
+                `,
+              };
+            }
+            if (path === 'react/jsx-runtime') {
+              return { contents: 'export const jsx = (type, props) => ({ type, props }), jsxs = jsx, Fragment = "fragment";' };
+            }
+            if (path === 'react-dom') {
+              return { contents: 'export const createPortal = (c) => c;' };
+            }
+            if (path === '../app/samples') {
+              return { contents: 'export const ROBOT_SAMPLES = []; export const robotSampleFile = async () => null;' };
+            }
+            if (path === './atoms') {
+              return { contents: 'export const Icon = "icon"; export const ShortcutKeys = "kbd";' };
+            }
+            return {
+              contents: `
+                export const Button = 'button';
+                export const Badge = 'span';
+                export const Input = 'input';
+                export const Kbd = 'kbd';
+                export const ShortcutKeys = 'span';
+                export const Checkbox = 'input';
+                export const DropdownMenu = 'div';
+                export const DropdownMenuContent = 'div';
+                export const DropdownMenuItem = 'div';
+                export const DropdownMenuSeparator = 'hr';
+                export const DropdownMenuTrigger = 'div';
+                export const ToolIconButton = 'button';
+              `,
+            };
+          });
+        },
+      }],
+    });
+    const mod = await import(pathToFileURL(outfile).href);
+    const InteractiveTopBar = mod.StudioTopBar as (props: Loose) => Loose;
+
+    (globalThis as Loose).__topbarTestHooks = { states: [], refs: [], stateCursor: 0, refCursor: 0 };
+    let currentName = 'Part Studio 56';
+    const renameCalls: string[] = [];
+    const renderTopBar = () => {
+      (globalThis as Loose).__topbarTestHooks.stateCursor = 0;
+      (globalThis as Loose).__topbarTestHooks.refCursor = 0;
+      return InteractiveTopBar({
+        file: {
+          name: currentName,
+          dirty: false,
+          rename(next: string) {
+            renameCalls.push(next);
+            currentName = next;
+          },
+          newPart() {},
+          async open() {},
+          save() {},
+          async insertPart() {},
+        },
+        workspace: {
+          rendering: false,
+          drawing: false,
+          sketchButton: null,
+          requestMode() {},
+          requestSketch() {},
+          finishSketch() {},
+          finishBlocked: false,
+          focus: { remember() {}, take: () => null, dialog: null },
+        },
+        history: { undo: { text: 'Undo', disabled: true }, redo: { text: 'Redo', disabled: true }, replay() {} },
+        panels: { chat: { open: false, toggle() {} }, library: { open: false, toggle() {} }, parameters: { open: false, toggle() {} }, versions: { open: false, toggle() {} } },
+        template: { doc: emptyDoc(), onTemplate() {}, onNotice() {} },
+        exchange: { stl() {}, async threeMf() {}, async step() {} },
+      });
+    };
+
+    const findTitleInput = (tree: Loose) => walk(tree).find(el => el.props?.['data-topbar-title-input'] === 'true');
+    let blurred = false;
+    let selected = false;
+
+    // 1. Focus title input -> selects text and records original name.
+    let tree = renderTopBar();
+    let input = findTitleInput(tree);
+    assert.ok(input, 'expected topbar title input');
+    assert.equal(input.props.value, 'Part Studio 56');
+    input.props.onFocus({ currentTarget: { select() { selected = true; } } });
+    assert.equal(selected, true);
+
+    // 2. Clear to empty string during editing (Ctrl+A + Backspace) -> allowed without leaking first char.
+    tree = renderTopBar();
+    input = findTitleInput(tree);
+    input.props.onChange({ target: { value: '' } });
+    tree = renderTopBar();
+    input = findTitleInput(tree);
+    assert.equal(input.props.value, '');
+    assert.equal(currentName, 'Part Studio 56');
+
+    // 3. Type replacement name -> live-renames document while editing.
+    input.props.onChange({ target: { value: '테스트명' } });
+    assert.equal(currentName, '테스트명');
+    tree = renderTopBar();
+    input = findTitleInput(tree);
+    assert.equal(input.props.value, '테스트명');
+
+    // 4. Press Escape -> restores original "Part Studio 56", blurs, and subsequent onBlur does NOT re-commit "테스트명".
+    input.props.onKeyDown({
+      key: 'Escape',
+      keyCode: 27,
+      nativeEvent: { isComposing: false },
+      preventDefault() {},
+      currentTarget: {
+        blur() {
+          blurred = true;
+          input.props.onBlur();
+        },
+      },
+    });
+    assert.equal(blurred, true);
+    assert.equal(currentName, 'Part Studio 56');
+    tree = renderTopBar();
+    input = findTitleInput(tree);
+    assert.equal(input.props.value, 'Part Studio 56');
+    assert.equal(renameCalls.at(-1), 'Part Studio 56');
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
 });

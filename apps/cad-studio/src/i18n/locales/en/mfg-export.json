@@ -99,6 +99,8 @@
   "stlExport.includeSourceSidecar": "Also download .source.json metadata",
   "export.fileNameLabel": "File name",
   "export.fileNameAria": "Export file name",
+  "export.fileNameErrorEmpty": "Enter a file name before exporting.",
+  "export.fileNameErrorReserved": "File name cannot contain < > : \" / \\ | ? * characters.",
   "dxfExport.title": "Export DXF (1:1 mm)",
   "dxfExport.projectionPlane": "Projection plane",
   "dxfExport.projectionPlaneAria": "DXF projection plane",

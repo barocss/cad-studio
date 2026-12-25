@@ -4,6 +4,7 @@ import { AuditDisclosure } from '../ui/AuditDisclosure';
 import { InfoTip } from '../ui/InfoTip';
 import { cadContractAttrs } from '../ui/cadContract';
 import { STL_EXPORT_UNITS } from './stlApproximation';
+import { validateExportFileStem } from './exportFilename';
 import type { ModelExportController } from './useModelExports';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
@@ -58,6 +59,11 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
     { value: 'all', label: t('stlExport.targetAll', { count: stlTargets.length }) },
     { value: 'visible', label: t('stlExport.targetVisible', { count: stlTargets.length - hiddenCount }) },
   ];
+  const fileStemValidation = typeof changeExportFileStem === 'function' ? validateExportFileStem(exportFileStem) : ({ ok: true as const, stem: '' });
+  const fileStemInvalid = !fileStemValidation.ok;
+  const fileStemErrorMessage = !fileStemValidation.ok
+    ? t(fileStemValidation.reason === 'empty' ? 'export.fileNameErrorEmpty' : 'export.fileNameErrorReserved')
+    : null;
   return <>
       {stlAsk && <div className="toast card recovery stl-export-dialog" role="dialog" aria-modal="true" aria-label="STL export" data-stl-export-dialog="true" {...cadContractAttrs({ status: stlBusy ? 'busy' : 'ready', scope: stlTarget, compatIds })} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelStlExport(); } }}>
         <Icon name="download" className="accent" />
@@ -70,18 +76,32 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
           />
         </div>
           {changeExportFileStem && (
-            <label className="kv">
-              <span>{t('export.fileNameLabel')}</span>
-              <Input
-                type="text"
-                aria-label={t('export.fileNameAria')}
-                data-export-filename-input="stl"
-                className="h-7 min-w-0 flex-1 px-2 text-[12px]"
-                value={exportFileStem}
-                disabled={stlBusy}
-                onChange={e => changeExportFileStem(e.target.value)}
-              />
-            </label>
+            <div className="flex flex-col gap-1">
+              <label className="kv">
+                <span>{t('export.fileNameLabel')}</span>
+                <Input
+                  type="text"
+                  aria-label={t('export.fileNameAria')}
+                  aria-invalid={fileStemInvalid || undefined}
+                  data-export-filename-input="stl"
+                  className={`h-7 min-w-0 flex-1 px-2 text-[12px] ${
+                    fileStemInvalid ? 'border-destructive focus-visible:border-destructive' : ''
+                  }`}
+                  value={exportFileStem}
+                  disabled={stlBusy}
+                  onChange={e => changeExportFileStem(e.target.value)}
+                />
+              </label>
+              {fileStemErrorMessage && (
+                <p
+                  role="alert"
+                  data-export-filename-error={!fileStemValidation.ok ? fileStemValidation.reason : undefined}
+                  className="text-[11px] leading-snug text-destructive"
+                >
+                  {fileStemErrorMessage}
+                </p>
+              )}
+            </div>
           )}
           <label className="kv"><span>{t('stlExport.target')}</span><NativeSelect aria-label="STL export target" value={stlTarget} disabled={stlBusy} onChange={e => changeStlTarget?.(e.target.value)}>
             {targetOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -143,7 +163,7 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
               Native boundary counts are not STL mesh edge counts.{hasOpen && ' Open surfaces may produce open STL mesh boundaries. Check the downloaded mesh before use.'}
             </div>
           </AuditDisclosure>
-          <div className="row-actions"><Button variant="default" size="sm" className="primary" disabled={stlBusy || stlTargets.length === 0} onClick={() => void exportStl()}>{stlBusy ? t('stlExport.preparing') : t('stlExport.exportBtn')}</Button><Button ref={stlCancelButton} variant="outline" size="sm" onClick={cancelStlExport}>{t('stlExport.cancelBtn')}</Button></div>
+          <div className="row-actions"><Button variant="default" size="sm" className="primary" disabled={stlBusy || stlTargets.length === 0 || fileStemInvalid} onClick={() => void exportStl()}>{stlBusy ? t('stlExport.preparing') : t('stlExport.exportBtn')}</Button><Button ref={stlCancelButton} variant="outline" size="sm" onClick={cancelStlExport}>{t('stlExport.cancelBtn')}</Button></div>
         </div>
       </div>}
       {dxfAsk && <div className="toast card recovery stl-export-dialog" role="dialog" aria-modal="true" aria-label={t('dxfExport.title')} data-dxf-export-dialog="true" onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelDxfExport?.(); } }}>
@@ -153,17 +173,31 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
             <span>{t('dxfExport.title')}</span>
           </div>
           {changeExportFileStem && (
-            <label className="kv">
-              <span>{t('export.fileNameLabel')}</span>
-              <Input
-                type="text"
-                aria-label={t('export.fileNameAria')}
-                data-export-filename-input="dxf"
-                className="h-7 min-w-0 flex-1 px-2 text-[12px]"
-                value={exportFileStem}
-                onChange={e => changeExportFileStem(e.target.value)}
-              />
-            </label>
+            <div className="flex flex-col gap-1">
+              <label className="kv">
+                <span>{t('export.fileNameLabel')}</span>
+                <Input
+                  type="text"
+                  aria-label={t('export.fileNameAria')}
+                  aria-invalid={fileStemInvalid || undefined}
+                  data-export-filename-input="dxf"
+                  className={`h-7 min-w-0 flex-1 px-2 text-[12px] ${
+                    fileStemInvalid ? 'border-destructive focus-visible:border-destructive' : ''
+                  }`}
+                  value={exportFileStem}
+                  onChange={e => changeExportFileStem(e.target.value)}
+                />
+              </label>
+              {fileStemErrorMessage && (
+                <p
+                  role="alert"
+                  data-export-filename-error={!fileStemValidation.ok ? fileStemValidation.reason : undefined}
+                  className="text-[11px] leading-snug text-destructive"
+                >
+                  {fileStemErrorMessage}
+                </p>
+              )}
+            </div>
           )}
           <label className="kv">
             <span>{t('dxfExport.projectionPlane')}</span>
@@ -181,7 +215,7 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
           </label>
           <div className="toast-hint">{t('dxfExport.planeHint')}</div>
           <div className="row-actions">
-            <Button variant="default" size="sm" className="primary" onClick={() => void exportDxf()}>{t('stlExport.exportBtn')}</Button>
+            <Button variant="default" size="sm" className="primary" disabled={fileStemInvalid} onClick={() => void exportDxf()}>{t('stlExport.exportBtn')}</Button>
             <Button variant="outline" size="sm" onClick={cancelDxfExport}>{t('stlExport.cancelBtn')}</Button>
           </div>
         </div>
