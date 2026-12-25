@@ -9,6 +9,11 @@ import {
   resolveSimulationFace,
   solveStudioSimulation,
 } from '../src/viewport/simulationFea';
+import {
+  findDisplacementExtrema,
+  findStressExtrema,
+  scaleDeformedPosition,
+} from '../src/fea/resultProbe';
 
 function makeBracketDoc(): StudioDoc {
   const base = rectanglePart(64, 32, 8);
@@ -232,4 +237,67 @@ test('#1406 buildAutoCantileverStudy preserves existing manual user loads (e.g. 
   // Missing fixed support is auto-filled on a face distinct from the loaded top face
   assert.equal(next.fixedFaces.length, 1);
   assert.notEqual(next.fixedFaces[0]!.face, topFace.name);
+});
+
+test('#1901 FEA probe & deformed peak coordinates on 100x20x10 mm cantilever stay in exact model mm (tip X ≈ 100 mm, root stress X <= 15 mm)', () => {
+  const beamDoc = rectanglePart(100, 20, 10);
+  const evaluated = evaluateDoc(beamDoc, 1);
+  assert.equal(evaluated.ok, true);
+  if (!evaluated.ok) return;
+  const body = evaluated.bodies[0]!;
+  const fixedFace = body.mesh.faces.find(f => f.normal[0] < -0.9)!;
+  const tipFace = body.mesh.faces.find(f => f.normal[0] > 0.9)!;
+  assert.ok(fixedFace && tipFace, 'Expected -X fixed face and +X tip face on 100x20x10 beam');
+
+  const study: SimulationStudyDoc = {
+    ...defaultSimulationStudy(),
+    material: 'aluminum-6061',
+    fixedFaces: [{
+      bodyKey: body.key,
+      face: fixedFace.name,
+      centroid: [...fixedFace.centroid] as [number, number, number],
+      normal: [...fixedFace.normal] as [number, number, number],
+    }],
+    loads: [{
+      id: 'tip-load',
+      target: {
+        bodyKey: body.key,
+        face: tipFace.name,
+        centroid: [...tipFace.centroid] as [number, number, number],
+        normal: [...tipFace.normal] as [number, number, number],
+      },
+      magnitudeN: 100,
+      direction: '-z',
+    }],
+    meshDivisions: 10,
+  };
+
+  const out = solveStudioSimulation(evaluated.bodies, study);
+  assert.equal(out.ok, true, JSON.stringify(out));
+  if (!out.ok) return;
+  assert.ok(out.nodeSamples && out.nodeSamples.length > 0);
+
+  const stressExtrema = findStressExtrema(out.nodeSamples);
+  const dispExtrema = findDisplacementExtrema(out.nodeSamples);
+  assert.ok(stressExtrema && dispExtrema);
+
+  // Max stress occurs near the fixed root (X ≈ 0..15 mm), NOT at X = 100 mm
+  assert.ok(
+    stressExtrema.max.position[0] >= -0.1 && stressExtrema.max.position[0] <= 15,
+    `Expected root max stress X in [0, 15] mm, got ${stressExtrema.max.position[0]}`,
+  );
+  // Max deformation occurs at the free tip (X ≈ 100 mm), NEVER 1/10-scaled to X ≈ 10 mm
+  assert.ok(
+    Math.abs(dispExtrema.max.position[0] - 100) < 1e-3,
+    `Expected free-tip max displacement X ≈ 100 mm, got ${dispExtrema.max.position[0]}`,
+  );
+  const deformedPeak = scaleDeformedPosition(dispExtrema.max.position, dispExtrema.max.displacement, 10);
+  assert.ok(
+    deformedPeak[0] > 95 && deformedPeak[0] <= 105,
+    `Expected deformed peak X near 100 mm, got (${deformedPeak.join(', ')})`,
+  );
+  assert.ok(
+    dispExtrema.max.displacement[2] < 0,
+    `Expected negative Z deflection under -Z tip load, got ${dispExtrema.max.displacement[2]}`,
+  );
 });

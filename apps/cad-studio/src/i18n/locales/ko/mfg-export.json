@@ -254,6 +254,8 @@
   "simulate.probe.deformScale": "변형 배율",
   "simulate.probe.deformedMaxPos": "변형 최대 위치",
   "simulate.probe.legendRange": "범례 범위 (MPa)",
+  "simulate.probe.sfUnit": "안전율",
+  "simulate.materialSpecSummary": "E = {eGpa} GPa · ν = {nu} · 항복강도 = {yieldMpa} MPa",
   "export.item.stl": "STL 내보내기",
   "export.item.obj": "OBJ 내보내기",
   "export.item.glb": "GLB 내보내기",
