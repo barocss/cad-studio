@@ -258,12 +258,17 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
     }
     const subdCapsMatch = /^Caps:\s*G1\s+at\s+(\d+)\s+irregular\s+vert(?:ex|ices)\s*\((\d+)\s+caps?,\s*(\d+)\s+Catmull[–-]Clark\s+steps?\);\s*max\s+deviation\s+from\s+the\s+limit\s+surface\s+([0-9.eE+-]+)\s*mm\s*\(([^)]+)\)$/i.exec(raw);
     if (subdCapsMatch) {
+      const rawPct = subdCapsMatch[5].trim();
+      const pctOfSize = /^([0-9.eE+-]+%)\s+of\s+its\s+size$/i.exec(rawPct);
+      const localizedPct = pctOfSize
+        ? translate('inspector.note.pctOfSize', { pct: pctOfSize[1] })
+        : rawPct;
       return translate('inspector.note.subdCapsG1', {
         vertices: subdCapsMatch[1],
         caps: subdCapsMatch[2],
         steps: subdCapsMatch[3],
         dev: subdCapsMatch[4],
-        pct: subdCapsMatch[5],
+        pct: localizedPct,
       });
     }
     const bendMatch = /^([^:]+):\s*([0-9.]+°),\s*allowance\s*([0-9.]+ mm),\s*setback\s*([0-9.]+ mm),\s*deduction\s*([0-9.-]+ mm)(.*)$/i.exec(raw);
@@ -452,7 +457,8 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             const massState = classifyBodyMass(doc, b, density.density);
             const idProv = bodyIdentityProvenance(doc, b, material);
             const opacityPct = Math.round((look.opacity ?? 1) * 100);
-            const boundsStr = `${quantityText(max[0] - min[0])} × ${quantityText(max[1] - min[1])} × ${quantityText(max[2] - min[2])} mm${bb.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}`;
+            const showMeshBasisSuffix = bb.basis === 'display mesh' && b.family === 'faceted';
+            const boundsStr = `${quantityText(max[0] - min[0])} × ${quantityText(max[1] - min[1])} × ${quantityText(max[2] - min[2])} mm${showMeshBasisSuffix ? ` ${t('inspector.body.meshBasis')}` : ''}`;
             const fallbackMassG = effectiveVolume !== null && !unresolved && Number.isFinite(own.density)
               ? (effectiveVolume / 1000) * own.density
               : null;

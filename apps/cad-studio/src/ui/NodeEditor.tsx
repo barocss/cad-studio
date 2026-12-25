@@ -1182,7 +1182,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     draft[index],
     isSheetRuleNodeKind ? rawEditable.filter(f => f.key !== 'k') : rawEditable,
   ).map(f =>
-    draft[index]?.kind === 'sheet-corner-relief' && f.key === 'size' && f.label === 'Size'
+    draft[index]?.kind === 'sheet-corner-relief' && f.key === 'size'
       ? { ...f, label: 'Size (default R + T)' }
       : f,
   );

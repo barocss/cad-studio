@@ -199,7 +199,7 @@ export const SUBD_TO_NURBS_COMMAND: Command = {
   label: 'Convert SubD to NURBS / B-Rep',
   icon: 'cad-solid',
   group: 'modify',
-  keywords: 'subd nurbs brep convert solid freeze subdivision 서브디비전 변환 솔리드 넙스',
+  keywords: 'subd nurbs brep convert solid freeze subdivision 서브디비전 변환 솔리드 넙스 유기적 세분화 스컬프트 자유곡면',
   hint: 'Switch a SubD body into the Solid workbench as an exact B-Rep solid ready for Hole, Fillet, Shell, and Boolean operations',
   available: ctx => (
     ctx.doc.nodes.some(n => n.kind === 'subd' && !n.suppressed)

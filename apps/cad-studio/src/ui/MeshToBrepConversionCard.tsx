@@ -55,9 +55,17 @@ export function MeshToBrepConversionCard({
     () => extractMeshWireframeLines(body.mesh.positions, body.mesh.indices),
     [body.mesh.positions, body.mesh.indices],
   );
-  const displayTriangles = wireStats.triangleCount || assessment.triangleCount;
+  const displayTriangles = assessment.triangleCount || wireStats.triangleCount;
   const displayVertices = wireStats.uniqueVertexCount;
-  const openEdges = wireStats.openBoundaryEdgeCount;
+  // When wireframe extraction truncated a dense mesh (>120k tris), its partial edge count
+  // produces artificial open boundaries at the truncation cut (#1869). Never show truncated
+  // open-edge counts as real defects, and reconcile watertightness with real open edges.
+  const openEdges = wireStats.truncated ? 0 : wireStats.openBoundaryEdgeCount;
+  const effectiveWatertight = assessment.watertight && openEdges === 0;
+  const effectiveFeasible = assessment.feasible && effectiveWatertight;
+  const displayedOpenCount = openEdges > 0
+    ? openEdges
+    : (!effectiveWatertight && assessment.holeCount > 0 ? assessment.holeCount : 0);
 
   const handleConvert = () => {
     setErrorMsg(null);
@@ -78,23 +86,27 @@ export function MeshToBrepConversionCard({
     }
   };
 
-  const blockedMessage = !assessment.feasible && assessment.failureReasonKey
-    ? t(assessment.failureReasonKey, assessment.failureVars)
+  const blockedMessage = !effectiveFeasible
+    ? (assessment.failureReasonKey
+        ? t(assessment.failureReasonKey, assessment.failureVars)
+        : openEdges > 0
+          ? t('meshFlow.error.openSheet', { holes: Math.max(1, assessment.holeCount || 1) })
+          : null)
     : null;
 
   return (
     <InspectorSection
       className="mb-2 rounded-md border border-primary/35 bg-primary/5 p-2"
       data-mesh-to-brep-card="true"
-      data-mesh-to-brep-feasible={assessment.feasible ? 'true' : 'false'}
+      data-mesh-to-brep-feasible={effectiveFeasible ? 'true' : 'false'}
       title={t('meshFlow.sectionTitle')}
       meta={
         <Badge
-          variant={assessment.feasible ? 'secondary' : 'outline'}
+          variant={effectiveFeasible ? 'secondary' : 'outline'}
           className="font-mono text-[10.5px]"
-          data-mesh-to-brep-badge={assessment.feasible ? 'ready' : 'blocked'}
+          data-mesh-to-brep-badge={effectiveFeasible ? 'ready' : 'blocked'}
         >
-          {t(assessment.feasible ? 'meshFlow.readyBadge' : 'meshFlow.blockedBadge')}
+          {t(effectiveFeasible ? 'meshFlow.readyBadge' : 'meshFlow.blockedBadge')}
         </Badge>
       }
     >
@@ -108,13 +120,13 @@ export function MeshToBrepConversionCard({
             vertices: displayVertices.toLocaleString(),
           })}
         </span>
-        {openEdges > 0 && (
+        {displayedOpenCount > 0 && (
           <Badge
             variant="outline"
             className="border-amber-500/50 bg-amber-500/15 px-1.5 py-0 font-mono text-[10.5px] text-amber-500"
             data-mesh-open-boundary-badge="true"
           >
-            {t('mesh.overlay.openBoundaryBadge', { count: openEdges })}
+            {t('mesh.overlay.openBoundaryBadge', { count: displayedOpenCount })}
           </Badge>
         )}
       </div>
@@ -143,11 +155,11 @@ export function MeshToBrepConversionCard({
       )}
 
       <div className="insp-kv-list flex flex-col gap-0.5 text-[12px]">
-        <div className="kv" data-mesh-watertight={assessment.watertight ? 'true' : 'false'}>
+        <div className="kv" data-mesh-watertight={effectiveWatertight ? 'true' : 'false'}>
           <span>{t('meshFlow.watertightLabel')}</span>
-          <b>{t(assessment.watertight ? 'meshFlow.watertightYes' : 'meshFlow.watertightNo')}</b>
+          <b>{t(effectiveWatertight ? 'meshFlow.watertightYes' : 'meshFlow.watertightNo')}</b>
         </div>
-        {assessment.feasible && (
+        {effectiveFeasible && (
           <>
             <div className="kv" data-mesh-analytic-faces={assessment.analyticFaces}>
               <span>{t('meshFlow.analyticFacesLabel')}</span>
@@ -186,20 +198,25 @@ export function MeshToBrepConversionCard({
           aria-label={t('mesh.overlay.quickActionsAria')}
           data-mesh-quick-actions="true"
         >
-          {MESH_QUICK_ACTIONS.map(action => (
-            <Button
-              key={action.id}
-              type="button"
-              size="xs"
-              variant="outline"
-              className="h-7 justify-center px-1.5 text-[11.5px]"
-              disabled={disabled}
-              data-mesh-quick-action={action.id}
-              onClick={() => onRunMeshCommand(action.id, body)}
-            >
-              {t(action.labelKey)}
-            </Button>
-          ))}
+          {MESH_QUICK_ACTIONS.map(action => {
+            const solidOnlyBlocked = action.id === 'hollow';
+            return (
+              <Button
+                key={action.id}
+                type="button"
+                size="xs"
+                variant="outline"
+                className="h-7 justify-center px-1.5 text-[11.5px]"
+                disabled={disabled || solidOnlyBlocked}
+                title={solidOnlyBlocked ? t('mesh.overlay.action.hollowSolidOnlyTip') : undefined}
+                aria-label={solidOnlyBlocked ? `${t(action.labelKey)} — ${t('mesh.overlay.action.hollowSolidOnlyTip')}` : undefined}
+                data-mesh-quick-action={action.id}
+                onClick={() => onRunMeshCommand(action.id, body)}
+              >
+                {t(action.labelKey)}
+              </Button>
+            );
+          })}
         </div>
       )}
 
@@ -207,9 +224,9 @@ export function MeshToBrepConversionCard({
         <Button
           type="button"
           size="sm"
-          variant={assessment.feasible ? 'default' : 'outline'}
+          variant={effectiveFeasible ? 'default' : 'outline'}
           className="w-full"
-          disabled={disabled || !assessment.feasible}
+          disabled={disabled || !effectiveFeasible}
           data-mesh-to-brep-convert-btn="true"
           onClick={handleConvert}
         >

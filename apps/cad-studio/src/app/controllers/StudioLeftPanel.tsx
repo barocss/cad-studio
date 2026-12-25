@@ -14,6 +14,7 @@ import { isSkeletonVisibleInTopLevelTree } from '../../skeleton/skeletonBounds';
 import { ModelBrowser } from '../../ui/ModelBrowser';
 import { lazyNamed, SilentLazyBoundary } from '../resilientLazy';
 import { LocalVersionSnapshotsCard } from '../../storage/LocalVersionSnapshotsCard';
+import { migrateLocalSnapshotsScope } from '../../storage/localVersionSnapshots';
 const loadSketchLayersPanel = () => import('../../ui/SketchLayersPanel');
 const SketchLayersPanel = lazyNamed(loadSketchLayersPanel, 'SketchLayersPanel');
 import { useStudioT } from '../../i18n/StudioLocaleContext';
@@ -177,6 +178,14 @@ export function StudioLeftPanel({
     const timer = window.setTimeout(preload, 700);
     return () => window.clearTimeout(timer);
   }, []);
+
+  // Keep local snapshots attached to the active document across renames even when Versions tab is closed (#1861).
+  const prevDocScopeRef = useRef<string>(c.fileName?.trim() || 'local-session');
+  const currentDocScope = c.fileName?.trim() || 'local-session';
+  if (prevDocScopeRef.current !== currentDocScope) {
+    migrateLocalSnapshotsScope(prevDocScopeRef.current, currentDocScope);
+    prevDocScopeRef.current = currentDocScope;
+  }
 
   // Hybrid 2+3 Phase 3 (<1280px responsive mini-pill): auto-collapse when viewport enters <1280px
   // and auto-expand when returning >=1280px, while respecting manual user expand/collapse within each band.

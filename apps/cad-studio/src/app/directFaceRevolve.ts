@@ -10,7 +10,12 @@ import {
   type Field,
   type Values,
 } from '@barocss/cad-model/app';
-import { computeSheetSafeMaxThicknessMm, resolveSheetLoftedFlangeMaxSafeThicknessMm } from './gizmoSafeLimits';
+import {
+  computeSheetCornerReliefMaxSafeSizeMmFromCtx,
+  computeSheetSafeMaxThicknessMm,
+  resolveSheetLoftedFlangeMaxSafeThicknessMm,
+  validateSubdBoxValues,
+} from './gizmoSafeLimits';
 import { seedSheetFormingUv, SHEET_FORMING_UV_COMMAND_IDS } from '../sheet/sheetFormingPlacement';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { CadNumericPolicy } from '@barocss/cad';
@@ -448,6 +453,7 @@ const PIVOT_FACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const TRIM_SURFACE_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const PANEL_CUTOUT_STUDIO_WRAPPED = new WeakMap<Command, Command>();
 const SHEET_CORNER_RELIEF_WRAPPED = new WeakMap<Command, Command>();
+const SUBD_BOX_WRAPPED = new WeakMap<Command, Command>();
 
 /**
  * Computes the world-projected UV lower-left origin `(minU, minV)` for the first selected
@@ -608,7 +614,47 @@ function wrapSheetCornerReliefCommand(base: Command): Command {
     },
     ...(base.build ? {
       build(ctx: Ctx, values: Values) {
-        return base.build!(resolveSheetCornerReliefSnappedCtx(ctx), values);
+        const snapped = resolveSheetCornerReliefSnappedCtx(ctx);
+        const rawSize = Number(values.size);
+        const maxSafe = computeSheetCornerReliefMaxSafeSizeMmFromCtx(snapped.selection, snapped.bodies);
+        if (maxSafe !== null && Number.isFinite(rawSize) && rawSize > maxSafe + 1e-6) {
+          const locale = loadStudioLocale();
+          throw refusal(
+            'VALUE',
+            studioT(locale, 'hud.cornerRelief.sizeLimitHint', {
+              value: String(Math.round(rawSize * 100) / 100),
+              max: String(maxSafe),
+            }),
+          );
+        }
+        return base.build!(snapped, values);
+      },
+    } : {}),
+  };
+}
+
+function wrapSubdBoxCommand(base: Command): Command {
+  return {
+    ...base,
+    defaults(ctx: Ctx) {
+      const d = base.defaults?.(ctx) ?? {};
+      // Start centred at the origin when the document has no visible bodies yet (#1857).
+      if (ctx.bodies.length === 0) {
+        return { ...d, x: 0, y: 0, z: 0 };
+      }
+      return d;
+    },
+    ...(base.build ? {
+      build(ctx: Ctx, values: Values) {
+        const issue = validateSubdBoxValues(values);
+        if (issue) {
+          const locale = loadStudioLocale();
+          const msg = issue.kind === 'dimensions'
+            ? studioT(locale, 'subd.validation.positiveDimensions')
+            : studioT(locale, 'subd.validation.quadsRange', { min: issue.min, max: issue.max });
+          throw refusal('PRIMITIVE_SIZE', msg);
+        }
+        return base.build!(ctx, values);
       },
     } : {}),
   };
@@ -1246,6 +1292,14 @@ export function resolveStudioCommand(cmd: Command): Command {
     if (!wrapped) {
       wrapped = wrapSheetCornerReliefCommand(cmd);
       SHEET_CORNER_RELIEF_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'subd-box') {
+    let wrapped = SUBD_BOX_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapSubdBoxCommand(cmd);
+      SUBD_BOX_WRAPPED.set(cmd, wrapped);
     }
     return wrapped;
   }

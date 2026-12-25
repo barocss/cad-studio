@@ -102,13 +102,14 @@ export function LocalVersionSnapshotsCard({
       )}
 
       <form
-        className={ROW}
+        className="flex flex-col gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
           handleSave();
         }}
       >
         <TextInput
+          className="min-w-0 w-full"
           aria-label={t('versions.versionNamePlaceholder')}
           placeholder={t('versions.versionNamePlaceholder')}
           value={draftName}
@@ -119,6 +120,7 @@ export function LocalVersionSnapshotsCard({
           type="submit"
           variant="default"
           size="xs"
+          className="w-full shrink-0"
           data-local-snapshot-save="true"
         >
           {t('versions.saveSnapshotBtn')}

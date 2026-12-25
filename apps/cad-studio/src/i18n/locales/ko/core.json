@@ -435,7 +435,7 @@
   "topbar.projectsMenuAria": "프로젝트 문서 및 파일 메뉴",
   "topbar.newDocument": "새 문서",
   "topbar.newDocumentDesc": "빈 파트 문서를 새로 시작합니다 (실행 취소로 이전 작업 복원 가능)",
-  "topbar.importFile": "가져오기 (STEP / STL / DXF / KiCad PCB / IDF…)",
+  "topbar.importFile": "파일 가져오기 (STEP · STL · DXF…)",
   "topbar.importFileDesc": "STEP, STL, DXF, KiCad PCB (.kicad_pcb), IDF (.emn/.idf) 또는 .bcad 가져오기",
   "topbar.documentsAndVersions": "문서 목록 및 버전",
   "cmd.fileImport": "가져오기 (STEP / STL / DXF / KiCad PCB / IDF)",

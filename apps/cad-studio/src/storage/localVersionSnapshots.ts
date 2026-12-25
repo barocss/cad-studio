@@ -62,7 +62,7 @@ function resolveStorage(explicit?: SnapshotStorageLike): SnapshotStorageLike {
 }
 
 function storageKey(scopeKey: string): string {
-  const normalized = (scopeKey || 'default').trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+  const normalized = (scopeKey || 'default').trim().toLowerCase().replace(/[^\p{L}\p{N}._-]+/gu, '-');
   return `${STORAGE_PREFIX}${normalized || 'default'}`;
 }
 
@@ -123,6 +123,36 @@ export function saveLocalSnapshot(
     memoryFallback.set(storageKey(scopeKey), JSON.stringify(next));
   }
   return next;
+}
+
+/**
+ * Migrates local snapshots when a document is renamed so existing snapshots are never orphaned
+ * (e.g. `Untitled` -> `브래킷_테스트` keeping snapshot count `1 -> 1`, #1861).
+ */
+export function migrateLocalSnapshotsScope(
+  fromScopeKey: string,
+  toScopeKey: string,
+  storage?: SnapshotStorageLike,
+): LocalVersionSnapshot[] {
+  const fromKey = storageKey(fromScopeKey);
+  const toKey = storageKey(toScopeKey);
+  if (fromKey === toKey) return loadLocalSnapshots(toScopeKey, storage);
+  const store = resolveStorage(storage);
+  const fromList = loadLocalSnapshots(fromScopeKey, store);
+  if (fromList.length === 0) return loadLocalSnapshots(toScopeKey, store);
+  const toList = loadLocalSnapshots(toScopeKey, store);
+  const seen = new Set(toList.map((s) => s.id));
+  const merged = [...toList, ...fromList.filter((s) => !seen.has(s.id))]
+    .sort((a, b) => (b.createdAt > a.createdAt ? 1 : b.createdAt < a.createdAt ? -1 : 0))
+    .slice(0, MAX_LOCAL_SNAPSHOTS);
+  try {
+    store.setItem(toKey, JSON.stringify(merged));
+    store.setItem(fromKey, JSON.stringify([]));
+  } catch {
+    memoryFallback.set(toKey, JSON.stringify(merged));
+    memoryFallback.set(fromKey, JSON.stringify([]));
+  }
+  return merged;
 }
 
 /** Deletes a saved local snapshot by ID and returns the remaining list (#1445). */

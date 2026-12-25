@@ -2,6 +2,7 @@ import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import { bodyName, lookOf, refOf } from '@barocss/cad-model/app';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 
 const FACE_TOKEN_RE = /\b(?:Face\s+)?(n\d+(?:_p\d+)?\.[A-Za-z0-9_.[\]#+.|-]+)(?=$|[\s,;:)"'\]→·—])/g;
 const INTERNAL_NODE_ID_RE = /\b(extrude|sketch|fillet|chamfer|shell|revolve|loft|sweep|hole|box|cylinder|sphere|sheet|surface|body)_\d+\b/gi;
@@ -118,9 +119,10 @@ export function humanizeFaceName(rawFaceName: string, doc?: StudioDoc, options?:
   if (firstPart.includes('|')) {
     const parts = firstPart.split('|').filter(Boolean);
     if (parts.length === 2) {
-      const a = humanizeFaceName(parts[0], doc);
-      const b = humanizeFaceName(parts[1], doc);
-      return `Edge (${a} / ${b})`;
+      const locale = loadStudioLocale();
+      const a = formatTreeFeatureLabel(humanizeFaceName(parts[0], doc), locale);
+      const b = formatTreeFeatureLabel(humanizeFaceName(parts[1], doc), locale);
+      return studioT(locale, 'entity.edgePair', { a, b });
     }
   }
 

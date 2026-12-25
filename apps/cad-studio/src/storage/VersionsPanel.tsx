@@ -2,7 +2,7 @@
 // documents, the open document's versions (make, restore, compare with the working document) and branches (make,
 // switch, merge with the conflicts answered one by one). Compare lists what changed (versions/compare.ts) and asks the
 // App to show the geometry's difference in the viewport (the proposal overlay, G12).
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { Evaluate } from '@barocss/cad-model/chat';
 import { changesOf, type DocChanges } from '@barocss/cad-model/versions';
@@ -47,6 +47,7 @@ import { LiveCollabRoomSection } from '../ui/LiveCollabRoomSection';
 import { PlmVaultPanel } from '../ui/PlmVaultPanel';
 import { CloudWorkspaceSection } from './CloudWorkspaceSection';
 import { LocalVersionSnapshotsCard } from './LocalVersionSnapshotsCard';
+import { migrateLocalSnapshotsScope } from './localVersionSnapshots';
 
 const isCloudStore = (store: ProjectActions['view']['store']): store is CloudProjectStore =>
   Boolean(store && store.kind === 'cloud' && 'createShareUrl' in store && 'teamLibraries' in store);
@@ -96,7 +97,25 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
 }) {
   const t = useStudioT();
   const { view } = project, log = view.log;
-  const [browserName, setBrowserName] = useState(() => fileName?.trim() || 'My project');
+  const normalizedFileName = fileName?.trim() || '';
+  const snapshotScopeKey = normalizedFileName || 'local-session';
+  const prevSnapshotScopeRef = useRef(snapshotScopeKey);
+  const prevFileNameRef = useRef(normalizedFileName || 'My project');
+  // Migrate local snapshots synchronously before LocalVersionSnapshotsCard reads the new scopeKey
+  // so renaming a document never drops local snapshots 1 -> 0 (#1861).
+  if (prevSnapshotScopeRef.current !== snapshotScopeKey) {
+    migrateLocalSnapshotsScope(prevSnapshotScopeRef.current, snapshotScopeKey);
+    prevSnapshotScopeRef.current = snapshotScopeKey;
+  }
+  const [browserName, setBrowserName] = useState(() => normalizedFileName || 'My project');
+  useEffect(() => {
+    const nextDefault = normalizedFileName || 'My project';
+    const prevDefault = prevFileNameRef.current;
+    if (nextDefault !== prevDefault) {
+      prevFileNameRef.current = nextDefault;
+      setBrowserName(cur => (!cur.trim() || cur.trim() === prevDefault || cur.trim() === 'My project' ? nextDefault : cur));
+    }
+  }, [normalizedFileName]);
   const [confirmDeleteBrowser, setConfirmDeleteBrowser] = useState<string | null>(null);
   const [browserLifecycleAction, setBrowserLifecycleAction] = useState<{
     readonly mode: 'copy' | 'rename';
@@ -263,8 +282,8 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
     setBrowserLifecycleAction(null);
     setBrowserLifecycleNotice(
       mode === 'copy'
-        ? `Created copy "${res.name}" (original "${source}" kept untouched).`
-        : `Renamed "${source}" to "${res.name}".`,
+        ? t('versions.lifecycle.copiedNotice', { name: res.name, source })
+        : t('versions.lifecycle.renamedNotice', { source, name: res.name }),
     );
   };
 
@@ -274,23 +293,23 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
     return (
       <form
         className="mt-1 space-y-1.5 rounded-md border border-[var(--line)] bg-[var(--panel)] p-2 text-[11px]"
-        aria-label={isCopy ? `Make a copy of ${source}` : `Rename ${source}`}
+        aria-label={isCopy ? t('versions.lifecycle.copyTitle', { name: source }) : t('versions.lifecycle.renameTitle', { name: source })}
         data-project-lifecycle-form={browserLifecycleAction.mode}
         onSubmit={e => {
           e.preventDefault();
           void submitBrowserLifecycle();
         }}
       >
-        <div className="flex items-center justify-between gap-1 font-medium">
-          <span>{isCopy ? `Make a copy of "${source}"` : `Rename "${source}"`}</span>
+        <div className="flex items-center justify-between gap-1 font-medium break-keep">
+          <span>{isCopy ? t('versions.lifecycle.copyTitle', { name: source }) : t('versions.lifecycle.renameTitle', { name: source })}</span>
         </div>
-        <div className="text-[10px] text-muted-foreground">
+        <div className="text-[10px] text-muted-foreground break-keep">
           {isCopy
-            ? 'Creates an independent copy and leaves the original project untouched.'
-            : 'Renames this project in place. Existing project names will not be overwritten.'}
+            ? t('versions.lifecycle.copyDesc')
+            : t('versions.lifecycle.renameDesc')}
         </div>
         <TextInput
-          aria-label={isCopy ? 'Copy project name' : 'New project name'}
+          aria-label={isCopy ? t('versions.lifecycle.copyNameAria') : t('versions.lifecycle.newNameAria')}
           data-project-lifecycle-input
           value={browserLifecycleAction.value}
           onChange={e => {
@@ -303,7 +322,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
         />
         {browserLifecycleAction.error && (
           <div
-            className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-[10.5px] text-destructive"
+            className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-[10.5px] text-destructive break-keep"
             role="alert"
             data-project-lifecycle-error
           >
@@ -318,7 +337,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
             data-project-lifecycle-submit
             disabled={browserLifecycleAction.busy}
           >
-            {isCopy ? 'Create copy' : 'Rename'}
+            {isCopy ? t('versions.lifecycle.copyBtn') : t('versions.lifecycle.renameBtn')}
           </Button>
           <Button
             type="button"
@@ -327,7 +346,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
             onClick={() => setBrowserLifecycleAction(null)}
             disabled={browserLifecycleAction.busy}
           >
-            Cancel
+            {t('versions.lifecycle.cancelBtn')}
           </Button>
         </div>
       </form>
@@ -339,7 +358,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
   if (!view.store) return <aside className="card props" aria-label="Versions panel"><DockSection id="versions" title={t('versions.panelTitle')} summary={t('versions.noProjectSummary')} onCollapse={onCollapse} expandOn={candidate?.review.localRun ?? checkpointReview?.localRun}>
     {candidateSection}
     {checkpoint}
-    <LocalVersionSnapshotsCard doc={doc} scopeKey={fileName || 'local-session'} onOpen={onOpen} />
+    <LocalVersionSnapshotsCard doc={doc} scopeKey={snapshotScopeKey} onOpen={onOpen} />
     <div className="empty cad-scope-row" role="status" {...cadContractAttrs({ status: 'empty' })}>
       <span>{t('versions.openFolderHint')}</span>
       <InfoTip title={t('versions.projectFolderTipTitle')} desc={t('versions.projectFolderTipDesc')} auditId="versions-project-help" />
@@ -485,7 +504,7 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
           })}
         </ul>
         {browserLifecycleNotice && (
-          <div className="text-[10px] text-[var(--ok,var(--accent))]" role="status" data-project-lifecycle-notice>
+          <div className="break-keep text-[10px] text-[var(--ok,var(--accent))]" role="status" data-project-lifecycle-notice>
             {browserLifecycleNotice}
           </div>
         )}

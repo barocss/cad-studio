@@ -321,7 +321,7 @@
   "ribbon.surfaceDraft": "기울기 각도",
   "ribbon.surfaceDraftDesc": "금형 취출 방향 기울기 각도 검사",
   "ribbon.partPanelsSection": "파트 패널",
-  "ribbon.parametersTip": "파라미터",
+  "ribbon.parametersTip": "매개변수",
   "ribbon.parametersDesc": "이름 있는 변수, 수식 및 실시간 파라미터 슬라이더를 편집합니다",
   "ribbon.moreCurvesTip": "곡선 더보기",
   "ribbon.moreCurvesDesc": "타원, 스플라인, 베지어, 방정식 곡선, 텍스트 및 밴드",

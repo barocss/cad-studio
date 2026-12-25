@@ -18,6 +18,7 @@ import type { StudioDirectInverseState } from '../../directEditInverseBridge';
 import { localizeInverseTargetLabel } from '../../../ui/DirectInverseHudChip';
 import { acceptAutoHealedItem, applyTnpCandidateRebind, extractPendingAutoHealedItemsFromDoc, rebindAllNeedsReviewItems, resolveTnpCandidateViewportHit, revertAutoHealedItem, type TnpReviewQueueItem } from '../../tnpReviewQueue';
 import { loadStudioLocale, t as studioT } from '../../../i18n/studioI18n';
+import { formatTreeFeatureLabel } from '../../../i18n/fieldsRibbonI18n';
 import { localizedCommandTooltipLabel } from '../../../ui/commandI18n';
 import { REPEAT_LAST_COMMAND_ID, isTrackableModelCommandId, type RepeatFeedback, type RepeatableModelCommand, type RepeatableSketchAction } from '../../repeatCommand';
 import { launchStudioCommand } from '../../studioCommandLaunch';
@@ -682,7 +683,9 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
             setSelection({ faces: [], edges: [], bodies: [subdBodyIdx] });
             setToast({
               title: studioT(locale, 'subd.nurbsReadyTitle'),
-              hint: studioT(locale, 'subd.nurbsReadyHint', { name: bodyName(liveDoc, liveBodies[subdBodyIdx]) }),
+              hint: studioT(locale, 'subd.nurbsReadyHint', {
+                name: formatTreeFeatureLabel(bodyName(liveDoc, liveBodies[subdBodyIdx]), locale),
+              }),
               detail: '',
             });
           }

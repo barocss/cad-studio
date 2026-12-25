@@ -22,7 +22,11 @@ import {
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { awaitingMirrorPlane, awaitingStudioRevolveAxis, currentIndependentExtrudePreview, selectedExtrudeJoin, type Active } from '../app/commandState';
 import { filletSectionNumberProblem } from '../app/featureNumberInput';
-import { resolveSurfaceEmbossMaxSafeDepthMm } from '../app/gizmoSafeLimits';
+import {
+  resolveSheetCornerReliefMaxSafeSizeMm,
+  resolveSurfaceEmbossMaxSafeDepthMm,
+  validateSubdBoxValues,
+} from '../app/gizmoSafeLimits';
 import { hasFilletInteriorProblem } from '../app/filletInteriorInput';
 import { hasActiveHudExpressionDraft } from '../app/hudExpressionDraft';
 import { SHARED_HOLE_LAYOUT_EDIT } from '../app/sharedHoleLayout';
@@ -99,6 +103,16 @@ export function commandApplyReadiness(active: Active, scope: ModelScope): ApplyR
     if (!Number.isFinite(depthNum) || depthNum <= 0) return BLOCKED_CLEAR_READINESS;
     const safeLimit = resolveSurfaceEmbossMaxSafeDepthMm(active, ctx.bodies);
     if (safeLimit && depthNum > safeLimit.maxMm + 1e-6) return BLOCKED_CLEAR_READINESS;
+  }
+  if (id === 'sheet-corner-relief' || (id === 'edit' && cmd.icon === 'cad-sheet-corner')) {
+    const sizeNum = Number(values.size);
+    const maxSafeSize = resolveSheetCornerReliefMaxSafeSizeMm(active, ctx.bodies);
+    if (!Number.isFinite(sizeNum) || sizeNum <= 0 || (maxSafeSize !== null && sizeNum > maxSafeSize + 1e-6)) {
+      return BLOCKED_CLEAR_READINESS;
+    }
+  }
+  if (id === 'subd-box' && validateSubdBoxValues(values) !== null) {
+    return BLOCKED_CLEAR_READINESS;
   }
   if (active.preview === 'busy') return WAIT_READINESS;
   const preview = currentIndependentExtrudePreview(active);

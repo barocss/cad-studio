@@ -608,7 +608,7 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   Clockwise: '시계 방향',
   'Counter-clockwise': '반시계 방향',
   Flat: '평면',
-  Round: '둥근형',
+  Round: '원형',
   Chamfered: '모따기형',
   Sharp: '날카로운 모서리',
   Metric: '미터법',
@@ -811,8 +811,10 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   'YZ (right datum)': 'YZ (우측 기준면)',
   'One side': '한쪽 방향',
   'Two sides': '양쪽 방향',
+  '1 step (default)': '1단계 (기본)',
   '1 step (standard)': '1단계 (표준)',
   '2 steps (finer)': '2단계 (정밀)',
+  '2 steps (finer G1 caps)': '2단계 (정밀 G1 캡)',
   '2 steps (smooth)': '2단계 (부드럽게)',
   // Sheet Metal Hem & Profile choices (#1401, #1546, #1541)
   'Open (180° + gap)': '열림 (180° + 간격)',
@@ -1206,6 +1208,9 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^Extruded\s+(?=Ø)/i, '버링 ')
     .replace(/^BEAD\b/i, '비드')
     .replace(/^FLANGE\b/i, '플랜지')
+    .replace(/^(?:Corner relief|코너 릴리프)\s+round\b/i, '코너 릴리프 원형')
+    .replace(/^(?:Corner relief|코너 릴리프)\s+square\b/i, '코너 릴리프 사각형')
+    .replace(/^(?:Corner relief|코너 릴리프)\s+tear\b/i, '코너 릴리프 찢김')
     .replace(/^HEM\s*·\s*OPEN\b/i, '헴 · 열림')
     .replace(/^HEM\s*·\s*CLOSED\b/i, '헴 · 닫힘')
     .replace(/^HEM\s*·\s*TEARDROP\b/i, '헴 · 눈물방울')

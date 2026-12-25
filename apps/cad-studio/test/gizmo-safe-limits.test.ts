@@ -2162,3 +2162,32 @@ test('#1912 & #1890: Invalid Hole diameter (0/-5) and oversized Boss (Ø999) imm
   assert.equal(badgeWhenError.statusClass, 'error');
   assert.equal(badgeWhenError.labelKind, 'refused');
 });
+
+test('#1857 & #1856: SubD box negative/excessive inputs fail fast and Sheet Corner Relief caps oversized 20 mm notches', async () => {
+  const {
+    computeSheetCornerReliefMaxSafeSizeMmFromCtx,
+    SUBD_BOX_MAX_QUADS_PER_SIDE,
+    validateSubdBoxValues,
+  } = await import('../src/app/gizmoSafeLimits');
+
+  // SubD box validation (#1857)
+  assert.equal(validateSubdBoxValues({ w: 30, d: 20, h: 16, n: 3 }), null);
+  const negW = validateSubdBoxValues({ w: -10, d: 20, h: 16, n: 3 });
+  assert.equal(negW?.kind, 'dimensions');
+  assert.equal(negW?.fieldKey, 'w');
+  const hugeN = validateSubdBoxValues({ w: 30, d: 20, h: 16, n: 100 });
+  assert.equal(hugeN?.kind, 'quads');
+  assert.equal(hugeN?.fieldKey, 'n');
+  assert.equal(hugeN?.max, SUBD_BOX_MAX_QUADS_PER_SIDE);
+  assert.equal(validateSubdBoxValues({ w: 30, d: 20, h: 16, n: 0 })?.kind, 'quads');
+
+  // Sheet corner relief safe upper bound (#1856): 80x60x2 mm plate, R=1.5 mm, 25 mm flange
+  const mockSheetBody = {
+    sheet: { thickness: 2, bendRadius: 1.5 },
+    mesh: { bounds: { min: [0, 0, 0], max: [80, 60, 25] } },
+  } as unknown as Parameters<typeof computeSheetCornerReliefMaxSafeSizeMmFromCtx>[1][number];
+  const maxSafe = computeSheetCornerReliefMaxSafeSizeMmFromCtx({ bodies: [0] }, [mockSheetBody]);
+  assert.ok(maxSafe !== null, 'expected finite safe limit for sheet-metal corner relief');
+  assert.ok(maxSafe >= 3.5, `default R+T (3.5 mm) must be allowed, got maxSafe=${maxSafe}`);
+  assert.ok(maxSafe < 20, `excessive 20 mm relief must exceed safe limit, got maxSafe=${maxSafe}`);
+});

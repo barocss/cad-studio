@@ -102,7 +102,7 @@ export function paletteList(
         extraLabels.push(compactTip);
       }
       if (c.id.startsWith('subd-') || c.id === 'edit-cage' || c.id === 'brep-to-subd') {
-        for (const kw of [tr('ribbon.subd'), trKo ? trKo('ribbon.subd') : '', 'subd', 'subdivision', '서브디비전', '섭디']) {
+        for (const kw of [tr('ribbon.subd'), trKo ? trKo('ribbon.subd') : '', 'subd', 'subdivision', '서브디비전', '섭디', '유기적', '세분화', '스컬프트', '자유곡면']) {
           if (kw && !extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }

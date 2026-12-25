@@ -135,6 +135,35 @@ function localizeFeatureLabel(label: string, locale: StudioLocale): string {
   return formatTreeFeatureLabel(withUnit, locale);
 }
 
+function isBodyVisibilityOnly(
+  beforeBodies: StudioDoc['bodies'],
+  afterBodies: StudioDoc['bodies'],
+): 'hide' | 'show' | 'toggle' | null {
+  const prev = (beforeBodies ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  const next = (afterBodies ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+  let hidCount = 0;
+  let shownCount = 0;
+  for (const key of keys) {
+    const a = prev[key];
+    const b = next[key];
+    if (!stableJsonChanged(a, b)) continue;
+    const { hidden: prevHidden, ...prevRest } = a ?? {};
+    const { hidden: nextHidden, ...nextRest } = b ?? {};
+    if (stableJsonChanged(prevRest, nextRest)) return null;
+    const wasHidden = Boolean(prevHidden);
+    const nowHidden = Boolean(nextHidden);
+    if (wasHidden !== nowHidden) {
+      if (nowHidden) hidCount++;
+      else shownCount++;
+    }
+  }
+  if (hidCount === 0 && shownCount === 0) return null;
+  if (hidCount > 0 && shownCount === 0) return 'hide';
+  if (shownCount > 0 && hidCount === 0) return 'show';
+  return 'toggle';
+}
+
 function isBodyRenameOnly(
   beforeBodies: StudioDoc['bodies'],
   afterBodies: StudioDoc['bodies'],
@@ -467,6 +496,10 @@ export function describeHistoryAction(
       if (isBodyMaterialOnly(before.bodies, after.bodies)) {
         return studioT(locale, 'history.action.bodyMaterial');
       }
+      const vis = isBodyVisibilityOnly(before.bodies, after.bodies);
+      if (vis === 'hide') return studioT(locale, 'history.action.bodyHide');
+      if (vis === 'show') return studioT(locale, 'history.action.bodyShow');
+      if (vis === 'toggle') return studioT(locale, 'history.action.bodyVisibility');
       return studioT(locale, 'history.action.bodyLook');
     }
     if (base.startsWith('delete ')) {

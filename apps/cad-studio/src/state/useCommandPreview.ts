@@ -37,10 +37,12 @@ import {
   resolvePlasticFaceBoundViolation,
   resolveRibMaxSafeHeightMm,
   resolveRibMaxSafeSpanMm,
+  resolveSheetCornerReliefMaxSafeSizeMm,
   resolveSheetHemMaxSafeLengthMm,
   resolveSheetHemMaxSafeRollRadiusMm,
   resolveSplitBedMaxSafePinLengthMm,
   resolveSurfaceEmbossMaxSafeDepthMm,
+  validateSubdBoxValues,
 } from '../app/gizmoSafeLimits';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
 import type { EngineClient, ProposalOverlay } from '../engine/client';
@@ -377,6 +379,77 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           },
         } : a);
         return;
+      }
+      if (active.cmd.id === 'subd-box') {
+        const subdIssue = validateSubdBoxValues(active.values);
+        if (subdIssue) {
+          lifetime.current.retire();
+          previewRun.current.next = null;
+          previewFor.current = null;
+          setPreviewBodies(null);
+          const locale = loadStudioLocale();
+          const badField = fields.find(f => f.key === subdIssue.fieldKey);
+          const localizedField = translateHudFieldLabel(locale, badField?.label ?? subdIssue.fieldKey);
+          const hint = subdIssue.kind === 'dimensions'
+            ? studioT(locale, 'subd.validation.positiveDimensions')
+            : studioT(locale, 'subd.validation.quadsRange', { min: subdIssue.min, max: subdIssue.max });
+          setActive(a => a === active ? {
+            ...a,
+            preview: 'error',
+            error: {
+              title: studioT(locale, 'command.validation.invalidField', { field: localizedField }),
+              hint,
+              detail: '',
+              diagnostic: {
+                diagnosticCode: 'PRIMITIVE_SIZE',
+                measured: subdIssue.value,
+                limit: subdIssue.kind === 'quads' ? subdIssue.max : 1,
+                ...(subdIssue.kind === 'quads' ? {} : { unit: 'mm' as const }),
+                recoveryHint: hint,
+                context: { fieldKey: subdIssue.fieldKey },
+              },
+            },
+          } : a);
+          return;
+        }
+      }
+      if (
+        active.cmd.id === 'sheet-corner-relief'
+        || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-sheet-corner')
+      ) {
+        const rawSize = Number(active.values.size);
+        const maxSafeSize = resolveSheetCornerReliefMaxSafeSizeMm(active, active.ctx.bodies);
+        if (maxSafeSize !== null && Number.isFinite(rawSize) && rawSize > maxSafeSize + 1e-6) {
+          lifetime.current.retire();
+          previewRun.current.next = null;
+          previewFor.current = null;
+          setPreviewBodies(null);
+          const locale = loadStudioLocale();
+          const sizeField = fields.find(f => f.key === 'size');
+          const localizedField = translateHudFieldLabel(locale, sizeField?.label ?? 'Size (default R + T)');
+          const hint = studioT(locale, 'hud.cornerRelief.sizeLimitHint', {
+            value: String(Math.round(rawSize * 100) / 100),
+            max: String(maxSafeSize),
+          });
+          setActive(a => a === active ? {
+            ...a,
+            preview: 'error',
+            error: {
+              title: studioT(locale, 'command.validation.invalidField', { field: localizedField }),
+              hint,
+              detail: '',
+              diagnostic: {
+                diagnosticCode: 'SHEET_CORNER_RELIEF_SIZE_LIMIT',
+                measured: rawSize,
+                limit: maxSafeSize,
+                unit: 'mm',
+                recoveryHint: hint,
+                context: { fieldKey: 'size' },
+              },
+            },
+          } : a);
+          return;
+        }
       }
       for (const field of fields) {
         if (

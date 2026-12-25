@@ -66,23 +66,37 @@
     }
   }
 
+  function detectKoreanLocale() {
+    try {
+      var stored = localStorage.getItem('barocss.studio.locale') || localStorage.getItem('barocss-studio-locale');
+      if (stored) return stored.toLowerCase().indexOf('ko') === 0;
+    } catch (_e) {
+      /* localStorage unavailable */
+    }
+    var lang = (navigator && (navigator.language || (navigator.languages && navigator.languages[0]))) || '';
+    return String(lang).toLowerCase().indexOf('ko') === 0;
+  }
+
   function renderFallbackCard() {
     if (rootMounted()) return;
     var root = document.getElementById('root');
     if (!root) return;
+    var isKo = detectKoreanLocale();
     var wrap = document.createElement('div');
     wrap.setAttribute('role', 'alert');
     wrap.setAttribute('data-boot-recovery-card', 'true');
     wrap.style.cssText =
       'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:100vw;height:100vh;padding:24px;box-sizing:border-box;background:#1a1d21;color:#f8fafc;font-family:"IBM Plex Sans",system-ui,sans-serif;text-align:center;';
     var title = document.createElement('div');
-    title.style.cssText = 'font-size:15px;font-weight:600;';
-    title.textContent = 'BaroCSS CAD Studio updated — reload required';
+    title.style.cssText = 'font-size:15px;font-weight:600;word-break:keep-all;';
+    title.textContent = isKo
+      ? 'BaroCSS CAD Studio가 업데이트되었습니다 — 새로고침이 필요합니다'
+      : 'BaroCSS CAD Studio updated — reload required';
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.style.cssText =
       'height:34px;padding:0 16px;border-radius:8px;border:0;background:#2dd4bf;color:#0f172a;font-size:13px;font-weight:600;cursor:pointer;';
-    btn.textContent = 'Reload workspace';
+    btn.textContent = isKo ? '작업 공간 새로고침' : 'Reload workspace';
     btn.addEventListener('click', function () {
       purgeOfflineCaches(function () {
         window.location.reload();
