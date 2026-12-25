@@ -2511,13 +2511,60 @@ export function withFrameEditHandles(
     handles: (c, v) => {
       const existing = baseEdit.handles?.(c, v) ?? [];
       if (existing.some(h => h.key === 'roll')) return existing;
-      const seg = targetNode.segments?.[0];
-      const [segA, segB] = seg ? (Array.isArray(seg) ? seg : [seg.from, seg.to]) : [-1, -1];
-      const p0Raw = segA >= 0 ? targetNode.points?.[segA] : undefined;
-      const p1Raw = segB >= 0 ? targetNode.points?.[segB] : undefined;
       const params = c.doc.parameters ?? {};
-      const p0: Vec3 | null = p0Raw ? [dimNumber(p0Raw[0], params), dimNumber(p0Raw[1], params), dimNumber(p0Raw[2], params)] : null;
-      const p1: Vec3 | null = p1Raw ? [dimNumber(p1Raw[0], params), dimNumber(p1Raw[1], params), dimNumber(p1Raw[2], params)] : null;
+      // Resolve selected member body centroid so roll gizmo attaches to the edited member (e.g. #8), not hardcoded segment 0 (#1787).
+      const selBodyIdx = c.selection.bodies[0] ?? c.selection.faces[0]?.body ?? c.selection.edges[0]?.body;
+      const selBody = typeof selBodyIdx === 'number' ? c.bodies[selBodyIdx] : undefined;
+      const selBounds = selBody?.mesh?.bounds;
+      const selCenter: Vec3 | null = selBounds
+        ? [
+            (selBounds.min[0] + selBounds.max[0]) / 2,
+            (selBounds.min[1] + selBounds.max[1]) / 2,
+            (selBounds.min[2] + selBounds.max[2]) / 2,
+          ]
+        : null;
+      let p0: Vec3 | null = null;
+      let p1: Vec3 | null = null;
+      const segments = targetNode.segments ?? [];
+      if (segments.length > 0 && targetNode.points?.length) {
+        let bestDist = Infinity;
+        for (const seg of segments) {
+          const [segA, segB] = Array.isArray(seg) ? seg : [seg.from, seg.to];
+          const r0 = segA >= 0 ? targetNode.points[segA] : undefined;
+          const r1 = segB >= 0 ? targetNode.points[segB] : undefined;
+          if (!r0 || !r1) continue;
+          const a: Vec3 = [dimNumber(r0[0], params), dimNumber(r0[1], params), dimNumber(r0[2], params)];
+          const b: Vec3 = [dimNumber(r1[0], params), dimNumber(r1[1], params), dimNumber(r1[2], params)];
+          if (!isFiniteVec3(a) || !isFiniteVec3(b)) continue;
+          if (!selCenter) {
+            p0 = a;
+            p1 = b;
+            break;
+          }
+          const smid: Vec3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+          const d = Math.hypot(smid[0] - selCenter[0], smid[1] - selCenter[1], smid[2] - selCenter[2]);
+          if (d < bestDist) {
+            bestDist = d;
+            p0 = a;
+            p1 = b;
+          }
+        }
+      }
+      if ((!p0 || !p1) && selBounds && selCenter && isFiniteVec3(selCenter)) {
+        const sx = selBounds.max[0] - selBounds.min[0];
+        const sy = selBounds.max[1] - selBounds.min[1];
+        const sz = selBounds.max[2] - selBounds.min[2];
+        if (sx >= sy && sx >= sz && sx > 1e-3) {
+          p0 = [selBounds.min[0], selCenter[1], selCenter[2]];
+          p1 = [selBounds.max[0], selCenter[1], selCenter[2]];
+        } else if (sy >= sx && sy >= sz && sy > 1e-3) {
+          p0 = [selCenter[0], selBounds.min[1], selCenter[2]];
+          p1 = [selCenter[0], selBounds.max[1], selCenter[2]];
+        } else if (sz > 1e-3) {
+          p0 = [selCenter[0], selCenter[1], selBounds.min[2]];
+          p1 = [selCenter[0], selCenter[1], selBounds.max[2]];
+        }
+      }
       if (!p0 || !p1 || !isFiniteVec3(p0) || !isFiniteVec3(p1)) return existing;
       const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
       const len = Math.hypot(dx, dy, dz);

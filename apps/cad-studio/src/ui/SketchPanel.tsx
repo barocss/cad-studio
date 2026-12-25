@@ -1512,7 +1512,54 @@ export const SketchPanel = memo(function SketchPanel({ sketch, drawPromptOverrid
               localizedDetail = t('sketch.inferred.concentricArcs', { a: concentricArcs[1], b: concentricArcs[2] });
             }
           }
-          return <div className="kv" key={i}>{key ? t(key) : c.label}<b>{localizedDetail}</b></div>;
+          const edgeIdxMatch = /^(?:edge|arc)\s+(\d+)/i.exec(c.detail);
+          const removableKind =
+            s?.kind === 'polygon' && edgeIdxMatch && (c.label === 'Horizontal' || c.label === 'Vertical' || c.label === 'Length' || c.label === 'Radius')
+              ? { label: c.label, index: Number(edgeIdxMatch[1]) - 1 }
+              : null;
+          const handleRemovePolyConstraint = () => {
+            if (!removableKind || !s || s.kind !== 'polygon') return;
+            if (removableKind.label === 'Length') {
+              const nextLengths = { ...(s.lengths ?? {}) };
+              delete nextLengths[removableKind.index];
+              onShape({ ...s, lengths: Object.keys(nextLengths).length > 0 ? nextLengths : undefined });
+            } else if (removableKind.label === 'Radius') {
+              const nextRadii = { ...(s.radii ?? {}) };
+              delete nextRadii[removableKind.index];
+              onShape({ ...s, radii: Object.keys(nextRadii).length > 0 ? nextRadii : undefined });
+            } else if (removableKind.label === 'Horizontal' || removableKind.label === 'Vertical') {
+              const curHv = s.hv ?? { h: [], v: [] };
+              const nextH = removableKind.label === 'Horizontal'
+                ? curHv.h.filter(idx => idx !== removableKind.index)
+                : [...curHv.h];
+              const nextV = removableKind.label === 'Vertical'
+                ? curHv.v.filter(idx => idx !== removableKind.index)
+                : [...curHv.v];
+              onShape({ ...s, hv: { h: nextH, v: nextV } });
+            }
+          };
+          return (
+            <div className="kv items-center" key={i} data-sketch-constraint-row={c.label}>
+              <span>{key ? t(key) : c.label}</span>
+              <span className="inline-flex items-center gap-1.5">
+                <b>{localizedDetail}</b>
+                {removableKind && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="h-5 w-5 p-0 text-muted-foreground hover:text-destructive"
+                    aria-label={t('sketch.constraint.removeFixed')}
+                    title={t('sketch.constraint.removeFixed')}
+                    data-sketch-remove-constraint={`${c.label}-${removableKind.index}`}
+                    onClick={handleRemovePolyConstraint}
+                  >
+                    ×
+                  </Button>
+                )}
+              </span>
+            </div>
+          );
         })}
       </>;
       })()}

@@ -43,12 +43,13 @@ export function useAnalysisMaps({ doc, evaluated, shownBodies, mapKind, renderin
   const mouldShown = useMemo(() => mouldResult && mouldResult !== 'working' && !('error' in mouldResult)
     ? { pull: mouldResult.pull, loops: mouldResult.loops, plus: mapKind === 'halves' ? mouldResult.plus : [], minus: mapKind === 'halves' ? mouldResult.minus : [], spread: mouldSpread } : null, [mouldResult, mapKind, mouldSpread]);
   halvesShownRef.current = !!mouldShown && (mouldShown.plus.length + mouldShown.minus.length) > 0;
-  const mapLegend = scalarMaps?.[0] && viewBackend === 'webgpu' ? scalarMaps[0] : null;
+  const supportsMapLegend = viewBackend === 'webgpu' || viewBackend === 'cpu';
+  const mapLegend = scalarMaps?.[0] && supportsMapLegend ? scalarMaps[0] : null;
   const thicknessStatus = useMemo(
-    () => (mapsShown && mapKind === 'thickness' && viewBackend === 'webgpu'
+    () => (mapsShown && mapKind === 'thickness' && supportsMapLegend
       ? thicknessAvailability(shownBodies, scalarMaps)
       : { unavailableReason: null, note: null }),
-    [mapsShown, mapKind, viewBackend, shownBodies, scalarMaps],
+    [mapsShown, mapKind, supportsMapLegend, shownBodies, scalarMaps],
   );
 
   return {

@@ -679,6 +679,7 @@
   "tree.row.editSketch3d": "3D 스케치에서 편집",
   "inspector.note.subdCapsG1": "캡: 비정규 정점 {vertices}개에서 G1 연속 ({caps}개 캡, Catmull-Clark {steps}단계); 극한 곡면 대비 최대 편차 {dev} mm ({pct})",
   "inspector.note.pctOfSize": "크기 대비 {pct}",
+  "inspector.note.subdCreaseWarn": "크리스·코너·경계 정점의 캡 편차가 {dev} mm({pct}, 0.2% 초과)입니다.",
   "frame.field.pointAxis": "점 {index} {axis}",
   "inspector.note.frameMember": "프레임 부재 {member}/{total}: 점 {from} → 점 {to}",
   "inspector.note.frameMemberMirrored": "프레임 부재 {member}/{total}: 점 {from} → 점 {to}, 대칭",

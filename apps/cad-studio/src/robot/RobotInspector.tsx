@@ -102,8 +102,16 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
         transform: transforms.get(i.id) ?? null,
       })),
     ];
-    // Exclude properly meshed gear-coupled part pairs whose tooth addenda intentionally overlap in AABB space (#1881).
+    // Exclude directly mated articulated joint parent-child pairs (whose hubs/bearings intentionally overlap
+    // in AABB space while having 0 B-Rep collision under the ≤ 0.05 mm press-fit policy, #1783)
+    // and properly meshed gear-coupled part pairs (#1881).
     let ignoredPairs: Set<string> | undefined;
+    for (const j of jointTree.joints) {
+      if (j.parent && j.child && j.parent !== j.child) {
+        if (!ignoredPairs) ignoredPairs = new Set<string>();
+        ignoredPairs.add(canonicalInterferencePairKey(j.parent, j.child));
+      }
+    }
     if (jointTree.couplings.length > 0) {
       const jointChildByKey = new Map(jointTree.joints.map(j => [j.key, j.child]));
       for (const g of gearLinesAt(jointTree, fk)) {

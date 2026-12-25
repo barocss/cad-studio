@@ -417,7 +417,8 @@ export function AssemblySdkInspectorSection({
             : t('assemble.panel.status.conflicting');
   const localizePairLabel = (pair: (typeof activePairs)[number], fallback: string) => {
     if (pair.classification === 'intentional') {
-      const kind = pair.intentionalKind ?? 'press-fit';
+      const rawKind = pair.intentionalKind ?? 'press-fit';
+      const kind = rawKind === 'press-fit' ? t('assemble.pair.kind.pressFit') : rawKind;
       return pair.inferred
         ? t('assemble.pair.intentionalInferred', { kind })
         : t('assemble.pair.intentional', { kind });
@@ -567,11 +568,11 @@ export function AssemblySdkInspectorSection({
                 onClick={() => handleSelectPair(pair.idA, pair.idB)}
                 className="flex h-auto w-full flex-col items-stretch gap-0.5 px-2 py-1 text-left font-mono text-[10px]"
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="truncate font-semibold text-foreground">{partDisplayName(pair.idA)} ∩ {partDisplayName(pair.idB)}</span>
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <span className="min-w-0 font-semibold text-foreground break-words">{partDisplayName(pair.idA)} ∩ {partDisplayName(pair.idB)}</span>
                   <Badge
                     variant={cls.tone === 'danger' ? 'destructive' : cls.tone === 'ok' ? 'secondary' : 'outline'}
-                    className="font-mono text-[9px]"
+                    className="shrink-0 font-mono text-[9px]"
                   >
                     {localizePairLabel(pair, cls.label)}
                   </Badge>
@@ -716,9 +717,9 @@ export function AssemblySdkInspectorSection({
           onValueChange={setExplodePct}
           className="h-1 w-full"
         />
-        <div className="mt-1 flex items-center justify-between gap-1.5">
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
           <span
-            className="font-mono text-[9.5px] text-muted-foreground"
+            className="min-w-0 font-mono text-[9.5px] text-muted-foreground"
             data-sdk-solve-status={report.solved.status}
             data-sdk-solver-display={solverDisplay.state}
           >
@@ -728,6 +729,7 @@ export function AssemblySdkInspectorSection({
             type="button"
             size="xs"
             variant="secondary"
+            className="shrink-0 whitespace-nowrap"
             data-sdk-export-ap242
             onClick={handleExportStep}
           >

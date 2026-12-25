@@ -196,6 +196,7 @@
   "fillet.notStartedHint": "Wait for the current part to finish evaluating.",
   "flatPattern.title": "Flat pattern · {name}",
   "flatPattern.blankSummary": "Blank size {w} × {h} mm · {bends} bend(s) · T {t} mm, K {k}",
+  "flatPattern.areaSummary": "Area {area} mm²",
   "flatPattern.editSharedRules": "Edit shared sheet rules",
   "flatPattern.openInHistory": "Open in History",
   "topology.solid": "Solid",

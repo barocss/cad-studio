@@ -60,9 +60,9 @@ export function CanvasVnTransformAndDiagnosticsSvg(props: CanvasVnTransformAndDi
             // Outward unit normal pointing away from the bottom toward the top edge for the rotate lollipop
             const upDx = n[0] - s[0];
             const upDy = n[1] - s[1];
-            const upLen = Math.hypot(upDx, upDy) || 1;
-            const ux = upDx / upLen;
-            const uy = upDy / upLen;
+            const upLen = Math.hypot(upDx, upDy);
+            const ux = upLen > 1e-4 ? upDx / upLen : 0;
+            const uy = upLen > 1e-4 ? upDy / upLen : -1;
             const rotKnobX = n[0] + ux * 20;
             const rotKnobY = n[1] + uy * 20;
             const badgeX = s[0] - ux * 18;

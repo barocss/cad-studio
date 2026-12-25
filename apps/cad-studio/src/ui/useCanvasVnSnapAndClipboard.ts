@@ -221,7 +221,6 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
 
   const commitNetworkToSketch = useCallback(
     (nextNet: CanvasVectorNetwork, transient = false) => {
-      selfCommitRef.current = true;
       onUpdateSketch(prev => {
         if (!prev) return prev;
         const prevShapes = getSketchShapes(prev);
@@ -260,6 +259,10 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
               ? prevActiveIdx
               : ordered.length - 1;
         const next = applyShapesToSketch(prev, ordered, targetIdx, { preserveRegions: true });
+        if (next === prev) return prev;
+        // Only mark selfCommit when sketch actually mutates; setting it before a no-op return
+        // leaves a stale flag that skips the next GCS constraint or Delete resync (#1785).
+        selfCommitRef.current = true;
         latestSketchRef.current = next;
         return next;
       }, transient ? { transient: true } : undefined);

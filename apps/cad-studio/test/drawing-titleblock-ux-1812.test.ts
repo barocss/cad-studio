@@ -47,3 +47,23 @@ test('DrawingAiCopilotBar preserves data-ai-action attributes and marks primary 
   assert.match(html, /data-ai-action="ask-ai-fix"[^>]*data-ai-tier="secondary"/);
   assert.match(html, /data-ai-action="gdt-review"[^>]*data-ai-tier="secondary"/);
 });
+
+test('#1783 resolveDrawingScopeMassGrams uses full assembly BOM mass in assembly scope and resolveBomMaterialLabel localizes Aluminium 6061', async () => {
+  const { resolveDrawingScopeMassGrams } = await import('../src/ui/drawing/projectionSheetBridge.ts');
+  const { resolveBomMaterialLabel } = await import('../src/ui/BomPanel.tsx');
+
+  const fakeBodies = [{ key: 'base', mass: 170.7, volume: 63222 } as unknown as NonNullable<Parameters<typeof resolveDrawingScopeMassGrams>[1]>[number]];
+  const fakeBom = {
+    lines: [
+      { mass: 170.7 },
+      { mass: 93.0 },
+      { mass: 87.0 },
+      { mass: 75.5 },
+      { mass: 18.4 },
+    ],
+  };
+  assert.equal(resolveDrawingScopeMassGrams({ kind: 'assembly' }, fakeBodies, null, fakeBom), 444.6);
+  assert.equal(resolveDrawingScopeMassGrams({ kind: 'part' }, fakeBodies, null, fakeBom), 170.7);
+  assert.equal(resolveBomMaterialLabel('Aluminium 6061', undefined, 'ko'), '알루미늄 6061');
+  assert.equal(resolveBomMaterialLabel('Aluminum 6061', undefined, 'ko'), '알루미늄 6061');
+});

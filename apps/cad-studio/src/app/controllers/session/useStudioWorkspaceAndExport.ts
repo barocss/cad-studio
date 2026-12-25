@@ -158,6 +158,8 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
       setBomOpen(false);
       setLibraryOpen(false);
     }
+    // #1786: Leaving Inspect/Design for Render or Draw must dismiss Section View so its bar never occludes Render Timeline or keeps Inspect active.
+    if (nextWorkspace === 'Render' || nextWorkspace === 'Draw') setSection(null);
     // #1022: Prevent Design planar-face/edge/vertex inspector from leaking into Assemble, and restore on Design return.
     if (nextWorkspace === 'Assemble') {
       setSelection(prev => {
@@ -196,7 +198,7 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     if (drawing && nextWorkspace !== 'Draw') {
       requestAnimationFrame(() => viewport.current?.fit());
     }
-  }, [chat, docNow, drawing, explodeStore, layout, manufactureTab, setBomOpen, setChat, setLibraryOpen, setPickFilter, setPreviewMode, setSelection, setToast]);
+  }, [chat, docNow, drawing, explodeStore, layout, manufactureTab, setBomOpen, setChat, setLibraryOpen, setPickFilter, setPreviewMode, setSection, setSelection, setToast]);
 
   const { showWorkspace, requestWorkspace, requestSketchWorkspace } = createWorkspaceNavigation({
     switchWhenReady: workspaceModeExit.switchWhenReady, readCommandDraft: commandDraft,

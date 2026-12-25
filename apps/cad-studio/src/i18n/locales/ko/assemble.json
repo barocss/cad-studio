@@ -86,6 +86,7 @@
   "assemble.panel.explodeMax": "최대 {mm} mm",
   "assemble.pair.intentional": "의도적 {kind} ✓",
   "assemble.pair.intentionalInferred": "의도적 {kind} ✓ (자동 추정)",
+  "assemble.pair.kind.pressFit": "압입",
   "assemble.pair.collision": "충돌",
   "assemble.pair.collisionExceeded": "충돌 · 허용치 초과",
   "assemble.pair.contact": "접촉",

@@ -2299,13 +2299,14 @@
   }
 }
 
-/* Float multi-selection constraint pill cleanly above the elevated bottom Views bar (>= 12px gap, 0px border touch — #113, #117, #202, #500) */
+/* Float multi-selection constraint pill & conflict banner cleanly below top header + sketch dock (never hidden behind header at y: 21.5 — #1785) */
 .studio.ia-3panel .viewport .sketch-floating-constraint-pill {
-  position: absolute;
-  bottom: 126px;
+  position: fixed;
+  top: calc(var(--topbar-h, 38px) + 64px);
+  bottom: auto;
   left: 50%;
   transform: translateX(-50%);
-  z-index: var(--z-hud);
+  z-index: var(--z-popover);
   white-space: nowrap;
 }
 

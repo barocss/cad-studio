@@ -188,10 +188,12 @@ export function resolveBomMaterialLabel(
   locale: 'en' | 'ko',
 ): string {
   const trimmed = (rawMaterial ?? '').trim();
+  const normalizeMaterialToken = (token: string) =>
+    token.toLowerCase().replace(/\baluminium\b/g, 'aluminum');
   const findPreset = (token: string) => {
-    const lower = token.toLowerCase();
+    const normalized = normalizeMaterialToken(token);
     return MATERIALS.find(
-      m => m.id.toLowerCase() === lower || m.label.toLowerCase() === lower,
+      m => normalizeMaterialToken(m.id) === normalized || normalizeMaterialToken(m.label) === normalized,
     );
   };
   if (trimmed && trimmed !== '—' && trimmed !== '-') {

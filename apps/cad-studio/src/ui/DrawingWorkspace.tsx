@@ -42,7 +42,7 @@ import { occurrenceLosses, occurrenceLossText } from './drawing/occurrenceLoss';
 import { drawingOccurrencePath } from '@barocss/cad-model/drawing/dimensionReferences';
 import { diameterRims } from './drawing/diameterRims';
 import { Button } from '@/components/ui/button';
-import { applyDimensionTextHeightToSheetMarkup, DEFAULT_PROJECTION_BOM_CONFIG, DEFAULT_PROJECTION_DETAIL_VIEW, exportProjectionSheetSvg, formatMassGrams, hasActiveProductionSheetFeatures, renderProjectionBreakViewSvg, resolveDrawingEffectiveMaterialLabel, shouldShowStaticDrawingPreview, totalDrawingMassGrams } from './drawing/projectionSheetBridge';
+import { applyDimensionTextHeightToSheetMarkup, DEFAULT_PROJECTION_BOM_CONFIG, DEFAULT_PROJECTION_DETAIL_VIEW, exportProjectionSheetSvg, formatMassGrams, hasActiveProductionSheetFeatures, renderProjectionBreakViewSvg, resolveDrawingEffectiveMaterialLabel, resolveDrawingScopeMassGrams, shouldShowStaticDrawingPreview } from './drawing/projectionSheetBridge';
 import { ALL_VIEW_IDS, VIEW_IDS, annotatedDetailLetters, isDetailRef, isPictorialView, isViewId, sectionsOf, withSections, type CircleSeparationMode, type DetailShape, type DimView, type DrawingFrame, type DrawingNote, type DrawingDimension, type DrawingSettings, type DrawingViews, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing';
 import { resolveInitialDrawingSettings, translateDrawingCanvasMessage } from './drawing/initialDrawingScope';
 import { ShortcutHelp } from './ShortcutHelp';
@@ -849,8 +849,8 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   const showProductionPreview = canShowStaticPreview && hasProductionExtras && (projectionConfig.previewTab ?? 'production') === 'production';
 
   const sheetEffectiveMassGrams = useMemo(
-    () => totalDrawingMassGrams(sheetPipeline.bodies, model),
-    [sheetPipeline.bodies, model],
+    () => resolveDrawingScopeMassGrams(scope, sheetPipeline.bodies, model, bom),
+    [scope, sheetPipeline.bodies, model, bom],
   );
   const sheetEffectiveMaterial = useMemo(
     () => settings.titleBlock?.material?.trim() || resolveDrawingEffectiveMaterialLabel(model, sheetPipeline.bodies, locale),

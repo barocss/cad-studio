@@ -760,6 +760,63 @@ export function appendMeshPayloadToDoc(
   });
 }
 
+/** Strips redundant leading `Mesh` prefixes (e.g. `"Mesh Mesh Box Mesh 1"` → `"Box Mesh 1"`). */
+export function stripDuplicateMeshPrefix(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return 'Body';
+  const stripped = trimmed.replace(/^(?:mesh\s+)+/i, '').trim();
+  return stripped || trimmed;
+}
+
+/** Appends a reconstructed exact B-Rep solid as a first-class `base-feature` node (#1781). */
+export function appendBrepSolidToDoc(
+  doc: StudioDoc,
+  brep: Brep,
+  name: string,
+): StudioDoc {
+  return withNode(doc, {
+    kind: 'base-feature',
+    name: stripDuplicateMeshPrefix(name) || 'B-Rep Solid',
+    brep,
+    units: 'mm',
+  });
+}
+
+export interface ConvergentRangeIssue {
+  readonly field: 'distanceToleranceMM' | 'normalAngleDeg' | 'featureRadiusMM' | 'featureDepthOrHeightMM' | 'cutOffsetZMM';
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly clamped: number;
+}
+
+/** Detects out-of-range convergent parameters for the active operation before clamping (#1781). */
+export function findConvergentOutOfRangeIssues(input: ConvergentParams): readonly ConvergentRangeIssue[] {
+  const issues: ConvergentRangeIssue[] = [];
+  const check = (
+    field: ConvergentRangeIssue['field'],
+    value: number,
+    bounds: { readonly min: number; readonly max: number },
+  ) => {
+    if (!Number.isFinite(value) || value < bounds.min || value > bounds.max) {
+      const clamped = !Number.isFinite(value)
+        ? bounds.min
+        : Math.min(bounds.max, Math.max(bounds.min, value));
+      issues.push({ field, value, min: bounds.min, max: bounds.max, clamped });
+    }
+  };
+  if (input.op === 'mesh-to-brep') {
+    check('distanceToleranceMM', input.distanceToleranceMM, CONVERGENT_BOUNDS.distanceToleranceMM);
+    check('normalAngleDeg', input.normalAngleDeg, CONVERGENT_BOUNDS.normalAngleDeg);
+  } else if (input.op === 'cylindrical-hole' || input.op === 'mounting-boss') {
+    check('featureRadiusMM', input.featureRadiusMM, CONVERGENT_BOUNDS.featureRadiusMM);
+    check('featureDepthOrHeightMM', input.featureDepthOrHeightMM, CONVERGENT_BOUNDS.featureDepthOrHeightMM);
+  } else if (input.op === 'datum-plane-cut') {
+    check('cutOffsetZMM', input.cutOffsetZMM, CONVERGENT_BOUNDS.cutOffsetZMM);
+  }
+  return issues;
+}
+
 export function appendMoldToolingToDoc(
   doc: StudioDoc,
   cavityMesh: MeshPayload,

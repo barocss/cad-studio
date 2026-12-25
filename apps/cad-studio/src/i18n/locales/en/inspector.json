@@ -679,6 +679,7 @@
   "tree.row.editSketch3d": "Edit in 3D Sketch",
   "inspector.note.subdCapsG1": "Caps: G1 at {vertices} irregular vertices ({caps} caps, {steps} Catmull-Clark steps); max deviation from the limit surface {dev} mm ({pct})",
   "inspector.note.pctOfSize": "{pct} of its size",
+  "inspector.note.subdCreaseWarn": "At crease, corner or boundary vertices the caps are {dev} mm from the limit ({pct}, past 0.2%).",
   "frame.field.pointAxis": "Point {index} {axis}",
   "inspector.note.frameMember": "Frame member {member} of {total}: point {from} → point {to}",
   "inspector.note.frameMemberMirrored": "Frame member {member} of {total}: point {from} → point {to}, mirrored",

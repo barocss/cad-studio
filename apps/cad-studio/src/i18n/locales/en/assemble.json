@@ -86,6 +86,7 @@
   "assemble.panel.explodeMax": "max {mm} mm",
   "assemble.pair.intentional": "Intentional {kind} ✓",
   "assemble.pair.intentionalInferred": "Intentional {kind} ✓ (inferred)",
+  "assemble.pair.kind.pressFit": "press-fit",
   "assemble.pair.collision": "Collision",
   "assemble.pair.collisionExceeded": "Collision · Allowance Exceeded",
   "assemble.pair.contact": "Contact",

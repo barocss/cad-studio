@@ -195,7 +195,8 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
   const source = useMemo(() => drawingSourceRevision(doc, scope), [doc, scope.kind]);
   // (O147 B2: the BOM, when the BOM table or the balloons read it — every document evaluated in the engine worker.)
   const wantsBom = (!!settings.balloons && settings.sheetContext?.balloonsHere !== false) || !!settings.tables?.some(x => x.from === 'bom');
-  const readBom = wantsBom || drawingSetWantsBom;
+  // #1783: Always compute assembly BOM when scope is 'assembly' so the title block shows full assembly mass instead of base-part-only mass.
+  const readBom = wantsBom || drawingSetWantsBom || (scope.kind === 'assembly' && (doc.instances?.length ?? 0) > 0);
   const [bomRead, setBomRead] = useState<{ doc: StudioDoc; title: string; engine: EngineClient; workerSession: number | undefined; result: { bom: Bom } | { error: string } } | null>(null);
   const currentBom = readBom && bomRead?.doc === doc && bomRead.title === title && bomRead.engine === engine && bomRead.workerSession === workerSession ? bomRead.result : null;
   const bom = currentBom && 'bom' in currentBom ? currentBom.bom : null;

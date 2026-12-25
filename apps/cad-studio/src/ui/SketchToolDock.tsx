@@ -544,6 +544,9 @@ export function SketchToolDock({
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        // Close open flyout/popover BEFORE global canvas Escape handler clears selection (#1785).
+        event.preventDefault();
+        event.stopImmediatePropagation();
         setOpenFlyout(null);
         setActiveModifyPill(null);
         if (shouldCancelPendingConstraintOnKeyDown(event.key, pendingConstraintId)) {
@@ -553,10 +556,10 @@ export function SketchToolDock({
       }
     };
     window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
       window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
     };
   }, [activeModifyPill, onCancelPendingConstraint, openFlyout, pendingConstraintId]);
 

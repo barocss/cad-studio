@@ -89,7 +89,9 @@ const RAIL_ITEMS: readonly RailItemDef[] = Object.freeze([
 
 function isRailItemActive(id: WorkbenchRailModeId, rail: WorkbenchRailProps): boolean {
   if (rail.sketching) return id === 'Sketch';
-  if (rail.inspecting) return id === 'Inspect';
+  if (rail.inspecting && (rail.activeWorkspace === 'Design' || rail.activeWorkspace === 'Assemble')) {
+    return id === 'Inspect';
+  }
   if (rail.activeWorkspace === 'Design') {
     if (rail.pointerSelectMode && !rail.hasActiveCommand) return id === 'Select';
     return id === 'Design';

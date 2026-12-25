@@ -617,6 +617,32 @@ export function totalDrawingMassGrams(
 }
 
 /**
+ * Resolves the title-block mass (grams) for the active drawing scope (#1783).
+ * In `'assembly'` scope, sums all non-plate BOM lines (full assembly mass) when BOM data is available,
+ * falling back to `totalDrawingMassGrams(bodies, doc)` for single-part drawings.
+ */
+export function resolveDrawingScopeMassGrams(
+  scope: { readonly kind: string } | null | undefined,
+  bodies: readonly BodyResult[] | null | undefined,
+  doc?: StudioDoc | null,
+  bom?: { readonly lines: readonly { readonly mass?: number; readonly plate?: unknown }[] } | null,
+): number | undefined {
+  if (scope?.kind === 'assembly' && bom?.lines?.length) {
+    let total = 0;
+    let hasAny = false;
+    for (const line of bom.lines) {
+      if (line.plate) continue;
+      if (typeof line.mass === 'number' && Number.isFinite(line.mass) && line.mass > 0) {
+        total += line.mass;
+        hasAny = true;
+      }
+    }
+    if (hasAny) return Math.round(total * 10) / 10;
+  }
+  return totalDrawingMassGrams(bodies, doc);
+}
+
+/**
  * Resolves the effective human-readable material label for the drawing's target solid body(ies) (#1464).
  */
 export function resolveDrawingEffectiveMaterialLabel(

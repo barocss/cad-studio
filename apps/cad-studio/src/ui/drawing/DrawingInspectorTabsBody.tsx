@@ -142,7 +142,7 @@ export function DrawingInspectorTabsBody(props: DrawingInspectorTabsBodyProps) {
     if (activeTab === 'sheet') {
       return <>
         <SheetSettings
-          sheet={{ bodyScope, scopeRead, scope, bodies: sheetPipeline.bodies, views, layout, sectionA: liveSectionA, sectionList: liveSectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }}
+          sheet={{ bodyScope, scopeRead, scope, bodies: sheetPipeline.bodies, bom: sheetPipeline.bom, views, layout, sectionA: liveSectionA, sectionList: liveSectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }}
           settings={settings} wholeSettings={wholeSettings} sourceDoc={sourceDoc} fileName={fileName}
           onChange={next => a().onChange(next)}
           onToast={toast => a().onToast(toast)}

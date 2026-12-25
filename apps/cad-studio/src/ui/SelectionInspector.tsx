@@ -278,6 +278,18 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
         pct: localizedPct,
       });
     }
+    const subdCreaseMatch = /^At crease, corner or boundary vertices the caps are\s+([0-9.eE+-]+)\s*mm from the limit\s*\(([^,)]+),\s*past 0\.2%\)/i.exec(raw);
+    if (subdCreaseMatch) {
+      const rawPct = subdCreaseMatch[2].trim();
+      const pctOfSize = /^([0-9.eE+-]+%)\s+of\s+its\s+size$/i.exec(rawPct);
+      const localizedPct = pctOfSize
+        ? translate('inspector.note.pctOfSize', { pct: pctOfSize[1] })
+        : rawPct;
+      return translate('inspector.note.subdCreaseWarn', {
+        dev: subdCreaseMatch[1],
+        pct: localizedPct,
+      });
+    }
     const bendMatch = /^([^:]+):\s*([0-9.]+°),\s*allowance\s*([0-9.]+ mm),\s*setback\s*([0-9.]+ mm),\s*deduction\s*([0-9.-]+ mm)(.*)$/i.exec(raw);
     if (bendMatch) {
       const rawBendName = bendMatch[1].trim();

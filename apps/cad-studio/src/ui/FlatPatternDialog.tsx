@@ -183,6 +183,34 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
     }
   }
   const placedLabels = layoutFlatPatternLabels(labelInputs, cutoutObstacles);
+  const flatAreaMm2 = (() => {
+    let signedTotal = 0;
+    let hasLoopArea = false;
+    for (const loop of flatLoops) {
+      const pts: [number, number][] = [];
+      for (const seg of loop.segments) {
+        if ('from' in seg && seg.from) pts.push([seg.from[0], seg.from[1]]);
+        else if ('center' in seg && seg.center && 'radius' in seg && typeof seg.radius === 'number') {
+          const area = Math.PI * seg.radius * seg.radius;
+          signedTotal += loop.hole ? -area : area;
+          hasLoopArea = true;
+        }
+      }
+      if (pts.length >= 3) {
+        let a2 = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const [x0, y0] = pts[i]!;
+          const [x1, y1] = pts[(i + 1) % pts.length]!;
+          a2 += x0 * y1 - x1 * y0;
+        }
+        const loopArea = Math.abs(a2) * 0.5;
+        signedTotal += loop.hole ? -loopArea : loopArea;
+        hasLoopArea = true;
+      }
+    }
+    const resolved = hasLoopArea && signedTotal > 1e-3 ? signedTotal : w * h;
+    return Number.isFinite(resolved) && resolved > 0 ? resolved : w * h;
+  })();
 
   const modal = (
     <>
@@ -191,7 +219,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
     <Icon name="straighten" className="accent" />
     <div style={{ flex: 1, minWidth: 0 }}>
       <div className="toast-title">{t('flatPattern.title', { name })}</div>
-      <div className="toast-hint">{t('flatPattern.blankSummary', { w: f2(w), h: f2(h), bends: flatBends.length, t: f2(Number.isFinite(flat.thickness) ? flat.thickness : 0), k: flat.kFactor ?? '—' })} · {formatFlatPatternPartLabel(String(flat.fixedFace ?? ''), 0, locale)}</div>
+      <div className="toast-hint" data-flat-pattern-summary="true">{t('flatPattern.blankSummary', { w: f2(w), h: f2(h), bends: flatBends.length, t: f2(Number.isFinite(flat.thickness) ? flat.thickness : 0), k: flat.kFactor ?? '—' })} · {t('flatPattern.areaSummary', { area: f2(flatAreaMm2) })} · {formatFlatPatternPartLabel(String(flat.fixedFace ?? ''), 0, locale)}</div>
       {onEditSharedRules && <div className="toast-hint">{t('flatPattern.sharedRulesHint')}
         <Button variant="ghost" onClick={onEditSharedRules}>{t('flatPattern.editSharedRules')}</Button>
       </div>}
