@@ -228,6 +228,7 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Step roll-over': '단차 롤오버',
   'Keep top edge': '상단 모서리 유지',
   'Face overflow': '면 경계 처리',
+  'Corner solution': '코너 해법',
   Plane: '기준 평면',
   'Plane at': '평면 위치',
   'Spread over': '배열 범위',
@@ -1106,6 +1107,10 @@ const AXIS_CHOICE_FIELD_KEYS: ReadonlySet<string> = Object.freeze(new Set(['axis
  */
 export function translateFieldChoiceLabel(locale: StudioLocale, fieldKey: string, label: string): string {
   const cleaned = label.replace(/\s*\(n\d+\)\s*$/i, '').trim();
+  if (fieldKey === 'cornerSolution') {
+    if (cleaned === 'Hollow') return studioT(locale, 'hud.choice.hollow');
+    if (cleaned === 'Raised') return studioT(locale, 'hud.choice.raised');
+  }
   if (AXIS_CHOICE_FIELD_KEYS.has(fieldKey) && (cleaned === 'X' || cleaned === 'Y' || cleaned === 'Z')) {
     return locale === 'en' ? cleaned : translateNodeChoiceLabel(locale, `${cleaned} axis`);
   }
