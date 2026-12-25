@@ -137,6 +137,28 @@ export function paletteList(
         }
       }
       if (
+        c.id === 'offset-plane'
+        || c.id === 'midplane'
+        || c.id === 'plane-at-angle'
+        || c.id === 'three-point-plane'
+        || c.id === 'tangent-plane'
+        || c.id === 'plane-along-path'
+      ) {
+        for (const kw of ['기준 평면', '기준평면', '참조 평면', 'datum plane', 'reference plane']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'fill-feature-pattern') {
+        for (const kw of ['채우기 패턴', '채우기패턴', 'fill pattern']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'coil' || c.id === 'smooth-screw' || c.id === 'face-thread') {
+        for (const kw of ['나선', '헬릭스', '나선형', 'helix', 'spiral']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (
         c.id === 'panel-cutout'
         || c.id === 'plastic-rest'
         || c.id === 'connector'

@@ -394,6 +394,9 @@ export function wrapFrameCommand(base: Command): Command {
       if (pickedSketch !== null) {
         return { ...baseDefaults, skeleton: 'sketch', sketchRef: String(pickedSketch) };
       }
+      if (choices.length === 1 && ctx.bodies.length === 0 && baseDefaults.skeleton !== 'edges') {
+        return { ...baseDefaults, skeleton: 'sketch', sketchRef: choices[0]!.value };
+      }
       return { ...baseDefaults, sketchRef: choices[0]?.value ?? '' };
     },
     fields(ctx: Ctx, values: Values) {

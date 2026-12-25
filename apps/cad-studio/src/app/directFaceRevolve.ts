@@ -16,7 +16,7 @@ import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { CadNumericPolicy } from '@barocss/cad';
 import { ribAttachment } from '@barocss/cad-model/app/attachedRibCommand';
 import { refOf } from '@barocss/cad-model/app';
-import { withNode } from '@barocss/cad-model/doc';
+import { withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { refusal } from '@barocss/cad-model/engine';
 import { isCombineHudCommandId, wrapCombineCommand } from './combineCommand';
 import {
@@ -940,7 +940,49 @@ function wrapSheetLoftedFlangeCommand(base: Command): Command {
   };
 }
 
+const DATUM_CONSTRUCT_WRAPPED = new WeakMap<Command, Command>();
+
+/** Computes the next non-empty auto-incremented default datum name (`Axis1`, `Axis2` / `Pt1`, `Pt2`, #1913). */
+export function nextDefaultDatumName(doc: StudioDoc, prefix: 'Axis' | 'Pt'): string {
+  const used = new Set<string>();
+  for (const node of doc.nodes) {
+    if (node.kind !== 'skeleton') continue;
+    const raw = (node as { name?: string }).name;
+    if (typeof raw === 'string' && raw.trim()) {
+      used.add(raw.trim().replace(/\s+/g, '').toLowerCase());
+    }
+  }
+  const lowerPrefix = prefix.toLowerCase();
+  let n = 1;
+  while (used.has(`${lowerPrefix}${n}`)) n += 1;
+  return `${prefix}${n}`;
+}
+
+function wrapDatumConstructCommand(base: Command): Command {
+  const prefix: 'Axis' | 'Pt' = base.id === 'construct-axis' ? 'Axis' : 'Pt';
+  return {
+    ...base,
+    defaults: ctx => {
+      const baseDefaults = base.defaults ? base.defaults(ctx) : {};
+      const existingName = typeof baseDefaults.name === 'string' ? baseDefaults.name.trim() : '';
+      return {
+        ...baseDefaults,
+        name: existingName || nextDefaultDatumName(ctx.doc, prefix),
+      };
+    },
+  };
+}
+
 export function resolveStudioCommand(cmd: Command): Command {
+  if (cmd.id === 'construct-axis' || cmd.id === 'construct-point') {
+    let wrapped = DATUM_CONSTRUCT_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapDatumConstructCommand(cmd);
+      DATUM_CONSTRUCT_WRAPPED.set(cmd, wrapped);
+      DATUM_CONSTRUCT_WRAPPED.set(wrapped, wrapped);
+    }
+    return wrapped;
+  }
   if (SHEET_FORMING_UV_COMMAND_IDS.has(cmd.id)) {
     let wrapped = SHEET_FORMING_UV_WRAPPED.get(cmd);
     if (!wrapped) {

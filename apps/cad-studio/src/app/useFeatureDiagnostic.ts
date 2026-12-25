@@ -71,6 +71,7 @@ export function awaitingSelectionGuidance(
   selection: Selection,
   directCount?: number,
   commandAvailable = false,
+  values?: Readonly<Record<string, unknown>>,
 ): AwaitingSelectionGuidance | null {
   const edgeCount = selection.edges.length;
   const faceCount = selection.faces.length;
@@ -123,6 +124,15 @@ export function awaitingSelectionGuidance(
   }
   if (commandId === 'mirror') {
     return bodyCount === 0 && faceCount === 0 && !commandAvailable ? GUIDE_MIRROR : null;
+  }
+  if (commandId === 'frame') {
+    const skel = values?.skeleton;
+    if (skel === 'edges' && edgeCount === 0 && sketchCount === 0) {
+      return { badge: 'pick path', hint: studioT(loadStudioLocale(), 'hud.guidance.frameHint') };
+    }
+    if (skel === 'sketch' && !String(values?.sketchRef ?? '').trim()) {
+      return { badge: 'pick path', hint: studioT(loadStudioLocale(), 'hud.guidance.frameHint') };
+    }
   }
   return null;
 }

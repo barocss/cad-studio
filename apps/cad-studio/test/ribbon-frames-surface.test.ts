@@ -122,3 +122,32 @@ test('Mesh Labs & Frame Labs Wave 10B guards: unique mesh naming, decimate keep 
   // 6. Flat pattern modal command does not linger as Repeat Last Command (`전개도 ⇧R`) across domain switches
   assert.equal(isTrackableModelCommandId('sheet-flat-pattern'), false);
 });
+
+test('#1891: Frame Labs defaults to single sketch path without placing lock, exposes selection guidance, and localizes End Cap CAP_END refusal', async () => {
+  const { commands } = await import('@barocss/cad-model/app');
+  const { emptyDoc, withNode } = await import('@barocss/cad-model/doc');
+  const { resolveStudioCommand } = await import('../src/app/directFaceRevolve');
+  const { awaitingSelectionGuidance } = await import('../src/app/useFeatureDiagnostic');
+  const { localizeExtraValidationHint, localizeExtraValidationTitle } = await import('../src/ui/FeatureFailureNotice');
+
+  // 1. Single rectangle sketch doc -> launching Frame auto-selects skeleton='sketch' with sketchRef='0'
+  const sketchDoc = withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [80, 60] });
+  const wrappedFrame = resolveStudioCommand(commands.find(c => c.id === 'frame')!);
+  const defaults = wrappedFrame.defaults!({ doc: sketchDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } });
+  assert.equal(defaults.skeleton, 'sketch', 'Frame on single-sketch doc must auto-select sketch skeleton');
+  assert.equal(defaults.sketchRef, '0');
+
+  // 2. Frame edges mode with 0 selected edges returns neutral selection guidance instead of silent empty state
+  const guide = awaitingSelectionGuidance('frame', { faces: [], edges: [], bodies: [] }, 0, false, { skeleton: 'edges' });
+  assert.ok(guide, 'Frame edges mode with 0 selection must show selection guidance');
+  assert.equal(guide.badge, 'pick path');
+
+  // 3. End Cap refusal title & secondary hint localize cleanly to Korean
+  const koTitle = localizeExtraValidationTitle('The end cap does not fit that end', 'ko');
+  const koHint = localizeExtraValidationHint(
+    'A cap sits on a square end (not a mitre, butt, cope or trim); a plug (inset) needs a section with one bore.',
+    'ko',
+  );
+  assert.ok(koTitle && /엔드 캡/.test(koTitle), `Expected localized End Cap title, got: ${koTitle}`);
+  assert.ok(koHint && /직각\(90°\)/.test(koHint) && !/square end/i.test(koHint), `Expected localized End Cap hint, got: ${koHint}`);
+});

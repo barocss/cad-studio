@@ -1971,3 +1971,53 @@ test('i18n & trademark guard [25]: #1640 zero third-party CAD trademarks in keym
     }
   }
 });
+
+test('#1913: Datum Axis/Point pre-populate non-empty Name, localize fields/options, and Offset Plane re-edit keeps Reference plane / face + localized viewport labels', async () => {
+  const { commands, editCommand } = await import('@barocss/cad-model/app');
+  const { withNode } = await import('@barocss/cad-model/doc');
+  const { resolveStudioCommand } = await import('../src/app/directFaceRevolve');
+  const { translateHudFieldLabel, translateNodeChoiceLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { withOffsetPlaneEditHandles } = await import('../src/viewport/gizmos/historyEditGizmo');
+  const { formatConstructionPlaneLabel } = await import('../src/viewport/constructionPlanes');
+
+  // 1. Datum Axis & Datum Point auto-increment non-empty default Name (Axis1 -> Axis2, Pt1 -> Pt2)
+  const axisCmd = resolveStudioCommand(commands.find(c => c.id === 'construct-axis')!);
+  const pointCmd = resolveStudioCommand(commands.find(c => c.id === 'construct-point')!);
+  const emptyCtx: Ctx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  assert.equal(axisCmd.defaults!(emptyCtx).name, 'Axis1');
+  assert.equal(pointCmd.defaults!(emptyCtx).name, 'Pt1');
+
+  const docWithAxis1 = withNode(emptyDoc(), { kind: 'skeleton', name: 'Axis1', points: [[0, 0, 0], [0, 0, 20]], segments: [[0, 1]] });
+  const docWithPt1 = withNode(docWithAxis1, { kind: 'skeleton', name: 'Pt1', points: [[1, 2, 3]], segments: [] });
+  const secondCtx: Ctx = { doc: docWithPt1, bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  assert.equal(axisCmd.defaults!(secondCtx).name, 'Axis2');
+  assert.equal(pointCmd.defaults!(secondCtx).name, 'Pt2');
+
+  // 2. Datum & Normal dropdown KO i18n
+  assert.equal(translateHudFieldLabel('ko', 'Start point'), '시작점');
+  assert.equal(translateHudFieldLabel('ko', 'End point'), '끝점');
+  assert.equal(translateHudFieldLabel('ko', 'P1 X, Y, Z'), '시작점 (P1) X, Y, Z');
+  assert.equal(translateHudFieldLabel('ko', 'P2 X, Y, Z'), '끝점 (P2) X, Y, Z');
+  assert.equal(translateHudFieldLabel('ko', 'Point'), '기준점');
+  assert.equal(translateHudFieldLabel('ko', 'Name'), '이름');
+  assert.equal(translateNodeChoiceLabel('ko', 'Custom / Picked X, Y, Z'), '사용자 지정 / 선택 좌표 (X, Y, Z)');
+  assert.equal(translateNodeChoiceLabel('ko', 'Default'), '기본');
+
+  // 3. Offset Plane re-edit preserves Reference plane / face (`source`) field & localizes viewport labels
+  const planeDoc = withNode(emptyDoc(), {
+    kind: 'offset-plane',
+    source: { kind: 'plane', plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] } },
+    offset: 15,
+  });
+  const rawEdit = editCommand(0, planeDoc.nodes, planeDoc)!;
+  const wrappedEdit = withOffsetPlaneEditHandles(rawEdit, 0, planeDoc.nodes);
+  const editCtx: Ctx = { doc: planeDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  const editDefaults = wrappedEdit.defaults!(editCtx);
+  const editFields = wrappedEdit.fields!(editCtx, editDefaults);
+  assert.equal(editDefaults.source, 'datum:xy');
+  assert.ok(editFields.some(f => f.key === 'source' && f.label === 'Reference plane / face'), 'Offset plane re-edit must preserve Reference plane / face field');
+
+  assert.equal(formatConstructionPlaneLabel('Offset plane · 15 mm', 'ko'), '오프셋 평면 · 15 mm');
+  assert.equal(formatConstructionPlaneLabel('Preview · Offset plane · 25 mm', 'ko'), '미리보기 · 오프셋 평면 · 25 mm');
+  assert.equal(formatConstructionPlaneLabel('Preview · Offset plane · 25 mm', 'en'), 'Preview · Offset plane · 25 mm');
+});

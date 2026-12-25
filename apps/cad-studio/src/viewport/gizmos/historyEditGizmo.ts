@@ -477,6 +477,51 @@ export function constructionPlaneEditTargetIndex(cmd: Command | null | undefined
   return typeof idx === 'number' ? idx : null;
 }
 
+const OFFSET_PLANE_DATUM_PLANES = {
+  xy: { origin: [0, 0, 0] as Vec3, normal: [0, 0, 1] as Vec3, xAxis: [1, 0, 0] as Vec3 },
+  xz: { origin: [0, 0, 0] as Vec3, normal: [0, -1, 0] as Vec3, xAxis: [1, 0, 0] as Vec3 },
+  yz: { origin: [0, 0, 0] as Vec3, normal: [1, 0, 0] as Vec3, xAxis: [0, 1, 0] as Vec3 },
+};
+
+function offsetPlaneDatumKey(plane: { readonly origin: readonly number[]; readonly normal: readonly number[] }): 'datum:xy' | 'datum:xz' | 'datum:yz' | null {
+  const [ox, oy, oz] = plane.origin;
+  if (Math.hypot(ox, oy, oz) > 1e-6) return null;
+  const [nx, ny, nz] = plane.normal;
+  const len = Math.hypot(nx, ny, nz);
+  if (len <= 1e-9) return null;
+  const ux = nx / len, uy = ny / len, uz = nz / len;
+  if (Math.abs(ux) < 1e-6 && Math.abs(uy) < 1e-6 && Math.abs(Math.abs(uz) - 1) < 1e-6) return 'datum:xy';
+  if (Math.abs(ux) < 1e-6 && Math.abs(Math.abs(uy) - 1) < 1e-6 && Math.abs(uz) < 1e-6) return 'datum:xz';
+  if (Math.abs(Math.abs(ux) - 1) < 1e-6 && Math.abs(uy) < 1e-6 && Math.abs(uz) < 1e-6) return 'datum:yz';
+  return null;
+}
+
+function describeOffsetPlaneSource(
+  source: Extract<ModelNode, { kind: 'offset-plane' }>['source'],
+  nodes: readonly ModelNode[],
+): { readonly value: string; readonly label: string } {
+  if (source.kind === 'plane') {
+    const datumKey = offsetPlaneDatumKey(source.plane);
+    if (datumKey === 'datum:xy') return { value: 'datum:xy', label: 'XY (top datum)' };
+    if (datumKey === 'datum:xz') return { value: 'datum:xz', label: 'XZ (front datum)' };
+    if (datumKey === 'datum:yz') return { value: 'datum:yz', label: 'YZ (right datum)' };
+    const [ox, oy, oz] = source.plane.origin.map(v => Math.round(v * 100) / 100);
+    return { value: 'source:current', label: `Plane (${ox}, ${oy}, ${oz})` };
+  }
+  if (source.kind === 'plane-ref') {
+    const refNode = nodes[source.planeRef];
+    const refLabel = refNode && 'name' in refNode && typeof refNode.name === 'string' && refNode.name.trim()
+      ? refNode.name.trim()
+      : `Plane #${source.planeRef + 1}`;
+    return { value: `plane:${source.planeRef}`, label: refLabel };
+  }
+  if (source.kind === 'face') {
+    const faceLabel = source.faces?.length ? source.faces.join(', ') : 'Face';
+    return { value: 'source:current', label: faceLabel };
+  }
+  return { value: 'source:current', label: 'Reference plane' };
+}
+
 export function withOffsetPlaneEditHandles(
   baseEdit: Command,
   index: number,
@@ -484,13 +529,52 @@ export function withOffsetPlaneEditHandles(
 ): Command {
   const targetNode = nodes[index];
   if (!targetNode || targetNode.kind !== 'offset-plane') return baseEdit;
+  const currentSource = describeOffsetPlaneSource(targetNode.source, nodes);
+  const datumOptions = [
+    { value: 'datum:xy', label: 'XY (top datum)' },
+    { value: 'datum:xz', label: 'XZ (front datum)' },
+    { value: 'datum:yz', label: 'YZ (right datum)' },
+  ];
+  const sourceOptions = datumOptions.some(o => o.value === currentSource.value)
+    ? datumOptions
+    : [currentSource, ...datumOptions];
   const wrapped: Command = {
     ...baseEdit,
+    defaults: c => ({
+      source: currentSource.value,
+      ...(baseEdit.defaults ? baseEdit.defaults(c) : {}),
+    }),
+    fields: (c, v) => {
+      const existing = baseEdit.fields ? baseEdit.fields(c, v) : [];
+      if (existing.some(f => f.key === 'source')) return existing;
+      return [
+        {
+          key: 'source',
+          label: 'Reference plane / face',
+          kind: 'choice' as const,
+          options: sourceOptions,
+        },
+        ...existing,
+      ];
+    },
     build: baseEdit.build
       ? (c, v) => {
           const built = baseEdit.build!(c, v);
-          const synced = syncSplitPlanesFromConstructionPlanes(built, c.doc.nodes, built.nodes);
-          return synced === built.nodes ? built : { ...built, nodes: synced };
+          const sourceVal = String(v.source ?? currentSource.value);
+          const nextNodes = sourceVal !== currentSource.value && (sourceVal === 'datum:xy' || sourceVal === 'datum:xz' || sourceVal === 'datum:yz')
+            ? built.nodes.map((n, k) => {
+                if (k !== index || n.kind !== 'offset-plane') return n;
+                const datum = sourceVal === 'datum:xy'
+                  ? OFFSET_PLANE_DATUM_PLANES.xy
+                  : sourceVal === 'datum:xz'
+                    ? OFFSET_PLANE_DATUM_PLANES.xz
+                    : OFFSET_PLANE_DATUM_PLANES.yz;
+                return { ...n, source: { kind: 'plane' as const, plane: datum } };
+              })
+            : built.nodes;
+          const nextDoc = nextNodes === built.nodes ? built : { ...built, nodes: nextNodes };
+          const synced = syncSplitPlanesFromConstructionPlanes(nextDoc, c.doc.nodes, nextDoc.nodes);
+          return synced === nextDoc.nodes ? nextDoc : { ...nextDoc, nodes: synced };
         }
       : undefined,
     handles: (c, v) => {

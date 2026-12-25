@@ -1123,6 +1123,9 @@ export function translateNodeChoiceLabel(locale: StudioLocale, label: string): s
   if (cleaned === 'Linear slots') return studioT(locale, 'hud.vent.pattern.linear');
   if (cleaned === 'Honeycomb') return studioT(locale, 'hud.vent.pattern.honeycomb');
   if (cleaned === 'Radial rings') return studioT(locale, 'hud.vent.pattern.radial');
+  if (cleaned === 'Custom / Picked X, Y, Z') return studioT(locale, 'hud.option.customPickedXyz');
+  if (cleaned === 'Custom X, Y, Z') return studioT(locale, 'hud.option.customXyz');
+  if (cleaned === 'Default') return studioT(locale, 'hud.option.default');
   const direct = ISSUE719_BATCH3_TABLES.choice[locale][cleaned];
   if (direct) return direct;
   if (locale === 'ko') {
@@ -1307,6 +1310,12 @@ const HUD_FACE_TABLES: Readonly<Record<StudioLocale, Readonly<Record<string, str
 const UNIT_ONLY_PAREN_RE = /^(?:mm|cm|m|in|deg|°|%|N|N·mm|g|kg|Hz|s|ms)$/i;
 
 export function translateHudFieldLabel(locale: StudioLocale, rawLabel: string): string {
+  if (rawLabel === 'Start point') return studioT(locale, 'hud.field.startPoint');
+  if (rawLabel === 'End point') return studioT(locale, 'hud.field.endPoint');
+  if (rawLabel === 'P1 X, Y, Z') return studioT(locale, 'hud.field.p1Coords');
+  if (rawLabel === 'P2 X, Y, Z') return studioT(locale, 'hud.field.p2Coords');
+  if (rawLabel === 'Point') return studioT(locale, 'hud.field.point');
+  if (rawLabel === 'Name') return studioT(locale, 'hud.field.name');
   if (!HUD_FACE_TABLES[locale]) return rawLabel;
   const direct = ISSUE719_BATCH3_TABLES.field[locale][rawLabel];
   if (direct) return direct;
