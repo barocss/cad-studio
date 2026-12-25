@@ -667,3 +667,56 @@ test('#1815 & #1807: fixed 0-DOF hides contradictory Angle 1 direct drive, near-
   const parity = findMissingI18nKeys('en', 'ko');
   assert.equal(parity.ok, true, `i18n parity mismatch: ${JSON.stringify(parity)}`);
 });
+
+test('#1797 assembly regressions: clearance overlap-centroid guide fallback & mates folder in ModelTree', async () => {
+  const { computeClearancePairGuideLine } = await import('../src/viewport/clearanceDisplay.ts');
+  const { flattenModelTree } = await import('../src/ui/modelTree/modelTreeModel.ts');
+
+  const identity = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  // Overlap pair with overlap-a overlay but without band-a/band-b still produces a 0 mm guide badge.
+  const overlapGuide = computeClearancePairGuideLine({
+    version: 1 as never,
+    request: 2,
+    revision: 'r2',
+    near: 5,
+    stage: 'overlaps',
+    pairs: [{ a: 'p1/b0', b: 'p2/b0', state: 'overlap', minGap: 0, overlap: { volume: 807.69 } } as never],
+    overlays: [
+      {
+        id: 'p1/b0|p2/b0|overlap-a',
+        bodyKey: 'p1/b0',
+        positions: new Float32Array([10, 0, 0, 20, 0, 0, 15, 10, 0]),
+        normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+        indices: new Uint32Array([0, 1, 2]),
+        colors: new Float32Array([1, 0, 0, 1, 0, 0, 1, 0, 0]),
+        model: identity,
+        state: 'overlap',
+        hatched: false,
+        opacity: 0.65,
+      },
+    ],
+  });
+  assert.ok(overlapGuide, 'Overlap pair without band overlays must still produce a 0 mm guide badge');
+  assert.equal(overlapGuide.label, '0 mm');
+
+  // flattenModelTree emits a 'mates' folder and mate rows when mates are present.
+  const rows = flattenModelTree({
+    bodies: [],
+    fresh: true,
+    expandedBodies: new Set(),
+    bodySteps: () => [],
+    planes: [],
+    sketches: [],
+    skeletons: [],
+    instances: [],
+    openPaths: new Set(),
+    singleSelectedInstance: null,
+    mates: [
+      { id: 'm1', kind: 'coincident', a: { part: 'inst1', face: 'n0.top' }, b: { part: 'inst2', face: 'n0.bottom' } } as never,
+    ],
+    cuts: [],
+    direct: [],
+  });
+  assert.ok(rows.some(r => r.data.kind === 'head' && r.data.section === 'mates' && r.data.count === 1));
+  assert.ok(rows.some(r => r.data.kind === 'mate' && r.data.id === 'm1'));
+});

@@ -183,9 +183,18 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
 
   return <div className="card" aria-label="Print layers" style={{ padding: '6px 10px', maxWidth: 420 }}>
     <div role="status">
-      {reason ?? state.error ?? (state.stage !== 'ready'
-        ? t('mfg.print.layersPending')
-        : t('mfg.print.bedZContours', { z: d!.layer.z.toFixed(3), count: d!.layer.contours.length }))}
+      {(() => {
+        const rawStatus = reason ?? state.error;
+        if (rawStatus) {
+          if (/^No visible solid mesh to preview\.?$/i.test(rawStatus.trim())) {
+            return t('mfg.print.noVisibleSolidMesh');
+          }
+          return rawStatus;
+        }
+        return state.stage !== 'ready'
+          ? t('mfg.print.layersPending')
+          : t('mfg.print.bedZContours', { z: d!.layer.z.toFixed(3), count: d!.layer.contours.length });
+      })()}
       {!reason && state.stage === 'ready' && warnings.length > 0 && <span className="warn" aria-label="Print contour warning"> {warnings.join(' ')}</span>}
       {scopeHint && <span aria-label="Print source scope"> {scopeHint}</span>}
     </div>

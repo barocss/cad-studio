@@ -18,6 +18,7 @@
   "parts.frames.guidance.splice": "Select a butt joint between two members to add a splice plate.",
   "parts.toast.sampleDrivesLoaded": "Loaded sample drives",
   "parts.body.pulley": "Pulley for {profile} Ø{diameter}",
+  "parts.body.pulleyGrooves": "{count} grooves",
   "parts.body.shaft": "Shaft ({steps} steps)",
   "parts.body.rack": "Rack m{module} × {teeth}",
   "parts.error.invalidInput": "Enter valid positive dimensions for the selected part.",

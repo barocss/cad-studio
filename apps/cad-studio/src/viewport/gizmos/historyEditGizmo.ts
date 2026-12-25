@@ -3238,9 +3238,10 @@ export function withSurfaceLoftEditHandles(
     available: () => ({ ok: true }),
     fields: (c, v) => {
       const existing = baseEdit?.fields?.(c, v) ?? [];
+      const locale = loadStudioLocale();
       const extra = [
-        { key: 'startMagnitude', label: 'Start tangent', kind: 'number' as const, min: 0, max: 5, step: 0.1 },
-        { key: 'endMagnitude', label: 'End tangent', kind: 'number' as const, min: 0, max: 5, step: 0.1 },
+        { key: 'startMagnitude', label: studioT(locale, 'viewport.gizmo.loftStartTangent'), kind: 'number' as const, min: 0, max: 5, step: 0.1 },
+        { key: 'endMagnitude', label: studioT(locale, 'viewport.gizmo.loftEndTangent'), kind: 'number' as const, min: 0, max: 5, step: 0.1 },
       ];
       return [...existing, ...extra.filter(e => !existing.some(f => f.key === e.key))];
     },

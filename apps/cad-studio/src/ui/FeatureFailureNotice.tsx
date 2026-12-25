@@ -682,8 +682,11 @@ export function FeatureFailureNotice({
     codeUpper === 'FASTENER_SIZE_ROW'
     || /\[FASTENER_SIZE_ROW\]/i.test(rawCombined)
     || /samples\/rows\/fastener-sizes\.json/i.test(rawCombined);
+  const isLoftSectionsMustClimb = /loft sections must climb|sections\[\d+\]\s+must lie above/i.test(rawCombined);
   const displayTitle = isFastenerSizeRowMissing
     ? t('diagnostic.fastenerSizeRow.title')
+    : isLoftSectionsMustClimb
+    ? t('diagnostic.loftMustClimb.title')
     : isOpeningShellLimit
     ? t('diagnostic.shellOpeningLimit.title')
     : isRawSharpRegionsFailure
@@ -705,6 +708,8 @@ export function FeatureFailureNotice({
                 : localizeValidationTitle(rawTitle) ?? translateNoticeText(locale, humanizeHudStepText(replaceInternalBodyIds(error.title, locale), doc));
   const displayHint = isFastenerSizeRowMissing
     ? t('diagnostic.fastenerSizeRow.hint')
+    : isLoftSectionsMustClimb
+    ? t('diagnostic.loftMustClimb.hint')
     : textReliefRefusal && textReliefRefusal.code !== 'GENERIC_REFUSAL'
     ? textReliefRefusal.message
     : isOpeningShellLimit

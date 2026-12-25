@@ -64,7 +64,7 @@ import { featureNumberBounds, featureNumberInvalid, featureNumberRange, historyN
 import { getCommandFieldBounds, getCommandFieldUnit } from '../app/commandSpecRegistry';
 import { isExpressionText, isFeatureExpressionTriggerKey, shouldPromoteNumericInputToExpression } from '../app/mathExpression';
 import { evaluateExpressionDraft } from '../app/hudExpressionDraft';
-import { augmentCamEditFields, inspectMachineElementSafeLimit } from '../app/mcadCommands/machineElementsCommands';
+import { augmentCamEditFields, augmentPulleyEditFields, inspectMachineElementSafeLimit } from '../app/mcadCommands/machineElementsCommands';
 import type { HudExpressionDraft } from '../app/commandState';
 import {
   allocateNextDimensionSymbol,
@@ -1478,12 +1478,38 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const deduplicatedEditable = filterCellGridDuplicateEditFields(
     draft[index],
     isSheetRuleNodeKind ? rawEditable.filter(f => f.key !== 'k') : rawEditable,
-  ).map(f =>
-    draft[index]?.kind === 'sheet-corner-relief' && f.key === 'size'
-      ? { ...f, label: 'Size (default R + T)' }
-      : f,
+  ).map(f => {
+    if (draft[index]?.kind === 'sheet-corner-relief' && f.key === 'size') {
+      return { ...f, label: 'Size (default R + T)' };
+    }
+    if (draft[index]?.kind === 'lip-groove' && f.kind === 'choice') {
+      if (f.key === 'mode') {
+        return {
+          ...f,
+          options: [
+            { value: 'lip', label: 'Lip (raised)' },
+            { value: 'groove', label: 'Groove (recessed)' },
+          ],
+        };
+      }
+      if (f.key === 'side') {
+        return {
+          ...f,
+          options: [
+            { value: 'inner', label: 'Inner wall' },
+            { value: 'outer', label: 'Outer wall' },
+          ],
+        };
+      }
+    }
+    return f;
+  });
+  const baseAugmentedEditable = augmentPulleyEditFields(
+    draft,
+    index,
+    augmentCamEditFields(draft, index, augmentRailRevolveEditFields(draft, index, deduplicatedEditable)),
+    doc ?? (effectiveDoc as StudioDoc),
   );
-  const baseAugmentedEditable = augmentCamEditFields(draft, index, augmentRailRevolveEditFields(draft, index, deduplicatedEditable));
   // Ensure `fillet` re-edit always exposes Section (Circular / Conic / G2) + rho/tension
   // so users can switch fillet cross-section in History edit just like during creation (#1760).
   const augmentedEditable: typeof rawEditable = (() => {
@@ -2363,6 +2389,12 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       </> : <Button variant="outline" size="sm" type="button" disabled={pending || changed || hasInvalidNumber || !sameDraftScope} onClick={() => { retireEvaluation(); edgeReplacement.start(); }}>{edgeReplacement.grouped ? 'Replace edges' : 'Replace edge'}</Button>)}
       {readingEnd && <div className="empty" role="status">Reading exact distance…</div>}
       {node?.kind === 'shaft' && node.steps.some(step => (step.grooves?.length ?? 0) > 1) && <p className="empty" role="status">Groove positions are editable only on steps with one groove. Moving multiple grooves past one another can change named references.</p>}
+      {node?.kind === 'lip-groove' && (
+        <div className="field" data-lip-groove-rim-face="true">
+          <span>{t('hud.lipGroove.rimFace')}</span>
+          <span className="truncate font-mono text-xs">{humanizeFaceName(node.face, doc)}</span>
+        </div>
+      )}
       {node?.kind === 'align' && <>
         <div className="field"><span>{t('nodeEditor.sourceFace')}</span><span>{node.source.face}</span></div>
         {readAlignTargets ? <AlignHistoryTarget key={index} value={node.target} disabled={ordinaryLocked || !!node.suppressed} read={readAlignTargets}

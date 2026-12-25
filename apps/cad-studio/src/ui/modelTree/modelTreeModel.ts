@@ -1,4 +1,5 @@
 import type { AssemblyCut, PartInstance } from '@barocss/cad-model/doc';
+import type { Mate } from '@barocss/cad-model/assembly';
 import { hasNestedParts, nestedRows, type NestedRow } from '../../assembly/nestedSelection';
 
 /**
@@ -19,7 +20,7 @@ export const MODEL_TREE_ROW_PX = 26;
 export const MODEL_TREE_HEAD_PX = 22;
 export const MODEL_TREE_HEAD_ACTION_PX = 32;
 
-export type ModelTreeSection = 'bodies' | 'planes' | 'sketches' | 'curves' | 'skeletons' | 'instances' | 'cuts' | 'direct' | 'sections' | 'canvases';
+export type ModelTreeSection = 'bodies' | 'planes' | 'sketches' | 'curves' | 'skeletons' | 'instances' | 'mates' | 'cuts' | 'direct' | 'sections' | 'canvases';
 
 export type ModelTreeRowData =
   | { kind: 'head'; section: ModelTreeSection; count: number }
@@ -33,6 +34,7 @@ export type ModelTreeRowData =
   | { kind: 'instance'; instIndex: number; path: string }
   | { kind: 'instance-nested'; instIndex: number; path: string; nested: NestedRow }
   | { kind: 'instance-bearing'; instIndex: number; path: string; node: number }
+  | { kind: 'mate'; mateIndex: number; id: string }
   | { kind: 'cut'; cutIndex: number; id: string }
   | { kind: 'direct'; objectIndex: number; id: string }
   | { kind: 'section-add' }
@@ -76,6 +78,7 @@ export interface ModelTreeInput {
   openPaths: ReadonlySet<string>;
   /** The only selected top-level part: its bearings are listed under it. */
   singleSelectedInstance: string | null;
+  mates?: readonly Mate[];
   cuts: readonly AssemblyCut[];
   direct: readonly { id: string }[];
   /** Section views (undefined: no section-view controller, no section). */
@@ -179,6 +182,10 @@ export function flattenModelTree(input: ModelTreeInput): ModelTreeRow[] {
         if (node.kind === 'bearing') push(`bearing:${path}:${index}`, 3, key, MODEL_TREE_ROW_PX, { kind: 'instance-bearing', instIndex, path, node: index });
       });
     }
+  }
+  if (input.mates?.length) {
+    const parent = head('mates', input.mates.length);
+    input.mates.forEach((mate, mateIndex) => push(`mate:${mate.id}`, 2, parent, MODEL_TREE_ROW_PX, { kind: 'mate', mateIndex, id: mate.id }));
   }
   if (input.cuts.length) {
     const parent = head('cuts', input.cuts.length);

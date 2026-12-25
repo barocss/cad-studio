@@ -59,7 +59,22 @@ export function computeClearancePairGuideLine(
   if (!pair || !Number.isFinite(pair.minGap)) return null;
   const ovA = display.overlays.find(o => o.id === `${pair.a}|${pair.b}|band-a`);
   const ovB = display.overlays.find(o => o.id === `${pair.a}|${pair.b}|band-b`);
-  if (!ovA || !ovB || ovA.positions.length < 3 || ovB.positions.length < 3) return null;
+  if (!ovA || !ovB || ovA.positions.length < 3 || ovB.positions.length < 3) {
+    // Fallback to overlap-a centroid when band overlays are not yet available or empty (#1797).
+    const ovOverlap = display.overlays.find(o => o.id === `${pair.a}|${pair.b}|overlap-a`);
+    if (!ovOverlap || ovOverlap.positions.length < 3) return null;
+    const count = Math.floor(ovOverlap.positions.length / 3);
+    let sx = 0, sy = 0, sz = 0;
+    const stride = count > 1200 ? Math.ceil(count / 1200) : 1;
+    let sampled = 0;
+    for (let i = 0; i < count; i += stride) {
+      const p = transformLocalPoint(ovOverlap.model, ovOverlap.positions[i * 3]!, ovOverlap.positions[i * 3 + 1]!, ovOverlap.positions[i * 3 + 2]!);
+      sx += p[0]; sy += p[1]; sz += p[2]; sampled++;
+    }
+    const center: Vec3 = [sx / sampled, sy / sampled, sz / sampled];
+    const gapText = pair.minGap.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    return { a: center, b: center, label: `${gapText} mm` };
+  }
 
   const countA = Math.floor(ovA.positions.length / 3);
   const countB = Math.floor(ovB.positions.length / 3);

@@ -2,6 +2,10 @@ import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { Button } from '@/components/ui/button';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lookKey } from '@barocss/cad-model/app';
+import { patternDeleteRefusal } from '@barocss/cad-model/assembly';
+import { nextInstanceId } from '@barocss/cad-model/assembly/takenIds';
+import { firstProblem } from '@barocss/cad-model/engine';
+import { checkPartDelete } from '@barocss/cad-model/frames/skeleton';
 import type { PartInstance } from '@barocss/cad-model/doc';
 import type { SketchState } from '@barocss/cad-model/sketch';
 import { linkSource } from '../../storage/linked';
@@ -535,6 +539,13 @@ export function StudioLeftPanel({
                 setInstanceMenu({ at: { x: event.clientX, y: event.clientY }, inst });
               },
             },
+            mates: {
+              items: c.assembly.mates,
+              selected: c.assembly.selected,
+              problems: c.assembly.problems,
+              onSelect: c.assembly.select,
+              onDelete: c.assembly.remove,
+            },
             cuts: { editing: cutDraft?.editing ?? null, onEdit: cutEditor.open, onDelete: deleteCut },
             direct: { selected: directSel, actions: { retarget: retargetActiveSweep, commit: commitDirect, selectGeometry: setDirectSel, selectModel: setSelection } },
             locked: (!!active && !shouldKeepProfilesVisibleForActiveCommand(active.cmd.id)) || !!sketch || rendering || drawing || treeModel.livePreviewActive,
@@ -729,6 +740,63 @@ export function StudioLeftPanel({
           >
             {t('tree.ctx.explodeMove')}
           </Button>
+          <div className="my-1 h-px bg-border" role="separator" />
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
+            data-instance-ctx-action="duplicate"
+            className="w-full justify-start px-2 text-[12px]"
+            onClick={() => {
+              const list = doc.instances ?? [];
+              const newId = nextInstanceId(doc, 'inst');
+              const copy: PartInstance = liveInst.pattern ? { ...liveInst, pattern: undefined, grounded: undefined } : liveInst;
+              c.commitInstances([
+                ...list,
+                {
+                  ...copy,
+                  id: newId,
+                  name: `${liveInst.name} copy`,
+                  position: [liveInst.position[0] + 20, liveInst.position[1] + 20, liveInst.position[2]],
+                },
+              ], [newId]);
+              setInstanceMenu(null);
+            }}
+          >
+            {t('tree.ctx.duplicate')}
+          </Button>
+          {!liveInst.pattern && (
+            <Button
+              type="button"
+              role="menuitem"
+              variant="ghost"
+              size="xs"
+              data-instance-ctx-action="delete"
+              className="w-full justify-start px-2 text-[12px] text-destructive hover:text-destructive"
+              onClick={() => {
+                const list = doc.instances ?? [];
+                const held = patternDeleteRefusal(doc, liveInst.id);
+                if (held) {
+                  c.setToast({ title: t('toast.cannotRemovePart'), hint: held.message, detail: '' });
+                  setInstanceMenu(null);
+                  return;
+                }
+                const followed = firstProblem(checkPartDelete(doc, liveInst.id));
+                if (followed) {
+                  c.setToast({ title: t('toast.cannotRemovePart'), hint: followed, detail: '' });
+                  setInstanceMenu(null);
+                  return;
+                }
+                if (c.commitAssembly(list.filter(i => i.id !== liveInst.id), c.assembly.without(liveInst.id))) {
+                  c.setInstanceSel(prev => prev.filter(id => id !== liveInst.id && !id.startsWith(liveInst.id + '/')));
+                }
+                setInstanceMenu(null);
+              }}
+            >
+              {t('tree.ctx.delete')}
+            </Button>
+          )}
         </div>
       );
     })()}

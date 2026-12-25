@@ -96,6 +96,9 @@ export interface CamStockControls {
 /** Humanizes raw kernel CAM refusal codes (e.g. STOCK_NONE_LOADED / set_stock, CAM_BURIED) for UI display. */
 export function humanizeCamStatusMessage(raw: string | undefined, t: StudioTranslateFn): string | undefined {
   if (!raw) return raw;
+  if (/^No solid to preview\.?$/i.test(raw.trim())) {
+    return t('cam.error.noSolid');
+  }
   if (/STOCK_NONE_LOADED|\bset_stock\b/i.test(raw)) {
     return t('cam.error.noStock');
   }
@@ -412,6 +415,7 @@ export function CamPanel({
           variant="outline"
           size="xs"
           data-cam-apply-stock="true"
+          disabled={!stock.partSize}
           onClick={() => stock.onSetBlock(blockDims, stock.allowance ?? 2)}
         >
           {t('cam.stock.applyBlock')}

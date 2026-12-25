@@ -1,4 +1,4 @@
-import { Profiler, Suspense, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { Profiler, Suspense, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { featureLabel, fmt } from '@barocss/cad-model/doc';
 import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { extractClosed3DSkeletonLoopCurves } from '../../skeleton/skeletonPlanarLoop';
@@ -114,6 +114,69 @@ const AssemblySdkInspectorSection = lazyNamed(loadAssemblySdkInspectorSection, '
  * Uses `resolveInspectorSurface` so only the active selection editor, workspace panel,
  * or command HUD renders at a time — eliminating stacked vertical scroll walls.
  */
+/** Local-draft numeric input for 3D sketch origin X/Y/Z (mm) that commits on Enter/Blur rather than per-keystroke (#1794). */
+function SketchOriginAxisInput({
+  axisName,
+  value,
+  onCommit,
+}: {
+  readonly axisName: 'X' | 'Y' | 'Z';
+  readonly value: number;
+  readonly onCommit: (nextValue: number) => void;
+}) {
+  const rounded = Math.round(value * 100) / 100;
+  const [draft, setDraft] = useState<string>(String(rounded));
+  const [focused, setFocused] = useState(false);
+  const committedRef = useRef<number>(rounded);
+  useEffect(() => {
+    committedRef.current = rounded;
+    if (!focused) setDraft(String(rounded));
+  }, [rounded, focused]);
+  const commitDraft = () => {
+    const parsed = Number(draft.trim());
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(committedRef.current));
+      return;
+    }
+    const clean = Math.round(parsed * 100) / 100;
+    if (Math.abs(clean - committedRef.current) > 1e-6) {
+      committedRef.current = clean;
+      onCommit(clean);
+    }
+    setDraft(String(clean));
+  };
+  return (
+    <Input
+      type="number"
+      step={1}
+      className="h-7 px-1.5 text-[12px]"
+      aria-label={`${axisName} (mm)`}
+      data-sketch-origin-axis={axisName.toLowerCase()}
+      value={draft}
+      onFocus={() => setFocused(true)}
+      onChange={e => setDraft(e.currentTarget.value)}
+      onBlur={() => {
+        setFocused(false);
+        commitDraft();
+      }}
+      onKeyDown={e => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          commitDraft();
+          e.currentTarget.blur();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          setDraft(String(committedRef.current));
+          e.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
 export function StudioInspectorColumn({
   c,
   showSecondaryTools = true,
@@ -148,7 +211,7 @@ export function StudioInspectorColumn({
   const t = useStudioT();
   const {
     doc, docNow, evaluated, evaluatedRef, bodies, bodiesRef, fresh, busy, massReady,
-    fileName, docGeneration, workerSession, workerSessionNow, markerNow, inPlaceNow, shownVariant,
+    fileName, effectiveTopBarFileName, docGeneration, workerSession, workerSessionNow, markerNow, inPlaceNow, shownVariant,
     openIntent, engine, revision, viewport, selection, instanceSel, directSel,
     workspace, drawing, sketch, active, editNode,
     bomOpen, setBomOpen, rebuildOpen, setRebuildOpen, variantsOpen, setVariantsOpen,
@@ -200,6 +263,13 @@ export function StudioInspectorColumn({
     rerunPcbFitInspection,
   } = c;
   const manualExplodeOffsets = useStoreValue(robotMotion.manualExplodeStore);
+
+  // Scroll the right inspector panel back to top whenever entering feature re-edit (#1794).
+  useEffect(() => {
+    if (editNode === null) return;
+    const scroller = document.querySelector<HTMLElement>('[data-inspector-scroll="true"], .studio-inspector-scroll, .insp-scroll');
+    if (scroller) scroller.scrollTop = 0;
+  }, [editNode]);
 
   const hasAbsorbedHud = Boolean(c.hudInInspector && active && c.hud);
   const surface = resolveInspectorSurface({
@@ -740,7 +810,7 @@ export function StudioInspectorColumn({
                 config: modelExports.slicerConfig,
                 busy: modelExports.slicerBusy,
                 lastHandoff: modelExports.lastSlicerHandoff,
-                fileName,
+                fileName: effectiveTopBarFileName || fileName,
                 onConfig: modelExports.updateSlicerConfig,
                 onSend: () => { void modelExports.sendToSlicer(); },
               },
@@ -1512,7 +1582,7 @@ export function StudioInspectorColumn({
               } catch {
                 shapeCount = (skNode.regions?.length ?? 0) + (skNode.holes?.length ?? 0) + 1;
               }
-              const label = featureLabel(skNode, skIdx, doc.nodes);
+              const label = formatTreeFeatureLabel(featureLabel(skNode, skIdx, doc.nodes), loadStudioLocale());
               const refPlaneNode = skNode.planeRef !== undefined ? doc.nodes[skNode.planeRef] : undefined;
               let effectivePlane = skNode.plane;
               if (!effectivePlane && skNode.planeRef !== undefined) {
@@ -1549,11 +1619,10 @@ export function StudioInspectorColumn({
                     const resolvedPlane = resolveSketchNodePlane(doc, skIdx);
                     const activePreset = classifySketchPlanePreset(resolvedPlane);
                     const origin = resolvedPlane.origin;
-                    const applyOriginAxis = (axisIndex: 0 | 1 | 2, raw: string) => {
-                      const parsed = Number(raw);
-                      if (!Number.isFinite(parsed)) return;
+                    const applyOriginAxis = (axisIndex: 0 | 1 | 2, nextVal: number) => {
+                      if (!Number.isFinite(nextVal)) return;
                       const nextOrigin: [number, number, number] = [origin[0], origin[1], origin[2]];
-                      nextOrigin[axisIndex] = parsed;
+                      nextOrigin[axisIndex] = nextVal;
                       commit(repositionSketchPlaneInDoc(doc, skIdx, { origin: nextOrigin }));
                     };
                     return (
@@ -1584,14 +1653,10 @@ export function StudioInspectorColumn({
                           {(['X', 'Y', 'Z'] as const).map((axisName, axisIndex) => (
                             <label key={axisName} className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
                               <span>{axisName} (mm)</span>
-                              <Input
-                                type="number"
-                                step={1}
-                                className="h-7 px-1.5 text-[12px]"
-                                aria-label={`${axisName} (mm)`}
-                                data-sketch-origin-axis={axisName.toLowerCase()}
-                                value={Math.round(origin[axisIndex]! * 100) / 100}
-                                onChange={e => applyOriginAxis(axisIndex as 0 | 1 | 2, e.currentTarget.value)}
+                              <SketchOriginAxisInput
+                                axisName={axisName}
+                                value={origin[axisIndex]!}
+                                onCommit={val => applyOriginAxis(axisIndex as 0 | 1 | 2, val)}
                               />
                             </label>
                           ))}

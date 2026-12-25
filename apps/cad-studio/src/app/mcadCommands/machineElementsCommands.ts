@@ -942,7 +942,99 @@ export function augmentCamEditFields(
     }
   }
 
+  // Expose `Create follower body` toggle (`withFollower`) during Cam re-edit as well as creation (#1795).
+  if (!out.some(f => f.key === 'withFollower')) {
+    const findFollowerPair = (ns: readonly ModelNode[]): { sketchIdx: number; extrudeIdx: number } | null => {
+      const camNode = ns[index];
+      if (camNode?.kind !== 'cam') return null;
+      for (let i = index + 1; i + 1 < ns.length; i++) {
+        const sk = ns[i];
+        const ex = ns[i + 1];
+        if (sk?.kind === 'sketch' && ex?.kind === 'extrude' && ex.sketch === i) {
+          if (
+            (sk as { name?: string }).name === 'Cam follower'
+            || (ex as { name?: string }).name === 'Cam follower'
+            || (i === index + 1 && (sk.profile === 'circle' || sk.profile === 'rectangle'))
+          ) {
+            return { sketchIdx: i, extrudeIdx: i + 1 };
+          }
+        }
+      }
+      return null;
+    };
+    const locale = loadStudioLocale();
+    out.push({
+      kind: 'choice',
+      key: 'withFollower',
+      label: studioT(locale, 'machine.cam.withFollower'),
+      options: [
+        { value: 'no', label: studioT(locale, 'machine.cam.withFollower.no') },
+        { value: 'yes', label: studioT(locale, 'machine.cam.withFollower.yes') },
+      ],
+      get: ns => (findFollowerPair(ns) ? 'yes' : 'no'),
+      set: (ns, v) => {
+        const camNode = ns[index];
+        if (camNode?.kind !== 'cam') return [...ns];
+        const existing = findFollowerPair(ns);
+        if (v === 'yes') {
+          if (existing) return [...ns];
+          const [cx, cy] = camNode.center ?? [0, 0];
+          const cz = numVal(camNode.from ?? 0, 0);
+          const rb = Math.max(1, numVal(camNode.base, 20));
+          const rr = Math.max(1, numVal(camNode.roller ?? 5, 5));
+          const thickness = Math.max(1, numVal(camNode.thickness ?? 10, 10));
+          const offset = numVal(camNode.offset ?? 0, 0);
+          const sketchIdx = ns.length;
+          const skNode: ModelNode = camNode.follower === 'roller'
+            ? { kind: 'sketch', name: 'Cam follower', profile: 'circle', center: [cx + offset, cy + rb + rr], radius: rr } as ModelNode
+            : { kind: 'sketch', name: 'Cam follower', profile: 'rectangle', min: [cx + offset - Math.max(8, rb * 0.9) / 2, cy + rb], max: [cx + offset + Math.max(8, rb * 0.9) / 2, cy + rb + Math.max(3, thickness * 0.4)] } as ModelNode;
+          const exNode: ModelNode = { kind: 'extrude', name: 'Cam follower', sketch: sketchIdx, height: thickness, ...(cz ? { from: cz } : {}) } as ModelNode;
+          return [...ns, skNode, exNode];
+        }
+        if (!existing) return [...ns];
+        // Suppress the follower extrude+sketch pair without shifting node indices of any downstream features.
+        return ns.map((n, k) => (k === existing.sketchIdx || k === existing.extrudeIdx ? { ...n, suppressed: true } : n));
+      },
+    });
+  }
+
   return out;
+}
+
+/**
+ * Augment `pulley` re-edit fields so users can change the belt specification row (`spz`, `spa`, etc.)
+ * just like during creation (#1795).
+ */
+export function augmentPulleyEditFields(
+  nodes: readonly ModelNode[],
+  index: number,
+  baseFields: readonly EditField[],
+  doc?: StudioDoc,
+): EditField[] {
+  const node = nodes[index];
+  if (node?.kind !== 'pulley') return [...baseFields];
+  if (baseFields.some(f => f.key === 'row')) return [...baseFields];
+  const beltRows = (doc?.drives?.rows ?? []).filter(
+    r => r.kind === 'timing-belt' || r.kind === 'v-belt' || r.kind === 'flat-belt',
+  );
+  if (beltRows.length === 0) return [...baseFields];
+  const locale = loadStudioLocale();
+  const rowField: EditField = {
+    kind: 'choice',
+    key: 'row',
+    label: studioT(locale, 'parts.field.beltRow'),
+    options: beltRows.map(r => {
+      const rowLabel = 'label' in r && typeof r.label === 'string' && r.label ? r.label : r.id;
+      return {
+        value: r.id,
+        label: `${rowLabel} · ${r.kind.replace('-belt', '')}`,
+      };
+    }),
+    get: ns => (ns[index]?.kind === 'pulley' ? ns[index].row : beltRows[0]!.id),
+    set: (ns, v) =>
+      ns.map((n, k) => (k === index && n.kind === 'pulley' ? { ...n, row: v } : n)),
+  };
+  return [rowField, ...baseFields];
 }
 
 /**

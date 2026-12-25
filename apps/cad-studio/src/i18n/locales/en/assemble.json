@@ -708,6 +708,8 @@
   "tree.ctx.hide": "Hide",
   "tree.ctx.show": "Show",
   "tree.ctx.explodeMove": "Explode Move",
+  "tree.ctx.duplicate": "Duplicate",
+  "tree.ctx.delete": "Delete",
   "jointsPanel.problem.multiDof": "{part} has {dof} remaining DOF ({mates}). Use the direct mate/DOF controls below or add another mate to form a 1-DOF joint.",
   "jointsPanel.problem.notSingleDof": "{part} has multiple remaining degrees of freedom. Adjust its mate parameter below or constrain it to 1 DOF for full kinematics.",
   "jointsPanel.multiDofDriveTitle": "Multi-DOF Mate Controls",
