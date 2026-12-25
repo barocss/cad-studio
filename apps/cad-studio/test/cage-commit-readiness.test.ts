@@ -81,3 +81,33 @@ test('detectCageSelfIntersections flags Z=-30mm face penetration while accepting
   const crossings = detectCageSelfIntersections({ ...node.cage, positions: pos });
   assert.ok(crossings > 0, `expected self-intersection crossings > 0 for Z=-30mm penetration, got ${crossings}`);
 });
+
+import { selectSolidToMeshTarget } from '../src/mesh/solidToMeshCommitGuard';
+
+test('#1850: selectSolidToMeshTarget excludes hidden bodies and prefers visible or explicitly selected visible bodies', () => {
+  const bodies = [
+    { key: 'frame-1', family: 'solid', mesh: { indices: [0, 1, 2] } },
+    { key: 'subd-2', family: 'subd', mesh: { indices: [0, 1, 2, 3, 4, 5] } },
+    { key: 'mesh-3', family: 'faceted', mesh: { indices: [0, 1, 2] } },
+  ];
+  const docBodies = {
+    'frame-1': { hidden: true },
+    'subd-2': { hidden: false },
+  };
+
+  // No selection: must skip hidden frame-1 and pick visible subd-2
+  const autoPicked = selectSolidToMeshTarget(docBodies, bodies, []);
+  assert.equal(autoPicked?.key, 'subd-2');
+
+  // Selection contains hidden + visible: must prefer visible
+  const multiSelected = selectSolidToMeshTarget(docBodies, bodies, [0, 1]);
+  assert.equal(multiSelected?.key, 'subd-2');
+
+  // Only hidden body explicitly selected: honors explicit selection
+  const explicitHidden = selectSolidToMeshTarget(docBodies, bodies, [0]);
+  assert.equal(explicitHidden?.key, 'frame-1');
+
+  // All convertible bodies hidden: falls back to first convertible instead of returning undefined
+  const allHidden = selectSolidToMeshTarget({ 'frame-1': { hidden: true }, 'subd-2': { hidden: true } }, bodies, []);
+  assert.equal(allHidden?.key, 'frame-1');
+});

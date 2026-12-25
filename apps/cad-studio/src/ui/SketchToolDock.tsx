@@ -40,6 +40,7 @@ import {
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatConstraintFailedHint } from '../i18n/sketchFeatureUxI18n';
 import type { StudioMessageKey } from '../i18n/studioI18n';
+import { formatOsShortcut } from '../state/studioHistoryControls';
 import { SketchFlyoutIcon } from './sketchFlyoutIcons';
 
 export interface OutlineStrokePillConfig {
@@ -642,6 +643,7 @@ export function SketchToolDock({
         aria-label="2D Sketch Tools"
         data-sketch-tool-dock="true"
         data-active-slot={activeSlot}
+        onPointerDown={e => e.stopPropagation()}
       >
         {/* 1. Select / Transform / Scale Split Tool (V / K / B) — Default main click enters clean CAD Entity & Constraint Select */}
         <div className="relative">
@@ -1200,9 +1202,12 @@ export function SketchToolDock({
             hasMenu
             menuOpen={openFlyout === 'modify'}
             menuAriaLabel={t('sketch.modify.toolsAria')}
-            onMenuToggle={() => setOpenFlyout(cur => (cur === 'modify' ? null : 'modify'))}
+            onMenuToggle={e => {
+              e.stopPropagation();
+              setOpenFlyout(cur => (cur === 'modify' ? null : 'modify'));
+            }}
             data-sketch-dock-tool="modify"
-            title={t('sketch.dock.modifyTip')}
+            title={t('sketch.dock.modifyTip').replace('⌘J', formatOsShortcut('⌘J'))}
             onClick={() => {
               setOpenFlyout(null);
               setActiveModifyPill(null);
@@ -1257,7 +1262,7 @@ export function SketchToolDock({
                                 className={item.destructive ? 'text-destructive' : ''}
                               />
                             }
-                            shortcut={item.shortcut}
+                            shortcut={item.shortcut ? <ShortcutKeys keys={item.shortcut} /> : undefined}
                             active={isActiveItem}
                             checked={isActiveItem}
                             className={item.destructive ? 'text-destructive hover:bg-destructive/10' : ''}
@@ -1360,7 +1365,7 @@ export function SketchToolDock({
               <ToolbarPopoverSection>{t('sketch.flyout.sketchOptions')}</ToolbarPopoverSection>
               <ToolbarPopoverItem
                 icon={<SketchFlyoutIcon id="trace-image" />}
-                shortcut="⌘V"
+                shortcut={<ShortcutKeys keys="⌘V" />}
                 data-sketch-trace-image-menu="true"
                 onClick={() => {
                   setOpenFlyout(null);
@@ -1460,7 +1465,9 @@ export function SketchToolDock({
                       setOpenFlyout(null);
                       const clickAction = resolveConstraintItemClickAction(spec.id, pendingConstraintId, canApply);
                       if (clickAction === 'apply') {
-                        setConstraintHintText(null);
+                        setConstraintHintText(
+                          t('sketch.constraint.appliedTitle', { name: `${spec.glyph} ${t(spec.labelKey)}` }),
+                        );
                         if (onApplyAdaptiveConstraint) {
                           onApplyAdaptiveConstraint(spec.id);
                         } else {
@@ -1948,6 +1955,7 @@ export function SketchToolDock({
           role="toolbar"
           aria-label={t('sketch.modify.offset')}
           data-sketch-modify-pill="offset"
+          onPointerDown={e => e.stopPropagation()}
         >
           <span className="text-[12px] font-medium text-muted-foreground">{t('sketch.modify.pill.distance')}</span>
           <Input

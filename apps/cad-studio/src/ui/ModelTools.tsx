@@ -1364,6 +1364,29 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
       data-overflow-left={scrollState.canLeft ? '1' : '0'}
       data-overflow-right={scrollState.canRight ? '1' : '0'}
     >
+      {effectiveDomain !== 'solid' && (
+        <div
+          className="ribbon-group ribbon-return-solid-group z-[3] shrink-0 border-r border-border/60 bg-[var(--panel-solid,var(--background))] px-2 py-[5px]"
+          role="group"
+          aria-label="Return to Solid"
+        >
+          <div className="ribbon-group-items">
+            <ToolIconButton
+              state="on"
+              className="ribbon-tile shrink-0"
+              data-return-solid-domain="true"
+              aria-label="Back to Solid"
+              onClick={() => {
+                setActiveDomain('solid');
+                setOpenMenu(null);
+              }}
+            >
+              <Icon name="cad-box" />
+              <span className="tool-btn-label">{t('ribbon.returnSolid')}</span>
+            </ToolIconButton>
+          </div>
+        </div>
+      )}
       {scrollState.canLeft && (
         <button
           type="button"
@@ -1669,25 +1692,6 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
               </>
             )}
 
-            {effectiveDomain !== 'solid' && (
-              <div className="ribbon-group sticky left-0 z-10 shrink-0 bg-background/95 pr-2" role="group" aria-label="Return to Solid">
-                <div className="ribbon-group-items">
-                  <ToolIconButton
-                    state="on"
-                    className="ribbon-tile shrink-0"
-                    data-return-solid-domain="true"
-                    aria-label="Back to Solid"
-                    onClick={() => {
-                      setActiveDomain('solid');
-                      setOpenMenu(null);
-                    }}
-                  >
-                    <Icon name="cad-box" />
-                    <span className="tool-btn-label">{t('ribbon.returnSolid')}</span>
-                  </ToolIconButton>
-                </div>
-              </div>
-            )}
             {effectiveDomain === 'parts' && (
               <>
                 <div className="ribbon-group" role="group" aria-label="Transmission commands">

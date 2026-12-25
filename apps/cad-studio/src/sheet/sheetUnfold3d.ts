@@ -388,15 +388,20 @@ export function buildUnfoldedSheet3DBody(body: BodyResult): BodyResult | null {
     edgeOfVertex[ei * 2] = ei;
     edgeOfVertex[ei * 2 + 1] = ei;
     const o = ei * 6;
+    const ax = edgeSegs[o]!;
+    const ay = edgeSegs[o + 1]!;
+    const az = edgeSegs[o + 2]!;
+    const bx = edgeSegs[o + 3]!;
+    const by = edgeSegs[o + 4]!;
+    const bz = edgeSegs[o + 5]!;
     edges.push({
       id: `unfold.e${ei}`,
       name: `unfold.e${ei}`,
       kind: 'straight' as const,
-      length: Math.hypot(
-        edgeSegs[o + 3]! - edgeSegs[o]!,
-        edgeSegs[o + 4]! - edgeSegs[o + 1]!,
-        edgeSegs[o + 5]! - edgeSegs[o + 2]!,
-      ),
+      straight: true,
+      a: [ax, ay, az] as [number, number, number],
+      b: [bx, by, bz] as [number, number, number],
+      length: Math.hypot(bx - ax, by - ay, bz - az),
       faces: ei < perimeterEdgeCount ? [0, 2] : [0],
       boundary: false,
     });

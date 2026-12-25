@@ -1256,6 +1256,7 @@ function StudioShell() {
   const viewportElement = (
     <ViewportErrorBoundary>
       <SceneViewport
+      theme={c.theme}
       inspectionTransaction={inspection.transaction}
       onInspectionCamera={inspection.observeCamera}
       onUserCameraInteract={onStepCameraInteract}

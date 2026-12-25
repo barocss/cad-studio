@@ -513,24 +513,19 @@ export function buildSketchDofReport({
  * Single canonical DOF computation shared by both Top Bar (`sketchRibbonDof.ts`)
  * and Right Dock (`SketchPanel.tsx`) so both readouts never disagree (#90).
  */
-export function computeSketchDofReport(
-  sketch: SketchState | null,
+function computeSingleShapeDofReport(
+  sketch: SketchState,
+  targetShape: SketchShape,
   conflictIds?: readonly string[],
   mobility?: SketchMobilitySnapshot | null,
 ): SketchDofReport | null {
-  if (!sketch) return null;
-  const activeShape =
-    sketch.shape ??
-    [...(sketch.done ?? [])].reverse().find(sh => !sh.construction) ??
-    null;
-  if (!activeShape) return null;
   // Parametric Ellipses are tessellated into tangent arcs for profile evaluation; skip the
   // generic polygon GCS solver so a single ellipse never raises a segment complexity warning (#538),
   // while reporting truthful Ellipse DOF (5 DOF unconstrained: center X/Y, Rx, Ry, angle; 0 when fixed, #1588).
-  if (activeShape.kind === 'polygon' && Boolean(activeShape.ellipse) && !activeShape.pending && ellipseMatches(activeShape)) {
-    const fixed = isShapeFixed(activeShape);
-    const exprs = (activeShape.expressions ?? {}) as Record<string, string | undefined>;
-    const hints = (activeShape.dimHints ?? {}) as Record<string, string | undefined>;
+  if (targetShape.kind === 'polygon' && Boolean(targetShape.ellipse) && !targetShape.pending && ellipseMatches(targetShape)) {
+    const fixed = isShapeFixed(targetShape);
+    const exprs = (targetShape.expressions ?? {}) as Record<string, string | undefined>;
+    const hints = (targetShape.dimHints ?? {}) as Record<string, string | undefined>;
     const hasDriving = (key: string): boolean => {
       if (exprs[key]) return true;
       const h = hints[key]?.trim();
@@ -539,7 +534,7 @@ export function computeSketchDofReport(
     const ellipseDof = fixed
       ? 0
       : Math.max(0, 5 - (hasDriving('rx') ? 1 : 0) - (hasDriving('ry') ? 1 : 0) - (hasDriving('angle') ? 1 : 0));
-    const el = activeShape.ellipse!;
+    const el = targetShape.ellipse!;
     const maxR = Math.max(el.rx, el.ry);
     const bounds = expandZoomBox(
       el.center[0] - maxR,
@@ -569,27 +564,27 @@ export function computeSketchDofReport(
       conflictIds: EMPTY_STRINGS,
     });
   }
-  const settled = isSettled(activeShape);
-  const solved = settled ? solveShape(activeShape) : null;
+  const settled = isSettled(targetShape);
+  const solved = settled ? solveShape(targetShape) : null;
   if (
-    activeShape.kind === 'polygon'
+    targetShape.kind === 'polygon'
     && solved
     && !solved.ok
     && typeof solved.reason === 'string'
     && solved.reason.includes('Too many points')
   ) {
-    return computeLargePolygonDecomposedDof(activeShape, conflictIds);
+    return computeLargePolygonDecomposedDof(targetShape, conflictIds);
   }
   let gcsDiagnostics: GcsSketchDiagnostics | null = null;
   if (settled) {
     try {
-      gcsDiagnostics = diagnoseSketchWithGcs(activeShape);
+      gcsDiagnostics = diagnoseSketchWithGcs(targetShape);
     } catch {
       gcsDiagnostics = null;
     }
   }
   const baseReport = buildSketchDofReport({
-    shape: activeShape,
+    shape: targetShape,
     solved,
     gcsDiagnostics,
     mobility: mobility ?? null,
@@ -601,14 +596,14 @@ export function computeSketchDofReport(
   const geoConstraints = getSketchGeometricConstraints(sketch);
   if (geoConstraints.length === 0) return baseReport;
   const allShapes = getSketchShapes(sketch);
-  const activeIdx = allShapes.indexOf(activeShape);
+  const activeIdx = allShapes.indexOf(targetShape);
   if (activeIdx < 0) return baseReport;
   const relevant = geoConstraints.filter(c => c.shapeIndices.includes(activeIdx));
   if (relevant.length === 0) return baseReport;
 
-  const isOpenPoly = activeShape.kind === 'polygon' && (!activeShape.closed || Boolean(activeShape.pending));
-  const openHasHv = isOpenPoly && ((activeShape.hv?.h?.length ?? 0) + (activeShape.hv?.v?.length ?? 0) > 0);
-  const openHasLenOrRad = isOpenPoly && (Object.keys(activeShape.lengths ?? {}).length > 0 || Object.keys(activeShape.radii ?? {}).length > 0);
+  const isOpenPoly = targetShape.kind === 'polygon' && (!targetShape.closed || Boolean(targetShape.pending));
+  const openHasHv = isOpenPoly && ((targetShape.hv?.h?.length ?? 0) + (targetShape.hv?.v?.length ?? 0) > 0);
+  const openHasLenOrRad = isOpenPoly && (Object.keys(targetShape.lengths ?? {}).length > 0 || Object.keys(targetShape.radii ?? {}).length > 0);
   let extraReduction = 0;
   for (const c of relevant) {
     if (c.kind === 'parallel' || c.kind === 'perpendicular') {
@@ -630,5 +625,63 @@ export function computeSketchDofReport(
     status: adjustedStatus,
     dof: adjustedDof,
     summaryLabel: adjustedSummary,
+  });
+}
+
+export function computeSketchDofReport(
+  sketch: SketchState | null,
+  conflictIds?: readonly string[],
+  mobility?: SketchMobilitySnapshot | null,
+): SketchDofReport | null {
+  if (!sketch) return null;
+  const activeShape =
+    sketch.shape ??
+    [...(sketch.done ?? [])].reverse().find(sh => !sh.construction) ??
+    null;
+  if (!activeShape) return null;
+  const primaryReport = computeSingleShapeDofReport(sketch, activeShape, conflictIds, mobility);
+  if (!primaryReport) return null;
+
+  // Aggregate DOF across all non-construction shapes so adding a second profile (e.g. via Offset)
+  // immediately updates the sketch DOF readout instead of staying pinned to one shape (#1862).
+  const nonConstructionShapes = getSketchShapes(sketch).filter(sh => !sh.construction && sh.kind !== 'text');
+  if (nonConstructionShapes.length <= 1) {
+    return primaryReport;
+  }
+  let totalDof = primaryReport.dof;
+  let totalRedundant = primaryReport.redundantCount;
+  let anyOverConstrained = primaryReport.status === 'over-constrained';
+  const mergedItems: SketchDofItem[] = [...primaryReport.items];
+  const mergedConflicts = new Set<string>(primaryReport.conflictIds);
+  for (let i = 0; i < nonConstructionShapes.length; i++) {
+    const sh = nonConstructionShapes[i]!;
+    if (sh === activeShape) continue;
+    const sub = computeSingleShapeDofReport(sketch, sh);
+    if (!sub) continue;
+    totalDof += sub.dof;
+    totalRedundant += sub.redundantCount;
+    if (sub.status === 'over-constrained') anyOverConstrained = true;
+    for (const cid of sub.conflictIds) mergedConflicts.add(cid);
+    for (const item of sub.items) {
+      mergedItems.push(Object.freeze({ ...item, id: `s${i}:${item.id}` }));
+    }
+  }
+  const finalStatus: SketchDofStatus = anyOverConstrained || totalRedundant > 0 || mergedConflicts.size > 0
+    ? 'over-constrained'
+    : totalDof === 0
+      ? 'fully-constrained'
+      : 'under-constrained';
+  const finalSummary = finalStatus === 'over-constrained'
+    ? `Over-constrained · ${Math.max(1, totalRedundant || mergedConflicts.size)} conflict${Math.max(1, totalRedundant || mergedConflicts.size) === 1 ? '' : 's'}`
+    : finalStatus === 'fully-constrained'
+      ? 'Fully constrained · 0 DOF'
+      : `Under-constrained · ${totalDof} DOF`;
+  return Object.freeze({
+    status: finalStatus,
+    dof: totalDof,
+    redundantCount: totalRedundant,
+    summaryLabel: finalSummary,
+    items: Object.freeze(mergedItems),
+    conflictIds: Object.freeze([...mergedConflicts]),
   });
 }

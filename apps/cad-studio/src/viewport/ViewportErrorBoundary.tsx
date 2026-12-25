@@ -55,8 +55,8 @@ export class ViewportErrorBoundary extends Component<ViewportErrorBoundaryProps,
             height: '100%',
             padding: '24px',
             textAlign: 'center',
-            color: 'var(--text, #e6e7eb)',
-            background: 'var(--bg, #181a1e)',
+            color: 'var(--foreground, var(--text, #e6e7eb))',
+            background: 'var(--studio-canvas, var(--bg, #181a1e))',
           }}
         >
           <div style={{ fontWeight: 600, fontSize: '13px' }}>

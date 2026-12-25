@@ -131,7 +131,7 @@ export interface CageEditor {
   gizmo: TransformGizmo | null;
   /** The bodies to show: the edited node's body replaced by the preview or the exact body of the session's cage. */
   shown(bodies: BodyResult[]): BodyResult[];
-  setMode(m: CageMode): void; toggleSmooth(): void; op(o: CageOp): void; setCreaseWeight(percent: number): void; undo(): void; redo(): void; done(): void; cancel(): void;
+  setMode(m: CageMode): void; toggleSmooth(): void; op(o: CageOp): void; setCreaseWeight(percent: number): void; undo(): void; redo(): void; done(options?: { readonly allowPendingPreview?: boolean }): boolean; cancel(): void;
   /** A key while editing: handled (true) or not. */
   onKey(e: KeyboardEvent, keymap?: KeymapPreferences): boolean;
   /** Milliseconds the last preview took (drag frames), for the panel. */
@@ -327,26 +327,31 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
     : selfIntersectionCount > 0
       ? { ok: false, reason: studioT(loadStudioLocale(), 'cage.selfIntersectionNotice', { count: selfIntersectionCount }) }
       : exactReadiness;
-  const done = useCallback(() => {
-    if (!session) return;
+  const done = useCallback((options?: { readonly allowPendingPreview?: boolean }): boolean => {
+    if (!session) return false;
     const locale = loadStudioLocale();
-    if (previewActive) { fail('Cage preview active', 'Apply or cancel the cage preview first.'); return; }
-    if (doc.nodes[session.node] !== from.current) { fail('Cage edit changed', 'The source changed; cancel this draft and edit the current cage again.'); return; }
+    if (previewActive) { fail('Cage preview active', 'Apply or cancel the cage preview first.'); return false; }
+    if (doc.nodes[session.node] !== from.current) { fail('Cage edit changed', 'The source changed; cancel this draft and edit the current cage again.'); return false; }
     const readiness = cageDoneReadiness(session, doc, isDragging(), buildReceipt, locale);
-    if (!readiness.ok) { fail('Cage not applied', readiness.reason); return; }
+    const pendingOnly = !readiness.ok
+      && Boolean(options?.allowPendingPreview)
+      && !isDragging()
+      && (!buildReceipt || buildReceipt.status === 'pending' || buildReceipt.session !== session || buildReceipt.doc !== doc);
+    if (!readiness.ok && !pendingOnly) { fail('Cage not applied', readiness.reason); return false; }
     const v = validationOf(session);
-    if (!v.valid) { fail('The cage is not a manifold', `${v.nonManifoldEdges.length} edges and ${v.nonManifoldVertices.length} vertices are marked red: undo, or weld or delete them.`); return; }
+    if (!v.valid) { fail('The cage is not a manifold', `${v.nonManifoldEdges.length} edges and ${v.nonManifoldVertices.length} vertices are marked red: undo, or weld or delete them.`); return false; }
     const crossings = detectCageSelfIntersections(fullCage(session));
     if (crossings > 0) {
       fail(
         studioT(locale, 'cage.selfIntersectionTitle'),
         studioT(locale, 'cage.selfIntersectionWarn', { count: crossings }),
       );
-      return;
+      return false;
     }
     // (The session ends before the document changes: the change is its own.)
     cancelDrag(); setLoopDraft(null); setTransformDraft(null); setInsetDraft(null); setBevelDraft(null); setThickenDraft(null); setFlattenDraft(null); setSession(null); setExact(null); setBuildReceipt(null); from.current = null;
     if (session.undo.length) commit(withCage(session));
+    return true;
   }, [session, doc, isDragging, buildReceipt, commit, withCage, fail, previewActive, cancelDrag]);
   const cancel = useCallback(() => { cancelDrag(); setLoopDraft(null); setTransformDraft(null); setInsetDraft(null); setBevelDraft(null); setThickenDraft(null); setFlattenDraft(null); setSession(null); setExact(null); setBuildReceipt(null); from.current = null; }, [cancelDrag]);
   const onKey = useCallback((e: KeyboardEvent, keymap: KeymapPreferences = DEFAULT_KEYMAP_PREFERENCES): boolean => {

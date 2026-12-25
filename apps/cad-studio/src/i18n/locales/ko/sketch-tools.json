@@ -1,6 +1,6 @@
 {
-  "sketch.dof.underDefined": "미구속 · {count} DOF",
-  "sketch.dof.fullyDefined": "완전 구속 · 0 DOF",
+  "sketch.dof.underDefined": "미구속 · 자유도 {count}",
+  "sketch.dof.fullyDefined": "완전 구속 · 자유도 0",
   "sketch.dof.overConstrained": "과구속",
   "sketch.dof.ready": "준비됨",
   "sketch.dof.solverTitle": "GCS 스케치 솔버",
@@ -13,7 +13,7 @@
   "sketch.dof.jumpHint": "항목을 클릭하면 카메라가 이동하고 요소를 강조합니다:",
   "sketch.dof.requireFullyDefinedLabel": "완전 구속 시에만 돌출 허용 (프로젝트 설정)",
   "sketch.dof.requireFullyDefinedBlocked": "프로젝트 설정에 의해 돌출이 제한되었습니다: 남은 자유도 {count}개를 구속하거나 DOF 메뉴에서 옵션을 해제하세요.",
-  "sketch.dof.underConstrainedExtrudeWarnTitle": "미구속 스케치 돌출 ({count} DOF)",
+  "sketch.dof.underConstrainedExtrudeWarnTitle": "미구속 스케치 돌출 (자유도 {count})",
   "sketch.dof.underConstrainedExtrudeWarnHint": "나중에 치수 변경 시 모양이 예상과 다르게 움직일 수 있습니다.",
   "sketch.constraint.barAria": "현재 선택에 유효한 스케치 제약 바",
   "sketch.constraint.horizontal": "수평",
@@ -618,5 +618,15 @@
   "sketch.parametricProfile.updatedTitle": "{kind} 업데이트 완료",
   "sketch.parametricProfile.updatedHint": "프로파일 그룹을 도형 {count}개로 교체했습니다. ⌘Z로 실행 취소할 수 있습니다.",
   "sketch.parametricProfile.err.requiredNumber": "{field}에 유효한 숫자를 입력하세요.",
-  "sketch.parametricProfile.err.generic": "프로파일 매개변수가 올바르지 않습니다. 입력 치수를 확인하세요."
+  "sketch.parametricProfile.err.generic": "프로파일 매개변수가 올바르지 않습니다. 입력 치수를 확인하세요.",
+  "sketch.osnap.end": "끝점",
+  "sketch.osnap.mid": "중점",
+  "sketch.osnap.centre": "중심",
+  "sketch.osnap.quadrant": "사분점",
+  "sketch.osnap.origin": "원점",
+  "sketch.osnap.calculated": "계산점",
+  "sketch.osnap.crossing": "교차점",
+  "sketch.osnap.extension": "연장",
+  "sketch.badge.horizontal": "수평",
+  "sketch.badge.vertical": "수직"
 }

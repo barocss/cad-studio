@@ -1426,8 +1426,14 @@ export function applyAdaptiveConstraintWithConflictCheck(
     };
   }
 
-  // Object-Mode `fix` on single Circle / Slot / Rectangle / Open Line / Open Arc — persists real `fixed: true` (Wave 24 P1.1, #2D-7)
-  if ((!sketch.picked?.length || (targetShape && isOpenStraightLine(targetShape) && !selectionContext?.isPathEditing)) && constraintId === 'fix' && targetShape && targetShapeIndex !== undefined) {
+  // Object-Mode `fix` on single Circle / Slot / Rectangle / Open Line / Open Arc — persists real `fixed: true`
+  // without destructively converting a Rectangle/Circle/Slot into a Polygon even when an edge/vertex pick is present (#1862).
+  if (
+    !selectionContext?.isPathEditing
+    && constraintId === 'fix'
+    && targetShape
+    && targetShapeIndex !== undefined
+  ) {
     if (targetShape.kind === 'circle' || targetShape.kind === 'slot' || targetShape.kind === 'rectangle') {
       const fixedShape = setShapeFixed(targetShape, true);
       const next = applyShapesToSketch(
@@ -1436,16 +1442,17 @@ export function applyAdaptiveConstraintWithConflictCheck(
         targetShapeIndex,
         { preserveRegions: true },
       );
+      const dofAfter = computeSketchDofReport(next)?.dof ?? Math.max(0, dofBefore - 2);
       return {
         ok: true,
         next,
         summary: cT('sketch.constraint.appliedSummary', {
           name: localizedConstraintName('fix'),
           before: dofBefore,
-          after: Math.max(0, dofBefore - 2),
+          after: dofAfter,
         }),
         dofBefore,
-        dofAfter: Math.max(0, dofBefore - 2),
+        dofAfter,
       };
     }
     if (targetShape.kind === 'polygon' && !targetShape.closed && targetShape.points.length >= 2) {
