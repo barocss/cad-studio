@@ -118,6 +118,8 @@
   "topbar.hideModelTree": "모델 트리 숨기기",
   "statusBar.perspShort": "원근",
   "statusBar.orthoShort": "직교",
+  "statusBar.computing": "계산 중…",
+  "statusBar.working": "작업 중…",
   "statusBar.nav.trigger": "탐색",
   "statusBar.nav.freeOrbit": "자유 궤도",
   "statusBar.nav.turntable": "턴테이블",

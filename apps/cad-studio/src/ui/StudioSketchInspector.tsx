@@ -22,6 +22,7 @@ type SnapControls = ComponentProps<typeof SketchSnapControls>;
 
 interface Props {
   sketch: SketchState;
+  drawPromptOverride?: Panel['drawPromptOverride'];
   canvasVectorMode?: Panel['canvasVectorMode'];
   onChangeCanvasVectorMode?: Panel['onChangeCanvasVectorMode'];
   hasTransformPanel?: Panel['hasTransformPanel'];
@@ -59,7 +60,7 @@ interface Props {
 }
 
 /** Compose the active Sketch panel and bind edits to its current draft. */
-export function StudioSketchInspector({ sketch, canvasVectorMode, onChangeCanvasVectorMode, hasTransformPanel, selectedShapeIndices, autoLookAt, onReplaceSketch, document, draft, constraints, tools, edit }: Props) {
+export function StudioSketchInspector({ sketch, drawPromptOverride, canvasVectorMode, onChangeCanvasVectorMode, hasTransformPanel, selectedShapeIndices, autoLookAt, onReplaceSketch, document, draft, constraints, tools, edit }: Props) {
   const doc = document.shown;
   const { coordinateFeedback, sketchIssue, renderedSketch, liveShape, generation, pickerGeneration,
     updateShape, setActiveOutline, setSketch, finishError } = draft;
@@ -88,6 +89,7 @@ export function StudioSketchInspector({ sketch, canvasVectorMode, onChangeCanvas
 
   return <SketchPanel
     sketch={sketch}
+    drawPromptOverride={drawPromptOverride}
     canvasVectorMode={canvasVectorMode}
     onChangeCanvasVectorMode={onChangeCanvasVectorMode}
     hasTransformPanel={hasTransformPanel}

@@ -372,7 +372,7 @@ export function resolveSweepCurveGizmoSpecs(
     if (skNode?.kind === 'sketch') {
       try {
         const plane = resolveSketchNodePlane(doc, lastSkIdx);
-        const { shape, done } = sketchShapes(skNode);
+        const { shape, done } = sketchShapes(skNode, doc.parameters);
         const openShape = [...done, ...(shape ? [shape] : [])].find(
           s => !s.construction && ((s.kind === 'polygon' && !s.closed && s.points.length >= 2) || (s.kind === 'bezier' && s.poles.length >= 2)),
         );

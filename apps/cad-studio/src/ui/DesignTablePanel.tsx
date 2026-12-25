@@ -47,7 +47,7 @@ export interface DesignTablePanelProps {
   readonly busy?: boolean;
   readonly modelUnavailable?: boolean;
   readonly resetScopeKey?: number | string;
-  readonly onApplyDoc: (next: StudioDoc) => void;
+  readonly onApplyDoc: (next: StudioDoc) => boolean | void;
   readonly onNotice?: (notice: StudioNotice) => void;
 }
 
@@ -114,8 +114,10 @@ export function DesignTablePanel({
   const features = useMemo(() => extractSuppressibleFeatures(doc, locale), [doc, locale]);
 
   const persistRows = (nextRows: DesignConfigurationRow[], activeName?: string | null) => {
+    const applied = onApplyDoc(syncRowsToDocDesignTable(doc, nextRows, activeName ?? activeAppliedName));
+    if (applied === false) return false;
     setRows(nextRows);
-    onApplyDoc(syncRowsToDocDesignTable(doc, nextRows, activeName ?? activeAppliedName));
+    return true;
   };
 
   const variantByName = useMemo(() => {
@@ -187,8 +189,14 @@ export function DesignTablePanel({
     try {
       const materialized = materializeDesignRow(doc, row);
       const nextDoc = syncRowsToDocDesignTable(materialized, rows, row.name);
-      onApplyDoc(nextDoc);
+      const applied = onApplyDoc(nextDoc);
+      if (applied === false) return;
       setActiveAppliedName(row.name);
+      // Release focus from any Design Table input/button so immediate Ctrl+Z / Cmd+Z
+      // invokes global document Undo cleanly (#1707).
+      if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement && document.activeElement.closest('[data-cad-panel="design-table"]')) {
+        document.activeElement.blur();
+      }
       onNotice?.({
         title: t('designTable.appliedTitle', { name: row.name === 'Baseline' ? t('designTable.baselineName') : row.name }),
         hint: t('designTable.appliedHint'),

@@ -47,8 +47,11 @@ function collectShape2DPoints(shape: SketchShape): [number, number][] {
 }
 
 /** Computes the 2D bounding-box center of a sketch node in its local sketch plane. */
-export function computeSketchLocalCenter(node: SketchNode): [number, number] {
-  const { shape, done } = sketchShapes(node);
+export function computeSketchLocalCenter(
+  node: SketchNode,
+  parameters?: StudioDoc['parameters'],
+): [number, number] {
+  const { shape, done } = sketchShapes(node, parameters);
   const all = [...done, ...(shape ? [shape] : [])];
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const s of all) {
@@ -69,7 +72,7 @@ export function computeSketchWorldCenter(doc: StudioDoc, sketchIndex: number): V
   const node = doc.nodes[sketchIndex];
   if (!node || node.kind !== 'sketch') return [0, 0, 0];
   const plane = resolveSketchNodePlane(doc, sketchIndex);
-  const local = computeSketchLocalCenter(node as SketchNode);
+  const local = computeSketchLocalCenter(node as SketchNode, doc.parameters);
   return toWorld(plane, local) as Vec3;
 }
 

@@ -118,6 +118,8 @@
   "topbar.hideModelTree": "Hide Model Tree",
   "statusBar.perspShort": "Persp",
   "statusBar.orthoShort": "Ortho",
+  "statusBar.computing": "Computing…",
+  "statusBar.working": "Working…",
   "statusBar.nav.trigger": "Nav",
   "statusBar.nav.freeOrbit": "Free Orbit",
   "statusBar.nav.turntable": "Turntable",

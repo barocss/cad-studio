@@ -213,6 +213,7 @@
   "sketch.sweepBridge.editSection": "Edit Section",
   "sketch.sweepBridge.detachPath": "Detach Path",
   "sketch.sweepBridge.drawPathBanner": "Draw Sweep Path · Finish (⌘↵) creates 3D Solid",
+  "sketch.sweepBridge.drawPathPrompt": "Draw a sweep path",
   "sketch.sweepBridge.editPathBanner": "Editing Sweep Path · Finish (⌘↵) rebuilds 3D Solid",
   "sketch.sweepBridge.chooseProfile": "Choose closed profile",
   "sketch.sweepBridge.noClosedProfile": "No closed sketch profiles available yet",

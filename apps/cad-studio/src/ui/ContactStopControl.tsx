@@ -250,15 +250,16 @@ export function ContactStopToolbarChip({
  * and live contact readout badge when stopped against a wall or part.
  */
 export function ContactStopHudRow({ controller }: { controller: ContactStopController }) {
+  const t = useStudioT();
   const { enabled, clearanceMm, feedback, toggle, setClearanceMm } = controller;
   const onClearanceChange = (event: ChangeEvent<HTMLInputElement>) => {
     const raw = event.currentTarget.value;
     setClearanceMm(raw === '' ? 0 : Number(raw));
   };
   return (
-    <div className="contact-stop-hud" role="group" aria-label="Move contact stop">
+    <div className="contact-stop-hud" role="group" aria-label={t('contactStop.label')}>
       <div className="contact-stop-hud-row">
-        <span className="contact-stop-hud-label">Contact Stop</span>
+        <span className="contact-stop-hud-label">{t('contactStop.label')}</span>
         <Button
           size="sm"
           variant={enabled ? 'default' : 'ghost'}
@@ -268,12 +269,12 @@ export function ContactStopHudRow({ controller }: { controller: ContactStopContr
           onKeyDown={keepToggleKeys}
           onClick={toggle}
         >
-          {enabled ? 'On' : 'Off'}
+          {enabled ? t('contactStop.on') : t('contactStop.off')}
         </Button>
       </div>
       {enabled && (
         <label className="field contact-stop-hud-clearance">
-          <span>Clearance</span>
+          <span>{t('contactStop.clearance')}</span>
           <span className="num">
             <span className="num-box">
               <Input
@@ -281,7 +282,7 @@ export function ContactStopHudRow({ controller }: { controller: ContactStopContr
                 type="number"
                 min={0}
                 step={0.5}
-                aria-label="Clearance"
+                aria-label={t('contactStop.clearance')}
                 data-contact-clearance="hud"
                 value={String(clearanceMm)}
                 onChange={onClearanceChange}

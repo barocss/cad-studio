@@ -98,9 +98,23 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
   } = printAndKeyboard;
 
   const effectiveCompareOverlay = compareOverlay ?? (ghost ? null : editChangeDiff.overlay);
+  const liveMoveTransformActive = Boolean(
+    active?.cmd.id === 'move'
+    && !bodyDrag
+    && (() => {
+      const dx = Number(active.values.x ?? 0);
+      const dy = Number(active.values.y ?? 0);
+      const dz = Number(active.values.z ?? 0);
+      if (!Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(dz)) return false;
+      const hasDelta = Math.abs(dx) > 1e-9 || Math.abs(dy) > 1e-9 || Math.abs(dz) > 1e-9;
+      if (!hasDelta) return false;
+      const settled = Boolean(shownPreviewBodies) && active.preview === 'ok' && previewFor.current === JSON.stringify(active.values);
+      return !settled;
+    })(),
+  );
   const appearance = useModelAppearance({
     model: { doc, evaluated, bodies }, preview: { active, previewBodies: shownPreviewBodies, previewNodes, routePreviewBodies, ghost, proposalOverlay, compareOverlay: effectiveCompareOverlay },
-    display: { inspectionVisibleKeys: inspection.visibleKeys, bodyDrag: !!bodyDrag, section: !!section, sketch: !!sketch, sectionBodies, sectionExactShown, sectionExact, animatedAt },
+    display: { inspectionVisibleKeys: inspection.visibleKeys, bodyDrag: !!bodyDrag || liveMoveTransformActive, section: !!section, sketch: !!sketch, sectionBodies, sectionExactShown, sectionExact, animatedAt },
   });
   const { drawnBodies, shownBodies, animatedOffsets, bodyColors, bodyMaterials, bodyLookKeys, hiddenBodies, docGhostBodies, bodyOpacities, faceColors, proposalTint, placeSkip } = appearance;
   const isolatedBodies = useMemo(() => {
@@ -456,7 +470,7 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
     command: { active, ctx, setActive, handleDrag, previewFor, readActive: activeStore.get },
     drag: { bodyDrag, setBodyDrag },
     contactStop,
-    lifecycle: { previewBodies, retirePreview: commandPreview.retire, clearApply: commandApply.clearApply },
+    lifecycle: { previewBodies, previewFor: previewFor.current, retirePreview: commandPreview.retire, clearApply: commandApply.clearApply },
   });
 
   const measurementReadouts = useStudioMeasurementReadouts({

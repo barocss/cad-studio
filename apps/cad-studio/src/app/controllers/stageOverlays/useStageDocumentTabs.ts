@@ -24,6 +24,7 @@ import {
   type DocumentTabDocTransition,
 } from '../../documentTabDocs';
 import { inPlaceBlock } from '../../editInPlace';
+import { syncAssemblyInstancesWithWorkspaceParts } from '../../../assembly/workspacePartSync';
 import { loadStudioLocale, t as studioT } from '../../../i18n/studioI18n';
 import type { StudioSessionController } from '../useStudioSessionController';
 
@@ -183,10 +184,26 @@ export function useStageDocumentTabs(
   const applyTabDocTransition = useCallback((transition: DocumentTabDocTransition): boolean => {
     const store = tabDocsRef.current;
     if (!transition.changed || !transition.nextDoc || !store) return true;
+    let effectiveTransition = transition;
+    if ((transition.nextDoc.instances?.length ?? 0) > 0) {
+      const snapshots = store.snapshotAllDocs(c.docNow.current);
+      const partTabs: { tabId: string; title: string; doc: StudioDoc }[] = [];
+      for (const tab of documentTabsRef.current.tabs) {
+        if (tab.kind !== 'part') continue;
+        const slotId = documentSlotForTab(tab) ?? ROOT_DOC_SLOT_ID;
+        const tabDoc = slotId === transition.previousSlotId ? c.docNow.current : snapshots[slotId];
+        if (!tabDoc || tabDoc.nodes.length === 0) continue;
+        partTabs.push({ tabId: tab.id, title: tab.title, doc: tabDoc });
+      }
+      const synced = syncAssemblyInstancesWithWorkspaceParts(transition.nextDoc, partTabs);
+      if (synced.changed) {
+        effectiveTransition = { ...transition, nextDoc: synced.doc };
+      }
+    }
     const accepted = c.switchDocumentTabSlot(
-      transition,
+      effectiveTransition,
       (dirty, binding, undoStack, redoStack, savedActive, savedSelection, savedActiveDoc) =>
-        store.setSlotMeta(transition.previousSlotId, {
+        store.setSlotMeta(effectiveTransition.previousSlotId, {
           dirty,
           projectBinding: binding,
           undoStack,
@@ -195,7 +212,7 @@ export function useStageDocumentTabs(
           savedActiveDoc: savedActiveDoc ?? null,
           savedSelection,
         }),
-      () => store.getSlotMeta(transition.activeSlotId),
+      () => store.getSlotMeta(effectiveTransition.activeSlotId),
     );
     if (!accepted) return false;
     viewport.current?.fit();

@@ -338,6 +338,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
       const liveDoc = docNow.current;
       const direct3DSweep = resolveDirect3DSweepLaunchTarget(liveDoc, activeSelection, evaluatedSkeletonSelNow, cmd.id);
       if (direct3DSweep) {
+        setToast(null);
         setPalette(false);
         return createSweepFrom3DSkeletonRef.current?.(direct3DSweep.skeletonIndex, {
           profileKind: direct3DSweep.profileKind,
@@ -351,6 +352,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
         }) ?? false;
       }
       if (selection.edges.length > 0 && !selection.faces.length && !selection.bodies.length) {
+        setToast(null);
         setPalette(false);
         return createSweepFromSelectedEdgesRef.current?.({
           profileKind: cmd.id === 'pipe' ? 'circle' : 'rectangle',
@@ -375,6 +377,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
         return freeOpen.length === 1 ? freeOpen[0] : undefined;
       })();
       if (singleSketchIdx !== undefined && isOpenPathSketchNode(liveDoc.nodes[singleSketchIdx])) {
+        setToast(null);
         setPalette(false);
         return createOpenPathSweepFromDocSketchRef.current?.(singleSketchIdx, {
           profileKind: pickedClosedSketch !== undefined ? 'existing-sketch' : cmd.id === 'pipe' ? 'circle' : 'rectangle',
@@ -386,6 +389,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
         }) ?? false;
       }
       if (!cmd.available(ctx).ok) {
+        setToast(null);
         setPalette(false);
         return startStandaloneSweepPathEditorRef.current?.(cmd.id === 'pipe' ? 'circle' : 'rectangle') ?? false;
       }
@@ -432,7 +436,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
         sharpEdgeAngle,
         closeWorkspaceDrafts: c => {
           setPendingSketchPlanePick(false);
-          setToast(current => (current?.autoDismissMs ? null : current));
+          setToast(current => (current?.documentOpen ? current : null));
           discardRouteRef.current(); setRoutePanelOpen(false);
           if (c.action !== 'assembly-cut') setCutDraft(null);
           setPalette(false); setRendering(false); setPlaying(false); setDrawing(false);

@@ -190,6 +190,8 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
   const baseLocalizedStatusText = statusText
     .replace(/^Perspective\b/, t('statusBar.perspShort'))
     .replace(/^Orthographic\b/, t('statusBar.orthoShort'))
+    .replace(/\bComputing(?:\u2026|\.\.\.)/g, t('statusBar.computing'))
+    .replace(/\bWorking(?:\u2026|\.\.\.)/g, t('statusBar.working'))
     .replace(/\b(\d+)\s+solids\b/g, (_m, n) => t('statusBar.solidsCount', { count: n }))
     .replace(/\b(\d+)\s+solid\b/g, (_m, n) => t('statusBar.solidCount', { count: n }))
     .replace(/\b(\d+)\s+meshes\b/g, (_m, n) => t('statusBar.meshesCount', { count: n }))

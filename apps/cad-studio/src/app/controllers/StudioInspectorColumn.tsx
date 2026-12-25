@@ -414,6 +414,7 @@ export function StudioInspectorColumn({
           })()}
           <StudioSketchInspector
             sketch={sketch}
+            drawPromptOverride={c.embeddedSweepSession ? t('sketch.sweepBridge.drawPathPrompt') : undefined}
             canvasVectorMode={canvasVectorMode}
             onChangeCanvasVectorMode={onChangeCanvasVectorMode}
             hasTransformPanel={selectedSketchShapeIndices.length > 0}
@@ -1476,8 +1477,13 @@ export function StudioInspectorColumn({
               const skNode = doc.nodes[skIdx];
               if (!skNode || skNode.kind !== 'sketch' || skNode.suppressed) return null;
               const closed = isClosedProfileSketchNode(skNode);
-              const shapes = sketchShapes(skNode as SketchNode);
-              const shapeCount = (shapes.shape ? 1 : 0) + shapes.done.length;
+              let shapeCount = 0;
+              try {
+                const shapes = sketchShapes(skNode as SketchNode, doc.parameters);
+                shapeCount = (shapes.shape ? 1 : 0) + shapes.done.length;
+              } catch {
+                shapeCount = (skNode.regions?.length ?? 0) + (skNode.holes?.length ?? 0) + 1;
+              }
               const label = featureLabel(skNode, skIdx, doc.nodes);
               const refPlaneNode = skNode.planeRef !== undefined ? doc.nodes[skNode.planeRef] : undefined;
               let effectivePlane = skNode.plane;

@@ -84,7 +84,13 @@ function sampleGuidePolyline(doc: StudioDoc, bodies: readonly BodyResult[], guid
     const node = Number.isInteger(idx) ? doc.nodes[idx] : undefined;
     if (!node || node.kind !== 'sketch') return [];
     const plane = resolveSketchNodePlane(doc, idx);
-    const { shape, done } = sketchShapes(node as SketchNode);
+    let shape: SketchShape | null = null;
+    let done: SketchShape[] = [];
+    try {
+      ({ shape, done } = sketchShapes(node as SketchNode, doc.parameters));
+    } catch {
+      return [];
+    }
     const candidates = [...done, ...(shape ? [shape] : [])].filter(s => !s.construction);
     const primary = candidates[0] ?? done[0] ?? shape;
     if (!primary) return [];

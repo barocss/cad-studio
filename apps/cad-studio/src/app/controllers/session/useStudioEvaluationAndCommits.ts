@@ -298,12 +298,22 @@ export function useStudioEvaluationAndCommits({ core, lifecycle }: StudioEvaluat
 
   const [keepLaterOnRollback, setKeepLaterOnRollback] = useState(true);
   const pushUndo = () => { undoFor.current = { entry: { doc: docNow.current, marker: markerNow.current }, scope: replacement.current?.scope ?? acceptanceScope, base: doc, beforeInput: evaluatedRef.current }; };
-  const commit = useCallback((next: StudioDoc, capture = true, whole = false, authored = false) => commitStudioModel({
-    next, mode: { capture, whole, authored, keepLater: keepLaterOnRollback },
-    source: { doc, marker, bodies, evaluated: () => evaluatedRef.current },
-    changes: { canChangeDocument, pushUndo, setDoc, setMarker, setDirty, setEditNode, setSelection, setToast,
-      retireBodies: () => { setBodies([]); claimBodies.current = true; } },
-  }), [doc, marker, bodies, acceptanceScope, keepLaterOnRollback]);
+  const commit = useCallback((next: StudioDoc, capture = true, whole = false, authored = false) => {
+    const prevDoc = doc;
+    const ok = commitStudioModel({
+      next, mode: { capture, whole, authored, keepLater: keepLaterOnRollback },
+      source: { doc, marker, bodies, evaluated: () => evaluatedRef.current },
+      changes: { canChangeDocument, pushUndo, setDoc, setMarker, setDirty, setEditNode, setSelection, setToast,
+        retireBodies: () => { setBodies([]); claimBodies.current = true; } },
+    });
+    // Metadata-only commits (e.g. Design Table row add/rename/edit where geometry nodes, parameters,
+    // and instances are unchanged) do not trigger a geometry worker evaluation; settle the work
+    // reservation synchronously so an immediate follow-up Apply click is never blocked or merged (#1707).
+    if (ok && !whole && next.nodes === prevDoc.nodes && next.parameters === prevDoc.parameters && next.instances === prevDoc.instances) {
+      workOwnership.current = settleWorkReservation(workOwnership.current, docNow.current, evaluatedRef.current);
+    }
+    return ok;
+  }, [doc, marker, bodies, acceptanceScope, keepLaterOnRollback]);
   commitRef.current = commit; cageEdRef.current = cageEd;
   const commitFitTables = useFitTableCommit({
     model: { doc, evaluated, workerSession, assembly: inPlace?.assembly },
