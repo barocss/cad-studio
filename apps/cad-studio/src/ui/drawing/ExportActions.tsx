@@ -77,7 +77,8 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
           <Button variant="secondary" disabled={!canExportPdf} onClick={() => { exportPdf(); notifyExport(sheets > 1 ? t('drawExport.pdfMultiNotice', { sheets }) : `PDF · ${settings.sheet}`); }} aria-label={t('drawExport.exportPdfAria')} title={sheets > 1 ? t('drawExport.exportPdfMultiTip', { sheets }) : t('drawExport.exportPdfSingleTip')}><Icon name="download" small /> PDF</Button>
           <Button variant="secondary" disabled={!sheet} onClick={() => { exportDxf(); notifyExport(`DXF (${dxfVersion === 'AC1015' ? '2000' : 'R12'})`); }} aria-label={t('drawExport.exportDxfAria')} title={t('drawExport.exportDxfTip')}><Icon name="download" small /> DXF</Button>
           <Button
-            variant="ghost"
+            variant="outline"
+            size="sm"
             disabled={!canExportDimensionCsv}
             onClick={() => { exportDimensionCsv(); notifyExport(translateDrawing(locale, 'export.dimensionCsv')); }}
             aria-label={translateDrawing(locale, 'export.dimensionCsv')}
@@ -86,7 +87,8 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
             {translateDrawing(locale, 'export.dimensionCsv')}
           </Button>
           <Button
-            variant="ghost"
+            variant="outline"
+            size="sm"
             disabled={!canExportInspectionCsv}
             onClick={() => { exportInspectionCsv(); notifyExport(translateDrawing(locale, 'export.inspectionCsv')); }}
             aria-label={translateDrawing(locale, 'export.inspectionCsv')}

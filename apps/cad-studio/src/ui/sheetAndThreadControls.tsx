@@ -202,7 +202,7 @@ export const FaceThreadControls = memo(function FaceThreadControls({
           data-thread-preset="face-thread"
           disabled={disabled}
           value={matched?.designation ?? ''}
-          className="h-7 w-36 font-mono text-[12px]"
+          className="h-7 w-44 font-mono text-[12px]"
           onChange={e => {
             if (e.target.value) onPatch(applyFaceThreadPreset(node, e.target.value));
           }}
@@ -418,7 +418,7 @@ export const HudFaceThreadControls = memo(function HudFaceThreadControls({
           aria-label={t('v0523.thread.preset')}
           data-thread-preset="face-thread"
           value={matched?.designation ?? ''}
-          className="h-7 w-36 font-mono text-[12px]"
+          className="h-7 w-44 font-mono text-[12px]"
           onChange={e => applyPreset(e.target.value)}
         >
           <option value="">{t('v0523.thread.custom')}</option>

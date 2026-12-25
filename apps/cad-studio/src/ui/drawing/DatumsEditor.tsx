@@ -22,7 +22,7 @@ export function DatumsEditor({ settings, allDatums, availableViews, views, scale
     if (why) onRefused(why.message); else onChange(withManufacturingDrawing(settings, args));
   };
   return <Collapsible aria-label={t('drawWs.datums.ariaSection')}>
-    <CollapsibleTrigger className="w-full cursor-pointer text-left text-[11px] font-medium">{t('drawWs.datums.heading', { count: datums.length })}</CollapsibleTrigger>
+    <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-xs font-medium transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawWs.datums.heading', { count: datums.length })}</CollapsibleTrigger>
     <CollapsibleContent className="flex flex-col gap-1 pt-1">
     {datums.map((d, index) => <div className={FIELD} key={`${index}:${d.id}`}><span className="min-w-0 break-words">{t('drawWs.datums.item', { letter: d.letter, ref: d.face ? d.face.face : d.edge.edge })}</span><Button variant="ghost" size="xs" aria-label={t('drawWs.datums.ariaRemove', { letter: d.letter })} onClick={() => commit(datums.filter((_, i) => i !== index))}>{t('drawWs.datums.remove')}</Button></div>)}
     <label className={FIELD}><span>{t('drawWs.datums.view')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.datums.ariaView')} value={view} onChange={e => setView(e.target.value as SectionViewId)}>

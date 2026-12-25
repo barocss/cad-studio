@@ -86,7 +86,7 @@ export function AnnotationLists({
         {(sheet?.arcCenterlines ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'arc-centerline' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : r.reason}>
           <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.arcCl.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'arc-centerline' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'arc-centerline', id: r.item.id })}>
-            <b>{r.ok ? `R${Math.round(r.geometry.midRadius * 100) / 100}` : lostLabel}</b><span>{r.item.id} · {r.item.view}</span>
+            <b>{r.ok ? `R${Math.round(r.geometry.midRadius * 100) / 100}` : lostLabel}</b>{' '}<span>{r.item.id} · {r.item.view}</span>
           </button>
           <Button variant="ghost" size="xs" aria-label={t('drawAnnot.arcCl.removeAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'arc-centerline', id: r.item.id }); }}><Icon name="close" small /></Button>
         </div>)}
@@ -99,7 +99,7 @@ export function AnnotationLists({
         {(sheet?.centerMarkGroups ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'center-mark-group' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : r.reason}>
           <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.holeRow.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'center-mark-group' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'center-mark-group', id: r.item.id })}>
-            <b>{r.ok ? t('drawAnnot.holeRow.count', { count: r.item.members.length }) : lostLabel}</b><span>{r.item.id} · {r.item.view}</span>
+            <b>{r.ok ? t('drawAnnot.holeRow.count', { count: r.item.members.length }) : lostLabel}</b>{' '}<span>{r.item.id} · {r.item.view}</span>
           </button>
           <Button variant={r.item.connectingLines ? 'default' : 'outline'} size="xs" aria-label={t('drawAnnot.holeRow.lineAria', { id: r.item.id })} aria-pressed={r.item.connectingLines} disabled={busy}
             onClick={e => { e.stopPropagation(); onToggleCenterMarkGroupLines(r.item.id); }}>{t('drawAnnot.holeRow.lineBtn')}</Button>
@@ -114,7 +114,7 @@ export function AnnotationLists({
         {(sheet?.bisectorCenterlines ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'bisector-centerline' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : r.reason}>
           <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.cl.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'bisector-centerline' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'bisector-centerline', id: r.item.id })}>
-            <b>{r.ok ? `L${Math.round(r.geometry.length * 100) / 100}` : lostLabel}</b><span>{r.item.id} · {r.item.view}</span>
+            <b>{r.ok ? `L${Math.round(r.geometry.length * 100) / 100}` : lostLabel}</b>{' '}<span>{r.item.id} · {r.item.view}</span>
           </button>
           <Button variant="ghost" size="xs" aria-label={t('drawAnnot.cl.removeAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'bisector-centerline', id: r.item.id }); }}><Icon name="close" small /></Button>
         </div>)}
@@ -127,7 +127,7 @@ export function AnnotationLists({
         {(sheet?.virtualSharps ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'virtual-sharp' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : r.reason}>
           <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.vsharp.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'virtual-sharp' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'virtual-sharp', id: r.item.id })}>
-            <b>{r.ok ? `(${Math.round(r.geometry.point[0] * 100) / 100}, ${Math.round(r.geometry.point[1] * 100) / 100})` : lostLabel}</b><span>{r.item.id} · {r.item.view}</span>
+            <b>{r.ok ? `(${Math.round(r.geometry.point[0] * 100) / 100}, ${Math.round(r.geometry.point[1] * 100) / 100})` : lostLabel}</b>{' '}<span>{r.item.id} · {r.item.view}</span>
           </button>
           <Button variant="ghost" size="xs" aria-label={t('drawAnnot.vsharp.removeAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'virtual-sharp', id: r.item.id }); }}><Icon name="close" small /></Button>
         </div>)}
@@ -144,7 +144,7 @@ export function AnnotationLists({
         {(sheet?.centerOfMass ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'center-of-mass' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.item.bodyKey} · ${r.geometry.massMethod}` : r.reason}>
           <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.com.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'center-of-mass' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'center-of-mass', id: r.item.id })}>
-            <b>{r.ok ? `(${Math.round(r.geometry.point[0] * 100) / 100}, ${Math.round(r.geometry.point[1] * 100) / 100})` : lostLabel}</b><span>{r.item.id} · {r.item.view}{r.item.hidden ? hiddenSuffix : ''}</span>
+            <b>{r.ok ? `(${Math.round(r.geometry.point[0] * 100) / 100}, ${Math.round(r.geometry.point[1] * 100) / 100})` : lostLabel}</b>{' '}<span>{r.item.id} · {r.item.view}{r.item.hidden ? hiddenSuffix : ''}</span>
           </button>
           <Button variant="ghost" size="xs" aria-label={r.item.hidden ? t('drawAnnot.com.showAria', { id: r.item.id }) : t('drawAnnot.com.hideAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onToggleCenterOfMassHidden(r.item.id); }}>{r.item.hidden ? t('drawAnnot.show') : t('drawAnnot.hide')}</Button>
           <Button variant="ghost" size="xs" aria-label={t('drawAnnot.com.removeAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'center-of-mass', id: r.item.id }); }}><Icon name="close" small /></Button>
@@ -159,7 +159,7 @@ export function AnnotationLists({
           <div className={'dw-dim' + (selected?.kind === 'ordinate-group' && selected.id === r.group.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? t('drawAnnot.ord.title', { axis: r.group.axis, coord: r.group.lineCoord }) : r.reason}>
             <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.ord.selectAria', { id: r.group.id })} aria-pressed={selected?.kind === 'ordinate-group' && selected.id === r.group.id}
               onClick={() => onSelectAnnotation({ kind: 'ordinate-group', id: r.group.id })}>
-              <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : lostLabel}</b><span>{r.group.view} · {r.group.members.length}</span>
+              <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : lostLabel}</b>{' '}<span>{r.group.view} · {r.group.members.length}</span>
             </button>
             <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ord.addAria', { id: r.group.id })} onClick={e => { e.stopPropagation(); onStartOrdinateMembers(r.group.view, r.group.id); }}>+</Button>
             {onToggleOrdinateAutoSpace && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ord.autoSpaceAria', { id: r.group.id })} aria-pressed={r.group.autoSpace !== false} onClick={e => { e.stopPropagation(); onToggleOrdinateAutoSpace(r.group.id); }}>{r.group.autoSpace !== false ? t('drawAnnot.ord.auto') : t('drawAnnot.ord.manual')}</Button>}
@@ -183,7 +183,7 @@ export function AnnotationLists({
           <div className={'dw-dim' + (selected?.kind === 'baseline-group' && selected.id === r.group.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? t('drawAnnot.ord.title', { axis: r.group.axis, coord: r.group.lineCoord }) : r.reason}>
             <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.base.selectAria', { id: r.group.id })} aria-pressed={selected?.kind === 'baseline-group' && selected.id === r.group.id}
               onClick={() => onSelectAnnotation({ kind: 'baseline-group', id: r.group.id })}>
-              <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : lostLabel}</b><span>{r.group.view} · {r.group.members.length}</span>
+              <b>{r.ok ? `${r.group.id} (${r.group.axis === 'horizontal' ? 'X' : 'Y'})` : lostLabel}</b>{' '}<span>{r.group.view} · {r.group.members.length}</span>
             </button>
             {onStartBaselineMembers && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.base.addAria', { id: r.group.id })} onClick={e => { e.stopPropagation(); onStartBaselineMembers(r.group.view, r.group.id); }}>+</Button>}
             {onMoveBaselineLine && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.base.moveAria', { id: r.group.id })} onClick={e => { e.stopPropagation(); onMoveBaselineLine(r.group.id, 6); }}>{t('drawAnnot.move')}</Button>}
@@ -211,7 +211,7 @@ export function AnnotationLists({
           <div className={'dw-dim' + (selected?.kind === 'hole-table' && selected.id === r.table.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? t('drawAnnot.ht.title', { view: r.table.view, count: r.table.members.length }) : r.reason}>
             <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.ht.selectAria', { id: r.table.id })} aria-pressed={selected?.kind === 'hole-table' && selected.id === r.table.id}
               onClick={() => onSelectAnnotation({ kind: 'hole-table', id: r.table.id })}>
-              <b>{r.ok ? t('drawAnnot.ht.summary', { id: r.table.id, count: r.table.members.length }) : lostLabel}</b><span>{r.table.view}</span>
+              <b>{r.ok ? t('drawAnnot.ht.summary', { id: r.table.id, count: r.table.members.length }) : lostLabel}</b>{' '}<span>{r.table.view}</span>
             </button>
             <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ht.moveAria', { id: r.table.id })} onClick={e => { e.stopPropagation(); onNudgeHoleTable(r.table.id, 8, -4); }}>{t('drawAnnot.move')}</Button>
             <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ht.removeAria', { id: r.table.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'hole-table', id: r.table.id }); }}><Icon name="close" small /></Button>
@@ -244,7 +244,7 @@ export function AnnotationLists({
         {(sheet?.revisionMarkers ?? []).map(r => <div key={r.marker.id} className={'dw-dim' + (selected?.kind === 'revision-marker' && selected.id === r.marker.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? t('drawAnnot.rev.title', { sheet: r.sheetNumber, zone: r.zone }) : r.reason}>
           <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.rev.selectAria', { id: r.marker.id })} aria-pressed={selected?.kind === 'revision-marker' && selected.id === r.marker.id}
             onClick={() => onSelectAnnotation({ kind: 'revision-marker', id: r.marker.id })}>
-            <b>{r.ok ? `${r.marker.revision} · ${r.zone}` : `${r.marker.revision} · ${lostLabel}`}</b><span>{r.marker.id}{r.marker.hidden ? hiddenSuffix : ''}</span>
+            <b>{r.ok ? `${r.marker.revision} · ${r.zone}` : `${r.marker.revision} · ${lostLabel}`}</b>{' '}<span>{r.marker.id}{r.marker.hidden ? hiddenSuffix : ''}</span>
           </button>
           {r.ok && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.rev.moveAria', { id: r.marker.id })} onClick={e => { e.stopPropagation(); onNudgeRevisionMarker(r.marker.id, 55, 0); }}>{t('drawAnnot.move')}</Button>}
           <Button variant="ghost" size="xs" aria-label={r.marker.hidden ? t('drawAnnot.rev.showAria', { id: r.marker.id }) : t('drawAnnot.rev.hideAria', { id: r.marker.id })} onClick={e => { e.stopPropagation(); onToggleRevisionMarkerHidden(r.marker.id); }}>{r.marker.hidden ? t('drawAnnot.show') : t('drawAnnot.hide')}</Button>
@@ -280,7 +280,7 @@ export function AnnotationLists({
           />
           <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.insp.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'inspection-item' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'inspection-item', id: r.item.id }, r.sheetNumber && r.sheetNumber - 1 !== current ? r.sheetNumber - 1 : undefined)}>
-            <b>{r.status === 'ok' ? (r.displayText ?? r.item.dim) : r.status.toUpperCase()}</b>
+            <b>{r.status === 'ok' ? (r.displayText ?? r.item.dim) : r.status.toUpperCase()}</b>{' '}
             <span>{r.item.id}{r.sheetNumber ? ` · S${r.sheetNumber}` : ''}{r.reusedFromRevision ? ` · ${t('drawAnnot.insp.reusedTag', { rev: r.reusedFromRevision })}` : ''}</span>
           </button>
           <Button variant="ghost" size="xs" aria-label={t('drawAnnot.insp.removeAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onRemoveAnnotation({ kind: 'inspection-item', id: r.item.id }); }}><Icon name="close" small /></Button>
@@ -315,7 +315,7 @@ export function AnnotationLists({
         {(sheet?.edgeConditions ?? []).map(r => <div key={r.item.id} className={'dw-dim' + (selected?.kind === 'edge-condition' && selected.id === r.item.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.item.view} · ${r.summaryText}` : r.reason}>
           <button type="button" className="dw-annotation-select" aria-label={t('drawAnnot.ec.selectAria', { id: r.item.id })} aria-pressed={selected?.kind === 'edge-condition' && selected.id === r.item.id}
             onClick={() => onSelectAnnotation({ kind: 'edge-condition', id: r.item.id })}>
-            <b>{r.ok ? r.summaryText : lostLabel}</b><span>{r.item.id} · {r.item.view}</span>
+            <b>{r.ok ? r.summaryText : lostLabel}</b>{' '}<span>{r.item.id} · {r.item.view}</span>
           </button>
           {r.ok && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ec.moveAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onUpdateEdgeCondition(r.item.id, { place: [Math.round((r.item.place[0] + 6) * 100) / 100, Math.round((r.item.place[1] + 4) * 100) / 100] }); }}>{t('drawAnnot.move')}</Button>}
           {r.ok && <Button variant="ghost" size="xs" aria-label={t('drawAnnot.ec.flipAria', { id: r.item.id })} onClick={e => { e.stopPropagation(); onUpdateEdgeCondition(r.item.id, { sign: r.item.sign === '-' ? '+' : '-' }); }}>{r.item.sign === '-' ? '+' : '−'}</Button>}

@@ -178,7 +178,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           <option value="mm">mm</option><option value="inch">inch</option></NativeSelect></label>
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.dualUnits')}</span><Checkbox className={TICK} aria-label={t('drawWs.sheet.ariaDualUnits')} title={t('drawWs.sheet.dualUnitsTitle')} checked={!!settings.dual} onChange={e => { const { dual: _d, ...rest } = settings; void _d; onChange(e.target.checked ? { ...rest, dual: true } : rest); }} /></label>
         <Collapsible>
-          <CollapsibleTrigger className="w-full cursor-pointer text-left text-[12px] font-medium text-[color:var(--studio-ink-secondary)] hover:text-foreground">{translateDrawing(locale, 'sheet.details')}</CollapsibleTrigger>
+          <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-[12px] font-medium text-[color:var(--studio-ink-secondary)] transition-colors hover:bg-muted/40 hover:text-foreground">{translateDrawing(locale, 'sheet.details')}</CollapsibleTrigger>
           <CollapsibleContent className="flex flex-col gap-0.5 pt-1">
           {(['mm', 'inch'] as const).map(unit => <label key={unit} className={FIELD}><span>{unit === 'mm' ? t('drawWs.sheet.mmDecimals') : t('drawWs.sheet.inchDecimals')}</span><Input type="number" className="w-20 text-right" min={0} max={6} step={1} aria-label={unit === 'mm' ? t('drawWs.sheet.ariaMmDecimals') : t('drawWs.sheet.ariaInchDecimals')} placeholder={unit === 'mm' ? t('drawWs.sheet.autoPlaceholder') : '3'} value={settings.precision?.[unit] ?? ''}
             onChange={e => {
@@ -237,7 +237,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           }
         }}>{translateDrawing(locale, 'sheet.addSection')}</Button>
         <Collapsible className="mt-1 border-t border-[var(--line-soft)] pt-1" data-sheet-section="views-and-tables">
-          <CollapsibleTrigger className="w-full cursor-pointer py-0.5 text-left text-[12px] font-medium text-[color:var(--studio-ink-secondary)] hover:text-foreground">{t('drawing.sheet.viewsAndTablesSummary')}</CollapsibleTrigger>
+          <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-[12px] font-medium text-[color:var(--studio-ink-secondary)] transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawing.sheet.viewsAndTablesSummary')}</CollapsibleTrigger>
           <CollapsibleContent>
           <div className="flex flex-col gap-0.5 pt-1">
             {([['right', 'Right view'], ['iso', 'Isometric view'], ['dimetric', 'Dimetric view'], ['trimetric', 'Trimetric view']] as const).map(([v, label]) => <label key={v} className={FIELD}><span>{translateDrawingViewLabel(locale, v)}</span><Checkbox className={TICK} aria-label={label} checked={settings.views ? settings.views.includes(v) : v === 'right' || v === 'iso'} onChange={e => {
@@ -290,7 +290,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
         {later ? <div className="empty" aria-label={t('drawWs.sheet.ariaFirstSheetItems')}>{translateDrawing(locale, 'sheet.laterNotice')}</div> : <DrawingMetadata settings={settings} wholeSettings={wholeSettings} massGrams={totalDrawingMassGrams(bodies, doc)} defaultMaterial={resolveDrawingEffectiveMaterialLabel(doc, bodies, locale)} onChange={onChange} onRefused={hint => onToast({ title: t('drawWs.sheet.metadataUnchanged'), hint, detail: '' })} />}
         {layout && !layout.fits && <div className="empty" style={{ color: 'var(--warn)' }}>{t('drawWs.sheet.viewsDoNotFit', { scale: scaleLabel(layout.scale) })}</div>}
         <Collapsible className="mt-2 border-t border-[var(--line-soft)] pt-2" data-sheet-section="surface-roughness">
-          <CollapsibleTrigger className="muted w-full cursor-pointer py-0.5 text-left text-[11px] font-medium">{t('surfaceRoughness.heading')}</CollapsibleTrigger>
+          <CollapsibleTrigger className="muted w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-xs font-medium transition-colors hover:bg-muted/40 hover:text-foreground">{t('surfaceRoughness.heading')}</CollapsibleTrigger>
           <CollapsibleContent>
           <div className="mt-1 flex flex-col gap-1" role="group" aria-label={t('surfaceRoughness.heading')}>
           <label className={FIELD}>

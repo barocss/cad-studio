@@ -32,12 +32,12 @@ export function DatumTargetsEditor({ settings, allTargets, views, hiddenViews, s
   const conflicts = sheetDatumTargetConflicts(rows, allTargets ?? settings.sheetContext?.allDatumTargets);
   const set = (patch: Partial<DatumTargetDraft>) => onDraft({ ...draft, ...patch });
   return <Collapsible defaultOpen data-drawing-section="datum-targets" aria-label={t('drawWs.targets.ariaSection')}>
-    <CollapsibleTrigger className="w-full cursor-pointer text-left text-[11px] font-medium">{t('drawWs.targets.heading', { count: rows.length })}</CollapsibleTrigger>
+    <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-xs font-medium transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawWs.targets.heading', { count: rows.length })}</CollapsibleTrigger>
     <CollapsibleContent className="flex flex-col gap-1 pt-1">
     <label className={FIELD} style={TARGET_FIELD}><span>{t('drawWs.targets.kind')}</span><NativeSelect className={CONTROL} aria-label={t('drawWs.targets.ariaKind')} value={draft.kind} onChange={e => set({ kind: e.target.value as DatumTargetKind })}>
       <option value="point">{t('drawWs.targets.point')}</option><option value="line">{t('drawWs.targets.line')}</option><option value="area">{t('drawWs.targets.area')}</option></NativeSelect></label>
     <Collapsible className="text-[11px]" style={TARGET_WRAP}>
-      <CollapsibleTrigger className="cursor-pointer text-left text-muted-foreground">{t('drawWs.targets.kindHelp')}</CollapsibleTrigger>
+      <CollapsibleTrigger className="cursor-pointer rounded border-0 bg-transparent px-1 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawWs.targets.kindHelp')}</CollapsibleTrigger>
       <CollapsibleContent><p>{t('drawWs.targets.kindHelpBody')}</p></CollapsibleContent>
     </Collapsible>
     {draft.kind === 'area' && <>
@@ -51,10 +51,10 @@ export function DatumTargetsEditor({ settings, allTargets, views, hiddenViews, s
         </>}
     </>}
     {draft.kind === 'point' && <Collapsible className="text-[11px]" style={TARGET_WRAP}>
-      <CollapsibleTrigger className="cursor-pointer text-left text-muted-foreground" style={TARGET_WRAP}>{t('drawWs.targets.details')}</CollapsibleTrigger>
+      <CollapsibleTrigger className="cursor-pointer rounded border-0 bg-transparent px-1 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground" style={TARGET_WRAP}>{t('drawWs.targets.details')}</CollapsibleTrigger>
       <CollapsibleContent><label className="flex items-center gap-1"><input type="checkbox" aria-label={t('drawWs.targets.ariaNewMoveable')} checked={draft.moveable} onChange={e => set({ moveable: e.target.checked })} />{t('drawWs.targets.moveableSymbol')}</label></CollapsibleContent>
     </Collapsible>}
-    <Button variant="ghost" size="xs" aria-label={t('drawWs.targets.ariaAdd')} disabled={!views || rows.length >= 200} onClick={onAdd}>{draft.kind === 'point' ? t('drawWs.targets.addPoint') : draft.kind === 'line' ? t('drawWs.targets.addLine') : t('drawWs.targets.addArea')}</Button>
+    <Button variant="outline" size="sm" aria-label={t('drawWs.targets.ariaAdd')} disabled={!views || rows.length >= 200} onClick={onAdd}>{draft.kind === 'point' ? t('drawWs.targets.addPoint') : draft.kind === 'line' ? t('drawWs.targets.addLine') : t('drawWs.targets.addArea')}</Button>
     {choices.length > 0 && <div role="group" aria-label={t('drawWs.targets.ariaChoices')}>
       <p className="text-[11px]">{t('drawWs.targets.chooseEdgePrompt')}</p>
       {choices.map((target, i) => {
@@ -98,7 +98,7 @@ function TargetRow({ target, views, hidden, conflict, selected, onSelect, onMove
     <div className="text-[11px]" role="status" style={TARGET_WRAP}>{conflict ? t('drawWs.targets.statusDuplicate') : !resolved ? t('drawWs.targets.statusNotReady') : resolved.ok ? (target.kind === 'line' ? t('drawWs.targets.statusLine', { from: at(target.line.from), to: at(target.line.to) }) : target.kind === 'area' ? t('drawWs.targets.statusArea', { shape: target.area.shape === 'circle' ? t('drawWs.targets.circle') : t('drawWs.targets.rectangle'), size: size ?? '', at: at(target.area.at) }) : t('drawWs.targets.statusPoint', { at: resolved.at.join(', ') })) : resolved.reason}</div>
     {hidden && <div className="text-[11px]" style={TARGET_WRAP}>{t('drawWs.targets.hiddenNotice')}</div>}
     <Collapsible className="text-[11px]" style={TARGET_WRAP}>
-      <CollapsibleTrigger className="cursor-pointer text-left text-muted-foreground" style={TARGET_WRAP}>{t('drawWs.targets.refDetails')}</CollapsibleTrigger>
+      <CollapsibleTrigger className="cursor-pointer rounded border-0 bg-transparent px-1 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground" style={TARGET_WRAP}>{t('drawWs.targets.refDetails')}</CollapsibleTrigger>
       <CollapsibleContent>
       {target.point && <>
         <div className="break-all">{t('drawWs.targets.edge', { edge: target.point.edge })}</div>

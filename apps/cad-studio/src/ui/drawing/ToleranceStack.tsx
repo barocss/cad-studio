@@ -92,7 +92,7 @@ export function ToleranceStack({ dimensions, settings }: { dimensions: readonly 
   const t = useStudioT();
   const [started, setStarted] = useState(false);
   return <Collapsible aria-label={t('drawWs.stack.title')} className="my-2" onOpenChange={open => { if (open) setStarted(true); }}>
-    <CollapsibleTrigger className="w-full cursor-pointer text-left text-[11px] font-medium">{t('drawWs.stack.title')}</CollapsibleTrigger>
+    <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-xs font-medium transition-colors hover:bg-muted/40 hover:text-foreground">{t('drawWs.stack.title')}</CollapsibleTrigger>
     <CollapsibleContent>
       {started && <StackTerms dimensions={dimensions} settings={settings} />}
     </CollapsibleContent>

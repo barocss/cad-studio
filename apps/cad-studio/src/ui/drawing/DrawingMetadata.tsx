@@ -149,7 +149,7 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
         />
       ))}
       <Collapsible aria-label={t('drawWs.meta.ariaFields')}>
-        <CollapsibleTrigger className="w-full cursor-pointer text-left text-[11px] text-muted-foreground">{translateDrawing(locale, 'meta.moreFields')}</CollapsibleTrigger>
+        <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground">{translateDrawing(locale, 'meta.moreFields')}</CollapsibleTrigger>
         <CollapsibleContent className="mt-1 flex flex-col gap-1">
           {extraFields.map(([key, label]) => (
             <MetadataField key={key} label={fieldLabel(key, label)} ariaLabel={label} value={block[key] ?? ''} set={value => commitField(key, value)} />
@@ -158,7 +158,7 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
       </Collapsible>
     </div>
     <Collapsible aria-label={t('drawWs.meta.ariaRevisionHistory')}>
-      <CollapsibleTrigger className="w-full cursor-pointer text-left text-[11px] font-medium">{translateDrawing(locale, 'meta.revisionHistory', { count: rows.length })}</CollapsibleTrigger>
+      <CollapsibleTrigger className="w-full cursor-pointer rounded border-0 bg-transparent px-1 py-1 text-left text-xs font-medium transition-colors hover:bg-muted/40 hover:text-foreground">{translateDrawing(locale, 'meta.revisionHistory', { count: rows.length })}</CollapsibleTrigger>
       <CollapsibleContent className="flex flex-col gap-1 pt-1">
       <label className={FIELD}><span>{translateDrawing(locale, 'meta.revisionTable')}</span><input className={TICK} type="checkbox" aria-label={t('drawWs.meta.ariaRevisionTable')} checked={!!settings.tables?.some(tb => tb.from === 'revisions')} onChange={e => onChange(withTable(settings, 'revisions', e.target.checked))} /></label>
       {rows.map(r => {

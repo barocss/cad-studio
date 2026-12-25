@@ -668,20 +668,22 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
         {t('sketch.panel.title')} · {inspectorContext.kind === 'vertex' ? `${t('sketch.panel.vertex')} P${(inspectorContext.vertexIndex ?? 0) + 1}` : inspectorContext.kind === 'edge' ? `${t('sketch.panel.edge')} ${(inspectorContext.edgeIndex ?? 0) + 1}` : inspectorContext.kind === 'multi' ? t('sketch.dock.selectedCount', { count: inspectorContext.picked.length }) : localizedToolLabel}
         {sketch.base ? ` · ${t('sketch.panel.onFace')}` : ''}
       </div>
-      <div
-        className="sk-status-badges"
-        data-sketch-status-badges
-        aria-label="Sketch profile status"
-        style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}
-      >
-        <span
-          data-sketch-profile-badge
-          data-sketch-profile-ready={profileSummary.readyToExtrude ? 'true' : 'false'}
-          style={badgeStyle(profileSummary.profileTone)}
+      {localizedProfileLabel && localizedProfileLabel !== dofHeadline && (
+        <div
+          className="sk-status-badges"
+          data-sketch-status-badges
+          aria-label="Sketch profile status"
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}
         >
-          {localizedProfileLabel}
-        </span>
-      </div>
+          <span
+            data-sketch-profile-badge
+            data-sketch-profile-ready={profileSummary.readyToExtrude ? 'true' : 'false'}
+            style={badgeStyle(profileSummary.profileTone)}
+          >
+            {localizedProfileLabel}
+          </span>
+        </div>
+      )}
       {(() => {
         const edgeCount = countPickedSketchEdges(sketch);
         if (!edgeCount || !onExtrudeEdges) return null;
@@ -990,13 +992,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
           </div>
         );
       })()}
-      {!sketch.band && onFinishOpenPath && s && ((s.kind === 'polygon' && !s.closed && !s.pending && s.points.length >= 2) || (s.kind === 'bezier' && wellFormedBezier(s))) && (
-        <div className="cad-scope-row">
-          <Button type="button" variant="outline" size="sm" data-sketch-action data-finish-open-path="true"
-            onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
-            onClick={onFinishOpenPath}>{t('sketch.finishOpenPathBtn')}</Button>
-        </div>
-      )}
+      {void onFinishOpenPath}
       {!finishError && !splineError && error && errorClassification && <SketchRefusalDiagnostic refusal={{
         classification: errorClassification,
         reason: error,

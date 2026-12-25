@@ -61,7 +61,7 @@ export function DimensionsList({
   const lost = sheet?.dimensions.filter(r => !r.ok) ?? [];
   return <>
         <div className="card-title" style={{ marginTop: 8 }}>{t('drawDims.heading')} <span className="muted">{settings.dimensions.length}</span>
-          <Button variant="ghost" disabled={!views || !layout} aria-disabled={assembly || undefined} aria-describedby={assembly ? unavailableReason : undefined} className={assembly ? 'opacity-50' : undefined} onClick={() => { if (!assembly) void autoDimension(); }} aria-label={t('drawDims.autoAria')} data-tip={t('drawDims.autoAria')} data-tip-desc={t('drawDims.autoDesc')}>{t('drawDims.autoBtn')}</Button></div>
+          <Button variant="outline" size="sm" disabled={!views || !layout} aria-disabled={assembly || undefined} aria-describedby={assembly ? unavailableReason : undefined} className={assembly ? 'opacity-50' : undefined} onClick={() => { if (!assembly) void autoDimension(); }} aria-label={t('drawDims.autoAria')} data-tip={t('drawDims.autoAria')} data-tip-desc={t('drawDims.autoDesc')}>{t('drawDims.autoBtn')}</Button></div>
         {assembly && <div id={unavailableReason} className="empty">{t('drawDims.assemblyNotice')}</div>}
         <div className="dw-dims">
           {sheet?.dimensions.map(r => <div key={r.dim.id} className={'dw-dim' + (selected === r.dim.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? undefined : occurrenceReasons.get(r.dim.id) ?? r.reason} style={{ flexWrap: 'wrap' }}
@@ -77,7 +77,7 @@ export function DimensionsList({
                 event.currentTarget.focus();
                 onSelect(r.dim.id);
               }}>
-              <b>{r.ok ? dimensionLine(r, presetFor(settings)) : t('drawDims.lost')}</b><span>{r.dim.kind === 'linear' ? r.dim.orient : r.dim.kind} · {r.dim.view}</span>
+              <b>{r.ok ? dimensionLine(r, presetFor(settings)) : t('drawDims.lost')}</b>{' '}<span>{r.dim.kind === 'linear' ? r.dim.orient : r.dim.kind} · {r.dim.view}</span>
             </button>
             {selected === r.dim.id && !assembly && onTemplate && (
               <label className="small" style={{ flexBasis: '100%', order: 2, display: 'flex', alignItems: 'center', gap: 6 }}>

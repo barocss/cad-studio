@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { Button } from '@/components/ui/button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { OVERLAID_LINE_RESULT_LIMIT, OVERLAID_LINE_SCAN_LIMIT } from '../sketch/overlaidLines';
 import type { useOverlaidLines } from '../sketch/useOverlaidLines';
 
@@ -11,6 +12,7 @@ const notices = {
 const countOf = (count: number, label: string) => `${count} ${label}${count === 1 ? '' : 's'}`;
 
 export function OverlaidLinesControls({ scan }: { scan: ReturnType<typeof useOverlaidLines> }) {
+  const t = useStudioT();
   const restrictionId = useId();
   if (!scan.enabled) return null;
   const { report, selection } = scan;
@@ -19,14 +21,14 @@ export function OverlaidLinesControls({ scan }: { scan: ReturnType<typeof useOve
     report.excludedShapes ? countOf(report.excludedShapes, 'shape') : '',
     report.excludedSegments ? countOf(report.excludedSegments, 'segment') : '',
   ].filter(Boolean).join(' and ') : '';
-  return <section aria-label="Overlaid lines"
+  return <section aria-label={t('sketch.overlaid.sectionAria')}
       onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
-    <div className="flex flex-wrap items-center gap-1.5">
-      <Button type="button" variant="outline" size="sm" disabled={scan.dragging} onClick={scan.start}>Find overlaid lines</Button>
-      {report ? <Button type="button" variant="ghost" size="sm" onClick={scan.close}>Close scan</Button> : null}
+    <div className="flex flex-col gap-1.5">
+      <Button type="button" variant="outline" size="sm" className="w-full justify-start text-xs" disabled={scan.dragging} onClick={scan.start}>{t('sketch.overlaid.find')}</Button>
+      {report ? <Button type="button" variant="ghost" size="sm" className="w-full justify-start text-xs" onClick={scan.close}>{t('sketch.overlaid.close')}</Button> : null}
     </div>
     {report?.status === 'complete' ? <>
-      <p role="status" className="muted small">
+      <p role="status" className="muted small mt-1">
         Checked {countOf(report.checked, 'straight segment')}. Found {countOf(report.groups.length, 'exact group')}.
         {skipped ? ` Skipped ${skipped}.` : ''}
       </p>
@@ -45,12 +47,12 @@ export function OverlaidLinesControls({ scan }: { scan: ReturnType<typeof useOve
         </Button>)}
       </div> : null}
       {scan.canSelect ? <div className="flex flex-wrap gap-1.5">
-        <Button type="button" variant="outline" size="sm" onClick={scan.selectEdge}>Select highlighted edge</Button>
+        <Button type="button" variant="outline" size="sm" onClick={scan.selectEdge}>{t('sketch.overlaid.selectEdge')}</Button>
         <Button type="button" variant="outline" size="sm" className="aria-disabled:opacity-50 aria-disabled:cursor-not-allowed" aria-disabled={!!scan.trimRestriction}
           aria-describedby={scan.trimRestriction ? restrictionId : undefined}
-          onClick={() => { if (!scan.trimRestriction) scan.trimEdge(); }}>Trim highlighted edge</Button>
+          onClick={() => { if (!scan.trimRestriction) scan.trimEdge(); }}>{t('sketch.overlaid.trimEdge')}</Button>
         {scan.trimRestriction && <p id={restrictionId} className="muted small">{scan.trimRestriction} Select highlighted edge to edit its dimensions.</p>}
       </div> : null}
-    </> : report ? <p role="status" className="muted small">{notices[report.status]}</p> : null}
+    </> : report ? <p role="status" className="muted small mt-1">{notices[report.status]}</p> : null}
   </section>;
 }

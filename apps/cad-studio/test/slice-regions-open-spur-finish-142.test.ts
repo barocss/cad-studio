@@ -201,11 +201,13 @@ test('#142/#392: Paint Bucket selectedRegionIds + open crossing arc unblocks fin
   assert.equal(sketchProfileSummary(sketchAuto, null, {}).readyToExtrude, true);
   assert.equal(shouldRefuseOpenChainOnFinish(joined, {}), undefined);
 
-  // 3. Pure open arc alone (0 enclosed regions) MUST still refuse on normal finish and allow when allowOpen=true
+  // 3. Pure open arc alone (0 enclosed regions) allows 1-click open-path finish by default,
+  //    and still refuses when allowOpen=false (e.g. solid-only Extrude/Revolve operations).
   const sketchOpenOnly = makeSketchState([crossingArc]);
   assert.equal(sketchProfileSummary(sketchOpenOnly, null, {}).readyToExtrude, false);
-  assert.notEqual(shouldRefuseOpenChainOnFinish([crossingArc], {}), undefined);
+  assert.equal(shouldRefuseOpenChainOnFinish([crossingArc], {}), undefined);
   assert.equal(shouldRefuseOpenChainOnFinish([crossingArc], {}, { allowOpen: true }), undefined);
+  assert.notEqual(shouldRefuseOpenChainOnFinish([crossingArc], {}, { allowOpen: false }), undefined);
 });
 
 test('#142: en.json and ko.json have 100% key parity including new Slice keys', () => {
