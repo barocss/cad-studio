@@ -145,7 +145,7 @@ test('#1439: Mesh Repair modal diagnoses latest evaluated post-simplify mesh (36
 
 test('#1439: CPU/WebGL/WebGPU renderers apply sheet depth bias / tint to eliminate 0mm Copy Surface Z-fighting', () => {
   const studioRoot = resolve(process.cwd(), 'src');
-  const cpuSrc = readFileSync(resolve(studioRoot, 'viewport/cpuRenderer.ts'), 'utf8');
+  const cpuSrc = readFileSync(resolve(studioRoot, 'viewport/cpu/cpuRasterizer.ts'), 'utf8');
   const glSrc = readFileSync(resolve(studioRoot, 'viewport/renderer.ts'), 'utf8');
   assert.match(cpuSrc, /0\.9985/, 'CPU renderer should bias open sheet depth slightly closer');
   assert.match(glSrc, /polygonOffset\(isSheet \? -1\.5 : 1/, 'WebGL renderer should apply negative polygonOffset for open sheets');

@@ -212,6 +212,7 @@ test('#1695/#1705 Gear-coupled gripper reports 1 DOF (under-constrained), consis
   const workerSrc = readFileSync(resolve(import.meta.dirname, '../src/assembly/sdkClash.worker.ts'), 'utf8');
   assert.match(workerSrc, /putKnownBlob/);
   const cpuSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/cpuRenderer.ts'), 'utf8');
+  const cpuOverlaySrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/cpu/cpuOverlayDraw.ts'), 'utf8');
   assert.doesNotMatch(cpuSrc, /this\.unsupported\('clearance display'/);
-  assert.match(cpuSrc, /this\.clearanceDisplay\?\.overlays\.length/);
+  assert.match(cpuOverlaySrc, /clearanceDisplay\?\.overlays\.length/);
 });

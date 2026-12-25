@@ -1152,7 +1152,7 @@ test('Solo Wave 6 (#476, #478/#482, #479, #480, #483, #485, #486): open sketch p
 
 test('Solo Wave 8 (#496, #497, #498, #499, #500, #501, #502): CPU edge picking, hidden boundary filter, Part Studio tab doc swap, open surface no-hole, layout & dark contrast', () => {
   // #496 [P1]: cpuRenderer uses perspective-correct edge depth & never self-occludes edge against its own adjacent face
-  const cpuSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/cpuRenderer.ts'), 'utf8');
+  const cpuSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/cpu/cpuPicking.ts'), 'utf8');
   assert.match(cpuSrc, /\(za \* zb\) \/ \(\(1 - t\) \* zb \+ t \* za\)/, '#496: pickEdgeIn must use perspective-correct depth interpolation');
   assert.match(cpuSrc, /hitOwnEdgeFace/, '#496: edge must never be occluded by its own adjacent face');
 

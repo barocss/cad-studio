@@ -99,7 +99,7 @@ test('EN/KO labs & viewport parity and live UI/renderer wiring (#850, #841, #828
     assert.deepEqual(Object.keys(en).sort(), Object.keys(ko).sort(), `Parity mismatch in ${domain}`);
   }
 
-  const cpuRenderer = readFileSync(resolve(studioRoot, 'src/viewport/cpuRenderer.ts'), 'utf8');
+  const cpuRenderer = readFileSync(resolve(studioRoot, 'src/viewport/cpu/cpuRasterizer.ts'), 'utf8');
   const moldPanel = readFileSync(resolve(studioRoot, 'src/ui/MoldDesignLabPanel.tsx'), 'utf8');
   const feaPanel = readFileSync(resolve(studioRoot, 'src/ui/StructuralFeaLabPanel.tsx'), 'utf8');
   const measurePanel = readFileSync(resolve(studioRoot, 'src/ui/MeasurementInspector.tsx'), 'utf8');
