@@ -524,15 +524,48 @@ export function computeSketchDofReport(
     [...(sketch.done ?? [])].reverse().find(sh => !sh.construction) ??
     null;
   if (!activeShape) return null;
-  // Parametric Ellipses are tessellated into 64 tangent arcs for profile evaluation; skip the
-  // generic polygon GCS solver so a single ellipse never raises a 64-segment complexity warning (#538).
+  // Parametric Ellipses are tessellated into tangent arcs for profile evaluation; skip the
+  // generic polygon GCS solver so a single ellipse never raises a segment complexity warning (#538),
+  // while reporting truthful Ellipse DOF (5 DOF unconstrained: center X/Y, Rx, Ry, angle; 0 when fixed, #1588).
   if (activeShape.kind === 'polygon' && Boolean(activeShape.ellipse) && !activeShape.pending && ellipseMatches(activeShape)) {
+    const fixed = isShapeFixed(activeShape);
+    const exprs = (activeShape.expressions ?? {}) as Record<string, string | undefined>;
+    const hints = (activeShape.dimHints ?? {}) as Record<string, string | undefined>;
+    const hasDriving = (key: string): boolean => {
+      if (exprs[key]) return true;
+      const h = hints[key]?.trim();
+      return Boolean(h && !(h.startsWith('(') && h.endsWith(')')));
+    };
+    const ellipseDof = fixed
+      ? 0
+      : Math.max(0, 5 - (hasDriving('rx') ? 1 : 0) - (hasDriving('ry') ? 1 : 0) - (hasDriving('angle') ? 1 : 0));
+    const el = activeShape.ellipse!;
+    const maxR = Math.max(el.rx, el.ry);
+    const bounds = expandZoomBox(
+      el.center[0] - maxR,
+      el.center[1] - maxR,
+      el.center[0] + maxR,
+      el.center[1] + maxR,
+      DEFAULT_MIN_ZOOM_SPAN_MM,
+      CIRCLE_ZOOM_PADDING_FACTOR,
+    ) ?? undefined;
+    const status: SketchDofStatus = ellipseDof === 0 ? 'fully-constrained' : 'under-constrained';
     return Object.freeze({
-      status: 'fully-constrained' as const,
-      dof: 0,
+      status,
+      dof: ellipseDof,
       redundantCount: 0,
-      summaryLabel: studioT(loadStudioLocale(), 'sketch.summary.ellipse'),
-      items: EMPTY_ITEMS,
+      summaryLabel: ellipseDof === 0 ? 'Fully constrained · 0 DOF' : `Under-constrained · ${ellipseDof} DOF`,
+      items: ellipseDof === 0
+        ? EMPTY_ITEMS
+        : Object.freeze([
+            Object.freeze({
+              id: 'ellipse:0',
+              kind: 'circle' as const,
+              label: studioT(loadStudioLocale(), 'sketch.summary.ellipse'),
+              detail: `${ellipseDof} DOF (center X/Y, Rx, Ry, angle)`,
+              bounds,
+            }),
+          ]),
       conflictIds: EMPTY_STRINGS,
     });
   }

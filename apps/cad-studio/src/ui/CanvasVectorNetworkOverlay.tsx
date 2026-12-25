@@ -1074,7 +1074,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         return;
       }
 
-      if (action.kind === 'delete' && isSelectDirect) {
+      if (action.kind === 'delete' && (isSelectDirect || (!isPathEditing && validSelectedIndices.length > 0))) {
         if (isPathEditing) {
           event.preventDefault();
           event.stopImmediatePropagation();
@@ -1149,7 +1149,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         }
         return;
       }
-      if (action.kind === 'escape' && (instantSizeDraft !== null || contextMenu !== null || isPathEditing || activeMode !== null || activeModifyPill !== null || inlineDim !== null || validSelectedIndices.length > 0 || pendingConstraintId !== null)) {
+      if (action.kind === 'escape' && (instantSizeDraft !== null || contextMenu !== null || isPathEditing || hasActiveOpenSketchChain(latestSketchRef.current) || activeMode !== null || activeModifyPill !== null || inlineDim !== null || validSelectedIndices.length > 0 || pendingConstraintId !== null)) {
         event.preventDefault();
         event.stopImmediatePropagation();
         if (instantSizeDraft) {
@@ -1169,6 +1169,10 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         }
         if (isPathEditing) {
           exitPathEditMode();
+          return;
+        }
+        if (hasActiveOpenSketchChain(latestSketchRef.current)) {
+          handleFinishOpenChain();
           return;
         }
         if (activeMode === 'pen' && (networkRef.current.activeVertexId !== null || networkRef.current.mirroredActiveVertexId != null)) {
@@ -2292,15 +2296,24 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
               </g>
             );
           })()}
-          {isPathEditing && pathEditCircle && pathEditTarget !== null && (() => {
-            const [cx, cy] = pathEditCircle.c;
-            const r = pathEditCircle.r;
+          {/* Analytic Circle Handles (both Select mode and Path Edit mode — preserves kind: 'circle', #1588) */}
+          {(() => {
+            const activeCircleIdx =
+              isPathEditing && pathEditCircle && pathEditTarget !== null
+                ? pathEditTarget
+                : isSelectDirect && !isPathEditing && !isDimensionMode && validSelectedIndices.length === 1 && shapes[validSelectedIndices[0]]?.kind === 'circle'
+                  ? validSelectedIndices[0]
+                  : null;
+            const activeCircle = activeCircleIdx !== null ? shapes[activeCircleIdx] : null;
+            if (activeCircleIdx === null || !activeCircle || activeCircle.kind !== 'circle') return null;
+            const [cx, cy] = activeCircle.c;
+            const r = activeCircle.r;
             const centerPt = project([cx, cy]);
-            const cardinals: readonly { readonly idx: 0 | 1 | 2 | 3; readonly pt: readonly [number, number] }[] = [
-              { idx: 0, pt: project([cx + r, cy]) },
-              { idx: 1, pt: project([cx, cy + r]) },
-              { idx: 2, pt: project([cx - r, cy]) },
-              { idx: 3, pt: project([cx, cy - r]) },
+            const cardinals: readonly { readonly idx: 0 | 1 | 2 | 3; readonly world: P2; readonly pt: readonly [number, number] }[] = [
+              { idx: 0, world: [cx + r, cy], pt: project([cx + r, cy]) },
+              { idx: 1, world: [cx, cy + r], pt: project([cx, cy + r]) },
+              { idx: 2, world: [cx - r, cy], pt: project([cx - r, cy]) },
+              { idx: 3, world: [cx, cy - r], pt: project([cx, cy - r]) },
             ];
             return (
               <g data-circle-path-edit="true">
@@ -2320,9 +2333,12 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                     if (!p) return;
                     dragStateRef.current = {
                       kind: 'circle-center',
-                      shapeIndex: pathEditTarget,
-                      startPt: p,
+                      shapeIndex: activeCircleIdx,
+                      startClient: [ev.clientX, ev.clientY],
+                      startWorld: p,
+                      startPos: [cx, cy],
                       baseShapes: shapes,
+                      moved: false,
                     };
                     beginCapture(ev);
                   }}
@@ -2341,12 +2357,18 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                     onPointerDown={ev => {
                       if (ev.button !== 0 || spacePanActive) return;
                       ev.stopPropagation();
+                      const p = unproject(ev.clientX, ev.clientY);
+                      if (!p) return;
                       dragStateRef.current = {
                         kind: 'circle-cardinal',
-                        shapeIndex: pathEditTarget,
+                        shapeIndex: activeCircleIdx,
                         cardinalIndex: c.idx,
-                        circle: pathEditCircle,
+                        circle: activeCircle,
+                        startClient: [ev.clientX, ev.clientY],
+                        startWorld: p,
+                        startPos: c.world,
                         baseShapes: shapes,
+                        moved: false,
                       };
                       beginCapture(ev);
                     }}
@@ -2356,9 +2378,19 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             );
           })()}
 
-          {/* Analytic Ellipse Path Edit Mode: Center + ±Rx Major-Axis & ±Ry Minor-Axis Formula Handles */}
-          {isPathEditing && pathEditEllipse && pathEditEllipse.ellipse && pathEditTarget !== null && (() => {
-            const def = pathEditEllipse.ellipse;
+          {/* Analytic Ellipse Handles: Center + ±Rx Major-Axis & ±Ry Minor-Axis (both Select mode and Path Edit mode, #1588) */}
+          {(() => {
+            const activeEllipseIdx =
+              isPathEditing && pathEditEllipse && pathEditEllipse.ellipse && pathEditTarget !== null
+                ? pathEditTarget
+                : isSelectDirect && !isPathEditing && !isDimensionMode && validSelectedIndices.length === 1
+                  && shapes[validSelectedIndices[0]]?.kind === 'polygon'
+                  && Boolean((shapes[validSelectedIndices[0]] as Extract<SketchShape, { kind: 'polygon' }>).ellipse)
+                  ? validSelectedIndices[0]
+                  : null;
+            const activeEllipse = activeEllipseIdx !== null ? shapes[activeEllipseIdx] : null;
+            if (activeEllipseIdx === null || !activeEllipse || activeEllipse.kind !== 'polygon' || !activeEllipse.ellipse) return null;
+            const def = activeEllipse.ellipse;
             const [cx, cy] = def.center;
             const rad = (def.angle * Math.PI) / 180;
             const ux = Math.cos(rad);
@@ -2394,7 +2426,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                     if (!p) return;
                     dragStateRef.current = {
                       kind: 'ellipse-center',
-                      shapeIndex: pathEditTarget,
+                      shapeIndex: activeEllipseIdx,
                       startClient: [ev.clientX, ev.clientY],
                       startWorld: p,
                       startPos: [cx, cy],
@@ -2425,7 +2457,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                       if (!p) return;
                       dragStateRef.current = {
                         kind: 'ellipse-rx',
-                        shapeIndex: pathEditTarget,
+                        shapeIndex: activeEllipseIdx,
                         sign: item.sign,
                         startClient: [ev.clientX, ev.clientY],
                         startWorld: p,
@@ -2458,7 +2490,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                       if (!p) return;
                       dragStateRef.current = {
                         kind: 'ellipse-ry',
-                        shapeIndex: pathEditTarget,
+                        shapeIndex: activeEllipseIdx,
                         sign: item.sign,
                         startClient: [ev.clientX, ev.clientY],
                         startWorld: p,

@@ -1,6 +1,10 @@
 import { arcOf, trimAt } from '@barocss/cad-model/sketch';
-import type { P2 } from '@barocss/cad-model/sketch';
-import type { SketchShape } from '@barocss/cad-model/sketch';
+import type { P2, SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import {
+  getSketchGeometricConstraints,
+  withSketchGeometricConstraints,
+  type PersistedGeometricConstraint,
+} from './sketch2dTransformCore';
 
 type OpenPolygon = Extract<SketchShape, { kind: 'polygon' }>;
 export type TrimInterval = readonly [P2, P2];
@@ -651,4 +655,169 @@ export function planDragTrimFallback(
   }
 
   return intervals.length > 0 ? { shapes: weldAndJoinTrimmedShapes(draft), intervals } : null;
+}
+
+const TRIM_COLLINEAR_TOL = 1e-3;
+
+function isSegmentContainedInEdge(a: P2, b: P2, edgeA: P2, edgeB: P2): boolean {
+  const edgeLen = dist(edgeA, edgeB);
+  if (edgeLen <= END_TOL) return false;
+  const da = pointToSegmentDist(a, edgeA, edgeB);
+  const db = pointToSegmentDist(b, edgeA, edgeB);
+  return da.dist <= TRIM_COLLINEAR_TOL && db.dist <= TRIM_COLLINEAR_TOL;
+}
+
+/**
+ * Preserves surviving manual geometric constraints (`H`, `V`, `Fix`) on untouched and
+ * split/trimmed segments after `Trim (T)` instead of letting `trimAt` strip them (#1589).
+ */
+export function preserveConstraintsAfterTrim(
+  beforeShapes: readonly SketchShape[],
+  afterShapes: readonly SketchShape[],
+): SketchShape[] {
+  const beforeSet = new Set(beforeShapes);
+  const constrainedSources = beforeShapes.filter(
+    (s): s is OpenPolygon =>
+      s.kind === 'polygon'
+      && s.points.length >= 2
+      && Boolean((s.hv?.h?.length ?? 0) > 0 || (s.hv?.v?.length ?? 0) > 0 || (s.rules?.length ?? 0) > 0),
+  );
+  if (constrainedSources.length === 0) return [...afterShapes];
+
+  return afterShapes.map(piece => {
+    if (beforeSet.has(piece) || piece.kind !== 'polygon' || piece.pending || piece.points.length < 2) {
+      return piece;
+    }
+    const n = piece.points.length;
+    const segCount = piece.closed ? n : n - 1;
+    const nextH = new Set<number>(piece.hv?.h ?? []);
+    const nextV = new Set<number>(piece.hv?.v ?? []);
+    const nextRules: NonNullable<OpenPolygon['rules']>[number][] = piece.rules ? [...piece.rules] : [];
+
+    for (const src of constrainedSources) {
+      const sn = src.points.length;
+      const srcSegCount = src.closed ? sn : sn - 1;
+      for (let si = 0; si < srcSegCount; si++) {
+        if (Math.abs(src.bulges?.[si] ?? 0) > 1e-6) continue;
+        const srcA = src.points[si]!;
+        const srcB = src.points[(si + 1) % sn]!;
+        const srcHasH = Boolean(src.hv?.h?.includes(si));
+        const srcHasV = Boolean(src.hv?.v?.includes(si));
+        if (!srcHasH && !srcHasV) continue;
+
+        for (let pi = 0; pi < segCount; pi++) {
+          if (Math.abs(piece.bulges?.[pi] ?? 0) > 1e-6) continue;
+          const pa = piece.points[pi]!;
+          const pb = piece.points[(pi + 1) % n]!;
+          if (!isSegmentContainedInEdge(pa, pb, srcA, srcB)) continue;
+          const dx = Math.abs(pb[0] - pa[0]);
+          const dy = Math.abs(pb[1] - pa[1]);
+          if (srcHasH && dy <= END_TOL && dx > END_TOL) nextH.add(pi);
+          if (srcHasV && dx <= END_TOL && dy > END_TOL) nextV.add(pi);
+        }
+      }
+
+      for (const rule of src.rules ?? []) {
+        if (rule.kind !== 'fix') continue;
+        const fixedPt = src.points[rule.point];
+        if (!fixedPt) continue;
+        for (let k = 0; k < piece.points.length; k++) {
+          const vp = piece.points[k]!;
+          if (dist(vp, fixedPt) <= TRIM_COLLINEAR_TOL && !nextRules.some(r => r.kind === 'fix' && r.point === k)) {
+            nextRules.push({ kind: 'fix', point: k, at: [vp[0], vp[1]] });
+          }
+        }
+      }
+    }
+
+    const hadHv = (piece.hv?.h?.length ?? 0) + (piece.hv?.v?.length ?? 0);
+    const hasNewHv = nextH.size + nextV.size > hadHv;
+    const hasNewRules = nextRules.length > (piece.rules?.length ?? 0);
+    if (!hasNewHv && !hasNewRules) return piece;
+
+    return {
+      ...piece,
+      ...(nextH.size > 0 || nextV.size > 0
+        ? { hv: { h: [...nextH].sort((a, b) => a - b), v: [...nextV].sort((a, b) => a - b) } }
+        : {}),
+      ...(nextRules.length > 0 ? { rules: nextRules } : {}),
+    };
+  });
+}
+
+/**
+ * Remaps sketch-level `geometricConstraints` across a `Trim (T)` operation so surviving
+ * untouched and split segments keep their manual cross-shape constraints (#1589).
+ */
+export function remapGeometricConstraintsAfterTrim(
+  beforeSketch: SketchState,
+  afterSketch: SketchState,
+  beforeShapes: readonly SketchShape[],
+  afterShapes: readonly SketchShape[],
+): SketchState {
+  const existing = getSketchGeometricConstraints(beforeSketch);
+  if (existing.length === 0) return afterSketch;
+
+  const indexMap = new Map<number, number[]>();
+  for (let bi = 0; bi < beforeShapes.length; bi++) {
+    const bShape = beforeShapes[bi]!;
+    const exactIdx = afterShapes.indexOf(bShape);
+    if (exactIdx >= 0) {
+      indexMap.set(bi, [exactIdx]);
+      continue;
+    }
+    if (bShape.kind === 'polygon' && bShape.points.length >= 2) {
+      const sn = bShape.points.length;
+      const srcSegCount = bShape.closed ? sn : sn - 1;
+      const matched: number[] = [];
+      for (let ai = 0; ai < afterShapes.length; ai++) {
+        const aShape = afterShapes[ai]!;
+        if (aShape.kind !== 'polygon' || aShape.points.length < 2) continue;
+        const an = aShape.points.length;
+        const aSegCount = aShape.closed ? an : an - 1;
+        let overlaps = false;
+        for (let si = 0; si < srcSegCount && !overlaps; si++) {
+          if (Math.abs(bShape.bulges?.[si] ?? 0) > 1e-6) continue;
+          for (let pi = 0; pi < aSegCount; pi++) {
+            if (Math.abs(aShape.bulges?.[pi] ?? 0) > 1e-6) continue;
+            if (isSegmentContainedInEdge(aShape.points[pi]!, aShape.points[(pi + 1) % an]!, bShape.points[si]!, bShape.points[(si + 1) % sn]!)) {
+              overlaps = true;
+              break;
+            }
+          }
+        }
+        if (overlaps) matched.push(ai);
+      }
+      if (matched.length > 0) indexMap.set(bi, matched);
+    }
+  }
+
+  const nextConstraints: PersistedGeometricConstraint[] = [];
+  for (const c of existing) {
+    const mappedLists = c.shapeIndices.map(bi => indexMap.get(bi) ?? []);
+    if (mappedLists.some(list => list.length === 0)) continue;
+    // Emit constraint for surviving primary index tuple (and split children for directional constraints)
+    if (c.shapeIndices.length === 2) {
+      for (const i0 of mappedLists[0]!) {
+        for (const i1 of mappedLists[1]!) {
+          if (i0 === i1) continue;
+          const pair = i0 < i1 ? [i0, i1] : [i1, i0];
+          if (!nextConstraints.some(x => x.kind === c.kind && x.shapeIndices[0] === pair[0] && x.shapeIndices[1] === pair[1])) {
+            nextConstraints.push(Object.freeze({
+              ...c,
+              id: `${c.id}-${pair[0]}-${pair[1]}`,
+              shapeIndices: Object.freeze(pair),
+            }));
+          }
+        }
+      }
+    } else {
+      const flat = Array.from(new Set(mappedLists.flat())).sort((a, b) => a - b);
+      if (flat.length >= 1) {
+        nextConstraints.push(Object.freeze({ ...c, shapeIndices: Object.freeze(flat) }));
+      }
+    }
+  }
+
+  return withSketchGeometricConstraints(afterSketch, nextConstraints);
 }

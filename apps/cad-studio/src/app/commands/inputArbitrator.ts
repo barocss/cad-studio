@@ -358,7 +358,7 @@ export function resolveUndoRedoDirection(
   if (modifier && !event.altKey && (event.code === 'KeyZ' || lower === 'z')) {
     return event.shiftKey ? 'redo' : 'undo';
   }
-  if (event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && (event.code === 'KeyY' || lower === 'y')) {
+  if (modifier && !event.shiftKey && !event.altKey && (event.code === 'KeyY' || lower === 'y')) {
     return 'redo';
   }
   return null;

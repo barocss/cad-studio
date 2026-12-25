@@ -443,6 +443,7 @@
   "sketch.pen.closedLoopHint": "정점 {count}개 · 영역 채우기 및 돌출 준비 완료",
   "sketch.dim.drivenTitle": "참조 치수 ({value} mm)",
   "sketch.dim.drivenHint": "형상을 과도 구속하지 않는 참조용 치수입니다",
+  "sketch.dim.fixConflictError": "고정(Fix) 구속으로 잠긴 요소는 구동 치수로 변경할 수 없습니다. 고정을 해제하거나 (40) 형식으로 참조 치수를 입력하세요.",
   "sketch3d.tool.arc": "3D 호",
   "sketch3d.tool.spline": "3D 스플라인",
   "sketch3d.curveOnFace": "곡면 투영",

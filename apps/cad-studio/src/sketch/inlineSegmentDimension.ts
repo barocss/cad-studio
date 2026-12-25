@@ -1,6 +1,7 @@
 import { isSettled, type Polygon, type SketchShape } from '@barocss/cad-model/sketch';
 import { computeAnalyticBulgeForRadius, type CanvasVectorNetwork } from './canvasVectorNetwork';
 import { commitDimensionFlipSafe } from './flipSafeDimension';
+import { isShapeFixed } from './sketch2dTransform';
 
 const ENDPOINT_MATCH_TOL_MM = 0.05;
 const BULGE_EPS = 1e-6;
@@ -60,6 +61,13 @@ export function applyInlineSegmentDimensionToShapes(
   // Native rectangle width/height dimension: preserve `kind: 'rectangle'` directly without converting to polygon (Wave 24 P0.4).
   // Also record a driving `dimHints` entry so `buildSketchDofReport` reduces DOF even for plain numeric dimensions (#1463).
   if (target.kind === 'rectangle') {
+    if (isShapeFixed(target)) {
+      return {
+        handled: true,
+        ok: false,
+        reason: 'Fixed rectangle cannot be resized by a driving dimension. Remove Fix first or enter a reference dimension like (40).',
+      };
+    }
     const x0 = Math.min(target.a[0], target.b[0]);
     const x1 = Math.max(target.a[0], target.b[0]);
     const y0 = Math.min(target.a[1], target.b[1]);
@@ -89,8 +97,82 @@ export function applyInlineSegmentDimensionToShapes(
     const nextShapes = shapes.map((sh, i) => (i === shapeIndex ? updated : sh));
     return { handled: true, ok: true, nextShapes, shapeIndex };
   }
+  // Handle open polygons (e.g. open lines/polylines) directly so Fix / H / V / lengths are NEVER
+  // silently stripped by falling through to raw Vector Network commit (#1576).
+  if (target.kind === 'polygon' && !target.closed) {
+    const maybeBeziersOpen = (target as Polygon & { readonly beziers?: readonly unknown[] }).beziers;
+    if (Array.isArray(maybeBeziersOpen) && maybeBeziersOpen.length > 0) {
+      return { handled: false };
+    }
+    const edgeIndexOpen = matchPolygonEdgeIndex(target, va.x, va.y, vb.x, vb.y);
+    if (edgeIndexOpen < 0 || Math.abs(target.bulges?.[edgeIndexOpen] ?? 0) > BULGE_EPS) {
+      return { handled: false };
+    }
+    const pAIdx = edgeIndexOpen;
+    const pBIdx = edgeIndexOpen + 1;
+    const aFixed = isShapeFixed(target) || Boolean(target.rules?.some(r => r.kind === 'fix' && r.point === pAIdx));
+    const bFixed = isShapeFixed(target) || Boolean(target.rules?.some(r => r.kind === 'fix' && r.point === pBIdx));
+    if (aFixed && bFixed) {
+      return {
+        handled: true,
+        ok: false,
+        reason: 'Fixed segment cannot be resized by a driving dimension. Remove Fix first or enter a reference dimension like (40).',
+      };
+    }
+    const pA = target.points[pAIdx]!;
+    const pB = target.points[pBIdx]!;
+    const dx = pB[0] - pA[0];
+    const dy = pB[1] - pA[1];
+    const curLen = Math.hypot(dx, dy);
+    if (curLen < 1e-6) {
+      return { handled: true, ok: false, reason: 'Cannot dimension a zero-length segment.' };
+    }
+    const ux = dx / curLen;
+    const uy = dy / curLen;
+    const nextPoints = target.points.map(p => [p[0], p[1]] as [number, number]);
+    if (bFixed && !aFixed) {
+      // Anchor pB and shift pA backwards along the segment direction
+      const shiftX = (pB[0] - ux * targetLengthMm) - pA[0];
+      const shiftY = (pB[1] - uy * targetLengthMm) - pA[1];
+      for (let i = 0; i <= pAIdx; i++) {
+        nextPoints[i] = [
+          Math.round((nextPoints[i]![0] + shiftX) * 1e6) / 1e6,
+          Math.round((nextPoints[i]![1] + shiftY) * 1e6) / 1e6,
+        ];
+      }
+    } else {
+      // Anchor pA (whether fixed or default) and extend pB along the segment direction
+      const shiftX = (pA[0] + ux * targetLengthMm) - pB[0];
+      const shiftY = (pA[1] + uy * targetLengthMm) - pB[1];
+      for (let i = pBIdx; i < nextPoints.length; i++) {
+        nextPoints[i] = [
+          Math.round((nextPoints[i]![0] + shiftX) * 1e6) / 1e6,
+          Math.round((nextPoints[i]![1] + shiftY) * 1e6) / 1e6,
+        ];
+      }
+    }
+    const dimKey = `len${edgeIndexOpen}`;
+    const updated: Polygon = {
+      ...target,
+      points: nextPoints,
+      lengths: { ...(target.lengths ?? {}), [edgeIndexOpen]: targetLengthMm },
+      dimHints: { ...(target.dimHints ?? {}), [dimKey]: options?.expression ?? String(targetLengthMm) },
+      ...(options?.expression
+        ? { expressions: { ...(target.expressions ?? {}), [dimKey]: options.expression } }
+        : {}),
+    };
+    const nextShapes = shapes.map((sh, i) => (i === shapeIndex ? updated : sh));
+    return { handled: true, ok: true, nextShapes, shapeIndex };
+  }
   if (!isSettled(target)) {
     return { handled: false };
+  }
+  if (isShapeFixed(target)) {
+    return {
+      handled: true,
+      ok: false,
+      reason: 'Fixed shape cannot be resized by a driving dimension. Remove Fix first or enter a reference dimension like (40).',
+    };
   }
   const maybeBeziers = (target as Polygon & { readonly beziers?: readonly unknown[] }).beziers;
   if (Array.isArray(maybeBeziers) && maybeBeziers.length > 0) {
@@ -99,6 +181,15 @@ export function applyInlineSegmentDimensionToShapes(
   const edgeIndex = matchPolygonEdgeIndex(target, va.x, va.y, vb.x, vb.y);
   if (edgeIndex < 0 || Math.abs(target.bulges?.[edgeIndex] ?? 0) > BULGE_EPS) {
     return { handled: false };
+  }
+  const p0Fixed = Boolean(target.rules?.some(r => r.kind === 'fix' && r.point === edgeIndex));
+  const p1Fixed = Boolean(target.rules?.some(r => r.kind === 'fix' && r.point === ((edgeIndex + 1) % target.points.length)));
+  if (p0Fixed && p1Fixed) {
+    return {
+      handled: true,
+      ok: false,
+      reason: 'Fixed segment cannot be resized by a driving dimension. Remove Fix first or enter a reference dimension like (40).',
+    };
   }
 
   const dimKey = `len${edgeIndex}`;

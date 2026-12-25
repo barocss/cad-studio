@@ -98,7 +98,8 @@ import {
 } from './dimension3dPullOut';
 import type { Direct3dPullOutHit, Direct3dPullOutSession } from '../app/useStudioMeasurementReadouts';
 import type { PinnedMeasureDimension } from '../app/pinnedMeasureDimensions';
-import { getSketchShapes } from '../sketch/sketch2dTransform';
+import { getSketchGeometricConstraints, getSketchShapes } from '../sketch/sketch2dTransform';
+import { applyLinePointAutoConstraints, attachAutoSnapGeometricConstraints, propagateCoincidentEndpointDrag } from '../sketch/autoSnapConstraints';
 import { advanceSketchPointPress, findSketchDragTarget, outlineCornerPoint, type SketchPointPress } from './sketchPointDrag';
 import { computeSlotRadiusFromPoint, defaultSlotRadius, isSketchDragDrawTool, resolveSlotPreviewRadius, shouldBeginSketchDragDraw, type SketchDragDrawState } from './sketchDragDraw';
 import { closedSplineOf, draggedSpline, sameSplineDef, splineDragStarted, splineHandleHit, type SplineHandleHit } from './splineHandles';
@@ -2514,6 +2515,38 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       endPointPress(false);
       if (press.active) {
         if (press.last) {
+          const prevSketch = propsRef.current.sketch;
+          const geoConstraints = prevSketch ? getSketchGeometricConstraints(prevSketch) : [];
+          if (
+            press.dragKind === 'point'
+            && press.outline.kind === 'polygon'
+            && press.last.kind === 'polygon'
+            && prevSketch
+            && geoConstraints.some(c => c.kind === 'coincident')
+            && propsRef.current.canvasVectorNetwork?.onUpdateSketch
+          ) {
+            const oldPt = press.outline.points[press.point];
+            const newPt = press.last.points[press.point];
+            const allShapes = getSketchShapes(prevSketch);
+            const draggedIdx = allShapes.indexOf(press.outline);
+            if (oldPt && newPt && draggedIdx >= 0) {
+              const updatedShapes = allShapes.map((sh, i) => (i === draggedIdx ? press.last! : sh));
+              const propagated = propagateCoincidentEndpointDrag(updatedShapes, draggedIdx, oldPt, newPt, geoConstraints);
+              const anyCoincidentMoved = propagated.some((sh, i) => i !== draggedIdx && sh !== updatedShapes[i]);
+              if (anyCoincidentMoved) {
+                propsRef.current.canvasVectorNetwork.onUpdateSketch(prev => {
+                  if (!prev) return prev;
+                  const activeShape = prev.shape ? propagated[allShapes.indexOf(prev.shape)] ?? prev.shape : null;
+                  const nextDone = (prev.done ?? []).map(d => {
+                    const idx = allShapes.indexOf(d);
+                    return idx >= 0 ? propagated[idx]! : d;
+                  });
+                  return { ...prev, shape: activeShape, done: nextDone };
+                });
+                return;
+              }
+            }
+          }
           if (press.doneIndex !== undefined) propsRef.current.onSketchDoneShape?.(press.doneIndex, press.last);
           else emit(press.last);
         }
@@ -3179,9 +3212,32 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         const arc = sk.tool === 'arc' && pts.length > 0;
         const closing = pts.length >= 2 && pts[0][0] === c[0] && pts[0][1] === c[1];
         const origin = arc ? 'arc-start' : 'line-point';
+        const activeSnapKind = target?.snap?.kind ?? sketchDraft.current.snap?.kind ?? null;
         if (arc && sketchDraft.current.snap?.kind === 'crossing') clearSketchSnap();
-        if (closing && (pts.length >= 3 || arc || bulges.some(Boolean))) { sketchDraft.current.alignment = null; emit({ kind: 'polygon', points: pts, closed: true, bulges, pending: arc }, false, origin); }
-        else if (!closing) emit({ kind: 'polygon', points: [...pts, c], closed: false, bulges: [...bulges, 0], pending: arc }, !open, origin);
+        if (closing && (pts.length >= 3 || arc || bulges.some(Boolean))) {
+          sketchDraft.current.alignment = null;
+          const closedPoly = applyLinePointAutoConstraints(open, c, {
+            snapKind: activeSnapKind,
+            suppressAutoConstraints: e.shiftKey,
+            isArc: arc,
+            closing: true,
+          });
+          emit(closedPoly, false, origin);
+        } else if (!closing) {
+          const nextPoly = applyLinePointAutoConstraints(open, c, {
+            snapKind: activeSnapKind,
+            suppressAutoConstraints: e.shiftKey,
+            isArc: arc,
+            closing: false,
+          });
+          emit(nextPoly, !open, origin);
+          if (!e.shiftKey && (activeSnapKind === 'end' || activeSnapKind === 'mid') && propsRef.current.canvasVectorNetwork?.onUpdateSketch) {
+            propsRef.current.canvasVectorNetwork.onUpdateSketch(
+              prev => (prev ? attachAutoSnapGeometricConstraints(prev, nextPoly, c, activeSnapKind, false) : prev),
+              { transient: true },
+            );
+          }
+        }
       }
       return;
     }

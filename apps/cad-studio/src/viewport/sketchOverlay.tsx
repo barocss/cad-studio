@@ -517,13 +517,66 @@ export function drawSketchOverlay({
     const regions = collectSketchRegions(allShapes);
     const hasExplicit = Boolean(sk.selectedRegionIds?.length);
     const activeSet = hasExplicit ? new Set(sk.selectedRegionIds) : null;
+    const ptInRing = (pt: readonly [number, number], ring: readonly (readonly [number, number])[]): boolean => {
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = ring[i]![0], yi = ring[i]![1];
+        const xj = ring[j]![0], yj = ring[j]![1];
+        if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / ((yj - yi) || 1e-12) + xi) {
+          inside = !inside;
+        }
+      }
+      return inside;
+    };
+    const distToRing = (pt: readonly [number, number], ring: readonly (readonly [number, number])[]): number => {
+      let best = Infinity;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+        const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+        const t = l2 > 1e-12 ? Math.max(0, Math.min(1, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / l2)) : 0;
+        const d = Math.hypot(pt[0] - (a[0] + dx * t), pt[1] - (a[1] + dy * t));
+        if (d < best) best = d;
+      }
+      return best;
+    };
     for (const region of regions) {
       if (activeSet && !activeSet.has(region.id)) continue;
       const pts = region.ring.map(q => {
         const pt = P(q[0], q[1]);
         return pt[0] + "," + pt[1];
       }).join(" ");
-      const c = P(region.centroid[0], region.centroid[1]);
+      // For annular regions enclosing smaller nested regions (holes), place the area label inside the
+      // actual filled band rather than at the hole center so concentric labels never overlap (#1576).
+      const nestedHoles = regions.filter(other => other !== region && other.area < region.area && ptInRing(other.centroid, region.ring));
+      let labelWorld: readonly [number, number] = region.centroid;
+      if (nestedHoles.some(h => ptInRing(region.centroid, h.ring)) || !ptInRing(region.centroid, region.ring)) {
+        let bestPt: readonly [number, number] = region.centroid;
+        let bestClearance = -1;
+        const ringLen = region.ring.length;
+        const step = Math.max(1, Math.floor(ringLen / 24));
+        for (let i = 0; i < ringLen; i += step) {
+          const v = region.ring[i]!;
+          for (const alpha of [0.18, 0.35, 0.52, 0.7, 0.85]) {
+            const cand: [number, number] = [
+              region.centroid[0] + (v[0] - region.centroid[0]) * alpha,
+              region.centroid[1] + (v[1] - region.centroid[1]) * alpha,
+            ];
+            if (!ptInRing(cand, region.ring)) continue;
+            if (nestedHoles.some(h => ptInRing(cand, h.ring))) continue;
+            let clearance = distToRing(cand, region.ring);
+            for (const h of nestedHoles) {
+              const hd = distToRing(cand, h.ring);
+              if (hd < clearance) clearance = hd;
+            }
+            if (clearance > bestClearance) {
+              bestClearance = clearance;
+              bestPt = cand;
+            }
+          }
+        }
+        if (bestClearance > 0) labelWorld = bestPt;
+      }
+      const c = P(labelWorld[0], labelWorld[1]);
       items.push(
         <g
           key={(hasExplicit ? "vn-region-" : "qd-region-") + region.id}

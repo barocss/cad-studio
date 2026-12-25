@@ -10,6 +10,7 @@ import { isPersonRowFiles, revokePersonRowFiles } from '@barocss/cad-model/doc';
 import { detectSketchRegions, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { planeLabel } from '@barocss/cad-model/sketch';
 import { canAutoSnapSketchFacePlane } from './sketch/sketchLaunch';
+import { isSelectionOnlySketchChange } from './sketch/draftHistory';
 import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildToHost } from './app/embedMode';
 import { filletType } from './app/filletFamily';
 import { emptySel } from './app/studioConstants';
@@ -528,7 +529,7 @@ function StudioShell() {
 
   const commitSketchHistory = useCallback((before: SketchState, after: SketchState) => {
     if (!before || !after || before === after) return;
-    if (before.shape === after.shape && before.done === after.done) return;
+    if (isSelectionOnlySketchChange(before, after)) return;
     sketchSession.recordSketchDraft(before, after);
   }, [sketchSession]);
 
@@ -555,7 +556,7 @@ function StudioShell() {
       sketchLiveRef.current = next;
       sketchSession.liveShape.current = next.shape;
       setSketch(next);
-      if (prev && !opts?.transient) {
+      if (prev && !opts?.transient && !isSelectionOnlySketchChange(prev, next)) {
         sketchSession.recordSketchDraft(prev, next);
       }
     },
