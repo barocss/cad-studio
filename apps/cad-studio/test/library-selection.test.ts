@@ -2,6 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCadLibrary } from '@barocss/cad';
 import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluatePart } from '@barocss/cad-model/engine';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
+import {
+  buildSingleBodyPartInstance,
+  buildSplitBodyPartInstances,
+  listPartStudioBodies,
+} from '../src/assembly/convertBodiesToInstances';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { LibraryPanel } from '../src/ui/LibraryPanel';
 import { libraries, registerLibrary, setLibraryStore, unregisterLibrary } from '@barocss/cad-model/library/libraries';
 import { libraryEntry } from '@barocss/cad-model/app';
 import { insertDisplayedLibraryPart } from '../src/state/librarySelection';
@@ -108,4 +118,75 @@ test('unavailable store does not claim persistence: session registration and exa
     assert.equal(f.snapshot().bytes, stored.bytes);
     assert.equal(f.snapshot().doc, stored.doc);
   } finally { f.cleanup(); }
+});
+
+test('#1624: Multi-body Part Studio exposes individual body placement and split-all separate instance insertion in LibraryPanel', async () => {
+  const multiBodyPart: StudioDoc = {
+    ...emptyDoc(),
+    nextId: 7,
+    nodes: [
+      { id: 'n0', kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [80, 60] },
+      { id: 'n1', kind: 'extrude', sketch: 0, height: 20, made: { command: 'box', values: { w: 80, d: 60, h: 20 } } },
+      { id: 'n2', kind: 'hole', parent: { node: 1, side: 'solid' }, face: 'n1.top', center: [40, 30], radius: 8, end: { kind: 'through-all' } },
+      { id: 'n3', kind: 'sketch', profile: 'circle', center: [104, 16], radius: 8 },
+      { id: 'n4', kind: 'extrude', sketch: 3, height: 50, made: { command: 'cylinder', values: { r: 8, h: 50 } } },
+      { id: 'n5', kind: 'sketch', profile: 'rectangle', min: [128, 0], max: [158, 30] },
+      { id: 'n6', kind: 'extrude', sketch: 5, height: 20, made: { command: 'box', values: { w: 30, d: 30, h: 20 } } },
+    ],
+    outputs: {
+      b0: { node: 2, side: 'solid' },
+      b1: { node: 4, side: 'solid' },
+      b2: { node: 6, side: 'solid' },
+    },
+  };
+
+  const bodies = listPartStudioBodies(multiBodyPart, 'Part Studio 52');
+  assert.equal(bodies.length, 3);
+  assert.deepEqual(bodies.map(b => b.nodeIndex), [2, 4, 6]);
+
+  const targetAssembly = emptyDoc();
+  const singlePin = buildSingleBodyPartInstance(multiBodyPart, 'Part Studio 52', bodies[1]!, targetAssembly);
+  assert.ok(singlePin);
+  const pinEval = await evaluatePart(singlePin.doc, 1);
+  assert.equal(pinEval.ok, true);
+  if (pinEval.ok) {
+    assert.equal(pinEval.bodies.length, 1, 'single-body insertion must evaluate to exactly 1 solid body');
+  }
+
+  const splitAll = buildSplitBodyPartInstances(multiBodyPart, 'Part Studio 52', bodies, targetAssembly);
+  assert.equal(splitAll.length, 3);
+  assert.equal(new Set(splitAll.map(i => i.id)).size, 3);
+  assert.equal(new Set(splitAll.map(i => i.part?.id)).size, 3);
+  for (const inst of splitAll) {
+    const ev = await evaluatePart(inst.doc, 1);
+    assert.equal(ev.ok, true);
+    if (ev.ok) {
+      assert.equal(ev.bodies.length, 1, `split instance ${inst.id} must evaluate to 1 independent solid`);
+    }
+  }
+
+  const html = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      { initialLocale: 'ko' },
+      createElement(LibraryPanel, {
+        doc: targetAssembly,
+        documentSession: 1,
+        workspace: 'Assemble',
+        workspacePartTabs: [
+          { tabId: 'tab-part-52', title: 'Part Studio 52', doc: multiBodyPart, isActive: false },
+        ],
+        onCommit: () => {},
+        onFitTableCommit: () => {},
+        onError: () => {},
+        onClose: () => {},
+      }),
+    ),
+  );
+  assert.match(html, /data-library-insert-workspace-tab-split="tab-part-52"/);
+  assert.match(html, /data-library-workspace-part-bodies="tab-part-52"/);
+  assert.match(html, /data-library-insert-workspace-body="tab-part-52:b0"/);
+  assert.match(html, /data-library-insert-workspace-body="tab-part-52:b1"/);
+  assert.match(html, /data-library-insert-workspace-body="tab-part-52:b2"/);
+  assert.match(html, /개별 배치/);
 });

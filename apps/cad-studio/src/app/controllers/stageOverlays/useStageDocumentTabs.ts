@@ -23,6 +23,8 @@ import {
   type DocumentTabDocStore,
   type DocumentTabDocTransition,
 } from '../../documentTabDocs';
+import { inPlaceBlock } from '../../editInPlace';
+import { loadStudioLocale, t as studioT } from '../../../i18n/studioI18n';
 import type { StudioSessionController } from '../useStudioSessionController';
 
 export interface StageDocumentTabsController {
@@ -245,6 +247,10 @@ export function useStageDocumentTabs(
 
   // Keep bottom DocumentTabStrip active tab synchronized when top workspace mode changes (#452, #747, #996, #1022).
   useEffect(() => {
+    // #1624: During in-context Edit Part, the workspace temporarily switches to 'Design' while
+    // editing an assembly instance's part doc. Never swap document tabs or overwrite the Assembly
+    // tab slot with the temporary in-place part doc.
+    if (c.inPlaceNow.current || c.inPlace) return;
     const prev = documentTabsRef.current;
     const current = prev.tabs.find((tab) => tab.id === prev.activeTabId);
     if (current?.kind === 'bom' && (workspace === 'Assemble' || workspace === 'Design')) return;
@@ -311,7 +317,7 @@ export function useStageDocumentTabs(
     documentTabsRef.current = next;
     saveDocumentTabs(docTabKey, next);
     setDocumentTabs(next);
-  }, [c.docNow, docTabKey, workspace]);
+  }, [c.docNow, c.inPlace, c.inPlaceNow, docTabKey, workspace]);
 
   const updateDocumentTabs = useCallback((updater: (prev: DocumentTabWorkspaceState) => DocumentTabWorkspaceState) => {
     setDocumentTabs((prev) => {
@@ -349,6 +355,12 @@ export function useStageDocumentTabs(
   }, [c, workspace]);
 
   const handleSelectDocumentTab = useCallback((tab: DocumentTab) => {
+    const activeInPlace = c.inPlaceNow.current ?? c.inPlace;
+    if (activeInPlace) {
+      const why = inPlaceBlock(activeInPlace, 'switching tabs');
+      if (why) c.setToast({ title: studioT(loadStudioLocale(), 'inPlace.notice.editingTitle'), hint: why, detail: '' });
+      return;
+    }
     const prevActiveTab = documentTabs.tabs.find((t) => t.id === documentTabs.activeTabId);
     if (isDocOwningTabKind(tab.kind) && tabDocsRef.current) {
       if (!applyTabDocTransition(tabDocsRef.current.switchToTab(tab, c.docNow.current))) return;
@@ -386,6 +398,12 @@ export function useStageDocumentTabs(
   }, [applyTabDocTransition, c, documentTabs.activeTabId, documentTabs.tabs, openBomTabSurface, updateDocumentTabs, workspace]);
 
   const handleAddDocumentTab = useCallback((kind: DocumentTabKind) => {
+    const activeInPlace = c.inPlaceNow.current ?? c.inPlace;
+    if (activeInPlace) {
+      const why = inPlaceBlock(activeInPlace, 'adding a tab');
+      if (why) c.setToast({ title: studioT(loadStudioLocale(), 'inPlace.notice.editingTitle'), hint: why, detail: '' });
+      return;
+    }
     const next = addDocumentTab(documentTabs, kind);
     const added = next.tabs.find((t) => t.id === next.activeTabId);
     if (added && isDocOwningTabKind(kind) && tabDocsRef.current) {

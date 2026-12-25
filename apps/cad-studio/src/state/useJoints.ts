@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createValueStore, useStoreValue, type ValueStore } from './valueStore';
 import { forwardKinematics, gearPairAt, sliderRange } from '@barocss/cad-model/robot';
 import { closeLoops, loopCloserOf, type LoopCloser } from '@barocss/cad-model/robot/loop';
@@ -88,7 +88,15 @@ export function solveInteractiveJointPose(
   }
 }
 
-export function useJoints(jointTree: JointTree | null, subscribed: boolean, savedMotions?: readonly SavedMotion[], loopContext?: LoopMotionContext, onMotionError?: (error: unknown) => void) {
+function posesEqual(a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) {
+    if (Math.abs((a[k] ?? 0) - (b[k] ?? 0)) > 1e-6) return false;
+  }
+  return true;
+}
+
+export function useJoints(jointTree: JointTree | null, subscribed: boolean, savedMotions?: readonly SavedMotion[], loopContext?: LoopMotionContext, onMotionError?: (error: unknown) => void, docIdentity?: object) {
   const poseStore = useMemo(() => createValueStore<Record<string, number>>({}), []);
   // Displayed passives belong to FK, never to a later saved waypoint's driver inputs.
   const jointInputStore = useMemo(() => createValueStore<Record<string, number>>({}), []);
@@ -115,6 +123,58 @@ export function useJoints(jointTree: JointTree | null, subscribed: boolean, save
     poseStore.set(jointInputStore.get());
   }, [jointInputStore, poseStore, jointTree, loopCloser, onMotionError]);
   const [jointPlaying, setJointPlaying] = useState<string | null>(null);
+  const [poseUndo, setPoseUndo] = useState<Record<string, number>[]>([]);
+  const [poseRedo, setPoseRedo] = useState<Record<string, number>[]>([]);
+  const poseUndoRef = useRef<Record<string, number>[]>([]);
+  const poseRedoRef = useRef<Record<string, number>[]>([]);
+  // Clear local joint-pose undo/redo whenever the document or joint tree changes so Ctrl+Z
+  // always matches the most recent user action (#1624).
+  useEffect(() => {
+    poseUndoRef.current = [];
+    poseRedoRef.current = [];
+    setPoseUndo([]);
+    setPoseRedo([]);
+  }, [docIdentity, jointTree]);
+  const recordPoseUndo = useCallback((beforePose: Record<string, number>) => {
+    const currentPose = poseStore.get();
+    if (posesEqual(beforePose, currentPose)) return;
+    const nextUndo = [...poseUndoRef.current.slice(-49), { ...beforePose }];
+    poseUndoRef.current = nextUndo;
+    poseRedoRef.current = [];
+    setPoseUndo(nextUndo);
+    setPoseRedo([]);
+  }, [poseStore]);
+  const undoPose = useCallback(() => {
+    const prev = poseUndoRef.current.at(-1);
+    if (!prev) return;
+    const currentPose = { ...poseStore.get() };
+    const nextUndo = poseUndoRef.current.slice(0, -1);
+    const nextRedo = [...poseRedoRef.current.slice(-49), currentPose];
+    poseUndoRef.current = nextUndo;
+    poseRedoRef.current = nextRedo;
+    setPoseUndo(nextUndo);
+    setPoseRedo(nextRedo);
+    setJointPlaying(null);
+    setJointValues(prev);
+  }, [poseStore, setJointValues]);
+  const redoPose = useCallback(() => {
+    const next = poseRedoRef.current.at(-1);
+    if (!next) return;
+    const currentPose = { ...poseStore.get() };
+    const nextRedo = poseRedoRef.current.slice(0, -1);
+    const nextUndo = [...poseUndoRef.current.slice(-49), currentPose];
+    poseUndoRef.current = nextUndo;
+    poseRedoRef.current = nextRedo;
+    setPoseUndo(nextUndo);
+    setPoseRedo(nextRedo);
+    setJointPlaying(null);
+    setJointValues(next);
+  }, [poseStore, setJointValues]);
+  const poseHistory = useMemo(() => ({
+    availability: { undo: poseUndo.length > 0, redo: poseRedo.length > 0 },
+    undo: undoPose,
+    redo: redoPose,
+  }), [poseUndo.length, poseRedo.length, undoPose, redoPose]);
   const [pathCheck, setPathCheck] = useState<{ text: string; contact: boolean; uncertified?: boolean } | null>(null);
   // (RM9a: the waypoints recorded for Check path, a preview like the pose; nothing saved.)
   const [jointWaypoints, setJointWaypoints] = useState<Record<string, number>[]>([]);
@@ -205,7 +265,7 @@ export function useJoints(jointTree: JointTree | null, subscribed: boolean, save
     });
     return () => cancelAnimationFrame(frame);
   }, [motionPlaying, motion, motionLoop, motionSpeed, motionTime, frameStores, jointTree, onMotionError]);
-  return { poseStore, jointInputStore, readJointInputs: jointInputStore.get, jointValues, setJointValues, jointPlaying, setJointPlaying, pathCheck, setPathCheck, jointWaypoints, setJointWaypoints, workspace, setWorkspace, jointFk,
+  return { poseStore, jointInputStore, readJointInputs: jointInputStore.get, jointValues, setJointValues, recordPoseUndo, poseHistory, jointPlaying, setJointPlaying, pathCheck, setPathCheck, jointWaypoints, setJointWaypoints, workspace, setWorkspace, jointFk,
     motionTime, motion, motionPlaying, setMotionPlaying, motionLoop, setMotionLoop, motionSpeed, setMotionSpeed, includeMotionTimeScaleOverlay, setIncludeMotionTimeScaleOverlay, playMotion, scrubMotion, stopMotion, motionChoice, setMotionChoice, freezeMotion: frozenMotion, showMotionAt,
     motionContact, setMotionContact, contactShown };
 }

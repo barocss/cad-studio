@@ -39,6 +39,8 @@ interface HistoryControlsOptions {
   sketch: { editing: boolean; availability: HistoryAvailability | null; replay(forward: boolean): void };
   cage: EditorHistory | null;
   skeleton: EditorHistory | null;
+  /** Layered joint-pose preview undo/redo that reverts slider poses before touching document edits (#1624). */
+  jointPose?: EditorHistory | null;
   /** Optional explicit override for 2D Drawing undo/redo isolation (#1606). Defaults to active DrawingWorkspace registration. */
   drawing?: boolean;
 }
@@ -494,7 +496,7 @@ export function describeHistoryAction(
   return studioT(locale, 'history.action.change');
 }
 
-export function createStudioHistoryControls({ document, sketch, cage, skeleton, drawing }: HistoryControlsOptions) {
+export function createStudioHistoryControls({ document, sketch, cage, skeleton, jointPose, drawing }: HistoryControlsOptions) {
   const locale = loadStudioLocale();
   const available = sketch.availability ?? cage?.availability ?? skeleton?.availability;
   const drawingIsolated = !available && (drawing ?? isDrawingUndoIsolationActive());
@@ -518,26 +520,33 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
   };
   const undoAllowed = canUndoEntry(undo);
   const redoAllowed = canRedoEntry(redo);
+  const jointPoseUndoAvailable = !available && !drawingIsolated && Boolean(jointPose?.availability.undo);
+  const jointPoseRedoAvailable = !available && !drawingIsolated && Boolean(jointPose?.availability.redo);
+  const jointPoseLabel = studioT(locale, 'history.action.jointPose');
   return {
     undo: {
-      disabled: available ? !available.undo : !undoAllowed,
+      disabled: available ? !available.undo : jointPoseUndoAvailable ? false : !undoAllowed,
       text: draftLabel
         ? studioT(locale, 'history.undoAction', { action: draftLabel })
-        : undoAllowed && undo
-          ? studioT(locale, 'history.undoAction', { action: describeHistoryAction(undo.doc, document.current, locale) })
-          : drawingIsolated
-            ? studioT(locale, 'drawWs.undo.nothingToUndo')
-            : studioT(locale, 'history.nothingToUndo'),
+        : jointPoseUndoAvailable
+          ? studioT(locale, 'history.undoAction', { action: jointPoseLabel })
+          : undoAllowed && undo
+            ? studioT(locale, 'history.undoAction', { action: describeHistoryAction(undo.doc, document.current, locale) })
+            : drawingIsolated
+              ? studioT(locale, 'drawWs.undo.nothingToUndo')
+              : studioT(locale, 'history.nothingToUndo'),
     },
     redo: {
-      disabled: available ? !available.redo : !redoAllowed,
+      disabled: available ? !available.redo : jointPoseRedoAvailable ? false : !redoAllowed,
       text: draftLabel
         ? studioT(locale, 'history.redoAction', { action: draftLabel })
-        : redoAllowed && redo
-          ? studioT(locale, 'history.redoAction', { action: describeHistoryAction(document.current, redo.doc, locale) })
-          : drawingIsolated
-            ? studioT(locale, 'drawWs.redo.nothingToRedo')
-            : studioT(locale, 'history.nothingToRedo'),
+        : jointPoseRedoAvailable
+          ? studioT(locale, 'history.redoAction', { action: jointPoseLabel })
+          : redoAllowed && redo
+            ? studioT(locale, 'history.redoAction', { action: describeHistoryAction(document.current, redo.doc, locale) })
+            : drawingIsolated
+              ? studioT(locale, 'drawWs.redo.nothingToRedo')
+              : studioT(locale, 'history.nothingToRedo'),
     },
     replay(forward: boolean, event?: MouseEvent<HTMLButtonElement>) {
       const draft = cage ?? skeleton;
@@ -548,6 +557,8 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton, 
         if (forward) draft.redo(); else draft.undo();
       } else if (sketch.editing) {
         sketch.replay(forward);
+      } else if (!drawingIsolated && (forward ? jointPose?.availability.redo : jointPose?.availability.undo)) {
+        if (forward) jointPose!.redo(); else jointPose!.undo();
       } else if (liveEntry) {
         if (drawingIsolated) {
           const allowed = forward ? canRedoEntry(liveEntry) : canUndoEntry(liveEntry);

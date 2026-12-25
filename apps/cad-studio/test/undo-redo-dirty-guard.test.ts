@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { commands } from '@barocss/cad-model/app';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { STARTER_DRIVE_ROWS } from '../src/app/starterCatalogs';
+import { adoptStudioDocument, type StudioDocumentUndo } from '../src/state/studioDocumentAdoption';
+import { commitStudioModel } from '../src/state/studioModelCommit';
+import { createWorkOwnership, type WorkHistory } from '../src/state/workOwnership';
 import { arbitrateStudioKeyEvent, isUndoRedoKeyEvent } from '../src/app/commands/inputArbitrator';
 import { localizePrereqReason } from '../src/app/commandPrereq';
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../src/app/documentDirtyGuard';
@@ -266,4 +271,205 @@ test('#1379 SubD primitive Undo -> immediate Redo restores SubD box via live red
   const koReason = localizePrereqReason('Select one B-Rep body to convert to SubD.', 'ko');
   assert.match(koReason, /B-Rep/);
   assert.doesNotMatch(koReason, /^Select one B-Rep body/i);
+});
+
+test('#1547: Re-editing a belt-connected pulley diameter pushes its own Undo step, keeping the belt on Undo and restoring Ø100 on Redo', () => {
+  const pulleyDocBefore: StudioDoc = {
+    ...emptyDoc(),
+    nextId: 4,
+    drives: { version: 1, rows: [...STARTER_DRIVE_ROWS] },
+    nodes: [
+      { id: 'n0', kind: 'pulley', row: 'spz', diameter: 80, grooves: 1, bore: 10, center: [0, 0], generator: 'pulley@0' },
+      { id: 'n1', kind: 'pulley', row: 'spz', diameter: 80, grooves: 1, bore: 10, center: [100, 0], generator: 'pulley@0' },
+      { id: 'n2', kind: 'belt', row: 'spz', wheels: [0, 1], generator: 'belt@0' },
+    ],
+    outputs: {
+      b0: { node: 0, side: 'solid' },
+      b1: { node: 1, side: 'solid' },
+      b2: { node: 2, side: 'solid' },
+    },
+  };
+  const beforeEval = evaluateDoc(pulleyDocBefore, 1);
+  assert.equal(beforeEval.ok, true);
+  if (!beforeEval.ok) throw new Error('expected initial belt-drive eval to succeed');
+  const beforeBeltVol = beforeEval.bodies[2]!.volume!;
+
+  const pulleyDocTwoOnly: StudioDoc = {
+    ...pulleyDocBefore,
+    nodes: pulleyDocBefore.nodes.slice(0, 2),
+    outputs: { b0: { node: 0, side: 'solid' }, b1: { node: 1, side: 'solid' } },
+  };
+  const pulleyDocEdited: StudioDoc = {
+    ...pulleyDocBefore,
+    nodes: [
+      { ...pulleyDocBefore.nodes[0]!, diameter: 100 } as StudioDoc['nodes'][number],
+      pulleyDocBefore.nodes[1]!,
+      pulleyDocBefore.nodes[2]!,
+    ],
+  };
+  const afterEval = evaluateDoc(pulleyDocEdited, 2);
+  assert.equal(afterEval.ok, true);
+  if (!afterEval.ok) throw new Error('expected edited pulley + belt eval to succeed');
+  const afterBeltVol = afterEval.bodies[2]!.volume!;
+  assert.ok(afterBeltVol > beforeBeltVol, `belt volume should grow when pulley 1 increases Ø80 -> Ø100 (${beforeBeltVol} -> ${afterBeltVol})`);
+
+  let doc = pulleyDocBefore;
+  const docNow = { current: doc };
+  const workOwnership = { current: createWorkOwnership<StudioDoc, StudioDoc>() };
+  const workCompletion = { current: null as object | null };
+  const replacement = { current: null };
+  const undoFor = { current: null as StudioDocumentUndo | null };
+  let undoStack: WorkHistory<StudioDoc>[] = [{ doc: pulleyDocTwoOnly, marker: null }];
+  let redoStack: WorkHistory<StudioDoc>[] = [];
+
+  const owner = {
+    doc,
+    docNow,
+    acceptanceScope: workOwnership.current.scope,
+    replacement,
+    workOwnership,
+    workCompletion,
+    undoFor,
+    setToast: () => {},
+  };
+  const pushUndo = () => {
+    undoFor.current = {
+      entry: { doc: docNow.current, marker: null },
+      scope: workOwnership.current.scope,
+      base: doc,
+      beforeInput: doc,
+    };
+  };
+  const setDoc = (next: StudioDoc, whole = false) =>
+    adoptStudioDocument(
+      owner,
+      {
+        edit: { shownVariant: { current: null }, discardRoute: { current: () => {} }, routeAcceptedHandoff: { current: null } },
+        history: {
+          clipboard: { current: null },
+          clearBodyClipboard: () => {},
+          setUndo: update => { undoStack = typeof update === 'function' ? update(undoStack) : update; },
+          setRedo: update => { redoStack = typeof update === 'function' ? update(redoStack) : update; },
+        },
+        install: {
+          referenceProblems: { current: new WeakMap() },
+          setDocState: nextDoc => { doc = nextDoc; },
+        },
+      },
+      next,
+      whole,
+    );
+
+  const committed = commitStudioModel({
+    next: pulleyDocEdited,
+    mode: { capture: false, whole: false, authored: false },
+    source: { doc, marker: null, bodies: beforeEval.bodies, evaluated: () => doc },
+    changes: {
+      canChangeDocument: () => true,
+      pushUndo,
+      setDoc,
+      setMarker: () => {},
+      setDirty: () => {},
+      setEditNode: () => {},
+      retireBodies: () => {},
+      setSelection: () => {},
+      setToast: () => {},
+    },
+  });
+  assert.equal(committed, true);
+  assert.equal(undoStack.length, 2, 'pulley diameter re-edit must push its own undo entry on top of belt creation');
+  assert.equal((doc.nodes[0] as { diameter?: number }).diameter, 100);
+  assert.equal(doc.nodes[2]?.kind, 'belt');
+
+  // 1st Undo reverts ONLY pulley 1 (100 -> 80) while preserving downstream belt node.
+  const undoTop = undoStack.pop()!;
+  redoStack.push({ doc, marker: null });
+  doc = undoTop.doc;
+  assert.equal(doc.nodes.length, 3, 'belt feature must remain after undoing pulley diameter edit');
+  assert.equal(doc.nodes[2]?.kind, 'belt');
+  assert.equal((doc.nodes[0] as { diameter?: number }).diameter, 80);
+
+  // 1st Redo restores pulley 1 to Ø100 with belt intact.
+  const redoTop = redoStack.pop()!;
+  undoStack.push({ doc, marker: null });
+  doc = redoTop.doc;
+  assert.equal(doc.nodes.length, 3);
+  assert.equal(doc.nodes[2]?.kind, 'belt');
+  assert.equal((doc.nodes[0] as { diameter?: number }).diameter, 100);
+});
+
+test('#1624: Joint slider pose Undo/Redo takes priority over document Undo so Ctrl+Z never deletes the previous assembly step', () => {
+  const step1Doc = { ...emptyDoc(), steps: [{ id: 's1', name: 'Step 1', parts: ['inst1'] }] } as unknown as StudioDoc;
+  const step2Doc = { ...emptyDoc(), steps: [{ id: 's1', name: 'Step 1', parts: ['inst1'] }, { id: 's2', name: 'Step 2', parts: ['inst2'] }] } as unknown as StudioDoc;
+
+  let activeDoc = step2Doc;
+  let docUndo = [{ doc: step1Doc }];
+  let docRedo: { doc: StudioDoc }[] = [];
+  let pose = { j1: 25 };
+  let poseUndo: Record<string, number>[] = [{ j1: 0 }];
+  let poseRedo: Record<string, number>[] = [];
+
+  const makeControls = () =>
+    createStudioHistoryControls({
+      document: {
+        current: activeDoc,
+        undo: docUndo,
+        redo: docRedo,
+        replay: forward => {
+          if (!forward) {
+            const prev = docUndo.pop();
+            if (prev) {
+              docRedo.push({ doc: activeDoc });
+              activeDoc = prev.doc;
+            }
+          } else {
+            const next = docRedo.pop();
+            if (next) {
+              docUndo.push({ doc: activeDoc });
+              activeDoc = next.doc;
+            }
+          }
+        },
+      },
+      sketch: { editing: false, availability: null, replay: () => {} },
+      cage: null,
+      skeleton: null,
+      jointPose: {
+        availability: { undo: poseUndo.length > 0, redo: poseRedo.length > 0 },
+        undo: () => {
+          const prev = poseUndo.pop();
+          if (!prev) return;
+          poseRedo.push({ ...pose });
+          pose = prev;
+        },
+        redo: () => {
+          const next = poseRedo.pop();
+          if (!next) return;
+          poseUndo.push({ ...pose });
+          pose = next;
+        },
+      },
+    });
+
+  // 1st Ctrl+Z: reverts joint pose 25 -> 0 mm; Step 2 in activeDoc stays intact!
+  let controls = makeControls();
+  assert.equal(controls.undo.disabled, false);
+  assert.match(controls.undo.text, /joint pose/i);
+  controls.replay(false);
+  assert.equal(pose.j1, 0);
+  assert.equal(activeDoc, step2Doc, 'document Step 2 must NOT be deleted when undoing a joint slider pose');
+
+  // Ctrl+Shift+Z: redoes joint pose 0 -> 25 mm.
+  controls = makeControls();
+  assert.equal(controls.redo.disabled, false);
+  controls.replay(true);
+  assert.equal(pose.j1, 25);
+  assert.equal(activeDoc, step2Doc);
+
+  // Undo pose again, then 2nd Ctrl+Z falls through to document Undo (Step 2 -> Step 1).
+  makeControls().replay(false);
+  assert.equal(pose.j1, 0);
+  assert.equal(poseUndo.length, 0);
+  makeControls().replay(false);
+  assert.equal(activeDoc, step1Doc, 'after pose undo stack is empty, Ctrl+Z falls through to document undo');
 });

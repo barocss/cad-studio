@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { rectanglePart, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import { carryOver, placedDoc } from '@barocss/cad-model/doc';
 import { resolveShopRows } from '@barocss/cad-model/engine/shopRows';
@@ -421,4 +423,21 @@ test('#1399: hidden-only pending or missing siblings and stale owner entry do no
   assert.deepEqual(afterFinish.stacks.redo, []);
   assert.deepEqual(afterFinish.status, { marker: null, dirty: true });
   assert.deepEqual(afterFinish.returned, ['a', 'a']);
+});
+
+test('#1624: useStageDocumentTabs never swaps tabs or overwrites Assembly slot with empty Bracket-01 during in-context Edit Part', () => {
+  const src = readFileSync(
+    resolve(import.meta.dirname, '../src/app/controllers/stageOverlays/useStageDocumentTabs.ts'),
+    'utf8',
+  );
+  assert.match(
+    src,
+    /useEffect\(\(\)\s*=>\s*\{[\s\S]{0,300}if\s*\(c\.inPlaceNow\.current\s*\|\|\s*c\.inPlace\)\s*return;/,
+    'workspace-to-tab sync effect must short-circuit while in-context Edit Part is active',
+  );
+  assert.match(
+    src,
+    /const handleSelectDocumentTab[\s\S]{0,240}inPlaceBlock\(activeInPlace,\s*'switching tabs'\)/,
+    'handleSelectDocumentTab must block tab switching while in-context Edit Part is active',
+  );
 });

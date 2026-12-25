@@ -88,9 +88,9 @@ export interface FrameReadout { name: string; link: string; kind?: 'tool' | 'sen
  * and (RM2) a slider a moving joint to pose it — degrees for a turn, mm for a slide — Home, and one joint played back
  * and forth. A follower moves with its leader (no slider of its own). The pose is a preview: nothing is saved.
  */
-export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onApplyPose, onCommitJointPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof, comOverlayEnabled = false, onToggleComOverlay }: {
+export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onRecordPoseUndo, onApplyPose, onCommitJointPose, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, onUpsertFrame, onRemoveFrame, onOverrideLinkInertia, solverDof, comOverlayEnabled = false, onToggleComOverlay }: {
   tree: JointTree; instances: PartInstance[]; doc?: StudioDoc; onBase(base: string): void;
-  values: Record<string, number>; onValue(key: string, v: number): void; onApplyPose?(pose: Record<string, number>): void; onCommitJointPose?(key: string, v: number): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
+  values: Record<string, number>; onValue(key: string, v: number): void; onRecordPoseUndo?(beforePose: Record<string, number>): void; onApplyPose?(pose: Record<string, number>): void; onCommitJointPose?(key: string, v: number): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
   /** Each link's mass properties (RM3), in its link frame. */
   links?: LinkInertia[];
   /** Writes the robot as URDF (RM4), a zip of robot.urdf and its meshes. */
@@ -136,6 +136,13 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onA
   const [editingInertiaLink, setEditingInertiaLink] = useState<string | null>(null);
   const [homeReset, setHomeReset] = useState(0);
   const [editingLimitKey, setEditingLimitKey] = useState<string | null>(null);
+  const sliderStartPoseRef = useRef<Record<string, number> | null>(null);
+  const commitSliderPoseUndo = () => {
+    const startPose = sliderStartPoseRef.current;
+    if (!startPose) return;
+    sliderStartPoseRef.current = null;
+    onRecordPoseUndo?.(startPose);
+  };
   const massLinks = links?.filter(l => l.part !== null) ?? [];
   const movableJoints = tree.joints.filter(j => j.type !== 'fixed' && !j.mimic);
   const estimatedTreeDof = (() => {
@@ -234,7 +241,15 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onA
             )}
             {j.type !== 'fixed' && !j.mimic && <div className={FIELD} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <input type="range" aria-label={`Joint ${j.key} value`} min={r.min} max={r.max} step="any" value={v} style={{ flex: 1 }}
-                onChange={e => onValue(j.key, snapJointSliderValue(Number(e.target.value), turn, r.min, r.max))} />
+                onPointerDown={() => { if (!sliderStartPoseRef.current) sliderStartPoseRef.current = { ...values }; }}
+                onKeyDown={() => { if (!sliderStartPoseRef.current) sliderStartPoseRef.current = { ...values }; }}
+                onChange={e => {
+                  if (!sliderStartPoseRef.current) sliderStartPoseRef.current = { ...values };
+                  onValue(j.key, snapJointSliderValue(Number(e.target.value), turn, r.min, r.max));
+                }}
+                onPointerUp={commitSliderPoseUndo}
+                onKeyUp={commitSliderPoseUndo}
+                onBlur={commitSliderPoseUndo} />
               <span className="muted" style={{ minWidth: 64, textAlign: 'right' }}>{shown.toFixed(1)} {turn ? '°' : 'mm'}</span>
               <Button variant="ghost" aria-label={`Play joint ${j.key}`} onClick={() => onPlay(playing === j.key ? null : j.key)}>{playing === j.key ? '■' : '▶'}</Button>
             </div>}

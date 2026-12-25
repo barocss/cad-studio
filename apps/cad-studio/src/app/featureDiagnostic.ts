@@ -660,6 +660,10 @@ function buildDiagnosticSummary(
   if (/dome:.*inner hole loop/i.test(detailText) || /dome on faces with holes is not supported/i.test(detailText)) {
     return studioT(locale, 'diagnostic.domeHoledFace');
   }
+  if (diagnostic.diagnosticCode === 'CAM_UNDERCUT' || /\[CAM_UNDERCUT\]/i.test(detailText)) {
+    const isFlatFace = /flat[\s-]*face/i.test(detailText);
+    return studioT(locale, isFlatFace ? 'diagnostic.camUndercutFlat' : 'diagnostic.camUndercutRoller');
+  }
   const familyLabel = family === 'generic'
     ? failure.title
     : family[0].toUpperCase() + family.slice(1);

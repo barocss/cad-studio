@@ -448,5 +448,7 @@
   "diagnostic.notice.patternTwoDiffDirections": "Select two different global directions X, Y or Z.",
   "diagnostic.notice.patternSpacingPositive": "Spacing must be positive and at most {max} mm.",
   "diagnostic.notice.patternSecondSpacingPositive": "Second spacing must be positive and at most {max} mm.",
-  "diagnostic.notice.patternSpanRange": "Span must be between 1° and 360°."
+  "diagnostic.notice.patternSpanRange": "Span must be between 1° and 360°.",
+  "diagnostic.camUndercutFlat": "Flat-face follower cam radius of curvature is ≤ 0 (undercut): increase the base circle radius or rise angle.",
+  "diagnostic.camUndercutRoller": "Roller follower cam pitch curve is undercut: increase the base circle radius, reduce roller radius, or lengthen the rise angle."
 }
