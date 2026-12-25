@@ -1138,7 +1138,7 @@ export function StudioInspectorColumn({
                     pushUndo();
                     if (setDoc(next)) setDirty(true);
                   }}
-                  onModelCommit={next => { commit(next, true, false, true); }}
+                  onModelCommit={next => commit(next, true, false, true)}
                   onNotice={setToast}
                 />
               </Suspense>

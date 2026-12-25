@@ -727,4 +727,37 @@ describe('Command SSOT Registry Phase 2 — 40 Commands Parity Gate (Core + Shee
       assert.equal(studioT('ko', key), koDict[key]);
     }
   });
+
+  it('enforces Create <-> Re-Edit axis choice label parity (Rotate/Move/Pattern Z -> Z축, never Z 형상) and frame/cut-list KO i18n (#1742)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const { translateFieldChoiceLabel, translateNodeFieldLabel } = await import('../src/i18n/fieldsRibbonI18n');
+    const { cutText } = await import('../src/ui/CutListDialog');
+    const { overlayT } = await import('../src/i18n/overlayMenusI18n');
+
+    // 1. Axis choice fields in KO must NEVER map 'Z' to sheet-metal 'Z 형상'
+    for (const fieldKey of ['axis', 'rotateAxis', 'direction'] as const) {
+      assert.equal(translateFieldChoiceLabel('ko', fieldKey, 'X'), 'X축');
+      assert.equal(translateFieldChoiceLabel('ko', fieldKey, 'Y'), 'Y축');
+      assert.equal(translateFieldChoiceLabel('ko', fieldKey, 'Z'), 'Z축');
+      assert.notEqual(translateFieldChoiceLabel('ko', fieldKey, 'Z'), 'Z 형상');
+      assert.equal(translateFieldChoiceLabel('en', fieldKey, 'Z'), 'Z');
+    }
+    // Non-axis profile choice still maps sheet-metal Z-profile cleanly
+    assert.equal(translateFieldChoiceLabel('ko', 'profile', 'Z'), 'Z 형상');
+
+    // 2. Both Hud.tsx (Create) and NodeEditor.tsx (Re-Edit) must route choice labels through translateFieldChoiceLabel
+    const hudSrc = readFileSync(resolve(process.cwd(), 'src/ui/Hud.tsx'), 'utf8');
+    const nodeEditorSrc = readFileSync(resolve(process.cwd(), 'src/ui/NodeEditor.tsx'), 'utf8');
+    assert.ok(hudSrc.includes('translateFieldChoiceLabel('), 'Hud.tsx must use shared translateFieldChoiceLabel');
+    assert.ok(nodeEditorSrc.includes('translateFieldChoiceLabel('), 'NodeEditor.tsx must use shared translateFieldChoiceLabel');
+
+    // 3. Frame re-edit Point N X/Y/Z and Cut List trim / (by volume) localization
+    assert.equal(translateNodeFieldLabel('ko', 'Point 1 X'), '점 1 X');
+    assert.equal(translateNodeFieldLabel('ko', 'Point 4 Z'), '점 4 Z');
+    assert.equal(translateNodeFieldLabel('en', 'Point 2 Y'), 'Point 2 Y');
+    assert.equal(cutText({ end: 'start', kind: 'trim', mitre: null, bevel: 0, gap: 0 } as never, 'ko'), '트림');
+    assert.equal(overlayT('ko', 'cutList.byVolume'), '(체적 기준)');
+    assert.equal(studioT('ko', 'inspector.note.frameMember', { member: 8, total: 8, from: 8, to: 5 }), '프레임 부재 8/8: 점 8 → 점 5');
+  });
 });

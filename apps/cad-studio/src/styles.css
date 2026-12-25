@@ -1586,7 +1586,9 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 .node-editor .check { width: 16px; height: 16px; justify-self: start; accent-color: var(--accent); }
 .node-editor .row-actions { display: flex; gap: 6px; }
 .node-editor .danger { align-self: flex-start; color: var(--warn); }
-.node-editor .num input { padding-right: 28px; -moz-appearance: textfield; }
+.node-editor .num-box { min-width: 56px; }
+.node-editor .num input { box-sizing: border-box; width: 100%; padding-right: 28px; -moz-appearance: textfield; }
+.node-editor .num-box > em { top: 50%; right: 8px; transform: translateY(-50%); line-height: 1; }
 .node-editor .num input[data-loft-guide-gap] { border-color: var(--warn); }
 .node-editor .num input::-webkit-inner-spin-button, .node-editor .num input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .render-panel .tabs { display: flex; gap: 2px; margin: 0 0 8px; padding: 2px; border: 1px solid var(--line-soft); border-radius: 7px; background: var(--studio-field, var(--bg)); }
@@ -1618,8 +1620,9 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 .flat-pattern-backdrop { position: fixed; inset: 0; background: rgba(8, 12, 20, 0.42); z-index: calc(var(--z-modal) - 1); }
 .toast.flat-pattern { position: fixed; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 48px)); max-width: none; max-height: calc(100vh - 32px); overflow-y: auto; z-index: var(--z-modal); border-color: var(--line, #3a3d44); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52); }
 .toast.stl-export-dialog { position: fixed; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(400px, calc(100vw - 48px)); max-width: none; max-height: calc(100vh - 32px); overflow-y: auto; align-items: flex-start; z-index: var(--z-modal); border-color: var(--line, #3a3d44); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52); }
-/* The cut list (FR4a): a table of rows over the viewport, centred like the flat pattern. */
-.toast.cut-list { left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(900px, calc(100% - 160px)); max-width: none; z-index: var(--z-modal); border-color: var(--line, #3a3d44); }
+/* The cut list (FR4a): portaled above left/right panels (Parameters, Inspector) so headers never clip (#1742). */
+.cut-list-backdrop { position: fixed; inset: 0; background: rgba(8, 12, 20, 0.42); z-index: calc(var(--z-modal) + 39); }
+.toast.cut-list { position: fixed; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(900px, calc(100vw - 48px)); max-width: none; max-height: calc(100vh - 32px); overflow-y: auto; z-index: calc(var(--z-modal) + 40); border-color: var(--line, #3a3d44); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52); }
 .cut-list-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
 .cut-list-table th, .cut-list-table td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line, #3a3d44); white-space: nowrap; }
 .timeline { position: absolute; left: 50%; bottom: calc(max(156px, var(--corner-h, 36px) + 104px) + var(--history-height, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px 10px; max-width: min(860px, calc(100% - 140px)); flex-wrap: wrap; font-size: 11px; z-index: var(--z-hud); }

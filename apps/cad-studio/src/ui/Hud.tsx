@@ -85,7 +85,7 @@ import { ContactStopHudRow } from './ContactStopControl';
 import { awaitingSelectionGuidance, shouldShowSelectionGuidanceOverError } from '../app/useFeatureDiagnostic';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateHudExtraGuidanceHint } from '../i18n/surfaceMassI18n';
-import { translateHudFieldLabel, translateHudStepText, translateNodeChoiceLabel, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
+import { translateFieldChoiceLabel, translateHudFieldLabel, translateHudStepText, translateNodeChoiceLabel, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
 import {
@@ -660,11 +660,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       const formatOptionLabel = (option: (typeof field.options)[number]) =>
         alignTargetName && field.key === 'target' && option.value === 'face'
           ? alignTargetName
-          : field.key === 'axis' && (option.label === 'X' || option.label === 'Y' || option.label === 'Z')
-            ? (locale === 'en' ? option.label : translateNodeChoiceLabel(locale, `${option.label} axis`))
-            : HUD_CHOICE_LABEL_I18N[option.label]
-              ? t(HUD_CHOICE_LABEL_I18N[option.label])
-              : translateNodeChoiceLabel(locale, option.label);
+          : HUD_CHOICE_LABEL_I18N[option.label]
+            ? t(HUD_CHOICE_LABEL_I18N[option.label])
+            : translateFieldChoiceLabel(locale, field.key, option.label);
       const matchedChoice = field.options.find(o => o.value === String(value));
       const curveGuideSketchIdx =
         active.cmd.id === 'curve-body-pattern' && field.key === 'guide' && typeof value === 'string' && value.startsWith('sketch:')

@@ -251,8 +251,8 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
                   ),
                 }
               : draft.doc;
-            // Commit authored parametric solid enclosure in a single atomic Undo/Redo transaction (#1525, #1718).
-            commitRef.current(nextDoc, false, false, true);
+            // Commit authored parametric solid enclosure in a single atomic Undo/Redo transaction (#1525, #1718, #1742).
+            if (!commitRef.current(nextDoc, true, false, true)) return;
             const clrText = minClr !== null ? ` · min ${minClr.toFixed(2)} mm` : '';
             setToast({
               title: studioT(locale, 'ecad.enclosure.generatedTitle'),

@@ -579,6 +579,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
           }
         },
         openCutList: () => {
+          setEditNode(null);
           setCutListView(true);
         },
         convertSolidToMesh: () => {
@@ -810,6 +811,7 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
         setParamsOpen(false);
         setRebuildOpen(false);
         setVariantsOpen(false);
+        setCutListView(false);
         setActive(null);
         if (workspace !== 'Design') {
           setWorkspace('Design');

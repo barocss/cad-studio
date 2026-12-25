@@ -1015,10 +1015,10 @@
   z-index: calc(var(--z-modal, 60) + 10);
 }
 
-/* Keep bottom-left status + Repeat-Last-Command chip cleanly separated from Display in .corner-right at 1440x900 and 1024x768 (#429, #453, #573). */
+/* Keep bottom-left status + Nav trigger cleanly separated from Display / theme toggle in .corner-right at 1440x900 and 1024x768 (#429, #453, #573, #1742). */
 .studio.ia-3panel .corner-left {
   left: calc(14px + var(--strip-w, 0px));
-  max-width: min(480px, max(200px, calc(100% - 604px)));
+  max-width: min(420px, max(180px, calc(100% - 604px)));
 }
 
 @media (max-width: 1280px) {
@@ -1029,16 +1029,22 @@
 }
 
 .studio.ia-3panel .corner-left-row {
-  flex-wrap: wrap;
-  row-gap: 4px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
-/* Prevent the repeat-last-command chip from overflowing across Display in .corner-right. */
+/* Truncate long status pills (e.g. +배치 2개) inside .corner-left before Nav ^ can collide with Display in .corner-right (#1742). */
 .studio.ia-3panel .corner-left-row > .corner-status-text {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.studio.ia-3panel .corner-left-row > .nav-popover-anchor {
+  flex-shrink: 0;
 }
 
 .studio.ia-3panel .corner-left-row .repeat-status-btn {

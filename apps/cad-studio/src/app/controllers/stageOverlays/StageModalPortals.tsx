@@ -15,6 +15,7 @@ import {
 import {
   ADD_ASSEMBLY_MATE_COMMAND,
   emptySel,
+  FRAME_CUT_LIST_COMMAND,
   OPEN_VERIFICATION_LABS_COMMAND,
   PALETTE_EXTRA,
   TOGGLE_DOC_UNITS_COMMAND,
@@ -398,6 +399,12 @@ export function StageModalPortals({
                 onOpenVerificationLabs?.();
                 return;
               }
+              if (cmd.id === FRAME_CUT_LIST_COMMAND.id) {
+                setPalette(false);
+                c.setEditNode(null);
+                setCutListView(true);
+                return;
+              }
               if (cmd.id === TOGGLE_SECTION_VIEW_COMMAND.id) {
                 setPalette(false);
                 if (section) {
@@ -518,11 +525,19 @@ export function StageModalPortals({
           />
         </Suspense>
       )}
-      {cutListView && (
-        <Suspense fallback={null}>
-          <CutListModal doc={doc} bodies={bodies} material={material} name={fileName.replace(/[^\w.-]+/g, '_')} onClose={() => setCutListView(false)} />
-        </Suspense>
-      )}
+      {cutListView && (() => {
+        const cutListOverlay = (
+          <>
+            <div className="cut-list-backdrop" onClick={() => setCutListView(false)} aria-hidden="true" />
+            <Suspense fallback={<div className="toast card recovery cut-list muted small" role="status">{studioT(studioLocale, 'cmd.frameCutList')}…</div>}>
+              <CutListModal doc={doc} bodies={bodies} material={material} name={fileName.replace(/[^\w.-]+/g, '_')} onClose={() => setCutListView(false)} />
+            </Suspense>
+          </>
+        );
+        return typeof document !== 'undefined' && document.body
+          ? createPortal(cutListOverlay, document.body)
+          : cutListOverlay;
+      })()}
       {flatPattern && (() => {
         const flatPatternOverlay = (
           <SilentLazyBoundary

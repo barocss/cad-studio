@@ -1068,6 +1068,10 @@ export function translateNodeFieldLabel(locale: StudioLocale, label: string): st
     if (frameFieldKo[label]) return frameFieldKo[label];
   }
   if (HUD_FACE_TABLES[locale]) {
+    const pointAxisMatch = /^Point (\d+) ([XYZ])$/.exec(label);
+    if (pointAxisMatch) {
+      return studioT(locale, 'frame.field.pointAxis', { index: pointAxisMatch[1], axis: pointAxisMatch[2] });
+    }
     const cornerAtMatch = /^Corner at point (\d+)$/.exec(label);
     if (cornerAtMatch) return `점 ${cornerAtMatch[1]} 코너 접합`;
     const gapAtMatch = /^Point (\d+) weld gap$/.exec(label);
@@ -1090,6 +1094,20 @@ export function translateNodeFieldLabel(locale: StudioLocale, label: string): st
     }
   }
   return label;
+}
+
+const AXIS_CHOICE_FIELD_KEYS: ReadonlySet<string> = Object.freeze(new Set(['axis', 'rotateAxis', 'direction']));
+
+/**
+ * Shared Create (`Hud.tsx`) <-> Re-Edit (`NodeEditor.tsx`) choice label localizer (#1742).
+ * Prevents sheet-metal profile choice `'Z' -> 'Z 형상'` from leaking into axis choices (`'Z' -> 'Z축'`).
+ */
+export function translateFieldChoiceLabel(locale: StudioLocale, fieldKey: string, label: string): string {
+  const cleaned = label.replace(/\s*\(n\d+\)\s*$/i, '').trim();
+  if (AXIS_CHOICE_FIELD_KEYS.has(fieldKey) && (cleaned === 'X' || cleaned === 'Y' || cleaned === 'Z')) {
+    return locale === 'en' ? cleaned : translateNodeChoiceLabel(locale, `${cleaned} axis`);
+  }
+  return translateNodeChoiceLabel(locale, label);
 }
 
 export function translateNodeChoiceLabel(locale: StudioLocale, label: string): string {

@@ -43,7 +43,9 @@ export function cutText(e: CutEnd, locale: StudioLocale = 'en'): string {
       ? overlayT(locale, 'cutList.cut.butt')
       : e.kind === 'cope'
         ? overlayT(locale, 'cutList.cut.cope')
-        : e.kind;
+        : e.kind === 'trim'
+          ? overlayT(locale, 'cutList.cut.trim')
+          : e.kind;
   const bevelLabel = overlayT(locale, 'cutList.cut.bevel');
   const gapLabel = overlayT(locale, 'cutList.cut.gap');
   const cut = e.kind === 'square' || e.kind === 'through'
@@ -174,8 +176,8 @@ export function CutListDialog({
         <Table className="cut-list-table my-2 table-auto text-xs tabular-nums" aria-label={overlayT(locale, 'cutList.rowsAria')}>
           <TableHeader><TableRow><TableHead>#</TableHead><TableHead>{overlayT(locale, 'cutList.col.qty')}</TableHead><TableHead>{overlayT(locale, 'cutList.col.section')}</TableHead><TableHead>{overlayT(locale, 'cutList.col.material')}</TableHead><TableHead>{overlayT(locale, 'cutList.col.length')}</TableHead><TableHead>{overlayT(locale, 'cutList.col.longPoint')}</TableHead><TableHead>{overlayT(locale, 'cutList.col.start')}</TableHead><TableHead>{overlayT(locale, 'cutList.col.end')}</TableHead><TableHead>{overlayT(locale, 'cutList.col.massEach')}</TableHead></TableRow></TableHeader>
           <TableBody>{list.rows.map(r => <TableRow key={r.item}>
-            <TableCell>{r.item}</TableCell><TableCell>{r.quantity}</TableCell><TableCell>{formatCutListSectionLabel(r.section, locale)}{r.mirrored ? ' (mirrored)' : ''}</TableCell><TableCell>{translateNodeChoiceLabel(locale, r.material ?? list.material ?? '')}</TableCell>
-            <TableCell>{f3(r.axisLength)}{r.fromVolume ? ' (by volume)' : ''}</TableCell><TableCell>{f3(r.longPoint)}</TableCell><TableCell>{cutText(r.ends[0], locale)}</TableCell><TableCell>{cutText(r.ends[1], locale)}</TableCell><TableCell>{f3(r.mass)} g</TableCell>
+            <TableCell>{r.item}</TableCell><TableCell>{r.quantity}</TableCell><TableCell>{formatCutListSectionLabel(r.section, locale)}{r.mirrored ? ` ${overlayT(locale, 'cutList.mirrored')}` : ''}</TableCell><TableCell>{translateNodeChoiceLabel(locale, r.material ?? list.material ?? '')}</TableCell>
+            <TableCell>{f3(r.axisLength)}{r.fromVolume ? ` ${overlayT(locale, 'cutList.byVolume')}` : ''}</TableCell><TableCell>{f3(r.longPoint)}</TableCell><TableCell>{cutText(r.ends[0], locale)}</TableCell><TableCell>{cutText(r.ends[1], locale)}</TableCell><TableCell>{f3(r.mass)} g</TableCell>
           </TableRow>)}</TableBody>
         </Table>
       </div>
@@ -267,8 +269,22 @@ export function CutListModal({
   name: string;
   onClose: () => void;
 }) {
+  const locale = useStudioLocale();
   const list = partCutList(doc, bodies, material);
-  if (!list) return null;
+  if (!list) {
+    return (
+      <div className="toast card recovery cut-list" role="dialog" aria-modal="true" aria-label={overlayT(locale, 'cutList.ariaLabel')}>
+        <Icon name="list" className="text-primary shrink-0" />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="toast-title">{overlayT(locale, 'cutList.ariaLabel')} · {name}</div>
+          <div className="toast-hint">{overlayT(locale, 'cutList.emptyOrEvaluating')}</div>
+          <div className="mt-2 flex flex-wrap gap-1">
+            <Button variant="ghost" aria-label={overlayT(locale, 'cutList.closeAria')} onClick={onClose}>{overlayT(locale, 'cutList.close')}</Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   const plates = collectCutListAccessoryPlates(doc, bodies, material);
   return <CutListDialog list={list} nesting={nestCutList(doc, list)} plates={plates} name={name} onClose={onClose} />;
 }
