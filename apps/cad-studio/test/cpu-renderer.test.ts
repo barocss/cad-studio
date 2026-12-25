@@ -796,3 +796,49 @@ test('computeCpuCurvatureNorm (#1755): supports Radius R mode alongside mean/gau
   assert.ok(n6 > 0.7 && n6 < 0.9, `expected R6 fillet radius norm ~0.833, got ${n6}`);
   assert.equal(n2, 1, 'tighter R2 fillet must saturate radius colormap');
 });
+
+test('cpu renderer (#1887): ortho Bottom-front-right uses linear depth so front/bottom outer walls never punch through or clip behind eye', () => {
+  const doc = starterDoc();
+  const ev = evaluateDoc(doc, 1);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) throw new Error('evaluateDoc failed');
+  const body = ev.bodies[0];
+
+  const canvas = stubCanvas(400, 300);
+  const renderer = new CpuRenderer(canvas);
+  const cam = new OrbitCamera();
+  cam.ortho = true;
+  cam.target = [32, 16, 4];
+  cam.distance = 80;
+  // Bottom front right isometric direction: [1, -1, -1] / sqrt(3)
+  const inv = 1 / Math.sqrt(3);
+  const { yaw, pitch } = OrbitCamera.resolveLookFromAngles([inv, -inv, -inv]);
+  cam.yaw = yaw;
+  cam.pitch = pitch;
+
+  renderer.setBodies([body]);
+  renderer.setState({ ...view(), displayMode: 'shaded-with-edges' });
+  renderer.render(cam, { ...view(), displayMode: 'shaded-with-edges' });
+
+  const depth = (renderer as unknown as { depth: Float32Array }).depth;
+  const { eye, forward } = cam.basis();
+  // Project a solid point on the visible bottom face (20, 16, 0) away from the center Ø8 hole at (32, 16):
+  // In Bottom-front-right view, bottom face (z=0) is in front of top face (z=8).
+  const [sx, sy] = cam.project([20, 16, 0], 400, 300);
+  const expectedFrontZ = (20 - eye[0]) * forward[0] + (16 - eye[1]) * forward[1] + (0 - eye[2]) * forward[2];
+  const rx = Math.round(sx);
+  const ry = Math.round(sy);
+  const bufZ = depth[ry * 400 + rx];
+  assert.ok(Number.isFinite(bufZ), '#1887: bottom face pixel must be rasterized in ortho Bottom-front-right');
+  assert.ok(
+    Math.abs(bufZ - expectedFrontZ) < 1.0,
+    `#1887: ortho Z-buffer must match true linear front-face depth (${expectedFrontZ.toFixed(2)}), got ${bufZ.toFixed(2)}`,
+  );
+
+  // Also test close zoom in ortho where front vertices lie behind nominal eye (z <= 0): must NOT drop triangles!
+  cam.distance = 12;
+  renderer.render(cam, { ...view(), displayMode: 'shaded-with-edges' });
+  const closeDepth = (renderer as unknown as { depth: Float32Array }).depth;
+  const closeZ = closeDepth[ry * 400 + rx];
+  assert.ok(Number.isFinite(closeZ), '#1887: zoomed-in ortho view with z <= 0 vertices must not near-clip solid walls');
+});

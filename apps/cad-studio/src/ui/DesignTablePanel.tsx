@@ -63,7 +63,8 @@ export function DesignTablePanel({
   const locale = useStudioLocale();
   const [panelOpen, setPanelOpen] = useState(false);
   const [rows, setRows] = useState<DesignConfigurationRow[]>(() => seedDesignTableRows(doc));
-  const [expandedRow, setExpandedRow] = useState<string | null>(null);
+  const [expandedRowIdx, setExpandedRowIdx] = useState<number | null>(null);
+  const [pendingDeleteIdx, setPendingDeleteIdx] = useState<number | null>(null);
   const [report, setReport] = useState<DesignTableEvaluationReport | null>(null);
   const [audit, setAudit] = useState<DesignTableEnvelopeAudit | null>(null);
   const [maxMassText, setMaxMassText] = useState('');
@@ -89,7 +90,8 @@ export function DesignTablePanel({
       setReport(null);
       setAudit(null);
       setActiveAppliedName(null);
-      setExpandedRow(null);
+      setExpandedRowIdx(null);
+      setPendingDeleteIdx(null);
       setErrorText(null);
       return;
     }
@@ -99,7 +101,10 @@ export function DesignTablePanel({
     const activeId = doc.designTable?.activeConfigurationId;
     if (activeId) {
       const matched = doc.designTable?.rows?.find((r) => r.rowId === activeId || r.id === activeId);
-      if (matched) setActiveAppliedName(matched.name);
+      setActiveAppliedName(matched ? matched.name : null);
+    } else {
+      // Clear applied badge when Undo reverts activeConfigurationId (#1872).
+      setActiveAppliedName(null);
     }
   }, [doc, resetScopeKey, persistedConfigSig]);
 
@@ -142,8 +147,10 @@ export function DesignTablePanel({
 
   const handleAddRow = () => {
     const nextRow = createBlankConfigurationRow(doc, rows);
+    const nextIdx = rows.length;
     persistRows([...rows, nextRow]);
-    setExpandedRow(nextRow.name);
+    setExpandedRowIdx(nextIdx);
+    setPendingDeleteIdx(null);
     setErrorText(null);
   };
 
@@ -209,14 +216,28 @@ export function DesignTablePanel({
   };
 
   const handleRenameRow = (index: number, nextName: string) => {
+    const prevName = rows[index]?.name;
     const nextRows = rows.map((r, i) => (i === index ? { ...r, name: nextName } : r));
-    persistRows(nextRows);
+    const nextActive = activeAppliedName !== null && activeAppliedName === prevName ? nextName : activeAppliedName;
+    if (persistRows(nextRows, nextActive) && nextActive !== activeAppliedName) {
+      setActiveAppliedName(nextActive);
+    }
   };
 
   const handleRemoveRow = (index: number) => {
     if (rows.length <= 1) return;
+    const removedName = rows[index]?.name;
     const nextRows = rows.filter((_, i) => i !== index);
-    persistRows(nextRows);
+    const nextActive = activeAppliedName === removedName ? null : activeAppliedName;
+    if (persistRows(nextRows, nextActive)) {
+      if (nextActive !== activeAppliedName) setActiveAppliedName(nextActive);
+      setPendingDeleteIdx(null);
+      setExpandedRowIdx((cur) => {
+        if (cur === null) return null;
+        if (cur === index) return null;
+        return cur > index ? cur - 1 : cur;
+      });
+    }
   };
 
   const handleParamChange = (index: number, param: string, raw: string) => {
@@ -453,15 +474,17 @@ export function DesignTablePanel({
             <div className="flex flex-col gap-1.5">
               {rows.map((row, idx) => {
                 const evaluated = variantByName.get(row.name);
-                const isExpanded = expandedRow === row.name;
+                const isExpanded = expandedRowIdx === idx;
                 const isApplied = activeAppliedName === row.name;
                 const isFailed = evaluated?.ok === false || (isApplied && modelUnavailable);
                 const showAppliedBadge = isApplied && !isFailed;
                 const suppressedCount = Object.values(row.suppressed ?? {}).filter(Boolean).length;
+                const isPendingDelete = pendingDeleteIdx === idx;
+                const displayRowName = row.name === 'Baseline' ? t('designTable.baselineName') : row.name;
 
                 return (
                   <div
-                    key={`${idx}-${row.name}`}
+                    key={idx}
                     data-cad-design-row={row.name}
                     className="rounded-md border border-border/60 bg-background/60 p-1.5"
                   >
@@ -470,14 +493,14 @@ export function DesignTablePanel({
                         type="button"
                         variant="ghost"
                         size="xs"
-                        onClick={() => setExpandedRow(isExpanded ? null : row.name)}
+                        onClick={() => setExpandedRowIdx(isExpanded ? null : idx)}
                         className="h-6 min-w-0 flex-1 justify-start gap-1 px-1 text-left text-xs font-medium text-foreground"
                         title={t('designTable.expandRowTip')}
                       >
                         <span className="shrink-0 text-[10px] text-muted-foreground">
                           {isExpanded ? '▾' : '▸'}
                         </span>
-                        <span className="truncate">{row.name === 'Baseline' ? t('designTable.baselineName') : row.name}</span>
+                        <span className="truncate">{displayRowName}</span>
                       </Button>
                       {showAppliedBadge && (
                         <Badge variant="default" className="shrink-0 px-1 py-0 text-[9px]">
@@ -516,16 +539,50 @@ export function DesignTablePanel({
                       {rows.length > 1 && (
                         <Button
                           type="button"
-                          variant="ghost"
+                          variant={isPendingDelete ? 'destructive' : 'ghost'}
                           size="xs"
-                          onClick={() => handleRemoveRow(idx)}
-                          aria-label={t('designTable.removeRowAria', { name: row.name })}
+                          onClick={() => setPendingDeleteIdx(isPendingDelete ? null : idx)}
+                          aria-label={t('designTable.removeRowAria', { name: displayRowName })}
                           className="size-5 shrink-0 p-0 text-xs text-muted-foreground"
                         >
                           ×
                         </Button>
                       )}
                     </div>
+
+                    {isPendingDelete && (
+                      <div
+                        role="alertdialog"
+                        aria-label={t('designTable.confirmDeletePrompt', { name: displayRowName })}
+                        data-cad-design-row-confirm-delete={idx}
+                        className="mt-1.5 flex items-center justify-between gap-1.5 rounded border border-destructive/40 bg-destructive/10 px-2 py-1 text-[11px]"
+                      >
+                        <span className="min-w-0 flex-1 truncate text-destructive">
+                          {t('designTable.confirmDeletePrompt', { name: displayRowName })}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="destructive"
+                            className="h-5 px-1.5 text-[10.5px]"
+                            data-cad-confirm-delete-row={idx}
+                            onClick={() => handleRemoveRow(idx)}
+                          >
+                            {t('designTable.confirmDeleteBtn')}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            className="h-5 px-1.5 text-[10.5px]"
+                            onClick={() => setPendingDeleteIdx(null)}
+                          >
+                            {t('designTable.cancelDeleteBtn')}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
 
                     {!isExpanded && suppressedCount > 0 && (
                       <div className="mt-1 pl-2 text-[10.5px] text-muted-foreground">
@@ -540,6 +597,7 @@ export function DesignTablePanel({
                           <Input
                             value={row.name}
                             onChange={(e) => handleRenameRow(idx, e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
                             className="h-6 min-w-0 flex-1 px-1.5 text-xs"
                           />
                         </label>

@@ -93,9 +93,13 @@ export function RenderLookAndLightsTab(props: RenderLookAndLightsTabProps) {
             </div>
           </div>
           <label className={FIELD}><span>{t('render.preset')}</span>
-            <NativeSelect className={CONTROL} aria-label="Appearance preset" value={preset} onChange={e => { const p = APPEARANCES.find(x => x.id === e.target.value); if (p) setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...p.appearance }); }}>
+            <NativeSelect className={CONTROL} aria-label={t('render.preset')} value={preset} onChange={e => { const p = APPEARANCES.find(x => x.id === e.target.value); if (p) setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...p.appearance }); }}>
               <option value="">{t('render.custom')}</option>
-              {APPEARANCES.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+              {APPEARANCES.map(p => (
+                <option key={p.id} value={p.id}>
+                  {t(`render.preset.${p.id}` as 'render.preset.look-aluminium') || p.label}
+                </option>
+              ))}
             </NativeSelect></label>
           {color(t('render.colour'), current.color, v => setLook({ color: v }))}
           {slider(t('render.metallic'), current.metallic, v => setLook({ metallic: v }))}

@@ -307,7 +307,7 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
             commit(withLook(doc, b, { material: id, customDensityGCm3: undefined } as Parameters<typeof withLook>[2]));
           }}
         >
-          <SelectTrigger aria-label="Material" className="h-8 flex-1 min-w-0 text-[12px]">
+          <SelectTrigger aria-label={t('inspector.material.selectAria')} className="h-8 flex-1 min-w-0 text-[12px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -323,12 +323,16 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
             ))}
           </SelectContent>
         </Select>
-        {!unresolved && own.id !== material && (
+        {!unresolved && (own.id !== material || customDensity !== undefined || customDensityError !== null) && (
           <Button
             type="button"
             size="xs"
             variant="secondary"
-            onClick={() => setMaterial(own.id)}
+            onClick={() => {
+              setCustomDensityDraft(null);
+              setCustomDensityError(null);
+              commit(withLook(doc, b, { material: undefined, customDensityGCm3: undefined } as Parameters<typeof withLook>[2]));
+            }}
             data-tip={t('inspector.material.defaultTip')}
             data-tip-desc={t('inspector.material.defaultDesc')}
           >
@@ -759,13 +763,13 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
           <span className="insp-label">{t('inspector.body.opacity')}</span>
           <span className="kv-opacity">
             <Slider
-              aria-label="Body opacity"
-              min={10}
+              aria-label={t('inspector.body.opacity')}
+              min={5}
               max={100}
               step={1}
               value={opacityPct}
               onChange={e => {
-                const pct = Number(e.target.value);
+                const pct = Math.max(5, Math.min(100, Number(e.target.value) || 100));
                 commit(withLook(doc, b, { opacity: pct >= 100 ? undefined : pct / 100 }));
               }}
             />

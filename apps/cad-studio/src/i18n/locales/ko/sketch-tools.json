@@ -157,6 +157,8 @@
   "sketch.modify.pill.outward": "바깥쪽",
   "sketch.modify.pill.inward": "안쪽",
   "sketch.modify.pill.apply": "적용",
+  "sketch.modify.offsetInvalidHint": "0 mm가 아닌 거리를 입력하세요",
+  "sketch.modify.filletInvalidHint": "0.25 mm 이상 입력하세요",
   "sketch.modify.pill.mirrorH": "가로 복제",
   "sketch.modify.pill.mirrorV": "세로 복제",
   "sketch.modify.pill.flipH": "가로 반전",

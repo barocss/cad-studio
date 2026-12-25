@@ -334,6 +334,7 @@ export class CpuRenderer implements ViewRenderer {
   private displayMode: DisplayMode = 'shaded-with-edges';
   /** Depth (view-space distance) of the last raster, at raster resolution. */
   private depth: Float32Array | null = null;
+  private currentOrtho = false;
   private offscreen: HTMLCanvasElement | null = null;
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -716,6 +717,7 @@ export class CpuRenderer implements ViewRenderer {
     const px = img.data;
     const depth = new Float32Array(w * h).fill(Infinity);
     this.depth = depth;
+    this.currentOrtho = camera.ortho;
     // Background gradient.
     const top = this.theme.bgTop, bottom = this.theme.bgBottom;
     for (let y = 0; y < h; y++) {
@@ -930,7 +932,7 @@ export class CpuRenderer implements ViewRenderer {
     ctx.drawImage(this.offscreen, 0, 0, backW, backH);
     // Vector passes in CSS pixels.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const nearZ = Math.max(0.05, camera.near());
+    const nearZ = camera.ortho ? -Infinity : Math.max(0.05, camera.near());
     const clipBounds: ScreenClipBounds = {
       minX: -16,
       minY: -16,
@@ -939,13 +941,22 @@ export class CpuRenderer implements ViewRenderer {
     };
     const toCss = (p: Vec3): [number, number, number] => {
       const z = dot(sub(p, eye), forward);
-      if (z < nearZ) return [NaN, NaN, z];
+      if (!Number.isFinite(z) || (!camera.ortho && z < nearZ)) return [NaN, NaN, z];
       const [sx, sy] = camera.project(p, cssW, cssH);
       return [sx, sy, z];
     };
     const projectSegmentCss = (p0: Vec3, p1: Vec3): [[number, number, number], [number, number, number]] | null => {
       const z0 = dot(sub(p0, eye), forward);
       const z1 = dot(sub(p1, eye), forward);
+      if (!Number.isFinite(z0) || !Number.isFinite(z1)) return null;
+      if (camera.ortho) {
+        const [ax, ay] = camera.project(p0, cssW, cssH);
+        const [bx, by] = camera.project(p1, cssW, cssH);
+        if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(bx) || !Number.isFinite(by)) {
+          return null;
+        }
+        return [[ax, ay, z0], [bx, by, z1]];
+      }
       const clipped = clipSegmentToNearPlane3D(p0, p1, z0, z1, nearZ);
       if (!clipped) return null;
       const [ax, ay] = camera.project(clipped.a, cssW, cssH);
@@ -972,7 +983,9 @@ export class CpuRenderer implements ViewRenderer {
     scr: [number, number, number][], color: RGB, alpha: number,
   ): void {
     const [a, b, c] = scr;
-    if (a[2] <= 0 || b[2] <= 0 || c[2] <= 0) return;
+    const ortho = this.currentOrtho;
+    if (!Number.isFinite(a[2]) || !Number.isFinite(b[2]) || !Number.isFinite(c[2])) return;
+    if (!ortho && (a[2] <= 0 || b[2] <= 0 || c[2] <= 0)) return;
     const minX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])));
     const maxX = Math.min(w - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
     const minY = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])));
@@ -981,7 +994,8 @@ export class CpuRenderer implements ViewRenderer {
     const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if (Math.abs(area) < 1e-9) return;
     const invArea = 1 / area;
-    const invZa = 1 / a[2], invZb = 1 / b[2], invZc = 1 / c[2];
+    const invZa = ortho ? 0 : 1 / a[2], invZb = ortho ? 0 : 1 / b[2], invZc = ortho ? 0 : 1 / c[2];
+    const za = a[2], zb = b[2], zc = c[2];
     const dw0dx = (b[1] - c[1]) * invArea;
     const dw0dy = (c[0] - b[0]) * invArea;
     const dw1dx = (c[1] - a[1]) * invArea;
@@ -1000,7 +1014,9 @@ export class CpuRenderer implements ViewRenderer {
         if (w0 < -1e-6 || w1 < -1e-6) continue;
         const w2 = 1 - w0 - w1;
         if (w2 < -1e-6) continue;
-        const z = 1 / (w0 * invZa + w1 * invZb + w2 * invZc);
+        // Orthographic projection is affine so view-space depth interpolates linearly; harmonic 1/z
+        // underestimates interior depth on wide rear triangles and punches holes through front walls (#1887).
+        const z = ortho ? (w0 * za + w1 * zb + w2 * zc) : 1 / (w0 * invZa + w1 * invZb + w2 * invZc);
         if (z >= depth[i]) continue;
         const o = i * 4;
         if (opaque) {
@@ -1024,7 +1040,9 @@ export class CpuRenderer implements ViewRenderer {
     scr: [number, number, number][], colors: [RGB, RGB, RGB], alpha: number,
   ): void {
     const [a, b, c] = scr;
-    if (a[2] <= 0 || b[2] <= 0 || c[2] <= 0) return;
+    const ortho = this.currentOrtho;
+    if (!Number.isFinite(a[2]) || !Number.isFinite(b[2]) || !Number.isFinite(c[2])) return;
+    if (!ortho && (a[2] <= 0 || b[2] <= 0 || c[2] <= 0)) return;
     const minX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])));
     const maxX = Math.min(w - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
     const minY = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])));
@@ -1033,7 +1051,8 @@ export class CpuRenderer implements ViewRenderer {
     const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if (Math.abs(area) < 1e-9) return;
     const invArea = 1 / area;
-    const invZa = 1 / a[2], invZb = 1 / b[2], invZc = 1 / c[2];
+    const invZa = ortho ? 0 : 1 / a[2], invZb = ortho ? 0 : 1 / b[2], invZc = ortho ? 0 : 1 / c[2];
+    const za = a[2], zb = b[2], zc = c[2];
     const dw0dx = (b[1] - c[1]) * invArea;
     const dw0dy = (c[0] - b[0]) * invArea;
     const dw1dx = (c[1] - a[1]) * invArea;
@@ -1049,7 +1068,7 @@ export class CpuRenderer implements ViewRenderer {
         if (w0 < -1e-6 || w1 < -1e-6) continue;
         const w2 = 1 - w0 - w1;
         if (w2 < -1e-6) continue;
-        const z = 1 / (w0 * invZa + w1 * invZb + w2 * invZc);
+        const z = ortho ? (w0 * za + w1 * zb + w2 * zc) : 1 / (w0 * invZa + w1 * invZb + w2 * invZc);
         if (z >= depth[i]) continue;
         const r = Math.round(Math.max(0, Math.min(1, w0 * c0[0] + w1 * c1[0] + w2 * c2[0])) * 255);
         const g = Math.round(Math.max(0, Math.min(1, w0 * c0[1] + w1 * c1[1] + w2 * c2[1])) * 255);
@@ -1079,7 +1098,8 @@ export class CpuRenderer implements ViewRenderer {
     ortho: boolean, zebra: CpuZebraState, alpha: number,
   ): void {
     const [a, b, c] = scr;
-    if (a[2] <= 0 || b[2] <= 0 || c[2] <= 0) return;
+    if (!Number.isFinite(a[2]) || !Number.isFinite(b[2]) || !Number.isFinite(c[2])) return;
+    if (!ortho && (a[2] <= 0 || b[2] <= 0 || c[2] <= 0)) return;
     const minX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])));
     const maxX = Math.min(w - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
     const minY = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])));
@@ -1088,7 +1108,7 @@ export class CpuRenderer implements ViewRenderer {
     const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if (Math.abs(area) < 1e-9) return;
 
-    const invAz = 1 / a[2], invBz = 1 / b[2], invCz = 1 / c[2];
+    const invAz = ortho ? 0 : 1 / a[2], invBz = ortho ? 0 : 1 / b[2], invCz = ortho ? 0 : 1 / c[2];
     const [w0p, w1p, w2p] = world;
     const [n0, n1, n2] = normals;
     const axisCode = zebra.axis === 'vertical' ? 1 : zebra.axis === 'diagonal' ? 2 : 0;
@@ -1104,7 +1124,7 @@ export class CpuRenderer implements ViewRenderer {
         const b1 = ((c[0] - x) * (a[1] - y) - (c[1] - y) * (a[0] - x)) / area;
         const b2 = 1 - b0 - b1;
         if (b0 < -1e-6 || b1 < -1e-6 || b2 < -1e-6) continue;
-        const z = 1 / (b0 * invAz + b1 * invBz + b2 * invCz);
+        const z = ortho ? (b0 * a[2] + b1 * b[2] + b2 * c[2]) : 1 / (b0 * invAz + b1 * invBz + b2 * invCz);
         const i = y * w + x;
         if (z >= depth[i]) continue;
 
@@ -1200,7 +1220,8 @@ export class CpuRenderer implements ViewRenderer {
     color: RGB, alpha: number, depthAt?: (x: number, y: number) => number, width = 1, dashedRear = false,
     clipBounds?: ScreenClipBounds,
   ): void {
-    if (a[2] <= 0 || b[2] <= 0 || !Number.isFinite(a[0]) || !Number.isFinite(b[0])) return;
+    const ortho = this.currentOrtho;
+    if ((!ortho && (a[2] <= 0 || b[2] <= 0)) || !Number.isFinite(a[0]) || !Number.isFinite(b[0]) || !Number.isFinite(a[2]) || !Number.isFinite(b[2])) return;
     if (depthAt && !dashedRear) {
       const visible = clipHiddenEdgeSegment(
         { x: a[0], y: a[1], z: a[2] },
@@ -1208,6 +1229,7 @@ export class CpuRenderer implements ViewRenderer {
         depthAt,
         undefined,
         clipBounds,
+        ortho,
       );
       if (visible.length === 0) return;
       ctx.strokeStyle = `rgba(${Math.round(color[0] * 255)},${Math.round(color[1] * 255)},${Math.round(color[2] * 255)},${alpha})`;
@@ -1223,7 +1245,7 @@ export class CpuRenderer implements ViewRenderer {
     let occluded = false;
     if (depthAt) {
       const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-      const mz = (2 * a[2] * b[2]) / (a[2] + b[2]);
+      const mz = ortho ? (a[2] + b[2]) * 0.5 : (2 * a[2] * b[2]) / (a[2] + b[2]);
       occluded = mz > depthAt(mx, my) + computeHiddenEdgeDepthTolerance(mz);
       if (occluded && !dashedRear) return;
     }
@@ -1778,7 +1800,7 @@ export class CpuRenderer implements ViewRenderer {
 
         const za = (ax - eyeX) * fwdX + (ay - eyeY) * fwdY + (az - eyeZ) * fwdZ;
         const zb = (bx - eyeX) * fwdX + (by - eyeY) * fwdY + (bz - eyeZ) * fwdZ;
-        if (za <= 0 || zb <= 0) continue;
+        if (!camera.ortho && (za <= 0 || zb <= 0)) continue;
         tmpA[0] = ax; tmpA[1] = ay; tmpA[2] = az;
         tmpB[0] = bx; tmpB[1] = by; tmpB[2] = bz;
         const a = camera.project(tmpA, cssW, cssH), b = camera.project(tmpB, cssW, cssH);

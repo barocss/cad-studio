@@ -453,12 +453,26 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
     });
   }, [doc]);
 
+  const visibleSelection = useMemo(() => {
+    if (!hiddenBodies.size && selection.bodies.every(b => b >= 0 && b < bodies.length)) {
+      return selection;
+    }
+    const isVisibleBody = (bi: number) => bi >= 0 && bi < bodies.length && !hiddenBodies.has(bi);
+    return {
+      ...selection,
+      bodies: selection.bodies.filter(isVisibleBody),
+      faces: selection.faces.filter(f => isVisibleBody(f.body)),
+      edges: selection.edges.filter(e => isVisibleBody(e.body)),
+      ...(selection.vertices ? { vertices: selection.vertices.filter(v => isVisibleBody(v.body)) } : {}),
+    };
+  }, [selection, hiddenBodies, bodies.length]);
+
   const historyHandleOpen = openIntent.current, historyScope = workOwnership.current.scope;
   const currentHistorySource = () => docNow.current === doc && evaluatedRef.current === evaluated && ownsEvaluatedSource()
     && workerSessionNow.current === workerSession && openIntent.current === historyHandleOpen
     && markerNow.current === null && !shownVariant.current && !inPlaceNow.current;
   const { gizmo, handles: baseHandles, dragTransforms } = useStudioHistoryHandles({
-    model: { doc, evaluated, bodies, selection, marker, editNode },
+    model: { doc, evaluated, bodies, selection: visibleSelection, marker, editNode },
     source: { commandDoc, engine, worker: workerSession, open: historyHandleOpen, scope: historyScope, variant: variants.showing, fresh, busy, instances: !!doc.instances?.length || !!instanceSel.length, inPlace: !!inPlace, nextRevision: () => revision.current++ },
     context: {
       sketch,
@@ -489,6 +503,18 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
     contactStop,
     lifecycle: { previewBodies, previewFor: previewFor.current, retirePreview: commandPreview.retire, clearApply: commandApply.clearApply },
   });
+
+  // Clear active transform gizmo when Undo or Hide makes its target body hidden/removed (#1887).
+  useEffect(() => {
+    if (!active) return;
+    if (active.cmd.id !== 'move' && active.cmd.id !== 'rotate' && active.cmd.id !== 'scale') return;
+    const targetBodies = active.ctx.selection.bodies;
+    if (targetBodies.length > 0 && targetBodies.every(bi => hiddenBodies.has(bi) || bi < 0 || bi >= bodies.length)) {
+      commandPreview.retire();
+      commandApply.clearApply();
+      setActive(cur => (cur === active ? null : cur));
+    }
+  }, [active, hiddenBodies, bodies.length, commandPreview, commandApply, setActive]);
 
   const measurementReadouts = useStudioMeasurementReadouts({
     session: measurementSession,
@@ -631,17 +657,21 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
     }
     // When clicking an existing Hole's face, yield to `idleEdit` (`holeHandles`) so the Hole's real
     // 2D center move puck (`c0+c1`) and diameter arrow (`dia`) appear instead of a sideways face-offset arrow.
-    if (selection.faces.length === 1 && !selection.edges.length) {
-      const pickedFeatureIdx = featureOfPick(selection, bodies, evaluated.nodes);
+    if (visibleSelection.faces.length === 1 && !visibleSelection.edges.length) {
+      const pickedFeatureIdx = featureOfPick(visibleSelection, bodies, evaluated.nodes);
       if (pickedFeatureIdx !== null && evaluated.nodes[pickedFeatureIdx]?.kind === 'hole') {
         return [];
       }
     }
-    return V02_DIRECT_MANIPULATION_DRIVER.resolveHandles(ctx, smartEdgeMode, smartFaceMode);
+    if (!visibleSelection.bodies.length && !visibleSelection.faces.length && !visibleSelection.edges.length && !visibleSelection.vertices?.length) {
+      return [];
+    }
+    const visibleCtx = visibleSelection === selection ? ctx : { ...ctx, selection: visibleSelection };
+    return V02_DIRECT_MANIPULATION_DRIVER.resolveHandles(visibleCtx, smartEdgeMode, smartFaceMode);
   }, [
     active, sketch, section, rendering, drawing, assembly.draft, instDrag,
     previewMode, cageEd.session, skel.session, inPlace, fresh, busy, editNode,
-    workspace, marker, variants.showing, measure, notice?.inputPick, unfoldedSheetKeys.size, ctx, smartEdgeMode, smartFaceMode, studioLocale,
+    workspace, marker, variants.showing, measure, notice?.inputPick, unfoldedSheetKeys.size, ctx, selection, visibleSelection, smartEdgeMode, smartFaceMode, studioLocale,
   ]);
 
   const smartDirectHandles: FeatureHandle[] = useMemo(() => {

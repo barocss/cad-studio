@@ -2236,6 +2236,11 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                     boundNodes = freshField.bindExpr(draft, targetExpr);
                   } else if (parsed.kind === 'assign' && 'bind' in freshField) {
                     boundNodes = (freshField as BindableField).bind(draft, parsed.name);
+                  } else if (parsed.kind === 'expr' && 'bind' in freshField) {
+                    const trimmedExpr = targetExpr.trim();
+                    if (trimmedExpr in nextParamsScope) {
+                      boundNodes = (freshField as BindableField).bind(draft, trimmedExpr);
+                    }
                   }
                 }
                 if (!boundNodes) {
@@ -2420,16 +2425,25 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 changeNumber(f, nextText);
               }}
                 onKeyDown={e => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    close();
+                    return;
+                  }
                   if (e.key === 'Backspace' || e.key === 'Delete') {
                     e.stopPropagation();
                     return;
                   }
                   if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.metaKey && !e.ctrlKey && !e.altKey) {
                     e.preventDefault();
+                    e.stopPropagation();
                     stepNumber((e.key === 'ArrowUp' ? 1 : -1) * (f.integerRange ? 1 : sliderStep));
                     return;
                   }
                   if (e.metaKey || e.ctrlKey || e.altKey) return;
+                  // Keep single-letter parameter keys (e.g. 'W') inside the input instead of firing global shortcuts (#1872).
+                  e.stopPropagation();
                   const curVal = String(typed[f.key] ?? f.get(draft));
                   if (isFeatureExpressionTriggerKey(e.key, curVal, e.currentTarget.selectionStart, e.currentTarget.selectionEnd)) {
                     e.preventDefault();

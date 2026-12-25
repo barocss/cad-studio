@@ -1426,10 +1426,15 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           return;
         }
         const dir = classifyOffsetDirectionForPoint(currentShapes, activeTargets, pt);
-        setOffsetDir(dir);
         const rawDist = Number.parseFloat(offsetDistInput);
-        const distMm = Number.isFinite(rawDist) && rawDist > 0 ? rawDist : 2;
-        const signed = dir === 'inward' ? -distMm : distMm;
+        if (!Number.isFinite(rawDist) || Math.abs(rawDist) < 1e-6) {
+          onNotify?.(t('sketch.modify.offset'), t('sketch.modify.offsetInvalidHint'));
+          return;
+        }
+        const effectiveDir = rawDist < 0 ? (dir === 'inward' ? 'outward' : 'inward') : dir;
+        setOffsetDir(effectiveDir);
+        const distMm = Math.abs(rawDist);
+        const signed = effectiveDir === 'inward' ? -distMm : distMm;
         const res = offsetSelectedShapes(currentShapes, activeTargets, signed);
         if (!res.ok) {
           onNotify?.(t('sketch.modify.toast.offsetFailed'), t('sketch.modify.toast.offsetFailedDesc'));

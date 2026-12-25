@@ -173,7 +173,7 @@ export function resolveSelectedFeatureHero({
       if (h) {
         params.push({
           key: 'height',
-          labelKey: 'inspector.hero.depth',
+          labelKey: node.op === 'cut' ? 'inspector.hero.depth' : 'inspector.hero.height',
           value: round3(h.value),
           unit: 'mm',
           min: 0.1,

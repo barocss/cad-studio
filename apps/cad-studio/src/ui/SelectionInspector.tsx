@@ -427,10 +427,10 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); e.stopPropagation(); }}
                   onBlur={e => { const v = e.currentTarget.value.trim(); if (v !== bodyName(doc, b)) commit(withLook(doc, b, { name: v })); }} /></label>
                 <label className="kv">{t('inspector.body.visible')} <Checkbox checked={!look.hidden} onChange={e => { if (!commit(withLook(doc, b, { hidden: !e.target.checked }))) return; if (!e.target.checked) setSelection(emptySel); }} /></label>
-                <label className="kv" title={t('tree.ghostPassThrough')}>{t('inspector.body.ghost')} <Checkbox aria-label="Ghost pass-through" checked={!!look.ghost} onChange={e => commit(withLook(doc, b, { ghost: e.target.checked }))} /></label>
+                <label className="kv" title={t('tree.ghostPassThrough')}>{t('inspector.body.ghost')} <Checkbox aria-label={t('tree.ghostPassThrough')} checked={!!look.ghost} onChange={e => commit(withLook(doc, b, { ghost: e.target.checked }))} /></label>
                 <label className="kv">{t('inspector.body.opacity')} <span className="kv-opacity">
-                  <Slider aria-label="Body opacity" min={10} max={100} step={1} value={opacityPct}
-                    onChange={e => { const pct = Number(e.currentTarget.value); commit(withLook(doc, b, { opacity: pct >= 100 ? undefined : pct / 100 })); }} />
+                  <Slider aria-label={t('inspector.body.opacity')} min={5} max={100} step={1} value={opacityPct}
+                    onChange={e => { const pct = Math.max(5, Math.min(100, Number(e.currentTarget.value) || 100)); commit(withLook(doc, b, { opacity: pct >= 100 ? undefined : pct / 100 })); }} />
                   <span className="mono">{opacityPct}%</span>
                 </span></label>
                 <label className="kv"><span>{t('inspector.body.bounds')} <b>{quantityText(max[0] - min[0])} × {quantityText(max[1] - min[1])} × {quantityText(max[2] - min[2])} mm{bb.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}</b></span><span className="kv-check"><Checkbox aria-label={t('inspector.body.showBoxAria')} checked={showBox} onChange={e => setShowBox(e.target.checked)} /> {t('inspector.body.box')}</span></label>

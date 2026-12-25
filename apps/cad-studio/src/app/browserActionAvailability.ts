@@ -1,3 +1,5 @@
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+
 export interface BrowserActionConditions {
   readonly currentModel: boolean;
   readonly editing: boolean;
@@ -12,21 +14,22 @@ export interface BrowserActionConditions {
 
 /** Each action reports its first blocking condition in the order the Browser presents it. */
 export function browserActionAvailability(state: BrowserActionConditions) {
+  const locale = loadStudioLocale();
   const reveal = !state.currentModel
-    ? 'Wait for the current model result before finding the selection.'
+    ? studioT(locale, 'browser.action.waitModelReveal')
     : state.editing || state.editingRevealOnly
-      ? 'Finish or cancel the current edit before finding the selection.'
+      ? studioT(locale, 'browser.action.finishEditReveal')
       : state.limitedModelView || state.limitedRevealView
-        ? 'Return to the ordinary Model view before finding the selection.'
+        ? studioT(locale, 'browser.action.returnModelReveal')
         : state.dragging
-          ? 'Finish the current drag before finding the selection.'
+          ? studioT(locale, 'browser.action.finishDragReveal')
           : state.dialogPending()
-            ? 'Finish the current document or dialog operation before finding the selection.' : null;
+            ? studioT(locale, 'browser.action.finishDialogReveal') : null;
   const isolation = !state.currentModel || state.showingVariant
-    ? 'Wait for the current main Model result.'
+    ? studioT(locale, 'browser.action.waitModelIsolation')
     : state.editing || state.limitedModelView || state.limitedIsolationView
-      ? 'Finish the current operation and return to ordinary Model view.'
+      ? studioT(locale, 'browser.action.finishOpIsolation')
       : state.dragging || state.dialogPending()
-        ? 'Finish the current drag or dialog first.' : null;
+        ? studioT(locale, 'browser.action.finishDragIsolation') : null;
   return { reveal, isolation };
 }

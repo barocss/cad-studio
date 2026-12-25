@@ -127,6 +127,7 @@
   "workBar.cancelEvalTitle": "Stop this computation and revert the change",
   "hud.commandAppliedToast": "{label} applied",
   "statusBar.nav.trigger": "Nav",
+  "statusBar.nav.controlsAria": "Viewport navigation controls",
   "statusBar.nav.freeOrbit": "Free Orbit",
   "statusBar.nav.turntable": "Turntable",
   "statusBar.nav.freeOrbitTip": "Toggle Free Orbit trackball mode",

@@ -403,8 +403,8 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
       key="history-rollback-marker"
       type="button"
       className={'marker' + (marker !== null ? ' active' : '') + (draggingMarker ? ' dragging' : '')}
-      aria-label="Roll forward to the end"
-      title="Rollback marker · drag left/right to roll back or click to roll forward to the end"
+      aria-label={t('history.rollbackMarkerAria')}
+      title={t('history.rollbackMarkerTitle')}
       onPointerDown={handleMarkerPointerDown}
       onPointerMove={handleMarkerPointerMove}
       onPointerUp={handleMarkerPointerEnd}

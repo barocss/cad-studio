@@ -127,6 +127,7 @@
   "workBar.cancelEvalTitle": "이 계산을 중지하고 변경을 되돌립니다",
   "hud.commandAppliedToast": "{label} 적용됨",
   "statusBar.nav.trigger": "탐색",
+  "statusBar.nav.controlsAria": "뷰포트 탐색 컨트롤",
   "statusBar.nav.freeOrbit": "자유 궤도",
   "statusBar.nav.turntable": "턴테이블",
   "statusBar.nav.freeOrbitTip": "자유 궤도 트랙볼 모드 전환",
