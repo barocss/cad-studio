@@ -9,9 +9,11 @@ import {
   resolveBooleanTargetIndices,
 } from '../src/sketch/vectorNetworkSketch';
 import {
+  addSketchGeometricConstraint,
   getSketchGeometricConstraints,
   getSketchShapes,
   hitTestSketchShape,
+  resolveMirrorAxisForMode,
   withSketchGeometricConstraints,
 } from '../src/sketch/sketch2dTransform';
 import { reconcileSelectedRegionIds, resolveSmartAutoRegionProfile } from '../src/sketch/sketchUxV2';
@@ -35,7 +37,7 @@ import {
   remapGeometricConstraintsAfterTrim,
   trimClickFallback,
 } from '../src/sketch/sketchTrimFallback';
-import { collectFilletableSketchCorners, evaluateInteractiveCornerFillet, findFilletCornerTarget } from '../src/sketch/sketchCornerFillet';
+import { collectFilletableSketchCorners, evaluateInteractiveCornerChamfer, evaluateInteractiveCornerFillet, findFilletCornerTarget } from '../src/sketch/sketchCornerFillet';
 import { classifySketchRegionsForShade, toggleSketchRegionBossHole } from '../src/sketch/sketchRegionShade';
 import { restoreNativeSlotsOnReopen } from '../src/sketch/restoreNativeSlots';
 import { dragCircleHandle } from '../src/viewport/sketchPointDrag';
@@ -468,6 +470,50 @@ describe('Wave 43B: 2D Sketch P1 invariants', () => {
         assert.ok(preview.area > 1000, `Expected positive subtracted area > 1000 mm², got ${preview.area}`);
         assert.ok(preview.loops.length >= 1, `Expected >= 1 loop, got ${preview.loops.length}`);
       }
+    });
+
+    it('2D Fillet and Chamfer preserve hv edge constraints and surviving vertex fix rules on rectangles (#1805)', () => {
+      const fixedRect = {
+        kind: 'rectangle' as const,
+        a: [0, 0] as [number, number],
+        b: [20, 10] as [number, number],
+        fixed: true,
+      };
+      const sk = makeSketch([fixedRect], 0);
+      const corners = collectFilletableSketchCorners(sk);
+      assert.equal(corners.length, 4);
+      const filletRes = evaluateInteractiveCornerFillet(sk, corners[1]!, 2);
+      assert.equal(filletRes.ok, true);
+      if (filletRes.ok) {
+        assert.ok((filletRes.updatedShape.hv?.h.length ?? 0) >= 2, 'Fillet must preserve horizontal edge constraints');
+        assert.ok((filletRes.updatedShape.hv?.v.length ?? 0) >= 2, 'Fillet must preserve vertical edge constraints');
+        const survivingFixRules = (filletRes.updatedShape.rules ?? []).filter(r => r.kind === 'fix');
+        assert.equal(survivingFixRules.length, 3, 'Fillet must preserve fix rules on the 3 unaffected corners');
+      }
+
+      const chamferRes = evaluateInteractiveCornerChamfer(sk, corners[3]!, 2);
+      assert.equal(chamferRes.ok, true);
+      if (chamferRes.ok) {
+        assert.ok((chamferRes.updatedShape.hv?.h.length ?? 0) >= 2, '2D Chamfer must preserve horizontal edge constraints');
+        assert.ok((chamferRes.updatedShape.hv?.v.length ?? 0) >= 2, '2D Chamfer must preserve vertical edge constraints');
+        const survivingFixRules = (chamferRes.updatedShape.rules ?? []).filter(r => r.kind === 'fix');
+        assert.equal(survivingFixRules.length, 3, '2D Chamfer must preserve fix rules on the 3 unaffected corners');
+      }
+    });
+
+    it('Mirror bounds axis reflects directly across shape bounding edge and persists symmetric constraint (#1805)', () => {
+      const rect: SketchShape = { kind: 'rectangle', a: [-20, 0], b: [-4, 10] };
+      const axis = resolveMirrorAxisForMode([rect], [0], 'bounds', 'mirror-h');
+      assert.ok(axis, 'Bounds mirror axis must resolve');
+      assert.equal(axis![0][0], -4, 'Bounds horizontal mirror axis must lie on shape maxX (-4), not origin X=0');
+      assert.equal(axis![1][0], -4);
+
+      const sk = makeSketch([rect, { kind: 'rectangle', a: [-4, 0], b: [12, 10] }], 1);
+      const withSym = addSketchGeometricConstraint(sk, 'symmetric', [0, 1]);
+      const geo = getSketchGeometricConstraints(withSym);
+      assert.equal(geo.length, 1);
+      assert.equal(geo[0]!.kind, 'symmetric');
+      assert.deepEqual(geo[0]!.shapeIndices, [0, 1]);
     });
   });
 

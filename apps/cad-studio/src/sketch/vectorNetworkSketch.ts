@@ -244,16 +244,23 @@ export function rectangleToPolygon(rect: Extract<SketchShape, { kind: 'rectangle
   const x1 = Math.max(rect.a[0], rect.b[0]);
   const y0 = Math.min(rect.a[1], rect.b[1]);
   const y1 = Math.max(rect.a[1], rect.b[1]);
+  const pts: [number, number][] = [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+  const isFixed = Boolean((rect as { fixed?: boolean }).fixed);
+  const rules: Polygon['rules'] = isFixed
+    ? pts.map((pt, point) => ({ kind: 'fix' as const, point, at: [pt[0], pt[1]] as [number, number] }))
+    : undefined;
   return {
     kind: 'polygon',
-    points: [
-      [x0, y0],
-      [x1, y0],
-      [x1, y1],
-      [x0, y1],
-    ],
+    points: pts,
     closed: true,
     pending: false,
+    hv: { h: [0, 2], v: [1, 3] },
+    ...(rules ? { rules } : {}),
     ...(rect.construction ? { construction: true as const } : {}),
   };
 }

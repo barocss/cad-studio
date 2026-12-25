@@ -564,8 +564,8 @@ export function resolveMirrorAxisForMode(
   }
   const box = computeSelectionBounds(shapes, targets);
   if (!box) return null;
-  const axisA: P2 = action === 'mirror-h' ? [box.maxX + 4, box.minY - 10] : [box.minX - 10, box.minY - 4];
-  const axisB: P2 = action === 'mirror-h' ? [box.maxX + 4, box.maxY + 10] : [box.maxX + 10, box.minY - 4];
+  const axisA: P2 = action === 'mirror-h' ? [box.maxX, box.minY - 10] : [box.minX - 10, box.minY];
+  const axisB: P2 = action === 'mirror-h' ? [box.maxX, box.maxY + 10] : [box.maxX + 10, box.minY];
   return [axisA, axisB];
 }
 

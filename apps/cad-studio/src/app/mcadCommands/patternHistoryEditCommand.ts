@@ -79,11 +79,23 @@ export function createPatternHistoryEditCommand(index: number, doc: StudioDoc): 
             options: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }, { value: 'z', label: 'Z' }],
           });
         }
+        if (!baseFields.some(f => f.key === 'result')) {
+          baseFields.push({
+            key: 'result',
+            label: 'Result',
+            kind: 'choice' as const,
+            options: [
+              { value: 'single', label: 'Single body' },
+              { value: 'separate', label: 'Separate bodies' },
+            ],
+          });
+        }
         return baseFields;
       },
       defaults: ctx => ({
         ...(raw.defaults ? raw.defaults(ctx) : {}),
         axis: node.axis,
+        result: 'single',
         ...(node.axisVector ? { axisVector: formatVec3Value(node.axisVector) } : {}),
         ...(px !== undefined && Number.isFinite(px) ? { pivotX: px } : {}),
         ...(py !== undefined && Number.isFinite(py) ? { pivotY: py } : {}),
@@ -101,6 +113,21 @@ export function createPatternHistoryEditCommand(index: number, doc: StudioDoc): 
           : (Number.isFinite(Number(v.span)) ? Number(v.span) : 360);
         // Full 360° circle uses equal angular division `360 / count` (never `360 / (count - 1)`, #1898).
         const stepDeg = Math.round((span >= 360 ? 360 / count : span / Math.max(1, count - 1)) * 1e6) / 1e6;
+        if (v.result === 'separate' && index === built.nodes.length - 1) {
+          const baseNodes = built.nodes.slice(0, index);
+          const pivotVec = target.pivot;
+          const nextNodes: ModelNode[] = [...baseNodes];
+          for (let c = 1; c < count; c++) {
+            nextNodes.push({
+              kind: 'rotate',
+              parent: target.parent,
+              axis: nextAxis,
+              angle: Math.round(stepDeg * c * 1e6) / 1e6,
+              ...(pivotVec ? { pivot: pivotVec } : {}),
+            });
+          }
+          return { ...built, nodes: nextNodes };
+        }
         const updated: ModelNode = {
           ...target,
           axis: nextAxis,

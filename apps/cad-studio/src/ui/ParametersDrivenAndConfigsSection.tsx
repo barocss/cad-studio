@@ -58,7 +58,9 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
             const val = evaluatedDriven.values[entry.name];
             const err = evaluatedDriven.unresolved[entry.name];
             const report = usedBy[entry.name] ?? findParameterUsages(doc, entry.name);
-            const totalUses = report.all.length;
+            const totalUses = new Set(
+              report.all.map(r => (r.nodeIndex !== undefined ? `node:${r.nodeIndex}` : r.id)),
+            ).size;
             const isSelected = activeParam === entry.name;
             const isStale = Boolean(err) || Boolean(drivenStale) || val === undefined;
             const staleTitle = err ?? (drivenStale ? t('params.drivenStalePendingHint') : entry.sourceSummary);

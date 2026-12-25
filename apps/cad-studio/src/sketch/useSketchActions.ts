@@ -584,8 +584,22 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       });
       return;
     }
-    setToast(null);
-    replaceDraftShapes(sketch, op === 'trim' ? weldAndJoinTrimmedShapes(r.shapes) : r.shapes, op === 'trim' ? shapes : undefined);
+    if (op === 'split') {
+      const locale = loadStudioLocale();
+      setToast({
+        title: studioT(locale, 'sketchToast.splitApplied'),
+        hint: studioT(locale, 'sketchToast.splitAppliedHint'),
+        detail: '',
+        autoDismissMs: 2600,
+      });
+    } else {
+      setToast(null);
+    }
+    replaceDraftShapes(
+      sketch,
+      op === 'trim' ? weldAndJoinTrimmedShapes(r.shapes) : r.shapes,
+      shapes,
+    );
   };
   const trimSelectedEdge = (active: SketchState) => {
     if (!sketch || !ownsSketch() || active.tool !== 'select' || active.shape?.kind !== 'polygon') return false;

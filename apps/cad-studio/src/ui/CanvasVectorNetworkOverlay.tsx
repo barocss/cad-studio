@@ -14,7 +14,7 @@ import {
 import { SKETCH_OPEN_MODIFY_PILL_EVENT } from '../app/sketchPaletteCommands';
 import { executeProject3DToSketch, pick3DEntityOnSketchPlane, type Project3DMode, type Selected3DRefs } from '../sketch/project3dToSketch';
 import { getSketchProjectedRefs, mergeProjectedRefs, withSketchProjectedRefs } from '../sketch/associativeProjection';
-import { applyShapesToSketch, clampRegularPolygonSides, computeShapeBounds, createRegularPolygonShape, DEFAULT_REGULAR_POLYGON_SIDES } from '../sketch/sketch2dTransform';
+import { addSketchGeometricConstraint, applyShapesToSketch, clampRegularPolygonSides, computeShapeBounds, createRegularPolygonShape, DEFAULT_REGULAR_POLYGON_SIDES } from '../sketch/sketch2dTransform';
 import type { SketchProjectedRef } from '@barocss/cad-model/doc';
 import { applySketch2DBlendSelection, type Sketch2DBlendConfig } from '../sketch/sketch2dBlend';
 import { canCaptureInstantPostDrawSizing, closeActiveOpenSketchChain, finishActiveOpenSketchChain, hasActiveOpenSketchChain } from '../sketch/sketchUxV2';
@@ -516,7 +516,15 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           const assoc = applyAssociativeMirror2D(shapes, targets, { a: axisPair[0], b: axisPair[1] });
           if (assoc.ok) {
             mirrorRelationsRef.current = [...mirrorRelationsRef.current, ...assoc.relations];
-            applyShapesUpdate(assoc.shapes);
+            onUpdateSketch(prev => {
+              if (!prev) return prev;
+              let next = applyShapesToSketch(prev, assoc.shapes);
+              for (const rel of assoc.relations) {
+                next = addSketchGeometricConstraint(next, 'symmetric', [rel.sourceShapeIndex, rel.mirroredShapeIndex]);
+              }
+              latestSketchRef.current = next;
+              return next;
+            });
             onChangeSelectedShapes(assoc.addedIndices);
             onNotify?.(t('sketch.modify.toast.mirrorApplied'), `${axisLabel} · ${t('sketch.modify.pill.associative')}`);
             return;
@@ -1546,7 +1554,15 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           const assoc = applyAssociativeMirror2D(currentShapes, activeTargets, { a: axisLine[0], b: axisLine[1] });
           if (assoc.ok) {
             mirrorRelationsRef.current = [...mirrorRelationsRef.current, ...assoc.relations];
-            applyShapesUpdate(assoc.shapes);
+            onUpdateSketch(prev => {
+              if (!prev) return prev;
+              let next = applyShapesToSketch(prev, assoc.shapes);
+              for (const rel of assoc.relations) {
+                next = addSketchGeometricConstraint(next, 'symmetric', [rel.sourceShapeIndex, rel.mirroredShapeIndex]);
+              }
+              latestSketchRef.current = next;
+              return next;
+            });
             onChangeSelectedShapes(assoc.addedIndices);
             setModifyTargetIndices(null);
             onNotify?.(

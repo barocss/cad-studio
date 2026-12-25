@@ -614,7 +614,7 @@ function computeSingleShapeDofReport(
       if (!openHasHv) extraReduction += 1;
     } else if (c.kind === 'equal') {
       if (!openHasLenOrRad) extraReduction += 1;
-    } else if (c.kind === 'coincident') {
+    } else if (c.kind === 'coincident' || c.kind === 'symmetric') {
       extraReduction += 2;
     }
   }

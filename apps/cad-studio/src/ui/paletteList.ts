@@ -202,6 +202,16 @@ export function paletteList(
           if (!extraLabels.includes(kw)) extraLabels.push(kw);
         }
       }
+      if (c.id === 'curve-body-pattern' || c.id === 'path-feature-pattern') {
+        for (const kw of ['경로 패턴', '경로패턴', '곡선 패턴', '곡선패턴', 'path pattern', 'curve pattern']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
+      if (c.id === 'rib' || c.id === 'web') {
+        for (const kw of ['보강', '보강 리브', '보강재', '리브', '웹 보강', 'stiffener', 'gusset']) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+      }
       if (c.id === 'coil' || c.id === 'smooth-screw' || c.id === 'face-thread') {
         for (const kw of ['나선', '헬릭스', '나선형', 'helix', 'spiral']) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);

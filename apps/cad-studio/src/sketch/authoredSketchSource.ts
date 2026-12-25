@@ -132,9 +132,11 @@ export function captureAuthoredSketchSource(
   const authoredGeom = shapes.filter(isNonConstructionGeometry);
   if (!authoredGeom.length) return undefined;
 
+  const hasNonConstText = shapes.some(s => !s.construction && s.kind === 'text');
   const bakedOutline =
     Boolean(opts.autoResolvedOverlap)
     || Boolean(opts.hasAssociativePatterns)
+    || hasNonConstText
     || hasParametricProfile(authoredGeom)
     || ((baseProfileNode.profile === 'polygon' || baseProfileNode.profile === 'loop')
       && (authoredGeom.length > 1 || hasAssociativeModifier(authoredGeom) || authoredGeom.some(s => s.kind !== 'polygon')));
@@ -171,12 +173,12 @@ export function restoreAuthoredSketchSource(
   }
 
   const authored = source.shapes.map(restoreShapeFromAuthoredSource);
-  const existingConstruction = [
-    ...(reopened.shape?.construction ? [reopened.shape] : []),
-    ...(reopened.done ?? []).filter(s => s.construction),
+  const existingPreserved = [
+    ...(reopened.shape && (reopened.shape.construction || reopened.shape.kind === 'text') ? [reopened.shape] : []),
+    ...(reopened.done ?? []).filter(s => s.construction || s.kind === 'text'),
   ];
   const primary = authored[authored.length - 1] ?? null;
-  const rest = [...authored.slice(0, -1), ...existingConstruction];
+  const rest = [...authored.slice(0, -1), ...existingPreserved];
 
   return {
     shape: primary,

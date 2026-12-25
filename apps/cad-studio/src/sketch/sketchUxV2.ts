@@ -775,7 +775,26 @@ export function resolveSmartAutoRegionProfile(
 ): { readonly ok: true; readonly node: SketchNode; readonly autoResolvedOverlap: boolean } | { readonly ok: false; readonly error: string } {
   const { allowNested = true, selectedRegionIds } = opts;
   const explicitRegions = selectedRegionIds && selectedRegionIds.length > 0 ? [...selectedRegionIds] : undefined;
-  const mutableShapes = [...shapes];
+  const hasNonConstText = shapes.some(s => s.kind === 'text' && !s.construction && !sketchTextShapeError(s));
+  const mutableShapes = hasNonConstText
+    ? (() => {
+        const expanded: SketchShape[] = [];
+        for (const s of shapes) {
+          if (s.kind === 'text' && !s.construction && !sketchTextShapeError(s)) {
+            try {
+              for (const glyphPoly of explodeSketchTextShape(s).shapes) {
+                expanded.push(glyphPoly);
+              }
+            } catch {
+              // Ignore malformed font records cleanly.
+            }
+            continue;
+          }
+          expanded.push(s);
+        }
+        return expanded;
+      })()
+    : [...shapes];
 
   // If no explicit Paint Bucket selection is present AND a closed polygon self-intersects
   // (e.g. Figure-8 hourglass loop), decompose via `detectSketchRegions` first so the kernel

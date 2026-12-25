@@ -498,6 +498,9 @@ export function augmentNodeEditorFields(
         if (k !== index) return item;
         const pair = readPair(item);
         if (!pair) return item;
+        const prevKeepTool = Boolean(
+          (item.kind === 'difference' || item.kind === 'intersect') && item.keepTool,
+        ) || Boolean((item as { _preservedKeepTool?: boolean })._preservedKeepTool);
         const base: Record<string, unknown> = { ...item };
         delete base.left;
         delete base.right;
@@ -505,13 +508,23 @@ export function augmentNodeEditorFields(
         delete base.tool;
         delete base.keepTool;
         delete base.offset;
+        delete base._preservedKeepTool;
         if (nextOp === 'difference') {
-          const prevKeep = item.kind === 'difference' && item.keepTool ? { keepTool: true as const } : {};
+          const prevKeep = prevKeepTool ? { keepTool: true as const } : {};
           const prevOffset = item.kind === 'difference' && item.offset !== undefined ? { offset: item.offset } : {};
           return { ...base, kind: 'difference', parent: pair.target, tool: pair.tool, ...prevKeep, ...prevOffset } as ModelNode;
         }
-        const kind = nextOp === 'intersect' ? 'intersect' : 'union';
-        return { ...base, kind, left: pair.target, right: pair.tool } as ModelNode;
+        if (nextOp === 'intersect') {
+          const prevKeep = prevKeepTool ? { keepTool: true as const } : {};
+          return { ...base, kind: 'intersect', left: pair.target, right: pair.tool, ...prevKeep } as ModelNode;
+        }
+        return {
+          ...base,
+          kind: 'union',
+          left: pair.target,
+          right: pair.tool,
+          ...(prevKeepTool ? { _preservedKeepTool: true } : {}),
+        } as ModelNode;
       }),
     });
     if (bodyOptions.length >= 2) {
@@ -566,7 +579,7 @@ export function augmentNodeEditorFields(
         },
       });
     }
-    if (node.kind === 'difference') {
+    if (node.kind === 'difference' || node.kind === 'intersect') {
       if (!editable.some(f => f.key === 'keepTool')) {
         out.push({
           kind: 'choice',
@@ -576,9 +589,9 @@ export function augmentNodeEditorFields(
             { value: 'no', label: 'Consume tool' },
             { value: 'yes', label: 'Keep tool' },
           ],
-          get: ns => (ns[index]?.kind === 'difference' && ns[index].keepTool ? 'yes' : 'no'),
+          get: ns => ((ns[index]?.kind === 'difference' || ns[index]?.kind === 'intersect') && ns[index].keepTool ? 'yes' : 'no'),
           set: (ns, value) => ns.map((item, k) => {
-            if (k !== index || item.kind !== 'difference') return item;
+            if (k !== index || (item.kind !== 'difference' && item.kind !== 'intersect')) return item;
             if (value === 'yes') return { ...item, keepTool: true };
             const next = { ...item };
             delete next.keepTool;
@@ -586,7 +599,7 @@ export function augmentNodeEditorFields(
           }),
         });
       }
-      if (!editable.some(f => f.key === 'offset')) {
+      if (node.kind === 'difference' && !editable.some(f => f.key === 'offset')) {
         out.push({
           kind: 'number',
           key: 'offset',
@@ -1902,7 +1915,15 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             ...(pendingRenames.length > 0 ? { renames: pendingRenames } : {}),
           }
         : undefined;
-    const result = onApply(nextNodes, ownsDraft, sourceWidth, inlineBatch);
+    const cleanNodes = nextNodes.map(n => {
+      if (n && '_preservedKeepTool' in (n as unknown as Record<string, unknown>)) {
+        const copy = { ...(n as unknown as Record<string, unknown>) };
+        delete copy._preservedKeepTool;
+        return copy as unknown as ModelNode;
+      }
+      return n;
+    });
+    const result = onApply(cleanNodes, ownsDraft, sourceWidth, inlineBatch);
     if (!result) { retireEvaluation(); return; }
     setEvaluation({ nodes, index });
     void result.then(error => {
@@ -2375,8 +2396,47 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           : (translateNodeEditorFieldLabel(parsedLabel.displayLabel, locale) ?? translateNodeFieldLabel(locale, parsedLabel.displayLabel));
         const currentNumeric = f.kind === 'number' ? Number(typed[f.key] ?? f.get(draft)) : NaN;
         const isZeroAuto = f.kind === 'number' && !!parsedLabel.zeroMeaning && currentNumeric === 0;
+        const cbDepthExceedsWarning = (() => {
+          if (node?.kind !== 'hole') return null;
+          const isCbDepthField = f.key === 'cbDepth' || f.key === 'ch' || f.key === 'pairedCbDepth' || f.key === 'nearDepth' || (f.key === 'depth' && sharedHolePair && index === sharedHolePair.counterbore);
+          if (!isCbDepthField) return null;
+          const cbDepth = Number.isFinite(currentNumeric) ? currentNumeric : NaN;
+          if (!(cbDepth > 0)) return null;
+          const cbDia = node.counterbore
+            ? dimNumber(node.counterbore.diameter, effectiveParameters)
+            : (sharedHolePair ? dimNumber((draft[sharedHolePair.counterbore] as Extract<ModelNode, { kind: 'hole' }> | undefined)?.radius ?? 0, effectiveParameters) * 2 : NaN);
+          let hostThickness: number | null = (!sharedHolePair && node.depth !== undefined)
+            ? dimNumber(node.depth, effectiveParameters)
+            : null;
+          if (hostThickness === null && node.parent) {
+            const pNode = draft[node.parent.node];
+            if (pNode?.kind === 'extrude' && pNode.height !== undefined) {
+              const h = dimNumber(pNode.height, effectiveParameters);
+              if (Number.isFinite(h)) hostThickness = Math.abs(h);
+            } else if (pNode?.kind === 'hole' && pNode.parent) {
+              const grandParent = draft[pNode.parent.node];
+              if (grandParent?.kind === 'extrude' && grandParent.height !== undefined) {
+                const h = dimNumber(grandParent.height, effectiveParameters);
+                if (Number.isFinite(h)) hostThickness = Math.abs(h);
+              }
+            }
+          }
+          if (hostThickness !== null && Number.isFinite(hostThickness) && hostThickness > 0 && cbDepth >= hostThickness - 1e-6) {
+            return t('nodeEditor.hole.cbDepthExceedsThickness', {
+              depth: String(Math.round(cbDepth * 100) / 100),
+              thickness: String(Math.round(hostThickness * 100) / 100),
+              cbDia: Number.isFinite(cbDia) && cbDia > 0 ? String(Math.round(cbDia * 100) / 100) : '—',
+            });
+          }
+          return null;
+        })();
         return (
         <div key={f.key} className="field">
+          {cbDepthExceedsWarning && (
+            <div role="alert" data-hole-cb-depth-warning="true" className="col-span-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11.5px] leading-snug text-amber-700 dark:text-amber-300">
+              {cbDepthExceedsWarning}
+            </div>
+          )}
           {f.key === 'csk' && countersinkProblem && <div id={countersinkErrorId} role="status" className="col-span-2 hud-error">{countersinkProblem}</div>}
           {guideX && guide && <div id={guideId} className="col-span-2 small mono break-words">
             Guide {Number(guideField[1]) + 1} · ({guide.controlPoints[0].join(', ')}) → ({guide.controlPoints[2].join(', ')}) mm
@@ -2768,7 +2828,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 aria-label={`Reset ${parsedLabel.displayLabel} to ${parsedLabel.zeroMeaning}`}
                 onClick={() => { setFieldExpr(null); changeNumber(f, '0'); }}
               >
-                {parsedLabel.zeroMeaning === 'none' ? 'None' : 'Auto'}
+                {t(parsedLabel.zeroMeaning === 'none' ? 'nodeEditor.zero.none' : 'nodeEditor.zero.auto')}
               </Button>
             )}
             {names.length > 0 && 'bind' in f && <Select

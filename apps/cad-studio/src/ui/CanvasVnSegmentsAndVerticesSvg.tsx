@@ -54,6 +54,7 @@ export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVertice
     e.stopPropagation();
     onPointerPassthrough?.onPointerDown(e as unknown as React.PointerEvent<SVGSVGElement>);
   };
+  const isCuttingTool = sketch.tool === 'trim' || sketch.tool === 'extend' || sketch.tool === 'split';
   return (
     <>
           {activeMode === 'paint-bucket' && paintHover.dissolvedWalls.map(([a, b], idx) => {
@@ -90,7 +91,7 @@ export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVertice
                   stroke="transparent"
                   strokeWidth={14}
                   className={
-                    spacePanActive
+                    spacePanActive || isCuttingTool
                       ? 'pointer-events-none'
                       : activeMode === 'bend' || isPathEditing
                         ? 'pointer-events-auto cursor-grab'
@@ -624,7 +625,7 @@ export function CanvasVnSegmentsAndVerticesSvg(props: CanvasVnSegmentsAndVertice
                   fill="currentColor"
                   stroke="white"
                   strokeWidth="1.25"
-                  className={spacePanActive ? 'pointer-events-none text-sky-400' : 'pointer-events-auto cursor-grab text-sky-400'}
+                  className={spacePanActive || isCuttingTool ? 'pointer-events-none text-sky-400' : 'pointer-events-auto cursor-grab text-sky-400'}
                   onPointerDown={e => {
                     if (spacePanActive || e.button !== 0 || h.end === 'pending-out') return;
                     e.stopPropagation();
