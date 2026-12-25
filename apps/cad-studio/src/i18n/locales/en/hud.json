@@ -472,5 +472,16 @@
   "hud.guidance.hint.surfaceEmboss": "Pick one or more target faces on a solid body.",
   "hud.shell.openFacesLabel": "Open faces",
   "hud.shell.openFacesEmptyHint": "Click faces in the viewport to open (or leave empty for a closed hollow).",
-  "hud.shell.removeOpenFace": "Remove open face {face}"
+  "hud.shell.removeOpenFace": "Remove open face {face}",
+  "nodeEditor.targetSurface": "Target surface",
+  "hud.thicken.flipDirectionTip": "Flip thicken direction",
+  "hud.deleteFace.selectedFacesLabel": "Selected faces",
+  "hud.deleteFace.healModeLabel": "Heal method",
+  "hud.deleteFace.healModeCurved": "Hole / fillet / boss heal",
+  "hud.deleteFace.healModePlanar": "Delete & cap adjacent faces",
+  "hud.deleteFace.applyHint": "Apply deletes the selected face(s) and heals surrounding geometry (⌘Z Undo supported).",
+  "hud.transformFace.pivotAxisPresetLabel": "Pivot & rotation axis preset",
+  "hud.transformFace.faceCenterBtn": "Face center",
+  "hud.transformFace.edgeAxisBtn": "Edge {index}",
+  "hud.directMoveEdge.applySafeValue": "Apply safe value ({value} {unit})"
 }

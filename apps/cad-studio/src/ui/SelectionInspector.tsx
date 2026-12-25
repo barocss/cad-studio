@@ -28,6 +28,40 @@ import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateMassSew } from '../i18n/surfaceMassI18n';
 import { FeatureHeroCard } from './FeatureHeroCard';
 import { resolveContextPrimaryActions, resolveSelectedFeatureHero, type ContextPrimaryActionId } from './featureHeroModel';
+import { buildUnfoldedSheet3DBody } from '../sheet/sheetUnfold3d';
+
+/**
+ * Divergence-theorem closed-mesh signed volume (mm³) & centroid (mm) fallback for SubD / faceted solids
+ * whose deferred worker `massRef` stays pending in CPU mode (#1604).
+ */
+function computeClosedMeshVolumeAndCentroid(
+  positions: ArrayLike<number>,
+  indices: ArrayLike<number>,
+): { volume: number; centroid: [number, number, number] } | null {
+  if (!positions || !indices || indices.length < 12) return null;
+  let vol6 = 0;
+  let cx = 0, cy = 0, cz = 0;
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const i0 = indices[i] * 3;
+    const i1 = indices[i + 1] * 3;
+    const i2 = indices[i + 2] * 3;
+    const x0 = positions[i0], y0 = positions[i0 + 1], z0 = positions[i0 + 2];
+    const x1 = positions[i1], y1 = positions[i1 + 1], z1 = positions[i1 + 2];
+    const x2 = positions[i2], y2 = positions[i2 + 1], z2 = positions[i2 + 2];
+    const v6 = x0 * (y1 * z2 - z1 * y2) - y0 * (x1 * z2 - z1 * x2) + z0 * (x1 * y2 - y1 * x2);
+    if (!Number.isFinite(v6)) return null;
+    vol6 += v6;
+    cx += v6 * (x0 + x1 + x2);
+    cy += v6 * (y0 + y1 + y2);
+    cz += v6 * (z0 + z1 + z2);
+  }
+  const volume = Math.abs(vol6) / 6;
+  if (!(Number.isFinite(volume) && volume > 1e-6)) return null;
+  const inv4v = 1 / (4 * vol6);
+  const centroid: [number, number, number] = [cx * inv4v, cy * inv4v, cz * inv4v];
+  if (!centroid.every(Number.isFinite)) return null;
+  return { volume, centroid };
+}
 
 const PART_SKETCH_NODE_KINDS = new Set(['sketch', 'driven-sketch', 'rounded-rectangle-inset', 'skeleton']);
 const PART_DATUM_NODE_KINDS = new Set([
@@ -342,7 +376,9 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
               onExportSelectedStep={changes.exportSelectedStep}
               onExportSelectedStl={changes.exportSelectedStl}
             />
-          ) : selBodies.slice(0, 1).map(b => {
+          ) : selBodies.slice(0, 1).map(rawBody => {
+            const isUnfolded3D = Boolean(changes.unfoldedSheetKeys?.has(rawBody.key));
+            const b = isUnfolded3D ? (buildUnfoldedSheet3DBody(rawBody) ?? rawBody) : rawBody;
             const bb = bodyBounds(b), { min, max } = bb, look = lookOf(doc, b), locked = isBodyLocked(doc, b), area = b.area ?? (b.mesh?.faces ?? []).reduce((t, f) => t + f.area, 0);
             if (b.family === 'point-cloud') {
               const opacityPct = Math.round((look.opacity ?? 1) * 100);
@@ -365,26 +401,35 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                 <PointCloudInspector doc={doc} body={b} commit={commit} onFit={fitBounds} />
               </div>;
             }
+            const topNode = evaluated?.nodes?.[refOf(b).node];
+            const meshFallback = b.volume === null && b.topology?.kind !== 'sheet' && b.mesh?.indices?.length >= 12
+              && (topNode?.kind?.startsWith('subd-') || b.family === 'faceted')
+              ? computeClosedMeshVolumeAndCentroid(b.mesh.positions, b.mesh.indices)
+              : null;
+            const effectiveVolume = b.volume !== null ? b.volume : (meshFallback?.volume ?? null);
+            const effectiveCentroid = b.centroid ?? meshFallback?.centroid ?? null;
             const mat = bodyMaterialOf(doc, b), own = mat.assumed ? density : mat.material;
             const unresolved = mat.unresolved !== undefined || mat.invalid;
             const massState = classifyBodyMass(doc, b, density.density);
             const idProv = bodyIdentityProvenance(doc, b, material);
             const opacityPct = Math.round((look.opacity ?? 1) * 100);
             const boundsStr = `${quantityText(max[0] - min[0])} × ${quantityText(max[1] - min[1])} × ${quantityText(max[2] - min[2])} mm${bb.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}`;
+            const fallbackMassG = effectiveVolume !== null && !unresolved && Number.isFinite(own.density)
+              ? (effectiveVolume / 1000) * own.density
+              : null;
             const massVal = massState.status === 'pending'
-              ? '…'
+              ? (fallbackMassG !== null ? `${quantityText(fallbackMassG, fmt(Math.round(fallbackMassG * 10) / 10))} g` : '…')
               : massState.status === 'included'
                 ? `${quantityText(massState.properties.mass, fmt(Math.round(massState.properties.mass * 10) / 10))} g`
                 : massState.status === 'excluded'
                   ? translateMassSew(locale, 'mass.status.excluded')
                   : unresolved ? translateMassSew(locale, 'mass.status.unknown') : translateMassSew(locale, 'mass.status.unavailable');
-            const volVal = b.volume !== null
-              ? `${quantityText(b.volume, fmt(Math.round(b.volume)))} mm³`
+            const volVal = effectiveVolume !== null
+              ? `${quantityText(effectiveVolume, fmt(Math.round(effectiveVolume)))} mm³`
               : b.massRef !== undefined ? '…' : '—';
-            const comVal = b.centroid
-              ? b.centroid.map(v => fmt(Math.round(v * 100) / 100)).join(', ')
+            const comVal = effectiveCentroid
+              ? effectiveCentroid.map(v => fmt(Math.round(v * 100) / 100)).join(', ')
               : b.massRef !== undefined ? '…' : '—';
-            const topNode = evaluated?.nodes?.[refOf(b).node];
             const made = topNode && 'made' in topNode ? topNode.made : undefined;
             const fastenerSizes = fastenerSizesOf(doc);
             const threadInfo = made?.command === 'fastener' ? fastenerThread(made.values, fastenerSizes) : null;

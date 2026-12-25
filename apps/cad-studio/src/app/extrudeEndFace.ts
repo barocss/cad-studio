@@ -24,7 +24,16 @@ function uniqueBody(bodies: readonly BodyResult[], source: BodyResult): number {
 export function sourceExtrudeEndFace(active: Active, shown: readonly BodyResult[], hit: ExtrudeEndHit): FaceSel | null {
   if (!hit.face || hit.edge || hit.vertex || hit.direct || hit.instance || hit.instanceFace || hit.instanceCap) return null;
   const drawn = shown[hit.face.body], face = drawn?.mesh.faces[hit.face.face];
-  if (!face || extrudeEndFaceIndex(drawn, face.name) !== hit.face.face || uniqueBody(shown, drawn) !== hit.face.body) return null;
+  if (!face || uniqueBody(shown, drawn) !== hit.face.body) return null;
+  const isReplaceFace = active.cmd.id === 'replace-face' || active.cmd.id === 'replace-face-edit';
+  // Allow independent open surface sheet bodies (including curved sheets) as Replace Face targets (#1600).
+  if (isReplaceFace && drawn.topology?.kind === 'sheet') {
+    const body = uniqueBody(active.ctx.bodies, drawn);
+    if (body < 0) return null;
+    const matchIdx = active.ctx.bodies[body]?.mesh.faces.findIndex(f => f.name === face.name);
+    return { body, face: matchIdx >= 0 ? matchIdx : hit.face.face };
+  }
+  if (extrudeEndFaceIndex(drawn, face.name) !== hit.face.face) return null;
   const body = uniqueBody(active.ctx.bodies, drawn);
   const index = body < 0 ? null : extrudeEndFaceIndex(active.ctx.bodies[body], face.name);
   return index === null ? null : { body, face: index };

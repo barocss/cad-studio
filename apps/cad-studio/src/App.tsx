@@ -309,15 +309,6 @@ function StudioShell() {
       ? new Map([...c.coupledInstanceTransforms, ...placeOnFace.instanceTransforms])
       : (c.coupledInstanceTransforms ?? placeOnFace.instanceTransforms ?? null)
   ), [c.coupledInstanceTransforms, placeOnFace.instanceTransforms]);
-  const scenePoses = useMemo(() => ({
-    poseStore: robotMotion.poseStore,
-    explodeStore: robotMotion.explodeStore,
-    jointTree: robotMotion.jointTree,
-    bodies: drawnBodies,
-    instancesPlaced: viewportPlacements,
-    cpuInstanceSection: c.cpuInstanceSection,
-    extraInstanceTransforms,
-  }), [robotMotion.poseStore, robotMotion.explodeStore, robotMotion.jointTree, drawnBodies, viewportPlacements, c.cpuInstanceSection, extraInstanceTransforms]);
   const viewportBodies = useMemo(
     () => {
       const base = cageInputActive ? cageEd.shown(shownBodies) : viewBodies;
@@ -325,6 +316,15 @@ function StudioShell() {
     },
     [cageInputActive, cageEd, shownBodies, viewBodies, c.unfoldedSheetKeys],
   );
+  const scenePoses = useMemo(() => ({
+    poseStore: robotMotion.poseStore,
+    explodeStore: robotMotion.explodeStore,
+    jointTree: robotMotion.jointTree,
+    bodies: applyUnfoldedSheet3DOverride(drawnBodies, c.unfoldedSheetKeys),
+    instancesPlaced: viewportPlacements,
+    cpuInstanceSection: c.cpuInstanceSection,
+    extraInstanceTransforms,
+  }), [robotMotion.poseStore, robotMotion.explodeStore, robotMotion.jointTree, drawnBodies, c.unfoldedSheetKeys, viewportPlacements, c.cpuInstanceSection, extraInstanceTransforms]);
   const connectionHighlights = useMemo(
     () => (stepConnVisuals && !displayScopeReason ? { instances: stepConnVisuals.partnerInstances, base: stepConnVisuals.partnerBase } : null),
     [stepConnVisuals, displayScopeReason],

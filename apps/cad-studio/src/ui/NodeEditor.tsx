@@ -500,23 +500,25 @@ export function augmentNodeEditorFields(
       });
     }
     if (node.kind === 'difference') {
-      out.push({
-        kind: 'choice',
-        key: 'combineKeepTool',
-        label: 'Keep tool body',
-        options: [
-          { value: 'no', label: 'Consume tool' },
-          { value: 'yes', label: 'Keep tool' },
-        ],
-        get: ns => (ns[index]?.kind === 'difference' && ns[index].keepTool ? 'yes' : 'no'),
-        set: (ns, value) => ns.map((item, k) => {
-          if (k !== index || item.kind !== 'difference') return item;
-          if (value === 'yes') return { ...item, keepTool: true };
-          const next = { ...item };
-          delete next.keepTool;
-          return next;
-        }),
-      });
+      if (!editable.some(f => f.key === 'keepTool')) {
+        out.push({
+          kind: 'choice',
+          key: 'combineKeepTool',
+          label: 'Keep tool body',
+          options: [
+            { value: 'no', label: 'Consume tool' },
+            { value: 'yes', label: 'Keep tool' },
+          ],
+          get: ns => (ns[index]?.kind === 'difference' && ns[index].keepTool ? 'yes' : 'no'),
+          set: (ns, value) => ns.map((item, k) => {
+            if (k !== index || item.kind !== 'difference') return item;
+            if (value === 'yes') return { ...item, keepTool: true };
+            const next = { ...item };
+            delete next.keepTool;
+            return next;
+          }),
+        });
+      }
       if (!editable.some(f => f.key === 'offset')) {
         out.push({
           kind: 'number',
@@ -819,6 +821,16 @@ export function augmentNodeEditorFields(
       out.push({ ...field, integerRange: { min: 2, max: 24 } });
       continue;
     }
+    // Unify Box primitive Z-axis height label across creation, inspector, and re-edit (#1604).
+    if (node?.kind === 'extrude' && node.made?.command === 'box' && field.key === 'h') {
+      out.push({ ...field, label: 'Height Z' });
+      continue;
+    }
+    // Unify Thicken side/direction label between creation ('Direction') and re-edit (#1563).
+    if (node?.kind === 'thicken' && field.key === 'side') {
+      out.push({ ...field, label: 'Direction' });
+      continue;
+    }
     out.push(screwPitch && field.key === smoothLoftHeightKey ? screwPitch : field);
     if (node?.kind === 'draft' && node.angle2 !== undefined && field.key === 'deg' && !editable.some(f => f.key === 'deg2')) {
       out.push({
@@ -833,6 +845,54 @@ export function augmentNodeEditorFields(
   }
   if (loftGuideFields.length > 0) {
     out.push(...loftGuideFields);
+  }
+  // #1600: Allow re-editing the pull direction on `split-face` features (syncing paired cylinder half-splits).
+  if (node?.kind === 'split-face' && Array.isArray(node.pull) && !out.some(f => f.key === 'pullAxis')) {
+    const readAxis = (pull: readonly number[] | undefined): string => {
+      if (!pull || pull.length < 3) return 'z';
+      const [px, py, pz] = pull;
+      const ax = Math.abs(px), ay = Math.abs(py), az = Math.abs(pz);
+      if (ax >= ay && ax >= az) return px < 0 ? '-x' : 'x';
+      if (ay >= ax && ay >= az) return py < 0 ? '-y' : 'y';
+      return pz < 0 ? '-z' : 'z';
+    };
+    const axisToVec = (axis: string): [number, number, number] => (
+      axis === 'x' ? [1, 0, 0]
+      : axis === '-x' ? [-1, 0, 0]
+      : axis === 'y' ? [0, 1, 0]
+      : axis === '-y' ? [0, -1, 0]
+      : axis === '-z' ? [0, 0, -1]
+      : [0, 0, 1]
+    );
+    out.push({
+      kind: 'choice',
+      key: 'pullAxis',
+      label: 'Pull direction',
+      options: [
+        { value: 'z', label: '+Z' },
+        { value: '-z', label: '-Z' },
+        { value: 'x', label: '+X' },
+        { value: '-x', label: '-X' },
+        { value: 'y', label: '+Y' },
+        { value: '-y', label: '-Y' },
+      ],
+      get: ns => {
+        const cur = ns[index];
+        return cur?.kind === 'split-face' ? readAxis(cur.pull) : 'z';
+      },
+      set: (ns, val) => {
+        const vec = axisToVec(val);
+        const siblingIndices = new Set<number>([index]);
+        const cur = ns[index];
+        if (cur?.kind === 'split-face') {
+          const prev = ns[index - 1];
+          const nextNode = ns[index + 1];
+          if (prev?.kind === 'split-face' && cur.parent?.node === index - 1) siblingIndices.add(index - 1);
+          if (nextNode?.kind === 'split-face' && nextNode.parent?.node === index) siblingIndices.add(index + 1);
+        }
+        return ns.map((item, k) => (siblingIndices.has(k) && item.kind === 'split-face' ? { ...item, pull: vec } : item));
+      },
+    });
   }
   // #1393: Expose UV position fields on Snap-Fit and Mounting Boss history re-edit to match creation HUD.
   if (node?.kind === 'snap-fit' && !out.some(f => f.key === 'x')) {
@@ -1712,6 +1772,40 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           </span>
         </div>
       )}
+      {node?.kind === 'thicken' && (() => {
+        const parentIdx = node.parent?.node;
+        const parentNode = typeof parentIdx === 'number' ? draft[parentIdx] : undefined;
+        const parentLabel = parentNode
+          ? formatTreeFeatureLabel(featureLabel(parentNode, parentIdx!, draft), locale)
+          : (typeof parentIdx === 'number' ? `#${parentIdx + 1}` : '—');
+        const flipThickenSide = () => {
+          retireEvaluation();
+          setDraft(current => current.map((item, k) => {
+            if (k !== index || item.kind !== 'thicken') return item;
+            const nextSide = item.side === 'reverse' ? 'normal' : item.side === 'normal' || !item.side ? 'reverse' : 'normal';
+            return { ...item, side: nextSide };
+          }));
+        };
+        return (
+          <div className="field" data-node-editor-thicken-target="true">
+            <span>{t('nodeEditor.targetSurface')}</span>
+            <span className="flex min-w-0 items-center justify-between gap-1.5">
+              <span className="truncate text-[12px] text-muted-foreground" title={parentLabel}>{parentLabel}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="h-6 shrink-0 px-1.5 text-[11px]"
+                data-thicken-flip-direction="true"
+                title={t('hud.thicken.flipDirectionTip')}
+                onClick={flipThickenSide}
+              >
+                ⇄
+              </Button>
+            </span>
+          </div>
+        );
+      })()}
       {fields.length ? fields.map(f => {
         const rule = f.kind === 'number' ? historyNumberRule(draft, index, f.key) : undefined;
         const numberBounds = featureNumberBounds(rule);

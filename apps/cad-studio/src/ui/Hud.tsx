@@ -646,6 +646,15 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         active.cmd.id === 'curve-body-pattern' && field.key === 'guide' && typeof value === 'string' && value.startsWith('skeleton:')
           ? Number(value.slice('skeleton:'.length))
           : null;
+      const visibleOptions = active.cmd.id === 'transform-face' && field.key === 'mode'
+        ? field.options.filter(option => {
+            if (option.value !== 'resize-cylinder') return true;
+            return active.ctx.selection.faces.some(pick => {
+              const f = active.ctx.bodies[pick.body]?.mesh.faces[pick.face];
+              return Boolean(f && f.kind === 'curved' && typeof f.radius === 'number' && f.radius > 0);
+            });
+          })
+        : field.options;
       const selectEl = (
         <Select
           value={encodedValue}
@@ -667,7 +676,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             <SelectValue>{matchedChoice ? formatOptionLabel(matchedChoice) : String(value)}</SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {field.options.map(option => {
+            {visibleOptions.map(option => {
               const optionValue = option.value === '' ? EMPTY_SELECT_VALUE : option.value;
               return (
                 <SelectItem key={optionValue} value={optionValue}>
@@ -678,7 +687,22 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           </SelectContent>
         </Select>
       );
-      control = active.cmd.id === 'curve-body-pattern' && field.key === 'guide' ? (
+      control = active.cmd.id === 'thicken' && field.key === 'side' ? (
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <div className="min-w-0 flex-1">{selectEl}</div>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="h-7 shrink-0 px-1.5 text-[11px]"
+            data-thicken-flip-direction="true"
+            title={t('hud.thicken.flipDirectionTip')}
+            onClick={() => onChange('side', value === 'reverse' ? 'normal' : 'reverse', active)}
+          >
+            ⇄
+          </Button>
+        </div>
+      ) : active.cmd.id === 'curve-body-pattern' && field.key === 'guide' ? (
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           {selectEl}
           {curveGuideSketchIdx !== null && Number.isInteger(curveGuideSketchIdx) && onEditGuideSketch && (
@@ -1512,6 +1536,126 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               onClick={() => onChange('outerDiameter', domainGuards.bossOversizeWarning!.suggestedMaxMm, active)}
             >
               {t('boss.validation.applySafeDiameter', { max: String(domainGuards.bossOversizeWarning.suggestedMaxMm) })}
+            </Button>
+          </div>
+        </InspectorCallout>
+      )}
+      {active.cmd.id === 'delete-face' && (() => {
+        const pickedFaces = active.ctx.selection.faces;
+        const faceItems = pickedFaces.map((fSel, idx) => {
+          const body = active.ctx.bodies[fSel.body];
+          const face = body?.mesh.faces[fSel.face];
+          const rawName = face?.name ? humanizeFaceName(face.name, active.ctx.doc) : `Face #${fSel.face + 1}`;
+          const displayName = translateHudStepText(locale, rawName);
+          const isCurved = face?.kind === 'curved';
+          return { key: `${fSel.body}:${fSel.face}:${idx}`, displayName, isCurved };
+        });
+        const healModeKey = faceItems.some(f => f.isCurved)
+          ? 'hud.deleteFace.healModeCurved'
+          : 'hud.deleteFace.healModePlanar';
+        return (
+          <div className="mb-2 flex flex-col gap-1.5 rounded-md border border-border/60 bg-muted/20 px-2.5 py-2" data-hud-delete-face-summary="true">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-medium text-foreground">{t('hud.deleteFace.selectedFacesLabel')}</span>
+              <span className="font-mono text-[11px] text-muted-foreground">{faceItems.length}</span>
+            </div>
+            {faceItems.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {faceItems.map(item => (
+                  <span
+                    key={item.key}
+                    className="inline-flex items-center rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[11.5px] text-foreground"
+                  >
+                    {item.displayName}
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2 text-[11.5px]">
+              <span className="text-muted-foreground">{t('hud.deleteFace.healModeLabel')}</span>
+              <span className="font-medium text-foreground">{t(healModeKey)}</span>
+            </div>
+            <p className="text-[11.5px] text-muted-foreground">{t('hud.deleteFace.applyHint')}</p>
+          </div>
+        );
+      })()}
+      {active.cmd.id === 'transform-face' && active.values.mode === 'rotate' && (() => {
+        const firstPick = active.ctx.selection.faces[0];
+        const ownerBody = firstPick ? active.ctx.bodies[firstPick.body] : undefined;
+        const ownerFace = firstPick && ownerBody ? ownerBody.mesh.faces[firstPick.face] : undefined;
+        const adjacentEdges = ownerBody && firstPick
+          ? ownerBody.mesh.edges
+              .filter(e => e.faces.includes(firstPick.face) && Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]) > 1e-4)
+              .slice(0, 4)
+          : [];
+        if (!ownerFace && adjacentEdges.length === 0) return null;
+        return (
+          <div className="mb-2 flex flex-col gap-1.5 rounded-md border border-border/60 bg-muted/20 px-2.5 py-2" data-hud-transform-face-axis-presets="true">
+            <span className="text-[12px] font-medium text-foreground">{t('hud.transformFace.pivotAxisPresetLabel')}</span>
+            <div className="flex flex-wrap gap-1">
+              {ownerFace && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => {
+                    onChange('px', Math.round(ownerFace.centroid[0] * 1000) / 1000, active);
+                    onChange('py', Math.round(ownerFace.centroid[1] * 1000) / 1000, active);
+                    onChange('pz', Math.round(ownerFace.centroid[2] * 1000) / 1000, active);
+                  }}
+                >
+                  {t('hud.transformFace.faceCenterBtn')}
+                </Button>
+              )}
+              {adjacentEdges.map((edge, ei) => {
+                const mx = Math.round(((edge.a[0] + edge.b[0]) * 0.5) * 1000) / 1000;
+                const my = Math.round(((edge.a[1] + edge.b[1]) * 0.5) * 1000) / 1000;
+                const mz = Math.round(((edge.a[2] + edge.b[2]) * 0.5) * 1000) / 1000;
+                const dx = edge.b[0] - edge.a[0];
+                const dy = edge.b[1] - edge.a[1];
+                const dz = edge.b[2] - edge.a[2];
+                const len = Math.hypot(dx, dy, dz) || 1;
+                return (
+                  <Button
+                    key={`tf-edge-${ei}`}
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    className="h-6 px-2 text-[11px]"
+                    onClick={() => {
+                      onChange('px', mx, active);
+                      onChange('py', my, active);
+                      onChange('pz', mz, active);
+                      onChange('ax', Math.round((dx / len) * 1000) / 1000, active);
+                      onChange('ay', Math.round((dy / len) * 1000) / 1000, active);
+                      onChange('az', Math.round((dz / len) * 1000) / 1000, active);
+                    }}
+                  >
+                    {t('hud.transformFace.edgeAxisBtn', { index: ei + 1 })}
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+      {domainGuards.moveEdgeViolation && (
+        <InspectorCallout tone="error" data-hud-move-edge-safe-limit="true">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[12px]">{domainGuards.domainErrorSummary}</span>
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              className="h-6 px-2 text-[11px]"
+              data-hud-apply-safe-move-edge="true"
+              onClick={() => onChange(domainGuards.moveEdgeViolation!.fieldKey, domainGuards.moveEdgeViolation!.safeValue, active)}
+            >
+              {t('hud.directMoveEdge.applySafeValue', {
+                value: String(domainGuards.moveEdgeViolation.safeValue),
+                unit: domainGuards.moveEdgeViolation.unit,
+              })}
             </Button>
           </div>
         </InspectorCallout>

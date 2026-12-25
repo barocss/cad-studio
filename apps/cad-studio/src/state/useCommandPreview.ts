@@ -333,7 +333,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
             detail: '',
             diagnostic: {
               diagnosticCode: 'DIRECT_MOVE_EDGE_LIMIT',
-              measured: Math.abs(moveEdgeViolation.value),
+              measured: moveEdgeViolation.value,
               limit: moveEdgeViolation.safeValue,
               unit: moveEdgeViolation.unit,
               recoveryHint: hint,

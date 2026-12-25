@@ -240,7 +240,7 @@
   "alignPreview.failedHint": "Change the Align settings or reset this edit.",
   "refPick.endFaceNotSelected": "End face not selected",
   "refPick.endFaceHint": "Pick one original planar face of a current solid.",
-  "refPick.replaceFaceHint": "Pick one tilted planar face on another solid.",
+  "refPick.replaceFaceHint": "Pick a tilted planar face on another solid or an independent open surface sheet.",
   "refPick.otherSolidFaceHint": "Pick one original planar face on another solid.",
   "refPick.planeNotSelected": "{label} plane not selected",
   "refPick.targetNotSelected": "{label} target not selected",

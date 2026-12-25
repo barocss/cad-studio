@@ -472,5 +472,16 @@
   "hud.guidance.hint.surfaceEmboss": "솔리드 바디에서 대상 면을 하나 이상 선택하세요.",
   "hud.shell.openFacesLabel": "개방 면",
   "hud.shell.openFacesEmptyHint": "뷰포트에서 개방할 면을 클릭하세요 (비워 두면 닫힌 중공 쉘로 생성됩니다).",
-  "hud.shell.removeOpenFace": "개방 면 제거: {face}"
+  "hud.shell.removeOpenFace": "개방 면 제거: {face}",
+  "nodeEditor.targetSurface": "대상 곡면",
+  "hud.thicken.flipDirectionTip": "두께 주기 방향 반전",
+  "hud.deleteFace.selectedFacesLabel": "선택된 면",
+  "hud.deleteFace.healModeLabel": "치유 방식",
+  "hud.deleteFace.healModeCurved": "구멍·필렛·보스 치유",
+  "hud.deleteFace.healModePlanar": "면 삭제 및 인접 면 치유",
+  "hud.deleteFace.applyHint": "적용 시 선택한 면을 삭제하고 인접 형상을 자동으로 치유합니다 (⌘Z 실행 취소 지원).",
+  "hud.transformFace.pivotAxisPresetLabel": "피벗·회전축 프리셋",
+  "hud.transformFace.faceCenterBtn": "면 중심",
+  "hud.transformFace.edgeAxisBtn": "모서리 {index}",
+  "hud.directMoveEdge.applySafeValue": "안전값 적용 ({value} {unit})"
 }

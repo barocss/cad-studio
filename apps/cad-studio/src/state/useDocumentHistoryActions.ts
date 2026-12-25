@@ -79,16 +79,20 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
 
   const undoEntry = useCallback((entry: Entry, source: StudioDoc, marker: number | null) => {
     const redoEntry = reverseHistoryEntry(entry, source, marker);
+    // Compute next stacks once so synchronous slice-store `fieldRef`s and `setUndo`/`setRedo`
+    // never double-pop `undo` or double-push `redo` (#1604, #1603).
+    const nextRedo = [...(currentRedo?.current ?? redo), redoEntry];
+    const nextUndo = (currentUndo?.current ?? undo).slice(0, -1);
     if (currentRedo) {
-      (currentRedo as { current: Entry[] }).current = [...currentRedo.current, redoEntry];
+      (currentRedo as { current: Entry[] }).current = nextRedo;
     }
     if (currentUndo) {
-      (currentUndo as { current: Entry[] }).current = currentUndo.current.slice(0, -1);
+      (currentUndo as { current: Entry[] }).current = nextUndo;
     }
-    setRedo(stack => [...stack, redoEntry]);
-    setUndo(stack => stack.slice(0, -1));
+    setRedo(nextRedo);
+    setUndo(nextUndo);
     restoreHistoryEntry(entry);
-  }, [currentUndo, currentRedo, reverseHistoryEntry, restoreHistoryEntry, setRedo, setUndo]);
+  }, [undo, redo, currentUndo, currentRedo, reverseHistoryEntry, restoreHistoryEntry, setRedo, setUndo]);
 
   const doUndo = useCallback(() => {
     cancelReview();
@@ -130,14 +134,18 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
       entry.marker <= sourceDoc.nodes.length
         ? { ...entry, marker: null }
         : entry;
+    // Compute next stacks once so synchronous slice-store `fieldRef`s and `setUndo`/`setRedo`
+    // never double-push `undo` or double-pop `redo` (#1604, #1603).
+    const nextUndo = [...(currentUndo?.current ?? undo), nextUndoEntry];
+    const nextRedo = (currentRedo?.current ?? redo).slice(0, -1);
     if (currentUndo) {
-      (currentUndo as { current: Entry[] }).current = [...currentUndo.current, nextUndoEntry];
+      (currentUndo as { current: Entry[] }).current = nextUndo;
     }
     if (currentRedo) {
-      (currentRedo as { current: Entry[] }).current = currentRedo.current.slice(0, -1);
+      (currentRedo as { current: Entry[] }).current = nextRedo;
     }
-    setUndo(stack => [...stack, nextUndoEntry]);
-    setRedo(stack => stack.slice(0, -1));
+    setUndo(nextUndo);
+    setRedo(nextRedo);
     restoreHistoryEntry(restoredEntry);
     if (!entry.documentBoundary && changed) {
       onReplayNotice?.({

@@ -9,6 +9,7 @@ import type { EngineClient } from '../engine/client';
 import { canOpenFlangeBendOwner, flangeBendOwners } from '../state/flangeBendOwners';
 import { ownsSharedSheetRules, sameSheetRuleSource, sharedSheetRuleOwner, type SheetRuleSource } from '../state/sharedSheetRules';
 import { expandFlatPatternForms } from '../sheet/expandFlatPatternForms';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { FlatPatternDialog } from '../ui/FlatPatternDialog';
 
 interface SheetPatternOptions {
@@ -83,12 +84,15 @@ export function useStudioSheetPatterns({ source, readCurrent, fileName, engine, 
     };
     const owner = sharedSheetRuleOwner(doc, evaluated, body);
     const ownsRules = () => ownsSharedSheetRules(owned, currentSource(), body) && ownsEvaluatedSource();
+    const locale = loadStudioLocale();
     const bendActions = flangeBendOwners(owned, body).map(row => {
       const owns = () => canOpenFlangeBendOwner(owned, currentSource(), body, row) && ownsEvaluatedSource();
       return {
         featureId: row.id, bend: row.bend, disabled: !owns(),
-        radiusSource: row.radiusSource === 'own' ? `own Flange ${row.id}` : `inherited from ${row.rulesId}`,
-        ruleSource: `Thickness and ${row.rulesSource === 'bend-table' ? 'bend table' : 'K-factor'}: ${row.rulesId}`,
+        radiusSource: row.radiusSource === 'own'
+          ? studioT(locale, 'flatPattern.ownFlange', { id: row.id })
+          : studioT(locale, 'flatPattern.inheritedFrom', { id: row.rulesId }),
+        ruleSource: studioT(locale, row.rulesSource === 'bend-table' ? 'flatPattern.ruleSourceTable' : 'flatPattern.ruleSourceK', { id: row.rulesId }),
         onEdit: () => guardedOpen(row.index, owns), onEditRules: () => guardedOpen(row.rulesIndex, owns),
       };
     });

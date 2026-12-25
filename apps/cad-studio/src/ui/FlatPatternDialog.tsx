@@ -19,6 +19,7 @@ import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import {
   formatBendDetailSummary,
   formatFlatPatternPartLabel,
+  getFlatPatternCopy,
   getFlatPatternModalFooterLayout,
 } from '../sheet/flatPatternModalI18n';
 
@@ -116,6 +117,15 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
 
   const bendFontSize = Math.max(w, h) / 42;
   const formFontSize = Math.max(w, h) / 46;
+  const copy = getFlatPatternCopy(locale);
+  const localizeDir = (d: string | undefined) => (String(d ?? 'up').toLowerCase() === 'down' ? copy.down : copy.up);
+  const localizeEndCond = (cond: string) => {
+    const c = cond.toLowerCase();
+    if (c === 'lance') return t('flatPattern.condLance');
+    if (c === 'closed') return t('flatPattern.condClosed');
+    if (c === 'open') return t('flatPattern.condOpen');
+    return cond;
+  };
   const labelInputs: FlatPatternLabelInput[] = [];
   if (showBendNotes) {
     flatBends.forEach((b, k) => {
@@ -126,16 +136,21 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
         : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
       const angleDeg = Number.isFinite(b.angle) ? b.angle : 0;
       const radiusMm = Number.isFinite(b.radius) ? b.radius : 0;
-      const dirText = String(b.direction ?? 'up').toUpperCase();
+      const dirText = localizeDir(b.direction);
       const hasIncluded = angleDeg <= 180 + 1e-6;
       const incl = hasIncluded ? (typeof b.includedAngle === 'number' ? b.includedAngle : includedBendAngle(angleDeg)) : null;
       const noteText = includeIncludedAngle && incl !== null
-        ? `${owner ? owner.featureId + ' · ' : ''}${dirText} BEND ${fDeg(angleDeg)}° (INCL ${fDeg(incl)}°) R${f2(radiusMm)}`
+        ? `${owner ? owner.featureId + ' · ' : ''}${dirText} ${copy.bendWord} ${fDeg(angleDeg)}° (${copy.includedWord} ${fDeg(incl)}°) R${f2(radiusMm)}`
         : `${owner ? owner.featureId + ' · ' : ''}${dirText} ${fDeg(angleDeg)}° R${f2(radiusMm)}`;
       labelInputs.push({ id: `bend-${k}`, x: mid[0], y: h - mid[1], text: noteText, fontSize: bendFontSize });
     });
     (flat.forms ?? []).forEach((fm, k) => {
-      const text = `FORM ${fm.direction.toUpperCase()} · ${fm.endCondition.toUpperCase()} ${f2(fm.width)}×${f2(fm.depth)}`;
+      const text = t('flatPattern.formNote', {
+        dir: localizeDir(fm.direction),
+        cond: localizeEndCond(fm.endCondition),
+        w: f2(fm.width),
+        d: f2(fm.depth),
+      });
       labelInputs.push({ id: `form-${k}`, x: fm.labelAt[0], y: h - fm.labelAt[1], text, fontSize: formFontSize });
     });
   }
@@ -195,11 +210,11 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
             : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
           const angleDeg = Number.isFinite(b.angle) ? b.angle : 0;
           const radiusMm = Number.isFinite(b.radius) ? b.radius : 0;
-          const dirText = String(b.direction ?? 'up').toUpperCase();
+          const dirText = localizeDir(b.direction);
           const hasIncluded = angleDeg <= 180 + 1e-6;
           const incl = hasIncluded ? (typeof b.includedAngle === 'number' ? b.includedAngle : includedBendAngle(angleDeg)) : null;
           const noteText = includeIncludedAngle && incl !== null
-            ? `${owner ? owner.featureId + ' · ' : ''}${dirText} BEND ${fDeg(angleDeg)}° (INCL ${fDeg(incl)}°) R${f2(radiusMm)}`
+            ? `${owner ? owner.featureId + ' · ' : ''}${dirText} ${copy.bendWord} ${fDeg(angleDeg)}° (${copy.includedWord} ${fDeg(incl)}°) R${f2(radiusMm)}`
             : `${owner ? owner.featureId + ' · ' : ''}${dirText} ${fDeg(angleDeg)}° R${f2(radiusMm)}`;
           let bendGeom: ReactNode = null;
           if (showBendLines) {
@@ -230,7 +245,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
             {outlinePath && <path d={outlinePath} fill={color} fillOpacity={0.12} stroke={color} strokeWidth={Math.max(w, h) / 450} />}
             {centerPath && <path d={centerPath} fill="none" stroke={color} strokeWidth={Math.max(w, h) / 500} strokeDasharray={`${f2(Math.max(w, h) / 100)} ${f2(Math.max(w, h) / 140)}`} />}
             {lancePath && <path d={lancePath} fill="none" stroke="#f85149" strokeWidth={Math.max(w, h) / 380} />}
-            {showBendNotes && <text x={f2(formLabelPos?.x ?? fm.labelAt[0])} y={f2(formLabelPos?.y ?? (h - fm.labelAt[1]))} fontSize={f2(formFontSize)} textAnchor="middle" fill={color} dy="-0.4em">{`FORM ${fm.direction.toUpperCase()} · ${fm.endCondition.toUpperCase()} ${f2(fm.width)}×${f2(fm.depth)}`}</text>}
+            {showBendNotes && <text x={f2(formLabelPos?.x ?? fm.labelAt[0])} y={f2(formLabelPos?.y ?? (h - fm.labelAt[1]))} fontSize={f2(formFontSize)} textAnchor="middle" fill={color} dy="-0.4em">{t('flatPattern.formNote', { dir: localizeDir(fm.direction), cond: localizeEndCond(fm.endCondition), w: f2(fm.width), d: f2(fm.depth) })}</text>}
           </g>;
         })}
       </svg>
@@ -259,7 +274,14 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWr
         <div role="list" aria-label="Flat formed features" style={{ marginBottom: 6, fontSize: 11, opacity: 0.9 }}>
           {(flat.forms ?? []).map((fm, k) => (
             <div key={k} role="listitem" data-form-row={fm.id}>
-              Form <b>{fm.id}</b>: {fm.endCondition} bead {f2(fm.width)} × {f2(fm.depth)} mm · depth {fm.direction.toUpperCase()} · {fm.closed ? 'closed loop' : 'open path'}
+              {t('flatPattern.formRow', {
+                id: fm.id,
+                cond: localizeEndCond(fm.endCondition),
+                w: f2(fm.width),
+                d: f2(fm.depth),
+                dir: localizeDir(fm.direction),
+                path: fm.closed ? t('flatPattern.pathClosed') : t('flatPattern.pathOpen'),
+              })}
             </div>
           ))}
         </div>

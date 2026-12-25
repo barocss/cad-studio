@@ -11,6 +11,7 @@ test('shouldClearSelectionAfterApply clears selection after solid modeling featu
     'shell', 'draft', 'transform-face', 'pivot-face',
     'offset-face', 'offset-face-edit', 'delete-face', 'replace-face', 'replace-face-edit',
     'mounting-boss', 'snap-fit', 'lip-groove', 'vent', 'attached-rib', 'rib', 'thicken',
+    'face-dome', 'face-thread', 'split-face', 'split-line', 'direct-move-edge',
     'mirror', 'linear-pattern', 'circular-pattern', 'fill-feature-pattern', 'curve-feature-pattern',
   ]) {
     assert.equal(shouldClearSelectionAfterApply(id), true, `expected ${id} to clear selection after Apply`);

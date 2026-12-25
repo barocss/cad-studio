@@ -48,7 +48,7 @@ export function commandNumberRule(
   }
   if (command === 'align' && key === 'gap') return 'align-gap';
   if (command === 'align' && key === 'spinDeg') return 'align-spin';
-  if (command === 'box' && (key === 'w' || key === 'd')) return 'positive';
+  if (command === 'box' && (key === 'w' || key === 'd' || key === 'h')) return 'positive';
   if ((command === 'sphere' || command === 'subd-sphere') && key === 'r') return 'positive';
   if ((command === 'cylinder' || command === 'subd-cylinder') && (key === 'r' || key === 'h')) return 'positive';
   if (command === 'cone' && (key === 'r' || key === 'h')) return 'positive';
@@ -60,7 +60,7 @@ export function commandNumberRule(
   if (command === 'capsule' && (key === 'r' || key === 'h')) return 'positive';
   if (command === 'ellipsoid' && (key === 'rx' || key === 'ry' || key === 'rz')) return 'positive';
   if (command === 'extrude' && key === 'h' && operation === 'cut') return 'positive';
-  if ((command === 'box' || command === 'extrude') && key === 'h') return 'nonzero';
+  if (command === 'extrude' && key === 'h') return 'nonzero';
   if (command === 'thin-extrude' && key === 'wallThickness') return 'positive';
   if (command === 'thin-extrude' && key === 'h') return 'nonzero';
   if (command === 'thin-extrude' && key === 'height2') return 'nonnegative-mm';

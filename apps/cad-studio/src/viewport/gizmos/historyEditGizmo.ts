@@ -1462,6 +1462,9 @@ export function resolveIdleEditCommand({
     return ribEditCmd;
   }
   if (baseEdit && (targetNode?.kind === 'face-dome' || targetNode?.kind === 'face-thread' || targetNode?.kind === 'thicken')) {
+    // Gate face-dome re-edit handle strictly behind active feature editing so confirming Dome
+    // never leaves a lingering orange height arrow gizmo in the viewport (#1604).
+    if (targetNode.kind === 'face-dome' && !isEditingThisNode) return null;
     return {
       ...baseEdit,
       handles: (c, v) => {
@@ -1530,6 +1533,106 @@ export function resolveIdleEditCommand({
           const sign = v.side === 'reverse' ? -1 : 1;
           const dir: Vec3 = [(rawN[0] / nl) * sign, (rawN[1] / nl) * sign, (rawN[2] / nl) * sign];
           return [{ key: 't', at: cPt, dir, min: 0.1, step: 0.25 }];
+        }
+        return [];
+      },
+    };
+  }
+  // Restore 3D re-edit handles across the direct-edit feature tools (`offset-face`, `transform-face` / `pivot-face`,
+  // `direct-move-edge`, `split-line`) when actively editing them in History (#1600).
+  if (
+    baseEdit
+    && isEditingThisNode
+    && (
+      targetNode?.kind === 'offset-face'
+      || targetNode?.kind === 'transform-face'
+      || targetNode?.kind === 'direct-move-edge'
+      || targetNode?.kind === 'split-line'
+    )
+  ) {
+    return {
+      ...baseEdit,
+      handles: (c, v) => {
+        const existing = baseEdit.handles?.(c, v) ?? [];
+        if (existing.length > 0) return existing;
+        const ownerBody = c.bodies.find(b => refOf(b).node === index) ?? c.bodies[0];
+        if (!ownerBody) return [];
+        const { min, max } = ownerBody.mesh.bounds;
+        const cx = (min[0] + max[0]) / 2;
+        const cy = (min[1] + max[1]) / 2;
+        const cz = (min[2] + max[2]) / 2;
+        const findNamedFace = (names: readonly string[] | undefined) => {
+          if (!names?.length) return undefined;
+          for (const rawName of names) {
+            const found = ownerBody.mesh.faces.find(f =>
+              f.name === rawName || f.name.startsWith(`${rawName}+`) || f.name.startsWith(`${rawName}#`),
+            );
+            if (found) return found;
+          }
+          return undefined;
+        };
+        if (targetNode.kind === 'offset-face') {
+          const face = findNamedFace(targetNode.faces) ?? ownerBody.mesh.faces[0];
+          const at: Vec3 = face ? [face.centroid[0], face.centroid[1], face.centroid[2]] : [cx, cy, max[2]];
+          const rawN = face?.normal ?? [0, 0, 1];
+          const nl = Math.hypot(rawN[0], rawN[1], rawN[2]) || 1;
+          return [{ key: 'd', at, dir: [rawN[0] / nl, rawN[1] / nl, rawN[2] / nl], step: 0.5 }];
+        }
+        if (targetNode.kind === 'transform-face') {
+          const face = findNamedFace(targetNode.faces) ?? ownerBody.mesh.faces[0];
+          const at: Vec3 = face ? [face.centroid[0], face.centroid[1], face.centroid[2]] : [cx, cy, max[2]];
+          const rawN = face?.normal ?? [0, 0, 1];
+          const nl = Math.hypot(rawN[0], rawN[1], rawN[2]) || 1;
+          const n: Vec3 = [rawN[0] / nl, rawN[1] / nl, rawN[2] / nl];
+          const mode = targetNode.mode;
+          if (mode === 'normal-offset') {
+            return [{ key: 'distance', at, dir: n, step: 0.5 }];
+          }
+          if (mode === 'resize-cylinder') {
+            return [{ key: 'radius', at, dir: n, min: 0.1, step: 0.5 }];
+          }
+          if (mode === 'rotate') {
+            return [{ key: 'angle', at, dir: n, step: 1 }];
+          }
+          return [
+            { key: 'dx', at, dir: [1, 0, 0], step: 0.5 },
+            { key: 'dy', at, dir: [0, 1, 0], step: 0.5 },
+            { key: 'dz', at, dir: [0, 0, 1], step: 0.5 },
+          ];
+        }
+        if (targetNode.kind === 'direct-move-edge') {
+          const edgeNames = Array.isArray(targetNode.edges) ? targetNode.edges : [];
+          let ex = cx, ey = cy, ez = max[2];
+          for (const eName of edgeNames) {
+            const edge = ownerBody.mesh.edges.find(e => e.names.includes(eName));
+            if (edge) {
+              ex = (edge.a[0] + edge.b[0]) * 0.5;
+              ey = (edge.a[1] + edge.b[1]) * 0.5;
+              ez = (edge.a[2] + edge.b[2]) * 0.5;
+              break;
+            }
+          }
+          const at: Vec3 = [ex, ey, ez];
+          if (v.mode === 'slide') {
+            return [{ key: 'distance', at, dir: [0, 0, 1], step: 0.5 }];
+          }
+          if (v.mode === 'tilt') {
+            return [{ key: 'angle', at, dir: [0, 0, 1], step: 1 }];
+          }
+          return [
+            { key: 'dx', at, dir: [1, 0, 0], step: 0.5 },
+            { key: 'dy', at, dir: [0, 1, 0], step: 0.5 },
+            { key: 'dz', at, dir: [0, 0, 1], step: 0.5 },
+          ];
+        }
+        if (targetNode.kind === 'split-line') {
+          const axis = targetNode.planeAxis ?? 'x';
+          const rawAt = typeof targetNode.planeOffset === 'number'
+            ? targetNode.planeOffset
+            : (axis === 'x' ? cx : axis === 'y' ? cy : cz);
+          const dir: Vec3 = axis === 'x' ? [1, 0, 0] : axis === 'y' ? [0, 1, 0] : [0, 0, 1];
+          const at: Vec3 = axis === 'x' ? [rawAt, cy, max[2]] : axis === 'y' ? [cx, rawAt, max[2]] : [cx, cy, rawAt];
+          return [{ key: 'planeOffset', at, dir, step: 0.5 }];
         }
         return [];
       },
