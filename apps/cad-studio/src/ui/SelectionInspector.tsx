@@ -187,6 +187,24 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
     return key ? t(key) : raw;
   };
   const localizeBodyNoteText = (raw: string, translate: typeof t): string => {
+    const frameMemberMatch = /^Frame member\s+(\d+)\s+(?:of\s+(\d+)|\((\d+)\s+output members?\)):\s*point\s+(\d+)\s*→\s*point\s+(\d+)(,\s*mirrored)?$/i.exec(raw);
+    if (frameMemberMatch) {
+      const member = frameMemberMatch[1];
+      const ofTotal = frameMemberMatch[2];
+      const outTotal = frameMemberMatch[3];
+      const from = frameMemberMatch[4];
+      const to = frameMemberMatch[5];
+      const mirrored = Boolean(frameMemberMatch[6]);
+      if (outTotal) {
+        return translate('inspector.note.frameMemberOutput', { member, total: outTotal, from, to });
+      }
+      return translate(mirrored ? 'inspector.note.frameMemberMirrored' : 'inspector.note.frameMember', {
+        member,
+        total: ofTotal ?? '',
+        from,
+        to,
+      });
+    }
     const sheetMatch = /^Sheet metal:\s*([0-9.]+ mm)\s+thick,\s*bends of inner radius\s*([0-9.]+ mm),\s*(?:K-factor\s*([0-9.]+)|K from bend table\s+(.+))$/i.exec(raw);
     if (sheetMatch) {
       return sheetMatch[3]

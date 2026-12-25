@@ -641,5 +641,9 @@
   "history.feature.skeleton3dPathEdit": "3D 패스 편집",
   "history.feature.skeleton3dPathDeleteVertex": "3D 패스 정점 삭제",
   "tree.row.editSketch3d": "3D 스케치에서 편집",
-  "inspector.note.subdCapsG1": "캡: 비정규 정점 {vertices}개에서 G1 연속 ({caps}개 캡, Catmull-Clark {steps}단계); 극한 곡면 대비 최대 편차 {dev} mm ({pct})"
+  "inspector.note.subdCapsG1": "캡: 비정규 정점 {vertices}개에서 G1 연속 ({caps}개 캡, Catmull-Clark {steps}단계); 극한 곡면 대비 최대 편차 {dev} mm ({pct})",
+  "frame.field.pointAxis": "점 {index} {axis}",
+  "inspector.note.frameMember": "프레임 부재 {member}/{total}: 점 {from} → 점 {to}",
+  "inspector.note.frameMemberMirrored": "프레임 부재 {member}/{total}: 점 {from} → 점 {to}, 대칭",
+  "inspector.note.frameMemberOutput": "프레임 부재 {member} (출력 부재 {total}개): 점 {from} → 점 {to}"
 }

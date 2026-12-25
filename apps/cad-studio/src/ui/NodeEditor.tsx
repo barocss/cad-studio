@@ -87,7 +87,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Button } from '@/components/ui/button';
 import { SliderWithReadout } from '@/components/ui/inspector';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
-import { formatTreeFeatureLabel, translateNodeChoiceLabel, translateNodeFieldHint, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
+import { formatTreeFeatureLabel, translateFieldChoiceLabel, translateNodeFieldHint, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
 import {
   formatNodeEditorApplyDisabledReason,
   translateNodeEditorFieldLabel,
@@ -2436,14 +2436,14 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                     {(() => {
                       const activeVal = selectedGuide ?? f.get(draft);
                       const matched = f.options.find(o => o.value === activeVal);
-                      return matched ? translateNodeChoiceLabel(locale, matched.label) : activeVal;
+                      return matched ? translateFieldChoiceLabel(locale, f.key, matched.label) : activeVal;
                     })()}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {f.options.map(o => (
                     <SelectItem key={o.value || '__empty__'} value={o.value || '__empty__'}>
-                      {translateNodeChoiceLabel(locale, o.label)}
+                      {translateFieldChoiceLabel(locale, f.key, o.label)}
                     </SelectItem>
                   ))}
                 </SelectContent>

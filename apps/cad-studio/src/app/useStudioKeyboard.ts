@@ -721,7 +721,12 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
       const isNodeEditorNumericTarget = Boolean(
         event.target instanceof HTMLInputElement
         && (event.target.inputMode === 'decimal' || event.target.inputMode === 'numeric' || event.target.type === 'number')
-        && (event.target.closest('.node-editor') || event.target.closest('[data-focus-scope="inspector"]')),
+        && (
+          event.target.closest('.node-editor')
+          || event.target.closest('[data-focus-scope="inspector"]')
+          || event.target.closest('[data-testid="kicad-pcb-panel"]')
+          || event.target.closest('.dock')
+        ),
       );
       if (
         !current.current.dialog.blocked

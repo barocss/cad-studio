@@ -47,7 +47,7 @@ export function useStudioVersionAndHud({ core, lifecycle, evalAndCommits, tnpAnd
     sketch, doc, docNow, busy, workOwnership, acceptanceScope, workCompletion, docState, pendingSketchLaunch, setPendingSketchLaunch, setToast, pendingBlankSketchDoc, setPendingBlankSketchDoc, bodies, openIntent, marker, cutDraft, setChat, setDirty, viewport, activeStore, canChangeDocument, hudValues, commandApply, setActive, drawing, rendering, setSelection, setChatOutbox, instanceBodies, active, editNode, inPlace, viewBackend, selection, instanceSel, directSel, workerFailure, chatSelection, setInstanceSel, setDirectSel, fileName, setFileName, workspaceModeExit, commandDraft, nodeEditorDraft, versionsOpen, setVersionsOpen, store, fileNameNow,
   } = core;
   const {
-    stagedVersionRestoreMapRef, liveChatMirrorRef, pendingRestoredAttachmentsRef, setVersionChatSyncState, versionChatSyncState, project, approvalAttachmentsEnabled, approvalAttachments, refProblems, dismissRecovery,
+    stagedVersionRestoreMapRef, liveChatMirrorRef, pendingRestoredAttachmentsRef, setVersionChatSyncState, versionChatSyncState, project, approvalAttachmentsEnabled, approvalAttachments, refProblems, dismissRecovery, activeSlotTitleOverride,
   } = lifecycle;
   const {
     fresh, evaluated, cancel, shownDoc, evaluateVersion, setCompareBase, commit, commandDoc, commandPreview, lastTyped, handleDrag, smartAutoCommitRef, quickstartHiddenOnStartup, modelUnavailable, section, sectionLive, sectionExactShown, excludedSectionInstances, rebuildStore, assembly, interference, cageEdRef,
@@ -413,7 +413,7 @@ export function useStudioVersionAndHud({ core, lifecycle, evalAndCommits, tnpAnd
       const preserveNotice = currentNotice && !currentNotice.bodyCopy && !currentNotice.documentOpen ? currentNotice : null;
       return {
         hadContent: studioDocHasAuthoredContent(docNow.current),
-        fileName: fileNameNow.current || 'Untitled',
+        fileName: activeSlotTitleOverride?.title || fileNameNow.current || 'Untitled',
         preserveNotice,
       };
     },

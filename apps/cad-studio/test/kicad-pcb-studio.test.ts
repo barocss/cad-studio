@@ -478,3 +478,159 @@ test('#1718 KiCad keepout zones, grounded PCB components, and C1 ceiling-collisi
     'App.tsx must clear interferenceHighlights on c.docGeneration change',
   );
 });
+
+test('#1742 Real 3-step Undo/Redo round-trip: Blank -> Load 3D PCB -> Auto-Enclosure -> 1st Undo (PCB+U1/J1 intact) -> 1st Redo (PCB+Enclosure restored)', async () => {
+  const { emptyDoc } = await import('@barocss/cad-model/doc');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+  const {
+    AUTO_ENCLOSURE_BODY_KEY,
+    buildAutoEnclosureDocForPcb,
+    hasAutoEnclosureSolid,
+  } = await import('../src/app/pcbEnclosureActions');
+  const {
+    KICAD_BOARD_PRESETS,
+    buildKicadBoardStudioDoc,
+    evaluateKicadPcbSource,
+  } = await import('../../../packages/studio-plugin-labs-cae-showcase/src/ui/kicadPcbPanelModel');
+  const { commitStudioModel } = await import('../src/state/studioModelCommit');
+  const { adoptStudioDocument, canChangeStudioDocument } = await import('../src/state/studioDocumentAdoption');
+  const { createWorkOwnership, invalidateWork, settleWorkReservation } = await import('../src/state/workOwnership');
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
+
+  type Doc = ReturnType<typeof emptyDoc>;
+  let doc: Doc = emptyDoc();
+  const docNow = { current: doc };
+  const evaluatedRef = { current: doc };
+  const markerNow: { current: number | null } = { current: null };
+  const workOwnership = { current: createWorkOwnership<Doc, Doc>() };
+  const workCompletion: { current: object | null } = { current: null };
+  const replacement: { current: null } = { current: null };
+  const undoFor: { current: import('../src/state/studioDocumentAdoption').StudioDocumentUndo | null } = { current: null };
+  const shownVariant: { current: string | null } = { current: null };
+  const discardRoute = { current: () => {} };
+  const routeAcceptedHandoff = { current: null };
+  const clipboard = { current: null };
+  const referenceProblems = { current: new WeakMap() };
+  let undoStack: import('../src/state/workOwnership').WorkHistory<Doc>[] = [];
+  let redoStack: import('../src/state/workOwnership').WorkHistory<Doc>[] = [];
+  let bodies: ReturnType<typeof evaluateDoc> extends { ok: true; bodies: infer B } ? B : never = [] as never;
+
+  const commitReal = (next: Doc, capture: boolean, whole: boolean, authored: boolean): boolean => {
+    const acceptanceScope = workOwnership.current.scope;
+    const owner = {
+      doc,
+      docNow,
+      acceptanceScope,
+      replacement,
+      workOwnership,
+      workCompletion,
+      undoFor,
+      setToast: () => {},
+    };
+    const ok = commitStudioModel({
+      next,
+      mode: { capture, whole, authored, keepLater: true },
+      source: { doc, marker: markerNow.current, bodies, evaluated: () => evaluatedRef.current },
+      changes: {
+        canChangeDocument: () => canChangeStudioDocument(owner),
+        pushUndo: () => {
+          undoFor.current = {
+            entry: { doc: docNow.current, marker: markerNow.current },
+            scope: acceptanceScope,
+            base: doc,
+            beforeInput: evaluatedRef.current,
+          };
+        },
+        setDoc: (candidate, isWhole) => adoptStudioDocument(
+          owner,
+          {
+            edit: { shownVariant, discardRoute, routeAcceptedHandoff },
+            history: {
+              clipboard,
+              clearBodyClipboard: () => {},
+              setUndo: upd => { undoStack = typeof upd === 'function' ? upd(undoStack) : upd; },
+              setRedo: upd => { redoStack = typeof upd === 'function' ? upd(redoStack) : upd; },
+            },
+            install: {
+              referenceProblems,
+              setDocState: nextDoc => { doc = nextDoc; },
+            },
+          },
+          candidate,
+          isWhole,
+        ),
+        setMarker: m => { markerNow.current = m; },
+        setDirty: () => {},
+        setEditNode: () => {},
+        retireBodies: () => { bodies = [] as never; },
+        setSelection: () => {},
+        setToast: () => {},
+      },
+    });
+    if (ok) {
+      const ev = evaluateDoc(doc, 1, 4, false);
+      assert.ok(ev.ok, 'committed doc must evaluate cleanly');
+      bodies = ev.bodies as never;
+      evaluatedRef.current = doc;
+      workOwnership.current = settleWorkReservation(workOwnership.current, doc, evaluatedRef.current);
+      // Mark work finished as worker completion does
+      workOwnership.current = { ...workOwnership.current, reservation: null, run: null };
+    }
+    return ok;
+  };
+
+  // Step 1: Load 3D PCB Solid (Sensor_Carrier_4L + U1 + J1)
+  const evalRes = evaluateKicadPcbSource(KICAD_BOARD_PRESETS[0]!.source);
+  const builtPcb = buildKicadBoardStudioDoc(evalRes);
+  assert.equal(commitReal(builtPcb.doc, true, false, false), true, 'Step 1 PCB load commit must succeed');
+  const pcbDocSnapshot = doc;
+  assert.equal(undoStack.length, 1, 'undo stack must contain initial blank doc');
+  assert.equal(bodies.length, 1, 'PCB load must produce 1 board solid body');
+  assert.equal((doc.instances ?? []).length, 2, 'PCB load must preserve U1 and J1 instances');
+  assert.equal(hasAutoEnclosureSolid(doc), false);
+
+  // Step 2: Auto-Generate PCB Enclosure (Sensor_Carrier_4L + Enclosure_Base + U1 + J1)
+  const encDraft = buildAutoEnclosureDocForPcb(doc);
+  assert.equal(commitReal(encDraft.doc, true, false, true), true, 'Step 2 Auto-Enclosure commit must succeed');
+  const encDocSnapshot = doc;
+  assert.equal(undoStack.length, 2, 'Auto-Enclosure MUST push its own atomic undo step (stack depth 2)');
+  assert.equal(redoStack.length, 0);
+  assert.equal(bodies.length, 2, 'Auto-Enclosure must produce 2 solid bodies (PCB + Enclosure_Base)');
+  assert.ok(AUTO_ENCLOSURE_BODY_KEY in doc.outputs);
+  assert.equal(hasAutoEnclosureSolid(doc), true);
+
+  // Step 3: 1st Undo -> removes ONLY Enclosure_Base, preserving Sensor_Carrier_4L + U1 & J1
+  const undoEntry = undoStack.at(-1)!;
+  assert.equal(describeHistoryAction(undoEntry.doc, doc, 'ko'), 'PCB 자동 인클로저');
+  assert.equal(describeHistoryAction(undoEntry.doc, doc, 'en'), 'PCB Auto-Enclosure');
+  workOwnership.current = invalidateWork(workOwnership.current);
+  redoStack = [...redoStack, { doc, marker: markerNow.current }];
+  undoStack = undoStack.slice(0, -1);
+  doc = undoEntry.doc;
+  docNow.current = doc;
+  const evAfterUndo = evaluateDoc(doc, 1, 4, false);
+  assert.ok(evAfterUndo.ok);
+  assert.equal(doc, pcbDocSnapshot, '1st Undo must restore exact PCB doc snapshot');
+  assert.equal(evAfterUndo.bodies.length, 1, '1st Undo must leave Sensor_Carrier_4L solid intact');
+  assert.equal((doc.instances ?? []).length, 2, '1st Undo must preserve U1 and J1 component instances');
+  assert.equal(hasAutoEnclosureSolid(doc), false, '1st Undo must remove Enclosure_Base');
+  assert.equal(undoStack.length, 1, 'blank doc must still remain on undo stack');
+  assert.equal(redoStack.length, 1, '1st Undo must populate redo stack with Enclosure doc (Redo MUST stay enabled)');
+
+  // Step 4: 1st Redo -> restores exact PCB + Enclosure_Base cleanly
+  const redoEntry = redoStack.at(-1)!;
+  assert.equal(describeHistoryAction(doc, redoEntry.doc, 'ko'), 'PCB 자동 인클로저');
+  workOwnership.current = invalidateWork(workOwnership.current);
+  undoStack = [...undoStack, { doc, marker: markerNow.current }];
+  redoStack = redoStack.slice(0, -1);
+  doc = redoEntry.doc;
+  docNow.current = doc;
+  const evAfterRedo = evaluateDoc(doc, 1, 4, false);
+  assert.ok(evAfterRedo.ok);
+  assert.equal(doc, encDocSnapshot, '1st Redo must restore exact Enclosure doc snapshot');
+  assert.equal(evAfterRedo.bodies.length, 2, '1st Redo must restore BOTH Sensor_Carrier_4L and Enclosure_Base');
+  assert.equal((doc.instances ?? []).length, 2, '1st Redo must preserve U1 and J1 component instances');
+  assert.equal(hasAutoEnclosureSolid(doc), true);
+  assert.equal(redoStack.length, 0);
+  assert.equal(undoStack.length, 2);
+});

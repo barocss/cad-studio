@@ -29,7 +29,7 @@ interface Props {
   doc: StudioDoc;
   selectedInstanceIds?: readonly string[];
   onVisualChange(next: StudioDoc): void;
-  onModelCommit(next: StudioDoc): void;
+  onModelCommit(next: StudioDoc): boolean | void;
   onNotice(notice: StudioNotice): void;
 }
 
@@ -69,17 +69,19 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
   const sizeX = Math.round((pcb.boardBoundsMM.max[0] - pcb.boardBoundsMM.min[0]) * 10) / 10;
   const sizeY = Math.round((pcb.boardBoundsMM.max[1] - pcb.boardBoundsMM.min[1]) * 10) / 10;
 
-  const applyTargetUpdate = (nextTarget: StudioDoc, structural: boolean) => {
+  const applyTargetUpdate = (nextTarget: StudioDoc, structural: boolean): boolean => {
     if (targetInst) {
       const nextInstances = (doc.instances ?? []).map(i =>
         i.id === targetInst.id ? { ...i, doc: nextTarget } : i,
       );
       const nextOuter: StudioDoc = { ...doc, instances: nextInstances };
-      if (structural) onModelCommit(nextOuter);
-      else onVisualChange(nextOuter);
+      if (structural) return onModelCommit(nextOuter) !== false;
+      onVisualChange(nextOuter);
+      return true;
     } else {
-      if (structural) onModelCommit(nextTarget);
-      else onVisualChange(nextTarget);
+      if (structural) return onModelCommit(nextTarget) !== false;
+      onVisualChange(nextTarget);
+      return true;
     }
   };
 
@@ -157,7 +159,7 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
       });
       const report = runPcbEnclosureFitCheckForDoc(draft.doc, draft.fitSpec);
       setFitReport(report);
-      applyTargetUpdate(draft.doc, true);
+      if (!applyTargetUpdate(draft.doc, true)) return;
       const minClr = summarizeFitReportClearanceMM(report);
       const clrText = minClr !== null ? ` · min ${minClr.toFixed(2)} mm` : '';
       onNotice({
@@ -215,7 +217,7 @@ export function KicadPcbPanel({ doc, selectedInstanceIds, onVisualChange, onMode
   };
 
   return (
-    <section className="card" data-testid="kicad-pcb-panel" style={{ display: 'grid', gap: 8 }}>
+    <section className="card" data-testid="kicad-pcb-panel" data-focus-scope="inspector" style={{ display: 'grid', gap: 8 }}>
       <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span>KiCad PCB · {pcb.titleBlock.title || pcb.fileName}</span>
         {pcb.titleBlock.revision && (

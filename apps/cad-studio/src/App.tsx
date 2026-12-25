@@ -1398,7 +1398,11 @@ function StudioShell() {
       } else if (detail.subAction === 'labs-robotics') {
         openVerificationLabs('robotics-urdf-ik');
       } else if (detail.subAction === 'ecad-auto-enclosure') {
-        // Focus the Inspector tab so the user immediately sees the editable Auto-Enclosure parameter panel (#1718).
+        // Focus the Inspector tab so the user immediately sees the editable Auto-Enclosure parameter panel (#1718),
+        // and blur any stale focused element from the unmounting Labs drawer so immediate Ctrl+Z works cleanly (#1742).
+        if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
         setDesignPluginTab(null);
         setDockTab('inspect');
         if (!dockDocked) layout.setDockCollapsed(false);
