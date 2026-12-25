@@ -23,8 +23,16 @@ export function localizeDrawingIssueMessage(raw: string, t: StudioTranslateFn): 
   if (dontFit) return t('drawWs.issues.viewsDontFit', { sheet: dontFit[1]! });
   const hole = /^(\d+) holes? (?:is|are) not located \(a position across or up is missing\)\.?$/i.exec(trimmed);
   if (hole) return t('drawWs.issues.holesUnlocated', { count: Number(hole[1]) });
-  const overall = /^The part's overall (.+?) (?:is|are) not given\.?$/i.exec(trimmed);
-  if (overall) return t('drawWs.issues.overallMissing', { dims: overall[1]! });
+  const holeSize = /^(\d+) holes? (?:has|have) no size on the drawing\.?$/i.exec(trimmed);
+  if (holeSize) return t('drawWs.issues.holesUnsized', { count: Number(holeSize[1]) });
+  const overall = /^The part['’]s overall (.+?) (?:is|are) not given\.?$/i.exec(trimmed);
+  if (overall) {
+    const localizedDims = overall[1]!
+      .replace(/\bwidth\b/gi, t('drawWs.issues.dimWidth'))
+      .replace(/\bheight\b/gi, t('drawWs.issues.dimHeight'))
+      .replace(/\bdepth\b/gi, t('drawWs.issues.dimDepth'));
+    return t('drawWs.issues.overallMissing', { dims: localizedDims });
+  }
   if (/^A general tolerance note\b/i.test(trimmed)) return t('drawWs.issues.generalTolerance');
   return raw;
 }

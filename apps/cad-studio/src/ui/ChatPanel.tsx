@@ -639,7 +639,13 @@ export function ChatPanel(props: ChatPanelProps) {
                 <span>{t('chat.externalOffHint')}</span>
               )}
               <div className="chat-setup-actions">
-                <Button type="button" size="xs" variant="default" onClick={() => setCopilotMode('instant')}>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  className="border-primary/60 bg-primary/15 text-foreground hover:bg-primary/20"
+                  onClick={() => setCopilotMode('instant')}
+                >
                   {t('chat.openInstantCopilot')}
                 </Button>
                 <Button type="button" size="xs" variant="outline" onClick={() => setRuntimePopoverOpen(true)}>
@@ -986,7 +992,7 @@ export function ChatPanel(props: ChatPanelProps) {
           rows={2}
           className="min-h-0 border-0 bg-transparent p-0 focus-visible:ring-0"
           value={text}
-          placeholder={props.blocked ?? (enabled ? (running ? 'Type follow-up to queue (⌘↵ to Steer now)…' : (props.modeGuidance?.placeholder ?? 'Ask for a part or a change…')) : (attachments.length ? 'Ask about attached viewport context (connect BYOK / MCP to send)…' : 'Chat is off — connect BYOK / MCP or compose with context…'))}
+          placeholder={props.blocked ?? (enabled ? (running ? 'Type follow-up to queue (⌘↵ to Steer now)…' : (props.modeGuidance?.placeholder ?? 'Ask for a part or a change…')) : (attachments.length ? t('chat.composerOfflineWithContextPlaceholder') : t('chat.composerOfflinePlaceholder')))}
           onChange={e => setText(e.target.value)}
           onPaste={e => { const files = [...e.clipboardData.files]; if (files.length) { e.preventDefault(); void attach(files); } }}
           onKeyDown={e => {
@@ -1011,7 +1017,7 @@ export function ChatPanel(props: ChatPanelProps) {
             {props.captureViewport && <button type="button" className={'tool chat-composer-icon' + (includeViewport ? ' on' : '')} aria-label="Include live viewport snapshot" aria-pressed={includeViewport}
               title={includeViewport ? 'Viewport snapshot attached to next send' : 'Attach live viewport snapshot'}
               disabled={!enabled} onClick={() => setIncludeViewport(v => !v)}><Icon name="photo_camera" small /></button>}
-            <span className="chat-composer-hint" aria-hidden="true">{running ? (hasDraft ? '↵ Queue · ⌘↵ Steer' : 'Type to queue…') : !enabled ? 'Offline · click ⚙ to connect' : 'Enter ↵'}</span>
+            <span className="chat-composer-hint" aria-hidden="true">{running ? (hasDraft ? '↵ Queue · ⌘↵ Steer' : 'Type to queue…') : !enabled ? t('chat.composerOfflineHint') : 'Enter ↵'}</span>
           </div>
           <div className="chat-composer-actions">
             {running ? (

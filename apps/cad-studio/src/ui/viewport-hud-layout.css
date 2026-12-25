@@ -4606,6 +4606,11 @@
   z-index: 2;
 }
 
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar [data-ribbon-clipped='true'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 @media (max-width: 1440px) {
   .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar {
     padding: 4px 6px;
