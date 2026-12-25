@@ -225,3 +225,93 @@ test('#1476 circle-line trim endpoint welding snaps micro-gapped arc/line juncti
   assert.equal(detectSketchRegions(welded).length, 1, 'Welded link loop must yield exactly 1 closed region');
   assert.ok('node' in profileOf(welded), 'Welded link loop must produce a valid extrudable profile');
 });
+
+test('#1634: weldAndJoinTrimmedShapes preserves, reverses (swapping cp1/cp2), and closes open cubic Bézier chains', () => {
+  // 1. Forward open cubic Bézier chain join
+  const bezA: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    points: [[0, 0], [10, 0]],
+    bulges: [0],
+    beziers: [{ cp1: [3, 5], cp2: [7, 5] }],
+  };
+  const bezB: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    points: [[10, 0], [20, 0]],
+    bulges: [0],
+    beziers: [{ cp1: [13, -5], cp2: [17, -5] }],
+  };
+  const joinedForward = weldAndJoinTrimmedShapes([bezA, bezB]);
+  assert.equal(joinedForward.length, 1);
+  const fPoly = joinedForward[0]!;
+  assert.equal(fPoly.kind, 'polygon');
+  if (fPoly.kind === 'polygon') {
+    assert.equal(fPoly.closed, false);
+    assert.deepEqual(fPoly.points, [[0, 0], [10, 0], [20, 0]]);
+    assert.deepEqual(fPoly.beziers, [
+      { cp1: [3, 5], cp2: [7, 5] },
+      { cp1: [13, -5], cp2: [17, -5] },
+    ]);
+  }
+
+  // 2. Reversed-end join (aEnd === bEnd) must swap cp1/cp2 on reversed cubic Bézier
+  const bezBReversed: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    points: [[20, 0], [10, 0]],
+    bulges: [0],
+    beziers: [{ cp1: [17, -5], cp2: [13, -5] }],
+  };
+  const joinedReversed = weldAndJoinTrimmedShapes([bezA, bezBReversed]);
+  assert.equal(joinedReversed.length, 1);
+  const rPoly = joinedReversed[0]!;
+  assert.equal(rPoly.kind, 'polygon');
+  if (rPoly.kind === 'polygon') {
+    assert.deepEqual(rPoly.points, [[0, 0], [10, 0], [20, 0]]);
+    assert.deepEqual(rPoly.beziers, [
+      { cp1: [3, 5], cp2: [7, 5] },
+      { cp1: [13, -5], cp2: [17, -5] },
+    ]);
+  }
+
+  // 3. Mixed cubic Bézier + straight open segment preserves null slot for straight edge
+  const straightSeg: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    points: [[10, 0], [20, 10]],
+  };
+  const joinedMixed = weldAndJoinTrimmedShapes([bezA, straightSeg]);
+  assert.equal(joinedMixed.length, 1);
+  const mPoly = joinedMixed[0]!;
+  assert.equal(mPoly.kind, 'polygon');
+  if (mPoly.kind === 'polygon') {
+    assert.deepEqual(mPoly.beziers, [{ cp1: [3, 5], cp2: [7, 5] }, null]);
+  }
+
+  // 4. Two open cubic Bézier halves with micro-gap close into a 2-vertex closed cubic Bézier loop
+  const topHalf: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    points: [[0, 0], [10, 0]],
+    bulges: [0],
+    beziers: [{ cp1: [3, 6], cp2: [7, 6] }],
+  };
+  const bottomHalf: SketchShape = {
+    kind: 'polygon',
+    closed: false,
+    points: [[10.002, 0], [0, 0.002]],
+    bulges: [0],
+    beziers: [{ cp1: [7, -6], cp2: [3, -6] }],
+  };
+  const closedLoopRes = weldAndJoinTrimmedShapes([topHalf, bottomHalf]);
+  assert.equal(closedLoopRes.length, 1);
+  const loopPoly = closedLoopRes[0]!;
+  assert.equal(loopPoly.kind, 'polygon');
+  if (loopPoly.kind === 'polygon') {
+    assert.equal(loopPoly.closed, true, '2-vertex cubic Bézier loop must close cleanly');
+    assert.equal(loopPoly.points.length, 2);
+    assert.equal(loopPoly.beziers?.length, 2);
+    assert.ok(loopPoly.beziers?.[0] && loopPoly.beziers?.[1], 'Both cubic Bézier edges must be preserved');
+  }
+});

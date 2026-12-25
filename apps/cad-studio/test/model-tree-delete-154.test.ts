@@ -273,3 +273,73 @@ test('#154: Locked body guard stays enforced via withBodyLocked + findLockedSele
   const lockedList = findLockedSelectedBodies(lockedDoc, evalRes.bodies, [0]);
   assert.equal(lockedList.length, 1);
 });
+
+test('#1642: deleting 1 of 2 Split output bodies narrows split outputSide instead of deleting the parent Split feature', async () => {
+  const { evaluatePart } = await import('@barocss/cad-model/engine');
+  const { buildSplitSubsetDeleteDoc, selectExclusiveBodyDeleteIndices } = await import('../src/state/useFeatureHistory');
+
+  const doc: StudioDoc = {
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [-20, -20], max: [20, 20] },
+      { kind: 'extrude', sketch: 0, height: 25 },
+      { kind: 'hole', parent: { node: 1, side: 'solid' }, axis: 'z', side: 'max', center: [0, 0], radius: 6, depth: 25 },
+      { kind: 'split', parent: { node: 2, side: 'solid' }, axis: 'x', at: 0 },
+    ],
+    bodies: {
+      b3_negative: { name: 'Left Half' },
+      b3_positive: { name: 'Right Half' },
+    },
+  };
+
+  const r0 = evaluatePart(doc);
+  assert.ok(r0.ok, 'initial split must evaluate');
+  assert.equal(r0.bodies.length, 2, 'split produces 2 bodies (negative & positive)');
+  const negIdx = r0.bodies.findIndex(b => b.ref?.node === 3 && b.ref?.side === 'negative');
+  const posIdx = r0.bodies.findIndex(b => b.ref?.node === 3 && b.ref?.side === 'positive');
+  assert.ok(negIdx >= 0 && posIdx >= 0, 'both split halves must be present');
+  const halfVol = r0.bodies[negIdx]!.volume;
+  assert.ok(Math.abs(halfVol - 18586.28) < 10, `expected ~18,586.28 mm³ half volume, got ${halfVol}`);
+
+  // Deleting ONLY positive half: selectExclusiveBodyDeleteIndices is [], buildSplitSubsetDeleteDoc narrows outputSide to 'negative'
+  assert.deepEqual(selectExclusiveBodyDeleteIndices(doc.nodes, r0.bodies, [posIdx]), []);
+  const afterDeletePos = buildSplitSubsetDeleteDoc(doc, r0.bodies, [posIdx]);
+  assert.ok(afterDeletePos, 'must build a subset delete doc for 1 of 2 split bodies');
+  assert.equal(afterDeletePos.nodes[3]?.kind === 'split' ? afterDeletePos.nodes[3].outputSide : undefined, 'negative');
+  assert.equal(afterDeletePos.bodies?.b3_negative?.name, 'Left Half');
+  assert.equal(afterDeletePos.bodies?.b3_positive, undefined);
+
+  const r1 = evaluatePart(afterDeletePos);
+  assert.ok(r1.ok, 'narrowed split doc must evaluate cleanly');
+  assert.equal(r1.bodies.length, 1, 'must leave exactly 1 surviving split half');
+  assert.equal(r1.bodies[0]!.ref?.side, 'negative');
+  assert.ok(Math.abs(r1.bodies[0]!.volume - halfVol) < 1e-2, `surviving half volume must stay ${halfVol}, got ${r1.bodies[0]!.volume}`);
+
+  // Deleting ONLY negative half keeps positive half
+  const afterDeleteNeg = buildSplitSubsetDeleteDoc(doc, r0.bodies, [negIdx]);
+  assert.ok(afterDeleteNeg);
+  assert.equal(afterDeleteNeg.nodes[3]?.kind === 'split' ? afterDeleteNeg.nodes[3].outputSide : undefined, 'positive');
+  const r2 = evaluatePart(afterDeleteNeg);
+  assert.ok(r2.ok && r2.bodies.length === 1 && r2.bodies[0]!.ref?.side === 'positive');
+
+  // Deleting BOTH halves returns null from buildSplitSubsetDeleteDoc and falls through to normal exclusive delete
+  assert.equal(buildSplitSubsetDeleteDoc(doc, r0.bodies, [negIdx, posIdx]), null);
+  assert.deepEqual(selectExclusiveBodyDeleteIndices(doc.nodes, r0.bodies, [negIdx, posIdx]), [3, 2, 1, 0]);
+
+  // Deleting the unconsumed positive half when a downstream feature builds on the negative half still succeeds
+  const docWithDownstream: StudioDoc = {
+    parameters: {},
+    nodes: [
+      ...doc.nodes,
+      { kind: 'hole', parent: { node: 3, side: 'negative' }, axis: 'z', side: 'max', center: [-12, 0], radius: 2, depth: 25 },
+    ],
+  };
+  const rd0 = evaluatePart(docWithDownstream);
+  assert.ok(rd0.ok && rd0.bodies.length === 2);
+  const posIdxDown = rd0.bodies.findIndex(b => b.ref?.node === 3 && b.ref?.side === 'positive');
+  assert.ok(posIdxDown >= 0);
+  const afterDeleteUnconsumed = buildSplitSubsetDeleteDoc(docWithDownstream, rd0.bodies, [posIdxDown]);
+  assert.ok(afterDeleteUnconsumed, 'deleting unconsumed split half while sibling has downstream feature must succeed');
+  const rd1 = evaluatePart(afterDeleteUnconsumed);
+  assert.ok(rd1.ok && rd1.bodies.length === 1 && rd1.bodies[0]!.ref?.node === 4);
+});

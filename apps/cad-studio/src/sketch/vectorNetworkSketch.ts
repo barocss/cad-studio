@@ -2344,9 +2344,72 @@ export function applyMultiVertexCornerRadius(
 // Arbitrary-Degree Mid-Edge Split & Smart / Heal Delete
 // ---------------------------------------------------------------------------
 
+function evalCubicBezier2D(p0: P2, c1: P2, c2: P2, p3: P2, t: number): P2 {
+  const mt = 1 - t;
+  return [
+    mt * mt * mt * p0[0] + 3 * mt * mt * t * c1[0] + 3 * mt * t * t * c2[0] + t * t * t * p3[0],
+    mt * mt * mt * p0[1] + 3 * mt * mt * t * c1[1] + 3 * mt * t * t * c2[1] + t * t * t * p3[1],
+  ];
+}
+
+function deCasteljauSplitCubic(
+  p0: P2,
+  c1: P2,
+  c2: P2,
+  p3: P2,
+  t: number,
+): {
+  readonly point: P2;
+  readonly left: readonly [P2, P2, P2, P2];
+  readonly right: readonly [P2, P2, P2, P2];
+} {
+  const lerp = (u: P2, v: P2): P2 => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t];
+  const q0 = lerp(p0, c1);
+  const q1 = lerp(c1, c2);
+  const q2 = lerp(c2, p3);
+  const r0 = lerp(q0, q1);
+  const r1 = lerp(q1, q2);
+  const s = lerp(r0, r1);
+  return {
+    point: s,
+    left: [p0, q0, r0, s],
+    right: [s, r1, q2, p3],
+  };
+}
+
+function closestCubicBezierT(p0: P2, c1: P2, c2: P2, p3: P2, target: P2, tMin = 0.05, tMax = 0.95): number {
+  const samples = 64;
+  let bestT = (tMin + tMax) * 0.5;
+  let bestD2 = Number.POSITIVE_INFINITY;
+  for (let i = 0; i <= samples; i++) {
+    const t = tMin + ((tMax - tMin) * i) / samples;
+    const pt = evalCubicBezier2D(p0, c1, c2, p3, t);
+    const d2 = (pt[0] - target[0]) ** 2 + (pt[1] - target[1]) ** 2;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestT = t;
+    }
+  }
+  let lo = Math.max(tMin, bestT - (tMax - tMin) / samples);
+  let hi = Math.min(tMax, bestT + (tMax - tMin) / samples);
+  for (let iter = 0; iter < 24; iter++) {
+    const m1 = lo + (hi - lo) / 3;
+    const m2 = hi - (hi - lo) / 3;
+    const p1 = evalCubicBezier2D(p0, c1, c2, p3, m1);
+    const p2 = evalCubicBezier2D(p0, c1, c2, p3, m2);
+    const d1 = (p1[0] - target[0]) ** 2 + (p1[1] - target[1]) ** 2;
+    const d2 = (p2[0] - target[0]) ** 2 + (p2[1] - target[1]) ** 2;
+    if (d1 < d2) hi = m2;
+    else lo = m1;
+  }
+  return (lo + hi) * 0.5;
+}
+
 /**
- * Split a straight polygon segment at `point` (snapped onto the segment) to create
- * a shared branch vertex (degree 3+ topology support), delegated to `@barocss/cad-model` v0.5.0 `splitNetworkEdge`.
+ * Split a straight or cubic Bézier polygon segment at `point` (or midpoint `t = 0.5`) to create
+ * a shared branch vertex (degree 3+ topology support). Straight segments delegate to
+ * `@barocss/cad-model` v0.5.0 `splitNetworkEdge`; cubic Bézier segments use exact De Casteljau
+ * subdivision (#1647).
  */
 export function splitSegmentAtMidEdge(
   poly: Polygon,
@@ -2366,6 +2429,63 @@ export function splitSegmentAtMidEdge(
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const len2 = dx * dx + dy * dy;
+  const bez = poly.beziers?.[edgeIndex] ?? null;
+
+  if (bez) {
+    const cp1: P2 = [bez.cp1[0], bez.cp1[1]];
+    const cp2: P2 = [bez.cp2[0], bez.cp2[1]];
+    const c1Len2 = (cp1[0] - a[0]) ** 2 + (cp1[1] - a[1]) ** 2;
+    const c2Len2 = (cp2[0] - a[0]) ** 2 + (cp2[1] - a[1]) ** 2;
+    if (len2 < EPS && c1Len2 < EPS && c2Len2 < EPS) {
+      return { ok: false, reason: srT('sketch.reason.splitZeroLength') };
+    }
+    const t = point && point.every(Number.isFinite)
+      ? closestCubicBezierT(a, cp1, cp2, b, point, 0.05, 0.95)
+      : 0.5;
+    const sub = deCasteljauSplitCubic(a, cp1, cp2, b, t);
+    const inserted: P2 = [round6(sub.point[0]), round6(sub.point[1])];
+    const leftBez = {
+      cp1: [round6(sub.left[1][0]), round6(sub.left[1][1])] as P2,
+      cp2: [round6(sub.left[2][0]), round6(sub.left[2][1])] as P2,
+    };
+    const rightBez = {
+      cp1: [round6(sub.right[1][0]), round6(sub.right[1][1])] as P2,
+      cp2: [round6(sub.right[2][0]), round6(sub.right[2][1])] as P2,
+    };
+    const insertedIndex = edgeIndex + 1;
+    const nextPoints: [number, number][] = [
+      ...poly.points.slice(0, insertedIndex).map(p => [p[0], p[1]] as [number, number]),
+      [inserted[0], inserted[1]],
+      ...poly.points.slice(insertedIndex).map(p => [p[0], p[1]] as [number, number]),
+    ];
+    const nextBulges = poly.bulges
+      ? [...poly.bulges.slice(0, edgeIndex), 0, 0, ...poly.bulges.slice(edgeIndex + 1)]
+      : undefined;
+    const baseBeziers = Array.from(
+      { length: Math.max(poly.beziers?.length ?? 0, maxEdge) },
+      (_, i) => poly.beziers?.[i] ?? null,
+    );
+    const nextBeziers = [
+      ...baseBeziers.slice(0, edgeIndex),
+      leftBez,
+      rightBez,
+      ...baseBeziers.slice(edgeIndex + 1),
+    ];
+    return {
+      ok: true,
+      insertedIndex,
+      vertex: inserted,
+      shape: {
+        ...poly,
+        points: nextPoints,
+        ...(nextBulges ? { bulges: nextBulges } : {}),
+        beziers: nextBeziers,
+        lengths: undefined,
+        radii: undefined,
+      },
+    };
+  }
+
   if (len2 < EPS) return { ok: false, reason: srT('sketch.reason.splitZeroLength') };
 
   let t = 0.5;
@@ -2387,6 +2507,20 @@ export function splitSegmentAtMidEdge(
   const nextBulges = poly.bulges
     ? [...poly.bulges.slice(0, edgeIndex), 0, 0, ...poly.bulges.slice(edgeIndex + 1)]
     : undefined;
+  const nextBeziers = poly.beziers
+    ? (() => {
+        const baseBeziers = Array.from(
+          { length: Math.max(poly.beziers.length, maxEdge) },
+          (_, i) => poly.beziers?.[i] ?? null,
+        );
+        return [
+          ...baseBeziers.slice(0, edgeIndex),
+          null,
+          null,
+          ...baseBeziers.slice(edgeIndex + 1),
+        ];
+      })()
+    : undefined;
   return {
     ok: true,
     insertedIndex,
@@ -2395,6 +2529,7 @@ export function splitSegmentAtMidEdge(
       ...poly,
       points: nextPoints,
       ...(nextBulges ? { bulges: nextBulges } : {}),
+      ...(nextBeziers ? { beziers: nextBeziers } : {}),
       lengths: undefined,
       radii: undefined,
     },

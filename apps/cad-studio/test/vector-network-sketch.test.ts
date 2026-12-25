@@ -214,3 +214,93 @@ test('Per-Vertex Live Corner Radius Handles, Mid-Edge Split, Heal-Delete & Smart
     assert.equal(merged.next.shape?.kind, 'polygon');
   }
 });
+
+test('#1647: splitSegmentAtMidEdge performs exact de Casteljau split on cubic Bézier edges and preserves bezier alignment on straight splits', () => {
+  const evalCubic = (p0: P2, c1: P2, c2: P2, p3: P2, t: number): P2 => {
+    const mt = 1 - t;
+    return [
+      mt * mt * mt * p0[0] + 3 * mt * mt * t * c1[0] + 3 * mt * t * t * c2[0] + t * t * t * p3[0],
+      mt * mt * mt * p0[1] + 3 * mt * mt * t * c1[1] + 3 * mt * t * t * c2[1] + t * t * t * p3[1],
+    ];
+  };
+
+  const cubicSquare: Polygon = {
+    kind: 'polygon',
+    closed: true,
+    pending: false,
+    points: [[0, 0], [40, 0], [40, 40], [0, 40]],
+    bulges: [0, 0, 0, 0],
+    beziers: [{ cp1: [12, 18], cp2: [28, 18] }, null, null, null],
+  };
+
+  // 1. Midpoint split (t = 0.5) on cubic Bézier edge 0
+  const midSplit = splitSegmentAtMidEdge(cubicSquare, 0);
+  assert.equal(midSplit.ok, true);
+  if (midSplit.ok) {
+    assert.equal(midSplit.shape.points.length, 5);
+    assert.equal(midSplit.insertedIndex, 1);
+    assert.deepEqual(midSplit.vertex, [20, 13.5]);
+    assert.deepEqual(midSplit.shape.points[1], [20, 13.5]);
+    assert.equal(midSplit.shape.beziers?.length, 5);
+    assert.deepEqual(midSplit.shape.beziers?.[0], { cp1: [6, 9], cp2: [13, 13.5] });
+    assert.deepEqual(midSplit.shape.beziers?.[1], { cp1: [27, 13.5], cp2: [34, 9] });
+    assert.equal(midSplit.shape.beziers?.[2], null);
+    assert.equal(midSplit.shape.beziers?.[3], null);
+    assert.equal(midSplit.shape.beziers?.[4], null);
+
+    // Verify exact curve fidelity at u = 0.25 (left t=0.5) and u = 0.75 (right t=0.5)
+    const origQuarter = evalCubic([0, 0], [12, 18], [28, 18], [40, 0], 0.25);
+    const leftMid = evalCubic(
+      midSplit.shape.points[0] as P2,
+      midSplit.shape.beziers![0]!.cp1 as P2,
+      midSplit.shape.beziers![0]!.cp2 as P2,
+      midSplit.shape.points[1] as P2,
+      0.5,
+    );
+    assert.ok(Math.hypot(origQuarter[0] - leftMid[0], origQuarter[1] - leftMid[1]) < 1e-5);
+
+    const origThreeQuarter = evalCubic([0, 0], [12, 18], [28, 18], [40, 0], 0.75);
+    const rightMid = evalCubic(
+      midSplit.shape.points[1] as P2,
+      midSplit.shape.beziers![1]!.cp1 as P2,
+      midSplit.shape.beziers![1]!.cp2 as P2,
+      midSplit.shape.points[2] as P2,
+      0.5,
+    );
+    assert.ok(Math.hypot(origThreeQuarter[0] - rightMid[0], origThreeQuarter[1] - rightMid[1]) < 1e-5);
+  }
+
+  // 2. Point-targeted off-center split near t = 0.25
+  const targetOnCurve = evalCubic([0, 0], [12, 18], [28, 18], [40, 0], 0.25);
+  const offCenterSplit = splitSegmentAtMidEdge(cubicSquare, 0, targetOnCurve);
+  assert.equal(offCenterSplit.ok, true);
+  if (offCenterSplit.ok) {
+    assert.ok(
+      Math.hypot(offCenterSplit.vertex[0] - targetOnCurve[0], offCenterSplit.vertex[1] - targetOnCurve[1]) < 1e-4,
+      `Expected split vertex near [${targetOnCurve}], got [${offCenterSplit.vertex}]`,
+    );
+    assert.ok(offCenterSplit.shape.beziers?.[0], 'Left child cubic Bézier must be populated');
+    assert.ok(offCenterSplit.shape.beziers?.[1], 'Right child cubic Bézier must be populated');
+  }
+
+  // 3. Splitting a straight edge on a polygon that has a later cubic Bézier keeps bezier indices aligned
+  const bezierOnEdge2: Polygon = {
+    kind: 'polygon',
+    closed: true,
+    pending: false,
+    points: [[0, 0], [40, 0], [40, 40], [0, 40]],
+    bulges: [0, 0, 0, 0],
+    beziers: [null, null, { cp1: [28, 55], cp2: [12, 55] }, null],
+  };
+  const straightSplit = splitSegmentAtMidEdge(bezierOnEdge2, 0);
+  assert.equal(straightSplit.ok, true);
+  if (straightSplit.ok) {
+    assert.equal(straightSplit.shape.points.length, 5);
+    assert.equal(straightSplit.shape.beziers?.length, 5);
+    assert.equal(straightSplit.shape.beziers?.[0], null);
+    assert.equal(straightSplit.shape.beziers?.[1], null);
+    assert.equal(straightSplit.shape.beziers?.[2], null);
+    assert.deepEqual(straightSplit.shape.beziers?.[3], { cp1: [28, 55], cp2: [12, 55] });
+    assert.equal(straightSplit.shape.beziers?.[4], null);
+  }
+});
