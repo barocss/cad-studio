@@ -302,6 +302,54 @@ const MANUFACTURE_RAIL_BY_TAB: Readonly<Record<ManufactureTab, readonly string[]
   cost: ['measure', 'interference'],
 });
 
+function syncClippedRibbonItems(rowEl: HTMLElement | null): void {
+  if (!rowEl || typeof rowEl.getBoundingClientRect !== 'function') return;
+  const rowRect = rowEl.getBoundingClientRect();
+  if (rowRect.width <= 0) return;
+  const parent = rowEl.parentElement;
+  const leftBtn = parent?.querySelector<HTMLElement>('.ribbon-scroll-left');
+  const rightBtn = parent?.querySelector<HTMLElement>('.ribbon-scroll-right');
+  const leftBtnRect = leftBtn?.getBoundingClientRect();
+  const rightBtnRect = rightBtn?.getBoundingClientRect();
+  const safeLeft = leftBtnRect && leftBtnRect.width > 0
+    ? Math.max(rowRect.left, leftBtnRect.right)
+    : rowRect.left;
+  const safeRight = rightBtnRect && rightBtnRect.width > 0
+    ? Math.min(rowRect.right, rightBtnRect.left)
+    : rowRect.right;
+
+  const items = rowEl.querySelectorAll<HTMLElement>(
+    ':scope > .ribbon-group > .ribbon-group-items > *, :scope > .sketch-tool-group > .sketch-tool-grid > *, :scope > button, :scope > .rail-flyout-anchor',
+  );
+  for (const item of items) {
+    const r = item.getBoundingClientRect();
+    if (r.width <= 0) continue;
+    const isClipped = r.left < safeLeft - 0.5 || r.right > safeRight + 0.5;
+    if (isClipped) {
+      item.setAttribute('data-ribbon-clipped', 'true');
+    } else {
+      item.removeAttribute('data-ribbon-clipped');
+    }
+  }
+
+  const groups = rowEl.querySelectorAll<HTMLElement>(':scope > .ribbon-group, :scope > .sketch-tool-group');
+  for (const group of groups) {
+    const groupItems = group.querySelectorAll<HTMLElement>(':scope > .ribbon-group-items > *, :scope > .sketch-tool-grid > *');
+    let visibleCount = 0;
+    let totalLaidOut = 0;
+    for (const child of groupItems) {
+      if (child.getBoundingClientRect().width <= 0) continue;
+      totalLaidOut++;
+      if (child.getAttribute('data-ribbon-clipped') !== 'true') visibleCount++;
+    }
+    if (totalLaidOut > 0 && visibleCount === 0) {
+      group.setAttribute('data-ribbon-clipped', 'true');
+    } else {
+      group.removeAttribute('data-ribbon-clipped');
+    }
+  }
+}
+
 function WorkspaceCommandScrollStrip({
   label,
   children,
@@ -318,7 +366,19 @@ function WorkspaceCommandScrollStrip({
     const canLeft = el.scrollLeft > 4;
     const canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
     setScrollState(prev => (prev.canLeft === canLeft && prev.canRight === canRight ? prev : { canLeft, canRight }));
+    syncClippedRibbonItems(el);
   }, []);
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) return;
+    syncClippedRibbonItems(el);
+    const rafId = typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+      ? window.requestAnimationFrame(() => syncClippedRibbonItems(rowRef.current))
+      : null;
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [scrollState.canLeft, scrollState.canRight]);
   useEffect(() => {
     syncScroll();
     const el = rowRef.current;
@@ -902,7 +962,20 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
     const canLeft = el.scrollLeft > RIBBON_OVERFLOW_TOLERANCE_PX;
     const canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - RIBBON_OVERFLOW_TOLERANCE_PX;
     setScrollState(prev => (prev.canLeft === canLeft && prev.canRight === canRight ? prev : { canLeft, canRight }));
+    syncClippedRibbonItems(el);
   }, []);
+
+  useEffect(() => {
+    const el = commandRowRef.current;
+    if (!el) return;
+    syncClippedRibbonItems(el);
+    const rafId = typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+      ? window.requestAnimationFrame(() => syncClippedRibbonItems(commandRowRef.current))
+      : null;
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [scrollState.canLeft, scrollState.canRight, effectiveDomain]);
 
   useEffect(() => {
     const el = commandRowRef.current;
@@ -2182,7 +2255,19 @@ function SketchScrollablePalette({ children }: { children: ReactNode }) {
     const canLeft = el.scrollLeft > 4;
     const canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
     setScrollState(prev => (prev.canLeft === canLeft && prev.canRight === canRight ? prev : { canLeft, canRight }));
+    syncClippedRibbonItems(el);
   }, []);
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) return;
+    syncClippedRibbonItems(el);
+    const rafId = typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+      ? window.requestAnimationFrame(() => syncClippedRibbonItems(rowRef.current))
+      : null;
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [scrollState.canLeft, scrollState.canRight]);
   useEffect(() => {
     syncScroll();
     const el = rowRef.current;

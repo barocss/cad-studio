@@ -474,6 +474,11 @@
   background: linear-gradient(to left, var(--panel-solid) 78%, rgba(255, 255, 255, 0.04));
 }
 
+.studio.ia-3panel .toolbar.command-ribbon [data-ribbon-clipped='true'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* Portal-rendered ribbon dropdown menus (never clipped by horizontal ribbon scrolling; stays below modals z-70 & tooltips z-80) */
 .ribbon-portal-menu.rail-sublist.ribbon-dropdown {
   position: fixed;

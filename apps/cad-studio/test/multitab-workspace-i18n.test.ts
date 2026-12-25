@@ -20,6 +20,7 @@ import {
   STUDIO_I18N_DICTIONARY,
   t,
 } from '../src/i18n/studioI18n';
+import { localizeDrawingIssueMessage } from '../src/ui/drawing/IssuesList';
 
 test('multi-tab document workspace supports create, rename, duplicate, reorder, select, and delete', () => {
   const initial = createDefaultDocumentTabs('2026-12-13T00:00:00.000Z');
@@ -259,4 +260,42 @@ test('Studio UI header/tabs/ribbon overflow, AI Copilot toggle, VariantExplorer,
 
   const layersSrc = readSrc('src/ui/SketchLayersPanel.tsx');
   assert.match(layersSrc, /\[word-break:keep-all\]/);
+
+  // 6. Final Studio UI polish: ribbon clipped-item hiding, drawing issue localization (curly apostrophe & hole size), ChatPanel offline i18n & cohesive dark accent
+  const modelToolsSrc = readSrc('src/ui/ModelTools.tsx');
+  assert.match(modelToolsSrc, /function syncClippedRibbonItems\(/);
+  assert.match(modelToolsSrc, /data-ribbon-clipped/);
+  assert.match(hudCss, /\.floating-pill-toolbar \[data-ribbon-clipped='true'\]\s*\{[\s\S]*?visibility:\s*hidden;/);
+
+  const koT = ((key: Parameters<typeof t>[1], vars?: Parameters<typeof t>[2]) => t('ko', key, vars)) as Parameters<typeof localizeDrawingIssueMessage>[1];
+  const enT = ((key: Parameters<typeof t>[1], vars?: Parameters<typeof t>[2]) => t('en', key, vars)) as Parameters<typeof localizeDrawingIssueMessage>[1];
+  assert.equal(
+    localizeDrawingIssueMessage('6 holes have no size on the drawing.', koT),
+    '도면에 구멍 6개의 크기(직경) 치수가 기입되지 않았습니다.',
+  );
+  assert.equal(
+    localizeDrawingIssueMessage('1 hole has no size on the drawing.', koT),
+    '도면에 구멍 1개의 크기(직경) 치수가 기입되지 않았습니다.',
+  );
+  assert.equal(
+    localizeDrawingIssueMessage('6 holes have no size on the drawing.', enT),
+    '6 hole(s) have no size on the drawing.',
+  );
+  assert.equal(
+    localizeDrawingIssueMessage('The part’s overall width, height, depth are not given.', koT),
+    '부품의 전체 치수(너비, 높이, 깊이)가 기입되지 않았습니다.',
+  );
+  assert.equal(
+    localizeDrawingIssueMessage("The part's overall width, height, depth are not given.", koT),
+    '부품의 전체 치수(너비, 높이, 깊이)가 기입되지 않았습니다.',
+  );
+
+  assert.match(chatSrc, /t\('chat\.composerOfflinePlaceholder'\)/);
+  assert.match(chatSrc, /t\('chat\.composerOfflineHint'\)/);
+  assert.match(chatSrc, /border-primary\/60 bg-primary\/15 text-foreground hover:bg-primary\/20/);
+  assert.equal(t('ko', 'chat.composerOfflineHint'), '오프라인 · ⚙을 눌러 연결');
+  assert.equal(
+    t('ko', 'chat.composerOfflinePlaceholder'),
+    '채팅이 꺼져 있습니다 — BYOK / MCP를 연결하거나 컨텍스트를 첨부해 작성하세요…',
+  );
 });
