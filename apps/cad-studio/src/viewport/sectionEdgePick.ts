@@ -10,7 +10,113 @@ function edgeIdentity(mesh: DisplayMesh, edge: DisplayEdge): string | null {
   return JSON.stringify([edge.names[0], adjacent.sort()]);
 }
 
-const samePoint = (a: Vec3, b: Vec3) => a.every((value, axis) => value === b[axis]);
+function samePoint(a: Vec3, b: Vec3) {
+  return a.every((value, axis) => value === b[axis]);
+}
+
+function sameSortedStrings(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const left = [...a].sort();
+  const right = [...b].sort();
+  return left.every((value, idx) => value === right[idx]);
+}
+
+/** True when a face was synthesized as a section cut cap rather than belonging to the source body. */
+export function isSectionCapFace(face: DisplayMesh['faces'][number] | undefined, from: number): boolean {
+  if (!face) return false;
+  return face.id === 'section-cap' || cutAfter(face.name, from);
+}
+
+function edgeMidpoint(edge: DisplayEdge): Vec3 {
+  return [
+    (edge.a[0] + edge.b[0]) * 0.5,
+    (edge.a[1] + edge.b[1]) * 0.5,
+    (edge.a[2] + edge.b[2]) * 0.5,
+  ];
+}
+
+function pointToSegmentDistSq(p: Vec3, a: Vec3, b: Vec3): number {
+  const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
+  const lenSq = abx * abx + aby * aby + abz * abz;
+  if (lenSq <= 1e-12) {
+    const dx = p[0] - a[0], dy = p[1] - a[1], dz = p[2] - a[2];
+    return dx * dx + dy * dy + dz * dz;
+  }
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * abx + (p[1] - a[1]) * aby + (p[2] - a[2]) * abz) / lenSq));
+  const cx = a[0] + t * abx - p[0], cy = a[1] + t * aby - p[1], cz = a[2] + t * abz - p[2];
+  return cx * cx + cy * cy + cz * cz;
+}
+
+function pointToEdgeDistSq(p: Vec3, edge: DisplayEdge): number {
+  return pointToSegmentDistSq(p, edge.a, edge.b);
+}
+
+/**
+ * Resolves a non-cap edge picked on a sectioned mesh (exact split OR clipped visual section)
+ * back to its original B-Rep edge index on `source` — supporting both straight and curved
+ * (e.g. cylindrical bore) edges as well as edges trimmed by the section plane (#1556).
+ */
+export function resolveSectionSourceEdge(
+  source: DisplayMesh,
+  shown: DisplayMesh,
+  shownEdgeIndex: number,
+  from: number,
+): { edge: number | null; cap: boolean } {
+  const edge = shown.edges[shownEdgeIndex];
+  if (!edge) return { edge: null, cap: false };
+  if (edge.faces.some(index => isSectionCapFace(shown.faces[index], from))) {
+    return { edge: null, cap: true };
+  }
+  const shownAdjNames = edge.faces
+    .map(index => shown.faces[index]?.name)
+    .filter((name): name is string => Boolean(name));
+  const hasNames = edge.names.length > 0;
+
+  let candidates: DisplayEdge[] = [];
+  if (hasNames && shownAdjNames.length >= 2) {
+    candidates = source.edges.filter(src => {
+      if (!sameSortedStrings(src.names, edge.names)) return false;
+      const srcAdj = src.faces
+        .map(index => source.faces[index]?.name)
+        .filter((name): name is string => Boolean(name));
+      return srcAdj.length === shownAdjNames.length && sameSortedStrings(srcAdj, shownAdjNames);
+    });
+  }
+  if (!candidates.length && hasNames) {
+    candidates = source.edges.filter(src => sameSortedStrings(src.names, edge.names));
+  }
+  if (!candidates.length && shownAdjNames.length >= 2) {
+    candidates = source.edges.filter(src => {
+      const srcAdj = src.faces
+        .map(index => source.faces[index]?.name)
+        .filter((name): name is string => Boolean(name));
+      return srcAdj.length === shownAdjNames.length && sameSortedStrings(srcAdj, shownAdjNames);
+    });
+  }
+  if (candidates.length === 1) {
+    return { edge: candidates[0].index, cap: false };
+  }
+  if (candidates.length > 1) {
+    const mid = edgeMidpoint(edge);
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    let secondDist = Infinity;
+    for (const cand of candidates) {
+      const d = pointToEdgeDistSq(mid, cand);
+      if (d < bestDist) {
+        secondDist = bestDist;
+        bestDist = d;
+        bestIdx = cand.index;
+      } else if (d < secondDist) {
+        secondDist = d;
+      }
+    }
+    if (bestIdx >= 0 && bestDist <= 1e-1 && bestDist < secondDist - 1e-6) {
+      return { edge: bestIdx, cap: false };
+    }
+  }
+  return { edge: null, cap: false };
+}
 
 /** A single axis Section can reuse a straight source edge only if both native endpoints survive. */
 export function retainedSectionEdges(source: DisplayMesh, shown: DisplayMesh, plane: SectionPlane, from: number) {

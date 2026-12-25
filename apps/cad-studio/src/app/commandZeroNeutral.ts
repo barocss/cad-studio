@@ -231,6 +231,10 @@ export function compactHudSteps(
   const dropLabels = REDUNDANT_ECHO_STEP_BY_CMD[cmdId];
   const out: HudStepItem[] = [];
 
+  const swappedRailRevolve = cmdId === 'rail-revolve' && values.order === 'ba';
+  const railProfileText = swappedRailRevolve ? steps.find(s => s.label === 'Profile')?.text : undefined;
+  const railGuideText = swappedRailRevolve ? steps.find(s => s.label === 'Rail')?.text : undefined;
+
   for (const step of steps) {
     if (dropLabels?.has(step.label)) continue;
     if (cmdId === 'face-thread' && step.label === 'Thread' && step.done) continue;
@@ -239,6 +243,10 @@ export function compactHudSteps(
     }
 
     let text = step.text;
+    if (swappedRailRevolve && railProfileText && railGuideText) {
+      if (step.label === 'Profile') text = railGuideText;
+      else if (step.label === 'Rail') text = railProfileText;
+    }
 
     if ((cmdId === 'offset-face' || cmdId === OFFSET_FACE_EDIT) && step.label === 'Face') {
       text = text

@@ -32,6 +32,7 @@ import { linkedInsetHistoryFailure, failedFeatureText, loftHistoryFailure, split
 import { applyInlineParameterBatch, renameParameter } from '@barocss/cad-model/engine';
 import { applyPromotedModelDimsToNodes } from '../viewport/modelSketchDimensions';
 import { isRectangleFinishResize, isRectangleFinishHeightResize, proveRectangleFinishResize } from './rectangleFinishResize';
+import { rebindFaceHostedSketches } from './faceHostedSketchRebind';
 import { runTnpRematchCheck, type TnpReviewQueueItem } from '../app/tnpReviewQueue';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
@@ -263,7 +264,7 @@ export function createHistoryFeatureApply({ model, owner, worker, changes }: Opt
     const previousSplit = workingDoc.nodes[editNode], nextSplit = editedNodes[editNode];
     const splitOutputChanged = previousSplit?.kind === 'split' && nextSplit?.kind === 'split'
       && previousSplit.outputSide !== nextSplit.outputSide;
-    const rawNext = { ...workingDoc, nodes: editedNodes };
+    const rawNext = rebindFaceHostedSketches(workingDoc, { ...workingDoc, nodes: editedNodes }, editNode);
     let next = splitOutputChanged ? prefixDoc(rawNext, rawNext.nodes.length) : rawNext;
     const candidate = preparePatternNodeCandidate(doc, next, editNode);
     if (candidate) { stageFeatureCandidate(candidate); return; }

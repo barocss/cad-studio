@@ -5009,7 +5009,18 @@ export function useStudioSessionController(options?: {
         return;
       }
     }
-    if (targetNode?.kind === 'surface-emboss' || targetNode?.kind === 'offset-plane' || targetNode?.kind === 'surface-extrude' || targetNode?.kind === 'trim-surface') {
+    if (
+      targetNode?.kind === 'surface-emboss'
+      || targetNode?.kind === 'offset-plane'
+      || targetNode?.kind === 'surface-extrude'
+      || targetNode?.kind === 'trim-surface'
+      || targetNode?.kind === 'band-surface'
+      || targetNode?.kind === 'blend-surface'
+      || targetNode?.kind === 'text'
+      || targetNode?.kind === 'text-relief'
+      || targetNode?.kind === 'cylindrical-wrap'
+      || targetNode?.kind === 'project-curve'
+    ) {
       const rawCmd = editCommand(index, docNow.current.nodes, docNow.current);
       if (rawCmd) {
         setMarker(null);
@@ -5022,7 +5033,9 @@ export function useStudioSessionController(options?: {
             ? withOffsetPlaneEditHandles(rawCmd, index, docNow.current.nodes)
             : targetNode.kind === 'surface-extrude'
               ? withSurfaceExtrudeEditHandles(rawCmd, index, docNow.current.nodes)
-              : withTrimSurfaceEditCommand(rawCmd, index, docNow.current.nodes);
+              : targetNode.kind === 'trim-surface'
+                ? withTrimSurfaceEditCommand(rawCmd, index, docNow.current.nodes)
+                : rawCmd;
         if (layout.dockCollapsed) layout.setDockCollapsed(false);
         if (!dockDocked) layout.setDockSheet(true);
         setRestart(wrapped);

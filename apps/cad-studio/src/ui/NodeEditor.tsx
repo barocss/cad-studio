@@ -19,6 +19,11 @@ import { nodeFilletType } from '../app/filletFamily';
 import { FilletTypeFields } from './FilletTypeFields';
 import { inspectCommittedSketchProjectionHealth } from '../sketch/associativeProjection';
 import { TierAKernelControls } from './TierAKernelControls';
+import {
+  augmentRailRevolveEditFields,
+  filterCellGridDuplicateEditFields,
+  validateCellGridNodeWallWidth,
+} from '../app/detailToolsGuards';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { dimNumber, featureLabel, nodeIndexOf, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { featureId } from '@barocss/cad-model/doc';
@@ -1095,9 +1100,11 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   };
   const screwPitch = smoothScrewPitchField(draft, index), screwAngle = smoothScrewAngleField(draft, index);
   const rawEditable = editFields(draft, index, effectiveParameters, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft });
+  const deduplicatedEditable = filterCellGridDuplicateEditFields(draft[index], rawEditable);
+  const augmentedEditable = augmentRailRevolveEditFields(draft, index, deduplicatedEditable);
   // Ensure `sheet-corner-relief` re-edit always exposes the Shape (Square/Round) selector (#1397).
   const editable: typeof rawEditable =
-    draft[index]?.kind === 'sheet-corner-relief' && !rawEditable.some(f => f.key === 'shape')
+    draft[index]?.kind === 'sheet-corner-relief' && !augmentedEditable.some(f => f.key === 'shape')
       ? [
           {
             kind: 'choice' as const,
@@ -1118,9 +1125,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   : n,
               ),
           },
-          ...rawEditable,
+          ...augmentedEditable,
         ]
-      : rawEditable;
+      : augmentedEditable;
   const cavityDimension = rectangularSweepCavityWidthField(nodes, index) ?? pairedRacetrackCavityDepthField(nodes, index);
   const formatCleanNum = (v: number): number => {
     if (!Number.isFinite(v)) return v;
@@ -1411,12 +1418,14 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const headerNode = hasInvalidNumber && original ? original : node;
   const activeFeatureTitle = headerNode ? formatTreeFeatureLabel(featureLabel(headerNode, index, nodes), locale) : '';
   const activeFeatureCode = node ? featureId(nodes, index) : '';
+  const cellGridWallCheck = validateCellGridNodeWallWidth(node, effectiveParameters);
+  const cellGridWallInvalid = !cellGridWallCheck.valid;
   const applyDisabledReason = resolveNodeEditorApplyDisabledReason({
     changed,
     ordinaryLocked,
     blockOppositeRadiusApply,
     incompleteInset,
-    hasInvalidNumber,
+    hasInvalidNumber: hasInvalidNumber || cellGridWallInvalid,
     hasLengthProblem: Boolean(lengthProblem),
     hasActiveEvaluationPending: current !== null && !current.error,
     hasExtrudeDraftError: Boolean(current !== null && node?.kind === 'extrude' && current.error?.historyField === 'draft'),
@@ -1424,9 +1433,11 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     hasEvaluationError,
   });
   const applyDisabled = applyDisabledReason !== null;
-  const applyDisabledReasonText = applyDisabledReason
-    ? formatNodeEditorApplyDisabledReason(applyDisabledReason, locale)
-    : null;
+  const applyDisabledReasonText = cellGridWallInvalid
+    ? t('cellGrid.validation.wallExceedsCell', { wall: cellGridWallCheck.wallWidth, cell: cellGridWallCheck.cellSize })
+    : applyDisabledReason
+      ? formatNodeEditorApplyDisabledReason(applyDisabledReason, locale)
+      : null;
   return (
     <div className="node-editor" onKeyDown={event => {
       if (event.key === 'Enter' && event.target instanceof HTMLElement && !event.target.closest('button')) {
@@ -2333,6 +2344,15 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       {!current && alignResult?.kind === 'ready' && <div className="small" role="status">{t('nodeEditor.alignPreview')}</div>}
       {!current && alignResult?.kind === 'error' && <FeatureFailureNotice error={alignResult.error} onAskAi={onAskAiRepair} />}
       {!current && liveNodePreviewResult?.kind === 'error' && <FeatureFailureNotice error={liveNodePreviewResult.error} onAskAi={onAskAiRepair} />}
+      {cellGridWallInvalid && (
+        <div
+          className="rounded-md border border-destructive/50 bg-destructive/10 px-2.5 py-1.5 text-[12px] text-destructive"
+          role="alert"
+          data-cell-grid-wall-error="true"
+        >
+          {t('cellGrid.validation.wallExceedsCell', { wall: cellGridWallCheck.wallWidth, cell: cellGridWallCheck.cellSize })}
+        </div>
+      )}
       <div ref={failureArea} className={current?.error?.linkedInsetFeature ? 'scroll-mb-2' : undefined}>
         {current?.error && !(node?.kind === 'extrude' && current.error.historyField === 'draft') && <FeatureFailureNotice id={guideGapError ? `${guideDescriptionId}-gap` : current.error.historyField ? historyErrorId : undefined} error={current.error} onAskAi={onAskAiRepair} onApplySafeRepair={(repair: SafeLimitRepair, resolved: ResolvedFeatureDiagnostic) => {
           const applied = applyDiagnosticSafeRepairToNodes(draft, index, current.error!, repair, resolved);

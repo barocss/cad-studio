@@ -259,3 +259,84 @@ test('#1523 Section View active interior edge pick resolves to source body edge 
  assert.equal(noticed, null, 'Retained original B-Rep edge resolved from Section View must not trigger pickFailure');
  assert.ok(selected && (selected as Selection).edges.length > 0, 'Fillet selection must include the picked interior edge');
 });
+
+test('Section View resolves curved & section-trimmed internal B-Rep edges while rejecting section cap edges (#1556)', async () => {
+  const { resolveSectionSourceEdge } = await import('../src/viewport/sectionEdgePick');
+  const { commandFieldLabel } = await import('../src/app/commandFieldLabel');
+  const { describeHistoryAction } = await import('../src/state/studioHistoryControls');
+
+  const sourceMesh = {
+    faces: [
+      { index: 0, id: 'f0', name: 'n1.top', kind: 'plane', normal: [0, 0, 1], centroid: [0, 0, 50], area: 1000 },
+      { index: 1, id: 'f1', name: 'n3.bore', kind: 'curved', normal: [1, 0, 0], centroid: [12, 0, 25], area: 800 },
+    ],
+    edges: [
+      {
+        index: 0,
+        names: ['n1.top|n3.bore'],
+        faces: [0, 1],
+        a: [12, 0, 50],
+        b: [12, 0, 50],
+        points: [12, 0, 50, 0, 12, 50, -12, 0, 50, 0, -12, 50],
+        nativeLine: false,
+      },
+    ],
+  } as unknown as Parameters<typeof resolveSectionSourceEdge>[0];
+
+  // Sectioned mesh has the bore edge clipped at Y=0 plus a synthesized cap face/edge
+  const shownMesh = {
+    faces: [
+      { index: 0, id: 'f0', name: 'n1.top', kind: 'plane', normal: [0, 0, 1], centroid: [0, -20, 50], area: 500 },
+      { index: 1, id: 'f1', name: 'n3.bore', kind: 'curved', normal: [1, 0, 0], centroid: [12, -5, 25], area: 400 },
+      { index: 2, id: 'section-cap', name: 'n9.cut', kind: 'plane', normal: [0, 1, 0], centroid: [0, 0, 25], area: 900 },
+    ],
+    edges: [
+      {
+        index: 0,
+        names: ['n1.top|n3.bore'],
+        faces: [0, 1],
+        a: [12, 0, 50],
+        b: [-12, 0, 50],
+        points: [12, 0, 50, 0, -12, 50, -12, 0, 50],
+        nativeLine: false,
+      },
+      {
+        index: 1,
+        names: ['n9.cut|n3.bore'],
+        faces: [1, 2],
+        a: [12, 0, 0],
+        b: [12, 0, 50],
+        nativeLine: true,
+      },
+    ],
+  } as unknown as Parameters<typeof resolveSectionSourceEdge>[1];
+
+  const boreRes = resolveSectionSourceEdge(sourceMesh, shownMesh, 0, 5);
+  assert.deepEqual(boreRes, { edge: 0, cap: false }, 'Curved internal bore edge clipped by Section View must resolve to source edge 0');
+
+  const capRes = resolveSectionSourceEdge(sourceMesh, shownMesh, 1, 5);
+  assert.deepEqual(capRes, { edge: null, cap: true }, 'Section cap edge must be flagged as cap and never selected');
+
+  // Variable fillet 'Start radius' localized via JSON i18n
+  assert.equal(commandFieldLabel('fillet', { type: 'edge', radiusMode: 'varying' }, 'radius', 'Radius', 'ko'), '시작 반지름');
+  assert.equal(commandFieldLabel('fillet', { type: 'edge', radiusMode: 'varying' }, 'radius', 'Radius', 'en'), 'Start radius');
+
+  // Deleting a multi-node subtracted solid body reports the terminal Subtract feature, not the first root sketch
+  const beforeDoc = {
+    format: 'barocss-cad-model' as const,
+    schema: 4 as const,
+    units: 'mm' as const,
+    parameters: {},
+    nodes: [
+      { id: 'n0', kind: 'sketch' as const, profile: 'rectangle' as const, min: [-40, -45] as [number, number], max: [40, 45] as [number, number] },
+      { id: 'n1', kind: 'extrude' as const, sketch: 0, height: 50 },
+      { id: 'n2', kind: 'sketch' as const, profile: 'circle' as const, center: [0, 0] as [number, number], radius: 12 },
+      { id: 'n3', kind: 'extrude' as const, sketch: 2, height: 90 },
+      { id: 'n4', kind: 'difference' as const, target: { node: 1, side: 'solid' as const }, tool: { node: 3, side: 'solid' as const } },
+    ],
+  };
+  const afterDoc = { ...beforeDoc, nodes: [] };
+  const koLabel = describeHistoryAction(beforeDoc, afterDoc, 'ko');
+  assert.ok(!koLabel.includes('직사각형'), `Undo toast must not mislabel deleted subtracted solid as root sketch: got "${koLabel}"`);
+  assert.ok(koLabel.includes('차집합') || koLabel.includes('Subtract'), `Undo toast should name the deleted Subtract solid: got "${koLabel}"`);
+});

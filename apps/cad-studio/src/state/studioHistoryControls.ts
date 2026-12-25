@@ -375,7 +375,7 @@ export function describeHistoryAction(
     const removedSlice = before.nodes.slice(removeIdx, removeIdx + diffCount);
     const removed = classifyNodeBatch(removedSlice, locale, before.nodes);
     if (removed) return studioT(locale, 'history.action.deleteFeature', { feature: removed });
-    if (removeIdx < after.nodes.length && removedSlice.length > 0) {
+    if ((removeIdx < after.nodes.length || removedSlice.length > 1) && removedSlice.length > 0) {
       const removedNode = removedSlice[removedSlice.length - 1]!;
       return studioT(locale, 'history.action.deleteFeature', {
         feature: localizeFeatureLabel(featureLabel(removedNode, removeIdx + removedSlice.length - 1, before.nodes), locale),

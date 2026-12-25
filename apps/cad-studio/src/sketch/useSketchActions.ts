@@ -31,6 +31,7 @@ import type { Dim, SketchOffsetCornerStyle, SketchOffsetSide } from '@barocss/ca
 import { emptyDirect } from '../app/directGeometry';
 import { draftShapeOrder, sketchRegion, detachSketchLink, sketchCutInputs, sketchFinishInputs, switchToPickingTool } from '../app/sketchControls';
 import { restoreNativeSlotShape, restoreNativeSlotsOnReopen } from './restoreNativeSlots';
+import { captureAuthoredSketchSource, restoreAuthoredSketchSource } from './authoredSketchSource';
 import { emptySel } from '../app/studioConstants';
 import { useCallback, useRef, useState } from 'react';
 import { currentPocketSketch, resolveAssociativeSketch } from '@barocss/cad-model/engine';
@@ -653,8 +654,9 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     try { reopened = sketchShapes(node, sourceDoc.parameters); }
     catch (error) { setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotOpen'), hint: error instanceof Error ? error.message.replace(/^\[[A-Z_]+\] /, '') : String(error), detail: '' }); return; }
     const { shape: rawShape, done: rawDone, positional } = reopened;
-    const shape = restoreNativeSlotShape(rawShape);
-    const done = rawDone ? restoreNativeSlotsOnReopen(rawDone) : rawDone;
+    const authoredRestored = restoreAuthoredSketchSource(node, { shape: rawShape, done: rawDone });
+    const shape = restoreNativeSlotShape(authoredRestored.shape);
+    const done = authoredRestored.done ? restoreNativeSlotsOnReopen(authoredRestored.done) : authoredRestored.done;
     let plane: SketchPlane = node.plane ? { origin: [...node.plane.origin], normal: [...node.plane.normal], xAxis: [...node.plane.xAxis] } : xyPlane();
     let constructionAnchor: SketchAnchor | undefined;
     if (node.planeRef !== undefined) {
@@ -697,7 +699,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       ? { kind: 'face' as const, offset: 0, face: { plane, base: node.on, outline: reopenedOutline } }
       : undefined);
     const anchor = constructionAnchor ?? faceAnchor;
-    const baseDraft = switchToPickingTool({ plane, tool: 'select', shape, done, base: floor?.face.base ?? (node.association ? node.on ?? node.association.source : null), ...(anchor ? { anchor } : {}), editNode: index, ...(reopened.band ? { band: reopened.band } : {}), ...(reopened.offsets ? { offsets: reopened.offsets } : {}), ...(reopened.offsetSeq !== undefined ? { offsetSeq: reopened.offsetSeq } : {}), ...(shape?.ids?.length ? { mainIds: shape.ids } : {}), ...(node.association ? { association: node.association } : {}), ...(positional ? { positional } : {}) }, 'select');
+    const baseDraft = switchToPickingTool({ plane, tool: 'select', shape, done, ...(authoredRestored.selectedRegionIds?.length ? { selectedRegionIds: authoredRestored.selectedRegionIds } : {}), base: floor?.face.base ?? (node.association ? node.on ?? node.association.source : null), ...(anchor ? { anchor } : {}), editNode: index, ...(reopened.band ? { band: reopened.band } : {}), ...(reopened.offsets ? { offsets: reopened.offsets } : {}), ...(reopened.offsetSeq !== undefined ? { offsetSeq: reopened.offsetSeq } : {}), ...(shape?.ids?.length ? { mainIds: shape.ids } : {}), ...(node.association ? { association: node.association } : {}), ...(positional ? { positional } : {}) }, 'select');
     const reopenedRefs = node.projectedRefs ?? stored.projectedRefs;
     const draft = reopenedRefs?.length ? withSketchProjectedRefs(baseDraft, [...reopenedRefs]) : baseDraft;
     reopenedDraft.current = { doc: sourceDoc, source: stored, draft, recoveredLengths: new WeakSet() };
@@ -874,6 +876,8 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     let baseProfileNode: SketchNode;
     let joinedEquationCurveUsed = false;
     let usedOpenProfile = false;
+    let autoResolvedOverlap = false;
+    let resolvedSelectedRegionIds: readonly string[] | undefined;
     let profileKindForBezier: SketchNode['profile'] = 'text';
     if (!banded && !hasGeometry && textItems.length > 0) {
       baseProfileNode = { kind: 'sketch', profile: 'text', texts: textItems } as SketchNode;
@@ -882,6 +886,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       const selectedRegionIds = sketch.selectedRegionIds?.length
         ? reconcileSelectedRegionIds(getSketchShapes(sketch), shapes, sketch.selectedRegionIds)
         : undefined;
+      resolvedSelectedRegionIds = selectedRegionIds;
       // Honor explicit Paint Bucket region selection/exclusion on BOTH Finish (`완료`) and Extrude
       // so excluded holes/regions stay excluded after finishing the sketch (#1307), while sketches
       // without explicit `selectedRegionIds` continue preserving all closed shapes (#2D-3).
@@ -892,7 +897,10 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
           allowNested,
           ...(selectedRegionIds?.length ? { selectedRegionIds } : {}),
         });
-        if (smart.ok) return { node: smart.node };
+        if (smart.ok) {
+          autoResolvedOverlap = smart.autoResolvedOverlap;
+          return { node: smart.node };
+        }
         if (allowOpenFinish) {
           usedOpenProfile = true;
           return openProfileOf(shapes, sketch.plane, docWithParams.parameters, {
@@ -965,11 +973,18 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       }
     }
     const reconciledProjectedRefs = reconcileProjectedRefsForSketchNode(getSketchProjectedRefs(sketch), baseProfileNode);
+    const authoredSource = !banded
+      ? captureAuthoredSketchSource(shapes, baseProfileNode, {
+          autoResolvedOverlap,
+          ...(resolvedSelectedRegionIds?.length ? { selectedRegionIds: resolvedSelectedRegionIds } : {}),
+        })
+      : undefined;
     const node = {
       ...(refs.length ? { ...baseProfileNode, construction: refs } : baseProfileNode),
       ...(sketch.offsets?.length ? { offsets: sketch.offsets } : {}),
       ...(sketch.offsetSeq !== undefined ? { offsetSeq: sketch.offsetSeq } : {}),
       ...(reconciledProjectedRefs?.length ? { projectedRefs: reconciledProjectedRefs } : {}),
+      ...(authoredSource ? { authoredSource } : {}),
     } as SketchNode;
     const face = sketch.anchor;
     const pocketFloor = !sketch.association && node.profile === 'rectangle' && !node.regions?.length && !node.holes?.length
