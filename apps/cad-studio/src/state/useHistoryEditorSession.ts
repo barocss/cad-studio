@@ -30,6 +30,10 @@ export function useHistoryEditorSession(doc: StudioDoc, openIntent: RefObject<Op
 
   const setEditNode = useCallback((index: number | null) => {
     opener.current = null;
+    if (index === null) {
+      nodeEditorDraft.current = null;
+      setHasNodeEditorDraft(false);
+    }
     setIndex(index);
   }, []);
   const openFromHistory = (index: number, button: HTMLButtonElement) => {
@@ -49,6 +53,8 @@ export function useHistoryEditorSession(doc: StudioDoc, openIntent: RefObject<Op
     const target = opener.current;
     if (target?.index === editNode && target.doc === doc) restoreEditorFocusAfterClose(target.button);
     opener.current = null;
+    nodeEditorDraft.current = null;
+    setHasNodeEditorDraft(false);
     discardDrafts();
     setIndex(null);
   };

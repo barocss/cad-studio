@@ -476,7 +476,7 @@ export function useStudioWorkspaceAndExport({ core, lifecycle, evalAndCommits, t
     skeleton: sketch3dInputActive && skel.session ? { availability: skel.historyAvailable, undo: skel.undo, redo: skel.redo } : null,
     jointPose: joints.poseHistory,
     inspection: inspectionHistory,
-    featureDraft: hasNodeEditorDraft ? { dirty: true, undo: () => nodeEditorDraft.current?.reset?.() } : null,
+    featureDraft: editNode !== null && hasNodeEditorDraft ? { dirty: true, undo: () => nodeEditorDraft.current?.reset?.() } : null,
   });
 
   return {
