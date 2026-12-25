@@ -60,9 +60,9 @@ function numericDimVal(raw: unknown): number | null {
 }
 
 /**
- * Keeps `made.values` (`w`, `d`, `h`) synchronized when Class 1 parametric inverse (`+0` history)
- * updates a `box` primitive's `extrude.height` or underlying rectangle `sketch` so the timeline
- * node label (`Box W×D×H` / `박스 W×D×H`) immediately reflects the new dimensions (#1317).
+ * Keeps `made.values` (`w`, `d`, `h` for Box; `r`, `h` for Cylinder) synchronized when Class 1
+ * parametric inverse (`+0` history) updates a primitive's `extrude.height` or underlying `sketch`
+ * so the timeline node label (`Box W×D×H` / `Cylinder ØD×H`) immediately reflects the new dimensions (#1317, #1592).
  */
 export function syncParametricBoxMadeValues(doc: StudioDoc, targetNodeIndex: number): StudioDoc {
   const nodes = doc.nodes;
@@ -70,21 +70,21 @@ export function syncParametricBoxMadeValues(doc: StudioDoc, targetNodeIndex: num
   const target = nodes[targetNodeIndex];
   if (!target) return doc;
 
-  // Locate the owning `extrude` with `made.command === 'box'` (either target itself or an extrude consuming target sketch).
-  let boxExtrudeIndex = -1;
-  if (target.kind === 'extrude' && target.made?.command === 'box') {
-    boxExtrudeIndex = targetNodeIndex;
+  // Locate the owning `extrude` with `made.command === 'box' | 'cylinder'` (either target itself or an extrude consuming target sketch).
+  let primExtrudeIndex = -1;
+  if (target.kind === 'extrude' && (target.made?.command === 'box' || target.made?.command === 'cylinder')) {
+    primExtrudeIndex = targetNodeIndex;
   } else if (target.kind === 'sketch') {
     for (let i = targetNodeIndex + 1; i < nodes.length; i++) {
       const n = nodes[i];
-      if (n.kind === 'extrude' && n.sketch === targetNodeIndex && n.made?.command === 'box') {
-        boxExtrudeIndex = i;
+      if (n.kind === 'extrude' && n.sketch === targetNodeIndex && (n.made?.command === 'box' || n.made?.command === 'cylinder')) {
+        primExtrudeIndex = i;
         break;
       }
     }
   }
-  if (boxExtrudeIndex < 0) return doc;
-  const extrudeNode = nodes[boxExtrudeIndex];
+  if (primExtrudeIndex < 0) return doc;
+  const extrudeNode = nodes[primExtrudeIndex];
   if (extrudeNode.kind !== 'extrude' || !extrudeNode.made) return doc;
 
   const sketchNode = nodes[extrudeNode.sketch];
@@ -99,7 +99,7 @@ export function syncParametricBoxMadeValues(doc: StudioDoc, targetNodeIndex: num
       changed = true;
     }
   }
-  if (sketchNode?.kind === 'sketch' && sketchNode.profile === 'rectangle') {
+  if (extrudeNode.made.command === 'box' && sketchNode?.kind === 'sketch' && sketchNode.profile === 'rectangle') {
     const x0 = numericDimVal(sketchNode.min[0]);
     const y0 = numericDimVal(sketchNode.min[1]);
     const x1 = numericDimVal(sketchNode.max[0]);
@@ -118,10 +118,26 @@ export function syncParametricBoxMadeValues(doc: StudioDoc, targetNodeIndex: num
         changed = true;
       }
     }
+  } else if (extrudeNode.made.command === 'cylinder' && sketchNode?.kind === 'sketch' && sketchNode.profile === 'circle') {
+    const rNum = numericDimVal(sketchNode.radius);
+    if (rNum !== null) {
+      const roundedR = Math.round(Math.abs(rNum) * 1000) / 1000;
+      if (nextValues.r !== roundedR) {
+        nextValues.r = roundedR;
+        changed = true;
+      }
+      if ('d' in nextValues) {
+        const roundedD = Math.round(roundedR * 2 * 1000) / 1000;
+        if (nextValues.d !== roundedD) {
+          nextValues.d = roundedD;
+          changed = true;
+        }
+      }
+    }
   }
   if (!changed) return doc;
   const nextNodes = nodes.slice();
-  nextNodes[boxExtrudeIndex] = {
+  nextNodes[primExtrudeIndex] = {
     ...extrudeNode,
     made: {
       ...extrudeNode.made,

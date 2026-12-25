@@ -17,6 +17,9 @@ import {
 import { printSelection, printViewportProps } from '../src/viewport/usePrintViewport';
 import { sceneSelection } from '../src/viewport/sceneSelection';
 import type { ViewportProps } from '../src/viewport/Viewport';
+import { syncParametricBoxMadeValues } from '../src/app/directEditInverseBridge';
+import { resolveEmbossOutwardDirection } from '../src/viewport/gizmos/historyEditGizmo';
+import { isMultiTargetPickCommand } from '../src/app/commandFirstProfile';
 
 function evalBodies(doc: StudioDoc): BodyResult[] {
   const res = evaluateDoc(doc, 1);
@@ -498,4 +501,32 @@ test('InlineModelDimension: renders alert and aria-invalid when slot width edit 
   assert.match(html, /aria-invalid="true"/);
   assert.match(html, /role="alert"/);
   assert.match(html, /Slot width uses a fixed numeric dimension and cannot bind parameter \(W\)\./);
+});
+
+test('Wave 25A (#1592): cylinder parametric inverse syncs made.values radius, emboss cylinder normal points outward (-Y), and replace-face exits multi-target trap', () => {
+  const cylDoc: StudioDoc = {
+    ...emptyDoc(),
+    nodes: [
+      { kind: 'sketch', profile: 'circle', center: [40, 40], radius: 11, plane: 'xy' },
+      { kind: 'extrude', sketch: 0, height: 40, made: { command: 'cylinder', values: { r: 15, h: 40, x: 40, y: 40, z: 0 } } },
+    ],
+  };
+  const synced = syncParametricBoxMadeValues(cylDoc, 0);
+  const ext = synced.nodes[1];
+  assert.equal(ext.kind, 'extrude');
+  assert.equal((ext.made?.values as Record<string, unknown>)?.r, 11);
+  assert.equal((ext.made?.values as Record<string, unknown>)?.h, 40);
+
+  const cylFace = {
+    kind: 'cylinder',
+    normal: [0, 0, -1],
+    centroid: [0, 0, 20],
+    exact: { kind: 'cylinder', origin: [0, 0, 0], axis: [0, 0, 1], r: 20, out: 1 },
+  } as unknown as BodyResult['mesh']['faces'][number];
+  const outDir = resolveEmbossOutwardDirection(cylFace, { origin: [0, -22, 20], normal: [0, -1, 0] });
+  assert.ok(Math.abs(outDir[0]) < 1e-6);
+  assert.ok(outDir[1] < -0.99, `expected -Y outward normal, got ${JSON.stringify(outDir)}`);
+  assert.ok(Math.abs(outDir[2]) < 1e-6);
+
+  assert.equal(isMultiTargetPickCommand('replace-face'), false, 'replace-face launches on 1st face instead of trapping in BULK ACTIONS');
 });

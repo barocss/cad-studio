@@ -469,5 +469,8 @@
   "hud.step.referencePlane": "참조 평면",
   "hud.stepText.pickTiltedFaceOtherSolid": "다른 솔리드의 기울어진 면을 선택하세요.",
   "hud.stepText.pickParallelFaceOtherSolid": "다른 솔리드의 평행한 면을 선택하세요.",
-  "hud.guidance.hint.surfaceEmboss": "솔리드 바디에서 대상 면을 하나 이상 선택하세요."
+  "hud.guidance.hint.surfaceEmboss": "솔리드 바디에서 대상 면을 하나 이상 선택하세요.",
+  "hud.shell.openFacesLabel": "개방 면",
+  "hud.shell.openFacesEmptyHint": "뷰포트에서 개방할 면을 클릭하세요 (비워 두면 닫힌 중공 쉘로 생성됩니다).",
+  "hud.shell.removeOpenFace": "개방 면 제거: {face}"
 }

@@ -75,12 +75,12 @@ export function MultiBodyInspector({
       {/* Bulk Visibility, Lock & Ghost Controls */}
       <div className="insp-group">
         <div className="insp-row-head">
-          <span className="insp-group-title">Bulk Actions</span>
+          <span className="insp-group-title">{t('inspector.bulk.title')}</span>
           <span className="insp-pill" data-multi-body-badge>
-            {count} bodies
+            {t('inspector.bulk.bodyCount', { count })}
           </span>
         </div>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Bulk visibility and lock actions">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('inspector.bulk.title')}>
           <Button
             type="button"
             size="xs"
@@ -92,7 +92,7 @@ export function MultiBodyInspector({
             }}
           >
             <Icon name={allHidden ? 'visibility' : 'visibility_off'} small />
-            {allHidden ? 'Show All' : 'Hide All'}
+            {allHidden ? t('inspector.bulk.showAll') : t('inspector.bulk.hideAll')}
           </Button>
           <Button
             type="button"
@@ -105,7 +105,7 @@ export function MultiBodyInspector({
             }}
           >
             <Icon name={allLocked ? 'lock_open' : 'lock'} small />
-            {allLocked ? 'Unlock All' : 'Lock All'}
+            {allLocked ? t('inspector.bulk.unlockAll') : t('inspector.bulk.lockAll')}
           </Button>
           <Button
             type="button"
@@ -118,7 +118,7 @@ export function MultiBodyInspector({
             }}
           >
             <Icon name="ghost" small />
-            {allGhost ? 'Disable Ghost' : 'Ghost All'}
+            {allGhost ? t('inspector.bulk.disableGhost') : t('inspector.bulk.ghostAll')}
           </Button>
         </div>
         {anyLocked && (
@@ -131,9 +131,9 @@ export function MultiBodyInspector({
       {/* Bulk Physical Material */}
       <div className="insp-group">
         <div className="insp-row-head">
-          <span className="insp-group-title">Physical Material</span>
+          <span className="insp-group-title">{t('inspector.bulk.physicalMaterial')}</span>
           <span className="insp-density-tag">
-            {mixedMaterial ? 'Mixed' : `All ${count}`}
+            {mixedMaterial ? t('inspector.bulk.mixed') : t('inspector.bulk.allCount', { count })}
           </span>
         </div>
         <div className="insp-material-row">

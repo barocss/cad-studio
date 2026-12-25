@@ -73,7 +73,6 @@ export const MULTI_TARGET_PICK_COMMANDS: ReadonlySet<string> = new Set([
   'frame-miter',
   'frame-cope',
   'gusset',
-  'replace-face',
   'pivot-face',
   'tab-and-slot',
   'center-between-faces',

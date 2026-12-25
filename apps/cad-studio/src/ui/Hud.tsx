@@ -134,6 +134,7 @@ interface Props {
   onAskAiRepair?(resolved: ResolvedFeatureDiagnostic): void;
   onFocusDiagnosticEntity?(entity: ResolvedDiagnosticEntity, resolved: ResolvedFeatureDiagnostic): void;
   onSwapCombineBodies?(owner: Active): void;
+  onRemoveShellOpenFace?(owner: Active, faceIndex: number): void;
   onSwitchTransformMode?(mode: 'move' | 'rotate' | 'scale'): void;
   onEditGuideSketch?(sketchIndex: number): void;
   onEditGuideSkeleton?(skeletonIndex: number): void;
@@ -241,7 +242,7 @@ export function resolveHudMultiRegionCount(active: Pick<Active, 'cmd' | 'ctx' | 
 
 /** The floating command HUD: few fields, keyboard-first, with the kernel’s answer inline. (G12f: its fields, choices and
  * actions studio-ui's Input, Select and Button, at the HUD's 26 px in the studio's mono type.) */
-export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onPatchValues, onSliderDrag, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onToggleTangentPropagation, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onApplyOverflowRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, onSwitchTransformMode, onEditGuideSketch, onEditGuideSkeleton, onCreateGuideSketch, onCreate3DGuideSketch, contactStop, onHelp }: Props) {
+export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onPatchValues, onSliderDrag, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onToggleTangentPropagation, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onApplyOverflowRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, onRemoveShellOpenFace, onSwitchTransformMode, onEditGuideSketch, onEditGuideSkeleton, onCreateGuideSketch, onCreate3DGuideSketch, contactStop, onHelp }: Props) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const active = useStoreValue(store);
@@ -1133,8 +1134,21 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             (active.cmd.id === 'trim-surface' && field.key === 'offset')
             || (active.cmd.id === 'edit' && active.cmd.icon === 'cad-trim-surface' && field.key === 'offset')
             || (active.cmd.id === 'offset-surface' && field.key === 'distance')
+            || ((active.cmd.id === 'offset-face' || active.cmd.id === 'offset-face-edit') && field.key === 'd')
             || (active.cmd.id === 'gusset' && field.key === 'offset')
             || (active.cmd.id === 'fit-mesh-section' && field.key === 'offset');
+          const isDraftAngleHudField =
+            numberRule === 'draft-angle'
+            || field.key === 'draft'
+            || active.cmd.id === 'draft'
+            || active.cmd.id === 'draft-edit';
+          const isPositiveFullAngleDeg =
+            field.kind === 'deg' && (
+              field.key === 'span'
+              || active.cmd.id === 'revolve'
+              || active.cmd.id === 'circular-pattern'
+              || active.cmd.id === 'circular-feature-pattern'
+            );
           const sMax = isSignedSurfaceOffset
             ? Math.max(25, Math.ceil(Math.abs(curNum) * 2.5))
             : Number.isFinite(rawMax) && Number(rawMax) <= 360
@@ -1142,7 +1156,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               : diagSafeMax !== null
                 ? diagSafeMax
                 : field.kind === 'deg'
-                  ? 90
+                  ? (isDraftAngleHudField ? 44 : 360)
                   : active.cmd.id === 'frame'
                     ? Math.max(200, Math.ceil(Math.abs(curNum) * 2.5))
                     : preview === 'error'
@@ -1152,7 +1166,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             ? -sMax
             : Number.isFinite(resolvedMinB)
               ? resolvedMinB
-              : field.kind === 'deg' ? -44 : 0.1;
+              : field.kind === 'deg'
+                ? (isDraftAngleHudField ? -44 : isPositiveFullAngleDeg ? 1 : -360)
+                : 0.1;
           const rawStep = resolveHudNumericStep({
             cmdId: active.cmd.id,
             field,
@@ -1499,6 +1515,46 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             </Button>
           </div>
         </InspectorCallout>
+      )}
+      {active.cmd.id === 'shell' && (
+        <div className="mb-2 flex flex-col gap-1.5 rounded-md border border-border/60 bg-muted/20 px-2.5 py-2" data-hud-shell-open-faces="true">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-foreground">{t('hud.shell.openFacesLabel')}</span>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {active.ctx.selection.faces.length}
+            </span>
+          </div>
+          {active.ctx.selection.faces.length > 0 ? (
+            <div className="flex flex-wrap gap-1">
+              {active.ctx.selection.faces.map((fSel, idx) => {
+                const face = active.ctx.bodies[fSel.body]?.mesh.faces[fSel.face];
+                const rawName = face?.name ? humanizeFaceName(face.name, active.ctx.doc) : `Face #${fSel.face + 1}`;
+                const displayName = translateHudStepText(locale, rawName);
+                return (
+                  <span
+                    key={`${fSel.body}:${fSel.face}:${idx}`}
+                    className="inline-flex items-center gap-1 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[11.5px] text-foreground"
+                    data-hud-shell-open-face={fSel.face}
+                  >
+                    <span className="max-w-[140px] truncate" title={displayName}>{displayName}</span>
+                    {onRemoveShellOpenFace && (
+                      <button
+                        type="button"
+                        className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                        aria-label={t('hud.shell.removeOpenFace', { face: displayName })}
+                        onClick={() => onRemoveShellOpenFace(active, idx)}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+          ) : (
+            <span className="text-[11.5px] text-muted-foreground">{t('hud.shell.openFacesEmptyHint')}</span>
+          )}
+        </div>
       )}
       {domainGuards.knurlOutOfRange ? (
         <InspectorCallout tone="error" data-hud-domain-guard-error="true" data-hud-knurl-out-of-range={domainGuards.knurlOutOfRange.fieldKey}>

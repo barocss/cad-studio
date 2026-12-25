@@ -436,5 +436,7 @@
   "emboss.error.selfIntersects": "Surface emboss geometry folds or self-intersects at high curvature. Reduce the depth or adjust the profile position.",
   "deleteFace.healThroughHole": "Heal through hole",
   "prereq.reason.unexplodedTextSketch": "This sketch contains unexploded text: run Explode text first to turn it into profile curves.",
-  "prereq.reason.unexplodedTextSketchIndexed": "Sketch {index} contains unexploded text: run Explode text first."
+  "prereq.reason.unexplodedTextSketchIndexed": "Sketch {index} contains unexploded text: run Explode text first.",
+  "tnpReview.downstreamWarnTitle": "Parent updated — downstream feature needs repair ({feature})",
+  "tnpReview.downstreamWarnHint": "The parent feature was applied. Select the downstream feature in the timeline to re-pick its lost edge or face references."
 }

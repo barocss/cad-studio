@@ -159,6 +159,68 @@ export interface ResolveIdleEditCommandInput {
 }
 
 /**
+ * Resolves the true outward surface normal for `surface-emboss` on both planar and curved
+ * (e.g. cylindrical) target faces (#1592). On a full 360° cylinder face, `face.normal` is a
+ * degenerate/seam vector (often `-Z`); projecting from the cylinder axis toward the sketch plane
+ * origin (or using the sketch plane normal oriented outward) aligns the depth gizmo accurately.
+ */
+export function resolveEmbossOutwardDirection(
+  face: BodyResult['mesh']['faces'][number] | undefined,
+  sketchPlane?: { readonly origin?: readonly [number, number, number]; readonly normal?: readonly [number, number, number] } | null,
+): Vec3 {
+  if (face?.exact?.kind === 'cylinder') {
+    const cyl = face.exact as {
+      readonly origin?: readonly [number, number, number];
+      readonly axis?: readonly [number, number, number];
+      readonly out?: number;
+    };
+    const orig = cyl.origin;
+    const ax = cyl.axis;
+    const skOrig = sketchPlane?.origin;
+    if (orig && ax && skOrig) {
+      const axLen = Math.hypot(ax[0], ax[1], ax[2]);
+      if (axLen > 1e-6) {
+        const ux = ax[0] / axLen, uy = ax[1] / axLen, uz = ax[2] / axLen;
+        const dx = skOrig[0] - orig[0], dy = skOrig[1] - orig[1], dz = skOrig[2] - orig[2];
+        const proj = dx * ux + dy * uy + dz * uz;
+        const rx = dx - proj * ux, ry = dy - proj * uy, rz = dz - proj * uz;
+        const rLen = Math.hypot(rx, ry, rz);
+        if (rLen > 1e-6) {
+          const outSign = (cyl.out ?? 1) < 0 ? -1 : 1;
+          return [(rx / rLen) * outSign, (ry / rLen) * outSign, (rz / rLen) * outSign];
+        }
+      }
+    }
+    if (sketchPlane?.normal) {
+      const pn = sketchPlane.normal;
+      const pLen = Math.hypot(pn[0], pn[1], pn[2]);
+      if (pLen > 1e-6) {
+        let nx = pn[0] / pLen, ny = pn[1] / pLen, nz = pn[2] / pLen;
+        if (orig && skOrig) {
+          const dot = (skOrig[0] - orig[0]) * nx + (skOrig[1] - orig[1]) * ny + (skOrig[2] - orig[2]) * nz;
+          if (dot < 0) { nx = -nx; ny = -ny; nz = -nz; }
+        }
+        return [nx, ny, nz];
+      }
+    }
+  }
+  if (face && face.kind === 'plane') {
+    const nLen = Math.hypot(face.normal[0], face.normal[1], face.normal[2]);
+    if (nLen > 1e-6) return [face.normal[0] / nLen, face.normal[1] / nLen, face.normal[2] / nLen];
+  }
+  if (sketchPlane?.normal) {
+    const pn = sketchPlane.normal;
+    const pLen = Math.hypot(pn[0], pn[1], pn[2]);
+    if (pLen > 1e-6) return [pn[0] / pLen, pn[1] / pLen, pn[2] / pLen];
+  }
+  if (face) {
+    const nLen = Math.hypot(face.normal[0], face.normal[1], face.normal[2]);
+    if (nLen > 1e-6) return [face.normal[0] / nLen, face.normal[1] / nLen, face.normal[2] / nLen];
+  }
+  return [0, 0, 1];
+}
+
+/**
  * Attaches the target-face-normal depth arrow handle (and text origin puck when text-sourced)
  * to a `surface-emboss` history edit command so timeline/tree re-edit mounts the exact same
  * in-canvas 3D gizmos and floating input chip as creation (#1390).
@@ -170,11 +232,15 @@ export function withSurfaceEmbossEditHandles(
 ): Command {
   const targetNode = nodes[index];
   if (!targetNode || targetNode.kind !== 'surface-emboss') return baseEdit;
+  const sketchNode = typeof targetNode.sketch === 'number' ? nodes[targetNode.sketch] : undefined;
+  const embossSketchPlane = sketchNode?.kind === 'sketch' && sketchNode.plane && typeof sketchNode.plane === 'object'
+    ? (sketchNode.plane as { readonly origin?: readonly [number, number, number]; readonly normal?: readonly [number, number, number] })
+    : targetNode.text?.plane;
   return {
     ...baseEdit,
     handles: (c, v) => {
       const existing = baseEdit.handles?.(c, v) ?? [];
-      if (existing.length > 0) return existing;
+      if (existing.length > 0 && !embossSketchPlane) return existing;
       const out: HandleSpec[] = [];
       const ownerBody = c.bodies.find(b => refOf(b).node === index)
         ?? c.bodies.find(b => refOf(b).node === targetNode.parent.node)
@@ -185,8 +251,8 @@ export function withSurfaceEmbossEditHandles(
       let face = targetNames.length > 0
         ? meshFaces.find(f => targetNames.some(tn => f.name === tn || f.name.startsWith(`${tn}+`) || f.name.startsWith(`${tn}#`)))
         : undefined;
-      if (!face && targetNode.text?.plane?.normal) {
-        const pn = targetNode.text.plane.normal;
+      if (!face && embossSketchPlane?.normal) {
+        const pn = embossSketchPlane.normal;
         let bestDot = -Infinity;
         for (const f of meshFaces) {
           const d = f.normal[0] * pn[0] + f.normal[1] * pn[1] + f.normal[2] * pn[2];
@@ -204,16 +270,14 @@ export function withSurfaceEmbossEditHandles(
       }
       const { min, max } = ownerBody.mesh.bounds;
       const fallbackCentroid: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, max[2]];
-      const centroid: Vec3 = face
-        ? [face.centroid[0], face.centroid[1], face.centroid[2]]
-        : targetNode.text?.plane?.origin
-          ? [targetNode.text.plane.origin[0], targetNode.text.plane.origin[1], targetNode.text.plane.origin[2]]
-          : fallbackCentroid;
-      const baseNormal: Vec3 = face
-        ? [face.normal[0], face.normal[1], face.normal[2]]
-        : targetNode.text?.plane?.normal
-          ? [targetNode.text.plane.normal[0], targetNode.text.plane.normal[1], targetNode.text.plane.normal[2]]
-          : [0, 0, 1];
+      const baseNormal: Vec3 = resolveEmbossOutwardDirection(face, embossSketchPlane);
+      const centroid: Vec3 = face?.exact?.kind === 'cylinder' && embossSketchPlane?.origin
+        ? [embossSketchPlane.origin[0], embossSketchPlane.origin[1], embossSketchPlane.origin[2]]
+        : face
+          ? [face.centroid[0], face.centroid[1], face.centroid[2]]
+          : embossSketchPlane?.origin
+            ? [embossSketchPlane.origin[0], embossSketchPlane.origin[1], embossSketchPlane.origin[2]]
+            : fallbackCentroid;
 
       if (v.mode !== 'split-face') {
         const depth = Number(v.depth ?? 2);
@@ -1014,20 +1078,22 @@ export function withExtendSurfaceEditHandles(
   return {
     ...baseEdit,
     handles: (c, v) => {
-      const existing = baseEdit.handles?.(c, v) ?? [];
-      if (existing.length > 0) return existing;
       const ownerBody = c.bodies.find(b => refOf(b).node === index)
         ?? c.bodies.find(b => refOf(b).node === targetNode.parent.node)
         ?? c.bodies[0];
-      if (!ownerBody) return [];
+      if (!ownerBody) return baseEdit.handles?.(c, v) ?? [];
       const dist = Number(v.distance ?? targetNode.distance ?? 10);
       if (!Number.isFinite(dist) || dist <= 0) return [];
       const { min, max } = ownerBody.mesh.bounds;
       const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
       const edgeName = targetNode.edges?.[0];
-      const matchedEdge = edgeName
-        ? ownerBody.mesh.edges.find(e => e.names.includes(edgeName))
-        : undefined;
+      // Prefer the current extended boundary edge on the committed extended body (#1586)
+      // rather than the pre-commit edge position.
+      const matchedEdge = (edgeName
+        ? ownerBody.mesh.edges.find(e => e.boundary && e.names.includes(edgeName))
+          ?? ownerBody.mesh.edges.find(e => e.names.includes(edgeName))
+        : undefined)
+        ?? ownerBody.mesh.edges.find(e => e.boundary);
       if (matchedEdge) {
         const mid: Vec3 = [
           (matchedEdge.a[0] + matchedEdge.b[0]) / 2,
@@ -1050,7 +1116,7 @@ export function withExtendSurfaceEditHandles(
         const dir: Vec3 = oLen > 1e-6 ? [ox / oLen, oy / oLen, oz / oLen] : [1, 0, 0];
         return [{
           key: 'distance',
-          at: [mid[0] + dir[0] * Math.min(dist, 20), mid[1] + dir[1] * Math.min(dist, 20), mid[2] + dir[2] * Math.min(dist, 20)],
+          at: mid,
           dir,
           min: 0.1,
           step: 1,
@@ -1067,6 +1133,139 @@ export function withExtendSurfaceEditHandles(
         min: 0.1,
         step: 1,
       }];
+    },
+  };
+}
+
+/**
+ * Attaches a 3D rotational arc handle to a `plane-at-angle` history edit command (#1586).
+ */
+export function withAngledPlaneEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'plane-at-angle') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const body = c.bodies[0];
+      const origin: Vec3 = body
+        ? [
+            (body.mesh.bounds.min[0] + body.mesh.bounds.max[0]) / 2,
+            (body.mesh.bounds.min[1] + body.mesh.bounds.max[1]) / 2,
+            (body.mesh.bounds.min[2] + body.mesh.bounds.max[2]) / 2,
+          ]
+        : [0, 0, 0];
+      const axisRaw = 'axis' in targetNode ? String(targetNode.axis ?? 'z') : 'z';
+      const axis: Vec3 = axisRaw === 'x' ? [1, 0, 0] : axisRaw === 'y' ? [0, 1, 0] : [0, 0, 1];
+      const radial: Vec3 = axisRaw === 'x' ? [0, 1, 0] : [1, 0, 0];
+      const angleKey = baseEdit.fields?.(c, v)?.find(f => f.kind === 'deg')?.key ?? 'angle';
+      return [{
+        key: angleKey,
+        at: [origin[0] + radial[0] * 18, origin[1] + radial[1] * 18, origin[2] + radial[2] * 18],
+        dir: axis,
+        arc: { centre: origin, axis, from: radial },
+        min: -360,
+        max: 360,
+        step: 1,
+      }];
+    },
+  };
+}
+
+/**
+ * Attaches a 3D distance arrow handle to an `offset-surface` history edit command (#1586).
+ */
+export function withOffsetSurfaceEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'offset-surface') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? c.bodies.find(b => refOf(b).node === targetNode.parent.node)
+        ?? c.bodies[0];
+      if (!ownerBody) return [];
+      const face = ownerBody.mesh.faces[0];
+      const { min, max } = ownerBody.mesh.bounds;
+      const center: Vec3 = face
+        ? [face.centroid[0], face.centroid[1], face.centroid[2]]
+        : [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+      const n = face?.normal;
+      const nLen = n ? Math.hypot(n[0], n[1], n[2]) : 0;
+      const dir: Vec3 = nLen > 1e-6 ? [n![0] / nLen, n![1] / nLen, n![2] / nLen] : [0, 0, 1];
+      const distKey = baseEdit.fields?.(c, v)?.find(f => f.key === 'distance' || f.key === 'd')?.key ?? 'distance';
+      return [{
+        key: distKey,
+        at: center,
+        dir,
+        step: 0.5,
+      }];
+    },
+  };
+}
+
+/**
+ * Attaches 3D count + angular span handles to a `circular-feature-pattern` history edit command (#1586).
+ */
+export function withCircularFeaturePatternEditHandles(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'circular-feature-pattern') return baseEdit;
+  return {
+    ...baseEdit,
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? c.bodies.find(b => refOf(b).node === targetNode.parent.node)
+        ?? c.bodies[0];
+      if (!ownerBody) return [];
+      const { min, max } = ownerBody.mesh.bounds;
+      const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+      const spanR = Math.max(12, Math.hypot(max[0] - min[0], max[1] - min[1]) * 0.4);
+      const axisRaw = 'axis' in targetNode ? targetNode.axis : 'z';
+      const axis: Vec3 = axisRaw === 'x' ? [1, 0, 0] : axisRaw === 'y' ? [0, 1, 0] : [0, 0, 1];
+      const radial: Vec3 = axisRaw === 'x' ? [0, 1, 0] : [1, 0, 0];
+      const out: HandleSpec[] = [];
+      const fields = baseEdit.fields?.(c, v) ?? [];
+      const spanField = fields.find(f => f.key === 'span' || f.kind === 'deg');
+      if (spanField) {
+        out.push({
+          key: spanField.key,
+          at: [center[0] + radial[0] * spanR, center[1] + radial[1] * spanR, center[2] + radial[2] * spanR],
+          dir: axis,
+          arc: { centre: center, axis, from: radial },
+          min: 1,
+          max: 360,
+          step: 5,
+        });
+      }
+      if (fields.some(f => f.key === 'count')) {
+        out.push({
+          key: 'count',
+          at: [center[0], center[1], max[2] + 6],
+          dir: [0, 0, 1],
+          min: 2,
+          max: 64,
+          step: 1,
+          unit: '',
+        });
+      }
+      return out;
     },
   };
 }
@@ -1159,6 +1358,15 @@ export function resolveIdleEditCommand({
   }
   if (baseEdit && targetNode?.kind === 'offset-plane') {
     return withOffsetPlaneEditHandles(baseEdit, index, nodesForEdit);
+  }
+  if (baseEdit && targetNode?.kind === 'plane-at-angle') {
+    return isEditingThisNode ? withAngledPlaneEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'offset-surface') {
+    return isEditingThisNode ? withOffsetSurfaceEditHandles(baseEdit, index, nodesForEdit) : null;
+  }
+  if (baseEdit && targetNode?.kind === 'circular-feature-pattern') {
+    return isEditingThisNode ? withCircularFeaturePatternEditHandles(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'surface-extrude') {
     return isEditingThisNode ? withSurfaceExtrudeEditHandles(baseEdit, index, nodesForEdit) : null;

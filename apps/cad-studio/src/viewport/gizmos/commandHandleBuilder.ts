@@ -11,6 +11,7 @@ import { avoidHoleTangentWallOnDrag, avoidPlanarCutCylinderTangencyOnDrag } from
 import { captureScalarDraft as captureCommandScalarDraft } from '../filletScalarDraft';
 import type { FeatureHandle, ScalarHandleDraft, TransformGizmo } from '../gizmo';
 import type { ContactStopController } from '../useContactStopController';
+import { resolveEmbossOutwardDirection } from './historyEditGizmo';
 import {
   EMPTY_FIELDS,
   EMPTY_HANDLES,
@@ -19,6 +20,7 @@ import {
   firstSelectedEdgeDirection,
   isHandleValueSuppressed,
   localizeHandleLabel,
+  resolveBodyPivotOrigin,
   resolveSelectedEdgeAnchorFrame,
   snapHandleValue,
   targetBodyOf,
@@ -164,12 +166,52 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
       if (editedNode?.kind === 'shell' || editedNode?.kind === 'shell-corner') {
         const shellBody = bodies.find(b => refOf(b).node === editNode) ?? (bodies.length === 1 ? bodies[0] : undefined);
         const thickness = Number(handleValues.t ?? editedNode.thickness ?? 2);
-        return rawCommandHandles.map(h => (h.key === 't' ? normalizeShellEditHandleSpec(h, shellBody, thickness) : h));
+        const normalized = rawCommandHandles.map(h => (h.key === 't' ? normalizeShellEditHandleSpec(h, shellBody, thickness) : h));
+        // #1586: Also mount per-face wall handles on Shell re-edit when wall overrides are present.
+        const wallFields = (handleCmd.fields?.(handleCtx, handleValues) ?? EMPTY_FIELDS).filter(f => f.key.startsWith('wall:'));
+        if (wallFields.length > 0 && shellBody && !normalized.some(h => h.key.startsWith('wall:'))) {
+          const perFaceAdded: HandleSpec[] = [];
+          for (const wf of wallFields) {
+            const faceKey = wf.key.slice('wall:'.length);
+            const matched = shellBody.mesh.faces.find(f => f.name === faceKey || f.name.endsWith(`:${faceKey}`));
+            if (matched) {
+              perFaceAdded.push({
+                key: wf.key,
+                at: [matched.centroid[0], matched.centroid[1], matched.centroid[2]],
+                dir: [-matched.normal[0], -matched.normal[1], -matched.normal[2]],
+                min: 0.1,
+                step: 0.25,
+              });
+            }
+          }
+          if (perFaceAdded.length > 0) return [...normalized, ...perFaceAdded];
+        }
+        return normalized;
       }
       if (editedNode?.kind === 'fillet' && editedNode.radii && editedNode.radii.length >= 2) {
         const endRadiusSpec = resolveHistoryFilletEndRadiusHandleSpec(editedNode.radii, primaryCmdHandle);
         if (endRadiusSpec && !rawCommandHandles.some(h => h.key === 'r1')) {
           return [...rawCommandHandles, endRadiusSpec];
+        }
+      }
+      // #1586: Restore 2nd distance handle (`d2`) on Two-Distance Chamfer re-edit.
+      if (editedNode?.kind === 'chamfer' && handleValues.d2 !== undefined && primaryCmdHandle && !rawCommandHandles.some(h => h.key === 'd2')) {
+        const sec = resolveChamferSecondaryHandleSpec(primaryCmdHandle, chamferEdgeDir, {
+          ...handleValues,
+          mode: 'two-distance',
+          distance2: handleValues.d2,
+        });
+        if (sec) {
+          return [...rawCommandHandles, { ...sec, key: 'd2' }];
+        }
+      }
+      // #1586: Restore axis offset handle on Revolve re-edit.
+      if (editedNode?.kind === 'revolve' && handleValues.axisOffset !== undefined && !rawCommandHandles.some(h => h.key === 'axisOffset')) {
+        const revBody = bodies.find(b => refOf(b).node === editNode) ?? bodies[0];
+        if (revBody) {
+          const c = bodyBoundsCenter(revBody);
+          const offsetDir: Vec3 = editedNode.axis === 'x' ? [0, 1, 0] : [1, 0, 0];
+          return [...rawCommandHandles, { key: 'axisOffset', at: c, dir: offsetDir, step: 0.5 }];
         }
       }
     }
@@ -250,12 +292,93 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
       }
       return rawCommandHandles;
     }
-    if (active?.cmd.id === 'fillet') {
+    if (active?.cmd.id === 'fillet' || active?.fillet) {
       const endRadiusSpec = resolveFilletEndRadiusHandleSpec(active, bodies, primaryCmdHandle);
       if (endRadiusSpec && !rawCommandHandles.some(h => h.key === 'endRadius')) {
         return [...rawCommandHandles, endRadiusSpec];
       }
       return rawCommandHandles;
+    }
+    if (active?.cmd.id === 'surface-emboss' && rawCommandHandles.length > 0) {
+      const pick = active.ctx.selection.faces[0];
+      const face = pick ? active.ctx.bodies[pick.body]?.mesh.faces[pick.face] : undefined;
+      if (face?.exact?.kind === 'cylinder') {
+        const skIdx = active.ctx.selection.sketches?.[0];
+        const skNode = skIdx !== undefined ? active.ctx.doc.nodes[skIdx] : undefined;
+        const skPlane = skNode?.kind === 'sketch' && skNode.plane && typeof skNode.plane === 'object'
+          ? (skNode.plane as { readonly origin?: readonly [number, number, number]; readonly normal?: readonly [number, number, number] })
+          : null;
+        const outDir = resolveEmbossOutwardDirection(face, skPlane);
+        const sign = active.values.mode === 'deboss' ? -1 : 1;
+        const dir: Vec3 = [outDir[0] * sign, outDir[1] * sign, outDir[2] * sign];
+        return rawCommandHandles.map(h => (
+          h.key === 'depth'
+            ? {
+                ...h,
+                at: skPlane?.origin ? [skPlane.origin[0], skPlane.origin[1], skPlane.origin[2]] : h.at,
+                dir,
+              }
+            : h
+        ));
+      }
+    }
+    if (active?.cmd.id === 'extrude' && primaryCmdHandle && !rawCommandHandles.some(h => h.key === 'from')) {
+      const extrudeFields = active.cmd.fields?.(active.ctx, active.values) ?? EMPTY_FIELDS;
+      if (extrudeFields.some(f => f.key === 'from') && Number.isFinite(Number(active.values.from))) {
+        const fromVal = Number(active.values.from);
+        const dir = primaryCmdHandle.dir;
+        const baseAt: Vec3 = [
+          primaryCmdHandle.at[0] - dir[0] * Number(active.values.h ?? 0),
+          primaryCmdHandle.at[1] - dir[1] * Number(active.values.h ?? 0),
+          primaryCmdHandle.at[2] - dir[2] * Number(active.values.h ?? 0),
+        ];
+        return [
+          ...rawCommandHandles,
+          { key: 'from', at: [baseAt[0] + dir[0] * fromVal, baseAt[1] + dir[1] * fromVal, baseAt[2] + dir[2] * fromVal], dir, step: 0.5 },
+        ];
+      }
+    }
+    // #1586: Expose 3D X/Y/Z position move handles on placed Shape primitives (`box`, `cylinder`, `sphere`, `cone`, `torus`, etc.).
+    const PRIMITIVE_MOVE_IDS = new Set(['box', 'cylinder', 'sphere', 'cone', 'torus', 'tube', 'wedge', 'prism', 'capsule', 'ellipsoid']);
+    if (active && !active.placing && PRIMITIVE_MOVE_IDS.has(active.cmd.id)) {
+      const primFields = active.cmd.fields?.(active.ctx, active.values) ?? EMPTY_FIELDS;
+      const x = Number(active.values.x ?? 0);
+      const y = Number(active.values.y ?? 0);
+      const z = Number(active.values.z ?? 0);
+      if ([x, y, z].every(Number.isFinite)) {
+        const added: HandleSpec[] = [];
+        if (primFields.some(f => f.key === 'x') && !rawCommandHandles.some(h => h.key === 'x')) {
+          added.push({ key: 'x', at: [x, y, z], dir: [1, 0, 0], step: 1 });
+        }
+        if (primFields.some(f => f.key === 'y') && !rawCommandHandles.some(h => h.key === 'y')) {
+          added.push({ key: 'y', at: [x, y, z], dir: [0, 1, 0], step: 1 });
+        }
+        if (primFields.some(f => f.key === 'z') && !rawCommandHandles.some(h => h.key === 'z')) {
+          added.push({ key: 'z', at: [x, y, z], dir: [0, 0, 1], step: 1 });
+        }
+        if (active.cmd.id === 'prism' && !rawCommandHandles.some(h => h.key === 'n')) {
+          const s = Number(active.values.s ?? 16);
+          const h = Number(active.values.h ?? 10);
+          if (Number.isFinite(s) && Number.isFinite(h)) {
+            added.push({ key: 'n', at: [x - s / 2, y, z + h / 2], dir: [-1, 0, 0], min: 3, max: 36, step: 1, unit: '' });
+          }
+        }
+        if (added.length > 0) return [...rawCommandHandles, ...added];
+      }
+    }
+    // #1586: Expose 3D pivot drag handles (`px`, `py`, `pz`) during Rotate so users can drag the rotation pivot directly.
+    if (active?.cmd.id === 'rotate' && !rawCommandHandles.some(h => h.key === 'px')) {
+      const rotFields = active.cmd.fields?.(active.ctx, active.values) ?? EMPTY_FIELDS;
+      const body = targetBodyOf(active, bodies) ?? bodies[0];
+      if (body && rotFields.some(f => f.key === 'px')) {
+        const pivot = resolveBodyPivotOrigin(body.mesh.bounds, [active.values.px, active.values.py, active.values.pz]);
+        return [
+          ...rawCommandHandles,
+          { key: 'px', at: pivot, dir: [1, 0, 0], step: 1 },
+          { key: 'py', at: pivot, dir: [0, 1, 0], step: 1 },
+          { key: 'pz', at: pivot, dir: [0, 0, 1], step: 1 },
+        ];
+      }
     }
     if (active?.cmd.id === 'chamfer' && rawCommandHandles.length > 0) {
       const secondary = resolveChamferSecondaryHandleSpec(primaryCmdHandle, chamferEdgeDir, active.values);
@@ -434,14 +557,25 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
         }
         return h.arc ? `${fmt(v)}°` : h.unit !== undefined ? `${fmt(v)}${h.unit ? ' ' + h.unit : ''}` : `${fmt(v)} mm`;
       },
-      unit: h.arc ? '°' : h.unit ?? 'mm', owner: handleCmd, editing: !!active, ...(!active ? { shiftPick: true as const } : {}),
+      unit: h.arc ? '°' : h.unit ?? 'mm', owner: handleCmd, editing: Boolean(active) || (editNode !== null && handleCmd === idleEdit), ...(!active ? { shiftPick: true as const } : {}),
       // (A typed value, as the HUD's: no drag bound, the preview follows.)
       onType: (v: number) => { if (!canWrite()) return; handleDrag.current = null; flipStart.current = null;
         const patch = h.flipOnZero && v < 0
           ? { [h.key]: Math.max(h.flipOnZero.minAbs ?? 0.1, Math.abs(v)), [h.flipOnZero.key]: h.flipOnZero.flipped }
           : { [h.key]: v };
-        setActive(a => a && canPatch(a)
-          ? { ...a, values: patchValues(a.cmd, a.ctx, a.values, patch), preview: 'busy' } : a);
+        setActive(a => {
+          if (!canPatch(a)) return a;
+          if (!a) {
+            return {
+              cmd: handleCmd,
+              values: patchValues(handleCmd, handleCtx, handleValues, patch),
+              preview: 'busy',
+              ctx: history ? handleCtx : { ...handleCtx },
+              ...(history ? { historyFilletRadius: true as const, ownsSource: history.isCurrent } : evidence ? { ownsSource: evidence.isCurrent } : {}),
+            };
+          }
+          return { ...a, values: patchValues(a.cmd, a.ctx, a.values, patch), preview: 'busy' };
+        });
       },
       onDrag: (v: number, done: boolean, v2?: number, draft?: ScalarHandleDraft) => {
         if (!canWrite()) return;

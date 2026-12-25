@@ -104,15 +104,37 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
   // Issue #1163: Only explicit "Chamfer All" expands a selected body to all sharp edges;
   // default Chamfer launch starts with empty edge selection when no edges are picked yet.
   const chamferBodyWide = cmd === CHAMFER_ALL_LAUNCHER ? resolveBodyWideEdgeSelection(rawStartCtx) : null;
-  const startCtx = chamferBodyWide
+  let startCtx = chamferBodyWide
     ? { ...rawStartCtx, selection: { faces: [], edges: [...chamferBodyWide.edges], bodies: [] } }
     : (cmd.id === 'chamfer' && rawStartCtx.selection.edges.length === 0 && rawStartCtx.selection.faces.length === 0
         ? { ...rawStartCtx, selection: { faces: [], edges: [], bodies: [] } }
         : rawStartCtx);
 
+  // Issue #1592: If the user pre-selected 2 faces before launching Replace Face, bind face[0] as the
+  // target face on `startCtx` and immediately feed face[1] through `cmd.onPick` as the replacement face.
+  let prePickedReplaceValues: Values | null = null;
+  if (cmd.id === 'replace-face' && rawStartCtx.selection.faces.length === 2) {
+    const [f0, f1] = rawStartCtx.selection.faces;
+    const candidates: readonly [typeof f0, typeof f1][] = [[f0, f1], [f1, f0]];
+    for (const [targetFace, refFace] of candidates) {
+      const singleCtx = { ...rawStartCtx, selection: { faces: [targetFace], edges: [], bodies: [] } };
+      if (!cmd.available(singleCtx).ok) continue;
+      const baseVals = { ...(cmd.defaults?.(singleCtx) ?? {}), ...initial };
+      const picked = cmd.onPick?.(singleCtx, baseVals, { face: refFace, edge: null });
+      if (picked && typeof picked.error !== 'string') {
+        startCtx = singleCtx;
+        prePickedReplaceValues = picked as Values;
+        break;
+      }
+      if (!prePickedReplaceValues) {
+        startCtx = singleCtx;
+      }
+    }
+  }
+
   const ownsModel = cmd.id === 'extrude' && join.available && isIndependentExtrudeJoinProfile(startCtx)
     ? join.captureOwner() : undefined;
-  const values = { ...(cmd.defaults?.(startCtx) ?? {}), ...initial };
+  const values = prePickedReplaceValues ?? { ...(cmd.defaults?.(startCtx) ?? {}), ...initial };
   if (chamferBodyWide && initial?.distance === undefined && typeof values.distance === 'number' && Number.isFinite(values.distance)) {
     values.distance = computeSafeBodyEdgeRadius(chamferBodyWide.body, chamferBodyWide.edges, values.distance);
     if (typeof values.distance2 === 'number' && Number.isFinite(values.distance2) && initial?.distance2 === undefined) {

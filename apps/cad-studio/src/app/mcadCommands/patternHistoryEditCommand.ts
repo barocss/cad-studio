@@ -61,6 +61,18 @@ export function createPatternHistoryEditCommand(index: number, doc: StudioDoc): 
     return {
       ...raw,
       icon: 'cad-pattern-circular',
+      fields: (_ctx, v) => {
+        const baseFields = raw.fields ? [...raw.fields(_ctx, v)] : [];
+        return baseFields.map(f => {
+          if (f.key === 'count') {
+            return { ...f, kind: 'count' as const, min: 2, max: 64, step: 1 };
+          }
+          if (f.key === 'span' || f.key === 'step' || f.key === 'spacing' || f.key === 'angle') {
+            return { ...f, kind: 'deg' as const, min: 1, max: 360, step: 5 };
+          }
+          return f;
+        });
+      },
       defaults: ctx => ({
         ...(raw.defaults ? raw.defaults(ctx) : {}),
         axis: node.axis,
@@ -87,7 +99,9 @@ export function createPatternHistoryEditCommand(index: number, doc: StudioDoc): 
       ...raw,
       icon: 'cad-pattern-linear',
       fields: (_ctx, v) => {
-        const baseFields = raw.fields ? [...raw.fields(_ctx, v)] : [];
+        const baseFields = (raw.fields ? [...raw.fields(_ctx, v)] : []).map(f =>
+          f.key === 'count' ? { ...f, kind: 'count' as const, min: 2, max: 24, step: 1 } : f,
+        );
         if (!baseFields.some(f => f.key === 'count2')) {
           const resultIdx = baseFields.findIndex(f => f.key === 'result');
           const extra: Field[] = [

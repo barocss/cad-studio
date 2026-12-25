@@ -512,7 +512,12 @@ function collectAutoSectionSketches(doc: StudioDoc): Set<number> {
   const set = new Set<number>();
   for (const node of doc.nodes) {
     const meta = readOpenPathSweepMeta(node);
-    if (meta && typeof meta.sectionSketch === 'number') set.add(meta.sectionSketch);
+    if (!meta) continue;
+    if (meta.internalSectionSketch !== undefined && meta.internalSectionSketch !== null) {
+      set.add(meta.internalSectionSketch);
+    } else if (meta.profileKind !== 'existing-sketch' && typeof meta.sectionSketch === 'number') {
+      set.add(meta.sectionSketch);
+    }
   }
   return set;
 }

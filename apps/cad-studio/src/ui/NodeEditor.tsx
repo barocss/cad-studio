@@ -20,7 +20,7 @@ import { FilletTypeFields } from './FilletTypeFields';
 import { inspectCommittedSketchProjectionHealth } from '../sketch/associativeProjection';
 import { TierAKernelControls } from './TierAKernelControls';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { dimNumber, featureLabel, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { dimNumber, featureLabel, nodeIndexOf, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { featureId } from '@barocss/cad-model/doc';
 import { detachFaceEndExtrude } from '@barocss/cad-model/engine/faceEndExtrude';
 import type { FaceEndDistanceReply } from '../engine/client';
@@ -1302,8 +1302,20 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     ? oppositeRadiusPreview.result.result : null;
   const blockOppositeRadiusApply = oppositeRadiusChanged && oppositeRadiusResult?.kind !== 'ready';
 
-  const hasLivePreviewError = Boolean(!current && liveNodePreviewResult?.kind === 'error');
-  const hasEvaluationError = Boolean(current?.error);
+  const isDownstreamChildFailure = (err: FeatureFailure | undefined): boolean => {
+    if (!err?.feature) return false;
+    const failIdx = nodeIndexOf(draft, err.feature);
+    return Number.isInteger(failIdx) && failIdx > index;
+  };
+  const hasLivePreviewError = Boolean(
+    !current
+    && liveNodePreviewResult?.kind === 'error'
+    && !isDownstreamChildFailure(liveNodePreviewResult.error),
+  );
+  const hasEvaluationError = Boolean(
+    current?.error
+    && !isDownstreamChildFailure(current.error),
+  );
 
   const apply = (opener?: HTMLElement, overrideDraft?: ModelNode[]) => {
     const nextNodes = overrideDraft ?? draft;
@@ -1336,7 +1348,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const remove = (opener: HTMLElement) => { retireEvaluation(); onDelete?.(opener); };
   const fieldKeySet = new Set(fields.map(field => field.key));
   const editorNotes = collectNodeEditorNotes(node, fieldKeySet, index, nodes.length);
-  const activeFeatureTitle = node ? formatTreeFeatureLabel(featureLabel(node, index, nodes), locale) : '';
+  const headerNode = hasInvalidNumber && original ? original : node;
+  const activeFeatureTitle = headerNode ? formatTreeFeatureLabel(featureLabel(headerNode, index, nodes), locale) : '';
   const activeFeatureCode = node ? featureId(nodes, index) : '';
   const applyDisabledReason = resolveNodeEditorApplyDisabledReason({
     changed,
@@ -1752,7 +1765,14 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             )}
           </span>
           {f.kind === 'number' ? (() => {
-            const displayUnit = (node?.kind === 'sweep-curve' && /scale/i.test(`${f.key} ${f.label}`)) ? '×' : f.unit;
+            const isCountField = Boolean(f.integerRange) || f.key === 'count' || f.key === 'count2';
+            const displayUnit = isCountField
+              ? undefined
+              : (node?.kind === 'sweep-curve' && /scale/i.test(`${f.key} ${f.label}`))
+                ? '×'
+                : (node?.kind === 'circular-pattern' && (f.key === 'span' || f.key === 'step' || f.key === 'spacing'))
+                  ? '°'
+                  : f.unit;
             const fieldExpr = visibleExprDrafts[f.key];
             const exprError = fieldExpr?.error ?? null;
             const exprErrorId = exprError ? `history-expr-error-${f.key}` : undefined;
@@ -1896,14 +1916,26 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   : 0.5;
             const isSignedSurfaceOffset =
               (node?.kind === 'trim-surface' && f.key === 'offset')
-              || (node?.kind === 'offset-surface' && f.key === 'distance');
+              || (node?.kind === 'offset-surface' && f.key === 'distance')
+              || (node?.kind === 'offset-face' && (f.key === 'd' || f.key === 'distance'));
             const isKnurlDepth = node?.kind === 'face-knurl' && f.key === 'depth';
-            const sliderMin = f.key === 'deg' || f.key === 'deg2'
+            const isDraftAngleField =
+              rule === 'draft-angle'
+              || node?.kind === 'draft'
+              || f.key === 'draft';
+            const isPositiveFullAngleDeg =
+              displayUnit === '°' && (
+                node?.kind === 'revolve'
+                || node?.kind === 'circular-pattern'
+                || node?.kind === 'circular-feature-pattern'
+                || f.key === 'span'
+              );
+            const sliderMin = isDraftAngleField
               ? -44
-              : f.key === 'angle' && node?.kind === 'rotate'
-                ? -360
-                : f.unit === '°'
-                  ? (numberBounds.min ?? -45)
+              : isPositiveFullAngleDeg
+                ? (numberBounds.min ?? 1)
+                : displayUnit === '°'
+                  ? (numberBounds.min ?? -360)
                   : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
                     ? 0.1
                     : isKnurlDepth
@@ -1911,12 +1943,12 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                       : (isSignedSurfaceOffset || rule === 'nonzero')
                         ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
                         : (numberBounds.min ?? 0.1);
-            const sliderMax = f.key === 'deg' || f.key === 'deg2'
+            const sliderMax = isDraftAngleField
               ? 44
-              : f.key === 'angle' && node?.kind === 'rotate'
-                ? 360
-                : f.unit === '°'
-                  ? (numberBounds.max ?? 90)
+              : isPositiveFullAngleDeg
+                ? (numberBounds.max ?? 360)
+                : displayUnit === '°'
+                  ? (numberBounds.max ?? 360)
                   : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
                     ? Math.max(5, Math.ceil(currentNumeric * 2))
                     : isKnurlDepth

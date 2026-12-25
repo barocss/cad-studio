@@ -18,7 +18,7 @@ import { smoothScrewAngleField } from '@barocss/cad-model/app/smoothLoftTurn';
 import { holeResultPieces } from '../app/holeResultPieces';
 import type { StudioNotice } from '../app/studioNotice';
 import type { ComponentProps } from 'react';
-import { dropStaleMade, prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { dropStaleMade, nodeIndexOf, prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { isParametricCoilNode } from '../app/coilHistoryEdit';
 import { preserveOpenPathSweepMade } from '../sketch/openPathSweepBridge';
 import { holePatternEditProblem } from '@barocss/cad-model/app/holePatternInput';
@@ -495,7 +495,30 @@ export function createHistoryFeatureApply({ model, owner, worker, changes }: Opt
             changes.onTnpReviewItems?.(checked.allItems, checked.doc, { openPopover: true });
           }
         } catch {
-          // Fall through to standard feature failure notice.
+          // Fall through to downstream non-blocking check / standard feature failure notice.
+        }
+        // #1592: If the edited parent feature itself evaluates cleanly and ONLY a downstream child
+        // feature fails (e.g. TNP edge loss on a downstream Fillet), commit the parent edit so the
+        // user can immediately re-select the downstream feature's references instead of deadlocking.
+        const failedIdx = reply.error.feature ? nodeIndexOf(next.nodes, reply.error.feature) : -1;
+        if (Number.isInteger(failedIdx) && failedIdx > editNode) {
+          try {
+            const parentCheck = await engine.evaluate(prefixDoc(next, editNode + 1), nextRevision());
+            if (!current()) return;
+            if (parentCheck?.ok && commit(next) === true) {
+              const failedName = failedFeatureText(reply.error.feature, next.nodes, doc.nodes) ?? reply.error.feature ?? '';
+              const locale = loadStudioLocale();
+              changes.onNotice?.({
+                title: studioT(locale, 'tnpReview.downstreamWarnTitle', { feature: failedName }),
+                hint: studioT(locale, 'tnpReview.downstreamWarnHint'),
+                detail: '',
+                documentSource: { doc: owner.document() },
+              });
+              return;
+            }
+          } catch {
+            // Fall through to standard feature failure notice.
+          }
         }
       }
       const insetFailure = reply.revision === request ? linkedInsetHistoryFailure(reply.error, doc.nodes, next.nodes, editNode) : undefined;

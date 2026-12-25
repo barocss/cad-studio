@@ -711,6 +711,11 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
         return;
       }
       const captureUndoRedoDir = resolveUndoRedoDirection(event);
+      const isNodeEditorNumericTarget = Boolean(
+        event.target instanceof HTMLInputElement
+        && event.target.inputMode === 'decimal'
+        && event.target.closest('.node-editor'),
+      );
       if (
         !current.current.dialog.blocked
         && !current.current.dialog.paletteOpen
@@ -725,7 +730,7 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
             : (
                 !current.current.command.active
                 && !current.current.drawing
-                && classifyFocusedWidget(event.target) !== 'text-input'
+                && (classifyFocusedWidget(event.target) !== 'text-input' || isNodeEditorNumericTarget)
               )
         )
         && !(typeof document !== 'undefined' && [...document.querySelectorAll('[role="dialog"]:not(.hud)')].some(el => el.getClientRects().length > 0))
@@ -733,8 +738,10 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
         event.preventDefault();
         event.stopImmediatePropagation();
         if (
-          current.current.sketch.current
-          && (isSketchNumberBoxTarget(event.target) || isInlineDimensionEditorTarget(event.target))
+          (
+            (current.current.sketch.current && (isSketchNumberBoxTarget(event.target) || isInlineDimensionEditorTarget(event.target)))
+            || isNodeEditorNumericTarget
+          )
           && typeof HTMLElement !== 'undefined'
           && event.target instanceof HTMLElement
         ) {

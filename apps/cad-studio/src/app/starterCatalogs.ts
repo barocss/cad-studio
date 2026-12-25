@@ -290,6 +290,13 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
   if (cmd.id === 'offset-face' && probeClass1ParametricInverse(ctx)) {
     return { ok: true };
   }
+  if (cmd.id === 'replace-face' && ctx.selection.faces.length === 2) {
+    const [f0, f1] = ctx.selection.faces;
+    const try0 = cmd.available({ ...ctx, selection: { faces: [f0], edges: [], bodies: [] } });
+    if (try0.ok) return { ok: true };
+    const try1 = cmd.available({ ...ctx, selection: { faces: [f1], edges: [], bodies: [] } });
+    if (try1.ok) return { ok: true };
+  }
   if (cmd.id === 'sheet-card-guide') {
     const native = cmd.available(ctx);
     if (native.ok) return native;
