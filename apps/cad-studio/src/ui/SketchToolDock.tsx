@@ -94,6 +94,8 @@ export interface SketchToolDockProps {
   readonly onExportCleanDxf?: () => void;
   readonly onRequestFilletPathEdit?: () => void;
   readonly filletRadiusMm?: number;
+  readonly cornerBlendKind?: 'fillet' | 'chamfer';
+  readonly onChangeCornerBlendKind?: (kind: 'fillet' | 'chamfer') => void;
   readonly onChangeFilletRadiusMm?: (radiusMm: number) => void;
   readonly requestedModifyPill?: ModifyInlinePillKind;
   readonly onClearRequestedModifyPill?: () => void;
@@ -149,6 +151,7 @@ const MODIFY_MENU_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.free
   extend: 'sketch.modify.extend',
   split: 'sketch.modify.split',
   fillet: 'sketch.modify.fillet',
+  chamfer: 'sketch.modify.chamfer',
   offset: 'sketch.modify.offset',
   mirror: 'sketch.modify.mirror',
   pattern: 'sketch.modify.pattern',
@@ -369,6 +372,8 @@ export function SketchToolDock({
   onExportCleanDxf,
   onRequestFilletPathEdit,
   filletRadiusMm = 4,
+  cornerBlendKind = 'fillet',
+  onChangeCornerBlendKind,
   onChangeFilletRadiusMm,
   requestedModifyPill = null,
   onClearRequestedModifyPill,
@@ -1202,7 +1207,8 @@ export function SketchToolDock({
                     {sectionItems.map(item => {
                       const isActiveItem =
                         (item.id === 'construction' && Boolean(sketch.construct))
-                        || (item.id === 'fillet' && activeCanvasMode === 'fillet')
+                        || (item.id === 'fillet' && activeCanvasMode === 'fillet' && cornerBlendKind === 'fillet')
+                        || (item.id === 'chamfer' && activeCanvasMode === 'fillet' && cornerBlendKind === 'chamfer')
                         || (item.id === 'scale' && activeCanvasMode === 'scale')
                         || (item.id === 'offset' && activeModifyPill === 'offset')
                         || (item.id === 'mirror' && activeModifyPill === 'mirror')
@@ -1284,8 +1290,9 @@ export function SketchToolDock({
                                 onClearProfile();
                                 return;
                               }
-                              if (item.id === 'fillet') {
+                              if (item.id === 'fillet' || item.id === 'chamfer') {
                                 setActiveModifyPill(null);
+                                onChangeCornerBlendKind?.(item.id === 'chamfer' ? 'chamfer' : 'fillet');
                                 if (onRequestFilletPathEdit) {
                                   onRequestFilletPathEdit();
                                 } else {
@@ -1777,16 +1784,55 @@ export function SketchToolDock({
         </div>
       )}
 
-      {/* Interactive 2D Corner Fillet Radius Pill (`F` shortcut — UX Overhaul #3) */}
+      {/* Interactive 2D Corner Fillet / Chamfer Pill (`F` shortcut — UX Overhaul #3, #1590) */}
       {activeCanvasMode === 'fillet' && (
         <div
           className="pointer-events-auto mt-1 flex items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
           role="toolbar"
-          aria-label={t('sketch.modify.fillet')}
+          aria-label={t(cornerBlendKind === 'chamfer' ? 'sketch.modify.chamfer' : 'sketch.modify.fillet')}
           data-sketch-fillet-pill="true"
+          data-sketch-corner-mode={cornerBlendKind}
           onPointerDown={e => e.stopPropagation()}
         >
-          <span className="text-[12px] font-medium text-muted-foreground">{t('sketch.constraints.radius')}</span>
+          {onChangeCornerBlendKind && (
+            <div className="flex items-center gap-0.5 rounded-full border border-border/70 bg-background/80 p-0.5" role="radiogroup">
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                role="radio"
+                aria-checked={cornerBlendKind === 'fillet'}
+                data-sketch-corner-mode-fillet="true"
+                className={`h-[24px] rounded-full px-2 text-[12px] ${
+                  cornerBlendKind === 'fillet'
+                    ? 'border border-primary bg-primary/20 font-semibold text-[var(--studio-accent-text)]'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+                onClick={() => onChangeCornerBlendKind('fillet')}
+              >
+                {t('sketch.modify.filletShort')}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                role="radio"
+                aria-checked={cornerBlendKind === 'chamfer'}
+                data-sketch-corner-mode-chamfer="true"
+                className={`h-[24px] rounded-full px-2 text-[12px] ${
+                  cornerBlendKind === 'chamfer'
+                    ? 'border border-primary bg-primary/20 font-semibold text-[var(--studio-accent-text)]'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+                onClick={() => onChangeCornerBlendKind('chamfer')}
+              >
+                {t('sketch.modify.chamferShort')}
+              </Button>
+            </div>
+          )}
+          <span className="text-[12px] font-medium text-muted-foreground">
+            {t(cornerBlendKind === 'chamfer' ? 'sketch.modify.chamferDistance' : 'sketch.constraints.radius')}
+          </span>
           {(() => {
             const filletRadiusInvalid = !isValidSketchFilletRadiusInput(filletRadiusInput);
             const filletHandlers = createFilletRadiusKeyBlurHandlers({

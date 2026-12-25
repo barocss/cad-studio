@@ -622,5 +622,10 @@
   "pattern.dir.pickedEdge": "Picked edge ({dir})",
   "pattern.label.linear2d": "Linear pattern {c1}×{c2}",
   "pattern.label.linearSkipped": "Linear pattern {grid} (skip {skipped})",
-  "surfaceLoft.pickTwoSketches": "Click two or more open or closed sketches in the viewport or tree for Loft surface."
+  "surfaceLoft.pickTwoSketches": "Click two or more open or closed sketches in the viewport or tree for Loft surface.",
+  "trimSurface.toolMode": "Trim Tool",
+  "trimSurface.toolMode.plane": "Cut plane",
+  "trimSurface.toolMode.body": "Cutting surface / body",
+  "trimSurface.toolBody": "Cutting body",
+  "trimSurface.keep.both": "Keep both (Split)"
 }

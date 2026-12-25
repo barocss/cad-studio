@@ -415,7 +415,7 @@
   "render.method.raster": "래스터",
   "render.method.pathTracing": "패스 트레이싱",
   "render.tab.camera": "카메라 · 출력",
-  "render.unavailable": "렌더링, 이미지 내보내기 및 초점 선택에는 WebGPU가 필요합니다. 모델링 뷰포트는 계속 사용할 수 있으며 렌더 설정 편집·저장도 가능합니다.",
+  "render.unavailable": "패스 트레이싱 렌더링, 영상 내보내기 및 피사계 심도 초점 선택에는 WebGPU가 필요합니다. 현재 CPU 뷰포트 샷 캡처·PNG 다운로드 및 재질 편집은 바로 사용할 수 있습니다.",
   "render.quickMaterials": "빠른 재질",
   "render.studioLighting": "스튜디오 조명",
   "render.preset": "프리셋",
@@ -761,5 +761,10 @@
   "simulate.advanced.exportNotice": "{solver} 내보내기 완료 ({count}개 파일, {elements} 요소 · {entry})",
   "simulate.report.exportJson": "JSON 내보내기",
   "simulate.report.exportCsv": "CSV 내보내기",
-  "simulate.report.savedFile": "{filename} 저장됨"
+  "simulate.report.savedFile": "{filename} 저장됨",
+  "simulate.error.disconnectedBodies": "다중 바디 파트입니다 — 고정 지지와 하중이 서로 떨어져 있는 별개 바디에 지정되었습니다. 접촉하도록 배치·결합(Union)하거나 동일 바디에 지정하세요.",
+  "simulate.error.staleBoundaryConditions": "결합(Union) 등 형상 변경으로 인해 경계조건 참조 면이 유효하지 않습니다. 표시된 경계조건을 정리하거나 다시 지정하세요.",
+  "simulate.warn.staleFaces": "결합(Union) 등 형상 변경으로 일부 경계조건 참조 면이 유효하지 않습니다.",
+  "simulate.action.clearStale": "스테일 정리",
+  "simulate.badge.staleFace": "참조 면 변경됨"
 }

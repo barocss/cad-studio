@@ -53,6 +53,7 @@ export interface UseCanvasVnPointerMoveAndUpContext {
   activeModifyPill: ModifyInlinePillKind;
   modifyTargetIndices: readonly number[] | null;
   offsetDistInput: string;
+  setOffsetDistInput?: import("react").Dispatch<import("react").SetStateAction<string>>;
   inkBeautifyEnabled?: boolean;
   onDeclareParameter?: (name: string, value: number, rawExpr: string | null) => void;
   patternDraft?: Pattern2DPillConfig;
@@ -113,7 +114,7 @@ export interface UseCanvasVnPointerMoveAndUpContext {
   smartGuidesResult: { snappedPoint: P2 | null; guides: readonly PenSmartGuide[]; modelGuides: readonly SmartAlignmentGuide[]; lockedPoints: readonly ModelSnapTarget2D[]; };
 }
 export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpContext) {
-  const { sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, inkBeautifyEnabled = true, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode = 'edges', project3DConstruction = false, bodies = [], hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, setRegularPolygonPreview, toolLocked = true, onChangeMode, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult } = ctx;
+  const { sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, setOffsetDistInput, inkBeautifyEnabled = true, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode = 'edges', project3DConstruction = false, bodies = [], hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, setRegularPolygonPreview, toolLocked = true, onChangeMode, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult } = ctx;
   const handleSvgPointerMove = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
       if (middlePanActiveRef.current && onPointerPassthrough) {
@@ -134,6 +135,30 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
 
       const drag = dragStateRef.current;
       if (!drag) return;
+
+      if (drag.kind === 'offset-drag') {
+        const distPx = Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]);
+        if (!drag.moved && distPx < 3.5) return;
+        drag.moved = true;
+        const delta = pt[0] - drag.startWorld[0];
+        const rawNext = drag.startDistance + delta;
+        const snapped = Math.round(rawNext * 2) / 2;
+        const clamped = Math.abs(snapped) < 0.5 ? (snapped >= 0 ? 0.5 : -0.5) : snapped;
+        setOffsetDistInput?.(String(clamped));
+        return;
+      }
+
+      if (drag.kind === 'pattern-dx' || drag.kind === 'pattern-dy') {
+        const distPx = Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]);
+        if (!drag.moved && distPx < 3.5) return;
+        drag.moved = true;
+        const delta = drag.kind === 'pattern-dx' ? (pt[0] - drag.startWorld[0]) : (pt[1] - drag.startWorld[1]);
+        const nextVal = Math.max(1, Math.round((drag.startSpacing + delta) * 2) / 2);
+        setPatternDraft?.(prev =>
+          drag.kind === 'pattern-dx' ? { ...prev, dxMm: nextVal } : { ...prev, dyMm: nextVal },
+        );
+        return;
+      }
 
       if (drag.kind === 'pattern-pivot') {
         const distPx = Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]);

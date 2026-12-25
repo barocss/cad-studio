@@ -213,6 +213,10 @@ export interface SkeletonEditor {
   insertMidpoint(segmentIndex: number, t?: number): void;
   filletCorner(vertexIndex: number, radiusMm?: number): void;
   filletSelectedCorners(radiusMm?: number): void;
+  /** Adds a 3D Length dimension constraint to the selected segment (or last segment), #1590. */
+  addQuickDimension3D(): void;
+  /** Adds a 3D axis-alignment constraint to the selected segment (or 2 selected points), #1590. */
+  addQuickAxisConstraint3D(axis: Axis3): void;
   healDeleteSelected(): void;
   straightenSelectedSegments(): void;
   removeSelected(): void;
@@ -749,6 +753,69 @@ export function useSkeletonEditor(
     [fail, step],
   );
 
+  const syncLengthConstraintsToPoints = useCallback((draft: SkeletonDraft, points: readonly V3[]): SkeletonDraft => {
+    if (!draft.constraints.length) return { ...draft, points: [...points] };
+    let changed = false;
+    const nextConstraints = draft.constraints.map(c => {
+      if (c.kind !== 'length' || typeof c.value !== 'number') return c;
+      const seg = draft.segments[c.segment];
+      if (!seg) return c;
+      const a = points[seg[0]];
+      const b = points[seg[1]];
+      if (!a || !b) return c;
+      const actual = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 10) / 10;
+      if (Math.abs(actual - c.value) > 1e-3 && actual > 1e-4) {
+        changed = true;
+        return { ...c, value: actual };
+      }
+      return c;
+    });
+    return changed ? { ...draft, points: [...points], constraints: nextConstraints } : { ...draft, points: [...points] };
+  }, []);
+
+  const addQuickDimension3D = useCallback(() => {
+    const s = ref.current.session;
+    if (!s || !s.draft.segments.length) return;
+    const sel = ref.current.selection;
+    let segIdx = sel.segments[0];
+    if (segIdx === undefined && sel.points.length >= 2) {
+      const [p0, p1] = sel.points;
+      segIdx = s.draft.segments.findIndex(([a, b]) => (a === p0 && b === p1) || (a === p1 && b === p0));
+    }
+    if (segIdx === undefined || segIdx < 0) {
+      segIdx = s.draft.segments.length - 1;
+    }
+    const seg = s.draft.segments[segIdx];
+    if (!seg) return;
+    const a = s.draft.points[seg[0]];
+    const b = s.draft.points[seg[1]];
+    if (!a || !b) return;
+    const len = Math.max(0.1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 10) / 10);
+    const existingIdx = s.draft.constraints.findIndex(c => c.kind === 'length' && c.segment === segIdx);
+    if (existingIdx >= 0) {
+      select({ ...NO_SELECTION, constraints: [existingIdx] });
+      return;
+    }
+    addConstraint({ kind: 'length', segment: segIdx, value: len });
+  }, [addConstraint]);
+
+  const addQuickAxisConstraint3D = useCallback((ax: Axis3) => {
+    const s = ref.current.session;
+    if (!s || !s.draft.segments.length) return;
+    const sel = ref.current.selection;
+    let segIdx = sel.segments[0];
+    if (segIdx === undefined && sel.points.length >= 2) {
+      const [p0, p1] = sel.points;
+      segIdx = s.draft.segments.findIndex(([a, b]) => (a === p0 && b === p1) || (a === p1 && b === p0));
+    }
+    if (segIdx === undefined || segIdx < 0) {
+      segIdx = s.draft.segments.length - 1;
+    }
+    const seg = s.draft.segments[segIdx];
+    if (!seg) return;
+    addConstraint({ kind: 'along', segment: segIdx, axis: ax });
+  }, [addConstraint]);
+
   const healDeleteSelected = useCallback(() => {
     const s = ref.current.session;
     const sel = ref.current.selection;
@@ -1221,7 +1288,7 @@ export function useSkeletonEditor(
         drag.current = null;
         alignGuides.current = [];
         if (d) {
-          if (d.moved && d.live) step({ ...s.draft, points: d.live });
+          if (d.moved && d.live) step(syncLengthConstraintsToPoints(s.draft, d.live));
           return;
         }
 
@@ -1404,7 +1471,7 @@ export function useSkeletonEditor(
         let liveDraft: SkeletonDraft | null = s
           ? handleDrag.current?.liveDraft ??
             bendDrag.current?.liveDraft ??
-            (drag.current?.live ? { ...s.draft, points: drag.current.live } : s.draft)
+            (drag.current?.live ? syncLengthConstraintsToPoints(s.draft, drag.current.live) : s.draft)
           : null;
         if (liveDraft && shape3dStart.current && hover.current?.at) {
           const st = shape3dStart.current;
@@ -1464,6 +1531,7 @@ export function useSkeletonEditor(
             alignGuides={alignGuides.current}
             penBezierPreview={penPress.current?.draggedBezier ? penPress.current.preview : null}
             onSelectPlane={ref.current.autoPlane ? undefined : setPlane}
+            onSelectAxis={ax => setAxis(prev => (prev === ax ? null : ax))}
             onPickConstraint={(k, additive) =>
               select(sel =>
                 additive
@@ -1633,6 +1701,11 @@ export function useSkeletonEditor(
 
       const code = e.code;
       const lower = e.key.toLowerCase();
+      if (code === 'KeyD' || lower === 'd') {
+        e.preventDefault();
+        addQuickDimension3D();
+        return true;
+      }
       if (code === 'KeyV' || code === 'KeyS' || lower === 'v' || lower === 's') {
         e.preventDefault();
         setMode('select');
@@ -1721,7 +1794,7 @@ export function useSkeletonEditor(
       }
       return e.key.length === 1;
     },
-    [apply, end, healDeleteSelected, redo, removeSelected, setMode, setTypedLength, step, undo],
+    [apply, end, healDeleteSelected, addQuickDimension3D, redo, removeSelected, setMode, setTypedLength, step, undo],
   );
 
   const historyAvailable = { undo: history.current.past.length > 0, redo: history.current.future.length > 0 };
@@ -1760,6 +1833,8 @@ export function useSkeletonEditor(
     insertMidpoint,
     filletCorner,
     filletSelectedCorners,
+    addQuickDimension3D,
+    addQuickAxisConstraint3D,
     healDeleteSelected,
     straightenSelectedSegments,
     removeSelected,

@@ -57,6 +57,7 @@ export const SHAPE_FLYOUT_TOOLS: readonly { readonly tool: SketchTool; readonly 
 export type ModifyFlyoutItemId =
   | SketchTool
   | 'fillet'
+  | 'chamfer'
   | 'offset'
   | 'mirror'
   | 'pattern'
@@ -95,6 +96,7 @@ export const MODIFY_FLYOUT_TOOLS: readonly ModifyFlyoutToolItem[] = Object.freez
   Object.freeze({ id: 'extend', section: 'line', label: 'Extend', descKey: 'sketch.modify.desc.extend', shortcut: 'E' }),
   Object.freeze({ id: 'split', section: 'line', label: 'Split', descKey: 'sketch.modify.desc.split', shortcut: '⇧K' }),
   Object.freeze({ id: 'fillet', section: 'transform', label: 'Fillet / Corner', descKey: 'sketch.modify.desc.fillet', shortcut: 'F' }),
+  Object.freeze({ id: 'chamfer', section: 'transform', label: '2D Chamfer', descKey: 'sketch.modify.desc.chamfer' }),
   Object.freeze({ id: 'offset', section: 'transform', label: 'Offset', descKey: 'sketch.modify.desc.offset', shortcut: 'O' }),
   Object.freeze({ id: 'mirror', section: 'transform', label: 'Mirror', descKey: 'sketch.modify.desc.mirror', shortcut: 'M' }),
   Object.freeze({ id: 'pattern', section: 'transform', label: '2D Pattern', descKey: 'sketch.modify.desc.pattern', shortcut: '⇧G' }),

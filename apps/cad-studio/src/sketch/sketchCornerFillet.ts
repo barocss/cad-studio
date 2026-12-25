@@ -1,4 +1,4 @@
-import { arcOf, sampleOutline, type P2, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { arcOf, chamferCorner, sampleOutline, type P2, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { getSketchShapes } from './sketch2dTransform';
 import { applyVertexCornerRadius, rectangleToPolygon } from './vectorNetworkSketch';
@@ -427,5 +427,44 @@ export function evaluateInteractiveCornerFillet(
     nextShapes,
     readout: applied.readout,
     arc: extractInsertedFilletArc(applied.shape, arcRefPoint),
+  };
+}
+
+/**
+ * Exact 2D Sketch Corner Chamfer evaluator (#1590):
+ * Applies a straight chamfer bevel of distance `distanceMm` to a rectangle (auto-promoted to polygon)
+ * or polygon corner via `@barocss/cad-model/sketch` `chamferCorner`.
+ */
+export function evaluateInteractiveCornerChamfer(
+  sketch: SketchState,
+  target: FilletCornerTarget,
+  distanceMm: number,
+  locale: StudioLocale = loadStudioLocale(),
+): InteractiveCornerFilletResult {
+  if (!Number.isFinite(distanceMm) || distanceMm <= EPS) {
+    return { ok: false, target, radius: distanceMm, reason: studioT(locale, 'sketch.fillet.err.invalidCorner') };
+  }
+  const shapes = getSketchShapes(sketch);
+  const src = shapes[target.shapeIndex];
+  if (!src) {
+    return { ok: false, target, radius: distanceMm, reason: studioT(locale, 'sketch.fillet.err.invalidCorner') };
+  }
+  const promoted = promoteToPolygon(src);
+  if (!promoted) {
+    return { ok: false, target, radius: distanceMm, reason: studioT(locale, 'sketch.fillet.err.invalidCorner') };
+  }
+  const result = chamferCorner(promoted.poly, target.vertexIndex, distanceMm);
+  if ('error' in result) {
+    return { ok: false, target, radius: distanceMm, reason: result.error };
+  }
+  const nextShapes = shapes.map((s, idx) => (idx === target.shapeIndex ? result.shape : s));
+  return {
+    ok: true,
+    target,
+    radius: distanceMm,
+    updatedShape: result.shape,
+    nextShapes,
+    readout: `C${Number(distanceMm.toFixed(2))} mm`,
+    arc: null,
   };
 }

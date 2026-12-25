@@ -324,7 +324,7 @@ import { sectionSketchAction } from '../sectionSketch';
 import { TOOLS, sketchRegion, switchTool } from '../sketchControls';
 import { countPickedSketchEdges, type SketchEdgeExtrudeKind } from '../../sketch/sketchEdgeExtrude';
 import { createStudioAssemblyCommits, createStudioAssemblyFeatureActions } from '../studioAssemblyChanges';
-import { launchStudioCommand } from '../studioCommandLaunch';
+import { launchStudioCommand, preferredPickFilterForPrereq } from '../studioCommandLaunch';
 import { swapCombineTargetAndTool } from '../combineCommand';
 import type { PlaneKind } from '@barocss/cad-model/sketch';
 import { loadStarterCatalogKind, STARTER_CATALOG_LABELS, studioCommandAvailability } from '../starterCatalogs';
@@ -3106,6 +3106,12 @@ export function useStudioSessionController(options?: {
       if (hasPick) {
         const locale = loadStudioLocale();
         const prereq = classifyCommandPrereq(avail.reason, locale);
+        // Update dual face+edge pick filter (e.g. Pivot Face #1572) as soon as step 1 (face or edge) is picked.
+        const nextAutoFilter = preferredPickFilterForPrereq(prereq, avail.reason, selection);
+        if (nextAutoFilter && nextAutoFilter !== pickFilterRef.current) {
+          autoBodyPickFilterRef.current = true;
+          setPickFilter(nextAutoFilter);
+        }
         const nextHint = pending.id === 'delete-face' && selection.faces.length > 0
           ? studioT(locale, 'prereq.reason.deleteFaceUnsupported')
           : `${prereq.reason} ${studioT(locale, 'prereq.hint.pick')}`;

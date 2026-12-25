@@ -97,6 +97,23 @@ export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, on
       <Icon name="cad-sketch3d" small />
       <span className="ol-label">{item.name}</span>
     </button>
+    {onEdit && (
+      <ToolIconButton
+        size="tiny"
+        className="ol-edit"
+        data-tree-edit="skeleton"
+        data-skeleton-edit={item.index}
+        aria-label={`Edit ${item.name}`}
+        data-tip={t('tree.row.editSketch3d')}
+        title={t('tree.row.editSketch3d')}
+        onClick={event => {
+          event.stopPropagation();
+          onEdit(item.index);
+        }}
+      >
+        <Icon name="edit" small className="size-4" />
+      </ToolIconButton>
+    )}
     {onDelete && (
       <ToolIconButton
         size="tiny"

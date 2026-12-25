@@ -26,7 +26,7 @@ import { classifySketchRegionsForShade, formatExtrudeDepthMm, formatRegionHoverL
 import { isSnapSuppressedByModifier, penSplitAndConnectSegment, smartDeleteSelectedVertices } from '../sketch/sketchNodeTopology';
 import { SketchToolDock, type OutlineStrokePillConfig, type Pattern2DPillConfig } from './SketchToolDock';
 import type { ModifyInlinePillKind } from '../sketch/sketchToolDockModel';
-import { DEFAULT_SKETCH_FILLET_RADIUS_MM, collectFilletableSketchCorners, evaluateInteractiveCornerFillet, findFilletCornerTarget, findFilletSegmentHit, resolveFilletCornerFromTwoSegments, type FilletSegmentHit } from '../sketch/sketchCornerFillet';
+import { DEFAULT_SKETCH_FILLET_RADIUS_MM, collectFilletableSketchCorners, evaluateInteractiveCornerChamfer, evaluateInteractiveCornerFillet, findFilletCornerTarget, findFilletSegmentHit, resolveFilletCornerFromTwoSegments, type FilletSegmentHit } from '../sketch/sketchCornerFillet';
 import { CanvasVnContextMenuItems } from './CanvasVnContextMenuItems';
 import { CanvasVnInlinePopovers } from './CanvasVnInlinePopovers';
 import { CanvasVnTransformAndDiagnosticsSvg } from './CanvasVnTransformAndDiagnosticsSvg';
@@ -166,6 +166,9 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   const [filletRadiusMm, setFilletRadiusMm] = useState<number>(DEFAULT_SKETCH_FILLET_RADIUS_MM);
   const filletRadiusRef = useRef<number>(filletRadiusMm);
   filletRadiusRef.current = filletRadiusMm;
+  const [cornerBlendKind, setCornerBlendKind] = useState<'fillet' | 'chamfer'>('fillet');
+  const cornerBlendKindRef = useRef<'fillet' | 'chamfer'>('fillet');
+  cornerBlendKindRef.current = cornerBlendKind;
   const handleChangeFilletRadiusMm = useCallback((nextRadius: number) => {
     filletRadiusRef.current = nextRadius;
     setFilletRadiusMm(nextRadius);
@@ -1540,16 +1543,20 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         event.stopPropagation();
         const currentSketch = latestSketchRef.current;
         const activeFilletRadius = filletRadiusRef.current;
+        const isChamfer = cornerBlendKindRef.current === 'chamfer';
+        const opTitle = t(isChamfer ? 'sketch.modify.chamfer' : 'sketch.modify.fillet');
         const cornerTol = Math.max(hitTolMm * 1.4, 2.5);
         const directCorner = findFilletCornerTarget(currentSketch, pt, cornerTol);
         if (directCorner) {
-          const res = evaluateInteractiveCornerFillet(currentSketch, directCorner, activeFilletRadius);
+          const res = isChamfer
+            ? evaluateInteractiveCornerChamfer(currentSketch, directCorner, activeFilletRadius)
+            : evaluateInteractiveCornerFillet(currentSketch, directCorner, activeFilletRadius);
           setFilletFirstSegment(null);
           if (res.ok) {
             applyShapesUpdate(res.nextShapes);
-            onNotify?.(t('sketch.modify.fillet'), res.readout);
+            onNotify?.(opTitle, res.readout);
           } else {
-            onNotify?.(t('sketch.modify.fillet'), res.reason);
+            onNotify?.(opTitle, res.reason);
             flashNudgeReadout(res.reason, true);
           }
           return;
@@ -1559,13 +1566,15 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           if (filletFirstSegment) {
             const pairCorner = resolveFilletCornerFromTwoSegments(currentSketch, filletFirstSegment, segHit);
             if (pairCorner) {
-              const res = evaluateInteractiveCornerFillet(currentSketch, pairCorner, activeFilletRadius);
+              const res = isChamfer
+                ? evaluateInteractiveCornerChamfer(currentSketch, pairCorner, activeFilletRadius)
+                : evaluateInteractiveCornerFillet(currentSketch, pairCorner, activeFilletRadius);
               setFilletFirstSegment(null);
               if (res.ok) {
                 applyShapesUpdate(res.nextShapes);
-                onNotify?.(t('sketch.modify.fillet'), res.readout);
+                onNotify?.(opTitle, res.readout);
               } else {
-                onNotify?.(t('sketch.modify.fillet'), res.reason);
+                onNotify?.(opTitle, res.reason);
                 flashNudgeReadout(res.reason, true);
               }
               return;
@@ -1902,7 +1911,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     ],
   );
 
-  const { handleSvgPointerMove, handleSvgPointerUp, handleCommitInlineDim, topologySummary, isDimensionMode, showInteractiveSvg, svgCapturesBackground, modifyStepHintKey, modifyHoverPreview, filletCorners, filletHoverPreview, smartGapGroup, redlineGuides, topHudReadout, liveCursorHudText, liveCursorScreen, inlineDimScreen, midPathInsertPreview, cursorInferenceSummary, activePathVertex } = useCanvasVnPointerMoveAndUp({ sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, inkBeautifyEnabled, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode, project3DConstruction, bodies, hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, setRegularPolygonPreview, toolLocked, onChangeMode, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult });
+  const { handleSvgPointerMove, handleSvgPointerUp, handleCommitInlineDim, topologySummary, isDimensionMode, showInteractiveSvg, svgCapturesBackground, modifyStepHintKey, modifyHoverPreview, filletCorners, filletHoverPreview, smartGapGroup, redlineGuides, topHudReadout, liveCursorHudText, liveCursorScreen, inlineDimScreen, midPathInsertPreview, cursorInferenceSummary, activePathVertex } = useCanvasVnPointerMoveAndUp({ sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, setOffsetDistInput, inkBeautifyEnabled, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode, project3DConstruction, bodies, hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, setRegularPolygonPreview, toolLocked, onChangeMode, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult });
   return (
     <div
       className="canvas-vn-viewport-layer pointer-events-none absolute inset-0 overflow-hidden"
@@ -2150,6 +2159,194 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           onPointerCancel={handleSvgPointerUp}
         >
           <CanvasVnDefsAndRegionsSvg activeMode={activeMode} symmetryAxis={symmetryAxis} spacePanActive={spacePanActive} regionShadeEnabled={regionShadeEnabled} project={project} regionShadeEval={regionShadeEval} smartGuidesResult={smartGuidesResult} modifyHoverPreview={modifyHoverPreview} filletCorners={inlineDim ? [] : filletCorners} filletHoverPreview={inlineDim ? null : filletHoverPreview} />
+          {/* In-canvas 2D Offset live preview & drag arrow gizmo (#1590) */}
+          {activeModifyPill === 'offset' && (() => {
+            const targetIdx = validSelectedIndices.length > 0 ? validSelectedIndices[0]! : shapes.length - 1;
+            const targetShape = targetIdx >= 0 && targetIdx < shapes.length ? shapes[targetIdx] : null;
+            const box = targetShape ? computeShapeBounds(targetShape) : null;
+            if (!box) return null;
+            const parsed = Number(offsetDistInput.trim());
+            const dist = Number.isFinite(parsed) && Math.abs(parsed) > 1e-3 ? parsed : 2;
+            const anchorWorld: P2 = [box.maxX, box.cy];
+            const tipWorld: P2 = [box.maxX + dist, box.cy];
+            const [ax, ay] = project(anchorWorld);
+            const [tx, ty] = project(tipWorld);
+            const [pMinX, pMinY] = project([box.minX - dist, box.minY - dist]);
+            const [pMaxX, pMaxY] = project([box.maxX + dist, box.maxY + dist]);
+            if (!Number.isFinite(ax) || !Number.isFinite(tx)) return null;
+            const rectX = Math.min(pMinX, pMaxX);
+            const rectY = Math.min(pMinY, pMaxY);
+            const rectW = Math.abs(pMaxX - pMinX);
+            const rectH = Math.abs(pMaxY - pMinY);
+            return (
+              <g data-sketch-offset-gizmo="true">
+                {targetShape?.kind === 'circle' ? (() => {
+                  const [ccx, ccy] = project(targetShape.c);
+                  const [erx] = project([targetShape.c[0] + Math.max(0.2, targetShape.r + dist), targetShape.c[1]]);
+                  const rPx = Math.abs(erx - ccx);
+                  return rPx > 2 ? (
+                    <circle
+                      cx={ccx}
+                      cy={ccy}
+                      r={rPx}
+                      fill="none"
+                      stroke="#38bdf8"
+                      strokeWidth={1.75}
+                      strokeDasharray="6 4"
+                      data-sketch-offset-preview="true"
+                      pointerEvents="none"
+                    />
+                  ) : null;
+                })() : (
+                  rectW > 2 && rectH > 2 ? (
+                    <rect
+                      x={rectX}
+                      y={rectY}
+                      width={rectW}
+                      height={rectH}
+                      fill="none"
+                      stroke="#38bdf8"
+                      strokeWidth={1.75}
+                      strokeDasharray="6 4"
+                      data-sketch-offset-preview="true"
+                      pointerEvents="none"
+                    />
+                  ) : null
+                )}
+                <line x1={ax} y1={ay} x2={tx} y2={ty} stroke="#38bdf8" strokeWidth={2.5} pointerEvents="none" />
+                <circle cx={tx} cy={ty} r={6} fill="#38bdf8" stroke="#0f172a" strokeWidth={1.5} pointerEvents="none" />
+                <circle
+                  cx={tx}
+                  cy={ty}
+                  r={15}
+                  fill="transparent"
+                  className="pointer-events-auto cursor-ew-resize"
+                  data-sketch-offset-drag-handle="true"
+                  onPointerDown={e => {
+                    if (e.button !== 0 || spacePanActive) return;
+                    e.stopPropagation();
+                    const downPt = unproject(e.clientX, e.clientY) ?? tipWorld;
+                    dragStateRef.current = {
+                      kind: 'offset-drag',
+                      startClient: [e.clientX, e.clientY],
+                      startWorld: downPt,
+                      startDistance: dist,
+                      moved: false,
+                    };
+                    beginCapture(e);
+                  }}
+                />
+                <g transform={`translate(${tx + 10}, ${ty - 12})`} pointerEvents="none">
+                  <rect x={0} y={-11} width={72} height={18} rx={9} fill="rgba(15,23,42,0.9)" stroke="#38bdf8" strokeWidth={1} />
+                  <text x={36} y={1} textAnchor="middle" fill="#e0f2fe" fontSize={10.5} fontWeight={600} fontFamily="monospace">
+                    {`${dist >= 0 ? '+' : ''}${Number(dist.toFixed(1))} mm`}
+                  </text>
+                </g>
+              </g>
+            );
+          })()}
+          {/* In-canvas 2D Linear Pattern ΔX / ΔY spacing drag handles (#1590) */}
+          {activeModifyPill === 'pattern' && patternDraft.mode === 'linear' && (() => {
+            const targetIdx = validSelectedIndices.length > 0 ? validSelectedIndices[0]! : shapes.length - 1;
+            const targetShape = targetIdx >= 0 && targetIdx < shapes.length ? shapes[targetIdx] : null;
+            const box = targetShape ? computeShapeBounds(targetShape) : null;
+            if (!box) return null;
+            const [cx, cy] = project([box.cx, box.cy]);
+            const [xTip, xTipY] = project([box.cx + patternDraft.dxMm, box.cy]);
+            const [yTipX, yTip] = project([box.cx, box.cy + patternDraft.dyMm]);
+            if (!Number.isFinite(cx) || !Number.isFinite(xTip)) return null;
+            return (
+              <g data-sketch-linear-pattern-gizmo="true">
+                {patternDraft.count > 1 && (
+                  <g>
+                    <line x1={cx} y1={cy} x2={xTip} y2={xTipY} stroke="#38bdf8" strokeWidth={2.2} pointerEvents="none" />
+                    <circle cx={xTip} cy={xTipY} r={6} fill="#38bdf8" stroke="#0f172a" strokeWidth={1.5} pointerEvents="none" />
+                    <circle
+                      cx={xTip}
+                      cy={xTipY}
+                      r={15}
+                      fill="transparent"
+                      className="pointer-events-auto cursor-ew-resize"
+                      data-sketch-pattern-dx-handle="true"
+                      onPointerDown={e => {
+                        if (e.button !== 0 || spacePanActive) return;
+                        e.stopPropagation();
+                        const downPt = unproject(e.clientX, e.clientY) ?? [box.cx + patternDraft.dxMm, box.cy];
+                        dragStateRef.current = {
+                          kind: 'pattern-dx',
+                          startClient: [e.clientX, e.clientY],
+                          startWorld: downPt,
+                          startSpacing: patternDraft.dxMm,
+                          moved: false,
+                        };
+                        beginCapture(e);
+                      }}
+                    />
+                    <g transform={`translate(${xTip + 10}, ${xTipY - 12})`} pointerEvents="none">
+                      <rect x={0} y={-11} width={72} height={18} rx={9} fill="rgba(15,23,42,0.9)" stroke="#38bdf8" strokeWidth={1} />
+                      <text x={36} y={1} textAnchor="middle" fill="#e0f2fe" fontSize={10.5} fontWeight={600} fontFamily="monospace">
+                        {`ΔX ${patternDraft.dxMm}`}
+                      </text>
+                    </g>
+                  </g>
+                )}
+                {patternDraft.countY > 1 && Number.isFinite(yTip) && (
+                  <g>
+                    <line x1={cx} y1={cy} x2={yTipX} y2={yTip} stroke="#34d399" strokeWidth={2.2} pointerEvents="none" />
+                    <circle cx={yTipX} cy={yTip} r={6} fill="#34d399" stroke="#0f172a" strokeWidth={1.5} pointerEvents="none" />
+                    <circle
+                      cx={yTipX}
+                      cy={yTip}
+                      r={15}
+                      fill="transparent"
+                      className="pointer-events-auto cursor-ns-resize"
+                      data-sketch-pattern-dy-handle="true"
+                      onPointerDown={e => {
+                        if (e.button !== 0 || spacePanActive) return;
+                        e.stopPropagation();
+                        const downPt = unproject(e.clientX, e.clientY) ?? [box.cx, box.cy + patternDraft.dyMm];
+                        dragStateRef.current = {
+                          kind: 'pattern-dy',
+                          startClient: [e.clientX, e.clientY],
+                          startWorld: downPt,
+                          startSpacing: patternDraft.dyMm,
+                          moved: false,
+                        };
+                        beginCapture(e);
+                      }}
+                    />
+                    <g transform={`translate(${yTipX + 10}, ${yTip - 12})`} pointerEvents="none">
+                      <rect x={0} y={-11} width={72} height={18} rx={9} fill="rgba(15,23,42,0.9)" stroke="#34d399" strokeWidth={1} />
+                      <text x={36} y={1} textAnchor="middle" fill="#d1fae5" fontSize={10.5} fontWeight={600} fontFamily="monospace">
+                        {`ΔY ${patternDraft.dyMm}`}
+                      </text>
+                    </g>
+                  </g>
+                )}
+              </g>
+            );
+          })()}
+          {/* In-canvas 2D Mirror axis preview line (#1590) */}
+          {activeModifyPill === 'mirror' && (() => {
+            const [ox, oy] = project([0, 0]);
+            const [ax, ay] = project([0, 100]);
+            if (!Number.isFinite(ox) || !Number.isFinite(oy)) return null;
+            const isVertical = Math.abs(ax - ox) <= Math.abs(ay - oy);
+            return (
+              <g data-sketch-mirror-axis-preview="true" pointerEvents="none">
+                <line
+                  x1={isVertical ? ox : 0}
+                  y1={isVertical ? 0 : oy}
+                  x2={isVertical ? ox : width}
+                  y2={isVertical ? height : oy}
+                  stroke="#a78bfa"
+                  strokeWidth={1.6}
+                  strokeDasharray="6 4"
+                  opacity={0.8}
+                />
+              </g>
+            );
+          })()}
           {activeModifyPill === 'pattern' && patternDraft.mode === 'circular' && (() => {
             const pivotWorld: P2 = [patternDraft.centerX ?? 0, patternDraft.centerY ?? 0];
             const [px, py] = project(pivotWorld);
@@ -2700,6 +2897,8 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         onExportCleanDxf={handleExportCleanDxf}
         onRequestFilletPathEdit={handleRequestFilletPathEdit}
         filletRadiusMm={filletRadiusMm}
+        cornerBlendKind={cornerBlendKind}
+        onChangeCornerBlendKind={setCornerBlendKind}
         onChangeFilletRadiusMm={handleChangeFilletRadiusMm}
         activeModifyPill={activeModifyPill}
         onChangeActiveModifyPill={handleChangeActiveModifyPill}

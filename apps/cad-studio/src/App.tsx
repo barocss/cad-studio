@@ -1200,6 +1200,7 @@ function StudioShell() {
       sectionVertexPicking={sectionVertex.controls.active ? viewportSelection.sectionCornerMeshes : undefined}
       sectionHatch={sectionHatchLines}
       scalarMaps={scalarMaps}
+      feaBoundaryStudy={workspace === 'Simulate' && c.simulationMode === 'fea' && !rendering && !drawing && !sketch ? (doc.simulation ?? null) : null}
       onHoverScalar={mapHoverOwner ? setMapHover : undefined}
       mould={mouldShown}
       isoclines={isoclines}

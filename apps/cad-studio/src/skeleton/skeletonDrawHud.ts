@@ -70,7 +70,7 @@ export function reduceSkeletonTypedLengthKey(
   if (key === 'Escape' && current.length > 0) {
     return { handled: true, next: '', cleared: true };
   }
-  if (key === 'Enter' && current.length > 0) {
+  if ((key === 'Enter' || event.code === 'NumpadEnter') && current.length > 0) {
     return { handled: true, next: current, commit: true };
   }
   return { handled: false, next: current };

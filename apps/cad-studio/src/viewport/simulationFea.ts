@@ -88,6 +88,10 @@ export interface StudioSimulationResult {
   readonly nodeSamples?: readonly FeaNodeSample[];
   /** Per-vertex unscaled displacement vectors `[ux, uy, uz, ...]` (mm) matching `scalarMaps[0].mesh.positions` (#1511). */
   readonly refinedDisplacements?: Float32Array;
+  /** Per-body unscaled displacement vectors for bonded multi-body FEA (#1570). */
+  readonly refinedDisplacementsByBody?: Readonly<Record<string, Float32Array>>;
+  /** Keys of all bodies bonded into this simulation solve (length > 1 for multi-body welded frames, #1570). */
+  readonly bondedBodyKeys?: readonly string[];
   readonly scalarMaps: ScalarMap[];
   readonly resolvedFaces: {
     readonly fixed: readonly { readonly target: SimulationFaceTarget; readonly face: DisplayFace }[];
@@ -104,6 +108,8 @@ export type StudioSimulationErrorKey =
   | 'simulate.error.hex8MeshFailed'
   | 'simulate.error.insufficientFixedNodes'
   | 'simulate.error.noFreeLoadNodes'
+  | 'simulate.error.disconnectedBodies'
+  | 'simulate.error.staleBoundaryConditions'
   | 'simulate.error.rigidBodyInsufficient'
   | 'simulate.error.configureFirst';
 
@@ -148,6 +154,8 @@ const ERR_NO_CLOSED_MESH: StudioSimulationError = { ok: false, message: 'Target 
 const ERR_HEX8_MESH_FAILED: StudioSimulationError = { ok: false, message: 'Failed to generate 3D Hex8 FEA mesh from body.', errorKey: 'simulate.error.hex8MeshFailed' };
 const ERR_INSUFFICIENT_FIXED_NODES: StudioSimulationError = { ok: false, message: 'Fixed support faces did not match enough FEA boundary nodes.', errorKey: 'simulate.error.insufficientFixedNodes' };
 const ERR_NO_FREE_LOAD_NODES: StudioSimulationError = { ok: false, message: 'Load faces overlap fixed supports or did not match any free FEA nodes.', errorKey: 'simulate.error.noFreeLoadNodes' };
+const ERR_DISCONNECTED_BODIES: StudioSimulationError = { ok: false, message: 'Multi-body part: Fixed support and Load are on separate non-touching bodies. Move bodies into contact, Union them, or assign both to the same body.', errorKey: 'simulate.error.disconnectedBodies' };
+const ERR_STALE_BOUNDARY_CONDITIONS: StudioSimulationError = { ok: false, message: 'Boundary condition reference faces changed after a geometry edit (such as Union). Clear or reassign the highlighted faces.', errorKey: 'simulate.error.staleBoundaryConditions' };
 
 function isPointInsideClosedMesh(bvh: TriangleBvh, x: number, y: number, z: number): boolean {
   let ox = x, oy = y, oz = z;
@@ -166,24 +174,123 @@ function isPointInsideClosedMesh(bvh: TriangleBvh, x: number, y: number, z: numb
   return (hits & 1) === 1;
 }
 
-/** Resolve a saved SimulationFaceTarget onto a live DisplayFace by persistent name, then centroid proximity fallback. */
-export function resolveSimulationFace(body: BodyResult, target: SimulationFaceTarget): DisplayFace | null {
+/**
+ * Resolve a saved SimulationFaceTarget onto a live DisplayFace by persistent name, then tight
+ * centroid+normal proximity fallback. When `strictDistanceMm` is provided, rejects stale targets
+ * whose saved centroid is far from every face on `body` (e.g. after Union / body deletion, #1570).
+ */
+export function resolveSimulationFace(
+  body: BodyResult,
+  target: SimulationFaceTarget,
+  strictDistanceMm?: number,
+): DisplayFace | null {
   const byName = body.mesh.faces.find(f => f.name === target.face);
   if (byName) return byName;
   if (!target.centroid || !body.mesh.faces.length) return null;
   let best: DisplayFace | null = null;
   let bestD2 = Infinity;
+  const maxD2 = strictDistanceMm !== undefined ? strictDistanceMm * strictDistanceMm : Infinity;
   for (const face of body.mesh.faces) {
+    if (target.normal) {
+      const dot = face.normal[0] * target.normal[0] + face.normal[1] * target.normal[1] + face.normal[2] * target.normal[2];
+      if (dot < 0.85) continue;
+    }
     const dx = face.centroid[0] - target.centroid[0];
     const dy = face.centroid[1] - target.centroid[1];
     const dz = face.centroid[2] - target.centroid[2];
     const d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 < bestD2) {
+    if (d2 < bestD2 && d2 <= maxD2) {
       bestD2 = d2;
       best = face;
     }
   }
   return best;
+}
+
+export interface StaleBoundaryConditionStatus {
+  readonly staleFixedIndices: readonly number[];
+  readonly staleLoadIds: readonly string[];
+  readonly hasStale: boolean;
+}
+
+/**
+ * Resolves a `SimulationFaceTarget` across all live bodies: prefers its exact `bodyKey`,
+ * and if that body was merged (e.g. via Union), remaps to a coplanar face within `2.0 mm`
+ * on a surviving body. Returns `null` if the reference face is genuinely stale (#1570).
+ */
+export function resolveSimulationTargetAcrossBodies(
+  bodies: readonly BodyResult[],
+  target: SimulationFaceTarget,
+): { readonly body: BodyResult; readonly face: DisplayFace; readonly remapped: boolean } | null {
+  const exactBody = bodies.find(b => b.key === target.bodyKey && b.mesh.indices.length > 0);
+  if (exactBody) {
+    const exactFace = resolveSimulationFace(exactBody, target, 2.0);
+    if (exactFace) return { body: exactBody, face: exactFace, remapped: false };
+  }
+  // Body key disappeared (e.g. Union merged multiple frame bodies into a single solid):
+  // attempt tight centroid+normal match across surviving bodies.
+  for (const body of bodies) {
+    if (!body.mesh.indices.length) continue;
+    const face = resolveSimulationFace(body, target, 2.0);
+    if (face) return { body, face, remapped: true };
+  }
+  return null;
+}
+
+/** Inspects a study's fixed supports and loads against live bodies to flag stale references after Union/edits (#1570). */
+export function detectStaleSimulationBoundaryConditions(
+  bodies: readonly BodyResult[],
+  study: SimulationStudyDoc,
+): StaleBoundaryConditionStatus {
+  const staleFixedIndices: number[] = [];
+  study.fixedFaces.forEach((target, idx) => {
+    if (!resolveSimulationTargetAcrossBodies(bodies, target)) {
+      staleFixedIndices.push(idx);
+    }
+  });
+  const staleLoadIds: string[] = [];
+  for (const load of study.loads) {
+    if (!resolveSimulationTargetAcrossBodies(bodies, load.target)) {
+      staleLoadIds.push(load.id);
+    }
+  }
+  return {
+    staleFixedIndices,
+    staleLoadIds,
+    hasStale: staleFixedIndices.length > 0 || staleLoadIds.length > 0,
+  };
+}
+
+/** Removes stale fixed supports and loads and updates remapped bodyKey/face names after Union (#1570). */
+export function pruneStaleSimulationBoundaryConditions(
+  bodies: readonly BodyResult[],
+  study: SimulationStudyDoc,
+): SimulationStudyDoc {
+  const nextFixed: SimulationFaceTarget[] = [];
+  for (const target of study.fixedFaces) {
+    const resolved = resolveSimulationTargetAcrossBodies(bodies, target);
+    if (!resolved) continue;
+    nextFixed.push(
+      resolved.remapped
+        ? { ...target, bodyKey: resolved.body.key, face: resolved.face.name, centroid: [...resolved.face.centroid] as [number, number, number], normal: [...resolved.face.normal] as [number, number, number] }
+        : target,
+    );
+  }
+  const nextLoads: SimulationForceLoad[] = [];
+  for (const load of study.loads) {
+    const resolved = resolveSimulationTargetAcrossBodies(bodies, load.target);
+    if (!resolved) continue;
+    nextLoads.push(
+      resolved.remapped
+        ? { ...load, target: { ...load.target, bodyKey: resolved.body.key, face: resolved.face.name, centroid: [...resolved.face.centroid] as [number, number, number], normal: [...resolved.face.normal] as [number, number, number] } }
+        : load,
+    );
+  }
+  return {
+    ...study,
+    fixedFaces: nextFixed,
+    loads: nextLoads,
+  };
 }
 
 export function loadDirectionVector(direction: SimulationLoadDirection, faceNormal: Vec3): Vec3 {
@@ -306,9 +413,61 @@ interface VoxelFeaGrid {
   readonly gridToNode: Int32Array;
 }
 
-function buildVoxelHexMeshFromDisplay(mesh: DisplayMesh, maxAxisDivisions: number): VoxelFeaGrid | null {
-  const bMin = mesh.bounds.min;
-  const bMax = mesh.bounds.max;
+function boundsOverlapWithTolerance(
+  a: { readonly min: Vec3; readonly max: Vec3 },
+  b: { readonly min: Vec3; readonly max: Vec3 },
+  tol: number,
+): boolean {
+  return (
+    a.min[0] <= b.max[0] + tol && a.max[0] + tol >= b.min[0]
+    && a.min[1] <= b.max[1] + tol && a.max[1] + tol >= b.min[1]
+    && a.min[2] <= b.max[2] + tol && a.max[2] + tol >= b.min[2]
+  );
+}
+
+/** Collects the connected welded/touching solid component starting from seed bodies (#1570). */
+function collectBondedMultiBodyComponent(
+  bodies: readonly BodyResult[],
+  seedBodyKeys: ReadonlySet<string>,
+  contactTolMm = 1.5,
+): BodyResult[] {
+  const solidBodies = bodies.filter(b => b.mesh.indices.length > 0 && b.topology?.kind !== 'sheet');
+  if (solidBodies.length <= 1) return solidBodies;
+  const visited = new Set<string>();
+  const queue: BodyResult[] = [];
+  for (const b of solidBodies) {
+    if (seedBodyKeys.has(b.key)) {
+      visited.add(b.key);
+      queue.push(b);
+    }
+  }
+  if (!queue.length) {
+    visited.add(solidBodies[0].key);
+    queue.push(solidBodies[0]);
+  }
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const cand of solidBodies) {
+      if (visited.has(cand.key)) continue;
+      if (boundsOverlapWithTolerance(cur.mesh.bounds, cand.mesh.bounds, contactTolMm)) {
+        visited.add(cand.key);
+        queue.push(cand);
+      }
+    }
+  }
+  return solidBodies.filter(b => visited.has(b.key));
+}
+
+function buildVoxelHexMeshFromDisplays(meshes: readonly DisplayMesh[], maxAxisDivisions: number): VoxelFeaGrid | null {
+  if (!meshes.length) return null;
+  const bMin: Vec3 = [Infinity, Infinity, Infinity];
+  const bMax: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (const mesh of meshes) {
+    for (let k = 0; k < 3; k++) {
+      if (mesh.bounds.min[k] < bMin[k]) bMin[k] = mesh.bounds.min[k];
+      if (mesh.bounds.max[k] > bMax[k]) bMax[k] = mesh.bounds.max[k];
+    }
+  }
   const sx = Math.max(1e-3, bMax[0] - bMin[0]);
   const sy = Math.max(1e-3, bMax[1] - bMin[1]);
   const sz = Math.max(1e-3, bMax[2] - bMin[2]);
@@ -321,7 +480,7 @@ function buildVoxelHexMeshFromDisplay(mesh: DisplayMesh, maxAxisDivisions: numbe
   const dx = sx / nx;
   const dy = sy / ny;
   const dz = sz / nz;
-  const bvh = triangleBvh(mesh.positions, mesh.indices);
+  const bvhs = meshes.map(mesh => triangleBvh(mesh.positions, mesh.indices));
 
   const cellCount = nx * ny * nz;
   const active = new Uint8Array(cellCount);
@@ -335,11 +494,18 @@ function buildVoxelHexMeshFromDisplay(mesh: DisplayMesh, maxAxisDivisions: numbe
       for (let ix = 0; ix < nx; ix++) {
         const cx = bMin[0] + (ix + 0.5) * dx;
         let inside = false;
-        for (let s = 0; s < VOXEL_SUB_OFFSETS.length; s++) {
+        for (let s = 0; s < VOXEL_SUB_OFFSETS.length && !inside; s++) {
           const [ox, oy, oz] = VOXEL_SUB_OFFSETS[s];
-          if (isPointInsideClosedMesh(bvh, cx + ox * dx, cy + oy * dy, cz + oz * dz)) {
-            inside = true;
-            break;
+          const px = cx + ox * dx, py = cy + oy * dy, pz = cz + oz * dz;
+          for (let bi = 0; bi < bvhs.length; bi++) {
+            const mb = meshes[bi].bounds;
+            if (px < mb.min[0] - 1e-4 || px > mb.max[0] + 1e-4 || py < mb.min[1] - 1e-4 || py > mb.max[1] + 1e-4 || pz < mb.min[2] - 1e-4 || pz > mb.max[2] + 1e-4) {
+              continue;
+            }
+            if (isPointInsideClosedMesh(bvhs[bi], px, py, pz)) {
+              inside = true;
+              break;
+            }
           }
         }
         if (inside) {
@@ -721,26 +887,63 @@ export function solveStudioSimulation(
     return ERR_INVALID_LOAD_MAGNITUDE;
   }
 
-  const targetBodyKey = study.fixedFaces[0].bodyKey;
-  const body = bodies.find(b => b.key === targetBodyKey) ?? bodies.find(b => b.mesh.indices.length > 0);
+  const resolvedFixedEntries: { target: SimulationFaceTarget; body: BodyResult; face: DisplayFace }[] = [];
+  for (const rawTarget of study.fixedFaces) {
+    const resolved = resolveSimulationTargetAcrossBodies(bodies, rawTarget);
+    if (resolved) {
+      resolvedFixedEntries.push({ target: rawTarget, body: resolved.body, face: resolved.face });
+    }
+  }
+  const resolvedLoadEntries: { load: SimulationForceLoad; body: BodyResult; face: DisplayFace }[] = [];
+  for (const load of study.loads) {
+    const resolved = resolveSimulationTargetAcrossBodies(bodies, load.target);
+    if (resolved) {
+      resolvedLoadEntries.push({ load, body: resolved.body, face: resolved.face });
+    }
+  }
+  if (!resolvedFixedEntries.length && !resolvedLoadEntries.length) {
+    return ERR_STALE_BOUNDARY_CONDITIONS;
+  }
+  if (!resolvedFixedEntries.length) {
+    return ERR_STALE_BOUNDARY_CONDITIONS;
+  }
+  if (study.loads.length > 0 && !resolvedLoadEntries.length && !study.gravity) {
+    return ERR_STALE_BOUNDARY_CONDITIONS;
+  }
+
+  const primaryBody = resolvedFixedEntries[0].body;
+  const fixedBodyKeys = new Set(resolvedFixedEntries.map(e => e.body.key));
+  const loadBodyKeys = new Set(resolvedLoadEntries.map(e => e.body.key));
+  const allReferencedKeys = new Set([...fixedBodyKeys, ...loadBodyKeys]);
+  const multiBodyReferenced = allReferencedKeys.size > 1;
+  const bondedBodies = multiBodyReferenced
+    ? collectBondedMultiBodyComponent(bodies, fixedBodyKeys)
+    : [primaryBody];
+  const bondedKeySet = new Set(bondedBodies.map(b => b.key));
+  if (multiBodyReferenced && [...loadBodyKeys].some(k => !bondedKeySet.has(k))) {
+    return ERR_DISCONNECTED_BODIES;
+  }
+  const body = primaryBody;
   if (!body || !body.mesh.indices.length) return ERR_NO_CLOSED_MESH;
 
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const material = FEA_MATERIALS[study.material];
-  const grid = buildVoxelHexMeshFromDisplay(body.mesh, study.meshDivisions ?? 10);
+  const grid = buildVoxelHexMeshFromDisplays(
+    bondedBodies.map(b => b.mesh),
+    study.meshDivisions ?? 10,
+  );
   if (!grid || grid.mesh.elementCount < 1) return ERR_HEX8_MESH_FAILED;
 
   const nodeLockMap = new Map<number, { fixX: boolean; fixY: boolean; fixZ: boolean }>();
   const resolvedFixed: { target: SimulationFaceTarget; face: DisplayFace }[] = [];
-  for (const rawTarget of study.fixedFaces) {
+  for (const { target: rawTarget, body: targetBody, face } of resolvedFixedEntries) {
+    if (!bondedKeySet.has(targetBody.key)) continue;
     const target = rawTarget as SimulationFaceTargetWithConstraint;
-    const face = resolveSimulationFace(body, target);
-    if (!face) continue;
     resolvedFixed.push({ target, face });
     const kind = target.constraintKind ?? 'fixed';
     const normalAxis = target.normalAxis ?? dominantAxisFromNormal(face.normal ?? target.normal);
     const locks = resolveConstraintAxisLocks({ kind, normalAxis });
-    for (const ni of selectFeaNodesForFace(grid, body.mesh, face.index)) {
+    for (const ni of selectFeaNodesForFace(grid, targetBody.mesh, face.index)) {
       const prev = nodeLockMap.get(ni);
       if (prev) {
         prev.fixX = prev.fixX || locks.fixX;
@@ -770,13 +973,12 @@ export function solveStudioSimulation(
   const loads: FeaNodalLoad[] = [];
   const resolvedLoads: { load: SimulationForceLoad; face: DisplayFace; vectorN: Vec3 }[] = [];
   let loadedNodeCount = 0;
-  for (const load of study.loads) {
-    const face = resolveSimulationFace(body, load.target);
-    if (!face) continue;
+  for (const { load, body: targetBody, face } of resolvedLoadEntries) {
+    if (!bondedKeySet.has(targetBody.key)) continue;
     const dir = loadDirectionVector(load.direction, face.normal);
     const totalVec: Vec3 = [dir[0] * load.magnitudeN, dir[1] * load.magnitudeN, dir[2] * load.magnitudeN];
     resolvedLoads.push({ load, face, vectorN: totalVec });
-    const faceNodes = selectFeaNodesForFace(grid, body.mesh, face.index).filter(ni => {
+    const faceNodes = selectFeaNodesForFace(grid, targetBody.mesh, face.index).filter(ni => {
       const lock = nodeLockMap.get(ni);
       if (!lock) return true;
       // Exclude nodes that are rigidly fixed in all 3 axes; roller nodes remain free tangentially (#1510).
@@ -788,7 +990,9 @@ export function solveStudioSimulation(
     for (const nodeIndex of faceNodes) loads.push({ nodeIndex, forceN: perNode });
   }
 
-  if (!loads.length && !study.gravity) return ERR_NO_FREE_LOAD_NODES;
+  if (!loads.length && !study.gravity) {
+    return multiBodyReferenced ? ERR_DISCONNECTED_BODIES : ERR_NO_FREE_LOAD_NODES;
+  }
 
   let fea: FeaSolveResult;
   try {
@@ -813,14 +1017,8 @@ export function solveStudioSimulation(
   }
 
   const diag = Math.hypot(grid.max[0] - grid.min[0], grid.max[1] - grid.min[1], grid.max[2] - grid.min[2]);
-  const refined = buildRefinedDisplayMesh(body.mesh, Math.max(1.5, diag / 14));
   const targetSafetyFactor = study.targetSafetyFactor ?? 2.0;
   const displayField = study.displayField ?? 'vonMises';
-  const map = buildSimulationScalarMap(body.key, refined, grid, fea, material, displayField, targetSafetyFactor);
-
-  // Sample per-vertex unscaled displacement vectors (mm) onto the refined display mesh so changing
-  // deformation scale (0 -> 100x) updates 3D CPU & WebGPU viewport geometry in O(V) without re-solving (#1511).
-  const vertCount = refined.positions.length / 3;
   const dispX = new Float64Array(grid.mesh.nodeCount);
   const dispY = new Float64Array(grid.mesh.nodeCount);
   const dispZ = new Float64Array(grid.mesh.nodeCount);
@@ -829,15 +1027,28 @@ export function solveStudioSimulation(
     dispY[ni] = fea.displacementsMM[ni * 3 + 1];
     dispZ[ni] = fea.displacementsMM[ni * 3 + 2];
   }
-  const refinedDisplacements = new Float32Array(refined.positions.length);
-  for (let vi = 0; vi < vertCount; vi++) {
-    const vx = refined.positions[vi * 3];
-    const vy = refined.positions[vi * 3 + 1];
-    const vz = refined.positions[vi * 3 + 2];
-    refinedDisplacements[vi * 3] = sampleNodalFieldTrilinear(grid, dispX, vx, vy, vz);
-    refinedDisplacements[vi * 3 + 1] = sampleNodalFieldTrilinear(grid, dispY, vx, vy, vz);
-    refinedDisplacements[vi * 3 + 2] = sampleNodalFieldTrilinear(grid, dispZ, vx, vy, vz);
+  const scalarMaps: ScalarMap[] = [];
+  const refinedDisplacementsByBody: Record<string, Float32Array> = {};
+  let primaryRefinedDisplacements: Float32Array | undefined;
+  const maxEdgeLen = Math.max(1.5, diag / 14);
+  for (const b of bondedBodies) {
+    const refined = buildRefinedDisplayMesh(b.mesh, maxEdgeLen);
+    const map = buildSimulationScalarMap(b.key, refined, grid, fea, material, displayField, targetSafetyFactor);
+    scalarMaps.push(map);
+    const vertCount = refined.positions.length / 3;
+    const bodyDisp = new Float32Array(refined.positions.length);
+    for (let vi = 0; vi < vertCount; vi++) {
+      const vx = refined.positions[vi * 3];
+      const vy = refined.positions[vi * 3 + 1];
+      const vz = refined.positions[vi * 3 + 2];
+      bodyDisp[vi * 3] = sampleNodalFieldTrilinear(grid, dispX, vx, vy, vz);
+      bodyDisp[vi * 3 + 1] = sampleNodalFieldTrilinear(grid, dispY, vx, vy, vz);
+      bodyDisp[vi * 3 + 2] = sampleNodalFieldTrilinear(grid, dispZ, vx, vy, vz);
+    }
+    refinedDisplacementsByBody[b.key] = bodyDisp;
+    if (!primaryRefinedDisplacements) primaryRefinedDisplacements = bodyDisp;
   }
+  const refinedDisplacements = primaryRefinedDisplacements;
 
   const largeDeformationRatio = diag > 1e-6 ? fea.maxDisplacementMM / diag : 0;
   const largeDeformationWarning = Number.isFinite(largeDeformationRatio) && largeDeformationRatio > 0.05;
@@ -887,7 +1098,9 @@ export function solveStudioSimulation(
     minAspectRatio,
     nodeSamples,
     refinedDisplacements,
-    scalarMaps: [map],
+    refinedDisplacementsByBody,
+    bondedBodyKeys: bondedBodies.map(b => b.key),
+    scalarMaps,
     resolvedFaces: { fixed: resolvedFixed, loads: resolvedLoads },
   };
 }
@@ -912,9 +1125,10 @@ export function applyFeaDeformationAndLegend(
 
   return outcome.scalarMaps.map(map => {
     let nextMesh = map.mesh;
-    if (safeScale > 0 && map.mesh && outcome.refinedDisplacements && outcome.refinedDisplacements.length === map.mesh.positions.length) {
+    const bodyDisp = outcome.refinedDisplacementsByBody?.[map.body] ?? outcome.refinedDisplacements;
+    if (safeScale > 0 && map.mesh && bodyDisp && bodyDisp.length === map.mesh.positions.length) {
       const basePos = map.mesh.positions;
-      const disp = outcome.refinedDisplacements;
+      const disp = bodyDisp;
       const nextPos = new Float32Array(basePos.length);
       for (let i = 0; i < basePos.length; i++) {
         nextPos[i] = basePos[i] + disp[i] * safeScale;

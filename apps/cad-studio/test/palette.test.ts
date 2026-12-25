@@ -179,3 +179,10 @@ test('Wave 19B (#1500, #1502): Command Palette matches ECAD, IDF, PCB, KiCad, �
   const fitCheck = paletteList('정합 검사', ctx, allCmds, undefined, 'ko');
   assert.ok(fitCheck.some(r => r.c.id === 'ecad-fit-check'), 'expected ecad-fit-check for "정합 검사"');
 });
+
+test('Wave 26A (#1572): exact Korean query "면 회전" ranks pivot-face #1 ahead of "곡면 회전"', () => {
+  const ctx: Ctx = { doc: emptyDoc(), bodies: [], selection: { bodies: [], faces: [], edges: [] } };
+  const res = paletteList('면 회전', ctx, commands, undefined, 'ko', 'Design');
+  assert.ok(res.length >= 1, 'expected results for "면 회전"');
+  assert.equal(res[0]!.c.id, 'pivot-face', `expected pivot-face as #1 for exact query "면 회전", got "${res[0]!.c.id}"`);
+});

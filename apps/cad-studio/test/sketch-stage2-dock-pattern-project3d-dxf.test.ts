@@ -191,4 +191,33 @@ describe('PR 2 — 2D Sketch Dock Flyouts, Associative Mirror, 2D Pattern, 3D Pr
     assert.equal(lineMatch[0].includes('aria-pressed="true"'), false, 'Line button must not stay active when Trim is active');
     assert.equal(modifyMatch[0].includes('aria-pressed="true"'), true, 'Modify/Trim button must be active when Trim is active');
   });
+
+  it('Wave 26A (#1590): 2D Chamfer is exposed in Modify flyout, chamfers rectangle corners, and 3D typed length accepts NumpadEnter', async () => {
+    const { MODIFY_FLYOUT_TOOLS } = await import('../src/sketch/sketchToolDockModel');
+    const { evaluateInteractiveCornerChamfer } = await import('../src/sketch/sketchCornerFillet');
+    const { reduceSkeletonTypedLengthKey } = await import('../src/skeleton/skeletonDrawHud');
+
+    assert.ok(MODIFY_FLYOUT_TOOLS.some(item => item.id === 'chamfer'), '2D Chamfer must be exposed in Modify flyout');
+    const rectSketch: SketchState = {
+      plane: xyPlane(),
+      tool: 'select',
+      shape: { kind: 'rectangle', a: [0, 0], b: [40, 30] },
+      done: [],
+    };
+    const res = evaluateInteractiveCornerChamfer(
+      rectSketch,
+      { shapeIndex: 0, vertexIndex: 0, point: [0, 0], isRectangle: true },
+      4,
+    );
+    assert.equal(res.ok, true, res.ok ? '' : res.reason);
+    if (res.ok) {
+      assert.equal(res.readout, 'C4 mm');
+      assert.equal(res.updatedShape.points.length, 5, 'chamfering 1 corner of a 4-vertex rectangle yields 5 vertices');
+    }
+
+    const numpadCommit = reduceSkeletonTypedLengthKey('30', { key: 'Enter', code: 'NumpadEnter' });
+    assert.equal(numpadCommit.handled, true);
+    assert.equal(numpadCommit.commit, true);
+    assert.equal(numpadCommit.next, '30');
+  });
 });

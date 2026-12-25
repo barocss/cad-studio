@@ -622,5 +622,10 @@
   "pattern.dir.pickedEdge": "선택한 모서리 ({dir})",
   "pattern.label.linear2d": "선형 패턴 {c1}×{c2}",
   "pattern.label.linearSkipped": "선형 패턴 {grid} ({skipped}개 제외)",
-  "surfaceLoft.pickTwoSketches": "곡면 로프트를 만들려면 뷰포트나 트리에서 열린/닫힌 스케치 2개 이상을 차례로 클릭하세요."
+  "surfaceLoft.pickTwoSketches": "곡면 로프트를 만들려면 뷰포트나 트리에서 열린/닫힌 스케치 2개 이상을 차례로 클릭하세요.",
+  "trimSurface.toolMode": "절단 방식",
+  "trimSurface.toolMode.plane": "절단 평면",
+  "trimSurface.toolMode.body": "절단 곡면 / 바디",
+  "trimSurface.toolBody": "절단 바디",
+  "trimSurface.keep.both": "양쪽 유지 (분할)"
 }

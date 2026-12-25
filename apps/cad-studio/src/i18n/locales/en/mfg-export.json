@@ -415,7 +415,7 @@
   "render.method.raster": "Raster",
   "render.method.pathTracing": "Path tracing",
   "render.tab.camera": "Camera & Output",
-  "render.unavailable": "Rendering, image export and picking focus need WebGPU. The modelling viewport stays interactive. You can still edit and save render settings.",
+  "render.unavailable": "Path-traced rendering, video export and depth-of-field focus picking need WebGPU. CPU viewport shot capture, PNG download and material editing are available now.",
   "render.quickMaterials": "Quick Materials",
   "render.studioLighting": "Studio Lighting",
   "render.preset": "Preset",
@@ -761,5 +761,10 @@
   "simulate.advanced.exportNotice": "Exported {solver} ({count} files, {elements} elem · {entry})",
   "simulate.report.exportJson": "Export JSON",
   "simulate.report.exportCsv": "Export CSV",
-  "simulate.report.savedFile": "Saved {filename}"
+  "simulate.report.savedFile": "Saved {filename}",
+  "simulate.error.disconnectedBodies": "Multi-body part: Fixed support and Load are on separate non-touching bodies. Move bodies into contact, Union them, or assign both to the same body.",
+  "simulate.error.staleBoundaryConditions": "Boundary condition reference faces changed after a geometry edit (such as Union). Clear or reassign the highlighted faces.",
+  "simulate.warn.staleFaces": "Some boundary condition faces no longer match the current geometry (e.g. after Union).",
+  "simulate.action.clearStale": "Clear stale",
+  "simulate.badge.staleFace": "Face changed"
 }
