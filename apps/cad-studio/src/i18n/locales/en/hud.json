@@ -485,5 +485,14 @@
   "hud.transformFace.pivotAxisPresetLabel": "Pivot & rotation axis preset",
   "hud.transformFace.faceCenterBtn": "Face center",
   "hud.transformFace.edgeAxisBtn": "Edge {index}",
-  "hud.directMoveEdge.applySafeValue": "Apply safe value ({value} {unit})"
+  "hud.directMoveEdge.applySafeValue": "Apply safe value ({value} {unit})",
+  "hud.field.tiltX": "Tilt X",
+  "hud.field.tiltY": "Tilt Y",
+  "hud.field.referencePlane": "Reference plane",
+  "hud.field.firstDirection": "First direction",
+  "hud.field.firstSpacing": "First spacing",
+  "hud.field.firstCount": "First count",
+  "hud.field.secondDirection": "Second direction",
+  "hud.field.secondSpacing": "Second spacing",
+  "hud.field.secondCount": "Second count"
 }

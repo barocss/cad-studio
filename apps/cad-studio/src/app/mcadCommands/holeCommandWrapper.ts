@@ -184,7 +184,8 @@ export function wrapHoleCommand(base: Command): Command {
         const baseFields = base.fields(ctx, values).map(field =>
           field.key === 'type' ? { ...field, options: HOLE_TYPE_ALL_OPTIONS } : field,
         );
-        return [...baseFields, ...tiltFields];
+        const missingTilt = tiltFields.filter(tf => !baseFields.some(f => f.key === tf.key));
+        return [...baseFields, ...missingTilt];
       }
       const constructionPlanes = !face ? listHoleConstructionPlanes(ctx.doc) : [];
       const planeChoiceField: readonly Field[] = constructionPlanes.length > 0

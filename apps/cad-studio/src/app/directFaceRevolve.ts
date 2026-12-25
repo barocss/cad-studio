@@ -22,6 +22,8 @@ import {
   wrapCircularPatternCommand,
   wrapHoleCommand,
   wrapLinearFeaturePatternCommand,
+  wrapRectangularFeaturePatternCommand,
+  wrapCircularFeaturePatternCommand,
   wrapLinearPatternCommand,
   wrapMirrorCommand,
 } from './mcadAxisUnconstrainedCommands';
@@ -901,6 +903,7 @@ export function resolveStudioCommand(cmd: Command): Command {
     if (!wrapped) {
       wrapped = wrapStudioLoftCommand(cmd);
       LOFT_STUDIO_WRAPPED.set(cmd, wrapped);
+      LOFT_STUDIO_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }
@@ -909,6 +912,7 @@ export function resolveStudioCommand(cmd: Command): Command {
     if (!wrapped) {
       wrapped = wrapStudioExtrudeCommand(cmd);
       EXTRUDE_STUDIO_WRAPPED.set(cmd, wrapped);
+      EXTRUDE_STUDIO_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }
@@ -938,7 +942,15 @@ export function resolveStudioCommand(cmd: Command): Command {
     }
     return wrapped;
   }
-  if (cmd.id === 'hole' || cmd.id === 'circular-pattern' || cmd.id === 'linear-pattern' || cmd.id === 'linear-feature-pattern' || cmd.id === 'mirror') {
+  if (
+    cmd.id === 'hole'
+    || cmd.id === 'circular-pattern'
+    || cmd.id === 'linear-pattern'
+    || cmd.id === 'linear-feature-pattern'
+    || cmd.id === 'rectangular-feature-pattern'
+    || cmd.id === 'circular-feature-pattern'
+    || cmd.id === 'mirror'
+  ) {
     let wrapped = MCAD_AXIS_WRAPPED.get(cmd);
     if (!wrapped) {
       wrapped = cmd.id === 'hole'
@@ -949,8 +961,13 @@ export function resolveStudioCommand(cmd: Command): Command {
             ? wrapLinearPatternCommand(cmd)
             : cmd.id === 'linear-feature-pattern'
               ? wrapLinearFeaturePatternCommand(cmd)
-              : wrapMirrorCommand(cmd);
+              : cmd.id === 'rectangular-feature-pattern'
+                ? wrapRectangularFeaturePatternCommand(cmd)
+                : cmd.id === 'circular-feature-pattern'
+                  ? wrapCircularFeaturePatternCommand(cmd)
+                  : wrapMirrorCommand(cmd);
       MCAD_AXIS_WRAPPED.set(cmd, wrapped);
+      MCAD_AXIS_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }
@@ -959,6 +976,7 @@ export function resolveStudioCommand(cmd: Command): Command {
     if (!wrapped) {
       wrapped = wrapStudioThinExtrudeCommand(cmd);
       THIN_EXTRUDE_WRAPPED.set(cmd, wrapped);
+      THIN_EXTRUDE_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }
@@ -967,6 +985,7 @@ export function resolveStudioCommand(cmd: Command): Command {
     if (!wrapped) {
       wrapped = wrapCombineCommand(cmd);
       COMBINE_WRAPPED.set(cmd, wrapped);
+      COMBINE_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }
@@ -975,6 +994,7 @@ export function resolveStudioCommand(cmd: Command): Command {
     if (!wrapped) {
       wrapped = wrapSubdFromBodyCommand(cmd);
       SUBD_CONVERT_WRAPPED.set(cmd, wrapped);
+      SUBD_CONVERT_WRAPPED.set(wrapped, wrapped);
     }
     return wrapped;
   }

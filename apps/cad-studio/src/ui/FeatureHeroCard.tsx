@@ -8,7 +8,8 @@ import {
   InspectorFieldRow,
   InspectorSection,
 } from '@/components/ui/inspector';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { Icon } from './atoms';
 import { commandIconName } from './commandIcons';
 import {
@@ -116,6 +117,7 @@ function HeroParamInput({
   readonly onNotify?: (notice: { title: string; hint?: string }) => void;
 }) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const formatted = formatHeroParamValue(param.value);
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -145,7 +147,7 @@ function HeroParamInput({
       setError(null);
       onNotify?.({
         title: t('inspector.hero.updatedToast', {
-          feature: hero.label,
+          feature: formatTreeFeatureLabel(hero.label, locale),
           label,
           value: formatHeroParamValue(parsed),
           unit: param.unit === '°' || param.unit === '×' ? param.unit : ` ${param.unit}`,
@@ -234,14 +236,16 @@ export function FeatureHeroCard({
   onNotify,
 }: FeatureHeroCardProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   if (!hero && actions.length === 0) return null;
+  const heroTitle = hero ? formatTreeFeatureLabel(hero.label, locale) : '';
 
   return (
     <div className="insp-hero-stack flex flex-col gap-2.5 pb-2.5 border-b border-border/70 mb-2.5" data-feature-hero-card="true">
       {hero && (
         <InspectorSection
           data-feature-hero-node={hero.nodeIndex}
-          title={hero.label}
+          title={heroTitle}
           meta={
             <>
               {hero.sketchIndex !== undefined && onEditSketch && (

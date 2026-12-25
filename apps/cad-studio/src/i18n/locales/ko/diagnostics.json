@@ -439,5 +439,14 @@
   "prereq.reason.unexplodedTextSketch": "이 스케치에 미분해 텍스트가 포함되어 있습니다. 먼저 '텍스트 경로로 분해'를 실행해 프로파일 곡선으로 변환하세요.",
   "prereq.reason.unexplodedTextSketchIndexed": "스케치 {index}에 미분해 텍스트가 포함되어 있습니다. 먼저 '텍스트 경로로 분해'를 실행하세요.",
   "tnpReview.downstreamWarnTitle": "부모 피처 적용됨 — 하위 피처 참조 복구 필요 ({feature})",
-  "tnpReview.downstreamWarnHint": "부모 피처 변경은 적용되었습니다. 타임라인에서 오류가 발생한 하위 피처를 열어 유실된 모서리나 면을 다시 선택해 주세요."
+  "tnpReview.downstreamWarnHint": "부모 피처 변경은 적용되었습니다. 타임라인에서 오류가 발생한 하위 피처를 열어 유실된 모서리나 면을 다시 선택해 주세요.",
+  "prereq.reason.featurePatternSource": "반복할 피처 결과 1개를 선택하세요.",
+  "diagnostic.notice.cutPatternCountRange": "개수는 원본 절삭을 포함해 {min}~{max} 사이의 정수여야 합니다.",
+  "diagnostic.notice.featurePatternCountRange": "개수는 원본 피처를 포함해 {min}~{max} 사이의 정수여야 합니다.",
+  "diagnostic.notice.rectCutPatternProductRange": "각 개수는 1~{max} 사이여야 하며, 원본 절삭을 포함한 총 개수는 최대 {max}개 이하여야 합니다.",
+  "diagnostic.notice.patternDirectionAxis": "방향은 X, Y 또는 Z여야 합니다.",
+  "diagnostic.notice.patternTwoDiffDirections": "서로 다른 두 전역 방향(X, Y, Z)을 선택하세요.",
+  "diagnostic.notice.patternSpacingPositive": "간격은 0보다 크고 최대 {max} mm 이하여야 합니다.",
+  "diagnostic.notice.patternSecondSpacingPositive": "2차 간격은 0보다 크고 최대 {max} mm 이하여야 합니다.",
+  "diagnostic.notice.patternSpanRange": "범위 각도는 1°~360° 사이여야 합니다."
 }

@@ -439,5 +439,14 @@
   "prereq.reason.unexplodedTextSketch": "This sketch contains unexploded text: run Explode text first to turn it into profile curves.",
   "prereq.reason.unexplodedTextSketchIndexed": "Sketch {index} contains unexploded text: run Explode text first.",
   "tnpReview.downstreamWarnTitle": "Parent updated — downstream feature needs repair ({feature})",
-  "tnpReview.downstreamWarnHint": "The parent feature was applied. Select the downstream feature in the timeline to re-pick its lost edge or face references."
+  "tnpReview.downstreamWarnHint": "The parent feature was applied. Select the downstream feature in the timeline to re-pick its lost edge or face references.",
+  "prereq.reason.featurePatternSource": "Select one feature result to repeat.",
+  "diagnostic.notice.cutPatternCountRange": "Count must be a whole number from {min} to {max}, including the original cut.",
+  "diagnostic.notice.featurePatternCountRange": "Count must be a whole number from {min} to {max}, including the original feature.",
+  "diagnostic.notice.rectCutPatternProductRange": "Each count must be from 1 to {max}, and their product must be at most {max}, including the original cut.",
+  "diagnostic.notice.patternDirectionAxis": "Direction must be X, Y or Z.",
+  "diagnostic.notice.patternTwoDiffDirections": "Select two different global directions X, Y or Z.",
+  "diagnostic.notice.patternSpacingPositive": "Spacing must be positive and at most {max} mm.",
+  "diagnostic.notice.patternSecondSpacingPositive": "Second spacing must be positive and at most {max} mm.",
+  "diagnostic.notice.patternSpanRange": "Span must be between 1° and 360°."
 }

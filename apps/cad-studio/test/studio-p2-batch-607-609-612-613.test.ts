@@ -71,6 +71,32 @@ test('#612: exiting sketch with authored elements requires confirmation with Sav
   assert.equal(shouldConfirmSketchExit(1), true);
   assert.equal(shouldConfirmSketchExit(3), true);
 
+  // #1615: SketchState stores committed shapes in `.done`, not `.shapes`
+  assert.equal(
+    shouldConfirmSketchExit({
+      tool: 'select',
+      shape: null,
+      done: [{ kind: 'rectangle', a: [0, 0], b: [10, 10] }],
+    } as unknown as Parameters<typeof shouldConfirmSketchExit>[0]),
+    true,
+  );
+  assert.equal(
+    shouldConfirmSketchExit({
+      tool: 'select',
+      shape: null,
+      done: [],
+    } as unknown as Parameters<typeof shouldConfirmSketchExit>[0]),
+    false,
+  );
+  assert.equal(
+    shouldConfirmSketchExit({
+      tool: 'select',
+      shape: { kind: 'circle', c: [0, 0], r: 5 },
+      done: [],
+    } as unknown as Parameters<typeof shouldConfirmSketchExit>[0]),
+    true,
+  );
+
   const topBarSrc = fs.readFileSync(path.join(STUDIO_ROOT, 'src/ui/StudioTopBar.tsx'), 'utf8');
   assert.match(topBarSrc, /shouldConfirmSketchExit/);
   assert.match(topBarSrc, /data-sketch-exit-confirm="true"/);

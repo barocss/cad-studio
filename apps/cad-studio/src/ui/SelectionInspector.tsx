@@ -238,6 +238,16 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
         watertight: wt,
       });
     }
+    const subdCapsMatch = /^Caps:\s*G1\s+at\s+(\d+)\s+irregular\s+vert(?:ex|ices)\s*\((\d+)\s+caps?,\s*(\d+)\s+Catmull[–-]Clark\s+steps?\);\s*max\s+deviation\s+from\s+the\s+limit\s+surface\s+([0-9.eE+-]+)\s*mm\s*\(([^)]+)\)$/i.exec(raw);
+    if (subdCapsMatch) {
+      return translate('inspector.note.subdCapsG1', {
+        vertices: subdCapsMatch[1],
+        caps: subdCapsMatch[2],
+        steps: subdCapsMatch[3],
+        dev: subdCapsMatch[4],
+        pct: subdCapsMatch[5],
+      });
+    }
     const bendMatch = /^([^:]+):\s*([0-9.]+°),\s*allowance\s*([0-9.]+ mm),\s*setback\s*([0-9.]+ mm),\s*deduction\s*([0-9.-]+ mm)(.*)$/i.exec(raw);
     if (bendMatch) {
       return translate('inspector.note.bendDetail', {
