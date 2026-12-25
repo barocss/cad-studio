@@ -2261,17 +2261,6 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 </button>
               </span>
             )}
-            {!fieldExpr && boundExprText && !ordinaryLocked && (
-              <button
-                type="button"
-                data-bound-expr-chip="true"
-                className="ml-0.5 shrink-0 rounded border border-primary/50 bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25"
-                title={`Edit formula or parameter (${boundExprText})`}
-                onClick={() => setFieldExpr({ text: boundExprText })}
-              >
-                ={boundExprText}
-              </button>
-            )}
             {parsedLabel.zeroMeaning && !ordinaryLocked && !boundParamName && !isZeroAuto && (
               <Button
                 type="button"
@@ -2319,6 +2308,21 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 {names.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}
               </SelectContent>
             </Select>}</span>
+            {!fieldExpr && boundExprText && !ordinaryLocked && (
+              <span className="col-span-2 flex min-w-0 items-center justify-end gap-1" data-bound-expr-layout="stacked">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  data-bound-expr-chip="true"
+                  className="h-5 max-w-full truncate rounded border border-primary/50 bg-primary/15 px-1.5 font-mono text-[11px] font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25"
+                  title={t('hud.editExprBindingTip', { expr: boundExprText })}
+                  onClick={() => setFieldExpr({ text: boundExprText })}
+                >
+                  ={boundExprText}
+                </Button>
+              </span>
+            )}
             {showQuickSlider && sliderMax > sliderMin && (
               <span className="hud-slider-row col-span-2" data-node-editor-slider={f.key}>
                 <SliderWithReadout

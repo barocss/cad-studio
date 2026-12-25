@@ -8,6 +8,7 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   evaluateMoldCoreCavitySplit,
   MOLD_CORE_CAVITY_DEFAULTS,
@@ -20,6 +21,7 @@ export interface MoldCoreCavitySectionProps {
 }
 
 export function MoldCoreCavitySection({ doc }: MoldCoreCavitySectionProps) {
+  const t = useStudioT();
   const [pullAxisId, setPullAxisId] = useState<MoldPullAxisId>(
     MOLD_CORE_CAVITY_DEFAULTS.pullAxisId,
   );
@@ -52,12 +54,12 @@ export function MoldCoreCavitySection({ doc }: MoldCoreCavitySectionProps) {
   return (
     <div className="flex flex-col gap-2.5" data-mold-core-cavity-section="true">
       <InspectorSection
-        title="Live Core / Cavity Mesh Splitter"
+        title={t('labs.mold.core.title')}
         meta={
           res.valid &&
           res.split && (
             <Badge variant="secondary" className="font-mono text-[10px]">
-              {res.sourceUsed === 'active-doc' ? 'LIVE B-REP' : 'DEMO'} ·{' '}
+              {res.sourceUsed === 'active-doc' ? t('labs.mold.core.liveBrep') : t('labs.mold.core.demo')} ·{' '}
               {res.split.analysis.partingSegments.length} SEGS
             </Badge>
           )
@@ -65,9 +67,9 @@ export function MoldCoreCavitySection({ doc }: MoldCoreCavitySectionProps) {
       >
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>Mold Pull Direction</span>
+            <span>{t('labs.mold.core.pullDirection')}</span>
             <NativeSelect
-              aria-label="Mold Pull Axis"
+              aria-label={t('labs.mold.core.pullDirection')}
               value={pullAxisId}
               onChange={(e) => setPullAxisId(e.target.value as MoldPullAxisId)}
               className="h-7 text-[11px]"
@@ -82,7 +84,7 @@ export function MoldCoreCavitySection({ doc }: MoldCoreCavitySectionProps) {
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Shrinkage (%)</span>
+              <span>{t('labs.mold.core.shrinkage')}</span>
               <Input
                 type="number"
                 min="0"
@@ -98,7 +100,7 @@ export function MoldCoreCavitySection({ doc }: MoldCoreCavitySectionProps) {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Steel Margin (mm)</span>
+              <span>{t('labs.mold.core.steelMargin')}</span>
               <Input
                 type="number"
                 min="10"
@@ -119,15 +121,15 @@ export function MoldCoreCavitySection({ doc }: MoldCoreCavitySectionProps) {
             <>
               <MetricGrid>
                 <MetricCard
-                  label="Cavity / Core"
+                  label={t('labs.mold.core.cavityCore')}
                   value={`${res.split.cavityMesh.triangleCount} / ${res.split.coreMesh.triangleCount} t`}
                 />
                 <MetricCard
-                  label="Parting Plane"
+                  label={t('labs.mold.core.partingPlane')}
                   value={`${res.split.partingPlanePullCoordMM.toFixed(1)} mm`}
                 />
                 <MetricCard
-                  label="Steel Block"
+                  label={t('labs.mold.core.steelBlock')}
                   value={`${res.blockSizeMM[0].toFixed(0)}×${res.blockSizeMM[1].toFixed(0)}×${res.blockSizeMM[2].toFixed(0)} mm`}
                   wide
                 />
@@ -136,14 +138,14 @@ export function MoldCoreCavitySection({ doc }: MoldCoreCavitySectionProps) {
               {svgUri && (
                 <img
                   src={svgUri}
-                  alt="Mold core and cavity split telemetry and steel block bounds"
+                  alt={t('labs.mold.core.title')}
                   className="w-full rounded border border-border/60 bg-[#0f172a]"
                 />
               )}
             </>
           ) : (
             <p className="m-0 text-[11px] text-destructive">
-              {res.error ?? 'Core/cavity mesh split failed.'}
+              {res.error ?? t('labs.mold.core.failed')}
             </p>
           )}
         </div>

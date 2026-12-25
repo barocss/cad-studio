@@ -1106,19 +1106,6 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             ⇄
           </Button>
         )}
-        {!editingExpr && committedBinding && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            data-bound-expr-chip="true"
-            className="ml-0.5 h-6 shrink-0 rounded border border-primary/50 bg-primary/15 px-1.5 font-mono text-[11px] font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25"
-            title={t('hud.editExprBindingTip', { expr: committedBinding })}
-            onClick={() => updateExprDraft(field.key, { text: committedBinding })}
-          >
-            ={committedBinding}
-          </Button>
-        )}
         {paramNames.length > 0 && (
           <Select
             value=""
@@ -1145,6 +1132,26 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             </SelectContent>
           </Select>
         )}</span>;
+      if (!editingExpr && committedBinding) {
+        control = (
+          <span className="flex w-full min-w-0 flex-col gap-1" data-bound-expr-layout="stacked">
+            {control}
+            <span className="flex min-w-0 items-center justify-between gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                data-bound-expr-chip="true"
+                className="h-5 max-w-full truncate rounded border border-primary/50 bg-primary/15 px-1.5 font-mono text-[11px] font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25"
+                title={t('hud.editExprBindingTip', { expr: committedBinding })}
+                onClick={() => updateExprDraft(field.key, { text: committedBinding })}
+              >
+                ={committedBinding}
+              </Button>
+            </span>
+          </span>
+        );
+      }
       if (!editingExpr && isThreadClearanceField(active.cmd.id, field.key)) {
         control = (
           <span className="flex w-full flex-col gap-1" data-hud-num-stack={field.key} data-hud-thread-clearance-stack="true">

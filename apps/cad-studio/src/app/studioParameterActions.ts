@@ -61,6 +61,31 @@ interface StudioParameterOptions {
   notice(next: StudioNotice): void;
 }
 
+function parametersEqual(
+  a: Readonly<Record<string, number>> | undefined,
+  b: Readonly<Record<string, number>> | undefined,
+): boolean {
+  const keysA = Object.keys(a ?? {});
+  const keysB = Object.keys(b ?? {});
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if ((a as Record<string, number>)[k] !== (b as Record<string, number> | undefined)?.[k]) return false;
+  }
+  return true;
+}
+
+function isConfigMetadataOnlyPatch(doc: StudioDoc, patch: ParameterPatch): boolean {
+  if (patch.nodes !== doc.nodes) return false;
+  if (!parametersEqual(doc.parameters, patch.parameters)) return false;
+  if (Object.hasOwn(patch, 'parameterExpressions')) return false;
+  if (Object.hasOwn(patch, 'instances')) return false;
+  if (Object.hasOwn(patch, 'mates')) return false;
+  if (Object.hasOwn(patch, 'assemblyCuts')) return false;
+  if (Object.hasOwn(patch, 'instancePatterns')) return false;
+  if (Object.hasOwn(patch, 'robot')) return false;
+  return Object.hasOwn(patch, 'configurations') || Object.hasOwn(patch, 'designTable');
+}
+
 export function createStudioParameterActions({ model, owner, edit, evidence, canChangeDocument, commit, notice }: StudioParameterOptions) {
   const { doc, evaluated, bodies, fresh, massReady, hasReferenceProblems } = model;
   const cancelCandidate = () => {
@@ -74,6 +99,14 @@ export function createStudioParameterActions({ model, owner, edit, evidence, can
       const ownCandidate = work.run?.candidate && edit.current?.base === doc && edit.current.baseInput === evaluated
         && owner.document() === doc && owner.scope === work.scope;
       if (!ownCandidate && !canChangeDocument()) return;
+      // Saving/updating/deleting configuration rows in Parameters > Configurations only mutates
+      // configuration metadata (`configurations` / `designTable`) without altering active geometry
+      // or parameters, so commit directly without staging a redundant B-Rep re-evaluation (#1675).
+      if (isConfigMetadataOnlyPatch(doc, patch)) {
+        const nextBase: StudioDoc = { ...doc, ...patch, configurations: patch.configurations || undefined };
+        commit(nextBase);
+        return;
+      }
       const request = edit.nextRequest();
       let resolved: StudioDoc;
       try {

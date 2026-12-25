@@ -3762,7 +3762,9 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  width: 100%;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 64px;
   height: 32px;
   border-radius: 7px;
   border: 1px solid var(--line-soft, #cbd5e1);
@@ -3779,15 +3781,17 @@
   border: 0;
   box-shadow: none;
   background: transparent;
+  width: 100%;
+  min-width: 0;
   height: 100%;
-  padding-right: 44px;
+  padding-right: 28px;
   font-size: 12px;
   font-weight: 500;
 }
 
 .studio.ia-3panel .dock .hud .num-box > em {
   position: absolute;
-  right: 24px;
+  right: 8px;
   top: 50%;
   transform: translateY(-50%);
   pointer-events: none;

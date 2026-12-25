@@ -21,6 +21,7 @@ import type { StudioNotice } from '../app/studioNotice';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import {
+  applyMasterConfigToDerivedDoc,
   DERIVED_MIRROR_OPTIONS,
   DERIVED_SCALE_PRESETS,
   readDerivedLinkStatuses,
@@ -30,6 +31,7 @@ import {
   summarizeDerivedLinkTransform,
   type DerivedMirrorOptionValue,
 } from './derivedPartPanelModel';
+import { readUnifiedConfigurationRows } from './designTablePanelModel';
 
 const MIRROR_LABEL_KEYS: Readonly<Record<DerivedMirrorOptionValue, StudioI18nKey>> = {
   none: 'derivedPart.mirror.none',
@@ -128,6 +130,33 @@ export function DerivedPartPanel({
       hint: t('derivedPart.brokenHint'),
       detail: '',
     });
+  };
+
+  const handleSelectMasterConfig = (linkId: string, masterId: string, configName: string) => {
+    setErrorText(null);
+    const masterDoc = masterSnapshotsRef.current[masterId];
+    if (!masterDoc) {
+      setErrorText(t('derivedPart.masterNotLoadedError'));
+      return;
+    }
+    const masterRows = readUnifiedConfigurationRows(masterDoc);
+    const targetRow = masterRows.find((r) => r.name === configName);
+    if (!targetRow) return;
+    try {
+      const res = applyMasterConfigToDerivedDoc(doc, masterDoc, linkId, targetRow);
+      masterSnapshotsRef.current = {
+        ...masterSnapshotsRef.current,
+        [masterId]: res.nextMasterDoc,
+      };
+      onApplyDoc(res.doc);
+      onNotice?.({
+        title: t('derivedPart.masterConfigAppliedTitle'),
+        hint: configName,
+        detail: '',
+      });
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const formatLinkStatus = (status: string | undefined): string => {
@@ -277,7 +306,16 @@ export function DerivedPartPanel({
               <div className="flex flex-col gap-1.5">
                 {links.map((link) => {
                   const st = statusById.get(link.id);
-                  const hasMaster = Boolean(masterSnapshotsRef.current[link.masterId]);
+                  const masterDoc = masterSnapshotsRef.current[link.masterId];
+                  const hasMaster = Boolean(masterDoc);
+                  const masterConfigRows = masterDoc && (masterDoc.designTable?.rows?.length || Object.keys(masterDoc.configurations ?? {}).length > 0)
+                    ? readUnifiedConfigurationRows(masterDoc)
+                    : [];
+                  const activeConfigId = doc.designTable?.activeConfigurationId;
+                  const activeConfigName =
+                    (activeConfigId
+                      ? doc.designTable?.rows?.find((r) => r.rowId === activeConfigId || r.id === activeConfigId)?.name
+                      : undefined) ?? masterConfigRows[0]?.name ?? '';
                   return (
                     <div
                       key={link.id}
@@ -304,6 +342,26 @@ export function DerivedPartPanel({
                         <MetricCard label={t('derivedPart.bodiesLabel')} value={link.bodies.length} />
                         <MetricCard label={t('derivedPart.paramsLabel')} value={link.parameters.length} />
                       </MetricGrid>
+                      {masterConfigRows.length > 1 && (
+                        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                          <span>{t('derivedPart.masterConfigLabel')}</span>
+                          <Select
+                            value={activeConfigName}
+                            onValueChange={(value) => handleSelectMasterConfig(link.id, link.masterId, value)}
+                          >
+                            <SelectTrigger className="h-7 w-full text-xs" data-cad-derived-master-config={link.id}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {masterConfigRows.map((cfg) => (
+                                <SelectItem key={cfg.name} value={cfg.name}>
+                                  {cfg.name === 'Baseline' ? t('designTable.baselineName') : cfg.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </label>
+                      )}
                       <div className="flex items-center gap-1.5">
                         {hasMaster && (
                           <Button

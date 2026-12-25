@@ -138,6 +138,8 @@
   "derivedPart.paramsLabel": "Params",
   "derivedPart.syncBtn": "Sync",
   "derivedPart.breakLinkBtn": "Break Link",
+  "derivedPart.masterConfigLabel": "Master Configuration",
+  "derivedPart.masterConfigAppliedTitle": "Master configuration applied to derived part",
   "glbExport.tabPreview": "Preview GLB",
   "glbExport.tabNativeFace": "Native Face",
   "glbExport.sectionTitle": "Binary glTF 2.0 (.glb) Asset Exporter",

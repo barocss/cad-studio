@@ -87,6 +87,21 @@ export function extractSuppressibleFeatures(
 }
 
 /**
+ * Captures the current document's suppressed feature map (`{ [featureKey]: true }`)
+ * using the canonical suppressible feature keys so saving a configuration from the
+ * Parameters panel preserves model-tree suppression state (#1675).
+ */
+export function captureCurrentSuppressedFeatures(
+  doc: StudioDoc,
+): Record<string, boolean> | undefined {
+  const suppressed: Record<string, boolean> = {};
+  for (const feat of extractSuppressibleFeatures(doc)) {
+    if (feat.defaultSuppressed) suppressed[feat.key] = true;
+  }
+  return Object.keys(suppressed).length > 0 ? suppressed : undefined;
+}
+
+/**
  * Single Source of Truth reader for document configurations (#1465):
  * Reads `doc.designTable.rows` first, migrates legacy `doc.configurations` transparently,
  * and falls back to a single `Baseline` row when neither exists.

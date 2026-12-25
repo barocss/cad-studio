@@ -5,7 +5,12 @@ import { Icon } from './atoms';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ParametersEquationExtras } from './ParametersEquationExtras';
-import { materializeDesignRow, readUnifiedConfigurationRows, syncRowsToDocDesignTable } from './designTablePanelModel';
+import {
+  captureCurrentSuppressedFeatures,
+  materializeDesignRow,
+  readUnifiedConfigurationRows,
+  syncRowsToDocDesignTable,
+} from './designTablePanelModel';
 import { without, cleanErrorMessage, exprSyncFields, type ParameterChangePatch } from './parametersPanelHelpers';
 export interface ParametersDrivenAndConfigsSectionProps {
   doc: StudioDoc;
@@ -223,10 +228,21 @@ export function ParametersDrivenAndConfigsSection(props: ParametersDrivenAndConf
               onClick={() => {
                 const trimmed = configName.trim();
                 const baseRows = hasPersistedConfigs ? readUnifiedConfigurationRows(doc) : [];
-                const nextRow = { name: trimmed, parameters: { ...params } };
+                const suppressed = captureCurrentSuppressedFeatures(doc);
+                const nextRow = {
+                  name: trimmed,
+                  parameters: { ...params },
+                  ...(suppressed ? { suppressed } : {}),
+                };
                 const idx = baseRows.findIndex(r => r.name === trimmed);
                 const nextRows = idx >= 0
-                  ? baseRows.map((r, i) => (i === idx ? { ...r, parameters: { ...params } } : r))
+                  ? baseRows.map((r, i) => (i === idx
+                      ? {
+                          ...r,
+                          parameters: { ...params },
+                          suppressed,
+                        }
+                      : r))
                   : [...baseRows, nextRow];
                 const synced = syncRowsToDocDesignTable(doc, nextRows, trimmed);
                 set({

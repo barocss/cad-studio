@@ -6,7 +6,9 @@ import {
   syncDerivedPart,
   type DerivePartResult,
   type DerivedLinkStatus,
+  type DesignConfigurationRow,
 } from '@barocss/cad-model/engine';
+import { materializeDesignRow, readUnifiedConfigurationRows, syncRowsToDocDesignTable } from './designTablePanelModel';
 
 export type DerivedMirrorOptionValue = 'none' | 'yz' | 'xz' | 'xy';
 
@@ -67,7 +69,7 @@ export function runDeriveFromMaster(
     masterOutputKey: key,
     ...(input.insertIntoCurrent ? { localOutputKey: `${key}_derived` } : {}),
   }));
-  return derivePartFromMaster({
+  const result = derivePartFromMaster({
     masterId: input.masterId,
     masterLabel: input.masterLabel,
     masterDoc,
@@ -76,6 +78,45 @@ export function runDeriveFromMaster(
     ...(input.includeParameters ? { parameters: 'all' as const } : {}),
     ...(transform ? { transform } : {}),
   });
+  // Preserve master configurations & design table rows on derived child parts so multi-config
+  // families (e.g. Config A / Config B) do not collapse to a single Baseline row (#1675).
+  if (
+    !input.insertIntoCurrent &&
+    input.includeParameters &&
+    (masterDoc.designTable?.rows?.length || Object.keys(masterDoc.configurations ?? {}).length > 0)
+  ) {
+    const masterRows = readUnifiedConfigurationRows(masterDoc);
+    const activeId = masterDoc.designTable?.activeConfigurationId;
+    const activeName = activeId
+      ? masterDoc.designTable?.rows?.find((r) => r.rowId === activeId || r.id === activeId)?.name
+      : undefined;
+    const withTable = syncRowsToDocDesignTable(result.doc, masterRows, activeName);
+    return { ...result, doc: withTable };
+  }
+  return result;
+}
+
+/**
+ * Switches a derived child document to a specific master configuration row by materializing
+ * that configuration on the master snapshot, re-syncing the derived B-Rep & parameters, and
+ * updating `designTable.activeConfigurationId` on the derived child document (#1675).
+ */
+export function applyMasterConfigToDerivedDoc(
+  childDoc: StudioDoc,
+  masterDoc: StudioDoc,
+  linkId: string,
+  row: DesignConfigurationRow,
+): { readonly doc: StudioDoc; readonly nextMasterDoc: StudioDoc; readonly changed: boolean } {
+  const masterRows = readUnifiedConfigurationRows(masterDoc);
+  const materializedMaster = syncRowsToDocDesignTable(
+    materializeDesignRow(masterDoc, row),
+    masterRows,
+    row.name,
+  );
+  const synced = syncDerivedPart(childDoc, materializedMaster, { linkId });
+  const changed = synced.reports.some((r) => r.changed);
+  const nextChild = syncRowsToDocDesignTable(synced.doc, masterRows, row.name);
+  return { doc: nextChild, nextMasterDoc: materializedMaster, changed };
 }
 
 /** Inspect status of all derived links on a document against known master snapshots. */
