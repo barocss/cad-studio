@@ -268,3 +268,112 @@ test('Wave 24B (#1566): commitStudioModel preserves 3D PCB board bodies on Auto-
   assert.equal(committedDoc.nodes.length, built.doc.nodes.length);
   assert.ok((committedDoc.instances ?? []).some(i => i.id === 'pcb_auto_enclosure_base'));
 });
+
+test('#1702 importIdfPcbDocument preserves circular/polygon/arc outlines, cuts 3D drilled holes & cutouts, and parses IDF 2.0/3.0 BOTTOM placements', async () => {
+  const { importIdfPcbDocument } = await import('../src/files/idfPcbImport');
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+
+  // 1. Circular IDF 2.0 board (2-record 360° circle: center (25, 25), radius 20 mm) + 2 drilled Ø4 holes + IDF 2.0 4-token BOTTOM placement
+  const circularIdf = [
+    '.HEADER',
+    'BOARD_FILE 2.0 "TestECAD" 2026/01/01.00:00:00 1',
+    'Round_Sensor MM',
+    '.END_HEADER',
+    '.BOARD_OUTLINE',
+    '1.6',
+    '0 25 25 0',
+    '0 45 25 360.0',
+    '.END_BOARD_OUTLINE',
+    '.DRILLED_HOLES',
+    '4.0 15 25 NPTH BOARD MTG',
+    '4.0 35 25 NPTH BOARD MTG',
+    '.END_DRILLED_HOLES',
+    '.PLACEMENT',
+    'SOT23 REGULATOR U2',
+    '12.5 20.0 90.0 BOTTOM',
+    'QFN16 MCU U1',
+    '30.0 25.0 180.0 BOTTOM PLACED',
+    '.END_PLACEMENT',
+  ].join('\n');
+
+  const circ = importIdfPcbDocument(circularIdf, { fileName: 'Round_Sensor.emn' });
+  assert.equal(circ.widthMM, 40, 'circular board width must equal 2*R = 40 mm (not fake 60 mm)');
+  assert.equal(circ.heightMM, 40, 'circular board height must equal 2*R = 40 mm');
+  const circSketch = circ.doc.nodes[0];
+  assert.equal(circSketch.kind, 'sketch');
+  assert.equal(circSketch.profile, 'loop');
+
+  const circEv = evaluateDoc(circ.doc, 1, 4, false);
+  assert.ok(circEv.ok && circEv.bodies.length === 1, 'circular IDF board must evaluate to a valid 3D B-Rep solid');
+  const expectedCircVol = (Math.PI * 20 * 20 - 2 * Math.PI * 2 * 2) * 1.6;
+  assert.ok(
+    Math.abs((circEv.bodies[0].volume ?? 0) - expectedCircVol) < 1e-2,
+    `circular board volume must match pi*20^2 - 2*pi*2^2 times 1.6 (${expectedCircVol.toFixed(3)}), got ${circEv.bodies[0].volume}`,
+  );
+
+  // Verify IDF 2.0 4-token and 5-token BOTTOM placement rotation & side
+  const u2 = circ.components.find(c => c.refdes === 'U2');
+  const u1 = circ.components.find(c => c.refdes === 'U1');
+  assert.ok(u2 && u1);
+  assert.equal(u2.rotationDeg, 90, 'IDF 2.0 4-token rotationDeg must be preserved');
+  assert.equal(u2.side, 'BOTTOM', 'IDF 2.0 4-token side must be BOTTOM');
+  assert.equal(u1.rotationDeg, 180, 'IDF 2.0 5-token (with PLACED) rotationDeg must be preserved');
+  assert.equal(u1.side, 'BOTTOM', 'IDF 2.0 5-token (with PLACED) side must be BOTTOM');
+
+  const u2Inst = (circ.doc.instances ?? []).find(i => i.id === 'pcb_comp_U2');
+  assert.ok(u2Inst, 'U2 instance must exist');
+  assert.equal(u2Inst.rotation[2], 90);
+  assert.ok(u2Inst.position[2] < 0, 'BOTTOM component instance must be positioned below z=0');
+  const u2Meta = circ.doc.pcb?.components.find(c => c.refdes === 'U2');
+  assert.equal(u2Meta?.side, 'B.Cu');
+  assert.equal(u2Meta?.angleDeg, 90);
+
+  // 2. L-shaped IDF 3.0 board with 90° arc corner + internal cutout loop (label 1) + drilled hole + IDF 3.0 BOTTOM placement with Z offset
+  const lShapeIdf = [
+    '.HEADER',
+    'BOARD_FILE 3.0 "TestECAD" 2026/01/01.00:00:00 1',
+    'L_Board_Cutout MM',
+    '.END_HEADER',
+    '.BOARD_OUTLINE',
+    'ECAD',
+    '2.0',
+    '0 0 0 0',
+    '0 60 0 0',
+    '0 60 20 0',
+    '0 30 20 0',
+    '0 30 30 0',
+    '0 20 40 90',
+    '0 0 40 0',
+    '0 0 0 0',
+    '1 5 5 0',
+    '1 15 5 0',
+    '1 15 15 0',
+    '1 5 15 0',
+    '1 5 5 0',
+    '.END_BOARD_OUTLINE',
+    '.DRILLED_HOLES',
+    '6.0 45 10 NPTH BOARD MTG',
+    '.END_DRILLED_HOLES',
+    '.PLACEMENT',
+    'SOIC8 SENSOR U3',
+    '40 10 0.5 45.0 BOTTOM PLACED',
+    '.END_PLACEMENT',
+  ].join('\n');
+
+  const lRes = importIdfPcbDocument(lShapeIdf, { fileName: 'L_Board_Cutout.emn' });
+  const lEv = evaluateDoc(lRes.doc, 1, 4, false);
+  assert.ok(lEv.ok && lEv.bodies.length === 1, 'L-shaped IDF board with arc, cutout, and drill hole must evaluate cleanly');
+  // Area: 60x20 (1200) + 30x20 (600) - corner fillet (10*10 - pi*10^2/4) - 10x10 cutout (100) - pi*3^2 hole
+  const expectedLArea = 1200 + 600 - (100 - Math.PI * 25) - 100 - Math.PI * 9;
+  const expectedLVol = expectedLArea * 2.0;
+  assert.ok(
+    Math.abs((lEv.bodies[0].volume ?? 0) - expectedLVol) < 1e-2,
+    `L-shape volume must match exact analytic area*thickness (${expectedLVol.toFixed(3)}), got ${lEv.bodies[0].volume}`,
+  );
+  const u3 = lRes.components.find(c => c.refdes === 'U3');
+  assert.ok(u3);
+  assert.equal(u3.rotationDeg, 45);
+  assert.equal(u3.side, 'BOTTOM');
+  const u3Inst = (lRes.doc.instances ?? []).find(i => i.id === 'pcb_comp_U3');
+  assert.ok(u3Inst && Math.abs(u3Inst.position[2] - (-3.5)) < 1e-6, 'IDF 3.0 BOTTOM component Z offset must shift below z=0');
+});
