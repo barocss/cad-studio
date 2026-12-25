@@ -1,20 +1,33 @@
 import {
   applyCircularSketchPattern,
+  createAssociativeSketchPattern,
+  deleteAssociativeSketchPattern,
+  explodeAssociativeSketchPattern,
   mirrorSketchShapes,
   recomputeAssociativeMirror,
   rotatePointAround,
   rotateSketchShape,
+  syncAssociativeSketchPatterns,
+  updateAssociativeSketchPattern,
   withIds,
+  type AssociativePatternRefusalCode,
+  type AssociativeSketchPatternPatch,
+  type CircularAssociativePatternSpec,
   type CircularPatternSpec,
+  type LinearAssociativePatternSpec,
   type MirrorAxis2D,
   type P2,
   type Polygon,
   type SketchBezierSegment,
   type SketchMirrorRelation,
+  type SketchPatternGroup,
   type SketchShape,
+  type SketchState,
 } from '@barocss/cad-model/sketch';
+import { canonical } from '@barocss/cad-model/doc';
 import { ellipseError, reellipse } from '@barocss/cad-model/sketch/ellipse';
 import { respline, splineEditError } from '@barocss/cad-model/sketch/spline';
+import { applyShapesToSketch, getSketchShapes } from './sketch2dTransformCore';
 
 export type SketchPatternMode2D = 'linear' | 'circular';
 
@@ -371,4 +384,254 @@ export function syncAssociativeMirrorsOnShapes(
     }
   }
   return { shapes: current, activeRelations };
+}
+
+export type AssociativePatternSketchResult =
+  | {
+      readonly ok: true;
+      readonly sketch: SketchState;
+      readonly patternId: string;
+      readonly addedIndices: readonly number[];
+      readonly addedShapes: readonly SketchShape[];
+    }
+  | {
+      readonly ok: false;
+      readonly code?: AssociativePatternRefusalCode;
+      readonly reason: string;
+    };
+
+function resolveActiveIndexInSyncedShapes(
+  prevSketch: SketchState,
+  prevShapes: readonly SketchShape[],
+  nextShapes: readonly SketchShape[],
+): number | undefined {
+  if (nextShapes.length === 0) return undefined;
+  const activeShape = prevSketch.shape;
+  if (!activeShape) return undefined;
+  const activeId = activeShape.ids?.[0];
+  if (activeId) {
+    const byId = nextShapes.findIndex(sh => sh.ids?.[0] === activeId);
+    if (byId >= 0) return byId;
+  }
+  const prevIdx = prevShapes.indexOf(activeShape);
+  if (prevIdx >= 0) {
+    return Math.min(prevIdx, nextShapes.length - 1);
+  }
+  return nextShapes.length - 1;
+}
+
+function attachPatternsToSketch(
+  baseSketch: SketchState,
+  nextShapes: readonly SketchShape[],
+  nextPatterns: readonly SketchPatternGroup[],
+  activeIndex: number | undefined,
+  opts?: { readonly preserveRegions?: boolean },
+): SketchState {
+  const withShapes = applyShapesToSketch(baseSketch, nextShapes, activeIndex, opts);
+  if (nextPatterns.length > 0) {
+    return { ...withShapes, patterns: nextPatterns };
+  }
+  const { patterns: _removed, ...rest } = withShapes;
+  return rest;
+}
+
+/**
+ * Creates a live associative 2D Linear Pattern (`SketchLinearPatternGroup`) on `sketch`,
+ * recording it on `sketch.patterns` so future edits to the source shape(s) automatically
+ * re-sync every generated instance.
+ */
+export function createAssociativeLinearPatternOnSketch(
+  sketch: SketchState,
+  spec: LinearPatternSpec2D,
+): AssociativePatternSketchResult {
+  const rawShapes = getSketchShapes(sketch);
+  const validIndices = [...new Set(spec.targetIndices.filter(i => Number.isInteger(i) && i >= 0 && i < rawShapes.length))];
+  if (validIndices.length === 0) {
+    return { ok: false, reason: 'Select at least one sketch shape to pattern.' };
+  }
+  const normalizedShapes = withIds(rawShapes);
+  const sourceShapeIds = validIndices
+    .map(i => normalizedShapes[i]?.ids?.[0])
+    .filter((id): id is string => Boolean(id));
+  if (sourceShapeIds.length === 0) {
+    return { ok: false, reason: 'Select at least one sketch shape to pattern.' };
+  }
+  const angle1Deg = Number.isFinite(spec.angleDeg) ? (spec.angleDeg ?? 0) : 0;
+  const sdkSpec: LinearAssociativePatternSpec = {
+    kind: 'linear',
+    sourceShapeIds,
+    count1: Math.floor(spec.countX),
+    spacing1: spec.spacingX,
+    angle1Deg,
+    count2: Math.floor(spec.countY),
+    spacing2: spec.spacingY,
+    angle2Deg: angle1Deg + 90,
+  };
+  const res = createAssociativeSketchPattern(normalizedShapes, sketch.patterns ?? [], sdkSpec);
+  if (!res.ok) {
+    return { ok: false, code: res.code, reason: res.reason };
+  }
+  const created = res.patterns.find(p => p.id === res.patternId);
+  const generatedSet = new Set(created?.generatedShapeIds ?? []);
+  const addedIndices: number[] = [];
+  const addedShapes: SketchShape[] = [];
+  res.shapes.forEach((sh, idx) => {
+    const id = sh.ids?.[0];
+    if (id && generatedSet.has(id)) {
+      addedIndices.push(idx);
+      addedShapes.push(sh);
+    }
+  });
+  const activeIdx = resolveActiveIndexInSyncedShapes(sketch, normalizedShapes, res.shapes)
+    ?? (validIndices[0] ?? undefined);
+  const nextSketch = attachPatternsToSketch(sketch, res.shapes, res.patterns, activeIdx);
+  return {
+    ok: true,
+    sketch: nextSketch,
+    patternId: res.patternId,
+    addedIndices,
+    addedShapes,
+  };
+}
+
+/**
+ * Creates a live associative 2D Circular Pattern (`SketchCircularPatternGroup`) on `sketch`,
+ * recording it on `sketch.patterns` so future edits to the source shape(s) automatically
+ * re-sync every generated instance.
+ */
+export function createAssociativeCircularPatternOnSketch(
+  sketch: SketchState,
+  spec: CircularPatternUiSpec2D & { readonly rotateInstances?: boolean },
+): AssociativePatternSketchResult {
+  const rawShapes = getSketchShapes(sketch);
+  const validIndices = [...new Set(spec.targetIndices.filter(i => Number.isInteger(i) && i >= 0 && i < rawShapes.length))];
+  if (validIndices.length === 0) {
+    return { ok: false, reason: 'Select at least one sketch shape to pattern.' };
+  }
+  const normalizedShapes = withIds(rawShapes);
+  const sourceShapeIds = validIndices
+    .map(i => normalizedShapes[i]?.ids?.[0])
+    .filter((id): id is string => Boolean(id));
+  if (sourceShapeIds.length === 0) {
+    return { ok: false, reason: 'Select at least one sketch shape to pattern.' };
+  }
+  const signedTotalAngle = spec.clockwise && spec.totalAngleDeg > 0
+    ? -spec.totalAngleDeg
+    : spec.totalAngleDeg;
+  const sdkSpec: CircularAssociativePatternSpec = {
+    kind: 'circular',
+    sourceShapeIds,
+    center: [spec.center[0], spec.center[1]],
+    count: Math.floor(spec.count),
+    totalAngleDeg: signedTotalAngle,
+    equalSpacing: spec.equalSpacing ?? true,
+    rotateInstances: spec.rotateInstances ?? true,
+    ...(spec.skipOrdinals?.length ? { skipIndices: spec.skipOrdinals } : {}),
+  };
+  const res = createAssociativeSketchPattern(normalizedShapes, sketch.patterns ?? [], sdkSpec);
+  if (!res.ok) {
+    return { ok: false, code: res.code, reason: res.reason };
+  }
+  const created = res.patterns.find(p => p.id === res.patternId);
+  const generatedSet = new Set(created?.generatedShapeIds ?? []);
+  const addedIndices: number[] = [];
+  const addedShapes: SketchShape[] = [];
+  res.shapes.forEach((sh, idx) => {
+    const id = sh.ids?.[0];
+    if (id && generatedSet.has(id)) {
+      addedIndices.push(idx);
+      addedShapes.push(sh);
+    }
+  });
+  const activeIdx = resolveActiveIndexInSyncedShapes(sketch, normalizedShapes, res.shapes)
+    ?? (validIndices[0] ?? undefined);
+  const nextSketch = attachPatternsToSketch(sketch, res.shapes, res.patterns, activeIdx);
+  return {
+    ok: true,
+    sketch: nextSketch,
+    patternId: res.patternId,
+    addedIndices,
+    addedShapes,
+  };
+}
+
+/**
+ * Re-synchronizes all associative 2D sketch patterns on `sketch` after any source-shape edit
+ * (drag, inline dimension edit, panel edit, offset, transform, fillet, or delete).
+ * Returns the original `sketch` reference unchanged when there are no patterns or nothing changed.
+ */
+export function syncSketchAssociativePatterns(sketch: SketchState): SketchState {
+  const patterns = sketch.patterns;
+  if (!patterns || patterns.length === 0) return sketch;
+  const shapes = getSketchShapes(sketch);
+  const synced = syncAssociativeSketchPatterns(shapes, patterns);
+  const shapesUnchanged =
+    synced.shapes.length === shapes.length
+    && synced.shapes.every((sh, idx) => sh === shapes[idx] || canonical(sh) === canonical(shapes[idx]));
+  const patternsUnchanged =
+    synced.patterns.length === patterns.length
+    && synced.patterns.every((p, idx) => p === patterns[idx] || canonical(p) === canonical(patterns[idx]));
+  if (shapesUnchanged && patternsUnchanged) return sketch;
+  const activeIdx = resolveActiveIndexInSyncedShapes(sketch, shapes, synced.shapes);
+  return attachPatternsToSketch(sketch, synced.shapes, synced.patterns, activeIdx, { preserveRegions: true });
+}
+
+/**
+ * Updates parameters of an existing associative 2D sketch pattern (`count1`, `spacing1`,
+ * `angle1Deg`, `count2`, `spacing2`, `count`, `totalAngleDeg`, `center`, `rotateInstances`, etc.)
+ * and immediately re-syncs all generated instances.
+ */
+export function updateSketchAssociativePattern(
+  sketch: SketchState,
+  patternId: string,
+  patch: AssociativeSketchPatternPatch,
+):
+  | { readonly ok: true; readonly sketch: SketchState; readonly patternId: string }
+  | { readonly ok: false; readonly code: AssociativePatternRefusalCode; readonly reason: string } {
+  const shapes = getSketchShapes(sketch);
+  const res = updateAssociativeSketchPattern(shapes, sketch.patterns ?? [], patternId, patch);
+  if (!res.ok) return res;
+  const activeIdx = resolveActiveIndexInSyncedShapes(sketch, shapes, res.shapes);
+  return {
+    ok: true,
+    sketch: attachPatternsToSketch(sketch, res.shapes, res.patterns, activeIdx),
+    patternId: res.patternId,
+  };
+}
+
+/**
+ * Explodes an associative 2D sketch pattern: removes its `SketchPatternGroup` metadata while
+ * keeping all generated instances as independent editable 2D shapes.
+ */
+export function explodeSketchAssociativePattern(
+  sketch: SketchState,
+  patternId: string,
+): { readonly ok: boolean; readonly sketch: SketchState } {
+  const shapes = getSketchShapes(sketch);
+  const res = explodeAssociativeSketchPattern(shapes, sketch.patterns ?? [], patternId);
+  if (!res.exploded) return { ok: false, sketch };
+  const activeIdx = resolveActiveIndexInSyncedShapes(sketch, shapes, res.shapes);
+  return {
+    ok: true,
+    sketch: attachPatternsToSketch(sketch, res.shapes, res.patterns, activeIdx, { preserveRegions: true }),
+  };
+}
+
+/**
+ * Deletes an associative 2D sketch pattern and (when `deleteInstances !== false`) removes its
+ * generated instances while preserving the source shape(s).
+ */
+export function deleteSketchAssociativePattern(
+  sketch: SketchState,
+  patternId: string,
+  deleteInstances = true,
+): { readonly ok: boolean; readonly sketch: SketchState } {
+  const shapes = getSketchShapes(sketch);
+  const res = deleteAssociativeSketchPattern(shapes, sketch.patterns ?? [], patternId, deleteInstances);
+  if (!res.deleted) return { ok: false, sketch };
+  const activeIdx = resolveActiveIndexInSyncedShapes(sketch, shapes, res.shapes);
+  return {
+    ok: true,
+    sketch: attachPatternsToSketch(sketch, res.shapes, res.patterns, activeIdx),
+  };
 }

@@ -699,7 +699,8 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       ? { kind: 'face' as const, offset: 0, face: { plane, base: node.on, outline: reopenedOutline } }
       : undefined);
     const anchor = constructionAnchor ?? faceAnchor;
-    const baseDraft = switchToPickingTool({ plane, tool: 'select', shape, done, ...(authoredRestored.selectedRegionIds?.length ? { selectedRegionIds: authoredRestored.selectedRegionIds } : {}), base: floor?.face.base ?? (node.association ? node.on ?? node.association.source : null), ...(anchor ? { anchor } : {}), editNode: index, ...(reopened.band ? { band: reopened.band } : {}), ...(reopened.offsets ? { offsets: reopened.offsets } : {}), ...(reopened.offsetSeq !== undefined ? { offsetSeq: reopened.offsetSeq } : {}), ...(shape?.ids?.length ? { mainIds: shape.ids } : {}), ...(node.association ? { association: node.association } : {}), ...(positional ? { positional } : {}) }, 'select');
+    const reopenedPatterns = node.patterns ?? stored.patterns;
+    const baseDraft = switchToPickingTool({ plane, tool: 'select', shape, done, ...(authoredRestored.selectedRegionIds?.length ? { selectedRegionIds: authoredRestored.selectedRegionIds } : {}), base: floor?.face.base ?? (node.association ? node.on ?? node.association.source : null), ...(anchor ? { anchor } : {}), editNode: index, ...(reopened.band ? { band: reopened.band } : {}), ...(reopened.offsets ? { offsets: reopened.offsets } : {}), ...(reopened.offsetSeq !== undefined ? { offsetSeq: reopened.offsetSeq } : {}), ...(reopenedPatterns?.length ? { patterns: [...reopenedPatterns] } : {}), ...(shape?.ids?.length ? { mainIds: shape.ids } : {}), ...(node.association ? { association: node.association } : {}), ...(positional ? { positional } : {}) }, 'select');
     const reopenedRefs = node.projectedRefs ?? stored.projectedRefs;
     const draft = reopenedRefs?.length ? withSketchProjectedRefs(baseDraft, [...reopenedRefs]) : baseDraft;
     reopenedDraft.current = { doc: sourceDoc, source: stored, draft, recoveredLengths: new WeakSet() };
@@ -772,6 +773,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       && sketch.plane === opened.draft.plane && sketch.base === opened.draft.base
       && sketch.band === opened.draft.band && sketch.association === opened.draft.association
       && sketch.associationDetached === opened.draft.associationDetached
+      && sketch.patterns === opened.draft.patterns
       && getSketchProjectedRefs(sketch) === getSketchProjectedRefs(opened.draft)) {
       setSketch(null);
       if (sketch.editNode !== undefined) {
@@ -976,6 +978,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const authoredSource = !banded
       ? captureAuthoredSketchSource(shapes, baseProfileNode, {
           autoResolvedOverlap,
+          hasAssociativePatterns: Boolean(sketch.patterns?.length),
           ...(resolvedSelectedRegionIds?.length ? { selectedRegionIds: resolvedSelectedRegionIds } : {}),
         })
       : undefined;
@@ -983,6 +986,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       ...(refs.length ? { ...baseProfileNode, construction: refs } : baseProfileNode),
       ...(sketch.offsets?.length ? { offsets: sketch.offsets } : {}),
       ...(sketch.offsetSeq !== undefined ? { offsetSeq: sketch.offsetSeq } : {}),
+      ...(sketch.patterns?.length ? { patterns: [...sketch.patterns] } : {}),
       ...(reconciledProjectedRefs?.length ? { projectedRefs: reconciledProjectedRefs } : {}),
       ...(authoredSource ? { authoredSource } : {}),
     } as SketchNode;

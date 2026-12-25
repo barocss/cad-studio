@@ -40,6 +40,7 @@ export function captureAuthoredSketchSource(
   opts: {
     readonly autoResolvedOverlap?: boolean;
     readonly selectedRegionIds?: readonly string[];
+    readonly hasAssociativePatterns?: boolean;
   } = {},
 ): AuthoredSketchSource | undefined {
   const authoredGeom = shapes.filter(isNonConstructionGeometry);
@@ -47,6 +48,7 @@ export function captureAuthoredSketchSource(
 
   const bakedOutline =
     Boolean(opts.autoResolvedOverlap)
+    || Boolean(opts.hasAssociativePatterns)
     || ((baseProfileNode.profile === 'polygon' || baseProfileNode.profile === 'loop')
       && (authoredGeom.length > 1 || hasAssociativeModifier(authoredGeom) || authoredGeom.some(s => s.kind !== 'polygon')));
 

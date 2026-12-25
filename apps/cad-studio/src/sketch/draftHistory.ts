@@ -1,6 +1,6 @@
 import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch';
 import { wellFormedEquationCurve } from '@barocss/cad-model/sketch';
-import type { SketchProjectedRef, StudioDoc } from '@barocss/cad-model/doc';
+import type { SketchPatternGroup, SketchProjectedRef, StudioDoc } from '@barocss/cad-model/doc';
 import { getSketchProjectedRefs, withSketchProjectedRefs } from './associativeProjection';
 import { getSketchDerivedOps, withSketchDerivedOps, type SketchDerivedOp } from './vectorNetworkSketch';
 import { getSketchGeometricConstraints, getSketchShapes, withSketchGeometricConstraints, type PersistedGeometricConstraint } from './sketch2dTransformCore';
@@ -12,7 +12,7 @@ import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { detachSketchLink, sketchCutInputs } from '../app/sketchControls';
 
 type OutlineStep = { kind: 'outline'; shape: SketchShape };
-type DraftStep = Pick<SketchState, 'shape' | 'done' | 'selectedRegionIds' | 'association' | 'associationDetached' | 'plane' | 'anchor' | 'base' | 'editNode' | 'mainIds' | 'clearedSideIds' | 'positional' | 'activeOutlineIndex' | 'tool' | 'band' | 'bandPicks' | 'offsets' | 'offsetSeq'> & {
+type DraftStep = Pick<SketchState, 'shape' | 'done' | 'selectedRegionIds' | 'association' | 'associationDetached' | 'plane' | 'anchor' | 'base' | 'editNode' | 'mainIds' | 'clearedSideIds' | 'positional' | 'activeOutlineIndex' | 'tool' | 'band' | 'bandPicks' | 'offsets' | 'offsetSeq' | 'patterns'> & {
   kind: 'draft';
   doc: StudioDoc;
   projectedRefs?: readonly SketchProjectedRef[];
@@ -54,6 +54,16 @@ function sameDerivedOps(
   return la.every((op, idx) => op === lb[idx] || canonical(op) === canonical(lb[idx]));
 }
 
+function samePatterns(
+  a: readonly SketchPatternGroup[] | undefined,
+  b: readonly SketchPatternGroup[] | undefined,
+): boolean {
+  const la = a ?? [];
+  const lb = b ?? [];
+  if (la.length !== lb.length) return false;
+  return la.every((p, idx) => p === lb[idx] || canonical(p) === canonical(lb[idx]));
+}
+
 /**
  * Returns true when transitioning from `before` to `after` only mutates transient selection /
  * active-shape partitioning / tool state without changing authored geometry, regions, constraints,
@@ -71,6 +81,7 @@ export function isSelectionOnlySketchChange(before: SketchState, after: SketchSt
     || before.associationDetached !== after.associationDetached
     || before.offsets !== after.offsets
     || before.offsetSeq !== after.offsetSeq
+    || !samePatterns(before.patterns, after.patterns)
     || !sameSelectedRegionIds(before.selectedRegionIds, after.selectedRegionIds)
     || !sameProjectedRefs(getSketchProjectedRefs(before), getSketchProjectedRefs(after))
     || !sameGeometricConstraints(getSketchGeometricConstraints(before), getSketchGeometricConstraints(after))
@@ -100,7 +111,7 @@ export function outlineHistoryState(shape: SketchShape): OutlineStep {
 
 export function draftHistoryState(doc: StudioDoc, sketch: SketchState, shape = sketch.shape): DraftStep {
   return { kind: 'draft', doc, shape, done: sketch.done, selectedRegionIds: sketch.selectedRegionIds, plane: sketch.plane, anchor: sketch.anchor, base: sketch.base, editNode: sketch.editNode,
-    mainIds: sketch.mainIds, clearedSideIds: sketch.clearedSideIds, positional: sketch.positional, activeOutlineIndex: sketch.activeOutlineIndex, tool: sketch.tool, band: sketch.band, bandPicks: sketch.bandPicks, offsets: sketch.offsets, offsetSeq: sketch.offsetSeq, association: sketch.association, associationDetached: sketch.associationDetached, projectedRefs: getSketchProjectedRefs(sketch), derivedOps: getSketchDerivedOps(sketch), geometricConstraints: getSketchGeometricConstraints(sketch) };
+    mainIds: sketch.mainIds, clearedSideIds: sketch.clearedSideIds, positional: sketch.positional, activeOutlineIndex: sketch.activeOutlineIndex, tool: sketch.tool, band: sketch.band, bandPicks: sketch.bandPicks, offsets: sketch.offsets, offsetSeq: sketch.offsetSeq, patterns: sketch.patterns, association: sketch.association, associationDetached: sketch.associationDetached, projectedRefs: getSketchProjectedRefs(sketch), derivedOps: getSketchDerivedOps(sketch), geometricConstraints: getSketchGeometricConstraints(sketch) };
 }
 
 function orderedMainDraft(step: Omit<DraftStep, 'kind' | 'doc'>): SketchShape[] | null {
@@ -270,6 +281,7 @@ function matches(expected: SketchStep, current: SketchStep): boolean {
     || expected.editNode !== current.editNode || expected.mainIds !== current.mainIds
     || expected.clearedSideIds !== current.clearedSideIds || expected.positional !== current.positional
     || expected.band !== current.band
+    || !samePatterns(expected.patterns, current.patterns)
     || !sameSelectedRegionIds(expected.selectedRegionIds, current.selectedRegionIds)
     || !sameProjectedRefs(expected.projectedRefs, current.projectedRefs)
     || !sameGeometricConstraints(expected.geometricConstraints, current.geometricConstraints)
@@ -369,7 +381,7 @@ export function restoreDraftHistory(sketch: SketchState, step: RestoredStep): Sk
   const restored = withSketchGeometricConstraints(
     withSketchDerivedOps(
       withSketchProjectedRefs({ ...sketch, shape: step.shape, done: step.done, selectedRegionIds: step.selectedRegionIds, mainIds: step.mainIds, clearedSideIds: step.clearedSideIds, positional: step.positional, activeOutlineIndex: step.activeOutlineIndex, plane: step.plane, anchor: step.anchor, base: step.base, band: step.band,
-        bandPicks: sketch.tool === 'band' ? step.bandPicks : undefined, offsets: step.offsets, offsetSeq: step.offsetSeq, association: step.association,
+        bandPicks: sketch.tool === 'band' ? step.bandPicks : undefined, offsets: step.offsets, offsetSeq: step.offsetSeq, patterns: step.patterns, association: step.association,
         associationDetached: step.associationDetached, picked: [], editDim: null }, step.projectedRefs ?? []),
       step.derivedOps ?? [],
     ),
