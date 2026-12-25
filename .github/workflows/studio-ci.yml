@@ -51,6 +51,8 @@ jobs:
           fi
       - name: Type-check Studio apps & packages (tsgo DAG incremental)
         run: pnpm type-check --concurrency=2
+      - name: Run Command SSOT Parity & 5 Core Golden Flows regression gate
+        run: cd apps/cad-studio && node scripts/test.mjs command-spec-parity core-5-golden-flows
       - name: Build CAD Studio production bundle & enforce cold-boot bundle budget
         run: pnpm --filter @barocss/cad-studio-app exec vite build && pnpm check:bundle
       - name: Build CAD Viewer & Casual Studio
