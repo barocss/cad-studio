@@ -175,6 +175,23 @@ function selectedSketchPathIndex(ctx: Ctx): number | null {
   return null;
 }
 
+/**
+ * Proportionally shrinks a rectangular hollow section (`rect-tube`) outer corner radius when
+ * width/height shrinks so a small profile (e.g. 15×15 mm) does not keep an oversized 6 mm radius
+ * and collapse into a round tube (#1851). Returns the adjusted radius, or `null` when unchanged.
+ */
+export function clampRectTubeOuterRadiusForSize(
+  width: number,
+  height: number,
+  currentOuterRadius: number,
+): number | null {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+  if (!Number.isFinite(currentOuterRadius) || currentOuterRadius <= 0) return null;
+  const minDim = Math.min(width, height);
+  if (currentOuterRadius <= minDim * 0.25 + 1e-6) return null;
+  return Math.max(0, Math.round(minDim * 0.15 * 10) / 10);
+}
+
 function buildSectionFromValues(v: Values): FrameNode['section'] {
   const n = (k: string) => Number(v[k]);
   switch (String(v.section)) {

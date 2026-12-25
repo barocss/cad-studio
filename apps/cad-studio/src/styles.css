@@ -2420,7 +2420,7 @@ button.chip.snap:hover { background: #3a3c41; }
 .repeat-status-btn span:first-of-type { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repeat-status-key { flex: none; font-size: var(--fs-caption); color: var(--accent-text, var(--accent)); opacity: 0.95; }
 .repeat-command-pill {
-  position: absolute; top: 48px; left: 50%; transform: translateX(-50%); z-index: var(--z-hud); pointer-events: none;
+  position: absolute; bottom: 48px; left: 50%; transform: translateX(-50%); z-index: var(--z-hud); pointer-events: none;
   display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
   padding: 5px 12px; border-radius: 999px;
   background: var(--panel); border: 1px solid rgba(59, 130, 246, 0.5);

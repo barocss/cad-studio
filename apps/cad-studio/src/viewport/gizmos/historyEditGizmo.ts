@@ -434,34 +434,92 @@ function faceUVBasisForGizmo(normal: readonly [number, number, number]): { uAxis
   return { uAxis, vAxis, nAxis };
 }
 
+/**
+ * Computes an anchor point lying directly on the actual material of a planar rim face
+ * (e.g. a shelled enclosure's open rim ring) rather than `face.centroid`, which falls in the
+ * hollow center of the enclosure (often right on top of a mounting boss) (#1885).
+ */
+export function resolveRimFaceAnchor(
+  mesh: BodyResult['mesh'] | undefined,
+  faceIndex: number,
+  fallbackCentroid: Vec3,
+): Vec3 {
+  if (!mesh || faceIndex < 0 || !mesh.positions?.length || !mesh.indices?.length || !mesh.faceOfVertex?.length) {
+    return fallbackCentroid;
+  }
+  const P = mesh.positions;
+  const I = mesh.indices;
+  const fov = mesh.faceOfVertex;
+  let bestScore = -1;
+  let bestPt: Vec3 | null = null;
+  for (let t = 0; t + 2 < I.length; t += 3) {
+    const i0 = I[t]!, i1 = I[t + 1]!, i2 = I[t + 2]!;
+    if (
+      Math.round(fov[i0] ?? -1) !== faceIndex
+      || Math.round(fov[i1] ?? -1) !== faceIndex
+      || Math.round(fov[i2] ?? -1) !== faceIndex
+    ) {
+      continue;
+    }
+    const ax = P[i0 * 3]!, ay = P[i0 * 3 + 1]!, az = P[i0 * 3 + 2]!;
+    const bx = P[i1 * 3]!, by = P[i1 * 3 + 1]!, bz = P[i1 * 3 + 2]!;
+    const cx = P[i2 * 3]!, cy = P[i2 * 3 + 1]!, cz = P[i2 * 3 + 2]!;
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const area2 = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    if (!Number.isFinite(area2) || area2 < 1e-6) continue;
+    const tx = (ax + bx + cx) / 3;
+    const ty = (ay + by + cy) / 3;
+    const tz = (az + bz + cz) / 3;
+    const distFromCenter = Math.hypot(tx - fallbackCentroid[0], ty - fallbackCentroid[1], tz - fallbackCentroid[2]);
+    const score = area2 * (1 + distFromCenter * 0.25);
+    if (score > bestScore) {
+      bestScore = score;
+      bestPt = [tx, ty, tz];
+    }
+  }
+  return bestPt ?? fallbackCentroid;
+}
+
 function resolveTargetPlanarFace(
   bodies: readonly BodyResult[],
   index: number,
   parentNode: number | undefined,
   faceName: string | undefined,
-): { centroid: Vec3; normal: Vec3 } | null {
+): { centroid: Vec3; normal: Vec3; rimAnchor: Vec3 } | null {
   const ownerBody = bodies.find(b => refOf(b).node === index)
     ?? (parentNode !== undefined ? bodies.find(b => refOf(b).node === parentNode) : undefined)
     ?? bodies[0];
   if (!ownerBody) return null;
   const faces = ownerBody.mesh.faces;
-  let face = faceName
-    ? faces.find(f => f.name === faceName || f.name.startsWith(`${faceName}+`) || f.name.startsWith(`${faceName}#`))
-    : undefined;
-  if (!face) {
-    face = faces.find(f => f.kind === 'plane' && Math.abs(f.normal[2]) > 0.9)
-      ?? faces.reduce<typeof faces[number] | undefined>((best, f) => (!best || f.area > best.area ? f : best), undefined);
+  let faceIdx = faceName
+    ? faces.findIndex(f => f.name === faceName || f.name.startsWith(`${faceName}+`) || f.name.startsWith(`${faceName}#`))
+    : -1;
+  if (faceIdx < 0) {
+    faceIdx = faces.findIndex(f => f.kind === 'plane' && Math.abs(f.normal[2]) > 0.9);
   }
+  if (faceIdx < 0 && faces.length > 0) {
+    let bestIdx = 0;
+    for (let i = 1; i < faces.length; i++) {
+      if (faces[i]!.area > faces[bestIdx]!.area) bestIdx = i;
+    }
+    faceIdx = bestIdx;
+  }
+  const face = faceIdx >= 0 ? faces[faceIdx] : undefined;
   if (face) {
+    const centroid: Vec3 = [face.centroid[0], face.centroid[1], face.centroid[2]];
     return {
-      centroid: [face.centroid[0], face.centroid[1], face.centroid[2]],
+      centroid,
       normal: [face.normal[0], face.normal[1], face.normal[2]],
+      rimAnchor: resolveRimFaceAnchor(ownerBody.mesh, faceIdx, centroid),
     };
   }
   const { min, max } = ownerBody.mesh.bounds;
+  const fallback: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, max[2]];
   return {
-    centroid: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, max[2]],
+    centroid: fallback,
     normal: [0, 0, 1],
+    rimAnchor: fallback,
   };
 }
 
@@ -855,18 +913,18 @@ export function withLipGrooveEditHandles(
       const mode = String(v.mode ?? targetNode.mode ?? 'lip');
       const sign = mode === 'groove' ? -1 : 1;
       const hDir: Vec3 = [nAxis[0] * sign || 0, nAxis[1] * sign || 0, nAxis[2] * sign || 0];
-      const centroid = face.centroid;
+      const anchor = face.rimAnchor;
       return [
         {
           key: 'lipHeight',
-          at: [centroid[0] + hDir[0] * lipHeight, centroid[1] + hDir[1] * lipHeight, centroid[2] + hDir[2] * lipHeight],
+          at: [anchor[0] + hDir[0] * lipHeight, anchor[1] + hDir[1] * lipHeight, anchor[2] + hDir[2] * lipHeight],
           dir: hDir,
           min: 0.1,
           step: 0.5,
         },
         {
           key: 'lipThickness',
-          at: [centroid[0] + uAxis[0] * lipThickness, centroid[1] + uAxis[1] * lipThickness, centroid[2] + uAxis[2] * lipThickness],
+          at: [anchor[0] + uAxis[0] * lipThickness, anchor[1] + uAxis[1] * lipThickness, anchor[2] + uAxis[2] * lipThickness],
           dir: uAxis,
           min: 0.1,
           step: 0.1,

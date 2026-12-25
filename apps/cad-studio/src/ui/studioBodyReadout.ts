@@ -89,7 +89,10 @@ export function resolveStatusBarReadout(input: StatusBarReadoutInput): string {
   const hasRootBodies = input.shownBodies.length > 0;
   const isAssemblyOnly = !hasRootBodies && input.hasInstances;
   const statusBusy = input.busy || (isAssemblyOnly && input.placedBusy);
-  if (statusBusy) return input.busy && input.slow ? 'Working…' : 'Computing…';
+  if (statusBusy) {
+    const locale = input.locale ?? 'en';
+    return input.busy && input.slow ? studioT(locale, 'statusBar.working') : studioT(locale, 'statusBar.computing');
+  }
   if (input.modelUnavailable) {
     const locale = input.locale ?? 'en';
     return input.rootBodiesCount

@@ -507,7 +507,9 @@
   "history.reorder.builtOnPrev": "이전 단계를 기반으로 생성된 피처이므로 그보다 앞으로 이동할 수 없습니다.",
   "history.reorder.nextBuiltOnIt": "다음 단계가 이 피처를 기반으로 생성되었으므로 그보다 뒤로 이동할 수 없습니다.",
   "history.reorder.roundedInsetPinned": "라운드 인셋과 해당 돌출 피처는 타임라인 시작 위치에 유지되어야 합니다.",
-  "diagnostic.booleanJoinFailed.title": "선택한 바디를 하나의 솔리드로 결합할 수 없습니다",
+  "diagnostic.booleanJoinFailed.title": "선택한 바디의 불리언 연산을 수행할 수 없습니다",
+  "diagnostic.booleanSubtractFailed.title": "선택한 바디를 빼기(차집합)할 수 없습니다",
+  "diagnostic.booleanIntersectFailed.title": "선택한 바디의 교차 영역을 구할 수 없습니다",
   "diagnostic.booleanJoinFailed.hint": "바디가 확실히 겹치거나 완전히 떨어지도록 배치하세요. 모서리나 점만 닿는 접촉은 피하세요.",
   "diagnostic.holeCountersinkWider.title": "카운터싱크 지름은 구멍 지름보다 커야 합니다."
 }

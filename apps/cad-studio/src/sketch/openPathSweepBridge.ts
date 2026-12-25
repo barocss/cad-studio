@@ -1,4 +1,5 @@
 import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { brepsForDoc } from '../viewport/constructionPlaneGeometry';
 import { curveDomain, equationCurveToNurbs3D, evaluateCurve, type Curve } from '@barocss/cad';
 import {
@@ -1361,7 +1362,7 @@ export function formatSweepBodyName(
   if (profileKind === 'rectangle') {
     return `Sweep ${dims.widthMm}×${dims.heightMm}`;
   }
-  return 'Custom Sweep';
+  return studioT(loadStudioLocale(), 'body.name.customSweep');
 }
 
 export function withSweepBodyName(doc: StudioDoc, sweepNodeIndex: number, name: string): StudioDoc {

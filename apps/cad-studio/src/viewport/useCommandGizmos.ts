@@ -5,7 +5,7 @@ import { rotateBodyIndex } from '@barocss/cad-model/app/rotateCommand';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { loadStudioLocale } from '../i18n/studioI18n';
 import { EMPTY_HANDLES, EMPTY_VALUES, firstSelectedEdgeDirection } from './gizmos/shared';
-import { resolveIdleEditCommand } from './gizmos/historyEditGizmo';
+import { resolveIdleEditCommand, resolveRimFaceAnchor } from './gizmos/historyEditGizmo';
 import { buildCommandBodyGizmos, type BodyDrag, type CommandGizmoOptions } from './gizmos/commandBodyGizmos';
 import { buildCommandFeatureGizmos, selectEffectiveCommandGizmo } from './gizmos/commandFeatureGizmos';
 import { buildCommandHandles } from './gizmos/commandHandleBuilder';
@@ -117,7 +117,9 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     [active, sketch, rendering, drawing, measure, assemblyDraft, instanceCount, idleEditDisabled, selection, editNode, bodies, evaluated, doc, marker],
   );
 
-  const idleCtx = splitSource?.evidence ? { ...ctx, splitSourceBounds: splitSource.evidence } : ctx;
+  const idleCtx = splitSource?.evidence
+    ? { ...ctx, doc, bodies, splitSourceBounds: splitSource.evidence }
+    : { ...ctx, doc, bodies };
   const handleCmd = active?.cmd ?? idleEdit, handleValues = active ? active.values : idleEdit?.defaults?.(idleCtx) ?? EMPTY_VALUES, handleCtx = active?.ctx ?? idleCtx;
   const evidence = handleCtx.splitSourceBounds;
   const canUseHandle = () => evidence ? evidence.isCurrent() && !!splitSource?.canStart(evidence)
@@ -137,7 +139,24 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
   // For `sheet-flat-cut`, cad-model computes the gizmo anchor on the unfolded 2D flat plane,
   // which floats in mid-air over bent flanges/jogs. Snap the anchor onto the nearest 3D sheet
   // mesh vertex while preserving relative offsets for diameter/width/length handles (#1397).
-  const rawCommandHandles: HandleSpec[] = handleCmd?.id === 'sheet-flat-cut' && baseCommandHandles.length > 0
+  // For `lip-groove`, cad-model places the gizmo at `face.centroid`, which falls in the hollow
+  // center of a shelled enclosure (right on top of any mounting boss). Shift to an actual rim point (#1885).
+  const rawCommandHandles: HandleSpec[] = handleCmd?.id === 'lip-groove' && baseCommandHandles.length > 0
+    ? (() => {
+        const picked = handleCtx.selection.faces[0];
+        const targetBody = picked ? handleCtx.bodies[picked.body] : undefined;
+        const targetFace = picked && targetBody ? targetBody.mesh.faces[picked.face] : undefined;
+        if (!targetBody || !targetFace) return baseCommandHandles;
+        const c = targetFace.centroid;
+        const rimAnchor = resolveRimFaceAnchor(targetBody.mesh, picked.face, [c[0], c[1], c[2]]);
+        const ox = rimAnchor[0] - c[0], oy = rimAnchor[1] - c[1], oz = rimAnchor[2] - c[2];
+        if (Math.hypot(ox, oy, oz) < 1e-6) return baseCommandHandles;
+        return baseCommandHandles.map(h => ({
+          ...h,
+          at: [h.at[0] + ox, h.at[1] + oy, h.at[2] + oz] as Vec3,
+        }));
+      })()
+    : handleCmd?.id === 'sheet-flat-cut' && baseCommandHandles.length > 0
     ? (() => {
         const sheetBody = handleCtx.bodies.find(b => b.sheet !== undefined) ?? handleCtx.bodies[0];
         const pos = sheetBody?.mesh.positions;

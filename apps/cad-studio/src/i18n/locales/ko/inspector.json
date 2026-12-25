@@ -677,5 +677,8 @@
   "inspector.note.frameMember": "프레임 부재 {member}/{total}: 점 {from} → 점 {to}",
   "inspector.note.frameMemberMirrored": "프레임 부재 {member}/{total}: 점 {from} → 점 {to}, 대칭",
   "inspector.note.frameMemberOutput": "프레임 부재 {member} (출력 부재 {total}개): 점 {from} → 점 {to}",
-  "inspector.note.disconnectedPieces": "{count}개의 분리된 솔리드 조각이 하나의 바디로 묶여 있습니다."
+  "inspector.note.disconnectedPieces": "{count}개의 분리된 솔리드 조각이 하나의 바디로 묶여 있습니다.",
+  "body.name.sew": "봉합",
+  "body.name.sewSolid": "봉합 솔리드",
+  "body.name.customSweep": "사용자 스윕"
 }

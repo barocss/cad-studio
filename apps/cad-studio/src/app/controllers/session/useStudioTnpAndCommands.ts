@@ -453,9 +453,14 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
           pendingAfterSketchCommandRef.current = resumeCommand ?? null;
           setToast(null);
           setEditNode(null);
+          setActive(null);
+          setPalette(false);
+          setPreviewMode('none');
+          setPickFilter('all');
           setWorkspace('Design');
           setRendering(false);
           setDrawing(false);
+          void import('../../../ui/CanvasVectorNetworkOverlay');
           const sketchCmd = commands.find(command => command.id === 'sketch');
           if (sketchCmd) lateRefs.current.start(sketchCmd);
         },
@@ -609,6 +614,15 @@ export function useStudioTnpAndCommands({ core, lifecycle, evalAndCommits, lateR
             indices: Array.from(target.mesh.indices),
             representation: 'facets',
           });
+          if (pendingAddedBodyRef) {
+            pendingAddedBodyRef.current = {
+              doc: nextDoc,
+              prevKeys: new Set(liveBodies.map(b => b.key)),
+              selectAdded: true,
+              fitAdded: false,
+              fitIfOffscreen: false,
+            };
+          }
           commit(nextDoc);
           // Clear selection rather than selecting out-of-bounds `bodies.length` before async evaluation finishes (#576).
           setSelection(prev => sanitizeSelectionForBodies(prev, []));

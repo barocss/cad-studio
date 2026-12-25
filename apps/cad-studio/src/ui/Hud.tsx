@@ -4,6 +4,8 @@ import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
 import { isCombineHudCommandId, resolveCombineOperationTitleKey } from '../app/combineCommand';
 import { DirectInverseHudChip } from './DirectInverseHudChip';
 import { commandFieldLabel } from '../app/commandFieldLabel';
+import { clampRectTubeOuterRadiusForSize } from '../app/frameStudioCommands';
+import { splitFieldLabel } from './fieldLabel';
 import { validateCellGridWallWidth } from '../app/detailToolsGuards';
 import { isThreadClearanceField } from './threadClearancePresets';
 import { evaluateHudDomainGuards, resolveHudFieldDomainMeta, resolveHudQuickSliderFallbackMax, resolveHudStepPlasticLabel } from './hudDomainGuards';
@@ -471,6 +473,20 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     const parsed = Number(raw);
     if (Number.isFinite(parsed)) {
       setNumDraft({ cmd: active.cmd, key, raw, num: parsed });
+      if (
+        (active.cmd.id === 'frame' || active.cmd.id === 'frame-member')
+        && active.values.section === 'rect-tube'
+        && (key === 'w' || key === 'h')
+      ) {
+        const nextW = key === 'w' ? parsed : Number(active.values.w);
+        const nextH = key === 'h' ? parsed : Number(active.values.h);
+        const curRo = Number(active.values.ro);
+        const nextRo = clampRectTubeOuterRadiusForSize(nextW, nextH, curRo);
+        if (nextRo !== null && onPatchValues) {
+          onPatchValues({ [key]: parsed, ro: nextRo }, active);
+          return;
+        }
+      }
       onChange(key, parsed, active);
     } else {
       setNumDraft({
@@ -1328,15 +1344,23 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                               values: active.values,
                               defaultNum: Number(active.cmd.defaults?.(active.ctx)?.[field.key]),
                             });
+          const isZeroAllowedHudMm =
+            fieldZeroNeutral
+            || Boolean(splitFieldLabel(field.label).zeroMeaning)
+            || numberRule === 'nonnegative-mm'
+            || numberRule === 'nonnegative'
+            || Boolean(specBounds?.zeroNeutral);
           const sMin = isSignedSurfaceOffset || numberRule === 'nonzero'
             ? -sMax
             : specBounds?.min !== undefined && resolvedUnit === 'deg'
               ? specBounds.min
               : Number.isFinite(resolvedMinB)
                 ? resolvedMinB
-                : resolvedUnit === 'deg'
-                  ? (isDraftAngleHudField ? -44 : isPositiveFullAngleDeg ? 1 : -360)
-                  : 0.1;
+                : isZeroAllowedHudMm
+                  ? 0
+                  : resolvedUnit === 'deg'
+                    ? (isDraftAngleHudField ? -44 : isPositiveFullAngleDeg ? 1 : -360)
+                    : 0.1;
           const rawStep = resolveHudNumericStep({
             cmdId: active.cmd.id,
             field,

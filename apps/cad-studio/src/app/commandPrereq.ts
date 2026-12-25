@@ -303,6 +303,12 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^select one planar face to mount the snap-fit hook on\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.snapFitFace');
   }
+  if (/^select the open rim face of a shelled enclosure body\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.lipGroove.pickFace');
+  }
+  if (/^select one planar face to cut the vent grill into\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.vent.pickFace');
+  }
   return translateNoticeText(locale, cleaned);
 }
 

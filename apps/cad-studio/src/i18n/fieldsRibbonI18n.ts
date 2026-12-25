@@ -99,7 +99,7 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Cap ends': '양끝 막기',
   Closed: '닫힘',
   'Allow open surface': '열린 곡면 봉합 허용',
-  'Yes (keep open sheet if unclosed)': '예 (닫히지 않으면 열린 곡면 유지)',
+  'Yes (keep open sheet if unclosed)': '예 (열린 곡면 유지)',
   'No (require closed solid)': '아니오 (닫힌 솔리드 필수)',
   Yes: '예',
   No: '아니오',
@@ -466,12 +466,22 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Rib length': '리브 길이',
   'Rib angle': '리브 각도',
   'Beam length': '빔 길이',
-  'Base thickness': '밑단 두께',
+  'Base thickness': '밑면 두께',
   'Tip thickness': '끝단 두께',
   'Hook undercut': '후크 언더컷',
   'Entry angle': '진입 각도',
-  'Retention angle': '유지 각도',
+  'Retention angle': '걸림 각도',
   'Hook direction': '후크 방향',
+  'Rim face': '테두리 면',
+  'Lip height': '립 높이',
+  'Lip thickness': '립 두께',
+  'Lip (raised)': '립 (돌출)',
+  'Groove (recessed)': '홈 (오목)',
+  'Inner wall': '안쪽 벽',
+  'Outer wall': '바깥쪽 벽',
+  'Spar width': '살대 너비',
+  Surfaces: '곡면',
+  'Tolerance (0: automatic)': '공차 (0: 자동)',
   'Position U': '위치 U',
   'Position V': '위치 V',
   'Centre U': '중심 U',
@@ -1125,9 +1135,19 @@ export function translateFieldChoiceLabel(locale: StudioLocale, fieldKey: string
 export function translateNodeChoiceLabel(locale: StudioLocale, label: string): string {
   // Never expose internal node IDs such as `(n2)` or `(n3)` in user-facing feature choice chips/selects (#1662).
   const cleaned = label.replace(/\s*\(n\d+\)\s*$/i, '').trim();
-  if (cleaned === 'Linear slots') return studioT(locale, 'hud.vent.pattern.linear');
+  if (cleaned === 'Linear slots' || cleaned === 'Linear') return studioT(locale, 'hud.vent.pattern.linear');
   if (cleaned === 'Honeycomb') return studioT(locale, 'hud.vent.pattern.honeycomb');
-  if (cleaned === 'Radial rings') return studioT(locale, 'hud.vent.pattern.radial');
+  if (cleaned === 'Radial rings' || cleaned === 'Radial') return studioT(locale, 'hud.vent.pattern.radial');
+  if (cleaned === 'Lip (raised)') return studioT(locale, 'hud.lipGroove.lipRaised');
+  if (cleaned === 'Groove (recessed)') return studioT(locale, 'hud.lipGroove.grooveRecessed');
+  if (cleaned === 'Lip') return studioT(locale, 'hud.lipGroove.lipShort');
+  if (cleaned === 'Groove') return studioT(locale, 'hud.lipGroove.grooveShort');
+  if (cleaned === 'Inner wall') return studioT(locale, 'hud.lipGroove.innerWall');
+  if (cleaned === 'Outer wall') return studioT(locale, 'hud.lipGroove.outerWall');
+  if (cleaned === 'Inner') return studioT(locale, 'hud.lipGroove.innerShort');
+  if (cleaned === 'Outer') return studioT(locale, 'hud.lipGroove.outerShort');
+  if (cleaned === 'Yes (keep open sheet if unclosed)') return studioT(locale, 'hud.sew.allowOpenYes');
+  if (cleaned === 'No (require closed solid)') return studioT(locale, 'hud.sew.allowOpenNo');
   if (cleaned === 'Custom / Picked X, Y, Z') return studioT(locale, 'hud.option.customPickedXyz');
   if (cleaned === 'Custom X, Y, Z') return studioT(locale, 'hud.option.customXyz');
   if (cleaned === 'Default') return studioT(locale, 'hud.option.default');
@@ -1275,6 +1295,18 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/(통풍구|Vent)\s*\(\s*linear\s*\)/gi, (_m, p) => `${p} (${studioT(locale, 'hud.vent.pattern.linear')})`)
     .replace(/(통풍구|Vent)\s*\(\s*honeycomb\s*\)/gi, (_m, p) => `${p} (${studioT(locale, 'hud.vent.pattern.honeycomb')})`)
     .replace(/(통풍구|Vent)\s*\(\s*radial\s*\)/gi, (_m, p) => `${p} (${studioT(locale, 'hud.vent.pattern.radial')})`)
+    .replace(/^(Lip|Groove)\s+([\d.]+)\s*×\s*([\d.]+)\s*\((inner|outer)\)$/i, (_m, mode: string, h: string, t: string, side: string) =>
+      `${studioT(locale, mode.toLowerCase() === 'groove' ? 'hud.lipGroove.grooveShort' : 'hud.lipGroove.lipShort')} ${h} × ${t} (${studioT(locale, side.toLowerCase() === 'outer' ? 'hud.lipGroove.outerShort' : 'hud.lipGroove.innerShort')})`)
+    .replace(/\bSurface Loft\s+(\d+)\b/gi, `${studioT(locale, 'body.name.loft')} $1`)
+    .replace(/\bSurface Patch\s+(\d+)\b/gi, `${studioT(locale, 'cmd.surfacePatch')} $1`)
+    .replace(/\bSew\s+(\d+)\b/gi, `${studioT(locale, 'body.name.sew')} $1`)
+    .replace(/\bCustom Sweep\b/gi, studioT(locale, 'body.name.customSweep'))
+    .replace(/\bSketch\s+(\d+)\s*\((Circle|Rectangle|Slot|Polygon)\)/gi, (_m, n: string, kind: string) => {
+      const k = kind.toLowerCase();
+      const shapeKo = k === 'circle' ? '원' : k === 'rectangle' ? '직사각형' : k === 'slot' ? '슬롯' : '다각형';
+      return `스케치 ${n} (${shapeKo})`;
+    })
+    .replace(/^Sketch\s*·\s*/i, '스케치 · ')
     .replace(/^SKETCH\b/, '스케치')
     .replace(/^LOFT\b/, '로프트')
     .replace(/\bRuled\b/g, '직선 보간')
@@ -1365,6 +1397,13 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   const trimmedText = text.trim();
   if (/^Select one horizontal planar face \(top, bottom, or shell floor\) on a solid body\.?$/i.test(trimmedText)) {
     return studioT(locale, 'hud.rib.selectFaceGuide');
+  }
+  if (/^Shift-click 2 or more sketches\.?$/i.test(trimmedText)) {
+    return studioT(locale, 'hud.loft.shiftClickSketches');
+  }
+  const sketchesSelMatch = /^(\d+)\s+sketches?\s+selected\.?$/i.exec(trimmedText);
+  if (sketchesSelMatch) {
+    return studioT(locale, 'hud.loft.sketchesSelected', { count: sketchesSelMatch[1] });
   }
   const cbThrough = /^Ø([\d.]+)\s*×\s*([\d.]+)\s+deep\s+on\s+a\s+Ø([\d.]+)\s+through\s+hole$/i.exec(trimmedText);
   if (cbThrough) {
@@ -1631,6 +1670,15 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   }
   if (/^Select one horizontal planar face \(top, bottom, or shell floor\) on a solid body\.?$/i.test(trimmed)) {
     return studioT(locale, 'hud.rib.selectFaceGuide');
+  }
+  if (/^Select the open rim face of a shelled enclosure body\.?$/i.test(trimmed)) {
+    return studioT(locale, 'hud.lipGroove.pickFace');
+  }
+  if (/^(?:Sew:\s*)?tolerance must be between 0 and 1 mm\.?$/i.test(trimmed)) {
+    return studioT(locale, 'hud.sew.toleranceRangeError');
+  }
+  if (/curved face grazes another at zero thickness/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.zeroThicknessCurvedGraze.hint');
   }
   if (/^These bodies could not be joined into one solid\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.booleanJoinFailed.title');
