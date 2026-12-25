@@ -141,4 +141,77 @@ test('#1107 AssemblySdkInspectorSection & StudioInspectorColumn wire jointFk and
   );
   const fkMatches = colSrc.match(/jointFk=\{robotMotion\.jointFk\}/g) ?? [];
   assert.equal(fkMatches.length, 2, 'Both AssemblySdkInspectorSection mounts must forward robotMotion.jointFk');
+  const highlightMatches = colSrc.match(/onHighlightInterference=\{onHighlightInterference\}/g) ?? [];
+  assert.ok(highlightMatches.length >= 2, 'Both AssemblySdkInspectorSection mounts must forward onHighlightInterference');
+});
+
+test('#1695/#1705 Gear-coupled gripper reports 1 DOF (under-constrained), consistent solved clash, blob sync, and CPU clearance rendering', async () => {
+  const { evaluateDoc } = await import('@barocss/cad-model/engine');
+  const gripperDoc = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, '../src/samples/robots/gripper.bcad'), 'utf8'),
+  ) as StudioDoc;
+  const baseEv = evaluateDoc(gripperDoc);
+  assert.equal(baseEv.ok, true);
+  const fast = evaluateStudioSdkAssemblyFast(gripperDoc, baseEv.ok ? baseEv.bodies : [], {
+    assemblyName: 'Gear-coupled gripper',
+    bomMode: 'flat',
+  });
+  assert.ok(fast, 'Expected fast SDK assembly evaluation for Gear-coupled gripper');
+  assert.equal(
+    fast.solved.degreesOfFreedom,
+    1,
+    `Expected Gear-coupled gripper to have 1 independent DOF (2 revolutes - 1 gear coupler), got ${fast.solved.degreesOfFreedom}`,
+  );
+  assert.equal(
+    fast.solved.status,
+    'under-constrained',
+    `Expected status "under-constrained" when DOF=1, got ${fast.solved.status}`,
+  );
+
+  // Solved world matrices must place meshing fingers at solved positions (matching JOINTS panel).
+  const solvedMatrices = buildStudioInstanceWorldMatrices(gripperDoc, null, fast.solved.transforms);
+  const clash = computeSdkClashForDoc({
+    id: 3,
+    doc: gripperDoc,
+    assemblyName: 'Gear-coupled gripper',
+    instanceWorldMatrices: solvedMatrices,
+  });
+  assert.ok(
+    clash.interference.collisionPairCount >= 1,
+    `Expected solved Gear-coupled gripper clash count >= 1, got ${clash.interference.collisionPairCount}`,
+  );
+
+  // Verify 30x35x30 mm overlapping solids shifted by 1 mm (29 mm overlap = 30,450 mm³) are detected accurately.
+  const solidDoc = rectanglePart(30, 35, 30);
+  const overlapDoc: StudioDoc = {
+    format: 'barocss-cad-model',
+    schema: 3,
+    units: 'mm',
+    parameters: {},
+    nodes: [],
+    outputs: {},
+    instances: [
+      { id: 'p1', name: 'Block 1', doc: solidDoc, position: [-30, 0, 0], rotation: [0, 0, 0], grounded: true },
+      { id: 'p2', name: 'Block 2', doc: solidDoc, position: [-29, 0, 0], rotation: [0, 0, 0] },
+    ],
+    mates: [],
+  };
+  const overlapClash = computeSdkClashForDoc({
+    id: 4,
+    doc: overlapDoc,
+    assemblyName: 'Overlap30450',
+    instanceWorldMatrices: buildStudioInstanceWorldMatrices(overlapDoc),
+  });
+  assert.equal(overlapClash.interference.collisionPairCount, 1);
+  assert.ok(
+    Math.abs(overlapClash.interference.totalCollisionVolumeMm3 - 30450) < 50,
+    `Expected ~30,450 mm³ overlap, got ${overlapClash.interference.totalCollisionVolumeMm3}`,
+  );
+
+  // Verify sdkClash.worker syncs blobs and cpuRenderer draws ClearanceDisplay overlays (not unsupported no-op).
+  const workerSrc = readFileSync(resolve(import.meta.dirname, '../src/assembly/sdkClash.worker.ts'), 'utf8');
+  assert.match(workerSrc, /putKnownBlob/);
+  const cpuSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/cpuRenderer.ts'), 'utf8');
+  assert.doesNotMatch(cpuSrc, /this\.unsupported\('clearance display'/);
+  assert.match(cpuSrc, /this\.clearanceDisplay\?\.overlays\.length/);
 });

@@ -23,6 +23,7 @@ import { ACCENT, PALETTE, showsRearEdges, type PaletteColors } from './displayPo
 import type { FrameCost } from './frameCost';
 import type { Analysis } from './analysis';
 import type { ScalarMap } from './scalarMaps';
+import type { ClearanceDisplay } from './clearanceDisplay';
 import type { PrintDisplay } from './printDisplay';
 import { PrintOverlayGeometry } from './printOverlayGeometry';
 import type { CamDisplay } from './camDisplay';
@@ -315,6 +316,7 @@ export class CpuRenderer implements ViewRenderer {
   private overlayPointMap = new Map<string, OverlayPoints>();
   private overlayLabelMap = new Map<string, OverlayLabels>();
   private interferenceBoxes: readonly { readonly min: Vec3; readonly max: Vec3 }[] = [];
+  private clearanceDisplay: ClearanceDisplay | null = null;
   private clip: SectionClip | null = null;
   private sectionHatchLines: SectionHatch | null = null;
   private directCurves: { id: string; segments: Float32Array; selected: boolean; preview: boolean }[] = [];
@@ -357,6 +359,7 @@ export class CpuRenderer implements ViewRenderer {
     this.zebraAnalysis = null;
     this.printDrawings = [];
     this.camDrawings = [];
+    this.clearanceDisplay = null;
   }
 
   getDisplayModeStatus(): DisplayModeStatus {
@@ -524,7 +527,9 @@ export class CpuRenderer implements ViewRenderer {
   setThreads(lines: Float32Array): void { this.unsupported('thread rings', lines.length > 0); }
   setRegions(mesh: unknown): void { this.unsupported('hole regions', !!mesh); }
   setProposalOverlay(view: unknown): void { this.unsupported('proposal overlay', !!view); }
-  setClearanceDisplay(display: unknown): void { this.unsupported('clearance display', !!display); }
+  setClearanceDisplay(display: ClearanceDisplay | null): void {
+    this.clearanceDisplay = display;
+  }
   setPrintDisplay(display: PrintDisplay | null): void {
     this.printDrawings = this.printOverlay.update(display);
   }
@@ -1440,6 +1445,58 @@ export class CpuRenderer implements ViewRenderer {
     if (this.printDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, projectSegmentCss, this.printDrawings);
     if (this.camDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, projectSegmentCss, this.camDrawings);
     if (this.pcbDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, projectSegmentCss, this.pcbDrawings);
+    if (this.clearanceDisplay?.overlays.length) {
+      // Render clearance & overlap overlays directly on CPU backend so ?renderer=cpu matches WebGL2/WebGPU red overlap highlights (#1695).
+      ctx.save();
+      ctx.setLineDash([]);
+      for (const overlay of this.clearanceDisplay.overlays) {
+        const pos = overlay.positions;
+        const idx = overlay.indices;
+        const M = overlay.model;
+        if (!pos.length || idx.length < 3 || M.length < 16) continue;
+        const triCount = Math.floor(idx.length / 3);
+        const step = triCount > 12000 ? Math.ceil(triCount / 12000) : 1;
+        const baseAlpha = overlay.state === 'overlap'
+          ? Math.max(0.42, Math.min(0.68, overlay.opacity))
+          : Math.max(0.24, Math.min(0.55, overlay.opacity));
+        ctx.fillStyle = overlay.state === 'overlap'
+          ? `rgba(240, 33, 32, ${baseAlpha})`
+          : overlay.state === 'touching'
+            ? `rgba(66, 168, 240, ${baseAlpha})`
+            : overlay.state === 'designed'
+              ? `rgba(148, 163, 184, ${baseAlpha})`
+              : `rgba(250, 138, 31, ${baseAlpha})`;
+        ctx.beginPath();
+        for (let t = 0; t < triCount; t += step) {
+          const i0 = idx[t * 3]! * 3;
+          const i1 = idx[t * 3 + 1]! * 3;
+          const i2 = idx[t * 3 + 2]! * 3;
+          const p0 = toCss([
+            M[0]! * pos[i0]! + M[4]! * pos[i0 + 1]! + M[8]! * pos[i0 + 2]! + M[12]!,
+            M[1]! * pos[i0]! + M[5]! * pos[i0 + 1]! + M[9]! * pos[i0 + 2]! + M[13]!,
+            M[2]! * pos[i0]! + M[6]! * pos[i0 + 1]! + M[10]! * pos[i0 + 2]! + M[14]!,
+          ]);
+          const p1 = toCss([
+            M[0]! * pos[i1]! + M[4]! * pos[i1 + 1]! + M[8]! * pos[i1 + 2]! + M[12]!,
+            M[1]! * pos[i1]! + M[5]! * pos[i1 + 1]! + M[9]! * pos[i1 + 2]! + M[13]!,
+            M[2]! * pos[i1]! + M[6]! * pos[i1 + 1]! + M[10]! * pos[i1 + 2]! + M[14]!,
+          ]);
+          const p2 = toCss([
+            M[0]! * pos[i2]! + M[4]! * pos[i2 + 1]! + M[8]! * pos[i2 + 2]! + M[12]!,
+            M[1]! * pos[i2]! + M[5]! * pos[i2 + 1]! + M[9]! * pos[i2 + 2]! + M[13]!,
+            M[2]! * pos[i2]! + M[6]! * pos[i2 + 1]! + M[10]! * pos[i2 + 2]! + M[14]!,
+          ]);
+          if (p0[2] <= 0 || p1[2] <= 0 || p2[2] <= 0) continue;
+          if (!Number.isFinite(p0[0]) || !Number.isFinite(p1[0]) || !Number.isFinite(p2[0])) continue;
+          ctx.moveTo(p0[0], p0[1]);
+          ctx.lineTo(p1[0], p1[1]);
+          ctx.lineTo(p2[0], p2[1]);
+          ctx.closePath();
+        }
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     if (this.interferenceBoxes.length > 0) {
       // Vivid translucent red (#ef4444) 3D overlap volume highlight in CPU renderer (#1625).
       const boxFaces: readonly (readonly [number, number, number, number])[] = [

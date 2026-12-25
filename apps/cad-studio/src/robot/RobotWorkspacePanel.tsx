@@ -161,7 +161,15 @@ export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChan
         <label title="Leave out poses where two links interpenetrate (RM6's exact test): slower"> <input type="checkbox" className={TICK} aria-label="Workspace contact-free" checked={wsFree} onChange={e => setWsFree(e.target.checked)} /> {t(locale, 'robot.workspace.contactFree')}</label>
         <Button variant="ghost" aria-label="Map workspace" disabled={!ready || busy || !!sampleProblem || !Number.isFinite(wsH) || wsH <= 0} title="The positions the end link's joint point reaches over the joints' ranges, coloured by manipulability" onClick={() => map()}>{busy ? t(locale, 'robot.workspace.mapping') : t(locale, 'robot.workspace.run')}</Button></div>}
       {sampleProblem && <div id={sampleHelp} role="status" className="text-[11px] text-destructive">{sampleProblem}</div>}
-      {workspace && <div className="kv muted" role="status" aria-label="Workspace summary">{summary} <Button variant="ghost" aria-label="Download workspace" onClick={download}>{t(locale, 'robot.workspace.exportJson')}</Button><Button variant="ghost" aria-label="Hide workspace" onClick={() => onChange(null)}>{t(locale, 'robot.workspace.hide')}</Button></div>}
+      {workspace && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px] text-muted-foreground" role="status" aria-label="Workspace summary">
+          <span className="min-w-0 leading-snug">{summary}</span>
+          <div className="flex shrink-0 flex-wrap items-center gap-1">
+            <Button variant="ghost" size="xs" className="shrink-0 whitespace-nowrap" aria-label="Download workspace" onClick={download}>{t(locale, 'robot.workspace.exportJson')}</Button>
+            <Button variant="ghost" size="xs" className="shrink-0 whitespace-nowrap" aria-label="Hide workspace" onClick={() => onChange(null)}>{t(locale, 'robot.workspace.hide')}</Button>
+          </div>
+        </div>
+      )}
       <div className="mt-1 flex flex-col gap-1 border-t border-[var(--line-soft)] pt-1.5 text-[11px]" role="group" aria-label={t(locale, 'servoCatalog.heading')}>
         <div className="flex flex-wrap items-center justify-between gap-1">
           <span className="font-medium text-[var(--fg)]">{t(locale, 'servoCatalog.heading')}</span>

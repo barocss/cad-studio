@@ -1114,6 +1114,7 @@ export function StudioInspectorColumn({
                   jointFk={robotMotion.jointFk}
                   onSelectBodies={setSelection}
                   onSelectInstance={id => pickInstanceRow(id, false)}
+                  onHighlightInterference={onHighlightInterference}
                 />
               </Suspense>
             </SilentLazyBoundary>

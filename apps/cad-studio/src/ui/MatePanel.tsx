@@ -297,8 +297,13 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
               const ta = draft.teethA ?? 20;
               assembly.setDraft({ teethA: ta, teethB: v, ratio: v > 0 ? ta / v : 1 });
             }} />
-            <label className="field check-row"><span>{t('mate.field.reverse')}</span>
+            <label className="field check-row"><span>{t('mate.field.reverseInternal')}</span>
               <Checkbox className={TICK} aria-label="Draft gear reverse" checked={!!draft.reverse} onChange={e => assembly.setDraft({ reverse: e.target.checked })} /></label>
+            <div className="empty" aria-label="Draft gear direction">
+              {t(draft.reverse ? 'mate.freedom.gearInternal' : 'mate.freedom.gearExternal', {
+                ratio: fmt(Math.round((draft.teethA && draft.teethB ? draft.teethA / draft.teethB : (draft.ratio ?? 1)) * 10000) / 10000),
+              })}
+            </div>
           </>
         )}
         {draft.kind === 'rack-pinion' && (

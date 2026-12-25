@@ -688,7 +688,13 @@ function InterferenceResults({ doc, bodies, clashes, setSelection }: Omit<Interf
   const names = bodies.map(body => bodyName(doc, body));
   const label = (index: number, key: string) => {
     const name = names[index];
-    return name === undefined ? key : names.indexOf(name) === names.lastIndexOf(name) ? name : `${name} (${key})`;
+    if (name === undefined) return key;
+    if (names.indexOf(name) === names.lastIndexOf(name)) return name;
+    let rank = 0;
+    for (let i = 0; i <= index; i++) {
+      if (names[i] === name) rank += 1;
+    }
+    return `${name} #${rank}`;
   };
   const pair = ({ a, b, volume }: { a: string; b: string; volume?: number }) => {
     const ia = bodies.findIndex(body => body.key === a), ib = bodies.findIndex(body => body.key === b);
