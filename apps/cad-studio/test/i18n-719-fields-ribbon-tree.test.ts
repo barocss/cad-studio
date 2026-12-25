@@ -324,12 +324,12 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
       translateNoticeText('ko', 'Select one planar face to cut the vent grill into.'),
       '통풍구 그릴을 절삭할 평면 1개를 선택하세요.',
     );
-    assert.equal(translateNodeChoiceLabel('ko', 'Linear slots'), '직선 슬롯');
-    assert.equal(translateNodeChoiceLabel('ko', 'Honeycomb'), '벌집');
-    assert.equal(translateNodeChoiceLabel('ko', 'Radial rings'), '방사형 링');
-    assert.equal(formatTreeFeatureLabel('Vent (linear)', 'ko'), '통풍구 (직선 슬롯)');
-    assert.equal(formatTreeFeatureLabel('Vent (honeycomb)', 'ko'), '통풍구 (벌집)');
-    assert.equal(formatTreeFeatureLabel('Vent (radial)', 'ko'), '통풍구 (방사형 링)');
+    assert.equal(translateNodeChoiceLabel('ko', 'Linear slots'), '선형');
+    assert.equal(translateNodeChoiceLabel('ko', 'Honeycomb'), '벌집형');
+    assert.equal(translateNodeChoiceLabel('ko', 'Radial rings'), '방사형');
+    assert.equal(formatTreeFeatureLabel('Vent (linear)', 'ko'), '통풍구 (선형)');
+    assert.equal(formatTreeFeatureLabel('Vent (honeycomb)', 'ko'), '통풍구 (벌집형)');
+    assert.equal(formatTreeFeatureLabel('Vent (radial)', 'ko'), '통풍구 (방사형)');
 
     // Sphere & Cone re-edit HUD titles
     assert.equal(formatTreeFeatureLabel('Edit Sphere', 'ko'), '구 편집');
@@ -389,5 +389,37 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
     assert.equal(formatTreeFeatureLabel('Countersunk Ø8', 'ko'), '카운터싱크 Ø8');
     assert.equal(studioT('ko', 'nodeEditor.editingRules'), '편집 규칙');
     assert.equal(studioT('ko', 'statusBar.repeatPrefix', { label: '원기둥' }), '반복: 원기둥');
+
+    // #1885, #1879, #1880, #1858: Plastics, Vent, Sew, Surface Loft, Boolean KO i18n consistency
+    assert.equal(translateNodeFieldLabel('ko', 'Base thickness'), '밑면 두께');
+    assert.equal(translateNodeFieldLabel('ko', 'Retention angle'), '걸림 각도');
+    assert.equal(translateNodeFieldLabel('ko', 'Hook direction'), '후크 방향');
+    assert.equal(translateNodeFieldLabel('ko', 'Spar width'), '살대 너비');
+    assert.equal(translateNodeFieldLabel('ko', 'Lip height'), '립 높이');
+    assert.equal(translateNodeFieldLabel('ko', 'Lip thickness'), '립 두께');
+    assert.equal(translateNodeChoiceLabel('ko', 'Linear slots'), '선형');
+    assert.equal(translateNodeChoiceLabel('ko', 'Linear'), '선형');
+    assert.equal(translateNodeChoiceLabel('ko', 'Honeycomb'), '벌집형');
+    assert.equal(translateNodeChoiceLabel('ko', 'Radial rings'), '방사형');
+    assert.equal(translateNodeChoiceLabel('ko', 'Radial'), '방사형');
+    assert.equal(translateNodeChoiceLabel('ko', 'Lip (raised)'), '립 (돌출)');
+    assert.equal(translateNodeChoiceLabel('ko', 'Inner wall'), '안쪽 벽');
+    assert.equal(translateNodeChoiceLabel('ko', 'Yes (keep open sheet if unclosed)'), '예 (열린 곡면 유지)');
+    assert.equal(formatTreeFeatureLabel('Lip 2.5 × 1.5 (inner)', 'ko'), '립 2.5 × 1.5 (안쪽)');
+    assert.equal(formatTreeFeatureLabel('Vent (linear) 3 mm', 'ko'), '통풍구 (선형) 3 mm');
+    assert.equal(formatTreeFeatureLabel('Surface Loft 1', 'ko'), '로프트 1');
+    assert.equal(formatTreeFeatureLabel('Sew 1', 'ko'), '봉합 1');
+    assert.equal(translateHudStepText('ko', 'Shift-click 2 or more sketches'), 'Shift+클릭으로 스케치 2개 이상 선택');
+    assert.equal(translateHudStepText('ko', '2 sketches selected'), '스케치 2개 선택됨');
+    assert.equal(
+      translateNoticeText('ko', 'Sew: tolerance must be between 0 and 1 mm.'),
+      studioT('ko', 'hud.sew.toleranceRangeError'),
+    );
+    assert.equal(
+      translateNoticeText('ko', 'Select the open rim face of a shelled enclosure body.'),
+      studioT('ko', 'hud.lipGroove.pickFace'),
+    );
+    assert.equal(studioT('ko', 'palette.cat.design'), '설계');
+    assert.equal(studioT('ko', 'diagnostic.booleanSubtractFailed.title'), '선택한 바디를 빼기(차집합)할 수 없습니다');
   });
 });

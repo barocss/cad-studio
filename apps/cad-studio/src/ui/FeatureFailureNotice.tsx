@@ -317,6 +317,9 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   if (/curved face grazes another at zero thickness/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.zeroThicknessCurvedGraze.hint');
   }
+  if (/^(?:Sew:\s*)?tolerance must be between 0 and 1 mm\.?$/i.test(trimmed)) {
+    return studioT(locale, 'hud.sew.toleranceRangeError');
+  }
   if (/^Dome height must be a positive length\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.dome.positiveHeight');
   }
@@ -642,6 +645,14 @@ export function FeatureFailureNotice({
   const isCamUndercutFailure =
     codeUpper === 'CAM_UNDERCUT' || /\[CAM_UNDERCUT\]|\bCAM_UNDERCUT\b/i.test(rawCombined);
 
+  const isBooleanJoinTitle = /^These bodies could not be joined into one solid\.?$/i.test(rawTitle);
+  const booleanOpTitle = isBooleanJoinTitle
+    ? (/(?:difference|subtract|빼기|차집합)/i.test(`${error.failedFeature ?? ''} ${error.detail ?? ''}`)
+        ? t('diagnostic.booleanSubtractFailed.title')
+        : /(?:intersect|교차)/i.test(`${error.failedFeature ?? ''} ${error.detail ?? ''}`)
+          ? t('diagnostic.booleanIntersectFailed.title')
+          : t('diagnostic.booleanJoinFailed.title'))
+    : null;
   const displayTitle = isOpeningShellLimit
     ? t('diagnostic.shellOpeningLimit.title')
     : isRawSharpRegionsFailure
@@ -654,6 +665,8 @@ export function FeatureFailureNotice({
             ? t(/flat[\s-]*face/i.test(rawCombined) ? 'diagnostic.camUndercutFlat' : 'diagnostic.camUndercutRoller')
             : isRadiusExceedsFace
               ? t('diagnostic.radiusExceedsFace.title')
+              : booleanOpTitle
+                ? booleanOpTitle
               : mappedCode?.titleKey && isGenericBuildFailure
                 ? t(mappedCode.titleKey)
               : isGenericBuildFailure

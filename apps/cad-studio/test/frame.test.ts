@@ -478,3 +478,19 @@ test('#1683 & #1684 Structural Frames: miter undo isolation, member pick filter,
   assert.ok(profileHits.some(r => r.c.id === 'frame'), 'searching 프로파일 must match frame');
   assert.ok(profileHits.some(r => r.c.id === 'frame-member'), 'searching 프로파일 must match frame-member');
 });
+
+test('#1851 Frame rect-tube outerRadius proportional clamp & K-factor KO consistency', async () => {
+  const { clampRectTubeOuterRadiusForSize } = await import('../src/app/frameStudioCommands');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+
+  // 40×40 RHS keeps default 6 mm outer corner radius
+  assert.equal(clampRectTubeOuterRadiusForSize(40, 40, 6), null);
+  // Shrinking to 15×15 must shrink oversized 6 mm radius proportionally (~2.3 mm)
+  const shrunk = clampRectTubeOuterRadiusForSize(15, 15, 6);
+  assert.ok(shrunk !== null && shrunk > 0 && shrunk <= 3.75, `expected shrunk radius in (0, 3.75], got ${shrunk}`);
+  // Already-small radius stays unchanged
+  assert.equal(clampRectTubeOuterRadiusForSize(15, 15, 2), null);
+  // K-factor terminology consistency in KO
+  assert.equal(studioT('ko', 'hud.field.kFactor'), 'K-팩터');
+  assert.ok(studioT('ko', 'hud.field.kFactorEstimate').startsWith('K-팩터'));
+});

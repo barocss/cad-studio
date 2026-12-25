@@ -131,3 +131,46 @@ test('#1072: sheet-flange and thicken expose handles for flange length/angle and
   const revHandles = cmd('thicken').handles?.(thickenCtx, { ...cmd('thicken').defaults!(thickenCtx), side: 'reverse' }) ?? [];
   assert.equal(revHandles[0].dir[2], -1);
 });
+
+test('#1885 & #1880: resolveRimFaceAnchor lands on rim material (not hollow center) and Combine skips hidden bodies', async () => {
+  const { resolveRimFaceAnchor } = await import('../src/viewport/gizmos/historyEditGizmo');
+  const { wrapCombineCommand } = await import('../src/app/combineCommand');
+  const { emptyDoc } = await import('@barocss/cad-model/doc');
+
+  // Hollow rectangular rim on z=20: centroid is at (0, 0, 20), actual rim triangle is at x in [28, 30]
+  const fakeRimMesh = {
+    positions: new Float32Array([
+      28, -10, 20,
+      30, -10, 20,
+      30,  10, 20,
+    ]),
+    indices: new Uint32Array([0, 1, 2]),
+    faceOfVertex: new Int32Array([0, 0, 0]),
+  } as never;
+  const anchor = resolveRimFaceAnchor(fakeRimMesh, 0, [0, 0, 20]);
+  assert.ok(anchor[0] > 28 && anchor[0] < 30, `expected rim anchor X on rim wall (~29.3), got ${anchor[0]}`);
+  assert.equal(anchor[2], 20);
+
+  // Combine default pair must skip hidden original solids and pick visible mesh bodies
+  const wrappedSub = wrapCombineCommand(cmd('difference'));
+  const docWithHidden = {
+    ...emptyDoc(),
+    bodies: {
+      'n0:solid': { hidden: true },
+      'n1:solid': { hidden: true },
+    },
+  };
+  const fakeBodies = [
+    { key: 'n0:solid', ref: { node: 0 } },
+    { key: 'n1:solid', ref: { node: 1 } },
+    { key: 'n2:mesh', ref: { node: 2 } },
+    { key: 'n3:mesh', ref: { node: 3 } },
+  ];
+  const defaults = wrappedSub.defaults!({
+    doc: docWithHidden,
+    bodies: fakeBodies,
+    selection: { faces: [], edges: [], bodies: [] },
+  } as never);
+  assert.equal(defaults.target, '2', 'Combine target must skip hidden bodies');
+  assert.equal(defaults.tool, '3', 'Combine tool must skip hidden bodies');
+});

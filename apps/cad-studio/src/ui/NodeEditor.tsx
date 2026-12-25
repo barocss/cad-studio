@@ -87,6 +87,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 import { Button } from '@/components/ui/button';
 import { SliderWithReadout } from '@/components/ui/inspector';
+import { clampRectTubeOuterRadiusForSize } from '../app/frameStudioCommands';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatTreeFeatureLabel, translateFieldChoiceLabel, translateHudStepText, translateNodeFieldHint, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
 import { syncParametricMadeValues } from '../app/studioParameterActions';
@@ -1466,7 +1467,33 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         return next;
       });
       const skipUnchanged = field.key === smoothScrewAngleKey || field === cavityDimension;
-      setDraft(current => skipUnchanged && value === field.get(current) ? current : field.set(current, value));
+      setDraft(current => {
+        if (skipUnchanged && value === field.get(current)) return current;
+        const nextNodes = field.set(current, value);
+        const updatedNode = nextNodes[index];
+        if (
+          (updatedNode?.kind === 'frame' || updatedNode?.kind === 'frame-member')
+          && updatedNode.section?.kind === 'rect-tube'
+          && (field.key === 's.width' || field.key === 's.height')
+        ) {
+          const sec = updatedNode.section;
+          const nextRo = clampRectTubeOuterRadiusForSize(Number(sec.width), Number(sec.height), Number(sec.outerRadius ?? 0));
+          if (nextRo !== null) {
+            setTyped(prev => {
+              if (!('s.outerRadius' in prev)) return prev;
+              const copy = { ...prev };
+              delete copy['s.outerRadius'];
+              return copy;
+            });
+            return nextNodes.map((n, k) => (
+              k === index && (n.kind === 'frame' || n.kind === 'frame-member') && n.section?.kind === 'rect-tube'
+                ? { ...n, section: { ...n.section, outerRadius: nextRo } }
+                : n
+            ));
+          }
+        }
+        return nextNodes;
+      });
     }
   };
   const node = draft[index];
@@ -1726,13 +1753,20 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       : null;
   return (
     <div className="node-editor" onKeyDown={event => {
-      if (event.key === 'Enter' && event.target instanceof HTMLElement && !event.target.closest('button')) {
-        const isInputField = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement;
-        if (event.metaKey || event.ctrlKey || !isInputField) {
+      if (
+        (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter')
+        && !event.nativeEvent.isComposing
+        && event.keyCode !== 229
+        && event.target instanceof HTMLElement
+        && !event.target.closest('button')
+        && !(event.target instanceof HTMLTextAreaElement)
+      ) {
+        const isInputField = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
+        if (event.metaKey || event.ctrlKey || !isInputField || (changed && !applyDisabledReason)) {
           event.preventDefault();
+          event.stopPropagation();
           apply(event.target);
         } else {
-          // Plain Enter inside a numeric/text input applies the field to live preview without closing the panel (#1683).
           event.preventDefault();
           event.stopPropagation();
           const container = event.currentTarget;
@@ -2155,7 +2189,12 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         const extrudeFailure = node?.kind === 'extrude' && f.key === 'draft' && refusedHistoryField ? current?.error : undefined;
         const parsedLabel = splitFieldLabel(f.label);
         const isCylinderHeightField = node?.kind === 'extrude' && node.made?.command === 'cylinder' && parsedLabel.displayLabel === 'Depth';
-        const labelKey = isCylinderHeightField ? 'nodeEditor.field.height' : NODE_FIELD_LABEL_I18N[parsedLabel.displayLabel];
+        const isSnapFitDirectionField = node?.kind === 'snap-fit' && f.key === 'direction';
+        const labelKey = isCylinderHeightField
+          ? 'nodeEditor.field.height'
+          : isSnapFitDirectionField
+            ? 'hud.field.hookDirection'
+            : NODE_FIELD_LABEL_I18N[parsedLabel.displayLabel];
         const localizedDisplayLabel = labelKey
           ? t(labelKey)
           : (translateNodeEditorFieldLabel(parsedLabel.displayLabel, locale) ?? translateNodeFieldLabel(locale, parsedLabel.displayLabel));

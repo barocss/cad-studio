@@ -661,13 +661,21 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
         )}
         {!sel1 && !selBodies.length && visiblePartBodies.length > 0 && fresh && partMass && !singlePointCloud && (() => {
           const box = nativeBoundsOf(visiblePartBodies);
-          const partBoundsStr = `${[0, 1, 2].map(k => quantityText(box.max[k] - box.min[k], fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100))).join(' × ')} mm${box.basis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}`;
+          const hasFacetedBody = visiblePartBodies.some(b => b.family === 'faceted');
+          const partBoundsStr = `${[0, 1, 2].map(k => quantityText(box.max[k] - box.min[k], fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100))).join(' × ')} mm${box.basis === 'display mesh' && hasFacetedBody ? ` ${t('measure.meshSuffix')}` : ''}`;
           const totalVolumeMm3 = visiblePartBodies.reduce(
             (sum, b) => (b.volume !== null && Number.isFinite(b.volume) && b.volume > 0 ? sum + b.volume : sum),
             0,
           );
           const partVolumeStr = totalVolumeMm3 > 0
             ? `${quantityText(totalVolumeMm3, fmt(Math.round(totalVolumeMm3)))} mm³`
+            : '—';
+          const totalSurfaceAreaMm2 = visiblePartBodies.reduce((sum, b) => {
+            const bodyArea = b.area ?? (b.mesh?.faces ?? []).reduce((acc, f) => acc + f.area, 0);
+            return Number.isFinite(bodyArea) && bodyArea > 0 ? sum + bodyArea : sum;
+          }, 0);
+          const partSurfaceAreaStr = totalSurfaceAreaMm2 > 0
+            ? `${quantityText(totalSurfaceAreaMm2, fmt(Math.round(totalSurfaceAreaMm2)))} mm²`
             : '—';
           const firstMeshBody = visiblePartBodies.find(b => isMeshFacetedBody(doc, b));
           return (
@@ -703,6 +711,10 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   <div className="insp-metric" data-part-overview-volume="true">
                     <span className="insp-metric-label">{t('inspector.volume')}</span>
                     <b className="insp-metric-val">{partVolumeStr}</b>
+                  </div>
+                  <div className="insp-metric" data-part-overview-surface-area="true">
+                    <span className="insp-metric-label">{t('inspector.body.surface')}</span>
+                    <b className="insp-metric-val">{partSurfaceAreaStr}</b>
                   </div>
                   <div className="insp-metric insp-metric-wide !flex-col !items-stretch gap-0.5" data-part-com-card="true">
                     <span className="insp-metric-label">{t('inspector.comMm')}</span>

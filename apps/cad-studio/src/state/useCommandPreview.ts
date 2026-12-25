@@ -897,6 +897,45 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         } : a);
         return;
       }
+      if (active.cmd.id === 'lip-groove') {
+        const pickedFaceRef = active.ctx.selection.faces[0];
+        const targetBody = pickedFaceRef ? active.ctx.bodies[pickedFaceRef.body] : undefined;
+        const targetFace = pickedFaceRef && targetBody ? targetBody.mesh.faces[pickedFaceRef.face] : undefined;
+        if (targetFace) {
+          const n = targetFace.normal;
+          const shellNode = [...active.ctx.doc.nodes].reverse().find(nd => nd.kind === 'shell' && !nd.suppressed);
+          let expectedAxis: [number, number, number] | null = null;
+          if (shellNode && shellNode.kind === 'shell' && Array.isArray(shellNode.open) && shellNode.open.length > 0) {
+            const openName = String(shellNode.open[0] ?? '').toLowerCase();
+            if (openName.includes('top') || openName.includes('bottom') || openName.includes('z')) expectedAxis = [0, 0, 1];
+            else if (openName.includes('front') || openName.includes('back') || openName.includes('y')) expectedAxis = [0, 1, 0];
+            else if (openName.includes('left') || openName.includes('right') || openName.includes('x')) expectedAxis = [1, 0, 0];
+          }
+          const isVerticalWallBlocked = expectedAxis
+            ? Math.abs(n[0] * expectedAxis[0] + n[1] * expectedAxis[1] + n[2] * expectedAxis[2]) < 0.7
+            : Math.abs(n[2]) < 0.5;
+          if (isVerticalWallBlocked) {
+            lifetime.current.retire();
+            abortInFlightPreview();
+            previewRun.current.next = null;
+            previewFor.current = null;
+            setPreviewBodies(null);
+            const locale = loadStudioLocale();
+            const hint = studioT(locale, 'hud.lipGroove.verticalWallBlocked');
+            setActive(a => a === active ? {
+              ...a,
+              preview: 'error',
+              clampedPreview: undefined,
+              error: {
+                title: studioT(locale, 'hud.lipGroove.rimFace'),
+                hint,
+                detail: '',
+              },
+            } : a);
+            return;
+          }
+        }
+      }
       if (isZeroDeltaCommandNeutral(active)) {
         lifetime.current.retire();
         previewRun.current.next = null;

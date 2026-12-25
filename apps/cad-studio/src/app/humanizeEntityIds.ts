@@ -246,6 +246,8 @@ export function formatStudioBodyName(
     let raw: string;
     if (top && (top.kind === 'loft' || top.kind === 'surface-loft')) {
       raw = studioT(locale, 'body.name.loft');
+    } else if (top && top.kind === 'sew') {
+      raw = studioT(locale, b.topology?.kind === 'solid' ? 'body.name.sewSolid' : 'body.name.sew');
     } else {
       raw = bodyName(doc, b);
     }
@@ -263,9 +265,9 @@ export function formatStudioBodyName(
 
   const base = baseNameFor(body);
   const top = doc.nodes[refOf(body).node];
-  const isLoft = Boolean(top && (top.kind === 'loft' || top.kind === 'surface-loft'));
+  const isNumberedDefault = Boolean(top && (top.kind === 'loft' || top.kind === 'surface-loft' || top.kind === 'sew'));
   if (!allBodies || allBodies.length === 0) {
-    return isLoft ? `${base} 1` : base;
+    return isNumberedDefault ? `${base} 1` : base;
   }
 
   let totalSame = 0;
@@ -278,7 +280,7 @@ export function formatStudioBodyName(
       }
     }
   }
-  if (totalSame > 1 || isLoft) {
+  if (totalSame > 1 || isNumberedDefault) {
     return `${base} ${ordinal || 1}`;
   }
   return base;

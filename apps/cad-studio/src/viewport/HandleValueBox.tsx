@@ -234,6 +234,13 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
     if (dragging) setDraft(null);
   }, [dragging]);
 
+  // Keep HandleValueBox synchronized with live right-panel edits whenever this input is not focused (#1885).
+  useEffect(() => {
+    if (typeof document !== 'undefined' && document.activeElement !== inputRef.current) {
+      setDraft(null);
+    }
+  }, [value]);
+
   const rounded = Math.round(value * 1e4) / 1e4;
   const shown = draft ?? String(rounded);
   if (!dragging) {

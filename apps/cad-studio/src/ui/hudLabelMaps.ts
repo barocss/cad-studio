@@ -100,6 +100,11 @@ export const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obj
   'Entry angle': 'hud.field.entryAngle',
   'Retention angle': 'hud.field.retentionAngle',
   'Hook direction': 'hud.field.hookDirection',
+  'Rim face': 'hud.lipGroove.rimFace',
+  'Lip height': 'hud.field.lipHeight',
+  'Lip thickness': 'hud.field.lipThickness',
+  Surfaces: 'hud.field.surfaces',
+  'Tolerance (0: automatic)': 'hud.field.toleranceAuto',
   'Position U': 'hud.field.positionU',
   'Position V': 'hud.field.positionV',
   Pattern: 'hud.field.pattern',
@@ -340,4 +345,5 @@ export const HUD_GUIDANCE_HINT_I18N: Readonly<Record<string, StudioI18nKey>> = O
   'Pick one or more target faces on a solid body.': 'hud.guidance.hint.surfaceEmboss',
   'Draw an open polyline or planar quadratic curve, then choose it in Path.': 'hud.guidance.hint.pathCutPattern',
   'Select one planar face to cut the vent grill into.': 'hud.vent.pickFace',
+  'Select the open rim face of a shelled enclosure body.': 'hud.lipGroove.pickFace',
 });

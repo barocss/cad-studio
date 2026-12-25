@@ -726,6 +726,7 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
           || event.target.closest('[data-focus-scope="inspector"]')
           || event.target.closest('[data-testid="kicad-pcb-panel"]')
           || event.target.closest('.dock')
+          || event.target.closest('[data-gizmo-inline-input="true"]')
         ),
       );
       if (
