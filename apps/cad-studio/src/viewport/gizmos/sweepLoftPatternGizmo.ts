@@ -431,6 +431,153 @@ export function resolveSweepCurveGizmoSpecs(
   };
 }
 
+function resolveSketchPathEndpoint(
+  doc: StudioDoc | undefined,
+  sketchIndex: number | undefined,
+): { readonly origin: Vec3; readonly tangent: Vec3 } | null {
+  if (!doc || typeof sketchIndex !== 'number') return null;
+  const skNode = doc.nodes[sketchIndex];
+  if (!skNode || skNode.kind !== 'sketch') return null;
+  try {
+    const plane = resolveSketchNodePlane(doc, sketchIndex);
+    const { shape, done } = sketchShapes(skNode, doc.parameters);
+    const shapes = [...done, ...(shape ? [shape] : [])].filter(s => !s.construction);
+    const openShape = shapes.find(
+      s => (s.kind === 'polygon' && !s.closed && s.points.length >= 2) || (s.kind === 'bezier' && s.poles.length >= 2),
+    ) ?? shapes.find(
+      s => (s.kind === 'polygon' && s.points.length >= 2) || (s.kind === 'bezier' && s.poles.length >= 2),
+    );
+    if (openShape?.kind === 'polygon' && openShape.points.length >= 2) {
+      const pLast = toWorld(plane, openShape.points[openShape.points.length - 1]!) as Vec3;
+      const pPrev = toWorld(plane, openShape.points[openShape.points.length - 2]!) as Vec3;
+      const tan = normalizeVec3([pLast[0] - pPrev[0], pLast[1] - pPrev[1], pLast[2] - pPrev[2]]) ?? normalizeVec3(plane.normal);
+      if (isFiniteVec3(pLast) && tan) return { origin: pLast, tangent: tan };
+    } else if (openShape?.kind === 'bezier' && openShape.poles.length >= 2) {
+      const pLast = toWorld(plane, openShape.poles[openShape.poles.length - 1]!) as Vec3;
+      const pPrev = toWorld(plane, openShape.poles[openShape.poles.length - 2]!) as Vec3;
+      const tan = normalizeVec3([pLast[0] - pPrev[0], pLast[1] - pPrev[1], pLast[2] - pPrev[2]]) ?? normalizeVec3(plane.normal);
+      if (isFiniteVec3(pLast) && tan) return { origin: pLast, tangent: tan };
+    }
+    const mid = sketchCenter2D(skNode, doc.parameters);
+    const origin = toWorld(plane, mid) as Vec3;
+    const tan = normalizeVec3(plane.normal);
+    if (isFiniteVec3(origin) && tan) return { origin, tangent: tan };
+  } catch {
+    // Fallback below
+  }
+  return null;
+}
+
+/**
+ * Resolves end-of-path 3D `twistAngle` rotational arc and `endScale` radial drag handle
+ * for `surface-sweep` creation (#1540).
+ */
+export function resolveSurfaceSweepGizmoSpecs(
+  active: GizmoActiveInput,
+  bodies: readonly BodyResult[],
+): SweepCurveGizmoSpecs | null {
+  if (!active || active.cmd.id !== 'surface-sweep') return null;
+  const doc = active.ctx?.doc;
+  const sks = active.ctx?.selection?.sketches ?? [];
+  const pathIdx = sks.length === 2
+    ? (active.values.order === 'ba' ? sks[0] : sks[1])
+    : sks[sks.length - 1];
+  let endOrigin: Vec3 | null = null;
+  let endTangent: Vec3 | null = null;
+  const endpoint = resolveSketchPathEndpoint(doc, pathIdx);
+  if (endpoint) {
+    endOrigin = endpoint.origin;
+    endTangent = endpoint.tangent;
+  }
+  if (!endOrigin) {
+    const body = targetBodyOf(active, bodies) ?? bodies[0];
+    const bounds = body?.mesh?.bounds;
+    if (bounds && isFiniteVec3(bounds.min) && isFiniteVec3(bounds.max)) {
+      endOrigin = [(bounds.min[0] + bounds.max[0]) / 2, (bounds.min[1] + bounds.max[1]) / 2, bounds.max[2]];
+      endTangent = [0, 0, 1];
+    } else {
+      return null;
+    }
+  }
+  const axis = endTangent ?? [0, 0, 1];
+  const [radial] = orthonormalTangentAxes(axis);
+  const twistVal = clampGizmoAngle(parseOptionalNumber(active.values.twistAngle) ?? 0, -360, 360, 1);
+  return {
+    twistRing: {
+      origin: endOrigin,
+      axis,
+      radial,
+      value: twistVal,
+      min: -360,
+      max: 360,
+    },
+    scaleHandle: {
+      key: 'endScale',
+      at: endOrigin,
+      dir: radial,
+      min: 0.05,
+      max: 20,
+      step: 0.05,
+      unit: '×',
+      scale: 0.05,
+    },
+  };
+}
+
+/**
+ * Resolves end-of-path 3D `twistAngle` rotational arc and `endScale` radial drag handle
+ * directly from a committed `surface-sweep` node for timeline/inspector re-edit (#1540).
+ */
+export function resolveSurfaceSweepGizmoSpecsFromNode(
+  node: ModelNode | undefined,
+  doc: StudioDoc | undefined,
+  bodies: readonly BodyResult[],
+  values?: Values,
+): SweepCurveGizmoSpecs | null {
+  if (!node || node.kind !== 'surface-sweep') return null;
+  let endOrigin: Vec3 | null = null;
+  let endTangent: Vec3 | null = null;
+  const endpoint = resolveSketchPathEndpoint(doc, node.path);
+  if (endpoint) {
+    endOrigin = endpoint.origin;
+    endTangent = endpoint.tangent;
+  }
+  if (!endOrigin) {
+    const body = bodies.find(b => b?.mesh?.bounds && isFiniteVec3(b.mesh.bounds.min) && isFiniteVec3(b.mesh.bounds.max));
+    const bounds = body?.mesh?.bounds;
+    if (bounds) {
+      endOrigin = [(bounds.min[0] + bounds.max[0]) / 2, (bounds.min[1] + bounds.max[1]) / 2, bounds.max[2]];
+      endTangent = [0, 0, 1];
+    } else {
+      return null;
+    }
+  }
+  const axis = endTangent ?? [0, 0, 1];
+  const [radial] = orthonormalTangentAxes(axis);
+  const rawTwist = values?.twistAngle ?? node.twistAngle ?? 0;
+  const twistVal = clampGizmoAngle(parseOptionalNumber(rawTwist) ?? 0, -360, 360, 1);
+  return {
+    twistRing: {
+      origin: endOrigin,
+      axis,
+      radial,
+      value: twistVal,
+      min: -360,
+      max: 360,
+    },
+    scaleHandle: {
+      key: 'endScale',
+      at: endOrigin,
+      dir: radial,
+      min: 0.05,
+      max: 20,
+      step: 0.05,
+      unit: '×',
+      scale: 0.05,
+    },
+  };
+}
+
 /**
  * Computes interactive 3D drag handles (`spacing`, `count`, `startOffset`) along the active
  * `curve-body-pattern` guide curve (#1322).

@@ -121,9 +121,9 @@ function invalidInteger(value: number, range: { min: number; max: number }): boo
 }
 
 const NODE_EDITOR_SLIDER_KEYS = new Set([
-  'r', 'r1', 'd', 'd2', 't', 'wallThickness', 'angle', 'deg', 'deg2', 'draft',
+  'r', 'r1', 'd', 'd2', 't', 'wallThickness', 'angle', 'angle2', 'deg', 'deg2', 'draft',
   'h', 'h2', 'depth', 'distance', 'offset', 'spacing', 'span', 'k', 'kx', 'ky', 'kz',
-  'length', 'width', 'height',
+  'length', 'width', 'height', 'twistAngle', 'endScale', 'lipHeight', 'lipThickness',
 ]);
 
 type MirrorPlaneKey = 'yz' | 'xz' | 'xy';
@@ -820,6 +820,11 @@ export function augmentNodeEditorFields(
       if (!isNonUniform && (field.key === 'kx' || field.key === 'ky' || field.key === 'kz')) continue;
     }
     if (node?.kind === 'carve-views' && field.kind === 'number' && field.key === 'softFilletRadius') {
+      out.push({ ...field, integerRange: undefined });
+      continue;
+    }
+    // #1540: `surface-sweep` endScale is a continuous ratio in [0.05, 20], not an integer range.
+    if (node?.kind === 'surface-sweep' && field.kind === 'number' && field.key === 'endScale') {
       out.push({ ...field, integerRange: undefined });
       continue;
     }
@@ -1846,7 +1851,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         const rule = f.kind === 'number' ? historyNumberRule(draft, index, f.key) : undefined;
         const numberBounds = featureNumberBounds(rule);
         const invalidDimension = invalidDimensions.some(item => item.field === f);
-        const range = rule === 'open-unit'
+        const range = rule === 'open-unit' || (typeof rule === 'object' && 'rangeMin' in rule && rule.unit === 'ratio')
           ? featureNumberRange(rule)
           : f.kind === 'number' && f.integerRange
             ? t('hud.validation.wholeNumberRange', { min: f.integerRange.min, max: f.integerRange.max })
@@ -2047,11 +2052,13 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               && Number.isFinite(currentNumeric);
             const sliderStep = f.unit === '°'
               ? 1
-              : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
-                ? 0.1
-                : (f.key === 'r' || f.key === 'r1' || f.key === 'd' || f.key === 'd2' || f.key === 't' || f.key === 'wallThickness')
-                  ? 0.25
-                  : 0.5;
+              : f.key === 'endScale'
+                ? 0.05
+                : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
+                  ? 0.1
+                  : (f.key === 'r' || f.key === 'r1' || f.key === 'd' || f.key === 'd2' || f.key === 't' || f.key === 'wallThickness')
+                    ? 0.25
+                    : 0.5;
             const isSignedSurfaceOffset =
               (node?.kind === 'trim-surface' && f.key === 'offset')
               || (node?.kind === 'fit-mesh-section' && f.key === 'offset')
@@ -2071,6 +2078,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             const isPositiveFullAngleDeg =
               displayUnit === '°' && (
                 node?.kind === 'revolve'
+                || node?.kind === 'surface-revolve'
                 || node?.kind === 'circular-pattern'
                 || node?.kind === 'circular-feature-pattern'
                 || f.key === 'span'
@@ -2083,17 +2091,19 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   ? (numberBounds.min ?? 1)
                   : displayUnit === '°'
                     ? (numberBounds.min ?? -360)
-                    : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
-                      ? 0.1
-                      : isKnurlDepth
-                        ? 0.15
-                        : isSheetBeadDepth
-                          ? 0.2
-                          : isZeroAllowedMm
-                            ? 0
-                            : (isSignedSurfaceOffset || rule === 'nonzero')
-                              ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
-                              : (specBounds?.min ?? numberBounds.min ?? 0.1);
+                    : f.key === 'endScale'
+                      ? (numberBounds.min ?? 0.05)
+                      : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
+                        ? 0.1
+                        : isKnurlDepth
+                          ? 0.15
+                          : isSheetBeadDepth
+                            ? 0.2
+                            : isZeroAllowedMm
+                              ? 0
+                              : (isSignedSurfaceOffset || rule === 'nonzero')
+                                ? -Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5))
+                                : (specBounds?.min ?? numberBounds.min ?? 0.1);
             const sliderMax = specBounds?.max !== undefined && displayUnit === '°'
               ? specBounds.max
               : isDraftAngleField
@@ -2102,13 +2112,15 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                   ? (numberBounds.max ?? 360)
                   : displayUnit === '°'
                     ? (numberBounds.max ?? 360)
-                    : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
-                      ? Math.max(5, Math.ceil(currentNumeric * 2))
-                      : isKnurlDepth
-                        ? 3
-                        : thickenSafeMax !== null
-                          ? thickenSafeMax
-                          : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
+                    : f.key === 'endScale'
+                      ? Math.min(numberBounds.max ?? 20, Math.max(5, Math.ceil(currentNumeric * 2)))
+                      : (f.key === 'k' || f.key === 'kx' || f.key === 'ky' || f.key === 'kz')
+                        ? Math.max(5, Math.ceil(currentNumeric * 2))
+                        : isKnurlDepth
+                          ? 3
+                          : thickenSafeMax !== null
+                            ? thickenSafeMax
+                            : Math.max(25, Math.ceil(Math.abs(currentNumeric) * 2.5));
             const stepNumber = (delta: number) => {
               if (ordinaryLocked || !!boundParamName || !Number.isFinite(currentNumeric)) return;
               const rawNext = Math.round((currentNumeric + delta) * 1000) / 1000;

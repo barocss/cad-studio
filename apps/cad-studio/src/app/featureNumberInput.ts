@@ -14,7 +14,7 @@ import { getCommandFieldBounds, getCommandFieldUnit } from './commandSpecRegistr
 export type FeatureNumberRule = 'pipe-angle' | 'nonzero' | 'thread-length' | 'nonnegative-mm' | 'nonnegative' | 'positive'
   | 'align-gap' | 'align-spin' | 'open-unit' | 'smooth-turn-width' | 'draft-angle' | 'chamfer-angle' | 'scale-factor'
   | { signedAngleLimit: number; nonzero?: boolean }
-  | { rangeMin: number; rangeMax: number; unit: 'deg' | 'mm' }
+  | { rangeMin: number; rangeMax: number; unit: 'deg' | 'mm' | 'ratio' }
   | { intMin: number; intMax: number }
   | { screwTurns: number }
   | { screwWinding: NonNullable<ReturnType<typeof smoothScrewWindingRule>> };
@@ -147,6 +147,11 @@ export function commandNumberRule(
   if (command === 'rib' && (key === 'length' || key === 'width' || key === 'height')) return 'positive';
   if (command === 'face-dome' && key === 'height') return 'positive';
   if (command === 'surface-emboss' && key === 'depth') return 'positive';
+  if (command === 'surface-revolve' && (key === 'angle' || key === 'angle2')) return { rangeMin: 1, rangeMax: 360, unit: 'deg' };
+  if (command === 'surface-sweep' && key === 'endScale') return { rangeMin: 0.05, rangeMax: 20, unit: 'ratio' };
+  if (command === 'surface-sweep' && key === 'twistAngle') return { rangeMin: -720, rangeMax: 720, unit: 'deg' };
+  if (command === 'sheet-jog' && (key === 'offset' || key === 'length')) return 'positive';
+  if (command === 'sheet-jog' && key === 'angle') return { rangeMin: 15, rangeMax: 90, unit: 'deg' };
   if (command === 'sheet-flange' && key === 'angle') return { rangeMin: 1, rangeMax: 179, unit: 'deg' };
   if (command === 'sheet-flange' && key === 'length') return 'positive';
   if (command === 'sheet-hem' && key === 'length') return 'positive';
@@ -183,6 +188,9 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
     return hasLineArcTurnSections(nodes, index) ? { signedAngleLimit, nonzero: true } : { signedAngleLimit };
   }
   if (node?.kind === 'sweep-curve' && (key === rectangularSweepCavityWidthKey || key === pairedRacetrackCavityDepthKey)) return 'positive';
+  if (node?.kind === 'surface-revolve') return commandNumberRule('surface-revolve', key);
+  if (node?.kind === 'surface-sweep') return commandNumberRule('surface-sweep', key);
+  if (node?.kind === 'sheet-jog') return commandNumberRule('sheet-jog', key);
   if (node?.kind === 'sheet-flange' && key === 'ownBendRadius') return 'positive';
   if (node?.kind === 'sheet-flange' && key === 'angle') return { rangeMin: 1, rangeMax: 179, unit: 'deg' };
   if (node?.kind === 'sheet-flange' && key === 'length') return 'positive';
@@ -270,7 +278,11 @@ export function featureNumberRange(rule: FeatureNumberRule, locale: StudioLocale
     if ('rangeMin' in rule) {
       return studioT(
         locale,
-        rule.unit === 'mm' ? 'numberRange.mmRange' : 'numberRange.degreeRange',
+        rule.unit === 'mm'
+          ? 'numberRange.mmRange'
+          : rule.unit === 'ratio'
+            ? 'numberRange.ratioRange'
+            : 'numberRange.degreeRange',
         { min: rule.rangeMin, max: rule.rangeMax },
       );
     }

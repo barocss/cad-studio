@@ -33,19 +33,28 @@ import { shouldClearIncompatibleSelectionForPrereq } from '../src/app/studioComm
 import { translateHudFieldLabel, translateNodeChoiceLabel } from '../src/i18n/fieldsRibbonI18n';
 import { coilHistoryEditCommand, isParametricCoilNode } from '../src/app/coilHistoryEdit';
 import {
+  buildHistoryEditTransformGizmo,
   resolveIdleEditCommand,
   withExtendSurfaceEditHandles,
+  withLipGrooveEditHandles,
   withMountingBossEditHandles,
   withOffsetPlaneEditHandles,
   withSheetCornerReliefEditCommand,
   withSheetFlangeEditHandles,
   withSheetHemEditHandles,
+  withSheetJogEditHandles,
   withSheetLoftedFlangeEditHandles,
   withSnapFitEditHandles,
   withSurfaceEmbossEditHandles,
   withSurfaceExtrudeEditHandles,
+  withSurfaceRevolveEditHandles,
+  withSurfaceSweepEditHandles,
   withVentEditHandles,
 } from '../src/viewport/gizmos/historyEditGizmo';
+import {
+  resolveSurfaceSweepGizmoSpecs,
+  resolveSurfaceSweepGizmoSpecsFromNode,
+} from '../src/viewport/gizmos/sweepLoftPatternGizmo';
 import { sanitizeSelectionForBodies } from '../src/app/tabSwitchSafety';
 import { isSplitSketchInfinitelyExtended, listSplitSurfaceOptions } from '../src/app/splitToolPicker';
 import { extractStraightSketchEdges3D, resolveActiveProfilePick } from '../src/app/commandFirstProfile';
@@ -1861,4 +1870,235 @@ test('#1541: Lofted Flange thickness Safe Limit blocks t >= minRadius (30 mm on 
   const wrappedEdit = withSheetLoftedFlangeEditHandles(baseEdit!, loftIdx, docBuilt.nodes);
   const editHandles = wrappedEdit.handles!({ ...ctx, doc: docBuilt }, { height: 30, baseW: 60, topD: 30 });
   assert.deepEqual(editHandles.map(h => h.key), ['height', 'baseW', 'topD']);
+});
+
+test('#1540: Surface Revolve, Surface Sweep, Sheet Jog, and Lip & Groove re-edit 3D gizmos, angle/scale bounds, and KO/EN ratio copy', () => {
+  const emptySel = { bodies: [], faces: [], edges: [], sketches: [], vertices: [] };
+
+  // 1. Surface Revolve: angle rule (1..360°), Hero angle param, and 3D rotational arc gizmos on re-edit
+  const revSk: SketchNode = {
+    kind: 'sketch',
+    profile: 'polygon',
+    points: [[15, 0], [15, 25]],
+    closed: false,
+    plane: { origin: [0, 0, 0], normal: [0, -1, 0], xAxis: [1, 0, 0] },
+  };
+  let revDoc = withNode(emptyDoc(), revSk);
+  revDoc = withNode(revDoc, {
+    kind: 'surface-revolve',
+    version: 1,
+    sketch: 0,
+    axis: { origin: [0, 0], direction: 'y' },
+    angle: 360,
+  } as never);
+  const revEv = evaluateDoc(revDoc, 1);
+  assert.ok(revEv.ok && revEv.bodies.length === 1, 'surface-revolve doc should evaluate');
+  const revRule = historyNumberRule(revDoc.nodes, 1, 'angle');
+  assert.deepEqual(revRule, { rangeMin: 1, rangeMax: 360, unit: 'deg' });
+  assert.equal(featureNumberInvalid(0, revRule!), true);
+  assert.equal(featureNumberInvalid(400, revRule!), true);
+  assert.equal(featureNumberInvalid(225, revRule!), false);
+  assert.equal(featureNumberInvalid(360, revRule!), false);
+
+  const idleOf = (doc: typeof revDoc, bodies: readonly BodyResult[], editNode: number) =>
+    resolveIdleEditCommand({
+      active: null,
+      sketch: null,
+      rendering: false,
+      drawing: false,
+      measure: null,
+      assemblyDraft: null,
+      instanceCount: 0,
+      selection: { ...emptySel, bodies: [0] },
+      editNode,
+      bodies,
+      evaluated: doc,
+      doc,
+      marker: null,
+    });
+  const revIdle = idleOf(revDoc, revEv.bodies, 1);
+  assert.ok(revIdle, 'surface-revolve must produce an idle re-edit command');
+  const revHandles = revIdle!.handles!({ doc: revDoc, bodies: revEv.bodies, selection: emptySel }, { angle: 360, direction: 'one' });
+  assert.equal(revHandles.length, 1);
+  assert.equal(revHandles[0]?.key, 'angle');
+  assert.equal(revHandles[0]?.min, 1);
+  assert.equal(revHandles[0]?.max, 360);
+  assert.ok(revHandles[0]?.arc, 'surface-revolve re-edit must attach a 3D rotational arc gizmo');
+  const revTwoHandles = revIdle!.handles!({ doc: revDoc, bodies: revEv.bodies, selection: emptySel }, { angle: 180, angle2: 90, direction: 'two' });
+  assert.deepEqual(revTwoHandles.map(h => h.key), ['angle', 'angle2']);
+  const revHero = resolveSelectedFeatureHero({
+    doc: revDoc,
+    bodies: revEv.bodies,
+    selection: { ...emptySel, bodies: [0] },
+    editNode: null,
+  });
+  assert.equal(revHero?.nodeIndex, 1);
+  assert.equal(revHero?.params[0]?.key, 'angle');
+  assert.equal(revHero?.params[0]?.min, 1);
+  assert.equal(revHero?.params[0]?.max, 360);
+
+  // 2. Surface Sweep: create & re-edit 3D Twist ring + End scale arrow, continuous [0.05, 20] ratio copy (never integer)
+  const swProf: SketchNode = {
+    kind: 'sketch',
+    profile: 'polygon',
+    points: [[-6, 0], [6, 0]],
+    closed: false,
+    plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+  };
+  const swPath: SketchNode = {
+    kind: 'sketch',
+    profile: 'polygon',
+    points: [[0, 0], [0, 35]],
+    closed: false,
+    plane: { origin: [0, 0, 0], normal: [0, -1, 0], xAxis: [1, 0, 0] },
+  };
+  let swDoc = withNode(emptyDoc(), swProf);
+  swDoc = withNode(swDoc, swPath);
+  const swCreateSpecs = resolveSurfaceSweepGizmoSpecs(
+    {
+      cmd: { id: 'surface-sweep' },
+      ctx: { doc: swDoc, bodies: [], selection: { ...emptySel, sketches: [0, 1] } },
+      values: { order: 'ab', twistAngle: 45, endScale: 1.5 },
+    },
+    [],
+  );
+  assert.ok(swCreateSpecs, 'surface-sweep creation must synthesize 3D twist ring & endScale arrow');
+  assert.equal(swCreateSpecs!.scaleHandle.key, 'endScale');
+  assert.equal(swCreateSpecs!.scaleHandle.min, 0.05);
+  assert.equal(swCreateSpecs!.scaleHandle.max, 20);
+  assert.equal(swCreateSpecs!.scaleHandle.step, 0.05);
+  assert.equal(swCreateSpecs!.twistRing.value, 45);
+
+  swDoc = withNode(swDoc, {
+    kind: 'surface-sweep',
+    version: 1,
+    profile: 0,
+    path: 1,
+    twistAngle: 45,
+    endScale: 1.5,
+  } as never);
+  const swEv = evaluateDoc(swDoc, 1);
+  assert.ok(swEv.ok && swEv.bodies.length === 1, 'surface-sweep doc should evaluate');
+  const swRule = historyNumberRule(swDoc.nodes, 2, 'endScale');
+  assert.deepEqual(swRule, { rangeMin: 0.05, rangeMax: 20, unit: 'ratio' });
+  assert.equal(featureNumberInvalid(1.5, swRule!), false);
+  assert.equal(featureNumberInvalid(0, swRule!), true);
+  assert.equal(featureNumberInvalid(-1, swRule!), true);
+  assert.equal(featureNumberRange(swRule!, 'ko'), '0.05~20 사이의 배율(실수)');
+  assert.equal(featureNumberRange(swRule!, 'en'), 'Scale factor from 0.05 to 20 (decimal)');
+
+  const swIdle = idleOf(swDoc, swEv.bodies, 2);
+  assert.ok(swIdle, 'surface-sweep must produce an idle re-edit command');
+  const swEditFields = swIdle!.fields!({ doc: swDoc, bodies: swEv.bodies, selection: emptySel }, { twistAngle: 45, endScale: 1.5 });
+  const endScaleField = swEditFields.find(f => f.key === 'endScale');
+  assert.equal(endScaleField?.kind, 'ratio');
+  assert.equal(endScaleField?.min, 0.05);
+  assert.equal(endScaleField?.max, 20);
+  assert.equal(endScaleField?.step, 0.05);
+  const swEditHandles = swIdle!.handles!({ doc: swDoc, bodies: swEv.bodies, selection: emptySel }, { twistAngle: 45, endScale: 1.5 });
+  assert.ok(swEditHandles.some(h => h.key === 'endScale'), 'surface-sweep re-edit must attach endScale arrow handle');
+  const swNodeSpecs = resolveSurfaceSweepGizmoSpecsFromNode(swDoc.nodes[2], swDoc, swEv.bodies, { twistAngle: 45, endScale: 1.5 });
+  assert.ok(swNodeSpecs, 'surface-sweep re-edit specs must resolve');
+  let patchedTwist: Record<string, unknown> | null = null;
+  const swGizmo = buildHistoryEditTransformGizmo({
+    targetNode: swDoc.nodes[2]!,
+    editBody: swEv.bodies[0]!,
+    idleDefaults: { twistAngle: 45, endScale: 1.5 },
+    dragFrom: { current: null },
+    startHistoryEdit: patch => { patchedTwist = patch; },
+    doc: swDoc,
+    bodies: swEv.bodies,
+    locale: 'ko',
+  });
+  assert.ok(swGizmo?.turnRings?.some(r => r.id === 'sweep-twist'), 'surface-sweep idle re-edit must mount 3D twist turnRing');
+  swGizmo!.onTurnRing!(0, 15, true);
+  assert.equal((patchedTwist as Record<string, unknown> | null)?.twistAngle, 60);
+  const swHero = resolveSelectedFeatureHero({
+    doc: swDoc,
+    bodies: swEv.bodies,
+    selection: { ...emptySel, bodies: [0] },
+    editNode: null,
+  });
+  assert.equal(swHero?.nodeIndex, 2, 'Inspector Feature Hero must resolve surface-sweep node index for Edit Feature');
+
+  // 3. Sheet Jog: re-edit 3D offset & length arrow handles + angle/offset rules + Feature Hero node resolution
+  const plateSk: SketchNode = {
+    kind: 'sketch',
+    profile: 'rectangle',
+    min: [-40, -25],
+    max: [40, 25],
+    plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+  };
+  let jogDoc = withNode(emptyDoc(), plateSk);
+  jogDoc = withNode(jogDoc, {
+    kind: 'sheet-base',
+    sketch: 0,
+    thickness: 2,
+    bendRadius: 2,
+    kFactor: 0.44,
+  } as never);
+  const plateEv = evaluateDoc(jogDoc, 1);
+  assert.ok(plateEv.ok && plateEv.bodies.length === 1);
+  const jogEdge = plateEv.bodies[0]!.mesh.edges.find(e => e.straight && Math.abs(e.a[2] - e.b[2]) < 1e-4 && e.a[2] > 1.5);
+  assert.ok(jogEdge, 'plate must have a top straight edge for sheet-jog');
+  jogDoc = withNode(jogDoc, {
+    kind: 'sheet-jog',
+    parent: { node: jogDoc.nodes.length - 1, side: 'solid' },
+    edges: [jogEdge!.names[0]!],
+    offset: 12,
+    length: 15,
+    angle: 90,
+  } as never);
+  const jogIdx = jogDoc.nodes.length - 1;
+  const jogEv = evaluateDoc(jogDoc, 1);
+  assert.ok(jogEv.ok && jogEv.bodies.length === 1, 'sheet-jog doc should evaluate');
+  assert.equal(historyNumberRule(jogDoc.nodes, jogIdx, 'offset'), 'positive');
+  assert.equal(historyNumberRule(jogDoc.nodes, jogIdx, 'length'), 'positive');
+  assert.deepEqual(historyNumberRule(jogDoc.nodes, jogIdx, 'angle'), { rangeMin: 15, rangeMax: 90, unit: 'deg' });
+  const jogIdle = idleOf(jogDoc, jogEv.bodies, jogIdx);
+  assert.ok(jogIdle, 'sheet-jog must produce an idle re-edit command');
+  const jogHandles = jogIdle!.handles!({ doc: jogDoc, bodies: jogEv.bodies, selection: emptySel }, { offset: 12, length: 15, angle: 90, direction: 'up' });
+  assert.deepEqual(jogHandles.map(h => h.key), ['offset', 'length']);
+  const jogHero = resolveSelectedFeatureHero({
+    doc: jogDoc,
+    bodies: jogEv.bodies,
+    selection: { ...emptySel, bodies: [0] },
+    editNode: null,
+  });
+  assert.equal(jogHero?.nodeIndex, jogIdx, 'Inspector Feature Hero must resolve sheet-jog node index for Edit Feature');
+
+  // 4. Plastic Lip & Groove: re-edit 3D lipHeight & lipThickness arrow handles
+  let lipDoc = rectanglePart(40, 40, 20);
+  const boxEv = evaluateDoc(lipDoc, 1);
+  const topFace = boxEv.bodies[0]!.mesh.faces.find(f => f.normal[2] > 0.9)!;
+  lipDoc = withNode(lipDoc, { kind: 'shell', parent: { node: 1, side: 'solid' }, open: [topFace.name], thickness: 2 } as never);
+  const shellEv = evaluateDoc(lipDoc, 1);
+  assert.ok(shellEv.ok && shellEv.bodies.length === 1);
+  const rimFace = shellEv.bodies[0]!.mesh.faces.find(f => f.normal[2] > 0.9 && f.centroid[2] > 19)!;
+  lipDoc = withNode(lipDoc, {
+    kind: 'lip-groove',
+    parent: { node: 2, side: 'solid' },
+    face: rimFace.name,
+    lipHeight: 8,
+    lipThickness: 1.5,
+    clearance: 0.2,
+    side: 'inner',
+    mode: 'lip',
+  } as never);
+  const lipIdx = lipDoc.nodes.length - 1;
+  const lipEv = evaluateDoc(lipDoc, 1);
+  assert.ok(lipEv.ok && lipEv.bodies.length === 1, 'lip-groove doc should evaluate');
+  const lipIdle = idleOf(lipDoc, lipEv.bodies, lipIdx);
+  assert.ok(lipIdle, 'lip-groove must produce an idle re-edit command');
+  const lipHandles = lipIdle!.handles!({ doc: lipDoc, bodies: lipEv.bodies, selection: emptySel }, { lipHeight: 8, lipThickness: 1.5, mode: 'lip' });
+  assert.deepEqual(lipHandles.map(h => h.key), ['lipHeight', 'lipThickness']);
+  const grooveHandles = lipIdle!.handles!({ doc: lipDoc, bodies: lipEv.bodies, selection: emptySel }, { lipHeight: 8, lipThickness: 1.5, mode: 'groove' });
+  assert.deepEqual(grooveHandles.map(h => h.key), ['lipHeight', 'lipThickness']);
+  assert.ok(lipHandles[0]!.dir[2] * grooveHandles[0]!.dir[2] < 0, 'groove mode must invert lipHeight handle direction relative to lip mode');
+
+  // Verify direct wrapper exports are callable
+  assert.equal(typeof withSurfaceRevolveEditHandles, 'function');
+  assert.equal(typeof withSurfaceSweepEditHandles, 'function');
+  assert.equal(typeof withSheetJogEditHandles, 'function');
+  assert.equal(typeof withLipGrooveEditHandles, 'function');
 });

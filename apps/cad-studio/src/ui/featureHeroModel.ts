@@ -228,7 +228,8 @@ export function resolveSelectedFeatureHero({
       }
       break;
     }
-    case 'revolve': {
+    case 'revolve':
+    case 'surface-revolve': {
       sketchIndex = typeof node.sketch === 'number' ? node.sketch : undefined;
       if (typeof node.angle === 'number' && Number.isFinite(node.angle)) {
         params.push({
@@ -508,7 +509,7 @@ export function applyFeatureHeroParamEdit(
   } else if (node.kind === 'thicken' && paramKey === 'thickness') {
     if (nextValue <= 0) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
     updated = { ...node, thickness: nextValue };
-  } else if (node.kind === 'revolve' && paramKey === 'angle') {
+  } else if ((node.kind === 'revolve' || node.kind === 'surface-revolve') && paramKey === 'angle') {
     if (nextValue <= 0 || nextValue > 360) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
     updated = { ...node, angle: nextValue };
   } else if (node.kind === 'fillet' && paramKey === 'radius' && 'radius' in node) {
