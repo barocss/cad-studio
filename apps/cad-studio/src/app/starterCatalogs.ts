@@ -50,6 +50,24 @@ export const STARTER_DRIVE_ROWS = [
   { kind: 'chain', id: 'ansi-40', pitch: 12.7, rollerDiameter: 8.51, innerWidth: 7.75, plateHeight: 11.8, estimate: true },
   { kind: 'v-belt', id: 'spz', angle: 34, datumWidth: 8.5, aboveDatum: 2.0, belowDatum: 9.0, spacing: 12, edge: 8, thickness: 8, estimate: true },
   { kind: 'flat-belt', id: 'flat-40', width: 40, thickness: 3, estimate: true },
+  {
+    kind: 'timing-belt',
+    id: 'gt2-2m',
+    pitch: 2.0,
+    pitchLineOffset: 0.254,
+    groove: [[-0.65, 0], [-0.45, 0.55], [0, 0.76], [0.45, 0.55], [0.65, 0]],
+    thickness: 1.38,
+    estimate: true,
+  },
+  {
+    kind: 'timing-belt',
+    id: 'htd-5m',
+    pitch: 5.0,
+    pitchLineOffset: 0.57,
+    groove: [[-1.55, 0], [-1.15, 1.45], [0, 2.06], [1.15, 1.45], [1.55, 0]],
+    thickness: 3.8,
+    estimate: true,
+  },
   { kind: 'coupling', id: 'jaw-40', type: 'jaw coupling', bore: [12, 16], outside: 36, length: 44, estimate: true },
 ] as const;
 

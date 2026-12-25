@@ -447,9 +447,16 @@ export const PARTS_MECHANISM_SPLITS: readonly RibbonSplitSpec[] = [
   {
     id: 'parts-spring',
     primaryId: 'spring',
-    label: 'Springs & Cams',
-    sectionTitle: 'Springs & Cams',
-    menuIds: ['spring', 'cam'],
+    label: 'Springs',
+    sectionTitle: 'Springs',
+    menuIds: ['spring'],
+  },
+  {
+    id: 'parts-cam',
+    primaryId: 'cam',
+    label: 'Cam',
+    sectionTitle: 'Cam',
+    menuIds: ['cam'],
   },
   {
     id: 'parts-indexing',

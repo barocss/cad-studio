@@ -1862,6 +1862,6 @@ test('i18n guard [21]: #1302/#1303/#1304/#1305 layout, Display IA, Labs custom S
   assert.equal(koLocale['viewport.display.tile.technical'], '테크니컬');
   assert.equal(koLocale['viewport.display.matcap.anodized'], '아노다이징');
   assert.equal(koLocale['contactStop.label'], '접촉 정지');
-  assert.equal(koLocale['prereq.reason.holeFace'], '구멍을 뚫을 평면 면을 선택하세요.');
+  assert.equal(koLocale['prereq.reason.holeFace'], '구멍을 뚫을 평면 면, 원통 측면 또는 기준 평면을 선택하세요.');
   assert.equal(formatTreeFeatureLabel('Sketch 1 · rectangle', 'ko'), '스케치 1 · 직사각형');
 });

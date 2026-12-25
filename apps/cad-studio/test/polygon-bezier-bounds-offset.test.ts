@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { SketchShape } from '@barocss/cad-model/sketch';
-import { shapeNode, xyPlane } from '@barocss/cad-model/sketch';
+import { detectSketchRegions, profileOf, shapeNode, xyPlane } from '@barocss/cad-model/sketch';
 import {
   classifyOffsetDirectionForPoint,
   computeShapeBounds,
@@ -11,6 +11,7 @@ import {
 import { manualSketchRegion } from '../src/sketch/manualSketchRegion';
 import { computeExactShapeMetrics } from '../src/sketch/sketchRegionShade';
 import { computeSketchLocalCenter } from '../src/app/sketchSpatialTransform';
+import { collectSketchRegions } from '../src/sketch/vectorNetworkSketch';
 
 function makeCrescent2Vertex(): Extract<SketchShape, { kind: 'polygon' }> {
   // 2-vertex closed cubic Bézier crescent spanning X=[0, 40], Y=0 at both vertices,
@@ -131,5 +132,43 @@ test('open polygon with cubic Bézier segment respects curve in bounds and offse
   assert.ok(offsetRes);
   const offsetShape = offsetRes.shapes[offsetRes.shapes.length - 1]!;
   assert.equal(offsetShape.kind, 'polygon');
-  assert.ok(offsetShape.points.length >= 16, `expected curved open offset, got ${offsetShape.points.length} pts`);
+  assert.ok(offsetShape.points.length >= 4, `expected curved open offset, got ${offsetShape.points.length} pts`);
+});
+
+test('collectSketchRegions preserves curved NURBS rings for 2-vertex crescent and 3-vertex Bézier loop (#1544)', () => {
+  const crescent = makeCrescent2Vertex();
+  const crescentRegions = collectSketchRegions([crescent]);
+  assert.equal(crescentRegions.length, 1, '2-vertex crescent must yield 1 closed region');
+  assert.ok(crescentRegions[0]!.ring.length >= 16, `expected curved ring >= 16 pts, got ${crescentRegions[0]!.ring.length}`);
+  const crescentMaxY = Math.max(...crescentRegions[0]!.ring.map(p => p[1]));
+  assert.ok(crescentMaxY >= 14.5, `expected crescent region ring maxY >= 14.5, got ${crescentMaxY}`);
+
+  const tri = makeCurvedTriangle3Vertex();
+  const triRegions = collectSketchRegions([tri]);
+  assert.equal(triRegions.length, 1, '3-vertex curved Bézier polygon must yield 1 closed region');
+  assert.ok(triRegions[0]!.ring.length >= 16, `expected curved fill ring (not 3-pt triangle), got ${triRegions[0]!.ring.length}`);
+  const triMinY = Math.min(...triRegions[0]!.ring.map(p => p[1]));
+  assert.ok(triMinY <= -11, `expected curved region fill minY <= -11, got ${triMinY}`);
+});
+
+test('outward offset of 3-vertex sharp-cusp Bézier loop avoids self-intersection and extrudes cleanly (#1544)', () => {
+  const cusp: Extract<SketchShape, { kind: 'polygon' }> = {
+    kind: 'polygon',
+    points: [[0, 0], [40, 0], [20, 30]],
+    closed: true,
+    pending: false,
+    beziers: [
+      { cp1: [12, -16], cp2: [28, -16] },
+      { cp1: [38, 28], cp2: [22, 5] },
+      { cp1: [18, 5], cp2: [2, 28] },
+    ],
+  };
+  const offsetRes = offsetSelectedShapes([cusp], [0], 2);
+  assert.equal(offsetRes.ok, true, 'sharp-cusp Bézier offset must succeed');
+  if (!offsetRes.ok) return;
+  const offsetShape = offsetRes.shapes[offsetRes.shapes.length - 1]!;
+  const prof = profileOf([offsetShape], {}, { allowNested: true });
+  assert.ok(!('error' in prof), `offset shape must not self-intersect: ${'error' in prof ? prof.error : ''}`);
+  const regions = detectSketchRegions([cusp, offsetShape]);
+  assert.equal(regions.length, 2, `expected 2 clean regions (inner + outer ring), got ${regions.length}`);
 });

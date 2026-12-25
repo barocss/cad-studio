@@ -23,6 +23,7 @@ import {
   type VectorNetwork as SdkVectorNetwork,
   type VectorNetworkEdge as SdkVectorNetworkEdge,
 } from '@barocss/cad-model/sketch';
+import { sampleLoop as sdkSampleLoop } from '@barocss/cad-model/app/profiles';
 import { fitCubicBezierToBiarcSegments } from './biarcFit';
 import { applyShapesToSketch, computeShapeBounds, getSketchShapes } from './sketch2dTransform';
 import { srT } from './sketchReasonI18n';
@@ -37,8 +38,11 @@ type LoopSegmentLike =
     }
   | { readonly kind: string; readonly start: readonly [number, number] };
 
-/** Sample a loop of line & circular-arc segments into 2D sketch-plane points (arcs ~6°/step). */
+/** Sample a loop of line, circular-arc, and NURBS/cubic-Bézier segments into 2D sketch-plane points (#1544). */
 function sampleLoop(loop: readonly LoopSegmentLike[]): P2[] {
+  if (loop.some(seg => seg.kind === 'nurbs')) {
+    return sdkSampleLoop(loop as Parameters<typeof sdkSampleLoop>[0]).map(p => [Number(p[0]), Number(p[1])] as P2);
+  }
   const out: P2[] = [];
   for (let i = 0; i < loop.length; i++) {
     const s = loop[i];
