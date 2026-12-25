@@ -233,6 +233,14 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
   useEffect(() => {
     if (!sketching && exitConfirmOpen) setExitConfirmOpen(false);
   }, [sketching, exitConfirmOpen]);
+  const [titleEditing, setTitleEditing] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(file.name);
+  const titleComposingRef = useRef(false);
+  const titleSelectOnMouseUpRef = useRef(false);
+  useEffect(() => {
+    if (!titleEditing) setTitleDraft(file.name);
+  }, [file.name, titleEditing]);
+  const displayedFileName = titleEditing ? titleDraft : file.name;
   const hideModelTools = sketching || activeWorkspace === 'Render' || activeWorkspace === 'Draw';
   const { chat, inspector, library, plugins, parameters, versions, quickFit, route } = panels;
 
@@ -325,7 +333,62 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
     </span>
     <div className="doc-tab" data-dirty={file.dirty ? 'true' : 'false'}>
       <label className="doc-tab-label"><span className="sr">{t('topbar.fileNameSr')}</span>
-        <input value={file.name} onChange={event => file.rename(event.target.value)} size={Math.max(8, file.name.length)} />
+        <input
+          value={displayedFileName}
+          onFocus={event => {
+            setTitleEditing(true);
+            setTitleDraft(file.name);
+            titleSelectOnMouseUpRef.current = true;
+            event.currentTarget.select();
+          }}
+          onMouseUp={event => {
+            if (titleSelectOnMouseUpRef.current) {
+              titleSelectOnMouseUpRef.current = false;
+              event.preventDefault();
+            }
+          }}
+          onCompositionStart={() => {
+            titleComposingRef.current = true;
+          }}
+          onCompositionEnd={event => {
+            titleComposingRef.current = false;
+            const next = event.currentTarget.value;
+            setTitleDraft(next);
+            if (next.trim().length > 0) {
+              file.rename(next);
+            }
+          }}
+          onChange={event => {
+            const next = event.target.value;
+            setTitleDraft(next);
+            if (!titleComposingRef.current && next.trim().length > 0) {
+              file.rename(next);
+            }
+          }}
+          onBlur={() => {
+            titleComposingRef.current = false;
+            titleSelectOnMouseUpRef.current = false;
+            const trimmed = titleDraft.trim();
+            if (trimmed && trimmed !== file.name) {
+              file.rename(trimmed);
+            }
+            setTitleEditing(false);
+            setTitleDraft(trimmed || file.name);
+          }}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              event.currentTarget.blur();
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              setTitleDraft(file.name);
+              setTitleEditing(false);
+              event.currentTarget.blur();
+            }
+          }}
+          size={Math.max(8, displayedFileName.length)}
+        />
       </label>
       {file.dirty && (
         <span

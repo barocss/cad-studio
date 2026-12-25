@@ -12,6 +12,7 @@
   "tabs.add": "Add Tab",
   "tabs.rename": "Rename",
   "tabs.duplicate": "Duplicate",
+  "tabs.copySuffix": "Copy",
   "tabs.moveLeft": "Move Left",
   "tabs.moveRight": "Move Right",
   "tabs.delete": "Delete Tab",

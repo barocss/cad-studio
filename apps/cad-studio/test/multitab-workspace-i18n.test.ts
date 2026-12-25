@@ -308,3 +308,136 @@ test('Studio UI header/tabs/ribbon overflow, AI Copilot toggle, VariantExplorer,
   const simAdvSrc = readSrc('src/ui/SimulateAdvancedSolverSection.tsx');
   assert.match(simAdvSrc, /accept="\.vtk,\.txt"[\s\S]*?className="hidden"/);
 });
+
+test('#1886: multi-tab create/rename/duplicate/close preserves Part Studio 5 solids across Assembly round-trip and localizes copy suffix', async () => {
+  const { formatDocumentTabTitle } = await import('../src/ui/DocumentTabStrip');
+
+  // 1. i18n copy suffix in EN & KO
+  assert.equal(t('en', 'tabs.copySuffix'), 'Copy');
+  assert.equal(t('ko', 'tabs.copySuffix'), '사본');
+  assert.equal(formatDocumentTabTitle({ title: 'Part Studio 5' }, 'ko'), '파트 5');
+  assert.equal(formatDocumentTabTitle({ title: 'Part Studio 5 사본' }, 'ko'), '파트 5 사본');
+  assert.equal(formatDocumentTabTitle({ title: 'Part Studio 5 사본' }, 'en'), 'Part Studio 5 Copy');
+  assert.equal(formatDocumentTabTitle({ title: 'QA 테스트 탭 사본' }, 'ko'), 'QA 테스트 탭 사본');
+  assert.equal(formatDocumentTabTitle({ title: 'QA 테스트 탭 사본' }, 'en'), 'QA 테스트 탭 Copy');
+
+  // 2. Exact #1886 multi-tab sequence:
+  //    Part Studio 5 (2 solids) -> + Part Studio 6 -> rename 'QA 테스트 탭' -> duplicate ('QA 테스트 탭 사본')
+  //    -> close duplicate -> close 'QA 테스트 탭' -> Part Studio 5 still has all nodes -> Assembly 1 -> Part Studio 5
+  const runSequence = (closeOrder: 'copy-first' | 'original-first') => {
+    const base = createDefaultDocumentTabs('2026-12-25T00:00:00.000Z');
+    const store = createDocumentTabDocStore(base);
+    let currentDoc: StudioDoc = emptyDoc();
+
+    // Add Part Studio 5 and author 2 solids (Box 1 + Fillet R2, Box 2)
+    let state = addDocumentTab(base, 'part', 'Part Studio 5');
+    const part5 = state.tabs.find(tab => tab.id === state.activeTabId)!;
+    const tr5 = store.addTab(part5, currentDoc, emptyDoc());
+    assert.equal(tr5.changed, true);
+
+    const part5Doc: StudioDoc = {
+      ...emptyDoc(),
+      nodes: [
+        { id: 'box-1', kind: 'box', width: 40, depth: 30, height: 20 } as never,
+        { id: 'fillet-1', kind: 'fillet', radius: 2, edges: [0, 1] } as never,
+        { id: 'box-2', kind: 'box', width: 20, depth: 20, height: 15 } as never,
+      ],
+    };
+    currentDoc = part5Doc;
+
+    // Click '+' to add Part Studio 6
+    state = addDocumentTab(state, 'part', 'Part Studio 6');
+    const part6 = state.tabs.find(tab => tab.id === state.activeTabId)!;
+    const tr6 = store.addTab(part6, currentDoc, emptyDoc());
+    assert.equal(tr6.changed, true);
+    currentDoc = tr6.nextDoc!;
+    assert.equal(currentDoc.nodes.length, 0);
+
+    // Rename Part Studio 6 -> 'QA 테스트 탭'
+    state = renameDocumentTab(state, part6.id, 'QA 테스트 탭');
+    const renamedPart6 = state.tabs.find(tab => tab.id === part6.id)!;
+    assert.equal(renamedPart6.title, 'QA 테스트 탭');
+
+    // Duplicate 'QA 테스트 탭' with localized KO copy suffix
+    state = duplicateDocumentTab(state, part6.id, '2026-12-25T00:01:00.000Z', t('ko', 'tabs.copySuffix'));
+    const dupTab = state.tabs.find(tab => tab.id === state.activeTabId)!;
+    assert.equal(dupTab.title, 'QA 테스트 탭 사본');
+    const trDup = store.duplicateTab(renamedPart6, dupTab, currentDoc);
+    assert.equal(trDup.changed, true);
+    currentDoc = trDup.nextDoc!;
+
+    // Close both temporary tabs in the requested order
+    const closeTab = (tabId: string) => {
+      const deleted = state.tabs.find(tab => tab.id === tabId)!;
+      state = deleteDocumentTab(state, tabId);
+      const tr = store.deleteTab(deleted, state, currentDoc);
+      if (tr.changed && tr.nextDoc) {
+        assert.equal(tr.deletedPreviousSlot, true);
+        currentDoc = tr.nextDoc;
+      }
+    };
+
+    if (closeOrder === 'copy-first') {
+      closeTab(dupTab.id);
+      assert.equal(state.activeTabId, part6.id);
+      closeTab(part6.id);
+    } else {
+      closeTab(part6.id);
+      assert.equal(state.activeTabId, dupTab.id);
+      closeTab(dupTab.id);
+    }
+
+    // Part Studio 5 must now be active with ALL 3 nodes (2 solids + fillet) intact!
+    assert.equal(state.activeTabId, part5.id);
+    assert.equal(currentDoc.nodes.length, 3);
+    assert.deepEqual(
+      currentDoc.nodes.map(n => n.id),
+      ['box-1', 'fillet-1', 'box-2'],
+    );
+
+    // Switch to Assembly 1 and back to Part Studio 5 -> bodies remain intact
+    const asm1 = state.tabs.find(tab => tab.kind === 'assembly')!;
+    const trAsm = store.switchToTab(asm1, currentDoc);
+    assert.equal(trAsm.changed, true);
+    currentDoc = trAsm.nextDoc!;
+    assert.equal(currentDoc.nodes.length, 0);
+
+    const trBack = store.switchToTab(part5, currentDoc);
+    assert.equal(trBack.changed, true);
+    currentDoc = trBack.nextDoc!;
+    assert.equal(currentDoc.nodes.length, 3);
+    assert.deepEqual(
+      currentDoc.nodes.map(n => n.id),
+      ['box-1', 'fillet-1', 'box-2'],
+    );
+  };
+
+  runSequence('copy-first');
+  runSequence('original-first');
+
+  // 3. Verify useStageDocumentTabs & StudioTopBar guard against stale closures, empty-draft docTabKey reset,
+  //    hardcoded 'Copy', and topbar vs dropdown title drift.
+  const stageTabsSrc = readFileSync(
+    resolve(process.cwd(), 'src/app/controllers/stageOverlays/useStageDocumentTabs.ts'),
+    'utf8',
+  );
+  assert.match(stageTabsSrc, /if \(!trimmed\) return true;/);
+  assert.match(stageTabsSrc, /restoredDocTabKeyRef\.current = nextKey;/);
+  assert.match(stageTabsSrc, /restoredDocTabKeyRef\.current = targetKey;/);
+  assert.match(stageTabsSrc, /if \(effectiveTransition\.deletedPreviousSlot\) return;/);
+  assert.match(stageTabsSrc, /const copySuffix = studioT\(studioLocale, 'tabs\.copySuffix'\);/);
+  assert.match(stageTabsSrc, /const localizedTitle = formatDocumentTabTitle\(activeTab, studioLocale\);/);
+  assert.match(
+    stageTabsSrc,
+    /const handleDeleteDocumentTab = useCallback\(\(tabId: string\) => \{\s*const prev = documentTabsRef\.current;/,
+  );
+  assert.match(
+    stageTabsSrc,
+    /documentTabsRef\.current = next;\s*if \(nextActive\) \{\s*lastTabIdByKindRef\.current\[nextActive\.kind\] = nextActive\.id;/,
+  );
+
+  const topBarSrc = readFileSync(resolve(process.cwd(), 'src/ui/StudioTopBar.tsx'), 'utf8');
+  assert.match(topBarSrc, /const \[titleEditing, setTitleEditing\] = useState\(false\);/);
+  assert.match(topBarSrc, /event\.currentTarget\.select\(\);/);
+  assert.match(topBarSrc, /if \(!titleComposingRef\.current && next\.trim\(\)\.length > 0\)/);
+});

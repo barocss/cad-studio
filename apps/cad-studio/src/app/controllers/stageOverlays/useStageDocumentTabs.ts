@@ -25,7 +25,9 @@ import {
 } from '../../documentTabDocs';
 import { inPlaceBlock } from '../../editInPlace';
 import { syncAssemblyInstancesWithWorkspaceParts } from '../../../assembly/workspacePartSync';
+import { useStudioLocale } from '../../../i18n/StudioLocaleContext';
 import { loadStudioLocale, t as studioT } from '../../../i18n/studioI18n';
+import { formatDocumentTabTitle } from '../../../ui/DocumentTabStrip';
 import type { StudioSessionController } from '../useStudioSessionController';
 
 export interface StageDocumentTabsController {
@@ -45,6 +47,7 @@ export function useStageDocumentTabs(
   c: StudioSessionController & { hudInInspector?: boolean },
 ): StageDocumentTabsController {
   const { fileName, viewport, workspace } = c;
+  const studioLocale = useStudioLocale();
   const docTabKey = fileName || 'untitled';
   const [documentTabs, setDocumentTabs] = useState<DocumentTabWorkspaceState>(() => loadDocumentTabs(docTabKey));
   const documentTabsRef = useRef(documentTabs);
@@ -85,17 +88,24 @@ export function useStageDocumentTabs(
     },
     renameActiveTab(nextTitle: string) {
       const trimmed = nextTitle.trim();
-      if (!trimmed) return false;
       const tabsState = documentTabsRef.current;
       const activeTab = tabsState.tabs.find(t => t.id === tabsState.activeTabId);
       const slotId = documentSlotForTab(activeTab) ?? ROOT_DOC_SLOT_ID;
-      if (!activeTab || slotId === ROOT_DOC_SLOT_ID) return false;
+      // #1886: Never allow an empty draft (e.g. Cmd+A -> Backspace) to fall through to
+      // setFileName("") and change docTabKey, which would reset tabDocsRef and wipe all other tabs.
+      if (!trimmed) return true;
+      if (!activeTab || slotId === ROOT_DOC_SLOT_ID) {
+        const nextKey = trimmed || 'untitled';
+        restoredDocTabKeyRef.current = nextKey;
+        saveDocumentTabs(nextKey, tabsState);
+        c.setFileName(trimmed);
+        return true;
+      }
       tabDocsRef.current?.setSlotMeta(slotId, { savedFileName: trimmed });
-      setDocumentTabs(prev => {
-        const next = renameDocumentTab(prev, activeTab.id, trimmed);
-        saveDocumentTabs(docTabKey, next);
-        return next;
-      });
+      const next = renameDocumentTab(tabsState, activeTab.id, trimmed);
+      documentTabsRef.current = next;
+      saveDocumentTabs(docTabKey, next);
+      setDocumentTabs(next);
       c.setActiveSlotTitleOverride({ slotId, title: trimmed });
       return true;
     },
@@ -202,7 +212,8 @@ export function useStageDocumentTabs(
     }
     const accepted = c.switchDocumentTabSlot(
       effectiveTransition,
-      (dirty, binding, undoStack, redoStack, savedActive, savedSelection, savedActiveDoc) =>
+      (dirty, binding, undoStack, redoStack, savedActive, savedSelection, savedActiveDoc) => {
+        if (effectiveTransition.deletedPreviousSlot) return;
         store.setSlotMeta(effectiveTransition.previousSlotId, {
           dirty,
           projectBinding: binding,
@@ -211,7 +222,8 @@ export function useStageDocumentTabs(
           savedActive,
           savedActiveDoc: savedActiveDoc ?? null,
           savedSelection,
-        }),
+        });
+      },
       () => store.getSlotMeta(effectiveTransition.activeSlotId),
     );
     if (!accepted) return false;
@@ -238,12 +250,13 @@ export function useStageDocumentTabs(
       c.setActiveSlotTitleOverride(null);
     } else {
       const savedName = tabDocsRef.current?.getSlotMeta(slotId).savedFileName ?? null;
+      const localizedTitle = formatDocumentTabTitle(activeTab, studioLocale);
       c.setActiveSlotTitleOverride({
         slotId,
-        title: savedName || activeTab.title || slotId,
+        title: savedName || localizedTitle || slotId,
       });
     }
-  }, [c.bodies.length, c.doc.drawing, c.doc.instances?.length, c.doc.nodes.length, c.setActiveSlotTitleOverride, documentTabs.activeTabId, documentTabs.tabs]);
+  }, [c.bodies.length, c.doc.drawing, c.doc.instances?.length, c.doc.nodes.length, c.setActiveSlotTitleOverride, documentTabs.activeTabId, documentTabs.tabs, studioLocale]);
 
   useEffect(() => {
     if (restoringTabStateRef.current || restoredDocTabKeyRef.current === docTabKey) {
@@ -378,7 +391,8 @@ export function useStageDocumentTabs(
       if (why) c.setToast({ title: studioT(loadStudioLocale(), 'inPlace.notice.editingTitle'), hint: why, detail: '' });
       return;
     }
-    const prevActiveTab = documentTabs.tabs.find((t) => t.id === documentTabs.activeTabId);
+    const prevState = documentTabsRef.current;
+    const prevActiveTab = prevState.tabs.find((t) => t.id === prevState.activeTabId);
     if (isDocOwningTabKind(tab.kind) && tabDocsRef.current) {
       if (!applyTabDocTransition(tabDocsRef.current.switchToTab(tab, c.docNow.current))) return;
     } else if (tab.kind === 'drawing' && tabDocsRef.current) {
@@ -386,7 +400,7 @@ export function useStageDocumentTabs(
       const curIsEmpty = curDoc.nodes.length === 0 && !(curDoc.instances?.length) && !curDoc.drawing;
       if (curIsEmpty) {
         const candidates = tabDocsRef.current.findDrawingCapableSlots(
-          documentTabsRef.current.tabs,
+          prevState.tabs,
           curDoc,
           lastDrawableSlotIdRef.current,
         );
@@ -412,7 +426,7 @@ export function useStageDocumentTabs(
     if (tab.workspaceTarget !== workspace) {
       c.requestWorkspace(tab.workspaceTarget);
     }
-  }, [applyTabDocTransition, c, documentTabs.activeTabId, documentTabs.tabs, openBomTabSurface, updateDocumentTabs, workspace]);
+  }, [applyTabDocTransition, c, openBomTabSurface, updateDocumentTabs, workspace]);
 
   const handleAddDocumentTab = useCallback((kind: DocumentTabKind) => {
     const activeInPlace = c.inPlaceNow.current ?? c.inPlace;
@@ -421,7 +435,8 @@ export function useStageDocumentTabs(
       if (why) c.setToast({ title: studioT(loadStudioLocale(), 'inPlace.notice.editingTitle'), hint: why, detail: '' });
       return;
     }
-    const next = addDocumentTab(documentTabs, kind);
+    const prev = documentTabsRef.current;
+    const next = addDocumentTab(prev, kind);
     const added = next.tabs.find((t) => t.id === next.activeTabId);
     if (added && isDocOwningTabKind(kind) && tabDocsRef.current) {
       if (!applyTabDocTransition(tabDocsRef.current.addTab(added, c.docNow.current, emptyDoc()))) return;
@@ -441,63 +456,84 @@ export function useStageDocumentTabs(
     } else if (added && added.workspaceTarget !== workspace) {
       c.requestWorkspace(added.workspaceTarget);
     }
-  }, [applyTabDocTransition, c, docTabKey, documentTabs, openBomTabSurface, workspace]);
+  }, [applyTabDocTransition, c, docTabKey, openBomTabSurface, workspace]);
 
   const handleRenameDocumentTab = useCallback((tabId: string, nextTitle: string) => {
     const trimmed = nextTitle.trim();
     if (!trimmed) return;
-    const targetTab = documentTabsRef.current.tabs.find((t) => t.id === tabId);
-    updateDocumentTabs((prev) => renameDocumentTab(prev, tabId, trimmed));
+    const prev = documentTabsRef.current;
+    const targetTab = prev.tabs.find((t) => t.id === tabId);
     if (!targetTab) return;
     const slotId = documentSlotForTab(targetTab) ?? ROOT_DOC_SLOT_ID;
+    const next = renameDocumentTab(prev, tabId, trimmed);
+    documentTabsRef.current = next;
+    const isActiveRoot = tabId === prev.activeTabId && slotId === ROOT_DOC_SLOT_ID;
+    const targetKey = isActiveRoot ? (trimmed || 'untitled') : docTabKey;
+    saveDocumentTabs(targetKey, next);
+    setDocumentTabs(next);
     tabDocsRef.current?.setSlotMeta(slotId, { savedFileName: trimmed });
-    if (tabId === documentTabsRef.current.activeTabId) {
+    if (tabId === prev.activeTabId) {
       if (slotId === ROOT_DOC_SLOT_ID) {
+        restoredDocTabKeyRef.current = targetKey;
         c.setFileName(trimmed);
       } else {
         c.setActiveSlotTitleOverride({ slotId, title: trimmed });
       }
     }
-  }, [c, updateDocumentTabs]);
+  }, [c, docTabKey]);
 
   const handleDuplicateDocumentTab = useCallback((tabId: string) => {
-    const sourceTab = documentTabs.tabs.find((t) => t.id === tabId);
-    const next = duplicateDocumentTab(documentTabs, tabId);
+    const prev = documentTabsRef.current;
+    const sourceTab = prev.tabs.find((t) => t.id === tabId);
+    if (!sourceTab) return;
+    const copySuffix = studioT(studioLocale, 'tabs.copySuffix');
+    const next = duplicateDocumentTab(prev, tabId, undefined, copySuffix);
     const copyTab = next.tabs.find((t) => t.id === next.activeTabId);
     documentTabsRef.current = next;
     if (copyTab) lastTabIdByKindRef.current[copyTab.kind] = copyTab.id;
     setDocumentTabs(next);
     saveDocumentTabs(docTabKey, next);
-    if (sourceTab && copyTab && isDocOwningTabKind(sourceTab.kind) && tabDocsRef.current) {
+    if (copyTab && isDocOwningTabKind(sourceTab.kind) && tabDocsRef.current) {
       applyTabDocTransition(tabDocsRef.current.duplicateTab(sourceTab, copyTab, c.docNow.current));
       if (copyTab.workspaceTarget !== workspace) c.requestWorkspace(copyTab.workspaceTarget);
     }
-  }, [applyTabDocTransition, c, docTabKey, documentTabs, workspace]);
+  }, [applyTabDocTransition, c, docTabKey, studioLocale, workspace]);
 
   const handleReorderDocumentTab = useCallback((fromIndex: number, toIndex: number) => {
     updateDocumentTabs((prev) => reorderDocumentTab(prev, fromIndex, toIndex));
   }, [updateDocumentTabs]);
 
   const handleDeleteDocumentTab = useCallback((tabId: string) => {
-    const deletedTab = documentTabs.tabs.find((t) => t.id === tabId);
-    const next = deleteDocumentTab(documentTabs, tabId);
+    const prev = documentTabsRef.current;
+    const deletedTab = prev.tabs.find((t) => t.id === tabId);
+    if (!deletedTab) return;
+    const next = deleteDocumentTab(prev, tabId);
+    if (next === prev) return;
+    const nextActive = next.tabs.find((t) => t.id === next.activeTabId);
+    documentTabsRef.current = next;
+    if (nextActive) {
+      lastTabIdByKindRef.current[nextActive.kind] = nextActive.id;
+    }
     setDocumentTabs(next);
     saveDocumentTabs(docTabKey, next);
-    if (deletedTab && tabDocsRef.current) {
+    if (tabDocsRef.current) {
       applyTabDocTransition(tabDocsRef.current.deleteTab(deletedTab, next, c.docNow.current));
-      const nextActive = next.tabs.find((t) => t.id === next.activeTabId);
       if (nextActive && isDocOwningTabKind(nextActive.kind) && nextActive.workspaceTarget !== workspace) {
         c.requestWorkspace(nextActive.workspaceTarget);
       }
     }
-  }, [applyTabDocTransition, c, docTabKey, documentTabs, workspace]);
+  }, [applyTabDocTransition, c, docTabKey, workspace]);
 
   const handleCloseOtherDocumentTabs = useCallback((keepTabId: string) => {
     const prev = documentTabsRef.current;
     const next = closeOtherDocumentTabs(prev, keepTabId);
     if (next === prev) return;
     const removedTabs = prev.tabs.filter((t) => !next.tabs.some((n) => n.id === t.id));
+    const nextActive = next.tabs.find((t) => t.id === next.activeTabId);
     documentTabsRef.current = next;
+    if (nextActive) {
+      lastTabIdByKindRef.current[nextActive.kind] = nextActive.id;
+    }
     setDocumentTabs(next);
     saveDocumentTabs(docTabKey, next);
     if (tabDocsRef.current) {
@@ -507,7 +543,6 @@ export function useStageDocumentTabs(
           applyTabDocTransition(transition);
         }
       }
-      const nextActive = next.tabs.find((t) => t.id === next.activeTabId);
       if (nextActive && isDocOwningTabKind(nextActive.kind) && nextActive.workspaceTarget !== workspace) {
         c.requestWorkspace(nextActive.workspaceTarget);
       }

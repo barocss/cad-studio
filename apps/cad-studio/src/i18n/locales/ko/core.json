@@ -12,6 +12,7 @@
   "tabs.add": "탭 추가",
   "tabs.rename": "이름 변경",
   "tabs.duplicate": "복제",
+  "tabs.copySuffix": "사본",
   "tabs.moveLeft": "왼쪽으로 이동",
   "tabs.moveRight": "오른쪽으로 이동",
   "tabs.delete": "탭 삭제",

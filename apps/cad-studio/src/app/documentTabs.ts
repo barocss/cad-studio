@@ -133,14 +133,16 @@ export function duplicateDocumentTab(
   state: DocumentTabWorkspaceState,
   tabId: string,
   nowIso = new Date().toISOString(),
+  copySuffix = 'Copy',
 ): DocumentTabWorkspaceState {
   const idx = state.tabs.findIndex((t) => t.id === tabId);
   if (idx < 0) return state;
   const source = state.tabs[idx];
+  const suffix = copySuffix.trim() || 'Copy';
   const copy: DocumentTab = {
     ...source,
     id: makeTabId(source.kind),
-    title: `${source.title} Copy`,
+    title: `${source.title} ${suffix}`,
     createdAt: nowIso,
     updatedAt: nowIso,
   };
