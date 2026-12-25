@@ -444,11 +444,87 @@ function circleToNurbs3D(
   return assembleQuadNurbs(spans, firstTan);
 }
 
+function extractCollinearEndpoints2D(
+  rawPoints: readonly (readonly [number, number])[],
+): readonly [[number, number], [number, number]] | null {
+  const pts: [number, number][] = [];
+  for (const p of rawPoints) {
+    if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
+    const prev = pts[pts.length - 1];
+    if (!prev || Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 1e-6) {
+      pts.push([p[0], p[1]]);
+    }
+  }
+  if (pts.length >= 2 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) <= 1e-6) {
+    pts.pop();
+  }
+  if (pts.length < 2) return null;
+  if (pts.length === 2) {
+    return Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) > 1e-6
+      ? [pts[0], pts[1]]
+      : null;
+  }
+  const p0 = pts[0];
+  let bestFar = pts[1];
+  let maxDistSq = -1;
+  for (let i = 1; i < pts.length; i++) {
+    const dx = pts[i][0] - p0[0];
+    const dy = pts[i][1] - p0[1];
+    const d2 = dx * dx + dy * dy;
+    if (d2 > maxDistSq) {
+      maxDistSq = d2;
+      bestFar = pts[i];
+    }
+  }
+  const span = Math.sqrt(maxDistSq);
+  if (!(span > 1e-6)) return null;
+  const ux = (bestFar[0] - p0[0]) / span;
+  const uy = (bestFar[1] - p0[1]) / span;
+  let minT = 0;
+  let maxT = 0;
+  let pMin: [number, number] = p0;
+  let pMax: [number, number] = p0;
+  for (let i = 1; i < pts.length; i++) {
+    const dx = pts[i][0] - p0[0];
+    const dy = pts[i][1] - p0[1];
+    const perp = Math.abs(dx * uy - dy * ux);
+    if (perp > 1e-5) return null;
+    const t = dx * ux + dy * uy;
+    if (t < minT) {
+      minT = t;
+      pMin = pts[i];
+    }
+    if (t > maxT) {
+      maxT = t;
+      pMax = pts[i];
+    }
+  }
+  if (!(maxT - minT > 1e-6)) return null;
+  return [pMin, pMax];
+}
+
+function openSegmentToNurbs3D(
+  plane: SketchPlane,
+  a2: readonly [number, number],
+  b2: readonly [number, number],
+): { readonly path: SweepNurbsPath3D; readonly startPoint: V3; readonly startTangent: V3 } | null {
+  const spans: QuadSpan[] = [];
+  const firstTan = pushLineSpan(plane, spans, a2, b2);
+  return assembleQuadNurbs(spans, firstTan);
+}
+
 function closedPolylineToNurbs3D(
   plane: SketchPlane,
   rawPoints: readonly (readonly [number, number])[],
   cornerBlendRadiusMm = 0,
 ): { readonly path: SweepNurbsPath3D; readonly startPoint: V3; readonly startTangent: V3 } | null {
+  // Degenerate 2-point or zero-area collinear polygons (e.g. 64×0 mm horizontal line segments)
+  // must map to an open straight path between their distinct extreme endpoints rather than a
+  // self-overlapping midpoint-to-midpoint closed loop (#1853).
+  const collinear = extractCollinearEndpoints2D(rawPoints);
+  if (collinear) {
+    return openSegmentToNurbs3D(plane, collinear[0], collinear[1]);
+  }
   const pts: [number, number][] = [];
   for (const p of rawPoints) {
     const prev = pts[pts.length - 1];
@@ -981,10 +1057,26 @@ function sketchShapesToVirtualNode(
   };
 }
 
-function isClosedSweepSketchNode(node: SketchNode): boolean {
-  if (node.profile === 'rectangle' || node.profile === 'circle') return true;
-  if (node.profile === 'polygon') return node.closed !== false;
-  if (node.profile === 'loop') return node.closed !== false;
+function isClosedSweepSketchNode(node: SketchNode, params: Readonly<Record<string, number>> = {}): boolean {
+  if (node.profile === 'circle') return true;
+  if (node.profile === 'rectangle') {
+    const w = Math.abs(dimNumber(node.max[0], params) - dimNumber(node.min[0], params));
+    const h = Math.abs(dimNumber(node.max[1], params) - dimNumber(node.min[1], params));
+    return w > 1e-5 && h > 1e-5;
+  }
+  if (node.profile === 'polygon') {
+    if (node.closed === false || node.points.length < 3) return false;
+    const pts2: [number, number][] = node.points.map(p => [dimNumber(p[0], params), dimNumber(p[1], params)]);
+    return extractCollinearEndpoints2D(pts2) === null;
+  }
+  if (node.profile === 'loop') {
+    if (node.closed === false) return false;
+    if (node.segments.every(s => s.kind === 'line')) {
+      const pts2: [number, number][] = node.segments.map(s => [dimNumber(s.start[0], params), dimNumber(s.start[1], params)]);
+      return extractCollinearEndpoints2D(pts2) === null;
+    }
+    return true;
+  }
   if (node.profile === 'equation-curve') return Boolean(node.close && node.close !== 'none');
   return false;
 }
@@ -1311,7 +1403,7 @@ export function sketchShapesToSweepPath3D(
   const virtualDoc: StudioDoc = { ...emptyDoc(), parameters: { ...params }, nodes: [virtual.node] };
   const extracted = sketchNodeToSweepPath3D(virtualDoc, 0, options);
   if (!extracted.ok) return extracted;
-  const isClosed = isClosedSweepSketchNode(virtual.node);
+  const isClosed = isClosedSweepSketchNode(virtual.node, params);
   if (options?.exactCubic) {
     const cubic = buildExactCubicRail(extracted.path, virtual.node, plane, params, isClosed);
     return {
@@ -1383,7 +1475,7 @@ function extractSweepPathForMeta(
     if (node?.kind === 'sketch') {
       const base = sketchNodeToSweepPath3D(doc, meta.pathSketch, options);
       if (!base.ok) return base;
-      const isClosed = isClosedSweepSketchNode(node);
+      const isClosed = isClosedSweepSketchNode(node, doc.parameters ?? {});
       if (options?.exactCubic) {
         const plane = resolveSketchPlaneForNode(doc, node);
         const cubic = buildExactCubicRail(base.path, node, plane, doc.parameters ?? {}, isClosed);
@@ -1706,7 +1798,7 @@ export function buildOpenPathSweepDocument(
   if (!pathNode || pathNode.kind !== 'sketch') {
     return { ok: false, reason: srT('sketch.reason.sweepSelectValidPathFirst') };
   }
-  const isClosed = isClosedSweepSketchNode(pathNode);
+  const isClosed = isClosedSweepSketchNode(pathNode, doc.parameters ?? {});
 
   const existingSketchSquareSideMm =
     opts.profileKind === 'existing-sketch' && opts.existingProfileSketchIndex !== undefined

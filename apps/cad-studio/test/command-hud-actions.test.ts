@@ -75,3 +75,33 @@ test('Box presets make one preview, preserve placement, fence stale drafts and l
   assert.equal(f.store.get()?.preview, 'busy');
   assert.equal(f.store.get()?.ctx.doc, f.active.ctx.doc);
 });
+
+test('independentExtrude admits plain join/cut boolean operations and preserves negative distance (#1865, #1895)', () => {
+  const f = fixture('extrude', { op: 'new', h: 8, direction: 'one-side' });
+  const independentActive: Active = {
+    ...f.active,
+    independentExtrude: { ownsModel: () => true, joinScope: () => ({}) },
+  };
+  f.store.set(independentActive);
+
+  // Switching Operation from New body -> Join to body must update values.op
+  f.actions.changeHudValue('op', 'join', independentActive);
+  assert.equal(f.store.get()?.values.op, 'join');
+  assert.equal(f.store.get()?.preview, 'busy');
+
+  // Switching Operation from Join -> Cut from body must update values.op
+  const afterJoin = f.store.get()!;
+  f.actions.changeHudValue('op', 'cut', afterJoin);
+  assert.equal(f.store.get()?.values.op, 'cut');
+
+  // Stale legacy join:<targetKey> without a verified target must still be rejected
+  const afterCut = f.store.get()!;
+  f.actions.changeHudValue('op', 'join:stale_body_key', afterCut);
+  assert.equal(f.store.get()?.values.op, 'cut');
+
+  // Negative extrude distance (-5 mm) must be preserved without stripping the minus sign
+  const afterNew = { ...f.store.get()!, values: { op: 'new', h: 8, direction: 'one-side' } };
+  f.store.set(afterNew);
+  f.actions.changeHudValue('h', -5, afterNew);
+  assert.equal(f.store.get()?.values.h, -5);
+});

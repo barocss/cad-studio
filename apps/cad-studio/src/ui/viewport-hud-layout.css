@@ -3600,7 +3600,7 @@
 .studio.ia-3panel .smart-direct-pill[data-smart-direct-pill][data-has-mode-toggle='true']:not([data-inactive='true']) {
   display: inline-flex;
   position: fixed;
-  top: 96px;
+  top: 118px;
   left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2);
   right: auto;
   transform: translateX(-50%);
@@ -3613,7 +3613,16 @@
 }
 
 .studio.ia-3panel:has(.smart-direct-pill[data-has-mode-toggle='true']:not([data-inactive='true'])) .toast-stack {
-  top: 134px;
+  top: 156px;
+}
+
+/* Keep the worker progress bar cleanly below the 58px top floating CAD dock (52px..110px) with 0px overlap (#1895, #1853) */
+.studio.ia-3panel .work-bar {
+  position: fixed;
+  top: 118px;
+  left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2);
+  transform: translateX(-50%);
+  z-index: var(--z-hud);
 }
 
 /* 9.3 Clean Integrated Split Dropdown Chevrons on 3D Floating Pill (Zero floating mid-air `v` over icons!) */

@@ -17,6 +17,7 @@ import { buildStudioCommandDoc, type StudioDirectInverseState } from '../app/dir
 import { isBodyLocked } from '../app/multiBodyActions';
 import { checkBodyMutationAllowed, type BodyMutationCommand } from '../modeling/lockedBodyEditGuard';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { localizedCommandTooltipLabel } from '../ui/commandI18n';
 
 export const SUBD_PRIMITIVE_CREATE_IDS: ReadonlySet<string> = new Set([
   'subd-box', 'subd-sphere', 'subd-cylinder', 'subd-cone', 'subd-torus', 'subd-tube', 'subd-plane',
@@ -219,9 +220,20 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
       }
     }
     if (!commitApply(active.cmd.id, next)) return;
-    // Clear any stale prerequisite inputPick or transient history replay toast (#427, #440).
-    setToast(current => (current?.inputPick || current?.autoDismissMs ? null : current));
-    if (built.inverse) onDirectInverseApplied?.(built.inverse, doc);
+    if (built.inverse) {
+      // Clear any stale prerequisite inputPick or transient history replay toast (#427, #440).
+      setToast(current => (current?.inputPick || current?.autoDismissMs ? null : current));
+      onDirectInverseApplied?.(built.inverse, doc);
+    } else {
+      const locale = loadStudioLocale();
+      const cmdLabel = localizedCommandTooltipLabel(active.cmd, (k, vars) => studioT(locale, k, vars));
+      setToast({
+        title: studioT(locale, 'hud.commandAppliedToast', { label: cmdLabel }),
+        hint: '',
+        detail: '',
+        autoDismissMs: 2200,
+      });
+    }
     const clearSelection = shouldClearSelectionAfterApply(active.cmd.id);
     if (clearSelection) setSelection(emptySel);
     if (active.cmd.id === 'thicken' || active.cmd.id === 'sew') setDirectSel([]);

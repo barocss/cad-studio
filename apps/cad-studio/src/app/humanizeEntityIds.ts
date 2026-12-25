@@ -3,7 +3,7 @@ import { bodyName, lookOf, refOf } from '@barocss/cad-model/app';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
-const FACE_TOKEN_RE = /\b(?:Face\s+)?(n\d+\.[A-Za-z0-9_.[\]#+.|-]+)(?=$|[\s,;:)"'\]→·—])/g;
+const FACE_TOKEN_RE = /\b(?:Face\s+)?(n\d+(?:_p\d+)?\.[A-Za-z0-9_.[\]#+.|-]+)(?=$|[\s,;:)"'\]→·—])/g;
 const INTERNAL_NODE_ID_RE = /\b(extrude|sketch|fillet|chamfer|shell|revolve|loft|sweep|hole|box|cylinder|sphere|sheet|surface|body)_\d+\b/gi;
 const BARE_NODE_ID_RE = /\b(n\d+)\b(?=\s*(?:·|$|[,;:)\]]))/g;
 const BODY_KEY_PART_RE = /\bb(\d+)(?:_part(\d+)|_(neg|pos))?\b/g;
@@ -142,15 +142,21 @@ export function humanizeFaceName(rawFaceName: string, doc?: StudioDoc, options?:
     return trimmed;
   }
   const nodeId = firstPart.slice(0, dot);
-  if (!/^n\d+$/.test(nodeId)) return trimmed;
+  const nodeMatch = /^(n\d+)(?:_p(\d+))?$/.exec(nodeId);
+  if (!nodeMatch) return trimmed;
 
+  const baseNodeId = nodeMatch[1];
+  const partOrdinal = nodeMatch[2] !== undefined ? Number(nodeMatch[2]) + 1 : null;
   const suffix = firstPart.slice(dot + 1);
-  const feat = resolveFeatureName(doc, nodeId);
+  const feat = resolveFeatureName(doc, baseNodeId);
+  const featLabel = feat
+    ? (partOrdinal !== null ? `${feat} #${partOrdinal}` : feat)
+    : (partOrdinal !== null ? `Body #${partOrdinal}` : null);
   const faceDesc = trimmed.includes('+') && COMPOSITE_SUFFIX_RE.test(suffix)
     ? (options?.isPlanar ? 'Planar face' : 'Curved face')
     : describeFaceSuffix(suffix, options?.isPlanar);
 
-  return feat ? `${feat} · ${faceDesc}` : faceDesc;
+  return featLabel ? `${featLabel} · ${faceDesc}` : faceDesc;
 }
 
 /**

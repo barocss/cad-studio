@@ -1444,6 +1444,15 @@ export function translateNoticeText(locale: StudioLocale, text: string): string 
   const table = NOTICE_TABLES[locale];
   if (!text) return text;
   const trimmed = text.trim();
+  if (/^The kernel could not build this\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.kernelBuildFailedTitle');
+  }
+  if (/^Undo the last change, or adjust the values and try again\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.notice.kernelBuildFailedHint');
+  }
+  if (/^Select one body to pattern\.?$/i.test(trimmed)) {
+    return studioT(locale, 'prereq.reason.patternOneBody');
+  }
   if (/^Select one planar face to cut the vent grill into\.?$/i.test(trimmed)) {
     return studioT(locale, 'hud.vent.pickFace');
   }

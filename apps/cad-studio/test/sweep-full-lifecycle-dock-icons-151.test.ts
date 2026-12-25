@@ -528,3 +528,55 @@ test('#151 hygiene: en.json and ko.json have 100% key parity', () => {
   const koKeys = Object.keys(koLocale).sort();
   assert.deepEqual(enKeys, koKeys);
 });
+
+test('#1853 open and degenerate-collinear 64x0 mm line segments on Y=0 side face produce distinct 3D pipe endpoints', () => {
+  const sidePlane = {
+    origin: [0, 0, 0] as [number, number, number],
+    normal: [0, -1, 0] as [number, number, number],
+    xAxis: [1, 0, 0] as [number, number, number],
+  };
+
+  // Case A: Explicit open 2-point horizontal line segment (64x0 mm) on Y=0 side face
+  const openLineNode: SketchNode = {
+    kind: 'sketch',
+    plane: sidePlane,
+    profile: 'polygon',
+    points: [[0, 0], [64, 0]],
+    closed: false,
+  } as SketchNode;
+  const openDoc = { version: 1 as const, parameters: {}, nodes: [openLineNode] };
+  const openPath = sketchNodeToSweepPath3D(openDoc, 0);
+  assert.equal(openPath.ok, true);
+  if (!openPath.ok) return;
+  const openPts = openPath.path.controlPoints;
+  assert.deepEqual(openPts[0], [0, 0, 0]);
+  assert.deepEqual(openPts[openPts.length - 1], [64, 0, 0]);
+  const builtOpen = buildOpenPathSweepDocument(openDoc, 0, { profileKind: 'circle', diameterMm: 8, wallMm: 0 });
+  assert.equal(builtOpen.ok, true);
+  if (!builtOpen.ok) return;
+  const evOpen = evaluateDoc(builtOpen.nextDoc);
+  assert.equal(evOpen.bodies.length, 1);
+  assert.ok(computeMeshVolume(evOpen.bodies[0].mesh) > 2500, '64 mm Ø8 pipe volume must be ~3217 mm³');
+
+  // Case B: Degenerate collinear 3-point polygon with closed!==false (64x0 mm) on Y=0 side face
+  // Previously mapped via closedPolylineToNurbs3D to start=[32,0,0], end=[32,0,0] and failed kernel build!
+  const collinearClosedNode: SketchNode = {
+    kind: 'sketch',
+    plane: sidePlane,
+    profile: 'polygon',
+    points: [[0, 0], [64, 0], [32, 0]],
+  } as SketchNode;
+  const collinearDoc = { version: 1 as const, parameters: {}, nodes: [collinearClosedNode] };
+  const collinearPath = sketchNodeToSweepPath3D(collinearDoc, 0);
+  assert.equal(collinearPath.ok, true);
+  if (!collinearPath.ok) return;
+  const colPts = collinearPath.path.controlPoints;
+  assert.deepEqual(colPts[0], [0, 0, 0]);
+  assert.deepEqual(colPts[colPts.length - 1], [64, 0, 0]);
+  const builtCollinear = buildOpenPathSweepDocument(collinearDoc, 0, { profileKind: 'circle', diameterMm: 8, wallMm: 0 });
+  assert.equal(builtCollinear.ok, true);
+  if (!builtCollinear.ok) return;
+  const evCollinear = evaluateDoc(builtCollinear.nextDoc);
+  assert.equal(evCollinear.bodies.length, 1);
+  assert.ok(computeMeshVolume(evCollinear.bodies[0].mesh) > 2500, 'collinear 64x0 polygon pipe must build valid 3D solid');
+});

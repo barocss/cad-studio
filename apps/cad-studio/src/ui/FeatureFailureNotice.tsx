@@ -390,16 +390,27 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
 
 function localizeDiagnosticEntityChip(label: string, locale: StudioLocale): string {
   if (locale !== 'ko') return label;
-  return label
+  return translateHudStepText(locale, label)
+    .replace(/\bEdge\s*\(/gi, '모서리 (')
     .replace(/\bBox\s+(\d+)\b/g, '박스 $1')
     .replace(/\bCylinder\s+(\d+)\b/g, '원통 $1')
     .replace(/\bSphere\s+(\d+)\b/g, '구 $1')
+    .replace(/\bExtrude\s+(\d+)\b/g, '돌출 $1')
+    .replace(/\bHole\s+(\d+)\b/g, '구멍 $1')
+    .replace(/\bFillet\s+(\d+)\b/g, '필렛 $1')
+    .replace(/\bChamfer\s+(\d+)\b/g, '모따기 $1')
+    .replace(/\bShell\s+(\d+)\b/g, '쉘 $1')
+    .replace(/\bLinear Pattern\s+(\d+)\b/g, '선형 패턴 $1')
+    .replace(/\bBody\s*#?(\d+)\b/g, '바디 $1')
+    .replace(/\bSide\s+(\d+)\b/gi, '측면 $1')
     .replace(/\bTop face\b/gi, '윗면')
     .replace(/\bBottom face\b/gi, '아랫면')
     .replace(/\bFront face\b/gi, '앞면')
     .replace(/\bBack face\b/gi, '뒷면')
     .replace(/\bLeft face\b/gi, '왼쪽 면')
-    .replace(/\bRight face\b/gi, '오른쪽 면');
+    .replace(/\bRight face\b/gi, '오른쪽 면')
+    .replace(/\bFloor face\b/gi, '바닥면')
+    .replace(/\bHole wall\b/gi, '구멍 내벽');
 }
 
 export function localizeDiagnosticFeatureName(name: string, locale: StudioLocale): string {
@@ -694,8 +705,11 @@ export function FeatureFailureNotice({
 
       {(() => {
         const suppressZeroZeroMetrics = unit === 'mm' && kd.measured === 0 && kd.limit === 0;
+        const displayLimit = safeRepair && safeRepair.unit === unit && Number.isFinite(safeRepair.value)
+          ? safeRepair.value
+          : kd.limit;
         const showMeasured = kd.measured !== undefined && !suppressZeroZeroMetrics;
-        const showLimit = kd.limit !== undefined && !suppressZeroZeroMetrics;
+        const showLimit = displayLimit !== undefined && !suppressZeroZeroMetrics;
         if (!showMeasured && !showLimit && entities.length === 0) return null;
         return (
           <div className="hud-error-meta mono">
@@ -703,7 +717,7 @@ export function FeatureFailureNotice({
               <span>{metricLabels.measured}: {formatDiagnosticValue(kd.measured!, unit)}</span>
             )}
             {showLimit && (
-              <span>{metricLabels.limit}: {formatDiagnosticValue(kd.limit!, unit)}</span>
+              <span>{metricLabels.limit}: {formatDiagnosticValue(displayLimit!, unit)}</span>
             )}
             {entities.slice(0, 3).map(entity => {
               const label = localizeDiagnosticEntityChip(humanizeFaceName(entity.id, doc), locale);

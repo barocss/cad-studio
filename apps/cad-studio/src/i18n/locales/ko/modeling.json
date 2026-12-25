@@ -644,6 +644,7 @@
   "sweepInputs.rep.faceted": "다면체",
   "sweepInputs.rep.analytic": "해석적",
   "sweepInputs.rep.exact": "정밀",
+  "sweepInputs.degreeNurbs": "{degree}차 NURBS",
   "trimSurface.toolMode": "절단 방식",
   "trimSurface.toolMode.plane": "절단 평면",
   "trimSurface.toolMode.body": "절단 곡면 / 바디",

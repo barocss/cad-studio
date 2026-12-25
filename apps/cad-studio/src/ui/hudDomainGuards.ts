@@ -1,3 +1,4 @@
+import { CadPartLimits } from '@barocss/cad';
 import { resolvePlasticSplitSectionTitle } from './modelToolsRibbonPortal';
 import type { Active } from '../app/commandState';
 import { resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
@@ -495,7 +496,7 @@ export function resolveHudQuickSliderFallbackMax(params: {
   }
   if (previewError) {
     const safeBase = Number.isFinite(defaultNum) ? Math.abs(defaultNum as number) : 0;
-    return Math.max(25, Math.ceil(safeBase * 2.5));
+    return Math.min(CadPartLimits.length, Math.max(25, Math.ceil(safeBase * 2.5)));
   }
-  return Math.max(25, Math.ceil(Math.abs(curNum) * 2.5));
+  return Math.min(CadPartLimits.length, Math.max(25, Math.ceil(Math.abs(curNum) * 2.5)));
 }
