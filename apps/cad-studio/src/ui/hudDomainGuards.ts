@@ -105,6 +105,7 @@ export interface HudDomainGuardSnapshot {
   readonly meshPlanarValidation: PlanarAngleValidationResult | null;
   readonly meshHollowValidation: HollowWallThicknessCheckResult | null;
   readonly embossMaxSafeDepthMm: number | null;
+  readonly moveEdgeViolation: ReturnType<typeof resolveDirectMoveEdgeSafeLimit>;
   readonly domainBlocked: boolean;
   readonly domainErrorSummary: string | null;
 }
@@ -404,6 +405,7 @@ export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): H
     meshPlanarValidation,
     meshHollowValidation,
     embossMaxSafeDepthMm,
+    moveEdgeViolation,
     domainBlocked: Boolean(domainErrorSummary),
     domainErrorSummary,
   };

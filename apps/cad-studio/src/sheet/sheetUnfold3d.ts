@@ -127,15 +127,27 @@ export function buildUnfoldedSheet3DBody(body: BodyResult): BodyResult | null {
     { name: 'unfold.right', kind: 'planar' as const, normal: [1, 0, 0] as [number, number, number], area: h * t, centroid: [x1, origCy, (z0 + z1) * 0.5] as [number, number, number] },
   ];
 
+  const unfoldedBounds = { min: [x0, y0, z0] as [number, number, number], max: [x1, y1, z1] as [number, number, number] };
   return {
     ...body,
+    // Override folded nativeBounds so inspector & fitBounds read the unfolded blank's exact extents (#1603).
+    nativeBounds: unfoldedBounds,
+    centroid: [origCx, origCy, (z0 + z1) * 0.5] as [number, number, number],
     mesh: {
       ...body.mesh,
       positions,
       normals,
       indices,
       faceOfVertex,
-      bounds: { min: [x0, y0, z0], max: [x1, y1, z1] },
+      edgeLines: new Float32Array(edgeSegs),
+      edgeOfSegment: edgeOfVertex,
+      // Clear folded detail overrides (cylinderDetail / smoothDetail / loftDetail / bandDetail)
+      // so Viewport renders the unfolded flat plate instead of re-substituting the bent mesh (#1603).
+      smoothDetail: undefined,
+      loftDetail: undefined,
+      cylinderDetail: undefined,
+      bandDetail: undefined,
+      bounds: unfoldedBounds,
       faces: faces as unknown as BodyResult['mesh']['faces'],
       edges: edges as unknown as BodyResult['mesh']['edges'],
     },

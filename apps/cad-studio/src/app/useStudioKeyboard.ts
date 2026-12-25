@@ -713,8 +713,8 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
       const captureUndoRedoDir = resolveUndoRedoDirection(event);
       const isNodeEditorNumericTarget = Boolean(
         event.target instanceof HTMLInputElement
-        && event.target.inputMode === 'decimal'
-        && event.target.closest('.node-editor'),
+        && (event.target.inputMode === 'decimal' || event.target.type === 'number')
+        && (event.target.closest('.node-editor') || event.target.closest('[data-focus-scope="inspector"]')),
       );
       if (
         !current.current.dialog.blocked

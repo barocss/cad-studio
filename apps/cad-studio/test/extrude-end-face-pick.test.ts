@@ -90,5 +90,17 @@ test('#1478: Replace face accepts tilted planar face on another solid and enforc
   assert.equal(HUD_STEP_TEXT_I18N['Pick a tilted face on another solid.'], 'hud.stepText.pickTiltedFaceOtherSolid');
   assert.equal(t('ko', 'hud.step.referencePlane'), '참조 평면');
   assert.equal(t('ko', 'hud.stepText.pickTiltedFaceOtherSolid'), '다른 솔리드의 기울어진 면을 선택하세요.');
-  assert.equal(t('ko', 'refPick.replaceFaceHint'), '다른 솔리드의 기울어진 평면 면 하나를 선택하세요.');
+  assert.equal(t('ko', 'refPick.replaceFaceHint'), '다른 솔리드의 기울어진 평면 면 또는 독립된 열린 곡면 시트를 선택하세요.');
+
+  // #1600: Replace face must also accept an independent open surface sheet body hit in sourceExtrudeEndFace.
+  const fakeSheetBody = {
+    ...ev.bodies[1]!,
+    key: 'sheet1',
+    ref: { node: 4, side: 'solid' as const },
+    topology: { kind: 'sheet' as const, openEdges: 4, shells: 1 },
+  };
+  const sheetCtx = { ...ctx, bodies: [ev.bodies[0]!, fakeSheetBody] };
+  const sheetActive: Active = { cmd: replaceFaceCommand, values: {}, preview: 'input', ctx: sheetCtx };
+  const sheetHit = sourceExtrudeEndFace(sheetActive, sheetCtx.bodies, { face: { body: 1, face: 0 }, edge: null });
+  assert.deepEqual(sheetHit, { body: 1, face: 0 });
 });

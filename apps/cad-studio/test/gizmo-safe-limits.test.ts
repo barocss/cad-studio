@@ -1576,3 +1576,94 @@ test('Wave 19B (#1501): plastic-rest enforces parent-face Safe Limit (500mm bloc
   assert.equal(evBuilt.ok, true, 'Solid Card Guide build must evaluate cleanly');
   assert.ok((evBuilt.bodies[0].volume ?? 0) > (ev.bodies[0].volume ?? 0), 'Solid Card Guide must add twin guide rails volume');
 });
+
+test('Wave 26B regressions (#1603, #1604, #1600, #1563): Sheet 3D unfold, Box positive height, Thicken/Boolean NodeEditor, Dome gizmo gating', async () => {
+  const { buildUnfoldedSheet3DBody } = await import('../src/sheet/sheetUnfold3d');
+  const { createSliceStore, fieldRef } = await import('../src/state/store/createSlice');
+
+  // 1. #1603: buildUnfoldedSheet3DBody clears folded cylinderDetail/smoothDetail, emits edgeLines, and updates bounds & centroid.
+  const foldedSheet = {
+    key: 'sheet0',
+    ref: { node: 2, side: 'solid' as const },
+    volume: 5178,
+    area: 7200,
+    bounds: { min: [0, 0, 0] as [number, number, number], max: [60, 40, 20] as [number, number, number] },
+    centroid: [7, 9.14, 3.97] as [number, number, number],
+    flat: {
+      box: { min: [0, 0] as [number, number], max: [60, 57.53] as [number, number] },
+      thickness: 1.5,
+      bends: [{ a: [0, 40] as [number, number], b: [60, 40] as [number, number] }],
+      loops: [],
+    },
+    mesh: {
+      positions: new Float32Array(0),
+      normals: new Float32Array(0),
+      indices: new Uint32Array(0),
+      faceOfVertex: new Float32Array(0),
+      edgeLines: new Float32Array(0),
+      edgeOfSegment: new Float32Array(0),
+      bounds: { min: [0, 0, 0] as [number, number, number], max: [60, 40, 20] as [number, number, number] },
+      faces: [],
+      edges: [],
+      cylinderDetail: { baseChordErrorMM: 0.5, tiers: [{ chordErrorMM: 0.1 }] },
+      smoothDetail: { positions: new Float32Array(0) },
+    },
+  } as unknown as BodyResult;
+  const unfolded = buildUnfoldedSheet3DBody(foldedSheet);
+  assert.ok(unfolded, 'buildUnfoldedSheet3DBody must return unfolded body');
+  assert.equal(unfolded!.mesh.cylinderDetail, undefined, 'folded cylinderDetail must be cleared');
+  assert.equal(unfolded!.mesh.smoothDetail, undefined, 'folded smoothDetail must be cleared');
+  assert.ok(unfolded!.mesh.edgeLines.length > 0, 'unfolded edgeLines (12 outer + bend lines) must be populated');
+  assert.ok(Math.abs((unfolded!.mesh.bounds.max[0] - unfolded!.mesh.bounds.min[0]) - 60) < 1e-4);
+  assert.ok(Math.abs((unfolded!.mesh.bounds.max[1] - unfolded!.mesh.bounds.min[1]) - 57.53) < 1e-4);
+  assert.ok(Math.abs((unfolded!.mesh.bounds.max[2] - unfolded!.mesh.bounds.min[2]) - 1.5) < 1e-4);
+
+  // 2. #1604: Box primitive height Z must enforce positive (> 0), matching width and depth.
+  assert.equal(commandNumberRule('box', 'w'), 'positive');
+  assert.equal(commandNumberRule('box', 'd'), 'positive');
+  assert.equal(commandNumberRule('box', 'h'), 'positive');
+  assert.equal(commandNumberRule('extrude', 'h'), 'nonzero');
+
+  // 3. #1604 + #1563: NodeEditor field parity (Box Height Z, Thicken Direction, Boolean no duplicate keepTool).
+  const boxDoc = rectanglePart(32, 32, 20);
+  const boxNodes = boxDoc.nodes.map((n, i) => (i === 1 && n.kind === 'extrude' ? { ...n, made: { command: 'box', values: { w: 32, d: 32, h: 20 } } } : n));
+  const boxFields = augmentNodeEditorFields(
+    [{ kind: 'number', key: 'h', label: 'Distance', unit: 'mm', get: () => 20, set: ns => [...ns] }],
+    boxNodes,
+    1,
+    boxDoc,
+  );
+  assert.equal(boxFields.find(f => f.key === 'h')?.label, 'Height Z');
+
+  const thickenNodes = [
+    ...boxDoc.nodes,
+    { id: 'n2', kind: 'thicken' as const, parent: { node: 1, side: 'solid' as const }, thickness: 5, side: 'normal' as const },
+  ];
+  const thickenFields = augmentNodeEditorFields(
+    [{ kind: 'choice', key: 'side', label: 'Side', options: [{ value: 'normal', label: 'Normal' }], get: () => 'normal', set: ns => [...ns] }],
+    thickenNodes,
+    2,
+    boxDoc,
+  );
+  assert.equal(thickenFields.find(f => f.key === 'side')?.label, 'Direction');
+
+  const diffNodes = [
+    ...boxDoc.nodes,
+    { id: 'n2', kind: 'difference' as const, parent: { node: 1, side: 'solid' as const }, tool: { node: 1, side: 'solid' as const } },
+  ];
+  const diffFields = augmentNodeEditorFields(
+    [{ kind: 'choice', key: 'keepTool', label: 'Keep tool body', options: [], get: () => 'no', set: ns => [...ns] }],
+    diffNodes,
+    2,
+    boxDoc,
+  );
+  assert.equal(diffFields.filter(f => f.key === 'keepTool' || f.key === 'combineKeepTool').length, 1, 'keepTool row must not duplicate');
+
+  // 4. #1604: fieldRef synchronous slice store sanity check (foundation for non-doubling undo/redo).
+  const slice = createSliceStore({ undo: ['a', 'b'], redo: [] as string[] });
+  const undoRef = fieldRef(slice, 'undo');
+  const nextUndo = undoRef.current.slice(0, -1);
+  undoRef.current = nextUndo;
+  slice.patch({ undo: nextUndo });
+  assert.deepEqual(slice.get().undo, ['a']);
+});

@@ -234,6 +234,28 @@ export function buildCommandHandles(args: CommandHandleBuilderArgs): FeatureHand
       const offsetSpec = resolveOffsetFaceHandleSpec(active, bodies);
       return offsetSpec ? [offsetSpec] : rawCommandHandles;
     }
+    // 3D pull-direction indicator arrow for Split Face (`split-face`, #1600).
+    if (active?.cmd.id === 'split-face' && rawCommandHandles.length === 0 && active.values.method !== 'curve') {
+      const pick = active.ctx.selection.faces[0];
+      const body = pick ? (bodies[pick.body] ?? active.ctx.bodies[pick.body]) : undefined;
+      const face = pick && body ? body.mesh.faces[pick.face] : undefined;
+      if (face) {
+        const axis = String(active.values.pullAxis ?? 'z');
+        const dir: [number, number, number] =
+          axis === 'x' ? [1, 0, 0]
+          : axis === '-x' ? [-1, 0, 0]
+          : axis === 'y' ? [0, 1, 0]
+          : axis === '-y' ? [0, -1, 0]
+          : axis === '-z' ? [0, 0, -1]
+          : [0, 0, 1];
+        return [{
+          key: 'pullAxis',
+          at: [face.centroid[0], face.centroid[1], face.centroid[2]],
+          dir,
+          step: 1,
+        }];
+      }
+    }
     if (active?.cmd.id === 'loft' || active?.cmd.id === 'surface-loft') {
       const loftSpecs = resolveLoftHandleSpecs(active, bodies);
       return loftSpecs.length > 0 ? [...rawCommandHandles, ...loftSpecs] : rawCommandHandles;
