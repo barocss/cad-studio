@@ -50,14 +50,20 @@ const DEFAULT_PARAM_PREFIX: Readonly<Record<MainWorkspacePromotableNode['kind'],
   chamfer: 'C_CHF',
 };
 
-function friendlyFaceLabel(nativeName: string, index: number): string {
+type FaceLabelTranslator = (
+  key: 'mate.face.top' | 'mate.face.bottom' | 'mate.face.side' | 'plastic.face.side',
+  vars?: Record<string, string | number>,
+) => string;
+
+function friendlyFaceLabel(nativeName: string, index: number, t?: FaceLabelTranslator): string {
   const suffix = nativeName.split('.').slice(1).join('.') || nativeName;
   const cleaned = suffix.replace(/#\d+$/g, '');
-  if (cleaned === 'top') return 'Top face';
-  if (cleaned === 'bottom') return 'Bottom face';
+  if (cleaned === 'top') return t ? t('mate.face.top') : 'Top face';
+  if (cleaned === 'bottom') return t ? t('mate.face.bottom') : 'Bottom face';
   if (/^side\d*$/.test(cleaned)) {
     const n = cleaned.replace('side', '');
-    return n ? `Side face ${Number(n) + 1}` : 'Side face';
+    if (n) return t ? t('mate.face.side', { n: Number(n) + 1 }) : `Side face ${Number(n) + 1}`;
+    return t ? t('plastic.face.side') : 'Side face';
   }
   return `Face ${index + 1} (${cleaned})`;
 }
@@ -85,7 +91,11 @@ export function resolveOutputKeyForBody(doc: StudioDoc, body: BodyResult | undef
 }
 
 /** Discover distinct native face names on a given output body for live direct push-pull. */
-export function listOutputFaceOptions(doc: StudioDoc, outputKey: string): readonly OutputFaceOption[] {
+export function listOutputFaceOptions(
+  doc: StudioDoc,
+  outputKey: string,
+  t?: FaceLabelTranslator,
+): readonly OutputFaceOption[] {
   if (!outputKey || !doc.outputs[outputKey]) return [];
   const ev = evaluateDoc(doc, 1, 4, false);
   if (!ev.ok) return [];
@@ -101,7 +111,7 @@ export function listOutputFaceOptions(doc: StudioDoc, outputKey: string): readon
     seen.add(nativeName);
     out.push({
       nativeName,
-      label: friendlyFaceLabel(nativeName, out.length),
+      label: friendlyFaceLabel(nativeName, out.length, t),
     });
   }
   return out;

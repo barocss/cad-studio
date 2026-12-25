@@ -241,7 +241,8 @@ export function StudioLeftPanel({
         sketchSession.finishSketch();
       }
       if (c.workspace !== 'Design' && c.workspace !== 'Assemble') {
-        c.requestWorkspace('Design');
+        const hasAssembly = (c.docNow.current.instances?.length ?? 0) > 0;
+        c.requestWorkspace(hasAssembly ? 'Assemble' : 'Design');
         onChangeInspectRailMode?.(true);
         return;
       }

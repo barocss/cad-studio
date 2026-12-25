@@ -410,6 +410,7 @@
   "labs.direct.bindParamOpt": "Bind Param (opt.)",
   "labs.direct.bindParamPlaceholder": "e.g. PULL_1",
   "labs.direct.applyPushPull": "Apply Push-Pull",
+  "labsWorkbench.label.direct-modeling": "Direct Modeling & Heal",
   "labsWorkbench.label.engineering-calculators": "Bolt & Heatsink Calc",
   "labsWorkbench.label.sheet-metal-nesting": "Sheet Relief & Nesting",
   "labsWorkbench.label.assembly-kinematics": "3D Kinematics & Sweep",

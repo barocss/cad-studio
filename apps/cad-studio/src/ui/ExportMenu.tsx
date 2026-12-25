@@ -22,6 +22,8 @@ const EXPORT_ITEM_LABEL_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.f
   'release-evidence-bundle': 'export.item.releasePack',
   'editable-copy': 'export.item.editableCopy',
   iges: 'export.item.iges',
+  urdf: 'export.item.urdf',
+  mjcf: 'export.item.mjcf',
 });
 
 const EXPORT_ITEM_DESC_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -36,6 +38,8 @@ const EXPORT_ITEM_DESC_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.fr
   'release-evidence-bundle': 'export.desc.releasePack',
   'editable-copy': 'export.desc.editableCopy',
   iges: 'export.desc.iges',
+  urdf: 'export.desc.urdf',
+  mjcf: 'export.desc.mjcf',
 });
 
 const CACHE_MODES: ReadonlyArray<readonly [CacheSaveMode, StudioI18nKey, StudioI18nKey]> = Object.freeze([

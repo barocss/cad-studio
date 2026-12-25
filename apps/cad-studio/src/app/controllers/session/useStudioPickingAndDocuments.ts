@@ -486,7 +486,16 @@ export function useStudioPickingAndDocuments({ options, core, lifecycle, evalAnd
     },
     worker: { engine, workerSessionNow, nextRevision: () => revision.current++, stopImport },
     changes: {
-      replaceDoc, setDocState, setFileName, setDirty,
+      replaceDoc: (next: StudioDoc) => {
+        const ok = replaceDoc(next);
+        // Opening a robot/assembly document from Design (e.g. SCARA, Gantry, 6R samples)
+        // must automatically switch to the Assemble workspace so the 3D model and Joints panel appear immediately (#1875, #1881).
+        if (ok && (next.instances?.length ?? 0) > 0 && next.robot) {
+          setWorkspace('Assemble');
+        }
+        return ok;
+      },
+      setDocState, setFileName, setDirty,
       onTaskRunReopened: run => { setReopenedTaskRun(run); setChat(true); },
       onTaskRunDecided: setDecidedTaskRun,
       onCheckpointOpened: review => { setCheckpointReview(review); setVersionsOpen(true); setLeftPanelTab('versions'); setBrowserOpen(true); if (review.localRun) layout.setDockSheet(true); },

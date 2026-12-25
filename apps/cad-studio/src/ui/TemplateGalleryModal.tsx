@@ -192,11 +192,15 @@ export function TemplateGalleryModal({
       kind: 'lazy',
       entry,
     }));
-    const robots: GalleryActionItem[] = ROBOT_SAMPLES.map(sample => ({
-      ...templateMetaForRobot(sample.id, sample.title, sample.about),
-      kind: 'robot',
-      sample,
-    }));
+    const robots: GalleryActionItem[] = ROBOT_SAMPLES.map(sample => {
+      const titleKey = `robot.sample.${sample.id}.title` as Parameters<typeof t>[0];
+      const aboutKey = `robot.sample.${sample.id}.about` as Parameters<typeof t>[0];
+      return {
+        ...templateMetaForRobot(sample.id, t(titleKey) || sample.title, t(aboutKey) || sample.about),
+        kind: 'robot',
+        sample,
+      };
+    });
     const builtIn: GalleryActionItem[] = BUILT_IN.map(entry => ({
       ...templateMetaForEntry(entry.name, entry.description, 'starters', locale),
       kind: 'lazy',

@@ -312,18 +312,24 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
           <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
             {t('robot.samples.menuTitle')}
           </div>
-          {ROBOT_SAMPLES.map(sample => (
-            <DropdownMenuItem
-              key={sample.id}
-              data-projects-menu-robot-sample={sample.id}
-              onSelect={() => {
-                void robotSampleFile(sample).then(f => file.open(f, null));
-              }}
-            >
-              <Icon name="precision_manufacturing" small />
-              <span className="flex-1 truncate" title={sample.about}>{sample.title}</span>
-            </DropdownMenuItem>
-          ))}
+          {ROBOT_SAMPLES.map(sample => {
+            const titleKey = `robot.sample.${sample.id}.title` as Parameters<typeof t>[0];
+            const aboutKey = `robot.sample.${sample.id}.about` as Parameters<typeof t>[0];
+            const label = t(titleKey) || sample.title;
+            const about = t(aboutKey) || sample.about;
+            return (
+              <DropdownMenuItem
+                key={sample.id}
+                data-projects-menu-robot-sample={sample.id}
+                onSelect={() => {
+                  void robotSampleFile(sample).then(f => file.open(f, null));
+                }}
+              >
+                <Icon name="precision_manufacturing" small />
+                <span className="flex-1 truncate" title={about}>{label}</span>
+              </DropdownMenuItem>
+            );
+          })}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             data-projects-menu-item="documents-versions"

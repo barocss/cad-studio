@@ -4108,6 +4108,8 @@
 
 .studio.ia-3panel:has(.viewport-notice-slot .toast) [data-recovery-reopen='true'] {
   bottom: 184px;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* Solid opaque card for Section View out-of-bounds notice, lifted clear above bottom timeline (#1516) */

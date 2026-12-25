@@ -46,7 +46,7 @@ export function DirectModelingLabPanel({ doc, onCommit }: DirectModelingLabPanel
   // Hybrid Direct-to-History Bridge state
   const outputKeys = useMemo(() => listDocumentOutputKeys(doc), [doc]);
   const [outputKey, setOutputKey] = useState<string>(() => outputKeys[0] ?? '');
-  const faceOptions = useMemo(() => listOutputFaceOptions(doc, outputKey), [doc, outputKey]);
+  const faceOptions = useMemo(() => listOutputFaceOptions(doc, outputKey, t), [doc, outputKey, t]);
   const [faceName, setFaceName] = useState<string>(() => faceOptions[0]?.nativeName ?? '');
   const [distanceText, setDistanceText] = useState('2');
   const [paramNameText, setParamNameText] = useState('');

@@ -9,7 +9,8 @@ import { sweepTimed, type TimedSweep } from '@barocss/cad-model/robot/ccd';
 import { collectRobotPartMeshes, type EngineClient } from '../engine/client';
 import { JointsPanelLive } from '../ui/JointsPanelLive';
 import { draftPath, pathLimits, refuseMotionSweep, timedMotion, type LoopMotionContext } from '../state/motion';
-import { poseKinematics, type useJoints } from '../state/useJoints';
+import { gearLinesAt, poseKinematics, solveInteractiveJointPose, type useJoints } from '../state/useJoints';
+import { loopCloserOf } from '@barocss/cad-model/robot/loop';
 import type { RobotExportController } from './useRobotExports';
 import { applyJointLimitToDoc, clampJointPoseToSettings, type JointSettingsWithActuator } from '../assembly/jointLimitEditor';
 import {
@@ -21,7 +22,7 @@ import { buildServoBracketInstance } from '../robotics/servoCatalog';
 import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { applyJointPoseToDoc, instancePoses, mergeAbsoluteJointPose, readCommittedJointPose, subtractCommittedJointPose } from '../viewport/instancePose';
-import { clampJointValueAtContact, evaluateLiveAssemblyInterference, type InterferenceBox3D } from '../assembly/liveJointInterference';
+import { canonicalInterferencePairKey, clampJointValueAtContact, evaluateLiveAssemblyInterference, type InterferenceBox3D } from '../assembly/liveJointInterference';
 import { useStoreValue } from '../state/valueStore';
 
 import type { RecordVideoOptions } from '../viewport/useRenderPlayback';
@@ -84,7 +85,7 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
   }, [contactStop]);
   const livePose = useStoreValue(poseStore);
   const evaluateInterferenceAt = useCallback((poseValues: Record<string, number>) => {
-    if (!jointTree) return { clashCount: 0, pairs: [], totalOverlapVolumeMm3: 0 };
+    if (!jointTree || !robotReady) return { clashCount: 0, pairs: [], totalOverlapVolumeMm3: 0 };
     const fk = poseKinematics(jointTree, poseValues);
     const placed = (doc.instances ?? []).map(i => ({
       id: i.id,
@@ -101,8 +102,22 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
         transform: transforms.get(i.id) ?? null,
       })),
     ];
-    return evaluateLiveAssemblyInterference(parts);
-  }, [jointTree, doc.instances, instanceBodies, bodies]);
+    // Exclude properly meshed gear-coupled part pairs whose tooth addenda intentionally overlap in AABB space (#1881).
+    let ignoredPairs: Set<string> | undefined;
+    if (jointTree.couplings.length > 0) {
+      const jointChildByKey = new Map(jointTree.joints.map(j => [j.key, j.child]));
+      for (const g of gearLinesAt(jointTree, fk)) {
+        if (!g.held) continue;
+        const partA = jointChildByKey.get(g.leader);
+        const partB = jointChildByKey.get(g.follower);
+        if (partA && partB && partA !== partB) {
+          if (!ignoredPairs) ignoredPairs = new Set<string>();
+          ignoredPairs.add(canonicalInterferencePairKey(partA, partB));
+        }
+      }
+    }
+    return evaluateLiveAssemblyInterference(parts, 0.05, ignoredPairs);
+  }, [jointTree, robotReady, doc.instances, instanceBodies, bodies]);
   const liveClash = evaluateInterferenceAt(livePose);
   useEffect(() => {
     if (!onHighlightInterference) return;
@@ -180,7 +195,27 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
         onCommitJointPose={(k, absVal) => {
           stopMotion();
           setJointPlaying(null);
-          const nextAbsolute = { ...mergeAbsoluteJointPose(committedPose, poseStore.get()), [k]: absVal };
+          const prevDelta = poseStore.get();
+          let nextAbsolute = { ...mergeAbsoluteJointPose(committedPose, prevDelta), [k]: absVal };
+          // Closed kinematic loops (e.g. 4-bar linkage) must solve dependent follower joint angles
+          // via `closeLoops` before baking placements so pin joints never detach on Apply (#1881).
+          if (jointTree.loops.length > 0 && loopMotionContext) {
+            let closer: ReturnType<typeof loopCloserOf> | null = null;
+            try {
+              closer = loopCloserOf(loopMotionContext.doc, jointTree);
+            } catch {
+              closer = null;
+            }
+            if (closer) {
+              const targetDelta = subtractCommittedJointPose(nextAbsolute, committedPose);
+              const solved = solveInteractiveJointPose(jointTree, prevDelta, targetDelta, closer);
+              if (!solved.ok) {
+                reportMotionError(solved.error);
+                return;
+              }
+              nextAbsolute = mergeAbsoluteJointPose(committedPose, solved.pose);
+            }
+          }
           if (!canChangeDocument()) {
             setJointValues(subtractCommittedJointPose(nextAbsolute, committedPose));
             return;
