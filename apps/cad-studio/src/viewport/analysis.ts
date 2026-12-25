@@ -10,13 +10,15 @@ import type {
   SurfaceAnalysisPullAxis,
 } from '@barocss/gpu/viewer';
 
+export type StudioCurvatureMetric = SurfaceAnalysisCurvatureMetric | 'radius';
+
 export interface SurfaceAnalysisSettings {
   readonly zebraAxis: SurfaceAnalysisAxis;
   readonly zebraStripes: number;
   readonly draftPullAxis: SurfaceAnalysisPullAxis;
   readonly draftAngle: number;
   readonly curvatureScale: number;
-  readonly curvatureMetric: SurfaceAnalysisCurvatureMetric;
+  readonly curvatureMetric: StudioCurvatureMetric;
 }
 
 export const DEFAULT_SURFACE_ANALYSIS_SETTINGS: SurfaceAnalysisSettings = {
@@ -42,7 +44,7 @@ export type Analysis =
   | 'curvature'
   | { readonly kind: 'zebra'; readonly axis?: SurfaceAnalysisAxis; readonly stripeCount?: number; readonly contrast?: number }
   | { readonly kind: 'draft'; readonly pullAxis?: SurfaceAnalysisPullAxis; readonly draftAngle?: number }
-  | { readonly kind: 'curvature'; readonly curvatureScale?: number; readonly curvatureMetric?: SurfaceAnalysisCurvatureMetric }
+  | { readonly kind: 'curvature'; readonly curvatureScale?: number; readonly curvatureMetric?: StudioCurvatureMetric }
   | { readonly kind: 'overhang'; readonly sinLimit: number; readonly bedZ: number };
 
 export function analysisKeyOf(mode: Analysis | null): string | null {
@@ -71,7 +73,11 @@ export function surfaceAnalysisOptionsOf(mode: Analysis | null): SurfaceAnalysis
     case 'draft':
       return { mode: 'draft', pullAxis: mode.pullAxis, draftAngle: mode.draftAngle };
     case 'curvature':
-      return { mode: 'curvature', curvatureScale: mode.curvatureScale, curvatureMetric: mode.curvatureMetric };
+      return {
+        mode: 'curvature',
+        curvatureScale: mode.curvatureScale,
+        curvatureMetric: mode.curvatureMetric === 'radius' ? 'max' : mode.curvatureMetric,
+      };
     case 'overhang':
       return null;
   }

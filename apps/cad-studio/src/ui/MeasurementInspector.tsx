@@ -32,6 +32,7 @@ import { useSolvedAssemblyStateForDoc } from '../assembly/useSolvedAssemblyState
 import { measureSecondaryText, useMeasureSecondaryUnit } from './measureSecondaryUnits';
 import {
   computeBoreCenterInfo,
+  computeCylinderFaceMetrics,
   computeDihedralAngleInfo,
   computeWorldDeltas,
   copyMeasurementText,
@@ -466,18 +467,33 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
               const slot = k ? t('measure.to') : t('measure.from');
               if (!item || !it) return null;
               const slotKey = k ? 'to' : 'from';
+              const cylMetrics = item.pick.face !== undefined
+                ? computeCylinderFaceMetrics(item.mesh, item.pick.face)
+                : null;
+              const effectiveArea = cylMetrics ? cylMetrics.analyticArea : it.area;
+              const areaIsMeshApprox = !cylMetrics && it.areaBasis === 'display mesh';
+              const centerAxisText = cylMetrics
+                ? `X ${measureQuantityText(mmToDisplayUnit(cylMetrics.centerAxisPoint[0], displayUnit), isInch ? 3 : 2)}, Y ${measureQuantityText(mmToDisplayUnit(cylMetrics.centerAxisPoint[1], displayUnit), isInch ? 3 : 2)}, Z ${measureQuantityText(mmToDisplayUnit(cylMetrics.centerAxisPoint[2], displayUnit), isInch ? 3 : 2)} ${lenUnit}`
+                : null;
+              const centerAxisCopy = cylMetrics
+                ? `${formatCopyableScalar(cylMetrics.centerAxisPoint[0], 3)}, ${formatCopyableScalar(cylMetrics.centerAxisPoint[1], 3)}, ${formatCopyableScalar(cylMetrics.centerAxisPoint[2], 3)}`
+                : '';
               return <div key={k} className="measure-item">
                 <div className="kv">{slot} <b>{localizeMeasureEntityLabel(it.label, t)}</b></div>
                 <div className="kv">{t('measure.body')} <b>{target.label} ({target.occurrence ? target.occurrence.id + '/' : ''}{target.body})</b></div>
                 {it.length !== undefined && (
                   <div className="kv">{t('measure.length')} <b>{fmtLen(it.length, 2)}{it.lengthBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}{extra(it.length)}</b><CopyMeasureButton id={`${slotKey}-length`} label={`${slot} ${t('measure.length')}`} value={formatCopyableScalar(it.length, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
                 )}
-                {it.area !== undefined && (
-                  <div className="kv">{t('measure.area')} <b>{fmtArea(it.area, 2)}{it.areaBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}{extra(it.area, 'area')}</b><CopyMeasureButton id={`${slotKey}-area`} label={`${slot} ${t('measure.area')}`} value={formatCopyableScalar(it.area, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+                {effectiveArea !== undefined && (
+                  <div className="kv">{t('measure.area')} <b>{fmtArea(effectiveArea, 2)}{areaIsMeshApprox ? ` ${t('measure.meshSuffix')}` : ''}{extra(effectiveArea, 'area')}</b><CopyMeasureButton id={`${slotKey}-area`} label={`${slot} ${t('measure.area')}`} value={formatCopyableScalar(effectiveArea, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
                 )}
                 {it.radius !== undefined && <>
                   <div className="kv">{t('measure.radius')} <b>{fmtLen(it.radius, 3)}{extra(it.radius)}</b><CopyMeasureButton id={`${slotKey}-radius`} label={`${slot} ${t('measure.radius')}`} value={formatCopyableScalar(it.radius, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
                   <div className="kv">{t('measure.diameter')} <b>Ø {fmtLen(it.radius * 2, 3)}{extra(it.radius * 2)}</b><CopyMeasureButton id={`${slotKey}-diameter`} label={`${slot} ${t('measure.diameter')}`} value={formatCopyableScalar(it.radius * 2, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+                </>}
+                {cylMetrics && <>
+                  <div className="kv" data-measure-center-axis="true">{t('measure.centerAxis')} <b>{centerAxisText}</b><CopyMeasureButton id={`${slotKey}-center-axis`} label={`${slot} ${t('measure.centerAxis')}`} value={centerAxisCopy} copiedKey={copiedKey} onCopy={copy} /></div>
+                  <div className="kv" data-measure-circumference="true">{t('measure.circumference')} <b>{fmtLen(cylMetrics.circumference, 2)}{extra(cylMetrics.circumference)}</b><CopyMeasureButton id={`${slotKey}-circumference`} label={`${slot} ${t('measure.circumference')}`} value={formatCopyableScalar(cylMetrics.circumference, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
                 </>}
               </div>;
             })}

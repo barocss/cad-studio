@@ -466,6 +466,156 @@ function buildAngleOverlay(
   return null;
 }
 
+interface CylinderFaceGeometry {
+  readonly origin: Vec3;
+  readonly axis: Vec3;
+  readonly radius: number;
+  readonly tMin: number;
+  readonly tMax: number;
+}
+
+function extractCylinderFaceGeometry(item: MeasureOverlayItem): CylinderFaceGeometry | null {
+  if (item.pick.face === undefined) return null;
+  const face = item.mesh.faces[item.pick.face];
+  if (!face) return null;
+  let origin: Vec3 | null = null;
+  let rawAxis: Vec3 | null = null;
+  let radius = 0;
+  if (face.exact?.kind === 'cylinder' && face.exact.r > 1e-6) {
+    origin = face.exact.c;
+    rawAxis = face.exact.a;
+    radius = face.exact.r;
+  } else if (face.radius !== undefined && face.radius > 1e-6) {
+    const axisInfo = roundFaceAxis(item.mesh, item.pick.face);
+    if (axisInfo) {
+      origin = axisInfo.point;
+      rawAxis = axisInfo.dir;
+      radius = face.radius;
+    }
+  }
+  if (!origin || !rawAxis || !(radius > 1e-6)) return null;
+  const axis = safeUnit(rawAxis);
+  if (!axis) return null;
+
+  let tMin = Infinity;
+  let tMax = -Infinity;
+  const { positions, faceOfVertex } = item.mesh;
+  if (positions && faceOfVertex) {
+    for (let v = 0; v < faceOfVertex.length; v++) {
+      if (faceOfVertex[v] !== item.pick.face) continue;
+      const vi = v * 3;
+      const t = (positions[vi]! - origin[0]) * axis[0]
+        + (positions[vi + 1]! - origin[1]) * axis[1]
+        + (positions[vi + 2]! - origin[2]) * axis[2];
+      if (t < tMin) tMin = t;
+      if (t > tMax) tMax = t;
+    }
+  }
+  if (!Number.isFinite(tMin) || !Number.isFinite(tMax)) {
+    const t = dot(sub(face.centroid, origin), axis);
+    tMin = t;
+    tMax = t;
+  }
+  return { origin, axis, radius, tMin, tMax };
+}
+
+/**
+ * Computes exact analytic 3D witness anchor points `(a, b)` on two cylindrical walls along
+ * the shortest line connecting their axes so 3D dimension lines never drift to bounding-box
+ * corners or arbitrary mesh seam vertices (#1755).
+ */
+export function resolveCylinderPairWitnessPoints(
+  itemA: MeasureOverlayItem | null | undefined,
+  itemB: MeasureOverlayItem | null | undefined,
+): { readonly a: Vec3; readonly b: Vec3; readonly distanceMm: number } | null {
+  if (!itemA || !itemB) return null;
+  const cylA = extractCylinderFaceGeometry(itemA);
+  const cylB = extractCylinderFaceGeometry(itemB);
+  if (!cylA || !cylB) return null;
+
+  const uA = cylA.axis;
+  const alignSign = dot(uA, cylB.axis) >= 0 ? 1 : -1;
+  const uB = scaleVec(cylB.axis, alignSign);
+  const parallelDot = Math.abs(dot(uA, uB));
+
+  if (parallelDot > 1 - 1e-4) {
+    // Parallel cylindrical axes (e.g. two through-holes on a plate).
+    const w = sub(cylB.origin, cylA.origin);
+    const wAxial = dot(w, uA);
+    const perp = sub(w, scaleVec(uA, wAxial));
+    const axisDist = len(perp);
+
+    // Express B's axial span in A's parameter coordinate `s` along `uA`.
+    const bTMin = alignSign > 0 ? cylB.tMin : -cylB.tMax;
+    const bTMax = alignSign > 0 ? cylB.tMax : -cylB.tMin;
+    const bInAMin = wAxial + bTMin;
+    const bInAMax = wAxial + bTMax;
+    const ovMin = Math.max(cylA.tMin, bInAMin);
+    const ovMax = Math.min(cylA.tMax, bInAMax);
+
+    let sA: number;
+    let sB: number;
+    if (ovMax >= ovMin - 1e-5) {
+      // Overlapping axial heights: place anchors on the exposed upper rim (higher Z) so the
+      // 3D dimension arrow sits cleanly across the hole openings rather than buried inside.
+      const pMin = addVec(cylA.origin, scaleVec(uA, ovMin));
+      const pMax = addVec(cylA.origin, scaleVec(uA, ovMax));
+      sA = pMax[2] >= pMin[2] - 1e-4 ? ovMax : ovMin;
+      sB = sA;
+    } else if (cylA.tMax < bInAMin) {
+      sA = cylA.tMax;
+      sB = bInAMin;
+    } else {
+      sA = cylA.tMin;
+      sB = bInAMax;
+    }
+
+    const pAxisA = addVec(cylA.origin, scaleVec(uA, sA));
+    const pAxisB = addVec(addVec(cylA.origin, scaleVec(uA, sB)), perp);
+
+    if (axisDist > cylA.radius + cylB.radius + 1e-6) {
+      const dir = safeUnit(perp);
+      if (!dir) return null;
+      const a = addVec(pAxisA, scaleVec(dir, cylA.radius));
+      const b = addVec(pAxisB, scaleVec(dir, -cylB.radius));
+      return { a, b, distanceMm: len(sub(b, a)) };
+    }
+    if (axisDist < 1e-4 && Math.abs(cylA.radius - cylB.radius) > 1e-6) {
+      // Coaxial nested cylinders (e.g. concentric bore & boss).
+      const dir = anyPerpendicularUnit(uA);
+      const a = addVec(pAxisA, scaleVec(dir, cylA.radius));
+      const b = addVec(pAxisB, scaleVec(dir, cylB.radius));
+      return { a, b, distanceMm: len(sub(b, a)) };
+    }
+    return null;
+  }
+
+  // Non-parallel (skew / intersecting) cylindrical axes: closest points between axis segments.
+  const w0 = sub(cylA.origin, cylB.origin);
+  const bDot = dot(uA, uB);
+  const denom = 1 - bDot * bDot;
+  if (!(denom > 1e-8)) return null;
+  const d0 = dot(uA, w0);
+  const e0 = dot(uB, w0);
+  const sRaw = (bDot * e0 - d0) / denom;
+  const tRaw = (e0 - bDot * d0) / denom;
+  const s = Math.max(cylA.tMin, Math.min(cylA.tMax, sRaw));
+  const bMin = alignSign > 0 ? cylB.tMin : -cylB.tMax;
+  const bMax = alignSign > 0 ? cylB.tMax : -cylB.tMin;
+  const t = Math.max(bMin, Math.min(bMax, tRaw));
+  const pAxisA = addVec(cylA.origin, scaleVec(uA, s));
+  const pAxisB = addVec(cylB.origin, scaleVec(uB, t));
+  const diff = sub(pAxisB, pAxisA);
+  const radialA = safeUnit(sub(diff, scaleVec(uA, dot(diff, uA))));
+  const radialB = safeUnit(sub(scaleVec(diff, -1), scaleVec(uB, dot(scaleVec(diff, -1), uB))));
+  if (!radialA || !radialB) return null;
+  const a = addVec(pAxisA, scaleVec(radialA, cylA.radius));
+  const b = addVec(pAxisB, scaleVec(radialB, cylB.radius));
+  const distanceMm = len(sub(b, a));
+  if (!(distanceMm > 1e-6)) return null;
+  return { a, b, distanceMm };
+}
+
 /** Build the structured 3D viewport dimension overlay (distance, angle, or diameter). */
 export function buildMeasureOverlay({
   targets,
@@ -491,7 +641,12 @@ export function buildMeasureOverlay({
 
   // Distance arrow (`◀── X mm ──▶`) with direct click-to-edit affordance for body-translate or parallel-face driving.
   if (measured.distance > 1e-6) {
-    const valueMm = resolvePrimaryMeasuredDistance(measured).value;
+    const cylWitness = items && items.length === 2
+      ? resolveCylinderPairWitnessPoints(items[0], items[1])
+      : null;
+    const anchorA = cylWitness ? cylWitness.a : measured.a;
+    const anchorB = cylWitness ? cylWitness.b : measured.b;
+    const valueMm = cylWitness ? cylWitness.distanceMm : resolvePrimaryMeasuredDistance(measured).value;
     const drivePlan = canDriveParallel ? resolveParallelFaceDrivePlan(targets, items, measured) : null;
     const drivable = canDriveDistance
       ? Object.freeze({ currentMm: valueMm, mode: 'body-translate' as const })
@@ -504,10 +659,10 @@ export function buildMeasureOverlay({
         : undefined;
     return Object.freeze({
       kind: 'distance' as const,
-      a: measured.a,
-      b: measured.b,
+      a: anchorA,
+      b: anchorB,
       valueMm,
-      label: formatOverlayLength(valueMm, units, approximate ? '≈' : ''),
+      label: formatOverlayLength(valueMm, units, !cylWitness && approximate ? '≈' : ''),
       ...(secondaryAngle ? { secondaryAngle } : {}),
       drivable,
     });
