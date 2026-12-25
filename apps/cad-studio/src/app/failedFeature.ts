@@ -104,6 +104,15 @@ const APPENDED_PREVIEW_KINDS = new Set<ModelNode['kind']>([
   'sheet-jog',
   'sheet-path-flange',
   'sheet-lofted-flange',
+  'gear',
+  'internal-gear',
+  'bevel-gear',
+  'worm-wheel',
+  'sprocket',
+  'pulley',
+  'belt',
+  'shaft',
+  'bearing',
 ]);
 
 /** Resolve a reported feature in the evaluated input and the command's accepted history. */

@@ -25,6 +25,8 @@ export interface MateDraftPreview {
   readonly mate: Mate;
   readonly extraMates?: readonly Mate[];
   readonly instances: PartInstance[];
+  /** Non-empty when adding this mate over-constrains a previously movable part down to 0 DOF (fixed) (#1815). */
+  readonly overconstrainedWarning?: string;
 }
 export interface MateDraft {
   kind: MateDraftKind;
@@ -315,7 +317,21 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
     const mate: Mate = home !== undefined ? { ...rawMate, home } : rawMate;
     const why = mateRefusal(mate, fa, fb);
     if (why) return fail(why);
-    const beforeProblems = new Set(solve(instances, mates).problems.map(p => p.mate));
+    const beforeSolved = solve(instances, mates);
+    const beforeProblems = new Set(beforeSolved.problems.map(p => p.mate));
+    const movingHostId = hostOf(mate.b.part);
+    const beforeFreedom = movingHostId !== BASE ? beforeSolved.freedom[movingHostId] : undefined;
+    const beforeDof = beforeFreedom ? beforeFreedom.slides + beforeFreedom.turns : null;
+    const movingPartName = instances.find(i => i.id === movingHostId)?.name ?? movingHostId;
+    const overconstrainedWarningFor = (solvedFreedom: Record<string, Freedom>): string | undefined => {
+      if (beforeDof === null || beforeDof <= 0) return undefined;
+      const afterFreedom = solvedFreedom[movingHostId];
+      const afterDof = afterFreedom ? afterFreedom.slides + afterFreedom.turns : 0;
+      if (afterDof === 0 && (d.kind === 'revolute' || d.kind === 'slider')) {
+        return studioT(loadStudioLocale(), 'mate.overconstrainedWarning', { part: movingPartName });
+      }
+      return undefined;
+    };
     const r = solve(instances, [...mates, mate]);
     const problem = r.problems.find(p => p.mate === mate.id) ?? r.problems.find(p => !beforeProblems.has(p.mate));
     if (r.pending) return fail('The parts’ faces are still being read. Click the face again in a moment.');
@@ -345,6 +361,7 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
             tableFor,
           );
           if (!companionPatternWhy) {
+            const overconstrainedWarning = overconstrainedWarningFor(solvedWithCompanion.freedom);
             return {
               ok: true,
               preview: {
@@ -352,13 +369,23 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
                 mate,
                 extraMates: [companion],
                 instances: solvedWithCompanion.instances,
+                ...(overconstrainedWarning ? { overconstrainedWarning } : {}),
               },
             };
           }
         }
       }
     }
-    return { ok: true, preview: { resolvedKind: kind, mate, instances: r.instances } };
+    const overconstrainedWarning = overconstrainedWarningFor(r.freedom);
+    return {
+      ok: true,
+      preview: {
+        resolvedKind: kind,
+        mate,
+        instances: r.instances,
+        ...(overconstrainedWarning ? { overconstrainedWarning } : {}),
+      },
+    };
   };
 
   /** Stages a two-pick draft into live preview state so the user can inspect/flip before committing (#1028). */

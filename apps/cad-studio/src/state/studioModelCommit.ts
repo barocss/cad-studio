@@ -43,7 +43,27 @@ export function commitStudioModel({ next, mode, source, changes }: ModelCommit):
     node.kind !== 'sketch' && node.kind !== 'driven-sketch' && !retainedFeatures.has(featureId(doc.nodes, marker + i))).length : 0;
 
   // Commands write an evaluated view. Whole files and proposal replay already carry authored state.
-  if (!whole && !authored) next = carryOver(next, source.evaluated(), doc);
+  if (!whole && !authored) {
+    const evaluated = source.evaluated();
+    const bodiesModifiedByCommand = next.bodies !== evaluated.bodies;
+    next = carryOver(next, evaluated, doc);
+    // When a command (e.g. belt-drive material defaults) creates a new `next.bodies` map from `evaluated.bodies`,
+    // `carryOver` skips `doc.bodies` and would silently unhide previously hidden unrelated bodies (#1813).
+    // Preserve authored `doc.bodies` entries (especially `hidden: true`) for keys the command did not explicitly touch.
+    if (bodiesModifiedByCommand && doc.bodies && doc.bodies !== evaluated.bodies) {
+      const mergedBodies: NonNullable<StudioDoc['bodies']> = { ...doc.bodies };
+      for (const [key, look] of Object.entries(next.bodies ?? {})) {
+        const prevLook = doc.bodies[key];
+        const evalLook = evaluated.bodies?.[key];
+        if (look !== evalLook) {
+          mergedBodies[key] = prevLook
+            ? { ...prevLook, ...look, ...(prevLook.hidden !== undefined && look.hidden === undefined ? { hidden: prevLook.hidden } : {}) }
+            : look;
+        }
+      }
+      next = { ...next, bodies: mergedBodies };
+    }
+  }
   if (capture) next = captureSignatures(next, bodies);
   // Guard against pushing a no-op dummy "Change" undo entry when the document is structurally unchanged (#1551).
   if (!whole && marker === null && next !== doc) {

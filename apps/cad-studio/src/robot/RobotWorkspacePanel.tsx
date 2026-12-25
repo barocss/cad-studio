@@ -1,7 +1,9 @@
 import { useId, useRef, useState } from 'react';
 import { convexHullPositions } from './robotConvexHull';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type { JointSettings, JointTree } from '@barocss/cad-model/robot';
+import type { PartInstance } from '@barocss/cad-model/doc';
+import { BASE } from '@barocss/cad-model/assembly';
+import type { Joint, JointSettings, JointTree } from '@barocss/cad-model/robot';
 import { sweepLinks } from '@barocss/cad-model/robot';
 import { workspaceMap, type WorkspaceMap } from '@barocss/cad-model/robot';
 import type { FriendlyError } from '@barocss/cad-model/engine';
@@ -41,8 +43,54 @@ export function mapRobotWorkspace(tree: JointTree, readBodies: ReadBodies, n: nu
 export function workspaceSampleProblem(n: number, locale: StudioLocale = 'en'): string | null {
   return Number.isInteger(n) && n >= 100 && n <= 200000 ? null : t(locale, 'robot.workspace.sampleRangeError');
 }
+
+function jointAxisLabel(a: readonly number[]): string {
+  const k = a.findIndex(x => Math.abs(Math.abs(x) - 1) < 1e-9);
+  return k >= 0 ? `${a[k]! < 0 ? '−' : '+'}${'XYZ'[k]}` : '';
+}
+
+/** Formats a joint key as a human-readable part-pair + axis label so internal IDs (inst1~inst2, p1~p2#2) never leak into UI (#1807, #1815). */
+export function formatJointDisplayLabel(
+  joint: Pick<Joint, 'key' | 'parent' | 'child' | 'type' | 'axis'>,
+  tree: JointTree,
+  instances: readonly PartInstance[] = [],
+  locale: StudioLocale = 'en',
+): string {
+  const linkName = (id: string): string => {
+    if (id === BASE) return t(locale, 'jointsPanel.basePart');
+    const link = tree.links.find(l => l.id === id);
+    if (link?.part === null) return t(locale, 'jointsPanel.intermediateLink');
+    return link?.name ?? instances.find(i => i.id === id)?.name ?? id;
+  };
+  const typeLabel = t(locale, `jointsPanel.type.${joint.type}` as Parameters<typeof t>[1]);
+  const axis = joint.type !== 'fixed' ? jointAxisLabel(joint.axis) : '';
+  const suffix = axis ? `${typeLabel} ${axis}` : typeLabel;
+  return `${linkName(joint.parent)} → ${linkName(joint.child)} (${suffix})`;
+}
+
+const NO_LIMITS_RE = /^(?:slide|prismatic|revolute|continuous|joint)\s+([^\s:]+)\s+has no limits(?::\s*its range is not known)?\.?$/i;
+
+/** Localizes raw kernel workspace mapping errors and replaces internal joint IDs (e.g. `p1~p2#1`) with human-readable labels (#1807). */
+export function localizeWorkspaceError(
+  raw: string,
+  tree: JointTree,
+  instances: readonly PartInstance[] = [],
+  locale: StudioLocale = 'en',
+): string {
+  const cleaned = raw.replace(/^\[[A-Z_]+\]\s*/, '').trim();
+  const match = NO_LIMITS_RE.exec(cleaned);
+  if (match) {
+    const jointKey = match[1]!;
+    const joint = tree.joints.find(j => j.key === jointKey);
+    const label = joint ? formatJointDisplayLabel(joint, tree, instances, locale) : jointKey;
+    return t(locale, 'robot.workspace.noLimitsError', { joint: label });
+  }
+  return cleaned;
+}
+
 interface Props {
   tree: JointTree;
+  instances?: readonly PartInstance[];
   readBodies: ReadBodies;
   ready: boolean;
   workspace: WorkspaceMap | null;
@@ -54,7 +102,7 @@ interface Props {
   onApplyServoToJoint?(jointKey: string, settings: JointSettings, servo: HobbyServoSpec): boolean | void;
 }
 /** Workspace controls and evidence, composed into the live joints card without subscribing to the pose. */
-export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChange, fileName, onNotice, engine, onInsertBracketDraft, onApplyServoToJoint }: Props) {
+export function RobotWorkspacePanel({ tree, instances = [], readBodies, ready, workspace, onChange, fileName, onNotice, engine, onInsertBracketDraft, onApplyServoToJoint }: Props) {
   const locale = useStudioLocale();
   const [wsN, setWsN] = useState(20000), [wsH, setWsH] = useState(10), [wsFree, setWsFree] = useState(false);
   const [servoCategory, setServoCategory] = useState<'all' | HobbyServoSpec['category']>('all');
@@ -79,10 +127,12 @@ export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChan
     const accepted = onApplyServoToJoint(jointKey, settings, servo);
     if (accepted !== false) {
       setServoError(null);
+      const targetJoint = tree.joints.find(j => j.key === jointKey);
+      const jointLabel = targetJoint ? formatJointDisplayLabel(targetJoint, tree, instances, locale) : jointKey;
       setServoStatus(
         t(locale, 'servoCatalog.appliedNotice', {
           servo: servo.label,
-          joint: jointKey,
+          joint: jointLabel,
           lower: settings.lower ?? -90,
           upper: settings.upper ?? 90,
           effort: settings.effort ?? 0,
@@ -133,7 +183,7 @@ export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChan
         if (reqRef.current !== reqId) return;
         setBusy(false);
         if ('error' in reply) {
-          if (reply.error !== 'stopped') onNotice({ title: t(locale, 'robot.workspace.notMappedTitle'), hint: reply.error.replace(/^\[[A-Z_]+\] /, ''), detail: '' });
+          if (reply.error !== 'stopped') onNotice({ title: t(locale, 'robot.workspace.notMappedTitle'), hint: localizeWorkspaceError(reply.error, tree, instances, locale), detail: '' });
           return;
         }
         onChange(reply.workspace);
@@ -141,7 +191,7 @@ export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChan
       return;
     }
     try { onChange(mapRobotWorkspace(tree, readBodies, wsN, wsH, wsFree, end)); }
-    catch (e) { onNotice({ title: t(locale, 'robot.workspace.notMappedTitle'), hint: e instanceof Error ? e.message.replace(/^\[[A-Z_]+\] /, '') : String(e), detail: '' }); }
+    catch (e) { onNotice({ title: t(locale, 'robot.workspace.notMappedTitle'), hint: localizeWorkspaceError(e instanceof Error ? e.message : String(e), tree, instances, locale), detail: '' }); }
   };
   const summary = workspace
     ? t(locale, workspace.excluded ? 'robot.workspace.summaryExcluded' : 'robot.workspace.summary', {
@@ -223,7 +273,7 @@ export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChan
               onChange={e => setTargetJointKey(e.target.value)}
             >
               {revoluteJoints.map(j => (
-                <option key={j.key} value={j.key}>{j.key}</option>
+                <option key={j.key} value={j.key}>{formatJointDisplayLabel(j, tree, instances, locale)}</option>
               ))}
             </NativeSelect>
             <Button

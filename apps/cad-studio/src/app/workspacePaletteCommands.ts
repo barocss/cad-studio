@@ -179,7 +179,7 @@ export const WORKSPACE_PALETTE_COMMANDS: readonly Command[] = Object.freeze([
     label: 'Joints & Motion',
     icon: 'settings',
     group: 'inspect',
-    keywords: 'motion joints kinematics robot mechanism animation play pose dof urdf mjcf sdf usd ik 어셈블리 조인트 모션 기구학 로봇 관절 구동 애니메이션 자유도',
+    keywords: 'motion joints kinematics robot mechanism animation play pose dof urdf mjcf sdf usd ik revolute slider hinge 어셈블리 조인트 회전 조인트 미끄럼 슬라이더 힌지 모션 기구학 로봇 관절 구동 애니메이션 자유도',
     hint: 'Open Assemble workspace and activate the Joints & Motion simulation panel',
     available: () => OK,
   },

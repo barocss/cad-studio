@@ -1316,6 +1316,65 @@ export function augmentNodeEditorFields(
       );
     }
   }
+  if (node?.kind === 'belt' && out.length === 0) {
+    const beltWheels = node.wheels;
+    const wheelA = draft[beltWheels[0]];
+    const wheelB = draft[beltWheels[1]];
+    const readCenterDist = (ns: ModelNode[]): number => {
+      const cur = ns[index];
+      if (cur?.kind !== 'belt') return NaN;
+      const a = ns[cur.wheels[0]] as { center?: [number, number] } | undefined;
+      const b = ns[cur.wheels[1]] as { center?: [number, number] } | undefined;
+      if (!a?.center || !b?.center) return NaN;
+      return Math.round(Math.hypot(b.center[0] - a.center[0], b.center[1] - a.center[1]) * 1000) / 1000;
+    };
+    const updateCenterDist = (ns: ModelNode[], nextDist: number): ModelNode[] => {
+      const cur = ns[index];
+      if (cur?.kind !== 'belt' || !Number.isFinite(nextDist) || nextDist <= 0) return ns;
+      const a = ns[cur.wheels[0]] as { center?: [number, number] } | undefined;
+      const b = ns[cur.wheels[1]] as { center?: [number, number] } | undefined;
+      if (!a?.center || !b?.center) return ns;
+      const dx = b.center[0] - a.center[0];
+      const dy = b.center[1] - a.center[1];
+      const curDist = Math.hypot(dx, dy);
+      const ux = curDist > 1e-9 ? dx / curDist : 1;
+      const uy = curDist > 1e-9 ? dy / curDist : 0;
+      const nextCenter: [number, number] = [
+        Math.round((a.center[0] + ux * nextDist) * 1000) / 1000,
+        Math.round((a.center[1] + uy * nextDist) * 1000) / 1000,
+      ];
+      return ns.map((item, k) => (k === cur.wheels[1] ? ({ ...item, center: nextCenter } as ModelNode) : item));
+    };
+    if (wheelA && wheelB && 'center' in wheelA && 'center' in wheelB) {
+      out.push({
+        kind: 'number',
+        key: 'centerDistance',
+        label: 'Centre distance',
+        unit: 'mm',
+        get: readCenterDist,
+        set: updateCenterDist,
+      });
+    }
+    if (node.rounding !== undefined || (doc?.drives?.rows.find(r => r.id === node.row)?.kind === 'chain')) {
+      out.push({
+        kind: 'choice',
+        key: 'rounding',
+        label: 'Chain links',
+        options: [
+          { value: 'whole', label: 'Whole links' },
+          { value: 'even', label: 'Even links' },
+        ],
+        get: ns => (ns[index]?.kind === 'belt' ? (ns[index].rounding ?? 'whole') : 'whole'),
+        set: (ns, v) => ns.map((item, k) => {
+          if (k !== index || item.kind !== 'belt') return item;
+          const next = { ...item };
+          if (v === 'even') next.rounding = 'even';
+          else delete next.rounding;
+          return next;
+        }),
+      });
+    }
+  }
   return out;
 }
 

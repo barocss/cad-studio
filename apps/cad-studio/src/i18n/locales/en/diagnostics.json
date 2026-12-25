@@ -494,5 +494,8 @@
   "prereq.reason.sheetFlatPattern": "Create a sheet-metal plate, profile, or converted sheet body first to unfold its flat pattern.",
   "prereq.reason.loftSections": "Pick two or more flat solid faces or finished sketches (Shift-click to add sections).",
   "prereq.reason.partHasSeveralBodies": "This part has multiple bodies. Select a single solid body first.",
-  "prereq.reason.hollowForPrintingFirst": "Hollow the part for printing first before applying this step."
+  "prereq.reason.hollowForPrintingFirst": "Hollow the part for printing first before applying this step.",
+  "diagnostic.print.hollowParamsInvalid": "Wall thickness must be > 0, voxel size 0 < h ≤ wall/2, and drain diameter > 0.",
+  "diagnostic.print.hollowTooThick": "Wall thickness ({wall} mm) is too large for this part (every region is thinner than {twice} mm). Reduce the wall thickness.",
+  "diagnostic.print.bedSplitFits": "The part ({dims} mm) already fits inside {printer}. Choose a smaller printer or Custom bed size (X×Y×Z) to split it."
 }

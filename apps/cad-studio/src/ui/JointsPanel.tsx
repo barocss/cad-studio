@@ -179,7 +179,12 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
   const draftLimitPreflight = preflightDraftMotionLimits(
     movableJoints.map(j => ({ jointId: j.key, min: j.limit?.lower, max: j.limit?.upper })),
   );
-  const name = (link: string) => (link === BASE ? t('jointsPanel.basePart') : tree.links.find(l => l.id === link)?.name ?? instances.find(i => i.id === link)?.name ?? link);
+  const name = (link: string) => {
+    if (link === BASE) return t('jointsPanel.basePart');
+    const linkEntry = tree.links.find(l => l.id === link);
+    if (linkEntry?.part === null) return t('jointsPanel.intermediateLink');
+    return linkEntry?.name ?? instances.find(i => i.id === link)?.name ?? link;
+  };
   return (
     <aside className="card props" aria-label="Joints">
       <div className="card-title flex items-center justify-between gap-1">
@@ -248,7 +253,7 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
         const r = sliderRange(j), turn = j.type !== 'prismatic', v = values[j.key] ?? 0, shown = turn ? v * DEG : v;
         const limitOpen = editingLimitKey === j.key;
         return (
-          <div key={j.key} aria-label={`Joint ${j.key}`} title={`mates ${j.mates.join(', ') || 'none'}`}>
+          <div key={j.key} data-joint-row={j.key} aria-label={`Joint ${j.key}`} title={`mates ${j.mates.join(', ') || 'none'}`}>
             <div className="flex items-center justify-between gap-1.5 py-0.5 text-[11px]">
               <span className="min-w-0 flex-1 truncate font-medium" title={`${name(j.parent)} → ${name(j.child)}`}>
                 {name(j.parent)} → {name(j.child)}
@@ -436,7 +441,23 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
                 variant="secondary"
                 size="xs"
                 data-motion-preflight-jump="true"
-                onClick={() => setEditingLimitKey(draftLimitPreflight.missingJointIds[0] ?? null)}
+                onClick={() => {
+                  const targetKey = draftLimitPreflight.missingJointIds[0] ?? null;
+                  setEditingLimitKey(targetKey);
+                  if (targetKey && typeof document !== 'undefined') {
+                    const scrollToEditor = () => {
+                      const el = document.querySelector<HTMLElement>(
+                        `[data-joint-limit-editor="${CSS.escape(targetKey)}"], [data-joint-row="${CSS.escape(targetKey)}"]`,
+                      );
+                      el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    };
+                    if (typeof requestAnimationFrame === 'function') {
+                      requestAnimationFrame(() => requestAnimationFrame(scrollToEditor));
+                    } else {
+                      scrollToEditor();
+                    }
+                  }
+                }}
               >
                 {t('jointsPanel.preflight.setLimits')}
               </Button>
@@ -532,6 +553,10 @@ export function JointsPanel({ tree, instances, doc, onBase, values, onValue, onR
       {tree.loops.map(l => <div key={l.parts.join('~')} className="kv" aria-label="Loop">{t('jointsPanel.loop')} <b>{name(l.parts[0])} – {name(l.parts[1])}</b> <span className="muted">{l.mates.join(', ')}</span></div>)}
       {ready && tree.problems.map((p, i) => <div key={i} className="hud-error" role="status" aria-label={`Joint problem ${p.code}`}>{localizeJointProblemMessage(p, name, t)}</div>)}
       {onEditMate && movableJoints.length === 0 && (doc?.mates?.length ?? 0) > 0 && (() => {
+        // Never expose contradictory Multi-DOF mate drive sliders when the assembly is fully constrained (0 DOF / fixed) (#1815).
+        const isFullyFixed = solverDof === 0
+          || (tree.joints.length > 0 && tree.joints.every(j => j.type === 'fixed') && tree.problems.length === 0);
+        if (isFullyFixed) return null;
         const drivableMates = (doc?.mates ?? []).filter(
           m => m.kind === 'angle' || m.kind === 'distance' || m.kind === 'path' || m.kind === 'slot' || m.kind === 'gear' || m.kind === 'rack-pinion' || m.kind === 'screw',
         );
@@ -635,9 +660,10 @@ export function formatJointPoseLive(value: number): string {
   return (Object.is(rounded, -0) ? 0 : rounded).toFixed(2);
 }
 
-/** Format displayed pose values without IEEE-754 radian↔degree round-trip noise (e.g. -59.99999999999999 → "-60"). */
+/** Format displayed pose values without IEEE-754 radian↔degree round-trip noise or sub-1e-6 scientific notation (#2038, #1807). */
 export function formatJointPoseDraft(value: number): string {
   if (!Number.isFinite(value)) return '0';
+  if (Math.abs(value) < 1e-6) return '0';
   const rounded = Math.round(value * 1e6) / 1e6;
   const clean = Math.abs(value - rounded) < 1e-9 ? rounded : value;
   return String(Object.is(clean, -0) ? 0 : clean);
@@ -1208,7 +1234,11 @@ function RobotTcpIkEditor({
       return;
     }
     setPrevPose({ ...currentPose });
-    onApplyPose({ ...currentPose, ...outcome.result.q });
+    const cleanedQ: Record<string, number> = {};
+    for (const [k, v] of Object.entries(outcome.result.q)) {
+      cleanedQ[k] = Number.isFinite(v) && Math.abs(v) < 1e-6 ? 0 : v;
+    }
+    onApplyPose({ ...currentPose, ...cleanedQ });
     setError(null);
     const errMm = (outcome.result.errorM * 1000).toFixed(2);
     const baseMsg = outcome.result.reached

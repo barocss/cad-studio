@@ -421,7 +421,7 @@ export function PlanePicker({ instances, step, pickedPart, t, onPick }: {
     }
   }, [step, pickedPart, instances]);
   return (<>
-    <label className={FIELD}><span>{step === 2 ? t('mate.picker.planeStep2') : t('mate.picker.planeStep1')}</span>
+    <label className={FIELD}><span>{step >= 2 ? t('mate.picker.planeStep2') : t('mate.picker.planeStep1')}</span>
       <NativeSelect className={CONTROL} aria-label="Plane of" value={part} onChange={e => setPart(e.target.value)}>
         <option value={BASE}>{t('mate.basePart')}</option>
         {instances.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
@@ -454,7 +454,7 @@ export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t
   const name = entries.includes(face) ? face : entries[0] ?? '';
   const options = formatFaceOptionLabels(entries, table, (id, tbl) => faceLabel(id, tbl, t), showTechIds);
   return <div className="grid gap-1" aria-label="Mate reference picker" data-mate-picker-step={step} data-mate-filtered-count={filtered.compatibleCount}>
-    <label className={FIELD}><span>{step === 2 ? t('mate.picker.partStep2') : t('mate.picker.partStep1')}</span><NativeSelect className={CONTROL} aria-label="Reference part" value={part} onChange={e => { setPart(e.target.value); setFace(''); setAt(undefined); }}>
+    <label className={FIELD}><span>{step >= 2 ? t('mate.picker.partStep2') : t('mate.picker.partStep1')}</span><NativeSelect className={CONTROL} aria-label="Reference part" value={part} onChange={e => { setPart(e.target.value); setFace(''); setAt(undefined); }}>
       <option value={BASE}>{t('mate.basePart')}</option>{instances.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
     </NativeSelect></label>
     <label className={FIELD}><span>{t('mate.picker.geometry')}</span><NativeSelect className={CONTROL} aria-label="Reference geometry" value={name} onChange={e => { setFace(e.target.value); setAt(undefined); }}>
@@ -471,7 +471,7 @@ export function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t
       <Checkbox className={TICK} data-mate-show-tech-ids="true" aria-label="Show technical face IDs" checked={showTechIds} onChange={e => setShowTechIds(e.target.checked)} /></label>
     <ConnectorEditor label={t('mate.connector.pick')} face={table?.[name]} value={at} onChange={next => setAt(next ?? undefined)} />
     <Button variant="ghost" disabled={!name} aria-label="Pick mate reference" onClick={() => onPick({ part, face: name, ...(at !== undefined ? { at } : {}) })}>
-      {step === 2 ? t('mate.picker.pickRefStep2') : t('mate.picker.pickRefStep1')}
+      {step >= 2 ? t('mate.picker.pickRefStep2') : t('mate.picker.pickRefStep1')}
     </Button>
   </div>;
 }

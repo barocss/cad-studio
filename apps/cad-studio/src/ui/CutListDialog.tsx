@@ -19,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-import type { StudioLocale } from '../i18n/studioI18n';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 const f3 = (v: number) => String(Math.round(v * 1000) / 1000);
 
@@ -149,11 +149,21 @@ export function CutListDialog({
   const rootRef = useRef<HTMLDivElement>(null);
   const [stockLengthInput, setStockLengthInput] = useState('6000');
   const [kerfInput, setKerfInput] = useState('3');
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
   useOverlayDismiss({ open: true, containerRef: rootRef, onDismiss: onClose });
   // (The CSV names each row's pieces by their bodies' names.)
-  const exportCsv = () => downloadBytes(new TextEncoder().encode(cutListCsv({ ...list, rows: list.rows.map(r => ({ ...r, pieces: r.pieces.map(k => list.names[k] ?? k) })) })), `${name}-cut-list.csv`, 'text/csv');
+  const exportCsv = () => {
+    const file = `${name}-cut-list.csv`;
+    downloadBytes(new TextEncoder().encode(cutListCsv({ ...list, rows: list.rows.map(r => ({ ...r, pieces: r.pieces.map(k => list.names[k] ?? k) })) })), file, 'text/csv');
+    setExportNotice(studioT(locale, 'cutList.exportedToast', { file }));
+  };
   const n = nesting?.ok ? nesting.nesting : null;
-  const exportNesting = () => { if (n) downloadBytes(new TextEncoder().encode(nestingCsv(n)), `${name}-nesting.csv`, 'text/csv'); };
+  const exportNesting = () => {
+    if (!n) return;
+    const file = `${name}-nesting.csv`;
+    downloadBytes(new TextEncoder().encode(nestingCsv(n)), file, 'text/csv');
+    setExportNotice(studioT(locale, 'cutList.exportedToast', { file }));
+  };
   const plateCount = plates.reduce((s, p) => s + p.quantity, 0);
   const plateMass = Math.round(plates.reduce((s, p) => s + p.massEach * p.quantity, 0) * 1000) / 1000;
   const totalWithPlatesMass = Math.round((list.totals.mass + plateMass) * 1000) / 1000;
@@ -171,6 +181,11 @@ export function CutListDialog({
         {overlayT(locale, 'cutList.summary', { pieces: list.totals.quantity, rows: list.rows.length, length: f3(list.totals.axisLength), mass: f3(list.totals.mass) })}
         {plateCount > 0 ? ` ${overlayT(locale, 'cutList.platesSummary', { count: plateCount, mass: f3(plateMass), totalMass: f3(totalWithPlatesMass) })}` : ''}
       </div>
+      {exportNotice && (
+        <div role="status" data-cut-list-export-toast="true" className="mt-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+          {exportNotice}
+        </div>
+      )}
       {/* Wrap table in overflow-x-auto so narrow viewports never clip left title or right mass column (#1684). */}
       <div className="w-full overflow-x-auto">
         <Table className="cut-list-table my-2 table-auto text-xs tabular-nums" aria-label={overlayT(locale, 'cutList.rowsAria')}>

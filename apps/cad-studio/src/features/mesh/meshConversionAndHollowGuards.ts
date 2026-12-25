@@ -160,8 +160,32 @@ export function isHollowOwnedShellNode(
 }
 
 /**
+ * Returns `true` when `nodeIndex` is a secondary drain `hole` appended by `planLattice`
+ * (chained on top of an existing Hollow drain hole and followed by a `mesh` infill node),
+ * so the timeline does not display a duplicate `Hollow 2 mm` / `속 비우기 2 mm` chip (#1811).
+ */
+export function isLatticeAddedDrainHole(
+  nodes: readonly ModelNode[],
+  nodeIndex: number,
+): boolean {
+  const node = nodes[nodeIndex];
+  if (!node || node.kind !== 'hole') return false;
+  const parentIdx = node.parent?.node;
+  if (typeof parentIdx !== 'number' || nodes[parentIdx]?.kind !== 'hole') return false;
+  if (!detectHollowDrainHole(nodes, parentIdx)) return false;
+  for (let i = nodeIndex + 1; i < nodes.length; i++) {
+    const after = nodes[i];
+    if (!after) break;
+    if (after.kind === 'hole') continue;
+    return after.kind === 'mesh' && (after.role === 'infill' || after.name === 'lattice');
+  }
+  return false;
+}
+
+/**
  * Returns a localized Hollow feature label (`Hollow 2 mm` / `속 비우기 2 mm`) when `nodeIndex` is a
- * Hollow drain-hole node, so trees, history chips, and Undo/Redo toasts never mislabel it as `Hole Ø4` (#602).
+ * Hollow drain-hole node, or `Lattice drain hole` / `격자 배수 구멍` when it is an extra drain hole
+ * added by `planLattice` (#602, #1811).
  */
 export function resolveHollowFeatureLabel(
   nodes: readonly ModelNode[],
@@ -170,6 +194,9 @@ export function resolveHollowFeatureLabel(
 ): string | null {
   const match = detectHollowDrainHole(nodes, nodeIndex);
   if (!match) return null;
+  if (isLatticeAddedDrainHole(nodes, nodeIndex)) {
+    return studioT(locale, 'mesh.overlay.action.latticeDrain');
+  }
   const base = studioT(locale, 'mesh.overlay.action.hollow');
   return match.wallThicknessMm !== null ? `${base} ${fmt(match.wallThicknessMm)} mm` : base;
 }

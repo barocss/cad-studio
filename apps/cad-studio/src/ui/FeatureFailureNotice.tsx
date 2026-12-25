@@ -638,6 +638,17 @@ export function FeatureFailureNotice({
     }
     const limitMatch = /^Lengths are limited to ±?([0-9.,]+)\s*mm\.?$/i.exec(hint);
     if (limitMatch) return t('diagnostic.validation.lengthLimit', { limit: limitMatch[1] });
+    if (/a wall t > 0,\s*a voxel 0 < h/i.test(hint)) {
+      return t('diagnostic.print.hollowParamsInvalid');
+    }
+    const hollowTooThick = /no point of the part is deeper than the wall\s*\(([\d.]+)\s*mm\):\s*it is thinner than\s*([\d.]+)\s*mm everywhere/i.exec(hint);
+    if (hollowTooThick) {
+      return t('diagnostic.print.hollowTooThick', { wall: hollowTooThick[1]!, twice: hollowTooThick[2]! });
+    }
+    const bedFits = /The part\s*\(([^)]+?)\s*mm\)\s*fits\s+(.+?)\s+as it is/i.exec(hint);
+    if (bedFits) {
+      return t('diagnostic.print.bedSplitFits', { dims: bedFits[1]!, printer: bedFits[2]! });
+    }
     return localizeExtraValidationHint(hint, locale);
   };
 

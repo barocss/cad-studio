@@ -405,6 +405,15 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
                 })}
               </div>
             )}
+            {draft.preview?.overconstrainedWarning && (
+              <div
+                role="alert"
+                data-mate-overconstrained-warning="true"
+                className="mt-1.5 rounded border border-amber-500/45 bg-amber-500/15 px-2 py-1 text-[11px] leading-snug text-amber-800 dark:text-amber-200"
+              >
+                {draft.preview.overconstrainedWarning}
+              </div>
+            )}
             <div className="mt-2 flex flex-wrap gap-1">
               <Button type="button" size="xs" variant="default" data-mate-apply="true" onClick={() => assembly.applyDraft()}>
                 {t('mate.action.apply')}
@@ -606,7 +615,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             : m.kind === 'rack-pinion' ? 'swap_horiz'
             : m.kind === 'screw' ? 'refresh'
             : 'link'} small />
-          {mateLabel(m, i)}{summary}<span className="muted"> · {partName(m.b.part)}</span></button>;
+          <span className="min-w-0 truncate">{mateLabel(m, i)}{summary}<span className="muted"> · {partName(m.b.part)}</span></span></button>;
       })}
       {sel && <MateEditor key={sel.id} mate={sel} instances={instances} problem={problemOf(sel.id)?.reason} tableFor={tableFor} refText={refText} t={t}
         groundedPart={groundedInMate(sel)}

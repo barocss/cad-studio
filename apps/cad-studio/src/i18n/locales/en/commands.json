@@ -763,5 +763,11 @@
   "cmd.toggleDocUnits": "Switch Units (mm ↔ in)",
   "palette.sketchModeOnlyReason": "Open or edit a 2D sketch to run this tool.",
   "inspect.commandsAria": "Inspect commands",
-  "simulate.commandsAria": "Simulate commands"
+  "simulate.commandsAria": "Simulate commands",
+  "mesh.overlay.action.latticeDrain": "Lattice drain hole",
+  "weld.calloutAppliedTitle": "{kind} weld callout recorded",
+  "weld.calloutAppliedHint": "Leg {leg} mm saved to frame weld table (included in Cut list & Drawings).",
+  "weld.calloutKind.corner": "Corner",
+  "weld.calloutKind.groove": "Groove",
+  "cutList.exportedToast": "Saved {file}"
 }

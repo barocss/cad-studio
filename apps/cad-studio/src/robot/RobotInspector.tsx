@@ -313,7 +313,7 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
             setJointWaypoints(w => [...w, { ...(fk?.values ?? v) }]);
           } catch (error) { reportMotionError(error); }
         }} onClearWaypoints={() => { setJointWaypoints([]); setPathCheck(null); }}
-        workspacePanel={<RobotWorkspacePanel tree={jointTree} readBodies={p => p === BASE ? bodies : instanceBodies.get(p)?.bodies}
+        workspacePanel={<RobotWorkspacePanel tree={jointTree} instances={doc.instances ?? []} readBodies={p => p === BASE ? bodies : instanceBodies.get(p)?.bodies}
           ready={robotReady} workspace={workspace} onChange={setWorkspace} fileName={fileName} onNotice={setToast} engine={engine}
           onApplyServoToJoint={(jointKey, settings) => applyJointSettings(jointKey, settings)}
           onInsertBracketDraft={draft => {

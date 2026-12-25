@@ -354,6 +354,12 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Fillet (square / gusset)': '필렛 (직각 / 거셋)',
   'Groove (mitre)': '그루브 (마이터)',
   'Corner (end cap)': '코너 (엔드 캡)',
+  'Custom bed size (X×Y×Z)': '사용자 지정 베드 크기 (X×Y×Z)',
+  'Open belt (standard)': '오픈 벨트 (표준)',
+  'Belt layout': '벨트 구성',
+  'Bed X': '베드 X',
+  'Bed Y': '베드 Y',
+  'Bed Z': '베드 Z',
   Cells: '셀 선택',
   'Cap plane': '캡 평면',
   Source: '소스',
@@ -1083,8 +1089,14 @@ export function translateNodeFieldLabel(locale: StudioLocale, label: string): st
     const frameFieldKo: Readonly<Record<string, string>> = {
       'Leg along first member': '첫 번째 부재 다리 길이',
       'Leg along second member': '두 번째 부재 다리 길이',
-      'Corner clip': '모서리 잘라내기',
+      'Corner clip': '모서리 절단',
       'Plane offset': '평면 오프셋',
+      'Centre distance': '중심 거리',
+      'Chain links': '체인 링크 수',
+      'Belt layout': '벨트 구성',
+      'Bed X': '베드 X',
+      'Bed Y': '베드 Y',
+      'Bed Z': '베드 Z',
       'Member end': '부재 끝단',
       'Fit': '맞춤',
     };
@@ -1262,6 +1274,7 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^SUBD BOX\b/i, 'SubD 박스')
     .replace(/^SUBD SPHERE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 구 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
     .replace(/^SUBD CYLINDER\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 원통 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
+    .replace(/^Mesh\s+lattice\b/i, '격자 채우기 (메시)')
     .replace(/^SUBD CONE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 원뿔 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
     .replace(/^SUBD TORUS\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 원환체 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)
     .replace(/^SUBD TUBE\s*\((\d+)\s+(QUADS|FACES)\)/i, (_m, n, u) => `SubD 튜브 (${n} ${/^quads$/i.test(u) ? '쿼드' : '면'})`)

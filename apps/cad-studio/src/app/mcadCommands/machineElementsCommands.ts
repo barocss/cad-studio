@@ -946,12 +946,35 @@ export function augmentCamEditFields(
 }
 
 /**
- * Wrap `belt-drive` so created chains default to `steel` (`7.85 g/cm³`) and belts (`v-belt`, `flat-belt`,
- * `timing-belt`) default to polymer/elastomer (`pa12`, matte dark charcoal) instead of Aluminium 6061 (#1548).
+ * Wrap `belt-drive` so:
+ * 1) Creation HUD always exposes informative belt/chain drive parameters (never a blank panel, #1813),
+ * 2) Created chains default to `steel` (`7.85 g/cm³`) and belts (`v-belt`, `flat-belt`,
+ *    `timing-belt`) default to polymer/elastomer (`pa12`, matte dark charcoal) instead of Aluminium 6061 (#1548).
  */
 export function wrapBeltDriveCommand(base: Command): Command {
   return {
     ...base,
+    fields(ctx: Ctx, values: Values): readonly Field[] {
+      const baseFields = base.fields ? base.fields(ctx, values) : [];
+      if (baseFields.length > 0) return baseFields;
+      return [
+        {
+          key: 'beltProfile',
+          label: 'Belt layout',
+          kind: 'choice',
+          options: [
+            { value: 'open', label: 'Open belt (standard)' },
+          ],
+        },
+      ];
+    },
+    defaults(ctx: Ctx): Values {
+      const baseDefaults = base.defaults ? base.defaults(ctx) : {};
+      return {
+        beltProfile: 'open',
+        ...baseDefaults,
+      };
+    },
     build(ctx: Ctx, values: Values): StudioDoc {
       const nextDoc = base.build ? base.build(ctx, values) : ctx.doc;
       const beltIdx = nextDoc.nodes.length - 1;
