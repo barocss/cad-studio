@@ -5,8 +5,11 @@ import { lazyNamed } from '../app/resilientLazy';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import { assessDocumentPrintFacePlacement, bodyPrintFace } from '@barocss/cad-model/mfg';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import { selectedBodies, refOf, type Selection } from '@barocss/cad-model/app';
+import { selectedBodies, refOf, lastFeature, type Selection } from '@barocss/cad-model/app';
 import { bodyMaterialOf, bodyName, lookOf, withLook } from '@barocss/cad-model/app';
+import { formatStudioBodyName } from '../app/humanizeEntityIds';
+import { formatBodyTopologyName, formatTreeBodyDisplayName } from './BodyBrowserRows';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { bodyIdentityProvenance, bodyUnitProvenance } from '@barocss/cad-model/app';
 import { bodyBounds, nativeBoundsOf } from '@barocss/cad-model/engine';
 import { MATERIALS } from '@barocss/cad-model/library/materials';
@@ -721,6 +724,15 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       <div className="flex flex-col gap-0.5">
                         {visiblePartBodies.map((b) => {
                           const bIdx = bodies.indexOf(b);
+                          const rawBreakdownName = formatBodyTopologyName(formatStudioBodyName(doc, b, bodies, locale), b, t('common.surface'));
+                          const localizedBreakdownName = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawBreakdownName), locale);
+                          const rawLastFeat = lastFeature(doc, b);
+                          const terminalNode = doc.nodes[refOf(b).node];
+                          const lastFeat = rawLastFeat
+                            ? formatTreeFeatureLabel(rawLastFeat, locale)
+                            : (terminalNode && 'made' in terminalNode && terminalNode.made?.command === 'mirror' ? t('cmd.mirror') : null);
+                          const showLastFeat = Boolean(lastFeat && lastFeat !== localizedBreakdownName && formatTreeBodyDisplayName(lastFeat) !== localizedBreakdownName);
+                          const breakdownDisplayName = showLastFeat ? `${localizedBreakdownName} · ${lastFeat}` : localizedBreakdownName;
                           const bVol = b.volume !== null && Number.isFinite(b.volume) && b.volume > 0
                             ? `${quantityText(b.volume, fmt(Math.round(b.volume)))} mm³`
                             : '—';
@@ -734,12 +746,12 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                               type="button"
                               variant="ghost"
                               size="sm"
-                              aria-label={t('a11y.selection.selectBody', { name: bodyName(doc, b) })}
+                              aria-label={t('a11y.selection.selectBody', { name: breakdownDisplayName })}
                               data-part-breakdown-body={b.key}
                               onClick={() => selectBodyIndex(bIdx)}
                               className="h-auto w-full justify-between gap-2 rounded px-2 py-1 text-left text-[11.5px] font-normal text-foreground/90 hover:bg-muted/70 border-0 bg-transparent"
                             >
-                              <span className="truncate font-medium">{bodyName(doc, b)}</span>
+                              <span className="truncate font-medium">{breakdownDisplayName}</span>
                               <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                                 {bVol}{bMass ? ` · ${bMass}` : ''}
                               </span>

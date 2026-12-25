@@ -68,6 +68,9 @@ export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabe
       const blocked = isStrictDisabled && !ok;
       if (!blocked) onStart(c, event);
     }}
+    onMouseDown={event => {
+      if (!(c.place && ok)) event.preventDefault();
+    }}
     onPointerDown={onPointerDown}
     {...(c.place && ok ? { draggable: true, onDragStart: (e: React.DragEvent) => onDragStart(c, e), onDragEnd: (e: React.DragEvent) => onDragEnd(c, e) } : {})}>
     <Icon name={commandIconName(c.id, c.icon)} />

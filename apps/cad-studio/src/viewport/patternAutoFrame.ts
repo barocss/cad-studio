@@ -11,6 +11,7 @@ const PATTERN_CMD_IDS = new Set([
   'circular-feature-pattern',
   'frame',
   'frame-member',
+  'scale',
 ]);
 
 function mergeBoxes(boxes: readonly Box3[]): Box3 | null {

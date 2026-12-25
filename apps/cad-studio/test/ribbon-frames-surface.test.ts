@@ -151,3 +151,126 @@ test('#1891: Frame Labs defaults to single sketch path without placing lock, exp
   assert.ok(koTitle && /엔드 캡/.test(koTitle), `Expected localized End Cap title, got: ${koTitle}`);
   assert.ok(koHint && /직각\(90°\)/.test(koHint) && !/square end/i.test(koHint), `Expected localized End Cap hint, got: ${koHint}`);
 });
+
+test('#1884 & #1907: Ctrl+K surface synonyms/badges, Korean postpositions, surface/sheet prereq KO i18n, and Thicken/Extend consistency', async () => {
+  const { commands } = await import('@barocss/cad-model/app');
+  const { paletteList } = await import('../src/ui/paletteList');
+  const { domainPackForCommand } = await import('../src/app/workspaceIa');
+  const { classifyCommandPrereq } = await import('../src/app/commandPrereq');
+  const { resolveKoreanPostpositions, t, findMissingI18nKeys } = await import('../src/i18n/studioI18n');
+  const { translateHudStepText } = await import('../src/i18n/fieldsRibbonI18n');
+  const { HUD_CHOICE_LABEL_I18N } = await import('../src/ui/hudLabelMaps');
+
+  const emptyCtx = {
+    doc: { format: 'barocss-cad-model' as const, schema: 3 as const, units: 'mm' as const, parameters: {}, nodes: [], outputs: {}, nextId: 0 },
+    bodies: [],
+    selection: { faces: [], edges: [], bodies: [] },
+  };
+
+  // 1. Ctrl+K '스티치' finds sew, and '곡면' includes offset-surface and extend-surface
+  const stitchRows = paletteList('스티치', emptyCtx, commands, undefined, 'ko');
+  assert.ok(stitchRows.some(r => r.c.id === 'sew'), 'Ctrl+K "스티치" must match sew');
+
+  const surfaceRows = paletteList('곡면', emptyCtx, commands, undefined, 'ko');
+  assert.ok(surfaceRows.some(r => r.c.id === 'offset-surface'), 'Ctrl+K "곡면" must include offset-surface');
+  assert.ok(surfaceRows.some(r => r.c.id === 'extend-surface'), 'Ctrl+K "곡면" must include extend-surface');
+
+  // 2. Domain pack badge assigns 'surface' to offset-surface and untrim-surface
+  assert.equal(domainPackForCommand('offset-surface'), 'surface');
+  assert.equal(domainPackForCommand('untrim-surface'), 'surface');
+
+  // 3. Korean postposition resolution eliminates raw '을(를)'
+  assert.equal(resolveKoreanPostpositions('먼저 "시트 프로파일 생성"을(를) 클릭해'), '먼저 "시트 프로파일 생성"을 클릭해');
+  assert.equal(resolveKoreanPostpositions('먼저 "박스"을(를) 클릭해'), '먼저 "박스"를 클릭해');
+  assert.equal(t('ko', 'prereq.hint.starter', { label: '시트 프로파일 생성' }), '먼저 "시트 프로파일 생성"을 클릭해 필요한 기본 형상을 생성하세요.');
+
+  // 4. Surface & sheet-metal prereq tooltips translate cleanly to Korean
+  const prereqCases = [
+    'Select one solid or mesh body to mirror.',
+    'Select an open sheet body or its boundary edges.',
+    'Finish an open or closed sketch (or pick a planar face) first.',
+    'Select a sheet body to trim (optionally plus a cutting body).',
+    'Pick one or more target faces on a solid body.',
+    'Pick one cylindrical bend face (inner or outer) of a sheet-metal body.',
+    'Create a sheet-metal plate, profile, or converted sheet body first to unfold in 3D.',
+    'Create a sheet-metal plate, profile, or converted sheet body first to unfold its flat pattern.',
+  ];
+  for (const raw of prereqCases) {
+    const res = classifyCommandPrereq(raw, 'ko');
+    assert.ok(/[가-힣]/.test(res.reason), `Expected Korean translation for "${raw}", got: "${res.reason}"`);
+  }
+
+  // 5. Surface EN/KO mix: '1 face selected' & 'U max' / 'Non-uniform (X / Y / Z)'
+  assert.equal(translateHudStepText('ko', '1 face selected'), '면 1개');
+  assert.equal(t('ko', HUD_CHOICE_LABEL_I18N['U max']), 'U 최대 (+U)');
+  assert.equal(t('ko', HUD_CHOICE_LABEL_I18N['Non-uniform (X / Y / Z)']), '비균일 (X / Y / Z)');
+
+  // 6. Exact EN/KO JSON i18n parity
+  const parity = findMissingI18nKeys('en', 'ko');
+  assert.equal(parity.ok, true, `i18n parity mismatch: ${JSON.stringify(parity)}`);
+});
+
+test('#1918, #1914, #1911: Split plane KO error, Scale/Mirror/Sweep naming unification, awaitingPlacement badge, and camera restore on cancel', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { localizeExtraValidationTitle, localizeExtraValidationHint } = await import('../src/ui/FeatureFailureNotice');
+  const { resolveHudStatusBadgeState } = await import('../src/ui/Hud');
+  const { patternAutoFrameBounds } = await import('../src/viewport/patternAutoFrame');
+  const { formatTreeFeatureLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { t } = await import('../src/i18n/studioI18n');
+
+  const srcPath = (rel: string) => resolve(process.cwd(), 'src', rel);
+
+  // 1. Non-intersecting split body error localizes to Korean
+  assert.equal(localizeExtraValidationTitle('The split plane misses the body', 'ko'), '분할 평면이 바디와 교차하지 않습니다');
+  assert.equal(
+    localizeExtraValidationHint("Choose a position between the body's minimum and maximum along that axis.", 'ko'),
+    '해당 축에서 바디의 최소값과 최대값 사이의 위치를 선택하세요.',
+  );
+
+  // 2. Scale & Mirror naming unified in Korean
+  assert.equal(t('ko', 'cmd.scale'), '크기 조절');
+  assert.equal(t('ko', 'ctxMenu.cmd.scale'), '크기 조절');
+  assert.equal(t('ko', 'inspector.action.scale'), '크기 조절');
+  assert.equal(formatTreeFeatureLabel('Scale', 'ko'), '크기 조절');
+  assert.equal(t('ko', 'cmd.mirror'), '대칭 복사');
+  assert.equal(t('ko', 'ctxMenu.cmd.mirror'), '대칭 복사');
+  assert.equal(formatTreeFeatureLabel('Mirror', 'ko'), '대칭 복사');
+
+  // 3. Box unplaced waiting state shows 'input' badge instead of 'evaluating'
+  const placingBadge = resolveHudStatusBadgeState({
+    hasVisibleExprError: false,
+    revolveAngleInvalid: false,
+    draftAngleInvalid: false,
+    domainRefused: false,
+    hasExprDraft: false,
+    hasSelectionGuidance: false,
+    awaitingPlacement: true,
+    preview: 'busy',
+  });
+  assert.equal(placingBadge.labelKind, 'input');
+  assert.equal(placingBadge.statusClass, 'input');
+
+  // 4. Scale extreme 1000x triggers patternAutoFrameBounds auto-zoomout
+  const scaledBounds = patternAutoFrameBounds(
+    'scale',
+    [{ min: [0, 0, 0], max: [20, 10, 10] }],
+    [{ min: [-10000, -5000, -5000], max: [10000, 5000, 5000] }],
+    [],
+  );
+  assert.ok(scaledBounds, 'Extreme scale preview must return auto-frame bounds');
+
+  // 5. OpenPathSweepCard has single 'liftTo3d' button (no header duplicate)
+  const sweepCardSrc = readFileSync(srcPath('ui/OpenPathSweepCard.tsx'), 'utf8');
+  const liftMatches = sweepCardSrc.match(/sketch\.sweepBridge\.liftTo3d/g) ?? [];
+  assert.equal(liftMatches.length, 1, `Expected single liftTo3d button in OpenPathSweepCard, got ${liftMatches.length}`);
+
+  // 6. SweepHistoryInputs uses break-words (no NURB/S mid-word split)
+  const sweepInputsSrc = readFileSync(srcPath('ui/SweepHistoryInputs.tsx'), 'utf8');
+  assert.doesNotMatch(sweepInputsSrc, /break-all/);
+  assert.match(sweepInputsSrc, /break-words/);
+
+  // 7. ToolButton prevents focus-scroll on mouse click so 1st click on right-edge Loft never swallows
+  const toolButtonSrc = readFileSync(srcPath('ui/ToolButton.tsx'), 'utf8');
+  assert.match(toolButtonSrc, /onMouseDown=\{event =>/);
+});

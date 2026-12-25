@@ -158,7 +158,7 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   Tool: '도구',
   Direction: '방향',
   Side: '방향',
-  Scale: '축척',
+  Scale: '크기 조절',
   Rotation: '회전',
   Stepover: '스텝오버',
   'Thread pitch': '나사 피치',
@@ -977,7 +977,7 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Hem', '헴'],
   ['Jog', '조그'],
   ['Bend', '굽힘'],
-  ['Mirror', '대칭'],
+  ['Mirror', '대칭 복사'],
   ['Boolean', '부울'],
   ['Union', '합집합'],
   ['Subtract', '차집합'],
@@ -1002,7 +1002,7 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Sketch', '스케치'],
   ['Move', '이동'],
   ['Rotate', '회전'],
-  ['Scale', '축척'],
+  ['Scale', '크기 조절'],
   ['Align', '정렬'],
   ['Duplicate', '복제'],
   ['Hollow', '속 비우기'],
@@ -1024,7 +1024,7 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Ruled turn', '룰드 전환'],
   ['Pattern', '패턴'],
   ['Circular', '원형 패턴'],
-  ['mirror', '대칭'],
+  ['mirror', '대칭 복사'],
   ['open-path-sweep', '파이프'],
   ['Pipe', '파이프'],
   ['Box', '박스'],
@@ -1382,11 +1382,11 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   if (csBlind) {
     return studioT(locale, 'hud.hole.countersinkSummaryBlind', { csd: csBlind[1], csa: csBlind[2], d: csBlind[3], depth: csBlind[4] });
   }
-  const bareEdges = /^(\d+)\s+edges?\.?$/i.exec(trimmedText);
+  const bareEdges = /^(\d+)\s+edges?(?:\s+selected)?\.?$/i.exec(trimmedText);
   if (bareEdges) return Number(bareEdges[1]) === 1 ? studioT(locale, 'selCtx.edgeOne') : studioT(locale, 'selCtx.edgeMany', { count: bareEdges[1] });
-  const bareFaces = /^(\d+)\s+faces?\.?$/i.exec(trimmedText);
+  const bareFaces = /^(\d+)\s+faces?(?:\s+selected)?\.?$/i.exec(trimmedText);
   if (bareFaces) return Number(bareFaces[1]) === 1 ? studioT(locale, 'selCtx.faceOne') : studioT(locale, 'selCtx.faceMany', { count: bareFaces[1] });
-  const bareBodies = /^(\d+)\s+bod(?:y|ies)\.?$/i.exec(trimmedText);
+  const bareBodies = /^(\d+)\s+bod(?:y|ies)(?:\s+selected)?\.?$/i.exec(trimmedText);
   if (bareBodies) return Number(bareBodies[1]) === 1 ? studioT(locale, 'selCtx.bodyOne') : studioT(locale, 'selCtx.bodyMany', { count: bareBodies[1] });
   const roundFace = /^(\d+)\s+edges?\s+round\s+the\s+picked\s+face\.?$/i.exec(trimmedText);
   if (roundFace) return studioT(locale, 'hud.stepText.edgesRoundPickedFace', { count: roundFace[1] });

@@ -347,7 +347,7 @@ const MADE_COMMAND_FEATURE_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   ellipsoid: 'cmd.ellipsoid',
   text: 'cmd.text',
   pipe: 'history.feature.pipe',
-  'open-path-sweep': 'history.feature.pipe',
+  'open-path-sweep': 'history.feature.sweep',
   mirror: 'history.feature.mirror',
   fastener: 'cmd.fastener',
   'pcb-auto-enclosure': 'history.feature.pcbAutoEnclosure',

@@ -221,7 +221,7 @@ export function resolveSelectedFeatureHero({
       if (t) {
         params.push({
           key: 'thickness',
-          labelKey: 'inspector.hero.wall',
+          labelKey: 'inspector.hero.thickness',
           value: round3(t.value),
           unit: 'mm',
           min: 0.05,

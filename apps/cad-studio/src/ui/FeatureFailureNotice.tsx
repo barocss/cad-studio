@@ -270,6 +270,9 @@ export function localizeExtraValidationTitle(title: string, locale: StudioLocale
   if (/^The end cap does not fit that end\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.capEnd.title');
   }
+  if (/^The split plane misses the body\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.splitMissesBody.title');
+  }
   return null;
 }
 
@@ -385,6 +388,9 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   if (/^A cap sits on a square end\b/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.capEnd.hint');
   }
+  if (/^Choose a position between the body['’]s minimum and maximum along that axis\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.splitMissesBody.hint');
+  }
   return null;
 }
 
@@ -400,6 +406,7 @@ function localizeDiagnosticEntityChip(label: string, locale: StudioLocale): stri
     .replace(/\bFillet\s+(\d+)\b/g, '필렛 $1')
     .replace(/\bChamfer\s+(\d+)\b/g, '모따기 $1')
     .replace(/\bShell\s+(\d+)\b/g, '쉘 $1')
+    .replace(/\bOffset\s+Surface\s+(\d+)\b/gi, '곡면 오프셋 $1')
     .replace(/\bCircular Pattern\s+(\d+)\b/g, '원형 패턴 $1')
     .replace(/\bLinear Pattern\s+(\d+)\b/g, '선형 패턴 $1')
     .replace(/\bBody\s*#?(\d+)\b/g, '바디 $1')

@@ -474,5 +474,15 @@
   "diagnostic.camUndercutRoller": "롤러 팔로워 캠 피치 곡선에 언더컷이 발생했습니다: 기초원 반지름을 늘리거나 롤러 반지름을 줄이거나 상승 구간 각도를 늘리세요.",
   "diagnostic.capEnd.title": "엔드 캡이 해당 부재 끝단에 맞지 않습니다",
   "diagnostic.capEnd.hint": "엔드 캡은 직각(90°) 절단된 끝단에만 배치할 수 있습니다(마이터·버트·코프·트림 끝단 불가). 내경 삽입형(플러그)은 단일 내부 보어가 있는 단면이 필요합니다.",
-  "diagnostic.capEnd.badge": "형상"
+  "diagnostic.capEnd.badge": "형상",
+  "diagnostic.splitMissesBody.title": "분할 평면이 바디와 교차하지 않습니다",
+  "diagnostic.splitMissesBody.hint": "해당 축에서 바디의 최소값과 최대값 사이의 위치를 선택하세요.",
+  "prereq.reason.mirrorBody": "대칭 복사할 솔리드 또는 메쉬 바디 1개를 선택하세요.",
+  "prereq.reason.extendSurfaceTarget": "열린 시트 바디 또는 그 경계 모서리를 선택하세요.",
+  "prereq.reason.surfaceExtrudeSource": "먼저 열린/닫힌 스케치를 완료하거나 평면 면을 선택하세요.",
+  "prereq.reason.trimSurfaceBody": "트림할 시트 바디를 선택하세요(선택적으로 절단 바디도 함께 선택 가능).",
+  "prereq.reason.surfaceEmbossFaces": "솔리드 바디에서 대상 면을 하나 이상 선택하세요.",
+  "prereq.reason.sheetBendFace": "판금 바디의 원통형 굽힘면(안쪽 또는 바깥쪽) 1개를 선택하세요.",
+  "prereq.reason.sheetUnfold3D": "3D로 펼치려면 먼저 판금 플레이트, 프로파일 또는 변환된 판금 바디를 생성하세요.",
+  "prereq.reason.sheetFlatPattern": "2D 전개도를 펼치려면 먼저 판금 플레이트, 프로파일 또는 변환된 판금 바디를 생성하세요."
 }

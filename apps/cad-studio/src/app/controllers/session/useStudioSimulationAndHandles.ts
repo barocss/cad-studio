@@ -835,9 +835,21 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
   }, [coupledInstanceTransforms, mateDistancePreview, mateDraftPreviewTransforms]);
   sectionBoxRef.current = sectionBox;
   const framedPatternSession = useRef<object | null>(null);
+  const savedCameraBeforeAutoFrame = useRef<{ camera: ReturnType<NonNullable<typeof viewport.current>['getCamera']>; doc: StudioDoc } | null>(null);
   useEffect(() => {
-    if (!active) { framedPatternSession.current = null; return; }
-    if (framedPatternSession.current === active.ctx || !previewBodies?.length) return;
+    if (!active) {
+      framedPatternSession.current = null;
+      const saved = savedCameraBeforeAutoFrame.current;
+      if (saved) {
+        savedCameraBeforeAutoFrame.current = null;
+        if (saved.doc === doc) {
+          viewport.current?.setCamera(saved.camera);
+        }
+      }
+      return;
+    }
+    const isDynamicScale = active.cmd.id === 'scale';
+    if ((!isDynamicScale && framedPatternSession.current === active.ctx) || !previewBodies?.length) return;
     const box = patternAutoFrameBounds(
       active.cmd.id,
       bodies.flatMap(b => (b?.mesh?.bounds ? [b.mesh.bounds] : [])),
@@ -845,9 +857,17 @@ export function useStudioSimulationAndHandles({ core, lifecycle, evalAndCommits,
       handles.map(h => h.at),
     );
     if (!box) return;
+    if (!savedCameraBeforeAutoFrame.current) {
+      const currentCamera = viewport.current?.getCamera();
+      if (currentCamera) savedCameraBeforeAutoFrame.current = { camera: currentCamera, doc };
+    }
     framedPatternSession.current = active.ctx;
-    viewport.current?.fit(box);
-  }, [active, bodies, previewBodies, handles]);
+    if (isDynamicScale) {
+      viewport.current?.fitIfOffscreen?.(box);
+    } else {
+      viewport.current?.fit(box);
+    }
+  }, [active, bodies, previewBodies, handles, doc]);
   const cameraEye = (): Vec3 | null => {
     const c = viewport.current?.getCamera(); if (!c) return null;
     const cp = Math.cos(c.pitch);

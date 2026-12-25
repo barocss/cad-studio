@@ -147,6 +147,30 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^select an open surface or sheet body to thicken into a solid\.?$/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.thickenSurface');
   }
+  if (/^select one solid or mesh body to mirror\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.mirrorBody');
+  }
+  if (/^select an open sheet body or its boundary edges\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.extendSurfaceTarget');
+  }
+  if (/^finish an open or closed sketch \(or pick a planar face\) first\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.surfaceExtrudeSource');
+  }
+  if (/^select a sheet body to trim \(optionally plus a cutting body\)\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.trimSurfaceBody');
+  }
+  if (/^pick one or more target faces on a solid body\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.surfaceEmbossFaces');
+  }
+  if (/^pick one cylindrical bend face(?:\s*\(inner or outer\))?\s+of a sheet-metal body\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.sheetBendFace');
+  }
+  if (/^create a sheet-metal plate, profile, or converted sheet body first to unfold in 3d\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.sheetUnfold3D');
+  }
+  if (/^create a sheet-metal plate, profile, or converted sheet body first to unfold its flat pattern\.?$/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.sheetFlatPattern');
+  }
   if (/^pick one planar skin face of a solid plate to convert to sheet metal\.?$/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.convertToSheet');
   }

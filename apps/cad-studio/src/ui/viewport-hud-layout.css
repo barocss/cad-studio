@@ -895,7 +895,7 @@
 .inspector-drawer-body {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 12px;
+  padding: 12px 12px 24px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -924,6 +924,8 @@
   justify-content: space-between;
   font-size: var(--fs-caption);
   font-family: var(--studio-font-mono);
+  line-height: 1.35;
+  padding-bottom: 4px;
   color: var(--studio-ink-muted);
 }
 
@@ -3613,7 +3615,7 @@
 .studio.ia-3panel .smart-direct-pill[data-smart-direct-pill][data-has-mode-toggle='true']:not([data-inactive='true']) {
   display: inline-flex;
   position: fixed;
-  top: 118px;
+  top: 124px;
   left: calc((var(--left-floating-end, 324px) + (100vw - 124px)) / 2);
   right: auto;
   transform: translateX(-50%);
@@ -3626,7 +3628,7 @@
 }
 
 .studio.ia-3panel:has(.smart-direct-pill[data-has-mode-toggle='true']:not([data-inactive='true'])) .toast-stack {
-  top: 156px;
+  top: 164px;
 }
 
 /* Keep the worker progress bar cleanly below the 58px top floating CAD dock (52px..110px) with 0px overlap (#1895, #1853) */
@@ -4662,6 +4664,15 @@
   border-left: 1px solid var(--studio-border-subtle);
   padding-left: 5px;
   margin-left: 2px;
+}
+
+.studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-return-solid-group {
+  flex: 0 0 auto;
+  background: var(--studio-panel, var(--panel-solid));
+  border-right: 1px solid var(--studio-border-subtle);
+  padding: 0 6px 0 2px;
+  margin-right: 2px;
+  z-index: 3;
 }
 
 .studio.ia-3panel .toolbar.command-ribbon.floating-pill-toolbar .ribbon-scroll-btn {

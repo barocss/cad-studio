@@ -257,6 +257,7 @@ export function resolveHudStatusBadgeState(input: {
   readonly domainRefused: boolean;
   readonly hasExprDraft: boolean;
   readonly hasSelectionGuidance: boolean;
+  readonly awaitingPlacement?: boolean;
   readonly preview: Active['preview'];
 }): {
   readonly statusClass: 'error' | 'busy' | 'input' | 'ok';
@@ -274,6 +275,9 @@ export function resolveHudStatusBadgeState(input: {
   }
   if (input.hasSelectionGuidance) {
     return { statusClass: 'input', statusContract: 'empty', labelKind: 'guidance' };
+  }
+  if (input.awaitingPlacement) {
+    return { statusClass: 'input', statusContract: 'empty', labelKind: 'input' };
   }
   if (input.preview === 'busy') {
     return { statusClass: 'busy', statusContract: 'busy', labelKind: 'evaluating' };
@@ -605,7 +609,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                     : t('split.picker.selectSketch')}
               </SelectValue>
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent collisionPadding={{ top: 12, bottom: 72, left: 8, right: 8 }}>
               {sketchOptions.map(opt => (
                 <SelectItem key={opt.value} value={opt.value}>
                   {opt.label}
@@ -679,7 +683,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
                     : t('split.picker.selectSurface')}
               </SelectValue>
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent collisionPadding={{ top: 12, bottom: 72, left: 8, right: 8 }}>
               {surfaceOptions.map(opt => (
                 <SelectItem key={opt.value} value={opt.value}>
                   {opt.label}
@@ -767,7 +771,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           >
             <SelectValue>{matchedChoice ? formatOptionLabel(matchedChoice) : String(value)}</SelectValue>
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent collisionPadding={{ top: 12, bottom: 72, left: 8, right: 8 }}>
             {visibleOptions.map(option => {
               const optionValue = option.value === '' ? EMPTY_SELECT_VALUE : option.value;
               return (
@@ -1211,7 +1215,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             >
               <SelectValue placeholder="ƒ" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent collisionPadding={{ top: 12, bottom: 72, left: 8, right: 8 }}>
               {paramNames.map(n => (
                 <SelectItem key={n} value={n}>
                   {n} ({docParams[n]})
@@ -1439,6 +1443,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     domainRefused,
     hasExprDraft,
     hasSelectionGuidance: Boolean(selectionGuidance),
+    awaitingPlacement: Boolean(active.cmd.place && active.placing),
     preview,
   });
   const statusClass = statusBadge.statusClass;

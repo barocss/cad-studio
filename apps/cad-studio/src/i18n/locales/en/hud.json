@@ -548,5 +548,10 @@
   "hud.hole.validation.depthPositive": "Hole depth must be greater than 0 mm.",
   "hud.hole.validation.countersinkWider": "The countersink must be wider than the hole.",
   "hud.hole.validation.counterboreWider": "Counterbore diameter must be greater than the hole diameter.",
-  "hud.pattern.validation.spacingPositive": "Pattern spacing must be greater than 0 mm."
+  "hud.pattern.validation.spacingPositive": "Pattern spacing must be greater than 0 mm.",
+  "hud.choice.nonUniformXYZ": "Non-uniform (X / Y / Z)",
+  "hud.choice.uMax": "U max",
+  "hud.choice.uMin": "U min",
+  "hud.choice.vMax": "V max",
+  "hud.choice.vMin": "V min"
 }
