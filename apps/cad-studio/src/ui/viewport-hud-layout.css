@@ -1708,7 +1708,7 @@
 .studio.ia-3panel .topbar-doctabs-slot {
   display: flex;
   flex: 1 1 0%;
-  min-width: 0;
+  min-width: 140px;
   max-width: min(520px, 42vw);
   overflow: hidden;
 }
@@ -1755,6 +1755,16 @@
 
 .studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-overflow-wrap='true'] {
   order: 3;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.studio.ia-3panel .topbar .document-tab-strip [data-doc-tabs-overflow='true'] {
+  padding: 0 6px;
+  width: auto;
+  min-width: max-content;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .studio.ia-3panel .topbar .document-tab-strip > [data-doc-tabs-add='true'] {
@@ -4109,10 +4119,15 @@
   bottom: 132px;
 }
 
-.studio.ia-3panel:has(.viewport-notice-slot .toast) [data-recovery-reopen='true'] {
+.studio.ia-3panel:has(.viewport-notice-slot .toast, .toast-stack > .toast:not(.recovery)) [data-recovery-reopen='true'] {
   bottom: 184px;
   visibility: hidden;
   pointer-events: none;
+}
+
+.studio.ia-3panel .toast,
+.studio.ia-3panel .card.props {
+  word-break: keep-all;
 }
 
 /* Solid opaque card for Section View out-of-bounds notice, lifted clear above bottom timeline (#1516) */

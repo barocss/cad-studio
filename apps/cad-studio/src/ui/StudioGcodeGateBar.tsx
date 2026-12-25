@@ -285,7 +285,7 @@ export function StudioGcodeGateBar({
                   placeholder={t('cam.gate.viewerSearchPlaceholder')}
                   aria-label={t('cam.gate.viewerSearchPlaceholder')}
                   data-gcode-viewer-search="true"
-                  className="h-6 flex-1 bg-background/80 px-1.5 font-mono text-[10px]"
+                  className="h-6 min-w-0 flex-1 bg-background/80 px-1.5 font-mono text-[10px]"
                 />
                 <span className="shrink-0 font-mono text-[9.5px] text-[#94a3b8]">
                   {t('cam.gate.viewerMatchCount', {

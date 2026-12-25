@@ -22,7 +22,7 @@ export function DrawingBodyScopeControls({ state, sourceDoc, settings, onChange,
   const t = useStudioT();
   const selected = settings.scope?.kind === 'part' ? settings.scope.body : undefined;
   const ready = state.ready && state.doc === sourceDoc;
-  return <AuditDisclosure auditId="drawing-body-scope" kind="scope" ariaLabel="Drawing body scope" summary={t('drawing.scope.bodyScopeSummary')}>
+  return <AuditDisclosure auditId="drawing-body-scope" kind="scope" ariaLabel={t('drawing.scope.bodyScopeSummary')} summary={t('drawing.scope.bodyScopeSummary')}>
     <div className="cad-scope-row" role="status" {...cadContractAttrs({ scope: selected ? `body:${selected.key}` : 'whole-part', status: ready ? 'ready' : 'busy' })}>
       <span>{selected ? translateDrawing(locale, 'bodyScope.selected', { key: selected.key, feature: selected.feature, kind: selected.kind }) : translateDrawing(locale, 'bodyScope.whole')}{!ready && translateDrawing(locale, 'bodyScope.updating')}</span>
       <InfoTip
@@ -37,7 +37,7 @@ export function DrawingBodyScopeControls({ state, sourceDoc, settings, onChange,
       try { if (onChange(changeDrawingScope(now.settings, { kind: 'part' }))) { setChoice(null); onChanged(); } }
       catch (cause) { onRefused(cause instanceof Error ? cause.message : String(cause)); }
     }}>{translateDrawing(locale, 'bodyScope.useWhole')}</Button>}
-    <label>{translateDrawing(locale, 'bodyScope.nativeBody')}<NativeSelect aria-label="Drawing native body" disabled={!ready} value={current?.key ?? ''} onChange={e => setChoice({ owner: state.owner, doc: sourceDoc, settings, key: e.target.value })}>
+    <label>{translateDrawing(locale, 'bodyScope.nativeBody')}<NativeSelect aria-label={translateDrawing(locale, 'bodyScope.nativeBody')} disabled={!ready} value={current?.key ?? ''} onChange={e => setChoice({ owner: state.owner, doc: sourceDoc, settings, key: e.target.value })}>
       <option value="">{translateDrawing(locale, 'bodyScope.chooseOutput')}</option>
       {state.choices.map(body => <option key={body.key} value={body.key}>{body.key} — {body.feature} ({body.kind})</option>)}
     </NativeSelect></label>

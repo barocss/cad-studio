@@ -103,18 +103,34 @@ export function localizePrintBedFitMessage(raw: string, t: StudioTranslateFn): s
   return raw;
 }
 
-/** Localizes well-known English scope summary strings returned by `@barocss/cad-model/mfg` (#1417). */
+/** Localizes well-known English scope summary strings returned by `@barocss/cad-model/mfg` (#1417, #1917). */
 export function localizePrintScopeSummary(raw: string, t: StudioTranslateFn): string {
   if (!raw) return raw;
-  const checked = /^(\d+) of (\d+) bodies checked\b/i.exec(raw.trim());
+  const trimmed = raw.trim();
+  const checkedVisible = /^Checked:\s*(\d+)\s+visible\s+made\s+bod(?:y|ies)\s*(\([^)]+\))?(?:\s*·\s*Mode:\s*(.+))?$/i.exec(trimmed);
+  if (checkedVisible) {
+    const count = checkedVisible[1]!;
+    const names = checkedVisible[2] ? ` ${checkedVisible[2]}` : '';
+    const rawMode = checkedVisible[3]?.trim();
+    if (rawMode) {
+      const mode = /^per body$/i.test(rawMode)
+        ? t('mfg.print.perBody')
+        : /^component group$/i.test(rawMode)
+          ? t('mfg.print.componentGroup')
+          : rawMode;
+      return t('mfg.print.scope.checkedVisibleMadeWithMode', { count, names, mode });
+    }
+    return t('mfg.print.scope.checkedVisibleMade', { count, names });
+  }
+  const checked = /^(\d+) of (\d+) bodies checked\b/i.exec(trimmed);
   if (checked) {
     return t('mfg.print.scope.checkedOfTotal', { checked: checked[1]!, total: checked[2]! });
   }
-  const single = /^1 body checked\b/i.exec(raw.trim());
+  const single = /^1 body checked\b/i.exec(trimmed);
   if (single) {
     return t('mfg.print.scope.singleChecked');
   }
-  const allChecked = /^(\d+) bodies checked\b/i.exec(raw.trim());
+  const allChecked = /^(\d+) bodies checked\b/i.exec(trimmed);
   if (allChecked) {
     return t('mfg.print.scope.manyChecked', { count: allChecked[1]! });
   }

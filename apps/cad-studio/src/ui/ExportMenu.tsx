@@ -411,14 +411,14 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
               )}
             </div>
           )}
-          <div className="export-group" role="group" aria-label="CAD and mesh formats">
+          <div className="export-group" role="group" aria-label={t('export.group.cadAndMesh')}>
             {cadItems.map(renderItem)}
           </div>
           {robotItems.length > 0 && (
             <>
               <div className="export-sep" role="separator" />
               <div className="card-title">{t('export.heading.robotics')}</div>
-              <div className="export-group" role="group" aria-label="Robot formats">
+              <div className="export-group" role="group" aria-label={t('export.group.robot')}>
                 {robotItems.map(renderItem)}
               </div>
             </>

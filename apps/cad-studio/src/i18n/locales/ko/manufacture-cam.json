@@ -432,7 +432,7 @@
   "cam.gate.viewerHide": "G-code 숨기기",
   "cam.gate.viewerCopy": "G-code 복사",
   "cam.gate.viewerCopied": "복사됨",
-  "cam.gate.viewerSearchPlaceholder": "G-code 검색 (M06, M30, Z-)...",
+  "cam.gate.viewerSearchPlaceholder": "G-code 검색 (M06, M30)",
   "cam.gate.viewerMatchCount": "{shown}/{total}줄",
   "cam.gate.overrideRequiredHint": "우회 사유와 작업자 ID를 모두 입력해야 내보낼 수 있습니다.",
   "cam25d.holesDetected": "내부 홀 {count}개 자동 포함",

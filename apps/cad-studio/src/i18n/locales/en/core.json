@@ -378,6 +378,7 @@
   "palette.cat.sketch": "SKETCH",
   "palette.cat.assembly": "ASSEMBLY",
   "palette.cat.inspect": "INSPECT",
+  "palette.cat.file": "FILE / I/O",
   "palette.cat.other": "TOOLS",
   "cmd.text": "Text",
   "pack.short.robotics": "Robotics",

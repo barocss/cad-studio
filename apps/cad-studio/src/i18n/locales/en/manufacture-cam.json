@@ -432,7 +432,7 @@
   "cam.gate.viewerHide": "Hide G-Code",
   "cam.gate.viewerCopy": "Copy G-Code",
   "cam.gate.viewerCopied": "Copied",
-  "cam.gate.viewerSearchPlaceholder": "Search G-code (M06, M30, Z-)...",
+  "cam.gate.viewerSearchPlaceholder": "Search G-code (M06, M30)...",
   "cam.gate.viewerMatchCount": "{shown}/{total} lines",
   "cam.gate.overrideRequiredHint": "Enter both override reason and operator ID to export.",
   "cam25d.holesDetected": "{count} internal hole(s) included",

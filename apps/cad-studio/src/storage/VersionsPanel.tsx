@@ -72,7 +72,7 @@ export function changeLines(c: DocChanges): string[] {
   return out;
 }
 
-export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, onCompare, comparing, onInsert, projectOpenFocus, evaluate, checkpointReview, candidate, onCollapse, onAttachApprovalEvidence, onPrepareFaceRepair, onExportReleaseBundle }: {
+export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, onCompare, comparing, onInsert, projectOpenFocus, evaluate, checkpointReview, candidate, onCollapse, onAttachApprovalEvidence, onPrepareFaceRepair, onExportReleaseBundle, onNotice }: {
   project: ProjectActions; doc: StudioDoc; fileName?: string;
   onMakeVersion(name?: string): Promise<boolean>;
   /** A document to work on: restored, switched to or merged. */
@@ -94,28 +94,30 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
   onPrepareFaceRepair?: PrepareFaceRepair;
   /** One-click Release Evidence Pack export (.zip with BCAD, STEP, 2D SVG/PDF, BOM CSV & SHA-256 certificate). */
   onExportReleaseBundle?: (context?: { branch?: string; versionId?: string; versionName?: string; baselineDoc?: StudioDoc }) => Promise<void> | void;
+  onNotice?: (notice: { title: string; hint: string; detail: string; autoDismissMs?: number }) => void;
 }) {
   const t = useStudioT();
   const { view } = project, log = view.log;
   const normalizedFileName = fileName?.trim() || '';
+  const defaultProjectName = t('versions.defaultProjectName');
   const snapshotScopeKey = normalizedFileName || 'local-session';
   const prevSnapshotScopeRef = useRef(snapshotScopeKey);
-  const prevFileNameRef = useRef(normalizedFileName || 'My project');
+  const prevFileNameRef = useRef(normalizedFileName || defaultProjectName);
   // Migrate local snapshots synchronously before LocalVersionSnapshotsCard reads the new scopeKey
   // so renaming a document never drops local snapshots 1 -> 0 (#1861).
   if (prevSnapshotScopeRef.current !== snapshotScopeKey) {
     migrateLocalSnapshotsScope(prevSnapshotScopeRef.current, snapshotScopeKey);
     prevSnapshotScopeRef.current = snapshotScopeKey;
   }
-  const [browserName, setBrowserName] = useState(() => normalizedFileName || 'My project');
+  const [browserName, setBrowserName] = useState(() => normalizedFileName || defaultProjectName);
   useEffect(() => {
-    const nextDefault = normalizedFileName || 'My project';
+    const nextDefault = normalizedFileName || defaultProjectName;
     const prevDefault = prevFileNameRef.current;
     if (nextDefault !== prevDefault) {
       prevFileNameRef.current = nextDefault;
-      setBrowserName(cur => (!cur.trim() || cur.trim() === prevDefault || cur.trim() === 'My project' ? nextDefault : cur));
+      setBrowserName(cur => (!cur.trim() || cur.trim() === prevDefault || cur.trim() === 'My project' || cur.trim() === defaultProjectName ? nextDefault : cur));
     }
-  }, [normalizedFileName]);
+  }, [normalizedFileName, defaultProjectName]);
   const [confirmDeleteBrowser, setConfirmDeleteBrowser] = useState<string | null>(null);
   const [browserLifecycleAction, setBrowserLifecycleAction] = useState<{
     readonly mode: 'copy' | 'rename';
@@ -358,7 +360,17 @@ export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, o
   if (!view.store) return <aside className="card props" aria-label="Versions panel"><DockSection id="versions" title={t('versions.panelTitle')} summary={t('versions.noProjectSummary')} onCollapse={onCollapse} expandOn={candidate?.review.localRun ?? checkpointReview?.localRun}>
     {candidateSection}
     {checkpoint}
-    <LocalVersionSnapshotsCard doc={doc} scopeKey={snapshotScopeKey} onOpen={onOpen} />
+    <LocalVersionSnapshotsCard
+      doc={doc}
+      scopeKey={snapshotScopeKey}
+      onOpen={onOpen}
+      onSaved={(snap, totalCount) => onNotice?.({
+        title: t('versions.snapshotSavedTitle', { name: snap.name }),
+        hint: t('versions.snapshotSavedHint', { count: totalCount }),
+        detail: '',
+        autoDismissMs: 4000,
+      })}
+    />
     <div className="empty cad-scope-row" role="status" {...cadContractAttrs({ status: 'empty' })}>
       <span>{t('versions.openFolderHint')}</span>
       <InfoTip title={t('versions.projectFolderTipTitle')} desc={t('versions.projectFolderTipDesc')} auditId="versions-project-help" />

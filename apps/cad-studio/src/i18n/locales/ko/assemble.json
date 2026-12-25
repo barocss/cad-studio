@@ -68,7 +68,7 @@
   "assemble.panel.clashVol": "간섭 {vol} mm³",
   "assemble.panel.depthLabel": "침투 깊이 {depth} mm",
   "assemble.bom.indented": "계층형 BOM",
-  "assemble.bom.flat": "단일 요약 (Flat)",
+  "assemble.bom.flat": "단일 요약",
   "assemble.bom.perParent": "상위 부품별",
   "assemble.toolbar.insertPart": "부품 삽입",
   "assemble.toolbar.insertPartTip": "라이브러리에서 부품 삽입",

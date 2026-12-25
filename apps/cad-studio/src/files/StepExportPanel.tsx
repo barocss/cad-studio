@@ -57,6 +57,9 @@ export function localizeStepLoss(loss: string, t: StudioTranslateFn): string {
   if (/^Native feature history is not included;\s*STEP contains the resulting geometry\.?$/i.test(trimmed)) {
     return t('stepExport.loss.noNativeHistory');
   }
+  if (/^Bounding-box validation is not included in this STEP file\.?$/i.test(trimmed)) {
+    return t('stepExport.loss.noBboxValidation');
+  }
   return loss;
 }
 
@@ -68,20 +71,33 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
   if (!step) return null;
   const scope = step.scope;
   const excluded = scope?.excludedHiddenRootBodies ?? 0;
+  const hasOccurrences = (scope?.occurrences ?? 0) > 0 || (scope?.placedBodies ?? 0) > 0;
   const summary = scope && (step.rootScope === 'visible'
-    ? t('stepExport.summaryVisible', {
-        total: scope.rootBodies + scope.placedBodies,
-        roots: scope.rootBodies,
-        excluded,
-        placed: scope.placedBodies,
-      })
-    : t('stepExport.summaryAll', {
-        total: scope.rootBodies + scope.placedBodies,
-        roots: scope.rootBodies,
-        hidden: scope.hiddenRootBodies,
-        placed: scope.placedBodies,
-        occurrences: scope.occurrences,
-      }));
+    ? (hasOccurrences
+      ? t('stepExport.summaryVisible', {
+          total: scope.rootBodies + scope.placedBodies,
+          roots: scope.rootBodies,
+          excluded,
+          placed: scope.placedBodies,
+        })
+      : t('stepExport.summaryVisibleNoInstances', {
+          total: scope.rootBodies + scope.placedBodies,
+          roots: scope.rootBodies,
+          excluded,
+        }))
+    : (hasOccurrences
+      ? t('stepExport.summaryAll', {
+          total: scope.rootBodies + scope.placedBodies,
+          roots: scope.rootBodies,
+          hidden: scope.hiddenRootBodies,
+          placed: scope.placedBodies,
+          occurrences: scope.occurrences,
+        })
+      : t('stepExport.summaryAllNoInstances', {
+          total: scope.rootBodies + scope.placedBodies,
+          roots: scope.rootBodies,
+          hidden: scope.hiddenRootBodies,
+        })));
   const omittedCount = step.omittedRootDatums?.length ?? 0;
   const compatIds = [
     ...(step.losses.length ? ['has-losses'] : []),
@@ -93,11 +109,11 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
   const fileStemErrorMessage = !fileStemValidation.ok
     ? t(fileStemValidation.reason === 'empty' ? 'export.fileNameErrorEmpty' : 'export.fileNameErrorReserved')
     : null;
-  return <section className="card box-border flex min-w-0 max-w-full flex-col overflow-x-hidden !gap-2.5 !p-3" data-step-export-panel="true" aria-label="STEP export" {...cadContractAttrs({ status: step.stage === 'ready' ? 'ready' : step.stage === 'error' ? 'invalid' : 'busy', scope: step.rootScope, compatIds })} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
-    <div className="flex min-w-0 flex-col gap-0.5">
+  return <section className="card box-border flex min-w-0 max-w-full flex-col overflow-x-hidden break-keep !gap-2.5 !p-3" data-step-export-panel="true" aria-label="STEP export" {...cadContractAttrs({ status: step.stage === 'ready' ? 'ready' : step.stage === 'error' ? 'invalid' : 'busy', scope: step.rootScope, compatIds })} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
+    <div className="sticky top-0 z-10 -mx-3 -mt-3 mb-0.5 flex min-w-0 flex-col gap-0.5 border-b border-border/60 bg-[var(--panel-solid,var(--card))] px-3 py-2" data-step-export-header="true">
       <div className="card-title flex min-w-0 items-center justify-between gap-2">
         <span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.panelTitle')}</span>
-        <Button variant="outline" size="xs" className="shrink-0 whitespace-nowrap" aria-label="Close STEP export" onClick={clearStepAsk}>{t('stepExport.close')}</Button>
+        <Button variant="ghost" size="xs" className="h-6 w-6 shrink-0 p-0" aria-label={t('stepExport.close')} title={t('stepExport.close')} onClick={clearStepAsk}>×</Button>
       </div>
       {step.stage === 'ready' && (
         <div
@@ -119,14 +135,14 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
               aria-label={t('export.fileNameAria')}
               aria-invalid={fileStemInvalid || undefined}
               data-export-filename-input="step"
-              className={`h-7 min-w-0 flex-1 px-2 text-right text-[12px] ${
+              className={`h-7 min-w-0 flex-1 px-2 text-left text-[12px] ${
                 fileStemInvalid ? 'border-destructive focus-visible:border-destructive' : ''
               }`}
               value={exportFileStem}
               onChange={e => changeExportFileStem(e.target.value)}
               onKeyDown={e => e.stopPropagation()}
             />
-            <span className="shrink-0 text-[12px] text-muted-foreground">.step</span>
+            <span className="shrink-0 whitespace-nowrap text-[12px] text-muted-foreground">.step</span>
           </span>
         ) : (
           <b className="min-w-0 break-all text-right" title={`${step.name}.step`}>{step.name}.step</b>

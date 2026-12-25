@@ -267,7 +267,53 @@ const VIEW_CAPTION_KEYS: Readonly<Record<string, Parameters<StudioTranslateFn>[0
   TRIMETRIC: 'drawWs.caption.trimetric',
 });
 
-/** Localizes title-block header labels and view/section/detail captions on a built Sheet via i18n keys (#1608). */
+const BOM_HEADER_KEYS: Readonly<Record<string, Parameters<StudioTranslateFn>[0]>> = Object.freeze({
+  'NO.': 'drawWs.bom.colNo',
+  ITEM: 'drawWs.bom.colItem',
+  QTY: 'drawWs.bom.colQty',
+  MATERIAL: 'drawWs.bom.colMaterial',
+  ROW: 'drawWs.bom.colRow',
+  SOURCE: 'drawWs.bom.colSource',
+  BOUGHT: 'drawWs.bom.colBought',
+});
+
+/** Localizes ISO 128 production sheet SVG text labels (view titles and title block labels) via i18n keys (#1922). */
+export function localizeProductionSheetSvg(svg: string, t: StudioTranslateFn): string {
+  if (!svg) return svg;
+  return svg.replace(/(<text\b[^>]*>)([^<]*)(<\/text>)/g, (full, open: string, rawText: string, close: string) => {
+    const text = rawText;
+    const trimmed = text.trim();
+    if (!trimmed) return full;
+    // View captions with optional scale suffix: "TOP (1:1)", "ISOMETRIC (1:1)", "FRONT (1:1)", "RIGHT (1:1)"
+    const viewWithScale = /^(TOP|FRONT|RIGHT|ISOMETRIC|DIMETRIC|TRIMETRIC)(\s*\([^)]+\))?$/.exec(trimmed);
+    if (viewWithScale) {
+      const key = VIEW_CAPTION_KEYS[viewWithScale[1]!];
+      if (key) return `${open}${t(key)}${viewWithScale[2] ?? ''}${close}`;
+    }
+    const detailMatch = /^DETAIL\s+([A-Z0-9]+)(.*)$/.exec(trimmed);
+    if (detailMatch) {
+      return `${open}${t('drawWs.caption.detail', { id: detailMatch[1]! })}${detailMatch[2] ?? ''}${close}`;
+    }
+    const sectionMatch = /^SECTION\s+([A-Z0-9]+[–-][A-Z0-9]+)(.*)$/.exec(trimmed);
+    if (sectionMatch) {
+      return `${open}${t('drawWs.caption.section', { id: sectionMatch[1]! })}${sectionMatch[2] ?? ''}${close}`;
+    }
+    // ISO 128 title block label prefixes
+    if (trimmed.includes('PART NO:') || trimmed.includes('SCALE:')) {
+      const replaced = text
+        .replace(/\bPART NO:/g, `${t('drawWs.titleBlock.partNo')}:`)
+        .replace(/\bREV:/g, `${t('drawWs.titleBlock.rev')}:`)
+        .replace(/\bMAT:/g, `${t('drawWs.titleBlock.material')}:`)
+        .replace(/\bSCALE:/g, `${t('drawWs.titleBlock.scale')}:`)
+        .replace(/\bUNITS:/g, `${t('drawWs.titleBlock.units')}:`)
+        .replace(/\bMASS:/g, `${t('drawWs.titleBlock.mass')}:`);
+      if (replaced !== text) return `${open}${replaced}${close}`;
+    }
+    return full;
+  });
+}
+
+/** Localizes title-block header labels, BOM headers/footnotes, callout suffixes, and view/section/detail captions on a built Sheet via i18n keys (#1608, #1922). */
 export function localizeDrawingSheetGroups(
   groups: Sheet['groups'],
   t: StudioTranslateFn,
@@ -277,8 +323,13 @@ export function localizeDrawingSheetGroups(
     let groupChanged = false;
     const nextMarks = g.marks.map(m => {
       if (m.kind !== 'text') return m;
+      const trimmed = m.text.trim();
       if (g.role === 'title') {
-        const key = TITLE_BLOCK_LABEL_KEYS[m.text.trim().toUpperCase()];
+        if (trimmed.toLowerCase() === 'barocss cad-studio') {
+          groupChanged = true;
+          return { ...m, text: 'BaroCSS CAD' };
+        }
+        const key = TITLE_BLOCK_LABEL_KEYS[trimmed.toUpperCase()];
         if (key) {
           const localized = t(key);
           if (localized !== m.text) {
@@ -288,7 +339,48 @@ export function localizeDrawingSheetGroups(
         }
         return m;
       }
-      const trimmed = m.text.trim();
+      if (g.role === 'table') {
+        const bomKey = BOM_HEADER_KEYS[trimmed.toUpperCase()];
+        if (bomKey) {
+          const localized = t(bomKey);
+          if (localized !== m.text) {
+            groupChanged = true;
+            return { ...m, text: localized };
+          }
+        }
+        const massHeader = /^MASS\s*\[([^\]]+)\]$/i.exec(trimmed);
+        if (massHeader) {
+          const localized = t('drawWs.bom.colMass', { unit: massHeader[1]! });
+          if (localized !== m.text) {
+            groupChanged = true;
+            return { ...m, text: localized };
+          }
+        }
+        const massFootnote = /^(\d+)\s+parts?;\s*the mass is each line's whole/i.exec(trimmed);
+        if (massFootnote) {
+          const localized = t('drawWs.bom.footnoteMass', { count: massFootnote[1]! });
+          if (localized !== m.text) {
+            groupChanged = true;
+            return { ...m, text: localized };
+          }
+        }
+        if (/^Rows and sources are yours\b/i.test(trimmed)) {
+          const localized = t('drawWs.bom.footnoteSource');
+          if (localized !== m.text) {
+            groupChanged = true;
+            return { ...m, text: localized };
+          }
+        }
+        return m;
+      }
+      if (/\bTHRU\b/.test(trimmed)) {
+        const thruLocalized = t('drawWs.dim.thru');
+        const localized = m.text.replace(/\bTHRU\b/g, thruLocalized);
+        if (localized !== m.text) {
+          groupChanged = true;
+          return { ...m, text: localized };
+        }
+      }
       const viewKey = VIEW_CAPTION_KEYS[trimmed];
       if (viewKey) {
         const localized = t(viewKey);

@@ -146,3 +146,11 @@ test('Issue #40 SelectionInspector and LibraryPanel reflect grouping mode, pendi
   }));
   assert.match(libHtml, /Shop FDM 320/);
 });
+
+test('#1917: localizePrintScopeSummary translates Checked visible made body and Per body mode in Korean', async () => {
+  const { localizePrintScopeSummary } = await import('../src/viewport/PrintPanel');
+  const { t: studioT } = await import('../src/i18n/studioI18n');
+  const trKo = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as Parameters<typeof localizePrintScopeSummary>[1];
+  const localized = localizePrintScopeSummary('Checked: 1 visible made body (Extrude 8) · Mode: Per body', trKo);
+  assert.equal(localized, '검사 대상: 표시된 제작 바디 1개 (Extrude 8) · 모드: 바디별');
+});

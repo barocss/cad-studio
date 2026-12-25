@@ -108,12 +108,20 @@ export interface SimulateWorkspacePanelProps {
   onProbePointChange?: (point: readonly [number, number, number] | null) => void;
 }
 
-const MATERIAL_OPTIONS: readonly { id: SimulationMaterialId; label: string }[] = [
-  { id: 'aluminum-6061', label: 'Aluminum 6061-T6' },
-  { id: 'steel-a36', label: 'Structural Steel A36' },
-  { id: 'stainless-304', label: 'Stainless Steel 304' },
-  { id: 'titanium-ti6al4v', label: 'Titanium Ti-6Al-4V' },
-  { id: 'abs', label: 'ABS Thermoplastic' },
+const MATERIAL_OPTIONS: readonly {
+  id: SimulationMaterialId;
+  labelKey:
+    | 'simulate.mat.aluminum6061'
+    | 'simulate.mat.steelA36'
+    | 'simulate.mat.stainless304'
+    | 'simulate.mat.titaniumTi6Al4V'
+    | 'simulate.mat.abs';
+}[] = [
+  { id: 'aluminum-6061', labelKey: 'simulate.mat.aluminum6061' },
+  { id: 'steel-a36', labelKey: 'simulate.mat.steelA36' },
+  { id: 'stainless-304', labelKey: 'simulate.mat.stainless304' },
+  { id: 'titanium-ti6al4v', labelKey: 'simulate.mat.titaniumTi6Al4V' },
+  { id: 'abs', labelKey: 'simulate.mat.abs' },
 ];
 
 const DIRECTION_OPTIONS: readonly { id: SimulationLoadDirection; labelKey: 'simulate.dir.normal' | 'simulate.dir.negZ' | 'simulate.dir.posZ' | 'simulate.dir.negY' | 'simulate.dir.posY' | 'simulate.dir.negX' | 'simulate.dir.posX' }[] = [
@@ -388,7 +396,7 @@ export function SimulateWorkspacePanel({
   const setConstraintKind = (next: ExtendedConstraintKind) => patchSimulateSession({ constraintKind: next });
   const draftPressureText = simulateSession.draftPressureText;
   const setDraftPressureText = (next: string) => patchSimulateSession({ draftPressureText: next });
-  const [bcValidationError, setBcValidationError] = useState<'simulate.error.invalidPressure' | 'simulate.error.invalidArea' | null>(null);
+  const [bcValidationError, setBcValidationError] = useState<'simulate.error.invalidPressure' | 'simulate.error.invalidArea' | 'simulate.error.selectFaceFirst' | null>(null);
   const [deformScaleText, setDeformScaleText] = useState(() => String(deformScale ?? 10));
   const [legendMinText, setLegendMinText] = useState('');
   const [legendMaxText, setLegendMaxText] = useState('');
@@ -612,9 +620,13 @@ export function SimulateWorkspacePanel({
 
   const applyPressureAsForce = () => {
     setBcValidationError(null);
+    if (!picked) {
+      setBcValidationError('simulate.error.selectFaceFirst');
+      return;
+    }
     try {
       const pressureVal = Number(draftPressureText);
-      const area = picked ? picked.areaMM2 : 0;
+      const area = picked.areaMM2;
       const forceN = pressureToTotalForceN(pressureVal, area);
       setDraftForceText(String(Number(forceN.toFixed(2))));
     } catch (err) {
@@ -1044,7 +1056,7 @@ export function SimulateWorkspacePanel({
             </SelectTrigger>
             <SelectContent>
               {MATERIAL_OPTIONS.map(m => (
-                <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
+                <SelectItem key={m.id} value={m.id}>{t(m.labelKey)}</SelectItem>
               ))}
             </SelectContent>
           </Select>

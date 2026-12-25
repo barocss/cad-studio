@@ -378,6 +378,7 @@
   "palette.cat.sketch": "스케치",
   "palette.cat.assembly": "어셈블리",
   "palette.cat.inspect": "검사",
+  "palette.cat.file": "파일 / 입출력",
   "palette.cat.other": "도구",
   "cmd.text": "텍스트",
   "pack.short.robotics": "로보틱스",

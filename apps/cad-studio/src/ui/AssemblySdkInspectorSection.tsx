@@ -38,6 +38,7 @@ import {
 import type { SdkClashWorkerReply, SdkClashWorkerRequest } from '../assembly/sdkClash.worker';
 import { downloadBytes } from './files';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { resolveBomMaterialLabel } from './BomPanel';
 import {
   evaluateResultFreshnessUi,
   stampStudioInterferenceResult,
@@ -651,26 +652,27 @@ export function AssemblySdkInspectorSection({
             </Select>
           </label>
 
-          <Table className="bom-table mt-1" aria-label="Assembly SDK BOM table" data-sdk-bom-table="true">
+          <div className="mt-1 w-full overflow-x-auto">
+          <Table className="bom-table w-full" aria-label="Assembly SDK BOM table" data-sdk-bom-table="true">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-7">#</TableHead>
-                <TableHead>{t('assemble.panel.colPart')}</TableHead>
-                <TableHead className="w-16">{t('assemble.panel.colMaterial')}</TableHead>
-                <TableHead className="w-10 text-right">{t('assemble.panel.colQty')}</TableHead>
-                <TableHead className="w-14 text-right">{t('assemble.panel.colMass')}</TableHead>
+                <TableHead className="w-7 whitespace-nowrap">#</TableHead>
+                <TableHead className="whitespace-nowrap">{t('assemble.panel.colPart')}</TableHead>
+                <TableHead className="min-w-[5.5rem] whitespace-nowrap">{t('assemble.panel.colMaterial')}</TableHead>
+                <TableHead className="w-10 whitespace-nowrap text-right">{t('assemble.panel.colQty')}</TableHead>
+                <TableHead className="w-14 whitespace-nowrap text-right">{t('assemble.panel.colMass')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {bom.rows.map(row => {
-                const matLabel = (row.material ?? '').trim() || '—';
+                const matLabel = resolveBomMaterialLabel(row.material, undefined, locale);
                 return (
                 <TableRow
                   key={`${row.itemNumber}-${row.path}`}
                   className="cursor-pointer hover:bg-muted/30"
                   onClick={() => handleSelectPart(row.path)}
                 >
-                  <TableCell className="mono text-[10px]">{row.itemNumber}</TableCell>
+                  <TableCell className="mono whitespace-nowrap text-[10px]">{row.itemNumber}</TableCell>
                   <TableCell
                     className="truncate text-[10.5px]"
                     title={`${row.name} (${row.partNumber})`}
@@ -678,13 +680,13 @@ export function AssemblySdkInspectorSection({
                   >
                     {row.name}
                   </TableCell>
-                  <TableCell className="truncate text-[10px] text-muted-foreground" title={matLabel}>
+                  <TableCell className="whitespace-nowrap text-[10px] text-muted-foreground" title={matLabel}>
                     {matLabel}
                   </TableCell>
-                  <TableCell className="mono text-right text-[10px]">
+                  <TableCell className="mono whitespace-nowrap text-right text-[10px]">
                     {bomMode === 'per-parent' ? row.perParentQuantity : row.quantity}
                   </TableCell>
-                  <TableCell className="mono text-right text-[10px]">
+                  <TableCell className="mono whitespace-nowrap text-right text-[10px]">
                     {(row.totalMassKg * 1000).toFixed(1)} g
                   </TableCell>
                 </TableRow>
@@ -692,6 +694,7 @@ export function AssemblySdkInspectorSection({
               })}
             </TableBody>
           </Table>
+          </div>
         </div>
       )}
 
