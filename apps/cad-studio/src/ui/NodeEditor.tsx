@@ -213,6 +213,42 @@ function isUpstreamBodyCandidate(node: ModelNode | undefined): boolean {
  * - Linear Pattern `count` enforces `{ min: 2, max: 24 }`
  * - Scale exposes `Scale type` (`Uniform` / `Non-uniform`) with `k` vs `kx/ky/kz` fields
  */
+/**
+ * Disambiguates duplicate `EditField.key` collisions from `@barocss/cad-model` `editFields` (#1773):
+ * - Gear & bevel-gear `editFields` emit `key: 'z'` for both `Teeth` and `At Z`, which aliased
+ *   `typed['z']`, `exprDrafts['z']`, and React keys so editing `Teeth` simultaneously corrupted `At Z`.
+ *   Remap `Teeth` to `key: 'teeth'` (matching create HUD parity & dimensionless count equations) with
+ *   `integerRange: { min: 6, max: 200 }`, keeping `At Z` at `key: 'z'`.
+ * - As a defensive invariant, disambiguate any remaining duplicate keys deterministically.
+ */
+export function normalizeNodeEditorEditFields(
+  node: ModelNode | undefined,
+  rawFields: readonly EditField[],
+): EditField[] {
+  const seen = new Map<string, number>();
+  return rawFields.map(field => {
+    let next: EditField = field;
+    if (
+      (node?.kind === 'gear' || node?.kind === 'bevel-gear')
+      && field.kind === 'number'
+      && field.key === 'z'
+      && field.label === 'Teeth'
+    ) {
+      next = {
+        ...field,
+        key: 'teeth',
+        integerRange: field.integerRange ?? { min: 6, max: 200 },
+      };
+    }
+    const count = seen.get(next.key) ?? 0;
+    seen.set(next.key, count + 1);
+    if (count > 0) {
+      return { ...next, key: `${next.key}__${count + 1}` };
+    }
+    return next;
+  });
+}
+
 export function augmentNodeEditorFields(
   editable: readonly EditField[],
   draft: readonly ModelNode[],
@@ -221,6 +257,7 @@ export function augmentNodeEditorFields(
   doc?: StudioDoc,
 ): EditField[] {
   const node = draft[index];
+  editable = normalizeNodeEditorEditFields(node, editable);
   const out: EditField[] = [];
   const twoSidedExtrude =
     node?.kind === 'extrude'
@@ -1109,7 +1146,10 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     nodes: draft,
   };
   const screwPitch = smoothScrewPitchField(draft, index), screwAngle = smoothScrewAngleField(draft, index);
-  const rawEditable = editFields(draft, index, effectiveParameters, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft });
+  const rawEditable = normalizeNodeEditorEditFields(
+    draft[index],
+    editFields(draft, index, effectiveParameters, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft }),
+  );
   const isSheetRuleNodeKind = draft[index]?.kind === 'sheet-base' || draft[index]?.kind === 'sheet-contour' || draft[index]?.kind === 'sheet-convert';
   // `<SheetUnfoldControls>` already renders K-factor / Bend Deduction / Bend Allowance for sheet rule nodes (#1760).
   const deduplicatedEditable = filterCellGridDuplicateEditFields(
@@ -2160,8 +2200,10 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               }
               if (parsed.kind === 'assign' || parsed.kind === 'expr') {
                 const targetExpr = parsed.kind === 'assign' ? parsed.name : parsed.expr;
-                const freshField = editFields(draft, index, nextParamsScope, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft })
-                  .find(x => x.key === f.key);
+                const freshField = normalizeNodeEditorEditFields(
+                  draft[index],
+                  editFields(draft, index, nextParamsScope, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft }),
+                ).find(x => x.key === f.key);
                 let boundNodes: ModelNode[] | null = null;
                 if (freshField?.kind === 'number') {
                   if (freshField.bindExpr) {

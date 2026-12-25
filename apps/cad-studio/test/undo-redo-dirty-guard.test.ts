@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { emptyDoc, rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
-import { commands } from '@barocss/cad-model/app';
+import { commands, editFields } from '@barocss/cad-model/app';
 import { evaluateDoc } from '@barocss/cad-model/engine';
-import { STARTER_DRIVE_ROWS } from '../src/app/starterCatalogs';
+import { loadAllStarterCatalogs, STARTER_DRIVE_ROWS } from '../src/app/starterCatalogs';
+import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';
 import { adoptStudioDocument, type StudioDocumentUndo } from '../src/state/studioDocumentAdoption';
 import { commitStudioModel } from '../src/state/studioModelCommit';
 import { createWorkOwnership, type WorkHistory } from '../src/state/workOwnership';
+import { augmentNodeEditorFields, normalizeNodeEditorEditFields } from '../src/ui/NodeEditor';
 import { arbitrateStudioKeyEvent, isUndoRedoKeyEvent } from '../src/app/commands/inputArbitrator';
 import { localizePrereqReason } from '../src/app/commandPrereq';
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../src/app/documentDirtyGuard';
@@ -601,4 +603,269 @@ test('#1754 real 3-step Undo/Redo round-trip: Section View offset & Draft Analys
   inspState = recordInspectionHistoryChange(inspState, idleSnap);
   makeControls().replay(false);
   assert.equal(activeDoc, step1Doc, 'after closing inspection view, Ctrl+Z resumes normal 3D document undo');
+});
+
+test('#1773: Spur gear & bevel gear NodeEditor fields disambiguate Teeth ("teeth", 6..200) from At Z ("z", mm) with zero key aliasing', () => {
+  const gearNodes: StudioDoc['nodes'] = [
+    { id: 'n0', kind: 'gear', module: 2, teeth: 20, faceWidth: 10, at: [0, 0, 0] } as unknown as StudioDoc['nodes'][number],
+  ];
+  const rawGearFields = editFields(gearNodes, 0);
+  const normalizedGear = normalizeNodeEditorEditFields(gearNodes[0], rawGearFields);
+  const augmentedGear = augmentNodeEditorFields(rawGearFields, gearNodes, 0, null);
+
+  for (const fieldList of [normalizedGear, augmentedGear]) {
+    const keys = fieldList.map(f => f.key);
+    assert.equal(new Set(keys).size, keys.length, 'every gear NodeEditor field key must be unique (no duplicate "z")');
+    const teethField = fieldList.find(f => f.label === 'Teeth');
+    const atZField = fieldList.find(f => f.label === 'At Z');
+    assert.ok(teethField && teethField.kind === 'number');
+    assert.ok(atZField && atZField.kind === 'number');
+    assert.equal(teethField.key, 'teeth');
+    assert.deepEqual(teethField.integerRange, { min: 6, max: 200 });
+    assert.equal(atZField.key, 'z');
+    assert.equal(atZField.unit, 'mm');
+
+    // Editing Teeth (20 -> 24) must NOT affect At Z (remains 0).
+    const afterTeeth = teethField.set(gearNodes, 24);
+    assert.equal(teethField.get(afterTeeth), 24);
+    assert.equal(atZField.get(afterTeeth), 0);
+
+    // Editing At Z (0 -> 15) must NOT affect Teeth (remains 24).
+    const afterAtZ = atZField.set(afterTeeth, 15);
+    assert.equal(teethField.get(afterAtZ), 24);
+    assert.equal(atZField.get(afterAtZ), 15);
+  }
+
+  // Bevel gear also had duplicate key 'z' for Teeth and At Z.
+  const bevelNodes: StudioDoc['nodes'] = [
+    { id: 'n0', kind: 'bevel-gear', module: 2, teeth: 20, matingTeeth: 20, faceWidth: 10, at: [0, 0, 0] } as unknown as StudioDoc['nodes'][number],
+  ];
+  const normalizedBevel = normalizeNodeEditorEditFields(bevelNodes[0], editFields(bevelNodes, 0));
+  const bevelKeys = normalizedBevel.map(f => f.key);
+  assert.equal(new Set(bevelKeys).size, bevelKeys.length, 'every bevel-gear NodeEditor field key must be unique');
+  assert.equal(normalizedBevel.find(f => f.label === 'Teeth')?.key, 'teeth');
+  assert.equal(normalizedBevel.find(f => f.label === 'At Z')?.key, 'z');
+});
+
+test('#1773 real 3-step Undo/Redo round-trip: Gear z20->z24 re-edit after Bolt M6x20 pushes its own Undo step, keeping Bolt on 1st Undo and restoring z24 on 1st Redo', async () => {
+  const catalogLoaded = loadAllStarterCatalogs(emptyDoc());
+  assert.ok(!('error' in catalogLoaded), 'starter catalogs should load cleanly');
+  let doc: StudioDoc = catalogLoaded.doc;
+
+  const runCmd = (id: string, vals: Record<string, unknown> = {}, selBodies: number[] = []) => {
+    const cmd = commands.find(c => c.id === id);
+    assert.ok(cmd && cmd.build, `command ${id} must exist`);
+    const ev = evaluateDoc(doc, 1);
+    assert.equal(ev.ok, true, `eval before ${id} must succeed`);
+    if (!ev.ok) throw new Error('eval failed');
+    const ctx = {
+      doc,
+      bodies: ev.bodies,
+      selection: { bodies: selBodies, faces: [], edges: [] },
+      bearingAssembly: { root: doc, owner: 'base' },
+    } as never;
+    const def = cmd.defaults ? cmd.defaults(ctx) : {};
+    return cmd.build(ctx, { ...def, ...vals });
+  };
+
+  // Build Spur Gear m2 z20 -> Stepped Shaft -> Bearing 6204 (on shaft) -> Coil Spring -> Bolt M6x20.
+  doc = runCmd('gear', { m: 2, teeth: 20, b: 10 });
+  doc = runCmd('shaft', {});
+  doc = runCmd('bearing', {}, [1]);
+  doc = runCmd('spring', {});
+  const docBeforeBolt = doc;
+  const docWithBoltZ20 = runCmd('fastener', {});
+  const evalBeforeEdit = evaluateDoc(docWithBoltZ20, 2);
+  assert.equal(evalBeforeEdit.ok, true);
+  if (!evalBeforeEdit.ok) throw new Error('initial 5-feature eval must succeed');
+  const initialBodyCount = evalBeforeEdit.bodies.length;
+  assert.ok(initialBodyCount >= 5, `gear + shaft + bearing + spring + bolt should yield >= 5 bodies (got ${initialBodyCount})`);
+  const gearVolZ20 = evalBeforeEdit.bodies[0]!.volume!;
+
+  // Set up real commitStudioModel + adoptStudioDocument + docHistory stacks.
+  doc = docWithBoltZ20;
+  const docNow = { current: doc };
+  const workOwnership = { current: createWorkOwnership<StudioDoc, StudioDoc>() };
+  const workCompletion = { current: null as object | null };
+  const replacement = { current: null };
+  const undoFor = { current: null as StudioDocumentUndo | null };
+  let undoStack: WorkHistory<StudioDoc>[] = [{ doc: docBeforeBolt, marker: null }];
+  let redoStack: WorkHistory<StudioDoc>[] = [];
+  const undoNow = { current: undoStack };
+  const redoNow = { current: redoStack };
+  let editNode: number | null = 0;
+
+  const owner = {
+    get doc() { return doc; },
+    docNow,
+    get acceptanceScope() { return workOwnership.current.scope; },
+    replacement,
+    workOwnership,
+    workCompletion,
+    undoFor,
+    setToast: () => {},
+  };
+  const pushUndo = () => {
+    undoFor.current = {
+      entry: { doc: docNow.current, marker: null },
+      scope: workOwnership.current.scope,
+      base: doc,
+      beforeInput: doc,
+    };
+  };
+  const setDoc = (next: StudioDoc, whole = false) =>
+    adoptStudioDocument(
+      owner,
+      {
+        edit: { shownVariant: { current: null }, discardRoute: { current: () => {} }, routeAcceptedHandoff: { current: null } },
+        history: {
+          clipboard: { current: null },
+          clearBodyClipboard: () => {},
+          setUndo: update => {
+            undoStack = typeof update === 'function' ? update(undoStack) : update;
+            undoNow.current = undoStack;
+          },
+          setRedo: update => {
+            redoStack = typeof update === 'function' ? update(redoStack) : update;
+            redoNow.current = redoStack;
+          },
+        },
+        install: {
+          referenceProblems: { current: new WeakMap() },
+          setDocState: nextDoc => { doc = nextDoc; },
+        },
+      },
+      next,
+      whole,
+    );
+
+  // Re-edit Spur Gear (index 0) Teeth 20 -> 24 via normalized NodeEditor field + real createHistoryFeatureApply.
+  const gearFields = normalizeNodeEditorEditFields(doc.nodes[0], editFields(doc.nodes, 0));
+  const teethField = gearFields.find(f => f.key === 'teeth' && f.kind === 'number');
+  assert.ok(teethField && teethField.kind === 'number');
+  const editedNodes = teethField.set(doc.nodes, 24);
+  assert.equal((editedNodes[0] as { teeth?: number }).teeth, 24);
+
+  const scopeToken = {};
+  const openToken = {};
+  let rev = 10;
+  const applyHistoryEdit = createHistoryFeatureApply({
+    model: { doc, evaluated: doc, editNode: 0, fresh: true, busy: false },
+    owner: {
+      document: () => docNow.current,
+      evaluated: () => doc,
+      marker: () => null,
+      variant: () => null,
+      scope: () => scopeToken,
+      worker: () => 1,
+      open: () => openToken,
+    },
+    worker: {
+      engine: {
+        evaluate: async (candidate, r) => evaluateDoc(candidate, r),
+        part: async (candidate, r) => evaluateDoc(candidate, r) as never,
+      },
+      nextRevision: () => rev++,
+    },
+    changes: {
+      canChangeDocument: () => true,
+      commit: next => commitStudioModel({
+        next,
+        mode: { capture: true, whole: false, authored: false },
+        source: { doc, marker: null, bodies: evalBeforeEdit.bodies, evaluated: () => doc },
+        changes: {
+          canChangeDocument: () => true,
+          pushUndo,
+          setDoc,
+          setMarker: () => {},
+          setDirty: () => {},
+          setEditNode: idx => { editNode = idx; },
+          retireBodies: () => {},
+          setSelection: () => {},
+          setToast: () => {},
+        },
+      }),
+      applyRoundedInsetEdit: () => false,
+      stageFeatureCandidate: () => {},
+    },
+  });
+
+  const applyErr = await applyHistoryEdit(editedNodes, () => true);
+  assert.equal(applyErr, undefined, 'gear z20 -> z24 history apply must succeed without error');
+  assert.equal(editNode, null, 'NodeEditor must close on successful Apply');
+  assert.equal((doc.nodes[0] as { teeth?: number }).teeth, 24, 'committed doc must have gear teeth = 24');
+  assert.equal(undoStack.length, 2, 'gear re-edit must push its own undo entry on top of Bolt M6x20');
+  assert.equal(redoStack.length, 0);
+
+  const evalAfterEdit = evaluateDoc(doc, 3);
+  assert.equal(evalAfterEdit.ok, true);
+  if (!evalAfterEdit.ok) throw new Error('post-edit eval must succeed');
+  assert.equal(evalAfterEdit.bodies.length, initialBodyCount);
+  const gearVolZ24 = evalAfterEdit.bodies[0]!.volume!;
+  assert.ok(gearVolZ24 > gearVolZ20 * 1.3, `gear z24 volume (${gearVolZ24}) should be significantly larger than z20 (${gearVolZ20})`);
+
+  // Verify Undo label describes the gear edit, NOT Bolt M6x20.
+  const undoLabelKo = describeHistoryAction(undoStack.at(-1)!.doc, doc, 'ko');
+  assert.doesNotMatch(undoLabelKo, /볼트·너트/, `1st Undo label must describe gear edit, got "${undoLabelKo}"`);
+
+  // Wire createStudioHistoryControls (same path as Ctrl+Z and top toolbar Undo/Redo buttons).
+  const makeControls = () => createStudioHistoryControls({
+    document: {
+      current: doc,
+      undo: undoStack,
+      redo: redoStack,
+      currentUndo: undoNow,
+      currentRedo: redoNow,
+      replay(forward) {
+        if (!forward) {
+          const prev = undoNow.current.at(-1);
+          if (!prev) return;
+          redoStack = [...redoNow.current, { doc, marker: null }];
+          undoStack = undoNow.current.slice(0, -1);
+          redoNow.current = redoStack;
+          undoNow.current = undoStack;
+          doc = prev.doc;
+          docNow.current = doc;
+        } else {
+          const next = redoNow.current.at(-1);
+          if (!next) return;
+          undoStack = [...undoNow.current, { doc, marker: null }];
+          redoStack = redoNow.current.slice(0, -1);
+          undoNow.current = undoStack;
+          redoNow.current = redoStack;
+          doc = next.doc;
+          docNow.current = doc;
+        }
+      },
+    },
+    sketch: { editing: false, availability: null, replay: () => {} },
+    cage: null,
+    skeleton: null,
+    featureDraft: null,
+  });
+
+  // 1st Undo: restores Gear z=20 while keeping Bolt M6x20 (all 6 bodies) intact, and enables Redo!
+  makeControls().replay(false);
+  assert.equal((doc.nodes[0] as { teeth?: number }).teeth, 20, '1st Undo must restore gear teeth to 20');
+  assert.equal(doc.nodes.length, docWithBoltZ20.nodes.length, '1st Undo must NOT delete Bolt M6x20');
+  assert.equal(makeControls().redo.disabled, false, 'Redo must be enabled after 1st Undo');
+  const evalAfterUndo1 = evaluateDoc(doc, 4);
+  assert.equal(evalAfterUndo1.ok, true);
+  if (evalAfterUndo1.ok) assert.equal(evalAfterUndo1.bodies.length, initialBodyCount, 'all bodies including Bolt M6x20 must remain after 1st Undo');
+
+  // 1st Redo: restores Gear z=24 with Bolt M6x20 intact!
+  makeControls().replay(true);
+  assert.equal((doc.nodes[0] as { teeth?: number }).teeth, 24, '1st Redo must restore gear teeth to 24');
+  assert.equal(doc.nodes.length, docWithBoltZ20.nodes.length, 'Bolt M6x20 must remain intact after 1st Redo');
+  const evalAfterRedo1 = evaluateDoc(doc, 5);
+  assert.equal(evalAfterRedo1.ok, true);
+  if (evalAfterRedo1.ok) assert.equal(evalAfterRedo1.bodies.length, initialBodyCount);
+
+  // 2nd Undo (1st reverts z24->z20, 2nd reverts Bolt M6x20): confirms clean stack boundary.
+  makeControls().replay(false);
+  assert.equal((doc.nodes[0] as { teeth?: number }).teeth, 20);
+  const boltUndoLabelKo = describeHistoryAction(undoStack.at(-1)!.doc, doc, 'ko');
+  assert.match(boltUndoLabelKo, /볼트·너트/, '2nd Undo should now target Bolt M6x20');
+  makeControls().replay(false);
+  assert.equal(doc.nodes.length, docBeforeBolt.nodes.length, '2nd Undo removes Bolt M6x20 cleanly');
 });
