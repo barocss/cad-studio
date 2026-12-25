@@ -3,6 +3,7 @@ import { InfoTip } from '../ui/InfoTip';
 import { cadContractAttrs } from '../ui/cadContract';
 import type { StepFaceAssociation } from '@barocss/cad-model/engine/editableStepEvidence';
 import type { ModelExportController } from './useModelExports';
+import { validateExportFileStem } from './exportFilename';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -21,7 +22,7 @@ function EditableStepCopyPanel({ controller, preview }: { controller: ModelExpor
   const sourceFaceCount = preview.stage === 'ready'
     ? preview.evidence.regions.reduce((count, region) => count + region.sourceFaces.length, 0)
     : 0;
-  return <section className="card box-border min-w-0 max-w-full overflow-x-hidden" aria-label="Editable STEP copy" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
+  return <section className="card box-border flex min-w-0 max-w-full flex-col overflow-x-hidden !gap-2.5 !p-3" aria-label="Editable STEP copy" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
     <div className="card-title min-w-0">EDITABLE STEP COPY</div>
     <div className="kv min-w-0 gap-2"><span className="shrink-0">File</span><b className="min-w-0 break-all text-right">{preview.name}</b></div>
     {preview.stage === 'checking' && <p role="status" {...cadContractAttrs({ status: 'busy' })}>Checking STEP geometry…</p>}
@@ -87,7 +88,12 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
     ...(omittedCount ? ['omitted-root-datums'] : []),
     ...(step.hasMeshes ? ['mesh-bodies'] : []),
   ];
-  return <section className="card box-border min-w-0 max-w-full overflow-x-hidden" aria-label="STEP export" {...cadContractAttrs({ status: step.stage === 'ready' ? 'ready' : step.stage === 'error' ? 'invalid' : 'busy', scope: step.rootScope, compatIds })} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
+  const fileStemValidation = typeof changeExportFileStem === 'function' ? validateExportFileStem(exportFileStem) : ({ ok: true as const, stem: '' });
+  const fileStemInvalid = !fileStemValidation.ok;
+  const fileStemErrorMessage = !fileStemValidation.ok
+    ? t(fileStemValidation.reason === 'empty' ? 'export.fileNameErrorEmpty' : 'export.fileNameErrorReserved')
+    : null;
+  return <section className="card box-border flex min-w-0 max-w-full flex-col overflow-x-hidden !gap-2.5 !p-3" data-step-export-panel="true" aria-label="STEP export" {...cadContractAttrs({ status: step.stage === 'ready' ? 'ready' : step.stage === 'error' ? 'invalid' : 'busy', scope: step.rootScope, compatIds })} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
     <div className="flex min-w-0 flex-col gap-0.5">
       <div className="card-title flex min-w-0 items-center justify-between gap-2">
         <span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.panelTitle')}</span>
@@ -103,23 +109,37 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
         </div>
       )}
     </div>
-    <div className="kv min-w-0 gap-2">
-      <span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.file')}</span>
-      {changeExportFileStem ? (
-        <span className="flex min-w-0 flex-1 items-center gap-1">
-          <Input
-            type="text"
-            aria-label={t('export.fileNameAria')}
-            data-export-filename-input="step"
-            className="h-7 min-w-0 flex-1 px-2 text-right text-[12px]"
-            value={exportFileStem}
-            onChange={e => changeExportFileStem(e.target.value)}
-            onKeyDown={e => e.stopPropagation()}
-          />
-          <span className="shrink-0 text-[12px] text-muted-foreground">.step</span>
-        </span>
-      ) : (
-        <b className="min-w-0 break-all text-right" title={`${step.name}.step`}>{step.name}.step</b>
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="kv min-w-0 gap-2">
+        <span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.file')}</span>
+        {changeExportFileStem ? (
+          <span className="flex min-w-0 flex-1 items-center gap-1">
+            <Input
+              type="text"
+              aria-label={t('export.fileNameAria')}
+              aria-invalid={fileStemInvalid || undefined}
+              data-export-filename-input="step"
+              className={`h-7 min-w-0 flex-1 px-2 text-right text-[12px] ${
+                fileStemInvalid ? 'border-destructive focus-visible:border-destructive' : ''
+              }`}
+              value={exportFileStem}
+              onChange={e => changeExportFileStem(e.target.value)}
+              onKeyDown={e => e.stopPropagation()}
+            />
+            <span className="shrink-0 text-[12px] text-muted-foreground">.step</span>
+          </span>
+        ) : (
+          <b className="min-w-0 break-all text-right" title={`${step.name}.step`}>{step.name}.step</b>
+        )}
+      </div>
+      {fileStemErrorMessage && (
+        <p
+          role="alert"
+          data-export-filename-error={!fileStemValidation.ok ? fileStemValidation.reason : undefined}
+          className="text-[11px] leading-snug text-destructive"
+        >
+          {fileStemErrorMessage}
+        </p>
       )}
     </div>
     <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.units')}</span><b className="min-w-0 break-words text-right">{t('stepExport.unitsValue')}</b></div>
@@ -194,6 +214,6 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
         <p className="cad-audit-item" aria-label="STEP continuity inspection">{t('stepExport.continuityNotice')}</p>
       </AuditDisclosure>
     </>}
-    <div className="row-actions min-w-0 flex-wrap"><Button variant="default" size="sm" className="primary whitespace-nowrap [word-break:keep-all]" disabled={step.stage !== 'ready'} onClick={downloadStep}>{t('stepExport.exportBtn')}</Button><Button variant="outline" size="sm" className="whitespace-nowrap [word-break:keep-all]" onClick={clearStepAsk}>{t('stepExport.cancelBtn')}</Button></div>
+    <div className="row-actions min-w-0 flex-wrap pt-1"><Button variant="default" size="sm" className="primary whitespace-nowrap [word-break:keep-all]" disabled={step.stage !== 'ready' || fileStemInvalid} onClick={downloadStep}>{t('stepExport.exportBtn')}</Button><Button variant="outline" size="sm" className="whitespace-nowrap [word-break:keep-all]" onClick={clearStepAsk}>{t('stepExport.cancelBtn')}</Button></div>
   </section>;
 }

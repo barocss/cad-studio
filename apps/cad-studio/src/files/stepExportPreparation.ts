@@ -1,7 +1,7 @@
 // Private Studio preparation state. Bytes stay here until the explicit download action.
 import type { StudioStep, StudioStepRootScope } from '@barocss/cad-model/engine';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { stripGhostReferencesFromDoc } from '../assembly/ghostReferenceWorkflow';
 export type StepMeshes = 'auto' | 'tessellated' | 'planar';
 export interface StepOwner { doc: StudioDoc; shown: StudioDoc; evaluated: StudioDoc; name: string; fresh: boolean; hasBody: boolean; hasMeshes: boolean; hasVisibleMeshes: boolean }
@@ -29,15 +29,29 @@ interface Options {
   download(bytes: Uint8Array, name: string, doc: StudioDoc, verification?: StudioStep['verification']): void;
 }
 function sameOwner(a: StepOwner, b: StepOwner): boolean { return b.fresh && b.hasBody && a.doc === b.doc && a.evaluated === b.evaluated && a.shown === b.shown && a.name === b.name; }
-function profile(text: string): string {
-  const locale = loadStudioLocale();
+const STEP_TESSELLATED_ENTITY_RE = /\bTESSELLATED_(?:SOLID|SHELL|SHAPE_REPRESENTATION|SURFACE_SET)\b|\bTRIANGULATED_FACE\b/;
+
+/**
+ * Derives the localized STEP profile subtitle dynamically from actual exported bodies and STEP text (#1899).
+ * Pure B-Rep solid(s) map to AP214; mixed B-Rep/mesh or assemblies map to AP242 so the panel subtitle
+ * stays consistent with `stepExport.schemaAutoNote` and the completion toast.
+ */
+export function deriveStepProfile(
+  text: string,
+  options?: { readonly hasMeshes?: boolean; readonly hasAssembly?: boolean; readonly locale?: StudioLocale },
+): string {
+  const locale = options?.locale ?? loadStudioLocale();
   const schema = /FILE_SCHEMA\s*\(\s*\(\s*'([^']+)'/.exec(text)?.[1] ?? '';
-  const assembly = text.includes('NEXT_ASSEMBLY_USAGE_OCCURRENCE');
-  if (schema.startsWith('AP242_')) {
-    return studioT(locale, assembly ? 'stepExport.profile.ap242Assembly' : 'stepExport.profile.ap242Mixed');
-  }
+  const isAssembly = Boolean(options?.hasAssembly) || text.includes('NEXT_ASSEMBLY_USAGE_OCCURRENCE');
+  const hasTessellated = STEP_TESSELLATED_ENTITY_RE.test(text);
+  const isMixedOrMesh = Boolean(options?.hasMeshes) || hasTessellated;
   if (schema.startsWith('AUTOMOTIVE_DESIGN')) {
-    return studioT(locale, assembly ? 'stepExport.profile.ap214Assembly' : 'stepExport.profile.ap214Brep');
+    return studioT(locale, isAssembly ? 'stepExport.profile.ap214Assembly' : 'stepExport.profile.ap214Brep');
+  }
+  if (schema.startsWith('AP242_')) {
+    if (isAssembly) return studioT(locale, 'stepExport.profile.ap242Assembly');
+    if (isMixedOrMesh) return studioT(locale, 'stepExport.profile.ap242Mixed');
+    return studioT(locale, 'stepExport.profile.ap214Brep');
   }
   return studioT(locale, 'stepExport.profile.generic');
 }
@@ -66,7 +80,8 @@ export function createStepPreparation(options: Options) {
         publish({ ...pending, stage: 'error', error: 'Prepared STEP geometry does not match the selected root body scope.' }); return;
       }
       bytes = new TextEncoder().encode(result.text);
-      publish({ ...pending, stage: 'ready', profile: profile(result.text), losses: [...(result.omitted ?? [])],
+      const hasAssembly = (result.scope?.placedBodies ?? 0) > 0;
+      publish({ ...pending, stage: 'ready', profile: deriveStepProfile(result.text, { hasMeshes: pending.hasMeshes, hasAssembly }), losses: [...(result.omitted ?? [])],
         ...(result.omittedRootDatums?.length ? { omittedRootDatums: result.omittedRootDatums } : {}),
         ...(result.source ? { source: result.source } : {}),
         ...(result.verification ? { verification: result.verification } : {}),

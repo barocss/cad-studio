@@ -13,9 +13,12 @@ export function formatByteSize(bytes: number): string {
   return `${mb >= 100 ? Math.round(mb) : Number(mb.toFixed(2))} MB`;
 }
 
-export function formatSolidCount(count: number): string {
+export function formatSolidCount(count: number, locale?: StudioLocale): string {
   const n = Math.max(0, Math.round(count));
-  return `${n} solid${n === 1 ? '' : 's'}`;
+  const activeLocale = locale ?? loadStudioLocale();
+  return n === 1
+    ? studioT(activeLocale, 'statusBar.solidCount', { count: 1 })
+    : studioT(activeLocale, 'statusBar.solidsCount', { count: n });
 }
 
 /**
@@ -62,7 +65,7 @@ export function formatStepExportToast(params: {
 }): StudioNotice {
   const locale = params.locale ?? loadStudioLocale();
   const size = formatByteSize(params.bytes);
-  const solids = formatSolidCount(params.solidCount);
+  const solids = formatSolidCount(params.solidCount, locale);
   if (params.draftWarning) {
     return {
       title: studioT(locale, 'stepExport.toastDraftTitle'),

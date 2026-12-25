@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { emptyDoc } from '@barocss/cad-model/doc';
-import { createStepPreparation, type StepOwner, type StepPreview } from '../src/files/stepExportPreparation';
+import { createStepPreparation, deriveStepProfile, type StepOwner, type StepPreview } from '../src/files/stepExportPreparation';
+import { StepExportPanel } from '../src/files/StepExportPanel';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import type { ModelExportController } from '../src/files/useModelExports';
 const text = "FILE_SCHEMA(('AUTOMOTIVE_DESIGN')); geometry";
 function setup() {
   const doc = emptyDoc(); let owner: StepOwner = { doc, shown: doc, evaluated: doc, name: 'part', fresh: true, hasBody: true, hasMeshes: true, hasVisibleMeshes: false };
@@ -93,4 +98,71 @@ test('visible scope rejects replies without matching exclusion counts and ignore
   assert.equal(s.preview, null);
   s.control.download();
   assert.equal(s.downloads.length, 0);
+});
+
+test('deriveStepProfile selects AP214 for pure B-Rep solids and AP242 for mixed/mesh or assembly (#1899)', async () => {
+  const ap242Header = "FILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));";
+  const ap214Header = "FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));";
+
+  // Pure B-Rep solid (no meshes, no assembly) displays AP214 even when STEP header includes AP242 colour schema.
+  assert.equal(deriveStepProfile(ap242Header, { hasMeshes: false, locale: 'en' }), 'STEP AP214 · B-Rep geometry · mm');
+  assert.equal(deriveStepProfile(ap242Header, { hasMeshes: false, locale: 'ko' }), 'STEP AP214 · 정밀 B-Rep 형상 · mm');
+  assert.equal(deriveStepProfile(ap214Header, { hasMeshes: false, locale: 'ko' }), 'STEP AP214 · 정밀 B-Rep 형상 · mm');
+
+  // Mixed B-Rep/mesh or tessellated entities display AP242 mixed.
+  assert.equal(deriveStepProfile(ap242Header, { hasMeshes: true, locale: 'en' }), 'STEP AP242 · B-Rep / mixed geometry · mm');
+  assert.equal(deriveStepProfile(ap242Header, { hasMeshes: true, locale: 'ko' }), 'STEP AP242 · B-Rep/메시 혼합 형상 · mm');
+  assert.equal(
+    deriveStepProfile(`${ap242Header} TESSELLATED_SOLID('mesh')`, { hasMeshes: false, locale: 'ko' }),
+    'STEP AP242 · B-Rep/메시 혼합 형상 · mm',
+  );
+
+  // Assembly displays AP242 assembly (or AP214 assembly when pure B-Rep AUTOMOTIVE_DESIGN).
+  assert.equal(
+    deriveStepProfile(`${ap242Header} NEXT_ASSEMBLY_USAGE_OCCURRENCE()`, { hasMeshes: false, locale: 'ko' }),
+    'STEP AP242 · 어셈블리 · mm',
+  );
+  assert.equal(
+    deriveStepProfile(ap242Header, { hasMeshes: false, hasAssembly: true, locale: 'en' }),
+    'STEP AP242 · assembly · mm',
+  );
+  assert.equal(
+    deriveStepProfile(`${ap214Header} NEXT_ASSEMBLY_USAGE_OCCURRENCE()`, { hasMeshes: false, locale: 'en' }),
+    'STEP AP214 · B-Rep assembly · mm',
+  );
+
+  // Integration via createStepPreparation on pure B-Rep owner (hasMeshes: false) with AP242 text.
+  const s = setup();
+  s.owner = { ...s.owner, hasMeshes: false, hasVisibleMeshes: false };
+  const work = s.control.prepare();
+  s.jobs[0].resolve({ text: ap242Header });
+  await work;
+  assert.match(s.preview!.profile, /AP214/);
+});
+
+test('StepExportPanel applies comfortable padding and blocks invalid filenames (#1889, #1899)', () => {
+  const controller = {
+    editablePreview: null,
+    stepPreview: {
+      name: 'Bracket-01',
+      meshes: 'auto',
+      rootScope: 'all',
+      hasMeshes: false,
+      stage: 'ready',
+      profile: 'STEP AP214 · B-Rep geometry · mm',
+      losses: [],
+    },
+    exportFileStem: 'bad:name*',
+    changeExportFileStem() {},
+    clearStepAsk() {},
+    exportStepFile: async () => {},
+    downloadStep() {},
+  } as unknown as ModelExportController;
+
+  const html = renderToStaticMarkup(createElement(StudioLocaleProvider, null, createElement(StepExportPanel, { controller })));
+  assert.match(html, /data-step-export-panel="true"/);
+  assert.match(html, /!p-3/);
+  assert.match(html, /!gap-2\.5/);
+  assert.match(html, /data-export-filename-error="reserved-chars"/);
+  assert.match(html, /disabled=""[^>]*>Export<\/button>/);
 });

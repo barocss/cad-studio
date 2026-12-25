@@ -81,4 +81,12 @@ test('Export completion toast formatters show filename, format, byte size, and s
   assert.equal(bcadToast.title, 'Saved Bracket-01.bcad');
   assert.match(bcadToast.hint, /4\.8 KB/);
   assert.match(bcadToast.hint, /1 solid/);
+
+  // #1899: Korean STEP export toast localizes solid counts ("솔리드 1개") with zero English "1 solid" leak.
+  assert.equal(formatSolidCount(1, 'ko'), '솔리드 1개');
+  assert.equal(formatSolidCount(3, 'ko'), '솔리드 3개');
+  const stepToastKo = formatStepExportToast({ fileName: 'Untitled.step', bytes: 10_547, solidCount: 1, locale: 'ko' });
+  assert.equal(stepToastKo.title, 'STEP 저장됨: Untitled.step');
+  assert.ok(stepToastKo.hint.includes('솔리드 1개'), `Expected localized solid count in KO toast: ${stepToastKo.hint}`);
+  assert.equal(stepToastKo.hint.includes('1 solid'), false, `KO STEP toast must not leak "1 solid": ${stepToastKo.hint}`);
 });

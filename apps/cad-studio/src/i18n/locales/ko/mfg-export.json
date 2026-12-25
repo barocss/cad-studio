@@ -99,6 +99,8 @@
   "stlExport.includeSourceSidecar": ".source.json 메타데이터 함께 다운로드",
   "export.fileNameLabel": "파일 이름",
   "export.fileNameAria": "내보내기 파일 이름",
+  "export.fileNameErrorEmpty": "내보내기 전에 파일 이름을 입력하세요.",
+  "export.fileNameErrorReserved": "파일 이름에 < > : \" / \\ | ? * 문자를 사용할 수 없습니다.",
   "dxfExport.title": "DXF 내보내기 (1:1 mm)",
   "dxfExport.projectionPlane": "투영 평면",
   "dxfExport.projectionPlaneAria": "DXF 투영 평면",
