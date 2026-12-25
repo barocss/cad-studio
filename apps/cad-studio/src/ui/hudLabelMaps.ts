@@ -182,6 +182,18 @@ export const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obj
   'Y spacing': 'hud.field.ySpacing',
   Columns: 'hud.field.columns',
   Rows: 'hud.field.rows',
+  'U start (native)': 'hud.field.uStartNative',
+  'U end (native)': 'hud.field.uEndNative',
+  'V start (native)': 'hud.field.vStartNative',
+  'V end (native)': 'hud.field.vEndNative',
+  Text: 'plastic.textRelief.text',
+  Font: 'plastic.textRelief.fontFile',
+  'Font file': 'plastic.textRelief.fontFile',
+  'Em size': 'plastic.textRelief.emSize',
+  'Curve tolerance': 'plastic.textRelief.curveTolerance',
+  Tracking: 'plastic.textRelief.tracking',
+  'Baseline X': 'plastic.textRelief.baselineX',
+  'Baseline Y': 'plastic.textRelief.baselineY',
 });
 
 export const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -272,6 +284,8 @@ export const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Ob
   'Custom / Picked X, Y, Z': 'hud.option.customPickedXyz',
   'Custom X, Y, Z': 'hud.option.customXyz',
   Default: 'hud.option.default',
+  Emboss: 'plastic.textRelief.emboss',
+  Engrave: 'plastic.textRelief.deboss',
 });
 
 export const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -294,6 +308,10 @@ export const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obje
   'Reference plane': 'hud.step.referencePlane',
   'Bend face': 'hud.step.bendFace',
   Attachment: 'hud.field.attachment',
+  Region: 'hud.step.region',
+  Limits: 'hud.step.limits',
+  Knurl: 'hud.step.knurl',
+  Thread: 'hud.step.thread',
 });
 
 export const HUD_STEP_TEXT_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -311,6 +329,14 @@ export const HUD_STEP_TEXT_I18N: Readonly<Record<string, StudioI18nKey>> = Objec
   'Pick one cylindrical bend face of a sheet-metal body.': 'hud.stepText.pickSheetBendFace',
   'pick a planar face of a sheet body': 'hud.stepText.pickSheetPlanarFace',
   'Pick one planar skin face of a sheet-metal body.': 'hud.stepText.pickSheetPlanarFace',
+  'Pick one cylindrical wall face.': 'hud.cylWrap.pickFace',
+  'Pick one uniquely named cylindrical wall face.': 'hud.cylWrap.pickUniqueFace',
+  'Pick one cylindrical wall face with a unique native surface.': 'hud.cylWrap.pickNativeFace',
+  'Original +Y half, first native quarter': 'hud.cylWrap.regionOriginal',
+  'Selected cylindrical wall native UV span': 'hud.cylWrap.regionNativeUv',
+  '0 < U start < U end < 0.5; 0 < V start < V end < 1. Positive height within modeling range. One rectangle only; no text or holes.': 'hud.cylWrap.limits',
+  'Pick one flat top face facing +Z.': 'hud.textRelief.pickFace',
+  'Pick one uniquely named top face.': 'hud.textRelief.pickUniqueFace',
 });
 
 export const HUD_GUIDANCE_BADGE_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -346,4 +372,5 @@ export const HUD_GUIDANCE_HINT_I18N: Readonly<Record<string, StudioI18nKey>> = O
   'Draw an open polyline or planar quadratic curve, then choose it in Path.': 'hud.guidance.hint.pathCutPattern',
   'Select one planar face to cut the vent grill into.': 'hud.vent.pickFace',
   'Select the open rim face of a shelled enclosure body.': 'hud.lipGroove.pickFace',
+  'One rectangle wrapped onto the selected cylindrical wall (any axis or boss). 0 < U start < U end < 0.5; 0 < V start < V end < 1. Positive height within modeling range.': 'hud.cylWrap.hint',
 });

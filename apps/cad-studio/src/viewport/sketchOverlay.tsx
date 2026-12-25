@@ -292,7 +292,12 @@ export function drawSketchOverlay({
     if (!kind) return;
     const p0 = P(a[0], a[1]);
     const p1 = P(b[0], b[1]);
-    const [bx, by] = computeHvBadgeScreenPosition(p0, p1, kind);
+    const [rawBx, rawBy] = computeHvBadgeScreenPosition(p0, p1, kind);
+    // In Dimension mode, keep horizontal 'H' badge clear of midpoint dimension pills (#1844).
+    const bx = isDimensionTool && kind === 'H' && Math.abs(p1[0] - p0[0]) >= 36
+      ? (p0[0] + p1[0]) * 0.5 + Math.min(44, Math.max(34, Math.abs(p1[0] - p0[0]) * 0.34))
+      : rawBx;
+    const by = rawBy;
     const badgeLocale = loadStudioLocale();
     const badgeText = studioT(badgeLocale, kind === 'H' ? 'sketch.badge.horizontal' : 'sketch.badge.vertical');
     const badgeWidth = badgeText.length > 1 ? 26 : 16;

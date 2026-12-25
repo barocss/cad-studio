@@ -783,6 +783,12 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       <b className="insp-metric-val">{partVolumeStr}</b>
                     </div>
                   )}
+                  {partMass.kind !== 'pending' && totalSurfaceAreaMm2 > 0 && (
+                    <div className="insp-metric" data-part-overview-surface-area="true">
+                      <span className="insp-metric-label">{t('inspector.body.surface')}</span>
+                      <b className="insp-metric-val">{partSurfaceAreaStr}</b>
+                    </div>
+                  )}
                   {partMass.kind !== 'pending' && (
                     <div className="insp-metric insp-metric-wide !flex-col !items-stretch gap-1.5" data-part-bounds-card="true" title={box.basis === 'native' ? t('inspector.bounds.basisNative') : t('inspector.bounds.basisMesh')}>
                       <div className="flex items-center justify-between gap-2">

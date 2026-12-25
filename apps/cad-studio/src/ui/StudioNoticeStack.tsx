@@ -143,7 +143,15 @@ export function StudioNoticeStack({
         </ToolIconButton>
       </div>}
       {children}
-      {notice && <div className="toast card" role="alert" data-transient-notice={transientInfo ? 'true' : 'false'}>
+      {notice && <div
+      className="toast card"
+      role="alert"
+      data-transient-notice={transientInfo ? 'true' : 'false'}
+      onPointerDown={e => e.stopPropagation()}
+      onPointerUp={e => e.stopPropagation()}
+      onMouseDown={e => e.stopPropagation()}
+      onClick={e => e.stopPropagation()}
+    >
       <Icon name="info" className="accent" />
       <div
         className={notice.action ? 'cursor-pointer' : undefined}
@@ -192,7 +200,17 @@ export function StudioNoticeStack({
           </div>
         )}
       </div>
-      {dismissNotice && <ToolIconButton aria-label="Dismiss" onClick={dismissNotice}><Icon name="close" small /></ToolIconButton>}
+      {dismissNotice && (
+        <ToolIconButton
+          aria-label="Dismiss"
+          onPointerDown={e => { e.stopPropagation(); e.preventDefault(); }}
+          onPointerUp={e => e.stopPropagation()}
+          onMouseDown={e => e.stopPropagation()}
+          onClick={e => { e.stopPropagation(); dismissNotice(); }}
+        >
+          <Icon name="close" small />
+        </ToolIconButton>
+      )}
     </div>}
     </div>
     {recovery && isRecoveryDeferred && (
@@ -200,7 +218,7 @@ export function StudioNoticeStack({
         type="button"
         variant="outline"
         size="xs"
-        className={`pointer-events-auto ${notice ? 'mb-32' : sectionBarOpen ? 'mb-28' : 'mb-20'} mr-2 gap-1.5 border-[#6e4220] bg-[var(--panel-solid)]`}
+        className={`pointer-events-auto ${notice ? 'mb-36' : sectionBarOpen ? 'mb-28' : 'mb-20'} mr-2 gap-1.5 border-[#6e4220] bg-[var(--panel-solid)]`}
         data-recovery-reopen="true"
         aria-label={translateStudioCompanion(locale, 'recovery.reopenBannerAria', { fileName: recoveryDisplayName })}
         onClick={() => setDeferredKey(null)}

@@ -22,12 +22,14 @@ export type TextReliefRefusalCode =
   | 'UNSUPPORTED_FACE_WITH_HOLES'
   | 'REQUIRES_PLAIN_UPRIGHT_SLAB'
   | 'INVALID_TEXT_INPUT'
+  | 'MISSING_GLYPH'
   | 'GENERIC_REFUSAL';
 
 const TEXT_RELIEF_REFUSAL_KEYS: Record<TextReliefRefusalCode, StudioI18nKey> = {
   UNSUPPORTED_FACE_WITH_HOLES: 'plastic.textRelief.refusal.holes',
   REQUIRES_PLAIN_UPRIGHT_SLAB: 'plastic.textRelief.refusal.uprightSlab',
   INVALID_TEXT_INPUT: 'plastic.textRelief.refusal.invalidInput',
+  MISSING_GLYPH: 'plastic.textRelief.refusal.missingGlyph',
   GENERIC_REFUSAL: 'plastic.textRelief.refusal.generic',
 };
 
@@ -122,6 +124,17 @@ export function translateTextReliefKernelRefusal(
     return {
       code: 'REQUIRES_PLAIN_UPRIGHT_SLAB',
       message: studioT(locale, TEXT_RELIEF_REFUSAL_KEYS.REQUIRES_PLAIN_UPRIGHT_SLAB),
+      requiresKernelDetails: false,
+    };
+  }
+  if (
+    normalized.includes('no glyph') ||
+    normalized.includes('unicode scalar') ||
+    normalized.includes('missing glyph')
+  ) {
+    return {
+      code: 'MISSING_GLYPH',
+      message: studioT(locale, TEXT_RELIEF_REFUSAL_KEYS.MISSING_GLYPH),
       requiresKernelDetails: false,
     };
   }

@@ -374,6 +374,9 @@ export function localizeCornerFilletError(raw: string, locale: StudioLocale = lo
   if (fitMatch) {
     return studioT(locale, 'sketch.fillet.err.radiusTooLarge', { r: fitMatch[1], max: fitMatch[2] });
   }
+  if (/chamfer distance must be shorter than both edges/i.test(raw)) {
+    return studioT(locale, 'sketch.chamfer.err.tooLarge');
+  }
   if (/at least 0\.25\s*mm/i.test(raw)) {
     return studioT(locale, 'sketch.fillet.err.minRadius');
   }
@@ -381,6 +384,53 @@ export function localizeCornerFilletError(raw: string, locale: StudioLocale = lo
     return studioT(locale, 'sketch.fillet.err.invalidCorner');
   }
   return raw;
+}
+
+/**
+ * Preserves existing Rectangle driving width/height dimensions on surviving un-filleted/un-chamfered
+ * opposite edges when a Rectangle is promoted to a Polygon by 2D Fillet or Chamfer (#1837).
+ */
+function preserveRectangleDrivingDimsOnPolygon(
+  source: SketchShape,
+  resultPoly: Polygon,
+): Polygon {
+  if (source.kind !== 'rectangle') return resultPoly;
+  const x0 = Math.min(source.a[0], source.b[0]);
+  const x1 = Math.max(source.a[0], source.b[0]);
+  const y0 = Math.min(source.a[1], source.b[1]);
+  const y1 = Math.max(source.a[1], source.b[1]);
+  const width = Math.abs(x1 - x0);
+  const height = Math.abs(y1 - y0);
+  const hasDrivingWidth = Boolean(source.expressions?.width) || (Boolean(source.dimHints?.width) && !/^\s*\(.*\)\s*$/.test(source.dimHints!.width!));
+  const hasDrivingHeight = Boolean(source.expressions?.height) || (Boolean(source.dimHints?.height) && !/^\s*\(.*\)\s*$/.test(source.dimHints!.height!));
+  if (!hasDrivingWidth && !hasDrivingHeight) return resultPoly;
+
+  const nextLengths: Record<number, number> = { ...(resultPoly.lengths ?? {}) };
+  let added = false;
+  const pts = resultPoly.points;
+  const n = pts.length;
+  const edgeTol = 1e-3;
+  let widthPreserved = false;
+  let heightPreserved = false;
+
+  for (let i = 0; i < n; i++) {
+    if (Math.abs(resultPoly.bulges?.[i] ?? 0) > EPS) continue;
+    const a = pts[i]!;
+    const b = pts[(i + 1) % n]!;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const isHoriz = Math.abs(b[1] - a[1]) <= edgeTol;
+    const isVert = Math.abs(b[0] - a[0]) <= edgeTol;
+    if (hasDrivingWidth && !widthPreserved && isHoriz && Math.abs(len - width) <= edgeTol) {
+      nextLengths[i] = Math.round(width * 1000) / 1000;
+      widthPreserved = true;
+      added = true;
+    } else if (hasDrivingHeight && !heightPreserved && isVert && Math.abs(len - height) <= edgeTol) {
+      nextLengths[i] = Math.round(height * 1000) / 1000;
+      heightPreserved = true;
+      added = true;
+    }
+  }
+  return added ? { ...resultPoly, lengths: nextLengths } : resultPoly;
 }
 
 /**
@@ -418,15 +468,16 @@ export function evaluateInteractiveCornerFillet(
   if (!applied.ok) {
     return { ok: false, target, radius, reason: localizeCornerFilletError(applied.reason, locale) };
   }
-  const nextShapes = shapes.map((s, idx) => (idx === target.shapeIndex ? applied.shape : s));
+  const preservedShape = preserveRectangleDrivingDimsOnPolygon(source, applied.shape);
+  const nextShapes = shapes.map((s, idx) => (idx === target.shapeIndex ? preservedShape : s));
   return {
     ok: true,
     target,
     radius,
-    updatedShape: applied.shape,
+    updatedShape: preservedShape,
     nextShapes,
     readout: applied.readout,
-    arc: extractInsertedFilletArc(applied.shape, arcRefPoint),
+    arc: extractInsertedFilletArc(preservedShape, arcRefPoint),
   };
 }
 
@@ -455,14 +506,15 @@ export function evaluateInteractiveCornerChamfer(
   }
   const result = chamferCorner(promoted.poly, target.vertexIndex, distanceMm);
   if ('error' in result) {
-    return { ok: false, target, radius: distanceMm, reason: result.error };
+    return { ok: false, target, radius: distanceMm, reason: localizeCornerFilletError(result.error, locale) };
   }
-  const nextShapes = shapes.map((s, idx) => (idx === target.shapeIndex ? result.shape : s));
+  const preservedShape = preserveRectangleDrivingDimsOnPolygon(src, result.shape);
+  const nextShapes = shapes.map((s, idx) => (idx === target.shapeIndex ? preservedShape : s));
   return {
     ok: true,
     target,
     radius: distanceMm,
-    updatedShape: result.shape,
+    updatedShape: preservedShape,
     nextShapes,
     readout: `C${Number(distanceMm.toFixed(2))} mm`,
     arc: null,

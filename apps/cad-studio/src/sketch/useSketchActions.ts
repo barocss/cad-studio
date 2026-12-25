@@ -568,9 +568,17 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     }
     if ('error' in r) {
       const locale = loadStudioLocale();
+      const rawErr = r.error;
+      const localizedHint = /click on a line, arc or circle of the sketch to trim/i.test(rawErr)
+        ? studioT(locale, 'sketch.trim.err.clickTarget')
+        : /nothing lies ahead of that end to extend/i.test(rawErr)
+          ? studioT(locale, 'sketch.extend.err.noCrossing')
+          : /click on a line, arc or circle of the sketch to split/i.test(rawErr)
+            ? studioT(locale, 'sketch.split.err.clickTarget')
+            : rawErr;
       setToast({
         title: studioT(locale, op === 'trim' ? 'sketchToast.nothingToTrim' : op === 'extend' ? 'sketchToast.nothingToExtend' : 'sketchToast.nothingToSplit'),
-        hint: r.error,
+        hint: localizedHint,
         detail: '',
         autoDismissMs: 3600,
       });

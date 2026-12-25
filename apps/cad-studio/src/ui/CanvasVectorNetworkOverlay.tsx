@@ -171,14 +171,27 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   const [hoverWorld, setHoverWorld] = useState<P2 | null>(null);
   const [suppressGuides, setSuppressGuides] = useState(false);
   const [filletRadiusMm, setFilletRadiusMm] = useState<number>(DEFAULT_SKETCH_FILLET_RADIUS_MM);
-  const filletRadiusRef = useRef<number>(filletRadiusMm);
-  filletRadiusRef.current = filletRadiusMm;
-  const [cornerBlendKind, setCornerBlendKind] = useState<'fillet' | 'chamfer'>('fillet');
+  const [chamferDistanceMm, setChamferDistanceMm] = useState<number>(DEFAULT_SKETCH_FILLET_RADIUS_MM);
+  const [cornerBlendKind, setCornerBlendKindState] = useState<'fillet' | 'chamfer'>('fillet');
+  const activeCornerValueMm = cornerBlendKind === 'chamfer' ? chamferDistanceMm : filletRadiusMm;
+  const filletRadiusRef = useRef<number>(activeCornerValueMm);
+  filletRadiusRef.current = activeCornerValueMm;
   const cornerBlendKindRef = useRef<'fillet' | 'chamfer'>('fillet');
   cornerBlendKindRef.current = cornerBlendKind;
   const handleChangeFilletRadiusMm = useCallback((nextRadius: number) => {
     filletRadiusRef.current = nextRadius;
-    setFilletRadiusMm(nextRadius);
+    if (cornerBlendKindRef.current === 'chamfer') {
+      setChamferDistanceMm(nextRadius);
+    } else {
+      setFilletRadiusMm(nextRadius);
+    }
+  }, []);
+  const setCornerBlendKind = useCallback((nextKind: 'fillet' | 'chamfer') => {
+    cornerBlendKindRef.current = nextKind;
+    setCornerBlendKindState(nextKind);
+    setFilletFirstSegment(null);
+    setCornerReadout(null);
+    setNudgeReadout(null);
   }, []);
   const [filletFirstSegment, setFilletFirstSegment] = useState<FilletSegmentHit | null>(null);
   const [activeModifyPill, setActiveModifyPillState] = useState<ModifyInlinePillKind>(null);
@@ -347,6 +360,39 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       onUpdateSketch(prev => prev && { ...prev, picked: [], editDim: pre.editDim }, { transient: true });
     }
   }, [activeMode, onUpdateSketch, sketch, validSelectedIndices]);
+  const prevShapeCountRef = useRef(shapes.length);
+  useEffect(() => {
+    // Prune stale associative mirror relations when shapes are removed (e.g. Undo after Mirror) so
+    // subsequent Circular/Linear patterns never snap back to an undone mirror position (#1848).
+    if (mirrorRelationsRef.current.length > 0) {
+      const nextRels = mirrorRelationsRef.current.filter(
+        rel =>
+          rel.sourceShapeIndex >= 0
+          && rel.sourceShapeIndex < shapes.length
+          && rel.mirroredShapeIndex >= 0
+          && rel.mirroredShapeIndex < shapes.length,
+      );
+      if (nextRels.length !== mirrorRelationsRef.current.length) {
+        mirrorRelationsRef.current = nextRels;
+      }
+    }
+    // Close active Pattern/Modify pill on external Undo that shrinks shape count so preview target
+    // never jumps to an unrelated remaining shape like a spline (#1837).
+    if (shapes.length < prevShapeCountRef.current && !selfCommitRef.current && activeModifyPill === 'pattern') {
+      setActiveModifyPillState(null);
+      setModifyTargetIndices(null);
+    }
+    // Sync selected shape index to the active outline after external Undo/Redo changes shape count
+    // (e.g. Duplicate -> Undo -> Redo) so Inspector coordinates never stay stuck on stale indices (#1844).
+    if (shapes.length !== prevShapeCountRef.current && !selfCommitRef.current) {
+      const activeIdx = sketch.activeOutlineIndex;
+      if (typeof activeIdx === 'number' && activeIdx >= 0 && activeIdx < shapes.length) {
+        onChangeSelectedShapes([activeIdx]);
+      }
+    }
+    prevShapeCountRef.current = shapes.length;
+  }, [activeModifyPill, onChangeSelectedShapes, shapes, sketch.activeOutlineIndex]);
+
   const selectionBounds = useMemo(
     () => computeSelectionBounds(shapes, validSelectedIndices),
     [shapes, validSelectedIndices],
@@ -517,7 +563,17 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
               totalAngleDeg: cfg.totalAngleDeg,
             });
       if (!res.ok) {
-        onNotify?.(t('sketch.modify.pattern'), res.reason || t('sketch.pattern.needSelection'));
+        const localizedErr =
+          res.code === 'INVALID_SPACING'
+            ? t('sketch.pattern.err.zeroSpacing')
+            : res.code === 'INVALID_COUNT'
+              ? t('sketch.pattern.err.invalidCount')
+              : res.code === 'INVALID_ANGLE'
+                ? t('sketch.pattern.err.invalidAngle')
+                : res.code === 'INVALID_CENTER'
+                  ? t('sketch.pattern.err.invalidCenter')
+                  : res.reason || t('sketch.pattern.needSelection');
+        onNotify?.(t('sketch.modify.pattern'), localizedErr);
         return;
       }
       onUpdateSketch(() => {
@@ -942,12 +998,18 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         return;
       }
 
-      if (isSelectDirect) {
-        if (action.kind === 'copy' && validSelectedIndices.length > 0) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          handleCopySelected();
-          return;
+      if (isSelectDirect || (!spacePanActive && activeMode === null && sketch.tool === 'select')) {
+        if (action.kind === 'copy') {
+          const copyTargets = validSelectedIndices.length > 0
+            ? validSelectedIndices
+            : (sketch.shape ? [shapes.indexOf(sketch.shape)].filter(i => i >= 0) : []);
+          if (copyTargets.length > 0) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (validSelectedIndices.length === 0) onChangeSelectedShapes(copyTargets);
+            handleCopySelected();
+            return;
+          }
         }
         if (action.kind === 'paste' && (clipboardRef.current.length > 0 || (readSharedSketchClipboard()?.shapes.length ?? 0) > 0)) {
           event.preventDefault();
@@ -1178,9 +1240,15 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         }
         return;
       }
-      if (action.kind === 'escape' && (instantSizeDraft !== null || contextMenu !== null || isPathEditing || hasActiveOpenSketchChain(latestSketchRef.current) || activeMode !== null || activeModifyPill !== null || inlineDim !== null || validSelectedIndices.length > 0 || pendingConstraintId !== null)) {
+      const isCuttingToolActive = latestSketchRef.current.tool === 'trim' || latestSketchRef.current.tool === 'extend' || latestSketchRef.current.tool === 'split';
+      if (action.kind === 'escape' && (isCuttingToolActive || instantSizeDraft !== null || contextMenu !== null || isPathEditing || hasActiveOpenSketchChain(latestSketchRef.current) || activeMode !== null || activeModifyPill !== null || inlineDim !== null || validSelectedIndices.length > 0 || pendingConstraintId !== null)) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (isCuttingToolActive) {
+          onChangeMode(null);
+          onSelectSketchTool('select');
+          return;
+        }
         if (instantSizeDraft) {
           setInstantSizeDraft(null);
           onClearInstantSizing?.();
@@ -1942,7 +2010,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     ],
   );
 
-  const { handleSvgPointerMove, handleSvgPointerUp, handleCommitInlineDim, topologySummary, isDimensionMode, showInteractiveSvg, svgCapturesBackground, modifyStepHintKey, modifyHoverPreview, filletCorners, filletHoverPreview, smartGapGroup, redlineGuides, topHudReadout, liveCursorHudText, liveCursorScreen, inlineDimScreen, midPathInsertPreview, cursorInferenceSummary, activePathVertex } = useCanvasVnPointerMoveAndUp({ sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, setOffsetDistInput, inkBeautifyEnabled, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode, project3DConstruction, bodies, hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, setRegularPolygonPreview, toolLocked, onChangeMode, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult });
+  const { handleSvgPointerMove, handleSvgPointerUp, handleCommitInlineDim, topologySummary, isDimensionMode, showInteractiveSvg, svgCapturesBackground, modifyStepHintKey, modifyHoverPreview, filletCorners, filletHoverPreview, smartGapGroup, redlineGuides, topHudReadout, liveCursorHudText, liveCursorScreen, inlineDimScreen, midPathInsertPreview, cursorInferenceSummary, activePathVertex } = useCanvasVnPointerMoveAndUp({ sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm: activeCornerValueMm, cornerBlendKind, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, offsetDir, setOffsetDistInput, inkBeautifyEnabled, onDeclareParameter, patternDraft, setPatternDraft, blendDraft, project3DMode, project3DConstruction, bodies, hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, setRegularPolygonPreview, toolLocked, onChangeMode, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult });
   return (
     <div
       className="canvas-vn-viewport-layer pointer-events-none absolute inset-0 overflow-hidden"
@@ -2147,7 +2215,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       {nudgeReadout && (
         <div
           className="canvas-vn-top-hud pointer-events-none"
-          style={isPathEditing ? { top: 54 } : undefined}
+          style={isPathEditing || activeMode === 'fillet' || activeModifyPill !== null ? { top: 64, zIndex: 30 } : undefined}
           data-nudge-readout="true"
           data-nudge-blocked={nudgeReadout.blocked ? 'true' : 'false'}
         >
@@ -2197,7 +2265,12 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             const box = targetShape ? computeShapeBounds(targetShape) : null;
             if (!box) return null;
             const parsed = Number(offsetDistInput.trim());
-            const dist = Number.isFinite(parsed) && Math.abs(parsed) > 1e-3 ? parsed : 2;
+            const absDist = Number.isFinite(parsed) && Math.abs(parsed) > 1e-3 ? Math.abs(parsed) : 2;
+            const effectiveDir: 'outward' | 'inward' =
+              Number.isFinite(parsed) && parsed < 0
+                ? (offsetDir === 'inward' ? 'outward' : 'inward')
+                : offsetDir;
+            const dist = effectiveDir === 'inward' ? -absDist : absDist;
             const anchorWorld: P2 = [box.maxX, box.cy];
             const tipWorld: P2 = [box.maxX + dist, box.cy];
             const [ax, ay] = project(anchorWorld);
@@ -2928,7 +3001,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         onSliceSelection={handleSliceSelected}
         onExportCleanDxf={handleExportCleanDxf}
         onRequestFilletPathEdit={handleRequestFilletPathEdit}
-        filletRadiusMm={filletRadiusMm}
+        filletRadiusMm={activeCornerValueMm}
         cornerBlendKind={cornerBlendKind}
         onChangeCornerBlendKind={setCornerBlendKind}
         onChangeFilletRadiusMm={handleChangeFilletRadiusMm}

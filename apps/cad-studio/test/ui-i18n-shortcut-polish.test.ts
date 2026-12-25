@@ -118,9 +118,39 @@ test('#1876, #1916, #1920, #1921: ShortcutHelp mouse i18n/dedup, history param u
   assert.equal(smallExt?.kind === 'extrude' && smallExt.made?.values?.d, 25);
 
   // EN/KO parity for all updated locale files
-  for (const file of ['commands.json', 'core.json', 'help.json', 'studio-qa.json', 'diagnostics.json', 'hud.json', 'mfg-export.json']) {
+  for (const file of ['commands.json', 'core.json', 'help.json', 'studio-qa.json', 'diagnostics.json', 'hud.json', 'mfg-export.json', 'modeling.json', 'sketch-tools.json']) {
     const en = JSON.parse(read(`src/i18n/locales/en/${file}`)) as Record<string, string>;
     const ko = JSON.parse(read(`src/i18n/locales/ko/${file}`)) as Record<string, string>;
     assert.deepEqual(Object.keys(en).sort(), Object.keys(ko).sort(), `EN/KO key mismatch in ${file}`);
   }
+});
+
+test('#1849 & #1847: 3D text relief glyph refusal, cylindrical wrap/thread/knurl/smooth-turn KO localization, and open-path-sweep label', async () => {
+  const { translateTextReliefKernelRefusal } = await import('../src/features/plastic/textReliefDiagnosticsAndI18n');
+  const { classifyCommandPrereq } = await import('../src/app/commandPrereq');
+  const { formatTreeFeatureLabel, translateHudStepText } = await import('../src/i18n/fieldsRibbonI18n');
+
+  const glyphRefusalKo = translateTextReliefKernelRefusal('No glyph for Unicode scalar U+D14C.', 'ko');
+  assert.equal(glyphRefusalKo.code, 'MISSING_GLYPH');
+  assert.match(glyphRefusalKo.message, /한글/);
+
+  assert.match(classifyCommandPrereq('Pick one cylindrical wall face.', 'ko').reason, /원통 벽면/);
+  assert.match(classifyCommandPrereq('Pick one flat top face facing +Z.', 'ko').reason, /\+Z/);
+  assert.match(
+    classifyCommandPrereq('Select one standalone rectangle, straight triangle or closed line-and-arc sketch without holes or separate regions.', 'ko').reason,
+    /단일 사각형/,
+  );
+
+  assert.equal(translateHudStepText('ko', 'a shaft Ø30'), '축 Ø30');
+  assert.equal(translateHudStepText('ko', 'External cylinder Ø30 mm'), '외부 원통 Ø30 mm');
+  assert.match(translateHudStepText('ko', 'Original +Y half, first native quarter'), /원본 \+Y/);
+
+  assert.equal(formatTreeFeatureLabel('CYLINDRICAL WRAP', 'ko'), '원통 래핑');
+  assert.equal(formatTreeFeatureLabel('EMBOSS · A1', 'ko'), '양각 · A1');
+  assert.equal(formatTreeFeatureLabel('DIAMOND · 24T', 'ko'), '다이아몬드 · 24T');
+  assert.equal(formatTreeFeatureLabel('M30×3.5 THRU', 'ko'), 'M30×3.5 관통');
+  assert.equal(formatTreeFeatureLabel('open-path-sweep', 'ko'), '스윕');
+  assert.equal(formatTreeFeatureLabel('SKETCH · RECTANGLE', 'ko'), '스케치 · 사각형');
+  assert.equal(formatTreeFeatureLabel('SKETCH · POLYGON', 'ko'), '스케치 · 다각형');
+  assert.equal(formatTreeFeatureLabel('SKETCH · OUTLINE', 'ko'), '스케치 · 윤곽선');
 });

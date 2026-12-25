@@ -1039,7 +1039,7 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Pattern', '패턴'],
   ['Circular', '원형'],
   ['mirror', '대칭 복사'],
-  ['open-path-sweep', '파이프'],
+  ['open-path-sweep', '스윕'],
   ['Pipe', '파이프'],
   ['Box', '박스'],
 ]);
@@ -1292,6 +1292,22 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
     .replace(/^Simplify mesh to ([\d,]+) triangles$/i, '메시 단순화 ($1개 삼각형)')
     .replace(/^Convert mesh to B-Rep$/i, '메시 → B-Rep 변환')
     .replace(/^CURVE PATTERN\b/i, '곡선 패턴')
+    .replace(/^CYLINDRICAL WRAP\b/i, '원통 래핑')
+    .replace(/^EMBOSS(?=\s*·|\s|$)/i, '양각')
+    .replace(/^ENGRAVE(?=\s*·|\s|$)/i, '음각')
+    .replace(/^DIAMOND(?=\s*·)/i, '다이아몬드')
+    .replace(/^STRAIGHT(?=\s*·)/i, '직선')
+    .replace(/^DIAGONAL[- ]RIGHT(?=\s*·)/i, '우사선')
+    .replace(/^DIAGONAL[- ]LEFT(?=\s*·)/i, '좌사선')
+    .replace(/\bTHRU\b/g, '관통')
+    .replace(/^SKETCH\s*·\s*RECTANGLE\b/i, '스케치 · 사각형')
+    .replace(/^SKETCH\s*·\s*CIRCLE\b/i, '스케치 · 원')
+    .replace(/^SKETCH\s*·\s*POLYGON\b/i, '스케치 · 다각형')
+    .replace(/^SKETCH\s*·\s*OUTLINE\b/i, '스케치 · 윤곽선')
+    .replace(/^SKETCH\s*·\s*SLOT\b/i, '스케치 · 슬롯')
+    .replace(/^SKETCH\s*·\s*ELLIPSE\b/i, '스케치 · 타원')
+    .replace(/^SKETCH\s*·\s*SPLINE\b/i, '스케치 · 스플라인')
+    .replace(/^SKETCH\s*·\s*LOOP\b/i, '스케치 · 폐곡선')
     .replace(/\bSurface Extrude\b/gi, '곡면 돌출')
     .replace(/\bExtrude\s+(\d+)\b/g, '돌출 $1')
     .replace(/\bSurface patch\b/gi, '곡면 패치')
@@ -1417,6 +1433,27 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
   const sketchesSelMatch = /^(\d+)\s+sketches?\s+selected\.?$/i.exec(trimmedText);
   if (sketchesSelMatch) {
     return studioT(locale, 'hud.loft.sketchesSelected', { count: sketchesSelMatch[1] });
+  }
+  const threadShaftMatch = /^a\s+(shaft|hole)\s+Ø([\d.]+)$/i.exec(trimmedText);
+  if (threadShaftMatch) {
+    return studioT(
+      locale,
+      threadShaftMatch[1].toLowerCase() === 'shaft' ? 'hud.thread.shaftFace' : 'hud.thread.holeFace',
+      { dia: threadShaftMatch[2] },
+    );
+  }
+  const knurlExtCylMatch = /^External\s+cylinder\s+Ø([\d.]+)\s*mm$/i.exec(trimmedText);
+  if (knurlExtCylMatch) {
+    return studioT(locale, 'hud.knurl.externalCylinder', { dia: knurlExtCylMatch[1] });
+  }
+  if (/^Original \+Y half, first native quarter$/i.test(trimmedText)) {
+    return studioT(locale, 'hud.cylWrap.regionOriginal');
+  }
+  if (/^Selected cylindrical wall native UV span$/i.test(trimmedText)) {
+    return studioT(locale, 'hud.cylWrap.regionNativeUv');
+  }
+  if (/^0\s*<\s*U start\s*<\s*U end\s*<\s*0\.5/i.test(trimmedText)) {
+    return studioT(locale, 'hud.cylWrap.limits');
   }
   const cbThrough = /^Ø([\d.]+)\s*×\s*([\d.]+)\s+deep\s+on\s+a\s+Ø([\d.]+)\s+through\s+hole$/i.exec(trimmedText);
   if (cbThrough) {

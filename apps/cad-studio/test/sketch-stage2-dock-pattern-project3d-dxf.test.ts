@@ -220,4 +220,76 @@ describe('PR 2 — 2D Sketch Dock Flyouts, Associative Mirror, 2D Pattern, 3D Pr
     assert.equal(numpadCommit.commit, true);
     assert.equal(numpadCommit.next, '30');
   });
+
+  it('#1837 & #1848: open spline reports 1 open guide, conflicting opposite rectangle dim warns, fillet preserves driving dims, and chamfer error localizes in KO', async () => {
+    const { sketchProfileSummary } = await import('../src/ui/sketchSettledStatus');
+    const { evaluateInteractiveCornerChamfer, evaluateInteractiveCornerFillet, localizeCornerFilletError } = await import('../src/sketch/sketchCornerFillet');
+    const { applyInlineSegmentDimensionToShapes } = await import('../src/sketch/inlineSegmentDimension');
+    const { unifySketchVectorNetwork } = await import('../src/sketch/canvasVectorNetwork');
+
+    // 1. Open spline counts as 1 open guide (not 2 open endpoints)
+    const closedRect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [60, 40] };
+    const openSpline: SketchShape = {
+      kind: 'polygon',
+      closed: false,
+      points: [[0, 50], [20, 65], [40, 50]],
+    };
+    const summaryKo = sketchProfileSummary({ shape: openSpline, done: [closedRect] }, null, {}, 'ko');
+    assert.match(summaryKo.profileLabel, /열린 가이드 1개/, `Expected 1 open guide, got: ${summaryKo.profileLabel}`);
+    assert.doesNotMatch(summaryKo.profileLabel, /열린 가이드 2개/);
+    const summaryEn = sketchProfileSummary({ shape: openSpline, done: [closedRect] }, null, {}, 'en');
+    assert.match(summaryEn.profileLabel, /1 open guide\b/, `Expected 1 open guide, got: ${summaryEn.profileLabel}`);
+
+    // 2. Conflicting dimension on opposite edge of driven rectangle rejects with over-constrained warning
+    const drivenRect: SketchShape = {
+      kind: 'rectangle',
+      a: [0, 0],
+      b: [60, 40],
+      dimHints: { width: '60', widthSide: 'bottom' },
+    };
+    const dimSketch: SketchState = {
+      plane: xyPlane(),
+      tool: 'dimension',
+      shape: drivenRect,
+      done: [],
+    };
+    const { network } = unifySketchVectorNetwork(dimSketch);
+    const topSeg = network.segments.find(s => {
+      const va = network.vertices.find(v => v.id === s.startVertexId);
+      const vb = network.vertices.find(v => v.id === s.endVertexId);
+      return va && vb && Math.abs(va.y - 40) < 1e-3 && Math.abs(vb.y - 40) < 1e-3;
+    });
+    assert.ok(topSeg, 'Expected top horizontal segment of rectangle');
+    const conflict = applyInlineSegmentDimensionToShapes([drivenRect], network, topSeg.id, 45);
+    assert.equal(conflict.handled, true);
+    assert.equal(conflict.ok, false);
+    if (conflict.handled && !conflict.ok) {
+      assert.match(conflict.reason, /60/);
+    }
+
+    // 3. Fillet preserves rectangle driving width/height on surviving opposite edges
+    const filletSketch: SketchState = {
+      plane: xyPlane(),
+      tool: 'select',
+      shape: { kind: 'rectangle', a: [0, 0], b: [60, 40], dimHints: { width: '60', height: '40' } },
+      done: [],
+    };
+    const target = { shapeIndex: 0, vertexIndex: 3, point: [0, 40] as [number, number], isRectangle: true };
+    const filleted = evaluateInteractiveCornerFillet(filletSketch, target, 4);
+    assert.equal(filleted.ok, true);
+    if (filleted.ok) {
+      const lengths = Object.values(filleted.updatedShape.lengths ?? {});
+      assert.ok(lengths.includes(60), `Expected preserved 60 mm width in lengths, got: ${JSON.stringify(filleted.updatedShape.lengths)}`);
+      assert.ok(lengths.includes(40), `Expected preserved 40 mm height in lengths, got: ${JSON.stringify(filleted.updatedShape.lengths)}`);
+    }
+
+    // 4. Oversize 2D chamfer error localizes in KO
+    const chamferErr = localizeCornerFilletError('The chamfer distance must be shorter than both edges.', 'ko');
+    assert.match(chamferErr, /모따기 거리/);
+    const chamferFail = evaluateInteractiveCornerChamfer(filletSketch, target, 50, 'ko');
+    assert.equal(chamferFail.ok, false);
+    if (!chamferFail.ok) {
+      assert.match(chamferFail.reason, /모따기 거리/);
+    }
+  });
 });

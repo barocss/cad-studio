@@ -129,14 +129,40 @@ export function attachCommandDefaultFont(
   loadFont: (uploader: FontUpload, session: object) => Promise<DefaultFontLoadResult> = loadDefaultFontResult,
 ): () => void {
   const attempted = new WeakSet<object>();
+  const attemptedCjk = new WeakSet<object>();
   const sync = () => {
     const active = activeStore.get();
     fontUpload.sync(active?.ctx ?? null);
-    if (!active || active.upload || attempted.has(active.ctx)) return;
+    if (!active || active.upload) return;
     const fields = active.cmd.fields?.(active.ctx, active.values) ?? [];
     const fontField = fields.find(field => field.kind === 'file' && field.key === 'font');
     if (!fontField || fontField.kind !== 'file') return;
-    if (typeof active.values.font === 'string' && active.values.font.trim()) return;
+
+    // Auto-upgrade from Latin-only ABeeZee to bundled NotoSansKR when user types Korean/CJK in 3D Text Relief (#1849).
+    const currentFont = typeof active.values.font === 'string' ? active.values.font.trim() : '';
+    const currentText = typeof active.values.text === 'string' ? active.values.text : '';
+    if (
+      currentFont
+      && !attemptedCjk.has(active.ctx)
+      && containsCjkOrKorean(currentText)
+      && currentFont.includes(DEFAULT_SKETCH_FONT_NAME)
+    ) {
+      attemptedCjk.add(active.ctx);
+      const { cmd, ctx } = active;
+      void loadCjkFallbackSketchFont(fontUpload, ctx).then(source => {
+        if (!source) return;
+        const serialized = JSON.stringify(source);
+        activeStore.set(a => {
+          if (!a || a.cmd !== cmd || a.ctx !== ctx || a.upload) return a;
+          const values = patchValues(a.cmd, a.ctx, a.values, { font: serialized });
+          return { ...a, values, upload: undefined, preview: 'busy', error: undefined };
+        });
+      });
+      return;
+    }
+
+    if (attempted.has(active.ctx)) return;
+    if (currentFont) return;
     attempted.add(active.ctx);
 
     const { cmd, ctx } = active;

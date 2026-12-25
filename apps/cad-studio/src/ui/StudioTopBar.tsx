@@ -886,9 +886,9 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
     <div id="studio-topbar-collab-slot" className="topbar-collab-slot" />
     <ExportMenu key="topbar-export" exchange={exchange} state={{ open: exportOpen, setOpen: setExportOpen }} />
     <ToolsTray maxInline={2} items={[
-      <ToolIconButton key="tool1" aria-label={t('topbar.undo')} title={history.undo.text} data-tip={history.undo.text} data-tip-key="⌘Z" disabled={history.undo.disabled}
+      <ToolIconButton key="tool1" className={history.undo.disabled ? 'opacity-40' : 'text-foreground'} aria-label={t('topbar.undo')} title={history.undo.text} data-tip={history.undo.text} data-tip-key="⌘Z" disabled={history.undo.disabled}
         onPointerDown={focus.remember} onClick={event => history.replay(false, event)}><Icon name="undo" /></ToolIconButton>,
-      <ToolIconButton key="tool2" aria-label={t('topbar.redo')} title={history.redo.text} data-tip={history.redo.text} data-tip-key="⇧⌘Z" disabled={history.redo.disabled}
+      <ToolIconButton key="tool2" className={history.redo.disabled ? 'opacity-40' : 'text-foreground'} aria-label={t('topbar.redo')} title={history.redo.text} data-tip={history.redo.text} data-tip-key="⇧⌘Z" disabled={history.redo.disabled}
         onPointerDown={focus.remember} onClick={event => history.replay(true, event)}><Icon name="redo" /></ToolIconButton>,
       <ToolIconButton key="tool3" className="tool-group-start" aria-label={t('topbar.newDocument')} data-tip={t('topbar.newDocument')} data-tip-desc={t('topbar.newDocumentDesc')} onPointerDown={focus.remember}
         onClick={file.newPart}><Icon name="add_box" /></ToolIconButton>,

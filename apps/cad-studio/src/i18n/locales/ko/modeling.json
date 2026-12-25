@@ -339,6 +339,7 @@
   "plastic.textRelief.refusal.holes": "구멍이 없는 평면 슬래브에서만 텍스트 양각/음각을 지원합니다.",
   "plastic.textRelief.refusal.uprightSlab": "텍스트 양각/음각은 직선 외곽의 단일 수직 평면 슬래브에서만 지원됩니다.",
   "plastic.textRelief.refusal.invalidInput": "비어 있지 않은 텍스트와 양수의 깊이·글자 크기를 입력하세요.",
+  "plastic.textRelief.refusal.missingGlyph": "현재 글꼴은 한글 등 일부 문자를 지원하지 않습니다. 한글을 지원하는 글꼴을 선택하거나 업로드하세요.",
   "plastic.textRelief.refusal.generic": "선택한 면에 텍스트 양각/음각을 적용할 수 없습니다.",
   "plastic.floating.height": "높이",
   "plastic.floating.beamLength": "빔 길이",
