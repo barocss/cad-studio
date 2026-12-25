@@ -54,6 +54,7 @@
   "sketch.text.place": "텍스트 배치",
   "sketch.text.addAnother": "텍스트 추가",
   "sketch.text.explode": "경로로 분해",
+  "sketch.text.missingGlyphWarning": "현재 폰트({font})에 한글/CJK 글리프가 없어 캔버스 미리보기 폰트로 표시됩니다. 곡선 분해·돌출하려면 한글 지원 .ttf 폰트를 업로드하세요.",
   "sketch.shape.rectangle": "사각형",
   "sketch.shape.rectShort": "사각형",
   "sketch.shape.circle": "원",

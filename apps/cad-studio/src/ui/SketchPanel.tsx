@@ -1400,6 +1400,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
           onShape={onShape}
           onAddAnother={textTools.onAddAnother}
           onExplodeText={textTools.onExplodeText}
+          onExitTextTool={() => onReplaceSketch?.({ ...sketch, tool: 'select' })}
         />
       )}
       {projectedLinkRows.length > 0 && (

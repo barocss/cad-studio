@@ -66,6 +66,8 @@
   "mesh.error.notNeeded": "This body already fits within the printer bed, so no split is needed.",
   "mesh.error.primitiveSize": "Enter a positive primitive radius greater than 0 mm.",
   "mesh.error.capEnd": "End cap could not be created for the selected member end.",
+  "mesh.error.gussetFit": "The gusset does not fit that corner. Reduce leg lengths or place it on flat inner faces of two meeting members.",
+  "mesh.error.beadKind": "That joint takes a groove or corner weld instead of a fillet bead. Switch Bead type to Groove (mitre) or Corner (end cap).",
   "mesh.error.beadSeamNotPlanar": "Weld bead requires a planar seam. Select a square-cut or planar member joint.",
   "mesh.error.fallback": "The operation could not be completed for the selected geometry.",
   "mesh.error.selectedBody": "selected body",

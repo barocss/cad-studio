@@ -856,6 +856,150 @@ export function withSheetCornerReliefEditCommand(
   };
 }
 
+const TRIM_SURFACE_AXIS_OPTIONS = [
+  { value: 'z', label: 'Z (horizontal cut)' },
+  { value: 'x', label: 'X (YZ cut)' },
+  { value: 'y', label: 'Y (XZ cut)' },
+  { value: 'custom', label: 'Custom normal' },
+] as const;
+
+function parseTrimPlaneAxis(normal: readonly [number, number, number]): {
+  axis: 'x' | 'y' | 'z' | 'custom';
+  nx: number;
+  ny: number;
+  nz: number;
+  dir: Vec3;
+} {
+  const len = Math.hypot(normal[0], normal[1], normal[2]);
+  const nx = len > 1e-9 ? normal[0] / len : 0;
+  const ny = len > 1e-9 ? normal[1] / len : 0;
+  const nz = len > 1e-9 ? normal[2] / len : 1;
+  if (Math.abs(nx) > 0.999 && Math.abs(ny) < 1e-3 && Math.abs(nz) < 1e-3) {
+    return { axis: 'x', nx: 1, ny: 0, nz: 0, dir: [Math.sign(nx) || 1, 0, 0] };
+  }
+  if (Math.abs(ny) > 0.999 && Math.abs(nx) < 1e-3 && Math.abs(nz) < 1e-3) {
+    return { axis: 'y', nx: 0, ny: 1, nz: 0, dir: [0, Math.sign(ny) || 1, 0] };
+  }
+  if (Math.abs(nz) > 0.999 && Math.abs(nx) < 1e-3 && Math.abs(ny) < 1e-3) {
+    return { axis: 'z', nx: 0, ny: 0, nz: 1, dir: [0, 0, Math.sign(nz) || 1] };
+  }
+  return { axis: 'custom', nx, ny, nz, dir: [nx, ny, nz] };
+}
+
+/**
+ * Wraps a `trim-surface` history edit command so timeline re-edit preserves the creation
+ * 3D orange plane-offset drag gizmo, inline viewport pill, and Plane normal dropdown (#1578).
+ */
+export function withTrimSurfaceEditCommand(
+  baseEdit: Command,
+  index: number,
+  nodes: readonly ModelNode[],
+): Command {
+  const targetNode = nodes[index];
+  if (!targetNode || targetNode.kind !== 'trim-surface' || targetNode.tool.kind !== 'plane') {
+    return baseEdit;
+  }
+  const initialNormal = targetNode.tool.normal;
+  const initialOrigin = targetNode.tool.origin;
+  const parsed = parseTrimPlaneAxis(initialNormal);
+  const initialOffset = Math.round(
+    (initialOrigin[0] * parsed.dir[0] + initialOrigin[1] * parsed.dir[1] + initialOrigin[2] * parsed.dir[2]) * 1000,
+  ) / 1000;
+
+  return {
+    ...baseEdit,
+    icon: baseEdit.icon ?? 'cad-trim-surface',
+    defaults: c => ({
+      ...(baseEdit.defaults?.(c) ?? {}),
+      axis: parsed.axis,
+      nx: parsed.nx,
+      ny: parsed.ny,
+      nz: parsed.nz,
+      offset: initialOffset,
+    }),
+    fields: (c, v) => {
+      const baseFields = baseEdit.fields?.(c, v) ?? [];
+      const keepFields = baseFields.filter(f => f.key !== 'offset' && f.key !== 'axis' && f.key !== 'nx' && f.key !== 'ny' && f.key !== 'nz');
+      return [
+        ...keepFields,
+        {
+          key: 'axis',
+          label: 'Plane normal (when 1 body)',
+          kind: 'choice' as const,
+          options: [...TRIM_SURFACE_AXIS_OPTIONS],
+        },
+        { key: 'nx', label: 'Normal X', kind: 'number' as const, step: 0.1, when: vals => vals.axis === 'custom' },
+        { key: 'ny', label: 'Normal Y', kind: 'number' as const, step: 0.1, when: vals => vals.axis === 'custom' },
+        { key: 'nz', label: 'Normal Z', kind: 'number' as const, step: 0.1, when: vals => vals.axis === 'custom' },
+        { key: 'offset', label: 'Plane offset', kind: 'mm' as const },
+      ];
+    },
+    handles: (c, v) => {
+      const existing = baseEdit.handles?.(c, v) ?? [];
+      if (existing.length > 0) return existing;
+      const ownerBody = c.bodies.find(b => refOf(b).node === index)
+        ?? c.bodies.find(b => refOf(b).node === targetNode.parent.node)
+        ?? c.bodies[0];
+      if (!ownerBody) return [];
+      const { min, max } = ownerBody.mesh.bounds;
+      const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+      const off = Number(v.offset ?? initialOffset);
+      if (!Number.isFinite(off)) return [];
+      let dir: Vec3;
+      let at: Vec3;
+      if (v.axis === 'custom') {
+        const nx = Number(v.nx ?? parsed.nx);
+        const ny = Number(v.ny ?? parsed.ny);
+        const nz = Number(v.nz ?? parsed.nz);
+        const len = Math.hypot(nx, ny, nz);
+        if (![nx, ny, nz].every(Number.isFinite) || len <= 1e-9) return [];
+        dir = [nx / len, ny / len, nz / len];
+        const proj = center[0] * dir[0] + center[1] * dir[1] + center[2] * dir[2];
+        const delta = off - proj;
+        at = [center[0] + dir[0] * delta, center[1] + dir[1] * delta, center[2] + dir[2] * delta];
+      } else if (v.axis === 'x') {
+        dir = [1, 0, 0];
+        at = [off, center[1], center[2]];
+      } else if (v.axis === 'y') {
+        dir = [0, 1, 0];
+        at = [center[0], off, center[2]];
+      } else {
+        dir = [0, 0, 1];
+        at = [center[0], center[1], off];
+      }
+      return [{ key: 'offset', at, dir, step: 1 }];
+    },
+    build: (c, v) => {
+      const built = baseEdit.build ? baseEdit.build(c, v) : c.doc;
+      const cur = built.nodes[index];
+      if (!cur || cur.kind !== 'trim-surface' || cur.tool.kind !== 'plane') return built;
+      const off = Number(v.offset ?? initialOffset);
+      if (!Number.isFinite(off)) return built;
+      let normal: [number, number, number];
+      if (v.axis === 'custom') {
+        const nx = Number(v.nx ?? parsed.nx);
+        const ny = Number(v.ny ?? parsed.ny);
+        const nz = Number(v.nz ?? parsed.nz);
+        const len = Math.hypot(nx, ny, nz);
+        normal = len > 1e-9 ? [nx / len, ny / len, nz / len] : [...cur.tool.normal];
+      } else if (v.axis === 'x') {
+        normal = [1, 0, 0];
+      } else if (v.axis === 'y') {
+        normal = [0, 1, 0];
+      } else {
+        normal = [0, 0, 1];
+      }
+      const origin: [number, number, number] = [normal[0] * off, normal[1] * off, normal[2] * off];
+      const nextNodes = [...built.nodes];
+      nextNodes[index] = {
+        ...cur,
+        tool: { ...cur.tool, normal, origin },
+      };
+      return { ...built, nodes: nextNodes };
+    },
+  };
+}
+
 /**
  * Attaches the yellow 3D `distance` drag handle to an `extend-surface` history edit command
  * so timeline re-edit preserves the creation drag gizmo (#1405).
@@ -1009,6 +1153,9 @@ export function resolveIdleEditCommand({
   }
   if (baseEdit && targetNode?.kind === 'extend-surface') {
     return withExtendSurfaceEditHandles(baseEdit, index, nodesForEdit);
+  }
+  if (baseEdit && targetNode?.kind === 'trim-surface') {
+    return isEditingThisNode ? withTrimSurfaceEditCommand(baseEdit, index, nodesForEdit) : null;
   }
   if (baseEdit && targetNode?.kind === 'offset-plane') {
     return withOffsetPlaneEditHandles(baseEdit, index, nodesForEdit);

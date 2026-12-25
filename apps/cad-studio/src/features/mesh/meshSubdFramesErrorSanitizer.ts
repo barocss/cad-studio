@@ -6,13 +6,17 @@ export type RawDesignErrorCode =
   | 'NOT_NEEDED'
   | 'PRIMITIVE_SIZE'
   | 'CAP_END'
-  | 'BEAD_SEAM_NOT_PLANAR';
+  | 'BEAD_SEAM_NOT_PLANAR'
+  | 'GUSSET_FIT'
+  | 'BEAD_KIND';
 
 const CODE_I18N_KEYS: Readonly<Record<RawDesignErrorCode, StudioI18nKey>> = {
   NOT_NEEDED: 'mesh.error.notNeeded',
   PRIMITIVE_SIZE: 'mesh.error.primitiveSize',
   CAP_END: 'mesh.error.capEnd',
   BEAD_SEAM_NOT_PLANAR: 'mesh.error.beadSeamNotPlanar',
+  GUSSET_FIT: 'mesh.error.gussetFit',
+  BEAD_KIND: 'mesh.error.beadKind',
 };
 
 const KNOWN_CODES: ReadonlySet<RawDesignErrorCode> = new Set<RawDesignErrorCode>([
@@ -20,6 +24,8 @@ const KNOWN_CODES: ReadonlySet<RawDesignErrorCode> = new Set<RawDesignErrorCode>
   'PRIMITIVE_SIZE',
   'CAP_END',
   'BEAD_SEAM_NOT_PLANAR',
+  'GUSSET_FIT',
+  'BEAD_KIND',
 ]);
 
 function resolveLocale(locale?: string): MeshDiagnosticsLocale {

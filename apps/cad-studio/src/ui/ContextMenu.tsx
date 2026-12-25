@@ -22,6 +22,7 @@ export interface MenuAction {
   readonly label: string;
   readonly icon: string;
   readonly shortcut?: string;
+  readonly disabled?: boolean;
   /** Controls whether the action appears at top level (`'primary'`) or inside the compact More submenu (`'secondary'`). */
   readonly tier?: 'primary' | 'secondary';
   run(): void;
@@ -239,7 +240,7 @@ export function ContextMenu({ at, ctx, title, actions, onRun, onClose, commands:
           <DropdownMenuSeparator className="ctx-sep" />
         )}
         {partitioned.primaryActions.map(a => (
-          <DropdownMenuItem key={a.label} className="ctx-item" data-ctx-top-item={a.label} onSelect={() => a.run()}>
+          <DropdownMenuItem key={a.label} className="ctx-item" data-ctx-top-item={a.label} disabled={a.disabled} onSelect={() => { if (!a.disabled) a.run(); }}>
             <Icon name={a.icon} small />
             <span>{a.label}</span>
             <span className="grow" />
@@ -273,7 +274,7 @@ export function ContextMenu({ at, ctx, title, actions, onRun, onClose, commands:
                   <DropdownMenuSeparator className="ctx-sep" />
                 )}
                 {partitioned.moreActions.map(a => (
-                  <DropdownMenuItem key={a.label} className="ctx-item" onSelect={() => a.run()}>
+                  <DropdownMenuItem key={a.label} className="ctx-item" disabled={a.disabled} onSelect={() => { if (!a.disabled) a.run(); }}>
                     <Icon name={a.icon} small />
                     <span>{a.label}</span>
                     <span className="grow" />

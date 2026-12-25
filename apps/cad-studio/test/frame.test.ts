@@ -270,3 +270,86 @@ test('FRk3 legacy channel labels omit absent and literal zero slope; nonzero and
   assert.equal(sectionLabel({ ...channel, flangeSlope: .05 }, dim), 'C 80×40 · slope 0.05');
   assert.equal(sectionLabel({ ...channel, flangeSlope: { parameter: 'taper' } }, dim), 'C 80×40 · slope taper');
 });
+
+test('#1569 Frame Labs: 3D skeleton pre-selection binds sketch path + roll 3D gizmo, adaptive gusset legs, mitre groove weld, CutList ko i18n, and palette synonyms', async () => {
+  const {
+    computeAdaptiveGussetDefaults,
+    wrapFrameCommand,
+    wrapWeldBeadCommand,
+  } = await import('../src/app/frameStudioCommands');
+  const { paletteList } = await import('../src/ui/paletteList');
+  const { withStudioCommands } = await import('../src/app/directFaceRevolve');
+
+  // 1. Pre-selected 3D Skeleton binds `skeleton: 'sketch'` and renders 3D roll gizmo
+  const skelDoc: StudioDoc = {
+    parameters: {},
+    nodes: [
+      {
+        kind: 'skeleton',
+        points: [[0, 0, 0], [120, 0, 0], [120, 0, 120]],
+        segments: [[0, 1], [1, 2]],
+      },
+    ],
+  };
+  const baseFrame = commands.find(c => c.id === 'frame')!;
+  const wrappedFrame = wrapFrameCommand(baseFrame);
+  const skelCtx = {
+    doc: skelDoc,
+    bodies: [],
+    selection: none,
+    skeletonSelection: [0],
+  } as never;
+  const frameDefaults = wrappedFrame.defaults!(skelCtx);
+  assert.equal(frameDefaults.skeleton, 'sketch', 'pre-selected 3D skeleton must auto-select sketch path instead of table');
+  assert.equal(frameDefaults.sketchRef, '0');
+  const rollHandles = wrappedFrame.handles!(skelCtx, frameDefaults);
+  assert.equal(rollHandles.length, 1, 'frame on sketch path must expose 3D section roll gizmo');
+  assert.equal(rollHandles[0]!.key, 'roll');
+
+  // 2. Adaptive Gusset defaults clamp legs to compact 120 mm / 30×30 frame instead of hardcoded 100×100
+  const compactFrameDoc = wrappedFrame.build!(skelCtx, {
+    ...frameDefaults,
+    section: 'rect-tube',
+    w: 30,
+    h: 30,
+    t: 2,
+    ro: 4,
+    corners: 'mitre',
+  });
+  const compactBodies = bodiesOf(compactFrameDoc);
+  assert.equal(compactBodies.length, 2);
+  const gussetCtx = {
+    doc: compactFrameDoc,
+    bodies: compactBodies,
+    selection: { faces: [], edges: [], bodies: [0, 1] },
+  } as never;
+  const adapted = computeAdaptiveGussetDefaults(gussetCtx, { l1: 100, l2: 100, t: 5, clip: 10, offset: 0, along: '1' });
+  assert.ok(Number(adapted.l1) >= 15 && Number(adapted.l1) <= 45, `expected adaptive leg in [15, 45], got ${adapted.l1}`);
+  assert.equal(adapted.l1, adapted.l2);
+
+  // 3. Weld bead on a 45° mitre member auto-switches to Groove weld and builds without BEAD_KIND refusal
+  const baseWeld = commands.find(c => c.id === 'weld-bead')!;
+  const wrappedWeld = wrapWeldBeadCommand(baseWeld);
+  const mitreCtx = {
+    doc: compactFrameDoc,
+    bodies: compactBodies,
+    selection: { faces: [], edges: [], bodies: [0] },
+  } as never;
+  const weldDefaults = wrappedWeld.defaults!(mitreCtx);
+  assert.equal(weldDefaults.beadType, 'groove', 'mitre joint must auto-default to groove weld');
+  const weldedDoc = wrappedWeld.build!(mitreCtx, weldDefaults);
+  assert.ok((weldedDoc.frames?.welds?.length ?? 0) >= 1, 'groove weld must be recorded in doc.frames.welds');
+  assert.equal(weldedDoc.frames!.welds![0]!.kind, 'butt');
+
+  // 4. CutList Korean cutText localization + Command Palette synonyms ('엔드캡', '폴리라인')
+  assert.equal(cutText({ kind: 'square', mitre: null, bevel: 0 }, 'ko'), '직각');
+  assert.equal(cutText({ kind: 'mitre', mitre: 45, bevel: 0 }, 'ko'), '연귀 45°');
+  const allStudioCmds = withStudioCommands(commands);
+  const endCapHits = paletteList('엔드캡', { doc: emptyDoc(), bodies: [], selection: none } as never, allStudioCmds, undefined, 'ko');
+  assert.ok(endCapHits.some(r => r.c.id === 'end-cap'), 'searching 엔드캡 must match end-cap');
+  const polyHits = paletteList('폴리라인', { doc: emptyDoc(), bodies: [], selection: none } as never, [
+    ...allStudioCmds,
+    { id: 'sketch3d', label: '3D Sketch', icon: 'cad-sketch3d', group: 'create', available: () => ({ ok: true as const }) },
+  ], undefined, 'ko');
+  assert.ok(polyHits.some(r => r.c.id === 'sketch3d'), 'searching 폴리라인 must match sketch3d');
+});

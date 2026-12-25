@@ -10,6 +10,12 @@ import { downloadBytes } from './files';
 import type { HistoryMenuTarget } from './FeatureHistoryBar';
 import { buildHistoryChipSummary } from './historyChipSummary';
 import {
+  canReorderFeatureSmart,
+  canUnfreezeHistoryNode,
+  freezeHistoryAtNode,
+  unfreezeHistoryNode,
+} from '../app/historyReorderAndFreeze';
+import {
   canPromoteDirectNode,
   resolveOutputKeyForBody,
   runFreezeHistory,
@@ -52,9 +58,12 @@ export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, befor
           promotableDirect = null;
         }
         const resolvedBodyOutputKey = bodyTarget?.ok ? resolveOutputKeyForBody(doc, bodyTarget.body) : null;
+        const canUnfreeze = Boolean(commit && marker === null && canUnfreezeHistoryNode(doc, i));
         const freezeOutputKey = commit && marker === null && resolvedBodyOutputKey && n.kind !== 'base-feature'
           ? resolvedBodyOutputKey
           : null;
+        const canMoveEarlier = marker === null && canReorderFeatureSmart(doc, i, -1);
+        const canMoveLater = marker === null && canReorderFeatureSmart(doc, i, 1);
         const menuTitle = buildHistoryChipSummary(doc, i, doc.nodes.length, locale).label.toUpperCase();
         return <ContextMenu at={historyMenu.at} title={menuTitle} ctx={ctx} commands={false} onClose={() => close()} onRun={() => {}}
           actions={[
@@ -69,10 +78,35 @@ export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, befor
                 }
               },
             }] : []),
+            ...(canUnfreeze ? [{
+              label: overlayT(locale, 'history.menu.unfreezeHistory'),
+              icon: 'lock_open',
+              run: () => {
+                const restored = unfreezeHistoryNode(doc, i);
+                if ('error' in restored) {
+                  onNotify?.({ title: restored.error });
+                  return;
+                }
+                if (commit!(restored.doc)) {
+                  setEditNode(null);
+                  setSelection({ faces: [], edges: [], bodies: [0] });
+                  onNotify?.({ title: overlayT(locale, 'history.status.unfrozen', { count: restored.restoredCount }) });
+                }
+              },
+            }] : []),
             ...(freezeOutputKey ? [{
               label: t('directMain.menuFreeze'),
               icon: 'cad-remove-history',
               run: () => {
+                const partial = freezeHistoryAtNode(doc, i);
+                if ('doc' in partial) {
+                  if (commit!(partial.doc)) {
+                    setEditNode(null);
+                    setSelection({ faces: [], edges: [], bodies: [0] });
+                    onNotify?.({ title: t('directMain.statusFrozen', { count: partial.frozenCount }) });
+                  }
+                  return;
+                }
                 const frozen = runFreezeHistory(doc, freezeOutputKey);
                 if (commit!(frozen.doc)) {
                   setEditNode(null);
@@ -103,9 +137,18 @@ export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, befor
             ...(n.kind === 'skeleton' ? [{ label: overlayT(locale, 'history.menu.edit3dSketch'), icon: 'cad-sketch3d', run: () => beforeEdit(() => { cancel(); beginSkeleton(i); setSelection(emptySel); setEditNode(null); }) }] : []),
             // (A split's halves are separate bodies the model refers to: it stays.)
             ...(n.kind !== 'sketch' && n.kind !== 'driven-sketch' && n.kind !== 'split' && n.kind !== 'separate' ? [{ label: n.suppressed ? t('history.unsuppress') : t('history.suppress'), icon: n.suppressed ? 'visibility' : 'visibility_off', run: () => toggleSuppress(i) }] : []),
-            ...(canOfferRemoveHistory ? [{ label: overlayT(locale, 'history.menu.removeHistory'), icon: 'cad-remove-history', run: () => removeHistory!(i) }] : []),
-            { label: overlayT(locale, 'history.menu.moveEarlier'), icon: 'arrow_back', run: () => reorder(i, -1) },
-            { label: overlayT(locale, 'history.menu.moveLater'), icon: 'arrow_forward', run: () => reorder(i, 1) },
+            ...(canOfferRemoveHistory ? [{
+              label: overlayT(locale, 'history.menu.removeHistory'),
+              icon: 'cad-remove-history',
+              run: () => {
+                if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+                  if (!window.confirm(overlayT(locale, 'history.confirm.removeHistory'))) return;
+                }
+                removeHistory!(i);
+              },
+            }] : []),
+            { label: overlayT(locale, 'history.menu.moveEarlier'), icon: 'arrow_back', disabled: !canMoveEarlier, run: () => reorder(i, -1) },
+            { label: overlayT(locale, 'history.menu.moveLater'), icon: 'arrow_forward', disabled: !canMoveLater, run: () => reorder(i, 1) },
             { label: overlayT(locale, 'history.menu.rollbackHere'), icon: 'undo', run: () => setMarker(i + 1 >= totalNodes ? null : i + 1) },
             ...(marker !== null ? [{ label: overlayT(locale, 'history.menu.rollToEnd'), icon: 'redo', run: () => setMarker(null) }] : []),
             { label: t('history.menu.delete'), icon: 'delete', shortcut: 'Del', run: () => deleteNode(i, historyMenu.opener) },

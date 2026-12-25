@@ -150,3 +150,85 @@ test('#1439: CPU/WebGL/WebGPU renderers apply sheet depth bias / tint to elimina
   assert.match(cpuSrc, /0\.9985/, 'CPU renderer should bias open sheet depth slightly closer');
   assert.match(glSrc, /polygonOffset\(isSheet \? -1\.5 : 1/, 'WebGL renderer should apply negative polygonOffset for open sheets');
 });
+
+test('#1578 deleting 1 sheet from Unstitch removes ONLY that sheet and keeps the other 5 open sheets', async () => {
+  const { evaluatePart } = await import('@barocss/cad-model/engine');
+  const { buildUnstitchSubsetDeleteDoc } = await import('../src/state/useFeatureHistory');
+  const doc: StudioDoc = {
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20] },
+      { kind: 'extrude', sketch: 0, height: 20 },
+      { kind: 'unstitch-surface', parent: { node: 1, side: 'solid' } },
+    ],
+  };
+  const r0 = evaluatePart(doc);
+  assert.ok(r0.ok, 'initial unstitch must evaluate');
+  assert.equal(r0.bodies.length, 6, 'box unstitch produces 6 open sheets');
+
+  const nextDoc = buildUnstitchSubsetDeleteDoc(doc, r0.bodies, [5], 'ko');
+  assert.ok(nextDoc, 'must produce a subset delete doc for 1 of 6 unstitch sheets');
+  const r1 = evaluatePart(nextDoc);
+  assert.ok(r1.ok, 'remaining 5 sheets must evaluate cleanly');
+  assert.equal(r1.bodies.length, 5, 'must leave exactly 5 surviving sheets (NOT revert to solid)');
+  for (const b of r1.bodies) {
+    assert.equal(b.topology?.kind, 'sheet', 'each surviving body must remain an open sheet');
+    assert.ok(Math.abs((b.area ?? 0) - 400) < 1e-3, `each sheet area should remain 400 mm², got ${b.area}`);
+  }
+});
+
+test('#1578 trim-surface re-edit preserves 3D offset gizmo and plane normal dropdown, and Boundary side + surface errors localize to Korean', async () => {
+  const { editCommand } = await import('@barocss/cad-model/app');
+  const { withTrimSurfaceEditCommand } = await import('../src/viewport/gizmos/historyEditGizmo');
+  const { HUD_FIELD_LABEL_I18N } = await import('../src/ui/hudLabelMaps');
+  const { translateNodeFieldLabel } = await import('../src/i18n/fieldsRibbonI18n');
+  const { saveStudioLocale } = await import('../src/i18n/studioI18n');
+
+  const doc: StudioDoc = {
+    parameters: {},
+    nodes: [
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20] },
+      { kind: 'extrude', sketch: 0, height: 20 },
+      { kind: 'unstitch-surface', parent: { node: 1, side: 'solid' } },
+      {
+        kind: 'trim-surface',
+        parent: { node: 2, side: 'part0' },
+        tool: { kind: 'plane', origin: [0, 0, 10], normal: [0, 0, 1] },
+        keep: 'both',
+      },
+    ],
+  };
+  const baseEdit = editCommand(3, doc.nodes, doc);
+  assert.ok(baseEdit, 'base editCommand for trim-surface must exist');
+  const wrapped = withTrimSurfaceEditCommand(baseEdit, 3, doc.nodes);
+  const mockCtx = {
+    doc,
+    bodies: [{ key: 'b3', ref: { node: 3, side: 'solid' }, mesh: { bounds: { min: [0, 0, 0], max: [20, 20, 20] }, faces: [], edges: [] } }],
+    selection: { faces: [], edges: [], bodies: [0] },
+  } as unknown as Ctx;
+  const defaults = wrapped.defaults!(mockCtx);
+  assert.equal(defaults.axis, 'z');
+  assert.equal(defaults.offset, 10);
+  const fields = wrapped.fields!(mockCtx, defaults);
+  assert.ok(fields.some(f => f.key === 'axis'), 're-edit must include Plane normal (axis) dropdown');
+  assert.ok(fields.some(f => f.key === 'offset'), 're-edit must include Plane offset field');
+  const handles = wrapped.handles!(mockCtx, defaults);
+  assert.equal(handles.length, 1, 're-edit must mount 3D plane offset handle');
+  assert.equal(handles[0]!.key, 'offset');
+
+  assert.equal(HUD_FIELD_LABEL_I18N['Boundary side'], 'hud.field.boundarySide');
+  assert.equal(translateNodeFieldLabel('ko', 'Boundary side'), '경계 방향');
+
+  saveStudioLocale('ko');
+  try {
+    const foldErr = commandBuildFailure('thicken', refusal('VALUE', 'The wall thickness folds across a tight curve — A curved face bends tighter than this wall thickness.'));
+    assert.match(foldErr.title, /곡면이 접힙니다/);
+    const sewErr = commandBuildFailure('sew', refusal('VALUE', '6 edges could not be matched on these copied surfaces.'));
+    assert.match(sewErr.title, /봉합되지 않은/);
+    assert.match(sewErr.hint, /6개/);
+    const filletErr = commandBuildFailure('fillet', refusal('VALUE', 'Select edges on a solid body: open surfaces cannot be filleted (use Thicken first).'));
+    assert.match(filletErr.title, /열린 곡면/);
+  } finally {
+    saveStudioLocale('en');
+  }
+});

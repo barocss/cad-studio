@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { featureLabel, isSketchNode, parentsOf, prefixDoc, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { featureId, nodeIndexOf } from '@barocss/cad-model/doc';
-import type { BodyResult } from '@barocss/cad-model/engine';
+import { partBreps, type BodyResult } from '@barocss/cad-model/engine';
 import type { FriendlyError } from '@barocss/cad-model/engine';
+import { formatStudioBodyName } from '../app/humanizeEntityIds';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { applyRemoveHistory, findBodyForFeatureNode } from '@barocss/cad-model/app';
 import { refOf, type Selection } from '@barocss/cad-model/app';
 import { featureOfPick } from '@barocss/cad-model/app';
-import { bodyNodes, deleteFeature, deleteFeatures, featureDependents, moveFeature } from '@barocss/cad-model/chat/features';
+import { bodyNodes, deleteFeature, deleteFeatures, featureDependents } from '@barocss/cad-model/chat/features';
+import { reorderFeatureSmart } from '../app/historyReorderAndFreeze';
 import { failedFeatureText } from '../app/failedFeature';
 import { resolveLinearPatternGroupIndices } from '../app/mcadAxisUnconstrainedCommands';
 import { emptySel } from '../app/studioConstants';
@@ -205,6 +207,73 @@ export function selectExclusiveBodyDeleteIndices(
   return [...targetAncestors].sort((a, b) => b - a);
 }
 
+/**
+ * Deletes a strict subset of individual sheet bodies produced by a multi-body `unstitch-surface`
+ * feature by replacing that unstitch chain with lossless `base-feature` sheets for only the
+ * surviving sibling bodies (#1578). Returns `null` when the target is not a strict unstitch subset.
+ */
+export function buildUnstitchSubsetDeleteDoc(
+  doc: StudioDoc,
+  bodies: readonly BodyResult[],
+  targetBodyIndices: readonly number[],
+  locale: StudioLocale = loadStudioLocale(),
+): StudioDoc | null {
+  const uniqueTargets = [...new Set(targetBodyIndices.filter(k => k >= 0 && k < bodies.length))];
+  if (!uniqueTargets.length) return null;
+  const firstRef = bodies[uniqueTargets[0]] ? refOf(bodies[uniqueTargets[0]]) : null;
+  if (!firstRef) return null;
+  const unstitchIdx = firstRef.node;
+  const unstitchNode = doc.nodes[unstitchIdx];
+  if (!unstitchNode || unstitchNode.kind !== 'unstitch-surface') return null;
+  if (!uniqueTargets.every(bi => bodies[bi] && refOf(bodies[bi]).node === unstitchIdx)) return null;
+
+  const siblingIndices: number[] = [];
+  for (let bi = 0; bi < bodies.length; bi++) {
+    if (bodies[bi] && refOf(bodies[bi]).node === unstitchIdx) {
+      siblingIndices.push(bi);
+    }
+  }
+  if (siblingIndices.length <= uniqueTargets.length) return null;
+  // Do not rewrite the unstitch node if downstream features depend on it.
+  if (featureDependents(doc, unstitchIdx).length > 0) return null;
+
+  const targetSet = new Set(uniqueTargets);
+  const survivingSiblings = siblingIndices.filter(bi => !targetSet.has(bi));
+  if (!survivingSiblings.length) return null;
+
+  const brepList = partBreps(doc);
+  if (!Array.isArray(brepList) || !brepList.length) return null;
+  const brepByKey = new Map(brepList.map(entry => [entry.key, entry.brep]));
+
+  const exclusiveIndices = selectExclusiveBodyDeleteIndices(doc.nodes, bodies, siblingIndices);
+  if (!exclusiveIndices.length) return null;
+  const stripped = deleteFeatures(doc, exclusiveIndices);
+  if ('error' in stripped) return null;
+
+  let nextDoc = stripped.doc;
+  const nextBodiesLook: Record<string, NonNullable<StudioDoc['bodies']>[string]> = {
+    ...(nextDoc.bodies ?? {}),
+  };
+  for (const bi of survivingSiblings) {
+    const body = bodies[bi];
+    const brep = body ? brepByKey.get(body.key) : undefined;
+    if (!body || !brep) return null;
+    const prevLook = doc.bodies?.[body.key];
+    const sheetName = prevLook?.name?.trim()
+      || formatStudioBodyName(doc, body, bodies, locale);
+    const newNodeIdx = nextDoc.nodes.length;
+    nextDoc = withNode(nextDoc, {
+      kind: 'base-feature',
+      name: sheetName,
+      brep,
+    });
+    if (prevLook) {
+      nextBodiesLook[`b${newNodeIdx}`] = { ...prevLook, name: sheetName };
+    }
+  }
+  return Object.keys(nextBodiesLook).length ? { ...nextDoc, bodies: nextBodiesLook } : nextDoc;
+}
+
 /** Feature history operations retain their original validation and central acceptance callbacks. */
 export function useFeatureHistory({ model, worker, suppression, changes, onNotice: setToast }: FeatureHistoryOptions) {
   const { doc, marker, bodies, selection, skeletonSelection, editNode } = model;
@@ -273,7 +342,7 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
     }
     const rawLabel = featureLabel(doc.nodes[i], i, doc.nodes);
     const label = formatTreeFeatureLabel(rawLabel, locale);
-    const r = moveFeature(doc, i, dir);
+    const r = reorderFeatureSmart(doc, i, dir);
     if ('error' in r) {
       setToast({
         title: studioT(locale, 'history.reorder.cannotMoveTitle', { label }),
@@ -393,6 +462,20 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
     const nodes = doc.nodes;
     const indices = selectExclusiveBodyDeleteIndices(nodes, bodies, uniqueTargets);
     if (!indices.length) {
+      // Deleting a strict subset of individual sheets produced by `unstitch-surface` removes ONLY
+      // the targeted sheet(s) instead of deleting the entire parent unstitch feature (#1578).
+      const unstitchSubsetDoc = buildUnstitchSubsetDeleteDoc(doc, bodies, uniqueTargets);
+      if (unstitchSubsetDoc) {
+        const what = uniqueTargets.length === 1 ? 'the sheet body' : `${uniqueTargets.length} sheet bodies`;
+        const owns = captureOwner();
+        engine.evaluate(prefixDoc(unstitchSubsetDoc, unstitchSubsetDoc.nodes.length), nextRevision()).then(e => {
+          if (!e || !owns()) return;
+          if (!e.ok) { setToast({ ...e.error, title: `Cannot delete ${what}: ${e.error.title}` }); return; }
+          if (!commit(unstitchSubsetDoc)) return;
+          setSelection(emptySel);
+        });
+        return;
+      }
       // Every node of the targeted body is a parent of another surviving body — route through
       // deleteNode so the dependent-deletion confirmation dialog warns the user explicitly (#557).
       const rootTarget = bodies[uniqueTargets[0]];

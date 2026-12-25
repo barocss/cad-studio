@@ -442,6 +442,7 @@
   "history.stoppedKeptHint": "The computation was stopped; no unrelated change was taken back.",
   "history.stoppedKeptDetail": "The document is unchanged. The view is not up to date.",
   "history.action.removeHistory": "Remove History",
+  "history.action.unfreezeHistory": "Unfreeze History",
   "history.action.bodyLook": "body look",
   "history.action.bodyRename": "body rename",
   "history.action.deleteFeature": "delete {feature}",

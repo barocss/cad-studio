@@ -8,7 +8,12 @@ import {
 type FontSource = SketchTextShape['font'];
 import type { SketchShape, SketchState } from '../viewport/Viewport';
 import { FontUpload } from '../app/fontUpload';
-import { DEFAULT_SKETCH_FONT_NAME, loadDefaultSketchFont } from '../app/defaultSketchFont';
+import {
+  DEFAULT_SKETCH_FONT_NAME,
+  containsCjkOrKorean,
+  loadCjkFallbackSketchFont,
+  loadDefaultSketchFont,
+} from '../app/defaultSketchFont';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -23,6 +28,7 @@ interface SketchTextSectionProps {
   onShape(shape: SketchShape | null): void;
   onAddAnother?(current: SketchTextShape): void;
   onExplodeText?(): void;
+  onExitTextTool?(): void;
 }
 
 function firstDocumentFont(doc: StudioDoc): FontSource | null {
@@ -99,6 +105,7 @@ export function SketchTextSection({
   onShape,
   onAddAnother,
   onExplodeText,
+  onExitTextTool,
 }: SketchTextSectionProps) {
   const active = sketch.shape?.kind === 'text' ? sketch.shape : null;
   const fallbackFont = useMemo(() => firstDocumentFont(doc), [doc]);
@@ -116,6 +123,7 @@ export function SketchTextSection({
   const font = active?.font ?? loadedFont ?? fallbackFont;
   const uploadRef = useRef<FontUpload | null>(null);
   const sessionTokenRef = useRef<object>({});
+  const cjkFallbackTriedRef = useRef<boolean>(false);
   const fontInputId = useId();
 
   useEffect(() => {
@@ -224,6 +232,21 @@ export function SketchTextSection({
 
   const t = useStudioT();
   const shapeError = active ? sketchTextShapeError(active) : null;
+  const missingCjkGlyphs = Boolean(
+    containsCjkOrKorean(textDraft)
+    && font?.filename === DEFAULT_SKETCH_FONT_NAME,
+  );
+
+  const handleTextKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.currentTarget.blur();
+      onExitTextTool?.();
+      return;
+    }
+    stopEnter(event);
+  };
 
   return (
     <section aria-label="Sketch text">
@@ -243,10 +266,19 @@ export function SketchTextSection({
           aria-label="Sketch text"
           placeholder={t('sketch.text.placeholder')}
           value={textDraft}
-          onKeyDown={stopEnter}
+          onKeyDown={handleTextKeyDown}
           onChange={e => {
             const v = e.target.value;
             setTextDraft(v);
+            if (containsCjkOrKorean(v) && font?.filename === DEFAULT_SKETCH_FONT_NAME && !cjkFallbackTriedRef.current && uploadRef.current) {
+              cjkFallbackTriedRef.current = true;
+              void loadCjkFallbackSketchFont(uploadRef.current, sessionTokenRef.current).then(cjkFont => {
+                if (!cjkFont) return;
+                setUsingBuiltInFont(false);
+                setLoadedFont(cjkFont);
+                emitShape({ text: v, font: cjkFont });
+              });
+            }
             if (active || font) emitShape({ text: v });
           }}
         />
@@ -320,6 +352,11 @@ export function SketchTextSection({
         />
       </div>
 
+      {missingCjkGlyphs && (
+        <p className="text-[11px] leading-snug text-amber-700 dark:text-amber-300 mt-1" role="status" data-sketch-text-glyph-warning="true">
+          {t('sketch.text.missingGlyphWarning', { font: font?.filename ?? DEFAULT_SKETCH_FONT_NAME })}
+        </p>
+      )}
       {fontError && <p className="sk-band-err" role="alert">{fontError}</p>}
       {shapeError && <p className="sk-band-err" role="alert">{shapeError}</p>}
 
